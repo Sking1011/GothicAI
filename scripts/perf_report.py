@@ -84,8 +84,8 @@ def segment_parts(segment):
     parts = segment.split("/")
     if len(parts) == 2 and parts[0] == "streaming-flythrough" and parts[1] in {"run", "fly"}:
         return tuple(parts)
-    # view-N, or view-N-LABEL: a view measured again under another switch (perf-meadow's `-noroad`)
-    if len(parts) == 2 and parts[0].startswith("perf-") and re.fullmatch(r"view-[1-9][0-9]*(-[a-z0-9]+)?", parts[1]):
+    # Labels include both switches (-noroad) and camera names (-dense-city).
+    if len(parts) == 2 and parts[0].startswith("perf-") and re.fullmatch(r"view-[1-9][0-9]*(-[a-z0-9]+)*", parts[1]):
         return parts[0][5:], parts[1]
     return None
 
