@@ -21,7 +21,9 @@ struct GltfMeshNode {
 
 // One mesh per mesh-bearing scene node, still in model space after its world
 // transform. Empty nodes are ignored; names are the decoded glTF node names.
-std::vector<GltfMeshNode> loadGltfMeshNodes(const std::filesystem::path& path, std::vector<uint8_t>* source = nullptr);
+// With colorWarning, a colour failure makes all attachments white together.
+std::vector<GltfMeshNode> loadGltfMeshNodes(const std::filesystem::path& path, std::vector<uint8_t>* source = nullptr,
+                                             std::string* colorWarning = nullptr);
 
 struct GltfHeadMesh {
   struct Part {

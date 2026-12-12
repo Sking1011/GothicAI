@@ -664,11 +664,12 @@ bool Resources::replaceModelMesh(asset::ModelMesh& model, std::unique_ptr<Skelet
     // Stage every attachment before touching the original geometry. A model
     // with one attachment retains the whole-scene, name-independent path.
     std::vector<uint8_t> bytes;
+    std::string colorWarning;
     std::unordered_map<std::string,asset::StaticMesh> replacements;
     if(model.attachments.size()==1)
-      replacements.emplace(model.attachments.begin()->first,loadGltfMesh(it->second.file,&bytes));
+      replacements.emplace(model.attachments.begin()->first,loadGltfMesh(it->second.file,&bytes,&colorWarning));
     else {
-      auto nodes = loadGltfMeshNodes(it->second.file,&bytes);
+      auto nodes = loadGltfMeshNodes(it->second.file,&bytes,&colorWarning);
       for(auto& node:nodes) {
         if(node.name.empty())
           throw std::runtime_error("mesh node has an empty attachment name");
@@ -682,6 +683,9 @@ bool Resources::replaceModelMesh(asset::ModelMesh& model, std::unique_ptr<Skelet
         if(replacements.find(attachment.first)==replacements.end())
           throw std::runtime_error("missing mesh node for attachment: " + attachment.first);
       }
+
+    if(!colorWarning.empty())
+      Log::e("meshes: \"",it->second.file.string(),"\" is drawn without its vertex colour: ",colorWarning);
 
     // Direct MDM/ASC loading historically has no skeleton. Read its paired
     // hierarchy only for an indexed replacement, and retain it only on success.
