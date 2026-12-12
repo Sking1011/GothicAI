@@ -78,7 +78,6 @@ bool DrawCommands::prepareHistory(Encoder<CommandBuffer>& enc, const Texture2d& 
       buffer = device.ssbo(Uninitialized, bytes);
       };
     reserve(history.compactScratch, size_t(blockCount)*5*sizeof(uint32_t));
-    reserve(history.view.visClusters, cur->maxPayload*4*sizeof(uint32_t));
     reserve(history.view.indirectCmd, cur->cmd.size()*sizeof(IndirectCmd));
     history.dirty = false;
     }
@@ -136,6 +135,23 @@ void DrawCommands::classifyHistory(Encoder<CommandBuffer>& enc, const Texture2d&
   enc.dispatchThreads(push.clusterCount);
   }
 
+void DrawCommands::prepareHistoryPayload(bool replayHiZ) {
+  // The ordinary HiZ draw has consumed its payload. A reference draw later in
+  // this frame still needs the original list, even if the layout is unchanged.
+  auto& separate = history.view.visClusters;
+  const size_t bytes = cur->maxPayload*4*sizeof(uint32_t);
+  if(!replayHiZ && views[SceneGlobals::V_HiZ].visClusters.byteSize()>=bytes) {
+    Resources::recycle(std::move(separate));
+    } else if(separate.byteSize()<bytes) {
+    Resources::recycle(std::move(separate));
+    separate = Resources::device().ssbo(Uninitialized, bytes);
+    }
+  }
+
+const StorageBuffer& DrawCommands::historyPayload() const {
+  return history.view.visClusters.isEmpty() ? views[SceneGlobals::V_HiZ].visClusters : history.view.visClusters;
+  }
+
 void DrawCommands::compactHistory(Encoder<CommandBuffer>& enc, bool early) {
   auto& main = views[SceneGlobals::V_Main];
   struct Push { uint32_t phase, groupCount, commandCount, early; };
@@ -145,7 +161,7 @@ void DrawCommands::compactHistory(Encoder<CommandBuffer>& enc, bool early) {
   enc.setBinding(0, main.visClusters);
   enc.setBinding(1, main.indirectCmd);
   enc.setBinding(2, history.status);
-  enc.setBinding(3, history.view.visClusters);
+  enc.setBinding(3, historyPayload());
   enc.setBinding(4, history.view.indirectCmd);
   enc.setBinding(5, history.commands);
   enc.setBinding(6, history.blocks);

@@ -72,6 +72,7 @@ void Renderer::drawTreeHistory(Encoder<CommandBuffer>& cmd, uint8_t fId, WorldVi
   const bool verifyBough = sampleBough && !request && !coveragePair && !diag.proved &&
                            (!FrameProfile::enabled() || FrameProfile::hasSample());
 
+  commands.prepareHistoryPayload(requested || verifyBough);
   commands.classifyHistory(cmd, textureCast<const Texture2d&>(hiz.hiZ), quantization, false, reset);
   if(!reset)
     commands.compactHistory(cmd, true);

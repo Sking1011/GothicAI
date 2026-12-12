@@ -101,6 +101,7 @@ class DrawCommands {
     bool hasHistory() const { return history.previousCount!=0; }
     void classifyHistory(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const Tempest::Texture2d& depth,
                          float depthRoundoff, bool late, bool reset);
+    void prepareHistoryPayload(bool replayHiZ);
     void compactHistory(Tempest::Encoder<Tempest::CommandBuffer>& cmd, bool early);
     void finishHistory(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const Tempest::Texture2d& winners, uint8_t fId);
     void finishBoughVisibility(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId, bool late);
@@ -252,6 +253,8 @@ class DrawCommands {
     const Pub*               cur = nullptr;
     bool                     pubDirty = true;
     void                     publish();
+
+    const Tempest::StorageBuffer& historyPayload() const;
 
     struct HistoryCommand {
       uint32_t first, blocks, flags, stride;

@@ -1420,6 +1420,7 @@ void DrawCommands::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, Sce
   const bool compacted = historyDraw==HistoryDraw::Filtered || historyDraw==HistoryDraw::Early ||
                          historyDraw==HistoryDraw::EarlyVerify;
   const auto& view = compacted ? history.view : views[viewId];
+  const auto& payload = compacted ? historyPayload() : view.visClusters;
   PassBindState bindState;
 
   if(EncodeBatchOpt::isBatchEnabled()) {
@@ -1473,7 +1474,7 @@ void DrawCommands::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, Sce
       push.firstMeshlet = d.firstPayload;
       push.meshletCount = d.maxPayload;
 
-      setBindings(cmd, d, viewId, view.visClusters, bindState);
+      setBindings(cmd, d, viewId, payload, bindState);
       cmd.setPushData(push);
       if(bindState.boundPipeline != pso) {
         cmd.setPipeline(*pso);
@@ -1529,7 +1530,7 @@ void DrawCommands::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, Sce
       push.firstMeshlet = cx.firstPayload;
       push.meshletCount = cx.maxPayload;
 
-      setBindings(cmd, cx, viewId, view.visClusters, bindState);
+      setBindings(cmd, cx, viewId, payload, bindState);
       cmd.setPushData(push);
       cmd.setPipeline(*pso);
       if(cx.isMeshShader())
