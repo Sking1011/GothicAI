@@ -37,10 +37,11 @@ bool DrawCommands::prepareHistory(Encoder<CommandBuffer>& enc, const Texture2d& 
     return false;
   auto& device = Resources::device();
   if(history.dirty) {
-    // The map follows capacities, not visible counts. Each block covers at most 128 consecutive
-    // meshlets of one draw, so independent workgroups can compact without changing raster order.
+    // Bound the launch size for sparse paged draws. Each group walks only its
+    // share of visible blocks. The full scratch range preserves raster order.
+    constexpr uint32_t MaxGroupsPerDraw = 128;
     std::vector<HistoryCommand> commands(cur->cmd.size());
-    uint32_t blockCount = 0;
+    uint32_t blockCount = 0, groupCount = 0;
     for(size_t id=0; id<cur->cmd.size(); ++id) {
       const auto& cx = cur->cmd[id];
       if(cx.pMain==nullptr || (cx.alpha!=Material::Solid && cx.alpha!=Material::AlphaTest) || cx.maxPayload==0)
@@ -48,26 +49,26 @@ bool DrawCommands::prepareHistory(Encoder<CommandBuffer>& enc, const Texture2d& 
       if(cx.pHistoryGBuffer==nullptr || cx.pHistoryDepth==nullptr || cx.pHistoryVerify==nullptr)
         return false;
       const uint32_t count = (cx.maxPayload+127)/128;
-      commands[id] = {blockCount, count, 1u, 0u};
+      commands[id] = {blockCount, count, 1u, std::min(count, MaxGroupsPerDraw)};
+      groupCount += commands[id].stride;
       blockCount += count;
       }
     if(blockCount==0)
       return false;
-    // Each active command determines every block's owner and local offset.
     if(commands!=history.uploadedCommands) {
-      struct Block { uint32_t command, offset; };
+      struct Block { uint32_t command, first; };
       std::vector<Block> blocks;
-      blocks.reserve(blockCount);
+      blocks.reserve(groupCount);
       for(size_t id=0; id<commands.size(); ++id)
-        for(uint32_t i=0; i<commands[id].blocks; ++i)
-          blocks.push_back({uint32_t(id), i*128});
+        for(uint32_t i=0; i<commands[id].stride; ++i)
+          blocks.push_back({uint32_t(id), i});
       auto commandBuffer = device.ssbo(commands);
       auto blockBuffer = device.ssbo(blocks);
       Resources::recycle(std::move(history.commands));
       Resources::recycle(std::move(history.blocks));
       history.commands = std::move(commandBuffer);
       history.blocks = std::move(blockBuffer);
-      history.blockCount = blockCount;
+      history.groupCount = groupCount;
       history.uploadedCommands = std::move(commands);
       }
     const auto reserve = [&](StorageBuffer& buffer, size_t bytes) {
@@ -137,8 +138,8 @@ void DrawCommands::classifyHistory(Encoder<CommandBuffer>& enc, const Texture2d&
 
 void DrawCommands::compactHistory(Encoder<CommandBuffer>& enc, bool early) {
   auto& main = views[SceneGlobals::V_Main];
-  struct Push { uint32_t phase, blockCount, commandCount, early; };
-  Push push = {0, history.blockCount, uint32_t(cur->cmd.size()), uint32_t(early)};
+  struct Push { uint32_t phase, groupCount, commandCount, early; };
+  Push push = {0, history.groupCount, uint32_t(cur->cmd.size()), uint32_t(early)};
   enc.setFramebuffer({});
   enc.setDebugMarker(early ? "HiZ-history-pack-seeds" : "HiZ-history-pack-final");
   enc.setBinding(0, main.visClusters);
@@ -155,7 +156,7 @@ void DrawCommands::compactHistory(Encoder<CommandBuffer>& enc, bool early) {
     if(push.phase==1)
       enc.dispatch(push.commandCount);
     else
-      enc.dispatch(push.blockCount);
+      enc.dispatch(push.groupCount);
     }
   }
 

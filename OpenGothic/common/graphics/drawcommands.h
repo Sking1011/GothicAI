@@ -254,7 +254,7 @@ class DrawCommands {
     void                     publish();
 
     struct HistoryCommand {
-      uint32_t first, blocks, flags, pad;
+      uint32_t first, blocks, flags, stride;
       bool operator==(const HistoryCommand&) const = default;
       };
     static_assert(sizeof(HistoryCommand)==4*sizeof(uint32_t));
@@ -265,7 +265,7 @@ class DrawCommands {
       Tempest::StorageBuffer read[Resources::MaxFramesInFlight];
       bool written[Resources::MaxFramesInFlight] = {};
       bool dirty = true;
-      uint32_t blockCount = 0;
+      uint32_t groupCount = 0;
       uint32_t previousCount = 0;
       uint32_t readIndex = 0;
       } history;
