@@ -1,80 +1,80 @@
-# Codex ищет техдолг
+# Codex techdebt-seeking
 
-**Цель.** Codex читает код и находит смысловой долг, которого не видят замеры джобы `debt.yml`. Вторая его задача — дописывать в автоматические issues «Процент» и «Как погасить». Находки попадают в issues той же сверкой без дубликатов. Решение пользователя 2026-11-02: «хотел, чтобы кодекс тоже участвовал в определении тех долга». Первая часть учёта — [заметка о замерах](README.md).
+**Goal.** Codex reads the code and finds a semantic debt that the joba measurements do not see `debt.yml`. The second task is to add to automatic issues "Percent" and "How to repay". Finds fall into issues by the same reconciliation without duplicates.  2026-11-02"user decision: I wanted the code to be involved in determining that debt". First part of accounting — [measurement-note](README.md).
 
-## Что видит только чтение кода
+## What only reads the code can see
 
-Замеры знают размер файла и частоту правок. Смысловой долг виден только тому, кто код прочитал:
+Measurements know file size and edit frequency. The sense debt is visible only to the one who has read the code:
 
-- одно правило в двух местах;
-- обход вместо починки причины или особый случай под один сценарий;
-- флаг или эксперимент, который больше никто не включает;
-- код, переходящий границу слоёв: сервер лезет в потроха движка, с миром работают не из главного потока;
-- новая логика без теста;
-- хрупкий тест на таймингах;
-- раздел «Как работает сейчас», разошедшийся с кодом.
+- one-rule;
+- bypass instead of repairing the cause or a special case under one scenario;
+- A flag or experiment that no one else includes;
+- code crossing the boundary of layers: the server climbs into the guts of the engine, the world is not working from the main stream;
+- new logic without a test;
+- time-test;
+- section "How it works now" separated from the code.
 
-Правило «срезал угол — заведи issue» держится на честности автора. Аудит — вторая пара глаз.
+The rule "cut the corner – start issue" is based on the honesty of the author. Audit - second pair of eyes.
 
-## Как это делают другие
+## How other projects do it
 
-- **Боты ревью PR** (CodeRabbit, Copilot; у пользователя они стоят в репозиториях MyWallet) находят настоящие ошибки, но дают и много шума: стиль, «можно было бы», догадки без проверки. Помогает обязательная цитата кода, порог тяжести и обратная связь, какие находки приняты.
-- **Статические анализаторы** ведут находку через прогоны по отпечатку из полей, а не из текста: `partialFingerprints` в SARIF, по ним GitHub code scanning узнаёт старое предупреждение. У LLM текст меняется от прогона к прогону, поэтому ключ строится из полей: вид из закрытого списка, файл, функция.
-- **Семантические дубли** ключ не ловит: та же проблема, привязанная к другой функции. Поэтому модель получает список известных issues и сама отвечает, новое это или «#N».
+- **Bots revue PR** (CodeRabbit, Copilot; the user they are in the repositories MyWallet) find real errors, but give a lot of noise: style, "could be", guesses without checking. Helps mandatory code quote, severity threshold and feedback, what findings accepted.
+- **Static analyzers** finding through runs on a print from fields, not from text: `partialFingerprints` in SARIF, from which GitHub code scanning recognizes the old warning.  LLM text changes from run to run, so the key is built from fields: view from a closed list, file, function.
+- **Semantic doubles** key does not catch: same problem tied to another function. Therefore, the model receives a list of known issues and she says, This is new or this is new "#N".
 
-## Что есть у нас
+## Current implementation
 
-- **Неделя на `main`** — 2026-10-26 `7d18eb5dc` … 2026-11-02 `b2f951d2a`: 298 PR. Без `reports/`, `docs/` и `OpenGothic/lib` — 1 130 файлов, +168 тыс. строк. Самые большие части: `scripts/` +70 тыс. (из них `scripts/content` +24 тыс.), `OpenGothic/common` +36 тыс., `server` +28 тыс., `OpenGothic/tests` +12 тыс. Одному прогону столько не прочесть, поэтому аудит делится на срезы, а Codex сам выбирает, куда копать, по `git log` и `git diff`.
-- **`codex-worker scout`** — Codex только читает существующую папку, без worktree и ветки. Работает на подписке ChatGPT, на Mac. В GitHub CI Codex работает только по API-ключу с оплатой за токены, а токен подписки в секреты GitHub не кладём.
-- **Сверка `debt.py sync`** уже ведёт issues по скрытому ключу. Новая команда `ingest` переиспользует её.
+- **A week for `main`** — 2026-10-26 `7d18eb5dc` … 2026-11-02 `b2f951d2a`: 298 PR. Without `reports/`, `docs/` and `OpenGothic/lib` — 1 130 files are +168 thousand lines. The largest parts: `scripts/` +70 thousand (of which `scripts/content` +24 thousand) `OpenGothic/common` +36 thousand `server` +28 thousand, `OpenGothic/tests` +12 thousand. One run does not read so much, so the audit is divided into sections, and Codex he chooses where to dig `git log` and `git diff`.
+- **`codex-worker scout`** — Codex only reads an existing folder, without worktree and branch. It is based on a ChatGPT subscription Mac.  GitHub CI Codex works only on the API-key with payment for tokens, and the subscription token is not put in the secrets of GitHub.
+- **Bridging `debt.py sync`** already leads issues on the hidden key. The new `ingest` team is reusing it.
 
-## Граница
+## Border
 
-По правилу пользователя Codex не получает визуальную работу, даже на ревью. Из аудита исключены:
+ Codex doesn’t get visual work, even on a review. Excluded from audit:
 - `OpenGothic/shader`, `OpenGothic/common/graphics`, `OpenGothic/common/ui`;
 - `scripts/content`, `scripts/meshes`, `scripts/hd`;
 - `shorts/`, `site/`, `launcher/app`.
 
-В остальном коде Codex пропускает всё, что служит виду: рендер, материалы, текстуры, анимации, камеры и съёмку, по которым судят о виде, вёрстку.
+In the rest of the code, Codex misses everything that serves the view: render, materials, textures, animations, cameras and shooting, by which they judge the view, layout.
 
-## Способ
+## Approach
 
-- **Срезы аудита недели.** Каждый срез — отдельный scout. Его ответ — JSON по схеме из [задания](codex-audit-prompt.md), не больше 8 находок, самые дорогие первыми.
+- **Audit slices of the week.** Each slice is a separate slice scout. His answer is JSON according to the [task](codex-audit-prompt.md) scheme, no more than 8 finds, the most expensive first-class finds.
   - A: `server`, `*-service`, `evals`, `libs`.
-  - B: `OpenGothic/common` без исключённого, `OpenGothic/ai_bridge`, `OpenGothic/tests`.
-  - C: `scripts` без исключённого, `launcher/core`, `.github`.
-- **Разбор.** Отдельный scout на issues `долг-авто`, в которых «Процент» и «Как погасить» ещё заглушки.
-- **`debt.py ingest <файл>`.** Проверяет JSON по схеме и каждую цитату: файл есть в HEAD, строки в его пределах. Находку без верных цитат выбрасывает с причиной в плане. Ключ — `codex:<вид>:<путь>#<символ>`. Находку, которую Codex сопоставил с «#N», или ключ, который уже есть у issue, не создаёт.
-  - Новые issues получают метки `долг` и `долг-codex`. Без `--apply` команда только печатает план.
-  - Разбор вписывается только в разделы, где ещё стоит заглушка `_Заполняет еженедельный разбор._`. Текст людей не затирается.
-- **Калибровка.** Первые две-три недели находки идут через лида. Он сверяет цитаты и показывает пользователю список. Пользователь ставит каждой «да» или «нет», доля «да» записывается сюда в журнал. Запускает аудит плановая задача по понедельникам, после джобы. После калибровки она сама заводит не больше 3 новых issues `долг-codex` в неделю.
+  - B: `OpenGothic/common` excluded, `OpenGothic/ai_bridge`, `OpenGothic/tests`.
+  - C: `scripts` excluded, `launcher/core`, `.github`.
+- **Discussion.** Separate scout on issues `долг-авто`, in which "Percent" and "How to repay" more plugs.
+- **`debt.py ingest <файл>`.** Checks JSON on the scheme and every quote: the file is in HEAD, the lines within it. Finding without correct quotes throws away with a reason in terms of. Key key — `codex:<вид>:<путь>#<символ>`. The find that Codex compared "#N"or the key that you already have issuedoes not create.
+  - New issues tagged `долг` and `долг-codex`. Without `--apply`, the team only prints the plan.
+  - The analysis fits only in the sections where there is still a stub `_Заполняет еженедельный разбор._`. People's text doesn't get erased.
+- **Sizing.** The first two or three weeks of finding go through the lead. It compares quotes and shows the user a list. The user puts each "yes" or "no", the share of "yes" is recorded here in the journal. Starts audit of scheduled task on Mondays, after joba. After calibration, it will not start more 3 issues `долг-codex` per week.
 
-## Приёмка
+## Acceptance
 
-1. В первом прогоне все оставленные `ingest` цитаты существуют в HEAD (проверяет команда).
-2. Пользователь считает настоящим долгом не меньше 80% находок двух прогонов подряд. До этого issues `долг-codex` заводятся только по списку, который он одобрил.
-3. Повторный аудит той же недели не даёт дубликатов. Находки либо сопоставлены с уже заведёнными «#N», либо отсеяны по ключу.
-4. Разбор заполняет «Процент» и «Как погасить» в #793–#797 конкретно: какие части, в каком порядке, когда готово. Пользователь согласен хотя бы с четырьмя из пяти.
+1. In the first run, all `ingest` quotes are in HEAD (checks team).
+2. The user considers the real debt not less than 80% finds two runs in a row.  issues `долг-codex` is only run on a list it has approved.
+3. The same week's audit does not give duplicates. The findings are either compared with those already established "#N" or removed by key.
+4. The analysis fills in the "Percent" and "How to pay off" in #793–#797 specifically: what parts, in what order, when ready. Users agree with at least four of the five.
 
-## Журнал
+## Log
 
-- **2026-11-02.** Заметка, задание, первый прогон на неделе 10-26…11-02.
-- **2026-11-03. Первый аудит, неделя `7d18eb5dc`…`b2f951d2a`** ([ответы](audit-2026-10-26/)).
-  - Три среза, около 6 минут каждый, 9 находок, все цитаты верны. Codex дал по 3 находки на срез при разрешённых 8.
-  - Пользователь признал настоящим долгом 7: A1, A3, B2, B3, C1, C2, C3. Не долг — 2:
-    - A2: 30 секунд тишины после принятия сдачи — осознанное решение, описано в `docs/npc-agent.md`;
-    - B1: дробление коллизии до 4 м — решение #599, цена замерена и принята.
-  - **Точность 7/9 = 78%.** Порог 80% двух прогонов подряд пока не достигнут.
-  - Заведены #799–#805 (`долг-codex`), разбор вписан в #793–#797. Повторный `ingest` ничего не записал.
-  - Возможные ошибки, в issues не заводились:
-    - `server/src/gothic_ai/mercy.py:838–873` — выкуп передан, а сдача отклонена;
-    - `scripts/nav_lean_data.py:82` — `.tmp` остаётся после SIGKILL;
-    - `scripts/body_sim_bench.py:305` — после ротации журнала метрики теряют seed.
-  - Уроки для задания:
-    - заметки о проверке Codex клал в `annotations` — теперь для них есть `notes`;
-    - символ — один главный. У B2 лид перед записью сократил его до `Npc::takeDamage`;
-    - обе ошибочные находки — осознанные решения с записанной ценой, такие решения теперь прямо исключены.
-- **2026-11-03. Аудит по расписанию.** Решение пользователя: прогоны идут плановой задачей Claude Desktop `debt-codex-audit` на Mac, по понедельникам в 10:00 МСК, через час после джобы.
-  - Неделя — от `head` последней папки `audit-*/` до `main`. Задания собирает помощник рядом с задачей из этого шаблона; разбор получает только открытые `долг-авто` с заглушкой.
-  - Лид сверяет цитаты и ищет в `docs/` и `reports/` осознанные решения, затем показывает список пользователю. Заводится только одобренное.
-  - Ответы, запись журнала и правки задания идут одним PR на прогон.
+- **2026-11-02.** Note, task, first run of the week 10-26…11-02.
+- **2026-11-03. First audit, week `7d18eb5dc`…`b2f951d2a`** ([answers](audit-2026-10-26/)).
+  - Three slices, about 6 minutes each, 9 finds, all quotes are correct. Codex I have found a 3 cut at the permitted 8.
+  - The user recognized a real duty 7: A1, A3, B2, B3, C1, C2, C3. Not a debt — 2:
+    - A2: 30 seconds of Silence After Taking a Change – A Conscious Decision, Described in `docs/npc-agent.md`;
+    - B1: collision-breaking 4 m-solution #599, price measured and accepted.
+  - **precision 7/9 = 78%.** The 80% threshold of two consecutive runs has not yet been reached.
+  - Built #799–#805 (`долг-codex`), the analysis is inscribed in #793–#797.  `ingest` 's second recorder didn't record anything.
+  - There are no errors in issues:
+    - `server/src/gothic_ai/mercy.py:838–873` — redemption is transferred and surrender is denied;
+    - `scripts/nav_lean_data.py:82` — `.tmp` stays SIGKILL;
+    - `scripts/body_sim_bench.py:305` — after rotating the journal, the metrics are lost seed.
+  - Lessons for the assignment:
+    -  Codex check notes are now available in `annotations`  `notes`;
+    - symbol.  B2 's lead before recording cut it to `Npc::takeDamage`;
+    - both of these erroneous findings are deliberate decisions with a recorded price, and these decisions are now outright excluded.
+- **2026-11-03. Scheduled audit.** User solution: runs run by a planned Claude Desktop `debt-codex-audit` task on Mac, on Mondays in 10:00 MSK, an hour after the joba.
+  - Week – from `head` of the last `audit-*/` folder to `main`. The task is collected by the assistant next to the task from this template; parsing receives only open `долг-авто` with a stub.
+  - The lead cross-checks the quotes and searches `docs/` and `reports/` for informed solutions, then shows the list to the user. Only approved ones are started.
+  - Answers, log entry and task edits go one PR to run.

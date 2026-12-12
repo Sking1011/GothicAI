@@ -1,45 +1,45 @@
-# Каталог-стор модов через GitHub (`catalog.json`, GitHub Releases + вкладка «Каталог» в лаунчере)
+# Catalogue-stor of mods via GitHub (`catalog.json`, GitHub Releases + Catalog "tab" in launcher)
 
-Дата: 2026-11-30
-Область: `launcher/core`, `launcher/app`, `scripts/gothic_mod.py`, `.github/workflows/mods-catalog.yml`, `mods/community-catalog.json`
+Date: 2026-11-30
+The Domain: `launcher/core`, `launcher/app`, `scripts/gothic_mod.py`, `.github/workflows/mods-catalog.yml`, `mods/community-catalog.json`
 
-## 1. Цель и эталон с числами
+## 1. Goal and quantitative reference
 
-После добавления установки `.gmod` по HTTPS URL и `gothic-mod pack-catalog` (`PR #1904`) игрок всё ещё должен сам искать ссылки и вручную ставить зависимости. Нужен полноценный **каталог-стор модов прямо в лаунчере**, полностью работающий на инфраструктуре GitHub без собственного бэкенда и баз данных.
+After adding `.gmod` setup over HTTPS URL and `gothic-mod pack-catalog` (`PR #1904`), the player still has to search for links and manually place dependencies. We need a full **catalogue-store mods right in the launcher** that runs entirely on GitHub infrastructure without a backend or database.
 
-**Архитектура стора на GitHub:**
-- **Официальные моды** (`mods/examples/*`, без тестового `faulty_listener`) автоматически пакуются workflow `.github/workflows/mods-catalog.yml` в детерминированные `.gmod` и публикуются в скользящий GitHub Release `mods-catalog` вместе с итоговым `catalog.json`.
-- **Сторонние моды сообщества** добавляются авторами через обычный Pull Request в `mods/community-catalog.json` (ссылка на `.gmod` из их собственного GitHub Release + `sha256` + метаданные). CI валидирует каждый PR (`gothic-mod validate-catalog`), а при слиянии в `main` workflow объединяет официальные и сторонние записи в общий `catalog.json`.
-- **Альтернативные каталоги:** игрок может указать в `mods.catalog_url` любой HTTPS-адрес `catalog.json` или короткий алиас `github:<owner>/<repo>` (`github:<owner>/<repo>@<tag>`).
+**Storage architecture on GitHub:**
+- **Official fashions** (`mods/examples/*`, without `faulty_listener`) test, workflow `.github/workflows/mods-catalog.yml` automatically packs into deterministic `.gmod` and published in the GitHub Release `mods-catalog` sliding with the final `catalog.json`.
+- **Third-party community fashions** added by the authors via ordinary Pull Request to `mods/community-catalog.json` (link  `.gmod` from their own GitHub Release + `sha256` + metadata). CI validates each PR (`gothic-mod validate-catalog`) and, when merged into `main` workflow combines official and third-party records into a common `catalog.json`.
+- **Alternative catalogues:** the player can specify in `mods.catalog_url` any HTTPS address `catalog.json` or short alias `github:<owner>/<repo>` (`github:<owner>/<repo>@<tag>`).
 
-**Эталонные числа и лимиты:**
-- URL каталога по умолчанию: `https://github.com/kaifaty/GothicAI/releases/download/mods-catalog/catalog.json` (`github:kaifaty/GothicAI`).
-- Максимальный размер `catalog.json`: `2 МиБ` (`MAX_CATALOG_BYTES`), таймаут чтения каталога `15 с`.
-- Безопасность каждой записи каталога: строгий `https://` URL, обязательный `sha256` (64 hex-символа), валидный `id` (`[a-z][a-z0-9_]*`), `schema_version == 1`.
-- Автоустановка зависимостей: топологический порядок установки отсутствующих зависимостей из каталога с обнаружением циклов и отсутствующих пакетов; каждый архив ставится через `install_from_url(..., expected_sha256=entry.sha256)` с атомарной заменой.
+**Reference numbers and limits:**
+- URL default catalog: `https://github.com/kaifaty/GothicAI/releases/download/mods-catalog/catalog.json` (`github:kaifaty/GothicAI`).
+- Maximum `catalog.json`: `2 МиБ` (`MAX_CATALOG_BYTES`), catalog reading timeout `15 с`.
+- Security of each directory record: strict `https://` URL, mandatory `sha256` (64 hex character), valid `id` (`[a-z][a-z0-9_]*`), `schema_version == 1`.
+- Dependency Auto-Installation: Topological order of installing missing dependencies from the catalog with detection of cycles and missing packets; each archive is placed via `install_from_url(..., expected_sha256=entry.sha256)` with atomic replacement.
 
-## 2. Как это решают другие и их ловушки
+## 2. How Others Solve It and Their Traps
 
-| Система | Подход | Ловушка | Наше решение |
+| System system | Approach | Trap | Our solution |
 |---|---|---|---|
-| **Obsidian Community Plugins / Homebrew Taps** | JSON-реестр в GitHub-репозитории + бинарники в GitHub Releases | Нет проверки хэша при скачивании релиза (подмена ассета тега) | Обязательный `sha256` в каждой записи `catalog.json`, сверяемый перед распаковкой |
-| **Собственный портал модов** | Отдельный сервер, БД, S3, модерация аккаунтов | Стоимость, поддержка, точка отказа | 100% GitHub Releases + Actions + PR-модерация `mods/community-catalog.json` |
-| **PR-workflow с `contents: write`** | Запуск публикации на событиях PR | Риск утечки `GITHUB_TOKEN` из форков | На `pull_request` — только read-only `validate`; публикация релиза (`contents: write`) — только на `push` в `main` / `workflow_dispatch` и только при `github.repository == 'kaifaty/GothicAI'` |
+| **Obsidian Community Plugins / Homebrew Taps** | JSON-register in GitHub-repositories + binary in GitHub Releases | No hash check when downloading the release (asset tag substitution) | Mandatory `sha256` in each `catalog.json` record, checked before unpacking |
+| **Own fashion portal** | Separate server, database, S3, account moderation | Cost, support, point of failure | 100% GitHub Releases + Actions + PR-moderation `mods/community-catalog.json` |
+| **PR-workflow with `contents: write`** | Launch of publication on events PR | The risk of `GITHUB_TOKEN` leaking from forks | On `pull_request`, only read-only `validate`; release (`contents: write`) – only on `push` in `main` / `workflow_dispatch` and only when `github.repository == 'kaifaty/GothicAI'` |
 
-## 3. Что добавляем
+## 3. What do we add
 
-1. `mods/community-catalog.json` — реестр сторонних модов (`schema_version = 1`).
-2. `scripts/gothic_mod.py` — `--exclude` и `--merge-catalog` в `pack-catalog` + команда `validate-catalog <path>`.
-3. `.github/workflows/mods-catalog.yml` — проверка PR + автоматическая публикация GitHub Release `mods-catalog`.
+1. `mods/community-catalog.json` — third-party mode (`schema_version = 1`).
+2. `scripts/gothic_mod.py` — `--exclude` and `--merge-catalog` in `pack-catalog` + team `validate-catalog <path>`.
+3. `.github/workflows/mods-catalog.yml` —  PR + Automatic Publication GitHub Release `mods-catalog`.
 4. `launcher/core/src/gothic_launcher/catalog.py` + `settings.py` (`mods.catalog_url`) + `control.py` (`mods.catalog`, `mods.install_catalog`) + `cli.py` (`mods catalog`, `mods install-catalog`).
-5. `launcher/app/src/components/ModsPanel.svelte` — переключатель **Установленные / Каталог (GitHub)** с поиском, статусами (`Установлен` / `Обновление`), установкой с зависимостями в 1 клик и настройкой источника каталога.
+5. `launcher/app/src/components/ModsPanel.svelte` —  **Installed / Catalogue (GitHub)** switch with search, status (`Установлен` / `Обновление`), dependency setup in 1 click and directory source setting.
 
-## 4. Критерии приёмки
+## 4. Acceptance criteria
 
-1. **Python-тесты (`launcher/core/tests/test_catalog.py`, `scripts/tests/test_gothic_mod.py`):**
-   - `resolve_catalog_url` (default, `github:owner/repo`, `github:owner/repo@tag`, HTTPS, отказ для `http://`/`file://`).
-   - `fetch_catalog` (парсинг, статусы `not_installed`/`installed`/`update_available`, отказ на не-HTTPS, битом SHA-256 и превышении `2 МиБ`).
-   - `install_from_catalog` (топологическая установка цепочки зависимостей с проверкой SHA-256, отказ на цикле и отсутствующей зависимости).
-   - RPC `mods.catalog` / `mods.install_catalog`, CLI `gothic-launcher mods catalog` / `install-catalog`, `gothic-mod pack-catalog --exclude --merge-catalog` и `validate-catalog`.
-2. **Сборка лаунчера:** `bun run check`, `bun run build`, `scripts/build-launcher.sh --no-install` — 0 ошибок.
-3. **Проверки репозитория:** `python3 scripts/check.py run`, `engine_layers.py`, `debt.py` и зелёный `CI/tests`.
+1. **Python-test (`launcher/core/tests/test_catalog.py`, `scripts/tests/test_gothic_mod.py`):**
+   - `resolve_catalog_url` (default, `github:owner/repo`, `github:owner/repo@tag`, HTTPS, refuse `http://`/`file://`).
+   - `fetch_catalog` (parsing, `not_installed`/`installed`/`update_available` statuses, denial of non--HTTPS, SHA-256 bit and exceedance `2 МиБ`).
+   - `install_from_catalog` (topological setup of the dependency chain with SHA-256 check, failure on the cycle and no dependence).
+   - RPC `mods.catalog` / `mods.install_catalog`, CLI `gothic-launcher mods catalog` / `install-catalog`, `gothic-mod pack-catalog --exclude --merge-catalog` and `validate-catalog`.
+2. **Launcher assembly:** `bun run check`, `bun run build`, `scripts/build-launcher.sh --no-install` — 0 mistake.
+3. **Repository checks:** `python3 scripts/check.py run`, `engine_layers.py`, `debt.py` green `CI/tests`.

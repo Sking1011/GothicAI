@@ -1,87 +1,87 @@
-# Native headless runner, этап 2
+# Native headless runner, stage 2
 
-Статус: **этап 2 готов**, 13 октября 2026 года. Полная серверная серия `stage2-v3` прошла; [отчёт с критериями, ресурсами и provenance](../reports/npc-body/2026-10-13-headless/headless-report.md), [компактный JSON](../reports/npc-body/2026-10-13-headless/headless-report.json). Этот документ описывает runtime и протокол. Контекст — [план](npc-body-control-plan.md), [боевой контракт](npc-body-combat-contract.md) и [сохранённый reference этапа 1](../reports/npc-body/2026-10-13-melee-reference/run-notes.md).
+Status: ** 2 stage is ready**, 13 October 2026. The `stage2-v3` server series has been completed; [report with criteria, resources and provenance](../reports/npc-body/2026-10-13-headless/headless-report.md), [compact JSON](../reports/npc-body/2026-10-13-headless/headless-report.json). This document describes runtime and the protocol. Context: [plan](npc-body-control-plan.md), [battle-contract](npc-body-combat-contract.md) and [stored- reference phase 1](../reports/npc-body/2026-10-13-melee-reference/run-notes.md).
 
-## Как работает сейчас
+## How it works now
 
-Происхождение проб и оценок тел (`body_headless_suite`, `body_observe_suite` и их приёмники) фиксирует SHA-256 всех наших `.a` из дерева сборки: обязательны `libOpenGothic.a` и `libengine-platform.a`, также учитываются архивы моста, шейдеров, VM и runtime. Сторонние `lib/`, `_deps/` и `libminiz.a` исключены. `--engine-library` принимает каталог набора; `engine_libraries` хранит хеши по именам, а прежнее поле `engine_library_sha256` — SHA-256 канонического JSON этой карты (имена отсортированы, без пробелов). `--expected-library-sha256` сверяет сводную сумму; старый хеш одного архива не подходит, отсутствие обязательного архива даёт ошибку с его именем. Launcher’ы очереди сохраняют весь набор в `reference/engine-libraries/`; повторные BC-фазы используют первый снимок. Проверка — `scripts/tests/test_body_headless_suite.py`, без запуска движка.
+Origin of samples and body estimates (`body_headless_suite`, `body_observe_suite` and their) receivers SHA-256 all `.a` from the assembly tree  `libOpenGothic.a` and `libengine-platform.a` are mandatory, and the bridge, shader, VM and other archives are also taken into account runtime. Third-party `lib/`, `_deps/` and `libminiz.a` excluded. `--engine-library` catalogue; `engine_libraries` the hashes are stored by name, and the previous `engine_library_sha256` — SHA-256 of the canonical JSON of this (card names sorted, without spaces). `--expected-library-sha256` summarize; the old hash of one archive is not suitable, the lack of a mandatory archive makes an error with its name. Launcher’you keep the whole set in line `reference/engine-libraries/`; repeated BC phases use the first image. Checking – `scripts/tests/test_body_headless_suite.py`, without starting the engine.
 
-## Исполнение настоящего движка
+## Performance of this engine
 
-Linux target `gothic-body-runner` запускает `Gothic`, `GameSession`, Daedalus VM, настоящий мир и native NPC AI. Entry point — [bodyrunner.cpp](../OpenGothic/game/bodyrunner.cpp). Он загружает контрольный save через `Serialize` и синхронно создаёт `GameSession`. Физика, waypoint graph, очереди AI, perceptions, урон, CPU pose и animation tags остаются в движке.
+Linux target `gothic-body-runner` launches `Gothic`, `GameSession`, Daedalus VM, the real world and the real world native NPC AI. Entry point — [bodyrunner.cpp](../OpenGothic/game/bodyrunner.cpp). He's loading up the test save via `Serialize` synchronously `GameSession`. Physics waypoint graphqueues AI, perceptions, damage CPU pose and animation tags remain in the engine.
 
-Headless entry point создаёт `Resources` без устройства. Он не создаёт `Tempest::Device`, `MainWindow`, `Window`, `Application`, swapchain, renderer или `SoundDevice`. Случайный доступ к `Resources::device()` без устройства выбрасывает ошибку; такая ошибка считается сбоем реализации, а не разрешением включить renderer.
+Headless entry point creates `Resources` without a device. It doesn't make `Tempest::Device`, `MainWindow`, `Window`, `Application`, swapchain, renderer, or `SoundDevice`. Random access to `Resources::device()` without a device throws out an error; such error is considered an implementation failure, not an authorization to include renderer.
 
-CPU adapters сохраняют скелеты, последовательности анимаций, pose, root motion, mesh geometry для collision/hit zones и weapon attachments. Текстуры, GPU buffers и presentation исключены. `World` создаёт collision world/BSP/WayMatrix без `WorldView`; CPU mesh handles сохраняют geometry и transforms без GPU allocation.
+CPU adapters they keep skeletons, sequences of animations pose, root motion, mesh geometry for collision/hit zones and weapon attachments. Textures, GPU buffers and presentation excluded. `World` maker collision world/BSP/WayMatrix without `WorldView`; CPU mesh handles keep geometry and transforms free GPU allocation.
 
-Звуковое устройство отсутствует, но игровые пути звука не обрываются: сохраняются диапазон listener, выбор native звукового варианта, длительность и lifecycle silent effect, а также script sound perceptions. Выбор варианта использует тот же `SoundFx::selectSample()` и native RNG, что обычная игра. Headless и rendered benchmark duration/lifecycle идут по игровому времени; rendered сохраняет реальное воспроизведение, обычная игра вне benchmark сохраняет прежний OpenAL lifecycle; совпадение боевой механики проверяется trace, а не наличием звука.
+No sound device, but the game paths of sound are not broken: the range is preserved listenerchoice native the sound version, duration and lifecycle silent effectand script sound perceptions. The choice of option uses the same `SoundFx::selectSample()` and native RNG as a regular game. Headless  rendered benchmark duration/lifecycle is playing time; rendered the game retains real playback, the normal game outside benchmark retains the previous game OpenAL lifecycle; matching combat mechanics is checked by trace, not by the presence of sound.
 
-`GameScript::setSeed()` задаёт script/fight RNG. Кроме него native код использует C `rand()` для некоторых звуковых вариантов и анимаций защиты. Reset пересоздаёт `PlayerControl` и очищает input/focus; оси движения имеют нулевую инициализацию. Физический handle NPC освобождает принадлежащие ему body/capsule после unregister, поэтому повторная загрузка не сохраняет эти allocations. Reset восстанавливает C RNG в стартовое состояние `srand(1)`; scenario отдельно задаёт seed каждого `bodyduel`. Исторический reference нельзя объявлять совпавшим только по seed или одинаковому outcome.
+`GameScript::setSeed()` target script/fight RNG.  native also uses C `rand()` for some audio and protection animations. Reset recreates `PlayerControl` and cleanses it input/focus; the axes of motion have zero initialization. Physically handle NPC frees his possessions body/capsule after unregisterSo the reboot does not save these allocations. Reset restores C RNG to its starting state `srand(1)`; scenario separately, each person's seed  `bodyduel`. Historical reference cannot be declared to be matched only on seed or the same outcome.
 
-## Воспроизводимость вариантов анимации
+## Reproducibility of animation options
 
-Исходный `std::rand` общий для звуков и вариантов блока. Завершение OpenAL по wall clock сдвигает поток RNG относительно ускоренной симуляции. A2/A3 имеют одинаковые боевые окна, но разный root motion; поэтому seed `GameScript` сам по себе не фиксирует траекторию и попадания.
+ `std::rand` common to sounds and block variants. Completing OpenAL over wall clock shifts RNG flow relative to accelerated simulation. A2/A3 they have the same battle windows, but different root motion; therefore seed `GameScript` it does not, by itself, record the trajectory and hits.
 
-Проверка явно разделяет два режима, включаемых только переменной окружения в benchmark:
+The verification clearly separates two modes, which are included only in the environment variable benchmark:
 
-- `OPENGOTHIC_BODY_ANIMATION_RNG=isolated`: два независимых xorshift32 потока, заданных seed/стороной дуэли. Full rendered/headless сравнение использует эти же потоки. Native solve по-прежнему расходует штатный `std::rand` один раз; изменяется только выбор варианта 1H/2H блока.
-- `OPENGOTHIC_BODY_ANIMATION_RNG=replay` и `OPENGOTHIC_BODY_ANIMATION_FIXTURE`: выбираются реальные варианты блока из сохранённого trace по точным seed/роли/игровому времени. Fixture содержит только имя clip и вариант; она не задаёт AI intent, очередь, позицию, HP, урон или outcome. Каждая запись должна быть использована ровно один раз после реального accepted/pose_changed блока; ошибки и остатки отвергают прогон.
+- `OPENGOTHIC_BODY_ANIMATION_RNG=isolated`: two independent xorshift32 threads defined by seed/Duell. Full rendered/headless comparison uses the same streams. Native solve it still uses a full-time `std::rand` once; only the choice of 1H/2H block is changed.
+- `OPENGOTHIC_BODY_ANIMATION_RNG=replay`  `OPENGOTHIC_BODY_ANIMATION_FIXTURE`: real block variants are selected from the stored trace using exact seed/role/play time. Fixture it contains only the name clip and the variant; it does not specify AI intent, queue, position, HP, damage, or outcome. Each record must be used exactly once after the actual accepted/pose_changed block; errors and residues reject the run.
 
-При отсутствии переменных сохраняется прежний выбор `std::rand`. Историческое сравнение обычного/isolated запуска сохраняет диагностическое расхождение. Отдельный строгий branch replay проверяет механику при записанных случайных ветках, а full same-source сравнение проверяет удаление renderer на новых воспроизводимых ветках. Ни один режим не расширяет числовые допуски и не подменяет native боевой исполнитель.
+In the absence of variables, the previous choice is retained `std::rand`. Historical comparison of a normal /isolated launch maintains diagnostic discrepancy. A separate strict branch replay checks the mechanics of recorded random branches, and a full same-source comparison checks the removal of renderer on new reproducible branches. No mode extends numerical tolerances or replaces native with a combat performer.
 
-## Порядок CPU substep
+## Procedure CPU substep
 
-[SimulationStep](../OpenGothic/common/game/simulationstep.h) используется и обычным `MainWindow`, и runner. Сохранён прежний порядок фаз:
+[SimulationStep](../OpenGothic/common/game/simulationstep.h) it is also used in conventional `MainWindow`, and runner. Preserves the previous phase order:
 
-В обычной игре `dialogs.tick()` и `inventory.tick()` остаются перед общим world/player шагом; их UI callbacks runner не создаёт.
+ `dialogs.tick()` and `inventory.tick()` are still in front of the common world/player step;  UI callbacks runner does not create any.
 
-1. `Gothic::tick(dt)` вызывает внешние `onTick`, затем `GameSession::tick(dt)`: время, VM, `World::tick`, NPC/physics/perceptions.
-2. Внутри `Npc::tick` telemetry snapshot снимается **перед** `tickAnimationTags()`. Tags обрабатывают текущую анимацию и могут вызвать `commitDamage`; затем идут native AI и движение/root motion. Это происходит до обновления pose текущего substep.
-3. `PlayerControl::tickFocus()`; в обычной игре здесь остаются document/mouse callbacks; затем `PlayerControl::tickMove(dt)`.
-4. `Gothic::updateAnimation(dt)` обновляет CPU poses, attachments и необходимые animation passes.
-5. Камера: UI callback обычной игры либо `SimulationStep::observerCamera(dt)` в runner.
-6. `TestBench::tick(dt, player)` выполняет сценарные команды и проверяет terminal. В обычной игре после этого идут capture/render; в runner их нет.
-7. Как окно после кадра, runner вызывает `World::updateLandscape(camera)`: резидентность кусков следует за героем и камерой (уровни NPC в `auto`), видов без `WorldView` нет. С `--game-parity` затем отдаёт миру позицию камеры для радиуса эффектов.
+1. `Gothic::tick(dt)` causes external `onTick`, then `GameSession::tick(dt)`: time, VM, `World::tick`, NPC/physics/perceptions.
+2. Inside `Npc::tick` telemetry snapshot is filmed **beforehand** `tickAnimationTags()`. Tags they are processing the current animation and can cause `commitDamage`; then go native AI and move/root motion. This is before the current pose update substep.
+3. `PlayerControl::tickFocus()`; they're staying here document/mouse callbacks; later `PlayerControl::tickMove(dt)`.
+4. `Gothic::updateAnimation(dt)` updates to CPU poses, attachments and required animation passes.
+5. Camera: UI callback of a regular game or `SimulationStep::observerCamera(dt)` in a regular game runner.
+6. `TestBench::tick(dt, player)` performs script commands and checks terminal. In the normal game, they go after capture/render;  runner 's not there.
+7. Like a window after a frame, runner calls `World::updateLandscape(camera)`: the residence of the pieces follows the hero and the camera (NPC levels in `auto`), there are no species without `WorldView`. With `--game-parity`, it then gives the world the position of the camera for the radius of effects.
 
-Один вызов `GameSession::tick()` не заменяет этот цикл: без animation update последующие tags и боевые окна перестают соответствовать native игре. Bench-команды исполняются после шага, поэтому созданные ими бойцы начинают обычный tick на следующем substep.
+One `GameSession::tick()` call does not replace this cycle: without animation update, subsequent tags and combat windows no longer match the native game. Bench-the teams are executed after the step, so the fighters they created start the usual tick on the next step substep.
 
-Первое `finishStep(0, player)` после загрузки повторяет rendered load-finalize phase и инициализирует bench без продвижения игрового времени. После старта bench `TestBench::frameDt()` даёт фиксированные 30 Hz substeps, чередуя 33/34 мс. `timeMul` установлен в 1; ускорение lockstep достигается отсутствием ожидания wall clock.
+The first `finishStep(0, player)` after download repeats rendered load-finalize phase and initializes bench without advancing game time. After the start of bench `TestBench::frameDt()` gives a fixed 30 Hz substeps, alternating 33/34 ms. `timeMul` fixed 1;  lockstep acceleration is achieved by lack of expectation wall clock.
 
-## Бенчи без окна: `--world` и `--game-parity`
+## Benchi without window: `--world` and `--game-parity`
 
-`--world <ZEN>` вместо `--save` начинает новую игру в этом мире, как `-w` в игре; после загрузки runner, как `Gothic::finishLoading`, зовёт `Gothic::onWorldLoaded`. `--game-parity` считает мир так же, как окно: создаёт `AiBridge`, как `game/main.cpp` (без сервера мост всё равно считает важные разговоры вокруг героя при `-nointro` сказанными, перехватывает восприятие зверей и запускает диалоги как программы графа; `GOTHIC_AI=0` выключает); после каждого шага отдаёт `World::setHeadlessViewer` позицию камеры, и `World::isInPfxRange` даёт те же 40 м, что рендер (события анимаций с эффектами и foot IK — только рядом с камерой, а не у всех NPC мира); ставит `OPENGOTHIC_BODY_TRACE=0`, если вызывающий не задал своё. С ним час `npc-day-parity` без окна побайтно равен оконному прогону той же сборки и окружения и идёт 66 с вместо 98 ([замер](../reports/compute/2026-11-02-headless-bench/README.md)). Без флага runner ведёт себя как раньше: сбор данных тел и навигации не меняется.
+`--world <ZEN>`  `--save` starts a new game in this world, like `-w` in the game; when runner is downloaded, as `Gothic::finishLoading`, it calls `Gothic::onWorldLoaded`. `--game-parity` he thinks the world is like a window: creates `AiBridge`, like `game/main.cpp` (without a server, the bridge still considers important conversations around the hero in `-nointro` spoken, intercepts the perception of animals and runs dialogues as graph programs; `GOTHIC_AI=0` switch off); after each step, it gives the camera position to `World::setHeadlessViewer`, and `World::isInPfxRange` gives the same 40 m what is the render (events of animations with effects and foot IK – only next to the camera, and not all NPC world);  `OPENGOTHIC_BODY_TRACE=0` is given if the caller has not set his own. With it, an hour of `npc-day-parity` without a window is by by byte equal to a window run of the same assembly and environment and goes 66 instead of a window run 98 ([measurement](../reports/compute/2026-11-02-headless-bench/README.md)). Without the flag, runner behaves as before: body data collection and navigation do not change.
 
 ```sh
 gothic-body-runner -g "$GOTHIC_DIR" -devmode -nointro --world NEWWORLD.ZEN --game-parity \
   --scenario scripts/bench/npc-day-parity.bench --output /absolute/out --mode lockstep
 ```
 
-## Выгрузка мира: `--society-export`
+## Unloading the world: `--society-export`
 
-`--world <ZEN> --society-export <путь>` загружает новую игру в этом мире и сразу после стартовых скриптов (день 0, 08:00) пишет мир стенда общества. Шагов мира, сценария и `AiBridge` при этом нет. Потом раннер выходит. Формат, запуск и контракт описаны в [`society-sim.md`](society-sim.md#формат-v2).
+`--world <ZEN> --society-export <путь>` downloads a new game in this world and immediately after the start scripts (0, 08:00) writes the world test bench society. Steps of world, script and `AiBridge` with it's not. Then the runner comes out. The format, launch and contract are described in [`society-sim.md`](society-sim.md#format-v2).
 
-## Игрок-наблюдатель и AI LOD
+## Observer player and AI LOD
 
-Используется тот же save и [melee-сценарий](../scripts/bench/body-melee.bench), что в reference. Он ставит бессмертного игрока-наблюдателя примерно в 12 м от двух смертных native участников. Наблюдатель не атакует; fighter setup, оружие, броня, stats, guilds и `ZS_ATTACK` задаются существующим `bodyduel`.
+The same save and [melee-scripture](../scripts/bench/body-melee.bench) are used in the reference. It places the immortal observer player approximately 12 m from two mortal native participants. The observer doesn't attack; fighter setup, weapons, armor, stats, guilds and `ZS_ATTACK` are defined by existing weapons `bodyduel`.
 
-Наличие игрока сохраняет native AI LOD: `WorldObjects::tick` считает расстояние от player position и назначает `AiNormal` в радиусе 30 м, `AiFar` до 60 м, далее `AiFar2`. Headless не принудительно включает AI всем NPC и не удаляет perceptions. CPU observer camera сохраняет player-follow, camera bone, mode и listener для спокойной арены без UI. Обычные UI/dialog/cutscene camera paths здесь не эмулируются.
+The player's presence is saved by native AI LOD: `WorldObjects::tick` calculates the distance from player position and assigns `AiNormal` within a radius of 30 m `AiFar` to 60 m, further `AiFar2`. Headless non-constraint AI everywhere NPC and non-removal perceptions. CPU observer camera saves player-follow, camera bone, mode and listener for a quiet arena without UI. Normal UI/dialog/cutscene camera paths not emulated.
 
-## Локальный JSONL env API
+## Local JSONL env API
 
-`--stdio` включает построчный протокол через stdin/stdout. Каждая команда — JSON object с `cmd`; необязательный `id` возвращается без изменения. Ответы имеют `schema_version: 1`, `ok` и status fields. Engine/library logs отправляются в stderr, чтобы stdout оставался JSONL.
+`--stdio` includes a linear protocol through stdin/stdout. Each team is JSON object with `cmd`; optional `id` returns without change. The answers are `schema_version: 1`, `ok` and status fields. Engine/library logs they are sent to stderr to keep stdout  JSONL.
 
-CLI требует `--save` и `--scenario`; `--output` по умолчанию `.body-runner`, `--mode` по умолчанию `lockstep`. `-g <assets>` выбирает игровые данные Gothic II NotR. Без `--stdio` runner сам загружает save, исполняет сценарий до завершения, записывает summary и выходит.
+CLI requires `--save` and `--scenario`; `--output` default `.body-runner`, `--mode` by default `lockstep`. `-g <assets>` selects game data Gothic II NotR. Without `--stdio` runner itself downloads save, executes script to completion, records summary and outputs.
 
-| Команда | Семантика |
+| Team team | Semantics |
 | --- | --- |
-| `reset` | Уничтожает старый `PlayerControl` и session, сбрасывает scenario-owned state, загружает выбранный при старте save, создаёт новый `PlayerControl` и `generation`. Допускает `scenario`, `output_dir`, `mode` и `seed`. |
-| `advance` | Требует `substeps`, целое от 1 до 100000. Останавливается на лимите, завершении сценария либо новом native choice, если `until_decision: true`. |
-| `status` | Возвращает counters/state без изменения lockstep simulated time. |
-| `close` | Сохраняет summary, удаляет session и завершает процесс. |
+| `reset` | Destroys old `PlayerControl` and session, resets scenario-owned state, downloads the selected save at the start, creates a new `PlayerControl` and `generation`. It can be used for `scenario`, `output_dir`, `mode` and `seed`. |
+| `advance` | Requires `substeps`, whole from 1 to 100000. Stops at the limit, script completion or new native choice if `until_decision: true`. |
+| `status` | Returns counters/state without modification lockstep simulated time. |
+| `close` | Save summary, remove session, and complete the process. |
 
-`seed` в `reset` — uint32 override для строк `bodyduel` выбранного сценария. При его отсутствии сценарий сохраняет собственные seeds; в melee-v1 это 17, 29 и 43. Save остаётся тем, который указан в CLI; reset не принимает путь к другому save. Для каждого независимого запуска следует использовать новый каталог output: trace files открываются для записи.
+`seed`  `reset` — uint32 override for `bodyduel` strings of the selected scenario. In the absence of the script, the script retains its own seeds; in melee-v1 it 17, 29 and 43. Save the one that is mentioned in the CLI; reset he does not take the path of another save. For each independent launch, a new output: trace files opens to record.
 
-Пример последовательных запросов; каждый JSON находится на отдельной строке:
+Example of successive requests; each JSON is on a separate line:
 
 ```json
 {"id":1,"cmd":"reset","mode":"lockstep","seed":17,"output_dir":"/home/user/gothic-ai/body-headless/runs/example/episode-001"}
@@ -91,31 +91,31 @@ CLI требует `--save` и `--scenario`; `--output` по умолчанию 
 {"id":5,"cmd":"close"}
 ```
 
-В `advance` response дополнительно присутствуют `steps_advanced` и `stopped_on`: `budget`, `native_decision` либо `completed`. `until_decision` отслеживает изменение счётчика **native** `native_choice` и возвращает управление после закончившегося CPU substep. Это не observation/action boundary будущего body API: GRU, action masks, learner control и `step(actions, substeps)` ещё не подключены.
+ `advance` response also includes `steps_advanced` and `stopped_on`: `budget`, `native_decision`, or `completed`. `until_decision` monitors the change of the **native** `native_choice` counter and returns control after the end of the CPU substep. This is not observation/action boundary of the future body API: GRU, action masks, learner control and `step(actions, substeps)` are not yet connected.
 
-Status содержит `generation`, `loaded`, `done`, `game_ms`, `sim_step`, `simulated_ms`, `native_choices`, `mode`, `output_dir`, wall/reset/lag counters и `graphics_device_created`, `window_created`, `audio_device_created`. `game_ms` включает время исходного save; `simulated_ms` относится к текущему reset. `done` означает завершение bench, а не обязательно смерть участника: outcome каждого `bodyduel` записывается в trace отдельно.
+Status contains `generation`, `loaded`, `done`, `game_ms`, `sim_step`, `simulated_ms`, `native_choices`, `mode`, `output_dir`, wall/reset/lag counters and `graphics_device_created`, `window_created`, `audio_device_created`. `game_ms` time-include save; `simulated_ms` current reset. `done` this means the completion of bench, not necessarily the death of the participant: the outcome of each `bodyduel` is recorded separately in trace.
 
-Ошибка команды возвращается как `ok: false` с `error` и исходным `id`, например:
+The command error returns as `ok: false` with `error` and the original `id`, for example:
 
 ```json
 {"schema_version":1,"ok":false,"id":7,"error":"substeps must be an integer in [1,100000]"}
 ```
 
-Фактический error response также содержит доступные status fields. Fatal startup/load error завершает процесс с exit code 2. Закрытие stdin завершает runner с сохранением summary; оно не подменяет недостающий episode terminal. Проверка completeness отклоняет незавершённый trace.
+Factual error response it also contains available status fields. Fatal startup/load error completes the process with exit code 2.  stdin closes off runner with save summary; it does not replace the missing episode terminal.  completeness check rejects unfinished trace.
 
-### Lockstep и realtime
+### Lockstep and realtime
 
-В `lockstep` процесс ожидает команду, мир стоит. `advance` исполняет до заданного бюджета без wall-clock sleeps; задержка клиента между запросами не расходует боевые окна. Simulated delay, если он понадобится, следует задавать отдельными substeps.
+ `lockstep` is waiting for the team, the world is standing. `advance` executing to a given budget without wall-clock sleeps; customer delay between requests does not consume combat windows. Simulated delay, if necessary, it should be set separately substeps.
 
-В `realtime` после reset мир продвигается по wall clock даже без ожидающего `advance`. `advance` задаёт условие будущего ответа и не приостанавливает симуляцию; во время ожидающего advance разрешены `status` и `close`. Второй advance/reset до ответа отклоняется. Если CPU отстаёт, runner записывает `max_realtime_lag_ms` и продолжает фиксированные substeps, не увеличивая `dt` или `timeMul`.
+ `realtime` after reset, the world moves on wall clock without waiting `advance`. `advance` specifies the condition for the future answer and does not suspend the simulation;  advance is allowed during the waiting period and `status` is allowed `close`. Second advance/reset before reply rejected. If CPU lags behind runner record `max_realtime_lag_ms` and continues to be fixed substepswithout increasing `dt` or `timeMul`.
 
-Wall watchdog принадлежит внешнему suite/systemd job. Его срабатывание означает infrastructure failure. Игровой timeout отдельного `bodyduel` остаётся truncation эпизода; эти причины не смешиваются.
+Wall watchdog external suite/systemd job. It's going off infrastructure failure.  timeout of the individual `bodyduel` remains truncation episode; these reasons don't mix.
 
-IPC читает stdin без блокировки и обрабатывает строки с завершающим newline из собственного буфера. Неполная строка не останавливает realtime; несколько команд в одном пакете получают отдельные ответы. Максимальный размер команды — 1 MiB. EOF с незавершённой строкой возвращает infrastructure error. Отдельный [IPC probe](../scripts/body_headless_ipc_probe.py) проверяет fragmented/pipelined input, freeze, until_decision, generation и clean close.
+IPC reads stdin without locking and processes newline ending strings from its own buffer. An incomplete line doesn't stop realtime; multiple teams in a single package receive separate responses. Maximum team size — 1 MiB. EOF back-to-back infrastructure error. A separate [IPC probe](../scripts/body_headless_ipc_probe.py) checks fragmented/pipelined input, freeze, until_decision, generation and clean close.
 
-## Запуск только на dev-ubuntu
+## Launch only on dev-ubuntu
 
-Из корня репозитория на Mac запускается только orchestration:
+From the root of the Mac repository, it is only run orchestration:
 
 ```sh
 scripts/body-headless-remote.sh preflight
@@ -125,52 +125,52 @@ scripts/body-headless-remote.sh run stage2-melee-001
 scripts/body-headless-remote.sh collect stage2-melee-001
 ```
 
-Команда `all <fresh-run-name>` объединяет эти действия. `GOTHIC_BODY_SSH` может переопределить SSH alias; по умолчанию используется `dev-ubuntu`. Код launcher — [body-headless-remote.sh](../scripts/body-headless-remote.sh), suite — [body_headless_suite.py](../scripts/body_headless_suite.py).
+The `all <fresh-run-name>` team combines these activities. `GOTHIC_BODY_SSH` may override SSH alias; default `dev-ubuntu`. Code launcher — [body-headless-remote.sh](../scripts/body-headless-remote.sh), suite — [body_headless_suite.py](../scripts/body_headless_suite.py).
 
-Рабочий каталог — `~/gothic-ai/body-headless/`: `source/`, `build/`, `provenance/`, `runs/<name>/`. Используются сохранённые assets в `~/gothic-ai/body-baseline/assets/`, приватный save и immutable binary reference `melee-reference-stage1-v4`. Assets не копируются в Git и не изменяются. Stage 1 user-local toolchain переиспользуется; сборка `gothic-body-runner` и обычного `Gothic2Notr` идёт с `--parallel 2` и `nice 10`.
+Working catalogue — `~/gothic-ai/body-headless/`: `source/`, `build/`, `provenance/`, `runs/<name>/`. Use stored assets in `~/gothic-ai/body-baseline/assets/`, private save and immutable binary reference `melee-reference-stage1-v4`. Assets it is not copied to Git and is not modified. Stage 1 user-local toolchain reused;  `gothic-body-runner` and conventional `Gothic2Notr` build comes with `--parallel 2` and `nice 10`.
 
-При установленном `gq` launcher использует очередь: сборки — `quick`, весь suite и replay — `quiet`, поскольку они измеряют скорость и включают realtime-проверки. Заявки сохраняют `CPUQuota=200%` и `MemoryMax=12G`; полный suite резервирует окно для rendered verification в Xvfb, headless runner и replay окна не требуют. API, observation и arena suites также используют `quiet` из-за realtime-проверок и замеров скорости, сбор trajectories — `batch`. Без `gq` сохраняются прежние transient user units, проверки чужих game/runner процессов и `body-simulation.lock`. Системные пакеты, Docker, пользовательские продовые контейнеры и ASR/TTS units не меняются.
+When `gq` launcher uses a queue: assemblies - `quick`,  suite and replay — `quiet` because they measure speed and include realtime checks. Applications are maintained by `CPUQuota=200%` and `MemoryMax=12G`; full suite reserves a window for rendered verification in Xvfb, headless runner and replay windows do not require. API, observation and arena suites also used `quiet` because realtime- checks and speed measurements, collection trajectories — `batch`. No `gq` remain in place transient user units, checks on strangers game/runner processes `body-simulation.lock`. System packages, Docker, custom grocery containers and ASR/TTS units are not changed.
 
-Для runner задаются пустые `DISPLAY`/`WAYLAND_DISPLAY` и заведомо несуществующие `VK_DRIVER_FILES`/`VK_ICD_FILENAMES`. Он должен работать без графического backend. Suite проверяет status attestation и `/proc/<pid>/fd`: отсутствие `/dev/nvidia*`, `/dev/dri/*`, `/dev/snd/*`, X11/Wayland sockets. Эти проверки дополняют архитектурное отсутствие device/window/audio constructors.
+ runner is defined as empty `DISPLAY`/`WAYLAND_DISPLAY` and knowingly non-existent `VK_DRIVER_FILES`/`VK_ICD_FILENAMES`. It should work without graphics backend. Suite check-in status attestation and `/proc/<pid>/fd`:absence `/dev/nvidia*`, `/dev/dri/*`, `/dev/snd/*`, X11/Wayland sockets. These inspections complement the architectural lack of device/window/audio constructors.
 
-Rendered verification исполняется **отдельно**, только через CPU lavapipe и Xvfb на dev-ubuntu. Это контроль того же исходного кода и trace; Xvfb не является способом запуска headless runner. Rendered и headless процессы не работают одновременно. Pytest и симуляционные прогоны также выполняются последовательно.
+Rendered verification executed by **separately** only through CPU lavapipe and Xvfb  dev-ubuntu. It is the same source code control and trace; Xvfb it is not a way of launching headless runner. Rendered  headless processes do not work simultaneously. Pytest simulation runs are also performed sequentially.
 
-## Доказательства parity и ресурсы
+##  parity evidence and resources
 
-[headless-parity-v1.json](../evals/npc-body/headless-parity-v1.json) задаёт допуски до оценки: время события до 34 игровых мс, позиция до 2 см, yaw до 0,5°, scalar animation metadata до 10⁻⁶. Setup/roles, порядок native choices/очередей/consume/gates, names/flags анимаций, guards, hit/defence/damage/HP и outcome сравниваются точно. Сходные агрегаты или одинаковая победа не заменяют ordered trace.
+[headless-parity-v1.json](../evals/npc-body/headless-parity-v1.json) specifies the tolerances to the estimate: the event time to 34 gaming MS position up to 2 cm yaw up to 0,5°, scalar animation metadata up to 10⁻⁶. Setup/roles,  native choices//consume/gates, names/flags animations guards, hit/defence/damage/HP and outcome are compared accurately. Similar aggregates or the same victory are not substitutes ordered trace.
 
-Есть два профиля [парсера parity](../scripts/body_headless_parity.py):
+There are two profiles [parser parity](../scripts/body_headless_parity.py):
 
-- `archived_reference` сравнивает наблюдаемые события и resulting movement с записью этапа 1. В ней нет per-tick root/collision internals; одного этого сравнения недостаточно для полного gate этапа 2.
-- `full` сравнивает rendered/headless trace из одних исходников с `physics_step`: CPU root displacement, фактическое движение и native collision flags.
+- `archived_reference` compares observed events and resulting movement with stage recording 1. She's not per-tick root/collision internals; this comparison alone is not enough to complete the gate stage 2.
+- `full` compares rendered/headless trace from one source to `physics_step`: CPU root displacement, actual motion and native collision flags.
 
-`physics_step` имеет phase `npc_post_movement` и покрывает каждый наблюдаемый NPC tick. Реальный вызов `MoveAlgo::tick` отмечен `movealgo_tick:true`; native ветка без него — `movealgo_tick:false`, `skip_reason:npc_tick_without_movealgo`, `collision_scope:none` и нулевое применённое root/requested движение. Такое измерение не вызывает физику дополнительно. Фактическая разница позиции и yaw записывается в обоих случаях. `root_dx/dy/dz` — read-only CPU pose displacement в world coordinates до движения; `requested_dx/dy/dz` — первый displacement через `MoveAlgo::tryMove`; `moved_dx/dy/dz` — итоговая разница позиции. `grounded` означает native `movement_state == Run`. Collision counts/flags относятся только к `MoveAlgo::tryMove`; прямые ground corrections/mobsi calls не объявляются дополнительными probes. `Npc::tryMove` скрывает внутренний MoveCode за bool, поэтому telemetry не придумывает этот enum.
+`physics_step`  phase `npc_post_movement` is present and covers every object observed NPC tick. The real challenge of `MoveAlgo::tick` is noted `movealgo_tick:true`; native branch without it - `movealgo_tick:false`, `skip_reason:npc_tick_without_movealgo`, `collision_scope:none` and zero applied root/requested motion. This measurement does not cause physics to be added. The actual difference between position and yaw is recorded in both cases. `root_dx/dy/dz` — read-only CPU pose displacement  world coordinates before moving; `requested_dx/dy/dz` — first displacement through `MoveAlgo::tryMove`; `moved_dx/dy/dz` — final position. `grounded` signifier native `movement_state == Run`. Collision counts/flags refer only `MoveAlgo::tryMove`; straight-line ground corrections/mobsi calls not declared additional probes. `Npc::tryMove` it hides the internal MoveCode behind bool, so telemetry doesn't invent this one enum.
 
-Suite сохраняет manifests/hashes, stdout IPC, stderr, события, runner summary и `/proc` resource samples. Проверки включают lockstep с дополнительной wall задержкой, realtime, повторный reset, состояние ASR/TTS units и shared GPU usage. Метрики substeps/s и native decisions/s — параметры runtime, а не скорость learner transitions или latency сервиса модели.
+Suite retains manifests/hashes, stdout IPC, stderrEvents runner summary and `/proc` resource samples. The checks include lockstep with an additional wall delay realtime, repeat reset, ASR/TTS units state, and shared GPU usage.  substeps/s and native decisions/s metrics are runtime, not the learner transitions or latency model service speed.
 
-100 коротких последовательных reset-прогонов проверяют новый generation, одинаковое начальное **экспонированное** actor/animation state и стабильность warmed RSS, descriptors/threads. Это не доказательство равенства всей памяти, будущих leases, policy hidden state или reward buffers. Missing evidence и первый ordered mismatch остаются ошибками gate; допуски после неудачного прогона не расширяются.
+100 short-series reset- The run is checking a new run generation, same initial **exposed** actor/animation state stability warmed RSS, descriptors/threads. This is not proof of the equality of all memory, future memory leases, policy hidden state or reward buffers. Missing evidence the first ordered mismatch is a mistake gate; admissions after a failed run are not extended.
 
-`collect` переносит evidence в ignored `data/npc-body/headless/<name>/`, исключая runtime save, binaries и source archive. Компактный итоговый отчёт публикуется в `reports/npc-body/` отдельно после проверки.
+`collect` carries evidence to ignored `data/npc-body/headless/<name>/`, excluding runtime save, binaries and source archive. Compact final report published in `reports/npc-body/` separately after verification.
 
-Финальная серия `stage2-v3`: все три full rendered/headless сравнения и обе проверки независимости от расписания совпали. Архивный branch replay совпал с исходным baseline, использовал 17/17 записанных вариантов ровно по одному разу. 100 resets прошли с p95 910,14 мс и warmed RSS +0,43 MiB; FD/thread span 0. Sensory и IPC probes прошли. Lockstep показал 64,61 substeps/s, sim/wall 2,14 и peak RSS 562,60 MiB при CPUQuota 200%; realtime — sim/wall 1,00 и максимальное отставание 46 мс. Эти числа относятся к одному runner и trace-enabled native melee, а не к обучению модели.
+ `stage2-v3` Final Series: All three full rendered/headless comparisons and both timetable independence checks match.  branch replay was the same as the original baseline, using 17/17 recorded variants exactly once. 100 resets passed with p95 910,14 ms and warmed RSS +0,43 MiB; FD/thread span 0. Sensory  IPC probes passed. Lockstep showed 64,61 substeps/s, sim/wall 2,14 and peak RSS 562,60 MiB with CPUQuota 200%; realtime — sim/wall 1,00 and maximum backlog of 46 ms. These numbers refer to one runner and trace-enabled native melee, not model learning.
 
-Отчёт воспроизводится из collected evidence без симуляции:
+The report is played from collected evidence without simulation:
 
 ```sh
 python3 scripts/body_headless_report.py data/npc-body/headless/stage2-v3 \
   --output-dir reports/npc-body/2026-10-13-headless
 ```
 
-## Текущие границы
+## Current boundaries
 
-Этап 3 добавляет пассивные `body_watch` и `body_observations`: [числовая схема, epochs, очередь и проверка](npc-body-observations.md). Они исполняются в той же CPU симуляции и не предоставляют внешнее управление боевым действием. Для этой серии используется [отдельный launcher](../scripts/body-observe-remote.sh).
+ 3 adds passive `body_watch` and `body_observations`: [numerical scheme, epochs, queue and check](npc-body-observations.md). They run in the same CPU simulation and do not provide external combat control. This series is used for [separate launcher](../scripts/body-observe-remote.sh).
 
-Этап 6 добавляет `body_trajectory_watch` (boolean `enabled`, ограниченный `queue_capacity`) и `body_trajectory_events` (`max` 1–256). Эти команды включают и читают отдельную пассивную очередь наблюдений, native решений и исполнения. Запись включается до `arena_start`; выключение позволяет забрать конечные события. Status содержит `body_trajectory` counters. [Recorder, схема датасета и split](npc-body-trajectories.md) описаны отдельно.
+The 6 step adds `body_trajectory_watch` (boolean `enabled` limited to `queue_capacity`) and `body_trajectory_events` (`max` 1–256). These commands include and read a separate passive queue of observations, native decisions, and execution. Recording is activated before `arena_start`; shutdown allows you to pick up the final events. Status contain `body_trajectory` counters. [Recorder, dataset scheme and split](npc-body-trajectories.md) described separately.
 
-Основной parity gate относится к native human melee-v1. CPU morph rendering, все виды PFX/spell interactions, полноценный dialogue UI, другие camera paths, archery и навигационные задачи этим набором не подтверждаются. Некоторые adapters сохраняют необходимые CPU callbacks/geometry, но это не равнозначно parity всех игровых систем.
+Basic parity gate pertaining native human melee-v1. CPU morph rendering, all types of PFX/spell interactions, full dialogue UI, other camera paths, archery and navigation tasks are not confirmed by this set. Some of them adapters maintain the necessary CPU callbacks/geometrybut it's not equivalent parity game-system.
 
-ASR/TTS latency и latency `body-service` не измеряются этим suite. Проверяются присутствие прежних сервисов и shared host resource evidence; причинное влияние на latency требует отдельного замера. Этап 4 реализовал [боевой API, ownership и masks](npc-body-api.md), этап 5 — [headless арену и runner эпизодов](npc-body-arena.md). Контракт parity этапа 2 сохраняется; GRU, inference, обучающие trajectories, BC/PPO и parallel arena pool остаются следующими этапами плана.
+ASR/TTS latency  latency `body-service` is not measured by this suite. The presence of previous services is checked and shared host resource evidence; causal effects on latency require separate measurement.  4 stage implemented [ API, ownership and combat masks](npc-body-api.md), stage 5 — [headless arena and runner episodes](npc-body-arena.md).  parity contract of 2 phase is maintained; GRU, inference,  trajectories, BC/PPO and parallel arena pool training are the next stages of the plan.
 
-## План и журнал
+## Plan and log
 
-2026-11-15: происхождение проб и оценок учитывает весь набор наших статических библиотек, включая выделенную платформу (#1331). Снимки очереди сохраняют все архивы; сверка старого одиночного хеша отклоняется.
+2026-11-15: the origin of samples and estimates takes into account the entire set of our static libraries, including the dedicated platform (#1331). The queue photos keep all the archives; old single hash reconciliation is rejected.

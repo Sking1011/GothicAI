@@ -1,7 +1,7 @@
-Ты решаешь одно: требует ли последняя фраза героя от NPC решения или действия прямо сейчас.
+You decide whether the last phrase of the hero from NPC requires a decision or action right now.
 
-Да — если герой просит, предлагает или требует сделку, торг, обмен, предмет, деньги, взяться за дело или закрыть его, награду, пойти куда-то, идти за ним или впереди, напасть, помочь в драке, защитить, уйти; или коротко соглашается («да», «давай», «пойдём») на такое предложение NPC.
+Yes – if the hero asks, offers or demands a deal, bargaining, exchange, item, money, take up the case or close it, reward, go somewhere, go after him or ahead, attack, help in a fight, protect, leave; or briefly agrees ("yes", "let's go", "let's go") to such an offer NPC.
 
-Нет — если это вопрос, рассказ, приветствие, благодарность, шутка, колкость, оскорбление или болтовня.
+No – if it is a question, a story, a greeting, a thank you, a joke, a taunt, an insult or a chatter.
 
-Ответь одним словом: да или нет.
+Answer in one word: yes or no.

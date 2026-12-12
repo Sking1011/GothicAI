@@ -1,34 +1,34 @@
-# Бесшовный мир: что мешает слить миры (подробно)
+# The world is a world of world, and the world is a (world of world)
 
-Подробный разбор к [README.md](README.md). Оценки здесь даны по двум фазам («всё загружено сразу» и стриминг); порядок шагов и сводные оценки плана — в README, они главные. Время загрузки в README измерено, а не оценено. Ссылки на код даны по `main` = `13aba4226`, пути от `OpenGothic/`.
-Данные взяты из сконвертированной базы `worlds/{NEWWORLD,OLDWORLD,ADDONWORLD,DRAGONISLAND}` (кэш базы на Mac). Скрипты расчёта габаритов и пересечений лежат в [`tools/`](tools/).
-Догадки помечены **(догадка)**.
+Detailed analysis to [README.md](README.md). The ratings are given in two phases ("all downloaded at once" and streaming); the order of steps and summary estimates of the plan - in README, they are the main.  README load time measured, not estimated. The code is referred to by `main` = `13aba4226`, the path from `OpenGothic/`.
+Data taken from the converted database `worlds/{NEWWORLD,OLDWORLD,ADDONWORLD,DRAGONISLAND}` (base cache on the Mac). The scoring and scoring of the scoring are in [`tools/`](tools/).
+The guesses are marked **(guess)**.
 
 ---
 
-## 1. Системы координат
+## 1. Coordination systems
 
-**Как устроены чанки.** Треугольник попадает в чанк по своему центроиду в плоскости Gothic X/Z, шаг 6400 см (`common/worldchunks.cpp:373-383`). Значит, имя чанка `x_z` — это индекс в координатах Gothic. В glb вершины лежат в см, ось X отражена (`gp = {-x, y, z}`, `worldchunks.cpp:407`), у узла масштаб 0.01. Крупные треугольники (море, задники гор) выходят за свой чанк. Поэтому ниже приведены и полный разброс, и 1-й/99-й перцентили вершин.
+**How the chunks are made.** The triangle enters the chunk along its centroid in the plane Gothic X/Z, step 6400 cm (`common/worldchunks.cpp:373-383`). So the name of the Chunk `x_z` is an index in coordinates Gothic. In glb, the vertices lie in cm, the X axis is reflected (`gp = {-x, y, z}`, `worldchunks.cpp:407`), the node has a scale 0.01. Large triangles (sea, backs of mountains) go beyond their chunk. The following is a complete listing, and 1-/99- The tops.
 
-| Мир | чанков | треуг. | X, м (min / p1..p99 / max) | Z, м (min / p1..p99 / max) | Y, м (min / p1..p99 / max) | Waynet X / Z, м | точек |
+| Peace | chanc | trio. | X, m (min / p1.p99 / max) | Z, m (min / p1.p99 / max) | Y, m (min / p1.p99 / max) | Waynet X / Z, m | point |
 |---|---|---|---|---|---|---|---|
 | NEWWORLD | 403 | 473 502 | −559 / −135..868 / 996 | −820 / −361..435 / 886 | −230 / −15..91 / 176 | −108..877 / −440..471 | 2959 |
 | OLDWORLD | 429 | 87 963 | −768 / −619..588 / 1090 | −599 / −415..402 / 674 | −160 / −40..123 / 200 | −614..575 / −421..428 | 1408 |
 | ADDONWORLD | 371 | 331 888 | −1188 / −462..355 / 450 | −384 / −297..358 / 1025 | −185 / −67..17 / 103 | −415..383 / −297..361 | 1510 |
 | DRAGONISLAND | 290 | 93 002 | −756 / −395..336 / 617 | −1068 / −837..337 / 449 | −535 / −101..109 / 212 | −255..−91 / −196..364 | 315 |
 
-**Все три мира построены вокруг одного начала координат и сильно перекрываются.** Плотное ядро каждого (чанки ≥200 треуг.) занимает примерно ±450..900 м. Без сдвигов сливать их нельзя.
+**All three worlds are built around the same origin of coordinates and overlap strongly.** The dense core of each (Canks ≥200 triug.) occupies approximately ±450.900 m. Without shifts, they can't be merged.
 
-**Переходы между мирами** (`oCTriggerChangeLevel` и точки появления из `vobs.json`, в метрах, Gothic XYZ):
+**Transitions between worlds** (`oCTriggerChangeLevel` and points of origin from `vobs.json`, in meters, Gothic XYZ):
 
-- Перевал, NW → OW. Триггер `NW_2_OW_ORETRAIL` стоит в NW на (307, 50, −461). В OW герой появляется на `START_OW_ORETRAIL` (66.6, 65.2, 410.7). Сдвиг OW, при котором эти точки совпадут: **(+240, −15, −872) м**, или (+4, −14) чанка. Направления согласованы: из Хориниса на перевал идут на −Z (юг), в Долине герой появляется у северного края (+Z).
-  - При таком сдвиге **плотные чанки (≥200) не пересекаются вовсе: 0**. При пороге ≥100 пересекается 1 чанк. При ≥50 — 7 чанков. При ≥10 — 27. Среди всех непустых чанков общих 57; в них 12 002 треугольника NW и 10 234 треугольника OW. Это задники гор с обеих сторон.
-  - **Вывод: Долина встаёт южнее Хориниса почти без конфликтов.** Резать и сшивать нужно горные задники на стыке и сам перевал. Высоты расходятся на ~15 м; совпадение рельефа на стыке не проверено **(догадка: нужна ручная сшивка)**.
-- Заброшенная шахта, NW → OW. Триггер `NW_2_OW_ABANDONEDMINE` в NW на (281, 56, −356), выход `START_OW_ABANDONEDMINE` в OW на (49.4, 59.3, 264.1). Отсюда сдвиг (+232, −3, −620). Он **на 250 м по Z расходится** со сдвигом по перевалу. Шахта останется телепортом, или к ней придётся достроить ~250 м тоннеля.
-- Портал в Яркендар. Триггер `NW_2_ADDON_CHANGELEVEL` в NW на (826, 39, 299), вход `START_ADDON` в ADDON на (47, −9, −16). Если стыковать по ним, сдвиг будет (+779, +48, +315) м, и тогда **пересекаются 222 чанка, из них 51 плотный**. Так ставить нельзя. Портал по сюжету магический, геометрически миры связывать не обязательно.
-  - Без пересечений Яркендар встаёт при сдвиге Z на +5 чанков и X не меньше **+1344 м** (с учётом только плотных чанков) или **+2176 м** (с учётом всех). Можно поставить и в другую сторону. Связь остаётся порталом-телепортом внутри одного мира.
+- Passage, NW → OW. The `NW_2_OW_ORETRAIL` trigger is on NW  (307, 50, −461).  OW hero appears on the `START_OW_ORETRAIL` (66.6, 65.2, 410.7). The shift of OW, where these points coincide: **(+240, −15, −872) m**, or (+4, −14) chunka. Directions agreed: from Khorinis to the pass go to −Z (south), in the Valley the hero appears at the northern edge (+Z).
+  - With this shift **the thick chanks (≥200) do not overlap at all: 0**. At the threshold ≥100, 1 chunk crosses. At ≥50 — 7 chankov. Primary ≥10 — 27. Among all the non-empty chunks common 57;  12 002 of the NW triangle and 10 234 triangle OW. These are the backs of the mountains on both sides.
+  - **Conclusion: The valley rises south of Khorinis with almost no conflict.** Cut and sew the mountain backs at the junction and the pass itself. Altitudes diverge by ~15 m; matching of relief at the junction is not checked **(I guess you need a hand-stitched stitch)**.
+- Abandoned mine, NW → OW.  `NW_2_OW_ABANDONEDMINE` trigger in NW on (281, 56, −356), `START_OW_ABANDONEDMINE` output to OW  (49.4, 59.3, 264.1). Hence the shift (+232, −3, −620). He's ** 250 m is different from Z m** with a shift over the pass. The mine will remain a teleport, or it will have to complete the ~250 m tunnel.
+- Portal to Yarkendar.  `NW_2_ADDON_CHANGELEVEL` trigger in NW on (826, 39, 299), `START_ADDON` input to ADDON  (47, −9, −16). If you dock on them, the shift will be (+779, +48, +315) m, and then ** 222 chanks intersect, of which 51 is dense**. You can't put it in. Portal on the plot of the magical, geometric worlds do not necessarily connect.
+  - Without intersections, the Yarkendar stands up when the Z shift to the +5 of the chunks and X is not less than **+1344 m** (taking into account only dense chunks) or **+2176 m** (taking into account all of the chunks). You can put it the other way. Communication remains a portal-teleport within one world.
 
-ASCII-карта плотных чанков: NW = `N`, OW со сдвигом по перевалу = `o`. Строки идут по Z в метрах. Строк с z = 448..−128 нет, там только `N`.
+ASCII-map of dense chunks: NW = `N`, OW with shifted pass = `o`. Lines go on Z in metres.  z = 448.−128 is not available, only `N`.
 ```
 -320 .....NNNNN.NNNNNNN..
 -384 ..........NNNNNNN...
@@ -39,250 +39,250 @@ ASCII-карта плотных чанков: NW = `N`, OW со сдвигом �
 -768 ooo.oooo.oooo.......
 ```
 
-**Итоговый габарит.** Если Долина стоит на юге, а Яркендар на востоке, всё укладывается примерно в X −800..+3300 м и Z −1500..+1350 м.
+**Total dimensions.** If the valley is in the south and Yarkendar is in the east everything fits in roughly X −800.+3300 m and Z −1500.+1350 m.
 
-**Точность float.**
-- В см: 3.3e5 см < 2^19, шаг float32 = 2^(18−23) см ≈ **0.03 см**.
-- В Jolt позиции в метрах (`CollisionWorld::toMeters`), `DOUBLE_PRECISION OFF` (`CMakeLists.txt:218`). На 3 км шаг ≈ 0.24 мм.
-- Рендер уже работает в координатах относительно камеры (`camera.h:127-135`, `viewProjLwc`, `originLwc`).
-- В Daedalus позиции хранятся целыми см, 3.3e5 далеко от 2^31.
-- **Точность не блокирует ничего.** Мелочь: константа `DynamicWorld::worldHeight = 20000` (`physics/dynamicworld.cpp:50`) и `setBBox` в `collisionworld.cpp:3441` берутся по мировому bbox; их достаточно пересчитать для общего bbox.
+**precision float.**
+- In cm 3.3e5 cm < 2^19, step float32 = 2^(18−23) cm ≈ **0.03 cm**.
+- In Jolt positions in metres (`CollisionWorld::toMeters`), `DOUBLE_PRECISION OFF` (`CMakeLists.txt:218`). At 3 km step ≈ 0.24 mm.
+- Render is already working in coordinates relative to the camera (`camera.h:127-135`, `viewProjLwc`, `originLwc`).
+- V Daedalus the positions are stored in whole cm 3.3e5 far 2^31.
+- **Accuracy doesn't block anything.** The change: the constant `DynamicWorld::worldHeight = 20000` (`physics/dynamicworld.cpp:50`) and `setBBox` in `collisionworld.cpp:3441` are taken on the world bbox; they are sufficient to count for the total bbox.
 
-**Конфликты имён между NW, OW и ADDON:**
-- **Waypoint'ы:** совпадают только `TOT` (во всех трёх) и `START` (NW и OW). Остальные 5 870 имён уникальны.
-- **Логические vob'ы** (`zCMover`, триггеры, `oCMob*`, `zCCodeMaster`, `zCMessageFilter` и др.): **0 совпадений**. `Wld_SendTrigger` по имени не сломается.
-- **Секторы BSP (порталы комнат):** 154/38/74 имени, 0 совпадений.
-- **Freepoint'ы:** OW и ADDON делят 22 имени вида `FP_ROAM_BF_*` и `FP_ROAM_MC_*`. Поиск FP идёт по префиксу и близости, поэтому это не мешает.
-- **Имена предметов** (`ITFO_*` и подобные) совпадают сотнями, но это не ключи.
-- NW и DRAGONISLAND делят 81 waypoint корабля `SHIP_*`. DI остаётся отдельным миром.
+**Name conflicts between NW, OW and ADDON:**
+- **Waypoint'you:** the only two are `TOT` (in all three) and `START` (NW and Q OW).  5 870 names are unique.
+- **Logical vob's** (`zCMover`, triggers, `oCMob*`, `zCCodeMaster`, `zCMessageFilter`, etc.): **0 coincidence**. `Wld_SendTrigger` nameless.
+- ** BSP (Sectors Room Portals):** 154/38/74 name, 0 matches.
+- **Freepoint'you:** OW  ADDON shares 22 with the name `FP_ROAM_BF_*` and `FP_ROAM_MC_*`.  FP search is prefixed and close, so it doesn’t interfere with that.
+- **Names of objects** (`ITFO_*` and like that,) they match in hundreds, but they're not keys.
+- NW  DRAGONISLAND shares 81 waypoint of the ship `SHIP_*`. DI remains separate.
 
 ---
 
-## 2. Жизненный цикл мира в движке
+## 2. The Life Cycle of the World in the Engine
 
-**Как мир загружается.**
-- Мир всегда загружается целиком. `World::World` (`world/world.cpp:116-189`) вызывает `Resources::loadWorld` (`world.cpp:122`, `resources.cpp:375`). Тот через `tryWorldData` (`worldbase.cpp:13-76`) читает все чанки в один `asset::WorldMesh` (`readWorldChunks`, `worldchunks.cpp:614`, `worldbase.cpp:62`). Чанки — только формат хранения, в рантайме их нет.
-- Из этого целого меша строятся сразу:
+**How the world loads.**
+- The world is always full. `World::World` (`world/world.cpp:116-189`) trigger `Resources::loadWorld` (`world.cpp:122`, `resources.cpp:375`). The one with `tryWorldData` (`worldbase.cpp:13-76`) reads all the chunks in one `asset::WorldMesh` (`readWorldChunks`, `worldchunks.cpp:614`, `worldbase.cpp:62`). Chunky is only a storage format, they are not in the random.
+- This whole mess is built right away:
   - `DynamicWorld` (Jolt) — `world.cpp:129`;
   - `PackedMesh(PK_VisualLnd)` → `WorldView`/`Landscape` — `world.cpp:135-136`;
   - BSP — `world.cpp:149-152`;
   - `GlobalEffects` — `world.cpp:175`;
   - `WayMatrix` — `world.cpp:176`;
-  - все vob'ы — `world.cpp:177-178`, `wobj.addRoot(vob,startup)`.
-- Загрузка NEWWORLD на Ryzen занимает **4084 мс** (`docs/asset-migration.md:1279`).
+  - all vob's — `world.cpp:177-178`, `wobj.addRoot(vob,startup)`.
+- Downloading NEWWORLD to Ryzen takes **4084 ms** (`docs/asset-migration.md:1279`).
 
-**Что в `World` существует в одном экземпляре** (`world/world.h:236-286`):
+**What in `World` exists in one instance** (`world/world.h:236-286`):
 - `wname`;
 - `WayMatrix wmatrix`;
-- `bsp` (nodes/sectors/sectorsData) и `windRooms`;
+- `bsp` (nodes/sectors/sectorsData) and `windRooms`;
 - `DynamicWorld wdynamic` (Jolt);
-- `WorldView wview`: ландшафт, свет, небо `Sky(wname)` (`graphics/worldview.cpp:12-16`, `sky/sky.cpp:48-55`; текстуры облаков выбираются по имени мира);
+- `WorldView wview`: landscape, light, sky `Sky(wname)` (`graphics/worldview.cpp:12-16`, `sky/sky.cpp:48-55`; cloud textures are chosen by the name of the world);
 - `GlobalEffects`;
-- `WorldSound wsound` (музыкальные зоны и зона по умолчанию);
-- `WorldObjects wobj`: NPC, предметы, интерактивы, триггеры, индексы пространства;
-- застрявшие стрелы и spellFields.
-- `startPoint()`/`deadPoint()` — по одной точке на мир (`world.cpp:1484-1489`).
-- В каждом ZEN свои `zCZoneZFogDefault`, `zCZoneVobFarPlaneDefault` и `oCZoneMusicDefault`.
+- `WorldSound wsound` (musical zones and default zone);
+- `WorldObjects wobj`: NPC, objects, interactives, triggers, space indices;
+- stranded arrows and spellFields.
+- `startPoint()`/`deadPoint()` — point-to-point (`world.cpp:1484-1489`).
+- Each ZEN has its `zCZoneZFogDefault`, `zCZoneVobFarPlaneDefault` and QQ `oCZoneMusicDefault`.
 
-**Смена мира.**
-1. `World::triggerChangeWorld` (`world.cpp:881`) вызывает `GameSession::changeWorld` (`gamesession.cpp:273`), который только запоминает `chWorld`.
-2. `GameSession::tick` (`gamesession.cpp:373-397`) показывает экран `LOADING_<WORLD>.TGA` (`:389`) и через `Gothic::startLoad` запускает `implChangeWorld` (`:404-462`).
+**Changing the world.**
+1. `World::triggerChangeWorld` (`world.cpp:881`)  `GameSession::changeWorld` (`gamesession.cpp:273`) is a memory that is only used `chWorld`.
+2. `GameSession::tick` (`gamesession.cpp:373-397`) displays a `LOADING_<WORLD>.TGA` (`:389`) screen and runs through `Gothic::startLoad`  `implChangeWorld` (`:404-462`).
 3. `implChangeWorld`:
-   - `HeroStorage` сохраняет героя (`:416`);
-   - `clearWorld()` сериализует уходящий мир в `WorldStateStorage` — байтовый blob в `visitedWorlds` (`gamesession.cpp:263-271`, `worldstatestorage.cpp`);
+   - `HeroStorage` hero (`:416`);
+   - `clearWorld()` serializes the outgoing world in `WorldStateStorage` - byte blob in `visitedWorlds` (`gamesession.cpp:263-271`, `worldstatestorage.cpp`);
    - `vm->resetVarPointers()` (`:421`, `gamescript.cpp:657`);
-   - строит новый `World` с `startup = wss.isEmpty()` (`:433`);
-   - если мир уже посещался, вызывает `wrld->load` из blob (`:436-440`);
-   - ставит героя в точку прихода (`:444`);
-   - вызывает `initScripts(firstTime)` (`:449`) и `triggerOnStart` (`:450`);
-   - убирает новый текущий мир из `visitedWorlds` (`:452-457`).
-4. Уходящий мир **замораживается полностью**: время, NPC, физика. При возврате `initScripts` → `wrld->resetPositionToTA()` (`gamesession.cpp:551`) телепортирует всех NPC в точки их распорядка.
+   - builds a new `World` with `startup = wss.isEmpty()` (`:433`);
+   - if the world has been visited, it causes `wrld->load` from the blob (`:436-440`);
+   - puts the hero at the point of arrival (`:444`);
+   - causes `initScripts(firstTime)` (`:449`) and `triggerOnStart` (`:450`);
+   - removes the new current world from `visitedWorlds` (`:452-457`).
+4. The Gone World of **freeze-freeze**: Time, NPC, Physics. On return `initScripts` → `wrld->resetPositionToTA()` (`gamesession.cpp:551`) teleports everyone NPC routinely.
 
-**Что менять для одного мира с несколькими регионами (без стриминга):**
-- **Загрузчик-композит.** Читает три базы, применяет к каждой трансформ региона и сливает в один `WorldData`/`WorldMesh`. Таблицы материалов (1400/543/898) объединяются со сдвигом индексов. Номера source-треугольников и вершин (`order`, `_VERTEX`, `_FEATURE` в чанках) получают своё пространство на каждый регион. Waynet сливается со сдвигом.
-- **Три BSP и три набора комнат** с выбором по региону точки. Сейчас `World::roomAt`/`portalAt`/`guildOfRoom` знают одно дерево (`world.cpp:612-680`, `1586`).
-- **Регион как сущность** с именем старого ZEN. От региона зависят небо, туман, дальняя плоскость, музыка по умолчанию, `deadPoint`/`startPoint`, ключ сохранения и скриптовая точка входа (раздел 3).
-- `GameSession`: `changeWorld` между NW, OW и ADDON становится телепортом внутри мира. Старый путь с экраном загрузки остаётся для DRAGONISLAND.
+**What to change for one world with several regions (without streaming):**
+- **Composite loader.** Reads three databases, applies to each region transformation and merges into one `WorldData`/`WorldMesh`. Material tables (1400/543/898) are combined with index shift.  source triangular numbers and vertices (`order`, `_VERTEX`, `_FEATURE` in bunks) get their space for each region. Waynet blend shifty.
+- **Three BSP and three sets of rooms** region-selected.  `World::roomAt`/`portalAt`/`guildOfRoom` is a single tree (`world.cpp:612-680`, `1586`).
+- **The region as an entity** old-named ZEN. The region depends on the sky, fog, far plane, music by default, `deadPoint`/`startPoint`, save key and script entry point (section 3).
+- `GameSession`: `changeWorld`  NW, OW and ADDON become teleporters within the world. The old way with the loading screen remains for DRAGONISLAND.
 
-**Что ещё нужно для загрузки и выгрузки по чанкам:** каждая подсистема из списка выше должна уметь добавлять и убирать кусок. Это ландшафт GPU, Jolt, vob'ы со светом и звуками, предметы и NPC. Подробно в разделах 4 и 7.
-
----
-
-## 3. Скрипты (Daedalus)
-
-**Что вызывает движок.** `GameSession::initScripts(firstTime)` (`gamesession.cpp:530-552`):
-- при первом входе — `startup_global` и `startup_<world>`;
-- при каждом входе — `init_global` и `init_<world>`;
-- затем `resetPositionToTA()`.
-
-**Символы в установленном GOTHIC.DAT** (`programs/aceda…bin`, `strings`):
-- `STARTUP_NEWWORLD`, `STARTUP_OLDWORLD`, `STARTUP_ADDONWORLD`, `STARTUP_DRAGONISLAND`, `INIT_*` к ним. Плюс части: `STARTUP_/INIT_NEWWORLD_PART_{CITY,FARM,FOREST,GREATPEASANT,MONASTERY,PASS_TO_OW,TROLLAREA,XARDAS,…}_01`, `…ADDON_PART_{ADANOSTEMPLE,BANDITSCAMP,CANYON,ENTRANCE,GOLDMINE,PIRATESCAMP,VALLEY}_01`, `INIT_SUB_*`.
-- `B_ENTER_{NEWWORLD,OLDWORLD,ADDONWORLD}` и `…_KAPITEL_1..6`, `ENTEROW_KAPITEL1..6`, `ENTER_OLDWORLD_FIRSTTIME_TRIGGER(_ONETIME)`.
-- `B_KAPITELWECHSEL(NEUES_KAPITEL, AKTUELLES_LEVEL_ZEN)`, `CURRENTLEVEL`, константы `NEWWORLD_ZEN`/`OLDWORLD_ZEN`/`ADDONWORLD_ZEN`/`DRAGONISLAND_ZEN`.
-- `B_NPC_ISALIVECHECK(ZEN)` с локальными `…_OWCHECK`/`…_NWCHECK` и глобалы вида `DIEGOOW_IS_ALIVE`, `GORNOW_IS_ALIVE`, `GORNDJG_IS_ALIVE`, `DJG_ANGAR_IS_ALIVE`, `MALAK_ISALIVE_KAP3`.
-- **Дубли персонажей по мирам** — отдельные инстансы: `DIEGOOW`/`DIEGONW`, `GORNOW`/`GORNDJG`/`GORNNW_*`, `PC_MAGE_OW`/`PC_MAGE_NW`, `PC_FIGHTER_OW`, `PC_THIEF_NW`, `KDW_1400_ADDON_SATURAS_NW` (и маги воды `_NW`), `PIR_1300_ADDON_GREG_NW`, `…SKIP_NW`, `ANGAR_NW`, `BIFF_NW` и т. д. Имён на `_NW` — 37.
-
-**Что делают эти функции** (по `research_notes/…/gothic_scripts_and_engine_levers.md:51-94`; там ссылки на исходники 2.7):
-- `Startup.d` содержит 2356 `Wld_InsertNpc` и из init-функций вызывает `B_ENTER_*`.
-- `B_ENTER_NEWWORLD` при каждом входе накопительно прогоняет блоки `KAPITEL_N` для N ≤ Kapitel: ставит и убирает NPC, меняет распорядки. Повторы защищены флагами `ENTER*_KAPITELn`.
-- `B_Kapitelwechsel` вызывает `B_ENTER_OLDWORLD`/`B_ENTER_NEWWORLD` по переданному уровню.
-
-**Догадка** (из памяти о ванильных скриптах): `INIT_<WORLD>` ставит `CurrentLevel = <WORLD>_ZEN`, а `B_NPC_IsAliveCheck(zen)` на входе в мир записывает «жив ли» персонажей *другого* мира в глобалы. Ими пользуются диалоги и вставки следующей главы, например появление Диего или Горна в Хоринисе.
-
-**Как сюжетное состояние переходит между мирами сейчас.**
-- VM одна на сессию: глобалы, квесты, знание инфо и отношения гильдий общие.
-- Состояние NPC и vob'ов привязано к миру и заморожено в blob.
-- Мост между мирами — глобалы `*_IS_ALIVE` и флаги `ENTEROW_*`/`MIS_*`.
-
-**Что ломается в одном мире.**
-1. **Модель «вход в мир».** Её нужно эмулировать на пересечении границы региона:
-   - при первом входе героя в регион — лениво вызвать `STARTUP_<R>`, как сейчас при первом входе в мир;
-   - при каждом входе — `INIT_<R>`, то есть `B_ENTER_<R>`, `CurrentLevel` и `B_NPC_IsAliveCheck`.
-   - Если запустить все три startup'а сразу на новой игре, NPC Долины появятся в главе 1. Ванилла так не делает: вставки рассчитаны на вход в главе ≥2 через `ENTEROW_KAPITELn`.
-2. **Одновременно живые дубли.** DiegoOW в Долине и DiegoNW в Хоринисе в ванилле тоже существуют одновременно, но в разных замороженных мирах. В общем мире `Hlp_IsValidNpc`/`Npc_IsDead`/`findNpcByInstance` на инстанс другого региона вернут настоящий живой объект, а не «нет в мире» (`GameScript::findNpc`, `gamescript.cpp:1562-1580`). Это может поменять ветки диалогов. **Нужна перепись:** какие инстансы ставятся в двух регионах и какие проверки читают NPC чужого мира напрямую, а не через `*_IS_ALIVE`.
-3. **`resetPositionToTA` при входе.** Сейчас это телепорт после заморозки. В общем мире он не нужен для живых регионов, но нужен для регионов, которые не симулировались (раздел 4).
-4. **Скриптовые переходы.** `B_Kapitelwechsel(…, level_zen)`, триггеры `oCTriggerChangeLevel` (по 2 в NW и OW, 1 в ADDON) и `ENTER_OLDWORLD_FIRSTTIME_TRIGGER` нужно переписать как события региона и телепорт.
-5. **Распорядки.** `TA_*` с waypoint'ом из другого региона, по ванильной логике, попадают в `npcInvalid` и отправляются на `TOT` (`worldobjects.cpp:1175-1203`, `npc.cpp:861-899`, `6127`). В общем мире все точки валидны, и такой NPC «оживёт». **(догадка: случаев мало, нужна перепись)**.
-6. `movetrigger.cpp:116` проверяет `world.name()=="newworld.zen"`; это мелочь.
+**What else is needed to load and unload on the buckets:** each subsystem in the list above must be able to add and remove a piece of. It is a landscape of GPU, Jolt, vob with light and sounds, objects and NPC. Detailed in 4 and 7.
 
 ---
 
-## 4. Списки NPC и симуляция вне поля зрения
+## 3. Scripts (Daedalus)
 
-- **Каждый кадр тикаются все NPC текущего мира** (`WorldObjects::tick`, `worldobjects.cpp:256-265`).
-- Политика задаётся по расстоянию до героя (`worldobjects.cpp:305-325`): ближе 30 м — `AiNormal`, до 60 м — `AiFar`, дальше — `AiFar2`.
-- Дальние экономят только мелочи:
-  - SVM-реплики (`npc.cpp:812`);
-  - эффекты и звук (`gamescript.cpp:1718`, `3471`, `3481`);
-  - «быстрый путь» для NPC без распорядка (`npc.cpp:6233`);
-  - пропуск анимации только в headless-обучении (`OPENGOTHIC_ANIM_SKIP_FAR`, `worldobjects.cpp:539-547`).
-- **Перемещение дальних NPC идёт через полный `MoveAlgo` с лучами Jolt** (`landRay`/`waterRay`, `game/movealgo.cpp:1093`, `1135`, `1579`, `1594`). Без загруженной коллизии такой NPC провалится или застрянет.
-- **NPC неактивного мира** заморожены в blob `visitedWorlds`. При возврате их телепортирует `resetPositionToTA` (раздел 2).
-- Абстрактной симуляции, где NPC переходит по распорядку без физики, нет.
-- **Масштаб.** В оригинальном сохранении главы 5 (`~/.local/share/gothic-ai/saves/original/ch5`) объектов `oCNpc`: NW 529, OW 197, ADDON 125, всего ~850. Общий мир тикал бы ~850–1000 NPC вместо ~500–600; рост ×1.5–2.
-- **Для варианта «всё загружено»** нужен замер CPU: P30, восприятие, `MoveAlgo` на 1.6× NPC.
-- **Для стриминга** нужен уровень «AiAbstract» для NPC в невыгруженных чанках: смена распорядка ставит NPC на `currentTaPoint` без `MoveAlgo`, как делает `resetPositionToTA`; при подгрузке чанка — посадка на пол. Похожие механизмы — `fixNpcPosition` и `npcInvalid`.
+**What's calling the engine.** `GameSession::initScripts(firstTime)` (`gamesession.cpp:530-552`):
+- at the first entrance, `startup_global` and `startup_<world>`;
+- each input is `init_global` and `init_<world>`;
+- later `resetPositionToTA()`.
+
+**Symbols in the established GOTHIC.DAT** (`programs/aceda…bin`, `strings`):
+- `STARTUP_NEWWORLD`, `STARTUP_OLDWORLD`, `STARTUP_ADDONWORLD`, `STARTUP_DRAGONISLAND`, `INIT_*` them. Plus the parts: `STARTUP_/INIT_NEWWORLD_PART_{CITY,FARM,FOREST,GREATPEASANT,MONASTERY,PASS_TO_OW,TROLLAREA,XARDAS,…}_01`, `…ADDON_PART_{ADANOSTEMPLE,BANDITSCAMP,CANYON,ENTRANCE,GOLDMINE,PIRATESCAMP,VALLEY}_01`, `INIT_SUB_*`.
+- `B_ENTER_{NEWWORLD,OLDWORLD,ADDONWORLD}` and `…_KAPITEL_1..6`, `ENTEROW_KAPITEL1..6`, `ENTER_OLDWORLD_FIRSTTIME_TRIGGER(_ONETIME)`.
+- `B_KAPITELWECHSEL(NEUES_KAPITEL, AKTUELLES_LEVEL_ZEN)`, `CURRENTLEVEL`, constants `NEWWORLD_ZEN`/`OLDWORLD_ZEN`/`ADDONWORLD_ZEN`/`DRAGONISLAND_ZEN`.
+- `B_NPC_ISALIVECHECK(ZEN)` local `…_OWCHECK`/`…_NWCHECK` and globals of the species `DIEGOOW_IS_ALIVE`, `GORNOW_IS_ALIVE`, `GORNDJG_IS_ALIVE`, `DJG_ANGAR_IS_ALIVE`, `MALAK_ISALIVE_KAP3`.
+- **Character doubles by worlds** — individual instances: `DIEGOOW`/`DIEGONW`, `GORNOW`/`GORNDJG`/`GORNNW_*`, `PC_MAGE_OW`/`PC_MAGE_NW`, `PC_FIGHTER_OW`, `PC_THIEF_NW`, `KDW_1400_ADDON_SATURAS_NW` (and `_NW`), `PIR_1300_ADDON_GREG_NW`, `…SKIP_NW`, `ANGAR_NW`, `BIFF_NW`, etc. Name on `_NW` — 37.
+
+**What do these functions do** (by `research_notes/…/gothic_scripts_and_engine_levers.md:51-94`; source-link 2.7):
+- `Startup.d` contains 2356 `Wld_InsertNpc` and from init functions causes `B_ENTER_*`.
+- `B_ENTER_NEWWORLD` at each input, accumulatively runs `KAPITEL_N` blocks for N ≤ Kapitel: puts and removes NPC, changes the routines. Repeats protected by flags `ENTER*_KAPITELn`.
+- `B_Kapitelwechsel` calls `B_ENTER_OLDWORLD`/`B_ENTER_NEWWORLD` at the transmitted level.
+
+**A hunch** () `INIT_<WORLD>` puts `CurrentLevel = <WORLD>_ZEN`, and `B_NPC_IsAliveCheck(zen)` at the entrance to the world records the "live" characters of the *other* world in the globals. They are used in the dialogues and insertions of the next chapter, for example, the appearance of Diego or Horn in Khorinis.
+
+**How the story state is moving between worlds now.**
+- VM one per session: globals, quests, knowledge of info and guild relations common.
+-  NPC and vob are tied to the world and frozen in the world blob.
+- Bridge between the worlds – `*_IS_ALIVE` globals and flags `ENTEROW_*`/`MIS_*`.
+
+**What's breaking down in one world.**
+1. **The "entry-in model".** It must be emulated at the border crossing of the region:
+   - when you first enter the region, you're lazily calling out `STARTUP_<R>`, like you do now when you first enter the world;
+   - each input is `INIT_<R>`, i.e. `B_ENTER_<R>`, `CurrentLevel` and `B_NPC_IsAliveCheck`.
+   - If you run all three startupAnd at the new game NPC The Valleys will appear in the chapter 1. Vanilla does not do this: inserts are designed to enter the chapter ≥2 through `ENTEROW_KAPITELn`.
+2. **Simultaneously live takes.** DiegoOW the Valley and the DiegoNW in Khorinis in vanilla also exist simultaneously, but in different frozen worlds.  `Hlp_IsValidNpc`/`Npc_IsDead`/`findNpcByInstance` will return a real living object to an instance in another region, rather than a "no-world object" (`GameScript::findNpc`, `gamescript.cpp:1562-1580`). It can change the lines of dialogue. **I need a census:** what are the checks in the two regions and what are the checks NPC the world of another directly, not through `*_IS_ALIVE`.
+3. **`resetPositionToTA` entrance.** It's a teleporter now after freezing. In the general world, it is not necessary for living regions, but it is necessary for regions that have not been (simulated 4).
+4. **Script passages.** `B_Kapitelwechsel(…, level_zen)`,  `oCTriggerChangeLevel` triggers (by 2 in NW and OW, 1 to ADDON) and `ENTER_OLDWORLD_FIRSTTIME_TRIGGER` to be rewritten as region events and teleport.
+5. **Regularities.** `TA_*` with waypoint from another region, according to vanilla logic, they enter `npcInvalid` and go to the region `TOT` (`worldobjects.cpp:1175-1203`, `npc.cpp:861-899`, `6127`). In the world, all points are valid, and such a NPC "will come to life". **(quote: There are few cases, a census is needed)**.
+6. `movetrigger.cpp:116` check-in `world.name()=="newworld.zen"`; it's a small thing.
 
 ---
 
-## 5. Формат сохранений
+## 4.  NPC lists and simulations out of sight
 
-**Что лежит в сохранении** (`gamesession.cpp:190-246`):
+- **Every frame ticks everyone NPC current** (`WorldObjects::tick`, `worldobjects.cpp:256-265`).
+- The policy is set by the distance to the hero (`worldobjects.cpp:305-325`): closer to 30 m - `AiNormal`, to 60 m - `AiFar`, further — `AiFar2`.
+- The far-off save only small things:
+  - SVM-line (`npc.cpp:812`);
+  - sound (`gamescript.cpp:1718`, `3471`, `3481`);
+  - "fast track" for NPC without a routine (`npc.cpp:6233`);
+  - o omission of animation only in headless-learning (`OPENGOTHIC_ANIM_SKIP_FAR`, `worldobjects.cpp:539-547`).
+- **Moving long-range NPC goes through full `MoveAlgo` with beams Jolt** (`landRay`/`waterRay`, `game/movealgo.cpp:1093`, `1135`, `1579`, `1594`). Without a loaded collision, such NPC will fail or get stuck.
+- **NPC inactive world** frozen in blob `visitedWorlds`. When returned, they are teleported by `resetPositionToTA` (section 2).
+- There is no abstract simulation where NPC goes by routine without physics.
+- **Scope.** In the original 5 (`~/.local/share/gothic-ai/saves/original/ch5`) save of `oCNpc`: NW 529, OW 197, ADDON 125, total ~850. The world would tick ~850–1000 NPC instead ~500–600; rise ×1.5–2.
+- **For the all "loaded option"**  CPU: P30, perception, `MoveAlgo`  1.6× NPC.
+- **For streaming** "AiAbstract"level for NPC in unloaded buckets: change of routine puts NPC on `currentTaPoint` without `MoveAlgo`, as it does `resetPositionToTA`; when loading the chank - landing on the floor. Similar mechanisms are `fixNpcPosition` and `npcInvalid`.
+
+---
+
+## 5. Format of save
+
+**What lies in save** (`gamesession.cpp:190-246`):
 - `header` (`hdr.world = wrld->name()`, `:194`);
-- список `visitedWorlds` и их blob'ы `worlds/<name>.zip` (`worldstatestorage.cpp:17-24`);
-- `game/session` с `ticks, wrldTime, …, wrld->name()` (`:217`);
+- list `visitedWorlds` and blob `worlds/<name>.zip` (`worldstatestorage.cpp:17-24`);
+- `game/session` with `ticks, wrldTime, …, wrld->name()` (`:217`);
 - `OwnSymbols`, `game/camera`;
-- текущий мир — `worlds/<name>/world`: гильдии секторов BSP, затем `wobj.save`, движимые vob'ы и стрелы (`world.cpp:260-271`).
+- current world - `worlds/<name>/world`: BSP sector guilds, then `wobj.save`, vob driven and arrows (`world.cpp:260-271`).
 
-**`WorldObjects::save`** (`worldobjects.cpp:139-160`) пишет:
+**`WorldObjects::save`** (`worldobjects.cpp:139-160`) writer:
 - `worlds/<w>/version`;
 - `/npc/<i>/{data,visual,inventory,ragdoll,…}` (`npc.cpp:449-515`);
 - `/npc_invalid/`, `/items`;
 - `/mobsi/<vobObjectID>/…` (`vob.cpp:313`, `interactive.cpp:141-172`);
 - `/triggerEvents`, `/routines`.
-- Vob'ы идентифицируются порядком обхода дерева (`loadVobTree`, `worldobjects.cpp:118`, `vob.cpp:299-307`). Деревья трёх регионов нужно хранить раздельно.
+- Vob'you are identified by the order of the tree bypass (`loadVobTree`, `worldobjects.cpp:118`, `vob.cpp:299-307`). Trees of the three regions should be kept separately.
 
-**Версии:** `Serialize::Version{Current=55, MinVersion=36}` (`game/serialize.h:35-44`). У мира своя версия (`worlds/<w>/version`). Ветвление по версии уже применяется (`fin.version()>50`, `worldobjects.cpp:93`).
+**Versions:** `Serialize::Version{Current=55, MinVersion=36}` (`game/serialize.h:35-44`). The world has its own version (`worlds/<w>/version`). The branch according to the version is already applied (`fin.version()>50`, `worldobjects.cpp:93`).
 
-**Что сломает общий мир:**
-- в старых сохранениях одно имя мира и замороженные blob'ы других миров;
-- все позиции записаны в локальных координатах своего мира.
+**What will break the world:**
+- in the old preservations, the one name of the world and the frozen blob- Other worlds;
+- all positions are recorded in the local coordinates of the world.
 
-**Совместимый путь:** оставить ключи `worlds/<REGION>.zen/…` как есть и хранить объекты в **локальных координатах региона**.
-- При сохранении каждый NPC, предмет и vob пишется в регион, где он сейчас стоит, с обратным трансформом.
-- При загрузке старый формат (текущий мир плюс `.zip` других) читается теми же функциями: каждый регион либо загружается, либо стартует лениво.
-- Работа — пройти все места, где сериализуются координаты:
-  - NPC, предметы, физика предметов;
-  - движимые vob'ы (`DynamicWorld::save/loadMovableVobs`);
-  - застрявшие стрелы и следы (`world.cpp:361`, `417-437`);
+**Compatible path:** leave the `worlds/<REGION>.zen/…` keys as is and store objects in the **local coordinates of the region**.
+- When saved, each NPC, subject, and vob is written to the region where it is currently standing, with a reverse transformation.
+- When downloading, the old format (current world plus `.zip` of others) reads the same features: each region either loads or starts lazy.
+- Work – go through all the places where coordinates are serialized:
+  - NPC, objects, physics of objects;
+  - moveable vob (`DynamicWorld::save/loadMovableVobs`);
+  - stuck-arrow (`world.cpp:361`, `417-437`);
   - ragdoll;
-  - камера;
-  - `saveExtFn` моста (`gamesession.cpp:243`).
-- Альтернатива: новая версия 56 с глобальными координатами и конвертер старых сохранений, сдвигающий позиции.
+  - camera;
+  - `saveExtFn` bridge (`gamesession.cpp:243`).
+- Alternative: new version of 56 with global coordinates and converter of old saves, shifting positions.
 
 ---
 
-## 6. Waynet и наша навигация
+## 6. Waynet and our navigation
 
-- В базе свой `waynet.json` на мир: NW 2959 точек / 3402 рёбер, OW 1408 / 1771, ADDON 1510 / 1712.
-- Имена уникальны, кроме `TOT` и `START` (раздел 1).
-- `WayMatrix` (`world/waymatrix.h`) — один граф:
-  - пути ищутся волновым поиском по всему графу (`wayTo`, `pathGen`, `stk[2]`);
-  - один `startPoint`/`deadPoint`;
-  - индекс FP строится по префиксу имени.
-- Слить графы просто: сдвиг, переименование `TOT`/`START` второго и третьего регионов, ребро через перевал.
-- **Зависимость от физики:** `adjustWaypoints` бросает луч на землю через `world.physic()->landRay` (`waymatrix.cpp:194-196`). При стриминге коллизия под точками может быть не загружена. Нужна разовая высота из базы или отложенная коррекция.
-- **Navmesh** (`physics/navmesh.cpp`) уже **тайловый**:
-  - Detour, `tileSize=128` ячеек (`navmesh.h:44`);
-  - выбор тайлов по регионам (`navmesh.cpp:380-395`);
-  - кэш по хешу мира (`:53-78`);
-  - строится по коллизии Jolt всего мира, NEWWORLD целиком — 10.25 с (`docs/navigation.md:323`);
-  - живёт только на стенде.
-- Память навигации (`game/navigationmemory.h:19`, `47`) хранит знакомые тайлы по 2 м в мировых координатах. Ключа мира нет, поэтому при сдвигах регионов старые записи стенда устаревают. `knownroads` от мира не зависит (`knownroads.h:12`). `knownroadsbench.cpp:225`, `707-710` сверяет имя мира.
-
----
-
-## 7. Физика (Jolt) и навсетка по кускам
-
-- Статическая коллизия мира — **одно тело `landscape`** (`dynamicworld.cpp:749-797`).
-  - Строится один `PackedMesh(PK_Physic)` всего мира. `PhysicVbo` собирает `StaticCompoundShape` из пространственно разбитых `MeshShape` (`physicvbo.cpp:120-175`, `449-462`) и кладёт его одним телом.
-  - Вода — отдельное одно тело (`:799-805`).
-  - Номер треугольника из Jolt ведёт к материалу и сектору через глобальные сегменты (`physicvbo.cpp:430-440`, `validateSectorName` `:465`). Это глобальная нумерация.
-- **В одном мире без стриминга** достаточно склеить меш: ~893 тыс. треугольников против 473 тыс. Compound уже разбит пространственно, лимит тел 65536 (`collisionworld.cpp:379`).
-- **По чанкам** нужно:
-  - тело (compound) на чанк, добавляемое и убираемое из `PhysicsSystem`;
-  - перенести отображение «треугольник → материал/сектор» на пару (тело, треугольник);
-  - вода по чанкам;
-  - ткань мира (`WorldCloth::extract` из меша, `world.cpp:125`), движимые vob'ы, пробуждение предметов (`setItemWakeCallback`).
-  - Кода, который ссылается на landscape/landMesh, много: `dynamicworld.cpp` 17 мест, `collisionworld.cpp` 14, `worldcloth.cpp` 16.
-- **GPU-ландшафт:** `Landscape` (`graphics/mesh/landscape.cpp:11-38`) — один `PackedMesh` с глобальными SSBO meshlet'ов и BVH. Для стриминга нужен пакет на чанк и двухуровневый BVH или перестройка. Bbox `VisualObjects` задаётся всем миром (`worldview.cpp:13`).
-- **Навсетка** уже тайловая (раздел 6). Поштучная сборка — вопрос геометрии для тайла, а не формата.
+- In the database of your `waynet.json` on the world: NW 2959 points / 3402 edge, OW 1408 / 1771, ADDON 1510 / 1712.
+- Names are unique except `TOT` and `START` (section 1).
+- `WayMatrix` (`world/waymatrix.h`) — count:
+  - the paths are searched by wave search throughout the graph (`wayTo`, `pathGen`, `stk[2]`);
+  - single `startPoint`/`deadPoint`;
+  -  FP index is based on the name prefix.
+- Merge the graphs simply: shift, renaming `TOT`/`START` of the second and third regions, edge over the pass.
+- **Dependence on physics:** `adjustWaypoints` rays down `world.physic()->landRay` (`waymatrix.cpp:194-196`). When streaming, the collision under the points may not be loaded. Need a single height from the base or delayed correction.
+- **Navmesh** (`physics/navmesh.cpp`) already **tiled**:
+  - Detour, `tileSize=128` cell (`navmesh.h:44`);
+  - region-specific tiles (`navmesh.cpp:380-395`);
+  - cache (`:53-78`);
+  - is built on the collision of Jolt of the whole world, NEWWORLD is entirely 10.25 s (`docs/navigation.md:323`);
+  - lives only in the test environment.
+- Navigation Memory (`game/navigationmemory.h:19`, `47`) stores familiar 2 m tiles in world coordinates. There is no key to the world, so when regions shift, the old records of the test bench become obsolete. `knownroads` world is independent (`knownroads.h:12`). `knownroadsbench.cpp:225`, `707-710` name-mark.
 
 ---
 
-## 8. Наши системы, завязанные на имя мира
+## 7. Physics (Jolt) and all-in-one pieces
 
-- **Мост (`OpenGothic/ai_bridge`):**
-  - `aibridge.cpp:2089` шлёт `world` серверу;
-  - `npccontroller.cpp:1121` передаёт имя;
-  - `storytriggers.cpp:152` фильтрует триггеры по `t.world==upper(world.name())`;
+- Static conflict of the world — **body `landscape`** (`dynamicworld.cpp:749-797`).
+  - One `PackedMesh(PK_Physic)` is being built around the world. `PhysicVbo` builds `StaticCompoundShape` from spatially broken `MeshShape` (`physicvbo.cpp:120-175`, `449-462`) and puts it in one body.
+  - Water is a separate one body (`:799-805`).
+  - The triangle number from Jolt leads to the material and sector through the global segments (`physicvbo.cpp:430-440`, `validateSectorName` `:465`). It's global numbering.
+- **In a world without streaming**  ~893 thousand triangles versus 473 thousand. Compound it's already broken spatially, body limit 65536 (`collisionworld.cpp:379`).
+- **By chunks** needle:
+  - body (compound) per chank added and removed from `PhysicsSystem`;
+  - transfer the map "triangle → material / sector" by a pair (body, triangle);
+  - chunky;
+  - the fabric of the world (`WorldCloth::extract` from the mesh, `world.cpp:125`), driven by vob's, the awakening of objects (`setItemWakeCallback`).
+  - The code that references landscape/landMesh is many: `dynamicworld.cpp` 17 places, `collisionworld.cpp` 14, `worldcloth.cpp` 16.
+- **GPU-landscape:** `Landscape` (`graphics/mesh/landscape.cpp:11-38`) — one `PackedMesh` with global SSBO meshlet's and BVH. For streaming you need a package for chunk and a two-level BVH or rebuilding. Bbox `VisualObjects` worldly (`worldview.cpp:13`).
+- **Forever** already tile (section 6). Part-by-piece assembly is a matter of geometry for the tile, not format.
+
+---
+
+## 8. Our systems tied to world
+
+- **Bridge (`OpenGothic/ai_bridge`):**
+  - `aibridge.cpp:2089`  `world` sends to the server;
+  - `npccontroller.cpp:1121` name-transmitter;
+  - `storytriggers.cpp:152` filters out triggers by `t.world==upper(world.name())`;
   - `stucklogger.cpp:79`.
-- **Сервер (`server/src/gothic_ai`):**
-  - `bounty.py:68` работает только при `NEWWORLD.ZEN`;
-  - `knowledge.py:49-60`, `383-384` — словарь `AMBIENT` по миру;
-  - `gamedata/places.json` и `lore.json` — `"world": "NEWWORLD.ZEN"`;
-  - `places.py:93`, `332`, `606`, `lore.py:311`, `triggers.py:60` пишут и сверяют `world`;
-  - `occasions.py:225`, `439`, `464` проверяют `link.world`.
-  - В общем мире нужно передавать регион, например `world` плюс `region`, и выбирать данные по региону.
-- **Содержимое:**
-  - `content/worlds/<WORLD>/` — `vobs.d` (`world/voblayer.cpp:252`) и подмена чанков (`worldOverrideDir`, `resources.cpp:886`). На Mac есть только `NEWWORLD`.
-  - База `worlds/<WORLD>/`.
-  - Всё это в локальных координатах мира. Его стоит оставить как есть и применять трансформ региона при загрузке.
-- **Сохранения и тестовый стенд:** ключи `worlds/<world>/…` повсюду (`testbench.cpp:2373`, `6617-6623` и др.), а также сценарии с `goto` по waypoint'ам.
-- **Небо:** `Sky(wname)` выбирает облака по имени мира. У Долины своё небо, у Яркендара своё.
+- **Server (`server/src/gothic_ai`):**
+  - `bounty.py:68` only works when `NEWWORLD.ZEN`;
+  - `knowledge.py:49-60`, `383-384` —  `AMBIENT` dictionary around the world;
+  - `gamedata/places.json` and `lore.json` — `"world": "NEWWORLD.ZEN"`;
+  - `places.py:93`, `332`, `606`, `lore.py:311`, `triggers.py:60` write and verify `world`;
+  - `occasions.py:225`, `439`, `464` check out `link.world`.
+  - In the general world, you need to transfer a region, for example, `world` plus `region`, and select data by region.
+- **Contents:**
+  - `content/worlds/<WORLD>/` — `vobs.d` (`world/voblayer.cpp:252`) and chunk-swapping (`worldOverrideDir`, `resources.cpp:886`).  Mac is only available `NEWWORLD`.
+  - Base `worlds/<WORLD>/`.
+  - All of this in the local coordinates of the world. It should be left as it is and applied to the region transformation when loading.
+- **Preservations and test test bench:** keynote `worlds/<world>/…` everywhere (`testbench.cpp:2373`, `6617-6623` and others), and scenarios with `goto` by waypointum.
+- **Sky:** `Sky(wname)` chooses the clouds for the world. The Valley has its own sky, the Yarkandar has its own.
 
 ---
 
-## Итоговая таблица
+## Summary table
 
-Оценки даны в человеко-днях для инженера, знающего код. **Фаза 1** — один мир, все три региона загружены, без экранов загрузки и без стриминга. **Фаза 2** — стриминг по чанкам.
+Assessments given in man-days for engineer who knows the code. **Phase 1** — one world, all three regions are loaded, with no download screens and no streaming. **Phase 2** — chunk-streaming.
 
-| блокер | где в коде | что менять | оценка |
+| blocker | code-wise | change | score |
 |---|---|---|---|
-| Миры перекрываются, общий центр | данные базы; `worldchunks.cpp:373-383` | Трансформ на регион: OW (+240, −15, −872) м по перевалу; ADDON ≥ +1.3 км по X; шахта — телепорт или тоннель ~250 м | S, 1–2 д (числа и манифест) |
-| Шов на перевале: задники гор пересекаются (57 чанков, ~22 тыс. треуг.), перепад 15 м | чанки NW `-1..1_-8..-7` и OW | Вырезать задники, сшить геометрию перевала (визуальная работа) | M–L, 5–15 д, оценка неуверенная |
-| Загрузка одного целого мира | `world.cpp:116-189`, `resources.cpp:375`, `worldbase.cpp:13-76`, `worldchunks.cpp:614` | Загрузчик-композит: 3 базы, трансформ, слияние материалов, пространств id треугольников, vob-деревьев по регионам | M, 5–8 д |
-| Одиночки мира: небо, туман, дальняя плоскость, музыка по умолчанию, TOT/START, BSP, комнаты, порталы гильдий | `world.h:236-286`, `world.cpp:612-680`, `1484-1489`, `1586`; `sky.cpp:48`; `worldsound` | Регион как сущность, выбор по позиции, 3 BSP/rooms с трансформом | M, 4–6 д |
-| Скрипты «вход в мир»: STARTUP/INIT/B_ENTER/CurrentLevel/B_NPC_IsAliveCheck | `gamesession.cpp:530-552`, `404-462` | Эмуляция входа на границе региона (startup лениво, init каждый раз), смена главы через регион, ChangeLevel-триггеры как телепорт | L, 8–12 д |
-| Дубли персонажей и прямые проверки NPC чужого мира | GOTHIC.DAT (`DIEGOOW`/`DIEGONW`, `*_NW`, `*_IS_ALIVE`); `gamescript.cpp:1562-1580` | Перепись скриптов, при нужде патч проверок или скрытие инстансов «не своего» региона | M–L, 5–10 д плюс прогон глав |
-| Все NPC тикаются, дальние ходят с физикой | `worldobjects.cpp:256-325`; `movealgo.cpp:1093`, `1579-1594`; `npc.cpp:6233` | Фаза 1: замер и подстройка для ~850–1000 NPC. Фаза 2: абстрактная симуляция по распорядку без физики | Ф1 S–M, 3–5 д; Ф2 L, 8–12 д |
-| Сохранения: одно имя мира, blob'ы других миров, локальные координаты | `gamesession.cpp:125-246`; `worldstatestorage.cpp`; `worldobjects.cpp:75-160`; `npc.cpp:449-660`; `serialize.h:35` | Ключи по регионам, трансформ всех позиций, загрузка старых сохранений (Current=55) | M–L, 6–10 д |
-| Слияние waynet | `waymatrix.h`, `waymatrix.cpp:33`, `194-196` | Склейка, переименование TOT/START, ребро через перевал; для Ф2 — `adjustWaypoints` без живой физики | S, 2–3 д |
-| Jolt: одно тело ландшафта | `dynamicworld.cpp:749-805`; `physicvbo.cpp:430-462` | Ф1: ничего, больше меш. Ф2: тело на чанк, материал и сектор по (тело, треуг.), вода, ткань, движимые и предметы | Ф1 0–1 д; Ф2 L, 8–12 д |
-| GPU-ландшафт и vob'ы целиком | `landscape.cpp:11-38`; `worldview.cpp:12-16`; `world.cpp:135` | Ф1: ничего, проверить VRAM. Ф2: пакеты meshlet и BVH на чанк, стриминг vob'ов, света, звуков, предметов | Ф1 0–1 д; Ф2 XL, 15–25 д |
-| Navmesh | `physics/navmesh.cpp:53-78`, `290-420` | Уже тайловый; сборка по региону или тайлу, кэш по региону; пока только стенд | S–M, 2–4 д |
-| Наши системы по имени мира | `ai_bridge/{aibridge.cpp:2089, storytriggers.cpp:152, npccontroller.cpp:1121}`; `server/…/{bounty.py:68, knowledge.py:49-60,383, places.py, lore.py, triggers.py, occasions.py}`; `voblayer.cpp:252`; `resources.cpp:886`; `movetrigger.cpp:116` | Поле «регион» в протоколе и данных, содержимое в локальных координатах региона с трансформом | S–M, 3–5 д |
-| DRAGONISLAND остаётся отдельным | `gamesession.cpp:373-462` | Сохранить старый путь смены мира рядом с композитом | S, 1–2 д |
-| Точность float на ±3 км | `CMakeLists.txt:218`; `camera.h:127-135` | Ничего; пересчитать `worldHeight` и bbox | 0–0.5 д |
+| Worlds overlap, common center | database; `worldchunks.cpp:373-383` | Transforms to region: OW (+240, −15, −872) m by pass; ADDON ≥ +1.3 kilometre X; mine - teleport or tunnel ~250 m | S, 1–2 e (Numbers and manifest) |
+| Seam at the pass: the backs of the mountains intersect (57 chankov, ~22 thousand triug.), the difference of 15 m | chunks NW `-1..1_-8..-7` and OW | Cut backs, sew the geometry of the (pass visual work) | M–L, 5–15 e. assessment uncertain |
+| Downloading one whole world | `world.cpp:116-189`, `resources.cpp:375`, `worldbase.cpp:13-76`, `worldchunks.cpp:614` | Loader-composite: 3 base, transforms, fusion of materials, spaces id triangles, vob trees by region | M, 5–8 ed |
+| Singles of the world: sky, fog, far plane, music by default, TOT/START, BSP, rooms, portals of guilds | `world.h:236-286`, `world.cpp:612-680`, `1484-1489`, `1586`; `sky.cpp:48`; `worldsound` | Region as entity, position choice, 3 BSP/rooms with transformation | M, 4–6 ed |
+| Scripts for "entry into the world": STARTUP/INIT/B_ENTER/CurrentLevel/B_NPC_IsAliveCheck | `gamesession.cpp:530-552`, `404-462` | Emulation of the entrance at the border of the region (startup lazy, init every time), change of the head through the region, ChangeLevel triggers as teleport | L, 8–12 ed |
+| Character doubles and direct NPC checks of an alien world | GOTHIC.DAT (`DIEGOOW`/`DIEGONW`, `*_NW`, `*_IS_ALIVE`); `gamescript.cpp:1562-1580` | Census of scripts, if necessary, patch checks or hiding instances of "not your" region | M–L, 5–10 e plus chapter run |
+| All NPC tick, far walk with physics | `worldobjects.cpp:256-325`; `movealgo.cpp:1093`, `1579-1594`; `npc.cpp:6233` |  1 phase: Measurement and adjustment for ~850–1000 NPC.  2 phase: abstract simulation of routines without physics | F1 S–M, 3–5 ed; F2 L, 8–12 ed |
+| Conservation: One name for world blobOther worlds, local coordinates | `gamesession.cpp:125-246`; `worldstatestorage.cpp`; `worldobjects.cpp:75-160`; `npc.cpp:449-660`; `serialize.h:35` | Keys by region, transformation of all positions, loading old saves (Current=55) | M–L, 6–10 ed |
+| Merger waynet | `waymatrix.h`, `waymatrix.cpp:33`, `194-196` | Slake, renaming TOT/START, edge over pass; fore2 — `adjustWaypoints` physics | S, 2–3 ed |
+| Jolt: landscape-body | `dynamicworld.cpp:749-805`; `physicvbo.cpp:430-462` | F1: nothing, more than a nuisance. F2: body per chunk, material and sector by (body, triug.), water, tissue, movable and objects | F1 0–1 ed; F2 L, 8–12 ed |
+| GPU-landscape and vob's entirely | `landscape.cpp:11-38`; `worldview.cpp:12-16`; `world.cpp:135` | F1: nothing, check it out VRAM. F2: packets meshlet and BVH on chunk, streaming vob- ov, light, sounds, objects | F1 0–1 ed; F2 XL, 15–25 ed |
+| Navmesh | `physics/navmesh.cpp:53-78`, `290-420` | It's tiled; assembly by region or tile, cache by region; so far only test bench | S–M, 2–4 ed |
+| Our systems are called world | `ai_bridge/{aibridge.cpp:2089, storytriggers.cpp:152, npccontroller.cpp:1121}`; `server/…/{bounty.py:68, knowledge.py:49-60,383, places.py, lore.py, triggers.py, occasions.py}`; `voblayer.cpp:252`; `resources.cpp:886`; `movetrigger.cpp:116` | The field "region" in the protocol and data, contents in local coordinates of the region with the transformation | S–M, 3–5 ed |
+| DRAGONISLAND remain separate | `gamesession.cpp:373-462` | Keep the old way of changing the world next to the composite | S, 1–2 ed |
+|  float accuracy at ±3 km | `CMakeLists.txt:218`; `camera.h:127-135` | Nothing; count `worldHeight` and bbox | 0–0.5 ed |
 
-**Итого.** Фаза 1 — один мир без экранов загрузки, всё загружено сразу — займёт **≈40–65 человеко-дней** плюс визуальная сшивка перевала. Загрузка вырастет примерно до ×1.9 от NEWWORLD, то есть ~7–8 с на Ryzen **(догадка по числу треугольников: 893 тыс. против 473 тыс.)**. Фаза 2, настоящий стриминг, добавит **≈40–60 человеко-дней**; самое тяжёлое там — GPU-ландшафт и vob'ы, физика по чанкам и абстрактные NPC.
+**Totally.**  1 phase – one world without loading screens, everything is loaded at once – will take **≈40–65 man-day** plus visual crosslinking of the pass. The download will increase to about ×1.9 from NEWWORLD, that is, ~7–8 from the Ryzen **(quantity of triangles: 893 thousand vs. 473 thousand.)**.  2 phase, real streaming, will add **≈40–60 man-day**; the hardest things are the GPU landscape and vob, the physics of the bunks and the abstract NPC.

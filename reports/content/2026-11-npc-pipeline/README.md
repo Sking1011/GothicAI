@@ -1,140 +1,140 @@
-# Конвейер NPC: сквозной проход на герое 3a
+# Pipeline NPC: through passage to the hero 3a
 
-План — [`docs/npc-pipeline.md`](../../../docs/npc-pipeline.md). Здесь — что сделано по этапу 0 и что при этом нашлось. Данные и круги лежат вне git, в `~/.local/share/gothic-ai/mpfb/work/regb3a/` и `~/.local/share/gothic-ai/remaster/hero-head/`.
+Plan — [`docs/npc-pipeline.md`](../../../docs/npc-pipeline.md). Here is what was done in the 0 stage and what was found. Data and circles lie outside git, in `~/.local/share/gothic-ai/mpfb/work/regb3a/` and `~/.local/share/gothic-ai/remaster/hero-head/`.
 
-## Форма лица: шаги 1–3 (2026-11-10)
+## Facial shape: steps 1–3 (2026-11-10)
 
-Цель круга — голова героя по концепту 3a без ручных точек на лице. Принимает пользователь по листу на камере концепта.
+The goal of the circle is the head of the hero according to the 3a concept without hand dots on the face. The user receives a sheet on the camera concept.
 
-![Концепт 3a, он же лысый и бритый, новая натяжка, прежняя натяжка](slice-3a-shape.jpg)
+![Concept 3a, it is bald and shaved, a new stretch, the former stretch](slice-3a-shape.jpg)
 
-![Новая голова поверх концепта: анфас, профиль; справа три четверти](slice-3a-overlay.jpg)
+![New head on top of the concept: face, profile; three-quarter](slice-3a-overlay.jpg)
 
-### Шаг 1. «Лысые» виды
+### Step 1. "Bald" species
 
-`image_gen` правит лист `ortho-3a`: убирает волосы, хвост, усы, бороду и щетину, остальное оставляет. Промпт — [`prompt3-bald.txt`](../2026-11-hero-head/concept/prompt3-bald.txt), два прогона.
+`image_gen`  `ortho-3a` leaves: removes hair, tail, mustache, beard and bristles, the rest leaves. Prompt - [`prompt3-bald.txt`](../2026-11-hero-head/concept/prompt3-bald.txt), two runs.
 
-![Сверху концепт 3a, ниже два прогона](bald-3a.jpg)
+![Top of the 3a concept, below two runs](bald-3a.jpg)
 
-Лицо, кадр и масштаб сохранились в обоих. Точки лица детектора между концептом и «лысым» видом расходятся в среднем на 0,9 и 1,1 мм — это шум самого детектора. Подбородок на «лысом» виде на 6 мм выше: столько добавляла борода. В работу взят первый прогон.
+The face, frame and scale are preserved in both. The detector’s facial points between the concept and the "bald" look diverge on average by 0,9 and 1,1 mm – this is the noise of the detector itself. Chin on the "bald" view on 6 mm above: so much added beard. First run taken into operation.
 
-### Шаг 2. Плотная модель
+### Step 2. Dense model
 
-Pixal3D по двум «лысым» видам, те же камеры и seed 1: 3,1 млн вершин, 153 с, окно на `dev-ubuntu` около трёх минут.
+Pixal3D two "bald" views, the same cameras and seed 1: 3,1 million vertices, 153 s, a window on `dev-ubuntu` about three minutes.
 
-Нашлось: **генератор ставит модель по своим границам.** Голова без хвоста оказалась сдвинута на 13,5 мм вбок от концепта, прежняя полная модель — на 1,2–3 мм. [`place_ref.py`](../../../scripts/content/npc/place_ref.py) ставит модель по контурам двух видов концепта: один масштаб и сдвиг.
+Found **the generator sets the model on its own boundaries.** The head without a tail was moved to 13,5 mm sideways from the concept, the former full model 1,2–3 mm. [`place_ref.py`](../../../scripts/content/npc/place_ref.py) it sets the model along the contours of two types of concept: one scale and shift.
 
-![Контур модели на концепте: красный — как выдал генератор, зелёный — после постановки](place-3a.jpg)
+![The outline of the model on the concept: red - as the generator gave out, green - after staging](place-3a.jpg)
 
-### Шаг 3. Натяжка
+### Step 3. Stretching
 
-Шаблон — та же голова MPFB, что в круге r4. Решатель прежний, [`reg_solve.py`](../2026-11-hero-head/fit/reg/reg_solve.py), расписание [`sched9.json`](../2026-11-hero-head/fit/reg/sched9.json).
+The pattern is the same MPFB head as in the circle r4. The previous solver, [`reg_solve.py`](../2026-11-hero-head/fit/reg/reg_solve.py), schedule [`sched9.json`](../2026-11-hero-head/fit/reg/sched9.json).
 
-Что изменилось:
-- **Данные по всей голове** (`"bald": true`): масок усов, бороды и линии волос нет, череп регистрируется целиком.
-- **Точки лица ставит детектор** — MediaPipe Face Landmarker, [`face_points.py`](../../../scripts/content/npc/face_points.py). Цели собирает [`auto_targets.py`](../../../scripts/content/npc/auto_targets.py): веки — по цепочкам вершин края века шаблона, рот — по четырём точкам. Нос, брови и челюсть точек не получают: на лысой модели это обычная поверхность.
-- Уши пока по ручным точкам круга r4: детектор ушей не даёт.
+What changed:
+- **Data all over the head** (`"bald": true`): there are no masks of mustache, beard and hairline, the skull is registered entirely.
+- **Face points put on the detector** — MediaPipe Face Landmarker, [`face_points.py`](../../../scripts/content/npc/face_points.py).  [`auto_targets.py`](../../../scripts/content/npc/auto_targets.py) collects goals: eyelids - along the chains of the edge of the template century, the mouth - at four points. No nose, eyebrows and jaw dots do not get: on the bald model it is a normal surface.
+- Ears are still on the hand points of the r4 circle: the ear detector does not give.
 
-Что нашлось по дороге:
-- **Нормали модели генератора смотрят внутрь на 42 % поверхности**, на макушке — на 75 %. Решатель сверял нормали со знаком и отбрасывал там данные; так считались и круги r1–r4. Со сверкой без знака кожа легла на модель в среднем в 0,17 мм, 95 % — до 1,1 мм (было 0,5 и 5,3 мм).
-- **Прежняя голова держала надбровья на 6–11 мм впереди модели, а виски — до 3 см**: под масками волос данных там не было.
-- **Генератор лепит глаза полузакрытыми**: раскрытие 2–3 мм против 7 мм на концепте. Разрез глаза берётся только с концепта.
-- **Детектор на глиняном рендере ошибается на миллиметры**: на плотной модели он не нашёл глаз, на шаблоне обводит разрез на 3 мм шире края века с каждой стороны. Вершины шаблона по нему выбирать нельзя — рвётся губа. Поэтому на шаблоне детектор только меряет свою поправку.
-- **Камера сверки стояла на глазах головы**, а натяжка их двигает (у 3a — на 6 мм назад). [`render_views.py`](../2026-11-hero-head/fit/render_views.py) теперь умеет стоять на точке шаблона.
+What we found on the way:
+- **Normal generator models look inward at 42 % of the surface**, on top of the head 75 %. The solver checked the normals with the sign and discarded the data there; that's what circles were supposed to be r1–r4. With the reconciliation without a sign, the skin lay on the model in an average of 0,17 mm, 95 % - up to 1,1 mm (was 0,5 and 5,3 mm).
+- **The former head held eyebrows at 6–11 mm ahead of the model, and whiskey - up to 3 cm**: there was no data under the hair masks.
+- **The generator sculpts the eyes half-closed**:  2–3 mm disclosure against 7 mm on the concept. The eye is cut only from the concept.
+- **Detector on clay render is wrong by millimeters**: on a dense model, he did not find an eye, on the template he circles the cut by 3 mm wider than the edge of the century on each side. The tops of the template cannot be chosen for it - the lip breaks. Therefore, on the pattern, the detector only measures its correction.
+- **The matching camera stood in front of his head**, and stretching them moves (3a - 6 mm back). [`render_views.py`](../2026-11-hero-head/fit/render_views.py) now he can stand on the template point.
 
-### Числа
+### Figures
 
-| Мерка | Новая натяжка | Прежняя (r4) |
+| Merca | New stretch | The old one (r4) |
 |---|---|---|
-| Контур анфас против «лысого» концепта: совпадение площадей | 0,930 | 0,903 |
-| Контур профиля: совпадение площадей | 0,923 | 0,860 |
-| Контур профиля: среднее расстояние | 3,0 мм | 7,1 мм |
-| Вывернутые треугольники кожи | 70 | 38 |
+| Contour full face against the "bald" concept: the coincidence of squares | 0,930 | 0,903 |
+| Profile contour: overlapping areas | 0,923 | 0,860 |
+| Profile outline: average distance | 3,0 mm | 7,1 mm |
+| Skin's twisted triangles | 70 | 38 |
 
-Мерка по точкам лица на глиняном рендере круги не различает (2,0 против 2,1 мм в среднем): она заработает на рендере с кожей.
+Measurement by facial points on clay render circles does not distinguish (2,0 vs. 2,1 mm on average): it will work on a render with skin.
 
-### Что не сделано и что видно
+### What is not done and what is seen
 
-- Заплатка у внутреннего угла левого глаза и 70 вывернутых треугольников: кожа легла на морщины модели слишком плотно.
-- Уши тоньше и площе, чем на концепте.
-- Лицо концепта стоит на 1,4 мм левее оси головы, глаза сдвинулись несимметрично (−5,2 и +1,7 мм). Так на картинке; выравнивать ли — не решено.
-- Формы мимики на новую голову не перенесены, в игру она не выгружалась.
-- Цвет, волосы и борода — следующие шаги этапа 0.
+- Patch at the inner corner of the left eye and 70 of the inverted triangles: the skin fell on the wrinkles of the model too tightly.
+- Ears are thinner and more flat than on the concept.
+- The face of the concept is on 1,4 mm to the left of the axis of the head, the eyes moved asymmetrically (−5,2 and +1,7 mm). So in the picture; whether to level out - not decided.
+- The forms of facial expressions on the new head are not transferred, it was not unloaded into the game.
+- Color, hair and beard – the next steps of the stage 0.
 
-## Череп под волосами (2026-11-10)
+## Skull under your hair (2026-11-10)
 
-Пользователь отклонил форму: череп слишком высокий, он взят так, будто у волос нет объёма. Мерка это подтвердила — [`skull_check.py`](../../../scripts/content/npc/skull_check.py) сравнивает лысый вид с концептом: под причёской оставалось 3,4 мм сверху и 6 мм по бокам. Генератор картинок, убирая волосы, заполняет черепом контур причёски.
+The user rejected the shape: the skull is too tall, it is taken as if the hair has no volume. Measure confirmed this - [`skull_check.py`](../../../scripts/content/npc/skull_check.py) compares the bald look with the concept: under the hairstyle remained 3,4 mm on top and 6 mm on the sides. Picture generator, removing hair, fills the contour of the hairstyle with a skull.
 
-В промпт добавлено требование: волосы стоят над кожей на 1–1,5 см, череп заметно ниже и уже контура причёски, глаза — на середине высоты головы. Два новых прогона:
+The prompt added a requirement: hair is above the skin at 1–1,5 cm, the skull is noticeably lower and the contour of the hairstyle, eyes - in the middle of the height of the head. Two new runs:
 
-![Сверху концепт и первый лысый вид; снизу два прогона с новым промптом](bald-3a-skull.jpg)
+![From above, the concept and the first bald look; two runs from the bottom with a new prompt](bald-3a-skull.jpg)
 
-| Лысый вид | Череп над глазами к лицу под ними | Место под волосы: сверху / сбоку / сзади, мм | Точки лица от концепта, медиана |
+| Bald-looking | Skull over eyes to face under them | Place under the hair: top / side / back, mm | Face points from the concept, the median |
 |---|---|---|---|
-| первый (прошлый круг) | 1,06 | 3,4 / 6,1 / 15,1 | 0,9 мм |
-| третий | 0,85 | 28,5 / 11,4 / 32,9 | 1,5 мм |
-| **четвёртый** | 0,92 | 20,9 / 11,2 / 33,6 | 0,8 мм |
+| first (past round) | 1,06 | 3,4 / 6,1 / 15,1 | 0,9 mm |
+| third-quarter | 0,85 | 28,5 / 11,4 / 32,9 | 1,5 mm |
+| **fourth** | 0,92 | 20,9 / 11,2 / 33,6 | 0,8 mm |
 
-Взят четвёртый. Вся цепочка от лысого листа до рендера головы прошла одним запуском, без правок руками.
+Take the fourth. The entire chain from bald sheet to head render was held in one run, without editing with hands.
 
-![Концепт, новый лысый вид, новая голова, голова прошлого круга, контуры голов на концепте с волосами](skull-3a.jpg)
+![Concept, new bald look, new head, head of the previous circle, contours of heads on the concept with hair](skull-3a.jpg)
 
-Череп над глазами стал 104 мм вместо 118. Под причёской концепта у новой головы остаётся 26 мм сверху, 15 мм сбоку и 36 мм сзади. Кожа лежит на плотной модели в среднем в 0,16 мм, вывернутых треугольников 66.
+The skull over the eyes became 104 mm instead of 118. Under the hairstyle of the concept, the new head remains 26 mm on top, 15 mm on the side and 36 mm on the back. The skin lies on a dense model in an average 0,16 mm, twisted triangles 66.
 
-Высота черепа теперь — ручка: лысый вид проверяется меркой до генерации модели, а нужный запас под волосы задаётся словами в промпте.
+The height of the skull is now a handle: the bald appearance is checked by a measure before the generation of the model, and the necessary stock for the hair is set by the words in the prompt.
 
-## Цвет, волосы и борода, голова в игре (2026-11-10)
+## Color, hair and beard, head in play (2026-11-10)
 
-Пользователь принял высоту черепа. Этим кругом сквозной проход закрыт: голова героя 3a собрана всеми семью шагами и стоит в игре. Цель круга — не качество, а список слабых мест по шагам.
+User assumed skull height. This circle the through passage is closed: the head of the 3a hero is collected with all seven steps and stands in the game. The goal of the circle is not quality, but a list of weak points by step.
 
-![Концепт, полная модель генератора, наша голова на тех же камерах](slice-3a-colour.jpg)
+![Concept, full generator model, our head on the same cameras](slice-3a-colour.jpg)
 
-![Наша голова: анфас, три четверти, профиль](slice-3a-colour-views.jpg)
+![Our head: full face, three quarters, profile](slice-3a-colour-views.jpg)
 
-![В игре: покой, злость, реплика, вид со спины](slice-3a-ingame.jpg)
+![In the game: peace, anger, line, back view](slice-3a-ingame.jpg)
 
-### Что сделано
+### Work completed
 
-Инструменты лежат в [`skin/`](../2026-11-hero-head/skin/) заметки головы; первые два круга по коже — в [`skin.md`](../2026-11-hero-head/skin.md).
+Tools lie in [`skin/`](../2026-11-hero-head/skin/) head notes; the first two circles of the skin, in [`skin.md`](../2026-11-hero-head/skin.md).
 
-- **Полная модель встала на новую голову.** Голова натянута на лысую модель, а цвет, волосы и борода берутся с полной. `place_ref.py` ставит полную модель на концепт тем же способом: масштаб 0,989 и сдвиг на 1,7–2 мм. После этого лоб двух моделей расходится в среднем на 0,8 мм, нос и щёки — на 1,1 мм.
-- **Тон модели приведён к концепту** — [`tone_ref.py`](../2026-11-hero-head/skin/tone_ref.py). Цвет в вершинах модели темнее и насыщеннее картинки, с которой она сделана: лоб 166/109/85 против 184/126/104. По виду спереди подбирается кривая на каждый канал.
-- **Цвет кожи** — [`bake_ref.py`](../2026-11-hero-head/skin/bake_ref.py): тексель берёт цвет ближайших точек модели. Полоса глаз и бровей берётся с концепта, вид спереди: генератор лепит глаза полузакрытыми, а веки головы натянуты по линиям век концепта.
-- **Борода** — [`beard_shell.py`](../2026-11-hero-head/skin/beard_shell.py). На бритом подбородке борода полной модели стоит над кожей на 5 мм в среднем и до 12 мм, краской её силуэт не взять. Оболочка — копия треугольников кожи низа лица, вынесенная на поверхность бороды лучами из середины челюсти; край режется прозрачностью. Выгрузка привязывает оболочку к коже: она идёт за 50 формами мимики.
-- **Волосы** — прежний `hair_cut.py`: шапка и хвост, жёсткая часть.
-- **Выгрузка** — `export_test_head.py` с ключами `--hair` и `--beard`. Формы мимики и моргание переносятся сдвигами, как у прежней головы.
+- **The full model has got a new head.** Head stretched on the bald model, and the color, hair and beard are taken from the full. `place_ref.py` it puts the full model on the concept in the same way: the scale of 0,989 and the shift to 1,7–2 mm. After that, the forehead of the two models diverges on average by 0,8 mm, the nose and cheeks by 1,1 mm.
+- **The tone of the model is brought to the concept** — [`tone_ref.py`](../2026-11-hero-head/skin/tone_ref.py). The color at the tops of the model is darker and richer than the picture with which it is made: forehead 166/109/85 vs 184/126/104. In front of the curve is selected for each channel.
+- **Skin color** — [`bake_ref.py`](../2026-11-hero-head/skin/bake_ref.py): texel takes the color of the nearest points of the model. The eye band and eyebrows are taken from the concept, the front view: the generator sculpts the eyes half-closed, and the eyelids of the head are stretched along the lines of the concept century.
+- **beard** — [`beard_shell.py`](../2026-11-hero-head/skin/beard_shell.py). On the shaved chin, the full model beard stands above the skin at 5 mm on average and up to 12 mm, its silhouette cannot be taken with paint. Shell - a copy of the triangles of the skin of the lower face, brought to the surface of the beard by rays from the middle of the jaw; edge cuts down. Unloading binds the shell to the skin: it follows 50 forms of facial expressions.
+- **Hair** — former `hair_cut.py`: hat and tail, hard part.
+- **Unloading** — `export_test_head.py` with a `--hair` key and `--beard`. Forms of facial expressions and blinking are transferred in shifts, like the former head.
 
-### Числа
+### Figures
 
-| Мерка | Значение |
+| Merca | Value |
 |---|---|
-| Цвет на листе, концепт / наша голова: лоб | 189/132/110 и 191/134/107 |
-| щека | 165/110/85 и 160/108/86 |
-| борода | 93/68/50 и 89/70/55 |
-| Карта кожи | 4096 px, на голову 3,0 млн текселей, 75 % взято с модели, остальное заполнено от соседей |
-| Борода | 509 вершин, 846 треугольников, 50 форм |
-| Волосы | 9 453 вершины, 18 220 треугольников |
-| Голова в игре | `head.glb` 7,4 МБ, 9 частей, 67 форм лица |
+| Color on the leaf, concept / our head: forehead | 189/132/110 and 191/134/107 |
+| cheek | 165/110/85 and 160/108/86 |
+| beard | 93/68/50 and 89/70/55 |
+| Skin map | 4096 px,  3,0 million Texels, 75 % taken from the model, the rest filled from neighbors |
+| beard | 509 vertices, 846 triangles, 50 shapes |
+| Hair | 9 453 vertices, 18 220 triangles |
+| Head in play | `head.glb` 7,4 MB, 9 parts, 67 forms of face |
 
-### Слабые места по шагам
+### Weak spots on the steps
 
-Это и есть итог этапа 0. Больше всего брака дают шаги 5 и 4.
+That's the end of the stage 0. The most common marriage is the 5 step and 4.
 
-| Шаг | Что плохо | Чем лечится |
+| Step | It's bad | What heals |
 |---|---|---|
-| 1. Концепт | Лысый вид заполняет черепом контур причёски | запас под волосы в промпте и `skull_check.py` — сделано |
-| 2. Плотная модель | Глаза полузакрыты; низ бороды не вылеплен и закрашен тенью; волосы — рваная слоёная оболочка; цвет темнее концепта; нормали в обе стороны; модель стоит по своим границам | разрез глаз и полоса глаз — с концепта; тон и постановка — сделано; волосы и борода с модели годятся только как временные |
-| 3. Натяжка | Уши тоньше и площе концепта и стоят по ручным точкам; заплатка у внутреннего угла левого глаза; формы мимики перенесены сдвигами | этап 2 (уши) и этап 1 (перенос деформации) |
-| 4. Кожа | В цвете остался свет концепта: тени под бровями, носом и губой. Полоса глаз читается чуть темнее лица, у висков виден её край. Карты нормалей нет. Шея головы и тело оригинала разного цвета, шов виден | этап 3: цвет без света, нормали, общий тон шеи и тела |
-| 5. Волосы и борода | Шапка волос — шлем с размазанной текстурой, за ушами разрывы, у кончика хвоста серые пятна рубахи, 18 тысяч треугольников. Борода — мягкая оболочка с тёмным низом и жёстким краем | этап 4: шейдер волос и библиотека карточек |
-| 6. Сборка | Девять команд руками. Волосы отличаются от кожи по цвету, пороги сняты с этой модели: для чёрных, светлых и седых волос они не подойдут | этап 5; волосы и бороду отделять по форме — там, где полная модель стоит над лысой |
-| 7. В игре | Под факелом лицо темнее и серее, чем в Blender; борода плоская | шейдеры кожи и волос |
+| 1. Concept | Bald appearance fills the contour of hairstyle with the skull | stock under hair in the prompt and `skull_check.py` - made |
+| 2. Dense model | Eyes half closed; the beard is not sculpted and shaded; hair is a torn layered shell; darker than concept; round-trip; model stands by its own boundaries | eye incision and eye band - from the concept; tone and staging - done; hair and beard from the model are only suitable as temporary |
+| 3. Stretching | Ears are thinner and more area than the concept and stand on hand dots; patching left-eye; the forms of facial expressions are shifted |  2 (ears) and 1 (deformity transfer) |
+| 4. Skin | In color remained the light of the concept: shadows under the eyebrows, nose and lip. The band of eyes reads slightly darker than the face, at the temples its edge is visible. No normal card. The neck of the head and body of the original are of different colors, the seam is visible |  3 stage: color without light, normal, general neck and body tone |
+| 5. Hair and beard | Hair cap - helmet with smeared texture, behind the ears tears, at the tip of the tail gray spots of the shirt, 18 thousand triangles. Beard - soft shell with a dark bottom and a hard edge |  4 stage: hair shader and card library |
+| 6. Build | Nine teams with hands. Hair differs from skin in color, the thresholds are removed from this model: for black, light and gray hair, they are not suitable | stage 5; separate hair and beard in shape - where the full model stands above the bald |
+| 7. In game | Under the torch, the face is darker and grayer than in the Blender; flatbeard | skin-and-hair shaders |
 
-Находка для шага 6: тёмный низ бороды цветовой порог принял за серую рубаху, и борода обрывалась на подбородке. Разница двух моделей — лысой и полной — отделяет волосы без порогов по цвету; это следующий способ.
+Find for the step 6: dark bottom of the beard color threshold took for a gray shirt, and the beard broke off on the chin. The difference between the two models - bald and full - separates hair without rapids in color; it's the next way.
 
-## Команды
+## Commands
 
-Форма:
+Form:
 
 ```
 W=~/.local/share/gothic-ai/mpfb/work; D=$W/regb3a; F=reports/content/2026-11-hero-head/fit; S=scripts/content/npc
@@ -151,13 +151,13 @@ $PY $S/auto_targets.py $D $D/lid_chains.json $D/points/concept_front.json $D/poi
 $PY $F/reg/reg_solve.py $D $F/reg/sched9.json
 ```
 
-Детектор живёт в отдельном окружении `venv-mp` (`uv pip install mediapipe`), модель `face_landmarker.task` (3,7 МБ) — в `~/.local/share/gothic-ai/models/mediapipe/`.
+The detector lives in a separate environment `venv-mp` (`uv pip install mediapipe`), the model `face_landmarker.task` (3,7 MB) - in the `~/.local/share/gothic-ai/models/mediapipe/`.
 
-Цвет, волосы, борода и выгрузка (`K` — папка круга, `R=$W/regc3a` — натяжка, `F3=$W/regf3a` — постановка полной модели, `RAW` — `raw.npz` полной модели):
+Color, hair, beard and unloading (`K` – folder of a circle, `R=$W/regc3a` – stretch, `F3=$W/regf3a` – staging of a full model, `RAW` — `raw.npz` – full model):
 
 ```
 H=reports/content/2026-11-hero-head; M="--place $F3/place.json --tone $F3/tone.json"
-$PY $S/place_ref.py $F3 $H/fit/params-3a.json $RAW front_ref.png profile_ref.png   # ref.npz полной модели, views.json и кадры концепта с волосами
+$PY $S/place_ref.py $F3 $H/fit/params-3a.json $RAW front_ref.png profile_ref.png   # ref.npz full model, views.json and hair concept frames
 $PY $H/skin/tone_ref.py $R/views.json $H/fit/params-3a.json $RAW front_ref.png $F3/tone.json --place $F3/place.json
 blender -b $R/c1/reg.blend -P $H/skin/dump_uv.py -- uv.npz
 $PY $H/skin/beard_shell.py uv.npz $R/groups.npz $R/views.json $H/fit/params-3a.json $RAW $K 1024 $M

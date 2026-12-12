@@ -1,222 +1,222 @@
-# Кровь: исследование, цель и приёмка (этап 8, шаг 4в)
+# Blood: Investigation, Purpose and Acceptance (8 step, 4 step)
 
-Решения пользователя 2026-11-01: кровь нужна, и она улика — NPC её замечает. Правила следов и сроки — в [плане следов](../2026-11-01-traces/README.md). Здесь — что выяснилось до первой попытки (правило «новое — сначала исследование»): как кровь выглядит на деле, как её делают другие, что умеет наш движок. Отсюда цель шага и способ приёмки.
+ 2026-11-01 user decisions: Blood is needed and she's evidence - NPC notices her. Rules of traces and deadlines - in [trace](../2026-11-01-traces/README.md). Here is what we found before the first attempt (the rule of "new - first research"): how blood looks in fact, how others make it, what our engine knows how to do. Hence the purpose of the step and the method of acceptance.
 
-## Как это выглядит на деле
+## How this works in practice
 
-- **Цвет и сушка.** Свежая кровь — насыщенный тёмно-красный, мокрый блеск. Оксигемоглобин окисляется в метгемоглобин двумя фазами: быстро в первые часы, потом медленно; к 12–24 ч пятно тёмно-коричневое ([PLoS ONE 2011](https://pmc.ncbi.nlm.nih.gov/articles/PMC3137592), [Kearse](https://www.shroud.com/pdfs/kearse5.pdf)). Скорость сильно зависит от температуры.
-- **Лужа.** Размер лужи задают объём и смачиваемость поверхности ([Laan et al. 2016](https://pubmed.ncbi.nlm.nih.gov/27592141/)). Лужа 15 мл на керамике: свёртывание 0–4,5 ч, гель до 20 ч, твёрдая к 37–40 ч ([PMC7248111](https://pmc.ncbi.nlm.nih.gov/articles/PMC7248111)). Края сохнут первыми, лужа трескается. Смертельная потеря крови — 1,5–2 л; на гладком полу плёнка 1–3 мм, то есть порядка 0,5 м² на литр. Земля впитывает: пятно меньше, темнее и без блеска.
-- **Капли.** Пассивная капля в первые 1,5 м падения почти не тормозится; чем выше падение, тем больше пятно, до терминальной скорости ([Williams et al. 2014](https://cronfa.swan.ac.uk/Record/cronfa32277/Details)). Брызги от удара ложатся вытянутыми пятнами по направлению удара.
+- **Colour and drying.** Fresh blood - a rich dark red, wet shine. Oxyhemoglobin is oxidized in methemoglobin in two phases: quickly in the first hours, then slowly;  12–24 h dark brown spot ([PLoS ONE 2011](https://pmc.ncbi.nlm.nih.gov/articles/PMC3137592), [Kearse](https://www.shroud.com/pdfs/kearse5.pdf)). Speed is highly dependent on temperature.
+- **plough.** The size of the puddle is determined by the volume and wettability of the surface ([Laan et al. 2016](https://pubmed.ncbi.nlm.nih.gov/27592141/)).  15 ml meadow on ceramics: clotting 0–4,5 h, gel to 20 h, solid to 37–40 h ([PMC7248111](https://pmc.ncbi.nlm.nih.gov/articles/PMC7248111)). The edges dry first, the puddle cracks. Fatal blood loss - 1,5–2 l; flat-floor 1–3 mm, that's about the order 0,5 m² litre. Earth soaks up: the spot is smaller, darker and without shine.
+- **Drops.** Passive drop in the first 1,5 m of fall is almost not slowed down; the higher the drop, the larger the spot, to the terminal speed ([Williams et al. 2014](https://cronfa.swan.ac.uk/Record/cronfa32277/Details)). The smudges are placed in the direction of impact.
 
-## Как делают другие
+## How other projects handle this
 
-- **Отложенные декали (deferred decals).** Коробка проецирует текстуру на глубину уже нарисованной сцены и правит альбедо и шероховатость в GBuffer. Это стандарт для отложенных рендереров: Unreal, Frostbite. Ловушки:
-  - растяжение на крутых гранях — его лечат угловым затуханием ([bugnet](https://bugnet.io/blog/how-to-fix-decals-stretching-on-curved-surfaces), [UE forum](https://forums.unrealengine.com/t/decal-alignment/326732));
-  - декаль ложится на персонажей и подвижные предметы, если не разделить проходы;
-  - перерисовка (overdraw) при больших коробках.
-- **Сеточные декали.** Треугольники мира отсекаются коробкой в момент появления. Форма поверхности повторяется точно, но платим CPU при появлении и памятью.
-- **Лужа, растущая по порогу.** Серая карта разлива; со временем порог спускается, и край течёт неровно. Так растут лужи в Hitman и The Last of Us. В TLOU2 кровь на персонажах — отдельные рендер-таргеты ([SIGGRAPH 2020](https://history.siggraph.org/?p=76957)).
-- **Пределы.** Пределы ставят везде: Fallout 3 держит декаль 10 с, Dying Light 2 — около 60 с, Bannerlord — 150 тел. Ловушка Hitman — кровь без реакции NPC, пустая декорация.
-- **Оригинальная Gothic 2.** В `Gothic2.exe` есть `zCAIPlayer::AddBlood`, «Blood Decals Emitter», «Blood Trail Emitter» и опция `bloodDetail`. То есть частицы, пятна на полу и след. OpenGothic ничего из этого не делает.
+- **Deferred decals (deferred decals).** The box projects the texture to the depth of the scene already drawn and rules the albedo and roughness in the scene GBuffer. This is the standard for deferred renderers: Unreal, Frostbite. Pitfalls:
+  - stretching on steep edges - it is treated with angular attenuation ([bugnet](https://bugnet.io/blog/how-to-fix-decals-stretching-on-curved-surfaces), [UE forum](https://forums.unrealengine.com/t/decal-alignment/326732));
+  - decal falls on characters and moving objects, if not to divide the passages;
+  - re-drawing (overdraw) with large boxes.
+- **Grid decals.** The triangles of the world are cut off by a box at the moment of its appearance. The shape of the surface repeats exactly, but pays CPU when appearing and memory.
+- **A meadow growing on the threshold.** Gray map of spill; and then the threshold comes down, and the edge flows unevenly. This is how puddles grow in Hitman and The Last of Us. In TLOU2, the blood on the characters is a separate render target ([SIGGRAPH 2020](https://history.siggraph.org/?p=76957)).
+- **Limits.** Limits are put everywhere: Fallout 3 holds the decal 10 s Dying Light 2 is about 60 s Bannerlord — 150 tel.  Hitman Trap – Blood without NPC reaction, empty decoration.
+- **Original Gothic 2.**  `Gothic2.exe` has a `zCAIPlayer::AddBlood`, "Blood Decals Emitter", "Blood Trail Emitter"and option `bloodDetail`. So particles, spots on the floor and traces. OpenGothic nothing does that.
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-Разбор кода — по `OpenGothic` на `main` (a784b69cb).
+Code analysis - by `OpenGothic` on `main` (a784b69cb).
 
-- **Рендерер отложенный.** Порядок: `drawGBuffer` → тени → освещение → вода → `Multiply` → туман → `Translucent` (`common/graphics/renderer.cpp:634-795`).
+- **renderer.** Order: `drawGBuffer` → shadows → lighting → water → `Multiply` → fog → `Translucent` (`common/graphics/renderer.cpp:634-795`).
   - GBuffer:
-    - `gbufDiffuse` RGBA8 — в альфе биты подсказок `encodeHintBits` (плоскость, альфа-тест, вода);
-    - `gbufNormal` R32U — упакованная нормаль, смешивать нельзя;
-    - `gbufOrm` RGBA8 — шероховатость;
-    - глубина `Depth16`.
-  - Глубину можно читать текстурой во время прохода: так делает `drawShadowResolve`.
-  - Мировая позиция восстанавливается через `viewProjectInv` с учётом сдвига начала мира `originLwc`.
-- **Проецируемых декалей нет.** ZEN-декали — плоские четырёхугольники или спрайты частиц (`common/resources.cpp:2226`, `common/graphics/objvisual.cpp:361`). Сдвига глубины в `RenderState` нет. Нет и отдельной маски записи цвета или смешивания альфы. Без них коробка испортит биты подсказок в альфе альбедо, поэтому нужна правка Tempest.
-- **Поля крови гильдий.** Читаются (`common/game/gamescript.cpp:399-432`), но никем не используются. В скриптах G2 задана только кровь монстров (данные из `GOTHIC.DAT`); люди берут умолчания движка `PFX_BLOOD` и `ZBLOODSPLAT2`.
-  - Мясной жук и варан — `BQM_Meatbug`, жёлто-зелёная.
-  - Падальщик, волк, крысы, жуки, снеппер, кротокрыс — `BQM_Scavenger2`, тёмно-красная.
-  - Зомби — `BQM_Zombie`, ошмётки.
-  - Големы — `BQM_Golem`, каменная крошка.
-  - Скелеты — только эмиттер, пятна нет.
-  - Нежить-орк — `blood_disabled`.
-- **Текстуры оригинала:** `ZBLOODSPLAT0..10`, `ZBLOODPOOL`, `ZBLOODSPOT`, `BQM_*`, частицы `PFX_BLOOD` (`BLOOD1`), `BLOODWATER`. Все низкого разрешения (32–256 px). Замысел берём, текстуры рисуем свои.
-- **Где рождается кровь.** Удар засчитан в `Npc::takeDamage` рядом с `addWeaponHitEffect` (`npc.cpp:5418`), до списания HP, так что смертельный удар тоже даёт кровь.
-  - Точка удара: `MeleeBladeContact::point` у ближнего боя, `Bullet::impactPoint()` у стрелы.
-  - Направление: скорость клинка или стрелы.
-- **Поверхность.** `DynamicWorld::ray` отдаёт точку, материал треугольника (`STONE`, `WOOD`, `EARTH`, `SNOW`, `METAL`) и сектор.
-  - Нормаль заполняется только у ландшафта.
-  - Вода — отдельный запрос.
-  - `World::isIndoor(pos)` есть, но не бесплатный: зовём один раз при появлении.
-- **Дождя в движке нет.** `wld_israining` не реализован. Правило «в дождь в 4 раза быстрее» не включается, пока не будет погоды.
-- **Следы.** `World::PhysicsTrace` и шаблон `body` (`common/world/bodytraces.h`, сейв-записи с магией и схемой) — готовый образец для `blood`.
-- **Замер цены.** На Metal есть `OPENGOTHIC_GPU_PASSES=1` и метка прохода `setDebugMarker`; `OPENGOTHIC_GPU_SKIP` выключает проход для сравнения (`docs/performance.md`).
+    - `gbufDiffuse` RGBA8 — alpha bits of `encodeHintBits` (prompts plane, alpha test, water);
+    - `gbufNormal` R32U — packed normal, you can not mix;
+    - `gbufOrm` RGBA8 — roughness;
+    - depth `Depth16`.
+  - The depth can be read with texture during the passage: so does it `drawShadowResolve`.
+  - World position re-established through `viewProjectInv`, given shift in world start `originLwc`.
+- **There are no projected decals.** ZEN-decals are flat quadrangles or sprites of particles (`common/resources.cpp:2226`, `common/graphics/objvisual.cpp:361`). There is no depth shift in `RenderState`. There is no separate mask for recording color or mixing alpha. Without them, the box will ruin the bits of hints in alpha albedo, so you need edits Tempest.
+- **Guild blood fields.** Readable (`common/game/gamescript.cpp:399-432`) but not used by anyone.  G2 scripts only contain monster blood (data from the `GOTHIC.DAT`); the people are taking the `PFX_BLOOD` engine and `ZBLOODSPLAT2`.
+  - Meat beetle and liar - `BQM_Meatbug`, yellow-green.
+  - Scatterer, wolf, rats, beetles, snapper, mole rat - `BQM_Scavenger2`, dark red.
+  - Zombies - `BQM_Zombie`, rags.
+  - Golems - `BQM_Golem`, stone crumb.
+  - Skeletons are only emitters, no spots.
+  - Undead orc — `blood_disabled`.
+- **Textures of the original:** `ZBLOODSPLAT0..10`, `ZBLOODPOOL`, `ZBLOODSPOT`, `BQM_*`, particle `PFX_BLOOD` (`BLOOD1`), `BLOODWATER`. Low resolution (32–256 px). We take the idea, we draw our textures.
+- **Where blood is born.** The blow is counted in `Npc::takeDamage` near `addWeaponHitEffect` (`npc.cpp:5418`), before HP is written off, so the fatal blow also gives blood.
+  - Point of impact: `MeleeBladeContact::point` in close combat, `Bullet::impactPoint()` in the arrow.
+  - Direction: blade speed or arrow speed.
+- **Surface.** `DynamicWorld::ray` gives the point, the triangle material (`STONE`, `WOOD`, `EARTH`, `SNOW`, `METAL`) and the sector.
+  - Normal is filled only by the landscape.
+  - Water - separate request.
+  - `World::isIndoor(pos)` there is, but not free: we call once when you appear.
+- **There's no rain in the engine.** `wld_israining` not implemented. The rule "in rain 4 times faster" will not be turned on until the weather is out.
+- **Traces.** `World::PhysicsTrace` and `body` (`common/world/bodytraces.h`, save records with magic and circuit) - a ready-made sample for the `blood`.
+- **Measurement of price.**  Metal has a `OPENGOTHIC_GPU_PASSES=1` and a pass mark `setDebugMarker`; `OPENGOTHIC_GPU_SKIP` switch off the passage for comparison (`docs/performance.md`).
 
-## Решения пользователя 2026-11-02
+## User decisions 2026-11-02
 
-- **Количество — как в жизни:** лужа 0,3–0,6 м² под мёртвым человеком, брызги 10–40 см.
-- **Кровь на самих персонажах** (раны, одежда, клинок) — отдельным шагом после 4д, не в 4в.
+- **Number - as in life:** puddle 0,3–0,6 m² bottom dead man, splashes 10–40 cm.
+- **Blood on the characters themselves** (wounds, clothing, blades) – a separate step after 4e 4in.
 
-## Цель шага
+## Purpose of step
 
-Кровь показывает, где ранили и где умер человек или зверь, и живёт по игровому времени, как настоящая. Сделано современно: декаль на поверхности, а не спрайт оригинала.
+Blood shows where the person or beast died and lives by game time like a real one. Made Modern: Decal on the Surface, Not the Original Sprit.
 
-1. **Брызги при попадании.**
-   - Когда: попадание по плоти с уроном больше 0, если у гильдии кровь не выключена.
-   - Частицы `PFX_BLOOD` у раны.
-   - Пятно на земле или стене за раненым по направлению удара, в пределах `blood_max_distance` гильдии.
-   - Размер растёт с уроном, до потолка.
-2. **Лужа под мёртвым.**
-   - Растёт первые минуты: быстро в начале, потом медленнее.
-   - Размер — от массы тела.
-   - Неровный край по карте разлива.
-3. **Вид от поверхности.**
-   - Камень, дерево, металл: лужа с блеском.
-   - Земля: пятно меньше, темнее и матовое — впитывается.
-   - Снег: ярче.
-   - Вода: декали нет, только облачко `BLOODWATER`.
-4. **Старение.**
-   - Мокрый блеск уходит за десятки минут.
-   - К 12–24 ч цвет коричневый.
-   - Потом пятно истончается до конца срока: на улице 24 ч, в помещении 3 дня.
-   - Дождь — когда появится погода.
-5. **Кровь гильдий — по замыслу оригинала.**
-   - Люди и звери — красная.
-   - Жук и варан — жёлто-зелёная.
-   - Зомби — тёмная с ошмётками.
-   - Големы — каменная крошка.
-   - Скелеты — без пятна.
-6. **Предел** — 256 декалей. Первыми уходят старые брызги, а лужа под телом-следом держится, пока живёт тело.
-7. **След волоком** — в шаге 4г, вместе с перетаскиванием. Здесь только точка входа: «положить мазок крови по пути».
-8. **Улика.** След `blood` (протокол v60, бронь стоит).
-   - NPC замечает кровь в 15 м с проверкой видимости, один раз на пару NPC—след. Стимул — `trace_found`.
-   - Подозрение — по правилу сундука, как у тела.
-   - Лужа под телом не даёт второй находки: тело уже след.
-   - Кровь без тела — раненый ушёл, тело утащили — отдельная улика «здесь кого-то ранили».
-   - Кровь входит в сейв вместе с возрастом.
+1. **Spraying when hit.**
+   - When: A flesh hit with more 0 if the guild's blood is not turned off.
+   -  `PFX_BLOOD` particles at the wound.
+   - Spot on the ground or wall behind the wounded in the direction of impact, within the `blood_max_distance` guild.
+   - Size grows with damage, to the ceiling.
+2. **The meadow under the dead.**
+   - The first minutes grow: fast at the beginning, then slower.
+   - Size by body weight.
+   - Uneven edge on spill map.
+3. **Surface view.**
+   - Stone, wood, metal: a puddle with shine.
+   - Earth: the spot is smaller, darker and matte - absorbed.
+   - Snow: brighter.
+   - Water: no decals, just a cloud `BLOODWATER`.
+4. **Ageing.**
+   - The wet shine goes away in tens of minutes.
+   -  12–24 h color brown.
+   - Then the spot thins until the end of the term: on 24 h street, in 3 room of the day.
+   - Rain - when the weather will appear.
+5. **The blood of the guilds - according to the original plan.**
+   - People and animals are red.
+   - Beetle and dragon are yellow-green.
+   - Zombies are dark with scum.
+   - Golems are a stone crumb.
+   - Skeletons without spots.
+6. **Limit** — 256 decade. The first to leave the old splashes, and the puddle under the body-footprint holds as long as the body lives.
+7. **Trailing by drag** — step-by-step 4d. along with the dragging. There's only the entry point: "Put a blood smear on the way.".
+8. **Evidence.**  `blood` trail (v60 protocol, reservation worth it).
+   - NPC notices blood in 15 m with visibility check, once per pair of NPC-track. Stimulus — `trace_found`.
+   - Suspicion is the rule of the chest, like the body.
+   - The meadow under the body does not give a second finding: the body is already traced.
+   - Blood without a body - the wounded left, the body was dragged - separate evidence "someone was injured here".
+   - Blood enters the save with age.
 
-## Способ
+## Approach
 
-- **Отложенные коробки-декали.**
-  - Проход «Blood decals» — сразу после GBuffer статики (ландшафт и статичные меши), до персонажей и подвижных предметов. Так кровь не ложится на людей.
-  - Проход пишет альбедо (RGB) и шероховатость (ORM); нормаль не трогает. Блеск даёт низкая шероховатость.
-  - Угловое затухание против растяжения.
-  - Дальность — до 40 м.
-  - В Tempest добавить маску записи цвета, чтобы не портить биты подсказок в альфе альбедо.
-- **Точность глубины.** `Depth16` грубый для восстановления позиции вдали. Проверить на 40 м. Точная `sceneDepth` (R32F) появляется только после освещения, поэтому, если пятна плывут, остаются меньшая дальность или сеточные декали.
-- **Текстуры свои.**
-  - Атлас брызг и капель, карта разлива лужи, вариации монстров.
-  - Каналы: альфа покрытия, толщина (тёмнее и блестит толще), порог разлива.
-  - Рисую по `image_gen`-концептам и процедурно.
-- **Записи крови** — в `World`: позиция, нормаль, размер, вид, гильдия, время появления, `isIndoor`, материал. Свой сейв, как `stuck-arrows`.
-- **Флаг** `[GAME] blood=1`; `=0` — как на main.
+- **Delayed decal boxes.**
+  - "Blood decals"– just after GBuffer statics (landscape and static meds), to characters and moving objects. That's not how blood falls on people.
+  - Passage writes albedo (RGB) and roughness (ORM); normal. The gloss gives you low roughness.
+  - Angular attenuation versus stretching.
+  - Range - up to 40 m.
+  - In Tempest add a color recording mask to avoid spoiling bits of hints in alpha albedo.
+- **Accuracy of depth.** `Depth16` rough-forward distance-restoration. Check for 40 m. Precise `sceneDepth` (R32F) only appears after lighting, so if the spots float, shorter range or grid decals remain.
+- **Textures of their own.**
+  - Atlas of splashes and drops, map of puddle spill, monster variations.
+  - Channels: alpha coating, thickness (darker and shinier), spill threshold.
+  - I draw by `image_gen`-concepts and procedurally.
+- **Blood records** —  `World`: position, normal, size, appearance, guild, time of appearance, `isIndoor`, material. Your save, like `stuck-arrows`.
+- **Flag** `[GAME] blood=1`; `=0` — like main.
 
-## Приёмка
+## Acceptance
 
-- **Вид принимает пользователь глазами по клипу в игре.** Числа ниже — только ограничители. Стенд снимает клипы и пары кадров:
-  - бой на камне города и на земле: брызги при ударах, смерть, лужа растёт;
-  - то же место через 1 ч и через 12 ч игрового времени;
-  - волк, мясной жук, зомби, голем, скелет;
-  - кровь на стене от удара у стены;
-  - вода.
-- **Ограничители:**
-  - лужа взрослого человека на камне — 0,3–0,6 м² через 3–5 игровых минут;
-  - на земле — 50–70 % этой площади;
-  - пятно брызг — 10–40 см;
-  - на персонажах и предметах крови нет;
-  - растяжения на склонах круче 60° нет.
-- **Цена на Mac:**
-  - 256 декалей в кадре — p95 кадра +0,2 мс или меньше, пара ON/OFF;
-  - диагностический прогон с `OPENGOTHIC_GPU_PASSES=1`, проход «Blood decals» отдельно.
-- **Улика:**
-  - e2e — стражник находит кровь без тела и подозревает только того, кого видел рядом;
-  - с телом — одна находка, не две;
-  - сейв посреди сушки грузится с тем же возрастом.
-- **Нативный контракт:** старение и сроки (улица и помещение), предел и порядок вытеснения, `blood_disabled`, выключенный флаг.
+- **View takes the user's eyes on the video in the game.** The numbers below are limiting only. The test bench shoots clips and couples of frames:
+  - the battle on the stone of the city and on the ground: splashes on blows, death, puddle grows;
+  - same place 1 h through 12 game-time;
+  - wolf, meat beetle, zombie, golem, skeleton;
+  - wall-blood;
+  - water.
+- **Restrictions:**
+  - the adult man's pool on a rock 0,3–0,6 m² via 3–5 play-minute;
+  - on the ground, 50–70 % of this area;
+  - spray-spot - 10–40 cm;
+  - there is no blood on the characters or objects;
+  - there is no stretching on slopes steeper than 60°.
+- **Price for Mac:**
+  - 256 decals in the frame - p95 frame +0,2 ms or less, a pair ON/OFF;
+  - diagnostic run with `OPENGOTHIC_GPU_PASSES=1`, pass "Blood decals" separately.
+- **Evidence:**
+  - e2e — the guard finds blood without a body and suspects only the one he saw next to him;
+  - with a body, one find, not two;
+  - the save in the middle of drying loaded with the same age.
+- **Native contract:** ageing and timelines (street and room), limit and order of displacement, `blood_disabled`, flag switched off.
 
-## Кто делает
+## Who's doing it
 
 - **Claude:**
-  - вид: текстуры, шейдер и проход декалей, правка Tempest;
-  - клипы для пользователя.
-  - Код этих шагов тоже мой (правило визуальной работы).
-- **Исполнитель (Codex или субагент):**
-  - записи крови и их срок, сейв;
-  - след `blood` v60 и сервер;
-  - сценарий e2e и контракт.
-  - Это без вида: позицию и размер пятна он получает от моего кода появления.
+  - view: textures, shader and passage decals, editing Tempest;
+  - user-slip.
+  - The code for these steps (is mine visual work rule).
+- **Executor (Codex or Subagent):**
+  - blood records and their timing, save;
+  -  `blood` v60 track and server;
+  -  e2e scenario and contract.
+  - It's without a view: the position and size of the spot it gets from my appearance code.
 
-## Вид: как сделано
+## View: How it's done
 
-- **Проход.** Коробки-декали инстансами после GBuffer и до теней и света, без своей глубины: фрагмент
-  берёт глубину сцены, восстанавливает точку и отбрасывает всё вне коробки. Полутолщина коробки 6–14 см
-  и угасание по углу между нормалью сцены и нормалью пятна (`smoothstep(0.45, 0.75)`) не дают крови
-  лечь на персонажей и растянуться по склонам круче ~60°.
-- **Цвет — множитель, а не краска.** Первый вариант смешивал цвет крови с альбедо по альфе и дал
-  плоский розовый диск поверх земли. Теперь одно смешивание `dst·(1 − a + a·k)` для обеих целей:
-  альбедо умножается на цвет крови (тонкая — красная, толстая — почти чёрно-красная, засохшая — бурая,
-  на земле темнее и глуше), так что земля и камень видны сквозь пятно; в ORM пишется только G —
-  шероховатость падает к ~0,06 у свежей толстой лужи. Альфа альбедо (биты подсказок) и R/B/A ORM
-  закрыты маской записи: в Tempest добавлена `RenderState::setColorWriteMask` (Metal, Vulkan, DX12).
-- **Формы.** Атлас 4×4 строится в коде (`BloodDecals::buildAtlas`): 12 брызг (ядро, шипы, капли с
-  хвостами, три разлёта) и 4 лужи с картой времени прихода фронта (B), по которой лужа растекается.
-- **Где ложится.** Брызги — по лучу от раны вдоль удара: стена (|n.y| < 0,7) или земля под точкой в
-  0,6 дальности гильдии. Лужа — через 1,5 с после смерти, если тело кровило в последние 30 игровых
-  минут; центр — сбоку от позвоночника на стороне раны (кость, ближайшая к последней ране), 25 см +
-  0,65 радиуса от оси: лужа под центром туловища целиком пряталась под телом. Одна смерть — одна
-  лужа: запуск привязан к одноразовой отметке следа тела, удары по телу в рэгдолле её не повторяют.
-- **Кривые** (`BloodDecals::look`, игровые минуты t): растекание `1 − e^(−t/1,15)`; блеск держится
-  ~8 мин и уходит к часу; потемнение `1 − e^(−t/300)`; последняя пятая часть срока — бледнеет.
+- **Passage.** Boxes-decals instans after GBuffer and to shadows and light, without its depth: fragment
+  takes the depth of the scene, restores the point, and throws everything out of the box. Half-thickness of the 6–14 cm
+  and fading away at the angle between normal scene and normal spot (`smoothstep(0.45, 0.75)`) do not give blood
+  lie down on the characters and stretch out on the slopes steeper ~60°.
+- **Color is a multiplier, not a paint.** The first variant mixed the color of blood with albedo alpha and gave
+  flat-robe. Now one mix of `dst·(1 − a + a·k)` for both purposes:
+  albedo is multiplied by the color (of blood thin - red, thick - almost black and red, dried - brown,
+  the earth is darker and deafer,)so that the earth and stone are visible through the spot;  ORM is written only in the G —
+  roughness falls to ~0,06 in fresh thick puddle. Alpha albedo (bits of clues) and R/B/A ORM
+  closed recording mask: added to Tempest  `RenderState::setColorWriteMask` (Metal, Vulkan, DX12).
+- **Forms.**  4×4 Atlas is built in code (`BloodDecals::buildAtlas`): 12 splash (core, spikes, drops with
+  tails, three spans) and 4 puddles with a map of the time of arrival of the front (B), on which the puddle spreads.
+- **Where to lie.** Sprays - along the beam from the wound along the impact: wall (|n.y| < 0,7) or land below the point in
+  0,6 guild-range. Meadow – via 1,5 after death if the body has bleeded in the last 30 game
+  minute; center - side of the spine on the side of the wound (bone closest to the last wound), 25 cm +
+  0,65 radius from the axis: the puddle under the center of the body was completely hidden under the body. One death, one
+  puddle: the launch is tied to a one-time mark of the body trace, blows to the body in the ragdoll do not repeat it.
+- **Curves** (`BloodDecals::look`,  t)game minutes: Spreading out `1 − e^(−t/1,15)`; glitter
+  ~8 mine and go by the hour; darkening `1 − e^(−t/300)`; the last fifth of the term is pale.
 
-### Проверки вида
+### Species checks
 
-- `blood-probe`: лужа, положенная в 06:00, в полдень — бурое засохшее пятно, в 18:00 на месте.
-  Прошлая «пропажа» лужи через 12 ч была ошибкой стенда: `shot` пишется в конце кадра, а следующая
-  команда в том же кадре уже двигала часы — каждый кадр теперь ждёт.
-- `blood-look`: паладин убивает бандита на поле Онара и на пирсе гавани. На пирсе лужа выходит из-под
-  тела, растекается за ~15 с и за 10 ч темнеет до бурой; на поле земля сильно глушит кровь, лужа видна
-  слабее. Записи стенда: две брызги и лужа на смерть (36 см на земле, 45 см на дереве пирса).
-- Отладочная заливка коробок (временный шейдер, не в коде) показала, что коробка лужи стоит сбоку от
-  тела, а атлас (дамп из движка) — что карта фронта доходит до края лужи.
+- `blood-probe`: puddle laid in 06:00, at noon - brown dried spot, in 18:00 in place.
+  Past "'disappearance'" puddle through 12 - I was wrong in the test environment `shot` it is written at the end of the frame and the next one is
+  the team in the same frame already moved the clock - each frame is now waiting.
+- `blood-look`: paladin kills bandit on Onara field and harbor pier. At the pier, a puddle comes out from under
+  body, spreads beyond ~15 with and beyond 10 h darkens to brown; the earth is very heavy in blood, the puddle is visible
+  weakly. Stand recordings: two splashes and puddles to death (36 cm on the ground, 45 cm on the pier tree).
+- Debugging of boxes (temporary shader, not in code) showed that the box of puddles is on the side of the
+  body, and atlas (dump from the engine) - that the front map reaches the edge of the puddle.
 
-### Цена
+### Cost
 
-Mac M1 Pro, 1600×1200, Metal; 256 пятен сеткой 20 м вокруг героя, почти все в кадре (худший случай).
+Mac M1 Pro, 1600×1200, Metal; 256 stains with a 20 mesh around the hero, almost all in the (frame worst case).
 
-| Вариант | Проход «Blood decals», вершины + фрагменты, медиана | p95 кадра ON − OFF (по 2 пары) |
+| Variant | "Blood decals"Pass, vertices + fragments, median | p95 ON − OFF (by 2 pair) |
 |---|---|---|
-| Два прохода (альбедо, ORM), 256 пятен | 0,18 + 0,28 мс | +6,9 мс — шум: OFF-прогоны между собой расходятся на 4 мс |
-| Один проход, 256 | 0,17 + 0,24 мс | — |
-| Один проход, без цели ORM (опыт) | 0,17 + 0,24 мс | — |
-| Один проход, рисуются 128 ближайших | 0,13 + 0,19 мс | −1,6 мс (31,3 против 32,9) — в пределах шума |
+| Two passes (albedo, ORM), 256 spots | 0,18 + 0,28 ms | +6,9 ms – noise: OFF runs diverge on 4 ms |
+| One pass, 256 | 0,17 + 0,24 ms | — |
+| One pass, without a ORM (goal experience) | 0,17 + 0,24 ms | — |
+| One pass, drawn 128 of the nearest | 0,13 + 0,19 ms | −1,6 ms (31,3 vs. 32,9) – within noise |
 
-Своя работа прохода в худшем кадре — ~0,3 мс; интервал прохода целиком (0,66 мс медиана) включает
-накладные расходы отдельного прохода на тайловом GPU и перекрывается с соседями, его не суммируют.
-Решение пользователя 2026-11-02: рисовать не больше 128 ближайших пятен в 40 м (`BloodStains::DrawLimit`);
-в мире их по-прежнему до 256, все остаются уликами.
+His work of passing in the worst frame - ~0,3 ms; the entire pass interval (0,66 ms median) includes
+overhead of a separate passage on the tiled GPU and overlaps with neighbors, it is not summed up.
+ 2026-11-02 user decision: Draw no more than 128 of the nearest spots in 40 m (`BloodStains::DrawLimit`);
+in the world they are still up to 256, all remain evidence.
 
-## Улика: как сделано
+## The evidence: how it was done
 
-Записи, срок, сейв и след `blood` (v60) — без вида: декали и место пятен при ударе и смерти делает рендер-часть шага.
+Records, deadline, save and trail `blood` (v60) - no view: decals and spot spots on impact and death makes render part of step.
 
-- **Записи.** `World::addBloodStain` выдаёт номер, который не переиспользуется, и ставит `bornAt` по игровым часам, если он 0. `World::bloodStains()` отдаёт записи рендеру. Правила — чистые функции в `common/world/bloodstains.h`:
-  - `add` — предел 256 (`evictIndex`: первым уходит самое старое пятно; лужа тела, которое ещё в мире, — последней);
-  - `sweep` — раз в игровую минуту рядом с `sweepBodies`: снаружи 24 ч, в помещении 3 дня, лужа уходит вместе со своим телом (по `bodyId` — номеру следа тела из 4б);
-  - `evidenceGroups` / `traceGroups` — пятна-улики в 200 см друг от друга (одиночная связь) — один след; группа с лужей тела в мире следом не отдаётся;
-  - `sightPoints` — центр и 4 точки по краю радиуса, на 5 см над поверхностью по нормали.
-- **След.** `id` — `<мир>:blood:<номер самого старого пятна>`, позиция и точки видимости — от самого большого, `age` — от самого свежего; имя «кровь» или «лужа крови». Виновника нет.
-- **Сейв.** Необязательная запись `worlds/<мир>/blood-stains`, магия `BLD1`, схема 1; формат сейва не менялся, старые сейвы грузятся без крови.
-- **Флаг.** `[GAME] blood=1`; `=0`, Marvin `toggle blood`, `BLOOD=0` в стендах: пятна не добавляются, имеющиеся уходят на ближайшей минуте, следов нет. Положить пятно руками — Marvin `blood <waypoint> [pool|splash] [radius_cm]`, мост — `debug blood` (`waypoint`, `near`+`distance` или `npc` — лужа под мёртвым).
-- **Сервер.** Первое наблюдение — тот же `trace_found` со словами «нашёл кровь… здесь кого-то ранили». Подозрение в нападении (`crime: "attack"`) — по правилу сундука около самого свежего пятна: герой через `Crimes.suspect_blood`, люди через `NpcCrimes.suspect_blood`. Кто сам видел нападение или убийство там в пределах ±30 минут, не подозревает; никого не видел — «кто и кого — не знаешь».
+- **Records.** `World::addBloodStain` gives out a number that is not reused and puts a `bornAt` on the game clock if it is 0. `World::bloodStains()` render. Rules - net functions in `common/world/bloodstains.h`:
+  - `add` —  256 (`evictIndex`: first to leave oldest spot; the body puddle that is still in the world is the last);
+  - `sweep` — once-game-minute `sweepBodies`outside 24 h, indoors 3 the day is when the body is gone with the (body `bodyId` - body trace number from 4b);
+  - `evidenceGroups` / `traceGroups` — spot-indications in 200 cm from each other (single link) - one trace; the group with the puddle of the body in the world does not give;
+  - `sightPoints` — center and 4 points at the edge of the radius, at 5 cm above the surface at normal.
+- **Track.** `id` — `<мир>:blood:<номер самого старого пятна>`, position and points of view - from the largest, `age` - from the freshest; "name" "orpool". No culprit.
+- **Save.** Optional `worlds/<мир>/blood-stains` recording, `BLD1` magic, circuit 1; the format of the save has not changed, old saves are loaded without blood.
+- **Flag.** `[GAME] blood=1`; `=0`, Marvin `toggle blood`, `BLOOD=0` in test benchs: spots are not added, existing ones leave in the next minute, there are no traces. Place the spot with your hands - Marvin `blood <waypoint> [pool|splash] [radius_cm]`, bridge - `debug blood` (`waypoint`, `near`+`distance` or `npc` – puddle under the dead).
+- **Server.** The first sighting was the same `trace_found` with the words, "found blood... here someone was injured.". Suspicion of Assault (`crime: "attack"`) - according to the Chest Rule near the freshest spot: hero through `Crimes.suspect_blood`, people through `NpcCrimes.suspect_blood`. Anyone who saw the attack or murder within ±30 minutes does not suspect it; I didn’t see anyone, "you don’t know who or who".
 
-Проверки 2026-11-02:
+Checks 2026-11-02:
 
-| Проверка | Итог |
+| Verification | Outcome |
 |---|---|
-| `gothic-physics-contract` (Ryzen, `testBloodStains`: сроки, вытеснение, `isEvidence`, флаг, группы и пропуск лужи тела, точки видимости) | пройден |
-| Сборка игры на Mac (`-Wall -Wconversion -Werror`) | собрана |
-| Стенд `blood-stains` ON (Mac, Ryzen был занят очередью) | 8 пятен → 4 следа; через 17 мин возраст 17–18; тело ушло → лужа ушла, пятно рядом стало пятым следом; через сутки остаётся 1 (в помещении), через 3 суток — 0 |
-| Стенд OFF (`BLOOD=0`) | 0 пятен и 0 следов на всех шагах |
-| Сейв: `blood-stains-reload` + `scripts/blood_stains_compare.py` | 8 пятен: те же номера, позиции, `bornAt`, вид, `bodyId`; 4 следа с теми же id; минута 738 → 738, возраст 18 → 18 |
-| `test_found_blood.py` | 14 тестов, пройдены |
-| e2e `blood_found` (Mac, Ryzen был занят) | 21 проверка, 0 провалов: (а) герой, виденный за 12 мин до крови, подозревается в нападении, Вино (за 2 ч) — нет; (б) героя никто не видел — подозрения нет; (в) лужа под телом Малета — одна находка тела, кровь не находится |
-| `scripts/check.py run` | launcher 38, scripts 179, content 2 — пройдены; server под нагрузкой Mac (load ≈ 500–880) дал временные провалы `test_bodypilot`, `test_fates` и др.; при обычной нагрузке эти 8 файлов — 949 пройдены |
+| `gothic-physics-contract` (Ryzen, `testBloodStains`: timing, displacement, `isEvidence`, flag, groups and body puddle skip, points of view) | passed |
+| Gathering a game Mac (`-Wall -Wconversion -Werror`) | assembled |
+| The `blood-stains` ON (Mac, Ryzen test bench was occupied by the queue) | 8 stains → 4 trace;  17 min age 17–18; the body went → the puddle went, the spot next to it became the fifth after;  1 (indoors) remains after a day, through 3 of days — 0 |
+| OFF test bench (`BLOOD=0`) | 0 stains and 0 marks at all steps |
+| Save: `blood-stains-reload` + `scripts/blood_stains_compare.py` | 8 spots: same numbers, positions, `bornAt`, view, `bodyId`; 4 same-footprint id; minute 738 → 738, age 18 → 18 |
+| `test_found_blood.py` | 14 tests, passed |
+| e2e `blood_found` (Mac, Ryzen busy) | 21  0 checks: (a) the hero seen 12 minutes before blood is suspected of assault, Wine (2 hours) is not; () no one saw the hero, no suspicion; (c) a puddle under the body of Malet - one body find, no blood found |
+| `scripts/check.py run` | launcher 38, scripts 179, content 2 — passed; server under load Mac (load ≈ 500–880) gave temporary failures `test_bodypilot`, `test_fates`, etc.; under normal load, these 8 files are passed – 949  |

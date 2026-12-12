@@ -1,50 +1,50 @@
-# Концепция: Кровли города
+# Concept: Roofs of the city
 
-Замысел оригинала, по которому идёт проверка, — в [листе замысла](intent.md). Здесь — как кровли устроены и как их рисуем.
+The original design, which is being tested, is [plan-sheet](intent.md). Here - how the roofs are arranged and how to draw them.
 
-## Конструкция
+## Construction
 
-- **Гонт (`ROOF_01`).** Колотые еловые гонтины, около 96 × 68 см видимой части, прибиты к горизонтальной обрешётке на стропилах.
-  - Торец 2,2–3,2 см, к голове гонтина тоньше 1 см. Гонтина длиной в 2,3 ряда, поэтому каждый ряд лежит на нижнем и над ним торец стоит ступенью.
-  - Швы вразбежку, между соседями щель 6–16 мм: дерево разбухает от сырости. Гонтины разной ширины, местами с трещинами от торца и обломанным углом.
-  - Где гонтины выпали, видна обрешётка: рейки через ряд, поэтому в каждом провале видна одна. В большом провале с рейкой крестом стоит стропило, за ними темнота чердака. Сверху в провале висят обломки гонтин.
-  - По краю ската — тёмная ветровая доска, у конька — доска конька.
-- **Сланец (`ROOF_04`).** Тяжёлые плитки ручного раскола, 12–22 мм, видимая часть около 41 × 37 см, шире своей высоты, на дощатом настиле горизонтальными рядами. Шов — дуга сверху слева вниз направо, крутая вверху, у хвоста уходит вправо. Дуга — выпуклый левый край правой плитки, которая лежит на левой. Кромки обиты молотком, на хвостах сколы, у части плиток отбит угол. Ряд лежит на ряду ниже, поэтому у края каждого ряда ступень в несколько сантиметров.
-- **Изнанка (`ROOF_INSIDE_01`).** Тёсаные стропила 42 см через ≈4,8 м. На них поперёк редкая обрешётка: 20 рядов узких коротких досок, 12–17 см с шагом 32 см, стык в стык по длине. Между досками широкие щели, в них видна изнанка гонтин. По верхнему и нижнему краю — обвязка, тяжелее стропил.
+- **gonth (`ROOF_01`).** Spruce gontins, about 96 × 68 cm of visible part, nailed to a horizontal crate on the rafters.
+  - The end of 2,2–3,2 cm, to the head of the gontine thinner 1 cm. Gontine length in 2,3 series, so each row lies on the bottom and above it the end is a step.
+  - Seams run open, between neighbors a gap of 6–16 mm: the tree swells from dampness. Gontins of different widths, places with cracks from the end and broken corner.
+  - Where the gontins fell out, you can see the crate: the reiki through the row, so in each dip you can see one. In a big dip with a rake cross stands a rafter, behind them the darkness of the attic. From above in the sinkhole hangs the wreckage of gontine.
+  - On the edge of the ramp is a dark wind board, the skate has a skate board.
+- **Slate (`ROOF_04`).** Heavy hand-split tiles, 12–22 mm, visible part about 41 × 37 cm, wider than its height, on boardwalk horizontal rows. Seam - arc from top left down to right, steep at the top, at the tail goes to the right. The arc is the convex left edge of the right tile, which lies on the left. The edges are covered with a hammer, on the tails of chipped, at some of the tiles the corner is broken off. The row lies on the row below, so at the edge of each row a step of several centimeters.
+- **Inside out (`ROOF_INSIDE_01`).** Hewn rafters 42 cm through ≈4,8 m. They are transversely rare crate: 20 rows of narrow short boards, 12–17 cm with a step of 32 cm, the joint in the junction along the length. Between the boards wide gaps, they can see the inside of the gontine. The upper and lower edges are strapped, heavier than the rafters.
 
-## Материалы и старение
+## Materials and ageing
 
-| Текстура | Материал | Как стареет | Цель тона оригинала (Oklab L) |
+| Texture | Materials | How old it is | Purpose of original tone (Oklab L) |
 |---|---|---|---|
-| `ROOF_01` | ель, гонт | сереет, низ лица выцветает светлее; мох пятнами на лицевой части и зелёной каймой у нижних кромок; под каждым торцом тёмная сырая полоса с потёками, длиннее всего под стыками ряда выше; у провалов дерево сгнило и темнее; гонтины трескаются и выпадают | 0,418, серо-оливковый |
-| `ROOF_04` | сланец | темнеет от дождя; чёрный мох и грязь в щелях, у швов и в углу под краем ряда; потёки от хвостов на ряд-два вниз; мокрые пятна и сырые плитки блестят частями; сколы на хвостах; не трескается рядами | 0,377, холодный тёмно-серый |
-| `ROOF_INSIDE_01` | ель, доски и стропила | копоть гуще к коньку, в щелях и у стропил; пыль на части досок; водяные пятна там, где протекало; сухое, без мха и блеска | 0,320, тёмно-серо-бурый |
+| `ROOF_01` | spruce | it is gray, the lower face fades brighter; stains on the front and green border at the lower edges; under each end is a dark, damp stripe with streams, the longest under the joints of the row above; the tree has rotted and darkened; squirrels crack and fall out | 0,418, olive-grey |
+| `ROOF_04` | slate | rain-dark; black moss and dirt in the crevices, at the seams and in the corner under the edge of the row; tail-drive; wet spots and raw tiles shine in parts; tail-crack; squirm | 0,377, cold-grey |
+| `ROOF_INSIDE_01` | spruce, planks and rafters | squirting, squirting, and squirting; dust-board; waterspots where they flowed; dry, moss-free and glossy | 0,320, dark-grey-brown |
 
-## Что объёмное, что нарисованное
+## What is voluminous, what is drawn
 
-- Скаты, коньки и свесы — геометрия мира. Текстура не рисует тень от конька и свеса.
-- Гонт, провалы, обрешётка в провале, ветровая доска и доска конька — нарисованы в `ROOF_01`.
-- Плитки сланца — нарисованы в `ROOF_04`.
-- Стропила, обвязка и доски изнанки — нарисованы в `ROOF_INSIDE_01`, их рельеф даёт модель.
+- Skates, skates and overhangs - the geometry of the world. Texture does not paint a shadow from the skate and overhang.
+- Gaunt, dips, crate in failure, wind board and skateboard - drawn in `ROOF_01`.
+- The slate tiles - drawn in `ROOF_04`.
+- The rafters, the strapping and the boards of the inside out - drawn in `ROOF_INSIDE_01`, their relief gives the model.
 
-Рельеф всех трёх кровель — карта нормалей их модели: ступени рядов, выгиб, волокно, кромки досок и стропил.
+The relief of all three roofs is a map of the normals of their model: the ranks, the bend, the fiber, the edges of the boards and the rafters.
 
-## Раскладка текстур
+## Texture layout
 
-| Текстура | Квадрат | Повтор | Позиционные черты |
+| Texture | Square | Repeat | Positional features |
 |---|---|---|---|
-| `ROOF_01` | 2:1, 13,4 × 6,8 м; 14 гонтин по U, 10 рядов по V | по U и V; в 27% мест лежит панелью на один скат | ветровая доска по левому и правому краю (около 3% ширины), доска конька по верхнему краю (около 2% высоты); пять провалов на местах оригинала ([лист замысла](intent.md#главная-деталь)) |
-| `ROOF_04` | 1:1, 6,6 × 6,6 м; 16 плиток по U, 18 рядов по V | по U и V | нет |
-| `ROOF_INSIDE_01` | 2:1, 14,5 × 6,4 м; три поля по U, 20 рядов досок по V | панелью | стропила на U ≈ 0, 0,33 и 0,67, обвязка по верхнему и нижнему краю |
+| `ROOF_01` | 2:1, 13,4 × 6,8 m; 14 hunt U, 10 row V |  U and V; in 27% places is a panel on one slope | wind board on the left and right edge (about 3% width), skate board on the upper edge (about 2% height); five failures in the original locations ([plan-sheet](intent.md#main-feature)) |
+| `ROOF_04` | 1:1, 6,6 × 6,6 m; 16 tiles on U, 18 rows V |  U and V | no |
+| `ROOF_INSIDE_01` | 2:1, 14,5 × 6,4 m; three fields on U, 20 rows of boards V | panel | rafters on U ≈ 0, 0,33 and 0,67, strapping on the upper and lower edges |
 
-## Концепт
+## Concept
 
-Сланец и гонт — модели в Blender ([путь](../../../../docs/remaster-pipeline.md#материал-из-модели)). Модель даёт раскладку, толщину, затенение, мох по маскам, нормаль и шероховатость.
-- **Сланец** — `scripts/content/slate_bake.py`. Генератор шесть раундов рисовал рыбью чешую и одинаковые плитки. От генератора — только поверхность камня (`city-roofs-slate/reference-attempt-1/2`).
-- **Гонт** — `scripts/content/shingle_bake.py`, с 2026-10-22. Прежний гонт был правкой концепта `image_gen`: провалы вышли аккуратными окошками, мох — пятнами краски. Концепт гонта — болванка из Blender, показана пользователю 2026-10-22. От генератора — только поверхность колотой ели (`city-roofs-shingle/reference-attempt-1/2`).
-- **Изнанка** — `scripts/content/inside_bake.py`, с 2026-10-22. Обмер оригинала показал редкую обрешётку: узкие доски на широких тёмных щелях, а не сплошной настил. От генератора — те же поверхности ели.
+Slate and shingle - models in Blender ([path](../../../../docs/remaster-pipeline.md#material-from-the-model)). The model gives layout, thickness, shading, masked moss, normal and roughness.
+- **Slate** — `scripts/content/slate_bake.py`. The generator six rounds drew fish scales and identical tiles. From the generator - only the surface of the stone (`city-roofs-slate/reference-attempt-1/2`).
+- **gonth** — `scripts/content/shingle_bake.py`, with 2026-10-22. The previous shingle was an edit of the `image_gen` concept: the dips came out neat windows, moss - spots of paint. The concept of the shingle - a dummy from Blender, shown to the user 2026-10-22. From the generator - only the surface of the crushed spruce (`city-roofs-shingle/reference-attempt-1/2`).
+- **Inside out** — `scripts/content/inside_bake.py`, with 2026-10-22. The measurement of the original showed a rare crate: narrow boards on wide dark slits, rather than solid flooring. From the generator - the same surface spruce.
 
-## Связи
+## Links
 
-- Правило порта о сырости — в [листе замысла](intent.md#правила-квартала).
-- Хижина порта и дом у рынка показывают `ROOF_01` в своих кадрах. Наборы этих ассетов снимаются вместе с набором кровель (`building_set.py compose`).
+- The port rule on dampness - in [plan-sheet](intent.md#district-rules).
+- Port hut and marketside house show `ROOF_01` in their footage. The sets of these assets are removed along with a set of roofs (`building_set.py compose`).

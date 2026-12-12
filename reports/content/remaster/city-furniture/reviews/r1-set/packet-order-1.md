@@ -1,229 +1,229 @@
-# Пакет рецензента city-furniture/r1-set/order-1
+# Review packet city-furniture/r1-set/order-1
 
-Этап: concept. Режим: с эталоном: изображение 1 — оригинал (эталон), изображение 2 — кандидат.
+Stage: concept. Mode: with a reference: image 1 - original (standard), image 2 - candidate.
 
-## Картинки
+## Images
 
-- `image-1.png`: эталон, оригинал в игре, 1920×1080
-- `image-2.png`: кандидат, 1920×1280
+- `image-1.png`: standard, original in play, 1920×1080
+- `image-2.png`: candidate, 1920×1280
 
-Координаты областей давай в пикселях этих размеров.
+Coordinates of areas in pixels of these sizes.
 
-## Что проверяем
+## What to check
 
-мебель дома: табурет, табурет знати, кресло, три кровати, два буфета, комод, пюпитр, два стола, лавка — концепты по семьям против оригиналов на местах
+furniture at home: stool, stool of the nobility, chair, three beds, two buffets, dresser, musicite, two tables, shop - concepts for families against originals on the ground
 
-В приёмку входит только это. Отличия соседних построек, земли и неба — находки вида `context`.
+This is the only thing that comes into the admission. Differences of neighboring buildings, earth and sky - finds of the species `context`.
 
-## Список сохранения
+## Preservation checklist
 
-Сравнение изображений 1 и 2 между собой.
+Comparison of 1 and 2 images.
 
-1. Предметы набора на 1 и 2 стоят на тех же местах, тех же размеров и в той же посадке? Если нет — какой отличается.
-2. Табурет на 1 и 2 — восьмигранное сиденье без спинки на трёх ногах враспор (у знати — на одном столбе с крестовиной)?
-3. Кресло на 1 и 2 — высокая спинка с завитками наверху, подлокотники-валики, красно-бурая обивка с латунной головой льва?
-4. Кровать на 1 и 2 того же вида: полукруглые щиты (простая), четыре стойки с шарами (знати) или полубалдахин над изголовьем (мастера)?
-   4a. Тюфяк простой кровати на 1 и 2 оливкового полотна с заплатами, у кроватей знати и мастера — светлое полотно с зелёной каймой?
-5. Буфет на 1 и 2 — двухъярусный, нижний шкаф глубже верхнего, с уступом; у богатого — резной гребень и шары?
-6. Комод на 1 и 2 — низкий, со скошенными передними углами, на шарах?
-7. Пюпитр на 1 и 2 — шкафчик с наклонной доской и раскрытой книгой?
-8. Стол на 1 и 2 — дощатая столешница на ногах с царгой, с железными полосами; богатый — светлее, с резной кромкой?
-9. Лавка на 1 и 2 — одна толстая доска на двух колодах?
-10. Дерево набора на 1 и 2 одного тона в пределах ±25 % яркости? Если нет — где светлее.
-11. Богатая мебель на 1 и 2 светлее и наряднее бедной в той же мере?
-12. Всё остальное в кадре на 1 и 2 одинаково?
+1.  1 and 2 kits are in the same seats, the same sizes and the same landing? If not, which is different.
+2. Stools on 1 and 2 - octagonal seat without back on three legs of the raspore at (the nobility - on one pole with a cross-beam)?
+3. Chair on 1 and 2 - high back with curls at the top, armrests-rollers, red-brown upholstery with brass lion head?
+4. Bed on 1 and 2 of the same kind: semicircular (shields simple,)four pillars with balls (nobility) or semi-baldachin above the headboard (masters)?
+   4a. The mattress of a simple bed on 1 and 2 olive canvas with patches, at the beds of the nobility and the master - a light canvas with a green border?
+5. Buffet on 1 and 2 - bunk, lower cabinet deeper than the top, with a ledge; the rich have a carved ridge and balls?
+6. Komode on 1 and 2 - low, with beveled front corners, on balls?
+7. Pupiter on 1 and 2 - locker with a sloping board and an open book?
+8. Table on 1 and 2 - boardtop on the feet with a tsarga, with iron stripes; rich, lighter, with a carved edge?
+9.  1 and 2 – one thick board on two decks?
+10. Dial tree on 1 and 2 of the same tone within ±25 % of brightness? If not, where is the lighter.
+11. Rich furniture on 1 and 2 is lighter and more elegant than poor furniture in the same way?
+12. Everything else in the frame on 1 and 2 is the same?
 
-## Свойства каждого изображения
+## Properties of each image
 
-Проверь каждое свойство на каждом изображении отдельно, это не сравнение.
+Check each property in each image separately, it is not a comparison.
 
-P1. Ножки, стойки, шары и валики круглые или тёсаные с фаской: на контуре не видно грубых граней.
-P2. Филёнки, петли, ручки, железные полосы и резьба объёмные: дают тень и блик, а не нарисованы на плоскости.
-P3. Ткань мягкая: тюфяк с выпуклостью, складки покрывала и полога, провис полога.
-P4. Дерево читается деревом, кожа кожей: волокно, стёртые кромки, у кожи простёжка и мягкий блик; нет пластика и лака.
-P5. Нет «фэнтези-мебели»: позолоты, глянца, рун, черепов, светлой обводки кромок, новенькой чистоты.
+P1. Legs, racks, balls and rollers round or hewn with a chamfer: on the contour you can not see rough edges.
+P2. Fillets, loops, handles, iron stripes and carvings are three-dimensional: they give shade and glare, and not drawn on the plane.
+P3. The fabric is soft: a mattress with a bulge, folds of a blanket and canopy, sagging canopy.
+P4. The tree is read by wood, the skin by skin: fiber, erased edges, the skin has a breech and a soft glare; no plastic and no varnish.
+P5. No "fantasy furniture": gilding, gloss, runes, skulls, light edges, new purity.
 
-## Разрешённые отступления
+## Allowed deviations
 
-Нет.
+None.
 
-## Отклонённые дефолты
+## Rejected defaults
 
-Любой из них на изображении — находка вида `default`; укажи, на каком изображении.
+Any of them in the image is a find of a species `default`; please indicate which image.
 
-### Форма и главная деталь
+### Shape and main feature
 
-1. **Уменьшаю и упрощаю главную деталь.**
-   - Что сделали: у хижины порта в первом концепте окно было небольшим проёмом 65 × 70 см со ставнями. В текстуре потом тоже маленький проём, крест и две ставни.
-   - Как в оригинале: большое окно — две створки с ромбической свинцовой расстекловкой в широкой дощатой обкладке почти во всё поле.
-   - Слова пользователя: «В концепте окна меньше, чем в оригинальном дизайне»; «окно оригинала… больше, оно занимает большую часть стены и выглядит интереснее, красивее».
-   - Ассет и дата: хижина порта, 2026-10-21.
-   - Поправка того же дня: большое окно оригинала — отдельная модель (строка 5a). В самой текстуре стены у оригинала маленький тёмный проём. Дефолт остаётся: главную деталь постройки, где бы она ни была, не уменьшаем и не упрощаем.
-2. **Выпрямляю и прибираю бедное.**
-   - Что сделали: хижина в первом концепте вышла ровной и аккуратной.
-   - Как в оригинале: крыша покосилась, есть лёгкая асимметрия.
-   - Слова пользователя: «самостроение немножечко более ровное… если мы много таких домов ровненьких поставим, то пропадёт ощущение бедного квартала».
-   - Ассет и дата: хижина порта, 2026-10-21.
-3. **Окно во всю ширину поля между балками, нарисованные балки толще объёмных.**
-   - Что сделали: итерация 3 пилота качества.
-   - Слова пользователя: «окна, не как окна, а во всю ширину между… балками. Балки слишком толстые».
-   - Ассет и дата: дом у рынка, 2026-10-21.
-4. **Повторяю нарисованную рамку чистой ровной геометрией и добавляю железо от себя.**
-   - Что сделали: железные уголки на всех восьми углах ящика.
-   - Как в оригинале: уголков нет, на весь порт одна-две кованые полосы.
-   - Слова пользователя: «коробки из Counter-Strike».
-   - Ассет и дата: ящики рынка, 2026-10-21.
+1. **Reduce and simplify the main detail.**
+   - What did we do: the port hut in the first concept window was a small opening 65 × 70 cm with shutters. In the texture, then there is also a small opening, a cross and two shutters.
+   - As in the original: a large window - two flaps with rhombic lead glazing in a wide boardboard almost in the whole field.
+   - User's words: The "concept has fewer windows than the original design"; "the original window... more, it occupies most of the wall and looks more interesting, more beautiful".
+   - Asset and date: port hut, 2026-10-21.
+   - Same day correction: Large original window - separate model (line 5a). In the texture of the wall, the original has a small dark opening. Defult remains: the main detail of the building, wherever it is, do not reduce or simplify.
+2. **I straighten and clean up the poor.**
+   - What did you do: the cabin in the first concept came out smooth and neat.
+   - As in the original: the roof slanted, there is a slight asymmetry.
+   - Users say: Self-building "is a little more smooth... if we put a lot of these houses flat, then the feeling of a poor neighborhood will disappear.".
+   - Asset and date: port hut, 2026-10-21.
+3. **The window in the entire width of the field between the beams, the painted beams are thicker than the volumetric ones.**
+   - What we did: iteration of the 3 quality pilot.
+   - User's words: Windows, "not like windows, but the width between ... beams. The beams are too thick".
+   - Asset and date: House by market, 2026-10-21.
+4. **I repeat the drawn frame with pure, even geometry and add iron from myself.**
+   - What did you do: iron corners on all eight corners of the box.
+   - As in the original: no corners, for the entire port one or two forged stripes.
+   - User words: "boxes of Counter-Strike".
+   - Asset and date: market boxes, 2026-10-21.
 
-5a. **Рисую в текстуре то, что в оригинале — отдельная модель.**
-   - Что сделали: большое окно со свинцовым переплётом нарисовали в текстуру стены хижины `HAFEN_HOLZWAND_02`.
-   - Как в оригинале: это окно — модель `NW_CITY_WINDOW_WOOD_OUT_01` перед стеной, а в текстуре нарисовано маленькое тёмное окно без стекла. В игре на правом поле вместо бедного проёма появилось второе нарядное окно.
-   - Причина: не посмотрели превью оригинальной текстуры и перепись моделей рядом, судили только по игровому кадру.
-   - Ассет и дата: хижина порта, 2026-10-21.
+5a. **I draw in texture what is a separate model in the original.**
+   - What we did: a large window with lead binding was painted in the texture of the hut wall `HAFEN_HOLZWAND_02`.
+   - Like in the original: this window is a `NW_CITY_WINDOW_WOOD_OUT_01` model in front of the wall, and in the texture is a small dark window without glass. In the game on the right field, instead of a poor opening, a second elegant window appeared.
+   - Reason: did not watch the preview of the original texture and the census of models nearby, judged only on the game frame.
+   - Asset and date: port hut, 2026-10-21.
 
-5b. **Заменяю местную форму материала типовой.**
-   - Что сделали: генератор во всех трёх концептах кровель нарисовал узкие высокие гонтины (около 24 в ряду) вместо широких (14 в ряду, 96 × 68 см) и симметричную рыбью чешую сланца вдвое крупнее вместо мелких плиток с косыми хвостами. На резной доске вместо столбика колец с лилиями вышла кельтская плетёнка.
-   - Как в оригинале: гонтина шире своей высоты; сланец 16 × 18 плиток на квадрат, хвосты скошены, ряды идут косой волной; резьба — четыре кольца, квадратик посередине, лилия сверху и снизу.
-   - Источник: рецензент Р1, общие ассеты `city-roofs` и `city-timber`, 2026-10-21. Раньше этот дефолт стоял в ожидаемых как «типичное фэнтези вместо местной формы».
-   - Как отвечать: форму материала задавать в брифе числом и словами оригинала, назвать типовую замену прямо в `[AVOID]`.
-   - Поправка 2026-10-22: «четыре кольца» прочитаны неверно — это две восьмёрки, строка 5c.
+5b. **Replace the local form of the material with a typical.**
+   - What they did: the generator in all three roof concepts drew narrow high gontins (about 24 in the row) instead of wide ones (14 in the row 96 × 68 cm) and symmetrical fish scales of slate are twice as large instead of small tiles with slanted tails. On the carved board instead of a column of rings with lilies came out Celtic wicker.
+   - As in the original: gontina wider than its height; slate 16 × 18 tiles squared, tails beveled, rows go oblique wave; thread - four rings, a square in the middle, a lily on top and bottom.
+   - Source: reviewer R1common assets `city-roofs` and `city-timber`, 2026-10-21. Previously, this default stood in the expected "as a typical fantasy instead of a local form.".
+   - How to answer: set the form of the material in the brief number and words of the original, call the typical replacement directly in the `[AVOID]`.
+   -  2026-10-22: "Four rings" is misread - that's two eights, line 5c.
 
-5c. **Читаю форму по уменьшенному превью.**
-   - Что сделали: резьбу доски конюшни `WOOD_ORNAMENT_01` построили четырьмя отдельными кольцами, по два встык.
-   - Как в оригинале: две восьмёрки, каждая — одна лента, перекрещенная в талии, как знак бесконечности; у каждой петли тёмный серп выемки.
-   - Слова пользователя: «Там восьмерки в стиле знака бесконечности, а ты как два круга сделал. Ну, это, в принципе, мелочи».
-   - Причина: обмер по превью 64 × 256, а текстура 128 × 512. Превью урезаны до 256 px по длинной стороне.
-   - Как отвечать: форму смотреть в родном размере и на виде ×4 (этап 0 [конвейера](remaster-pipeline.md)), ход каждой линии резьбы описать словами до модели — где лента непрерывна, где перекрещивается.
-   - Ассет и дата: `city-timber`, 2026-10-22.
+5c. **I'm reading the form on a reduced preview.**
+   - What did you do: the thread board of the stable `WOOD_ORNAMENT_01` was built in four separate rings, two joints.
+   - As in the original: two eights, each one ribbon crossed at the waist, as a sign of infinity; each loop has a dark crevice.
+   - Users say, There are "eights in the style of the infinity sign, and you did two circles. Well, it's basically a little thing".
+   - Reason: Preview measurement of 64 × 256, and texture 128 × 512. Previews trimmed to 256 px on long side.
+   - How to answer: the shape to look in the native size and on the form ×4 (step 0 [pipeline](remaster-pipeline.md)), the course of each thread line to describe the model - where the tape is continuous, where it crosses.
+   - Asset and date: `city-timber`, 2026-10-22.
 
-5d. **Собираю модель деталями и не проверяю, работает ли она как вещь.**
-   - Что сделали:
-     - колпак широкого камина вышел в игре плоской плитой: его оболочка была вывернута наизнанку, и движок отсёк боковины;
-     - в углы проёма воткнуты косые камни вместо срезанного угла;
-     - резной пояс висел ажурной полоской перед колпаком и выходил за его края;
-     - на кладку в доме запеклись дождевые потёки, и швы вышли светлее камней;
-     - ручка, шарниры и засов дверцы плиты стояли в одну линию и читались перекладиной через всю дверцу.
-   - Как в оригинале: колпак — объём, его боковина видна, и пояс огибает её; проём восьмигранный.
-   - Слова пользователя: «Дымоход превратился в какую-то плоскую поверхность. Ты смотри, пожалуйста, внимательнее на логику происходящего».
-   - Как отвечать: перед съёмкой пройти каждый предмет вопросами «из чего он сделан, как работает, что на что опирается, откуда дым и вода». Проверить, что каждая закрытая часть смотрит наружу: `scripts/content/mesh3d/blender/volume_check.py` считает знак объёма каждой части. В игре сверять объём с оригиналом с бокового ракурса, а не только спереди.
-   - Ассет и дата: `city-hearth`, 2026-10-31.
+5d. **I build a model in detail and don’t check if it works like a thing.**
+   - What did you do:
+     - the cap of a wide fireplace came out in the game with a flat plate: its shell was turned inside out, and the engine cut off the sidewall;
+     - the corners of the opening are stuck with oblique stones instead of a cut corner;
+     - the carved belt hung a fringe strip in front of the cap and went beyond its edges;
+     - the rains were baked on the masonry in the house, and the seams came out lighter than the stones;
+     - the pen, hinges and bolts of the plate doors stood in one line and were read with a crossbar through the entire door.
+   - Like in the original: the cap is volume, its sidewall is visible, and the belt around it; octahedral.
+   - User's words: "The chimney has become a flat surface of some kind. Please pay attention to the logic of what is happening".
+   - How to answer: before shooting, go through each subject with questions like "what is it made of, how does it work, what is supported, where is the smoke and water from?". Check that each closed part looks outward: `scripts/content/mesh3d/blender/volume_check.py` counts the volume sign of each part. In the game, compare the volume with the original from the side angle, not only from the front.
+   - Asset and date: `city-hearth`, 2026-10-31.
 
-5e. **Подгоняю физическое явление к числам оригинала.**
-   - Что сделали: воду в котле подбирали к среднему цвету и разбросу яркости воды оригинала, хотя у оригинала это картинка на непрозрачном диске; прозрачность появилась, только когда пользователь спросил.
-   - Как в оригинале: вода нарисована на крышке, потому что в 2002 году иначе было нельзя; это ограничение, а не замысел.
-   - Слова пользователя: «Нам сейчас вот воду не нужно делать близкой к оригиналу, нам нужно сделать ее близкой к реальности».
-   - Как отвечать: воду, огонь, дым, свет, отражения и износ делать как в жизни средствами движка и сверять с реальностью; с оригиналом сверять только замысел ([дух оригинала, современное исполнение](remaster-pipeline.md)).
-   - Ассет и дата: `city-hearth`, 2026-11-01.
+5e. **I adjust the physical phenomenon to the original numbers.**
+   - What did: the water in the boiler was selected to the average color and the brightness of the original water, although the original has a picture on an opaque disk; the transparency only came when the user asked.
+   - The water is painted on the lid because in 2002 it was impossible to do otherwise; it's a limitation, not a design.
+   - The user said, We "don’t need to make water close to the original, we need to make it close to reality.".
+   - How to respond: water, fire, smoke, light, reflections and wear do as in life by means of the engine and check with reality; original check only the design ([original spirit, contemporary performance](remaster-pipeline.md)).
+   - Asset and date: `city-hearth`, 2026-11-01.
 
-### Материал и поверхность
+### Material and surface
 
-5. **Меньше мха и сырости, чем в оригинале.**
-   - Как в оригинале: в порту дом сильнее порос мхом и от этого зеленоватый.
-   - Слова пользователя: «в оригинале там ещё больше мха было… зеленоватый немножко оттенок»; «концепция портового квартала в том, что там постоянная сырость, влага, и это должно сказываться на всех строениях».
-   - Ассет и дата: хижина порта, 2026-10-21.
-6. **Штукатурка с узором кракелюра или лишайника.**
-   - Что сделали: подгонка детали усилила шум генератора в узор, которого у штукатурки не бывает.
-   - Слова пользователя: «штукатурка такой текстуры не имеет».
-   - Ассет и дата: дом у рынка, 2026-10-21.
-7. **Дерево как имитация.**
-   - Что сделали: нормали плиток были в 4 раза сильнее, чем нужно; навес выглядел плитой, а не провисшей тканью.
-   - Слова пользователя: дерево «совсем не дерево».
-   - Ассет и дата: предметы рынка, 2026-10-20.
-8. **Серое чистое дерево в тёплом дворе.**
-   - Что сделали: подгоняли средний цвет растяжением серой плитки вместо цвета досок оригинала.
-   - Ассет и дата: ящики рынка, 2026-10-21.
-9. **Яркие цветные пятна на крупных деталях.**
-   - Что сделали: рыжие или медовые доски, которые при повторе текстуры встают полосами.
-   - Как отвечать: тон досок держим в пределах оттенков оригинала. Заменённые доски только чуть коричневее соседних.
-   - Источник: ящики рынка и доски хижины порта, 2026-10-21. Замечание пользователя о ящиках; на досках хижины поймал Claude при отборе.
-   - Граница: дефолт о тоне материала, а не о свете. Тёплое дерево и свет дома в настоящем провале кровли — не он, хотя оригинал рисует провал чёрным: чернота там — свет в текстуре (пользователь, 2026-11-02, [`city-roof-volume`](../reports/content/remaster/city-roof-volume/README.md#решение-о-нутре-провала)).
-9a. **Новый, чистый и ровный материал из частей; тонкие плоские части.**
-   - Что сделали: сланец `ROOF_04`, собранный кодом в 2D, по шагам:
-     - чистые новые плитки, тень нарисована мазками;
-     - затем ровная кладка по линейке;
-     - затем плоские плитки без толщины, без чёрных участков и без блеска.
-   - Как в оригинале:
-     - плитки разные, потёртые, местами выцветшие;
-     - кладка неровная, в швах грязь и чёрный мох — от них объём;
-     - плитки толстые, под рядами чёрные полосы;
-     - мокрые части отражают свет.
-   - Слова пользователя:
-     - «слишком новый… слишком чистый… выглядит как сгенерированная и просто мазками нанесённая тень»;
-     - «слишком идеальный и слишком ровно выложенный… черный мох скопился между сочленений. Это придает ему объем»;
-     - «плитка все равно слишком тонкая… сантиметр там, или полтора»;
-     - «в оригинале он как будто бы частями… мокрый, он так свет отражает».
-   - Как отвечать:
-     - материал из частей строить моделью ([материал из модели](remaster-pipeline.md#материал-из-модели)), толщину брать по историческим образцам;
-     - грязь, мох, потёки и мокрое класть по маскам формы, а не шумом;
-     - блеск давать шероховатостью частями, а не плёнкой на всю поверхность.
-   - Ассет и дата: `city-roofs`, 2026-10-21. Модель пользователь принял: «получилось прям супер круто».
+5. **Less moss and dampness than in the original.**
+   - As in the original: in the port the house is more overgrown with moss and from this greenish.
+   - User's words: "In the original, there was even more moss... a little greenish hue"; "the concept of the port quarter is that there is constant dampness, moisture, and this should affect all buildings".
+   - Asset and date: port hut, 2026-10-21.
+6. **Plaster with a pattern of craquelure or lichen.**
+   - What did: fitting the part increased the noise of the generator in a pattern that plaster does not happen.
+   - Users: The "plaster has no such texture".
+   - Asset and date: House by market, 2026-10-21.
+7. **The tree is an imitation.**
+   - What did you do: the normal tiles were 4 times stronger than needed; the canopy looked like a slab, not sagging fabric.
+   - User’s words: Tree is "not a tree at all".
+   - Asset and date: market items, 2026-10-20.
+8. **A clean grey tree in a warm yard.**
+   - What did: adjusted the middle color stretching gray tiles instead of the color of the original boards.
+   - Asset and date: market boxes, 2026-10-21.
+9. **Bright colored spots on large details.**
+   - What did: red or honey boards, which when repeating the texture stand in stripes.
+   - How to answer: keep the tone of the boards within the shades of the original. Replaced boards are only slightly browner than neighbouring ones.
+   - Source: Market boxes and port hut boards, 2026-10-21. User's comment on boxes; on the hut boards caught Claude in the selection.
+   - Boundary: default on material tone, not light. The warm wood and the light of the house in the actual roof failure are not, although the original paints the failure in black: blackness there is (light in texture, 2026-11-02, [`city-roof-volume`](../reports/content/remaster/city-roof-volume/README.md#решение-о-нутре-провала)).
+9a. **New, clean and even material from parts; flat-piece.**
+   - What we did: `ROOF_04` slate, collected by code in 2D, steps by steps:
+     - clean new tiles, shadow painted with strokes;
+     - straight-line;
+     - then flat tiles without thickness, without black areas and without shine.
+   - Like the original:
+     - the tiles are different, worn, in some places faded;
+     - the stains are stained with black and stained with stains;
+     - the tiles are thick, under the rows black stripes;
+     - wet parts reflect light.
+   - User's words:
+     - "too new... too clean... looks like a shadow generated and just brushstrokes";
+     - "too perfect and too flatly laid out... black moss accumulated between the joints. It gives him the volume";
+     - "the tile is still too thin... a centimeter there, or a half";
+     - "in the original it seems to be parts ... wet, it reflects the light".
+   - How to answer:
+     - material from parts to build model ([model](remaster-pipeline.md#материал-из-модели)), thickness to take historical samples;
+     - dirt, moss, streams and wet put on masks of shapes, not noise;
+     - shine to roughen parts, not film on the entire surface.
+   - Asset and date: `city-roofs`, 2026-10-21. The user accepted the model: "it turned out super cool.".
 
-9b. **Плоский рельеф модели; объём судят только в тени.**
-   - Что сделали: доски хижины порта `hut-8` построили почти плоскими: выгиб 4 мм на 30 см, кромки скруглены на 1 см. Средний наклон карты нормалей вышел 5°, а у принятых досок `WOOD_01` он 8°. Кадры сняли в полдень, когда стена в тени, и карта нормалей там почти не видна.
-   - Как в оригинале: объём нарисован светом и тенью прямо в текстуре и читается при любом освещении.
-   - Слова пользователя: «доски, они как будто бы плоские».
-   - Как отвечать: рельеф части брать по историческим образцам, как толщину (9a). Наклон нормалей сверять с уже принятым материалом того же рода. Объём судить и при косом солнце на стене, утром или вечером, а не только в полдень.
-   - Ассет и дата: хижина порта, 2026-10-22.
-9c. **Сгущаю износ к краю квадрата, и при повторе один ряд выделяется.**
-   - Что сделали: на фронтоне хижины `hut-8` мох густел книзу квадрата текстуры. При повторе нижний ряд досок над проёмом вышел темнее и другим, чем остальные; разброс тона рядов был 52–94 против 58–77 у оригинала.
-   - Как в оригинале: все ряды фронтона одинаковые.
-   - Слова пользователя: «нижняя доска над проёмом справа стала какой-то другой… слева были одинаковые доски».
-   - Как отвечать: у повторяющейся по V текстуры износ не зависит от высоты в квадрате, а идёт по форме (щели, нахлёсты). Разброс тона частей мерить по рядам и сверять с оригиналом.
-   - Ассет и дата: хижина порта, 2026-10-22.
-9d. **Чистая побелка в нижнем городе.**
-   - Что сделали: штукатурку верха `market-house` держали ровной и светлой, по образцу принятой на `house-2`. Средний цвет совпадал с оригиналом, но разброс яркости был втрое меньше: p10/p90 146/166 против 115/193.
-   - Как в оригинале: побелка пятнами поверх оливкового грунта, чёрно-зелёная плесень под ригелями, потёки, сколы до грунта.
-   - Слова пользователя: «у нас стена не такая грязная как в оригинале. Белые стены у домов в верхнем квартале, это как бы отличает часть города».
-   - Как отвечать: чистота стен — признак квартала, а не вкуса исполнения. В нижнем городе штукатурку сверяем с оригиналом не только по среднему, но и по разбросу яркости и цвету тёмной и светлой частей. Грязь кладём по форме: под ригелями, потёками, у бруса.
-   - Ассет и дата: дом у рынка, 2026-10-23.
-9e. **Кладка из одинаковых частей по сетке.**
-   - Что сделали: бут из скруглённых прямоугольников с широкими швами по ровным рядам; блоки у земли одной высоты, со светлой расшивкой по всем швам — «ровный новый кирпич».
-   - Как в оригинале: колотые плиты клиньями и линзами, плотно, ряды рвутся. Блоки неравные, грубо околотые, постель сидит плотно тёмной линией, известь осталась местами в вертикальных швах.
-   - Слова пользователя: согласен с рецензентом — «бут… ровнее и прямоугольнее, чем у оригинала»; «блоки у земли слишком правильные».
-   - Как отвечать: форма каждой части неправильная сама по себе (сужение, перекос, сколы), швы и расшивка неравные по ширине и сохранности. Проверять по виду ×4 оригинала рядом.
-   - Где кончается: у правки оригинала (`market-15`) раскладка блоков — сама раскладка оригинала. Рецензент нашёл 9e и у оригинала, и пользователь принял набор. Ровнее оригинала она быть не должна, а «чинить» её — уже отступление.
-   - Ассет и дата: дом у рынка, 2026-10-23.
+9b. **Flat relief model; volume is judged only in the shadow.**
+   - What did: the boards of the `hut-8` port hut were built almost flat: the bend of 4 mm on 30 cm, the edges are rounded on 1 cm. The average slope of the normal card was 5°, and the accepted boards `WOOD_01` it 8°. The footage was taken at noon, when the wall is in the shade, and the map of the normals there is almost invisible.
+   - Like in the original: the volume is drawn with light and shadow directly in the texture and can be read in any lighting.
+   - Users’ words: "Boards, they seem flat".
+   - How to answer: the relief of the part to take historical samples, as thickness (9a). The slope of normals to check with already accepted material of the same kind. The sun is on the wall, morning or evening, and not only at noon.
+   - Asset and date: port hut, 2026-10-22.
+9c. **I thicken the wear to the edge of the square, and when I repeat one row stands out.**
+   - What did they do: on the gable of the `hut-8` hut, moss thickened down the square of texture. When repeated, the lower row of boards above the opening came out darker and different than the rest; the tone of the rows was 52–94 vs. 58–77 in the original.
+   - As in the original: all the rows of the pediment are the same.
+   - Users said: The bottom "board above the opening on the right became something else...the left had the same boards.".
+   - How to answer: in the texture repeating by V, wear does not depend on the height in the square, but goes in shape (slits, overlaps). The tone of the parts is measured by rows and checked with the original.
+   - Asset and date: port hut, 2026-10-22.
+9d. **Clean whitewash in the lower city.**
+   - What did they do: the plaster top `market-house` kept flat and light, on the model adopted on the `house-2`. The average color was the same as the original, but the brightness spread was three times smaller: p10/p90 146/166 vs 115/193.
+   - As in the original: whitewashing spots on top of olive soil, black and green mold under the rigs, streams, chips to the ground.
+   - Users say, The wall "is not as dirty as the original wall. White walls near the houses in the upper quarter, it kind of distinguishes part of the city".
+   - How to answer: the cleanliness of the walls is a sign of the quarter, not the taste of execution. In the lower city, we compare the plaster with the original not only by the average, but also by the brightness and color of the dark and light parts. We put dirt in shape: under the rigs, streams, at the timber.
+   - Asset and date: House by market, 2026-10-23.
+9e. **Laying of identical parts on a grid.**
+   - What did you do: a butt of rounded rectangles with wide seams in even rows; blocks near the ground of the same height, with light embroidery at all "seams - a flat new brick".
+   - As in the original: crushed slabs with wedges and lenses, tight, rows break. Blocks are unequal, roughly trimmed, the bed sits tightly in a dark line, lime remained in places in vertical seams.
+   - User words: I agree with the reviewer - but... "smoother and more rectangular than the original"; "squats are too good".
+   - How to answer: the shape of each part is wrong in itself (narrowing, skewing, chipping), seams and embroidery are unequal in width and safety. Check by the appearance of ×4 of the original.
+   - Where it ends: the editing of the original (`market-15`) layout of blocks - the layout of the original. The reviewer found 9e from the original, and the user accepted the set. It should not be more exact than the original, and to "fix" it is already a retreat.
+   - Asset and date: House by market, 2026-10-23.
 
-9f. **Концепт предмета светлее оригинала.**
-   - Что сделали: все четыре концепта волны 1 набора «кухня и очаг» вышли светлее оригинала. Цвета в брифе были заданы числами, но это средние текстур, а не кадра: железо светлее на 40–67 %, камни в 1,5–2,4 раза. Фон светлый.
-   - Как в оригинале: котёл Эдды в тени почти чёрный (`#0E1114`), камни кострища `#2D241F`.
-   - Источник: рецензент Р1, `city-hearth`, 2026-10-31. Раньше этот дефолт стоял в ожидаемых («светлее и насыщеннее оригинала»).
-   - Как отвечать: в брифе давать тон предмета, как его видно в сцене, и просить тёмную картинку низкого ключа. Фон делать тёмно-серым, а не светлым. Цвет модели всё равно задаёт атлас по замерам; концепт судят по форме, но рецензент мерит и тон.
-   - Ассет и дата: `city-hearth`, 2026-10-31.
+9f. **The concept of the subject is lighter than the original.**
+   - What did you do: all four concepts of the 1 wave set "kitchen and hearth" came out lighter than the original. Colors in the brief were given numbers, but these are average textures, not frames: iron is lighter by 40–67 %, stones are 1,5–2,4 times. background is bright.
+   - As in the original: Edda's cauldron in the shade is almost black (`#0E1114`), firestones `#2D241F`.
+   - Source: reviewer R1, `city-hearth`, 2026-10-31. Previously, this default was in the expected ("lighter and richer than the original").
+   - How to answer: in the brief, give the tone of the subject as seen in the scene, and ask for a dark picture of the low key. Background to make dark gray, not light. The color of the model still sets the atlas on measurements; concept is judged by form, but reviewer measures and tone.
+   - Asset and date: `city-hearth`, 2026-10-31.
 
-### Метод
+### Method
 
-10. **Гоняю числа вместо цельного замысла.**
-    - Что сделали: итерация 3 попала в целевые контраст и детальность, но текстуры «налепленные на стену».
-    - Слова пользователя: «нет единой концепции, единого замысла… просто текстуры, налепленные на стену».
-    - Ассет и дата: дом у рынка, 2026-10-21.
-11. **Делаю текстуры по одной, без общего здания.**
-    - Как отвечать: текстуры здания — правки одного принятого концепта.
-    - Ассет и дата: дом у рынка, 2026-10-21.
-12. **Замощаемая общая штукатурка вместо модуля для места.**
-    - Что сделали: первый набор взял стену дома как обычную «штукатурку».
-    - Слова пользователя: «мусор».
-    - Ассет и дата: city-1, 2026-10-19.
-13. **Масштаб и направление рисунка не как у оригинала.**
-    - Что сделали: рисунок в 3–4 раза мельче, доски повёрнуты на 90°, панель 2,3:1 нарисована квадратной.
-    - Ассет и дата: city-3, 2026-10-20.
+10. **I'm driving numbers instead of a whole plan.**
+    - What did it do: the iteration of 3 hit the target contrast and detail, but the textures "are painted on the wall".
+    - Users say, There is "no single concept, no single design... just textures slapped on the wall.".
+    - Asset and date: House by market, 2026-10-21.
+11. **I make textures one by one, without a common building.**
+    - How to answer: textures of the building - edits of one accepted concept.
+    - Asset and date: House by market, 2026-10-21.
+12. **Plastered common plaster instead of a module for the seat.**
+    - What did you do: the first set took the wall of the house as a "regular plaster".
+    - User's words: "garbage".
+    - Asset and date: city-1, 2026-10-19.
+13. **The scale and direction of the drawing is not like the original.**
+    - What did: the picture in 3–4 times smaller, the boards are turned on 90°, the 2,3:1 panel is drawn squarely.
+    - Asset and date: city-3, 2026-10-20.
 
-14. **Пишу список сохранения по памяти, а не по кадрам оригинала.**
-    - Что сделали: в листе замысла снастей порта бухта каната описана «плоской спиралью», ворох сети — «плоской кучей»; модели построены по этим словам.
-    - Как в оригинале: обе — холмы. Бухта по поперечнику и высоте 131 × 56 px против нашей 120 × 42, ворох — купол высотой 0,43 м.
-    - Источник: приёмка М3, ведущая сессия, 2026-10-30.
-    - Как отвечать: каждый пункт списка сохранения сверять с кадрами оригинала в игре и с подложкой (`underlay_check.py`) до модели; форму описывать числами отношения (высота к поперечнику), а не прилагательными.
-    - Ассет и дата: `harbour-rigging`, 2026-10-30.
+14. **I write a list of preservation from memory, not from the original frames.**
+    - What did: in the plan sheet of the tackle port, the bay of rope is described "by a flat spiral,"the heap of the "net is a flat heap"; the models are built with these words.
+    - As in the original: both are hills. The bay is across and above 131 × 56 px versus our 120 × 42, scattering-dome with a height of 0,43 m.
+    - Source: M acceptance3, moderation, 2026-10-30.
+    - How to answer: each item on the save list is checked against the original frames in the game and with the substrate (`underlay_check.py`) to the model; form to describe the numbers of the relation (height to diameter), not adjectives.
+    - Asset and date: `harbour-rigging`, 2026-10-30.
 
-### Ожидаемые по опыту ремейков, пока не встречались
+### Expected from other remakes but not yet observed
 
-- Светлее и насыщеннее оригинала, «чисто и ярко». Тизер Gothic Remake 2019 года ругали за то, что он «не ощущается тюрьмой».
-- Свет показывает больше, чем показывал оригинал. Темнота — часть замысла.
-- «Типичное фэнтези» вместо местной формы, как у существ Gothic Remake. Встретилось 2026-10-21 на материалах — строка 5b.
+- Lighter and more saturated than the original, "pure and bright".  Gothic Remake 2019 teaser of the year scolded for "'not feeling like a prison'".
+- The light shows more than the original showed. Darkness is part of the plan.
+- "Typical fantasy" instead of the local form, like the creatures Gothic Remake.  2026-10-21 was found on materials - line 5b.
 
-## Замеры кода
+## Measurements from code
 
-Нет.
+None.
 
-## Критерии
+## Criteria
 
-силуэт и пропорции (`silhouette`), главная деталь (`main_feature`), кривизна и износ (`crookedness_wear`), тон и свет (`tone_light`), читаемость материала (`material`), цельность здания (`coherence`).
+silhouette and proportions (`silhouette`), main detail (`main_feature`), curvature and wear (`crookedness_wear`), tone and light (`tone_light`), readability of material (`material`), integrity of the building (`coherence`).

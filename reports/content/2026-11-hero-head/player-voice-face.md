@@ -1,208 +1,208 @@
-# Голос игрока → лицо героя (исследование, 2026-11-13)
+# Player's voice → hero's (face research, 2026-11-13)
 
-Пункт шага 10 [плана движка головы](engine-plan.md#10-лицо-целиком-по-звуку-после-шага-7) и последний пункт шага 6. Пользователь выбрал его следующим 2026-11-13.
+ 10 [head-plan](engine-plan.md#10-face-in-full-sound-after-step-7) step and final step point 6. The user chose him next 2026-11-13.
 
-## Цель
+## Goal
 
-Игрок держит клавишу разговора и говорит в микрофон, а лицо героя говорит вместе с ним. Рот открывается на гласных и закрывается в паузах, брови ходят по тону. Отставание рта от голоса не должно бросаться в глаза ни игроку за клавиатурой, ни зрителю ролика.
+The player holds the conversation key and speaks into the microphone, and the hero's face speaks with him. The mouth opens on vowels and closes in pauses, the eyebrows walk in tone. The lag of the mouth from the voice should not be noticeable to either the player behind the keyboard or the viewer of the video.
 
-Сейчас губы героя под голос игрока не двигаются. Микрофон пишет сервер, а движок получает только нажатие клавиши ([шаг 0](test-head.md#губы-героя-когда-говорит-игрок)).
+The player's lips do not move to the player's voice. The microphone writes the server, and the engine receives only the keystroke ([step 0](test-head.md#the-heros-lips-when-the-player-speaks)).
 
-## Как на деле: эталон с числами
+## How to do it: a standard with numbers
 
-- **Живые губы идут раньше звука.** У человека рот начинает движение за 100–300 мс до голоса ([Chandrasekaran et al. 2009](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1000436)). Любой путь по живому звуку причинный: рот трогается не раньше звука. Значит, лицо по живому голосу всегда идёт позже живого, вопрос только насколько.
-- **Порог заметности.** По ITU-R BT.1359 зритель замечает губы позже звука примерно с 45 мс, а с 90 мс это уже недопустимо. Губы раньше звука терпятся дольше: −125 и −185 мс ([BT.1359-1](https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.1359-1-199811-I!!PDF-E.pdf)).
-- **В VR** задержку анимации аватара после звука терпят хуже с 320 мс ([ISMAR 2022](https://computer.org/csdl/proceedings-article/ismar/2022/532500a026/1JrRe0qKUZG)).
-- **Свой аватар под свой живой голос.** Исследования, где переменной была бы задержка, не нашлось. Игрок слышит себя без задержки, а зритель ролика видит то же, что и любой зритель. Поэтому меряем по порогу BT.1359.
+- **Live lips go before the sound.** The human mouth begins to move for 100–300 ms to the voice ([Chandrasekaran et al. 2009](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1000436)). Any way to sound is causal: the mouth does not move before the sound. So, the face in a live voice always goes later than the live one, the only question is how much.
+- **The threshold of visibility.** In ITU-R BT.1359, the viewer notices lips later than the sound with about 45 ms, and with 90 ms this is no longer acceptable. Lips are longer than sound: −125 and −185 ms ([BT.1359-1](https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.1359-1-199811-I!!PDF-E.pdf)).
+- **V VR** avatar animation delay after sound suffers worse with 320 ms ([ISMAR 2022](https://computer.org/csdl/proceedings-article/ismar/2022/532500a026/1JrRe0qKUZG)).
+- **Your avatar to your lively voice.** Studies where the variable would be delay, was not found. The player hears himself without delay, and the viewer of the video sees the same thing as any viewer. So we measure on the threshold BT.1359.
 
-**Бюджет:** от звука в микрофоне до рта на экране — не больше 90 мс, цель — 60 мс.
+**Budget:** from sound in the microphone to the mouth on the screen – no more than 90 ms, the target is 60 ms.
 
-## Как делают другие
+## How other projects handle this
 
-| Что | Что двигает | Задержка | Лицензия, состояние |
+| What | What moves | Delay | License, status |
 |---|---|---|---|
-| VRChat | 15 визем OVRLipSync или челюсть по громкости | не опубликована | — |
-| OVRLipSync (Meta) | 15 визем и оценка смеха | не опубликована | снят с поддержки; лицензия Oculus |
-| Meta Audio To Expression | лицо целиком, ARKit-подобные формы, на устройстве | не опубликована | только Quest, лицензия Oculus SDK — нам не подходит |
-| uLipSync (Unity) | гласные А/И/У/Э/О и «Н» по MFCC против профиля, громкость | небольшая; открыть рот до звука не может | MIT; профиль калибруется под голос и микрофон |
-| Audio2Face-3D SDK, поток | лицо целиком | v3.0 выдаёт кадры пачками по 0,5 с. На форуме для ровного хода понадобился запас в 30 кадров — около 0,5 с сверху ([тред](https://forums.developer.nvidia.com/t/audio2face-digital-human-sdk-v3-0-diffusion-model-frame-gap-during-streaming-inference-posting-here-as-digital-human-board-is-closed/361109)) | MIT |
-| LAM Audio2Expression, поток | 52 формы ARKit | куски по 1 с звука ([обработчик OpenAvatarChat](https://raw.githubusercontent.com/HumanAIGC-Engineering/OpenAvatarChat/main/src/handlers/avatar/lam/avatar_handler_lam_audio2expression.py)) — не меньше 1 с | Apache-2.0 |
+| VRChat | 15  OVRLipSync visaem or jaw volume | unreleased | — |
+| OVRLipSync (Meta) | 15 visage laugh-measure | unreleased | lifted; license Oculus |
+| Meta Audio To Expression | face, ARKit-like shapes, on the device | unreleased |  Quest, Oculus SDK license, not suitable for us |
+| uLipSync (Unity) | vowels A/I/U/E/O and "H" on MFCC vs profile, volume | small; open your mouth to the sound can't | MIT; profile is calibrated to voice and microphone |
+| Audio2Face-3D SDK, flow | full-face | v3.0 it gives out images in packs on 0,5 s. On the forum for smooth running needed a stock of 30 frames - about 0,5 from above ([thread](https://forums.developer.nvidia.com/t/audio2face-digital-human-sdk-v3-0-diffusion-model-frame-gap-during-streaming-inference-posting-here-as-digital-human-board-is-closed/361109)) | MIT |
+| LAM Audio2Expression, flow | 52 form ARKit |  1 pieces with sound ([handler OpenAvatarChat](https://raw.githubusercontent.com/HumanAIGC-Engineering/OpenAvatarChat/main/src/handlers/avatar/lam/avatar_handler_lam_audio2expression.py)) – not less than 1 with | Apache-2.0 |
 
-Ловушки, которые описаны у других:
-- **Дыхание и шум открывают рот.** У uLipSync для этого есть класс тишины и нижний порог громкости.
-- **Смех поверх визем выглядит жутко** — это предупреждение Meta.
-- **Пространственный звук портит разбор.** Разбирать надо сырой сигнал.
+Traps that are described in others:
+- **Breathing and noise open your mouth.**  uLipSync has a silence class and a lower volume threshold for this.
+- **The laughter over the visaem looks creepy** — warning Meta.
+- **Spatial sound spoils the analysis.** We need to take a raw signal apart.
 
-Наша ловушка сверху: голос NPC из колонок попадает в микрофон, пока игрок держит клавишу.
+Our trap on top: NPC voice from the speakers hits the microphone while the player holds the key.
 
-## Что умеют наши движок и инструменты
+## What our engine and tools can do
 
-- **Сервер.** Пока зажата клавиша, `voice.py` (`Microphone`) пишет микрофон: 16 кГц, моно, куски по 50 мс, и шлёт их в ASR. В игру звук не идёт. Для проверок есть `WavSource`: запись «говорится» в микрофон в реальном темпе.
-- **Движок.** `LipSync::Track` уже принимает голос по кусочкам (`append`, так идёт потоковый TTS моста) и сразу знает:
-  - громкость в полосе речи на каждые 10 мс; гул и шипение рот не открывают;
-  - тон (YIN) — через 25 мс после звука.
+- **Server.** While the key is pressed, `voice.py` (`Microphone`) writes the microphone: 16 kHz, mono, pieces on 50 ms, and sends them to the microphone ASR. The sound is not playing.  `WavSource` is available for checks: recording "talked" to the microphone at real pace.
+- **Engine.** `LipSync::Track` it already takes the voice in pieces (`append`, so goes streaming TTS bridge) and immediately knows:
+  - volume in speech band for every 10 ms; hum and hissing;
+  - tone (YIN) – through 25 ms after sound.
 
-  По громкости рот ведёт `VISEME`, по тону брови ведёт `SpeechBrows`. Мост делает так для голосов NPC: `onSayAudio` дописывает PCM в дорожку реплики.
-- **Пробелы:**
-  - нет сообщения со звуком игрока;
-  - нет «немой» дорожки: голос игрока нельзя проигрывать обратно, поэтому время воспроизведения считается по приходу кусков, а не по аудиопотоку;
-  - у героя нет речи, пока он не произносит озвученную реплику игры.
-- **Audio2Face** (сервис `gothic-a2f`, SDK на `dev-ubuntu`). SDK умеет поток: звук копится без `Close`, и проход запускается, когда звука хватает (`GetNbAvailableExecutions`). Но окна моделей длинные:
-  - **v3.0, диффузия** — окно 1 с, берутся средние 0,5 с, шаг 0,5 с (`network_info.json`: 15 + 30 + 15 кадров). Кадр выходит через 0,25–0,75 с после своего звука, пачками.
-  - **v2.3, регрессия Mark** — окно 0,52 с (`buffer_len` 8320 при 16 кГц), кадр в середине (`buffer_ofs` 4160). Нужно 0,26 с звука вперёд.
-  - Счёт и сеть — мелочь: кадр около 1–3 мс, пинг Mac ↔ `dev-ubuntu` 1,7 мс. Наш сервис считает только реплику целиком.
+  The volume of the mouth leads `VISEME`, the tone of the eyebrow leads `SpeechBrows`. Bridge does so for NPC: `onSayAudio` adds PCM to the line track.
+- **Gaps:**
+  - no message with player sound;
+  - there is no "silent" track: the player’s voice cannot be played back, so the playback time is counted as the pieces arrive, not as the audio stream;
+  - the hero has no speech until he says the voiced line of the game.
+- **Audio2Face** ( `gothic-a2f`, SDK on `dev-ubuntu`). SDK can flow: sound accumulates without `Close`, and the passage starts when the sound is enough (`GetNbAvailableExecutions`). But the model windows are long:
+  - **v3.0, diffusion** — window 1 c, take the average 0,5 c  0,5 step with (`network_info.json`: 15 + 30 + 15). The frame comes out via 0,25–0,75 with after its sound, packs.
+  - **v2.3, regression Mark** —  0,52 window with (`buffer_len` 8320 at 16 kHz), frame in the middle (`buffer_ofs` 4160). We need 0,26 from sound forward.
+  - Account and network - a small thing: the frame is about 1–3 ping Mac ↔ `dev-ubuntu` 1,7 ms. Our service only counts the line in its entirety.
 
-| Путь | Рот позже голоса | Что движется |
+| Path | Mouth after voice | What's moving |
 |---|---|---|
-| **Звук игрока в движок, рот по громкости, брови по тону** | ~40–80 мс: кусок 20 мс, вход CoreAudio ~10 мс, кадр игры 16–33 мс | раскрытие рта, брови |
-| Audio2Face v2.3, поток | ~0,3–0,35 с | лицо целиком |
-| Audio2Face v3.0, поток | 0,25–0,75 с, пачками | лицо целиком |
-| LAM, поток | от 1 с | рот и челюсть |
+| **Engine player sound, mouth volume, eyebrow tone** | ~40–80 ms: 20 ms piece, CoreAudio ~10 ms input, 16–33 ms | mouth-opening, eyebrows |
+| Audio2Face v2.3, flow | ~0,3–0,35 s | full-face |
+| Audio2Face v3.0, flow | 0,25–0,75 s, packs | full-face |
+| LAM, flow | from 1 s | mouth |
 
-В бюджет 90 мс укладывается только первый путь. Audio2Face и LAM отстают в 3–10 раз сверх порога. Сдвигом звука в OBS это лечится только в записи, а не в игре.
+In the budget 90 ms fits only the first way. Audio2Face  LAM is behind 3–10 times above the threshold. The shift of sound in OBS is only treated in the recording, not in the game.
 
-## Способ
+## Approach
 
-**Шаг 1 — сейчас. Звук игрока в движок; рот по громкости, брови по тону, готовыми слоями.**
-- **Сервер.** Пока зажата клавиша, кроме ASR, шлёт PCM микрофона в игру кусками по 20 мс. Новое сообщение (рабочее имя `ptt_audio`) — с бронью номера в [`docs/protocol.md`](../../../docs/protocol.md#бронь-номера). Кусок микрофона — 20 мс вместо 50; ASR может собирать их по-прежнему.
-- **Мост и движок.** На `ptt_start` у героя заводится живая дорожка `LipSync::Track` без воспроизведения. Её время — от первого куска, минус запас на дрожание около 20 мс. Куски дописываются по приходу, `ptt_stop` и `ptt_cancel` закрывают дорожку. Герой говорит (`startSpeech`), и рот (`VISEME`) и брови (`SpeechBrows`) идут, как у голосов NPC.
-- **Голос NPC в микрофоне.** Пока говорит NPC, дорожка героя глушится по уровню: игра знает, чей голос сейчас звучит. Насколько это нужно, покажет замер.
-- **Размах рта на формах Mark.** Челюсть Mark на том же весе открывает рот меньше (30,7 мм против 43,6). Веса `VISEME` в профиле Mark не пересчитывались — проверить по клипу и, если надо, довести.
+**Step 1 - now. Engine player sound; mouth volume, eyebrows tone, ready-made layers.**
+- **Server.** While the key is clamped, except for ASR, sends the PCM microphone into the game in pieces on 20 ms. New message (working name `ptt_audio`) - with reservation of a room in [`docs/protocol.md`](../../../docs/protocol.md#reserving-a-number). A piece of microphone - 20 ms instead 50; ASR they can still collect them.
+- **Bridge and engine.** On `ptt_start`, the hero starts a live `LipSync::Track` track without playback. Her time is from the first piece, minus the margin for jitters around 20 ms. Pieces are completed upon arrival, `ptt_stop` and `ptt_cancel` close the track. The hero speaks (`startSpeech`), and the mouth (`VISEME`) and eyebrows (`SpeechBrows`) go like the voices NPC.
+- **Voice NPC in the microphone.** While NPC is speaking, the hero’s track is muffled in level: the game knows whose voice is now sounding. How much it is necessary, will show the measurement.
+- **Mouth span on shapes Mark.** Jaw Mark the same weight opens the mouth less in the same way (30,7 mm against 43,6).  `VISEME` weights in the Mark profile were not recalculated - check by clip and, if necessary, bring.
 
-**Шаг 2 — после клипа шага 1, своим исследованием. Маленькая причинная сеть в движке для формы губ.**
-- Учитель — дорожки Audio2Face v3.0 по озвучке оригинала: тысячи русских реплик лежат в установке.
-- Ученик видит не больше 30–60 мс звука вперёд и даёт формы рта: смыкание на «м/п/б», округление на «у/о», ширину на «и/э».
-- Сеть считается в движке на CPU и идёт с игрой, как P30 ([решение 2026-10-28](../../../AGENTS.md#где-считаются-модели)).
-- Та же сеть может стать запасным путём для голосов NPC без сервиса вместо LAM.
-- Брать или нет — решение пользователя по клипу шага 1.
+** 2 step - after the clip of the 1 step, his research. A small causal network in a lip shape engine.**
+- Teacher – Audio2Face v3.0 tracks according to the voiceover of the original: thousands of Russian lines are in the installation.
+- The student sees no more 30–60 ms of sound forward and gives the shape of the mouth: "closing to"m / p / b, rounding "to"u / o, width to "i / e".
+- The network is counted in the engine on CPU and goes with the game as P30 ([decision 2026-10-28](../../../AGENTS.md#where-models-run)).
+- The same network could be a backup for NPC voices without service instead of a new one LAM.
+- To take or not – the decision of the user on the clip step 1.
 
-**Не берём:**
-- поток Audio2Face для живого голоса — 0,3–0,75 с;
-- поток LAM — от 1 с;
-- Meta Audio To Expression — лицензия Quest;
-- OVRLipSync — снят с поддержки, лицензия Oculus.
+**No taking:**
+-  Audio2Face stream for live voice – 0,3–0,75 s;
+-  LAM stream from 1 s;
+- Meta Audio To Expression - license Quest;
+- OVRLipSync — withdrawal of support, license Oculus.
 
-## Приёмка шага 1
+## Step-taking 1
 
-- **Клип.** Герой крупно говорит четыре фразы пользователя из записи игровой сессии 2026-10-21 (вне git): «Думаю, 200 золотых мне хватит на первое время», «Хорошо, давай, я тебе 10 золотых, а ты мне имя», «Слушай, у меня есть только 7…», «Песик, песик, тихо, тихо…». Запись идёт как микрофон через `WavSource` в реальном темпе. Звук в клипе — как его слышал микрофон, без сдвига. Лист — кадры на «м/п/б», «у», громких гласных и паузах.
-- **Отставание.** Взаимная корреляция огибающей голоса (шаг 10 мс) и раскрытия рта по `face.csv` даёт задержку не больше 90 мс, цель — 60. Плюс сквозной замер по журналам: от куска в сервере до кадра игры.
-- **Паузы и шум.** В паузах от 150 мс рот закрыт (`jawOpen` < 0,05). Дыхание и шум ниже порога рот не открывают. Голос NPC из колонок рот героя не открывает.
-- **Живая проверка.** Пользователь один раз говорит с NPC сам.
-- **Тесты.** `gothic-facerig-test` — живая дорожка: время, конец, отмена, немая дорожка не играет звук. Тесты сервера и протокола.
+- **clip.** The character says four phrases from the recording of the 2026-10-21 game session (outside git): "I think 200 gold will be enough for me for the first time." "Okay, come on, I’m 10 gold, and you’re my name," "Listen, I only have 7"..., "Dog, dog, quiet, quiet.…". Recording is like a microphone through `WavSource` at real speed. The sound in the clip - how the microphone heard it, without shifting. Sheet - frames on "m / p / b", "y", loud vowels and pauses.
+- **Lag behind.** The mutual correlation of the envelope voice (10 ms step) and the mouth opening on `face.csv` gives a delay of no more than 90 ms, the goal is to — 60. Plus through measurement by logs: from a piece in the server to the game frame.
+- **Pauses and noise.** In pauses from 150 ms, mouth closed (`jawOpen` < 0,05). Breathing and noise below the threshold do not open the mouth.  NPC voice from the columns of the hero's mouth does not open.
+- **Live check-up.** The user speaks to NPC himself.
+- **Tests.** `gothic-facerig-test` — live track: time, end, cancellation, silent track does not play the sound. Server and protocol tests.
 
-**Кто делает.** Сервер и протокол — исполнитель по `agent-router`. Мост и слой лица — Claude Opus, как всю работу над видом.
+**Who's doing it.** Server and protocol - the executor of `agent-router`. Bridge and face layer – Claude Opus, like all work on the view.
 
-## Итог шага 1 (2026-11-13)
+## Outcome of step 1 (2026-11-13)
 
-Звук игрока ведёт лицо героя в игре. Доставка — PR #1299 (v64 `ptt_audio`). Вид настроен по замеру и кадрам. Устройство — в [описании персонажей](../../../docs/own-content-characters.md), раздел о лице по звуку.
+The player's sound leads the hero's face in the game. Delivery — PR #1299 (v64 `ptt_audio`). View set by measurement and personnel. Device - in [characterization](../../../docs/own-content-characters.md), section about the face by sound.
 
-**Что поменялось в живой дорожке** (`LipSync::Track` с `setLiveInput`, `PlayerVoice` моста):
-- **Опора уровня.** Рот открывается по уровню звука относительно самого громкого места фразы. У потока NPC это место известно, а у живого микрофона в начале фразы есть только дыхание, и его растягивало до раскрытого рта. По копии правила на фразах пользователя: до первого слова рот открывался на 0,89–0,93 (фразы 2 и 3). Теперь опора — не ниже −16 дБ в полосе речи (`LiveRef`; у фраз пользователя пики −9…−11 дБ).
-- **Быстрее рот:** открытие 15 мс, закрытие 40 мс (`LiveAttack`, `LiveRelease`; у голосов NPC — 25 и 60 мс). Пауза 150 мс закрывает рот, опережения у живого голоса нет.
-- **Часы.** Время дорожки идёт по куску, который пришёл раньше всех относительно своего места во фразе, с запасом 10 мс (`LiveBuffer`). Кусок, который ещё не дошёл, держит прошлый шаг, а не роняет рот в ноль. Раньше часы шли от первого куска с запасом 20 мс. На холодном сервере первый кусок пришёл поздно, остальные — пачкой, и вся фраза отставала: от куска до показа 85 мс вместо 30.
-- **Голос NPC в микрофоне.** Пока рядом с героем (до 20 м) звучит голос NPC и ещё 150 мс после, куски микрофона тише на 18 дБ (`LiveDuck`).
-- **Брови.** Ударение живого голоса ищется по первым 80 мс слога, а не по 150 мс. Движение начинается сразу, если слог начался не больше 150 мс назад. Раньше ударение находилось уже после своего слога, и брови под живой голос не двигались.
-- Параметры меняются на ходу: `lips param Live* <значение>`.
+**What's changed in the live track** (`LipSync::Track` with `setLiveInput`, `PlayerVoice` bridge):
+- **Level support.** The mouth opens in the sound level relative to the loudest place of the phrase.  NPC stream knows the location, and the live microphone at the beginning of the phrase has only breath, and it was stretched to the mouth open. By copy of the rule on the user's phrases: before the first word, the mouth was opened on the 0,89–0,93 (phrases 2 and 3). Now the support is not lower than −16 dB in the speech band (`LiveRef`; the user's phrases peak −9…−11 dB).
+- **Hurry up:** opening 15 ms, closing 40 ms (`LiveAttack`, `LiveRelease`;  NPC — 25 and 60 ms).  150 ms pause closes the mouth, there is no advance in the live voice.
+- **The clock.** The track time goes along the piece that came first relative to its place in the phrase, with a margin of 10 ms (`LiveBuffer`). The piece that has not yet reached holds the past step, not drops its mouth to zero. Previously, the clock was from the first piece with a 20 ms. On a cold server, the first piece came late, the rest came in a pack, and the whole phrase lagged: from piece to display 85 ms instead 30.
+- **Voice NPC in the microphone.** While near the hero (do 20) m sounds voice NPC more 150 ms after, chunks of microphone quieter on 18 dB (`LiveDuck`).
+- **Eyebrows.** The live voice is searched for the first 80 ms syllable, not 150 ms. The movement begins immediately if the syllable started no more than 150 ms ago. Before the stress was already after his syllable, and the eyebrows under a live voice did not move.
+- Parameters change on the go: `lips param Live* <значение>`.
 
-**Стенд** — [`player-voice-clip.bench`](../../../scripts/bench/player-voice-clip.bench) ([как снять](../../../scripts/bench/README.md#player-voice-clip)). Ryzen, 1280×720, запись 30 кадров/с, сервер на Mac без модели и TTS, ASR `fake`. Голова героя 3a с формами Mark: контент `hero-head-3a-voice1` — копия `hero-head-3a-mark3` (тот же `hero-head-3a-skin6` со сборкой `"shapes": "mark"`) с профилем [`mark.face.json`](mpfb/mark.face.json). Фразы — четыре записи микрофона пользователя, сервер играет их как микрофон в реальном темпе (`ptt <wav>`).
+**Test setup** — [`player-voice-clip.bench`](../../../scripts/bench/player-voice-clip.bench) ([drop off](../../../scripts/bench/README.md#player-voice-clip)). Ryzen, 1280×720,  30 frame/s recording, server on Mac without model and TTS, ASR `fake`. The head of the 3a character with Mark:  `hero-head-3a-voice1` content – a copy of `hero-head-3a-mark3` (the same `hero-head-3a-skin6` with `"shapes": "mark"` build) with a profile [`mark.face.json`](mpfb/mark.face.json). Phrases – four recordings of the user’s microphone, the server plays them like a microphone at real pace (`ptt <wav>`).
 
-**Замер** — [`a2f/live_lag.py`](a2f/live_lag.py). Раскрытие рта — щель между серединами губ в мм по весам `face.csv` на сетке головы. Точка отсчёта звука — первый кусок в сервере: `first_ms` и `first_delivery_us` из журнала моста, часы Ryzen − Mac = 6,8 мс по замеру до и после дубля.
+**Measurement** — [`a2f/live_lag.py`](a2f/live_lag.py). Mouth opening – the gap between the middle of the lips in mm by weight `face.csv` on the head mesh. The reference point is the first piece in the server: `first_ms` and `first_delivery_us` from the bridge log  Ryzen − Mac = 6,8 ms by measurement before and after take.
 
-| Фраза | Отставание рта, мс | r | Рот до первого слова, `lip_open` | Паузы от 150 мс, `lip_open` |
+| A phrase | Mouth lag, MS | r | Mouth to first word, `lip_open` | Pauses from 150 ms, `lip_open` |
 |---|---|---|---|---|
-| 1 «Думаю, 200 золотых…» | 31,2 | 0,90 | 0,000 | — |
-| 2 «Хорошо, давай…» | 30,4 | 0,87 | 0,005 | — |
-| 3 «Слушай, у меня…» | 28,9 | 0,83 | 0,011 | 220 мс: 0,001 |
-| 4 «Песик, песик…» | 30,3 | 0,90 | 0,000 | 150 мс: 0,012 |
+| 1 "I think 200 is gold…" | 31,2 | 0,90 | 0,000 | — |
+| 2 "Okay, come on…" | 30,4 | 0,87 | 0,005 | — |
+| 3 "Look, I got it…" | 28,9 | 0,83 | 0,011 | 220 ms: 0,001 |
+| 4 "Doggie, doggie…" | 30,3 | 0,90 | 0,000 | 150 ms: 0,012 |
 
-- **Отставание** — медиана 30 мс, худшая фраза — 31 мс. Мерится от звука в микрофоне сервера до весов кадра.
-  - Сквозной замер по журналу: от куска в сервере до тика игры, который его показывает, — медиана 17,5–23 мс, p95 33–37 мс по шести фразам. Сюда входят SSH-туннель стенда (Mac → Ryzen) и ожидание тика при 30 кадрах/с.
-  - **Живой микрофон добавит** 20 мс: он отдаёт кусок в конце, а `WavSource` — в начале. Ещё около 10 мс — вход CoreAudio (не мерили) и до кадра на экран (≤ 33 мс при 30 кадрах/с, ≤ 17 мс при 60).
-  - Оценка от звука у рта до экрана — 60–75 мс при 30 кадрах/с, 55–65 мс при 60: в пределе 90 мс, около цели 60.
-- **Паузы и дыхание.** Обе паузы от 150 мс закрыли рот (`lip_open` ≤ 0,012, щель ≤ 0,2 мм). До первого слова рот не открывается (≤ 0,011).
-- **Голос NPC в микрофоне.** Реплика Ксардаса играет в игре, а микрофон слышит её на 12 дБ тише голоса героя (жёсткий случай: колонки ноутбука без гарнитуры).
-  - Без приглушения рот героя открывается до 0,62 (щель 11,7 мм). С приглушением на 18 дБ — 0,000.
-  - 18 дБ — наименьшее, что закрывает рот при утечке на 12 дБ ниже голоса: −23 − 18 = −41 дБ ниже порога −40.
-  - Цена: если герой говорит поверх голоса NPC, рот открывается вдвое меньше — 0,54 против 0,92, щель 10,3 мм против 16,1.
-- **Размах рта.** `VISEME` на голове с формами Mark — те же визем MPFB: `viseme_aa` 21,1 мм на обеих, а челюсть Mark 29,1 мм против 44,9 у MPFB. `VISEME` челюсть не трогает.
-  - Под живой голос щель до 15,7–16,8 мм (p95 15,1–16,1). Под записанный голос самого героя на той же голове (две его реплики оригинала) — 16,9 мм (p95 15,1).
-  - Рот тот же, профиль Mark не правили.
-- **Брови:** одно движение на фразу 4–5,7 с, ударений найдено 2–3 на фразу (у голосов NPC правило даёт около одного движения на 2,4 с). На клипе не дёргаются.
-- **Губные и «у».** На «п» («песик, | песик») губы сходятся за три кадра до `lip_open` 0,017. На «б» («тебе») смычка короткая, рот только прикрывается до 0,16. На «у» рот открыт как на любой гласной: громкость не знает формы губ. Это пробел шага 1, его закрывает шаг 2.
+- **Lag behind** — median 30 ms, worst phrase - 31 ms. Measured from sound in the microphone of the server to the frame weights.
+  - Through measurement by magazine: from a piece in the server to the tick of the game that shows it - median 17,5–23 ms, p95 33–37 ms in six phrases. This includes the SSH-tunnel of the test bench (Mac → Ryzen) and the waiting for a tick at 30 frames / s.
+  - **Live microphone will add** 20 ms: it gives the piece at the end, and `WavSource` at the beginning. About 10 ms - input CoreAudio (not measured) and before the frame on the screen (≤ 33 ms at 30 frames / s, ≤ 17 ms at 60).
+  - Estimation from sound at the mouth to the screen - 60–75 ms at 30 frames / s, 55–65 ms at 60: at the limit of 90 ms, near the target 60.
+- **Pauses and breathing.** Both pauses from 150 ms closed the mouth (`lip_open` ≤ 0,012, slit ≤ 0,2 mm). My mouth doesn't open until the first word (≤ 0,011).
+- **Voice NPC in the microphone.** Xardas's line plays in the game, and the microphone hears it on 12 dB quieter than the hero's (voice hard case: laptop speakers without a headset).
+  - Without muffling, the hero's mouth opens to 0,62 (11,7 mm). With a subdued 18 dB — 0,000.
+  - 18 dB is the smallest thing that closes the mouth when a leak is 12 dB below the voice: −23 − 18 = −41 dB below the threshold −40.
+  - Price: If the hero speaks over the voice of NPC, the mouth opens half as small - 0,54 vs. 0,92, the gap of 10,3 mm vs 16,1.
+- **Spread of mouth.** `VISEME` on the head with Mark forms, the same MPFB: `viseme_aa` 21,1 mm on both, and the jaw Mark 29,1 mm against 44,9 y MPFB. `VISEME` jaw-free.
+  - Under the live voice, a gap of 15,7–16,8 mm (p95 15,1–16,1). Under the recorded voice of the hero on the same head (two of his original lines) – 16,9 mm (p95 15,1).
+  - Mouth same, Mark profile not ruled.
+- **Eyebrows:** phrase-motion 4–5,7 s, accents found 2–3 by phrase (by voices NPC the rule is about one movement 2,4 s). The clip doesn't twitch.
+- **Lipative and "u".** On the "p" ("dog, | dog") lips converge three frames before `lip_open` 0,017. The " (bow"is") short, the mouth is only covered until 0,16. On the "y" mouth is open as on any vowel: the volume does not know the shape of the lips. This is a gap in the 1 step, it is closed by the step 2.
 
-**Итог вне git** — `~/.local/share/gothic-ai/remaster/hero-head/player-voice-1/`:
-- `clip.mp4`, 46 с: «было | стало» на четырёх фразах и на голосе Ксардаса в микрофоне, затем «без приглушения | с приглушением». Звук — как его слышал микрофон.
-- `sheet.jpg`: пары кадров на «п», «б», «у», громкой гласной, паузе и голосе Ксардаса.
-- `key.txt`: части клипа, кадры, все числа.
-- `run/now2` и `run/before1`: прогоны «стало» и «было»; `run/now1` — первый дубль, до правки часов.
+**Outside git** — `~/.local/share/gothic-ai/remaster/hero-head/player-voice-1/`:
+- `clip.mp4`, 46 s: "Was | became" on four phrases and on Xardas' voice in the microphone, then "no muting | with muted". The sound - how the microphone heard it.
+- `sheet.jpg`: pairs of frames on "p", "b", "y", loud vowel, pause and voice Xardas.
+- `key.txt`: clip parts, footage, all numbers.
+- `run/now2`  `run/before1`: The run "was became" "and was"; `run/now1` — first take, until the clock is corrected.
 
-Собирает [`a2f/player_voice_clip.py`](a2f/player_voice_clip.py).
+Gathers [`a2f/player_voice_clip.py`](a2f/player_voice_clip.py).
 
-Осталось: приёмка клипа пользователем и живая проверка — пользователь один раз говорит с NPC сам.
+Remains: acceptance of the clip by the user and live verification - the user once speaks to NPC himself.
 
-## Кивок головы (2026-11-13)
+## Nod of the head (2026-11-13)
 
-**Что увидел пользователь.** «Во время речи героя голова подёргивается». Причина — кивок на ударный слог (`TalkGestures::updateHead`):
-- пружину толкали скоростью, и голова за один кадр (33 мс) опускалась на 4,3° из 5, вершина — через 67 мс;
-- кивок шёл почти на каждом слоге: слог на 10 % громче среднего, промежуток 350 мс. В фразе 1 — шесть кивков за 2,5 с, всего 13 на четырёх фразах;
-- это общий слой голосов: под записанный голос героя кивок той же формы.
+**What the user saw.** "During the speech of the hero, the head twitches". Reason - nod to percussion syllable (`TalkGestures::updateHead`):
+- the spring was pushed with speed, and the head in one frame (33 ms) was lowered to 4,3° from 5, the top - through 67 ms;
+- the nod was on almost every syllable: the syllable is 10 % louder than the average, the interval 350 ms. In the phrase 1 - six nods for 2,5 s, a total of 13 in four phrases;
+- this is a common layer of voices: under the recorded voice of the hero nods of the same shape.
 
-Кивок слушающего был устроен так же (до 2,6° за кадр в клипе `listen-1`). Покачивание головы — не больше 0,41° за кадр; его не трогали.
+The nod of the listener was arranged the same (up to 2,6° per frame in the clip `listen-1`). Head shaking – no more than 0,41° per frame; he didn't touch it.
 
-**Как теперь:**
-- **Форма.** Кивок — движение по кривой минимального рывка (Flash, Hogan 1985): вниз за 150 мс, назад за 320 мс, без скачка скорости. У живого голоса вниз за 120 мс: его слог оценивается по первым 80 мс, и вершина иначе ушла бы за слог. Новый кивок начинается оттуда, где голова сейчас.
-- **Ударный слог** — громче среднего прошлых слогов реплики на 1 дБ (`Stress`). Громкость считается в дБ полосы речи, до насыщения шкалы рта: самые громкие 10 мс первых 150 мс слога, у живого голоса — первых 80 мс (`LipSync::judgedDb`).
-  - Прежнее отношение громкостей 0..1 насыщалось: в фразе 1 кивок шёл на каждом слоге, в фразе 4 — ни одного.
-- **Размах** — от 0,55 до 1 от 3,5° по выделенности слога (до +4 дБ над порогом).
-- **Промежуток** между кивками — не меньше 800 мс.
-- Кивок слушающего: та же кривая, вниз за 200 мс, назад за 400 мс.
-- Параметры — `gestures param` (`Nod`, `NodWeak`, `Stress`, `StressTop`, `NodGap`, `NodDown`, `LiveDown`, `NodBack`, `ListenDown`, `ListenBack`).
+**How about now:**
+- **Form.** Nod – movement along the curve of the minimum jerk (Flash, Hogan 1985): down behind 150 ms, back behind 320 ms, without a speed jump. Live voice down 120 ms: its syllable is estimated by the first 80 ms, and the top would otherwise go beyond the syllable. The new nod starts from where the head is now.
+- **Percussion** — louder than the average past syllables of a line on 1 dB (`Stress`). Volume is considered in the dB speech band, before saturation of the oral scale: the loudest 10 ms of the first 150 ms syllable, in the live voice - the first 80 ms (`LipSync::judgedDb`).
+  - The previous ratio of volumes 0.1 saturated: in the phrase 1 nod was on each syllable, in the phrase 4 – not a single.
+- **Spanning** —  0,55 to 1 from 3,5° by syllable allocation (up to +4 dB above the threshold).
+- **Intermediate** between nods - at least 800 ms.
+- Listener's nod: same curve, down behind 200 ms, back behind 400 ms.
+- Parameters — `gestures param` (`Nod`, `NodWeak`, `Stress`, `StressTop`, `NodGap`, `NodDown`, `LiveDown`, `NodBack`, `ListenDown`, `ListenBack`).
 
-**Порог подбирал** на копии правила слогов в Python. При пороге 1,5 дБ копия дала 8 кивков на фразах и 2 на репликах, игра — 7 и 2: копия сходится с игрой. При пороге 1,5 дБ первая реплика героя шла вовсе без кивков, при 1,0 дБ — 9 и 6 по копии. Взял 1,0 дБ.
+**Threshold picked up** copy-rule of syllables in Python. At the threshold of 1,5 dB, the copy gave 8 nods on phrases and 2 on lines, the game - 7 and 2: the copy converges with the game. At the threshold of 1,5 dB, the first player line went without any nods at all, with 1,0 dB - 9 and 6 by copy. Got a 1,0 dB.
 
-**Замер** — [`a2f/nod_clip.py`](a2f/nod_clip.py) по `ge_pitch` в `metrics.csv` стенда `player-voice-clip.bench`, 30 кадров/с. «Было» — `player-voice-1/run/now2`, «стало» — `player-voice-2/run/now`.
+**Measurement** — [`a2f/nod_clip.py`](a2f/nod_clip.py)  `ge_pitch` in `metrics.csv` test bench `player-voice-clip.bench`, 30 frames / s. "It was" - `player-voice-1/run/now2`, "became" — `player-voice-2/run/now`.
 
-| | Кивков | Шаг за кадр, ° | Первый кадр кивка, ° | Размах, ° | Вниз, мс | Назад, мс | Промежуток от, мс |
+| | kiva | Step by frame, ° | First frame nod, ° | Spanning, ° | Down, Ms | Back up, ms | Interval of, ms |
 |---|---|---|---|---|---|---|---|
-| Живой голос, было | 13 | до 4,26 | до 4,26 | 1,35–4,99 | 67 | 200–400 | 367 |
-| Живой голос, стало | 7 | до 1,62 | до 0,46 | 1,94–3,50 | 133 | 267 | 1066 |
-| Голос героя из записи, было | 5 | до 1,72 | до 1,72 | 1,49–2,05 | 67 | 300–334 | 534 |
-| Голос героя из записи, стало | 6 | до 0,94 | до 0,18 | 1,95–2,41 | 167 | 267 | 834 |
+| A live voice, it was | 13 | up to 4,26 | up to 4,26 | 1,35–4,99 | 67 | 200–400 | 367 |
+| A living voice, it became | 7 | up to 1,62 | up to 0,46 | 1,94–3,50 | 133 | 267 | 1066 |
+| The voice of the hero from the recording was | 5 | up to 1,72 | up to 1,72 | 1,49–2,05 | 67 | 300–334 | 534 |
+| The voice of the hero from the recording became | 6 | up to 0,94 | up to 0,18 | 1,95–2,41 | 167 | 267 | 834 |
 
-- Время «вниз» — от последнего неподвижного кадра до вершины, «назад» — до 0,1° от исходного.
-- **Вершина кивка** по отметкам слогов `lip_picks`. У записанного голоса — через 0,13 с после начала слога у рта (рот опережает звук на 40 мс, то есть около 0,09 с после звука): слог известен сразу.
-- У живого голоса — через 0,17–0,23 с после начала слога: 80 мс на оценку слога, 120 мс вниз и до кадра на тик. Это вторая половина ударного слога. Раньше не выйдет без скачка скорости: при 120 мс вниз шаг за кадр уже меняется на 1,5°.
+- Time "down" - from the last still frame to the top, "back" - to 0,1° from the original frame.
+- **Top of the nod** syllable `lip_picks`. In recorded voice - through 0,13 s after the beginning of the syllable at the mouth (the mouth is ahead of the sound at 40 ms, that is, about 0,09 s after the sound): the syllable is known immediately.
+- In a live voice - through 0,17–0,23 s after the beginning of the syllable: 80 ms for syllable assessment, 120 ms down and before the frame for tick. It's the second half of the percussion syllable. It will not come out without a speed jump: at 120 ms down step per frame already changes to 1,5°.
 
-**Итог вне git** — `~/.local/share/gothic-ai/remaster/hero-head/player-voice-2/`:
-- `clip.mp4`, 34 с: «было | стало» на четырёх фразах (звук микрофона) и двух репликах героя (звук игры);
-- `nod.png`: `ge_pitch` по времени на фразе 1 и первой реплике, со слогами и началами кивков;
-- `key.txt`: числа и времена всех кивков;
-- `run/now`: прогон «стало» с порогом 1 дБ; `run/now-stress15` — дубль с порогом 1,5 дБ.
+**Outside git** — `~/.local/share/gothic-ai/remaster/hero-head/player-voice-2/`:
+- `clip.mp4`, 34 s: "Was | became" in four phrases (mic sound) and two hero lines (game sound);
+- `nod.png`: `ge_pitch` time on the phrase 1 and the first line, with syllables and beginnings of nods;
+- `key.txt`: number and time of all nods;
+- `run/now`: run "became" with the threshold 1 dB; `run/now-stress15` — double with a 1,5 dB threshold.
 
-**Третий клип и выбор (2026-11-13).** Плавный кивок пользователь тоже не принял: «движения головы всё равно резкие, дёрганые, неестественные». Третий круг подбором не делали: сняли четыре варианта на том же стенде и дали выбрать глазами. Клип 2×2 и замер — вне git, `~/.local/share/gothic-ai/remaster/hero-head/player-voice-3/` (`clip.mp4`, `key.txt`).
+**Third clip and selection (2026-11-13).** The user also did not accept a smooth nod: the "movements of the head are still sharp, twitching, unnatural.". The third round was not made: four options were shot on the same test bench and allowed to choose with eyes.  2×2 clip and metering - out git, `~/.local/share/gothic-ai/remaster/hero-head/player-voice-3/` (`clip.mp4`, `key.txt`).
 
-| Вариант | Кивок, наиб. скорость, °/с (живой / запись) | Покачивание, °/с | Сдвиг лица на экране за кадр, живой голос: наиб. (p95), px | То же, записанный голос, px |
+| Variant | Nod, naib. speed, °/s (live / record) | Swinging, °/s | Shift of face on screen off-screen, live voice: naib. (p95), px | Same recorded voice, px |
 |---|---|---|---|---|
-| 1 сейчас: `Nod` 3,5, 150 / 320 мс | 49 / 28 | до 11 | 5,1 (1,2) | 23,7 (8,1) |
-| 2 без кивков: `Nod` 0 | 0 | до 14 | 1,5 (0,5) | 9,0 (3,1) |
-| 3 медленный: `Nod` 2, 350 / 600 мс, раз в 1,5 с | 11 / 7 | до 11 | 2,2 (0,8) | 23,8 (8,3) |
-| 4 без движения от голоса: `Nod` 0, покачивания нет | 0 | 0 | 0,4 (0,2) | 9,4 (3,3) |
+| 1 now: `Nod` 3,5, 150 / 320 ms | 49 / 28 | up to 11 | 5,1 (1,2) | 23,7 (8,1) |
+| 2 nodless: `Nod` 0 | 0 | up to 14 | 1,5 (0,5) | 9,0 (3,1) |
+| 3 slow: `Nod` 2, 350 / 600 ms, once in 1,5 s | 11 / 7 | up to 11 | 2,2 (0,8) | 23,8 (8,3) |
+| 4 no movement from voice: `Nod` 0, no swaying | 0 | 0 | 0,4 (0,2) | 9,4 (3,3) |
 
-- Сдвиг лица меряли по кадрам: оптический поток бровей, глаз и переносицы против стены за головой; 1 px ≈ 0,106° угла зрения.
-- **На живом голосе** экранное движение головы — только кивок и покачивание: корреляция сдвига с шагом `ge_pitch` — 0,88. Жестов рук у героя нет, камера не дрожит.
-- **На записанном голосе** рывки дают жесты рук (`T_DIALOGGESTURE_*`), а не кивок: они есть и в варианте 4.
-  - Анимация жеста поворачивает голову (до 3,8° за кадр), взгляд разворачивает её обратно; остаток на экране — 8–11 px за кадр.
-  - Сильнее всего — наклон головы набок у жеста 6. Когда жест обрывается, голова выпрямляется за 0,27 с, до 23,7 px за кадр (кадры 306–314 `own.mp4`).
-  - Жест выбирается случайно, поэтому этот рывок попал только в варианты 1 и 3.
+- Facial shift was measured by frames: optical flow of eyebrows, eyes and noses against the wall behind the head; 1 px ≈ 0,106° angle.
+- **In a live voice** screen head movement - only nod and sway: shear-step correlation `ge_pitch` — 0,88. The hero has no hand gestures, the camera does not shake.
+- **In a recorded voice** jerks give hand gestures (`T_DIALOGGESTURE_*`), not a nod: they are also in the variant 4.
+  - Animation of the gesture turns its head (up to 3,8° per frame), the look turns it back; the remaining screen is 8–11 px per frame.
+  - The strongest is the tilt of the head to the side at the gesture 6. When the gesture is cut off, the head is straightened beyond 0,27 s, to 23,7 px per frame (frames 306–314 `own.mp4`).
+  - The gesture is selected randomly, so this jerk hit only in 1 variants and 3.
 
-**Выбор пользователя (2026-11-13) — вариант 2: без кивков, покачивание остаётся.** Кивок говорящего на ударный слог выключен по умолчанию (`Nod` 0) — у героя и у NPC, слой общий. При `Nod` 0 кивок не решается, `ge_nods` не растёт. Код плавного кивка и его параметры остались: для опытов (`gestures param Nod 3.5`) и как движение кивка слушающего (`ListenNod`). Рывки головы от жестов рук на записанном голосе — отдельная задача.
+**User Selection (2026-11-13) – 2 variant: no nods, swaying remains.** The speaker’s nod to the percussion syllable is turned off by default (`Nod` 0) – in the hero and in NPC, the layer is common.  `Nod` 0 nods are not solved, `ge_nods` does not rise. The code of the smooth nod and its parameters remained: for experiments (`gestures param Nod 3.5`) and as the movement of the nod of the listener (`ListenNod`). Head jerks from hand gestures on recorded voice - a separate task.
 
-**Проверка** — `gothic-facerig-test`:
-- по умолчанию говорящий не кивает (`ge_nods` 0, наклон 0), а голова покачивается; остальное — с `Nod` 3,5, заданным в тесте:
-- первый кадр кивка меньше 1°;
-- шаг за кадр меняется меньше чем на 1° (у живого голоса — на 1,6°);
-- размах 2–3,5°, вершина через 100–200 мс, возврат;
-- промежуток не меньше 800 мс;
-- живой кивок — вершина в слоге; кивок слушающего плавный.
+**Verification** — `gothic-facerig-test`:
+- the default speaker does not nod (`ge_nods` 0, tilt 0), and the head sways; the rest is with `Nod` 3,5 given in the test:
+- first frame nod less 1°;
+- step-by-frame changes less than 1° (in a live voice - on the basis of a live voice 1,6°);
+-  2–3,5° swing, top through 100–200 ms, return;
+- gap of at least 800 ms;
+- live nod - top in syllable; nod smooth-hearing.
 
-Прежний толчок пружины, вставленный вместо кривой, валит тест на первом кадре: 2,96°.
+Previous spring push inserted instead of curve falls test on first frame: 2,96°.

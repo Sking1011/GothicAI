@@ -1,9 +1,9 @@
-## Движок: стрельба
+## Engine archery
 
-Часть реестра фич; [как читать столбцы](../features.md#как-читать-столбцы).
+Part of the [feature registry](../features.md). See the [column guide](../features.md#reading-the-columns).
 
-| Фича | Как выключить | Модуль | Проверка | Документ |
+| Feature | How to disable | Module | Verification | Document |
 |---|---|---|---|---|
-| Ручной прицел героя | Выключить нельзя: единственный режим с 2026-11-08 | `common/game/archery.cpp`, `aimcamera.h` | бенчи `manual-aim`, `aim-cant`, `aim-corner`, `aim-over-edge`, `aim-stance`, `aim-steep-wall`, `crossbow`, `edge-shot`, `bow-pole`, `hero-balance`, `archery-smoke` | [manual-aim.md](../manual-aim.md) |
-| Натяжение лука от силы: скорость, ровный предел и рывок | `OPENGOTHIC_BOWSTRENGTH=0` или `[GAME] bowDrawByStrength=0` (по умолчанию 1); Marvin `toggle bowstrength`, стенд `bowstrength on\|off` | `common/game/archery.*`, `common/world/objects/archer.*`, `common/game/archerai.cpp` | контракт `gothic-archery-contract` | [manual-aim.md](../manual-aim.md) |
-| Ручной прицел лучников NPC | `OPENGOTHIC_NPCAIM=0` или `[GAME] npcManualAim=0` | `common/game/archerai.*` | бенчи `npc-mech`, `npc-fight`, `npc-lead`; `npc-today` — кости, для сравнения | [manual-aim.md](../manual-aim.md) |
+| Hero's hand-sight | Cannot be turned off: the only mode with 2026-11-08 | `common/game/archery.cpp`, `aimcamera.h` | benches `manual-aim`, `aim-cant`, `aim-corner`, `aim-over-edge`, `aim-stance`, `aim-steep-wall`, `crossbow`, `edge-shot`, `bow-pole`, `hero-balance`, `archery-smoke` | [manual-aim.md](../manual-aim.md) |
+| Tension of the bow from the force: speed, level limit and jerk | `OPENGOTHIC_BOWSTRENGTH=0` or `[GAME] bowDrawByStrength=0` (default 1); Marvin `toggle bowstrength`, test bench `bowstrength on\|off` | `common/game/archery.*`, `common/world/objects/archer.*`, `common/game/archerai.cpp` | contract `gothic-archery-contract` | [manual-aim.md](../manual-aim.md) |
+| Archer's hand-sight NPC | `OPENGOTHIC_NPCAIM=0` or `[GAME] npcManualAim=0` | `common/game/archerai.*` | benches `npc-mech`, `npc-fight`, `npc-lead`; `npc-today` — bones, by comparison | [manual-aim.md](../manual-aim.md) |

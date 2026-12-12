@@ -1,89 +1,89 @@
-# Что ещё оптимизировать в стриминге: исследование 2026-11-03
+# What else to optimize in streaming: a study 2026-11-03
 
-Исследование после пункта 6в. Цель шага 1 из [`docs/world-streaming.md`](../../../docs/world-streaming.md): загрузка на Mac ≤4 с, footprint заметно ниже ~950 МБ, без появления объектов вблизи и без падений NPC. Обе числовые цели пока не достигнуты. Лучшая тихая загрузка на Mac — 4,50 с (5ж, 2026-11-01). Footprint на Mac — 905–976 МиБ в конце сессии и 1032–1120 МиБ в тёплой точке. Чистого замера на Mac после пункта 6 нет.
+Study after 6 in. The purpose of the 1 step from [`docs/world-streaming.md`](../../../docs/world-streaming.md): loading to Mac ≤4 s footprint is significantly below ~950 MB, with no near-objects and no falls NPC. Both numerical targets have not yet been achieved. Best quiet download on the Mac — 4,50 s (5, 2026-11-01). Footprint  Mac — 905–976 MB at the end of the session and 1032–1120 MB at the warmest point. No net measurement on Mac after 6.
 
-Источники: замеры в `docs/world-streaming.md`, чтение кода на `main` после #790 и открытые материалы других движков. Ссылки приведены ниже. Многие доклады GDC закрыты, и для них известны только аннотации; такие пункты помечены «(аннот.)».
+Sources: measurements in `docs/world-streaming.md`, reading the code on `main` after #790 and open materials of other engines. References are given below. Many GDC reports are closed and only annotations are known for them; such items are marked "(annotation.)".
 
-## 1. Куда уходят время, память и кадр сейчас
+## 1. Where does time, memory and frame go now
 
-| Расход | Величина | Где |
+| Expenditure | The magnitude | Location |
 |---|---|---|
-| Анимация всех 1053 NPC каждый кадр, без пропуска по расстоянию и уровню | `parallel_animation` p99 5,5 мс на Ryzen (около половины кадра в 10 мс), около 5 мс в среднем на Mac | `WorldObjects::updateAnimation` (`common/world/worldobjects.cpp`), пропуск есть только в безэкранном `OPENGOTHIC_ANIM_SKIP_FAR` |
-| NPC при запуске: модели, скелеты, анимации, текстуры всех 1053 | +150–230 МиБ footprint, 2,3–3,3 с загрузки; внутри `STARTUP` нет подразбивки | `gamesession.cpp`, одна метка `scripts_startup` |
-| Стадии загрузки на Ryzen (зонд 2026-11-01, 7,95 с) | STARTUP 2265, view 1778, physics 1076, waynet_idx 823, chunks 656, vobs 521 мс | `physics` и `waynet_idx` похожи на промах производных кэшей: с кэшем на Mac 167 и ~6 мс. Состояние старого кэша не подтверждается; новые контролируемые пары — в [baseline.md](baseline.md#производные-кэши) |
-| Материалы ландшафта всего острова грузятся до vob'ов | стадия view 1,78 с на Ryzen, `wviewFut.get()` стоит до цикла vob'ов | `common/world/world.cpp` |
-| Нет кэша пайплайнов | первый кадр 1,0–1,3 с; холодный старт Mac до 17 с, из них 7,8 с в виде ландшафта (не профилировано) | Vulkan: `vkCreate*Pipelines(…, VK_NULL_HANDLE, …)` в `vpipeline.cpp`; Metal: `newLibrary` из текста MSL при каждом запуске в `mtshader.cpp` |
-| Перезагрузка текстур последовательная | одна загрузка в полёте и одна публикация за кадр; после телепорта видны заглушки 1×1. Хвост мипов читается только у BC1/2/3: BC4/5/7 своих материалов хвоста не получат | `resources.cpp`, загрузчик DDS Tempest |
-| Всплески на главном потоке при смене резидентности | публикация Near и выпуск Outside идут в колбэке без бюджета; `DrawBuckets::alloc` линейно ищет среди 5133 корзин; номер корзины `uint16_t` | `worldview.cpp`, `drawbuckets.cpp` |
-| Far покрывает почти весь остров | 359 из 403 кусков Far после прогрева | Без HLOD или более короткого Far память GPU почти не падает |
-| Mac упирается в GPU | GPU p50 ~18,3 мс при кадре p50 17,1 мс; тени 5,5 мс, GBuffer 0,6 мс | Сокращение треугольников даст на Mac мало; CPU-выигрыш видно на Ryzen |
-| Неразобранный malloc | ~575 МиБ, известны только приросты | Нет снимка владения: логика, vob'ы, `PhysicMesh`, waynet, NPC, кэши |
+| Animation of all 1053 NPC each frame, without gap in distance and level | `parallel_animation` p99 5,5 ms at Ryzen (about half the frame in 10 ms), about 5 ms on average Mac | `WorldObjects::updateAnimation` (`common/world/worldobjects.cpp`), the pass is only in screenless `OPENGOTHIC_ANIM_SKIP_FAR` |
+| NPC at launch: models, skeletons, animations, textures of all 1053 | +150–230 MMB footprint, 2,3–3,3 from download; there is no subdivision inside `STARTUP`  | `gamesession.cpp`, tag `scripts_startup` |
+| Loading stages on Ryzen (probe 2026-11-01, 7,95 s) | STARTUP 2265, view 1778, physics 1076, waynet_idx 823, chunks 656, vobs 521 ms | `physics` and `waynet_idx` similar to the snags of the caches: with cache on Mac 167 and ~6 ms. The condition of the old cache is not confirmed; new controlled pairs in the [baseline.md](baseline.md#derivative-caches) |
+| Landscape materials of the entire island are loaded to vob's |  view 1,78 with Ryzen, `wviewFut.get()` is up to the vob cycle | `common/world/world.cpp` |
+| No Piplein cache | first frame of 1,0–1,3 s; cold start Mac to 17 c, of which 7,8 with as landscape (not profiled) | Vulkan: `vkCreate*Pipelines(…, VK_NULL_HANDLE, …)` in `vpipeline.cpp`; Metal: `newLibrary`  MSL text at each run in `mtshader.cpp` |
+| Reloading Textures Consistently | one download in flight and one post per frame; after the teleporter, you can see the plugs 1×1. The tail of the mips is read only in BC1/2/3: BC4/5/7 will not receive its tail materials | `resources.cpp`, loader DDS Tempest |
+| Splashes on the main stream during the change of residence |  Near and Outside release go in colback without budget; `DrawBuckets::alloc` linearly search among 5133 baskets; basket-number `uint16_t` | `worldview.cpp`, `drawbuckets.cpp` |
+| Far covers almost the entire island | 359 from 403 pieces of Far after warming up | Without HLOD or shorter Far, GPU memory is almost never lost |
+| Mac leans in GPU | GPU p50 ~18,3 ms at p50 17,1 ms; shadow 5,5 ms, GBuffer 0,6 ms | Reducing triangles will give you little on Mac; CPU-win visible Ryzen |
+| Undisassembled malloc | ~575 MB, only known gains | No ownership snapshot: logic, vob's, `PhysicMesh`, waynet, NPC, caches |
 
-Уже сделано и не входит в список: пакеты ландшафта по кускам, статичные меши, декали, предметы, mobsi, ленивые звуки, асинхронная загрузка Metal, бюджет текстур 256 МиБ с хвостом мипов, кэш коллизии (физика 536 → 167 мс), уровни симуляции NPC и графовое движение (−20 % на NPC-тик в Simplified).
+Already done and not included in the list: landscape packs by chunks, static meds, decals, objects, mobsi, lazy sounds, asynchronous loading of Metal, texture budget 256 MB with tail of mips, collision cache (physics 536 → 167 ms)  NPC simulation levels and graph motion (−20 % per NPC tick in Simplified).
 
-## 2. Как это решают другие
+## 2. How other projects solve this
 
 - **Horizon Zero Dawn, Decima.**
-  - Работа делится на кадровые и фоновые задачи; стриминг никогда не конкурирует с кадром.
-  - Данные лежат в нескольких больших пакетах. Пакеты всегда открыты, чтение — только `pread`.
-  - Файлы в пакете упорядочены по графу зависимостей и сжаты блоками по 256 КиБ с индексом.
-  - Файл предзагрузки (~20 МиБ) заранее знает граф зависимостей любого файла.
-  - Две оболочки: загрузка на большой, активация на малой. Это дешёвый гистерезис.
-  - Итог: 200 000 логических файлов читаются быстрее, чем 3000 крупных в Killzone.
-  - [Слайды](https://www.guerrilla-games.com/read/Streaming-the-World-of-Horizon-Zero-Dawn).
+  - The work is divided into personnel and background tasks; the streaming never competes with the frame.
+  - Data is in a few large packages. Packages are always open, reading is only `pread`.
+  - Files in the package are ordered by dependency graph and compressed in blocks by 256 KIB with index.
+  - The preload file (~20 MB) knows the dependency graph of any file in advance.
+  - Two shells: loading on large, activation on small. It's cheap hysteresis.
+  -  200 000 Logic Files Read Faster Than 3000 Large Files Killzone.
+  - [Slides](https://www.guerrilla-games.com/read/Streaming-the-World-of-Horizon-Zero-Dawn).
 - **Unreal 5.**
-  - World Partition: сетка ячеек; источник стриминга несёт скорость, которая может поднимать приоритет ячеек по ходу движения.
-  - HLOD отдельной сеткой со своим радиусом. Ловушки: слияние закрывает окна и двери, тяжёлая сборка, пересборка при любом изменении исходников.
-  - Animation Budget Allocator и URO уменьшают частоту обновления дальних и невидимых скелетов.
-  - PSO precaching компилирует пайплайны сразу после загрузки компонента. Если пайплайн не готов, рисование пропускается или подменяется; компиляция дольше 20 мс считается рывком.
+  - World Partition: net; streaming source carries a speed that can raise the priority of cells as the movement progresses.
+  - HLOD single-grid. Traps: fusion closes windows and doors, heavy assembly, reassembly when any source changes.
+  - Animation Budget Allocator  URO reduces the frequency of distant and invisible skeletons.
+  - PSO precaching compiles piplins immediately after loading the component. If the pipeline is not ready, the drawing is skipped or replaced; compilation longer than 20 ms is considered a jerk.
   - [World Partition](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine), [HLOD](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition---hierarchical-level-of-detail-in-unreal-engine), [PSO precaching](https://dev.epicgames.com/documentation/en-us/unreal-engine/pso-precaching-for-unreal-engine).
 - **Nanite.**
-  - Даже при дешёвой отрисовке трансформы экземпляров стоят памяти: 10 млн × float4x3 = 457 МБ.
-  - Дальние земли закрывают объединёнными прокси, вынесенными как можно дальше.
+  - Even with cheap rendering, the transform instances are worth the memory: 10 million × float4x3 = 457 MB.
+  - The far lands are closed by joint proxies, taken as far as possible.
   - [Karis, SIGGRAPH 2021](https://advances.realtimerendering.com/s2021/Karis_Nanite_SIGGRAPH_Advances_2021_final.pdf).
 - **Jolt.**
-  - Тела добавляются пакетом: `AddBodiesPrepare` в фоне, атомарный `AddBodiesFinalize` и `AddBodiesAbort`, если игрок повернул назад.
-  - Добавление по одному ухудшает broadphase и в крайнем случае завершается `abort`.
-  - [Документация](https://jrouwe.github.io/JoltPhysics/).
+  - Bodies are added in a packet: `AddBodiesPrepare` in the background, atomic `AddBodiesFinalize` and `AddBodiesAbort` if the player has turned back.
+  - Adding one at a time worsens broadphase and ends in extreme cases `abort`.
+  - [Documentation](https://jrouwe.github.io/JoltPhysics/).
 - **Metal.**
-  - Бинарные архивы пайплайнов (`MTLBinaryArchive`).
-  - `MTLIOCommandQueue` с распаковкой LZ4 и других форматов по ходу чтения.
-  - Разреженные текстуры начиная с M1. Наборы резидентности их не поддерживают, нужен отдельный путь.
-  - [Разреженные текстуры](https://developer.apple.com/documentation/metal/streaming-large-images-with-metal-sparse-textures), [наборы резидентности](https://developer.apple.com/documentation/metal/simplifying-gpu-resource-management-with-residency-sets).
-- **Дальние NPC.**
-  - Oblivion: четыре уровня обработки; дальние обновляются раз в 18 или 120 с (аннот.).
-  - Kingdom Come 2: около 2400 NPC с ИИ-LOD (аннот.).
-  - Assassin's Creed Unity: подмена дешёвых NPC полными незаметно для игрока (аннот.).
+  - Piplein binary archives (`MTLBinaryArchive`).
+  - `MTLIOCommandQueue` unpacking LZ4 and other formats as you read.
+  - Sparse textures starting with M1. Residency sets do not support them, a separate path is needed.
+  - [Sparse textures](https://developer.apple.com/documentation/metal/streaming-large-images-with-metal-sparse-textures), [residence-set](https://developer.apple.com/documentation/metal/simplifying-gpu-resource-management-with-residency-sets).
+- **Faraway NPC.**
+  - Oblivion: four levels of processing; long-range updates are once in 18 or 120 s (annotation.).
+  - Kingdom Come 2: near 2400 NPC AI-LOD (annotation.).
+  - Assassin's Creed Unity: cheap-swapping NPC completely invisible to the player (annotation.).
 
-## 3. Что делать нам, по выгоде
+## 3. What do we do for the best
 
-| # | Работа | Ожидаемая выгода | Цена и риск | Зависимость |
+| # | Work | Expected benefits | Price and risk | Dependence |
 |---|---|---|---|---|
-| 0 | [Замер после 6в](baseline.md). **Чистая база на тихом Mac и подразбивка `STARTUP`** (метки по скриптам, моделям NPC, анимациям, текстурам); проверка производных кэшей в зонде Ryzen; снимок владения malloc | Без неё следующие пункты не измерить | Малая | — |
-| 1 | **LOD анимации NPC**: невидимые и дальние Simplified обновляют позу реже или не обновляют вовсе; видимые дальние — с пониженной частотой | До ~5 мс CPU кадра на Ryzen; на Mac меньше, потому что он упирается в GPU | Средняя. Позу ещё читают события анимации, удары и mobsi. Полный пропуск — после пункта о предметах, mobsi и диалогах без тела (6д в журнале), когда логика перестанет зависеть от позы; пониженная частота для невидимых — раньше, под аудитом 6б | 6д для полного пропуска |
-| 2 | **Кэш пайплайнов на диске**: `VkPipelineCache` на Vulkan, бинарный архив или кэш скомпилированных библиотек на Metal | Первый кадр −1 с; холодный старт Mac — секунды; меньше рывков при новых материалах | Малая. Ключ кэша — версия драйвера и шейдеров; при несовпадении кэш просто не используется | — |
-| 3 | **Ленивая загрузка NPC по уровню**: дальние NPC держат логику, а модель, анимации и текстуры получают при входе в Far или Near | Часть из 2,3–3,3 с загрузки и 150–230 МиБ footprint — главный путь к ≤4 с и <950 МБ | Средняя. Сохранения и скрипты, которые читают модель; тела выпускаются последним PR пункта 6 | выпуск тел (пункт 6), измерение из пункта 0 |
-| 4 | **Материалы ландшафта по кольцу**: до первого кадра — материалы Near-кусков, остальное фоном | Часть из 1,78 с стадии view | Малая | — |
-| 5 | **Подготовка в фоне, публикация с бюджетом**: Near и Outside — через бюджет кадра, индекс свободных корзин вместо линейного поиска, номер корзины шире `uint16_t` | Нет всплесков при смене кусков; запас на слияние миров | Малая–средняя | — |
-| 6 | **Текстуры**: несколько загрузок в полёте, предзагрузка по скорости и направлению, хвост мипов для BC4/5/7 | Меньше заглушек после телепорта и быстрого бега; свои материалы получают хвост | Малая–средняя | — |
-| 7 | **Гистерезис и приоритет по скорости** для всех очередей: загружать шире впереди, выпускать позже, отменять подготовленное при развороте | Меньше дёрганья на границе кусков | Малая | — |
-| 8 | **HLOD** (пункт 8 плана): прокси тайлов 4×4 куска для Far | Память GPU и треугольники, только если сократить Far; на Ryzen +12 % треугольников кадр не изменили | Большая, визуальная работа Claude. Нужен для панорам при слиянии миров и для разрушаемости (тайл пересобирается после кратера) | Отдельное исследование вида |
-| 9 | **Формат на диске**: пакет на кусок, сжатие блоками (LZ4 или zstd), список зависимостей | Время чтения при слиянии миров и своём контенте | Средняя | Сначала измерить долю IO |
-| 10 | **Пакетное добавление тел Jolt** | Нужно для 4б, слияния миров и разрушаемости; сейчас одно статичное тело — выгоды нет | Малая | 4б |
+| 0 | [After that, freeze 6in](baseline.md). **Clean base on quiet Mac and subdivision `STARTUP`** (tags on scripts, NPC models, animations, textures); probe-testing Ryzen; possession malloc | Without it, the following points cannot be measured | Small | — |
+| 1 | **LOD animation NPC**: distant Simplified renew the posture less often or not at all; visible long-range - with a reduced frequency | Up to ~5 ms CPU frame on Ryzen;  Mac is less because it is a problem GPU | Medium. Pose still reads events animation, beats and mobsi. Full Pass - after item on objects mobsi and dialogue without a body (6e in the)journal, when logic ceases to depend on the posture; reduced frequency for the invisible - previously under audit 6b | 6e. for full admission |
+| 2 | **Piplin cache on the disk**: `VkPipelineCache` on Vulkan, binary archive or cache of compiled libraries on Metal | First frame of −1 s; cold start Mac - seconds; less snatching with new materials | Small. Cache key – driver and shader version; if the cache is not matched, it is simply not used | — |
+| 3 | **Lazy NPC loading by level**: distant NPC keep logic, and the model, animations and textures are obtained at the entrance to the Far or Near | Part of 2,3–3,3 from boot and 150–230 MiB footprint - the main path to ≤4 c <950 MB | Medium. Save and scripts that read the model; the last PR of the item 6 | release of bodies (paragraph 6), measurement from point 0 |
+| 4 | **Landscape materials by ring**: before the first frame - materials Near-pieces, the rest of the background | Part of 1,78 from the stage view | Small | — |
+| 5 | **Preparation in the background, publication with a budget**: Near  Outside – through the frame budget, the index of free baskets instead of linear search, the cart number is wider `uint16_t` | No spikes when changing pieces; merging-place | Small-medium | — |
+| 6 | **Textures**: several loads in flight, preloading in speed and direction, tail of the mips for BC4/5/7 | Less stubs after teleport and fast running; materials get their tails | Small-medium | — |
+| 7 | **Hysteresis and speed priority** for all queues: load wider ahead, release later, cancel prepared at the turn | Less twitching at the boundary of the pieces | Small | — |
+| 8 | **HLOD** (8 point of)the plan: proxy tiles of the 4×4 piece for Far |  GPU memory and triangles only if reduced Far;  Ryzen +12 % of triangles are not changed | Big, visual work Claude. Needed for panoramas at the merger of worlds and for destructibility (tile reassembles after the crater) | Separate study of the species |
+| 9 | **Disc format**: packet per piece, block compression (LZ4 or zstd), list of dependencies | Reading time when worlds merge and your content | Medium | First, measure the proportion IO |
+| 10 | **Package addition of bodies Jolt** | Need to 4b the merging of worlds and destructibility; now one static body - there is no benefit | Small | 4b |
 
-Не берём:
-- разреженные и виртуальные текстуры: при цели GPU от 16 ГБ и масштабе текстур Gothic хватает бюджета с хвостом мипов;
-- кластерный LOD как в Nanite;
-- дефрагментацию видеопамяти;
-- DirectStorage: только Windows.
+No taking:
+- sparse and virtual textures: with GPU target from 16 GB and texture scale Gothic has enough budget with tail of meps;
+- cluster LOD as in Nanite;
+- video-defragmentation;
+- DirectStorage: only Windows.
 
-## 4. Как принимать
+## 4. How to take it
 
-Как и раньше на шаге 1, каждая работа — отдельный PR с замером OFF/ON на одном бинарнике:
-- **загрузка** — `scripts/loadprobe.sh` на тихом Mac и на Ryzen, по стадиям;
-- **footprint и malloc** — `memprobe`;
-- **кадр** — p99 run/fly на Ryzen и Mac: ON ≤ OFF + 1 мс, если работа не обещает выигрыш; если обещает, выигрыш должен быть виден за пределами шума;
-- **вид** — пары кадров OFF/ON и клип бега там, где меняется то, что видно (пункты 1, 6, 8).
-- **кадр побайтно** — `streaming-shots` в режиме `deterministic on`: два прогона одного бинаря дают одинаковые PNG в четырёх точках с ожиданием стриминга; как принимать пару off ↔ on — [deterministic-shots.md](deterministic-shots.md#как-принимать-пару-off--on).
+As before, in the 1 step, each work is a separate PR with a OFF/ON measurement on one binary:
+- **loading** — `scripts/loadprobe.sh` on quiet Mac and on Ryzen, in stages;
+- **footprint and malloc** — `memprobe`;
+- **frame** — p99 run/fly  Ryzen and Mac: ON ≤ OFF + 1 ms if the job does not promise a win; if it promises, the winnings must be visible beyond the noise;
+- **look** —  OFF/ON frame pairs and running clip where what is seen changes (points 1, 6, 8).
+- **frame** — `streaming-shots`  `deterministic on`: Two runs of the same binary give the same PNG at four points with expectation of streaming; how to take a pair off   on — [deterministic-shots.md](deterministic-shots.md#how-to-take-a-couple-off---on).
 
-Для пункта 1 дополнительно сверяются сутки `npc-day-parity`: невидимые NPC должны жить по той же логике в допуске 6в.
+For a paragraph 1 day-to-day `npc-day-parity`:invisible NPC you must follow the same logic in the admission 6in.

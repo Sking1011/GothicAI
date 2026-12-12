@@ -1,110 +1,110 @@
-# Кэш перевода SPIR-V → MSL на Mac — 2026-11-05
+# Translation cache SPIR-V → MSL to Mac — 2026-11-05
 
-Продолжение [кэша пайплайнов](pipeline-cache.md#перевод-spir-v--msl-на-mac-исходные-данные-для-следующего-pr). Там на Mac самой дорогой частью старта был перевод 292 шейдеров SPIRV-Cross в конструкторе `MtShader`: 256–412 мс CPU на каждом старте. Компиляция `newLibrary` и PSO при тёплом системном кэше Metal стоила десятки миллисекунд.
+Continuation [piplin](pipeline-cache.md#spir-v--msl-to-mac-the-initial-data-for-the-following-pr). There Mac the most expensive part of the start was the translation 292  SPIRV-Cross shaders in `MtShader`: 256–412 ms CPU at each start. Compilation of `newLibrary` and PSO with a warm Metal system cache cost tens of milliseconds.
 
-## Что сделано
+## Work completed
 
-- **Кэш на диске** — `gapi/metal/mtshadercache.*` в Tempest. Один файл `<OPENGOTHIC_BASE_CACHE>/derived/msl/msl-<хеш>.bin` на набор опций переводчика. Устройство читает его при создании: 215 шейдеров, 2,16 МБ, 3–13 мс.
-- **Что хранится.** Текст MSL, `needs_buffer_size_buffer` и итоговая таблица привязок после слияния одинаковых: номер исходной привязки рефлексии, `mslBinding`, `mslBinding2`, `mslSize`. Остальные поля привязок (`layout`, класс, стадии, размеры, `spvId`) берутся из свежей рефлексии шейдера, как и раньше. Запись находят по двум 64-битным хешам SPIR-V с разными затравками и размеру SPIR-V.
-- **Ключ файла.**
-  - Версия переводчика: при конфигурации CMake считает SHA-256 всех исходников `thirdparty/spirv_cross/` и кода, который задаёт опции и читает привязки (`mtshader.cpp`, `shader.cpp`, `shaderreflection.*`). Правка любого из этих файлов перезапускает конфигурацию (`CMAKE_CONFIGURE_DEPENDS`) и даёт новое имя файла. Повышать версию вручную не нужно.
-  - Опции `CompilerMSL`, зависящие от устройства: платформа, версия MSL, `argument_buffers_tier`, `runtime_array_rich_descriptor`, `readwrite_texture_fences`, `r32ui`-выравнивание и номер его константы.
-  - Магия формата в заголовке.
-- **Версия переводчика неизвестна** (сборка без define `TEMPEST_MSL_TRANSLATOR`, то есть не через CMake Tempest) — кэш выключен, одна строка `msl cache: off (translator version unknown in this build)`.
-- **Отказ — тихий.** Нет файла, другая магия, размер, контрольная сумма тела, ключ или выход за границы записи — одна строка `msl cache: ignored <файл>: <причина>`, пустой кэш и живой перевод. Если запись не сходится с рефлексией шейдера (число привязок, номера), это промах.
-- **Запись.** Temp + rename вместе с кэшем пайплайнов: один раз через 20 с игры в фоне (`Device::savePipelineCache`) и при выходе. Пишется только при промахах. В файл идут только шейдеры этой сессии, поэтому он не растёт от правок шейдеров.
-- **Выключатели** (`game/main.cpp`):
-  - `OPENGOTHIC_MSL_CACHE=0` — без чтения и записи, независимо от `OPENGOTHIC_PIPELINE_CACHE`;
-  - `OPENGOTHIC_MSL_CACHE_CHECK=1` — на каждом попадании шейдер переводится заново, сравниваются текст MSL, флаг и **все** поля итоговых привязок. Любое различие — `msl cache: MISMATCH for shader "<имя>" (…)` в журнал и `abort()`; число сверенных пишется в строке `msl cache: saved|unchanged (…, verified=N)`.
-- **Зонд.** `convert` при попадании меряет поиск в кэше (хеш SPIR-V и копию записи). Новые строки `[loadprobe-shaders] compile_ms=` (весь фоновый поток `Shader compilation`) и `wait_ms=` (сколько вызов `Shaders::inst()` ждал этот поток) — только под `OPENGOTHIC_LOADPROBE=1`.
-- **`scripts/loadprobe.sh`.** Занятость Mac проверяется по `pgrep -x Gothic2Notr`, а не `-f`: прежняя проверка срабатывала на командные строки сессий агентов, где есть это слово ([открытый вопрос прошлого PR](pipeline-cache.md#открытые-вопросы)). `LOADPROBE_LA1_MAX` (по умолчанию 8) поднимает порог LA1 для прогонов, помеченных шумными.
+- **Cash on the disk** — `gapi/metal/mtshadercache.*` in Tempest. One `<OPENGOTHIC_BASE_CACHE>/derived/msl/msl-<хеш>.bin` file per set of translator options. The device reads it when creating: 215 shaders, 2,16 MB, 3–13 ms.
+- **What's stored.**  MSL, `needs_buffer_size_buffer` and the final binding table after the same merger: the number of the original reference reflection, `mslBinding`, `mslBinding2`, `mslSize`. The remaining binding fields (`layout`, class, stages, dimensions, `spvId`) are taken from fresh shader reflection, as before. Recording is found on two 64-bit hashes SPIR-V with different seed and size SPIR-V.
+- **Key to the file.**
+  - Translator version: In a CMake configuration, it counts the SHA-256 of all `thirdparty/spirv_cross/` source code and the code that sets options and reads anchors (`mtshader.cpp`, `shader.cpp`, `shaderreflection.*`). Editing any of these files restarts the configuration (`CMAKE_CONFIGURE_DEPENDS`) and gives a new file name. You do not need to manually upgrade the version.
+  - Options `CompilerMSL`, depending on the device: platform, version MSL, `argument_buffers_tier`, `runtime_array_rich_descriptor`, `readwrite_texture_fences`, `r32ui` alignment and its constant number.
+  - The magic of the format in the title.
+- **Translator's version unknown** (build without define `TEMPEST_MSL_TRANSLATOR`, i.e. not through CMake Tempest) - cache turned off, one line `msl cache: off (translator version unknown in this build)`.
+- **Refusal is quiet.** No file, other magic, size, checksum of the body, key or go beyond the boundaries of the record – one line of `msl cache: ignored <файл>: <причина>`, empty cache and live translation. If the record does not converge with the reflection of the shader (number of bindings, numbers), this is a mistake.
+- **Recording.** Temp + rename with the piplin cache: once via 20 from the game in the background (`Device::savePipelineCache`) and when exiting. It's only written when you miss. Only shaders of this session go into the file, so it doesn't grow from shader edits.
+- **Switches** (`game/main.cpp`):
+  - `OPENGOTHIC_MSL_CACHE=0` — without reading or writing, regardless of `OPENGOTHIC_PIPELINE_CACHE`;
+  - `OPENGOTHIC_MSL_CACHE_CHECK=1` — on each hit, the shader is translated anew, the text of MSL, flag and **everything** of the final binding fields are compared. Any difference between `msl cache: MISMATCH for shader "<имя>" (…)` and the journal `abort()`; number of entries is written in a row `msl cache: saved|unchanged (…, verified=N)`.
+- **probe.** `convert` when hit, measures the search in the cache (SPIR-V hash and a copy of the record). New `[loadprobe-shaders] compile_ms=` strings (all background `Shader compilation` stream) and `wait_ms=` strings (how much `Shaders::inst()` call this stream was waiting for) `OPENGOTHIC_LOADPROBE=1`.
+- **`scripts/loadprobe.sh`.**  Mac employment is checked by `pgrep -x Gothic2Notr`, not `-f`: the previous test was triggered by the command lines of the agent sessions where the word is used ([open-ended past PR](pipeline-cache.md#open-questions)). `LOADPROBE_LA1_MAX` (8) raises the LA1 threshold for runs marked with noisy.
 
-Vulkan кэш не трогает: на Linux define версии переводчика не задаётся, а `mtshadercache.cpp` компилируется пустым под `TEMPEST_BUILD_METAL`. Шейдеры, вид, сам перевод и его опции не менялись: код перевода перенесён в функцию `translate()` без изменений, добавлен только учёт номера исходной привязки при слиянии.
+Vulkan the cache does not touch: on Linux define, the translator version is not set, and `mtshadercache.cpp` is compiled empty under the code `TEMPEST_BUILD_METAL`. Shaders, view, translation itself and its options did not change: the translation code was transferred to the `translate()` function unchanged, only the reference number was added during the merger.
 
-## Выбор механизма
+## Selection of mechanism
 
-Выбран **(а), кэш на диске во время работы**.
+Selected **(a)cache on disk during operation**.
 
-- **(б), перевод при сборке, не подходит**, потому что набор опций не мал и не известен заранее:
-  - версия MSL зависит от версии macOS (сейчас 2.x–3.2 и новее);
-  - Tier2 и rich-дескрипторы зависят от семейства GPU;
-  - `r32ui`-выравнивание — от GPU, и только когда MSL < 3.1.
-- **Чего стоила бы сборка.** Пришлось бы:
-  - запускать SPIRV-Cross как хост-инструмент в графе сборки;
-  - встраивать по 2,2 МБ MSL на каждый вариант;
-  - всё равно держать живой перевод для несовпавших машин.
+- **(b), translation during assembly, not suitable**, because the set of options is not small and not known in advance:
+  - version MSL depending on the version macOS (now 2.x–3.2 newer);
+  - Tier2  rich descriptors are family dependent GPU;
+  - `r32ui`-the alignment is from GPU, and only when MSL < 3.1.
+- **What would it cost to assemble.** I would have to:
+  - run SPIRV-Cross as a host tool in the build graph;
+  - build on 2,2 MB MSL for each option;
+  - keep a live translation for the different machines.
   
-  На Mac разработчика совпал бы только его собственный вариант.
-- **Цена первого старта при (а)** — один живой перевод (cold ≈ off по замеру ниже) и запись 2,2 МБ в фоне за 2–238 мс. На первом старте у игрока системный кэш Metal тоже холодный. Тогда `newLibrary` стоит секунды, а не сотни миллисекунд (выброс off2 ниже), и перевод — малая часть этой цены.
+  The developer’s Mac would only match his own version.
+- **First start price at (a)** — one live translation (cold ≈ off by measurement below) and recording 2,2 MB in the background for 2–238 ms. At the first start, the player’s Metal system cache is also cold.  `newLibrary` then costs seconds, not hundreds of milliseconds (off2 emissions below), and translation is a small fraction of that price.
 
-## Mac: зонд off / cold / warm
+## Mac: off-probe / cold / warm
 
-Apple M1 Pro, Metal, `RelWithDebInfo`. `scripts/loadprobe.sh local orig:NEWWORLD:par` с `NO_BUILD=1`. Кэш пайплайнов и производные кэши мира — обычные, пользовательские.
+Apple M1 Pro, Metal, `RelWithDebInfo`. `scripts/loadprobe.sh local orig:NEWWORLD:par` with `NO_BUILD=1`. Piplin cache and derivative cache of the world - ordinary, custom.
 
-Условия:
+Conditions:
 - **off** — `OPENGOTHIC_MSL_CACHE=0`;
-- **cold** — каталог `derived/msl` удалён перед стартом;
-- **warm** — файл, записанный cold.
+- **cold** —  `derived/msl` directory removed before launch;
+- **warm** — file recorded cold.
 
-Порядок в повторе: off → cold → warm.
+Order in repetition: off → cold → warm.
 
-**Шумно.** Тихого окна (нет чужой игры и LA1 ≤ 8) за 40 минут ожидания не нашлось: LA1 на Mac держался в сотнях, однажды дошёл до 1000, в отдельные секунды падал до 0–6. По брифу прогоны шли при любом LA1 (`LOADPROBE_LA1_MAX=100000`), но строго по одной игре на Mac. Получилось n=5 на условие. Бинарь 1 — повторы 1–3; бинарь 2 — повторы 4–5, к нему добавлены только строки `[loadprobe-shaders]`. Данные — [`msl-cache-mac.csv`](msl-cache-mac.csv).
+**Noisy.** Quiet window (no other game and LA1 ≤ 8) for 40 minutes waiting was not found LA1 on Mac he was in the hundreds, and once he came to 1000In a few seconds, it fell to 0–6. The brief runs were held at any LA1 (`LOADPROBE_LA1_MAX=100000`), but strictly one game on the Mac. It worked n=5 conditionally.  1 binar - reruns 1–3;  2 binar – 4–5 repeats, only lines added to it `[loadprobe-shaders]`. Data — [`msl-cache-mac.csv`](msl-cache-mac.csv).
 
 | | Off | Cold | Warm |
 |---|---|---|---|
-| LA1 в `session_begin` | 676 [200–1024] | 776 [623–881] | 744 [657–994] |
-| **`convert`, мс (297 вызовов)** | 559 [393–1871] | 650 [372–1462] | **10,7 [8,3–20,6]** |
-| `library` (`newLibrary`), мс | 73 [66–183 989] | 134 [69–185] | 37 [20–266] |
-| Поток `Shader compilation`, мс (бинарь 2, n=2) | 496 / 417 | 492 / 1307 | 172 / 94 |
-| Загрузка ждала этот поток, мс (бинарь 2) | 0 / 0 | 0 / 0 | 0 / 0 |
-| `world_end`, с | 11,6 [6,1–189] | 11,2 [4,5–30,7] | 6,1 [4,5–34,4] |
-| `session_end`, с | 17,6 [10,9–200] | 18,9 [8,1–56,0] | 13,5 [7,1–46,3] |
-| Попадания / промахи кэша | — | 82 / 215 | 297 / 0 |
+| LA1 in `session_begin` | 676 [200–1024] | 776 [623–881] | 744 [657–994] |
+| **`convert`, ms (297 calls)** | 559 [393–1871] | 650 [372–1462] | **10,7 [8,3–20,6]** |
+| `library` (`newLibrary`), ms | 73 [66–183 989] | 134 [69–185] | 37 [20–266] |
+| Stream `Shader compilation`, ms (binary 2, n=2) | 496 / 417 | 492 / 1307 | 172 / 94 |
+| The download was waiting for this stream, (MS binary 2) | 0 / 0 | 0 / 0 | 0 / 0 |
+| `world_end`, with | 11,6 [6,1–189] | 11,2 [4,5–30,7] | 6,1 [4,5–34,4] |
+| `session_end`, with | 17,6 [10,9–200] | 18,9 [8,1–56,0] | 13,5 [7,1–46,3] |
+| Cache hits/misses | — | 82 / 215 | 297 / 0 |
 
-Медиана [мин–макс]. В «попаданиях» cold 82 — повторные создания тех же шейдеров в той же сессии; уникальных шейдеров 215.
+median [min-max]. "In" cold 82 hits, re-creating the same shaders in the same session; unique shaders 215.
 
-Что видно:
-- **`convert` снят почти полностью:** 559 → 10,7 мс по медиане, все пять warm 8–21 мс при LA1 650–1000. Без нагрузки, по прошлому отчёту, off стоил 256–412 мс.
-- **Критический путь.** В бинаре 2 вызов `Shaders::inst()` ни разу не ждал фоновый поток — ни в одном из шести прогонов (строки `wait_ms` нет). Поток заканчивается раньше, чем загрузке нужны шейдеры, даже под LA1 520–710. Значит, при тёплом системном кэше Metal **выигрыш по стене загрузки ≈ 0**: снимается 0,3–0,5 с CPU одного ядра, которое во время загрузки работает параллельно чтению мира. Load и `world_end` под такой нагрузкой шумят в разы сильнее этой разницы, поэтому числом по стене выигрыш здесь не показан.
-- **Когда перевод попадает в критический путь.** off2: `newLibrary` 184 с, `Shader compilation took: 171 seconds`, разрыв `world_read_total` → `physics_static` — 158 с, загрузка до `world_end` — 189 с. Системный кэш Metal не ответил, вероятно из-за давки в `MTLCompilerService` при LA1 1024. Так же выглядел прогон до серии: 156 с, LA1 161. Тогда поток шейдеров — весь критический путь, и перевод входит в него целиком: кэш снимает 0,4–1,9 с (весь `convert` под нагрузкой) из многих секунд или минут. Главная цена такого старта — `newLibrary`, его этот кэш не трогает.
-- **Цель шага 1 (загрузка Mac ≤ 4 с)** этим PR не достигается: при тёплом системном кэше перевод не на критическом пути. Лучший `world_end` в серии — 4,46 с (warm4) и 4,48 с (cold4) при LA1 620–660. Тихих прогонов для сравнения с базой нет.
+What do you see:
+- **`convert` almost completely:** 559 → 10,7 all five warm 8–21 ms at LA1 650–1000. No load, according to the previous report, off cost 256–412 ms.
+- **The Critical Path.** In the 2 binar, a `Shaders::inst()` call never waited for a background stream - in none of the six runs (there is no `wait_ms` string). The stream ends before the download needs shaders, even under the LA1 520–710. So, with a warm system cache Metal **gain load-wall ≈ 0**: 0,3–0,5 is removed from CPU of one core, which during boot runs parallel to reading the world. Load  `world_end` under such load noise is much stronger than this difference, so the number on the wall is not shown here.
+- **When translation gets into a critical path.** off2: `newLibrary` 184 s, `Shader compilation took: 171 seconds`, gap `world_read_total` → `physics_static` — 158 s loading to `world_end` — 189 s  Metal system cache did not respond, probably due to a stampede in `MTLCompilerService`  LA1 1024. This is what the series looks like: 156, LA1 161. Then the shader flow is the entire critical path, and the translation goes into it completely: the cache removes 0,4–1,9 s (all `convert` under load) of many seconds or minutes. The main price of such a start is `newLibrary`, it does not touch this cache.
+- **The goal of the 1 step (loading Mac ≤ 4 s)** this PR is not achieved: with a warm system cache, translation is not on a critical path. Best `world_end` in the series: 4,46 s (warm4) and 4,48 s (cold4) LA1 620–660. There are no quiet runs for comparison with the base.
 
-## Эквивалентность
+## Equivalence
 
-- **Полный старт NEWWORLD с `OPENGOTHIC_MSL_CACHE_CHECK=1`** (check1, LA1 906). Загружено 215 шейдеров, `unchanged (play, hits=297 misses=0, verified=297)`, `MISMATCH` — 0. На каждом из 297 попаданий текст MSL, флаг `buffer_size_buffer` и все поля итоговых привязок совпали побайтно с живым переводом.
-- **Стенд трёх точек с тем же флагом** (точки из раздела о пикселях). Файл стенда содержит 219 шейдеров: четыре добавил стенд. `verified=299`, расхождений нет.
-- **Сам механизм проверки.** В файле с исправленной контрольной суммой первая запись получила изменённый текст MSL (перевод строки → пробел). Старт с флагом дал `msl cache: MISMATCH for shader "main.vert" (msl differs, bindings same, buffer size buffer same)`, затем `SIGABRT` в `MtShader::MtShader` (crashlog в `game.log`). Стенд упал с «scenario did not finish», `loadprobe.sh` — с ненулевым кодом.
-- **Повреждение.** 8 байт в середине файла перезаписаны. Следующий старт: `msl cache: ignored …: checksum mismatch`, затем `empty, will write`, `saved 2160212 bytes … (play, shaders=215 …)`; игра прошла зонд, exit 0.
+- **Full start NEWWORLD with `OPENGOTHIC_MSL_CACHE_CHECK=1`** (check1, LA1 906). Downloaded 215 shaders, `unchanged (play, hits=297 misses=0, verified=297)`, `MISMATCH` — 0. On each of the 297 hits, the MSL text, the `buffer_size_buffer` flag and all final binding fields coincided byte with the live translation.
+- **Stand of three dots with the same flag** (pixel-point). The test bench file contains 219 shaders: four added test bench. `verified=299`, there's no discrepancy.
+- **The verification mechanism.** In the corrected checksum file, the first entry received the modified MSL (text line translation → space). Start with the flag gave `msl cache: MISMATCH for shader "main.vert" (msl differs, bindings same, buffer size buffer same)`, then `SIGABRT` in `MtShader::MtShader` (crashlog in Q `game.log`). The test bench fell with "scenario did not finish", `loadprobe.sh` - with non-zero code.
+- **Damage.** 8 byte in the middle of the file overwritten. Next start: `msl cache: ignored …: checksum mismatch`, then `empty, will write`, `saved 2160212 bytes … (play, shaders=215 …)`; play-off, exit 0.
 
-## Пиксели: кадр off и тёплый кэш
+## Pixels: frame off and warm cache
 
-Стенд — первые три точки `streaming-shots.bench` (`perf-market`, `perf-harbour`, `perf-forest`), тот же, что в [отчёте о кэше пайплайнов](pipeline-cache.md#пиксели-кадр-off-и-тёплый-кэш): `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh <стенд>`, 800×600. Прогоны: off1, warm1, off2, затем check1, warm2, off3, warm3 (LA1 на старте 370–770); позже тихая пара offq1, warmq1. Сравнение — RGBA через Pillow/NumPy, доля пикселей с |Δ| > 0 по любому каналу; все пары — [`msl-cache-pixels.csv`](msl-cache-pixels.csv).
+Stand - the first three points of `streaming-shots.bench` (`perf-market`, `perf-harbour`, `perf-forest`), the same as in the [piple-cache report](pipeline-cache.md#pixels-frame-off-and-warm-cache): `NO_BUILD=1 BENCH_HOST=local scripts/bench.sh <стенд>`, 800×600. Runs: off1, warm1, off2, then check1, warm2, off3, warm3 (LA1 at launch 370–770); late-couple offq1, warmq1. Comparison: RGBA via Pillow/NumPy, the proportion of pixels with |Δ| > 0 over any channel; pair — [`msl-cache-pixels.csv`](msl-cache-pixels.csv).
 
-| Точка | off ↔ warm (9 пар) | off ↔ off (3 пары) | warm ↔ warm (3 пары) |
+| Point | off   warm (9 pairs) | off   off (3 pairs) | warm ↔ warm (3 pair) |
 |---|---|---|---|
 | perf-market | 10,6–78,5 %, max 34–82 | 63,4–75,3 %, max 44–63 | 68,2–74,0 %, max 60–82 |
 | perf-harbour | 17,3–61,0 %, max 30–94 | 57,9–63,2 %, max 57–98 | 57,7–59,8 %, max 64–76 |
 | perf-forest | 37,4–71,1 %, max 81–103 | 33,4–71,5 %, max 98 | 28,6–46,1 %, max 90–103 |
 
-**Побайтного совпадения нет ни в одной паре, в том числе off ↔ off и warm ↔ warm.** Под нагрузкой стенд не детерминирован между запусками. Разница — слабый шум по всему кадру и сдвиг теней и бликов фонаря. Её распределение в парах off ↔ warm такое же, как в парах одного режима. В прошлом PR при LA1 6–11 пара off ↔ warm совпала побайтно, а off ↔ off — нет. Требование брифа о побайтно одинаковых кадрах в этом окне не выполнено. Довод за одинаковые пиксели — побайтное совпадение MSL и привязок на всех 299 шейдерах стенда: Metal получает тот же исходный текст, а значит строит те же библиотеки и PSO.
+**There's no coincidence in any pair including off   off and warm ↔ warm.** Under load, the test bench is not deterministic between launches. The difference is a slight noise throughout the frame and a shift in the shadows and glare of the lantern. Its distribution in pair off ↔ warm same as in pairs of the same mode. In the past PR with LA1 6–11 pair off warm it's a match, and off off - no. The requirement of the brief for byte identical frames in this window is not fulfilled. The argument for the same pixels is a byte coincidence of MSL and bindings on all 299 shaders of the test bench: Metal receives the same source text, which means that it builds the same libraries and sets the same values PSO.
 
-**Тихая пара.** После 70 минут ожидания пришло окно: offq1 при LA1 7,44 и warmq1 при LA1 8,00. Расхождение то же: perf-market 71,7 %, max 60; perf-harbour 60,1 %, max 78; perf-forest 50,7 %, max 131. На perf-market средний |Δ| — 1,3 уровня; больше 4 уровней отличаются 3,4 % пикселей, больше 8 — 0,33 %. Это шум в 1–2 уровня по всему кадру, а не отличие какого-то материала или прохода. Тихую пару off ↔ off снять не успели: окно закрылось.
+**Quiet couple.** After 70 the window came in for a minute offq1 with LA1 7,44 and warmq1 with LA1 8,00. The same divergence: perf-market 71,7 %, max 60; perf-harbour 60,1 %, max 78; perf-forest 50,7 %, max 131.  perf-market average |Δ| — 1,3 level;  4 levels differ from 3,4 % pixels, more 8 — 0,33 %. This is noise in 1–2 level throughout the frame, not the difference of any material or passage. Quiet couple off ↔ off I didn’t get it off: the window closed.
 
-**Почему стенд перестал совпадать: вероятно, TAA.** TAA по умолчанию (#852) влит после того, как снимались пары кэша пайплайнов. Смещение проекции по Холтону и накопленная история зависят от того, сколько кадров и с какими шагами прошло до `shot`, а это меняется от запуска к запуску. Проверка — одна точка (perf-market) с `OPENGOTHIC_TAA=0` (в журнале `render: taa = 0`), тихое окно: offt1 при LA1 6,53, warmt1 при LA1 6,25 (warmt1 — 219 шейдеров из кэша, 299 попаданий). Разница упала с 71,7 % пикселей до **17,3 %**, средний |Δ| — с 1,3 до 0,36 уровня, больше 4 уровней — 0,56 % пикселей (2 710), max 71. Побайтного совпадения и без TAA нет. Остаток не размазан по кадру, а сидит в отдельных местах: NPC у прилавка, листва дерева, угол тени фонаря и слабая рябь на мостовой. Это анимированное содержимое сцены, а не отличие материала или прохода. **Приёмка пикселей** поэтому держится на двух доводах: побайтном совпадении MSL и привязок на всех 299 шейдерах стенда и на том, что разброс off ↔ warm не больше разброса off ↔ off.
+**Why the test bench stopped matching: probably, TAA.** TAA by default (#852) injected after the piplein cache pairs have been filmed. The Holton projection shift and the accumulated history depend on how many frames and with what steps it took to `shot`, and this varies from launch to launch. Testing: one point (perf-market) with `OPENGOTHIC_TAA=0` (in `render: taa = 0`), quiet window: offt1 at LA1 6,53, warmt1 at LA1 6,25 (warmt1 — 219 shaders from the cache 299 hits). The difference dropped from 71,7 % pixels to **17,3 %**,  |Δ| - from 1,3 to 0,36 level  4 levels are higher than 0,56 % pixels (2 710), max 71. There is no coincidence without TAA. The remainder is not smeared on the frame, but sits in separate places: NPC at the counter, tree foliage, the angle of the lantern shadow and weak ripples on the pavement. It is the animated content of the scene, not the difference between the material or passage. **Receiving pixels** therefore, it is based on two arguments: the byte coincidence of MSL and bindings on all 299 shaders of the test bench and that the spread off, warm is not more than the spread off, off, off.
 
 ## e2e
 
-`SCENARIO=load_rewind NO_BUILD=1 scripts/e2e.sh` на Mac (LA1 ~540): **4 проверки, 0 провалов**, rc=0. В журнале игры: `msl cache: loaded … (219 shaders in 13 ms)`, `unchanged (play, hits=299 misses=0)`.
+`SCENARIO=load_rewind NO_BUILD=1 scripts/e2e.sh` on Mac (LA1 ~540): **4 check, 0 failures**, rc=0. In the game log: `msl cache: loaded … (219 shaders in 13 ms)`, `unchanged (play, hits=299 misses=0)`.
 
-## Проверки
+## Checks
 
-- Сборка Mac `Gothic2Notr` (`scripts/build-engine.sh`, 3 задания): полная, затем инкрементальная после строк зонда; без ошибок и новых предупреждений.
-- Сборка Linux на Ryzen через `gq` (`quick`, 12 потоков), копия дерева: первая версия — configure + build Gothic2Notr за 157 с; финальный код (со строками зонда в `shaders.cpp`) — 37 с с ccache. Без ошибок; define `TEMPEST_MSL_TRANSLATOR` в `build.ninja` отсутствует (кэш на Vulkan не попадает).
-- `python3 scripts/check.py run` — 86 passed, 124 subtests (выбран `scripts/tests/test_ryzen.py` по ссылке на `game/main.cpp`).
+-  Mac `Gothic2Notr` (`scripts/build-engine.sh`, 3) assembly: Complete, then incremental after probe lines; without errors and new warnings.
+- Build Linux on Ryzen via `gq` (`quick`, 12 streams) copy of the tree: first version - configure + build Gothic2Notr for 157 s; final code (with probe lines in `shaders.cpp`) — 37 with ccache. No mistakes; define `TEMPEST_MSL_TRANSLATOR`  `build.ninja` is not available (Vulkan cache is not available).
+- `python3 scripts/check.py run` — 86 passed, 124 subtests (selected `scripts/tests/test_ryzen.py` by reference to `game/main.cpp`).
 
-## Открытые вопросы
+## Open questions
 
-- **Пиксели побайтно.** Стенд трёх точек недетерминирован между запусками. Главная причина, вероятно, — TAA (#852): с `OPENGOTHIC_TAA=0` разница в паре упала с 71,7 до 17,3 % пикселей. Остаток — анимированные NPC, листва и тени. Чтобы вернуть стенду побайтную приёмку, нужны TAA off и заморозка анимаций и ветра на время `shot`; это отдельная задача.
-- **Тихие числа загрузки.** n=5 сняты при LA1 200–1024. Серию off/cold/warm при LA1 ≤ 8 стоит повторить, когда Mac освободится.
-- **Холодный системный кэш Metal** остаётся главной угрозой старта Mac: при промахе `newLibrary` загрузка ждёт поток шейдеров минуты (off2). Снять это может только перенос компиляции MSL → AIR из критического пути или из старта: прогрев, ленивое создание, `.metallib` при сборке через `xcrun metal`. Это отдельная задача.
-- **Рефлексия в базовом `Shader`** (`spirv_cross::Compiler` для привязок и входов вершин) по-прежнему разбирает SPIR-V на каждом старте и в `convert` не входит. Сколько она стоит, не мерили.
+- **Pixels by chance.** The three-point test bench is not deterministic between launches. The main reason, probably TAA (#852):  `OPENGOTHIC_TAA=0` pair difference drops from 71,7 to 17,3 % pixels. Remainder – animated NPC, foliage and shadows. To return the test bench by-byte reception, you need TAA off and freeze animations and wind for a while `shot`; it's a separate task.
+- **Quiet load numbers.** n=5 stripped LA1 200–1024.  off/cold/warm series at LA1 ≤ 8 should be repeated when Mac is released.
+- **Cold system cache Metal**  Mac is the main threat to start: when `newLibrary` misses, the loading is waiting for the flow of shaders of the minute (off2). This can only be removed by transferring the MSL → AIR compilation from the critical path or from the start: warming up, lazy creation, `.metallib` when assembled through the `xcrun metal`. It's a separate task.
+- **Reflection in the base `Shader`** (`spirv_cross::Compiler` for anchors and) vertices inputs, SPIR-V is still disassembled at each start and is not included in `convert`. How much it costs, not measured.

@@ -1,96 +1,96 @@
-# Знакомые дороги NPC
+# Familiar roads NPC
 
-2026-10-16. [Этап 4 навигации](../../../docs/navigation.md). Реализован `KnownRoads`, пока только для команд стенда. Граф взят из штатной `WayMatrix`, книга мест прочитана без изменений. Движение NPC, глаз, память, навигационная сетка и протокол моста не менялись.
+2026-10-16. [ 4 navigation phase](../../../docs/navigation.md). Implemented `KnownRoads`, so far only for the teams of the test bench. Graph taken from `WayMatrix`, the book of places read unchanged.  NPC movement, eye, memory, navigation grid and bridge protocol were unchanged.
 
-**Ларес строит путь через знакомый боковой проход: 136,85 м до цели. Чужак из тех же ворот проходит 142,42 м по знакомым улицам, затем остаётся 14,06 м «глазами».** Полная сеть даёт 113,94 м: даже местный не знает всех сокращений. После добавления городской таверны остаток у Лобарта падает **7,80 → 0 м**. Ryzen, 50 NPC: постройка знания **371/885 мкс**, один запрос **8,59/32,87 мкс**, медиана/p95.
+**Larez builds a path through the familiar side passage 136,85 m goal-point. A stranger from the same gate passes 142,42 m through familiar streets, then remains 14,06 m "with eyes".** The full network gives 113,94 m: even the local does not know all the abbreviations. After adding the city tavern, Lobart's remainder falls **7,80 → 0 m**. Ryzen, 50 NPC:  **371/885 µs** knowledge building, one **8,59/32,87 µs** request, median/p95.
 
-## Как устроено
+## Design
 
-[KnownRoads](../../../OpenGothic/common/game/knownroads.h) хранит общий неизменяемый граф и отдельные маски знакомых узлов и рёбер на NPC. [Реализация](../../../OpenGothic/common/game/knownroads.cpp) не обращается к миру, физике или сетке. Координаты и длины внутри — сантиметры, штатные длины рёбер сохранены.
+[KnownRoads](../../../OpenGothic/common/game/knownroads.h) stores a common immutable graph and separate masks of familiar nodes and ribs on NPC. [Implementation](../../../OpenGothic/common/game/knownroads.cpp) does not address the world, physics or grid. Coordinates and lengths inside - centimeters, regular rib lengths are preserved.
 
-- Все TA за сутки читаются существующим `Npc::forEachRoutine`, сортируются по времени; учитывается и переход от последней точки к первой. Свободная точка TA привязывается к ближайшему настоящему узлу сети. Между соседними TA запоминается кратчайший путь по штатному графу. Вокруг каждой TA запоминаются узлы на расстоянии до **40 м по сети** и рёбра между ними.
-- Большое ребро — оба конца имеют `kind=road|street` через `places.json: points[name] → places[index]`. Радиус **300 м по сети** считается от всей 40-метровой окрестности TA; добавляются только большие рёбра и их узлы. Расстояние радиуса может пройти через маленькое ребро, но само оно от этого знакомым не становится.
-- NPC без разрешённых TA текущего мира либо с явным `stranger` получает только большие дороги в радиусе **300 м от точки появления**, без окрестности TA и ежедневных маршрутов.
-- `add` для вейпоинта открывает его 40-метровую окрестность; для места — окрестности всех относящихся к нему узлов (при их отсутствии используется ближайший узел к якорю/центру). К прежнему знанию добавляется кратчайший соединитель **только по большим дорогам**, без ограничения первоначальными 300 м. Если такого соединителя нет, окрестность остаётся отдельным знакомым участком, команда возвращает `major_connection=false`.
+- All TA per day is read by existing `Npc::forEachRoutine`, sorted by time; the transition from the last point to the first point is also taken into account. The free point TA is tied to the nearest real node of the network. Between the neighboring TA remembers the shortest path on the staff graph. Every TA is marked with nodes up to **40 m net** and the edges between them.
+- Large rib – both ends have `kind=road|street` through `places.json: points[name] → places[index]`. The radius of **300 m net** is considered to be from the entire 40-meter neighborhood TA; only large ribs and their nodes are added. The radius distance can pass through a small edge, but it itself does not become familiar from this.
+- NPC without the current world's TA allowed or with an explicit `stranger` gets only large roads within a **300 m from the point of origin** radius, with no TA neighborhood and no daily routes.
+- `add` for vapoint opens its 40-meter neighborhood; for the place - the neighborhood of all related nodes in (their absence, the nearest node to the anchor / center is used). The shortest **only on the big roads** connector is added to the previous knowledge, without being limited to the original 300 m. If no such connector exists, the neighborhood remains a separate familiar site, the team returns the site `major_connection=false`.
 
-Поиск начинается в ближайшем **знакомом** узле. Dijkstra пропускает любое незнакомое ребро; среди достижимых знакомых узлов выбирается ближайший к цели по прямой. Ответ содержит узлы и рёбра, длину грубой части, смещение от заданного старта до первого узла, прямой остаток и единичное направление к цели. `goal_in_known` означает совпадение цели со знакомым узлом с допуском **1 см**; знакомый, но несвязный участок не становится достижимым. Если знания нет, весь прямой остаток отдаётся глазам.
+Search starts at the nearest **familiar** node. Dijkstra misses any unfamiliar rib; among the attainable familiar nodes is chosen closest to the goal in a straight line. The answer contains nodes and edges, the length of the rough part, the displacement from a predetermined start to the first node, the straight residue and the single direction to the target. `goal_in_known` means matching the target with a familiar node with a tolerance **1 cm**; familiar but disconnected area is not attainable. If there is no knowledge, the whole straight residue is given to the eyes.
 
-При запросе неизвестные координаты и топология не участвуют в выборе пути, остатка и флага. Полная сеть используется для приобретения знания; отдельный эталон полной сети вычисляет только стенд.
+When requested, unknown coordinates and topology are not involved in the choice of path, remnant and flag. A complete network is used to acquire knowledge; A separate standard of the full network calculates only the test bench.
 
-## Один старт, одна цель: местный и чужак
+## One start, one goal: local and stranger
 
-[Сценарий](acceptance.bench), NEWWORLD, сохранение первой главы, время 12:00, seed 7. Начало обоих **запросов** — `NW_CITY_ENTRANCE_MAIN`; цель — `NW_CITY_HABOUR_PUFF_02_01` в портовом квартале. Стенд передаёт одинаковые координаты, NPC не телепортируются и не идут этим маршрутом: проверяется именно грубый путь.
+[Scenario](acceptance.bench), NEWWORLD, preservation of the first chapter, time 12:00, seed 7. The beginning of both **request** — `NW_CITY_ENTRANCE_MAIN`; target `NW_CITY_HABOUR_PUFF_02_01` in the port quarter. The test bench transmits the same coordinates, NPC is not teleported and do not go this route: it is the rough path that is checked.
 
-Местный — **Ларес**, `VLK_449_LARES`, его обе TA находятся в `NW_CITY_HABOUR_02_B`. Чужак — `VLK_458_RUPERT`, явно помеченный `stranger` с появлением у главных ворот; его собственные TA при построении знания игнорируются.
+Local -- **Larez**, `VLK_449_LARES`both TA are `NW_CITY_HABOUR_02_B`. Alien - `VLK_458_RUPERT`, clearly labeled `stranger` with appearance at main gate; his own TA is ignored when building knowledge.
 
-| Знание | Рёбер в пути | Грубый путь, м | Дальше глазами, м | Цель в знакомом | Смещение старта, м |
+| Knowledge | Reber's on his way | Rough way, m | Looking further, m | Target in the familiar | Start shift, m |
 |---|---:|---:|---:|---|---:|
-| Полная сеть | 18 | **113,94** | 0 | да | 0 |
-| Ларес | 19 | **136,85** | **0** | да | 0 |
-| Чужак | 22 | **142,42** | **14,0554** | нет | 0 |
+| Full network | 18 | **113,94** | 0 | yes | 0 |
+| Larez | 19 | **136,85** | **0** | yes | 0 |
+| Stranger | 22 | **142,42** | **14,0554** | no | 0 |
 
-Ларес заканчивает маршрут через `NW_CITY_HABOUR_POOR_AREA_01 → NW_CITY_HABOUR_PUFF_03 → NW_CITY_HABOUR_PUFF_02_01`. Последние **два ребра не большие**: он знает этот боковой проход по окрестности своего распорядка. Чужак уходит по улице вдоль гавани и заканчивает в **`HAFEN`**. Его остаток — **14,0554 м**, направление XYZ **`[-0,590526; -0,000445; -0,807018]`**. Все его 22 ребра — большие.
+Larez completes the route through `NW_CITY_HABOUR_POOR_AREA_01 → NW_CITY_HABOUR_PUFF_03 → NW_CITY_HABOUR_PUFF_02_01`. The latest **two ribs small**: He knows this side passage around his routine. The stranger walks down the street along the harbor and ends up in **`HAFEN`**. Its remainder is **14,0554 m**, direction XYZ **`[-0,590526; -0,000445; -0,807018]`**. All his 22 ribs are big.
 
-Важная особенность исходной книги: **`CITY_HABOUR_POOR` целиком имеет вид `street`**, поэтому и чужак знает многие портовые переулки. Различие здесь дают настоящий боковой проход и окрестность Лареса; специальной фильтрации по названию переулков нет. Более короткий маршрут полной сети также не подмешивается в знание местного.
+An important feature of the original book: **`CITY_HABOUR_POOR` whole-face `street`**, so the stranger knows many port lanes. The difference here is given by a real side passage and the surroundings of Lares; no special filtering by the name of the lanes. A shorter route to the full network also doesn't mix with local knowledge.
 
-## Сколько знает каждый
+## How much does anyone know
 
-Всего в `WayMatrix` **2 959 узлов, 3 402 уникальных ненаправленных ребра**. Свободные точки не включены, изолированные штатные узлы входят в знаменатель. Больших рёбер **1 035 (30,42%)**. Доли ниже — от всей сети, до каких-либо добавлений.
+Totally `WayMatrix` **2 959  3 402 unique undirected edges**. Free points are not included, isolated staff nodes are included in the denominator. Big ribs **1 035 (30,42%)**. Shares are lower – from the entire network, to any additions.
 
-| NPC | Узлов | Доля узлов | Рёбер | Доля рёбер |
+| NPC | Node | Percentage of nodes | rueber | Rib fraction |
 |---|---:|---:|---:|---:|
-| Лобарт, `BAU_950_LOBART` | 455 | 15,38% | 549 | 16,14% |
-| Малет, `BAU_954_MALETH` | 428 | 14,46% | 517 | 15,20% |
-| Стражник главных ворот, `MIL_309_STADTWACHE` | 495 | 16,73% | 587 | 17,25% |
-| Торговец рынка Йора, `VLK_408_JORA` | 593 | 20,04% | 691 | 20,31% |
-| Ксардас, `NONE_100_XARDAS` | 47 | 1,59% | 47 | 1,38% |
-| Ларес | 502 | 16,97% | 606 | 17,81% |
-| Чужак у ворот | 471 | 15,92% | 563 | 16,55% |
+| Lobart, `BAU_950_LOBART` | 455 | 15,38% | 549 | 16,14% |
+| mallet, `BAU_954_MALETH` | 428 | 14,46% | 517 | 15,20% |
+| Guard of the main gate, `MIL_309_STADTWACHE` | 495 | 16,73% | 587 | 17,25% |
+| Yora's market merchant, `VLK_408_JORA` | 593 | 20,04% | 691 | 20,31% |
+| Xardas, `NONE_100_XARDAS` | 47 | 1,59% | 47 | 1,38% |
+| Larez | 502 | 16,97% | 606 | 17,81% |
+| Stranger at the gate | 471 | 15,92% | 563 | 16,55% |
 
-Стражник имеет две TA в `NW_CITY_ENTRANCE_GUARD_01`; Йора — постель гостиницы, торговую точку и пивную площадь; Ксардас — две TA в `NW_XARDAS_TOWER_IN1_28`. Полные имена и времена TA сохранены в снимках.
+The guard has two TA in `NW_CITY_ENTRANCE_GUARD_01`; Yora – hotel bed, retail outlet and beer area; Xardas TA in `NW_XARDAS_TOWER_IN1_28`. Full names and times of TA are saved in the images.
 
-## Добавленное место и честность пути
+## Added space and honesty of the way
 
-Лобарту передано **`CITY_HABOUR_TAVERN01`**. Старт обоих запросов — `NW_FARM1_LOBART`, цель места — `NW_CITY_HABOUR_TAVERN01_01`. До добавления узел цели ему неизвестен; после добавления появился полный знакомый путь.
+Lobart's been handed over **`CITY_HABOUR_TAVERN01`**. Start of both queries – `NW_FARM1_LOBART`, the purpose of the place — `NW_CITY_HABOUR_TAVERN01_01`. Before adding the target node, he is unknown; after the addition, a complete familiar path appeared.
 
-| Лобарт | Знакомых узлов / рёбер | Грубый путь, м | Остаток, м | Конечная точка |
+| Lobart | Familiar knots/ribs | Rough way, m | Remainder, m | Endpoint |
 |---|---:|---:|---:|---|
-| До | 455 / 549 | 291,86 | **7,7967** | `NW_CITY_PATH_HABOUR_12` |
-| После `roads add` | 492 / 598 | 276,03 | **0** | `NW_CITY_HABOUR_TAVERN01_01` |
-| Полная сеть | 2 959 / 3 402 | 236,85 | 0 | та же цель |
+| Do | 455 / 549 | 291,86 | **7,7967** | `NW_CITY_PATH_HABOUR_12` |
+| After `roads add` | 492 / 598 | 276,03 | **0** | `NW_CITY_HABOUR_TAVERN01_01` |
+| Full network | 2 959 / 3 402 | 236,85 | 0 | same-goal |
 
-Добавлено **37 узлов и 49 рёбер**, `major_connection=true`. Прежнее знание полностью сохранено.
+Added **37 nodes and 49 ribs**, `major_connection=true`. The previous knowledge is fully preserved.
 
-В четырёх записанных путях независимо сопоставлены **все 127 прохождений рёбер** с маской знания соответствующего снимка: **0 незнакомых рёбер**. Дополнительно проверены соседство каждой пары узлов, сумма длин и кратчайший путь в знакомом подграфе. Для местного и чужака отдельный обход подтвердил, что конечная точка имеет минимальный прямой остаток среди всех достижимых знакомых узлов. [Проверка и отрисовка](render.py), [исходные пути](raw/roads-paths.jsonl), [маски знания](raw/roads-snapshots.jsonl).
+In four recorded paths, **all 127 rib-passing** is independently matched to the mask of knowledge of the corresponding image: **0 rib-streak**. Additionally checked the neighborhood of each pair of nodes, the sum of lengths and the shortest path in the familiar subgraph. For the local and the outsider, a separate round confirmed that the endpoint has a minimum straight residue among all achievable familiar nodes. [Verification and drawing](render.py), [starting-way](raw/roads-paths.jsonl), [knowledge-mask](raw/roads-snapshots.jsonl).
 
-## Карты сверху
+## Maps from above
 
-Серым показана вся штатная сеть, голубым — знакомое Ларесу, оранжевым — чужаку. Толстая линия — грубый путь, чёрный пунктир — эталон полной сети; красный пунктир — остаток глазами. Круг — одинаковый старт, звезда — одинаковая цель. Оси — мировые X/Z в метрах, этажи накладываются в проекции.
+Gray shows the entire staff network, blue - familiar to Larez, orange - a stranger. The thick line is the rough path, the black dotted line is the standard of a complete network; red dotted - the remainder of the eyes. A circle is the same start, a star is the same goal. Axes - world X/Z in meters, floors are superimposed in projections.
 
-![Знание на фоне всего мира](world.png)
+![Knowledge in the world](world.png)
 
-![Город и два маршрута](city.png)
+![City and two routes](city.png)
 
-## Цена и проверки
+## Price and checks
 
-Ryzen 9 3950X, **16 ядер / 32 потока**, GCC **15.2.0**, RelWithDebInfo, `gothic-body-runner --mode lockstep`, без окна и графического устройства. Все сборки и прогоны выполнены под общим `body-simulation.lock`, отдельными пачками; файлы только в `~/gothic-ai/nav-roads/`.
+Ryzen 9 3950X, **16 cores/ 32 flow**, GCC **15.2.0**, RelWithDebInfo, `gothic-body-runner --mode lockstep`, windowless and graphical. All assemblies and runs are made under a common `body-simulation.lock`, separate packs; file-only `~/gothic-ai/nav-roads/`.
 
-Взяты **50 разных NPC с TA**, первые по имени экземпляра, **20 повторов**, итого **1 000 построений знания и 1 000 запросов** к одной портовой цели. Исходные позиции NPC различаются. Таймер постройки включает выделение масок и поиск маршрутов распорядка, окрестностей и дорог; чтение TA и привязка их имён к графу подготовлены заранее. Копирование общей `WayMatrix`, чтение книги, эталон полной сети и запись JSON исключены из таймеров. [Каждый замер](raw/roads-timing.jsonl).
+Taken **50 different NPC with TA**, first by name instance, **20 repetition**, total **1 000 knowledge and 1 000 Query** to one port target.  NPC 's starting positions differ. The timer of the building includes the allocation of masks and the search for routes of routine, surroundings and roads; reading TA and binding their names to a graph prepared in advance. Copying general `WayMatrix`, reading a book, full network benchmark, and writing JSON are excluded from timers. [Every measurement](raw/roads-timing.jsonl).
 
-| Операция на NPC | Медиана, мкс | p95, мкс | Среднее, мкс |
+| Operation on NPC | Median, Mx | p95, µs | Medium, mx |
 |---|---:|---:|---:|
-| Построить знание | **371,28** | **885,42** | 403,94 |
-| Один запрос пути | **8,586** | **32,872** | 11,386 |
+| Building knowledge | **371,28** | **885,42** | 403,94 |
+| One request for a way | **8,586** | **32,872** | 11,386 |
 
-По средним: построить знание для всех 50 — **20,20 мс**, один запрос на каждого — **0,569 мс**. Это цена этого набора распорядков и цели, без движения, глаза и памяти. На Mac замер не запускался: для цены достаточно Ryzen.
+By Average: Building Knowledge for All 50 — **20,20 ms**one request for each — **0,569 ms**. It is the price of this set of routines and goals, without movement, eye, or memory.  Mac was not started: for the price is enough Ryzen.
 
-Отдельная цель **`check-navigation-roads`** собирает только модуль и [искусственный граф](../../../OpenGothic/tests/navigation_roads_contract.cpp), без движка и игровых ассетов. [Контракт прошёл](raw/contract.txt): границы 40/300 м по сети, короткий по прямой дальний обход, суточный цикл, явный и автоматический чужак, добавление места и дальнего соединителя, незнакомый разрыв между большими дорогами, несвязный знакомый остров, пустой граф, **16 одинаковых перестроений**. Замена неизвестных координат и рёбер на очень выгодные сокращения не меняет ответ запроса.
+A separate goal **`check-navigation-roads`** assembles only module and [graph](../../../OpenGothic/tests/navigation_roads_contract.cpp), without the engine and game assets. [Contract passed](raw/contract.txt): boundary 40/300 m over the network, short in a straight long-distance bypass, daily cycle, explicit and automatic stranger, adding space and long-distance connector, unfamiliar gap between large roads, disconnected familiar island, empty graph, **16 similarly**. Replacing unknown coordinates and edges with very profitable abbreviations does not change the response of the query.
 
-Сборки **`Gothic2Notr` и `gothic-body-runner` на Ryzen прошли**. Финальная компиляция **`Gothic2Notr` на Mac прошла** (RelWithDebInfo, два задания сборки, игра не запускалась). Полный pytest и e2e не запускались: серверный Python и общий протокол не менялись.
+Assemblies **`Gothic2Notr`  `gothic-body-runner` 's on the Ryzen have passed**. Final compilation of **`Gothic2Notr`  Mac passed through** (RelWithDebInfo, two build tasks, game not running).  pytest and e2e did not run: server Python and the common protocol did not change.
 
-## Команды и повторение
+## Commands and repetition
 
-[Команды стенда](../../../OpenGothic/common/game/knownroadsbench.cpp):
+[Stand teams](../../../OpenGothic/common/game/knownroadsbench.cpp):
 
 ```text
 roads load <absolute_places.json>
@@ -103,18 +103,18 @@ roads actors [instance-substring]
 roads bench 50 <goal> [repeats]
 ```
 
-`on` перестраивает знание из TA, `stranger` — без них; добавления живут до следующего перестроения/загрузки мира. Необязательные старт и появление задают координаты расчёта и не двигают NPC. После загрузки другого мира нужно снова `roads load`. Граф записывается один раз в `roads-graph.json`, остальные данные — JSONL.
+`on` reconstructing knowledge from TA, `stranger` – without them; additions live until the next rebuilding/loading of the world. Optional start and appearance set the coordinates of the calculation and do not move NPC. After downloading another world, you need to re-load it again `roads load`. The graph is written once in `roads-graph.json`, the rest of the data is — JSONL.
 
-На Ryzen разместить этот checkout в `~/gothic-ai/nav-roads/source/`, копию книги — в `~/gothic-ai/nav-roads/places.json`, сохранение — `save_slot_1.sav` рядом с ней; общие ассеты читаются из `~/gothic-ai/game/`. Из checkout:
+On Ryzen, place this checkout in `~/gothic-ai/nav-roads/source/`, copy the book in `~/gothic-ai/nav-roads/places.json`, save `save_slot_1.sav` next to it; general assets are read from `~/gothic-ai/game/`. Isa checkout:
 
 ```bash
 bash reports/navigation/2026-10-16-roads/run.sh build
-# При коде 124 повторить: 90-секундная пачка освобождает общий замок.
+# When 124 code repeat: 90-second pack releases the common lock.
 OUT="$HOME/gothic-ai/nav-roads/runs/repeat" \
   bash reports/navigation/2026-10-16-roads/run.sh run \
   "$PWD/reports/navigation/2026-10-16-roads/acceptance.bench"
 ```
 
-Выводы и входы абсолютные; `OUT` должен быть новым. `TASK`, `BUILD`, `SAVE`, `PLACES`, `GOTHIC_DIR` можно переопределить. Для финальной компиляции на Mac: `BUILD="$PWD/OpenGothic/build" bash reports/navigation/2026-10-16-roads/run.sh build`.
+Conclusions and inputs absolute; `OUT` must be new. `TASK`, `BUILD`, `SAVE`, `PLACES`, `GOTHIC_DIR` can be redefine. For the final compilation on Mac: `BUILD="$PWD/OpenGothic/build" bash reports/navigation/2026-10-16-roads/run.sh build`.
 
-Скопировать `roads-*` из вывода в `raw/`, затем `uv run --no-project --with matplotlib python reports/navigation/2026-10-16-roads/render.py reports/navigation/2026-10-16-roads/raw`. Исходные данные вместе с выводом контракта занимают **457 783 байта**, меньше 1 МБ; [сводные числа](summary.json) и PNG воспроизводятся из них.
+Copy `roads-*` from output to `raw/`, then `uv run --no-project --with matplotlib python reports/navigation/2026-10-16-roads/render.py reports/navigation/2026-10-16-roads/raw`. The initial data together with the contract withdrawal are **457 783 byte**, less than 1 MB; [summaries](summary.json) and PNG is reproduced from them.

@@ -1,231 +1,231 @@
-# Врезание на бегу: исследование шага 2
+# Cracking on the run: a step study 2
 
-2026-11-15. Заметка к шагу 2 [плана «Физический персонаж»](../../../docs/physical-character-plan.md): тело, которое на бегу встретило стену, мебель или другого человека, отвечает на удар. Здесь — эталон с числами, чужие решения, что умеет движок, способ сделать и способ приёмки. Код движка не менялся.
+2026-11-15.  2 [plan "Physical character"](../../../docs/physical-character-plan.md) step note: A body that runs into a wall, furniture or other person responds to a bump. Here is a standard with numbers, other people's decisions, what the engine can do, how to do and how to accept. The engine code hasn't changed.
 
-## Коротко
+## Summary
 
-- **Цель:** бегущий, которого остановило препятствие, отвечает верхом тела в тот же кадр. Сила ответа растёт со скоростью, шаг ответа не даёт. Управление не меняется.
-- **Как сейчас** (снято и измерено): корень останавливается за один-два кадра, а цикл бега играет дальше, пока нажата клавиша, — герой бежит на месте лицом в стену. Единственный ответ тела — наклон назад на 2,5–4° через 130–270 мс: общий наклон от торможения принимает стену за обычную остановку.
-- **Находка 1: у героя нет тела на моторах.** Живой каркас строится только людям рядом с героем. Реакция цепочки `queueHit`, которую называл план, герою недоступна. Ответ героя — процедурный наклон корпуса и головы, как у `Flinch`; у людей рядом к нему добавляется цепочка на моторах, как при ударе клинка.
-- **Находка 2: слушатель контактов — не то место.** Он видит только подвижные предметы. Стены мира он пропускает, а столкновения людей считает старый эллипсоид, а не Jolt. Сигнал надо брать из итога хода контроллера.
-- **Находка 3: судить надо по потерянной скорости.** Готовый признак стены `steepContact` не видит подвижную мебель. Точка контакта не говорит, на какой высоте удар: у вертикальной стены она лежит в 8 см от стоп. Надёжный сигнал — ход потерял скорость вперёд и есть контакт, который это объясняет.
-- **Ложные срабатывания:** на 15 кадрах подъёма по ступеням, в двери и в таверне сигнал не сработал ни разу. Выборка мала, стенд шага проверит её отдельно.
-- **Приёмка:** клипы «было | стало» глазом пользователя; числа стенда — ограничители.
+- **Goal:** the running man who was stopped by an obstacle responds with his body on the same frame. The power of the answer increases with speed, the step of the answer does not give. Management doesn't change.
+- **Like now** (filmed and measured:)the root stops in one or two frames, and the running cycle plays on while the key is pressed - the hero runs in place facing the wall. The body's only response is to tilt back to 2,5–4° through 130–270 ms: the overall tilt from braking takes the wall for a normal stop.
+- ** 1: Hero doesn't have a body on motors.** The living frame is built only by people next to the hero. The reaction of the `queueHit` chain, which the plan called, is not available to the hero. The hero’s answer is a procedural tilt of the body and head, as in the case of `Flinch`; and people next to him are adding a chain on the motors, like a blade.
+- ** 2 Finding: Contact Listener Is The Wrong Place.** He sees only moving objects. He misses the walls of the world, and the clash of people is considered an old ellipsoid, not an old one Jolt. The signal must be taken from the result of the controller's move.
+- ** 3: We should judge by the lost speed.** Ready-made `steepContact` wall sign doesn't see moving furniture. The point of contact does not tell you at what height the impact is: at the vertical wall it lies in 8 cm from the stops. Reliable signal - the move has lost forward speed and there is a contact that explains it.
+- **False positives:** on 15 frames of climbing stairs, in the door and in the tavern, the signal did not work once. The sample is small, the step test bench will check it separately.
+- **Acceptance:** videos of "Was | Became" by the User’s Eye; number of the test bench - limiters.
 
-## Как это выглядит на деле
+## How this works in practice
 
-Опытов, где добровольцы с разбега врезаются в стену, я не нашёл: таких не ставят. Эталон собран из физики остановки, соседних опытов и нашего замера скоростей.
+I have not found experiments where volunteers from a run into a wall: such are not put. The standard is collected from the physics of stopping, neighboring experiments and our measurement of speeds.
 
-**Скорости героя** (запрошенная скорость хода, 2 011 кадров бега и 267 кадров шага):
+**Hero speeds** (requested speed, 2 011 of running frames and 267 of step frames):
 
-| Ход | Медиана | 5–95 % | Максимум |
+| Hod | median | 5–95 % | Maximum |
 |---|---|---|---|
-| бег (`S_RUNL`) | 332 см/с | 263–435 | 440 |
-| шаг (`S_WALKL`) | 140 см/с | 111–188 | 196 |
+| run (`S_RUNL`) | 332 sm | 263–435 | 440 |
+| step (`S_WALKL`) | 140 sm | 111–188 | 196 |
 
-Скорость бега качается внутри цикла шага почти вдвое. Поэтому мгновенное значение для оценки удара не годится, нужно среднее за последние 0,3 с.
+Running speed swings inside a step cycle almost twice. Therefore, the instantaneous value for the assessment of the impact is not suitable, you need an average for the last 0,3 s
 
-**Физика остановки.** Тело массой 75 кг останавливает сжатие мягких тканей плеча и груди, 5–10 см:
+**Physics of stopping.**  75 kg body stops the soft tissues of the shoulder and chest, 5–10 cm:
 
-| Скорость | Время остановки | Замедление | То же, что упасть плашмя с высоты |
+| Speed | Time to stop | Slowdown | Like falling flat from a height |
 |---|---|---|---|
-| шаг, 1,4 м/с | 70–140 мс | 1–2 g | 10 см |
-| бег, 3,3 м/с | 30–60 мс | 6–11 g | 56 см |
-| бег, 4,4 м/с | 23–45 мс | 10–20 g | 99 см |
+| step, 1,4 m/s | 70–140 ms | 1–2 g | 10 cm |
+| run, 3,3 m/s | 30–60 ms | 6–11 g | 56 cm |
+| run, 4,4 m/s | 23–45 ms | 10–20 g | 99 cm |
 
-Вывод из таблицы: шаг в стену — это лёгкий толчок, на него тело почти не отвечает. Бег в стену — удар силой с падение с полуметра-метра. Человек так не делает: он видит стену и выставляет руки. Руки — это шаг 3 плана. Шаг 2 показывает то, что остаётся без рук: корпус и голову.
+The conclusion from the table: step into the wall is a slight push, the body almost does not respond to it. Running into the wall - a force blow with a fall from half a meter-meter. A man does not do this: he sees the wall and puts his hands out. Hands are a step of the 3 plan.  2 steps show what is left without arms: body and head.
 
-**Что делает тело.** Ноги и таз остановлены, верх тела ещё движется:
+**What does the body do.** Feet and pelvis stopped, the top of the body still moving:
 
-- **Стена или человек, удар на уровне груди.** Грудь и ведущее плечо принимают удар и отскакивают назад. Голова по инерции кивает вперёд, потом возвращается.
-- **Препятствие по пояс (стол, ограда).** Таз остановлен, корпус складывается вперёд над препятствием. Отскока назад нет.
-- **Другой человек.** Отвечают оба: стоящего толкает по ходу бегущего.
+- **Wall or man, chest level blow.** The chest and driving shoulder take the kick and bounce back. The head nods forward by inertia, then comes back.
+- **Belt obstruction (table, fence).** The pelvis is stopped, the body folds forward over the obstacle. No bounce back.
+- **Another man.** They both say, The one who is standing is pushing the one who runs.
 
-**Что замечает зритель** ([Hoyet, McDonnell, O'Sullivan, 2012](https://history.siggraph.org/?p=110569), опыты с толчками по записям движений):
+**What the viewer notices** ([Hoyet, McDonnell, O'Sullivan, 2012](https://history.siggraph.org/?p=110569), push-test motion-record):
 
-| Ошибка | Что нашли |
+| Mistake | What did they find |
 |---|---|
-| Реакция раньше или позже толчка больше чем на 150 мс | принимают меньше чем в половине случаев; ранняя и поздняя заметны одинаково |
-| Сила реакции не та | замечают; слишком сильная реакция принимается лучше слишком слабой |
-| Направление реакции не то | принимают хуже; лучше принимают движение от толкающего |
-| Уровни силы | зрители различают пять уровней, даже когда виден один человек |
+| Reaction sooner or later push more than 150 ms | take less than half of the time; early and late are equally visible |
+| The power of reaction is wrong | notice; too strong a reaction is better than too weak |
+| The direction of the reaction is wrong | worse; it is better to take the movement from the pusher |
+| Levels of strength | the audience can distinguish five levels, even when one person is seen |
 
-Отсюда три требования: ответ начинается в кадр контакта, идёт от препятствия и скорее сильнее, чем слабее.
+Hence, three requirements: the answer begins in the frame of the contact, comes from the obstacle and is stronger than weaker.
 
-**Соседние опыты.** Мышцы рук включаются за 98–119 мс до касания при падении вперёд ([источник](https://www.aminer.org/pub/640474f690e50fcafdc09c70/the-timing-and-amplitude-of-the-muscular-activity-of-the-arms-preceding)). Это число из шага 1; оно подтверждает, что защита руками требует времени и относится к шагу 3. В работе о неожиданном толчке бегуна сказано, что удар без подготовки мышц опаснее удара с подготовкой; саму статью открыть не удалось, это по сводке поиска ([PubMed 37163968](https://pubmed.ncbi.nlm.nih.gov/37163968/)).
+**Neighborhood experiences.** The muscles of the hands are turned on for 98–119 ms before touching when falling forward ([source](https://www.aminer.org/pub/640474f690e50fcafdc09c70/the-timing-and-amplitude-of-the-muscular-activity-of-the-arms-preceding)). It's a number from a step 1; it confirms that hand protection takes time and is a step 3. In the work on the unexpected push of the runner, it is said that a blow without muscle preparation is more dangerous than a strike with preparation; I couldn’t open the article, it’s based on the search summary ([PubMed 37163968](https://pubmed.ncbi.nlm.nih.gov/37163968/)).
 
-## Как это решают другие
+## How other projects solve this
 
-Готового рецепта «врезания» поиск не дал. Нашлись ловушки и отдельные решения.
+Ready recipe for "cutting" search did not give. There were traps and individual solutions.
 
-- **Скорость в момент события уже нулевая** ([форум Unreal](https://forums.unrealengine.com/t/avoid-instant-animation-stop-when-character-is-stopped-by-a-wall/351596)). Движок обнуляет скорость при ударе, и реакция считается от нуля. Решение — помнить скорость до контакта.
-- **Событие контакта сыплется каждый кадр** ([форум Unreal](https://forums.unrealengine.com/t/npc-bump-reaction-without-physics-push-off-or-event-spam/2682419)). Пока тела касаются, реакция перезапускается и дёргается. Решение — признак «реакция идёт», новые события до её конца не принимаются.
-- **Разрешение пересечений толкает тела** (там же). Капсулы, которые вошли друг в друга, движок раздвигает в непредсказуемую сторону, иногда вверх. Реакция не должна двигать корень.
-- **GTA IV, Euphoria.** Пешеход, которого задели, поворачивает к задевшему голову и верх корпуса и старается устоять ([wiki](https://grandtheftwiki.com/Euphoria)).
-- **Assassin's Creed.** Потеря равновесия от толчка полностью анимирована, рэгдолл включается в последний момент ([слайды](https://www.slideshare.net/slideshow/assassins-creed-i/253244281)). То есть и в игре о толпе толчок — это анимация, а не физика.
-- **Uncharted 4.** Доклад Naughty Dog о физической анимации ([GDC 2017](https://gdcvault.com/play/1024087/Physics-Animation-in-Uncharted-4)) заявляет цель «физика ведётся анимацией, искажения минимальны, художник управляет почти всем». Содержание доклада мне недоступно, беру только цель.
+- **The speed at the moment of the event is already zero** ([forum Unreal](https://forums.unrealengine.com/t/avoid-instant-animation-stop-when-character-is-stopped-by-a-wall/351596)). The engine zeroes the speed on impact, and the reaction is counted from zero. The solution is to remember the speed before contact.
+- **Contact event will be poured out every frame** ([forum Unreal](https://forums.unrealengine.com/t/npc-bump-reaction-without-physics-push-off-or-event-spam/2682419)). While the bodies touch, the reaction restarts and twitches. Decision is a sign of "reaction is coming", new events are not taken until its end.
+- **Allowing crossings pushes bodies** (there). Capsules that have entered each other, the engine pushes in an unpredictable direction, sometimes upwards. The reaction must not move the root.
+- **GTA IV, Euphoria.** The pedestrian, who was hit, turns to the head and top of the body and tries to resist ([wiki](https://grandtheftwiki.com/Euphoria)).
+- **Assassin's Creed.** Loss of balance from thrust is fully animated, ragdoll is turned on at the last minute ([slides](https://www.slideshare.net/slideshow/assassins-creed-i/253244281)). So in a crowd game, the push is animation, not physics.
+- **Uncharted 4.**  Naughty Dog report on physical animation ([GDC 2017](https://gdcvault.com/play/1024087/Physics-Animation-in-Uncharted-4)) states the goal "of physics is animation-driven, distortion is minimal, artist controls almost everything". The content of the report is not available to me, I take only the purpose.
 
-Игры, где врезание отнимает управление (герой отлетает от стены и падает), я помню, но первоисточников не нашёл и на них не опираюсь. План такой вариант уже исключил.
+Games where the cut takes control (the hero flies away from the wall and falls), I remember, but I did not find the primary sources and do not rely on them. This plan has already ruled out this option.
 
-## Что умеет движок
+## Engine capabilities
 
-По коду на `main` от 2026-11-15.
+Coded in `main` from 2026-11-15.
 
-**Откуда брать сигнал.**
+**Where to get the signal.**
 
-- Ход героя и людей рядом считает `DynamicWorld::NpcItem::moveVirtual` ([dynamicworld_npc.cpp:193](../../../OpenGothic/common/physics/dynamicworld_npc.cpp)), вызывает его `MoveAlgo::tickCharacterVirtual` ([movealgo.cpp:739](../../../OpenGothic/common/game/movealgo.cpp)). Итог хода уже несёт запрошенный и принятый сдвиг, признак «упёрся», нормаль крутого контакта и человека, в которого упёрлись.
-- Для героя признак «упёрся» не используется вовсе: все ветки стоят под `!npc.isPlayer()`.
-- Слушатель контактов `onContact` ([collisionworld_character.cpp:333](../../../OpenGothic/common/physics/collisionworld_character.cpp)) работает только с подвижными телами и считает им импульс толкания. О стене мира он не сообщает.
-- Люди друг для друга — не тела Jolt. Их столкновение считает старый эллипсоид в `clipNpc` ([dynamicworld_npc.cpp:220](../../../OpenGothic/common/physics/dynamicworld_npc.cpp)): ход обрезается, импульсов нет.
-- `steepContact` ставится только для неподвижных тел и только в кадр без подъёма на ступень ([collisionworld_character.cpp:853](../../../OpenGothic/common/physics/collisionworld_character.cpp)). Стол весом 52 кг остановил героя, а `steepContact` остался ложным.
-- Точки контакта в итог хода не попадают, они есть только в диагностике стенда.
+- The movement of the hero and people close to him considers `DynamicWorld::NpcItem::moveVirtual` ([dynamicworld_npc.cpp:193](../../../OpenGothic/common/physics/dynamicworld_npc.cpp)), causes him to `MoveAlgo::tickCharacterVirtual` ([movealgo.cpp:739](../../../OpenGothic/common/game/movealgo.cpp)). The result of the move already carries the requested and accepted shift, the sign of "resisting", the normal of a steep contact and the person in whom they relied.
+- For the hero, the sign of "resisting" is not used at all: all branches are under the `!npc.isPlayer()`.
+-  `onContact` ([collisionworld_character.cpp:333](../../../OpenGothic/common/physics/collisionworld_character.cpp)) contact listener works only with mobile bodies and considers them to be pushed. He doesn't report the wall of world.
+- People are not bodies to each other Jolt. Their collision considers an old ellipsoid in `clipNpc` ([dynamicworld_npc.cpp:220](../../../OpenGothic/common/physics/dynamicworld_npc.cpp)): stroke is cut, no pulses.
+- `steepContact` it is placed only for fixed bodies and only in the frame without climbing a step ([collisionworld_character.cpp:853](../../../OpenGothic/common/physics/collisionworld_character.cpp)).  52 kg table stopped the hero, and `steepContact` remained false.
+- Contact points do not fall into the result of the move, they are only in the diagnosis of the test bench.
 
-**Чем отвечать.**
+**How to answer.**
 
-- **У героя нет живого каркаса.** `Npc::prepareLivingBody` строит кинематическое тело из 24 капсул только при `!isPlayer()` ([npc_ragdoll.cpp:442](../../../OpenGothic/common/world/objects/npc_ragdoll.cpp)). `Ragdoll::queueHit` герою недоступен.
-- **`Flinch`** ([flinch.cpp](../../../OpenGothic/common/graphics/mesh/flinch.cpp)) — пружины талии, груди и головы поверх любой анимации, работает у героя и у всех людей, видна на новом теле героя. Удар клинка идёт через `Npc::hitReaction` ([npc_damage.cpp:659](../../../OpenGothic/common/world/objects/npc_damage.cpp)): `Flinch` получают все, а у кого есть живой каркас — ещё и цепочку на моторах (`queueMeleeReaction`).
-- Пружина корпуса `Flinch` — 11 рад/с с затуханием 0,85: пик около 140 мс, возврат около 0,5 с (расчёт по числам пружины). Правило плана для героя — не дольше 300 мс. Жёсткость одна на все удары, своей у отдельного удара нет.
-- **`LeanAccel`** ([leanaccel.cpp](../../../OpenGothic/common/graphics/mesh/leanaccel.cpp)) наклоняет корпус по ускорению тела: до 5° назад при торможении, с запаздыванием 70 и 90 мс. Остановку о стену он принимает за торможение.
+- **The hero doesn't have a living frame.** `Npc::prepareLivingBody` builds a kinematic body from 24 capsules only when `!isPlayer()` ([npc_ragdoll.cpp:442](../../../OpenGothic/common/world/objects/npc_ragdoll.cpp)). `Ragdoll::queueHit` hero-inaccessible.
+- **`Flinch`** ([flinch.cpp](../../../OpenGothic/common/graphics/mesh/flinch.cpp)) — springs of the waist, chest and head on top of any animation, works for the hero and all people, is visible on the new body of the hero. The blade strikes through `Npc::hitReaction` ([npc_damage.cpp:659](../../../OpenGothic/common/world/objects/npc_damage.cpp)): `Flinch` gets everyone, and who has a live frame - also a chain on the engines (`queueMeleeReaction`).
+- Core spring `Flinch` — 11 rad / s with 0,85 attenuation: peak around 140 ms, return around 0,5 s (calculation by spring numbers). The rule of plan for the hero is no longer than 300 ms. Hardness one for all blows, his own individual blow does not have.
+- **`LeanAccel`** ([leanaccel.cpp](../../../OpenGothic/common/graphics/mesh/leanaccel.cpp)) tilts the body to accelerate the body: to 5° back when braking, with delay 70 and 90 ms. He takes stopping against the wall for braking.
 
-**Чем снимать и мерить.** Команды стенда уже есть: `hold forward`, `walkmode`, `arc`, `character prop table`, `cam follow`. `npccharacter trace player` пишет каждый ход контроллера героя в `events.jsonl`: запрос, принятый сдвиг, контакты с точками и нормалями, подъём на ступень.
+**What to take and measure.** The test bench teams are already in place: `hold forward`, `walkmode`, `arc`, `character prop table`, `cam follow`. `npccharacter trace player` writes every move of the hero controller in `events.jsonl`: request, accepted shift, contacts with points and normals, rise to a step.
 
-## Замер «как сейчас»
+## Freeze "as now"
 
-Сценарий — [`was_bench.py`](was_bench.py), разбор — [`bump_signal.py`](bump_signal.py). Ryzen, 800×600, один прогон. Стена — длинная стена дома с окнами в портовом дворе, угол захода 13–14° от нормали. Ролики: `bump-was.mp4` (стена, человек, стол) и `bump-was-slow.mp4` (стена и человек, втрое медленнее) на хранилище, `/Volumes/shared/gothic-ai/anim/2026-11-15-run-bumps/`.
+Screenplay - [`was_bench.py`](was_bench.py), parsing — [`bump_signal.py`](bump_signal.py). Ryzen, 800×600, run-off. Wall - a long wall of the house with windows in the port yard, the angle of 13–14° from normal. Casts: `bump-was.mp4` (wall, man, table) and `bump-was-slow.mp4` (wall and man, three times slower) on the storage, `/Volumes/shared/gothic-ai/anim/2026-11-15-run-bumps/`.
 
-| Дубль | Скорость перед ударом | Остановка корня | Что играет после | Наклон назад (`LeanAccel`) |
+| Double | Speed before impact | Stopping the root | What's playing after | Bending back (`LeanAccel`) |
 |---|---|---|---|---|
-| бег в стену | 304 см/с | 1 кадр, 409 → 24 см/с | цикл бега на месте, пока нажата клавиша | −2,5° через 133 мс |
-| то же, второй дубль | 305 см/с | 2 кадра | то же | −3,4° через 166 мс |
-| шаг в стену | 125 см/с | 1 кадр | цикл шага на месте | −3,0° через 167 мс |
-| бег в человека | 390 см/с | 1 кадр, до нуля | цикл бега на месте | −4,0° через 267 мс |
-| шаг в человека | 160 см/с | 1–2 кадра | цикл шага на месте | −3,6° через 200 мс |
-| бег в стол | 230 см/с | 2 кадра | цикл бега на месте, 1,8 с | −3,1° через 300 мс |
+| wall-run | 304 sm | 1 frame, 409 → 24 cm/s | running cycle in place while the key is pressed | −2,5° via 133 ms |
+| same, second take | 305 sm | 2 frame | same | −3,4° via 166 ms |
+| step-in | 125 sm | 1 frame | step-cycle | −3,0° via 167 ms |
+| run human | 390 sm | 1 shot to zero | field-cycle | −4,0° via 267 ms |
+| step | 160 sm | 1–2 frame | step-cycle | −3,6° via 200 ms |
+| table-run | 230 sm | 2 frame | running cycle in place, 1,8 s | −3,1° via 300 ms |
 
-Что видно:
+What do you see:
 
-- **Бег на месте.** Это главная неправда картинки: ноги бегут, тело стоит у стены.
-- **Стоящий человек не отвечает никак.** Герой упирается в него и бежит на месте, тот стоит.
-- **Наклон назад есть, но он не про удар.** Он одинаков для шага и бега, приходит через 130–300 мс и направлен вдоль взгляда героя, а не от препятствия.
-- **`Flinch` не срабатывает ни разу** (`f_bend` = 0 во всех дублях).
+- **Run in place.** This is the main untruth of the picture: the legs run, the body stands against the wall.
+- **A standing man doesn't answer in any way.** The hero rests on him and runs on the spot, he stands.
+- **There's a tilt back, but it's not about the punch.** It is the same for step and run, comes through 130–300 ms and is directed along the hero's gaze, not from an obstacle.
+- **`Flinch` it never works** (`f_bend` = 0 double-deep).
 
-**Сигнал.** Три замера: 12 дублей у угла хижины и на маршрутах стенда, 16 пробежек вслепую по 3,5 с из двух точек города и заход к хижине, 10 дублей «как сейчас».
+**Signal.** Three measurements: 12 doubles at the corner of the hut and on the tracks of the test bench, 16 jogging blindly on 3,5 from two points of the city and approaching the hut, 10 takes "as now".
 
-| Кандидат | Что вышло |
+| Candidate | Outcome |
 |---|---|
-| Скорость запроса в нормаль любого контакта не с полом | срабатывает на первом кадре касания, но мигает: контакт пропадает на кадр и появляется снова, два начала за 66 мс |
-| `steepContact` | не видит подвижную мебель: стол — всегда ложь |
-| Высота точки контакта | не годится: вертикальная стена дома даёт точку в 8 см от стоп, окно в той же стене — 57 см, стол — 73–96 см |
-| **Потерянная скорость вперёд за ход + контакт, который её объясняет** | бег в стену 385 из 409 см/с, в человека 346 из 346, в стол 218 из 372; шаг в стену 134 из 142 |
+| The speed of the request to normal of any contact with non-gender | triggered on the first frame of touch, but flashes: the contact disappears on the frame and appears again, two starts for 66 ms |
+| `steepContact` | the table is always a lie, the table is always a lie |
+| Height of contact point | not suitable: the vertical wall of the house gives a point in 8 cm from the feet, a window in the same wall - 57 cm, a table - 73–96 cm |
+| **Lost speed forwards per turn + contact that explains it** | wall-run 385 from 409 cm/s in person 346 from 346table 218 from 372; stepping into the 134 wall from 142 |
 
-Пробежки вслепую и заход к хижине дали 18 начал потери скорости больше 120 см/с. У 16 есть объясняющий контакт (стена, мебель, фонарь, куст с коллизией). У двух контакта нет — это перегибы земли, их отсекает требование контакта. На 15 кадрах подъёма на ступень и на маршрутах стенда «лестница вверх», «лестница вниз», «дверь», «таверна» начал нет.
+Blind jogging and approaching the hut gave 18 started losing speeds greater than 120 cm/s.  16 has an explanatory contact (wall, furniture, flashlight, bush with collision). Two contacts do not have - it is the inflections of the earth, they are cut off by the requirement of contact. On 15 frames of climbing a step and on the routes, the test bench "stairway up", "staircase down", "door", "tavern" began to no.
 
-Побочное наблюдение: в одном дубле герой, прижатый к стене, на несколько кадров перешёл в `S_SLIDEB` — контроллер счёл опору крутой. В шаг 2 это не входит.
+Side observation: in one take, the hero, pressed against the wall, moved to `S_SLIDEB` for several frames - the controller found the support steep. This is not part of the 2 step.
 
-## Способ
+## Approach
 
-**Сигнал.** Считается в `MoveAlgo::tickCharacterVirtual` сразу после хода, чистой функцией в новом файле.
+**Signal.** It is considered in `MoveAlgo::tickCharacterVirtual` immediately after the move, a clean function in the new file.
 
-1. Ход потерял скорость вперёд: принятый сдвиг вдоль запроса меньше запрошенного.
-2. Есть объяснение: человек из `clipNpc` или контакт не с полом, чья нормаль смотрит против запроса. Для этого итог хода получает нормаль такого контакта и для подвижных тел.
-3. Скорость удара `u` = средняя принятая скорость вперёд за последние 0,3 с × косинус угла между ходом и нормалью. Среднее нужно из-за качания скорости в цикле бега, косинус заменяет отдельный порог по углу.
-4. Сила ответа непрерывна: 0 при `u` ≤ 200 см/с, 1 при `u` ≥ 400 см/с, между ними линейно. Шаг (до 196 см/с) ответа не даёт, бег в лоб даёт 0,3–1, бег под 45° — около 0,2, бег вдоль стены — ноль.
-5. Ответ один на начало контакта; следующий — не раньше чем через 500 мс.
-6. Сигнала нет в воздухе, в скольжении, в воде, в перекате и уклонении, в атаке и блоке, в нокдауне, у занятого предметом.
+1. The move lost speed forward: the accepted shift along the request is less than the requested one.
+2. There's an explanation: a `clipNpc` person or non-gender contact whose normal looks against the request. For this purpose, the result of the course receives the normal of such contact for mobile bodies.
+3.  `u` = strike rate average accepted forward speed over the last 0,3 s × cosine angle between stroke and normal. The average is needed due to the swing of speed in the running cycle, the cosine replaces a separate threshold at the corner.
+4. Response strength is continuous: 0 at `u` ≤ 200 cm/s 1 at `u` ≥ 400 cm/s, between them linearly. Step (up to 196 cm / s) does not give an answer, running to the forehead gives 0,3–1, running under 45° - about 0,2, running along the wall - zero.
+5. One Response to Starting Contact; the next one is not before 500 ms.
+6. There is no signal in the air, in slip, in water, in rolling and evasion, in attack and block, in knockdown, in the occupied object.
 
-**Высота препятствия.** Точка контакта её не даёт, поэтому в момент ответа движок один раз пускает лучи вперёд на высоте бедра, груди и головы. Грудь свободна — препятствие по пояс; иначе — стена. Ниже 60 см контроллер перешагивает сам, такие препятствия героя не останавливают.
+**Height of obstacle.** The point of contact does not give it, so at the time of response, the engine once lets the rays forward at the height of the thigh, chest and head. Breast free - obstacle to the waist; otherwise. Below 60 cm, the controller steps over itself, such obstacles do not stop the hero.
 
-**Ответ.**
+**Answer.**
 
-| Препятствие | Герой и все люди (процедурный слой) | Люди с живым каркасом |
+| Obstacle | Hero and all people (procedural layer) | People with living frames |
 |---|---|---|
-| стена | корпус отскакивает от стены, голова кивает вперёд; поворот в сторону ведущего плеча | цепочка плеча на моторах, как от удара |
-| по пояс | корпус складывается вперёд над препятствием | — |
-| человек | у бегущего — как от стены, слабее; стоящего толкает по ходу бегущего | цепочка в точке касания у обоих |
+| wall | body bounces off the wall, head nods forward; lead-leverage | shoulder chain on motors, like a blow |
+| waist-deep | body folds forward over the obstacle | — |
+| man | the one running, as from the wall, is weaker; standing up | chain-point |
 
-- Процедурный ответ — отдельный короткий проход рядом с `Flinch`, со своей жёсткостью: пик к 80–100 мс, возврат к 300 мс. Числа `Flinch` для ударов клинка приняты пользователем и не трогаются.
-- Проход меняет только кости талии, груди и головы. Корень, капсула и ввод не затронуты, поэтому время от нажатия до движения то же по построению.
-- Столкновение с человеком не атака: без восприятий, без виновника, без урона.
-- Звук — один глухой удар, громкость по силе.
-- Как наклон `LeanAccel` складывается с ответом, решается по клипам: у стены он продолжает отскок, над столом мешает складыванию.
+- The procedural response is a separate short pass next to `Flinch`, with its own rigidity: peak to 80–100 ms, return to 300 ms.  `Flinch` numbers for blade strikes are accepted by the user and not touched.
+- The passage changes only the bones of the waist, chest and head. Root, capsule and input are not affected, so the time from pressing to movement is the same in construction.
+- A collision with a person is not an attack: without perceptions, without the culprit, without damage.
+- Sound is one thump, volume on strength.
+- How the slope of `LeanAccel` is folded with the answer, is solved by clips: at the wall it continues to bounce, above the table it interferes with folding.
 
-**Выключатель.** `[GAME] bump_reactions=0`, Marvin `toggle bump_reactions`, переменная стенда `BUMP_REACTIONS`.
+**Disable switch.** `[GAME] bump_reactions=0`, Marvin `toggle bump_reactions`, variable-board `BUMP_REACTIONS`.
 
-**Бюджет.** У героя новых тел нет. Цепочки у людей рядом — те же, что от удара клинка; десять цепочек дают p95 шага 0,706 мс при пороге 2 мс.
+**Budget.** The hero has no new bodies. Chains in people near - the same as from the blow of the blade; ten chains give p95 step 0,706 ms at 2 ms.
 
-## Приёмка
+## Acceptance
 
-Клипы «было | стало» глазом пользователя, обычная скорость и втрое медленнее: бег в стену в лоб, бег в стену под 45°, бег в человека, бег в стол. Шаг в стену идёт в ролик как случай без ответа.
+Clips "was | became" the eye of the user, the usual speed and three times slower: running into the wall in the forehead, running into the wall under 45°, running into a person, running to the table. Step into the wall goes into the video as an unanswered case.
 
-Числа стенда — ограничители, не цель:
+Numbers of the test bench - limiters, not the goal:
 
-| Что | Порог |
+| What | Threshold |
 |---|---|
-| Начало ответа от кадра контакта | не больше 1 кадра (33 мс); предел заметности 150 мс |
-| Корпус героя вернулся в пределы 2° | к 300 мс |
-| Ответов на шаге в стену и в человека | 0 |
-| Ответов при беге вдоль стены под углом до 30° к ней | 0 |
-| Ответов на лестнице вверх и вниз бегом, в двери, в таверне | 0 |
-| Путь корня героя с флагом и без него, тот же сценарий | совпадает |
-| `npc-day-parity` | сходится |
-| p95 шага физики | не растёт |
+| Starting a response from the contact frame | no more than 1 frame (33 ms); limit of visibility 150 ms |
+| The hero's corps is back in the air 2° | by 300 ms |
+| Answers on the Step into the Wall and into the Man | 0 |
+| Answers when running along the wall at an angle to 30° to it | 0 |
+| Answers on the stairs up and down running, in the door, in the tavern | 0 |
+| The Root Path of a Hero with and Without a Flag, Same Script | match |
+| `npc-day-parity` | fit |
+| p95 step | no-growth |
 
-## Поправки к плану
+## Amendments to the plan
 
-1. **Источник сигнала** — итог хода контроллера в `MoveAlgo`, а не слушатель контактов.
-2. **Ответ героя** — процедурный проход, а не `queueHit`: у героя нет живого каркаса. У людей рядом цепочка на моторах остаётся.
-3. **Сила ответа** непрерывна. Трёх ступеней «нет, лёгкая, сильная» нет: скорость бега качается внутри цикла, и ступени мигали бы.
-4. **Порог по углу** заменён косинусом в скорости удара.
-5. **Высота препятствия** берётся лучами, а не из контакта.
+1. **Signal source** — the result of the controller’s move in `MoveAlgo`, not the contact listener.
+2. **The hero's response** — procedural passage, not `queueHit`: the hero has no living frame. People have a chain on the motors nearby.
+3. **Power of response** continuously. There are no three stages of "no, easy, strong": the speed of running swings inside the cycle, and the steps would flash.
+4. **The corner threshold** subsubstituted by cosine at impact velocity.
+5. **Height of obstacle** it's taken by rays, not by contact.
 
-## Задачи
+## Challenges
 
-| № | Задача | Кто |
+| № | Task | Whoa |
 |---|---|---|
-| 1 | Движок: нормаль контакта в итоге хода, функция сигнала с контрактом, флаг, событие `bump` в журнале, вызов `Npc::bumpReaction`, стенд `bump` с числами таблицы приёмки. До задачи 2 вызов отдаёт удар в `Flinch`, чтобы путь был виден | исполнитель, маршрут `feature` |
-| 2 | Вид: проход ответа (формы для стены, препятствия по пояс и человека), цепочка у людей рядом, звук, подбор по клипам — [сделано](#вид-ответа) | Claude |
-| 3 | Клипы «было \| стало» и приёмка | Claude, пользователь |
+| 1 | Engine: normal contact as a result of the move, signal function with the contract, flag, `bump` event in the journal, call `Npc::bumpReaction`, test bench `bump` with the numbers of the acceptance table. Before the 2 challenge, the call strikes `Flinch` to make the path visible | performer, route `feature` |
+| 2 | View: response passage (forms for the wall, obstacles to the belt and the person), the chain in people nearby, sound, selection by clips — [done](#type-of-response) | Claude |
+| 3 | Clips "Was \| Became" and Acceptance | Claude, user |
 
-## Вид ответа
+## Type of response
 
-Задача 2 сделана 2026-11-15, вид ждёт приёмки пользователя по клипам.
+ 2 task made by 2026-11-15, the view awaits the user's acceptance by clips.
 
-**Что сделано.** В проходе `Flinch` появились отдельные пружины врезания (`Flinch::bump`): корпус и голова, свои жёсткости, сумма с пружинами удара клинка применяется за один поворот костей. Числа `Flinch` для ударов не тронуты. `Npc::bumpReaction` отдаёт туда класс препятствия, нормаль и силу; у людей с живым каркасом толчок дополнительно идёт на моторы (`queueBumpChain`), звук — `M_FALL_SMALL` с громкостью по силе.
+**Work completed.** In the passage `Flinch` appeared separate springs of cutting (`Flinch::bump`): body and head, its stiffness, the sum with the springs of the blade impact is applied for one turn of the bones.  `Flinch` numbers for punches untouched. `Npc::bumpReaction` it gives you the class of obstacles, the normal and the strength; in people with a living frame, the thrust additionally goes to the motors (`queueBumpChain`), the sound is `M_FALL_SMALL` with volume in strength.
 
-**Формы при полной силе** (`Flinch::BumpForm`; на стенде меняются командой `bump-form` без пересборки):
+**Full force shapes** (`Flinch::BumpForm`; change the `bump-form` command without reassembly):
 
-| Препятствие | Корпус | Поворот к препятствию сбоку | Голова против корпуса | Частота, затухание |
+| Obstacle | Corps | Turning to side obstruction | Head against body | Frequency, fading |
 |---|---|---|---|---|
-| стена | 20° от стены | 8° | 22° | 14 рад/с, 0,75 |
-| по пояс | 20° вперёд над препятствием | — | 6° вместе с корпусом | 14 рад/с, 1,0 (без отскока) |
-| человек | 16° от него | 8° | 18° | 14 рад/с, 0,75 |
-| тот, в кого врезались | 18° по ходу бегущего | — | 16° | 11 рад/с, 0,8 |
+| wall | 20° wall-side | 8° | 22° | 14 rad/s, 0,75 |
+| waist-deep | 20° forward | — | 6° hull-to-body | 14 rad/s, 1,0 (no rebound) |
+| man | 16° from | 8° | 18° | 14 rad/s, 0,75 |
+| hitter | 18° running | — | 16° | 11 rad/s, 0,8 |
 
-Самый слабый ответ получает 35 % формы, полная сила — 100 %: удар на 200 см/с уже несёт 60 % импульса удара на 332 см/с, и ответ не должен начинаться с нуля. Первый вариант форм был в полтора раза слабее; на кадрах у человека 7,7° корпуса едва читались, 12,5° читаются — оставлен сильный.
+The weakest response gets 35 % of form, full strength - 100 %: the impact on 200 cm / s already carries 60 % of the impact pulse on 332 cm / s, and the response should not begin from zero. The first version of the forms was one and a half times weaker; on the frames of a person 7,7° corpus barely read, 12,5° read - left strong.
 
-**Замер** (сценарий [`bump_bench.py`](bump_bench.py), числа печатает [`bump_look.py`](bump_look.py); Ryzen, `BUMP_REACTIONS=1`):
+**Measurement** ( [`bump_bench.py`](bump_bench.py) script, numbers print [`bump_look.py`](bump_look.py); Ryzen, `BUMP_REACTIONS=1`):
 
-| Дубль | Сила | Корпус, пик | Голова, пик | Остаток корпуса через 300 мс |
+| Double | Force | Body, peak | Head, peak | The remainder of the hull via 300 ms |
 |---|---|---|---|---|
-| бег в стену в лоб | 0,48–0,49 | 11,8–12,1° от стены | 13,2–13,4° | 0,1–0,4° |
-| бег в стену под 45° | 0,43 | 9,8° от стены и 6,1° вбок | 10,9° | 0,1° |
-| бег в человека | 0,83–0,85 | 12,5–12,7° от него | 14,2–14,4° | 0,1–0,4° |
-| тот, в кого врезались | 0,62–0,68 | 12,7° по ходу бегущего | 11,2° | 2,0° |
-| бег в стол | 0,48–0,54 | 10,6–11,6° вперёд | 3,3–3,6° | 1,4–1,8° |
-| шаг в стену, шаг в человека | 0 | ответа нет | — | — |
+| head-on | 0,48–0,49 | 11,8–12,1° wall-side | 13,2–13,4° | 0,1–0,4° |
+| wall-run 45° | 0,43 | 9,8° from the wall and 6,1° sideways | 10,9° | 0,1° |
+| run human | 0,83–0,85 | 12,5–12,7° from | 14,2–14,4° | 0,1–0,4° |
+| hitter | 0,62–0,68 | 12,7° running | 11,2° | 2,0° |
+| table-run | 0,48–0,54 | 10,6–11,6° forward | 3,3–3,6° | 1,4–1,8° |
+| step into a wall, step into a man | 0 | no answer | — | — |
 
-- **Начало ответа.** Не позже чем через кадр после последнего кадра бега: 0–34 мс при пороге 33 мс. На замедленных дублях пик корпуса приходится на 55–67 мс.
-- **Возврат.** У героя остаток через 300 мс — 0,1–1,8° при пороге 2°.
-- **Путь корня героя.** С флагом и без него совпал до 0,00 см во всех кадрах девяти дублей сценария: стена в лоб, под углом и шагом, человек, подвижная стойка во дворе. Дубли стола в конце того же сценария расходятся (первое отличие 0,01 см в кадр контакта, дальше до 91 см: в одном прогоне герой огибает стол, в другом упирается), хотя стол ставится заново перед каждым дублем. Те же дубли стола в свежей игре совпали до 0,00 см: пара обычного и замедленного дубля с флагом и без него, а до того четыре варианта одного дубля — дважды без флага, с флагом при нулевых формах и с флагом при ответе 11,7°. Значит, сам ответ путь не меняет; расхождение даёт состояние, оставшееся от прежних дублей с ответами. Что именно — не выяснено.
-- **Ложные ответы.** Бег по маршрутам стенда `stairs_up`, `stairs_down`, `doorway`, `tavern` с флагом: ни одного события `bump`, даже с нулевой силой. Маршруты короткие: по 14 кадров бега на лестнице в каждую сторону (1,7 м, 40–46 см высоты), 23–27 кадров в двери и таверне. Длинной лестницы на стенде нет.
-- **Без флага** событий `bump` и ответов нет.
+- **Beginning of response.** No later than the frame after the last frame of the run: 0–34 ms at the threshold of 33 ms. On slowed-down doubles of the peak of the body falls on 55–67 ms.
+- **Returns.** The hero has the remainder through 300 ms – 0,1–1,8° at the threshold 2°.
+- **The Root Path of the Hero.** With and without the flag coincided to 0,00 cm in all frames of nine takes of the script: wall in the forehead, at an angle and step, a man, a movable stand in the yard. Doubles of the table at the end of the same scenario diverge (the first difference 0,01 cm in the frame of the contact, further to 91 cm: in one run the hero circles the table, in another rests), although the table is put anew before each take. The same doubles of the table in the fresh game coincided to 0,00 cm: a pair of normal and slow-motion doubles with and without a flag, and before that four variants of one take - twice without a flag, with a flag in zero shapes and with a flag in response 11,7°. So the answer doesn't change the way; the discrepancy gives the state remaining from the previous doubles with answers. What exactly is not clear.
+- **False answers.** Running along the routes of the `stairs_up`, `stairs_down`, `doorway`, `tavern` booth with the flag: no `bump` events, even with zero force. Routes are short: 14 frames run on the stairs in each direction (1,7 m, 40–46 cm height), 23–27 frames in the door and tavern. There is no long staircase in the test environment.
+- **No flag**  `bump` events and no answers.
 
-**Съёмка.** Стена — в 9:00 из-за левого плеча героя (`cam follow 300 120 240`): в полдень стена в тени, а камера справа уходит внутрь крыши. Человек — сбоку. Стенд стола стоит в таверне, следящая камера там упирается в столб; стол снят неподвижной камерой сбоку (`cam at`). Пара стола для ролика снята в свежей игре, остальные пары — одним сценарием. Ролики «было | стало» в обычной скорости и втрое медленнее лежат вне git, на хранилище: `anim/2026-11-15-run-bumps/`.
+**Shooting.** Wall - in 9:00 due to left shoulder of the hero (`cam follow 300 120 240`): at noon the wall is in the shade, and the camera on the right goes inside the roof. The man on the side. The table test bench is in the tavern, the tracking camera there rests on the pole; table is taken with a fixed camera on the side (`cam at`). A pair of tables for the roller shot in a fresh game, the other pairs – one scenario. The videos "Was | Became" at normal speed and three times slower lie outside git, on the storage: `anim/2026-11-15-run-bumps/`.
 
-**Не сделано.** Звук на слух не проверен. Бег на месте у стены остаётся. Руки героя не качаются: у него нет живого каркаса.
+**Not done.** Audience sound unchecked. Running in place against the wall remains. The hero's hands do not swing: he has no living frame.
 
-## Открытые вопросы
+## Open questions
 
-- **Бег на месте в стену остаётся.** Ответ срабатывает один раз в начале контакта, дальше герой бежит на месте, как сейчас. Убрать это — значит менять цикл бега у упёршегося героя, то есть ощущение управления. В шаг 2 это не входит; решение — за пользователем после первых клипов.
-- **Руки героя.** Без живого каркаса руки при ударе не качаются. Давать ли герою каркас — отдельное решение с ценой: 24 тела, которые толкают предметы. В шаг 2 не входит.
-- **Выборка лестниц мала** — 15 кадров подъёма. Стенд задачи 1 гоняет длинную лестницу бегом.
+- **Running in place in the wall stays.** The answer works once at the beginning of the contact, then the hero runs on the spot, as now. To remove this means to change the cycle of running in the stubborn hero, that is, the sense of control. This is not part of the 2 step; the decision is for the user after the first clips.
+- **Hands of a hero.** Without a live frame, the hands do not swing when struck. Whether to give the hero a frame is a separate solution with a price: 24 bodies that push objects. The 2 step is not included.
+- **The staircase sample is small** — 15 lift-up.  1 task test bench drives a long ladder running.

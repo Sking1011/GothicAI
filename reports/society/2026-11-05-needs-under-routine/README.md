@@ -1,62 +1,62 @@
-# Нужды под распорядком: где распорядок их не закрывает
+# The need for a routine: where the schedule does not close them
 
-Дата: 5 ноября 2026. Шаг С3 [стенда общества](../../../docs/society-sim.md#порядок-постройки), первая часть. У людей стенда есть нужды. Решений нет: каждый живёт по родному распорядку. Отчёт показывает, где распорядок нужды не закрывает. Там нужда и должна будет влиять на поведение — главный урок Humanoid Agents из [модели поведения](../../Модель%20поведения%20для%20симуляции%20общества.md#психология-даёт-набор-нужд-и-формулу-но-не-пирамиду).
+Date: 5 November 2026. Step C3 [community-test bench](../../../docs/society-sim.md#construction-arrangements)first part. People have needs. No solution: everyone lives according to their own schedule. The report shows where the schedule of need does not close. There is need and will have to influence behavior – the main lesson of Humanoid Agents  [behavioral model](../../Модель%20поведения%20для%20симуляции%20общества.md#psychology-gives-a-set-of-needs-and-a-formula-but-not-a-pyramid).
 
-- **Мир:** выгрузка `society-world` v2 (хеш `d61da635…`), 370 людей, из них 23 орка. Выгрузка v3 из `main` добавила комнаты и владельцев; на нужды они не влияют. Контракт на свежей выгрузке v3 дал те же 3496 пересечений за сутки, порог в порог.
-- **Настройка:** [`data/society/config.json`](../../../data/society/config.json), хеш `40427f4d…`. Семь нужд, таблица 57 состояний `ZS_*`, характер по 198 карточкам: карточка нашлась у 201 человека. Числа — черновик брифа с тремя решениями ведущего (раздел «Решения по числам черновика» ниже).
-- **Прогоны:** сутки и 7 суток, зерно 0, от дня 0, 08:00. На старте все нужды равны 1.
-- **Таблицы:** [`needs.md`](needs.md) и все числа в [`needs.json`](needs.json). Их пишет [`scripts/society_needs_report.py`](../../../scripts/society_needs_report.py) по журналу v3. Часы в «низко» и «критично» считаются точно по событиям `need_threshold`, состояние в эти часы — по `activity_started`.
+- **Peace:**  `society-world` v2 ( `d61da635…`), 370 people, including 23 orca.  v3 offloading from `main` adds rooms and owners; they don't affect needs. The contract on fresh unloading v3 gave the same 3496 intersections per day, the threshold in the threshold.
+- **Setting up:** [`data/society/config.json`](../../../data/society/config.json), hash `40427f4d…`. Seven Needs, 57 Table of `ZS_*` States, Character on 198 Cards: Card found in 201 person. Numbers - draft brief with three solutions of the (presenter "section Decisions on draft numbers" below).
+- **Runs:** day and 7 days, grain 0, day 0, 08:00. At the start, all needs are equal 1.
+- **Tables:** [`needs.md`](needs.md) all-in [`needs.json`](needs.json). They're written by [`scripts/society_needs_report.py`](../../../scripts/society_needs_report.py) on the magazine v3. The clocks in "low" and "critical" are counted exactly according to the events `need_threshold`The state of the day at this time is `activity_started`.
 
-## Итог
+## Outcome
 
-**Распорядок закрывает нужду почти только тем, у кого в дне есть её занятие. У кого оно есть, закрывает в большинстве случаев.** Где не закрывает, причина — длинный перерыв между занятиями: еда одним блоком в сутки, короткий сон, работа полдня. Неделя, 370 человек. «Делают» — за прогон хоть раз исполнили состояние, которое утоляет эту нужду. «В «критично» в 7-е сутки» — сколько из них были в «критично» в последние сутки: после первых суток старт с уровня 1 уже не влияет.
+**The schedule covers the need almost only for those who have it in the day. Who has it, closes it in most cases.** Where it does not close, the reason is a long break between classes: eating one block a day, short sleep, working half a day. A week, 370 people. "Do" - for a run at least once fulfilled a state that satisfies this need "Critical" in 7-e day –" how many of them were in "critical" in the last day: after the first day, starting from the 1 level does not affect the quality of the first day.
 
-| Нужда | Делают | Из них в «критично» в 7-е сутки | Не делают | Из них в «критично» в 7-е сутки |
+| Need | Do | In the "Critical" 7 day | Don't | In the "Critical" 7 day |
 |---|---|---|---|---|
-| туалет | 2 | 1 | 368 | 368 |
-| еда | 51 | 20 | 319 | 319 |
-| досуг | 42 | 6 | 328 | 325 |
-| сон | 105 | 32 | 265 | 265 |
-| общение | 120 | 3 | 250 | 248 |
-| дело | 185 | 33 | 185 | 183 |
-| вера | 13 | 0 | 357 | 252 (у 99 вес веры 0) |
+| toilet | 2 | 1 | 368 | 368 |
+| food | 51 | 20 | 319 | 319 |
+| leisure | 42 | 6 | 328 | 325 |
+| sleep | 105 | 32 | 265 | 265 |
+| intercourse | 120 | 3 | 250 | 248 |
+| case | 185 | 33 | 185 | 183 |
+| faith | 13 | 0 | 357 | 252 (99 weight of faith 0) |
 
-Было на числах черновика (сон 1/18 в час, общение, дело, вера и досуг убывают и во сне, питьё и готовка — 4 ч на полную еду), «делают» / «не делают» в «критично» в 7-е сутки: туалет 1 / 368, еда 23 / 319, досуг 10 / 328, сон 48 / 265, общение 10 / 250, дело 46 / 185, вера 0 / 258.
+Was on the numbers of the draft (sleep 1/18 per hour, communication, business, faith and leisure decrease and in sleep, drinking and cooking - 4 h for a full meal) "Do" / "do not" in "critical" on the 7 day: toilet 1 / 368, food 23 / 319, leisure 10 / 328, sleep 48 / 265,  10 / 250 communication, 46 / 185 case, faith 0 / 258.
 
-Где распорядок не закрывает нужду, по убыванию:
+Where the order does not cover the need, as the decrease:
 
-1. **Туалет — ни у кого.** `ZS_PEE` есть в распорядке только у трёх человек, исполняют его двое. Трактирщик `VLK_4201_WIRT` — дважды в сутки по 5 минут. Руперт из-за дыры в распорядке — весь день. У `VLK_489_BUERGER` запись 21:00–21:05 перекрыта более ранней записью выпивки 19:15–02:30 и не вступает в силу. Остальные 368 человек в первые сутки проводят в «критично» 16,8 ч в медиане, дальше — всё время. Места для нужды в мире есть: 6 свободных точек `FP_PEE`.
-2. **Еда — у 86% людей.** Есть, пить или готовить по распорядку может только 51 человек. Остальные 319 голодны с вечера первых суток. Из 51 в «критично» к концу недели остаются 20: пьющие — 10 из 20, повара у плиты — 7 из 17, едящие стоя — 3 из 12. Скорость питья и готовки теперь та же, что у еды, и дело не в ней, а в перерыве. Еда падает от 1 до порога «критично» 0,15 за 13,6 ч. У этих 20 самый длинный перерыв между едой — 16,2 ч в медиане, не меньше 11 ч. У сытых он — 7,5 ч в медиане, не больше 14 ч. Одного блока еды в сутки не хватает, если он короче ~10 ч. У 23 орков в часах `mm_schedule` есть окно еды, но диспетчер его не выбирает: раньше стоит окно брожения с `OnlyRoutine`. Поэтому орки не едят и не спят.
-3. **Досуг — у 89%.** Лютня, танец, курение, книга, выпивка есть у 42 человек, из них в «критично» 6, все шестеро — пьющие. Из 328 без досуга не бывают в «критично» в 7-е сутки трое: двое всю неделю спят из-за дыры в распорядке (`BDT_1067_BANDIT_L`, `VLK_482_BUERGERIN`), паладин `PAL_208_PALADIN` спит 91% времени.
-4. **Сон — у 72%.** Не спят 265 человек. У 263 нет записи сна: круглосуточные посты (34 паладина, 21 ополченец), 49 бандитов из 50, орки, сидящие у костра. Ещё двоих — Руперта и `VLK_430_BUERGERIN` — дыра в распорядке весь день держит в другом состоянии. Из 105 спящих перед сном доходят до «критично» 32. Все 32 спят по распорядку меньше 8 ч, в медиане 5 ч за ночь, 29 из них горожане. Например, у Хакона кровать с 00:10 до 05:10. Ночь в 5 ч поднимает сон на 0,63, а 19 ч бодрствования снимают 0,95. Так что эти люди недосыпают по самому распорядку, а не по числам.
-5. **Общение — у 68%.** `ZS_SMALLTALK`, костёр или танец есть у 120 человек, и им этого хватает: в «критично» только 3. У 250 нечем, и к концу первых суток или на вторые они в «критично». Не доходят двое спящих всю неделю.
-6. **Дело — у половины.** Работают 185 человек: посты, ремёсла, поле, готовка, трон. Не работают 185: болтуны (`ZS_SMALLTALK` — главное занятие дня у 56 человек), стоящие без дела, сидящие у костра, бандиты, орки. Из работающих доходят до «критично» 33, у них работа занимает полдня. Сидящие на троне — 9 из 20, повара у плиты — 6 из 12, поле — 4 из 12, метельщики — 4 из 9, пила — 3 из 7. Самый длинный перерыв между работой у них — 13,2 ч в медиане, у остальных — 5 ч. Дело падает от 1 до порога «критично» 0,1 за 10,8 ч бодрствования.
-7. **Вера — у 93% верующих** (252 из 271 с весом больше 0). Молятся 13 человек: 10 послушников, Ватрас проповедью, один маг Огня и один паладин. Вес веры по гильдии: у паладинов и магов 1, «критично» наступает через 43 ч бодрствования. У горожан и прочих 0,5, через 86 ч. Поэтому за сутки вера не падает ни у кого. За неделю до «критично» доходят 95% паладинов, 91% магов Огня, все маги Воды и 98% горожан. Не доходят те, кто спит полдня и больше: Онар, Ходжес, Хильда, Вино, `PAL_208_PALADIN`, `VLK_482_BUERGERIN`. У бандитов, наёмников, пиратов и орков вес 0.
+1. **No one has a toilet.** `ZS_PEE` there are only three people in the order, two perform it.  `VLK_4201_WIRT` Trainer – Twice a Day for 5 Minutes. Rupert's out of control all day.  `VLK_489_BUERGER` 's 21:00–21:05 record is blocked by earlier 19:15–02:30 drinking record and is not effective. The rest of 368 people spend in the first day in "critical" 16,8 h in the median, then all the time. Places for need in the world are: 6 free points `FP_PEE`.
+2. **Food - 86% people have.** Eating, drinking or cooking according to the routine can only 51 person. The rest of 319 are hungry from the evening of the first day. Isa 51 "Critical" by the end of the week 20: drinkers- 10 from 20, cooks at the stove - 7 from 17, eating standing - 3 from 12. The speed of drinking and cooking is now the same as food, and it's not about it, it's about half-time. Food falls from 1 "critically" 0,15 for 13,6 h. These 20 the longest break between meals 16,2 h in the median, not less 11 h. In the satiated it is 7,5 h in the median, no more than 14 h. One block of food per day is not enough if it is shorter than ~10 h.  23 Orcs in `mm_schedule` watches have a food window, but the dispatcher does not choose it: before there is a fermentation window with a fermentation window `OnlyRoutine`. Orcs do not eat or sleep.
+3. **Leisure is at 89%.** Lute, dance, smoking, book, drink are 42 people, of which in the "critical" 6, all six are drinkers. Of 328, no leisure time is available on the "critical" 7 day three two people sleep all week because of a hole in their routine (`BDT_1067_BANDIT_L`, `VLK_482_BUERGERIN`), paladin `PAL_208_PALADIN` sleeps 91% time.
+4. **Sleep 72%.** Do not sleep 265 person.  263 has no sleep record: round-the-clock posts (34 paladin, 21 militiaman), 49 bandits from 50, orcs sitting by the fire. Two more - Rupert and `VLK_430_BUERGERIN` - the hole in the routine keeps the whole day in a different state.  105 sleepers reach critical levels before "bedtime" 32. All 32 sleep less than 8 h, in the median 5 h per night, 29 of them are citizens. For example, Haakon has a bed with 00:10 to 05:10. Night in 5 h raises sleep on 0,63, and 19 h wakefulness is removed 0,95. So these people are sleep-deprived by routine, not by numbers.
+5. **Communication, y 68%.** `ZS_SMALLTALK`,  120 people have a fire or dance, and they have enough of it: in the "critical" only 3.  250 has nothing, and by the end of the first day or the second they are in "the critical". Two people don't sleep all week.
+6. **Half the case.**  185 people work: posts, crafts, field, cooking, throne.  185: chatterboxes (`ZS_SMALLTALK` – the main occupation of the day for 56 people), standing idle, sitting by the fire, bandits, orcs. From workers to "critical" 33, they work half a day. The people sitting on the throne are 9 from 20, the cooks at the stove are 6 from 12, field 4 from 12blizzards 4 from 9- Saw 3 from 7. The longest break between work they have 13,2 h in the median, the rest – 5 h. Case drops from 1 to threshold of "'critically'" 0,1 per 10,8 hour of wakefulness.
+7. **Faith - 93% of believers** (252  271 weighs more 0).  13 people pray: 10 novices, Watras by preaching, one fire magician and one paladin. The weight of faith by guild: in paladins and magicians 1, "critically" comes through 43 hours of wakefulness. The townspeople and others 0,5through 86 h. In a day, no one’s faith falls. The week before the "critical" reach 95% paladins, 91% fire magicians, all the magicians of Water and 98% citizens. Those who sleep half a day or more do not reach: Onar, Hodges, Hilda, Wine, `PAL_208_PALADIN`, `VLK_482_BUERGERIN`. Bandits, mercenaries, pirates and orcs have weight 0.
 
-**По гильдиям** хуже всех орки и бандиты: у 22 бандитов и всех орков нет распорядка, только `start_aistate`. К концу недели орки проводят в «критично» по 21–23 ч в сутки по каждой нужде, кроме веры, бандиты — 16–23 ч. Лучше других послушники: они молятся и чаще спят. За неделю до «критично» по вере и по сну доходят по 29% из них. Общение и досуг у них не закрыты: до «критично» доходят 86% и 93%.
+**Guilds** worst of all orcs and bandits: 22 bandits and all orcs have no routine, only `start_aistate`. By the end of the week, Orcs spend in "critical" 21–23 hours a day for every need, except faith, bandits – 16–23 h. They are better than other novices: they pray and sleep more often. A week before the "critical" in faith and sleep reach 29% of them. Communication and leisure are not closed: to "critical" reach 86% and 93%.
 
-**По занятию дня.** У стражей на посту (`ZS_STAND_GUARDING` — главное занятие 61 человека) дело закрыто: 0,1 ч в «критично» в сутки. Остальные нужды, кроме веры, в «критично» 17–23 ч в сутки. У болтунов (`ZS_SMALLTALK`, 56 человек) наоборот: общение закрыто, дело в «критично» 19,2 ч в сутки. Человеко-часы в «критично» больше всего приходятся на `ZS_STAND_GUARDING` и `ZS_SMALLTALK`. Сон тоже входит в пятёрку почти у всех нужд: во сне уровень не растёт, а еда и туалет ещё и падают.
+**Class of the day.** The guards on the post (`ZS_STAND_GUARDING` - the main occupation of 61 person) the case is closed: 0,1 h in "critical" per day. Other needs besides belief in "critical" 17–23 hours per day. In chatterboxes (`ZS_SMALLTALK`, 56 people) on the contrary: communication is closed, the matter is "critical" 19,2 hours per day. The most "important" human clock is `ZS_STAND_GUARDING` and `ZS_SMALLTALK`. Sleep is also in the top five for almost all needs: in sleep, the level does not grow, and food and toilet also fall.
 
-## Решения по числам черновика
+## Decisions on draft numbers
 
-Первый прогон шёл на числах брифа. Три места, где картину определял черновик, а не распорядок, ведущий решил так (5 ноября 2026, записано в «Плане и журнале» [`docs/society-sim.md`](../../../docs/society-sim.md#план-и-журнал)):
+The first run was on the Brief numbers. Three places where the picture was determined by the draft, not the schedule, the presenter decided so (5 November 2026, recorded in "the Plan and Journal" [`docs/society-sim.md`](../../../docs/society-sim.md#plan-and-log)):
 
-- **Сон: 1/20 в час бодрствования вместо 1/18.** При 1/18 после обычных 16 ч бодрствования оставалось 0,11, у самого порога «критично» 0,1. Шум ±15% сталкивал за порог 48 из 105 спящих. При 1/20 к отбою остаётся около 0,2. В «критично» доходят 32 спящих, и у всех короткий сон по распорядку (пункт 4).
-- **Общение, дело, вера и досуг во сне не убывают (`"awake_only": true`).** Черновые скорости рассчитаны на 16 часов бодрствования: без работы за 16 ч наяву дело падает до 1 − 16/12 < 0, а за 8 ч сна при убывании во сне терялось ещё 2/3. Теперь в «критично» к 7-м суткам доходят 33 работающих вместо 46, 3 говорящих вместо 10, 6 отдыхающих вместо 10.
-- **Питьё и готовка утоляют еду за 2 ч на полную нужду, как еда стоя (было 4 ч).** При 4 ч были голодны половина пьющих и поваров. Теперь голодных среди тех, кто ест, пьёт или готовит, 20 из 51 вместо 23. Оставшихся держит в «критично» перерыв между едой, а не скорость (пункт 2).
+- **Sleep: 1/20 in waking hours instead of 1/18.** At 1/18 after normal 16 hours of wakefulness remained 0,11, at the very threshold of "the critical" 0,1. Noise ±15% pushed 48 from 105 sleepers over the threshold. At 1/20, the retardation is about 0,2. In the "critical" reach 32 sleepers, and all have short sleep schedule (point 4).
+- **Communication, work, faith and leisure in a dream do not decrease (`"awake_only": true`).** Black speeds are designed for 16 hours of wakefulness: no work for 16 hours in reality  1 − 16/12 < 0, and 8 hours of sleep in the decrease in sleep was lost even more 2/3. Now in the "critical" to 7 days, 33 working instead of 46, 3 speaking 10, 6 resting-place 10.
+- **Drinking and cooking satisfy food for 2 h for full use, like standing food (was 4 h).** At 4 h, half of the drinkers and cooks were hungry. Now hungry among those who eat, drink or cook, 20 from 51 instead 23. The remaining keep "in a critical" break between meals, not speed (point 2).
 
-Безопасность и рыбалку не брали (решение пользователя 2026-11-05): на стенде нет угроз, для рыбалки нет мест и анимаций.
+Safety and fishing were not taken (2026-11-05 user decision): there are no threats in the test environment, there are no places for fishing and animations.
 
-## Что это значит для следующей задачи
+## What does that mean for the next task
 
-Меню, маски и учитель получают ясную карту. Туалет, еда, сон и досуг не закрыты у большинства. Значит, выбор занятия в свободные часы будет нужен почти всем, а не только тем, кому распорядок сорвали. У тех, у кого занятие есть, оно не закрывает нужду, если между занятиями долгий перерыв: еда раз в сутки, сон 5 ч, работа полдня. Это второе место для выбора. В мире есть, чем эти нужды утолить. Свободных точек: 6 `FP_PEE`, 59 `FP_CAMPFIRE`, 138 `FP_SMALLTALK`. Mobsi: 170 кроватей, 36 плит, 6 кальянов, 16 святынь Инноса и 5 точек `FP_PRAY`. Виды предметов уже лежат в файле настройки ([таблица](../../../docs/society-sim.md#8-файл-настройки)).
+Menu, masks and teacher get clear map. Toilet, food, sleep and leisure are not closed for most people. So, the choice of classes in their spare hours will be needed by almost everyone, not only those who have disrupted the routine. Those who have an occupation, it does not cover the need, if between classes a long break: food once a day, sleep 5 h, work half a day. It's the second place to choose. There is something in the world to satisfy these needs. Free points: 6 `FP_PEE`, 59 `FP_CAMPFIRE`, 138 `FP_SMALLTALK`. Mobsi: 170 beds, 36 plates, 6 hookahs, 16 shrines of Innos and 5 points `FP_PRAY`. Types of items are already in the settings file ([table](../../../docs/society-sim.md#8-setting-file)).
 
-Открытые вопросы к пользователю, отчёт их не решает:
+Open questions to the user, the report does not solve them:
 
-- держать ли круглосуточных стражей на посту без сна и еды по распорядку, или маска «пост» отпускает их на короткие нужды;
-- нужны ли нужды оркам: у них сейчас нет ни сна, ни еды, а гильдия считает их людьми.
+- whether to keep round-the-clock guards on post without sleep and food according to routine, or the mask "post" lets them go for short needs;
+- orcs need their needs: they have no sleep or food, and the Guild considers them human.
 
-## Как получено
+## As received
 
 ```sh
 gothic-body-runner -g "$GOTHIC_DIR" -g2 --world NEWWORLD.ZEN --society-export "$PWD/world.json"
@@ -64,4 +64,4 @@ python3 scripts/society_needs_report.py --world world.json --config data/society
   --tool OpenGothic/build/opengothic/gothic-society-day --out reports/society/2026-11-05-needs-under-routine
 ```
 
-Скрипт сам запускает `gothic-society-day --config` на сутки и на 7 суток. Числа «было» — та же команда на настройке до решений ведущего (коммит `e6ab3e30`). Разбор по состоянию утоления и самые длинные перерывы между занятиями считались разово по журналу 7 суток, в скрипт они не входят.
+The script itself runs `gothic-society-day --config` for a day and on 7 days. Numbers "was -" the same command on setting up before the decisions of the presenter (committee `e6ab3e30`). Analysis by the state of sizing and the longest breaks between classes were considered one-time according to the 7 magazine of the day, they are not included in the script.

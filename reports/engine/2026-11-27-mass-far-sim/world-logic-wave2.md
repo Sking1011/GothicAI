@@ -1,115 +1,114 @@
-# `world_logic` wave 2: кэш `landRay`, стационарный fast-path `CharacterVirtual`, O(1) `enableCharacterItems` и `tickNear`
+# `world_logic` wave 2:  `landRay` cache, stationary fast-path `CharacterVirtual`, O(1) `enableCharacterItems` and `tickNear`
 
-**Цель:** снизить CPU-время зоны `world_logic` в обычной игре (`market`, `market-walk`, `forest`, `combat` при 200 FPS / шаге 5 мс) без каких-либо заметных игроку упрощений — без огрубления поз, без ухудшения физики персонажей и предметов и без расхождений 24-часового паритета NPC.
+**Goal:** reduce CPU-time of the `world_logic` zone in a normal game (`market`, `market-walk`, `forest`, `combat` at 200 FPS / 5 ms step) without any noticeable player simplifications – without coarsening of postures, without deterioration of the physics of characters and objects and without discrepancies of 24-hour parity NPC.
 
 ---
 
-## 1. Базовая линия (после PR #2021, коммит `ed3ffebaa`)
+## 1. Baseline (after PR #2021,committee `ed3ffebaa`)
 
-Замер на Ryzen 3950X (`quiet`, Vulkan `1728×1117`, `.bench/perf-20261203T161151Z-67895/report.json`):
+Freeze on Ryzen 3950X (`quiet`, Vulkan `1728×1117`, `.bench/perf-20261203T161151Z-67895/report.json`):
 
-| Сцена | `active_cpu` | `world_logic` | `npc_full_tick` | `npc_simplified_tick` | `npc_anim_catchup` | `triggers_tick` | `interactive_tick` | `npc_tick_near` |
+| Scene | `active_cpu` | `world_logic` | `npc_full_tick` | `npc_simplified_tick` | `npc_anim_catchup` | `triggers_tick` | `interactive_tick` | `npc_tick_near` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `market` | 3.581 мс | **0.918 мс** | 0.464 мс | 0.286 мс | 0.045 мс | 0.030 мс | 0.021 мс | 0.010 мс |
-| `market-walk` | 3.213 мс | **0.852 мс** | 0.410 мс | 0.307 мс | 0.041 мс | 0.027 мс | 0.019 мс | 0.011 мс |
-| `forest` | 4.013 мс | **0.797 мс** | 0.315 мс | 0.327 мс | 0.053 мс | 0.030 мс | 0.022 мс | 0.005 мс |
-| `combat` | 2.685 мс | **0.760 мс** | 0.329 мс | 0.304 мс | 0.040 мс | 0.027 мс | 0.020 мс | 0.006 мс |
+| `market` | 3.581 ms | **0.918 ms** | 0.464 ms | 0.286 ms | 0.045 ms | 0.030 ms | 0.021 ms | 0.010 ms |
+| `market-walk` | 3.213 ms | **0.852 ms** | 0.410 ms | 0.307 ms | 0.041 ms | 0.027 ms | 0.019 ms | 0.011 ms |
+| `forest` | 4.013 ms | **0.797 ms** | 0.315 ms | 0.327 ms | 0.053 ms | 0.030 ms | 0.022 ms | 0.005 ms |
+| `combat` | 2.685 ms | **0.760 ms** | 0.329 ms | 0.304 ms | 0.040 ms | 0.027 ms | 0.020 ms | 0.006 ms |
 
 ---
 
-## 2. Профиль CPU (macOS `sample`, 6 с симуляции на `market`, шаг 5 мс)
+## 2. Profile CPU (macOS `sample`, 6 with simulation on `market`, step 5 ms)
 
-Из **472** инклюзивных сэмплов внутри `WorldObjects::tick` после PR #2019 и PR #2021:
+Isa **472** inclusive sample `WorldObjects::tick` after PR #2019 and PR #2021:
 
 1. **`MoveAlgo::tickCharacterVirtual` / `CollisionWorld::VirtualCharacter::move` (`90 / 472 = 19.1%`)**
-   - `JPH::CharacterVirtual::ExtendedUpdate()` вызывается на каждом тике даже для полностью стоящего NPC (`displacement == {0,0,0}`) на неподвижном статическом поле.
-   - Кроме того, в `DynamicWorld::NpcItem::implMoveVirtual` (`dynamicworld_npc.cpp:498-500`) при `accepted == initial` всё равно вызываются `implSetPosition`, `npcList->onMove`, `bulletList->onMoveNpc`, а в `MoveAlgo::tickCharacterVirtual:792` — `npc.setViewPosition`, который каждый тик выставляет `durtyTranform |= TR_Pos` стоящим NPC.
+   - `JPH::CharacterVirtual::ExtendedUpdate()` it is called on every tick even for a fully standing NPC (`displacement == {0,0,0}`) on a stationary static field.
+   - In addition, `DynamicWorld::NpcItem::implMoveVirtual` (`dynamicworld_npc.cpp:498-500`) in `accepted == initial` still causes `implSetPosition`, `npcList->onMove`, `bulletList->onMoveNpc`, and in `MoveAlgo::tickCharacterVirtual:792` — `npc.setViewPosition`, which each tick exposes `durtyTranform |= TR_Pos` to standing NPC.
 2. **`MoveAlgo::rayMain` → `DynamicWorld::landRay` (`49 / 472 = 10.4%`)**
-   - В `movealgo.cpp:1722` кэш сверяется с `physic()->geometryEpoch()`.
-   - **Причина 0% hit-rate:** `CollisionWorld::step()` (`collisionworld.cpp:1918`) инкрементирует `geometryEpoch` безусловно на каждом физическом тике, а `CollisionBody::setObjMatrix()` (`collisionworld.cpp:271`) — на каждом вызове (включая дальние мельницы/лодки `MoveTrigger` и запись неизменной матрицы). В итоге кэш промахивается на 100% тиков даже у неподвижных NPC.
+   -  `movealgo.cpp:1722` cache checks with `physic()->geometryEpoch()`.
+   - **Reason 0% hit-rate:** `CollisionWorld::step()` (`collisionworld.cpp:1918`)  `geometryEpoch` increments unconditionally on every physical tick, and `CollisionBody::setObjMatrix()` (`collisionworld.cpp:271`) on every call (including the far-mills/boats `MoveTrigger` and the record of the unchanging matrix). As a result, the cache misses 100% ticks even in stationary NPC.
 3. **`WorldObjects::enableCharacterItems` (`46 / 472 = 9.7%`)**
-   - Вызывается из `MoveAlgo::tickCharacterVirtual` при любом изменении `origin`.
-   - При `skipPlaced == true` (обычная игра) `items.findStatic(...)` каждый раз обходит всё KD-дерево из ~2331 размещённого предмета, чтобы пропустить их все (`!(skipPlaced && item.isPlacedItem())`).
+   - Called from `MoveAlgo::tickCharacterVirtual` in any change `origin`.
+   - In `skipPlaced == true` (a normal game), `items.findStatic(...)` will bypass the entire KD tree from the ~2331 of the hosted item every time to skip them all (`!(skipPlaced && item.isPlacedItem())`).
 4. **`WorldObjects::tickNear` (`29 / 472 = 6.1%`)**
-   - Полный двойной цикл `|npcNear| × |collisionZn|` (~150 NPC × ~150 зон) на каждом тике с пересчётом `npc.bBox()` и `npc.centerPosition()` внутри внутреннего цикла по зонам.
+   - Complete double cycle `|npcNear| × |collisionZn|` (~150 NPC × ~150 zones) on each tick  `npc.bBox()` and `npc.centerPosition()` in the inner cycle by zone.
 5. **`WorldObjects::tryFarIdle` + `GameScript::monsterRoutineWindowEnd` (`22 / 472 = 4.7%`)**
-   - `monsterRoutineWindowEnd` на каждом вызове линейно ищет строковым сравнением в `monsterRoutineWindows`, хотя фаза уже найдена в `nativeRoutinePhases`.
-   - `Npc::hasRestingBodyActivity()` зовёт `isRestingSleepState(aiState.hint)` (`strlen`/`memcmp`) до более дешёвых проверок.
+   - `monsterRoutineWindowEnd` on each call, linearly searches by string comparison in `monsterRoutineWindows`, although the phase has already been found in `nativeRoutinePhases`.
+   - `Npc::hasRestingBodyActivity()` calls `isRestingSleepState(aiState.hint)` (`strlen`/`memcmp`) before cheaper checks.
 6. **`Npc::tickAnimationTags` → `syncMeleeShadowSwing` (`21 / 472 = 4.4%`)**
-   - Для каждого вооружённого человека (стражники, паладины, бандиты) каждый тик вызывает `syncMeleeShadowSwing()`, который аллоцирует `std::vector<Pose::CombatLayer>` в `pose.combatLayers()`, даже когда у NPC нет активного окна удара, `meleeDownStrike == false` и `!visual.pose().isAttackAnim()`.
+   - For every armed man (guardians, paladins, bandits) every tick evokes a tic `syncMeleeShadowSwing()`, which allocates `std::vector<Pose::CombatLayer>` in `pose.combatLayers()`.. even when NPC there's no active impact window `meleeDownStrike == false` and `!visual.pose().isAttackAnim()`.
 
 ---
 
-## 3. Архитектура и инварианты корректности
+## 3. Architecture and Correctness Invariants
 
-### 3.1. `landscapeStaticEpoch` + трекер смещённых тел `landscapeMask` для `MoveAlgo::rayMain`
-- `landscapeMask = C_Landscape | C_Object | C_MovableQuery` содержит **только** статические и кинематические тела (`addCollisionBody`); динамические тела Jolt (`C_Item`, `C_Ragdoll`, `C_MovableVob`, фрагменты) в `landscapeMask` не входят.
-- В `CollisionWorld` вводится:
-  - `landscapeStaticEpoch` — растёт при `addBody`/`removeBody`/изменении `scale` любого тела из `landscapeMask`, либо при переполнении буфера `movedLandscapeBoxes` (> 64 записей).
-  - `movedLandscapeBoxes` — для каждого тела из `landscapeMask`, чья позиция/поворот реально изменились в `setObjMatrix`, хранится единый объединённый AABB (`oldBounds ∪ newBounds`, +2 см) за всю текущую эпоху. Поскольку объединённый AABB не очищается между тиками (только при росте `landscapeStaticEpoch`), он остаётся строго корректным для NPC с любыми паузами (упрощённый каденс, idle parking): луч, который мог задеть тело **до** или **после** его сдвига, гарантированно пересечёт этот AABB и пойдёт в настоящий `landRay`.
-  - В `CollisionBody::setObjMatrix` для нединамических тел с неизменными `scale`, `position` и `rotation` пропускается лишний вызов `SetPositionAndRotationWhenChanged`.
-- В `MoveAlgo::rayMain` кэш попадает при `cache.epoch == landEpoch && cache.dy == dy && |cache - pos| <= eps && !overlapsMovedLandscape(...)`.
+### 3.1. `landscapeStaticEpoch` + shifter `landscapeMask` for `MoveAlgo::rayMain`
+- `landscapeMask = C_Landscape | C_Object | C_MovableQuery`  **only** contains static and kinematic bodies (`addCollisionBody`);  Jolt (`C_Item`, `C_Ragdoll`, `C_MovableVob`, fragments) are not included in `landscapeMask`.
+-  `CollisionWorld` is introduced:
+  - `landscapeStaticEpoch` — grows with `addBody`/`removeBody`/ `scale` change of any body from `landscapeMask`, or when the buffer `movedLandscapeBoxes` (> 64 records is overflowed).
+  - `movedLandscapeBoxes` — for each `landscapeMask` body whose position/rotation has changed in `setObjMatrix`, a single unified AABB (`oldBounds ∪ newBounds`, +2 cm) is stored for the entire current era. Since the combined AABB is not cleared between ticks (only when `landscapeStaticEpoch` rises), it remains strictly correct for NPC with any pauses simplified (cadence, scaling, and scaling idle parking): A beam that could have hit the **up to** or **after** body of its shift is guaranteed to cross that AABB and go into the present `landRay`.
+  -  `CollisionBody::setObjMatrix` for non-dynamic bodies with unchanged `scale`, `position` and `rotation` skips an extra challenge `SetPositionAndRotationWhenChanged`.
+-  `MoveAlgo::rayMain` cache gets caught when `cache.epoch == landEpoch && cache.dy == dy && |cache - pos| <= eps && !overlapsMovedLandscape(...)`.
 
-### 3.2. Стационарный fast-path `VirtualCharacter::move` + пропуск no-op в `implMoveVirtual` / `tickCharacterVirtual`
-- В `CollisionWorld` аналогично вводится `characterStaticEpoch` и `movedCharacterBoxes` для слоя `characterMask` (`C_Landscape | C_Object | C_Item | C_MovableVob | C_Ragdoll | C_Fragment`):
-  - `characterStaticEpoch` растёт при `addBody`/`removeBody`/изменении `scale` любого тела в `characterMask`, а также при `registerRagdoll`/`unregisterRagdoll` или переполнении `movedCharacterBoxes` (> 64 записей).
-  - `movedCharacterBoxes` накапливает объединённые AABB тел `characterMask`, сдвинутых через `setObjMatrix`, **а также** в `CollisionWorld::step()` (только если `GetNumActiveBodies(RigidBody) > 0` — в обычной игре обычно 0!) записывает AABB активных динамических тел `characterMask` до и после `system.Update()` (если активных > 16 — просто инкрементирует `characterStaticEpoch`). Это закрывает ловушку «динамическое тело упало рядом со стоящим NPC и заснуло до его следующего тика».
-- `VirtualCharacter::move` помечает `staticRestValid = true` только если полный `ExtendedUpdate` завершился в чистом статическом равновесии: `seconds > 0`, `displacement == {0,0,0}`, `!attemptedStairs`, `!needsInitialUpdate`, пустые `passed`/`leaning`/`limitedSteepFaces`, `OnGround`, `!dynamicSupport`, `character.GetPosition() == oldPosition`, `solvedVelocity` около нуля, и **все** активные контакты в `GetActiveContacts()` — со статическими телами (`IsStatic()`).
-- При следующем вызове с нулевым `displacement`, без диагностики, при том же `maxSlope` и `characterStaticEpoch`, если расширенный AABB капсулы не пересекает ни `movedCharacterBoxes`, ни текущие активные динамические тела Jolt (`GetNumActiveBodies`), `ExtendedUpdate` пропускается с возвратом точного сохранённого результата равновесия.
-- В `implMoveVirtual`: при `accepted == initial` (и без `resumeBody`) пропускаются избыточные `implSetPosition` и `npcList->onMove`; `bulletList->onMoveNpc` вызывается только при непустом `bulletList->body`.
-- В `MoveAlgo::tickCharacterVirtual`: `npc.setViewPosition(moved.position)` вызывается только при `moved.position != npc.position()`.
+### 3.2. Stationary fast-path `VirtualCharacter::move` + no-op pass to `implMoveVirtual` / `tickCharacterVirtual`
+-  `CollisionWorld` is similarly introduced into `characterStaticEpoch` and `movedCharacterBoxes` for the layer `characterMask` (`C_Landscape | C_Object | C_Item | C_MovableVob | C_Ragdoll | C_Fragment`):
+  - `characterStaticEpoch` grows with `addBody`/`removeBody`/change in `scale` of any body in `characterMask`,  `registerRagdoll`/`unregisterRagdoll` or `movedCharacterBoxes` (> 64 records).
+  - `movedCharacterBoxes` accumulates AABB -combined `characterMask` bodies shifted through `setObjMatrix`, **also** in `CollisionWorld::step()` (only if `GetNumActiveBodies(RigidBody) > 0` is a regular game 0!) records AABB of active dynamic `characterMask` bodies before and  `system.Update()` (if active > 16 is simply incremental `characterStaticEpoch`). This closes the trap of "a dynamic body falling next to a standing NPC and falling asleep before its next tick".
+- `VirtualCharacter::move`  `staticRestValid = true` only marks when the full `ExtendedUpdate` has been completed pure static equilibrium: `seconds > 0`, `displacement == {0,0,0}`, `!attemptedStairs`, `!needsInitialUpdate`,  `passed`/`leaning`/`limitedSteepFaces`, `OnGround`, `!dynamicSupport`, `character.GetPosition() == oldPosition`, `solvedVelocity` are near zero  **everything** active contacts in `GetActiveContacts()` with static bodies (`IsStatic()`).
+- On the next call with zero `displacement`, without diagnosis, with the same `maxSlope` and `characterStaticEpoch`, if the extended AABB capsule does not cross `movedCharacterBoxes`, the current active dynamic bodies Jolt (`GetNumActiveBodies`), `ExtendedUpdate` are passed with the return of the exact stored equilibrium result.
+-  `implMoveVirtual`: `accepted == initial` (and without `resumeBody`) skips excess `implSetPosition` and `npcList->onMove`; `bulletList->onMoveNpc` is called only when empty `bulletList->body`.
+-  `MoveAlgo::tickCharacterVirtual`: `npc.setViewPosition(moved.position)` is only called when `moved.position != npc.position()`.
 
 ### 3.3. O(1) `WorldObjects::enableCharacterItems`
-- В `WorldObjects` поддерживается компактный список `unenabledNonPlacedItems` (предметы в мире с `!isPlacedItem() && !isDynamic()`, в обычной игре 0–5 штук).
-- Обновляется при `addItem`, `addItem(VItem)` (исключение после выставления `placedZenId`), `takeItem`, загрузке мира и отключении физики неразмещённого предмета (`onItemPhysicsDisabled`), с ленивой очисткой в `enableCharacterItems`.
-- При `skipPlaced == true`: пустой список завершает `enableCharacterItems` за O(1) без обхода KD-дерева; непустой проверяет только эти единицы предметов.
+-  `WorldObjects` supports a compact list of `unenabledNonPlacedItems` (items in the world with `!isPlacedItem() && !isDynamic()`, in a normal 0–5 game pieces).
+- Updates at `addItem`, `addItem(VItem)` (exclusion after `placedZenId`), `takeItem`, world loading and unplaced object physics (`onItemPhysicsDisabled`) shutdown, with lazy cleaning in `enableCharacterItems`.
+-  `skipPlaced == true`: An empty list completes `enableCharacterItems` beyond O(1) without bypassing the KD tree; the unempty check only these units of objects.
 
-### 3.4. `WorldObjects::tickNear` — префильтрация зон по union-AABB `npcNear`
-- За один проход по `npcNear` вычисляются `(center + off, halfSize)` каждого NPC и общий AABB `[nearMin, nearMax]`.
-- `collisionZn` фильтруется один раз по пересечению с `[nearMin, nearMax]` (`T_Capsule` пропускается всегда).
-- Внутренний цикл проходит только по попавшим зонам (обычно 0–5 вместо ~150), корректно обрабатывая возможное добавление/удаление зон из колбэков.
+### 3.4. `WorldObjects::tickNear` — prefiltration union-AABB `npcNear`
+- In one pass on `npcNear`, the `(center + off, halfSize)` of each NPC and the total are calculated AABB `[nearMin, nearMax]`.
+- `collisionZn` filtered once at the intersection of `[nearMin, nearMax]` (`T_Capsule` is always missed).
+- The internal cycle is only carried out on the areas that have fallen into it (usually 0–5 instead of ~150), correctly handling the possible addition/removal of zones from the kolbacks.
 
 ### 3.5. `Npc::tickAnimationTags` / `Npc::meleeShadowSettled` + `monsterRoutineWindowEnd` / `hasRestingBodyActivity`
-- `Npc::tickAnimationTags` зовёт `syncMeleeShadowSwing()` только при `(meleeShadow && meleeShadow->window) || meleeDownStrike || (... && visual.pose().isAttackAnim() && ...)`.
-- `Npc::meleeShadowSettled()` считает вооружённого человека устоявшимся при `!meleeDownStrike && !visual.pose().isAttackAnim()`.
-- `GameScript::NativeRoutinePhase` хранит прямой указатель `const MonsterRoutineWindow* monsterWindow`, заполняемый один раз в `loadNativeRoutines()`.
-- `Npc::hasRestingBodyActivity()` сначала проверяет дешёвые числовые/векторные условия, а перед сравнением строк `aiState.hint` проверяет префикс `'Z'`.
+- `Npc::tickAnimationTags` it only calls `syncMeleeShadowSwing()` when `(meleeShadow && meleeShadow->window) || meleeDownStrike || (... && visual.pose().isAttackAnim() && ...)`.
+- `Npc::meleeShadowSettled()` he considers an armed man to be a strong `!meleeDownStrike && !visual.pose().isAttackAnim()`.
+- `GameScript::NativeRoutinePhase` it stores a direct `const MonsterRoutineWindow* monsterWindow` pointer, which is filled in once in a `loadNativeRoutines()`.
+- `Npc::hasRestingBodyActivity()` first checks cheap numerical/vector conditions and before comparing strings, `aiState.hint` checks the prefix `'Z'`.
 
 ---
 
-## 4. Способ приёмки
+## 4. Acceptance procedure
 
-1. Сборка на macOS всех целей (`Gothic2Notr`, `gothic-body-runner`, `gothic-physics-contract`, `gothic-ragdoll-contract`, `gothic-archery-contract`, `gothic-render-rig-test`, `gothic-workers-test`, `gothic-anim-tail-test`, `engine-platform-link`, `engine-rpg-link`).
-2. Все C++-контракты зелёные (включая `gothic-physics-contract` — тесты динамических опор, толкания предметов, падения и лестниц, а также `gothic-anim-tail-test`, `gothic-archery-contract`, `gothic-ragdoll-contract --water`).
-3. Проверки с `OPENGOTHIC_ANIM_TAIL_CHECK=1` и `OPENGOTHIC_MELEE_SHADOW_CHECK=1` на 6-секундном `combat` (0 расхождений).
-4. `scripts/bench.sh npc-day-parity` на `dev-ubuntu` — 0 регрессий суточного паритета NPC.
-5. `BENCH_HOST=ryzen scripts/perf.sh market market-walk forest combat` — устойчивое снижение `world_logic` и `active_cpu` на всех 4 сценах относительно PR #2021 (`.bench/perf-20261203T161151Z-67895`).
-6. Гарды: `engine_layers.py`, `debt.py`, `check.py`, `commit_identity.py`.
+1. Build on macOS for all purposes (`Gothic2Notr`, `gothic-body-runner`, `gothic-physics-contract`, `gothic-ragdoll-contract`, `gothic-archery-contract`, `gothic-render-rig-test`, `gothic-workers-test`, `gothic-anim-tail-test`, `engine-platform-link`, `engine-rpg-link`).
+2. All C++ contracts are green (including `gothic-physics-contract` tests of dynamic supports, pushing objects, falling and staircases and `gothic-anim-tail-test`, `gothic-archery-contract`, `gothic-ragdoll-contract --water`).
+3.  `OPENGOTHIC_ANIM_TAIL_CHECK=1` and `OPENGOTHIC_MELEE_SHADOW_CHECK=1` tests on 6-second `combat` (0 discrepancies).
+4. `scripts/bench.sh npc-day-parity`  `dev-ubuntu` — 0 of daily parity regressions NPC.
+5. `BENCH_HOST=ryzen scripts/perf.sh market market-walk forest combat` —  `world_logic` and `active_cpu` declines in all 4 scenes PR #2021 (`.bench/perf-20261203T161151Z-67895`).
+6. garda: `engine_layers.py`, `debt.py`, `check.py`, `commit_identity.py`.
 
 ---
 
-## 5. Результаты замеров
+## 5. Measurement results
 
-### 5.1. Ryzen 3950X (`quiet`, Vulkan `1728×1117`, `perf-20261203T212513Z-26502` против PR #2021 `perf-20261203T161151Z-67895` и исходной базы `perf-20261203T083255Z-95104`)
+### 5.1. Ryzen 3950X (`quiet`, Vulkan `1728×1117`, `perf-20261203T212513Z-26502` against PR #2021 `perf-20261203T161151Z-67895` and baseline `perf-20261203T083255Z-95104`)
 
-| Сцена | `world_logic` (#2021 → wave 2) | `npc_full_tick` | `npc_tick_near` | `finish_step` (#2021 → wave 2) | `active_cpu` (#2021 → wave 2) | `active_cpu` к исх. базе |
+| Scene | `world_logic` (#2021 → wave 2) | `npc_full_tick` | `npc_tick_near` | `finish_step` (#2021 → wave 2) | `active_cpu` (#2021 → wave 2) | `active_cpu` to the extremity base |
 | --- | --- | --- | --- | --- | --- | --- |
-| `market` | 0.918 → **0.782 мс (-14.8%)** | 0.464 → **0.378 мс (-18.5%)** | 0.010 → **0.001 мс (-87.0%)** | 0.476 → **0.407 мс (-14.5%)** | 3.565 → **3.286 мс (-7.8%)** | 3.990 → **3.286 мс (-17.7%)** |
-| `market-walk` | 0.852 → **0.751 мс (-11.9%)** | 0.410 → **0.346 мс (-15.6%)** | 0.011 → **0.001 мс (-87.4%)** | 0.539 → **0.501 мс (-7.1%)** | 3.196 → **3.007 мс (-5.9%)** | 3.743 → **3.007 мс (-19.7%)** |
-| `forest` | 0.797 → **0.719 мс (-9.7%)** | 0.315 → **0.277 мс (-11.9%)** | 0.005 → **0.001 мс (-78.4%)** | 0.494 → **0.449 мс (-9.1%)** | 3.998 → **3.966 мс (-0.8%)** | 4.137 → **3.966 мс (-4.1%)** |
-| `combat` | 0.760 → **0.712 мс (-6.3%)** | 0.329 → **0.296 мс (-10.1%)** | 0.006 → **0.001 мс (-82.0%)** | 0.436 → **0.419 мс (-3.8%)** | 2.668 → **2.581 мс (-3.2%)** | 3.559 → **2.581 мс (-27.5%)** |
+| `market` | 0.918 → **0.782 ms (-14.8%)** | 0.464 → **0.378 ms (-18.5%)** | 0.010 → **0.001 ms (-87.0%)** | 0.476 → **0.407 ms (-14.5%)** | 3.565 → **3.286 ms (-7.8%)** | 3.990 → **3.286 ms (-17.7%)** |
+| `market-walk` | 0.852 → **0.751 ms (-11.9%)** | 0.410 → **0.346 ms (-15.6%)** | 0.011 → **0.001 ms (-87.4%)** | 0.539 → **0.501 ms (-7.1%)** | 3.196 → **3.007 ms (-5.9%)** | 3.743 → **3.007 ms (-19.7%)** |
+| `forest` | 0.797 → **0.719 ms (-9.7%)** | 0.315 → **0.277 ms (-11.9%)** | 0.005 → **0.001 ms (-78.4%)** | 0.494 → **0.449 ms (-9.1%)** | 3.998 → **3.966 ms (-0.8%)** | 4.137 → **3.966 ms (-4.1%)** |
+| `combat` | 0.760 → **0.712 ms (-6.3%)** | 0.329 → **0.296 ms (-10.1%)** | 0.006 → **0.001 ms (-82.0%)** | 0.436 → **0.419 ms (-3.8%)** | 2.668 → **2.581 ms (-3.2%)** | 3.559 → **2.581 ms (-27.5%)** |
 
-- Бонус на `finish_step` (`-3.8% … -14.5%`) получен за счёт отсечки `meleeShadowSettled()` для небоевых вооружённых людей и пропуска лишнего `npc.setViewPosition()` (снимает ежекадровый `durtyTranform |= TR_Pos` у стоящих NPC).
+- The bonus on `finish_step` (`-3.8% … -14.5%`) is obtained due to the cutoff of `meleeShadowSettled()` for non-combat armed people and the skip of excess `npc.setViewPosition()` (removes quarter-frame `durtyTranform |= TR_Pos` from standing ones NPC).
 
-### 5.2. Контракты, паритет и гарды
+### 5.2. Contracts, parity and guards
 
-- **C++-контракты (macOS):** `gothic-workers-test` (9/9), `gothic-anim-tail-test`, `gothic-render-rig-test` (38 233 проверок), `gothic-archery-contract`, `gothic-ragdoll-contract --water`, `gothic-physics-contract` (включая все тесты `CharacterVirtual` на динамических/качающихся опорах, обломках, ступенях и толкании предметов), `engine-platform-link`, `engine-rpg-link` — **все PASS**.
-- **Проверки хвоста анимации и теневых клинков (`combat` 6 с, 8 бандитов):**
+- **C++-contract (macOS):** `gothic-workers-test` (9/9), `gothic-anim-tail-test`, `gothic-render-rig-test` (38 233) `gothic-archery-contract`, `gothic-ragdoll-contract --water`, `gothic-physics-contract` (including all `CharacterVirtual` tests on dynamic/swinging supports, debris, steps and pushing objects), `engine-platform-link`, `engine-rpg-link` — **everything PASS**.
+- **Tail checks of animation and shadow blades (`combat` 6 s, 8 bandits):**
   - `OPENGOTHIC_ANIM_TAIL_CHECK=1`: `checked=696214 mismatched=0`;
   - `OPENGOTHIC_MELEE_SHADOW_CHECK=1`: `checked=100000 mismatched=0`.
-- **24-часовой паритет `npc-day-parity` (`dev-ubuntu`, `.bench/npc-day-parity-20261204-002400` vs `.bench/npc-day-parity-20261203-152821`):**
-  - `same ZS state`: **100.00%** (`first ZS difference: —`, 0 расхождений из 304 028 сэмплов), `same TA`: **100.00%**, `same HP`: **100.00%**, `same inventory`: **100.00%**, `same MOB`: **100.00%** (28 999 / 28 999, `0` расхождений, задержка прибытия `0 / 0 / 0`, застрявших `0`).
-  - Позиции: `p50 / p95 = 0.00 / 0.00 м` по всем 1 052 NPC (`max = 0.0 м` первые 7 игровых часов; `simplified` за сутки `0.00 / 0.00 / 0.1 м`).
-  - Важный пойманный в ходе приёмки нюанс: при первом прогоне `npc-day-parity` выяснилось, что межскадровый хит `MoveAlgo::rayMain` с порогом `eps = 2 см` заставлял медленно ползающих монстров (`MEATBUG`, `YGIANT_RAT`, `WARAN`) переиспользовать старый `landRay` при шаге `< 2 см`, а перезапись `cache.n = moved.groundNormal` в `tickCharacterVirtual` затирала нормаль луча. Исправление на строгое побитовое равенство `cache.{x,y,z} == pos.{x,y,z}` для межскадрового кэша с восстановлением `cache.n = cache.rayN` (при сохранении `<= eps` внутри одного `geometryEpoch`) полностью устранило расхождение.
-- **Гарды:** `engine_layers.py` (`+0`), `debt.py` (**PASS**), `check.py run --all` (`51 passed`), `commit_identity.py` (**PASS**).
-
+- **24-clock-parity `npc-day-parity` (`dev-ubuntu`, `.bench/npc-day-parity-20261204-002400` vs `.bench/npc-day-parity-20261203-152821`):**
+  - `same ZS state`: **100.00%** (`first ZS difference: —`, 0 differences from 304 028 samples,) `same TA`: **100.00%**, `same HP`: **100.00%**, `same inventory`: **100.00%**, `same MOB`: **100.00%** (28 999 / 28 999, `0` discrepancies delayed arrival of `0 / 0 / 0` stuck `0`).
+  - Positions `p50 / p95 = 0.00 / 0.00 м` on all 1 052 NPC (`max = 0.0 м` first 7 gaming hours; `simplified` day-by-day `0.00 / 0.00 / 0.1 м`).
+  - An important nuance caught during the acceptance: at the first run of `npc-day-parity`, it turned out that the `MoveAlgo::rayMain` intersquadron hit with the `eps = 2 см` threshold forced the team to perform a double-digit test slowly crawling monsters (`MEATBUG`, `YGIANT_RAT`, `WARAN`) reuse old `landRay` at `< 2 см`, A `cache.n = moved.groundNormal` overwriting in `tickCharacterVirtual` wiped out the normal beam. Correction to strict bitwise `cache.{x,y,z} == pos.{x,y,z}` equality for `cache.n = cache.rayN` recovery intersquadron cache (while keeping `<= eps` inside one `geometryEpoch`) completely eliminated the discrepancy.
+- **garda:** `engine_layers.py` (`+0`), `debt.py` (**PASS**), `check.py run --all` (`51 passed`), `commit_identity.py` (**PASS**).

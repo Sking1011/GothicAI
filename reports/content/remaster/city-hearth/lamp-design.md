@@ -1,96 +1,96 @@
-# Уличный фонарь `FIREPLACE_NW_LAMP_01`: замысел и исследование
+#  `FIREPLACE_NW_LAMP_01` Street Lantern: Design and Research
 
-Волна 3 набора «Кухня и очаг». Пользователь, 2026-11-02: «Светильник, потом мебель».
+Wave 3 set "Kitchen and hearth". User, 2026-11-02: "Lighting, then furniture".
 
-## Карточка замысла
+## Design card
 
-**Роль.** Моб огня (`oCMobFire`), 43 копии: главная улица нижнего города и все улицы верхнего квартала. Днём — тёмный столб на брусчатке, ночью — тёплое пятно света раз в 15–25 м. Фонарь говорит: здесь порядок, город следит за улицами. Это самый ухоженный предмет набора ([лист замысла](intent.md), «Напряжения»).
+**Role of the role.** Mob of Fire (`oCMobFire`), 43 copies: Main Street of the Lower City and all streets of the upper quarter. During the day - a dark pole on the pavement, at night - a warm spot of light once in 15–25 m. The lantern says, It's fine, the city is watching the streets. This is the most well-groomed item of the set ([plan-sheet](intent.md), "Voltages").
 
-**Место.** Брусчатка `#665D37` в мху, фахверк и тёсаный камень. Игрок проходит мимо фонаря в 1–3 м, голова фонаря у него на уровне глаз. Ночью видно десяток фонарей по улице сразу.
+**Place.**  `#665D37` cobbles in moss, half-timbered and hewn stone. The player passes the lantern in 1–3 m, the head of the lantern at eye level. At night you can see a dozen lights on the street right away.
 
-**Обмер меша оригинала (см; начало координат — уровень земли).**
+**Measurement of the original mix (see para; beginning of coordinates - ground level).**
 
-| Часть | Высота | Размер | Заметка |
+| Part part | Height | Size | Note |
 |---|---|---|---|
-| тумба под землёй | −125…−90 | шестигранник 40 × 35 | для склонов, не видна |
-| столб | −90…127 | шестигранник 15 × 13 | один и тот же от земли до головы |
-| поддон головы | 127…137 | квадрат 23 × 23 | ступенчатое основание |
-| фонарь | 137…182 | трапеция: 23 внизу → 35 вверху | 4 грани с узором вьюнка альфой |
-| карниз | 182…187 | квадрат 35 × 35 | |
-| крышка | 187…197 | пирамида | мох и пыль на крышке |
-| огонь `BIP01 FIRE` | 161 | | середина фонаря |
+| basement | −125…−90 | hexagon 40 × 35 | for the slopes, not visible |
+| pole | −90…127 | hexagon 15 × 13 | same from head to head |
+| bottom | 127…137 | square 23 × 23 | step-base |
+| lamp | 137…182 | trapezoid: 23 at the bottom → 35 at the top | 4 elbow-line |
+| cornice | 182…187 | square 35 × 35 | |
+| cap | 187…197 | pyramid | moss and dust on the lid |
+| fire `BIP01 FIRE` | 161 | | midlight |
 
-96 треугольников, текстуры `OBJ_CITY_STREETLAMP_01`, `_02`. Узел `ZS_POS0_DIST` на 98 см в 1 м перед столбом: тут NPC зажигает фонарь.
+96 triangles, textures `OBJ_CITY_STREETLAMP_01`, `_02`.  `ZS_POS0_DIST` knot on 98 cm in 1 m in front of the pole: here NPC lights the flashlight.
 
-**Огонь оригинала** — дерево `FIRETREE_LAMP.ZEN`:
-- плоский анимированный спрайт пламени `FIRE_COMPLETE_A0` (декаль) в середине фонаря;
-- точечный свет на 85 см ниже: радиус 5,5 м, `#FF7742`, смена трёх ключей раз в секунду.
+**Original fire** — tree `FIRETREE_LAMP.ZEN`:
+- flat animated `FIRE_COMPLETE_A0` flame sprit (decal) in the middle of the flashlight;
+- point light on 85 cm below: radius 5,5 m, `#FF7742`, changing three keys once per second.
 
-**Сохранить:**
-- силуэт: тонкий тёмный столб, фонарь-трапеция, расширяющаяся вверх, пирамидальная крышка;
-- кованый узор вьюнка на всех четырёх гранях — главная деталь. Он остаётся тонким кружевом: сквозь него видно огонь и улицу;
-- почти чёрное железо, тёплый огонь — единственное яркое;
-- высота: голова на уровне глаз, 1,3–2,0 м.
+**Save:**
+- silhouette: a thin dark pillar, a trapezoid lamp, expanding upwards, a pyramidal cover;
+- forged pattern of wine on all four faces - the main detail. It remains a thin lace: through it you can see the fire and the street;
+- almost black iron, warm fire is the only bright;
+- height: head at eye level, 1,3–2,0 m.
 
-**Улучшить:**
-- столб и поддон — объёмом: литые пояски, шестигранник с фаской, ступенчатое основание;
-- рамка фонаря — кованые уголки объёмом, узор — тонкий вырез (alpha mask) в объёмной рамке, а не на плоскости;
-- крышка — листовое железо с загнутым краем и навершием, дымник;
-- огонь — живое пламя, а не спрайт: см. «Огонь» ниже.
+**Improve:**
+- and the sleeve of the sleeve, and the belts, hexagon with chamfer, step base;
+- lantern frame - forged corners in volume, pattern - thin cutout (alpha mask) in a volumetric frame, not on the plane;
+- lid - sheet iron with a curved edge and top, smoker;
+- fire is a living flame, not a sprite: see "Fire" below.
 
-**Происхождение.** Городская кузница. Столб литой или кованый, фонарь склёпан из полосы и прутка, узор вьюнка выкован и приклёпан к рамке изнутри. Фонарь чистят и заправляют каждый вечер. Ржавых потёков нет, только тёмная окалина и копоть под крышкой.
+**Origins.** town-smith. The pillar is cast or wrought, the lantern is scraped from the strip and the rod, the pattern of the buckwheat is forged and glued to the frame from the inside. The lamp is cleaned and refueled every night. There are no rusty streams, only dark scallop and soot under the lid.
 
-**Чего избегать:**
-- викторианский газовый фонарь: высокий тонкий столб, стеклянный колпак, белый свет;
-- ржавый фэнтези-фонарь в паутине;
-- блестящее чёрное «порошковое» железо;
-- узор крупнее и грубее оригинала, сплошные стёкла без узора;
-- яркий белый или жёлтый свет на полквартала.
+**What to avoid:**
+- victorian gas lamp: tall thin pillar, glass cap, white light;
+- rusty-fantasy lantern in the web;
+- "ferro-powder";
+- the pattern is larger and coarser than the original, solid glass without a pattern;
+- bright white or yellow light half a quarter.
 
-## Как это в жизни
+## Like it's in life
 
-- Уличные фонари XVI–XVIII веков — железная рама со свечой или масляной лампой внутри. Оконца из скоблёного рога, позже из стекла; рог не бьётся и даёт мягкий тёплый свет ([Lantern](https://en.wikipedia.org/wiki/Lantern); [рог в фонарях](https://susanhollowayscott.com/blog/2019/8/3/everyday-history-18thc-tin-lanterns-with-horn-windows)). В Париже фонари на перекрёстках с 1594 года, в Лондоне — на шнуре над улицей через 20 ярдов ([Street light](https://en.wikipedia.org/wiki/Street_light)).
-- Пламя свечи или фитиля — 2–4 см, за стенками почти не колышется. Свет около одной свечи: светлое пятно 2–4 м на мостовой, дальше темно. От рамы и узора на землю ложится узорная тень.
-- Над пламенем копоть: под крышкой фонаря чёрное пятно.
+-  XVI–XVIII centuries street lamps – an iron frame with a candle or oil lamp inside. A broken horn, later made of glass; the horn does not beat and gives a soft warm light ([Lantern](https://en.wikipedia.org/wiki/Lantern); [lamp-horn](https://susanhollowayscott.com/blog/2019/8/3/everyday-history-18thc-tin-lanterns-with-horn-windows)). In Paris, lanterns at intersections with 1594 years, in London - on a cord above the street through 20 yards ([Street light](https://en.wikipedia.org/wiki/Street_light)).
+- Flame of a candle or wick - 2–4 cm, almost does not waver behind the walls. Light around one candle: bright spot 2–4 m on the pavement, further dark. The shadow of the earth and the shadow of the earth.
+- Above the flame soot: under the lid of the lamp a black spot.
 
-## Как делают в играх
+## Like they do in games
 
-- Пламя — карточка или маленький меш с флипбуком, рядом точечный свет, который мерцает в такт пламени.
-- Узорную тень решётки дают не тенями точечного света, а маской света — «cookie», «гобо»: кубическая карта с альфой на точечном свете. Тени от точечного света дороги, а cookie почти бесплатна ([Unity: cookies](https://docs.unity3d.com/Manual/Cookies-introduction.html)).
-- Стекло или рог — излучающий материал, слабо светящийся изнутри, чтобы фонарь читался издалека.
+- Flame - a card or a small mesh with a flipbook, next to a point light that flickers in the beat of flame.
+- The patterned shadow of the grid is given not by shadows of point light, but by a mask of light - "cookie", "gobo": a cubic map with alpha in point light. Shadows from spotlight are expensive, and cookie is almost free ([Unity: cookies](https://docs.unity3d.com/Manual/Cookies-introduction.html)).
+- Glass or horn – radiating material that lights faintly from the inside so that the lantern can be read from afar.
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-По коду, 2026-11-02:
-- **Вырез узора альфой** — да: glTF `alphaMode MASK` грузится как альфа-тест (`gltfmesh.cpp`).
-- **Прозрачное стекло** — нет: `BLEND` в своих мешах разрешён только воде.
-- **Тени точечного света** — только с `-vsm` или трассировкой лучей. По умолчанию оба выключены, так что узор на мостовую сам не ляжет.
-- **Маски света (cookie)** — нет. Это новая правка движка: маска на точечном свете из 6 граней или процедурная.
-- **Своё пламя** — есть с очага: флипбук `"steady"` (язык стоит на месте), мерцание света `color_ani`/`range_ani`, свечение мешей `"emissive"`.
+Coded, 2026-11-02:
+- **Alpha cutout** —  glTF `alphaMode MASK` loads as alpha test (`gltfmesh.cpp`).
+- **Transparent glass** —  `BLEND` in its mixtures is allowed only water.
+- **Shadows of spotlight** — with `-vsm` or ray tracing only. By default, both are turned off, so the pattern on the pavement itself will not lie down.
+- **Masks of light (cookie)** — no. This is a new edit of the engine: a dot light mask from 6 faces or a procedural.
+- **My flame** — is from the hearth: flipbook `"steady"` (language stands still), flickering light `color_ani`/`range_ani`, glow of interfering `"emissive"`.
 
-## Огонь — три варианта
+## Fire: three options
 
-1. **Свеча в открытом узоре** (как у оригинала, без стёкол): видно пламя свечи 3–4 см и оплывший огарок. Свет проходит сквозь узор. Без маски света тени узора нет.
-2. **Роговые оконца за узором.** Пламени не видно, светится вся грань: тёплое матовое свечение за чёрным кружевом. Издалека фонарь читается ярче всего. Днём оконца медово-бурые — это новое, у оригинала их нет.
-3. **Свеча в узоре плюс маска света** — вариант 1, а на мостовую и стены ложится кружевная тень фонаря. Нужна правка движка (cookie).
+1. **Candle in open pattern** (as in the original, without glass: you)can see the flame of the candle 3–4 cm and floated garlic. Light passes through the pattern. Without a mask of light, there is no shadow of pattern.
+2. **Horn-ends behind the pattern.** You can't see the flames, the whole face glows: a warm matte glow behind a black lace. From afar, the lantern reads brightest. In the daytime, the honey-brown windows are new, the original does not have them.
+3. **Candle in pattern plus mask of light** —  1 variant, and on the pavement and walls lies the lace shadow of the lantern. I need to edit the engine (cookie).
 
-Моё мнение — третий вариант: узор оригинала остаётся главной деталью и днём, и ночью, а тень кружева на брусчатке делает фонарь настоящим. Маска света — короткая отдельная правка движка после модели; до неё фонарь работает как вариант 1.
+My opinion is the third option: the pattern of the original remains the main detail day and night, and the shadow of lace on the pavement makes the lantern a real one. Mask of light - a short separate edit of the engine after the model; the lights are still working as an option 1.
 
-## Приёмка
+## Acceptance
 
-Клипы по 10 с, полдень и полночь, 3 м и 1 м, рядом с оригиналом. Смотрим:
-- узор читается тонким кружевом, силуэт и высота как у оригинала;
-- пламя стоит на месте и мерцает;
-- свет тёплый, пятно 2–4 м, не на полквартала;
-- для варианта 3 — тень узора на мостовой.
+Clips on 10 s, noon and midnight, 3 m and 1 m, next to the original. Look:
+- pattern is read in thin lace, silhouette and height as the original;
+- the flames stand still and shimmer;
+- light is warm, spot 2–4 m, not half a quarter;
+- for 3 variant - shadow pattern on the pavement.
 
-## Журнал
+## Log
 
-**2026-11-02.** Пользователь выбрал вариант 3: «Свеча и тень кружева». Концепт — `city-hearth/concept-attempt-5.png`, ключ `lamp-concept` в `asset.json`.
+**2026-11-02.** The user chose 3: "Candle and shadow of lace". Concept `city-hearth/concept-attempt-5.png`, key `lamp-concept` in `asset.json`.
 
-- **Модель** — `blender/lamp.py`, 786 треугольников, габарит точно как у оригинала. Кружево — отдельная сетка с вырезом альфой (`alphaMode MASK`), к запечённой модели приклеивается в `hearth_set.py pack`. Плитка узора — `lamp_tiles.py`: стебель, две большие C-завитки на половину грани, S-завиток у края, завитки по углам, листья.
-  - r1: полоса 6 мм на 4,5 м оказалась меньше пикселя, узор рассыпался на штрихи. Полоса стала 9 мм, стебель и обвязка 12 мм; открыто 61 % грани.
-- **Огонь** — своё дерево `vobtrees.d/FIRETREE_LAMP.json` (движок: [kaifaty/GothicAI#770](https://github.com/kaifaty/GothicAI/pull/770)): постоянное пламя свечи `OWN_LAMP_CANDLE` (`candle_flame.py`), ореол `OWN_LAMP_GLOW` и мерцающий свет радиусом 650 см.
-  - Без ореола (r7) свеча на 8–10 м занимала два пикселя, и фонари издалека не читались горящими.
-  - Радиус 450 см давал пятно тусклее оригинала: маска пропускает около половины света.
-- **Тень кружева** — маска света (cookie): `lamp_cookie.py` трассирует 128 точек пламени сквозь грани фонаря в карту направлений 1024 × 512. Движок умножает свет на маску в `light.frag` (`LightGroup`, поле `cookie` света в слое и дереве). Свет 47 % сферы; под фонарём тёмный круг от дна и поддона; четыре угловые стойки дают тёмные лучи по брусчатке.
+- **Model** — `blender/lamp.py`, 786 triangles, exactly as the original. Lace - a separate mesh with a neckline of alpha (`alphaMode MASK`), to the baked model is glued to the baked model `hearth_set.py pack`. Tile pattern - `lamp_tiles.py`: stem, two large C curls on the half of the face, S curls at the edge, curls at the corners, leaves.
+  - r1:  6 mm band on 4,5 m was less than a pixel, the pattern crumbled into strokes. The strip became 9 mm, stem and binding 12 mm;  61 % of facet.
+- **Fire** —  `vobtrees.d/FIRETREE_LAMP.json` tree (engine: [kaifaty/GothicAI#770](https://github.com/kaifaty/GothicAI/pull/770)): the constant flame of the `OWN_LAMP_CANDLE` (`candle_flame.py`), halo `OWN_LAMP_GLOW` and flickering light with radius 650 cm.
+  - Without a halo (r7), the 8–10 m candle was two pixels long, and the lanterns from afar could not be read by burning lights.
+  - The radius of 450 cm gave a spot dimmer than the original: the mask lets about half the light through.
+- **The shadow of lace** — light mask (cookie): `lamp_cookie.py` traces 128 flame points through the edges of the flashlight to a direction map 1024 × 512. The engine multiplies light by mask in `light.frag` (`LightGroup`, `cookie` light field in layer and wood). Light 47 % of the sphere; under the lamp a dark circle from the bottom and pallet; the four corners give dark rays on the pavement.

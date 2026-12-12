@@ -1,56 +1,56 @@
-# Пилот: Hunyuan3D-2.1 и Hunyuan3D-Omni против TRELLIS.2
+# Pilot: Hunyuan3D-2.1 and Hunyuan3D-Omni vs TRELLIS.2
 
-Пользователь 2026-11-04: «Hunyuan3D, давай попробуем вот эту модель». Раньше Hunyuan3D 2.x был исключён по лицензии ([генераторы 3D](../2026-10-3d-generators/README.md)).
+ 2026-11-04: "Hunyuan3D, let's try this model here.". Earlier Hunyuan3D 2.x was excluded under license ([generator 3D](../2026-10-3d-generators/README.md)).
 
-## Лицензия
+## License
 
-Tencent Hunyuan 3D 2.1 Community License: выход нельзя использовать и показывать в ЕС, Великобритании и Южной Корее. Омни построен на 2.1 и идёт под той же семьёй лицензий. Пилот внутренний:
-- меши, рендеры и числа лежат вне git, в `~/.local/share/gothic-ai/remaster/hunyuan-pilot/`;
-- в игру и в ролики ничего не идёт до решения пользователя по лицензии.
+Tencent Hunyuan 3D 2.1 Community License: the exit cannot be used and shown in the EU, UK and South Korea. Omni is built on 2.1 and comes under the same family of licenses. Pilot in-house:
+- mixes, renders and numbers lie outside git, in `~/.local/share/gothic-ai/remaster/hunyuan-pilot/`;
+- in the game and in the videos nothing goes to the decision of the user under the license.
 
-## Что открыто
+## What's open
 
-На Hugging Face у Tencent открыты 2.1, 2mv, 2mini, Omni и Part; 3.x закрыты.
+On Hugging Face at Tencent open-mindedly 2.1, 2mv, 2mini, Omni and Part; 3.x closed.
 
-| модель | вход | выход | видеопамять |
+| model | entrance | exit | videomemory |
 |---|---|---|---|
-| **Hunyuan3D-2.1** | картинка | форма; отдельно PBR-текстура | форма 10 ГБ, текстура 21 ГБ |
-| **Hunyuan3D-Omni** (3,3 млрд) | картинка и управление: коробка, облако точек или воксели | только форма | 10 ГБ |
+| **Hunyuan3D-2.1** | picture | shape; separately PBR texture |  10 GB form, texture 21 GB |
+| **Hunyuan3D-Omni** (3,3 billion) | image and control: box, cloud of points or voxels | form | 10 GB |
 
-Omni отвечает на главный провал генераторов в нашем конвейере. Пропорции картинки они не держат: щиты простой кровати вдвое выше, ярус буфета низкий ([decisions.md](../remaster/city-furniture/decisions.md), Р1 круг 3). Поэтому маршрут B подгоняет меш генератора в bbox оригинала по каждой оси, растягивая его. Omni можно дать bbox оригинала или облако точек его меша. Меш оригинала — подложка, разрешённая решением 2026-10-22: он задаёт форму, а сетку строит генератор.
+Omni it responds to the main failure of generators in our pipeline. They do not hold the proportions of the picture: the shields of a simple bed are twice higher, the buffet tier is low there is no room for a bed ([decisions.md](../remaster/city-furniture/decisions.md)R1 circle 3). Therefore, the B route fits the generator's interference in the original bbox along each axis, stretching it. Omni you can give the original bbox or cloud of points of its mesh. The original mix is a substrate allowed by the 2026-10-22 solution: it specifies the shape, and the grid builds a generator.
 
-## Как сравниваю
+## How do I compare
 
-- **Вход.** Те же 12 картинок маршрута B, по которым TRELLIS.2 строил набор: `~/gothic-ai/mesh3d/inputs/20261103T052356Z-furn-set-orig-1-55380` на `dev-ubuntu`.
-- **Три формы на предмет:**
-  - TRELLIS.2 (уже есть, `gen/<item>/high.npz`);
-  - Hunyuan3D-2.1 по картинке;
-  - Omni по картинке и облаку точек оригинала, запасной вариант — по bbox.
-- **Числа на предмет:**
-  - пропорции до вписывания в bbox: отношение сторон к оригиналу; чем ближе к 1, тем меньше растяжение;
-  - чистота сетки: открытые и неманифолдные рёбра, число кусков;
-  - время и пик видеопамяти.
-- **Глазом.** Лист «картинка | оригинал | TRELLIS.2 | 2.1 | Omni», формы без текстуры, workbench с кавити, три ракурса.
+- **Input.** Same ones 12 route-picture Bon which TRELLIS.2 I was building a set `~/gothic-ai/mesh3d/inputs/20261103T052356Z-furn-set-orig-1-55380` on `dev-ubuntu`.
+- **Three forms for the subject:**
+  - TRELLIS.2 (already, `gen/<item>/high.npz`);
+  - Hunyuan3D-2.1 picture-wise;
+  - Omni on the picture and the cloud of the original points, a spare version - on bbox.
+- **Numbers per subject:**
+  - proportions before entering bbox: the ratio of the parties to the original; the closer to 1, the less stretching;
+  - net cleanliness: open and non-manifold ribs, number of pieces;
+  - time and peak of video memory.
+- **Eyes.** "The | Image Original | TRELLIS.2 | 2.1 | Omni", forms without texture, workbench with kaviti, three angles.
 
-Текстуру 2.1 (21 ГБ — это остановка всех игровых сервисов на `dev-ubuntu`) делаю, только если по форме Hunyuan выиграет.
+ 2.1 (21 GB is a stop for all gaming services on `dev-ubuntu`) I only do if the Hunyuan form wins.
 
-## Приёмка
+## Acceptance
 
-Hunyuan годится на место TRELLIS.2, если на листе пользователь видит, что формы не хуже. Числа — ограничители:
-- Omni держит пропорции оригинала в пределах 10 % по каждой оси;
-- сетка чище, чем у TRELLIS.2.
+Hunyuan it is suitable for TRELLIS.2 if the user sees that the forms are not worse. Numbers are limiters:
+- Omni keeps the proportions of the original within 10 % on each axis;
+- netting TRELLIS.2.
 
-## Итог прогона (2026-11-04)
+## Results of the run (2026-11-04)
 
-Числа, лист и меши — вне git, в `~/.local/share/gothic-ai/remaster/hunyuan-pilot/` (`README.md`, `measure.json`, `sheet.jpg`): лицензия Hunyuan не даёт показывать выход в ЕС, Великобритании и Южной Корее, а репозиторий публичный.
+Numbers, sheets and mixes - outside git, in `~/.local/share/gothic-ai/remaster/hunyuan-pilot/` (`README.md`, `measure.json`, `sheet.jpg`): Hunyuan license does not allow EU entry United Kingdom and South Korea, and the repository is public.
 
-- Все три формы Hunyuan построились на `dev-ubuntu` рядом с игровыми сервисами, без их остановки (поэтапная выгрузка частей модели на CPU, `hunyuan_run.py`).
-- **Omni по облаку точек** — единственный, кто держит оба ограничителя приёмки: пропорции всех 12 предметов в пределах 10 % и сетка из одного куска без неманифолдных рёбер. Близость к оригиналу у него отчасти от самого входа: ему дают точки оригинала.
-- **Omni по bbox** держит коробку, но внутри строит свою конструкцию (у богатого стула крестовина на четыре луча вместо трёх).
-- **2.1 без управления** пропорции держит хуже TRELLIS.2, на одном предмете подставил под стол плиту пола.
-- **TRELLIS.2** даёт самую чёткую деталь, но сетку из многих кусков с неманифолдными рёбрами.
-- Плотность у всех — от сотен тысяч до миллионов граней: для игры форму упрощают в любом случае.
+- All three forms of Hunyuan were built on `dev-ubuntu` next to gaming services, without stopping them phased (unloading of parts of the model on the Internet CPU, `hunyuan_run.py`).
+- **Omni point-cloud** — the only one who holds both acceptance limiters: the proportions of all 12 items within 10 % and a grid of one piece without non-manifold ribs. The proximity to the original is partly from the entrance itself: it is given the points of the original.
+- **Omni by bbox** he holds a box, but builds his own design inside (the rich chair has a cross for four beams instead of three).
+- **2.1 steering** proportions hold worse than TRELLIS.2, on one subject substituted a floor plate under the table.
+- **TRELLIS.2** it gives the clearest detail, but a grid of many pieces with non-manifold ribs.
+- Density in all – from hundreds of thousands to millions of faces: for the game the form is simplified in any case.
 
-Решение — за пользователем по листу: годится ли Omni по точкам на место TRELLIS.2 и что делать с лицензией. Текстура 2.1 (21 ГБ видеопамяти, остановка сервисов) — только после этого решения.
+The decision is up to the user on the sheet: is Omni suitable for points in place of TRELLIS.2 and what to do with the license.  2.1 (21 GB of video memory, service stop) – only after this decision.
 
-**Вердикт пользователя 2026-11-04** по листу: «Omni is better» — Omni по облаку точек оригинала лучше TRELLIS.2. В игру он идёт только после решения пользователя по лицензии (раздел «Лицензия»).
+**User's verdict 2026-11-04** "Omni is better" — Omni is better on the original point cloud TRELLIS.2. It is only available after the user has decided to use the license (section "License").

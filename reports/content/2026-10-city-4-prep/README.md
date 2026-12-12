@@ -1,16 +1,16 @@
-# City-4, шаг 1: задумка и счёт
+# City-4,  1 step: idea and score
 
-20 октября 2026. [Таблица](../../../data/content/city-materials.csv): **78 строк**, прежние поля **71/71** сохранены. Добавлены **7 NW_MISC** и **9 столбцов** счёта/частей/размеров. Подготовлены **58 новых целей = 51 оставшийся материал city-3 + 7 NW_MISC**; ещё **7** строк перенесены из [реестра итерации 2](../../../data/content/quality-pilot-2.jsonl) без пересчёта. У **11 exclude + 2 пушек** новые поля пусты.
+20 october 2026. [Table](../../../data/content/city-materials.csv): **78 line**, previous **71/71** fields are retained.  **7 NW_MISC** and **9 column** account/parts/sizes added. Prepared **58  = 51 new targets remaining material city-3 + 7 NW_MISC**;  **7** lines are transferred from [iteration 2](../../../data/content/quality-pilot-2.jsonl) without recalculation.  **11 exclude + 2 gun** 's new fields are empty.
 
-Всего **65** карточек: **40** непустых count_u, **42** count_v, **82** размера в сантиметрах; у **15** строк нет повторяемых деталей по обеим осям. Это грунт, цельные панели, одиночные балки и радиальная мозаика, а не нулевой размер детали. Части заполнены у **48/48** module/panel/strip. Пилотные **1×1**, длина доски **1** и среднее **2,5** плиты сохранены как исключения из целого счёта. Генераций **0**, вызовов image_gen **0**.
+Total **65** cards: **40** non-empty count_u, **42** count_v, **82** in centimeters;  **15** strings have no repeatable details on both axes. It is soil, solid panels, single beams and radial mosaic, not a zero-size detail. Parts filled with y **48/48** module/panel/strip. The pilot **1×1**, the **1** board length and the **2,5** average plate are retained as exceptions to the whole score.  **0** generation, challenges image_gen **0**.
 
-Лист ведущего: `~/.local/share/gothic-ai/city-materials-review/2026-10-20/index.html` — **65** увеличенных оригинальных превью с сохранением пропорций, счётом, направлением, частями и сантиметрами. Пикселей оригиналов в PR **0**.
+Presenter's sheet: `~/.local/share/gothic-ai/city-materials-review/2026-10-20/index.html` — **65** enlarged original previews with preservation of proportions, count, direction, parts and centimeters. Original pixels in PR **0**.
 
-## Семь новых записей
+## Seven new records
 
-Префикс первых двух имён — `NW_MISC_`, остальных — `NW_MISC_STRONG_`; суффикс всех — `.TGA`. Доли — принятый layout по площади; физические размеры — метры на UV-единицу, отдельно U/V.
+The prefix of the first two names is `NW_MISC_`, the rest — `NW_MISC_STRONG_`; suffix — `.TGA`. Shares - accepted by layout by area; physical dimensions - meters per UV unit, separately U/V.
 
-| Имя | Решение / класс | Layout, доля | UV, м U × V | Счёт U × V |
+| Name | Decision/class | Layout, share | UV, m U × V | Account U × V |
 |---|---|---|---|---|
 | OLDSTONEPATH_01 | include / cobble | tiled, 77,659% | 5,00008 × 5,00000 | 8 × 10 |
 | OLDSTONEPATH_WAY_01 | module / pavement_border_tile | panel, 78,366% | 4,51288 × 5,00408 | 8 × 10 |
@@ -20,46 +20,46 @@
 | STONEWALL_BLOCKBORDER_01 | strip / stone_strip | strip, 67,577% | 5,64806 × 2,83362 | 4 × 7 |
 | STONEWALL_ROUNDBORDER_01 | strip / stone_strip | strip, 70,603% | 5,17856 × 3,63212 | 4 × — |
 
-Геометрия: **78** текстур, **300 747** треугольников, **149 984** участка. Площадь и общая UV-медиана взяты из прежней переписи; яркость, OKLab и периоды новых **7/7** — тем же `texture-luminance.cpp --measurements`. Все семь непрозрачны, покрытие **1**. Частичные UV-фрагменты семи непрерывных рисунков отнесены к их panel/strip/tiled, отдельного атласа в них нет.
+Geometry: **78** textures, **300 747** triangles, **149 984** site. Area and total UV median taken from previous census; brightness, OKLab and periods of new **7/7**  `texture-luminance.cpp --measurements`. All seven opaque, cover **1**. Partial UV fragments of seven continuous drawings are attributed to their panel/strip/tiled, they do not have a separate atlas.
 
-Отдельные U/V — взвешенные площадью медианы всех участков принятой раскладки. У прежних строк применён уже принятый перенос частичных atlas-кандидатов из `layout_share`; старые доли не менялись. Семь пилотных размеров и сантиметров взяты прямо из реестра. Поэтому новые размеры остальных строк могут отличаться от старых оценок по 30 крупнейшим участкам.
+Separate U/V – medians weighted by the area of all sections of the accepted layout. The previous lines have already adopted the transfer of partial atlas candidates from the `layout_share`; old shares haven't changed. Seven pilot sizes and centimeters taken directly from the registry. Therefore, the new dimensions of the remaining rows may differ from the old 30 scores for the largest sections.
 
-## Где счёт неуверенный
+## Where the score is uncertain
 
-**31** строка с грубой оценкой перечислена ниже. «±» — приблизительная неоднозначность ручного счёта, не статистический интервал. У частично закрытого материала записан видимый шаг, приведённый к целой UV-единице; рамки и границы описаны отдельно в parts. Здесь имена без `.TGA`; если префикс не указан, это `NW_CITY_`.
+**31** the rough line is listed below. "±" is the approximate ambiguity of the manual count, not the statistical interval. The partially closed material has a visible step, which is led to an entire UV unit; the boundaries and boundaries are described separately in parts. Names are off `.TGA`; if the prefix is not specified, this `NW_CITY_`.
 
-| Строки | Счёт U × V | Неоднозначность |
+| Lines | Account U × V | Ambiguity |
 |---|---|---|
-| BODENDIELEN_DRECK_01 | — × 5 | V ±1, грязь скрывает швы |
-| BROKENSTONE_01 | 4 × 6 | ±1, раствор скрывает границы |
-| DIRTYGROUND_WEG_TRANS_02 | 6 × 9 | ±2, мощение частично закрыто землёй |
-| DUNGEONFLOOR_02, DUNGEONFLOOR_03 | 5 × 4 | ±1, неравные многоугольные плиты |
-| DUNGEONWALL_05 | 7 × 9 | ±2, ряды расходятся и соединяются |
-| FACHWERKBASEMENT_CHAIN_01, EMPTY_01, WINDOW_01 | 10 × 20 | U ±2, V ±4, мелкая кладка; щель, цепи или окно скрывают часть поля |
-| HAFENKAI_BODEN_TRANS_01 | 5 × 6 | ±1, швы исчезают под грунтом |
-| HAFENKAI_MAUER_01 | 6 × 14 | U ±2, V ±3, неровная кладка и уступ |
-| HAFEN_GIEBEL_01 | 2 × 8 | V ±1, волнистые кромки и обрезки |
-| HAFEN_HOLZWAND_02 | 10 × — | U ±2, окно закрывает стыки досок |
-| INSIDEWALL_11 | 10 × 22 | U ±2, V ±4, мелкая нерегулярная кладка |
-| IVY_BORDER_01, IVY_FULL_01 | 24 × 24 | ±6, перекрывающиеся листья; у BORDER шаг измерен в заполненной части |
-| PFLASTERSTEIN_BORDER_01, ROOF_04 | 16 × 18 | ±2, неровные ряды и края |
-| ROPE_01 | — × 9 | V ±2, витки сливаются с волокнами |
-| STONEWALL_02 | 6 × 16 | U ±1, V ±3, короткие разветвлённые ряды |
-| WOOD_01, WOOD_ORNAMENT_01 | — × 3; — × 4 | V ±1, широкие швы / нерегулярные резные петли |
-| NW_HARBOUR_STAIRS_03 | 3 × 6 | U ±1, тёмные неравные стыки плит |
-| NW_HARBOUR_WOODCRATE_01, WOODCRATE_02 | — × 4; — × 5 | V ±1, швы под обвязкой и тёмными волокнами |
-| NW_HARBOUR_WOOD_IRON_01 | 4 × 3 | V ±1; U считает железные обвязки, V — доски |
-| NW_MISC_OLDSTONEPATH_01, OLDSTONEPATH_WAY_01 | 8 × 10 | ±1, неровные камни и боковые бордюры |
-| NW_MISC_STRONG_STONEWALL_01, STONEWALL_SIDE_01 | 8 × 12 | ±2, мелкие швы и угловые блоки |
-| NW_MISC_STRONG_STONEWALL_BLOCKBORDER_01 | 4 × 7 | U: четыре различимых блока; V ±2, мелкая кладка под верхним поясом |
+| BODENDIELEN_DRECK_01 | — × 5 | V ±1, dirt stitch |
+| BROKENSTONE_01 | 4 × 6 | ±1, solution hides the boundaries |
+| DIRTYGROUND_WEG_TRANS_02 | 6 × 9 | ±2, partial paving grounded |
+| DUNGEONFLOOR_02, DUNGEONFLOOR_03 | 5 × 4 | ±1, polygonal |
+| DUNGEONWALL_05 | 7 × 9 | ±2, rows diverge and join |
+| FACHWERKBASEMENT_CHAIN_01, EMPTY_01, WINDOW_01 | 10 × 20 | U ±2, V ±4, laying-up; A gap, chain or window hides a part of the field |
+| HAFENKAI_BODEN_TRANS_01 | 5 × 6 | ±1, seams disappear under the ground |
+| HAFENKAI_MAUER_01 | 6 × 14 | U ±2, V ±3, lantern |
+| HAFEN_GIEBEL_01 | 2 × 8 | V ±1, wavy-edge |
+| HAFEN_HOLZWAND_02 | 10 × — | U ±2, window closes the joints of the boards |
+| INSIDEWALL_11 | 10 × 22 | U ±2, V ±4, petty laying-up |
+| IVY_BORDER_01, IVY_FULL_01 | 24 × 24 | ±6, overlapping;  BORDER step measured in the completed part |
+| PFLASTERSTEIN_BORDER_01, ROOF_04 | 16 × 18 | ±2, ragtag edges |
+| ROPE_01 | — × 9 | V ±2, fertilize |
+| STONEWALL_02 | 6 × 16 | U ±1, V ±3, branch-line |
+| WOOD_01, WOOD_ORNAMENT_01 | — × 3; — × 4 | V ±1, wide seams/irregular carved loops |
+| NW_HARBOUR_STAIRS_03 | 3 × 6 | U ±1, slab-shaped |
+| NW_HARBOUR_WOODCRATE_01, WOODCRATE_02 | — × 4; — × 5 | V ±1, strap-stitch and dark fibres |
+| NW_HARBOUR_WOOD_IRON_01 | 4 × 3 | V ±1; U considers iron bandages, V - boards |
+| NW_MISC_OLDSTONEPATH_01, OLDSTONEPATH_WAY_01 | 8 × 10 | ±1, rock-stone side-bars |
+| NW_MISC_STRONG_STONEWALL_01, STONEWALL_SIDE_01 | 8 × 12 | ±2, corn-stitch |
+| NW_MISC_STRONG_STONEWALL_BLOCKBORDER_01 | 4 × 7 | U: four-block; V ±2, laying-up upperbelt |
 
-У INSIDEWALL_12 счёт U=3 означает три дощатых поля разной ширины, а не три равных пролёта. У NW_MISC_STRONG_STONEWALL_ROUNDBORDER_01 считаются четыре глухие арки верхнего пояса; кладка ниже описана в parts.
+U INSIDEWALL_12 score U=3 it means three boardwalks of different widths, not three equal spans.  NW_MISC_STRONG_STONEWALL_ROUNDBORDER_01 has four deaf upper belt arches; the masonry below described in parts.
 
-## Расхождение со спектром больше 1,5 раза
+## The discrepancy with the spectrum is greater than 1,5 times
 
-Сравнимы **46/82** заполненных осей: у остальных **36** спектральный период равен 0. Расходятся **18 осей / 17 строк**. Коэффициент — `max(count × period_uv, 1 / (count × period_uv))`; ровно 1,5 сюда не входит. Спектр не заменяет визуальный счёт.
+Comparable **46/82** of filled axes: the rest of **36** have a spectral period 0. Split up **18 axes / 17 lines**. Coefficient — `max(count × period_uv, 1 / (count × period_uv))`;  1,5 is not included here. Spectrum does not replace visual score.
 
-| Строка | Ось: счёт / 1÷period_uv | Разница |
+| Line | Axis: score / 1÷period_uv | Difference |
 |---|---|---:|
 | NW_CITY_BODENDIELEN_02 | V: 5 / 3 | 1,67× |
 | NW_CITY_BROKENSTONE_01 | V: 6 / 3 | 2,00× |
@@ -73,20 +73,20 @@
 | NW_CITY_IVY_BORDER_01 | V: 24 / 11 | 2,18× |
 | NW_CITY_IVY_FULL_01 | U: 24 / 5 | 4,80× |
 | NW_CITY_RICH_WALL_HALF_01 | U: 2 / 4 | 2,00× |
-| NW_CITY_ROOF_01 (перенос пилота) | U: 14 / 3 | 4,67× |
+| NW_CITY_ROOF_01 (pilotage) | U: 14 / 3 | 4,67× |
 | NW_CITY_ROPE_01 | V: 9 / 17 | 1,89× |
 | NW_CITY_STONEWALL_02 | V: 16 / 6 | 2,67× |
 | NW_HARBOUR_WOODCRATE_02 | V: 5 / 14 | 2,80× |
 | NW_HARBOUR_WOOD_IRON_01 | U: 4 / 7; V: 3 / 15 | 1,75×; 5,00× |
 
-## Выводы и решения
+## Conclusions and decisions
 
-Для завершения шага 1 новых решений **0**. Перед генерацией ведущему следует подтвердить прежде всего **2 плюща** (±25% по листьям), затем три цокольные кладки и INSIDEWALL_11 (мелкий камень). Физический размер STONEWALL_02 остаётся ограниченным необычной UV-развёрткой; запись не обещает одинаковые сантиметры во всех местах.
+To complete the 1 step of new solutions **0**. Before generation, the lead should confirm first **2 ivy** (±25% on leaves), then three basement masonry and INSIDEWALL_11 (small stone). The physical size of STONEWALL_02 remains limited by the unusual UV scan; the record doesn't promise the same centimeters in all places.
 
-ENTRANCE_01 описан как **целая исходная входная панель**, включая деревянную дверь: участки ворот могут брать только её обвод и свод. Parts не добавляет дверь в геометрию. Убирать её из текстового замысла или менять UV этим шагом не решалось.
+ENTRANCE_01 described as **baseboard**, including wooden door: sections of the gate can only take its contours and vault. Parts it doesn't add a door to geometry. Removing it from the textual conceive or changing UV with this step was not decided.
 
-Цели следующего шага — исходный ритм при **scale 1**, размеры в сантиметрах, поправка среднего цвета, Marigold только по флагу детектора и вполсилы в линейном RGB. Прежние scale и состав city-1/2/3 сохранены; staging, рабочий контент и движок не менялись.
+The next step is the initial rhythm at **scale 1**, the dimensions in centimeters, the correction of the middle color, Marigold only by the detector flag and half-heartedly in the linear RGB. Previous scale and city-1/2/3 composition retained; staging, the work content and engine have not changed.
 
-Проверки: `pytest scripts/content/` — **622 passed / 26,20 с**, exit **0**; `map_textures.py check` — **78 строк**, exit **0**; офлайн C++ self-test — **24/24**, exit **0**. Локальный лист — **65/65** изображений; перенос чисел пилота — **7/7**.
+Checks: `pytest scripts/content/` — **622 passed / 26,20 with**, exit **0**; `map_textures.py check` — **78 line**, exit **0**; offline C++ self-test — **24/24**, exit **0**. Local List – **65/65** images; pilot-number transfer — **7/7**.
 
-Ревью F2: у BLOCKBORDER_01 исправлен верхний пояс — **4** блока вместо **8**, размер U **141,201558883 см** вместо **70,6007794414 см**. Остальные числа и части строк не менялись; локальная карточка обновлена. Проверки после исправления: **130 passed / 1,18 с**, таблица **78 строк**, локальный лист **65/65**, все exit **0**.
+ F2 review: BLOCKBORDER_01 has its upper belt fixed – **4** block instead of **8**, size U **141,201558883 cm** instead **70,6007794414 cm**. The remaining numbers and parts of the lines have not changed; local card updated. Checks after correction: **130 passed / 1,18 with**, **78 line** table, local **65/65** sheet, all exit **0**.

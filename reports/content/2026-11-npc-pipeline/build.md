@@ -1,168 +1,168 @@
-# Сборка головы одной командой
+# Head assembly by one team
 
-2026-11-12. Этап 5 [конвейера NPC](../../../docs/npc-pipeline.md#5-сборка-одной-командой). Пользователь спросил, когда голова с телом будет получаться по фото автоматически, и выбрал начать со сборки головы одной командой.
+2026-11-12. Stage 5 [pipeline NPC](../../../docs/npc-pipeline.md#5-assembling-by-one-team). The user asked when the head with the body will be automatically obtained from the photo, and chose to start with the assembly of the head with one team.
 
-## Цель
+## Goal
 
-Вход — папка концепта: лист с видами спереди и сбоку, тот же лист «лысым» и короткий `npc.json`. Выход:
-- голова в каталоге контента;
-- строка в `characters.json`;
-- пряди;
-- лист сверки с концептом на одной камере;
-- мерки брака в `measures.json`.
+Entrance – folder of the concept: a sheet with views from the front and side, the same sheet "bald" and short `npc.json`. Output:
+- head in content catalog;
+- line `characters.json`;
+- strand;
+- convert sheet with concept on one camera;
+- marriage-standard `measures.json`.
 
-Всё делает одна команда. Сбой шага останавливает сборку и называет шаг с причиной. Повторный запуск пропускает готовые шаги, если их входы не менялись.
+It's one team doing it. Failure of the step stops the assembly and calls the step with the cause. Re-start misses the finished steps if their inputs have not changed.
 
-Приёмка — тремя кругами:
-- **А. Повтор 3a.** Команда собирает голову 3a из её папки. Ручные файлы круга пока допускаются (`params-3a.json`, `picks-3a.json`). Мерки должны совпасть с принятой головой: контур, складки, расстояние до модели, цвет на листе.
-- **Б. 3a без ручных файлов.** Параметры кадра, точки профиля и уши ставятся сами. Мерки — не хуже круга А в пределах шума: совпадение контуров не ниже на 0,01, контур профиля не дальше на 0,5 мм. Лист сверки видит пользователь.
-- **В. Второе лицо.** Новый концепт через `image_gen`, генерация плотной модели на `dev-ubuntu` (одно окно видеокарты, его разрешает пользователь), голова в игре. Пользователь судит по листу и клипу. Список брака по шагам решает, что делать дальше.
+Acceptance in three circles:
+- **And. Repeat 3a.** Team collects 3a head from her folder. Manual circle files are still allowed (`params-3a.json`, `picks-3a.json`). The measurements should coincide with the adopted head: contour, folds, distance to the model, color on the sheet.
+- **B. 3a fileless.** Frame parameters, profile points and ears are set themselves. Measurements are no worse than circle A within noise: the contours match no lower on 0,01, the profile contour no further on 0,5 mm. The checklist is seen by the user.
+- **V. Second person.** New concept via `image_gen`, generation of dense model on `dev-ubuntu` (one window of the video card, it is allowed by the user), head in the game. The user judges by the sheet and the clip. Marriage list by steps decides what to do next.
 
-## Цепочка сейчас
+## Chain now
 
-Шаги этапа 0 и волос запускались по одному, около тридцати команд ([этап 0](README.md#команды), заметки [прядей](../2026-11-npc-hair/groom.md#команды), [бороды](../2026-11-npc-hair/beard.md#команды), [кожи](../2026-11-npc-hair/skin.md#команды), [бровей](../2026-11-npc-hair/brows.md#команды)).
+The 0 steps and hairs were run one at a time, about thirty commands ([stage 0](README.md#commands), notes [strand](../2026-11-npc-hair/groom.md#commands), [beard](../2026-11-npc-hair/beard.md#commands), [skin](../2026-11-npc-hair/skin.md#commands), [eyebrow](../2026-11-npc-hair/brows.md#commands)).
 
-| Шаг | Скрипты | Что задано руками или только для 3a |
+| Step | Scripts | What is given by hand or only for 3a |
 |---|---|---|
-| Кадры концепта | `cutout.py`, `skull_check.py` | квадраты обрезки — числами в команде |
-| Плотные модели | `run-mesh3d.sh` (Pixal3D) | окно видеокарты — метка разрешения на каждый запуск |
-| Заготовка MPFB | `fit_head.py` | `params-3a.json`: пол, возраст, 27 подобранных форм, глаза в пикселях концепта, центры обрезки |
-| Натяжка | `reg_export`, `concept_frame`, `place_ref`, `face_points`, `lm_pick`, `eye_lines`, `auto_targets`, `reg_solve`, `head_relief`, `head_outline`, `reg_apply`, `subsurf`, `blink_build` | `picks-3a.json`: уши и средняя линия профиля руками |
-| Полная модель | `place_ref`, `place_face`, `tone_ref` | — |
-| Кожа | `dump_uv`, `beard_layer`, `bake_ref`, `skin_material`, `brow_paint` | пороги цвета кожи сняты с 3a |
-| Волосы | `hair_layer`, `groom`, `beard` | причёска одна — зачёсанная в хвост; линия роста и край бороды — по цвету карты кожи |
-| Выгрузка | `export_test_head.py`, `groom_export.py` | только герой: пишет `hero/head.glb` и затирает `characters.json` |
-| Сверка | `render_skin`, `likeness` | — |
+| Concept frames | `cutout.py`, `skull_check.py` | squares of trimming - numbers in the team |
+| Dense models | `run-mesh3d.sh` (Pixal3D) | video card window – permission mark for each launch |
+| The workpiece MPFB | `fit_head.py` | `params-3a.json`: gender, age, 27 of shapes, eyes in concept pixels, pruning centers |
+| Stretching | `reg_export`, `concept_frame`, `place_ref`, `face_points`, `lm_pick`, `eye_lines`, `auto_targets`, `reg_solve`, `head_relief`, `head_outline`, `reg_apply`, `subsurf`, `blink_build` | `picks-3a.json`: ears and middle line of profile with hands |
+| The full model | `place_ref`, `place_face`, `tone_ref` | — |
+| Skin | `dump_uv`, `beard_layer`, `bake_ref`, `skin_material`, `brow_paint` | scalp-colored 3a |
+| Hair | `hair_layer`, `groom`, `beard` | hairstyle one, combed in the tail; growth line and beard edge - by color of the skin map |
+| Unloading | `export_test_head.py`, `groom_export.py` | hero only: Writes `hero/head.glb` and rubs it down `characters.json` |
+| Bridging | `render_skin`, `likeness` | — |
 
-## Что нужно сделать, кроме склейки
+## What to do, besides the squashing
 
-- **Параметры кадра без рук.** Глаза и межзрачковое расстояние — по точкам детектора на виде спереди; глаз в профиле — по силуэту и высоте глаз спереди; центры обрезки — по рамке головы на листе. Пол и возраст — из `npc.json`. Подобранные формы не нужны: форму даёт натяжка.
-- **Точки профиля без рук.** Кончик носа, основание носа, переносица и надбровье лежат на силуэте профиля, их можно найти по его изгибам. Уши детектор не даёт. Сначала сравнить натяжку без точек ушей с прежней, затем решить.
-- **Волосы и борода — по разнице лысой и полной моделей, а не по цвету.** Это находка этапа 0: пороги 3a не подойдут к чёрным, светлым и седым волосам.
-- **Выгрузка любого NPC:** имя экземпляра, своя папка, дописывание в `characters.json`.
-- **Причёска.** `groom.py` умеет одну причёску — хвост. Для другого лица это будет главный брак до библиотеки причёсок; на круге В концепт с хвостом или короткими волосами покажет, где предел.
+- **Parameters of the frame without hands.** Eyes and interpupil distance - at the detector points in the front view; eye in profile - in silhouette and eye height in front; centers of pruning - on the frame of the head on the sheet. Gender and age `npc.json`. No need for the shape: the shape is a stretch.
+- **Handless profile points.** The tip of the nose, the base of the nose, the nosebrow and the eyebrow lie on the silhouette of the profile, they can be found by its curves. Ear detector's not coming. First compare the stretch without ear points with the previous one, then decide.
+- **Hair and beard – according to the difference between bald and full models, not by color.** This is the finding of the 0 stage: 3a thresholds will not fit black, blonde and gray hair.
+- **Unloading of any NPC:** copy name, folder, add to the `characters.json`.
+- **Hairstyle.** `groom.py` he can do one hairstyle, the tail. For the other person, it's gonna be the main marriage before the hairstyle library; the concept with a tail or short hair will show where the limit is.
 
-## Как будет устроено
+## How it's going to work
 
-`scripts/content/npc/build_head.py <папка концепта> --content <каталог> [--work <папка>]`. Шаги — список с явными входами и выходами. Каждый пишет в свою папку рабочего каталога метку с отпечатком входов, аргументов и текста скриптов; совпала — шаг пропускается. Генерация плотной модели берётся из кэша по отпечатку видов; если кэша нет, команда останавливается и просит метку окна (`--gpu-authorization`).
+`scripts/content/npc/build_head.py <папка концепта> --content <каталог> [--work <папка>]`. Steps – List with clear inputs and outputs. Each writes a label in his/her working directory with a fingerprint of inputs, arguments and script text; coinciding - step is missed. Generation of a dense model is taken from the cache on the imprint of species; if there is no cache, the team stops and asks for a window tag (`--gpu-authorization`).
 
-Сделано: [`build_head.py`](../../../scripts/content/npc/build_head.py) — 21 шаг, `--list` их печатает, `--from <шаг>` и `--only <шаг>` перезапускают. Кадр без рук — [`auto_params.py`](../../../scripts/content/npc/auto_params.py), мерки — [`head_measures.py`](../../../scripts/content/npc/head_measures.py). Без `picks` цели натяжки — веки и рот (`auto_targets.py --no-hand`) и край ушей (`ear_points.py`). Без `mesh` плотные модели берутся из кэша `work/build/_mesh` по отпечатку видов или генерируются: `--gpu-authorization <метка>` запускает `run-mesh3d.sh` дважды (полная и лысая) и забирает `raw.npz` с `dev-ubuntu`. Лист любой ширины дополняется фоном до двух квадратов.
+ [`build_head.py`](../../../scripts/content/npc/build_head.py) — 21 step, `--list` prints them, `--from <шаг>` and `--only <шаг>` restart. Handless frame - [`auto_params.py`](../../../scripts/content/npc/auto_params.py), measurements — [`head_measures.py`](../../../scripts/content/npc/head_measures.py). Without `picks`, the goals of stretching are eyelids and mouth (`auto_targets.py --no-hand`) and the edge of the ears (`ear_points.py`). Without `mesh`, dense models are taken from the `work/build/_mesh` cache by the species fingerprint or generated: `--gpu-authorization <метка>` runs `run-mesh3d.sh` twice (full and bald) and takes `raw.npz` from the view `dev-ubuntu`. A sheet of any width is supplemented with a background of up to two squares.
 
-Кадр концепта без рук:
-- глаза и масштаб — зрачки детектора на виде спереди, среднее полного и лысого листов;
-- глаз в профиле — на высоте глаз спереди; по глубине — так, чтобы линия лица шаблона от 5 мм под глазом до 10 мм над ним легла на линию лысого концепта. Детектор на профиле глаз не находит: промах около 25 px. По всему силуэту совмещать нельзя: затылок шаблона на 2 см длиннее;
-- центр плотной модели — середина рамки видов, которые видел генератор. Дальше её уточняет `place_ref.py`.
+Handless concept frame:
+- eyes and scale - the pupils of the detector in front view, the average of full and bald leaves;
+- eye in profile - at the height of the eyes in front; depth – so that the pattern’s face line from 5 mm under the eye to 10 mm above it lies on the line of the bald concept. The detector on the profile of the eyes does not find: a miss about 25 px. You can not combine the entire silhouette: the back of the template on 2 cm is longer;
+- center of the dense model - the middle of the frame of the species that the generator saw. She's more specific `place_ref.py`.
 
-## Круги А и Б: голова 3a
+## Circles A and B: head 3a
 
-![Концепт; круг А с ручными файлами; круг Б без них; А и Б наложены](build-3a-ab.jpg)
+![Concept; hand-file circle; circle B without them; A and B are superimposed](build-3a-ab.jpg)
 
-Мак, M1 Pro. Сборка с нуля — 14 минут: кожа — 4–7 минут, пряди — 2–3, лист в Cycles — 1,5. Повторный запуск без правок — секунды.
+Mac, M1 Pro. Assembly from scratch - 14 minutes: skin - 4–7 minutes, strands - 2–3, sheet in Cycles — 1,5. Re-start without edits - seconds.
 
-| Мерка | Принятая голова | А, ручные файлы | Б, без них |
+| Merca | Head accepted | Ah, hand files | B, without them |
 |---|---|---|---|
-| Кожа от лысой модели, медиана / 95 %, мм | 0,163 / 1,11 | 0,16 / 1,12 | 0,16 / 0,96 |
-| Вывернутые треугольники кожи | 66 | 78 | 48 |
-| Точки лица от концепта на листе, медиана, мм | — | 2,4 | 1,5 |
-| глаза / брови | — | 0,5–0,8 / 0,6–0,9 | 0,3–0,7 / 0,5–1,7 |
-| губы / нос / челюсть | — | 3,2–4,3 / 2,9 / 6,5 | 2,6–2,9 / 1,4 / 8,6 |
+| Skin from bald model, median / 95 %, mm | 0,163 / 1,11 | 0,16 / 1,12 | 0,16 / 0,96 |
+| Skin's twisted triangles | 66 | 78 | 48 |
+| Face points from concept on sheet, median, mm | — | 2,4 | 1,5 |
+| eyes/eye | — | 0,5–0,8 / 0,6–0,9 | 0,3–0,7 / 0,5–1,7 |
+| lips/nose/jaw | — | 3,2–4,3 / 2,9 / 6,5 | 2,6–2,9 / 1,4 / 8,6 |
 
-Что видно:
-- **А повторяет принятую голову.** Рендер с прядями от прежнего не отличить на глаз. Срез шеи в игре сдвинут на 0,8 мм. Опорных точек 18 вместо 14: средняя линия профиля из ручного файла, в принятом круге её не было.
-- **Б не хуже А.** Детектор дал межзрачковое расстояние на 2 % меньше ручного, поэтому голова на 2 % крупнее. Глаз в профиле стал на 5,8 мм ближе к лицу, потому что у шаблона без подобранных форм ниже надбровье. Натяжка это выбрала.
-- Челюсть у Б дальше от концепта (8,6 мм): без ручных точек ушей и подобранных форм низ лица шире. На листе это заметно мало.
-- Брови на нашем рендере темнее и плотнее концепта в обоих кругах — так было и у принятой головы.
+What do you see:
+- **And repeats the accepted head.** Render with strands from the former can not be distinguished by eye. The neck section in the game is shifted by 0,8 mm.  18 reference points instead of 14: the middle profile line from a hand file, it was not in the received circle.
+- **B's not worse than A'.** The detector gave the interpupil distance 2 % less than the manual, so the head is 2 % larger. The eye in the profile became 5,8 mm closer to the face, because the pattern without matched shapes below the eyebrow. I chose that stretch.
+- Jaw B further from the concept (8,6 mm): without hand dots of ears and selected shapes of the lower face wider. It's not much on the sheet.
+- The eyebrows on our render are darker and denser than the concept in both circles - so it was for the accepted head.
 
-## Круг В: второе лицо (2026-11-12)
+## Circle B: Second person (2026-11-12)
 
-Пользователь разрешил окно видеокарты. Лицо своё, без опоры на картинку: портовый работник лет пятидесяти. Тёмные волосы с проседью собраны в короткий хвост, полная короткая борода с сединой на подбородке, нос сломан. Хвост оставлен намеренно: другой причёски `groom.py` не знает. Новые для сборщика здесь цвет волос, борода, возраст и форма лица.
+User allowed the video card window. Face, without support on the picture: port worker of fifty years. Dark hair with gray hair gathered in a short tail, full short beard with gray hair on the chin, nose broken. Tail left intentionally: another hairstyle `groom.py` does not know. New for the collector here hair color, beard, age and shape of the face.
 
-Концепт — два прогона `image_gen`, промпты и листы лежат вне git, в `~/.local/share/gothic-ai/remaster/npc-face2/`:
-- первый лист вышел тесным: волосы и кончик хвоста касались краёв. Во втором в промпт добавлены поля вокруг головы;
-- лысый лист — правка второго. Запас под волосы 15,6 / 12,5 / 36 мм (у 3a 21 / 11 / 34). Лицо сохранено.
+Concept – two runs of `image_gen`, the prompts and sheets lie outside git, in the `~/.local/share/gothic-ai/remaster/npc-face2/`:
+- the first leaf came out tight: the hair and tip of the tail touched the edges. In the second, the field around the head was added to the prompt;
+- bald sheet - editing the second. The stock under the hair 15,6 / 12,5 / 36 mm (y 3a 21 / 11 / 34). Face retained.
 
-Сборка — одна команда с `--gpu-authorization`. Генерация двух плотных моделей заняла 8 минут: два окна видеокарты, сервисы `dev-ubuntu` вернулись сами. Вся сборка — 28 минут, первая попытка запекания кожи — 25 минут (Mac был занят), вторая — 8.
+Assembling - one team with `--gpu-authorization`. Generation of two dense models took 8 minutes: two windows of the graphics card, `dev-ubuntu` services returned themselves. All assembly - 28 minutes, first attempt at baking skin - 25 minutes (Mac was busy), second — 8.
 
-![Второе лицо: концепт, полная модель генератора, наша голова](build-face2.jpg)
+![Second person: concept, full generator model, our head](build-face2.jpg)
 
-| Мерка | 3a, круг Б | Второе лицо |
+| Merca | 3a, circle | Second person |
 |---|---|---|
-| Кожа от лысой модели, медиана / 95 %, мм | 0,16 / 0,96 | 0,17 / 1,16 |
-| Вывернутые треугольники кожи | 48 | 89 |
-| Точки лица от концепта, медиана, мм | 1,5 | 2,3 |
-| брови / губы / челюсть, мм | 0,5–1,7 / 2,6–2,9 / 8,6 | 1,9–2,7 / 2,6–4,4 / 11,5 |
+| Skin from bald model, median / 95 %, mm | 0,16 / 0,96 | 0,17 / 1,16 |
+| Skin's twisted triangles | 48 | 89 |
+| Face points from concept, median, mm | 1,5 | 2,3 |
+| eyebrows/lips/jaw, mm | 0,5–1,7 / 2,6–2,9 / 8,6 | 1,9–2,7 / 2,6–4,4 / 11,5 |
 
-Что нашлось по шагам. Форма лица, нос и борода узнаются; цвет испорчен.
+What's on the steps. Face shape, nose and beard are recognized; colour.
 
-| Шаг | Брак | Причина | Чем лечится |
+| Step | Marriage | Reason | What heals |
 |---|---|---|---|
-| Сборщик | Падал на выгрузке: у второго лица были свои возраст и вес | Выгрузка садит голову на тело пробника MPFB и сверяет его ниже шеи | Исправлено: тело всегда пробника, `npc.json` с другим телом отклоняется сразу. Варианты тела — этап 1 |
-| Сборщик | Генератор видел вид 887 px, масштаб модели был зашит под 3a | — | Исправлено: масштаб — от размера вида |
-| Волосы | Рыжие вместо тёмных с проседью; у бороды нет седины | Шкала цвета прядей зашита под 3a в `groom_export.py` и `groom_render.py` | Исправлено: цвет каждой пряди и шкала — с концепта (раздел ниже) |
-| Глаза | Голубые вместо карих | Одна карта глаза для всех, `eye_dark.png` | Исправлено: радужка перекрашена в цвет концепта |
-| Кожа | Тёмные пятна на лбу, у глаз и носа | Полная модель стояла на 15 мм выше головы: [ошибка сборщика](shape.md#ошибка-сборщика-модель-со-сдвигом) | Исправлено: шаги `reg` и `full` не берут модель прошлого запуска |
-| Кожа | Тёмная полоса от виска к щеке | В цвет попали волосы модели | Этап 3: волосы от кожи — по разнице лысой и полной моделей |
-| Натяжка | В фасе голова ниже глаз уже концепта на 15–22 мм: малые уши, узкая челюсть | Веса натяжки подобраны под 3a, ушей без ручных точек ничто не держит | Исправлено: [вся лысая голова — данные, уши по автоматическим точкам](shape.md#шаг-2-натяжка-по-всей-лысой-голове-сделано-2026-11-12) |
-| Хвост | Тремя «сосисками», в полтора раза длиннее концепта | Рамка хвоста с числами 3a взяла половину хвоста и рубаху за ним | Исправлено: [хвост находится по форме и режется по шнуру](shape.md#шаги-4-и-5-волосы-и-борода-слоем-между-головой-и-полной-моделью-2026-11-13) |
-| Волосы | Причёска тоньше концепта на 3–10 мм, плоская | Полная модель стояла мимо головы; слой прядей рос от любого края маски | Исправлено: [слой между головой и полной моделью, пряди его заполняют](shape.md#шаги-4-и-5-волосы-и-борода-слоем-между-головой-и-полной-моделью-2026-11-13) |
-| Борода | Редкая, на щеках щетина | Отступы бороды завышены сдвигом модели, «борода или щетина» решалась по одной толщине | Исправлено: [слой над кожей и плотность покрытия](shape.md#шаги-4-и-5-волосы-и-борода-слоем-между-головой-и-полной-моделью-2026-11-13); спереди у губ объём теряет сам генератор |
-| Челюсть | Шире концепта (11,5 мм по точкам детектора) | Без точек ушей и подобранных форм низ лица держится только поверхностью | Исправлено шагами 2 и 3 переноса формы: 3,5 мм |
-| Форма | Голова в профиль на 2 мм меньше лысого концепта, низ подбородка выше на 4 мм, нижняя губа на 2–5 мм позади | Кадр постановки обрезал темя и затылок; грани крупной сетки черепа режут под моделью; генератор сгладил подбородок и губу | Исправлено: [постановка по целым видам и проход по контуру концепта](shape.md#шаг-3-голова-по-контуру-концепта-2026-11-13) |
-| Лицо | Сглажены носогубные и межбровные складки, надбровье; глаза открыты на 5,3 мм вместо 6,6; радужка 12,4 мм вместо 10,4 | Натяжка перекрывает складки у́же граней; веки ставились по разнице двух чтений детектора; радужка шаблона одна на всех | Исправлено: [рельеф модели в вершины и карту нормалей, веки и радужка по концепту](likeness.md) |
+| The assembler | Falling on unloading: the second person had his own age and weight | Unloading puts the head on the body of the MPFB sampler and checks it below the neck | Corrected: body always probe, `npc.json` with other body deflects immediately. Body options - stage 1 |
+| The assembler | The generator saw the appearance of 887 px, the scale of the model was sewn under the 3a | — | Corrected: scale - by species size |
+| Hair | Red instead of dark with gray; beard is gray | The color scale of strands is sewn under 3a in `groom_export.py` and `groom_render.py` | Corrected: the color of each strand and scale - from the concept (section below) |
+| Eyes | Blue instead of brown | One Eye Card for All, `eye_dark.png` | Corrected: iris repainted in concept color |
+| Skin | Dark spots on the forehead, eyes and nose | The full model stood at 15 mm above the head: [picker-up](shape.md#the-assembler-error-a-shifted-model) | Fixed: `reg` and `full` steps don't take a model from a past launch |
+| Skin | Dark streak from temple to cheek | The color of the hair was model |  3 stage: hair from the skin - according to the difference between bald and full models |
+| Stretching | In the face, the head below the eyes is already a concept on 15–22 mm: small ears, narrow jaw | Weights of stretches are matched to 3a, ears without hand dots nothing holds | Corrected: [all bald head - data, ears on automatic points](shape.md#step-2-stretching-all-over-bald-head-made-2026-11-12) |
+| Tail | Three "sausages, one"and a half times longer than the concept | The tail frame with 3a numbers took half the tail and the shirt behind it | Corrected: [the tail is shaped and cut on the cord](shape.md#4-and-5-steps-hair-and-beard-layer-between-head-and-full-model-2026-11-13) |
+| Hair | Hairstyle thinner than the concept at 3–10 mm, flat | The full model stood by her head; strands grew from any edge of the mask | Corrected: [layer between the head and the full model, strands fill it](shape.md#4-and-5-steps-hair-and-beard-layer-between-head-and-full-model-2026-11-13) |
+| beard | Rare, cheek bristles | The beard’s retreats were overstated by the shift of the model, the "beard or bristles" was solved by one thickness | Corrected: [layer above the skin and the density of the coating](shape.md#4-and-5-steps-hair-and-beard-layer-between-head-and-full-model-2026-11-13); the front of the lips loses the volume of the generator itself |
+| Jaw | Wide concept (11,5 mm at detector points) | Without ear points and shapes, the lower face is held only by the surface | Corrected by 2 and 3 steps: 3,5 mm |
+| Form | Head in profile at 2 mm smaller than the bald concept, lower chin higher at 4 mm, lower lip at 2–5 mm behind | The scene cut off the subject and back of the head; the face of a large mesh of the skull is cut under the model; generator smoothed out chin and lip | Corrected: [staging by whole species and passing along the contour of the concept](shape.md#step-3-head-on-the-contour-of-the-concept-2026-11-13) |
+| Face | Smoothed nasolabial and interbrow folds, eyebrows; the eyes are open to 5,3 mm instead of 6,6; iris 12,4 mm instead 10,4 | The stretch covers the folds already on the edges; the eyelids were placed on the difference of two readings of the detector; squirrel | Corrected: [relief of the model in the tops and map of normals, eyelids and iris on the concept](likeness.md) |
 
-### Цвет волос, бороды и глаз из концепта
+### Hair, beard and eye color from the concept
 
-Новый шаг сборки `colour` (`concept_colours.py`) стоит после бороды. Он снимает цвет с листа концепта и раскладывает его по прядям, а не задаёт одну шкалу на всех.
+New `colour` (`concept_colours.py`) build step stands after beard. It takes the color off the concept sheet and spreads it out in strands, rather than setting a single scale on all of them.
 
-- **Где волосы на виде.** На фасе — где полный лист отличается от лысого и пиксель похож на волосы. Лысый профиль — другая генерация и на полный не ложится, поэтому на профиле волосы узнаются только по виду. «Похож» — голос 15 ближайших пикселей фаса по яркости, цветности и текстуре. Край маски отрезан на 4 px: цвет размыт на 2,5 px, и в последних пикселях волос сидит кожа.
-- **Цвет пряди.** Три точки пряди проецируются на фас и профиль. Фас видит то, что смотрит на него, профиль — бок и затылок. Точка рядом с волосами, но на коже, берёт ближайший пиксель волос в пределах 4 мм: кромка причёски лежит на несколько миллиметров внутри кромки концепта. Цвет сглаживается по соседям в 6 мм. Короткие волоски у кромки и щетина лежат на коже по замыслу, поэтому своей пробы у них нет: они берут цвет ближайших волос или бороды. Так же поступает прядь, чей цвет похож на кожу этого концепта: такая проба задела ухо или шею.
-- **Шкала.** Пряди ранжируются по яркости. Ранг пряди — её место на шкале, плюс немного прежнего разброса прядей. Шкала — цвета этих рангов. Волосы и борода делят одну шкалу, поэтому седина висков и подбородка остаётся на своих местах.
-- **Яркость.** Вид концепта — это цвет волоса, умноженный на свет и тень волос над ним, а рендер и игра освещают пряди ещё раз. Усиление 1,2 выбрано так, чтобы рендер Cycles второго лица совпал с концептом по яркости волос головы: при 1,0 рендер даёт 0,91 яркости концепта, при 1,6 — 1,16. Принятая голова 3a в 1,5 раза светлее своего концепта: её шкалу подбирали на глаз.
-- **Пигмент для Cycles.** Волос Cycles светлее своего пигмента: свет рассеивается внутри. Яркость переводится подгонкой по двум ручным шкалам 3a. Оттенок не трогается: подгонка по каналам переносила золото 3a на седину, и края бороды выходили золотыми.
-- **Радужка.** Центр и кольцо радужки берутся по точкам детектора 468–477 на полном и лысом фасе. Цвет — медиана среднего кольца под верхним веком, без бликов. Радужка карты глаза перекрашивается в этот цвет, рисунок шаблона остаётся яркостью. У 3a выходит серый (70, 69, 66), у второго лица — карий (56, 40, 28).
+- **Where the hair is.** On the face – where the full sheet is different from the bald and the pixel is similar to hair. Bald profile is another generation and does not fall on the full, so on the profile the hair is recognized only by appearance. "Similar" - the voice of the 15 of the nearest pixels of the fac in brightness, chromaticity and texture. The edge of the mask is cut off on 4 px: the color is blurred on 2,5 px, and the skin is sitting in the last pixels of the hair.
+- **The color of the strand.** Three points of strands are projected onto the fac and profile. Faz sees what he's looking at, profile - side and back of head. The dot next to the hair, but on the skin, takes the nearest pixel of the hair within 4 mm: the edge of the hairstyle lies a few millimeters inside the edge of the concept. Color smoothed in neighbourhoods in 6 mm. Short hairs at the edge and bristles lie on the skin according to the plan, so they do not have their sample: they take the color of the nearest hair or beard. So does a strand whose color is similar to the skin of this concept: such a test touched the ear or neck.
+- **Scale.** The rows are ranked by brightness. The strand rank is her place on the scale, plus a little bit of the same strand scattering. The scale is the colors of these ranks. Hair and beard share the same scale, so the gray temples and chin remain in their places.
+- **Brightness.** The look of the concept is the hair color multiplied by the light and shadow of the hair above it, and the render and game illuminate the strands once again. Strengthening 1,2 chosen so that the renderer Cycles the second person coincided with the concept of the brightness of the hair of the head 1,0 renderer 0,91 the brightness of the concept, with 1,6 — 1,16. The adopted head 3a 1,5 times lighter than its concept: its scale was selected by eye.
+- **Pigment for Cycles.**  Cycles hair is lighter than its pigment: light is scattered inside. Brightness is translated by fitting on two manual scales 3a. The shade does not touch: fitting through the channels carried 3a gold to gray, and the edges of the beard came out golden.
+- **Iris.** The center and ring of the iris are taken at the points of the 468–477 detector on the full and bald face. Color - median of the middle ring under the upper eyelid, without glare. The iris of the eye card is repainted in this color, the pattern pattern remains bright.  3a has gray (70, 69, 66), the second person has brown (56, 40, 28).
 
-![Концепт, прежний цвет, цвет из концепта](build-face2-colour.jpg)
+![Concept, former color, color from the concept](build-face2-colour.jpg)
 
-Чем проверено — рендер второго лица против концепта на одной камере (`sheet/likeness.jpg`) и сводка `colour/colour.jpg`: концепт, пряди в новых цветах, шкала, радужка. После сборки яркость волос головы на рендере — 0,96 от концепта (было 1,07, но рыжим). Пересборка с шага цвета заняла 12 минут: кожа и голова пропущены по отпечаткам, пряди для игры — 8 минут.
+What is tested - second-person render vs. concept on one camera (`sheet/likeness.jpg`) and summary `colour/colour.jpg`: concept, strands in new colors, scale, iris. After assembly, the brightness of the head hair on the render is 0,96 from the concept (it was 1,07, but red). Reassembly from the step of color took 12 minutes: skin and head are missed by prints, strands for the game - 8 minutes.
 
-## Что не сделано
+## Outstanding work
 
-- **Лысый лист** делает `image_gen` до сборки, вне команды.
-- **Запекание кожи долгое** на модели с плечами: модель не обрезается до головы перед поиском ближайших точек.
-- **Выгрузка — только `PC_HERO`.** `export_test_head.py` пишет `hero/head.glb` и материалы `OWN_HERO_HEAD_*`.
-- **Причёска одна — хвост.** У другого лица она будет главным браком до библиотеки причёсок.
-- **Линия роста волос и край бороды — по цвету карты кожи.** Объём волос и бороды уже берётся слоем между головой и полной моделью ([шаги 4 и 5](shape.md#шаги-4-и-5-волосы-и-борода-слоем-между-головой-и-полной-моделью-2026-11-13)), а где у края растут тонкие волосы, решают пороги цвета 3a в `groom.py` и относительный цвет в `beard.py`.
-- **Срез у шеи виден, борода реже концепта** — [проверка второго лица в игре](likeness.md#в-игре-2026-11-13). Кожа головы на солнце исправлена: [разбор](../2026-11-npc-hair/skin-sun.md).
-- **Шея** — шаг 6 [заметки о переносе формы](shape.md#способ). Контур лысой головы уже лежит на концепте ([шаг 3](shape.md#шаг-3-голова-по-контуру-концепта-2026-11-13)).
-- **Форма причёски — с модели, а не с концепта.** У генератора волосы шире по бокам и площе сзади, чем на концепте; контур с волосами — в 2,1–2,4 мм от концепта.
-- **Волосы модели в цвете кожи** — тёмная полоса от виска к щеке: этап 3.
-- **Голова 3a пересобрана 2026-11-14** нынешним сборщиком и [показана](../2026-11-npc-hair/skin-sun.md#голова-героя-3a-с-принятой-кожей): волосы темнее и серее концепта, глаза серо-голубые вместо голубых, борода светлее и реже. Ждёт оценки пользователя; прежняя сборка сохранена копией.
-- **Второй запуск сборщика на 3a** пересчитал шаги `material`, `export` и `strands` при неизменных входах; итоговые файлы совпали побайтно. Третий запуск нашёл все 21 шаг актуальными за секунду. Причина лишнего прохода не разобрана.
-- Отпечаток большого файла (больше 4 МБ) — размер и время, а не содержимое. Перезапуск шага поэтому перезапускает всё после него, даже если файл вышел тем же.
+- **Bald leaf** doing `image_gen` before assembly, outside the team.
+- **Baking skin is long** on the shoulder model: the model is not cut to the head before searching for the nearest points.
+- **Unloading is just `PC_HERO`.** `export_test_head.py` writes `hero/head.glb` and materials `OWN_HERO_HEAD_*`.
+- **Hairstyle one, tail.** The other person's gonna have her as the main marriage until the hairstyle library.
+- **Hair growth line and beard edge - by color of the skin map.** The volume of hair and beard is already taken between the head and the full model ([steps 4 and 5](shape.md#4-and-5-steps-hair-and-beard-layer-between-head-and-full-model-2026-11-13)), and where at the edge of the thin hair grows, decide the thresholds of color 3a in `groom.py` and relative color in `beard.py`.
+- **Slice at the neck is visible, beard less than the concept** — [second-person check-up](likeness.md#in-game-2026-11-13). Skin of the head in the sun corrected: [analysis](../2026-11-npc-hair/skin-sun.md).
+- **Neck** — step 6 [note-book](shape.md#approach). The outline of the bald head already lies on the concept ([step 3](shape.md#step-3-head-on-the-contour-of-the-concept-2026-11-13)).
+- **Hairstyle shape – with a model, not with a concept.** The generator has hair wider on the sides and a square on the back than on the concept; hair contour - in 2,1–2,4 mm from the concept.
+- **Model hair in skin color** — dark band from temple to cheek: stage 3.
+- ** 3a head reassembled 2026-11-14** the current collector and [shown](../2026-11-npc-hair/skin-sun.md#head-of-3a-hero-with-accepted-skin): hair is darker and grayer than the concept, eyes gray-blue instead of blue, beard lighter and less common. Waiting for user evaluations; previous assembly retained by a copy.
+- **Second launch of the assembler on 3a** calculated the steps `material`, `export` and `strands` at constant inputs; the final files matched byte. Third launch finds all 21 step relevant in second. The cause of the extra passage is not cleared.
+- Large file fingerprint (more than 4 MB) – size and time, not content. Restarting the step therefore restarts everything after it, even if the file came out the same way.
 
-## Журнал
+## Log
 
-- 2026-11-12 — план; круги А и Б на голове 3a пройдены.
-- 2026-11-12 — круг В: второе лицо собрано одной командой, с генерацией моделей, за 28 минут. Форма узнаётся, цвет волос, глаз и кожи — нет: шкала волос и карта глаза зашиты под 3a. Сборщик теперь сам генерирует модели (`--gpu-authorization`), принимает лист любой ширины и держит тело пробника.
-- 2026-11-12 — цвет из концепта: шаг `colour` (`concept_colours.py`). Цвет каждой пряди снимается с фаса и профиля, шкала строится по этим цветам, радужка перекрашивается в цвет концепта. У второго лица волосы тёмные с проседью, седина на подбородке, глаза карие. `groom_export.py` и `groom_render.py` принимают шкалу (`--ramp`).
+- 2026-11-12 — plan; A and B circles on the head 3a passed.
+- 2026-11-12 — circle B: Second person assembled by one team, with model generation, in 28 minutes. The shape is recognized, the color of hair, eyes and skin is not: the hair scale and eye map are sewn under the skin 3a. The assembler now generates the models (`--gpu-authorization`), takes a sheet of any width and holds the sampler's body.
+- 2026-11-12 — color from the concept: step `colour` (`concept_colours.py`). The color of each strand is removed from the face and profile, the scale is built on these colors, the iris is repainted in the color of the concept. The second person has dark hair with gray hair, gray hair on the chin, brown eyes. `groom_export.py` and `groom_render.py` accept the scale (`--ramp`).
 
-- 2026-11-12 — [перенос формы](shape.md): на втором лице измерено, где уходит форма. Найдена ошибка сборщика: повторный запуск шага ставил на концепт модель прошлого запуска, и волосы, борода и цвет кожи ложились на 15 мм выше головы. Исправлено, коробка обрезки модели расширена назад, второе лицо пересобрано; мерки формы считает `shape_report.py`.
-- 2026-11-12 — шаг 2 переноса формы: натяжка тянет к лысой модели всю кожу головы, ткань отделяется по цвету, уши ставятся по точкам края, которые находит `ear_points.py`; причёска не ложится на уши. Ширина второго лица в фасе — в 0–2,4 мм на сторону от модели на всех высотах.
-- 2026-11-13 — шаги 4 и 5 переноса формы: полная модель ставится на голову по лицу и контуру волос (`place_face.py`), волосы и борода — слой между головой и полной моделью (`hair_layer.py`, `beard_layer.py`), хвост находится по форме, пряди заполняют слой. Контур второго лица с волосами — в среднем в 2,2–2,3 мм от концепта вместо 4,6–6,9. Сборщик получил шаг `shape` — лист и мерки формы.
-- 2026-11-13 — шаг 3 переноса формы: обе модели ставятся на концепт по контурам целых видов (`place_ref.py`, `place_face.py`), новый шаг `outline` (`head_outline.py`) кладёт грани на модель и контур головы на контур концепта. Шагов 20. Контур лысой головы — в 0,45–0,6 мм от концепта вместо 1,3–1,7; пересборка второго лица с шага `outline` — 44 минуты на загруженном Mac, из них 24 — запекание кожи.
-- 2026-11-13 — [складки и глаза](likeness.md): шаг `relief` (`head_relief.py`) переносит рельеф лысой модели в вершины, остаток идёт в карту нормалей; веки ставятся по линиям, прочитанным с концепта (`eye_lines.py`), радужка — по его размеру; лист сверки снимается при свете концепта. Шагов 21.
-- 2026-11-13 — [второе лицо в игре](likeness.md#в-игре-2026-11-13): сценарий стенда `npc-head-look`; рельеф в карте нормалей давал блики на морщинах, шероховатость кожи теперь растёт с рельефом (`skin_material.py`).
-- 2026-11-14 — лист сверки рисует [карту кожи игры](likeness.md#лист-рисует-карту-кожи-игры): шаг `material` пишет `skin_sheet.png`, шаг `sheet` берёт её. Контент обеих голов после пересборки совпал побайтно.
+- 2026-11-12 — [shift](shape.md): in the second face, the shape is measured. Found an error of the assembler: the re-start of the step put on the concept model of the previous launch, and the hair, beard and skin color fell on 15 mm above the head. Fixed, model trimming box extended back, second face reassembled; form-measuring `shape_report.py`.
+- 2026-11-12 — step 2 transfer shape: stretch pulls to the bald model the entire scalp, the tissue is separated by color, the ears are placed at the points of the edge that finds `ear_points.py`; haircut fallow. Width of the second face in face - in 0–2,4 mm to the side of the model at all altitudes.
+- 2026-11-13 —  4 and 5 shape transfer steps: the full model is placed on the head over the face and the outline of the hair (`place_face.py`), the hair and beard - the layer between the head and the full model (`hair_layer.py`, `beard_layer.py`), the tail is in shape, the strands fill the layer. Second-person contour with hair – average 2,2–2,3 mm from concept instead of 4,6–6,9. The collector received the step `shape` - sheet and shape measurements.
+- 2026-11-13 —  3 step of form transfer: both models are put on the concept along the contours of whole species (`place_ref.py`, `place_face.py`), the new step `outline` (`head_outline.py`) puts the facets on the model and the contour of the head on the contour of the concept. Steps 20. The outline of the bald head is 0,45–0,6 mm from the concept instead of the 1,3–1,7; second-person reassembly from `outline` — 44 minute step on loaded Mac, of which 24 is skin baking.
+- 2026-11-13 — [creases and eyes](likeness.md):  `relief` (`head_relief.py`) moves the bald model to the tops, the rest goes to the map of normals; eyelids are placed on lines read from the concept (`eye_lines.py`), iris - according to its size; the reference sheet is removed in the light of the concept. Steps 21.
+- 2026-11-13 — [second-person](likeness.md#in-game-2026-11-13): stand-up `npc-head-look`; relief in the map of normal gave glare on wrinkles, the roughness of the skin now grows with relief (`skin_material.py`).
+- 2026-11-14 — the reconciliation sheet draws [play-card](likeness.md#leaf-draws-games-skin-map): step `material` writes `skin_sheet.png`, step `sheet` takes it. The content of both heads after the reassembly coincided bytely.
 
-## Команды
+## Commands
 
 ```
 PY=~/.local/share/gothic-ai/mpfb/venv/bin/python
 $PY scripts/content/npc/build_head.py <папка концепта с npc.json> [--content <каталог контента>]
-$PY scripts/content/npc/build_head.py <папка> --list          # шаги
-$PY scripts/content/npc/build_head.py <папка> --from skin     # с шага, остальное по отпечаткам
-$PY scripts/content/npc/shape_report.py <рабочая папка сборки>  # лист и мерки формы по шагам: shape/shape.jpg, shape.json; последний шаг сборки делает это сам
+$PY scripts/content/npc/build_head.py <папка> --list          # stepping-step
+$PY scripts/content/npc/build_head.py <папка> --from skin     # step by step, the rest by print
+$PY scripts/content/npc/shape_report.py <рабочая папка сборки>  # step-by-step: shape/shape.jpg, shape.json; the last step of the assembly does it itself
 ```
 
-Папки кругов вне git: `~/.local/share/gothic-ai/content-sources/npc/hero-3a{,-auto}/npc.json`, работа — `~/.local/share/gothic-ai/mpfb/work/build/`.
-- 2026-11-14 — голова 3a пересобрана целиком: все шаги до отчётных — за 24 минуты на занятом Mac. Шаги `measures` и `shape` падали на голове с ручным `params`: читали `params.json` из рабочей папки, куда его кладёт только `auto_params.py`. Теперь сборщик передаёт им файл явно (`--params`).
+Folders of circles outside git: `~/.local/share/gothic-ai/content-sources/npc/hero-3a{,-auto}/npc.json`, work — `~/.local/share/gothic-ai/mpfb/work/build/`.
+- 2026-11-14 —  3a head reassembled completely: all steps to the reporting – in 24 minutes on a busy Mac.  `measures` and `shape` steps fell on the head with a manual `params`: read `params.json` from the work folder, where it only puts it `auto_params.py`. Now the collector is giving them the file clearly (`--params`).

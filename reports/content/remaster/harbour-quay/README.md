@@ -1,74 +1,74 @@
-# Набережная порта
+# Port promenade
 
-Принят и включён набор `quay-4` (пользователь, 2026-10-24: «да»), рабочий контент на Mac — `working-6`.
+The `quay-4` set (user, 2026-10-24: yes "is"accepted)and enabled, and the working content on the Mac — `working-6`.
 
-Ассет [конвейера ремастера](../../../../docs/remaster-pipeline.md) и первый пилот режима **Texture Only** (2026-10-24). Форма оригинальной текстуры верна, улучшается только ремесло: каждая из семи текстур — правка оригинала в `image_gen`, обработанная [`edit_texture.py`](../../../../scripts/content/edit_texture.py). Вход для генератора и бриф готовит [`texture_only.py`](../../../../scripts/content/texture_only.py). В этой папке:
-- [лист замысла](intent.md), журнал решений `decisions.md`;
-- спецификация сборки `build.json`, манифест `asset.json`;
-- вердикты рецензента в `reviews/`.
+Asset [pipeline](../../../../docs/remaster-pipeline.md) and the first pilot of the regime **Texture Only** (2026-10-24). The shape of the original texture is correct, only the craft improves: each of the seven textures is an edit of the original in `image_gen`, processed by the artist [`edit_texture.py`](../../../../scripts/content/edit_texture.py). Entrance for generator and brief prepares [`texture_only.py`](../../../../scripts/content/texture_only.py). In this file:
+- [plan-sheet](intent.md), decision-making `decisions.md`;
+-  `build.json` assembly specification, manifest `asset.json`;
+- reviewer's verdicts in `reviews/`.
 
-![Оригинал и quay-4: край набережной, причал, лестница, переход в землю; справа — вблизи](quay-4-vs-original.jpg)
+![Original and quay-4: the edge of the embankment, pier, staircase, transition to the ground; near-right](quay-4-vs-original.jpg)
 
-## Как прошло
+## How's it going
 
-| Шаг | Что | Время |
+| Step | What | Time |
 |---|---|---|
-| Оригиналы и обмер | `original_view.py` по семи текстурам; период UV, площадь и что нарисовано — из таблицы города | минуты |
-| Входы и брифы | `texture_only.py prepare`: квадраты как есть, полосы (бордюр 8:1, брус 4:1) нарезаны и сложены в холст генератора | секунды |
-| Правки | 14 вызовов `image_gen` параллельно, по два варианта; раскладку держат все | ≈ 10 минут |
-| Отбор | сам, по листу и кропам: вариант 1 перехода добавил плит в землю, взят вариант 2 у всех | минуты |
-| Обработка и сборка | `texture_only.py assemble`, `edit_texture.py`, `building_set.py build` | минуты |
-| Съёмка | Mac, сценарий [`harbour-quay.bench`](../../../../scripts/content/harbour-quay.bench) из камер `city-intent.bench` | 2 минуты на набор |
-| Рецензент Р3 | 5 ракурсов × 2 порядка, затем 2 × 2 на исправленном наборе | ≈ 2 минуты на вердикт |
+| Original and measurement | `original_view.py` seven-texture;  UV period, area and what is drawn - from the city table | minute |
+| Entrances and briefs | `texture_only.py prepare`: squares as is, stripes (8:1 curb, 4:1 bar) are sliced and folded into the generator canvas | seconds |
+| Editing | 14  `image_gen` calls in parallel, two variants; lay-out | ≈ 10 minute |
+| Selection | on the sheet and crops: the 1 transition option added the plate to the ground, the 2 variant was taken from all | minute |
+| Processing and assembly | `texture_only.py assemble`, `edit_texture.py`, `building_set.py build` | minute |
+| Shooting | Mac,  [`harbour-quay.bench`](../../../../scripts/content/harbour-quay.bench) scenario from cameras `city-intent.bench` | 2 set-up |
+| Reviewer R3 | 5 angles × 2 of order, then 2 × 2 on the corrected set | ≈ 2 minutes to the verdict |
 
-## Наборы
+## Sets
 
-| Набор | Что изменено | Итог |
+| Set | What's changed | Outcome |
 |---|---|---|
-| `quay-1` | семь правок, рельеф как у `market-15` | Р3: все пять ракурсов прошли или спорны только по оригиналу. Материал у нас лучше во всех десяти вердиктах. Наши изъяны: чешуйчатая рябь карты нормалей в тени, красная кайма в тёмных швах стены, сотовый узор на траве перехода |
-| `quay-2` | рельеф от формы ≈ 2,5 см, его мельчайшая полоса сглажена на 1 см; в тёмных пикселях оригинала оттенок крупного пятна | рябь ушла, кайма почти та же |
-| `quay-3` | оттенок читается не мельче половины пикселя оригинала | красных пикселей на стене в кадре 3,8% против 2,9% у оригинала и 8,4% у `quay-1`. Р3 бордюра: отказ в одном порядке — волнистые штрихи на подпорной стене `MAUER` |
-| `quay-4` | новая правка `MAUER_01`: бриф запрещает рисованный узор (волнистые и червеобразные штрихи, штриховку, соты) и просит плоские сколотые грани; из трёх правок взята третья | Р3 края набережной: PASS / PASS, заметные изъяны только у оригинала (лесенка текселей на бордюре, размытая стена) |
+| `quay-1` | seven edits, relief as in `market-15` | RR3All five angles are passed or disputed only in the original. We have the best results in all ten verdicts. Our flaws: scaly ripples of the normals map in the shade, red border in the dark seams of the wall, cellular pattern on the grass of the transition |
+| `quay-2` | relief from the shape ≈ 2,5 cm, its smallest strip is smoothed out on 1 cm; dark-pixel stain-spot | the ripples are gone, the edge is almost the same |
+| `quay-3` | the color is not less than half the pixel of the original | red pixels on the wall in the frame 3,8% vs. 2,9% in the original and 8,4% in the `quay-1`. RR3 curb: failure in one order - wavy strokes on retaining wall `MAUER` |
+| `quay-4` | new `MAUER_01` editing: the brief prohibits the drawn pattern (wavy and worm-like strokes, hatching, honeycombs) and asks for flat chipped faces; of the three edits, the third | RR3 the edge of the promenade PASS / PASSNoticeable flaws only in the original (texel ladder on the curb, blurred wall) |
 
-Красная кайма шла не от правки: оригинал 512 px растягивался в 2048 по Ланцошу, а оттенок брался почти попиксельно и рисовал цветной звон фильтра вокруг каждого шва.
+The red border was not from editing: the original 512 px stretched in 2048 along Lanzos, and the shade was taken almost pixelally and drew a colored filter ringing around each seam.
 
-## Рецензент
+## Reviewer
 
-| Ракурс | `quay-1` | `quay-3` | Что решило |
+| Racource | `quay-1` | `quay-3` | What decided |
 |---|---|---|---|
-| Причал | PASS / REJECT — спорно | — | Отказ по оригиналу: мха меньше у него, пункт 3 симметричный |
-| Край набережной | PASS / PASS | REJECT / PASS — спорно; `quay-4` PASS / PASS | `quay-3`: волнистые штрихи на `MAUER` — узор самой правки генератора; новая правка его не рисует |
-| Переход в землю | PASS / PASS | PASS / REJECT — спорно | Отказ по оригиналу: мыльный, мха меньше |
-| Лестница | PASS / PASS | — | Ступени резче, тон в пределах 1% |
-| Брус с железом | PASS / PASS | — | Волокно чётче, у оригинала мыльное |
+| Pier | PASS / REJECT — controversially | — | Refusal of the original: moss is less than he has, the 3 point is symmetrical |
+| The edge of the promenade | PASS / PASS | REJECT / PASS — controversially; `quay-4` PASS / PASS | `quay-3`: wavy strokes on `MAUER` - a pattern of the generator editing itself; new editing doesn't paint it |
+| Transition to the ground | PASS / PASS | PASS / REJECT — controversially | Refusal by original: soapy, moss less |
+| The stairs | PASS / PASS | — | Steps sharper, tone within 1% |
+| Iron-burse | PASS / PASS | — | The fiber is clearer, the original has soap |
 
-Детали в кадре (стандартное отклонение мелкой яркости) у нас на 4–21% больше, средний цвет текстур — в 1–5 единицах sRGB от оригинала, доля мха та же.
+Details in the frame (standard deviation of fine brightness) we have on 4–21% more, the average color of textures in 1–5 units sRGB from the original, the share of moss is the same.
 
-## Что вынесли
+## What's out
 
-- **Режим работает.** Семь текстур от оригинала до проверенного набора — за один заход, без рисования раскладки. Рецензент вслепую называет материал нашим лучше в каждом вердикте.
-- **Прибавка скромная.** В игре на этих дистанциях отличие видно в основном вблизи. Больше всего — у бордюра, ступеней и бруса, у которых оригинал мыльный.
-- **Генератор рисует свой узор.** Траву — червячками, бут — волнистыми штрихами. Обработка убирает его из рельефа, но не из света. Помог бриф: прямой запрет рисованного узора и «плоские сколотые грани» (`quay-4`); теперь он в шаблоне `texture_only.py`.
-- **Симметричный пункт «мха поровну?»** дважды дал отказ по оригиналу. Пункт должен быть направленным, как и записано у [хижины](../harbour-hut/README.md).
+- **Mode's working.** Seven textures from the original to the tested set – in one go, without drawing layout. Reviewer blindly calls the material our best in every verdict.
+- **The supplement is modest.** In the game at these distances, the difference is seen mainly close to the. Most of all - the curb, steps and bars, which have the original soapy.
+- **The generator draws its pattern.** Grass with worms, butt with wavy strokes. The treatment removes it from the relief, but not from the light. Helped Brief: direct ban of the drawn pattern "and flat chipped faces" (`quay-4`); now he's in the template `texture_only.py`.
+- **Symmetrical paragraph "moss equally?"** twice refused the original. The item should be directed as written down by [cabin](../harbour-hut/README.md).
 
-## Второй генератор: Qwen-Image-Edit-2511
+## Second generator: Qwen-Image-Edit-2511
 
-Поставлен на Ryzen (ComfyUI с ComfyUI-GGUF в `~/gothic-ai/qwen-edit/`, веса на NAS `/mnt/shared/gothic-ai/qwen-edit/models/`): модель Q4_K_S от unsloth, кодировщик Qwen2.5-VL-7B Q4_K_M с mmproj, лицензия Apache 2.0. Граф — шаблон ComfyUI `image_qwen_image_edit_2511` без Lightning: 40 шагов, cfg 4. Запуск — скриптом одной заявкой `gq batch`, рядом с каждой картинкой рецепт с SHA-256 моделей. На RTX 3080 — 9,3 с на шаг, около 8 минут на картинку: 4 ГБ модели не помещаются в видеопамять.
+Supplied to Ryzen (ComfyUI with ComfyUI-GGUF in `~/gothic-ai/qwen-edit/`, weight on NAS `/mnt/shared/gothic-ai/qwen-edit/models/`): model Q4_K_S from unslothcoder Qwen2.5-VL-7B Q4_K_M with mmprojlicense Apache 2.0. Graph – ComfyUI `image_qwen_image_edit_2511` template without Lightning: 40 steps, cfg 4. Start – one `gq batch` application script, next to each picture a recipe with SHA-256 models.  RTX 3080 — 9,3 with a step, about 8 minutes per picture: 4 GB models do not fit in video memory.
 
-Первая проба — подпорная стена `MAUER_01`, тот же промпт, два зерна. Раскладку держит, но камень нарисован, как засохшая глина мазками, и на втором варианте проступает мелкая сетка:
+The first sample is the retaining wall `MAUER_01`, the same pump, two grains. The layout holds, but the stone is drawn like dried clay with strokes, and on the second option a small grid appears:
 
-| Правка | Мелкая деталь, 1 px | 1–3 px | Насыщенность | Пик сетки 8/16 px |
+| Change | Little detail, 1 px | 1–3 px | Saturation | Peak of the net 8/16 px |
 |---|---|---|---|---|
-| оригинал (растянут ×2) | 8,2 | 12,8 | 28,1 | ×1,3 |
+| original (stretched ×2) | 8,2 | 12,8 | 28,1 | ×1,3 |
 | gpt-image | 17,4 | 15,4 | 35,0 | ×2,7 |
-| Qwen, зерно 1 | 9,2 | 12,5 | 27,6 | ×2,7 |
-| Qwen, зерно 2 | 6,6 | 11,5 | 25,3 | ×3,7 |
+| Qwen, grain 1 | 9,2 | 12,5 | 27,6 | ×2,7 |
+| Qwen, grain 2 | 6,6 | 11,5 | 25,3 | ×3,7 |
 
-Детали Qwen не добавляет — то же «мыло», о котором говорит исследование (VAE). gpt-image даёт вдвое больше мелкой детали, но со своим узором.
+ Qwen doesn't add details - the same "soap" the study says (VAE). gpt-image it gives twice as much detail, but with its own pattern.
 
-Пользователь (2026-10-24): «забиваем на qwen, он нам не подходит». Второй генератор правок не используется, остальные шесть текстур через него не шли. Установка, веса и скрипт удалены (по слову пользователя; скрипт есть в истории git, коммит `e05b534ff`).
+User (2026-10-24): "Scoring on qwen, it does not suit us". The second edit generator is not used, the other six textures did not go through it. Installation, weights and script removed (according to the user's word; the script is in the history of git, commit `e05b534ff`).
 
-## Не сделано
+## Not done
 
-- Полосы `HAFENRANDSTEIN_01` и `HARBOUR_WOOD_IRON_01` упакованы квадратом 2048: `pack_materials.py` и запись DDS умеют только квадрат.
-- Рецензенты Р1 и Р2: концептом в этом режиме служит сам оригинал.
+-  `HAFENRANDSTEIN_01` and `HARBOUR_WOOD_IRON_01` bands are packed with 2048: `pack_materials.py` and DDS recording can only be squared.
+- Reviewers R1 pp2The concept in this mode is the original itself.

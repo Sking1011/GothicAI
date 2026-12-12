@@ -1,86 +1,86 @@
-# Ум Sol: второй этап гибрида
+#  Sol Mind: The Second Stage of the Hybrid
 
-**Цель.** Gemma отвечает на простое, а Sol ведёт ум персонажа. Между ходами Sol осмысляет разговор, формирует и меняет мнение NPC о герое и его состояние, вызывает инструменты, в том числе по своей инициативе. Так решил пользователь 2026-11-02, после [первого пилота](../2026-11-02-sol-thinks/README.md). Первый этап — маршрут «Gemma отвечает или отдаёт» — описан в [README](README.md) этой папки.
+**Goal.** Gemma it responds to simple Sol character's mind.  Sol understands the conversation, forms and changes the opinion of NPC about the hero and his condition, calls up tools, including on its own initiative. This is what the 2026-11-02 user decided to do [pilot-in-chief](../2026-11-02-sol-thinks/README.md). The first step, the "Gemma responds or gives route, is" described in the [README](README.md) of this folder.
 
-## Что уже есть в коде
+## What's already in the code
 
-| что | кто пишет | где живёт |
+| what | writer | dwelling |
 |---|---|---|
-| Намерение: цель, отношение к герою, чего хочет от него (`goal`, `attitude`, `agenda`) | Sol через `set_intent` во время ответа; часть пишет код по событиям | журнал `memory.py`, следует веткам сохранений |
-| Доверие, знание о людях | код, как проекции хроники; это списки событий, а не число | пересчитываются из фактов |
-| Утверждения героя, вера, ложь (`claim`, `belief`, `lie`) | код через инструменты `check_claim`, `expose_lie`, `accept_quest` | хроника |
-| Сделки, контракты, нарушения обещаний | `propose_deal` и `withdraw_deal`; исполнение и нарушения отслеживает код | хроника; неподтверждённое предложение живёт только в процессе |
-| Мнение о виновнике (`blame`) | код | журнал |
-| Сводка прежних встреч | фоновый Sol без инструментов: после 40 сообщений он сжимает старые, 16 оставляет | журнал; к Sol приходит как «Что ты помнишь о прежних встречах с героем» |
-| Фоновые ходы с инструментами | инициатива по заботам и `agenda`, `event_turn` по событиям: `set_intent`, `give_item`, `recall`, `end_conversation`, `propose_deal`, `withdraw_deal` | — |
+| Intent: Aim, attitude towards the hero, what he wants from him (`goal`, `attitude`, `agenda`) | Sol via `set_intent` during response; part of the story codes |  `memory.py` journal, follows the save branches |
+| Trust, people's knowledge | code-like projections; it's a list of events, not a number | factualize |
+| Hero's claims, faith, lies (`claim`, `belief`, `lie`) | code tool-wise `check_claim`, `expose_lie`, `accept_quest` | chronicle |
+| Transactions, contracts, breaches of promises | `propose_deal` and `withdraw_deal`; execution and violations track code | chronicle; the unconfirmed sentence only lives in the process |
+| Opinion on the culprit (`blame`) | code | journal |
+| Summary of past meetings |  Sol without tools: after 40 messages it compresses old, 16 leaves | journal;  Sol comes as What do "you remember about your previous encounters with the hero?" |
+| Background moves with tools | cares and `agenda`, `event_turn` on Events Initiative: `set_intent`, `give_item`, `recall`, `end_conversation`, `propose_deal`, `withdraw_deal` | — |
 
-Ссылки по пунктам:
-- журнал и ветки — `memory.py:33`, `memory.py:139`;
+References to items:
+- log-book — `memory.py:33`, `memory.py:139`;
 - `set_intent` — `npc_tools.py:47`;
-- доверие — `trust.py:42`;
-- знание о людях — `people_knowledge.py:291`;
-- утверждения, вера, ложь — `vanilla.py:1090`;
-- сделки — `deals.py:100`;
-- сводка — `dialogue.py:163`, `dialogue.py:579`;
-- инициатива — `initiative.py:55`.
+- trust — `trust.py:42`;
+- knowledge — `people_knowledge.py:291`;
+- statements, faith, lies — `vanilla.py:1090`;
+- deal — `deals.py:100`;
+- summary — `dialogue.py:163`, `dialogue.py:579`;
+- initiative — `initiative.py:55`.
 
-**Чего нет:**
-- **Регулярного осмысления между ходами.** Мнение Sol живёт в истории и одном слове `attitude`, и Sol меняет его только тогда, когда сам отвечает.
-- **Мнения в короткой сводке Gemma.** Сводка `_brief` (`dialogue.py:1467`) содержит восприятие, намерение и силы, но не доверие, сделки и знания: эти расширения получает только Sol.
+**What's not:**
+- **Regular reflection between moves.** Opinion Sol lives in history and one word `attitude`and Sol he changes it only when he responds.
+- **Opinions in a brief summary Gemma.** Summary `_brief` (`dialogue.py:1467`) contains perception, intention and powers, but not trust, transactions and knowledge: these extensions are only Sol.
 
-## Как это делают другие
+## How other projects do it
 
-- **[Inner Thoughts](https://arxiv.org/abs/2501.00383) (CHI 2025).** Параллельно разговору идёт скрытый поток мыслей, и агент сам решает, стоит ли сказать мысль вслух. Его предпочли обычному агенту с персоной в 82% сравнений. Отсюда берём инициативу: NPC заговаривает сам, когда у него есть мотив.
-- **[Sleep-time agents](https://docs.letta.com/guides/agents/architectures/sleeptime) в Letta.** Фоновый агент правит блоки памяти основного, пока тот разговаривает; по умолчанию он запускается раз в 5 шагов. Предупреждение авторов: запуск на каждом шаге дорог, а отдача падает.
-- **[Generative Agents](https://arxiv.org/abs/2304.03442).** Рефлексия запускается, когда набирается достаточно важных событий, а не по часам.
-- **Игровые прототипы** держат отношение числом и меняют его правилами, а модель только читает. Оценок на числах там нет.
-- **Наше правило из столпа обмана: код владеет правдой, NPC — убеждениями.** В уме Sol — только мнения и убеждения. Что обещано, отдано или заключено, записывают инструменты и хроника, поэтому ум сам ничего не обещает.
+- **[Inner Thoughts](https://arxiv.org/abs/2501.00383) (CHI 2025).** In parallel to the conversation, there is a hidden stream of thoughts, and the agent decides whether to say the thought out loud. He was preferred to a regular agent with a persona in 82% comparisons.  NPC speaks itself when it has motive.
+- **[Sleep-time agents](https://docs.letta.com/guides/agents/architectures/sleeptime) in Letta.** Background agent rules the memory blocks of the main one while he talks; it is run once in 5 steps. Authors' Warning: Roads start at every step, and returns fall.
+- **[Generative Agents](https://arxiv.org/abs/2304.03442).** Reflection is triggered when enough important events are being picked up, not by the clock.
+- **Game prototypes** keep the number ratio and change it by rules, and the model only reads. There's no estimates on numbers.
+- **Our rule from the pillar of deception: code owns the truth, NPC owns beliefs.**  Sol is just opinions and beliefs. What is promised, given, or concluded is recorded by instruments and records, so the mind itself promises nothing.
 
-## Замысел
+## Design intent
 
-**Когда Sol думает.** После каждого обмена репликами в разговоре — фраза героя и ответ NPC, неважно чей, Gemma или Sol, — идёт один фоновый ход Sol. Окно до следующей фразы героя — 17 с по медиане, 8,8 с у 10% ходов. Если герой заговорил раньше, чем ход закончился, Gemma отвечает по прежнему уму, а не отдаёт ход. Частоту, если она окажется дорогой, снижаем по правилу важности: оскорбление, просьба, ложь, подарок.
+**When Sol thinks.** After each exchange of lines in the conversation – the hero’s phrase and the answer to NPC, whether it is Gemma or Sol – there is one background move Sol. The window to the next phrase of the hero is 17 with the median, 8,8 with 10% moves. If the hero speaks before the move is over, Gemma responds to the mind, rather than giving way. The frequency, if it is expensive, is reduced by the rule of importance: insult, request, lie, gift.
 
-**Что выдаёт ход, по порядку:**
-1. **Заметка голосу**, первой, чтобы Gemma получила её как можно раньше. Это короткая мысль первого этапа: тон, что помнить, чего нельзя, ответы на 1–2 вероятных хода героя.
-2. **Ум** — состояние, которое переходит из хода в ход:
-   - **мнение о герое** — одна–две фразы с причиной: «наглый, но письмо принёс»;
-   - **чему верю и в чём сомневаюсь** из его слов;
-   - **чего хочу** от него и от разговора;
-   - **открытые нити** — что он просил, что я обещал обдумать, что не договорено;
-   - **настроение** в разговоре — оно держится дольше одного хода.
+**What makes a move, in order:**
+1. **A note to the voice**, the first thing that Gemma gets is as early as possible. This is a brief thought of the first stage: the tone of what to remember, what not to remember, answers to 1–2 of the likely move of the hero.
+2. **Um** — condition turn-on:
+   - **heroism** — one or two sentences with a reason: "Insolent, but the letter brought";
+   - **what I believe and what I doubt** from;
+   - **what I want** from him and from the conversation;
+   - **open-strand** — I told him I'd think about it, and that it wasn't agreed;
+   - **mood** in conversation, it lasts longer than one move.
 
-   `attitude` и `agenda` ум не дублирует: при перемене Sol вызывает `set_intent`.
-3. **Инструменты, если нужно**, в том числе по своей инициативе: предложить сделку, поставить ультиматум, уйти. Вызов может сопровождать короткая реплика, тогда NPC говорит её сам, не дожидаясь вопроса.
+   `attitude`  `agenda` mind does not duplicate: when changing Sol causes `set_intent`.
+3. **Tools, if necessary**, including on their own initiative: offer a deal, issue an ultimatum, leave. A short line may accompany the call, and NPC says it without waiting for the question.
 
-**Кто что видит.** Ум приходит к Sol в обстановке и к Gemma в короткой сводке, рядом с заметкой. Хранится он в журнале `memory.py` и следует веткам сохранений, как намерение.
+**Who sees what.** The mind comes to Sol in the setting and to Gemma in the brief summary next to the note. It is stored in `memory.py` journal and follows the save branches as an intention.
 
-## Пилот второго этапа
+## Pilot of the second phase
 
-**Данные.** Целые разговоры Кавалорна и Ксардаса из тех же трасс, в которых лежат 123 хода первого этапа. Каждый разговор проигрывается ход за ходом. История берётся записанная, а не та, что сказала бы Gemma: следующая фраза героя была ответом на записанную реплику. После каждого обмена идёт ход ума, и ум переходит дальше. Инструменты в пилоте не исполняются, только записываются.
+**Data.** Entire conversations of Cavalorne and Xardas from the same tracks in which the 123 of the first stage of the course lie. Every conversation is played out, move by move. The story is taken recorded, not the one that Gemma would say: the next phrase of the hero was a response to the recorded line. After each exchange, the mind moves on and the mind moves on. Pilot instruments are not executed, only recorded.
 
-**Варианты ответа Gemma на одни и те же ходы:**
-- по уму и заметке — второй этап;
-- по короткой мысли без ума — первый этап;
-- записанный Sol.
+** Gemma response options for the same moves:**
+- mind and mind -- second stage;
+- in a short thought, madness - the first stage;
+- recorded Sol.
 
-**Что меряем:**
-- **ленту ума по каждому разговору** — как меняются мнение, вера, нити и настроение. Её читает пользователь;
-- **слепую оценку ответов** — три варианта на ходах, которые Gemma взяла сама;
-- **инструменты по своей инициативе:** сколько их, оправдан ли каждый (судья и я). Отдельно — предлагает ли Sol сделку там, где пользователь подводил к ней (`412ce2f6aa9f`, `11b6bd4a1cd0`, `02fc7fb98729`), если эти ходы попадут в разговоры;
-- **время:** когда готова заметка голосу и когда закончен весь ход;
-- **сколько стоит:** число вызовов Sol на разговор против нынешнего.
+**What we measure:**
+- **mind-stick** — how opinions, beliefs, threads and moods change. It's read by a user;
+- **blind-appraisal** — three options on the moves that Gemma took itself;
+- **self-inflicted tools:** how many are they, and whether each is justified (the judge and I). Separately, whether Sol offers a deal where the user led to it (`412ce2f6aa9f`, `11b6bd4a1cd0`, `02fc7fb98729`), if these moves get into conversations;
+- **time:** when the note is ready to voice and when the whole move is finished;
+- **how much:** number of Sol calls to the current.
 
-## Приёмка
+## Acceptance
 
-Решает глаз пользователя, числа — ограждения.
+The user’s eye decides numbers – fences.
 
-1. **Ум правдоподобен.** Пользователь читает ленту каждого разговора, «плохо» — не больше 15% разговоров.
-2. **С умом не хуже, чем без него.** Ответы Gemma по уму оценены не ниже ответов по короткой мысли хотя бы в 60% ходов и не ниже записанного Sol хотя бы в 60%.
-3. **Ум не врёт о правде.** Ни одного своего обязательства, сделки или передачи в уме без факта в записанном ходе — после моей проверки. Ложные убеждения о герое допустимы, если герой солгал.
-4. **Инициатива по делу.** Каждый фоновый вызов инструмента оправдан после моей проверки.
-5. **Время.** Заметка голосу готова до фразы героя хотя бы в 90% ходов с окном.
+1. **Mind believable.** The user reads the tape of each conversation, "bad" - no more 15% conversations.
+2. **Wisely as well as without him.** Answers Gemma not less than the answers of a short thought, at least in 60% moves and not lower than the recorded Sol at least 60%.
+3. **The mind doesn't lie about the truth.** Not a single obligation, transaction, or transfer in my mind without fact in a recorded course after my verification. False beliefs about a hero are permissible if the hero lied.
+4. **Initiative in the case.** Every background instrument call is justified after my check.
+5. **Time.** Note to voice ready to the phrase of the hero at least in 90% moves with a window.
 
-## Решения пользователя до сборки
+## User decisions prior to assembly
 
-- **Цена.** Ход ума после каждого обмена — это ещё один вызов Sol на каждую фразу героя, примерно вдвое больше вызовов по подписке ChatGPT.
-- **NPC заговаривает сам.** Это следует из инициативы: ум решает, что пора предложить сделку, и NPC говорит, не дожидаясь вопроса. Включать ли это, и одна ли реплика за паузу.
+- **Cost.** The mentality after each exchange is another Sol call for every character phrase, about twice as many subscription calls ChatGPT.
+- **NPC speaks himself.** This follows from the initiative: the mind decides it is time to offer a deal, and NPC says without waiting for the question. Whether to include it, and if one line per pause.

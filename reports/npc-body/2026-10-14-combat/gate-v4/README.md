@@ -1,52 +1,52 @@
-# Gate v4: отказ known audit
+# Gate v4: refusal known audit
 
-Known audit — **FAIL**: один случай `realtime-distance-223-1-gru`,
-два сообщения об одном нарушении порога neural control. Все закрытые серии
-собраны: 3 shadow, 24 обычных realtime и 6 reaction эпизодов.
-Load и fresh screening не запускались. Общего боевого зачёта нет.
+Known audit — **FAIL**: case `realtime-distance-223-1-gru`,
+two reports of one threshold violation neural control. All closed series
+assembled: 3 shadow, 24 of common realtime and 6 reaction episodes.
+Load  fresh screening did not start. There's no general combat score.
 
-В проблемном случае дистанция достигнута и удержана 200 игровых мс,
-primary сохранил HP300. Приняты 2 из 3 допустимых решений:
-neural control = **0,666667** при требовании ≥0,95. Одна команда подхода
-получила настоящий `stale_observation`; выполнен один запрос свежего
-наблюдения. Runtime/native fallback и native continuation до final отсутствуют.
-Физический успех задачи не закрывает отказ управления.
+In the problem case, the distance is reached and held by 200 gaming MS,
+primary preserved HP300.  2 from 3 Acceptable Solutions:
+neural control = **0,666667** demand-on ≥0,95. One approach team
+received `stale_observation`; one fresh request was made
+observation. Runtime/native fallback  native continuation to final is missing.
+Physical success of a task does not close the failure of management.
 
-Команда 1 / action 1 / request 27927 ссылалась на observation 5
-(game 16361, step 18). При обработке уже существовало observation 7
-(game 16427, step 20); native сохранил отказ. Повторного обновления hidden
-для старого снимка не было (`model_processed=false`).
+ 1 / action 1 / request 27927 command referenced observation 5
+(game 16361, step 18). There was already a processing observation 7
+(game 16427, step 20); native kept. Re-update hidden
+there was no old picture (`model_processed=false`).
 
-| Факт | CLOCK_MONOTONIC, нс |
+| Fact fact | CLOCK_MONOTONIC, snuff |
 | --- | ---: |
-| Создание исходного observation 5 | 1100569563474578 |
-| Получение коллектором | 1100569578534812 |
-| Отправка команды | 1100569583853836 |
-| Создание текущего observation 7 | 1100569646966606 |
-| Native timestamp ответа | 1100569647628006 |
-| Получение ответа коллектором | 1100569647954658 |
+| Creating a baseline observation 5 | 1100569563474578 |
+| Receipt by the collector | 1100569578534812 |
+| Sending a team | 1100569583853836 |
+| Establishment of the current observation 7 | 1100569646966606 |
+| Native timestamp reply | 1100569647628006 |
+| Receiving a response by the collector | 1100569647954658 |
 
-Возраст исходного снимка при отправке — 20,379258 мс;
-получение → отправка — 5,319024 мс; collector round trip — 64,100822 мс.
-Эти значения пересчитаны из исходных timestamp, а не из агрегированной
-оценки латентности.
+Age of the original image when sending - 20,379258 ms;
+receipt → sending – 5,319024 ms; collector round trip — 64,100822 ms.
+These values are recalculated from the original timestampnot from aggregated
+latency assessment.
 
-**Ограничение вывода:** в старом запуске нет native READ и tick BEGIN.
-Отправка до публикации следующего наблюдения не доказывает отправку или
-прибытие до начала тика. По этим данным нельзя точно приписать задержку
-конкретной границе scheduler. Проверка freshness остаётся строгой,
-исключение для этой команды не вводится.
+**Limitation of withdrawal:** the previous launch does not have native READ and tick BEGIN.
+Sending before publication of the following observation does not prove sending or
+pre-ticking. This data cannot be accurately attributed to the delay
+boundary scheduler.  freshness verification remains rigorous,
+exception for this team is not introduced.
 
-[Компактный JSON](known-failure.json) содержит исходные issues, проверенный
-case, clocks, resource/log fragments и 21 SHA-256 привязку исходных файлов.
-Suite SHA привязаны отдельно. Веса GRU/MLP и normalizer совпадают с
-[выбором defence-v2](../defence-v2/selection.json).
+[Compact JSON](known-failure.json) contains the original issues, verified
+case, clocks, resource/log fragments  21 SHA-256 and binding source files.
+Suite SHA strapped separately.  GRU/MLP and normalizer are the same weights as
+[choice defence-v2](../defence-v2/selection.json).
 
-Оригиналы остаются неизменными на dev-ubuntu:
+The originals remain unchanged on dev-ubuntu:
 `/home/kaifat/gothic-ai/body/data/stage8-final-gate-v4/`.
-Сводка получена read-only; модели, тесты и симуляции при её сохранении
-не запускались, веса/бинарники/большие raw журналы не копировались.
+Brief received read-only; models, tests and simulations while maintaining them
+no launches, weights/binaries/large raw journals were not copied.
 
-Последующие [native-проверки Motor v14](../motor-v14/README.md) и
-[проба очереди Motor v15](../motor-v15-queue/README.md) сохранены отдельно.
-Они не изменяют результат gate-v4 и сами не дают модели боевого зачёта.
+Subsequent [native-checks Motor v14](../motor-v14/README.md) and
+[queue-test Motor v15](../motor-v15-queue/README.md) preserved separately.
+They do not change the gate-v4 result and do not give a model of the combat standings.

@@ -1,62 +1,62 @@
-# Замысел оригинала: {title}
+# Original design intent: {title}
 
-Ассет `{asset}`. Источники: кадры оригинала {captures}, геометрия и UV {measurement}. Кадры оригинала генератору не подаются; текстуру оригинала подавать можно, ресурс тогда — производная.
+Asset `{asset}`. Sources include original frames {captures}, geometry and UV measurements {measurement}. Do not feed original frames to the generator. You may supply the original texture, in which case the asset is a derivative.
 
-## Что это за место
+## Setting
 
-- Кто живёт, чем занят, давно ли стоит дом, бедность или достаток. Источник: слова пользователя, игра, библия города.
-- Что игрок видит и чувствует, проходя мимо. Конкретно, не прилагательными.
+- Who lives here, what they do, how long the house has stood and how wealthy the residents are. Use the user's words, the game and the city style guide.
+- Describe concretely what the player sees and feels when walking past.
 
-## Главная деталь
+## Main feature
 
-- Что это: например, большое окно со свинцовой расстекловкой в широкой дощатой обкладке.
-- Размер: доля ширины стены, высота над полом, количество — замер по геометрии и кадру с указанием, откуда число.
-- Что в ней читается с игровой дистанции.
+- Identify the feature, for example a large leaded window with a wide plank surround.
+- Measure its share of wall width, height above the floor and count using geometry and frames. Cite the source for each number.
+- Explain what the player can make out from gameplay distance.
 
-## Силуэт и пропорции
+## Silhouette and proportions
 
-- Размеры в плане, высоты, уклон крыши.
-- Наклон стоек, просадка конька, перекос проёмов, свес кровли — в числах обмера.
+- Footprint dimensions, heights and roof pitch.
+- Measured post lean, ridge sag, skewed openings and roof overhang.
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Feature | Classification | Action |
 |---|---|---|
-| размытая доска, мало текселей | ограничение | рисуем чётко |
-| кривизна стен и просадка | замысел | сохраняем с теми же числами |
-| тёмный тон, сырость | то и другое | сохраняем тон, убираем только шум сжатия |
+| Blurred plank, low texel density | Constraint | Render it sharply |
+| Crooked walls and sagging | Intent | Preserve the measured values |
+| Dark tone, dampness | Both | Preserve the tone and remove only compression noise |
 
-## Неоднозначности: здесь деталь наша
+## Ambiguities resolved by our own design
 
-- Что в оригинале размыто или не видно, и как мы это решаем.
+- Describe what is blurry or hidden in the original and how we handle it.
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Например: бедный, но живой; кривой, но крепкий.
+- For example, poor but lively, crooked but sturdy.
 
-## Правила квартала
+## District rules
 
-- Ссылки на библию города и слова пользователя о квартале. У правила квартала явная область: «для всех построек …».
+- Link to the city style guide and the user’s comments about the district. State which buildings each rule covers.
 
-## Список сохранения
+## Preservation checklist
 
-Атомарные вопросы «да / нет». По ним работает рецензент. Пишутся симметрично, чтобы задать их слепой паре: «совпадает ли на изображениях 1 и 2 …». Дочерний пункт проверяется, только если родительский — «да».
+Give the reviewer one yes/no question per item. Use symmetrical wording for a blind pair, such as “Do images 1 and 2 match in …?” Check a child item only if the answer to its parent is yes.
 
-1. Главная деталь одного типа и количества на 1 и 2?
-   1a. Доля ширины стены у главной детали совпадает в пределах ±25%? Назови оба значения.
-2. Наклон стоек и просадка конька на 1 и 2 одинаковы? Если нет — где ровнее.
-3. Мох и потёки на 1 и 2 в тех же местах (низ, щели, тень) и примерно поровну? Если нет — где меньше.
-4. Тон днём совпадает в пределах ограничителей из замеров?
+1. Do images 1 and 2 show the same type and number of main features?
+   1a. Does the main feature occupy the same share of wall width within ±25%? Give both values.
+2. Are post lean and ridge sag the same in images 1 and 2? If they differ, which is straighter?
+3. Are moss and streaks in the same locations (base, gaps, shade) and present in roughly equal amounts in images 1 and 2? Which has less if they differ?
+4. Does daytime tone match within the measured limits?
 5. …
 
-## Свойства нашего кадра
+## Properties of our frame
 
-То, что должно быть верно на нашем изображении независимо от оригинала: например, материал читается как материал, нет узора шума. Рецензент проверяет их на каждом изображении отдельно. Нарушение у оригинала не в счёт — значит, мы его здесь улучшили.
+List properties our image must have regardless of the original, such as recognizable material and no noise pattern. The reviewer checks each image separately. A failure in the original does not count against us if we improved it.
 
 P1. …
 
-## Отступления
+## Deviations
 
-Нет.
+None.
 
-Каждое отступление записывается строкой: что меняем, почему, согласие пользователя с датой и его словами.
+Record each deviation on one line with the change, reason, approval date and the user's exact words.

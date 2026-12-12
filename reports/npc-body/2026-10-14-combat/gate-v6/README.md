@@ -1,50 +1,50 @@
-# Gate v6: закрытый known audit
+# Gate v6: closed known audit
 
-**Known audit — PASS**, issues пусты. Завершены 3 shadow, 24 обычных realtime
-и 6 reaction эпизодов. Audit process wall — 42,099 с; внутренний reader wall —
-42,019438 с. Этап 8 остаётся **IN_PROGRESS**: следующий [load завершился
-FAIL](load-failure.md), fresh screening не запускался. Общего боевого зачёта нет.
+**Known audit — PASS**, issues empty. Completed 3 shadow, 24 conventional realtime
+and 6 reaction episodes. Audit process wall — 42,099 s; internal reader wall —
+42,019438 s Stage 8 remains **IN_PROGRESS**: next [load finished
+FAIL](load-failure.md), fresh screening never-start. There's no general combat score.
 
-Выбранные веса, normalizer, seeds и quality thresholds сохранены.
-Private CPU profile использует PyTorch intra-op **1** при default 2;
-interop остаётся **12**. Closed reader проверил профиль каждого из
-**2205 настоящих forward calls**: shadow 802, ordinary 1387, reaction 16.
-Warmup в эти реальные observation calls не входит. Frozen focused tests:
+Selected weights, normalizer, seeds and quality thresholds retained.
+Private CPU profile  PyTorch intra-op **1** is used for the default 2;
+interop remains **12**. Closed reader I checked the profile of each
+**2205 present forward calls**: shadow 802, ordinary 1387, reaction 16.
+Warmup in fact observation calls not entering. Frozen focused tests:
 runtime CPU profile 48 PASS, final evaluation 63 PASS.
 
-| Архитектура | Максимальный model p95, мс | Максимальный observation → arbitration p95, мс | Максимальный collector → send p95, мс | Минимальный healthy neural control |
+| Architecture | Maximum model p95, ms | Maximum observation → arbitration p95, MS | Maximum collector → send p95, MS | Minimum healthy neural control |
 | --- | ---: | ---: | ---: | ---: |
 | GRU | 1,440461 | 9,690933 | 5,542793 | 1,0 |
 | MLP | 1,364769 | 9,381393 | 5,833228 | 1,0 |
 
-Это **максимумы отдельных case p95**, не общий pooled percentile.
-Model maximum GRU относится к distance side0 (29 samples). Arbitration/send
-maximum может иметь один sample; counts и соответствующие case сохранены
-в JSON. Модельные шаги памяти входят в прежний latency budget.
+It's **maxima case p95**, not generic pooled percentile.
+Model maximum GRU pertaining distance side0 (29 samples). Arbitration/send
+maximum may have sample; counts and the corresponding case is retained
+in JSON. The memory steps are in the old latency budget.
 
-Оба GRU reaction блока фактические: action9 начал исполнение через
-66 игровых мс после наблюдаемого замаха при входящем окне 166 мс.
-На каждой стороне final HP300, received damage0, blocked hits1,
-neural control1, fallback0. Reaction model p95 — 1,202355/1,320276 мс
-по четырём шагам; collector-send — 5,542793/5,542474 мс.
-Обычные neutral block результаты также сохранены: GRU 0/2, time_limit;
-они не переписаны как успех реактивного benchmark.
+Both GRU reaction blocks are actual: action9 began execution through the
+66 game MS after the observed swing at the incoming window 166 ms.
+On every side final HP300, received damage0, blocked hits1,
+neural control1, fallback0. Reaction model p95 — 1,202355/1,320276 ms
+four-step; collector-send — 5,542793/5,542474 ms.
+The usual neutral block results are also saved: GRU 0/2, time_limit;
+they are not rewritten as a reactive success benchmark.
 
-[Компактный JSON](known-summary.json) содержит метрики всех 33 case,
-агрегаты фактических execution profiles, HP/effect proof для двух блоков,
-33 выбранные raw SHA bindings и SHA оригинального reader report.
-Все **295** исходных raw bindings остаются в связанном оригинале;
-во время активного load большие журналы повторно не хэшировались.
-Hash отчёта и двух небольших episode metadata вычислены при извлечении.
+[Compact JSON](known-summary.json) it contains the metrics of all 33 case,
+assemblies of the actual execution profiles, HP/effect proof for two blocks,
+33  raw SHA bindings and SHA of the original reader report.
+All right **295** starting-point raw bindings remain in the bound original;
+during active load, large journals were not hashed again.
+Hash the report and two small episode metadata are calculated when extracted.
 
-Оригинал:
+Original:
 `/home/kaifat/gothic-ai/body/data/stage8-final-gate-v6/validation/known-audit-v1/report.json`,
 SHA-256 `7b76bbfe1ab517874db59696dcdd00e2619e03a00f3d82764b8ddb1617a742ed`.
 
-[Отказ gate-v5](../gate-v5/README.md), включая memory-only spike 18,962995 мс,
-сохранён. Новый результат CPU1 не устанавливает причину прежнего всплеска.
-[Native14](../motor-v14/README.md) и [queue15](../motor-v15-queue/README.md)
-остаются отдельными неизменными proof.
+[Refusal gate-v5](../gate-v5/README.md), including memory-only spike 18,962995 ms,
+preserved. New CPU1 score doesn't establish cause of previous spike.
+[Native14](../motor-v14/README.md) and [queue15](../motor-v15-queue/README.md)
+remain separate unaltered proof.
 
-Извлечение — read-only; модели, тесты, runner и сервисные действия при
-сохранении этого отчёта не выполнялись. Данные активного load не читались.
+Extraction — read-only; models, tests, runner and service actions
+the preservation of this report was not carried out. Active load data not read.

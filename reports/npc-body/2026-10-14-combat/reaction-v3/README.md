@@ -1,43 +1,43 @@
-# Реакция на настоящий замах: known-seed diagnostic v3
+# Reaction to a real swing: known-seed diagnostic v3
 
-Шесть случаев на seed 223 завершены и независимо проверены: Native, GRU и
-MLP на обеих физических сторонах. Подготовленные входы побайтно совпадают
-между провайдерами. До активации primary не отдаёт команд, не вызывает native
-chooser и не расходует RNG; первый вход модели — настоящий periodic снимок
-видимого замаха с dt0 и сброшенным hidden. Подготовка остаётся в raw журналах.
+Six cases seed 223 completed and independently verified Native, GRU and
+MLP physical. Prepared entrances coincide by byte
+between providers. Before activation, primary does not give commands, does not call native
+chooser and spendless RNG; first input of the model - a real periodic image
+visible swing with dt0 and reset hidden. Preparation remains in raw journals.
 
-| Провайдер | Строгий блок | Отскок с сохранением HP | Конечный HP primary | Полученный урон | Исходы |
+| Provider | Strict block | Rebound with preservation HP | Finite HP primary | Damage sustained | Outcomes |
 | --- | ---: | ---: | ---: | ---: | --- |
 | Native | 0/2 | 0/2 | 230 | 70 | 2 × time_limit |
 | GRU | 0/2 | 2/2 | 300 | 0 | 2 × time_limit |
 | MLP | 0/2 | 0/2 | 230 | 70 | 2 × time_limit |
 
-GRU первым выбрал `jump_back` (5) в обоих случаях. Наблюдение замаха —
-16361 мс, физический старт отскока — 16394 мс, настоящий входящий удар —
-16527 мс. Реакция заняла 33 игровых мс в измеренном окне 166 мс. Native
-`defence_result` подтверждает `jumped_back=true`, HP сохраняется. Runtime
-fallback — ноль, healthy fraction — 1,0 на обеих сторонах.
+GRU the first person to choose `jump_back` (5) was in both cases. Watching a swing —
+16361 ms, physical start of rebound - 16394 ms, real incoming kick —
+16527 ms. Reaction occupied 33 gaming MS in measured 166 ms. Native
+`defence_result`  `jumped_back=true`, HP is maintained. Runtime
+fallback —  healthy fraction — 1,0 on both sides.
 
-Это своевременное уклонение, но не успешный блок: `blocked_hits=0` у всех
-шести случаев. Исходные neutral-block отказы v6 остаются неизменными.
-Диагностика выполнена в lockstep на известных случаях и не даёт зачёта
-realtime defense gate, fresh screening или этапу 8 в целом.
+It's a timely evasion, but not a successful block: `blocked_hits=0` in all
+six-fold.  neutral-block 's initial v6 failures remain unchanged.
+Diagnosis performed in lockstep on known cases and does not give a credit
+realtime defense gate, fresh screening or the 8 phase in general.
 
-Следующая работа — отдельно объявленные 72 reactive-block демонстрации:
-36 train, по 12 eval/test/OOD; сначала smoke из шести train-сценариев.
-Сбор ещё не подтверждён. Новая запись использует ту же реальную подготовку,
-одну команду блока по свежему наблюдению и opt-in `reset_stress`, позволяющий
-анимации физически завершиться после удара. Метка требует завершённого
-блока, настоящего связанного `blocked_hit` и HP300 без урона. Подготовка
-исключается только из model view, а исходные события сохраняются.
+Next articleSeparately announced 72 reactive-block demonstrations:
+36 train, by 12 eval/test/OOD; first, a smoke of six train scripts.
+Collection not yet confirmed. The new record uses the same real-world training,
+one unit command for fresh observation and opt-in `reset_stress`, allowing
+the animations physically end after the impact. The label requires a completed
+a unit of the present `blocked_hit` and HP300 bound without damage. Preparation
+ model view is excluded only, and the original events are retained.
 
-Текущий backend `04d45057b9e3393bb3e641c580008aec19283bff7c377eb8d6a0363f23d5c5d4`
-прошёл 37 [Body API сценариев](../current-api-v1/body-api.md) и сохранённую
+Current backend `04d45057b9e3393bb3e641c580008aec19283bff7c377eb8d6a0363f23d5c5d4`
+passed 37 [Body API scenario](../current-api-v1/body-api.md) and saved
 native parity; [focused resolver](../current-api-v1/resolver-tests.json) —
-2534 утверждения. Эта проверка механики не подтверждает сбор нового корпуса
-или прохождение боевого gate.
+2534 confirmation. This mechanical check doesn't confirm the assembly of a new hull
+combat-pass gate.
 
-[Независимый JSON-отчёт](body-block-reaction.json) содержит привязки raw SHA,
-причинные времена и проверки исполнения. [Привязка чтения](reader-binding.json)
-и [объявление отдельной диагностики](evaluation-repair.json) сохраняют
-происхождение проверки. Отчёт не меняет веса, исходные данные или критерии.
+[Independent JSON Report](body-block-reaction.json) anchor raw SHA,
+causal times and performance checks. [Reading binding](reader-binding.json)
+ [diagnosing](evaluation-repair.json) is retained
+provenance. The report does not change weight, baseline or criteria.

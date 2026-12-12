@@ -1,61 +1,61 @@
-# Векторы движения объектов: исследование и замысел (10.11.2026)
+# Vectors of the movement of objects: research and design (10.11.2026)
 
-Подшаг 1б [плана графики](../../../docs/graphics-plan.md). Общее про TAA — в [исследовании 1а](../2026-11-03-taa/README.md); здесь только то, чего там нет: как узнать, где точка движущегося объекта была кадр назад.
+Stepping 1b [schedule](../../../docs/graphics-plan.md). General about TAA - in [ 1 study](../2026-11-03-taa/README.md); here is only what is not there: how to know where the point of the moving object was framed back.
 
-## Цель
+## Goal
 
-Каждый пиксель кадра знает, где он был кадр назад, с учётом движения самого объекта, а не только камеры. Сразу это чинит шлейф TAA за NPC и размытие самого NPC в движении. Те же векторы нужны истории SSAO, будущим SSGI и SSR и временному апскейлу.
+Each pixel of the frame knows where it was the frame back, taking into account the movement of the object itself, not just the camera. This is immediately fixed by the TAA plume behind NPC and the blurring of NPC itself in motion. The same vectors are needed for SSAO history, future SSGI and SSR and time scale.
 
-## Эталон
+## Reference
 
-- **Неподвижная сцена:** картинка не меняется вовсе. Вектор статики остаётся тем, что есть в 1а.
-- **Идущий NPC, камера стоит:** за ним нет полупрозрачного следа дольше 2–3 кадров (открывшийся фон истории не имеет, его сдерживает обрезка, как сейчас). Сам NPC в движении так же чёток, как стоя: его история идёт за ним.
-- **Герой бежит, камера следует:** герой чёткий, мир за ним не тянется.
-- **Взмах оружия, ткань, флаги, деревья на ветру:** без двоения краёв.
-- **Цена:** меряем на своём кадре `perf.sh`. Ориентир — не больше 0,5 мс GPU на Mac в игровом разрешении и 0,2 мс на 3080 в 1080p. Выше — возвращаемся с числами, а не подбираем.
+- **The still scene:** the picture doesn't change at all. The static vector remains what is in 1.
+- **Coming NPC, camera standing:** there is no translucent trace longer than 2–3 frames (the background of the story does not have, it is restrained by pruning, as it is now).  NPC itself is as clear in motion as standing: its story follows it.
+- **Hero runs, camera follows:** hero is clear, the world does not reach for him.
+- **Weapons, fabric, flags, trees in the wind:** edgeless.
+- **Cost:** measure on our frame `perf.sh`. Guideline - no more than 0,5 ms GPU on Mac in game resolution and 0,2 ms on 3080 in game resolution 1080p. We return with numbers, not picking up.
 
-## Как делают другие и где ловушки
+## How others do and where are the traps
 
-- **Два пути записи.** UE по умолчанию рисует скорости отдельным проходом только для подвижного, а с `r.BasePassOutputsVelocity` пишет их в G-буфер в основном проходе ([форум UE](https://forums.unrealengine.com/t/4-24-previousframeswitch-and-shadowpassswitch-not-working/140113)). Отдельный проход повторяет вершинную работу, запись в основном проходе добавляет вложение всем.
-- **Любое смещение вершины считается дважды.** Если текущая вершина сдвинута скиннингом, морфом, ветром или тесселяцией, прошлая должна пройти тот же путь с прошлыми данными. Иначе вектор есть и у стоящего объекта, и кадр дрожит ([баг Unity](https://issuetracker.unity3d.com/issues/motion-vectors-are-displayed-when-phong-tessellation-is-used-on-the-material-and-skinned-motion-vectors-are-enabled-on-the-gameobjects-skinned-mesh-renderer-component)). В UE «статичная» листва с ветром без такого расчёта смазывается ([форум UE](https://forums.unrealengine.com/t/foliage-wpo-velocity-for-taa-smearing/148166)).
-- **Прошлые кости должны существовать.** В UE 4.22 массив прошлых костей однажды выпал из шейдера, и векторы скиннинга пропали молча ([форум UE](https://forums.unrealengine.com/t/skinned-mesh-per-bone-motion-blur-not-working/461674)). Нужна проверка, которая это ловит: отладочный вид векторов и тест на данные.
-- **Смещение камеры в вектор не попадает.** FSR2 ждёт вектор от текущего положения к прошлому в экранных координатах, без джиттера, либо с флагом его вычитания ([FSR2](https://gpuopen.com/manuals/fsr_sdk/techniques/super-resolution-temporal/)). MetalFX — так же ([1г](../2026-11-05-upscale/README.md)).
-- **Новый объект и телепорт.** У объекта без прошлого кадра вектор должен быть нулевым, а не мусором из чужой памяти.
-- **Пропущенное обновление скелета** даёт нулевой вектор в этом кадре и удвоенный в следующем. Это верно: вектор описывает то, что нарисовано.
-- **Край движущегося объекта** берёт вектор ближайшего по глубине пикселя окна 3×3 (у нас уже так в резолве).
+- **Two tracks.** UE default draws speeds with a separate pass only for mobile, and with `r.BasePassOutputsVelocity` writes them in a G buffer in the main pass ([forum UE](https://forums.unrealengine.com/t/4-24-previousframeswitch-and-shadowpassswitch-not-working/140113)). A separate passage repeats the top work, the recording in the main passage adds an attachment to all.
+- **Any shift of the top is counted twice.** If the current peak is shifted by skinning, morph, wind or tessellation, the past one must go the same way with the past data. Otherwise, the vector is also in the standing object, and the frame trembles ([bug Unity](https://issuetracker.unity3d.com/issues/motion-vectors-are-displayed-when-phong-tessellation-is-used-on-the-material-and-skinned-motion-vectors-are-enabled-on-the-gameobjects-skinned-mesh-renderer-component)). In UE, the "static" foliage with wind is lubricated without such calculation ([forum UE](https://forums.unrealengine.com/t/foliage-wpo-velocity-for-taa-smearing/148166)).
+- **Past bones must exist.** In UE 4.22, an array of past bones once fell out of a shader, and the skinning vectors disappeared silently ([forum UE](https://forums.unrealengine.com/t/skinned-mesh-per-bone-motion-blur-not-working/461674)). You need a check that catches it: debugging view of vectors and a test for data.
+- **The camera shift in the vector does not fall.** FSR2 waiting for the vector from the current position to the past in screen coordinates, without jitter, or with a subtraction flag ([FSR2](https://gpuopen.com/manuals/fsr_sdk/techniques/super-resolution-temporal/)). MetalFX — equally ([1s](../2026-11-05-upscale/README.md)).
+- **New facility and teleport.** For an object without a past frame, the vector should be zero, not garbage from someone else’s memory.
+- **Missed skeleton update** gives a zero vector in this frame and doubles in the next. This is true: the vector describes what is drawn.
+- **Edge of moving object** takes the vector of the nearest pixel depth of the 3×3 (window we already have so in the resolution).
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-Сверено по коду 10.11.2026.
+Code-checked 10.11.2026.
 
-| Вопрос | Ответ | Где |
+| Question | Answer | Location |
 |---|---|---|
-| Кто переносит историю | TAA, SSAO и вход MetalFX — каждый сам, по камере, из глубины и матрицы `Taa::reprojection` | `taa_resolve.frag`, `ssao.comp`, `motion_camera.frag` |
-| Данные объекта на GPU | один буфер `instanceMem`: запись объекта (матрица 4×3, `fatness`, `animPtr`, `deformPtr`, `deformCount`), палитра костей, описания морфов, вершины ткани | `InstanceStorage`, `materials_common.glsl` |
-| Как буфер обновляется | CPU помечает изменённые блоки по 64 байта, `commit` шлёт заплатку, `patch.comp` раскладывает её. Прошлой копии нет | `instancestorage.cpp` |
-| Скиннинг | в вершинном шейдере, матрицы костей уже в мировых координатах | `vertex_process.glsl` |
-| Ветер | на CPU: каждый кадр новая матрица объекта (`WorldWind::shaderMatrix`). Времени в шейдере нет | `VisualObjects::preFrameUpdateWind` |
-| Морфы лица | описание (кадры, доля, сила) в `instanceMem`, выборки неизменны | `preFrameUpdateMorph`, `morphOffset` |
-| Ткань | вершины в координатах объекта лежат в `instanceMem` по `deformPtr` | `clothvisual.*`, `vertex_process.glsl` |
-| Физические тела, предметы | матрица объекта | `updateInstance` |
-| G-буфер | `gbufDiffuse` RGBA8, `gbufNormal` R32U, `gbufOrm` RGBA8 (при картах материалов), глубина | `Renderer::drawGBuffer` |
-| Кто пишет G-буфер | `main.frag` с `GBUFFER`: ландшафт, объекты, скиннинг, морфы; ветки вершинная и меш-шейдерная, slot и bindless | `shader/CMakeLists.txt` |
-| Вода, частицы, призраки | рисуются после G-буфера, векторов не пишут | `drawGWater`, `drawTranslucent` |
-| Джиттер | уже внутри `scene.viewProject` главного вида | `SceneGlobals::jittered` |
+| Who carries history | TAA, SSAO  MetalFX input: each one by itself, by camera, from depth and matrix `Taa::reprojection` | `taa_resolve.frag`, `ssao.comp`, `motion_camera.frag` |
+| Data from the facility GPU | one `instanceMem` buffer: object recording (4×3, `fatness`, `animPtr`, `deformPtr`, `deformCount`), bone palette, morph descriptions, tissue tops | `InstanceStorage`, `materials_common.glsl` |
+| How the buffer is updated | CPU marks the changed blocks by 64 byte, `commit` sends the patch, `patch.comp` spreads it. No previous copy | `instancestorage.cpp` |
+| Skinning | in the top shader, the matrix of bones is already in world coordinates | `vertex_process.glsl` |
+| Wind |  CPU: each frame is a new object matrix (`WorldWind::shaderMatrix`). There's no time in the shader | `VisualObjects::preFrameUpdateWind` |
+| Morphs faces | description (frames, proportion, strength) in `instanceMem`, samples unchanged | `preFrameUpdateMorph`, `morphOffset` |
+| Fabric | the vertices in the coordinates of the object lie in `instanceMem`  `deformPtr` | `clothvisual.*`, `vertex_process.glsl` |
+| Physical bodies, objects | object-matrix | `updateInstance` |
+| G-buffer | `gbufDiffuse` RGBA8, `gbufNormal` R32U, `gbufOrm` RGBA8 (in the material maps), depth | `Renderer::drawGBuffer` |
+| Who writes a G buffer | `main.frag` with `GBUFFER`: landscape, objects, skinning, morphs; vertex and mesh shader, slot and bindless | `shader/CMakeLists.txt` |
+| Water, particles, ghosts | draw after G buffer, vectors are not written | `drawGWater`, `drawTranslucent` |
+| jitter | inside the main `scene.viewProject`  | `SceneGlobals::jittered` |
 
-Вывод: всё, что движется само и пишет глубину, целиком описано содержимым `instanceMem`. Прошлое время шейдеру не нужно — нужна прошлая копия этого буфера.
+The conclusion: everything that moves itself and writes depth is completely described by the contents `instanceMem`. The shader doesn’t need past time – it needs a past copy of this buffer.
 
-## Замысел
+## Design intent
 
-### 1. В текстуре лежит только собственное движение
+### 1. In the texture is only its own movement
 
-Вложение `gbufMotion` RG16F хранит **остаток**: насколько экранный вектор точки отличается от вектора той же точки, если бы двигалась только камера. Единицы — координаты текстуры, от текущего положения к прошлому, как у MetalFX.
+ `gbufMotion` RG16F attachment stores **leftover**: How different is the on-screen vector of the point from the same point vector if only the camera was moving. Units are coordinates of texture, from current position to past, as in the MetalFX.
 
-- У статики остаток равен нулю точно. Потребители по-прежнему считают вектор камеры из глубины и прибавляют остаток. Картинка неподвижной сцены не меняется, точность 1а (координаты от камеры) сохраняется.
-- Очистка — нулём, без особых значений. Небо, вода и частицы получают то же, что сейчас.
-- Ландшафт пишет константу 0 без новых varying.
+- Statics have a zero-point balance. Consumers still count the camera vector from the depth and add the remainder. The picture of the still scene does not change, the accuracy 1(coordinates from the camera) are retained.
+- Cleaning is zero, no special values. The sky, water and particles are getting what they are now.
+- Landscape writes constant 0 without new varying.
 
-Расчёт в вершинном шейдере (`d` — мировое смещение вершины за кадр, `прошлая − текущая`):
+Calculation in the top shader (`d` - world displacement of the top per frame, `прошлая − текущая`):
 
 ```
 clipCur    = scene.viewProject * vec4(pos, 1)        // как сейчас
@@ -63,74 +63,74 @@ prevStatic = scene.reprojectClip * clipCur           // та же точка, е
 prevDelta  = scene.viewProjectPrev * vec4(d, 0)      // только линейная часть: без переноса и больших координат
 ```
 
-Во фрагментный уходят `prevStatic.xyw` и `prevDelta.xyw`, деление — там:
+ `prevStatic.xyw` and `prevDelta.xyw` go into fragment, division is there:
 
 ```
 motion = ((prevStatic.xy + prevDelta.xy)/(prevStatic.w + prevDelta.w) - prevStatic.xy/prevStatic.w) * 0.5
 ```
 
-Построено (шаг 1б): та же формула под одним знаменателем, `(d.xy*w0 - s.xy*d.w)/(w0*w1)*0.5`. Две отдельные дроби у ближней плоскости округляются врозь, и неподвижный треугольник давал шум до 3,7 px; общий знаменатель даёт ровно 0 при `d = 0`.
+Built (step 1b): the same formula under one denominator, `(d.xy*w0 - s.xy*d.w)/(w0*w1)*0.5`. Two separate fractions near the plane are rounded apart, and the fixed triangle gave noise to the 3,7 px; the common denominator gives exactly 0 when `d = 0`.
 
-Обе матрицы несут джиттер текущего кадра, поэтому в разности его нет. `reprojectClip` — та же `Taa::reprojection`, что у резолва; на срезе камеры она единичная, а `viewProjectPrev` равна текущей.
+Both matrices carry a jitter of the current frame, so there is no difference between them. `reprojectClip` — same `Taa::reprojection` as the resol; on the camera slice it is single, and `viewProjectPrev` is equal to the current.
 
-### 2. Прошлая копия `instanceMem`
+### 2. Past copy `instanceMem`
 
-Второй буфер `dataGpuPrev` того же размера. Правило одного кадра N в `InstanceStorage::commit`:
+Second `dataGpuPrev` buffer of the same size. The rule of one frame N in `InstanceStorage::commit`:
 
-1. **Сохранить.** Для блоков, изменённых в кадре N или в кадре N−1, скопировать на GPU `cur → prev` до заплатки. В этот момент `cur` ещё хранит состояние N−1, так что `prev` становится состоянием N−1 везде: блок, который менялся в N−1 и замер в N, тоже догоняет.
-2. **Заплатка** кадра N в `cur`, как сейчас.
-3. **Новое.** Для блоков, выделенных в кадре N (`alloc`, `realloc` с переездом), скопировать `cur → prev` после заплатки: у нового Id прошлое равно текущему, вектор нулевой.
+1. **Save.** For blocks modified in the frame N or framed N−1, copy GPU `cur → prev` patchy. At this moment `cur` still-storage N−1, so `prev` become a state N−1 everywhere block that changed into N−1 and freeze in N, too, catching up.
+2. **A patch**  N in `cur` as it is now.
+3. **New.** For blocks highlighted in the N (`alloc`, `realloc` with the move), copy `cur → prev` after patching: the new Id has a past equal to the current, the vector is zero.
 
-При росте буфера оба создаются заново из CPU-копии: один кадр без собственного движения. Построено так; копии делает `patch_copy.comp`, списки лежат в буфере заплатки кадра ([шаг 1б](step-1b.md)). Списки диапазонов уходят заголовками в буфер заплатки этого кадра; данных по шине не добавляется. Буферов заплаток прошлых кадров схема не читает.
+As the buffer grows, both are created anew from a CPU copy: one frame without movement of its own. It's built like this; copies make `patch_copy.comp`, lists are in the frame patch buffer ([step 1](step-1b.md)). Lists of ranges go by headings in the patch buffer of this frame; no tyre data added. Buffers patches of past frames scheme does not read.
 
-Шейдер читает прошлое **по текущим указателям**: запись объекта — по тому же `instanceId`, кости, морфы и ткань — по текущим `animPtr` и `deformPtr`, но из `prev`. Переехавший диапазон по правилу 3 равен текущему, чужих данных там быть не может.
+Shader reads **current-indicator**'s past: the object's record - by the same `instanceId`, bones, morphs and tissue - by current `animPtr` and `deformPtr`, but from `prev`. The range moved by the 3 rule is equal to the current one, there can be no other data there.
 
-История включена только у `instanceMem` и только когда векторы включены. Иначе как `prev` привязывается сам `cur`: остаток ноль, потребителям флаг не нужен.
+History is only enabled with `instanceMem` and only when vectors are turned on.  `prev` is tied to `cur` itself: the remaining zero, consumers do not need a flag.
 
-### 3. Прошлая вершина
+### 3. The last peak
 
-`vertex_process.glsl` в вершинных вариантах прохода G-буфера (построено как отдельные `main_obj_g`, `main_ani_g`, `main_mph_g` и их `_orm`: обычные `main_obj`/`ani`/`mph` без карт материалов делят ещё проходы свечения, умножения и призраков) считает позицию второй раз с данными из `prev`:
+`vertex_process.glsl` in the top versions of the G buffer passage (built as separate `main_obj_g`, `main_ani_g`, `main_mph_g` and their `_orm`: conventional `main_obj`/`ani`/`mph` without maps of materials share still passages of glow, multiplication and ghosts) finds position for the second time with data from the data `prev`:
 
-- скиннинг — прошлые кости, та же добавка `fatness`;
-- объект — прошлая матрица (это и ветер, и физика), прошлые вершины ткани;
-- морф — прошлое описание морфа.
+- skinning - past bones, the same additive `fatness`;
+- object – past matrix (this is both wind and physics), past vertices of the fabric;
+- morph - past description of morph.
 
-Нормали, UV и цвет второй раз не считаются. При `scene.motionVectors==0` ветка пропускается.
+Normals, UV and color are not counted for the second time. With `scene.motionVectors==0`, the branch is skipped.
 
-Построено: `d` считается не как разность двух мировых позиций, а как разность входов — `(prev.mat − mat)·local′ + mat·(local′ − local)`, у скиннинга `Σ wᵢ·(prevBᵢ − Bᵢ)·pᵢ`. Так у неподвижного ровно 0 (разность позиций давала пыль FMA) и точность не зависит от удалённости от начала мира.
+ `d` is not considered as the difference between two world positions, but as the difference in inputs - `(prev.mat − mat)·local′ + mat·(local′ − local)`, in skinning `Σ wᵢ·(prevBᵢ − Bᵢ)·pᵢ`. So the stationary has exactly 0 (the difference of positions gave the dust FMA) and the accuracy does not depend on the distance from the beginning of the world.
 
-### 4. Потребители
+### 4. Consumers
 
-- `taa_resolve.frag`: остаток читается у ближайшего по глубине пикселя окна 3×3 и прибавляется к вектору камеры.
-- `ssao.comp`: остаток прибавляется к перепроекции; зажим ±0,1 остаётся, его ослабление — отдельный круг после клипов.
-- `motion_camera.frag` (MetalFX): то же.
-- Отладочный вид векторов — чтобы пропажу прошлых костей было видно сразу.
+- `taa_resolve.frag`: the remainder is read at the nearest pixel depth of the 3×3 window and added to the camera vector.
+- `ssao.comp`: re-projection; ±0,1 clip remains, its weakening is a separate circle after the clips.
+- `motion_camera.frag` (MetalFX): same.
+- Debugging view of vectors – so that the loss of past bones is visible immediately.
 
-### Вне этого шага
+### Outside of that step
 
-- Частицы, огонь, дым, вода, призраки: глубины или своей записи в G-буфер нет. Это 1в, маска реактивности.
-- Отсечение истории по разнице скоростей на открывшемся фоне. Сначала смотрим клипы.
-- Тесселяция: она только у воды.
+- Particles, fire, smoke, water, ghosts: no depth or record in G buffer. This is 1, the reactivity mask.
+- Cutting off history by the difference in speeds on the open background. We watch the clips first.
+- Tessellation: It's only by the water.
 
-## Риски
+## Risks
 
-- **Цена вложения на Mac.** Четвёртое вложение — плюс 4 байта на пиксель к 16. Если замер выше ориентира, запасной путь — отдельный проход скоростей только для скиннинга и морфов с тестом глубины «равно»; статичные объекты с ветром тогда остаются без векторов.
-- **Вторая позиция у всех объектов.** `T_OBJ` — это и тысячи неподвижных предметов. Чтение второй матрицы (12 слов) на вершину дешёвое, но меряем: `OPENGOTHIC_GPU_SKIP` и интервалы прохода G-буфера.
-- **Число вложений** в Tempest на Metal и Vulkan — проверить до шейдеров. Проверено: четыре цвета и глубина проходят; формат RG16F Tempest знал только на Metal (его добавили для MetalFX), отображение на Vulkan (`VK_FORMAT_R16G16_SFLOAT`) и DX12 добавлено в шаге 1б.
+- **The price of the investment Mac.** Fourth attachment - plus 4 bytes per pixel to 16. If the measurement is above the benchmark, the spare path is a separate passage of speeds only for skinning and morphs with a depth test equal to "the test"; static objects with wind are left without vectors.
+- **Second position for all objects.** `T_OBJ` — it's thousands of fixed objects. Reading the second matrix (12 words) to the top is cheap, but we measure: `OPENGOTHIC_GPU_SKIP` and G buffer pass intervals.
+- **Number of investments**  Tempest on Metal and Vulkan – check to shaders. Checked out: four colors and depth pass;  RG16F Tempest was only known on Metal (it was added to MetalFX), mapping Vulkan (`VK_FORMAT_R16G16_SFLOAT`) and DX12 step-in 1b.
 
-## Приёмка
+## Acceptance
 
-Вид принимает пользователь по клипам, числа — только ограждения.
+View takes the user by clips, numbers - only fences.
 
-- **Клипы «без векторов | с векторами»**, 1920×1080, дополнение `scripts/bench/taa-clips.bench`:
-  - NPC идёт поперёк кадра на контрастном фоне, камера стоит;
-  - герой бежит, камера следует;
-  - бой: взмахи оружия вблизи;
-  - флаги, ткань и деревья на ветру.
-- **Неподвижная сцена без NPC:** стоп-кадры Ryzen с векторами и без совпадают побайтно.
-- **Шлейф числом:** в полосе за NPC разница с кадром того же момента без TAA ниже, чем без векторов.
-- **Чёткость NPC в движении:** энергия градиента на NPC не ниже, чем без векторов (`metrics.py` шага 1а).
-- **Тесты:** `InstanceStorage` — правило трёх шагов на списках диапазонов (без устройства); `gothic-taa-test` — формула остатка против прямой проекции точки `p` и `p+d` прошлой камерой, ноль при `d=0`.
-- **Цена:** `perf.sh` рынок, лес, интерьер на Mac и Ryzen, до и после.
+- **Clips "without | vectors with vectors"**, 1920×1080, complement `scripts/bench/taa-clips.bench`:
+  - NPC it's going across the frame on a contrasting background, the camera is standing;
+  - hero runs, camera follows;
+  - battle: flapping weapons close;
+  - flags, fabric and trees in the wind.
+- **A still scene without a scene NPC:**  Ryzen stop frames with and without vectors coincide by byte.
+- **plume:** in the band beyond NPC, the difference with the frame of the same moment without TAA is lower than without vectors.
+- ** NPC clarity in motion:** gradient NPC not lower than without vectors (`metrics.py` step 1).
+- **Tests:** `InstanceStorage` — three-step rule on range lists (without device); `gothic-taa-test` — formula residue against direct projection of the `p` and `p+d` point by the previous camera, zero at `d=0`.
+- **Cost:** `perf.sh` market, forest, interior on Mac and Ryzen, before and after.
 
-До приёмки вида векторы были выключены по умолчанию. Пользователь принял вид 10.11.2026; с тех пор они включены, выключают их `-mv 0`, `[INTERNAL] motionVectors=0` или `OPENGOTHIC_MOTION_VECTORS=0`.
+Before accepting the form, the vectors were turned off by default. The user took the form 10.11.2026; since then, they have been turned on, turned off by `-mv 0`, `[INTERNAL] motionVectors=0`, or `OPENGOTHIC_MOTION_VECTORS=0`.

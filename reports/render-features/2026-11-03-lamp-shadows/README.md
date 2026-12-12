@@ -1,64 +1,64 @@
-# Тени факелов и фонарей без трассировки: исследование (3.11.2026)
+# Shadows of torches and lanterns without trace: a study (3.11.2026)
 
-Этап 2 [плана графики](../../../docs/graphics-plan.md), первый пункт. Трассировка в кадре выключена с 28.10 (`-rt 0`), поэтому сейчас свет точечных ламп проходит сквозь стены, а NPC не отбрасывают теней от факела. Ночью и в помещениях это самый большой разрыв с современной картинкой.
+ 2 [schedule](../../../docs/graphics-plan.md) step, first item. Tracing in the frame is turned off with 28.10 (`-rt 0`), so now the light of the spot lamps passes through the walls, and NPC does not cast shadows from the torch. At night and indoors, this is the biggest gap with the modern picture.
 
-## Эталон
+## Reference
 
-- **Тень есть у всего, что стоит между лампой и поверхностью:** стены, балки, мебель, люди. Свет не проходит сквозь стену в соседнюю комнату.
-- **Мягкость задаёт размер пламени.** Ширина полутени w ≈ S·(d₂ − d₁)/d₁, где S — размер источника, d₁ — расстояние до заслонки, d₂ — до поверхности:
-  - факел, пламя S ≈ 6–8 см; человек в 1 м от факела, стена в 3 м → полутень ≈ 12–16 см;
-  - свеча за стеклом фонаря, S ≈ 1,5 см → тень почти резкая; клетка фонаря уже даёт рисунок (`cookie`);
-  - жаровня или костёр, S ≈ 0,5 м → тень мягкая, полутень около метра.
-- **Пламя дышит**, 2–10 Гц ([огонь](../../engine/2026-11-01-fire-rendering.md)), и тень чуть шевелится вместе с ним. Это позже, не в первом шаге.
+- **There is a shadow in everything that stands between the lamp and the surface:** walls, beams, furniture, people. Light does not pass through the wall into the next room.
+- **Softness sets the size of a flame.** Penumbra width w ≈ S·(d₂ − d₁)/d₁, where S is the size of the source d₁ — distance to the damper d₂ — surface:
+  - flame S ≈ 6–8 cm; man in 1 m from the torch, wall in 3 m → penumbra ≈ 12–16 cm;
+  - candle behind the flashlight glass, S ≈ 1,5 cm → shadow is almost sharp; the lantern cell is already drawing (`cookie`);
+  - brazier or fire, S ≈ 0,5 m → shadow soft, penumbra about a meter.
+- **The flame breathes**, 2–10 Hz ([fire](../../engine/2026-11-01-fire-rendering.md)), and the shadow moves a little with it. It's later, not in the first step.
 
-## Как делают другие
+## How other projects handle this
 
-- **Тень точечной лампы — шесть граней куба.** Поэтому её цена растёт с числом ламп. Все движки держат бюджет: тень получают несколько ближних или важных ламп, остальные светят без тени.
-- **Главный рычаг — кэш.** Статичный мир рисуется в тень лампы один раз и перерисовывается, только когда лампа или геометрия сдвинулись. Поверх кладутся только движущиеся объекты. Так делают:
-  - UE5 VSM — страницы кэшируются, «кэш делает тени точечных ламп доступными» ([Epic: подвижные лампы](https://dev.epicgames.com/documentation/en-us/unreal-engine/movable-light-mobility-in-unreal-engine), [VSM в Fortnite](https://www.unrealengine.com/en-US/tech-blog/virtual-shadow-maps-in-fortnite-battle-royale-chapter-4));
-  - Unity HDRP и Flax — отдельный кэшированный атлас для точечных ламп и копия статики в динамический атлас каждый кадр ([Flax](https://docs.flaxengine.com/manual/graphics/lighting/shadows.html)).
-- **Ловушки:**
-  - при пересечении многих ламп растёт цена на пиксель;
-  - далёкие лампы с одной страницей перерисовываются по кругу;
-  - нехватка пула страниц даёт мигание ([форум Epic](https://forums.unrealengine.com/t/virtual-shadow-and-local-lights-performance/677724)).
+- **The shadow of a point lamp - six faces of a cube.** So its price goes up with the number of lamps. All engines keep a budget: shadow gets a few nearby or important lamps, the rest shine without shadow.
+- **The main lever is the cache.** The static world is drawn into the lamp's shadow once and redrawn only when the lamp or geometry has moved. Only moving objects are placed on top of it. They do:
+  - UE5 VSM — pages cached, cache "makes shadows of point lamps available" ([Epic: movable-lamp](https://dev.epicgames.com/documentation/en-us/unreal-engine/movable-light-mobility-in-unreal-engine), [VSM in Fortnite](https://www.unrealengine.com/en-US/tech-blog/virtual-shadow-maps-in-fortnite-battle-royale-chapter-4));
+  - Unity HDRP  Flax is a separate cached atlas for point lamps and a copy of statics in a dynamic atlas each frame ([Flax](https://docs.flaxengine.com/manual/graphics/lighting/shadows.html)).
+- **Pitfalls:**
+  - when many lamps cross, the price of a pixel increases;
+  - long-distance lamps with one page are drawn in a circle;
+  - lack of a pool of pages gives a flash ([forum Epic](https://forums.unrealengine.com/t/virtual-shadow-and-local-lights-performance/677724)).
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-Сверено по коду. Шейдеры `virtual_shadow/` и `rtsm/` — апстрим OpenGothic, у нас они не менялись с переноса в монорепо; у VSM мы правили только маску тумана (31.10).
+Code-checked. Shaders `virtual_shadow/` and `rtsm/` - upstream OpenGothic, we have them not changed from the transfer to monorepo;  VSM only had a mask of fog (31.10).
 
 | | VSM (`-vsm 1`) | RTSM (`-rtsm 1`) |
 |---|---|---|
-| Что это | виртуальный атлас глубины 8192², страницы по 128 px: солнце (клипмапы) и грани кубов ламп | программная растеризация мешлетов в compute по плиткам экрана |
-| Шейдер ламп | наш `light.frag` с `-DVIRTUAL_SHADOW`: маски `cookie` и PBR своих материалов (`light_vsm_orm`) сохраняются | заменяет `drawLights` своим проходом (`renderer.cpp`, ранний выход): нет `cookie`, нет PBR, у солнца нет N·L |
-| Солнце | `vsm_direct_light.frag` — **без своих материалов**: только Ламберт по альбедо, варианта `_orm` нет | своё, тоже без PBR |
-| Фильтр | один `texelFetch`, тень резкая и ступенчатая; у каскадов сейчас `textureGather` с 4 точками | — |
-| Лимиты | до 42 ламп в плитке 16×16, иначе у всей плитки теней нет; раскладка берёт первые 1024 записи страниц, лампы идут после солнца и выпадают первыми; грани ≤ 512², по LOD экрана | нет числа ламп; при нехватке 64 МиБ мешлеты выпадают, плитка показывает синюю клетку |
-| Кэш | нет: таблицы и атлас чистятся каждый кадр, всё рисуется заново | нет |
-| Память | +530 МБ на Ryzen, +1,1 ГБ на M1 ([замер 18.10](../2026-10-18/README.md)); два буфера кластеров по 256 МиБ | +0,5 ГБ на M1 |
-| Цена | на 3080 ≈ +0,3 мс GPU в одной точке днём; на M1 FPS выше умолчания (заменяет каскады) | ≈ то же |
-| Мусор на экране | счётчики `drawInt` под `#if 1` в `vsm_direct_light.frag` — рисуются всегда | нет |
-| Стриминг | не выключает; в тень попадает только загруженная геометрия | то же |
-| Флаг | `-vsm`, «debug only» в `commandline.cpp` | `-rtsm`, то же |
+| Purpose | virtual depth-atlas 8192², page 128 px: sun (clipmaps) and faces of lamp cubes | software rasterization of slugs in compute on screen tiles |
+| lampshade |  `light.frag` with `-DVIRTUAL_SHADOW`: `cookie` and PBR masks of their materials (`light_vsm_orm`) are saved | substitute `drawLights` by its passage (`renderer.cpp`, early exit:)no `cookie`no PBRThe sun doesn't N·L |
+| Sunshine | `vsm_direct_light.frag` — **materialless**: lambert is albedo, there is no `_orm` variant | not yours, either PBR |
+| Filter | one `texelFetch`, shadow sharp and stepwise; cascades now have `textureGather` with 4 points | — |
+| Limits | up to 42 lamps in 16×16 tile, otherwise the entire tile has no shadows; layout takes the first 1024 page records, the lamps go after the sun and fall out first; facets ≤ 512², by LOD screen | no lamps; with a shortage of 64 MiB, the slabs fall out, the tiles show a blue cage |
+| Cash | no: tables and atlas are cleaned every frame, everything is drawn again | no |
+| Memory | +530 MB on Ryzen, +1,1 GB on M1 ([measurement 18.10](../2026-10-18/README.md)); two cluster buffers on 256 MiB | +0,5 GB M1 |
+| Cost |  3080 ≈ +0,3 ms GPU at one point during the day;  M1 FPS above silence (replaces cascades) | ≈ same |
+| Screen rubbish |  `drawInt` counters under `#if 1` in `vsm_direct_light.frag` - always drawn | no |
+| streaming | keep on; only the loaded geometry falls into the shadow | same |
+| Flag | `-vsm`, "debug only" in `commandline.cpp` | `-rtsm`, same |
 
-**Выбор — VSM.** Он сохраняет наш шейдер ламп с масками и PBR своих материалов и ведёт солнце и лампы одной системой. RTSM выбросил бы и то и другое, а его переполнение показывает синюю клетку.
+**Choice — VSM.** It keeps our shader of masked lamps and PBR of its materials and drives the sun and lamps in one system. RTSM it would throw both away, and the overflow shows a blue cage.
 
-## Чего не хватает VSM до умолчания
+## What is missing VSM before silence
 
-1. **Солнце со своими материалами.** Тест VSM переносится в `direct_light.frag` как ещё один вид тени (`-DVIRTUAL_SHADOW`, плюс `_orm`). Тогда солнце освещает GGX и ORM так же, как с каскадами. Отдельный `vsm_direct_light.frag` остаётся только для отладки, счётчики уходят из кадра в журнал или Marvin.
-2. **Мягкая тень.**
-   - Лампы: PCF внутри блока грани (он сплошной, до 4×4 страниц), повёрнутые по кадрам выборки — TAA их сгладит. Радиус фильтра — от размера источника по типу лампы (факел, фонарь, жаровня) и от d₂ − d₁, то есть упрощённый PCSS.
-   - Солнце: не хуже нынешних каскадов.
-   - Наклонный сдвиг против «прыщей».
-3. **Лимиты.** Замерить переполнение плиток и пула на ночной гавани и в интерьере (`perf-harbour-night`, `perf-interior`). Если переполняется — лампы по важности (близость, яркость), а не по порядку, и потолок пула под 3080.
-4. **Память.** Буферы кластеров по 256 МиБ — урезать до замеренной нужды.
-5. **Кэш статики** — только если замер на 3080 при 1440p выйдет за бюджет. Иначе это следующий шаг, ради Mac.
-6. **Включение.** `-vsm` по умолчанию на всех платформах, `-vsm 0` — выключить. Убрать пометку «debug only».
+1. **The Sun with its Materials.**  VSM is transferred to `direct_light.frag` as another type of shadow (`-DVIRTUAL_SHADOW`, plus `_orm`). The sun then illuminates GGX and ORM in the same way as with the cascades. A separate `vsm_direct_light.frag` remains only for debugging, the counters leave the frame for the magazine or Marvin.
+2. **Soft shadow.**
+   - Lamps: PCF inside the block of the face (it is solid, up to 4×4 pages), rotated by the frames of the sample - TAA will smooth them out. Filter radius - from the size of the source by type of lamp (torch, lamp, brazier) and from d₂ − d₁, piece simplified PCSS.
+   - The Sun: Not worse than the current cascades.
+   - Sloping shift against "'acne'".
+3. **Limits.** Measure overflow of tiles and pool on the night harbor and in the interior (`perf-harbour-night`, `perf-interior`). If overflowing - lamps in importance (proximity, brightness), not in order, and the ceiling pool under the 3080.
+4. **Memory.** Cluster buffers on 256 MB – cut to measured need.
+5. **Cash statics** — only if the 3080 with 1440p budget. Otherwise, it's the next step, for the sake of Mac.
+6. **Enabling.** `-vsm` by default on all platforms, `-vsm 0` is off. Remove the mark "debug only".
 
-## Приёмка
+## Acceptance
 
-- **Клипы**, ночь: гавань у жаровен, интерьер с факелами, NPC проходит мимо факела. Смотрим, что свет не проходит сквозь стены, у людей и мебели есть тени, полутень по размеру пламени, тени не мигают и не прыгают при движении камеры.
-- **Пары «каскады | VSM» днём:** рынок и порт со своими материалами (бочки, ящики, дома). Блик и цвет своих материалов не меняются, тени солнца не хуже.
-- **Цена:** `scripts/perf.sh harbour-night interior market` на Ryzen, 1440p, GPU mean и p95 до и после. Бюджет теней ламп — не больше ~1 мс на 3080. Mac — отдельно, для его пресета.
-- **Вид** принимает пользователь по клипам.
+- **Clips**, night: harbour by the roasts, interior with torches, NPC passes by torch. We see that light does not pass through walls, people and furniture have shadows, penumbral shadows in the size of flames, shadows do not blink or jump when the camera moves.
+- **"Couples of | VSM"Cascades in the afternoon:** market and port with their own materials (barrels, crates, houses). The glare and color of their materials do not change, the shadows of the sun are no worse.
+- **Cost:** `scripts/perf.sh harbour-night interior market` on Ryzen, 1440p, GPU mean and p95 before and after. The budget of lamp shadows is no more than ~1 ms per 3080. Mac — separately, for his preset.
+- **Type** accept clip-wise.
 
-Шаги 1–4 и 6 — один PR исполнителя на пуле Claude (визуальная работа, ревью Claude). Шаг 5 — по итогам замера.
+ 1–4 and 6 steps – one PR performer on a Claude (pool visual work, review Claude). Step 5 - based on the results of measurement.

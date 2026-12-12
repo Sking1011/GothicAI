@@ -1,56 +1,56 @@
-# Удар в спину — шаг 5 NRFTW
+# Backstroke is a step 5 NRFTW
 
-2026-11-01. Механика и выключатели проверены на Mac; баланс не подстраивался, матрица дуэлей не запускалась.
+2026-11-01. The mechanics and switches are checked for Mac; the balance was not adjusted, the matrix of duels was not launched.
 
-## Результат
+## Result
 
-`[GAME] melee_backstab=1` по умолчанию: человек с Fist/1H/2H наносит ×3 итогового урона сзади по оглушённому без таланта либо по не замечающему его с `TALENT_SNEAK>0`. Спящему с талантом разрешена любая сторона. Огромному зверю — ×1,5. Бонус заменяет ×1,5 оглушения; HP, KO и смерть проходят прежним путём Готики.
+`[GAME] melee_backstab=1` default: A person with Fist/1H/2H inflicts ×3 of final damage from behind on the stunned without talent or on the one who does not notice it with the help of the scissor `TALENT_SNEAK>0`. Sleeping with talent is allowed either side. A huge beast — ×1,5. The bonus replaces ×1,5 stunners; HP, KO and death goes the same way as Gothic.
 
-Чистые правила находятся в `common/game/meleeimpact.*`, состояние и применение — в `Npc`. Осведомлённость хранится отдельно для каждого атакующего на 10000 мс, проверяется до восприятия урона и обновляется успешными попаданиями, если не сработала неуязвимость. Память временная, в сейв не добавлена. Сон не отменяет память недавнего попадания. Выключатель независим от `melee_stagger`; условия самого оглушения остаются прежними.
+The net rules are in `common/game/meleeimpact.*`, the state and application are in `Npc`. Awareness is stored separately for each attacker on 10000 ms, checked before the perception of damage and updated with successful hits if the vulnerability does not work. Memory is temporary, not added to the save. Sleep does not cancel the memory of a recent hit. The switch is independent of `melee_stagger`; the conditions of the stunning remain the same.
 
-## Стенд и урон
+## Stand and damage
 
-[`melee-backstab.bench`](../../../scripts/bench/melee-backstab.bench), `NEWWORLD.ZEN`, seed 73013 перед каждым контрольным ударом. Герой: сила 100, одноручный `ITMW_1H_COMMON_01`; талант подкрадывания переключается по случаю. Каждая цель вставлена заново, заморожена внешним управлением и получает 100000 HP. `watch` + `place` используют одну конкретную цель; `pair` подтверждает сторону. Сон — штатный `ZS_MAGICSLEEP` перед попаданием; подготовка намеренно не ждёт его анимацию. `stun ... posture` использует существующий игровой вход оглушения.
+[`melee-backstab.bench`](../../../scripts/bench/melee-backstab.bench), `NEWWORLD.ZEN`, seed 73013 before each test stroke. Hero: 100 power, one-handed `ITMW_1H_COMMON_01`; sneaking talent switches on occasion. Each target is inserted again, frozen by external control and received by the 100000 HP. `watch` + `place` they use one specific purpose; `pair` confirm. Sleep is a regular `ZS_MAGICSLEEP` before hitting; the training deliberately does not wait for his animation. `stun ... posture` uses existing game-based stunner input.
 
-Числа — потеря HP, совпадающая с `damage.net`. Основные восемь попаданий проходят через обычный `strike → takeDamage`, без геометрического `meleeScale`; отдельный настоящий взмах ниже проверяет путь клинка. Оба финальных запуска завершились с exit 0 за 11 с каждый, по 57 кадров записи метрик.
+Numbers – loss of HP, which coincides with the `damage.net`. The eight major hits pass through normal `strike → takeDamage`, without geometrical impact `meleeScale`; a separate real swing below checks the path of the blade. Both final launches ended with exit 0 per 11 with each, by 57 frame recording metrics.
 
-| Случай | ON, HP | OFF, HP | ON `backstab_mult` | ON `stun_bonus` | Вид ON |
+| Chance | ON, HP | OFF, HP | ON `backstab_mult` | ON `stun_bonus` | View on |
 |---|---:|---:|---:|---:|---|
-| а: бандит сзади, талант 1, не в бою | 33 | 11 | 3 | 1 | `unaware` |
-| б: бандит сзади, талант 0 | 11 | 11 | 1 | 1 | — |
-| в: бандит спереди, талант 1 | 11 | 11 | 1 | 1 | — |
-| г: спящий спереди, талант 1 | 33 | 11 | 3 | 1 | `sleeping` |
-| д: `posture` сзади, талант 0 | 33 | 17 | 3 | 1 | `stunned` |
-| д: `posture` спереди, талант 0 | 17 | 17 | 1 | 1,5 | — |
-| е: немедленный второй удар после а | 11 | 11 | 1 | 1 | — |
-| ж: тролль сзади, талант 1 | 8 | 5 | 1,5 | 1 | `unaware` |
+| A: Bandit from behind, 1 talent, not in combat | 33 | 11 | 3 | 1 | `unaware` |
+| B: Bandit from behind, talent 0 | 11 | 11 | 1 | 1 | — |
+| C: front-line thug, talent 1 | 11 | 11 | 1 | 1 | — |
+| D: Sleeping in front, talent 1 | 33 | 11 | 3 | 1 | `sleeping` |
+| E: `posture` at the back, talent 0 | 33 | 17 | 3 | 1 | `stunned` |
+| D: `posture` front, talent 0 | 17 | 17 | 1 | 1,5 | — |
+| e immediate second impact after a | 11 | 11 | 1 | 1 | — |
+| troll from behind, talent 1 | 8 | 5 | 1,5 | 1 | `unaware` |
 
-При OFF во всех восьми случаях `backstab_mult=1`; прежнее `stun_bonus=1,5` остаётся у обоих ударов по оглушённому. Целочисленный HP округляется один раз после множителей: `lround(11 × 1,5)=17`, `lround(5 × 1,5)=8`. Поэтому отношение потерь HP при малом базовом уроне отличается от точного коэффициента.
+In all eight cases, OFF `backstab_mult=1`; the previous `stun_bonus=1,5` remains at both strokes on the stunned.  HP is rounded once after the multipliers: `lround(11 × 1,5)=17`, `lround(5 × 1,5)=8`. Therefore, the HP loss ratio for low baseline damage differs from the exact coefficient.
 
-Настоящий `T_1HATTACKL`: клинок попал по предплечью с одинаковой точкой, скоростью, долей длины и углом поверхности в ON/OFF. `meleeScale=0,5`, `backstab_mult=3/1`, `stun_bonus=1/1`, потеря HP **17/6**: `lround(11 × 0,5 × 3)` / `lround(11 × 0,5)`. Угол со спины 179,080719°, вид `unaware`. Поле есть в `physical.targets` журнала клинка и в `defence_result`.
+True `T_1HATTACKL`: The blade hit the forearm with the same point, speed, fraction of length and surface angle in the ON/OFF. `meleeScale=0,5`, `backstab_mult=3/1`, `stun_bonus=1/1`, loss HP **17/6**: `lround(11 × 0,5 × 3)` / `lround(11 × 0,5)`. Angle from the back of 179,080719°, view `unaware`. The field is in `physical.targets` magazine blade and in `defence_result`.
 
-Marvin `toggle melee_backstab` инвертирует режим без перезапуска: отдельный свежий бандит сзади получил **11** HP в ON-запуске после выключения и **33** в OFF-запуске после включения. В конце стенд возвращает исходное значение.
+Marvin `toggle melee_backstab` inverts mode without restart: a separate fresh bandit from the back received **11** HP in ON-run after switching off and **33** in OFF-run after turning on. At the end, the test bench returns the original value.
 
-## Журнал и деяние героя
+## Journal and heroic deed
 
-При `OPENGOTHIC_BODY_TRACE=1` сохраняется прежний конверт события:
+ `OPENGOTHIC_BODY_TRACE=1` saves the previous event envelope:
 
 ```json
 {"kind":"body_combat","phase":"backstab","backstab":{"kind":"sleeping","angle_deg":0,"sneak_talent":1,"mult":3}}
 ```
 
-Объект `backstab` нужен, чтобы поле вида удара не перекрывало верхний `kind` журнала. ON дал пять событий: а, г, д сзади, ж и настоящий взмах. OFF дал одно событие только после явного включения Marvin. Проверены все **20 строк урона, 20 `defence_result`, 6 событий `backstab` и 2 записи клинка**. Во всех случаях потери HP совпали с `net`; цели оставались живыми, без `down`.
+ `backstab` object is required so that the impact field does not overlap the top `kind` of the journal. He gave five events: a, d, d from behind, and a real swing. OFF gave one event only after explicit inclusion Marvin. Checked all **20 damage strings, 20 `defence_result`, 6 events `backstab` and 2 blade recordings**. In all cases, the loss of HP coincided with the `net`; the targets remained alive, without `down`.
 
-По коду проверен прежний путь: `Npc::takeDamage` вычисляет коэффициент до `HeroDeed::capture(other,"attack",this)`, затем передаёт тот же снимок в `PERC_ASSESSDAMAGE`, снимает HP и отправляет `PERC_ASSESSOTHERSDAMAGE`; `WorldObjects` доставляет снимок в `Gothic::onHeroDeed`, `AiBridge::Impl::onHeroDeed` отправляет обычное `hero_deed` с жертвой и свидетелями. Нового канала нет. В смоуке мост выключен (`GOTHIC_AI=0`), поэтому это проверка пути по коду, без серверной регистрации преступления.
+The code tested the previous path: `Npc::takeDamage` calculates the ratio to `HeroDeed::capture(other,"attack",this)`, then transmits the same picture to `PERC_ASSESSDAMAGE`, takes HP and sends it to the computer `PERC_ASSESSOTHERSDAMAGE`; `WorldObjects` drop-in `Gothic::onHeroDeed`, `AiBridge::Impl::onHeroDeed` sends out `hero_deed` victim. No new channel. In Smoak, the bridge is off (`GOTHIC_AI=0`), so it's a path check by code, without server-side crime logging.
 
-## Проверки и повторение
+## Testing and repetition
 
-- `cmake --build OpenGothic/build --target gothic-physics-contract && OpenGothic/build/opengothic/gothic-physics-contract` — exit 0; добавлены 16 проверок: 119,9°/120°, талант/сон/оглушение, осведомлённость 9900/10000 мс, ×3/×1,5 огромному и замена бонуса оглушения.
-- `scripts/build-engine.sh` — exit 0; финальный контракт повторён после правки формата журнала, exit 0.
-- `python3 scripts/check.py run` — 38 + 137 + 2 = **177 passed**, ещё **124 subtests passed**, exit 0.
+- `cmake --build OpenGothic/build --target gothic-physics-contract && OpenGothic/build/opengothic/gothic-physics-contract` — exit 0; added 16 checks 119,9°/120Talent/sleep/stupidity, awareness 9900/10000 ms, x3/×1,5 huge and replacing the stun bonus.
+- `scripts/build-engine.sh` — exit 0; final contract repeated after editing the journal format, exit 0.
+- `python3 scripts/check.py run` — 38 + 137 + 2 = **177 passed**, still **124 subtests passed**, exit 0.
 - `bash -n scripts/bench.sh scripts/ryzen.sh`, `git diff --check` — exit 0.
 
-Для повторения `BACKSTAB_BASE` указывает на готовую базу. Явный путь использован для обхода повторного копирования базы на сетевое хранилище:
+For repetition, `BACKSTAB_BASE` indicates a ready base. The explicit path used to bypass the re-copying of the database to the network storage:
 
 ```bash
 BENCH_HOST=local WORLD=NEWWORLD.ZEN NO_BUILD=1 GOTHIC_AI=0 \
@@ -63,6 +63,6 @@ BENCH_HOST=local WORLD=NEWWORLD.ZEN NO_BUILD=1 GOTHIC_AI=0 \
   scripts/bench.sh melee-backstab "$PWD/.bench/melee-backstab-off"
 ```
 
-Локальные сырые данные: `.bench/melee-backstab-on-2/` и `.bench/melee-backstab-off/` — `events.jsonl`, `game.log`, `run/melee-blade-shadow.jsonl`. Они не добавлены в git.
+Local raw data: `.bench/melee-backstab-on-2/` and `.bench/melee-backstab-off/` — `events.jsonl`, `game.log`, `run/melee-blade-shadow.jsonl`. They're not added to git.
 
-До финальной пары один подготовщик базы остановлен вручную примерно через 150 с (exit 143, игра ещё не запускалась): он копировал готовую локальную базу на NAS. Первый диагностический ON-запуск завершился с exit 0, но оказался непригоден для приёмки: `near` выбирал первого одноимённого NPC во всём мире, тогда как `put`/`strike` работали с ближайшим. Это исправлено в подготовке стенда через `watch` + `place`; финальные ON/OFF выполнены по одному разу после исправления, провалов механики при верной подготовке — 0.
+Before the final pair, one base preparer was stopped manually through approximately 150 s (exit 143, the game has not yet started): he copied the finished local base to the base NAS. The first diagnostic ON run ended with exit 0, but was not suitable for reception `near` chose the first eponymous NPC in the whole world, while `put`/`strike` worked with the nearest. This is corrected in the preparation of the test bench through `watch` + `place`; final ON/OFF performed once after correction, failures of mechanics with proper preparation — 0.

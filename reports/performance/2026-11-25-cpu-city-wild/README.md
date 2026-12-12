@@ -1,31 +1,31 @@
-# Загрузка CPU: город и безлюдное место
+# Download CPU: the city and the deserted place
 
-Дата: 2026-11-25. Статус: замер снят, один прогон на место. Цель — разложить текущий кадр на CPU-статьи в людном городе и в безлюдном месте после влитых 25 ноября оптимизаций NPC (Society-планировщик, редкие тики дальних, сон и ожидание без тела, PR #1795, #1799) и нативного рантайма v3 (24 ноября). Замер кормит пункт D задачи [лес за 8 мс](../../engine/2026-11-16-modern-trees/tree-8ms.md) и продолжает [исследование CPU-бюджета NPC](../../engine/2026-11-24-npc-cpu-research.md).
+Date: 2026-11-25. Status: Measurement removed, one run to place. The goal is to decompose the current frame into CPUarticles in a crowded city and in a deserted place after the infused 25 november optimizations NPC (Society- Planner rare tics of the distant, sleep and waiting without a body PR #1795, #1799) and native rentime v3 (24 november). Measurement feeds D to [forest 8 ms](../../engine/2026-11-16-modern-trees/tree-8ms.md) and continues [ CPU budget study NPC](../../engine/2026-11-24-npc-cpu-research.md).
 
-Бюджет: 2 места × 1 прогон (`PERF_REPEAT=1`), одна сборка профайлера, одна заявка подготовки базы, `ryzen.sh setup`. Оконное время — прогрев 300 с + 2 × ~42 с игры; ожидание очереди и подготовка базы заняли около получаса сверх этого.
+Budget: 2 place × 1 run (`PERF_REPEAT=1`), one build profiler, one base preparation application, `ryzen.sh setup`. Window time – warming up 300 with + 2 × ~42 from the game; waiting for the queue and preparing the base took about half an hour beyond that.
 
-## Стенд
+## Test setup
 
-- `scripts/perf.sh market forest`, `BENCH_HOST=ryzen`, `PERF_WINDOW=2560x1440`, `PERF_VID_RES=0` (полное разрешение), `GOTHIC_AI=0` (мост и ИИ-сервер выключены), P30 нет.
-- Ryzen 3950X + RTX 3080, Vulkan, `RelWithDebInfo` + `FRAME_PROFILE` + `APP_CADENCE`. Лучи и GI включены правилом `RayTracingRule` (дискретная RTX); сцена лучей постоянная, сборок TLAS в кадрах нет (`rt_tlas_builds` 0).
-- Коммит `ebedc45b5` (origin/main 25 ноября), отпечаток исходников `4c27ad16980c…`, SHA бинаря `5014c7ab9be0…`.
-- База `fab0e9d2b263…` — native-проекция v3, каталог 8, формат импорта `bc054b4cd9c6`, подготовлена `content-convert resolve` из комбинированной базы `23627f7b…` той же установки. Прежние готовые базы формата `d58650965c02` текущий движок не принимает.
-- Места: `market` — рынок Хориниса в полдень, герой у `NW_CITY_MERCHANT_TRADE_04`, торговцы и прохожие; `forest` — лесная дорога за городом, `NW_FOREST_PATH_16`, растительность и дальняя прорисовка. Seed 73013, 10 с прогрева после телепорта, 4 ракурса по 8 с, обычные часы игры.
-- Прогрев карты: 300 с (потолок), 52 → 83 °C, SM 1710 → 1785 МГц. Частоты по видам — в `report.md` прогона.
+- `scripts/perf.sh market forest`, `BENCH_HOST=ryzen`, `PERF_WINDOW=2560x1440`, `PERF_VID_RES=0` (full resolution,) `GOTHIC_AI=0` (bridge and AI server turned off), P30 not.
+- Ryzen 3950X + RTX 3080, Vulkan, `RelWithDebInfo` + `FRAME_PROFILE` + `APP_CADENCE`. The rays and GI are included in the `RayTracingRule` (rule discrete RTX); ray scene constant, assemblies of TLAS in frames no (`rt_tlas_builds` 0).
+-  `ebedc45b5` (origin/main 25 November), source print `4c27ad16980c…`, SHA binary `5014c7ab9be0…`.
+-  `fab0e9d2b263…` — native projection v3, 8 catalog, `bc054b4cd9c6`, prepared by `content-convert resolve` from the combined `23627f7b…` base of the same installation. Previous ready-made `d58650965c02` databases are not accepted by the current engine.
+- Places: `market` - Khorinis Market at Noon, `NW_CITY_MERCHANT_TRADE_04` Hero, Merchants and Passersby; `forest` — forest road outside the city, `NW_FOREST_PATH_16`, vegetation and long-distance drawing. Seed 73013, 10 from warm-up after teleport, 4 angle on 8 c, normal hours of play.
+- Warming up the map: 300 s (ceiling) 52 → 83 °C, SM 1710 → 1785 MHz. Frequency by type - in `report.md` run.
 
-## Коротко
+## Summary
 
-1. **Оба места упираются в процессор.** GPU 4,3–4,4 мс при CPU-работе 7,3 мс (рынок) и 6,8–7,9 мс (лес, виды 1–3); GPU дольше CPU в 0,0–0,2 % кадров, `fence_poll` 0,01–0,04 мс. Запас GPU есть, кадр определяет главный поток.
-2. **Город больше не дороже безлюдного места по медиане.** Рынок p50 7,01 мс, лес p50 7,12 мс (виды 1–3: 6,71 / 7,65 / 7,74). 15 ноября рынок был дороже леса (7,86–7,93 против 7,37–7,43 мс среднего). Разница ушла вместе с ценой дальних NPC: `npc_simplified_tick` 1,40 → 0,80 мс на рынке, `world_logic` 3,13–3,21 → 2,64, `parallel_animation` 1,40 → 1,13.
-3. **Безлюдное место — не ноль NPC.** В лесной точке 758 NPC уровня Simplified (из них 466 нативных монстров) против 728 (502 нативных) на рынке; Full — 295 против 325. Лес нагружает дальними монстрами и растительностью, город — ближними людьми.
-4. **Кадр ~7 мс p50 укладывается в цель 8 мс на родном мире.** Проблема 8 мс живёт на стенде плотного леса из 1 024 елей (GPU 11,3–11,5 мс, главный поток 9,26 мс), а не в обычном лесу за городом. Пункт D (снять ~1,3 мс CPU) остаётся: там `encode_main` 2,70 мс против 1,66 здесь и тик мира 3,96 против 3,46.
-5. **Аномалия леса — не работа движка.** В `forest/view-4` девять провалов `present` по ~1 с (суммарно 8,7 с): оконная система не принимала кадры, GPU простаивал (SM 1223 МГц против 1841 на остальных видах). Ср. [#1686](https://github.com/kaifaty/GothicAI/issues/1686). Вид исключён из сравнения CPU.
+1. **Both places are down to the processor.** GPU 4,3–4,4 ms at CPU-work 7,3 ms (market) and 6,8–7,9 ms (forest, species 1–3); GPU  CPU in 0,0–0,2 % frames, `fence_poll` 0,01–0,04 ms.  GPU is available, the frame determines the main flow.
+2. **The city is no longer more expensive than a deserted place on the median.**  p50 7,01 ms market, p50 7,12 ms forest (species 1–3: 6,71 / 7,65 / 7,74). 15 november market was more expensive than forest (7,86–7,93 vs 7,37–7,43 ms average). The difference went away with the price of long-range NPC: `npc_simplified_tick` 1,40 → 0,80 ms on the market, `world_logic` 3,13–3,21 → 2,64, `parallel_animation` 1,40 → 1,13.
+3. **A deserted place is not zero NPC.**  758 NPC level Simplified (of which 466 native Monsters) vs. 728 (502 native) in the market; Full — 295 against 325. The forest loads with distant monsters and vegetation, the city with neighbors.
+4. ** ~7 ms p50 frame fits into the target of 8 ms on home world.** The 8 ms problem lives on a test bench of dense forest of 1 024 firs (GPU 11,3–11,5 ms main stream 9,26 ms,)not in the usual forest outside the city. The D (to remove ~1,3 ms CPU) remains  `encode_main` 2,70 ms vs 1,66 here and 3,96 vs. world tick 3,46.
+5. **Forest anomaly is not the work of an engine.** In `forest/view-4`, nine `present` ~1 failures with (total 8,7 s): the window system did not accept frames GPU idle (SM 1223 MHz vs. 1841 on other species). sr. [#1686](https://github.com/kaifaty/GothicAI/issues/1686). Species excluded from comparison CPU.
 
-## Кадр
+## Frame
 
-Интервалы между отправленными кадрами, мс:
+Intervals between sent personnel, MS:
 
-| Место | Кадров | FPS | Mean | p50 | p95 | p99 | Max |
+| Place | Staffing | FPS | Mean | p50 | p95 | p99 | Max |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | market | 4400 | 137,5 | 7,271 | 7,012 | 8,909 | 10,069 | 17,436 |
 | market/view-1 | 1227 | 153,4 | 6,518 | 6,445 | 7,243 | 8,212 | 9,840 |
@@ -38,50 +38,50 @@
 | forest/view-3 | 1017 | 127,1 | 7,865 | 7,743 | 9,045 | 10,608 | 13,738 |
 | forest/view-4 | 1198 | 73,4 | 13,631 | 6,122 | 7,215 | 30,960 | 1010,293 |
 
-GPU (время командного буфера): рынок mean/p50/p95 4,446 / 4,162 / 6,274 мс; лес 4,295 / 4,259 / 5,156 мс. Самый дорогой GPU-вид — рынок/view-3 (6,20 мс), но и там CPU 8,67 мс дольше. Среднее CPU-работы попытки: рынок 7,258 мс, лес 9,117 мс (с провалами view-4; виды 1–3 — 6,80 / 7,77 / 7,86 мс).
+GPU (command buffer)time: mean/p50/p95 4,446 / 4,162 / 6,274 ms; forest 4,295 / 4,259 / 5,156 ms. The most expensive GPU-view is the /view-3 (6,20 ms), but there CPU 8,67 ms is longer. Average CPU work attempts: 7,258 ms market, 9,117 ms (forest with dips view-4;  1–3 — 6,80 / 7,77 / 7,86 ms).
 
-## Разбивка CPU по зонам
+## Breakdown of CPU by zone
 
-Среднее мс на кадр по всему месту. Зоны вложены: `tick` = `world_logic` + `prepare` + `physics` + `sync` + остаток; `finish_step` содержит `parallel_animation`; `encode` содержит `encode_main`/`shadows`/`post`/`water`. Суммы процентов не складываются. Зоны `npc_anim_*` — суммы времени работников пула (параллельны), а не wall-time; wall-time прохода — `animation_npc_pass` и `parallel_animation`.
+Average MS per frame across the site. Zones are nested `tick` = `world_logic` + `prepare` + `physics` + `sync` + Remains; `finish_step` contain `parallel_animation`; `encode` contain `encode_main`/`shadows`/`post`/`water`. Interest rates do not add up.  `npc_anim_*` Zones – The amount of time pool workers spend (parallel) wall-time; wall-time passageway, `animation_npc_pass` and `parallel_animation`.
 
-| Зона | market | forest | Что это |
+| Zone | market | forest | Purpose |
 |---|---:|---:|---|
-| tick | 3,680 | 3,457 | такт мира целиком |
-| — world_logic | 2,644 | 2,488 | логика мира и NPC |
-| — npc_full_tick | 1,115 | 0,854 | тики NPC уровня Full |
-| — npc_simplified_tick | 0,798 | 0,881 | тики NPC уровня Simplified |
-| — interactive_tick | 0,355 | 0,370 | интерактивные объекты |
-| — npc_policy | 0,158 | 0,181 | политика и npcNear |
-| — npc_pre_tick | 0,055 | 0,061 | уровни симуляции, метки бойцов |
-| — triggers_tick | 0,035 | 0,036 | триггеры |
-| — npc_perception | 0,020 | 0,001 | восприятие |
-| — npc_tick_near | 0,023 | 0,011 | ближние триггеры |
-| — prepare | 0,433 | 0,447 | подготовка рэгдоллов |
-| — physics | 0,496 | 0,413 | шаг Jolt |
-| finish_step | 1,258 | 1,362 | анимация и камера перед отрисовкой |
-| — parallel_animation | 1,130 | 1,238 | проход поз, wall-time |
-| — animation_npc_pass | 0,766 | 0,847 | проход по NPC на пуле, wall-time |
-| — interactive_animation | 0,205 | 0,212 | анимация объектов |
-| — melee_shadow | 0,129 | 0,148 | тела теней ближнего боя |
-| encode | 2,034 | 2,005 | запись команд кадра |
-| — encode_main | 1,690 | 1,656 | основной проход |
-| storage_commit + storage_pack | 0,490 | 0,525 | выгрузка буферов |
-| present | 0,121 | 2,095* | показ кадра |
-| fence_poll | 0,010 | 0,040 | ожидание слота |
+| tick | 3,680 | 3,457 | full-time |
+| — world_logic | 2,644 | 2,488 | logic of world and NPC |
+| — npc_full_tick | 1,115 | 0,854 |  NPC level tics Full |
+| — npc_simplified_tick | 0,798 | 0,881 |  NPC level tics Simplified |
+| — interactive_tick | 0,355 | 0,370 | interactive |
+| — npc_policy | 0,158 | 0,181 | policy npcNear |
+| — npc_pre_tick | 0,055 | 0,061 | simulation levels, fighter tags |
+| — triggers_tick | 0,035 | 0,036 | triggers |
+| — npc_perception | 0,020 | 0,001 | perception |
+| — npc_tick_near | 0,023 | 0,011 | near-trigger |
+| — prepare | 0,433 | 0,447 | ragdolling |
+| — physics | 0,496 | 0,413 | step Jolt |
+| finish_step | 1,258 | 1,362 | animation and camera before drawing |
+| — parallel_animation | 1,130 | 1,238 | posture, wall-time |
+| — animation_npc_pass | 0,766 | 0,847 | passageway NPC bullet-proof, wall-time |
+| — interactive_animation | 0,205 | 0,212 | object animation |
+| — melee_shadow | 0,129 | 0,148 | close-battle-shade |
+| encode | 2,034 | 2,005 | frame-play |
+| — encode_main | 1,690 | 1,656 | mainland |
+| storage_commit + storage_pack | 0,490 | 0,525 | buffering |
+| present | 0,121 | 2,095* | frame-play |
+| fence_poll | 0,010 | 0,040 | slot-waiting |
 
-\* Лес: `present` 2,095 мс — среднее с девятью секундными провалами view-4; на видах 1–3 и на рынке `present` 0,11–0,13 мс. Без провалов CPU-работа леса ≈ 7,1–7,9 мс.
+\* Forest: `present` 2,095 ms - average with nine second dips view-4; on the 1–3 and `present` 0,11–0,13 ms. Without failures CPU-work of the forest ≈ 7,1–7,9 ms.
 
-Суммы работников дальних поз (параллельны, не складываются с wall-time): `npc_anim_simplified_far2_in` рынок 3,180 / лес 4,025 мс, `npc_anim_full_far2_in` 1,382 / 1,649 мс. В лесу дальних поз больше: 206,6 вызовов `simplified_far2_in` на кадр против 172,7 на рынке.
+The sums of workers of long-range poses (parallel, do not add up to wall-time): `npc_anim_simplified_far2_in` market 3,180 /forest 4,025 ms `npc_anim_full_far2_in` 1,382 / 1,649 ms. In the forest of long-range poses more: 206,6 calls `simplified_far2_in` per frame vs. 172,7 on the market.
 
-## Состав NPC и счётчики
+## Composition of NPC and counters
 
-На кадр (среднее по месту):
+Per frame (average by location):
 
-| Счётчик | market | forest |
+| Counter | market | forest |
 |---|---:|---:|
 | npc_full | 325 | 295 |
 | npc_simplified | 728 | 758 |
-| npc_simplified_native (монстры на родном пути) | 502 | 466 |
+| npc_simplified_native (monsters) | 502 | 466 |
 | npc_simplified_ticked | 266 | 271 |
 | npc_simplified_deferred | 462 | 487 |
 | npc_idle_wheel_deferred | 285 | 259 |
@@ -89,50 +89,50 @@ GPU (время командного буфера): рынок mean/p50/p95 4,44
 | npc_tail_shadow | 335 | 364 |
 | npc_tail_full | 0 | 0 |
 
-Правило редких тиков работает: из 728–758 Simplified тикает 266–271 за кадр, остальные отложены; колесо ожидания Society держит 259–285 NPC. План хвоста анимации в этих местах не устаревал (`npc_tail_full` 0). Переходов уровней в кадрах нет (`npc_tier_transitions` 0) — герой стоит, камера фиксирована.
+The rule of rare tics works: 728–758 Simplified ticks 266–271 per frame, the rest are postponed;  Society waiting wheel holds 259–285 NPC. The tail plan of animation in these places was not outdated (`npc_tail_full` 0). There are no level transitions in frames (`npc_tier_transitions` 0) - the hero is standing, the camera is fixed.
 
-Геометрия кадра: рынок 684 тыс. треугольников / 81,8 draw calls, лес 544 тыс. / 79,5 (все проходы, счётчик Vulkan). GI-проб: 37,9 тыс. живых на рынке, 41,1 тыс. в лесу; трассируется 11,9 / 6,4 за кадр.
+Frame geometry: 684 Thousand Triangles / 81,8 draw calls,  544 thousand forest / 79,5 (all aisles, counter Vulkan). GI- 37,9 thousand live on the market, 41,1 thousand in the forest;  11,9 / 6,4 traces per frame.
 
-## Сравнение с прежними замерами
+## Comparison with previous measurements
 
-Контроль 15 ноября (тот же стенд, Ryzen, 2560×1440, 2 повтора, `quiet`, журнал [performance.md](../../../docs/performance.md)):
+ 15 control November (same test bench, Ryzen, 2560×1440, 2 repeat, `quiet`, magazine [performance.md](../../../docs/performance.md)):
 
-| Статья, мс/кадр | 15 ноября, рынок | сейчас, рынок | 15 ноября, лес | сейчас, лес (виды 1–3) |
+| Article, MS/frame | 15 november, market | now, market | 15 november, woods | now, forest (species 1–3) |
 |---|---:|---:|---:|---:|
-| кадр, mean | 7,86–7,93 | 7,27 | 7,37–7,43 | 6,8–7,9 |
+| frame, mean | 7,86–7,93 | 7,27 | 7,37–7,43 | 6,8–7,9 |
 | world_logic | 3,13–3,21 | 2,64 | — | 2,47–2,58 |
 | npc_simplified_tick | 1,40 | 0,80 | — | 0,87–0,93 |
 | npc_full_tick | 1,02 | 1,12 | — | 0,85–0,89 |
 | parallel_animation | 1,40 | 1,13 | — | 1,03–1,65 |
 
-Таблица «Наш исходный профиль» [исследования CPU-бюджета NPC](../../engine/2026-11-24-npc-cpu-research.md) (лес / рынок): тики NPC 2,07 / 2,25 → сейчас 1,74 / 1,91; проход поз 0,87 / 0,89 → 0,85 / 0,77.
+Table "Our Original Profile" [ CPU budget research NPC](../../engine/2026-11-24-npc-cpu-research.md) (Forest/Market): Tick NPC 2,07 / 2,25 → Now 1,74 / 1,91; posture 0,87 / 0,89 → 0,85 / 0,77.
 
-Оговорки: между контролями влиты и оптимизации NPC, и нативный рантайм v3 (24 ноября) — вклад каждого по отдельности этот прогон не разделяет. Один прогон на место: разброс повторов неизвестен, мелкие различия (десятые мс) читать как шум. Состояние прогрева GPU между сериями разное; частоты по видам этого прогона — в `report.md`.
+Disclaimers: between NPC infused and optimization controls, and v3 (24 November) – the contribution of each individually does not share this run. One run-in to place: repeat scatter unknown, small differences (tenths of ms) read as noise.  GPU warming up between series is different; frequency of the type of this route, in `report.md`.
 
-## Аномалия forest/view-4
+## Anomaly forest/view-4
 
-Девять кадров с `present` 700–1001 мс между 6,9 и 15,0 с вида (суммарно 8,71 с); остальные 1189 кадров вида — `present` 0,115 мс в среднем. Такт мира и запись команд в этих кадрах обычные (tick 4,6–5,7 мс, encode 1,7–2,0 мс). GPU в это время простаивал: средняя частота SM вида 1223 МГц против 1832–1854 на видах 1–3, память 6223 против 9501 МГц. Повторяющаяся величина ~1001 мс похожа на секундный таймаут ожидания в пути показа, когда оконная система не забирает кадры (свёрнутое/неактивное окно под Xwayland, ср. [#1686](https://github.com/kaifaty/GothicAI/issues/1686)). Детектор стенда не сработал: FPS вида 73, порог — ниже 2 FPS два интервала подряд. Причина точно не установлена; для сравнения CPU взят рынок целиком и лес без view-4. Перезапусков стенда не было (`stall_restarts` 0).
+Nine frames with `present` 700–1001 midway 6,9 and 15,0 in kind (total 8,71 s); other 1189 frames of the form - `present` 0,115 ms on average. The beat of the world and the recording of commands in these frames are normal (tick 4,6–5,7 ms, encode 1,7–2,0 ms). GPU at this time, idle: the average frequency of SM type 1223 MHz vs. 1832–1854 on 1–3, 6223 vs. 9501 MHz. The repeat value of ~1001 ms is similar to the second wait timeout in the display path when the window system does not take frames (curled/inactive window under Xwayland, sr. [#1686](https://github.com/kaifaty/GothicAI/issues/1686)). The testbed detector did not work: FPS of the 73 type, threshold - below 2 FPS two intervals in a row. The reason is not exactly established;  CPU is a market with no forest and no forest view-4. There was no restart of the test bench (`stall_restarts` 0).
 
-## Отношение к цели 8 мс
+## Attitude to the objective of 8 ms
 
-Цель 8 мс по медиане полного кадра принята 25 ноября для стенда `perf-trees` (1 024 ели, пилот включён, TAAU 1280×720 → 2560×1440). Настоящий замер — родной мир без набора елей и полное разрешение 1440p, поэтому напрямую не сравнивается, но раскладывает процессорную часть:
+ 8 ms target over full frame median adopted by 25 November for `perf-trees` (1 024 Eat, pilot included, TAAU 1280×720 → 2560×1440). The real measurement is the native world without a set of oils and full resolution 1440pIt is not directly compared, but it is the processor part:
 
-- Главный поток здесь ~7,3 мс (рынок) и ~7,1–7,9 мс (лес) против 9,26 мс в прогретом плотном лесу. Разница в основном в `encode_main` (1,66–1,69 против 2,70 мс — выбор LOD и коробки с ветром у 1 024 елей) и такте мира (3,46–3,68 против 3,96 мс).
-- Пункт D задачи 8 мс (снять ~1,3 мс CPU вне рендера деревьев) этим замером не закрывается: статьи CPU родного мира уже дают кадр внутри 8 мс, а потолок плотного леса создают ели. Ближайшие кандиденты там — `encode_main` и тик мира; в родном мире крупнейшие статьи — тики NPC (1,9 мс рынок / 1,7 мс лес), запись команд (2,0 мс) и проход поз (1,1–1,2 мс wall).
-- GPU родного мира 4,3–4,4 мс — запас до 8 мс есть; ограничитель — CPU.
+- The main stream here is ~7,3 ms (market) and ~7,1–7,9 ms (forest) vs. 9,26 ms in a heated dense forest. The difference is mostly `encode_main` (1,66–1,69 against 2,70 ms - choice LOD and wind boxes at 1 024 firs) and world tacte (3,46–3,68 vs. 3,96 ms).
+-  D 8 ms (to remove ~1,3 ms CPU outside the render of trees) is not closed by this measurement  CPU articles of the native world already give a frame inside 8 ms, and the ceiling of a dense forest creates spruce. The closest candidates there are `encode_main` and the world's tick; in the home world the largest articles are NPC (1,9 ms market / 1,7 ms forest), command recording (2,0 ms) and posture passage (1,1–1,2 ms wall).
+- GPU home world 4,3–4,4 ms - reserve up to 8 ms is; limiter — CPU.
 
-## Ограничения
+## Limitations
 
-- Один прогон на место, повторов нет: шум не оценен. Второй прогон — только если решение будет зависеть от различия меньше известного шума; пока таких решений нет.
-- ИИ-сервер и мост выключены (`GOTHIC_AI=0`): цена разговоров, восприятия сервера и P30 в кадр не входит. В живой игре город добавляет работу сервера на Mac и обращения к моделям; этот замер — только движок.
-- Mac не измерен: там кадр упирается в GPU (Metal), и разбивка CPU другая. Диагноз Mac требует отдельного прогона.
-- «Безлюдное место» — лесная дорога за городом: людей рядом нет, но 758 дальних NPC (466 монстров) в мире живут. Точки с нулём NPC в 60 м измерялись отдельно ([проверка паузы дальних поз](../../../docs/world-streaming-npc.md)).
-- Камера фиксирована; движущаяся камера (`market-walk`) не снималась.
-- Конфигурация леса — родной мир без пилота деревьев (`tree_bough_*` счётчики нулевые); числа плотного леса живут в задаче 8 мс.
+- One run per place, no repetitions: noise not estimated. Second run-up – only if the decision will depend on the difference less than the known noise; there are no such solutions yet.
+- AI server and bridge turned off (`GOTHIC_AI=0`): the price of conversations, server perception and P30 is not included in the frame. In live game, the city adds server work to Mac and calls to models; this measurement is just an engine.
+- Mac not measured: the frame rests on GPU (Metal), and the breakdown of CPU is different.  Mac diagnosis requires separate run.
+- "A deserted place is" a forest road outside the city: there are no people nearby, but the 758 far NPC (466 monsters) in the world live. The NPC zero points in 60 m were measured separately ([pause-check](../../../docs/world-streaming-npc.md)).
+- Camera fixed; the moving camera (`market-walk`) was not filmed.
+- Forest configuration – home world without a tree pilot (`tree_bough_*` counters zero); numbers of dense forest live in the 8 ms.
 
-## Данные
+## Data
 
-- Прогон: `.bench/perf-20261125T144038Z-44659/` (вне git): `report.md`, `report.json`, по местам `frameprofile.csv`, `appcadence.csv`, `game.log`, `events.jsonl`, `gpu.csv`, metadata.
-- Архив со сверкой: `/mnt/shared/gothic-ai/perf-stand/runs/perf-20261125T144038Z-44659/` на Ryzen.
-- Отчёт пересчитывается без игры: `python3 scripts/perf_report.py run .bench/perf-20261125T144038Z-44659`.
-- База: `fab0e9d2b263…` в кэше Ryzen и хранилище `/mnt/shared/gothic-ai/base/`; комбинированный исходник `23627f7b…` — в кэше Mac.
+- Run: `.bench/perf-20261125T144038Z-44659/` (outside git): `report.md`, `report.json`, in places `frameprofile.csv`, `appcadence.csv`, `game.log`, `events.jsonl`, `gpu.csv`, metadata.
+- Archive with reconciliation: `/mnt/shared/gothic-ai/perf-stand/runs/perf-20261125T144038Z-44659/` on Ryzen.
+- Report recounted without play: `python3 scripts/perf_report.py run .bench/perf-20261125T144038Z-44659`.
+- Base: `fab0e9d2b263…` in Ryzen cache and storage `/mnt/shared/gothic-ai/base/`; combined source `23627f7b…` - in cache Mac.

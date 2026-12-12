@@ -1,15 +1,15 @@
-# Учёт техдолга: замеры в CI и issues без дубликатов
+# Tech debt accounting: measurements in CI and issues without duplicates
 
-**Цель.** Долг виден и не теряется при темпе ~170 коммитов в день. Еженедельная джоба GitHub Actions замеряет код и документы, по каждой находке ведёт один issue и не плодит дубликатов. Долг, взятый сознательно, агент записывает сам в том же PR (правило в `AGENTS.md`). Решение пользователя 2026-11-02.
+**Goal.** Debt is visible and not lost at ~170 commits per day. Weekly job GitHub Actions measures code and documents, each find leads one issue and does not produce duplicates. Debt taken consciously, the agent writes in the same PR (rule in `AGENTS.md`). User decision 2026-11-02.
 
-## Как у нас копится долг
+## How we're piling up debt
 
-Замеры 2026-11-02 на `main` `45936fb`.
+ 2026-11-02 measurements by `main` `45936fb`.
 
-- **Пометок в коде почти нет.** TODO/FIXME/HACK вне движка — 1. В движок с 2026-10-10 не добавлено ни одной; ~125 в `OpenGothic/` — из исходного OpenGothic. Ревью запрещает «TODO вместо кода», поэтому искать долг по пометкам бесполезно.
-- **Горячие файлы** (строки × коммиты за 30 дней):
+- **There's almost no code markings.** TODO/FIXME/HACK off-engine — 1. No 2026-10-10 engine has been added to the system; ~125 in `OpenGothic/` - from the original OpenGothic. Review bans "TODO instead of code," so looking for debt by note is useless.
+- **Hot files** (× Commitments in 30 days):
 
-  | Файл | Строк | Коммитов | Произведение |
+  | File | Stroke | Commites | Work |
   |---|---:|---:|---:|
   | `OpenGothic/common/testbench.cpp` | 22 000 | 271 | 5 962 000 |
   | `OpenGothic/common/world/objects/npc.cpp` | 10 823 | 201 | 2 175 423 |
@@ -20,73 +20,73 @@
   | `OpenGothic/common/physics/dynamicworld.cpp` | 3 780 | 89 | 336 420 |
   | `OpenGothic/ai_bridge/aibridge.cpp` | 2 967 | 105 | 311 535 |
 
-  Дальше идут `test_bodypilot.py` (266 819) и `resources.cpp` (225 424).
-- **Раздел «Как работает сейчас»**, КБ: `world-streaming` 102, `physics` 102, `own-content` 100, `navigation` 94, `npc-agent` 83, `asset-migration` 69, `ryzen` 59, `npc-wave3` 49. Раздел, который должен читаться за минуту, стоит агенту ~25 тыс. токенов на каждую сессию.
-- **Карта и реестр:** `docs/README.md` и `docs/features.md` — по ~200 КБ, их читает каждая сессия.
-- **ruff 0.17.0** (версия из `server/uv.lock`) настроен в 9 проектах, CI его не запускает. Нарушений: `shorts` 96, `launcher/core` 2, `site` 1, остальные чистые.
-- **Скрипты без ссылок:** 10 из 249 файлов верхнего уровня `scripts/` не упоминаются ни в одном другом файле репозитория.
+   `test_bodypilot.py` (266 819) is the next step `resources.cpp` (225 424).
+- **Section "How it works now"**, KB: `world-streaming` 102, `physics` 102, `own-content` 100, `navigation` 94, `npc-agent` 83, `asset-migration` 69, `ryzen` 59, `npc-wave3` 49. The section that should be read in a minute costs the ~25 agent thousands of tokens for each session.
+- **Map and registry:** `docs/README.md`  `docs/features.md` is ~200 KB, read by each session.
+- **ruff 0.17.0** ( `server/uv.lock`) version is configured in 9 projects, CI does not run it. Violations: `shorts` 96, `launcher/core` 2, `site` 1, the rest pure.
+- **Scripts without references:** 10  249 top-level files of `scripts/` are not mentioned in any other repository file.
 
-## Как это делают другие
+## How other projects do it
 
-- **Горячие точки = размер × частота правок** (A. Tornhill, «Your Code as a Crime Scene»; CodeScene). Большой, но холодный файл почти ничего не стоит: процент платят только те, кто его правит. Холодный долг не гасим.
-- **Замечание на каждое нарушение** (SonarQube, Code Climate) даёт шум, и трекер перестают читать. Их же приём «Clean as You Code» — строгость к новому коду при неизменном старом — это наш будущий храповик в PR.
-- **Дубликат по заголовку** (todo-to-issue и похожие экшены): правка заголовка рождает дубль. Боты вроде Renovate держат скрытую метку в теле своего issue и находят его по ней.
-- **GitHub API:** у закрытого issue есть причина закрытия (`stateReason` в `gh --json`). Правка тела issue уведомлений не шлёт, комментарий шлёт. Issue от `GITHUB_TOKEN` создаёт `github-actions[bot]`, и других workflow он не запускает.
+- **Hot spots = size × frequency edits** (A. Tornhill, "Your Code as a Crime Scene"; CodeScene). A large, cold file costs almost nothing: only those who manage it pay interest. Cold debt is not quenched.
+- **Remark on each violation** (SonarQube, Code Climate) it makes noise and the tracker stops reading. Their method of "Clean as You Code" – strictness to new code with the same old – is our future ratchet in the future PR.
+- **Duplicate by title** (todo-to-issue and similar actions:)editing the title gives rise to a take. Bots like Renovate hold a hidden tag in their issue body and find it by it.
+- **GitHub API:** closed-door issue there is a reason for closing (`stateReason` in `gh --json`).  issue Body Editing Notices, Comment Sending. Issue from `GITHUB_TOKEN` maker `github-actions[bot]`and others workflow he won't start.
 
-## Что есть у нас
+## Current implementation
 
-- CI на раннерах GitHub `ubuntu-24.04`. Действия закреплены по SHA, `astral-sh/setup-uv` уже есть в `tests.yml`. Вся история — 3 945 коммитов с 2026-10-10, поэтому `fetch-depth: 0` стоит секунды. Для публичного репозитория минуты бесплатны.
-- `scripts/check.py` — образец CLI со своими тестами в `scripts/tests/`.
-- Issues почти не используются (1 открытый). Меток `долг` и `долг-авто` нет, конфликта с другим процессом нет.
+- CI runner GitHub `ubuntu-24.04`. The action is fixed on SHA, `astral-sh/setup-uv` is already in the `tests.yml`. The whole story is 3 945 commits with 2026-10-10, so `fetch-depth: 0` is worth a second. Minutes free for public repository.
+- `scripts/check.py` —  CLI with its own tests in `scripts/tests/`.
+- Issues Nearly used (1 open).  `долг` and `долг-авто` tags are not in conflict with another process.
 
-## Способ
+## Approach
 
-`scripts/debt.py scan` печатает находки в JSON, `scripts/debt.py sync` сверяет их с issues. Пороги и исключения лежат в конфиге рядом со скриптом. У каждого вида свой порог открытия и более низкий порог закрытия: гистерезис, чтобы issue не мигал. Пороги откалиброваны на замерах выше.
+`scripts/debt.py scan` prints the findings in JSON, `scripts/debt.py sync` compares them with issues. Thresholds and exceptions lie in config next to the script. Each species has its own opening threshold and lower closing threshold: hysteresis to keep issue from blinking. Thresholds calibrated on measurements above.
 
-| Вид, ключ | Открыть | Тяжёлый уровень | Закрыть | Сегодня |
+| View, key | Open up | Severe level | Close it | Today |
 |---|---|---|---|---:|
-| `hotspot:<путь>` | ≥ 2 500 строк и произведение ≥ 300 000 | произведение ≥ 1 200 000 | произведение < 150 000 или < 2 000 строк | 8 |
-| `doc-now:<путь>` | «Как работает сейчас» ≥ 60 КБ | ≥ 120 КБ | < 20 КБ | 7 |
-| `doc-file:<путь>` | `docs/README.md` и `docs/features.md` ≥ 150 КБ | ≥ 300 КБ | < 60 КБ | 2 |
-| `ruff:<проект>` | ≥ 10 нарушений | ≥ 100 | 0 | 1 |
-| `orphan-scripts` | ≥ 1 скрипт без ссылок | — | 0 | 1 |
+| `hotspot:<путь>` | ≥ 2 500 lineage ≥ 300 000 | workmanship ≥ 1 200 000 |  < 150 000  < 2 000 strings | 8 |
+| `doc-now:<путь>` | "How it works now" ≥ 60 KB | ≥ 120 KB | < 20 KB | 7 |
+| `doc-file:<путь>` | `docs/README.md` and `docs/features.md` ≥ 150 KB | ≥ 300 KB | < 60 KB | 2 |
+| `ruff:<проект>` | ≥ 10 breach | ≥ 100 | 0 | 1 |
+| `orphan-scripts` | ≥ 1 linkless | — | 0 | 1 |
 
-Всего сегодня 19 находок. В черновом замере было 18: строка `#` внутри блока кода обрывала раздел, и у `docs/ryzen.md` насчитали 56 КБ вместо 66. Исключения: `OpenGothic/lib`, `reports/`, `research_notes/`.
+Total 19 finds today. In the rough measurement, it was 18:line `#` the code block has been broken, and the `docs/ryzen.md` counted 56 CB instead 66. Exceptions: `OpenGothic/lib`, `reports/`, `research_notes/`.
 
-**Сверка (sync).** Находку ищут по скрытой метке в теле issue, а не по заголовку. Читаются все issues с меткой `долг`, открытые и закрытые.
+**Bridging (sync).** Findings are searched for by a hidden tag in the body of issue, not by the title. Reading all issues tagged `долг`open and closed.
 
-| Состояние | Действие |
+| State | Action |
 |---|---|
-| Ключа нигде нет | Создать issue с метками `долг` и `долг-авто`. Не больше 5 за прогон, остальные ждут следующего прогона. Порядок: тяжёлые; потом `priority` вида (горячие файлы и документы → ruff → скрипты без ссылок); потом отношение к порогу открытия |
-| Есть открытый issue | Обновить в теле блок замеров «было → стало». Комментарий — только при переходе на тяжёлый уровень |
-| Закрыт как `completed`, находка выше порога открытия | Переоткрыть с комментарием |
-| Закрыт с другой причиной (`not_planned`, `duplicate`) | Не трогать, пока число не вырастет в 1,5 раза от записанного при закрытии |
-| Свой открытый issue, находка ниже порога закрытия | Комментарий и закрытие как `completed` |
-| Issue без `долг-авто`, но с ключом | Находка считается записанной. Ничего не создавать и не менять, даже если тот же ключ есть у автоматического |
-| Автоматический issue закрыт как `duplicate`, ключ есть у другого | Владелец ключа — другой issue |
+| The key is nowhere | Create a issue with `долг` tags and `долг-авто`. No more 5 per run, the rest are waiting for the next run. Order: heavy;  `priority` (hot files and documents → ruff → scripts without links); then the relation to the opening threshold |
+| There's an open one issue | Update the body block measurements "was → became". Commentary - only when going to a difficult level |
+| Closed as `completed`, finding above the opening threshold | Reopen with comment |
+| Closed for another reason (`not_planned`, `duplicate`) | Do not touch until the number has grown by 1,5 times from the number recorded at closing |
+| Open issue Finding Below the Closing Threshold | Comment and Closing as `completed` |
+| Issue without `долг-авто`, but with a key | The find is considered recorded. Do not create or change anything, even if the same key is in the automatic |
+|  issue is closed as `duplicate`, the key is in the other | The owner of the key is another issue |
 
-**Сбои.** Если чтение issues не удалось или пришло неполным, прогон не пишет ничего: неполное чтение — главный источник дублей. Создание в одном прогоне не повторяется. При ошибке прогон падает, а следующий заново читает список и доделывает. Повторный прогон без изменений в коде ничего не пишет.
+**Failures.** If the issues reading fails or comes incomplete, the run does not write anything: incomplete reading is the main source of duplicates. Creation in one run is not repeated. If you make a mistake, the run falls, and the next one reads the list again and finishes it. Repeated run without changes in the code does not write anything.
 
-**Тело issue.** Числа находки, частота правок как мера процента, пороги открытия и закрытия. Поля «процент» и «как погасить» пусты — их заполняет еженедельный разбор. Скрытые `<!-- debt-key: … -->` и `<!-- debt-data: {json} -->`: из последнего берётся «было» и число на момент закрытия.
+**Body issue.** Findings, frequency of edits as a percentage measure, opening and closing thresholds. The fields "interest" and "how to repay" are empty – they are filled with a weekly analysis. Hidden `<!-- debt-key: … -->` and `<!-- debt-data: {json} -->`: the latter is taken and "the" number at the time of closing.
 
-**Запуск.** Cron по понедельникам в 06:00 UTC и `workflow_dispatch`; запись в issues — только на `main`. На PR, который меняет сам `debt.py`, его конфиг или workflow, джоба идёт в режиме `--dry-run` и кладёт план в сводку джобы: последствия правки порогов видны до мержа.
+**Running.** Cron mondays in 06:00 UTC and `workflow_dispatch`;  issues entry - only on `main`. On PR, which changes the `debt.py` itself, its config or workflow, the joba goes in `--dry-run` mode and puts the plan in the summary of the joba: the consequences of editing the thresholds are visible before the drip.
 
-## Приёмка
+## Acceptance
 
-1. Тесты на поддельном GitHub API покрывают каждую строку таблицы сверки, лимит 5 созданий, неполное чтение (ноль записей) и повторный прогон (ноль записей).
-2. `scan` на `main` даёт находки из таблицы «Сегодня» с точностью до коммитов, которые влили после замера.
-3. План `sync --dry-run` против живого репозитория пользователь видит до того, как джоба начнёт писать.
-4. Первый живой прогон создаёт не больше 5 issues. Сразу за ним ручной прогон не создаёт дубликатов и не пишет комментариев. Он создаёт следующую пятёрку из отложенных, а когда отложенных нет, не пишет ничего.
+1. Tests on a fake GitHub API cover every row of the reconciliation table, the 5 limit of creations, incomplete (reading) zero records and rerun (zero records).
+2. `scan`  `main` gives findings from the Today "table" with accuracy to commits that were injected after measurement.
+3. The `sync --dry-run` plan against the live repository is seen by the user before the job begins to write.
+4. The first live run creates no more 5 issues. Immediately behind him, the manual run does not create duplicates and does not write comments. He creates the next five of the deferred ones, and when there are no deferred ones, he doesn't write anything.
 
-## Дальше
+## Next steps
 
-- Храповик в PR: горячие файлы не растут, «Как работает сейчас» не растёт выше порога. Сначала предупреждение, потом проверка. Отдельный PR после этого.
-- Длинные функции (`lizard`, C++ и Python) и дубли кода — после того, как увидим шум первых пяти видов.
+-  PR ratchet: Hot files don’t grow, "‘How it works now’" doesn’t grow above threshold. First the warning, then the check. A separate PR after that.
+- Long functions (`lizard`, C++ and Python) and code duplicates – after seeing the noise of the first five types.
 
-## Проверка 2026-11-02
+## Verification 2026-11-02
 
-Ветка `codex/debt-ci`, коммит `0080fae5b`, PR #792.
+Branch `codex/debt-ci`, Commit `0080fae5b`, PR #792.
 
-- `python3 scripts/check.py run`: 21 тест прошёл. CI `tests` и `debt` (пробный прогон на PR) зелёные.
-- `scan`: 19 находок `open` (8 `hotspot`, 7 `doc-now`, 2 `doc-file`, 1 `ruff:shorts`, 1 `orphan-scripts`) и 14 `hold`.
-- `sync` без `--apply` против `kaifaty/GothicAI`: создать 5, отложить 14, пропустить 14. Первая пятёрка: `testbench.cpp`, `npc.cpp` (оба тяжёлые), `cli.py`, `physics_contract.cpp`, `docs/world-streaming.md`. `ruff:shorts` и `orphan-scripts` идут последними.
+- `python3 scripts/check.py run`: 21 test-passed. CI `tests`  `debt` (Qualification of PR) is green.
+- `scan`: 19  `open` (8 `hotspot`, 7 `doc-now`, 2 `doc-file`, 1 `ruff:shorts`, 1 `orphan-scripts`) and 14 `hold`.
+- `sync`  `--apply` vs. `kaifaty/GothicAI`: Create 5, Delay 14, skip 14. Top five: `testbench.cpp`, `npc.cpp` (both heavy), `cli.py`, `physics_contract.cpp`, `docs/world-streaming.md`. `ruff:shorts` and `orphan-scripts` comes last.

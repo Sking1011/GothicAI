@@ -1,90 +1,90 @@
-# Лестница от порта к казармам
+# Stairway from port to barracks
 
-Шаг М2 [плана проработки мира](../../../../docs/world-detail-plan.md#план-выполнения), пункт «лестница к казармам (`HARBOUR_STAIRS_01`, кусок 0_0)», 2026-10-30. Лист замысла — [intent.md](intent.md), исполнение — [concept.md](concept.md). Способ — [первой лестницы порта](../../2026-10-harbour-stairs/README.md). Не включено: ждёт приёмки и ворот пользователя по кварталу.
+Step M2 [world-plan](../../../../docs/world-detail-plan.md#implementation-plan), Stairway "to the barracks (`HARBOUR_STAIRS_01`piece 0_0)", 2026-10-30. Design Sheet – [intent.md](intent.md), execution — [concept.md](concept.md). Approach — [port-stairs](../../2026-10-harbour-stairs/README.md). Not included: waiting for the reception and gate of the user on the block.
 
-![Оригинал | наше: со двора, нижний марш, верхний марш с площадки](vs-original.jpg)
+![Original | is ours: from the courtyard, the lower march, the upper march from the site](vs-original.jpg)
 
-## Почему эта лестница
+## Why is this ladder
 
-`HARBOUR_STAIRS_03` в порту нет: он стоит только у портала храма в землях троллей, вне квартала. Ведущая сессия 2026-10-30: имя в плане — ошибка; делать пандус `HARBOUR_STAIRS_01` у `NW_CITY_HABOUR_KASERN_07` тем же способом и с той же высотой и глубиной ступеней, что `stairs-3`.
+`HARBOUR_STAIRS_03` there is no port: it stands only at the portal of the temple in the lands of the trolls, outside the quarter.  2026-10-30 session: name in plan - error; do the `HARBOUR_STAIRS_01` ramp on `NW_CITY_HABOUR_KASERN_07` in the same way and with the same height and depth of the steps as `stairs-3`.
 
-Другие пандусы `HARBOUR_STAIRS_01` без ступеней в порту (не сделаны): кусок `0_0` у `NW_CITY_HABOUR_KASERN_19` (13 м²), кусок `1_0` у `NW_CITY_HABOUR_KASERN_20` (13 м²), кусок `0_-1` в секторе кузницы `S:SCHMIED` (3 м²).
+Other ramps `HARBOUR_STAIRS_01` without steps in the port (not made): piece `0_0` at `NW_CITY_HABOUR_KASERN_19` (13 m²) piece `1_0` at `NW_CITY_HABOUR_KASERN_20` (13 m²)  `0_-1` piece in the `S:SCHMIED` (3 m²).
 
-## Что сделано
+## Work completed
 
-[`harbour_stairs_kasern.py`](../../../../scripts/content/world/harbour_stairs_kasern.py): два марша по 8 настоящих ступеней вместо пандусов, фаска 4 см, нижний марш — трапеция, как у оригинала. Подступенок 28,1 см — ближайший к первой лестнице (26,7) при подъёме марша 2,25 м; проступь 36–45 см (у первой 33,3): вынос марша — оригинала. Нарисовано 6 ступеней на марш, поэтому каждая ступень берёт один нарисованный период: проступь — его светлую полосу, подступенок — каменную полосу со швами. Подступенки наклонены назад на 25°, новые грани освещены по нормали пандуса.
+[`harbour_stairs_kasern.py`](../../../../scripts/content/world/harbour_stairs_kasern.py): two marches on 8 of real steps instead of ramps, chamfer 4 cm, lower march - trapezoid, like the original.  28,1 cm - closest to the first staircase (26,7) when climbing the 2,25 m march; lapse 36–45 cm (first 33,3): removal of the march - original. The 6 steps on the march are drawn, so each step takes one painted period: the stepping is its light strip, the stepping is a stone strip with seams. Steps tilted back to 25°, new faces illuminated by normal ramp.
 
-Набор — `harbour-volume-3`: части `working-8` и `stairskasern-1`.
+ `harbour-volume-3`: Parts of `working-8` and `stairskasern-1`.
 
-## Ходьба
+## Walking
 
-[`harbour-stairs-kasern-walk.bench`](../../../../scripts/content/harbour-stairs-kasern-walk.bench), Ryzen, шагом по точкам `KASERN_06 → 07 → 08` и обратно:
+[`harbour-stairs-kasern-walk.bench`](../../../../scripts/content/harbour-stairs-kasern-walk.bench), Ryzen, step on the `KASERN_06 → 07 → 08` points and back:
 
-| Точка | Оригинал (пандус) | Наше (ступени) |
+| Point | Original (Randus) | Our (steps) |
 |---|---|---|
-| двор | 1871 300 4609 | 1871 300 4609 |
-| площадка | 1709 525 5426 | 1616 525 5590 |
-| верх | 2218 750 5798 | 2371 750 5858 |
-| обратно на площадку | 1515 525 5303 | 1612 525 5375 |
-| обратно во двор | 2006 300 4348 | 1968 300 4326 |
+| courtyard | 1871 300 4609 | 1871 300 4609 |
+| playground | 1709 525 5426 | 1616 525 5590 |
+| top | 2218 750 5798 | 2371 750 5858 |
+| back-pad | 1515 525 5303 | 1612 525 5375 |
+| backyard | 2006 300 4348 | 1968 300 4326 |
 
-Высоты те же: ступени по 28,1 см с наклонёнными подступенками герой проходит вверх и вниз. Геометрия третьей доработки та же (наклон 25°, 8 ступеней), поменялись только развёртка и нормали, поэтому ходьбу не повторяли.
+The heights are the same: steps on 28,1 cm with tilted steps the hero goes up and down. The geometry of the third revision is the same (tilt 25°, 8 steps), only the sweep and normals changed, so walking was not repeated.
 
-## Цена
+## Cost
 
-| Кусок | До | После | Δ треугольников |
+| Piece | Do | After | Δ triangles |
 |---|---:|---:|---:|
 | `NEWWORLD/0_0` | 11 301 | 11 393 | +92 |
 
-Время кадра: Ц1 на порту для трёх правок М2 вместе (`working-8 → harbour-volume-4`) — Δ p95 −0,05 %, в шуме, +16 тыс. треугольников на кадр (+1,3 %) ([отчёт](../../../performance/2026-10-30-content-cost/working-8-vs-harbour-volume-4/report.md)).
+Frame time: C1 port for three-motion M2 together (`working-8 → harbour-volume-4`) — Δ p95 −0,05 %, in noise, +16 thousand triangles per frame (+1,3 %) ([report](../../../performance/2026-10-30-content-cost/working-8-vs-harbour-volume-4/report.md)).
 
-## Приёмка
+## Acceptance
 
-Пакеты слепых пар `lightfix-1 | наше`, порядки `order-1` и `order-2` (вне git):
+Blind pairs `lightfix-1 | наше`, orders `order-1` and `order-2` (outside git):
 - `~/.local/share/gothic-ai/remaster/harbour-stairs-kasern/reviews/r4-stairs-yard/`
 - `~/.local/share/gothic-ai/remaster/harbour-stairs-kasern/reviews/r4-stairs-close/`
 - `~/.local/share/gothic-ai/remaster/harbour-stairs-kasern/reviews/r4-stairs-landing/`
 
-Вторая приёмка (`r3l-*`, наклон 25°, светлая полоса на подступенке): REJECT во всех трёх ракурсах, в обоих порядках.
+Second reception (`r3l-*`, 25° slope, light band on the stepping): REJECT in all three angles, in both orders.
 
-Кадры: `~/.local/share/gothic-ai/remaster/harbour-stairs-kasern/captures/{original,harbour-volume-3}/`, ходьба — `…/walk/`.
+Footage: `~/.local/share/gothic-ai/remaster/harbour-stairs-kasern/captures/{original,harbour-volume-3}/`, walking — `…/walk/`.
 
-## Доработка после первой приёмки (2026-10-30)
+## Refinement after the first admission (2026-10-30)
 
-Со двора лестница отклонена: нижний марш на 23 % темнее оригинала, подступенки почти чёрные и холодные. Вертикальный подступенок в тени стены видит вдвое меньше неба, чем наклонный пандус. Теперь подступенки наклонены назад на 25° (верх на 11 см глубже), видимая проступь 21–29 см. Свет вершин (`COLOR_0`) ступеней теперь ставит инструмент М1 от соседних вершин базы; до исправления экспорта весь кусок, кроме первого материала, выходил с белым светом, и тон всех трёх правок судился по неверному свету. Пары сняты против `lightfix-1` (`working-8` с исправленным светом).
+The stairs are rejected from the courtyard: the lower march is 23 % darker than the original, the steps are almost black and cold. Vertical step in the shadow of the wall sees half the size of the sky as the sloped ramp. Now the steps are tilted back to 25° (top on 11 cm deeper), visible lapse of 21–29 cm. Light of the peaks (`COLOR_0`) the steps are now put by the instrument M1 from the adjacent tops of the base; before the correction of the export, the whole piece, except for the first material, came out with a white light, and the tone of all three edits was judged by the wrong light. Pairs removed against `lightfix-1` (`working-8` with corrected light).
 
-Тон со двора (медиана яркости L и b/r, кадр `stairs-yard`):
+Tone from the yard (median brightness L and b/r, frame `stairs-yard`):
 
-| Вариант | Нижний марш | Верхний марш |
+| Variant | Lower march | Upper march |
 |---|---|---|
-| оригинал (пандус) | 53,1; 0,69 | 50,8; 0,74 |
-| `lightfix-1` (пандус, `working-8`) | 51,1; 0,68 | 47,2; 0,74 |
-| вертикальные подступенки (первая приёмка) | 40,8; 0,74 | 51,8; 0,73 |
-| подступенки 15°, фаска 8 см (проба) | 43,8; 0,71 | 55,8; 0,70 |
-| **подступенки 25°, фаска 4 см (выдано)** | **46,4; 0,74** | **58,1; 0,69** |
+| original (ramp) | 53,1; 0,69 | 50,8; 0,74 |
+| `lightfix-1` (ramp, `working-8`) | 51,1; 0,68 | 47,2; 0,74 |
+| vertical steps first (acceptance) | 40,8; 0,74 | 51,8; 0,73 |
+|  15° substeps, 8 cm (chamfer sample) | 43,8; 0,71 | 55,8; 0,70 |
+| ** 25° substeps, 4 cm (chamfer issued)** | **46,4; 0,74** | **58,1; 0,69** |
 
-Нижний марш стоит в тени стены, верхний — на солнце: наклон поднимает оба, нижний остаётся на 12,6 % темнее оригинала, верхний выходит на 14 % светлее. Ровнее настоящие ступени здесь не встают; вопрос тона — пользователю.
+The lower march stands in the shadow of the wall, the upper one in the sun: the slope lifts both, the lower one remains 12,6 % darker than the original, the upper one comes out 14 % lighter. The real steps don't get up here; tone question.
 
-## Доработка после второй приёмки (2026-10-30)
+## Refinement after second reception (2026-10-30)
 
-Нижний марш вышел холодным и тёмным, верхний светлее, на подступенках потёки — «мокрый мрамор». Подступенок брал светлую полосу периода: её горизонтальные штрихи без швов в тени стены и читались мрамором. Теперь каждая ступень берёт свой нарисованный период: проступь — светлую полосу, подступенок — каменную со швами и тёмной линией у низа ([concept.md](concept.md#из-чего-сделано)).
+The lower march came out cold and dark, the upper one is lighter, on the steps of the streams "- wet marble". The step took a light strip of the period: its horizontal strokes without seams in the shadow of the wall and were read with marble. Now each step takes its painted period: the step is a light strip, the step is a stone with seams and a dark line at the bottom ([concept.md](concept.md#whats-made)).
 
-Вертикальные подступенки, о которых просила ведущая сессия, проверены и не прошли по тону: солнце стоит за лестницей, подступенки нижнего марша лежат в тени ступени над ними, и их не осветлить ни нормалью, ни полосой текстуры. Пробы — в [concept.md](concept.md#из-чего-сделано). Выдано: наклон 25°, нормаль пандуса, каменная полоса на подступенке.
+The vertical steps requested by the host session have been checked and not toned: the sun stands behind the stairs, the steps of the lower march lie in the shadow of the step above them, and they are not brightened by either normal or a strip of texture. Samples in [concept.md](concept.md#whats-made). Issued: slope 25°, normal ramp, stone strip on the stepping stone.
 
-Тон (медиана яркости L и R−B):
+Tone (median brightness L and R−B):
 
-| Кадр | Марш | `lightfix-1` | Наше | Δ L |
+| Frame | March | `lightfix-1` | Ours | Δ L |
 |---|---|---|---|---:|
-| `stairs-yard` | нижний | 51,1; 18 | 47,0; 16 | −8 % |
-| `stairs-yard` | верхний | 47,2; 13 | 47,7; 14 | +1 % |
-| `stairs-close` | нижний | 50,6; 21 | 50,6; 20 | 0 % |
-| `stairs-close` | верхний | 53,6; 20 | 51,2; 19 | −4 % |
+| `stairs-yard` | lower | 51,1; 18 | 47,0; 16 | −8 % |
+| `stairs-yard` | upper | 47,2; 13 | 47,7; 14 | +1 % |
+| `stairs-close` | lower | 50,6; 21 | 50,6; 20 | 0 % |
+| `stairs-close` | upper | 53,6; 20 | 51,2; 19 | −4 % |
 
-## Решение пользователя (2026-10-30)
+## User decision (2026-10-30)
 
-Третья приёмка (`r4-*`): `stairs-landing` PASS, `stairs-close` спорно, `stairs-yard` REJECT в обоих порядках: со двора наша лестница темнее на 13–16 %. Пользователь принял как есть: «Принять как есть (рекомендую)». Тень на подступенках — честное следствие объёма; порог ±10 % по тону для настоящих ступеней на месте нарисованных не применяется ([decisions.md](decisions.md)).
+Third acceptance (`r4-*`): `stairs-landing` PASS, `stairs-close` is controversial `stairs-yard` REJECT in both orders: from the yard our staircase is darker than the one in the sky 13–16 %. The user accepted as is: "Accept as is (recommended)". The shadow on the steps is an honest consequence of the volume; ±10 % tone threshold for these steps in place of the drawn steps does not apply ([decisions.md](decisions.md)).
 
-## Что спорно
+## What's controversial
 
-- Подступенки наклонены назад на 25°, хотя ведущая сессия просила вертикальные: вертикальные не проходят по тону (см. выше).
-- Новые грани освещены по нормали пандуса: под солнцем проступь и подступенок одного марша освещены одинаково, а объём дают силуэт, тени ступеней и нарисованный период.
+- The steps are tilted back on 25°, although the lead session requested vertical: verticals do not pass in tone (see above).
+- New faces are illuminated according to the normal ramp: under the sun, the step and the step of one march are illuminated equally, and the volume is given by the silhouette, the shadows of the steps and the painted period.

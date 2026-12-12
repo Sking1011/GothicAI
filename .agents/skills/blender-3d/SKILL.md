@@ -1,62 +1,62 @@
 ---
 name: blender-3d
-description: Создание и проверка моделей предметов GothicAI в Blender по концепту. Геометрия, UV, материалы, экспорт GLB и сравнение в игре.
+description: Create and verify GothicAI prop models in Blender from a concept. Cover geometry, UVs, materials, GLB export and in-game comparison.
 ---
 
-# 3D-моделирование в Blender
+# 3D-modelling Blender
 
-Для новой модели нужны карточка замысла и выбранный концепт по [object-design](../object-design/SKILL.md). Исключения для 3D-генераторов перечислены в [AGENTS.md](../../../AGENTS.md). Старые результаты пилота TRELLIS и Tripo не используй как основу.
+For the new model, you need a design card and a selected concept for the [object-design](../object-design/SKILL.md). Exceptions for 3D generators are listed in the [AGENTS.md](../../../AGENTS.md). Old TRELLIS and Tripo results don't use as a basis.
 
-## Где что лежит
+## Wherever there is
 
-- План и решения — `docs/own-content.md`, этап 2.
-- Цели предметов — `data/content/mesh3d-pilot.json`: bbox в метрах glTF, точка привязки, бюджет треугольников, зоны `{key, group, role}`. Числа оригинала измеряет `scripts/content/mesh3d/measure_targets.py`.
-- [Скрипты Blender и примеры](../../../scripts/content/mesh3d/blender/README.md) лежат в `scripts/content/mesh3d/blender/`. Переиспользуй детали `parts.py`, запекание и упаковку `bake_atlas.py` и `pack_prop.py`, сравнение с концептом `compare.py`.
-- Blender — одна версия везде, **5.2 LTS**. На Mac (`/Applications/Blender.app/Contents/MacOS/Blender`) — короткие скрипты и быстрые рендеры. Тяжёлые пакеты — только на Ryzen (`~/gothic-ai/mesh3d/blender`, 5.2.2, ставит `scripts/content/mesh3d/blender/install.sh`) через `run-ryzen.sh` и `gq batch`. Новую версию ставим сразу на обе машины.
+- Plan and decisions - `docs/own-content.md`, stage 2.
+- Objects - `data/content/mesh3d-pilot.json`: bbox in glTF meters, anchor point, triangle budget, zones `{key, group, role}`. The original numbers measure `scripts/content/mesh3d/measure_targets.py`.
+- [ Blender scripts and examples](../../../scripts/content/mesh3d/blender/README.md) lie down `scripts/content/mesh3d/blender/`. Reuse `parts.py` parts, `bake_atlas.py` and `pack_prop.py` baking and packaging, comparison with concept `compare.py`.
+- Blender — version everywhere, **5.2 LTS**.  Mac (`/Applications/Blender.app/Contents/MacOS/Blender`) – short scripts and fast renders. Heavy packets – only on Ryzen (`~/gothic-ai/mesh3d/blender`, 5.2.2, puts `scripts/content/mesh3d/blender/install.sh`) via `run-ryzen.sh` and `gq batch`. We put the new version on both machines at once.
 
-## Путь предмета
+## The path of the subject
 
-1. **Обмер.** Сверь число частей и пропорции с оригиналом. В Blender его меш допускается только как [подложка](../../../docs/own-content.md) для проверки габаритов, силуэта и расположения деталей. Сделай её полупрозрачной, исключи из выбора и рендера. Сетку и UV строй самостоятельно, без копирования, обводки и правки исходных вершин. Убери подложку до сохранения `.blend` и экспорта.
-2. **Концепт.** Если его ещё нет, следуй [шагу 7 в object-design](../object-design/SKILL.md#замысел-и-проверка). Для моделирования используй согласованные виды одного предмета.
-3. **Чертёж.** Части и их число читаешь с концепта сам. Силуэт снимай числами с альфы видов: профиль бочки, контур ящика. Масштаб — по bbox цели. Если концепт и цель спорят, побеждает цель.
-4. **Модель по частям.** Клёпка, обруч, доска, ножка, гвоздь — отдельные части, у каждой свой слот материала по ключу зоны. Нужна ручная работа, а не вылизанная форма: небольшой разброс ширины и наклона досок, фаска на кромках, щели между частями. Бюджет треугольников — как у цели.
-5. **Текстуры.** Сначала плиточные материалы этапа 1 по зонам: UV в метрах, волокно вдоль длинной стороны детали, у каждой доски своя доска тайла и свой сдвиг. Затем `bake_atlas.py` запекает их в свой атлас предмета: тон деталей, тёмные щели, стёртые кромки, AO, мокрый низ. Цвет зоны — по карточке замысла, замер оригинала — ограничитель (`object-design`, «Числа»): читаемость даёт контраст, а не яркость. Плитки набора выводи из его общего дерева, железа и грязи, а не бери пилотные по умолчанию. Плитка досок для модели по доскам: доски на всю ширину плитки ровными колонками, сшивка только вдоль волокна (`axes: v`), тон колонок выровнен (`equalize`), иначе доски модели ловят полосы. Загрузчик читает только `POSITION`, `NORMAL` и `TEXCOORD_0`, поэтому цвет вершин и встроенные картинки не работают; атлас — отдельный ключ в `materials.json`.
-6. **Проверка:** рендер с того же ракурса, что концепт, рядом с концептом; затем стенд `own-mesh-*.bench` на Ryzen рядом с оригиналом, на обычной дистанции: свой ли предмет в сцене (`object-design`, шаг 8).
+1. **Measurement.** Compare the number of parts and proportions with the original. In Blender, its mesh is only allowed as [substrate](../../../docs/own-content.md) to check the dimensions, silhouette and location of parts. Make it translucent, exclude from selection and render. Grid and UV build independently, without copying, trimming and editing the original vertices. Remove the substrate until `.blend` is saved and exported.
+2. **Concept.** If he's not there yet, follow [step 7 in object-design](../object-design/SKILL.md#design-and-verification). For modeling, use the agreed views of one object.
+3. **Drawing.** The parts and their number read from the concept itself. Silhouette remove numbers from alpha species: profile of the barrel, the outline of the box. Scale - by bbox target. If the concept and the goal are in conflict, the goal wins.
+4. **Partial model.** Rivet, hoop, board, leg, nail - separate parts, each has its own slot of material by the key zone. You need handmade, not slicked shape: a small spread of width and inclination of the boards, chamfer on the edges, gaps between parts. Triangle budget - as a goal.
+5. **Textures.** First, the tiles of the 1 stage are zoned: UV in meters, fiber along the long side of the part, each board has its own tile board and its own shift.  `bake_atlas.py` then bakes them into its atlas of the subject: detail tone, dark slits, erased edges, AO, wet bottom. Color zone - by design card, measurement of the original - limiter (`object-design`, "Numbers"): readability gives contrast, not brightness. Tiles set output from its common wood, iron and dirt, not take the pilot by default. Tiles of boards for the model on boards: boards for the entire width of the tiles with even columns, crosslinking only along the fiber (`axes: v`), the tone of the columns is aligned (`equalize`), otherwise the model boards catch the strips. The bootloader only reads `POSITION`, `NORMAL` and `TEXCOORD_0`, so the color of the tops and the built-in pictures do not work; atlas - a separate key to `materials.json`.
+6. **Verification:** render from the same perspective as the concept, next to the concept;  `own-mesh-*.bench` booth on Ryzen next to the original, at normal distance: whether the subject is in the scene (`object-design`, step 8).
 
-## Правила Blender
+## Rules Blender
 
-- **Строй данными, а не операторами.** Используй `bmesh`, `bpy.data`, numpy через `foreach_get`/`foreach_set`. Операторы `bpy.ops` зависят от контекста и в режиме `-b` ломаются. Если без оператора никак — `with bpy.context.temp_override(...)`. После `bmesh` — `to_mesh`, `mesh.validate()`, `mesh.update()`.
-- **Настоящий масштаб с самого начала.** Применяй трансформации до модификаторов, зависящих от размера (Bevel, Solidify, Weld), и до экспорта. Начало координат — как в цели.
-- **Смотри на результат после каждого заметного шага.** Рендер 512–768 px: 3/4, спереди, сверху, плюс каркас (копия с модификатором Wireframe). Workbench — быстрый и без GPU. Открой PNG и сравни с концептом и целью.
-- **Проверки перед экспортом:**
-  - треугольники в бюджете, bbox равен цели;
-  - 0 открытых и non-manifold рёбер там, где их быть не должно;
-  - нормали наружу: `inside_out_parts` в `metrics.json` равно 0. Движок отсекает обратные грани, и вывернутая часть исчезает; так колпак камина в игре стал плоской плитой. Готовый GLB проверяет `volume_check.py`. Часть с вырожденной гранью (ребро нулевой длины, ряд нулевой глубины) обходи вручную (`new_part(wound=True)`), каждую грань — от центра части: пересчёт нормалей на ней ошибается;
-  - UV-шахматка 10 см лежит ровно, а волокно идёт вдоль длинной стороны детали.
-- **Конструкция.** До съёмки проверь опоры, крепления и работу подвижных частей. На кадрах сбоку и в три четверти должны читаться глубина, зазоры и доступ к ручке. Проверь место износа. Потёки дождя (`streaks`, `wet_*`, `algae`) уместны снаружи, копоть над топкой и сажа на дне котлов (`soot_under`) — внутри. Для движущихся частей сравни начало, промежуточное положение и конец хода, проверь ось вращения и пересечения.
-- **Плоская деталь на плоскости** (завиток, накладка, полоса на стене) — `P.board` со своими осями: ось длины, ось в плоскости, нормаль плоскости. `bar()` из `hearth_parts` держит ширину горизонтально и ставит на ребро любой отрезок, лежащий поперёк, — литые завитки плиты вышли проволочными крючками.
-- **Нормали.** `mesh.shade_smooth()` и `mesh.set_sharp_from_angle(angle=math.radians(30))`; `use_auto_smooth` больше нет (с 4.1). glTF сам расщепляет острые рёбра.
-- **Выход — glTF:**
-  - метры, +Y вверх; загрузчик сам переводит в сантиметры Gothic и отражает X;
-  - имя материала = ключ `materials.json`;
-  - группа звука и физики — `mat["group"]` (`WOOD`, `METAL`, …) с `export_extras=True`.
-- **Экспорт:** `bpy.ops.export_scene.gltf(export_format="GLB", use_selection=True, export_apply=True, export_yup=True, export_extras=True)`, затем glTF Validator.
-- **Хранение.** Скрипты — в git. Результаты — вне git: `~/.local/share/gothic-ai/content-staging/…`. В реестр — SHA-256 и параметры.
+- **Build data, not operators.** Use `bmesh`, `bpy.data`, numpy through `foreach_get`/`foreach_set`.  `bpy.ops` operators are context-dependent and break down in `-b` mode. If there is no operator — `with bpy.context.temp_override(...)`. After `bmesh` — `to_mesh`, `mesh.validate()`, `mesh.update()`.
+- **The real scale from the start.** Apply transformations to size-dependent modifiers (Bevel, Solidify, Weld) and before export. The beginning of coordinates - as in the goal.
+- **Look at the results after each significant step.**  512–768 px: 3/4, front, top, plus frame (copy with modifier Wireframe). Workbench — fast GPU. Open PNG and compare it to the concept and purpose.
+- **Pre-export checks:**
+  - triangles in budget, bbox equals the goal;
+  - 0 open and non-manifold ribs where they should not be;
+  - normal outwards: `inside_out_parts` in `metrics.json` equals 0. The engine cuts off the inverse edges, and the inverted part disappears; the fireplace cap in the game became a flat plate. Ready GLB checks out `volume_check.py`. Part with a degenerate face (zero-length edge, zero-deep row) is bypassed manually (`new_part(wound=True)`), each face - from the center of the part: the calculation of normals on it is wrong;
+  - UV- 10 cm chess is flat, and the fiber goes along the long side of the detail.
+- **Construction.** Before shooting, check the supports, mounts and operation of moving parts. On the frames side and in three quarters should read depth, gaps and access to the pen. Check the wear and tear. Rain streams (`streaks`, `wet_*`, `algae`) are appropriate on the outside, soot above the furnace and soot at the bottom of the boilers (`soot_under`) are appropriate on the inside. For moving parts, compare the beginning, intermediate position and end of the stroke, check the axis of rotation and intersection.
+- **Flat detail on the plane** (curl, lining, strip on the wall) - `P.board` with its axes: axis of length, axis in plane, normal plane. `bar()` from `hearth_parts` holds the width horizontally and puts on the edge any segment lying across - cast curls of the plate came out with wire hooks.
+- **Normal.** `mesh.shade_smooth()` and `mesh.set_sharp_from_angle(angle=math.radians(30))`; `use_auto_smooth` not anymore (4.1). glTF he splits his own sharp ribs.
+- **Output — glTF:**
+  - meters, +Y up; the loader itself translates into centimeters of Gothic and reflects X;
+  -  = key `materials.json`;
+  - sound and Physics Group – `mat["group"]` (`WOOD`, `METAL`, ...) `export_extras=True`.
+- **Exports:** `bpy.ops.export_scene.gltf(export_format="GLB", use_selection=True, export_apply=True, export_yup=True, export_extras=True)`, later glTF Validator.
+- **Storage.** Scripts - in git. Results out git: `~/.local/share/gothic-ai/content-staging/…`. In the registry - SHA-256 and parameters.
 
-## Ткань
+## Fabric
 
-Опыт кроватей `city-furniture`, 2026-11-03 ([исследование](../../../reports/content/remaster/city-furniture/mattress-fabric.md)):
-- **Складки — из симуляции.** Покрывало и шторы ложатся тканью Blender без окна: `blender/coverlet_sim.py`,
-  `blender/curtain_sim.py`; закрепы ведёт shape key. Мелкие складки полной сетки запекаются в нормали и AO лёгкой
-  сетки. Складки кодом (синусы, даже неровные) пользователь не принял: «слишком идеальные».
-- **Набитое — форма, не полотно.** Соломенный мешок — комковатая форма (`canopy.mattress(lumps=…)`). Свободное
-  полотно на нём дало «неправдоподобные мятины».
-- **Что видно в игре.** На обычной дистанции пиксель экрана около 5,7 мм предмета, и текстура 1 мм на тексель
-  берётся с мипа 2. Нить и рубчик мельче примерно 14 мм не видны. Свою мелочь закладывай крупнее или в нормали.
-- **Контраст — по замеру оригинала.** Ткани Gothic несут в 2,6–3,7 раза больше перепада яркости, чем наша
-  «реальная» ткань. В тусклых домах виден только такой перепад: своди мелкий и крупный контраст к числам оригинала
+Bed experience `city-furniture`, 2026-11-03 ([research](../../../reports/content/remaster/city-furniture/mattress-fabric.md)):
+- **Folds -- from simulation.** Cover and curtains are laid with a Blender fabric without a window: `blender/coverlet_sim.py`,
+  `blender/curtain_sim.py`; lock shape key. Small folds of the full mesh are baked in normal and AO lung
+  netting. The code folds (sinuses, even uneven) the user did not "accept: too perfect".
+- **Stuffed - shape, not canvas.** Straw bag - clumpy form (`canopy.mattress(lumps=…)`). Free
+  the silk on it gave "unbelievable mints".
+- **What you see in the game.** At normal distance, the screen pixel is about 5,7 mm of the subject, and the texture is 1 mm per texel
+  snatch off the mip 2. The thread and scar is smaller than about 14 mm not visible. Put your little stuff in the big or normal.
+- **Contrast - by measurement of the original.**  Gothic fabrics carry in 2,6–3,7 times more brightness difference than ours
+  " real-life. In dull houses, only such a difference is visible: reduce the small and large contrast to the numbers of the original
   (`hessian_cloth.py`, `match_contrast`).
 
-## Если правка не видна в игре
+## If the edit is not visible in the game
 
-Сначала сравни кадры, время записи и хеши атласов каждого материала. Если файл обновился, сравни запечённый цвет с целью. При совпадении проверь освещение движка. После двух неудачных попыток по одной проблеме покажи кадр, числа и разбор причины до новой правки. Критерий приёмки сохраняй.
+First, compare the frames, recording time and hashes of each material’s atlases. If the file is updated, compare the baked color to the target. If you match, check the engine lighting. After two unsuccessful attempts on one problem, show the frame, numbers and analysis of the cause until a new edit. Keep the acceptance criteria.

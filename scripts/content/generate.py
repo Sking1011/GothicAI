@@ -40,10 +40,10 @@ def read_style(path):
             return values
         classes[cells[0].strip('`')] = dict(tile_m=float(cells[2].replace(',', '.')),
             luminance=pair(cells[3]), roughness=pair(cells[4]), prompt=cells[5])
-    template = re.search(r'^`(<ядро класса>, <состояние из записи>, .+)`$', text, re.M)
+    template = re.search(r'^`(<class core>, <state from record>, .+)`$', text, re.M)
     if not classes or template is None:
         raise ValueError('style bible has no class table or prompt template')
-    limits = re.search(r'Средняя насыщенность HSV S.*?не больше ([0-9]+(?:[,\.][0-9]+)?).*?`roof_tiles`.*?не больше ([0-9]+(?:[,\.][0-9]+)?)', text)
+    limits = re.search(r'Mean HSV saturation S.*?at most ([0-9]+(?:[,\.][0-9]+)?).*?`roof_tiles`.*?at most ([0-9]+(?:[,\.][0-9]+)?)', text)
     if limits is None:
         raise ValueError('style bible has no HSV saturation limits')
     default_limit, roof_limit = (float(v.replace(',', '.')) for v in limits.groups())
@@ -86,7 +86,7 @@ def recipe_prompt(row, style, template, set_name):
             'architectural material albedo texture, surface fills the entire image, no background, '
             'front orthographic view, even overcast light, no shadows, no highlights, no text, no logos')
     core = style['prompt']
-    prompt = template.replace('<ядро класса>', core).replace('<состояние из записи>', row['state'])
+    prompt = template.replace('<class core>', core).replace('<state from record>', row['state'])
     return prompt.replace(', grime in the cracks', '') if row['class'] in ('dirt_path', 'mud') else prompt
 
 

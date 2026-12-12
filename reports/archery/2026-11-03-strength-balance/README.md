@@ -1,62 +1,62 @@
-# Натяжение лука от силы: темп, T1 и перепись лучников
+# Bow tension from strength: pace, T1 and Archer Census
 
-[#814](https://github.com/kaifaty/GothicAI/issues/814), вариант А; [PR #822](https://github.com/kaifaty/GothicAI/pull/822).
+[#814](https://github.com/kaifaty/GothicAI/issues/814), variant; [PR #822](https://github.com/kaifaty/GothicAI/pull/822).
 
-## Итог
+## Outcome
 
-- **T1 = 1,25 с** — полное натяжение при силе, равной тугости. При нём все четыре ступени G2 стреляют в пределах ±15% от прежнего темпа.
-- **Сравнение ON/OFF выполнено 2026-11-11:** по 42 серии × 30 стрел, без посторонних попаданий и атак. `pin` удержал героя: максимальный снос 0,00 см, расхождение первых точек прицела между режимами 1,10 см. У G2 23/24 клетки в пределах 95% биномиального шума; исключение — `nov10_head`, 13 → 21. У `dexh` ни одна из шести клеток не вышла за интервал: ожидаемое отличие по попаданиям не подтверждено, хотя попаданий в минуту осталось 0,487–0,652 от OFF. [Таблица и приёмка #827](#полные-offon-после-изоляции).
-- NPC-лучников новая шкала не задевает: 34 NPC в Хоринисе, у всех r ≥ 2,9.
+- **T1 = 1,25 with** — full-tension with a force equal to tightness. All four G2 stages fire within ±15% of their previous rate.
+- **Comparison of ON/OFF completed 2026-11-11:**  42 series × 30 arrows, without foreign hits and attacks. `pin` kept the hero: maximum demolition of 0,00 cm, the divergence of the first sight points between 1,10 cm.  G2 23/24 cells within 95% binomial noise; exception — `nov10_head`, 13 → 21. In `dexh`, none of the six cells went beyond the interval: the expected difference in hits is not confirmed, although 0,487–0,652 from OFF remained hits per minute. [Table and acceptance #827](#offon-after-complete-isolation).
+- NPC-archers new scale does not affect: 34 NPC in Khorinis, all r ≥ 2,9.
 
-## Темп и выбор T1
+## Tempo and choice T1
 
-Темп — медиана интервалов между выстрелами в `hero-balance`: 29 интервалов × 6 серий = 174 на строку, оба прогона с одинаковыми seed и удержанием 300–600 мс. От положения мишени он не зависит: в цикл входят перезарядка, успокоение, натяжение и удержание. Прогон «вкл» — с T1 = 1 с; при другом T1 меняется только натяжение: цикл(T1) = цикл(1) + натяжение(1)·(T1 − 1).
+Tempo: The median of the intervals between shots in `hero-balance`: 29 intervals 6 series = 174 on the line both runs with the same seed and 300–600 ms. It does not depend on the position of the target: the cycle includes recharging, calming, tension and retention. Run "on" - with T1 = 1 s; with another T1, only the tension changes: cycle(T1) = cycle(1) + tension(1)·(T1 − 1).
 
-| Строка | Цикл выкл, с | Цикл вкл, T1 = 1 с | Темп вкл/выкл, T1 = 1 с | Темп вкл/выкл, T1 = 1,25 с |
+| Line | Cycle off, with | Cycle on, T1 = 1 s | On/off tempo, T1 = 1 s | On/off tempo, T1 = 1,25 s |
 |---|---:|---:|---:|---:|
-| nov, 10/10, лук 15 | 3,20 | 3,07 | 1,04 | 0,96 |
-| lrn, 30/30, лук 35 | 2,73 | 2,27 | 1,21 | 1,15 |
-| mid, 60/60, лук 65 | 2,33 | 2,00 | 1,17 | 1,10 |
-| mas, 150/150, лук 150 | 1,77 | 1,80 | 0,98 | 0,93 |
-| strh, 150/20, лук 150 | 2,63 | 2,20 | 1,20 | 1,14 |
-| dexl, 40/150, лук 65 | 1,83 | 1,97 | 0,93 | 0,86 |
-| dexh, 40/150, лук 150 | 2,10 | 2,83 | 0,74 | 0,66, урон ×0,8 |
+| nov, 10/10, bow 15 | 3,20 | 3,07 | 1,04 | 0,96 |
+| lrn, 30/30, bow 35 | 2,73 | 2,27 | 1,21 | 1,15 |
+| mid, 60/60, bow 65 | 2,33 | 2,00 | 1,17 | 1,10 |
+| mas, 150/150, bow 150 | 1,77 | 1,80 | 0,98 | 0,93 |
+| strh, 150/20, bow 150 | 2,63 | 2,20 | 1,20 | 1,14 |
+| dexl, 40/150, bow 65 | 1,83 | 1,97 | 0,93 | 0,86 |
+| dexh, 40/150, bow 150 | 2,10 | 2,83 | 0,74 | 0,66, damage ×0,8 |
 
-Темп ступеней G2 при прежней модели задавала ловкость, теперь — запас силы. У героев со STR = DEX запас почти одинаков (r 2,1–2,4 от ученика до мастера), поэтому натяжение у них выравнивается, а мастер выигрывает перезарядкой и успокоением.
+The pace of the G2 steps under the previous model set dexterity, now - the reserve of strength. The heroes with STR = DEX have almost the same reserve (r 2,1–2,4 from student to master), so the tension is leveled, and the master wins by recharging and calming down.
 
-## Стенд
+## Test setup
 
-- На старом месте у башни Ксардаса `pin` держал корень фермера, но поза падала и съезжала: точка прицела в одной серии прыгала по высоте до 9 м. Первые таблицы попаданий поэтому отозваны.
-- Теперь `hero-balance` стоит на поле Онара (`NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02`, поворот 210°), мишень ставится `put` и не реагирует на стрелы (`arrow feature off`). Контроль, мастер по 5 выстрелов в 6 сериях: мишень на месте с точностью 1,2 см, между прогонами 0,6 см.
-- В #822 герой за 30 выстрелов смещался по Z на 114 см; после [#844](https://github.com/kaifaty/GothicAI/pull/844) без удержания осталось до 54,14 см за серию. В полном повторе OFF/ON `pin player 0 0 0` держит корень, сохраняя управление и поворот; снос героя и мишени в каждой серии — 0,00 см. `clear 20000` до вставки мишени изолирует линию огня. [Максимумы и проверка](#полные-offon-после-изоляции).
-- `aimat` целит с поправкой на падение для натяжения выпуска (`f_b` или `volleyDraw`), в `Held` — для фактического. Раньше поправка шла за текущим натяжением, и прицел поворачивался, пока лук натягивался.
+- In the old place near the tower of Xardas `pin` held the root of the farmer, but the pose fell and moved: the sight point in one series jumped in height to 9 m. The first hit tables are therefore withdrawn.
+- Now `hero-balance` is on the field of Onar (`NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02`, turn 210°), the target is placed `put` and does not respond to arrows (`arrow feature off`). Control, master 5 shots in 6 series: target in place with 1,2 accuracy cm, between 0,6 cm.
+- V #822 hero 30 shots shifted Z on 114 cm;  [#844](https://github.com/kaifaty/GothicAI/pull/844) without retention remained to 54,14 cm per series. In full replay, the OFF/ON `pin player 0 0 0` holds the root, retaining control and rotation; demolition of the hero and target in each series - 0,00 cm. `clear 20000` before inserting the target isolates the line of fire. [Maximums and verification](#offon-after-complete-isolation).
+- `aimat` is set to fall-adjusted for tension release (`f_b` or `volleyDraw`), in `Held` - for actual output. Previously, the amendment went for the current tension and the sight turned while the bow was pulled.
 
-Сырые журналы: `/mnt/shared/gothic-ai/bow-strength-balance/`.
+Raw magazines: `/mnt/shared/gothic-ai/bow-strength-balance/`.
 
-## Повтор 2026-11-11: фаза, удержание и помеха NPC
+##  2026-11-11 Repetition: Phase, Retention, and Interference NPC
 
-**Фаза сноса — `T_BOWRELOAD`, 1,87–1,91 см за перезарядку.** Анимационный root motion даёт средний запрос `(−0,372; 0; +1,490)` см; `CharacterVirtual` добавляет `(＋1,083; −0,029; +0,260)` см на уклоне 1,525°. `AIMWALK = 0`, IK не передвигает физический корень. Причину в игре здесь не исправляли; позже она закрыта в [#1205](https://github.com/kaifaty/GothicAI/issues/1205) (локальная качка таза в `Pose` + покой на склоне в `MoveAlgo` для `BS_AIMNEAR`/`BS_AIMFAR`): на том же повторе 5 выстрелов без `pin player` снос за 5 перезарядок стал **0,00 см** (лук новичка и арбалет, `max_root_motion = max_requested = max_actual = 0`).
+**Demolition phase – `T_BOWRELOAD`, 1,87–1,91 cm for recharging.**  root motion Animated Quotes Average `(−0,372; 0; +1,490)` cm; `CharacterVirtual` adds `(＋1,083; −0,029; +0,260)` cm on the slope 1,525°. `AIMWALK = 0`, IK it does not move the physical root. The reason for the game was not corrected here; later it is closed in [#1205](https://github.com/kaifaty/GothicAI/issues/1205) (local pelvic pitch in `Pose` + slope rest in `MoveAlgo` for `BS_AIMNEAR`/`BS_AIMFAR`): on the same repeat 5 shots without `pin player` demolition over 5 recharge became **0,00 cm** (beginner bow and crossbow, `max_root_motion = max_requested = max_actual = 0`).
 
-### Короткий контроль: пять выстрелов без удержания
+### Short control: five shots without holding
 
-Копия первой серии `hero-balance`: новичок, 10 м, body, seed 1, удержание 300–600 мс, OFF. Единственное сокращение — пять выстрелов вместо 30; добавлен существующий `npccharacter trace player`. Ryzen, `quick`, `TEMPEST_OFFSCREEN=1`; код 0, пять стрел. Координаты и границы фаз — в `bench.log`, покадровая физика и root motion — в `events.jsonl`, состояние прицела — в `metrics.csv`.
+Copy of the first series of `hero-balance`: beginner, 10 m body, seed 1, 300–600 ms retention, OFF. The only reduction is five shots instead of a single shot 30; added existing `npccharacter trace player`. Ryzen, `quick`, `TEMPEST_OFFSCREEN=1`; code 0, five arrows. Coordinates and boundaries of phases in `bench.log`, frame-by-frame physics and root motion - `events.jsonl`, sight condition - in `metrics.csv`.
 
-Положение на границах первого цикла (X/Y/Z, см):
+Position of the boundaries of the first cycle (X/Y/Z, see para):
 
-| Граница | Анимация / состояние | Положение героя |
+| Border | Animation/state | The position of the hero |
 |---|---|---|
-| Нажатие | S_BOWRUN | 65856,60 / 2446,82 / −13651,31 |
-| Успокоение после поднятия | S_BOWAIM, a_steady = 1 | 65853,54 / 2446,81 / −13637,08 |
-| Полное натяжение | S_BOWAIM, Held | 65853,54 / 2446,81 / −13637,08 |
-| Выпуск кнопки | S_BOWAIM | 65853,54 / 2446,81 / −13637,08 |
-| Вылет стрелы | S_BOWSHOOT | 65853,54 / 2446,81 / −13637,08 |
-| Начало перезарядки | T_BOWRELOAD | 65853,54 / 2446,81 / −13637,08 |
-| Конец перезарядки | S_BOWAIM | 65854,25 / 2446,78 / −13635,33 |
-| Успокоение перед следующим выстрелом | S_BOWAIM, a_steady = 1 / Nocked | 65854,25 / 2446,78 / −13635,33 |
+| Pressing | S_BOWRUN | 65856,60 / 2446,82 / −13651,31 |
+| Calming down after lifting | S_BOWAIM, a_steady = 1 | 65853,54 / 2446,81 / −13637,08 |
+| Full tension | S_BOWAIM, Held | 65853,54 / 2446,81 / −13637,08 |
+| Release of a button | S_BOWAIM | 65853,54 / 2446,81 / −13637,08 |
+| Arrow-out | S_BOWSHOOT | 65853,54 / 2446,81 / −13637,08 |
+| Starting recharging | T_BOWRELOAD | 65853,54 / 2446,81 / −13637,08 |
+| End of recharging | S_BOWAIM | 65854,25 / 2446,78 / −13635,33 |
+| Calming down before the next shot | S_BOWAIM, a_steady = 1 / Nocked | 65854,25 / 2446,78 / −13635,33 |
 
-Разовое поднятие `T_BOWRUN_2_BOWAIM` до первой стрелы сдвинуло корень на 14,56 см; это не накопительный снос между выстрелами. В `S_BOWAIM` и `S_BOWSHOOT` движения нет. Каждый `T_BOWRELOAD` занимает 39 кадров; результат по пяти циклам:
+One-time raising of `T_BOWRUN_2_BOWAIM` to the first arrow shifted the root to 14,56 cm; it's not cumulative demolition between shots.  `S_BOWAIM` and `S_BOWSHOOT` are not moving. Each `T_BOWRELOAD` is a 39 staff member; five-cycle:
 
-| Цикл | Запрос root motion X/Z, см | Добавка контроллера X/Y/Z, см | Итог X/Y/Z, см | Итог, см |
+| Cycle |  root motion X/Z query, see | Addition of X/Y/Z controller, cm | Results X/Y/Z, see | Bottom line, see |
 |---|---|---|---|---:|
 | 1 | −0,388 / +1,482 | +1,099 / −0,030 / +0,263 | +0,711 / −0,030 / +1,745 | 1,885 |
 | 2 | −0,334 / +1,495 | +1,092 / −0,031 / +0,258 | +0,758 / −0,031 / +1,753 | 1,910 |
@@ -64,25 +64,25 @@
 | 4 | −0,383 / +1,493 | +1,071 / −0,029 / +0,261 | +0,688 / −0,029 / +1,754 | 1,884 |
 | 5 | −0,351 / +1,501 | +1,062 / −0,029 / +0,255 | +0,711 / −0,029 / +1,756 | 1,895 |
 
-У 190 кадров с ненулевым запросом мировой X/Z после поворота `root_motion_model_cm` совпадает с `npc_move.requested_cm` до 0,0003 см. Навигационная цель отсутствует, ввод ходьбы нулевой. Физическое положение совпадает с принятым шагом `CharacterVirtual`, поэтому IK не является источником сноса.
+ 190 frames with non-zero request of the world X/Z after the `root_motion_model_cm` turn coincides with `npc_move.requested_cm` to 0,0003 cm. No navigation target, entry of walking zero. The physical position is the same as the adopted `CharacterVirtual` step, so IK is not a source of demolition.
 
-В `MoveAlgo::implTick` состояние перезарядки — `BS_AIMNEAR` (24), а поправка покоя #844 передаёт `standing` только для `BS_STAND`. При ненулевом root motion в `VirtualCharacter::move` не действует проекция гравитации на нормаль опоры; появляется дополнительный шаг вниз по пологому склону. При нулевом запросе в S_BOWAIM действует ветка покоя, поэтому герой там неподвижен. Это описание для отдельной задачи, без правок игровой физики или анимаций в этом PR.
+In `MoveAlgo::implTick`, the recharge state is `BS_AIMNEAR` (24), a resting-up #844 transmitter `standing` only `BS_STAND`. Non-zero root motion in `VirtualCharacter::move` the projection of gravity on the normal support does not work; there is an additional step down the slope. At zero query in S_BOWAIM, the rest branch operates, so the hero is stationary there. This description is for a single task, without edits to the game physics or animations in this one PR.
 
-### Удержание и частота кадров
+### Retention and frequency of staff
 
-**Выбран `pin player 0 0 0`: он возвращает корень в исходную точку каждый кадр, сохраняя обычное управление и прицел.** Для героя команда не очищает состояние, не включает внешнее управление и не поворачивает его к самому себе. Мишень не удерживали дополнительно.
+**Selected `pin player 0 0 0`: It returns the root to the starting point of each frame, retaining the usual control and sight.** For the hero, the team does not clean the state, does not include external control and does not turn it to itself. The target was not held further.
 
-Проверка `pin-check`: те же пять выстрелов, пять попаданий, корень у всех выпусков `65841,32 / 2447,07 / −13628,56`, снос **0,00 см**. Покадровый трейс подтверждает `external_control = false`. Темп записанных кадров — 90,18 кадра/с. Код 0.
+ `pin-check` check: same five shots, five hits, root of all `65841,32 / 2447,07 / −13628,56` releases, demolition **0,00 cm**. Time-lapse traches confirm `external_control = false`. Rate of recorded frames - 90,18 frame / s. Code 0.
 
-Причина прежнего окна — `bench_window()` в `scripts/ryzen.sh` автоматически выбирал окно для класса `quiet`, а `remote_bench()` снимал `TEMPEST_OFFSCREEN`. Теперь явный `TEMPEST_OFFSCREEN=1` сохраняет offscreen и класс `quiet`; добавлена проверка в существующий `test_bench_offscreen_ignores_window_layout_settings`. В журнале нового OFF — `Ryzen: bench offscreen 800x600, no display`.
+ `bench_window()` in `scripts/ryzen.sh` automatically selected the window for the `quiet` class, and `remote_bench()` filmed `TEMPEST_OFFSCREEN`. Now explicit `TEMPEST_OFFSCREEN=1` retains offscreen and class `quiet`; added verification to existing `test_bench_offscreen_ignores_window_layout_settings`. In the journal of the new OFF — `Ryzen: bench offscreen 800x600, no display`.
 
-`metrics.csv.wall_ms` пишет монотонное реальное время каждого записанного кадра. События `heartbeat` сохраняют реальное время и общий счётчик кадров каждые 10 с и в конце сценария. По ним можно посчитать средний и минимальный FPS и найти интервал ≥ 60 с с темпом ниже 30. Прежний запуск `off-still` с 1 кадром/с **непригоден для сравнения попаданий**, независимо от совпадения четырёх позиций.
+`metrics.csv.wall_ms` write the monotonous real time of each recorded frame.  `heartbeat` events save real time and total frame count each 10 with and at the end of the script. From them you can calculate the average and minimum FPS and find the interval ≥ 60 with a pace below 30. Previous `off-still` run with 1 frame/ **unsuitable for comparison**, regardless of the four positions match.
 
-### Полные OFF/ON после изоляции
+###  OFF/ON after complete isolation
 
-Для изоляции выбрали **200 м**: `clear 20000` выполняется до `insert BAU_904_BAUER`. В `dynamicworld_bullets.cpp` стрела останавливается при `pathLength() > 10000` см после очередного шага. Радиус 200 м покрывает 100 м пути, последний шаг и запас за мишенью на 30 м. Максимальный записанный путь стрелы — **102,40 м OFF / 56,21 м ON**. В каждом режиме удалён 231 посторонний NPC. За оба полных прогона журнал не зарегистрировал посторонних попаданий и атак; повторять очистку перед каждой строкой не потребовалось.
+ **200 m**: `clear 20000` is executed before `insert BAU_904_BAUER`. In `dynamicworld_bullets.cpp`, the arrow stops at `pathLength() > 10000` cm after the next step. The radius of 200 m covers the 100 m track, last step and reserve behind the target at 30 m. Maximum recorded path of the arrow — **102,40 m OFF/ 56,21 m ON**. In each mode, 231 is removed by an outsider NPC. For both full runs, the magazine did not register foreign hits and attacks; repeat cleaning before each line is not required.
 
-Два полных прогона `hero-balance` на одном бинарнике `e9e1e94e7a81` (игровой код `main` `40c4e6715` с изменениями только стенда), сценарий с изоляцией — `ccec203d0`. T1 = 1,25 с по умолчанию; мишень, дистанции, seed, удержание, тугость, формулы и скорость стрелы сохранены. Команды:
+Two complete runs of `hero-balance` on one `e9e1e94e7a81` binary ( `main` `40c4e6715` game code with stand-only changes), isolation scenario — `ccec203d0`. T1 = 1,25 default; target, distance, seed, retention, tightness, formulas and arrow speed are retained. Commands:
 
 ```bash
 BENCH_HOST=ryzen RYZEN_BENCH_CLASS=quiet TEMPEST_OFFSCREEN=1 \
@@ -96,46 +96,46 @@ RYZEN_BENCH_ARCHIVE=/home/kaifaty/gothic-ai/bow-strength-balance/2026-11-11-onof
 scripts/bench.sh hero-balance .bench/hero-balance-onoff/on-pin
 ```
 
-Проверка по полным журналам, а не по выборке:
+Checking by full journals, not by sample:
 
-| Критерий | OFF | ON |
+| Criterion | OFF | ON |
 |---|---:|---:|
-| Полные серии по 30 стрел | 42/42 | 42/42 |
-| Стрелы / определённые исходы | 1260/1260 | 1260/1260 |
-| `arrow hit` в посторонних NPC | 0 | 0 |
+| Full series on 30 arrows | 42/42 | 42/42 |
+| Arrows/certain outcomes | 1260/1260 | 1260/1260 |
+| `arrow hit` strangerly NPC | 0 | 0 |
 | `damage PC_HERO` | 0 | 0 |
 | `dice shot … at PC_HERO` | 0 | 0 |
-| Анимации STUMBLE / WOUNDED / DEAD | 0 | 0 |
-| Ошибки `volley:` | 0 | 0 |
-| Завершение `[bench] done`, код | да, 0 | да, 0 |
-| FPS средний, реальное время | 131,37 | 131,56 |
-| FPS минимальный интервал heartbeat | 105,57 | 108,47 |
-| FPS минимальный интервал ≥ 60 с | 126,17 | 127,35 |
+| Animation STUMBLE / WOUNDED / DEAD | 0 | 0 |
+| Mistakes `volley:` | 0 | 0 |
+| Completion of `[bench] done`, code | yes, 0 | yes, 0 |
+| FPS average, real time | 131,37 | 131,56 |
+| FPS minimum heartbeat | 105,57 | 108,47 |
+| FPS minimum interval ≥ 60 s | 126,17 | 127,35 |
 
-Для FPS использованы все heartbeat: 70 точек OFF за 681,753 с, 72 точки ON за 709,479 с после начала сценария. Средний — разность общего счётчика кадров, делённая на реальное время; минимум — соседние heartbeat (обычно 10 с, последний интервал короче). Минутный минимум — минимальный темп между heartbeat с расстоянием не меньше 60 с. Все интервалы выше 30 кадров/с; минутных провалов нет, оба прогона годны без повторов. Это частота прохождения кадров offscreen, не FPS показа на экране.
+For FPS, all heartbeat: 70 points OFF per 681,753 c 72 points ON per 709,479 s after the start of the script. Average - the difference in the total frame counter divided by real time; minimum - neighbouring heartbeat (usually 10 c, last interval shorter). Minute minimum: minimum rate between heartbeat and distance of at least 60 s. All intervals above 30 frames/s; there are no minute dips, both runs are suitable without repetitions. This is the offscreen frame rate, not the FPS screen display.
 
-#### Позиции
+#### Positions
 
-Для каждой из 84 серий записаны 30 точек `aim zone … hero … target …` и 30 `shot pose`. Герой проверен по `shot pose` в момент реального вылета стрелы; его координаты совпали с записью отпускания кнопки во всех 2520 случаях. Точка прицела и корень мишени взяты из `aim zone`. Расстояния — евклидовы, координаты округлены до 0,01 см. Максимумы по **всей** сетке:
+For each of them 84 series 30 point `aim zone … hero … target …` and 30 `shot pose`. The hero is tested on `shot pose` at the time of the actual departure of the arrow; its coordinates coincided with the release of the button in all 2520 cases. The point of sight and the root of the target are taken from `aim zone`. Distances are Euclidean, coordinates rounded to 0,01 cm. Maximums on the **wholesomely** grid:
 
-| Измерение | Максимум, см | Серия максимума |
+| Measurement | Maximum, cm | Maximum series |
 |---|---:|---|
-| Герой: первый → последний выстрел, OFF | 0,00 | все серии |
-| Герой: первый → последний выстрел, ON | 0,00 | все серии |
-| Герой: отклонение от первого выстрела, OFF и ON | 0,00 | все серии |
-| Герой: первый выстрел OFF ↔ ON | 0,00 | все серии |
-| Герой: последний выстрел OFF ↔ ON | 0,00 | все серии |
-| Первая точка прицела OFF ↔ ON | 1,10 | nov10_head |
-| Корень мишени внутри серии, OFF и ON | 0,00 | все серии |
-| Корень мишени OFF ↔ ON | 0,18 | dexh30_body |
+| Hero: First → Last Shot, OFF | 0,00 | series |
+| Hero: First, Last Shot, On | 0,00 | series |
+| Hero: Deviation from the first shot, OFF and ON | 0,00 | series |
+| Hero: First shot of OFF   ON | 0,00 | series |
+| Hero: The Last Shot Off   ON | 0,00 | series |
+| First point of sight OFF ↔ ON | 1,10 | nov10_head |
+| The root of the target within the series, OFF and ON | 0,00 | series |
+| The root of the target OFF   ON | 0,18 | dexh30_body |
 
-Таким образом, герой проходит пороги 5 см внутри серии и между режимами, первая точка прицела — порог 5 см, мишень — разрешённый предел 5 см. Она не удерживается дополнительно; `aimat` продолжает пересчитывать её точку.
+Thus, the hero passes the thresholds of 5 cm within the series and between modes, the first point of sight is the threshold of 5 cm, the target is the allowed limit of 5 cm. It's not held on further; `aimat` keeps counting her point.
 
-#### Переключение режима
+#### Switching mode
 
-Все 14 пар `need`/`r` из строк `stats` сверены с [stats.csv](stats.csv): совпадают. Новичок имеет одинаковые `need`/`r`, поэтому доказательство — ученик и более сильные строки:
+All 14 pairs `need`/`r` from `stats` strings are matched to [stats.csv](stats.csv): match. The beginner has the same `need`/`r`, so the proof is the learner and stronger strings:
 
-| Строка | need OFF → ON | r OFF → ON |
+| Line | need OFF → ON | r OFF → ON |
 |---|---|---|
 | nov | 10,00 → 10,00 | 1,000 → 1,000 |
 | lrn | 21,00 → 12,50 | 1,429 → 2,400 |
@@ -145,88 +145,88 @@ scripts/bench.sh hero-balance .bench/hero-balance-onoff/on-pin
 | dexl | 39,00 → 27,50 | 1,026 → 1,455 |
 | strh | 90,00 → 70,00 | 1,667 → 2,143 |
 
-В OFF все 1260 стрел выпущены с `draw 1.00`; в ON 180 стрел `dexh` — с `draw 0.80`, остальные 1080 — с `draw 1.00`. У новичка `drawTime` OFF 1,15 с, ON 1,25 с: T1 не переопределяли.
+In OFF, all 1260 arrows are fired from `draw 1.00`; on 180 strap `dexh` c `draw 0.80`others 1080 c `draw 1.00`. In the newcomer `drawTime` OFF 1,15 s, ON 1,25 s: T1 was not overridden.
 
-#### Попадания и темп
+#### Hitting and pace
 
-Зона — **куда целились**; попадание — в любую зону `BAU_904_BAUER`. Темп взят из игрового времени `events.jsonl`: `60000 × 29 / (t_last − t_first)` для каждой серии. Реальное `wall_ms` используется только для FPS. Попаданий/мин = `(попадания/30) × темп`; последний коэффициент ON/OFF сравнивает именно эти величины.
+Zone — **target**; slam-in `BAU_904_BAUER`. The tempo is taken from the game time of `events.jsonl`: `60000 × 29 / (t_last − t_first)` for each series. The real `wall_ms` is used only for the purpose of FPS. Incidents/min = `(попадания/30) × темп`; the last ON/OFF ratio compares these values.
 
-95% интервал разности `Δp = p_ON − p_OFF` посчитан методом [Newcombe (1998)](https://pubmed.ncbi.nlm.nih.gov/9595617/) из двух биномиальных интервалов Wilson (`scripts/bench_report.py::wilson`, без поправки на непрерывность). В таблице он дан в процентных пунктах; «да» означает, что ноль вне интервала. Это оценка шума двух выборок по 30, без повторных годных прогонов и без поправки на 42 сравнения.
+95%  `Δp = p_ON − p_OFF` Difference interval is calculated by [Newcombe (1998)](https://pubmed.ncbi.nlm.nih.gov/9595617/) method from two binomial Wilson (`scripts/bench_report.py::wilson`, without continuity adjustment). In the table, it is given in percentage points; "yes" means that zero is outside the range. This is an estimate of the noise of two samples on 30, without repeated valid runs and without correction for 42 comparison.
 
-| Строка | м | Прицел | OFF, из 30 | Выстр./мин OFF | ON, из 30 | Выстр./мин ON | ON/OFF попаданий | ON/OFF попаданий/мин | 95% Δp, п.п. | Вне шума? |
+| Line | m | Sight | OFF, OF 30 | OFF min | ON, OF 30 | ON ON EXPLAINT | ON/OFF hit | ON/OFF hits/min | 95% Δp, n. | Out of the noise? |
 |---|---:|---|---:|---:|---:|---:|---:|---:|---|---|
-| nov | 10 | body | 30/30 | 18.95 | 30/30 | 18.37 | 1.000 | 0.969 | [-11.4; 11.4] | нет |
-| nov | 10 | head | 13/30 | 18.82 | 21/30 | 18.25 | 1.615 | 1.566 | [1.7; 47.5] | да |
-| nov | 20 | body | 18/30 | 19.00 | 17/30 | 18.41 | 0.944 | 0.915 | [-26.6; 20.5] | нет |
-| nov | 20 | head | 12/30 | 19.03 | 8/30 | 18.45 | 0.667 | 0.646 | [-35.0; 10.2] | нет |
-| nov | 30 | body | 11/30 | 18.95 | 8/30 | 18.37 | 0.727 | 0.705 | [-31.8; 13.1] | нет |
-| nov | 30 | head | 3/30 | 19.13 | 6/30 | 18.54 | 2.000 | 1.938 | [-8.8; 28.5] | нет |
-| lrn | 10 | body | 30/30 | 21.83 | 30/30 | 25.19 | 1.000 | 1.154 | [-11.4; 11.4] | нет |
-| lrn | 10 | head | 18/30 | 21.75 | 14/30 | 25.08 | 0.778 | 0.897 | [-35.9; 11.3] | нет |
-| lrn | 20 | body | 21/30 | 21.58 | 14/30 | 24.87 | 0.667 | 0.768 | [-44.5; 1.5] | нет |
-| lrn | 20 | head | 13/30 | 21.63 | 9/30 | 24.93 | 0.692 | 0.798 | [-35.3; 10.6] | нет |
-| lrn | 30 | body | 11/30 | 21.65 | 15/30 | 24.95 | 1.364 | 1.572 | [-11.2; 35.8] | нет |
-| lrn | 30 | head | 5/30 | 21.70 | 9/30 | 25.02 | 1.800 | 2.076 | [-8.2; 33.5] | нет |
-| mid | 10 | body | 30/30 | 25.65 | 30/30 | 28.05 | 1.000 | 1.093 | [-11.4; 11.4] | нет |
-| mid | 10 | head | 27/30 | 25.82 | 21/30 | 28.25 | 0.778 | 0.851 | [-39.0; 0.5] | нет |
-| mid | 20 | body | 29/30 | 25.63 | 28/30 | 28.02 | 0.966 | 1.056 | [-18.2; 10.8] | нет |
-| mid | 20 | head | 12/30 | 25.71 | 15/30 | 28.12 | 1.250 | 1.367 | [-14.4; 32.8] | нет |
-| mid | 30 | body | 21/30 | 25.94 | 18/30 | 28.42 | 0.857 | 0.939 | [-32.1; 13.6] | нет |
-| mid | 30 | head | 18/30 | 25.66 | 11/30 | 28.08 | 0.611 | 0.669 | [-44.7; 1.8] | нет |
-| mas | 10 | body | 30/30 | 35.34 | 30/30 | 32.79 | 1.000 | 0.928 | [-11.4; 11.4] | нет |
-| mas | 10 | head | 30/30 | 35.18 | 30/30 | 32.63 | 1.000 | 0.927 | [-11.4; 11.4] | нет |
-| mas | 20 | body | 30/30 | 34.75 | 30/30 | 32.26 | 1.000 | 0.928 | [-11.4; 11.4] | нет |
-| mas | 20 | head | 25/30 | 35.27 | 24/30 | 32.71 | 0.960 | 0.890 | [-23.0; 16.6] | нет |
-| mas | 30 | body | 29/30 | 35.68 | 30/30 | 33.06 | 1.034 | 0.958 | [-8.3; 16.7] | нет |
-| mas | 30 | head | 15/30 | 35.56 | 17/30 | 32.95 | 1.133 | 1.050 | [-17.6; 29.9] | нет |
-| dexh | 10 | body | 30/30 | 29.56 | 30/30 | 19.17 | 1.000 | 0.649 | [-11.4; 11.4] | нет |
-| dexh | 10 | head | 27/30 | 29.43 | 25/30 | 19.11 | 0.926 | 0.601 | [-24.8; 11.5] | нет |
-| dexh | 20 | body | 30/30 | 29.13 | 30/30 | 18.99 | 1.000 | 0.652 | [-11.4; 11.4] | нет |
-| dexh | 20 | head | 24/30 | 29.49 | 18/30 | 19.14 | 0.750 | 0.487 | [-40.6; 3.2] | нет |
-| dexh | 30 | body | 28/30 | 29.78 | 24/30 | 19.26 | 0.857 | 0.554 | [-31.3; 4.7] | нет |
-| dexh | 30 | head | 16/30 | 29.69 | 14/30 | 19.23 | 0.875 | 0.567 | [-29.9; 17.6] | нет |
-| dexl | 10 | body | 30/30 | 34.01 | 30/30 | 29.56 | 1.000 | 0.869 | [-11.4; 11.4] | нет |
-| dexl | 10 | head | 30/30 | 33.85 | 30/30 | 29.43 | 1.000 | 0.869 | [-11.4; 11.4] | нет |
-| dexl | 20 | body | 30/30 | 33.44 | 30/30 | 29.13 | 1.000 | 0.871 | [-11.4; 11.4] | нет |
-| dexl | 20 | head | 22/30 | 33.94 | 28/30 | 29.49 | 1.273 | 1.106 | [0.7; 38.4] | да |
-| dexl | 30 | body | 29/30 | 34.30 | 30/30 | 29.78 | 1.034 | 0.898 | [-8.3; 16.7] | нет |
-| dexl | 30 | head | 19/30 | 34.21 | 22/30 | 29.69 | 1.158 | 1.005 | [-13.1; 31.8] | нет |
-| strh | 10 | body | 30/30 | 22.80 | 30/30 | 26.13 | 1.000 | 1.146 | [-11.4; 11.4] | нет |
-| strh | 10 | head | 30/30 | 22.73 | 30/30 | 26.02 | 1.000 | 1.145 | [-11.4; 11.4] | нет |
-| strh | 20 | body | 30/30 | 22.56 | 30/30 | 25.78 | 1.000 | 1.143 | [-11.4; 11.4] | нет |
-| strh | 20 | head | 25/30 | 22.77 | 22/30 | 26.07 | 0.880 | 1.007 | [-30.1; 11.0] | нет |
-| strh | 30 | body | 29/30 | 22.94 | 29/30 | 26.30 | 1.000 | 1.146 | [-13.6; 13.6] | нет |
-| strh | 30 | head | 19/30 | 22.89 | 18/30 | 26.23 | 0.947 | 1.085 | [-26.4; 20.2] | нет |
+| nov | 10 | body | 30/30 | 18.95 | 30/30 | 18.37 | 1.000 | 0.969 | [-11.4; 11.4] | no |
+| nov | 10 | head | 13/30 | 18.82 | 21/30 | 18.25 | 1.615 | 1.566 | [1.7; 47.5] | yes |
+| nov | 20 | body | 18/30 | 19.00 | 17/30 | 18.41 | 0.944 | 0.915 | [-26.6; 20.5] | no |
+| nov | 20 | head | 12/30 | 19.03 | 8/30 | 18.45 | 0.667 | 0.646 | [-35.0; 10.2] | no |
+| nov | 30 | body | 11/30 | 18.95 | 8/30 | 18.37 | 0.727 | 0.705 | [-31.8; 13.1] | no |
+| nov | 30 | head | 3/30 | 19.13 | 6/30 | 18.54 | 2.000 | 1.938 | [-8.8; 28.5] | no |
+| lrn | 10 | body | 30/30 | 21.83 | 30/30 | 25.19 | 1.000 | 1.154 | [-11.4; 11.4] | no |
+| lrn | 10 | head | 18/30 | 21.75 | 14/30 | 25.08 | 0.778 | 0.897 | [-35.9; 11.3] | no |
+| lrn | 20 | body | 21/30 | 21.58 | 14/30 | 24.87 | 0.667 | 0.768 | [-44.5; 1.5] | no |
+| lrn | 20 | head | 13/30 | 21.63 | 9/30 | 24.93 | 0.692 | 0.798 | [-35.3; 10.6] | no |
+| lrn | 30 | body | 11/30 | 21.65 | 15/30 | 24.95 | 1.364 | 1.572 | [-11.2; 35.8] | no |
+| lrn | 30 | head | 5/30 | 21.70 | 9/30 | 25.02 | 1.800 | 2.076 | [-8.2; 33.5] | no |
+| mid | 10 | body | 30/30 | 25.65 | 30/30 | 28.05 | 1.000 | 1.093 | [-11.4; 11.4] | no |
+| mid | 10 | head | 27/30 | 25.82 | 21/30 | 28.25 | 0.778 | 0.851 | [-39.0; 0.5] | no |
+| mid | 20 | body | 29/30 | 25.63 | 28/30 | 28.02 | 0.966 | 1.056 | [-18.2; 10.8] | no |
+| mid | 20 | head | 12/30 | 25.71 | 15/30 | 28.12 | 1.250 | 1.367 | [-14.4; 32.8] | no |
+| mid | 30 | body | 21/30 | 25.94 | 18/30 | 28.42 | 0.857 | 0.939 | [-32.1; 13.6] | no |
+| mid | 30 | head | 18/30 | 25.66 | 11/30 | 28.08 | 0.611 | 0.669 | [-44.7; 1.8] | no |
+| mas | 10 | body | 30/30 | 35.34 | 30/30 | 32.79 | 1.000 | 0.928 | [-11.4; 11.4] | no |
+| mas | 10 | head | 30/30 | 35.18 | 30/30 | 32.63 | 1.000 | 0.927 | [-11.4; 11.4] | no |
+| mas | 20 | body | 30/30 | 34.75 | 30/30 | 32.26 | 1.000 | 0.928 | [-11.4; 11.4] | no |
+| mas | 20 | head | 25/30 | 35.27 | 24/30 | 32.71 | 0.960 | 0.890 | [-23.0; 16.6] | no |
+| mas | 30 | body | 29/30 | 35.68 | 30/30 | 33.06 | 1.034 | 0.958 | [-8.3; 16.7] | no |
+| mas | 30 | head | 15/30 | 35.56 | 17/30 | 32.95 | 1.133 | 1.050 | [-17.6; 29.9] | no |
+| dexh | 10 | body | 30/30 | 29.56 | 30/30 | 19.17 | 1.000 | 0.649 | [-11.4; 11.4] | no |
+| dexh | 10 | head | 27/30 | 29.43 | 25/30 | 19.11 | 0.926 | 0.601 | [-24.8; 11.5] | no |
+| dexh | 20 | body | 30/30 | 29.13 | 30/30 | 18.99 | 1.000 | 0.652 | [-11.4; 11.4] | no |
+| dexh | 20 | head | 24/30 | 29.49 | 18/30 | 19.14 | 0.750 | 0.487 | [-40.6; 3.2] | no |
+| dexh | 30 | body | 28/30 | 29.78 | 24/30 | 19.26 | 0.857 | 0.554 | [-31.3; 4.7] | no |
+| dexh | 30 | head | 16/30 | 29.69 | 14/30 | 19.23 | 0.875 | 0.567 | [-29.9; 17.6] | no |
+| dexl | 10 | body | 30/30 | 34.01 | 30/30 | 29.56 | 1.000 | 0.869 | [-11.4; 11.4] | no |
+| dexl | 10 | head | 30/30 | 33.85 | 30/30 | 29.43 | 1.000 | 0.869 | [-11.4; 11.4] | no |
+| dexl | 20 | body | 30/30 | 33.44 | 30/30 | 29.13 | 1.000 | 0.871 | [-11.4; 11.4] | no |
+| dexl | 20 | head | 22/30 | 33.94 | 28/30 | 29.49 | 1.273 | 1.106 | [0.7; 38.4] | yes |
+| dexl | 30 | body | 29/30 | 34.30 | 30/30 | 29.78 | 1.034 | 0.898 | [-8.3; 16.7] | no |
+| dexl | 30 | head | 19/30 | 34.21 | 22/30 | 29.69 | 1.158 | 1.005 | [-13.1; 31.8] | no |
+| strh | 10 | body | 30/30 | 22.80 | 30/30 | 26.13 | 1.000 | 1.146 | [-11.4; 11.4] | no |
+| strh | 10 | head | 30/30 | 22.73 | 30/30 | 26.02 | 1.000 | 1.145 | [-11.4; 11.4] | no |
+| strh | 20 | body | 30/30 | 22.56 | 30/30 | 25.78 | 1.000 | 1.143 | [-11.4; 11.4] | no |
+| strh | 20 | head | 25/30 | 22.77 | 22/30 | 26.07 | 0.880 | 1.007 | [-30.1; 11.0] | no |
+| strh | 30 | body | 29/30 | 22.94 | 29/30 | 26.30 | 1.000 | 1.146 | [-13.6; 13.6] | no |
+| strh | 30 | head | 19/30 | 22.89 | 18/30 | 26.23 | 0.947 | 1.085 | [-26.4; 20.2] | no |
 
-**Вывод по G2:** 23 из 24 клеток укладываются в оценку биномиального шума. Исключение — `nov10_head`: OFF 13/30, ON 21/30; 95% интервал разности **[+1,7; +47,5] п.п.** Ожидание совпадения G2 в пределах шума нарушено в одной клетке. Ещё один выход за интервал вне G2 — `dexl20_head`, 22 → 28, **[+0,7; +38,4] п.п.**
+**Conclusion G2:** 23  24 cells are included in the evaluation of binomial noise. Exception: `nov10_head`: OFF 13/30, ON 21/30; 95%  **[+1,7; +47,5] p.** Difference Range Expectation of G2 match within noise disturbed in one cell. Another out-of-the-box exit G2 — `dexl20_head`, 22 → 28, **[+0,7; +38,4] p.**
 
-**Вывод по dexh:** 155/180 попаданий OFF и 141/180 ON; однако **ни одна из шести клеток не вышла за 95% интервал**. Ожидаемое отличие точности `dexh` на этих выборках не подтверждено. Наблюдаемый темп ON — около 19 против 29–30 выстр./мин OFF; отношение попаданий/мин — **0,487–0,652**. Числа не подгоняли и годные прогоны ради результата не повторяли.
+**Conclusion dexh:** 155/180 OFF and 141/180 ON hits; however **none of the six cells went beyond the 95% interval**. Expected differences in `dexh` accuracy in these samples are not confirmed. Observed ON rate – about 19 vs. 29–30 ooze/min OFF; hit-min — **0,487–0,652**. The numbers were not adjusted and good runs for the sake of the result were not repeated.
 
-### Отозванная подготовка без очистки
+### Withdrawal of preparation without cleaning
 
-До изоляции полный OFF прервали после 675 стрел: 22 полные серии, две неполные и четыре без выстрелов. Фестер получил стрелу перед мишенью на 18,31 м, подошёл и напал на героя; `lrn20_head` остановилась после двух стрел, следующие четыре серии не начались. В журнале 18 попаданий в посторонних: Фестер — 4, BAU_915_BAEUERIN — 7, BAU_905_BAUER — 7. Ожидающий ON тогда остановили до игры. Этот участок, как и ранние контроли без pin и с 1 кадром/с, **не входит** в таблицу. После разрешения изоляции добавили `clear 20000` и выполнили два новых полных прогона выше.
+Before isolation, full OFF was interrupted after 675 arrows: 22 full series, two incomplete and four without shots. Fester got an arrow before the target at 18,31 m, came and attacked the hero; `lrn20_head` the next four episodes did not begin after two arrows. In 18 magazine hitting outsiders: Fester — 4, BAU_915_BAEUERIN — 7, BAU_905_BAUER — 7. The waiting ON was then stopped before the game. This section, like the early controls without pin and with 1 frame/s, **not entering** in the table. After the isolation was resolved, `clear 20000` was added and two new full runs were performed above.
 
-### Сырые данные и проверки
+### Raw data and checks
 
-Все журналы: `/mnt/shared/gothic-ai/bow-strength-balance/2026-11-11-onoff/`.
+All magazines: `/mnt/shared/gothic-ai/bow-strength-balance/2026-11-11-onoff/`.
 
-- **`off-pin/` — годный полный OFF, 1260 стрел, 204 436 663 байта;**
-- **`on-pin/` — годный полный ON, 1260 стрел, 212 343 562 байта;**
-- `phase/` — пять выстрелов без удержания, покадровая физика, 13 583 237 байт, штатное архивирование gq;
-- `pin-check/` — пять выстрелов с pin, 13 497 646 байт, штатное архивирование gq;
-- `off-pin-interrupted/` — прерванный OFF с pin, 675 стрел, 120 423 751 байт; перенесён на NAS со сверкой `nas_archive.py move`;
-- `off-unheld/` — исходные 91 выстрел без удержания (снос 54,14 / 52,97 / 52,38 см в трёх полных сериях), 28 286 792 байта;
-- `off-still/` — прежние четыре выстрела со still и 1 кадром/с, непригодный контроль, 10 177 983 байта.
+- **`off-pin/` — fitting full OFF, 1260 arrows, 204 436 663 byte;**
+- **`on-pin/` — fitting full ON, 1260 arrows, 212 343 562 byte;**
+- `phase/` — five shots without holding, frame-by-frame physics, 13 583 237 byte, staff archiving gq;
+- `pin-check/` — five shots with pin, 13 497 646 byte, staff archiving gq;
+- `off-pin-interrupted/` — interrupted by OFF with pin, 675 arrows, 120 423 751 byte; moved to NAS with reconciliation `nas_archive.py move`;
+- `off-unheld/` —  91 shot without hold (54,14 / 52,97 / 52,38 cm in three complete series,) 28 286 792 byte;
+- `off-still/` — previous four shots with still and 1 frame/s, unusable control, 10 177 983 byte.
 
-Оба полных архива перенесены штатным `gq --archive` со сверкой SHA-256; внутри — `bench.log`, `game.log`, `events.jsonl`, `metrics.csv`, heartbeat и отчёт раннера.
+Both complete archives moved by `gq --archive` with reconciliation SHA-256; inside – `bench.log`, `game.log`, `events.jsonl`, `metrics.csv`, heartbeat and runner report.
 
-Сборка `scripts/build-engine.sh` на Mac прошла (код 0). `python3 scripts/check.py run`: launcher — 42, scripts — 235 и 212 subtests, content — 2; всё прошло. Изменение игрового движения или модели лука в PR не входит.
+ `scripts/build-engine.sh` assembly on Mac passed (code 0). `python3 scripts/check.py run`: launcher — 42, scripts — 235 and 212 subtests, content — 2; it's gone. Changes in game movement or bow pattern in PR are not included.
 
-## Параметры каждой строки
+## Parameters for each line
 
-Числа тугости, `r`, `drawTime`, `f_s/f_b` взяты из строк `stats`. `drawTime` означает время до ровного предела без рывка; `f выпуска` взято из `arrow shot` (журнал печатает два знака). Все выстрелы каждого билда имеют одинаковое `f` в данном режиме. У `dexh` во включённом режиме ровный предел 0,571, рывок — 0,800; фактическое время рывка больше напечатанного `drawTime` без рывка. В текущих игровых данных `ItRw_Bow_L_01` имеет урон **15**, а `ItRw_Bow_L_03` — **35**; оружие исходных ступеней не заменялось.
+Numbers of stiffness, `r`, `drawTime`, `f_s/f_b` are taken from strings `stats`. `drawTime` it means time to the level limit without a jerk; `f выпуска` it is taken from `arrow shot` (the magazine prints two characters). All shots of each build have the same `f` in this mode.  `dexh` has a flat limit of 0,571 in the enabled mode, a jerk — 0,800; actual time of the snatch greater than the printed `drawTime` without a snatch. In the current game data, `ItRw_Bow_L_01` has damage to **15**, and `ItRw_Bow_L_03` — **35**; the weapons of the initial stages were not replaced.
 
-| Билд, сила/ловкость, урон | Тугость выкл → вкл | r выкл → вкл | drawTime, с, выкл → вкл | f_s/f_b выкл → вкл | f выпуска выкл → вкл |
+| Building, strength/skill, damage | Toughness off | r off | drawTime, c, off | f_s/f_b off | f squash |
 |---|---:|---:|---:|---|---|
 | nov, 10/10, 15 | 10.00 → 10.00 | 1.000 → 1.000 | 1.15 → 1.00 | 1.000/1.000 → 1.000/1.000 | 1.0 → 1.0 |
 | lrn, 30/30, 35 | 21.00 → 12.50 | 1.429 → 2.400 | 0.89 → 0.41 | 1.000/1.000 → 1.000/1.000 | 1.0 → 1.0 |
@@ -237,33 +237,33 @@ scripts/bench.sh hero-balance .bench/hero-balance-onoff/on-pin
 | strh, 150/20, 150 | 90.00 → 70.00 | 1.667 → 2.143 | 0.89 → 0.44 | 1.000/1.000 → 1.000/1.000 | 1.0 → 1.0 |
 
 
-Параметры — из [stats.csv](stats.csv) (прогоны с T1 = 1 с; при 1,25 с времена натяжения в ON ×1,25 до округления, OFF не меняется).
+Parameters are from [stats.csv](stats.csv) (runs from T1 = 1 s; at 1,25 from the tension times of ON × 1,25 to rounding, OFF does not change).
 
-## Перепись NPC: Хоринис, глава 1
+##  NPC Census: Khorinis, chapter 1
 
-Команда `bowstrength on`, затем `archers` сразу после старта новой игры `WORLD=NEWWORLD.ZEN`, до вставки тестовой цели и изменения инвентаря героя. По каждому NPC берётся экипированное дальнобойное оружие, иначе максимальное по урону и стоимости из инвентаря; наличие патронов и требования экипировки для этой переписи владения не отфильтровываются. Герой исключён. Режим — прогноз по пределу натяжения; отказ из-за неподдерживаемой анимации здесь не моделируется. Имена из игрового журнала декодированы из CP1251.
+ `bowstrength on` team, then `archers` immediately after the start of the new `WORLD=NEWWORLD.ZEN` game, before inserting a test target and changing the hero's inventory. For each NPC, equipped long-range weapons are taken, otherwise the maximum damage and cost from the inventory; the availability of ammunition and equipment requirements for this ownership census are not filtered out. Hero excluded. Mode - forecast for the limit of tension; failure due to unsupported animation is not modeled here. The names from the game log are decoded from CP1251.
 
-| Показатель | Количество |
+| Indicator | Number of |
 |---|---:|
-| Всего NPC с основным дальнобойным оружием | 34 |
-| С луком | 29 |
-| С арбалетом | 5 |
+| Total NPC with main long-range weapon | 34 |
+| With onions | 29 |
+| With a crossbow | 5 |
 | r < 1 | 0 |
-| Руками ровно | 34 |
-| Руками рывком | 0 |
-| Кубиком: draw below minimum | 0 |
+| Hands straight | 34 |
+| Hands jerking | 0 |
+| cube: draw below minimum | 0 |
 
-NPC, уходящих на кубик из-за новой шкалы, **нет**. Десять минимальных `r` (при равенстве — сила, затем символ):
+NPC, sliding into the dice due to the new scale, **no**. Ten Minimum `r` (with equality, force, then symbol):
 
-| NPC | Имя | Сила | Ловкость | Оружие | Урон | Тугость | r | f_s/f_b | Режим |
+| NPC | Name | Force | Agility | Weapons | Damage | Toughness | r | f_s/f_b | Mode |
 |---|---|---:|---:|---|---:|---:|---:|---|---|
-| VLK_440_BARTOK | Барток | 125 | 125 | ITRW_BOW_M_03 | 95 | 42.50 | 2.9412 | 1.0000/1.0000 | ровно |
-| MIL_317_RUGA | Руга | 100 | 100 | ITRW_MIL_CROSSBOW | 45 | 30.00 | 3.3333 | 1.0000/1.0000 | ровно |
-| BDT_1022_LEUCHTTURMBANDIT | Бандит | 125 | 125 | ITRW_MIL_CROSSBOW | 45 | 30.00 | 4.1667 | 1.0000/1.0000 | ровно |
-| BDT_1011_BANDIT_M | Бандит | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | ровно |
-| BDT_10301_ADDON_RANGERBANDIT_M | Бандит | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | ровно |
-| BDT_10307_ADDON_RANGERBANDIT_M | Бандит | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | ровно |
-| BDT_10311_ADDON_RANGERBANDIT_M | Бандит | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | ровно |
-| BDT_10314_ADDON_RANGERBANDIT_M | Бандит | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | ровно |
-| SLD_802_BUSTER | Бастер | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | ровно |
-| SLD_810_DAR | Дар | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | ровно |
+| VLK_440_BARTOK | bartok | 125 | 125 | ITRW_BOW_M_03 | 95 | 42.50 | 2.9412 | 1.0000/1.0000 | flatly |
+| MIL_317_RUGA | ruga | 100 | 100 | ITRW_MIL_CROSSBOW | 45 | 30.00 | 3.3333 | 1.0000/1.0000 | flatly |
+| BDT_1022_LEUCHTTURMBANDIT | Bandit | 125 | 125 | ITRW_MIL_CROSSBOW | 45 | 30.00 | 4.1667 | 1.0000/1.0000 | flatly |
+| BDT_1011_BANDIT_M | Bandit | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | flatly |
+| BDT_10301_ADDON_RANGERBANDIT_M | Bandit | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | flatly |
+| BDT_10307_ADDON_RANGERBANDIT_M | Bandit | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | flatly |
+| BDT_10311_ADDON_RANGERBANDIT_M | Bandit | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | flatly |
+| BDT_10314_ADDON_RANGERBANDIT_M | Bandit | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | flatly |
+| SLD_802_BUSTER | buster | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | flatly |
+| SLD_810_DAR | Darling | 50 | 50 | ITRW_SLD_BOW | 30 | 10.00 | 5.0000 | 1.0000/1.0000 | flatly |

@@ -1,62 +1,62 @@
-# Дым из симуляции
+# Smoke from a simulation
 
-Замечание пользователя 16.11.2026 о дыме костра: «дым сейчас от огня выглядит как будто бы устаревшим». Решение: «Да, скачивай, давай сделаем современный дым». Дым делается так же, как пламя: клуб проигрывает кадры симуляции, а не растягивает одну картинку.
+ 16.11.2026 user comment on "fire smoke: Smoke now from fire looks as if outdated". Solution: "Yes, download, let's make modern smoke". Smoke is done in the same way as flames: the club plays simulation footage rather than stretching one picture.
 
-**Состояние на 16.11.2026.** На вопрос «Такой дым годится?» по клипу костра пользователь ответил: «Да, раскатывай». На кадры симуляции переведены дым костра, копоть настенного факела и дым двух хижин порта; атласы вынесены в общую часть `smoke-1`. Всё это включено в рабочий контент игры набором `working-24` по слову пользователя «Да, включай» (16.11.2026); съёмка — набором того же состава `smoke-view-2`. Дым хижин снят парой с прежним и отправлен пользователю.
+**Status on 16.11.2026.** When asked "Is this smoke good?" on the video of the fire, the user replied: "Yes, roll out.". The simulation footage translated smoke of a fire, soot of a wall torch and smoke of two port huts; atlases are presented in the general part `smoke-1`. All this is included in the game’s working content with the `working-24` set by the user’s word "Yes, turn on" (16.11.2026); shooting by a set of the same composition `smoke-view-2`. The smoke of the hut is removed from the same pair and sent to the user.
 
-## Цель
+## Goal
 
-Дым читается струёй, которая клубится, расползается и редеет, а не цепочкой одинаковых шариков. Его освещают солнце, небо и огонь под ним. Один способ на костёр, факел, жаровни и трубы.
+Smoke is read by a stream that swirls, spreads and thins, and not by a chain of identical balls. It is illuminated by the sun, the sky and the fire beneath it. One way to fire, torch, braziers and pipes.
 
-## Эталон
+## Reference
 
-- Дым сухих дров тонкий: у пламени его почти нет, он появляется над кончиками языков.
-- Струя сначала идёт быстро и узко, через метр-полтора замедляется, расширяется и распадается на пряди.
-- Днём против неба он серо-голубой, на свету — светло-серый. Ночью виден только низ, подсвеченный огнём.
+- The smoke of dry wood is thin: the flame has almost no fire, it appears above the tips of tongues.
+- The jet first goes quickly and narrowly, through a meter and a half slows down, expands and breaks down into strands.
+- In the daytime, it is gray-blue against the sky, in the light - light gray. At night, only the lower lights are visible, illuminated by fire.
 
-## Что умеет движок (по коду)
+## What the engine can (do by code)
 
-- **Кадры на частицу** — `flipbook` в `particles.d`: атлас `cols × rows`, каждая частица начинает со своего кадра и смешивает соседние (`particlecontent.h`, `pfx.vert`). Работает и для дыма (`BLEND`), не только для пламени.
-- **Свет** — прямой и рассеянный как у поверхности, плюс свет ближних ламп на частицу (`main.frag`, `mainForward`: `pointLight`).
-- **Мягкое пересечение** с поверхностями — `softParticle()` в `main.frag`. Включено ли оно для дыма, по кадрам не проверено.
-- **Движение** — вихревое поле и торможение (`curl`, `drag`).
-- **Чего нет:** света по форме клуба. Частица освещается целиком одним значением, объём даёт только свет, запечённый в кадры набора (сверху). Тени клуба на самом себе и на земле нет.
+- **Particle frames** — `flipbook`  `particles.d`: Atlas `cols × rows`, each particle starts with its own frame and mixes adjacent ones (`particlecontent.h`, `pfx.vert`). It works for smoke (`BLEND`), not just flames.
+- **Light** — straight and scattered as near the surface, plus the light of the near lamps per particle (`main.frag`, `mainForward`: `pointLight`).
+- **Soft crossing** surfaces - `softParticle()` in `main.frag`. Whether it's on for smoke, not checked by personnel.
+- **Movement** — vortex field and braking (`curl`, `drag`).
+- **What's not:** club-shaped. The particle is illuminated entirely by one value, the volume gives only light baked into the frames of the (set top). The shadow of the club is not on itself or on earth.
 
-## Способ
+## Approach
 
-- **Кадры** — набор Unity Labs (CC0), WispySmoke01, 02, 03 и 03b: атласы 8 × 8 ячеек по 128 px, 64 кадра одного клуба, который поворачивается и расплетается. Архивы — на хранилище, `wall-torch/smoke/unity-labs/`.
-- **Атлас игры** — `scripts/content/fire/smoke_atlas.py`: тот же атлас в DXT5, множители серого и непрозрачности. Для костра взят самый тонкий, WispySmoke03b, непрозрачность × 1,5 (`wall-torch/smoke/ready/wispy03b.dds`); плотный WispySmoke01 собран про запас для труб.
-- **Эффект костра** (`campfire_set.py`): 4 частицы в секунду, жизнь 6 с, размер 45 см → × 4,5, 9 кадров в секунду, старт 1,1 м/с с торможением, вихри. В игре — материал `OWN_SMOKE_WISPY.TGA`.
+- **Footage** —  Unity Labs (CC0), WispySmoke01, 02, 03 and 03b:  8 × 8 atlases of 128 px, 64 frame of one club that turns and untangles. Archives - in storage, `wall-torch/smoke/unity-labs/`.
+- **Atlas of the game** — `scripts/content/fire/smoke_atlas.py`: same atlas in DXT5, gray multipliers and opacity. For the fire taken the thinnest, WispySmoke03b, opacity × 1,5 (`wall-torch/smoke/ready/wispy03b.dds`); dense WispySmoke01 assembled in reserve for pipes.
+- **The fire effect** (`campfire_set.py`): 4 particles per second, life 6 s, size 45 cm → × 4,5, 9 frames per second, start 1,1 m / s with braking, vortices. In the game, material `OWN_SMOKE_WISPY.TGA`.
 
-## Раскатка (16.11.2026)
+## Unrolling (16.11.2026)
 
-Текстура принадлежит одной части набора, а дым общий, поэтому атласы лежат в своей части: `scripts/content/fire/smoke_set.py --set smoke-1` кладёт `OWN_SMOKE_WISPY.TGA` (WispySmoke03b) и `OWN_SMOKE_DENSE.TGA` (WispySmoke01).
+The texture belongs to one part of the set, and the smoke is common, so the atlases lie in their part: `scripts/content/fire/smoke_set.py --set smoke-1` puts `OWN_SMOKE_WISPY.TGA` (WispySmoke03b) and `OWN_SMOKE_DENSE.TGA` (WispySmoke01).
 
-| Что | Атлас | Как сохранён принятый вид |
+| What | atlas | How the accepted species is preserved |
 |---|---|---|
-| Дым костра (`campfire-5`) | тонкий | как в пробе |
-| Копоть факела (`torch-model-12`) | тонкий, 10 кадров/с | прежний спрайт был белым, атлас серый 0,53: цвет 26 → 49, альфа 70 → 87 по средней альфе (0,118 против 0,095) |
-| Дым хижин порта (`motion-7`) | плотный, 6 кадров/с | серый атласа 0,41: цвет 75 → 183; альфа 104 → 55 |
+| Smoke of a fire (`campfire-5`) | thin | sampled |
+| Torch soak (`torch-model-12`) | thin, 10 frames/s | the former sprit was white, atlas gray 0,53: color 26 → 49, alpha 70 → 87 by medium alpha (0,118 against 0,095) |
+| Smoke from the port hut (`motion-7`) | dense, 6 frames/s | gray atlas 0,41: colour 75 → 183; alpha 104 → 55 |
 
-- **Дым хижин** принят пользователем 1.11 как вуаль ([заметка порта](../harbour-motion/README.md)). По средней альфе выходило 70, но на кадрах столб читался темнее принятого: клуб несёт свою светотень. С 55 плотность на кадрах близка к прежней, в дыме видны пряди.
-- **Слой порта** не менялся: `motion-7` несёт слой `motion-5`. `harbour_motion.py layer` без набора земли сдвигает один меш на 34 см, поэтому файл слоя взят из `motion-5`.
-- **Копоть факела** на кадрах храма едва видна и до, и после; отдельной пары нет.
-- **Не затронуты:** дым оригинала `FIRE_SMOKE` у жаровен, в лесу и у огней под лампами (около 120 мест основного мира) — он уйдёт вместе с их огнём.
+- **Smoke hut** adopted by 1.11 user as a veil ([port-note](../harbour-motion/README.md)). On the average alpha came out 70, but on the frames the pole was read darker than accepted: the club carries its chiaroscuro. With 55, the density on the frames is close to the previous, strands are visible in the smoke.
+- **Port layer** it has not changed: `motion-7` carries a layer `motion-5`. `harbour_motion.py layer` without a set of earth shifts one mesh to 34 cm, so the layer file is taken from `motion-5`.
+- **Torch soak** the temple is barely visible before and after; no pairing.
+- **Not affected:** original `FIRE_SMOKE` smoke in the roasters, in the woods and at the lights under the lamps (near 120 places of the main world) - it will go away with their fire.
 
-## Второй круг дыма костра (16.11.2026)
+## Second round of fire smoke (16.11.2026)
 
-Пользователь после включения: «Дым выглядит все еще очень стрёмно». Разбор по ночному кадру: дым светился бледными ватными комками на тёмном небе; клубы шли отдельно, с резкими краями (4 частицы в секунду, альфа 150); между пламенем и дымом был разрыв.
+User after switching on: "Smoke still looks very creepy". Analysis of the night frame: smoke glowed pale cotton balls in the dark sky; the clubs were separated, with sharp edges (4 particles per second, alpha 150); there was a gap between the flame and the smoke.
 
-Правка эффекта костра (`campfire-8`, атлас прежний): серый цвет частицы 128–150 вместо белого (свет костра больше не делает дым бледным), альфа 46 → 0, 11 частиц в секунду размером 70 см → × 3,4, старт внутри верхушки пламени. На кадрах — цельная мягкая струя, ночью тусклая. Клип пары «прежний | новый» отправлен пользователю.
+Fire effect correction (`campfire-8`, atlas former): gray 128–150 instead of white (fire light no longer makes smoke pale) alpha 46 → 0, 11 particle-size 70 cm → × 3,4, start inside the top of the flame. On the footage - a solid soft stream, dull at night. Video of the pair "former | new" sent to the user.
 
-Ответ пользователя по клипу: «Такое ощущение, что сейчас есть два дыма. Одновременно и новый нормальный, и старый хреновый». Второй дым — жаровни в 4 и 6 м от снятого костра: у них оставался дым первого круга (3 белые частицы в секунду, альфа 110), и над костром он читался ватными комками. Дым жаровни переведён на тот же вид в треть размера (`brazier-4`); на кадрах набора `smoke-view-4` комков нет. В игру оба не включены: в рабочем контенте `working-27` дым костров и жаровен прежний. Копоть факела, струйка дыма очагов и дым хижин не менялись.
+The user's response to the "clip: It feels like there are two smokes now. At the same time, the new normal and the old shitty". The second smoke is braziers in 4 and 6 m from the fire: they had smoke of the first circle (3 white particles per second, alpha 110), and above the fire it was read in cotton balls. The smoke of the brazier is converted to the same view in a third of the size (`brazier-4`); there are no lumps on the `smoke-view-4` set frames. Both are not included in the game: in the working content `working-27`, fire smoke and roasted former. The torch digging, the smoke streaming of the hearths and the smoke of the huts did not change.
 
-**Дым оригинала под костром (16.11.2026).** После правки жаровен пользователь обвёл столб комков прямо над костром. Это был `FIRE_SMOKE` оригинала: он оставался под 42 кострами с первого набора ([заметка костра](../campfire/README.md)). Значит, и первый клип «прежний | новый», по которому был получен ответ «Да, раскатывай», показывал новый дым поверх оригинального. В `campfire-9` оригинальный дым убран; на кадрах набора `smoke-view-5` над костром остаётся только новая струя, днём она едва видна. Включено в рабочий контент набором `working-28` по слову пользователя «Да, включай» (17.11.2026) вместе с дымом жаровен.
+**The smoke of the original under the fire (16.11.2026).** After editing the roast, the user circled a column of lumps directly above the fire. It was the `FIRE_SMOKE` of the original: it remained under the 42 bonfire from the first set ([campfire](../campfire/README.md)). So the first clip of the "former | new" that received the answer "Yes, roll" showed new smoke over the original video.  `campfire-9` 's original smoke cleared; in the `smoke-view-5` set frames, only a new jet remains above the fire, during the day it is barely visible. Included in the working content by the `working-28` set by the user's word "Yes, turn on" (17.11.2026) along with the smoke is fried.
 
-## Приёмка
+## Acceptance
 
-По клипу пары «прежний | новый» ночью и днём, глазом пользователя. Смотреть: струя цельная или шариками; не слишком ли плотный низ ночью; цвет днём против неба.
+The video of the couple "former | new" at night and day, by the eye of the user. See: the whole stream or balls; is it too dense at night; day-light.
 
-## Дальше
+## Next steps
 
-- Свет по форме клуба (карты света с шести сторон) — правка движка, отдельный шаг, если плоский свет будет заметен.
+- Light in the shape of the club (light maps from six sides) - engine editing, a separate step if the flat light will be noticeable.

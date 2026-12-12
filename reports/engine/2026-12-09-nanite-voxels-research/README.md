@@ -1,136 +1,136 @@
-# Исследование и архитектура Nanite Voxels для деревьев (`.clod` v5)
+#  Nanite Voxels Research and Architecture for Trees (`.clod` v5)
 
-Дата: 2026-12-09 · Решение пользователя: **Вариант A — Nanite Voxels** · Связанные документы: [план Фазы 7](../../../docs/render-opt-phase7-plan.md), [кластерный рендер деревьев](../../../docs/trees-nanite-plan.md), [этап 2 непрозрачной ели](../2026-11-16-modern-trees/tree-nanite-step2.md), [отчёт Фазы 7.1](../2026-12-08-nanite-phase7/README.md).
+Date: 2026-12-09 · User solution: **Option A — Nanite Voxels** · Related documents: [phase plan 7](../../../docs/render-opt-phase7-plan.md), [tree-cluster](../../../docs/trees-nanite-plan.md), [ 2 step of opaque spruce](../2026-11-16-modern-trees/tree-nanite-step2.md), [phase report 7.1](../2026-12-08-nanite-phase7/README.md).
 
-## 1. Цель и постановка задачи
+## 1. Purpose and objective setting
 
-Текущие деревья в `perf-trees.bench` (`1 024` ели, `2560×1440` RTX 3080, Vulkan `RT+GI+VSM`, базовая линия после этапа 7.1 — `9b0ed5669`) страдают от двух системных проблем одновременно:
+Current trees in `perf-trees.bench` (`1 024` ate `2560×1440` RTX 3080, Vulkan `RT+GI+VSM`, the baseline after the 7.1 — `9b0ed5669`) stage suffers from two system problems at the same time:
 
-1. **Цена рендера (`12,4–17,1 мс` GPU P50):**
-   - `VisBuffer-HW-AlphaTest` занимает **`2,49–4,98 мс`** (`20–29 %` всего кадра) из-за **`41,6 %` прозрачных текселей** на карточках хвои, 15–30 слоёв перекрытия и отключённого аппаратного Early-Z. Эксперимент 7.1a доказал, что сортировка Front-to-Back поверх карточек даёт обратный эффект (`+3,5…+4,1 %`).
-   - `GI-Trace` (`0,92 мс`) + `GI-Lighting` (`1,24–1,37 мс`) тратят **`~2,29 мс`** на трассировку `45 167` карточечных треугольников с `any-hit` альфа-тестом.
-   - `VSM-rendering` тратит **`1,12–1,37 мс`** на многократную подачу и альфа-тест карточек в страницы теней.
-2. **Визуальный потолок и тупик чисто треугольного LOD:**
-   - Плоские `AlphaTest`-карточки дают бумажные края, мерцание альфы и плоское освещение без объёма кроны.
-   - В опыте `tree-nanite-step2.md` 100 % непрозрачные 3D-иглы (`480 289` треуг. на ель) дали живой ближний объём, но классическое упрощение рёбрами (edge collapse) упёрлось в потолок **`249 926` треугольников** (`−47,96 %` на 50 px) из-за разъединённых побегов и общих границ срезов.
+1. **The price of the render (`12,4–17,1 мс` GPU P50):**
+   - `VisBuffer-HW-AlphaTest` takes **`2,49–4,98 мс`** (`20–29 %` of the entire frame) due to **`41,6 %` clear-text** on needle cards, 15–30 layers overlap and disengaged hardware Early-Z. Experiment 7.1a proved that sorting Front-to-Back the back-up effect on the cards (`+3,5…+4,1 %`).
+   - `GI-Trace` (`0,92 мс`) + `GI-Lighting` (`1,24–1,37 мс`)  **`~2,29 мс`** is spent on `45 167` traceability of card triangles with `any-hit` alpha test.
+   - `VSM-rendering` spends **`1,12–1,37 мс`** on multiple submissions and alpha tests of cards to shadow pages.
+2. **Visual ceiling and dead end of pure triangular LOD:**
+   - Flat `AlphaTest` cards give paper edges, alpha flickering and flat lighting without crown volume.
+   - In the `tree-nanite-step2.md` 100 experiment, opaque 3D needles (`480 289` triug. per spruce) gave a live near volume but the classic rib simplification (edge collapse) hit the **`249 926` triangle** (`−47,96 %` on 50 px) due to disconnected shoots and shared cut boundaries.
 
-**Цель программы Nanite Voxels:** построить сквозную трёхступенчатую архитектуру растительности без единого `AlphaTest`-треугольника:
+**Purpose of the programme Nanite Voxels:** build a three-stage vegetation architecture without a single `AlphaTest` triangle:
 
-- **Ближний план (`0–25 м`, проекция вокселя `> 1,2 px`):** 100 % непрозрачные 3D-иглы/листья в стандартном треугольном кластерном DAG (полный Early-Z, микро-тени, **Crown Normal Transfer** + запечённый внутрикронный AO).
-- **Средний план (`25–150 м`, проекция вокселя `≤ 1,2 px`):** **Nanite Voxel Bricks (`4×4×4`, 64-битная маска)** внутри общего формата `.clod` v5, `ClusterPagePool`, 2-Pass Hi-Z `VisBuffer`, костяного ветра (`tree_pose.comp`) и `VsmCache`.
-- **Дальний план (`> 150 м`):** существующий октаэдральный импостор D6.6 (`6,97 мс` на `1 024` дерева).
-
----
-
-## 2. Отраслевой эталон (UE 5.6/5.7 Nanite Foliage / The Witcher 4) и ловушки
-
-По материалам Epic Games / CD Projekt Red (*Unreal Fest 2025 / SIGGRAPH 2025: Nanite Foliage*, *The Witcher 4 Tech Demo*, UE 5.6–5.7):
-
-### Эталонные числа и принципы
-
-| Параметр | Отраслевой эталон (UE 5.6/5.7 Nanite Foliage) | Адаптация для OpenGothic (`.clod` v5) |
-|---|---|---|
-| Базовая ячейка | Кирпич **`4×4×4`** вокселей с **`uint64` битовой маской** (`64` бита = `8 Б`) | Точно **`4×4×4`**, `uvec2 occMask` (`64` бита = `8 Б`) |
-| Гранулярность кластера | Кластер объединяет множество `4×4×4` кирпичей (единая BVH/страничная единица) | **До `64` кирпичей на кластер** (`≤ 4 096` вокселей/кластер) — идеально ложится в 6-битный `primId (0..63)` нашего `VisBuffer` |
-| Порог перехода Треугольники → Воксели | Когда размер вокселя проецируется в **`~1–1,5 px`** экрана | Общая метрика `Group::errorCm` / `pagedProjectError <= lodPx` (`voxelSize ≈ 4 см` → переход `~22–26 м` при `1440p`) |
-| Сохранение силуэта | Офлайн-агрегация покрытия (Shape Preservation / Coverage) без истончения и раздувания | 3-осевая проекционная оценка покрытия + Beer-Lambert свёртка `V0→V1→V2→V3` + контроль просвета кроны (`≤ 1,0 п.п.`) |
-| Растеризация | Программный compute-растеризатор в `VisBuffer` с ранним отсевом по глубине (Front-to-Back / Hi-Z) | Compute `vis_voxel_raster.comp` (Vulkan `64-bit atomicMax` + Metal 2-pass `32-bit`) с 2-Pass Hi-Z и 10-шаговым 3D DDA в регистрах |
-| Ветер | Костяная иерархия (Nanite Foliage Skeleton / Assembly bones) вместо хрупкого WPO | Штатный костяной риг `ClusterPages::TreeBone` + `tree_pose.comp` (`1` матрица `TreePose` на кирпич) |
-
-### Шесть известных ловушек UE 5.6/5.7 и защита от них с первого дня
-
-1. **Смешивание коры и листвы в одном воксельном кластере** → «мыльные» пятна зелёного на стволе и коричневого на иглах.
-   - *Защита:* жёсткая изоляция по `material` (`Triangle::locked` / флаг `materialIsFoliage`). Ствол и скелетные ветви (`6 422` треуг. у ели) остаются обычными непрозрачными треугольными кластерами на всех дистанциях до импостора; вокселизируются **только материалы листвы/хвои**.
-2. **«Кубическое» освещение и скачок яркости/блика на стыке `3D-иглы ↔ Воксели`.**
-   - *Защита:* **никогда не использовать грань куба** в качестве нормали освещения. Каждый занятый воксель хранит **взвешенную по площади нормаль исходных игл** (уже с **Crown Normal Transfer**), **линейное альбедо** (допуск сдвига тона `≤ 0,5 %`), **Crown Openness (`AO`)** в конвенции [`crown_light.glsl`](../../../OpenGothic/shader/lighting/crown_light.glsl) (`CrownShadeFloor = 0,25`) и **дисперсию нормалей (Toksvig)**, добавляемую в `roughness` кирпича, чтобы дальние воксели не мерцали спекулярно.
-3. **«Облысение» (дыры) или «раздувание» (ватные комья) при вокселизации тонких игл.**
-   - *Защита:* вместо точечного сэмплинга (теряет 80 % игл) или слепой дилатации (раздувает на 16–32 см) считаем **непрерывное 3-осевое покрытие `cov ∈ [0, 1]`** для каждого вокселя. При свёртке `2×2×2 → 1` объединяем покрытие по оптическому закону пропускания $c_{\text{parent}} = 1 - \prod (1 - c_{\text{child}})$ вдоль осей и бинаризуем `4×4×4` кирпич с сохранением суммарного проекционного покрытия (просвет в допуске `≤ 1,0 п.п.`, методика из [`tree-nanite-step2.md`](../2026-11-16-modern-trees/tree-nanite-step2.md)).
-4. **Разрыв между ветром кроны и ветками / ложный отсев по границам.**
-   - *Защита:* OpenGothic уже имеет костяной ветер (`274` кости у ели, `tree_pose.comp`) и офлайн-раздувание сфер `offlineWindBounds` (`computeTreeWindTravel`). Каждый `4×4×4` кирпич привязывается к доминирующей кости `boneId` (`12 бит`) и поворачивается/смещается целиком одной матрицей `TreePose` — нулевой разрыв с ветками, точные `motionVectors` через `meta.y` (прошлый кадр) и строгая консервативность границ Hi-Z и VSM.
-5. **Деградация VSM-теней на воксельной листве** (ключевая жалоба на UE 5.7).
-   - *Защита:* в OpenGothic `vsm.pageData` — аппаратный Z-буфер (`D16/D32F`, [`renderer_vsm.cpp:131`](../../../OpenGothic/common/graphics/renderer_vsm.cpp#L131)). Воксельные кластеры в `-DVSM` направляются в выделенную очередь `vsmVoxelClusters[]` (по готовому шаблону `vsmDispClusters[]`) с **`2×` более грубым порогом `lodPx` на `mip >= 2`** и рисуются аппаратным пайплайном `vsm_voxel_raster.{mesh,vert,frag}`: для кирпичей `≤ 2×2` текселя VSM выводится плотная глубина без DDA (`0` выборок текстур, чистый Early-Z), а 10-шаговый DDA включается только на крупных ближних кирпичах `mip 0`. Полностью сохраняется `VsmCache` (`mip >= 2` статика).
-6. **Плохие или дорогие RT-тени / GI-лучи на вокселях и карточках.**
-   - *Защита:* [`ClusterPagePool::decodeRootProxyGraph`](../../../OpenGothic/common/graphics/clusterpagepool.cpp#L117) строит RT Proxy-BLAS из корневых страниц `.clod`. Для воксельных корневых кластеров он детерминированно генерирует **100 % непрозрачную greedy-meshed оболочку (`~400–600` треуг. на крону + ствол)** без единого `any-hit` альфа-теста. Это автоматически закрывает цель **7.2b** (`GI-Trace` + `GI-Lighting`).
+- **Near-range plan (`0–25 м`, projection of voxel `> 1,2 px`):** 100 % opaque 3D needles/leaves in standard triangular cluster DAG (full Early-Z, micro shadows, **Crown Normal Transfer** + baked intracrown AO).
+- **Average plan (`25–150 м`, projection of voxel `≤ 1,2 px`):** **Nanite Voxel Bricks (`4×4×4`, 64-batter-mask)** within the general format `.clod` v5, `ClusterPagePool`, 2-Pass Hi-Z `VisBuffer`, bone wind bone wind (`tree_pose.comp`) and `VsmCache`.
+- **Long-range plan (`> 150 м`):** existing octahedral imposto D6.6 (`6,97 мс` on the `1 024` tree).
 
 ---
 
-## 3. Аудит возможностей и пробелов OpenGothic
+## 2. Industry benchmark (UE 5.6/5.7 Nanite Foliage /The Witcher 4) and the traps
 
-Анализ кодовой базы (`origin/main`, `d52c5d211`) показал, что ядро Nanite в OpenGothic **структурно готово** к Nanite Voxels — без переделки буферов видимости, BVH и стриминга страниц:
+Materials Epic Games / CD Projekt Red (*Unreal Fest 2025 / SIGGRAPH 2025: Nanite Foliage*, *The Witcher 4 Tech Demo*, UE 5.6–5.7):
 
-### Что уже есть и переиспользуется без смены контрактов
+### Reference numbers and principles
 
-| Подсистема | Файлы | Готовность к Nanite Voxels |
+| Parameter | Industry benchmark (UE 5.6/5.7 Nanite Foliage) | Adaptation for OpenGothic (`.clod` v5) |
 |---|---|---|
-| **Свободный флаг кластера** | [`clusterpages.h:22-24`](../../../OpenGothic/common/graphics/mesh/clusterpages.h#L22-L24), [`cluster_page_decode.glsl:16-18`](../../../OpenGothic/shader/materials/cluster_page_decode.glsl#L16-L18) | В 4-битном `clusterFlags` (`colorBitsAndStride[31:28]`) заняты биты `1`, `2`, `4`. **Бит `3` (`ClusterFlagVoxel = 8u`) свободен!** |
-| **64-бит Vulkan и 32-бит Metal `VisBuffer`** | [`vis_sw_raster.comp`](../../../OpenGothic/shader/materials/vis_sw_raster.comp), [`vis_resolve.frag:350-440`](../../../OpenGothic/shader/materials/vis_resolve.frag#L350-L440) | `visId = ((visClusterIdx + 1) << 7) \| (bit6 << 6) \| (primId & 0x3F)`. 6-битный `primId (0..63)` адресует **`brickIdx (0..63)`** напрямую при **`+0 Б` на пиксель** и **0 изменениях форматов** `visBuf64` / `visDepth32` / `visSwId32` / `visIdTex`! |
-| **64 KiB страницы, 4-арный BVH и LRU** | [`clusterpages.h`](../../../OpenGothic/common/graphics/mesh/clusterpages.h), [`cluster_bvh_eval.comp`](../../../OpenGothic/shader/materials/cluster_bvh_eval.comp), [`cluster_page_cull.comp`](../../../OpenGothic/shader/materials/cluster_page_cull.comp) | `InPageCluster` фиксирован на 64 Б (1 кэш-линия). `ClusterBVH`, префиксный LRU, 2-Pass Hi-Z (`vis_hiz_retest.comp`) и `selectCutBvh` работают строго по `bounds` и `InPageGroup::errorCm` и не зависят от типа примитива внутри кластера. |
-| **Костяной ветер и `motionVectors`** | [`tree_pose.comp`](../../../OpenGothic/shader/materials/tree_pose.comp), [`vis_tree_deform.glsl`](../../../OpenGothic/shader/materials/vis_tree_deform.glsl) | `treePoseMeta[rigIdx]` хранит указатели на палитры `TreePose` текущего (`meta.x`) и прошлого (`meta.y`) кадров. |
-| **Корзина `VIS_RESOLVE_FOLIAGE` и свет кроны** | [`vis_tile_classify.comp:134-138`](../../../OpenGothic/shader/materials/vis_tile_classify.comp#L134-L138), [`vis_resolve.frag:878-897`](../../../OpenGothic/shader/materials/vis_resolve.frag#L878-L897), [`crown_light.glsl`](../../../OpenGothic/shader/lighting/crown_light.glsl) | Bin 3 уже маршрутизирует все объекты с `rigPoseRef != 0` / `BK_FOLIAGE` / `BK_CROWN` и выставляет `GBufFoliageBit`, `GBufCrownBit`, `outOrm.{b,a}`. |
-| **Очередь VSM-спецгеометрии** | [`clusterpagepool.cpp:856-872`](../../../OpenGothic/common/graphics/clusterpagepool.cpp#L856-L872), [`renderer_vsm.cpp:480-520`](../../../OpenGothic/common/graphics/renderer_vsm.cpp#L480-L520), [`vsm_disp_raster.vert`](../../../OpenGothic/shader/virtual_shadow/vsm_disp_raster.vert) | Готовый паттерн отдельной очереди `vsmDispClusters[]` + `vsmDispInd[]` + `vsm_page_prepare.comp` + графический Z-проход для Vulkan и Metal (`MS=1/0`). |
-| **Генератор непрозрачной ели и костяного рига** | [`scripts/content/mesh3d/blender/fir_nanite.py`](../../../scripts/content/mesh3d/blender/fir_nanite.py), [`scripts/convert/convert.cpp:1414`](../../../scripts/convert/convert.cpp#L1414) | Уже умеет собирать 480k непрозрачную ель с 274-костным ригом и паковать её через `content-convert cook-tree-clod`. |
+| Base cell | Brick **`4×4×4`** voxels with **`uint64` bat-mask** (`64` bit = `8 Б`) | Exactly **`4×4×4`**, `uvec2 occMask` (`64` bit = `8 Б`) |
+| Granularity of the cluster | The cluster combines many `4×4×4` bricks (a single BVH/page unit) | **Up to `64` bricks per cluster** (`≤ 4 096` voxels/clusters –) fits perfectly into our 6-bit `primId (0..63)`  `VisBuffer` |
+| The threshold of the transition Triangles → Voxels | When the voxel size is projected into the **`~1–1,5 px`** screen | General metric `Group::errorCm` / `pagedProjectError <= lodPx` (`voxelSize ≈ 4 см` = `~22–26 м` transition `1440p`) |
+| Preservation of silhouette | Offline coating aggregation (Shape Preservation / Coverage) without thinning and bloating | 3-axial projection assessment of the coating + Beer-Lambert of the `V0→V1→V2→V3` convolution + control of the crown lumen (`≤ 1,0 п.п.`) |
+| Rasterization |  compute-program rasterizer in `VisBuffer` with early screening in depth (Front-to-Back / Hi-Z) | Compute `vis_voxel_raster.comp` (Vulkan `64-bit atomicMax` + Metal 2-pass `32-bit`) with 2-Pass Hi-Z and 10-step-by-step 3D DDA in registers |
+| Wind | Bone hierarchy (Nanite Foliage Skeleton / Assembly bones) instead of fragile WPO |  `ClusterPages::TreeBone` + `tree_pose.comp` (`1` matrix `TreePose` per brick) |
 
-### Конкретные пробелы (что нужно реализовать)
+### Six known UE 5.6/5.7 traps and protection from day one
 
-1. **Офлайн-построитель воксельных уровней DAG (`ClusterLod` + `ClusterPages` + `MeshClusterLod` v5):**
-   - `ClusterLod::buildFoliage` останавливает упрощение на `~250k` треуг. Нужна вторая фаза: продолжение DAG от терминальных треугольных групп листвы к 4-уровневой пирамиде воксельных кластеров (`V0 → V1 → V2 → V3`), упаковка `ClusterFlagVoxel` в 64 KiB страницы и сериализация `.clod` **v5** (с обратной совместимостью чтения `v2/v3/v4`).
-2. **Маршрутизация `ClusterFlagVoxel` в `VisBuffer` и `VSM`:**
-   - В `cluster_bvh_eval.comp`, `cluster_page_cull.comp` и `vis_hiz_retest.comp` добавить проверку `(cFlags & CLUSTER_FLAG_VOXEL) != 0u` и выделенный срез очереди `VisBuffer-Voxel` (в `visIndexLists[]` + `visDrawIndirect[]`), а в `-DVSM` — очередь `vsmVoxelClusters[]` / `vsmVoxelInd[]`.
-3. **Compute-растеризатор `vis_voxel_raster.comp` (Vulkan 64-бит + Metal 2-pass 32-бит):**
-   - Новый шейдер с `VISBUF_64`, `VISBUF_32_DEPTH`, `VISBUF_32_ID` (полный паритет с `vis_sw_raster.comp`).
-4. **Воксельная ветка в `vis_resolve.frag` (внутри `VIS_RESOLVE_FOLIAGE` / `VIS_RESOLVE_HEAVY` / fallback):**
-   - Ранний `if ((cFlags & CLUSTER_FLAG_VOXEL) != 0u)` до `pagedProcessPrimitive`: восстановление `(x, y, z)` внутри `brickIdx` по лучу камеры + глубине, декодирование per-voxel атрибутов через `bitCount`, запись `outDiffuse`, `outNormal`, `outOrm` (с Toksvig-roughness, `crownShade`, `foliageTranslucency`) и `outMotion` (через `meta.y`).
-5. **VSM-растеризатор `vsm_voxel_raster.{mesh,vert,frag}` и greedy-meshed RT Proxy-BLAS в `decodeRootProxyGraph`.**
-6. **Визуальный апгрейд исходной 3D-ели (V4):** добавление **Crown Normal Transfer**, запечённого глубинного `COLOR_0.a` (crown openness), вариативности цвета хвои и сухих нижних веток в генератор ели, чтобы и ближний 3D-план, и воксельный средний план выглядели на современном AAA-уровне.
+1. **Mixing bark and foliage in one voxel cluster** → "soapy" patches of green on the trunk and brown on the needles.
+   - *Protection:* strong `material` (`Triangle::locked` /flag `materialIsFoliage`). The stem and skeletal branches (`6 422` triug. in spruce) remain common opaque triangular clusters at all distances to the impostor; oxelize **foliage/needle-only**.
+2. **"Cubic" lighting and brightness/glare jump at the junction `3D-иглы ↔ Воксели`.**
+   - *Protection:* **never use the cube face** in quality lighting-standard. Each occupied voxel stores **square-weighted** (already with **Crown Normal Transfer**), **linear** (tone shift tolerance `≤ 0,5 %`), **Crown Openness (`AO`)** in the [`crown_light.glsl`](../../../OpenGothic/shader/lighting/crown_light.glsl) (`CrownShadeFloor = 0,25`) convention and **normalization (Toksvig)** added to the `roughness` bricks to prevent far voxels from flickering speculatively.
+3. **"Baldness" (holes) or "blowning" (cotton comas) when voxelizing thin needles.**
+   - *Protection:* instead of spot sampling (loss 80 % of needles) or blind dilatation (inflates to 16–32 cm), we consider **continuous 3 axial coating `cov ∈ [0, 1]`** for each voxel. When convolution `2×2×2 → 1` combine coating according to the optical law pass-through $c_{\text{parent}} = 1 - \prod (1 - c_{\text{child}})$ along-axis and binarize `4×4×4` brick with preservation total projection coating (light in the tolerance `≤ 1,0 п.п.`, the technique from [`tree-nanite-step2.md`](../2026-11-16-modern-trees/tree-nanite-step2.md)).
+4. **The gap between the crown wind and the branches / false screening at the borders.**
+   - *Protection:* OpenGothic already has bone wind (`274` bones in spruce, `tree_pose.comp`) and offline-bloating spheres `offlineWindBounds` (`computeTreeWindTravel`). Each `4×4×4` brick is attached to the dominant `boneId` (`12 бит`) bone and rotated/shifted entirely by a single matrix `TreePose` – zero gap with branches, accurate `motionVectors` via `meta.y` (past frame) and strict conservatism of Hi-Z boundaries and VSM.
+5. **Degradation of VSM shadows on voxel foliage** (keynote UE 5.7).
+   - *Protection:*  OpenGothic `vsm.pageData` – hardware Z buffer (`D16/D32F`, [`renderer_vsm.cpp:131`](../../../OpenGothic/common/graphics/renderer_vsm.cpp#L131)). Voxel clusters in `-DVSM` are sent to the dedicated `vsmVoxelClusters[]` queue (on the finished `vsmDispClusters[]` template) with **`2×` the more severe `lodPx` threshold on the `mip >= 2`** and are drawn by the hardware piplin `vsm_voxel_raster.{mesh,vert,frag}`: for `≤ 2×2` bricks of VSM texel, a dense depth without DDA (`0` texture samples is output pure Early-Z), and 10-step DDA is only enabled on large nearby bricks `mip 0`.  `VsmCache` (`mip >= 2` static is fully maintained).
+6. **Bad or expensive RT shadows / GI rays on voxels and cards.**
+   - *Protection:* [`ClusterPagePool::decodeRootProxyGraph`](../../../OpenGothic/common/graphics/clusterpagepool.cpp#L117) building RT Proxy-BLAS from root pages `.clod`. For voxel root clusters, it deterministically generates **100 % opaque greedy-meshed shell (`~400–600` triug. per crown + trunk)** without a single `any-hit` alpha test. This automatically closes the target **7.2b** (`GI-Trace` + `GI-Lighting`).
 
 ---
 
-## 4. Техническая спецификация `.clod` v5 и GPU-конвейера
+## 3. Audit of opportunities and gaps OpenGothic
 
-### 4.1. Версия формата `.clod` v5 и заголовок `InPageCluster` (64 байта)
+Analysis of the codebase (`origin/main`, `d52c5d211`) showed that that the Nanite core in OpenGothic **structurally** to Nanite Voxels is without altering the visibility buffers BVH and page streaming:
 
-- В [`OpenGothic/common/meshclusterlod.h`](../../../OpenGothic/common/meshclusterlod.h) добавляется `constexpr uint32_t VoxelVersion = 5u;` (чтение `v2/v3/v4` сохраняется без изменений; ассеты без воксельных кластеров могут оставаться `v4`, с вокселями пишутся как `v5`).
-- В `ClusterPages`:
-  - `constexpr uint32_t PageFlagVoxels    = 8u;` (в `PageHeader::flags` / `InPageHeader::flags`).
-  - `constexpr uint32_t ClusterFlagVoxel  = 8u;` (бит 3 в `InPageCluster::colorBitsAndStride[31:28]`).
-- **`InPageCluster` сохраняет ровно 64 байта (`static_assert(sizeof(InPageCluster) == 64)`).** Когда `(clusterFlags() & ClusterFlagVoxel) != 0u`, поля интерпретируются так:
+### What is already available and reused without changing contracts
 
-| Слова (`clWord + N`) | Поле `InPageCluster` | Смысл для воксельного кластера (`ClusterFlagVoxel = 8u`) |
+| Subsystem | Files | Ready for Nanite Voxels |
 |---|---|---|
-| `0..3` | `bounds` (`vec4`) | Консервативная сфера видимости в локальных координатах (уже с учётом `offlineWindBounds`!) |
-| `4..6` | `qOrigin[3]` (`ivec3`) | Начало локальной сетки кластера в квантах `positionStep` (см) |
+| **Free flag of the cluster** | [`clusterpages.h:22-24`](../../../OpenGothic/common/graphics/mesh/clusterpages.h#L22-L24), [`cluster_page_decode.glsl:16-18`](../../../OpenGothic/shader/materials/cluster_page_decode.glsl#L16-L18) |  4-bit `clusterFlags` (`colorBitsAndStride[31:28]`) has bits occupied `1`, `2`, `4`. ** `3` (`ClusterFlagVoxel = 8u`) bit free!** |
+| **64- Vulkan bit and 32 bit Metal `VisBuffer`** | [`vis_sw_raster.comp`](../../../OpenGothic/shader/materials/vis_sw_raster.comp), [`vis_resolve.frag:350-440`](../../../OpenGothic/shader/materials/vis_resolve.frag#L350-L440) | `visId = ((visClusterIdx + 1) << 7) \| (bit6 << 6) \| (primId & 0x3F)`. 6- `primId (0..63)` addresses **`brickIdx (0..63)`** directly in **`+0 Б` pixel-wise** and **0 format-shift** `visBuf64` / `visDepth32` / `visSwId32` / `visIdTex`! |
+| **64 KiB  4-Ar BVH pages and LRU** | [`clusterpages.h`](../../../OpenGothic/common/graphics/mesh/clusterpages.h), [`cluster_bvh_eval.comp`](../../../OpenGothic/shader/materials/cluster_bvh_eval.comp), [`cluster_page_cull.comp`](../../../OpenGothic/shader/materials/cluster_page_cull.comp) | `InPageCluster` fixed to 64 B (1 cache line). `ClusterBVH`, prefixed LRU, 2-Pass Hi-Z (`vis_hiz_retest.comp`) and `selectCutBvh` work strictly `bounds` and `InPageGroup::errorCm` are independent of the type of primitive within the cluster. |
+| **Bone wind and `motionVectors`** | [`tree_pose.comp`](../../../OpenGothic/shader/materials/tree_pose.comp), [`vis_tree_deform.glsl`](../../../OpenGothic/shader/materials/vis_tree_deform.glsl) | `treePoseMeta[rigIdx]` stores pointers to the `TreePose` palettes of current (`meta.x`) and past (`meta.y`) frames. |
+| ** `VIS_RESOLVE_FOLIAGE` basket and crown light** | [`vis_tile_classify.comp:134-138`](../../../OpenGothic/shader/materials/vis_tile_classify.comp#L134-L138), [`vis_resolve.frag:878-897`](../../../OpenGothic/shader/materials/vis_resolve.frag#L878-L897), [`crown_light.glsl`](../../../OpenGothic/shader/lighting/crown_light.glsl) | Bin 3 already routing all objects with `rigPoseRef != 0` / `BK_FOLIAGE` / `BK_CROWN` and displays `GBufFoliageBit`, `GBufCrownBit`, `outOrm.{b,a}`. |
+| ** VSM-Special Geometry queue** | [`clusterpagepool.cpp:856-872`](../../../OpenGothic/common/graphics/clusterpagepool.cpp#L856-L872), [`renderer_vsm.cpp:480-520`](../../../OpenGothic/common/graphics/renderer_vsm.cpp#L480-L520), [`vsm_disp_raster.vert`](../../../OpenGothic/shader/virtual_shadow/vsm_disp_raster.vert) | Ready-made `vsmDispClusters[]` + `vsmDispInd[]` + `vsm_page_prepare.comp` + Z graphics pass for Vulkan and Metal (`MS=1/0`). |
+| **Generator of opaque spruce and bone rig** | [`scripts/content/mesh3d/blender/fir_nanite.py`](../../../scripts/content/mesh3d/blender/fir_nanite.py), [`scripts/convert/convert.cpp:1414`](../../../scripts/convert/convert.cpp#L1414) | He can collect 480k squirrel 274- with bone rig and pack it through `content-convert cook-tree-clod`. |
+
+### Specific gaps what (needs to be implemented)
+
+1. **Offline builder of voxel levels DAG (`ClusterLod` + `ClusterPages` + `MeshClusterLod` v5):**
+   - `ClusterLod::buildFoliage` stops simplification on the `~250k` triug. The second phase is needed: the continuation of DAG from the terminal triangular groups of foliage to the 4-level pyramid of voxel clusters (`V0 → V1 → V2 → V3`),  `ClusterFlagVoxel` packaging in 64 KiB pages and `.clod` **v5** (serialization backward read compatibility `v2/v3/v4`).
+2. **Routing `ClusterFlagVoxel` to `VisBuffer` and `VSM`:**
+   - In `cluster_bvh_eval.comp`, `cluster_page_cull.comp` and `vis_hiz_retest.comp` add `(cFlags & CLUSTER_FLAG_VOXEL) != 0u` verification and dedicated  `VisBuffer-Voxel` queue cut ( `visIndexLists[]` + `visDrawIndirect[]`) and `-DVSM` queue cut `vsmVoxelClusters[]` / `vsmVoxelInd[]`.
+3. **Compute-rasterizer `vis_voxel_raster.comp` (Vulkan 64-bit + Metal 2-pass 32-bit):**
+   - New shader with `VISBUF_64`, `VISBUF_32_DEPTH`, `VISBUF_32_ID` (full parity with the `vis_sw_raster.comp`).
+4. **Voxel branch in `vis_resolve.frag` (inside `VIS_RESOLVE_FOLIAGE` / `VIS_RESOLVE_HEAVY` / fallback):**
+   - Early `if ((cFlags & CLUSTER_FLAG_VOXEL) != 0u)` to `pagedProcessPrimitive`: Recovery of `(x, y, z)` within `brickIdx` by camera beam + depth decoding per-voxel attributes via `bitCount`, `outDiffuse`, `outNormal`, `outOrm` (with Toksvig-roughness, `crownShade`, `foliageTranslucency`) and `outMotion` (via `meta.y`).
+5. **VSM- `vsm_voxel_raster.{mesh,vert,frag}` and greedy-meshed RT Proxy-BLAS rasterizer `decodeRootProxyGraph`.**
+6. **Visual upgrade of the original 3D-el (V4):** adding **Crown Normal Transfer**, baked deep `COLOR_0.a` (crown openness), needle color variation and dry lower branches to the spruce generator so that both the near- 3D plan and the voxel middle plan look at the modern AAA level.
+
+---
+
+## 4. Technical specification of `.clod` v5 and GPU pipeline
+
+### 4.1.  `.clod` v5 version and header `InPageCluster` (64 byte)
+
+-  [`OpenGothic/common/meshclusterlod.h`](../../../OpenGothic/common/meshclusterlod.h) adds `constexpr uint32_t VoxelVersion = 5u;` (reading `v2/v3/v4` is unchanged; assets without voxel clusters can remain `v4`, with voxels written as `v5`).
+- V `ClusterPages`:
+  - `constexpr uint32_t PageFlagVoxels    = 8u;` (in `PageHeader::flags` / `InPageHeader::flags`).
+  - `constexpr uint32_t ClusterFlagVoxel  = 8u;` (bit 3  `InPageCluster::colorBitsAndStride[31:28]`).
+- **`InPageCluster` maintains exactly 64 byte (`static_assert(sizeof(InPageCluster) == 64)`).** When `(clusterFlags() & ClusterFlagVoxel) != 0u`, fields are interpreted as:
+
+| Words (`clWord + N`) | Field `InPageCluster` | Meaning for the voxel cluster (`ClusterFlagVoxel = 8u`) |
+|---|---|---|
+| `0..3` | `bounds` (`vec4`) | Conservative sphere of visibility in local coordinates (already taking into account the `offlineWindBounds`!) |
+| `4..6` | `qOrigin[3]` (`ivec3`) | The beginning of the local grid of the cluster in `positionStep` quanta (see paragraph) |
 | `7` | `materialAndCounts` | `material:16` \| `brickCount:8` (`1..64`) \| `voxelFormat:8` (`0` = `4×4×4` compact 16b/vox) |
-| `8` | `groupRefs` | `localRefinedGroup:16` \| `localParentGroup:16` (идентично треугольным кластерам!) |
-| `9` | `bitCounts` | `gridOriginBitsX:5` \| `Y:5` \| `Z:5` \| `reserved:10` \| `level:7` (бит-позиция `level` неизменна!) |
-| `10` | `colorBitsAndStride` | `reserved:16` \| `brickHeaderWords:8` (`6` слов = 24 Б) \| `reserved:4` \| `flags:4` (`bit 3 = 1`, `bit 2 = TreeSkin`) |
-| `11` | `baseColor` | Средний цвет кластера `RGBA8` (диагностика / fallback) |
-| `12..13` | `qUvOrigin[2]` | `voxelPayloadWords:32` (общий размер данных вокселей) \| `totalOccupiedVoxels:32` |
-| `14` | `uvStep` (`float`) | **`voxelSizeCm`** — размер ребра одного вокселя в сантиметрах (например `4.0`, `8.0`, `16.0`, `32.0`) |
-| `15` | `dataOffsets` | `brickTableWordOffset:16` (начало массива заголовков кирпичей) \| `voxelAttrWordOffset:16` (начало сжатого массива атрибутов занятых вокселей) |
+| `8` | `groupRefs` | `localRefinedGroup:16` \| `localParentGroup:16` (triangularly!) |
+| `9` | `bitCounts` | `gridOriginBitsX:5` \| `Y:5` \| `Z:5` \| `reserved:10` \| `level:7` ( `level` bit position is unchanged!) |
+| `10` | `colorBitsAndStride` | `reserved:16` \| `brickHeaderWords:8` (`6`  = 24 B) \| `reserved:4` \| `flags:4` (`bit 3 = 1`, `bit 2 = TreeSkin`) |
+| `11` | `baseColor` | Average color of the `RGBA8` (cluster diagnostics / fallback) |
+| `12..13` | `qUvOrigin[2]` | `voxelPayloadWords:32` (volx-size) \| `totalOccupiedVoxels:32` |
+| `14` | `uvStep` (`float`) | **`voxelSizeCm`** — rib size of one voxel in centimeters (e.g `4.0`, `8.0`, `16.0`, `32.0`) |
+| `15` | `dataOffsets` | `brickTableWordOffset:16` (beginning of the brick header array) \| `voxelAttrWordOffset:16` (beginning of the compressed array of attributes of occupied voxels) |
 
-> **Инвариант:** `bounds` (`0..3`), `material` (`7[15:0]`), `groupRefs` (`8`), `level` (`9[31:25]`) и `cFlags` (`10[31:28]`) находятся на **тех же смещениях**, что и у треугольных кластеров! `cluster_bvh_traverse`, `cluster_bvh_eval`, `cluster_page_cull`, `vis_hiz_retest` и `selectCutBvh` читают метаданные **без единого ветвления**.
+> **Invariant:** `bounds` (`0..3`), `material` (`7[15:0]`), `groupRefs` (`8`), `level` (`9[31:25]`)  `cFlags` (`10[31:28]`) is found on **same-shift**, similar to triangular clusters! `cluster_bvh_traverse`, `cluster_bvh_eval`, `cluster_page_cull`, `vis_hiz_retest` and `selectCutBvh` reads metadata **branchless**.
 
-### 4.2. Компактная раскладка `4×4×4` кирпича (24 Б + 2 Б / занятый воксель)
+### 4.2. Compact layout of `4×4×4` brick (24 B + 2 B / occupied voxel)
 
-Каждый воксельный кластер содержит `brickCount ∈ [1..64]` кирпичей.
+Each voxel cluster contains `brickCount ∈ [1..64]` bricks.
 
-**Заголовок одного кирпича (`6 × uint32 = 24 байта`, `brickTableWordOffset + brickIdx * 6u`, выравнивание 8 Б):**
+**Heading of one brick (`6 × uint32 = 24 байта`, `brickTableWordOffset + brickIdx * 6u`, alignment of 8 B):**
 
-| Слово | Биты и содержимое |
+| Word | Bits and contents |
 |---|---|
-| `w0` | `occMask.x` — младшие 32 бита маски `4×4×4` (`voxelIdx = x \| (y << 2) \| (z << 4)`, `z ∈ {0, 1}`) |
-| `w1` | `occMask.y` — старшие 32 бита маски `4×4×4` (`z ∈ {2, 3}`) |
-| `w2` | `bx:6` \| `by:6` \| `bz:6` (координаты угла кирпича в шагах `voxelSizeCm` от `qOrigin`, диапазон `0..63` вокселей = `2,56 м` при `4 см`) \| `boneId:12` (`0..4095`, индекс кости `TreeBone`, `0xFFF` = без скина) \| `flags:2` |
-| `w3` | `baseAlbedoR:8` \| `baseAlbedoG:8` \| `baseAlbedoB:8` (среднее альбедо кирпича) \| `baseOpenness:8` (`UNORM8` Crown Openness / AO) |
-| `w4` | `baseNormalOct8x2:16` (средняя нормаль кирпича) \| `roughnessToksvig:8` (`UNORM8`, базовый roughness + дисперсия нормалей) \| `albedoSpread:8` (масштаб дельты яркости внутри кирпича) |
-| `w5` | `voxelAttrStart:16` (индекс первого занятого вокселя этого кирпича в массиве 16-битных атрибутов кластера, до `4 096` < `65 535`) \| `meanCoverage:8` (`UNORM8`, для RT proxy / отладки) \| `reserved:8` |
+| `w0` | `occMask.x` — junior 32 mask-beat `4×4×4` (`voxelIdx = x \| (y << 2) \| (z << 4)`, `z ∈ {0, 1}`) |
+| `w1` | `occMask.y` — high- 32 bit mask `4×4×4` (`z ∈ {2, 3}`) |
+| `w2` | `bx:6` \| `by:6` \| `bz:6` (coordinates of the brick angle in steps `voxelSizeCm` from `qOrigin`, range `0..63` voxels = `2,56 м` at `4 см`) \| `boneId:12` (`0..4095`, bone index `TreeBone`, `0xFFF` = without skin) \| `flags:2` |
+| `w3` | `baseAlbedoR:8` \| `baseAlbedoG:8` \| `baseAlbedoB:8` (middle-brick) \| `baseOpenness:8` (`UNORM8` Crown Openness / AO) |
+| `w4` | `baseNormalOct8x2:16` (average normal bricks) \| `roughnessToksvig:8` (`UNORM8`, base roughness + normal variance) \| `albedoSpread:8` (scale delta brightness inside brick) |
+| `w5` | `voxelAttrStart:16` (index of the first occupied voxel of this brick in the array of 16-bit attributes of the cluster to `4 096` < `65 535`) \| `meanCoverage:8` (`UNORM8`, for RT proxy /debugging) \| `reserved:8` |
 
-**Атрибут каждого занятого вокселя (`16 бит = 2 байта`, хранятся парами в `uint32` по адресу `voxelAttrWordOffset`):**
-- `normalOct4x2:8` — локальная/абсолютная октаэдральная нормаль `4×2` бита (достаточно на расстоянии `≤ 1,2 px/воксель`, где кирпич всего `4×4 px`, при этом сохраняет контраст освещённой и теневой стороны ветки!).
-- `lumaDelta:4` — знаковая поправка яркости/оттенка относительно `baseAlbedo` (`±albedoSpread`), сохраняет фактуру кончиков и глубины хвои без полосатости.
-- `openness4:4` — локальный `Crown Openness (AO)` (`0..15`), плавно переходит в `baseOpenness` на дальних уровнях.
+**Attribute of each occupied voxel (`16 бит = 2 байта`, stored in pairs in `uint32` at the address `voxelAttrWordOffset`):**
+- `normalOct4x2:8` — local/absolute octahedral normal `4×2` bit (sufficient at a distance of `≤ 1,2 px/воксель`, where the brick is all `4×4 px`, while maintaining the contrast of the illuminated and shadow sides of the branch!).
+- `lumaDelta:4` — signal brightness/hue correction relative to `baseAlbedo` (`±albedoSpread`), retains the texture of the tips and needle depth without striping.
+- `openness4:4` — local `Crown Openness (AO)` (`0..15`) smoothly transitions to `baseOpenness` at distant levels.
 
-**Адресация в шейдере (`2` инструкции GPU, `0` пустых ячеек в памяти):**
+**Addressing in shader (`2` instructions GPU, `0` empty cells in memory):**
 ```glsl
 uint voxelRank(uvec2 mask, uint vIdx) {
   if (vIdx < 32u)
@@ -139,144 +139,144 @@ uint voxelRank(uvec2 mask, uint vIdx) {
 }
 ```
 
-**Оценка объёма памяти на 18-метровую ель (4 уровня вокселей):**
-- Средняя заполненность поверхностного `4×4×4` кирпича кроны: `~16` занятых вокселей → `24 + 16 × 2 = 56 Б/кирпич`.
-- `V0 (4 см, ~22–45 м)`: `~8 000` кирпичей ≈ `160` кластеров (`~50` кирпичей/кластер) ≈ `448 КиБ`.
-- `V1 (8 см, ~45–90 м)`: `~1 100` кирпичей ≈ `22` кластера ≈ `62 КиБ`.
-- `V2 (16 см, ~90–130 м)`: `~150` кирпичей ≈ `4` кластера ≈ `9 КиБ`.
-- `V3 (32 см, ~130–150 м, Root Page)`: `~25` кирпичей = **`1` корневой кластер** ≈ `1,5 КиБ`.
-- **Итого вся 4-уровневая воксельная пирамида ели: `~520 КиБ` (~9 сжатых страниц 64 KiB)**!
+**Memory estimation per 18-meter spruce (4 level voxel):**
+- Average surface `4×4×4` crown brick occupancy: `~16` occupied voxels → `24 + 16 × 2 = 56 Б/кирпич`.
+- `V0 (4 см, ~22–45 м)`: `~8 000`  `160` clusters (`~50` bricks/clusters) ≈ `448 КиБ`.
+- `V1 (8 см, ~45–90 м)`: `~1 100` bricks ≈ `22` cluster ≈ `62 КиБ`.
+- `V2 (16 см, ~90–130 м)`: `~150` bricks ≈ `4` cluster ≈ `9 КиБ`.
+- `V3 (32 см, ~130–150 м, Root Page)`: `~25` brick = **`1` root-cluster** ≈ `1,5 КиБ`.
+- **Total 4-level voxel pyramid spruce: `~520 КиБ` (~9 compressed pages 64 KiB)**!
 
-### 4.3. Офлайн-построитель DAG и бесшовный переход `3D ↔ Voxels`
+### 4.3. Offline builder DAG and seamless transition `3D ↔ Voxels`
 
-1. **Изоляция коры и листвы:** `buildFoliage` (этап 1) упрощает треугольные кластеры обычным способом (ствол/ветви — треугольный DAG до грубых уровней; листва — до естественного порога остановки edge-collapse, когда дальнейшее слияние рёбер ломает границы/площадь).
-2. **Генерация `V0` из исходной L0-геометрии листвы** (не из упрощённой, чтобы не накапливать ошибку!):
-   - Разбиваем объём кроны на решётку `voxelSize0 = 4 см` (настраивается параметром `VoxelBuildOptions::baseVoxelSizeCm`, по умолчанию `4 см` для хвойных и `5–6 см` для широколиственных).
-   - Для каждого треугольника листвы (L0) сэмплируем поверхность (или консервативно растеризуем в 3 ортогональных проекциях на подсетку `4×4×4` внутри вокселя), накапливая на воксель:
-     - `areaSum`, 3-осевые проекции покрытия `(covX, covY, covZ)` по формуле Beer-Lambert,
-     - взвешенное линейное альбедо (с выборкой текстуры материала в UV, включая UV-тайлинг и вершинный цвет),
-     - взвешенную нормаль (с учётом Crown Normal Transfer) и суммарную длину нормали `|Σ area·N|` для **Toksvig-дисперсии** $\sigma^2 = \max(0, \frac{1 - \|\bar{N}\|}{\|\bar{N}\|})$,
-     - взвешенный `Crown Openness` (`COLOR_0.a`),
-     - гистограмму весов костей `Skin` → выбор `boneId` кирпича по максимальному суммарному весу площади.
-   - Бинаризация `4×4×4` кирпича: сортируем воксели кирпича по `cov` и активируем топ-$K$ вокселей так, чтобы проекционное покрытие кирпича совпадало с эталонным покрытием L0-треугольников (исключает и дыры, и раздувание).
-3. **Иерархическая свёртка `V0 → V1 (8 см) → V2 (16 см) → V3 (32 см)`:**
-   - Группируем кирпичи по Morton-коду (пространственно компактные блоки до `64` кирпичей, стараемся держать единую ветку/кость в одном кластере для локальности кэша `treePosesRaw[]`).
-   - В `ClusterLod::Group`:
-     - Терминальные треугольные группы листвы больше не имеют `errorCm = +∞` — вместо этого они переходят в `parentGroup` с `errorCm = voxelSize0 * kVoxelErrorFactor` (калибровка `kVoxelErrorFactor ≈ 1.0`, чтобы переключение на `V0` происходило строго когда `1 воксель ≈ 1,0–1,2 px`!).
-     - Аналогично `V0 → V1` при `errorCm = voxelSize1`, `V1 → V2` при `voxelSize2`, `V2 → V3` при `voxelSize3`, и `V3` завершается терминальной группой `errorCm = +∞` (лежит в Root Page вместе с грубым стволом).
-   - **Монотонность DAG (`parent.errorCm > refined.errorCm`) и покрытие 100 % объёма:** на стыке с треугольными кластерами группа `G_tr_to_v0` объединяет пространственно-соответствующий блок треугольных кластеров и заменяющие их кирпичи `V0` с общей сферой `Group::bounds` — поэтому **в любой точке обзора нет ни дыр, ни двойной отрисовки**!
+1. **Bark and foliage isolation:** `buildFoliage` (1 step) simplifies triangular clusters in the usual way (barrel/branch – triangular DAG to rough levels; foliage – up to the natural threshold of edge-collapse stop, when further fusion of the ribs breaks the boundaries / area).
+2. ** `V0` generation from the original L0 foliage geometry** (not from a simplified one, so as not to accumulate an error!):
+   - Break the crown volume into a `voxelSize0 = 4 см` lattice (configured by the `VoxelBuildOptions::baseVoxelSizeCm` parameter, by default `4 см` for conifers and `5–6 см` for broadleafs).
+   - For each leaf triangle (L0), sample the surface (or conservatively rasterize in 3 orthogonal projections on the `4×4×4` subgrid inside the voxel), accumulating on the voxel:
+     - `areaSum`, 3-axial projections of the coating `(covX, covY, covZ)` according to the formula Beer-Lambert,
+     - weighted linear albedo (with a sample of the texture of the material in UV, including UV tyling and vertex color),
+     - the weighted normal (including Crown Normal Transfer) and the total length of the `|Σ area·N|` normal for **Toksvig-variance** $\sigma^2 = \max(0, \frac{1 - \|\bar{N}\|}{\|\bar{N}\|})$,
+     - weighted `Crown Openness` (`COLOR_0.a`),
+     - histogram of `Skin` bone scales → selection of `boneId` brick by maximum total area weight.
+   - Binaryization `4×4×4` brick: We sort brick voxels by brick `cov` and activate the top-$K$ voxels, right so that the projection coating of the brick coincides with the reference coating of L0 triangles (excludes both holes and inflating).
+3. **Hierarchical convolution `V0 → V1 (8 см) → V2 (16 см) → V3 (32 см)`:**
+   - Grouping bricks by Morton code (spacely compact blocks up to `64` bricks, trying to keep a single branch / bone in one cluster for locality of the cache `treePosesRaw[]`).
+   - V `ClusterLod::Group`:
+     - The terminal triangular groups of foliage no longer have `errorCm = +∞` Instead, they're moving into `parentGroup` with `errorCm = voxelSize0 * kVoxelErrorFactor` (calibration `kVoxelErrorFactor ≈ 1.0`to switch to `V0` it was very strict when `1 воксель ≈ 1,0–1,2 px`!).
+     - Similar to `V0 → V1` at `errorCm = voxelSize1`, `V1 → V2` at `voxelSize2`, `V2 → V3` at `voxelSize3`,  `V3` is terminated by the terminal group `errorCm = +∞` (lies in Root Page along with the rough trunk).
+   - **Monotony of DAG (`parent.errorCm > refined.errorCm`) and 100 % volume coverage:** at the junction with triangular clusters, the `G_tr_to_v0` group combines the spatially corresponding block of triangular clusters and the `V0` bricks replacing them with the general sphere of `Group::bounds` – therefore **at any point of view there are no holes or double drawings**!
 
-### 4.4. Вычислительный растеризатор `vis_voxel_raster.comp` (Vulkan + Metal)
+### 4.4. Computational rasterizer `vis_voxel_raster.comp` (Vulkan + Metal)
 
-- **Вход:** очередь `VisBuffer-Voxel` (новый срез в `visIndexLists[]`, счётчики и `dispatchIndirect` в `visDrawIndirect[]`, заполняемый из `cluster_bvh_eval.comp`, `cluster_page_cull.comp` и `vis_hiz_retest.comp` при `(cFlags & CLUSTER_FLAG_VOXEL) != 0u`).
-- **Организация workgroup:** `local_size_x = 64` — **1 workgroup = 1 воксельный кластер (`<= 64` кирпичей)**, 1 поток обрабатывает 1 кирпич (`brickIdx = gl_LocalInvocationID.x`).
-- **Пошаговый алгоритм (для каждого кирпича):**
-  1. Декодировать заголовок кирпича (`occMask`, `bx/by/bz`, `boneId`). Если `occMask == uvec2(0)`, выход.
-  2. Собрать матрицу кирпича в мировых координатах:
-     - Если `rigPoseRef != 0 && boneId != 0xFFF`, прочитать `TreePose` один раз (`visPullTreePose(meta.x + boneId)`) и получить `M_world = instMat * poseMat`.
-     - Перевести `M_world` в пространство кирпича `[0..4]^3` (единичный воксель = `1.0`, сдвиг = `brickOriginCm`, масштаб = `voxelSizeCm`).
-  3. Спроецировать 8 углов OBB кирпича `[0..4]^3` в экранные координаты `[minX, maxX] × [minY, maxY]` и `minZ`.
-  4. **Отсев на уровне кирпича:** frustum, `minZ > 1.0`, и быстрый тест против `zbufferTex` (для малых кирпичей).
-  5. **Выбор ветки растеризации по экранному размеру кирпича (`wPx × hPx`):**
-     - **Fast Path A (`wPx <= 2 && hPx <= 2`, ~70 % дальних/средних кирпичей):**
-       - Проецируем центр тяжести занятых вокселей (или проверяем `1..4` покрытых пикселя одним лучом); если луч попадает в занятый воксель (или при `<= 1 px` берём `minZ` ближайшего занятого угла), пишем `visId = ((visClusterIdx + 1u) << 7u) | (1u << 6u) | (brickIdx & 0x3Fu)` через `atomicMax(visBuf64)` (Vulkan) или 2-pass `visDepth32`/`visSwId32` (Metal).
-     - **Fast Path B (`2 < max(wPx, hPx) <= 12 px`, основной средний план):**
-       - Инвертируем аффинную `3×3` матрицу кирпича (ортонормальный поворот + равномерный масштаб `voxelSizeCm` → инверсия стоит `1` транспонирование + `1` умножение на `invVoxelSize`!).
-       - Для каждого пикселя `(px, py)` в `[minX..maxX] × [minY..maxY]`:
-         - Сначала ранний тест глубины `minZ <= zbufferTex[px, py]` и `minDepthKey > (visBuf64[pixIdx] >> 32)` (экономит 100 % DDA за уже нарисованными стволами/кронами!).
-         - Вычисляем луч камеры в локальном пространстве кирпича `[0..4]^3`, пересекаем со слэбом `[0, 4]^3` (`tEnter, tExit`).
-         - Запускаем **безусловный Amanatides-Woo 3D DDA** (максимум **`10` шагов** по решётке `4×4×4`, проверка бита в регистрах `occMask.x / occMask.y`, **`0` обращений в память**!).
-         - При первом попадании в установленный бит: вычисляем точный `hitWorldPos` на входе в воксель → `hitDepth = clipZ / clipW`, пишем `(depthKey << 32) | visId` через `atomicMax`.
-     - **Fallback Path C (`max(wPx, hPx) > 12 px`, редкий случай: стриминг не успел подгрузить 3D-страницу вблизи):**
-       - Складываем индекс крупного кирпича в `shared uint sBigBricks[64]` и после `barrier()` обрабатываем его **кооперативно всей workgroup (64 потока по пикселям AABB)**, чтобы исключить warp-divergence на одном потоке!
-- **Паритет Apple Metal:** точно как `vis_sw_raster.comp`, шейдер компилируется в 3 варианта: `-DVISBUF_64` (Vulkan), `-DVISBUF_32_DEPTH` и `-DVISBUF_32_ID` (Metal). При `VISBUF_32_ID` пиксели, не совпавшие по `visDepth32[pixIdx]`, пропускаются до DDA!
+- **Input:**  `VisBuffer-Voxel` queue (new cut in `visIndexLists[]`, counters and `dispatchIndirect` in `visDrawIndirect[]`, filled in from `cluster_bvh_eval.comp`, `cluster_page_cull.comp` and `vis_hiz_retest.comp`  `(cFlags & CLUSTER_FLAG_VOXEL) != 0u`).
+- **Organization workgroup:** `local_size_x = 64` — **1 workgroup = 1 voxel cluster (`<= 64` bricks)**, 1 streaming processor 1 brick (`brickIdx = gl_LocalInvocationID.x`).
+- **Step-by-step algorithm (for each brick):**
+  1. Decode the header of the brick (`occMask`, `bx/by/bz`, `boneId`). If `occMask == uvec2(0)`, the output.
+  2. Build a brick matrix in world coordinates:
+     - If you have `rigPoseRef != 0 && boneId != 0xFFF`, read `TreePose` once (`visPullTreePose(meta.x + boneId)`) and get it `M_world = instMat * poseMat`.
+     - Transfer `M_world` to the `[0..4]^3` brick space (single = `1.0`, shift = `brickOriginCm`, scale = `voxelSizeCm`).
+  3. Project 8 angles OBB of the `[0..4]^3` brick into the screen coordinates `[minX, maxX] × [minY, maxY]` and `minZ`.
+  4. **Brick-level dropouts:** frustum, `minZ > 1.0`, quick `zbufferTex` (test for small bricks).
+  5. **Selection of rasterization branch by screen size of brick (`wPx × hPx`):**
+     - **Fast Path A (`wPx <= 2 && hPx <= 2`, ~70 % of long-distance/medium bricks):**
+       - Project the center of gravity of occupied voxels (or check the `1..4` of the covered pixel with one beam); if the beam hits the occupied voxel (or when `<= 1 px` is taken `minZ` of the nearest occupied angle), write `visId = ((visClusterIdx + 1u) << 7u) | (1u << 6u) | (brickIdx & 0x3Fu)` via `atomicMax(visBuf64)` (Vulkan) or 2-pass `visDepth32`/`visSwId32` (Metal).
+     - **Fast Path B (`2 < max(wPx, hPx) <= 12 px`, middle-level):**
+       - Invert the affine `3×3` brick matrix (orthonormal rotation + uniform scale `voxelSizeCm` → inversion costs `1` transposition + `1` multiplication by `invVoxelSize`!).
+       - For each pixel `(px, py)` in `[minX..maxX] × [minY..maxY]`:
+         - First, an early `minZ <= zbufferTex[px, py]` and `minDepthKey > (visBuf64[pixIdx] >> 32)` depth test (saves 100 % DDA for already drawn trunks/crowns!).
+         - Calculate the camera beam in the local space of the `[0..4]^3` brick, cross with the slab `[0, 4]^3` (`tEnter, tExit`).
+         - Run **unconditional Amanatides-Woo 3D DDA** (maximum **`10` stepping-step** on `4×4×4` lattice, check bit in registers `occMask.x / occMask.y`, **`0` commemoration**!).
+         - When you first hit the set bit: calculate the exact `hitWorldPos` at the input to the voxel → `hitDepth = clipZ / clipW`, write `(depthKey << 32) | visId` through `atomicMax`.
+     - **Fallback Path C (`max(wPx, hPx) > 12 px`, rare case: streaming did not have time to load a 3D page near):**
+       - Add the index of a large brick in `shared uint sBigBricks[64]` and after `barrier()` process it **cooperatively all workgroup (64 pixel flow AABB)** to exclude warp-divergence on one thread!
+- **Parity Apple Metal:** exactly `vis_sw_raster.comp`, the shader compiled in 3 variant `-DVISBUF_64` (Vulkan), `-DVISBUF_32_DEPTH` and `-DVISBUF_32_ID` (Metal). In `VISBUF_32_ID`, pixels that do not match `visDepth32[pixIdx]` are passed to the DDA!
 
-### 4.5. Материальный resolve в `vis_resolve.frag` (0 текстурных выборок!)
+### 4.5.  resolve in `vis_resolve.frag` (0 texture samples!)
 
-В `vis_resolve.frag` (ветка активна в `VIS_RESOLVE_FOLIAGE`, `VIS_RESOLVE_HEAVY` и fullscreen fallback):
-1. После чтения `visPayload[visClusterIdx]` читаем `cFlags` из заголовка кластера (`clusterPageWords[clWord + 10u] >> 28u`).
-2. Если `(cFlags & CLUSTER_FLAG_VOXEL) != 0u`:
+ `vis_resolve.frag` (the branch is active in `VIS_RESOLVE_FOLIAGE`, `VIS_RESOLVE_HEAVY` and QQ fullscreen fallback):
+1. After reading `visPayload[visClusterIdx]`, read `cFlags` from the cluster header (`clusterPageWords[clWord + 10u] >> 28u`).
+2. If `(cFlags & CLUSTER_FLAG_VOXEL) != 0u`:
    - `brickIdx = primId` (`0..63`).
-   - Читаем 6 слов заголовка кирпича (`occMask`, `bx/by/bz`, `boneId`, `baseAlbedo`, `baseOpenness`, `baseNormalOct`, `roughnessToksvig`, `albedoSpread`, `voxelAttrStart`).
-   - Восстанавливаем `worldPos` из `(gl_FragCoord.xy, gl_FragDepth)` через `scene.viewProjectInv` (или `invViewProj`), переводим в локальное пространство кирпича `[0..4]^3` и сдвигаем на `+0.015 * localRayDir` вдоль луча внутрь вокселя → `(ix, iy, iz) = clamp(ivec3(floor(pLocal)), 0, 3)`, `vIdx = ix | (iy << 2) | (iz << 4)`.
-   - Если бит `vIdx` установлен в `occMask`: читаем 16-битный атрибут по `rank = voxelRank(occMask, vIdx)` → получаем точные `voxelNormal`, `voxelAlbedo`, `voxelOpenness`. Если на касательном ребре случился 1-ULP промах — берём `baseNormal / baseAlbedo / baseOpenness` кирпича (0 артефактов, 0 чёрных пикселей!).
-   - Трансформируем `voxelNormal` в мировые координаты через `instMat * curBonePose`.
-   - Записываем G-Buffer:
-     - `outDiffuse.rgb = voxelAlbedo` (линейный/sRGB согласно конвенции `vis_resolve.frag`),
+   - Read 6 words for the title of the brick (`occMask`, `bx/by/bz`, `boneId`, `baseAlbedo`, `baseOpenness`, `baseNormalOct`, `roughnessToksvig`, `albedoSpread`, `voxelAttrStart`).
+   - Recover `worldPos` from `(gl_FragCoord.xy, gl_FragDepth)` via `scene.viewProjectInv` (or `invViewProj`), translate to the local space of the `[0..4]^3` brick and shift to `+0.015 * localRayDir` along the beam inside the voxel → `(ix, iy, iz) = clamp(ivec3(floor(pLocal)), 0, 3)`, `vIdx = ix | (iy << 2) | (iz << 4)`.
+   - If the `vIdx` bit is set in `occMask`: read the 16 bit attribute by `rank = voxelRank(occMask, vIdx)` → get the exact `voxelNormal`, `voxelAlbedo`, `voxelOpenness`. If a tangential rib happened 1-ULP miss, take `baseNormal / baseAlbedo / baseOpenness` brick (0 artifacts 0 black-pixel!).
+   - Transform `voxelNormal` into world coordinates `instMat * curBonePose`.
+   - Recording G-Buffer:
+     - `outDiffuse.rgb = voxelAlbedo` (linear /sRGB according to the convention `vis_resolve.frag`),
      - `outNormal = encodeNormal(worldNormal)`,
      - `outOrm = vec4(1.0, roughnessToksvig, translucency, gbufCrownShadeCode(crownShade(voxelOpenness)))`,
-     - флаги `GBufFoliageBit` и `GBufCrownBit` в `outDiffuse.a` (идентично треугольным деревьям!),
-     - `outMotion`: вычисляем `prevWorldPos = prevInstMat * prevBonePose * localPos` (1 матрица `meta.y + boneId`) → точные векторы движения для TAA и Motion Blur!
-   - **Количество текстурных чтений в resolve для воксельных пикселей: `0`!**
+     -  `GBufFoliageBit` and `GBufCrownBit` flags in `outDiffuse.a` (identical to triangular trees!),
+     - `outMotion`: calculate `prevWorldPos = prevInstMat * prevBonePose * localPos` (1 matrix `meta.y + boneId`) → the exact vectors of motion for TAA and Motion Blur!
+   - **Number of texture readings in resolve for voxel pixels: `0`!**
 
-### 4.6. Тени VSM (`vsm_voxel_raster.{mesh,vert,frag}`) и RT Proxy-BLAS
+### 4.6. Shadows VSM (`vsm_voxel_raster.{mesh,vert,frag}`) and RT Proxy-BLAS
 
-- **VSM (`vsm.pageData` — аппаратный Z-буфер):**
-  - В `cluster_bvh_eval.comp` / `cluster_page_cull.comp` (`-DVSM`):
-    - Для `ClusterFlagVoxel` кластеров на `sunMip >= 2` используем удвоенный порог `lodPx * 2.0`, чтобы дальние страницы VSM получали только `1–5` грубых воксельных кластеров на дерево.
-    - Выжившие пары `(instanceId, pagedMeshletId, bucketId, vsmEntry)` пишутся в `vsmVoxelClusters[]` / `vsmVoxelInd[]` (и учитываются в `vsm_page_prepare.comp`, чтобы грязные динамические страницы очищались/восстанавливались так же, как для `vsmDispClusters`).
-  - Графический проход `vsm_voxel_raster.{mesh,vert}` + `vsm_voxel_raster.frag` выполняется внутри существующего render pass `pageData` (для `MS=1` — mesh shader, 1 WG = 1 кластер, 1 биллборд-квад / 2 треуг. на кирпич; для `MS=0` — vertex shader, `brickCount * 6` вершин, идентично `vsm_disp_raster`):
-    - Если размер проекции кирпича в VSM-текселях `<= 2×2` → фрагментный шейдер не запускает DDA и пишет глубину передней поверхности кирпича (`0` ветвлений, аппаратный Z-тест).
-    - Если `> 2×2` текселей (ближние `mip 0` страницы) → 10-шаговый ортографический 3D DDA по `uvec2 occMask` в регистрах, `discard` при промахе, `gl_FragDepth = hitDepth` при попадании.
+- **VSM (`vsm.pageData` — hardware Z buffer):**
+  - V `cluster_bvh_eval.comp` / `cluster_page_cull.comp` (`-DVSM`):
+    - For `ClusterFlagVoxel` clusters on `sunMip >= 2`, use the double `lodPx * 2.0` threshold so that the VSM far pages receive only `1–5` rough voxel clusters per tree.
+    - Surviving `(instanceId, pagedMeshletId, bucketId, vsmEntry)` pairs are written in `vsmVoxelClusters[]` / `vsmVoxelInd[]` (and counted in `vsm_page_prepare.comp` to ensure that dirty dynamic pages are cleaned/restored just as they are for the first time `vsmDispClusters`).
+  -  `vsm_voxel_raster.{mesh,vert}` + `vsm_voxel_raster.frag` graphics pass is executed inside existing render pass `pageData` (for `MS=1` — mesh shader, 1 WG = 1 cluster 1 Billboard Quad / 2 Triug. on a brick;  `MS=0` — vertex shader, `brickCount * 6` vertices, identical `vsm_disp_raster`):
+    - If the size of the brick projection in VSM-texels `<= 2×2` → fragmentary shader does not start DDA and writes the depth of the front surface of the brick (`0` branches, hardware Z test).
+    - If `> 2×2` Texels (Near `mip 0` Pages) → 10 Step Orthographic 3D DDA by `uvec2 occMask` in registers, `discard` by miss, `gl_FragDepth = hitDepth` by hit.
 - **RT Proxy-BLAS (`decodeRootProxyGraph`):**
-  - При декодировании корневых страниц в [`clusterpagepool.cpp:117`](../../../OpenGothic/common/graphics/clusterpagepool.cpp#L117):
-    - Обычные треугольные кластеры (ствол и главные ветви) декодируются как раньше.
-    - Для корневых воксельных кластеров (`V3`, `voxelSize = 32 см`, `~25` кирпичей на ель) выполняется детерминированный **greedy meshing** внешних граней занятых вокселей (`32 см` или укрупнённых `2×2×2` блоков `64 см`) → `~400–600` **100 % непрозрачных** треугольников с усреднённым цветом/нормалью кроны.
-    - Материал прокси-кроны помечается **непрозрачным** в RT-сцене (`0` `any-hit` шейдеров в `GI-Trace`, `GI-Lighting` и `Reflections`!).
+  - When decoding the root pages in [`clusterpagepool.cpp:117`](../../../OpenGothic/common/graphics/clusterpagepool.cpp#L117):
+    - Ordinary triangular clusters (trunk and main branches) are decoded as before.
+    - For root voxel clusters (`V3`, `voxelSize = 32 см`, `~25` bricks per spruce) a deterministic **greedy meshing** of the outer faces is performed (`32 см` or `2×2×2` enlarged `64 см`) → `~400–600` **100 % opaque** triangles with averaged crown color/normality.
+    - The proxy crown material is labeled **opaque** in RT scene (`0` `any-hit` shaders in `GI-Trace`, `GI-Lighting` and QQ `Reflections`!).
 
-### 4.7. Откатный флаг и совместимость
+### 4.7. Sliding flag and compatibility
 
-- Единый переключатель **`OPENGOTHIC_NANITE_VOXELS=0|1`** / `[INTERNAL] naniteVoxels=1` (`env > ini`, по умолчанию `1` после приёмки V4).
-- При `naniteVoxels=0` кукер и рантайм работают на чистом треугольном пути `.clod` v4 / штатном контенте без изменения существующих сцен и ассетов.
+-  **`OPENGOTHIC_NANITE_VOXELS=0|1`** / `[INTERNAL] naniteVoxels=1` (`env > ini`, default `1` after acceptance V4).
+- With `naniteVoxels=0`, the cookie and the runtime work on a pure triangular `.clod` v4 /staff content path without changing existing scenes and assets.
 
 ---
 
-## 5. Расчётный бюджет производительности (`1 024` ели, RTX 3080, `2560×1440`)
+## 5. Estimated productivity budget (`1 024` Ere, RTX 3080, `2560×1440`)
 
-| Проход GPU (`perf-trees.bench`, `view-1/2/5`) | Текущая база (`45k AlphaTest`, `9b0ed5669`) | Прогноз **Nanite Voxels** (`3D + Voxels + D6.6`) | За счёт чего |
+| Passage GPU (`perf-trees.bench`, `view-1/2/5`) | Current base (`45k AlphaTest`, `9b0ed5669`) | Forecast **Nanite Voxels** (`3D + Voxels + D6.6`) | On what |
 |---|---:|---:|---|
-| `VisBuffer-HW-AlphaTest` | **2,49–4,98 мс** | **0,00 мс** | Полный отказ от `AlphaTest` на деревьях |
-| `VisBuffer-HW` + `SW` (3D иглы `< 25 м` + стволы) | 0,40–0,60 мс | ~1,0–1,4 мс | Ближние 15–20 деревьев в 3D (100 % Early-Z + Hi-Z) |
-| **`VisBuffer-Voxel`** (кирпичи `25–150 м`) | — | **~0,4–0,7 мс** | ~12–15k воксельных кластеров, 10-шаговый DDA в регистрах, 0 текстур |
-| `VisBuffer-Resolve` | 1,07–1,08 мс | **~0,7–0,8 мс** | 0 текстурных выборок для воксельных пикселей |
-| `VSM-rendering` | 1,12–1,37 мс | **~0,5–0,8 мс** | 0 `AlphaTest`, `2×` грубый VSM LOD на `mip ≥ 2`, `VsmCache` |
-| `GI-Trace` + `GI-Lighting` | 2,16–2,29 мс | **~1,2–1,5 мс** | Непрозрачный greedy-meshed RT Proxy-BLAS (`~500` треуг., 0 `any-hit`) |
-| Прочие проходы (`DirectSun`, `Grass`, `Post`, `Ambient`...) | ~5,0–6,5 мс | ~5,0–6,0 мс | Неизменны (часть уже ускорена в 7.1) |
-| **Итого GPU P50 (`2560×1440` натив)** | **12,4–17,1 мс** | **~8,5–10,5 мс** *(~7,5–9,0 мс с 7.3a Async)* | **`−4,5…−7,0 мс`** и качественный скачок картинки! |
-| **Итого GPU P50 (`TAAU 0.5 → 1440p`)** | ~6,0–7,0 мс | **~4,5–5,5 мс** (`> 180 FPS`) | Запас под 120 FPS даже в самом густом лесу |
-| **VRAM** | `5 584 МиБ` | **≤ `5 584 МиБ`** (`~+0,5 МиБ`/породу в pool) | Меньше BLAS-памяти в RT-сцене перекрывает `+0,5 МиБ` страниц |
+| `VisBuffer-HW-AlphaTest` | **2,49–4,98 ms** | **0,00 ms** | Completely eliminating `AlphaTest` in trees |
+| `VisBuffer-HW` + `SW` (3D needle `< 25 м` + barrels) | 0,40–0,60 ms | ~1,0–1,4 ms | Near 15–20 trees in 3D (100 % Early-Z + Hi-Z) |
+| **`VisBuffer-Voxel`** (bricks `25–150 м`) | — | **~0,4–0,7 ms** | ~12–15k voxel clusters, 10-step DDA in registers, 0 textures |
+| `VisBuffer-Resolve` | 1,07–1,08 ms | **~0,7–0,8 ms** | 0 texture Samples for Voxel Pixels |
+| `VSM-rendering` | 1,12–1,37 ms | **~0,5–0,8 ms** | 0 `AlphaTest`, `2×` brute VSM LOD on `mip ≥ 2`, `VsmCache` |
+| `GI-Trace` + `GI-Lighting` | 2,16–2,29 ms | **~1,2–1,5 ms** | Opaque greedy-meshed RT Proxy-BLAS (`~500` triugue., 0 `any-hit`) |
+| Other passages (`DirectSun`, `Grass`, `Post`, `Ambient`...) | ~5,0–6,5 ms | ~5,0–6,0 ms | They are unchanging (part of the time has already been accelerated 7.1) |
+| **Total GPU P50 (`2560×1440` native)** | **12,4–17,1 ms** | **~8,5–10,5 ms** *(~7,5–9,0 ms with 7.3a Async)* | **`−4,5…−7,0 мс`** and a qualitative leap of image! |
+| **Totally GPU P50 (`TAAU 0.5 → 1440p`)** | ~6,0–7,0 ms | **~4,5–5,5 ms** (`> 180 FPS`) |  120 FPS stockpile even in the densest forest |
+| **VRAM** | `5 584 МиБ` | **≤ `5 584 МиБ`** (`~+0,5 МиБ`/rock pool) | Less BLAS memory in RT scene overrides `+0,5 МиБ` pages |
 
 ---
 
-## 6. Критерии приёмки и поэтапный план (V1–V5)
+## 6. Acceptance criteria and phased plan (V1–V5)
 
-### Критерии приёмки (Acceptance Gates)
+### Acceptance criteria (Acceptance Gates)
 
-1. **Корректность формата и детерминизм (V1):**
-   - Побитовый детерминизм `.clod` v5 (`ClusterPages::digest64` идентичен на ARM64 и x86-64).
-   - 0 дыр и 0 двойной отрисовки на всех срезах `selectCutBvh` (треугольники ↔ `V0 ↔ V1 ↔ V2 ↔ V3`), 100 % соблюдение `parent.errorCm > refined.errorCm`.
-   - Офлайн-отклонение просвета кроны `V0..V3` от эталонной 3D-ели: **`≤ 1,0 п.п.`**, сдвиг линейного альбедо: **`≤ 0,5 %`**.
-2. **Паритет Vulkan и Apple Silicon Metal (V2–V3):**
-   - Синтетический GPU-контракт (`gothic-mesh-impostor-test --gpu` / новый тест вокселей): `vis_voxel_raster` (Vulkan 64-bit vs Metal 32-bit 2-pass) и `vis_resolve` (voxel vs reference CPU raycast) — **`MAE ≤ 0,5/255`**, `0` потерянных пикселей на швах кирпичей, `OPENGOTHIC_MS=1` и `=0` PASS.
-   - `scripts/engine_layers.py check --base origin/main --strict` = `0` нарушений; `scripts/debt.py check` = PASS; `TAA=0` паритет на существующих невоксельных сценах (`highpoly-nanite`) **`MAE = 0`**.
-3. **Ветер, VSM и RT-GI (V3):**
-   - При максимальном ветре (`84,75 см` отклонения у ели) 0 разрывов между стволом и воксельной кроной, 0 клиппинга Hi-Z/VSM-границ, точные `motionVectors` (`0` двоения TAA).
-   - Нет световых/теневых провалов в `VSM` и `RT-GI` под кроной; `GI-Trace + GI-Lighting` ниже карточечной базы минимум на **`−0,5 мс`**.
-4. **Пилот 1 024 елей и приёмка вида пользователем (V4):**
-   - `perf-trees.bench` (`2560×1440` RTX 3080, натив): **`VisBuffer-HW-AlphaTest = 0,00 мс`**, суммарный GPU P50 на `view-1/2/5` ниже карточечной базы (`17,1 мс`) минимум на **`−4,5 мс`** (цель `≤ 10,5 мс` натив / `≤ 5,5 мс` при TAAU `0.5`).
-   - Визуальная приёмка пользователем по серии кадров и короткому клипу облёта/отхода:
-     - ближний план (`3–15 м`, 3D-иглы + Crown Normal Transfer + AO),
-     - зона перехода (`20–35 м`, стык `3D ↔ V0` без скачка цвета/просвета/нормали),
-     - средний план (`50–120 м`, объёмная воксельная крона в ветре и тенях VSM),
-     - стык с импостором (`140–170 м`, `V3 ↔ D6.6`).
+1. **Format correctness and determinism (V1):**
+   - Bitwise determinism `.clod` v5 (`ClusterPages::digest64` identical ARM64 and x86-64).
+   - 0 holes 0 double-drawing `selectCutBvh` (triangles ↔ `V0 ↔ V1 ↔ V2 ↔ V3`), 100 compliance `parent.errorCm > refined.errorCm`.
+   - Offline deviation of the `V0..V3` crown lumen from the reference 3D spruce: **`≤ 1,0 п.п.`**, linear albedo shift: **`≤ 0,5 %`**.
+2. ** Vulkan parity and Apple Silicon Metal (V2–V3):**
+   - Synthetic GPU Contract (`gothic-mesh-impostor-test --gpu` / New Voxel Test) `vis_voxel_raster` (Vulkan 64-bit vs Metal 32-bit 2-pass) and `vis_resolve` (voxel vs reference CPU raycast) — **`MAE ≤ 0,5/255`**, `0` Lost Pixels at the Brick Seats, `OPENGOTHIC_MS=1` and `=0` PASS.
+   - `scripts/engine_layers.py check --base origin/main --strict` = `0` breach; `scripts/debt.py check` = PASS; `TAA=0` parity on existing non-Voxel scenes (`highpoly-nanite`) **`MAE = 0`**.
+3. **Wind, VSM and RT-GI (V3):**
+   - At maximum wind (`84,75 см` deviations in spruce) 0 gaps between the trunk and voxel crown 0 clipping Hi-Z/VSM borders, exact `motionVectors` (`0` doubles TAA).
+   - No light/shadow dips in `VSM` and `RT-GI` under the crown; `GI-Trace + GI-Lighting` below the card base at least **`−0,5 мс`**.
+4. **Pilot 1 024 fir and user acceptance (V4):**
+   - `perf-trees.bench` (`2560×1440` RTX 3080, native:) **`VisBuffer-HW-AlphaTest = 0,00 мс`**, total GPU P50 on `view-1/2/5` below card base (`17,1 мс`) minimum on **`−4,5 мс`** ( `≤ 10,5 мс` target native / `≤ 5,5 мс` at TAAU `0.5`).
+   - Visual reception by the user on a series of frames and a short clip of the flyby / departure:
+     - near-range (`3–15 м`, 3D needles + Crown Normal Transfer + AO),
+     - transition zone (`20–35 м`, `3D ↔ V0` joint without color/light/normal jump),
+     - middle plan (`50–120 м`, volumetric voxel crown in wind and shadows VSM),
+     - junction (`140–170 м`, `V3 ↔ D6.6`).
 
-### Поэтапный план и бюджет прогонов
+### Phased plan and run budget
 
-| Этап | Содержание | Проверки и бюджет `ryzen-win` / `gq` |
+| Stage | Contents | Audits and budget `ryzen-win` / `gq` |
 |---|---|---|
-| **V0. Исследование и спецификация** *(текущий PR)* | Эталоны UE 5.6/5.7, аудит OpenGothic, бинарный формат `.clod` v5, алгоритмы GPU и критерии приёмки | **0 прогонов / 0 мин** (только документы) |
-| **V1. Офлайн-вокселизатор и `.clod` v5** | `ClusterLod::buildFoliageVoxels`, `ClusterFlagVoxel` в `ClusterPages`, `.clod` v5 в `MeshClusterLod`, `decodeRootProxyGraph` (greedy-meshed RT proxy), `content-convert cook-tree-clod --voxels`, CPU-тесты покрытия/тона/детерминизма | **0 прогонов Ryzen / 0 мин** (сборка и unit-тесты на Mac + CI) |
-| **V2. `VisBuffer` Voxel Rasterizer + Resolve** | Маршрутизация `VisBuffer-Voxel` (`cluster_bvh_eval`, `cluster_page_cull`, `vis_hiz_retest`), `vis_voxel_raster.comp` (`VISBUF_64` + Metal `32_DEPTH/32_ID`), воксельная ветка в `vis_resolve.frag`, `OPENGOTHIC_NANITE_VOXELS=0\|1`, синтетический GPU-тест на Metal и Vulkan | **1 прогон Ryzen / ≤ 3 мин** (валидация Vulkan 64-bit на RTX 3080; Metal тесты на Mac) |
-| **V3. Костяной ветер, `VSM` и RT Proxy-BLAS** | `TreePose` + `motionVectors` в `vis_voxel_raster`/`vis_resolve`, очередь `vsmVoxelClusters[]` + `vsm_voxel_raster.{mesh,vert,frag}` + `vsm_page_prepare.comp`, непрозрачный RT Proxy-BLAS, проверка `VsmCache` и `GI-Trace` | **2 прогона Ryzen / ≤ 6 мин** (сверка теней/ветра/GI на RTX 3080; паритет Metal на Mac) |
-| **V4. Пилот AAA-ели и бенч `perf-trees` (1 024 ели)** | Апгрейд генератора ели (3D-иглы + Crown Normal Transfer + запечённое глубинное AO + per-instance тон), сборка `fir-a.clod` v5, A/B-замер `perf-trees.bench` (`45k AlphaTest` vs `3D+Voxels+D6.6`), съёмка ближних/средних/дальних кадров и клипа переходов для приёмки пользователем | **4 прогона Ryzen / ≤ 12 мин** (2× A/B таймингов + 1× `TAA=0` паритет + 1× клип/кадры) |
-| **V5. Тиражирование на 7 оставшихся пород** *(после приёмки V4)* | Высокая ель, группы елей, дуб (широколиственная калибровка `voxelSize`), малое лиственное, полуголое, мёртвое, саженец | Отдельный бюджет после приёмки пилотной ели |
+| **V0. Research and specification** *(current PR)* |  UE 5.6/5.7, OpenGothic audit, `.clod` v5,  GPU algorithms and acceptance criteria | **0 run / 0 min** (paperwork) |
+| **V1. Offline vocciliator and `.clod` v5** | `ClusterLod::buildFoliageVoxels`, `ClusterFlagVoxel`  `ClusterPages`, `.clod` v5 in `MeshClusterLod`, `decodeRootProxyGraph` (greedy-meshed RT proxy), `content-convert cook-tree-clod --voxels`, CPU coating/tone/determinism tests | **0 run Ryzen / 0 min** (build and unit tests Mac + CI) |
+| **V2. `VisBuffer` Voxel Rasterizer + Resolve** | Routing `VisBuffer-Voxel` (`cluster_bvh_eval`, `cluster_page_cull`, `vis_hiz_retest`), `vis_voxel_raster.comp` (`VISBUF_64` + Metal `32_DEPTH/32_ID`), oxel-line `vis_resolve.frag`, `OPENGOTHIC_NANITE_VOXELS=0\|1`synthetic GPU-test Metal and Vulkan | **1 run Ryzen / ≤ 3 min** (validation Vulkan 64-bit on RTX 3080; Metal test Mac) |
+| **V3. Bone wind, `VSM` and RT Proxy-BLAS** | `TreePose` + `motionVectors`  `vis_voxel_raster`/`vis_resolve`, `vsmVoxelClusters[]` + `vsm_voxel_raster.{mesh,vert,frag}` + `vsm_page_prepare.comp`, opaque RT Proxy-BLAS, `VsmCache` verification and `GI-Trace` | **2 run Ryzen / ≤ 6 min** (shadow-checking/wind /GI  RTX 3080; parity Metal on Mac) |
+| **V4. Pilot AAA-ere and bench `perf-trees` (1 024 spruce)** | Upgrade of the spruce generator (3D-needles + Crown Normal Transfer + baked deep AO + per-instance)tone, `fir-a.clod` v5, A/B `perf-trees.bench` (`45k AlphaTest` vs `3D+Voxels+D6.6`), near/medium/long-range frames and transition clip for user acceptance | **4 run Ryzen / ≤ 12 min** (2× A/B timed + 1× `TAA=0` parity + 1 x clip / frames) |
+| **V5. Replication to 7 of the remaining breeds** *(after-admission V4)* | Tall spruce, groups of fir trees, oak (wide-leaved calibration `voxelSize`), small deciduous, semi-naked, dead, seedling | Separate budget after the acceptance of the pilot spruce |

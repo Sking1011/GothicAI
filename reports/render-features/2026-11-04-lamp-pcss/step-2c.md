@@ -1,105 +1,105 @@
-# Шаг 2в, ход 1: цена PCSS ламп на Mac и рычаг «выборки по ширине полутени» (4.11.2026)
+#  2 step, 1 move: PCSS lamp price on Mac and "penumbra-width sampling lever" (4.11.2026)
 
-Продолжает [исследование](README.md). Узор выборок по кадрам под TAA — следующий ход, здесь его нет.
+Continues [research](README.md). The pattern of samples on the frames under TAA is the next move, there is no it.
 
-## Итог
+## Outcome
 
-- **Цена фильтра в интерьере — 10–14 мс** интервала энкодера освещения (PCSS минус «жёсткая» тень в одну выборку), а не 7,6 мс, как оценивал шаг 2б. Почти вся она — в видах 3–4 (21–24 мс), где на пиксель приходится 2,5 лампы. В ночной гавани фильтр стоит в пределах шума: лампы освещают 1–5 % кадра.
-- **Упор — в число выборок, а не в арифметику плоскости приёмника.** Вариант «flat» (те же выборки, сравнение с глубиной приёмника) не дешевле нынешнего. Цена растёт линейно с числом выборок: ≈1,75 мс на одну лишнюю выборку на пару «лампа — пиксель» в интерьере.
-- **Рычаг 1 сделан и включён по умолчанию.** Узкую полутень (до 1,5 текселя) фильтруют 4 выборки вместо 12. Проверку соседней грани ведёт фактический радиус поиска и фильтра, а не наибольший (24 текселя). Цена фильтра в интерьере — 13,7 → 11,4 мс (−16 %), в видах 3–4 — 24,4 → 21,0 и 21,4 → 17,1 мс. В гавани разница в пределах шума.
-- **Вид прежний.** Кадры двух прогонов одного кода совпадают до пикселя, так что разница с рычагом формально больше нулевого шума. Она меньше 4 уровней из 255 у 99,9 % пикселей, а больше 8 уровней — у 0,012 % пикселей, на краях теней. Соседние кадры той же неподвижной камеры (100 мс, пламя и мерцание света) отличаются в 25–100 раз сильнее.
-- **Цель «втрое дешевле» одним рычагом 1 недостижима.** Даже если бы все доходящие до фильтра пары укладывались в первые 4 выборки, фильтр стоил бы ≈45 % нынешнего: 4 выборки первого поиска получает каждая пара. Третья часть требует сократить и первый поиск — это узор по кадрам под TAA (раздел «Что предлагаю для узора по кадрам»).
+- **Price of the filter in the interior - 10–14 ms** interval of the encoder of lighting (PCSS minus "a hard" shadow in one sample, rather)than 7,6 ms. How I assessed the step 2b. Almost all of it is in the 3–4 (21–24 ms) form, where the pixel is the 2,5 lamp. In the night harbor, the filter is within noise: the lamps illuminate 1–5 % of the frame.
+- **Emphasis is in the number of samples, not in the arithmetic of the plane of the receiver.** The "flat"(variant same samples, compared to the depth of the receiver is no) cheaper than the current one. The price grows linearly with the number of samples: ≈1,75 ms per one extra sample per "lamp-pixel pair in" the interior.
+- ** 1 lever is made and enabled by default.** Narrow penumbra (up to 1,5 texel) filtered 4 samples instead of 12. Checking the neighboring edge is the actual radius of the search and filter, not the largest (24 texel). Price of the filter in the interior – 13,7 → 11,4 ms (−16 %),  3–4 — 24,4 → 21,0 and 21,4 → 17,1 ms. In the harbor, the difference is within noise.
+- **The old look.** The frames of two runs of the same code coincide to a pixel, so that the difference with the lever is formally greater than zero noise. It is smaller than 4 levels of 255 in 99,9 % pixels, and more 8 levels in 0,012 % pixels, at the edges of the shadows. Neighboring footage of the same still camera (100 ms, flame and flash of light) differ in 25–100 times stronger.
+- **The goal of "three times cheaper" with one lever 1 is unattainable.** Even if all the pairs that reach the filter were in the first 4 sample, the filter would cost ≈45 % of the current one: 4 of the first search sample gets each pair. The third part requires to reduce and the first search is a pattern of frames under TAA (section "What I suggest for a pattern on personnel").
 
-## Что добавлено для замера
+## What's added for measurement
 
-Всё — через переменные окружения. Без них игра берёт прежний шейдер `light_vsm(_orm).frag`, в котором кода замера нет.
+Everything is through the environment variables. Without them, the game takes the previous shader `light_vsm(_orm).frag`, in which there is no measurement code.
 
-- **`light_vsm_probe(_orm).frag`** — тот же `light.frag` с `-DVSM_LAMP_PROBE`. Игра берёт его, если задана любая из переменных ниже.
-- **`OPENGOTHIC_VSM_LAMP=hard`** — «жёсткая» тень: одна выборка `textureGather` в центре, как для `faint`.
-- **`OPENGOTHIC_VSM_LAMP=flat`** — выборки прежние, но каждый тексель сравнивается с глубиной приёмника `Pf.z`, без плоскости вдоль луча.
-- **`OPENGOTHIC_VSM_LAMP_NARROW=<тексели>`** — порог узкой полутени вместо `OmniNarrow` (1,5); `0` — всегда 12 выборок фильтра, то есть фильтр до рычага.
-- **`OPENGOTHIC_VSM_STATS=1`** — к строке страниц VSM раз в 5 с добавляются две строки:
-  - `vsm lamp stats` — пары «лампа — пиксель» у фильтра, пиксели, освещённые хоть одной лампой, лампы на пиксель, пары без `faint`, доля выходов после первых 4 выборок (освещено / в тени), выборки на пару, доля выборок с проверкой соседней грани и с чтением из неё;
-  - `vsm lamp filter` — гистограмма полутени `filterR` в текселях центра грани (1 — пол, ≤1,5, ≤2, ≤3, ≤6, шире), доля поиска на полу 1,5 текселя и доля пар, которые фильтруют 4 выборки.
+- **`light_vsm_probe(_orm).frag`** — same `light.frag` with `-DVSM_LAMP_PROBE`. The game takes it if any of the variables below is set.
+- **`OPENGOTHIC_VSM_LAMP=hard`** — "hard" shadow: one sample of `textureGather` in the center, as `faint`.
+- **`OPENGOTHIC_VSM_LAMP=flat`** — samples are the same, but each texel is compared to the depth of the receiver `Pf.z`, without a plane along the beam.
+- **`OPENGOTHIC_VSM_LAMP_NARROW=<тексели>`** — penumbra `OmniNarrow` (1,5); `0` — always 12 filter samples, i.e. filter to lever.
+- **`OPENGOTHIC_VSM_STATS=1`** — page-line VSM time 5 c add two lines:
+  - `vsm lamp stats` — "lamp-pixel pairs at" the filter, pixels illuminated by at least one lamp, lamps per pixel, pairs without `faint`, share of outputs after the first 4 samples (lit / in the shadow), samples per pair, the proportion of samples with checking the neighboring edge and reading from it;
+  - `vsm lamp filter` — histogram of penumbra `filterR` in the texels of the center of the face (1 - floor ≤1,5, ≤2, ≤3, ≤6, wider), the search share on the 1,5 texel floor and the proportion of pairs that filter the 4 sample.
 
-  Счётчики считает один кадр из пяти секунд: буфер `LampProbe` (16 счётчиков и метка на пиксель) обнуляется после чтения, и следующий кадр пишет в него атомиками. Остальные кадры счётчиков не трогают.
+  Counters count one frame of five seconds: the buffer `LampProbe` (16 counters and mark per pixel) is reset after reading, and the next frame writes it atomics. The rest of the counter frames are not touched.
 
-Разбор интервалов — [`lamp_passes.py`](lamp_passes.py): среднее за кадр энкодеров, в метках которых есть `Point lights`. На Metal это один энкодер `DirectSunLight-VSM | AmbientLight | Point lights | Sky`: солнце VSM, фон и лампы. Сравнение кадров — [`frame_diff.py`](frame_diff.py).
+Interval analysis – [`lamp_passes.py`](lamp_passes.py): average per frame encoders, in the labels of which there are `Point lights`. On Metal, it is one encoder `DirectSunLight-VSM | AmbientLight | Point lights | Sky`: VSM sun, background and lamps. Staff comparison — [`frame_diff.py`](frame_diff.py).
 
-## Цена
+## Cost
 
-M1 Pro, `scripts/perf.sh interior harbour-night`, `PERF_WINDOW=2560x1440`, `OPENGOTHIC_GPU_PASSES=1`, сборка `build-perf`. Окно упирается в экран: drawable — 5120×1918, 9,8 Мпикс, как в шаге 2б. Каждый столбец — среднее по четырём видам места, мс на кадр энкодера освещения. Два прогона каждого варианта, варианты вперемешку.
+M1 Pro, `scripts/perf.sh interior harbour-night`, `PERF_WINDOW=2560x1440`, `OPENGOTHIC_GPU_PASSES=1`, build `build-perf`. The window rests on the screen drawable — 5120×1918, 9,8 Mpix, like a step 2b. Each column is the average of four types of place, MS per frame of the encoder lighting. Two runs of each option, options mixed.
 
-**Раунд 1** — бинарник до рычага (`19f2f0c6`):
+**Round 1** — lever-lever (`19f2f0c6`):
 
-| Вариант | interior, прогоны | interior, среднее | harbour-night, прогоны | harbour-night, среднее |
+| Variant | interior, run-off | interior, mean | harbour-night, run-off | harbour-night, mean |
 |---|---|---:|---|---:|
-| нынешний PCSS | 22,01 / 22,60 | 22,3 | 5,47 / 4,89 | 5,2 |
-| «жёсткая» тень | 13,98 / 9,99 | 12,0 | 6,25 / 4,72 | 5,5 |
+| current PCSS | 22,01 / 22,60 | 22,3 | 5,47 / 4,89 | 5,2 |
+| " shadow | 13,98 / 9,99 | 12,0 | 6,25 / 4,72 | 5,5 |
 | «flat» | 24,17 / 22,66 | 23,4 | 5,42 / 5,32 | 5,4 |
 | `-vsm 0` | 5,02 / 5,36 | 5,2 | 3,00 / 2,98 | 3,0 |
-| **цена фильтра** (PCSS − жёсткая) | | **10,3** | | **≈0** |
+| **filter-price** (PCSS − hard-core) | | **10,3** | | **≈0** |
 
-**Раунд 2** — до и после рычага, одной серией:
+**Round 2** — before and after the lever, in one series:
 
-| Вариант | interior, прогоны | interior, среднее | виды 3 / 4 | harbour-night, среднее |
+| Variant | interior, run-off | interior, mean | species 3 / 4 | harbour-night, mean |
 |---|---|---:|---|---:|
-| PCSS до рычага | 23,87 / 25,05 | 24,5 | 35,8 / 33,4 | 4,40 |
-| PCSS с рычагом | 21,16 / 23,32 | 22,2 | 32,4 / 29,1 | 4,56 |
-| «жёсткая» тень | 9,88 / 11,73 | 10,8 | 11,4 / 12,0 | 4,65 |
-| **цена фильтра до** | | **13,7** | 24,4 / 21,4 | ≈0 |
-| **цена фильтра после** | | **11,4** (−16 %) | 21,0 / 17,1 | ≈0 |
+| PCSS lever-lever | 23,87 / 25,05 | 24,5 | 35,8 / 33,4 | 4,40 |
+| PCSS levered | 21,16 / 23,32 | 22,2 | 32,4 / 29,1 | 4,56 |
+| " shadow | 9,88 / 11,73 | 10,8 | 11,4 / 12,0 | 4,65 |
+| **filter-price** | | **13,7** | 24,4 / 21,4 | ≈0 |
+| **filter price** | | **11,4** (−16 %) | 21,0 / 17,1 | ≈0 |
 
-- **Шум.** Один вариант между прогонами — до 4 мс («жёсткая» тень в раунде 1: 14,0 и 10,0), между раундами — ≈2 мс (PCSS 22,3 и 24,5). Поэтому рычаг сравнивается только внутри раунда 2.
-- **Виды 1–2** интерьера (1,5 лампы на пиксель, 80–88 % выходов после 4 выборок): фильтр стоит 1–5 мс.
-- **`-vsm 0`** — 5,2 мс. Разница «жёсткой» тени с ним (≈6–7 мс в интерьере) — это солнце VSM и одна выборка ламп, а не фильтр.
+- **Noise.** One option between runs is to 4 ms ("hard" shadow in the 1: 14,0 and 10,0), between rounds - ≈2 ms (PCSS 22,3 and 24,5). The leverage is only compared within the round 2.
+- **Species 1–2** interior (1,5 lamps per pixel, 80–88 % outputs after 4 samples): filter costs 1–5 ms.
+- **`-vsm 0`** — 5,2 ms. The difference between a "hard" shadow with it (≈6–7 ms in the interior) is the VSM sun and one sample of lamps, not a filter.
 
-Папки (на хранилище — `/Volumes/shared/gothic-ai/lamp-pcss/bench-2026-11-04/`, без `run/`):
-- раунд 1: `perf-20261104T124457Z-47917`, `…T124830Z-56900`, `…T125046Z-61228`, `…T125300Z-67498`, `…T125505Z-73068`, `…T125719Z-77732`, `…T125928Z-79995`, `…T130154Z-84834`;
-- раунд 2: `…T155237Z-75298`, `…T155533Z-77575`, `…T155759Z-79546`, `…T160225Z-83815`, `…T160645Z-87768`, `…T161059Z-90914`;
-- соответствие прогонов вариантам — в `runs.txt` там же.
+Folders (on storage - `/Volumes/shared/gothic-ai/lamp-pcss/bench-2026-11-04/`, without `run/`):
+- round-trip 1: `perf-20261104T124457Z-47917`, `…T124830Z-56900`, `…T125046Z-61228`, `…T125300Z-67498`, `…T125505Z-73068`, `…T125719Z-77732`, `…T125928Z-79995`, `…T130154Z-84834`;
+- round-trip 2: `…T155237Z-75298`, `…T155533Z-77575`, `…T155759Z-79546`, `…T160225Z-83815`, `…T160645Z-87768`, `…T161059Z-90914`;
+- compliance with the options in `runs.txt`.
 
-## Счётчики
+## Counters
 
-Прогоны `perf-20261104T130650Z-95745` (`OPENGOTHIC_VSM_LAMP_NARROW=0`, фильтр до рычага) и `…T131101Z-4778` (рычаг). Строка раз в 5 с: вид определяется по числу пар. Значения обоих прогонов в одном виде совпадают до долей процента, кроме выборок и доли 4 выборок.
+ `perf-20261104T130650Z-95745` (`OPENGOTHIC_VSM_LAMP_NARROW=0`, filter to lever) and `…T131101Z-4778` (runs lever lever). Line times in 5 s: the species is determined by the number of pairs. The values of both runs in one form are equal to fractions of a percent, except for samples and the proportion of 4 samples.
 
-| Где | Пары | Ламп на пиксель | Без `faint` | Выход после 4 (освещено / в тени) | Выборок на пару до → после | Фильтр на 4 выборках | Полутень на полу 1 тексель |
+| Location | Couples | pixel-light | No `faint` | Exit after 4 (lit/in shadow) | Samples a couple before the after | Filter on 4 samples | Half-dawn on the floor 1 texel |
 |---|---:|---:|---:|---|---|---:|---:|
-| interior, лёгкий вид | 3,9 М | 1,54 | 95 % | 88 % (26 / 63 %) | 5,90 → 5,70 | 11 % | 12 % |
-| interior, средний | 7,9 М | 1,66 | 89 % | 81 % (46 / 35 %) | 7,08 → 6,51 | 37 % | 52 % |
-| interior, тяжёлый (вид 3) | 23,4 М | 2,52 | 94 % | 70 % (64 / 6 %) | 8,75 → 7,69 | 44 % | 78 % |
-| interior, тяжёлый (вид 4) | 24,4 М | 2,56 | 92 % | 75 % (53 / 21 %) | 8,00 → 6,81 | 59 % | 75 % |
-| harbour-night | 0,07–0,49 М | 1,00–1,09 | 66–86 % | 57–98 % | 10,9 → 7,7 | 56–94 % | 67–93 % |
+| interior, light-headedness | 3,9 M | 1,54 | 95 % | 88 % (26 / 63 %) | 5,90 → 5,70 | 11 % | 12 % |
+| interior, middle-class | 7,9 M | 1,66 | 89 % | 81 % (46 / 35 %) | 7,08 → 6,51 | 37 % | 52 % |
+| interior, heavy (3) | 23,4 M | 2,52 | 94 % | 70 % (64 / 6 %) | 8,75 → 7,69 | 44 % | 78 % |
+| interior, heavy (4) | 24,4 M | 2,56 | 92 % | 75 % (53 / 21 %) | 8,00 → 6,81 | 59 % | 75 % |
+| harbour-night | 0,07–0,49 M | 1,00–1,09 | 66–86 % | 57–98 % | 10,9 → 7,7 | 56–94 % | 67–93 % |
 
-- **Полутень.** У пар, дошедших до фильтра, в интерьере 75–78 % полутени сидят на полу (`filterR` = 1 тексель центра грани). Шире 3 текселей — 6–9 % в тяжёлых видах и до 40 % в лёгком.
-- **Почему на 4 выборки уходит меньше пар, чем лежит на полу.** Порог считается в текселях там, где они мельче всего: тексель у края грани в 1/(1+x²) раз меньше центрального по углу. Пол в 1 тексель центра у края грани — до 2 местных текселей, и такие пары остаются на 12 выборках.
-- **Соседняя грань.** С проверкой по фактическому радиусу доля выборок, которые выбирают грань, упала с 15–27 до 7–11 % (первый прогон со счётчиками, `perf-20261104T124102Z-42221`). Из соседней грани читают только 0,5–2 % выборок.
-- **Поиск на полу 1,5 текселя** в интерьере не встречается: пламя свечи даёт широкий конус поиска.
+- **Half-dawn.** In pairs that have reached the filter, in the interior 75–78 % of penumbra sit on the floor (`filterR` = 1 texel center of the boundary). Wide 3 Texels - 6–9 % in heavy species and up to 40 % in light.
+- **Why 4 Samples Take Less Pairs Than They Place on the Floor.** The threshold is considered in the texels where they are smallest: the texel at the edge of the edge of the edge of the 1/(1+x²) less corner-point. The floor in 1 is the center texel at the edge of the edge - up to 2 local texels, and such pairs remain on 12 samples.
+- **Neighborhood.** With the actual radius test, the proportion of samples that choose the edge fell from 15–27 to 7–11 % (first run with counters, `perf-20261104T124102Z-42221`). Only 0,5–2 % of the samples are read from the neighboring edge.
+- **Search on the floor of 1,5 tex** in the interior does not occur: the flame of the candle gives a wide cone search.
 
-## Во что упирается фильтр
+## What the filter comes up with
 
-- **Не в арифметику плоскости.** «flat» убирает деление и `clamp` на каждый тексель, но цена та же: 23,4 мс против 22,3 мс в раунде 1, в пределах шума.
-- **В число выборок.** Цена ложится на прямую:
-  - до рычага: 7,75 лишних выборки на пару (8,75 − 1 у «жёсткой») → 13,7 мс, то есть 1,77 мс на выборку;
-  - после: ≈6,7 → 11,4 мс, 1,70 мс на выборку.
-- **Что внутри выборки — `textureGather` или работа вокруг неё** (`vsmMapDirToFace`, деление `df.xy/df.z`, глубина заслонки `OmniZk/(z4 + OmniZk)` на 4 текселя, смещение и сравнения), этот замер не разделяет: «flat» снимает только плоскость. Для рычагов это не важно — все они уменьшают число выборок.
-- **Дешёвый выигрыш в самой выборке почти выбран.**
-  - `homeOnly` по фактическому радиусу сделан: проверок соседней грани — вдвое-втрое меньше.
-  - Поиск без билинейного веса вряд ли что-то даст: поиск не использует возвращаемый `lit`, и после подстановки функции его вычисление — мёртвый код (SPIR-V до компилятора Metal это не проверялось).
+- **Not in plane arithmetic.** "flat" removes division and `clamp` for each texel, but the price is the same: 23,4 ms vs. 22,3 ms in the 1 round, within noise.
+- **In the sample count.** The price falls straight:
+  - to the lever: 7,75 extra sample per pair (8,75 − 1 in "hard") → 13,7 ms, that is, 1,77 ms per sample;
+  - after: ≈6,7 → 11,4 ms, 1,70 ms sample.
+- **What is inside the sample – `textureGather` or work around it** (`vsmMapDirToFace`, division of `df.xy/df.z`, depth of `OmniZk/(z4 + OmniZk)` flap on 4 Texel, offset and comparisons, this)measurement does not separate: "flat" removes only the plane. For levers, it doesn't matter - they all reduce the number of samples.
+- **Cheap wins in the sample itself are almost selected.**
+  - `homeOnly` on the actual radius made: checks of the neighboring edge - two to three times less.
+  - Search without bilinear weight is unlikely to give anything: the search does not use the returned `lit`, and after substitution of the function, its calculation is dead code (SPIR-V before the Metal compiler this was not checked).
 
-## Рычаг 1
+## Lever 1
 
 `shader/lighting/light.frag`, `omniShadow`:
-- **Узкая полутень.** Если `filterR ≤ OmniNarrow·texel/(1 + x²)`, фильтр — 4 выборки на квадрате радиусом 0,7071·`filterR` с тем же поворотом IGN. Здесь `OmniNarrow` = 1,5, `x` — наибольшая координата приёмника на грани. У 12 выборок по диску тот же второй момент (r²/2). Шире — прежние 12.
-- **Порог 1,5 выбран по кадрам.** С порогом 3 (`OPENGOTHIC_VSM_LAMP_NARROW=3`) разница с кодом до рычага вдвое больше: p99.9 до 7 уровней, больше 8 уровней — 0,02–0,05 % пикселей.
-- **Проверка соседней грани** — отдельно для поиска (`searchHome`, по `searchR`) и для фильтра (`filterHome`, по `filterR`), раньше — одна по 24 текселям. Множитель — 2,5 вместо 2. Поворот на малый угол сдвигает координату грани до √(1+x²)·√(1+x²+y²) раз сильнее: 2 на середине края, 2,45 в углу. Выборка, которая остаётся на своей грани, в обоих путях читает одно и то же, поэтому расширение `homeOnly` вида не меняет.
-- **Поиск заслонок** не сокращён. Вторые 4 выборки поиска получают только пары со смешанным ответом первых четырёх, ≈1,2 выборки на пару в тяжёлых видах. Сократить их — значит изменить оценку d₁/d₂ и ширину полутени, а это уже не «тот же вид»; место им — в узоре по кадрам.
+- **Narrow penumbra.** If `filterR ≤ OmniNarrow·texel/(1 + x²)`, the filter is 4 of the sample on a square of radius 0,7071·`filterR` with the same rotation IGN. Here `OmniNarrow` = 1,5, `x` is the largest receiver coordinate on the edge.  12 samples on the disk have the same second moment (r²/2). Widely, the old 12.
+- ** 1,5 threshold selected by personnel.** With the 3 (`OPENGOTHIC_VSM_LAMP_NARROW=3`) threshold, the difference from code to lever is twice as large p99.9 to 7 levels, greater than 8 levels – 0,02–0,05 % pixels.
+- **Checking the neighbouring edge** — separately for search (`searchHome`, `searchR`) and for filter (`filterHome`, `filterR`), formerly one for 24 texels. Multiplier -- 2,5 instead 2. Turning to a small angle shifts the coordinate of the face to √(1+x²)·√(1+x²+y²) more than that 2 in the middle of the edge, 2,45 in the corner. The sample that stays on its edge reads the same thing in both ways, so the `homeOnly` extension does not change the view.
+- **Searching for the shutter** unabridged. Second 4 search samples are obtained only by pairs with mixed response of the first four, ≈1,2 samples per pair in heavy species. Reducing them means changing your assessment d₁/d₂ and penumbra width, and it's not the same "species anymore"; place in the pattern of the staff.
 
-## Вид
+## Type
 
-`scripts/bench.sh vsm-clips`, Mac, `TEMPEST_WINDOW_SIZE=1920x1080`, `OPENGOTHIC_VSM=1`; кадры 1920×959 (окно упирается в экран). Прогоны `b1` и `b2` — до рычага, `a15` — рычаг, `a3` — порог 3. Разница по наибольшему каналу, 8 бит:
+`scripts/bench.sh vsm-clips`, Mac, `TEMPEST_WINDOW_SIZE=1920x1080`, `OPENGOTHIC_VSM=1`;  1920×959 (frames window rests against screen).  `b1` and `b2` runs to the lever, `a15` runs to the lever, `a3` runs to the threshold 3. Difference by largest channel, 8 bit:
 
-| Кадр | b1 ↔ b2 (шум) | b1 ↔ a15: среднее / p99.9 / макс / >8 | b1 ↔ a3: среднее / p99.9 / >8 | соседний кадр через 100 мс: среднее / p99.9 / >8 |
+| Frame | b1 ↔ b2 (noise) | b1 ↔ a15: medium / p99.9 /max / >8 | b1 ↔ a3: mean / p99.9 / >8 | next-facing frame via 100 ms: average / p99.9 / >8 |
 |---|---|---|---|---|
 | interior-1 | 0 | 0,000 / 0 / 7 / 0 % | 0,000 / 0 / 0 % | 0,048 / 2 / 0,001 % |
 | interior-2 | 0 | 0,005 / 2 / 31 / 0,003 % | 0,013 / 4 / 0,020 % | 0,512 / 43 / 0,98 % |
@@ -110,32 +110,32 @@ M1 Pro, `scripts/perf.sh interior harbour-night`, `PERF_WINDOW=2560x1440`, `OPEN
 | harbour-night-3 | 0 | 0,000 / 0 / 9 / 0 % | 0 | 0,258 / 5 / 0,017 % |
 | harbour-night-4 | 0 | 0,000 / 0 / 5 / 0 % | 0 | 0,228 / 5 / 0,018 % |
 
-- **Шум «код сам с собой» — ноль.** Сценарий детерминирован: тот же сид, то же время, кадры двух прогонов одного бинарника совпадают до пикселя. Формально любой рычаг, который меняет выборки, «больше шума».
-- **Второй эталон — соседние кадры одной неподвижной камеры.** Тот же сценарий со вторым кадром через 100 мс (прогон `n1`, бинарник до рычага). Они отличаются пламенем свечи и мерцанием её света по стенам и полу — это и видит глаз. По среднему они отличаются в 25–50 раз сильнее, чем рычаг.
-- **Где рычаг меняет картинку.** Только в интерьере, редкими точками на краях теней. Гавань не меняется: там почти все узкие полутени лежат на полу, и 4 и 12 выборок дают одно и то же.
-- **Пары с наибольшей разницей**, вырезка 192×192 вдвое крупнее (до | рычаг | разница ×4):
+- **Noise "code with itself" - zero.** The scenario is deterministic: the same sid, at the same time, the frames of two runs of the same binary coincide to a pixel. Formally, any lever that changes samples is "more noise".
+- **The second standard - neighboring frames of one stationary camera.** Same scenario with second frame via 100 ms (run `n1`, binary to lever). They differ in the flame of the candle and the flickering of its light on the walls and floor - this is what the eye sees. On average, they differ in 25–50 times more than the lever.
+- **Where the lever changes the picture.** Only in the interior, rare spots on the edges of the shadows. The harbor is unchanged: there almost all narrow penumbras lie on the floor, and the 4 and 12 samples give the same result.
+- **Couples with the biggest difference**,  192×192 cutout is twice as large (up to | the | lever difference ×4):
   - interior-3: ![](step-2c/lever-interior-3.png)
   - interior-4: ![](step-2c/lever-interior-4.png)
   - interior-2: ![](step-2c/lever-interior-2.png)
-- **Для сравнения — соседний кадр** interior-4 через 100 мс, той же вырезкой: ![](step-2c/next-frame-interior-4.png)
+- **For comparison, a neighboring frame** interior-4 via 100 ms, same cutout: ![](step-2c/next-frame-interior-4.png)
 
-Клипы сценария (`harbour-brazier`, `walk-brazier`, `interior-pan`) сняты в тех же прогонах; кадры и клипы — на хранилище, `…/bench-2026-11-04/shots/{b1,a15,b2,a3,n1}`. Пару клипов «сейчас | дёшево» для пользователя собираем после узора по кадрам: он меняет картинку в движении, рычаг 1 — нет.
+Clips of the script (`harbour-brazier`, `walk-brazier`, `interior-pan`) shot in the same runs; footage and clips - on the vault, `…/bench-2026-11-04/shots/{b1,a15,b2,a3,n1}`. A couple of clips "now | is cheap" for the user collect after the pattern on the frames: he changes the picture in motion, the 1 lever – no.
 
-## Что предлагаю для узора по кадрам
+## What I'm suggesting for a staffing pattern
 
-Цель — цена фильтра в интерьере не больше трети нынешней: ≈4,5 мс из 13,7, то есть ≈2,6 лишней выборки на пару против нынешних 7,75 (≈6,7 с рычагом). По счётчикам:
+The goal is the price of the filter in the interior is not more than a third of the current: ≈4,5 ms from 13,7, that is, ≈2,6 of the extra sample per pair against the current 7,75 (≈6,7 with a lever). On the counters:
 
-- **Первый поиск — 2 выборки вместо 4**, с поворотом IGN по кадрам. Первые 4 выборки получает каждая пара, и это ≈3 из 6,7 лишних выборок. 70–88 % пар выходят на первом поиске, и для них 2 выборки × 4 текселя = 8 текселей обычно дают тот же ответ. Ошибку на краю за несколько кадров доберёт TAA.
-- **Второй поиск — 2 выборки**, а не 4: до него доходят 12–30 % пар.
-- **Фильтр** — 4 выборки для узкой полутени, как сейчас, и 6 для широкой вместо 12. Широкой полутени (шире 3 текселей) в тяжёлых видах 6–9 %, и шум там TAA прячет хуже всего; если клипы покажут зерно, 8.
-- **Оценка:** 0,7·2 + 0,3·(4 + ≈4,6) ≈ 4,0 выборки на пару, ≈3,0 лишних → ≈5,2 мс, ≈38 % нынешнего. До трети не хватает ≈0,7 мс. Добрать их может:
-  - выход после 1 выборки поиска на полу полутени (75 % фильтруемых пар сидят на полу);
-  - либо порог узкой полутени в текселях центра грани, а не в местных: ещё ≈20 % фильтруемых пар уйдут на 4 выборки.
+- **First search 2 sample 4**, twisted IGN staffed. The first 4 sample is given to each pair, and this is ≈3 from the 6,7 extra sample. 70–88 % pairs come out on the first search, and for them, 2 samples × 4 of the = 8 texels usually give the same answer. A mistake on the edge in a few frames will get TAA.
+- **Second search - 2 samples**, not 4: it reaches 12–30 % of pairs.
+- **Filter** — 4 sample for narrow penumbra, as now, and 6 for wide instead 12. Wide penumbra (wider than 3 texels) in heavy 6–9 %, and the noise there TAA hides the worst; if the clips show the grain, 8.
+- **Evaluation:** 0,7·2 + 0,3·(4 + ≈4,6) ≈ 4,0 sample per pair, ≈3,0 extra → ≈5,2 ms, ≈38 % of the current. Up to a third is missing ≈0,7 ms. Can get them:
+  - output after 1 of the penumbra search sample (75 % of filtered pairs sit on the floor);
+  - or the threshold of narrow penumbra in the texels of the center of the edge, and not in local: another ≈20 % of the filtered pairs will go to the 4 sample.
 
-  Оба варианта решаются по клипам, а не по стоп-кадрам.
-- **Без TAA (`-taa 0`)** — нынешний неподвижный узор и нынешнее число выборок с рычагом 1.
+  Both options are decided by clips, not by stop frames.
+- **No TAA (`-taa 0`)** — current fixed pattern and current number of lever samples 1.
 
-## Проверки
+## Checks
 
-- `~/.codex/checks/gothic/mac-contract.sh "$PWD" gothic-taa-test gothic-vob-layer-test` и сборка `Gothic2Notr` — в итоге хода.
-- Ryzen не гонялся (бриф: очередь занята обучением); ограждение «на Ryzen время кадра в пределах шума» — до включения VSM на Mac.
+- `~/.codex/checks/gothic/mac-contract.sh "$PWD" gothic-taa-test gothic-vob-layer-test` and assembly of `Gothic2Notr` - as a result of the move.
+- Ryzen no race (briff: queue busy training); fence "at Ryzen frame time within noise" - before the VSM on the Mac.

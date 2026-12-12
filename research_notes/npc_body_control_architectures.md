@@ -1,304 +1,304 @@
-# Нейросеть для управления NPC в Gothic
+# A neural network for controlling NPCs in Gothic
 
-Исследование на 13 октября 2026 года. Задача — выбрать архитектуру небольшой обучаемой модели для боя, тактического перемещения и обхода препятствий с учётом текущих LLM, Strands Decider и удалённого сервера `dev-ubuntu` с RTX 3090.
+Study on 13 October 2026. The task is to choose the architecture of a small learning model for combat, tactical movement and obstacle avoidance, taking into account the current LLM, Strands Decider and remote `dev-ubuntu` server with the help of the computer RTX 3090.
 
-**Для первой версии я бы взял специализированную policy network: числовые признаки состояния → небольшой энкодер → GRU → выбор допустимого боевого действия и цели.** Начальный диапазон — примерно 0,5–2 млн параметров, один или два слоя памяти, общие веса для NPC и отдельное состояние памяти для каждого. Обучение: сначала имитация существующего контроллера и человеческих действий, затем recurrent PPO в ограниченных боевых сценариях. Это проектный выбор для Gothic, который предстоит проверить, а не установленный бенчмарком победитель.
+**For the first version, I would take a specialized policy network: numerical state signs → small encoder → GRU → choice of acceptable combat action and target.** The initial range is approximately 0,5–2 million parameters, one or two memory layers, total weights for NPC, and a separate memory state for each. Training: first simulate an existing controller and human actions, then recurrent PPO in limited combat scenarios. This is a design choice for Gothic to be tested, not a benchmark-set winner.
 
-**Основной альтернативный кандидат — Mamba-2.** Из более новых архитектур особенно интересны xLSTM и Mamba-3. У Mamba-3 есть существенная практическая оговорка: официальный быстрый пошаговый инференс пока проверен только на H100. Поэтому начинать разработку с зависимости от него на RTX 3090 рискованнее, чем с GRU. [Mamba-3 paper](https://arxiv.org/abs/2603.15569), [официальный `step`](https://github.com/state-spaces/mamba/blob/main/mamba_ssm/modules/mamba3.py).
+**The main alternative candidate — Mamba-2.** The newer architectures are particularly interesting xLSTM and Mamba-3.  Mamba-3 has a significant practical caveat: the official fast step-by-step inference has been tested only for the first time H100. Therefore, starting with the dependence on it on RTX 3090 is more risky than with the development of the new model GRU. [Mamba-3 paper](https://arxiv.org/abs/2603.15569), [formal `step`](https://github.com/state-spaces/mamba/blob/main/mamba_ssm/modules/mamba3.py).
 
-Глобальный поиск пути, физику, столкновения и исполнение анимаций разумно сохранить в движке. Нейросеть выбирает, **как сражаться и куда переместиться**, а движок обеспечивает выполнимость действия. Большая LLM остаётся главным интеллектом, а Strands — быстрым семантическим управляющим слоем. Ни одна новая сеть сама по себе не заменяет датасет, среду обучения и доступ к состоянию боя.
+Global Path Search, Physics, Collisions and Animation Performance is Reasonably Keep in the Engine. The neural network selects **how to fight and where to move**, and the engine provides the feasibility of the action.  LLM remains the master intelligence, and Strands remains the fast semantic control layer. No new network by itself replaces a dataset, learning environment, and access to a battle state.
 
-## Что сейчас есть в проекте
+## What's in the project now
 
-Название модели в репозитории — **Strands Decider**, далее Strands. Она получает текстовое описание ситуации и типизированные вопросы, за один проход оценивает предложенные ответы. Короткие реакции во время разговора устроены как выбор категории `voice`, после которого сервер выбирает готовую реплику. Этот механизм подходит для «ага», «хм», жеста и решения об эскалации к LLM. [Описание сервиса](../decider-service/README.md), [рефлексы](../server/src/gothic_ai/brain/reflex.py).
+The name of the model in the repository is **Strands Decider**, then Strands. She receives a text description of the situation and typed questions, in one pass evaluates the proposed answers. Short reactions during a conversation are arranged as a choice of `voice` category, after which the server selects the finished line. This mechanism is suitable for "aha,"hmm, "gesture and decision to escalate to the LLM. [Description of the service](../decider-service/README.md), [reflexes](../server/src/gothic_ai/brain/reflex.py).
 
-Текущий backbone уже использует Gated DeltaNet: интеграция включает соответствующие fused kernels. Поэтому вопрос состоит в выборе **маленькой специализированной политики для числового состояния**, а не просто в замене обычного Transformer на Mamba. Модель по умолчанию и реально развёрнутый дообученный checkpoint могут различаться; для архитектурного выбора это несущественно. [Код движка модели](../decider-service/src/gothic_decider/engines/strands.py), [установка kernels](../decider-service/deploy/install.sh).
+Current backbone already used Gated DeltaNet: integration includes appropriate fused kernels. The question therefore is one of choice **small Specialized Policy for the Numerical State**Not just replacing the usual Transformer on Mamba. The default model and the actual deployed pre-trained checkpoint can differ; for architectural choice, this is irrelevant. [Model engine code](../decider-service/src/gothic_decider/engines/strands.py), [installation kernels](../decider-service/deploy/install.sh).
 
-Измеренные 20–30 мс нельзя автоматически переносить на управление боем множества NPC. Документированный замер 11 октября — запрос с Mac через Tailscale, один вопрос `react`; сеть занимает около 5 мс. При 10 запросах/с urgent p50/p95 составляют 29/31 мс; при 40 запросах/с — 33/88 мс, а background p95 достигает 188 мс. Существующий планировщик рассчитывает примерно на 11 запросов/с **для всего острова**. [Замеры](../decider-service/README.md), [планировщик](../docs/npc-scheduler.md).
+Measured 20–30 ms cannot be automatically transferred to multi-many combat control NPC.  11 Documented Measurement October – Mac query via Tailscale, one question `react`; the network occupies about 5 ms.  10 urgent p50/p95 queries are 29/31 ms;  40 requests/s are 33/88 ms, and background p95 reaches 188 ms. The existing scheduler is based on 11 requests/s **whole-island**. [Measurements](../decider-service/README.md), [planner](../docs/npc-scheduler.md).
 
-Выбор `fight` сейчас запускает `ZS_ATTACK`, а `flee` — `ZS_FLEE`. Дальше работает родной ИИ. `FightAlgo` уже умеет выбирать движение, отскок, удары, шаги в стороны, блок, ожидание и поворот. Это естественная граница для подключения обучаемой тактики. `ArcherAi` показывает полезное разделение: верхний контроллер решает выстрелить, а нижний каждый кадр прицеливается и исполняет выстрел. [Bridge actions](../OpenGothic/ai_bridge/npcobserver.cpp), [примитивы `FightAlgo`](../OpenGothic/common/game/fightalgo.h), [выбор примитивов](../OpenGothic/common/game/fightalgo.cpp), [ArcherAi](../OpenGothic/common/game/archerai.h).
+ `fight` is now running `ZS_ATTACK` `flee` — `ZS_FLEE`. Next, the native AI works. `FightAlgo` already knows how to choose movement, rebound, kicks, steps to the sides, block, waiting and turning. This is a natural boundary for connecting learnable tactics. `ArcherAi` shows useful separation: the top controller decides to shoot, and the bottom each frame aims and executes the shot. [Bridge actions](../OpenGothic/ai_bridge/npcobserver.cpp), [primitive `FightAlgo`](../OpenGothic/common/game/fightalgo.h), [primitiveness](../OpenGothic/common/game/fightalgo.cpp), [ArcherAi](../OpenGothic/common/game/archerai.h).
 
-Главный пробел сейчас — наблюдения и команды для нового слоя. Автоматический `snapshot` прикреплённого NPC и `npc_roster` обновляются раз в 500 мс, `npc_views` — раз в 1000 мс; snapshot свободного NPC можно запросить отдельно. В bridge нет интерфейса для выбора отдельных блоков, вариантов удара или локального steering с маской допустимых действий. Для боевой политики понадобятся более частые числовые наблюдения, фазы анимаций, скорости, геометрия и новый action API. Само наличие быстрой сети этот пробел не закрывает. [Snapshot](../OpenGothic/ai_bridge/npccontroller.cpp), [Roster](../OpenGothic/ai_bridge/npcobserver.cpp), [Views](../OpenGothic/ai_bridge/npcview.cpp).
+The main gap now is observations and commands for a new layer. Automatic `snapshot` attached to NPC and `npc_roster` are updated once in 500 ms `npc_views` - once in 1000 ms; snapshot free NPC can be requested separately.  bridge does not have an interface for selecting individual blocks, impact options, or local steering with a mask of acceptable actions. Combat policy will require more frequent numerical observations, animation phases, speed, geometry and newer features action API. The presence of a fast network does not close this gap. [Snapshot](../OpenGothic/ai_bridge/npccontroller.cpp), [Roster](../OpenGothic/ai_bridge/npcobserver.cpp), [Views](../OpenGothic/ai_bridge/npcview.cpp).
 
-## Предлагаемые слои управления
+## Proposed management layers
 
 ```mermaid
 flowchart TD
-    Audio["Речь игрока"] --> ASR["ASR"]
-    ASR --> LLM["Большая LLM: разговор, цели, инструменты"]
-    ASR --> Strands["Strands: реакции, короткие реплики, эскалация"]
-    LLM --> Goal["Структурированная цель, ограничения, стиль"]
+    Audio["Player's speech"] --> ASR["ASR"]
+    ASR --> LLM["Big LLM: Talk, Goals, Tools"]
+    ASR --> Strands["Strands: reactions, short lines, escalation"]
+    LLM --> Goal["Structured purpose, constraints, style"]
     Strands --> Goal
     Strands --> LLM
-    Obs["Наблюдения из игры: бой, окружение, геометрия"] --> Policy["Малая neural policy: тактика и локальные действия"]
-    Obs --> Situation["Короткое описание ситуации"]
+    Obs["Observations from the game: combat, environment, geometry"] --> Policy["Small neural policy: Tactics and local actions"]
+    Obs --> Situation["Brief description of the situation"]
     Situation --> Strands
     Goal --> Policy
-    Policy --> Exec["Арбитр и исполнитель движка"]
-    Policy --> Route["Цель маршрута и предпочтения"]
-    Route --> Search["Штатный поиск пути по графу"]
+    Policy --> Exec["Arbitrator and engine performer"]
+    Policy --> Route["Route purpose and preferences"]
+    Route --> Search["Staffed search for paths by graph"]
     Search --> Exec
-    Exec --> Game["Движение, анимации, столкновения, бой"]
+    Exec --> Game["Movement, animations, collisions, combat"]
     Game --> Obs
-    Policy --> Events["События: застрял, цель недоступна, нужна новая задача"]
+    Policy --> Events["Events: stuck, target unavailable, new task needed"]
     Events --> Strands
 ```
 
-Ниже — начальные частоты для прототипа, которые нужно подобрать по окнам атак и анимациям Gothic.
+Below are the initial frequencies for the prototype, which you need to pick up on attack windows and animations Gothic.
 
-| Слой | Ответственность | Когда работает |
+| Layer | Responsibility | When it works |
 |---|---|---|
-| ASR | Понимание речи через текст | Поток речи |
-| Большая LLM | Разговор, намерение, план, сложные инструменты | По обращению и эскалации |
-| Strands | Социальная реакция, короткая реплика, режим поведения, необходимость LLM | По событиям и редким проверкам |
-| Тактический контроллер | Выбор противника, позиции, навыка, локальной цели | Например, 2–5 Гц и по событиям |
-| Быстрая policy | Удар, блок, отступление, шаг в сторону, локальный обход | Сначала 10–20 Гц для активного боя |
-| Исполнитель | Физика, анимационные ограничения, движение по маршруту | Каждый игровой кадр |
+| ASR | Understanding Speech Through Text | The flow of speech |
+| Large LLM | Conversation, Intent, Plan, and Complex Tools | On handling and escalation |
+| Strands | Social reaction, short line, behavior, necessity LLM | On events and rare inspections |
+| Tactical controller | Choosing an opponent, position, skill, local goal | For example, 2–5 Hz and events |
+| Fast policy | Blow, block, retreat, step to the side, local bypass | First 10–20 Hz for active combat |
+| Executive | Physics, animation restrictions, route traffic | Every play shot |
 
-Тактический и быстрый контроллер сначала могут быть одной сетью с разными головами. Отдельную иерархию сетей стоит вводить, когда измерения покажут, что задачи мешают друг другу. Структурированная цель уже задаёт более медленный масштаб управления.
+Tactical and fast controllers can be a single network with different heads. A separate hierarchy of networks should be introduced when measurements show that tasks interfere with each other. The structured goal already sets a slower scale of management.
 
-Пример: LLM ставит задачу «проводи героя до монастыря, избегай боя, при опасности защищай его». Strands определяет, что ситуация стала опасной. Policy выбирает позицию между героем и противником, блокирует удар и отступает к доступной точке. Поиск пути строит маршрут до этой точки. Если проход недоступен, policy сообщает событие наверх; ей не требуется самой понимать новую текстовую инструкцию.
+Example: LLM sets the task "of Show the hero to the monastery, avoid combat, protect him in danger.". Strands it is clear that the situation has become dangerous. Policy chooses a position between the hero and the enemy, blocks the blow and retreats to the available point. Finding a way to get to this point. If the passage is not available, policy reports the event to the top; you don’t need to understand the new text.
 
-У тела должен быть один владелец управления. Сюжетные запреты и допустимость действий проверяет движок; боевая реакция может прервать разговорную позу. LLM меняет цель асинхронно, без ожидания её ответа в каждом боевом тике. Память о персонаже и отношениях остаётся в семантическом слое, точные HP, cooldowns и состояние дверей — в игре.
+The body must have one owner of the control. Prohibitions and admissibility of actions are checked by the engine; combat reaction can interrupt the speaking posture. LLM changes the target asynchronously, without waiting for its response in each battle tick. The memory of the character and relationships remains in the semantic layer, the exact HP, cooldowns and the state of the doors - in the game.
 
-## Сравнение нейросетевых архитектур
+## Comparison of neural network architectures
 
-Здесь сравнивается временная часть policy. Энкодер геометрии или соседних NPC можно сочетать с любой из этих архитектур. Приоритеты — инженерная оценка для нашего проекта.
+Here's a time-span comparison policy. Encoder geometry or neighboring NPC can be combined with any of these architectures. Priorities - Engineering Assessment for our project.
 
-| Архитектура | Сильная сторона | Ограничение для Gothic | Место в выборе |
+| Architecture | The strong side | Limitation for Gothic | Place in choice |
 |---|---|---|---|
-| **MLP с текущим состоянием** | Самый простой один проход | Не помнит скрытые события; качество зависит от полноты признаков | Обязательный baseline |
-| **MLP со стеком 4–8 наблюдений** | Короткая история без recurrent state | Окно ограничено, вход растёт с его длиной | Обязательный baseline |
-| **GRU или LSTM** | Компактная нелинейная память, зрелый runtime | Обучение длинных последовательностей последовательное; память конечна | **GRU — первая версия**, LSTM — проверенная альтернатива |
-| **minGRU или minLSTM** | Простое обновление, parallel scan при обучении | Упрощённые gates; большой training speedup не гарантирует самый быстрый step | Дешёвый дополнительный эксперимент |
-| **Mamba-1** | Selective SSM, фиксированное состояние | Есть более новые варианты; качество RL зависит от задачи и реализации | Историческая база |
-| **Mamba-2** | SSD, эффективное обучение последовательностей, постоянный по длине истории cache | Cache может быть больше GRU; преимущество короткого step нужно измерять | **Главный SSM кандидат** |
-| **Mamba-3** | Улучшенное state tracking, SISO/MIMO, дизайн под inference | Быстрый официальный `step` проверен только на H100 | Кандидат после проверки kernels на 3090 |
-| **xLSTM** | sLSTM для нелинейной памяти, mLSTM для матричной ассоциативной памяти | Более сложные kernels и выбор конфигурации; action benchmarks крупнее нашей сети | Сильный следующий кандидат |
-| **RWKV-7** | Recurrent matrix state, generalized delta rule | Основная доказательная база относится к языковым моделям | Второй круг исследований |
-| **Gated DeltaNet, KDA, GDN-2** | Ассоциативное чтение и обновление памяти | Успех длинного текстового retrieval не доказывает успех боя | Второй круг исследований |
-| **Небольшой Transformer** | Явный доступ к окну истории; удобные связи между сущностями | Временной cache растёт с окном, больше внимания к latency | Полезный сравнительный кандидат |
-| **TCN или причинная 1D CNN** | Ограниченная история и простое feed-forward исполнение | Нет памяти за пределами receptive field | Если короткой истории достаточно |
-| **CfC и liquid networks** | Работа с временными зависимостями и нерегулярными интервалами | Нужен отдельный control benchmark, готовой Gothic policy нет | Для специфической проблемы с временем |
+| **MLP current-state** | The easiest one-way | Can't remember hidden events; quality depends on completeness of signs | Mandatory baseline |
+| **MLP  4–8 -based observations** | A short story without recurrent state | The window is limited, the entrance grows with its length | Mandatory baseline |
+| **GRU or LSTM** | Compact nonlinear memory, mature runtime | Long sequence training sequentially; memory | **GRU — first-hand**, LSTM — proven alternative |
+| **minGRU or minLSTM** | Simple Update, parallel scan in Learning | Simplified gates; big-time training speedup does not guarantee the fastest step | Cheap additional experiment |
+| **Mamba-1** | Selective SSM, fixed-state | There are more new options;  RL quality depends on the task and implementation | Historical base |
+| **Mamba-2** | SSD, effective sequence learning, constant over the length of history cache | Cache maybe more GRU; the advantage of short step should be measured | **Top SSM candidate** |
+| **Mamba-3** | Improved state tracking, SISO/MIMO, design under inference | The official `step` is only checked for H100 | Candidate after kernels test on 3090 |
+| **xLSTM** | sLSTM for nonlinear memory, mLSTM for matrix associative memory | More complex kernels and configuration choices; action benchmarks larger than our network | Strong next candidate |
+| **RWKV-7** | Recurrent matrix state, generalized delta rule | The main evidence base relates to language models | Second round of research |
+| **Gated DeltaNet, KDA, GDN-2** | Associative reading and memory update | The success of long text retrieval does not prove the success of the fight | Second round of research |
+| **Small one Transformer** | Clear access to the history window; convenient connections between entities | Temporary cache grows with window, more attention to the latency | A useful comparative candidate |
+| **TCN causal 1D CNN** | Limited history and simple feed-forward performance | No memory beyond receptive field | If a short story is enough |
+| **CfC and liquid networks** | Working with time dependencies and irregular intervals | Need a separate control benchmark, finished Gothic policy no | For a specific time problem |
 
-Основные первоисточники: [GRU runtime](https://docs.pytorch.org/docs/stable/generated/torch.nn.GRU.html), [minGRU](https://arxiv.org/abs/2410.01201), [Mamba](https://arxiv.org/abs/2312.00752), [Mamba-2](https://arxiv.org/abs/2405.21060), [Mamba-3](https://arxiv.org/abs/2603.15569), [xLSTM](https://arxiv.org/abs/2405.04517), [RWKV-7](https://arxiv.org/abs/2503.14456), [Gated DeltaNet](https://arxiv.org/abs/2412.06464), [Kimi Linear](https://arxiv.org/abs/2510.26692), [GDN-2](https://arxiv.org/abs/2605.22791), [TCN](https://arxiv.org/abs/1803.01271), [CfC](https://arxiv.org/abs/2106.13898).
+Primary primary sources: [GRU runtime](https://docs.pytorch.org/docs/stable/generated/torch.nn.GRU.html), [minGRU](https://arxiv.org/abs/2410.01201), [Mamba](https://arxiv.org/abs/2312.00752), [Mamba-2](https://arxiv.org/abs/2405.21060), [Mamba-3](https://arxiv.org/abs/2603.15569), [xLSTM](https://arxiv.org/abs/2405.04517), [RWKV-7](https://arxiv.org/abs/2503.14456), [Gated DeltaNet](https://arxiv.org/abs/2412.06464), [Kimi Linear](https://arxiv.org/abs/2510.26692), [GDN-2](https://arxiv.org/abs/2605.22791), [TCN](https://arxiv.org/abs/1803.01271), [CfC](https://arxiv.org/abs/2106.13898).
 
-**GNN и attention по сущностям решают другую часть задачи.** Они помогают представить отношения между несколькими противниками, союзниками, препятствиями или точками графа. Можно использовать entity attention → GRU или graph encoder → Mamba. Для первой версии достаточно общего MLP для каждой видимой сущности и pooling; усложнение оправдано, если policy путает цели или плохо координируется в группе. AlphaStar использовал entity encoder и рекуррентную память совместно. [AlphaStar](https://deepmind.google/blog/alphastar-mastering-the-real-time-strategy-game-starcraft-ii/).
+**GNN  attention by entities solves the other part of the problem.** They help to represent the relationship between multiple adversaries, allies, obstacles or points of the graph. You can use entity attention → GRU  graph encoder → Mamba. For the first version, a total MLP is sufficient for each visible entity and pooling; complication is justified if policy is confusing or poorly coordinated in the group. AlphaStar used entity encoder and recurrent memory together. [AlphaStar](https://deepmind.google/blog/alphastar-mastering-the-real-time-strategy-game-starcraft-ii/).
 
-## Почему Mamba не становится победителем автоматически
+## Why Mamba doesn’t automatically become a winner
 
-Mamba-2 опубликована 31 мая 2024 года. Её SSD formulation и ускорение относительно первой Mamba полезны прежде всего для вычисления последовательностей. Заявленные авторами 2–8 раз относятся к SSM core в их условиях. Для нашей задачи один новый снимок игры должен обновить память и сразу выдать действие. GRU тоже делает это без повторного прохода по всей истории. [Mamba-2](https://arxiv.org/abs/2405.21060).
+Mamba-2 published by 31 May 2024 of the year. Its SSD formulation and acceleration relative to the first Mamba are useful primarily for sequence computation.  2–8 claims are related to SSM core in their conditions. For our task, one new shot of the game should update the memory and immediately give the action. GRU it does this without going through history again. [Mamba-2](https://arxiv.org/abs/2405.21060).
 
-Когда сеть мала, существенными становятся запуск kernels, перенос данных, пакетирование, очередь и сеть. Асимптотическое преимущество на тысячах токенов может почти не влиять на policy с одним новым вектором состояния. Это причина сравнивать архитектуры на реальном интерфейсе Gothic.
+When the network is small, it is important to start kernels, data transfer, packet, queue and network. Asymptotic advantage on thousands of tokens may have little effect on policy with one new state vector. This is the reason to compare architectures on a real interface Gothic.
 
-### Актуальность Mamba-3 и поддержка 3090
+### Relevance of Mamba-3 and support 3090
 
-Mamba-3 опубликована 16 марта 2026 года и представлена на ICLR 2026. Она меняет рекуррентное обновление, использует комплексное состояние и MIMO formulation; авторы показывают улучшение state tracking и языковых задач. Их decode benchmark использует **H100, batch 128, модель 1,5B, ширину 2048**. Эти цифры не являются оценкой tiny policy на 3090. [Полный текст, раздел 4.4 и приложение G](https://arxiv.org/html/2603.15569v1).
+Mamba-3  16 published on March 2026 and presented at ICLR 2026. It changes the recurrent update, uses the complex state and MIMO formulation; the authors show improvements in state tracking and language tasks. The decode benchmark uses their **H100, batch 128, model 1,5B, width 2048**. These figures are not tiny policy scores 3090. [Full text, 4.4 section and annex G](https://arxiv.org/html/2603.15569v1).
 
-Официальный `Mamba3.step()` содержит предупреждение «Only tested on H100» и использует CuTe DSL. Реализация Mamba-3 в Flash Linear Attention импортирует тот же step kernel. Это **не доказательство несовместимости с 3090**, но поддержку нужного режима нельзя считать подтверждённой. Сначала нужен небольшой smoke test recurrent inference на сервере, включая согласованность `forward` и `step`. [Официальный код](https://github.com/state-spaces/mamba/blob/main/mamba_ssm/modules/mamba3.py), [FLA layer](https://github.com/fla-org/flash-linear-attention/blob/main/fla/layers/mamba3.py).
+Official `Mamba3.step()` contains a warning "Only tested on H100"and use CuTe DSL.  Mamba-3 implementation in Flash Linear Attention imports the same step kernel. This is **not prove incompatibility with 3090**, but support for the desired mode cannot be considered confirmed. First, you need a little one smoke test recurrent inference on the server, including consistency `forward` and `step`. [Official code](https://github.com/state-spaces/mamba/blob/main/mamba_ssm/modules/mamba3.py), [FLA layer](https://github.com/fla-org/flash-linear-attention/blob/main/fla/layers/mamba3.py).
 
-### Постоянная память может быть большой
+### Permanent memory can be very large
 
-Ниже — расчёт для выбранных размеров, **не измерение и не сравнение одинакового качества**. Учтён только cache, без весов и runtime.
+Below is the calculation for the selected sizes, **not measuring or comparing the same quality**. Only cache is counted, without weights and runtime.
 
-| Пример модели | Cache одного NPC |
+| Example of model | Cache one-off NPC |
 |---|---:|
-| GRU, 2 слоя, hidden 256, FP32 | 2 KiB |
-| Mamba-2, 2 слоя, width 256, expand 2, head 64, state 64, FP32 | 256 KiB SSM state плюс convolution cache |
-| Transformer, 2 слоя, width 256, окно 64, обычная MHA, FP16 | 128 KiB KV cache |
+| GRU, 2 layer, hidden 256, FP32 | 2 KiB |
+| Mamba-2, 2 layer, width 256, expand 2, head 64, state 64, FP32 | 256 KiB SSM state plus convolution cache |
+| Transformer, 2 layer, width 256, 64 window, conventional MHA, FP16 | 128 KiB KV cache |
 
-Формулы: GRU — `layers × hidden × bytes`; Mamba-2 — `layers × heads × head_dim × state_dim × bytes`; обычный Transformer — `2 × layers × window × width × bytes`. Для 300 NPC приведённый Mamba cache составит около 75 MiB. Это умеренный объём, но показывает: constant memory означает независимость от длины истории, а не меньшую память при любых настройках. [Mamba-2 allocation](https://github.com/state-spaces/mamba/blob/main/mamba_ssm/modules/mamba2.py).
+Formulas: GRU — `layers × hidden × bytes`; Mamba-2 — `layers × heads × head_dim × state_dim × bytes`; common Transformer — `2 × layers × window × width × bytes`. For 300 NPC, the Mamba cache is about 75 MiB. This is a moderate volume, but shows that constant memory means independence from history length, not less memory at any settings. [Mamba-2 allocation](https://github.com/state-spaces/mamba/blob/main/mamba_ssm/modules/mamba2.py).
 
-### Что дают новые recurrent модели
+### What do the new recurrent models offer
 
-minGRU/minLSTM упрощают gates и позволяют parallel scan. Их громкие ускорения обучения получены на T4 и длинных последовательностях, с отдельной реализацией сравниваемых RNN; это не обещание превосходства над optimized single-step GRU. Их стоит включить как недорогой эксперимент. [Were RNNs All We Needed](https://arxiv.org/html/2410.01201v3).
+minGRU/minLSTM it simplifies gates and allows you to parallel scan. Their loud learning accelerations are obtained on T4 and long sequences, with separate implementations of the compared sequences RNN; it is not a promise of superiority optimized single-step GRU. It should be included as an inexpensive experiment. [Were RNNs All We Needed](https://arxiv.org/html/2410.01201v3).
 
-Для xLSTM есть непосредственно action-model исследование **A Large Recurrent Action Model**, ICLR 2025: сравнения на Atari, Procgen, роботических и других задачах. Но это модели 16M–206M, а замеры задержки выполнены на A100. Результат поддерживает исследование xLSTM, особенно sLSTM, но не устанавливает превосходство нашей 1M policy. Официальные sLSTM CUDA kernels требуют compute capability от 8.0 и предусматривают архитектуру 8.6. [LRAM](https://arxiv.org/abs/2410.22391), [xLSTM runtime](https://github.com/NX-AI/xlstm).
+For xLSTM, there is a action-model **A Large Recurrent Action Model**, ICLR 2025: comparisons on Atari, Procgen, robotic and other tasks. But these are models 16M–206Mand the delay measurements are made to A100. The result supports xLSTM research, especially sLSTM, but does not establish our superiority 1M policy.  sLSTM CUDA kernels requires compute capability from 8.0 and provide architecture 8.6. [LRAM](https://arxiv.org/abs/2410.22391), [xLSTM runtime](https://github.com/NX-AI/xlstm).
 
-CfC — полезный отдельный кандидат, если наблюдения приходят с нерегулярными интервалами. В отличие от исходных Liquid Time-constant Networks, CfC позволяет избежать численного ODE solver и явно использует время в обновлении. Это преимущество над ODE-based моделями, а не установленное ускорение относительно GRU. Сначала стоит проверить обычную GRU с `Δt` на входе; continuous-time модель не компенсирует устаревшее наблюдение. [CfC, Nature Machine Intelligence 2022](https://www.nature.com/articles/s42256-022-00556-7), [официальный код](https://github.com/raminmh/CfC).
+CfC — A useful individual candidate if observations come at irregular intervals. Unlike the Liquid Time-constant Networks, CfC avoids ODE solver numerical and explicitly uses time in the update. That's an advantage over ODE-based model, not the acceleration of the GRU. First, check out the regular GRU with `Δt` at the entrance; continuous-time the model does not compensate for outdated surveillance. [CfC, Nature Machine Intelligence 2022](https://www.nature.com/articles/s42256-022-00556-7), [code](https://github.com/raminmh/CfC).
 
-RWKV-7, KDA и GDN-2 развивают матричную память и обновления delta rule. GDN-2 — свежая работа мая 2026 года. Пока их убедительные результаты в основном относятся к language modeling и retrieval. Для numeric combat policy нет основания выбирать их раньше GRU/Mamba-2. При выборе реализации также нужно проверять лицензию: NVIDIA GDN-2 repository использует NC-лицензию, FLA — отдельную MIT-реализацию. [RWKV-7](https://arxiv.org/abs/2503.14456), [KDA](https://arxiv.org/abs/2510.26692), [GDN-2 paper](https://arxiv.org/abs/2605.22791), [GDN-2 repository](https://github.com/NVlabs/GatedDeltaNet-2), [FLA](https://github.com/fla-org/flash-linear-attention).
+RWKV-7, KDA  GDN-2 develops matrix memory and updates delta rule. GDN-2 — fresh work from May 2026 year. The results are mainly language modeling and retrieval.  numeric combat policy has no reason to choose them before GRU/Mamba-2. When choosing a implementation, you also need to check the license NVIDIA GDN-2 repository uses a NC license FLA – a separate MIT implementation. [RWKV-7](https://arxiv.org/abs/2503.14456), [KDA](https://arxiv.org/abs/2510.26692), [GDN-2 paper](https://arxiv.org/abs/2605.22791), [GDN-2 repository](https://github.com/NVlabs/GatedDeltaNet-2), [FLA](https://github.com/fla-org/flash-linear-attention).
 
-Рекуррентное состояние не гарантирует точного хранения любой истории. Теоретические ограничения зависят от конкретного типа переходов, gates и арифметики; результаты о ранних диагональных SSM нельзя переносить на все новые модели. Для Gothic практическое следствие простое: точные счётчики и известные факты передавать из движка, а hidden state использовать для временных закономерностей и неполного восприятия. [The Illusion of State](https://arxiv.org/abs/2404.08819), [On the Expressiveness of State Space Models via Temporal Logics, 2026](https://arxiv.org/abs/2601.19467).
+Recurrent status does not guarantee accurate storage of any history. Theoretical constraints depend on the specific type of transition, gates, and arithmetic; early diagonal SSM results cannot be transferred to newer models. For Gothic, the practical consequence is simple: accurate counters and known facts are transmitted from the engine, and hidden state is used for temporal regularities and incomplete perception. [The Illusion of State](https://arxiv.org/abs/2404.08819), [On the Expressiveness of State Space Models via Temporal Logics, 2026](https://arxiv.org/abs/2601.19467).
 
-## Что подтверждают игровые исследования
+## What game studies confirm
 
-| Работа | Результат авторов | Что переносимо в Gothic |
+| Work | The authors' results | What's portable in Gothic |
 |---|---|---|
-| **Human-like Bots for Tactical Shooters**, modl.ai и Riot Games, 2024/2025 | Лучевые сенсоры и structured features → CNN/dense → LSTM; минимальная модель около 628 тысяч параметров. Инференс 1,95 ± 0,35 мс на i7-10700KF; BC на 48,6 часа человеческой игры | Маленькая сеть с памятью и игровыми сенсорами — реалистичная конструкция. Минимальный вариант самый быстрый; более крупные модели лучше по части метрик сходства поведения. Это не замер 3090 или удалённого полного цикла. [Paper](https://arxiv.org/html/2501.00078v1) |
-| **MLMove**, 2024 | Entity Transformer управляет перемещением десяти игроков CS:GO. Один запрос — median 6,9 мс на Intel 8375C; вызывается раз в 125 мс. Прицеливание и стрельба остаются правилами | Spatial attention и гибрид исполнения полезны. Заявленные 0,5 мс на игровой шаг — амортизированное время, не latency запроса. Обучение ограничено Dust2 и фазой после установки бомбы; бот оценивается в Retakes. [Paper](https://arxiv.org/html/2408.13934v1) |
-| **AMD Schola BT+RL**, preprint 2025 | BT переключает небольшие skills; MLP width 64, depth 2; 2–12 млн шагов на навык. Против aggressive opponent win rate BT 0,59, hybrid 0,53, monolithic curriculum 0,41 | Модульные навыки помогают управлять сложностью. Нейросеть не обязана превосходить качественный scripted AI. [Paper](https://arxiv.org/html/2510.14154v1) |
-| **OpenAI Five**, 2019 | Structured observations, LSTM, PPO, self-play и частично scripted mechanics | Полезны recurrent actor, выбор из структурированных действий и пул противников. Модель 159M и масштаб обучения нам не подходят. [Paper](https://cdn.openai.com/dota-2.pdf) |
-| **AlphaStar**, 2019 | Entity representation, recurrent core, imitation и multi-agent RL | Разделять представление сущностей, память и action heads; выбирать цель из доступных объектов. Полный стек слишком велик для нашей первой версии. [Описание авторов](https://deepmind.google/blog/alphastar-mastering-the-real-time-strategy-game-starcraft-ii/) |
+| **Human-like Bots for Tactical Shooters**, modl.ai and Riot Games, 2024/2025 | Radiation sensors and structured features → CNN/dense → LSTM; minimum model of 628 thousand parameters. Inferencing 1,95 ± 0,35 ms per i7-10700KF; BC  48,6 hour human game | Small network with memory and gaming sensors – realistic design. Minimum option is the fastest; larger models are better in terms of similarity metrics of behavior. This is not 3090 or a remote full cycle measurement. [Paper](https://arxiv.org/html/2501.00078v1) |
+| **MLMove**, 2024 | Entity Transformer manages the movement of ten players CS:GO. One request - median 6,9 ms Intel 8375C; called once in 125 ms. Shooting and shooting remain the rules | Spatial attention hybrid performance is useful.  0,5 ms claimed on game pitch - amortised time, not latency request. Training limited to Dust2 and post-bomb phase; bot is assessed in Retakes. [Paper](https://arxiv.org/html/2408.13934v1) |
+| **AMD Schola BT+RL**, preprint 2025 | BT switch off skills; MLP width 64, depth 2; 2–12 millions of steps. Against aggressive opponent win rate BT 0,59, hybrid 0,53, monolithic curriculum 0,41 | Modular skills help manage complexity. Neural network does not have to exceed quality scripted AI. [Paper](https://arxiv.org/html/2510.14154v1) |
+| **OpenAI Five**, 2019 | Structured observations, LSTM, PPO, self-play partly scripted mechanics |  recurrent actor, a choice of structured actions and a pool of opponents are useful. Model 159M the scale of the training is not suitable for us. [Paper](https://cdn.openai.com/dota-2.pdf) |
+| **AlphaStar**, 2019 | Entity representation, recurrent core, imitation and multi-agent RL | To separate the representation of entities, memory and action heads; target accessible. The full stack is too big for our first version. [Description of authors](https://deepmind.google/blog/alphastar-mastering-the-real-time-strategy-game-starcraft-ii/) |
 
-У **Memory Gym, JMLR 2025** GRU существенно превосходит Transformer-XL на endless memory tasks, а на конечных задачах Transformer-XL выигрывает только с дополнительным reconstruction objective. Это показывает, что архитектура и режим обучения работают совместно; современность модели не определяет победителя. [Memory Gym](https://www.jmlr.org/papers/v26/24-0043.html).
+ **Memory Gym, JMLR 2025** GRU is substantially exceeds Transformer-XL on endless memory tasks,  Transformer-XL wins only with additional tasks reconstruction objective. This shows that architecture and learning mode work together; the modernity of the model does not determine the winner. [Memory Gym](https://www.jmlr.org/papers/v26/24-0043.html).
 
-Прямой сравнительный preprint **RLBenchNet** использует PPO с MLP, GRU, LSTM, Transformer и Mamba. Его «Mamba быстрее в 4,5 раза» относится к training throughput. Средняя inference latency в таблице: GRU 0,971 мс, LSTM 1,006 мс, Mamba 1,304 мс, Mamba-2 1,489 мс, на A5000/Xeon. Более того, авторы признают отсутствие корректного сброса Mamba state между эпизодами и возможную утечку информации. Поэтому работа полезна как предварительный ориентир, но недостаточна для выбора победителя; статус принятия ICLR 2026 не подтверждён. [RLBenchNet, разделы 3.1, 4.5, 4.8](https://arxiv.org/html/2505.15040v1).
+Direct comparative preprint **RLBenchNet** use PPO with MLP, GRU, LSTM, Transformer and Mamba. His "Mamba is faster in 4,5 times" refers to the training throughput. Average inference latency in the table: GRU 0,971 ms LSTM 1,006 ms, Mamba 1,304 ms Mamba-2 1,489 ms, on A5000/Xeon. Moreover, the authors acknowledge the lack of correct Mamba state reset between episodes and the possible leakage of information. Therefore, the work is useful as a preliminary guideline, but not enough to choose a winner;  ICLR 2026 acceptance status not confirmed. [RLBenchNet, section 3.1, 4.5, 4.8](https://arxiv.org/html/2505.15040v1).
 
-## Конкретная сеть для первого прототипа
+## Specific network for the first prototype
 
-**Проектная конфигурация:** общий actor на людей с conditioning по оружию, навыку и стилю; отдельные policy для существенно другой механики монстров можно добавить позже. Первую задачу ограничить дуэлью с оружием ближнего боя.
+**Project configuration:**  actor for people with conditioning in weapons, skill and style; separate policy for a significantly different monster mechanics, you can add later. The first task is to limit the duel with melee weapons.
 
 ```text
-Свой NPC                  → небольшой MLP ─────────────┐
-Видимые сущности           → shared MLP + pooling ──────┤
-Локальная геометрия        → rays/features encoder ────┼→ MLP → GRU 256
-Задача и стиль            → categorical embeddings ───┤           │
-Предыдущее действие и Δt  ────────────────────────────┘           ├→ primitive
+Yours NPC                  → small MLP ─────────────┐
+Visible entities           → shared MLP + pooling ──────┤
+Local geometry        → rays/features encoder ────┼→ MLP → GRU 256
+Task and style            → categorical embeddings ───┤           │
+Previous action and Δt  ────────────────────────────┘           ├→ primitive
                                                                  ├→ target
-                                                                 ├→ локальная цель
+                                                                 ├→ locality
                                                                  ├→ steering
-                                                                 └→ value, только обучение
+                                                                 └→ value, learning
 ```
 
-Стартовые размеры: скрытые MLP 64–256, GRU hidden 256, сначала один слой; 8 ближайших релевантных сущностей с масками; 16–32 луча или другой компактный набор признаков препятствий. Диапазон 0,5–2M параметров — бюджет эксперимента, его нужно уточнить по окончательной схеме входов. Картинка игры и текстовые токены в быстрый цикл не нужны.
+Starting dimensions: hidden MLP 64–256, GRU hidden 256, first one layer; 8 nearest Relevant Entities with Masks; 16–32 ray or other compact set of obstacles. The range of 0,5–2M parameters is the experimental budget, it must be specified according to the final input scheme. Game picture and text tokens in a fast cycle are not needed.
 
-Для выбора цели сохраняем также **отдельные embeddings сущностей до pooling**. Scorer, conditioned на GRU и действие, оценивает каждую допустимую цель; ID используется для сопоставления ответа с объектом игры. Одно pooled представление не сохраняет привязку к конкретному противнику. В первой дуэли цель можно зафиксировать и добавить этот head при переходе к нескольким противникам.
+We also keep the goals for the selection ** embeddings entities up to pooling**. Scorer, conditioned  GRU and action, evaluates each valid goal; ID used to compare the answer to the object of the game. One pooled view does not retain a binding to a particular opponent. In the first duel, the target can be fixed and this head added when moving to multiple opponents.
 
-### Наблюдения
+### Observations
 
-| Группа | Признаки для первой версии |
+| Group | Signs for the first version |
 |---|---|
-| Сам NPC | HP, оружие, навык, скорость, направление, текущий primitive, фаза атаки/восстановления, возможность прерывания |
-| Противник | Относительная позиция и скорость, расстояние, направление, видимость, оружие, наблюдаемая фаза замаха/блока |
-| Окружение | Ближайшие стены и свободные направления, перепад высоты, доступность опоры, текущая точка маршрута |
-| Задача | `fight`, `protect`, `retreat`, `follow`, target ID, допустимая зона, ограничения на агрессию |
-| Стиль | Храбрость, агрессивность, желаемая дистанция, уровень мастерства |
-| История | Предыдущее реально принятое действие и результат, время с последнего события, `Δt` |
+| Same as himself NPC | HP, weapons, skill, speed, direction, current primitive, attack/recovery phase, interruptibility |
+| Opponent | Relative position and speed, distance, direction, visibility, weapon, observed phase of swing/block |
+| Circumstances | Nearest walls and free directions, height difference, support availability, current route point |
+| Task | `fight`, `protect`, `retreat`, `follow`, target ID, permissible zone, restrictions on aggression |
+| Style | Courage, aggressiveness, desired distance, skill level |
+| History | Previous action and result actually taken, time since the last event, `Δt` |
 
-Координаты — преимущественно относительно NPC, величины нормализованы, отсутствующие сущности замаскированы. Не передавать абсолютный ID персонажа как единственный способ выучить его поведение. Такой ID позволяет запомнить конкретные дуэли вместо механики.
+Coordinates – predominantly relative to NPC, values normalized, missing entities masked. Don’t pass on a character’s absolute ID as the only way to learn their behavior. This ID allows you to remember specific duels instead of mechanics.
 
-Нужно определить честную границу восприятия: policy не должна видеть цель за стеной только потому, что движок знает её координаты. Последняя известная позиция и время её наблюдения могут приходить из внешней памяти. Если используются privileged observations для critic при обучении, actor в production должен получать тот же доступный набор признаков, что и во время обучения.
+You need to define an honest boundary of perception: policy should not see a target behind a wall just because the engine knows its coordinates. The last known position and the time of its observation may come from external memory. If privileged observations is used for critic in training, actor in production should receive the same available set of features as during training.
 
-### Действия и ограничения
+### Actions and limitations
 
-Первая policy выбирает из готовых примитивов `FightAlgo`: подход, отскок назад, шаг в сторону, удар, блок, поворот, ожидание. Здесь отскок — короткий `MV_JUMPBACK`/`MoveBack`; длительное тактическое отступление потребует отдельного управления перемещением, `RUN_BACK` пока отмечен как TODO. Примитивы существуют внутри движка, но их ещё нужно выставить через новый API. Конкретный список и длительности зависят от исполнительного интерфейса. Сеть не вычисляет положение каждого сустава и не переобучает анимации.
+The first policy chooses from ready-made primitives `FightAlgo`: approach, rebound back, step to the side, kick, block, turn, wait. Here the rebound is short `MV_JUMPBACK`/`MoveBack`; long-term tactical retreat will require separate movement control, `RUN_BACK` is noted as TODO. Primitives exist inside the engine, but they still need to be put through a new one API. The specific list and duration depend on the executive interface. The network does not calculate the position of each joint and does not retrain animations.
 
-Action mask исключает действительно невозможные варианты: блок без нужного оружия, удар в несовместимой фазе анимации, исчезнувшую цель, движение через непроходимую геометрию. Стратегически неудачные, но допустимые действия остаются для обучения. После ответа сетью движок повторно проверяет допустимость: мир мог измениться за время запроса.
+Action mask eliminates really impossible options: a block without the right weapon, a blow in an incompatible phase of animation, a disappeared target, movement through impassable geometry. Strategically unsuccessful but acceptable actions remain for learning. After the response, the engine rechecks the admissibility: the world could have changed during the request.
 
-Раздельные головы `action` и `target` должны учитывать зависимость между ними. Нельзя независимо выбрать удар и неподходящую цель. Простой вариант — оценивать набор допустимых пар `(primitive, target)`; другой — conditional heads и masks. При PPO mask должен совпадать при sampling и расчёте log-probability. [Invalid Action Masking](https://arxiv.org/abs/2006.14171).
+ `action` and `target` heads must be considered for their relationship. You can’t independently choose a strike and an inappropriate target. A simple option is to evaluate the set of acceptable pairs `(primitive, target)`;  conditional heads and the other masks.  PPO mask must be the same for sampling and the calculation log-probability. [Invalid Action Masking](https://arxiv.org/abs/2006.14171).
 
-Начатый удар или движение имеет условия завершения и прерывания. Перевыбор команды каждый тик не должен сбрасывать анимацию. Для новых задач можно использовать skills с явными initiation, termination и interrupt conditions — временную абстракцию уровня options. [Options framework](https://www.sciencedirect.com/science/article/pii/S0004370299000521).
+The initiated strike or movement has conditions of termination and interruption. Re-selecting a team every tick doesn't have to reset animation. For new tasks, you can use skills with explicit initiation, termination and interrupt conditions - a temporary level abstraction options. [Options framework](https://www.sciencedirect.com/science/article/pii/S0004370299000521).
 
-## Навигация и обход препятствий
+## Navigation and circumvention of obstacles
 
-Сейчас `World::wayTo` выбирает доступную начальную точку, а `WayMatrix::wayTo` ищет маршрут по графу связей с учётом длины. В бою уже есть переход к waypoint pathfinding при преграде между NPC и целью. Это существующий полезный исполнитель. [World navigation](../OpenGothic/common/world/world.cpp), [WayMatrix](../OpenGothic/common/world/waymatrix.cpp), [бой и движение](../OpenGothic/common/world/objects/npc.cpp).
+ `World::wayTo` now selects the available starting point, and `WayMatrix::wayTo` looks for a route by the link graph based on the length of the link. There is already a transition to waypoint pathfinding in combat, with the NPC barrier between the target and the target. It's an existing useful performer. [World navigation](../OpenGothic/common/world/world.cpp), [WayMatrix](../OpenGothic/common/world/waymatrix.cpp), [battle](../OpenGothic/common/world/objects/npc.cpp).
 
-Для Gothic имеет смысл разделить три задачи:
+For Gothic, it makes sense to separate three tasks:
 
-1. **Выбор назначения и предпочтений.** Policy решает занять боковую позицию, отступить к союзнику, обойти опасный участок или держаться рядом с героем.
-2. **Глобальный маршрут.** Штатный поиск строит путь по доступному графу. Позже сеть может ранжировать кандидатные точки или добавлять неотрицательные стоимости опасных рёбер.
-3. **Локальное исполнение.** Движок следует маршруту, проверяет столкновения; policy помогает выбрать сторону обхода, восстановиться после застревания, уступить проход другому NPC.
+1. **Choosing appointments and preferences.** Policy decides to take a side position, retreat to an ally, bypass a dangerous area or stay close to the hero.
+2. **Global route.** Staff search builds path on available graph. Later, the network can rank candidate points or add non-negative values of dangerous edges.
+3. **Local execution.** Engine follows route, checks collisions; policy helps you choose the side of the bypass, recover from getting stuck, give way to another NPC.
 
-Для оценки опасности использовать сведения, доступные NPC. Базовая геометрическая стоимость остаётся положительной; добавление угрозы меняет задачу поиска, но не означает, что сеть гарантирует оптимальный или достижимый путь.
+Use the information available to assess the risk NPC. The base geometric value remains positive; adding a threat changes the task of the search, but does not mean that the network guarantees the optimal or achievable path.
 
-Neural A* — пример обучения guidance при сохранении процедуры поиска, а не замены карты одной recurrent сетью. Исследование Ubisoft о RL-навигации полезно для сложных способностей вроде прыжков и телепортации; его результат не означает, что обычный маршрут Gothic нужно учить с нуля. Recast/Detour отдельно выделяет path queries и crowd avoidance, но его подключение потребовало бы интеграции геометрии. [Neural A*](https://arxiv.org/abs/2009.07476), [Deep RL for Navigation in AAA Video Games](https://arxiv.org/abs/2011.04764), [Recast/Detour](https://github.com/recastnavigation/recastnavigation).
+Neural A* - Example of training guidance retaining the search procedure rather than replacing the card with one recurrent net.  Ubisoft Study on RL Navigation Useful for Complex Ability such as Jumping and Teleportation; the result does not mean that the normal Gothic route should be learned from scratch. Recast/Detour  path queries and crowd avoidance are separated, but its connection would require geometry integration. [Neural A*](https://arxiv.org/abs/2009.07476), [Deep RL for Navigation in AAA Video Games](https://arxiv.org/abs/2011.04764), [Recast/Detour](https://github.com/recastnavigation/recastnavigation).
 
-## Как обучать policy
+## How to teach policy
 
-### Среда и данные
+### Environment and data
 
-До длительного обучения нужны воспроизводимые сценарии, reset, фиксированный шаг или точные timestamps, terminal flags и журнал реально выполненных действий. Основная траектория: `(observation, valid_actions, requested_action, accepted_action, outcome, next_observation)` плюс версии задачи и эпизода.
+Prior to long-term learning, you need reproducible scripts, reset, fixed step or exact timestamps, terminal flags and a log of actually performed actions. Main Trajectory: `(observation, valid_actions, requested_action, accepted_action, outcome, next_observation)` plus task and episode versions.
 
-Для PPO дополнительно сохраняем log-probability **выбранного policy действия**, mask и версию behavior policy. `accepted_action` сообщает, что реально сделал исполнитель, но не заменяет sampled action при расчёте PPO ratio. Если движок отверг команду или перешёл на fallback, нельзя записать действие родного AI как будто его выбрала сеть. Такие эпизоды использовать отдельно для BC/оценки либо явно моделировать rejection, delay и fallback как часть среды обучения.
+For PPO, additionally save log-probability **selected policy action**, mask and version behavior policy. `accepted_action` the report states that the performer did the actual work, but does not replace sampled action in the calculation PPO ratio. If the engine rejects the command or switches to fallback, you can’t record the action of native AI as if it was chosen by the network. Use these episodes separately for BC/assessment or explicitly model rejection, delay, and fallback as part of a learning environment.
 
-Записывать стоит родной combat AI, специально заданные scripted opponents и человеческое управление, если доступен такой способ разметки. Логи разговоров и LLM toolcalls не содержат достаточных демонстраций момента блока или обхода препятствия. Саму LLM полезнее использовать для генерации описаний сценариев и высокоуровневых задач с проверкой, чем как учителя каждого боевого тика.
+Write is native combat AI, specifically specified scripted opponents and human control, if available this method of markup. Talk logs and LLM toolcalls do not contain sufficient demonstrations of block or obstacle bypass moment.  LLM itself is more useful for generating scenario descriptions and high-level verification tasks than as a teacher of each battle tick.
 
-Нельзя случайно смешивать соседние кадры одной дуэли между train и test. Разделение — по encounter, позиции на карте, противнику, оружию и отдельным прохождениям. Нужны также состояния после собственных ошибок policy: упёрся в угол, потерял цель, оказался между противниками.
+You cannot accidentally mix adjacent frames of a duel between train and the test. Separation – by encounter, position on the map, enemy, weapons and individual passes. We also need states after our own mistakes policy: leaned into the corner, lost the goal, was between opponents.
 
-### Последовательность обучения
+### Sequence of learning
 
-1. **Behavioral cloning.** Обучить MLP с коротким стеком и GRU на одинаковых demonstrations. Проверить качество целой дуэли и маршрута, а не только совпадение отдельных действий.
-2. **DAgger при доступном teacher.** Learner посещает новые состояния, учитель размечает их. Это помогает исправить накопление ошибок и сдвиг распределения относительно исходных demonstrations. [DAgger](https://arxiv.org/abs/1011.0686).
-3. **Recurrent PPO.** Сначала выход на дистанцию, затем защита, атака и дуэль; после этого несколько противников, разные виды оружия, тесные проходы и сопровождение. PPO оптимизирует награду в среде; GRU/Mamba — архитектура policy, это разные уровни выбора. [PPO](https://arxiv.org/abs/1707.06347).
-4. **Пул противников.** Родной AI, scripted styles, старые checkpoints и текущая policy. Только latest-vs-latest может дать узкую стратегию и забывание прежних противников.
-5. **Усложнение памяти.** Для BC использовать общий датасет. Для on-policy PPO каждая сеть собирает собственные rollouts при одинаковых сценариях, seeds и бюджете взаимодействий; сравнить minGRU, Mamba-2, затем xLSTM и небольшой Transformer. Усложнять observation encoder отдельно от temporal backbone.
+1. **Behavioral cloning.** Learn MLP with short stack and GRU with the same demonstrations. Check the quality of the entire duel and route, not just the coincidence of individual actions.
+2. **DAgger readily available teacher.** Learner visits new states, the teacher marks them. This helps correct the accumulation of errors and the shift of distribution relative to the original demonstrations. [DAgger](https://arxiv.org/abs/1011.0686).
+3. **Recurrent PPO.** First, going out on the distance, then defense, attack and duel; after that several opponents, different types of weapons, close passes and escorts. PPO optimizes rewards in the environment; GRU/Mamba —  policy architecture is different levels of choice. [PPO](https://arxiv.org/abs/1707.06347).
+4. **Pool of opponents.** Native AI, scripted styles, old checkpoints and current policy. Only latest-vs-latest can give a narrow strategy and forgetting former opponents.
+5. **Complicating memory.** For BC, use a shared dataset. For on-policy PPO, each network collects its own rollouts under the same scenarios, seeds and interaction budget; compare minGRU, Mamba-2then xLSTM small Transformer. Complicating observation encoder separately from temporal backbone.
 
-Recurrent PPO должен обучаться на последовательностях с корректными hidden states и reset по границам эпизодов. Соседние шаги нельзя произвольно перемешивать как независимые строки. Можно начать с обучающих фрагментов 32–64 шагов и burn-in, увеличивая горизонт по наблюдаемым ошибкам памяти. Короткий фрагмент обучения не гарантирует хорошую память на минуты.
+Recurrent PPO must be trained on sequences with correct hidden states and reset at episode boundaries. Neighboring steps cannot be arbitrarily mixed as independent strings. You can start with the 32–64 steps and burn-in training snippets, increasing the horizon for the observed memory errors. A short piece of learning does not guarantee a good memory for minutes.
 
-### Награды и игровая правдоподобность
+### Awards and playful credibility
 
-Базовые награды: успех задачи, выживание, полезный нанесённый и полученный урон, прогресс до цели, штраф за длительное застревание. Проверять бесконечное уклонение, стояние ради выживания, удары в стену, колебание между целями и эксплуатацию анимаций.
+Basic rewards: task success, survival, useful damage done and received, progress to the goal, penalty for prolonged stuckness. Check endless evasion, standing for survival, hitting the wall, fluctuating between goals and exploiting animations.
 
-Награда за каждое переключение или попытку удара способна стимулировать спам. Прогресс по маршруту лучше считать относительно согласованной цели и геометрии, чтобы бег по кругу не давал бесконечную выгоду. Коэффициенты следует подбирать по сценариям, а не считать универсальными.
+Reward for each switch or hit attempt can stimulate spam. Progress along the route is better considered relative to the agreed goal and geometry, so that running in a circle does not give infinite benefits. The ratios should be selected according to scenarios, not considered universal.
 
-«Умный NPC» для игры не равен максимальному win rate. Задать уровень мастерства и стиль через входы, доступные действия и задержку реакции. Стражник, трус и опытный боец могут использовать общие веса, но разные conditioning. Биографию и отношения не нужно кодировать в hidden state тела.
+"Smart NPC"for the game is not equal to the maximum win rate. Set the skill level and style through inputs, available actions and reaction delay. A guard, a coward and an experienced fighter can use common weights, but different weights are not available conditioning. Biography and relationships do not need to be encoded in hidden state body.
 
-### Бюджет обучения
+### Budget of training
 
-Самая большая неизвестная — скорость генерации опыта. Если одна игра даёт 10 решений/с для одного обучаемого агента, сбор 1 млн transitions занимает **27,8 часа**, 10 млн — **11,6 суток**, без учёта reset и обновлений. Это арифметический пример, не требование к достаточному датасету. У нескольких активных агентов transitions суммируются, но они могут быть коррелированы.
+The biggest unknown is the rate of experience generation. If one game gives 10 solutions/s for one trained agent  1 million transitions is collected by **27,8 hour**, 10 million – **11,6 day-day**, excluding reset and updates. This is an arithmetic example, not a requirement for a sufficient dataset. In several active agents, transitions is summed up, but it can be correlated.
 
-Нужен отдельный технический этап для измерения simulator steps/s и проверки ускоренного или headless режима. Простой боевой симулятор может ускорить старт, но финальная проверка нужна в настоящем Gothic: важны точные длительности анимаций, хитбоксы, стены и прерывания. По текущим правилам проекта нельзя просто параллельно запускать много копий игры на Mac.
+A separate technical step is required to measure simulator steps/s and verify the accelerated or headless mode. A simple combat simulator can speed up the start, but the final check is needed in the real Gothic: the exact durations of animations, hitboxes, walls and interrupts are important. According to the current rules of the project, you can not just run many copies of the game in parallel Mac.
 
-Sample Factory демонстрирует пользу высокой throughput среды, но его опубликованные FPS не являются прогнозом для Gothic. Для первого прототипа достаточно понятного PPO implementation с проверенными sequences, masks и reset. В SB3 штатные RecurrentPPO и MaskablePPO нельзя автоматически объединить: MaskablePPO не поддерживает recurrent policies. [Sample Factory](https://proceedings.mlr.press/v119/petrenko20a.html), [RecurrentPPO](https://sb3-contrib.readthedocs.io/en/master/modules/ppo_recurrent.html), [MaskablePPO](https://sb3-contrib.readthedocs.io/en/master/modules/ppo_mask.html).
+Sample Factory the throughput environment is highly useful, but its published FPS is not a prediction for the future of the environment Gothic. For the first prototype is quite clear PPO implementation tested sequences, masks and reset. V SB3 staffed RecurrentPPO and MaskablePPO you cannot automatically combine MaskablePPO supportive recurrent policies. [Sample Factory](https://proceedings.mlr.press/v119/petrenko20a.html), [RecurrentPPO](https://sb3-contrib.readthedocs.io/en/master/modules/ppo_recurrent.html), [MaskablePPO](https://sb3-contrib.readthedocs.io/en/master/modules/ppo_mask.html).
 
-## Размещение и задержка
+## Accommodation and delay
 
-Однократный read-only снимок `nvidia-smi` 13 октября 2026 года примерно в **12:50 МСК**: RTX 3090, всего 24576 MiB, занято 22081 MiB, свободно 2044 MiB, utilization 100%. Он показывает состояние в момент запроса, а не устойчивую нагрузку. Поэтому планировать обучение исходя из «четырёх свободных гигабайт» нельзя.
+A single read-only snapshot of `nvidia-smi` 13 October 2026 around **12:50 MSC**: RTX 3090, total 24576 MiB, occupied by 22081 MiB, free 2044 MiB, utilization 100%. It shows the state at the time of the request, not the steady load. Therefore, it is impossible to plan training based on "four free gigabytes".
 
-Actor на 2M параметров имеет всего около 4 MB весов в FP16/BF16, но CUDA context, allocator, активации и kernels занимают дополнительную память. При обучении добавляются gradients, optimizer state и буферы последовательностей. Даже размещающаяся в VRAM policy может ухудшить ASR/TTS из-за конкуренции за GPU.
+Actor the 2M parameters have only about 4 MB weights in FP16/BF16,  CUDA context, allocator, activation and kernels take up additional memory. In training, gradients, optimizer state and sequence buffers are added. Even if you're in VRAM policy may worsen ASR/TTS competition GPU.
 
-Все модели исполняются на `dev-ubuntu`. Для такой маленькой сети имеет смысл сравнить **CPU этого сервера** и RTX 3090: в исследовании modl.ai/Riot маленькие сети оказались чувствительны к GPU overhead. Это не предложение запускать модель на Mac. Выбор места исполнения нужно делать по полной задержке и влиянию на существующие сервисы, а не по числу параметров. [Tactical shooter paper, inference measurements](https://arxiv.org/html/2501.00078v1).
+All models are executed on `dev-ubuntu`. For such a small network, it makes sense to compare **CPU server** and RTX 3090: in the modl.ai/Riot study, small networks were sensitive to the problem of the network GPU overhead. This is not a proposal to run a model on Mac. The choice of the execution site should be done on the basis of complete delay and impact on existing services, not on the number of parameters. [Tactical shooter paper, inference measurements](https://arxiv.org/html/2501.00078v1).
 
-Полная реакция складывается из:
+The complete reaction is formed from:
 
 ```text
-ожидания наблюдения + сериализации + сети + очереди
-+ inference + ожидания игрового тика + применения команды
+expectation + serialization + network + line
++ inference + play-ticking + teamwork
 ```
 
-При наблюдении раз в 500 мс выигрыш с 2 мс до 0,5 мс на модели почти не решает проблему блока. Обновление состояния 10–20 Гц также добавляет до 50–100 мс ожидания следующего снимка; критические события вроде начала замаха стоит отправлять дополнительно. Более высокую частоту выбирать после измерения реальных окон боя.
+When observed once in 500 ms, the gain from 2 ms to 0,5 ms on the model almost does not solve the block problem. The 10–20 Hz state update also adds to 50–100 ms waiting for the next shot; critical events such as the beginning of the swing should be sent additionally. Higher frequency to choose after measuring real battle windows.
 
-Для сервиса нужны общие веса, отдельные recurrent states по NPC и короткие батчи активных бойцов. Собирать всех готовых NPC одним запросом полезнее, чем делать отдельный RPC на каждого. В отличие от background semantic queue, быстрый контур не должен ждать десятки миллисекунд ради большого batch.
+The service requires total weights, separate recurrent states NPC and short batches of active fighters. Gather all ready NPC one request is more useful than making a separate one RPC each. Unlike the background semantic queue, the fast circuit doesn’t have to wait tens of milliseconds for a big one batch.
 
-Частый policy tick нужен активным NPC рядом с боем. Дальние персонажи продолжают жить по распорядку; предел активных бойцов и снижение частоты при перегрузке определяются бюджетом полного цикла.
+ policy tick needs active NPC near combat. Distant characters continue to live according to routine; the limit of active fighters and the decrease in frequency during overload are determined by the full cycle budget.
 
-Пакет команды содержит `npc_id`, поколение/эпизод, `observation_seq`, `goal_version`, срок актуальности и action. Просроченная команда не применяется. При reset, смерти, загрузке мира или смене поколения память сбрасывается. Потерянные ответы и отмены не должны рассинхронизировать историю: следующий снимок сообщает последнее реально принятое действие. Обновление hidden state должно быть последовательным и идемпотентным по `observation_seq`: повторный RPC не обновляет память второй раз, ответ старого поколения её не заменяет.
+The team pack contains `npc_id`, Generation/Episode, `observation_seq`, `goal_version`, Relevance Term and action. Overdue command does not apply. When reset, death, world loading, or generational change, memory is reset. Lost answers and cancellations should not dissynchronize the story: the following snapshot reports the last actually taken action.  hidden state update should be sequential and idempotent over `observation_seq`: repeat RPC does not update memory a second time, the old generation response does not replace it.
 
-При пропуске deadline исполнитель доводит текущий допустимый primitive или передаёт выбор следующего действия родному AI. Переключение владельца отменяет устаревшие neural команды и сохраняет animation lock; две очереди не должны одновременно управлять NPC. Повторный блок по устаревшему состоянию опаснее пропуска решения. Текущее окно 600 мс для semantic threat takeover не подходит как timeout низкого боевого слоя. [Threat fallback](../OpenGothic/ai_bridge/npcobserver.cpp).
+When you skip deadline, the performer brings the current permissible primitive or passes the choice of the next action to the family AI. Owner switching cancels legacy neural commands and saves animation lock; two queues should not be managed simultaneously NPC. Repeated block on the outdated state is more dangerous than the failure of the decision. The current 600 ms window for semantic threat takeover is not suitable as a timeout low-level battle layer. [Threat fallback](../OpenGothic/ai_bridge/npcobserver.cpp).
 
-## Как выбрать победителя экспериментом
+## How to Choose a Winner by Experiment
 
-Сначала четыре модели: MLP с текущим состоянием, MLP со стеком, GRU, Mamba-2. Следующие — minGRU, xLSTM и Transformer с окном 32/64. Mamba-3 добавлять после проверки пошагового runtime на 3090. Для сравнения фиксировать encoder, действия, environment и условия оценки; общий BC dataset, собственные on-policy rollouts с одинаковым бюджетом. Давать каждой архитектуре разумную настройку, а не только чужие default hyperparameters.
+First, there are four models: MLP with current state, MLP with stack, GRU, Mamba-2. Next: minGRU, xLSTM and Transformer with window 32/64. Mamba-3 add after checking the step-by-step runtime to 3090. For comparison, record encoder, actions, environment and evaluation conditions;  BC dataset, on-policy rollouts with the same budget. Give each architecture a reasonable setting, not just someone else's default hyperparameters.
 
-| Проверка | Что измерять |
+| Verification | What to measure |
 |---|---|
-| Инференс | B1/8/32, warm p50/p95/p99, cold start отдельно, выделенную и зарезервированную память |
-| Полный цикл | Observation-to-accepted-action и event-to-applied-action, возраст снимка, missed deadlines |
-| Совместная нагрузка | Те же метрики при работающих ASR, TTS и Strands; задержку самих существующих сервисов |
-| Бой | Победу при равных условиях, урон, успешные защиты, исполнение задачи, повторяемые exploits |
-| Навигация | Долю достигнутых целей, время, длину пути, stuck rate, восстановление и столкновения |
-| Перенос | Незнакомые позиции, противники и оружие; закрывшуюся дверь, тесную толпу, потерю видимости |
-| Память | Враг пропал за углом, повторяющаяся тактика, обновлённая задача, долгий эпизод |
-| Восприятие игроком | Правдоподобность, разнообразие, отсутствие нечестного всеведения и дёрганья |
+| ensemble | B1/8/32, warm p50/p95/p99, cold start separate, dedicated and reserved memory |
+| Complete cycle | Observation-to-accepted-action and event-to-applied-action, age of the image, missed deadlines |
+| Joint loading | The same metrics for ASR, TTS and Strands; delaying existing services |
+| Fight | Winning on equal terms, damage, successful defenses, task execution, repeatable exploits |
+| Navigation | Share of goals achieved, time, track length, stuck rate, recovery and collisions |
+| Transfer | Unknown positions, opponents and weapons; closed door, crowd, loss of visibility |
+| Memory | Enemy missing around the corner, repetitive tactics, revamped task, long episode |
+| Player perception | Likelihood, diversity, lack of dishonest omniscience and twitching |
 
-Для прототипа можно поставить **целевой p95 собственного model step до 5 мс** и **от готового наблюдения до принятия команды до 20 мс** при оговорённой нагрузке. Это критерии для проектирования, не измеренные результаты. Полная event-to-action задержка будет больше из-за sampling и игрового тика; её допустимый предел определяется механикой боя.
+For the prototype, you can put ** p95 target of own model step to 5 ms** and **from ready observation to command acceptance to 20 ms** at the specified load. These are criteria for design, unmeasured results. Total event-to-action delay will be greater due to sampling and game tick; the limit is determined by the mechanics of the battle.
 
-Использовать несколько seeds и достаточно эпизодов, чтобы небольшая разница win rate не была случайностью. Сравнивать не только модели с одинаковым числом параметров, но и лучшее качество при одинаковом latency budget. Если MLP со стеком уже решает задачу, память не нужно добавлять ради названия. Если GRU проходит критерии, следующий шаг — новые навыки и данные, а не обязательная смена backbone.
+Use a few things seeds and enough episodes to make a slight difference win rate was not an accident. Compare not only models with the same number of parameters, but also the best quality with the same number of parameters latency budget. If MLP with the stack is already solving the problem, you don’t need to add memory for the name. If GRU passes the criteria, the next step is new skills and data, not a mandatory change backbone.
 
-## Этапы для нашего проекта
+## Stages for our project
 
-1. **Контракт боя и измерение среды.** Частые наблюдения, примитивы, masks, подтверждение команд, запись trajectories, воспроизводимый reset. Проверить возможность ускоренного сбора опыта.
-2. **Одна melee duel policy.** MLP и GRU, BC на родном AI/демонстрациях. Сначала shadow mode, затем исполнение в отдельном сценарии.
-3. **Доработка поведения.** DAgger и recurrent PPO; новые противники и условия; контроль правдоподобности и exploits.
-4. **Сравнение backbone.** Mamba-2 на тех же сценариях; minGRU и xLSTM по необходимости. Проверка Mamba-3 отдельным небольшим экспериментом.
-5. **Навигационные навыки.** Локальная позиция, обход, stuck recovery, сопровождение и тактическая стоимость маршрута поверх штатного поиска.
-6. **Интеграция слоёв.** Цели LLM/Strands, единый арбитр тела, прерывания разговора угрозой и бюджет активных NPC.
+1. **Battle Contract and Measurement of the Environment.** Frequent observations, primitives, masks, command confirmation, trajectories recording, reproducible reset. Check the possibility of accelerated collection of experience.
+2. **One melee duel policy.** MLP  GRU, BC on native AI/demonstrations. First shadow mode, then run in a separate script.
+3. **Refining behaviour.** DAgger and recurrent PPO; new adversaries and conditions; plausibility control and exploits.
+4. **Comparison backbone.** Mamba-2 same-scenario; minGRU and xLSTM as required.  Mamba-3 Testing with a Small Experiment.
+5. **Navigation skills.** Local position, bypass, stuck recovery, maintenance and tactical cost of the route over the standard search.
+6. **Integration of layers.**  LLM/Strands goals, single body arbiter, interruption of conversation threat and active budget NPC.
 
-Полное переобучение физической моторики, больших world models или всех NPC острова не является условием первого полезного результата.
+Complete retraining of physical motor skills, large world models or all NPC of the island is not a condition for the first useful result.
 
-## Когда понадобятся другие подходы
+## When other approaches are needed
 
-**DreamerV3 и Mamba world models** полезны, если реальные взаимодействия очень дороги и модель динамики может помогать обучению. DRAMA показывает Mamba world model на Atari100k, но это не доказательство превосходства Mamba как боевого actor. Такой стек добавляет обучение мира, imagination и ошибки предсказания. Сначала стоит получить работающий controller с настоящим engine state. [DreamerV3, Nature 2025](https://www.nature.com/articles/s41586-025-08744-2), [DRAMA, ICLR 2025](https://proceedings.iclr.cc/paper_files/paper/2025/hash/bc968adbdff4a2551649d464b83f264a-Abstract-Conference.html).
+**DreamerV3 and Mamba world models** it is useful if real-world interactions are very expensive and the dynamics model can help learning. DRAMA  Mamba world model on Atari100k, but this is not proof of Mamba 's superiority as a combat vehicle actor. This stack adds learning, imagination and prediction errors. First you need to get a working controller with the present engine state. [DreamerV3, Nature 2025](https://www.nature.com/articles/s41586-025-08744-2), [DRAMA, ICLR 2025](https://proceedings.iclr.cc/paper_files/paper/2025/hash/bc968adbdff4a2551649d464b83f264a-Abstract-Conference.html).
 
-**Decision Transformer и большие action models** становятся интереснее при богатом датасете разнообразных траекторий. Они не создают недостающие примеры. **Diffusion Policy** хорошо мотивирована для непрерывных многомодальных движений, но итеративная генерация action chunks добавляет сложность для маленького выбора attack/block/move. [Decision Transformer](https://arxiv.org/abs/2106.01345), [Diffusion Policy](https://arxiv.org/abs/2303.04137).
+**Decision Transformer large action models** it is more interesting with a rich dataset of various trajectories. They don’t create the missing examples. **Diffusion Policy** it is well motivated for continuous multimodal movements, but iterative action chunks generation adds complexity to the small range of options attack/block/move. [Decision Transformer](https://arxiv.org/abs/2106.01345), [Diffusion Policy](https://arxiv.org/abs/2303.04137).
 
-**DeepMimic и AMP** относятся к физически симулируемой моторике и motion priors. Если цель когда-нибудь станет «научить тело само двигать суставами», понадобится articulated physics environment и другой action space. Для выбора существующих анимаций Gothic этот этап не нужен. [DeepMimic](https://arxiv.org/abs/1804.02717), [AMP](https://arxiv.org/abs/2104.02180).
+**DeepMimic and AMP** are physically simulated motor skills and motion priors. If the goal is ever to "teach the body how to move its joints," you’ll need a articulated physics environment and more action space. To select existing Gothic animations, this step is not required. [DeepMimic](https://arxiv.org/abs/1804.02717), [AMP](https://arxiv.org/abs/2104.02180).
 
-## Решение
+## Solution
 
-**Первое обучение: MLP/entity encoder + GRU-256 + masked action heads, примерно 0,5–2M параметров, BC → recurrent PPO.** Большая LLM задаёт задачи, Strands ведёт быстрые семантические реакции, новая policy управляет боевой тактикой и локальными действиями, движок сохраняет исполнение и глобальную навигацию.
+**First training MLP/entity encoder + GRU-256 + masked action heads, approximately 0,5–2M parameters, BC → recurrent PPO.** Large LLM sets tasks, Strands leads fast semantic reactions, the new policy controls combat tactics and local actions, the engine retains execution and global navigation.
 
-**Mamba-2 — обязательный сильный кандидат для сравнения; xLSTM — следующий кандидат для сложной памяти; Mamba-3 — исследовательский вариант после проверки kernels.** Оснований обещать, что Mamba быстрее или лучше GRU именно в Gothic на 3090, сейчас нет. Основная уверенность — в разделении слоёв и структурированных наблюдениях; точный backbone выбирается измерением.
+**Mamba-2 — comparatively strong candidate; xLSTM — next candidate for complex memory; Mamba-3 — research variant after verification kernels.** There is no evidence that Mamba is faster or better than GRU in Gothic on 3090. The main confidence is in layer separation and structured observations;  backbone is selected by measurement.
 
-**Ближайшая работа — observation/action interface и датасет дуэлей.** Они дают возможность проверить все перечисленные архитектуры без переписывания остального NPC-интеллекта.
+**Next PostNext Work: observation/action interface and Dueling Dateset.** They allow you to check all of these architectures without rewriting the rest of the NPC intelligence.

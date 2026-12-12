@@ -1,1 +1,1 @@
-Недавно ты уже начинал так: {said}. Начни иначе.
+You've been starting out like this recently: {said}. Start differently.

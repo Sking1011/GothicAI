@@ -1,23 +1,23 @@
-# Тень солнца моргает чёрным над лесом из елей
+# The shadow of the sun blinks black over the forest of oil
 
-Дата: 2026-11-18. Статус: чёрные страницы исправлены в первом круге. Мигание теней вдали при переполнении предела пар убрано во [втором круге](#второй-круг): сделан отбор мешлетов по странице, а переполнение теперь отбрасывает пары по правилу. Цену изнутри леса (+0,8 мс проходов VSM) принял ведущий, предел пар не уменьшается. Переполнение у 256 и 1 024 полных елей осталось и ждёт уровней для теней (задача 5 [доработок движка](engine-plan.md)). 2026-11-19: [третий круг](#третий-круг-ритм-в-4-кадра) нашёл, почему одна дальняя тень всё ещё мигала в ритме 4 кадров клипа. Раскладка страниц теперь не зависит ни от отбора, ни от сетки джиттера ([третья версия](#третья-версия-раскладка-по-сетке-таблицы)). На стенде из 1 024 полных елей отбор с 30 м всё равно меняется: спрос одной грубой страницы гуляет больше запаса гистерезиса; в кадре мигания нет, остаток — [долг #1592](https://github.com/kaifaty/GothicAI/issues/1592). Цену третьей версии на лесе с уровнями (до +0,6 мс проходов VSM) ведущий принял 2026-11-19.
+Date: 2026-11-18. Status: Black pages corrected in the first round. Blinking shadows away when overflowing the pair limit is removed in [second-round](#second-round): the selection of blocklets on the page is made, and the overflow now discards the pairs according to the rule. Price from inside the forest (+0,8 ms of VSM passes) was accepted by the leading, the pair limit does not decrease. Overflow of 256 and 1 024 full firs remains and awaits levels for shadows (task 5 [engine-work](engine-plan.md)). 2026-11-19: [third-round](#third-circle-rhythm-in-4-frame) I found why one distant shadow was still blinking in the 4 rhythm of the clip footage. Page layout now does not depend on selection or on the grid of jitter ([third-version](#third-version-layout-on-the-grid-of-the-table)). At the test bench of 1 024 full firs, selection from 30 m is still changing: the demand for one rough page walks more than the reserve of hysteresis; no flashing in the frame, the rest — [debt #1592](https://github.com/kaifaty/GothicAI/issues/1592). Price of the third version on the forest with levels (up to +0,6 ms of VSM passes) the presenter took 2026-11-19.
 
-Пользователь увидел на экране Ryzen во время [замера цены леса](tree-cost.md), что «часть экрана моргает чёрным». Склон холма под камерой и долина уходили в чёрную тень кусками по страницам карты теней (VSM), а соседний прогон того же вида был освещён нормально.
+A user saw on a Ryzen screen during [timber-measurement](tree-cost.md) that "part of the screen blinks black.". The hillside under the camera and the valley went into black shadow in pieces on the pages of the shadow map (VSM), and the neighboring run of the same kind was illuminated normally.
 
-![кадр 270 клипа: было (main) | стало](shots/shadow-flicker-pair.jpg)
+![ 270 video shot: it was (main) | became](shots/shadow-flicker-pair.jpg)
 
-## Коротко
+## Summary
 
-1. **Причина — переполнение предела пар «мешлет — страница» и хвост буфера пар с прошлого кадра.** Проход видимости VSM (`vsm_visibility_pass.comp`) резервирует слоты пар счётчиком. Кластер, который пересёк предел 524 288, оставлял свои слоты ниже предела незаписанными. В них лежали пары прошлых кадров. Упаковка (`vsm_pack_draws.comp`, проход 1) читает все слоты ниже предела. Она засчитывала эти пары их отрисовкам сверх диапазонов, которые проход 0 разложил по счёту этого кадра. Пары ложились в диапазон следующей отрисовки, а та рисовала чужие мешлеты своим конвейером. Это мешлеты другого ведра, прочитанные в чужой раскладке вершин. Мусорные треугольники, обрезанные по прямоугольнику страницы, заливали всю страницу ближней глубиной: страница целиком «в тени».
-2. **Ели — первое, что переполняет предел.** Кластер предмета — весь его меш: ель А — около 724 мешлетов. Её кластер идёт целиком в каждую страницу, которую задевает его сфера. На виде `near-30` 64 ели просят около 0,56 млн пар, 256 — около 1 млн, 1 024 — около 3 млн. Контроль без елей просит 24–26 тыс.
-3. **Не каждый кадр** — потому что, какой кластер упрётся в предел и чьи пары лежат в хвосте, решает порядок, в котором видеокарта выполняет группы прохода видимости. Не всякая чужая пара даёт мусор. Без елей при пределе, заниженном до 16 384, пары тоже переливаются (5–63 за кадр), но склон не чернеет ни разу.
-4. **Починка:** кластер, пересёкший предел, заполняет свои слоты ниже предела парой-пропуском `VSM_PAIR_SKIP`, и упаковка её пропускает. Новый счётчик `spilled` в журнале `OPENGOTHIC_VSM_STATS=1` считает пары, легшие за диапазон своей отрисовки: до правки 24–680 за кадр, после — 0.
-5. **Итог:** 0 тёмных кадров из 750 на 64, 256 и 1 024 елях; на `main` — 3,2–4,4 % на 1 024 елях, на 64 — 35,6 % (при старом поведении). Контроль без елей не изменился. Проходы VSM дороже не стали: +0,004 мс у `VSM-rendering`.
-6. **Чего правка не делает:** пары сверх предела по-прежнему не рисуются. Тени дальних грубых мипов и тени ламп при переполнении выпадают. Здесь первый круг ошибся: выпадали они не «устойчиво, без мигания». Какие кластеры упрутся в предел, решал порядок групп видеокарты, и вдали тени появлялись и пропадали от кадра к кадру. Мера средней яркости большой рамки этого не видела; разбор и починка — во [втором круге](#второй-круг). Огрубление мипа это не лечит: лес из 1 024 елей — 741 тыс. мешлетов, больше предела даже по одной странице на ель. Лечат уровни детализации для теней ([долг #1556](https://github.com/kaifaty/GothicAI/issues/1556)).
+1. **The reason is the overflow of the limit of pairs "meshlet-page" and the tail of the pair buffer from the last frame.** The VSM (`vsm_visibility_pass.comp`) Visibility Pass reserves pair slots with a counter. The cluster that crossed the 524 288 limit left its slots below the limit unwritten. They had a couple of past shots in them. Packaging (`vsm_pack_draws.comp`, 1 pass) reads all slots below the limit. She counted these pairs to their drawings beyond the ranges that the 0 pass had spread out on the score of this frame. Couples fell into the range of the next drawing, and she drew other people's meslets with her pipeline. These are the meslets of another bucket, read in someone else's top layout. Garbage triangles cut in the rectangle of the page, filled the entire page with near depth: the whole page in the "shadows".
+2. **Eat is the first thing that fills the limit.** The cluster of the object is its entire mesh: spruce A - about 724 smorglets. Its cluster goes entirely to every page that its sphere touches.  `near-30` 64 spruces ask for about 0,56 million pairs 256 – about 1 million, 1 024 – about 3 million. Control without fir asks for 24–26 thousand.
+3. **Not every frame** — because which cluster will hit the limit and whose pairs lie in the tail, decides the order in which the graphics card performs the groups of visibility passage. Not every other couple gives away garbage. Without oils at the limit lowered to 16 384, the pairs also shimmer (5–63 per frame), but the slope does not blacken once.
+4. **Fixing:** the cluster that has crossed the limit fills its slots below the limit with a `VSM_PAIR_SKIP` pair and the packaging misses it. The new `spilled` counter in `OPENGOTHIC_VSM_STATS=1` magazine counts pairs that lie beyond the range of their rendering: before editing 24–680 per frame, after — 0.
+5. **Outcome:** 0 dark frames from 750 on 64, 256 and 1 024 firs;  `main` — 3,2–4,4 % on 1 024 spruces  64 — 35,6 % (in old behaviour). Control without fir has not changed.  VSM passes are not more expensive: +0,004 ms `VSM-rendering`.
+6. **What the editing doesn't do:** pairs above the limit are still not drawn. Shadows of distant rough meeps and shadows of lamps fall out when overflowing. Here the first circle was wrong: they fell out not "steadily, without blinking.". Which clusters will be pushed to the limit, decided the order of the video card groups, and in the distance shadows appeared and disappeared from frame to frame. The average brightness of a large frame did not see this; scavenging and repairing [second-round](#second-round). Coarsening of the mip does not cure: a forest of 1 024 firs - 741 thousand meslets, more than the limit even for one page per spruce. Treat levels of detail for shadows ([debt #1556](https://github.com/kaifaty/GothicAI/issues/1556)).
 
-## Как воспроизвести
+## How to reproduce
 
-Сценарий `scripts/bench/tree-shadow-flicker.bench`: вид `near-30` из [`perf-trees.bench`](tree-cost.md) — камера на скальном холме в 30 м от края леса, полдень. Сначала стоп-кадр и клип 25 с, затем стоп-кадр вида `inside`. Наборы леса строит `scripts/content/fir_set.py forest` (`--count 0` — контроль).
+ `scripts/bench/tree-shadow-flicker.bench` scenario: `near-30` view from [`perf-trees.bench`](tree-cost.md) - camera on a rock hill 30 m from the edge of the forest, noon. First stop frame and clip 25 s, then stop frame view `inside`. Forest sets build `scripts/content/fir_set.py forest` (`--count 0` ).
 
 ```bash
 OPENGOTHIC_CONTENT=<набор> OPENGOTHIC_VSM_STATS=1 TEMPEST_WINDOW_SIZE=1920x1080 BENCH_HOST=ryzen \
@@ -25,229 +25,229 @@ OPENGOTHIC_CONTENT=<набор> OPENGOTHIC_VSM_STATS=1 TEMPEST_WINDOW_SIZE=1920x
 python3 reports/engine/2026-11-16-modern-trees/shadow_flicker.py <папка>/near-30.mp4 [--ref <клип-эталон>]
 ```
 
-Мера — доля кадров клипа, где средняя яркость склона под камерой (рамка 0,08–0,40 × 0,60–0,95 кадра) упала больше чем на треть от эталона. Эталон — медиана склона в клипе без предела (`OPENGOTHIC_VSM_PAIRS=4194304`): 73,5 из 255. `OPENGOTHIC_VSM_PAIRS=<n>` задаёт другой предел пар: с ним видно настоящий спрос сцены и воспроизводится переполнение без леса. При переполнении счётчик `meshletCount` — нижняя граница спроса: кластер бросает остальные страницы после первого отказа.
+Measure – the proportion of frames of the clip where the average brightness of the slope under the camera (frame 0,08–0,40 × 0,60–0,95 frame) fell by more than a third from the benchmark. Reference - the median of the slope in the clip without limit (`OPENGOTHIC_VSM_PAIRS=4194304`): 73,5 from 255. `OPENGOTHIC_VSM_PAIRS=<n>` sets another limit of pairs: with it you can see the real demand of the scene and reproduce the overflow without a forest. When overflowing, the `meshletCount` counter is the lower limit of demand: the cluster throws the remaining pages after the first failure.
 
-## Наименьшее воспроизведение
+## Least reproduction
 
-Ryzen, RTX 3080, 1920×1080, клип 25 с (750 кадров; первый прогон записал 500). Опыт со «старым поведением» — сборка с выключателем, который оставлял хвост незаписанным, как на `main`. Выключатель убран после опыта.
+Ryzen, RTX 3080, 1920×1080, video clip 25 s (750 frames; run-down 500). Experience with "old behavior" – assembly with a switch that left the tail unwritten, as if on a computer `main`. The switch is removed after the experience.
 
-| Прогон | Пар за кадр (журнал) | `spilled` за кадр | Тёмных кадров |
+| Run | Steam per frame (magazine) | `spilled` framed | Dark cadres |
 |---|---:|---:|---:|
-| 64 ели, старое поведение | 0,559–0,563 млн | 197–625 | 267 / 750 (35,6 %) |
-| 256 елей, старое | 0,962–0,968 млн | 129–680 | 69 / 750 (9,2 %) |
-| 1 024 ели, старое | 2,14–2,19 млн | 24–572 | 31 / 500 (6,2 %) |
-| 1 024, старое, без mesh-шейдеров (`OPENGOTHIC_MS=0`) | 2,14–2,15 млн | 202–604 | 27 / 750 (3,6 %) |
-| 1 024, старое, без ветра (`OPENGOTHIC_FOLIAGE=light`) | 1,86–1,92 млн | 40–447 | 24 / 750 (3,2 %) |
-| 1 024, старое, без лучей (`OPENGOTHIC_RT=0`) | 2,14–2,16 млн | 65–179 | 34 / 750 (4,5 %) |
-| без елей, предел 16 384, старое | 19,5–20,6 тыс. | 5–63 | 0 / 750 |
-| без елей, предел 16 384, с пропусками | 19,6–20,2 тыс. | 0 | 0 / 750 |
-| без елей, без правок | 24–26 тыс. (ниже предела) | 0 | 0 / 750 |
-| 1 024, только пропуски | 2,15–2,17 млн | 0 | 0 / 750 |
-| 1 024 без предела (`OPENGOTHIC_VSM_PAIRS=4194304`) | 2,94–3,17 млн | 0 | 0 / 750 |
+| 64 eating, old behavior | 0,559–0,563 million | 197–625 | 267 / 750 (35,6 %) |
+| 256 oil, old | 0,962–0,968 million | 129–680 | 69 / 750 (9,2 %) |
+| 1 024 eat, old | 2,14–2,19 million | 24–572 | 31 / 500 (6,2 %) |
+| 1 024, old, without mesh shaders (`OPENGOTHIC_MS=0`) | 2,14–2,15 million | 202–604 | 27 / 750 (3,6 %) |
+| 1 024, old, windless (`OPENGOTHIC_FOLIAGE=light`) | 1,86–1,92 million | 40–447 | 24 / 750 (3,2 %) |
+| 1 024, rayless (`OPENGOTHIC_RT=0`) | 2,14–2,16 million | 65–179 | 34 / 750 (4,5 %) |
+| without oil, limit 16 384, old | 19,5–20,6 thousand. | 5–63 | 0 / 750 |
+| without oil, limit 16 384, with omissions | 19,6–20,2 thousand. | 0 | 0 / 750 |
+| oilless, no edits | 24–26 below (the limit) | 0 | 0 / 750 |
+| 1 024, just skips | 2,15–2,17 million | 0 | 0 / 750 |
+| 1 024 limitless (`OPENGOTHIC_VSM_PAIRS=4194304`) | 2,94–3,17 million | 0 | 0 / 750 |
 | `main` `3f071ac2e`, 1 024 | — | — | 24 / 750 (3,2 %) |
 | `main` `24de3fddb`, 1 024 | — | — | 33 / 750 (4,4 %) |
 
-Вывод: моргание идёт с переполнением и только с переливом пар. Ветер, лучи и mesh-шейдеры его не убирают: они меняют спрос не больше чем на 15 %. Свет кроны и двусторонность отдельно не проверялись: они не меняют ни кластеров, ни их сфер, а значит, и счёта пар. Одна ель предел не переполняет: в контрольном наборе одинокая ель стоит в 36 м от камеры, спрос — 24–26 тыс. На этом виде предел переполняют уже 64 ели.
+Conclusion: blinking comes with overflow and only with a transfusion of steam. Wind, rays and mesh shaders do not remove it: they change demand no more than on the Internet 15 %. The light of the crown and bilaterality were not separately checked: they do not change either clusters or their spheres, and therefore the pair count. One spruce limit does not overflow: in the control set, a single spruce stands in 36 m from the camera, the demand is 24–26 thousand. On this view, the limit is already overflowing with 64 spruce.
 
-## Что изменено
+## What's changed
 
-- `vsm_visibility_pass.comp`, `emitCluster`: кластер, пересёкший предел, пишет `VSM_PAIR_SKIP` в свои слоты ниже предела. Предел приходит пуш-константой (`DrawCommands::vsmPairCap`).
-- `vsm_pack_draws.comp`, проход 1: пропускает пары `VSM_PAIR_SKIP`. Пару, легшую за диапазон своей отрисовки, считает в `VsmHeader::pairSpill`.
-- `vsm_common.glsl`: `VSM_PAIR_SKIP`, поле `pairSpill`; `vsm_clear.comp` обнуляет его каждый кадр.
-- `renderer_vsm.cpp`: строка `vsm stats` пишет `spilled = …` и предел этого запуска.
-- `DrawCommands::vsmPairCap`: предел 524 288 или `OPENGOTHIC_VSM_PAIRS=<n>` для опытов; буферы кластеров VSM следуют за ним.
-- Тест: `tests/vsm_pair_cap_test.h` в `gothic-material-texture-test`. Настоящие `vsm_clear`, `vsm_visibility_pass` и `vsm_pack_draws` на видеокарте получают шесть кластеров трёх отрисовок: 42 пары при пределе 40. Хвост буфера заполнен «прошлым кадром». Тест проверяет, что перелива нет, каждая отрисовка берёт только свои мешлеты, а кластер, пересёкший предел, не рисуется. Со старым шейдером тест падает на «no pair is packed past its draw's range».
+- `vsm_visibility_pass.comp`, `emitCluster`: the cluster that crossed the limit writes `VSM_PAIR_SKIP` to its slots below the limit. The limit comes with a push-constant (`DrawCommands::vsmPairCap`).
+- `vsm_pack_draws.comp`,  1 pass: misses pairs `VSM_PAIR_SKIP`. The couple who fell behind the range of their drawing, consider in `VsmHeader::pairSpill`.
+- `vsm_common.glsl`: `VSM_PAIR_SKIP`, field `pairSpill`; `vsm_clear.comp` zero it out.
+- `renderer_vsm.cpp`:  `vsm stats` string writes `spilled = …` and the limit of this run.
+- `DrawCommands::vsmPairCap`:  524 288 or `OPENGOTHIC_VSM_PAIRS=<n>` limit for experiments;  VSM cluster buffers follow it.
+- Test: `tests/vsm_pair_cap_test.h` in `gothic-material-texture-test`. The real `vsm_clear`, `vsm_visibility_pass` and `vsm_pack_draws` on the graphics card receive six clusters of three renderings: 42 pairs at the limit 40. Buffer tail filled with "'past frame'". The test checks that there is no overflow, each render takes only its own meslets, and the cluster that crossed the limit is not drawn. With an old shader, the test falls to "no pair is. packed past its draw's range".
 
-## Числа после правки
+## Numbers after editing
 
-- **Тёмные кадры:** 0 / 750 для 64, 256 и 1 024 елей; три прогона на слитой с `main` ветке, `spilled = 0` при `OVERFLOW`. Склон держится в 72,95–73,90 у всех; эталон — 72,97–73,87.
-- **Устойчивость при переполнении:** покадровая разница яркости долины и леса — медиана 0,13, максимум 0,90 из 255. У эталона без предела — 0,08 и 0,56, у старого поведения — 0,66 и 13,7. Эта мера оказалась слепой: средняя яркость большой рамки не видит пятна тени в углу кадра. Мера блоков второго круга нашла на этих же клипах 41 мигающий блок у 1 024 елей и 3 — у 256.
-- **Контроль без елей**, по два прогона на каждой сборке, стоп-кадры 1920×1080. `near-30`: средняя разница `main ↔ стало` 0,006–0,009, `main ↔ main` — 0,007. `inside`: 0,002 и 0,002. Яркость кадров совпадает до сотых: 68,06 и 53,61.
-- **Время кадра**, `scripts/perf.sh trees`, 2560×1440, 1 024 ели, два повтора, вид `view-2` (`near-30`). `main` `24de3fddb` — 20,872 мс, ветка `72c68b787` — 19,949 мс. Проходы VSM: `VSM-rendering` 4,740 → 4,744, `VSM-visibility` 0,171 → 0,173, `DirectSunLight-VSM` 0,465 → 0,474 мс. Разницу в −0,92 мс дали проходы вне VSM (`GI-Lighting`, `SSAO-depth`, `Irradiance`): это разброс стенда, а не правка.
+- **Dark footage:** 0 / 750 for 64, 256 and 1 024 oils; three runs on the branch merged with `main`, `spilled = 0` with `OVERFLOW`. The slope is held in 72,95–73,90 for everyone; standard — 72,97–73,87.
+- **Overflow stability:** the difference in the brightness of the valley and the forest – the median 0,13, the maximum 0,90 of the 255. The standard without limit 0,08 and 0,56And the old behavior 0,66 and 13,7. This measure was blind: the average brightness of a large frame does not see a shadow spot in the corner of the frame. The measure of blocks of the second circle found on the same clips 41 flashing block in 1 024 firs and 3 - at 256.
+- **Control without oils**, two runs on each assembly, stop frames 1920×1080. `near-30`: meanness `main ↔ стало` 0,006–0,009, `main ↔ main` — 0,007. `inside`: 0,002 and 0,002. The brightness of the frames is equal to hundredths: 68,06 and 53,61.
+- **Time frame**, `scripts/perf.sh trees`, 2560×1440, 1 024 eating, two repetitions, look `view-2` (`near-30`). `main` `24de3fddb` — 20,872 ms, branch `72c68b787` — 19,949 ms.  VSM: `VSM-rendering` 4,740 → 4,744, `VSM-visibility` 0,171 → 0,173, `DirectSunLight-VSM` 0,465 → 0,474 ms. The difference in −0,92 ms was given by passes outside VSM (`GI-Lighting`, `SSAO-depth`, `Irradiance`): this is a scattering test bench, not editing.
 
-## Мягкая деградация: почему не «грубее мип»
+## Mild degradation: why not "coarser meep"
 
-Задача просила, чтобы при исчерпании предела тень огрублялась, а не чернела. Первый круг так и сделал: смещение мипа страниц солнца по нагрузке прошлого кадра. Счётчик кадра поднимал смещение, если пар больше 0,85 предела, и медленно опускал, если меньше 0,35. Опыт на 1 024 елях:
+The problem asked that when the limit is exhausted, the shadow becomes coarse, not blackened. The first circle did so: shifting the mip of the sun’s pages on the load of the previous frame. The frame counter raised the offset if the pair is greater than the 0,85 limit, and slowly lowered if less 0,35. Experience with 1 024 fir:
 
-| Вариант | Пар за кадр | Смещение | Яркость долины и леса против эталона |
+| Variant | Steam-size | Displacement | The Brightness of Valley and Forest vs. the Standard |
 |---|---:|---:|---:|
-| только пропуски | 2,15 млн (переполнение) | 0 | +0,65 |
-| пропуски и смещение | 1,05–1,08 млн (переполнение) | 3,0 (потолок) | +1,51 |
+| just skips | 2,15 m (Overflow) | 0 | +0,65 |
+| slip-over | 1,05–1,08 m (Overflow) | 3,0 (ceiling) | +1,51 |
 
-При смещении в три мипа страницы стали в 64 раза крупнее по площади, а пар стало меньше лишь в 2,9 раза. Дошли до пола: ель целиком, все её 724 мешлета, ложится хотя бы в одну страницу каждого мипа рядом с ней. 1 024 ели — 741 тыс. мешлетов, это больше предела. Огрубление сделало тени всего кадра в 8 раз грубее, а переполнение осталось. Поэтому от него отказался.
+When the displacement of three mipa pages became 64 times larger in area, and the pair became less only 2,9 times. Reached the floor: spruce whole, all of her 724 meshlet, lies in at least one page of each mip next to her. 1 024 eat - 741 thousand meslets, this is more than the limit. Coarsening made the shadows of the entire frame 8 times coarser, and the overflow remained. So he refused to do it.
 
-Что видно при переполнении теперь. Проход видимости идёт по мипам от мелких к крупным, лампы — последними. Пары сверх предела — это тени грубых мипов: дальние склоны, дальний край леса, двор за хижиной. Ближние тени целы. Средняя ошибка в долине и лесу — +0,65 яркости. Вывод «она не мигает» был неверен: в среднем по рамке ошибка стоит на месте, а в отдельных местах тени появлялись и пропадали ([второй круг](#второй-круг)). Тени ламп при переполнении выпадают целиком. На этом виде днём ламп нет.
+What you see when you overflow now. Visibility passes through the mipas from small to large, the lamps last. Couples beyond the limit are shadows of rough meeps: far slopes, far edge of forest, yard by hut. Near shadows are intact. Average error in the valley and forest - +0,65 brightness. The conclusion "it does not blink" was wrong: on average, the error is in place, and in some places shadows appeared and disappeared ([second-round](#second-round)). The shadows of the lamps fall out completely when overflowing. There are no lamps this day.
 
-![где пропадает тень при переполнении: красное — светлее эталона без предела](shots/shadow-flicker-overflow.jpg)
+![where the shadow disappears when overflowing: red is lighter than the standard without limit](shots/shadow-flicker-overflow.jpg)
 
-## Что осталось
+## Remaining work
 
-- **Предел пар переполнен на любом виде с 64 и больше полными елями.** Лечат свой уровень детализации для теней (п. 3 [предложения к уровням](tree-cost.md#что-из-этого-следует-для-уровней)) или отбор мешлетов предмета по странице. Мера готовности — `meshletCount` ниже предела на всех видах `perf-trees.bench` по `OPENGOTHIC_VSM_STATS=1`. Записано в [долг #1556](https://github.com/kaifaty/GothicAI/issues/1556). Отбор мешлетов сделан во втором круге: 64 ели теперь помещаются, 256 и 1 024 — нет.
-- **Тени ламп при переполнении выпадают первыми:** проход видимости ставит их последними. Во втором круге лампы допускаются первыми.
-- **Счётчик при переполнении занижен:** после первого отказа кластер не считает остальные страницы. Во втором круге спрос считается до записи пар, и `demand` в журнале — полный спрос.
-- Строку `VSM` в таблицах [цены леса](tree-cost.md) по-прежнему нельзя читать как цену теней. Чёрных страниц больше нет, но тени сверх предела не рисуются.
+- **The pair limit is full on any kind with 64 and more full firs.** Treat your level of detail for shadows (p. 3 [level-proposals](tree-cost.md#what-this-implies-for-levels)) or selecting the blocklets of the subject on the page. Measure of readiness – `meshletCount` below the limit on all `perf-trees.bench` types `OPENGOTHIC_VSM_STATS=1`. Recorded in [debt #1556](https://github.com/kaifaty/GothicAI/issues/1556). The selection of slugs is done in the second round: 64 spruces are now placed, 256 and 1 024 are not.
+- **The shadows of the lamps fall first when overflowing:** the passing of sight puts them last. In the second round, the lamps are allowed first.
+- **The overflow meter is understated:** after the first refusal, the cluster does not count the remaining pages. In the second round, demand is counted before the pairs are recorded, and `demand` in the journal is total demand.
+-  `VSM` in [forestry](tree-cost.md) tables cannot be read as shadow price. The black pages are gone, but the shadows beyond the limit are not drawn.
 
-## Где лежит
+## Location
 
-Клипы и кадры — вне git, `~/.local/share/gothic-ai/remaster/trees-fir/shadow-flicker/`:
+Clips and footage - off git, `~/.local/share/gothic-ai/remaster/trees-fir/shadow-flicker/`:
 
-- `before-main-24de3fd-f1024-near-30.mp4` — «было», `main`, 1 024 ели;
-- `after-fix-f1024-near-30.mp4` — «стало»;
-- `before-after-f1024-near-30.mp4` — склейка «было | стало», 1920×540;
-- `before-after-f1024-near-30-frame270.png` — самый тёмный кадр «было» рядом с тем же кадром «стало»;
-- `overflow-skip-vs-uncapped-diff.jpg` — где пропадает тень при переполнении;
-- `perf/main-24de3fd`, `perf/fix-72c68b7` — замеры времени `perf.sh trees` с проходами видеокарты;
-- `runs/` — все прогоны с журналами: `r*`, `s*` — опыты, `fix-*`, `main-*` — до слияния с `main`, `m-*` — после;
-- `sets/` — наборы леса, копия `~/gothic-ai/tree-shadow-flicker/content/` на Ryzen.
+- `before-main-24de3fd-f1024-near-30.mp4` — "was, `main`, 1 024 spruce;
+- `after-fix-f1024-near-30.mp4` — "became";
+- `before-after-f1024-near-30.mp4` — the slug was " | became", 1920×540;
+- `before-after-f1024-near-30-frame270.png` — the darkest frame "was" next to the same frame "became";
+- `overflow-skip-vs-uncapped-diff.jpg` — where shadow disappears when overflowing;
+- `perf/main-24de3fd`, `perf/fix-72c68b7` —  `perf.sh trees` time measurements with video card passes;
+- `runs/` — all runs with journals: `r*`, `s*` - experiments `fix-*`, `main-*` before merging with `main`, `m-*` after;
+- `sets/` — forest sets, copy of `~/gothic-ai/tree-shadow-flicker/content/` on Ryzen.
 
-## Второй круг
+## Second round
 
-Дата: 2026-11-18. Пользователь посмотрел склейку «было | стало» первого круга: «на переднем плане починили, а на заднем плане, там, где деревья, всё ещё моргает».
+Date: 2026-11-18. The user watched the snippet "was | it was the first round: "in the foreground fixed, and in the background, where the trees still blink.".
 
-![кадры 302 и 303: после PR 1557 | второй круг, внизу — карты прыжков](shots/shadow-flicker-round2.jpg)
+![ 302 and 303 frames: after PR 1557 | second circle, bottom - jump maps](shots/shadow-flicker-round2.jpg)
 
-### Что было неверно в первой оценке
+### What was wrong with the first assessment
 
-Мерой устойчивости была средняя яркость большой рамки — склона, долины и леса. Пятно тени у фермы, которое появляется и пропадает, сдвигает среднее рамки на доли единицы и в нём тонет. Отсюда неверная фраза «выпадают — устойчиво, без мигания». При переполнении какие кластеры упрутся в предел, решал порядок групп видеокарты, а он меняется от кадра к кадру.
+The measure of stability was the average brightness of a large frame - slope, valley and forest. The shadow spot at the farm that appears and disappears shifts the mean frame by fractions of one and sinks in it. Hence the incorrect phrase "fall out – steadily, without blinking". When overflowing, which clusters will be pushed to the limit, the order of the video card groups was decided, and it changes from frame to frame.
 
-**Мера блоков** (`shadow_flicker.py --blocks <клип> [--map карта.png]`):
-- кадр уменьшается до 480×270 и делится на блоки 10×10 пикселей;
-- блок «прыгает», если его яркость между соседними кадрами изменилась больше чем на 15 % его медианы по клипу (плюс 4, чтобы тёмные блоки не прыгали от шума);
-- клип мигает, если хоть один блок прыгнул три раза и больше; второе число — кадры, где прыгнули два блока и больше.
+**Measure of blocks** (`shadow_flicker.py --blocks <клип> [--map карта.png]`):
+- the frame is reduced to 480×270 and divided into 10×10 pixel blocks;
+- the block "jumps" if its brightness between adjacent frames has changed by more than 15 % of its median on the clip (plus 4, so that the dark blocks do not jump with noise);
+- the video flashes if at least one block jumped three times or more; second number – shots where two blocks or more jumped.
 
-Карта рисует число прыжков блока красным поверх среднего кадра клипа. Мера повторяет первый счёт пользователя и даёт его же числа.
+Map draws block jump number in red over the middle frame of the clip. The measure repeats the user's first count and gives the user's number.
 
-> **Поправка третьего круга.** Блоки 10×10 с порогом 15 % пятно, которое пропадает на 2 кадра из 4, не видели. На клипе `b2-f1024` итога этого круга они дают 0 мигающих блоков. Мера третьего круга (960×540, блоки 6×6, 8 %, без травы у камеры) находит там же два блока у сарая по 374 прыжка. Строка «0, 0» в таблице [чисел](#числа) ниже верна только для старой меры; [пересчёт](#третий-круг-ритм-в-4-кадра). Режим `--blocks` теперь по умолчанию считает новой мерой, старая — `--size 480x270 --block 10 --jump 0.15 --exclude none`.
+> **Amendment of the third round.**  10×10 blocks with 15 % threshold, the spot that disappears on the 2 frame from 4, not seen. On the `b2-f1024` clip of the end of this circle, they give a 0 flashing blocks. The third circle measure (960×540, blocks 6×6, 8 %, without grass at the camera) finds there two blocks at the shed on the 374 jump. The line "0, 0" in the [number](#figures) table below is only true for the old measure; [calculation](#third-circle-rhythm-in-4-frame).  `--blocks` mode now considers the default new measure, the old one — `--size 480x270 --block 10 --jump 0.15 --exclude none`.
 
 
-| Клип `near-30` после PR 1557 | Мигающих блоков | Кадров с прыжками | Худший блок | Где |
+| Video of `near-30` after PR 1557 | Blinking blocks | Jumping footage | Worst block | Location |
 |---|---:|---:|---:|---|
-| 1 024 ели | 41 из 1 296 | 366 из 750 | 346 | x 0,65–1,00, y 0,37–0,70: долина, ферма |
+| 1 024 fir | 41 from 1 296 | 366 from 750 | 346 | x 0,65–1,00, y 0,37–0,70: valley, farm |
 | 256 | 3 | 73 | 238 | x 0,60–0,67, y 0,37–0,41 |
-| 64, контроль | 0 | 0 | 0 | |
-| 1 024 без предела | 0 | 0 | 0 | |
+| 64, control | 0 | 0 | 0 | |
+| 1 024 limitless | 0 | 0 | 0 | |
 
-### Откуда спрос
+### Where is the demand
 
-Счётчики `vsm stats` второго круга считают полный спрос до записи пар. Это вид `near-30`, 1 024 ели, 1920×1080:
+ `vsm stats` second round counters count full demand before pair recording. This is a type of `near-30`, 1 024 spruce, 1920×1080:
 
-| | Лампы | Мипы 0–4 | Мип 5 | Мип 6 | Мип 7 | Мип 8 |
+| | Lamps | Mips 0–4 | Mik 5 | Mik 6 | Mik 7 | Mik 8 |
 |---|---:|---:|---:|---:|---:|---:|
-| пар после отбора мешлетов, тыс. | 23–27 | 30–40 | 481–487 | 512–521 | 299–302 | 250–255 |
+| after the selection of the slugs, thousands of. | 23–27 | 30–40 | 481–487 | 512–521 | 299–302 | 250–255 |
 
-Лес на экране лежит в мипах 2–5. Мипы 5–8 размечает ещё и туман (`vsm_fog_shadow.comp`): он берёт мип на четыре грубее, чем экран в той же точке, и закрывает лучами весь объём кадра. В грубой странице ель лежит целиком в одной записи. Отбор мешлетов там ничего не даёт, помог бы только уровень детализации для теней.
+The forest on the screen lies in the mips 2–5.  5–8 also detects fog (`vsm_fog_shadow.comp`): it takes the mip four times coarser than the screen at the same point, and covers the entire frame with beams. In a rough page, the spruce lies entirely in one record. Selection of slugs there does not give anything, only the level of detail for shadows would help.
 
-### Что сделано
+### Work completed
 
-1. **Отбор мешлетов предмета по странице.** Проход видимости (`vsm_visibility_pass.comp`) больше не пишет пары. Для каждой записи страницы, которую задевает сфера кластера, он записывает кандидата «кластер — запись — корзина». Новый проход `vsm_cull_meshlets.comp` берёт кандидата одной группой из 64 потоков. Для предмета — экземпляра статичного меша без деформации и морфа — он проверяет сферу каждого мешлета против прямоугольника записи или грани лампы. Остальные кластеры (земля, скины, пряди) идут целиком, как раньше.
-   - Сферы мешлетов `PackedMesh` считал и раньше, теперь он их хранит, уровни детализации тоже. `StaticMesh::meshletSpheres` держит их на процессоре. Общий массив на видеокарте — `MeshletSpheres` (`graphics/meshletspheres.*`): мешлет i меша лежит по смещению `Bucket::meshletSpheres` плюс i. Массив заполняет `DrawBuckets`, когда пишет корзины, тем же кадром и тем же `patch.comp`, что и экземпляры.
-   - Радиус мешлета растёт на масштаб экземпляра и на то, что сдвигает вершины: ветер дерева и волну материала (разница сферы кластера и `bboxRadius` корзины) и толщину.
-   - Правило 32 пикселей прохода видимости осталось на кластере. Для мешлетов его нет: иначе мелкие мешлеты грубого мипа стёрли бы тень дальнего дерева.
-2. **Предел — по правилу, а не гонкой счётчика.** Пары делятся на корзины:
-   - сначала лампы — 16 корзин по расстоянию от камеры;
-   - потом страницы солнца по мипу от мелкого к крупному, а в мипе — по кольцу таблицы страниц, до которого доходит запись, от центра наружу.
+1. **Selection of the subject's obstacles on the page.** Transparency (`vsm_visibility_pass.comp`) no longer writes pairs. For each page entry that is affected by the cluster sphere, it records the candidate "cluster – record – basket". New `vsm_cull_meshlets.comp` Pass takes candidate by one group of 64 streams. For an object—a specimen of a static pouch without deformation and morph—it checks the sphere of each meslet against the rectangle of the record or face of the lamp. The remaining clusters (earth, skins, strands) go entirely as before.
+   -  `PackedMesh` counted the spheres of mellets before, now it stores them, levels of detail, too. `StaticMesh::meshletSpheres` keeps them on the processor. The total array on the video card is `MeshletSpheres` (`graphics/meshletspheres.*`): the i mesh mesh is on the displacement of `Bucket::meshletSpheres` plus i. The array fills `DrawBuckets` when it writes baskets with the same frame and the same `patch.comp` as the instances.
+   - The radius of the meshlet grows on the scale of the instance and on what shifts the vertices: the wind of the tree and the wave of the material (the difference between the sphere of the cluster and the `bboxRadius` basket) and the thickness of the.
+   - The 32 rule of pixels of the visibility pass remained on the cluster. There is no meslet for meslets: otherwise the small meslets of a coarse mip would erase the shadow of a distant tree.
+2. **The limit is by the rule, not by the counter race.** Pairs split into baskets:
+   - first lamps - 16 baskets by distance from the camera;
+   - and then the pages of the sun go from small to large, and in the mipe, the ring of the table of pages that the record reaches, from the center out.
 
-   `vsm_clear.comp` в начале кадра обнуляет спрос и переносит корзины, нарисованные в прошлом кадре, в `admitPrevBits`. Буфер заголовка при создании обнуляется: в первом кадре ни одна корзина не числится нарисованной. Первый проход `vsm_cull_meshlets.comp` считает пары каждой корзины, второй пишет их. Перед записью он берёт корзины по порядку, пока сумма помещается в предел. Первая корзина сверх предела и все за ней отбрасываются целиком. Спрос сосчитан до того, как записана хоть одна пара, поэтому порядок групп видеокарты ничего не решает: при неподвижной камере отбрасываются одни и те же корзины. Корзина, отброшенная в прошлом кадре, возвращается, только если влезает в 7/8 предела. Корзина, нарисованная в прошлом кадре, держит весь предел. Так спрос на границе не включает и не выключает кольцо страниц: ранние корзины гуляют на ±12 тыс. пар, а 1/8 предела — 65 тыс.
-3. **Счётчики.** `OPENGOTHIC_VSM_STATS=1` пишет `meshletCount` (нарисовано), `demand` (спрос после отбора; `OVERFLOW`, если он больше предела), `whole clusters` (спрос, если брать кластеры целиком), `candidates` и строку `vsm pairs by class` со спросом ламп и каждого мипа и с тем, что отброшено.
-4. **Тест** `vsmPairCapRecords` (`tests/vsm_pair_cap_test.h`) гоняет настоящие `vsm_visibility_pass`, `vsm_cull_meshlets` и `vsm_pack_draws` на видеокарте. Данные: три записи солнца (мипы 0–2) и грань лампы, предмет из семи мешлетов и кластер земли. Тест проверяет:
-   - `vsm_clear.comp` обнуляет спрос, кандидатов и пары целых кластеров и переносит нарисованные корзины в «прошлый кадр»;
-   - предмет даёт записи только мешлеты, чьи сферы её задевают, а сферы читаются по смещению корзины;
-   - сфера мешлета растёт на масштаб экземпляра (2) и на запас сферы кластера над мешем (ветер, волна): мешлет 6 задевает страницу мипа 0 только так;
-   - кластер без сфер идёт целиком;
-   - корзины идут по порядку и лампы первыми; при пределе 16 спрос 17 отбрасывает мип 1 и всё за ним, хотя мип 2 влез бы;
-   - отброшенный мип 1 не возвращается при пределе 17 без запаса в 1/8;
-   - нарисованная корзина входит ровно на пределе;
-   - упаковка пропускает слот `VSM_PAIR_SKIP` (находка ревью первого круга); слот называет существующую отрисовку, так что без фильтра она взяла бы его наверняка, а не по гонке;
-   - `spilled = 0`, и ни одна отрисовка не берёт пар прошлого кадра.
+   `vsm_clear.comp` at the beginning of the frame zeroes demand and transfers baskets drawn in the previous frame, in the `admitPrevBits`. The header buffer is zeroed when creating: in the first frame, no basket is listed as drawn. The first pass of `vsm_cull_meshlets.comp` counts the pairs of each basket, the second writes them. Before writing, he takes the baskets in order until the amount is placed in the limit. The first basket is over the limit and everything behind it is thrown away entirely. Demand is calculated before at least one pair is recorded, so the order of the video card groups does not solve anything: with a fixed camera, the same baskets are discarded. The basket discarded in the previous frame only returns if it fits into the 7/8 limit. The basket drawn in the last frame holds the entire limit. So the demand at the border does not include and does not turn off the ring of pages: early baskets walk on ±12 thousand pairs, and the 1/8 limit is 65 thousand.
+3. **Counters.** `OPENGOTHIC_VSM_STATS=1`  `meshletCount` (drawn), `demand` (post-selection demand; `OVERFLOW`, if it is above the limit,) `whole clusters` (demand if we take clusters as a whole), `candidates` and `vsm pairs by class` string with the demand for lamps and each mip and with what is discarded.
+4. **Test** `vsmPairCapRecords` (`tests/vsm_pair_cap_test.h`) it runs real `vsm_visibility_pass`, `vsm_cull_meshlets` and `vsm_pack_draws` on a graphics card. Data: three sun records (0–2 mips) and lamp face, seven meslet object and earth cluster. Test checks:
+   - `vsm_clear.comp` it zeroes out demand, candidates and pairs of entire clusters and transfers the painted baskets to "the past frame";
+   - the object records only the slugs whose spheres touch it, and the spheres are read by the displacement of the basket;
+   - the sphere of the meshlet grows by the instance scale (2) and by the reserve of the cluster sphere over the mesh (wind, wave): the 6 meshlet touches the 0 mipe page only so;
+   - cluster without spheres goes entirely;
+   - baskets go in order and lamps go first; at 16, 17 demand drops the 1 mip and everything behind it, although the 2 mip would fit in;
+   - the discarded 1 mip does not return at the 17 limit without a margin of 1/8;
+   - the painted basket enters exactly at the limit;
+   - packaging misses the `VSM_PAIR_SKIP` (slot finding the first round review); the slot names the existing render, so without the filter it would have taken it for sure, not on the race;
+   - `spilled = 0`, and no drawing takes past frame pairs.
 
-   Первая версия теста упала на проверке спроса в сохранённой проверке на Ryzen. Ошибка была в тесте: он ставил единичную матрицу вида. Шейдер берёт центр сферы через вид солнца, а радиус переводит масштабом 1/1024 на сантиметр (`smWidthInv`, как `Camera::mkViewShadowVsm`). При единичном виде мешлеты в 32 см от центра оказывались в 32 единицах NDC, за таблицей страниц, и спрос корзин солнца выходил нулевым. Теперь вид теста масштабирует x и y на 1/1024, как игровой. Проверки прежние, их сообщения пишут фактический спрос корзин.
+   The first version of the test fell on the demand check in the saved check on the Ryzen. The error was in the test: he put a single matrix of the species. The scheider takes the center of the sphere through the view of the sun, and the radius translates to the scale of 1/1024 per centimeter (`smWidthInv`, as in the case of the Sun `Camera::mkViewShadowVsm`). At a single form, the mellets in 32 cm from the center were in 32 units NDC, behind the page table, and the demand for sunbaskets came out zero. Now the kind of test scales x and y to 1/1024 as a game. Checks are old, their messages write the actual demand baskets.
 
-Подбор правила в этом круге шёл по замерам:
-- корзины целыми мипами дали 0 мигающих блоков, но отбросили весь мип 5: долина стала светлее эталона на 11 из 255;
-- жадное заполнение, которое после невлезшей корзины пробует следующие, качало число нарисованных пар между снимками от 230 до 480 тыс.: большие кольца мипов 7–8 то входили, то нет;
-- принят префикс корзин с гистерезисом.
+The rule in this circle was measured by the:
+- baskets whole mips gave 0 flashing blocks, but dropped the entire 5 mipe: the valley became lighter than the standard on 11 from the 255;
+- greedy filling, which after a broken basket tries the following, swung the number of drawn pairs between the pictures from 230 to 480 thousand: large rings of meeps 7–8 now entered, then no;
+- prefixed baskets with hysteresis.
 
-### Числа
+### Figures
 
-Прогоны `tree-shadow-flicker.bench` на Ryzen, RTX 3080, 1920×1080, по два на каждый лес. Счётчики сняты во время клипа `near-30` и после него на виде `inside`.
+ `tree-shadow-flicker.bench` runs on Ryzen, RTX 3080, 1920×1080, two for each forest. Counters taken during the video `near-30` and after it on the form `inside`.
 
-| Лес | Спрос `near-30`: целыми кластерами → по мешлетам | Нарисовано | Спрос `inside` | Нарисовано | Мигающих блоков, два прогона |
+| Forest |  `near-30` Demand: Entire Clusters by Messel | Drawn by | Demand `inside` | Drawn by | Blinking blocks, two runs |
 |---|---|---:|---|---:|---|
-| без елей | 24,5 тыс. → 18,6–19,0 тыс. (×1,3) | всё | — | — | 0 (один прогон) |
-| 64 | 0,86–0,96 млн → 0,24 млн (×3,6–3,9) | всё | 1,38–1,57 млн → 0,25 млн (×5,6–6,2) | всё | 0, 0 |
-| 256 | 1,60–1,70 млн → 0,78–0,79 млн (×2,1) | 0,48–0,49 млн, отброшены мипы 7–8 и край мипа 6 | 2,65–2,87 млн → 0,68–0,70 млн (×4) | 0,37–0,39 млн, отброшены мипы 7–8 | 0, 0 |
-| 1 024 | 2,68–2,78 млн → 1,61–1,63 млн (×1,7) | 0,23–0,25 млн, отброшены внешние кольца мипа 5 и мипы 6–8 | 3,2–3,6 млн → 1,13–1,16 млн (×3) | 0,37–0,40 млн, отброшены мипы 7–8 | 0, 0 |
+| oilless | 24,5 thousand → 18,6–19,0 thousand. (×1,3) | everything | — | — | 0 (run-off) |
+| 64 | 0,86–0,96 million 0,24 million (×3,6–3,9) | everything | 1,38–1,57 million 0,25 million (×5,6–6,2) | everything | 0, 0 |
+| 256 | 1,60–1,70 million 0,78–0,79 million (×2,1) | 0,48–0,49 millions, 7–8 mips and mip edges dropped 6 | 2,65–2,87 million 0,68–0,70 million (×4) | 0,37–0,39 millions, Mips thrown away 7–8 | 0, 0 |
+| 1 024 | 2,68–2,78 million 1,61–1,63 million (×1,7) | 0,23–0,25 millions, outer rings of the 5 and mipas discarded 6–8 | 3,2–3,6 million 1,13–1,16 million (×3) | 0,37–0,40 millions, Mips thrown away 7–8 | 0, 0 |
 
-Во всех прогонах `spilled = 0`, кандидатов не больше 20,5 тыс. при ёмкости 524 288. У 256 елей срез один раз сдвинулся наружу до начала клипа, когда освободилась 1/8 предела. Во время клипа рисуется ровно 482–491 тыс.
+In all `spilled = 0` runs, candidates are no more than 20,5 thousand at capacity 524 288. In 256 spruce, the cut once moved outwards before the start of the clip, when the 1/8 limit was released. During the clip, exactly 482–491 thousand is drawn.
 
-- **Контроль без елей**, стоп-кадры против двух прогонов после PR 1557. `near-30`: |прежний₁ − новый| 0,008, |прежний₁ − прежний₂| 0,009; `inside`: 0,003 и 0,003. Средняя яркость та же: 69,94 и 57,03.
-- **Что отброшено, 1 024 ели.** Медиана 60 кадров клипа против клипа без предела первого круга (`r4-f1024-full`, тот же вид). По кадру: +0,36 яркости из 255, после PR 1557 было +0,38. В рамке долины и фермы: +1,0, было +0,7. Пикселей, ушедших дальше 6, — 1,3 % против 1,2 %. Светлее эталона дальний гребень и двор фермы: это внешние кольца мипа 5, и в клипе они стоят.
+- **Control without oils**, stop frames against two runs after PR 1557. `near-30`: |former - new| 0,008, |former - former₂| 0,009; `inside`: 0,003 and 0,003. The average brightness is the same: 69,94 and 57,03.
+- **What's thrown away, 1 024 ate.** Median 60 frames of the clip vs. clip without the limit of the first circle (`r4-f1024-full`, same view).  +0,36 brightness from 255, after PR 1557 was +0,38. In the frame of the valley and farm: +1,0, was +0,7. Pixels that went beyond 6, — 1,3 % vs 1,2 %. Lighter than the standard distant ridge and the farm yard: these are the outer rings of the Mip 5, and in the clip they stand.
 
-### Цена
+### Cost
 
-Одна тихая заявка `shadow_flicker_price.sh`: `perf-trees.bench`, 1 024 ели, 2560×1440, `OPENGOTHIC_GPU_PASSES=1`. Ветка `c544ed714` — код второго круга, слитый с `main` `60a42adf2`; прогоны «ветка, main, ветка». Время в мс:
+One Quiet `shadow_flicker_price.sh`: `perf-trees.bench`, 1 024 Eat, 2560×1440, `OPENGOTHIC_GPU_PASSES=1`. Branch `c544ed714` - the code of the second circle, merged with `main` `60a42adf2`; squashing of "the branch, main, branch". Time in MS:
 
-| Вид | Кадр: main / ветка | `VSM-rendering` | `VSM-visibility` | Проходы VSM вместе |
+| Type | Footage: main /branch | `VSM-rendering` | `VSM-visibility` |  VSM passes together |
 |---|---|---|---|---|
 | `inside` (view-1) | 26,38 / 26,34, 27,82 | 5,03 / 5,50, 6,20 | 0,189 / 0,201, 0,221 | 6,15 / 6,53, 7,34 |
 | `near-30` (view-2) | 20,49 / 16,83, 18,49 | 5,01 / 2,53, 2,83 | 0,175 / 0,191, 0,209 | 5,88 / 3,33, 3,74 |
 | `far-100` (view-3) | 20,92 / 21,17, 21,90 | 5,22 / 6,08, 6,24 | 0,205 / 0,214, 0,223 | 6,01 / 6,88, 7,05 |
 | `far-300` (view-4) | 17,47 / 12,70, 12,98 | 5,06 / 0,51, 0,52 | 0,205 / 0,231, 0,236 | 5,80 / 1,25, 1,29 |
 
-- `near-30` и `far-300` стали дешевле на 2,0–4,7 мс кадра.
-- `inside` и `far-100` дороже по `VSM-rendering` на 0,5–1,2 мс. Два прогона ветки сами расходятся на 0,7 мс: шум стенда велик, но знак у обоих один.
-- Почему дороже: `main` рисовал случайную часть пар из мипов 5–6 (туман и дальние страницы), а ветка рисует допущенные корзины целиком. Отбор мешлетов убрал дешёвые пары — мешлеты вне страницы, которые отсекались плоскостями. Осталась работа, которая даёт тень.
-- `VSM-visibility` с проходом мешлетов дороже на 0,01–0,03 мс.
-- Память: буфер кандидатов — 8 МБ при пределе 524 288. Массив сфер — 16 байт на мешлет загруженных статичных мешей.
+- `near-30`  `far-300` is cheaper on the 2,0–4,7 ms frame.
+- `inside`  `far-100` is more expensive on `VSM-rendering` on 0,5–1,2 ms. Two runs of the branch themselves diverge on 0,7 ms: the noise of the test bench is great, but the sign of both has one.
+- Why is more expensive: `main` drew a random portion of pairs from 5–6 mips (fog and far pages), and the branch draws the admitted baskets entirely. Selection of slugs removed cheap pairs - slugs off the page, which were cut off by planes. There's work left that gives shade.
+- `VSM-visibility` with the passage of meslets more expensive on 0,01–0,03 ms.
+- Memory: candidate buffer - 8 MB at limit 524 288. Spherical Array – 16 bytes per mesh of loaded static mesh.
 
-### Что осталось
+### Remaining work
 
-- **Цена изнутри леса принята** (решение ведущего 2026-11-18). Бриф ставил порог +0,5 мс кадра, а на `inside` ветка в среднем по двум прогонам дороже `main` на 0,71 мс кадра и на 0,79 мс проходов VSM. На остальных видах кадр дешевле. `main` был дешевле только тем, что случайно недорисовывал дальние тени. Предел пар остаётся 524 288.
-- **Спрос 256 и 1 024 полных елей выше предела** — мипы 5–8, тени тумана и дальних колец. Лечат уровни для теней: ель с уровнями `fir_set.py --levels` вдали рисует 1/8 мешлетов. Долг #1556 остаётся.
-- **Список кандидатов** держит до 524 288 записей «кластер — запись»; сейчас бывает до 20,5 тыс. Если он переполнится, то, какие кандидаты потерялись, снова решит порядок групп (`LOST` в журнале).
-- **Срез корзин** может разово сдвинуться наружу при неподвижной камере, когда спрос падает на 1/8 предела: кольцо страниц появляется один раз и остаётся.
+- **Price from inside the forest accepted** (decision leading 2026-11-18). The brief set the threshold of +0,5 ms of the frame, and on `inside` the branch on average two runs more expensive than `main` on 0,71 ms of the frame and on 0,79 ms of passes VSM. On other types, the frame is cheaper. `main` it was cheaper only because it accidentally under-drawn distant shadows. The pairing limit remains 524 288.
+- **Demand for 256 and 1 024 full firs above limit** —  5–8 mips, shadows of fog and distant rings. Treat levels for shadows: spruce with `fir_set.py --levels` levels in the distance draws 1/8 smorglets. Duty #1556 remains.
+- **List of candidates** keeps up to 524 288 records of "the cluster-record"; it's now up to 20,5 thousand. If it is overflowing, then which candidates are lost will again decide the order of the groups (`LOST` in the journal).
+- **Cutting baskets** it can shift outwards at a fixed camera when demand falls on the 1/8 limit: the ring of pages appears once and remains.
 
-Вне git, `~/.local/share/gothic-ai/remaster/trees-fir/shadow-flicker/round-2/`:
-- `before-after-f1024-near-30.mp4` — склейка «после PR 1557 | второй круг», 1920×540;
-- `blocks-pr1557-f1024.png`, `blocks-round2-f1024.png` — карты прыжков обеих половин, и их JSON;
-- `shadow-flicker-round2-sheet.png` — лист полного размера;
-- `runs/` — прогоны с журналами: `a1` — корзины целыми мипами, `a2` — жадное заполнение, `a3`, `b1`, `b2` — итог; `price/` — заявка цены (`main`, `fix-1`, `fix-2`).
+Out git, `~/.local/share/gothic-ai/remaster/trees-fir/shadow-flicker/round-2/`:
+- `before-after-f1024-near-30.mp4` — plugging "after PR 1557 | second round", 1920×540;
+- `blocks-pr1557-f1024.png`, `blocks-round2-f1024.png` — the maps of the two halves, and their JSON;
+- `shadow-flicker-round2-sheet.png` — full-length;
+- `runs/` — run with magazines: `a1` - baskets in whole mips, `a2` - greedy filling, `a3`, `b1`, `b2` - the result; `price/` — bid (`main`, `fix-1`, `fix-2`).
 
-## Третий круг: ритм в 4 кадра
+## Third circle: rhythm in 4 frame
 
-Дата: 2026-11-19. После PR 1566 пользователь увидел, что «всё ещё есть небольшое мигание одной тени вдали». PR 1566 обещал: при неподвижной камере отбрасываются одни и те же корзины. Обещание держалось для корзин, но не для страниц.
+Date: 2026-11-19. After PR 1566, the user saw that there was "still a slight flash of one shadow in the distance". PR 1566 he promised that when the camera is still, the same baskets are thrown away. The promise held for baskets, but not for pages.
 
-### Что было
+### Previous state
 
-Мера блоков третьего круга (`shadow_flicker.py --blocks`): кадр 960×540, блоки 6×6, прыжок — изменение яркости блока между соседними кадрами больше 8 % его медианы (плюс 4). Трава у камеры (x < 0,18, y > 0,66 кадра) не считается: она колышется ветром и прыгает и в клипе без елей.
+Third Circle Block Measure (`shadow_flicker.py --blocks`): 960×540 frame, 6×6 blocks, jump – the change in brightness of the block between adjacent frames is greater than 8 % of its median (plus 4). Grass by camera (x < 0,18, y > 0,66 frame) is not considered to be she's wobbling in the wind and jumping in the clip without oil.
 
-| Клип `near-30` | Мигающих блоков | Кадров с прыжками | Худшие блоки |
+| clip `near-30` | Blinking blocks | Jumping footage | Worst blocks |
 |---|---:|---:|---|
-| `b2-f1024`, итог второго круга | 3 | 374 | (0,694; 0,356) и (0,700; 0,356) — по 374 прыжка: земля перед сараем фермы за лесом |
-| `b2-f256` | 21 | 234 | по 234 прыжка: дальние точки опушки, (0,469; 0,267), (0,25; 0,30) |
-| `b2-f64`, контроль без елей `b1-f0` | 0 | 0 | — |
-| `b2-f1024` старой мерой (10×10, 15 %) | 0 | 0 | — |
+| `b2-f1024`, second-round | 3 | 374 | (0,694; 0,356) and (0,700; 0,356) —  374 jump: land in front of farm shed behind forest |
+| `b2-f256` | 21 | 234 |  234 jump: far points of the edge, (0,469; 0,267), (0,25; 0,30) |
+| `b2-f64`, fir-free `b1-f0` | 0 | 0 | — |
+| `b2-f1024` old-fashioned (10×10, 15 %) | 0 | 0 | — |
 
-У сарая ритм строгий: 2 кадра клипа с тенью, 2 без. Тёмное значение (~54) — верное: без предела и в контроле там ровно столько.
+The barn has a strict rhythm: 2 frame of the clip with a shadow, 2 without. The dark value (~54) is true: there is no limit and there is exactly as much control there.
 
-### Как найдено
+### How found
 
-**Покадровый журнал** `OPENGOTHIC_VSM_STATS=frames` (`Renderer::logVsmFrame`, `renderer_vsm.cpp`). После прохода мешлетов `VsmHeader` копируется в буфер чтения своего слота кадра, а читается, когда слот приходит снова: ожидания видеокарты нет. Строка на каждый кадр подряд содержит:
-- номер кадра, кандидатов, записи страниц, нарисованные пары, спрос;
-- первую отброшенную корзину и была ли она нарисована в прошлом кадре;
-- `admitBits` и `admitPrevBits`;
-- `gpu==cpu` — тот же отбор `admit()`, повторённый на процессоре по спросу и прошлому кадру;
-- `prev==last` — взятые корзины прошлого кадра совпадают с теми, что он нарисовал;
-- спрос каждой непустой корзины с `+` (нарисована) или `-`.
+**Time-story** `OPENGOTHIC_VSM_STATS=frames` (`Renderer::logVsmFrame`, `renderer_vsm.cpp`). After passing the slugs, `VsmHeader` is copied to the read buffer of its frame slot, and read when the slot comes again: there is no expectation of the graphics card. The line for each frame in a row contains:
+- frame number, candidates, page records, pairs drawn, demand;
+- the first discarded basket and whether it was drawn in the last frame;
+- `admitBits` and `admitPrevBits`;
+- `gpu==cpu` — the same `admit()` selection repeated on the processor according to demand and past frame;
+- `prev==last` — the last picture of the picture is the same as the one he painted;
+- demand for each empty basket with `+` (drawn) or `-`.
 
-Режим отбор не меняет. Прогоны `c1` (с журналом) и `c2` (тот же движок `30dbf01a265c`, без журнала) на 1 024 полных елях дают у сарая одинаково: 374 прыжка, рисунок «LLdd» в одной фазе, 376 светлых кадров из 750.
+Selection mode doesn't change. The `c1` (with magazine) and `c2` (the same `30dbf01a265c` engine, without magazine) runs on the 1 024 full firs are given in the barn the same way 374 jump, pattern "LLdd" in one phase, 376 light frames from 750.
 
-Журнал `c1`, 1 499 кадров записи клипа:
-- `admitBits` ни разу не изменился;
-- `gpu==cpu` во всех кадрах, `admitPrevBits` всегда равен `admitBits` кадра перед ним;
-- гистерезис, перенос состояния между кадрами в полёте и запись `admitBits` группой работают как задумано, кандидатов не больше 17 тыс. при ёмкости 524 288.
+ `c1`, 1 499 footage of clip recording:
+- `admitBits` never changed;
+- `gpu==cpu` in all frames, `admitPrevBits` is always equal to `admitBits` of the frame in front of it;
+- hysteresis, state transfer between frames in flight and recording `admitBits` group work as intended, candidates no more than 17 thousand with capacity 524 288.
 
-Менялся состав корзин:
+The basket composition has changed:
 
 ```
 vsm frame 1360: … drawn 221045, demand 1599408, cut m5r9 313296 left out before, gpu==cpu … bins m4r4+8799 m4r5+2071  … m5r6+130147 m5r7+93 m5r9-313296  | фаза 0
@@ -256,26 +256,26 @@ vsm frame 1362: … drawn 233578, demand 1618023, cut m5r9 312473 left out befor
 vsm frame 1363: … drawn 235908, demand 1613482, cut m5r9 312470 left out before, gpu==cpu … bins            m4r5+23501 … m5r6+130144         m5r9-312470  | фаза 3
 ```
 
-Состав повторяется с периодом ровно 8 кадров рендера: у наличия `m4r4` автокорреляция 1,00 на сдвиге 8 и 0,99 на 16. Восемь — число фаз джиттера TAA (Halton 2, 3; `Taa::Phases`). По фазам `m5r7` держит 93–101 пару в фазах 0, 2, 4, 5, 7 и 17 — в фазах 1, 3, 6. Значит, 76 пар записи у сарая уходят в отброшенную `m5r9`. Клип пишет каждый второй кадр рендера: снимок стенда рисует свой кадр через `Renderer::screenshoot`, и джиттер идёт на каждом. В нечётных фазах 1, 3, 5, 7 тень пропадает на 2 кадра клипа из 4. У 256 елей похоже, но 1 кадр из 4.
+The composition repeats with the period exactly 8 rendering personnel: the availability of `m4r4` autocorrelation 1,00 shifting 8 and 0,99 on 16. Eight is the number of phases of jitter TAA (Halton 2, 3; `Taa::Phases`). In phases, `m5r7` holds a 93–101 pair in 0, 2, 4, 5, 7 and 17 – in phases 1, 3, 6. So 76 pairs of records at the barn go into discarded `m5r9`. Clip writes every second frame of the render: the test bench picture draws its frame through `Renderer::screenshoot`, and jitter goes on each. In the odd phases of 1, 3, 5, 7, shadow disappears on the 2 frame of the clip from the video 4.  256 firs are similar, but 1 frame 4.
 
-### Причина
+### Reason
 
-Корзину пар задаёт запись страниц, а не страница. Записи — это квадраты 2×2 и 4×4 из `vsm_clump_pages.comp` и горизонтальные полосы до 15 страниц из `vsm_merge_pages.comp`. Квадраты считаются от сетки, которая начинается с первой размеченной страницы полосы рядов. Корзина записи — кольцо её дальней страницы (`vsmSunBin`), а срез отбрасывает корзины целиком.
+A basket of pairs is set by a page record, not a page. Records are squares 2×2 and 4×4 from `vsm_clump_pages.comp` and horizontal stripes to 15 page `vsm_merge_pages.comp`. Squares are counted from the grid that begins with the first marked page of the row strip. The record basket is the ring of its far page (`vsmSunBin`), and the slice throws the baskets away entirely.
 
-Страница у среза, слитая с более дальними, уходит в их корзину. Разметка страниц на краях меняется с джиттером кадра, за ней сдвигаются квадраты и полосы. Страница у сарая (мип 5, кольцо 7) оказывалась то в своей записи `m5r7` (рисуется), то в полосе до кольца 9 (`m5r9`, отброшена). Выключатель тут не понадобился: и журнал, и клип показывают ровно восемь фаз.
+The page at the cut, merged with the more distant, goes into their basket. Page markup at the edges changes with the frame jitter, behind it squares and stripes are shifted. Page by the barn (5 mip, 7 ring) was either in its `m5r7` record (drawn), then in the band to the 9 (`m5r9`, discarded). The switch was not needed here: both the magazine and the clip show exactly eight phases.
 
-### Правка
+### Change
 
-**Первая версия** (`cf7a26d1b`): ни один квадрат и ни одна полоса не держат страниц по обе стороны края корзин, нарисованных прошлым кадром. Прогоны после неё — по одному на набор:
+**First version** (`cf7a26d1b`): no square or stripe holds pages on either side of the edge of baskets drawn by the past frame. After that, one of them was a set:
 
-| Набор | Мигающих блоков `near-30` | Нарисовано `near-30` | Отбор `inside`, кадры неподвижной камеры |
+| Set | Blinking blocks `near-30` | Drawn by `near-30` |  `inside` selection, still camera footage |
 |---|---:|---:|---|
-| 1 024 полные ели | 0 | 460–511 тыс. (до правки 217–253) | меняется в каждом из 600 кадров |
-| 256 полных | 0 | 474–498 тыс. | меняется в каждом из 600 |
-| 256 с уровнями | 0 | 217–226 тыс., всё | не меняется: переполнения нет |
-| 1 024 с уровнями | 0 | 375–413 тыс., всё | меняется в 543 из 600 |
+| 1 024 fir-fruit | 0 | 460–511 until (edited 217–253) | changes in each of the 600 frames |
+| 256 full | 0 | 474–498 thousand. | changing in each 600 |
+| 256 leveled | 0 | 217–226 thousand, all | it doesn’t change: there is no overflow |
+| 1 024 leveled | 0 | 375–413 thousand, all | changes from 543 to 600 |
 
-На `near-30` мигание ушло. Но журнал вида `inside` нашёл, что первая версия раскачивает срез: до правки отбор там менялся один раз за 600 кадров.
+On `near-30`, the blinking went away. But the `inside` magazine found that the first version rocks the cut: before editing, the selection there changed once per 600 frames.
 
 ```
 vsm frame 2720: … drawn 404556, cut m7r1 350684 left out before … bins m6r1+144176 m7r1-350684
@@ -283,93 +283,93 @@ vsm frame 2721: … drawn 396441, cut m7r0 299492 drawn before    … bins m6r1+
 vsm frame 2722: … drawn 410058, cut m7r1 350680 left out before … bins m6r1+144175 m7r1-350680
 ```
 
-Как раскачивается срез:
-1. Когда отброшено кольцо 1 мипа 7, полосы режутся на краю колец 0 и 1.
-2. Внутренние части полос попадают в кольцо 0, оно просит 299 тыс. пар и не влезает.
-3. Тогда отброшен весь мип 7, края в нём нет, полосы сливаются и уходят в кольцо 1.
-4. Кольцо 0 пустое и снова «влезает» — цикл повторяется.
+How the cut swings:
+1. When the 1 ring of the 7 mipe is discarded, the bands are cut at the edge of the 0 rings and 1.
+2. The inner parts of the bands fall into the 0 ring, it asks for 299 thousand pairs and does not fit.
+3. Then the entire 7 mipe is thrown away, there is no edge in it, the stripes merge and go into the ring 1.
+4.  0 ring is empty "and re-enters" – cycle repeats.
 
-Разрез по краю делал раскладку функцией среза, а срез — функцией раскладки.
+The cut along the edge made the layout a function of the cut, and the cut a function of the layout.
 
-**Вторая версия** (`a99be18a0`): в мипе первой корзины, отброшенной прошлым кадром (`vsmCutMip`), ни квадрат, ни полоса не держат двух колец, где бы в этом мипе ни лежал срез. В остальных мипах и без переполнения страницы сливаются как прежде. Раскладка теперь зависит только от мипа среза.
+**Second version** (`a99be18a0`): in the first basket mepe, thrown by the previous frame (`vsmCutMip`), neither the square nor the stripe hold two rings, wherever in this mepe the cut is located. In other mipas and without overflowing, the pages merge as before. The layout now depends only on the cut-off mip.
 
-Расчёт был такой: разрез записей не уменьшает число пар, поэтому переход среза в другой мип сам себя закрепляет. Для полос это верно: проверка сферы против прямоугольника, правило 32 пикселей кластера и проверка глубины страниц монотонны по объединению. Для квадратов — нет, стенд это опроверг ([ниже](#проверка-второй-версии)). Квадрат 2×2 или 4×4 захватывает и неразмеченные страницы, а в мипе среза он распадается на одни размеченные, и пар становится меньше.
+The calculation was as follows: the cut of records does not reduce the number of pairs, so the transition of the cut to another meep fixes itself. For bands, this is true: checking the sphere against the rectangle, the 32 rule of the cluster pixels, and checking the depth of the monoton pages by combining. For squares, no, the test bench denied it ([below](#checking-the-second-version)). The square 2×2 or 4×4 captures unlabeled pages, and in the slice mepe it breaks down into one marked, and the pair becomes less.
 
-Внутри мипа среза у каждой страницы своя корзина, и гистерезис держит срез как прежде.
+Inside the cut-off meep, each page has its own basket, and the hysteresis holds the cut as before.
 
-Тест второй версии (`vsmCutMipRecords`) заменён тестом третьей ([ниже](#третья-версия-раскладка-по-сетке-таблицы)).
+Test of the second version (`vsmCutMipRecords`) replaced by the third test ([below](#third-version-layout-on-the-grid-of-the-table)).
 
-### Проверка второй версии
+### Checking the second version
 
-Два прогона сверх бюджета, разрешённые пользователем, с журналом:
+Two over-budget runs allowed by the user, with log:
 
-| Набор | Мигающих блоков `near-30` | Смен отбора за клип `near-30` | `inside`, последние 600 кадров |
+| Set | Blinking blocks `near-30` | Change of selection for clip `near-30` | `inside`, last 600 of the staff |
 |---|---|---:|---|
-| 1 024 с уровнями (`e2`) | 0, переполнения нет: 375–413 тыс. пар | 0 | 0 смен: срез `m8r0`, мип 8 отброшен целиком (154 тыс.); 2 смены только в кадрах сразу после телепорта |
-| 1 024 полные (`e1`) | **5**: у сарая 170, 170 и 169 прыжков, (0,881; 0,389) — 29 | **1 497 из 1 499** | 0 смен: срез `m7r0` |
+| 1 024 leveled (`e2`) | 0, no overflow: 375–413 thousand pairs | 0 | 0 shift: `m8r0` cut, 8 mipe discarded entirely (154 thousand.); 2 changes only in frames immediately after the teleport |
+| 1 024 full (`e1`) | **5**: at the shed of 170, 170 and 169 jumps, (0,881; 0,389) — 29 | **1 497 from 1 499** | 0 shift `m7r0` |
 
-На настоящем контенте вторая версия проходит. На полном лесе срез с `near-30` качается между мипами 5 и 6 через кадр:
+In this content, the second version is. In full forest, a cut with `near-30` swings between the 5 and 6 mips through the frame:
 
 ```
 vsm frame 1360: … drawn 221045, cut m5r9 313296 drawn before  … bins m5r5+39939 m5r6+130147 m5r7+93 m5r9-313296 …
 vsm frame 1361: … drawn 430716, cut m6r6 517222 left out before … bins m5r0+14924 m5r2+36553 m5r3+59265 m5r4+88188 m5r5+88944 m5r6+39584 m5r7+21509 m5r8+17545 m5r9+104 …
 ```
 
-Как качается срез:
-1. Срез в мипе 6, мип 5 нарисован целиком и не разрезан. Мип 5 просит 483 тыс. пар (479–504), из них 312 тыс. — в длинных полосах `m5r9`. Они не влезают и при полном пределе.
-2. Срез уходит в мип 5, мип 5 режется по кольцам и просит уже 370 тыс. (360–393). Весь мип влезает, срез возвращается в мип 6.
+How the cut swings:
+1. Cut in the 6 mipe, the 5 mipe is drawn whole and not cut.  5 MIP asks for 483 thousand pairs (479–504), of which 312 thousand – in long bands `m5r9`. They do not fit in at full limit.
+2. The cut goes into the 5 mip, the 5 mip cuts into rings and asks for 370 thousand. (360–393). The whole mip fits in, the slice comes back into the mip 6.
 
-Разрез уменьшил спрос мипа на 23 %. Это квадраты: в мипе среза они распадаются на одни размеченные страницы, а неразмеченные страницы квадрата больше не берут пар. Без разреза раскладка мипа зависит от того, где срез, и петля замыкается уже между мипами, а не между кольцами.
+The cut reduced the demand for MIP 23 %. These are squares: in the slice mepe, they break up into single marked pages, and the unmarked pages of the square no longer take pairs. Without a cut, the layout of the mip depends on where the cut is, and the loop is closed already between the mips, not between the rings.
 
-Подбор дальше не шёл. Пользователь выбрал раскладку страниц, которая не зависит от отбора совсем.
+The pickup didn't go any further. The user chose the layout of the pages, which does not depend on the selection at all.
 
-### Третья версия: раскладка по сетке таблицы
+### Third version: layout on the grid of the table
 
-Решение пользователя 2026-11-19. Раскладка записей не должна зависеть ни от среза отбора, ни от джиттера TAA, а корзина записи — только от раскладки. Тогда спрос корзин не зависит от отбора, и петля невозможна по устройству; гистерезис остаётся прежним.
+User decision 2026-11-19. The layout of records should not depend on the selection cut, nor on the jitter TAA, and the basket of records - only on the layout. Then the demand for baskets does not depend on selection, and the loop is impossible for the device; hysteresis remains the same.
 
-Чем были плохи прежние раскладки:
-- **`main`.** Сетка квадратов начиналась с первой размеченной страницы полосы рядов. Одна метка на краю, которую ставит или не ставит джиттер, сдвигала все квадраты полосы. Полосы шли через кольца, и корзина записи по дальней странице уносила ближние страницы в чужую корзину.
-- **Обе версии разреза.** Раскладка зависела от отбора прошлого кадра: от края среза в первой версии, от его мипа во второй. Разрез менял спрос: полос становится больше, а квадраты теряют неразмеченные страницы. Изменённый спрос двигал срез.
+What was the bad of the previous layouts:
+- **`main`.** The grid of squares began with the first marked page of the row strip. One mark on the edge, which the jitter puts or doesn't put, shifted all the squares of the stripe. The bands went through the rings, and the far page record basket carried the near pages into someone else's basket.
+- **Both versions of the cut.** The layout depended on the selection of the past frame: from the edge of the cut in the first version, from its mip in the second. The cut changed demand: the stripes get bigger and the squares lose unlabeled pages. Changed demand drove the cut.
 
-**Третья версия** (`fc757e8e8`, `vsm_common.glsl`, `vsm_clump_pages.comp`, `vsm_merge_pages.comp`):
-- **Кольца корзин шириной 2 страницы** (`VSM_RING_WIDTH`). Мип занимает 8 из своих 16 мест корзин. Центр таблицы (16) чётный, поэтому границы колец идут по чётным столбцам и рядам.
-- **Квадраты только 2×2, на чётных x и y таблицы.** Квадрат такой сетки всегда лежит в одном кольце. Правило «хотя бы две метки и не одна строка» прежнее. Квадратов 4×4 больше нет: квадрат 4×4 никогда не лежит в одном кольце шириной 2.
-- **Полоса кончается на смене кольца и на каждом 8-м столбце таблицы** (`VSM_STRIPE_PAGES`). Её концы не зависят от того, с какой страницы она началась.
+**Third version** (`fc757e8e8`, `vsm_common.glsl`, `vsm_clump_pages.comp`, `vsm_merge_pages.comp`):
+- **Cart rings with a 2 page width** (`VSM_RING_WIDTH`). Mip takes 8 from its 16 basket seats. The center of the table (16) is even, so the boundaries of the rings go along even columns and rows.
+- **Squares only 2×2, on even x and y tables.** The square of such a grid always lies in one ring. The rule of "at least two marks and not one line" is the same.  4×4 squares are no longer in the same ring: the 4×4 square never lies in the same ring as the width of the square 2.
+- **The strip ends at the change of the ring and on each 8 column of the table** (`VSM_STRIPE_PAGES`). The end of the page does not depend on which page it started from.
 
-Что из этого следует:
-- каждая запись лежит в одном кольце, и корзина любой страницы — её мип и кольцо, что бы ни было размечено рядом и что бы ни нарисовал прошлый кадр;
-- `admitPrevBits` раскладка больше не читает, `vsmCutMip` убран;
-- лишняя метка меняет только свою запись.
+What does this mean:
+- each record is in one ring, and the basket of any page is its mip and ring, whatever is marked next to it and whatever the previous frame draws;
+- `admitPrevBits` no more reading, `vsmCutMip` removed;
+- the superfluous label only changes its record.
 
-Почему ширина 2, а не 1 или 4:
-- при ширине 1 квадрат 2×2 почти никогда не лежит в одном кольце, и в каждом мипе остались бы одиночные страницы;
-- при ширине 4 квадраты 4×4 остаются, но на мип выходит 4 корзины, а внешнее кольцо мипа (туда попадает большая часть страниц мипов от первого) — одна корзина в полмипа.
+Why is the width of 2, not 1  4:
+- with a width of 1, the 2×2 square almost never lies in the same ring, and each mipe would have single pages;
+- at the width of 4, the squares of 4×4 remain, but the 4 basket comes out on the mip, and the outer ring of the mip (most of the pages of the mip from the first fall there) is one basket in half a microp.
 
-Ширина 2 срезает по четверти мипа и оставляет квадраты 2×2.
+The width of 2 cuts a quarter of the mip and leaves squares 2×2.
 
-Запись по-прежнему сливается с соседней только при соседстве и в таблице, и в пуле страниц. Где кончится полоса, зависит и от того, где размещение положило записи; кольца это не меняет.
+The record still merges with the neighboring only in the neighborhood and in the table, and in the pool of pages. Where the band ends depends on where the placement put the records; the rings don't change that.
 
-**Тест** `vsmLayoutRecords` (`tests/vsm_pair_cap_test.h`, в `gothic-material-texture-test`) гоняет на видеокарте полную цепочку кадра: `vsm_clear`, `vsm_mark_pages`, `vsm_clump_pages`, `vsm_list_pages`, `vsm_alloc_pages`, `vsm_merge_pages`, `vsm_visibility_pass`, `vsm_cull_meshlets`. Экран 32×32 пикселя, пиксель размечает клетку мипа 0. Тест проверяет:
-- раскладку: каждая запись в одном кольце, квадраты на чётной сетке, полоса в одном 8-столбцовом отрезке, каждая размеченная страница — ровно в одной записи; ожидаемые 11 записей;
-- что раскладка одинакова при любых корзинах прошлого кадра: ни одной, всех, двух префиксах мипа 0 и срезе в мипе 1;
-- что метка далеко (3, 3) и метка на краю ряда (22, 16), как от джиттера, не меняют ни одной другой записи;
-- отбор четыре кадра подряд. Кластер просит по 10 пар на запись: 30, 40 и 40 у колец 0, 1 и 2. При пределе 72 кольцо 1 влезает в полный предел (70), но не в 7/8 (63). Из кадра, где ничего не было нарисовано, кольцо 1 так и остаётся вне, из кадра, где было нарисовано всё, остаётся внутри. Раскладка, спрос и корзины одинаковы в каждом кадре.
+**Test** `vsmLayoutRecords` (`tests/vsm_pair_cap_test.h`,  `gothic-material-texture-test`) drives the full frame chain on the video card: `vsm_clear`, `vsm_mark_pages`, `vsm_clump_pages`, `vsm_list_pages`, `vsm_alloc_pages`, `vsm_merge_pages`, `vsm_visibility_pass`, `vsm_cull_meshlets`.  32×32 pixel screen, pixel marks mip cell 0. Test checks:
+- layout: each entry in one ring, squares on an even grid, a band in one 8 column, each marked page in exactly one record; expected 11 records;
+- that the layout is the same for any baskets of the past frame: none, all, two prefixes of the 0 mipe and the cut in the mipe 1;
+- the fact that the label far away (3, 3) and the label at the edge of the row (22, 16), as from the jitter, do not change any other record;
+- four-shot. The cluster asks for 10 pairs to record 30, 40 and 40 ring-ring 0, 1 and 2. At 72, the 1 ring is at the full limit (70), but not at the limit 7/8 (63). From the frame where nothing was drawn, the 1 ring remains outside, from the frame where everything was drawn, remains inside. The layout, demand and baskets are the same in each frame.
 
-С шейдерами `main` тест падает на «(17,12 4x4) (10,16 12x1)». С третьей версией проходит: `passed`, 2 546 544 проверки на Ryzen (RTX 3080). `glslangValidator` собирает все 277 вариантов шейдеров, которые включают изменённые файлы.
+With `main` shaders, test falls on "(17,12 4x4) (10,16 12x1)". The third version passes: `passed`, 2 546 544  Ryzen (RTX 3080). `glslangValidator` collects all 277 shader variants that include modified files.
 
-### Проверка третьей версии
+### Verification of the third version
 
-Три прогона `tree-shadow-flicker.bench` с журналом (Ryzen, 1920×1080). Смены отбора считаются за последние 600 кадров перед концом клипа (`near-30`) и перед снимком (`inside`).
+Three `tree-shadow-flicker.bench` runs with magazine (Ryzen, 1920×1080). Selection changes are counted for the last 600 frames before the end of the clip (`near-30`) and before the snapshot (`inside`).
 
-| Набор | Мигающих блоков `near-30` | Смен отбора `near-30` | Смен отбора `inside` |
+| Set | Blinking blocks `near-30` | Change of selection `near-30` | Change of selection `inside` |
 |---|---:|---|---|
-| 1 024 полные (`f1`) | 0 | **230 из 600** (511 за весь клип) | 1: кадр 2124, через 2 кадра после телепорта, дальше 0 |
-| 1 024 с уровнями (`f2`) | 0 | 0: переполнения нет, спрос 314–366 тыс. (во второй версии 375–413) | 2: кадры 2124 и 2130, через 2 и 8 кадров после телепорта, дальше 0 за 594 кадра; срез `m7r0` |
-| контроль без елей (`f3`) | 0 | 0, спрос 20–22 тыс. | 0, спрос 9–15 тыс. |
+| 1 024 full (`f1`) | 0 | **230 from 600** (511 whole clip) | 1:  2124 frame, via 2 frame after teleport, further 0 |
+| 1 024 leveled (`f2`) | 0 | 0: no overflow, demand 314–366 thousand (in the second version 375–413) | 2:  2124 and 2130 frames, via 2 and 8 frames after teleport  0 per 594 frame; cut-off `m7r0` |
+| fir-free (`f3`) | 0 | 0, demand of 20–22 thousand. | 0, demand of 9–15 thousand. |
 
-**Контроль совпадает с прежним.** Стоп-кадр `near-30` против контроля второго круга и двух контролей после PR 1557 отличается в среднем на 0,007–0,010 из 255, а два прежних контроля между собой — на 0,008–0,009. Для `inside` — 0,003–0,004 против 0,003; средняя яркость та же: 69,94 и 57,03.
+**The control is the same as the previous one.** Stop-frame `near-30` control of the second round and two controls after PR 1557 average 0,007–0,010 from 255and the two former controls between them 0,008–0,009. For `inside` — 0,003–0,004 vs 0,003; the average brightness is the same as 69,94 and 57,03.
 
-**Что качается на полном лесе.** Переключается одна корзина — `m6r0`, кольцо 0 мипа 6. Её спрос прыгает между 49–50 тыс. и 144–155 тыс. пар (бывает и 91–98):
+**What swings in the full forest.** Switches one basket – `m6r0`, ring 0 mip 6. Its demand jumps between 49–50 thousand and 144–155 thousand pairs and sometimes (it is not possible to do so 91–98):
 
 ```
 vsm frame 1504: … drawn 450990, cut m6r1 323854 left out before | … m5r5+32 m6r0+49687 m6r1-323854
@@ -377,87 +377,87 @@ vsm frame 1505: … drawn 400968, cut m6r0 145294 drawn before    | … m5r5+32 
 vsm frame 1506: … drawn 451052, cut m6r1 323854 left out before | … m5r5+32 m6r0+49685 m6r1-323854
 ```
 
-Со 145 тыс. корзина не влезает и в полный предел (400 тыс. + 145 тыс.), с 50 тыс. влезает и под 7/8. Скачок в 96 тыс. пар больше запаса гистерезиса (1/8 предела, 65 тыс.). Записей при этом одна и та же сотня (123–124), кандидатов почти столько же: дело не в раскладке, а в том, размечена ли одна грубая страница. В странице мипа 6 лежит большой кусок леса, и она одна приносит ~96 тыс. пар полных елей.
+With 145 thousand basket does not fit into the full limit (400 thousand + 145 thousand), with 50 thousand fits into the full limit 7/8. A jump in 96 thousand pairs is greater than the reserve of hysteresis (1/8 limit, 65 thousand.). The records are the same hundred (123–124), candidates are almost the same: it is not a matter of layout, but whether one rough page is marked. In the 6 mipa page lies a large piece of forest, and it alone brings ~96 thousand pairs of full fir trees.
 
-Что известно о причине скачка:
-- Разметка зависит от фазы джиттера: доля кадров со 145 тыс. по фазам — 0,34–0,62.
-- Разметка зависит и от времени: большой и маленький спрос держатся сериями по 2,5 и 3 кадра. Видимо, ветер крон — это не проверено.
-- От отбора разметка не зависит: `vsm_mark_pages` и разметка тумана (`vsm_fog_shadow.comp`, `PAGES`) теней не читают, раскладка — тоже.
-- Разница «после нарисованной / после отброшенной корзины» (0,32 и 0,54) держится на 26 кадрах и объясняется тем, что большой спрос сам отбрасывает корзину.
+What is known about the cause of the jump:
+- Markup depends on the phase of jitter: the proportion of frames with 145 thousand phases — 0,34–0,62.
+- Markup depends on time: large and small demand are held in series on 2,5 and 3 frames. Apparently, the wind crowns - it's not checked out.
+- The markup does not depend on the selection: `vsm_mark_pages` and fog marking (`vsm_fog_shadow.comp`, `PAGES`) shadows are not read, layout is also.
+- The difference between the "after drawn/after discarded basket" (0,32 and 0,54) is held on 26 frames and is explained by the fact that large demand itself throws the basket away.
 
-В клипе мигания не видно, потому что снимок берёт нечётные фазы, где корзина почти всегда отброшена. В игре, где рисуются все фазы, тени страниц `m6r0` с 30 м на полном лесе будут переключаться.
+The clip doesn't show any blinking because the shot takes odd phases, where the basket is almost always thrown away. In a game where all phases are drawn, the shadows of `m6r0` pages with 30 m in full forest will switch.
 
-На настоящем контенте (ели с уровнями) этого нет: на `near-30` нет переполнения, изнутри срез стоит на `m7r0` после того, как сцена догрузилась.
+On real content (Fruit with levels) this is not: on `near-30` there is no overflow, from the inside the slice is on `m7r0` after the scene has loaded.
 
-Ведущий принял третью версию (2026-11-19): петли через раскладку нет, на всех трёх наборах 0 мигающих блоков. Шум разметки грубых страниц записан долгом [#1592](https://github.com/kaifaty/GothicAI/issues/1592). Гасит его свой уровень ели для теней (#1556) или спрос корзины по максимуму за цикл джиттера.
+The presenter accepted the third version (2026-11-19): no loops through the layout, on all three sets of 0 flashing blocks. Noise markup of coarse pages recorded by debt [#1592](https://github.com/kaifaty/GothicAI/issues/1592). He is the one who has his own shadows (#1556) or the basket demand at maximum per jitter cycle.
 
-### Цена третьей версии
+### Price of the third version
 
-Одна тихая заявка `shadow_flicker_price.sh`: `perf-trees.bench`, пять видов, 2560×1440, `OPENGOTHIC_GPU_PASSES=1`, по одному прогону. Сравниваются ветка, слитая с `main` (`4b7c7e839`), и сам `main` (`426eec6c3`). Наборы — 1 024 ели с уровнями и контроль без елей. Время в мс, «проходы VSM» — сумма `VSM-pages`, `VSM-pages-alloc`, `VSM-pages-epipolar`, `VSM-epipolar-fog`, `VSM-visibility` и `VSM-rendering`; порог — +0,3 мс на любом виде.
+One Quiet `shadow_flicker_price.sh`: `perf-trees.bench`, Five Species, 2560×1440, `OPENGOTHIC_GPU_PASSES=1`, One Run. Compare the branch merged with `main` (`4b7c7e839`), and the `main` (`426eec6c3`).  1 024 Eats with Levels and Controls Without Oils. Time in MS, " VSM passes" - the sum of `VSM-pages`, `VSM-pages-alloc`, `VSM-pages-epipolar`, `VSM-epipolar-fog`, `VSM-visibility`, and `VSM-rendering`;  +0,3 ms threshold in any form.
 
-| Вид | Ели с уровнями: кадр GPU, main → ветка | Проходы VSM | из них `VSM-rendering` | `VSM-visibility` | Контроль: проходы VSM |
+| Type | Eating with levels: frame GPU, main → branch | Passages VSM | among `VSM-rendering` | `VSM-visibility` | Control: passages VSM |
 |---|---|---|---|---|---|
-| изнутри (view-1) | 21,27 → 21,46 | 5,98 → 6,15 (+0,17) | 5,58 → 5,63 | 0,21 → 0,33 | 0,66 → 0,69 (+0,03) |
-| 30 м (view-2) | 16,08 → 15,96 | 5,99 → 6,33 (**+0,34**) | 5,51 → 5,84 | 0,30 → 0,31 | 0,75 → 0,78 (+0,03) |
-| 100 м (view-3) | 13,42 → 13,70 | 4,23 → 4,84 (**+0,60**) | 3,79 → 4,35 | 0,27 → 0,32 | 0,82 → 0,85 (+0,04) |
-| 300 м (view-4) | 9,34 → 9,51 | 3,01 → 3,30 (+0,29) | 2,50 → 2,77 | 0,31 → 0,34 | 1,03 → 1,11 (+0,08) |
-| проход (view-5) | 23,93 → 24,54 | 5,99 → 6,52 (**+0,54**) | 5,49 → 5,97 | 0,27 → 0,33 | 0,89 → 0,91 (+0,02) |
+| inside (view-1) | 21,27 → 21,46 | 5,98 → 6,15 (+0,17) | 5,58 → 5,63 | 0,21 → 0,33 | 0,66 → 0,69 (+0,03) |
+| 30 m (view-2) | 16,08 → 15,96 | 5,99 → 6,33 (**+0,34**) | 5,51 → 5,84 | 0,30 → 0,31 | 0,75 → 0,78 (+0,03) |
+| 100 m (view-3) | 13,42 → 13,70 | 4,23 → 4,84 (**+0,60**) | 3,79 → 4,35 | 0,27 → 0,32 | 0,82 → 0,85 (+0,04) |
+| 300 m (view-4) | 9,34 → 9,51 | 3,01 → 3,30 (+0,29) | 2,50 → 2,77 | 0,31 → 0,34 | 1,03 → 1,11 (+0,08) |
+| passageway (view-5) | 23,93 → 24,54 | 5,99 → 6,52 (**+0,54**) | 5,49 → 5,97 | 0,27 → 0,33 | 0,89 → 0,91 (+0,02) |
 
-**На лесе с уровнями порог не держится:** с 30 м, со 100 м и в проходе проходы VSM дороже на 0,34–0,60 мс, почти всё — `VSM-rendering`. На контроле разница не больше 0,08 мс. `VSM-visibility` везде дороже на 0,01–0,12 мс: записей стало больше.
+**In the forest with levels, the threshold does not hold:**  30 m, 100 m and VSM aisle are more expensive at 0,34–0,60 ms, almost all — `VSM-rendering`. The difference in control is no more than 0,08 ms. `VSM-visibility` everywhere more expensive on 0,01–0,12 ms: records have become more.
 
-Почему дороже, не разобрано. На стенде клипа 1920×1080 ветка рисовала на 30 м меньше пар, чем прежняя раскладка: 314–366 тыс. против 375–413 тыс. Пар в отчёте цены нет. Вероятно, дело в записях без квадратов 4×4: их больше, они мельче, мешлет чаще попадает в несколько записей. Каждый вариант снят одним прогоном; во втором круге два прогона одной ветки расходились на 0,7 мс кадра и на 0,3 мс `VSM-rendering`.
+Why is it more expensive, not cleared. On the test bench of the 1920×1080 clip, the branch drew fewer pairs on 30 m than the previous layout: 314–366 thousand vs. 375–413 thousand. There's no pair in the price report. Probably, the thing is in the records without 4×4 squares: there are more of them, they are smaller, the meshlet often gets into several records. Each option is shot with one run; in the second round, two runs of one branch diverged on the 0,7 ms of the frame and on the 0,3 ms `VSM-rendering`.
 
-**Цена принята ведущим 2026-11-19 без второго прогона.** Прибавки +0,54 и +0,60 мс выше известного шума `VSM-rendering` (0,3 мс), +0,17…0,34 — в его пределах, так что второй прогон решения не поменял бы; по правилу проекта о бюджете замеров (2026-11-18) его не снимали. За эту цену тени над лесом не мигают ни на одном наборе, а петли между раскладкой и отбором нет по устройству. Снимет её свой уровень ели для теней ([долг #1556](https://github.com/kaifaty/GothicAI/issues/1556)): пар грубых страниц станет на порядок меньше. Общий замер цены партии мер — после слияния, вместе с ним.
+**Price accepted by leading 2026-11-19 without second run.**  +0,54 and +0,60 ms are higher than the known `VSM-rendering` (0,3 ms) +0,17…0,34 is within it, so a second run of the solution would not change the way it is; the project budget (2026-11-18) rule does not remove it. For this price, the shadows over the forest do not blink on any set, and there is no loop between the layout and selection on the device. Remove her level spruce for shadows ([debt #1556](https://github.com/kaifaty/GothicAI/issues/1556)): pairs of rough pages will be an order of magnitude less. Total measurement of the price of the batch of measures - after the merger, together with it.
 
-### Вид и цена на полном лесе
+### View and price in full forest
 
-У 1 024 полных елей до правки около 313 тыс. пар мипа 5 лежали в длинных полосах до кольца 9. Полосы целиком уходили в `m5r9` вместе со своими страницами колец 5–6. Это недорисовка, а не правило: страницы колец 5–6 стояли в порядке до среза.
+ 1 024 has about 313 thousand full firs before editing, and the pairs of 5 mipas lie in long stripes up to the ring 9. The bands went entirely to `m5r9` along with their ring pages 5–6. This is an underdrawing, not a rule: the 5–6 ring pages were in order before the cut.
 
-После правки эти страницы рисуются. Пар на `near-30` вдвое больше (476 тыс. против 234 тыс.), а срез стоит на кольце 7. Тень сарая в кольце 7 теперь отброшена всегда, без мигания. Блок у сарая — 74 против эталона 54.
+After editing, these pages are drawn. The pair on `near-30` is twice as much (476 thousand vs. 234 thousand), and the cut is on the ring 7. The shadow of the shed in the 7 ring is now cast away forever, without blinking. Block by shed - 74 vs. benchmark 54.
 
-Против клипа без предела (`r4-f1024-full`), медиана 60 кадров:
+Against the clip without limit (`r4-f1024-full`), the median of 60 frames:
 
-| | По кадру | Пикселей дальше 6 | Рамка долины и фермы |
+| | On the frame | pixels further 6 | Valley frame and farms |
 |---|---:|---:|---:|
-| итог второго круга | +0,41 | 1,6 % | +1,01 |
-| первая версия | +0,39 | 1,6 % | +1,01 |
+| second-round | +0,41 | 1,6 % | +1,01 |
+| first-hand | +0,39 | 1,6 % | +1,01 |
 
-Остальные дорисованные страницы в кадре почти не видны: мипы 5–8 размечает в основном туман.
+The rest of the finished pages in the frame are almost invisible: the 5–8 mips mark mainly fog.
 
-Цена не снята. На полном лесе с `near-30` пар вдвое больше, поэтому `VSM-rendering` там, вероятно, дороже. На лесе с уровнями `near-30` предел не переполняет, и правка ничего не меняет. На `inside` первая версия рисует столько же пар, сколько до правки: 380–431 тыс. против 380–432 тыс.
+Price not withdrawn. In a full forest with `near-30`, there are twice as many pairs, so `VSM-rendering` there is probably more expensive. In a forest with `near-30` levels, the limit is not overflowing, and editing doesn’t change anything. On `inside`, the first version draws as many pairs as before editing: 380–431 thousand vs. 380–432 thousand.
 
-### Спрос по классам
+### Demand by class
 
-Прогоны первой версии; без переполнения правка раскладку не трогает. Спрос и нарисованное — тыс. пар за кадр, классы — медиана, в скобках отброшено.
+Runs of the first version; without overflowing the layout does not touch the layout. Demand and drawing - thousands of pairs per frame, classes - median, in brackets discarded.
 
-| Набор, вид | Спрос | Нарисовано | Лампы | Мипы 0–4 | Мип 5 | Мип 6 | Мип 7 | Мип 8 |
+| Set, view | Demand | Drawn by | Lamps | Mips 0–4 | Mik 5 | Mik 6 | Mik 7 | Mik 8 |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| 1 024 полные, `near-30` | 1 559–1 778, сверх предела | 460–511 | 25 | 39 | 451 (−38) | 516 (−516) | 301 (−301) | 252 (−252) |
-| 1 024 полные, `inside` | 1 106–1 202, сверх | 380–431 | — | 210 | 52 | 144 | 325 (−325) | 412 (−412) |
-| 256 полных, `near-30` | 765–792, сверх | 474–498 | 26 | 22 | 219 | 221 | 173 (−173) | 119 (−119) |
-| 256 полных, `inside` | 689–745, сверх | 380–423 | — | 207 | 52 | 144 | 200 (−200) | 116 (−116) |
-| 256 с уровнями, `near-30` | 217–226 | всё | 15 | 10 | 58 | 57 | 46 | 37 |
-| 256 с уровнями, `inside` | 473–500 | всё | — | 172 | 45 | 92 | 107 | 71 |
-| 1 024 с уровнями, `near-30` | 375–413 | всё | 14 | 18 | 111 | 105 | 73 | 63 |
-| 1 024 с уровнями, `inside` | 589–629, сверх | 445–475 | — | 173 | 45 | 92 | 151 | 143 (−143) |
+| 1 024 full, `near-30` | 1 559–1 778, beyond | 460–511 | 25 | 39 | 451 (−38) | 516 (−516) | 301 (−301) | 252 (−252) |
+| 1 024 full, `inside` | 1 106–1 202, beyond | 380–431 | — | 210 | 52 | 144 | 325 (−325) | 412 (−412) |
+| 256 full, `near-30` | 765–792, beyond | 474–498 | 26 | 22 | 219 | 221 | 173 (−173) | 119 (−119) |
+| 256 full, `inside` | 689–745, beyond | 380–423 | — | 207 | 52 | 144 | 200 (−200) | 116 (−116) |
+| 256 leveled, `near-30` | 217–226 | everything | 15 | 10 | 58 | 57 | 46 | 37 |
+| 256 leveled, `inside` | 473–500 | everything | — | 172 | 45 | 92 | 107 | 71 |
+| 1 024 leveled, `near-30` | 375–413 | everything | 14 | 18 | 111 | 105 | 73 | 63 |
+| 1 024 leveled, `inside` | 589–629, beyond | 445–475 | — | 173 | 45 | 92 | 151 | 143 (−143) |
 
-**Настоящий контент** — ели с уровнями детализации движка (`fir_set.py forest … --levels`, 1/2, 1/4, 1/8, 1/32 под 400, 200, 100, 50 пикселями):
-- на `near-30` предел не переполняется: 256 елей просят 217–226 тыс., 1 024 — 375–413 тыс. из 524 288;
-- изнутри леса 256 елей укладываются впритык (до 500 тыс.);
-- 1 024 ели изнутри переполняют предел на 65–105 тыс., и мип 8 отбрасывается целиком.
+**Real content** — eat with engine detail levels (`fir_set.py forest … --levels`, 1/2, 1/4, 1/8, 1/32 under 400, 200, 100, 50 pixels):
+- the `near-30` limit is not exceeded 256 fir is asked for 217–226 thousand, 1 024 — 375–413 thousand of the 524 288;
+- from the inside of the forest 256 firs are laid side by side (up to 500 thousand.);
+- 1 024 the inside of the line exceeds the limit by 65–105 thousand, and the entire 8 mipe is discarded.
 
-Остаток — для своего уровня для теней по разрешению страницы, [долг #1556](https://github.com/kaifaty/GothicAI/issues/1556).
+Remain - for its level for shadows by page resolution, [debt #1556](https://github.com/kaifaty/GothicAI/issues/1556).
 
-### Где лежит
+### Location
 
-Вне git, `~/.local/share/gothic-ai/remaster/trees-fir/shadow-flicker/round-3/`:
-- `runs/c1-f1024-frames` — воспроизведение с журналом, `runs/c2-f1024-nolog` — тот же движок без журнала;
-- `runs/d1-f1024`, `d2-f256`, `d3-f256-levels`, `d4-f1024-levels` — первая версия правки, с журналом, картами блоков `blocks.png` и `blocks.json`;
-- `runs/e1-f1024`, `e2-f1024-levels` — вторая версия, так же;
-- `runs/f1-f1024`, `f2-f1024-levels`, `f3-f0` — третья версия, так же;
-- `price/run` — заявка цены третьей версии: `levels/{fix,main}`, `control/{fix,main}`, отчёты `perf_report.py`;
-- `sets/tree-cost-256-levels`, `sets/tree-cost-1024-levels` — наборы с уровнями: места елей те же, что у полных наборов, база `95b3827d…`;
-- `ref-c1-d1-valley.png` — долина и ферма: без предела, до правки, первая версия.
+Out git, `~/.local/share/gothic-ai/remaster/trees-fir/shadow-flicker/round-3/`:
+- `runs/c1-f1024-frames` — playback with a magazine, `runs/c2-f1024-nolog` - same engine without a magazine;
+- `runs/d1-f1024`, `d2-f256`, `d3-f256-levels`, `d4-f1024-levels` — first version of the edit, with a journal, blocks maps `blocks.png` and `blocks.json`;
+- `runs/e1-f1024`, `e2-f1024-levels` — the second version, too;
+- `runs/f1-f1024`, `f2-f1024-levels`, `f3-f0` — third version, as well;
+- `price/run` — third version price application: `levels/{fix,main}`, `control/{fix,main}`, reports `perf_report.py`;
+- `sets/tree-cost-256-levels`, `sets/tree-cost-1024-levels` — sets with levels: the places of the fir are the same as the full sets, the base `95b3827d…`;
+- `ref-c1-d1-valley.png` — valley and Farm: No Limits, Update, First Version.
 
 ```bash
 U="uv run --no-project --with numpy --with pillow --with scipy python"

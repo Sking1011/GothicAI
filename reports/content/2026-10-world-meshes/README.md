@@ -1,8 +1,8 @@
-# Статичные меши vob четырёх миров Gothic II + Ночь Ворона
+#  vob Static Interferences of the Four Worlds Gothic II + Night of the Raven
 
-Офлайн-перепись для этапа 2 [плана своего контента](../../../docs/own-content.md), 2026-10-20. В репозитории только имена ресурсов и агрегированные числа; вершины, UV, пиксели и меши не экспортируются.
+Offline census for stage 2 [content-plan](../../../docs/own-content.md), 2026-10-20. In the repository only resource names and aggregate numbers; vertices, UV, pixels and mixes are not exported.
 
-Повторить на Mac из корня репозитория:
+Repeat to Mac from the root of the repository:
 
 ```sh
 scripts/content-meshes.sh --self-test
@@ -10,26 +10,26 @@ scripts/content-meshes.sh
 scripts/content-meshes.sh reports/content/2026-10-world-meshes
 ```
 
-`GOTHIC_DIR` задаёт установленную игру (по умолчанию `/Volumes/DevSSD/Dev/games/Gothic II`); необязательный аргумент — каталог отчёта. Скрипт использует готовую библиотеку ZenKit или собирает только цель `zenkit`; бинарник — `OpenGothic/build/meshes/world-meshes`. Игра, GPU и модели ИИ не запускаются.
+`GOTHIC_DIR` it is the game that is (set by default `/Volumes/DevSSD/Dev/games/Gothic II`); non-binding argument - report catalog. The script uses a pre-made ZenKit library or collects only the target `zenkit`; binary — `OpenGothic/build/meshes/world-meshes`. Game, GPU and AI models don't run.
 
-## Состав и метод
+## Composition and method
 
-- Смонтированы `Meshes.vdf`, `Meshes_Addon.vdf`, `Worlds.vdf`, `Worlds_Addon.vdf` именно в этом порядке с `VfsOverwriteBehavior::ALL`: аддон перекрывает базу независимо от временных меток. Loose-файлы и моды не подключаются.
-- Обход и геометрия повторяют `world-textures.cpp`: все видимые vob с `.3DS` → `.MRM`, `.MRM` или `.MSH`, полная детализация. Флаг `vob_static` не фильтрует объекты: входят и лежащие предметы `oCItem`. Дочерние vob обходятся независимо от родителя. Ключ визуала — basename в верхнем регистре без расширения, как в `meshes.json`.
-- Меш мира не входит. Исключены NPC, предметы в руках и инвентарях NPC, скрытые визуалы, декали, частицы, `.MDS`/`.MDL` и другие анимированные/морф-модели; сундуки и двери на `.MDS` сюда не попадают. Отсутствующий меш, коллизия ключей разных форматов или ошибка ZenKit прерывает прогон.
-- Площадь — сумма площадей треугольников (см² / 10 000), для каждого экземпляра со своим мировым трансформом. Вложенные vob уже имеют object-to-world трансформ; родитель повторно не применяется. Это площадь всех поверхностей, не земли и не видимых пикселей; прозрачность не вычитается. `.MSH` триангулируется веером с тем же исключением portal/ghost occluder/outdoor, что в переписи текстур.
-- Локальный bbox вычислен по позициям вершин исходного меша; размеры переведены из см в м. Локальная площадь и число треугольников относятся к одному экземпляру без трансформа. Текстуры — непустые имена материалов, basename в верхнем регистре, без повторов, по алфавиту.
-- `movable` и `destructible` — совпадение ключа визуала с глобом первого столбца `OpenGothic/data/movable-vobs.csv` и `destructible-vobs.csv` (без регистра, `*` — любая строка, `?` — один символ). Это признаки таблиц движка, не вывод из имени семейства или типа vob.
+- Mounted `Meshes.vdf`, `Meshes_Addon.vdf`, `Worlds.vdf`, `Worlds_Addon.vdf` in this order with `VfsOverwriteBehavior::ALL`: addon covers the base regardless of time stamps. Loose-files and mods are not connected.
+- The circumference and geometry repeat `world-textures.cpp`: all visible vob with `.3DS` → `.MRM`, `.MRM` or `.MSH`, full detail.  `vob_static` flag does not filter objects: it also includes lying objects `oCItem`.  vob children are treated independently of their parent. Key to the visual – basename in upper case without extension, as in `meshes.json`.
+- The world's mess doesn't come in.  NPC, NPC hand and inventory items, hidden visuals, decals, particles, `.MDS`/`.MDL` and other animated/morph models are excluded; doors and chests on `.MDS` do not fall here. Missing interference, key collisions of different formats or ZenKit error interrupts the run.
+- Area - sum triangle-area (cm² / 10 000), for each instance with its own world transformation. Included vob already object-to-world transformation; parent not re-applying. It is the area of all surfaces, not the earth, not the visible pixels; transparency is not subtracted. `.MSH` triangulated by a fan with the same exception portal/ghost occluder/outdoor as in the Texture Census.
+- Local bbox is calculated from the positions of the vertices of the initial mesh; dimensions translated from cm to m. The local area and the number of triangles are one instance without a transform. Textures – non-empty names of materials, basename in uppercase, without repetition, alphabetically.
+- `movable`  `destructible` is the match of the visual key with the globe of the first column `OpenGothic/data/movable-vobs.csv` and `destructible-vobs.csv` (without register, `*` is any string, `?` is one character). These are signs of engine tables, not inference from a family name or type vob.
 
-## Семейства и районы
+## Families and districts
 
-Сначала применяется первая подходящая строка явной таблицы визуал-глоб → семейство ниже. Иначе имя без расширения разбивается по `_` и просматривается с хвоста: пропускаются числа и варианты (`01`, `3`, `01B`, `V1`, `V2`, одиночная буква), коды размера `\d+X\d+(X\d+)?M?`, коды полигонов `\d+P`/`\d+PP` и перечисленные модификаторы. После каждого снятого хвоста правило повторяется: `STONE_02_BIG_124P` → `STONE`. У токена отрезаются хвостовые цифры, затем снова проверяется модификатор (`M02` → `M` снимается, `BARREL2` → `BARREL` остаётся). Первое оставшееся существительное становится семейством с явной нормализацией из второй таблицы; если ничего не осталось, используется полное имя.
+First, the first suitable line of the explicit table visual globe → family below is applied. Otherwise, the name without extension is divided into `_` and viewed from the tail: numbers and variants are skipped (`01`, `3`, `01B`, `V1`, `V2`, single)letter, `\d+X\d+(X\d+)?M?`,  `\d+P`/`\d+PP` polygons and the listed modifiers. After each tail is removed, the rule is repeated: `STONE_02_BIG_124P` → `STONE`. The token has its tail digits cut off, then the modifier is checked again (`M02` → `M` is removed, `BARREL2` → `BARREL` remains). The first remaining noun becomes a family with explicit normalization from the second table; if there is nothing left, the full name is used.
 
-Полный список модификаторов: `ALONE`, `BEND`, `BENT`, `BIG`, `BIGFLAT`, `BIGHIGH`, `BL`, `BR`, `BROKEN`, `CLOSED`, `CORNER`, `DEFECT`, `DESTROYED`, `EMPTY`, `FILLED`, `GROUND`, `HALF`, `HEAVY`, `HIGH`, `HUGE`, `IN`, `INDOOR`, `L`, `LARGE`, `LEFT`, `LONG`, `LOW`, `M`, `MED`, `MEDIUM`, `MIDDLE`, `MIS`, `ML`, `MS`, `NEW`, `NICE`, `NORMAL`, `OLD`, `OPEN`, `OUT`, `PART`, `PEASANT`, `POOR`, `R`, `RED`, `RICH`, `RIGHT`, `ROUND`, `SHORT`, `SMALL`, `STRAIGHT`, `TL`, `TOP`, `TR`, `VERYHIGH`, `WAR`, `WHITE`, `XL`.
+Complete list of modifiers: `ALONE`, `BEND`, `BENT`, `BIG`, `BIGFLAT`, `BIGHIGH`, `BL`, `BR`, `BROKEN`, `CLOSED`, `CORNER`, `DEFECT`, `DESTROYED`, `EMPTY`, `FILLED`, `GROUND`, `HALF`, `HEAVY`, `HIGH`, `HUGE`, `IN`, `INDOOR`, `L`, `LARGE`, `LEFT`, `LONG`, `LOW`, `M`, `MED`, `MEDIUM`, `MIDDLE`, `MIS`, `ML`, `MS`, `NEW`, `NICE`, `NORMAL`, `OLD`, `OPEN`, `OUT`, `PART`, `PEASANT`, `POOR`, `R`, `RED`, `RICH`, `RIGHT`, `ROUND`, `SHORT`, `SMALL`, `STRAIGHT`, `TL`, `TOP`, `TR`, `VERYHIGH`, `WAR`, `WHITE`, `XL`.
 
-Явная таблица (регистр не учитывается, `*` и `?` — глоб):
+Explicit table (register not counted, `*` and `?` - globe):
 
-| Визуал-глоб | Семейство |
+| Visual globe | Family |
 |---|---|
 | `NW_CITY_WINDOW_*` | WINDOW |
 | `NW_CITY_BEAMS_*` | BEAMS |
@@ -59,9 +59,9 @@ scripts/content-meshes.sh reports/content/2026-10-world-meshes
 | `NW_DRAGONISLE_BIGDOOR_HEAD_*` | BIGDOOR |
 | `OC_LOB_BOWTRAIN` | TRAININGTARGET |
 
-Явные эквивалентные существительные; автоматического выделения частей слитного слова и единственного числа нет:
+Explicit equivalent nouns; automatically selecting parts of a fused word and a singular number is not:
 
-| Остаток имени | Семейство |
+| Name-remainder | Family |
 |---|---|
 | BUSHES | BUSH |
 | CACTUSBIG | CACTUS |
@@ -71,60 +71,60 @@ scripts/content-meshes.sh reports/content/2026-10-world-meshes
 | FISHINGNETSMALL | FISHINGNET |
 | HOHETANNEN | HOHETANNE |
 
-`CRATEPILE` и `BARRELGROUP` сохраняются отдельно: это группы, другая модель. `STRAWGROUP`, `WEEDGROUP`, `BARRELROW` и `BARRELPILE` также обозначают целые группы. Для непрозрачных имён `DECORATE`, `NICE`, `DEKO` выбрано общее существительное `DECORATION`, без предположения о точном виде украшения. По именам просмотрены все 533 визуала и все 221 получившихся семейств: чисел, размерных кодов, прилагательных и позиций среди семейств нет.
+`CRATEPILE`  `BARRELGROUP` is stored separately: these are groups, a different model. `STRAWGROUP`, `WEEDGROUP`, `BARRELROW`  `BARRELPILE` also refers to whole groups. For opaque names `DECORATE`, `NICE`, `DEKO`, the common noun `DECORATION` is chosen, without assuming the exact form of decoration. All 533 visuals and all 221 families are viewed by names: numbers, dimensional codes, adjectives and positions among families are not.
 
-`kind` определяется **только явным списком семейств nature**: `BAUMSTAMM`, `BAUMSTUMPF`, `BIGTREE`, `BLAETTERDACH`, `BROKENSTONE`, `BUSH`, `CACTUS`, `CAVEWEBS`, `COUPLESTONES`, `CRYSTAL`, `DEADTREE`, `DUCKWEED`, `FARN`, `FARNTEPPICH`, `GRASSGROUP`, `HANGPLANTS`, `HOHETANNE`, `JUNGLETREE`, `LIANA`, `MANYSTONES`, `MUSHROOM`, `OLDTREE`, `PALM`, `PLANT`, `REED`, `ROOT`, `ROOTS`, `SIDEPLANT`, `SMALLPALM`, `SMALLTREE`, `SMALLWEED`, `SPIDERWEBS`, `STALAG`, `STONE`, `TANNE`, `THINTREE`, `TREE`, `TREEGROUP`, `WALLFERN`, `WATERGRASS`, `WATERLILI`, `WEEDGROUP`, `WOODPIECE`. Всё остальное — `object`, в том числе кости, черепа, факелы и заборы; `NW_NATURE_FENCE_01` имеет `kind=object`. Слово `NATURE` в имени визуала не используется для классификации.
+`kind` determined **only a clear list of families nature**: `BAUMSTAMM`, `BAUMSTUMPF`, `BIGTREE`, `BLAETTERDACH`, `BROKENSTONE`, `BUSH`, `CACTUS`, `CAVEWEBS`, `COUPLESTONES`, `CRYSTAL`, `DEADTREE`, `DUCKWEED`, `FARN`, `FARNTEPPICH`, `GRASSGROUP`, `HANGPLANTS`, `HOHETANNE`, `JUNGLETREE`, `LIANA`, `MANYSTONES`, `MUSHROOM`, `OLDTREE`, `PALM`, `PLANT`, `REED`, `ROOT`, `ROOTS`, `SIDEPLANT`, `SMALLPALM`, `SMALLTREE`, `SMALLWEED`, `SPIDERWEBS`, `STALAG`, `STONE`, `TANNE`, `THINTREE`, `TREE`, `TREEGROUP`, `WALLFERN`, `WATERGRASS`, `WATERLILI`, `WEEDGROUP`, `WOODPIECE`. Everything else is `object`, including bones, skulls, torches and fences; `NW_NATURE_FENCE_01` has `kind=object`. The word `NATURE` in the visual name is not used for classification.
 
-Каждому учтённому vob назначается ближайший waypoint своего `world.way_net->points`, исключая `free_point`, в радиусе **30 м** по 3D-расстоянию от позиции vob. На равном расстоянии выбирается первое имя по алфавиту. При отсутствии точки — `<NONE>`. У имени снимаются хвостовые числовые токены, после чего остаются **первые три токена** по `_`: гавань `NW_CITY_HABOUR_*` (написание оригинала), рынок `NW_CITY_MERCHANT_*`, верхний квартал `NW_CITY_UPTOWN_*` и казармы `NW_CITY_KASERN_*` остаются разными районами. `NW_CITY_TO` объединяет переходы от города. Это приближение по навигационным именам, не географические границы: большие объекты приписываются по началу координат, не по покрываемой территории.
+Each vob is assigned the nearest waypoint of its `world.way_net->points`, excluding `free_point`, within the **30 m** radius over the 3D distance from the position vob. At an equal distance, the first name is selected alphabetically. Without a point — `<NONE>`. The name is removed by the tail numerical tokens, after which **first-three** remains on `_`:  `NW_CITY_HABOUR_*` (Harbour,) `NW_CITY_MERCHANT_*` Market, `NW_CITY_UPTOWN_*` Upper Quarter and `NW_CITY_KASERN_*` Barracks remain separate areas. `NW_CITY_TO` connects the transitions from the city. This approximation by navigational names, not geographical boundaries: large objects are attributed to the origin of coordinates, not to the covered area.
 
-## Файлы и столбцы
+## Files and columns
 
-[Все миры](all-worlds.csv), [Хоринис](newworld.csv), [Долина рудников](oldworld.csv), [Яркендар](addonworld.csv), [Остров драконов](dragonisland.csv): строка на визуал, сортировка по экземплярам в области файла, затем по площади (оба по убыванию), затем по имени.
+[All worlds](all-worlds.csv), [Khorinis](newworld.csv), [Mine Valley](oldworld.csv), [jorkendar](addonworld.csv), [Dragon Island](dragonisland.csv): line on visual, sort by instance in the file area, then by area (both in descending), then by name.
 
-- `world`: имя мира или `ALL`; `visual`, `format`: ключ и `MRM`/`MSH` (`.3DS` считается `MRM`).
-- `instances`, `item_instances`, `area_total_m2`: экземпляры, из них `oCItem`, сумма мировых площадей в области файла. `instances_newworld`, `instances_oldworld`, `instances_addonworld`, `instances_dragonisland`, `instances_total` в каждом файле дают глобальные числа этого визуала по четырём мирам.
-- `triangles`, `bbox_x_m`, `bbox_y_m`, `bbox_z_m`, `area_per_instance_m2`: полная локальная геометрия одного экземпляра. `textures`: имена через `;`; `movable`, `destructible`: 0/1; `family`: семейство; `kind`: `nature` или `object`.
-- `cum_instances_fraction`, `cum_area_fraction`: накопленные доли 0–1 в порядке строк, с итогами области файла в знаменателе.
+- `world`: world-name `ALL`; `visual`, `format`:  `MRM`/`MSH` (`.3DS` is considered key `MRM`).
+- `instances`, `item_instances`, `area_total_m2`: instances, including `oCItem`, the sum of the world's area in the file area. `instances_newworld`, `instances_oldworld`, `instances_addonworld`, `instances_dragonisland`, `instances_total` in each file, you get the global numbers of this visual across four worlds.
+- `triangles`, `bbox_x_m`, `bbox_y_m`, `bbox_z_m`, `area_per_instance_m2`: local geometry of one instance. `textures`: name-name `;`; `movable`, `destructible`: 0/1; `family`: family; `kind`: `nature` or `object`.
+- `cum_instances_fraction`, `cum_area_fraction`: accumulated 0–1 shares in row order, with the results of the file area in the denominator.
 
-[families.csv](families.csv): семейство, его `kind`, число разных визуалов, экземпляры по мирам и всего, суммарная площадь, число подвижных визуалов, до пяти самых частых примеров; сортировка по экземплярам, площади и имени.
+[families.csv](families.csv): family, its `kind`, the number of different visuals, instances by world and all, the total area, the number of mobile visuals, up to five most frequent examples; copy-sorting square and name.
 
-[areas.csv](areas.csv): `world`, `area`, `instances`, `area_m2`, число разных `visuals` и `families`, `visuals_for_80pct_instances` (минимум визуалов для ≥80 % экземпляров района при сортировке по экземплярам), `movable_instances`, `object_instances`, `object_visuals`, `object_visuals_for_80pct` (экземпляры и разные визуалы только `object`, затем минимум этих визуалов для ≥80 % экземпляров `object` района), `top_visuals` (до пяти `ИМЯ:число` через `;`). Сортировка по имени мира, затем экземплярам, площади и имени района.
+[areas.csv](areas.csv): `world`, `area`, `instances`, `area_m2`, number of different `visuals` and `families`, `visuals_for_80pct_instances` (minimum visuals for ≥80 % instances of the area when sorted by instances), `movable_instances`, `object_instances`, `object_visuals`, `object_visuals_for_80pct` (examples and different visuals only `object`, then a minimum of these visuals for ≥80 % of `object` instances of the area), `top_visuals` (up to five `ИМЯ:число` via `;`). Sorting by name of the world, then instances, area and name of the area.
 
-## Сверка сумм
+## Reconciliation
 
-Независимая сумма по всем треугольникам считается до разнесения по визуалам. Прогон падает, если сумма экземпляров не равна числу учтённых vob или площадь расходится больше чем на 0,1 %. Районные суммы проверяются отдельно. Для сравнения взяты опубликованные числа [переписи текстур](../2026-10-world-textures/README.md), округлённые до 0,001 м².
+Independent sum for all triangles is considered before the separation of visuals. The run is reduced if the sum of instances is not equal to the number of vob counted or the area differs more than by the number of copies 0,1 %. District amounts are checked separately. For comparison, the published [texture-census](../2026-10-world-textures/README.md) numbers rounded to 0,001 m are taken².
 
-| Мир | Учтено vob | Визуалов | Семейств | Сумма CSV, м² | По треугольникам, м² | Ошибка, % | Vob / площадь отчёта текстур | Совпало |
+| Peace | Accounted for vob | Visuals | Families | Sum CSV, m² | By triangles, m² | Mistake, % | Vob / texture-field | Coincided |
 |---|---:|---:|---:|---:|---:|---:|---|---|
-| NEWWORLD.ZEN | 11546 | 312 | 145 | 2533385.016 | 2533385.016 | 0.000000000 | 11546 / 2533385.016 | да |
-| OLDWORLD.ZEN | 4438 | 203 | 107 | 1781506.359 | 1781506.359 | 0.000000000 | 4438 / 1781506.359 | да |
-| ADDONWORLD.ZEN | 4718 | 248 | 120 | 1316101.720 | 1316101.720 | 0.000000000 | 4718 / 1316101.720 | да |
-| DRAGONISLAND.ZEN | 499 | 91 | 54 | 13138.775 | 13138.775 | 0.000000000 | 499 / 13138.775 | да |
-| Все миры | 21201 | 533 | 221 | 5644131.870 | 5644131.870 | 0.000000000 | — | — |
+| NEWWORLD.ZEN | 11546 | 312 | 145 | 2533385.016 | 2533385.016 | 0.000000000 | 11546 / 2533385.016 | yes |
+| OLDWORLD.ZEN | 4438 | 203 | 107 | 1781506.359 | 1781506.359 | 0.000000000 | 4438 / 1781506.359 | yes |
+| ADDONWORLD.ZEN | 4718 | 248 | 120 | 1316101.720 | 1316101.720 | 0.000000000 | 4718 / 1316101.720 | yes |
+| DRAGONISLAND.ZEN | 499 | 91 | 54 | 13138.775 | 13138.775 | 0.000000000 | 499 / 13138.775 | yes |
+| All worlds | 21201 | 533 | 221 | 5644131.870 | 5644131.870 | 0.000000000 | — | — |
 
-Число vob и площадь совпали во всех четырёх мирах в точности опубликованного округления.
+ vob number and area coincided in all four worlds in the exact published rounding.
 
-| Область | Вид | Экземпляров | Доля экземпляров, % | Площадь, м² | Доля площади, % |
+| The Domain | Type | Copies of | Proportion of copies, % | Square, m² | Share of area, % |
 |---|---|---:|---:|---:|---:|
-| Все миры | nature | 13508 | 63.714 | 5529548.222 | 97.970 |
-| Все миры | object | 7693 | 36.286 | 114583.649 | 2.030 |
+| All worlds | nature | 13508 | 63.714 | 5529548.222 | 97.970 |
+| All worlds | object | 7693 | 36.286 | 114583.649 | 2.030 |
 | NEWWORLD.ZEN | nature | 7126 | 61.718 | 2477824.577 | 97.807 |
 | NEWWORLD.ZEN | object | 4420 | 38.282 | 55560.440 | 2.193 |
 
-В этих vob встречаются 533 визуалов MRM и 0 MSH. Это использованные визуалы четырёх миров, а не все 1 355 MRM в архивах из плана замены: неиспользованные ресурсы и другие классы визуалов не перечисляются. Учтённых `oCItem`: 0; `item_instances` считает только явно заданные подходящие визуалы vob из ZEN, без восстановления визуалов предметов по скриптам.
+In these vob meet 533 visual MRM and 0 MSH. These are used four-world visuals, not all 1 355 MRM archives from the replacement plan: unused resources and other visual classes are not listed. Accounted for `oCItem`: 0; `item_instances` considers only explicitly specified suitable vob visuals from ZEN, without reconstructing object visuals from scripts.
 
-| Мир | Скрытых статичных визуалов | Прочих исключённых непустых визуалов |
+| Peace | Hidden static visuals | Other Excluded Non-Empty Visuals |
 |---|---:|---:|
 | NEWWORLD.ZEN | 18 | 2986 |
 | OLDWORLD.ZEN | 4 | 734 |
 | ADDONWORLD.ZEN | 23 | 1177 |
 | DRAGONISLAND.ZEN | 7 | 363 |
 
-## Топ-50 визуалов всех миров по экземплярам
+## Top -50 visuals of all worlds by instance
 
-NW / OW / AW / DI — экземпляры в Хоринисе, Долине рудников, Яркендаре и на Острове драконов. M / D — movable / destructible; bbox и площадь одного экземпляра локальные.
+NW / OW / AW / DI — specimens in Khorinis, Valley of Mines, Yarkendar and Dragon Island. M / D — movable / destructible; bbox and the area of one copy local.
 
-| Визуал | Семейство | NW | OW | AW | DI | Всего | Треугольников | Bbox X × Y × Z, м | Площадь одного, м² | Всего, м² | M / D |
+| Visually | Family | NW | OW | AW | DI | Totally | Triangles | Bbox X × Y × Z, m | Area of one, m² | All right, m² | M / D |
 |---|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---|
 | `NW_NATURE_GRASSGROUP_01` | GRASSGROUP | 688 | 63 | 174 | 0 | 925 | 40 | 7.290 × 2.200 × 6.879 | 189.788 | 175553.993 | 0 / 0 |
 | `NW_NATURE_BUSH_120P` | BUSH | 690 | 0 | 116 | 0 | 806 | 120 | 3.707 × 4.229 × 7.431 | 213.520 | 172096.932 | 0 / 0 |
@@ -177,9 +177,9 @@ NW / OW / AW / DI — экземпляры в Хоринисе, Долине р�
 | `NW_NATURE_STONE_BIGHIGH_01` | STONE | 85 | 1 | 19 | 0 | 105 | 40 | 6.509 × 2.941 × 6.408 | 53.288 | 5595.273 | 0 / 0 |
 | `ADDON_DUNGEON_BROKENSTONE_03` | BROKENSTONE | 29 | 0 | 74 | 0 | 103 | 70 | 4.094 × 0.168 × 3.352 | 4.941 | 508.964 | 0 / 0 |
 
-## Топ-20 семейств по экземплярам
+## Top -20 families by instance
 
-| Семейство | Визуалов | Экземпляров | Площадь, м² | Подвижных визуалов | Примеры |
+| Family | Visuals | Copies of | Square, m² | Moving visuals | Examples |
 |---|---:|---:|---:|---:|---|
 | BUSH | 21 | 2789 | 451601.024 | 0 | NW_NATURE_BUSH_120P; OW_NATURE_BUSH_02; OW_NATURE_BUSH_01; NW_NATURE_LONG_BUSH_360P; NW_NATURE_BUSH_25P |
 | STONE | 27 | 1071 | 70383.444 | 0 | MIN_LOB_STONE_V2_30; NW_NATURE_STONE_BIGHIGH_01; MIN_MOB_STONE_V2_20; MIN_LOB_STONE_V3_30; ADDON_STONES_STONE_01_84P |
@@ -202,9 +202,9 @@ NW / OW / AW / DI — экземпляры в Хоринисе, Долине р�
 | HOHETANNE | 6 | 329 | 254539.120 | 0 | NW_NATURE_HOHETANNE_59P; NW_NATURE_HOHETANNE_91P; NW_NATURE_HOHETANNEN_01_531P; NW_NATURE_HOHETANNEN_02_531P; NW_NATURE_HOHETANNE_VERYHIGH_59P |
 | WOODPLANKS | 5 | 284 | 4084.833 | 0 | OW_LOB_WOODPLANKS_V2; OW_LOB_WOODPLANKS_V1; OW_LOB_WOODPLANKS_V3; OW_LOB_WOODPLANKS_V4; OW_LOB_WOODPLANKS_V5 |
 
-## Топ-20 семейств по площади
+## Top -20 families by area
 
-| Семейство | Визуалов | Экземпляров | Площадь, м² | Подвижных визуалов | Примеры |
+| Family | Visuals | Copies of | Square, m² | Moving visuals | Examples |
 |---|---:|---:|---:|---:|---|
 | TREE | 21 | 610 | 2010849.812 | 0 | OW_NATURE_BIG_TREE_02_380P; OW_LOB_TREE_V11; ADDON_PLANTS_TREE_05_239P; ADDON_PLANTS_TREE_01_353P; ADDON_VALLEYPLANT_TREE_01_L_357P |
 | BIGTREE | 1 | 100 | 614841.704 | 0 | NW_NATURE_BIGTREE_356P |
@@ -227,9 +227,9 @@ NW / OW / AW / DI — экземпляры в Хоринисе, Долине р�
 | DEADTREE | 2 | 37 | 19368.076 | 0 | OW_LOB_DEADTREE_04; OW_LOB_DEADTREE_07 |
 | DUCKWEED | 2 | 52 | 16917.936 | 0 | NW_NATURE_DUCKWEED_72P; NW_NATURE_DUCKWEED_144P |
 
-## Топ-20 семейств object по экземплярам
+## Top -20 of object families by instance
 
-| Семейство | Визуалов | Экземпляров | Площадь, м² | Подвижных визуалов | Примеры |
+| Family | Visuals | Copies of | Square, m² | Moving visuals | Examples |
 |---|---:|---:|---:|---:|---|
 | BARREL | 6 | 608 | 2295.520 | 4 | OC_BARREL_V1_DESTROYED; NW_HARBOUR_BARREL_01; OC_BARREL_V1; NW_CITY_WEAPON_BARREL_01; OC_BARREL_V2 |
 | SKELETON | 10 | 445 | 713.494 | 0 | ORC_SKELETON_V3; ORC_SKELETON_V4; ORC_SKELETON_V2; ORC_SKELETON_V1; NW_MISC_SKELETON_02 |
@@ -252,9 +252,9 @@ NW / OW / AW / DI — экземпляры в Хоринисе, Долине р�
 | SHELF | 10 | 115 | 1233.718 | 0 | DT_SHELF_V1; OC_SHELF_V3; ADDON_DUNGEON_SHELF_01; OC_WEAPON_SHELF_EMPTY_V1; ADDON_DUNGEON_SHELF_03 |
 | BOARDS | 6 | 110 | 1521.829 | 0 | NW_MISC_BOARDS_01B; NW_MISC_BOARDS_02B; NW_MISC_BOARDS_01C; NW_MISC_BOARDS_01A; NW_MISC_BOARDS_02C |
 
-## Топ-20 семейств object по площади
+## Top -20 of object families by area
 
-| Семейство | Визуалов | Экземпляров | Площадь, м² | Подвижных визуалов | Примеры |
+| Family | Visuals | Copies of | Square, m² | Moving visuals | Examples |
 |---|---:|---:|---:|---:|---|
 | ORCTENT | 2 | 23 | 13397.851 | 0 | OW_ORCTENT_LARGE_01; OW_ORCTENT_SMALL_01 |
 | CRATEPILE | 2 | 195 | 7316.030 | 0 | NW_HARBOUR_CRATEPILE_01; AW_CRATEPILE_01 |
@@ -277,24 +277,24 @@ NW / OW / AW / DI — экземпляры в Хоринисе, Долине р�
 | CARPET | 4 | 163 | 1839.131 | 0 | NW_CITY_CARPET_01; NW_CITY_CARPET_02; NW_CITY_CARPET_03; DT_CARPET_ROUND_01 |
 | FENCE | 4 | 385 | 1790.251 | 4 | NW_NATURE_FENCE_01; OW_LOB_FENCE_V1; OW_LOB_FENCE_V3; OW_LOB_FENCE_V2 |
 
-## Покрытие
+## Coverage
 
-Число визуалов и семейств до первого достижения ≥50/80/90 % выбранной меры. Для каждой меры своя сортировка по убыванию; семейства ранжируются по сумме всех своих визуалов.
+Number of visuals and families before first attainment ≥50/80/90 % of the selected measure. Each of them is a downward spiral; families are ranked by the sum of all their visuals.
 
-| Область | Мера | 50 %: визуалов | 50 %: семейств | 80 %: визуалов | 80 %: семейств | 90 %: визуалов | 90 %: семейств |
+| The Domain | Mera | 50 %: visual | 50 %: families | 80 %: visual | 80 %: families | 90 %: visual | 90 %: families |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Все миры, все виды | Экземпляры | 32 | 12 | 117 | 37 | 190 | 63 |
-| Все миры, все виды | Площадь | 5 | 3 | 17 | 8 | 35 | 11 |
-| NEWWORLD.ZEN, все виды | Экземпляры | 23 | 11 | 72 | 31 | 111 | 47 |
-| NEWWORLD.ZEN, все виды | Площадь | 4 | 3 | 11 | 6 | 19 | 8 |
-| Все миры, object | Экземпляры | 30 | 13 | 93 | 40 | 143 | 65 |
-| Все миры, object | Площадь | 23 | 12 | 78 | 35 | 129 | 56 |
-| NEWWORLD.ZEN, object | Экземпляры | 21 | 12 | 58 | 29 | 88 | 44 |
-| NEWWORLD.ZEN, object | Площадь | 17 | 9 | 51 | 23 | 83 | 34 |
+| All worlds, all kinds | Copies | 32 | 12 | 117 | 37 | 190 | 63 |
+| All worlds, all kinds | Square | 5 | 3 | 17 | 8 | 35 | 11 |
+| NEWWORLD.ZEN, species | Copies | 23 | 11 | 72 | 31 | 111 | 47 |
+| NEWWORLD.ZEN, species | Square | 4 | 3 | 11 | 6 | 19 | 8 |
+| All worlds, object | Copies | 30 | 13 | 93 | 40 | 143 | 65 |
+| All worlds, object | Square | 23 | 12 | 78 | 35 | 129 | 56 |
+| NEWWORLD.ZEN, object | Copies | 21 | 12 | 58 | 29 | 88 | 44 |
+| NEWWORLD.ZEN, object | Square | 17 | 9 | 51 | 23 | 83 | 34 |
 
-## Топ-15 районов NEWWORLD.ZEN по экземплярам
+## Top -15 areas of NEWWORLD.ZEN by instance
 
-| Район | Экземпляров | Площадь, м² | Визуалов | Семейств | Визуалов для 80 % | Подвижных экземпляров | Топ визуалов |
+| District | Copies of | Square, m² | Visuals | Families | Visuals for 80 % | Mobile copies | Top visuals |
 |---|---:|---:|---:|---:|---:|---:|---|
 | `NW_FOREST_PATH` | 934 | 230842.437 | 46 | 23 | 14 | 0 | NW_NATURE_FARNTEPPICH_306P:176;NW_NATURE_BUSH_25P:77;NW_NATURE_BUSH_120P:73;NW_NATURE_BAUMSTAMM_01_30P:63;NW_NATURE_FARN_SMALL_102P:58 |
 | `NW_CITY_HABOUR` | 582 | 10210.857 | 98 | 63 | 31 | 85 | NW_NATURE_SIDEPLANT_01:98;NW_NATURE_BUSH_60P:36;NW_CITY_OILLAMP_01:29;NW_HARBOUR_CRATEPILE_01:27;NW_CITY_BEAMS_01:25 |
@@ -312,9 +312,9 @@ NW / OW / AW / DI — экземпляры в Хоринисе, Долине р�
 | `NW_TROLLAREA_RITUALFOREST` | 155 | 75255.907 | 28 | 21 | 12 | 2 | NW_NATURE_TANNE_75P:20;NW_NATURE_GRASSGROUP_01:19;NW_NATURE_HOHETANNE_59P:18;NW_NATURE_FARNTEPPICH_306P:13;NW_NATURE_HANGPLANTS_01:12 |
 | `NW_PASS` | 133 | 5150.493 | 11 | 8 | 4 | 0 | OW_NATURE_SMALLTREE_01:42;OW_NATURE_BUSH_01:37;ORC_SKELETON_V4:27;ORC_SKELETON_V3:16;MIN_LOB_COUPLESTONES:5 |
 
-## Топ-15 районов NEWWORLD.ZEN по object_instances
+## Top-15 district NEWWORLD.ZEN by object_instances
 
-| Район | Экземпляров object | Площадь object, м² | Визуалов object | Визуалов object для 80 % | Подвижных экземпляров object | Топ визуалов object |
+| District | Copies of object | Area object, m² | Visuals object |  object visuals for 80 % | Mobile copies object | Top visuals object |
 |---|---:|---:|---:|---:|---:|---|
 | `NW_CITY_HABOUR` | 389 | 4439.753 | 83 | 33 | 85 | NW_CITY_OILLAMP_01:29;NW_HARBOUR_CRATEPILE_01:27;NW_CITY_BEAMS_01:25;NW_CITY_WINDOW_WOOD_OUT_01:23;NW_CITY_CANDLE_01:17 |
 | `NW_CITY_KANAL` | 226 | 2568.132 | 41 | 16 | 33 | OC_BARREL_V1_DESTROYED:38;OW_LOB_WOODPLANKS_V3:32;OC_SAECKE_01:21;NW_HARBOUR_CRATE_01:21;OC_LOB_GATE_SMALL3:12 |
@@ -332,19 +332,19 @@ NW / OW / AW / DI — экземпляры в Хоринисе, Долине р�
 | `NW_CITY_TO` | 60 | 873.829 | 22 | 10 | 8 | NW_MISC_SIGN_01:12;NW_HARBOUR_CRATEBROKEN_01:8;NW_CITY_OILLAMP_01:6;OC_BARREL_V1_DESTROYED:5;NW_HARBOUR_BARRELGROUP_02:4 |
 | `NW_FOREST_PATH` | 58 | 209.357 | 8 | 5 | 0 | ORC_SKELETON_V3:19;ORC_SKULLSONFLOOR:11;NW_HARBOUR_CRATEBROKEN_01:7;OW_MISC_BURNED_POLE_01:7;ORC_SKELETON_V4:7 |
 
-## С чего начать
+## Where to start
 
-Растительность, деревья и грибы дают 10744 экземпляров (50.677 %) и 5201105.654 м² (92.151 %) во всех мирах. Сюда включены пни и стволы; это `nature` без семейств `BROKENSTONE`, `CAVEWEBS`, `COUPLESTONES`, `CRYSTAL`, `MANYSTONES`, `SPIDERWEBS`, `STALAG`, `STONE`. Полная категория `nature` в сверке включает также камни, кристаллы и паутину. Растительность требует отдельного вида ручной работы; для первого набора утвари и построек ниже используются только `object`.
+Vegetation, trees and mushrooms give 10744 copies (50.677 per) cent and 5201105.654 m² (92.151 %) in all worlds. This includes stumps and trunks; it's `nature` without families `BROKENSTONE`, `CAVEWEBS`, `COUPLESTONES`, `CRYSTAL`, `MANYSTONES`, `SPIDERWEBS`, `STALAG`, `STONE`. The full `nature` category in reconciliation also includes stones, crystals and webs. Vegetation requires a separate type of handwork; for the first set of utensils and buildings below are used only `object`.
 
-Первое семейство `object` по экземплярам — **BARREL**: 608 экземпляров, 6 разных визуалов и 2295.520 м². Его визуалы: `OC_BARREL_V1_DESTROYED`, `NW_HARBOUR_BARREL_01`, `OC_BARREL_V1`, `NW_CITY_WEAPON_BARREL_01`, `OC_BARREL_V2`, `OC_BARREL_V2_DESTROYED`.
+The first `object` family by instances is **BARREL**: 608 instances, 6 of different visuals and 2295.520 m². His visuals: `OC_BARREL_V1_DESTROYED`, `NW_HARBOUR_BARREL_01`, `OC_BARREL_V1`, `NW_CITY_WEAPON_BARREL_01`, `OC_BARREL_V2`, `OC_BARREL_V2_DESTROYED`.
 
-Для первого цельного городского набора сравниваются четыре района. В 80 %-набор входят самые частые визуалы `object` до первого достижения ≥80 % экземпляров `object` района; доля показана по фактически закрытым экземплярам. Критерий выбора — наибольшее число закрытых экземпляров на один визуал этого набора.
+For the first integral urban set, four districts are compared. The 80 % set includes the most frequent `object` visuals until the first achievement of ≥80 % of `object` instances of the district; the share is shown on actually closed copies. Selection criterion – the largest number of closed copies per visual of this set.
 
-| Район | Экземпляров object | Разных визуалов object | Визуалов для 80 % | Закрыто экземпляров | Доля, % | Из выбранных в movable-vobs.csv |
+| District | Copies of object | Different visuals object | Visuals for 80 % | Copies closed | Share, % | From the selected in movable-vobs.csv |
 |---|---:|---:|---:|---:|---:|---:|
 | `NW_CITY_HABOUR` | 389 | 83 | 33 | 312 | 80.206 | 8 |
 | `NW_CITY_MERCHANT` | 170 | 47 | 21 | 136 | 80.000 | 6 |
 | `NW_CITY_KANAL` | 226 | 41 | 16 | 183 | 80.973 | 2 |
 | `NW_CITY_UPTOWN` | 165 | 37 | 18 | 134 | 81.212 | 4 |
 
-По этому критерию начинать стоит с **NW_CITY_KANAL**: полный набор содержит 41 разных визуалов `object`, а сокращённый — **16** и закрывает 183 из 226 экземпляров `object` (80.973 %), 11.438 экземпляров на визуал. Из этих 16 визуалов **2** уже перечислены в `movable-vobs.csv`. Это вывод из таблиц частот, без решений о геймплее.
+This criterion is to start with **NW_CITY_KANAL**: the complete set contains 41 of different `object`, a abbreviated **16** and closes 183 from 226 instances of `object` (80.973 %), 11.438 instances per visual. Of these 16 visuals, **2** is already listed in the `movable-vobs.csv`. This is the conclusion from the frequency tables, without decisions about gameplay.

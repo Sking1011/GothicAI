@@ -1,186 +1,186 @@
-# Ящики порта заново: по замыслу
+# Port boxes again: according to the plan
 
-21 октября 2026 года. Пользователь посмотрел набор рынка: ящики не читаются как деревянные ящики Готики, это «коробки из Counter-Strike». Переделываем два визуала с нуля по скиллу [`object-design`](../../../.agents/skills/object-design/SKILL.md): одиночный ящик `NW_HARBOUR_CRATE_01` (пилот) и кучу ящиков `NW_HARBOUR_CRATEPILE_01` (набор рынка). Это первый предмет, сделанный по этому скиллу.
+21 october 2026. The user watched the set of the market: boxes do not read like wooden boxes of Gothic, it is "boxes of Gothic Counter-Strike". Rework two visuals from scratch on the skill of [`object-design`](../../../.agents/skills/object-design/SKILL.md): a single box `NW_HARBOUR_CRATE_01` (pilot) and a bunch of `NW_HARBOUR_CRATEPILE_01` (boxes market kit). This is the first object made on this skill.
 
-## Что было не так
+## What was wrong
 
-![Оригинал и наш ящик в игре](../2026-10-market-set/rework-game.jpg)
+![The original and our box in the game](../2026-10-market-set/rework-game.jpg)
 
-Нижний ряд листа: оригинал слева, наша куча после двух проходов цвета справа.
-- **Оригинал** грубый, это просто кубы, а у кучи они ещё и вдавлены друг в друга. Но цвет у него того же семейства, что двор вокруг: оливково-бурое дерево, тёмная грязь, пятна мха, как на стене и между камнями брусчатки. Рамка из брусков и доски только нарисованы и издали почти не видны.
-- **Наш ящик** повторил нарисованную рамку чистой ровной геометрией. На все восемь углов он получил железные уголки, которых у оригинала нет. Дерево — серая пилотная плитка, растянутая до среднего цвета оригинала. Светлые кромки обводят каждый ящик. Все ящики кучи одного вида и тона и стоят ровно.
+Bottom row of sheet: original on left, our pile after two passes of colour on right.
+- **Original** it's just cubes, and the pile also has them pressed into each other. But the color is the same family as the courtyard around: olive-brown tree, dark mud, patches of moss, as on the wall and between the stones of the paving stones. The frame of bars and boards are only drawn and from a distance almost not visible.
+- **Our box** repeated the drawn frame with pure even geometry. He got all eight corners of iron, which the original does not have. Wood is a gray pilot tiles stretched to the middle color of the original. The light edges circle each box. All the boxes of the heap of the same kind and tone and stand exactly.
 
-## Замысел
+## Design intent
 
-**Общее для ящиков порта и рынка.** Одно дерево — грубо пиленая сосна, тёмная, тёплая, с оливковым оттенком от сырости. Одна грязь — почти чёрная в стыках и щелях. Один мох — зелёный, на нижних досках и в трещинах верхних. Без краски и надписей.
+**Common for port and market boxes.** One tree is a coarsely sawn pine, dark, warm, with an olive hue from dampness. One dirt is almost black in joints and crevices. One moss is green, on the lower boards and in the cracks of the upper ones. No paint or inscriptions.
 
-**Роль в игре.** Декор и местами укрытие. Ящики говорят игроку, что это бедный порт, через который идёт товар: их таскают между кораблём, складом и рынком, грузят снова и снова, не чинят, пока не развалятся. Это не MOB, открыть их нельзя.
+**Role in play.** Decor and places of shelter. The boxes tell the player that it is a poor port through which the goods go: they are dragged between the ship, the warehouse and the market, loaded again and again, not repaired until they fall apart. It's not MOB, you can't open it.
 
-**Место.**
-- Одиночный ящик — 105 копий: ряды у пристани и складов порта, рядом бочки, бухты каната, мешки. Часто в тени или в полутёмном складе.
-- Куча — 132 копии, из них 5 на рынке: углы дворов у стен из тёсаного охристо-бурого камня, на брусчатке с мхом и травой в швах. Днём, на солнце и в тени стены.
-- Игрок проходит мимо в 3–10 м. Сверху ящики видны с лестниц и стен.
+**Place.**
+- Single box - 105 copies: rows at the pier and warehouses of the port, next to the barrel, the cove of rope, bags. Often in the shadows or in a semi-dark warehouse.
+- Pile - 132 copies, of which 5 on the market: corners of courtyards near the walls of hewn ochre-brown stone, on pavers with moss and grass in the seams. In the daytime, in the sun and in the shadow of the wall.
+- The player passes by in 3–10 m. From above, boxes are visible from stairs and walls.
 
-**Сохранить.**
-- Цвет оригинала: тёмное тёплое дерево с оливковым оттенком, грязь, мох. Ящик — того же семейства цвета, что стена и мостовая.
-- Нарисованную у оригинала конструкцию — бруски и доски — как грубую плотницкую работу.
-- Небрежную кучу: ящики сдвинуты, не по линейке.
+**Save.**
+- Color of the original: dark warm tree with olive tint, dirt, moss. The box is the same color family as the wall and the pavement.
+- The design drawn from the original - bars and boards - as a rough carpentry work.
+- Sloppy pile: boxes shifted, not in line.
 
-**Улучшить.**
-- Настоящие доски и бруски вместо нарисованных; разные размеры ящиков в куче; ящики не проваливаются друг в друга.
-- Следы жизни: сбитый угол, треснувшая или заменённая доска, у одного ящика сдвинута крышка.
+**Improve.**
+- Real boards and bars instead of painted; box sizes in the pile; boxes don't fall into each other.
+- Traces of life: a knocked corner, a cracked or replaced board, one box has a lid shifted.
 
-**Происхождение и конструкция.** Ящики сколотили портовые плотники из того, что было.
-- Доски 2–2,5 см, ширина разная, 12–25 см, кромки неровные, щели до сантиметра.
-- Бруски 6–8 × 3 см на торцах. Концы просто наложены друг на друга и прибиты, без запилов на ус. На длинных гранях — одна-две поперечные планки или ничего.
-- Гвозди с тёмными коваными шляпками, по два-три на конец доски.
-- У некоторых ящиков верёвочные ручки на торцах. Железа почти нет: одна-две кованые полосы на весь порт, не уголки на каждом ящике.
-- Размеры одиночного ящика — по цели: 1,2 × 1,0 × 1,0 м. В куче три-четыре размера: около 1,2 × 1,0 × 1,0, 0,9 × 0,7 × 0,7 и 0,6 × 0,5 × 0,5 м; куча в целом 3,1 × 2,1 × 2,9 м.
+**Origin and construction.** The boxes made the port carpenters out of what was.
+- Boards 2–2,5 cm, width different, 12–25 cm, edges uneven, slits up to a centimeter.
+-  6–8 × 3 cm at the ends. The ends are just superimposed on each other and nailed, without washing on the mustache. On long faces - one or two transverse slats or nothing.
+- Nails with dark forged hats, two or three at the end of the board.
+- Some boxes have rope handles on their ends. There is almost no iron: one or two forged strips for the entire port, not corners on each drawer.
+- Single box sizes – by target: 1,2 × 1,0 × 1,0 m. There are three or four sizes in the heap: about 1,2 × 1,0 × 1,0, 0,9 × 0,7 × 0,7 and 0,6 × 0,5 × 0,5 m; a heap of 3,1 × 2,1 × 2,9 m.
 
-**Как стареет.** Углы и верхние кромки стёрты и затемнены руками и волочением. Низ сырой, тёмный, с мхом. Верх слегка посерел на солнце, но грязный. Доски разного тона: одна светлее (заменённая), одна темнее (гнилая).
+**How old it is.** The corners and upper edges are erased and darkened by hands and drag. Down damp, dark, with moss. The top is slightly gray in the sun, but dirty. The lighter and the darker is (the lighter)and the (lighter).
 
-**Цвет словами.** Темнее стены, теплее серого, с оливковым оттенком; грязь в стыках почти чёрная; мох как в швах мостовой. Числа оригинала — ограничитель: средний линейный RGB граней 0,0588 / 0,0482 / 0,0244. Матовый, без светлой обводки кромок.
+**Colour in words.** Darker walls, warmer gray, with olive tint; slug-block; moss-sea. Original number – limiter: average linear RGB facets 0,0588 / 0,0482 / 0,0244. Matte, no light edges.
 
-**Чего избегать.** Ровная одинаковая рамка на каждой грани, железные уголки на всех углах, чистое серое дерево, все ящики одного размера и тона, ровные стопки, светлые кромки, вид контейнера для перевозок.
+**What to avoid.** The same level frame on each face, iron corners at all corners, clean gray wood, all boxes of the same size and tone, smooth stacks, light edges, a view of a container for transportation.
 
-## Концепты
+## Concepts
 
-Три варианта кучи на её месте — угол двора у каменной стены, — свежий тред Codex с `image_gen`, только текст замысла выше. Выбор варианта за пользователем. По выбранному варианту делаются виды для модели кучи и одиночного ящика и общая плитка дерева, затем модели и проверка в игре. PNG — в `~/.codex/generated_images/01a15b58-…`; в реестр они войдут вместе с видами выбранного варианта.
+Three options of the heap in its place - the corner of the courtyard by the stone wall - fresh Codex thread with `image_gen`, only the text of the plan above. Choice of option by user. According to the selected option, views are made for the model of the heap and single box and the common tiles of the tree, then the models and verification in the game. PNG — in `~/.codex/generated_images/01a15b58-…`; they will be included in the register together with the types of the selected option.
 
-![Три варианта кучи ящиков в углу двора](concepts.jpg)
+![Three options for a pile of drawers in the corner of the yard](concepts.jpg)
 
-1. **Дощатые ящики без рамок.** Доски прибиты к брускам изнутри, на крышках две поперечные планки. Самый грубый и тихий вариант, ближе всего к оригиналу по характеру: куча сливается со двором. Стопка вышла ступенями, ровнее, чем просили.
-2. **Рамки из брусков на торцах, верёвочные ручки.** Сильнее всего читается как «ящики для товара». Рамка тут грубая плотницкая и только на торцах, поэтому от игрового ящика она далеко. Верхние ящики стоят косо, как просили.
-3. **Смешанный.** Ящики обоих видов, один на боку с рассыпанной соломой, у одного кованая полоса на крышке. Самый живой, но и самый пёстрый, и солому пришлось бы делать отдельной деталью.
+1. **Board-boxes without frames.** The boards are nailed to the bars from the inside, on the covers two transverse slats. The roughest and quietest version, closest to the original in character: the pile merges with the courtyard. The stack came out in steps, smoother than asked.
+2. **Bounds on the ends, rope handles.** It is most pronounced as "boxes for goods". The frame here is rough carpenter and only on the ends, so it is far from the game box. The top drawers are stiff as requested.
+3. **Mixed.** Boxes of both kinds, one on the side with straw scattered, one has a forged strip on the lid. The most lively, but also the most colorful, and the straw would have to be made in a separate detail.
 
-Во всех трёх вариантах дерево тёмно-бурое и тёплое, мох внизу, и цвет того же семейства, что стена и мостовая. Тред сам отметил, где вышло ровнее, чем просили, и где на кромках есть светлая обводка. В модели и атласе это поправимо: кромки без светлой обводки, куча небрежнее.
+In all three versions, the tree is dark brown and warm, moss is below, and the color of the same family as the wall and pavement. Ted himself noted where it came out smoother than asked, and where there is a light contour on the edges. In the model and atlas it is rectified: edges without light trimming, a bunch of careless.
 
-## Выбор и палитра
+## Choice and palette
 
-Пользователь выбрал вариант 2: рамки из брусков на торцах, верёвочные ручки. Но цвет у всех трёх вариантов в сцену не вписывается: дерево рыжее, медовое, стена золотая. В игре двор куда темнее, холоднее и бледнее.
+The user chose the 2 option: frames of bars on the ends, rope handles. But the color of all three options in the scene does not fit: the tree is red, honey, the wall is golden. In the game, the courtyard is much darker, colder and paler.
 
-Палитру сняли числами с кадра игры, где оригинал стоит в углу двора (`own-mesh-market`): средний sRGB областей, светлая и тёмная четверти. В генератор пошли только эти числа, кадр — нет.
+The palette was shot with numbers from the frame of the game, where the original stands in the corner of the courtyard (`own-mesh-market`): the average sRGB areas, light and dark quarters. The generator went only these numbers, the frame — no.
 
-| Что | Среднее | Светлое | Тёмное |
+| What | Average | Light | Dark |
 |---|---|---|---|
-| ящики оригинала | `#302A1E` | `#52472F` | `#141211` |
-| стена в тени | `#2C241E` | `#594531` | `#131213` |
-| стена на свету | `#423524` | `#5D4B31` | `#2D241A` |
-| мостовая | `#5C5231` | `#837751` | `#2D2B17` |
-| мох | `#495523` | | |
+| silkbox | `#302A1E` | `#52472F` | `#141211` |
+| shadow-wall | `#2C241E` | `#594531` | `#131213` |
+| wall | `#423524` | `#5D4B31` | `#2D241A` |
+| pavement | `#5C5231` | `#837751` | `#2D2B17` |
+| moss | `#495523` | | |
 
-Вывод записан в скилл `object-design`: генератор рисует теплее и ярче игры, поэтому цвет концепта задаётся числами со сцены.
+The output is recorded in the `object-design` skill: the generator draws warmer and brighter than the game, so the color of the concept is set by the numbers from the stage.
 
-## Модели
+## Models
 
-![Концепт и модель со своим атласом](models.jpg)
+![Concept and model with its own atlas](models.jpg)
 
-Оба визуала строит один общий ящик — [`harbour_crate.py`](../../../scripts/content/mesh3d/blender/harbour_crate.py):
-- на торцах угловые стойки 8 × 3,5 см поверх горизонтальных досок и верёвочная ручка между ними;
-- на длинных гранях горизонтальные доски разной ширины и одна вертикальная планка посередине;
-- крышка из досок вдоль ящика;
-- тёмный короб за щелями;
-- износ геометрией: разная ширина и наклон досок до 0,6°, доски выступают или утоплены на 2 мм, одна доска сломана с дырой на короб, одна доска крышки сдвинута.
+Both visuals build one common box — [`harbour_crate.py`](../../../scripts/content/mesh3d/blender/harbour_crate.py):
+- on the ends of the corner racks 8 × 3,5 cm on top of horizontal boards and a rope handle between them;
+- on long faces horizontal boards of different widths and one vertical bar in the middle;
+- board-cover;
+- slit-box;
+- wear geometry: different width and slope of boards to 0,6°, boards protrude or recessed at 2 mm, one board is broken with a hole on the box, one board of the cover is shifted.
 
-Металла нет, кроме шляпок гвоздей у одиночного ящика.
+There is no metal except for the hats of nails in a single box.
 
-| Визуал | Скрипт | Треугольники (бюджет) | Атлас |
+| Visually | Script | Triangles (budget) | atlas |
 |---|---|---:|---|
-| ящик `NW_HARBOUR_CRATE_01` | [`crate.py`](../../../scripts/content/mesh3d/blender/crate.py) | 826 (1500) | 2048 |
-| куча `NW_HARBOUR_CRATEPILE_01` | [`crate_pile.py`](../../../scripts/content/mesh3d/blender/crate_pile.py), 8 ящиков без гвоздей | 3772 (6000) | 2048 |
+| box `NW_HARBOUR_CRATE_01` | [`crate.py`](../../../scripts/content/mesh3d/blender/crate.py) | 826 (1500) | 2048 |
+| pile `NW_HARBOUR_CRATEPILE_01` | [`crate_pile.py`](../../../scripts/content/mesh3d/blender/crate_pile.py), 8 nailless drawers | 3772 (6000) | 2048 |
 
-Раскладка кучи взята с концепта. Три ящика стоят впереди: маленький торцом с ручкой, длинный со сдвинутой крышкой, длинный справа. Два стоят сзади, три — сверху, два из них наклонены.
+The layout of the pile is taken from the concept. Three boxes are in front: a small end with a handle, a long one with a lid shifted, a long one on the right. Two are standing behind, three are on top, two of them are tilted.
 
-Зоны: доски, бруски, верёвка, у одиночного ящика ещё гвозди. Железная зона ящика пилота осталась в цели, но не используется. Её держит старый тест генераторов, который ждёт у ящика две металлические зоны.
+Zones: boards, bars, rope, a single box has nails. Pilot's Iron Zone Remains Target, but Not Used. She's holding an old generator test that's waiting for two metal zones at the box.
 
-**Плитка дерева** — новая, `image_gen` по тексту замысла: четыре грубо пиленые сосновые доски на плитку 0,4 м, тёмно-оливковые, со следами пилы, сучками, грязью в трещинах и плесенью (`mesh3d-market-tile-wood-crate`). Цвет у неё уже свой, поэтому усиление атласа около 1, а не растяжка серой плитки до среднего, как раньше. Цель атласа — пропорции цвета оригинала, на треть темнее: доски 0,038 / 0,031 / 0,016.
+**Tiles of wood** — new, `image_gen` according to the text of the plan: four rough sawn pine boards on 0,4 m tile, dark olive, with saw marks, knots, dirt in cracks and mold (`mesh3d-market-tile-wood-crate`). The color is already its own, so the atlas is strengthened around 1, and not stretching the gray tile to the average, as before. The purpose of the atlas is the proportions of the color of the original, a third darker: boards 0,038 / 0,031 / 0,016.
 
-Два урока плитки, оба увидены на рендере атласа:
-1. **Полосы от сшивки.** Каждая доска модели берёт ровно одну доску плитки, на четверть ширины. Сшивка по обеим осям обрезает перекрытие и растягивает картинку: стыки уехали с 256/512/768 на 292/585/878 пикселей, и каждая доска модели поймала полосу соседней. Плитка сшивается только вдоль волокна (`axes: v`): поперёк доска плитки никогда не переходит в соседнюю.
-2. **Светлая доска на каждой четвёртой.** «Заменённая» светлая доска плитки досталась каждой четвёртой доске модели: вышли полосы. Новый ключ `equalize` в `market_tiles.py` приводит четыре доски плитки к одному среднему цвету, а разный тон досок даёт атлас (`tone_spread` 0,14). Шов между досками атласа ослаблен (`seam_dark` 0,3), выгорание верхов снято.
+Two tiles lessons, both seen on atlas render:
+1. **Stitching strips.** Each board of the model takes exactly one tiles board, a quarter of the width. Crosslinking on both axes cuts the overlap and stretches the picture: the joints left 256/512/768 to 292/585/878 pixels, and each board of the model caught a strip of the neighboring. Tile is sewn only along the fiber (`axes: v`): across the board of tiles never passes into the adjacent.
+2. **A light board on every fourth.** "Replaced" light tiles went to every fourth board of the model: stripes came out. The new `equalize` key in `market_tiles.py` brings four tiles to one middle color, and the different tone of the boards gives the satin (`tone_spread` 0,14). Seam between satin boards weakened (`seam_dark` 0,3), top burnout removed.
 
-## В игре
+## In game
 
-Стенд [`own-mesh-market`](../../../scripts/bench/own-mesh-market.bench) на Ryzen с пересобранным корнем набора: заменены все 21 меш, ни один оригинал не открыт, используются 43 своих ключа (у ящиков прибавилась верёвка).
+ [`own-mesh-market`](../../../scripts/bench/own-mesh-market.bench) booth on Ryzen with reassembled root set: replaced all 21 mesh, no original is open, used 43 of their (key the boxes added rope).
 
-![В игре: оригинал, ящики до переделки, по замыслу](game.jpg)
+![In the game: original, boxes before rework, according to the plan](game.jpg)
 
-Сверху — куча в углу двора, снизу — одиночные ящики в тёмном углу порта, рядом бочка и бухта каната.
-- **Читаются как деревянные ящики порта:** стойки на торцах, доски, верёвочные ручки. Серых коробок с уголками больше нет.
-- **Цвет того же семейства, что двор и оригинал:** тёмное оливково-серое дерево. Наши ящики чуть чище оригинала: у него грязь и мох нарисованы по всем граням.
-- **Раскладка кучи — с концепта, а не с оригинала.** У оригинала высокая часть кучи слева, у угла, у нас — справа. Пользователь оставил раскладку концепта.
-- **Одиночный ящик** стоит в глубокой тени склада; он чуть светлее оригинала, примерно как соседняя бочка.
+On top is a pile in the corner of the courtyard, on the bottom are single boxes in the dark corner of the port, next to a barrel and a cove of rope.
+- **Read like wooden port boxes:** ends, boards, rope handles. There are no grey boxes with corners anymore.
+- **Color of the same family as the courtyard and original:** bald-grey. Our boxes are a little cleaner than the original: it has dirt and moss painted on all sides.
+- **The layout of the pile is from the concept, not from the original.** The original has a high heap on the left, at the corner, and we have a high heap on the right. The user left the layout of the concept.
+- **Single box** standing in the deep shadow of the warehouse; it's a little lighter than the original, like the next barrel.
 
-Перед проверкой пилотный пакет бочки и ящика разделён: бочка — `pilot-barrel`, без изменений; ящик — `crate`. Верёвка одиночного ящика звучит и сталкивается как дерево: у пилотных целей старые тесты генераторов допускают только группы WOOD и METAL, а ручки маленькие. У кучи у верёвки группа UNDEF.
+Before the test, the pilot package of the barrel and the box is divided: the barrel is `pilot-barrel`, unchanged; box — `crate`. The rope of a single box sounds and collides like a tree: for pilot targets, old generator tests only allow WOOD and METAL groups, and small handles are allowed. A bunch of ropes have a group UNDEF.
 
-Проверки: `test_concepts.py` и `test_measure_targets.py` — 31 passed; `blender/test_geometry.py` — 46 passed.
+Checks: `test_concepts.py` and `test_measure_targets.py` — 31 passed; `blender/test_geometry.py` — 46 passed.
 
 
-## Цвет по видимым граням
+## Color on visible edges
 
-21 октября 2026 года, после [#361](https://github.com/kaifaty/GothicAI/pull/361). Тот PR убрал блик шероховатого дерева, который добавлял своим материалам серую плёнку. Он же показал, что рендер даёт куче только 6–7% яркости ([отчёт](../../engine/2026-10-21-rough-specular/README.md)), а основная причина светлых серых ящиков — атлас.
+21 october 2026 of the year, after [#361](https://github.com/kaifaty/GothicAI/pull/361). That PR removed the glare of the rough wood, which added gray film to its materials. He also showed that the render gives a heap only 6–7% brightness ([report](../../engine/2026-10-21-rough-specular/README.md)), and the main reason for the light gray boxes is atlas.
 
-**Что было не так.** `bake_atlas.py` приводил к цели средний тексель зоны по всей развёртке. У ящиков в зону досок входили и тёмный короб за щелями, и изнанка досок, прижатая к нему, и концы досок под стойками. Это 53% развёртки кучи с текселем около 0,012. Средний тексель совпадал с целью «на треть темнее оригинала» (0,038 / 0,031 / 0,016) за счёт граней, которых в игре не видно. Видимые доски выходили 0,069 / 0,057 / 0,030: в 1,9 раза светлее цели и в 1,2 раза светлее оригинала.
+**What was wrong.** `bake_atlas.py` this led to the target of the average texel zone throughout the sweep. The boxes in the area of the boards included a dark box behind the cracks, and the inside of the boards pressed against it, and the ends of the boards under the racks. This is a 53% rollout of a heap with a texel around it 0,012. The average Texel matched the goal of "a third darker than the original" (0,038 / 0,031 / 0,016) due to the edges that are not visible in the game. The visible boards came out 0,069 / 0,057 / 0,030: 1,9 times lighter than the target and 1,2 times lighter than the original.
 
-**Что сделано.**
-- **Короб — своя зона `OWN_PROP_WOOD_INNER`**, как внутренние грани сундука. Зона записана в целях обоих визуалов (`market_targets.py`, `measure_targets.py` и их JSON), и `harbour_crate.py` строит короб в ней. У зоны своя цель: почти чёрная грязь, которая видна только в щелях и в дыре сломанной доски.
-- **Доски и бруски меряются по открытым текселям.** Новый ключ атласа `measure_ao` задаёт зоне порог запечённого AO: среднее считается только по текселям с AO не ниже порога, то есть по граням, открытым наружу. Усиление по-прежнему получает вся зона. У ящиков порог 0,5. Так в замер попадает 49% текселей досок одиночного ящика и 43% у кучи, у брусков — 69% и 59%.
-- **Цель — цвет оригинала в кадре, а не его средний тексель.** Проходов было два.
-  - Первый: цель видимых досок — средний тексель оригинала 0,0572 / 0,0469 / 0,0238. Яркость сошлась, но цвет остался серее оригинала: B/R граней 0,38–0,44 против 0,28–0,36.
-  - Второй: синий ×0,80, зелёный ×0,94, красный ×0,966. Бурый цвет оригинала в кадре даёт распределение его текстуры (тёмная грязь, мох), а не среднее: ровное альбедо со средним текселем оригинала на нашем меше читается ещё серее (B/R 0,42–0,50).
+**Work completed.**
+- **The box is its zone `OWN_PROP_WOOD_INNER`**, like the inside of a chest. The zone is recorded for both visuals (`market_targets.py`, `measure_targets.py` and their JSON) and `harbour_crate.py` builds a box in it. The zone has its own purpose: almost black dirt, which is visible only in the cracks and in the hole of the broken board.
+- **Boards and bars are measured on open teksels.** The new `measure_ao` atlas key sets the zone threshold of baked AO: the average is considered only for Texels with AO not below the threshold, that is, on the edges open outwards. The whole area is still getting reinforced. Boxes have a threshold 0,5. So the measurement gets 49% texels of the boards of a single box and 43% at the heap, at bars - 69% and 59%.
+- **The target is the color of the original in the frame, not its average texel.** There were two passes.
+  - First: the purpose of visible boards is the average Texel of the original 0,0572 / 0,0469 / 0,0238. The brightness converged, but the color remained greyer than the original: B/R faces 0,38–0,44 vs 0,28–0,36.
+  - The second: blue ×0,80, green ×0,94, red ×0,966. The brown color of the original in the frame gives the distribution of its texture (dark dirt, moss), and not the average: a smooth albedo with the middle texel of the original on our mix reads even more gray (B/R 0,42–0,50).
 
-| Зона | Цель была (по всей развёртке) | Цель теперь | Чем меряется |
+| Zone | The goal was (all over the sweep) | Target now | What's measured |
 |---|---|---|---|
-| доски | 0,038 / 0,031 / 0,016 | 0,0553 / 0,0426 / 0,0184 | тексели с AO ≥ 0,5 |
-| бруски | 0,033 / 0,027 / 0,014 | 0,048 / 0,037 / 0,016 | тексели с AO ≥ 0,5 |
-| короб | (в зоне досок) | 0,011 / 0,0085 / 0,0037 | вся зона |
+| board | 0,038 / 0,031 / 0,016 | 0,0553 / 0,0426 / 0,0184 | tex AO ≥ 0,5 |
+| bars | 0,033 / 0,027 / 0,014 | 0,048 / 0,037 / 0,016 | tex AO ≥ 0,5 |
+| box | (board-site) | 0,011 / 0,0085 / 0,0037 | zone |
 
-Средний тексель досок по всей развёртке теперь 0,0286 / 0,0221 / 0,0095 у кучи и 0,0309 / 0,0238 / 0,0103 у одиночного ящика: ниже прежней цели, потому что в среднем снова сидят изнанка и стыки. Геометрия не менялась: 3772 и 826 треугольников, bbox тот же. У гвоздей и верёвки цели прежние.
+Average Texel Boards throughout the sweep now 0,0286 / 0,0221 / 0,0095 in the heap and 0,0309 / 0,0238 / 0,0103 in the single box below the previous goal, because on average, the inside out and joints are again sitting. Geometry unchanged: 3772 and 826 triangles, bbox same. The nails and the ropes have the same goals.
 
-### В игре
+### In game
 
-Стенд [`own-mesh-market`](../../../scripts/bench/own-mesh-market.bench) на Ryzen, сборка `main` с #361. Четыре корня: оригиналы (`OPENGOTHIC_CONTENT=`), набор с `main`, контроль и набор с новыми атласами. Корни различаются только ящиками. Перепись набора с `main` и с новыми атласами: заменены все 21 меш, оригиналы этих визуалов не открываются.
+ [`own-mesh-market`](../../../scripts/bench/own-mesh-market.bench) booth on Ryzen, `main` assembly with #361. Four Roots: Originals (`OPENGOTHIC_CONTENT=`), `main` set, control and set with new atlases. Roots differ only in boxes. Census set with `main` and new atlases: all 21 mesh replaced, originals of these visuals not opened.
 
-**Контроль** — наш меш кучи с ровным альбедо, равным среднему текселю оригинала (`#443D2B`). Кубы оригинала стоят в тени стены, а наши ящики — местами в пятнах солнца, поэтому прямое сравнение граней путает свет с цветом. Контроль показывает, как выглядел бы цвет оригинала на наших гранях в том же свете.
+**Controlling** — our mix of heaps with an even albedo equal to the average texel of the original (`#443D2B`). The cubes of the original stand in the shadow of the wall, and our boxes are in places in sunspots, so a direct comparison of the faces confuses light with color. The control shows what the color of the original would look like on our faces in the same light.
 
-![Куча: оригинал; набор с main; контроль; новые атласы](game-retune.jpg)
+![Pile: original; set main; control; new-atlases](game-retune.jpg)
 
-Медианы граней кучи, линейный RGB кадра: яркость, G/R, B/R. Прямоугольники на гранях кадра 800×600, у трёх наших корней одни и те же.
+Median faces of the heap, linear RGB of the frame: brightness, G/R, B/R. The rectangles on the edges of the 800×600 frame, our three roots are the same.
 
-| Грань | Набор с main | Контроль | Теперь | Теперь / контроль |
+| Fringe | Set with main | Controlling | Now | Now/control/ |
 |---|---|---|---|---:|
-| верх, передний (тень) | 0,0559 0,77 0,39 | 0,0341 0,78 0,46 | 0,0329 0,75 0,36 | 0,96 |
-| верх, левый (тень) | 0,0446 0,63 0,33 | 0,0442 0,65 0,34 | 0,0414 0,64 0,34 | 0,94 |
-| верх, наклонный (солнце) | 0,1160 0,75 0,37 | 0,0650 0,77 0,42 | 0,0676 0,71 0,30 | 1,04 |
-| верх, малый (солнце) | 0,1016 0,73 0,37 | 0,0577 0,78 0,42 | 0,0586 0,72 0,32 | 1,02 |
-| бок, передний | 0,0593 0,77 0,36 | 0,0378 0,79 0,43 | 0,0356 0,74 0,34 | 0,94 |
-| бок, левый | 0,0540 0,79 0,43 | 0,0303 0,80 0,50 | 0,0309 0,72 0,37 | 1,02 |
-| бок, правый верхний | 0,0850 0,75 0,36 | 0,0450 0,78 0,43 | 0,0498 0,74 0,33 | 1,11 |
-| бок, правый нижний | 0,0608 0,78 0,37 | 0,0362 0,81 0,46 | 0,0369 0,74 0,35 | 1,02 |
+| top, front (shadow) | 0,0559 0,77 0,39 | 0,0341 0,78 0,46 | 0,0329 0,75 0,36 | 0,96 |
+| top, left (shadow) | 0,0446 0,63 0,33 | 0,0442 0,65 0,34 | 0,0414 0,64 0,34 | 0,94 |
+| top, sloping (sun) | 0,1160 0,75 0,37 | 0,0650 0,77 0,42 | 0,0676 0,71 0,30 | 1,04 |
+| top, small (sun) | 0,1016 0,73 0,37 | 0,0577 0,78 0,42 | 0,0586 0,72 0,32 | 1,02 |
+| sideways | 0,0593 0,77 0,36 | 0,0378 0,79 0,43 | 0,0356 0,74 0,34 | 0,94 |
+| sideways | 0,0540 0,79 0,43 | 0,0303 0,80 0,50 | 0,0309 0,72 0,37 | 1,02 |
+| side, top right | 0,0850 0,75 0,36 | 0,0450 0,78 0,43 | 0,0498 0,74 0,33 | 1,11 |
+| side, lower right | 0,0608 0,78 0,37 | 0,0362 0,81 0,46 | 0,0369 0,74 0,35 | 1,02 |
 
-Грани оригинала другие, поэтому только диапазоны по пяти верхним и трём боковым граням: верхние 0,040–0,049, боковые 0,028–0,037, G/R 0,70–0,77, B/R 0,28–0,36.
-- **Яркость.** Набор с `main` был светлее контроля в 1,6–1,9 раза, кроме одной грани в глубокой тени. Теперь он в 0,94–1,11 раза от контроля. Затенённые грани стоят в диапазоне оригинала: верх 0,033–0,041, бока 0,031–0,037. Грани на солнце светлее граней оригинала, как и у контроля: это свет, а не атлас.
-- **Цвет.** G/R 0,71–0,75 и B/R 0,30–0,37 — как у оригинала. На `main` было 0,73–0,79 и 0,36–0,43, у контроля 0,77–0,81 и 0,42–0,50. Тень у левой стены зеленит обе версии одинаково (G/R 0,64).
+The edges of the original are different, so only the ranges on the top five and three side faces: upper 0,040–0,049, lateral 0,028–0,037, G/R 0,70–0,77, B/R 0,28–0,36.
+- **Brightness.** The `main` set was lighter than the 1,6–1,9 control by a factor of one face in deep shadow. Now he's 0,94–1,11 times out of control. Shadowed faces are in the range of the original: top 0,033–0,041, side 0,031–0,037. The sun's edges are lighter than the original, as is the control: it's light, not atlas.
+- **Colour.** G/R 0,71–0,75  B/R 0,30–0,37 – as in the original.  `main` had 0,73–0,79 and 0,36–0,43, and 0,77–0,81 was controlled 0,42–0,50. The shadow on the left wall is green in both versions (G/R 0,64).
 
-**Одиночный ящик** стоит в тёмном углу порта, кадр `nw_harbour_crate_01_2`. Грани там около 10 из 255 в sRGB, поэтому цвет по ним не измерить, только яркость. На листе кадры осветлены втрое.
+**Single box** it's in the dark corner of the port, shot `nw_harbour_crate_01_2`. The edges are around 10 from 255 to sRGB, so you can't measure the color on them, only the brightness. On the sheet, the footage is lightened three times.
 
-![Одиночный ящик: оригинал, набор с main, новые атласы (×3 яркости)](crate-retune.jpg)
+![Single box: original, set with main, new atlases (×3 brightness)](crate-retune.jpg)
 
-| Грань | Оригинал | Набор с main | Контроль | Теперь |
+| Fringe | Original | Set with main | Controlling | Now |
 |---|---:|---:|---:|---:|
-| верх | 0,0047 | 0,0064 | 0,0051 | 0,0051 |
-| бок, левый | 0,0037 | 0,0052 | 0,0041 | 0,0041 |
-| бок, правый | 0,0041 | 0,0048 | 0,0040 | 0,0041 |
+| top | 0,0047 | 0,0064 | 0,0051 | 0,0051 |
+| sideways | 0,0037 | 0,0052 | 0,0041 | 0,0041 |
+| sideways | 0,0041 | 0,0048 | 0,0040 | 0,0041 |
 
-Набор с `main` был светлее оригинала в 1,2–1,4 раза, теперь — в 1,0–1,1, вровень с контролем. Первый кадр ящика (`nw_harbour_crate_01`) на этом стенде чёрный и у оригинала: камера стоит в стене.
+The `main` set was lighter than the original 1,2–1,4 times, now in 1,0–1,1, level with control. The first frame of the box (`nw_harbour_crate_01`) on this test bench is black and the original: the camera is in the wall.
 
-### Что осталось
+### Remaining work
 
-- У оригинала грязь и мох нарисованы пятнами по всем граням. Наши ящики того же тона, но чище. Это замысел, а не цвет атласа.
-- Короб занимает в атласе почти столько же места, сколько доски (324 тыс. текселей против 655 тыс. у кучи): развёртка даёт всем граням одну плотность. Короб видно только в щелях, его острова можно уменьшить и отдать место доскам.
+- The original mud and moss are painted with spots on all sides. Our boxes are the same tone, but cleaner. It's a design, not a color of the atlas.
+- The box occupies almost the same space in the atlas as the board (324 thousand Texels vs. 655 thousand for the heap): the sweep gives all faces one density. The box is visible only in the crevices, its islands can be reduced and give place to the boards.
 
-### Как повторить
+### How to reproduce
 
-Плитки — `market_tiles.py --spec blender/crate-tiles.json` (добавлена копия для `own_prop_wood_inner`). Сборка и запекание обоих ящиков — `crate.py`, `crate_pile.py` и `bake_atlas.py` с их `*-atlas.json`, как выше. Здесь они шли на Ryzen одной заявкой `gq batch` (6 потоков, 4 ГиБ, около 10 минут). Затем `pack_prop.py`, `market_pack.py` и стенд:
+Tile - `market_tiles.py --spec blender/crate-tiles.json` (a copy added for the `own_prop_wood_inner`). Build and baking both boxes – `crate.py`, `crate_pile.py` and `bake_atlas.py` with their `*-atlas.json` as above. Here they went to Ryzen with one `gq batch` (6 streams, 4 GiB, about 10 minutes). Then `pack_prop.py`, `market_pack.py` and test bench:
 `BENCH_HOST=ryzen WORLD=NEWWORLD.ZEN OPENGOTHIC_CONTENT=<корень> scripts/bench.sh own-mesh-market <out>`.
-Для контроля альбедо атласа заменяется ровным цветом `#443D2B` до `pack_prop.py`.
+To control the albedo, the atlas is replaced by a smooth color `#443D2B` before `pack_prop.py`.

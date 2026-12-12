@@ -1,85 +1,85 @@
-# Трек головы и действия P30 для восьми Mac-дуэлей
+# Head Track and P30 Actions for Eight Mac Duels
 
-Для seed 100000–100007 созданы `actions.json` рядом с уже снятыми роликами:
+ seed 100000–100007 created `actions.json` next to the already filmed videos:
 `~/.local/share/gothic-ai/explain/combat-ai/footage/p30-<seed>/actions.json`.
-В каждом файле — 30 fps, размер 1920×1080, голова бандита и HP на каждом кадре,
-а также команды P30 в момент `started`. Имена действий взяты из
-`body-service/src/gothic_body/schema.py`. Всего 3163 кадра и 138 действий.
+Each file contains 30 fps, 1920×1080 size, bandit head and HP on each frame,
+and the P30 commands at the moment `started`. Action names are taken from
+`body-service/src/gothic_body/schema.py`. Total 3163 frame and 138 actions.
 
-## Покадровая сверка
+## Time-by-time reconciliation
 
-Linux-повторы сняты на dev-ubuntu через Xvfb + lavapipe. На Ryzen нет Xvfb,
-а окно в очереди занято ожидающими заданиями; использован разрешённый запасной путь.
-Игра на Mac не запускалась. Исходные `duel.mp4` и `duel.wav` не перезаписывались.
+Linux-repeats are filmed on dev-ubuntu through Xvfb + lavapipe. No Ryzen  Xvfb,
+a the window in the queue is occupied by waiting tasks; used the permitted backup route.
+The game on Mac did not start.  `duel.mp4` and `duel.wav` were not overwritten.
 
-Движок собран из `e6d463ca15555c48fa751ebce044f26ac9a03b34` — текущего `main`
-на начало работы. SHA-256 save совпал с Mac. В сценах сохранены исходные команды,
-`cam two arena 320 110 1` и хвост 3000 мс; изменён абсолютный путь `bodyreplay`
-и добавлена строка `track BDT_1003_BANDIT_M head`. Рендер 1920×1080,
-`OPENGOTHIC_PHYSICS_THREADS=0`, изолированные animation/script RNG.
+The engine is assembled from `e6d463ca15555c48fa751ebce044f26ac9a03b34` - current `main`
+start-up. SHA-256 save coincident Mac. In the scenes, the original commands are retained,
+`cam two arena 320 110 1` and tail 3000 ms; changed the absolute path `bodyreplay`
+and a line added `track BDT_1003_BANDIT_M head`. Rendering 1920×1080,
+`OPENGOTHIC_PHYSICS_THREADS=0`, isolated animation/script RNG.
 
-| seed | Кадров Mac / Linux | Максимум расхождения игрового времени кадра | Действий в записи / actions.json |
+| seed | Staffing Mac / Linux | Maximum discrepancy of the playing time frame | Actions on the record / actions.json |
 |---|---:|---:|---:|
-| 100000 | 473 / 473 | 0 мс | 22 / 22 |
-| 100001 | 392 / 392 | 0 мс | 16 / 16 |
-| 100002 | 392 / 392 | 0 мс | 17 / 17 |
-| 100003 | 396 / 396 | 0 мс | 19 / 19 |
-| 100004 | 386 / 386 | 0 мс | 17 / 17 |
-| 100005 | 466 / 466 | 0 мс | 20 / 20 |
-| 100006 | 308 / 308 | 0 мс | 13 / 13 |
-| 100007 | 350 / 350 | 0 мс | 14 / 14 |
-| **Всего** | **3163 / 3163** | **0 мс** | **138 / 138** |
+| 100000 | 473 / 473 | 0 ms | 22 / 22 |
+| 100001 | 392 / 392 | 0 ms | 16 / 16 |
+| 100002 | 392 / 392 | 0 ms | 17 / 17 |
+| 100003 | 396 / 396 | 0 ms | 19 / 19 |
+| 100004 | 386 / 386 | 0 ms | 17 / 17 |
+| 100005 | 466 / 466 | 0 ms | 20 / 20 |
+| 100006 | 308 / 308 | 0 ms | 13 / 13 |
+| 100007 | 350 / 350 | 0 ms | 14 / 14 |
+| **Totally** | **3163 / 3163** | **0 ms** | **138 / 138** |
 
-Для каждого seed число кадров подтверждено `metrics.csv`, `rec_stop` и `ffprobe`
-обоих MP4. Игровое время кадра вычисляется из `body_arena_setup.arena.game_ms`,
-начала `rec` и смещения кадра в `metrics.csv`: начало у всех дублей — 16294 мс.
-Для кадров 1…N−1 оно дополнительно совпадает с `body_combat.physics_step.t_game`
-при том же `frame`; кадр 0 подтверждён снимком сброса арены. Проверены все 3155
-таких кадров на каждой платформе и восемь начальных кадров. Поле `t` самого
-события боя не используется: событие возникает до продвижения часов стенда.
-Время вручную не сдвигалось. Все восемь повторов совпали с первой попытки.
+For each seed, the number of frames is confirmed by `metrics.csv`, `rec_stop` and `ffprobe`
+both MP4. The playing time of the frame is calculated from `body_arena_setup.arena.game_ms`,
+ `rec` and frame displacement in `metrics.csv`: the beginning of all takes - 16294 ms.
+For personnel 1…N−1 it is further congruent with `body_combat.physics_step.t_game`
+likewise `frame`;  0 frame confirmed by arena reset shot. Checked all 3155
+this is the case on each platform and eight initial frames.  `t` field itself
+battle events not used: event occurs before the test bench clock advances.
+Time didn't manually shift. All eight repetitions coincided with the first attempt.
 
-`actions` сопоставлены с принятыми командами первичного актёра в исходных
-`recordings/`: совпали все 138 `command_id`, действий и их порядок. Для каждого
-действия его кадр и `t` совпали с `started.t_game_ms` Mac-повтора. Все 3163 строки
-HP совпали с последним наблюдением первичного актёра не позднее соответствующего
-кадра Mac. Голова находится в кадре на всех 3163 кадрах; пропущенные и выходящие
-за границу кадра координаты экспортируются как `null` (проверено синтетически).
-Все повторы завершились с `replay_end`: accepted 138, rejected 0,
+`actions` compared with the initial commands of the primary actor
+`recordings/`: matched 138 `command_id`actions and their order. For everyone
+the actions of his frame and `t` coincided with `started.t_game_ms` Mac replay. All 3163 lines
+HP coincided with the last observation of the primary actor no later than the corresponding
+frame Mac. The head is in the frame on all 3163 frames; missed and out
+outside frame coordinates exported as `null` (synthetically verified).
+All reruns ended with `replay_end`: accepted 138, rejected 0,
 observation_mismatches 0.
 
-Журналы Linux сохранены локально в
+ Linux journals are stored locally in the
 `~/.local/share/gothic-ai/explain/combat-ai/data/replay-track/film/p30-<seed>/`.
-Рабочие папки `~/gothic-ai/replay-track/` на dev-ubuntu и
-`~/gothic-ai/replay-mac/` на Ryzen удалены после копирования результатов.
+ `~/gothic-ai/replay-track/` work folders on dev-ubuntu and
+`~/gothic-ai/replay-mac/`  Ryzen deleted after copying results.
 
-## Точка на кадрах исходных Mac-роликов
+## Point on the frames of the original Mac-rollers
 
-JPG получены из отмеченных кадров **Mac `duel.mp4`**, уменьшены до 960×540 и сжаты примерно с качеством 80. Координаты в таблице относятся к исходному кадру 1920×1080.
-Красная точка 5×5 с белой рамкой 11×11 нанесена `ffmpeg drawbox` по координатам
-Linux-трека до уменьшения. Все шесть исходных изображений просмотрены: точка находится на голове
-P30-бандита. Номера кадров начинаются с нуля. Жёлтый маркер над NPC уже есть
-в исходном ролике; проверяемая точка — красная, в белой рамке.
+JPG obtained from marked frames **Mac `duel.mp4`**, reduced to 960×540 and compressed with approximately quality 80. The coordinates in the table refer to the original frame 1920×1080.
+Red dot 5×5 with white frame 11×11 is plotted by `ffmpeg drawbox` coordinates
+Linux-track down. All six source images are viewed: the dot is on the head
+P30-bandit. Staff numbers start from scratch. The yellow marker above NPC is already there
+base-roll; check point - red, in a white frame.
 
-| Сцена | Кадр | Время ролика | Координаты головы x, y | JPG |
+| Scene | Frame | Time for roller | Head coordinates x, y | JPG |
 |---|---:|---:|---:|---|
-| Открытая арена, 100000 | 45 | 1,5 с | 1150,9; 478,6 | [кадр 45](images/p30-100000-frame-0045.jpg) |
-| Открытая арена, 100000 | 180 | 6 с | 1099,4; 481,3 | [кадр 180](images/p30-100000-frame-0180.jpg) |
-| Открытая арена, 100000 | 300 | 10 с | 1127,1; 467,5 | [кадр 300](images/p30-100000-frame-0300.jpg) |
-| У стены, 100004 | 45 | 1,5 с | 1139,6; 494,7 | [кадр 45](images/p30-100004-frame-0045.jpg) |
-| У стены, 100004 | 120 | 4 с | 1259,4; 507,3 | [кадр 120](images/p30-100004-frame-0120.jpg) |
-| У стены, 100004 | 210 | 7 с | 1143,3; 504,0 | [кадр 210](images/p30-100004-frame-0210.jpg) |
+| Open arena, 100000 | 45 | 1,5 s | 1150,9; 478,6 | [frame 45](images/p30-100000-frame-0045.jpg) |
+| Open arena, 100000 | 180 | 6 s | 1099,4; 481,3 | [frame 180](images/p30-100000-frame-0180.jpg) |
+| Open arena, 100000 | 300 | 10 s | 1127,1; 467,5 | [frame 300](images/p30-100000-frame-0300.jpg) |
+| The wall, 100004 | 45 | 1,5 s | 1139,6; 494,7 | [frame 45](images/p30-100004-frame-0045.jpg) |
+| The wall, 100004 | 120 | 4 s | 1259,4; 507,3 | [frame 120](images/p30-100004-frame-0120.jpg) |
+| The wall, 100004 | 210 | 7 s | 1143,3; 504,0 | [frame 210](images/p30-100004-frame-0210.jpg) |
 
-Например, для первого JPG:
+For example, for the first JPG:
 
 ```sh
 ffmpeg -i duel.mp4 -vf 'select=eq(n\,45),drawbox=x=1145.9:y=473.6:w=11:h=11:color=white:t=1,drawbox=x=1148.9:y=476.6:w=5:h=5:color=red:t=fill,scale=960:540:flags=lanczos' -frames:v 1 -q:v 4 -pix_fmt yuvj420p frame-0045.jpg
 ```
 
-## Команды и тесты
+## Teams and tests
 
-`prepare --track-head` берёт script symbol первичного актёра из `reset_ready`
-и добавляет трек перед `rec`. `labels` читает журналы без запуска игры:
+`prepare --track-head` takes the script symbol of the primary actor from the `reset_ready`
+and then add a track before `rec`. `labels` read magazines without starting a game:
 
 ```sh
 python3 scripts/body_replay_film.py prepare NAME=EPISODE_DIR --output FILM_DIR --track-head
@@ -88,9 +88,9 @@ cd body-service
 uv run pytest -q ../scripts/tests/test_body_replay_film.py ../scripts/tests/test_body_schedule_equivalence.py
 ```
 
-Результат: **22 passed in 1.10s**, exit 0. Тесты проверяют опцию трека,
-кадровые часы, HP, фильтрацию первичного актёра, задержку между `accepted` и
-`started`, имена действий, `null` вне кадра, путь вывода и отказ при неполных
-или противоречивых журналах. Сборка Linux и все восемь рендеров — exit 0.
+Result: **22 passed in 1.10s**, exit 0. Tests check track option,
+clockwork, HP, primary actor filtering, delay between `accepted` and
+`started`, action names, `null` out of frame, output path and failure in incomplete
+or controversial journals.  Linux build and all eight renders — exit 0.
 
-Размеры JPG (байт): `100000/0045` — 104941; `100000/0180` — 106551; `100000/0300` — 100417; `100004/0045` — 106280; `100004/0120` — 106995; `100004/0210` — 104807. Всего 629991 байт; каждый файл меньше 150000 байт.
+Dimensions of JPG (byte): `100000/0045` — 104941; `100000/0180` — 106551; `100000/0300` — 100417; `100004/0045` — 106280; `100004/0120` — 106995; `100004/0210` — 104807. Total 629991 byte; each file is less than a 150000 byte.

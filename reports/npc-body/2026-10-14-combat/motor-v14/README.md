@@ -1,48 +1,48 @@
-# Motor v14: native-проверки и незакрытое покрытие очереди
+# Motor v14: native-checks and unsecured queue coverage
 
 Runner SHA-256:
 `ac2dfe85bc7dd255f08e3eff5502594f854241ee04985f698569f527d2652263`.
 
-Результаты получены на dev-ubuntu без моделей. Они подтверждают native-механику
-и транспорт, но не дают GRU/MLP боевого зачёта и не закрывают этап 8.
+Results obtained from dev-ubuntu without models. They confirm the native mechanics
+transport, but do not give GRU/MLP combat standings and do not close the stage 8.
 
-Успешные проверки:
+Successful inspections:
 
-- [Native parity, профиль full](native-parity/headless-parity.json): seeds
-  17/29/43, расхождений в упорядоченных событиях, физике и анимациях нет.
-- [Realtime](realtime-probe/summary.json): четыре настоящих NPC и отдельных
-  потока анимации, около 29,97 шага/с, watchdog/терминальные границы,
-  отсутствие catch-up после подготовки и 12 вариантов размещения у стены.
-- [Visibility boundary](visibility-boundary-probe/summary.json): воспроизведены
-  64 команды; совпали 1801 строка физики/поз до 7567 мс. Сохранены настоящий
-  удар на 70 HP и stumble на 360 мс; при потере видимости решения запрещены,
-  раннего release нет. Видимость восстановилась на 7633 мс, владельцы четырёх
-  персонажей сохранены. Это воспроизведение границы, а не новый модельный бой.
-- [Compact reply](compact-reply-probe/probe.json): 10/10 проверок полного RNG
-  при подготовке, допустимого сокращения активных ответов, неизменности
-  числового состояния и полных терминальных данных.
-- [Боевой API](faults/body-api.json): 37/37 сценариев,
+- [Native parity, profile full](native-parity/headless-parity.json): seeds
+  17/29/43, there are no discrepancies in ordered events, physics and animations.
+- [Realtime](realtime-probe/summary.json): four-way NPC individual
+  animation stream, about 29,97 step/s, watchdog/terminal boundaries,
+  lack of catch-up after preparation and 12 options for wall accommodation.
+- [Visibility boundary](visibility-boundary-probe/summary.json): reproduced
+  64 team;  1801 physics/poses line to 7567 ms. The present is preserved
+   70 HP and stumble impact on 360 ms; in case of loss of visibility, decisions are prohibited,
+  early release is not. Visibility restored at 7633 ms, owners of four
+  characters saved. It's a reproduction of the border, not a new model fight.
+- [Compact reply](compact-reply-probe/probe.json): 10/10 check-up RNG
+  in preparation, allowable reduction of active responses, immutability
+  numerical state and complete terminal data.
+- [Combat API](faults/body-api.json): 37/37 scenario,
   `status=complete`, `full_stage4_evidence=true`, `issues=[]`.
-- [Resolver](resolver-tests.json): 12 наборов, 2534 утверждения.
+- [Resolver](resolver-tests.json): 12 sets, 2534 approvals.
 
-**Покрытие приоритетной очереди не пройдено.**
-[Исходная pending-input проба](pending-input-probe-failed/summary.json)
-собрала 1508 диагностических строк: 61 BEGIN, 61 END и 1386 READ. Реальных
-приоритетных принятий записи перед due tick — **0**. Проверка завершилась
-ошибкой покрытия; `source_collection_status=collected` означает сбор исходных
-данных, а не успешный аудит. Этот результат сохраняется как `status=failed`.
-Нарушение native-порядка или ограничения admission этим запуском не доказано.
-[Четыре проверки reader-а](tests/pending-input-tests.xml) прошли, но не заменяют
-реальный случай принятия команды перед тиком.
+**Priority queue coverage not passed.**
+[Source pending-input sample](pending-input-probe-failed/summary.json)
+collect 1508 diagnostic lines 61 BEGIN, 61 END and 1386 READ. Real
+priority Recordings Before due tick — **0**. The audit is over
+fault-fission; `source_collection_status=collected` means collecting the original
+data, not a successful audit. This result is maintained as `status=failed`.
+Violation of native order or admission restriction by this run is not proven.
+[Four reader tests](tests/pending-input-tests.xml) passed, but not replaced
+real case of taking command before tick.
 
-[Независимая сводка](native-summary.json) повторно выводит API37, visibility8
-и compact10 точными замороженными reader-модулями. Результаты совпадают с
-сохранёнными отчётами; JSON-ключи API сравниваются после обычной сериализации.
-Исходные данные не переписывались, новые симуляции, тесты и модели при этом
-чтении не запускались.
+[Independent summary](native-summary.json) re-excrete API37, visibility8
+ compact10 with precision frozen reader modules. The results are consistent with
+preserved; JSON- API keys are compared after normal serialization.
+The original data was not rewritten, new simulations, tests and models were not rewritten
+no reading.
 
-Полные отчёты и журналы остаются в
-`/home/kaifat/gothic-ai/body/data/stage8-motor-v14/` на dev-ubuntu.
-Большие realtime/visibility/pending отчёты представлены здесь компактными
-извлечениями с путём, размером и SHA-256 оригинала; manifest-файлы сохранены
-рядом. Веса, бинарники и большие журналы не копировались.
+Full reports and journals remain in
+`/home/kaifat/gothic-ai/body/data/stage8-motor-v14/` on dev-ubuntu.
+Large realtime/visibility/pending reports are presented here in compact formats
+extracts with the path, size and SHA-256 of the original; manifest-files saved
+near. Weights, binaries and big magazines were not copied.

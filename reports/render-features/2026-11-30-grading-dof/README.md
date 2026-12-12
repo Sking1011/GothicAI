@@ -1,116 +1,116 @@
-# Пункт 3 плана графики: цветовой грейдинг и глубина резкости (DoF) в диалогах
+# Item 3 graphics plan: color grade and depth of field (DoF) in dialogues
 
-2026-11-30. Завершение пункта 3 группы А [`docs/graphics-plan.md`](../../../docs/graphics-plan.md#порядок-по-отдаче) после принятия тонмаппера **AgX Balanced** (PR #1896).
-
----
-
-## Часть 3а — Цветовой грейдинг (Color Grading поверх AgX)
-
-### 1. Эталон и числа
-В современных играх (UE5 `PostProcessVolume` Color Grading, The Witcher 3 Next-Gen, RDR2, DaVinci Resolve ASC-CDL) грейдинг не перекрашивает мир «цветным фильтром», а даёт деликатное разделение настроений суток и интерьеров (`4–10 %` цветового сдвига):
-- **До тонмаппера (в линейном scene-referred пространстве, до AgX):**
-  - **White Balance / Gain** (`gradeBalance.rgb`): нейтральный в полдень `(1.0, 1.0, 1.0)`, лёгкое янтарное тепло в золотой час рассвета/заката (`sunDir.y ∈ [-0.04, 0.25]`), тёплое уютное смещение в факельных интерьерах (`fogSkyVis → 0`), чистая прохладная нота в ясную лунную ночь (`sunDir.y < -0.04, fogSkyVis → 1`).
-  - **Split-tone Shadows / Highlights** (`gradeShadows.rgb`, `gradeHighlights.rgb`, весовая кривая по линейной яркости `luma`):
-    - глубокие тени днём получают лёгкий сланцево-холодный отлив вместо «грязно-серого»;
-    - света в золотой час и интерьерах получают мягкий тёплый оттенок без клиппинга (AgX мягко сжимает пики в белый).
-  - **Vibrance (`gradeBalance.a`):** избирательное усиление насыщенности слабонасыщенных цветов (`satFactor = 1 + vibrance * (1 - sat)`), почти не трогающее уже яркий огонь, красное сукно и кожу.
-- **После тонмаппера (в display-referred `[0, 1]`):**
-  - **Оптическая виньетка (`gradeHighlights.a`):** плавное падение яркости по углам кадра (`1 - strength * smoothstep(...)`), `~0.10–0.14` в обычной игре и `~0.20` в диалогах для фокуса на собеседнике.
-
-### 2. Как решают другие и главные ловушки
-- **Почему аналитика в `gameTonemap`, а не статичный 3D LUT-файл:** у нас живые сутки (`dayHour`, `sunDir.y`) и плавный вход в интерьеры (`fogSkyVis`). В UE5 динамические параметры смешиваются на CPU (или запекаются в LUT каждый кадр). Аналитический грейдинг прямо в `gameTonemap()` стоит **≈ 0,00 мс** (~15 ALU в уже идущем проходе), 0 лишних текстур и 0 новых проходов.
-- **Ловушка 1 — пережаривание поверх физики неба и AgX:** небо Хиллари, `sunColor` и AgX Balanced (`1.75 / 1.22 / 1.25`) уже дают сильную палитру. Агрессивный грейдинг превратит белые стены в жёлтые, а ночь — в кислотно-синюю. Значит, сдвиги держим в пределах `3–9 %` и делаем 3 профиля для очного A/B-выбора пользователя (`off`, `natural`, `gothic`, `vivid`).
-- **Ловушка 2 — провал теней ночью:** AgX Balanced специально настроен на `power = 1.22`, чтобы ночные углы читались. Грейдинг ночью не должен опускать чёрную точку (`lift ≥ 0`, без crush black).
-- **Ловушка 3 — расхождение на краях CMAA2:** `cmaa2/deferred_color_apply_2x2.frag` не биндит `UboScene`, но получает `VideoSettings` через push constants (`108 ≤ 128` байт даже в `tonemappingTaa` с `BLOOM + RCAS`). Передача `invScreenRes` в `VideoSettings` гарантирует 100 % совпадение виньетки и цвета на всех 5 вариантах тонмаппинга и CMAA2.
-- **Ловушка 4 — двойная перекраска под водой:** при `underWater != 0` грейдинг мягко уводится в нейтраль (`drawUnderwater` уже окрашивает подводный кадр).
-
-### 3. Что есть в нашем движке
-- `OpenGothic/shader/lighting/tonemapping.glsl` + CPU-зеркало `OpenGothic/common/graphics/tonemapping.h` (`VideoSettings` = 32 байта; запас до 128 байт — 84 байта с учётом `bloomStrength, bloomLevels, sharpness`).
-- `SceneDesc` уже содержит `sunDir.y`, `dayHour`, `isNight`, `fogSkyVis` (гладко отфильтрован на CPU), `underWater`.
-- `Renderer::tonemapSettings()` в `renderer_post.cpp` — единственная точка сборки `VideoSettings` для всех путей (`tonemapping`, `tonemappingUpscale`, `tonemappingBloom`, `tonemappingTaa`, `cmaa2`).
+2026-11-30. Completion of 3 of group A [`docs/graphics-plan.md`](../../../docs/graphics-plan.md#procedure-for-impact) after taking the tonmapper **AgX Balanced** (PR #1896).
 
 ---
 
-## Часть 3б — Глубина резкости (DoF) в диалогах
+## Part part 3a - Color grade (Color Grading top-up AgX)
 
-### 1. Эталон и числа (UE5 Diaphragm DoF / Witcher 3 / BG3 / Jimenez SIGGRAPH 2014)
-- **Оптика (тонкая линза в см — единицах OpenGothic):**
+### 1. Standard and numbers
+In modern games (UE5 `PostProcessVolume` Color Grading, The Witcher 3 Next-Gen, RDR2, DaVinci Resolve ASC-CDL) Grading does not repaint the world with a "color filter" a gives a delicate separation of moods of the day and interiors (`4–10 %` color shift):
+- **Tonmapper (in linear scene-referred space, up to the AgX):**
+  - **White Balance / Gain** (`gradeBalance.rgb`): neutral at noon `(1.0, 1.0, 1.0)`, light amber heat at golden dawn/sunset hour (`sunDir.y ∈ [-0.04, 0.25]`), warm cozy shift in torch interiors (`fogSkyVis → 0`), clean cool note on clear lunar night (`sunDir.y < -0.04, fogSkyVis → 1`).
+  - **Split-tone Shadows / Highlights** (`gradeShadows.rgb`, `gradeHighlights.rgb`, linear-brightness `luma`):
+    - deep shadows during the day receive a light shale-cold tide instead "of dirty-gray";
+    - light in the golden hour and interiors get a soft warm hue without clipping (AgX softly compresses peaks into white).
+  - **Vibrance (`gradeBalance.a`):** selective increase in saturation of poorly saturated flowers (`satFactor = 1 + vibrance * (1 - sat)`), almost not touching already bright fire, red cloth and skin.
+- **After the tonmapper (in display-referred `[0, 1]`):**
+  - **Optical vignette (`gradeHighlights.a`):** smooth drop in brightness at the angles of the frame (`1 - strength * smoothstep(...)`), `~0.10–0.14` in a normal game and `~0.20` in dialogues for focus on the interlocutor.
+
+### 2. How to solve other and major traps
+- **Why Analytics in `gameTonemap` and Not a Static 3D LUT File:** we have live day (`dayHour`, `sunDir.y`) and smooth entrance to the interiors (`fogSkyVis`). In UE5, dynamic parameters are mixed into CPU (or baked into LUT each frame). Analytical grade right in `gameTonemap()` is **≈ 0,00 ms** (~15 ALU in the already-going pass) 0 Extra Textures and 0 New Passes.
+- **The 1 trap is overcooking over the physics of the sky and AgX:** hillary's sky, `sunColor` and AgX Balanced (`1.75 / 1.22 / 1.25`) already give a strong palette. Aggressive grading will turn white walls yellow, and night – acid blue. So, we keep the shifts within `3–9 %` and make a 3 profile for the full-time A/B user selection (`off`, `natural`, `gothic`, `vivid`).
+- **The 2 Trap: Failure of Shadows at Night:** AgX Balanced it is specifically configured to `power = 1.22` to make night corners readable. Grading at night should not drop the black dot (`lift ≥ 0`, without a black dot crush black).
+- **The 3 Trap – Disparity at the Edges CMAA2:** `cmaa2/deferred_color_apply_2x2.frag` no `UboScene`, but receives `VideoSettings` via push constants (`108 ≤ 128` byte `tonemappingTaa` with `BLOOM + RCAS`). Transferring `invScreenRes` to `VideoSettings` guarantees 100 % matching of vignette and color on all 5 tonmapping and scoring options CMAA2.
+- ** 4 Trap – Double Repainting Underwater:**  `underWater != 0` grade is gently neutralized (`drawUnderwater` already paints the underwater frame).
+
+### 3. What's in our engine
+- `OpenGothic/shader/lighting/tonemapping.glsl` + CPU- `OpenGothic/common/graphics/tonemapping.h` (`VideoSettings` = 32 byte; stock up to 128 bytes - 84 bytes, taking into account `bloomStrength, bloomLevels, sharpness`).
+- `SceneDesc` already contains `sunDir.y`, `dayHour`, `isNight`, `fogSkyVis` (smoothly filtered into the CPU), `underWater`.
+- `Renderer::tonemapSettings()`  `renderer_post.cpp` is the only `VideoSettings` assembly point for all paths (`tonemapping`, `tonemappingUpscale`, `tonemappingBloom`, `tonemappingTaa`, `cmaa2`).
+
+---
+
+## Part part 3b - Depth of field (DoF) in dialogues
+
+### 1. Standard and numbers (UE5 Diaphragm DoF / Witcher 3 / BG3 / Jimenez SIGGRAPH 2014)
+- **Optics (thin lens in cm - units OpenGothic):**
   $$\text{CoC}(z) = \text{cocScale} \cdot \frac{z - z_{\text{focus}}}{z}$$
-  - Положительный CoC — задний план (`z > z_focus`); отрицательный — передний план (`z < z_focus`).
-  - **Зона гарантированной резкости (Dead Zone):** `±35 см` вокруг `z_focus` (`CoC = 0`), чтобы лицо, нос, уши и плечи говорящего были 100 % резкими при любом ракурсе диалога.
-  - **Масштаб радиуса боке (инвариантен к разрешению, привязан к высоте экрана `H / 1080`):**
-    - Задний план (far): до `10–12 px` в 1080p (~`f/2.4`, 50 мм портретный объектив; стена в 4 м за собеседником мягко размыта, дальняя площадь/лес — кремовое боке).
-    - Передний план (near): мягкий предел `5–6 px`, чтобы ближнее плечо слушателя не превращалось в мутную кляксу на пол-экрана.
-  - **Плавность:** вход/выход `dofBlend` за ~`0,25 с` при старте и завершении диалога; на склейке `camera.markCut()` (смена говорящего) `focusDist` переключается мгновенно без «ездящего» фокуса.
+  - Positive CoC - background (`z > z_focus`); negative-foreground (`z < z_focus`).
+  - **Area of assured sharpness (Dead Zone):** `±35 см` around `z_focus` (`CoC = 0`) so that the face, nose, ears and shoulders of the speaker are 100 % sharp at any dialog angle.
+  - **Bokeh radius scale (invariant to resolution, tied to screen height `H / 1080`):**
+    - Background (far): up to `10–12 px` in 1080p (~`f/2.4`, 50 mm portrait lens; wall in 4 m behind the interlocutor is gently blurred, the far area / forest is cream bokeh).
+    - Foreground (near): soft limit `5–6 px` so that the listener's near shoulder doesn't turn into a muddy blob on the half screen.
+  - **Smoothness:** entrance `dofBlend` for ~`0,25 с` starting and ending the dialogue; glued `camera.markCut()` (speaker shift) `focusDist` it switches instantly without a "driving" focus.
 
-### 2. Как решают другие и главные ловушки
-1. **Ореол вокруг головы собеседника (Background Bleeding):**
-   - Наивное размытие в 1 проход затягивает резкое лицо в фон и фон в волосы.
-   - **Решение (Jimenez 2014 / UE5 Separate Near & Far Layers, half-res):**
-     - **Far-слой:** каждый сосед взвешивается по собственному `farCoC` (резкое лицо с `farCoC = 0` получает вес `0` и не пачкает фон), а при сборке на полном экране far-слой подмешивается только туда, где центральный пиксель имеет `fullFarCoC > 0` → бритвенный силуэт головы и волос.
-     - **Near-слой:** расширение (dilation) `nearCoC` позволяет ближнему плечу мягко наплывать полупрозрачным краем поверх резкого плана.
-2. **Порядок проходов (строго в линейном HDR, ПОСЛЕ TAA и ДО Bloom / Tonemapping):**
-   - В линейном HDR яркие факелы, окна и солнечные блики на заднем плане складываются в настоящие сияющие кружки боке (до сжатия AgX).
-   - После TAA (`taa.history[taa.cur^1]` / `temporal.output`) TAA не «перетирает» боке векторами движения и не оставляет шлейфов за головой.
-3. **RCAS-шарпенинг поверх боке:**
-   - `drawTonemappingTaa` сейчас делает `RCAS` с `sharpness = 0.75` по всему кадру. Поверх боке это даст тёмные кольца на ярких дисках.
-   - **Решение:** `dof_composite.frag` применяет `RCAS` только к резкому переднему плану (`sharpColor`), а `drawTonemappingTaa` обнуляет `sharpness = 0` при активном DoF. Лицо остаётся таким же резким, боке — 100 % гладким.
-4. **Цена в обычной игре:**
-   - Вне диалога (`dofBlend <= 0.001`) проходы DoF **не запускаются вообще** — `0,000 мс` GPU и 0 выделенных вложений до первого диалога.
-   - В диалоге (half-res 4 прохода + 1 full-res composite): ожидаемая цена **`~0,30–0,50 мс`** GPU на RTX 3080 в 1440p.
+### 2. How to solve other and major traps
+1. **A halo around the interlocutor's head (Background Bleeding):**
+   - Naive blur in 1 pass tightens sharp face into background and background in hair.
+   - **Solution (Jimenez 2014 / UE5 Separate Near & Far Layers, half-res):**
+     - **Far-layer:** each neighbor is weighed by his own `farCoC` (a sharp face with a `farCoC = 0` gets a `0` weight and doesn't soil the background) a when assembled on a full screen, the far layer is mixed only where the central pixel has a `fullFarCoC > 0` → razor silhouette of the head and hair.
+     - **Near-layer:** expansion (dilation) `nearCoC` allows the near shoulder to gently float with a translucent edge over a sharp plan.
+2. **Pass order (strictly in linear HDR, AFTER TAA and before Bloom / Tonemapping):**
+   - In linear HDR, bright torches, windows and sunshine highlights in the background fold into real shining bokeh mugs before (compression AgX).
+   - After TAA (`taa.history[taa.cur^1]` / `temporal.output`) TAA does "not rub the" bokeh with motion vectors and leaves no plumes behind the head.
+3. **RCAS-squirt:**
+   - `drawTonemappingTaa` now it does `RCAS` with `sharpness = 0.75` all over the frame. On top of the bok, this will give dark rings on bright discs.
+   - **Solution:** `dof_composite.frag` applies `RCAS` only to sharp foreground (`sharpColor`), and `drawTonemappingTaa` zeros out `sharpness = 0` when active DoF. The face remains sharp, bokeh - 100 % smooth.
+4. **Price in a regular game:**
+   - Outside of Dialogue (`dofBlend <= 0.001`) passes DoF **never launched** — `0,000 мс` GPU  0 of allocated investments prior to the first dialogue.
+   - In the dialog (half-res 4 pass + 1 full-res composite):  **`~0,30–0,50 мс`** GPU price expected for RTX 3080 in 1440p.
 
-### 3. Что есть в нашем движке и пробелы
-- **Камера диалога:** `MainWindow::solveCameraMode()` ставит `Camera::Dialog` ровно когда `dialogs.isActive()`; `DialogMenu::dialogCamera(camera)` знает `p0 = pl->cameraBone()`, `p1 = other->cameraBone()`, `curentIsPl`, `isMobsiDialog()` и вызывает `camera.markCut()` при смене говорящего!
-- **Пробел:** `Camera` сейчас не хранит позицию/дистанцию фокуса говорящего и не отдаёт `isDialog()` в `Renderer`. Добавить `setDialogFocus(Vec3)` / `isDialog()` / `dialogFocusDist()` в `Camera` — 15 строк, без нарушения слоёв (`platform`).
-- **Постпроцесс (`renderer.cpp` / `renderer_post.cpp`):**
-  - В пути TAA (`fused` и `taau`) готовый линейный HDR лежит в `taa.history[taa.cur^1]`, `zbuffer` содержит актуальную глубину кадра.
-  - Вставка `drawDof(cmd, wview)` между `drawTaa` и `drawBloom` (с записью в `dof.output`, из которого затем читают `drawBloom` и `drawTonemappingTaa`) не ломает ни TAA, ни TAAU, ни CMAA2, ни Metal.
-
----
-
-## План реализации и приёмки
-
-Два независимых шага (или два чистых этапа проверки с пользователем):
-
-1. **Шаг 3а — Цветовой грейдинг:**
-   - CPU-вычислитель `common/graphics/grading.h` + расширение `VideoSettings` (32 → 96 байт) + применение в `shader/lighting/tonemapping.glsl` (все 5 вариантов тонмаппинга + CMAA2).
-   - Настройки `[INTERNAL] grading=natural|gothic|vivid|off`, `OPENGOTHIC_GRADING`, команда стенда `grading <mode>`.
-   - Сравнение 4 профилей (`off` / `natural` / `gothic` / `vivid`) на 5 сценах (рынок 12:00, закат в гавани 19:00, ночь у факелов 22:00, интерьер избы ночью, лес/луг) на RTX 3080 1920×1080 → выбор профиля по умолчанию пользователем.
-
-2. **Шаг 3б — Глубина резкости (DoF) в диалогах:**
-   - `Camera::isDialog()` + `dialogFocusDist()` из `DialogMenu::dialogCamera` (фокус на лице активного говорящего, отключение для Mobsi и под водой, плавный `dofBlend` 0,25 с).
-   - 5 проходов (`dof_prefilter`, `dof_dilate`, `dof_bokeh` 37-tap spiral disk, `dof_fill` 3×3 tent, `dof_composite` с RCAS только в резкой зоне), ленивое выделение, `0,000 мс` вне диалога.
-   - Настройки `[INTERNAL] dof=dialog|off`, `OPENGOTHIC_DOF=dialog|off|on`, команда стенда `dof off|dialog|on [focusCm] [aperture]`.
-   - Визуальная приёмка на RTX 3080 1920×1080: реальный диалог днём на рынке (крупный план лица + размытый город и прохожие), диалог вечером/ночью у факелов (HDR боке-кружки на факелах и светящихся окнах!), диалог в интерьере; проверка силуэта волос/ушей при 1:1 и цены GPU в 1440p (`scripts/perf.sh`).
-   - Юнит-тесты в `gothic-taa-test` (`gradingMath`, `dofMath`) + `scripts/island.sh` на Ryzen.
+### 3. What is in our engine and gaps
+- **Dialogue chamber:** `MainWindow::solveCameraMode()` placing `Camera::Dialog` exactly when `dialogs.isActive()`; `DialogMenu::dialogCamera(camera)` knows `p0 = pl->cameraBone()`, `p1 = other->cameraBone()`, `curentIsPl`, `isMobsiDialog()` and calls `camera.markCut()` when changing speakers!
+- **Gap:** `Camera` does not currently store the speaker's position/focus distance and does not give `isDialog()` to the speaker `Renderer`. Add `setDialogFocus(Vec3)` / `isDialog()` / `dialogFocusDist()` to `Camera` — 15 strings, without breaking layers (`platform`).
+- **Post-process (`renderer.cpp` / `renderer_post.cpp`):**
+  - In the TAA (`fused` and `taau`), the finished linear HDR lies in `taa.history[taa.cur^1]`, `zbuffer` contains the actual depth of the frame.
+  - Inserting `drawDof(cmd, wview)` between `drawTaa` and `drawBloom` (with a `dof.output`, from which they read `drawBloom` and `drawTonemappingTaa`) does not break or TAAneither TAAUneither CMAA2neither Metal.
 
 ---
 
-## Итоги, замеры и приёмка (2026-11-30)
+## Implementation and acceptance plan
 
-### 1. Принятые умолчания
-По визуальному сравнению 24 выровненных 1920×1080 кадров (`grading-dof-shots.bench`, RTX 3080 Vulkan, RT + GI + AgX Balanced + TAA) и очному ревью пользователь принял:
-- **Цветовой грейдинг:** `[INTERNAL] grading=natural` по умолчанию (`gothic`, `vivid`, `off` доступны в INI, `OPENGOTHIC_GRADING` и команде стенда `grading`).
-- **Диалоговый DoF:** `[INTERNAL] dof=dialog` с силой **`1.0`** (`11 px` far-боке на 1080p, `±35 см` мёртвая зона резкости вокруг головы говорящего, 4-кольцевой 61-выборочный круговой диск + 3×3 tent fill + full-res composite с RCAS только в резкой зоне).
+Two independent (steps or two clean user checks):
 
-### 2. Ревью скриншотов и числовой аудит (1920×1080 raw PNG)
-- **Грейдинг (`natural` vs `off`):**
-  - `clip = 0.00%` на всех 16 кадрах (ноль выбитых каналов), чёрная точка не провалена (`crush` отличается на `0.0–0.6%`).
-  - **Ночь на улице (`market-night`):** чистый сдвиг к глубокому индиго `dRGB = (-2.7, +0.1, +3.2)` при тёплых факелах.
-  - **Ночной интерьер (`indoor-night`):** живой `scene.fogSkyVis → 0` в `tonemapping.frag` автоматически переключил кадр на тёплый баланс (`dRGB = (-0.4, -0.4, -0.1)`), без синего отлива в деревянной избе.
-  - **Виньетка:** мягкое падение углов `~2.5–3.5%` на `natural` (`~5%` на `gothic`, `~2%` на `vivid`).
-- **Диалоговый DoF (`1.0` vs `off`):**
-  - Резкость фона снижается до `0.21×` (рынок днём), `0.31×` (рынок ночью), `0.69×` (тесная изба), при этом медианная разница пикселей на лице героя — `0.67–1.00 / 255` (на уровне 8-битного дизера/TAA).
-  - На кропе 1:1 волосы, уши, глаза, борода и плечи героя 100 % резкие без тёмных/светлых ореолов и протекания фона; ближняя деревянная колонна в избе размывается мягко без клиппинга краёв; ночные фонари дают гладкие круглые HDR-диски боке без полигональных ступенек и без колец RCAS.
+1. **Step 3a - Color grade:**
+   - CPU- `common/graphics/grading.h` + `VideoSettings` (32 → 96 byte) + application in `shader/lighting/tonemapping.glsl` (all 5 variants of tonmapping + CMAA2).
+   -  `[INTERNAL] grading=natural|gothic|vivid|off`, `OPENGOTHIC_GRADING` settings, test bench command `grading <mode>`.
+   - Comparison of 4 profiles (`off` / `natural` / `gothic` / `vivid`) on 5 scenes (12:00 market, 19:00,  22:00 night at torches, hut interior at night, forest/meadow) on RTX 3080 1920×1080 → user default profile selection.
 
-### 3. Цена на RTX 3080 в 2560×1440 (`scripts/perf.sh market`, ABBA)
+2. **Step 3b - Depth of field (DoF) in dialogues:**
+   - `Camera::isDialog()` + `dialogFocusDist()` from `DialogMenu::dialogCamera` (focus on the face of the active speaker, shutdown for Mobsi and underwater, smooth `dofBlend` 0,25 s).
+   - 5 passages (`dof_prefilter`, `dof_dilate`, `dof_bokeh` 37-tap spiral disk, `dof_fill` 3×3 tent, `dof_composite` with RCAS in sharp zone only,)lazy selection, `0,000 мс` out of dialogue.
+   -  `[INTERNAL] dof=dialog|off`, `OPENGOTHIC_DOF=dialog|off|on` settings, test bench command `dof off|dialog|on [focusCm] [aperture]`.
+   - Visual acceptance on RTX 3080 1920×1080: real dialogue during the day on the market (close-up of the face + blurred city and passers-by), dialogue in the evening / night by the torches (HDR bokeh circles on torches and glowing windows!), dialogue in the interior; checking the silhouette of hair / ears at 1:1 and the price of GPU in 1440p (`scripts/perf.sh`).
+   - Unit tests in `gothic-taa-test` (`gradingMath`, `dofMath`) + `scripts/island.sh` on Ryzen.
 
-| Вариант | Round 1 GPU p50 | Round 2 GPU p50 | Среднее GPU p50 | FPS (R1 / R2) | Примечание |
+---
+
+## Results, measurements and acceptance (2026-11-30)
+
+### 1. Silences accepted
+By visual comparison 24 aligned 1920×1080 frames (`grading-dof-shots.bench`, RTX 3080 Vulkan, RT + GI + AgX Balanced + TAA) and the user received the full-time review:
+- **Color grade:** `[INTERNAL] grading=natural` default (`gothic`, `vivid`, `off` available in INI, `OPENGOTHIC_GRADING` and test bench command `grading`).
+- **Dialogue DoF:** `[INTERNAL] dof=dialog` forcefully **`1.0`** (`11 px` far-bok on 1080p, `±35 см` is a dead zone of field around the speaker's head 4-ring 61-selective circular disk + 3×3 tent fill + full-res composite with RCAS in sharp zone only).
+
+### 2. Screenshot Review and Numerical Audit (1920×1080 raw PNG)
+- **graiding (`natural` vs `off`):**
+  - `clip = 0.00%` on all 16 frames (zero channels knocked out), the black dot is not failed (`crush` differs from the other two `0.0–0.6%`).
+  - **Night outside (`market-night`):** net shift to deep indigo `dRGB = (-2.7, +0.1, +3.2)` with warm torches.
+  - **Night interior (`indoor-night`):** lively `scene.fogSkyVis → 0` in `tonemapping.frag` automatically switched the frame to a warm balance (`dRGB = (-0.4, -0.4, -0.1)`), without blue tide in the wooden hut.
+  - **Vignette:** corner-fall `~2.5–3.5%` on `natural` (`~5%` on `gothic`, `~2%` on `vivid`).
+- **Dialogue DoF (`1.0` vs `off`):**
+  - The background sharpness decreases to `0.21×` (market during the day), `0.31×` (market at night), `0.69×` (close hut), while the median pixel difference on the hero’s face is `0.67–1.00 / 255` (at the level of 8-bit diesel/TAA).
+  - On the crop 1:1 hair, ears, eyes, beard and shoulders of the hero 100 % sharp without dark / light halos and background leakage; near wooden column in hut blurs gently without clipping edges; night lights give smooth round HDR-discs bokeh without polygonal steps and without rings RCAS.
+
+### 3. Price for RTX 3080 in 2560×1440 (`scripts/perf.sh market`, ABBA)
+
+| Variant | Round 1 GPU p50 | Round 2 GPU p50 | Average GPU p50 | FPS (R1 / R2) | Note |
 |---|---:|---:|---:|---:|---|
-| `base` (`grading=off`, `dof=off`) | 4.437 мс (1741 MHz) | 4.575 мс (1733 MHz) | **4.506 мс** | 170.6 / 163.8 | База AgX Balanced |
-| `grade` (`grading=natural`, `dof=off`) | 4.474 мс (1739 MHz) | 4.839 мс (1753 MHz) | **4.657 мс** | 169.5 / 157.4 | R1: **+0.037 мс** (~0 мс, ~15 ALU в `tonemapping.frag`) |
-| `dof` (`grading=natural`, `dof=on` 100 % кадров) | 5.127 мс (1714 MHz) | 5.108 мс (1708 MHz) | **5.118 мс** | 165.3 / 166.7 | **~0.46–0.52 мс** (с поправкой на −1.8 % SM) **только в диалогах**; вне диалога — **`0.000 мс`** |
+| `base` (`grading=off`, `dof=off`) | 4.437 ms (1741 MHz) | 4.575 ms (1733 MHz) | **4.506 ms** | 170.6 / 163.8 | Base AgX Balanced |
+| `grade` (`grading=natural`, `dof=off`) | 4.474 ms (1739 MHz) | 4.839 ms (1753 MHz) | **4.657 ms** | 169.5 / 157.4 | R1: **+0.037 ms** (~0 ms., ~15 ALU in `tonemapping.frag`) |
+| `dof` (`grading=natural`, `dof=on` 100 % staff) | 5.127 ms (1714 MHz) | 5.108 ms (1708 MHz) | **5.118 ms** | 165.3 / 166.7 | **~0.46–0.52 ms** (corrected −1.8 % SM) **only in dialogue**; dialogue — **`0.000 мс`** |
 
-### 4. Проверки
-- `gothic-taa-test`: `12 734` проверок (`gradingMath`, `dofMath`), `passed: true`.
-- `scripts/island.sh` на Ryzen (слой `platform`): пройден.
+### 4. Checks
+- `gothic-taa-test`: `12 734` check-up (`gradingMath`, `dofMath`), `passed: true`.
+- `scripts/island.sh`  Ryzen (Layer `platform`): Passed.

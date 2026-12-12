@@ -1,393 +1,393 @@
-# Шаг 2: GI — исследование и план (9.11.2026)
+#  2: GI – Research and Plan (9.11.2026)
 
-Шаг 2 [пересмотра трассировки](README.md#шаги). Решение пользователя 2026-11-09: трассировка в кадре — направление для пресета ПК (Vulkan, 3080 и выше). Умолчание `-rt 1` включаем, когда пользователь примет GI по клипам. Такого GI в проекте ещё не делали, поэтому перед кодом идёт исследование ([правило](../../../AGENTS.md)): эталон с числами, как делают другие, что умеет наш движок. В конце — предложение и способ приёмки.
+Step 2 [tracing](README.md#steps).  2026-11-09 user decision: Tracing in frame - direction for PC preset (Vulkan, 3080 and higher).  `-rt 1` silence is enabled when the user receives GI via clips. This GI project has not yet done, so before the code is the study ([rule](../../../AGENTS.md)): a standard with numbers, as others do, which our engine knows how to do. At the end, the proposal and the method of acceptance.
 
-## Коротко
+## Summary
 
-- **Эталон уже есть в движке.** Трассировщик путей (`toggle pathtrace`) считает 5 отскоков, солнце, небо и лампы. Новые сценарии `gi-clips` и `gi-reference` снимают одни и те же 18 ракурсов в четырёх вариантах: без GI, `-gi 1`, `-gi 2` и эталон. `scripts/gi_compare.py` сравнивает их по клеткам кадра.
-- **Без GI небо заливает всё, что от него закрыто:** пещеры, конюшню, хижины, тень под навесом. В среднем кадр на 25 % ярче эталона, в пещере — вдвое. В пределах ±15 % от эталона — 30 % клеток.
-- **Старые пробы `-gi 1` закрывают небо, но почти не дают отскока.**
-  - Днём на улице они близки к эталону: рынок — 1,00, 2 клетки из 24 вне ±15 %.
-  - В помещениях днём на 12–31 % темнее эталона: свет из окна и двери не расходится по комнате.
-  - Ночью они не добавляют ничего: огонь свечи у них не отражается от стен. Кадр в доме со свечой совпадает с «без GI» до процента, потолок над свечой на 33 % темнее эталона.
-  - В пределах ±15 % — 40 % клеток.
-- **Причина — в коде проб, и она чинится.** Точку, куда попал луч пробы, они освещают только солнцем из дальнего каскада и постоянной добавкой неба. Ламп там нет, честного второго отскока нет.
-- **Сурфели апстрима `-gi 2` ближе к эталону, 64 % клеток,** потому что в точке попадания у них есть лампы и солнце лучом. Вместе с каскадом теней для GI они стоят 0,94–1,79 мс GPU в 1440p, старые пробы — 0,78–1,23 мс (в бою 1,51). Многократного отскока у них нет, и запечь их для Mac так, чтобы сутки шли, нельзя.
-- **Предложение — пересвечиваемые пробы**, как у The Division (Ubisoft, 2016).
-  - Проба хранит, куда попали её лучи: альбедо, нормаль, расстояние. Каждый кадр эти точки заново освещаются солнцем, небом, лампами и прошлым кадром самих проб.
-  - На 3080 лучи проб трассирует кадр, для Mac те же точки заранее запекает Ryzen, а освещает их Mac сам. Поэтому на Mac идут сутки, а факелы и жаровни дают отскок.
-  - Это устройство нашего `-gi 1`. Чинить начинаем с того, чем освещаются точки, потом — где стоят пробы.
-- **Приёмка — глаз пользователя на клипах «без GI | GI | эталон».** Числа служат ограждением: 75 % клеток в пределах ±15 % от эталона, не больше 1,5 мс GPU в 1440p.
+- **The benchmark is already in the engine.** Trace Tracker (`toggle pathtrace`) counts 5 bounces, sun, sky and lamps. The new `gi-clips` and `gi-reference` scripts capture the same 18 angles in four variants without GI, `-gi 1`, `-gi 2` and standard. `scripts/gi_compare.py` compares them by frame cells.
+- **Without GI, the sky floods everything that is closed from it:** caves, stables, huts, shadow under the canopy. On average, the frame is 25 % brighter than the standard, in a cave - twice. Within ±15 % of the standard - 30 % of cells.
+- **Old `-gi 1` samples cover the sky, but almost do not bounce back.**
+  - In the daytime, they are close to the standard: the market is 1,00, 2 cells from 24 outside ±15 %.
+  - In the rooms during the day, 12–31 % darker than the standard: the light from the window and the door do not diverge throughout the room.
+  - They add nothing at night; the candles do not reflect from the walls. The frame in the house with a candle coincides with "no GI" to a percentage, the ceiling above the candle is 33 % darker than the standard.
+  - Within ±15 % — 40 % of cells.
+- **The reason is the sample code, and it's being repaired.** The point where the sample ray hit, they illuminate only with the sun from the far cascade and the constant addition of the sky. There's no lamp there, there's no fair second bounce.
+- ** `-gi 2` apsthreme surfs closer to the benchmark, 64 % of cells,** because at the point of hitting, they have lamps and the sun beam. With a cascade of shadows for GI they're standing 0,94–1,79 ms GPU in 1440p, old samples - 0,78–1,23 ms in (combat 1,51). They do not have multiple rebounds, and baked them for Mac so that the day goes, it is impossible to.
+- **Proposal - illuminated samples**, like the Division (Ubisoft, 2016).
+  - The sample stores where its rays hit: albedo, normal, distance. Each frame these points are re-lit by the sun, sky, lamps and the previous frame of the samples themselves.
+  - On 3080, the samples rays are traced by the frame, for Mac, the same points are pre-baked by Ryzen, and Mac itself illuminates them. Therefore, Mac goes day, and torches and braziers give a rebound.
+  - This is our device `-gi 1`. Fix the point, then where the sample is.
+- **Reception – the user’s eye on the clips "without GI | GI | standard".** Numbers serve as a fence: 75 % of cells within ±15 % of the standard, no more than 1,5 ms GPU in 1440p.
 
-## Цель
+## Goal
 
-Что GI должен дать Готике, по важности:
+What GI should give Gothic in importance:
 
-1. **Огонь ночью.** Свеча, факел, жаровня и костёр освещают стены и потолок вокруг себя тёплым отражённым светом, а углы, закрытые от огня, остаются тёмными. Это самый большой пробел: у `-gi 1` его нет совсем, у `-gi 2` он слабый.
-2. **Небо не заходит туда, где его не видно:** пещеры, дома, конюшни, тень под навесами и в лесу.
-3. **Дневной свет через проём.** Солнечное пятно у двери или окна освещает комнату отскоком.
-4. **Без утечек сквозь тонкие стены.** Стены хижин — доски толщиной 10–20 см.
-5. **Живой мир:** сутки идут плавно, двери открываются, стены ломаются ([разрушение](../../../docs/physics.md)), NPC носят факелы.
-6. **Mac видит тот же свет** из запечённых данных, без лучей в кадре.
+1. **Fire at night.** Candle, torch, brazier and fire illuminate the walls and ceiling around them with warm reflected light, and the corners closed from the fire remain dark. This is the biggest gap: `-gi 1` does not have it at all, `-gi 2` does not have it at all.
+2. **The sky doesn't go where you can't see it:** caves, houses, stables, shadow under canopies and in the forest.
+3. **Daylight through the doorway.** A sunspot at a door or window lights up a room with a bounce.
+4. **No leaks through thin walls.** The walls of the huts are boards thick 10–20 cm.
+5. **Living world:** days go smoothly, doors open, walls break ([destruction](../../../docs/physics.md)), NPC wear torches.
+6. **Mac sees the same light** from the baked data, no rays in the frame.
 
-Бюджет: весь GI — не больше 1,5 мс GPU на 3080 в 1440p, включая трассировку, пересвет, применение и каскад теней для GI. CPU — не больше +0,1 мс. Цену на Mac задаст шаг запекания.
+Budget all GI is no more than 1,5 ms GPU on 3080 in 1440p, including tracing, re-lighting, application and cascade of shadows for GI. CPU — no more than +0,1 ms. The price of Mac will set the baking step.
 
-## Эталон
+## Reference
 
-### Эталон в самом движке
+### The benchmark in the engine itself
 
-Трассировщик путей (`shader/lighting/pt/pathtrace.frag`, консоль `toggle pathtrace`):
-- считает 5 отскоков, солнце — лучом тени, небо, лампы — через дерево ламп по той же формуле, что растровые;
-- копит кадры, пока камера стоит;
-- не видит героя, NPC, траву, частицы огня и блеск своих материалов.
+Trace Tracker (`shader/lighting/pt/pathtrace.frag`, console `toggle pathtrace`):
+- considers 5 bounces, the sun as a ray of shadow, the sky, lamps through a tree of lamps according to the same formula as raster lamps;
+- scoops up footage while the camera is standing;
+- he does not see the hero, NPC, grass, fire particles and the brilliance of his materials.
 
-Для нашего мира это и есть «как в жизни»: те же стены, материалы и лампы, свет посчитан честно. Его кадры — мерило для любого GI.
+For our world, it is "as in life": the same walls, materials and lamps, light counted honestly. His staff is the standard for any GI.
 
-Что эталон не видит и где сравнение может врать (пересмотр 2б-1, [`step-2b.md`](step-2b.md#2б-1-пересмотр)):
-- **ORM своих материалов** трассировщик не читает: ни AO, ни металличность. Растр (`probe_ambient.frag`) умножает на них свет проб. В стендах на Ryzen своих материалов нет (каталога контента там нет, `game.log` без строки `materials:`), поэтому сравнение честное. Со своими материалами (личная установка) оно разойдётся, и это надо будет учесть в эталоне.
-- **Лампы днём** дают 49–70 % отражённого света помещений: трассировщик и пробы умножают их на `1/exposure` (около 1,2·10⁵ в полдень).
-- **Шум.** Эталон копит около 360 кадров. Сравнивать с ним можно только кадры, накопленные в линейном свете до тонмаппера. Шумный кадр в дисплейной шкале завышен (выпуклый носок ACES), в линейной занижен (обрезка выбросов), а TAA его ещё и темнит.
+What the standard does not see and where the comparison (can lie 2b-1, [`step-2b.md`](step-2b.md#2b-1revision)):
+- **ORM material** tracer does not read: neither AO nor metallicity. The raster (`probe_ambient.frag`) multiplies the sample light. There are no Ryzen test benchs (there is no content directory, there is no `game.log` without `materials:` string), so the comparison is fair. With their materials (personal installation) it will diverge, and it will need to be taken into account in the standard.
+- **Lamps by day** give 49–70 % of reflected light in the premises: tracer and samples multiply them by `1/exposure` (around 1,2·10⁵ noon).
+- **Noise.** The benchmark saves around 360 frames. To compare with it can only be frames accumulated in linear light to the tonmapper. Noise frame in the display scale is overstated (convex sock ACES), in linear understated (pruning emissions), and TAA also darkens it.
 
-Сценарии:
-- `scripts/bench/gi-clips.bench` — 18 ракурсов и два клипа: дом в гавани ночью, хижина бедного квартала днём и ночью, конюшня Онара, дом Лобарта, ночная гавань, лес, пещера бандитов днём и ночью, рынок. Варианты задаются новыми переключателями `OPENGOTHIC_RT` и `OPENGOTHIC_GI`.
-- `scripts/bench/gi-reference.bench` — те же кадры под трассировщиком путей.
+Scripts:
+- `scripts/bench/gi-clips.bench` — 18 from the perspectives and two clips: a house in the harbor at night, a hut of a poor quarter day and night, Onara stable, Lobart's house, night harbor, forest, a gangster cave day and night, market. The new `OPENGOTHIC_RT` switches are used and `OPENGOTHIC_GI`.
+- `scripts/bench/gi-reference.bench` — same frames under the track tracer.
 
-Ракурсы лес, ночная гавань, `interior-night-1` и `farmhouse-day-1` неудачны: камера в листве или в стене, ламп гавани в кадре нет. Их переснимем в 2а, в таблицу они не входят.
+Forest, Night Harbor, `interior-night-1` and `farmhouse-day-1` are unsuccessful: camera in foliage or wall, harbour lamps in the frame are not. We'll re-take them 2a, they're not in the table.
 
-### Числа
+### Figures
 
-Ryzen, RTX 3080, 2560×1440, `main` `f23dceb29` с переключателями этой ветки. Число — медиана по клеткам: яркость варианта, делённая на яркость эталона. В скобках — разброс. Сетка 8×4, два средних столбца с героем не считаются. Яркость берётся после тонмаппера: экспозиция у всех вариантов одна (её задаёт небо), поэтому сравнение честное, но отношения меньше, чем у яркости в сцене. Огонь костра — частицы, их рисует только растр: клетки с пламенем у растровых вариантов ярче.
+Ryzen, RTX 3080, 2560×1440, `main` `f23dceb29` switched. Number - median by cell: brightness of the variant divided by the brightness of the standard. In brackets - scattering.  8×4 grid, two middle columns with hero not counted. Brightness is taken after the tonmapper: the exposure of all options is the same (it sets the sky), so the comparison is honest, but the relationship is less than that of the brightness in the scene. Fire fire - particles, they draw only raster: cells with flame in raster variants brighter.
 
-| Кадр | без GI | `-gi 1` | `-gi 2` | Клеток вне ±15 %: без GI / `-gi 1` / `-gi 2` |
+| Frame | without GI | `-gi 1` | `-gi 2` | Cells outside ±15 %: without GI / `-gi 1` / `-gi 2` |
 |---|---|---|---|---|
-| пещера днём, вход | 2,08 (0,82…3,29) | 1,17 (0,74…1,46) | 0,99 (0,62…1,45) | 24 / 17 / 6 из 24 |
-| пещера днём, костёр | 2,10 (0,93…3,39) | 1,10 (0,48…1,46) | 0,97 (0,45…1,38) | 23 / 12 / 9 из 24 |
-| пещера ночью, костёр | 1,44 (1,02…3,40) | 1,40 (1,00…3,36) | 0,86 (0,56…3,01) | 12 / 12 / 10 из 14 |
-| дом Лобарта днём | 1,27 (0,94…2,29) | 0,83 (0,59…1,03) | 0,91 (0,67…1,14) | 17 / 16 / 8 из 24 |
-| хижина днём, 1 | 1,15 (0,81…2,20) | 0,75 (0,61…0,98) | 0,95 (0,85…1,45) | 15 / 19 / 5 из 24 |
-| хижина днём, 2 | 1,10 (0,94…2,01) | 0,69 (0,56…1,07) | 0,95 (0,52…1,32) | 9 / 20 / 12 из 24 |
-| хижина ночью | 0,91 (0,68…1,54) | 0,88 (0,66…1,45) | 0,93 (0,62…1,46) | 16 / 16 / 13 из 24 |
-| дом в гавани ночью, свеча | 0,92 (0,68…1,42) | 0,92 (0,68…1,36) | 0,94 (0,71…1,11) | 15 / 14 / 5 из 24 |
-| рынок днём | 1,07 (0,76…2,08) | 1,00 (0,86…1,19) | 0,91 (0,64…1,25) | 11 / 2 / 10 из 24 |
-| конюшня днём, 1 | 1,48 (0,86…2,34) | 0,83 (0,59…0,96) | 0,88 (0,69…1,02) | 19 / 15 / 11 из 24 |
-| конюшня днём, дверь | 1,35 (0,98…2,16) | 0,88 (0,59…0,96) | 0,96 (0,77…1,16) | 18 / 9 / 3 из 24 |
-| **все кадры, медиана** | **1,25** | **0,90** | **0,94** | |
-| **клеток в пределах ±15 %** | **30 %** | **40 %** | **64 %** | из 254 |
+| cave by day, entrance | 2,08 (0,82…3,29) | 1,17 (0,74…1,46) | 0,99 (0,62…1,45) | 24 / 17 / 6 from 24 |
+| cave by day, fire | 2,10 (0,93…3,39) | 1,10 (0,48…1,46) | 0,97 (0,45…1,38) | 23 / 12 / 9 from 24 |
+| cave at night, fire | 1,44 (1,02…3,40) | 1,40 (1,00…3,36) | 0,86 (0,56…3,01) | 12 / 12 / 10 from 14 |
+| lobart | 1,27 (0,94…2,29) | 0,83 (0,59…1,03) | 0,91 (0,67…1,14) | 17 / 16 / 8 from 24 |
+| day-house, 1 | 1,15 (0,81…2,20) | 0,75 (0,61…0,98) | 0,95 (0,85…1,45) | 15 / 19 / 5 from 24 |
+| day-house, 2 | 1,10 (0,94…2,01) | 0,69 (0,56…1,07) | 0,95 (0,52…1,32) | 9 / 20 / 12 from 24 |
+| cabin | 0,91 (0,68…1,54) | 0,88 (0,66…1,45) | 0,93 (0,62…1,46) | 16 / 16 / 13 from 24 |
+| harbour house at night, candle | 0,92 (0,68…1,42) | 0,92 (0,68…1,36) | 0,94 (0,71…1,11) | 15 / 14 / 5 from 24 |
+| day-time | 1,07 (0,76…2,08) | 1,00 (0,86…1,19) | 0,91 (0,64…1,25) | 11 / 2 / 10 from 24 |
+| stable, 1 | 1,48 (0,86…2,34) | 0,83 (0,59…0,96) | 0,88 (0,69…1,02) | 19 / 15 / 11 from 24 |
+| stable by day, door | 1,35 (0,98…2,16) | 0,88 (0,59…0,96) | 0,96 (0,77…1,16) | 18 / 9 / 3 from 24 |
+| **all the shots, the median** | **1,25** | **0,90** | **0,94** | |
+| **cellulose within ±15 %** | **30 %** | **40 %** | **64 %** | from 254 |
 
-В пещере ночью клетки у костра ярче эталона в 3 раза у всех вариантов: там пламя-частицы, которых нет у трассировщика.
+In the cave at night, the cells at the campfire are brighter than the standard 3 times in all variants: there are flame particles that the tracer does not have.
 
-Дом со свечой (`interior-night-2`), области вокруг огня:
+House with Candle (`interior-night-2`), the area around the fire:
 
-| Область | без GI | `-gi 1` | `-gi 2` |
+| The Domain | without GI | `-gi 1` | `-gi 2` |
 |---|---:|---:|---:|
-| потолок над свечой | 0,67 | 0,67 | 0,71 |
-| потолок дальше | 0,88 | 0,88 | 1,07 |
-| стена слева | 0,87 | 0,87 | 0,94 |
-| дальний угол с полками | 1,33 | 1,28 | 0,89 |
-| пол справа | 1,28 | 1,25 | 1,09 |
+| candle-ceiling | 0,67 | 0,67 | 0,71 |
+| ceiling | 0,88 | 0,88 | 1,07 |
+| left-wall | 0,87 | 0,87 | 0,94 |
+| shelves | 1,33 | 1,28 | 0,89 |
+| right-hand | 1,28 | 1,25 | 1,09 |
 
-Без отскока ночь плоская: у огня темнее, а в дальнем углу светлее, чем должно быть. Угол высвечивает постоянный ночной свет. Потолок над свечой ярче дальнего угла в 23 раза у эталона, в 12 раз без GI и у `-gi 1`, в 18 раз у `-gi 2`.
+Without bounce, the night is flat: the fire is darker, and in the far corner lighter than it should be. The corner illuminates a constant night light. The ceiling above the candle is brighter than the far angle by 23 times at the reference, 12 times without GI and `-gi 1`, 18 times at the reference level `-gi 2`.
 
-Сам эталон повторяется: дом со свечой в двух прогонах расходится до 3 % по областям, остальные кадры — в среднем на 1–2 из 255 по пикселю.
+The standard itself is repeated: the house with a candle in two runs diverges to 3 % in the areas, the rest of the frames – on average 1–2 from 255 by pixel.
 
-Листы «без GI | `-gi 1` | `-gi 2` | эталон»:
-- [хижина днём](step-2/hut-day-1.jpg) — без GI правая стена серо-синяя от неба, у `-gi 1` она проваливается в черноту, у `-gi 2` и эталона тёплая;
-- [конюшня с дверью](step-2/stable-day-2.jpg);
-- [пещера днём](step-2/cave-day-1.jpg) — без GI стены пещеры светлые, как снаружи;
-- [дом со свечой ночью](step-2/interior-night-2.jpg) — отскок свечи на стенах и потолке есть только у эталона.
+Sheets "without GI | `-gi 1` | `-gi 2` | standard":
+- [day-house](step-2/hut-day-1.jpg) — without GI, the right wall is gray-blue from the sky, `-gi 1` it falls into blackness, `-gi 2` and the standard warm;
+- [door-stable](step-2/stable-day-2.jpg);
+- [day-cave](step-2/cave-day-1.jpg) — without GI, the walls of the cave are as bright as the outside;
+- [candle-house](step-2/interior-night-2.jpg) — candle rebound on walls and ceiling is only at the standard.
 
-### Числа из жизни
+### Numbers from life
 
-Для проверки на глаз. Отражённый свет — по формуле [EnergyPlus](https://bigladdersoftware.com/epx/docs/9-1/engineering-reference/daylight-factor-calculation.html), альбедо — [physicallybased.info](https://physicallybased.info/) и таблицы рендереров (часть — вторичные источники), освещённость — [люкс](https://en.wikipedia.org/wiki/Lux). Хижина и пятно — наша оценка по этим числам.
-- **Отражённый свет в комнате** — ρ/(1−ρ) от прямого (ρ — альбедо стен). Тёмное дерево (ρ ≈ 0,15) даёт 0,18 прямого, побелка (ρ ≈ 0,6) — 1,5. Поэтому в бревенчатой избе отскок слабый и тёплый, а в белёной комнате он почти равен прямому свету.
-- **Альбедо:** свежее дерево 0,35–0,42, старое 0,12–0,16, штукатурка 0,40–0,45, камень и кирпич ≈ 0,13–0,5, сухая земля 0,17, мокрая 0,05–0,08, трава для видимого света ≈ 0,1.
-- **Хижина 4×5×2,5 м с огнём в центре, ρ = 0,2** (оценка): стена у огня ярче дальнего верхнего угла примерно в 4 раза с отскоком и в 7,5 раза без него. Угол, закрытый от огня, светится только отскоком: в 8 раз темнее стены у огня. В белёной комнате разница 1,5–2 раза.
-- **Солнечное пятно на полу** ярче освещённой им комнаты примерно в 300 раз: комната получает ≈ 200 лк при 60 клк на пятне.
+For eye checks. Reflected light - according to the formula [EnergyPlus](https://bigladdersoftware.com/epx/docs/9-1/engineering-reference/daylight-factor-calculation.html), albedo - [physicallybased.info](https://physicallybased.info/) and tables of renderers (part - secondary sources), illumination — [suite](https://en.wikipedia.org/wiki/Lux). The hut and the spot - our estimate for these numbers.
+- **Reflected light in the room** — ρ/(1−ρ) from straight (ρ - albedo walls). The dark tree (ρ ≈ 0,15) gives 0,18 straight, whitewashing (ρ ≈ 0,6) — 1,5. Therefore, in a log hut, the bounce is weak and warm, and in a white room it is almost equal to direct light.
+- **albedo:** fresh 0,35–0,42 tree, old 0,12–0,16, 0,40–0,45 plaster, stone and brick ≈ 0,13–0,5,  0,17 dry earth, wet 0,05–0,08, grass for visible light ≈ 0,1.
+- **Hut 4×5×2,5 m with fire in the center, ρ = 0,2** (estimation:)the wall of the fire is brighter than the far upper angle by about 4 times with rebound and 7,5 times without it. The corner closed from the fire, glows only by the bounce: 8 times darker walls near the fire. In a white room, the difference is 1,5–2 times.
+- **Sunspot on the floor** the brighter the room he illuminated is about 300 times: the room receives ≈ 200 lux at 60 lux on the spot.
 
-Отсюда ориентир: отскок в домах Готики, где стены из тёмного дерева и камня, тёплый и слабый. Он виден по тому, что угол не чёрный и потолок над огнём светится, а не по общей яркости. Это и показывает эталон.
+From here the landmark: the rebound in the houses of Gothic, where the walls are of dark wood and stone, warm and weak. It is visible because the angle is not black and the ceiling above the fire is glowing, not in general brightness. That's what the standard shows.
 
-## Как делают другие
+## How other projects handle this
 
-Поиск по докладам и документации, главное:
+Search for reports and documentation, the main thing:
 
-| Кто | Как | Цена | Чем нам полезен |
+| Whoa | How | Cost | What's useful to us |
 |---|---|---|---|
-| **idTech 8** (Indiana Jones, Doom: The Dark Ages; [Sousa, SIGGRAPH 2025](https://www.advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf)) | каскады проб 16³ в стиле DDGI с видимостью; кэш излучения в хэш-сетке 25 см; луч на пиксель в ½–¼ разрешения, в точке попадания свет из экрана, кэша или проб; фильтр, апскейл, накопление | 1,4–2,1 мс на консолях в 1440p, 1,7 мс на RTX 4080 в 4K; на 3080 в 1440p оценка 1,2–1,6 мс | ближе всех к нашему бюджету; лучи с пикселя не текут сквозь тонкие стены |
-| **The Division** ([Stefanov, GDC 2016](http://mrakobes.com/Nikolay.Stefanov.GDC.2016.pdf)) | пробы с запечённым списком точек, которые они видят (альбедо, нормаль, положение), и видимостью неба; каждый кадр эти точки освещаются солнцем по карте теней и местными лампами | 600–800 проб за кадр: 0,95 мс на Xbox One, 0,47 мс на GTX 760; Манхэттен — 1,16 млн проб, 1,07 ГБ | без лучей в кадре, но сутки и лампы живые — это наш путь для Mac |
-| **DDGI / RTXGI** ([McGuire 2019](https://morgan3d.github.io/articles/2019-04-01-ddgi/overview.html), [Majercik 2021](https://jcgt.org/published/0010/02/01/)) | сетка проб, октаэдр освещённости и глубины, проверка видимости по Чебышёву, сдвиг проб из стен, сон лишних | ≈1–2 мс на 2080 Ti в 1080p | приёмы против утечек; но смещение растёт с шагом сетки и при шаге 2 м проскакивает доску; NVIDIA прямо пишет, что одностенные стены текут |
-| **GIBS** (сурфели EA, [2024](https://advances.realtimerendering.com/s2024/content/EA-GIBS2/Apers_Advances-s2024_Shipping-Dynamic-GI.pdf)) | кэш на поверхностях | 2,5–3,2 мс на Series X в 1440p; College Football замораживает его ради 60 Гц | сурфели дороги и сложны (больше 50 диспатчей) |
-| **AMD GI-1.0**, ReSTIR GI, Lumen | лучи с экрана, кэш в хэш-сетке, фильтр шума | 1,9–3,4 мс на 3080 в 1080p; ReSTIR GI +8–18 мс; один фильтр NRD — 2,55 мс на 4080 в 1440p | лучевой GI с фильтром на пиксель в 1,5 мс не влезает |
+| **idTech 8** (Indiana Jones, Doom: The Dark Ages; [Sousa, SIGGRAPH 2025](https://www.advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf)) | sample-cascade 16³ style DDGI visible; cache of radiation in the hash network 25 cm; pixel-light in a quarter-to-a-half permissions the point of light from the screen, cache or samples; filter, upscale, accumulation | 1,4–2,1 ms on consoles 1440p, 1,7 pr RTX 4080 in 4K; on 3080 in 1440p score 1,2–1,6 ms | closest to our budget; the pixel rays do not flow through thin walls |
+| **The Division** ([Stefanov, GDC 2016](http://mrakobes.com/Nikolay.Stefanov.GDC.2016.pdf)) | samples with a baked list of points they see (albedo, normal, position), and visibility of the sky; each frame these points are illuminated by the sun on the map of shadows and local lamps | 600–800  0,95 ms on Xbox One, 0,47 ms on GTX 760; Manhattan – 1,16 million samples, 1,07 GB | without rays in the frame, but the day and the lamps are alive - this is our way to the future Mac |
+| **DDGI / RTXGI** ([McGuire 2019](https://morgan3d.github.io/articles/2019-04-01-ddgi/overview.html), [Majercik 2021](https://jcgt.org/published/0010/02/01/)) | grid of samples, octahedron of illumination and depth, checking visibility by Chebyshev, shifting samples from the walls, sleeping extra | ≈1–2 ms on 2080 Ti in 1080p | leakage; but the offset increases with the grid increments, and at the 2 m step, it skips the board; NVIDIA it says that the single wall is flowing |
+| **GIBS** (surfleet EA, [2024](https://advances.realtimerendering.com/s2024/content/EA-GIBS2/Apers_Advances-s2024_Shipping-Dynamic-GI.pdf)) | surface-cache | 2,5–3,2 ms on Series X in 1440p; College Football freeze it for 60 Hz | surfs are expensive and complex (more 50 dispatch) |
+| **AMD GI-1.0**, ReSTIR GI, Lumen | screen rays, cache in hash grid, noise filter | 1,9–3,4 ms at 3080 in 1080p; ReSTIR GI +8–18 ms;  NRD — 2,55 ms per 4080 in 1440p |  GI radiant filter per pixel in 1,5 ms does not fit |
 
-Что берём:
-- **Против утечек:**
-  - лучи от настоящей поверхности, а не интерполяция проб (idTech 8, Lumen);
-  - стороны стены — в разных ячейках кэша: нормаль в ключе хэша (GI-1.0, idTech 8);
-  - у проб — видимость и сдвиг из стен (DDGI);
-  - шаг проб в помещениях — не больше ≈0,45 м, иначе смещение проскакивает доску.
-- **Лампы в точке попадания:**
-  - сетка ламп мира (idTech 8: 2 м ячейки, ≈0,1 мс);
-  - либо выбор одной лампы по важности и один луч тени (GI-1.0, GIBS). GIBS берёт тень из карты теней лампы, если она есть, — это сократило трассировку проб на 34 %.
-  - Страниц VSM за кадром нет: нужен запасной путь, луч на ПК и запечённая видимость на Mac.
-- **Сутки в запечённом GI:**
-  - смешивать несколько запеканий ([AC4](https://bartwronski.com/wp-content/uploads/2014/03/ac4_gdc.pdf): 8 часов суток, сетка 2 м);
-  - или видимость неба отдельно ([Unity APV](https://docs.unity.com/en-us/engine/current/manual/lighting-overview/lighting/probevolumes/probe-volumes-change-lighting-at-runtime/skyocclusion));
-  - или пересвет каждый кадр (The Division) — единственный путь, где лампы и солнце живые, а данные одни.
-- **Запаздывание:**
-  - DDGI с гистерезисом 0,97 доходит до 90 % изменения за ≈75 кадров, 1,25 с при 60 FPS (0,97ⁿ = 0,1);
-  - резкие изменения сбрасывают гистерезис;
-  - факел в руке у всех оставляет шлейф.
-- **Формат:** RGB9E5 вместо R11G11B10. У второго сдвигается цвет, и нет чистого белого (idTech 8). Наши пробы сейчас в R11G11B10.
+What we take:
+- **Against leaks:**
+  - rays from the real surface, not interpolation of samples (idTech 8, Lumen);
+  - side of the wall - in different cache cells: normal in the hash key (GI-1.0, idTech 8);
+  - the samples - visibility and shift from the walls (DDGI);
+  - step of samples in the premises - no more than ≈0,45 m, otherwise the displacement skips the board.
+- **Lamps at the point of impact:**
+  - world lamp grid (idTech 8: 2 m cell, ≈0,1 ms);
+  - or choose one lamp of importance and one ray of shadow (GI-1.0, GIBS). GIBS it takes a shadow from the lamp shadow map, if any, which has reduced the tracing of the samples to a different level 34 %.
+  -  VSM pages behind the scenes are not: you need a spare path, a beam on a PC and baked visibility on the screen Mac.
+- **A day in baked GI:**
+  - mix several baking ([AC4](https://bartwronski.com/wp-content/uploads/2014/03/ac4_gdc.pdf): 8 hours of day, 2 mesh m);
+  - or appearance sky apart ([Unity APV](https://docs.unity.com/en-us/engine/current/manual/lighting-overview/lighting/probevolumes/probe-volumes-change-lighting-at-runtime/skyocclusion));
+  - the (Division) is the only way where the lamps and the sun are alive, and the data are the same.
+- **Lag time:**
+  - DDGI with hysteresis 0,97 reaches 90 % change per ≈75 frames 1,25 with with 60 FPS (0,97ⁿ = 0,1);
+  - sudden changes will cause hysteresis to drop;
+  - the torch leaves a trail in everyone's hand.
+- **Format:** RGB9E5 instead R11G11B10. The second shifts color and there is no pure white (idTech 8). Our sample is now in R11G11B10.
 
-## Что умеет движок
+## Engine capabilities
 
-Прочитано по коду `main` `f23dceb29`.
+Read by code `main` `f23dceb29`.
 
-### `-gi 1`: пробы (апстрим, `legacy`)
+### `-gi 1`: sample (upstream, `legacy`)
 
 `shader/lighting/rt/probe_*.comp`, `Renderer::prepareGi`.
 
-- **Размещение.** Пробы ставятся по видимым пикселям в хэш-сетку мира: шаг 25 см вблизи и вдвое больше на каждой ступени дальности (по размеру пикселя). Всего до 65 536 проб, отодвинуты от поверхности на 2,5 см по нормали. Проба, которую в кадре не видно, умирает в тот же кадр (`probePrune`). Поэтому размещение зависит от взгляда и запечь его нельзя.
-- **Лучи.** Проба трассируется один раз, 256 лучей. Лучи пишут G-буфер попаданий: альбедо, нормаль, дальность. Пока проба жива, её не перетрассируют: открытая дверь и разрушение её не меняют.
-- **Свет в точке попадания** пересчитывается каждый кадр для всех проб, без накопления:
-  - солнце — из дальнего каскада теневой карты (`shadowMap[1]`). Ради него GI рисует этот каскад и при VSM: 0,10–0,17 мс, в интерьере 0,015 мс; без GI его нет;
-  - «второй отскок» — постоянный `scene.ambient` плюс 0,8 неба без затенения;
-  - **ламп нет совсем.**
-- **Хранение.** Кубик из 6 направлений (ambient cube) в R11G11B10, без видимости. G-буфер попаданий — 160 МБ атласов на 65 536 проб.
-- **Применение** (`probe_ambient.frag`): 8 соседних проб, вес — косинус и 1/d². Проба за поверхностью отбрасывается. «Плохая» проба почти не весит: у неё больше 16 из 256 лучей попали в изнанку или ближе 5 см. Проверки видимости нет: проба по ту сторону стены тоньше шага сетки светит в комнату.
-- **Цена** ([шаг 1](step-1.md#проходы-мс-gpu--rt-1-второй-круг)): проходы GI 0,52–1,2 мс GPU в 1440p, применение дороже на 0,2 мс, каскад теней 0,015–0,17 мс. Всего 0,78–1,23 мс, в бою 1,51.
+- **Accommodation.** Samples are put on the visible pixels in the hash grid of the world: step 25 cm close and twice as much at each stage of (range by pixel size). Total 65 536 samples moved from the surface on 2,5 cm normal. The sample, which is not visible in the frame, dies in the same frame (`probePrune`). Therefore, the placement depends on the look and it cannot be baked.
+- **Rays.** The sample is traced once, 256 rays. Rays write G hit buffer: albedo, normal, range. As long as the sample is alive, it will not be retraceded: the open door and its destruction do not change it.
+- **Light at the point of impact** each frame is counted for all samples, without accumulation:
+  - sun - from the far cascade of the shadow map (`shadowMap[1]`). For his sake, GI draws this cascade and at VSM: 0,10–0,17 ms, in the interior of 0,015 ms; without GI, no;
+  - "second rebound" is a constant `scene.ambient` plus 0,8 of the sky without shading;
+  - **there's no lamps.**
+- **Storage.** Cube from 6 directions (ambient cube) to R11G11B10, without visibility. G-hit buffer – 160 MB atlases on 65 536 samples.
+- **Application** (`probe_ambient.frag`): 8 the weight of the adjacent samples, the cosine and 1/d². The sample is discarded behind the surface. The "bad" sample weighs almost nothing: it has more 16 from 256 rays hit the inside out or closer 5 cm. No visibility check: a sample on the other side of the wall thinner than the stride of the grid shines into the room.
+- **Cost** ([step 1](step-1.md#passages-ms-gpu--rt-1-second-round)): passageways GI 0,52–1,2 ms GPU in 1440p, more expensive to use at 0,2 ms, shadow cascade 0,015–0,17 ms. Total 0,78–1,23 ms, in combat 1,51.
 
-### `-gi 2`: сурфели (апстрим, прототип)
+### `-gi 2`: surfleet (upstream, prototype)
 
-`shader/lighting/surfels/*`, `Renderer::prepareSurfels`. Апстрим ведёт его в [Try/OpenGothic#945](https://github.com/Try/OpenGothic/issues/945) как замену `-gi 1`, последняя правка — август 2026.
+`shader/lighting/surfels/*`, `Renderer::prepareSurfels`. Upstream leads it to [Try/OpenGothic#945](https://github.com/Try/OpenGothic/issues/945) as a replacement for `-gi 1`, latest edited in August 2026.
 
-- Кэш освещённости на поверхностях, сурфели рождаются по пикселям экрана.
-- Свет в точке попадания: солнце лучом тени, лампы через дерево ламп. Поэтому он ближе к эталону.
-- Многократного отскока нет, в задаче апстрима это пока идея. Сурфели живут, пока их видно, запечь их для Mac со сменой суток нельзя.
-- В углу кадра рисует отладочные счётчики, ночью — отладочную окраску.
-- **Цена** (этот замер, Ryzen, 3080, 2560×1440, `-rt 1 -gi 2`, рынок, гавань, лес, интерьер): сурфели 0,71–1,41 мс, дерево ламп 0,19 мс, применение дороже на 0,01–0,02 мс, каскад теней 0,015–0,17 мс. Всего 0,94–1,79 мс, дороже всего в лесу. Отчёт `/mnt/shared/gothic-ai/perf-stand/runs/perf-20261109T055104Z-18242`.
+- Cache of illumination on surfaces, surfles are born by the pixels of the screen.
+- Light at the point of hit: the sun by the ray of shadow, lamps through the tree lamps. So it's closer to the benchmark.
+- There's no rebound, so in the upstream problem, it's an idea. Surfles live while they are visible, bake them for Mac with a change of day can not be.
+- In the corner of the frame draws debugging meters, at night - debugging coloring.
+- **Cost** (this measurement, Ryzen, 3080, 2560×1440, `-rt 1 -gi 2`, market, harbor, forest,)interior: 0,71–1,41 surfs ms lamp tree 0,19 ms, use more expensive at 0,01–0,02 ms, shadow cascade 0,015–0,17 ms. Just 0,94–1,79 ms, the most expensive in the forest. Report `/mnt/shared/gothic-ai/perf-stand/runs/perf-20261109T055104Z-18242`.
 
-### Что уже есть для любого GI
+### What's already there for anyone GI
 
-- **Дерево ламп** (`shader/lighting/lightstree/*`): BVH ламп собирается на GPU каждый кадр. Им пользуются сурфели и трассировщик путей.
-- **Трассировщик путей** — эталон, см. выше.
-- **Сцена лучей** шага 1: ландшафт и статика без цены на CPU. Предметов, NPC и ткани в ней нет. Ландшафт с лучами не подгружается по кускам.
-- **VSM** для солнца и ламп. Страницы есть только для видимого: в точке попадания за кадром их может не быть.
-- **TAA с векторами движения**: накопление по кадрам на экране возможно.
+- **The lamp tree** (`shader/lighting/lightstree/*`): BVH the lamps are collected by GPU every frame. They are used by surfs and track tracers.
+- **Traceman** — reference, see above.
+- **The ray scene**  1 step: landscape and statics without price CPU. Objects, NPC and fabrics are not in it. The landscape with rays is not loaded in pieces.
+- **VSM** sun-light. Pages are only for the visible: at the point of hitting behind the scenes they may not be.
+- **TAA vectored**: possible screening.
 
-## Варианты
+## Options
 
-| | Что | За | Против |
+| | What | Za | Against |
 |---|---|---|---|
-| А. Включить `-gi 2` | сурфели апстрима как есть | ближе всех к эталону сегодня | 0,94–1,79 мс без многократного отскока; отладочный вывод; запечь для Mac со сменой суток нельзя; апстрим его не доделал |
-| **Б. Пересвечиваемые пробы (предлагаю)** | устройство `-gi 1`: G-буфер попаданий и пересвет каждый кадр. Чиним свет в точке попадания, потом размещение и видимость, потом запекание для Mac | один код и одни данные на ПК и Mac; сутки, лампы и двери живые; лучи — только на новые и изменённые пробы, поэтому дёшево | утечки сквозь доски надо закрыть видимостью и плотной сеткой в домах; запечённый G-буфер большой, нужно сжатие |
-| В. Гибрид как idTech 8 | Б плюс луч с пикселя в ¼ разрешения, фильтр и апскейл | без утечек, мелкие детали отскока | на 3080 в 1440p ≈1,2–1,6 мс — весь бюджет; только ПК |
-| Г. ReSTIR GI / лучи с фильтром на пиксель | всё лучами с экрана | лучший свет | один фильтр дороже бюджета |
+| And. Turn on `-gi 2` | surf-strim as is | closest to the benchmark today | 0,94–1,79 ms without rebound; debugging;  Mac can not be changed by day; upstream didn't finish it |
+| **B. Re-lighting samples (suggested)** |  `-gi 1`: G hit buffer and relight each frame. Fix the light at the point of hit, then placement and visibility, then baking for Mac | one code and one data on the PC and Mac; day, lamps and doors alive; rays - only for new and modified samples, so cheap | leaks through boards should be closed with visibility and a dense grid in houses; baked G buffer is large, you need compression |
+| V. Hybrid as idTech 8 | B plus the pixel beam in one-quarter of the permit filter and upscale | leak-free, small details of the rebound | on 3080 in 1440p ≈1,2–1,6 ms - the entire budget; only PC |
+| G. ReSTIR GI / pixel-light | all-screen | light | one filter is more expensive than budget |
 
-Б и В не спорят: В — это Б плюс лучи с пикселя. Их стоит добавить, если пробы не пройдут проверку утечек в хижине или пользователь захочет больше деталей.
+B and C do not argue: B is B plus pixel rays. They should be added if the samples do not pass the check of leaks in the hut or the user wants more details.
 
-## Предложение: шаги
+## Proposal: Steps
 
-Каждый шаг заканчивается клипами для пользователя и таблицей `gi_compare.py`.
+Each step ends with clips for the user and a table `gi_compare.py`.
 
-**2а. Свет в точке попадания у проб `-gi 1`.** Самый большой выигрыш картинки за малую работу.
-- Лампы через дерево ламп. На ПК — с лучом тени, иначе свет пройдёт сквозь стену.
-- Солнце — лучом тени вместо дальнего каскада. Тогда GI не нужен лишний каскад, это −0,10…0,17 мс на улице.
-- Второй отскок — из освещённости проб прошлого кадра в точке попадания, вместо постоянного неба.
-- Накопление по кадрам с гистерезисом и сбросом при резком изменении. Пересвет части проб за кадр по важности, если не влезем в бюджет.
-- Формат RGB9E5.
-- Приёмка: огонь ночью и день в помещениях по клипам. Не меньше 75 % клеток в пределах ±15 % от эталона (сейчас 40 %, у `-gi 2` 64 %). Не дороже 1,5 мс GPU в 1440p вместе с применением. Ракурсы `gi-clips` — переснять неудачные, добавить ночную улицу с фонарями.
+**2?. Light at the point of impact of the samples `-gi 1`.** The biggest picture win for a small job.
+- Lamps through the lamp tree. On a PC, with a beam of shadow, otherwise the light will pass through the wall.
+- The sun is a ray of shadow instead of a distant cascade. Then GI doesn't need an extra cascade, it's −0,10…0,17 ms on the street.
+- The second bounce is from the illumination of samples from the past frame at the point of hit, instead of a permanent sky.
+- Accumulation of personnel with hysteresis and reset with a sharp change. Re-light part of the samples per frame of importance if we do not get into the budget.
+- Format RGB9E5.
+- Reception: fire at night and day in the premises. At least 75 % of cells within ±15 % of the standard (now 40 %, y `-gi 2` 64 %). Not more expensive 1,5 ms GPU in 1440p together.  `gi-clips` angles – reshoot unsuccessful ones, add a night street with lights.
 
-**2б. Размещение проб, не зависящее от взгляда** ([замысел и приёмка](step-2b.md)).
-- Сетка мира по кускам, плотнее в домах (≤0,45 м) и реже снаружи, каскады вокруг камеры.
-- Пробы, попавшие в стену, сдвигаются. У каждой — видимость (глубина по направлениям, проверка по Чебышёву).
-- Пробы переживают поворот камеры. Изменённые (дверь, разрушение) перетрассируются по очереди.
-- Приёмка: клип поворота без всплытия проб, проверка утечек — хижина с факелом снаружи ночью и с солнцем днём.
+**2b. Placement of samples independent of sight** ([design and acceptance](step-2b.md)).
+- Grid of the world in pieces, denser in houses (≤0,45 m) and less often outside, cascades around the camera.
+- Samples hitting the wall are shifting. Each has visibility (depth in directions, check according to Chebyshev).
+- The tests survive the camera's turn. Changed (door, destruction) are retraced in turn.
+- Acceptance: clip of turn without surface of samples, check of leaks - hut with torch outside at night and with sun in the day.
 
-**2в. Запекание для Mac.**
-- Ryzen трассирует G-буфер попаданий проб каждого куска в файл рядом с миром, со сжатием.
-- Mac освещает точки сам: солнце по карте теней с запасной видимостью, небо, лампы.
-- Сначала короткое исследование формата и объёма: у The Division 1,07 ГБ на 6 км², у нас мир меньше.
-- Приёмка: клипы на Mac, цена на M1 Pro.
+**2in. Baking for Mac.**
+- Ryzen traces the G buffer of hits of samples of each piece in a file near the world, with compression.
+- Mac illuminates the points himself: the sun on the map of shadows with reserve visibility, the sky, lamps.
+- First, a short study of format and volume: The Division 1,07 GB 6 km², at the world is smaller.
+- Acceptance: clips on Mac, price for M1 Pro.
 
-**2г, если понадобится.** Лучи с пикселя в ¼ разрешения поверх проб, как у idTech 8. Только на ПК.
+**2d if necessary.** Rays of pixel permissions over samples, as in idTech 8. Only on PC.
 
-Отдельно, до умолчания `-rt 1`: подгрузка ландшафта с лучами — BLAS на кусок ([шаг 1](step-1.md#чего-шаг-1-не-сделал)).
+Separately, until `-rt 1` is silent: loading the landscape with rays - BLAS per piece ([step 1](step-1.md#what-the-1-move-didnt-do)).
 
-## Приёмка шага 2
+## Step-taking 2
 
-- **Главное — глаз пользователя на клипах** «без GI | GI | эталон»: интерьер со свечой, хижина днём, конюшня, пещера днём и ночью, ночная улица, рынок. Плюс клип поворота камеры: ничего не мерцает и не всплывает.
-- **Числа — ограждение:**
-  - `gi_compare.py` — не меньше 75 % клеток в пределах ±15 % от эталона, медиана 0,9–1,1;
-  - в хижине при солнце снаружи ни одна клетка не ярче эталона больше чем на 15 % (утечки).
-- **Время:** после того как огонь зажёгся или открылась дверь, отскок доходит до 90 % за 0,5 с или быстрее.
-- **Цена:** весь GI не больше 1,5 мс GPU в 1440p на 3080 в пяти местах стенда (`scripts/perf.sh` с `OPENGOTHIC_GPU_PASSES=1`), CPU — не больше +0,1 мс.
+- **The main thing is the user’s eye on the clips** "without GI | GI | standard:"interior with candle, hut by day, stable, cave by day and night, night street, market. Plus camera twist clip: nothing flickers or pops up.
+- **Numbers are fencing:**
+  - `gi_compare.py` — at least 75 % of cells within ±15 % of the reference, median 0,9–1,1;
+  - in a hut in the sun outside, no cell is brighter than the standard by 15 % (leakages).
+- **Time:** after the fire is lit or the door is opened, the rebound reaches 90 % per 0,5 with or faster.
+- **Cost:** all GI is no greater than 1,5 ms GPU in 1440p on 3080 five-in booths (`scripts/perf.sh` with `OPENGOTHIC_GPU_PASSES=1`), CPU - no more than +0,1 ms.
 
-## 2а: сделано
+## 2a: done
 
-Ветка `codex/gi-probe-hits`, 9.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Кадры прогонов (PNG и клипы) — `/mnt/shared/gothic-ai/gi-2a/2026-11-09/`: `ref` — эталон, `main` — `-gi 1` до, `gi1-r4` — после (итоговая проверка последнего круга; `gi1-r3` — до правки резервуара, `gi1-final` — до исправления квадратов), `indirect-pt` и `indirect-gi1` — опыт «только отражённый свет», `oracle` — опыт с отскоком в пикселе, `with-ssao` — промежуточный вариант с SSAO.
+Branch `codex/gi-probe-hits`, 9.11.2026. Ryzen, RTX 3080, 2560×1440, `-rt 1 -gi 1`. Race frames (PNG and clips) - `/mnt/shared/gothic-ai/gi-2a/2026-11-09/`: `ref` - reference `main` — `-gi 1` before, `gi1-r4` - after (final check of the last circle; `gi1-r3` — before the tank is edited, `gi1-final` before the squares are corrected,) `indirect-pt` and `indirect-gi1` are the "reflected light only experience," `oracle` is the pixel bounce experience, `with-ssao` is the intermediate version with the SSAO.
 
-### Как теперь освещаются попадания
+### How hits are now being lit
 
-Код — `shader/lighting/rt/probe_lighting.comp` (три прохода, ниже), `Renderer::prepareGi`. Формулы — трассировщика путей (`pathtrace.frag`), без своих множителей.
-- **Лампы:** все лампы, в радиус которых попадает точка, из дерева рамок ламп (`lights_bvh`, его же обходят сурфели), каждая по формуле точечной лампы трассировщика: затухание, отступ луча тени `range·0,0375`, множитель `max(1, exposure)/exposure`, `Fd_Lambert`. Одна из них, выбранная пропорционально своему свету без тени, получает луч тени. Оценка — её свет с тенью, делённый на её свет без тени и умноженный на сумму света всех ламп без тени (RIS по точному набору): несмещённая, случайна только тень. Каждому кандидату резервуар берёт своё число — хэш постоянного ключа сэмпла и номера кандидата. Одно число со сдвигом на золотое сечение для всех кандидатов (до ревью) выбирало три равные лампы с долями 0,285 / 0,382 / 0,333, а слабейшую из 1 : 2 : 5 не выбирало никогда. Теперь доли сходятся к долям света с ошибкой ≤ 0,0007 (расчёт по самому циклу на миллионе ключей реальной формулы, `/mnt/shared/gothic-ai/gi-2a/2026-11-09/inspect/reservoir.py`). Свет лампы усредняется по пятну конуса сэмпла (ниже, «Квадраты на стене»). Дерево рамок (`LightsTree`) строится и для `-gi 1`.
-- **Солнце:** луч тени (маска теней, проверка альфы, лицевые грани), горизонт — как у растрового солнца. `ShadowMap #1` для `-gi 1` больше не рисуется (`forceSm1`).
-- **Небо промаха:** LUT неба и ночное небо трассировщика `(0,3; 0,26; 1)·0,15`. Поэтому `NightAmbient` в `probe_ambient.frag` больше не прибавляется: он светил в углы, где пробы неба не видят.
-- **Отскок:** освещённость проб прошлого кадра в точке попадания. Точка проецируется на экран, ступень сетки берётся как у размещения, проба — угол её клетки дальше всего по нормали. Новые и «плохие» пробы не берутся.
-- **Запасной путь** (точка вне экрана, закрыта или пробы нет): своя освещённость пробы прошлого кадра в направлении нормали попадания; у новой пробы его нет. Почему не другое:
-  - небо с видимостью теряет лампы ночью;
-  - ещё один луч пути из такой точки (как у трассировщика) осветлил хижину днём на 3–10 %, но стоил +0,4 мс в бою (1,81 мс всего) — сверх бюджета.
-- **Выбор постоянный:** ключ выбора лампы для луча тени — низкорасхождная последовательность по сэмплам пробы от её места, а не от кадра. Новый выбор на каждом пересвете мерцал: изменение клетки от кадра к кадру в 95-м процентиле было 20 %. Теперь мерцание как у `main`.
-- **SSAO не накладывается на свет проб и при `-gi 1` не считается.** Пробы сами трассируют, что закрывает им небо и стены; SSAO (радиус 1 м) затенял второй раз. Без SSAO клеток +1 %, медиана 0,92 → 0,94; кадр дешевле на проходы SSAO (0,29–0,43 мс).
+Code - `shader/lighting/rt/probe_lighting.comp` (three passes, below), `Renderer::prepareGi`. Formulas - Trace Trace Tracker (`pathtrace.frag`), without their multipliers.
+- **Lamps:** all lamps, in the radius of which the point falls, from the tree of the lamp frames (`lights_bvh`, it is also bypassed by surfles), each according to the formula of the tracer point lamp: attenuation, indentation of the shadow beam `range·0,0375`, multiplier `max(1, exposure)/exposure`, `Fd_Lambert`. One of them, chosen in proportion to its light without shadow, receives a ray of shadow. Estimate - its light with shadow divided by its light without shadow and multiplied by the sum of the light of all lamps without shadow (RIS according to exact set): undisplaced, only the shadow is random. Each candidate receives a different number - hash of the permanent sample key and candidate number. One number with a shift to the golden ratio for all candidates (before the review) chose three equal the lamps with 0,285 / 0,382 / 0,333 fractions, and the weakest of 1: 2: 5 has never been chosen. Now the shares converge to the fractions of light with the error ≤ 0,0007 (calculation on the cycle itself on a million keys of the real formula, `/mnt/shared/gothic-ai/gi-2a/2026-11-09/inspect/reservoir.py`). The lamp light is averaged over the sample cone spot (below, "Squares on the wall"). The frame tree (`LightsTree`) is constructed and `-gi 1`.
+- **Sunshine:** ray of shadow (mask of shadows, check alpha, facial faces), horizon - like a raster sun. `ShadowMap #1` for `-gi 1` no longer drawn (`forceSm1`).
+- **The sky misses:** LUT sky and night sky tracer `(0,3; 0,26; 1)·0,15`.  `NightAmbient` is no longer added to `probe_ambient.frag`, it shines in corners where sky samples cannot see.
+- **Rebound:** illumination of samples of the past frame at the point of hitting. The point is projected onto the screen, the grid step is taken as at the placement, the sample is the angle of its cell farthest from normal. No new "or bad" tests are taken.
+- **Backup** (point off the screen, closed or no sample:)its illumination sample of the past frame in the direction of the normal hit; the new sample doesn't have it. Why not:
+  - the sky loses its lamps at night;
+  - another beam of path from such a point (like a tracer) brightened the hut during the day by 3–10 %, but cost +0,4 ms in combat (1,81 ms total) - over budget.
+- **Choice permanent:** the lamp selection key for the shadow beam - low-distance sequence on samples of the sample from its place, and not from the frame. New choice at each respite flickered: the change of the cell from frame to frame in the 95 percentile was 20 %. Now it's like a shimmer `main`.
+- **SSAO no light samples are superimposed and `-gi 1` is not considered.** The samples themselves trace, which covers the sky and walls; SSAO (radius 1 m) shaded for the second time. Without SSAO cells +1 %, median 0,92 → 0,94; frame is cheaper on SSAO (0,29–0,43 ms).
 
-### Квадраты на стене и пятна в пещере
+### Squares on the wall and spots in the cave
 
-На первых кадрах 2а на штукатурке левого дома в `harbour-night-1` светился квадрат с резкими краями (яркость 87 из 255 против 27 у эталона), рядом второй, слабее. На скале над костром в `cave-night-2` лежали тёплые пятна размером с клетку проб. Это пробы с выбросом в кубе: края — граница клетки в `probe_ambient.frag`. Пламени в этой клетке улицы нет, и прежнее объяснение её ×3,05 частицами огня было неверным.
+On the front shots 2a on the plaster of the left house in `harbour-night-1` a square with sharp edges (brightness 87 from 255 against 27 the second)one, near the second one, is weaker. On the rock above the fire in `cave-night-2` lay warm spots the size of a sample cage. These are samples with an ejection in the cube: edges are the boundary of the cell in the cube `probe_ambient.frag`. There is no flame in this street cage, and the previous explanation of the fire particles × 3,05 was wrong.
 
-**Как искали.** Отладочный проход вне ветки находил самую яркую пробу у пикселя пятна и выгружал все 256 её сэмплов с разложением: солнце, выбранная лампа, её вероятность, расстояние, тень, отскок, точная сумма по всем лампам в радиусе (с отступом трассировщика и с лучом тени до самой лампы). Журналы — `/mnt/shared/gothic-ai/gi-2a/2026-11-09/inspect/`.
+**How did you find.** The debugging passage outside the branch found the brightest sample at the pixel of the spot and unloaded all 256 of its decomposition samples: the sun, the selected lamp its probability, distance, shadow, rebound, the exact sum for all lamps in radius with the (tracer indentation and with a shadow beam to the lamp itself). Magazines — `/mnt/shared/gothic-ai/gi-2a/2026-11-09/inspect/`.
 
-**Гипотезы:**
-- **Лампа с малой вероятностью в дереве — подтвердилась.** У пробы квадрата один сэмпл давал 69 % её яркости. Луч ушёл на 18 м и попал в стену в 63 см от другой лампы (радиус 9 м). Дерево выбрало её с вероятностью 0,136: оценка 31 / 0,136 = 228 при точной сумме ламп 34 — в 6,7 раза больше, и постоянный ключ держал это навсегда.
-  - Восемь кандидатов из того же дерева с перевзвешиванием (RIS) этот выброс убрали. Но дерево давало лампам рядом с точкой вероятность и 0,014 (оно взвешивает `поток/d²` до центров кластеров, а не до самих ламп), и мягкое пятно в 9 раз ярче осталось.
-  - Поэтому лампы теперь берутся все, что светят в точку, из дерева рамок, с RIS по точному набору (выше, «Лампы»). Вероятности дерева из оценки ушли, лампы считаются точно.
-- **Отступ луча тени — есть, но не причина.** У трёх сэмплов лампа за стеной в пределах отступа светит сквозь неё (например 7,46 с отступом против 0,57 с лучом до самой лампы). Это доли процента яркости пробы, и это логика трассировщика: тот же отступ у него освещает те же точки. Оставлен как есть.
-- **Отскок с другой стороны стены — нет.** Отскок у выброса — 0,045 из 41.
+**Hypotheses:**
+- **Lamp with low probability in the tree - confirmed.** A sample of a square gave 69 % of its brightness. The beam went to 18 m and hit the wall in 63 cm from another lamp (radius 9 m). The tree selected it with a 0,136 probability: 31 / 0,136 = 228 score at an accurate rate  34: 6,7 times the number of lamps, and the permanent key kept it forever.
+  - Eight candidates from the same weighted tree (RIS) removed the ejection. But the tree gave the lamps near the point a probability of 0,014 (it weighs `поток/d²` to the centers of the clusters, not to the lamps themselves), and the soft spot in 9 times brighter remained.
+  - Therefore, lamps are now taken from a point, from a tree frame, with RIS on exact set (above, "Lamps"). The tree's probabilities are gone, the lamps count for sure.
+- **The retreat of the shadow ray is there, but not the cause.** In three samples, the lamp behind the wall within the indentation shines through it (for example, 7,46 with indentation against 0,57 with a beam all the way to the lamp). It's a fraction of a percent brightness of the sample, and it's the logic of the tracer: the same indentation he illuminates the same points. Left as is.
+- **The bounce on the other side of the wall - No.** Rebound at ejection - 0,045 from 41.
 
-**Вторая причина — сэмпл не луч, а конус.** После точных ламп пятно стало мягче, но осталось: в области пятна 48 против 27 у эталона.
-- Два сэмпла пробы смотрели на точки в полуметре от ламп в 18 и 6,6 м и давали 43 % её яркости. Конус сэмпла — 1/256 сферы, полуугол 0,125. На 18 м он накрывает пятно шириной 4,6 м, а светился значением одной точки у лампы.
-- Трассировщик выбирает направления случайно и копит тысячи путей; у пробы направления постоянные. Горячая точка у лампы завышается у той пробы, чей луч в неё попал, и пропадает у соседних.
-- Исправление: свет лампы в сэмпле — среднее по пятну конуса на поверхности попадания. Для 1/d² по диску радиуса ρ под лампой это ln(1 + ρ²/d²)/ρ². Формула лампы трассировщика берёт расстояние, дающее это 1/d². ρ — расстояние попадания × 0,125, шире на скосе.
-- Обрезки и множителей нет: среднее по направлениям совпадает с точечной оценкой трассировщика, а у пробы и у близких точек формула прежняя.
+**The second reason is that the sample is not a beam, but a cone.** After accurate lamps, the spot became softer, but remained: in the area of the spot 48 vs. 27 at the reference.
+- Two samples of the sample looked at points half a meter from the lamps in 18 and 6,6 m and gave 43 % of its brightness. Sample cone - 1/256 sphere, semi-angular 0,125. At 18 m, it covers a spot with a width of 4,6 m, and glowed with the value of one point near the lamp.
+- Tracker picks directions randomly and saves thousands of paths; squaring. The hot spot at the lamp is overestimated at the sample whose beam hit it, and disappears from neighboring.
+- Correction: lamp light in sample - average of the cone spot on the impact surface. For 1/d² by radius ρ under the lamp is ln(1 + ρ²/d²)/ρ². The tracer lamp formula takes the distance that gives it 1/d². ρ — hit-range 0,125wider on the bevel.
+- There are no trimmings and multipliers: the average in the directions coincides with the point estimate of the tracer, and the sample and at close points of the formula is the same.
 
-**Итог.** Квадрата нет: в области пятна 31,5 против 26,8 у эталона (×1,18), правее 19,8 против 18,3, краёв клетки не видно. Клетка пятна, ×3,07 в `gi_compare`, теперь ×1,06. Пятна над костром в пещере ушли уже после точных ламп, спад гладкий, как у эталона. Листы «первый 2а | 2а | эталон»: [улица](step-2/2a-harbour-square.jpg), [пещера](step-2/2a-cave-patches.jpg). Кадры отладки — `/mnt/shared/gothic-ai/gi-2a/2026-11-09/inspect/`.
+**Outcome.** No square: in the region of the 31,5 versus 26,8 spot at the standard (×1,18), to the right of 19,8 versus 18,3, the edges of the cell are not visible. Spot cell, ×3,07 in `gi_compare`, now ×1,06. Spots over the fire in the cave have gone after accurate lamps, the decline is smooth, as a standard. Leafs "first 2? | 2? | standard": [street](step-2/2a-harbour-square.jpg), [cave](step-2/2a-cave-patches.jpg). Debugging footage — `/mnt/shared/gothic-ai/gi-2a/2026-11-09/inspect/`.
 
-### Накопление и формат
+### Accumulation and format
 
-- **Кэш сэмплов:** у каждого из 256 сэмплов пробы — своя яркость в `probesRadiance` (R32UI, RGB9E5, 64 МБ, атлас как у G-буфера попаданий).
-- **Пересвет по очереди:**
-  - `probe_relight` — поток на сэмпл старой пробы. За кадр — каждый N-й сэмпл, так что все обновляются примерно за 0,25 с по часам мира: при 30 к/с N = 8, при 60 — 16, при 120 — 32.
-  - `probe_relight_new` — поток на сэмпл новой пробы, все 256.
-  - `probe_lighting` — интеграл 256 сэмплов в куб, без лучей.
-- **Новая проба** (новый id или занятый заново слот, `NEW_BIT`) стартует без истории.
-- **Пробы начинаются заново,** когда часы игры идут назад (загрузка более раннего сохранения, новая игра) или меняется мир (`Renderer::onWorldChanged`). Все пробы в этот кадр становятся новыми, как на первом кадре: их попадания и свет — от другого места или времени. Без этого при часах назад `dt` был бы нулём и куб не смешивался бы, пока часы не догонят старый тик. Пауза (часы стоят) пробы не трогает.
-  - Бенч этого не проверяет. Загрузить сохранение посреди сценария он не умеет (`load game` в консоли не реализован). Смену мира умеет (`world <ZEN>`), но кадр «до и после» не снимался: проверено по коду. В журнал пишется строка `render: gi probes start over (…)`.
-- **Куб** смешивается с прошлым кадром: α = 1 − exp(−dt / 0,1 с) по часам мира. Если яркость стороны куба изменилась больше чем на треть, история сбрасывается, как у DDGI.
-- **Формат освещённости проб:** RGBA16F, атлас 768×512 (было R11G11B10).
+- **Cash samples:** each of the 256 samples has its own brightness in `probesRadiance` (R32UI, RGB9E5, 64 MB, atlas as in G hit buffer).
+- **Overlights in turn:**
+  - `probe_relight` — sample-flow. Out of the frame - each N sample, so that all are updated approximately 0,25 clocks around the world at 30 k/s N = 8, at 60 — 16, with 120 — 32.
+  - `probe_relight_new` — stream to sample the new sample, all 256.
+  - `probe_lighting` —  256 integral of samples into cube, without rays.
+- **New sample** (new id or newly occupied slot, `NEW_BIT`), starts without history.
+- **The tests start again,** when the game clock goes backwards (downloading an earlier save, a new game) or the world changes (`Renderer::onWorldChanged`). All samples in this frame become new, as in the first frame: their hits and light - from another place or time. Without this, at the time of the clock, `dt` would have been zero and the cube would not have mixed until the clock catches up with the old tick. The time (of the hour) is not to be missed.
+  - Bench doesn't test it. Download save in the middle of the script he can not (`load game` in the console is not implemented). Changing the world knows (`world <ZEN>`), but the frame "before and after" was not filmed: checked by code. A line is written in the journal `render: gi probes start over (…)`.
+- **Cube** mixed with the previous frame: α = 1 − exp(−dt / 0,1 s) on the clock world. If the brightness of the cube side has changed by more than a third, the story is reset as if it were a cube DDGI.
+- **Sample illumination format:** RGBA16F, atlas 768×512 (was R11G11B10).
 
-### Дешевле там, где было
+### Cheaper where it was
 
-Размещение то же, позиции проб не изменились.
-- **Голосование** проходит цепочку корзины хэша. Раньше проба второй в корзине считалась пропавшей: её голосовали, создавали и трассировали заново каждый кадр. Флаг `REUSE` ставится одним атомиком на пробу.
-- **Второй экранный проход размещения** пропускает плитки 16×8, где никто не голосовал.
-- **Трассировка** берёт только пробы из списка новых кадра, поток на луч. В интерьере `GI-Trace` 0,13 → 0,05 мс.
-- **Сортировка дерева ламп** идёт в общей памяти там, где у рабочей группы её больше 32 КБ (не Metal). Сеть сравнений та же, дерево то же. Ламп в мире ≈3 400, `LightsTree` 0,18 → 0,09–0,10 мс.
+Same placement, sample positions unchanged.
+- **Voting** chain hashbasket. Previously, the second sample in the basket was considered missing: it was voted, created and traced again each frame. The `REUSE` flag is placed with one atomic to test.
+- **Second screen pass of accommodation** omits 16×8 tiles where no one voted.
+- **Tracing** takes only samples from the list of new frames, stream to the beam. Interior `GI-Trace` 0,13 → 0,05 ms.
+- **Sorting lamp tree** it is in common memory where the working group has more of it 32 (KB Metal). The comparison network is the same, the tree is the same. Lamp in the world ≈3 400, `LightsTree` 0,18 → 0,09–0,10 ms.
 
-### Ограничения
+### Limitations
 
-- **Подгруппы.** `probe_ambient.frag` делит поиск проб клетки между потоками подгруппы во фрагментном шейдере (`subgroupAllEqual`, `subgroupBallot`, `subgroupShuffle`, SPIR-V 1.3). Tempest не сообщает, на каких стадиях и с какими операциями поддерживаются подгруппы, поэтому `isGi1Supported` этого не проверяет. Проверено на RTX 3080 (Vulkan) и M1 Pro (Metal); видеокарта с ray query, но без этих операций, не покрыта.
+- **Subgroups.** `probe_ambient.frag` divides the cell sample search between the subgroup streams in the fragmented shader (`subgroupAllEqual`, `subgroupBallot`, `subgroupShuffle`, SPIR-V 1.3). Tempest it does not tell you at what stages and with what operations the subgroups are supported, so `isGi1Supported` does not check this. Tested for RTX 3080 (Vulkan) and M1 Pro (Metal);  ray query video card, but without these operations, is not covered.
 
-### Счётчики
+### Counters
 
-`gi_probes_live` и `gi_probes_traced` во `FrameProfile`: живые пробы и пробы, трассированные за кадр. Читаются из заголовка `probes` через буфер кадра (`probe_stats`) на кадр-два позже, без ожидания GPU. Попадают в `report.json` стенда; описаны в `scripts/bench/README.md`.
+`gi_probes_live`  `gi_probes_traced` in `FrameProfile`: live samples and traced samples. Read from the header `probes` via frame buffer (`probe_stats`) frame-two later, without waiting GPU. Getting into the `report.json` test bench; described `scripts/bench/README.md`.
 
-### Ракурсы
+### Foresights
 
-Пересняты в `gi-clips.bench` и `gi-reference.bench`; каждый новый кадр проверен глазами.
-- `interior-night-1`: вид на свечу и полки.
-- `farmhouse-day-1`: комната с окном, дверью и очагом, ближе.
-- `forest-1`, `forest-2`: `NW_FOREST_PATH_66` — под кронами и у скалы.
-- `harbour-night-1`, `harbour-night-2`: улица бедного квартала `NW_CITY_HABOUR_POOR_AREA_PATH_06` в полночь, фонари с огнём в кадре.
-- Клип `hut-response` в хижине: 22:00 → 12:00 в том же ракурсе.
-- Ловушка подбора ракурсов: `shot` снимается после следующей команды `cam`. Между `shot` и `cam world` нужен `wait`, иначе файл покажет следующий ракурс.
+Re-filmed in `gi-clips.bench` and `gi-reference.bench`; every new frame is checked with eyes.
+- `interior-night-1`: candle-view.
+- `farmhouse-day-1`: room with window, door and hearth, closer.
+- `forest-1`, `forest-2`: `NW_FOREST_PATH_66` — under the crowns and by the rock.
+- `harbour-night-1`, `harbour-night-2`: street of poor quarter `NW_CITY_HABOUR_POOR_AREA_PATH_06` at midnight, lights with fire in the frame.
+-  `hut-response` clip in the hut: 22:00 → 12:00 in the same angle.
+- The angle trap: `shot` is removed after the next command `cam`. Between `shot` and `cam world` need `wait`Otherwise, the file will show the following angle.
 
-### Цена, мс GPU
+### Price, Ms GPU
 
-Формула проверки: проходы `GI-*`, `LightsTree`, `ShadowMap #1` и `AmbientLight` сверх 0,075 мс. До — отчёт шага 1 `perf-20261109T000803Z-95638`, после — `perf-20261109T133836Z-47312` (итоговая проверка последнего круга).
+Test formula: `GI-*`, `LightsTree`, `ShadowMap #1` and `AmbientLight` passes over 0,075 ms. Before - report of the step 1 `perf-20261109T000803Z-95638`, after - `perf-20261109T133836Z-47312` (final check of the last circle).
 
-| Место | Весь GI до → после | `GI-Alloc` | `GI-Trace` | `GI-Lighting` | `LightsTree` | `ShadowMap #1` | `AmbientLight` | GPU кадра | живых проб / новых за кадр |
+| Place | All GI before the after | `GI-Alloc` | `GI-Trace` | `GI-Lighting` | `LightsTree` | `ShadowMap #1` | `AmbientLight` | GPU frame | live samples / new ones |
 |---|---|---|---|---|---|---|---|---|---|
-| бой | **1,52 → 1,32** | 0,41 → 0,25 | 0,39 → 0,32 | 0,37 → 0,41 | 0 → 0,10 | 0,10 → 0 | 0,29 → 0,27 | 3,85 → 3,34 | 23 967 / 868 |
-| лес | **1,22 → 1,00** | 0,31 → 0,18 | 0,35 → 0,26 | 0,18 → 0,27 | 0 → 0,10 | 0,17 → 0 | 0,26 → 0,22 | 3,75 → 3,11 | 11 935 / 377 |
-| гавань | **0,96 → 0,72** | 0,31 → 0,19 | 0,21 → 0,09 | 0,12 → 0,17 | 0 → 0,10 | 0,11 → 0 | 0,25 → 0,20 | 3,05 → 2,54 | 7 006 / 89 |
-| интерьер | **0,75 → 0,58** | 0,32 → 0,17 | 0,13 → 0,05 | 0,06 → 0,09 | 0 → 0,10 | 0,02 → 0 | 0,29 → 0,21 | 4,15 → 3,49 | 2 229 / 10 |
-| рынок | **1,01 → 0,75** | 0,33 → 0,19 | 0,19 → 0,08 | 0,17 → 0,20 | 0 → 0,10 | 0,11 → 0 | 0,26 → 0,21 | 3,64 → 3,08 | 10 536 / 140 |
+| fight | **1,52 → 1,32** | 0,41 → 0,25 | 0,39 → 0,32 | 0,37 → 0,41 | 0 → 0,10 | 0,10 → 0 | 0,29 → 0,27 | 3,85 → 3,34 | 23 967 / 868 |
+| forest | **1,22 → 1,00** | 0,31 → 0,18 | 0,35 → 0,26 | 0,18 → 0,27 | 0 → 0,10 | 0,17 → 0 | 0,26 → 0,22 | 3,75 → 3,11 | 11 935 / 377 |
+| harbor | **0,96 → 0,72** | 0,31 → 0,19 | 0,21 → 0,09 | 0,12 → 0,17 | 0 → 0,10 | 0,11 → 0 | 0,25 → 0,20 | 3,05 → 2,54 | 7 006 / 89 |
+| interior | **0,75 → 0,58** | 0,32 → 0,17 | 0,13 → 0,05 | 0,06 → 0,09 | 0 → 0,10 | 0,02 → 0 | 0,29 → 0,21 | 4,15 → 3,49 | 2 229 / 10 |
+| market | **1,01 → 0,75** | 0,33 → 0,19 | 0,19 → 0,08 | 0,17 → 0,20 | 0 → 0,10 | 0,11 → 0 | 0,26 → 0,21 | 3,64 → 3,08 | 10 536 / 140 |
 
-- `GI-HashMap` — 0,03 мс, `GI-Stats` — 0,02 мс (только в сборке профайлера).
-- SSAO при `-gi 1` больше не считается: −0,28…0,43 мс кадра, в формулу GI не входит.
-- Перебор всех ламп в радиусе с фильтром по конусу стоит не дороже прежнего выбора одной лампы: `GI-Lighting` 0,09–0,41 против 0,09–0,46.
-- Первая версия, где пересвет шёл в рабочей группе пробы (8 из 64 потоков с лучами), стоила 1,08–4,83 мс.
-- Новые пробы в бою и в лесу — 3 % в кадр: тела NPC и листва.
+- `GI-HashMap` — 0,03 ms, `GI-Stats` — 0,02 ms (only in the build of the profiler).
+- SSAO  `-gi 1` is no longer considered: −0,28…0,43 ms of the frame, the GI formula is not included.
+- Searching all lamps in radius with a filter on the cone is no more expensive than the previous choice of one lamp: `GI-Lighting` 0,09–0,41 vs 0,09–0,46.
+- The first version, where the light was in the working group of the sample (8 from 64 streams with rays), cost 1,08–4,83 ms.
+- New samples in combat and in the forest – 3 % per frame: bodies NPC and foliage.
 
-### Сравнение с эталоном
+### Comparison with the standard
 
-`gi_compare.py` по 18 ракурсам, `-gi 1` до (`main` `63aec5bc5`) и после (итоговая проверка последнего круга), эталон `gi-ref-f15e163e50a0`.
+`gi_compare.py`  18 foreshortening, `-gi 1` before (`main` `63aec5bc5`) and after (final last round check), reference `gi-ref-f15e163e50a0`.
 
-| Кадр | до: медиана (разброс) | после | клеток вне ±15 %: до / после |
+| Frame | up: median (scattering) | after | cells outside ±15 %: before/after |
 |---|---|---|---|
-| пещера днём, вход | 1,12 (0,74…5,16) | 0,90 (0,56…4,87) | 14 / 8 из 24 |
-| пещера днём, костёр | 1,16 (0,49…1,65) | 0,91 (0,40…1,55) | 14 / 10 из 24 |
-| пещера ночью, 1 | 1,77 (0,69…2,68) | 0,93 (0,36…2,55) | 8 / 6 из 10 |
-| пещера ночью, 2 | 1,45 (1,17…3,76) | 0,96 (0,73…3,48) | 14 / 7 из 14 |
-| дом Лобарта днём, 1 | 0,77 (0,53…1,11) | 0,88 (0,69…1,15) | 16 / 11 из 24 |
-| дом Лобарта днём, 2 | 0,93 (0,60…1,13) | 0,94 (0,65…1,15) | 8 / 5 из 24 |
-| лес, 1 | 1,15 (0,76…1,27) | 0,99 (0,76…1,09) | 13 / 3 из 24 |
-| лес, 2 | 1,17 (0,83…1,69) | 1,01 (0,82…1,43) | 16 / 7 из 24 |
-| улица ночью, 1 | 1,02 (0,31…2,29) | 0,99 (0,31…2,34) | 10 / 8 из 24 |
-| улица ночью, 2 | 1,01 (0,82…2,52) | 0,95 (0,83…2,48) | 10 / 8 из 24 |
-| хижина днём, 1 | 0,75 (0,61…0,98) | 0,81 (0,71…1,00) | 19 / 15 из 24 |
-| хижина днём, 2 | 0,69 (0,56…1,07) | 0,76 (0,61…1,02) | 20 / 20 из 24 |
-| хижина ночью | 0,88 (0,66…1,45) | 0,83 (0,53…1,02) | 16 / 15 из 24 |
-| дом со свечой, 1 | 0,92 (0,58…1,23) | 0,92 (0,67…1,46) | 13 / 12 из 24 |
-| дом со свечой, 2 | 0,92 (0,68…1,36) | 1,02 (0,79…1,11) | 14 / 1 из 24 |
-| рынок днём | 1,00 (0,86…1,18) | 0,98 (0,83…1,05) | 2 / 1 из 24 |
-| конюшня днём, 1 | 0,84 (0,59…0,96) | 0,87 (0,59…0,95) | 15 / 10 из 24 |
-| конюшня днём, 2 | 0,88 (0,59…0,95) | 0,91 (0,59…0,98) | 11 / 9 из 24 |
-| **все кадры, медиана** | **0,95** | **0,92** | |
-| **клеток в пределах ±15 %** | **43 %** | **62 %** | из 408 |
+| cave by day, entrance | 1,12 (0,74…5,16) | 0,90 (0,56…4,87) | 14 / 8 from 24 |
+| cave by day, fire | 1,16 (0,49…1,65) | 0,91 (0,40…1,55) | 14 / 10 from 24 |
+| cave, 1 | 1,77 (0,69…2,68) | 0,93 (0,36…2,55) | 8 / 6 from 10 |
+| cave, 2 | 1,45 (1,17…3,76) | 0,96 (0,73…3,48) | 14 / 7 from 14 |
+| lobart, 1 | 0,77 (0,53…1,11) | 0,88 (0,69…1,15) | 16 / 11 from 24 |
+| lobart, 2 | 0,93 (0,60…1,13) | 0,94 (0,65…1,15) | 8 / 5 from 24 |
+| forest, 1 | 1,15 (0,76…1,27) | 0,99 (0,76…1,09) | 13 / 3 from 24 |
+| forest, 2 | 1,17 (0,83…1,69) | 1,01 (0,82…1,43) | 16 / 7 from 24 |
+| street, 1 | 1,02 (0,31…2,29) | 0,99 (0,31…2,34) | 10 / 8 from 24 |
+| street, 2 | 1,01 (0,82…2,52) | 0,95 (0,83…2,48) | 10 / 8 from 24 |
+| day-house, 1 | 0,75 (0,61…0,98) | 0,81 (0,71…1,00) | 19 / 15 from 24 |
+| day-house, 2 | 0,69 (0,56…1,07) | 0,76 (0,61…1,02) | 20 / 20 from 24 |
+| cabin | 0,88 (0,66…1,45) | 0,83 (0,53…1,02) | 16 / 15 from 24 |
+| candle-house, 1 | 0,92 (0,58…1,23) | 0,92 (0,67…1,46) | 13 / 12 from 24 |
+| candle-house, 2 | 0,92 (0,68…1,36) | 1,02 (0,79…1,11) | 14 / 1 from 24 |
+| day-time | 1,00 (0,86…1,18) | 0,98 (0,83…1,05) | 2 / 1 from 24 |
+| stable, 1 | 0,84 (0,59…0,96) | 0,87 (0,59…0,95) | 15 / 10 from 24 |
+| stable, 2 | 0,88 (0,59…0,95) | 0,91 (0,59…0,98) | 11 / 9 from 24 |
+| **all the shots, the median** | **0,95** | **0,92** | |
+| **cellulose within ±15 %** | **43 %** | **62 %** | from 408 |
 
-До исправления квадратов было 55 %: выбросы ламп портили и ночь, и день (дневные лампы светят с множителем `1/exposure`).
+Before the squares were corrected, there was 55 %: lamp emissions spoiled both night and (day day lamps shine with a multiplier `1/exposure`).
 
-Что осталось вне ±15 % на улице ночью, кроме отражённого света:
-- клетка фонаря ×2,34 — пламя-частицы, которых у эталона нет (у `main` ×2,29);
-- клетки неба 0,31–0,62 — растровое ночное небо темнее неба трассировщика (у `main` те же).
+What is left outside ±15 % at night, except reflected light:
+- ×2,34 lamp cell - flame-particles, which the standard does not have at the same (time `main` ×2,29);
+-  0,31–0,62 - the raster night sky is darker than the tracer sky ( `main` has the same sky).
 
-Листы «`main` | 2а | эталон» с отношением по клеткам:
-- [дом со свечой](step-2/2a-interior-night-2.jpg) — огонь и отскок свечи на стенах и полках совпадают, дальний угол больше не высвечен постоянным ночным светом;
-- [улица ночью](step-2/2a-harbour-night-1.jpg), [пещера ночью](step-2/2a-cave-night-2.jpg);
-- [хижина днём](step-2/2a-hut-day-2.jpg), [конюшня днём](step-2/2a-stable-day-1.jpg) — темнее эталона.
+Leafs "`main` | 2? | " standard:
+- [candle-house](step-2/2a-interior-night-2.jpg) — the fire and candle bounce on the walls and shelves coincide, the far corner is no longer illuminated by constant night light;
+- [street](step-2/2a-harbour-night-1.jpg), [cave](step-2/2a-cave-night-2.jpg);
+- [day-house](step-2/2a-hut-day-2.jpg), [stable](step-2/2a-stable-day-1.jpg) — smack-dog.
 
-### Время отклика и мерцание
+### Response time and flickering
 
-- **Отклик:** `uv run scripts/gi_compare.py --response <hut-response.mp4>`. После 22:00 → 12:00 первый кадр — 85 % новой яркости (медиана клеток), худшая клетка — 74 %. Все клетки в пределах 10 % через **267 мс** (8 кадров записи при 30 к/с; в прошлом круге — 200 мс, разброс прогонов). У `main` накопления нет — 1 кадр.
-- **Мерцание:** неподвижная секунда в начале клипов поворота. Изменение освещённой клетки от кадра к кадру — как у `main`:
-  - дом со свечой: медиана 0,24 %, 95-й процентиль 1,80 % (у `main` 0,28 % и 2,14 %);
-  - ночная улица: 0,35 % и 1,64 % (у `main` 0,33 % и 1,60 %).
-- **Квадраты и пятна:** все 18 кадров и оба клипа поворота просмотрены глазами. Для каждого кадра построена карта отношения яркости к эталону: на ней квадрат в клетку пробы виден прямоугольником с резкими краями, как на первом прогоне. Таких мест нет.
+- **Response:** `uv run scripts/gi_compare.py --response <hut-response.mp4>`. After 22:00 → 12:00, the first frame is 85 % of new brightness (cell median), the worst cell — 74 %. All cells within 10 % via **267 ms** (8 frames recording at 30 k/s; in the last round - 200 ms, the spread of runs).  `main` has no accumulation - 1 frame.
+- **Twinkle:** still-second at the beginning of the turn clips. Changing the illuminated cell from frame to frame - as in `main`:
+  - candle-house: median 0,24 %, 95- percentile 1,80 % (ooh `main` 0,28 percent 2,14 %);
+  - night street 0,35 percent 1,64 % (ooh `main` 0,33 percent 1,60 %).
+- **Squares and spots:** all 18 frames and both clips of the turn are viewed with eyes. For each frame, a map of the ratio of brightness to the standard is built: on it, the square in the sample cell is visible in a rectangle with sharp edges, as on the first run. There are no places like this.
 
-### Цель 75 % не достигнута: разбор
+###  75 % goal not achieved: analysis
 
-**Не сходятся дневные помещения:** хижина (15 и 20 клеток из 24 темнее эталона, медианы 0,81 и 0,76), конюшня (10 и 9), пещера днём (8 и 10), дом Лобарта днём (11 и 5). Вместе это 88 клеток из 156 несошедшихся. Ночь, улица и лес почти сходятся; хижина ночью (0,83) темна по той же причине.
+**Daytime spaces don't converge:** hut (15 and 20 cells from 24 are darker than the reference, medians 0,81 and 0,76), stable (10 and 9), cave by day (8 and 10)Lobart's house by day (11 and 5). Together, these are 88 cells from 156 that have not converged. Night, street and forest almost converge; the cabin is dark at night (0,83) for the same reason.
 
-**Почему.** Отражённого света в помещении днём не хватает уже в точках, куда попадают лучи проб. Опыты (до исправления квадратов, с лампами по дереву трассировщика):
-- **«Только отражённый свет»** (прямой свет у растра и у трассировщика выключен, отладочная сборка вне ветки): хижина 0,60, конюшня 0,70, дом Лобарта 0,78–0,83; лес 1,0, рынок 0,98, улица ночью 1,0–1,05. Лист — [хижина](step-2/2a-indirect-hut-day-2.jpg).
-- **«Оракул»:** вместо проб отскок собирается прямо в пикселе тем же светом попаданий. Хижина 0,72/0,68 против 0,74/0,69 у проб. Значит, размещение, интерполяция и куб проб свет не теряют.
-- **Ещё один луч пути** из точки без пробы: хижина 0,74 → 0,77…0,84. Свет улицы за дверью — это в основном отражённый свет: небо над улицей, земля, освещённая небом. Пробы помещения его не видят.
-- **SSAO** — не причина: без него +1 % клеток.
+**Why.** Reflected light in the room during the day is not enough already at the points where the rays of samples fall. (Experiments before square correction, with tracer wood lamps):
+- **"Only reflected light"** (direct light at the raster and tracer turned off, debugging assembly outside)the branch: 0,60 hut, 0,70 stable, Lobart's house 0,78–0,83;  1,0 forest, 0,98 market, street at night 1,0–1,05. List — [cabin](step-2/2a-indirect-hut-day-2.jpg).
+- **"oracle":** instead of samples, the rebound is collected directly in the pixel by the same hit light. Cabin 0,72/0,68 vs 0,74/0,69 in samples. So the placement, interpolation and cube of samples do not lose light.
+- **Another beam of the way** from the point without a sample: hut 0,74 → 0,77…0,84. The street light outside the door is mostly reflected light: the sky above the street, the ground illuminated by the sky. The room's not seeing him.
+- **SSAO** — not for the reason: without it, +1 percent of cells.
 
-Точка попадания вне экрана или закрытая не имеет пробы: пробы стоят только там, где их видит камера. Её отскок берётся из своей освещённости пробы — это свет помещения, а не улицы. Цепочка отскоков рвётся как раз там, откуда днём приходит свет.
+The point of hitting outside the screen or closed has no sample: samples are only where the camera sees them. Its rebound is taken from its illumination of the sample - it is the light of the room, not the street. The chain of rebounds breaks just where the light comes from during the day.
 
-**Что нужно:** шаг 2б — пробы, не зависящие от взгляда (сетка мира по кускам). Тогда у любой точки попадания есть проба с её отскоком. Запасной путь лучом — только если 2б не успеет: он сверх бюджета.
+**What do you need:** step 2b - samples that do not depend on the look the (grid of the world in pieces). Then every hit point has a sample with its bounce. A backup path by ray - only if 2B. not in time: it is over budget.
 
-**Не сойдутся и после 2б:**
-- клетки с пламенем-частицами костра, которых у эталона нет (пещера ночью);
-- тёмные углы пещеры днём: свет приходит только отскоком от входа.
+**They won't come together after 2b:**
+- cages with flame particles of the fire, which the standard does not have (cave at night);
+- dark corners of the cave during the day: light comes only by bouncing from the entrance.
 
-**Решение пользователя 2026-11-09:** 2а принят по кадрам и клипам «без GI | GI до | GI после | эталон» при 62 % клеток; цель 75 % перенесена на приёмку 2б.
+**User decision 2026-11-09:** 2a Accepted by personnel and clips "without GI | GI to | GI after | standard" at 62 % of cells; goal 75 Percentage shifted to acceptance 2b.
 
-## Ловушки
+## Pitfalls
 
-- **Эталон не видит героя, NPC, траву и частицы огня.** Клетки с ними из сравнения убираем. Кадр трассировщика пишется на несколько медленных кадров позже команды `shot`: после кадра нужна пауза до следующего `goto`. Первый прогон `gi-reference` снял дом со свечой уже в хижине.
-- **Лучи проб сейчас отсекают изнанку** (`gl_RayFlagsCullBackFacingTrianglesEXT`, ради растительности). Для подсчёта «попаданий в стену» и сдвига проб изнанка нужна.
-- **Мерцание факелов** попадёт в GI: нужно сглаживание по кадрам.
-- **Люди не в сцене лучей:** они не затеняют отскок и сами его не дают. Это рамка шага, не долг.
-- **Двери и разрушение** меняют G-буфер проб. На ПК перетрассируем, на Mac запечённое устареет до перезапекания рядом.
-- **Объём запекания.** Сейчас G-буфер попаданий — 2,5 КБ на пробу. Мир с миллионом проб так не поместится: меньше лучей при запекании, сжатие, списки точек, как у The Division.
+- **The standard does not see the hero, NPC, grass and fire particles.** We remove cells from comparison with them. Tracing frame is written on a few slow frames later than the `shot` command: after the frame, you need a pause until the next one `goto`. First run of `gi-reference` took a house with a candle already in the hut.
+- **The sample beams are now cutting inside out** (`gl_RayFlagsCullBackFacingTrianglesEXT`, vegetation-for-vegetation). To count "hitting the wall" and shifting the inside out samples is necessary.
+- **Torch flickering** getting into GI: you need to smooth the frames.
+- **People are not in the ray scene:** they do not hide the rebound and do not give it themselves. It's a step frame, not a duty.
+- **Doors and destruction** change the G sample buffer. On PC, retrace, on Mac baked will become obsolete before overbaking next to.
+- **Burn volume.** Now G hit buffer - 2,5 KB for sample. A world with a million samples will not fit like this: fewer rays when baking, compression, lists of points like The The Theatre Division.

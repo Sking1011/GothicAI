@@ -1,21 +1,21 @@
-# Возврат NPC-людей после опасного KO
+#  NPC people return after dangerous KO
 
-Пункт 1 этапа 3 исправлен по ревью 15 октября 2026 года. Защита включена по умолчанию. Отключение: `[GAME] ragdoll_quest_guard=0` или Marvin `toggle ragdoll_quest_guard`.
+ 1 Point 3 corrected by 15 October 2026 revision. Protection is on by default. Disconnection: `[GAME] ragdoll_quest_guard=0` or Marvin `toggle ragdoll_quest_guard`.
 
-У живых NPC-людей, кроме героя, запоминается последняя устойчивая сухая позиция и направление. При KO фиксируется падение ниже этой точки более чем на 1000 см или попадание тела в воду. При подъёме NPC возвращается к точке и удерживается там до окончания анимации. Вода под сухой твёрдой опорой не вызывает возврат. Монстры и герой исключены.
+Living NPC people, except the hero, remember the last stable dry position and direction.  KO is a drop below this point of more than 1000 cm or the body entering the water. When lifting, NPC returns to the point and is held there until the animation is over. Water under a dry solid support does not cause a return. Monsters and hero excluded.
 
-Прежняя проверка бессмертного через `setRagdollDown` обходила настоящий урон: бессмертный не теряет HP и таким способом в игре не оглушается. Теперь положительные случаи используют смертного человека и обычный `takeDamage`: HP 2 → 1, бессознательное состояние без смерти, затем физический импульс. Точка, причина и незавершённый возврат по-прежнему сохраняются в отдельной необязательной записи NPC; старые сейвы совместимы.
+Previous `setRagdollDown` test of immortal bypassed the real damage: immortal does not lose HP and thus does not stun the game. Now positive cases use mortal and ordinary `takeDamage`: HP 2 → 1, unconscious state without death, then physical impulse. Point, cause and uncompleted return are still stored in a separate optional record NPC; old saves are compatible.
 
-Сборка, `check-physics`, `check-ragdoll` — **PASS**. [Стенд](../../../scripts/bench/immortal-return.bench) — **6/6 PASS** после исправления выбора героя в самом стенде. Третьего прогона не было.
+Build, `check-physics`, `check-ragdoll` — **PASS**. [Test setup](../../../scripts/bench/immortal-return.bench) — **6/6 PASS** after correcting the selection of the hero in the test bench itself. There was no third run.
 
-| Случай | Результат |
+| Chance | Result |
 |---|---|
-| Смертный, обрыв: падение 1012,31 см | Один возврат, ошибка 0 см |
-| Смертный, вода: падение 710,04 см с погружением | Один возврат, ошибка 0 см |
-| Безопасное KO | Без возврата |
-| Смертный, защита выключена | Без возврата |
-| Герой и тролль | Нет точки, взведения и возврата |
+| Deadly, cliff: fall 1012,31 cm | One return, error 0 cm |
+| Deadly, water: drop 710,04 cm with immersion | One return, error 0 cm |
+| Safe KO | No refunds |
+| Deadly, defenses off | No refunds |
+| Hero and troll | No point, mount and return |
 
-Во всех четырёх KO подтверждены настоящий урон HP 2 → 1, отсутствие смерти, полное окончание подъёма, отсутствие native-тела и незавершённого перехода. В двух положительных случаях сохранение/загрузка сохранили точку и ожидающий возврат. Время шага в этом прогоне не записывалось и критерием этой правки не является. Сырые данные остаются в локальной `data/physics/stage3/quest-return-review/`.
+All four of them KO confirmed true damage HP 2 → 1No death, no complete end of the ascent, no native-bodies and incomplete transitions. In two positive cases, save/download saved the point and pending return. The time of the step in this run was not recorded and the criterion for this edit is not. Raw data remains in local `data/physics/stage3/quest-return-review/`.
 
-[Первоначальное видео стенда, 18 секунд](quest-return.mp4) показывает физический возврат и подъём с принудительным KO; оно не является записью нового теста настоящего урона. Общий `m5b` запускается один раз после всей цепочки исправлений.
+[Initial video booth, 18 seconds](quest-return.mp4) physical return and lift with forced KO; it's not a new test of real damage. Total `m5b` is launched once after the entire patch chain.

@@ -1,18 +1,18 @@
-# Расставленные Item: физика, этап 8, шаг 5
+#  Item spaced: physics, 8 stage, step 5
 
-**PASS: гейт пробы с тремя принятыми исключениями, функциональный ON/OFF, оба холодных цикла, старый main-сейв, цена Mac и четыре Linux-контракта.** Исправлен пропуск дочерних Item под mover при восстановлении каталога: все **2331/2331** исходных Item доступны переписи и сопоставлению. Старый main-сейв восстанавливает все 2331 связи; новые сейвы после подбора пива сохраняют все **2330/2330** записанных связей в обоих циклах. Дубликатов нет; ошибка поз при холодной загрузке ≤**0,00007079 см**. Правила допуска и инициализация триггеров не менялись.
+**PASS: gate sample with three accepted exceptions, functional ON/OFF, both cold cycles, old main save, Mac price and four Linux contracts.** Adjusted daughter pass Item bottom mover recovery of the catalogue: all **2331/2331** starting-point Item census and comparison available. Old main save restores all 2331 connections; new saves after beer selection retain all **2330/2330** recorded relationships in both cycles. No duplicates; position error during cold loading ≤**0,00007079 cm**. The rules of admission and trigger initialization have not changed.
 
-## Проба с принятыми исключениями
+## Sample with accepted exceptions
 
-Повторное чтение готовых четырёх миров дало **exit 0**: **636/660 (96,363636%)** сдвигов <5 см. Все три исключения входят в долю. Исходные максимум **123,417038 см** и **2 возврата** сохранены; вне исключений максимум **74,7259445 см**, возвратов **0**. Новая симуляция и новые правила допуска не добавлялись. Полная таблица 5130 кандидатов, причин, зазоров и времени переписи сохранена ниже.
+Reading the four worlds again gave **exit 0**: **636/660 (96,363636%)** shift <5 cm. All three exceptions are included in the. The initial maximum of **123,417038 cm** and **2 return** is maintained; exclusive maximum **74,7259445 cm**, returns **0**. No new simulation and new admission rules were added. The full 5130 table of candidates, causes, gaps and time of the census is saved below.
 
-| Мир | ZEN-ID | Сдвиг, см | Возвраты | Принятое объяснение |
+| Peace | ZEN-ID | Shift, cm | Returns | Accepted explanation |
 |---|---:|---:|---:|---|
-| NEWWORLD | 18261 | 123,417038 | 0 | Скатывание флакона по уклону 12,6° |
-| OLDWORLD | 1644 | 4,011675 | 1 | Тонкий длинный корпус проходит сквозь опору; возврат в том же шаге |
-| ADDONWORLD | 6863 | 5,868164 | 1 | Тонкий длинный корпус проходит сквозь опору; возврат в том же шаге |
+| NEWWORLD | 18261 | 123,417038 | 0 | Sloping the vial 12,6° |
+| OLDWORLD | 1644 | 4,011675 | 1 | A thin long body passes through the support; back-step |
+| ADDONWORLD | 6863 | 5,868164 | 1 | A thin long body passes through the support; back-step |
 
-В принятой пробе [known-exceptions.csv](known-exceptions.csv) содержал ровно эти три строки. В ветке [исправления тонких клинков](../2026-10-31-thin-blades/README.md) две шпаги удалены из текущего файла; повторная перепись с исправлением дала 637/660 (96,515%) и 0 возвратов. В той пробе reader исключал их только из максимума ≤1 м и нуля возвратов; чужие превышения по-прежнему дают FAIL.
+In the sample, [known-exceptions.csv](known-exceptions.csv) contained exactly these three lines. In the [slash-blade](../2026-10-31-thin-blades/README.md) branch, two swords are removed from the current file; recensus corrected yielded 637/660 (96,515%) and 0 returns. In that sample, reader excluded them only from a maximum of ≤1 m and zero returns; the excesses of others still give FAIL.
 
 ```bash
 python3 scripts/placed_items_report.py \
@@ -20,244 +20,244 @@ python3 scripts/placed_items_report.py \
   --known-exceptions reports/physics/2026-10-31-placed-items/known-exceptions.csv
 ```
 
-## Функциональный ON/OFF — PASS
+## Functional ON/OFF — PASS
 
-Готовая подготовка использует существующие приёмы физических стендов: удаление NPC в радиусе 20 м как в `item-wake`, проверку коридора на высотах 20/100/170 см как в `furnitureWalk`, приоритет обычной еды на полу. Стрела целится в центр нативных `collisionBounds`, как `itemWakeBegin`, и сохраняет уже созданное ходьбой тело в OFF. Кража проверяется по нативной собственности комнаты через `HeroDeed::snapshot`. Владельцы, флаги и количество Item не переписываются. Пороги результата не расширены. Ошибки отдельных итоговых проверок записываются, а последующие независимые действия продолжаются.
+Ready-made training uses existing techniques of physical test benchs: removal of NPC within a radius of 20 m as in `item-wake`, checking the corridor at altitudes 20/100/170 see as in `furnitureWalk`, priority of ordinary food on the floor. Arrow aiming at the center of natives `collisionBounds`how `itemWakeBegin`and preserves the body already created by walking in OFF. Theft is checked on the native property of the room through `HeroDeed::snapshot`. Owners, flags and Item numbers are not rewritten. Thresholds of result not extended. Errors of individual final checks are recorded and subsequent independent actions are continued.
 
-**Два процесса, 2/2 exit 0, 10/10 итоговых проверок PASS.** На Mac использована одна и та же исходная точка **NEWWORLD 17648**, `ItFo_Booze.3DS`: старт **(30117,7461; 3143,26587; 29944,3223)**, цель **(30117,7461; 3143,26587; 29584,3223)** см. В обоих режимах удалены 2 NPC. Фактические пути: `.bench/placed-items-food-on-clean/`, `.bench/placed-items-food-off/`.
+**Two processes, 2/2 exit 0, 10/10 final checks PASS.**  Mac uses the same starting point **NEWWORLD 17648**, `ItFo_Booze.3DS`: start **(30117,7461; 3143,26587; 29944,3223)**, target **(30117,7461; 3143,26587; 29584,3223)** cm. In both modes deleted 2 NPC. Actual pathways: `.bench/placed-items-food-on-clean/`, `.bench/placed-items-food-off/`.
 
-| Проверка | ON | OFF | Критерий |
+| Verification | ON | OFF | Criterion |
 |---|---:|---:|---|
-| Время прохода | 1167 мс | 1200 мс | ≤2500 мс |
-| Максимальное боковое отклонение | 8,171875 см | 9,017578 см | <25 см |
-| Сдвиг Item при проходе | 89,119537 см | 97,084526 см | ON >0,1 см; OFF фиксирует прежний CharacterVirtual |
-| Сдвиг от стрелы | 21,698448 см | 22,289209 см | >0,1 см в обоих режимах |
-| Таверна: стол 15869 | 4 допущенных сдвинулись | 4 сдвинулись | Стол «Мёртвой гарпии», `NW_TAVERNE_IN_05` |
-| Смешанный стол 21934 | 3 допущенных сдвинулись, 2 исключённых неподвижны | 3 допущенных и 2 исключённых сдвинулись | ON сохраняет исключённых; OFF — прежнее пробуждение |
-| Подбор сдвинутого пива 21908 | Инвентарь 0 → 1 | Инвентарь 0 → 1 | Нативный подбор, count=1 |
-| Кража | 1 `take_item`, 3 свидетеля, 3 получателя `PERC_ASSESSTHEFT` | То же | Реакция совпала |
+| Time of passage | 1167 ms | 1200 ms | ≤2500 ms |
+| Maximum lateral deviation | 8,171875 cm | 9,017578 cm | <25 cm |
+| Shift Item during passage | 89,119537 cm | 97,084526 cm | ON >0,1 cm; OFF fixes the old one CharacterVirtual |
+| Shift from the arrow | 21,698448 cm | 22,289209 cm | >0,1 cm in both modes |
+| Tavern: table 15869 | 4 let-out | 4 shift | The "Dead Harpy Table", `NW_TAVERNE_IN_05` |
+| Mixed table 21934 | 3 the allowed moved, the 2 excluded are immobile | 3 the 2 and the Excluded have moved | ON retains excluded; OFF - former awakening |
+| Selection of shifted beer 21908 | Inventory 0 → 1 | Inventory 0 → 1 | Native selection, count=1 |
+| Theft | 1 `take_item`, 3 witness, 3 of the recipient `PERC_ASSESSTHEFT` | Same thing | The reaction coincided |
 
-Сравнение до/после по ZEN-ID подтвердило неизменность instance, visual, owner, owner_guild, flags и count у **2330** оставшихся связанных Item в каждом режиме. Из мира удалён только подобранный **21908**. Старт и цель ON/OFF совпали точно.
+A before/after comparison of ZEN-ID confirmed the immutability of instance, visual, owner, owner_guild, flags and count in **2330** remaining Item linked in each mode. Only the chosen ones are removed from the world **21908**.  ON/OFF 's start and goal matched exactly.
 
-Стол в таверне 15869 сдвинулся на **14,679341 / 14,532049 см** (ON/OFF). На нём 4 допущенных Item и нет исключённых. Поэтому отдельно проверен настоящий смешанный стол 21934: его сдвиг **96,888969 / 11,788799 см**. Сдвинутый Item **21908 / ITFO_BEER** взят в комнате `S:LEOMAR_NW_CITY_INSIDEFLOOR_11`, **room_guild=3**; явные owner/owner_guild остаются 0. В обоих режимах свидетели **MIL_316_WAMBO, PAL_208_PALADIN, PAL_214_RITTER**, получатели восприятия **11097, 11281, 11295**.
+Table in tavern 15869 moved to **14,679341 / 14,532049 cm** (ON/OFF). It has 4 allowed by Item and no exceptions. Therefore, the real mixed 21934 table was separately tested: its shift **96,888969 / 11,788799 cm**. Shifted Item **21908 / ITFO_BEER** taken in room `S:LEOMAR_NW_CITY_INSIDEFLOOR_11`, **room_guild=3**; explicit owner/owner_guild remain 0. In both modes, **MIL_316_WAMBO, PAL_208_PALADIN, PAL_214_RITTER** witnesses, receivers of perception **11097, 11281, 11295**.
 
-Прежний маршрут с топором 4433 остаётся отдельным наблюдением: без NPC время ON/OFF **2067/2233 мс**, боковое отклонение **64,962891/65,933594 см**. Возврат на старт после ожидания этого не изменил; до него был только вертикальный settling 0,024 см. Движок и поведение топора не исправлялись. Для обычного стенда выбран продукт, как в других Item-стендах. Прежний прицел в визуальный `midPosition` и удаление тела перед стрелой также оказались неподходящей подготовкой; итоговые числа получены с нативными границами и сохранённым телом.
+The former 4433 axe route remains a separate observation: without NPC, ON/OFF **2067/2233 ms** time, lateral deviation **64,962891/65,933594 cm**. Returning to the start after waiting didn't change that; before it was only vertical settling 0,024 cm. The engine and the behavior of the axe were not corrected. For a conventional test bench, a product is selected, as in other Item test benchs. The previous sight in visual `midPosition` and removal of the body in front of the arrow also proved to be inappropriate preparation; the final numbers are obtained with native boundaries and a preserved body.
 
-Первый успешный Food-ON повторён без изменений после обнаруженного одновременного старта чужой игры. Итоговый контрольный ON имеет **0 повторов из-за наложения**, exit 0 и те же числа. Чужие процессы не останавливались; кадры и снимки не использовались.
+First successful Food-ON replayed unchanged after discovered simultaneous start of someone else's game. The final control ON has **0 repetition**, exit 0 and the same numbers. The alien processes did not stop; no pictures or pictures were used.
 
-## Сейвы — PASS после исправления каталога
+## Savings – PASS after catalog correction
 
-Все три игровых запуска выполнены на Ryzen через `scripts/bench.sh placed-items-reload` и `gq`, каждый — отдельным процессом, **3/3 exit 0**. Свежий каталог каждого процесса содержит **2331** исходный Item, включая **2839** под mover **2838**; перепись выполнена до применения сохранённых поз. Начальные снимки сняты при `initial_dt=0`, до первого нативного шага. После 3 с обычной симуляции каждый процесс пересохраняет полный архив и завершается.
+All three game runs are executed on Ryzen via `scripts/bench.sh placed-items-reload` and `gq`, each by a separate process, **3/3 exit 0**. The fresh catalog of each process contains **2331** starting-point Itemincluding **2839** bottom mover **2838**; census completed before using saved postures. Initial images taken at `initial_dt=0`, before the first native step. After 3 with a conventional simulation, each process saves a complete archive and is completed.
 
-| Проверка | Item в мире | Связи при загрузке → пересохранении | Поза при холодной загрузке |
+| Verification | Item worldly | Links during download → resaving | Cold-load posture |
 |---|---:|---:|---|
-| Первый цикл из функционального ON-сейва | 2460 | **2330 → 2330** | 7 сдвинутых, 2323 несдвинутых; ошибка ≤0,00007079 см |
-| Второй цикл из пересохранения первого | 2460 | **2330 → 2330** | Те же 7 / 2323; ошибка ≤0,00007079 см |
-| Старый main-сейв без `/placed-items` | 2461 | **2331 → 2331** | Все 2331 исходных связаны; 130 дополнительных остались прежним путём |
+| The first cycle of functional ON-save | 2460 | **2330 → 2330** | 7 shifted, 2323 unmoved; error ≤0,00007079 cm |
+| The second cycle from the reconservation of the first | 2460 | **2330 → 2330** | Same ones 7 / 2323; error ≤0,00007079 cm |
+| Old main save without a `/placed-items` | 2461 | **2331 → 2331** | All 2331 source is related; 130 others remained the same way |
 
-В новом архиве отсутствует только ранее подобранное пиво **21908**: поэтому 2330 связей — полный ожидаемый набор после подбора, а не потеря каталога. Упорядоченные уникальные пары индекс → ZEN-ID сохраняются в обоих пересохранениях. Бинарные instance, visual, владельцы, флаги, count и остальные сериализованные свойства совпадают; дубликатов instance+матрица нет. Версия мира остаётся **55**, схема связи **1**, размер `/placed-items` — **18 670 байт** для 2330 связей и **18 678 байт** для 2331. В начальном снимке связанных тел ещё нет; затем бюджет близости создаёт их спящими.
+The new archive only lacks the previously selected **21908** beer: therefore, 2330 links are the full expected set after selection, not the loss of the catalogue. Ordered unique pairs index → ZEN-ID are saved in both resaves. Binary instance, visual, owners, flags, count and other serialized properties are the same; there are no instance+ duplicates. The world version remains **55**, the **1**, size `/placed-items` — **18 670 byte** for 2330 connections **18 678 byte** for 2331. In the initial image, there are no bound bodies yet; then the proximity budget makes them sleepy.
 
-Максимальная ошибка сравнения с бинарным архивом для всех трёх начальных снимков — позиция **0,000070789 см**, матрица **0,00005 см** (округление JSON). Это сравнение сохранённого архива с начальной позой следующего процесса. После обычных 3 с симуляции сыр **21913** и суп **21914** на ранее сдвинутом столе продолжают двигаться: максимум **4,16659 см** в первом цикле и **2,57645 см** во втором. Их холодные начальные позы проходят тот же допуск; остальные **2328** матриц связанных Item между входным архивом и пересохранением каждого цикла побитно совпадают.
+The maximum binary comparison error for all three initial images is the **0,000070789 cm** position, the **0,00005 cm** (matrix rounding JSON). This is a comparison of the saved archive with the initial posture of the next process. After the usual 3 simulation, the **21913** cheese and **21914** soup on the previously shifted table continue to move: a maximum of **4,16659 cm** in the first cycle and **2,57645 cm** in the second. Their cold initial poses pass the same tolerance; the remaining **2328** matrices of the Item -related between the input archive and the resave of each cycle are bitwise matched.
 
-Старый main-сейв от **11.10.2026**, **9 277 540 байт**, SHA-256 `c2852f4c009f23225e1c9c70f564ca36b4c12e8220736d1c72a1dbfce8d3372f` не имеет записи связи. Сопоставление по instance и исходной позе дало **2331/2331**, включая **2839 / instance 6845**; максимальное отличие от свежей ZEN-позы **0,002287007 см**, меньше допуска 0,01 см. Все 2461 записи и свойства совпадают с исходным архивом; пересохранение добавляет полный набор связей без задвоений.
+Old main save from **11.10.2026**, **9 277 540 byte**, SHA-256 `c2852f4c009f23225e1c9c70f564ca36b4c12e8220736d1c72a1dbfce8d3372f` has no communication record. Comparison of instance and initial posture yielded **2331/2331**, including **2839 / instance 6845**; maximum difference from fresh ZEN posture **0,002287007 cm**, less than the tolerance of 0,01 cm. All 2461 records and properties are the same as the original archive; reconservation adds a full set of connections without backlashes.
 
-Причина прежнего `Unknown placed item save identity` устранена узко: `AbstractTrigger` по-прежнему снимает `Static`, но `Vob::load` регистрирует каждый дочерний `oCItem` независимо от унаследованных флагов. Флаги `Startup`/`Static` и инициализация триггеров не менялись. Каталог больше не теряет **ZEN 2839**, ребёнка **zCMover 2838 / EVT_TROLL_GRAVE_MOVER_01**. Новый случай в `placed_items_contract` сдвигает этот Item перед сохранением, проверяет запись `/placed-items`, затем восстанавливает связь, прежний вердикт и точную матрицу при загрузке без дублей. Сдвиг исключает случайное прохождение через старое сопоставление по исходной позе.
+Cause of the old `Unknown placed item save identity` eliminated narrowly `AbstractTrigger` still `Static`but `Vob::load` registers each child `oCItem` regardless of the inherited flags.  `Startup`/`Static` flags and trigger initializations were unchanged. The catalogue no longer loses **ZEN 2839**, the child **zCMover 2838 / EVT_TROLL_GRAVE_MOVER_01**. The new case in `placed_items_contract` shifts this Item before saving, checks the `/placed-items` record, then restores the communication, the previous verdict and the exact matrix when booting without taking takes. Shift eliminates accidental passage through the old matching in the original pose.
 
-Данные: `.bench/placed-items-food-on-clean/` → `.bench/placed-items-reload-fixed-1/` → `.bench/placed-items-reload-fixed-2/`; старый сейв — `.bench/placed-items-legacy-fixed/`. Полная численная сверка — `.bench/placed-items-checks/fixed-save-verification.json`, **exit 0**. Ожидание окна Ryzen: **81 / 1138 / 159 с**; предел 20 минут не был превышен. Новая симуляция четырёх миров не запускалась: принятые правила допуска не менялись.
+Data: `.bench/placed-items-food-on-clean/` → `.bench/placed-items-reload-fixed-1/` → `.bench/placed-items-reload-fixed-2/`; save-off — `.bench/placed-items-legacy-fixed/`. Full numerical reconciliation — `.bench/placed-items-checks/fixed-save-verification.json`, **exit 0**. Waiting for a window Ryzen: **81 / 1138 / 159 with**; the 20 limit was not exceeded. New simulation of four worlds did not start: accepted admission rules did not change.
 
-## Цена Mac M1 Pro — PASS, три пары
+##  Mac M1 Pro — PASS, three pairs
 
-Одна сцена: центр **(32195,8027; 3442,37085; 771,210388)** см, **45** исходных Item в 20 м, **6** допущенных. Наблюдатель **(32195,8008; 3425,04053; 771,210388)** см. Окно **640×360**, свежий NEWWORLD, `RYZEN_CLEAN_IDLE_HOURS=0`, по 301 нативному отсчёту после 2 с прогрева (**903 на режим**).
+One scene: center **(32195,8027; 3442,37085; 771,210388)** cm, **45** source Item in 20 m, **6** allowed. Observer **(32195,8008; 3425,04053; 771,210388)** cm.  **640×360** window, fresh NEWWORLD, `RYZEN_CLEAN_IDLE_HOURS=0`, 301 native countdown after 2 warm-up (**903 regime**).
 
-| Пара / порядок | OFF p95, мс | ON p95, мс | ON−OFF, мс | Худший кадр входа OFF / ON, мс | Загрузка OFF / ON, мс |
+| Pair/order | OFF p95, ms | ON p95, ms | ON-OFF, ms | Worst frame of OFF/ON entry, MS | Download OFF/ON, ms |
 |---|---:|---:|---:|---|---|
 | 1, OFF → ON | 2,340959 | 1,394707 | −0,946252 | 34,602 / 32,007 | 3983,422 / 3994,782 |
 | 2, ON → OFF | 3,628002 | 1,581916 | −2,046086 | 43,355 / 31,394 | 3810,339 / 4297,484 |
 | 3, OFF → ON | 2,100749 | 1,402624 | −0,698125 | 33,431 / 30,725 | 3712,870 / 3482,456 |
 
-**3/3 пары в бюджете:** во всех ON p95 ≤2 мс и прирост ≤+0,2 мс. Ни в одной паре оба режима одновременно не превысили 2 мс; дополнительная пара на чистой main по последнему условию пользователя не требовалась.
+**3/3 budget-wise:** in all ON p95 ≤2 ms and increase ≤+0,2 ms. In neither pair did both modes exceed 2 ms; no additional pair on pure main was required under the last condition of the user.
 
-Максимум тел OFF/ON **7986/7963**, связанных Item **29/6**; максимум тел в окне входа 0–2 с **7959/7939**. Бюджет близости оставлен **4 создания за кадр**: 6 тел появляются как **4 на 33 мс + 2 на 67 мс**, затем 0. Он подтверждён тремя прогонами ON; отдельный бюджет `item_wake` не менялся. Худший кадр всего первого OFF-интервала вне окна входа — **1059,461 мс**; остальные полные OFF-максимумы **43,355/33,431 мс**, ON **32,007/31,394/30,725 мс**. Все кадры сохранены в CSV.
+Maximum OFF/ON **7986/7963** bodies bound Item **29/6**; maximum of the bodies in the 0–2 entrance window **7959/7939**. Closeness budget abandoned **4 frame-making**: 6 bodies appear as **4  33 ms + 2 at 67 ms**then 0. It's confirmed by three runs on;  `item_wake` 's budget has not changed. Worst frame of the entire first OFF interval outside the entrance window — **1059,461 ms**; other full OFF maximums **43,355/33,431 ms**, ON **32,007/31,394/30,725 ms**. All footage retained in CSV.
 
-Медиана загрузки NEWWORLD с переписью: **OFF 3810,339 мс**, **ON 3994,782 мс**, разница **+184,443 мс**. Медиана самой переписи **OFF 708,627 / ON 717,022 мс**. Использован `World::loadMilliseconds`; перепись вычисляется и в OFF для последующего toggle, поэтому ON−OFF не выделяет её полную общую цену.
+Median download NEWWORLD with census: **OFF 3810,339 ms**, **ON 3994,782 ms**, difference **+184,443 ms**. Median of the census itself **OFF 708,627 /ON 717,022 ms**. Used `World::loadMilliseconds`; the census is also calculated in OFF for the subsequent toggle, so ON-OFF does not allocate its full total price.
 
-Перед каждой парой записаны `uptime` и `pgrep -fl '[G]othic2Notr' || echo absent`; чужая игра ожидалась. Load average перед первым допуском пар: **11,350 / 174,479 / 10,849**. Перед принятыми процессами пары 2 записаны **179,65 (ON) / 205,01 (OFF)**; фоновая нагрузка менялась между процессами. Для пары 2 окно наблюдения заняло **2104 с**, включая паузу на сборку и независимые проверки; после возобновления дополнительного ожидания не было. Пары 1 и 3 дождались ≤12 за **240 / 120 с** после освобождения игры. При цене не выполнялись наши сборки. Один одновременный старт чужой игры в ON пары 2 обнаружен, собственный процесс закрыт и результат отброшен; чистый повтор exit 0. После этого проверка процессов продолжалась во время запуска, чтобы не принимать наложенный прогон.
+Each pair is recorded with `uptime` and `pgrep -fl '[G]othic2Notr' || echo absent`; stranger's game expected. Load average before the first admission of pairs: **11,350 / 174,479 / 10,849**. Before the accepted processes, the 2 pairs are recorded **179,65 (ON) / 205,01 (OFF)**; the background load has changed between processes. For the 2 pair, the observation window took **2104 with**, including a pause for assembly and independent checks; there was no additional waiting after the resumption.  1 and 3 pairs waited for 12 to be released after **240 / 120 with** release. Our assemblies were not carried out at the price. One simultaneous start of someone else’s game in the ON pair 2 is detected, its own process is closed and the result is discarded; clean-up exit 0. After that, the process check continued during the launch, so as not to accept the imposed run.
 
-Данные: `.bench/placed-items-price-{1,2,3}-{on,off}/`, файлы `placed-items-performance.csv` и `events.jsonl`; preflight `.bench/placed-items-checks/price-pair-{1,2,3}-load.log`. Все **6/6** принятых процессов — exit 0. Снимки и оценка вида не выполнялись.
+Data: `.bench/placed-items-price-{1,2,3}-{on,off}/`, `placed-items-performance.csv` files and `events.jsonl`; preflight `.bench/placed-items-checks/price-pair-{1,2,3}-load.log`. All **6/6** accepted processes — exit 0. Images and species assessment were not carried out.
 
-## Сборка и контракты — PASS
+## Assembly and contracts — PASS
 
-- **Mac:** `cmake --build OpenGothic/build --parallel 2 --target Gothic2Notr gothic-placed-items-contract`, exit 0; новый контракт отдельно **exit 0**, каталог 2331 / мир 2461, связь и сохранённая матрица mover-child Item восстановлены. Логи: `mac-mover-catalogue-build.log`, `gothic-placed-items-contract-mover-mac.log`.
-- **Linux:** пересобраны `vob.cpp`, `testbench.cpp`, `placed_items_contract.cpp`, библиотека и все четыре нативных контракта; **4/4 exit 0**, общий exit 0. Сравнения `int32_t` с `Guild` в стенде приведены явно; `-Werror=sign-compare` больше не возникает. Игровая сборка `Gothic2Notr` также прошла перед холодными загрузками, **exit 0**, 126 с.
-- Использованы тот же конфиг и цели `~/.codex/checks/gothic/engine-targets.sh`, через `gq quick` с **2 потоками / 4 ГиБ**, `cmake --build ... --parallel 2`: `gothic-physics-contract gothic-ragdoll-contract gothic-ragdoll-save-contract gothic-placed-items-contract`. Лог `engine-targets-mover-catalogue.log`, заявка **3ca98f540ea4**, выполнение **198,334 с**, `oom_kill=0`. Исходные запросы с 16 и 6 ГиБ отменены до запуска из-за занятого лимита памяти; helper и чужие заявки не менялись.
-- Как и раньше, внешний fracture-кэш недоступен (`Destruction cache unavailable`); соответствующий прежний внешний участок пропущен, все четыре контракта завершились успешно. Полная регрессия не запускалась.
-- **Обязательных проверок не осталось.** Три принятых исключения пробы перечислены выше; тонкие длинные корпуса остаются отдельной задачей. `docs/physics.md` не менялся.
+- **Mac:** `cmake --build OpenGothic/build --parallel 2 --target Gothic2Notr gothic-placed-items-contract`, exit 0; new contract separately **exit 0**, 2331 catalog/ 2461 world, communication and mover-child Item matrix recovered. Logs: `mac-mover-catalogue-build.log`, `gothic-placed-items-contract-mover-mac.log`.
+- **Linux:** reassembled `vob.cpp`, `testbench.cpp`, `placed_items_contract.cpp`, library and all four native contracts; **4/4 exit 0**, general exit 0. Comparisons of `int32_t` with `Guild` in the test bench are clearly shown; `-Werror=sign-compare` no longer arises. Game build `Gothic2Notr` also passed before cold downloads, **exit 0**, 126 s
+- Used the same configuration and `~/.codex/checks/gothic/engine-targets.sh` targets, via `gq quick` with **2 streams / 4 GiB**, `cmake --build ... --parallel 2`: `gothic-physics-contract gothic-ragdoll-contract gothic-ragdoll-save-contract gothic-placed-items-contract`.  `engine-targets-mover-catalogue.log` Log, **3ca98f540ea4** Application, Execution **198,334 with**, `oom_kill=0`.  16 and 6 GB requests cancelled prior to launch due to busy memory limit; helper and the applications of others didn't change.
+- As before, external fracture cache is not available (`Destruction cache unavailable`); the previous section was missed and all four contracts were successfully completed. Complete regression has not started.
+- **No mandatory inspections remain.** Three accepted sample exceptions are listed above; long, thin hulls remain a separate task. `docs/physics.md` unchanged.
 
-Ниже сохранены прежние таблицы и история подготовки. Они не заменяют итоговые числа выше. В конце — исходный разбор трёх падений и [fall-traces.csv](fall-traces.csv); 15 выбросов готовой пробы — [outliers-rule3.csv](outliers-rule3.csv).
+The previous tables and the history of preparation are preserved below. They do not replace the total numbers above. In the end, the initial analysis of the three falls and [fall-traces.csv](fall-traces.csv); 15 finished-sample emissions — [outliers-rule3.csv](outliers-rule3.csv).
 
-## История до принятия трёх исключений
+## History before the three exceptions
 
-**NEEDS_DECISION.** После принятых **2 см проникновения** и **`no_ground`** повтор четырёх миров дал **636/660 (96,363636%)** сдвигов <5 см, максимум **123,417038 см**, **2 возврата**. Доля проходит ≥95%; предел 1 м и ноль возвратов не проходят. Из трёх названных предметов исключён только болт **NEWWORLD 5671**; оба меча остаются допущены с исходным проникновением **1,003852 / 0,981992 см** и снова возвращаются. По условию «снова не проходит — остановись» функциональные проверки, сейвы и цена Mac не запускались. Новых правил сверх принятых не добавлено; PR не готов к слиянию.
+**NEEDS_DECISION.** After the adoption **2 cm penetration** and **`no_ground`** four-world repetition **636/660 (96,363636%)** shift <5 max **123,417038 cm**, **2 return**. The share passes ≥95%;  1 m limit and zero returns are not passed. Of the three items, only a bolt is excluded **NEWWORLD 5671**; both swords remain allowed with initial **1,003852 / 0,981992 cm** penetration and return again. Under the condition "no more passes – stop" functional checks, saves and the price of Mac were not launched. No new rules have been added beyond the adopted ones; PR not ready for merger.
 
-Все **15** текущих сдвигов >10 см перечислены в [outliers-rule3.csv](outliers-rule3.csv): мир, ZEN-ID, исходная позиция, visual, максимальный/конечный сдвиг и условия допуска. Точный механизм движения этих 15 предметов отдельно не снимался; условия опоры не объявляются доказанной причиной.
+All right **15** current developments >10 see listed in [outliers-rule3.csv](outliers-rule3.csv):world ZEN-ID, starting position, visual, maximum/final shift and admission conditions. The exact movement of these 15 objects was not separately removed; the conditions of support are not declared as a proven cause.
 
-## Повтор после решений 2 см и `no_ground`
+## Repeat after 2 decisions cm and `no_ground`
 
-Проникновение в статику, мебель или соседний Item **>2 см** исключает предмет с прежним приоритетом причин. Зазор до опоры остаётся **4 см**. `no_ground` идёт после `irregular`, до `on_excluded`: для опоры `C_Object`/подвижной мебели вертикальный луч из COM пропускает выбранное тело опоры и ищет landscape/другой `C_Object` до отметки **на 5 м ниже нижней точки формы**. Ландшафт и опора на Item этот дополнительный луч не запускают; цепочки Item учитывают исключение опоры через `on_excluded`.
+Penetration into statics, furniture or a neighboring Item **>2 cm** excludes an item with the same priority of causes. The gap to the foothold remains **4 cm**. `no_ground` goes after `irregular`, to `on_excluded`: for support `C_Object` / mobile furniture vertical beam  COM skips the selected support body and searches for landscape/another `C_Object` to the mark ** 5 m below the bottom point of the shape**. Landscape and reliance on Item this additional beam does not run;  Item chains take into account the exclusion of support through `on_excluded`.
 
-### Сколько прежних допущенных исключил порог 2 см
+### How many previous admissions excluded the threshold 2 cm
 
-База сравнения — перепись после `irregular`, до порога 2 см и `no_ground`: **981** допущенный Item. Сравниваются те же ZEN-ID; для DRAGONISLAND исходная проба не содержала неизвестных статических уклонов.
+Comparison base: Census after `irregular`, up to the threshold of 2 cm and `no_ground`: **981** admitted Item. Comparing the same ZEN-ID; for DRAGONISLAND, the original sample did not contain unknown static slopes.
 
-| Мир | Допущено раньше | Новые static | furniture | neighbour | Всего исключил порог 2 см | Допущено сейчас |
+| Peace | Admitted earlier | New static | furniture | neighbour | Totally excluded the threshold of 2 cm | Allowed now |
 |---|---:|---:|---:|---:|---:|---:|
 | NEWWORLD | 426 | 173 | 18 | 8 | 199 | 227 |
 | OLDWORLD | 229 | 38 | 0 | 6 | 44 | 185 |
 | ADDONWORLD | 268 | 67 | 1 | 5 | 73 | 195 |
 | DRAGONISLAND | 58 | 3 | 0 | 2 | 5 | 53 |
-| **Всего** | **981** | **281** | **19** | **21** | **321** | **660** |
+| **Totally** | **981** | **281** | **19** | **21** | **321** | **660** |
 
-`no_ground` в этих четырёх переписях — **0**. Болт на скелете исключается раньше, как `neighbour` при 2,828779 см; правило земли проверено отдельным нативным контрактом на статической и подвижной опоре над пустотой.
+`no_ground` in these four censuses — **0**. Bolt on skeleton is eliminated earlier, as `neighbour` at 2,828779 cm; the rule of the earth is verified by a separate native contract on a static and mobile support over the void.
 
-### Перепись четырёх миров
+### Census of the Four Worlds
 
-Времена ниже сняты на Mac M1 Pro в ходе проверки допуска, **не являются измерением цены ON/OFF**. Причины взаимоисключающие; меньшие количества `rooted`/`slope`/`irregular` объясняются более ранним `static` при новом пороге.
+Times below filmed on Mac M1 Pro during tolerance check, **they are not a measurement of price ON/OFF**. Causes mutually exclusive; lower `rooted`/`slope`/`irregular` is explained by earlier `static` at a new threshold.
 
-| Мир | Всего | quest | hangs | static | furniture | neighbour | rooted | slope | irregular | no_ground | on_excluded | Допущено | Проверка, мс |
+| Peace | Totally | quest | hangs | static | furniture | neighbour | rooted | slope | irregular | no_ground | on_excluded | Allowed | Check, Ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | NEWWORLD | 2331 | 77 | 380 | 1261 | 26 | 70 | 276 | 11 | 3 | 0 | 0 | 227 | 704.082 |
 | OLDWORLD | 940 | 26 | 59 | 542 | 1 | 16 | 93 | 13 | 5 | 0 | 0 | 185 | 262.245 |
 | ADDONWORLD | 1751 | 13 | 101 | 653 | 2 | 82 | 691 | 10 | 3 | 0 | 1 | 195 | 332.670 |
 | DRAGONISLAND | 108 | 11 | 7 | 20 | 0 | 8 | 9 | 0 | 0 | 0 | 0 | 53 | 32.269 |
-| **Всего** | **5130** | 127 | 547 | 2476 | 29 | 176 | 1069 | 34 | 11 | 0 | 1 | **660** | — |
+| **Totally** | **5130** | 127 | 547 | 2476 | 29 | 176 | 1069 | 34 | 11 | 0 | 1 | **660** | — |
 
-| Мир | Зазор 0–1 / 1–2 / 2–4 см | Проверено | <5 см | Максимум, см | Возвраты |
+| Peace | Gap 0–1 / 1–2 / 2–4 cm | Verified | <5 cm | Maximum, cm | Returns |
 |---|---|---:|---:|---:|---:|
 | NEWWORLD | 220 / 4 / 3 | 227 | 216 | 123.417038 | 0 |
 | OLDWORLD | 181 / 3 / 1 | 185 | 179 | 34.853962 | 1 |
 | ADDONWORLD | 191 / 3 / 1 | 195 | 188 | 74.725944 | 1 |
 | DRAGONISLAND | 53 / 0 / 0 | 53 | 53 | 3.968770 | 0 |
-| **Всего** | **645 / 10 / 5** | **660** | **636** | **123,417038** | **2** |
+| **Totally** | **645 / 10 / 5** | **660** | **636** | **123,417038** | **2** |
 
-Все **660/660** допущенных получили **300–301 нативный шаг**, не менее 5 с; **370 участков**. Reader учитывает позу перед сбросом: ADDONWORLD 6863 успел сдвинуться на 5,868164 см, хотя обычное состояние после тика скрывает этот сдвиг. NPC-контакт отмечен только у OLDWORLD 1861 (0,002238 см); ни максимальный сдвиг, ни оба возврата с NPC не связаны.
+All right **660/660** admitted **300–301 home-step**less 5 s; **370 plot**. Reader considers posture before reset: ADDONWORLD 6863 has moved to 5,868164 cm, although the usual post-tic state hides this shift. NPC-contact is only observed with OLDWORLD 1861 (0,002238 cm); neither the maximum shift nor both returns are associated with NPC.
 
-Максимум — **NEWWORLD 18261**, `ItPo_Health_02.3ds`, ZEN **(26925,0293; 4403,98486; −3834,28955)** см, **123,417038 см**. Исходная опора `NW_HARBOUR_CRATEBROKEN_01.MRM`, уклон **12,633838°**, проникновение **1,373902 см**; принятые правила его допускают.
+Maximum **NEWWORLD 18261**, `ItPo_Health_02.3ds`, ZEN **(26925,0293; 4403,98486; −3834,28955)** cm, **123,417038 cm**. Original support `NW_HARBOUR_CRATEBROKEN_01.MRM`, slope **12,633838°**, penetration **1,373902 cm**; the rules are in place to allow it.
 
-### Повтор трёх диагностических случаев
+### Repeat three diagnostic cases
 
-| Мир / ZEN-ID | Исходная static / neighbour, см | Вердикт | Результат |
+| Peace / ZEN-ID | Source static / neighbour, cm | Verdict | Result |
 |---|---|---|---|
-| NEWWORLD / 5671 | 1,981815 / 2,828779 | `neighbour` | Исключён, тела нет; wake и activate не создали тело |
-| OLDWORLD / 1644 | 1,003852 / 0 | `ok` | Допущен; 1 возврат, сдвиг до сброса 4,011675 см |
-| ADDONWORLD / 6863 | 0,981992 / 0 | `ok` | Допущен; 1 возврат, сдвиг до сброса 5,868164 см |
+| NEWWORLD / 5671 | 1,981815 / 2,828779 | `neighbour` | No body; wake  activate didn't create a body |
+| OLDWORLD / 1644 | 1,003852 / 0 | `ok` | Admitted; 1 reset, shift before reset 4,011675 cm |
+| ADDONWORLD / 6863 | 0,981992 / 0 | `ok` | Admitted; 1 reset, shift before reset 5,868164 cm |
 
-Итог требуемого исключения — **1/3**. Важное различие моментов измерения: порог 2 см применяется к **исходной ZEN-позе до симуляции**, где у мечей около 1 см. Большие проникновения в прежней трассе появляются уже после пробуждения и вращения. Перепись не переоценивает решение после начала движения.
+Outcome of the required exclusion — **1/3**. An important difference in the measurement moments: the 2 threshold cm is applied to ** ZEN posture prior to simulation**, where swords have about 1 cm. Large penetrations in the previous track appear after waking up and rotation. Census doesn't overestimate decision after movement starts.
 
-### Проверки и остановка
+### Checks and stops
 
-- **PASS:** Mac-сборка, exit 0; четыре контракта на Ryzen через gq — **4/4 exit 0**. Новый контракт проверяет наклонённую тонкую форму с 1,5/3 см проникновения в статику, мебель и Item, симметрию пары, опору над пустотой и над нижним landscape/другим `C_Object`.
-- **PASS выполнения:** три диагностических процесса и четыре процесса переписи/пробы — **7/7 exit 0**. **FAIL допуска:** reader exit **1**, 636/660, максимум 123,417038 см, 2 возврата.
-- **PASS:** Python/shell syntax и `git diff --check`.
-- В physics-contract прежняя внешняя проверка fracture-кэша пропущена: `Destruction cache unavailable`; итог exit 0.
-- **NOT RUN:** функциональный ON/OFF, подбор/кража, оба холодных цикла и старый main-сейв, новые три пары Mac. Общий допуск не прошёл.
+- **PASS:** Mac-build, exit 0; four contracts for Ryzen through the gq — **4/4 exit 0**. The new contract checks the inclined thin shape with 1,5/3 cm penetration into statics, furniture and Item, pair symmetry, support over the void and over the lower landscape / other `C_Object`.
+- **PASS fulfillment:** three diagnostic processes and four census/sample processes — **7/7 exit 0**. **FAIL tolerance:** reader exit **1**, 636/660, maximum 123,417038 cm, 2 return.
+- **PASS:** Python/shell syntax and `git diff --check`.
+-  physics-contract: External fracture cache check missed: `Destruction cache unavailable`; final exit 0.
+- **NOT RUN:** functional ON/OFF, pick-up/steal, both cold cycles and old main save, new three pairs Mac. General clearance failed.
 
-Сначала использован Ryzen через `scripts/bench.sh` и gq: первая сборка 169 с, контракты и NEWWORLD 5671 завершились там. Затем ожидание игровых заявок превысило 20 минут суммарно; только своя ожидающая заявка OLDWORLD отменена с exit 143, до игры. Оставшиеся две диагностики и четыре мира выполнены на Mac **по одной игре**, после проверки процессов перед каждым запуском. `RYZEN_CLEAN_IDLE_HOURS=0`; чужие процессы не трогались. `docs/physics.md`, item_hulls, возврат, деление статики и мебельная перепись не менялись.
+First, Ryzen is used via `scripts/bench.sh` and gq: the first 169 build with, contracts and NEWWORLD 5671 ended there. The wait for game bids exceeded 20 minutes in total;  OLDWORLD 's pending bid cancelled with exit 143, before gameplay. The remaining two diagnostics and four worlds were performed on Mac **single-player**, after testing the processes before each launch. `RYZEN_CLEAN_IDLE_HOURS=0`; other people's processes were not affected. `docs/physics.md`, item_hulls, return, division of statics and furniture census did not change.
 
-Данные текущего повтора: `.bench/placed-items-rule3-diagnose-{NEWWORLD,OLDWORLD,ADDONWORLD}/`, `.bench/placed-items-rule3-census-{NEWWORLD,OLDWORLD,ADDONWORLD,DRAGONISLAND}/`, reader `.bench/placed-items-checks/census-rule3-result.json`; сборки `.bench/placed-items-checks/{engine-targets-rule3,mac-build-rule3}.log`.
+Current repeat data: `.bench/placed-items-rule3-diagnose-{NEWWORLD,OLDWORLD,ADDONWORLD}/`, `.bench/placed-items-rule3-census-{NEWWORLD,OLDWORLD,ADDONWORLD,DRAGONISLAND}/`, reader `.bench/placed-items-checks/census-rule3-result.json`; build-up `.bench/placed-items-checks/{engine-targets-rule3,mac-build-rule3}.log`.
 
-Нужно решение о допуске оставшихся случаев: двух мечей с исходной глубиной <2 см и флакона 18261, который проходит текущие ограничения. Следующий диагностический прогон не предлагается; новые критерии самостоятельно не вводились.
+A decision must be made to admit the remaining cases: two swords with initial depth <2 cm and vial 18261which is subject to current restrictions. The next diagnostic run is not offered; new criteria were not introduced independently.
 
-Предыдущие трассы сохранены в [fall-traces.csv](fall-traces.csv): **1806 состояний**, реальные solver-контакты и лучи. Ниже оставлены прежние числа и разбор, помеченные как исторические; старые 31 выброс — [outliers.csv](outliers.csv).
+Previous tracks saved in [fall-traces.csv](fall-traces.csv): **1806 condition**, real solver contacts and rays. Below are the previous numbers and parsing marked as historical; old 31 ejection — [outliers.csv](outliers.csv).
 
-## Реализация
+## Implementation
 
-- Перепись свежего ZEN после дерева vob и `furniture_parts`, до симуляции и поз сейва. Каждый Item проверяется реальной формой пути `item_hulls`. Решение действует до конца загрузки мира.
-- Взаимоисключающий приоритет: `quest` → `hangs` (>4 см до опоры) → `static` (>2 см в ландшафт/C_Object) → `furniture` (>2 см) → `neighbour` (>2 см; исключаются оба) → `rooted` → `slope` → `irregular` → `no_ground` → `on_excluded` → `ok`.
-- `rooted`: visual `ItPl_*`, без учёта регистра, с опорой на ландшафт/C_Object. На мебели или допущенном Item растение проходит обычные проверки. Подбор снимает связь с ZEN; повторный выброс остаётся обычным выброшенным Item.
-- `slope`: наклон статической грани под нижней точкой реальной оболочки >15°. Нижняя точка берётся из нативной выпуклой формы с учётом масштаба/поворота; при плоской нижней грани используется её центр. Вертикальный луч проходит существующий диапазон ±4 см, включая разрешённое мелкое проникновение. Нормаль overlap хранится отдельно и для решения об уклоне не используется.
-- `on_excluded`: выбранная опора — исключённый Item; правило повторяется до неподвижной точки для всей цепочки. Исходные геометрические причины сохраняют приоритет.
-- `irregular`: луч под нижней точкой формы не нашёл статической грани. При введении правила были исключены 17 прежних случаев неизвестного статического уклона: 7 NEWWORLD, 6 OLDWORLD, 4 ADDONWORLD; после снижения порога проникновения часть получает более раннюю причину `static`. Правило `on_excluded` учитывает эту причину; контракт проверяет исключение всей стопки до неподвижной точки.
-- `no_ground`: для опоры C_Object/подвижной мебели луч COM вниз пропускает саму опору; без landscape/другого C_Object до 5 м ниже нижней точки Item исключается. При опоре на ландшафт проверка не выполняется.
-- В 20 м от героя допущенный Item получает спящее тело, дальше 22 м снимается только спящее тело, с сохранением позы. Бюджет близости — 4 создания за кадр; прежний отдельный бюджет `item_wake` 8 за подшаг сохранён. Цена новой выборки после провала допуска ещё не принята.
-- `[GAME] placed_items=1` по умолчанию; выключение `=0`, Marvin `toggle placed_items`, `PLACED_ITEMS=0` в обоих launchers. При ON исключённые не получают тело через CharacterVirtual, прямое включение или `item_wake`. При OFF действуют прежние пути.
-- В конец `World::save` добавлена отдельная необязательная ZIP-запись `worlds/<world>/placed-items`: индекс сохранённого Item → ZEN-ID. Прежние записи и версия **55** сохранены. Сейв переносит связь; вердикт берётся из свежей переписи. Старый сейв без записи связывает только instance и исходную позу с допуском 0,01 см по восьми углам габарита; остальные Item остаются прежним путём.
-- `item recovered` дописывает ZEN-ID при наличии связи. Физика возврата не менялась. Владельцы, флаги, счётчики и путь выброшенных предметов не менялись. `docs/physics.md`, `item_hulls`, перепись мебели, `furniture_parts`, деление граней статики, P30, навигация и боёвка не затронуты.
+- Census of fresh ZEN after vob and `furniture_parts` tree, before simulation and save poses. Every Item is tested by a real shape of the path `item_hulls`. The decision is valid until the end of the loading world.
+- Mutually exclusive priority `quest` → `hangs` (>4 cm to support)  `static` (>2 landscape/C_Object) → `furniture` (>2) cm `neighbour` (>2 cm; exclude both) → `rooted` → `slope` → `irregular` → `no_ground` → `on_excluded` → `ok`.
+- `rooted`: visual `ItPl_*`, registerless, based on the landscape/C_Object. On furniture or Item allowed, the plant undergoes routine inspections. Selection removes the link with ZEN; re-ejection remains the usual discarded Item.
+- `slope`: tilt of the static face under the bottom of the real shell >15°. The bottom point is taken from the native convex shape taking into account the scale / rotation; with a flat lower edge, its center is used. The vertical beam passes the existing range ±4 cm, including fine penetration allowed.  overlap is stored separately and is not used for the decision on bias.
+- `on_excluded`: chosen support - excluded Item; the rule is repeated to a fixed point for the entire chain. Initial geometric causes retain priority.
+- `irregular`: the beam below the bottom of the shape did not find a static facet. When the rule was introduced, 17 was excluded from previous cases of unknown static bias: 7 NEWWORLD, 6 OLDWORLD, 4 ADDONWORLD; after lowering the threshold of penetration, the part receives an earlier cause `static`. The `on_excluded` rule takes into account this reason; contract checks the exclusion of the entire stack to a fixed point.
+- `no_ground`: for support C_Object / movable furniture, the COM beam down passes the support itself; without landscape/other C_Object to 5 m below the bottom Item is excluded. When relying on the landscape, the inspection is not performed.
+- In 20 m from the hero, the allowed Item receives a sleeping body, then 22 m only the sleeping body is removed, with the preservation of the pose. Intimacy budget - 4 creation per frame; previous separate `item_wake` 8 budget per step saved. Price of new sample after failure of admission is not yet accepted.
+- `[GAME] placed_items=1` default; shutting down `=0`, Marvin `toggle placed_items`, `PLACED_ITEMS=0` in both launchers. In ON, excluded persons do not receive the body through CharacterVirtual, direct incorporation, or `item_wake`. The OFFs are the old ways.
+- At the end of `World::save` added a separate optional ZIP-record `worlds/<world>/placed-items`: the index of saved Item → ZEN-ID. Previous records and **55** version saved. Save's moving the connection; the verdict is taken from the fresh census. Old save without a record connects only instance and the original pose with a tolerance of 0,01 cm at eight corners of the size; the rest of Item remains the same.
+- `item recovered`  ZEN-ID is added when there is a connection. The physics of returns hasn't changed. Owners, flags, counters and the path of discarded items did not change. `docs/physics.md`, `item_hulls`, furniture census, `furniture_parts`, static face division, P30, navigation and combat are not affected.
 
-## Метод и условия предыдущей пробы (до `irregular`)
+## Method and conditions of the previous test up (to `irregular`)
 
-Новая перепись и проба всех четырёх миров выполнены **на Ryzen через `scripts/bench.sh` и `gq`**, `RYZEN_CLEAN_IDLE_HOURS=0`. База — готовый отпечаток `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`; кэш/хранилище вывода принадлежат задаче. Первая подготовка движка заняла 245 с; следующие три запуска использовали готовую сборку. Процессы стенда завершились с кодом 0: NEWWORLD 42 с, OLDWORLD 12 с, ADDONWORLD 12 с, DRAGONISLAND 4 с. Время ожидания очереди не входит в эти значения.
+New Census and Test of All Four Worlds Completed **on Ryzen via `scripts/bench.sh` and `gq`**, `RYZEN_CLEAN_IDLE_HOURS=0`. Base - ready-made print `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`; cache/storage output belongs to the task. The first engine preparation took 245 s; the next three launches used a ready-made assembly. The process of the test bench ended with the code 0: NEWWORLD 42 s, OLDWORLD 12 s ADDONWORLD 12 s, DRAGONISLAND 4 s. The waiting time is not included in these values.
 
-Мир делится на ячейки 12 м. Перед участком устанавливаются в исходных позах спящие тела всех допущенных соседей в 22 м; затем кандидаты участка будятся без импульса. NPC заморожены, герой удерживается над участком. Каждый Item получает ≥300 настоящих фиксированных шагов Jolt (≥5 с), максимум измеряется после каждого `tick(17)`. После участка соседи возвращаются в исходные позы. Физические правила и мебель не подменяются. Проверены все 998/998 допущенных Item, 465 участков. Визуальных съёмок, рендеров, видео и оценки вида нет.
+The world is divided into 12 m cells. Before the site, the sleeping bodies of all admitted neighbors in 22 m are installed in the initial positions; then the candidates wake up without impulse. NPC frozen, the hero is held over the site. Each Item receives ≥300 of the present fixed Jolt (≥5 s), the maximum measured after each `tick(17)`. After the site, neighbors return to their original positions. Physical rules and furniture are not replaced.  998/998 of all Item, 465 areas are checked. There are no visuals, renders, videos and assessments of the species.
 
-Reader дополнительно сравнивает с ZEN-позой координату `from` из нативного сообщения возврата: сброс внутри тика не должен скрывать сдвиг. Обычные замеры дали 948/998 ниже 5 см, но у ADDONWORLD 6863 до сброса зафиксировано 5,868164 см; строгий итог — **947/998**. Это обработка тех же четырёх запусков, без повторной игры, изменения правил или порогов. Даже первоначальные 94,98998% не достигали 95%.
+Reader further compare ZEN-Pose coordinate `from` from the native return message: the reset inside the tick should not hide the shift. Conventional measurements gave 948/998 below 5 cm, but ADDONWORLD 6863 before reset recorded 5,868164 cm; sternness — **947/998**. This is processing the same four launches, without replaying, changing rules or thresholds. Even the original 94,98998% did not reach the level of 95%.
 
-## Перепись предыдущей версии (до `irregular`)
+## Census of the previous version (before `irregular`)
 
-Время включает создание временных реальных тел, запросы, классификацию и снятие тел. Это время Ryzen под общей нагрузкой, а не замер цены Mac.
+Time includes the creation of temporary real bodies, requests, classification and removal of bodies. This is Ryzen time under total load, not price measurement Mac.
 
-| Мир | Всего | quest | hangs | static | furniture | neighbour | rooted | slope | on_excluded | Допущено | Проверка, мс |
+| Peace | Totally | quest | hangs | static | furniture | neighbour | rooted | slope | on_excluded | Allowed | Check, Ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | NEWWORLD | 2331 | 77 | 380 | 864 | 8 | 92 | 446 | 29 | 2 | 433 | 862.460 |
 | OLDWORLD | 940 | 26 | 59 | 408 | 3 | 16 | 169 | 24 | 0 | 235 | 310.480 |
 | ADDONWORLD | 1751 | 13 | 101 | 331 | 2 | 99 | 909 | 23 | 1 | 272 | 394.383 |
 | DRAGONISLAND | 108 | 11 | 7 | 14 | 0 | 8 | 10 | 0 | 0 | 58 | 44.142 |
-| **Всего** | **5130** | **127** | **547** | **1617** | **13** | **215** | **1534** | **76** | **3** | **998** | — |
+| **Totally** | **5130** | **127** | **547** | **1617** | **13** | **215** | **1534** | **76** | **3** | **998** | — |
 
-| Мир | Зазор 0–1 см | 1–2 см | 2–4 см |
+| Peace | Clearance 0–1 cm | 1–2 cm | 2–4 cm |
 |---|---:|---:|---:|
 | NEWWORLD | 421 | 6 | 6 |
 | OLDWORLD | 226 | 6 | 3 |
 | ADDONWORLD | 268 | 3 | 1 |
 | DRAGONISLAND | 58 | 0 | 0 |
-| **Всего** | **973** | **15** | **10** |
+| **Totally** | **973** | **15** | **10** |
 
-Проникновение в опору записывается как зазор 0. Порог 4 см не ужесточался.
+The penetration into the support is recorded as a gap 0. The 4 threshold has not been tightened.
 
-## Пробуждение предыдущей версии (до `irregular`)
+## Awakening of the previous version (before `irregular`)
 
-| Мир | Проверено | <5 см | Доля | Максимум, см | >10 см | >100 см | Возвраты | Участки |
+| Peace | Verified | <5 cm | Share | Maximum, cm | >10 cm | >100 cm | Returns | Sites |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | NEWWORLD | 433 | 405 | 93.53349% | 12160.5146 | 16 | 2 | 0 | 181 |
 | OLDWORLD | 235 | 224 | 95.31915% | 30.1936 | 8 | 0 | 1 | 142 |
 | ADDONWORLD | 272 | 260 | 95.58824% | 86.9324 | 7 | 0 | 1 | 128 |
 | DRAGONISLAND | 58 | 58 | 100.00000% | 3.9094 | 0 | 0 | 0 | 14 |
-| **Всего** | **998** | **947** | **94,88978%** | **12160,5146** | **31** | **2** | **2** | **465** |
+| **Totally** | **998** | **947** | **94,88978%** | **12160,5146** | **31** | **2** | **2** | **465** |
 
-Для 95% требовалось минимум 949/998 ниже 5 см. Отдельно нарушены максимум 1 м и ноль возвратов; округление процента не устраняет остановку.
+ 95% required a minimum of 949/998 below 5 cm. Separately violated the maximum 1 m and zero returns; rounding of interest does not eliminate the stoppage.
 
-Условия у **51** предмета со сдвигом ≥5 см, включая координату до возврата:
+ **51** conditions of an object with a shift ≥5 cm, including the pre-return coordinate:
 
-| Условие исходной опоры | NEWWORLD | OLDWORLD | ADDONWORLD | DRAGONISLAND | Всего |
+| Condition of reference support | NEWWORLD | OLDWORLD | ADDONWORLD | DRAGONISLAND | Totally |
 |---|---:|---:|---:|---:|---:|
-| Статика, грань 0–5° | 15 | 2 | 5 | 0 | 22 |
-| Статика, грань 5–10° | 3 | 5 | 1 | 0 | 9 |
-| Статика, грань 10–15° | 4 | 4 | 3 | 0 | 11 |
-| Статический overlap, луч не нашёл грани | 4 | 0 | 3 | 0 | 7 |
-| Подвижная мебель | 2 | 0 | 0 | 0 | 2 |
-| **Всего** | **28** | **11** | **12** | **0** | **51** |
+| Static, boundary 0–5° | 15 | 2 | 5 | 0 | 22 |
+| Static, boundary 5–10° | 3 | 5 | 1 | 0 | 9 |
+| Static, boundary 10–15° | 4 | 4 | 3 | 0 | 11 |
+| Static overlap, the beam has not found the edge | 4 | 0 | 3 | 0 | 7 |
+| Furniture in motion | 2 | 0 | 0 | 0 | 2 |
+| **Totally** | **28** | **11** | **12** | **0** | **51** |
 
-Из них **32** с опорой на ландшафт, **17** — C_Object, **2** — мебель; **27** visual семейства ItMw_/ItRw_, 24 других. Контактов NPC у этих 51 предмета **0**. Опоры на исключённые Item после fixed point среди допущенных нет.
+Of these, **32** with a support on the landscape, **17** — C_Object, **2** - furniture; **27** visual  ItMw_/ItRw_, 24 of other.  NPC contacts in these 51 subjects **0**. Reliance on excluded Item after fixed point among admitted.
 
-Самый большой сдвиг: NEWWORLD **5671**, `ItRw_Bolt.3ds`, ZEN **(67319,4062; 4593,90576; 16646,3457)**, **12160,5146 см**. Исходная опора `ORC_SKELETON_V2.MRM`, проникновение **1,981815 см**, нормаль грани под нижней точкой **(−0,0312382; 0,9994594; −0,0102499)**, наклон **1,884087°**. Эта опора проходит все принятые геометрические критерии. Второй сдвиг >1 м: NEWWORLD **18261**, `ItPo_Health_02.3ds`, **118,0571 см**, `NW_HARBOUR_CRATEBROKEN_01.MRM`, проникновение **1,373902 см**, наклон **12,633838°**.
+Biggest shift: NEWWORLD **5671**, `ItRw_Bolt.3ds`, ZEN **(67319,4062; 4593,90576; 16646,3457)**, **12160,5146 cm**. Original support `ORC_SKELETON_V2.MRM`, penetration **1,981815 cm**, normal face under the lower point **(−0,0312382; 0,9994594; −0,0102499)**, slope **1,884087°**. This support passes all accepted geometric criteria. Second shift >1 m NEWWORLD **18261**, `ItPo_Health_02.3ds`, **118,0571 cm**, `NW_HARBOUR_CRATEBROKEN_01.MRM`, **1,373902 cm** penetration, tilt **12,633838°**.
 
-CSV группирует наблюдаемые условия: допущенная статическая грань/мелкое проникновение, статический контакт без грани под нижней точкой, подвижная опора. Эти данные не устанавливают отдельно вращение, потерю края опоры или прохождение через одностороннюю грань. Такие механизмы не объявляются доказанными причинами и не превращены в новые правила.
+CSV groupings the observed conditions: allowed static facet / fine penetration, static contact without a edge under the lower point, movable support. This data does not separately establish rotation, loss of support edge or passage through a one-way face. Such mechanisms are not declared as proven causes or made into new rules.
 
-### Каждый возврат
+### Every return
 
-| Мир / ZEN-ID | visual | Исходная ZEN-позиция, см | Опора | Статика, см | Уклон | Сдвиг до сброса, см |
+| Peace / ZEN-ID | visual | Initial ZEN position, see | support | Static, see | Slant | Shift to reset, see |
 |---|---|---|---|---:|---:|---:|
 | OLDWORLD / **1644** | `ItMw_065_1h_SwordCane_02.3ds` | (−12604,3779; 2955,90576; −33644,2891) | `DT_SHELF_V1.MRM` | 1,003852 | 0° | **4,011675** |
 | ADDONWORLD / **6863** | `ItMw_050_1h_Sword_Rapier_01.3ds` | (4271,98438; −3254,3125; 25873,4824) | landscape | 0,981992 | 0° | **5,868164** |
 
-Оба возврата имеют связь с ZEN и названы новым сообщением. NPC-контактов нет. Прежние правила возврата сохранены.
+Both returns are ZEN -related and are named a new message. NPC-no contact. The previous rules of return are maintained.
 
-## Распределение уклона предыдущей версии, шаг 5°
+## Distribution of the bias of the previous version, step 5°
 
-Угол измерен **новым лучом под нижней точкой**, включая прежние выбросы. «Прежние выбросы» — 231 уникальный Item со сдвигом >10 см в первой четырёхмировой пробе; это не новые выбросы. Для динамических опор статическая нормаль не подставляется. Непопадание луча учитывается отдельно.
+Angle measured **new-ray bottom-point**, including previous emissions. "Previous emissions" 231 unique Item shifty >10 see first four-world sample; it's not new emissions. For dynamic supports, the static normal is not substituted. The non-access of the beam is accounted for separately.
 
-### Допущенные: 998 Item
+### Permitted: 998 Item
 
-| Уклон | NEWWORLD | OLDWORLD | ADDONWORLD | DRAGONISLAND | Всего |
+| Slant | NEWWORLD | OLDWORLD | ADDONWORLD | DRAGONISLAND | Totally |
 |---|---:|---:|---:|---:|---:|
 | 0–5° | 312 | 136 | 215 | 48 | 711 |
 | 5–10° | 47 | 52 | 28 | 7 | 134 |
@@ -277,12 +277,12 @@ CSV группирует наблюдаемые условия: допущенн
 | 75–80° | 0 | 0 | 0 | 0 | 0 |
 | 80–85° | 0 | 0 | 0 | 0 | 0 |
 | 85–90° | 0 | 0 | 0 | 0 | 0 |
-| Опора не статическая | 32 | 9 | 5 | 3 | 49 |
-| Статическая опора, нет грани в луче | 7 | 6 | 4 | 0 | 17 |
+| The support is not static | 32 | 9 | 5 | 3 | 49 |
+| Static support, no edge in the beam | 7 | 6 | 4 | 0 | 17 |
 
-### Прежние выбросы: 231 Item
+### Previous emissions: 231 Item
 
-| Уклон | NEWWORLD | OLDWORLD | ADDONWORLD | DRAGONISLAND | Всего |
+| Slant | NEWWORLD | OLDWORLD | ADDONWORLD | DRAGONISLAND | Totally |
 |---|---:|---:|---:|---:|---:|
 | 0–5° | 10 | 1 | 2 | 0 | 13 |
 | 5–10° | 1 | 6 | 5 | 0 | 12 |
@@ -302,87 +302,87 @@ CSV группирует наблюдаемые условия: допущенн
 | 75–80° | 0 | 0 | 0 | 0 | 0 |
 | 80–85° | 0 | 0 | 0 | 0 | 0 |
 | 85–90° | 0 | 0 | 0 | 0 | 0 |
-| Опора не статическая | 2 | 0 | 0 | 0 | 2 |
-| Статическая опора, нет грани в луче | 8 | 4 | 13 | 0 | 25 |
+| The support is not static | 2 | 0 | 0 | 0 | 2 |
+| Static support, no edge in the beam | 8 | 4 | 13 | 0 | 25 |
 
-Судьба прежних 231 выброса: **153 rooted / 44 slope / 2 on_excluded / 32 допущены**. В новой выборке 31 предмет >10 см; исходные ограничения не гарантируют устойчивость всех оставшихся предметов на почти горизонтальных опорах.
+Fate of former 231 ejections: **153 rooted / 44 slope / 2 on_excluded / 32 admitted**. In a new sample 31 subject >10 cm; the initial limitations do not guarantee the stability of all remaining objects on almost horizontal supports.
 
-## OFF, сейвы и цена Mac
+## OFF, saves and price Mac
 
-OFF сохраняет код прежнего `MoveAlgo::tickCharacterVirtual`: CharacterVirtual создаёт тела ближайших Item в радиусе **300 см** и может толкать их. При ON связанные Item управляются переписью/близостью, исключённые остаются без тела. Требование «OFF проходит насквозь» отменено пользователем. Фактическая ходьба OFF этой версии **не запускалась**, поскольку общий допуск не прошёл. Стенд фиксирует сдвиг, контакт NPC, наличие тела до/после и время прохода.
+OFF retains the code of the previous `MoveAlgo::tickCharacterVirtual`: CharacterVirtual creates the bodies of the nearest Item within the radius of **300 cm** and can push them. When it's connected Item controlled by the census/proximity, excluded remain without a body. The "OFF passes through" requirement is cancelled by the user. Actual OFF walking of this version of **never-started** as the total tolerance has not passed. The test bench records the shift, contact NPC, presence of the body before/after and time of passage.
 
-`placed-items.bench` готовит обычный Item на полу, стрелу, настоящий стол с расставленными вещами и подбор сдвинутого принадлежащего кому-то Item. Снимок владельца/флагов/счётчика делается до действий, полный сейв — после подбора, включая изменение порядка массива Item. `placed-items-reload` наблюдает все Item до первого нативного шага и повторно сохраняет; reader сравнивает два холодных цикла, позы ≤0,01 см и связь. **Функциональный ON/OFF и оба холодных цикла не выполнены** из-за остановки по допуску. Старый main-сейв (9277540 байт, без записи связи) ранее проверен только как ZIP-вход; **игрой не загружен**.
+`placed-items.bench` prepares a regular Item on the floor, an arrow, a real table with spaced things and the selection of a shifted belonging to someone Item. A snapshot of the owner/flags/counter is taken before the action, a full save is taken after selection, including changing the order of the array Item. `placed-items-reload` observes all Item before the first native step and re-saves; reader compares two cold cycles, postures ≤0,01 cm and coupling. **Functional ON/OFF and both cold cycles are not performed** due to the security stop. Old main save (9277540 bytes, no communication record) previously verified only as ZIP input; **playful**.
 
-**Новых замеров цены Mac после этих правил нет.** Они требуют PASS пробы. Принят порядок: перед каждой парой `uptime` и проверка чужой игры; при load average >12 ждать до 30 минут. Если нагрузка остаётся, три пары плюс та же сцена на чистой origin/main в том же окне, главное число — ON−OFF; загрузка NEWWORLD сравнивается медианой трёх. На Mac строго одна игра за раз. Чужие процессы не меняются.
+**There are no new Mac price measurements after these rules.** They require a PASS test. Order: before each pair of `uptime` and check someone else's game; with load average >12 wait 30 minute. If the load remains, three pairs plus the same scene on a clean origin/main in the same window, the main number is ON−OFF;  NEWWORLD download is compared to the median three. On Mac, one game at a time is strictly one. Alien processes don't change.
 
-Исторические три пары до новых правил: OFF p95 **3,799 / 3,696 / 5,506 мс**, ON **2,755 / 2,960 / 3,176 мс**, ON−OFF **−1,044 / −0,736 / −2,330 мс**. Медиана загрузки OFF **11723,210 мс**, ON **12428,851 мс**. Максимум тел OFF/ON **7983/7975**, связанных **29/21**, proximity-created максимум **4**. Худшие кадры OFF **52,126 / 104,953 / 159,776 мс**, ON **45,636 / 60,354 / 70,741 мс**. Машина была занята (load average 566,08 и 0% idle), бюджет 2 мс не пройден, чистой main рядом не было. Эти числа **не принимаются как цена новой версии**: в наиболее насыщенной области NEWWORLD в версии v2 было 45 исходных / 15 допущенных Item против прежнего 21 допущенного, центр **(32195,8027; 3442,37085; 771,210388)** см.
+Historic three pairs before the new rules: OFF p95 **3,799 / 3,696 / 5,506 ms**, ON **2,755 / 2,960 / 3,176 ms**, ON-OFF **−1,044 / −0,736 / −2,330 ms**. Media download OFF **11723,210 ms**, ON **12428,851 ms**. Maximum OFF/ON **7983/7975** bodies bound by **29/21**, proximity-created maximum **4**. Worst shots by OFF **52,126 / 104,953 / 159,776 ms**, ON **45,636 / 60,354 / 70,741 ms**. The vehicle was occupied (load average 566,08 and 0% idle),  2 ms budget not passed, net main was not near.  **not accepted as the price of the new version** numbers: The most saturated area of NEWWORLD in v2 was 45 reference/ 15 admitted Item against 21 admitted **(32195,8027; 3442,37085; 771,210388)** cm.
 
-## Проверки предыдущей диагностической попытки
+## Checking a previous diagnostic attempt
 
-| Проверка текущего кода | Результат |
+| Checking the current code | Result |
 |---|---|
-| `CMAKE_BUILD_PARALLEL_LEVEL=4 scripts/build-engine.sh` | **PASS**, exit 0, Mac M1 Pro, включая реальную solver-трассу |
-| Сборка четырёх целей и `gothic-physics-contract`, `gothic-ragdoll-contract`, `gothic-ragdoll-save-contract`, `gothic-placed-items-contract` на Mac | **PASS**, **4/4 exit 0**, повторно после добавления solver-контактов |
-| Новый контракт `irregular` | **PASS**: уступ под краем формы при промахе луча под нижней точкой; два Item выше исключаются через `on_excluded` |
+| `CMAKE_BUILD_PARALLEL_LEVEL=4 scripts/build-engine.sh` | **PASS**, exit 0, Mac M1 Pro, including the real solver track |
+| Build four goals and `gothic-physics-contract`, `gothic-ragdoll-contract`, `gothic-ragdoll-save-contract`, `gothic-placed-items-contract` on Mac | **PASS**, **4/4 exit 0**, re-additional solver contacts |
+| New contract `irregular` | **PASS**: smack-out ray-miss bottom-point; two-way Item above excluded through `on_excluded` |
 | `git diff --check`, Python syntax, `bash -n scripts/bench.sh scripts/ryzen.sh` | **PASS**, exit 0 |
-| Диагностика трёх участков и три контроля | **PASS** выполнения, **6/6 exit 0**, 300 шагов / 5 с на каждый, максимальный разрыв 1 |
-| Новая перепись/проба четырёх миров | **NOT RUN** после остановки по диагностике |
-| Функциональный ON/OFF, подбор и кража | **NOT RUN**, требуется PASS общей пробы |
-| Два холодных цикла сейва, старый main-сейв игрой | **NOT RUN**, требуется PASS общей пробы |
-| Три новые пары Mac, main при высокой нагрузке, медиана загрузки | **NOT RUN**, требуется PASS общей пробы |
+| Diagnostics of three sites and three controls | **PASS**  **6/6 exit 0**, 300 steps / 5 with each, maximum gap 1 |
+| New Census/Sample of the Four Worlds | **NOT RUN** afterstop |
+| Functional ON/OFF, selection and theft | **NOT RUN**,  PASS of the total sample is required |
+| Two Cold Saving Cycles, Old main Saving Game | **NOT RUN**,  PASS of the total sample is required |
+| Three new pairs Mac, main at high load, median load | **NOT RUN**,  PASS of the total sample is required |
 
-Сначала запущены `scripts/bench.sh` и `~/.codex/checks/gothic/engine-targets.sh` на Ryzen через `gq`. Подготовка обнаружила сужение индекса `size_t` → Jolt `uint`; тип исправлен, это ошибка компиляции до игры. Исправленные заявки остались в очереди. После **20 минут от первой постановки** свои ожидающие заявки отменены (exit 143), выполнен разрешённый переход на Mac. Нативные тесты до отмены на Ryzen не начинались; их код 0 выше получен локально. `RYZEN_CLEAN_IDLE_HOURS=0` установлен. Перед каждой своей игрой выполнена проверка `pgrep`; чужие процессы не останавливались. Начальные load average Mac 633,45, перед переходом 205,08 — это условия диагностик, не измерение цены.
+First launched `scripts/bench.sh` and `~/.codex/checks/gothic/engine-targets.sh` on Ryzen via `gq`. Preparation found index narrowing `size_t` → Jolt `uint`; type corrected, this is a compilation error before the game. Corrected applications remained in line. After **20 minutes from the first production** pending applications have been cancelled (exit 143), the permitted transition to Mac. Native tests did not start before cancellation on Ryzen; the 0 code above is locally obtained. `RYZEN_CLEAN_IDLE_HOURS=0` fixed. Before each game, a check was made `pgrep`; other people's processes didn't stop. Initial load average Mac 633,45before the transition 205,08 These are diagnostic conditions, not price measurements.
 
-В physics-contract внешний fracture-кэш отсутствует, поэтому его прежний внешний участок пропущен с сообщением `Destruction cache unavailable`; итог exit 0. Новых провалов контрактов или проверки механики с повторной правкой нет.
+In physics-contract, there is no external fracture cache, so its former outer portion is skipped with a message `Destruction cache unavailable`; final exit 0. There are no new contract failures or re-edited mechanics checks.
 
-Переписи, снятые при диагностике на Mac (не новая четырёхмировая проба):
+Censuses taken in Mac (diagnosis not a new four-world sample):
 
-| Мир | Всего | irregular | on_excluded | Допущено | Зазор 0–1 / 1–2 / 2–4 см | Проверка, мс |
+| Peace | Totally | irregular | on_excluded | Allowed | Gap 0–1 / 1–2 / 2–4 cm | Check, Ms |
 |---|---:|---:|---:|---:|---|---:|
 | NEWWORLD | 2331 | 7 | 2 | 426 | 418 / 4 / 4 | 5589,865 |
 | OLDWORLD | 940 | 6 | 0 | 229 | 222 / 5 / 2 | 3281,979 |
 | ADDONWORLD | 1751 | 4 | 1 | 268 | 264 / 3 / 1 | 1694,808 |
 
-Другие причины не изменились относительно предыдущей таблицы. DRAGONISLAND в этой попытке не запускался. Время под общей нагрузкой Mac не принимается как замер цены.
+Other reasons have not changed from the previous table. DRAGONISLAND failed to launch. The time under the total load Mac is not accepted as a price measurement.
 
-Следующий раздел описывает состояние до решения пользователя о 2 см и `no_ground`. Повтор после этого решения приведён в начале отчёта. Исправления генерации нормалей не вводились.
+The following section describes the state before the user's decision on 2 cm and `no_ground`. Repeat after this decision is given at the beginning of the report. Normal generation corrections were not introduced.
 
-Предыдущие данные: `.bench/placed-items-v2-{NEWWORLD,OLDWORLD,ADDONWORLD,DRAGONISLAND}/`, reader `.bench/placed-items-checks/census-v2-result.json`. Текущие диагностики: `.bench/placed-items-diagnosis/{NEWWORLD-5671,OLDWORLD-1644,ADDONWORLD-6863}-{scene,control}-mac/`. В каждой папке — `placed-items-diagnose.jsonl` (625 записей до/после тиков), census, события и game.log. В CSV сохранены исходное состояние и все 300 состояний после реального шага; повторные состояния до шага и тики без шага опущены. Сохранены все 300 нативных шагов и все solver-контакты каждого запуска. Логи сборки/контрактов: `.bench/placed-items-checks/mac-build-solver-trace.log`, `mac-contracts-solver-build.log`, `gothic-*-solver-mac.log`. PR не открывался, слияния и выкладки нет.
+Previous data: `.bench/placed-items-v2-{NEWWORLD,OLDWORLD,ADDONWORLD,DRAGONISLAND}/`, reader `.bench/placed-items-checks/census-v2-result.json`. Current diagnostics: `.bench/placed-items-diagnosis/{NEWWORLD-5671,OLDWORLD-1644,ADDONWORLD-6863}-{scene,control}-mac/`. In each folder – `placed-items-diagnose.jsonl` (625 records before / after ticks), census, events and game.log.  CSV maintains the initial state and all 300 states after the actual step; repeated states to step and tics without step omitted. All 300 Native Steps and all solver Contacts for each launch are saved. Assembly/contract logs: `.bench/placed-items-checks/mac-build-solver-trace.log`, `mac-contracts-solver-build.log`, `gothic-*-solver-mac.log`. PR it was not opened, there is no merger and calculation.
 
-## Разбор трёх падений: исходные трассы и принятое объяснение
+## Analysis of three falls: the initial tracks and the accepted explanation
 
-`placed-items diagnose <ZEN-ID> [control]` воспроизводит тот же 12 м участок, что общая проба, будит его Item и оставляет допущенных соседей спящими. NPC заморожены, герой над участком. `tick(16)` исключает пакетирование: **максимальный разрыв нативных состояний 1**. В контроле прочие Item перемещены далеко и лишены тел, подвижная мебель перенесена на 1 км вниз. Ландшафт и `C_Object`, включая исходную статическую опору, сохранены. Убрано native Item / подвижной мебели: NEWWORLD **4 / 558**, OLDWORLD **15 / 295**, ADDONWORLD **2 / 84**.
+`placed-items diagnose <ZEN-ID> [control]` it reproduces the same 12 m area as the total sample, wakes it up with Item and leaves admitted neighbors dormant. NPC frozen, hero over the precinct. `tick(16)` eliminates packing: **maximum gap of native states 1**. Control the others Item moved far and devoid of bodies, moving furniture moved to 1 mile. Landscape and `C_Object`, including original static support, are retained. Removed native Item / moving furniture: NEWWORLD **4 / 558**, OLDWORLD **15 / 295**, ADDONWORLD **2 / 84**.
 
-`contacts` — геометрический narrow-phase снимок в радиусе 2 см; `solver_contacts` — настоящий manifold из `OnContactAdded/Persisted`, нормаль ориентирована на выталкивание выбранного Item. Это разные данные: снимок сам по себе не доказывает, какую нормаль применил решатель. `recovery_sweeps` показывает каждый луч, в том числе промах, отсутствие движения и бюджет. Треугольник содержит исходный индекс и native subshape, нормаль, мировые вершины и длины рёбер.
+`contacts` — geometric narrow-phase image in radius 2 cm; `solver_contacts` —  manifold from `OnContactAdded/Persisted`, normal is focused on pushing the selected Item. This is different data: the image itself does not prove what normal the solver applied. `recovery_sweeps` shows every ray, including miss, no movement and budget. The triangle contains the source index and native subshape, normal, world tops and rib lengths.
 
-| Мир / ZEN-ID | Максимум scene / control, см | Возвраты scene / control | Solver-контакты scene / control | Проверенных лучей scene / control |
+| Peace / ZEN-ID | Maximum scene / control, cm | Returns scene / control | Solver-contact scene / control | Checked rays scene / control |
 |---|---:|---:|---:|---:|
 | NEWWORLD / 5671 | 12159,9619 / 12159,8457 | 0 / 0 | 644 / 652 | 300 / 300 |
 | OLDWORLD / 1644 | 4,011675 / 4,011675 | 1 / 1 | 26 / 26 | 7 / 7 |
 | ADDONWORLD / 6863 | 5,868164 / 5,868164 | 1 / 1 | 17 / 17 | 7 / 7 |
 
-Максимум включает `from` из `item recovered`: сброс внутри тика скрывает его от регулярного состояния после шага. Без этого OLDWORLD показывал бы 0,620786 см, ADDONWORLD 4,074995 см. Для обоих случаев с возвратом исходные JSONL побайтно совпадают после замены только поля `control`. Числа удалённых тел различаются в отдельном событии подготовки, вне трассы выбранного Item.
+Maximum includes `from` from `item recovered`: reset inside the tick hides it from a regular post-step state. Without it, OLDWORLD would show 0,620786 cm, ADDONWORLD 4,074995 cm. For both cases, the initial returns JSONL they match up after replacing only the field `control`. The number of bodies removed differs in a particular training event, outside the track of the chosen body Item.
 
 ### NEWWORLD 5671 — ItRw_Bolt.3ds
 
-ZEN `(67319,4062; 4593,90576; 16646,3457)` см. Исходный COM `(67316,4219; 4593,91895; 16646,3457)`, скорость 0. Опора census — `ORC_SKELETON_V2.MRM`, проникновение 1,981815 см; луч под нижней точкой формы нашёл наклон 1,884087°, поэтому `irregular` его не исключает.
+ZEN `(67319,4062; 4593,90576; 16646,3457)` cm. Initial COM `(67316,4219; 4593,91895; 16646,3457)`, speed 0. Support census — `ORC_SKELETON_V2.MRM`, penetration of 1,981815 cm; the beam below the bottom of the shape found the slope of 1,884087°, so `irregular` does not exclude it.
 
-За время контакта грани скелета имеют рёбра порядка **1,8–20,7 см**, а не многометровую грань пола; максимальное ребро у треугольника **718**. В scene также есть контакты с соседними болтами. Вертикальная скорость после первого шага −12,5402 см/с, к nativeStep 13 (0,2 с) — −173,6235 см/с. Затем контактов нет. К 5 с COM `(67356,2891; −7565,79199; 16625,668)`, скорость `(7,8563; −4877,5977; −4,3009)` см/с. **Все 300 recovery-лучей — промахи**, пересечения поверхности лучом COM не зафиксировано.
+During contact, the faces of the skeleton have ribs of the order of **1,8–20,7 cm**, not a multimeter face of the floor; maximum rib **718**.  scene also has contacts with neighboring bolts. Vertical speed after the first step −12,5402 cm / s, to nativeStep 13 (0,2 s) - −173,6235 cm / s. Then there's no contact. To 5 s COM `(67356,2891; −7565,79199; 16625,668)`, speed `(7,8563; −4877,5977; −4,3009)` cm/s. **All 300 recovery rays are misses**, no surface crossing by COM is recorded.
 
-Контроль даёт тот же характер падения и максимум, отличающийся всего на 0,1162 см. Принято объяснение пользователя: болт соскальзывает со скелета, а ниже на 121 м нет земли. Добавлен `no_ground`; при повторе этот конкретный болт исключён раньше, по 2,828779 см проникновения в соседний Item. Ошибка физики не исправлялась.
+Control gives the same fall pattern and maximum differing only by 0,1162 cm. The user’s explanation is accepted: the bolt slides off the skeleton, and there is no ground below the 121 m. Added `no_ground`; when repeated, this particular bolt is excluded earlier, by 2,828779 cm penetration into the neighboring Item. The physics error has not been corrected.
 
 ### OLDWORLD 1644 — ItMw_065_1h_SwordCane_02.3ds
 
-ZEN `(−12604,3779; 2955,90576; −33644,2891)` см. Статическая полка `DT_SHELF_V1.MRM`; треугольник **9**, горизонтальный, рёбра **163,960632 / 36,003292 / 156,2061 см**. Вершины: `(−12662,5645; 2952,96582; −33685,8516)`, `(−12550,6016; 2952,96582; −33566,0703)`, `(−12533,5527; 2952,96582; −33597,7812)` см.
+ZEN `(−12604,3779; 2955,90576; −33644,2891)` cm. Static shelf `DT_SHELF_V1.MRM`; triangle **9**, horizontal, ribs **163,960632 / 36,003292 / 156,2061 cm**. Tops: `(−12662,5645; 2952,96582; −33685,8516)`, `(−12550,6016; 2952,96582; −33566,0703)`, `(−12533,5527; 2952,96582; −33597,7812)` cm.
 
-На nativeStep 7 COM_y **2953,33081**, скорость_y **−44,45823 см/с**, solver-нормаль примерно `(0,04302; 0,99881; 0,02313)`, проникновение **5,119813 см**. На nativeStep 8 принята нормаль `(0,185044; −0,944605; −0,271073)` при нормали грани `(0; 1; 0)` и глубине **7,203362 см**. Луч COM реально пересекает плоскость: **+0,364876 → −2,452660 см**, fraction **0,129529**. Точка пересечения лежит внутри грани (барицентрические координаты 0,398847 / 0,128654 / 0,472499). После сброса предмет спит в исходной позе.
+On the nativeStep 7 COM_y **2953,33081**, speed _y **−44,45823 sm**, solver normal approximately `(0,04302; 0,99881; 0,02313)`, penetration **5,119813 cm**.  nativeStep 8 is normal `(0,185044; −0,944605; −0,271073)` at normal `(0; 1; 0)` face and depth **7,203362 cm**.  COM ray actually crosses the plane: **+0,364876 → −2,452660 cm**, fraction **0,129529**. The intersection point lies inside the (boundary barycentric coordinates 0,398847 / 0,128654 / 0,472499). After reset, the object sleeps in the original position.
 
-Сцена и контроль воспроизводят один возврат. Принято объяснение пользователя: выталкивание одного конца тонкого длинного предмета вызывает вращение, после которого другой конец и COM проходят под грань. Ошибки генерации нормали нет; физика не менялась. Однако новая перепись исходной позы по-прежнему измеряет 1,003852 см, поэтому порог 2 см не исключает этот меч. Возврат принят пользователем как известное исключение OLDWORLD 1644; Item остаётся допущенным, дальнейший разбор тонкого корпуса — отдельная задача.
+The scene and control reproduce one return. The user explanation is accepted: the ejection of one end of a thin long object causes rotation, after which the other end and COM pass under the edge. No error in normal generation; physics hasn't changed. However, the new census of the original pose still measures 1,003852 cm, so the 2 cm threshold does not exclude this sword. Refund accepted by the user as a known exception OLDWORLD 1644; Item remains allowed, further analysis of the thin body is a separate task.
 
 ### ADDONWORLD 6863 — ItMw_050_1h_Sword_Rapier_01.3ds
 
-ZEN `(4271,98438; −3254,3125; 25873,4824)` см. Ландшафт, треугольник **271060**, горизонтальный, рёбра **363,357056 / 290,692841 / 248,222534 см**, все в действующем пределе 4 м. Вершины: `(4245,82031; −3258,76465; 25742,9688)`, `(4087,59204; −3258,76465; 26070,0645)`, `(4358,33301; −3258,76465; 25964,2266)` см.
+ZEN `(4271,98438; −3254,3125; 25873,4824)` cm. Landscape, triangle **271060**, horizontal, edges **363,357056 / 290,692841 / 248,222534 cm**, all within the current limit 4 m. Tops: `(4245,82031; −3258,76465; 25742,9688)`, `(4087,59204; −3258,76465; 26070,0645)`, `(4358,33301; −3258,76465; 25964,2266)` cm.
 
-На nativeStep 7 COM_y **−3258,02393**, скорость_y **−66,32296 см/с**, нормаль вверх, проникновение **3,266665 см**. На nativeStep 8 нормаль solver остаётся вверх, глубина **4,873638 см**; контактные точки сосредоточены у одного конца меча (X≈4204–4209 см, COM_x≈4256 см). Луч реально пересекает пол: **+0,740814 → −0,599289 см**, fraction **0,552662**. Точка лежит внутри грани (барицентрические координаты 0,494337 / 0,171112 / 0,334551). После сброса предмет спит, ошибка исходной позы 0,000488 см.
+On the nativeStep 7 COM_y **−3258,02393**, speed _y **−66,32296 sm**, normal up, penetration **3,266665 cm**.  nativeStep 8 normal solver stays up, depth **4,873638 cm**; contact points are concentrated at one end of the sword (X≈4204–4209 cm, COM_x≈4256 cm). The beam really crosses the floor: **+0,740814 → −0,599289 cm**, fraction **0,552662**. The point lies inside the (edge barycentric coordinates 0,494337 / 0,171112 / 0,334551). After reset, the object sleeps, error of the initial posture 0,000488 cm.
 
-Сцена и контроль дают одинаковый возврат. Принято то же объяснение пользователя о выталкивании конца и вращении длинного тонкого предмета; обратной нормали, превышения 4 м или ложного возврата здесь нет. Физика не менялась. Исходная глубина 0,981992 см остаётся ниже 2 см, а проверка `no_ground` для landscape не применяется. В принятой пробе предмет снова допущен и возвращён; пользователь оставил его как известное исключение ADDONWORLD 6863. Новых правил допуска не добавлено; дальнейший разбор тонкого корпуса — отдельная задача.
+The scene and the control give the same return. Accepted is the same user explanation about the push of the end and rotation of a long thin object; there is no inverse normal, 4 m or false return. Physics hasn't changed. The initial depth of 0,981992 cm remains below 2 cm, and the `no_ground` test for landscape does not apply. In the accepted sample, the object was again admitted and returned; the user left it as a known exception ADDONWORLD 6863. No new admission rules added; further analysis of the thin body - a separate task.

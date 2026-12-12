@@ -1,18 +1,18 @@
-# Второй городской пилот: city-2
+# Second pilot of the city: city-2
 
-22 уникальные замены: все 16 `include` и шесть дополнительных составных текстур дома у рынка. Крыша `ROOF_01` и задняя обшивка `HAFEN_HOLZWAND_01` уже входят в эти 16. Набор остаётся `draft` в `~/.local/share/gothic-ai/content-staging/city-2/`; выбор и включение — за пользователем.
+22 unique replacements: all 16 `include` and six additional composite home textures off the market. The `ROOF_01` roof and the `HAFEN_HOLZWAND_01` rear paneling are already included in these 16. The set remains `draft` in `~/.local/share/gothic-ai/content-staging/city-2/`; selection and inclusion – for the user.
 
-FLUX.1-schnell + свой фильтр: **41 изображение, 42 попытки**, включая одну прерванную при исправлении округления пропорций балки. У 12 материалов одна попытка, у 10 — три; больше трёх нигде нет. В реестре сохранены все варианты, причины и прежние рецепты. Семь лучших вариантов оставлены с замечаниями.
+FLUX.1-schnell + own filter: **41 image by 42 attempts**, including one interrupted by correcting the rounding of the beam proportions.  12 materials have one attempt, 10 has three; no more than three. The registry has all the options, causes and previous recipes. The top seven options left with remarks.
 
-![Альбедо, нормаль и косой свет; модули в своих пропорциях](materials.jpg)
+![Albedo, normal and slanting light; modules in their proportions](materials.jpg)
 
-## Яркость и попытки
+## Brightness and effort
 
-Оригинал декодирован как в `texdump.cpp`: ZenKit `as_rgba8(0)`, средняя линейная яркость с весом альфы. Из оригинала в конвейер передано только это число. Здесь city-2 — яркость упакованного DDS, mip 0. Максимальная ошибка PNG до упаковки — **0,0000422**, DDS — **0,001326**. У 10 текстур уровень ниже ориентира класса; он сохранён по решению пользователя.
+Original decoded as in `texdump.cpp`: ZenKit `as_rgba8(0)`, average linear brightness with alpha weight. Only this number is transferred from the original to the pipeline. Here city-2 is the brightness of the packaged DDS, mip 0. Maximum PNG error before packaging — **0,0000422**, DDS — **0,001326**.  10 textures have a level below the class reference; it is saved by the user's decision.
 
-↓ — ниже ориентира класса; † — лучший вариант с замечанием. Последняя колонка: число попыток → выбранная.
+↓ — below-class; † — best-selling. Last column: number of attempts → selected.
 
-| Текстура | Решение | Яркость оригинала | Яркость city-2 | Попытки |
+| Texture | Solution | The brightness of the original | Brightness city-2 | Attempts |
 |---|---|---:|---:|---:|
 | `NW_CITY_BODENDIELEN_01.TGA` | include | 0.058112 ↓ | 0.058396 | 1 → 1 |
 | `NW_CITY_BODENDIELEN_02.TGA` | include | 0.044092 ↓ | 0.044295 | 1 → 1 |
@@ -37,45 +37,45 @@ FLUX.1-schnell + свой фильтр: **41 изображение, 42 попы
 | `NW_CITY_WINDOW_03.TGA` | module | 0.127497 ↓ | 0.128358 | 3 → 3 † |
 | `NW_CITY_WOODBEAM_02.TGA` | module | 0.020601 ↓ | 0.020628 | 3 → 3 |
 
-## Дом по частям
+## House by piece
 
-| Часть | Что задумано → что получилось |
+| Part part | What is planned... what has happened |
 |---|---|
-| Фахверк `WALL_03` | Стойки, верхняя и нижняя обвязка, светлое заполнение → после трёх попыток выбран цельный рамный модуль. Ритм UV сохранён; середина выглядит заметно чище оригинала. |
-| Окна `WINDOW_03` | Деревянная рама, проём, подоконник и нижнее заполнение → рама вернулась, но лучший вариант рисует два проёма и слишком узкое нижнее заполнение. † |
-| Цоколь с окном | Верхняя балка, кладка, небольшой проём, тяжёлое основание → выбран второй вариант: проём находится внутри кладки, основание читается отдельно. |
-| Боковые цоколи `CHAIN` / `EMPTY` | Балка, кладка и основание; у CHAIN ещё цепь → цепь видна, но тяжёлый низ CHAIN выражен слабо. У EMPTY оставлен первый вариант: лучше состав, однако есть узкая полоса пола и запечённая тень. † |
-| Объёмные балки `WOODBEAM_02` | Продольные волокна и поперечные железные обвязки → третий вариант заполняет карту деревом и железом без белого фона. Генерация 352×3104, затем квадрат 1024×1024 под UV; повтор только вдоль балки. |
-| Крыша и задняя обшивка | Деревянный гонт и вертикальные доски → оба материала сохранили направление; их антиповтор — offset. Кровля стала ровнее по тону. |
+| Fachwerk `WALL_03` | Stands, upper and lower bandage, light filling → after three attempts, a single frame module was selected.  UV rhythm saved; the middle looks much cleaner than the original. |
+| Windows `WINDOW_03` | Wooden frame, opening, window sill and bottom filling → frame is back, but the best option draws two openings and too narrow lower filling. † |
+| Base and window | Upper beam, masonry, small opening, heavy base → the second option is chosen: the opening is inside the masonry, the base is read separately. |
+| Side caps `CHAIN` / `EMPTY` | Beam, masonry and base;  CHAIN still has a chain → the chain is visible, but the heavy bottom of CHAIN is weak.  EMPTY has the first option: better composition, but there is a narrow strip of floor and baked shadow. † |
+| Volume beams `WOODBEAM_02` | Longitudinal fibers and cross-iron bindings → the third option fills the map with wood and iron without a white background. Generation of 352×3104, then squared 1024×1024 under UV; repeat only along the beam. |
+| Roof and rear panelling | Wooden shingle and vertical boards → both materials retained the direction; anti-repeat — offset. The roof has become smoother in tone. |
 
-Оставшиеся замечания относятся к однородным поверхностям: у грязи крупные штампованные следы, у трёх плитных полов после всех попыток сохраняется прямоугольная сетка. Эти четыре материала тоже помечены †. Числовые ограничения яркости и насыщенности проходят все 22 материала.
+The remaining observations relate to homogeneous surfaces: the dirt has large stamped traces, the three plate floors after all attempts retain a rectangular grid. These four materials are also labeled †. Numerical limitations of brightness and saturation pass all 22 material.
 
-## Было → стало
+## It was
 
-Слева пустой набор, справа city-2. На Ryzen использован отдельный каталог задачи, исходные камеры city/harbour и детерминированные камеры фасада.
+Left empty set, right city-2.  Ryzen uses a separate task catalog, city/harbour source cameras and deterministic facade cameras.
 
-![Рынок, 12:00](market.jpg)
-![Рынок, 23:00](market_night.jpg)
-![Фасад вблизи, 12:00](facade_close.jpg)
-![Фасад вблизи, 23:00](facade_close_night.jpg)
-![Угол и цоколь, 12:00](facade_corner.jpg)
-![Угол и цоколь, 23:00](facade_corner_night.jpg)
-![Гавань, 12:00](harbour.jpg)
-![Город, 12:00](city.jpg)
+![Market, 12:00](market.jpg)
+![Market, 23:00](market_night.jpg)
+![facade, 12:00](facade_close.jpg)
+![facade, 23:00](facade_close_night.jpg)
+![Corner and cap, 12:00](facade_corner.jpg)
+![Corner and cap, 23:00](facade_corner_night.jpg)
+![harbor, 12:00](harbour.jpg)
+![Town, 12:00](city.jpg)
 
-## Прогон и FPS
+## Run and FPS
 
-Ryzen через `gq` (`0b9265255a67`): финальный проход — **44 / 44 с**, обе игры exit 0, по 10 технических снимков. В первом проходе (55 / 56 с, exit 0) навес закрывал цоколь; после уточнения камер фасад снят с 8 м, угол с цоколем — с 5 м по другую сторону дома. Перепись: без набора **0 подмен / 22 целевых оригинала**, с набором **22 подмены / 0 целевых оригиналов**. В отчёте восемь пар; технические city_a и city_night не публикуются.
+Ryzen via `gq` (`0b9265255a67`): final pass is **44 / 44 with**, both exit 0 games, using 10 technical images. In the first pass (55 / 56 s, exit 0) the canopy covered the cap; after the cameras were refined, the facade is removed from 8 m, the angle with the base is from 5 m on the other side of the house. Census: no **0 substitution / 22 of the target original** set, with set **22 substitution / 0 of target originals**. The report has eight pairs; technical city_a and city_night are not published.
 
-Mac был свободен. Исходная точка city, 960×540, свои карты с режимами из индекса: 7 rotate, 9 offset, 6 off; ячейка 1. Обе игры exit 0, overflow 0, окно 19,967 с игрового времени.
+Mac freed. The starting point of city, 960×540, your maps with the modes from the index 7 rotate, 9 offset, 6 off; cell 1. Both exit 0, overflow 0, 19,967 window from game time.
 
-| Mac / city | FPS | Предъявлено кадров | Реальное окно, с |
+| Mac / city | FPS | Staff presented | The real window, with |
 |---|---:|---:|---:|
-| Без набора | 59,168 | 311 | 5,256190 |
+| No set | 59,168 | 311 | 5,256190 |
 | city-2 | 57,676 | 305 | 5,288158 |
 
-Изменение — **−2,52%**. Это один парный замер; фоновая загрузка GPU перед играми различалась: 22,0% и 2,14%.
+Change of change — **−2,52%**. It's one pair measurement;  GPU background loading before games differed: 22,0% and 2,14%.
 
-Окна только `gothic-gemma` (UTC): **14:43:44–14:45:43 — 119 с; 14:46:32–14:49:19 — 167 с; 14:51:38–14:55:10 — 212 с**. Первое окно остановлено для исправления подготовки; после каждого проверены запуск и ответ порта. Всего за пилот 498 с, вместе с прежними прогонами 1996 / 3600 с. Decider не останавливался; все четыре сервиса активны. Генерация и фильтр завершённых попыток — 371,147 с.
+Windows only `gothic-gemma` (UTC): **14:43:44–14:45:43 — 119 s; 14:46:32–14:49:19 — 167 s; 14:51:38–14:55:10 — 212 with**. The first window is stopped to correct the preparation; after each port launch and response are checked. Total for the 498 pilot with, together with previous 1996 / 3600 runs with. Decider never stop; all four services are active. Generation and filter of completed attempts - 371,147.
 
-Проверки: 281 Python-тест; C++ — 7 проверок яркости и альфы; реестр — 108 записей, файлы 22 новых материалов проверены отдельно; таблица — 71 строка. Упакованы 66 DDS, отрицательных Z нормалей — 0. Прежние поля всех 71 строки CSV и 86 старых записей реестра сохранены. Движок, шейдеры, server и рабочий каталог контента не менялись.
+Test: 281 Python test; C++ — 7 brightness checks; registry – 108 records, 22 files of new materials checked separately; table - 71 row. Packaged with 66 DDS, negative Z normals — 0. The previous fields of all 71 strings CSV and 86 old registry entries are saved. Engine, shaders, server and working directory of content did not change.

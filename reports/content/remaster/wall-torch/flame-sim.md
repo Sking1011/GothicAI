@@ -1,257 +1,257 @@
-# Пламя факела из симуляции (пункт 7 «Способа»)
+# The flame of the torch from the simulation (paragraph 7 "Method of the simulation")
 
-Пользователь, 2026-11-12: следующим шагом огня факела — «Симуляция пламени». Это пункт 7 [заметки о факеле](README.md#способ). Эффект `OWN_TORCH_FIRE` и факел в порту слоем (пункты 8–9) — следующие шаги.
+User, 2026-11-12: Next step of torch fire - "Simulation of flame". That's the point 7 [torch-mark](README.md#approach).  `OWN_TORCH_FIRE` effect and torch in the port layer (8–9 points) - next steps.
 
-**Итог (2026-11-13).** Пользователь выбрал готовое пламя SmallFlame01 из набора Unity Labs (CC0) вместо своей симуляции. Атлас собран, его размеры и замеры — в конце [журнала](#итоговый-атлас-smallflame01-2026-11-13). Mantaflow дальше не настраиваем.
+**Outcome (2026-11-13).** The user chose the finished SmallFlame01 flame from the Unity Labs (CC0) set instead of his simulation. The atlas is assembled, its dimensions and measurements are at the end of the [journal](#final-atlas-smallflame01-2026-11-13). Mantaflow no longer tune.
 
-## Цель
+## Goal
 
-Флипбук одного языка пламени настенного факела. Петля 64 кадра в атласе 8 × 8, без видимого стыка и без стробоскопа:
-- сплошное тело пламени — только до ~10–13 см над головкой ⌀ 7 см; выше языки и отрывающиеся клубы до 25–33 см, они видны лишь часть времени (с 2026-11-13, [исследование](#исследование-после-трёх-кругов-настоящий-факел));
-- жёлтое ядро внизу, тусклые оранжевые края, кончики рваные;
-- «пыхтение» 5,5–7 Гц — втрое чаще, чем у жаровни; поверх дрожат кончики.
+Flipbook of one flame of a wall torch. Loop 64 frame in the atlas 8 × 8, without visible junction and without strobe:
+- solid body of flames - only up to ~10–13 overcrowd head 7 cm; languages and breakaway clubs up to 25–33 cm, they are visible only part of the time (with the 2026-11-13, [research](#exploration-after-three-circles-a-real-torch));
+- yellow core at the bottom, dim orange edges, tips ragged;
+- "puffing" 5,5–7 Hz - three times more often than that of the brazier; tips quiver.
 
-Числа эталона — в [заметке о факеле](README.md#эталон-как-это-выглядит-в-жизни).
+The numbers of the standard - in [torch-mark](README.md#the-standard-what-it-looks-like-in-life).
 
-## Что уже есть
+## What's there
 
-Конвейер очага Эдды, принятый пользователем 2026-11-02 ([очаг](../city-hearth/fire-composition.md), [разбор огня, раздел 8](../../../engine/2026-11-01-fire-rendering.md#8-свой-флипбук-пламени-план)):
-- **Симуляция.** Mantaflow в Blender 5.2 на Ryzen: источник подаёт топливо с поверхности через шум. Рендер Cycles на GPU, только эмиссия: сила — по сетке `flame`, цвет — чёрное тело по `temperature`. Линейный EXR на чёрном фоне.
-- **Атлас** — `fire_atlas.py`:
-  - пары кадров усредняются в смаз движения;
-  - петля сшивается переходом последних 16 кадров в первые 16;
-  - мягкое плечо по каналам: ядро уходит в жёлто-белое;
+Pipeline of the Edda hearth, accepted by the user 2026-11-02 ([hearth](../city-hearth/fire-composition.md), [disassembly of fire, section 8](../../../engine/2026-11-01-fire-rendering.md#8-plan-for-a-custom-flame-flipbook)):
+- **Simulation.** Mantaflow  Blender 5.2 on Ryzen: Source feeds fuel from the surface through noise. Rendering Cycles on GPUEmissions only: power on the grid `flame`, color is a black body `temperature`. Linear EXR on a black background.
+- **atlas** — `fire_atlas.py`:
+  - pairs of frames are averaged in motion lubrication;
+  - the loop is stitched by the transition of the last 16 frames to the first 16;
+  - soft shoulder through the channels: the core goes into yellow and white;
   - DXT5.
-- **Движок.** Флипбук `particles.d` до 8 × 8: свой кадр у частицы, смешивание соседних кадров, карточки `yaw`, постоянный язык `steady`.
+- **Engine.** Flipbook `particles.d` to 8 × 8: your frame at the particle, mixing neighboring frames, `yaw` cards, permanent language `steady`.
 
-## Что нового у факела и как с этим быть
+## What's new in the torch and how to deal with it
 
-- **Малый масштаб.** Mantaflow плохо считает малые сцены: пламя выходит гладким и медленным, как свеча ([blenderartists](https://blenderartists.org/t/creating-small-fires-with-mantaflow/1274213), книга Packt о симуляциях в Blender). Принятые настройки взяты у костра в 40 см, факел в пять раз меньше. Поэтому сцена считается в двух масштабах, ×1 и ×2. Частоту пульса меряем у обоих.
-- **Частота пульса.** Частоту задаёт скорость показа атласа (`fps` флипбука). Прогон меряет частоту пульса по кривой яркости и высоте кончика (`flame_pulse.py`). Скорость показа подбирается так, чтобы пульс в игре вышел 5,5–7 Гц. У масштаба ×2 частота по Хескестаду ниже в √2 раз, и это тоже поправляется скоростью показа.
-- **Длина петли.** Ячейки идут при 32 к/с: при 6 Гц на один «пых» приходится около 5 кадров, петля длится 2 с. Флипбук в 24 к/с (как у очага) дал бы 4 кадра на «пых», и смешивание кадров его бы размазало. Дрожь кончиков 10–15 Гц флипбук не удержит. Её даёт мерцание эмиттера и света (пункт 4, уже в `main`).
-- **Стык петли.** Переход в 16 кадров между двумя разными языками даёт двойной язык. Пользователи EmberGen убирают стык подбором окна петли ([форум JangaFX](https://forums.jangafx.com/t/optimizing-flipbooks-for-games/2023)). `fire_atlas.py --search` выбирает в прогоне окно, у которого хвост и начало ближе всего друг к другу.
-- **Размер ячейки.** Пламя 30 см с 1 м занимает около 280 px по высоте в 1080p, с 2 м — около 140 px. Поэтому ячейка 128 × 256 (1,6 мм на тексель при вокселе симуляции около 3 мм), атлас 1024 × 2048, DXT5 — 2 МБ. Рендер идёт в 256 × 512 и уменьшается при сборке.
-- **Копоть** — не в этом флипбуке. Он складывается с фоном (ADD), а тёмному дыму нужна прозрачность. Копоть — частицы эффекта (пункт 8).
-- **Два вида.** Рендер спереди и сбоку из одной симуляции. Второй вид даёт вторую карточку без корреляции с первой, если пункт 8 возьмёт две карточки.
+- **Small scale.** Mantaflow the flames come out smooth and slow like a candle ([blenderartists](https://blenderartists.org/t/creating-small-fires-with-mantaflow/1274213), Packt 's book on simulations in the film Blender). Accepted settings are taken at the fire in 40 cm, the torch is five times smaller. Therefore, the scene is considered on two scales, ×1 and ×2. We measure the pulse rate in both.
+- **Pulse rate.** The frequency is determined by the speed of display of the atlas (`fps` flipbook). The run measures the pulse rate along the brightness curve and tip height (`flame_pulse.py`). The speed of the display is selected so that the pulse in the game comes out 5,5–7 Hz. The scale ×2 frequency Heskestad lower √2 times, and this too is corrected by the speed of the display.
+- **Loop length.** Cells go at 32 c / s: at 6 Hz, " about 5 frames are accounted for per pushe, the loop lasts 2 s Flipbook in 24 k / s (like the hearth) would give 4 a frame on the "puff", and mixing frames would smear it. The shaking of the tips of 10–15 Hz Flipbook will not hold. It gives the flicker of the emitter and light (point 4, already in the `main`).
+- **Loop joint.** Transitioning to 16 frames between two different languages gives a dual language.  EmberGen users remove the joint by selecting the loop window ([forum JangaFX](https://forums.jangafx.com/t/optimizing-flipbooks-for-games/2023)). `fire_atlas.py --search` chooses the window in the run that has the tail and the beginning closest to each other.
+- **Cell size.** Flame 30 cm with 1 m takes up near 280 px high-altitude 1080p, with 2 m, about 140 px. Therefore, the cell 128 × 256 (1,6 mm per texel in the simulation voxel about 3 mm) atlas 1024 × 2048, DXT5 — 2 MB. The render goes to 256 × 512 and decreases when assembled.
+- **sap** — not in this flipbook. It folds with the background (ADD), and dark smoke needs transparency. The soot - particles of the effect (paragraph 8).
+- **Two kinds of.** Render front and side of one simulation. The second type gives a second card without correlation with the first if the 8 point takes two cards.
 
-## Способ
+## Approach
 
-1. **`scripts/content/fire/torch_flame.py`** — сцена Blender:
-   - головка факела: цилиндр ⌀ 7 см, высотой 10 см; тело — препятствие, оболочка — источник топлива с шумом;
-   - домен 0,3 × 0,3 × 0,6 м (×S), бока и верх открыты;
-   - 64 к/с, 5 с; первые 1,5 с — разгон, их не рендерим;
-   - рендер — два орто-вида, 256 × 512.
-2. **Прогон на Ryzen** через `gq`, масштабы ×1 и ×2. Данные — на `/mnt/shared/gothic-ai/wall-torch/flame-sim/`.
-3. **`flame_pulse.py`.** Частота пульса по яркости и высоте кончика, спектр и график, скорость показа под 6 Гц.
-4. **Атлас** — `fire_atlas.py` с подбором окна и уменьшением ячейки.
-5. **Показ.** Клип петли так, как её играет движок: смешивание соседних ячеек, размер пламени с 1 м в 1080p, ×1 и ×0,25, три круга подряд. Рядом — лист ячеек и кривая пульса.
+1. **`scripts/content/fire/torch_flame.py`** — scene Blender:
+   - torchhead cylinder ⌀ 7 see height 10 cm; body is an obstacle, the shell is a source of fuel with noise;
+   - domain 0,3 × 0,3 × 0,6 m (×S), sides and tops open;
+   - 64 k/s, 5 s; first 1,5 s – overclocking, they are not rendered;
+   - renderings are two ortho-species, 256 × 512.
+2. **Run on Ryzen** through `gq`, scale ×1 and ×2. Data on `/mnt/shared/gothic-ai/wall-torch/flame-sim/`.
+3. **`flame_pulse.py`.** Pulse frequency by brightness and height of the tip, spectrum and graph, display speed under 6 Hz.
+4. **atlas** — `fire_atlas.py` window-shopping.
+5. **Showdown.** Clip loop as it is played by the engine: mixing adjacent cells, the size of the flame with the 1 m 1080p, ×1 and0,25three laps in a row. Next to it is a cell leaf and a pulse curve.
 
-## Приёмка этого шага
+## Accepting this step
 
-Вид принимает пользователь по клипу петли. Ограждения (с 2026-11-13; высоты — над верхом головки, «светится» — ярче 5 % от p99 кадров):
-- пульс в игре 5,5–7 Гц;
-- сплошное тело (светится ≥ 95 % времени) — не выше 13 см;
-- половину времени светится до 18–28 см, 10 % времени — не выше 35 см;
-- колебание суммарной яркости — не меньше 10 %;
-- подъём деталей — 1,5–2,5 м/с;
-- стык петли не виден при ×0,25;
-- нет плоской насыщенной «плиты» у основания (ошибка r1 костра).
+View is taken by the user by the loop clip. Fences (c 2026-11-13; height - above the top of the head, "lights" - brighter than 5 % of p99 frames):
+- pulse 5,5–7 Hz;
+- solid body (luminous ≥ 95 % of the time) - not higher than 13 cm;
+- half the time glows to 18–28 cm, 10 % of the time - not higher than 35 cm;
+- oscillation of total brightness - not less 10 %;
+- lifting of parts - 1,5–2,5 m/s;
+- junction not visible at ×0,25;
+- there is no flat saturated "stove" at the base (r1 fire error).
 
-Высоты, колебание и подъём меряет `flame_pulse.py`.
+Heights, vibrations and lifting measure `flame_pulse.py`.
 
-## Исследование после трёх кругов: настоящий факел
+## Exploration after three circles: a real torch
 
-Пользователь, 2026-11-13, о клипе r3: огонь «слишком интенсивный для факела», стоит поискать, как сделать факел реалистичнее. По правилу о третьем круге подбор стоит, пока не ясна причина.
+User, 2026-11-13, on r3 clip: "fire 'too intense for a torch'"worth looking at how to make torch more realistic. The third round rule is the selection until the reason is clear.
 
-**Как горит настоящий факел.**
-- **Три зоны пламени** ([McCaffrey, NIST](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir79-1910.pdf)):
-  - внизу сплошное тело;
-  - над ним прерывистая зона, где языки и отрывающиеся клубы то есть, то нет;
-  - выше — струя горячего газа.
+**How a real torch burns.**
+- **Three zones of flame** ([McCaffrey, NIST](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir79-1910.pdf)):
+  - bottom-up;
+  - there's a cluttered area above it, where languages and breakaway clubs are, I mean, no;
+  - above is a jet of hot gas.
 
-  Для 1,5–3,5 кВт его соотношения (границы 0,08 и 0,2·Q^0,4 м) дают сплошное тело до 9–13 см, а языки — до 23–33 см часть времени. Средняя высота пламени по Хескестаду, 21–32 см, — это высота, где пламя видно половину времени, а не высота сплошного тела. Наше «язык 25–35 см» читалось как сплошной язык такой длины, и это была ошибка эталона [В].
-- **Пламя почти прозрачное.** Сажа малого пламени пропускает 80–93 % фона ([закон Бугера для сажи](https://www.thermalradiation.net/webappendix/webappendixD2.html), оценка). Сплошным пламя кажется только от яркости: около 10⁴ кд/м² против единиц у стены ночью. Сложение флипбука с фоном (ADD) это и передаёт.
-- **Скорость.** Газ идёт со скоростью около 1,5 м/с на 5 см и 2–2,5 м/с выше. Клуб проходит пламя за 0,1–0,15 с [В, по соотношениям McCaffrey].
-- **Пульс** 5,7–6,3 Гц у головки 7 см ([Cetegen и Ahmed](https://arxiv.org/pdf/1803.10400), [обзор](https://repository.lboro.ac.uk/articles/journal_contribution/A_review_of_research_and_experimental_study_on_the_pulsation_of_buoyant_diffusion_flames_and_pool_fires/9547682)). Источника для размаха яркости нет, ±15–25 % — по-прежнему оценка.
-- **Свет — как у небольшого костра, не больше** ([Medina-Alcaide и др., 2021](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0250497), опытные факелы):
-  - лучший факел дал 21,9 лк в 40 см, то есть 3,5 кд, около трёх свечей (в статье 14 кд, но с её же люксами это не сходится);
-  - горел 21–61 мин;
-  - если факелом махнуть, свет растёт в 3–6 раз.
-- **Копоть.** Из той же статьи:
-  - смола и береста дают густой чёрный дым, можжевельник и дуб — белый;
-  - со смолой факел горит ярче, но меньше; с жиром — дольше.
+  For 1,5–3,5 kW its ratio (borders 0,08 and 0,2·Q^0,4 m) give a solid body up to 9–13 cm, and languages up to 23–33 cm part time. The average height of the Heskestad flame, 21–32 cm, is the height where the flame is seen half the time, not the height of a solid body. Our "language 25–35 cm" reads like a solid language of this length, and it was a standard error [Inference].
+- **The flame is almost transparent.** Small flame soot misses 80–93 % of background ([booger-law](https://www.thermalradiation.net/webappendix/webappendixD2.html), estimation). The flames only seem bright: about 10⁴ cd against wall-piece. Adding a flipbook with a background (ADD) is what transmits it.
+- **Speed.** The gas is traveling at a speed of about 1,5 m/s per 5 cm and 2–2,5 m/s higher. The club passes the flames for 0,1–0,15 s [B, by ratio McCaffrey].
+- **Pulse** 5,7–6,3 Hz at the head 7 cm ([Cetegen and Ahmed](https://arxiv.org/pdf/1803.10400), [survey](https://repository.lboro.ac.uk/articles/journal_contribution/A_review_of_research_and_experimental_study_on_the_pulsation_of_buoyant_diffusion_flames_and_pool_fires/9547682)). There is no source for the brightness swing, ±15–25 % - still estimate.
+- **Light is like a small fire, nothing more** ([Medina-Alcaide etc., 2021](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0250497), torch-storage):
+  - the best torch gave 21,9 lux in 40 cm, that is, 3,5 cd, about three candles (in the 14 article cd, but with its own suites it does not converge);
+  -  21–61 min;
+  - if you wave a torch, the light grows 3–6 times.
+- **sap.** From the same article:
+  - tar and birch bark give thick black smoke, juniper and oak - white;
+  - with resin, the torch burns brighter, but less; fatty.
 
-  Houdini в примере свечи выпускает сажу только с кончика пламени ([SideFX](https://www.sidefx.com/docs/houdini/pyro/pyro_configure_candleflame.html)).
-- **Как ошибаются в играх** ([realtimevfx](https://realtimevfx.com/t/looking-for-some-tips-for-creating-realistic-fire-effects-in-real-time-vfx/28143)):
-  - симуляции движутся слишком медленно, и пламя не мерцает;
-  - ровная оранжевая яркость читается сплошным пятном;
-  - один флипбук на все огни выдаёт подделку.
+  Houdini in the example of a candle, it releases soot only from the tip of the flame ([SideFX](https://www.sidefx.com/docs/houdini/pyro/pyro_configure_candleflame.html)).
+- **How games get wrong** ([realtimevfx](https://realtimevfx.com/t/looking-for-some-tips-for-creating-realistic-fire-effects-in-real-time-vfx/28143)):
+  - simulations move too slowly and the flames don't flicker;
+  - the orange brightness is read in a solid spot;
+  - one flipbook on all the lights gives you a fake.
 
-  Края делают чёткими: узкий диапазон эмиссии, 0,1–0,2 по сетке пламени ([Houdini lookdev](https://www.sidefx.com/docs/houdini/pyro/lookdev.html)). В Tomb Raider факел — петля пререндеренного флипбука на подразделённой плоскости ([разбор](https://simonschreibt.de/gat/tomb-raider-laras-hot-secrets)).
+  Edges are made clear: narrow emission range, 0,1–0,2 on the flame grid ([Houdini lookdev](https://www.sidefx.com/docs/houdini/pyro/lookdev.html)). In Tomb Raider, a torch is a loop of a pre-rendered flipbook on a subdivided plane ([analysis](https://simonschreibt.de/gat/tomb-raider-laras-hot-secrets)).
 
-**Наше пламя против настоящего** (`flame_pulse.py`, вид спереди, высоты над верхом головки, порог 5 % от p99):
+**Our flames against the present** (`flame_pulse.py`, front view, height above the top of the head, threshold 5 % of p99):
 
-| | Сплошное тело (≥ 95 % времени) | Половину времени | 10 % времени | Подъём, м/с | Колебание яркости |
+| | Continuous body (≥ 95 % of time) | Half the time | 10 % time | Wake up, m/s | The fluctuation of brightness |
 |---|---|---|---|---|---|
-| настоящий факел [В] | до 9–13 см | ~20–30 см | до 23–33 см | 1,5–2,5 | ±15–25 % (без источника) |
-| r1 ×2, показ ×2,3 | до 20 см | 23 см | 26 см | 1,7 / 2,7 / 3,7 | 2 % |
-| r3a ×1 | до 27 см | 33 см | 39 см | 1,6 / 2,4 / 3,1 | 3,5 % |
+| torch-torch [Inference] | up to 9–13 cm | ~20–30 cm | up to 23–33 cm | 1,5–2,5 | ±15–25 % (sourceless) |
+| r1 ×2, show-off ×2,3 | up to 20 cm | 23 cm | 26 cm | 1,7 / 2,7 / 3,7 | 2 % |
+| r3a ×1 | up to 27 cm | 33 cm | 39 cm | 1,6 / 2,4 / 3,1 | 3,5 % |
 
-Подъём указан на высотах 3, 10 и 18 см.
+The ascent is indicated at altitudes 3, 10 and 18 cm.
 
-**Вывод.**
-- **Скорость в норме.** Слишком медленной симуляции, частой ошибки, у нас нет.
-- **Средняя высота почти в норме** у ×2.
-- **«Слишком сильный огонь» — от формы во времени.**
-  - Сплошное тело в 2–3 раза выше настоящего.
-  - Прерывистой зоны почти нет: пламя — столб с резким концом, а не короткое тело, от которого отрываются языки. На глаз такой столб читается большим огнём.
-  - Яркость колеблется в 5–10 раз слабее настоящей.
-- **Причина** [В]. Пламя пережимает тороидальный вихрь у основания, и верх отрывается клубом. В сетке 3 мм Mantaflow этот вихрь почти не разрешает. Топливо идёт непрерывно, поэтому и пламя тянется непрерывно. Масштаб ×2 вихрь не спасает: там он тоже слабый (2 %).
+**Conclusion.**
+- **Speed's normal.** Too slow simulation, too often error, we don't have.
+- **Average altitude is almost normal** at ×2.
+- **"Too much fire" from form in time.**
+  - A solid body is 2–3 times higher than the present.
+  - There is almost no intermittent zone: the flame is a pillar with a sharp end, not a short body from which tongues break away. In the eye, such a pillar reads with a great fire.
+  - Brightness fluctuates 5–10 times weaker than the present.
+- **Reason** [Inference]. The flame clamps the toroidal vortex at the base, and the top is torn off by the club. In the 3 mm Mantaflow grid, this vortex almost does not resolve the problem. The fuel is constantly flowing, so the flames are constantly flowing. The scale of ×2 vortex does not save: there it is also weak (2 %).
 
-**Способ** [В]:
-1. **Принудительное пыхтение.** Подача топлива модулируется на 6 Гц, частота и сила гуляют на ±15 % (`torch_flame.py --puff`). Так возбуждают пламя звуком в лабораторных опытах. Пламя должно рваться на языки само, в масштабе ×1 и в реальном времени, без ускорения показа.
-2. **Эмиссия с порогом** (`--ramp`): тусклая часть сетки пламени не светится, ядро внизу ярче, края чётче.
-3. **Приёмка** — ограждения выше и клип пользователю.
-4. **Копоть с кончиков** и капли смолы — частицы эффекта (пункт 8). Свет факела — не ярче небольшого костра (пункт 9).
+**Approach** [Inference]:
+1. **Forced puffing.** Fuel supply is modulated at 6 Hz, frequency and strength walk on the ±15 % (`torch_flame.py --puff`). This is how flames are excited by sound in laboratory experiments. The flame should burst into tongues on its own, at ×1 scale and in real time, without accelerating the display.
+2. **Threshold emission** (`--ramp`): the dim part of the grid of flames doesn't glow, the core at the bottom is brighter, the edges are clearer.
+3. **Acceptance** — fence above and clip to the user.
+4. **The tips of the soot** and drops of resin - particles of effect (paragraph 8). The light of the torch is not brighter than a small fire (paragraph 9).
 
-Принятый флипбук идёт в эффект `OWN_TORCH_FIRE` (пункт 8). Там его снова смотрят уже в игре, клипами из [приёмки факела](README.md#приёмка).
+The adopted flipbook goes into the effect of `OWN_TORCH_FIRE` (paragraph 8). They are watching it again in the game, with the video clips from [torch-taking](README.md#acceptance).
 
-## Готовые наборы и инструменты (2026-11-13)
+## Finished kits and tools (2026-11-13)
 
-После p1 пользователь спросил, нет ли готового решения. Оно есть. До этого обзор готового не делался: исследование шло про вид настоящего факела и настройку симуляции.
+After p1, the user asked if there was a ready-made solution. It's there. Before this review of the finished was not done: the study was about the type of the real torch and setting up the simulation.
 
-| Что | Лицензия, цена | Что даёт | Чего не знаем |
+| What | License, price | What gives | What we don't know |
 |---|---|---|---|
-| Флипбуки пламени Unity Labs: Flame02, Flame03, Flame03-hollow, SmallFlame01 ([Unity, 2016](https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks)) | CC0 | Пламя из Houdini: тонкие листы с чёткими краями. Готовые атласы и кадры EXR и TGA, архивы 2,5–21 МБ | Проверено в пробе u1 (журнал): 480 кадров, после розжига идёт ровное горение |
-| Симуляции VDB от JangaFX: Small Camp Fire (200 кадров, 59 МБ), Simple Fire (101 кадр, 65 МБ) ([JangaFX](https://jangafx.com/software/embergen/download/free-vdb-animations)) | CC0 | Объём из EmberGen. Рендер нашей сценой Blender, упаковка `fire_atlas.py` | Масштаб и вид. Читает ли наш рендер их сетки |
-| Флипбуки «real fire» CGHeaven: костры, огонь на земле, огнемёт, 6×6 и 8×8 ([CGHeaven](https://cgheven.com/blog/real-fire-flipbooks-for-unity-unreal-blender)) | CC0 по словам сайта | Готовые атласы | Факела нет. Как сделаны, не сказано |
-| EmberGen ([JangaFX](https://jangafx.com/software/pricing)) | Около 300 $ за бессрочную инди-лицензию с годом обновлений; проба 14–30 дней | Симуляция в реальном времени на видеокарте, экспорт флипбуков. Windows и Linux, от GTX 1060, macOS нет | Работает через окно: на Ryzen её ведёт пользователь |
-| Снятый настоящий огонь: ActionVFX и Undertone FX ([80.lv](https://80.lv/articles/creating-a-vfx-fire-pack-for-unity-unreal-engine)) | Платные наборы | Съёмку режут на петли и кладут в атлас 4k | — |
+| Flipbooks of flame Unity Labs: Flame02, Flame03, Flame03-hollow, SmallFlame01 ([Unity, 2016](https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks)) | CC0 |  Houdini flames: thin sheets with clear edges. Ready-made atlases and frames EXR and TGA, archives 2,5–21 MB | Checked in u1 sample (magazine): 480 frames, after ignition there is a smooth combustion |
+|  VDB simulations from JangaFX: Small Camp Fire (200 of frames 59 MB), Simple Fire (101 frame, 65 MB) ([JangaFX](https://jangafx.com/software/embergen/download/free-vdb-animations)) | CC0 | Volume of EmberGen. Rendering our Blender scene, packaging `fire_atlas.py` | Scale and view. Does our render read their grids |
+| Flipbooks "real fire" CGHeaven: fires, fires on the ground, flamethrowers 6×6 and 8×8 ([CGHeaven](https://cgheven.com/blog/real-fire-flipbooks-for-unity-unreal-blender)) | CC0 according to the site | Ready atlases | No torch. How done, unsaid |
+| EmberGen ([JangaFX](https://jangafx.com/software/pricing)) |  300 $ for perpetual indie license with year of updates;  14–30 -days | Real-time simulation on a video card, export of flipbooks. Windows  Linux, from GTX 1060, macOS, no | Works through a window: the user leads it to Ryzen  |
+| The actual fire is captured: ActionVFX and Undertone FX ([80.lv](https://80.lv/articles/creating-a-vfx-fire-pack-for-unity-unreal-engine)) | Paid sets | The film is cut into loops and put in the atlas 4k | — |
 
-**Как это применяют.** В играх язык пламени — частица. Эмиттер рождает несколько частиц в секунду, каждая проигрывает свой флипбук, поднимается и гаснет. Отрывающиеся языки получаются сами, стыка петли нет. Наш движок это умеет: частица с `flipbook` стартует со своего кадра (`particlecontent.h`). Режим `steady` — одна карточка-петля, как у костра.
+**How they're applied.** In games, the tongue of flame is a particle. The emitter gives birth to several particles per second, each losing its flipbook, rising and going out. Tongues are broken by themselves, no loop joint. Our engine can do this: a particle with `flipbook` starts from its frame (`particlecontent.h`).  `steady` mode is one card-loop, like a fire.
 
-**Следующий шаг.** Проба из Flame03 и SmallFlame01 собрана, см. журнал, пробу u1. Если вид принят, Mantaflow дальше не настраиваем. Если нет — VDB от JangaFX через наш рендер. EmberGen платная, это решение пользователя.
+**Next step.**  Flame03 and SmallFlame01 sample collected, see journal, sample u1. If the view is accepted, Mantaflow is no longer configured. If not, VDB from JangaFX via our render. EmberGen paid, this is the decision of the user.
 
-## Журнал
+## Log
 
-**2026-11-12, r1** (`/mnt/shared/gothic-ai/wall-torch/flame-sim/s1`, `s2`). Сгорание 0,75, топливо 1,2, подъём `beta` 1,2. Ячейка ×1 — 3,1 мм, ×2 — 6,2 мм; 320 кадров при 64 к/с, рендер с 97-го.
+**2026-11-12, r1** (`/mnt/shared/gothic-ai/wall-torch/flame-sim/s1`, `s2`). Combustion 0,75, 1,2 fuel, lift `beta` 1,2. Cell ×1 — 3,1 mm, ×2 — 6,2 mm; 320 frames at 64 k / s, render with 97-go.
 
-| Масштаб | Пульс кончика | Высота кончика (97 %) | Колебание яркости | Показ под 6 Гц |
+| Scope | Pulse tip | Tips height (97 %) | The fluctuation of brightness | Showing under 6 Hz |
 |---|---|---|---|---|
-| ×1 | 3,9 Гц | 48–57 см, упирается в верх кадра 60 см | 3 % | 49 ячеек/с, петля 1,3 с |
-| ×2 | 2,6 Гц | 27–33 см в масштабе факела | 2 % | 75 ячеек/с, петля 0,85 с |
+| ×1 | 3,9 Hz | 48–57 cm, rests on the top of the frame 60 cm | 3 % | 49 cells/s, loop 1,3 s |
+| ×2 | 2,6 Hz | 27–33 flare-scale | 2 % | 75 cells/s, loop 0,85 s |
 
-- **Частота.** Отношение частот 1,5 близко к √2: закон D^−½ у Mantaflow выполняется. Но обе частоты ниже 5,5–7 Гц. Подъём входит в частоту как √β, поэтому r2 пробует подъём 2,5.
-- **×1 — не пламя, а шлейф.** Ровный оранжевый столб 50+ см уходит за кадр, рваных кончиков нет. Топливо сгорает медленно, и на малом масштабе язык вытягивается. В r2 сгорание 0,95, топливо 1,0, вихрь пламени 2,0.
-- **×2 похоже на язык,** но его пульс пришлось бы ускорять в 2,3 раза.
-- **Светящийся короб на месте головки.** Приток из закрытого меша заполняет топливом и его объём. В r2 эмиссия внутри головки замаскирована по положению. Пламя вокруг головки, спереди и сзади неё, остаётся. В игре головку рисует меш; где ставить карточку относительно головки, решает пункт 8.
-- **Свет под головкой.** Закрытое дно домена в 2 см под головкой собирало пламя. В r2 домен открыт со всех сторон.
-- **Окно петли** (`--search`): стык 0,28–0,29 против 0,30–0,31 у конца прогона при ×1, 0,19 против 0,21 при ×2. Выигрыш маленький: у ровного шлейфа все окна похожи.
+- **Frequency.** Frequency ratio 1,5 near2law D^−½ at Mantaflow run. But both frequencies are below 5,5–7 Hz. The ascent comes in frequency as √β, so r2 tries to lift 2,5.
+- **×1 — not a flame, but a plume.** The smooth orange column 50+ cm goes off the frame, there are no ragged tips. The fuel burns slowly, and on a small scale the tongue is pulled out.  r2 combustion 0,95, 1,0 fuel, flame vortex 2,0.
+- **×2 tongue-like,** but his pulse would have to be accelerated by a 2,3 -fold.
+- **The glowing box in place of the head.** The inflow from the closed mesh fills with fuel and its volume. In r2, the emission inside the head is masked by position. The flames around the head, in front and behind it, remain. In the game, the head draws a mesh; where to put the card relative to the head, decides the point 8.
+- **Light under the head.** The closed bottom of the domain in 2 cm under the head collected flames. In r2, the domain is open from all sides.
+- **The hinge window** (`--search`):  0,28–0,29 vs. 0,30–0,31 at the end of the run at ×1, 0,19 vs. 0,21 at ×2. The win is small: the flat plume all the windows are similar.
 
-**2026-11-12, r2** (`flame-sim/r2a`, `r2b`). Масштаб ×1, сгорание 0,95, топливо 1,0, вихрь пламени 2,0. Эмиссия внутри головки замаскирована, домен открыт со всех сторон. Подъём: 1,2 в r2a, 2,5 в r2b.
+**2026-11-12, r2** (`flame-sim/r2a`, `r2b`). Scale ×1, 0,95 combustion, 1,0 fuel, flame vortex 2,0. Emission inside the head is masked, the domain is open from all sides. Rise: 1,2 in r2a, 2,5 in r2b.
 
-| Вариант | Пик яркости | Высота кончика над головкой | Колебание яркости |
+| Variant | Peak brightness | Height of tip above head | The fluctuation of brightness |
 |---|---|---|---|
-| r2a, `beta` 1,2 | 5,25 Гц | 31 см (26–38) | 3,4 % |
-| r2b, `beta` 2,5 | 6,2 Гц | 43 см, у верха кадра | 3,9 % |
+| r2a, `beta` 1,2 | 5,25 Hz | 31 cm (26–38) | 3,4 % |
+| r2b, `beta` 2,5 | 6,2 Hz | 43 see, top of the frame | 3,9 % |
 
-- **Пульс и длина у r2a почти в цели.** Если играть ячейки при 32 к/с, то есть в реальном времени, пульс выйдет 5,25 Гц.
-- **Кривая кончика (97 %) — широкополосная**, с пиками 6, 9 и 12 Гц. Это дрожь кончиков, а не «пыхтение».
-- **Медленная составляющая 1,2 Гц в яркости** идёт от дрейфа шума топлива (1,5 в секунду).
-- **Вид по-прежнему не тот.** Это узкий ровно-оранжевый столб шириной с головку, без яркого ядра у головки и без тусклых кончиков. На месте головки — контур короба из пламени вокруг неё.
-- **Причина — в рендере, а не в симуляции.** Эмиссия шла только по сетке `flame`, и остывший верх шлейфа светился как ядро. Сажа светится по закону Стефана — Больцмана, как T⁴, поэтому кончик при 1300 K тусклее ядра при 1900 K примерно в пять раз. Отсюда:
-  - эмиссия r3 — `flame · (T / 2000 K)⁴`;
-  - головка — holdout, как котёл у очага.
-- **Рендер из готового кэша не вышел.** Свежая сцена в режимах `ALL` и `MODULAR` кэш не читает. `REPLAY` читает его в сетки при открытом `.blend`, но рендер из скрипта всё равно чёрный. Поэтому r3 считается заново с настройками r2a.
+- ** r2a 's pulse and length are almost on target.** If you play the cells at 32 f/s, that is, in real time, the pulse will come out 5,25 Hz.
+- **The tip curve (97 %) is broadband**, with peaks 6, 9 and 12 Hz. It's the shaking of the ends, "not puffing.".
+- **Slow component of 1,2 Hz in brightness** it is caused by fuel noise drift (1,5 per second).
+- **The species is still wrong.** It is a narrow, flat orange pillar as wide as the head, with no bright core at the head and no dim tips. In place of the head is the contour of a box of flame around it.
+- **The reason is in the render, not in the simulation.** The emission was only on the `flame` grid, and the cooled top of the plume glowed like a core. Soot glows according to the Stefan-Boltzmann law, as T⁴, therefore tip-toe 1300 K kernel-dimple 1900 K fivefold. From here:
+  - emission r3 — `flame · (T / 2000 K)⁴`;
+  - head - holdout, like a boiler at the hearth.
+- **Render from the finished cache didn't come out.** Fresh scene in `ALL` and `MODULAR` modes does not read cache. `REPLAY` reads it in the grid with open `.blend`, but the render from the script is still black. Therefore, r3 is re-considered with settings r2a.
 
-**2026-11-12, r3** (`flame-sim/r3a`, `r3b`). Симуляция r2a посчитана заново, с эмиссией `flame · (T / 2000 K)⁴` и головкой-holdout. Подъём: 1,2 в r3a, 1,6 в r3b.
-- **Симуляция детерминирована:** r3a дала тот же пик яркости 5,25 Гц, что r2a.
-- **T⁴ почти ничего не дал.** Кончики стали чуть тусклее, но столб остался ровным. Газ в столбе за 30 см почти не остывает, и колебание яркости — те же 3,5 %. У настоящего факела — ±15–25 %, с перетяжками и отрывом языков.
-- **Контур головки остался.** Его даёт слой пламени перед головкой, а не внутри неё. В клипе головку закрывает тёмный прямоугольник, как меш в игре (`flipbook_clip.py --occluder`).
-- **r3b (`beta` 1,6):** пик яркости 2,6 Гц, кончик — 34 см над головкой, шлейф ещё длиннее.
+**2026-11-12, r3** (`flame-sim/r3a`, `r3b`).  r2a simulation counted again, with `flame · (T / 2000 K)⁴` emission and head-holdout. Rise: 1,2 in r3a, 1,6 in r3b.
+- **Simulation is deterministic:** r3a gave the same peak of 5,25 Hz brightness that r2a.
+- **T⁴ I gave you almost nothing.** The tips became slightly dimmer, but the pillar remained flat. The gas in the column for 30 cm almost does not cool down, and the fluctuation of brightness is the same 3,5 %. The real torch has ±15–25 %, with tongues and tongues being pulled off.
+- **The head circuit is still there.** It is given by the layer of flame in front of the head, not inside it. In the video, the head is closed by a dark rectangle, as a hindrance in the game (`flipbook_clip.py --occluder`).
+- **r3b (`beta` 1,6):** peak brightness 2,6 Hz, tip - 34 cm above the head, the plume is even longer.
 
-**Вывод после трёх кругов.** Решает масштаб, а не горение и не эмиссия. Сцена ×2 из r1 — единственная, где вышел язык каплей: широкий у головки и сужающийся к кончику. Все варианты ×1 читаются как шлейф дыма. Это сходится с тем, что Mantaflow плохо считает малые сцены. Короткая петля ×2 (0,85 с) была следствием выборки «ячейка = пара кадров», а не симуляции. Если брать ячейку из 4–5 кадров долгого прогона ×2, то при показе 32 ячейки/с на «пых» придётся те же 5 ячеек, а петля продлится 2 с. Подбор остановлен по правилу о третьем круге, вывод показан пользователю. Клипы — `flame-sim/review/` на хранилище: `torch-flame-r3.mp4` (×2 | r3a | r3b, 6 с), `clip-r3a-slow.mp4` (×0,25).
+**Withdrawal after three laps.** Scale decides, not combustion and not emissions. The ×2 scene from r1 is the only one where the tongue of the drop came out: wide at the head and tapering to the tip. All ×1 variants read like a plume of smoke. This is consistent with Mantaflow 's poor view of small scenes. The short loop ×2 (0,85 s) was the result of sampling the " = cell pair frames" rather than simulation. If we take a cell from 4–5 frames of long run ×2, then when showing 32 cell / s on the "puff" you will have the same 5 cells, and the loop will last 2 s the. Selection stopped according to the rule about the third round, the output is shown to the user. Clips - `flame-sim/review/` on the storage `torch-flame-r3.mp4` (×2 | r3a | r3b, 6), `clip-r3a-slow.mp4` (×0,25).
 
-**2026-11-13, r4** (`flame-sim/r4a`, `r4b`). Масштаб ×2 и 640 кадров (10 с), горение r1: сгорание 0,75, топливо 1,2, `beta` 1,2, дрейф шума 0,5 в секунду. Поправки r2–r3 сохранены: открытый низ, головка-holdout, свечение по T⁴. У r4a вихрь пламени 1,4 и вихрь газа 0,5, как в r1; у r4b — 2,5 и 1,0. Высоты — при показе ×2,3:
+**2026-11-13, r4** (`flame-sim/r4a`, `r4b`). Scale ×2 and 640 frames (10 s), combustion r1: combustion 0,75,  1,2, `beta` 1,2, 0,5 noise drift per second.  r2–r3 corrections saved: open bottom, head -holdout, glow on T⁴.  r4a has a 1,4 flame vortex and a 0,5 gas vortex, as in r1;  r4b — 2,5 and 1,0. Heights - when shown ×2,3:
 
-| Вариант | Сплошное тело | Половину времени | 10 % времени | Колебание яркости |
+| Variant | It's a solid body | Half the time | 10 % time | The fluctuation of brightness |
 |---|---|---|---|---|
-| r4a | до 17 см | 21 см | 23 см | 3,1 % |
-| r4b | до 15 см | 17 см | 19 см | 3,4 % |
+| r4a | up to 17 cm | 21 cm | 23 cm | 3,1 % |
+| r4b | up to 15 cm | 17 cm | 19 cm | 3,4 % |
 
-- **Тот же столб с резким концом,** только ниже, чем в r1. Более сильные вихри пламя не рвут.
-- **Пик пульса размыт** (1,7–3,5 Гц), чистого «пыхтения» нет.
-- **Вывод:** масштаб ×2 даёт форму капли, но причину не лечит. Дальше пламя считаем в ×1.
+- **Same pole with sharp end,** only lower than in r1. Stronger vortices don't burst the flames.
+- **Pulse peak blurred** (1,7–3,5 Hz), no net "puffing".
+- **Conclusion:** ×2 scale gives the shape of a drop, but the cause does not cure. We'll count the flames in ×1.
 
-**2026-11-13, p1, p2: принудительное пыхтение** (`flame-sim/p1`, `p2`). Горение r2a: сгорание 0,95, вихрь пламени 2,0, `beta` 1,2. Масштаб ×1, 320 кадров. Подача топлива пульсирует на 6 Гц, частота и сила гуляют на ±15 % (`torch_flame.py --puff 6`):
-- p1 — топливо 1,2, в провале 20 % от пика;
-- p2 — топливо 1,4, в провале 0.
+**2026-11-13, p1, p2: forced-puffing** (`flame-sim/p1`, `p2`).  r2a combustion: 0,95 combustion, vortex of flame 2,0, `beta` 1,2. Scale ×1, 320 frames. Fuel supply pulses at 6 Hz, frequency and strength walk on the ±15 % (`torch_flame.py --puff 6`):
+- p1 — fuel 1,2, in a 20 % dip from peak;
+- p2 —  1,4 fuel, in failure 0.
 
-Рендер шёл с двумя порогами свечения: `0 1 1` (всё пламя) и `0.1 1 1.5` (с порогом). Показ — 32 ячейки/с, то есть в реальном времени.
+The renderer came with two glow thresholds: `0 1 1` (all flame) and `0.1 1 1.5` (threshold). Impression - 32 cells / s, that is, in real time.
 
-| Вариант | Сплошное тело | Половину времени | 10 % времени | Колебание яркости | Пульс | Подъём на 3 / 10 / 18 см |
+| Variant | It's a solid body | Half the time | 10 % time | The fluctuation of brightness | Pulse | Climbing 3 / 10 / 18 cm |
 |---|---|---|---|---|---|---|
-| ограждения | ≤ 13 см | 18–28 см | ≤ 35 см | ≥ 10 % | 5,5–7 Гц | 1,5–2,5 м/с |
-| p1, всё пламя | 16 см | 28 см | 39 см | 14,9 % | 6,25 Гц | 2,1 / 3,1 / 3,7 |
-| **p1, с порогом** | **13 см** | **23 см** | **31 см** | **14,2 %** | **6,25 Гц** | 2,2 / 3,2 / 3,8 |
-| p2, с порогом | 11 см | 24 см | 35 см | 18,7 % | 6,29 Гц | 2,5 / 3,1 / 3,4 |
+| fence | ≤ 13 cm | 18–28 cm | ≤ 35 cm | ≥ 10 % | 5,5–7 Hz | 1,5–2,5 m/s |
+| p1, fire-blaze | 16 cm | 28 cm | 39 cm | 14,9 % | 6,25 Hz | 2,1 / 3,1 / 3,7 |
+| **p1, threshold** | **13 cm** | **23 cm** | **31 cm** | **14,2 %** | **6,25 Hz** | 2,2 / 3,2 / 3,8 |
+| p2, threshold | 11 cm | 24 cm | 35 cm | 18,7 % | 6,29 Hz | 2,5 / 3,1 / 3,4 |
 
-- **Пыхтение рвёт пламя.** Короткое тело у головки, над ним языки и клубы, которые отрываются и гаснут. Колебание яркости выросло в 4–5 раз, пульс стоит на 6,25 Гц без ускорения показа. p1 с порогом проходит все ограждения, кроме подъёма.
-- **Подъём верха — 3,2–3,8 м/с,** в полтора раза быстрее оценки 2–2,5. В следующем прогоне попробовать `beta` ниже.
-- **Стык петли.** Окно — конец прогона: стык 0,31 при медиане 0,37–0,44, на ленте ячеек вокруг стыка двойного языка нет (`review/seam-puff.png`). Для итогового флипбука пыхтение стоит сделать строго периодичным на длине петли: 12 «пыхов» за 2 с, колебания частоты кратны 0,5 Гц. Тогда фаза на стыке совпадёт сама.
-- **Что ещё видно на кадрах:**
-  - пламя светится облаком с зерном, а не тонкими листами с чёткими краями. Порог `0.1 1 1.5` помог мало, нужен уже (диапазон 0,1–0,2, как в Houdini);
-  - столб шириной с головку, капли, как в ×2, нет;
-  - пламя перед головкой светится, в клипе его закрывает тёмный прямоугольник.
+- **Puffing tears the flames.** A short body at the head, over it tongues and clubs that come off and go out. The fluctuation of brightness has increased by 4–5 times, the pulse is at 6,25 Hz without accelerating the display. p1 all the fences pass through the threshold except the lift.
+- **Top lift - 3,2–3,8 m/s,** one and a half times faster than the estimate 2–2,5. In the next run, try `beta` below.
+- **Loop joint.** Window – end of run: 0,31 joint with median 0,37–0,44, no double tongue on the belt of cells around the junction (`review/seam-puff.png`). For the final flipbook, puffing should be made strictly periodic at the length of the loop: 12 "fuffs" for 2 s, frequency fluctuations are multiples of 0,5 Hz. Then the phase at the junction will coincide on its own.
+- **What else you see on the footage:**
+  - the flame glows as a cloud of grain, not thin sheets with clear edges.  `0.1 1 1.5` threshold helped little, is already needed (0,1–0,2 range, as in the Houdini);
+  - column as wide as the head, drops as in ×2, no;
+  - the flame in front of the head glows, in the clip it is closed by a dark rectangle.
 
-Клипы — `flame-sim/review/` на хранилище:
-- `torch-flame-puff-x1.mp4` (r3 | p1 | p1 с порогом | p2 с порогом, 6 с) и `torch-flame-puff-x0.25.mp4` (8 с);
-- два кадра через 1/12 с — `frames-puff.png`.
+Clips - `flame-sim/review/` on storage:
+- `torch-flame-puff-x1.mp4` (r3 | p1 | p1 threshold | p2 with a threshold 6 c) and `torch-flame-puff-x0.25.mp4` (8 s);
+- two frames via 1/12 s — `frames-puff.png`.
 
-### Проба u1: готовое пламя Unity Labs (2026-11-13)
+###  u1 sample: finished flame Unity Labs (2026-11-13)
 
-Скачаны семь архивов набора (CC0), копия — `flame-sim/unity-labs/` на хранилище. Что внутри:
-- **Последовательности** Flame03 и SmallFlame01-temperature — по 480 кадров EXR. Первые 100 кадров — розжиг, дальше ровное горение, то есть материал годится для петли.
-- **Размер кадра** мал: Flame03 — 128 × 240, SmallFlame01 — 160 × 320.
-- **Атласы набора** — 16 × 4 ячейки по 128 × 256. Атласы Flame02 и Flame03 в EXR OpenCV не читает.
+Seven archives of the set (CC0) are downloaded, a copy is `flame-sim/unity-labs/` on storage. What's inside:
+- **Sequences** Flame03  SmallFlame01-temperature – 480 of staff EXR. The first 100 frames - ignition, then even combustion, that is, the material is suitable for a loop.
+- **Size of frame** squirrel: Flame03 — 128 × 240, SmallFlame01 — 160 × 320.
+- **Atlases of the set** — 16 × 4 cell-wise 128 × 256.  Flame02 and Flame03 atlases in EXR OpenCV are not read.
 
-Сборка в нашу ячейку (128 × 256 на 0,3 × 0,6 м) — новый `scripts/content/fire/flame_cells.py`, упаковка — `fire_atlas.py --step 4 --blur 2 --fade 6 --search`:
-- **Flame03** — без масштаба, низ кадра на 8 см над низом ячейки: основание шире головки и охватывает её. `--luma-gain 0.243`.
-- **SmallFlame01** — `--sx 0.58 --sy 0.46 --crop-bottom 8 --base-m 0.085`. Пламя узкое и высокое, поэтому по высоте сжато сильнее.
-- **Цвет** обоих — градиент набора для SmallFlame01 (`--ramp`), синий × 0,3. Без этого ядро белое. Красный канал градиента продолжен за срез: иначе после уменьшения появлялись бледно-оливковые пятна.
+Assembling our cell (128 × 256 at 0,3 × 0,6 m) – new `scripts/content/fire/flame_cells.py`, packaging — `fire_atlas.py --step 4 --blur 2 --fade 6 --search`:
+- **Flame03** — without scale, the bottom of the frame on 8 cm above the bottom of the cell: the base is wider than the head and covers it. `--luma-gain 0.243`.
+- **SmallFlame01** — `--sx 0.58 --sy 0.46 --crop-bottom 8 --base-m 0.085`. The flame is narrow and high, so the height is compressed more strongly.
+- **Colour** both sets gradient for SmallFlame01 (`--ramp`), blue × 0,3. Without it, the core is white. The red channel of the gradient was continued beyond the cut: otherwise, after the decrease, pale olive spots appeared.
 
-**Скорость показа.** Время в наборе условное. Подъём попадает в ограждения при 260 кадрах в секунду. При шаге 4 это 65 ячеек/с и петля 0,98 с.
+**Speed of display.** Time in set is conditional. The lift hits the fence at 260 frames per second. At step 4 is 65 cells/s and loop 0,98 s.
 
-| Вариант | Сплошное тело | Половину времени | 10 % времени | Колебание яркости | Пульс | Подъём на 3 / 10 / 18 см |
+| Variant | It's a solid body | Half the time | 10 % time | The fluctuation of brightness | Pulse | Climbing 3 / 10 / 18 cm |
 |---|---|---|---|---|---|---|
-| ограждения | ≤ 13 см | 18–28 см | ≤ 35 см | ≥ 10 % | 5,5–7 Гц | 1,5–2,5 м/с |
-| p1, с порогом | 13 см | 23 см | 31 см | 14,2 % | 6,25 Гц | 2,2 / 3,2 / 3,8 |
-| Flame03 | 10 см | 18 см | 24 см | 6,8 % | 6,7 Гц по кончику, по яркости пика нет | 1,6 / 2,1 / 2,7 |
-| SmallFlame01 | 15 см | 21 см | 25 см | 7,4 % | пика около 6 Гц нет | 1,4 / 1,9 / 2,5 |
+| fence | ≤ 13 cm | 18–28 cm | ≤ 35 cm | ≥ 10 % | 5,5–7 Hz | 1,5–2,5 m/s |
+| p1, threshold | 13 cm | 23 cm | 31 cm | 14,2 % | 6,25 Hz | 2,2 / 3,2 / 3,8 |
+| Flame03 | 10 cm | 18 cm | 24 cm | 6,8 % | 6,7 Hz at the tip, no peak brightness | 1,6 / 2,1 / 2,7 |
+| SmallFlame01 | 15 cm | 21 cm | 25 cm | 7,4 % | peak near 6 Hz no | 1,4 / 1,9 / 2,5 |
 
-- **Вид.** Слои и языки с чёткими краями, жёлтое ядро, оранжево-красные края. Зерна и ровного столба, как у p1, нет. SmallFlame01 резче и мельче, Flame03 мягче и шире.
-- **Что не проходит.** Колебание яркости около 7 % при ограждении от 10 %. У SmallFlame01 сплошное тело 15 см и нет пульса около 6 Гц.
-- **Стык петли.** Переход в 16 ячеек даёт двойное пламя на четверть петли. С переходом в 6 ячеек (0,09 с) двоение короткое. Стык 0,40 при медиане 0,55 у Flame03 и 0,82 при 0,97 у SmallFlame01 (`review/seam-ready.png`).
-- **Петля вдвое короче,** чем у p1: 0,98 с против 2 с. Материала на настоящей скорости всего 1,46 с.
-- **Разрешение.** SmallFlame01 занимает в ячейке 93 × 144 px.
+- **Type.** Layers and languages with clear edges, yellow core, orange-red edges. Grain and flat pole, like p1, no. SmallFlame01 sharper and smaller, Flame03 softer and wider.
+- **What's not going away.** oscillation of brightness about 7 % when guarded from 10 %.  SmallFlame01 has a solid 15 cm body and no pulse around 6 Hz.
+- **Loop joint.** Going to 16 cells gives double flames to a quarter loop. With the transition to 6 cells (0,09 s) the double is short.  0,40 junction at 0,55 median in Flame03 and 0,82 at 0,97 y SmallFlame01 (`review/seam-ready.png`).
+- **The loop is half as short,** than p1: 0,98 against 2 s. Material at the present speed of all 1,46 s
+- **Permission.** SmallFlame01 cell-lock 93 × 144 px.
 
-Клипы — `flame-sim/review/` на хранилище:
-- `torch-flame-ready-x1.mp4` (p1 | Flame03 | Flame03 на половинной скорости | SmallFlame01, 6 с) и `torch-flame-ready-x0.25.mp4` (Flame03 | SmallFlame01, 8 с);
-- два кадра через 1/12 с — `frames-ready.png`;
-- атласы — `atlas-flame03.png`, `atlas-smallflame01.png`, DXT5 — `flame-sim/ready/`.
+Clips - `flame-sim/review/` on storage:
+- `torch-flame-ready-x1.mp4` (p1 | Flame03 | Flame03 at half speed | SmallFlame01, 6 s) and `torch-flame-ready-x0.25.mp4` (Flame03 | SmallFlame01, 8);
+- two frames via 1/12 s — `frames-ready.png`;
+- satin — `atlas-flame03.png`, `atlas-smallflame01.png`, DXT5 — `flame-sim/ready/`.
 
-### Итоговый атлас: SmallFlame01 (2026-11-13)
+### Final atlas: SmallFlame01 (2026-11-13)
 
-Пользователь выбрал SmallFlame01 по клипу пробы u1. Доводка — только резкость: ячейка обрезана по кадру набора, пламя на экране то же.
+User selected SmallFlame01 from the sample clip u1. The point is only sharpness: the cell is cut off from the frame of the set, the flame on the screen is the same.
 
-- **Ячейка** 128 × 256 покрывает 21,75 × 33,6 см: тексель 1,7 × 1,3 мм вместо 2,3 мм. Кадр набора уменьшен всего на 20 %, раньше — почти вдвое.
-  `flame_cells.py … --sx 0.8 --sy 0.8205 --base-m 0 --crop-bottom 8 --fade 14 --cell-h-m 0.3364 --ramp … --blue 0.3`, упаковка прежняя.
-- **Карточка в игре:** 21,75 × 33,6 см по центру головки, её низ на 3,5 см ниже верха головки. Показ — 65 ячеек/с, петля 0,98 с.
-- **Замер:** сплошное тело 14 см, половину времени 20 см, 10 % времени 25 см, колебание яркости 7,4 %, подъём 1,4 / 1,9 / 2,5 м/с.
-- **Вне ограждений:** тело на 1 см выше, колебание меньше 10 %, пульса около 6 Гц в яркости нет. Вид принят глазом пользователя. Пульс и колебание даст `flicker` эмиттера и лампы (пункт 4 «Способа» факела): он умножает яркость частиц.
-- **`flipbook_clip.py`** получил `--aspect` для неквадратных текселей и рисует головку ниже карточки.
+- **Cell** 128 × 256 coats 21,75 × 33,6 cm: Tex 1,7 × 1,3 mm instead of 2,3 mm. The frame of the set is reduced by only 20 %, before almost half.
+  `flame_cells.py … --sx 0.8 --sy 0.8205 --base-m 0 --crop-bottom 8 --fade 14 --cell-h-m 0.3364 --ramp … --blue 0.3`, packaging.
+- **Card in play:** 21,75 × 33,6 see in the center of the head, its bottom at 3,5 cm below the top of the head. Impression - 65 cells / s, loop 0,98 s
+- **Measurement:** solid body 14 cm, half the time 20 cm, 10 % of the time 25 cm oscillation of brightness 7,4 %, rise of 1,4 / 1,9 / 2,5 m / s.
+- **Outside the fences:** body at 1 cm above, oscillation less than 10 %, pulse around 6 Hz in brightness is not. View received by the user's eye. Pulse and vibration will give the `flicker` emitter and lamp (point 4 "Method" of the torch): it multiplies the brightness of the particles.
+- **`flipbook_clip.py`** got a `--aspect` for non-square teksels and draws the head below the card.
 
-Файлы на хранилище, `flame-sim/`:
-- атлас DXT5 1024 × 2048, 2,8 МБ — `ready/smallflame01.dds`, его PNG — `review/atlas-smallflame01.png`;
-- клип «прежняя ячейка | обрезанная», как с 0,67 м — `review/torch-flame-cell-x1.mp4`, два кадра — `review/frames-cell.png`;
-- петля на четверти скорости — `review/torch-flame-final-x0.25.mp4`.
+Files in storage, `flame-sim/`:
+- atlas DXT5 1024 × 2048, 2,8 MB - `ready/smallflame01.dds`, his PNG — `review/atlas-smallflame01.png`;
+- clip "former | cell cropped" as with 0,67 m - `review/torch-flame-cell-x1.mp4`, two frames — `review/frames-cell.png`;
+- quarter-loop — `review/torch-flame-final-x0.25.mp4`.

@@ -1,27 +1,27 @@
-# Голова и грум Ксардаса (`NONE_100_XARDAS`) на пайплайне ICT-FaceKit
+# Xardas' head and groom (`NONE_100_XARDAS`) on the piplin ICT-FaceKit
 
-## Цель и критерии приёмки
+## Goal and acceptance criteria
 
-- Перенести `NONE_100_XARDAS` на универсальный 100% MIT пайплайн **Tripo 3.5 (`v3.5-20261108`, `full` + `bald`) → ICT-FaceKit (51 ARKit blendshape) → Blender 5.3 Hair Curves → GRM2 + динамические 4-зонные морщины**, сохранив узнаваемый образ пожилого некроманта из Gothic 2:
-  - худощавое возрастное лицо с орлиным носом и глубокими морщинами (`--wrinkle-age 1.35`);
-  - бледные ледяные глаза некроманта с рефракцией роговицы и тенью век (`--eye-style pale`);
-  - короткая зачёсанная назад слоново-серебристая седина с залысинами и ровной кромкой затылка (без хвоста, `kind=0`, `guides=0`, 0 стоимости GPU-физики, 0 пересечений ушей);
-  - седая заострённая V-бородка, усы-подкова без центра верхней губы, кант по челюсти и густые брови (`--beard-style goatee`, `SkinAttached`).
-- Проверить в башне Ксардаса (точечные факелы) и на полуденном солнце Хориниса (`NW_CITY_MERCHANT_TRADE_04`) в нейтрали и на мимике (`S_ANGRY`, `S_FRIGHTENED`).
+- Transfer `NONE_100_XARDAS` to the universal 100% MIT Pipeline **Tripo 3.5 (`v3.5-20261108`, `full` + `bald`) → ICT-FaceKit (51 ARKit blendshape) → Blender 5.3 Hair Curves → GRM2 + dynamic 4-zone wrinkles**, retaining the recognizable image of an elderly necromancer from the Gothic 2:
+  - lean-aged face with eagle nose and deep wrinkles (`--wrinkle-age 1.35`);
+  - pale icy eyes of a necromancer with corneal refraction and eyelid shadow (`--eye-style pale`);
+  - short combed back elephant-silver gray with bald spots and a flat edge of the neck (without tail, `kind=0`, `guides=0`, 0 cost GPU physics, 0 ear intersections);
+  - gray-pointed V-beard, horseshoe mustache without the center of the upper lip, cant over the jaw and thick eyebrows (`--beard-style goatee`, `SkinAttached`).
+- Check in the tower of Xardas (point torches) and in the midday sun of Khorinis (`NW_CITY_MERCHANT_TRADE_04`) in neutral and facial expressions (`S_ANGRY`, `S_FRIGHTENED`).
 
-## Итог (v4, принят 2026-12-05)
+## Result (v4, adopted 2026-12-05)
 
-- Сборка: `xardas-head-1` подключена в рабочий набор `working-42` вместе с `PC_HERO` (`~/.local/share/gothic-ai/content/`).
-- Фит ICT-FaceKit: `BALD->FULL` верх лица `0.50 мм`, медианная ошибка NRICP по лицу `0.28 мм`.
-- Грум `head.groom`: `86 137` прядей (`38 000` статичных прядей скальпа/затылка + `3 309` пушковых + `30 838` прядей бороды/бровей + `13 990` щетины по челюсти, `20.4 МБ`, `0` отброшенных под срезом шеи).
+- Build: `xardas-head-1` is connected to the `working-42` workset with `PC_HERO` (`~/.local/share/gothic-ai/content/`).
+- Fit ICT-FaceKit: `BALD->FULL` face top `0.50 мм`, median NRICP error on face `0.28 мм`.
+- Groom `head.groom`: `86 137` strands (`38 000` static strands of scalp/back of the head + `3 309` gun strands + `30 838` beard/eybrow strands + `13 990` bristles in the jaw, `20.4 МБ`, `0` discarded under the neck cut).
 
-![Башня Ксардаса и затылок](xardas-v4-tower.jpg)
+![Xardas Tower and the back of the head](xardas-v4-tower.jpg)
 
-![Солнце Хориниса и мимика с морщинами 1.35x](xardas-v4-sun-expr.jpg)
+![The Sun of Khorinis and facial expressions with wrinkles 1.35x](xardas-v4-sun-expr.jpg)
 
-## Артефакты вне git
+## Artifacts out git
 
-- Рабочие исходники (Tripo 3.5 `full/model.glb` 151 МБ, `bald/model.glb` 140 МБ, `raw.npz`, 4K bake, `hair_curves_groom.blend`): `~/.local/share/gothic-ai/mpfb/work/xardas-ict/`
-- Staging-часть: `~/.local/share/gothic-ai/content-staging/xardas-head-1/`
-- Активный игровой контент: `~/.local/share/gothic-ai/content/` (`enabled.json` → `working-42`, `characters/xardas/`, `materials/head_xardas/`)
-- Контрольные кадры проверок v1–v4: `.bench-out/xardas-verify-v{1,2,3,4}/`
+- Working source (Tripo 3.5 `full/model.glb` 151 MB `bald/model.glb` 140 MB, `raw.npz`, 4K bake, `hair_curves_groom.blend`): `~/.local/share/gothic-ai/mpfb/work/xardas-ict/`
+- Staging-part: `~/.local/share/gothic-ai/content-staging/xardas-head-1/`
+- Active gaming content: `~/.local/share/gothic-ai/content/` (`enabled.json` → `working-42`, `characters/xardas/`, `materials/head_xardas/`)
+- Verification control personnel v1–v4: `.bench-out/xardas-verify-v{1,2,3,4}/`

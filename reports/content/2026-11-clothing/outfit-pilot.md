@@ -1,77 +1,77 @@
-# Пилот наряда героя на новом скелете
+# Pilot of the hero's outfit on a new skeleton
 
-2026-11-09. Шаг 3 [плана современного скелета](../../engine/2026-11-modern-skeleton/README.md#план-для-варианта-1--2) и шаг 3 [плана одежды](README.md#план). Тело героя уже стоит в игре на риге MPFB (шаг 1 принят пользователем 2026-11-09). Телосложение — Б из [разбора фигуры](../2026-11-hero-body/anatomy.md): мышцы 0,75, вес 0,6. Оно и было в принятом клипе.
+2026-11-09.  3 [modern-skeletal](../../engine/2026-11-modern-skeleton/README.md#plan-for-optional-1--2) step and step 3 [plank](README.md#plan). The hero's body is already in the game on the MPFB Riga (step 1 accepted by the user 2026-11-09). Body build - B from [figure-study](../2026-11-hero-body/anatomy.md): 0,75 muscles, weight 0,6. It was in the accepted clip.
 
-## Цель
+## Goal
 
-Герой в своей стартовой одежде из концепта 3 ([концепт](../2026-11-hero-body/concept.md#круг-3)). Каждая вещь — отдельная модель на голом теле MPFB, скинированная на тот же риг. Вещи сидят в любой анимации, а свободный клапан позже качается на пружинных костях.
+The hero in his starting clothes from the concept 3 ([concept](../2026-11-hero-body/concept.md#circle-3)). Each item is a separate model on the naked body of MPFB, skinned on the same rig. Things sit in any animation, and the free valve later swings on spring bones.
 
-**Что подменяем.** В Gothic этот наряд нарисован прямо на «голом» теле `HUM_BODY_NAKED0`: герой без брони ([оригинал](../2026-11-hero-body/original-outfit.jpg)) и все люди без брони ходят в нём, а разные текстуры тела меняют только кожу. Поэтому пилот подменяет `HUM_BODY_NAKED0.MDM`. В одной записи лежат тело с удалёнными закрытыми участками и шесть вещей, каждая на своём материале. Настоящее голое тело остаётся отдельной выгрузкой, и сборка из частей (шаг 2 [слотов](../2026-11-equipment-slots/README.md#5-порядок-шагов-и-приёмка)) возьмёт его потом.
+**What's the switch.** In Gothic, this outfit is painted directly on the "naked" body of `HUM_BODY_NAKED0`: the hero without armor ([original](../2026-11-hero-body/original-outfit.jpg)) and all people without armor walk in it, and different body textures change only the skin. So the pilot's switching `HUM_BODY_NAKED0.MDM`. In one record, there is a body with closed areas removed and six things, each on its own material. The real naked body remains a separate unloading, and the assembly of the parts (2 [slots](../2026-11-equipment-slots/README.md#5-steps-and-acceptance) step) will take it then.
 
-## Вещи
+## Things
 
-| вещь | материал | средний цвет | слой |
+| piece | material | middle-coloured | layer |
 |---|---|---|---|
-| безрукавка: шнуровка на груди, рваные проймы и плечи, до бёдер | грубая шерсть или сукно | `#282523` | над телом, под ремнём |
-| штаны: свободные, собраны над сапогами | плотный лён | `#3b352a` | над телом, под наколенниками, щитками и отворотами |
-| ремень: железная пряжка, клапан спереди до середины бедра | кожа ремня 3,5–4 мм, клапан 1–2 мм | тёмно-коричневый | поверх безрукавки и штанов |
-| наручи: заклёпки, светлая окантовка | кожа 3–4 мм | тёмная кожа, сыромять | поверх кожи предплечья |
-| наколенники и щитки голени: заклёпки, ремешок с пряжкой сзади | жёсткая кожа | тёмная кожа | поверх штанов |
-| сапоги: отвороты | кожа, замшевый отворот | тёмная кожа, коричневый отворот | поверх штанов |
+| sleeveless: lace on the chest, torn openings and shoulders, up to the hips | wool orthose | `#282523` | overbody, under belt |
+| pants: loose, packed over boots | flat-lined | `#3b352a` | over the body, under knee pads, shields and lapels |
+| belt: iron buckle, front valve to mid thigh | belt skin 3,5–4 mm, valve 1–2 mm | dark-brown | sleeveless |
+| wrapped: rivets, light edge | skin 3–4 mm | dark skin, raw | forearm-skin |
+| knee pads and tibia shields: rivets, strap with buckle at the back | hard-skin | dark-skin | pants-up |
+| boots: lapels | skin, suede lapel | dark skin, brown lapel | pants-up |
 
-Цвета берутся из оригинала, как требуют правила своего контента. Средние цвета — из концепта 3, они уже сверены с оригиналом.
+Colors are taken from the original as required by the rules of their content. Middle colors are from the 3 concept, they are already checked with the original.
 
-## Что сделано (2026-11-11)
+## Work completed (2026-11-11)
 
-Пользователь спросил, готово ли тело к рабочей игре; ответ был «нет»: герой голый, тело достаётся всем мужчинам без брони, в игре оно не проверено. На «Да, готовь тело» сделаны три вещи: наряд доведён до вида из игры, тело отдано одному герою, наряд снят в игре в позах и движении. В рабочий контент ничего не поставлено: это решает пользователь по клипам.
+The user asked if the body was ready for the game; the answer "was"no: the hero is naked, the body goes to all men without armor, in the game it is not checked. On "Yes, Prepare the Body" three things are done: the outfit is brought to a view from the game, the body is given to one hero, the outfit is removed in the game in poses and movement. Nothing is put into the working content: it is decided by the user by clips.
 
-### Тело только герою
+### The body is only a hero
 
-В Gothic 2 одежда героя — не модель, а вариант 9 текстуры общего голого тела `HUM_BODY_NAKED0` (`BodyTex_Player`); у остальных мужчин без брони варианты 0–3 — голый торс разного цвета кожи и штаны. Поэтому тело с нарядом записано своей моделью `HUM_BODY_HERO.MDM`, а таблица ригов получила раздел:
+In Gothic 2, the hero’s clothing is not a model, but a variant of the 9 texture of the total naked body `HUM_BODY_NAKED0` (`BodyTex_Player`); other men without armor options 0–3 - naked torso of different skin colors and pants. Therefore, the body with the outfit is recorded by its model `HUM_BODY_HERO.MDM`, and the table of rigs received a section:
 
 ```json
 "bodies": {"HUM_BODY_NAKED0": {"9": "HUM_BODY_HERO.MDM"}}
 ```
 
-Движок (`Npc::bodyVisual`, `Resources::bodyOfVariant`) рисует вместо общего тела эту модель, когда `Mdl_SetVisualBody` называет этот вариант. Остальные мужчины без брони остаются с телом базы. С `--no-render-rig` или сломанным ригом подмены нет. Броня Gothic по-прежнему заменяет тело целиком: это цельная модель на скелете Gothic, под ней герой прежний ([кадр](#в-игре)).
+The engine (`Npc::bodyVisual`, `Resources::bodyOfVariant`) draws this model instead of a common body, when `Mdl_SetVisualBody` calls this variant. The rest of the men without armor remain with the base's body. With `--no-render-rig` or broken rig, there is no substitution.  Gothic armor still replaces the whole body: it is a solid model on the skeleton of Gothic, under it the former hero is the same ([frame](#in-game)).
 
-Номер варианта найден по текстурам базы и подтверждён игрой: с вариантом 8 (одежда героя Gothic 1) герой остался оригинальным.
+The number of the variant is found on the textures of the base and confirmed by the game: with the 8 variant (Gothic 1 hero’s clothes), the hero remained original.
 
-### Сборка наряда
+### Assembling the outfit
 
-[`outfit_build.py`](../../../scripts/content/hero_body/outfit_build.py) строит все вещи в Blender по телу рига; руками ничего не правится, поэтому наряд пересобирается одной командой.
+[`outfit_build.py`](../../../scripts/content/hero_body/outfit_build.py) builds all things in Blender over the body of the riga; nothing is done with your hands, so the outfit is reassembled by one team.
 
-- **Ткань** (штаны, безрукавка) — оболочка вспомогательной сетки MPFB, отнесённая от тела, затем симуляция ткани Blender. От верхнего края наколенника вниз штаны закреплены по ноге: там они затянуты под наколенник и щиток, а свободное бедро свисает над этой линией складкой.
-- **Кожа** (пояс, наручи с кантом, ремешки, щитки, отвороты) — ленты `Tube`: ровная сетка, каждая вершина стоит на луче от оси конечности до поверхности под ней плюс зазор. Радиусы сглажены и не уходят под поверхность: кожа жёсткая. У лент свои UV в масштабе материала.
-- **Вырезы** — `carve`: рёбра делятся там, где их пересекает кривая выреза, поэтому край идёт по кривой, а не ступенькой по целым граням. Так сделаны ворот с разрезом, проймы (по доле веса костей руки в коже), овал наколенника, пластина щитка, скруглённые углы клапана.
-- **Мелочь геометрией:** шнуровка разреза (ремешки между краями, один поверх другого), рамка пряжки с язычком, пряжки ремешков, 60 заклёпок низкими куполами.
-- **Сапоги** — свои: носок MPFB без пальцев и оболочка голени, подошва плоская с рантом. Туфли из набора MPFB в игре читались туфлями.
-- **Веса.** Мягкие вещи берут веса ближайшей кожи, со скручивающими костями. Жёсткие — свои: щиток, его ремешки и отворот целиком на голени, наколенник с ремешком 0,65 голени и 0,35 бедра.
-- **Кожа под вещами** удаляется в [`mpfb_export.py`](../../../scripts/content/hero_body/mpfb_export.py): точка кожи закрыта, если по её нормали в 6 см лежит вещь. Грудь в разрезе и плечи в проймах остаются.
+- **Fabric** (pants, sleeveless) - the shell of the auxiliary grid MPFB, carried away from the body, then a simulation of tissue Blender. From the upper edge of the knee down, the pants are fixed on the leg: there they are tightened under the knee and shield, and the free thigh hangs over this line with a fold.
+- **Skin** (belt, handcuffs with a rope, straps, shields, lapels) - tapes `Tube`: flat grid, each top stands on the beam from the axis of the limb to the surface below it plus a gap. Radii smoothed and do not go under the surface: the skin is hard. The tapes are UV material-scale.
+- **Cutouts** — `carve`: the ribs are divided where they cross the cutout curve, so the edge goes along the curve, not a step along the whole edges. So made the gate with a cut, openings (by the share of weight of the bones of the hand in the skin), oval knee, plate shield, rounded corners of the valve.
+- **Geometry:** lace of the cut (straps between the edges, one on top of the other), frame buckle with tongue, strap buckles, 60 rivets with low domes.
+- **Boots** — their own: MPFB sock without fingers and the shell of the shin, the sole flat with the rent. The MPFB shoes in the game were read with shoes.
+- **Libra.** Soft things take the weights of the nearest skin, with twisting bones. Hard - their own: shield, its straps and lapel entirely on the lower leg, knee strap with 0,65 tibia and 0,35 thigh.
+- **Skin under things** removed in [`mpfb_export.py`](../../../scripts/content/hero_body/mpfb_export.py): the skin point is closed if the thing is normal in 6 cm. The chest in the cut and shoulders in the hole remain.
 
-Грабли:
-- Вспомогательная сетка MPFB местами дальше от кожи, чем кожаная лента «кожа + зазор»: ткань проступала зубцами сквозь ремешки. Ленты на ногах и голенище строятся поверх штанов, а не поверх кожи.
-- Ткань, сначала свободно упавшая, а потом вдавленная под щиток, рвётся складками. Под жёсткими вещами ткань закрепляется до симуляции.
-- У грани, которую кривая пересекает дважды, вырез оставлял зазубрину: пересечённые грани сначала режутся на треугольники.
+Grabbley:
+- Auxiliary net MPFB in places farther from the skin than leather tape "skin + gap": the fabric protruded teeth through the straps. Tapes on the legs and shin are built over the pants, not over the skin.
+- The fabric, first freely fallen, and then pressed under the shield, is torn by folds. Under the hard stuff, the fabric is fixed to a simulation.
+- At the edge, which the curve crosses twice, the cutout left a serrated mark: the crossed faces are first cut into triangles.
 
-### Материалы
+### Materials
 
-[`outfit_tiles.py`](../../../scripts/content/hero_body/outfit_tiles.py) делает шесть плиток без единого скачанного файла: лён, грубая шерсть, кожа, сыромять, замша, железо. Рельеф — поле высот в миллиметрах (нити полотняного переплетения, зерно и складки кожи, ворс, следы молотка), нормаль — его настоящий наклон в масштабе плитки: 1024 пикселя на 35 см. Средний цвет задаёт вещь (цвета концепта 3, сверенные с оригиналом), плитка добавляет только разброс вокруг него.
+[`outfit_tiles.py`](../../../scripts/content/hero_body/outfit_tiles.py) it makes six tiles without a single downloaded file: linen, coarse wool, leather, raw, suede, iron. Relief - a field of heights in millimeters (strands of linen weaving, grain and folds of skin, pile, traces of a hammer), normal - its real slope on the scale of the tile: 1024 pixel on 35 cm. The middle color defines the thing (the colors of the 3 concept, verified with the original), the tiles add only the scatter around it.
 
-| плитка | вещи | средний наклон | шероховатость |
+| tile | stuff | mid-tilt | roughness |
 |---|---|---|---|
-| лён | штаны | 15° | 0,90 |
-| шерсть | безрукавка | 22° | 0,95 |
-| кожа | пояс, клапан, сапоги, наручи, наколенники, щитки, ремешки | 14° | 0,62 |
-| сыромять | кант наручей, шнуровка | 9° | 0,78 |
-| замша | отвороты | 8° | 0,92 |
-| железо | пряжки, заклёпки | 2° | 0,60, металл |
+| flax | pants | 15° | 0,90 |
+| wool | sleeveless | 22° | 0,95 |
+| skin | belt, valve, boots, armbands, knee pads, shields, straps | 14° | 0,62 |
+| raw | slack, lace, lace | 9° | 0,78 |
+| suede | lapel | 8° | 0,92 |
+| iron | buckles, rivets | 2° | 0,60, metal |
 
-### Запись
+### Recording
 
-Тело с нарядом — 56 тысяч треугольников: тело 10, безрукавка 15, штаны 12, сапоги 5, наколенники и щитки 5, заклёпки 2,5, остальное 6. `mpfb_write.py` пишет модель и материалы в отдельную папку, [`body_install.py`](../../../scripts/content/hero_body/body_install.py) вливает её в папку контента с другим содержимым: сливает `models.json`, `render-rigs.json` и `materials.json`, остальное не трогает.
+Body with outfit - 56 thousand triangles: body 10, sleeveless 15,  12 pants, 5 boots, 5 knee pads and shields, 2,5 rivets, the rest 6. `mpfb_write.py` writes the model and materials into a separate folder, [`body_install.py`](../../../scripts/content/hero_body/body_install.py) pours it into the content folder with other content: merges `models.json`, `render-rigs.json` and `materials.json`, the rest does not touch.
 
-Пересобрать (рабочая папка тела — `~/.local/share/gothic-ai/mpfb/work/body/<прогон>` с `body.blend` прогона `RIG=1`):
+Reassemble (body working folder – `~/.local/share/gothic-ai/mpfb/work/body/<прогон>` with `body.blend` run `RIG=1`):
 
 ```bash
 export BLENDER_USER_RESOURCES=~/.local/share/gothic-ai/mpfb/blender
@@ -82,66 +82,66 @@ uv run -q --with numpy --with pillow python -I scripts/content/hero_body/mpfb_wr
 python3 scripts/content/hero_body/body_install.py <папка записи> <папка контента>
 ```
 
-## В игре
+## In game
 
-Тестовая папка — копия рабочего контента плюс тело: `~/.local/share/gothic-ai/content-tests/hero-outfit-4`. Три сценария на одной папке:
+Test folder – a copy of working content plus body: `~/.local/share/gothic-ai/content-tests/hero-outfit-4`. Three scripts on one folder:
 
-- [`hero-outfit.bench`](../../../scripts/bench/hero-outfit.bench) — новый: кадры вблизи, бег с поворотом, сесть и лечь на землю, на коленях, наклон, перекат с мечом, лук, броня поверх;
-- `hero-body-naked.bench` — кадры кругом, шаг, бег, поднятые руки, удар; тот же сценарий на рабочем контенте даёт пару «оригинал | наше»;
-- `hero-rig-audit.bench` — крадучись, наклоны, двуручный, стул, котёл, наковальня, стол алхимика.
+- [`hero-outfit.bench`](../../../scripts/bench/hero-outfit.bench) — new: shots close, running with a turn, sit and lie down on the ground, on your knees, slope, roll with a sword, bow, armor over;
+- `hero-body-naked.bench` — shots around, step, run, raised hands, punch; the same script on working content gives a pair of "original | ours";
+- `hero-rig-audit.bench` — sneak, tilt, two-handed, chair, cauldron, anvil, alchemist's table.
 
-Что видно по кадрам и клипам (Mac, 1920 × 1080, полдень на рынке):
+What you can see from the frames and clips (Mac, 1920 × 1080, noon on the market):
 
-- **Подмена.** Герой нового тела в наряде; с бронёй (`ITAR_Leather_L`) — прежнее тело Gothic в броне. Другого мужчины без брони в кадре не было: то, что он остаётся с телом базы, проверено тестом таблицы и по коду, а не глазами.
-- **Вид.** Наряд читается как на концепте: тёмная безрукавка со шнуровкой, пояс с пряжкой и клапаном, наручи с заклёпками и светлым кантом, наколенники, щитки с ремешками, сапоги с отворотами.
-- **Движение.** Шаг, бег, бег с поворотом, поднятые руки, удар одноручным и двуручным, крадучись, наклон к земле, перекат, лук, котёл, наковальня; сидя и лёжа на земле, на коленях. Одежда идёт за телом, кожа сквозь ткань и ремешки сквозь ткань на кадрах не видны. Смотрел кадры клипов и увеличенные вырезки груди и согнутых ног; покадрово каждую позу не разбирал.
-- **Цена кадра.** На дублях `hero-body-naked` медиана кадра 31 мс у оригинала и 32 мс у нового тела. Это не замер: запись сама держит 30 кадров в секунду. `perf.sh` не запускался.
-- **Не попало в кадр:** стул и стол алхимика (камера сценария оказалась в стене), прыжок (не попал в выборку кадров).
+- **Substitution.** The hero of the new body in the outfit; (`ITAR_Leather_L`) – former Gothic body in armor. There was no other man without armor in the frame: the fact that he remains with the base body was checked by a table test and by code, not by eyes.
+- **Type.** The outfit reads like on the concept: dark sleeveless with lace, belt with buckle and valve, wrists with rivets and light rod, knee pads, shields with straps, boots with lapels.
+- **Movement.** Step, run, turn, hands up, one-handed and two-handed, sneak, lean to the ground, roll, bow, pot, anvil; sitting and lying on the ground, on my knees. Clothing goes after the body, skin through the fabric and straps through the fabric in the footage are not visible. Watched footage of clips and enlarged breast clippings and bent legs; I didn't take every position.
+- **The price of the frame.** On the `hero-body-naked` takes, the median of the 31 ms frame at the original and 32 ms at the new body. This is not a meter: the record itself holds 30 frames per second. `perf.sh` never-start.
+- **Not in the frame:** alchemist's chair and (table screenplay camera was in the wall,)jump not (included in the frame sample).
 
-Клипы и кадры — на хранилище: `/Volumes/shared/gothic-ai/hero-body/2026-11-11-outfit/` (`outfit-vs-original.mp4`, `outfit-poses.mp4`, дубли стендов, записанная папка тела).
+Clips and frames - on storage: `/Volumes/shared/gothic-ai/hero-body/2026-11-11-outfit/` (`outfit-vs-original.mp4`, `outfit-poses.mp4`, duplicate test benchs, recorded body folder).
 
-## Приёмка
+## Acceptance
 
-Глаз пользователя по клипам из игры: «оригинал | наше» на шаге, беге и ударе и наряд в позах. По стоп-кадру не принимаем.
+The user's eye on clips from the game: "the original | is ours" on step, run and strike and outfit in poses. We don't take the stop frame.
 
-## Установка в рабочий контент (2026-11-11)
+## Installation in working content (2026-11-11)
 
-Пользователь по клипам `outfit-vs-original.mp4` и `outfit-poses.mp4`: «Да, ставь в игру».
+Video user `outfit-vs-original.mp4` and `outfit-poses.mp4`: "Yes, put it in the game".
 
-**Цена кадра.** `perf.sh market` на Mac, сборка `build-perf`, по два повтора, пары «оригинал — новое тело» и обратно. Отличается только папка контента.
+**The price of the frame.** `perf.sh market`  Mac, `build-perf` build, two repeats, pairs "original - new body" and back. Only the content folder is different.
 
-| тело | повтор | кадров/с | кадр, медиана мс | 95 % мс | анимация героя, мс |
+| body | repeat | personnel | frame, median ms | 95 % ms | hero animation, MS |
 |---|---|---|---|---|---|
-| оригинал | 1 | 60,8 | 15,90 | 20,39 | 0,085 |
-| оригинал | 2 | 68,1 | 14,67 | 16,83 | 0,078 |
-| новое | 1 | 63,0 | 15,36 | 18,72 | 0,087 |
-| новое | 2 | 46,1 | 20,94 | 33,79 | 0,086 |
-| новое | 3 | 50,9 | 17,77 | 23,91 | 0,094 |
-| новое | 4 | 54,5 | 16,82 | 26,89 | 0,079 |
-| оригинал | 3 | 52,4 | 16,53 | 27,98 | 0,053 |
-| оригинал | 4 | 52,3 | 17,29 | 31,39 | 0,043 |
+| original | 1 | 60,8 | 15,90 | 20,39 | 0,085 |
+| original | 2 | 68,1 | 14,67 | 16,83 | 0,078 |
+| new | 1 | 63,0 | 15,36 | 18,72 | 0,087 |
+| new | 2 | 46,1 | 20,94 | 33,79 | 0,086 |
+| new | 3 | 50,9 | 17,77 | 23,91 | 0,094 |
+| new | 4 | 54,5 | 16,82 | 26,89 | 0,079 |
+| original | 3 | 52,4 | 16,53 | 27,98 | 0,053 |
+| original | 4 | 52,3 | 17,29 | 31,39 | 0,043 |
 
-Вывод честный и скромный: Mac в это время был занят другими сессиями, повторы одного и того же тела расходятся на 2,6 мс, второй повтор нового тела сорван посторонней нагрузкой (время росло к концу прогона). Порог 0,5 мс на такой машине не различить. Разницы сверх шума нет: медианы нового тела без сорванного повтора — 15,4–17,8 мс, оригинала — 14,7–17,3 мс. Зона анимации героя, куда входит расчёт рига, отличается меньше чем на 0,01 мс. Замер на тихой машине не сделан: у стенда `perf.sh` на Ryzen нет этой папки контента.
+The conclusion is honest and modest: Mac was busy with other sessions at this time, repetitions of the same body diverge on 2,6 ms, the second repetition of the new body is disrupted by extraneous load (time grew by the end of the run).  0,5 ms threshold on such a machine is not distinguishable. There is no difference beyond noise: the medians of the new body without a broken repeat are 15,4–17,8 ms, the original is 14,7–17,3 ms. The zone of animation of the hero, which includes the calculation of the rig, differs less than on 0,01 ms. No slow-motion machine: `perf.sh` booth on Ryzen doesn't have this content folder.
 
-**Что поставлено.**
-- Рабочий набор `working-14` = `working-13` плюс часть `hero-outfit-4` (14 материалов наряда и кожи). Остальные файлы набора совпадают с `working-13` байт в байт; кэши столкновений и осколков столов, ящика и бочки перенесены из `working-13`, проверка `stale_caches` чистая. Включён `building_set.py enable working-14`.
-- Модель: `body_install.py <content-staging/hero-outfit-4> <content> --models-only` — `HUM_BODY_HERO.MDM`, `HUM_RIG_MPFB.MDH`, таблица `render-rigs.json`. Без материалов в папке установщик модель не ставит.
-- Прежние `models/` и `enabled.json` — на хранилище в `before-install/`.
-- Проверка после установки: `hero-body-naked.bench` на рабочем контенте — герой в наряде на всех кадрах, в журнале игры риг собран (`render rig HUM_RIG_MPFB: 65 bones, 1 meshes`), сообщений о ненайденных текстурах нет.
+**What's put.**
+-  `working-14` = `working-13` working kit plus a portion of `hero-outfit-4` (14 materials of outfit and leather). The rest of the set files match with `working-13` bytes per byte; collision caches and shards of tables, drawer and barrels moved from `working-13`, `stale_caches` check clean. On `building_set.py enable working-14`.
+- Model: `body_install.py <content-staging/hero-outfit-4> <content> --models-only` — `HUM_BODY_HERO.MDM`, `HUM_RIG_MPFB.MDH`, table `render-rigs.json`. Without materials in the folder, the installer does not put the model.
+- Previous `models/` and `enabled.json` – in storage `before-install/`.
+- Check after installation: `hero-body-naked.bench` on working content - the hero in the outfit on all frames, in the game log collected (`render rig HUM_RIG_MPFB: 65 bones, 1 meshes`), there are no reports of unfound textures.
 
-**Кто собирает следующий рабочий набор**, берёт часть `hero-outfit-4` вместе с остальными из `enabled.json`. Без неё модель останется, а текстур не будет: вещи без текстуры движок не рисует.
+**Who is putting together the next set of work**, takes a portion of `hero-outfit-4` along with the rest of the `enabled.json`. Without it, the model will remain, and the texture will not: things without texture engine does not draw.
 
-**Откат:** `building_set.py enable working-13` и убрать из `models/` три файла тела и их строки в `models.json`, либо вернуть `models/` из `before-install/`.
+**Recoil:** `building_set.py enable working-13` and get out `models/` three body files and their lines in `models.json`return `models/` from `before-install/`.
 
-**Где тела не будет.** Нужен движок с разделом `bodies` (в `main` с #1212). Игра лаунчера на Mac собрана из основной папки репозитория; 2026-11-11 та стояла на старой ветке со сборкой от 2 ноября — без рендер-скелета вообще. Личная установка на Ryzen получает с Mac только `materials/` и `meshes/`, моделей и анимаций в ней нет.
+**Where there is no body.** Needs a partition engine with `bodies` (in `main` with #1212). The launcher game on Mac is assembled from the main repository folder; 2026-11-11 it was on an old branch with an assembly from 2 in November - no render skeleton at all. Personal installation on Ryzen receives Mac only `materials/` and `meshes/`There are no models or animations in it.
 
-## Чего нет и что не проверено
+## What is not and what is not verified
 
-- **Под бронёй тело прежнее.** Любая броня Gothic возвращает старое тело и его пропорции. Новое тело видно, пока герой без брони. Броня на новом скелете — отдельная работа ([слоты](../2026-11-equipment-slots/README.md)).
-- **Лестница, плавание, смерть не сняты.** Клипы лестницы уносят героя от камеры, поза плавания на суше уводит камеру в стену, клип смерти под «бессмертием» стенда не держится. Эти позы проверены только расчётом переноса на клипах Gothic ([аудит скелета](../../engine/2026-11-modern-skeleton/README.md)), без одежды.
-- **Автоматической проверки «кожа сквозь одежду» нет.** Приёмка по кадрам из игры. Кожа под вещами удалена, поэтому проступить может только край: проймы, разрез, запястье.
-- **Клапан и подол не качаются.** Клапан скинирован на таз и бёдра. Пружинные кости — следующий шаг плана одежды.
-- **Рваных краёв нет.** На концепте проймы и плечи безрукавки рваные; сейчас край неровный, но не рваный.
-- **Сапоги без каблука и швов**, подошва — рант по кромке.
-- **Кожа тела и голова** прежние: кожа MPFB с цветом по шее головы Gothic, голова Gothic.
-- **Материалы в рабочем наборе.** `building_set.py enable` заменяет `materials/` целиком, а `models/` не трогает. Поэтому в рабочий контент материалы наряда должны войти частью набора (`compose`), а модель и таблицу ригов ставит `body_install.py`. Если набор соберут без этой части, модель останется, а её текстуры пропадут — вещи без текстуры движок не рисует.
+- **The body's under the armour.**  Gothic armor returns the old body and its proportions. New body visible while hero without armour. Armor on a new skeleton - a separate job ([slots](../2026-11-equipment-slots/README.md)).
+- **Stairs, swimming, death not removed.** Clips of the stairs take the hero away from the camera, the position of swimming on land leads the camera into the wall, the clip of death under the "immortality" of the test bench does not hold. These poses are only verified by transfer calculations on Gothic ([skeleton](../../engine/2026-11-modern-skeleton/README.md)) clips, without clothes.
+- **There is no automatic "skin-through-clothes" check.** Reception on the game's personnel. The skin under the things is removed, so only the edge can appear: openings, incision, wrist.
+- **The valve and hem don't swing.** The valve is skinned on the pelvis and thighs. Spring bones are the next step of the clothing plan.
+- **No ripped edges.** On the concept of the openings and shoulders sleeveless torn; it's a rough edge, but not a ragged edge.
+- **Heelless boots and stitches**, sole-roof.
+- **Body skin and head** previous: MPFB skin with a color around the neck of the head Gothic, head Gothic.
+- **Materials in the work kit.** `building_set.py enable` substitute `materials/` whole-- `models/` no touch. Therefore, in the working content, the materials of the outfit should be part of the set (`compose`), and the model and table of rigs puts `body_install.py`. If the set is assembled without this part, the model will remain, and its textures will disappear - things without texture the engine does not draw.

@@ -141,7 +141,7 @@ The visible cluster is appended with `atomicAdd` to its command's `instanceCount
   fetches, the previous-frame wind (`:184-190`) except `bladePoint`, `outShade` except `t`. **Truly per vertex:**
   `bladePoint(tilt,k)` (an O(k) loop), the side offset, the clip position and its previous, the face normal
   (`bladeDir(tilt,t)`). The plan already measured that this ALU costs ~nothing (`GrassPartOffscreen`,
-  `grass.vert:218-220`, `docs/grass-plan.md` "Снятые меры"); the cost is the count of invocations and primitives.
+  `grass.vert:218-220`, `docs/grass-plan.md` "Withdrawal of measures"); the cost is the count of invocations and primitives.
 
 **What would have to change (infer, from the code above).**
 - **(a) Compacted visible-blade list by compute.**
@@ -209,7 +209,7 @@ cost depends on the pixel's depth and normal, and on how many probes exist:
 
 **Why 0.02-0.16 ms (code + infer).**
 - Timers are `BOTTOM_OF_PIPE` timestamps at each marker; a row runs **from the end of the previous work to the end of
-  its own** (`vcommandbuffer.cpp:135-160`; `docs/performance.md`, "GPU-время на Vulkan").
+  its own** (`vcommandbuffer.cpp:135-160`; `docs/performance.md`, "GPU-time Vulkan").
 - `endRendering` only marks the attachments' next layout (`resourcestate.cpp:27-42`); the **layout transitions and
   the attachment→shader-read barrier of the whole G-buffer and the depth are emitted at the next `flush`**, which is the
   mask's `dispatch` (`vcommandbuffer.cpp:539-548, 601-605`; `resourcestate.cpp:204-222`). So the row contains the

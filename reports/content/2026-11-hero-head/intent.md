@@ -1,64 +1,64 @@
-# Замысел головы героя
+# Hero's head design
 
-Карточка по скиллу [`object-design`](../../../.agents/skills/object-design/SKILL.md), до концепта. Числа и код — в [README](README.md).
+Card on the [`object-design`](../../../.agents/skills/object-design/SKILL.md) skill, before the concept. Numbers and code - in [README](README.md).
 
-## Роль в игре
+## Role in play
 
-Безымянный — лицо игрока. Его видят двумя способами:
-- **со спины, с 3–4 м**, почти всю игру: затылок, зализанные назад волосы, хвост, уши, линия челюсти в повороте. Здесь голова читается силуэтом и цветовым пятном волос;
-- **крупно на камерах диалога** и в инвентаре. В нашей игре разговор — главное: герой слушает ИИ-NPC, отвечает голосом игрока, торгуется, врёт. Лицо должно жить, пока он слушает: моргать, смотреть на собеседника, щуриться, хмуриться.
+Unnamed - the face of the player. He is seen in two ways:
+- **from the back, with 3–4 m**, almost the whole game: the back of the head, slicked back hair, tail, ears, jaw line in a turn. Here the head is read by a silhouette and color spot of hair;
+- **dialog-camera** and in inventory. In our game, the conversation is the main thing: the hero listens to AI-NPCHe answers with the player's voice, bargains, lies. The face must live while he listens: blink, look at the interlocutor, squint, frown.
 
-Что голова говорит игроку: выживший каторжник, не герой из сказки. Он прошёл колонию, Барьер и вернулся едва живым, циничный и немногословный, практичный, недоверчивый. Не благородный рыцарь, не красавец, не седой ветеран.
+What the head tells the player: a surviving convict is not a hero from a fairy tale. He passed the colony, the Barrier, and returned barely alive, cynical and taciturn, practical, incredulous. Not a noble knight, not a handsome, not a gray-haired veteran.
 
-## Место
+## Place
 
-Голова не стоит в сцене, она ходит по всему миру. Поэтому её проверяют при трёх светах:
-- день на улице Хориниса, солнце сверху и сбоку;
-- ночь у факела или костра: тёплый свет снизу и сбоку, здесь рассеяние под кожей виднее всего;
-- интерьер со свечой, мягкий тёплый свет.
+The head is not in the scene, it goes around the world. So it's being tested at three lights:
+- day on the street Khorinis, the sun on top and side;
+- night at a torch or a fire: warm light from below and from the side, here the scattering under the skin is most visible;
+- interior with a candle, soft warm light.
 
-Соседи по кадру — NPC с оригинальными головами, пока их не переделали. Поэтому слишком «дорогое» лицо рядом с грубыми головами NPC будет чужим. Мера детали — как у хорошего ремейка: объём и материал современные, характер и грязь — колонии.
+Neighbors on the frame - NPC with original heads until they are remade. Therefore, too "expensive" face next to the rough heads NPC will be a stranger. The measure of detail is like a good remake: the volume and material are modern, the character and dirt are colonies.
 
-## Сохранить
+## Save
 
-То, по чему Безымянного узнают:
-- **волосы зализаны назад**, без пробора, стянуты в **короткий хвост** на затылке. Это главный силуэт со спины;
-- **цвет волос**: тёмно-русый, бурый, с оливково-золотыми прядями (`#5c4b2d` на макушке, `#463825` у висков);
-- **бородка с усами**, сомкнутые вокруг рта: короткая, не окладистая (`#7e5c4a`). По челюсти — лёгкая тень щетины, а не борода;
-- **тяжёлые надбровья и густые брови**, лёгкий прищур, недоверчивый взгляд исподлобья;
-- **серо-голубые глаза**, не яркие;
-- **широкий прямой нос**, широкие скулы, сильная челюсть;
-- **морщины лба**: две-три горизонтальные складки, человеку за тридцать;
-- **загорелая, обветренная кожа** (`#c09679` на лбу, `#b28767` на щеке) с румянцем на щеках и тенью у глаз;
-- губы узкие, плотно сомкнутые, уголки чуть вниз.
+What the Nameless One will know:
+- **hair licked back**, without a prostration, tightened in a **tail** on the back of the head. It's the main silhouette from the back;
+- **hair**: dark brown, brown, with olive-gold strands (`#5c4b2d` on the crown, `#463825` at the temples);
+- **mustache**, circled around the mouth: short, not flat (`#7e5c4a`). The jaw is a light shadow of bristles, not a beard;
+- **scallop and thick eyebrows**, squinting, incredulous look;
+- **blue-eyed**, flashy;
+- **straight-nosed**, broad cheekbones, strong jaw;
+- **forehead wrinkles**: two or three horizontal folds, a person over thirty;
+- **tanned, winded-out skin** (`#c09679` on the forehead, `#b28767` on the cheek) with blush on the cheeks and shadow at the eyes;
+- lips narrow, tightly closed, corners slightly down.
 
-## Улучшить
+## Improve
 
-- **Объём**: череп, надбровья, скулы, нос с ноздрями, уши с завитком, губы, складки у глаз. Сейчас всё это нарисовано на 294 треугольниках.
-- **Волосы**: пряди картами, лежащие по черепу, хвост с объёмом, перевязанный шнурком или кожаной полоской. Сейчас это рисунок на коже и плоский треугольник.
-- **Глаза**: настоящие яблоки с роговицей и бликом, веки и ресницы. Глаза сами смотрят на собеседника.
-- **Рот**: губы, зубы и рот внутри, формы по звукам вместо 16 ступеней раскрытия.
-- **Кожа**: рассеяние света, поры и мелкие морщины в нормалях, грязь и пот в цвете.
-- **Мимика**: те же настроения оригинала (дружелюбный, злой, враждебный, испуганный, закрытые глаза, боль, еда), но мышцами лица, а не сдвигом нескольких вершин.
+- **Volume**: skull, eyebrows, cheekbones, nose with nostrils, ears with curl, lips, folds near the eyes. Now, this is all drawn on 294 triangles.
+- **Hair**: strands of cards lying on the skull, a tail with a volume, tied with a lace or leather strip. Now it's a drawing on the skin and a flat triangle.
+- **Eyes**: real apples with cornea and glare, eyelids and eyelashes. The eyes look at the interlocutor.
+- **Roth**: lips, teeth and mouth inside, shapes by sounds instead of 16 steps of opening.
+- **Skin**: scattering of light, pores and fine wrinkles in normals, dirt and sweat in color.
+- **Mimicry**: the same moods of the original (friendly, angry, hostile, frightened, closed eyes, pain, food), but with the muscles of the face, not by shifting several peaks.
 
-## Происхождение и материал
+## Origin and material
 
-Кожа много лет на солнце и ветру, без ухода. На лбу, у носа и в морщинах — грязь, щёки обветрены. Волосы немытые, с салом, поэтому лежат прядями и блестят тускло. Борода не стрижена ровно, а подрезана ножом. Мелкие шрамы на брови или скуле допустимы, если не меняют характер. Крупных шрамов, татуировок и серёг у оригинала нет — их не добавляем.
+Skin for many years in the sun and wind, without care. On the forehead, at the nose and in the wrinkles - mud, cheeks are winded. The hair is unwashed, with fat, so lie strands and shine dullly. The beard is not cut straight, but cut with a knife. Small scars on the eyebrow or cheekbones are acceptable if they do not change character. Large scars, tattoos and earrings in the original do not — they do not add.
 
-Как стареет за игру: никак, лицо одно. Пыль, кровь и мокрые волосы под дождём — позже, декалями и параметрами материала, не новой текстурой.
+How old he is for the game: no, face one. Dust, blood and wet hair in the rain - later, decals and material parameters, not a new texture.
 
-## Цвет
+## Colour
 
-Цвет — относительно оригинала и тела: кожа головы сходится с телом `HUM_BODY_NAKED_V8_C0` на шее. Волосы темнее и холоднее, чем рисует генератор: тот тянет в рыжий и золотой. Таблица средних цветов лица — в [README](README.md#оригинал). При съёмке в игре цвет сверяется с кадром оригинала с той же камеры, а не на сером фоне.
+Color relative to the original and body: scalp converges with the `HUM_BODY_NAKED_V8_C0` body on the neck. Hair is darker and colder than the generator draws: it pulls into red and gold. Table of middle colors of the face - in [README](README.md#original). When shooting in the game, the color is checked against the frame of the original from the same camera, and not against a gray background.
 
-## Чего избегать
+## What to avoid
 
-- **фэнтезийный красавец**: гладкая кожа, высокие скулы модели, укладка, ровная щетина барбершопа;
-- **«ведьмак»**: седина, шрамы через глаз, суровый ветеран за сорок;
-- **вычурный редизайн** в духе тизера ремейка 2019 года: героя перестают узнавать. Вышедший ремейк 2026 года, наоборот, держит черты оригинала ([образцы](../2026-11-hero-body/references.md));
-- **безликое «среднее» лицо**: усреднённая голова без надбровий, прищура и тяжёлой челюсти. Ловушка основы MPFB, если не довести форму;
-- современная стрижка: виски под машинку, андеркат, пробор;
-- длинные волосы ниже плеч и хвост до лопаток;
-- яркие голубые глаза, белые ровные зубы;
-- глянцевая мокрая кожа, восковое рассеяние, чистое лицо без грязи;
-- идеальная симметрия лица.
+- **fancy-beauty**: smooth skin, high cheekbones of the model, styling, smooth bristles of barbershop;
+- **"witcher"**: gray, scars through the eye, a harsh veteran over forty;
+- **fancy-redesign** in the spirit of the teaser remake 2019 of the year: the hero ceases to recognize. The remake of 2026 of the year, on the contrary, holds the features of the original ([specimen](../2026-11-hero-body/references.md));
+- **"faceless" **: average head without eyebrows, squint and heavy jaw. The MPFB Basis Trap, if you don't bring the shape;
+- modern haircut: whiskey under the typewriter, undercut, parting;
+- long hair below the shoulders and tail to the shoulder blades;
+- bright blue eyes, white straight teeth;
+- glossy wet skin, wax scattering, clean face without dirt;
+- face-symmetry.

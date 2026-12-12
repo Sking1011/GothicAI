@@ -1,77 +1,77 @@
-# Свои осколки индексированной бочки GLB
+# Their own fragments of indexed barrel GLB
 
-2026-10-20. Третий шаг этапа 2: `NW_HARBOUR_BARREL_01` загружается из нашего GLB и разбивается на наши 12 частей. Без индекса тот же сценарий разбивает оригинал его прежними осколками. Рабочие каталоги контента и оригинального кэша не менялись; автоматического включения нет.
+2026-10-20.  2: `NW_HARBOUR_BARREL_01` is loaded from our GLB and broken down into our 12 parts. Without an index, the same script breaks the original with its former shards. The working directories of content and original cache have not changed; there is no automatic switching on.
 
-| Вариант | До ударов | После ударов |
+| Variant | Before the punches | After the punches |
 |---|---|---|
-| Наш GLB и `.fracture` v2 | ![Наша бочка](own-before.jpg) | ![Наши осколки](own-after.jpg) |
-| Оригинал и кэш v1 | ![Оригинальная бочка](original-before.jpg) | ![Оригинальные осколки](original-after.jpg) |
+| Our GLB and `.fracture` v2 | ![Our barrel](own-before.jpg) | ![Our shards](own-after.jpg) |
+| Original and cache v1 | ![The original barrel](original-before.jpg) | ![Original fragments](original-after.jpg) |
 
-JPG уменьшены до 640×480 только для отчёта (исходные кадры — PNG 800×600). Кадры просмотрены: у своей бочки видны процедурные клёпки, обручи, крышка и их фрагменты; у оригинала — прежний материал и форма частей.
+JPG reduced to 640×480 for reporting only (source frames — PNG 800×600). Footage viewed: its barrel is visible procedural rivets, hoops, lid and their fragments; original - the former material and shape of parts.
 
-## Что изменилось
+## What changed
 
-[`scripts/fracture.sh content <каталог> [--verify]`](../../../scripts/fracture.sh) выбирает индексированные визуалы из таблицы разрушаемых. Отдельный `fracture-gltf-extract` вызывает тот же `common/gltfmesh.cpp`, что и игра, и передаёт собственные позиции, нормали, UV и материалы прежней резке Вороного. Архивы Gothic, MRM, Resources и GPU этому пути не нужны. Основной материал нашего меша покрывает срезы; внешние грани сохраняют исходный материал и UV.
+[`scripts/fracture.sh content <каталог> [--verify]`](../../../scripts/fracture.sh) selects indexed visuals from the table of degradables. A separate `fracture-gltf-extract` calls the same `common/gltfmesh.cpp` as the game and transfers its own positions, normals, UV and materials from the previous Voronogo cutting.  Gothic, MRM, Resources and GPU archives are not required. The main material of our mix covers the slices; the external edges retain the original material and UV.
 
-Результат — соседний `meshes/test/nw_harbour_barrel_01.fracture`. После заголовка версии 2 записано `source 10904 894eb41f`. Размер и `zlib.crc32` относятся к снимку байтов GLB, который передан конвертеру. Движок сохраняет размер и `mz_crc32` байтов успешной загрузки GLB и принимает только совпадающий v2. При отсутствии, ошибке или несовпадении осколков разрушения нет, `Log::i` ограничен одним сообщением на визуал. Подмена никогда не использует оригинальный кэш; оригинал и запасной MRM после ошибки GLB читают прежний v1.
+The result is neighboring `meshes/test/nw_harbour_barrel_01.fracture`. After the title of the 2 version is recorded `source 10904 894eb41f`. Size and `zlib.crc32` refer to the image of GLB bytes that is transmitted to the converter. The engine retains the size and `mz_crc32` bytes of successful GLB boot and accepts only matching v2. If there are no fragments of destruction missing, error or mismatch, `Log::i` is limited to one message per visual. The swap never uses the original cache; original and MRM after GLB error read the previous v1.
 
-## Резка
+## Cutting
 
-Контент создан неизменённым [`make_test_barrel.py`](../../../scripts/meshes/make_test_barrel.py): собственная геометрия и процедурная DDS, без вершин и пикселей оригинала. Выполнены настоящие `content` и `content --verify` на Ryzen через `gq quick`, 2 потока / 2 ГиБ. Исходники/сборка — `~/gothic-ai/own-meshes/check-codex-own-meshes-fracture/`, контент — `~/gothic-ai/own-meshes/fracture-content/`. Параметры: 12 ячеек, seed 601, numpy 2.3.5, scipy 1.16.3.
+Content created unchanged [`make_test_barrel.py`](../../../scripts/meshes/make_test_barrel.py): proprietary geometry and procedural DDS, without the vertices and pixels of the original. Real `content` and `content --verify` on Ryzen via `gq quick`, 2 flow / 2 GiB. Sources/Assembly – `~/gothic-ai/own-meshes/check-codex-own-meshes-fracture/`, Content — `~/gothic-ai/own-meshes/fracture-content/`. Parameters: 12 cells, seed 601, numpy 2.3.5, scipy 1.16.3.
 
-| Показатель | Наш GLB / v2 | Оригинальный кэш v1, только чтение |
+| Indicator | Ours GLB / v2 | Original v1 cache, read only |
 |---|---:|---:|
-| Частей | 12 | 12 |
-| Объём оболочки, см³ | 484016,167158 | 451518,619216 |
-| Суммарный объём частей, см³ | 484016,193579 | 451518,636381 |
-| Части / оболочка | **1,000000055** | 1,000000038 |
-| Размер `.fracture`, байт | 427903 | 185083 |
-| Материал частей | `OWN_TEST_BARREL_WOOD.TGA` | `NW_CITY_BARREL_01.TGA` |
+| Parts | 12 | 12 |
+| Size of shell, cm³ | 484016,167158 | 451518,619216 |
+| Total volume of parts, see³ | 484016,193579 | 451518,636381 |
+| Parts/shell | **1,000000055** | 1,000000038 |
+| Size `.fracture`, byte | 427903 | 185083 |
+| Materials | `OWN_TEST_BARREL_WOOD.TGA` | `NW_CITY_BARREL_01.TGA` |
 
-Конвертер вывел 224 треугольника GLB; результат содержит 1106 треугольников. Все 12 частей проходят проверку замкнутости, согласованного обхода и выпуклости сериализованной float-геометрии. `--verify` повторил резку побайтово: SHA-256 `40e76f1fedf00de950fea39c0e2dd32024cbec84dfbb8b1f4a98ecf265bc6f9e`. В трассе `strace -f -e trace=open,openat` режима `content` — **0 открытий `.MRM` и `.VDF`**. Числа оригинала взяты из существующих `.fracture` и `validation.csv`; повторной резки оригинала не было.
+The converter outputs the 224 triangle GLB; the result contains the 1106 triangles. All 12 parts are tested for closure, consistent bypass and bulge of serialized float geometry. `--verify` slicing: SHA-256 `40e76f1fedf00de950fea39c0e2dd32024cbec84dfbb8b1f4a98ecf265bc6f9e`. In the `strace -f -e trace=open,openat` mode `content` — **0 discoveries of `.MRM` and `.VDF`**. Original numbers are taken from existing numbers `.fracture` and `validation.csv`; there was no re-cutting of the original.
 
-## Игровая проверка
+## Game check
 
-Ryzen 3950X / RTX 3080, Vulkan, RelWithDebInfo, код `5c10f1fe`, engine digest `deca01517614`. [`own-mesh-fracture.bench`](../../../scripts/bench/own-mesh-fracture.bench) использует готовую постановку `destruction2 setup barrel 1h` из `destruction-step2-melee`: свежий NEWWORLD, seed 73013, полдень, штатный визуал бочки на открытой площадке у `NW_PATH_TO_MONASTERY_08`. Сила героя 100, урон штатного меча 40; поломка идёт через события настоящей анимации удара. Прямого вызова урона стендом нет.
+Ryzen 3950X / RTX 3080, Vulkan, RelWithDebInfo, code `5c10f1fe`, engine digest `deca01517614`. [`own-mesh-fracture.bench`](../../../scripts/bench/own-mesh-fracture.bench) uses a ready-made `destruction2 setup barrel 1h` production from `destruction-step2-melee`: fresh NEWWORLD, seed 73013, noon, regular visual barrels in the open area near the `NW_PATH_TO_MONASTERY_08`. The power of 100 hero, damage to the staff sword 40; the breakdown goes through the events of the actual impact animation. There's no direct damage call by the test bench.
 
-Обе финальные игры запущены последовательно через `BENCH_HOST=ryzen scripts/bench.sh` и `gq quick`, с абсолютными путями вывода и переписи. `GOTHIC_AI=0`, `OPENGOTHIC_TEXTURES=`, `MOVABLE_VOBS=1`, `DESTRUCTION=1`; прежний кэш оригинала передан launcher только для чтения/копирования в изолированный прогон. `RYZEN_CLEAN_IDLE_HOURS=0` отключал уборку чужих каталогов. Launcher использовал свой штатный каталог `e2e/own-meshes-fracture`; результаты скопированы в `.bench/own-meshes-fracture/own-final` и `original` этого worktree.
+Both final games are run sequentially via `BENCH_HOST=ryzen scripts/bench.sh` and `gq quick`, with absolute output and census paths. `GOTHIC_AI=0`, `OPENGOTHIC_TEXTURES=`, `MOVABLE_VOBS=1`, `DESTRUCTION=1`; the original cache was sent to launcher for read/copying only in isolated run. `RYZEN_CLEAN_IDLE_HOURS=0` shut off the catalogues. Launcher used his own staff catalogue `e2e/own-meshes-fracture`; the results are copied to `.bench/own-meshes-fracture/own-final` and `original`  worktree.
 
-| Проверка | Наш GLB, `20261020T124112Z-67676` | Без индекса, `20261020T124157Z-68873` |
+| Verification | Ours GLB, `20261020T124112Z-67676` | No index, `20261020T124157Z-68873` |
 |---|---:|---:|
 | Exit | 0 | 0 |
-| Принятых атак / попаданий | 2 / 2 | 2 / 2 |
-| Разбитых тестовых тел | 1 | 1 |
-| Частей в событии поломки / checkpoint | 12 / 12 | 12 / 12 |
-| Здоровье после поломки | 0 | 0 |
-| Время события поломки стенда, мс | 3200 | 3200 |
-| Открытий `NW_HARBOUR_BARREL_01.MRM` | **0** | 1 |
-| Открытий `NW_CITY_BARREL_01-C.TEX` | **0** | 1 |
-| Открытий `NW_CITY_BARREL_01.TGA` | **0** | 0 |
-| Подмен меша целевой бочки | 1 | 0 |
+| Accepted attacks/hits | 2 / 2 | 2 / 2 |
+| Broken test bodies | 1 | 1 |
+| Parts in the breakdown event / checkpoint | 12 / 12 | 12 / 12 |
+| Health after breakdown | 0 | 0 |
+| Time of event breakage test bench, ms | 3200 | 3200 |
+| Discovery `NW_HARBOUR_BARREL_01.MRM` | **0** | 1 |
+| Discovery `NW_CITY_BARREL_01-C.TEX` | **0** | 1 |
+| Discovery `NW_CITY_BARREL_01.TGA` | **0** | 0 |
+| Replacement of target barrel mix | 1 | 0 |
 
-У своей бочки записано `NW_HARBOUR_BARREL_01.MRM → meshes/test/nw_harbour_barrel_01.glb`, `opens=1`; материал `OWN_TEST_BARREL_WOOD.TGA → materials/test/barrel_wood.dds`, `opens=13` (целая бочка и 12 частей).
+It's on his barrel `NW_HARBOUR_BARREL_01.MRM → meshes/test/nw_harbour_barrel_01.glb`, `opens=1`;  `OWN_TEST_BARREL_WOOD.TGA → materials/test/barrel_wood.dds`, `opens=13` (whole barrel and 12 parts).
 
-**Общая текстура мира.** Другие визуалы NEWWORLD тоже используют `NW_CITY_BARREL_01.TGA`. Чтобы полная перепись игры имела ноль открытий этой текстуры, только в тестовом `materials.json` это имя дополнительно направлено на нашу процедурную `test/barrel_wood.dds`; перепись показывает 15 обращений к этой подмене. Собственный GLB и все его части используют отдельное имя `OWN_TEST_BARREL_WOOD.TGA`, что проверено в файле и тестах движка. В контрольной игре `OPENGOTHIC_CONTENT=` отключает оба индекса, поэтому оригинал получает свой материал. Генератор и рабочий контент не изменены.
+**Overall texture of the world.** Other NEWWORLD visuals are also used `NW_CITY_BARREL_01.TGA`. To ensure that the full game census has zero openings of this texture, only in the `materials.json` test this name is additionally directed to our procedural game `test/barrel_wood.dds`; census shows 15 references to this substitution. Own GLB and all its parts use a separate name `OWN_TEST_BARREL_WOOD.TGA`, which is verified in the file and engine tests. In the control game, `OPENGOTHIC_CONTENT=` disables both indexes, so the original gets its material. Generator and Work Content Unchanged.
 
-Подготовительный прогон `20261020T122946Z-46709` уже разбил нашу бочку двумя ударами на 12 частей, exit 0. Он выявил одно открытие общей текстуры другими визуалами и отсутствие последнего PNG: асинхронный `shot` не успевал до конца сценария. Добавлены ожидания по 100 мс после снимков и указанная запись тестового материала; обе финальные пары сняты новым сценарием. Отказов самой механики разрушения не было.
+The `20261020T122946Z-46709` prep run has already smashed our barrel with two strikes on 12 parts, exit 0. He identified one discovery of the overall texture by other visuals and the absence of the last PNG: asynchronous `shot` did not have time to finish the script. Expectations for 100 ms after the images and the specified recording of the test material are added; both final couples are filmed with a new script. There were no failures of the destruction mechanics itself.
 
-## Проверки кода
+## Code checks
 
-- Предписанный `bash /private/tmp/claude-501/-Volumes-DevSSD-Dev-projects-gothic--claude-worktrees-competent-mahavira-60dad2/318ee011-1b1c-4418-b85a-222b6f236b6c/scratchpad/own-meshes/check.sh`: **exit 0 с первой попытки**. Unittest генератора 11/11; Ryzen через `gq quick`: `gothic-mesh-gltf-test` **3319 проверок**, `gothic-material-texture-test` **133**, оба exit 0.
-- Тест движка проверяет v2 с верной идентичностью, неверные CRC32 и размер, отсутствие sidecar, отказ от v1 для подмены, оригинальный v1 без индекса, битый/отсутствующий/неподдерживаемый GLB с запасным MRM и прежним кэшем. Изменение GLB на диске после загрузки не меняет сохранённую идентичность прочитанных байтов. Материалы частей и одно сообщение на визуал также проверены.
-- `uv run --quiet --no-project --with numpy==2.3.5 --with scipy==1.16.3 python -m unittest discover -s scripts/fracture -p 'test_*.py' -v`: **3/3**, exit 0. Проверяются строка `source`, сериализованная геометрия, отказ от чужого GLB (включая тот же размер с другим CRC), v1 и изоляция `content` от установки Gothic/оригинального кэша.
-- `git diff --check` и `bash -n scripts/fracture.sh scripts/bench.sh`: exit 0. Полная регрессия не запускалась по заданному объёму работ.
+- Prescribed `bash /private/tmp/claude-501/-Volumes-DevSSD-Dev-projects-gothic--claude-worktrees-competent-mahavira-60dad2/318ee011-1b1c-4418-b85a-222b6f236b6c/scratchpad/own-meshes/check.sh`: **exit 0 first-time**. Unittest generator 11/11; Ryzen via `gq quick`: `gothic-mesh-gltf-test` **3319 check-up**, `gothic-material-texture-test` **133**, both exit 0.
+- The engine test checks v2 with the correct identity, incorrect CRC32 and size, lack of sidecar, abandoning v1 for substitution original v1 without index, broken/missing/unsupported GLB with spare MRM and previous cache. Changing GLB on the disk after download does not change the saved identity of the bytes read. Parts and one message per visual are also checked.
+- `uv run --quiet --no-project --with numpy==2.3.5 --with scipy==1.16.3 python -m unittest discover -s scripts/fracture -p 'test_*.py' -v`: **3/3**, exit 0.  `source` string, serialized geometry, rejection of foreign GLB (including same size as other CRC), v1 and `content` isolation from Gothic/original cache installation.
+- `git diff --check` and `bash -n scripts/fracture.sh scripts/bench.sh`: exit 0. Complete regression was not started on a given scope of work.
 
-## Повторение
+## Repeat
 
-Резку и сборку выполнять на Ryzen через `scripts/gq`; абсолютный каталог контента должен быть создан генератором до запуска:
+Cut and assemble on Ryzen through `scripts/gq`; the absolute content directory must be created by the generator before the launch:
 
 ```sh
 scripts/fracture.sh content /absolute/test-content
 scripts/fracture.sh content /absolute/test-content --verify
 ```
 
-После копирования тестового контента с осколками в этот worktree добавить описанную запись общего материала и запустить из корня:
+After copying the test content with fragments in this worktree add the described record of the general material and run from the root:
 
 ```sh
 TASK_ROOT="$PWD/.bench/own-meshes-fracture"

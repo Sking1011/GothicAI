@@ -1,20 +1,20 @@
 ---
 name: gothic-pr-review
-description: Ревью PR в GothicAI, проверка Code Review после открытия и пуша, разбор замечаний и мерж при доставке в main.
+description: Review GothicAI pull requests, check Code Review after opening a PR or pushing changes, resolve findings and merge when the task includes delivery to main.
 ---
 
-# Ревью PR в GothicAI
+# Reviewing GothicAI pull requests
 
-**Только посмотреть PR.** Прочитай весь дифф, результаты проверок и обсуждения. Сверь замечания с кодом текущего SHA. Верни находки в чат и закончи без изменений в GitHub, даже для своего PR.
+**Review only.** Read the full diff, check results and discussions. Verify findings against the current SHA. Report them in chat and make no changes on GitHub, even for your own PR.
 
-**Работа с веткой.** Проверь базу, автора и состояние PR. Если поручено только обновить ветку, оставь PR открытым. Для черновика или просьбы подождать дождись решения пользователя. Команды выполняй из рабочей копии GothicAI.
+**Branch work.** Check the base, author and PR status. If asked only to update the branch, leave the PR open. For a draft or a request to wait, await the user's decision. Run commands from the GothicAI checkout.
 
-1. При открытии PR и после пуша запусти `python3 scripts/wait_codex_review.py <номер-PR>`. Пока идёт ревью, можно посмотреть CI и прочитать весь `gh pr diff <номер-PR>`. Скрипт опрашивает GitHub раз в минуту до 10 минут. При успехе в stdout будет полный SHA, в stderr — результат и ссылка. Замечания требуют разбора даже при успешном выходе скрипта.
-2. Сверь дифф с задачей, документацией и картой. Ищи явные ошибки, утечки, случайные файлы, тяжёлые артефакты, незавершённые изменения и долг без issue. Среди признаков лишней сложности — код вне своего слоя, пробные ветки в рабочем пути, копия формулы и изменение формата без смены версии. Для блокирующего замечания назови конкретный вред и замену. В больших диффах при ревью через Teamster для этого есть угол `design`. Стиль и имена сами по себе мерж не задерживают.
-3. Сверь замечания и открытые обсуждения с текущим кодом. Исправь обоснованные замечания в той же ветке, на остальные ответь со ссылкой на код или проверку. После пуша проверь новый дифф, дождись CI и ревью нового SHA. Если скрипт подтвердил исчерпание квоты Code Review, приложи его ссылку к своему ревью и продолжи обычные проверки. Таймаут, ошибка API или неподтверждённая причина оставляют PR открытым. При спорной находке или нарушении совместимости протокола, сохранений либо действующего сервиса на `dev-ubuntu` спроси пользователя.
+1. After opening a PR and after each push, run `python3 scripts/wait_codex_review.py <PR-number>`. While waiting, inspect CI and read the full `gh pr diff <PR-number>`. The script polls GitHub once a minute for up to 10 minutes. On success, stdout contains the full SHA and stderr contains the result and link. Assess findings even if the script exits successfully.
+2. Compare the diff with the task, documentation and project map. Look for concrete errors, leaks, stray files, large artifacts, incomplete changes and debt without an issue. Watch for code in the wrong layer, experimental branches in production paths, duplicated formulas and format changes without a version bump. For each blocker, describe the harm and a remedy. For large diffs reviewed through Teamster, use the `design` perspective for this. Style and naming alone do not block a merge.
+3. Check findings and open discussions against the current code. Fix valid findings on the same branch. For the rest, reply with a link to the relevant code or check. After pushing, review the new diff and wait for CI and review on the new SHA. If the script confirms that the Code Review quota is exhausted, include its link in your own review and continue normal checks. Leave the PR open on timeout, API error or an unconfirmed cause. Ask the user about disputed findings or compatibility breaks affecting the protocol, saves or a live service on `dev-ubuntu`.
 
-## Доставка в `main`
+## Delivery to `main`
 
-Мержи свой PR или PR исполнителя по твоему поручению, когда задача включает доставку. Для чужого PR нужно явное поручение. После собственного ревью и проверок по задаче убедись, что итоговый `tests` зелёный на том же SHA и конфликтов нет. Оставь в PR одну строку о том, что посмотрел и поправил. Выполни `gh pr merge <номер-PR> --merge --match-head-commit <SHA-из-скрипта>`. Если GitHub отклонил мерж из-за нового коммита, повтори проверку для нового SHA.
+When the task includes delivery, merge your own PR or the PR of someone you assigned to the task. Other people's PRs require explicit instructions. After your review and task-specific checks, confirm that the final `tests` check passed on the same SHA and there are no conflicts. Leave one line in the PR about what you reviewed and fixed. Run `gh pr merge <PR-number> --merge --match-head-commit <SHA-from-script>`. If GitHub rejects the merge because of a new commit, repeat verification for the new SHA.
 
-[Скрипт ожидания](../../../scripts/wait_codex_review.py) · [Проверки в CI](../../../docs/map/tests.md) · [Учёт техдолга](../../../docs/tech-debt.md)
+[Review polling script](../../../scripts/wait_codex_review.py) · [CI checks](../../../docs/map/tests.md) · [Technical debt tracking](../../../docs/tech-debt.md)

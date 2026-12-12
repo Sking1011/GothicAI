@@ -1,97 +1,97 @@
-# Шаг 1: итог — сцена лучей без цены на CPU (9.11.2026)
+#  1 step: the result is a scene of rays without a price CPU (9.11.2026)
 
-Шаг 1 [пересмотра трассировки](README.md#шаги). Код — две задачи из [проекта 1б](step-1b.md):
-- 1б-1 (#1037): TLAS с постоянной памятью и сборкой внутри кадра;
-- 1б-2 (#1043): постоянные слоты объектов, ландшафт один раз, вёдра по хэшу, патчи в кадре.
+Step 1 [tracing](README.md#steps). Code - two tasks from [draft 1b](step-1b.md):
+- 1b-1 (#1037): TLAS with permanent memory and assembly inside the frame;
+- 1b-2 (#1043): permanent object slots, landscape once, hash buckets, patches in frame.
 
-1а — разбор того, что пересобирало сцену в интерьере каждый кадр, он в [шаге 0](step-0.md#пересборка-сцены). Здесь — серия на `main` после обеих задач против [шага 0](step-0.md).
+1a - analysis of what reassembled the scene in the interior of each frame, he [step 0](step-0.md#reassembly-of-the-scene). Here is the `main` series after both tasks against [step 0](step-0.md).
 
-## Коротко
+## Summary
 
-- **Цены трассировки на CPU больше нет.**
-  - В интерьере `-rt 1` дороже `-rt 0` на 0,13 мс CPU, было +12,6 мс. `rt_scene` — 0,027 мс, было 11,3 мс.
-  - На улице сцена в кадре не меняется: `rt_scene` 0,001 мс, ни одной сборки TLAS.
-- **Вся работа лучей идёт внутри кадра.** Командных буферов столько же, сколько без трассировки. Сумма помеченных проходов совпадает с GPU кадра до 0,01 мс.
-- **Осталась цена на GPU, +0,65…1,4 мс в 1440p.**
-  - Почти вся она — GI-пробы (0,52–1,2 мс) и их выборка в `AmbientLight` (+0,2 мс).
-  - Сборка TLAS в интерьере идёт в 43 % кадров и стоит 0,27 мс на 20,7 тыс. экземпляров.
-  - Кадр 3080 с трассировкой — 3,1–4,2 мс GPU из 16,6 мс.
-- **Приёмка шага выполнена.** Исключение — p99 места «бой». Там оно не сравнимо: в обоих вариантах кадры рвёт логика NPC в драке, сцена лучей в этих кадрах стоит ≤0,01 мс.
-- **Что даёт `-rt 1` картинке сейчас:** только старые GI-пробы из апстрима (`-gi 1`, в коде помечены `legacy`). Тени ламп остались на VSM ([шаг 0](step-0.md)). Вид этих проб пользователь не принимал. Свой GI — шаг 2.
+- **The CPU Tracing Prices Are No Longer.**
+  - In the interior `-rt 1` is more expensive than `-rt 0` on 0,13 ms CPU, was +12,6 ms. `rt_scene` — 0,027 ms. was 11,3 ms.
+  - Outside, the scene in the frame does not change: `rt_scene` 0,001 ms, no builds TLAS.
+- **All the work of the rays goes inside the frame.** There are as many team buffers as there are no tracing. The sum of the marked passes coincides with the GPU of the frame to 0,01 ms.
+- **The price of GPU, +0,65…1,4 ms in 1440p.**
+  - Almost all of it is GI samples (0,52–1,2 ms) and their sample in `AmbientLight` (+0,2 ms).
+  - Build TLAS in the interior goes in 43 % frames and costs 0,27 ms on 20,7 thousand copies.
+  -  3080 traced frame - 3,1–4,2 ms GPU from 16,6 ms.
+- **Step acceptance completed.** Exception - p99 of the fight "seat". There it is not comparable: in both versions, the frames are ripped by the logic of NPC in a fight, the scene of the rays in these frames is ≤0,01 ms.
+- **What gives `-rt 1` a picture right now:** only old GI samples from the upstream (`-gi 1`, code marked `legacy`). The lamp shadows are left on VSM ([step 0](step-0.md)). The type of samples the user did not accept. Your GI is a step 2.
 
-## Как мерили
+## Measurement method
 
-- Ryzen, RTX 3080, Vulkan, сборка `perf.sh` с профайлером, `main` `9b983390f`.
-- Окно 2560×1440, `OPENGOTHIC_GPU_PASSES=1`, пять мест стенда по 4 ракурса.
-- Варианты шли через один: `-rt 0`, `-rt 1`, `-rt 0`, `-rt 1`. Так дрейф машины ложится на оба. В таблице два числа через «/» — первый и второй круг.
+- Ryzen, RTX 3080, Vulkan,  `perf.sh` build with profiler, `main` `9b983390f`.
+-  2560×1440, `OPENGOTHIC_GPU_PASSES=1`, five test bench seats in 4 perspective.
+- The options went through one: `-rt 0`, `-rt 1`, `-rt 0`, `-rt 1`. So the drift of the machine falls on both. In the table, two numbers through "/" - the first and second circle.
 
-Отчёты на хранилище, `/mnt/shared/gothic-ai/perf-stand/runs/`:
-- `perf-20261108T234958Z-72286` — `-rt 0`, круг 1;
-- `perf-20261108T235622Z-77151` — `-rt 1`, круг 1;
-- `perf-20261109T000123Z-87240` — `-rt 0`, круг 2;
-- `perf-20261109T000803Z-95638` — `-rt 1`, круг 2.
+Storage records, `/mnt/shared/gothic-ai/perf-stand/runs/`:
+- `perf-20261108T234958Z-72286` — `-rt 0`, circle 1;
+- `perf-20261108T235622Z-77151` — `-rt 1`, circle 1;
+- `perf-20261109T000123Z-87240` — `-rt 0`, circle 2;
+- `perf-20261109T000803Z-95638` — `-rt 1`, circle 2.
 
-## Кадр
+## Frame
 
-| Место | Кадр `-rt 0`, мс | Кадр `-rt 1`, мс | p99 `-rt 0` | p99 `-rt 1` | GPU `-rt 0` | GPU `-rt 1` | GPU `-rt 1` в шаге 0 | `rt_scene`, мс: шаг 0 → шаг 1 |
+| Place | Frame `-rt 0`, ms | Frame `-rt 1`, ms | p99 `-rt 0` | p99 `-rt 1` | GPU `-rt 0` | GPU `-rt 1` | GPU `-rt 1` step-by-step 0 | `rt_scene`, MS: step 0 → step 1 |
 |---|---|---|---|---|---|---|---:|---|
-| рынок | 7,87 / 7,76 | 7,74 / 7,78 | 10,31 / 9,75 | 10,09 / 9,65 | 2,64 / 2,62 | 3,63 / 3,64 | 3,90 | 0,00 → 0,001 |
-| гавань | 7,49 / 7,68 | 7,62 / 7,66 | 9,89 / 9,88 | 9,86 / 9,67 | 2,37 / 2,42 | 3,06 / 3,05 | 3,24 | 0,00 → 0,001 |
-| лес | 7,35 / 7,48 | 7,43 / 7,60 | 9,27 / 9,22 | 9,00 / 9,80 | 2,50 / 2,49 | 3,75 / 3,75 | 3,94 | 0,00 → 0,001 |
-| интерьер | 7,39 / 7,50 | **7,52 / 7,63** | 9,35 / 9,41 | 9,59 / 9,45 | 3,15 / 3,16 | **4,15 / 4,15** | 7,32 | **11,32 → 0,027** |
-| бой | 7,63 / 7,99 | 8,12 / 7,98 | 9,55 / 11,05 | 17,88 / 12,33 | 2,46 / 2,47 | 3,85 / 3,85 | 4,04 | 0,00 → 0,001 |
+| market | 7,87 / 7,76 | 7,74 / 7,78 | 10,31 / 9,75 | 10,09 / 9,65 | 2,64 / 2,62 | 3,63 / 3,64 | 3,90 | 0,00 → 0,001 |
+| harbor | 7,49 / 7,68 | 7,62 / 7,66 | 9,89 / 9,88 | 9,86 / 9,67 | 2,37 / 2,42 | 3,06 / 3,05 | 3,24 | 0,00 → 0,001 |
+| forest | 7,35 / 7,48 | 7,43 / 7,60 | 9,27 / 9,22 | 9,00 / 9,80 | 2,50 / 2,49 | 3,75 / 3,75 | 3,94 | 0,00 → 0,001 |
+| interior | 7,39 / 7,50 | **7,52 / 7,63** | 9,35 / 9,41 | 9,59 / 9,45 | 3,15 / 3,16 | **4,15 / 4,15** | 7,32 | **11,32 → 0,027** |
+| fight | 7,63 / 7,99 | 8,12 / 7,98 | 9,55 / 11,05 | 17,88 / 12,33 | 2,46 / 2,47 | 3,85 / 3,85 | 4,04 | 0,00 → 0,001 |
 
-В шаге 0 интерьер с `-rt 1` шёл 20,06 мс, теперь 7,52–7,63 мс. Кадр по-прежнему упирается в CPU, GPU нигде его не догоняет.
+In step 0 interior with `-rt 1` went 20,06 ms, now 7,52–7,63 ms. The frame still rests on CPU, GPU nowhere catches up with it.
 
-## Проходы, мс GPU (`-rt 1`, второй круг)
+## Passages, MS GPU (`-rt 1`, second round)
 
-| Проход | рынок | гавань | лес | интерьер | бой |
+| Passage | market | harbor | forest | interior | fight |
 |---|---:|---:|---:|---:|---:|
-| GI всего (Alloc, Trace, HashMap, Lighting) | 0,72 | 0,67 | 0,86 | 0,52 | 1,20 |
+| GI everything (Alloc, Trace, HashMap, Lighting) | 0,72 | 0,67 | 0,86 | 0,52 | 1,20 |
 | `AmbientLight` (`-rt 0` → `-rt 1`) | 0,06 → 0,26 | 0,07 → 0,25 | 0,06 → 0,26 | 0,05 → 0,29 | 0,08 → 0,29 |
-| `RT-TLAS` | — | — | — | 0,27 (в 43 % кадров) | — |
-| сумма проходов против GPU кадра | 0,01 | 0,01 | 0,01 | 0,01 | 0,01 |
-| командных буферов на кадр (`-rt 0` → `-rt 1`) | 1 → 1 | 1 → 1 | 1 → 1 | 2 → 2 | 1 → 1 |
+| `RT-TLAS` | — | — | — | 0,27 (43 % of staff) | — |
+| pass-through rate against GPU frame | 0,01 | 0,01 | 0,01 | 0,01 | 0,01 |
+| corps-buffer (`-rt 0` → `-rt 1`) | 1 → 1 | 1 → 1 | 1 → 1 | 2 → 2 | 1 → 1 |
 
-В шаге 0 сумма проходов в интерьере отставала от GPU кадра на ≈2,9 мс. Это были лишние командные буферы, 5,9 на кадр.
+In step 0 the sum of passes in the interior lagged behind the GPU frame at ≈2,9 ms. It was an extra team buffer, 5,9 per frame.
 
-## Приёмка ([step-1b.md](step-1b.md#приёмка))
+## Acceptance ([step-1b.md](step-1b.md#acceptance))
 
-| Условие | Итог |
+| Conditions | Outcome |
 |---|---|
-| Интерьер: `rt_scene` ≤ 0,1 мс | 0,027 / 0,028 мс |
-| Интерьер: кадр CPU не дороже `-rt 0` больше чем на 0,3 мс | +0,13 / +0,13 мс (в 1080p — +0,05 мс) |
-| Интерьер: командных буферов столько же, сколько с `-rt 0` | 2,0 и 2,0 |
-| Интерьер: сумма проходов сходится с GPU кадра в пределах ±0,3 мс | 0,01 мс |
-| `RT-TLAS` ≤ 0,3 мс на ~21 тыс. экземпляров | 0,27 мс на 20,7 тыс. (p95 0,30 в 1080p) |
-| Улица: p99 с `-rt 1` хуже `-rt 0` не больше чем на 1 мс | рынок, гавань и лес — не хуже. Худший случай: лес во втором круге, +0,58 мс. Интерьер — +0,24 / +0,04. Бой — см. ниже |
-| Строк `render: rt scene` не больше, чем пересборок дескрипторов из-за новых вёдер | в каждом месте 1 `landscape` и 18–24 `bucket`, все при загрузке, до ракурсов замера |
-| Кадр `interior` места `shot` совпадает с эталоном `main` | 0,036 % пикселей, средняя 0,046, с `ENGINE.zMaxFps=77` ([почему](step-1b.md#1б-2-сделано)) |
-| Mac: в `rt_scene` нет ожиданий CPU | `rt_scene` 142,6 → 0,38 мс, `upload_wait` в нём нет |
+| Interior: `rt_scene` ≤ 0,1 ms | 0,027 / 0,028 ms |
+| Interior: CPU frame is no more expensive than `-rt 0` more than on 0,3 ms | +0,13 / +0,13 (ms 1080p — +0,05 ms) |
+| Interior: there are as many team buffers as there are with `-rt 0` | 2,0 and 2,0 |
+| Interior: the sum of passes converges with the GPU of the frame within ±0,3 ms | 0,01 ms |
+| `RT-TLAS` ≤ 0,3 ms on ~21 thousand copies | 0,27 ms per 20,7 thousand (p95 0,30 in 1080p) |
+| Street: p99 s `-rt 1` worse than `-rt 0` no more than 1 ms | the market, the harbor and the forest are no worse. Worst case: Forest in the second circle, +0,58 ms. Interior — +0,24 / +0,04. Fight - see below |
+|  `render: rt scene` string is no bigger than reassembly of descriptors due to new buckets | in each location 1 `landscape` and 18–24 `bucket`, all when booted, to the measurement angles |
+|  `interior` of `shot` coincides with the reference `main` | 0,036 % pixels, average 0,046, with `ENGINE.zMaxFps=77` ([why](step-1b.md#1b-2-done)) |
+| Mac:  `rt_scene` has no expectations CPU | `rt_scene` 142,6 → 0,38 ms, it's not `upload_wait`  |
 
-**Бой.** Длинные кадры (25–80 мс) в этом месте рвёт логика NPC в драке: `world_logic` → `npc_full_tick`.
-- Их число от варианта не зависит: в первом круге `-rt 0` — 0, во втором — 30, с `-rt 1` — 39 и 36.
-- `rt_scene` в этих кадрах ≤0,01 мс, сборок TLAS в бою нет.
-- Поэтому p99 места «бой» — шум драки, а не цена лучей. Средний кадр: +0,49 мс в первом круге, −0,01 мс во втором.
-- Сами рывки — отдельная задача логики NPC, к трассировке не относятся.
+**Fight.** Long shots (25–80 ms) in this place are ripped by the logic of NPC in a fight: `world_logic` → `npc_full_tick`.
+- The number of them does not depend on the option: in the first round `-rt 0` — 0And in the second one 30s `-rt 1` — 39 and 36.
+- `rt_scene` in these frames ≤0,01 ms, there are no TLAS assemblies in combat.
+- Therefore, the p99 of the place "battle" is the noise of the fight, not the price of the rays. Average frame: +0,49 ms in the first round, −0,01 ms in the second.
+- The jerks themselves are a separate problem of NPC logic, tracing does not apply to the tracing.
 
-## Чего шаг 1 не сделал
+## What the 1 move didn't do
 
-- **Предметы, NPC и ткань в сцену лучей не входят**, как и раньше. Подвижные vob (стол, свеча) входят: они рисуются как `Static`. Слоты делают добавление дешёвым, изменение стоит работы по одному объекту. Люди в сцене лучей — шаг 4 плана.
-- **С `-rt 1` ландшафт не подгружается по кускам:** `World::streamLandscape` выключен, мир держит весь ландшафт. Ландшафт склеен в две BLAS, и смена любого его куска пересобирает обе. Для подгрузки нужны BLAS на кусок. Это отдельный шаг, без него включение `-rt 1` по умолчанию теряет подгрузку ландшафта.
-- **Ходьбу по миру стенд не мерит.** Ракурсы неподвижны. При подгрузке vob новое ведро пересоздаёт массивы дескрипторов, это 0,2–2 мс CPU один раз на ведро. На Mac это синхронная загрузка, но там трассировки в кадре нет.
-- **DX12** трассировки в кадре не умеет (`rayQuery=false` с 1б-1).
+- **Objects, NPC and fabric are not included in the ray scene**, as before. Moving vob (table, candle) enter: they are drawn as `Static`. Slots make the addition cheap, the change is worth the work on one object. People in the Ray Scene - a step of the 4 plan.
+- **With `-rt 1`, the landscape is not loaded in pieces:** `World::streamLandscape` off, the world holds the entire landscape. The landscape is glued in two BLASAnd changing any piece of it reassembles both. To load, you need BLAS per piece. This is a separate step, without it, the inclusion of `-rt 1` by default loses the loading of the landscape.
+- **Walking around the world is not a test bench.** The angles are fixed. When you load vob, the new bucket recreates the arrays of descriptors, which is 0,2–2 ms CPU once per bucket. On Mac, it's synchronous loading, but there's no trace in the frame.
+- **DX12** the tracing in the frame is not able (`rayQuery=false` with 1b-1).
 
-## Что дальше
+## Next steps
 
-- **Решение пользователя.** Снимать ли запрет 2026-10-28 для пресета ПК (Vulkan, 3080 и выше), раз цены на CPU больше нет. Mac остаётся без трассировки в кадре.
-  - Если включить сейчас, в кадр придут только старые GI-пробы апстрима, их вид не принимали.
-  - Предложение: разрешить трассировку как направление для ПК, а умолчание `-rt 1` переключить, когда пользователь примет по клипам GI шага 2.
-- **Шаг 2 — GI.** Начинается с исследования:
-  - пробы с бюджетом лучей;
-  - выбор между `-gi 1`, `-gi 2` и своей хэш-сеткой;
-  - утечки через тонкие стены;
-  - запекание тем же кодом для Mac.
+- **User decision.** Whether to lift the ban on 2026-10-28 for PC preset (Vulkan, 3080 and above) since the price of CPU is no longer available. Mac remains untraceable in the frame.
+  - If you turn on now, only old GI samples of the apstrim will come to the frame, their appearance was not accepted.
+  - Suggestion: Allow tracing as a direction for PC, and `-rt 1` silence switch when the user takes the GI step clips 2.
+- **Step 2 — GI.** Starts with research:
+  - ray-budget;
+  - choose between `-gi 1`, `-gi 2` and your hash network;
+  - leakage;
+  - baking code-for Mac.
 
-  Приёмка — клипы «без GI | GI», ≤1,5 мс GPU в 1440p. Сейчас пробы стоят 0,5–1,2 мс плюс ≈0,2 мс выборки.
-- **Подгрузка ландшафта с лучами** (BLAS на кусок) — до того, как `-rt 1` станет умолчанием.
+  Acceptance – clips "without GI | GI", ≤1,5 ms GPU in 1440p. Now the samples are 0,5–1,2 ms plus ≈0,2 ms of the sample.
+- **Landscape loading with rays** (BLAS) before `-rt 1` becomes silent.

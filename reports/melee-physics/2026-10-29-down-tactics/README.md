@@ -1,22 +1,22 @@
-# Native NPC у сбитого противника — 29.10.2026
+# Native NPC down-struck — 29.10.2026
 
-Приёмка **не пройдена**: после двух полных матриц native 2h всё ещё попадает сверху реже 60% и даёт один таймаут. Подбор остановлен по правилу двух неудачных проверок (`blocked`); ниже — измерения, без выводов о балансе.
+ **missed** acceptance: after two complete matrices, native 2h still hits the top less often than 60% and gives one timeout. Selection stopped under the rule of two unsuccessful inspections (`blocked`); below is a measurement, without conclusions about the balance.
 
-## Что изменено
+## What's changed
 
-- В `Npc::implAttack` native NPC с 1h/2h очищает всю оставшуюся очередь `FightAlgo` у сбитой цели; начатый замах доигрывается. Очистка отдельная: прежний `onClearTarget()` оставляет хвост очереди.
-- По лежащей цели NPC подходит, поворачивается и запускает обычный запрос `doAttack(Attack)`, который существующий `isMeleeDownStrike` переводит в `T_1HSFINISH` / `T_2HSFINISH`. Финальные пределы подхода: **165 см / 170 см**, по полной `fightDistanceTo`, с ограничением скриптовым `attackFinishDistance` (180 см на арене).
-- По встающей цели NPC подходит до прежней дистанции оружия, если нужно, затем ждёт в стойке лицом к ней. После подъёма возвращается обычный `FightAlgo`.
-- `[GAME] melee_down_tactics=1` по умолчанию; `toggle melee_down_tactics` в Marvin; `MELEE_DOWN_TACTICS=0|1` в стендах. Новая ветка требует также `melee_posture` и `melee_physics_hits`; OFF сохраняет прежний исполнитель. Герой, `bodyOverride`/P30, маски действий, анимации, магнит и числа механики не изменены.
-- Отчёт аддитивно получил `swings_by_target_posture.lying/rising`, `overhead_swings` и образцы дистанций. Прежние поля сохранены.
+-  `Npc::implAttack` native NPC with 1h/2h clears the rest of `FightAlgo` queue at the downed target; smack-off. Cleaning separate: the former `onClearTarget()` leaves the tail of the queue.
+- On the underlying target NPC approaches, turns and launches a regular request `doAttack(Attack)`which is existing `isMeleeDownStrike` translating `T_1HSFINISH` / `T_2HSFINISH`. Final limits of approach: **165 cm/ 170 cm**, full `fightDistanceTo`, limited to script `attackFinishDistance` (180 cm in the arena).
+- On the rising target, NPC approaches the previous range of the weapon, if necessary, then waits in the rack facing it. After the climb, the usual returns `FightAlgo`.
+- `[GAME] melee_down_tactics=1` default; `toggle melee_down_tactics` in Marvin; `MELEE_DOWN_TACTICS=0|1` stand-up. The new branch also requires `melee_posture` and `melee_physics_hits`; OFF retains former performer. Hero `bodyOverride`/P30Action masks, animations, magnet and mechanics numbers are not changed.
+- Report additively received `swings_by_target_posture.lying/rising`, `overhead_swings` and distance samples. Former fields retained.
 
-## Почему NPC почти не выбирали удар сверху
+## Why NPC hardly chose a shot from above
 
-Повторно разобран `balance-main-5749adc`: среди замахов по лежащему **63 обычных 1h и 47 обычных 2h**; все они начались дальше 180 см по полной 3D-дистанции между записанными корнями (минимум 184,77 / 180,25 см). При измерении только по земле ближе 180 см оказываются 17 / 36 из них. `isInFinishRange` использует 3D `fightDistanceTo`, поэтому горизонтальная близость не означала доступность добивания. У всех этих обычных окон `combo_index=0`: данные не подтверждают продолжение комбо как причину отказа конверсии. Удары сверху в том прогоне: 5 / 6. В новых журналах `diagnostic.start_distance_cm` записывает непосредственно `fightDistanceTo` при создании окна.
+Re-disassembled `balance-main-5749adc`: among swings on the lying **63 routine 1h and 47 routine 2h**; all of them started beyond 180 cm in the full 3D distance between the recorded roots (minimum 184,77 / 180,25 cm). When measured only on the ground, 180 cm is closer to 17 / 36 of them. `isInFinishRange`  3D `fightDistanceTo` is used, so horizontal proximity does not mean that the finishing is available. All of these conventional `combo_index=0` windows: The data doesn’t support continued combos as a reason for conversion failure. Top-down punches in that run: 5 / 6.  `diagnostic.start_distance_cm` records `fightDistanceTo` directly in new journals when creating a window.
 
-## Воспроизведение и данные
+## Reproduction and data
 
-Каждая матрица: native 1h, native 2h, P30 1h; по **64 дуэли**, seed **100000–100063**, предел **60000 игровых мс**. Все сборки/прогоны Ryzen выполнены через `gq`; серии — `quiet`, результаты архивированы со сверкой. Порог нокдауна от навыка не менялся.
+Every matrix: native 1h, native 2h, P30 1h;  **64 duel**, seed **100000–100063**, limit **60000 playfulms**. All Ryzen builds/runs are completed through `gq`;  `quiet` series, results archived with reconciliation. The knockdown threshold from skill has not changed.
 
 ```bash
 scripts/melee-balance-remote.sh sync --run-name down-tactics-v1
@@ -30,21 +30,21 @@ scripts/melee-balance-remote.sh report \
   --series native-posture-on-1h,native-posture-on-2h,p30-posture-on-1h --run-name down-tactics-v1
 ```
 
-Данные: `/mnt/shared/gothic-ai/melee-balance/runs/skill-v1/`, `/mnt/shared/gothic-ai/melee-balance/runs/down-tactics-v1/`; первая матрица сохранена в `down-tactics-v1-150-130/`. В каждой — `report/balance.json`, `balance.md`, журналы эпизодов и происхождение runner. Первая матрица переименована после архивирования: её JSON содержит первоначальные пути с `down-tactics-v1`; снимки различаются коммитом и SHA runner ниже.
+Data: `/mnt/shared/gothic-ai/melee-balance/runs/skill-v1/`, `/mnt/shared/gothic-ai/melee-balance/runs/down-tactics-v1/`; the first matrix is stored in `down-tactics-v1-150-130/`. Each has `report/balance.json`, `balance.md`, episode logs and origins runner. The first matrix is renamed after archiving: its JSON contains the original paths from the `down-tactics-v1`; the images differ from the committ and SHA runner below.
 
-| Снимок | Коммит исходников | SHA-256 runner |
+| Photo | Source committee | SHA-256 runner |
 |---|---|---|
-| skill-v1 | `b2f38d0d9c4dbd9e11b498fa00bdfed20cb52ab4` + сохранённый `source.patch`, 9523 байта | `923806006d7388101132087af49209bd39e74202e2d144e4c16c31dd1f07639c` |
-| первая матрица, 150/130 см | `a215570b5964314e20c0695e9024715c18d89244`, patch 0 байт | `d2c9ed28ebc34d272d4cf5c7f2f935338a345fe706be909350d31a3fbe7d3d21` |
-| down-tactics-v1, 165/170 см | `d7d1c884f2113f9d1268ff3e47f4edc67e88778f`, patch 0 байт | `65643c9282f5e225b8aa48f0e388806120d7769bfd69223b6c8968ab3c839516` |
+| skill-v1 | `b2f38d0d9c4dbd9e11b498fa00bdfed20cb52ab4` + saved `source.patch`, 9523 byte | `923806006d7388101132087af49209bd39e74202e2d144e4c16c31dd1f07639c` |
+| first matrix, 150/130 cm | `a215570b5964314e20c0695e9024715c18d89244`, patch 0 byte | `d2c9ed28ebc34d272d4cf5c7f2f935338a345fe706be909350d31a3fbe7d3d21` |
+| down-tactics-v1, 165/170 cm | `d7d1c884f2113f9d1268ff3e47f4edc67e88778f`, patch 0 byte | `65643c9282f5e225b8aa48f0e388806120d7769bfd69223b6c8968ab3c839516` |
 
-Первый запуск до дуэлей завершился с `runner response schema/ID mismatch`: runner сообщил об отсутствии готовой базы `1190c9f…`, в кэше была только `12c437ef…`. **0 дуэлей**, код launcher 1; это подготовка стенда, не проверка боя. Сохранён в `down-tactics-v1-startup-failed/`. `content-convert resolve-base` через `gq 8f3af42f8358` прошёл, код 0: импорт 89,133 с, публикация на NAS 139,641 с. После подготовки та же сборка выполнила матрицу без изменения кода.
+The first launch before the duels ended with `runner response schema/ID mismatch`: runner reported the absence of a ready-made base `1190c9f…`, in the cache was only `12c437ef…`. **0 duel**, code launcher 1; this is a test bench preparation, not a battle check. Save in `down-tactics-v1-startup-failed/`. `content-convert resolve-base`  `gq 8f3af42f8358` passed, code 0: import 89,133 s, publication on NAS 139,641 s After preparation, the same assembly executed the matrix without changing the code.
 
-## skill-v1 против down-tactics-v1
+## skill-v1 against down-tactics-v1
 
-Попадания здесь — прежняя доля попаданий с уроном от всех замахов обоих бойцов. Время нокдауна включает подъём, как прежнее `down_time_fraction`; доли приведены отдельно для primary / opponent. В серии P30 primary управляет P30, opponent — native.
+The hits here are the previous share of hits with damage from all the strokes of both fighters. Knockdown time involves lifting like before `down_time_fraction`; the shares are shown separately for primary / opponent.  P30 primary series is controlled by P30, opponent — native.
 
-| Серия | Снимок | Победы / поражения / таймауты | Нокдауны/дуэль | Длительность, среднее / медиана, с | Попадания | Первый упавший проиграл | Время нокдауна, primary / opponent |
+| Series | Photo | Wins/Losses/Timeouts | Knockdowns/duel | Duration, average/median, with | Hitting | The first feller lost | Knockdown time, primary / opponent |
 |---|---|---:|---:|---:|---:|---:|---:|
 | native 1h | skill-v1 | 34 / 30 / 0 | 0.656 | 21.54 / 19.57 | 56.1% | 74.3% | 11.1% / 6.3% |
 | native 1h | down-tactics-v1 | 35 / 29 / 0 | 0.672 | 23.53 / 22.08 | 60.4% | 71.4% | 11.9% / 5.8% |
@@ -53,11 +53,11 @@ scripts/melee-balance-remote.sh report \
 | P30 1h | skill-v1 | 63 / 1 / 0 | 1.062 | 20.49 / 20.00 | 49.4% | 100.0% | 0.3% / 29.6% |
 | P30 1h | down-tactics-v1 | 64 / 0 / 0 | 1.062 | 20.54 / 20.00 | 49.5% | 98.4% | 0.4% / 29.5% |
 
-## Замахи по состоянию цели
+## Smacking on target
 
-Окна уникальны по бойцу, swing, времени и combo index. Состояние берётся на `game_time_ms`: `[knockdown, getup_start)` — лежит; `[getup_start, recover/cancel)` — встаёт. Попадание в новых полях — физический `result=hit` по целевому противнику. Старые счётчики ударов сверху по animation hooks оставлены без изменений.
+The windows are unique in fighter, swing, time and combo index. The state is taken on `game_time_ms`: `[knockdown, getup_start)` - lies; `[getup_start, recover/cancel)` — rise. New field hits – physical `result=hit` by target opponent. Old animation hooks strike counters left unchanged.
 
-| Native | Снимок | Лежит: начато / попало | Из них сверху: начато / попало | Встаёт: начато / попало |
+| Native | Photo | It's lying: started/hit | From above: started/hit | Getting up: started/hit |
 |---|---|---:|---:|---:|
 | 1h | skill-v1 | 40 / 5 | 3 / 2 | 104 / 29 |
 | 1h | 150/130 | 41 / 22 | 41 / 22 | 2 / 2 |
@@ -66,13 +66,13 @@ scripts/melee-balance-remote.sh report \
 | 2h | 150/130 | 33 / 11 | 33 / 11 | 2 / 2 |
 | 2h | 165/170 | 47 / 23 | 47 / 23 | 1 / 0 |
 
-В финале оба остаточных окна по встающему созданы точно на тике `getup_start`: 1h seed 100054, tick 31861; 2h seed 100006, tick 31694. По принятому полуинтервалу они учтены как rising, без исключения из приёмки.
+In the final, both residual windows on the rise are created exactly on the tick `getup_start`: 1h seed 100054, tick 31861; 2h seed 100006, tick 31694. At the accepted half-interval, they are counted as rising, without exception from the acceptance.
 
-## Удары сверху и дистанции начала
+## Top-and-start strikes
 
-Таблица включает все удары сверху, в том числе окна на границе подъёма. В `skill-v1` дистанция восстановлена из начальных корневых позиций (`root_positions`); в двух новых матрицах записана непосредственно `fightDistanceTo`. Показаны медиана / p10 / p90, см.
+The table includes all the impacts from above, including the windows on the boundary of the rise. In `skill-v1`, the distance is restored from the initial root positions (`root_positions`); in two new matrices, recorded directly `fightDistanceTo`. Shown median / p10 / p90, cm.
 
-| Native | Снимок / предел подхода | Начато / попало | Попадания | Дистанция начала, медиана / p10 / p90 |
+| Native | Snapshot/Limit of approach | Started/hit | Hitting | Starting distance, median / p10 / p90 |
 |---|---|---:|---:|---:|
 | 1h | skill-v1 | 3 / 2 | 66.7% | 171.9 / 149.2 / 175.3 |
 | 1h | 150/130 | 43 / 24 | 55.8% | 144.9 / 140.2 / 149.9 |
@@ -81,7 +81,7 @@ scripts/melee-balance-remote.sh report \
 | 2h | 150/130 | 35 / 13 | 37.1% | 124.6 / 102.1 / 128.2 |
 | 2h | 165/170 | 48 / 23 | 47.9% | 165.5 / 161.4 / 168.2 |
 
-| Native | Вариант | Дистанция начала, см | Начато / попало | Попадания |
+| Native | Variant | Starting distance, see | Started/hit | Hitting |
 |---|---|---:|---:|---:|
 | 1h | 150/130 | [120, 130) | 1 / 1 | 100.0% |
 | 1h | 150/130 | [130, 150) | 38 / 21 | 55.3% |
@@ -98,16 +98,16 @@ scripts/melee-balance-remote.sh report \
 | 2h | 165/170 | [160, 170) | 45 / 22 | 48.9% |
 | 2h | 165/170 | [170, 180) | 1 / 0 | 0.0% |
 
-У финальных 2h все 25 промахов сверху имеют завершённое активное окно. Медиана минимального зазора клинок–тело — 20,44 см; медиана вертикального смещения ближайших осей клинка над телом — 36,98 см, у 18/25 оно не меньше 30 см. Эти диагностические смещения не являются доказательством невозможности достичь 60% другим выбором дистанции: анимация и её окна в этой задаче не менялись.
+In the final 2h, all 25 misses on top have a completed active window. Median minimum gap of blades-body - 20,44 cm; median vertical displacement of the nearest axes of the blade above the body - 36,98 cm, in 18/25 it is not less than 30 cm. These diagnostic biases are not proof that 60% cannot be achieved by another distance choice: the animation and its windows in this task did not change.
 
-## Приёмка и проверки
+## Acceptance and verification
 
-- По встающему: **1/104 = 0,96%** от skill-v1 для 1h, **1/110 = 0,91%** для 2h; оба ниже предела 10%.
-- По лежащему: **42/42** и **47/47** — сверху, оба выше 70%.
-- Сверху: 1h **27/43 = 62,8%**, PASS; 2h **23/48 = 47,9%**, FAIL (при учёте только лежащих — 27/42 и 23/47).
-- Таймауты: **0 / 1 / 0** в финальных native 1h / native 2h / P30 1h. Native 2h: seed **100022**, 60 с, 1 нокдаун. В первой матрице также был 1 таймаут 2h: seed **100063**, 60 с, 2 нокдауна.
-- Обе матрицы полностью выполнены, по **192 дуэли** и exit 0 у launcher/report; статистическая приёмка 2h не пройдена дважды. Третьего подбора не было.
-- `~/.codex/checks/gothic/engine-targets.sh . gothic-physics-contract` — PASS, exit 0 на финальном коде; `gq 622c567241ad`. Контракт: семь решений для лежащей/встающей/стоящей цели и OFF, плюс очистка всех шести действий очереди.
-- `scripts/build-engine.sh` на Mac — PASS, exit 0 (через тот же helper). Ryzen `Gothic2Notr` + `gothic-body-runner` — PASS, exit 0, `gq f1e3456eb002`.
-- `python3 -m py_compile scripts/melee_balance_report.py scripts/body_sim_bench.py`, `bash -n scripts/bench.sh scripts/ryzen.sh scripts/melee-balance-remote.sh`, `git diff --check` — PASS. Синтетические 6 окон проверили границы состояний, дистанции, агрегацию и сохранение прежних полей отчёта.
-- Финальные серии `gq`: `aec5c535eb88`, `e69881729fcc`, `f64f40d83fe9`; отчёт `1f5523975458`. Полные pytest, e2e и платные модели не запускались.
+- On the rise **1/104 = 0,96%** from skill-v1 for 1h, **1/110 = 0,91%** for 2h; both below the limit 10%.
+-  **42/42** and **47/47** are on top, both higher 70%.
+- Upstairs: 1h **27/43 = 62,8%**, PASS; 2h **23/48 = 47,9%**, FAIL (and if you only take into account the lying ones 27/42 and 23/47).
+- Timeouts: **0 / 1 / 0** in finals native 1h / native 2h / P30 1h. Native 2h: seed **100022**, 60 s, 1 knockdown. The first matrix also had a 1 timeout of 2h: seed **100063**, 60 s, 2 knockdown.
+- Both matrices are fully executed, according to **192 duel** and exit 0  launcher/report;  2h statistical acceptance not passed twice. There was no third pick.
+- `~/.codex/checks/gothic/engine-targets.sh . gothic-physics-contract` — PASS, exit 0 final-code; `gq 622c567241ad`. Contract: seven solutions for the lying/rising/standing goal and OFF, plus clearing all six actions of the queue.
+- `scripts/build-engine.sh`  Mac — PASS, exit 0 (through the same language helper). Ryzen `Gothic2Notr` + `gothic-body-runner` — PASS, exit 0, `gq f1e3456eb002`.
+- `python3 -m py_compile scripts/melee_balance_report.py scripts/body_sim_bench.py`, `bash -n scripts/bench.sh scripts/ryzen.sh scripts/melee-balance-remote.sh`, `git diff --check` — PASS. Synthetic 6 windows tested state boundaries, distances, aggregation and preservation of previous reporting fields.
+- Final series `gq`: `aec5c535eb88`, `e69881729fcc`, `f64f40d83fe9`; report `1f5523975458`. Full pytest, e2e and paid models are not launched.

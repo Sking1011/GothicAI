@@ -1,106 +1,106 @@
-# Отражения окружения (гибрид SSR → RT и пробы GI)
+# Reflections of the environment (hybrid SSR → RT and samples GI)
 
-2026-11-30. Пункт 2 группы А («Заметно сразу») из [`docs/graphics-plan.md`](../../../docs/graphics-plan.md). Цель — дать честные отражения окружения воде (в том числе в помещениях, котлах и под пирсами) и своим PBR-материалам (металл, броня, стекло, мокрый камень), опираясь на уже работающую на RTX сцену лучей (`RtScene::tlas`), дерево ламп (`lightsTree.bvh`) и GI-пробы (`probesLighting`).
+2026-11-30.  2 of Group A ("Significantly Immediately") [`docs/graphics-plan.md`](../../../docs/graphics-plan.md). The goal is to give honest reflections of the surroundings to the water (including indoors, boilers and under piers) and its PBR materials metal, (metal, and water armor, glass, wet stone,)based on the already working RTX ray scene (`RtScene::tlas`), lamp tree (`lightsTree.bvh`) and GI samples (`probesLighting`).
 
-## 1. Как это выглядит и работает на деле — эталон с числами
+## 1. How it looks and works in practice - a standard with numbers
 
-- **Вода (`IOR = 1.333`, `F0 = 0.0204`):** при взгляде сверху отражает ≈2 %, на скользящих углах `70–85°` — `13–65 %`. На улице в воде читаются здания, скалы, пирсы, деревья и факелы без «обрыва» у края кадра; в пещере, таверне, котле или под пирсом вода отражает потолок, стены и огонь — **никогда не дневное небо**.
-- **Металл и броня (`metallic = 0.5–1.0`, `F0 = albedo`):** по замерам набора рынка ([`2026-10-21-rough-specular`](../../engine/2026-10-21-rough-specular/README.md)) клинки, щит и латунь имеют `metallic 0.78–0.84, roughness 0.55–0.57`, железо тележки и прилавка — `metallic 0.48–0.65, roughness 0.61–0.68`. У чистого металла диффузная составляющая `(1 − metallic)` близка к нулю: его внешний вид почти полностью формируется отражением окружения. Когда небо закрыто (`skyVisibility ≈ 0` в интерьере или под крышей), металл без локальных отражений проваливается в чёрный силуэт.
-- **Гладкие диэлектрики (мокрый камень, стекло, полированный камень, глаза — `F0 = 0.04`, `roughness = 0.05–0.50`):** `materialSpecularWeight(roughness, metallic)` в `material_brdf.glsl` сохраняет полный блик до `roughness = 0.5` и сводит его к `0` на `0.8` (шероховатое дерево, ткань и земля при `roughness ≥ 0.8` отражений не получают и не должны сереть).
-- **Целевой бюджет (RTX 3080, 2560×1440, 60 FPS = 16,6 мс):** сейчас GPU с VSM + GI + TAA + AgX занят `3,1–4,1 мс` ([замер](../../render-features/2026-11-08-rt-revisit/step-default.md#цена-на-3080)). Бюджет отражений — **≤ 0,8 мс** для воды (шаг 1) и **≤ 2,0–2,5 мс суммарно** с PBR-поверхностями (шаг 2), чтобы общий GPU оставался в пределах `≤ 6,5 мс`.
+- **Water (`IOR = 1.333`, `F0 = 0.0204`):** when viewed from above, reflects ≈2 %, at sliding angles `70–85°` — `13–65 %`. On the street in the water read buildings, rocks, piers, trees and torches without a "cliff" at the edge of the frame; in a cave, tavern, boiler or under a pier, water reflects the ceiling, walls and fire — **day-sky**.
+- **Metal and armor (`metallic = 0.5–1.0`, `F0 = albedo`):** according to the measurements of the market set ([`2026-10-21-rough-specular`](../../engine/2026-10-21-rough-specular/README.md)), blades, shield and brass have `metallic 0.78–0.84, roughness 0.55–0.57`, iron trolleys and counter — `metallic 0.48–0.65, roughness 0.61–0.68`. In pure metal, the diffuse component of `(1 − metallic)` is close to zero: its appearance is almost completely formed by the reflection of the surroundings. When the sky is closed (`skyVisibility ≈ 0` in the interior or under the roof), metal without local reflections falls into the black silhouette.
+- **Smooth dielectrics (wet stone, glass, polished stone, eyes — `F0 = 0.04`, `roughness = 0.05–0.50`):** `materialSpecularWeight(roughness, metallic)`  `material_brdf.glsl` retains full glare to `roughness = 0.5` and reduces it to `0` on `0.8` (rough wood, fabric and earth in `roughness ≥ 0.8` do not and should not gray).
+- **Target budget (RTX 3080, 2560×1440, 60 FPS = 16,6 ms):**  GPU is currently VSM + GI + TAA + AgX  `3,1–4,1 мс` ([measurement](../../render-features/2026-11-08-rt-revisit/step-default.md#price-for-3080)). Reflection budget: **≤ 0,8 ms** for water (1 step) and **≤ 2,0–2,5 ms summarily** with PBR surfaces (2), the total GPU is kept within the `≤ 6,5 мс`.
 
-## 2. Как это решают другие и какие есть ловушки
+## 2. How others decide and what traps are there
 
-В UE5 (Lumen Reflections), Frostbite и Cyberpunk 2077 используют **трёхуровневый гибрид** по шероховатости и попаданию:
+In UE5 (Lumen Reflections), Frostbite and Cyberpunk 2077 use **tri-level** for roughness and hit:
 
-1. **Экранный луч (SSR) первым:** дёшев и видит **всё, что есть в кадре** — включая NPC, героя, динамические объекты и полноценный G-буфер с тенями VSM.
-2. **Аппаратный RT-луч (`rayQueryEXT`) на промахе SSR:** закрывает все промахи экранного пространства (объекты за краем кадра, за передним планом, вид сверху в воду/лужу, потолки и стены помещений), освещая точку попадания прямым солнцем, деревом ламп и **одним чтением GI-проб** для многократного отскока; на промахе в пустоту — `skyViewLut`.
-3. **Грубая среда без лучей для больших шероховатостей (`roughness ≥ 0.60–0.65`):** широкий лепесток GGX на матовом металле шумит на 1 spp и почти не несёт резких деталей; вместо луча читается **направленная L2-гармоника GI-проб** по `reflect(-view, norm)` — 0 лучей, 0 шума, и металл в интерьере сразу получает цвет стен и факелов.
+1. **Screen beam (SSR) first:** cheap and sees **everything in the frame** – including NPC, hero, dynamic objects and a full G buffer with shadows VSM.
+2. **Hardware RT ray (`rayQueryEXT`) on miss SSR:** closes all the misses of the screen space (objects behind the edge of the frame, behind the foreground, a view from above into the water / puddle, ceilings and walls of rooms), illuminating the point of contact with direct sun, a tree of lamps and **one-read GI test** for multiple bounces; slip-in — `skyViewLut`.
+3. **Rough environment without rays for large roughness (`roughness ≥ 0.60–0.65`):**  GGX wide lobe on matte metal makes noise on 1 spp and carries almost no sharp details; instead of the beam, **directed L2 harmonics of GI tests** is read by `reflect(-view, norm)` — 0 rays, 0 noise, and the metal in the interior immediately receives the color of the walls and torches.
 
-### Ловушки (проверено по нашему коду)
+### Traps (checked against our code)
 
-1. **Двойное сложение отражения неба:** `probe_ambient.frag:264-269` и `ambient_light.frag:141-146` уже прибавляют `reflectedSky * materialEnvBrdf(...)`. Новый проход отражений для PBR-поверхностей обязан **заменять** этот вклад (выключая `reflectedSky` в ambient-проходе при активных отражениях или вычитая/объединяя в одном месте), иначе энергия удвоится.
-2. **`drawGWater` очищает G-буфер непрозрачных объектов (`renderer.cpp:1423-1425`):** перед отрисовкой воды `gbufDiffuse` и `gbufNormal` заливаются `Vec4(0)`. Поэтому:
-   - отражения **непрозрачных PBR-поверхностей** должны считаться **до `drawGWater`** (сразу после `stashSceneAux`, когда `sceneOpaque`, `sceneDepth`, `gbufDiffuse`, `gbufNormal` и `gbufOrm` ещё нетронуты);
-   - отражения **воды** (`drawReflections`, `renderer.cpp:1188`) идут после `drawGWater`, где в `gbufDiffuse`/`gbufNormal`/`zbuffer` лежит именно вода, а в `sceneOpaque`/`sceneDepth` — освещённая непрозрачная сцена за ней.
-3. **Существующий `hiz.hiZ` не подходит для Hi-Z SSR:** `hiz.hiZ` (`R16`, `hiz_mip.comp`) строится из препасса окклюдеров (`drawHiZ`) с редукцией **`max`** (дальний z, т.к. у нас `0 = near, 1 = far`). Для ускорения SSR нужна либо `min`-пирамида по `sceneDepth`, либо плотный марш с бинарным уточнением по `sceneDepth`.
-4. **`RtScene` содержит только `Landscape` и `Static` (`rtscene.cpp:204-210`):** подвижные предметы (`Movable`), скелетные NPC/герой и частицы огня в `topLevelAS` не входят. Поэтому чистый RT без SSR потеряет отражения NPC и героя в воде; гибрид **SSR → RT** сохраняет экранные отражения NPC и добавляет RT там, где SSR слеп. Частицы огня (`drawTranslucent`) рисуются после `drawReflections`, но их свет уже есть в `lightsTree.bvh` (RT-отражение стен и потолка вокруг огня светится правильно).
-5. **Разные единицы яркости (`scene.exposure`):** `sceneOpaque` уже умножен на `scene.exposure`, тогда как `skyViewLut` и `probe_lighting.comp` считают свет до экспозиции. При смешивании SSR (`sceneOpaque`) и RT-фоллбэка оба пути нужно приводить к одной шкале.
-6. **«Синее небо» в воде помещений (`water_reflection.frag:160-166`):** сейчас любой промах SSR в воде возвращает `skyLUT * GSunIntensity * exposure` без проверки видимости неба. Из-за этого вода в котлах, пещерах, тавернах и под пирсом светится ярким дневным небом. На RT-пути промах SSR пускает `rayQueryEXT`, который сразу попадает в потолок/стену/котёл.
-7. **Репроекция и шум на шероховатых поверхностях:** для зеркальной воды (1 детерминированный луч) денойзер не нужен. Для шероховатых PBR-поверхностей (`0.05 < roughness < 0.65`) нужен 1 GGX VNDF луч + временное накопление с репроекцией по **виртуальной дистанции попадания (`hitT`)** (иначе при движении камеры отражение «плывёт» по поверхности) + лёгкий edge-aware пространственный фильтр.
+1. **Double addition of the reflection of the sky:** `probe_ambient.frag:264-269` and `ambient_light.frag:141-146` is already on the rise `reflectedSky * materialEnvBrdf(...)`. The new reflection pass for PBR surfaces owes **substitute** this contribution (by turning off `reflectedSky` in the ambient pass during active reflections or subtracting/combining in one place), otherwise the energy will double.
+2. **`drawGWater` cleanses G buffer of opaque objects (`renderer.cpp:1423-1425`):** before drawing water `gbufDiffuse` and `gbufNormal` are poured `Vec4(0)`. Therefore:
+   -  **opaque PBR surfaces** reflections must be considered **up to `drawGWater`** (immediately after `stashSceneAux`,  `sceneOpaque`, `sceneDepth`, `gbufDiffuse`, `gbufNormal` and `gbufOrm` are still intact);
+   -  **water-water** (`drawReflections`, `renderer.cpp:1188`) reflections follow `drawGWater`, where the `gbufDiffuse`/`gbufNormal`/`zbuffer` contains water  `sceneOpaque`/`sceneDepth` has a lighted opaque scene behind it.
+3. **Existing `hiz.hiZ` is not suitable for Hi-Z SSR:** `hiz.hiZ` (`R16`, `hiz_mip.comp`) it is built from prepass occluders (`drawHiZ`) with reduction of **`max`** (long-range z, because we have a `0 = near, 1 = far`). To accelerate SSR need or need `min`-pyramid `sceneDepth`Or a close march with a binary clarification on `sceneDepth`.
+4. **`RtScene` it contains only `Landscape` and `Static` (`rtscene.cpp:204-210`):** moving objects (`Movable`), skeletal NPC/hero and fire particles in `topLevelAS` are not included. Therefore, pure RT without SSR will lose NPC and hero reflections in the water;  **SSR → RT** hybrid retains NPC on-screen reflections and adds RT where SSR is blind. Fire particles (`drawTranslucent`) are drawn after `drawReflections`, but their light is already present in `lightsTree.bvh` (RT reflection of walls and ceiling around the fire is correctly glowing).
+5. **Different units of brightness (`scene.exposure`):** `sceneOpaque`  `scene.exposure` is already multiplied, while `skyViewLut` and `probe_lighting.comp` count light before exposure. When mixing SSR (`sceneOpaque`) and RT follback, both paths must be reduced to the same scale.
+6. **"Blue Sky in" the Water of the Indoors (`water_reflection.frag:160-166`):** now any SSR miss in the water returns `skyLUT * GSunIntensity * exposure` without checking the sky visibility. Because of this, the water in boilers, caves, taverns and under the pier glows bright day sky. On the RT path, the SSR misses `rayQueryEXT`, which immediately hits the ceiling/wall/boiler.
+7. **Reproducing and Noise on Rough Surfaces:** for mirror water (1 deterministic beam) the denuser is not required. For rough PBR surfaces (`0.05 < roughness < 0.65`) you need a 1 GGX VNDF beam + temporary accumulation with re-projection on the surface **virtual-range (`hitT`)** (otherwise, when the camera moves, the reflection "floats" on the surface) + lightweight edge-aware spatial filter.
 
-## 3. Что умеют наш движок и инструменты — по коду, с пробелами
+## 3. What our engine and tools can do – by code, with gaps
 
-| Компонент | Что уже есть в `main` | Пробел |
+| Component | What's already in `main` | Gap |
 |---|---|---|
-| Сцена лучей (`RtScene`) | `topLevelAS`, bindless `tex`/`vbo`/`ibo`/`rtDesc`, alpha-test и `two_sided`, автообновление кусков ландшафта (`rt_common.glsl`), включено по умолчанию на NVIDIA RTX Vulkan | нет `Movable`/NPC/частиц (закрывается SSR-первым шагом); в `RtObjectDesc` нет ORM/emissive-карты (освещение попадания — диффузное альбедо, как в `probe_lighting.comp`) |
-| Освещение RT-попаданий | `lightsTree.bvh` (все лампы в BVH), `probesLighting` (L2 SH + хеш-таблица проб, 25 см у камеры), `skyViewLut`, `shadowRay` (`probe_lighting.comp`) | функции освещения попадания (`sunLight`, `localLight`, `findProbe`) живут внутри `probe_lighting.comp` — их стоит вынести/переиспользовать в общем `.glsl` без дублирования |
-| Отражения воды | отдельный проход `drawReflections` с тайловым отсечением `water_reflection.mesh` (`8×8`, рисует только тайлы с водой!), аддитивный blend `One + One`, `sceneOpaque` + `sceneDepth` + `sky.viewCldLut` | только наивный 64-шаговый SSR (`t*t`), затухание лишь по верхнему краю (`uv.y`), при промахе — голое дневное небо; нет RT-фоллбэка |
-| Отражения PBR-материалов | `gbufOrm` (AO, roughness, metallic, own-bit), `materialEnvBrdf`, `materialSpecularWeight`, `gbufMotion`, `camHistory` | `probe_ambient.frag` и `ambient_light.frag` отражают только `skyViewLut`; в интерьере металл чёрный (с GI) или отражает уличное небо (без GI) |
-| Переключатели и стенд | `settings.zEnvMappingEnabled` (только вкл/выкл SSR воды) | нет `[INTERNAL] reflections`, `OPENGOTHIC_REFLECTIONS`, команды стенда `reflections` |
+| The ray scene (`RtScene`) | `topLevelAS`, bindless `tex`/`vbo`/`ibo`/`rtDesc`, alpha-test  `two_sided`, Auto Update of Pieces of Landscape (`rt_common.glsl`), is enabled by default on NVIDIA RTX Vulkan | no `Movable`/NPC/particle (closed SSR- first step); in `RtObjectDesc` no ORM/emissive-maps (lighting hit - diffuse albedo, as in the `probe_lighting.comp`) |
+| Coverage of RT hits | `lightsTree.bvh` (all lamps in BVH), `probesLighting` (L2 SH + hash sample table, 25 cm at the camera), `skyViewLut`, `shadowRay` (`probe_lighting.comp`) | impression lighting functions (`sunLight`, `localLight`, `findProbe`) live inside `probe_lighting.comp` – they should be carried out / reused in general `.glsl` without duplication |
+| Water reflections |  `drawReflections` separate passage with `water_reflection.mesh` (`8×8`, draws only tiles with water!), additive blend `One + One`, `sceneOpaque` + `sceneDepth` + `sky.viewCldLut` | only naive 64-step SSR (`t*t`), fading only at the upper edge (`uv.y`), when missed - bare day sky; no RT fallback |
+| Reflections of PBR materials | `gbufOrm` (AO, roughness, metallic, own-bit), `materialEnvBrdf`, `materialSpecularWeight`, `gbufMotion`, `camHistory` | `probe_ambient.frag`  `ambient_light.frag` is only a reflection of `skyViewLut`; in the interior metal black (with GI) or reflects the street sky (without the GI) |
+| Switches and test bench | `settings.zEnvMappingEnabled` (only on/off SSR water) | no `[INTERNAL] reflections`, `OPENGOTHIC_REFLECTIONS`, test bench commands `reflections` |
 
-## 4. План внедрения (поэтапно, с независимой приёмкой)
+## 4. Implementation plan (phased, with independent acceptance)
 
-### Шаг 1 — Гибридные SSR → RT отражения воды (быстрая и самая заметная победа)
-- **Область:** `water_reflection.frag` (+ вынос компактного хелпера RT-освещения попадания из `probe_lighting.comp` / общий `rt_reflection.glsl`), `renderer.cpp`, `shaders.*`, `settings.cpp`, `testbench_camera.cpp`.
-- **Как работает:**
-  - Для каждого пикселя воды (тайловый `water_reflection.mesh` пропускает неводные тайлы — на сцене без воды цена `0,00 мс`):
-    1. Улучшенный SSR по `sceneDepth` / `sceneOpaque`: плавное затухание по **всем 4 краям экрана** (`uv.x` и `uv.y`), корректная проверка толщины (чтобы передние объекты не давали «растянутые шлейфы»).
-    2. Если SSR промахнулся, заблокирован передним планом или у края экрана (`ssrWeight < 1`) и включён RT (`RAY_QUERY` + `topLevelAS`): пускаем 1 `rayQueryEXT` по `refl` (с `CM_Opaque | CM_Transparent`, игнорируя `CM_Water`, чтобы луч не застревал в самой воде!).
-    3. Освещение RT-попадания: `albedo * (sunLight * sunColor + lampLight * expScale + probeIrradiance) * Fd_Lambert * scene.exposure` (или `skyLUT * GSunIntensity * scene.exposure` при промахе в небо — причём `sunLight` пропускается при `sunDir.y <= minShadowY`, а для точечного света ламп в точке попадания хватает 1 быстрого прохода по `lightsTree.bvh` без тяжёлой 8-лучевой квадратуры пятна, т.к. это точечный луч, не конус пробы!).
-    4. Если `ssrWeight` частичный (край экрана), плавно смешиваем `mix(rtColor, ssrColor, ssrWeight)` — никаких жёстких швов на границе кадра.
-  - На не-RT пути (Mac / `-rt 0`): остаётся улучшенный SSR с 4-сторонним краем и, если нет неба, без пробоя.
-- **Переключатели:** `[INTERNAL] reflections` (`auto` = `rt` при активном RT+GI, иначе `ssr`), `OPENGOTHIC_REFLECTIONS=auto|rt|ssr|sky`, команда стенда `reflections <mode>` (по образцу `tonemap <mode>`).
-- **Ожидаемая цена:** `0,0 мс` без воды в кадре; `~0,3–0,7 мс` GPU в 1440p в гавани (1 луч на пиксель воды, без денойзера).
+###  1 – Hybrid SSR → RT water reflection (fast and most noticeable victory)
+- **The Domain:** `water_reflection.frag` (+ removal of RT-lighting compact helper from `probe_lighting.comp` / general `rt_reflection.glsl`), `renderer.cpp`, `shaders.*`, `settings.cpp`, `testbench_camera.cpp`.
+- **How it works:**
+  - For each pixel of water (Tile `water_reflection.mesh` skips non-aqueous tiles - on a stage without water the price is high `0,00 мс`):
+    1. Improved SSR by `sceneDepth` / `sceneOpaque`: smooth attenuation by **all 4 edges of the screen** (`uv.x` and `uv.y`), correct thickness check so (that front objects do not give "stretched plumes").
+    2. If SSR misses, is locked by the foreground or at the edge of the screen (`ssrWeight < 1`) and RT (`RAY_QUERY` + `topLevelAS`): we launch 1 `rayQueryEXT` over `refl` (with `CM_Opaque | CM_Transparent`, ignoring `CM_Water` so that the beam does not get stuck in the water itself!).
+    3.  RT illumination: `albedo * (sunLight * sunColor + lampLight * expScale + probeIrradiance) * Fd_Lambert * scene.exposure` (or `skyLUT * GSunIntensity * scene.exposure` when skipping the sky – with `sunLight` skipped at `sunDir.y <= minShadowY`, and for spot light lamps at the point the hit is enough 1 fast pass through `lightsTree.bvh` without heavy 8 ray square of the spot, because it is a point beam, not a sample cone!).
+    4. If `ssrWeight` is partial (screen edge), smoothly mix `mix(rtColor, ssrColor, ssrWeight)` – no hard seams at the edge of the frame.
+  - On the non--RT path (Mac / `-rt 0`): there remains an improved SSR with a 4-sided edge and, if there is no sky, no breakdown.
+- **Switches:** `[INTERNAL] reflections` (`auto` = `rt` active RT+GI, otherwise `ssr`), `OPENGOTHIC_REFLECTIONS=auto|rt|ssr|sky`, `reflections <mode>` (test bench command sample-based `tonemap <mode>`).
+- **Expected price:** `0,0 мс` waterless; `~0,3–0,7 мс` GPU in 1440p in the harbor (1 pixel-to-pixel water, no denuser).
 
-### Шаг 2 — Отражения окружения для всех PBR-материалов (металл, броня, стекло, мокрый камень)
-- **Шаг 2а (0 лучей, сразу чинит интерьеры):** в `probe_ambient.frag` для `ownMaterial` при большой шероховатости (и как базовая среда под крышей) вместо одного `skyViewLut * skyVisibility` брать направленную L2-гармонику `probeReadIrradiance(probesLighting, ..., reflection)` — металл, броня и железная фурнитура в тавернах, домах и пещерах перестают быть чёрными.
-- **Шаг 2б (гибрид SSR → RT + временной/пространственный фильтр для `roughness < 0.60`):**
-  - Вычисляется сразу после `stashSceneAux` (до `drawGWater`, когда весь непрозрачный G-буфер цел).
-  - Тайловая классификация `8×8`: трассируем только тайлы, где есть `ownMaterial` с `materialSpecularWeight > 0.01` и `roughness < 0.60` (в городе/лесу это обычно 5–20 % экрана).
-  - 1 GGX VNDF луч (SSR → RT fallback), временное накопление (репроекция по виртуальной глубине `hitT` + `gbufMotion`) + 1–2 прохода edge-aware À-Trous.
-  - **Без двойного сложения:** `probe_ambient.frag` (при активных поверхностных отражениях) не добавляет `reflectedSky` туда, куда записал отражение новый проход (либо амбиентный спекуляр заменяется результатом прохода отражений).
+###  2 Step – Reflections of the environment for all PBR materials (metal, armor, glass, wet stone)
+- **Step 2a (0 he's fixing the interiors):**  `probe_ambient.frag` for `ownMaterial` with a large roughness (and as a base environment under the roof) instead of one `skyViewLut * skyVisibility` take directional L2 harmonics `probeReadIrradiance(probesLighting, ..., reflection)` - metal, armor and iron fittings in taverns, houses and caves cease to be black.
+- **Step 2b (hybrid SSR → RT Time/spatial filter for the `roughness < 0.60`):**
+  - Calculated immediately after `stashSceneAux` (up to `drawGWater`, when all opaque G buffer is intact).
+  - Tile classification `8×8`: trace only tiles where there is `ownMaterial` with `materialSpecularWeight > 0.01` and `roughness < 0.60` (in the city/forest it is usually 5–20 % of the screen).
+  - 1 GGX VNDF ray (SSR → RT fallback), temporary accumulation (reprojection  `hitT` + `gbufMotion`) + 1–2 edge-aware À-Trous.
+  - **No double addition:** `probe_ambient.frag` (when active surface reflections) does not add `reflectedSky` to the place where the new passage has recorded the reflection (or the ambient speculator is replaced by the result of the reflection passage).
 
-### Шаг 3 — Запасной путь Mac / `-rt 0` (по необходимости)
-- Общий экранный SSR для гладких PBR-материалов (`roughness < 0.35` / `metallic > 0.5`) с откатом к `skyViewLut` без трассировки.
+###  3 Step – Mac / `-rt 0` (backup path if necessary)
+- Total SSR screen for smooth PBR materials (`roughness < 0.35` / `metallic > 0.5`) with a rollback to `skyViewLut` without trace.
 
-## 5. Способ приёмки
+## 5. Acceptance procedure
 
-Отражения принимаются **клипами в движении** (отсутствие мерцания, «дыр» у краёв и шлейфов) + **парами кадров «было | стало»** на RTX 3080 (1440p) и замером `scripts/perf.sh`:
+The reflections are taken by **clips in motion** (no flickering "hole" at edges and plumes) + **the two of them were " | "** on RTX 3080 (1440p) and measurement `scripts/perf.sh`:
 
-- **Сцены приёмки шага 1 (вода):**
-  1. **Гавань Хориниса днём (12:00)** — отражения домов, пирсов, кораблей, край кадра, отсутствие шва на границе SSR/RT;
-  2. **Гавань ночью (23:00)** — отражения тёплых огней, стен под пирсом и тёмного неба;
-  3. **Вода под крышей / в котле / пещере (12:00)** — главное доказательство: нет «голубого дневного неба» в закрытой воде;
-  4. **Река / водопад или пруд у дороги** — движение камеры (клип `rec`), плавность без дрожания;
-  5. **Цена (`scripts/perf.sh`, 1440p RTX 3080):** GPU-прирост шага 1 ≤ `0,8 мс` в гавани и ≈ `0,0 мс` без воды.
-- **Сцены приёмки шага 2 (PBR-материалы):**
-  1. Бочка с оружием, щит, металлическая броня на рынке (день) и внутри дома/таверны (ночь);
-  2. Мокрый/гладкий камень и стекло окон;
-  3. Контроль энергии (шероховатое дерево `roughness ≥ 0.8` не меняется на 0,0 % — инвариант [`2026-10-21-rough-specular`](../../engine/2026-10-21-rough-specular/README.md));
-  4. Клип в движении (отсутствие шлейфа и стробоскопа) + цена GPU суммарно ≤ `2,5 мс` в 1440p.
-- **Контрактные тесты (CPU + платформа):** юнит-тест парсера режима/флагов и геометрии отражений (`gothic-taa-test` или отдельный), обязательный прогон `scripts/island.sh` на Ryzen (пляж и море острова как живая проверка воды без Готики!).
+- **Acceptance scenes of step 1 (water):**
+  1. **Khorinis harbor by day (12:00)** — reflections of houses, piers, ships, edge of the frame, lack of seam at the border SSR/RT;
+  2. **harbour at night (23:00)** — reflections of warm lights, walls under the pier and dark sky;
+  3. **Water under the roof / in the boiler / cave (12:00)** — the main proof: there is "no blue day sky in" closed water;
+  4. **River/waterfall or pond by the road** — camera movement ( `rec` clip), smoothness without trembling;
+  5. **Cost (`scripts/perf.sh`, 1440p RTX 3080):** GPU-step increase 1 ≤ `0,8 мс` in the harbor and ≈ `0,0 мс` without water.
+- **Acceptance scenes of the 2 (PBR materials):**
+  1. Arms barrel, shield, metal armour at the market day (and) inside the house/tavern (night);
+  2. Wet/smooth stone and window glass;
+  3. Energy control (coarse `roughness ≥ 0.8` tree does not change to 0,0 % [`2026-10-21-rough-specular`](../../engine/2026-10-21-rough-specular/README.md));
+  4. Clip in motion (no plume and strobe) + price GPU total ≤ `2,5 мс` in 1440p.
+- **Contract Tests (CPU + Platform):** unit test parser mode/flags and reflection geometry (`gothic-taa-test` or separate), mandatory run `scripts/island.sh` on Ryzen (the beach and sea of the island as a live water test without Gothic!).
 
-## 6. Итоги шага 1 (2026-11-30, принято пользователем)
+## 6. Results of the 1 (2026-11-30, accepted by the user)
 
-По итогам 5 итераций (`v1–v5b`, подробный разбор шума и смены архитектуры — в [`noise-research.md`](noise-research.md)) шаг 1 реализован как **4-проходная разделённая архитектура отражений воды** (включена по умолчанию на NVIDIA RTX Vulkan, `[INTERNAL] reflections=auto`, `OPENGOTHIC_REFLECTIONS=auto|rt|hybrid|ssr|sky`, команда стенда `reflections <mode>`):
+Based on the results of 5 iterations (`v1–v5b`, detailed analysis of noise and architecture change - in [`noise-research.md`](noise-research.md)) step 1 is implemented as **4-pass-through water-reflection architecture** (on by default on NVIDIA RTX Vulkan, `[INTERNAL] reflections=auto`, `OPENGOTHIC_REFLECTIONS=auto|rt|hybrid|ssr|sky`, test bench team `reflections <mode>`):
 
-1. **Проход 1 (`water_reflection.frag`):** 1 когерентный луч/px (`rayQueryEXT`) от гладкой макроплоскости воды `N_smooth = (0, ±1, 0)` (на крутых водопадах `|normal.y| < 0.5` используется реальная нормаль) с 16-фазным субпиксельным Halton-сдвигом (`taaFrame & 15u`), физическим конусом луча по плотности текселей треугольника, тенью солнца, деревом ламп `lightsTree.bvh` и чтением `probesLighting`; на промахе — `skyLUT`. Пишет `vec4(radiance, rayT_cm)` в `waterRefl.raw` (`RGBA16F`).
-2. **Проход 2 (`water_reflection_taa.frag`):** временное накопление с репроекцией по **виртуальной отражённой 3D-точке** `start + view * rayT` (бесконечность для неба), водомаскированным 3×3 YCoCg-клиппингом и `textureGather`-защитой от чёрного подтекания берегов (`a >= 0.5`).
-3. **Проход 3 (`water_reflection_down.frag`):** водомаскированная 2-уровневая Karis-пирамида (`waterRefl.mip[0..1]`).
-4. **Проход 4 (`water_reflection_apply.frag`):** точная геометрическая проекция отражённого от волны Герстнера луча через виртуальный образ `P_virt = start + vec3(R_wave.x, -R_wave.y, R_wave.z) * rayT` (естественный contact-lock при `rayT → 0` и вертикальное растяжение волн под пологими углами), quad-uniform якобианный мип на сжатых гребнях, 4-шаговый бинарный поиск от кромки берега/лодки и аддитивный `WaterAlbedo * fresnel(-view, normal, ior)`. В `gerstner_wave.glsl` жёсткое отсечение октав заменено плавным `smoothstep`.
+1. **Passage 1 (`water_reflection.frag`):** 1 coherent beam /px (`rayQueryEXT`) from smooth macroplane of water `N_smooth = (0, ±1, 0)` (on steep waterfalls `|normal.y| < 0.5` uses the real normal) with 16 phase subpixel Halton shift (`taaFrame & 15u`), physical cone beam by density of triangle texels, shadow of the sun, lamp tree `lightsTree.bvh` and reading `probesLighting`; slip-up — `skyLUT`. Writes `vec4(radiance, rayT_cm)` in `waterRefl.raw` (`RGBA16F`).
+2. **Passage 2 (`water_reflection_taa.frag`):** temporary accumulation with **virtual reflected 3D point** `start + view * rayT` (infinity to the sky), 3×3 YCoCg-clipping water masked and `textureGather`-protection from black leakage of the shores (`a >= 0.5`).
+3. **Passage 3 (`water_reflection_down.frag`):** water-masked 2-level Karis pyramid (`waterRefl.mip[0..1]`).
+4. **Passage 4 (`water_reflection_apply.frag`):** precise geometric projection of the beam reflected from the Gerstner wave through the virtual image `P_virt = start + vec3(R_wave.x, -R_wave.y, R_wave.z) * rayT` (natural contact-lock at `rayT → 0` and vertical image wave stretching at gentle angles,) quad-uniform Jacobian mip on compressed ridges, 4 step binary search from shore/boat edge and additive `WaterAlbedo * fresnel(-view, normal, ior)`. In `gerstner_wave.glsl`, hard cutoff octaves replaced by smooth `smoothstep`.
 
-### Замер цены (RTX 3080, 2560×1440, `scripts/perf.sh harbour`, ABBA)
+### Measurement of price (RTX 3080, 2560×1440, `scripts/perf.sh harbour`, ABBA)
 
-| Вариант | FPS (ABBA mean) | Frame mean ms | GPU p50 ms (r1 / r2 / mean) | SM MHz (mean) |
+| Variant | FPS (ABBA mean) | Frame mean ms | GPU p50 ms (r1 / r2 / mean) | SM MHz (mean) |
 |---|---:|---:|---:|---:|
 | `OPENGOTHIC_REFLECTIONS=ssr` | `166.0` | `6.023` | `4.365 / 4.348 / 4.357` | `1773.5` |
 | **`OPENGOTHIC_REFLECTIONS=rt` (default)** | **`165.2`** | **`6.056`** | **`4.346 / 4.376 / 4.361`** | **`1774.5`** |
-| **Разница (`rt − ssr`)** | `-0.8` | `+0.033` | **`+0.004 мс` (+0,1 %, в пределах шума)** | `+1.0` |
+| **Difference (`rt − ssr`)** | `-0.8` | `+0.033` | **`+0.004 мс` (+0,1 %, noiselessly)** | `+1.0` |
 
-Цена RT-отражений воды с запасом укладывается в целевой бюджет (`≤ 0,8 мс`): 1 когерентный луч/px на RT-ядрах RTX 3080 равен по стоимости экранному 64-шаговому SSR.
+The price of RT-reflections of water with stock fits into the target budget (`≤ 0,8 мс`): 1 coherent beam /px on RT RTX 3080 equal in cost to a screen 64-step SSR.
 
-### Приёмка вида и проверки
-- **RTX 3080 (`1920×1080`, `water-shots.bench`, 5 сцен):** пользователь принял итоговый вид `v5b` (отсутствие 1-px точек в листве, шума, «мыла» и подтекания по берегам, живые физические волны Герстнера, полные отражения причалов и зданий до края кадра).
-- **CPU-тесты:** `gothic-taa-test` (`reflectionsMath`: парсер, резолвер `auto/rt/hybrid/ssr/sky`, 4-сторонний `ssrEdgeFade`, 12 596 проверок).
-- **Платформа:** `scripts/island.sh` на Ryzen (остров, море и пляж без Готики).
+### Species acceptance and verification
+- **RTX 3080 (`1920×1080`, `water-shots.bench`, 5 scene):** user has taken the final form `v5b` (absence 1-px points in foliage, noise, "soap" and leaking along the banks, live physical waves of Gerstner, full of reflections of piers and buildings to the edge of the frame).
+- **CPU-test:** `gothic-taa-test` (`reflectionsMath`:  `auto/rt/hybrid/ssr/sky`, 4 third-party `ssrEdgeFade`, 12 596 checks).
+- **Platform:** `scripts/island.sh`  Ryzen (island, sea and beach without Gothic).

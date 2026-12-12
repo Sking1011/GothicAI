@@ -1,140 +1,140 @@
-# Проба ARDY против Kimodo
+#  ARDY vs Kimodo
 
-2026-11-09. Пользователь: «давай попробуем ARDY». В [заметке о связке Kimodo](../../Kimodo%20связки%20моделей%20и%20приёмы.md#что-бросить-и-чего-избегать) ARDY был отложен как модель «для живой игры, а не для офлайн-клипов».
+2026-11-09. User: Let’s "try it out ARDY".  [linkage Kimodo](../../Kimodo%20связки%20моделей%20и%20приёмы.md#what-to-quit-and-what-to-avoid) ARDY has been shelved as a "model for live play, not offline clips".
 
-## Цель
+## Goal
 
-Ответить на два вопроса:
-- годится ли ARDY для наших офлайн-клипов наравне с Kimodo или лучше него;
-- может ли он двигать персонажа вживую, когда движок сам задаёт путь и цель. Для этого ARDY и сделан.
+Answer two questions:
+- is ARDY as good as or better for our offline clips than Kimodo;
+- can it move a character live when the engine sets the path and the goal. That's what ARDY is all about.
 
-## Лицензия
+## License
 
-Код под Apache-2.0. Веса под [NVIDIA Open Model Agreement](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-agreement/): по карточке модели они разрешены для коммерции, область применения — весь мир ([карточка](https://huggingface.co/nvidia/ARDY-SOMA-RP-30FPS-Horizon60)). Данные обучения — Bones Rigplay 1, те же, что у Kimodo-SOMA-RP. Выход ARDY, в отличие от HY-Motion ([проба](../2026-11-hy-motion-probe/README.md)), можно показывать и брать в работу. Медиа всё равно не кладём в git.
+Code under Apache-2.0. Weights under [NVIDIA Open Model Agreement](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-agreement/): on the model card they are allowed for commerce, the scope of application is the whole world ([card](https://huggingface.co/nvidia/ARDY-SOMA-RP-30FPS-Horizon60)). Training data - Bones Rigplay 1The same as the Kimodo-SOMA-RP.  ARDY output, unlike HY-Motion ([sample](../2026-11-hy-motion-probe/README.md)), can be displayed and taken. We don't put media in anyway git.
 
-## Модель (по коду)
+## Model (by code)
 
-- Авторегрессионная диффузия с гибридным представлением: явный путь корня плюс латентный код тела ([статья](https://research.nvidia.com/labs/sil/projects/ardy/), SIGGRAPH 2026).
-- 192 млн параметров: денойзер 157 млн и токенизатор движения 36 млн. Текстовый кодировщик тот же, что у Kimodo: LLM2Vec на Llama 3 8B. Мы взяли сервер кодировщика Kimodo: у него тот же API.
-- Вариант на SOMA: 30 суставов в генерации, на выходе 77, как у Kimodo. 30 кадров/с, окно 60 кадров (2 с), история до 240 кадров (окно обучения 10 с), 10 шагов диффузии.
-- Два варианта весов: `ARDY-SOMA-RP-30FPS-Horizon60` (корень — сам таз) и `…-KimodoRep-Horizon60` (сглаженный корень, как у Kimodo). В таблицах они — ARDY и ARDY-KR.
-- Ограничения те же, что у Kimodo, и файл ограничений тот же: путь корня, поза всего тела, кисти и стопы. Постобработка стоп — тот же MotionCorrection.
-- Офлайн-генерация — `scripts/generate.py`. Живой режим — `autoregressive_step`: окно за окном, текст и ограничения можно менять между окнами.
+- Autoregressive diffusion with hybrid representation: explicit root path plus latent body code ([article](https://research.nvidia.com/labs/sil/projects/ardy/), SIGGRAPH 2026).
+- 192 million parameters: denoiser 157 million and tokenization of 36 million. Text encoder is the same as Kimodo: LLM2Vec  Llama 3 8B. We took the Kimodo encoder server: it has the same API.
+- Option for SOMA: 30 joints in generation, output 77, as in the Kimodo. 30 frames/s, 60 frame window (2 s), history to 240 frames (10 learning window c), 10 diffusion steps.
+- Two weight options: `ARDY-SOMA-RP-30FPS-Horizon60` (root is the pelvis itself) and `…-KimodoRep-Horizon60` (smooth root, like the pelvis Kimodo). In the tables, they're ARDY and ARDY-KR.
+- The limitations are the same as Kimodo and the restrictions file is the same: root path, whole body posture, hands and feet. Post-processing of the stops - the same MotionCorrection.
+- Offline generation — `scripts/generate.py`. Live mode – `autoregressive_step`: window outside, text and restrictions can be changed between windows.
 
-## Способ
+## Approach
 
-**Офлайн.** Те же 8 ходов, что в пробе HY-Motion: бег трёх видов, ходьба, рывок назад, перекат назад, тяжёлый перекат назад, заряженный удар. Каждый ход получил те же запрос, зерно, CFG 2,0/2,0, 8 образцов и тот же файл ограничений, что Kimodo в его пробах: путь корня со скоростью Gothic для бега и ходьбы, поза стойки в первом и последнем кадре для уклонений и удара. Kimodo в сравнении — те же образцы, что в пробе HY-Motion. Замеры — тем же кодом и одним правилом опоры для всех; добавлен отход таза от заданного пути.
+**offline.** Same 8 moves as in the HY-Motion sample: three-type running, walking, jerking back, rolling back, heavy rolling back, charged kick. Each move received the same query, grain, CFG 2,0/2,0, 8 samples, and the same restriction file as Kimodo in its samples: the root path at Gothic speed for running and walking, the posture of the first and last frame for evasives and hitting. Kimodo compared to the same samples as in the sample HY-Motion. Measurements – the same code and one rule of support for all; pelvic departure from the predetermined path.
 
-**Живой поток.** Одна цепочка из пяти окон по 2 с, запрос меняется на каждом окне: идёт → бежит → останавливается в стойке → отскакивает назад → стоит в стойке. Два прогона по 8 образцов:
-- только текст;
-- текст и путь на новые кадры каждого окна, как его знал бы движок: ходьба 1,43 м/с, разгон до бега 3,45 м/с, остановка, отскок на 1,5 м назад, взгляд всё время вперёд.
+**Live stream.** One chain of five windows on 2 s, the request changes on each window: go → runs → stops in the rack → bounces back → stands in the rack. Two 8 runs of samples:
+- text;
+- text and path to new frames of each window, as the engine would know it: walking 1,43 m / s, acceleration to running 3,45 m / s, stop, bounce back on 1,5 m, look all the time forward.
 
-**Скорость.** Одно окно на 60 новых кадров поверх полной истории в 240 кадров, один персонаж, эмбеддинг текста посчитан заранее. Обычный PyTorch без TensorRT, на 3090 рядом с работающими сервисами.
+**Speed.** One window on 60 of new frames over the full story in 240 frames, one character, text embedding counted in advance. Normal PyTorch without TensorRT, on 3090 next to working services.
 
-## Приёмка
+## Acceptance
 
-Решает глаз пользователя по ролику. В нём три ряда: Kimodo, ARDY и ARDY-KR, сбоку и со спины, в обычной скорости. Лучший образец каждой модели выбран одним правилом, как в пробе HY-Motion. В конце ролика — живой поток. Числа — только ограждение.
+Decides the user's eye on the roller. It has three rows: Kimodo, ARDY and ARDY-KR, side and back, at normal speeds. The best sample of each model is chosen by one rule, as in the sample HY-Motion. At the end of the video, there's a live stream. Numbers are just a fence.
 
-## Результат (2026-11-09)
+## Result (2026-11-09)
 
-**Бег и ходьба.** Медиана и разброс по 8 образцам. Все три модели шли по одному заданному пути.
+**Running and walking.** Median and spread over 8 samples. All three models followed the same path.
 
-| | Kimodo | ARDY | ARDY-KR | люди |
+| | Kimodo | ARDY | ARDY-KR | folks |
 |---|---|---|---|---|
-| отход таза от пути, см (медиана) | 2,9–3,1 | 1,6–2,4 | 2,5–2,9 | — |
-| бег: колено в махе, ° | 99–101 | 106–112 | 101–116 | 109 ± 11; Gothic 129 |
-| бег: корпус вперёд, ° | от −4,9 до +2,2 | 12–30 | 25–35 | 5–18 |
-| бег: скольжение опорной стопы, см/кадр (медиана / p95) | 0,30–0,40 / 1,5–1,8 | 0,30–0,33 / 0,8–0,9 | 0,31–0,38 / 1,0–1,3 | — |
-| бег «ровный»: темп у людей ±10 шагов | 5/8 | 5/8 | 7/8 | 171 ± 11 на 3,5 м/с |
-| бег «мускулистый»: темп у людей ±10 шагов | 3/8 | 5/8 | 3/8 | |
-| ходьба: шаг, м | 0,77 | 0,71 | 0,75 | ~0,75 на 1,43 м/с |
-| ходьба: темп у людей ±10 шагов | 6/8 | 3/8 | 7/8 | |
-| ходьба: скольжение, см/кадр (медиана) | 0,11 | 0,16 | 0,10 | — |
+| the sliding away from the path, (see median) | 2,9–3,1 | 1,6–2,4 | 2,5–2,9 | — |
+| jog swing, ° | 99–101 | 106–112 | 101–116 | 109 ± 11; Gothic 129 |
+| hull forward, ° | from −4,9 to +2,2 | 12–30 | 25–35 | 5–18 |
+| running: slipping of the supporting foot, cm/frame (median / p95) | 0,30–0,40 / 1,5–1,8 | 0,30–0,33 / 0,8–0,9 | 0,31–0,38 / 1,0–1,3 | — |
+| running "smooth": the pace of people ± 10 steps | 5/8 | 5/8 | 7/8 | 171 ± 11  3,5 m/s |
+| running "muscular": the pace of people ± 10 steps | 3/8 | 5/8 | 3/8 | |
+| walking: step, m | 0,77 | 0,71 | 0,75 | ~0,75  1,43 m/s |
+| walking: the pace of people ±10 steps | 6/8 | 3/8 | 7/8 | |
+| walking: sliding, cm/frame (median) | 0,11 | 0,16 | 0,10 | — |
 
-Наклон корпуса считается по линии от таза к шее относительно вертикали. Эталон людей взят из [заметки о походке](../2026-11-hero-locomotion/README.md).
+The inclination of the body is considered to be in the line from the pelvis to the neck relative to the vertical. The standard of people is taken from [walk-in](../2026-11-hero-locomotion/README.md).
 
-**Уклонения и удар.** Позу стойки на обоих концах после постобработки все три модели попадают точно.
+**Evasions and punch.** The position of the rack at both ends after post-processing all three models fall exactly.
 
 | | Kimodo | ARDY | ARDY-KR |
 |---|---|---|---|
-| рывок назад: сделал ход | 8/8 | 8/8 | 8/8 |
-| рывок назад: рывок суставов p95, см/кадр² | 4,3 | 5,1 | 4,6 |
-| перекат назад: перекатился через спину | **4/8** | **8/8** | **8/8** |
-| перекат назад: вверх ногами, % кадров | 8 | 27 | 26 |
-| перекат назад: рывок суставов p95, см/кадр² | 5,2 | 7,7 | 9,1, в одном образце 20 и уход под пол на 17 см |
-| тяжёлый перекат назад | 8/8 | 8/8 | 8/8 |
-| заряженный удар | 8/8 | 8/8 | 8/8 |
+| snatch back: made a move | 8/8 | 8/8 | 8/8 |
+| jerk back: joint jerk p95, cm/frame² | 4,3 | 5,1 | 4,6 |
+| reverse: rolled over the back | **4/8** | **8/8** | **8/8** |
+| rolling back: upside down, % of frames | 8 | 27 | 26 |
+| rolling back: jerk of joints p95, cm / frame² | 5,2 | 7,7 | 9,1, in one sample 20 and flooring on 17 cm |
+| back-roll | 8/8 | 8/8 | 8/8 |
+| charged-up | 8/8 | 8/8 | 8/8 |
 
-**Живой поток.**
+**Live stream.**
 
-| | только текст | текст и путь, ARDY | текст и путь, ARDY-KR |
+| | text | text, ARDY | text, ARDY-KR |
 |---|---|---|---|
-| ходьба, м/с (план 1,43) | 0,5–1,4 | 1,41–1,43 | 1,40–1,48 |
-| окно бега, м/с (план 3,18 вместе с разгоном) | 0,4–1,4 | 3,11–3,14 | 3,08–3,17 |
-| отскок назад, м (план 1,5) | 0,3–0,9 у 2–3 из 8, у остальных нет | 1,50–1,56 у 8 из 8 | 1,34–1,40 у 8 из 8 |
-| взгляд, наибольшее отклонение от «вперёд», ° | — | 3–10 | 3–6 |
-| отход таза от пути, см (медиана / максимум) | — | 1,6–2,4 / 11–16 | 3,1–4,9 / 12–21 |
+| walking, m/s (plan 1,43) | 0,5–1,4 | 1,41–1,43 | 1,40–1,48 |
+| run window, m/s (plan 3,18 together with acceleration) | 0,4–1,4 | 3,11–3,14 | 3,08–3,17 |
+| bounce back, m (plan 1,5) | 0,3–0,9  2–3 from 8, the rest do not | 1,50–1,56 at 8 from 8 | 1,34–1,40 at 8 from 8 |
+| the most significant deviation from the "forward", ° | — | 3–10 | 3–6 |
+| pelvic departure from the (path, see median / maximum) | — | 1,6–2,4 / 11–16 | 3,1–4,9 / 12–21 |
 
-У ARDY рывки суставов на стыках окон не больше, чем внутри движения: до 7,4 см/кадр² на стыке при 7,4–8,8 по p95. У ARDY-KR в 3 образцах из 8 стык даёт рывок 9–14 при 7 внутри. Скольжение стоп после постобработки всего потока — 0,02–0,07 см/кадр.
+U ARDY the joints at the joints of windows are no more than inside the movement 7,4 cm/frame² on joint 7,4–8,8 by p95. In ARDY-KR in 3 samples from 8, the joint gives a spurt of 9–14 at 7 inside. Sliding of feet after post-processing of the entire stream - 0,02–0,07 cm / frame.
 
-**Скорость на 3090** рядом с сервисами, без TensorRT:
+**Speed on 3090** near the service, no TensorRT:
 
-| | время на окно 2 с | видеопамять |
+| | window-time 2 s | videomemory |
 |---|---|---|
-| 1 персонаж, 10 шагов | 84 мс (p95 90) | 0,9 ГБ |
-| 1 персонаж, 4 шага | 36 мс (p95 38) | 0,9 ГБ |
-| 8 персонажей пачкой, 10 шагов | 0,19–0,36 с | — |
+| 1 character, 10 steps | 84 ms (p95 90) | 0,9 GB |
+| 1 character, 4 step | 36 ms (p95 38) | 0,9 GB |
+| 8 characters in a Pack, 10 Steps | 0,19–0,36 s | — |
 
-Офлайн-генерация 8 образцов занимает доли секунды, почти все ~11 с вызова уходят на загрузку модели. Kimodo на 100 шагах тратил около 8 с на 8 коротких образцов. Качество на 4 шагах мы не смотрели. Кодировщик текста у нас работает на CPU, поэтому вживую набор фраз кодируется заранее, как в кэше демо (`scripts/interactive_demo/embedding_cache.py`).
+Offline generation 8 the samples take a fraction of a second, almost all of them ~11 from the call to the loading model. Kimodo  100 steps spent about 8 with 8 short samples. We didn’t look at the 4 steps. The text encoder we have works on CPU, so live set of phrases is encoded in advance, as in the cache of the demo (`scripts/interactive_demo/embedding_cache.py`).
 
-**Вывод.**
-1. **Для офлайн-клипов ARDY не хуже Kimodo по управлению.** Путь, позы на концах и формат ограничений у них общие, скелет тот же, наш перенос подходит без изменений. Перекат назад ARDY делает во всех образцах, Kimodo — в половине. Пики скольжения стоп на беге у ARDY вдвое ниже, колено в махе ближе к людям.
-2. **Главное отличие на беге — наклон корпуса.** ARDY бежит, наклонив корпус от таза вперёд на 12–30°, ARDY-KR — на 25–35°, Kimodo — почти вертикально. У людей наклон 5–18°. Мощный бег с наклоном мы просили у Kimodo ещё во втором круге бега, но у ARDY он может оказаться чрезмерным. Это решает глаз.
-3. **Вживую ARDY слушается пути, а не одних слов.** Только по тексту он не разгоняется до бега и редко отскакивает. С путём, который знает движок, цепочка из пяти ходов выполняется во всех 8 образцах. У ARDY стыки окон не видны в числах, у ARDY-KR иногда дают рывок. По скорости и памяти живой режим помещается на нашу 3090 рядом с сервисами.
-4. **Что это значит для игры.** Живой ARDY стал бы новой системой движения: сервис на `dev-ubuntu`, поток окон по сети, перенос SOMA на `BIP01` в движке, стыковка с физикой и боем. Это отдельное решение пользователя, не следствие пробы. Ближе и дешевле другое: взять ARDY вторым генератором в [конвейер своих анимаций](../../../.agents/skills/own-animations/SKILL.md) на ходы, где Kimodo слаб, например на перекаты.
+**Conclusion.**
+1. **For offline clips, ARDY is no worse than Kimodo in management.** The path, postures at the ends and the format of the restrictions they have in common, the skeleton is the same, our transfer fits without changes.  ARDY rolls back in all samples, Kimodo in half. Peaks of slipping feet on the run at ARDY are half lower, knee in the swing closer to people.
+2. **The main difference on the run is the slope of the body.** ARDY runs, tilting the body from the pelvis forward to 12–30°, ARDY-KR to 25–35°, Kimodo almost vertically. People have a tilt 5–18°. We asked Kimodo for a strong sloped run in the second round, but ARDY may be overly scalable. It's the eye that decides.
+3. ** ARDY listens to the way, not just the words.** Only in the text he does not accelerate to the run and rarely bounces. With a path the engine knows, a five-move chain is executed in all 8 samples. In ARDY, the window joints are not visible in numbers, in ARDY-KR, sometimes give a jerk. In terms of speed and memory, live mode is placed on our 3090 next to services.
+4. **What does it mean for the game.** Live ARDY would be a new driving system: service on `dev-ubuntu`, window stream over the network, transfer SOMA to `BIP01` in the engine, docking with physics and combat. This is a separate decision of the user, not a test result. Closer and cheaper is another: take ARDY as the second generator in [pipeline](../../../.agents/skills/own-animations/SKILL.md) on moves where Kimodo is weak, such as rollovers.
 
-**Не проверено:** качество на 4 шагах; TensorRT; повороты и смена направления в живом потоке.
+**Not checked:** quality at 4 steps; TensorRT; turn and change of direction in the live stream.
 
-## Удары на наших ключевых позах (2026-11-09)
+## Strikes on our key positions (2026-11-09)
 
-Пользователь предложил перейти на ARDY и записывать им удары и другие ходы; проба ударов — первый шаг («Да, с пробы ударов»).
+The user suggested switching to ARDY and recording them beats and other moves; the first step is the test Yes, (with"the test of the strokes").
 
-**Способ.** Пять ударов, которые уже стоят в игре ([свои ключевые позы ударов](../../Свои%20ключевые%20позы%20ударов.md)): замах заряда, удержание заряда, выпуск заряда, толчок плечом и рипост. ARDY получил ровно те папки, из которых Kimodo делал принятые образцы: тот же запрос, зерно, длину, полные позы и ключи кисти с мечом, обе настройки CFG (2/2 и 3/2), по 8 образцов на настройку. Отсев — тот же [`probe_eval.py`](../../../scripts/content/anim/probe_eval.py): перенос на `BIP01` с IK стоп и пороги, по которым отбирались удары Kimodo. Kimodo прогнан тем же отсевом заново.
+**Approach.** Five strokes that are already in play ([slap-poses](../../Свои%20ключевые%20позы%20ударов.md)): charge swing, charge retention, charge release, shoulder push and repost. ARDY he received exactly the folders from which Kimodo made the received samples: the same request, grain, length, full poses and keys of the sword brush, both CFG (2/2 and 3/2), on 8 samples to configure. Weedout – the same [`probe_eval.py`](../../../scripts/content/anim/probe_eval.py): transfer to `BIP01` with IK stops and thresholds on which the strikes were selected Kimodo. Kimodo run away.
 
-На толчке ARDY падал: путь корня с направлением взгляда из нашего файла ограничений он грузит в обычную память, а остальное — в видеопамять. В копии на `dev-ubuntu` это исправлено одной строкой (`ardy/constraints.py`, `Root2DConstraintSet.from_dict`: `device=device`).
+ ARDY fell on the push: the root path with the direction of view from our restriction file it loads into normal memory, and the rest into video memory. In the `dev-ubuntu` copy, this is corrected by one line (`ardy/constraints.py`, `Root2DConstraintSet.from_dict`: `device=device`).
 
-**Результат.** Прошли отсев из 16 образцов (две настройки CFG по 8) и почему отбракованы:
-
-| | Kimodo | ARDY | ARDY-KR |
-|---|---|---|---|
-| замах заряда | **16** | 5: скольжение стоп | 1: скольжение стоп |
-| удержание заряда | 0: стопа проворачивается на 19° | **16**, проворот 4° | **16**, проворот 7° |
-| выпуск заряда | **6**: клинок в полу, меч снова вверх | 2: меч снова вверх | 4: меч снова вверх, скольжение |
-| толчок плечом | **15** | 11: скольжение | 9: скольжение |
-| рипост | **16** | 2: скольжение | 0: скольжение |
-
-Медианы по образцам:
+**Result.**  16 samples were screened out (two CFG settings for 8) and why they were rejected:
 
 | | Kimodo | ARDY | ARDY-KR |
 |---|---|---|---|
-| промах кисти по ключу, см | 0–5,4 | 0–5,3 | 0–4,3 |
-| скольжение опорной стопы, наибольшее, см/кадр: замах / рипост | 0,6 / 0,8 | 2,3 / 4,9 | 3,6 / 6,4 |
-| проворот стопы на опоре, °: замах / рипост | 20 / 23 | 53 / 34 | 9 / 17 |
-| выпуск: кисть на пике, м/с (у человека 4–8) | 8,9 | 17,2 | 16,6 |
-| выпуск: рывки суставов, относительно Kimodo | 1× | 1,8× | 2,1× |
+| charge-stroke | **16** | 5: foot-slip | 1: foot-slip |
+| charge-holding | 0: snatching up 19° | **16**, slip 4° | **16**, slip 7° |
+| discharge | **6**: blade in the floor, sword up again | 2: sword | 4: sword up again, slipping |
+| shoulder-push | **15** | 11: slip | 9: slip |
+| ribod | **16** | 2: slip | 0: slip |
 
-Ключи обе модели держат одинаково: на кадрах ключей все три стоят в одной позе. Разница — между ключами. В выпуске ARDY дольше держит меч наверху и рубит позже, за 3–6 кадров до попадания кисть разгоняется до 12–20 м/с; у Kimodo она идёт ровно, 5–8 м/с. На замахе и рипосте ARDY чаще двигает опорные стопы.
+Median by sample:
 
-**Оговорки.** Запросы, ключи и CFG мы несколько кругов подбирали под Kimodo, а пороги отсева настроены на его образцы. Проворот и скольжение стоп у Kimodo тоже были, и их лечила доводка `finish.py` (`--lock-turn`, `--lift-skims`), так что часть отказов ARDY доводка, вероятно, сняла бы. Этого мы не проверяли.
+| | Kimodo | ARDY | ARDY-KR |
+|---|---|---|---|
+| brush-key miss, see | 0–5,4 | 0–5,3 | 0–4,3 |
+| slip of the supporting foot, the largest, cm / frame: swing / repost | 0,6 / 0,8 | 2,3 / 4,9 | 3,6 / 6,4 |
+| tilt of foot on the support, °: swing / repost | 20 / 23 | 53 / 34 | 9 / 17 |
+| release: brush at peak, m / (s in humans 4–8) | 8,9 | 17,2 | 16,6 |
+| :: the swelling of the swelling, relative Kimodo | 1× | 1,8× | 2,1× |
 
-**Вывод.** На ударах по нашим ключам ARDY слабее Kimodo: на четырёх ходах из пяти прошло меньше образцов, стопы на месте он держит хуже, выпуск у него резче человеческого. Лучше он только в удержании заряда, где Kimodo проворачивал стопу. Сменить генератор целиком проба не даёт оснований. Она даёт основание держать оба и брать на каждый ход лучший по отсеву и глазу: ARDY — перекаты и удержание, Kimodo — удары по ключам. Ролик «Kimodo в игре | ARDY | ARDY-KR» по пяти ударам, в обычной скорости и вдвое медленнее, — `render/strikes.mp4`.
+The keys are held the same: on the key frames, all three are in the same position. The difference is between the keys. In the ARDY release, the sword is held at the top longer and cuts later, for 3–6 frames before hitting the brush accelerates to 12–20 m / s;  Kimodo is straight, 5–8 m/s. On the swing and rhypost, ARDY often moves the supporting feet.
 
-**Решение пользователя (2026-11-09):** остаёмся на Kimodo, ARDY — запасной генератор; конвейер не меняется, новых анимаций сейчас не добавляем ([решения](../../Свои%20анимации%20для%20боя.md#решения-пользователя)).
+**Reservations.** Queries, keys and CFG we selected several circles for Kimodo, and dropout thresholds are configured for its samples. The Kimodo also had a tilt and foot slip, and they were treated by `finish.py` (`--lock-turn`, `--lift-skims`), so some of the ARDY failures would probably have been removed by the fine-tuning. We didn't check that.
 
-**Проверка в игре (2026-11-15).** Оговорки выше проверены на заряженном ударе: лучшие образцы ARDY доведены тем же путём, что принятые удары Kimodo, и сняты в игре парами «Kimodo | ARDY» рядом с ударом Готики. Ролик, таблица замеров и ответы на вопросы о быстрой кисти и скольжении стоп — в [заметке](charge-in-game.md). Вердикт за автором.
+**Conclusion.** On the blows on our keys, ARDY is weaker than Kimodo: on four moves out of five, fewer samples passed, he holds his feet in place worse, his release is sharper than a human one. It is better only in charge retention, where Kimodo turned the foot. Changing the generator completely does not give grounds. It gives reason to hold both and take the best dropout and eye for each move: ARDY - rolls and retention, Kimodo - key strikes. "Kimodo in | ARDY | ARDY-KR" in five strokes, at normal speed and half as slow, — `render/strikes.mp4`.
 
-## Где лежит
+**User decision (2026-11-09):**  Kimodo, ARDY - spare generator; the pipeline is not changing, new animations are not added now ([decision](../../Свои%20анимации%20для%20боя.md#user-decisions)).
 
-- Модель: `dev-ubuntu`, `~/gothic-ai/ardy/` — код, своё окружение (6,5 ГБ) и оба варианта весов (по 734 МБ). Запуск офлайн-пробы — `run_ardy.sh <папка ходов>`, живого потока — `run_stream.sh <папка> [path]`, скорости — `latency.py`.
-- Образцы, таблицы, ролик и скрипты замеров: на Mac `~/.local/share/gothic-ai/research/ardy-probe/`, на хранилище `anim/2026-11-09-ardy-probe/`. Ролики — `render/probe.mp4` и `render/strikes.mp4`, удары и их отсев — `strikes/` (`eval-*/report.json`, `picks.json`).
-- Заряженный удар ARDY в игре: на Mac `~/.local/share/gothic-ai/research/ardy-probe/ingame/`, на хранилище `anim/2026-11-15-ardy-charge-ingame/` ([заметка](charge-in-game.md)).
+**In-game verification (2026-11-15).** The reservations above are checked on a charged kick: the best ARDY samples are brought in the same way as the received Kimodo strikes, and filmed in-game with "Kimodo | ARDY"pairs next to Gothic's strike. The video, the table of measurements and answers to questions about the fast brush and the slip of the feet - in [note](charge-in-game.md). Verdict behind the author.
+
+## Location
+
+- Model: `dev-ubuntu`, `~/gothic-ai/ardy/` - code, its environment (6,5 GB) and both weights (734 MB). Start offline sample - `run_ardy.sh <папка ходов>`, live stream - `run_stream.sh <папка> [path]`, speed — `latency.py`.
+- Samples, tables, video and scripts of measurements: on Mac `~/.local/share/gothic-ai/research/ardy-probe/`, on storage `anim/2026-11-09-ardy-probe/`. Casts - `render/probe.mp4` and `render/strikes.mp4`, beats and their screening — `strikes/` (`eval-*/report.json`, `picks.json`).
+-  ARDY charged kick in-game: on Mac `~/.local/share/gothic-ai/research/ardy-probe/ingame/`, on storage `anim/2026-11-15-ardy-charge-ingame/` ([note](charge-in-game.md)).

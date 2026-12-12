@@ -1,69 +1,69 @@
-# Сайт: дух колонии
+# Site: The spirit of the colony
 
-Первый редизайн сайта (PR #886) получился аккуратным, но пользователь сказал: «выглядит как просто сайтик», от
-страницы должно веять Готикой и колонией. Эта заметка — замысел картинок и того, как их принимать.
+First redesign of the site (PR #886) was neat, but the user said: "Looks like a site", from
+the pages should blow Gothic and Colony. This note is the idea of pictures and how to take them.
 
-## Цель
+## Goal
 
-Открыв страницу, фанат Готики за секунду узнаёт мир: долину под Барьером, лагерь за частоколом, людей колонии.
-Обычный посетитель видит мрачное грубое средневековье, а не тёмную тему сайта. Текст при этом читается так же,
-как сейчас, а проверочная часть страницы (ролик, разговор, записи) остаётся главной: картинки дают настроение,
-доказательство даёт игра.
+Opening the page, a Gothic fan in a second recognizes the world: the valley under the Barrier, camp by palisade, the people of the colony.
+The average visitor sees the dark rough Middle Ages, not the dark theme of the site. The text is read in the same way,
+as it is now, and the check-out part of the page (clip, conversation, recordings) remains the main one: pictures give the mood,
+proof of play.
 
-## Что делает Готику Готикой (эталон)
+## What makes Gothic Gothic (standard)
 
-По оригиналу (экраны загрузки, карта, интерфейс) и брифу бренда:
+Original (load screens, map, interface) and brand brief:
 
-- **Колония** — долина под **Барьером**: прозрачный купол над всей долиной, по нему бегут сине-фиолетовые молнии.
-  Самый узнаваемый образ первой части, во второй — Долина рудников за тем же перевалом.
-- **Грубость**: частоколы из брёвен, лачуги, костры, тряпьё, кожа, ржавое железо; земля, грязь, мох.
-- **Свет**: тёплые факелы и костры против холодной синей ночи; магия и **руда** светятся холодным синим.
-- **Люди**: рудокопы, стражники в самодельной броне, послушники, маги в робах; лица усталые, обветренные.
-- **Бумага**: дневник героя, письма с печатями, карта на пергаменте с рваными краями — сам интерфейс игры.
+- **colony** — valley under **Barrier**: transparent dome over the entire valley, it runs blue-purple lightning.
+  The most recognizable image of the first part, in the second - the Valley of the Mines behind the same pass.
+- **Brutality**: palisades of logs, shacks, fires, rags, leather, rusty iron; earth, dirt, moss.
+- **Light**: warm torches and fires against a cold blue night; magic and **ore** glow in cold blue.
+- **People**: miners, guards in homemade armor, novices, magicians in robes; faces tired, winded.
+- **Paper**: the hero's diary, letters with seals, a map on parchment with torn edges - the interface of the game.
 
-Ловушки, которых избегаем (бриф бренда и практика фанатских сайтов): черепа, мечи, драконы и металлический
-шрифт фанатских модов; «ИИ-образ» (мозги, свечение схем); копия официальных артов, логотипов и шрифтов.
-Не рисуем точные модели официальных персонажей: только образы людей колонии.
+Traps to Avoid (brand brief and fan sites practice): skulls, swords, dragons and metal
+fan-fashion; "AI image" (brains, glow of circuits); copy of official artwork logos and fonts.
+We do not draw exact models of official characters: only images of people in the colony.
 
-## Что делаем
+## Action
 
-Свои картинки через `image_gen`, промпты пишет Claude, выбирает и обрабатывает тоже Claude. Один стиль на всё:
-живопись маслом с кинематографичным светом, светотень как у Рембрандта, землистая палитра, тёплый огонь против
-холодной синей ночи.
+Your pictures through `image_gen`, the prompts write Claude, selects and processes, too Claude. One style for everything:
+oil painting with cinematic light, light shade like Rembrandt, earthy palette, warm fire against
+cold blue-night.
 
-| Картинка | Где на странице | Формат |
+| Picture | Where on the page | Format |
 |---|---|---|
-| Долина под Барьером ночью | фон первого экрана, слева затемнён под заголовок | 16:9, тихое небо слева |
-| Старый маг в тёмной робе | рядом с разговором (Ксардас в нём собеседник) | 3:4, лицо из темноты |
-| Рудокоп, стражник, послушник, охотник | полоса «люди колонии» перед «Что уже работает» | 3:4, на почти чёрном фоне |
-| Пергамент | «Как идёт разговор» — страница дневника с рваными краями | квадрат, ровная бумага без краёв |
+| Valley under the Barrier at night | background of the first screen, left darkened under the title | 16:9, flat-left |
+| The old magician in the dark robe | the conversation is near (Xardas is the conversationalist) | 3:4, dark-face |
+| The miner, the guard, the novice, the hunter | the people "of the colony" strip before "What already works" | 3:4, black-sided |
+| Parchment | "How the conversation goes" - a diary page with torn edges | square, flat paper without edges |
 
-Рваные края пергамента делает SVG-маска, а не картинка: так край не зависит от размера блока.
+The ragged edges of parchment are made by a SVG mask, not a picture: so the edge does not depend on the size of the block.
 
-На сайт картинки идут в WebP (фон до ~250 КБ, портреты до ~80 КБ): репозиторий хранит всё навсегда.
-Исходники в полном размере и промпты лежат вне git, в `~/.local/share/gothic-ai/site-art/`.
+Images go to the site in WebP (background to ~250 KB, portraits to ~80 KB): the repository stores everything forever.
+The source in full size and the prompts lie outside git, in `~/.local/share/gothic-ai/site-art/`.
 
-## Приёмка
+## Acceptance
 
-- Картинку принимает глаз пользователя на снимке страницы целиком, на 1440 и 390 px, а не отдельно.
-- Ограничители: заголовок поверх фона читается (контраст текста к затемнённому фону не ниже 7:1). Ни на одной
-  картинке нет букв, логотипов и водяных знаков. На телефоне нет горизонтальной прокрутки, а первый экран
-  весит не больше прежнего плюс ~300 КБ.
-- Если второй круг правок одной картинки не принят, третий подбором не начинаем: сначала разбор причины.
+- The image is taken by the user’s eye in the entire page, on 1440 and 390 px, rather than separately.
+- Limiters: the title on top of the background is read (contrast of text to darkened background is not lower than 7:1). Not one at all
+  the picture has no letters, logos and watermarks. There is no horizontal scrolling on the phone, but the first screen
+  it weighs no more than the previous one plus ~300 KB.
+- If the second round of edits of one picture is not accepted, the third selection does not begin: first analysis of the cause.
 
-## Что вышло (2026-11-04)
+## Outcome (2026-11-04)
 
-Первый круг `image_gen`: восемь картинок, промпты в `~/.local/share/gothic-ai/site-art/prompts/`, исходники в
-`raw/` там же. Все приняты Claude с первого круга; глаз пользователя — по снимкам страницы.
+First round of `image_gen`: eight images, `~/.local/share/gothic-ai/site-art/prompts/` prompts, source codes
+`raw/` there. All received Claude from the first round; user's eye - from the page pictures.
 
-- **Долина под Барьером**, два варианта. `hero-b` — на первый экран (`valley.webp`): небо слева спокойное,
-  лагерь со старой крепостью справа. `hero-a` с копром шахты на склоне — вверху внутренних страниц и в подвале
+- **Valley under the Barrier**, two-way. `hero-b` — on the first screen (`valley.webp`): the sky on the left is calm,
+  camp arch-fortress. `hero-a` with a mine coprom on the slope - at the top of the inner pages and in the basement
   (`valley-2.webp`).
-- **Маг, рудокоп, стражник, послушник, охотник** — 768×1024, 30–55 КБ. Маг стоит рядом с фразой «Реплики
-  Ксардаса никто не писал». Остальные четверо — полоса «Люди колонии», подписанная как иллюстрации.
-- **Пергамент** вышел слишком жёлтым. Насыщенность снижена вдвое, средний цвет #C1A872.
+- **Magician, miner, guard, novice, hunter** — 768×1024, 30–55 KB. The magician stands next to the "phrase Remarks
+  No one wrote Xardas". The other four are a stripe of "People of the Colony," signed as illustrations.
+- **Parchment** came out too yellow. Saturation reduced by half, the average color #C1A872.
 
-Раскладка поменялась под картинки: первый экран — долина на весь экран, как заставка игры. Ролик ушёл к
-разговору: дубль и его расшифровка теперь стоят рядом. Затемнение оставлено только под текстом, чтобы купол
-Барьера читался через всё небо. На телефоне долина — отдельная картинка сверху, заголовок начинается там, где
-она уходит в темноту.
+The layout changed to the pictures: the first screen is a valley on the whole screen, like a game screensaver. The roller went to
+the conversation: the take and its decoding now stand next to each other. Darkening is left only under the text to the dome
+The barrier was read across the sky. The valley is a separate picture on the phone, the headline starts where the image is
+she's going into the dark.

@@ -1,159 +1,159 @@
-# Огонь в магии
+# Fire in magic
 
-Слово пользователя 18.11.2026: «Давай теперь огонь в магии». Это заметка исследования перед первой пробой: такого огня в проекте ещё не делали. Кода и контента она не меняет.
+ 18.11.2026"user's words: Let's now fire in magic". This is a study note before the first test: no fire like this has ever been done in the project. The code and content does not change.
 
-Свой огонь мира (костёр, жаровня, очаг, факел, свеча) стоит на месте или в руке: [пламя в движении и на ветру](../fire-worlds/moving-flame.md). Огонь магии летит, взрывается, горит на теле и на оружии. Это четыре других приёма.
+His fire of world (bonfire, brazier, hearth, torch, candle) stands in place or in his hand: [flame-flame in motion and in wind](../fire-worlds/moving-flame.md). Fire magic flies, explodes, burns on body and on weapons. That's the other four moves.
 
-## Цель
+## Goal
 
-Огонь заклинаний и горящих тел выглядит как наш огонь мира: то же пламя из симуляции, тот же цвет, свет, искры и дым. Роль каждого эффекта в игре остаётся прежней: что в руке, что летит, что взрывается, сколько длится. По слову пользователя о всём огне игры («Только пламя»): модели и логика заклинаний не меняются.
+The fire of spells and burning bodies looks like our fire of world: the same flame from the simulation, the same color, light, sparks and smoke. The role of each effect in the game remains the same: what is in the hand, what flies, what explodes, how long it lasts. According to the user about the entire fire of the game ("Flame only"): the patterns and logic of spells do not change.
 
-## Перепись
+## Inventory
 
-Способ: `scripts/content/fire/magic_fire_census.py` читает `VISUALFX.DAT` и `PARTICLEFX.DAT` игры. Полная таблица — [`census.md`](census.md).
+ `scripts/content/fire/magic_fire_census.py` reads `VISUALFX.DAT` and `PARTICLEFX.DAT` games. Full table — [`census.md`](census.md).
 
-- У 125 эффектов частиц игры огненная картинка (9 текстур пламени и взрыва, 2 дыма огня). Из них 20 — туман и дым без огня, около 10 уже заменены в мире (`FIRE`, `FIRE_HOT`, `FIRE_MEDIUM`, `TORCH`, дымы).
-- 43 эффекта частиц показывают 66 эффектов скриптов (`VisualFx`). Остальные огненные эффекты ставят анимации существ, меню или не ставит никто; их перепись не сделана.
+-  125 particle effects have a fire image (9 flame and explosion textures, 2 fire smoke).  20 is a fog and smoke without fire  10 has already been replaced in the world (`FIRE`, `FIRE_HOT`, `FIRE_MEDIUM`, `TORCH`, smokes).
+- 43 the particle effects show the 66 effects of scripts (`VisualFx`). The rest of the fire effects put animations of creatures, menus or no one puts; their census is not done.
 
-По приёмам:
+On receptions:
 
-| Приём | Что в игре | VisualFx | PFX |
+| Reception | What's in play | VisualFx | PFX |
 |---|---|---|---|
-| Огонь в ладони и летящий снаряд | огненная стрела (`FIREBOLT`), огненный шар (`INSTANTFIREBALL`), большой шар с пятью уровнями заряда (`CHARGEFIREBALL`), малая огненная буря (`FIRESTORM`), пирокинез (`PYROKINESIS`), шары смерти (`DEATHBOLT`, `DEATHBALL`) с тем же огнём шара | 7 корневых и 3 облака шлейфа | 16 |
-| Взрыв и вспышка | попадание в стену и в существо, разлёт бури, вспышки накопления заряда | 22 | 12 |
-| Огненный дождь | `FIRERAIN`: огонь в руке, свечение, падающие струи | 3 | 3 |
-| Огонь на теле | горящее существо после попадания (`VOB_BURN`, `VOB_MAGICBURN` и по шесть дочерних на костях), дым от тела | 16 | 4 |
-| Огонь на оружии и доспехе | огненный меч (три состояния), огненный лук и стрела, огненный доспех с дымом | 7 | 7 |
-| Ритуал | два эффекта ритуала кольца, по разу за игру | 2 | 2 |
+| Fire in the palm of your hand and a flying projectile | fire Arrow (`FIREBOLT`), Fireball (`INSTANTFIREBALL`), Large Ball with Five Charge Levels (`CHARGEFIREBALL`), small firestorm (`FIRESTORM`), pyrokinesis (`PYROKINESIS`), death balls (`DEATHBOLT`, `DEATHBALL`) with the same ball fire | 7 root and 3 cloud plume | 16 |
+| Explosion and flash | hitting the wall and the creature, the storm's surge, flashes of charge accumulation | 22 | 12 |
+| Fire rain | `FIRERAIN`: fire in the hand, glow, falling jets | 3 | 3 |
+| Body fire | burning creature after hitting (`VOB_BURN`, `VOB_MAGICBURN` and six daughters on the bones), smoke from the body | 16 | 4 |
+| Fire on weapons and armor | fire sword (three states), fire bow and arrow, fire armor with smoke | 7 | 7 |
+| ritual | two effects of the ring ritual, once per game | 2 | 2 |
 
-Не огонь и остаётся как есть: крылья страха и невидимый снаряд (берут огненную картинку как тёмное пятно).
+Not fire and remains as it is: the wings of fear and the invisible (projectile take the fiery picture as a dark spot).
 
-Числа оригинала:
-- снаряд летит со скоростью 10 м/с (`DynamicWorld::spellSpeed`; в скрипте стоит 14 м/с, движок его не читает);
-- стрела в полёте — 200 частиц в секунду по 5 см, живут 0,5 с; шар — 80 частиц по 8 см, растут в 8 раз за 0,3 с, плюс облако шлейфа 5 частиц в секунду по 25 см;
-- взрыв шара — 10 частиц по 10 см, растут в 10 раз за 1,4 с и разлетаются со скоростью 0,8 м/с;
-- огонь на теле — 10 частиц в секунду по 10 см на каждой из семи точек тела;
-- свет — пресет `FIRESMALL` из скриптов, дальность в полёте 100 см.
+Original numbers:
+- projectile flies at a speed of 10 m/s (`DynamicWorld::spellSpeed`; the script is 14 m / s, the engine does not read it);
+- arrow in flight - 200 particles per second on 5 cm, live 0,5 s; ball - 80 particles by 8 cm, grow 8 times 0,3 s plus a cloud of 5 particles per second in 25 cm;
+- ball explosion - 10 particles on 10 cm, grow in 10 times 1,4 s and fly at a speed of 0,8 m / s;
+- body fire – 10 particles per second in 10 cm at each of the seven points of the body;
+- light - preset `FIRESMALL` from scripts, range in flight 100 cm.
 
-Всё это — мелкие круглые вспышки одной картинки `FIREFLARE` или `HUMANBURN`, сложенные сложением яркости. Формы пламени в них нет.
+All of these are small circular flashes of a single picture `FIREFLARE` or `HUMANBURN`, folded together with the addition of brightness. They don't have a flame shape.
 
-## Как это выглядит в жизни
+## Real-world appearance
 
-| Приём | Эталон |
+| Reception | Reference |
 |---|---|
-| Пламя в ладони | Как факел без древка: языки 20–30 см над источником, пульс 5–7 Гц. На ходу наклон как у факела в руке. |
-| Летящий горящий ком | При 10 м/с встречный поток в пять раз быстрее подъёма пламени. Пламя не стоит над комом, а лежит за ним хвостом длиной в 3–6 его поперечников. Голова яркая и плотная, хвост рвётся на языки, за ним тонкий дым и искры. |
-| Взрыв огненного шара | Вспышка короче 0,1 с. Шар огня раздувается до полного размера за 0,1–0,3 с, затем 0,5–1 с клубится и поднимается, темнея от жёлтого через оранжевый к саже. Искры летят по дуге и гаснут за 1–2 с. Дым остаётся ещё на несколько секунд. |
-| Огонь на теле | Языки 20–50 см от поверхности, идут вверх вдоль тела и сливаются над плечами и головой. Дым тёмный. При движении тела пламя отстаёт. |
-| Огонь на клинке | Тонкий слой пламени 5–15 см вдоль всей кромки; при взмахе остаётся за клинком. |
-| Огненный дождь | Падающие горящие комья с хвостом вверх и назад; на земле — короткий очаг на 1–2 с. |
+| Flame in the palm of your hand | Like a torch without a pole: 20–30 languages cm above the source, pulse 5–7 Hz. On the move, the torch in the hand. |
+| Flying burning lump | At 10 m/s, the oncoming flow is five times faster than the rising flame. The flame does not stand above the coma, but lies behind it a tail, 3–6 long of its diameters. The head is bright and dense, the tail breaks into tongues, behind it is thin smoke and sparks. |
+| Fireball explosion | The flash is shorter than 0,1 s. The fireball inflates to full size beyond 0,1–0,3 c, then 0,5–1 with swirls and rises, darkening from yellow through orange to soot. The sparks fly in an arc and extinguish beyond 1–2 s. The smoke remains for a few more seconds. |
+| Body fire |  20–50 cm tongues from the surface, go up along the body and merge over the shoulders and head. The smoke is dark. When the body moves, the flame lags behind. |
+| Blade fire | Thin flame layer 5–15 cm along the entire edge; flaps behind the blade. |
+| Fire rain | Falling burning lumps with tail up and back; on the ground - a short focus on 1–2 s |
 
-## Как это решают другие
+## How other projects solve this
 
-- **Взрыв — готовый флипбук из симуляции.** Один взрыв снят в атлас кадров (EmberGen, Houdini, Blender) и проигрывается один раз за жизнь частицы. Рядом кладут слои: вспышку, искры, дым, свет на долю секунды, искажение воздуха, след гари.
-- **Снаряд — голова и хвост.** Яркая голова, лента или цепочка карточек вдоль пути, искры, свет идёт за снарядом.
-- **Огонь на теле — частицы с поверхности сетки** и несколько крупных языков на костях.
-- **Ловушки:**
-  - сложение яркости выжигает середину в белое пятно;
-  - карточка лицом к камере: снаряд, летящий на игрока или от него, превращается в круг;
-  - один и тот же взрыв заметен на третьем повторе: нужны поворот, зеркало и два-три варианта;
-  - свет взрыва, включённый и выключенный за один кадр, мигает;
-  - огненный дождь — десятки больших прозрачных карточек друг за другом, дорого по заливке.
+- **Explosion - a ready-made flipbook from a simulation.** One explosion is shot in a frame atlas (EmberGen, Houdini, Blender) and played once in a particle’s lifetime. Next to put layers: flash, sparks, smoke, light for a split second, air distortion, trace of burning.
+- **The projectile is head and tail.** Bright head, ribbon or chain of cards along the way, sparks, light goes after the projectile.
+- **Fire on the body - particles from the surface of the grid** and several large tongues on the bones.
+- **Pitfalls:**
+  - scorching the middle into a white spot;
+  - card facing the camera: a projectile flying at or away from the player turns into a circle;
+  - the same explosion is noticeable on the third repeat: you need a turn, a mirror and two or three options;
+  - the light of the explosion, turned on and off in one frame, flashes;
+  - fire rain – dozens of large transparent cards behind each other, expensive on the pour.
 
-Готовые наборы: взрывы и дым Unity Labs (CC0) — из этого набора уже взят наш дым. Пламя в ладони, хвост и огонь на теле закрываются нашими атласами пламени факела и язычков.
+Ready-made kits: Unity Labs (CC0) explosions and smoke - our smoke has already been taken from this set. The flame in the palm, the tail and the fire on the body are covered by our atlases of the flame of the torch and the vernaculars.
 
-## Что умеет движок и чего не хватает
+## What the engine can do and what is missing
 
-Умеет:
-- эффект скрипта ставит один эффект частиц по имени, ключи состояний (в руке, полёт, попадание) меняют его числа и имя (`Effect`, `ParticleFx(base,key)`); копия по ключу сохраняет наши поля;
-- свои эффекты ищутся раньше эффектов игры (`ParticlesDefinitions::implGetDirect`);
-- наше пламя: постоянная карточка с наклоном от встречного воздуха (`lean`), язычки с долей пути источника (`inherit`), ветер, дым из кончика (`plume`), марево;
-- источник частиц на сетке тела или оружия (`EmitterType::Mesh`) и цепочка «частица рождает эффект» (`pps_create_em`).
+He can:
+- the script effect puts one particle effect by name, the state keys (in hand, flight, hit) change its numbers and name (`Effect`, `ParticleFx(base,key)`); the key copy saves our fields;
+- the effects of the game are seen before the effects of the game (`ParticlesDefinitions::implGetDirect`);
+- our flame: permanent card with inclination from oncoming air (`lean`), tongues with a share of the source path (`inherit`), wind, smoke from the tip (`plume`), marsh;
+- source of particles on the body or weapon grid (`EmitterType::Mesh`) and chain of "particles producing an effect" (`pps_create_em`).
 
-Не хватает:
-1. **Замены эффекта игры по имени.** `particles.d` отвергает имя, совпавшее с эффектом игры («effect name conflicts with base PFX»). Нужна явная запись замены.
-2. **Нескольких слоёв под одним именем.** Наш огонь — это пламя, язычки, искры, дым и марево, пять источников. Эффект скрипта ставит один. Нужна запись «вместе с этим эффектом поставь ещё эти».
-3. **Пламени вдоль полёта.** `lean` кладёт карточку не ниже 70° и держит её стоящей на нижнем крае. Для снаряда карточка должна лечь по линии полёта, а голова остаться на снаряде. Вид на летящий к камере снаряд не проверен.
-4. **Одноразового флипбука.** Не проверено, проигрывает ли обычная частица свой атлас один раз за жизнь или по кругу. Взрыву нужен первый вариант.
-5. **Вспышки света.** Свет эффекта берётся из пресета скриптов; цвет и мерцание нашего пламени к нему не привязаны, плавного затухания после взрыва нет.
-6. **Своих полей на источнике-сетке.** `inherit`, ветер и язычки на сетке тела не проверялись.
+Lack of:
+1. **Replacement of the game effect by name.** `particles.d` rejects the name that matches the game effect ("effect name conflicts with base PFX"). I need a clear replacement record.
+2. **Multiple layers under one name.** Our fire is flame, tongues, sparks, smoke and haze, five sources. The script effect puts one. I need to write "together with this effect put more of these".
+3. **Flames along the flight.** `lean` places the card at least 70° and keeps it on the bottom edge. For the projectile, the card should lie along the flight line, and the head should remain on the projectile. View of the projectile flying to the camera is not checked.
+4. **A disposable flipbook.** It is not known whether a normal particle plays its atlas once in a lifetime or in a circle. The explosion needs the first option.
+5. **Flashes of light.** The light of the effect is taken from the preset scripts; the color and flicker of our flames are not tied to it, there is no smooth attenuation after the explosion.
+6. **Their fields on the source-grid.** `inherit`, the wind and tongues on the netting of the body were not checked.
 
-## Способ и порядок
+## Method and order
 
-Порядок по отдаче: что игрок видит чаще, то раньше.
+Recoil order: what the player sees more often, then before.
 
-1. **Проба: огненная стрела целиком.** Самое частое заклинание огня, и в нём все три главных приёма: пламя в ладони, полёт, малый взрыв.
-   - движок: замена по имени и слои (пункты 1–2);
-   - в ладони: пламя и язычки факела в руке, уменьшенные;
-   - полёт: голова — плотный ком язычков, хвост — карточка пламени вдоль пути, искры и тонкий дым за ней (пункт 3);
-   - попадание: взрыв из атласа, искры по дуге, клуб дыма, вспышка света (пункты 4–5).
-2. **Шары:** огненный шар, большой шар с уровнями заряда, буря и пирокинез — та же сборка крупнее, взрыв больше. Огненный шар и большой шар — [заметка](fireball.md), буря и пирокинез — [storm.md](storm.md). Огненный дождь — [rain.md](rain.md). Оружие, доспех и ритуал — [weapon.md](weapon.md): наш движок эффекты предметов не показывает.
-3. **Огонь на теле:** горящее существо видно после каждого попадания (пункт 6).
-4. **Огненный дождь**, с замером цены.
-5. **Оружие, доспех, ритуал.**
-6. **Перепись огня из анимаций существ** (демон, огненный голем, драконы) и решение по ним. Перепись — [creatures.md](creatures.md).
+1. **Sample: The whole fire arrow.** The most common fire spell, and it has all three main techniques: flame in the palm of the hand, flight, small explosion.
+   - engine: name and layer replacement (points 1–2);
+   - in the palm: flame and torch tongues in the hand, reduced;
+   - flight: head is a dense lump of reeds, tail is a card of flame along the way, sparks and a thin smoke behind it (point 3);
+   - hit: explosion from satin, sparks in the arc, smoke club, flash of light (points 4–5).
+2. **Balls:** fireball, large ball with charge levels, storm and pyrokinesis - the same assembly is larger, the explosion is larger. Fireball and Large Ball – [note](fireball.md), Storm and Pyrokinesis — [storm.md](storm.md). Fire rain — [rain.md](rain.md). Weapons, Armour and Ritual – [weapon.md](weapon.md): Our engine does not show the effects of objects.
+3. **Body fire:** the burning creature is visible after each hit (point 6).
+4. **Fire rain**, price-measured.
+5. **Weapons, armor, ritual.**
+6. **Census of Fire from Creature Animations** (demon, Fire Golem, Dragons and) the Decision on Them. Inventory — [creatures.md](creatures.md).
 
-Атлас взрыва: сначала набор Unity Labs (CC0); свою симуляцию в Blender — только если он не подойдёт по цвету и форме.
+Explosion atlas: kit first Unity Labs (CC0); the Blender simulation is only possible if it doesn’t match the color and shape.
 
-## Приёмка
+## Acceptance
 
-Движение принимают по клипам, а не по стоп-кадру. Пары «оригинал | наше» на Mac, ночь и день:
-- заклинание в руке, стоя и на ходу, 3 с;
-- полёт поперёк кадра, на камеру и от камеры;
-- попадание в стену и в существо; лента из 10 кадров подряд на взрыв;
-- горящее существо, стоящее и бегущее.
+Movement is taken by clips, not by stop frame. Couples "'original | ours'" on Mac, night and day:
+- spell in hand, standing and on the move, 3 s;
+- fly across the frame, to the camera and from the camera;
+- wall-and-substance; tape from 10 frames in a row for explosion;
+- burning creature standing and running.
 
-Числа:
-- длина хвоста снаряда в поперечниках головы (эталон 3–6);
-- время взрыва до полного размера (эталон 0,1–0,3 с) и время до исчезновения огня (0,5–1 с);
-- цена на Ryzen: худший кадр огненного дождя и пяти взрывов сразу.
+Figures:
+- tail length of the projectile at head diameters (standard 3–6);
+- time of explosion to full size (0,1–0,3 s) and time to extinction of fire (0,5–1 s);
+-  Ryzen price: worst frame of fire rain and five explosions at once.
 
-Вид принимает пользователь по клипу.
+View is taken by the user on the clip.
 
-## Сделано: огненная стрела, круг 1
+## Done: Fire arrow, circle 1
 
-18.11.2026, по слову пользователя «Да, начинай». В рабочий контент не включено; набор для съёмки — `fb-view-7` (рабочий `working-34` и `particles.d/zz-magic-fire.json`).
+18.11.2026, as the user says, "Yes, start.". Work content is not included; and this is a set `fb-view-7` (worker `working-34` and `particles.d/zz-magic-fire.json`).
 
-Движок ([формат](../../../../docs/asset-migration.md#данные-мира)):
-- `replaces` — запись занимает место эффекта игры по имени (пробел 1);
-- `with` — эмиттер записи ставит вместе с ней её слои (пробел 2);
-- `flipbook.once` — атлас один раз за жизнь частицы (пробел 4, код проверен тестом, в кадре не разобран);
-- частицы хвоста (`inherit` между 0 и 1) рождаются вдоль пути эмиттера за кадр: при 10 м/с они сыпались кучками через 17 см;
-- `lean.max_deg` до 88: карточка пламени ложится вдоль полёта (пробел 3).
+Engine ([format](../../../../docs/asset-migration.md#world-data)):
+- `replaces` — the recording takes place of the game effect by name (space 1);
+- `with` — the recorder puts its layers together with (it space 2);
+- `flipbook.once` — atlas once in a lifetime of a particle (4 space, code tested by test, frame not disassembled);
+- tail particles (`inherit` between 0 and 1) are born along the emitter's path per frame: at 10 m / s they were heaped through 17 cm;
+- `lean.max_deg` to 88: Flame card lies along the flight (space 3).
 
-Стрела (`scripts/content/fire/magic_fire_set.py`, три имени игры и восемь своих слоёв):
+Arrow (`scripts/content/fire/magic_fire_set.py`, three game names and eight layers):
 
-| Состояние | Имя игры | Что стоит |
+| State | Name of the game | What's worth |
 |---|---|---|
-| В ладони | `MFX_FIREBOLT_INIT` | карточка пламени факела 12 × 16 см с наклоном от движения руки, мелкие язычки |
-| Полёт | `MFX_FIREBOLT_CAST` | карточка пламени 28 × 90 см вдоль пути, яркий след-комета 60–70 см из свечения оригинала, голова из язычков, хвост из язычков, искры, тонкий дым |
-| Попадание | `MFX_FIREBOLT_COLLIDE` | язычки, искры по дуге, клубы дыма с атласом «один раз» |
+| In the palm of your hand | `MFX_FIREBOLT_INIT` | flame card 12 × 16 cm with tilt from hand movement, small tongues |
+| Flight | `MFX_FIREBOLT_CAST` | flame card 28 × 90 cm along the path, bright 60–70 cm comet trail from the original glow, head of the tongues, tail of the tongues, sparks, thin smoke |
+| Hitting | `MFX_FIREBOLT_COLLIDE` | tongues, sparks in the arc, smoke clubs with "satin once" |
 
-Что показали круги:
-- карточка с наклоном стоит на полвысоты ниже эмиттера: пламя лежало на 20 см ниже снаряда. Её поднимает `shpOffsetVec_S` на полвысоты;
-- одно пламя без свечения в полёте читается хуже оригинала: тонкий тусклый язык против яркой кометы. Свечение оригинала оставлено слоем — плотным, коротким, с 0,6 скорости снаряда;
-- стража на рынке сбегается на заклинание: после двух выстрелов съёмка ломается. Стражник с факелом в кадре выстрела горит нашим пламенем факела в руке, это не огонь попадания.
+What the circles showed:
+- the card with a slope is half a height below the emitter: the flame lay on 20 cm below the projectile. It's lifted by a `shpOffsetVec_S` half-high;
+- one flame without glow in flight reads worse than the original: a thin, dim tongue versus a bright comet. The glow of the original is left by a layer - dense, short, with 0,6 projectile speed;
+- the guard in the market runs off to the spell: after two shots, the shooting breaks down. The guard with the torch in the shot is burning with our torch flame in his hand, it's not the fire of hitting.
 
-Пары «оригинал | наше» на Mac, ночь, рынок (`.bench/magic-fire/firebolt-pairs.mp4`, вне git): в руке, полёт сбоку, выстрел спереди.
+Couples "original | ours" on Mac, night, market (`.bench/magic-fire/firebolt-pairs.mp4`, outside git): in hand, side flight, shot from the front.
 
-Не сделано и не проверено:
-- попадание в стену и в существо крупно: в кадре оно закрыто стражником; сколько секунд игра держит эффект попадания, не замерено;
-- свет: остался пресет оригинала, вспышки при попадании нет (пробел 5);
-- длина хвоста в поперечниках головы не замерена по кадрам;
-- день, полёт на камеру, цена на Ryzen;
-- вид пользователем не смотрен.
+Not done or tested:
+- hitting the wall and the creature is large: in the frame it is closed by the guard; how many seconds the game has the effect of hitting, not measured;
+- light: the original is left behind, there is no flash when hit (spaces 5);
+- tail length in the crosshairs of the head is not measured by frames;
+- day, flight to the camera, price Ryzen;
+- user view is not viewed.
 
-**Круг 1 не принят (2026-11-18):** два хвоста разной природы на разной высоте читаются багом. Разбор причины, исследование, концепты и круг 2 (одно тело на одной оси, в игру не включено) — [firebolt-design.md](firebolt-design.md).
+** 1 round not accepted (2026-11-18):** two tails of different nature at different heights are read by a bug. Reason analysis, research, concepts and 2 (circle one body on one axis, not included in the game) — [firebolt-design.md](firebolt-design.md).
 
-**Огонь на теле:** исследование, концепты и круг 1 (языки на сетке тела, в игру не включено) — [body-fire.md](body-fire.md).
+**Body fire:**  1 (study, concepts and circle languages on the body grid, not included in the game) — [body-fire.md](body-fire.md).
 
-## Что решает пользователь
+## What the user decides
 
-- Шары смерти (`DEATHBOLT`, `DEATHBALL`) в оригинале показаны тем же рыжим огнём шара. Оставить их огненными или это отдельная работа над тёмной магией.
-- Нужен ли след гари на стене и земле после взрыва: в оригинале его нет.
+- The death balls (`DEATHBOLT`, `DEATHBALL`) are shown in the original by the same red fire. Leave them fiery or it's a separate dark magic work.
+- Do you need a burn mark on the wall and the ground after the explosion: in the original it is not.
 
-## Не проверено
+## Not checked
 
-- какие из 66 эффектов игра ставит на деле: шары смерти, огненные лук, стрела и доспех могут быть остатками;
-- чем дышат драконы: эффект `DRAGON_FIREATTACK` не показывает ни один `VisualFx`;
-- огонь, который ставят анимации существ, — перепись в [creatures.md](creatures.md), в кадре не смотрен.
+- what 66 effects the game puts in practice: death balls, fire bow, arrow and armor can be remnants;
+- what dragons breathe: the effect of `DRAGON_FIREATTACK` does not show any `VisualFx`;
+- fire, which put animations of creatures - census in [creatures.md](creatures.md), in the frame is not viewed.

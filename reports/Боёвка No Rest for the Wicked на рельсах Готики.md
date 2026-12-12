@@ -1,202 +1,202 @@
-# Боёвка No Rest for the Wicked на рельсах Готики
+# Combat No Rest for the Wicked on Gothic rails
 
-Исследование от 2026-10-29. Продолжает [этап 7 «Бой — гибрид»](../docs/physics.md#этап-7-бой--гибрид): авторские анимации и комбо, физический клинок, урон G2 × ограниченный множитель, реакции тела, равновесие.
+Research from 2026-10-29. Continues [ 7 "stage Combat - Hybrid"](../docs/physics.md#stage-7-combat-is-a-hybrid): author's animations and combos, physical blade, damage G2 × limited multiplier, body reactions, balance.
 
-## Коротко
+## Summary
 
-Боёвку No Rest for the Wicked (дальше NRFTW, Moon Studios) держат четыре вещи:
+The Rest for the Wicked (NRFTW, Moon Studios) is held by four people:
 
-1. Одна шкала выносливости на всё: удар, перекат, блок и парирование.
-2. Действие нельзя отменить. Удары врагов честно видно по замаху.
-3. Блок и парирование — разные вещи. Блок ест выносливость. Парирование ловят по времени, и оно сбивает врага с ног.
-4. Шкала пойза. Тяжёлый удар заполняет её больше лёгкого, тяжёлая броня держит дольше, полная шкала оглушает на 2–3 с.
+1. One endurance scale for everything: impact, roll, block and parry.
+2. The action cannot be cancelled. The enemy's blows can be seen honestly by the swing.
+3. Blocking and parrying are different things. Block eats stamina. Parrying is caught in time and it knocks the enemy off his feet.
+4. The Poise Scale. A heavy blow fills it more light, heavy armor holds longer, full scale stuns on 2–3 s a slug.
 
-Вокруг этого стоят вес снаряжения (от него зависит вид уклонения), шкала фокуса для особых ударов, удар в спину и лечение едой.
+Around this are the weight of the equipment (it depends on the type of evasion), the focus scale for special blows, a blow in the back and treatment with food.
 
-Два пункта из четырёх у нас уже есть. Готика не даёт отменить анимацию удара, а равновесие этапа 3 (`melee_posture`) — почти тот же пойз. Не хватает главного: **у боя Готики нет цены**. Блок спереди гасит удар целиком и ничего не стоит, отскок тоже бесплатный, а размахивать можно сколько угодно. Поэтому бой Готики — ритм кликов и спам блока, а не распределение сил.
+Two out of four we already have. Gothic does not allow you to cancel the animation of the impact, and the equilibrium of the 3 (`melee_posture`) is almost the same position. The main thing is missing: **gothic fight has no price**. The block in front extinguishes the blow completely and costs nothing, the rebound is also free, and you can swing as much as you like. So Gothic fight is the rhythm of clicks and block spam, not the distribution of forces.
 
-Предлагаю переносить по порядку:
+I suggest you move it in order:
 
-1. Ощущение удара.
-2. Выносливость.
-3. Разделить блок Готики на парирование по времени и позднюю защиту.
-4. Два уровня равновесия: оглушение стоя и нокдаун только от тяжёлых ударов.
-5. Удар в спину через «Подкрадывание» и добивание после парирования.
-6. Вес брони и вид уклонения, свои анимации.
-7. Лечение, которое срывает удар.
-8. Переобучение P30.
+1. Feeling of impact.
+2. Endurance.
+3. Divide the Gothic block into time-pairing and late defense.
+4. Two levels of balance: standing stunned and knocking down only from heavy blows.
+5. A stab in the back through "Sneaking" and finishing off after parrying.
+6. Weight of armor and type of evasion, their animations.
+7. Treatment that derails the blow.
+8. Re-education P30.
 
-Рост силы остаётся готическим: учителя поднимают талант, талант делает бойца быстрее, экономнее и точнее. Новых веток прокачки не вводим. Решения пользователя от 2026-10-29 — [в конце](#решения-пользователя).
+The growth of strength remains Gothic: teachers raise talent, talent makes the fighter faster, more economical and more accurate. No new scaling lines are introduced. User decisions from 2026-10-29 — [end-of-life](#user-decisions).
 
-2026-11-14 рипост и толчок плечом из шагов 5 и 6 убраны (решения 19 и 20), двуручное получило свою роль (решение 22). Щиты — отдельный [концепт](Щиты%20и%20роли%20оружия.md).
+2026-11-14 repost and shoulder push from 5 and 6 steps removed (19 and 20)solutions, two-handed got its role (solution 22). Shields are separate [concept](Щиты%20и%20роли%20оружия.md).
 
-## Что делает боёвку NRFTW
+## What makes a fight NRFTW
 
-Игра вышла в ранний доступ Steam 18 апреля 2024 года. Последнее большое обновление раннего доступа — Together, 22 января 2026 года. Выход 1.0, по сообщениям прессы, перенесён на март 2027 года.
+The game was released in early access Steam 18 April 2024. Last big early access update - Together, 22 January 2026.  1.0 release, according to press reports, postponed to March 2027.
 
-**Выносливость.** Удар, парирование, блок и уклонение тратят одну шкалу ([Fextralife](https://norestforthewicked.wiki.fextralife.com/Combat)). Цена уклонения зависит от веса оружия и брони. В Together базовое восстановление подняли с 30 до 35, а цену части атак (коса, Siren's Call) — повысили. Тяжёлая броня сильнее замедляет восстановление, лёгкая сильнее ускоряет набор фокуса ([патчноут Together](https://forum.norestforthewicked.com/t/no-rest-for-the-wicked-together-update-patch-notes-sneak-peak/21726)). Игроки описывают правило так: не начинай атаку, если не хватит на два уклонения и парирование. Пустая шкала оставляет беззащитным.
+**Endurance.** Hit, parry, block and evasion spend one scale ([Fextralife](https://norestforthewicked.wiki.fextralife.com/Combat)). The price of evasion depends on the weight of weapons and armor. In Together, the baseline recovery was raised from 30 to 35, the price of some attacks (Siren's Call) has been increased. Heavy armor slows down recovery more, light accelerates focus set ([patchwork Together](https://forum.norestforthewicked.com/t/no-rest-for-the-wicked-together-update-patch-notes-sneak-peak/21726)). Players describe the rule as follows: do not start an attack unless you have enough for two evasions and parrying. The empty scale leaves defenseless.
 
-**Без отмены.** Начатый тяжёлый удар доводится до конца. Промах оставляет бойца в анимации, и его наказывают. Обозреватели хвалят «вес» и реакции на попадание ([The Outer Haven](https://www.theouterhaven.net/2024/04/no-rest-for-the-wicked-early-access-impressions-wicked-enough)). Главная критика игроков — бой сводится к пассивному циклу «жди → ударь → отойди», игроки просят окна отмены ([форум](https://forum.norestforthewicked.com/t/high-priority-issues-that-hurt-the-game-right-now/16491)). Студия отмену не добавила, а лишь поправила буфер ввода: после последнего удара комбо лишняя атака теперь ставится в очередь реже. Особые атаки врагов, которые нельзя парировать, отдельной вспышкой не помечены: их учат по замаху ([форум](https://forum.norestforthewicked.com/t/boss-attacks-telegraphs/11233)).
+**No cancellations.** The heavy blow started is brought to the end. Mistake leaves fighter in animation and he gets punished. Observers praise "'weight'" and hit reactions ([The Outer Haven](https://www.theouterhaven.net/2024/04/no-rest-for-the-wicked-early-access-impressions-wicked-enough)). The main criticism of players is that the fight is reduced to a passive cycle of "wait → hit → step back", players ask for cancellation windows ([forum](https://forum.norestforthewicked.com/t/high-priority-issues-that-hurt-the-game-right-now/16491)). The studio did not add the cancellation, but only corrected the input buffer: after the last combo strike, an extra attack is now put in the queue less often. Special enemy attacks that cannot be countered are not marked with a separate flash: they are taught by swing ([forum](https://forum.norestforthewicked.com/t/boss-attacks-telegraphs/11233)).
 
-**Блок и парирование.** Блок поднимает защиту, которая гасит урон и равномерно тратит выносливость. Парирование — отдельная кнопка: нажать нужно прямо перед попаданием ([компендиум](https://www.norestforthewicked.gg/compendium/combat/combat-parry)). Удачное парирование оглушает большинство врагов на 1–2 с, после этого простого врага можно обойти и ударить в спину. Отдельного рипоста нет. В Together за парирование дают 50 фокуса вместо 100, боссов оно больше не оглушает полностью, а промах с последующим попаданием теперь наказывается: спамить парированием стало невыгодно.
+**Block and parry.** The block lifts the protection that extinguishes the damage and evenly spends the endurance. Parrying – a separate button: press right before hitting ([compendium](https://www.norestforthewicked.gg/compendium/combat/combat-parry)). A successful parry stuns most enemies on 1–2 s, after that simple enemy can be bypassed and hit in the back. There's no separate repost. In Together, 50 focuses instead of 100, bosses are no longer completely stunned, and a miss with a subsequent hit is now punished: spamming parrying has become unprofitable.
 
-**Пойз** ([wiki.gg](https://nrftw.wiki.gg/wiki/Poise)):
-- У каждого бойца серая шкала рядом с HP. Её размер — пойз-броня, сумма по частям брони, не больше 50: латы 33, кольчуга 22, кожа 11, ткань 6.
-- Удар добавляет урон пойзу. Он зависит от оружия и номера удара в комбо: у меча Whetted Wedge 12, 12 и 24 за третий удар. Урон HP на него не влияет. У врагов урон пойзу 5–30, обычно 10–20.
-- Полная шкала оглушает на 2–3 с, и только это состояние считается «пробитым пойзом». Нокдаун и толчок плечом — отдельные исходы.
-- Некоторые атаки (пинок великана, удар щитом рыцаря) валят всегда, какая бы ни была броня.
-- С Together элиту можно ударить в спину только с пробитым пойзом.
+**Poise** ([wiki.gg](https://nrftw.wiki.gg/wiki/Poise)):
+- Every fighter has a gray scale next to HP. Its size is poise armor, the amount of armor parts, no more than 50: 33 lats, 22 mail, 11 leather, fabric 6.
+- Strike adds damage to the zip. It depends on the weapon and the combo strike number: the Whetted Wedge 12, 12 and 24 sword for the third strike.  HP damage does not affect him. The enemy has damage to the 5–30, usually 10–20.
+- The full scale stuns at 2–3 s, and only this state is considered "a punched poise.". Knockdown and shoulder push - separate outcomes.
+- Some attacks (kicking a giant, hitting a knight with a shield) always roll, no matter what the armor.
+- With Together, the elite can only be stabbed in the back with a punched belt.
 
-**Вес и уклонение.** Вес снаряжения задаёт класс ([GamerGuides](https://gamerguides.com/no-rest-for-the-wicked/guide/gameplay/basics/equip-load-and-dodging)):
-- лёгкий — короткий рывок почти без восстановления, дешёвый, с коротким окном неуязвимости;
-- средний — обычный перекат;
-- тяжёлый — медленный дорогой перекат и толчок плечом, который ненадолго оглушает.
+**Weight and evasion.** The weight of the equipment sets the class ([GamerGuides](https://gamerguides.com/no-rest-for-the-wicked/guide/gameplay/basics/equip-load-and-dodging)):
+- easy - short jerk with almost no recovery, cheap, with a short window of invulnerability;
+- medium-sized;
+- heavy - slow expensive roll and a push of the shoulder, which briefly stuns.
 
-**Фокус.** Шкала набирается ударами, парированием и расходниками. Полная шкала тратится на особый удар руны оружия, и он не стоит выносливости. В 1.0 обещают убрать числовые характеристики: 24 класса по оружию и сменные черты ([AllKeyShop](https://www.allkeyshop.com/blog/no-rest-for-the-wicked-traditional-leveling-combat-overhaul-1-0-news-r/), пересказ анонса).
+**Focus.** The scale is scored by punches, parrying and consuming. A full scale is spent on a special rune strike of a weapon, and it's not worth endurance.  1.0 promises to remove numerical characteristics: 24 class on weapons and interchangeable features ([AllKeyShop](https://www.allkeyshop.com/blog/no-rest-for-the-wicked-traditional-leveling-combat-overhaul-1-0-news-r/), retelling of the announcement).
 
-**Лечение.** Еду готовят у огня. Стандартного лечения нет, есть руна лечения ([Fextralife](https://norestforthewicked.wiki.fextralife.com/Combat)). Смерть снижает прочность снаряжения.
+**Treatment.** Food is cooked by the fire. There is no standard treatment, there is a rune of treatment ([Fextralife](https://norestforthewicked.wiki.fextralife.com/Combat)). Death reduces the strength of equipment.
 
-## Что есть у нас
+## Current implementation
 
-**Готика 2** (код [`damagecalculator.cpp`](../OpenGothic/common/game/damagecalculator.cpp), [`npc.cpp`](../OpenGothic/common/world/objects/npc.cpp)):
-- **Урон.** Процент таланта 1H/2H — шанс полного удара. Иначе урон `(сила + оружие − защита − 1) / 10`. Звери бьют полным всегда.
-- **Комбо.** Клик нужно попасть в `COMBO_WINDOW` анимации, ранний клик рвёт серию. Набор анимаций, а с ним длина серии и скорость, меняется с ростом таланта. Удары влево и вправо — отдельные анимации.
-- **Блок** — короткая анимация парада. Пока у позы открыто окно защиты (`isDefence`), удар спереди гасится целиком, без цены. Отскок назад (`isJumpBack`) так же гасит удар в своём угле. Щитов в Готике 2 нет.
-- **Отмены нет:** анимация удара не прерывается, как в NRFTW.
-- **Добивание** `T_1HSFINISH` / `T_2HSFINISH` есть только у лежащего.
+**Gothic 2** (code [`damagecalculator.cpp`](../OpenGothic/common/game/damagecalculator.cpp), [`npc.cpp`](../OpenGothic/common/world/objects/npc.cpp)):
+- **Damage.**  1H/2H Talent Percentage – Chance of Full Strike. Otherwise, damage `(сила + оружие − защита − 1) / 10`. Beasts always beat full.
+- **combo.** Click to get into `COMBO_WINDOW` animation, early click tears up series. The set of animations, and with it the length of the series and the speed, changes with the growth of talent. Blows to the left and right - separate animations.
+- **Block** — parade-animation. While the position opens the window of protection (`isDefence`), the blow from the front is extinguished completely, without a price. The rebound (`isJumpBack`) also extinguishes the impact in its coal. There are no shields in Gothic 2.
+- **No cancellations:** the animation of the impact is not interrupted, as in NRFTW.
+- **Finishing** `T_1HSFINISH` / `T_2HSFINISH` only has a lying.
 
-**Наш этап 7** ([physics.md](../docs/physics.md#этап-7-бой--гибрид)):
-- Попадание решает клинок по капсулам тела. Урон G2 умножается на 0,5–1,5 по скорости, точке клинка и углу.
-- Магнит подаёт замах к цели до 120 см.
-- Реакция тела на удар.
-- Равновесие и нокдаун `melee_posture`. Порог зависит от таланта и силы атакующего и таланта цели (решение пользователя 2026-10-29). Блок тоже копит равновесие.
-- Удар о стену отскакивает. По лежащему проходит добивание сверху.
+**Our stage 7** ([physics.md](../docs/physics.md#stage-7-combat-is-a-hybrid)):
+- The hit solves the blade on the capsules of the body.  G2 damage multiplied by 0,5–1,5 in speed, blade point and angle.
+- The magnet gives a swing to the target to 120 cm.
+- Body reaction to impact.
+- Balance and knockdown `melee_posture`. The threshold depends on the attacker’s talent and strength and the target’s (talent the user’s decision 2026-10-29). Block also accumulates balance.
+- The hit on the wall bounces. And then there's the top-down finishing.
 
-Оценка баланса 2026-10-29 ([результаты](melee-physics/2026-10-29-balance/results.md)): нокдаунов 0,66–0,75 на дуэль у native NPC и 1,06 у P30. Бой на 24–34% длиннее оригинала, его держат промахи. P30 попадает в 48% замахов и не переобучен под физические попадания.
+ 2026-10-29 ([results](melee-physics/2026-10-29-balance/results.md)):  0,66–0,75 knockdowns on native NPC and 1,06 duel P30.  24–34% fight is longer than original, it's kept misses. P30 falls into 48% swings and is not retrained under physical hits.
 
-**Поведение NPC** выбирает native `FightAlgo` (дистанции G2 и скриптовые тактики FAI: атака, парад, отскок) или P30 — 184 входа, GRU-256, считается в движке.
+**Behavior NPC** selects native `FightAlgo` (G2 distances and FAI scripting tactics: attack parade, rebound) or P30 — 184 input, GRU-256, is considered in the engine.
 
-## Сопоставление
+## Comparison
 
-| NRFTW | Готика сейчас | Как перенести | Цена |
+| NRFTW | Gothic now | How to transfer | Cost |
 |---|---|---|---|
-| Выносливость на всё | нет, блок и отскок бесплатны | Шкала у людей и героя. Удар, отскок и парад тратят её. Экономность растёт с талантом, запас — с силой. Пустая шкала — пробитая защита | движок, `FightAlgo`, полоска HUD, баланс |
-| Без отмены, честный замах | анимации G2 и так не отменяются | Оставить. Добавить остановку кадра при попадании и проверить, что замахи NPC видно | мало |
-| Блок ≠ парирование | одна анимация парада гасит всё | Ранняя часть окна защиты — парирование: атакующий оглушён, у защитника почти без цены. Поздняя — защита: удар погашен, но платит выносливостью и равновесием. Промах окна — штраф | движок, `FightAlgo` |
-| Пойз: оглушение 2–3 с | равновесие копится, при 100 — нокдаун рэгдоллом | Два уровня. 100 — оглушение стоя на 1,5–2,5 с, в нём урон выше. Нокдаун только от тяжёлых ударов (2H сверху, толчок, удар по оглушённому). Пойз-броня — от брони | переделка `melee_posture`, баланс |
-| Супер-броня тяжёлого удара | нет | Замах 2H и удар сверху не прерываются, пока урон пойзу ниже порога | мало |
-| Удар в спину | нет | Со спины по не видящему тебя и по оглушённому — сильный удар, нужен талант «Подкрадывание». Свидетели — через систему преступлений | анимация, преступления |
-| Вес → вид уклонения | один отскок для всех | Класс по броне. Лёгкий — быстрый короткий отскок, средний — нынешний, тяжёлый — медленный и дорогой, плюс толчок плечом | анимации |
-| Фокус и руны оружия | руны только для магии | Не сейчас. Если брать — как приёмы от учителей, а не как руны | анимации, дизайн |
-| Еда лечит со временем | зелья и еда мгновенно | Вопрос к пользователю | мало |
-| Прочность | нет | Не переносим: в экономике Готики её нет | — |
+| Endurance for everything | no, the block and bounce are free | The scale of the man and the hero. Kick, bounce and parade waste her. Economy grows with talent, stock with strength. Empty scale - breached defense | engine, `FightAlgo`, HUD strip, balance |
+| No revocation, honest swing |  G2 animations are not canceled | Leave it. Add a stop frame when hit and check that the swings of NPC are visible | few |
+| Block   parrying | one parade animation extinguishes everything | Early part of the defense window is parrying: the attacker is stunned, the defender has almost no price. Late - Protection: the blow is extinguished, but pays with endurance and balance. Window miss - fine | engine, `FightAlgo` |
+| Poise: stunning 2–3 s | balance accumulates, with 100 - knockdown by ragdoll | Two levels. 100 — stunned standing on 1,5–2,5 s, it has higher damage. Knockdown only from heavy blows (2H from above, push, blow to stunned). Poise armor - from armor |  `melee_posture` rework, balance |
+| Super-armour heavy impact | no |  2H swing and top kick are not interrupted until the damage is below the threshold | few |
+| Back kick | no | From the back to the one who does not see you and the one who is stunned - a strong blow, "you need talent". Witnesses through the system of crimes | animation, crime |
+| Weight → evasion | one-bounce | Armour class. Light is a quick short rebound, medium is the current one, heavy is slow and expensive, plus a shoulder push | animation |
+| Focus and runes of weapons | runes only for magic | Not now. If you take it - as receptions from teachers, not as runes | animation, design |
+| Food heals over time | potions and food instantly | Question to the user | few |
+| Strength | no | We can not bear it: in the economy of Gothic it is not | — |
 
-### Чем это ложится на Готику
+### What it's all about Gothic
 
-**Талант — главный рычаг, как и раньше.** Учитель поднимает процент. Процент уже даёт шанс полного удара, длину комбо, скорость и порог нокдауна. К этому добавляем:
-- цену удара: мастер тратит меньше;
-- ширину окна парирования: мастер ловит шире;
-- урон пойзу.
+**Talent is the main lever, as before.** Teacher raises the percentage. Percentage already gives a chance of a full blow, combo length, speed and knockdown threshold. Add to that:
+- the price of the strike: the master spends less;
+- the width of the paring window: the master catches wider;
+- levitation.
 
-Сила задаёт запас выносливости и вес удара. Броня даёт защиту, пойз-броню и класс веса. Новых характеристик в листе героя не появляется (решение пользователя).
+Strength sets the endurance reserve and the impact weight. Armour gives protection, position armor and weight class. No new features appear in the hero (sheet user decision).
 
-**Симметрия.** NPC живут по тем же правилам, что герой: выносливость, парирование и оглушение у них те же. Так уже сделано с луками ([ручное прицеливание](../docs/manual-aim.md)). Для native `FightAlgo` нужны правила:
-- не начинать атаку без запаса;
-- отходить, чтобы восстановиться;
-- парировать по таланту, ловя замах атакующего;
-- бить оглушённого.
+**Symmetry.** NPC they live by the same rules as the hero: endurance, parrying and stunning they have the same. It's already done with bows ([aiming](../docs/manual-aim.md)).  native `FightAlgo` needs rules:
+- not launch an attack without a margin;
+- step back;
+- parry on talent, catching the swing of the attacker;
+- smack.
 
-P30 видит мир через 184 входа, где нет выносливости и оглушения. Без переобучения он будет играть хуже, поэтому его переобучение — отдельный шаг.
+P30 sees the world through 184 input, where there is no stamina and stunner. Without retraining, he will play worse, so his retraining is a separate step.
 
-**Связь с остальной игрой:**
-- Пустая выносливость и оглушение — хорошие поводы для [пощады](../docs/npc-agent.md#пощада): человек без сил скорее сдаётся.
-- Удар в спину спящему или стражнику даёт улику и свидетеля — это [опора обмана](../docs/crime.md#как-работает-сейчас).
-- Реплики Gemma получают новые события: «парировал», «выдохся».
+**Connection to the rest of the game:**
+- Empty endurance and stunning are good reasons for [mercy](../docs/npc-agent.md#mercy): a person without strength rather gives up.
+- A stab in the back of a sleeping person or a guard gives evidence and a witness is a [pillar](../docs/crime.md#how-it-works-now).
+-  Gemma lines get new events: "parried,"exhausted".
 
-**Против пассивности NRFTW.** Цикл «жди → ударь → отойди» возникает, когда ждать выгоднее всего. Ломаем это так:
-- поздняя защита тратит выносливость, и стоять в блоке дорого;
-- выносливость не восстанавливается, пока поднят парад;
-- оглушение после парирования короткое и выгодно, только если сразу бьёшь;
-- NPC давят вдвоём-втроём — в Готике толпа обычна.
+**Against passivity NRFTW.** The "wait → hit → step away" cycle occurs when waiting is most profitable. Break it like this:
+- late protection wastes stamina, and standing in a block is expensive;
+- endurance is not restored until the parade is raised;
+- the stunning after parrying is short and profitable only if you hit immediately;
+- NPC two or three people are in the crowd in Gothic.
 
-## Порядок шагов
+## Order of steps
 
-Каждый шаг — отдельный флаг `[GAME] melee_*`, по умолчанию включён после стенда и пробы пользователем, как в этапах 1–3. Проверка каждого шага:
-- матрица 64 дуэли native 1h/2h на Ryzen (`melee-balance-remote.sh`) против прошлого шага;
-- длина боя, нокдаунов и оглушений на дуэль, доля промахов, доля парирований, доля времени с пустой выносливостью;
-- клип для глаза.
+Each step is a separate `[GAME] melee_*` flag, and is enabled by default after the test bench and the user test as in the stages 1–3. Checking each step:
+-  64 matrix duels native 1h/2h on Ryzen (`melee-balance-remote.sh`) against the last step;
+- length of fight, knockdowns and stunners on duel, share of misses, share of parries, fraction of time with empty endurance;
+- eye-plate.
 
-1. **Ощущение удара** (`melee_hitstop`). Остановка кадра на 40–80 мс у атакующего и цели при попадании, по контакту клинка этапа 2. Сила зависит от урона и оружия, плюс короткий толчок камеры у героя. Пройти все замахи NPC G2 и отметить нечитаемые. Это вид — шаг Claude.
-2. **Выносливость** (`melee_stamina`). Люди и герой. Начальные числа для перебора на стенде, а не решение:
-   - запас 80 + 0,2 × сила;
-   - удар 8 + требование силы оружия / 5, × (1,3 − 0,006 × талант);
-   - отскок 20;
-   - восстановление 35/с через 0,8 с после траты;
-   - на нуле нельзя начать удар или отскок, пока шкала не дойдёт до 25%.
+1. **Feeling of impact** (`melee_hitstop`). Stopping the frame at 40–80 ms at the attacker and the target when hit, by contact of the blade of the stage 2. Strength depends on damage and weapons, plus a short jolt of the hero's camera. Pass all NPC G2 swings and mark unreadable. It's a view Claude.
+2. **Endurance** (`melee_stamina`). Humans and Hero. Initial numbers for the search in the test environment, not the solution:
+   -  80 + 0,2 x force;
+   -  8 + weapon strength requirement / 5, × (1,3 − 0,006 x talent);
+   - rebound 20;
+   -  35/s recovery via 0,8 after spending;
+   - at zero, you can't start a kick or rebound until the scale reaches 25%.
 
-   Шкала скрытая: в листе героя её нет, видна только полоска в бою. Полоска рядом с HP — моя часть, логика и правила `FightAlgo` — Codex. Звери без выносливости.
-3. **Парирование и защита** (`melee_parry`). Первые 120–250 мс окна парада (по таланту) — парирование. Атакующий получает оглушение по равновесию, у защитника цена 5. Остаток окна — защита: удар погашен, выносливость платит его урон пойзу, на нуле защита пробита и наступает оглушение. Парад без удара — штраф выносливостью. Реакция атакующего — анимация отбитого удара (оригинальные `T_*PARADE*` / `STUMBLE`), вид проверяю я.
-4. **Два уровня равновесия** (переделка `melee_posture`). Полная шкала — оглушение стоя, урон по оглушённому ×1,5. Нокдаун — от тяжёлых ударов, толчка плечом и удара по оглушённому. Порог от таланта (#546) сохраняется. Пойз-броня по классу брони, супер-броня у замахов 2H и ударов сверху. У зверей пойз по размеру: волка можно сбить, тролля нет. Цель — нокдаунов 0,2–0,5 на дуэль, оглушений 1–2.
-5. **Удар в спину и добивание.** Со спины по не видящему (восприятие NPC уже есть) — урон ×3 или оглушение-нокаут, нужен талант «Подкрадывание». По оглушённому спереди — свой рипост в шаге 6 (решение 2026-11-01). Свидетели — через `crimes`.
-6. **Вес и уклонение со своими анимациями.** Класс по броне: лёгкий — рывок, средний — перекат, тяжёлый — медленный перекат и толчок плечом. Анимации делаем свои сразу, без промежуточного варианта на параметрах оригинального отскока (решение пользователя). Туда же заряженный тяжёлый удар (удержание клика, супер-броня) и рипост — добивающий удар по оглушённому спереди. Анимации — моя часть, логика окон и цены — Codex. Как делать анимации — [исследование 2026-11-01](Свои%20анимации%20для%20боя.md).
-7. **Лечение в бою.** Зелье лечит, только если анимация питья дошла до конца: удар её срывает. Еда лечит понемногу, со временем.
-8. **P30.** Новые входы — своя выносливость, выносливость и оглушение цели. Переобучение на Ryzen по готовому контуру.
+   The scale is hidden: in the hero’s sheet it is not visible, only a strip in battle. The strip next to HP is my part, logic and rules `FightAlgo` — Codex. Animals without endurance.
+3. **Parrying and protection** (`melee_parry`). The first 120–250 ms parade windows (by talent) - parrying. The attacker gets stunned by balance, the defender has a price 5. The rest of the window - protection: the blow is extinguished, endurance pays its damage to the poise, at zero the protection is broken and stunning occurs. Parade without impact - endurance penalty. The attacker's reaction is an animation of the repulsed strike (original `T_*PARADE*` / `STUMBLE`), the view I check.
+4. **Two levels of equilibrium** (alteration `melee_posture`). Full scale - stunned standing, damage on stunned ×1,5. Knockdown - from heavy blows, shoulder push and blow to the stunned. The threshold of talent (#546) a is retained. Poise armor in the class of armor, super armor in 2H swings and blows from above. Animals have poise in size: a wolf can be shot down, no troll. Target - knockdowns 0,2–0,5 duel, stunners 1–2.
+5. **Back-punch and finish.** From the back to the unseen (NPC perception already exists) – damage ×3 or stun knockout, you need "talent Sneaking". The front is deafened and its repost is in step 6 (solution 2026-11-01). Witnesses through `crimes`.
+6. **Weight and Dodging with Their Animations.** Class on armor: light - jerk, medium - roll, heavy - slow roll and push shoulder. Animations make their own immediately, without an intermediate option on the parameters of the original (bounce user decision). There is also a charged heavy blow (clique retention, super armor) and a repost - finishing the blow on the stunned front. Animation is my part, the logic of windows and prices — Codex. How to make animations — [research 2026-11-01](Свои%20анимации%20для%20боя.md).
+7. **Treatment in combat.** Potion cures only if the animation of drinking has reached the end: the blow breaks it. Food heals a little, over time.
+8. **P30.** New entrances - their endurance, endurance and stunning of the goal. Retraining on Ryzen on the finished circuit.
 
-Позже, если захочется: приёмы от учителей вместо рун NRFTW.
+Later, if you like: receptions from teachers instead of runes NRFTW.
 
-## Решения пользователя
+## User decisions
 
 2026-10-29:
 
-1. **Выносливость — скрытая шкала.** Запас от силы, экономность от таланта 1H/2H. Новой характеристики в листе героя нет, учителя не меняются.
-2. **Ритм комбо — готический.** Клик в окно, ранний клик рвёт серию. Буфер ввода NRFTW не берём.
-3. **Нокдаун — два уровня.** Полная шкала — оглушение стоя, падение только от тяжёлых ударов. Порог от таланта (#546) остаётся.
-4. **Звери — только пойз.** Выносливости у них нет.
-5. **Лечение.** Зелье лечит сразу, но удар срывает питьё. Еда лечит со временем.
-6. **Анимации — сразу свои.** Рывок, перекат, толчок плечом и заряженный удар делаем новыми, без промежуточного варианта на параметрах оригинальных.
+1. **Endurance is a Hidden Scale.** The reserve of strength, the economy of talent 1H/2H. There is no new character in the hero’s sheet, teachers do not change.
+2. **Rhythm combo - Gothic.** Clicking the window, early clicking rips the series. Do not take the NRFTW input buffer.
+3. **Knockdown - two levels.** Full scale - stunning standing, falling only from heavy blows. The threshold of talent (#546) remains.
+4. **Beasts are just poises.** They don't have the stamina.
+5. **Treatment.** Potion heals immediately, but the blow breaks the drink. Food heals over time.
+6. **Animations are their own.** We make the jerk, roll, shoulder push and charged blow new, without an intermediate option on the parameters of the original.
 
 2026-11-01:
 
-7. **Баланс — отдельной задачей.** Шаги переноса проверяют механику, числа на них не подстраиваются. Ориентиры вроде 0,2–0,5 нокдауна на дуэль остаются для будущей общей системы балансировки со своими стендами и моделями. Матрица дуэлей на шаге показывает сдвиг и что ничего не сломалось.
+7. **Balance is a separate task.** Transfer steps check the mechanics, numbers do not adjust to them. Guidelines like 0,2–0,5 knockdowns to duels remain for the future overall balancing system with their test benchs and models. The duel matrix on the step shows the shift and that nothing has broken.
 
-8. **Удар в спину — ×3 урона.** Любое оружие и кулак. HP до нуля идёт по правилам Готики: мирный теряет сознание, враг умирает. Огромным зверям — ×1,5. Талант «Подкрадывание» нужен только для удара по тому, кто героя не видит или спит. Оглушённого в спину бьёт каждый, как в NRFTW.
-9. **Рипост — в шаге 6.** Оригинальное `T_1HSFINISH` по стоящему оглушённому не подходит: это укол в землю на 2 с, а оглушение длится 1–1,5 с. Фронтальный добивающий удар делаем своей анимацией вместе с рывком и перекатом.
-10. **Основа движения — Kimodo.** Генератор движения NVIDIA даёт основу, я переношу её на скелет Готики и довожу в Blender. Сначала проба всех ходов на день: идём этим путём или нет. Запасные пути — мокап CMU для перекатов и мои ключи. [Исследование](Свои%20анимации%20для%20боя.md).
-11. **Уклонение — в четыре стороны:** назад, влево, вправо и вперёд, как в NRFTW. Первым делаю уклонение назад.
-12. **Управление уклонением — отдельное действие + направление** (2026-11-01), как в NRFTW. Направление берётся из клавиш движения в момент нажатия, без направления — назад. Новое действие в настройках; при оружии в руках по умолчанию висит на клавише прыжка. Клавиша «назад» остаётся прежним отскоком. Вид рывка назад принят: вариант 1, `T_1HDASHB` для трёх уровней таланта 1H.
+8. **Backstroke - ×3 damage.** Any weapon and fist. HP gothic rules: peaceful loses consciousness, enemy dies. Big beasts — ×1,5. The talent of "Sneaking" is only needed to hit the one who does not see or sleep. Everyone beats the stunned in the back, as in NRFTW.
+9. **The rhypost is in step 6.** The original `T_1HSFINISH` by standing stunned is not suitable: it is a prick in the ground on 2 s, and the stunning lasts 1–1,5 s Front finishing blow make their animation together with a jerk and roll.
+10. **The basis of movement — Kimodo.** The NVIDIA motion generator gives the basis, I transfer it to the Gothic skeleton and bring it to the ground Blender. First, try all the moves for the day: go this way or not. Spare tracks - Mokap CMU for rolling and my keys. [Study](Свои%20анимации%20для%20боя.md).
+11. **Evasion - in four ways:** back, left, right and forward, as in NRFTW. I'm the first to dodge back.
+12. **Evasion Management – Individual Action + Direction** (2026-11-01), like NRFTW. Direction is taken from the motion keys at the time of pressing, without direction - back. New action in settings; with weapons in the hands by default hangs on the jump key. The "back" key remains the same bounce. The view of the jerk back accepted: 1, `T_1HDASHB` variant for three levels of talent 1H.
 
 2026-11-02:
 
-13. **Толчок плечом — уклонение вперёд в тяжёлой броне**, как в NRFTW. Назад и вбок в тяжёлой броне остаётся медленный перекат. Толчок стоит выносливости, как медленный перекат. Вид толчка, заряженного удара и рипоста принят по видео из игры.
-14. **Заряженный удар — удержание атаки.** Нажатие короче 0,2 с даёт обычный удар при отпускании клавиши. Дольше 0,2 с начинается замах заряда, отпускание бьёт. Поэтому удар оружием, у которого есть заряд, запаздывает на время нажатия, и ритм комбо привязан к отпусканию. В итоге (PR #749) заряд начинается только из стойки: первый удар из неё запаздывает до отпускания, а клики комбо срабатывают при нажатии, как в Готике.
-15. **Рипост принят по видео из игры** (PR #757). Прямой удар из стойки 1H по оглушённому человеку перед героем, ближе 2,5 м, сразу начинает рипост вместо заряда. За 0,4 с жертва подъезжает на 165 см от места, где герой начал удар. На входе клинка — одно попадание ×3 вместо ×1,5 и клип жертвы, на выдёргивании (0,84 с) жертва падает. Герой под супер-бронёй до конца удара, цена — один обычный удар.
-16. **Враги пользуются новыми ходами** (2026-11-02, [замысел](Враги%20и%20новые%20удары.md)). Это люди с 1H, по тем же правилам, что у героя. Уклонение по броне заменяет отскок FAI: назад или вбок, реакция на видимый замах через 250–400 мс по таланту, не больше двух подряд. Рипост по оглушённому, в том числе по герою, — с шансом, равным таланту 1H. Заряд и толчок — редко: заряд — первым ударом из стойки, толчок — в тяжёлой броне против блока; один особый ход на цель за раз. P30 получает те же подмены отскока и рипоста без переобучения. Сделано в PR #789 и #808; вид принят по двум роликам из игры 2026-11-03.
-17. **P30 выключен до полного переобучения** (2026-11-03). Сеть будут переобучать целиком, поэтому пока бои в живой игре ведёт native `FightAlgo`, а `--neural-body` включает P30 только для опытов. Следующие шаги P30 не учитывают. Его подмены из решения 16 остаются в коде, но без P30 не срабатывают.
-18. **Лечение в бою** (2026-11-03, [замысел](Лечение%20в%20бою.md)). Зелье лечит в конце питья. Удар до этого срывает питьё, лечения нет, зелье остаётся в сумке. Еда даёт ту же сумму HP за 10 с после конца еды. В бою пьют и едят с мечом в руке, своей анимацией левой рукой. Медленно идти при этом можно. Сделано в PR #821, #825, #828; вид принят по ролику из игры 2026-11-03.
+13. **Shoulder push - avoiding forward in heavy armor**, like NRFTW. Back and side in heavy armor remains a slow roll. A push is worth endurance, like a slow roll. The type of push, charged kick and repost taken from the video from the game.
+14. **Charged Strike – Holding Attack.** Pressing shorter than 0,2 c gives the usual kick when releasing the key. Longer 0,2 starts with charge swing, release hits. So the impact of a weapon that has a charge is delayed by the time of pressing, and the rhythm of the combo is tied to the release. In the end (PR #749) the charge starts only from the rack: the first blow from it is delayed until released, and the combo clicks are triggered when pressed, as in Gothic.
+15. **Repost received by video from the game** (PR #757). Direct blow from the 1H counter on the stunned person in front of the hero, closer to 2,5 m, immediately begins the repost instead of the charge. For 0,4 with the victim comes up on 165 cm from the place where the hero started the blow. At the blade input, one hit ×3 instead of ×1,5 and the victim clip, on the pull (0,84 c) the victim falls. Hero under super armor until the end of the blow, price - one usual punch.
+16. **Enemies take advantage of new moves** (2026-11-02, [design](Враги%20и%20новые%20удары.md)). These are people with 1H, according to the same rules as the hero. Armor evasion replaces FAI rebound: back or sideways, reaction to visible swing through 250–400 ms on talent, no more than two in a row. Repost on the stunned, including the hero, with a chance equal to talent 1H. Charge and push - rarely: charge - the first blow from the rack, push - in heavy armor against the block; one special move at a time. P30 receives the same substitutions of rebound and repost without retraining. Made in PR #789 and #808; view received on two rollers from the game 2026-11-03.
+17. **P30 off until full retraining** (2026-11-03). The network will be retrained entirely, so while the fights in the live game are native `FightAlgo`, and `--neural-body` includes P30 only for experiments. The following steps of P30 are not taken into account. Its substitutions from 16 remain in the code, but without P30, they don’t work.
+18. **Treatment in combat** (2026-11-03, [design](Лечение%20в%20бою.md)). Potion heals at the end of drinking. The blow before that breaks the drink, there is no treatment, the potion remains in the bag. Food gives the same amount of HP per 10 with after the end of the meal. In battle, they drink and eat with a sword in their hand, their animation with their left hand. You can walk slowly. Made in PR #821, #825, #828; play-by-play 2026-11-03.
 
-2026-11-14, пересмотр приёмов: пользователь усомнился, что рипост и толчок плечом ложатся на Готику, и принял разбор целиком.
+2026-11-14, revision of techniques: the user doubted that the repost and push shoulder fall on Gothic, and accepted the analysis entirely.
 
-19. **Рипост убираем.** Это единственный парный приём боя: жертву подтягивает, обоим играется готовый клип, урон ×3 и гарантированное падение. Одно парирование почти решает бой, а враги делают рипост герою. В самой NRFTW рипоста нет. Остаётся то, что было до него: удар по оглушённому ×1,5, тяжёлый или заряженный удар по оглушённому валит, удар в спину ×3. Решения 9 и 15 и рипост из решения 16 отменены.
-20. **Толчок плечом убираем.** Он подменял уклонение вперёд атакой только из-за тяжёлой брони. В NRFTW вес — выбор сборки, в Готике броня — лестница по сюжету. Блок и без толчка пробивается давлением по выносливости и заряженным ударом. Уклонение вперёд в тяжёлой броне — медленный перекат. Механика толчка вернётся как удар щитом, если щиты дойдут до реализации. Решение 13 и толчок из решения 16 отменены.
-21. **Парированию — свой отклик.** Сейчас оно играет анимацию блока без звука и искр, единственный признак — враг пошатнулся. Нужны звон, искры в точке контакта, остановка кадра подлиннее и свой короткий клип отбива.
-22. **Двуручное — «не уворачивается, а продавливает».** Набор 1H не копируем. Перекатов и рывков нет: из уклонений остаются отскок и короткие шаги вбок. Добавляется заряженный удар сверху, супер-броня замаха уже есть. Это меняет решение 3 в [«Своих анимациях для боя»](Свои%20анимации%20для%20боя.md#решения-пользователя): вместо 36 клипов уклонений двуручному нужны шаги и заряд. Кулакам толчок и рипост тоже не делаем.
-23. **Особые ходы — от учителей.** Заряженный удар и, позже, удар щитом герой получает у учителя, а не с начала игры. NPC владеют ими по порогу таланта.
-24. **Щиты — пока только концепт,** реализацию не начинаем. [Концепт щитов и ролей оружия](Щиты%20и%20роли%20оружия.md).
-25. **Концепт щитов принят как основа** (2026-11-14, «Принимаю»). Щит — физическое тело на предплечье и не парирует; блок удержанием стоит выносливости и останавливает зверей и стрелы; со щитом нет перекатов; магия проходит; удар щитом — бывшая механика толчка, ему учит учитель; носят ополчение, часть паладинов, бандиты и скелеты. [Шесть ответов](Щиты%20и%20роли%20оружия.md#решения-пользователя). Реализация не начата.
+19. **Repost cleaned up.** This is the only paired method of combat: the victim pulls up, both play a finished clip, damage ×3 and guaranteed fall. One parrying almost solves the fight, and enemies make the riffus a hero. There is no repost in NRFTW itself. What remains is what came before him: a blow to a stunned ×1,5, a heavy or charged blow to a stunned shaft, a blow to the back ×3.  9 and 15 solutions and repost from 16 solution cancelled.
+20. **Shoulder push, pull out.** He substituted for forward evasion with attack only because of heavy armor. In NRFTW weight - assembly choice, in Gothic armor - story ladder. Block and without push breaks through the pressure on endurance and charged impact. Dodging forward in heavy armor - slow roll. The thrust mechanics will return as a shield strike if the shields reach implementation.  13 decision and push from 16 decision cancelled.
+21. **Parrying - your response.** Now it plays the animation of the block without sound and sparks, the only sign is the enemy is staggering. You need a ring, sparks at the point of contact, a longer frame stop and your short clip of a chop.
+22. **Two-handed: "Not dodging, but pushing.".**  1H is not copied. There are no sliding and jerking: from evasions there remain a rebound and short steps to the side. Adds a charged punch from above, super-armour swing is already there. This changes the 3 solution in ["My own animations for combat"](Свои%20анимации%20для%20боя.md#user-decisions): instead of 36 evasive clips, the two-handed needs steps and charge. We don’t do push and repost for kulaks either.
+23. **Special moves - from teachers.** The charged kick and, later, the shield kick the hero receives from the teacher, not from the beginning of the game. NPC they have them at the threshold of talent.
+24. **Shields are just a concept so far,** implementation. [The concept of shields and the roles of weapons](Щиты%20и%20роли%20оружия.md).
+25. **The concept of shields is accepted as the basis** (2026-11-14, "I accept"). The shield is the physical body on the forearm and does not fend off; the block holding costs stamina and stops beasts and arrows; shieldless; magic passes; shield impact - former mechanics of the push, it is taught by the teacher; wear militia, part of the paladins, bandits and skeletons. [Six answers](Щиты%20и%20роли%20оружия.md#user-decisions). Implementation not initiated.
 
-Рипост и толчок удалены из движка в PR #1358, съёмочные стенды поправлены в PR #1359. Клипы `T_1HBARGE`, `T_1HRIPOSTE` и `T_RIPOSTEVICTIM` остаются в контенте неиспользуемыми.
+Repost and push removed from the engine in PR #1358The filming test benchs are corrected in PR #1359.  `T_1HBARGE`, `T_1HRIPOSTE` and `T_RIPOSTEVICTIM` Clips remain unused in content.
 
-## Источники
+## Sources
 
 - [Combat — Fextralife](https://norestforthewicked.wiki.fextralife.com/Combat)
 - [Poise — wiki.gg](https://nrftw.wiki.gg/wiki/Poise)
 - [Parrying — norestforthewicked.gg](https://www.norestforthewicked.gg/compendium/combat/combat-parry)
 - [Poise Defense — norestforthewicked.gg](https://www.norestforthewicked.gg/compendium/combat/poise-damage)
-- [Together Update Patch Notes — официальный форум](https://forum.norestforthewicked.com/t/no-rest-for-the-wicked-together-update-patch-notes-sneak-peak/21726)
+- [Together Update Patch Notes — forum](https://forum.norestforthewicked.com/t/no-rest-for-the-wicked-together-update-patch-notes-sneak-peak/21726)
 - [Equip load and dodging — GamerGuides](https://gamerguides.com/no-rest-for-the-wicked/guide/gameplay/basics/equip-load-and-dodging)
-- [Boss attacks telegraphs — официальный форум](https://forum.norestforthewicked.com/t/boss-attacks-telegraphs/11233)
-- [High-Priority Issues — официальный форум](https://forum.norestforthewicked.com/t/high-priority-issues-that-hurt-the-game-right-now/16491)
-- [Backstab после парирования — Steam](https://steamcommunity.com/app/1371980/discussions/0/599651516483147327)
+- [Boss attacks telegraphs — forum](https://forum.norestforthewicked.com/t/boss-attacks-telegraphs/11233)
+- [High-Priority Issues — forum](https://forum.norestforthewicked.com/t/high-priority-issues-that-hurt-the-game-right-now/16491)
+- [Backstab post-par — Steam](https://steamcommunity.com/app/1371980/discussions/0/599651516483147327)
 - [Early access impressions — The Outer Haven](https://www.theouterhaven.net/2024/04/no-rest-for-the-wicked-early-access-impressions-wicked-enough)
-- [1.0: классы по оружию — AllKeyShop](https://www.allkeyshop.com/blog/no-rest-for-the-wicked-traditional-leveling-combat-overhaul-1-0-news-r/)
+- [1.0: weapon-class — AllKeyShop](https://www.allkeyshop.com/blog/no-rest-for-the-wicked-traditional-leveling-combat-overhaul-1-0-news-r/)
 - [Wikipedia: No Rest for the Wicked](https://en.wikipedia.org/wiki/No_Rest_for_the_Wicked_(video_game))

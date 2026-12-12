@@ -1,61 +1,64 @@
-# Безопасность
+# Security
 
-**English.** To report a vulnerability, use GitHub private vulnerability reporting: the **Security** tab of this repository → **Report a vulnerability**. Please do not open a public issue. This is a personal project: we answer as soon as we can, usually within a week. What we consider a vulnerability and how we rate it is in [`docs/threat-model.md`](docs/threat-model.md#шкала-критичности).
+## Reporting a vulnerability
 
-## Как сообщить об уязвимости
+Use GitHub's private vulnerability reporting form. Open the **Security** tab of this repository and choose **Report a vulnerability**. Please keep the report private until the issue is fixed. This is a personal project. We respond as soon as we can, usually within a week. Fixes go through a regular PR to `main` and ship in the next Windows archive.
 
-Через закрытое сообщение GitHub: вкладка **Security** репозитория → **Report a vulnerability**. Публичный issue не открывайте, пока уязвимость не закрыта. Проект личный, поэтому отвечаем по возможности, обычно в течение недели. Исправление выходит обычным PR в `main` и в следующем архиве Windows.
+Include the following details in your report.
 
-В сообщении напишите:
-- что и где: файл, команда протокола, порт, сценарий;
-- как воспроизвести;
-- что получает атакующий.
+- The affected file, protocol command, port or scenario
+- Steps to reproduce the problem
+- What an attacker could gain
 
-## Что поддерживается
+## Supported versions
 
-- Ветка `main`.
-- Последний предварительный выпуск архива Windows.
+- The `main` branch
+- The latest Windows archive prerelease
 
-Старые выпуски не исправляются: обновитесь до последнего.
+Please update to the latest release. Older releases do not receive fixes.
 
-## Что считается уязвимостью
+## What counts as a vulnerability
 
-Модель угроз, границы доверия и шкала критичности — в [`docs/threat-model.md`](docs/threat-model.md). Коротко:
-- **Уязвимость:**
-  - исполнение кода на компьютере игрока;
-  - утечка токенов ChatGPT или ключей API;
-  - управление локальными сервисами со страницы в браузере;
-  - чтение или запись файлов вне папок игры;
-  - порча памяти движка чужим сохранением, модом или паком;
-  - подмена выпуска;
-  - приватные данные в репозитории.
-- **Не уязвимость:**
-  - обман NPC и читерство в одиночной игре — обман здесь механика;
-  - отладочные команды за `-devmode`;
-  - атакующий, у которого уже есть права пользователя на компьютере игрока.
+The [threat model](docs/threat-model.md) describes trust boundaries and the [severity scale](docs/threat-model.md#severity-scale).
 
-## Игрокам
+**In scope**
 
-- **Ключи и вход.** Ключи API лаунчер хранит в `~/.config/gothic-ai/secrets.toml`, вход ChatGPT — в `~/.config/gothic-ai/chatgpt.json`. Оба файла доступны только вашему пользователю. Не пересылайте их и не выкладывайте.
-- **Журналы.** Отчёт, который собирает лаунчер, сам скрывает ключи, токены ChatGPT и строки `Bearer …`. Журналы, которые вы отправляете сами, без отчёта, перед отправкой проверьте на токены ([T2](docs/threat-model.md#угрозы-и-состояние)).
-- **Голос и реплики** уходят распознаванию и модели: Inworld и OpenAI по подписке ChatGPT. Память NPC и трассы ходов остаются на вашем компьютере в `~/.local/share/gothic-ai/`.
-- **Сервисы** слушают только `127.0.0.1`. Не открывайте их порты (47817–47820) в сеть и не указывайте игре удалённый `GOTHIC_AI_URL`: соединение не шифруется, а сервер управляет миром игры.
-- **Чужие файлы.** Не загружайте сохранения, моды и паки из непроверенных источников.
-- **Архив Windows.** Перед установкой сверьте его с `SHA256SUMS` из того же выпуска.
+- Code execution on a player's computer
+- Exposure of ChatGPT tokens or API keys
+- Control of local services from a web page
+- Reading or writing files outside game directories
+- Engine memory corruption caused by a third-party save, mod or pack
+- Release tampering
+- Private data in the repository
 
-## Правила проверки безопасности
+**Out of scope**
 
-Список для ревью PR — людьми и автоматической проверкой Codex. Подробности и известные пробелы — в [модели угроз](docs/threat-model.md).
+- Deceiving NPCs or cheating in single-player mode. Deception is a game mechanic.
+- Debug commands gated by `-devmode`
+- An attacker who already has the player's user privileges on their computer
 
-1. **Порты.** Новый слушающий порт по умолчанию — `127.0.0.1`, не `0.0.0.0`. Новый слушающий WebSocket пускает рукопожатие только без `Origin` или с `ws://` на `127.0.0.1`, `localhost`, `[::1]`, как `LOCAL_ORIGINS` в `server/src/gothic_ai/game.py`: иначе к нему подключится любая страница в браузере игрока. У каждого входящего сообщения есть предел размера. Протокол не принимает пути, команды и URL, которые сервис потом открывает, запускает или скачивает. Исключение — уже закрытые флагами стенды (`--voice-files`).
-2. **Выход модели — недоверенные данные.** Он не попадает в shell, `subprocess`, `eval`/`exec`, пути файлов, строки SQL, URL и имена функций без закрытого списка. Новый инструмент модели меняет мир только через проверку кода: у NPC есть то, что он отдаёт, количество ограничено, цель видима.
-3. **Команды моста без `-devmode` остаются внутри игры.** Новая команда протокола не пишет файлы, не запускает процессы, не ходит в сеть и не отдаёт содержимое файлов серверу. Новая внешняя функция движка, которая трогает файлы или процессы, сразу становится доступна `graph_patch`. Такую функцию закрывайте `-devmode` или закрытым списком.
-4. **Секреты** живут только в переменных окружения и файлах с правами 0600. Они не попадают в аргументы командной строки, журналы (в том числе DEBUG), трассы, отчёты, протокол игры и git. Новый логгер HTTP или WebSocket глушится, если на DEBUG пишет заголовки.
-5. **TLS.** Внешние провайдеры — только `https`/`wss` с проверкой сертификата. `verify=False`, `CERT_NONE`, `check_hostname=False`, `--insecure` запрещены.
-6. **Скачивания** в скриптах, CI и у игрока идут по закреплённой версии со сверкой хеша до использования. Нельзя ни `curl | sh`, ни запуск скачанного без сверки. Новые GitHub Actions закрепляются SHA. Права workflow — минимальные. `pull_request_target` и секреты в workflow для PR из форков не используются.
-7. **Архивы и пути.** Распаковка отвергает абсолютные пути, `..`, ссылки и устройства и проверяет, что итоговый путь лежит внутри целевой папки. Пути из манифестов и контента проверяются после `resolve`, а не только лексически.
-8. **Разбор файлов в движке.** Размеры, смещения и счётчики проверяются до выделения памяти и доступа. Переполнение при умножении и сложении учтено. Касается сохранений, GLB, текстур, весов, архивов и паков.
-9. **Десериализация.** `torch.load` — только `weights_only=True`, `np.load` — только `allow_pickle=False`. `pickle`, `yaml.load` без `SafeLoader` и `marshal` для данных извне не используются.
-10. **Удаление в скриптах** — только внутри своего корня, после `resolve` и без перехода по ссылкам. Переменные в путях `rm -rf` проверяются на пустоту (`${VAR:?}`). Удалённые команды собираются через `shlex.quote`/`printf %q`.
-11. **Публичный репозиторий.** В диффе нет ключей, токенов, адресов VPN и машин, почты, содержимого `AGENTS.local.md`, личных путей и файлов Piranha Bytes.
-12. **Чувствительные пути.** `AGENTS.md`, `.claude/`, `.github/workflows/`, `scripts/` для Ryzen и GPU-машины, `launcher/`, `libs/chatgpt-auth/`, `OpenGothic/ai_bridge/` смотрятся внимательнее: они меняют то, что делают агенты, сборка и компьютер игрока.
+## For players
+
+- **Keys and sign-in.** The launcher stores API keys in `~/.config/gothic-ai/secrets.toml` and ChatGPT sign-in data in `~/.config/gothic-ai/chatgpt.json`. Only your user account can access these files. Never send or publish them.
+- **Logs.** The launcher's diagnostic report redacts keys, ChatGPT tokens and `Bearer …` strings. Check any logs you send separately for tokens before sharing them ([T2](docs/threat-model.md#threats-and-current-status)).
+- **Voice and dialogue.** Speech recognition and model processing send voice and dialogue to Inworld and OpenAI through the ChatGPT subscription. NPC memory and turn traces stay on your computer under `~/.local/share/gothic-ai/`.
+- **Services** listen only on `127.0.0.1`. Keep ports 47817–47820 off the network and do not point the game at a remote `GOTHIC_AI_URL`. The connection is unencrypted and the server controls the game world.
+- **Third-party files.** Load saves, mods and packs only from trusted sources.
+- **Windows archive.** Verify the archive against `SHA256SUMS` from the same release before installation.
+
+## Security review checklist
+
+This checklist applies to human PR reviewers and automated Codex reviews. See the [threat model](docs/threat-model.md) for details and known gaps.
+
+1. **Ports.** Bind new listeners to `127.0.0.1` by default. Avoid `0.0.0.0`. Accept WebSocket handshakes only when `Origin` is absent or uses `ws://` with `127.0.0.1`, `localhost` or `[::1]`, as in `LOCAL_ORIGINS` in `server/src/gothic_ai/game.py`. Otherwise any web page in the player's browser could connect. Limit the size of each incoming message. Reject paths, commands and URLs that the service would open, execute or download. Existing test setups gated by flags such as `--voice-files` are the exception.
+2. **Model output is untrusted.** Require a closed allowlist before using it in a shell, `subprocess`, `eval` or `exec`, file paths, SQL strings, URLs or function names. Validate every world change from a new model tool in code. Check that the NPC owns what it gives away, the quantity is bounded and the target is visible.
+3. **Bridge commands stay inside the game unless `-devmode` is enabled.** New protocol commands must never write files, start processes, access the network or send file contents to the server. New external engine functions that touch files or processes are immediately available to `graph_patch`. Gate them with `-devmode` or a closed allowlist.
+4. **Secrets** belong only in environment variables and files with mode 0600. Keep them out of command-line arguments, logs (including DEBUG), traces, reports, the game protocol and git. Silence any new HTTP or WebSocket logger that emits headers at DEBUG level.
+5. **TLS.** Use only `https` or `wss` with certificate verification for external providers. Never use `verify=False`, `CERT_NONE`, `check_hostname=False` or `--insecure`.
+6. **Downloads.** Pin versions and verify hashes before use in scripts, CI and player installations. Never use `curl | sh` or run an unchecked download. Pin new GitHub Actions by SHA. Grant minimal workflow permissions. Avoid `pull_request_target` and secrets in workflows for fork PRs.
+7. **Archives and paths.** Reject absolute paths, `..`, links and devices during extraction. Check that the resulting path stays inside the destination. Resolve paths from manifests and content with `resolve` before validating them. Lexical checks alone are insufficient.
+8. **Engine file parsing.** Check sizes, offsets and counts before allocating or accessing memory. Account for multiplication and addition overflow. This applies to saves, GLB files, textures, weights, archives and packs.
+9. **Deserialization.** Use `torch.load` only with `weights_only=True` and `np.load` only with `allow_pickle=False`. Never use `pickle`, `yaml.load` without `SafeLoader` or `marshal` for external data.
+10. **Deletion in scripts.** Resolve paths first, stay under the script's own root and never follow links. Check for empty variables in `rm -rf` paths with `${VAR:?}`. Use `shlex.quote` or `printf %q` to construct remote commands.
+11. **Public repository.** Check the diff for keys, tokens, VPN and machine addresses, email addresses, contents of `AGENTS.local.md`, personal paths and Piranha Bytes files. Keep them out of git.
+12. **Sensitive paths.** Review `AGENTS.md`, `.claude/`, `.github/workflows/`, Ryzen and GPU machine scripts under `scripts/`, `launcher/`, `libs/chatgpt-auth/` and `OpenGothic/ai_bridge/` especially carefully. Changes there affect agents, builds and the player's computer.

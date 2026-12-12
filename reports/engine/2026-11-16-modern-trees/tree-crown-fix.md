@@ -1,54 +1,54 @@
-# Просветы на стороне +Y ели А
+# The lights on the side of +Y spruce A
 
-## Как работает сейчас
+## How it works now
 
-В генераторе ели А с зерном 7 существующие свисающие побеги перекрывают соседние мутовки на стороне +Y. Генератор увеличивает отступ вниз от точки крепления максимум на 80 %. Эффект плавно уходит к основанию ветви, юбке, верхушке и боковым секторам. Затем генератор вычисляет нормали и открытость обычным путём.
+In the generator of spruce A with grain 7, existing hanging shoots overlap the neighboring windings on the side +Y. The generator increases the indentation down from the mounting point maximum by 80 %. The effect smoothly goes to the base of the branch, skirt, top and lateral sectors. The generator then calculates the normals and the openness in the usual way.
 
-Условие `fill_sparse_side` намеренно ограничивает правку принятым ассетом `fir-a` с `seed == 7`, в том числе при явном выборе зерна 7. GLB остальных зёрен набора, 21, 33, 48 и 59, воспроизводятся побайтно.
+ `fill_sparse_side` deliberately limits editing to `fir-a` with `seed == 7`, including when explicitly choosing grain 7. GLB the remaining grains of the set, 21, 33, 48 and 59, are reproduced by by byte.
 
-У полной модели 7 175 карточек и 45 167 треугольников, в том числе 38 745 треугольников хвои и 6 422 треугольника коры. Проверка GLB подтвердила те же материалы, UV и наборы вершин каждого треугольника. У 47 треугольников генератор развернул порядок обхода после пересчёта нормалей. Сдвинулись вершины 1 027 карточек на 54 ветвях. Максимальный сдвиг по Z — 0,73 м. Древесина, проекция XY и точки крепления совпали.
+The full 7 175 card and 45 167 triangle model including 38 745 of the needle triangles and 6 422 of the bark triangle.  GLB confirmed the same materials, UV and vertices of each triangle.  47 triangles generator has deployed the order of bypass after recalculation of normals. Tops of 1 027 cards on 54 branches moved. Maximum shift in Z — 0,73 m. Wood, XY projection and fastening points matched.
 
-## План и журнал
+## Plan and log
 
-### Откуда взялось окно
+### Where did the window come from
 
-[Диагноз просветов](tree-crown-windows.md) связывает окно с полной кроной и размещением карточек. При азимуте 0° главное окно лежит на Y 2,05–3,19 м и Z 5,40–6,53 м. В этом прямоугольнике проецируются центры 19 карточек, в зеркальном секторе −Y — 45, а непосредственно ниже и выше на стороне +Y — 32 и 33. По всей кроне сектор +Y (67,5–112,5°) содержит 34 ветви и 979 карточек. В секторе −Y (247,5–292,5°) 18 ветвей и 516 карточек.
+[Diagnosis of lumens](tree-crown-windows.md) connects the window with the full crown and placement of cards. At 0°, the main window lies on Y 2,05–3,19 m and Z 5,40–6,53 m. In this rectangle, centers are projected 19 of the cards, in the mirror sector -Y — 45and directly below and above on the + sideY — 32 and 33. Across the crown, the +Y (67,5–112,5°) sector contains the 34 branch and 979 cards. In the sector −Y (247,5–292,5°) 18 branches and 516 cards.
 
-Мутовки нумеруются от нуля. Для каждой ветви в таблице даны азимут, длина и число карточек.
+The screws are numbered from zero. For each branch in the table, an azimuth, length and number of cards are given.
 
-| Мутовка | Высота яруса, м | Ветви на краях канала и внутри него |
+| A wool | Storage height, m | Branches at the edges of the channel and inside it |
 |---|---:|---|
-| W07 | 5,36 | 61° / 3,58 м / 51 и 127° / 3,81 м / 53. Ветка в секторе +Y отсутствует |
-| W08 | 5,88 | 62° / 3,11 м / 47 и 135° / 3,09 м / 44. Короткие межъярусные ветви на 76° / 1,95 м / 34 и 91° / 2,13 м / 32 |
-| W09 | 6,37 | Пропущена позиция около 93°. Ближайшие ветви мутовки на 39° / 3,18 м / 40 и 165° / 2,95 м / 40 расходятся на 126°. Межъярусные на 36° и 165° |
-| W10 | 6,90 | 95° / 3,10 м / 41 возвращает полноценную ветвь в секторе |
+| W07 | 5,36 | 61° / 3,58 m/ 51 and 127° / 3,81 m / 53. No branch in the +Y sector |
+| W08 | 5,88 | 62° / 3,11 m/ 47 and 135° / 3,09 m / 44. Short intertier branches on 76° / 1,95 m/ 34 and 91° / 2,13 m / 32 |
+| W09 | 6,37 | Missed position near 93°. Nearest branches of the slouch on 39° / 3,18 m / 40 and 165° / 2,95 m/ 40 diverge 126°. Inter-tiered on 36° and 165° |
+| W10 | 6,90 | 95° / 3,10  41 returns full branch in sector |
 
-### Офлайн-приёмка 2026-11-25
+### Offline acceptance 2026-11-25
 
-Полный GLB до и после сравнивали в ортографической камере с общей сеткой по старой модели и принятым DDS. Покрытие — ожидаемый итог альфа-композитинга под TAA. Фон измеряется внутри контура средней кроны на 30–70 % высоты. Крупные окна считаются по взвешенной площади фона от 150 px² при 950 px и от 67 px² при 633 px. Тон — средняя линейная яркость с нормировкой на покрытие. IoU сравнивает контуры с заполненными внутренними просветами после замыкания диском 0,4 м.
+The complete GLB before and after was compared in an orthographic chamber with a common grid according to the old model and accepted DDS. Coverage - the expected result of alpha-compositing under TAA. The background is measured inside the middle crown contour at 30–70 % height. Large windows are considered by weighted area background 150 px² with 950 px from 67 px² with 633 px. Tone - average linear brightness with normalization for coating. IoU compares the contours with the filled internal lumens after closing the 0,4 m disk.
 
-| Азимут / высота | Фон слева / справа, %, было → стало | Разница, п.п. | Доля фона в крупных окнах +Y, % | Главное окно +Y, px² | Изменение тона | IoU |
+| Azimuth/height | The background left/right, %, was | Difference, p. | Share of background in large windows +Y, % | Main window +Y, px² | Change of tone | IoU |
 |---|---|---:|---:|---:|---:|---:|
 | 0° / 950 px | 18,05 / 12,77 → 13,62 / 12,72 | 5,28 → 0,90 | 42,19 → 41,04 | 1 754,2 → 1 007,0 | −0,40 % | 0,99588 |
 | 0° / 633 px | 17,67 / 13,03 → 13,32 / 13,03 | 4,64 → 0,29 | 39,68 → 36,44 | 763,1 → 464,6 | −0,40 % | 0,99687 |
 | 180° / 950 px | 13,16 / 17,75 → 13,13 / 13,41 | 4,59 → 0,28 | 44,03 → 39,20 | 1 770,1 → 718,4 | −0,37 % | 0,99665 |
 | 180° / 633 px | 13,30 / 17,58 → 13,30 / 13,36 | 4,28 → 0,06 | 41,98 → 36,35 | 758,7 → 443,6 | −0,35 % | 0,99640 |
 
-Допуски прошли на всех четырёх видах. На 180° физическая сторона +Y находится справа. Экранная левая сторона тоже укладывается в пределы. Минимальный угол развилки побегов — 20,3° при нижней границе 20°. Обычная проверка `fir.py` прошла без замечаний.
+Admissions passed on all four types. On 180°, the physical side of +Y is on the right. The left side of the screen is also in the. Minimum angle of fork shoots - 20,3° at the lower boundary 20°. The `fir.py` test was completed without any comment.
 
-Счётчики, JSON и парные листы лежат в `~/.local/share/gothic-ai/tree-crown-windows/crown-fix/final/`. Суффикс `-mid-plus-y.jpg` отмечает увеличенную сторону +Y, `-windows.jpg` — карту фона внутри кроны. Таблица мутовок и секторов — в `census.json` рядом с `final/`.
+Counters, JSON and paired sheets lie in `~/.local/share/gothic-ai/tree-crown-windows/crown-fix/final/`.  `-mid-plus-y.jpg` marks the enlarged side of +Y, `-windows.jpg` - background map inside the crown. Table of threads and sectors - in `census.json` next to `final/`.
 
-Силуэт меняется на 0,31–0,41 % площади объединения старого и нового контуров. На среднюю кромку +Y приходится 95,87–97,84 % всех изменившихся пикселей. Средние ярусы −Y и верхние 10 % кроны совпали пиксель в пиксель. Разбивка по ярусам, пиксели с прибавлением и убылью и листы с наложением лежат в `silhouette-xor/`. Ведущая приняла четыре офлайн-листа и крупные планы средней кроны. Свисающие побеги закрыли каналы, общий силуэт и тон сохранились.
+Silhouette changes by 0,31–0,41 % of the area of the old and new contours. The average edge of +Y accounts for 95,87–97,84 % of all pixels that have changed. The middle tiers −Y and the upper 10 % crown matched the pixel to the pixel. The pixels with addition and decrement and the sheets with overlap lie in `silhouette-xor/`. The presenter took four offline lists and close-ups of the middle crown. Hanging shoots closed the channels, the overall silhouette and tone were preserved.
 
-### Пересборка набора
+### Reassembly of the set
 
-Первая пакетная заявка Ryzen `37e032515198` воспроизвела принятый офлайн GLB побайтно и собрала L1–L4 штатным подбором. Для L2 подбор выбрал запасной лимит 24,9 % от полной модели. Промежуточный L2 занял 11 246 треугольников и 2 050 карточек при прежних 5 645 и 1 051. Эти файлы остались в архиве, вне набора.
+The first Ryzen `37e032515198` batch application reproduced the accepted offline GLB by byte and assembled L1–L4 by regular selection. For L2, the selection chose a spare limit of 24,9 % from the full model. Intermediate L2 takes 11 246 triangles  2 050 cards with previous 5 645 and QQ 1 051. These files are in the archive, outside the set.
 
-Заявка завершилась при печати импостера с `ModuleNotFoundError: character_tool`. В копию исходников на Ryzen не попал `character-tool/src`, откуда берётся DDS-кодек. Частичный архив находится в `/mnt/shared/gothic-ai/tree-crown-fix/print-20261125T170350Z/out/`, замер промежуточного L2 и журнал — в `~/.local/share/gothic-ai/tree-crown-windows/crown-fix/pipeline/`. Первая заявка ждала 40,8 с и занимала очередь 186,3 с с архивацией.
+The application was completed by printing an imposter with `ModuleNotFoundError: character_tool`.  Ryzen source copy does not include `character-tool/src`, which is where the DDS codec comes from. The partial archive is located in `/mnt/shared/gothic-ai/tree-crown-fix/print-20261125T170350Z/out/`, measurement of intermediate L2 and magazine `~/.local/share/gothic-ai/tree-crown-windows/crown-fix/pipeline/`. The first application was waiting for 40,8 with and took the 186,3 queue with archiving.
 
-В построителе L2 для этой ели добавлены варианты веса тона при отборе карточек. Подбор теперь остаётся в исходном целевом лимите 12,5 %, даже если сравнение проиграно. На Mac с исходным атласом он дал 5 642 треугольника и 1 040 карточек. Полный GLB совпал побайтно с принятым. Материал и UV исходной хвои использованы повторно.
+In the builder L2 for this spruce added options for weight tone when selecting cards. The selection now remains within the original target limit of 12,5 %, even if the comparison is lost. On Mac with the original atlas, he gave the 5 642 triangle and 1 040 cards. Full GLB coincided with the accepted. Material and UV of the original needles reused.
 
-| Уровень / высота | Карточки, было → стало | Треугольники, было → стало | Макс. отклонение просвета, п.п. | Изменение тона, % |
+| Level/elevation | The cards, it was a | Triangles, it was | Max. Deflection of the lumen, p. | Change of tone, % |
 |---|---:|---:|---:|---:|
 | L0 | 7 175 → 7 175 | 45 167 → 45 167 | — | — |
 | L1 / 400 px | 2 685 → 2 690 | 15 052 → 15 053 | 0,925 → 0,797 | −0,116 → −0,370 |
@@ -56,26 +56,26 @@
 | L3 / 100 px | 336 → 345 | 2 257 → 2 257 | 0,635 → 0,629 | +0,359 → +0,105 |
 | L4 / 50 px | 199 → 205 | 1 406 → 1 406 | 0,934 → 0,923 | +0,472 → +0,311 |
 
-Просвет и тон каждой ступени измерены по пяти видам сравнением со своей L0. Отклонение просвета уменьшилось на всех ступенях. Финальные отклонения просвета и тона в пределах 1 п.п. и 0,5 %, треугольники в пределах согласованного лимита +2 %. Таблицы лежат в `pipeline/level-readback/comparison-L1-L3-L4.json` и `l2-refit/accepted/L2-metrics.json` рядом с офлайн-листами.
+The light and tone of each stage are measured by five types of comparison with the light of the L0. The deviation of the lumen decreased at all stages. Final deviations of lumen and tone within 1 pp and 0,5 %, triangles within the agreed limit +2 %. Tables are in `pipeline/level-readback/comparison-L1-L3-L4.json` and `l2-refit/accepted/L2-metrics.json` next to offline listings.
 
-Перед согласованной восстанавливающей заявкой `2cc5033f23ae` на Ryzen проверили состав исходников и обе цепочки кодирования и чтения BC3. Импостер, строгая иерархия и ×4 завершились успешно. Заявка ждала 0,25 с и занимала очередь 410,5 с с архивацией. Архив печати — `/mnt/shared/gothic-ai/tree-crown-fix/recovery-20261125T171331Z/out/`.
+Before the agreed `2cc5033f23ae` restorative application for Ryzen, the source composition and both coding and reading chains were checked BC3. Imposter, strict hierarchy and ×4 ended successfully. The application was waiting for 0,25 with and took the 410,5 queue with archiving. Archive of the seal — `/mnt/shared/gothic-ai/tree-crown-fix/recovery-20261125T171331Z/out/`.
 
-Новый набор лежит в `~/.local/share/gothic-ai/remaster/trees-fir/crown-fix/`. Проверены SHA-256 всех файлов `content/` (337) и `forest-1024/` (366), манифесты лежат рядом. Расстановка 1 024 елей и исходные DDS коры и хвои побайтно совпали с `bough-x4`.
+The new set lies in `~/.local/share/gothic-ai/remaster/trees-fir/crown-fix/`.  SHA-256 checked for all `content/` (337) and `forest-1024/` (366) files, manifests lie next to each other. The arrangement of 1 024 firs and the original DDS bark and needles coincided with the `bough-x4`.
 
-В ×4 те же 7 175 исходных карточек и 1 673 родительских узла. Запечённые родители содержат 3 383 карточки (было 3 370) и подаются в дальних срезах. В офлайн-расчёте при одинаковой камере на полных срезах одна ель подаёт 38 745 треугольников хвои в обеих версиях. Расчёт поданных треугольников по камерам лежит в `pipeline/recovery/x4-counters.json` рядом с офлайн-листами.
+In ×4, the same 7 175 source cards and 1 673 parent nodes. Baked parents contain 3 383 cards (was 3 370) and are served in long-range slices. In offline calculation with the same camera on full sections, one spruce feeds 38 745 of needle triangles in both versions. Calculation of the submitted triangles on the cameras lies in `pipeline/recovery/x4-counters.json` next to offline lists.
 
-### Маршрут теней
+### Shadow route
 
-Архивный кадр пользователя совпал с исходным PNG на отметке 12 с. Архивный маршрут использует те же точки `fir-bough-shadow.bench` и 60 % исходной длительности перелётов. Новая запись повторила сценарий побайтно на том же исполняемом файле с включённым пилотом. Слева вместо S122 исправленная ель ×4, средняя и правая сохранены как в архиве.
+The user's archived frame matched the original PNG at 12 s the. The archived route uses the same `fir-bough-shadow.bench` and 60 points of the original flight duration. The new recording repeated the script byte on the same executable file with the pilot turned on. Left instead of S122 corrected spruce ×4, middle and right are stored as archived.
 
-Обе записи содержат 2 082 кадра при 1 920 × 1 080 и 30 кадрах/с. На всех 258 совпадающих тиках с тремя полными кронами L0 счётчики совпали. В обоих прогонах подано 21 525 исходных карточек и 116 235 треугольников хвои. На отметке 12,000 с агрегат для S122 и ×4 составил 118 109 → 117 947 треугольников хвои. Разница включает выбор среза левой ели. В расчётном сравнении дальних срезов ×4 на кадре 1029 левая ель подаёт 35 106 → 35 468 треугольников хвои (+1,03 %). Отдельный замер цены леса не проводили по правилу бюджета.
+Both recordings contain 2 082 frames  1 920 × 1 080 and 30 frames/s. On all 258 matching tics with three full L0 crowns, the counters matched. Both runs are served with 21 525 source cards and 116 235 needle triangles. At 12,000 with S122 and ×4  118 109 → 117 947 of the needle triangles. The difference includes choosing a left spruce slice. In the calculated comparison of long-range slices ×4 on the frame 1029 left spruce gives 35 106 → 35 468 triangles of needles (+1,03 %). Separate measurement of forest prices was not carried out according to the budget rule.
 
-Ведущая приняла три пары кадра 360 и сверку счётчиков на 258 тиках. В среднем ярусе левой ели на отметке 12,000 с просветы стали меньше. На шести парах по маршруту, включая разворот и возврат, общий силуэт, тон и форма тени визуально сохранились.
+The presenter took three pairs of 360 frames and matching counters on 258 ticks. In the middle tier of the left spruce at the mark 12,000 with the clearances became smaller. On the six pairs along the route, including the turn and return, the overall silhouette, tone and shape of the shadow are visually preserved.
 
-Клип лежит в `~/.local/share/gothic-ai/tree-crown-windows/crown-fix/window/window-20261125T172431Z/fir-bough-shadow.mp4`. В соседней папке `pairs/` лежат принятые пары `frame360-whole.jpg`, `frame360-left-crown.jpg`, `frame360-left-tree-shadow.jpg`, лист маршрута `route-shadow-sheet.jpg` и сверка счётчиков `guard.json`. Клип, профиль и журналы архивированы в `/mnt/shared/gothic-ai/tree-crown-fix/visual/window-20261125T172431Z/`. SHA-256 клипа совпал с локальной копией.
+The clip is in `~/.local/share/gothic-ai/tree-crown-windows/crown-fix/window/window-20261125T172431Z/fir-bough-shadow.mp4`. In the adjacent folder `pairs/` are the received pairs `frame360-whole.jpg`, `frame360-left-crown.jpg`, `frame360-left-tree-shadow.jpg`, route sheet `route-shadow-sheet.jpg` and counter reconciliation `guard.json`. Clip, profile and journals are archived in `/mnt/shared/gothic-ai/tree-crown-fix/visual/window-20261125T172431Z/`. SHA-256 the video matched the local copy.
 
-Единственная оконная заявка `170fd5b3c505` ждала 0,27 с. Игра записала клип за 109,85 с, слот с архивацией занял 111,68 с при лимите 4 мин. Суммарная занятость очереди составила 596,8 с для двух batch-заявок и 111,68 с для оконной заявки.
+The only window application `170fd5b3c505` waited for 0,27 s. The game recorded a clip for 109,85 c, the slot with archive took 111,68 with the limit 4 min. Total queue employment was 596,8 with two batch applications and 111,68 with window applications.
 
-### Проверки кода
+### Code checks
 
-`python3 scripts/check.py plan` выбрал два файла тестов. `python3 scripts/check.py run` дал 32 пройденных и один пропущенный без набора. Пропущенный тест запустили на тех же финальных GLB и исходном атласе. Он воспроизвёл L0–L4 побайтно.
+`python3 scripts/check.py plan` I chose two test files. `python3 scripts/check.py run` gave 32 passed and one missed without a set. Missed test launched on the same final GLB and original atlas. He reproduced L0–L4 by by byte.

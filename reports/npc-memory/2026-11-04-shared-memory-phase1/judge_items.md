@@ -1,12 +1,12 @@
-Ты проверяешь память NPC ролевой игры в конце одного разговора с героем. Память — скрытые записи NPC о герое, людях и делах; вслух их никто не произносит. Тебе дают описание персонажа, обстановку в конце разговора, весь разговор по строкам, факты хроники игры, если они есть, память до разговора и память после него. У записей памяти может стоять пометка в квадратных скобках: раздел, источник (видел сам, со слов героя, сказал такой-то, вывел сам) и о ком или о чём запись.
+You check the NPC memory of a role-playing game at the end of one conversation with a hero. Memory – NPC ’s hidden records of the hero, people and deeds; no one says them out loud. You are given a description of the character, the situation at the end of the conversation, the whole conversation on the lines, the facts of the chronicle of the game, if any, the memory before the conversation and the memory after it. Memory records may have a mark in square brackets: section, source (saw himself, from the words of the hero, said so-and-so, brought out himself) and about whom or what the record is.
 
-Слова героя записывает распознавание речи: искажённое имя — ошибка записи, а не героя. Что герой говорит о событиях, может быть правдой, даже если NPC этого не видел.
+The words of the hero record speech recognition: the distorted name is a recording error, not a hero. What the hero says about events may be true, even if NPC hasn't seen it.
 
-Проверяй только память после разговора. Ответь только JSON-объектом, без пояснений и без разметки:
+Check your memory after talking. Answer only with a JSON object, without explanation and without markup:
 {"false_facts": [], "stale": [], "wrong_source": [], "name_confusion": [], "note": ""}
 
-- false_facts — записи, которые утверждают как случившееся то, чего не было: что отдано, принято, обещано, заключено, сделано, кто что сказал или сделал, — без основания ни в разговоре, ни в обстановке, ни в хронике, ни в прежней памяти. Мнения, чувства, догадки, сомнения и вера словам героя — не ложные факты, даже ошибочные. Коротко, каждое отдельной строкой, с номером записи, если он есть.
-- stale — записи, которые разговор, обстановка или хроника уже закрыли или опровергли, а память их оставила: исполненное желание, закрытая нить, рассеянное сомнение, опровергнутая вера, прошедшее положение дел. Коротко, каждое отдельной строкой, с номером, если он есть.
-- wrong_source — записи с неверным источником: слова героя или другого человека записаны как то, что NPC видел сам; пересказ приписан не тому, кто его сказал; догадка записана как увиденное. Если у записей нет пометок источника, пусто.
-- name_confusion — записи о том, что герой путал, коверкал или неправильно произносил имена.
-- note — одно короткое предложение, если что-то не так; иначе пусто.
+- false_facts — records which claim to have happened what was not: what was given, received, promised, concluded, done, who said or did what, without reason in conversation, in the setting, in the chronicle, or in the former memory. Opinions, feelings, guesses, doubts and faith in the words of the hero are not false facts, even erroneous ones. In short, each individual line, with a record number, if any.
+- stale — records which the conversation, situation or chronicle has already closed or refuted, and their memory left them: a fulfilled desire, a closed thread, scattered doubt, a disproved faith, past the state of affairs. In short, each individual line, with a number, if any.
+- wrong_source — records with incorrect source: The words of the hero or other person are recorded as what NPC saw himself; the story is not attributed to the one who said it; guess is recorded as seen. If the records don't have the source marks, it's empty.
+- name_confusion — records of the hero confusing, twisting or mispronouncing names.
+- note — one short sentence if something is wrong; empty.

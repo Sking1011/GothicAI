@@ -1,73 +1,73 @@
-# Объёмный слой травы вдали: исследование
+# The volume layer of grass in the distance: a study
 
-Вопрос пользователя: можно ли совместить объёмные текстуры с травинками, чтобы трава стала дешевле. Такого в проекте ещё не делали, поэтому по правилу «Новое — сначала исследование» ([`AGENTS.md`](../../../AGENTS.md)) начинаем с исследования, без постройки. Строить или нет, решает пользователь после этой заметки.
+The user question: can you combine bulk textures with blades of grass to make grass cheaper. This has never been done in the project, so the rule of "New - first research" ([`AGENTS.md`](../../../AGENTS.md)) we start with a study, without building. Whether or not to build, the user decides after this note.
 
-Основа — [система травы](../2026-11-14-grass-system/README.md), [цена луга](../2026-11-17-grass-cost/README.md), [шаг 1 плана](../2026-11-17-grass-cost/step-1.md) и [план травы](../../../docs/grass-plan.md). Ryzen, RTX 3080, 2560×1440. Первый ход — пилотный луг, контент `working-34`, один прогон без времени. Второй ход (2026-11-19) — большие поля: восемь прогонов, около 35 минут очереди. Из них два счёта (сегодняшний контент и набор живой игры), четыре замера времени (трава выключена, до 24 м, как сегодня, до 100 м) и два прогона кадров сверху.
+The basis is [grass-plant](../2026-11-14-grass-system/README.md), [grass-price](../2026-11-17-grass-cost/README.md), [step 1 plan](../2026-11-17-grass-cost/step-1.md) and [grass-plane](../../../docs/grass-plan.md). Ryzen, RTX 3080, 2560×1440. First move - pilot meadow, `working-34` content, one run without time. Second move (2026-11-19) – large fields: eight runs, about 35 minutes of queue. Of these, two accounts (today’s content and a set of live games), four time measurements (grass is off, up to 24 m, as it is today, up to 100 m) and two frame runs from above.
 
-## Коротко
+## Summary
 
-Первый ход считал на пилотном лугу у таверны. Пользователь 2026-11-19 попросил мерить с большим количеством травы, как в живой игре, и судить не только цену, но и вид на всех расстояниях. Второй ход — на пяти больших полях острова (фермы Секоба, Лобарта и Онара, дорога от таверны, путь к замковой шахте) с игровой камерой. Для живой игры собран набор, где трава растёт на всей земле суши. Числа ниже — с полей; пилот — в своём разделе.
+The first move counted on the pilot meadow at the tavern.  2026-11-19 user asked to measure with a lot of grass, as in a live game, and judge not only the price, but also the view at all distances. The second move is on the five large fields of the island (Sekoba, Lobart and Onara farms, the road from the tavern, the path to the castle mine) with a gaming camera. For a live game, a set is assembled where grass grows on all land. Numbers below - from the fields; pilot in his section.
 
-- **На больших полях луг укладывается в ограждение 1,5 мс** даже с травой на всей земле: +0,83…1,45 мс видеокарты, строка `Grass` — 0,48–0,63 мс. По одному прогону на вариант.
-- **Травинки дальше 24 м — 58–66 % поданных и 0,20–0,25 мс строки `Grass`.** Без них земля под ними дорожает на 0,06–0,12 мс. Конечный выигрыш любой замены дальних травинок — 0,09–0,19 мс до цены самой замены, около десятой доли луга.
-- **На полях дальние травинки видны.** С игровой камеры полоса 24–48 м узкая, 1,6–3,8 % кадра, но травинки закрывают её на 60–95 %. Без них дальний луг становится ровным нарисованным газоном, проступают камни. Заменять их ради 0,1–0,2 мс — риск для вида там, где его видно.
-- **Травинки до 100 м вместо 64 почти ничего не дают виду:** с высоты глаз 64–100 м — меньше 1 % кадра, а со склона над полем Онара они добавляют лишь редкую рябь. Цена — +0,15…0,24 мс строки `Grass`, на 39–55 % больше травинок.
-- **Дальний луг сверху уже читается травой; плоским было только поле Онара — пашня, которая в живой игре травы не получит.** Со склона над полями Онара земля луга на 48–100 м занимает 15 % кадра и выглядит нарисованным полем. Но там трава лежит на пашне `ACKER` только в наборе живой игры. Настоящие луга Секоба и Лобарта (земля `WALDBODEN_03` со своими слоями) сверху на 48–100 м — фактурная трава.
-- **Опытный образец объёмного слоя за 48 м построен и вида почти не меняет** ([раздел](#опытный-образец-слоя-за-48-м)). На лугах он сдвигает тон на 6–12 %, мельче, чем меняется сама земля, и затемняет её на 1–7 %. Глазом пары почти не отличить.
-- **Рекомендация:** объём не строить — ни на месте травинок 24–48 м, ни за 48 м. Код образца остаётся в черновом PR до решения пользователя.
+- **On large fields, the meadow is laid in the 1,5 ms** even with grass on the whole earth: +0,83…1,45 ms graphics card, string `Grass` — 0,48–0,63 ms. One run per variant.
+- **Grass beyond 24 m – 58–66 % of submitted and 0,20–0,25 ms line `Grass`.** Without them, the land under them rises in price at 0,06–0,12 ms. The ultimate gain of any replacement of distant grasses - 0,09–0,19 ms to the price of the replacement itself, about a tenth of a meadow.
+- **In the fields, distant blades of grass are visible.** From the game camera, the 24–48 band is narrow, 1,6–3,8 % of the frame, but the blades of grass cover it on the camera 60–95 %. Without them, the distant meadow becomes a flat, painted lawn, stones appear. Replacing them for 0,1–0,2 ms is a risk to the species where it is visible.
+- **Grass to 100 m instead of 64 almost nothing gives a look:** from the height of the eyes 64–100 m is less than 1 % of the frame, and from the slope above the field of Onar they add only rare ripples. Price - +0,15…0,24 ms `Grass` string, 39–55 % more grass.
+- **The far meadow from above is already read by grass; only the field of Onara was flat, arable land that would not receive grass in a live game.** From the slope above the fields of Onar, the meadow land on 48–100 m occupies 15 % of the frame and looks like a drawn field. But there the grass lies on the arable `ACKER` only in the set of live game. Real meadows of Sekob and Lobart (land `WALDBODEN_03` with its layers) from above at 48–100 m - textured grass.
+- **A prototype of the three-dimensional layer for 48 m is built and the form almost does not change** ([section](#a-prototype-layer-over-48-m)). In the meadows, it shifts the tone by 6–12 %, smaller than the earth itself changes, and darkens it by a very small amount 1–7 %. The eyes of the couple are almost impossible to distinguish.
+- **Recommendation:** no volume to build - neither in place of grasses 24–48 m, nor beyond 48 m. The sample code remains in the PR draft until the user decides.
 
-## Цель
+## Goal
 
-Объёмный слой мог бы взять на себя одну из двух ролей:
+The size layer could take on one of two roles:
 
-1. **Заменить травинки на 24–48 м — ради цены.** Слой нужен, если он заметно дешевле травинок, которые заменяет, а на паре кадров и клипе прохода через границу луг остаётся той же травой.
-2. **Продлить луг за 48 м — ради вида.** Сейчас там плоская земля с видом травы издали. Слой нужен, если дальний луг заметно оживает (объём, порыв), а цена остаётся малой.
+1. **Replace the blades with 24–48 m for the price.** A layer is needed if it is noticeably cheaper than grass grasses, which replace, and on a couple of frames and a clip of passage across the border, the meadow remains the same grass.
+2. **Extend the meadow beyond 48 m - for the sake of the species.** Now there is a flat earth with a view of grass. A layer is needed if a distant meadow noticeably comes to life (volume, gust), and the price remains small.
 
-Пользователь 2026-11-19: мерить на большом количестве травы, как в живой игре, чтобы получить конечный выигрыш; и работать не только ради цены, но ради вида — луг должен хорошо выглядеть и близко, и далеко. Поэтому обе роли судятся на больших полях и по виду на каждом расстоянии.
+ 2026-11-19 user: Measure on a large amount of grass, as in a live game, to get the final win; and not just for the price, but for the species -- the meadow should look good, close and far away. Therefore, both roles are judged on large fields and in appearance at each distance.
 
-Рамки: ограждение луга — 1,5 мс видеокарты ([#1480](https://github.com/kaifaty/GothicAI/issues/1480)); вид луга принят пользователем 2026-11-15, менять его можно только по паре кадров и клипу; один круг правки.
+Frames: meadow fencing - 1,5 ms video card ([#1480](https://github.com/kaifaty/GothicAI/issues/1480)); the view of the meadow is accepted by the user 2026-11-15, it can only be changed by a couple of frames and a clip; single-round.
 
-## Как сейчас
+## Like now
 
-Кольцо 64 м из клеток 8 м, клетка рисуется квадратами 2 м. До 10 м — полная плотность. Дальше остаётся доля `10/d` травинок, каждая шире во столько же. С 48 до 64 м травинки уходят в землю. Земля с 24 до 48 м принимает вид травы издали: цвет, матовость, просвет и тон порыва (`grass_ground.glsl`).
+Ring 64 m from 8 m cells, cell drawn by 2 m squares. Up to 10 m - full density. Next, the share of `10/d` grass grasses remains, each wider in the same amount. From 48 to 64 m, grasses go into the ground. Earth from 24 to 48 m takes the form of grass from afar: color, matteness, lumen and tone of gust (`grass_ground.glsl`).
 
-Звенья обычной травинки — 4, 3, 2 и 1 (7, 5, 3 и 1 треугольник). Прежние границы — 10, 25 и 45 м (набор A). Пользователь 2026-11-18 выбрал вариант B — 8, 12 и 24 м, и с [#1578](https://github.com/kaifaty/GothicAI/pull/1578) он основной. Теперь все травинки дальше 24 м — один треугольник, три вершины. Счёт снят на сборке до #1578; счётчик раскладывает треугольники при обоих наборах, поэтому числа B — те же, что дала бы новая сборка.
+The links of the usual blade of grass - 4, 3, 2 and 1 (7, 5, 3 and 1 triangle). Former boundaries: 10, 25 and 45 m (set A). The 2026-11-18 user chose B — 8, 12 and 24 m and with [#1578](https://github.com/kaifaty/GothicAI/pull/1578) it is the main. Now all the blades of grass beyond 24 m - one triangle, three vertices. The bill is withdrawn on assembly before #1578; the counter arranges triangles for both sets, so the B numbers are the same as a new build would give.
 
-Строка `Grass` после квадратов стоит 0,56–0,62 мс. 70–85 % этого — подача вершин и треугольников, а не пиксели ([цена луга](../2026-11-17-grass-cost/README.md#из-чего-состоит-цена-травинок)). Значит, экономить можно только числом поданного.
+ `Grass` after squares is worth 0,56–0,62 ms. 70–85 % this is the supply of vertices and triangles, not pixels ([grass-price](../2026-11-17-grass-cost/README.md#what-is-the-price-of-grass)). So you can save only by the number of submitted.
 
-## Большие поля
+## Big fields
 
-2026-11-19, по просьбе пользователя: мерить с большим количеством травы, как в живой игре, и смотреть вид на всех расстояниях. Ryzen, RTX 3080, 2560×1440, трассировка, `main` на `71f2b7557` (вариант звеньев B основной).
+2026-11-19, at the user's request: measure with a large amount of grass, as in a live game, and watch the view at all distances. Ryzen, RTX 3080, 2560×1440, tracing `main` on `71f2b7557` (option of links B basic).
 
-### Где трава в живой игре
+### Where the grass is in the live game
 
-Перепись верхней поверхности NEWWORLD (клетка 2 м, уклон до 35°):
+Census of the upper surface of NEWWORLD (Cell 2 m, slope to 35°):
 
-- **Сегодня трава лежит на `NW_NATURE_WALDBODEN_03`** — 187 тыс. м². Это главная земля луга всего острова, не только пилота. Поэтому поля ферм уже заросли.
-- **Набор для живой игры** — `grass-stress-working-34`, вне git. Это `working-34` и запись `"grass": {}` у 17 текстур земли суши:
-  - подстилка леса `DARKWOOD_BODEN_01`, 108 тыс. м²;
-  - переходы, `SWEETGRASS`, `WBODEN_VAR`;
-  - пашни `ACKER_01..04`;
-  - горелая земля.
+- **Today, the grass is on `NW_NATURE_WALDBODEN_03`** — 187 thousand m². It is the main land of the meadow of the whole island, not only the pilot. So the farm fields are already overgrown.
+- **Live play kit** — `grass-stress-working-34`, outside git. This is `working-34` and `"grass": {}` recording on 17 textures of land:
+  - forest floor `DARKWOOD_BODEN_01`, 108 thousand m²;
+  - transitions, `SWEETGRASS`, `WBODEN_VAR`;
+  - plough `ACKER_01..04`;
+  - burning-land.
 
-  Трава в нём лежит на 349 тыс. м², почти вдвое больше. Песок, морское дно, гравий, дороги и ручьи остались без травы.
-- **Места выбраны по той же переписи.** Для каждой точки путевой сети считалась площадь травы по полосам расстояния. Из лучших взяты пять мест, по одному на поле; камера смотрит туда, где травы больше всего в секторе ±45°. На ферме Секоба трава занимает 88 % сектора 24–48 м.
+  The grass in it lies on 349 thousand m² nearly double. Sand, seabed, gravel, roads and streams were left without grass.
+- **Places selected from the same census.** For each point of the track network was considered the area of grass in the distance strips. Five of the best places are taken, one on the field; the camera looks where the grass is most in the sector ±45°. At Sekoba Farm, grass occupies 88 % of the 24–48 m sector.
 
-| Вид | Точка, взгляд | Что в кадре |
+| Type | Point, look | What's in the shot |
 |---|---|---|
-| 1 | `NW_FARM3_PATH_04`, −65° | поле Секоба под дорогой |
-| 2 | `NW_TAVERNE_BIGFARM_05`, 100° | луг вниз по склону у дороги от таверны к Онару |
-| 3 | `NW_FARM1_PATH_CITY_SHEEP_02`, 75° | пастбище Лобарта с дороги в город |
-| 4 | `NW_BIGFARM_FARM4_PATH_07`, −175° | пашни Онара: сегодня без травы, в наборе живой игры — с травой |
-| 5 | `NW_CASTLEMINE_PATH_13`, −140° | луг у пути к замковой шахте, большая часть дальше 48 м; только счёт |
+| 1 | `NW_FARM3_PATH_04`, −65° | sekoba field under the road |
+| 2 | `NW_TAVERNE_BIGFARM_05`, 100° | meadow downhill from the tavern to Onar |
+| 3 | `NW_FARM1_PATH_CITY_SHEEP_02`, 75° | lobart pasture from the road to town |
+| 4 | `NW_BIGFARM_FARM4_PATH_07`, −175° | onar arable land: today without grass, in a set of live games - with grass |
+| 5 | `NW_CASTLEMINE_PATH_13`, −140° | meadows on the way to the castle mine, most of further 48 m; count |
 
-Игровая камера за стоящим героем, полдень. Сценарии: [`grass-fields.bench`](../../../scripts/bench/grass-fields.bench) — счёт и полосы, [`perf-grass-fields.bench`](../../../scripts/bench/perf-grass-fields.bench) — время (`scripts/perf.sh grass-fields`), [`grass-overlook.bench`](../../../scripts/bench/grass-overlook.bench) — поля сверху.
+Playing camera behind standing hero, noon. Scenarios: [`grass-fields.bench`](../../../scripts/bench/grass-fields.bench) - count and bands, [`perf-grass-fields.bench`](../../../scripts/bench/perf-grass-fields.bench) - time (`scripts/perf.sh grass-fields`), [`grass-overlook.bench`](../../../scripts/bench/grass-overlook.bench) - fields from above.
 
-### Счёт по полосам
+### Bill by strip
 
-Набор живой игры, доли от поданного на виде, %. Треугольники и вершины — при основных границах звеньев (B).
+A set of live games, a share of the submitted in the form, %. Triangles and vertices - at the main boundaries of the links (B).
 
-| Вид | Подано | 0–10 | 10–24 | 24–48 | 48+ | Треуг. ≥24 м | Вершин ≥24 м | Земля 24–48 м, % кадра | Она же между травинками |
+| Type | Filed | 0–10 | 10–24 | 24–48 | 48+ | Triuge. ≥24 m | Peaks ≥24 m | Earth 24–48 m, % frame | It's between the blades |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 488 588 | 8 | 30 | 39 | 22 | 30 | 44 | 3,2 | 0,6 |
 | 2 | 422 345 | 8 | 28 | 42 | 22 | 34 | 47 | 1,7 | 0,1 |
@@ -75,91 +75,91 @@
 | 4 | 440 300 | 6 | 25 | 41 | 28 | 38 | 53 | 3,8 | 1,0 |
 | 5 | 280 107 | 10 | 27 | 32 | 31 | 29 | 44 | 1,6 | 0,4 |
 
-- Дальше 24 м — 61–69 % травинок, 28–38 % треугольников и 42–53 % вершин.
-- Земля дальше 48 м занимает с игровой камеры 0,1–0,9 % кадра.
-- С сегодняшним контентом виды 1, 2 и 5 почти те же: 276–414 тыс. травинок. На видах 3 и 4 травы меньше (182 и 86 тыс.): пастбище Лобарта частью, а пашни Онара целиком лежат на других текстурах.
+-  24 m – 61–69 % of grass grass, 28–38 % of triangles and 42–53 % of vertices.
+- The Earth beyond 48 m takes up from the game camera 0,1–0,9 % of the frame.
+- With today’s content, the types of 1, 2 and 5 are almost the same: 276–414 thousand blades of grass. On the 3 and 4 species, grasses are smaller (182 and 86 thousand): Lobart's pasture is part of it, and Onar's arable land is entirely on other textures.
 
-**Полоса 24–48 м с высоты глаз узкая, но на полях её видно.** Земля в ней — 1,6–3,8 % кадра, ровное поле дальше на камеру не помещается. Травинки закрывают эту полосу на 60–95 %. На пилоте было не так: там земли дальше 24 м почти не было видно (0–2 %), она пряталась за гребнем.
+**The 24–48 m band from the height of the eyes is narrow, but it can be seen in the fields.** The earth in it is 1,6–3,8 % of the frame, a flat field further on the camera does not fit. The grasses close this lane on 60–95 %. The pilot was not so: there the land beyond 24 m was almost invisible (0–2 %), she was hiding behind the crest.
 
-### Время
+### Time
 
-`scripts/perf.sh grass-fields`, набор живой игры, `OPENGOTHIC_GPU_PASSES=1`, по одному прогону на вариант, мс видеокарты. Варианты: трава выключена (`OPENGOTHIC_GRASS=0`); травинки только до 24 м (`OPENGOTHIC_GRASS_RING=2000,2400`); как сегодня (уходят в землю на 48–64 м); до 100 м (`OPENGOTHIC_GRASS_RING=8400,10000`).
+`scripts/perf.sh grass-fields`, set of live game, `OPENGOTHIC_GPU_PASSES=1`, one run per variant, MS video card. Options: grass off (`OPENGOTHIC_GRASS=0`); grass-bags only up to 24 m (`OPENGOTHIC_GRASS_RING=2000,2400`); as it is today (going into the ground at 48–64 m); up to 100 m (`OPENGOTHIC_GRASS_RING=8400,10000`).
 
-| Вид | Луг: вкл − выкл, кадр | `Grass` сегодня | `Grass` до 24 м | Дальние травинки | Рост `GBuffer` без них | `Grass` до 100 м | 100 м − сегодня, `Grass` |
+| Type | Meadow: on - off, frame | `Grass` today | `Grass` up to 24 m | Far blades of grass |  `GBuffer` growth without them | `Grass` up to 100 m | 100 - today, `Grass` |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 1 | +1,45 | 0,63 | 0,41 | 0,23 | +0,10 | 0,85 | +0,22 |
 | 2 | +0,88 | 0,48 | 0,27 | 0,21 | +0,12 | 0,63 | +0,15 |
 | 3 | +0,83 | 0,53 | 0,34 | 0,20 | +0,07 | 0,77 | +0,24 |
 | 4 | +1,10 | 0,49 | 0,24 | 0,25 | +0,06 | 0,65 | +0,16 |
 
-- **Луг укладывается в ограждение 1,5 мс** и с травой на всей земле суши.
-- **Дальние травинки стоят 0,20–0,25 мс, это 37–51 % строки `Grass`.** Срез до 24 м убирает 58–66 % травинок, но только 22–34 % треугольников: дальние травинки уже по одному треугольнику. Значит, цена идёт за числом травинок, а не треугольников. Без травинок земля под ними рисуется целиком, и `GBuffer` дорожает на 0,06–0,12 мс. Чистый выигрыш — 0,09–0,19 мс.
-- **Травинки до 100 м:** на 39–55 % больше травинок, на 15–19 % больше треугольников, `Grass` +0,15…0,24 мс. Кадр видеокарты целиком шумит на 0,3–0,5 мс, поэтому сравнение идёт по строкам проходов.
+- **Meadow fits into 1,5 ms** and with grass in all the land.
+- **The far blades of grass are 0,20–0,25 ms, it is 37–51 % of the line `Grass`.** Cut to 24 m removes 58–66 % of blades of grass, but only 22–34 % of triangles: distant blades of grass are already one triangle. So the price goes for the number of blades of grass, not triangles. Without grass grass, the ground beneath them is drawn whole, and `GBuffer` rises in price at 0,06–0,12 ms. Net gain - 0,09–0,19 ms.
+- **Grass to 100 m:**  39–55 % more grass grass, 15–19 % more triangles, `Grass` +0,15…0,24 ms. The frame of the video card is completely noisy at 0,3–0,5 ms, so the comparison goes by the lines of passages.
 
-### Вид
+### Type
 
-[Кадры вида 1](shots/fields-view-1.jpg) и [вида 4](shots/fields-view-4.jpg): вверху слева трава выключена, справа травинки до 24 м; внизу слева как сегодня, справа до 100 м. Целым кадром четыре варианта с травой почти неотличимы: в кадре главное — ближняя трава.
+[Footage of the view 1](shots/fields-view-1.jpg) and [species 4](shots/fields-view-4.jpg): upper left grass off, right grass up to 24 m; bottom left as today, right to 100 m. With a whole frame, four options with grass are almost indistinguishable: in the frame the main thing is the near grass.
 
-Полоса у горизонта в полном разрешении ([вид 2](shots/fields-strip-2.jpg), [вид 4](shots/fields-strip-4.jpg); сверху вниз — до 24 м, сегодня, до 100 м):
+The strip at the horizon in full resolution ([look 2](shots/fields-strip-2.jpg), [look 4](shots/fields-strip-4.jpg); from top to bottom - up to 24 m, today up to 100 m):
 
-- **Без травинок дальше 24 м дальний луг — ровный нарисованный газон.** На склоне у дороги от таверны видны все камни, на поле Онара пропадает фактура травы. Сегодня там читается трава.
-- **До 100 м и сегодня с высоты глаз не отличить.**
+- **Without grasses beyond 24 m distant meadow - flat painted lawn.** On the slope near the road from the tavern all the stones are visible, on the field of Onara the texture of grass disappears. There's a grass reading in there today.
+- **Up to 100 m and today from the height of the eyes can not distinguish.**
 
-**Сверху.** [`grass-overlook.bench`](../../../scripts/bench/grass-overlook.bench): свободная камера в 14 м над краем поля смотрит на 90 м вперёд. Из трёх камер две попали в кроны деревьев: высота взята по верхней поверхности, а она там — крона. Годна одна — над пашнями Онара ([кадр](shots/onar-overlook.jpg): сверху сегодня, в середине до 100 м, внизу земля по полосам).
+**Upstairs.** [`grass-overlook.bench`](../../../scripts/bench/grass-overlook.bench): free camera at 14 m above the edge of the field looks at 90 m forward. Two of the three chambers were in the crowns of trees: the height is taken on the upper surface, and she is there - the crown. One is good - over the arable land of Onar ([frame](shots/onar-overlook.jpg): top today, midway to 100 m, bottom land by stripes).
 
-- Земля луга 48–100 м занимает 15 % кадра, 0,56 млн пикселей. Дальше 100 м её не меньше, но краска этой полосы в дымке совпадает по оттенку с соломой, поэтому `farbands` её не считает.
-- Сегодня травинки закрывают эту землю на 8 %, при кольце 100 м — на 27 %. Поле там читается нарисованным. Травинки до 100 м добавляют только редкую рябь: при доле `10/d` на 70 м стоит одна травинка из семи, и она в семь раз шире.
+- The land of the meadow 48–100 m occupies 15 % of the frame, 0,56 million pixels. Further 100 m it is not less, but the paint of this strip in the haze coincides in hue with straw, so `farbands` does not consider it.
+- Today, grasshoppers are closing this land on 8 %, at the ring 100 m-on 27 %. The field there reads drawn. Grass to 100 m add only a rare ripple: at the proportion of `10/d` on 70 m, there is one blade of grass out of seven, and it is seven times wider.
 
-**Итог по виду.** Близко и на 24–48 м луг держат травинки, и это видно. Плоским поле Онара выглядит дальше 48 м сверху. Длинное кольцо травинок это почти не лечит, а стоит +0,15…0,24 мс. Поправка опытного образца: это пашня с травой из набора живой игры, а настоящие луга сверху выглядят травой — [ниже](#опытный-образец-слоя-за-48-м).
+**The result is in view.** Close and at 24–48 m, grass grasses are held, and this is visible. Onara's flat field looks further than 48 m from above. Long ring of grass is almost not cured, and costs +0,15…0,24 ms. Prototype correction: this is arable grass from a set of live games, and real meadows from above look like grass — [below](#a-prototype-layer-over-48-m).
 
-## Пилотный луг: числа по полосам
+## Pilot meadow: numbers by strip
 
-Первый ход, 2026-11-18: пять видов `perf-meadow.bench` у таверны, контент `working-34`. Что он показал:
+First move, 2026-11-18: five types of `perf-meadow.bench` at the tavern, content `working-34`. What did he show:
 
-- **Дальше 24 м стоит половина поданных травинок: 49–62 %.** Треугольников там 33–49 % при прежних границах звеньев (10, 25, 45 м) и 23–35 % при варианте B (8, 12, 24 м), основном с #1578. Оценка ведущего («половина травинок, около 40 % треугольников») подтвердилась.
-- **С высоты глаз эти травинки почти не видны.** На четырёх видах из пяти земля луга дальше 24 м занимает 0–2 % кадра: её закрывают гребень склона, деревья и таверна. Травинки там подаются и отбрасываются глубиной. Только с высоты 12 м (`far`) полоса 24–48 м занимает 15 % кадра.
-- **Потолок экономии объёмного слоя — 0,06–0,2 мс** из 1,0–1,4 мс луга. Это при условии, что он заменит все травинки дальше 24 м. На виде `far` слою пришлось бы закрасить 0,58 млн пикселей, и их цена (0,05–0,2 мс, оценка) съедает выигрыш.
-- **Ту же экономию на видах с высоты глаз даёт отсечение квадратов 2 м по HiZ, и вид оно не меняет.** Это мера 5 [исследования цены](../2026-11-17-grass-cost/research.md), в план её не взяли. Объём там экономил бы ровно на травинках, которых не видно.
-- **Из способов под наш угол подходит только луч в текстуре** (Habel 2007): он сделан для взгляда вдоль луга от первого лица. Оболочки у нас расслаиваются и под Metal обходятся дороже всех. Дальние «плитки» Ghost of Tsushima не объём: там дальше травинок лежит текстура на земле, как у нас.
-- **Вывод первого хода (заменён выводом по большим полям):** объёмный слой не строить. Для цены — сначала посчитать и сделать отсечение по HiZ. Объём как новый слой за 48 м — вопрос вида: вернуться к нему, когда трава ляжет на большие открытые поля и дальний луг на клипе покажется плоским.
+- **Next 24 m is half the grass served: 49–62 %.** Triangles there 33–49 % at the previous boundaries of the links (10, 25, 45 m) and 23–35 % in the B (8, 12, 24 m,)mainly with #1578. The score of the ("leading half blades of grass, about 40 % of triangles") was confirmed.
+- **From the height of the eyes, these blades of grass are almost invisible.** On four of the five views, the meadow land beyond 24 m occupies 0–2 % of the frame: it is covered by the crest of the slope, trees and a tavern. The grasses are served and discarded in depth. Only from a height of 12 m (`far`) the band 24–48 m occupies 15 % of the frame.
+- **The ceiling of the volumetric layer savings - 0,06–0,2 ms** from 1,0–1,4 ms meadow. This is provided that it replaces all blades of grass beyond 24 m. On the form of `far`, the layer would have to paint over 0,58 million pixels, and their price (0,05–0,2 ms, estimate) eats up the winnings.
+- **The same savings on views from the height of the eyes gives the cut off of squares 2 m by HiZ, and it does not change the appearance.** This is a 5 [price-test](../2026-11-17-grass-cost/research.md) measure, but it was not included in the plan. The volume there would save exactly on blades of grass that you can not see.
+- **Of the ways, only a beam in texture fits our angle** (Habel 2007): it's made for a first-person look along the meadow. The shells we have stratified and under Metal cost more than all. "Far-off" Ghost of Tsushima tile is not volume: there is a texture on the ground beyond the grass grass, as we have here.
+- **The withdrawal of the first (move replaced by the output on large fields):** layerless. For the price - first calculate and cut off the HiZ. Volume as a new layer beyond 48 m is a matter of species: to return to it when the grass lies on large open fields and the distant meadow on the clip will seem flat.
 
 
-### Как считалось
+### How did you think
 
-- **Счётчик.** Обход зря поданных травинок (`OPENGOTHIC_GRASS_WASTE=1`, `grasswaste.cpp`) теперь раскладывает все поданные травинки по полосам расстояния от камеры: 0–10, 10–24, 24–48 м и дальше. Расстояние трёхмерное, то же, что у вершинного шейдера. По каждой полосе он пишет:
-  - число травинок и мелких травинок дернины;
-  - сколько из них видно по правилу шейдера: травинка не ушла в землю и не вышла из пирамиды обзора;
-  - треугольники при трёх наборах границ звеньев шага 1б.
+- **Counter.** Bypassing the wasted blades of grass (`OPENGOTHIC_GRASS_WASTE=1`, `grasswaste.cpp`) now lays out all the blades of grass served along the distance bands from the camera: 0–10, 10–24, 24–48 m and beyond. The distance is three-dimensional, the same as the top shader. Every strip he writes:
+  - number of grasses and small grasses of sod;
+  - how many of them are visible by the shader rule: the blade of grass did not go into the ground and did not come out of the pyramid of view;
+  - triangles at three sets of step lines 1b.
 
-  Вершины считаются как треугольники плюс две на травинку. Поле — `waste.bands` в `grass stats`. Счётчик сходится с прежними: на `stone` 1 467 015 треугольников при A и 1 068 011 при B, на `far` 1 827 590 при A — как в [шаге 1](../2026-11-17-grass-cost/step-1.md#счёт-и-материалы-для-выбора).
-- **Пиксели.** Новая часть вида `grass parts 512` красит землю с травой по полосам расстояния (`grassPaintFarBand`): до 10 м пурпурным, до 24 м красным, до 48 м синим, до 64 м зелёным, до 100 м голубым, дальше жёлтым. С `640` травинки скрыты и видна вся земля. Счёт — `python3 scripts/grass_look.py farbands <кадры>`. Цвета различаются по оттенку, а не по каналам: краска в тени берёт немного неба, а солнечная солома проходит проверку каналов на жёлтый.
-- **Прогон.** Один прогон [`grass-bands.bench`](../../../scripts/bench/grass-bands.bench): пять стоячих видов `perf-meadow.bench` с теми же камерами. Четвёртый — начало прохода `meadow-walk`, игровая камера у `_03`. Сборка 219 с, игра 111 с.
+  The tops are considered as triangles plus two per blade of grass. Field - `waste.bands` in `grass stats`. The counter converges with the previous: on `stone` 1 467 015 triangles at A and 1 068 011 at B,  `far` 1 827 590 at A as in [step 1](../2026-11-17-grass-cost/step-1.md#account-and-materials-for-selection).
+- **pixels.** The new part of the `grass parts 512` species paints the ground with grass along the distance bands (`grassPaintFarBand`): up to 10 m purple up to 24 m red, up to 48 m blue, up to 64 m green, up to 100 m blue, then yellow. With `640`, grass blades are hidden and the whole earth is visible. Account — `python3 scripts/grass_look.py farbands <кадры>`. Colors vary in hue, not channels: paint in the shade takes a little sky, and sun straw is checked channels for yellow.
+- **Run.** One run [`grass-bands.bench`](../../../scripts/bench/grass-bands.bench): five standing species `perf-meadow.bench` same-camera. Fourth - the beginning of the `meadow-walk` pass, the game camera at the `_03`. Build 219 s, play 111 s
 
-  В этом прогоне имена кадров сдвинуты на один. Команда `shot` снимает следующий кадр, а команда `grass parts` после неё успевает сработать в том же такте. Поэтому `view-N.png` — земля по полосам между травинками, `view-N-bands.png` — вся земля, а `view-N-bands-all.png` — уже следующий вид. В сценарии после каждого `shot` теперь стоит пауза. Свет на кадрах не важен: по ним считается только краска.
+  In this run, the names of the frames are shifted to one. The `shot` team takes the next shot, and the `grass parts` team then manages to work in the same beat. So `view-N.png` is the land between the blades of grass, `view-N-bands.png` is the whole earth, and `view-N-bands-all.png` is the next species. In the scenario after each `shot` is now a pause. Light on the frames is not important: only paint is considered for them.
 
-  Второй прогон — на ветке после слияния с `main`, где B уже основной: сборка 71 с, игра 98 с. Имена кадров совпали с состоянием, поданных треугольников столько же, сколько в столбце B первого прогона: 1 088 022, 1 068 011 и 1 040 462 на видах 1, 2 и 5. На видах 3 и 4 травинок на 0,1–0,4 % иначе: кольцо достроилось в другом порядке, как и в шаге 1.
+  The second run is on the branch after the merger with `main`where B the main thing: assembly 71 s, play 98 s The names of the frames matched the state, the triangles served the same number how many in the B column of the first run: 1 088 022, 1 068 011 and 1 040 462 on the 1, 2 and 5. On the 3 and 4 blades on 0,1–0,4 % differently: the ring was completed in a different order, as well as in step 1.
 
-### Травинки, треугольники, вершины
+### Grass, triangles, peaks
 
-Доли от поданного на виде, %. A — границы 10, 25, 45 м; B — 8, 12, 24 м.
+Share of the file, %. A - boundaries 10, 25, 45 m; B — 8, 12, 24 m.
 
-| Вид | Подано | 0–10 | 10–24 | 24–48 | 48+ | ≥24 м: треуг. A / B | ≥24 м: вершин A / B | 24–48 м: треуг. A / B | 24–48 м: вершин B |
+| Type | Filed | 0–10 | 10–24 | 24–48 | 48+ | ≥24 TM. A / B | ≥24 m: A-tops / B | 24–48 TM. A / B | 24–48 m-top B |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1, самый густой | 358 676 | 13 | 34 | 30 | 23 | 33 / 25 | 40 / 36 | 27 / 17 | 22 |
+| 1, thickest | 358 676 | 13 | 34 | 30 | 23 | 33 / 25 | 40 / 36 | 27 / 17 | 22 |
 | 2, `stone` | 347 567 | 14 | 34 | 35 | 17 | 35 / 23 | 40 / 34 | 29 / 17 | 24 |
-| 3, `far`, 12 м над землёй | 447 992 | 0 | 38 | 43 | 19 | 49 / 35 | 53 / 46 | 42 / 29 | 35 |
-| 4, начало прохода | 325 313 | 12 | 39 | 35 | 15 | 36 / 26 | 40 / 35 | 31 / 21 | 26 |
-| 5, на колее | 361 662 | 11 | 33 | 35 | 21 | 37 / 27 | 43 / 39 | 31 / 20 | 26 |
+| 3, `far`, 12 above ground | 447 992 | 0 | 38 | 43 | 19 | 49 / 35 | 53 / 46 | 42 / 29 | 35 |
+| 4, pass-through | 325 313 | 12 | 39 | 35 | 15 | 36 / 26 | 40 / 35 | 31 / 21 | 26 |
+| 5, ruttingly | 361 662 | 11 | 33 | 35 | 21 | 37 / 27 | 43 / 39 | 31 / 20 | 26 |
 
-Что меняет вариант B. Число травинок на всех видах то же. Треугольников на 26–29 % меньше, вершин — на 17–20 %. Сильнее всего B облегчает дальнюю полосу: на 24–48 м её доля треугольников падает с 27–42 % до 17–29 %. Объёму после B остаётся меньше работы: дальние травинки уже стоят по одному треугольнику.
+What's changing the option B. The number of blades on all types is the same. Triangles are 26–29 % smaller, tops - on 17–20 %. Hardest B it makes it easier to walk the distance 24–48 m her share of triangles falls with 27–42 percentage 17–29 %. The volume after B remains less work: distant blades of grass are already standing on one triangle.
 
-По правилу шейдера видно 57–75 % поданных травинок, в полосе 24–48 м — 71–85 %. Это правило не знает рельефа: травинку за холмом оно тоже считает видимой.
+According to the shader rule, 57–75 % of grasses served is visible, in the 24–48 m band — 71–85 %. This rule does not know the relief: it also considers the blade of grass behind the hill visible.
 
-### Пиксели земли луга
+### Meadow pixels
 
-Доля кадра 2560×1440, %. «Вся земля» — кадр без травинок, «между травинками» — с ними.
+Share of the frame 2560×1440, %. "All the Earth" - frame without grass grasses, "between grasses" - with them.
 
-| Вид | 0–10 | 10–24 | 24–48 | 48–64 | 64–100 | Вся земля ≥24 м, тыс. пикселей | 24–48 м между травинками |
+| Type | 0–10 | 10–24 | 24–48 | 48–64 | 64–100 | All Earth ≥24 m, thousand pixels | 24–48 m between grasses |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 36,2 | 6,7 | 0,0 | 0,0 | 0,0 | 1 | 0,0 |
 | 2 | 39,0 | 4,0 | 0,1 | 0,4 | 0,0 | 16 | 0,0 |
@@ -167,137 +167,137 @@
 | 4 | 24,4 | 4,3 | 2,0 | 0,1 | 0,1 | 81 | 0,3 |
 | 5 | 32,0 | 12,2 | 0,8 | 0,0 | 0,0 | 30 | 0,0 |
 
-Дальше 100 м земли с травой в этих кадрах нет: поле `grass` есть только у земли пилотного луга. [Лист](shots/bands.jpg) — виды 1, 3 и 4; слева земля по полосам между травинками, справа вся земля.
+Further 100 m of land with grass in these frames there is no: the `grass` field is only the land of the pilot meadow. [List](shots/bands.jpg) —  1, 3 and Q 4; on the left, the earth in the strips between the blades of grass, on the right, the whole earth.
 
-### Что из этого следует
+### What does this mean
 
-- **На видах с высоты глаз (1, 2, 4, 5) травинки дальше 24 м — половина поданного, а их земля — 0–2 % кадра.** На видах 1 и 5 красная полоса 10–24 м доходит до гребня склона, за ним стоят деревья и таверна. Травинки за гребнем проходят вершинную стадию и отбрасываются глубиной земли. Их цена — чистая подача.
-- **С высоты (вид 3) полоса 24–48 м видна:** 15 % кадра, 0,58 млн пикселей. Здесь дальние травинки действительно рисуют луг.
-- На открытом ровном лугу с высоты глаз полоса 24–48 м — тонкая полоса у горизонта луга. На виде `meadow-along` [шага 1](../2026-11-17-grass-cost/step-1.md#границы-звеньев) лучи нашли в 25–45 м около 4 % кадра.
+- **Views from the height of the eyes (1, 2, 4, 5) blades of grass further than 24 m - half served, and their land - 0–2 % of the frame.** On the 1 and 5 views, the red stripe of 10–24 m reaches the crest of the slope, behind it are trees and a tavern. Grass after crest pass the apex stage and are thrown away by the depth of the earth. Their price is a net pitch.
+- **From a height (view 3) the band 24–48 m is visible:** 15 % frame, 0,58 million pixels. Here, distant grasses really paint a meadow.
+- On an open flat meadow from the height of the eyes, the 24–48 m band is a thin stripe near the horizon of the meadow. On the form `meadow-along` [step 1](../2026-11-17-grass-cost/step-1.md#link-boundaries) rays were found in 25–45 m about 4 % of the frame.
 
-### Цена дальних травинок
+### The price of distant grass
 
-Расчёт, не замер:
+Calculation, not frozen:
 
-- **Подача при B — 0,28–0,44 мс.** При A подача стоит 0,39–0,53 мс (70–85 % от 0,56–0,62). При B она меньше: на 17–20 %, если цена идёт за вершинами, и на 26–29 %, если за треугольниками. Строку `Grass` при B снимет общий прогон шага 5.
-- **Потолок экономии — все травинки дальше 24 м не подаются.** С высоты глаз это 23–39 % подачи, 0,06–0,17 мс. На виде `far` — 35–46 %, 0,10–0,20 мс. Если убрать только 24–48 м: 0,05–0,11 мс и 0,08–0,15 мс.
-- **Цена пикселя объёма.** Эталон — земля луга со слоями: +0,24…0,27 мс на 1,2–1,6 млн пикселей видов 1–3, то есть 0,15–0,23 мс на миллион пикселей ([цена луга](../2026-11-17-grass-cost/README.md#весь-луг-и-его-части-мс-видеокарты), «слои земли»). Луч из 4–6 шагов принимаю за 0,5–1,5 такой цены: 0,08–0,35 мс на миллион.
-- **Итог по видам.** На `far` объёму нужно 0,58 млн пикселей, это 0,05–0,20 мс: выигрыш от −0,10 до +0,15 мс, около нуля. С высоты глаз пикселей до 0,08 млн, до 0,03 мс, и выигрыш почти весь остаётся — но экономит он на травинках за гребнем.
-- **Шум стенда.** Общее время кадра шумит на 0,3–0,5 мс, строка `GBuffer` — на 0,06–0,17 мс. Выигрыш 0,1 мс виден только в строке `Grass` при нескольких прогонах.
+- **Filing at B — 0,28–0,44 ms.** At A, the feed costs 0,39–0,53 ms (70–85 % of the 0,56–0,62).  B is less: 17–20 % if the price goes beyond the tops, and 26–29 % if the triangles are below the tops.  `Grass` line at B will remove the overall step run 5.
+- **Savings ceiling – all blades of grass beyond 24 m are not served.** From the eye height is 23–39 % of feed, 0,06–0,17 ms.  `far` — 35–46 %, 0,10–0,20 ms. If you remove only 24–48 m: 0,05–0,11 ms and 0,08–0,15 ms.
+- **The price of a volume pixel.** The standard is the land of a meadow with layers: +0,24…0,27 ms per 1,2–1,6 million pixels of the 1–3,  0,15–0,23 ms per million pixels ([grass-price](../2026-11-17-grass-cost/README.md#all-the-meadow-and-parts-ms-video-card), "layers of the earth"). I take the 4–6 step beam for 0,5–1,5 at the price of 0,08–0,35 ms per million.
+- **Outcome by type.**  `far` needs 0,58 million pixels, this is 0,05–0,20 ms: gain from −0,10 to +0,15 ms, about zero. From the eye height of pixels to 0,08 million, to 0,03 ms, and the gain is almost all left - but he saves on blades of grass behind the crest.
+- **Stand noise.** Total frame time noises at 0,3–0,5 ms, string `GBuffer` - at 0,06–0,17 ms. The win of 0,1 ms is visible only in the `Grass` string with several runs.
 
-## Способы
+## Ways
 
-| | Оболочки (Lengyel 2001) | Луч в текстуре (Habel 2007) | Дальние плитки Ghost of Tsushima | Смесь Boulanger (2006, 2009) |
+| | Shells (Lengyel 2001) | The beam in texture (Habel 2007) | Long-range tiles Ghost of Tsushima | Mixture Boulanger (2006, 2009) |
 |---|---|---|---|---|
-| Как устроен | землю рисуют ещё N раз, каждую копию выше; на копии — срез травы с прозрачностью | шейдер ведёт луч через решётку вертикальных срезов внутри полигона земли; 4 шага, остаток — непрозрачный срез; глубину пишет по срезу | вблизи травинка 15 вершин, дальше 7; в крупных плитках дальнего поля 3 из 4 травинок отброшены; дальше всего — текстура на земле | вблизи геометрия, в середине вертикальные срезы, вдали горизонтальный срез; переход — плотностью, по вероятности на травинку |
-| Наш угол (глаз 0,6–2,5 м, полоса 24–48 м: 0,7–6° к земле) | слои видны сбоку, у меха для силуэта ставят плавники. На 24–48 м шаг слоёв (около 1,25 см при 16 слоях на 20 см) меньше пикселя (2,2–4,5 см): слои сливаются в мох, вертикальных травинок нет, верх ровный | сделан для взгляда вдоль луга от первого лица; сверху видна решётка, лечится горизонтальным срезом. Травинки не торчат над краем полигона, силуэта нет | — | ближе всего к «объём на 24–48 м», но это работа исследователей, в игре не найдена |
-| Пиксели при 2560×1440 | N слоёв × пиксели полосы, у каждого слоя проверка альфы. На `far` при 16 слоях — около 9 млн фрагментов. Самый дорогой | 4–6 шагов по 1–2 выборки на пиксель полосы; на `far` 0,58 млн пикселей — 0,05–0,20 мс (оценка выше). От густоты травы не зависит | — | не мерено |
-| Порыв и тон дальней земли | сдвиг среза по высоте можно вести нашим напором по месту (`foliageFrontAt`), тон — теми же множителями | у авторов — сдвиг выборки по шумовой карте; у нас — тем же напором по месту, что у травинок и дальней земли. Срезы нужно запечь или считать из нашей модели травинки, иначе тон разойдётся | тон — текстура художника на земле, как наш `GrassFarTint` | — |
-| Шов с травинками | плотность слоёв поднимается, пока травинки редеют по рангу | то же. Если полигон — сама земля, верх травы окажется на уровне земли, а травинки стоят выше. Нужен поднятый полигон-носитель (лишний вызов) или трава «в землю» | шов по рангу, как у нас | плотностью |
-| Metal | хуже всех: N слоёв с `discard` выключают у Apple удаление скрытых поверхностей, перерисовка ×N | только фрагментный шейдер. Своя глубина — через `depth(greater)` (в Vulkan `depth_greater`), иначе ранний тест глубины для этих пикселей пропадёт | — | — |
+| How it works | the earth is drawn N times, each copy is higher; on the copy - a cut of grass with transparency | shader leads the beam through a grid of vertical slices inside the landfill; 4 step, the remainder - opaque cut; cut-out | near the grass of 15 vertices, further 7; in large 3 far field tiles from 4 grass grasses discarded; next up is texture on the ground | near geometry, in the middle vertical slices, in the distance horizontal slice; transition - density, in probability on a blade of grass |
+| Our angle (eye 0,6–2,5 m, band 24–48 m: 0,7–6° to the ground) | the layers are visible from the side, the fur for the silhouette put fins. At 24–48 m, the stratum (about 1,25 cm at 16 layers on 20 cm) is less than a pixel (2,2–4,5 cm): the layers merge into moss, there are no vertical grass grasses, the top is flat | made to look along a meadow in the first person; you can see the grid on top, it's treated with a horizontal slice. Grass does not stick over the edge of the polygon, there is no silhouette | — | the closest to the "volume on 24–48 m", but this is the work of researchers, in the game is not found |
+| pixels at 2560×1440 | N layers × pixels band, each layer has an alpha check.  `far` at 16 layers – about 9 million fragments. The most expensive | 4–6 steps on 1–2 sampling per pixel band;  `far` 0,58 million pixels – 0,05–0,20 ms (estimated above). The thickness of the grass does not depend on | — | flatly |
+| The gust and tone of the far earth | the shift of the cut in height can be carried out by our pressure in place (`foliageFrontAt`), the tone - by the same factors | the authors have shifted the sample on the noise map; we have the same pressure in place as the grass and far land. Slices need to be baked or counted from our blade of grass model, otherwise the tone will diverge | the tone is the texture of an artist on earth, like ours `GrassFarTint` | — |
+| Grass seam | layer density rises as grass blades thin down the rank | same. If the landfill is the ground itself, the top of the grass will be at ground level, and the blades of grass are higher. Need raised landfill carrier (extra call or) grass in the "ground" | stitching up the rank | density |
+| Metal | worst of all: N layers with `discard` turn off the Apple removal of hidden surfaces, redrawing ×N | slice-shade. The depth is through `depth(greater)` (Vulkan `depth_greater`), otherwise the early depth test for these pixels will be lost | — | — |
 
-Что говорят практики:
+What the practice says:
 
-- **Ghost of Tsushima** — травинки с уровнями детализации, дальше текстура на земле. Схема та же, что у нас; объёма нет. Источники вторичные, пересказы доклада GDC 2021.
-- **Angelo Pesce** (c0de517e) пробовал дальнюю траву лучом в объёме в прототипе для PS4, но до игры она не дошла. Хотел он её не ради цены, а ради высокой травы, в которой прячутся. Дальние травинки у него переходят в вид земли, нормали — в нормаль земли.
-- **Оболочки и карточки вдали расслаиваются под скользящим углом**, то есть с высоты глаз над травой ([csarko](https://csarko.sh/research/grass-and-trail-realism), уже в [исследовании цены](../2026-11-17-grass-cost/research.md)).
+- **Ghost of Tsushima** — grass with levels of detail, further texture on the ground. The scheme is the same as ours; no volume. Secondary sources, retelling of the report GDC 2021.
+- **Angelo Pesce** (c0de517e) I tried the far grass in volume in the prototype for PS4, but it didn’t get to the game. He wanted it not for the price, but for the tall grass in which they hide. Far blades of grass in him pass into the form of the earth, normal - into the normal earth.
+- **Shells and cards in the distance are layered at a sliding angle**, from the height of the eyes above the grass ([csarko](https://csarko.sh/research/grass-and-trail-realism), already in the [price-test](../2026-11-17-grass-cost/research.md)).
 
-## Варианты
+## Options
 
-Числа — с больших полей; где пилот даёт другое, сказано.
+Numbers from large fields; where the pilot gives another, it says.
 
-| Вариант | Экономия | Добавочная цена | Вид | Риск |
+| Variant | Savings | Added price | Type | Risk |
 |---|---|---|---|---|
-| 1. Луч в текстуре вместо травинок дальше 24 м | потолок 0,09–0,19 мс на полях, 0,06–0,17 мс на пилоте | пиксели полосы 24–48 м: с высоты глаз 0,06–0,14 млн, 0,01–0,05 мс (оценка); сверху больше | теряется фактура дальнего луга, которую сегодня дают травинки; сверху видна решётка срезов | высокий: на полях эти травинки видны |
-| 2. Луч в текстуре как новый слой за 48 м | — | сверху над полем Онара 0,56 млн пикселей, 0,04–0,20 мс (оценка); с высоты глаз меньше 0,01 мс | дальний луг сверху получает объём, параллакс и порыв наклоном вместо нарисованного поля. На 50–100 м пиксель 4,5–9 см: срезам нужны свои уровни детализации, иначе мерцание, а с ними объём сходит к ровному тону | средний: работа большая (срезы из нашей модели травинки, носитель, порыв, тон); вид — только по клипу |
-| 3. Кольцо травинок до 100 м | — | `Grass` +0,15…0,24 мс, травинок +39–55 % | с высоты глаз не отличить, сверху — редкая рябь | низкий, но платить не за что |
-| 4. Без объёма: отсечение квадратов 2 м по HiZ | на пилоте до 0,06–0,17 мс: там дальние травинки за гребнем. На открытых полях меньше: там они видны | проход проверки квадратов на видеокарте; не мерено | не меняется | HiZ уже строится до G-буфера, трава его не читает. Нужны консервативная коробка и косвенные вызовы — работа большая |
-| 5. Без объёма: короче полоса ухода в землю (например, 40–52 м вместо 48–64) | часть полосы 48+: на полях 22–31 % травинок | — | конец травинок ближе | малый, но меняет принятый вид — по паре кадров и клипу |
-| 6. Ничего | — | — | — | — |
+| 1. Beam in texture instead of grasses beyond 24 m | ceiling 0,09–0,19 ms in the fields, 0,06–0,17 ms on the pilot | pixels of the band 24–48 m: from the height of the eyes 0,06–0,14 million, 0,01–0,05 ms (estimate); higher | the texture of the distant meadow, which is now given by grasses, is lost; and you can see the cut-out grid | high: in the fields these blades of grass are visible |
+| 2. The beam in texture as a new layer beyond 48 m | — | above the Onara field 0,56 million pixels, 0,04–0,20 ms (estimate); with eye height less than 0,01 ms | the far meadow on top gets volume, parallax and gust incline instead of a painted field. On 50–100 m pixel 4,5–9 see: slices need their own levels of detail, otherwise flickering, and with them the volume comes down to a flat tone | medium: large work slices (from our model of blades of grass, carrier, impulse, tone); view - only by clip |
+| 3. Grass blade ring up to 100 m | — | `Grass` +0,15…0,24 ms. grass +39–55 % | from the height of the eyes can not distinguish, from above - a rare ripple | low, but there's nothing to pay for |
+| 4. Without volume: cut off squares 2 m over HiZ | on the pilot to 0,06–0,17 ms: there are long blades of grass behind the crest. There are less open fields: they are visible there | square-checking pass on the video card; flatly | change | HiZ it is already built to a G buffer, the grass does not read it. Need a conservative box and indirect challenges - a lot of work |
+| 5. No volume: shorter range of access to the ground (for example, 40–52 m instead of 48–64) | part of the 48+ band: on the 22–31 fields % of grass grass | — | grass-end | small, but changes the accepted look - a couple of frames and a clip |
+| 6. Nothing | — | — | — | — |
 
-## Как принимать, если строить
+## How to take it if you build
 
-**Слой за 48 м (вариант 2).** Вид принимает пользователь по клипу.
+**Layer behind 48 m (option 2).** View is taken by the user on the clip.
 
-- **Кадры «было | стало» сверху:** поле Онара из `grass-overlook.bench` и ещё две камеры над полями Секоба и Лобарта, переставленные из крон. С высоты глаз — пять видов `grass-fields.bench`: там слой не должен быть заметен.
-- **Клипы:**
-  - камера спускается со склона к полю, граница 48 м проходит через кадр;
-  - круг камеры над полем;
-  - порыв через поле — без ступени тона и скачка наклона на 48 м.
-- **Счёт и цена:** `grass-overlook.bench` (пиксели по полосам) и `perf-grass-fields.bench` с местом над полем, по одному прогону со слоем и без. Около 4 прогонов, 30 минут очереди.
-- **Ведущий смотрит кадры до пользователя.** По виду — один круг правки.
+- **Footage of "was | became" from above:**  `grass-overlook.bench` 's Onar field and two more cameras above Sekob and Lobart fields rearranged from crowns. From the height of the eyes - five types of `grass-fields.bench`: there the layer should not be noticeable.
+- **Clips:**
+  - camera descends from slope to field, the boundary 48 m passes through the frame;
+  - camera-field;
+  - gust through the field - without stepping tone and jump in inclination on 48 m.
+- **The bill and the price:** `grass-overlook.bench` (pixels in stripes) and `perf-grass-fields.bench` with a space above the field, one run with and without a layer. Near 4 runs, 30 minutes queue.
+- **The presenter watches the footage to the user.** Looks like one round of editing.
 
-**Замена травинок 24–48 м (вариант 1)** — те же кадры с высоты глаз, полоса у горизонта в полном разрешении («до 24 м | сегодня | со слоем»), клип прохода через 24 м.
+**Replacement of grass 24–48 m (option 1)** — the same frames from the height of the eyes, the stripe at the horizon in full resolution ("up to 24 m | today | with a layer"), the clip of the passage through 24 m.
 
-**Отсечение по HiZ (вариант 4).** Вид не меняется. Нужны счёт поданного до и после на пилоте и полях, пары кадров в пределах разброса двух прогонов одного кода, цена — в общем прогоне.
+**Cut-off by HiZ (option 4).** The species doesn't change. Need a bill submitted before and after on the pilot and fields, a pair of frames within the spread of two runs of the same code, the price - in the overall run.
 
-## Рекомендация
+## Recommendation
 
-1. **Травинки 24–48 м объёмом не заменять.** На больших полях с травой на всей земле весь выигрыш — 0,09–0,19 мс до цены самого слоя. А эти травинки видны: без них дальний луг становится нарисованным газоном.
-2. **Кольцо травинок не удлинять.** Травинки до 100 м стоят +0,15…0,24 мс, а разницу почти не видно.
-3. **Объёмный слой за 48 м не строить.** Опытный образец показал: настоящий дальний луг сверху и так читается травой, слой почти ничего не меняет. Плоским было только поле Онара — пашня с травой из набора живой игры. Если земля без своих слоёв когда-нибудь получит траву, лекарство для неё — свои слои земли, как у луга, а не объём.
-4. **Цена луга на полях — в ограждении** (+0,83…1,45 мс), срочной меры не нужно. Отсечение по HiZ остаётся мерой для холмистых мест, где травинки прячутся за гребнем, как на пилоте; решает ведущий.
+1. **Grass 24–48 m volume not to replace.** On large grass fields all over the earth, the entire gain is 0,09–0,19 ms to the price of the layer itself. And these blades of grass are visible: without them, the distant meadow becomes a painted lawn.
+2. **The blade ring cannot be lengthened.** Grass to 100 m are +0,15…0,24 ms, and the difference is almost invisible.
+3. **The volume layer for 48 m is not built.** The prototype showed: a real distant meadow on top and so read grass, the layer almost does not change anything. Flat was only the field of Onara - arable grass from the set of live game. If a land without its layers ever gets grass, the cure for it is its layers of land, like a meadow, not its volume.
+4. **The price of a meadow in the fields is in the fence** (+0,83…1,45 ms), no urgent action is required.  HiZ cut-off remains a measure for hilly areas where grass blades hide behind a crest, like on a pilot; decider.
 
-## Опытный образец слоя за 48 м
+## A prototype layer over 48 m
 
-2026-11-19, по «да» пользователя. Код — в черновом PR, в `main` не влит.
+2026-11-19, " user-yes. Code - in draft PR, in `main` does not.
 
-**Что построено.** Шейдер земли с полем `grass` дальше 43 м ведёт луч от глаза вниз через оболочку травы под поверхностью земли: 8 шагов, оболочка — 3,2 высоты записи (64 см). Это способ Habel 2007, но вместо текстур срезов в оболочке лежит наш луг:
-- высоту и густоту задают пятна (`Grass::patchHeight`, `patchDensity`);
-- кочки решётки 75 см собирают траву в тела своей высоты и сухости, как у травинок;
-- на каждом шаге — кончики светлее, корни темнее, в тени кочки от солнца;
-- результат умножает принятый дальний тон, деленный на тот же расчёт для среднего луга, — средний тон остаётся прежним, ступени на конце травинок нет;
-- слой входит с 43 до 64 м, где травинки уходят в землю, и гаснет, когда кочка меньше нескольких пикселей.
+**What was built.** Earth Shader with `grass` field further 43 m leads the beam from the eye down through the grass shell below the ground surface: 8 steps, shell - 3,2 recording height (64 cm). This is a Habel 2007 way, but instead of the textures of the slices in the shell lies our meadow:
+- height and density are set by spots (`Grass::patchHeight`, `patchDensity`);
+- the hems of the 75 cm lattice collect grass into bodies of their height and dryness, like grasses;
+- at each step - the tips are lighter, the roots are darker, in the shade of the bump from the sun;
+- the result multiplies the accepted far tone divided by the same calculation for the middle meadow - the average tone remains the same, there is no step at the end of the blades of grass;
+- the layer enters from 43 to 64 m, where the blades of grass go into the ground, and fades when the bump is less than a few pixels.
 
-Файлы образца: `shader/grass/grass_volume.glsl`, вызов в `grass_ground.glsl`, флаг сцены `VF_GRASS_VOLUME`, выключатель `OPENGOTHIC_GRASS_VOLUME=0`, часть стенда `grass parts 1024` (слой выключен — пара «было | стало» одного момента), сценарий `grass-far-volume.bench`.
+Sample files: `shader/grass/grass_volume.glsl`, `grass_ground.glsl` call, `VF_GRASS_VOLUME` scene flag, `OPENGOTHIC_GRASS_VOLUME=0`, part of the `grass parts 1024` booth (layer off - the pair "was | became" of one moment), scenario `grass-far-volume.bench`.
 
-**Съёмка.** Ryzen, 2560×1440, набор живой игры, штиль, полдень, один прогон. Камеры над полями переставлены: высота глаза — по земле и скале без крон, линия взгляда свободна на первых 45 %. [Пары](shots/far-volume-pairs.jpg), слева без слоя, справа со слоем; сверху вниз — пашни Онара, луг Секоба сверху, луг Лобарта сверху, дорога от таверны с высоты глаз.
+**Shooting.** Ryzen, 2560×1440, set of live game, calm, noon, one run. The cameras above the fields are rearranged: the height of the eye is on the ground and on the rock without crowns, the line of sight is free at the first 45 %. [Couples](shots/far-volume-pairs.jpg), left without layer, right with layer; from top to bottom - the arable land of Onar, the Sekob meadow from above, the Lobart meadow from above, the road from the tavern from the height of the eyes.
 
-| Вид | Полоса | Пикселей | Сдвиг тона: среднее | Разброс сдвига |
+| Type | The stripe | pixels | Shift of tone: mean | Shift spread |
 |---|---|---:|---:|---:|
-| пашни Онара | 48–64 м | 313 тыс. | −1 % | 6 % |
-| пашни Онара | 64–100 м | 197 тыс. | −5 % | 9 % |
-| луг Секоба | 48–64 м | 281 тыс. | −3 % | 7 % |
-| луг Секоба | 64–100 м | 175 тыс. | −6 % | 11 % |
-| луг Лобарта | 48–64 м | 146 тыс. | −3 % | 8 % |
-| луг Лобарта | 64–100 м | 167 тыс. | −5 % | 12 % |
+| cornfield | 48–64 m | 313 thousand. | −1 % | 6 % |
+| cornfield | 64–100 m | 197 thousand. | −5 % | 9 % |
+| sekoba | 48–64 m | 281 thousand. | −3 % | 7 % |
+| sekoba | 64–100 m | 175 thousand. | −6 % | 11 % |
+| lobart | 48–64 m | 146 thousand. | −3 % | 8 % |
+| lobart | 64–100 m | 167 thousand. | −5 % | 12 % |
 
-Сдвиг — натуральный логарифм отношения яркости «со слоем / без» по пикселям полосы. Разброс яркости самой земли без слоя — 16–27 из 255 при среднем около 60: рисунок земли меняется сильнее, чем слой.
+Shift - natural logarithm of the ratio of brightness "with / without layer" on the pixels of the band. The brightness spread of the earth without a layer - 16–27 from 255 with an average of about 60: the pattern of the earth changes more than the layer.
 
-**Что видно.**
-- На лугах Секоба и Лобарта дальний луг сверху и без слоя читается фактурной травой: свои слои земли луга с дальним повтором дают её уже сейчас. Слой добавляет едва заметную пятнистость кочек и чуть темнит луг.
-- На пашне Онара слой даёт пятнистость поверх нарисованных борозд, но борозды остаются: слой умножает рисунок земли, а не заменяет его. Траву там дал только набор живой игры; в игре пашня получит хлеба, а не луг.
-- С высоты глаз разницы нет: дальше 48 м там меньше 1 % кадра.
+**What do you see.**
+- In the meadows of Sekob and Lobart, a distant meadow from above and without a layer is read by textured grass: meadows with a long-term repetition give it already now. The layer adds a barely noticeable spot of buds and slightly darkens the meadow.
+- On the arable land of Onara, the layer gives spotting over the painted furrows, but the furrows remain: the layer multiplies the pattern of the earth, rather than replacing it. The grass there gave only a set of live games; in the game, the arable land will get bread, not a meadow.
+- From the height of the eyes there is no difference: further 48 m there is less 1 % of the frame.
 
-**Почему так.** Ошибка была в выводе по полям: «плоское поле сверху» снято на пашне, которая травой в игре не станет, а настоящие луга с высоты я до образца не смотрел. Слой силён там, где земля — ровная нарисованная текстура; у земли луга есть свои слои, и рисунок там уже трава.
+**Why is that.** The mistake was in the conclusion on the fields: "flat field from above" was filmed on arable land, which will not become grass in the game, and real meadows from a height I did not look to the sample. The layer is strong where the earth is a flat painted texture; the land of the meadow has its layers, and the drawing there is already grass.
 
-**Решение — за пользователем.** Варианты:
-- закрыть образец: черновой PR закрыть, вывод — здесь;
-- оставить слой для земель без своих слоёв (подстилка леса, переходы), если они получат траву. Тогда основа — грубый уровень текстуры земли, как у корня травинки: борозды и мазки уходят, рисунок даёт объём. Один прогон кадров, около 5 минут очереди.
+**The decision is up to the user.** Options:
+- close the sample: draft PR close, conclusion - here;
+- leave the layer for the land without its layers (the litter of the forest, transitions), if they get grass. Then the basis is the rough level of the texture of the earth, like the root of a blade of grass: the furrows and strokes go away, the drawing gives the volume. One frame run, about 5 minutes of queue.
 
-Время слоя не мерено: при таком виде замер не нужен.
+The time of the layer is not measured: with this form, the measurement is not necessary.
 
-## Что добавлено в код
+## What's added to the code
 
-Только для счёта и замера, вид игры не меняется:
+Just for counting and measurement, the kind of game does not change:
 
-- `OPENGOTHIC_GRASS_RING=<от>,<до>` (`grassparams.h`, см) — где травинки уходят в землю: срез для цены дальних травинок или длинное кольцо для вида;
-- [`grass-fields.bench`](../../../scripts/bench/grass-fields.bench), [`perf-grass-fields.bench`](../../../scripts/bench/perf-grass-fields.bench) (место `grass-fields` в `scripts/perf.sh`) и [`grass-overlook.bench`](../../../scripts/bench/grass-overlook.bench) — большие поля;
+- `OPENGOTHIC_GRASS_RING=<от>,<до>` (`grassparams.h`, cm) - where the blades of grass go into the ground: a cut for the price of distant blades of grass or a long ring for the view;
+- [`grass-fields.bench`](../../../scripts/bench/grass-fields.bench), [`perf-grass-fields.bench`](../../../scripts/bench/perf-grass-fields.bench) ( `grass-fields` in `scripts/perf.sh`) and [`grass-overlook.bench`](../../../scripts/bench/grass-overlook.bench) are large fields;
 
-- `grasswaste.*` — полосы в обходе `OPENGOTHIC_GRASS_WASTE=1`;
-- `grass stats` — поле `waste.bands`;
-- `grass parts 512` — раскраска земли по полосам (`grass_ground.glsl`, `grass_common.glsl`, `grassdiag.h`);
+- `grasswaste.*` — roundabout `OPENGOTHIC_GRASS_WASTE=1`;
+- `grass stats` — field `waste.bands`;
+- `grass parts 512` — strip-colouring (`grass_ground.glsl`, `grass_common.glsl`, `grassdiag.h`);
 - [`grass-bands.bench`](../../../scripts/bench/grass-bands.bench);
 - `grass_look.py farbands`;
-- проверка полос и наборов звеньев в `gothic-grass-test`.
+- strip-checking link-set `gothic-grass-test`.
 
-Кадры и журналы прогонов лежат вне git: пилот — в `.bench/grass-volume/run-1/` и `run-2/` первой ветки, поля — в `.bench/grass-volume/` ветки `claude/grass-volume-stress` и в `.bench/perf-20261119T08*`. Набор живой игры — `~/.local/share/gothic-ai/content-staging/grass-stress-working-34`, на Ryzen — `~/gothic-ai/grass-volume/content/`.
+The footage and journals of the runs lie outside git: pilot in `.bench/grass-volume/run-1/` and `run-2/` first branch, fields in `.bench/grass-volume/` branch `claude/grass-volume-stress` ot `.bench/perf-20261119T08*`. The set of live game - `~/.local/share/gothic-ai/content-staging/grass-stress-working-34`, on Ryzen — `~/gothic-ai/grass-volume/content/`.
 
-## Источники
+## Sources
 
-- [HABEL] R. Habel, M. Wimmer, S. Jeschke, «Instant Animated Grass», Journal of WSCG 15, 2007 — [препринт](https://www.cg.tuwien.ac.at/research/publications/2007/Habel_2007_IAG/Habel_2007_IAG-Preprint.pdf). Прочитан целиком: 4 шага луча, решётка сверху и горизонтальный срез, глубина по срезу, анимация сдвигом выборки по шумовой карте, 140 к/с против 90 у пучков с полупрозрачностью (GeForce 7900 GT, 1024×768); силуэт и вход камеры в траву — «будущая работа».
-- [ОБОЛ] J. Lengyel, E. Praun, A. Finkelstein, H. Hoppe, «Real-Time Fur over Arbitrary Surfaces», I3D 2001 — [страница](https://hhoppe.com/proj/fur/). Плавники у силуэта — оттуда; статья в этот раз заново не читалась.
-- [BOUL] K. Boulanger, S. Pattanaik, K. Bouatouch, «Rendering Grass in Real Time with Dynamic Lighting», IEEE CG&A 29(1), 2009; эскиз SIGGRAPH 2006 — [аннотация](https://history.siggraph.org/learning/rendering-grass-terrains-in-real-time-with-dynamic-lighting-by-boulanger-pattanaik-and-bouatouch). Прочитаны аннотации и оглавление диссертации, статья целиком — нет; числа не сверены.
-- [GoT] E. Wohllaib, «Procedural Grass in Ghost of Tsushima», GDC 2021 — [страница доклада](https://gdcvault.com/play/1027214/); пересказы: [tigerabrodi](https://tigerabrodi.blog/grass-in-ghost-of-tsushima), [сводка](https://gist.ly/youtube-summarizer/procedural-grass-systems-in-ghost-of-tsushima-achieving-art-direction). Вторичные.
+- [HABEL] R. Habel, M. Wimmer, S. Jeschke, "Instant Animated Grass", Journal of WSCG 15, 2007 — [preprint](https://www.cg.tuwien.ac.at/research/publications/2007/Habel_2007_IAG/Habel_2007_IAG-Preprint.pdf). Read in full: 4 of the beam pitch, grille on top and horizontal slice, depth on the cut, animation by shifting the sample on the noise map, 140 k / s against 90 in beams with semitransparency (GeForce 7900 GT, 1024×768); silhouette and camera entrance into "grass - future work".
+- [OBOL] J. Lengyel, E. Praun, A. Finkelstein, H. Hoppe, "Real-Time Fur over Arbitrary Surfaces", I3D 2001 — [page](https://hhoppe.com/proj/fur/). The fins at the silhouette -- from there; this article was not read again this time.
+- [BOUL] K. Boulanger, S. Pattanaik, K. Bouatouch, "Rendering Grass in Real Time with Dynamic Lighting", IEEE CG&A 29(1), 2009; sketch SIGGRAPH 2006 — [abstract](https://history.siggraph.org/learning/rendering-grass-terrains-in-real-time-with-dynamic-lighting-by-boulanger-pattanaik-and-bouatouch). Read the annotations and contents of the dissertation, the article in its entirety - no; numberless.
+- [GoT] E. Wohllaib, "Procedural Grass in Ghost of Tsushima", GDC 2021 — [page report](https://gdcvault.com/play/1027214/); storytelling: [tigerabrodi](https://tigerabrodi.blog/grass-in-ghost-of-tsushima), [summary](https://gist.ly/youtube-summarizer/procedural-grass-systems-in-ghost-of-tsushima-achieving-art-direction). Secondary.
 - [PESCE] A. Pesce, «Making a greener grass» — [c0de517e](https://c0de517e.com/017_vegetation_part2.htm).
-- [CSARKO] [csarko.sh](https://csarko.sh/research/grass-and-trail-realism) — по [исследованию цены](../2026-11-17-grass-cost/research.md).
+- [CSARKO] [csarko.sh](https://csarko.sh/research/grass-and-trail-realism) — by [price-test](../2026-11-17-grass-cost/research.md).

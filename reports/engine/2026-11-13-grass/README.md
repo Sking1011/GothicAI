@@ -1,121 +1,121 @@
-# Трава: как её делают объёмной и что из этого берём мы
+# How do we make it and how do we make it
 
-Исследование к шагам В3 (трава по кромке скал) и В5 (растительность) [плана ландшафта](../../../docs/landscape-plan.md). Пользователь попросил его 2026-11-13, после первых кадров [слоя травы по кромке](../../content/2026-11-landscape-pilot/b3-rock-material.md#задача-2-что-вышло): слой работает, но выглядит ровным светлым ковром.
+Study to Steps B3 (grass on the edge of the rocks) and B5 (vegetation) [landscape-plan](../../../docs/landscape-plan.md). The user asked him for 2026-11-13, after the first frames of [edge-leaf](../../content/2026-11-landscape-pilot/b3-rock-material.md#2-task-what-happened): the layer works, but looks flat light carpet.
 
-**Состояние (2026-11-13):** три ветки поиска закончены, сырые заметки — в [`research/`](research/README.md). Доклад о траве Ghost of Tsushima и слайды Horizon по свету первоисточником не прочитаны: всё о них взято из пересказов и помечено. Способ для нас ниже — предложение. Ступень 1 прошла три круга: слой запечён с 3D-травы, читается травой с рваным краем, листья матовые, цвет и разброс в ограждениях на обоих видах; вблизи светлые листья желтее и ярче мазков оригинала, повтор 4 м ослаблен, но виден. Приёмка — за ведущим и пользователем — [что вышло](../../content/2026-11-landscape-pilot/b3-rock-material.md#трава-слоя-материал-с-глубиной). Ступень 2 сделана пробой в два круга (2026-11-14): 1848 пучков в прямоугольнике пилота висят с конца полосы травы кучками и читаются дикой травой над камнем; открыт оттенок на солнце — пучки зеленее пожелтевшего слоя — [что вышло](../../content/2026-11-landscape-pilot/b3-rock-material.md#пучки-по-кромке). Из ступени 3 сделана шейдерная половина (2026-11-14): ветер в вершинах и свет сквозь лист у материала с полем `foliage`, первый потребитель — те же пучки; с 14 м между порывами движение едва видно — [что вышло](../2026-11-14-living-foliage/README.md#что-вышло). Экземпляры, кольцо у камеры и оттенок от земли не начаты.
+**State (2026-11-13):** three search branches are finished, raw notes are in [`research/`](research/README.md).  Ghost of Tsushima grass report and Horizon light slides are not read by the source: everything about them is taken from retelling and tagged. The way below is a suggestion. The 1 step has passed three circles: the layer is baked with 3D grass, reads with grass with a torn edge, leaves are matte, color and scatter in the fences on both types; near the light leaves are yellower and brighter than the original strokes, the repetition of 4 m is weakened, but visible. Acceptance – for the host and user — [came out](../../content/2026-11-landscape-pilot/b3-rock-material.md#grass-layer-material-with-depth). The 2 step is made by a two-circle breakdown (2026-11-14): 1848 bundles in the pilot's rectangle hang from the end of the grass strip in heaps and read by wild grass over a rock; open shade in the sun - bundles are greener than the yellowed layer — [came out](../../content/2026-11-landscape-pilot/b3-rock-material.md#bundles-on-the-edge). From the 3 stage, a shader half (2026-11-14) is made: wind in the tops and light through the sheet of the material with the `foliage` field, the first consumer is the same beams; with 14 m between gusts, the movement is barely visible — [came out](../2026-11-14-living-foliage/README.md#outcome). Photos, camera ring and ground tint not started.
 
-## Коротко
+## Summary
 
-1. **Объём травы — это в первую очередь цвет, а не геометрия.** Четыре вещи дают почти всё, и три из них почти бесплатны: затемнение от корня к верхушке с разбросом цвета по пучкам; цвет основания от земли под травой; сглаженные нормали; просвет против солнца.
-2. **Наш слой плоский по понятной причине.** Скан травы снят без теней: в нём нет тёмных щелей между травинками, которые художник оригинала нарисовал прямо в текстуре. Мы подогнали среднюю яркость, а контраст потеряли.
-3. **Плоский слой можно сделать глубже, но край и силуэт без геометрии не получить.** На кромке уступа нужны настоящие пучки.
-4. **Пучки по кромке можно попробовать без правок движка:** нормали и затемнение у корня запекаются в саму модель и её текстуру.
-5. **Луг — отдельная система** (шаг В5): отдельные травинки вокруг камеры, которых с расстоянием становится меньше, а сами они шире. Тени от травы почти все игры не считают.
+1. **The volume of grass is primarily color, not geometry.** Four things give almost everything, and three of them are almost free: root-to-top dimming with color spread over the bundles; grass-colour; smooth-out; sunlight.
+2. **Our layer is flat for obvious reasons.** The scan of grass is shot without shadows: there are no dark gaps between the blades of grass, which the original artist painted directly in the texture. We adjusted the average brightness and lost the contrast.
+3. **A flat layer can be made deeper, but the edge and silhouette without geometry can not be obtained.** You need real beams on the edge of the ledge.
+4. **The beams on the edge can be tried without the engine edits:** normals and darkening at the root are baked into the model itself and its texture.
+5. **Meadows are a separate system** (step5): individual blades of grass around the chamber, which become smaller and wider with distance. Shadows of the grass are almost all games are not counted.
 
-## 1. Эталон
+## 1. Reference
 
-### Настоящая трава
+### Real grass
 
-| Что | Числа | Откуда |
+| What | Figures | Wherefore |
 |---|---|---|
-| Пастбище под овцами | высота 4–5 см, 1 900–3 400 растений на м² | [заметка об эталоне](research/grass_reference_assets.md) |
-| Ежа сборная (кочки) | лист 20–50 см, шириной до 1,5 см | там же |
-| Мятлик луговой | лист до 20 см, 3–5 мм | там же |
-| Овсяница | лист 0,6–1,4 мм, как игла | там же |
-| Коротконожка (сухие склоны) | 70–120 см | там же |
-| Цвет живой травы | около 0,14 / 0,16 / 0,07 в линейном RGB; общая таблица даёт 0,16–0,25, но она считает и невидимый глазу диапазон | [заметка о свете](research/grass_shading_lighting.md) |
+| Grassland under sheep | height 4–5 cm, 1 900–3 400 plants per m² | [standard-note](research/grass_reference_assets.md) |
+| Hedgehog team (kidneys) | sheet 20–50 cm, width up to 1,5 cm | there |
+| Meadow mint | sheet to 20 cm, 3–5 mm | there |
+| Oatmeal | sheet 0,6–1,4 mm like a needle | there |
+| Short-sided (dry slopes) | 70–120 cm | there |
+| Color of live grass | near 0,14 / 0,16 / 0,07 in linear RGB; the general table gives 0,16–0,25, but it also counts the range that is invisible to the eye | [note](research/grass_shading_lighting.md) |
 
-Игры рисуют на порядок меньше, чем растёт: плотность изображают пучки, ширина травинок и цвет земли под ними.
+Games draw an order of magnitude less than it grows: the density depicts the bundles, the width of the blades of grass and the color of the earth below them.
 
-Чего поиск не нашёл: размеров кромки дёрна на обрыве (насколько он нависает, какой длины свисающие листья), доли голой земли и сухой травы, измеренного цвета сухой травы.
+What the search did not find: the size of the edge of the turf on the cliff (how much it hangs, how long the leaves hang), the proportion of bare earth and dry grass, the measured color of dry grass.
 
-### Трава оригинала
+### Original grass
 
-- **Нарисованная в текстуре скал.** `NW_NATURE_STEIN_02/04` несут траву в верхней полосе развёртки (20–40 % высоты), у `_04` ещё и у подножия. Тёмные щели между травинками и светлые кончики нарисованы в цвете.
-- **Пучки-предметы.** `NW_NATURE_GRASSGROUP_01` — 688 штук по 40 треугольников на весь остров; ковры папоротника — 637 штук по 306–612 треугольников. Всего растений, травы и папоротника 2 479 предметов ([перепись](../2026-11-12-world-detail/research/world_census.md)).
-- **Земля.** Трава на лугах — текстура `NW_NATURE_SWEETGRASS_01` 512 px, около 100 пикселей на метр.
+- **Painted in the texture of the rock.** `NW_NATURE_STEIN_02/04` they carry grass in the upper strip of the sweep (20–40 % height), and `_04` also at the foot of the sweep. Dark gaps between blades of grass and light tips are painted in color.
+- **Beams-objects.** `NW_NATURE_GRASSGROUP_01` — 688  40 triangles for the entire island; fern carpets – 637 pieces on 306–612 triangles. Total plants, grasses and fern 2 479 items ([census](../2026-11-12-world-detail/research/world_census.md)).
+- **Earth.** Grass in the meadows - texture `NW_NATURE_SWEETGRASS_01` 512 px, about 100 pixels per meter.
 
-## 2. Что даёт объём
+## 2. What's the volume
 
-По убыванию отдачи на цену. Порядок — суждение практиков, замеров «сколько объёма даёт каждый приём» нет.
+By decreasing returns on price. Order - the judgment of practitioners, there are no measurements "how much volume each reception gives".
 
-| № | Приём | Что даёт | Как делают | Нужна геометрия |
+| № | Reception | What gives | How do they do | Geometry is needed |
 |---|---|---|---|---|
-| 1 | Затемнение от корня к верхушке и разброс по пучкам | главный признак глубины; поле перестаёт быть одноцветным | AMD: яркость = (доля высоты)^1,5, корень чёрный. Вдали затемнение убирают, иначе поле грязное. Высота, цвет и наклон общие у пучка (ячейки Вороного) | для слоя — запечь в цвет |
-| 2 | Цвет основания от земли, дальняя земля — к цвету верхушек | нет линии у корня и нет кольца, где трава кончается | Witcher 3: карта цвета земли сверху, сильнее у корня и вдали | да |
-| 3 | Сглаженные нормали | пучок освещён как одна масса, а не как шум из светлых и чёрных карточек | AMD: 75 % «вверх», 25 % своя нормаль. Horizon: нормаль всегда к камере. Вдали — нормаль земли | да |
-| 4 | Просвет против солнца | трава светится на закате | Crysis: (взгляд · от солнца)^4 плюс мягкий свет с изнанки, на карту толщины 128×128 | да |
-| 5 | Ветер волнами | поле читается как объём в движении | порыв — волна в десятки метров медленнее 1 Гц, плюс дрожь 1–2 Гц со своей фазой у травинки; гнётся верх, корень стоит | да |
-| 6 | Меньше травинок вдали, но шире | плотность на глаз не падает | AMD: с 32 до 2 травинок на ячейку, ширина ×32/число | да |
-| 7 | Тени от травы | мало | режут первыми: Horizon — только два ближних каскада и упрощённые меши; Tsushima — только экранные тени; в RDR2 это отдельная настройка | — |
+| 1 | Root to top dimming and bundle spread | depth-mark; the field ceases to be monochromatic | AMD: brightness = (share of height)^1,5, root black. The darkening is removed in the distance, otherwise the field is dirty. Height, color and inclination are common at (the beam Voronoy cell) | stainless |
+| 2 | The base color from the ground, the far ground - to the top color | there is no line at the root and no ring where the grass ends | Witcher 3: map of the color of the earth from above, stronger at the root and in the distance | yes |
+| 3 | Smoothed normals | the beam is lit as a single mass, not as a noise of light and black cards | AMD: 75 % "up," 25 % normal. Horizon: normal to the camera. Away, the normal of the earth | yes |
+| 4 | Light against the sun | grass sunset | Crysis: (gaze from the sun)^4 plus soft light from the inside out, on the thickness map 128×128 | yes |
+| 5 | Wind waves | the field reads as a volume in motion | gust - wave tens of meters slower than 1 Hz, plus the jitter of 1–2 Hz with its phase at the blade of grass; it's bent up, the root is | yes |
+| 6 | Less grass in the distance, but wider | eye density doesn't fall | AMD: from 32 to 2 grass blades per cell, width ×32/number | yes |
+| 7 | Grass shadows | few | cut first: Horizon - only two close cascades and simplified mixes; Tsushima — screen-shades;  RDR2 is a separate setting | — |
 
-Трава должна **получать** тени от деревьев и скал: это дёшево и обязательно.
+Grass should **receive** shade from trees and rocks: it is cheap and mandatory.
 
-Для **плоского слоя** без геометрии работают только цветовые приёмы: тёмный контрастный цвет со щелями, карта затенения, крупный шум оттенка и сухие пятна, переход к камню по высоте, ворсистый блик (Tsushima так делает мох). Под острым углом и на силуэте слой всё равно плоский.
+For **flat-layer** without geometry, only color techniques work: dark contrasting color with slits, a shading map, large hue noise and dry spots, a transition to stone in height, fuzzy glare (Tsushima so does moss). At a sharp angle and on the silhouette, the layer is still flat.
 
-## 3. Из чего трава сделана
+## 3. What the grass is made of
 
-| Способ | Числа | Где хорош | Где плох |
+| Approach | Figures | Where's good | Where it's bad |
 |---|---|---|---|
-| Пучок-меш с карточками | Horizon: 20–36 треугольников вблизи, 10–18 дальше; прозрачность из карты 256×128 | вид сбоку и снизу: кромки, обочины, подножия | вид сверху: видны плоскости; перерисовка прозрачного |
-| Отдельные травинки | 6–9 треугольников на травинку; у открытых реализаций около 400 на м² в ячейках по 5 м; 400–900 тыс. травинок шли на видеокарте 2013 года | луг под ногами, вид сверху | травинка тоньше пикселя мерцает — вдали её заменяют плоской |
-| Плоский слой материала | — | вдали и как подложка | край и силуэт |
-| Дальняя замена | цвет земли под цвет травы; у модов Skyrim отдельный упрощённый слой стоит до 20 кадров в секунду | за кольцом травы | — |
+| Card-bundle-mash | Horizon: 20–36 triangles near, 10–18 further; map-transparency 256×128 | view from the side and bottom: edges, sides, feet | top view: planes visible; translucent |
+| Separate blades of grass | 6–9 grass-triangle; open implementations of the 400 perm cell-wise 5 m; 400–900 thousands of grass grass were on the 2013 graphics card of the year | grassland underfoot, top view | blade of grass thinner than a pixel flickers - in the distance it is replaced by a flat |
+| Flat layer of material | — | far-away | silhouette |
+| Long-range replacement | grass-colour;  Skyrim modes have a separate simplified layer that costs up to 20 frames per second | grass-ring | — |
 
-Как игры одевают кромку обрыва, не описано нигде: ни одного источника.
+How games wear the edge of the cliff is not described anywhere: no source.
 
-## 4. Что умеет движок
+## 4. Engine capabilities
 
-По [аудиту](../2026-11-12-world-detail/research/engine_audit.md) и работе шага В3.
+ [audit](../2026-11-12-world-detail/research/engine_audit.md) and step B operation3.
 
-- **Есть:** повторы одного меша рисуются одним непрямым вызовом; прозрачность по порогу, у своих GLB — со сглаживанием во времени; тени и сглаживание кадра; слой травы в материале скалы (поле `fringe`); добавка предметов слоем `vobs.d`.
-- **Нет:** системы травы (кольцо у камеры, уровни детализации, угасание), ветра в вершинах (есть только наклон предмета целиком, считается на процессоре), просвета, своей модели света для листвы.
-- **Цена предмета:** каждая добавка — полноценный предмет мира. Сотни пучков для пробы пройдут, сотни тысяч — нет.
-- **Проверено кадром (2026-11-13,** набор `glb-probe-1` из [`own_glb_probe.py`](../../../scripts/content/own_glb_probe.py), сценарий [`own-glb-probe.bench`](../../../scripts/bench/own-glb-probe.bench), Ryzen, 2560×1440**):**
-  - **Нормали вершин своего GLB доходят до света как записаны.** Пять одинаковых панелей верхнего ряда стоят в одной плоскости лицом к камере и отличаются только нормалями: к камере, вверх, вниз, от камеры, снизу вниз — сверху вверх. В полдень панель с нормалями вверх светлая, «к камере» тусклая, «вниз» и «от камеры» тёмные, пятая — переход от тёмного низа к светлому верху. В 17:30 картина та же с поправкой на низкое солнце. Значит, наклон нормалей пучка вверх и наружу запекается в модель и работает.
-  - **Свой материал с альфа-маской рисуется с одной стороны.** Сзади все пять панелей верхнего ряда пропали. В нижнем ряду спереди видны «намотана к камере» и «обе стороны», сзади — «намотана от камеры» и «обе стороны». Значит, карточке травы нужны обе стороны в самой модели: вторая намотка с теми же нормалями, вдвое больше треугольников.
-  - **Прозрачность по порогу у своего GLB — рассеянная** (`alphaMode: MASK`): круглые дыры режутся чисто, плавный спад альфы даёт зерно, а не ступень. Покрытие в мипах надо держать самому.
-  - **Матрица `rotation` слоя предметов** применяется как «мир = M · своё»: флажок со строками (0,0,1), (1,0,0), (0,1,0) лёг древком вдоль +Z мира.
-  - **Цвет вершин движок не читает:** загрузчик берёт из GLB только `POSITION`, `NORMAL` и `TEXCOORD_0` (по коду, строки `COLOR_0` в `OpenGothic/game` нет). Затемнение у корня — только в текстуре.
+- **There is:** repeats of one mesh are drawn by one indirect call; transparency on the threshold, in their GLB - with smoothing over time; shadowing; grass layer in rock material (field `fringe`); layering `vobs.d`.
+- **No:** grass systems (ring at the camera, levels of detail, fading), wind in the tops (there is only the inclination of the whole object, considered on the processor), lumen, its model of light for foliage.
+- **Price of the item:** every supplement is a complete object of the world. Hundreds of beams to sample will pass, hundreds of thousands - no.
+- **Checked framed (2026-11-13,**  `glb-probe-1` set from [`own_glb_probe.py`](../../../scripts/content/own_glb_probe.py), script [`own-glb-probe.bench`](../../../scripts/bench/own-glb-probe.bench), Ryzen, 2560×1440**):**
+  - **Norms of the tops of their GLB reach the light as recorded.** Five identical panels of the upper row stand in the same plane facing the camera and differ only in normals: to the camera, up, down, from the camera, from bottom to bottom - from top to top. At noon, the panel with normals up is light, "to the camera" is dim, "down" and "from the camera" is dark, the fifth is the transition from the dark bottom to the light top.  17:30 picture is the same with adjustment for low sun. So the tilt of the normal beam up and out is baked into the model and works.
+  - **The alpha mask is painted on one side.** All five of the top row panels are missing. In the lower row in front are "seen wound to the" camera "and both"sides, behind "- wound from the camera" "and both sides". So the grass card needs both sides of the model: a second winding with the same normals, twice as many triangles.
+  - **Transparency at the threshold of its GLB is diffuse** (`alphaMode: MASK`): round holes cut cleanly, smooth decline of alpha gives a grain, not a step. The coating in the mips should be kept by yourself.
+  - ** `rotation` matrix of the object layer** is used as "world = M · his": check box with strings (0,0,1), (1,0,0), (0,1,0) lay down a pole along the +Z world.
+  - **The color of the tops of the engine does not read:** loader GLB only `POSITION`, `NORMAL` and `TEXCOORD_0` (by code, `COLOR_0` string is not in `OpenGothic/game` ). Darkening at the root - only in texture.
 
-  | Спереди | Сзади |
+  | Front | Behind |
   |---|---|
-  | ![спереди](shots/own-glb-front.jpg) | ![сзади](shots/own-glb-back.jpg) |
+  | ![front](shots/own-glb-front.jpg) | ![rearward](shots/own-glb-back.jpg) |
 
-## 5. Почему наш слой вышел плоским
+## 5. Why did our layer come out flat
 
-1. **Нет тени между травинками.** Скан `sparse_grass` снят так, чтобы теней в цвете не было: их должен дать свет в игре. На плоскости он их дать не может. Оригинал рисует щели в текстуре.
-2. **Подогнано среднее, а не разброс.** Цвет слоя приведён к среднему нарисованной травы; тёмных и светлых пикселей в нём меньше, чем в оригинале.
-3. **Один оттенок на всей кромке.** Нет пятен суше и темнее.
-4. **Короткая трава в скане.** Снято сверху, длинных листьев нет — рваный край получается мелким, издали он прямой.
-5. **Нет силуэта.** Свисающие пучки — геометрия.
+1. **There's no shadow between blades of grass.**  `sparse_grass` scan is shot so that there are no shadows in color: they should be given light in the game. He can't give them on the plane. Original paints slits in texture.
+2. **Average, not scatter, fits in.** The color of the layer is reduced to the average painted grass; there are fewer dark and light pixels than in the original.
+3. **One shade on the whole edge.** No spots drier and darker.
+4. **Short grass in the scan.** Taken from above, there are no long leaves - the torn edge turns out to be small, from a distance it is straight.
+5. **No silhouette.** Hanging beams -- geometry.
 
-## 6. Способ для нас
+## 6. A way for us
 
-Три ступени, каждая судится по кадрам отдельно.
+Three steps, each suing by personnel separately.
 
-1. **Материал слоя.** Запечь траву в Blender с модели, а не брать плоский скан: вид сверху на пучки `grass_medium_01` (CC0, уже скачана) даёт цвет с тенью между травинками, высоту и нормали с длинными листьями. Цвет и разброс привести к нарисованной траве оригинала на экране: среднее и контраст. Добавить крупный шум оттенка и сухие пятна.
-   - **Состояние (2026-11-13):** три круга сделаны, в третьем листья матовые и цвет сведён с оригиналом в ограждениях — [что вышло](../../content/2026-11-landscape-pilot/b3-rock-material.md#трава-слоя-материал-с-глубиной), [что ещё не так](../../content/2026-11-landscape-pilot/b3-rock-material.md#что-ещё-не-так). Урок для следующих ступеней: шероховатость скана травы (в среднем 0,70, у травинок от 0,44) в нашем рендере даёт белый блик. Трава должна быть матовой (0,9 и выше), иначе на солнце она бледнеет, а цвет не сводится с оригиналом одним множителем.
-2. **Пучки по кромке, проба без правок движка.** Три–пять вариантов пучка по 20–36 треугольников из тех же травинок, листья 20–50 см, часть свисает. Затемнение у корня — в текстуре, нормали вершин развёрнуты вверх и наружу в самой модели. Расставить по верхнему краю полос `STEIN_02/04` в видах пилота слоем предметов. Первым делом проверить два «не проверено» из раздела 4.
-   - **Состояние (2026-11-14):** оба вопроса закрыты кадрами (раздел 4). Проба прошла два круга: пять форм в двух размерах по 24–48 треугольников с обеими сторонами, один атлас 2048², расстановка по границе слоя, посчитанной той же арифметикой, что в шейдере. Первый круг дал тёмные клинья вместо листьев: карточки были пучками целиком, шире мазков оригинала. Во втором карточки собраны из отдельных травинок шириной 1,5–3 см, и пучки читаются свисающими листьями. Завеса идёт кучками с промежутками до 4 м; по [приёмке](#7-приёмка) это не недостаток. Открыто: на солнце пучки зеленее пожелтевшего слоя. Цена в кадре `road-3` — в пределах шума. Подробно — [пучки по кромке](../../content/2026-11-landscape-pilot/b3-rock-material.md#пучки-по-кромке). Уроки для ступени 3: ширина листа важнее числа треугольников; одна шумовая маска не должна решать и «есть ли пучок», и «какой он».
-3. **Система травы** (шаг В5): травинки в кольце у камеры, цвет основания от земли, ветер в вершинах с векторами движения, просвет для солнца, тени только получать. Проектируется отдельной заметкой после ступени 2.
-   - **Состояние (2026-11-14):** сделаны ветер и просвет — [живая листва](../2026-11-14-living-foliage/README.md#что-вышло): поле `foliage` записи материала, вес изгиба из геометрии пучка без нового атрибута, векторы движения от прошлого тика, тот же ветер в тенях, просвет через бит 6 подсказок G-буфера. Лист наклоняется по напору ветра и качается своим маятником: с 14 м кромка движется всё время, просвет тёплый жёлто-зелёный. Цена до смены правила была в шуме и на виде с пучками у камеры; после неё не мерилась. Оговорки: в порыве лист широко качается на наклоне, а вдоль кромки бежит только рябь волн. Пучки тени отбрасывают — «тени только получать» остаётся системе экземпляров.
-   - **Состояние (2026-11-14, позже):** кольцо у камеры, экземпляры, уровни и оттенок от земли сделаны на лугу пилота — [система травы](../2026-11-14-grass-system/README.md#что-вышло): поле `grass` текстуры земли, травинки геометрией по 16 байт в буфере, расстановка на лету в целых числах, кольцо 64 м с убыванием по рангу, цвет корня от земли, порыв бегущим фронтом (оговорка о ряби вдоль кромки снята: напор берётся по месту). Трава теней не отбрасывает. Самый густой вид стоит кадру видеокарты +0,5–0,8 мс в 2560×1440. Открыто: прямая граница травы с дорогой на одном виде — ждёт смешения материалов земли; Metal не проверен.
+1. **layer.** Burn grass in Blender from a model, rather than taking a flat scan: a top view of the `grass_medium_01` (CC0, already downloaded) gives a color with a shadow between blades of grass, height and normals with long leaves. Color and scatter lead to the original's painted grass on screen: Medium and contrast. Add a large hue noise and dry spots.
+   - **State (2026-11-13):** three circles made, in the third the leaves are matte and the color is reduced to the original in the fences — [came out](../../content/2026-11-landscape-pilot/b3-rock-material.md#grass-layer-material-with-depth), [what else is wrong](../../content/2026-11-landscape-pilot/b3-rock-material.md#what-else-is-wrong). Lesson for the following steps: the roughness of the grass scan (on average 0,70, in grass blades from 0,44) in our render gives white glare. The grass should be matte (0,9 and above), otherwise it turns pale in the sun, and the color is not reduced to the original by one multiplier.
+2. **Beams on the edge, test without engine edits.** Three to five variants of the beam on 20–36 triangles from the same grass grass, leaves 20–50 cm, part hangs. The dimming at the root is in the texture, the normal vertices are deployed up and out in the model itself. Place on the upper edge of the `STEIN_02/04` bands in pilot views a layer of objects. First, check the two "not checked" sections 4.
+   - **State (2026-11-14):** both questions are closed by the staff (section 4). The test was completed in two circles: five shapes in two sizes 24–48 triangles with both sides, one atlas 2048², placement layer-limit same arithmetic as in the shader. The first circle gave dark wedges instead of leaves: the cards were bundles whole, wider than the strokes of the original. In the second card, the cards are collected from individual grasses with a width of 1,5–3 cm, and the bundles are read by hanging leaves. The veil is heaped with intervals up to 4 m;  [reception](#7-acceptance) is not a flaw. Open: in the sun bundles are greener than the yellowed layer. Price in `road-3` frame - within noise. Detailed — [edge-bundles](../../content/2026-11-landscape-pilot/b3-rock-material.md#bundles-on-the-edge).  3 Lessons: Leaf width is more important than number of triangles; one noise mask should not decide whether "there is a beam,"and "what it is".
+3. **Grass system** (step5): blades of grass in the ring at the camera, the color of the base from the ground, wind in the tops with vectors of motion, lumen for the sun, shadows only receive. Designed by a separate note after the stage 2.
+   - **State (2026-11-14):** made wind and lumen - [live-folio](../2026-11-14-living-foliage/README.md#outcome): field `foliage` recording material, the weight of the beam geometry without a new attribute, the vectors of motion from the past tick, the same wind in the shadows, the lumen through the 6 bit prompts G buffer. The sheet leans at the wind and swings its pendulum: with 14 m, the edge moves all the time, the lumen is warm yellow-green. Price before the rule change was in the noise and on the view with bundles at the camera; I didn't get it after. Reservations: in a gust, the leaf swings widely on the slope, and along the edge only ripples of waves run. The shadows are cast – "shadows only receive" remains the system of instances.
+   - **State (2026-11-14, later):** ring by camera, instances, levels and shade from the ground are made on the pilot's meadow - [grass-plant](../2026-11-14-grass-system/README.md#outcome): field `grass` textures of the earth, blades of grass geometry by 16 bytes in the buffer arrangement on the fly in integers, ring 64 m with decreasing rank, root color from the ground, gust of a running front (reservation about ripples along the edge is removed: pressure is taken in place). The grass doesn't cast shadows. The thickest view is worth a frame of the +0,5–0,8 ms video card in 2560×1440. Open: the direct border of grass with the road on one form - waiting for the mixing of earth materials; Metal untested.
 
-## 7. Приёмка
+## 7. Acceptance
 
-Пользователь, 2026-11-13, по кадрам ступени 1: повторять оригинал в мелких деталях не нужно; переносим дух, концепцию и гамму, делаем живее и современнее ([правило](../../../docs/remaster-pipeline.md)).
+User, 2026-11-13, by frames of the 1 stage: you do not need to repeat the original in small details; we carry the spirit, concept and scale, make it lively and modern ([rule](../../../docs/remaster-pipeline.md)).
 
-- **Кто и по чему:** пользователь по кадрам «оригинал | новое» уступа и стены у дороги, днём и в 17:30, и по клипу прохода. Движение травы и мерцание судят только по клипу.
-- **Вопрос приёмки** — сохранён ли замысел места (заросшая кромка скалы, дикая трава свисает на камень) и его гамма, и стало ли оно живее. Совпадение мазков, длины языков и яркости по пикселям с оригиналом не требуется.
-- **Оригинал задаёт семейство цвета,** а не число: замер яркости против оригинала остаётся грубой проверкой «не светится и не чёрное», подгонять по нему дальше не нужно.
-- **Число-ограждение:** цена прохода G-буфера и кадра.
+- **Who and what:** user by frames "original | new" ledge and wall by the road, in the afternoon and in 17:30, and by clip of the passage. Grass movement and flicker are judged only by clip.
+- **Acceptance question** — is the plan of the place (overgrown edge of the rock, wild grass hanging on the stone) and its range preserved, and has it become more alive. The coincidence of strokes, length of tongues and brightness in pixels with the original is not required.
+- **The original sets the color family,** not a number: the measurement of brightness against the original remains a rough test "does not glow or black", you do not need to adjust it further.
+- **Number-fence:** cost of G buffer and frame pass.
 
-## 8. Чего не нашли
+## 8. What's not found
 
-- Доклад о траве Ghost of Tsushima (GDC 2021): слайды закрыты, расшифровки нет. Числа «15 и 7 вершин на травинку», «83 тыс. травинок за 2,5 мс» ходят без источника.
-- Слайды Horizon о свете травы прочитаны только в части геометрии; формулы света — по пересказу.
-- Плотность и дальность травы в вышедших играх, кроме модов Skyrim.
-- Замеры цены просвета, теней от травы и слоёв-оболочек на RTX 3080 и M1 Pro.
-- Вид и размеры кромки дёрна на обрыве; как её одевают игры.
-- Измеренный цвет живой и сухой травы в видимом диапазоне.
+-  Ghost of Tsushima (GDC 2021) Grass Report: Slides Closed, No Transcription. Numbers "15 and 7 vertices per blade of grass", "83 thousand blades of grass per 2,5 ms" go without a source.
+-  Horizon slides on grass light read only in geometry; formulae of light - by retelling.
+- Grass density and range in the games, except mods Skyrim.
+- Measurement of lumen, grass shadows and shell layers on RTX 3080 and M1 Pro.
+- View and size of the edge of the turf on the cliff; play-dress.
+- Measured color of live and dry grass in visible range.

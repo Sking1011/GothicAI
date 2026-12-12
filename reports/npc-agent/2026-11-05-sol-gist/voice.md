@@ -1,4 +1,4 @@
-[Ответ герою уже решён тобой — вот его суть]
+[The answer to the hero has already been decided by you - that's the essence of it]
 {gist}
 
-Скажи это вслух одной–тремя фразами, в своём характере, с меткой настроения. Держись сути: слова можешь сменить под свой характер, но каждую её мысль скажи — факты, согласие или отказ, условия, числа, имена и сроки как в сути. Ничего не добавляй от себя: ни новых подробностей, ни причин, ни событий, ни обещаний, ни угроз. Как ответить на слова героя, уже решено в сути, — не отвечай ему сам по-другому. Ничего не вызывай и не пиши служебных пометок вроде [recall].
+Say it out loud in one or three phrases, in your character, with a mood mark. Keep to the essence: words can be changed to your character, but say every thought of her - facts, consent or refusal, conditions, numbers, names and terms as in essence. Do not add anything from yourself: no new details, no causes, no events, no promises, no threats. How to answer the words of the hero, already decided in essence, do not answer him yourself differently. Don't call or write service notes like this [recall].

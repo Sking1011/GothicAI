@@ -6,7 +6,7 @@ Packs the prebuilt Windows release and offline tools into ZIP archives with mani
 Runs after scripts\build-engine.ps1 and reads that build's outputs. The archive holds what a player runs,
 copied by whitelist into the repository's own layout, so the launcher finds everything where it looks:
   Start-GothicAI.cmd, Setup-GothicAI.cmd, Diagnostics-GothicAI.cmd, Prepare-GothicAI-Game.cmd,
-  Check-Microphone.cmd, START_HERE.ru.md, LICENSE
+  Check-Microphone.cmd, START_HERE.ru.md, START_HERE.en.md, LICENSE
   scripts\windows\                       the entry points' PowerShell and Python helpers, Russian messages
   launcher\core, server, asr-service, tts-service, libs\chatgpt-auth
                                          sources, pyproject.toml, uv.lock, .python-version (no tests)
@@ -75,7 +75,7 @@ function Get-Relative([string]$Path, [string]$Base) { return $Path.Substring($Ba
 
 # the entry points and the player's guide
 foreach ($file in 'Start-GothicAI.cmd', 'Setup-GothicAI.cmd', 'Diagnostics-GothicAI.cmd',
-                  'Prepare-GothicAI-Game.cmd', 'Check-Microphone.cmd', 'START_HERE.ru.md',
+                  'Prepare-GothicAI-Game.cmd', 'Check-Microphone.cmd', 'START_HERE.ru.md', 'START_HERE.en.md',
                   'LICENSE', 'scripts\windows\common.ps1', 'scripts\windows\setup.ps1',
                   'scripts\windows\start.ps1', 'scripts\windows\diagnostics.ps1',
                   'scripts\windows\microphone-check.ps1', 'scripts\windows\game_profile.py',

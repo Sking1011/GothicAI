@@ -1,63 +1,63 @@
-# Голова героя на ICT-FaceKit (100% MIT) + 3-системный грум Blender 5.3 Hair Curves
+# Hero Head on ICT-FaceKit (100% MIT) + 3 system groom Blender 5.3 Hair Curves
 
-Полностью свободный от данных NVIDIA Mark пайплайн `Concept + Tripo 3.5 -> ICT-FaceKit (MIT) -> Blender 5.3 Hair Curves -> OpenGothic GRM2` для головы героя (Вариант A), доведённый до живой проверки в Хоринисе (речь Audio2Face v3.0, 6 эмоций, моргания, мокрые глаза и эмаль зубов, физика хвоста).
+Completely NVIDIA Mark data-free `Concept + Tripo 3.5 -> ICT-FaceKit (MIT) -> Blender 5.3 Hair Curves -> OpenGothic GRM2` head-mounted pipeline (Option A) brought to a live test in Khorinis (Audio2Face v3.0, 6 emotions, blinking, wet eyes and tooth enamel, tail physics).
 
-## Цель и критерии приёмки
+## Goal and acceptance criteria
 
-- **Лицензионная чистота:** 0 вершин/блендшейпов NVIDIA Mark; только ICT-FaceKit (MIT), процедурные 3D-ассеты в Blender и генеративный референс формы.
-- **Сходство с концептом A:** форма лица, носа, челюсти, бровей, усов/бороды, непрерывная щетина по щекам и характерный готический хвост с расширением после тканевой повязки.
-- **Речь, мимика и зубы:** живая речь Audio2Face v3.0 (`lips corr >= 0.90`, `0%` нижнего нахлёста губ), чистое смыкание век (`0.00°` вылета глаз за пределы), натуральные влажные зубы клинических пропорций (`~8.1 мм` верхние центральные резцы, `5.1 мм` за внутренней поверхностью губ).
-- **Волосы и физика в движении:** отсутствие проколов ушей/резинки, 16 когерентных гайдов на хвосте, без «смазанного веника» и накрывания резинки при поворотах, спринте и прыжке.
+- **Licensed cleanliness:** 0 tops/blendshapes NVIDIA Mark;  ICT-FaceKit (MIT) only, procedural 3D assets in Blender and generative form reference.
+- **Similarity to Concept A:** face, nose, jaw, eyebrows, mustache/beard, continuous bristles across the cheeks and characteristic Gothic tail with expansion after a tissue dressing.
+- **Speech, facial expressions and teeth:** live speech Audio2Face v3.0 (`lips corr >= 0.90`, `0%` of the lower lip cover), clear eyelid closure (`0.00°` of eye-out-of-the-box) natural wet teeth of clinical proportions (`~8.1 мм` upper central incisors, `5.1 мм` beyond the inner surface of the lips).
+- **Hair and Physics in Motion:** absence of punctures of the ears / rubber band, 16 coherent guides on the tail, without "lubricated broom" and covering the rubber band when cornering, sprinting and jumping.
 
-## Модули пайплайна (`character-tool/src/character_tool/head/ict/`)
+## Pipeline modules (`character-tool/src/character_tool/head/ict/`)
 
-| Модуль | Назначение |
+| Module | Purpose |
 |---|---|
-| `ict_io.py` | Загрузка базовой топологии ICT-FaceKit, 51 ARKit-блендшейпа и семантических масок (`M_Face`, `M_BackHead`, `M_Teeth`, `M_GumsTongue`, `M_EyeLashes`). |
-| `ict_fit.py` | Регистрация ICT-головы по 3D-скану, перенос деформаций Sumner–Popovic строго на связную кожу (`M_Face \| M_BackHead`) без дрейфа нуль-пространства на зубах/дёснах/ресницах; жёсткая посадка полости рта по ориентирам губ. |
-| `ict_bake.py` | Запекание `skin`, `skin_normal`, `skin_orm`, глаз (`eye_orm`) и 3D-управляемых PBR-карт полости рта (`teeth`, `teeth_orm`, `tongue`, `tongue_orm` с градиентом дентина/эмали и влажной шероховатостью `0.045–0.095`). |
-| `ict_export.py` | Сборка `head.glb` (24 641 вершина, 7 частей, 51 таргет), калибровка `head.face.json` (`eyes.lid_shade`, ARKit fallback `VISEME`, `speech_face.scale`), упаковка DDS и `materials.json`. |
-| `groom_shell.py` | Выделение 3D-оболочки причёски, анатомических зон скальпа/затылка и SDF-контроль проколов головы и ушей. |
-| `hair_curves_groom.py` | 3-системный грум в Blender 5.3 Hair Curves (`HeroScalp` + `HeroNape` статичны, `HeroPonytail` на 7 дисках в 3×3 UV-сетке = 9 421 динамическая прядь с общим профилем жёсткости и 16 мм фиксацией на выходе из резинки) + 3D тканевая повязка. |
-| `facial_hair.py` | Процедурные усы, борода, непрерывная щетина по щекам и брови в стиле концепта A (привязка `SkinAttached` к деформациям `FaceRig`). |
-| `build_ict_head.py` | Сквозной оркестратор сборки от `ict_fit` до `head.groom` и `head.glb`. |
+| `ict_io.py` | Download the basic topology of ICT-FaceKit, 51 ARKit blendscape and semantic masks (`M_Face`, `M_BackHead`, `M_Teeth`, `M_GumsTongue`, `M_EyeLashes`). |
+| `ict_fit.py` |  ICT head registration by 3D scan, transfer of Sumner–Popovic deformities strictly to the cohesive skin (`M_Face \| M_BackHead`) without drifting zero space on the teeth / gums / eyelashes; hard-landing mouth-to-mouth. |
+| `ict_bake.py` | Burning `skin`, `skin_normal`, `skin_orm`, eye (`eye_orm`) and 3D-controlled PBR oral cards (`teeth`, `teeth_orm`, `tongue`, `tongue_orm` with dentin/enamel gradient and wet roughness `0.045–0.095`). |
+| `ict_export.py` |  `head.glb` (24 641 vertex, 7 parts, 51 target) calibration `head.face.json` (`eyes.lid_shade`, ARKit fallback `VISEME`, `speech_face.scale`), DDS packaging and `materials.json`. |
+| `groom_shell.py` | Excretion of 3D-shell hairstyle, anatomical zones of the scalp / back of the head and SDF-control of punctures of the head and ears. |
+| `hair_curves_groom.py` | 3-system groom in Blender 5.3 Hair Curves (`HeroScalp` + `HeroNape` are static `HeroPonytail` on 7 discs in 3×3 UV = 9 421 dynamic strand with a common stiffness profile and 16 mm fixation at the output of the rubber band) + 3D fabric dressing. |
+| `facial_hair.py` | Procedural mustache, beard, continuous bristles across the cheeks and eyebrows in the style of the concept A (binding `SkinAttached` to deformities `FaceRig`). |
+| `build_ict_head.py` | Through orchestrator assembly from `ict_fit` to `head.groom` and `head.glb`. |
 
-Также обновлены `hair/groom_export.py` (явное разделение `kind=0` статический скальп/затылок и `kind=1` динамический хвост, экспорт `per_pt_stiff` и когерентных гайдов), `hair/groom_render.py` (`--denoise`) и `concept_colours.py`.
+Also updated is `hair/groom_export.py` (explicit separation of `kind=0` static scalp/back of the head and `kind=1` dynamic tail exports of `per_pt_stiff` and coherent guides,) `hair/groom_render.py` (`--denoise`) and `concept_colours.py`.
 
-## Результаты проверки в живом Хоринисе
+## The results of the check in live Khorinis
 
-- **Геометрия и грум (`v42`):** `106 758` прядей (`44 200` длинных в 1.00× ширине + `4 212` пушковых + `58 346` лицевых), `23.3 МБ` GRM2, `0.00%` вылета хвоста за внутренний радиус резинки (`r_max = 7.0 мм < 9.6 мм`).
-- **Речь, эмоции и зубы (`v11`, дефолтные TAAU + RCAS + anti-flicker):**
-  - `lips corr = 0.91`, `FaceRig` 31 таргет (`1.03 мс` медиана), вылет глаз за пределы `0.00°`, ошибка фиксации `0.00°`.
-  - Нахлёст нижней губы снижен с `35.6% (-4.5 мм)` до `0.0% (-1.7 мм)`.
-  - После правки мелких дизокклюзий в `taau_prepare.frag` и мягкого блика эмали (`ambient_light.frag`, `probe_ambient.frag`) зубы чистые на 800% увеличении — без тёмных пятен, швов и шахматки.
-- **Физика и движение хвоста (`tail-motion-v2`):**
-  - После исправления интерполяции `k=24 -> k0=16` (`hair_strand.vert`), формулы Кориолиса и зазора капсул `capEffR` (`hair_sim.comp`), записи скорости OIT-волос в `taa.reactive` (`hair_oit*.frag`) и перехода на 16 когерентных гайдов хвост сохраняет цельную форму и чёткость на резких поворотах, спринте и прыжке.
+- **Geometry and grooming (`v42`):** `106 758` strands (`44 200` long in 1.00× width + `4 212` fluff + `58 346` front) `23.3 МБ` GRM2, `0.00%` tails outwards the inner gum radius (`r_max = 7.0 мм < 9.6 мм`).
+- **Speech, Emotions and Teeth (`v11`, Default TAAU + RCAS + anti-flicker):**
+  - `lips corr = 0.91`, `FaceRig` 31 target (`1.03 мс` median), eye outflow beyond `0.00°`, fixation error `0.00°`.
+  - Lower lip cover reduced from `35.6% (-4.5 мм)` to `0.0% (-1.7 мм)`.
+  - After editing small disocclusions in `taau_prepare.frag` and soft enamel glare (`ambient_light.frag`, `probe_ambient.frag`), the teeth are clean on 800% magnification - without dark spots, seams and chess.
+- **Physics and tail movement (`tail-motion-v2`):**
+  - After correction of `k=24 -> k0=16` (`hair_strand.vert`), coriolis formula and `capEffR` (`hair_sim.comp`), OIT hair speed recording in `taa.reactive` (`hair_oit*.frag`) and transition to 16 coherent guides tail retains a solid shape and clarity on sharp turns, sprint and jump.
 
-![Хвост и повязка v42](hero_ponytail_v42.jpg)
-![Эмоции и смыкание век v11](hero_expressions_v11.jpg)
-![Макро влажных зубов в речи и гримасе v11](hero_teeth_macro_v11.jpg)
-![Физика хвоста в движении tail-motion-v2](hero_tail_motion_v2.jpg)
+![Tail and bandage v42](hero_ponytail_v42.jpg)
+![Emotions and the closing of the eyelids v11](hero_expressions_v11.jpg)
+![Macro wet teeth in speech and grimace v11](hero_teeth_macro_v11.jpg)
+![The Physics of the Tail in Motion tail-motion-v2](hero_tail_motion_v2.jpg)
 
-## Артефакты вне git
+## Artifacts out git
 
-- Игровой тестовый каталог контента (`.glb`, `.dds`, `head.groom`, треки Audio2Face): `~/.local/share/gothic-ai/content-tests/hero-head-ict-tripo35/`
-- Рабочие прогоны и полные кадры/видео проверок (`khorinis-full-v42`, `step3-motion-speech-v11`, `tail-motion-v2`): `~/.local/share/gothic-ai/mpfb/work/ict-variant-a-35/`
+- Game Test Catalog of Content (`.glb`, `.dds`, `head.groom`, Tracks Audio2Face): `~/.local/share/gothic-ai/content-tests/hero-head-ict-tripo35/`
+- Working runs and full staff/video checks (`khorinis-full-v42`, `step3-motion-speech-v11`, `tail-motion-v2`): `~/.local/share/gothic-ai/mpfb/work/ict-variant-a-35/`
 
 ---
 
-## Обновление: Вариант B (`hero-head-v2`, рабочий набор `working-47`, 2026-12-07)
+## Update: B (`hero-head-v2`, working set `working-47`, 2026-12-07)
 
-Пересобран новый концепт Безымянного (**Вариант B — суровый каноничный образ «после Долины Рудников»**, ~35–37 лет, ближе к костяку оригинальной головы Gothic 2 `HUM_HEAD_V18_C0`): широковатое квадратное лицо, тяжёлые надбровья, спокойный прищур серо-голубых глаз, холодный тёмно-русый / оливково-пепельный тон волос без рыжины, короткий низкий хвост на тонком шнурке и классическая бородка с усами + 3-дневная щетина по челюсти.
+Reassembled a new concept Nameless (** B variant – a harsh canonical image "after the Valley of the Mines"**, ~35–37 years, closer to the backbone of the original head Gothic 2 `HUM_HEAD_V18_C0`): wide-square face, heavy eyebrows, calm squint of gray-blue eyes cold dark blond/olive-ash hair tone without red, short low tail on thin lace and classic beard with mustache + 3-day bristles over jaw.
 
-- **Исходники Tripo 3.5 (`v3.5-20261108`, 4 выровненных орто-вида `full` + 4 `bald`):** `130 cr` (`~$1.30`, `full/model.glb` `4.91M` треугольников, `bald/model.glb` `4.94M` треугольников).
-- **Сборка:** `build_ict_head.py --instance PC_HERO --slug hero --beard-style full --wrinkle-age 1.15 --head-scale 1.16` на обновлённом `ict_bake.py` (с исправленной инверсией оси `Y` нормалей из Cycles и Toksvig Specular AA в `skin_orm.png`) и откалиброванных шейдерах `skin_brdf.glsl` / `ambient_light.frag`.
-- **Метрики:**
-  - подгонка `BALD->FULL` `0.45 мм`, финальный face error `0.05 мм`, `jaw_angle_width_err_mm = 0.33 мм`, `eyelid_opening_lr_asym_mm = 0.0 мм`, `eyeball_lr_radius_diff_mm = 0.001 мм`, `lip_normal_exploded_pct = 0.0%`, `skin_orm_lip_y_err_px = 0.7 px`;
-  - грум `head.groom`: `105 616` прядей (`41 824` скальп + `2 376` хвост с 16 гайдами + `3 017` пушковые + `26 424` усы/бородка/брови + `31 975` щетина, `0` отброшенных, `23.2 МБ`), рампа `[ASH-BROWN]`, хвост `tie_z - ear_bot_z = -0.80 см`, проникновение в уши `0.01%`;
-  - `head.glb`: `23.61 МБ`, 51 ARKit blendshape, роговица и `LidShade`.
-- **Выкладка и архив:** `hero-head-v2` включён в `working-47` (`~/.local/share/gothic-ai/content/`), опубликован в `/Volumes/shared/gothic-ai/play-content/`, бэкап в `/Volumes/shared/gothic-ai/content-staging-mac/{hero-head-v2,working-47}` и `/Volumes/shared/gothic-ai/npc-heads-backup/hero-v2-{ict,build}/`.
+- ** Tripo 3.5 (`v3.5-20261108`, 4 aligned ortho-species `full` + 4 `bald`):** `130 cr` (`~$1.30`, `full/model.glb` `4.91M` quadrants, `bald/model.glb` `4.94M` triangles).
+- **Build:** `build_ict_head.py --instance PC_HERO --slug hero --beard-style full --wrinkle-age 1.15 --head-scale 1.16` on updated `ict_bake.py` (with corrected inversion of the `Y` normal axis from Cycles and Toksvig Specular AA to `skin_orm.png`) and calibrated shaders `skin_brdf.glsl` / `ambient_light.frag`.
+- **Metrics:**
+  -  `BALD->FULL` `0.45 мм` fit, final face error `0.05 мм`, `jaw_angle_width_err_mm = 0.33 мм`, `eyelid_opening_lr_asym_mm = 0.0 мм`, `eyeball_lr_radius_diff_mm = 0.001 мм`, `lip_normal_exploded_pct = 0.0%`, `skin_orm_lip_y_err_px = 0.7 px`;
+  -  `head.groom`: `105 616` strands (`41 824` scalp + `2 376` tail with 16 guides + `3 017` fur + `26 424` mustache/beard/eyebrows + `31 975` bristles `0` discarded, `23.2 МБ`), ramp `[ASH-BROWN]`, tail `tie_z - ear_bot_z = -0.80 см`, penetration into the ears `0.01%`;
+  - `head.glb`: `23.61 МБ`, 51 ARKit blendshape, cornea `LidShade`.
+- **Exposition and archive:** `hero-head-v2` included in `working-47` (`~/.local/share/gothic-ai/content/`), published in `/Volumes/shared/gothic-ai/play-content/`, backup in `/Volumes/shared/gothic-ai/content-staging-mac/{hero-head-v2,working-47}`, and `/Volumes/shared/gothic-ai/npc-heads-backup/hero-v2-{ict,build}/`.
 
-![Герой v2 (Вариант B) против концепта B — 6 ракурсов и полный рост](hero_v2_angles.jpg)
+![ v2 (B) Hero vs. B — 6 foresights and full growth](hero_v2_angles.jpg)
 
-![Кожа и текстуры Героя v2 при 09:30, 12:00, 15:30 и 17:00 + макро 1:1](hero_v2_sun.jpg)
+![ v2 Hero’s skin and textures at 09:30, 12:00, 15:30 and 17:00 + macro 1:1](hero_v2_sun.jpg)

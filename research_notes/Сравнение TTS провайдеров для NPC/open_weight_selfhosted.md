@@ -35,7 +35,7 @@ Many of the highest-ranked open models in 2026 don't support Russian at all: Bre
 | Higgs TTS 3 (2026-06-04) | ~4B | Boson non-commercial + "Creator Use Grant" | In the "WER/CER under 5" tier | Clone; inline emotion and style tags | Vendor numbers are on H100 | Promising, unverified on a 3090 |
 | OmniVoice (2026-03-30) | n/a | Weights CC-BY-NC, code Apache-2.0 | One of 600+ languages | Clone; attribute voice design (trained on zh/en only) | RTF as low as 0.025 (vendor) | Untested for Russian |
 | XTTS-v2 (2023-12) | ~0.5B | CPML (non-commercial); vendor is defunct | One of 17 languages | Clone | Leaderboard xRT 0.35 | Legacy |
-| Silero v5_5_ru (v5: 2025-10-31; v5_5 in 2026) | ~140 MB | CC BY-NC-SA 4.0 | Russian-native, automatic stress, homographs, ё | 5 fixed speakers, SSML | 300–350× real time on an RTX 3090 | Fallback, background NPCs |
+| Silero v5_5_ru (v5: 2025-10-31; v5_5 in 2026) | ~140 MB | CC BY-NC-SA 4.0 | Russian-native, automatic stress, homographs, her | 5 fixed speakers, SSML | 300–350× real time on an RTX 3090 | Fallback, background NPCs |
 | Piper (ru_RU: irina, denis, dmitri, ruslan) | small | piper1-gpl GPL-3.0 | Native voices | Fixed voices | CPU xRT 0.045 | Fallback |
 | Vosk-TTS 0.9 (2025-06) | small | Apache-2.0 | Russian-native multi-speaker | Multi-speaker (SIM 0.875) | GPU xRT 0.07 | Niche fallback |
 
@@ -110,7 +110,7 @@ Non-commercial, still fine for a free hobby mod but with attribution and redistr
 
 ---
 
-## Q2. Russian support: native vs fine-tune, quality evidence, stress (ударения)
+## Q2. Russian support: native vs fine-tune, quality evidence, stress (stress)
 
 ### Takeaway
 - **Best measured Russian intelligibility among multilingual models:** Fish S2 Pro, then Qwen3-TTS 1.7B, then VoxCPM2, all ahead of ElevenLabs and MiniMax on one shared test set.
@@ -140,7 +140,7 @@ Non-commercial, still fine for a free hobby mod but with attribution and redistr
   - Silero v3.1 and v4 (old versions): UTMOS 1.76–2.98. **v5 is not evaluated.**
 
 **habr reviews (Russian practitioners):**
-- [S] habr/Raft review "Обзор Open Source моделей для задачи TTS" by D. Muzafarov, tested on an RTX 5070 and Ryzen 7500F. The page date reads 3 Feb; the fetch tool showed 2025, but the article reviews Qwen3-TTS, released 2026-01-22, so it is early 2026. — [habr 991844](https://habr.com/ru/companies/raft/articles/991844/)
+- [S] habr/Raft review "Review of Open Source models for the TTS"problem by D. Muzafarov, tested on an RTX 5070 and Ryzen 7500F. The page date reads 3 Feb; the fetch tool showed 2025, but the article reviews Qwen3-TTS, released 2026-01-22, so it is early 2026. — [habr 991844](https://habr.com/ru/companies/raft/articles/991844/)
   - ESpeech: "excellent", handles stress marks; 4.5/5 naturalness, 4/5 expressiveness.
   - F5-TTS fine-tune (v1_Base_v4_winter): 4.5/5 and 5/5.
   - Qwen3-TTS: CustomVoice has a noticeable accent; VoiceDesign is "decent" but prompts must be in English; Base cloning is "excellent"; 4.5/5 and 5/5.
@@ -149,7 +149,7 @@ Non-commercial, still fine for a free hobby mod but with attribution and redistr
   - XTTS-v2: 3/5.
   - Higgs Audio (v2): 1/5, "strong accent".
 - [S] habr Qwen3-TTS review with Russian examples. — [habr 988670](https://habr.com/ru/articles/988670/)
-  - "ударения иногда расставляются неправильно" (stress is sometimes placed wrongly).
+  - "sometimes the stress is placed incorrectly" (stress is sometimes placed wrongly).
   - Trouble with long texts.
   - VoiceDesign instructions work better in English.
   - Needs an NVIDIA GPU with 8+ GB.
@@ -157,12 +157,12 @@ Non-commercial, still fine for a free hobby mod but with attribution and redistr
 **Per-model stress and accent evidence:**
 - [V] **Misha24-10 F5-TTS_RUSSIAN**: trained on 5,000+ hours (4,000 h custom Russian, Common Voice RU/EN, Sova, LibriHeavy). Stress is controlled by `+` before the stressed vowel (`молок+о`); it recommends **RUAccent** for automatic stress. The `v1_Base_accent_tune` and `v2` checkpoints are trained with full stress markup. — [HF](https://huggingface.co/Misha24-10/F5-TTS_RUSSIAN), [RUAccent](https://github.com/Den4ikAI/ruaccent)
 - [V] **ESpeech**'s reference pipeline installs and calls `ruaccent`. — [HF card](https://huggingface.co/ESpeech/ESpeech-TTS-1_RL-V2)
-- [V] **Silero v5_5_ru**: automatic stress, homograph disambiguation and questions are all supported; v5 also restores ё automatically. — [README](https://github.com/snakers4/silero-models), [habr 961930](https://habr.com/ru/articles/961930/)
-- [S] **VoxCPM2** issue #312 (open, 2026-05): Russian words with wrong stress (баловать, балую, алгебра, сосредоточение). The maintainer says manual stress marks are not supported and Russian training data "may be relatively limited". A commenter says fine-tuning helps and "one of the latest models doing well with stress marks for Russian is Higgs TTS v3". — [VoxCPM #312](https://github.com/OpenBMB/VoxCPM/issues/312)
+- [V] **Silero v5_5_ru**: automatic stress, homograph disambiguation and questions are all supported; v5 also restores her automatically. — [README](https://github.com/snakers4/silero-models), [habr 961930](https://habr.com/ru/articles/961930/)
+- [S] **VoxCPM2** issue #312 (open, 2026-05): Russian words with wrong stress (pamper, pamper, algebra, concentration). The maintainer says manual stress marks are not supported and Russian training data "may be relatively limited". A commenter says fine-tuning helps and "one of the latest models doing well with stress marks for Russian is Higgs TTS v3". — [VoxCPM #312](https://github.com/OpenBMB/VoxCPM/issues/312)
 - [S] **Chatterbox** (V2 era):
   - "Russian TTS quality degrades after multiple generations": an English accent appears and stress becomes wrong. Dec 2025 comment: "Russian audio quality is unacceptable… crazy non-russian pronunciation". — [#360](https://github.com/resemble-ai/chatterbox/issues/360)
   - Numbers are mispronounced. — [#284](https://github.com/resemble-ai/chatterbox/issues/284), [#358](https://github.com/resemble-ai/chatterbox/issues/358)
-  - Й and Ё are cut off. — [#302](https://github.com/resemble-ai/chatterbox/issues/302)
+  - Y and Ye are cut off. — [#302](https://github.com/resemble-ai/chatterbox/issues/302)
   - [V] The `russian-text-stresser` dependency was made optional and then removed in Dec 2025. — [commits](https://github.com/resemble-ai/chatterbox/commits/master)
   - [V] V3 claims reduced hallucination and better accent preservation, but there is **no Russian single-language pack** (packs exist for zh, es-MX, pt-BR, es-ES, pt-PT, hi). — [README](https://github.com/resemble-ai/chatterbox)
 - [S] **Fun-CosyVoice3-0.5B-2512**:
@@ -170,7 +170,7 @@ Non-commercial, still fine for a free hobby mod but with attribution and redistr
   - Russian digits are converted to Chinese. — [#1779](https://github.com/QwenAudio/CosyVoice/issues/1779)
 - [S] **Fish**:
   - S1-mini Russian is "very poor"; "official S1 in web version is normal. S1-Mini local is unusable" (2025). — [#1032](https://github.com/fishaudio/fish-speech/issues/1032)
-  - A community tip for stress is to write accented vowel characters (á, ó, и́…) directly. — [#791](https://github.com/fishaudio/fish-speech/issues/791)
+  - A community tip for stress is to write accented vowel characters (á, ó, and́…) directly. — [#791](https://github.com/fishaudio/fish-speech/issues/791)
 - [V] **Higgs TTS 3** lists Russian in its "WER/CER under 5 — polished, production-quality (85)" tier. — [HF](https://huggingface.co/bosonai/higgs-tts-3-4b)
 - [V] **OmniVoice** lists 600+ languages including Russian. Its voice design "is trained on Chinese and English data only… may produce unstable results" for other languages. — [OmniVoice README](https://github.com/k2-fsa/OmniVoice)
 - [V] Russian is listed for:
@@ -190,8 +190,8 @@ Non-commercial, still fine for a free hobby mod but with attribution and redistr
   - Step-Audio-EditX (Russian is an unchecked TODO). — [README](https://github.com/stepfun-ai/Step-Audio-EditX)
 
 ### Inferences
-- For Gothic-style dialogue (archaic words, names like Ксардас and Миненталь), stress errors are the dominant risk with the multilingual LLM-TTS models. A text pre-pass helps where the model accepts marks: run RUAccent (or a small per-NPC stress dictionary for game terms), then emit `+` marks (F5 fine-tunes) or accented vowel characters (Fish, community tip). VoxCPM2 and Qwen3-TTS document **no** manual stress input, so they need fine-tuning or respelling.
-- WER/CER does not catch wrong stress: a misplaced stress is still transcribed correctly by ASR. So the low Russian WERs above do not settle the ударения question; native listening tests are needed.
+- For Gothic-style dialogue (archaic words, names like Xardas and Minenthal) stress errors are the dominant risk with the multilingual LLM-TTS models. A text pre-pass helps where the model accepts marks: run RUAccent (or a small per-NPC stress dictionary for game terms), then emit `+` marks (F5 fine-tunes) or accented vowel characters (Fish, community tip). VoxCPM2 and Qwen3-TTS document **no** manual stress input, so they need fine-tuning or respelling.
+- WER/CER does not catch wrong stress: a misplaced stress is still transcribed correctly by ASR. So the low Russian WERs above do not settle the stresses question; native listening tests are needed.
 
 ### Gaps
 - No independent Russian stress-accuracy metric exists for any 2026 model.
@@ -372,7 +372,7 @@ Sources: [VibeVoice](https://github.com/microsoft/VibeVoice), [VoxCPM](https://g
   - Qwen3-TTS: fine-tuning Base yields "progressively faster speech with every epoch" (37 comments) ([#179](https://github.com/QwenLM/Qwen3-TTS/issues/179)); Japanese and Korean audio incomplete ([#55](https://github.com/QwenLM/Qwen3-TTS/issues/55)); NaN logits with the flash-attention backend ([#333](https://github.com/QwenLM/Qwen3-TTS/issues/333)); distorted audio "有破音" ([#2](https://github.com/QwenLM/Qwen3-TTS/issues/2)).
   - VoxCPM2: "Voice cutoff at the end of words" (Polish, 52 comments) ([#213](https://github.com/OpenBMB/VoxCPM/issues/213)); full fine-tune OOM even on 4×3090 ([#335](https://github.com/OpenBMB/VoxCPM/issues/335)).
   - Fish S2 Pro: VRAM and speed complaints on 3090 and 4090 ([#1168](https://github.com/fishaudio/fish-speech/issues/1168)).
-  - Chatterbox: Russian drift, numbers, Й/Ё ([#360](https://github.com/resemble-ai/chatterbox/issues/360), [#302](https://github.com/resemble-ai/chatterbox/issues/302)).
+  - Chatterbox: Russian drift, numbers, Y/E ([#360](https://github.com/resemble-ai/chatterbox/issues/360), [#302](https://github.com/resemble-ai/chatterbox/issues/302)).
   - CosyVoice3: Chinese output for Russian input ([#1790](https://github.com/QwenAudio/CosyVoice/issues/1790)).
 - [V] VibeVoice's TTS model page reads "VibeVoice-TTS-1.5B … Disabled" after Microsoft "discovered instances where the tool was used in ways inconsistent with the stated intent" (2025-09-05). — [VibeVoice README](https://github.com/microsoft/VibeVoice)
 - [V] Chatterbox V3 is "optimized to reduce unwanted continuation, repetition, and off-prompt speech". — [README](https://github.com/resemble-ai/chatterbox)

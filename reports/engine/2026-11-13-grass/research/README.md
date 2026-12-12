@@ -1,19 +1,19 @@
-# Сырые заметки исследования травы
+# Raw notes of grass research
 
-Рабочие заметки веток от 2026-11-13, на английском, как их оставили исполнители. Итог — в [заметке](../README.md). Что ветка не подтвердила по первоисточнику, помечено в тексте (`[unverified]`, `second-hand`).
+Working notes of the branches from 2026-11-13, in English as left by the performers. The bottom line is [note](../README.md). What the branch did not confirm from the original source, marked in the text (`[unverified]`, `second-hand`).
 
-| Файл | О чём |
+| File | Topic |
 |---|---|
-| [grass_shading_lighting.md](grass_shading_lighting.md) | нормали, затенение, цвет, просвет, тени, мерцание, ветер, плоские слои |
-| [grass_geometry_density.md](grass_geometry_density.md) | травинки, карточки и пучки; плотность, дальность, уровни детализации |
-| [grass_reference_assets.md](grass_reference_assets.md) | настоящая трава в числах, лицензии, готовые модели и текстуры |
+| [grass_shading_lighting.md](grass_shading_lighting.md) | normal, shading, color, lumen, shadows, flickering, wind, flat layers |
+| [grass_geometry_density.md](grass_geometry_density.md) | grass-bundles; density, range, levels of detail |
+| [grass_reference_assets.md](grass_reference_assets.md) | real grass in numbers, licenses, ready-made models and textures |
 
-**Поправка к третьей заметке.** Моделей травы у Poly Haven три, а не одна (каталог `api.polyhaven.com/assets?t=models`, 2026-11-13):
+**Amendment to the third note.**  Poly Haven has three models of grass, not (one catalogue `api.polyhaven.com/assets?t=models`, 2026-11-13):
 
-| Модель | Треугольников | Текстуры |
+| Model | Triangles | Textures |
 |---|---|---|
-| `grass_medium_01` | 1 606 633, есть уровни детализации | 8192 |
+| `grass_medium_01` | 1 606 633, there are levels of detail | 8192 |
 | `grass_medium_02` | 1 043 926 | 4096 |
 | `grass_bermuda_01` | 223 596 | 8192 |
 
-Текстуры земли с травой там же: `grass_ground` (16K, 2,5 м), `leafy_grass`, `sparse_grass`, `withered_grass` (8K, 2 м), `grass_path_2`, `grass_path_3` (8K, 1 м).
+Textures of the earth with grass in the same place `grass_ground` (16K, 2,5 m) `leafy_grass`, `sparse_grass`, `withered_grass` (8K, 2 m) `grass_path_2`, `grass_path_3` (8K, 1 m).

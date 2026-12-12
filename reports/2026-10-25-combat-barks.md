@@ -1,113 +1,113 @@
-# Реплики в бою: кэш Gemma и приёмка 25 октября 2026
+# Combat Lines: Gemma cache and 25 acceptance in October 2026
 
-Срок готовой фразы остаётся **1,2 с от `combat_hit`**, включая открытие персоны и ожидание прогрева. Отсутствие модели, опоздание и отбрасывание ответа оставляют тишину.
+The term of the finished phrase remains **1,2 with from `combat_hit`**, including opening the persona and waiting for warming up. Lack of model, lateness and discarding of response leave silence.
 
-## Где уходило время
+## Where time passed
 
-Замер выполнен для того же Лобарта (`BAU_950_LOBART`) и той же `gemma-4-12b`, что использовались в двух неудачных живых прогонах. Адрес получен через `quick_url` из пользовательских настроек; адреса и ключи в отчёт не включены. Сервис и его настройки не менялись. llama.cpp сообщает сборку `b1-d812350`; у процесса три слота по 16384 токена, `--reasoning-budget 0` и `enable_thinking=false`.
+The measurement was made for the same Lobart (`BAU_950_LOBART`) and the same `gemma-4-12b` used in two unsuccessful live runs. Address received via `quick_url` from user settings; addresses and keys are not included in the report. The service and its settings have not changed. llama.cpp assemble `b1-d812350`; the process has three slots on the 16384 token, `--reasoning-budget 0` and `enable_thinking=false`.
 
-Для обоих типов запроса взяты одинаковые инструкции персоны (5629 символов, SHA-256 `3fa5574be14dc8aaea872ac998ceee381dd4e62d8cb2a7b9dc87f2571997744c`) и одна краткая сводка из снимка предыдущего живого прогона (411 символов). Совпадение инструкций с сохранённой трассой проверено. История в генерацию не передавалась. Боевая подсказка — дословная из задания, повод `hurt`, ударивший — герой. Для SVM использован `$NEVERHITMEAGAIN` и настоящий текст голоса Лобарта из `OU.BIN`: «Даже не пытайся поднимать оружие против меня!».
+For both types of query, the same person instructions (5629 characters, SHA-256 `3fa5574be14dc8aaea872ac998ceee381dd4e62d8cb2a7b9dc87f2571997744c`) and one brief summary from the previous live run (411 characters are taken). Match of instructions with the saved track checked. History to generation has not been passed on. Combat prompt - literal from the mission, the reason `hurt`, hit - hero.  SVM uses `$NEVERHITMEAGAIN` and the real text of Lobart's `OU.BIN`"voice: Don't even try to raise your weapon against me!".
 
-Запросы отправлены последовательно в `/v1/chat/completions`, температура 0,7, максимум 120 токенов. Диагностический поток дочитывался до конца ради финальных `timings` и `usage`; готовность первой фразы измерялась отдельно теми же `_FIRST_SENTENCE` / `paragraph_end`, что в игре. Первый токен — первый непустой `delta.content`, включая тег настроения. В игре поток по-прежнему обрывается после первой фразы.
+Requests sent sequentially to `/v1/chat/completions`, 0,7 temperature, 120 token maximum. The diagnostic flow was read to the end for the final `timings` and `usage`; the readiness of the first phrase was measured separately by the same `_FIRST_SENTENCE` / `paragraph_end` as in the game. First token – the first non-empty `delta.content`, including the mood tag. In the game, the flow still stops after the first phrase.
 
-Холодный запрос использует `cache_prompt=false`; «персона» — предварительный запрос инструкций с `max_tokens=1`; «весь запрос» — контроль с предварительным запросом той же сводки и подсказки. Диагностические запросы закреплены за одним слотом. Сброс сервиса и очистка чужих слотов не выполнялись.
+The cold request uses the `cache_prompt=false`; "persona" - preliminary request for instructions from `max_tokens=1`; "entire request" - control with a preliminary request for the same summary and tips. Diagnostic queries are assigned to one slot. Reset service and cleaning of other people's slots were not performed.
 
-| Запрос | Подготовка | Всего токенов промпта | `cache_n` | `prompt_n` | `prompt_ms` | Первый токен, мс | Готовая фраза, мс |
+| Request | Preparation | Total tokens of the prompt | `cache_n` | `prompt_n` | `prompt_ms` | First token, ms | Ready phrase, MS |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Боевой | холодный | 2005 | 0 | 2005 | 717,9 | 1531,9 | 1656,0 |
-| Боевой | персона | 2005 | 1756 | 249 | 314,6 | 329,0 | 492,7 |
-| Боевой | весь запрос | 2005 | 2004 | 1 | 145,5 | 162,3 | 298,3 |
-| SVM | холодный | 2034 | 0 | 2034 | 777,8 | 839,0 | 1151,8 |
-| SVM | персона | 2034 | 1756 | 278 | 375,4 | 390,8 | 856,0 |
-| SVM | весь запрос | 2034 | 2033 | 1 | 162,6 | 177,6 | 466,2 |
+| Combat | cold | 2005 | 0 | 2005 | 717,9 | 1531,9 | 1656,0 |
+| Combat | persona | 2005 | 1756 | 249 | 314,6 | 329,0 | 492,7 |
+| Combat | request | 2005 | 2004 | 1 | 145,5 | 162,3 | 298,3 |
+| SVM | cold | 2034 | 0 | 2034 | 777,8 | 839,0 | 1151,8 |
+| SVM | persona | 2034 | 1756 | 278 | 375,4 | 390,8 | 856,0 |
+| SVM | request | 2034 | 2033 | 1 | 162,6 | 177,6 | 466,2 |
 
-`usage.prompt_tokens = cache_n + prompt_n`: `prompt_n` — заново обработанные токены, а не весь промпт. Дополнительные 6 токенов в запросе прогрева — окончание хода и начало генерации; пригодный общий префикс — 1756 токенов. **Префикс боевого запроса уже совпадает с SVM и штатным прогревом.** Боевой запрос даже короче SVM на 29 токенов; менять порядок сообщений, инструкции или сводку ради кэша не требовалось.
+`usage.prompt_tokens = cache_n + prompt_n`: `prompt_n` — re-processed tokens, not the entire prompt. Additional 6 tokens in the warm-up request – end of the turn and start of generation; A suitable common prefix – 1756 tokens. **The prefix of the combat request already coincides with SVM and regular warming up.** Combat Request Even Shorter than SVM on 29 Tokens; change the order of messages, instructions or summary for the sake of cache is not required.
 
-У холодного боевого запроса `prompt_ms + predicted_ms = 717,9 + 186,3 = 904,2 мс`, а наблюдаемая первая фраза — 1656,0 мс. Это не одна только генерация: остаётся около 752 мс вне этих счётчиков. Журнал того же запроса показывает около 1480 мс от `launch_slot` до завершения при 904,2 мс учтённого вычисления; значительная часть добавочного времени находится на стороне сервера вне `prompt/eval`-таймеров. Конкретную внутреннюю операцию журнал не разделяет; приписывать весь остаток сети или вычислению токенов нельзя. После прогрева разница между wall-временем всей короткой фразы и суммой счётчиков — около 15 мс.
+The cold combat `prompt_ms + predicted_ms = 717,9 + 186,3 = 904,2 мс` query, and the observed first phrase is 1656,0 ms. It's not just generation: it's about 752 ms outside of these meters. The log of the same query shows about 1480 ms from `launch_slot` to completion at 904,2 ms of the accounted calculation; A significant portion of the extra time is on the server side outside of `prompt/eval` timers. The journal does not share a specific internal operation; attribute the entire network or token calculation cannot be. After warming up, the difference between the wall time of the entire short phrase and the sum of the counters is about 15 ms.
 
-Прогрев холодной персоны отдельно занял 673,9 мс wall / 659,7 мс `prompt_ms` на 1762 токенах. Вместе с debounce прогрева и последующей фразой первая реакция может пересечь 1,2 с. Поэтому начальный удар нужен для подготовки следующего, а срок первой попытки не продлевается.
+Warming up the cold persona separately took 673,9 ms wall / 659,7 ms `prompt_ms` on 1762 tokens. Together with debounce warming up and the subsequent phrase, the first reaction can cross 1,2 s the following. Therefore, the initial strike is necessary to prepare the next, and the period of the first attempt is not extended.
 
-Исторические 0,44 с для SVM относятся к другому замеру, не к холодному запросу Лобарта. Здесь контроль SVM с прогретым полным запросом дал 466,2 мс. Прогрев только персоны оставляет ещё сводку и подсказку для обработки.
+The historical 0,44 s for SVM refer to a different measurement than Lobart's cold query. Here, SVM control with a heated full request gave 466,2 ms. Warming up only the person leaves more summary and hint for processing.
 
-## Что изменено и повторный замер
+## What is changed and remeasuring
 
-Первый `combat_hit` нового боя открывает разговоры живых людей-участников без разговорного хода и запускает существующий `_start_prewarm` для ударенного и ударившего. Уже ожидающие прогревы сохраняются: появление второго бойца не отменяет запрос первого. Боевой запрос ждёт свой прогрев через `shield` внутри прежнего срока 1,2 с; его таймаут не обрывает подготовку последующего удара. В трассу добавлено `first_token_ms`.
+The first `combat_hit` of the new fight opens conversations of live human participants without a spoken move and launches the existing `_start_prewarm` for the punched and hit. The waiting warm-ups are preserved: the appearance of the second fighter does not cancel the request of the first fighter. The battle request is waiting for its warming up through `shield` within the previous 1,2 term; his timeout does not interrupt the preparation of the subsequent strike. Added to the track `first_token_ms`.
 
-Повторная проверка тем же штатным `make_quick(...).prewarm(instructions=..., messages=[])` и теми же промптами:
+Re-check by the same `make_quick(...).prewarm(instructions=..., messages=[])` and the same prompts:
 
-| Запрос | Проба | Всего / кэш / новые токены | `prompt_ms` | Первый токен, мс | Готовая фраза, мс |
+| Request | Testing | Total / cache / new tokens | `prompt_ms` | First token, ms | Ready phrase, MS |
 |---|---:|---:|---:|---:|---:|
-| Боевой | 1 | 2005 / 1756 / 249 | 333,4 | 350,4 | 509,2 |
-| Боевой | 2 | 2005 / 1756 / 249 | 325,0 | 342,0 | 466,7 |
-| Боевой | 3 | 2005 / 1756 / 249 | 313,4 | 327,2 | 503,3 |
+| Combat | 1 | 2005 / 1756 / 249 | 333,4 | 350,4 | 509,2 |
+| Combat | 2 | 2005 / 1756 / 249 | 325,0 | 342,0 | 466,7 |
+| Combat | 3 | 2005 / 1756 / 249 | 313,4 | 327,2 | 503,3 |
 | SVM | 1 | 2034 / 1756 / 278 | 332,2 | 348,1 | 659,5 |
 | SVM | 2 | 2034 / 1756 / 278 | 347,5 | 363,4 | 695,3 |
 | SVM | 3 | 2034 / 1756 / 278 | 313,2 | 334,1 | 600,5 |
 
-Боевой запрос после подготовки дал 466,7–509,2 мс до фразы, медиана 503,3 мс; все 3 пробы уложились в 1,2 с. Это измерение модели без игры, TTS и конкурентного разговорного хода. Живой результат проверяется отдельно.
+Combat query after preparation gave 466,7–509,2 ms to phrase, median 503,3 ms; all 3 samples were compliant with 1,2. It is a dimension of a model without play, TTS and competitive conversational movement. Live results are checked separately.
 
-`ally_down` при падении `PLAYER` теперь выбирает ближайшего в 15 м живого человека: спутника по приказам/известной отметке `party` либо человека с `att_hero=friendly` из полученных `npc_views`. Расстояние до героя берётся из roster. Два параметризованных случая проверяют выбор более близкого друга и спутника, когда друг за пределами 15 м; герой не говорит.
+`ally_down` when `PLAYER` falls, it now selects the closest living person in 15 m: a companion on orders / known mark `party` or a person with `att_hero=friendly` from the obtained data `npc_views`. The distance to the hero is taken from roster. Two parameterized cases test the choice of a closer friend and companion when each other is outside 15 m; hero speaks.
 
-## Проверки
+## Checks
 
-- `pytest tests/test_combat_barks.py tests/test_dialogue.py tests/test_protocol.py tests/test_cli.py -q`: **281 passed, 27,57 с**. Проверки `test_dialogue.py` не менялись. Первый запуск выявил отмену прогрева первого бойца вторым; исправлено. Следующий дошёл до финальной проверки паузы и выявил неверную подготовку фикстуры: она ставила время речи даже разговору, открытому только для прогрева. Фикстура теперь сдвигает только существующее время речи. Финальный набор зелёный; правило 5 с сохранено.
-- Ruff по изменённым Python-файлам прошёл. C++ в продолжении не менялся; обе Mac-сборки предыдущего этапа завершились с exit 0.
-- Fake-e2e на Mac: **3/3, exit 0**. Открывающий удар начинает бой и запускает прогрев, затем следующий подтверждает `damage=5`, HP `150/160`, `hurt`, `said`, `overlay=true` и реально начатый голос. Фраза «Не лезь!»: первый токен **0,8 мс**, готовая фраза **1,1 мс**, отправка голоса **33,9 мс**. Перед запуском исправлен отсутствовавший заданный каталог логов; тот запуск не запускал игру и не проверял механику.
-- Единственный живой e2e продолжения с Gemma из настроек и `TTS=inworld`: **2/3, exit 1**. Начальный контакт — `busy` через 191,5 мс; участник прогрет перед проверяемым ударом. Следующий `combat_hit` корректен: `damage=5`, HP `150/160`. Но `hurt` снова дал **`late` через 1205,6 мс**, до первого текстового токена. `first_phrase_ms` и `voice_ms` отсутствуют: боевая фраза и её голос не были отправлены. Приёмка живого голоса не пройдена; второго живого прогона не было.
+- `pytest tests/test_combat_barks.py tests/test_dialogue.py tests/test_protocol.py tests/test_cli.py -q`: **281 passed, 27,57 with**.  `test_dialogue.py` checks haven't changed. The first launch revealed the cancellation of the warming up of the first fighter second; corrected. The next one reached the final check of the pause and revealed the wrong preparation of the fixture: it set the time for speech even to a conversation open only for warming up. Fictature now shifts only the existing speech time. Final set is green;  5 rule with retained.
+- Ruff the modified Python files were. C++ continued; both Mac-assemblies of the previous stage have been completed with exit 0.
+- Fake-e2e on Mac: **3/3, exit 0**. The opening strike starts the fight and starts the warming up the following confirms `damage=5`, HP `150/160`, `hurt`, `said`, `overlay=true` and real voice. "Don’t get in!": first **0,8 ms** token, finished **1,1 ms** phrase, sending voice **33,9 ms**. Before launch, the missing predefined log catalog has been corrected; that launch didn't start the game or check the mechanics.
+- The only live e2e sequel with Gemma from the settings and `TTS=inworld`: **2/3, exit 1**. Initial contact – `busy` via 191,5 ms; participant warms up before the test blow. Next `combat_hit` is correct: `damage=5`, HP `150/160`.  `hurt` gave **`late` via 1205,6 ms** back to the first text token. `first_phrase_ms`  `voice_ms` missing: no combat phrase and voice sent. Reception of a live voice failed; there was no second live run.
 
-### Почему отдельный прогретый запрос проходит, а игра снова опоздала
+### Why a single hot request passes, and the game is late again
 
-Журнал того же llama.cpp показывает существенное отличие от последовательного диагностического запроса, закреплённого за слотом:
+The llama.cpp log shows a significant difference from the sequential diagnostic query attached to the slot:
 
-| Наблюдение | Измерение в живом прогоне |
+| Observation | Measurement in live run |
 |---|---|
-| Прогрев персоны Лобарта | слот 0, task 502; 6 новых токенов за 607,58 мс `prompt_ms`; завершён до проверяемого запроса |
-| Проверяемый боевой запрос | task 505 выбирает **слот 1**, а не только что прогретый слот 0; LCP similarity 0,909, `f_keep=0,977` |
-| Перенос/вытеснение кэша | через 349,2 мс после запуска task 505 сервер удаляет старую запись prompt cache размером **988,606 MiB** |
-| Конкурентные запросы | через 693,0 мс после запуска task 505 уже запущены task 506 в слоте 0 и дополнительный прогрев task 507 в слоте 2; затем ещё прогрев task 508 |
-| Отмена task 505 | сервер обрабатывает отмену через 1828,0 мс после `launch_slot`, освобождает слот через 1980,9 мс; локальный дедлайн уже завершился на 1205,6 мс |
-| SVM того же Лобарта рядом по времени | `$WHATAREYOUDOING`, «Эй! Осторожно!» — тоже `late`, **2001,2 мс**, получен лишь обрывок «Ты что творишь, ма» |
+| Warming up Lobart's persona | slot 0, task 502; 6 new tokens for 607,58 ms `prompt_ms`; completed before the verifiable request |
+| Verified combat request | task 505 choose a **slot 1**, not a newly heated slot 0; LCP similarity 0,909, `f_keep=0,977` |
+| Cache transfer/cache displacement | after 349,2 ms, after task 505 is launched, the server deletes the old prompt cache record **988,606 MiB** |
+| Competitive requests |  693,0 ms after task 505 launch already launched task 506 in the 0 slot and additional warming up of task 507 in the slot 2; later task 508 |
+| Cancellation task 505 | server processes cancellation via 1828,0 ms after `launch_slot`, frees the slot via 1980,9 ms; the local deadline has already ended at 1205,6 ms |
+| SVM same Lobart near time | `$WHATAREYOUDOING`, "Hey! Careful!" – also `late`, **2001,2 ms**, received only a fragment of "What are you doing, ma?" |
 
-Промежутки в таблице вычислены по монотонным отметкам журнала процесса; это не вычитание часов Mac и сервера. У отменённого боевого запроса нет финального SSE с `timings/cache_n/prompt_n`: точные значения для него не подменяются оценкой из коэффициента LCP. На освобождении слот сообщает `n_tokens=1937`, но это не аналог `usage.prompt_tokens` завершённого запроса.
+The intervals in the table are calculated from the monotone marks of the process log; this is not a subtraction of Mac clock and server. The cancelled combat request does not have a final SSE with `timings/cache_n/prompt_n`: the exact values for it are not replaced by an estimate from the coefficient LCP. On release, the slot reports `n_tokens=1937`, but it is not an analogue of the `usage.prompt_tokens` completed request.
 
-Проблема не сводится к отсутствующему общему префиксу: его использование подтверждено точными счётчиками в завершённых запросах, прогрев в живом прогоне прошёл, а одновременно опоздала и прежняя SVM. После прогрева остаются автоматический выбор другого слота, операции с большим RAM-кэшем и конкуренция запросов. По этому журналу нельзя отделить точную цену копирования кэша от ожидания совместного вычисления. Три быстрые изолированные пробы не доказывают стабильное укладывание в срок в мире.
+The problem is not reduced to the missing common prefix: its use is confirmed by accurate counters in completed requests, warming up in a live run passed, and at the same time late and the previous one SVM. After warming up, there is an automatic choice of another slot, operations with a large RAM cache and competition of requests. From this journal, you can not separate the exact price of copying the cache from the expectation of joint computing. Three Fast Isolated Samples Don't Prove Stable Time-Time-Making in the World.
 
-Работа остановлена с этими числами. Срок 1,2 с, настройки сервиса, путь SVM и боевые разговорные ходы не изменены. Привязка NPC к слоту, новая политика приоритетов или изменение RAM-кэша не добавлялись: это следующий выбор реализации, выходящий за проверенные здесь прогрев и общий префикс.
+Work is stopped with these numbers.  1,2 s Term, Service Settings, SVM Path and Combat Talk Moves Unchanged.  NPC slot binding, new priority policy or RAM cache change were not added: this is the next implementation choice, going beyond the warm-up and general prefix checked here.
 
-Сценарий освобождает NPC перед каждым ударом, чтобы проверять свободный боевой крик, а не запустить разговорный ход захваченного NPC. Между контактами он останавливает тело на время ожидания прогрева и положенной паузы речи. Вероятностный фильтр в сценарии фиксирован на пропуск; распределение проверяется unit-тестом. В рабочем коде вероятность 0,5 сохранена.
+The script releases NPC before each strike to test the free fighting cry rather than trigger the captured person's spoken move NPC. Between contacts, he stops the body while waiting for warm-up and a pause in speech. Probabilistic filter in the scenario is fixed to the pass; the distribution is checked by the unit test. In the working code, the probability of 0,5 is saved.
 
-Ryzen в продолжении не использовался. Платное распознавание не включалось; Inworld TTS используется только в запрошенном живом прогоне.
+Ryzen continued. Paid recognition was not included; Inworld TTS used only in the requested live run.
 
-## Закреплённые слоты: продолжение 25 октября
+## Fixed slots: the continuation of 25 October
 
-Добавлена карта NPC → `id_slot` на три слота. Слот назначается и при прогреве, и при первом настоящем запросе непрогретого NPC. При заполненной карте вытесняется давний NPC со свободным от настоящих запросов слотом. Настоящие запросы резервируют слот до закрытия потока; запросы одного NPC сериализуются. Прогрев на занятом слоте не запускается, а настоящий запрос отменяет уже идущий прогрев своего слота и не ждёт его. Все виды реплик NPC используют одну карту; тон волков явно отправляется без `id_slot`. При 400 на поле адаптер повторяет запрос без него, запоминает откат и предупреждает один раз. Настройки llama.cpp и сроки не изменены.
+Added card NPC → `id_slot` for three slots. The slot is assigned both during warming up, and at the first present request of unheated NPC. When the card is filled, the long-standing NPC slot is replaced with a free from real requests. Real requests reserve the slot until the stream closes;  NPC queries are serialized. Warming up on a busy slot is not started, and the present request cancels the already ongoing warming up of its slot and does not wait for it. All NPC lines use a single card; the tone of wolves clearly goes without `id_slot`. When 400 is in the field, the adapter repeats the request without it, remembers the rollback and warns once.  llama.cpp settings and deadlines unchanged.
 
-Проверка: `pytest tests/test_dialogue.py tests/test_combat_barks.py tests/test_llm_items.py tests/test_beasts.py tests/test_protocol.py -q` — **272 passed, 27,61 с**, первый запуск набора, exit 0. Ruff по 11 изменённым Python-файлам прошёл. Новые fake-проверки подтверждают LRU и защиту занятого слота, один slot id у всех видов запросов, отмену своего прогрева, запрет нового прогрева во время настоящего запроса, отсутствие закрепления для волков и однократный откат HTTP. Существующие проверки прогрева не менялись; в проверке первого удара подготовка даёт прогревам завершиться, пока другой боевой запрос занимает мир, поскольку настоящий запрос теперь обязан отменять свой прогрев.
+ `pytest tests/test_dialogue.py tests/test_combat_barks.py tests/test_llm_items.py tests/test_beasts.py tests/test_protocol.py -q` — **272 passed, 27,61 with**, the first set run, exit 0. Ruff  11 changed Python files passed. New fake checks confirm LRU and protection of the occupied slot, one slot id for all types of requests, cancelling your warm-up, banning new warm-up during this request, no fixation for wolves and a single rollback HTTP. Existing heating checks have not changed; in the first strike test, the preparation allows the warm-up to be completed while another battle request takes over the world, since the present request is now obliged to cancel its warming up.
 
-### Живой `combat_barks`
+### Alive `combat_barks`
 
-Проверяемый удар после начала боя: **3/3, exit 0**, `PLAYER` нанёс 5 HP, остаток `150/160`. Gemma сказала «А ну, чтоб ты отвалил, паршивец!» с `overlay=true`, начался голос Inworld.
+Tested strike after the start of the fight: **3/3, exit 0**, `PLAYER` struck 5 HP, the remainder `150/160`. Gemma I said, "Fuck you, you bastard!" with `overlay=true`, the voice started Inworld.
 
-| Показатель | Значение |
+| Indicator | Value |
 |---|---:|
-| Закреплённый слот | 0 |
-| Первый текстовый токен от `combat_hit` | 455,9 мс |
-| Готовая фраза | **648,4 мс** |
-| Отправка голоса | **900,7 мс** |
+| Fixed slot | 0 |
+| The first text token from `combat_hit` | 455,9 ms |
+| Ready phrase | **648,4 ms** |
+| Sending of votes | **900,7 ms** |
 | `cache_n` | **1759** |
 | `prompt_n` | **163** |
-| Сумма токенов промпта | 1922 |
+| Amount of the tokens of the prompt | 1922 |
 
-Счётчики получены из промежуточных `timings` реального потока llama.cpp, до закрытия после первой фразы. Журнал сервера подтверждает `selected slot by id (0)`, `prompt_ms=418,72` на 163 новых токенах и `predicted_ms=193,80` на 17 сгенерированных токенах. Больше нет выбора другого слота по сходству префикса для этого запроса.
+Counters are derived from intermediate `timings` real llama.cpp stream, before closing after the first phrase. Server log confirms `selected slot by id (0)`, `prompt_ms=418,72` on 163 new tokens and `predicted_ms=193,80` on 17 generated tokens. No more selecting another slot for the similarity of the prefix for this request.
 
-Разогревающий контакт в этом же прогоне отдельно дал `late` через **1201,2 мс**, первый токен 1083,9 мс, `slot=0`, `cache_n=1782`, `prompt_n=65`; речи вместо него не было. Проверяемый контакт начинается после готовности слота и обычной паузы речи. Общий срок 1,2 с действует и на разогревающую попытку.
+A warming contact in the same run separately gave `late` via **1201,2 ms**, the first 1083,9 ms, `slot=0`, `cache_n=1782`, `prompt_n=65`; there was no speech in his place. Checked contact begins after the slot is ready and the usual pause of speech. The total 1,2 period is also valid for the warming attempt.
 
-До этой приёмки один запуск был ошибочно прерван внешним наблюдателем на разогревающем контакте (`late` 1217,1 мс), до проверяемого контакта. Исправлена граница наблюдения; в готовность сценария добавлена проверка, что слот свободен от предыдущего настоящего запроса. Это два запуска игры, из которых один дошёл до проверки механики после подготовки. Числа начального прерванного запуска не выдаются за результат проверяемого удара.
+Prior to this acceptance, one launch was mistakenly interrupted by an external observer on the warming contact (`late` 1217,1 ms), before the contact being checked. Corrected observation boundary; in the readiness of the script added verification that the slot is free from the previous present request. These are two launches of the game, one of which went to check the mechanics after preparation. Numbers of initial interrupted launch shall not be issued as the result of the test impact.
 
-### Живой `svm_lines` и остановка
+### Live `svm_lines` and stoppage
 
-Выполнен один запуск с теми же настройками Gemma и `TTS=inworld`. Первая проверяемая реплика Ксардаса `$NOTNOW`, «Оставь меня в покое!», дала **`late` через 2001,6 мс**. Текст до отмены не пришёл; `first_phrase_ms` и `voice_ms` отсутствуют, реплика и голос не отправлены. Прогон остановлен на первой такой записи внешним наблюдателем (выход скрипта 143 после штатного cleanup); остальные SVM-пробы не запускались.
+One launch with the same Gemma settings and `TTS=inworld`. Xardas `$NOTNOW`'s first verifiable line, "Leave me alone!" **`late` via 2001,6 ms**. Text before cancellation did not come; `first_phrase_ms`  `voice_ms` is missing, no voice or line sent. Run stopped at the first such recording by an external observer (the output of the 143 script after the regular recording cleanup); the rest of the SVM tests were not started.
 
-Закрепление соблюдено и здесь: журнал task 649 показывает `selected slot by id (0)`. Сразу после выбора слота llama.cpp вытеснил запись RAM-кэша **1310,855 MiB**; между выбором слота и `launch_slot` прошло **772,8 мс** по монотонным отметкам процесса. После отмены слот сообщает `n_tokens=2234`; финальных `timings/cache_n/prompt_n` и текстового токена нет, поэтому это число не подменяет счётчики завершённого запроса.
+The seal is observed here: task 649 magazine shows `selected slot by id (0)`. Immediately after selecting the slot, llama.cpp replaced the RAM cache record **1310,855 MiB**; between the choice of slot and `launch_slot` passed **772,8 ms** monotone-marked. After cancellation, the slot will report `n_tokens=2234`; there are no final `timings/cache_n/prompt_n` and text tokens, so this number does not replace the counters of the completed request.
 
-Боевая проверка после подготовки теперь проходит срок 1,2 с с закреплённым слотом. Приёмка SVM остаётся незавершённой: даже при правильном `id_slot` первый запрос на другом NPC столкнулся с затратной сменой содержимого слота/RAM-кэша и не уложился в прежние 2 с. Работа остановлена на этом `late`, как потребовал пользователь. Новых прогонов, настройки сервиса, изменения сроков и обращений к Ryzen после него не было.
+Combat check after preparation now passes 1,2 term with fixed slot. Acceptance SVM it is not complete, even when it is right `id_slot` first-question NPC it has been a costly change of contents/RAM- cache and didn't fit in the old days 2 s. Work stopped on this `late` as requested by the user. New runs, service settings, changes in terms and appeals to Ryzen after it was not.

@@ -1,103 +1,103 @@
-# Кластерный рендер деревьев. Этап 1
+# Cluster tree rendering. Stage 1
 
-26 ноября 2026 г. [Дизайн](tree-nanite-design.md) · [План программы](../../../docs/trees-nanite-plan.md).
+26 november 2026. [Design](tree-nanite-design.md) · [Programme plan](../../../docs/trees-nanite-plan.md).
 
-## Ассет и срез
+## Asset and slice
 
-Источник — исправленная ель А, зерно 7, `forest-1024/meshes/trees_fir/OWN_TREE_FIR_A_4.glb` из принятого набора `crown-fix`. В L0 45 167 ориентированных треугольников, из них 6 422 коры и 38 745 хвои. Пилот покрывает пиксель геометрией этих треугольников и отключает альфа-тест карточек. Карты материала стенда синтетические, с цепочкой мипов. Они проверяют восстановление и фильтрацию на одном материале в обоих путях. Приёмка геометрических игл по виду и скелета ветра относится к этапу 2.
+Source - corrected spruce A, grain 7, `forest-1024/meshes/trees_fir/OWN_TREE_FIR_A_4.glb` from the accepted set `crown-fix`.  L0 45 167 oriented triangles these include 6 422 bark and 38 745 needles. Pilot covers the pixel with the geometry of these triangles and disables the alpha test cards. Maps of the material test bench synthetic, with a chain of mips. They check the recovery and filtration on one material in both pathways. Acceptance of geometric needles in appearance and the skeleton of the wind refers to the stage 2.
 
-`content-convert cook-tree-nanite <glb> <materials.json> <out>` формирует `TNDG` версии 1 с SHA-256 обоих входов. Статистика сравнивает два офлайн-профиля Д6 на тех же вершинах, UV и атрибутах ветра. Экспорт проверяет ориентированную геометрию L0, монотонность ошибки, общую сферу обеих сторон перехода и неизменность закреплённых границ, швов и атрибутов ветра. Коробка каждого физического мешлета включает запас от действующей формулы ветра на карточках. Срез выбирается при τ = 1 внутренний пиксель. Растеризатор пилота использует неподвижный срез, для проверки motion заданы разные трансформы кадра.
+`content-convert cook-tree-nanite <glb> <materials.json> <out>`  `TNDG` forms 1 s SHA-256 of both inputs. Statistics compare two offline profiles D6 on the same peaks UV and wind-like. Exports check the oriented geometry of L0, the monotony of the error, the common scope of both sides of the transition and the immutability of fixed boundaries, seams and attributes of the wind. The box of each physical meslet includes a margin from the current wind formula on the cards. The cut is selected at τ = 1 internal pixel. The pilot rasterizer uses a stationary slice, different frame transforms are set to check motion.
 
-| Показатель | Логические 64/64 | Логические ≤128 треугольников |
+| Indicator | Logical 64/64 | Logical ≤128 triangles |
 |---|---:|---:|
-| Кластеры L0 | 896 | 360 |
-| Физические мешлеты L0 | 896 | 1 021 |
-| Локальные ссылки L0 | 54 668 | 55 200 |
-| Дубликаты вершин на 53 061 уникальную | 1 607 | 2 139 |
-| Вершины физического мешлета L0, min/P50/P95/max | 19/64/64/64 | 3/62/64/64 |
-| Треугольники физического мешлета L0, min/P50/P95/max | 21/51/64/64 | 1/50/64/64 |
-| Проверенные переходы | 32 | 6 |
-| Терминальные группы | 44 | 20 |
-| Максимальное расширение свободного края, см | 7,45 | 6,41 |
-| Треугольники после frustum при 3 м | 18 921 | 19 415 |
-| Треугольники среза при 300 м | 44 615 | 45 167 |
-| Треугольники среза при 1 км | 33 791 | 40 025 |
+| Clusters L0 | 896 | 360 |
+| Physical mesmerizing L0 | 896 | 1 021 |
+| Local references L0 | 54 668 | 55 200 |
+| The Duplicate Tops on 53 061 are Unique | 1 607 | 2 139 |
+| The tops of the physical meslete L0, min/P50/P95/max | 19/64/64/64 | 3/62/64/64 |
+| The Triangles of the Physical Messlete L0, min/P50/P95/max | 21/51/64/64 | 1/50/64/64 |
+| Checked crossings | 32 | 6 |
+| Terminal groups | 44 | 20 |
+| Maximum extension of the free edge, see | 7,45 | 6,41 |
+| Triangles after frustum at 3 m | 18 921 | 19 415 |
+| Cut-off triangles at 300 m | 44 615 | 45 167 |
+| Cut-off triangles at 1 km | 33 791 | 40 025 |
 
-В обоих вариантах физический предел — 64 вершины, 64 треугольника. У крупного профиля L0 медиана 128 треугольников на логический кластер, три физических мешлета на кластер и 50 треугольников на мешлет. У 64/64 медиана 51 треугольник на мешлет. 64/64 уменьшает подачу мешлетов и повторы вершин на этом ассете; полезный срез появляется раньше. Оба профиля между 30 и 100 м сохраняют весь L0. Этот диапазон важен для прогноза внутри леса.
+In both embodiments, the physical limit is 64 of the vertex, 64 of the triangle. The large L0 profile has a median of 128 triangles per logical cluster, three physical barlets per cluster, and a 50 triangle per medlet.  64/64 median 51 triangle per medley. 64/64 reduces the supply of smullets and repetitions of peaks on this asset; useful cut appears earlier. Both profiles between 30 and 100 m retain all of the L0. This range is important for forecasting within the forest.
 
-Два независимых экспорта дали одинаковые `TNDG` и TSV. Размер профиля 128 — 2 691 424 байта, SHA-256 `36ba13c6a48e2a3a100812daa6df8e3905b8d9fd5a9cf69c140da7f2d48b8791`. У 1 021 мешлета L0 медиана диагонали коробки составляет 185,45 см в покое и 376,84 см с запасом ветра. P95 увеличивается с 370,87 до 603,39 см.
+The two independent exports yielded the same `TNDG` and TSV.  128 — 2 691 424 byte, SHA-256 `36ba13c6a48e2a3a100812daa6df8e3905b8d9fd5a9cf69c140da7f2d48b8791`. The 1 021 slug L0 median diagonal box is 185,45 cm at rest and 376,84 cm with wind reserve. P95 increases in 370,87 to 603,39 cm.
 
-## Vulkan и сверка
+## Vulkan and reconciliation
 
-Отдельный Vulkan-стенд на 1280×720 пишет `R32G32_UINT` и `D32_SFLOAT` меш-шейдером. Второй графический проход загружает четыре вложения с форматами штатного G-буфера — RGBA8, R32U, RGBA8, RG16F — и оставляет фон с заранее записанными значениями. Прямой растр использует те же сетку, отсев, порядок и строгий `Less`. Перспективные веса вычисляются из однородных координат. Производные берутся по центрам квадрата 2×2 на том же треугольнике, отдельно от записи владельца соседнего пикселя. Штатная игра этот стенд не вызывает.
+A separate Vulkan test bench on 1280×720 writes `R32G32_UINT` and `D32_SFLOAT` a mishasheder. The second graphics pass loads four attachments with the formats of the standard G buffer – RGBA8, R32U, RGBA8, RG16F – and leaves a background with pre-recorded values. Direct raster uses the same grid, screening, order and strict `Less`. Prospective weights are calculated from homogeneous coordinates. Derivatives are taken at the centers of the 2×2 square on the same triangle, separately from the owner's record of the adjacent pixel. The state game does not call this test bench.
 
-Первое проверочное плечо на RTX 3080, драйвер NVIDIA 615.71.09, прошло девять пар. На 794 683 пикселях деревьев и диагностической геометрии совпали владельцы, биты D32 и флаги. Потерянных, добавленных и заменённых победителей — 0. Фон во всех парах сохранён. Цвет во всех сценах уложился в 1 уровень RGBA8, максимум motion — 0,011205 внутреннего пикселя.
+The first test shoulder on RTX 3080, the NVIDIA 615.71.09 driver, passed nine pairs. On 794 683, tree pixels and diagnostic geometry matched owners, D32 bits and flags. Lost, added and replaced winners — 0. Background in all pairs saved. The color in all scenes fits into 1 level RGBA8, maximum motion — 0,011205 of the internal pixel.
 
-| Сцена | Выигравшие пиксели | Макс. ORM, уровни | Макс. нормаль, ° | Макс. motion, px |
+| Scene | The pixels that won | Max Max. ORM, level | Max. It's okay, ° | Max Max. motion, px |
 |---|---:|---:|---:|---:|
-| Ель А | 6 007 | 3 | 6,59266 | 0,000076 |
-| Равная глубина, один список | 86 642 | 1 | 0,03277 | 0,001373 |
-| Равная глубина, две фазы | 86 642 | 1 | 0,03277 | 0,001373 |
-| Равная глубина, обратный порядок фаз | 86 642 | 1 | 0,03308 | 0,001373 |
-| Клиппинг ближней плоскостью | 205 548 | 1 | 0,03831 | 0,009766 |
-| Клиппинг с вершиной за камерой | 141 599 | 1 | 0,03535 | 0,011205 |
-| Двусторонние грани | 62 156 | 1 | 0,03480 | 0 |
-| Шов UV | 119 446 | 1 | 0,04554 | 0,002441 |
-| Субпиксельный треугольник | 1 | 0 | 0,02554 | 0 |
+| Eel A | 6 007 | 3 | 6,59266 | 0,000076 |
+| Equal depth, one list | 86 642 | 1 | 0,03277 | 0,001373 |
+| Equal depth, two phases | 86 642 | 1 | 0,03277 | 0,001373 |
+| Equal depth, reverse phase order | 86 642 | 1 | 0,03308 | 0,001373 |
+| Near-plane clipping | 205 548 | 1 | 0,03831 | 0,009766 |
+| Clipping with top behind camera | 141 599 | 1 | 0,03535 | 0,011205 |
+| Bilateral boundaries | 62 156 | 1 | 0,03480 | 0 |
+| Seam UV | 119 446 | 1 | 0,04554 | 0,002441 |
+| Subpixel triangle | 1 | 0 | 0,02554 | 0 |
 
-У ели 2 пикселя превысили 1° по нормали, 1 пиксель превысил 1 уровень ORM. Все превышения лежат внутри маски 948 субпиксельных попаданий. На всех 6 007 выигравших пикселях ели совпали ID и глубина. В равноглубинном тесте при перестановке фаз менялся победитель всех 86 642 пикселей, и прямой растр с VB совпадали внутри каждого порядка. Источник первого превышения зафиксирован в `verify.jsonl`, координата (638, 420).
+The 2 pixels exceeded 1° in normal, the 1 pixel exceeded the 1 level ORM. All excesses lie inside the 948 subpixel hit mask. On all 6 007 winning pixels, the spruce matched ID and depth. In the equid-deep test, the winner of all 86 642 pixels changed when the phases were reshuffled, and the direct raster with VB matched within each order. The source of the first exceedance is recorded in `verify.jsonl`, coordinate (638, 420).
 
-Офлайн для (638, 420) восстановлен треугольник 8 записи подачи 643 с площадью 0,09525 px². Округление экранных координат вершин с шагом 1/256 px изменило веса с (0,60139 / 0,33515 / 0,06347) до (0,56235 / 0,39151 / 0,04614). Пересчёт предсказывает расхождение 6,58° и ORM alpha 179 → 176, рядом с измеренными 6,59° и 3 уровнями. Переход от FP32 к FP64 в исходной формуле меняет веса примерно на 2×10⁻⁵. Исправление использует субпиксельную сетку драйвера для треугольников целиком внутри объёма видимости. Для клиппинга используется исходная однородная формула. Контроль новой арифметики против офлайн-эталона с округлением на всех 6 007 выигравших пикселях дал 0,086° по нормали и до одного уровня diffuse и ORM. [Перспективная интерполяция в спецификации Vulkan](https://docs.vulkan.org/spec/latest/chapters/primsrast.html).
+Offline for (638, 420) the triangle has been restored 8 filing 643 squarely 0,09525 px². Rounding the screen coordinates of the vertices with a step 1/256 px changed the weights from (0,60139 / 0,33515 / 0,06347) to (0,56235 / 0,39151 / 0,04614). The recalculation predicts the discrepancy between 6,58° and ORM alpha 179 → 176, near the measured 6,59° and 3 levels. The transition from FP32 to FP64 in the original formula changes weights by approximately one 2×10⁻⁵. The fix uses a subpixel driver grid for triangles entirely within the scope of visibility. For clipping, the original homogeneous formula is used. Control of the new arithmetic against the offline benchmark with rounding on all 6 007 winning pixels gave 0,086° normal and up to one level of diffuse and ORM. [Prospective interpolation in the specification Vulkan](https://docs.vulkan.org/spec/latest/chapters/primsrast.html).
 
-Повторная сверка `359dbca2ef07` заняла 19,54 с. Драйвер подтвердил 8 бит субпиксельной точности. Все девять пар прошли исходные допуски, включая края. По 794 683 выигравшим пикселям потерь, замен, добавлений и расхождений битов глубины или флагов — 0. Максимумы по всем сценам составили 1 уровень diffuse и ORM, 0,82012° по нормали и 0,011205 px по motion. На ели motion отличается не более чем на 0,000077 px. Пик основного локального heap снова составил 64,06 МиБ.
+ `359dbca2ef07` reconciliation takes 19,54 s Driver confirms 8 bit of subpixel accuracy. All nine pairs passed the initial tolerances, including edges.  794 683 wins pixels of loss, substitution, addition and divergence of bits depth or flags — 0. The maximums for all scenes were 1 level diffuse and ORM, 0,82012° by normal and 0,011205 px by normal motion. The motion is no more than a 0,000077 px. Peak of the main local heap again amounted to 64,06 MiB.
 
-На драйвере предел памяти выхода меш-шейдера — 32 КиБ, гранулярность вершин и примитивов — по 32, предпочтительный workgroup — 32 вызова, максимум — 128. Предел выходных вершин и примитивов — по 256. Работали счётчики вызовов меш- и фрагментного шейдеров. На основном локальном heap Vulkan сообщил пик 64,06 МиБ при бюджете 8,86 ГиБ. Прирост к началу процесса — 63,88 МиБ, из них 63,55 МиБ явных выделений пилота с проверочными вложениями. Пик другого локального heap не изменился. Это память отдельного стенда, дельта относительно штатной игры требует совмещённого прогона.
+On the driver, the limit of the mesh shader output memory is 32 KIB, the granularity of vertices and primitives is according to 32, the preferred workgroup — 32 call, the maximum — 128. The limit of the peaks and primitives - 256. There were counters of calls of mesh- and fragmentary shaders. On the main local heap Vulkan reported peak 64,06 MBI with a budget 8,86 GiB. The increase to the beginning of the process is 63,88 MB, of which 63,55 MB is explicit pilot allocation with verification attachments. Peak of other local heap has not changed. This is the memory of a separate test bench, the delta relative to the regular game requires a combined run.
 
-## Цена и модель
+## Price and model
 
-Первое проверочное плечо заняло 20,54 с. Лаунчер завершил первую заявку на расхождениях материала. Её архив `2222eaf41c39` сохранён в `/mnt/shared/gothic-ai/tree-nanite-step1/run-20261125T220852Z/`. Ведущая согласовала вторую заявку с потолком 7 мин. В ней после успешной сверки прошли четыре ценовых плеча A/B/B/A. Их длительности — 62,80 / 63,45 / 63,41 / 62,71 с. Вторая заявка заняла 273,57 с с архивацией. Обе заявки вместе заняли 294,68 с и шесть плеч. Ценовой архив `359dbca2ef07` — `/mnt/shared/gothic-ai/tree-nanite-step1/run-snap-20261125T222828Z/`. Он содержит отдельные `verify.jsonl` и `01-A.jsonl`–`04-A.jsonl`, `gpu.csv`, `summary.json`, DAG, офлайн-сводку и хеши сборки.
+The first test shoulder was taken by 20,54 s. Launcher completes first application on material discrepancies. Her `2222eaf41c39` archive is preserved in the `/mnt/shared/gothic-ai/tree-nanite-step1/run-20261125T220852Z/`. The presenter agreed the second application with the ceiling 7 min. After a successful reconciliation, four price shoulders passed in it A/B/B/A. Their durations are 62,80 / 63,45 / 63,41 / 62,71 s. The second application was 273,57 with archiving. Both applications together took 294,68 with and six shoulders. Price archive `359dbca2ef07` — `/mnt/shared/gothic-ai/tree-nanite-step1/run-snap-20261125T222828Z/`. It contains separate `verify.jsonl` and `01-A.jsonl`–`04-A.jsonl`, `gpu.csv`, `summary.json`, DAG, offline summary and build hashes.
 
-В каждом ценовом плече 50 с прогрева и четыре окна по 2,50 с. Сводка исключает первые 250 мс окна. A рисует напрямую, B выполняет очистку VB, растр и resolve. Проверочная пара, чтение счётчиков и укороченные варианты resolve вынесены из ценовых строк. В таблице пары времени — P50 / P95 в мс.
+In each price leverage 50 with warming up and four windows on 2,50 s. Summary eliminates first 250 ms window. A draws directly, B performs VB cleaning, raster and resolve. Checking pair, reading counters and shortened resolve variants are taken from the price lines. In the time pair table - P50 / P95 in MS.
 
-| Профиль | Треугольники / выигравшие пиксели | A1 | B1 | B2 | A2 | Δ P50 B−A по парам |
+| Profile | Triangles/Winning Pixels | A1 | B1 | B2 | A2 | Δ P50 B−A paired |
 |---|---:|---:|---:|---:|---:|---:|
-| Пустой | 0 / 0 | 0,0010 / 0,0020 | 0,0102 / 0,0113 | 0,0102 / 0,0113 | 0,0010 / 0,0020 | +0,0092 / +0,0092 |
-| Разреженный | 45 167 / 6 007 | 0,0246 / 0,0276 | 0,0297 / 0,0317 | 0,0287 / 0,0317 | 0,0246 / 0,0266 | +0,0051 / +0,0041 |
-| Плотный | 36 376 872 / 918 801 | 6,345 / 11,907 | 4,663 / 10,746 | 4,690 / 10,430 | 6,392 / 12,100 | −1,681 / −1,702 |
-| Плотный, повторная подача | 72 753 744 / 918 801 | 12,541 / 15,912 | 9,058 / 14,139 | 9,086 / 13,970 | 12,739 / 16,225 | −3,483 / −3,653 |
+| Empty | 0 / 0 | 0,0010 / 0,0020 | 0,0102 / 0,0113 | 0,0102 / 0,0113 | 0,0010 / 0,0020 | +0,0092 / +0,0092 |
+| Sparse | 45 167 / 6 007 | 0,0246 / 0,0276 | 0,0297 / 0,0317 | 0,0287 / 0,0317 | 0,0246 / 0,0266 | +0,0051 / +0,0041 |
+| Tight | 36 376 872 / 918 801 | 6,345 / 11,907 | 4,663 / 10,746 | 4,690 / 10,430 | 6,392 / 12,100 | −1,681 / −1,702 |
+| Tight, re-fill | 72 753 744 / 918 801 | 12,541 / 15,912 | 9,058 / 14,139 | 9,086 / 13,970 | 12,739 / 16,225 | −3,483 / −3,653 |
 
-Плотный профиль при τ = 1 px выбрал L0 всех 1 024 елей. Frustum с запасом ветра снял 223 389 из 1 045 504 мешлетов и 21,35 % треугольников. Осталось 822 115 записей и 36,377 млн треугольников. Повторная подача после базового списка со строгим `Less` удвоила геометрию и вызовы mesh shader с 26 307 680 до 52 615 360. Число вызовов fragment shader на растре осталось 3 140 348, покрытие — 918 801 пиксель. Этот профиль измеряет дополнительную скрытую подачу при резидентной геометрии.
+Dense profile at τ = 1 px selected L0 of all 1 024 firs. Frustum with a wind reserve removed 223 389 from the 1 045 504 mellets and 21,35 % triangles.  822 115 records and 36,377 million triangles remain. Re-submission after base list with strict `Less` doubled the geometry and calls of mesh shader with 26 307 680 to 52 615 360. The number of fragment shader calls on the raster remained 3 140 348, coating - 918 801 pixel. This profile measures additional hidden feed at resident geometry.
 
-| Зона B по P50, мс | Пустой | Разреженный | Плотный | Плотный с дублями |
+|  B zone over P50, MS | Empty | Sparse | Tight | Tight with doubles |
 |---|---:|---:|---:|---:|
-| Построение записей на CPU, все A/B | 0,00013–0,00015 | 0,0347–0,0350 | 31,08–31,28 | 32,86–33,15 |
-| Очистка VB | 0,0010–0,0020 | 0,0020 | 0,0020 | 0,0020 |
-| Растер VB | 0,0010 | 0,0143 | 4,424–4,448 | 8,795–8,823 |
-| Барьеры VB | ниже разрешения | ниже разрешения | ниже разрешения | ниже разрешения |
-| Полный resolve | 0,0082 | 0,0133 | 0,241–0,242 | 0,262–0,263 |
-| Восстановление атрибутов, диагностическая дельта | −0,00034…+0,00009 | +0,00213…+0,00222 | +0,0394…+0,0540 | +0,0101…+0,0160 |
-| Градиенты, диагностическая дельта | −0,00017…+0,00017 | +0,00017…+0,00043 | −0,0241…−0,0238 | +0,00111…+0,00179 |
-| Выборки и запись материала, диагностическая дельта | −0,00017…+0,00043 | +0,00171 | −0,00085…+0,03038 | +0,0166…+0,0168 |
+| Building records on CPU, everything A/B | 0,00013–0,00015 | 0,0347–0,0350 | 31,08–31,28 | 32,86–33,15 |
+| Cleanup VB | 0,0010–0,0020 | 0,0020 | 0,0020 | 0,0020 |
+| rattle VB | 0,0010 | 0,0143 | 4,424–4,448 | 8,795–8,823 |
+| Barriers VB | below | below | below | below |
+| Complete resolve | 0,0082 | 0,0133 | 0,241–0,242 | 0,262–0,263 |
+| Attribute recovery, diagnostic delta | −0,00034…+0,00009 | +0,00213…+0,00222 | +0,0394…+0,0540 | +0,0101…+0,0160 |
+| Gradients, diagnostic delta | −0,00017…+0,00017 | +0,00017…+0,00043 | −0,0241…−0,0238 | +0,00111…+0,00179 |
+| Samples and recording of material, diagnostic delta | −0,00017…+0,00043 | +0,00171 | −0,00085…+0,03038 | +0,0166…+0,0168 |
 
-Отрицательная разность градиентов в плотном режиме показывает, что изменение payload и сжатия MRT сопоставимо с ценой отдельной операции. Эти дельты рассчитаны по средним 12 повторов на вариант и показывают чувствительность. Плотный прямой растр стоил 6,345–6,392 мс P50. Пиковая дельта локального heap между резидентными A и B составила 7,56 МиБ, 48,06 → 55,63 МиБ. Проверочный максимум с диагностическими вложениями — 64,06 МиБ при бюджете около 8,84 ГиБ.
+Negative gradient difference in dense mode shows that the change in payload and MRT compression is comparable to the price of an individual operation. These deltas are calculated by the average 12 repeats per variant and show sensitivity. A dense straight raster cost 6,345–6,392 ms P50. Peak delta of local heap between resident A and B was 7,56 MIB, 48,06 → 55,63 MiB. Test maximum with diagnostic investments - 64,06 MB with a budget of about 8,84 GiB.
 
-Частоты записывались в штатном энергорежиме. В плотных окнах SM был 1 155–1 935 / 1 905 / 870–1 905 / 1 065–1 920 МГц по A/B/B/A при двух-трёх отсчётах на окно. Частота памяти тоже менялась. Знак дельты подтвердился в обеих парах, калибровка остаётся оценкой для этих условий.
+Frequency recordings were recorded in normal energy mode. In the dense windows, SM was 1 155–1 935 / 1 905 / 870–1 905 / 1 065–1 920 MHz on A/B/B/A at two to three counts per window. The memory frequency also changed. The delta sign was confirmed in both pairs, the calibration remains the estimate for these conditions.
 
-### Модель этапа 3
+### Model of the phase 3
 
-Наклоны растра по плотной и повторной подаче составили 0,17033 / 0,17447 мс/млн треугольников у A и 0,12016 / 0,12026 у B. К архивному ориентиру 0,45 мс/млн это даёт `q = 0,26702 / 0,26723`. После вычитания разности наклонов из плотной дельты остаётся `H₁ = 0,14387 / 0,27034` мс. Это измеренная основа модели этапа 1. В игровой `H₃` дополнительно входят обновление истории, HiZ, барьеры, уплотнение, ветер и публикация за вычетом снятой штатной работы. Их стоимость пока открыта.
+Raster slopes on dense and re-supply were 0,17033 / 0,17447 ms / million triangles in A and 0,12016 / 0,12026 y B. To the archival reference point 0,45 ms/mln, this gives `q = 0,26702 / 0,26723`. After subtracting the slope difference from the dense delta, `H₁ = 0,14387 / 0,27034` ms. This is the measured basis of the stage model 1.  `H₃` also includes history updates, HiZ, barriers, sealing, wind and publication minus the full-time job. Their value is still open.
 
-При условном `H₃ = 0,30` мс и этом `q` для 1 мс экономии GPU изнутри допустимая подача составляет 5,786–5,790 млн треугольников. От плотного пилота требуется снять ещё 84,08–84,10 % после frustum. При `H₃ = 0,50` мс потолок снижается до 4,12 млн. Пилот подтвердил, что VB-цепочка сама не съедает запас 0,30 мс на этом профиле. Переход к этапу 3 остаётся закрыт. Нужны геометрическая хвоя и LOD, реальная остаточная подача после свежего HZB и цена игрового `H₃`. Модель GPU задаёт необходимую границу. Цель программы проверяется по полному кадру.
+With conditional `H₃ = 0,30` ms and this `q` for 1 ms saving GPU from the inside, the permissible feed is 5,786–5,790 million triangles. A tight pilot is required to remove another 84,08–84,10 % after the flight frustum. At `H₃ = 0,50` ms, the ceiling is reduced to 4,12 million. Pilot confirms VB chain doesn't eat 0,30 ms on profile. The transition to 3 is still closed. Need geometric needles and LOD, real residual feed after fresh HZB and price of the game `H₃`. The GPU model defines the necessary boundary. The purpose of the program is checked by the full frame.
 
-## Проверки проекта
+## Project audits
 
-`scripts/check.py plan/run` выбрал шесть тестов, все прошли. `gothic-cluster-lod-test` прошёл штатные сценарии и синтетический переход листвы с сохранением крепления. Все девять SPIR-V прошли `spirv-val`. Семь собранных штатных вариантов рендера, включая меш-шейдеры объектов и кроны, HiZ и раскрытие ветвей, совпали побайтно с базой. Анализ слоёв движка не добавил нарушений.
+`scripts/check.py plan/run` I picked six tests, all passed. `gothic-cluster-lod-test` passed standard scenarios and synthetic transition of foliage with preservation of fastening. All nine SPIR-V passed `spirv-val`. Seven assembled full-time render options, including object swirls and crowns, HiZ and branch opening, matched bytely with the base. Analysis of engine layers did not add violations.
 
-Обязательный прогон платформы `scripts/island.sh` на Ryzen прошёл 835 проверок контракта и маршрут 60 с с четырьмя переходами между кусками, 14 загрузками и пятью выгрузками. `strace` проверил 1 487 путей, запрещённых обращений нет. Архив — `/mnt/shared/gothic-ai/e2e/tree-nanite-step1/island/run-20261125T220949-73113/output/`. Это отдельная быстрая проверка платформы.
+ `scripts/island.sh` ’s mandatory run on Ryzen has passed 835 contract checks and 60 route with four chunk transitions, 14 downloads and five unloads. `strace`  1 487 tracks checked, no prohibited accesses. Archives — `/mnt/shared/gothic-ai/e2e/tree-nanite-step1/island/run-20261125T220949-73113/output/`. This is a separate quick check of the platform.
 
-## Воспроизведение
+## Reproduction
 
-Точный вход лежит в принятом наборе `~/.local/share/gothic-ai/remaster/trees-fir/crown-fix/forest-1024/`. Копия GLB находится в `/mnt/shared/gothic-ai/tree-crown-fix/recovery-20261125T171331Z/out/control/meshes/trees_fir/`.
+The exact entrance lies in the accepted set `~/.local/share/gothic-ai/remaster/trees-fir/crown-fix/forest-1024/`. A copy of GLB is in the `/mnt/shared/gothic-ai/tree-crown-fix/recovery-20261125T171331Z/out/control/meshes/trees_fir/`.
 
 ```bash
 content-convert cook-tree-nanite "$fir_glb" "$materials_json" "$out/fir-a.tndg" > "$out/fir-a.tsv"
@@ -123,6 +123,6 @@ c++ -std=c++20 -O3 -I"$vulkan_headers/include" -IOpenGothic/common \
   -l:libvulkan.so.1 -o "$out/tree-nanite-pilot"
 ```
 
-Компиляция C++ рассчитана на Linux с Vulkan loader. В пилоте использованы заголовки Khronos `v1.3.296`. Прогон запускает `python3 scripts/tree_nanite_step1.py run "$binary" "$spv_dir" "$dag" "$result"` с абсолютными путями внутри одной заявки `gq quiet`. Повторная сводка — `python3 scripts/tree_nanite_step1.py report "$result"`.
+Compilation of C++ is designed for Linux with Vulkan loader. The pilot used headlines Khronos `v1.3.296`. Run runs `python3 scripts/tree_nanite_step1.py run "$binary" "$spv_dir" "$dag" "$result"` with absolute paths within one application `gq quiet`. Resume — `python3 scripts/tree_nanite_step1.py report "$result"`.
 
-Ценовые профили используют общий резидентный список. Построение списка засечено на CPU в каждом кадре. Его загрузка находится перед выборкой. Чтение пикселей и счётчиков проходит отдельными командами. Разность последовательных укороченных вариантов resolve оценивает добавочную цену восстановления, производных и выборок. Форматы записи одинаковы, значения и сжатие вложений могут различаться. [Замер публикации списка для игрового пути](https://github.com/kaifaty/GothicAI/issues/1825).
+Price profiles use a common resident list. List building is recorded on CPU in each frame. Its loading is before the sampling. Reading pixels and counters is carried out in separate commands. The difference between consecutive shortened variants of resolve estimates the incremental recovery price, derivatives and samples. The recording formats are the same, the values and compression of attachments may vary. [Measurement of the publication of the list for the game path](https://github.com/kaifaty/GothicAI/issues/1825).

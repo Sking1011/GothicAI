@@ -1,80 +1,80 @@
-# `encode_main` — волна 2: GPU static wind, пространственная сетка `LightGroup::nearLights` и выделенная страница Vulkan upload
+# `encode_main` —  2: GPU static wind, `LightGroup::nearLights` Spatial Grid and Dedicated Page Vulkan upload
 
-**Дата:** 2026-12-03
-**Ветка:** `perf/encode-main-wave2`
-**База для сравнения:**
-- До волны 1 (до PR #2012): `.bench/perf-20261203T083255Z-95104`
-- После волны 1 (PR #2012): `.bench/perf-20261203T091623Z-85866` (база `27991c4dd`, до влития PR #2011 `ClothGpu` и PR #2013 `elemental-lights-statuses`)
-- Волна 2 (итог): `.bench/perf-20261203T102650Z-27939` (4 сцены) и контрольный прогон `market` `.bench/perf-20261203T105038Z-72556`
+**Date:** 2026-12-03
+**Branch:** `perf/encode-main-wave2`
+**Basis for comparison:**
+- Up to wave 1 (up to wave PR #2012): `.bench/perf-20261203T083255Z-95104`
+- After the wave 1 (PR #2012): `.bench/perf-20261203T091623Z-85866` ( `27991c4dd`, till PR #2011 `ClothGpu` and PR #2013 `elemental-lights-statuses`)
+-  2 wave (total): `.bench/perf-20261203T102650Z-27939` (4 scene) and control run `market` `.bench/perf-20261203T105038Z-72556`
 
 ---
 
-## 1. Эталон с числами (база после волны 1, Ryzen 3950X + RTX 3080, Vulkan `1728×1117`, `quiet`)
+## 1. Standard with numbers (base after wave 1, Ryzen 3950X + RTX 3080, Vulkan `1728×1117`, `quiet`)
 
-| Сцена | Active CPU | `encode` | `encode_main` | `world_pre_frame` | `wind_prepare` | `storage_commit` | `clusters_commit` | `encode_record` |
+| Scene | Active CPU | `encode` | `encode_main` | `world_pre_frame` | `wind_prepare` | `storage_commit` | `clusters_commit` | `encode_record` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `market` | 3.239 ms | 1.392 ms | **0.701 ms** | 0.305 ms (unacc. 0.125 ms) | 0.096 ms | 0.114 ms (`plan_copy` 0.071) | 0.087 ms | 0.712 ms |
 | `market-walk` | 3.748 ms | 1.545 ms | **0.802 ms** | 0.343 ms (unacc. 0.143 ms) | 0.125 ms | 0.150 ms (`plan_copy` 0.100) | 0.115 ms | 0.768 ms |
 | `forest` | 3.204 ms | 1.430 ms | **0.690 ms** | 0.289 ms | 0.118 ms | 0.124 ms | 0.095 ms | 0.761 ms |
 | `combat` | 3.046 ms | 1.246 ms | **0.616 ms** | 0.251 ms | 0.094 ms | 0.109 ms | 0.076 ms | 0.651 ms |
 
-Три крупнейших оставшихся источника CPU в `encode_main`:
-1. **`wind_prepare` (`0.094–0.125 ms`) + каскад в `storage_commit` (`0.109–0.150 ms`):** `VisualObjects::preFrameUpdateWind()` каждый кадр пересчитывает на CPU `WorldWind::shaderMatrix` для ~780–1,060 статических/подвижных объектов растительности и перезаписывает их 64-байтные `InstanceDesc` в `InstanceStorage` (~50–68 КБ и ~800–1,060 `patch_blocks` каждый кадр).
-2. **Неучтённая часть `world_pre_frame` (`0.125–0.143 ms`):** `pfxGroup.tick(tickCount)` не имел собственной зоны профайлера; внутри него `PfxBucket::buildSsbo()` для каждого активного блока прозрачных частиц (дым/пар) вызывает `LightGroup::nearLights(p.pos, 300.f, lights)`, который каждый кадр делает **полный линейный проход по всем ~1,500 источникам света `NEWWORLD.ZEN`** (плюс локальная аллокация `std::vector<LightGroup::Near>` на каждый бакет).
-3. **Конкуренция за `mmapSync` в Tempest Vulkan (`clusters_commit` `0.076–0.115 ms`):** `InstanceStorage::patchGpu` (до 4 МБ, обновляется фоновым потоком `uploadMain`) делил общую 128 МБ `BufferHeap::Upload` страницу и её `mmapSync` с маленькими буферами главного потока (`DrawClusters::patch`, `uboGlobalPf`, `pfxGpu`). Во время `prepareGlobals` главный поток в `clusters_commit` сразу после `instanceMem.commit` вставал в ожидание `mmapSync`, занятого потоком `uploadMain`.
+The three largest remaining CPU sources in the `encode_main`:
+1. **`wind_prepare` (`0.094–0.125 ms`) + cascade `storage_commit` (`0.109–0.150 ms`):** `VisualObjects::preFrameUpdateWind()` each frame is counted to CPU `WorldWind::shaderMatrix` for ~780–1,060 static/movable objects quotes and rewrites their 64-bytes `InstanceDesc` in `InstanceStorage` (~50–68 KB and ~800–1,060 `patch_blocks` each frame).
+2. **Unaccounted for part `world_pre_frame` (`0.125–0.143 ms`):** `pfxGroup.tick(tickCount)` it didn't have its own profiler area; inside it, `PfxBucket::buildSsbo()` for each active unit of transparent particles (smoke/vapor) causes `LightGroup::nearLights(p.pos, 300.f, lights)`, which each frame makes **full linear passage through all ~1,500 light sources `NEWWORLD.ZEN`** (plus local allocation of `std::vector<LightGroup::Near>` for each packet).
+3. **Competition for `mmapSync` in Tempest Vulkan (`clusters_commit` `0.076–0.115 ms`):** `InstanceStorage::patchGpu` (up to 4 MB, updated by `uploadMain` background stream) shared a total 128 MB `BufferHeap::Upload` page and its `mmapSync` with small main stream buffers (`DrawClusters::patch`, `uboGlobalPf`, `pfxGpu`). During `prepareGlobals`, the main stream in `clusters_commit` immediately after `instanceMem.commit` was waiting for `mmapSync` to be occupied by the stream `uploadMain`.
 
 ---
 
-## 2. Как решают и какие ловушки
+## 2. How to decide and what traps
 
 1. **GPU static wind (`WorldWind`):**
-   - Классический подход — сдвигать `mat[1].xz` в вершинном шейдере по общим параметрам ветра из `SceneDesc` (`worldWind`, `worldWindPrev`).
-   - **Ловушка 1 — битовые коллизии в `InstanceDesc`:**
-     - `animPtr` нельзя трогать: `vsm_rendering.comp:128` проверяет `if(obj.animPtr == 0)` как признак статического объекта; также там лежат `BoughJointTag` и `CanopyVertexNormal`.
-     - `deformPtr` при `deformCount == 0` свободен для `Static`/`Movable` объектов без `bandCluster`: `tree_bough_dissolve.glsl` проверяет исключительно **бит 31** (`BoughBandTag = 0x80000000u`), а скин-морщины (`wrinkleBits`) пишутся только для `Animated` (`BK_SKIN`).
-     - Решение: **бит 30** (`GpuWindTag = 0x40000000u`, маска `0xC0000000u == 0x40000000u`) при `deformCount == 0`, биты `0..23` (`0x00FFFFFFu`) хранят `magnitude / 0.1f` с точной 24-битной мантиссой float32 (`~6e-9`).
-   - **Ловушка 2 — TAA motion vectors и culling:**
-     - `vertex_process.glsl` применяет `worldWind` к `obj.mat` ДО `foliageMove`, `normal` и `pos`, а в `MAT_MOTION` применяет `worldWindPrev` к `prevMat` — при паузе/первом кадре/скачке часов `worldWindPrev == worldWind` и `prevDelta == 0` побитово.
-     - `visibility_pass.comp` и `vsm_cull_meshlets.comp` (при `BK_SKIN|BK_MORPH|BK_STRAND == 0`) также применяют `applyWorldWind`, чтобы culling-бокс совпадал с рендером.
-   - **Ловушка 3 — динамическая смена флагов:** при смене `setWind` (включая `intensity`) или `setDeformation` (`deformCount` `0 <-> >0`) переводим объект между GPU-ветром и CPU-фолбэком `objectsWind` через `syncWindState()`.
-   - **Выключатель:** `OPENGOTHIC_WIND_GPU=0` возвращает прежний CPU-путь `objectsWind`.
+   - The classic approach is to shift `mat[1].xz` in the top shader according to the general parameters of the wind from the top shader `SceneDesc` (`worldWind`, `worldWindPrev`).
+   - ** 1 Trap – Bit collisions in `InstanceDesc`:**
+     - `animPtr`  `vsm_rendering.comp:128` checks `if(obj.animPtr == 0)` as a sign of a static object; and there's `BoughJointTag`, too `CanopyVertexNormal`.
+     - `deformPtr`  `deformCount == 0` is free for `Static`/`Movable` objects without `bandCluster`: `tree_bough_dissolve.glsl` check out **bit 31** (`BoughBandTag = 0x80000000u`), and skin wrinkles (`wrinkleBits`) written for `Animated` (`BK_SKIN`).
+     - Solution: **bit 30** (`GpuWindTag = 0x40000000u`, `0xC0000000u == 0x40000000u` mask) with `deformCount == 0`,  `0..23` (`0x00FFFFFFu`) bits store `magnitude / 0.1f` with an accurate 24-bit mantissa float32 (`~6e-9`).
+   - **Trap 2 — TAA motion vectors and culling:**
+     - `vertex_process.glsl` applies `worldWind` to `obj.mat` before `foliageMove`, `normal` and `pos`, a in `MAT_MOTION` applies `worldWindPrev` to `prevMat` – at pause/first frame/jump of the clock `worldWindPrev == worldWind` and `prevDelta == 0` is bitwise.
+     - `visibility_pass.comp`  `vsm_cull_meshlets.comp` ( `BK_SKIN|BK_MORPH|BK_STRAND == 0`) also uses `applyWorldWind` to match the rendering of the culling box.
+   - ** 3 Trap – Dynamic Flag Change:** change `setWind` (including `intensity`) or `setDeformation` (`deformCount` `0 <-> >0`) the object between the GPU wind and the CPU Folback `objectsWind`  `syncWindState()`.
+   - **Disable switch:** `OPENGOTHIC_WIND_GPU=0` returns the previous CPU path `objectsWind`.
 
-2. **2D пространственная сетка `LightGroup::nearLights()`:**
-   - Ленивая 2D-сетка по XZ (`CellCm = 1024.f`) с запасом `FlickerPadCm = 16.f` (фликер ламп сдвигает позицию на `<= 5 cm`, поэтому тики фликера **не инвалидируют** сетку!).
-   - Инвалидация только на `alloc`, `free`, `setPosition`, `setEnabled`, `setRange`, `setFlicker` (и под защитой если в `tick` реальная позиция/радиус выйдут за запас — страховка `maxRange` и `paddedRadius`).
-   - Дедупликация через `spatialStamp` + поколение `spatialStampGen` (без `memset` на каждый запрос) и точная 3D-проверка `(l.pos - at).quadLength() < (l.range + reach)^2` гарантирует **побитово тот же набор огней**.
-   - Переиспользуемый `scratchNearLights` в `PfxBucket` убирает локальную аллокацию вектора.
-   - Добавляется зона `FrameProfile::Zone::PfxTick` вокруг `pfxGroup.tick(tickCount)`.
+2. **2D spatial net `LightGroup::nearLights()`:**
+   - Lazy 2D-grid over XZ (`CellCm = 1024.f`) with `FlickerPadCm = 16.f` (flicker lamps shifts position to `<= 5 cm`, so the tics of the **non-disable** flicker grid!).
+   - Disability only on `alloc`, `free`, `setPosition`, `setEnabled`, `setRange`, `setFlicker` (and protected if in `tick` real position/radius will be over the reserve – insurance `maxRange` and `paddedRadius`).
+   - Deduplication through `spatialStamp` generation `spatialStampGen` (without `memset` for each request) and accurate 3D-checking `(l.pos - at).quadLength() < (l.range + reach)^2` guarantee **battered**.
+   - Reused `scratchNearLights` in `PfxBucket` removes the local allocation of the vector.
+   - Add a `FrameProfile::Zone::PfxTick` zone around the `pfxGroup.tick(tickCount)`.
 
-3. **Выделенная страница для крупных `BufferHeap::Upload` SSBO в Tempest Vulkan (`VAllocator::alloc`):**
-   - **Опыт 1 (отвергнут по замеру):** постоянный `vkMapMemory(0, VK_WHOLE_SIZE)` на 128 МБ странице `DEVICE_LOCAL | HOST_VISIBLE` (BAR1) ускорил `clusters_commit` вдвое (`0.087 → 0.043 ms`), но на RTX 3080 (256 МБ BAR1) замедлил `storage_upload_execution_elapsed` в **4.3×** (`0.070 → 0.298 ms`, падение скорости записи с `~11 GB/s` до `~2.5 GB/s`) и ухудшил `encode_record` (`0.712 → 0.859 ms`) из-за давления на BAR1.
-   - **Итоговое решение:** для `BufferHeap::Upload` `StorageBuffer` размером `>= 512 КБ` (`UploadDedicatedSize`, в первую очередь `InstanceStorage::patchGpu`) выставляется `memRq.dedicated = true` — буфер получает собственный `VkDeviceMemory` и свой `mmapSync`, полностью устраняя блокировку `clusters_commit` потоком `uploadMain` при сохранении исходной скорости `storage_upload` (`0.076 ms`) и `encode_record` (`0.625–0.755 ms`).
-
----
-
-## 3. Критерии приёмки
-
-- Нулевые визуальные упрощения: геометрия, тени, HiZ, TAA motion vectors и свет на частицах совпадают с эталоном.
-- Все C++ контракты (`gothic-instance-storage-contract`, `gothic-cloth-contract`, `gothic-grass-test`, `gothic-wcb-contract`, `engine-platform-link`, `engine-rpg-link`) проходят.
-- `engine_layers.py check --base origin/main` (`+0`), `debt.py check --base origin/main` (`PASS`), `check.py run --all` зелёные.
-- На Ryzen (`scripts/perf.sh market market-walk forest combat`) измеримое снижение `encode_main` и `Active CPU` относительно волны 1 (`.bench/perf-20261203T091623Z-85866`) без регрессии GPU frame time.
+3. **Dedicated page for large `BufferHeap::Upload` SSBO in Tempest Vulkan (`VAllocator::alloc`):**
+   - ** 1 (experience rejected by measurement):**  `vkMapMemory(0, VK_WHOLE_SIZE)` constant on 128 MB page `DEVICE_LOCAL | HOST_VISIBLE` (BAR1) doubled `clusters_commit` (`0.087 → 0.043 ms`), but on RTX 3080 (256 MB BAR1) slowed down `storage_upload_execution_elapsed` to **4.3×** (`0.070 → 0.298 ms`, a drop in write speed from `~11 GB/s` to `~2.5 GB/s`) and worsened `encode_record` (`0.712 → 0.859 ms`) due to pressure on the BAR1.
+   - **Final decision:** for `BufferHeap::Upload` `StorageBuffer` of size `>= 512 КБ` (`UploadDedicatedSize`,  `InstanceStorage::patchGpu`) is first set to `memRq.dedicated = true` – the buffer gets its own `VkDeviceMemory` and its `mmapSync`, completely eliminating `clusters_commit` blockage by `uploadMain` stream while maintaining the original `storage_upload` (`0.076 ms`) speed; and `encode_record` (`0.625–0.755 ms`).
 
 ---
 
-## 4. Результаты замеров
+## 3. Acceptance criteria
 
-Замер на Ryzen 3950X + RTX 3080 (Vulkan `1728×1117`, `quiet`, `scripts/perf.sh market market-walk forest combat`).
-*Примечание:* между замером волны 1 (`27991c4dd`) и веткой волны 2 (`7930bfdaf`) в `main` также влились PR #2011 (`ClothGpu` плащи, `+5..6` draw calls в `market`/`market-walk`) и PR #2013 (`elemental-lights-statuses`).
+- Zero visual simplifications: geometry, shadows, HiZ, TAA motion vectors and light on particles coincide with the reference.
+- All C++ contracts (`gothic-instance-storage-contract`, `gothic-cloth-contract`, `gothic-grass-test`, `gothic-wcb-contract`, `engine-platform-link`, `engine-rpg-link`) are all passed.
+- `engine_layers.py check --base origin/main` (`+0`), `debt.py check --base origin/main` (`PASS`), `check.py run --all` green.
+-  Ryzen (`scripts/perf.sh market market-walk forest combat`) Measurable decrease in `encode_main` and `Active CPU`  1 (`.bench/perf-20261203T091623Z-85866`) wave without regression GPU frame time.
 
-### Сводка `encode_main` и ключевых подзон (мс/кадр, среднее по submitted-кадрам)
+---
 
-| Сцена | Метрика | До волны 1 | Волна 1 | Волна 2 | Δ к волне 1 | Δ к базе |
+## 4. Measurement results
+
+Freeze on Ryzen 3950X + RTX 3080 (Vulkan `1728×1117`, `quiet`, `scripts/perf.sh market market-walk forest combat`).
+*Note:* between the 1 (`27991c4dd`) wave measurement and the 2 (`7930bfdaf`) wave branch in `main` also infused PR #2011 (`ClothGpu` cloaks `+5..6` draw calls in `market`/`market-walk`) and PR #2013 (`elemental-lights-statuses`).
+
+### Summary of `encode_main` and key sub-zone (MS/frame, average for submitted-frames)
+
+| Scene | Metric | To the wave 1 | Wave 1 | Wave 2 | Δ to wave 1 | Δ to base |
 |---|---|---:|---:|---:|---:|---:|
 | **`market`** | `encode_main` | 1.055 | 0.701 | **0.641** | **-8.7%** | **-39.3%** |
 | | `world_pre_frame` | 0.577 | 0.305 | **0.247** | **-18.9%** | **-57.2%** |
 | | `wind_prepare` | 0.322 | 0.096 | **0.000** | **-100.0%** | **-100.0%** |
 | | `clusters_commit` | 0.086 | 0.087 | **0.057** | **-35.0%** | **-34.1%** |
-| | `pfx_tick` (новая зона) | — | — | **0.089** | — | — |
+| | `pfx_tick` (new-zone) | — | — | **0.089** | — | — |
 | | `encode` | 1.764 | 1.392 | **1.373** | **-1.4%** | **-22.2%** |
 | **`market-walk`** | `encode_main` | 1.071 | 0.802 | **0.697** | **-13.0%** | **-34.9%** |
 | | `world_pre_frame` | 0.576 | 0.363 | **0.295** | **-18.8%** | **-48.8%** |
@@ -95,15 +95,15 @@
 | | `clusters_commit` | 0.084 | 0.076 | **0.054** | **-29.2%** | **-35.8%** |
 | | `encode` | 1.530 | 1.223 | **1.127** | **-7.9%** | **-26.3%** |
 
-### Счётчики `InstanceStorage` и `WorldWind`
+###  `InstanceStorage` counters and `WorldWind`
 
-| Сцена | `wind_computed` (w1 → w2) | `patch_bytes` (w1 → w2) | `patch_blocks` (w1 → w2) |
+| Scene | `wind_computed` (w1 → w2) | `patch_bytes` (w1 → w2) | `patch_blocks` (w1 → w2) |
 |---|---:|---:|---:|
 | `market` | 774.7 → **0.0** | 797.8 KB → **764.3 KB** | 3514.6 → **3364.8** |
 | `market-walk` | 1057.7 → **0.0** | 1088.6 KB → **976.9 KB** | 4757.6 → **4250.6** |
 | `forest` | 933.8 → **0.0** | 859.2 KB → **801.1 KB** | 3769.9 → **3498.4** |
 | `combat` | 734.8 → **0.0** | 677.8 KB → **719.3 KB** | 2978.2 → **3151.7** |
 
-### Наблюдения для следующей волны
-- `encode_main` суммарно за волны 1+2 снижен на **35%–46%** (`1.055 → 0.641`, `1.071 → 0.697`, `0.984 → 0.536`, `0.937 → 0.526 ms`).
-- Следующие крупные цели внутри `encode`: `encode_record` (`0.625–0.755 ms`), `storage_plan_copy` (`0.071–0.093 ms`), `pfx_tick` (`0.041–0.098 ms`) и диагностика роста `pfx_prepare`/`commit_ubo` после влития `ClothGpu`/выяснения распределения BAR1-страниц.
+### Observations for the next wave
+- `encode_main` wave-by-wave 1+2 downgraded **35%–46%** (`1.055 → 0.641`, `1.071 → 0.697`, `0.984 → 0.536`, `0.937 → 0.526 ms`).
+- The next big goals inside `encode`: `encode_record` (`0.625–0.755 ms`), `storage_plan_copy` (`0.071–0.093 ms`), `pfx_tick` (`0.041–0.098 ms`) and diagnosis of `pfx_prepare`/`commit_ubo` growth after  `ClothGpu`/Distribution of BAR1 Pages.

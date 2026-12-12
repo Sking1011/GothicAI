@@ -1,238 +1,238 @@
-# Система частиц ZenGin (C_PARTICLEFX / zCParticleFX) и как моддеры делают дым
+#  ZenGin (C_PARTICLEFX / zCParticleFX) particle system and how modders make smoke
 
-Примечание о источниках. Скрипты Gothic II цитируются по зеркалу исходников в репозитории `auronen/Gothic-2-localization` (номера строк по файлу), класс `C_PARTICLEFX` — по `dosinabox/g2nr_unofficial_update`. Поведение OpenGothic проверено по форку движка в этом репозитории (`OpenGothic/` рядом с этой папкой; ссылки относительные). С апстримом `Try/OpenGothic` построчно не сверялось. Значения скриптов приведены как есть. Если поле в инстансе не задано, движок берёт 0 или пустую строку. Например, у `FIRE_SMOKE` нет `visalphaend`, значит там 0.
+Note on sources.  Gothic II scripts are quoted from the source mirror in the `auronen/Gothic-2-localization` repository (line numbers per file), `C_PARTICLEFX` class - by file `dosinabox/g2nr_unofficial_update`.  OpenGothic behavior is verified by forking the engine in this repository (`OpenGothic/` next to this folder; references). With the upstream `Try/OpenGothic` line did not check. The meanings of scripts are given as is. If the field in the instance is not set, the engine takes 0 or an empty line. For example `FIRE_SMOKE` no `visalphaend`So there 0.
 
-## 1. Что значат поля C_PARTICLEFX и как они складываются
+## 1. What do C_PARTICLEFX fields mean and how do they add up
 
 ### Takeaway
-Время во всех полях — в миллисекундах, расстояния — в сантиметрах, углы — в градусах. Скорость `velAvg` — в см/мс: 0,04 = 40 см/с. Гравитация `flyGravity_S` — в см/мс²: 0,0001 = 1 м/с². Альфа задаётся числом от 0 до 255. Размер, цвет и альфа частицы меняются за её жизнь линейно, от значения «Start» к значению «End». В OpenGothic поля `m_bIsAmbientPFX`, `timeStartEnd_S` и `flockMode` читаются, но нигде не применяются.
+Time in all fields in milliseconds, distances in centimeters, angles in degrees.  `velAvg` speed - in cm/ms: 0,04 = 40 cm/s. Gravity `flyGravity_S` — in cm/ms² 0,0001 = 1 m/s². Alpha is given by a number from 0 to 255. The size, color and alpha particles change linearly over its lifetime, from the value of "Start" to the value of the particle "End".  OpenGothic: `m_bIsAmbientPFX`, `timeStartEnd_S` and `flockMode` are readable but not applied anywhere.
 
 ### Cited Findings
-**Полный список полей класса** в Gothic II (порядок как в скрипте):
-`ppsvalue, ppsscalekeys_s, ppsislooping, ppsissmooth, ppsfps, ppscreateem_s, ppscreateemdelay, shptype_s, shpfor_s, shpoffsetvec_s, shpdistribtype_s, shpdistribwalkspeed, shpisvolume, shpdim_s, shpmesh_s, shpmeshrender_b, shpscalekeys_s, shpscaleislooping, shpscaleissmooth, shpscalefps, dirmode_s, dirfor_s, dirmodetargetfor_s, dirmodetargetpos_s, diranglehead, dirangleheadvar, dirangleelev, dirangleelevvar, velavg, velvar, lsppartavg, lsppartvar, flygravity_s, flycolldet_b, visname_s, visorientation_s, vistexisquadpoly, vistexanifps, vistexaniislooping, vistexcolorstart_s, vistexcolorend_s, vissizestart_s, vissizeendscale, visalphafunc_s, visalphastart, visalphaend, trlfadespeed, trltexture_s, trlwidth, mrkfadespeed, mrktexture_s, mrksize, flockmode, flockstrength, useemittersfor, timestartend_s, m_bisambientpfx`. Поля `m_bDontKillPFXWhenDone` в классе G2 нет. — [ParticleFX.d (g2nr_unofficial_update)](https://github.com/dosinabox/g2nr_unofficial_update/blob/HEAD/PrjPARTICLEFX/_Intern/ParticleFX.d)
+**Complete list of class fields**  Gothic II (order as in script):
+`ppsvalue, ppsscalekeys_s, ppsislooping, ppsissmooth, ppsfps, ppscreateem_s, ppscreateemdelay, shptype_s, shpfor_s, shpoffsetvec_s, shpdistribtype_s, shpdistribwalkspeed, shpisvolume, shpdim_s, shpmesh_s, shpmeshrender_b, shpscalekeys_s, shpscaleislooping, shpscaleissmooth, shpscalefps, dirmode_s, dirfor_s, dirmodetargetfor_s, dirmodetargetpos_s, diranglehead, dirangleheadvar, dirangleelev, dirangleelevvar, velavg, velvar, lsppartavg, lsppartvar, flygravity_s, flycolldet_b, visname_s, visorientation_s, vistexisquadpoly, vistexanifps, vistexaniislooping, vistexcolorstart_s, vistexcolorend_s, vissizestart_s, vissizeendscale, visalphafunc_s, visalphastart, visalphaend, trlfadespeed, trltexture_s, trlwidth, mrkfadespeed, mrktexture_s, mrksize, flockmode, flockstrength, useemittersfor, timestartend_s, m_bisambientpfx`.  `m_bDontKillPFXWhenDone` field in class G2 is not. — [ParticleFX.d (g2nr_unofficial_update)](https://github.com/dosinabox/g2nr_unofficial_update/blob/HEAD/PrjPARTICLEFX/_Intern/ParticleFX.d)
 
-**Единицы и смысл полей по вики OpenGothic** (пересказ таблицы):
-- **Выпуск.** `ppsValue` — частиц в секунду. `ppsScaleKeys_S` — ряд множителей к `ppsValue`, который проходится за время работы эффекта. `ppsIsLooping` — после последнего ключа ряд начинается заново. `ppsIsSmooth` — между ключами плавный переход, а не скачок. `ppsFPS` — сколько ключей проходится за секунду. — [OpenGothic wiki: Particles](https://github.com/Try/OpenGothic/wiki/Particles)
-- **Форма излучателя.** `shpType_S`: POINT, LINE, CIRCLE, BOX, SPHERE или MESH. `shpFOR_S`: WORLD или OBJECT. `shpOffsetVec_S` — смещение в сантиметрах. `shpDim_S` — диаметр, длина или три ребра, в сантиметрах. `shpIsVolume` — для BOX и SPHERE частицы рождаются во всём объёме, а не только на поверхности. `shpDistribType_S` — для LINE и CIRCLE: WALK (равномерный обход фигуры) или RAND. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
-- **Направление и скорость.** `dirMode_S`:
-  - DIR — направление задано углами;
-  - RAND — случайное;
-  - TARGET — на точку.
+**Units and meaning of fields on wiki OpenGothic** (table-retelling):
+- **Release.** `ppsValue` — particle-second. `ppsScaleKeys_S` — a series of factors to `ppsValue`, which passes during the operation of the effect. `ppsIsLooping` — after the last key, the series begins again. `ppsIsSmooth` — between keys smooth transition, not leap. `ppsFPS` — how many keys are passed in a second. — [OpenGothic wiki: Particles](https://github.com/Try/OpenGothic/wiki/Particles)
+- **Shape of emitter.** `shpType_S`: POINT, LINE, CIRCLE, BOX, SPHERE or MESH. `shpFOR_S`: WORLD or OBJECT. `shpOffsetVec_S` — centimetre displacement. `shpDim_S` — diameter, length or three ribs, in centimeters. `shpIsVolume` —  BOX and SPHERE particles are born in the entire volume, not just on the surface. `shpDistribType_S` — for LINE and CIRCLE: WALK (uniform traversal of the figure) or RAND. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
+- **Direction and speed.** `dirMode_S`:
+  - DIR — direction angled;
+  - RAND — casual;
+  - TARGET — point-on.
 
-  `dirAngleHead` — горизонтальный угол, плюс влево. `dirAngleElev` — вертикальный угол, плюс вверх. К обоим `…Var` добавляет разброс ±. `velAvg` и `velVar` — в см/мс. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
-- **Время жизни.** `lspPartAvg` и `lspPartVar` — в миллисекундах, разброс ±. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
-- **Полёт.** `flyGravity_S` — тройка в см/мс² по мировым осям X, Y, Z, без выбора системы координат. `flyCollDet_B`: 0 — без столкновений, 1 — замедлить и отразить, 2 — ускорить и отразить, 3 — остановить, 4 — удалить. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
-- **Вид частицы.**
-  - `visName_S` — текстура.
-  - `visOrientation_S`: NONE — всегда лицом к камере; VELO и VELO3D — вытянута по скорости.
-  - `visTexAniFPS` — кадров в секунду для анимированной текстуры с кадрами `_A0`, `_A1`…
-  - `visTexColorStart_S` и `visTexColorEnd_S` — множитель RGB от 0 до 255; 255 255 255 не меняет текстуру. Цвет переходит от начального к конечному линейно.
-  - `visSizeStart_S` — размер в сантиметрах. При NONE это экранные X и Y, иначе вторая величина идёт вдоль полёта.
-  - `visSizeEndScale` — множитель размера к концу жизни, растёт линейно.
-  - `visAlphaFunc_S`: NONE, BLEND, ADD или MUL.
-  - `visAlphaStart` и `visAlphaEnd` — от 0 до 255.
+  `dirAngleHead` — horizontal angle, plus left. `dirAngleElev` — vertical angle, plus up. To both `…Var` adds a scattering ±. `velAvg` and `velVar` - cm/ms. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
+- **Lifetime.** `lspPartAvg` and `lspPartVar` in milliseconds, scattering ±. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
+- **Flight.** `flyGravity_S` — triplet in cm/ms² world-axis X, Y, Zwithout the choice of coordinate system. `flyCollDet_B`: 0 — without collisions, 1 to slow down and reflect, 2 to accelerate and reflect, 3 to stop, 4 to remove. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
+- **particle-like.**
+  - `visName_S` — texture.
+  - `visOrientation_S`: NONE — always face to camera; VELO and VELO3D - stretched out in speed.
+  - `visTexAniFPS` — frames per second for animated texture with frames `_A0`, `_A1`…
+  - `visTexColorStart_S`  `visTexColorEnd_S` is the RGB multiplier from 0 to Q 255; 255 255 255 texture-free. Color goes from the beginning to the end linearly.
+  - `visSizeStart_S` — centimetre.  NONE is X and Y, otherwise the second value goes along the flight.
+  - `visSizeEndScale` — the size multiplier at the end of life, grows linearly.
+  - `visAlphaFunc_S`: NONE, BLEND, ADD or MUL.
+  - `visAlphaStart` and `visAlphaEnd`, from 0 to 255.
 
   — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
-- **След и метки.** След включается при `trlFadeSpeed > 0`; ширина `trlWidth` — в сантиметрах. Метки (`mrk*`) остаются на геометрии при столкновении, если `flyCollDet_B ≠ 0`. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
-- **Прочее.** `useEmittersFOR` — частицы движутся вместе с излучателем. `timeStartEnd_S` — часы, когда эффект виден, например только ночью. `m_bIsAmbientPFX` — эмбиентный эффект, игрок может выключить его в настройках (gothic.ini). — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles); [Gothic Modding Community: first-effect.md](https://github.com/Sefaris/gothic-modding-wiki/blob/HEAD/docs/modding-basics-daedalus/first-effect.md)
-- **Сборка эффектов.** Эффекты собираются не через `Gothic.src`, а через отдельный `ParticleFX.src` (`_intern\ParticleFx.d`, `Pfx\PfxInstEngine.d`, `Pfx\PfxInst.d`, `Pfx\PfxInstMagic.d`). Свой файл моддер дописывает в конец списка. — [first-effect.md](https://github.com/Sefaris/gothic-modding-wiki/blob/HEAD/docs/modding-basics-daedalus/first-effect.md); [GothicFreeAim wiki](https://github.com/szapp/GothicFreeAim/wiki/Installation-Steps-for-Gothic-2/bc8e175ae03566cf1cae26e0dd5b392afc4cbd1a)
+- **Trace and tags.** The track is switched on `trlFadeSpeed > 0`; width of `trlWidth` - in centimeters. The tags (`mrk*`) remain on the geometry when colliding if `flyCollDet_B ≠ 0`. — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles)
+- **Others.** `useEmittersFOR` — the particles move with the emitter. `timeStartEnd_S` — hours when the effect is visible, for example, only at night. `m_bIsAmbientPFX` — ambient effect, the player can turn it off in the settings (gothic.ini). — [OpenGothic wiki](https://github.com/Try/OpenGothic/wiki/Particles); [Gothic Modding Community: first-effect.md](https://github.com/Sefaris/gothic-modding-wiki/blob/HEAD/docs/modding-basics-daedalus/first-effect.md)
+- **Assembly of effects.** The effects are not collected through `Gothic.src`and through a separate `ParticleFX.src` (`_intern\ParticleFx.d`, `Pfx\PfxInstEngine.d`, `Pfx\PfxInst.d`, `Pfx\PfxInstMagic.d`). Modder files at the end of the list. — [first-effect.md](https://github.com/Sefaris/gothic-modding-wiki/blob/HEAD/docs/modding-basics-daedalus/first-effect.md); [GothicFreeAim wiki](https://github.com/szapp/GothicFreeAim/wiki/Installation-Steps-for-Gothic-2/bc8e175ae03566cf1cae26e0dd5b392afc4cbd1a)
 
-**Как OpenGothic считает частицу** (код форка):
-- **Движение.** Каждый кадр `pos += dir*dt; dir += flyGravity*dt`, где `dt` — в миллисекундах. Это подтверждает единицы см/мс и см/мс². — [pfxbucket.cpp, tick, стр. ~456–461](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
-- **Время жизни** хранится в `uint16_t`: больше 65 535 мс (~65 с) записать нельзя, значение переполнится. — [pfxbucket.cpp, init, стр. ~275](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
-- **Разброс** `randf(base,var)` равномерный в пределах `base ± var`. — [pfxbucket.cpp, стр. 263–264](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
-- **Направление DIR.** Курс считается как `head = 90 + dirAngleHead ± Var`, подъём — как `elev = dirAngleElev ± Var`. Вектор: `(cos e·cos h, sin e, cos e·sin h)`. При `dirFOR_S = OBJECT` он поворачивается осями излучателя, при WORLD (по умолчанию) — нет. Хак: если `dirAngleHeadVar` или `dirAngleElevVar` ≥ 180, разброс обнуляется (так сделано ради STARGATE_PARTICLES). — [pfxbucket.cpp, стр. 374–404](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp); значение по умолчанию — [particlefx.cpp, стр. 28](../../OpenGothic/common/graphics/pfx/particlefx.cpp)
-- **Скорость.** Вектор направления нормируется и умножается на `velAvg ± velVar`. — [pfxbucket.cpp, стр. ~432–436](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
-- **Ключи выпуска.** Индекс ключа считается как `fps*time/1000`. При `smooth` значение интерполируется линейно, иначе берётся ближайший ключ. При `loop` индекс идёт по модулю. Для `ppsFPS ≤ 0` подставляется 1. — [particlefx.cpp, fetchScaleKey, стр. 292–315; стр. 45](../../OpenGothic/common/graphics/pfx/particlefx.cpp)
-- **Цвет, размер и альфа за жизнь.** Цвет `= start·(1−a) + end·a`. Масштаб `= 1·(1−a) + a·visSizeEndScale`. Альфа берёт `visAlphaStart/255` и `visAlphaEnd/255` с плавным появлением и исчезанием на первых и последних 10 % жизни. Автор оставил комментарий: в оригинале частицы и с резким переходом будто бы немного проявляются и гаснут. — [pfxbucket.cpp, buildSsbo, стр. 609–655](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp); [particlefx.cpp, стр. 90–91](../../OpenGothic/common/graphics/pfx/particlefx.cpp)
-- **Режимы смешивания.** `NONE` → AlphaTest, `BLEND` → Transparent, `ADD` → AdditiveLight, `MUL` → Multiply. — [parser.cpp, loadAlpha, стр. 44–53](../../OpenGothic/common/utils/parser.cpp)
-  - Transparent: `SrcAlpha / OneMinusSrcAlpha`, без записи глубины, отдельный шейдер `_f`.
-  - AdditiveLight: `SrcAlpha / One`; цвет заранее умножается на альфу.
-  - Multiply: `DstColor / SrcColor`, то есть результат = 2·src·dst. ADD и MUL рисуются шейдером `_e` (mainEmissive) и освещения не получают.
+**How OpenGothic counts a particle** (fork):
+- **Movement.** Each frame of `pos += dir*dt; dir += flyGravity*dt`, where `dt` is in milliseconds. This confirms the units of cm/ms and cm/ms². — [pfxbucket.cpp, tick, strap. ~456–461](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
+- **Lifetime** stored in `uint16_t`: more 65 535 ms (~65 s) can not be written, the value will overflow. — [pfxbucket.cpp, init, strap. ~275](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
+- **Scattering** `randf(base,var)` uniform `base ± var`. — [pfxbucket.cpp, strap. 263–264](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
+- **Direction DIR.** The course is considered as `head = 90 + dirAngleHead ± Var`, the rise is as `elev = dirAngleElev ± Var`. vector: `(cos e·cos h, sin e, cos e·sin h)`. At `dirFOR_S = OBJECT` it rotates the axes of the emitter, at WORLD (default) it does not. Huck: If `dirAngleHeadVar` or `dirAngleElevVar` ≥ 180The scattering is zeroed out so (done for the sake of it STARGATE_PARTICLES). — [pfxbucket.cpp, strap. 374–404](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp); default — [particlefx.cpp, strap. 28](../../OpenGothic/common/graphics/pfx/particlefx.cpp)
+- **Speed.** The vector of direction is normalized and multiplied by `velAvg ± velVar`. — [pfxbucket.cpp, strap. ~432–436](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
+- **Keys to release.** The index of the key is considered as `fps*time/1000`. In `smooth`, the value is interpolated linearly, otherwise the nearest key is taken. At `loop`, the index is modulose. For `ppsFPS ≤ 0` is substituted 1. — [particlefx.cpp, fetchScaleKey, strap. 292–315; strap. 45](../../OpenGothic/common/graphics/pfx/particlefx.cpp)
+- **Color, size and alpha for life.** Colour `= start·(1−a) + end·a`. Scope `= 1·(1−a) + a·visSizeEndScale`. Alpha takes `visAlphaStart/255` and `visAlphaEnd/255` with smooth appearance and disappearance on the first and last 10 % of life. The author left a comment: in the original particles and with a sharp transition seem to appear a little and fade away. — [pfxbucket.cpp, buildSsbo, strap. 609–655](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp); [particlefx.cpp, strap. 90–91](../../OpenGothic/common/graphics/pfx/particlefx.cpp)
+- **Mixing regimes.** `NONE` → AlphaTest, `BLEND` → Transparent, `ADD` → AdditiveLight, `MUL` → Multiply. — [parser.cpp, loadAlpha, strap. 44–53](../../OpenGothic/common/utils/parser.cpp)
+  - Transparent: `SrcAlpha / OneMinusSrcAlpha`, without depth recording, separate shader `_f`.
+  - AdditiveLight: `SrcAlpha / One`; pre-multiplied by alpha.
+  - Multiply: `DstColor / SrcColor`, result = 2·src·dst. ADD  MUL is drawn by the shader `_e` (mainEmissive) and no lighting is received.
 
-  — [shaders.cpp, стр. 519–534 и 590–613](../../OpenGothic/common/graphics/shaders.cpp); [pfxbucket.cpp, стр. 648–660](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
-- **Прочитанные, но неиспользуемые поля.** `m_bIsAmbientPFX` и `timeStartEnd_S` загружаются ([particlefx.cpp, стр. 106–107](../../OpenGothic/common/graphics/pfx/particlefx.cpp)), но поиск по `common/` других обращений к ним не нашёл. `flockMode` и `flockStrength` регистрируются в разборе скриптов ([definitiontypes.cpp, стр. 129–131](../../OpenGothic/common/game/definitions/definitiontypes.cpp)), но в `ParticleFx` не переносятся. Ранее в проекте записано: снос ветром (`flock_mode=WIND`) движок читает, но не применяет. — [harbour-motion README](../../reports/content/remaster/harbour-motion/README.md)
-- **Распределение по форме** (`shpDistribType` и `shpDistribWalkSpeed`) в OpenGothic помечено TODO, то есть WALK не реализован. — [pfxbucket.cpp, стр. ~279](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
+  — [shaders.cpp, strap. 519–534 and 590–613](../../OpenGothic/common/graphics/shaders.cpp); [pfxbucket.cpp, strap. 648–660](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
+- **Read but unused fields.** `m_bIsAmbientPFX`  `timeStartEnd_S` is loaded ([particlefx.cpp, strap. 106–107](../../OpenGothic/common/graphics/pfx/particlefx.cpp)), but `common/` searched for no other accesses. `flockMode`  `flockStrength` is recorded in script parsing ([definitiontypes.cpp, strap. 129–131](../../OpenGothic/common/game/definitions/definitiontypes.cpp)), but is not portable in `ParticleFx`. Previous articleThe wind demolition (`flock_mode=WIND`) engine reads but does not apply. — [harbour-motion README](../../reports/content/remaster/harbour-motion/README.md)
+- **Distribution by form** (`shpDistribType` and `shpDistribWalkSpeed`) in OpenGothic marked TODOthat is WALK not implemented. — [pfxbucket.cpp, strap. ~279](../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)
 
 ### Inferences
-- **Число живых частиц** у одного излучателя ≈ `ppsValue × множитель ключа × lspPartAvg/1000`. У `LIGHTSMOKE` это 5 × 8 = 40, у `FIRE_SMOKE` — 10 × 5,5 = 55 (расчёт).
-- **Высота столба без гравитации** ≈ `velAvg × lspPartAvg`. У `FIRE_SMOKE` и `LIGHTSMOKE` скорость 0,04 см/мс, то есть 40 см/с. За 5,5 с столб поднимается на 2,2 м, за 8 с — на 3,2 м (расчёт).
-- **Гравитация в рецептах сильнее, чем кажется.** `flyGravity_S = "0 0.0001 0"` — это 1 м/с² вверх. В рецепте вики подъём за 2,5 с от «гравитации» ≈ ½·1·2,5² ≈ 3,1 м, а от начальной скорости 0,02 см/мс — всего 0,5 м. Подписанное там «чуть вверх» на деле главный двигатель столба (расчёт).
-- **Вертикальный DIR даёт веер, а не конус.** При `dirAngleElev = 90` и `dirAngleElevVar = 20` угол подъёма лежит в 70°–110°, и при переходе за 90° горизонтальная составляющая меняет знак. Вместе с `dirAngleHeadVar = 50` частицы разлетаются в двух встречных секторах по 100°, а не в круговом конусе. Шлейф от такого сплющен по одной горизонтальной оси, повёрнутой осями излучателя. Это вывод из формулы OpenGothic; повторяет ли его ZenGin, не проверено.
-- **Рецепт вики в OpenGothic теряет разброс по курсу.** Там `dirAngleHeadVar = 180`, а хак OpenGothic обнуляет такой разброс. Для кругового конуса в OpenGothic надо ставить 179 (вывод из кода).
-- **Кадры анимации.** Скорее всего, `visTexAniFPS` действует только на текстуры с суффиксом `_A0`, например `SMK_16BIT_A0.TGA`. У `FIRESMOKE.TGA` суффикса нет, и в `FIRE_SMOKE` строка `vistexanifps = 5` вероятно ничего не делает. Это догадка по соглашению об именах, не проверена.
+- **Number of living particles** radiator ≈ `ppsValue × множитель ключа × lspPartAvg/1000`.  `LIGHTSMOKE` is 5 × 8 = 40,  `FIRE_SMOKE` — 10 × 5,5 = 55 (calculation).
+- **The height of the column without gravity** ≈ `velAvg × lspPartAvg`.  `FIRE_SMOKE` and `LIGHTSMOKE` have 0,04 cm/ms speed, i.e. 40 cm/s. For 5,5, the pole rises to 2,2 m, for 8 c - to 3,2 m (calculation).
+- **Gravity in recipes stronger than it seems.** `flyGravity_S = "0 0.0001 0"` — it 1 m/s² upward. In the wiki recipe, the rise for 2,5 with from "gravity" ≈ ½·1·2,5² ≈ 3,1 m a from the initial speed 0,02 cm / ms - total 0,5 m. The signed a little "up in" fact the main engine of the pole (calculation).
+- **Vertical DIR gives a fan, not a cone.** With `dirAngleElev = 90` and `dirAngleElevVar = 20`, the angle of rise lies in 70°–110°, and when passing beyond 90°, the horizontal component changes sign. Together with `dirAngleHeadVar = 50`, particles fly in two opposite sectors along 100°, rather than in a circular cone. The plume from such flattened on one horizontal axis, rotated by the axes of the emitter. It's a formula OpenGothic; does it repeat ZenGin, not verified.
+- **Wiki recipe in OpenGothic loses spread on course.** There's `dirAngleHeadVar = 180`, and the OpenGothic hack zeroes out that scatter. For a circular cone in OpenGothic, you must set 179 (output from the code).
+- **Animation footage.**  `visTexAniFPS` is likely to only affect textures with the `_A0` suffix, for example `SMK_16BIT_A0.TGA`.  `FIRESMOKE.TGA` has no suffix, and in `FIRE_SMOKE` the `vistexanifps = 5` string probably does nothing. It's a guess on the naming agreement, untested.
 
 ### Gaps
-- Как исходный ZenGin (zCParticleFX, DX7) считает альфу (линейно ли, есть ли та же подложка 10 %), освещает ли частицы BLEND и как ведёт себя WALK, первичными источниками не подтверждено. Исходников ZenGin нет, нашлись только слова автора OpenGothic (раздел 5).
-- Документацию по `flockMode = "WIND"` (как ZenGin смешивает силу и ветер) не нашёл.
+- As the original ZenGin (zCParticleFX, DX7) counts alpha (linear, whether there is the same substrate 10 %), whether BLEND particles illuminate and how WALK behaves is not confirmed by primary sources.  ZenGin source is not found, only the words of the author of OpenGothic (section 5).
+-  `flockMode = "WIND"` (How ZenGin Mixes Force and Wind) Documentation Not Found.
 
-## 2. Как оригинальные скрипты Gothic II делают дым и есть ли в игре трубы
+## 2. How the original Gothic II scripts make smoke and whether the game has pipes
 
 ### Takeaway
-В Gothic II все «бытовые» дымы — копии одного шаблона: точка или круг, подъём 90° ±20°, 40 см/с, жизнь 3–8 с, серый 140–150 → белый, `BLEND`. Различаются они размером, ростом частицы и текстурой. Дыма из труб в стандартных PFX нет. В порту, по переписи проекта, на кровлях нет ни одной трубы: огонь очагов дымит внутри домов (`FIRE_SMOKE`).
+In Gothic II, all "household" smokes are copies of one pattern: a dot or a circle  90° ±20°, 40 cm/s, life 3–8 s, gray 140–150 → white, `BLEND`. They differ in size, particle growth and texture. No smoke from pipes in standard PFX. In the port, according to the project census, there are no pipes on the roofs: fires of fire smoke inside houses (`FIRE_SMOKE`).
 
 ### Cited Findings
-Значения ниже — из [PfxInst.d Gothic II](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInst.d); поля с нулём и пустые не перечислены.
+The values below - from [PfxInst.d Gothic II](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInst.d); zero and empty fields are not listed.
 
-- **`FIRE_SMOKE`** (стр. 3859) — дым очага.
-  - Выпуск: `ppsvalue = 10`, `ppsscalekeys_s = "1.0"`.
-  - Форма: `shptype_s = "CIRCLE"`, `shpfor_s = "object"`, `shpoffsetvec_s = "0 1 0"`, `shpdistribtype_s = "RAND"`, `shpisvolume = 1`, `shpdim_s = "25"`.
-  - Направление: `dirmode_s = "DIR"`, `dirangleheadvar = 50`, `dirangleelev = 90`, `dirangleelevvar = 20`, `velavg = 0.04`.
-  - Жизнь: `lsppartavg = 5500`, `lsppartvar = 400`.
-  - Вид: `visname_s = "FIRESMOKE.TGA"`, `vistexisquadpoly = 1`, `vistexanifps = 5`, `vistexcolorstart_s = "140 140 140"`, `vistexcolorend_s = "255 255 255"`, `vissizestart_s = "20 20"`, `vissizeendscale = 2`, `visalphafunc_s = "BLEND"`, `visalphastart = 150`. `visalphaend` не задан, то есть 0.
+- **`FIRE_SMOKE`** (strap. 3859) — fire-smoke.
+  - Release: `ppsvalue = 10`, `ppsscalekeys_s = "1.0"`.
+  - Form: `shptype_s = "CIRCLE"`, `shpfor_s = "object"`, `shpoffsetvec_s = "0 1 0"`, `shpdistribtype_s = "RAND"`, `shpisvolume = 1`, `shpdim_s = "25"`.
+  - Direction: `dirmode_s = "DIR"`, `dirangleheadvar = 50`, `dirangleelev = 90`, `dirangleelevvar = 20`, `velavg = 0.04`.
+  - Life: `lsppartavg = 5500`, `lsppartvar = 400`.
+  - Type: `visname_s = "FIRESMOKE.TGA"`, `vistexisquadpoly = 1`, `vistexanifps = 5`, `vistexcolorstart_s = "140 140 140"`, `vistexcolorend_s = "255 255 255"`, `vissizestart_s = "20 20"`, `vissizeendscale = 2`, `visalphafunc_s = "BLEND"`, `visalphastart = 150`. `visalphaend` it's not set, that is 0.
   - `flygravity_s = "0 0 0"`, `visorientation_s = "NONE"`.
-  - Перед инстансом стоят немецкие комментарии разработчиков: `FIRE_SMOKE` пока совпадает с `LIGHTSMOKE`, а для дыма огня предлагается `SMK_FIRE.TGA`.
-- **`TORCH_SMOKE`** (стр. 3933) — дым факела.
-  - Выпуск: `ppsvalue = 8`, ключи `"0.2 1 0.4 2 0.6 2.4 1.2 3 0.5"` при `ppsfps = 4`, плавно, по кругу. Выпуск пульсирует от 1,6 до 24 частиц в секунду.
-  - Форма: `POINT`, `shpdim_s = "10"`.
-  - Направление: подъём 90 ±20, курс ±50, `velavg = 0.04`.
-  - Жизнь: 3000 ±400.
-  - Вид: `SMK_FIRE.TGA`, цвет 150 → 255, размер `"5 5"` ×5, `BLEND`, `visalphastart = 80`.
-- **`LIGHTSMOKE`** (стр. 4450) — «лёгкий дым».
-  - Выпуск: `ppsvalue = 5`.
-  - Форма: `POINT`, `shpdim_s = "10"`, `shpoffsetvec_s = "0 1 0"`.
-  - Направление: `dirfor_s = "object"`, подъём 90 ±20, курс ±50, `velavg = 0.04`.
-  - Жизнь: 8000 ±400.
-  - Вид: **`visname_s = "GROUNDFOG.TGA"`**, анимации нет, цвет 150 → 255, размер `"10 10"`, **`vissizeendscale = 30`**, `BLEND`, `visalphastart = 255`.
+  - Before the incident are German comments developers: `FIRE_SMOKE` is still the same as `LIGHTSMOKE`, and for smoke fire is proposed `SMK_FIRE.TGA`.
+- **`TORCH_SMOKE`** (strap. 3933) — torch-fire.
+  - Release: `ppsvalue = 8`, `"0.2 1 0.4 2 0.6 2.4 1.2 3 0.5"` keys at `ppsfps = 4`, smoothly, in a circle. The output pulses from 1,6 to 24 particles per second.
+  - Form: `POINT`, `shpdim_s = "10"`.
+  - Direction: 90 ±20 rise, course ±50, `velavg = 0.04`.
+  - Life: 3000 ±400.
+  - View `SMK_FIRE.TGA`, color 150 → 255, size `"5 5"` ×5, `BLEND`, `visalphastart = 80`.
+- **`LIGHTSMOKE`** (strap. 4450) — "smoke".
+  - Release: `ppsvalue = 5`.
+  - Form: `POINT`, `shpdim_s = "10"`, `shpoffsetvec_s = "0 1 0"`.
+  - Direction: `dirfor_s = "object"`, 90 ±20 rise, course ±50, `velavg = 0.04`.
+  - Life: 8000 ±400.
+  - View: **`visname_s = "GROUNDFOG.TGA"`**, no animation, color 150 → 255, size `"10 10"`, **`vissizeendscale = 30`**, `BLEND`, `visalphastart = 255`.
   - **`flockmode = "WIND"`, `flockstrength = 0.05`.**
-- **`WATERVAPOUR`** (стр. 4411) — пар.
-  - Выпуск: `ppsvalue = 20`.
-  - Форма: `CIRCLE`, `shpdim_s = "10"`.
-  - Скорость: `velavg = 0.04`, `velvar = 0.01`.
-  - Жизнь: 2000 ±400.
-  - Вид: **`SMK_16BIT_A0.TGA`** — анимированный, 5 кадров/с, по кругу. Цвет 150 → 255, размер `"10 10"` ×2, `BLEND`, `visalphastart = 255`, `visorientation_s = "NONE"`.
-- **`MAGICPOTIONSMOKE`** (стр. 4491).
-  - Выпуск: 5 частиц/с. Форма: `CIRCLE` 15.
-  - Жизнь: 5500. Вид: `SMK_16BIT_A0.TGA`, размер `"2 2"` ×30, `BLEND`, α 150.
-  - Комментарий: тоже пока копия `LIGHTSMOKE`.
-- **`PSILAB_SMOKE`** (стр. 2966).
-  - Жизнь: 4000. Вид: `LABSMOKE.TGA`, размер `"10 10"` ×10, **`ADD`**, α 70.
-  - Единственный «бытовой» дым с аддитивным смешиванием: светящийся дым лаборатории.
-- **`GreenSmoke`** (стр. 3973).
-  - Выпуск: 1 частица/с с ключами `"0.1 0.2 0.1 0 0.3 0.2"`. Форма: `CIRCLE` 200.
-  - Скорость: `velavg = 0.02`. Жизнь: 8000.
-  - Вид: `GREENSMOKE.TGA`, размер 2 ×40, `BLEND`, α 150.
-- **`AMBIENTFOG`** (стр. 4011).
-  - Выпуск: 20 частиц/с × ключ 5 = 100 частиц/с.
-  - Форма: `SPHERE` 2000 см, в объёме.
-  - Скорость: 0,02. Жизнь: 8000.
-  - Вид: `SMK_16BIT_A0.TGA`, размер `"400 400"` ×3, `BLEND`, α 200.
-- **`SMOKE1`** ([PfxInstMagic.d, стр. 10293](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInstMagic.d#L10293)) — магический «пуф», а не бытовой дым.
-  - Форма: `BOX` 50×50×50, `shpfor_s = "world"`.
-  - Ключи выпуска и формы пульсируют.
-  - Жизнь: 800 ±200. Гравитация `"0 0.001 0"`, то есть 10 м/с² вверх.
-  - Вид: `PUFF5.TGA`, размер `"10 20"` ×10, **`MUL`**.
-- **Текстуры бытового дыма**, по поиску `visname_s` по файлу: `FIRESMOKE.TGA` (огонь, лава и все `GROUNDFOG*`), `SMK_FIRE.TGA`, `SMK_16BIT_A0.TGA`, `GROUNDFOG.TGA`, `LABSMOKE.TGA`, `GREENSMOKE.TGA`, `PUFF5.TGA`. — [PfxInst.d](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInst.d)
-- **`flockmode = "WIND"`** есть у 14 инстансов: `LIGHTSMOKE` (0,05), `LEAVES` (0,5), `BUTTERFLY`, `BUTTERFLY_2`, `FOCUS_HIGHLIGHT2`, а также у всех `GROUNDFOG*_OUTDOOR_*` и `GROUNDFOGNIGHT_OUTDOOR_*` (0,01–0,025). — [PfxInst.d](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInst.d)
-- **`m_bIsAmbientPFX = 1`** у 26 инстансов. Среди них `GROUNDFOG*`, `LAVAFOG_*`, `LEAVES`, `BUTTERFLY*`, `WOOD_LIGHT*`, `PFX_WATERLIGHT`, `DRAGONLOCATION_*`. У дымов огня, факелов и `LIGHTSMOKE` этого флага нет. **`timeStartEnd_S`** задан у `GROUNDFOGNIGHT_OUTDOOR_*` (`"23 9"` — туман только ночью), `ICE_BLINK_*` (`"11 16"`), `PFX_WATERSPLASH_SEA` (`"8 18"`). — [PfxInst.d](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInst.d)
-- **Gothic I** тоже имеет `LightSmoke` и `SMOKE1` (в `PFX.d` и `PfxMagic.d`), то есть шаблон перешёл из первой части. — [gothic-1-community-patch PFX.d](https://github.com/AmProsius/gothic-1-community-patch/blob/HEAD/scriptbase/_work/Data/Scripts/System/PFX/PFX.d)
-- **Трубы в порту Хориниса.** По переписи проекта (порт, NEWWORLD) труб на кровлях нет: над всеми 17 очагами и печами квартала сразу кровля в 1,6–4,3 м. 13 горящих очагов дымят внутри домов (`FIRE_SMOKE`), девять жаровен `OC_LOB_LIGHTER_HUGE3` горят круглые сутки. — [harbour-motion intent.md](../../reports/content/remaster/harbour-motion/intent.md), [README](../../reports/content/remaster/harbour-motion/README.md)
+- **`WATERVAPOUR`** (strap. 4411) — pair.
+  - Release: `ppsvalue = 20`.
+  - Form: `CIRCLE`, `shpdim_s = "10"`.
+  - Speed: `velavg = 0.04`, `velvar = 0.01`.
+  - Life: 2000 ±400.
+  - View: **`SMK_16BIT_A0.TGA`** - animated, 5 frames / s, in a circle. Color 150 → 255, size `"10 10"` ×2, `BLEND`, `visalphastart = 255`, `visorientation_s = "NONE"`.
+- **`MAGICPOTIONSMOKE`** (strap. 4491).
+  - Release: 5 particles/s. Form: `CIRCLE` 15.
+  - Life: 5500. View: `SMK_16BIT_A0.TGA`, size `"2 2"` ×30, `BLEND`, α 150.
+  - Comment: Also a copy for now `LIGHTSMOKE`.
+- **`PSILAB_SMOKE`** (strap. 2966).
+  - Life: 4000. View: `LABSMOKE.TGA`, size `"10 10"` ×10, **`ADD`**, α 70.
+  - The only "household" smoke with additive mixing: glowing smoke of the laboratory.
+- **`GreenSmoke`** (strap. 3973).
+  - Release: 1 particle/s with keys `"0.1 0.2 0.1 0 0.3 0.2"`. Form: `CIRCLE` 200.
+  - Speed: `velavg = 0.02`. Life: 8000.
+  - View: `GREENSMOKE.TGA`, size 2 ×40, `BLEND`, α 150.
+- **`AMBIENTFOG`** (strap. 4011).
+  - Release 20 particle/s x key 5 = 100 particle.
+  - Form: `SPHERE` 2000 cm, in volume.
+  - Speed: 0,02. Life: 8000.
+  - View: `SMK_16BIT_A0.TGA`, size `"400 400"` ×3, `BLEND`, α 200.
+- **`SMOKE1`** ([PfxInstMagic.d, strap. 10293](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInstMagic.d#L10293)) — magic poof, "not household smoke.
+  - Form: `BOX` 50×50×50, `shpfor_s = "world"`.
+  - Release keys and shapes pulse.
+  - Life: 800 ±200. Gravity `"0 0.001 0"`that is 10 m/s² upward.
+  - View: `PUFF5.TGA`, size `"10 20"` ×10, **`MUL`**.
+- **Textures of household smoke**,  `visname_s` by file: `FIRESMOKE.TGA` (fire, lava, and everything `GROUNDFOG*`), `SMK_FIRE.TGA`, `SMK_16BIT_A0.TGA`, `GROUNDFOG.TGA`, `LABSMOKE.TGA`, `GREENSMOKE.TGA`, `PUFF5.TGA`. — [PfxInst.d](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInst.d)
+- **`flockmode = "WIND"`**  14 has `LIGHTSMOKE` (0,05), `LEAVES` (0,5), `BUTTERFLY`, `BUTTERFLY_2`, `FOCUS_HIGHLIGHT2`and everyone else `GROUNDFOG*_OUTDOOR_*` and `GROUNDFOGNIGHT_OUTDOOR_*` (0,01–0,025). — [PfxInst.d](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInst.d)
+- **`m_bIsAmbientPFX = 1`**  26 instances. Among them are `GROUNDFOG*`, `LAVAFOG_*`, `LEAVES`, `BUTTERFLY*`, `WOOD_LIGHT*`, `PFX_WATERLIGHT`, `DRAGONLOCATION_*`. Fire smokes, torches and `LIGHTSMOKE` this flag is not there. **`timeStartEnd_S`**  `GROUNDFOGNIGHT_OUTDOOR_*` (`"23 9"` is a fog at night), `ICE_BLINK_*` (`"11 16"`), `PFX_WATERSPLASH_SEA` (`"8 18"`). — [PfxInst.d](https://github.com/auronen/Gothic-2-localization/blob/HEAD/Scripts/System/PFX/PfxInst.d)
+- **Gothic I** it also has `LightSmoke` and `SMOKE1` ( `PFX.d` and `PfxMagic.d`), meaning the template has moved from the first part. — [gothic-1-community-patch PFX.d](https://github.com/AmProsius/gothic-1-community-patch/blob/HEAD/scriptbase/_work/Data/Scripts/System/PFX/PFX.d)
+- **Pipes in the port of Khorinis.** According to the project census (port, NEWWORLD) there are no pipes on the roofs: over all 17 hearths and furnaces of the quarter, immediately the roof in 1,6–4,3 m. 13 fires smoke inside houses (`FIRE_SMOKE`), nine `OC_LOB_LIGHTER_HUGE3` roasters burn around the clock. — [harbour-motion intent.md](../../reports/content/remaster/harbour-motion/intent.md), [README](../../reports/content/remaster/harbour-motion/README.md)
 
 ### Inferences
-- **Разработчики не делали отдельного «дыма на расстоянии».** Все бытовые дымы — копия-паста `LIGHTSMOKE` (так сказано прямо в комментариях скрипта), рассчитанная на взгляд с 2–5 м. Отсюда вывод проекта: с 11–15 м `LIGHTSMOKE` почти не виден, а `FIRE_SMOKE` не виден вовсе.
-- **Дым вдали держат две вещи:** лёгкое ветровое смещение (`flock WIND` 0,01–0,05) и анимированная текстура `SMK_16BIT_A0`.
+- **The developers did not make a separate "smoke at a distance".** All household smokes - copy-paste `LIGHTSMOKE` (as it is said directly in the comments of the script), calculated on the view from 2–5 m. Hence the conclusion of the project: with 11–15 m, `LIGHTSMOKE` is almost invisible, and `FIRE_SMOKE` is not visible at all.
+- **Smoke keeps two things away:** light windshift (`flock WIND` 0,01–0,05) and animated texture `SMK_16BIT_A0`.
 
 ### Gaps
-- Есть ли дымящиеся трубы где-то ещё в Gothic II / Ночи Ворона (верхний квартал, ферма Онара, Яркендар), не проверено. Перепись проекта охватывает только порт. Надёжного источника «в G2 нет труб с дымом» не нашёл.
-- Прямых описаний текстур (размер, кадры `SMK_16BIT_A0…An`, альфа-канал) в открытых источниках не нашёл. Их надо смотреть в `Textures.vdf` игры.
+- Whether there are smoke pipes elsewhere in Gothic II /Crow Nights (upper quarter, Onara Farm, Yarkendar), not checked. The draft census covers only the port. No reliable source of "no smoke pipes in G2 " found.
+- Direct descriptions of textures (size, frames `SMK_16BIT_A0…An`, alpha channel) in open sources have not been found. They should be watched in `Textures.vdf` games.
 
-## 3. Знания сообщества моддеров Gothic о дыме
+## 3.  Gothic Modder Community Knowledge of Smoke
 
 ### Takeaway
-В открытом доступе есть по сути один подробный рецепт дыма — учебник Gothic Modding Community: `BLEND`, большой `visSizeEndScale`, `visAlphaEnd = 0`, медленная скорость и лёгкая подъёмная «гравитация». Обсуждений труб и дыма из Returning, L'Hiver, Odyssey и Chronicles of Myrtana найти не удалось.
+In the open access there is essentially one detailed smoke recipe - the Gothic Modding Community: `BLEND`, large `visSizeEndScale`, `visAlphaEnd = 0`, slow speed and light lifting "gravity". Discussions of pipes and smoke from Returning, L'Hiver, Odyssey and Chronicles of Myrtana were not found.
 
 ### Cited Findings
-- **Рецепт «Simple Smoke»** из учебника GMC.
-  - Выпуск: `ppsValue = 30`, `ppsScaleKeys_S = "1"`, `ppsIsLooping = 1`.
-  - Форма: `shpType_S = "POINT"`, `shpFOR_S = "OBJECT"`.
-  - Направление: `dirMode_S = "DIR"`, `dirFOR_S = "OBJECT"`, `dirAngleElev = 90`, `dirAngleElevVar = 15`, `dirAngleHeadVar = 180`, `velAvg = 0.02`, `velVar = 0.01`.
-  - Жизнь: `lspPartAvg = 2500`, `lspPartVar = 500`. Подъём: `flyGravity_S = "0 0.0001 0"`.
-  - Вид: `visName_S = "SMOKE1.TGA"`, `visOrientation_S = "NONE"`, цвет `"150 150 150"` → `"80 80 80"` (темнеет к концу), размер `"10 10"`, `visSizeEndScale = 5`, `visAlphaFunc_S = "BLEND"`, `visAlphaStart = 180`, `visAlphaEnd = 0`.
+- **Recipe "Simple Smoke"** textbook GMC.
+  - Release: `ppsValue = 30`, `ppsScaleKeys_S = "1"`, `ppsIsLooping = 1`.
+  - Form: `shpType_S = "POINT"`, `shpFOR_S = "OBJECT"`.
+  - Direction: `dirMode_S = "DIR"`, `dirFOR_S = "OBJECT"`, `dirAngleElev = 90`, `dirAngleElevVar = 15`, `dirAngleHeadVar = 180`, `velAvg = 0.02`, `velVar = 0.01`.
+  - Life: `lspPartAvg = 2500`, `lspPartVar = 500`. Wake up: `flyGravity_S = "0 0.0001 0"`.
+  - View: `visName_S = "SMOKE1.TGA"`, `visOrientation_S = "NONE"`, `"150 150 150"` → `"80 80 80"` (darkens towards the end), size `"10 10"`, `visSizeEndScale = 5`, `visAlphaFunc_S = "BLEND"`, `visAlphaStart = 180`, `visAlphaEnd = 0`.
 
   — [first-effect.md (Gothic Modding Community)](https://github.com/Sefaris/gothic-modding-wiki/blob/HEAD/docs/modding-basics-daedalus/first-effect.md)
-- **Сводка того же учебника.**
-  - Дым: BLEND, большой `visSizeEndScale`, `visAlphaEnd = 0`.
-  - Огонь: ADD, анимированная текстура, короткая жизнь.
-  - Режимы: BLEND — для дыма, тумана, пыли; ADD — для огня, искр, магии; MUL — для теней и затемнения.
+- **Summary of the same textbook.**
+  - Smoke: BLEND, big `visSizeEndScale`, `visAlphaEnd = 0`.
+  - Fire: ADD, animated texture, short life.
+  - Modes: BLEND - for smoke, fog, dust; ADD — for fire, sparks, magic; MUL — shadow-and-black.
 
   — [first-effect.md](https://github.com/Sefaris/gothic-modding-wiki/blob/HEAD/docs/modding-basics-daedalus/first-effect.md)
-- **Грабли из учебника.**
-  - Больше `ppsValue` — больше нагрузки.
-  - `flyCollDet_B` при множестве частиц сильно грузит CPU; самое дорогое сочетание — с `useEmittersFOR = 1`.
-  - `ppsCreateEm_S` создаёт новый излучатель на каждую частицу.
-  - Если эффекта не видно, проверь `visAlphaStart > 0`, не слишком ли мал `visSizeStart_S` и есть ли текстура.
-  - Эффекты с `m_bIsAmbientPFX = 1` игрок может выключить.
+- **Book-to-book rakes.**
+  - More `ppsValue` - More load.
+  - `flyCollDet_B` multi-particle CPU; the most expensive combination is with `useEmittersFOR = 1`.
+  - `ppsCreateEm_S` creates a new emitter for each particle.
+  - If you don’t see any effect, check `visAlphaStart > 0` if the `visSizeStart_S` is too small and if there is texture.
+  - Effects with `m_bIsAmbientPFX = 1` player can turn off.
 
   — [first-effect.md](https://github.com/Sefaris/gothic-modding-wiki/blob/HEAD/docs/modding-basics-daedalus/first-effect.md)
-- **Новые PFX моддеры добавляют отдельным файлом** в `PFX.src` или `ParticleFX.src` (пример — `PfxInstGFA_G2.d` в GothicFreeAim). — [GothicFreeAim wiki](https://github.com/szapp/GothicFreeAim/wiki/Installation-Steps-for-Gothic-2/bc8e175ae03566cf1cae26e0dd5b392afc4cbd1a)
-- **Неофициальное обновление G2NR и польские скрипты** правят `PfxInst.d` и `PfxInstMagic.d`: в них лежат те же `DRAGON_BREATH_SMOKE`, `TORCH_SMOKE`, `SMOKE1`. Отдельного «дыма из труб» поиск по коду GitHub не нашёл. — поиск `gh search code "C_PARTICLEFX" "SMOKE"`: [g2nr_unofficial_update](https://github.com/dosinabox/g2nr_unofficial_update), [G2MDK-PolishScripts](https://github.com/Fabiosek/G2MDK-PolishScripts)
-- **Gothic II Remaster на Nexus** заявляет переработанные и дополненные скрипты частиц, звуков и визуальных эффектов. Подробностей о дыме на странице не видно (по сниппету поиска). — [Nexus Gothic 2 mod 46](https://www.nexusmods.com/gothic2/mods/46)
+- **New PFX Modders Added to a Separate File**  `PFX.src` or `ParticleFX.src` (example: `PfxInstGFA_G2.d` in Q GothicFreeAim). — [GothicFreeAim wiki](https://github.com/szapp/GothicFreeAim/wiki/Installation-Steps-for-Gothic-2/bc8e175ae03566cf1cae26e0dd5b392afc4cbd1a)
+- **Unofficial G2NR Update and Polish Scripts**  `PfxInst.d` and `PfxInstMagic.d` are the same `DRAGON_BREATH_SMOKE`, `TORCH_SMOKE`, `SMOKE1`. A separate "smoke from the pipes" search code GitHub did not find `gh search code "C_PARTICLEFX" "SMOKE"`: [g2nr_unofficial_update](https://github.com/dosinabox/g2nr_unofficial_update), [G2MDK-PolishScripts](https://github.com/Fabiosek/G2MDK-PolishScripts)
+- **Gothic II Remaster on Nexus** states reworked and augmented scripts of particles, sounds and visual effects. No details on the smoke on the page are visible (from the search snippet). — [Nexus Gothic 2 mod 46](https://www.nexusmods.com/gothic2/mods/46)
 
 ### Inferences
-- Рецепт GMC с темнеющим к концу цветом (150 → 80) ближе к тому, что проект вывел замерами, — «цвет темнее неба». Оригинальные дымы, наоборот, светлеют от 140–150 к 255. На светлом небе такой дым растворяется.
-- Значения GMC (30 частиц/с, 2,5 с, 10 → 50 см) — это дым у костра, видимый с близи. Чтобы дым трубы читался с 15–50 м, их надо масштабировать: дольше жизнь, крупнее частица, темнее цвет.
+-  GMC recipe with a darkening color to the end (150 → 80) is closer to what the project measured – the color is "darker than the sky". Original smokes, on the contrary, lighten from 140–150 to 255. In the bright sky, such smoke dissolves.
+- The GMC (30 particles/s, 2,5 s, 10 → 50 cm) are smoke near the fire, visible from the vicinity. To smoke pipes read with 15–50 m, they need to scale: longer life, larger particle, darker color.
 
 ### Gaps
-- На форумах World of Gothic, в Returning, L'Hiver, Odyssey и Chronicles of Myrtana (Archolos) поиск не нашёл ни тредов, ни конфигов про дым из труб. Есть ли там трубы с дымом и какие у них параметры — неизвестно. Можно распаковать `.mod` этих модов и сделать grep по `PfxInst*.d` или скомпилированному `ParticleFX.dat`.
-- Сайт gothic-modding-community.github.io напрямую не открывал. Цитаты взяты из исходника вики на GitHub (Sefaris/gothic-modding-wiki), которая, судя по всему, и есть эта вики.
+-  World of Gothic, Returning, L'Hiver, Odyssey and Chronicles of Myrtana (Archolos) search found no threads or configs about pipe smoke. Whether there are pipes with smoke and what their parameters are unknown. You can unpack the `.mod` of these mods and make grep by `PfxInst*.d` or compiled `ParticleFX.dat`.
+-  gothic-modding-community.github.io website did not open directly. The citations are taken from the source of the GitHub (Sefaris/gothic-modding-wiki), which appears to be the wiki.
 
-## 4. Как ремастеры и моды игр той же эпохи добавляли дым из труб
+## 4. How remasters and game mods of the same era added smoke from pipes
 
 ### Takeaway
-Типовой путь в модах Morrowind и Skyrim такой: поставить на крыши меши труб и прицепить к ним готовый излучатель дыма. Где трубы нет, дым пускают из проёма в кровле (Вайтран в Skyrim). Отдельные моды делают ванильный дым тише и прозрачнее или заставляют его реагировать на ветер и погоду. OpenMW даёт «мягкие частицы» по глубине. Готовых решений именно для ночи не нашёл.
+The typical path in the Morrowind and Skyrim mods is as follows: put pipe mixes on the roofs and attach a ready-made smoke emitter to them. Where there is no pipe, smoke is let out of the opening (in the roof Skyrim). Some modes make vanilla smoke quieter and clearer or make it respond to wind and weather. OpenMW it "gives soft particles" in depth. I didn’t find any solutions for the night.
 
 ### Cited Findings
-- **OpenMW, мягкие частицы.** Включаются через `soft particles = true` в `[Shaders]` и автоматически применяются ко всем системам частиц. Документация приводит примеры: пар над горячим источником и низкий туман в подземельях. `size` (по умолчанию 45) задаёт мягкость перехода, больше значение — мягче край. `falloff` гасит геометрию, когда камера подходит близко; `falloffDepth` по умолчанию 300 единиц. — [OpenMW docs: Custom Shader Effects](https://openmw.readthedocs.io/en/latest/reference/modding/custom-shader-effects.html)
-- **OpenMW, баг с цветом частиц.** Из-за ошибки в `NiParticleColorModifier` дымоподобные частицы у `furn_6th_ashstatue` были заметно плотнее, чем в оригинальном Morrowind, где эффект тоньше. Это пример того, как порт движка меняет вид дыма. — [OpenMW issue #3676](https://gitlab.com/OpenMW/openmw/-/issues/3676)
-- **Morrowind: Subtle Smoke (wazabear)** делает многие дымовые эффекты «спокойнее и мягче для глаз». Технических деталей на странице нет. — [modding-openmw.com: Subtle Smoke](https://modding-openmw.com/mods/subtle-smoke)
-- **Morrowind: OpenMW Dynamic Candle Smoke** вешает дым на свечи, порождая VFX-объекты скриптом, без ESP. — [modding-openmw.com](https://modding-openmw.com/mods/openmw-dynamic-candle-smoke)
-- **Morrowind: дымовые трубы в Кальдере** (Nexus 45766) добавляют меши труб. Даёт ли мод дым, на странице не сказано (по сниппету). — [Nexus Morrowind 45766](https://www.nexusmods.com/morrowind/mods/45766)
-- **Skyrim SE, мод 78495.** Ванильный дым реагирует на направление и силу ветра, а значит и на погоду. Яркость дыма подстраивается через ENB particle intensity (по сниппету поиска; Nexus отдал 403). — [Nexus Skyrim SE 78495](https://nexusmods.com/skyrimspecialedition/mods/78495)
-- **Skyrim SE, мод 84271.** Добавляет трубы с дымом на ванильные фермы и трубу домам Солитьюда. У домов Вайтрана с очагом дым идёт из проёма в крыше (по сниппету). — [Nexus Skyrim SE 84271](https://nexusmods.com/skyrimspecialedition/mods/84271)
-- **Skyrim SE, Farmhouse Chimney (8766).** Добавлен вариант меша трубы без дыма, чтобы дым можно было выбрать отдельно (по сниппету). — [Nexus Skyrim SE 8766](https://nexusmods.com/skyrimspecialedition/mods/8766)
-- **Skyrim, мод 58424.** Обратное направление: делает дым большинства источников огня прозрачным (по сниппету). — [Nexus Skyrim 58424](https://www.nexusmods.com/skyrim/mods/58424)
-- **Skyrim, мод 113228.** Ретекстур дыма, углей и пепла в высоком разрешении с вариантами для слабых ПК (по сниппету). — [Nexus Skyrim 113228](https://www.nexusmods.com/skyrim/mods/113228)
-- **GD3D11** (DX11-рендерер для Gothic): поиск не нашёл ни мягких частиц, ни правок дыма. В найденных заметках о частицах упомянут только перевод частиц дождя на compute-шейдеры. — [GD3D11](https://github.com/degenerated1123/GD3D11)
+- **OpenMW, soft-particle.** Included via `soft particles = true` in `[Shaders]` and automatically applied to all particle systems. Documentation gives examples: steam over a hot spring and low fog in dungeons. `size` (default 45) sets the softness of the transition, more value - softer edge. `falloff` it dampens the geometry when the camera comes close; `falloffDepth` default 300 units. — [OpenMW docs: Custom Shader Effects](https://openmw.readthedocs.io/en/latest/reference/modding/custom-shader-effects.html)
+- **OpenMW, particle-colored.** Due to the error in `NiParticleColorModifier`, the smoke-like particles in `furn_6th_ashstatue` were noticeably denser than in the original Morrowind, where the effect is thinner. This is an example of how the engine port changes the way smoke is produced. — [OpenMW issue #3676](https://gitlab.com/OpenMW/openmw/-/issues/3676)
+- **Morrowind: Subtle Smoke (wazabear)** makes many smoke effects 'calmer "and softer for the eyes'". There are no technical details on the page. — [modding-openmw.com: Subtle Smoke](https://modding-openmw.com/mods/subtle-smoke)
+- **Morrowind: OpenMW Dynamic Candle Smoke** hung smoke on candles, generating VFX objects scripted, without ESP. — [modding-openmw.com](https://modding-openmw.com/mods/openmw-dynamic-candle-smoke)
+- **Morrowind: chimneys** (Nexus 45766) add pipe-mix. Does the mod give smoke, the page does not say (from the snippet). — [Nexus Morrowind 45766](https://www.nexusmods.com/morrowind/mods/45766)
+- **Skyrim SE, fashion 78495.** Vanilla smoke responds to wind direction and strength, and therefore to weather. Smoke brightness adjusts via ENB particle intensity (Search Snippet; Nexus gave 403). — [Nexus Skyrim SE 78495](https://nexusmods.com/skyrimspecialedition/mods/78495)
+- **Skyrim SE, fashion 84271.** Adds smoke pipes to vanilla farms and pipe to Solitude homes. At the houses of Vaitran with a hearth, smoke comes from the opening in the roof (according to the snippet). — [Nexus Skyrim SE 84271](https://nexusmods.com/skyrimspecialedition/mods/84271)
+- **Skyrim SE, Farmhouse Chimney (8766).** Added option of pipe mix without smoke, so that the smoke can be selected separately from (the snippet). — [Nexus Skyrim SE 8766](https://nexusmods.com/skyrimspecialedition/mods/8766)
+- **Skyrim, fashion 58424.** Reverse direction: makes the smoke of most fire sources transparent (snippet). — [Nexus Skyrim 58424](https://www.nexusmods.com/skyrim/mods/58424)
+- **Skyrim, fashion 113228.** High-resolution smoke, coal and ash retexture with options for weak (PCs snippet). — [Nexus Skyrim 113228](https://www.nexusmods.com/skyrim/mods/113228)
+- **GD3D11** (DX11- Gothic)renderer: Search found no soft particles or smoke edits. The particle notes found only mention the translation of rain particles to compute shaders. — [GD3D11](https://github.com/degenerated1123/GD3D11)
 
 ### Inferences
-- **Решение Вайтрана совпадает с решением проекта.** Дым из проёма кровли вместо новой трубы — это и есть выбор проекта для хижин порта без труб.
-- **Моды на ванильный дым** чаще делают его тише (Subtle Smoke, 58424), чем громче. Повод не перегружать: заметность лучше добирать формой и цветом (тёмный столб, ветер), а не непрозрачностью и числом частиц.
-- **Мягкие частицы по глубине** (OpenMW `soft_effect`) — стандартный приём против резких краёв дыма о кровлю и стены. В OpenGothic его нет (раздел 5), и он мог бы скрыть линию, где шлейф режется коньком.
+- **Vaitran's decision coincides with the draft decision.** Smoke from the roof opening instead of a new pipe is the choice of the project for the port huts without pipes.
+- **Vanilla smoke fashions** it is more likely to be quieter (Subtle Smoke, 58424) than louder. The reason is not overloaded: visibility is better to get shape and color (dark pillar, wind), and not opacity and the number of particles.
+- **Soft particles in depth** (OpenMW `soft_effect`) — standard reception against sharp edges of smoke on the roof and walls. It is not present in OpenGothic (section 5), and it could hide the line where the plume is cut by the skate.
 
 ### Gaps
-- Не нашёл, как моды Oblivion добавляли дым из труб.
-- Технических деталей модов Skyrim и Morrowind (NIF-излучатели, флаги освещения частиц, ночь) получить не удалось: Nexus отдаёт 403. Сведения выше — из сниппетов поиска.
-- Не нашёл мода, который отдельно меняет дым ночью (подсветка от очага, светящийся низ столба).
+- I didn't find how Oblivion mods added smoke from pipes.
+- Technical details of the Skyrim and Morrowind (NIF emitters, particle lighting flags, night) could not be obtained: Nexus gives the best of the modes 403. The information above - from the snippets of search.
+- I have not found a fashion that separately changes the smoke at (night light from the hearth, glowing bottom of the pole).
 
-## 5. Особенности OpenGothic: мягкие частицы, освещение, смешивание, ветер, отличия от оригинала
+## 5.  OpenGothic features: soft particles, lighting, mixing, wind, differences from the original
 
 ### Takeaway
-В OpenGothic частицы `BLEND` освещаются: солнцем через фазовую функцию Хеньи — Гринстейна, тенями от солнца и окружающим светом. Поэтому днём против солнца плотный дым становится серо-синим, а ночью — тёмно-серым. `ADD` и `MUL` не освещаются. Мягких частиц нет. Ветер частиц, режим по часам и флаг эмбиентности не работают. `MUL` (`SMOKE1`) рисуется чёрными прямоугольниками. Магический туман на меш-излучателе не реализован.
+In OpenGothic, `BLEND` particles are illuminated by the sun through the Henyi-Greenstein phase function, by the sun’s shadows and by the surrounding light. Therefore, during the day against the sun, dense smoke becomes gray-blue, and at night - dark gray. `ADD` and `MUL` is not illuminated. No soft particles. Particle wind, clock mode and ambience flag not working. `MUL` (`SMOKE1`) black-sketch. Magical fog on the emitter is not implemented.
 
 ### Cited Findings
-- **Освещение частиц BLEND.** Они рисуются в прямом проходе (`mainForward`): `color = albedo × diffuseLight(alpha) × exposure`. Для частиц (`T_PFX`) свет солнца берётся по фазовой функции `henyeyGreenstein(-dot(view, sunDir), a*0.63)`, где `a` — альфа частицы. Сверху умножаются тень солнца `calcShadow`, `scene.ambient` и `NightAmbient`. — [main.frag, стр. 105–130 и 443–458](../../OpenGothic/shader/materials/main.frag)
-- **Мягких частиц нет.** В `mainForward` нет выборки глубины сцены. Буфер глубины читается только в `mainGhost`. — [main.frag, стр. 443–510](../../OpenGothic/shader/materials/main.frag)
-- **Слова автора OpenGothic (Try) в issue #906.** Игра настраивает частицы как alpha-blended, поэтому в OpenGothic они получают тень от горы и зависят от направления света. Ночью они ближе к оригиналу на DX7, но совпадения 1:1 не будет. Короткая цитата: «they do receive shadowing, from the mountain and affected by light direction». — [OpenGothic issue #906](https://github.com/Try/OpenGothic/issues/906)
-- **Issue #871.** Магический туман вокруг предметов — система частиц с меш-излучателем. Её не реализовали из-за сомнений в производительности: частицы считаются на CPU, а при большой дальности обзора их много. Там же: у огней мира нет единиц яркости, и рендер обходит экспозицию хаками. — [OpenGothic issue #871](https://github.com/Try/OpenGothic/issues/871)
-- **Готовые PFX в порту, замеры проекта.**
-  - `LIGHTSMOKE` с 11–15 м почти не виден: серая дымка за коньком. `FIRE_SMOKE` с 15 м не виден вовсе. Ночью дым тёмно-серый и не светится.
-  - `SMOKE1` (`MUL`) движок рисует непрозрачными чёрными прямоугольниками.
-  - Днём против солнца плотный дым сходится к серо-синему, RGB ≈ 50–60, 55–75, 55–95, а это почти яркость неба. Рост числа излучателей с 13 до 40 поднял контраст к небу только с +5 до +7,5 уровней.
-  - Выводы для своего PFX: серый 60–90 вместо 150 → 255; рост частицы в 4–6 раз вместо 30; жизнь больше 8 с.
-  - Поворот излучателя `LIGHTSMOKE` (у него `dirFOR = object`) наклоняет шлейф по ветру мира.
+- **Particle illumination BLEND.** They're drawn in a straight passage (`mainForward`): `color = albedo × diffuseLight(alpha) × exposure`. For particles (`T_PFX`), the light of the sun is taken by the phase function `henyeyGreenstein(-dot(view, sunDir), a*0.63)`, where `a` is the alpha particle. The shadow of the sun, `calcShadow`, `scene.ambient` and `NightAmbient`. — [main.frag, strap. 105–130 and 443–458](../../OpenGothic/shader/materials/main.frag)
+- **No soft particles.**  `mainForward` does not have a depth sample of the scene. The depth buffer is only read in `mainGhost`. — [main.frag, strap. 443–510](../../OpenGothic/shader/materials/main.frag)
+- **Author's words OpenGothic (Try) in issue #906.** The game tunes the particles as alpha-blended, so in OpenGothic they get shadow from the mountain and depend on the direction of light. At night, they are closer to the original DX7, but the 1:1 will not match. The short quote is "they do receive shadowing, from the mountain and affected by light direction". — [OpenGothic issue #906](https://github.com/Try/OpenGothic/issues/906)
+- **Issue #871.** Magical fog around objects – a system of particles with a mesh emitter. It was not implemented due to doubts in performance: particles are considered on CPU, and with a long range of viewing, there are many of them. Ibid.: the lights of the world have no units of brightness, and the render bypasses the exposure of the hackami. — [OpenGothic issue #871](https://github.com/Try/OpenGothic/issues/871)
+- **Ready PFX in the port, project measurements.**
+  - `LIGHTSMOKE` with 11–15 m is almost invisible: gray haze behind the skate. `FIRE_SMOKE` with 15 m not visible at all. At night, the smoke is dark gray and does not glow.
+  - `SMOKE1` (`MUL`) the engine draws with opaque black rectangles.
+  - During the day, the dense smoke converges to gray-blue, RGB ≈ 50–60, 55–75, 55–95, and this is almost the brightness of the sky. The rise in the number of emitters from 13 to 40 has raised the contrast to the sky from only +5 to +7,5 levels.
+  - Conclusions for your PFX: gray 60–90 instead 150 → 255; particle growth 4–6 times instead of 30; life is more than 8.
+  - The turn of the `LIGHTSMOKE` emitter (he has `dirFOR = object`) tilts the plume in the wind of the world.
 
-  — [harbour-motion README, раздел «Дым»](../../reports/content/remaster/harbour-motion/README.md)
-- **Свои PFX без пересборки программ.** В проекте уже есть механизм `particles.d/*.json`: свой эффект наследует `base` и переопределяет исходные поля `C_PARTICLEFX` через `set`. Бенч проверен на `OWN_VOB_LAYER_SMOKE` от `FIRE_SMOKE`. — [docs/world-detail-plan.md, Д2б](../../docs/world-detail-plan.md)
-- **Режимы смешивания и размер в OpenGothic** — раздел 1: `BLEND` = SrcAlpha/1−SrcAlpha; `ADD` = SrcAlpha/One, неосвещённый; `MUL` = DstColor/SrcColor, неосвещённый. — [shaders.cpp](../../OpenGothic/common/graphics/shaders.cpp)
+  — [harbour-motion README, section "](../../reports/content/remaster/harbour-motion/README.md)
+- ** PFX without reassembling programs.** The project already has a mechanism `particles.d/*.json`: his effect inherits `base` and redefines the original fields `C_PARTICLEFX` via `set`. Bench tested for `OWN_VOB_LAYER_SMOKE` from `FIRE_SMOKE`. — [docs/world-detail-plan.md, D2b](../../docs/world-detail-plan.md)
+- **Mixing modes and size in OpenGothic** — section 1: `BLEND` = SrcAlpha/1−SrcAlpha; `ADD` = SrcAlpha/One, lightless; `MUL` = DstColor/SrcColor, lightless. — [shaders.cpp](../../OpenGothic/common/graphics/shaders.cpp)
 
 ### Inferences
-- **Почему ночной дым в OpenGothic тёмный, а в оригинале, вероятно, нет.** Если, как намекает Try, DX7-оригинал не освещал BLEND-частицы солнцем, то оригинальный дым ночью оставался «текстура × visTexColor», то есть светло-серым. В OpenGothic он тонет в ночном окружающем свете. Это догадка: прямого подтверждения поведения ZenGin нет.
-- **Как читаемость дыма ночью получают в OpenGothic** (варианты проекта, не проверены):
-  - заметный дым ночью — подсветка снизу: отдельный слабый `ADD`-слой у проёма, «отсвет очага»;
-  - либо принять, что ночью дым почти не виден, как в жизни.
-- **Без мягких частиц** край шлейфа режется о кровлю и конёк. Рождать частицы стоит чуть выше проёма или делать их мелкими у основания (`visSizeStart` мал, рост ×4–6), чтобы пересечение с кровлей было незаметно.
-- **Снос ветром** (`flockMode WIND`) не работает, поэтому дым по ветру делается наклоном излучателя (`dirFOR_S = OBJECT` + поворот vob) или небольшой горизонтальной составляющей `flyGravity_S`. Гравитация задаётся в мировых осях и одинаково сносит все излучатели (вывод из кода и вики).
+- **Why is the night smoke in OpenGothic dark, but the original probably not.** If, as Try, DX7 original did not illuminate the BLEND particles with the sun, the original smoke remained "texture × visTexColor" at night, meaning light gray. In OpenGothic, he drowns in the nighttime ambient light. This is a guess: there is no direct confirmation of ZenGin behavior.
+- **How to read smoke at night get in the OpenGothic** (project options, not verified):
+  - noticeable smoke at night - illumination from below: a separate weak `ADD` layer at the opening, the "light of the hearth";
+  - or assume that at night the smoke is almost invisible, as in life.
+- **No soft particles** the edge of the plume cuts against the roof and the skate. Giving birth to particles is just above the opening or make them small at the base (`visSizeStart` small, height ×4–6), so that the intersection with the roof was imperceptible.
+- **Demolition by wind** (`flockMode WIND`) does not work, so the smoke is wind-induced by the tilt of the emitter (`dirFOR_S = OBJECT` + rotation vob) or a small horizontal component `flyGravity_S`. Gravity is set in the world axes and equally demolishes all emitters output (from the code and wiki).
 
 ### Gaps
-- Отличается ли код частиц и шейдер в апстриме `Try/OpenGothic` от форка проекта, не сверялось.
-- Других issue OpenGothic о том, что дым отличается от оригинала, поиск (`smoke`, `particle`) не нашёл. Есть только #906 (освещение частиц) и #871 (магический туман).
+- Whether the code of particles and shader in the upstream `Try/OpenGothic` from the fork of the project, not checked.
+- Others issue OpenGothic the smoke is different from the original, the search for the (`smoke`, `particle`) found no. There's only one #906 (particle illumination) and #871 (magic mist).

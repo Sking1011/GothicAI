@@ -1,53 +1,53 @@
-# Mod-UI v1.4 (SDK v1.4.0): настройки и хоткеи модов в `ModState` + 3D-превью в Mod Hub
+# Mod-UI v1.4 (SDK v1.4.0): settings and hotkeys of mods in `ModState` + 3D-preview Mod Hub
 
-Дата: 2026-11-30
-Область: `OpenGothic/common/modkit`, `OpenGothic/common/mainwindow.cpp`, `mods/examples`, `sdk/v1`
+Date: 2026-11-30
+The Domain: `OpenGothic/common/modkit`, `OpenGothic/common/mainwindow.cpp`, `mods/examples`, `sdk/v1`
 
-## 1. Цель и эталон с числами
+## 1. Goal and quantitative reference
 
-После появления Mod Hub (`gothic:mod_hub`, `PR #1901`) игрок может открывать панели модов через `F11 / Alt+M`, но:
-- каждый мод вынужден вручную собирать UI даже ради 2–3 простых настроек, а привязать панель или действие мода к своей горячей клавише вообще нельзя;
-- карточка панели в Mod Hub показывает только текст без визуального якоря (3D-предмета).
+After the appearance of Mod Hub (`gothic:mod_hub`, `PR #1901`), the player can open the mod bars via `F11 / Alt+M`, but:
+- each mod is forced to manually collect UI even for the sake of 2–3 simple settings, and you can not tie a panel or mod action to your hot key at all;
+- the Mod Hub panel card shows only text without a visual anchor (3D subject).
 
-**Цель:** расширить SDK до **`v1.4.0`** тремя связанными возможностями без дублирования UI-рендерера и без смены формата сейвов (`v58`):
-1. **3D-превью в Mod Hub:** необязательное поле `icon_item` (канонический `item_id`, например `ember_smithing:ember_blade` или `base_gothic:itmi_gold`) в `ui.register_panel(spec)` — Mod Hub рисует вращающийся 3D-предмет (`UiNodeKind::ItemPreview`, `112×112`) прямо в карточке панели.
-2. **Декларативные настройки в `ModState`:** `ui.register_setting(spec)` (`toggle`, `slider`, `choice`) и `ui.get_setting(id)`. Значения хранятся в `ModStateStore` под ключами `cfg:<id>`, автоматически сохраняются в сейве `v58` и переживают `mod reload`. При изменении в новой вкладке **Settings & Keys** Mod Hub движок шлёт событие `modkit:setting_changed`.
-3. **Пользовательские хоткеи модов:** `ui.register_hotkey(spec)` (`id`, `label`, `description?`, `default_key?`, `panel_id?`) с хранением в `ModStateStore` (`hotkey:<id>`).
+**Goal:** expand SDK to **`v1.4.0`** with three related features without duplication of the UI renderer and without changing the format of saves (`v58`):
+1. **3D-preview Mod Hub:** the optional `icon_item` field (canonical `item_id`, such as `ember_smithing:ember_blade` or `base_gothic:itmi_gold`) in `ui.register_panel(spec)` — Mod Hub draws a rotating 3D object (`UiNodeKind::ItemPreview`, `112×112`) right in the panel card.
+2. **Declarative settings in `ModState`:** `ui.register_setting(spec)` (`toggle`, `slider`, `choice`) and `ui.get_setting(id)`. Values are stored in `ModStateStore` under `cfg:<id>` keys, automatically stored in a `v58` save and experienced `mod reload`. When changing the new **Settings & Keys** Mod Hub tab, the engine sends an event `modkit:setting_changed`.
+3. **Customized mod hotkeys:** `ui.register_hotkey(spec)` (`id`, `label`, `description?`, `default_key?`, `panel_id?`) deposited `ModStateStore` (`hotkey:<id>`).
 
-**Эталонные числа и лимиты:**
+**Reference numbers and limits:**
 - `MaxSettingsPerMod = 16`, `MaxSettingsTotal = 96`; `MaxHotkeysPerMod = 6`, `MaxHotkeysTotal = 24`.
-- **Безопасный пул клавиш (24 свободные клавиши, гарантированно без конфликта с управлением Gothic II, консолью Marvin, голосом `T` и Mod Hub `F11 / Alt+M`):**
+- **Safe key pool (24 free keys, guaranteed without conflict with Gothic II management, Marvin console, `T` voice and Mod Hub `F11 / Alt+M`):**
   - `F6`, `F7`, `F8`, `F9`, `F10`
   - `Alt+1` .. `Alt+9`
   - `Alt+G`, `Alt+H`, `Alt+J`, `Alt+K`, `Alt+L`, `Alt+N`, `Alt+P`, `Alt+R`, `Alt+U`, `Alt+Y`
-- Автозащита от коллизий: если `default_key` уже занят другим активным модом, второй мод стартует без привязки (`""`), а переключение клавиши в Mod Hub выбирает только свободные клавиши пула.
-- Формат сейва остаётся `v58` (никакой поломки старых сейвов).
+- Auto collision protection: if `default_key` is already occupied by another active mode, the second mode starts without binding (`""`), and the key switch in Mod Hub selects only the free pool keys.
+- The save format remains `v58` (no breakage of old saves).
 
-## 2. Как это решают другие и их ловушки
+## 2. How Others Solve It and Their Traps
 
-| Система | Подход | Ловушка | Наше решение |
+| System system | Approach | Trap | Our solution |
 |---|---|---|---|
-| **Skyrim MCM** | Моды описывают настройки скриптом, сами хранят их и биндят любые DX-сканкоды | Конфликты биндов с инвентарём/боем и между модами; рассинхрон состояния после перезагрузки скриптов | Закрытый пул из 24 безопасных клавиш, автоматическая проверка коллизий между модами, единое хранилище `ModStateStore` (`cfg:*` / `hotkey:*`) |
-| **Factorio Mod Settings** | Декларативная схема (`bool`, `int/double`, `string-setting`) с автогенерируемым экраном и кнопкой Reset | Отдельный UI-виджет для каждого экрана настроек | Вкладка **Settings & Keys** в `gothic:mod_hub` собирается из тех же узлов `ModPanelMenu` v1.2 (`Toggle`, `Slider`, `Tabs`, `Button`, `Badge`, `KeyValue`) |
-| **3D-иконки в каталогах** | Предварительно отрендеренные PNG-атласы | Лишние ассеты, устаревающие при замене меша модом | Живой `UiNodeKind::ItemPreview` поверх `ContentRegistry` + `Item::drawInventoryRecord` (работает и для мод-предметов, и для `base_gothic:*`) |
+| **Skyrim MCM** | Mods describe the settings with the script, store them themselves and bind any DX scancodes | Binda conflicts with inventory/fight and between mods; state synchronous after rebooting scripts | Closed pool of 24 secure keys, automatic collision check between modes, single storage `ModStateStore` (`cfg:*` / `hotkey:*`) |
+| **Factorio Mod Settings** | Declarative diagram (`bool`, `int/double`, `string-setting`) with autogenerated screen and button Reset | A separate UI widget for each settings screen |  **Settings & Keys** tab in `gothic:mod_hub` is made from the same nodes `ModPanelMenu` v1.2 (`Toggle`, `Slider`, `Tabs`, `Button`, `Badge`, `KeyValue`) |
+| **3D-catalogue icons** | Pre-rendered PNG atlases | Excessive Assets Obsolete When Replacing a Mode Mesh | Live `UiNodeKind::ItemPreview` over `ContentRegistry` + `Item::drawInventoryRecord` (works for both mod and for the `base_gothic:*`) |
 
-## 3. Пробелы движка, которые закрываем
+## 3. The engine gaps that we close
 
-1. `OpenGothic/common/modkit/modui.h`: `iconItem` в `RegisteredPanelDef`, `ModSettingKind`, `RegisteredSettingDef`, `RegisteredHotkeyDef`, `allowedModHotkeys()` / `isAllowedModHotkey()` и лимиты в `UiLimits`.
-2. `OpenGothic/common/modkit/modhub.cpp` + `modhost.{h,cpp}` + `modhost_internal.h`: биндинги `ui.register_setting`, `ui.get_setting`, `ui.register_hotkey`; 3-вкладочный Mod Hub (`Panels` с 3D `ItemPreview`, `Settings & Keys` с `Reset Defaults`, `Loaded Mods`); `ModHost::dispatchHotkey(...)` с поддержкой переключения панели и события `modkit:hotkey`.
-3. `OpenGothic/common/mainwindow.cpp`: трансляция безопасных `Tempest::KeyEvent` в `ModHost::dispatchHotkey(...)`.
-4. `OpenGothic/common/testbench_exec.cpp`: команда `modui hotkey <key>` для автопроверки запуска панели по хоткею.
-5. `OpenGothic/common/modkit/sdkschema.h` (`v1.4.0`) + перегенерация `sdk/v1/` + примеры в `mods/examples/ember_combat` (`icon_item`, `auto_hud`, `forge_target`, хоткей `F6`) и `mods/examples/guild_renown` (`icon_item`, `discount_alerts`, хоткей `F7`).
+1. `OpenGothic/common/modkit/modui.h`: `iconItem`  `RegisteredPanelDef`, `ModSettingKind`, `RegisteredSettingDef`, `RegisteredHotkeyDef`, `allowedModHotkeys()` / `isAllowedModHotkey()` and limits in `UiLimits`.
+2. `OpenGothic/common/modkit/modhub.cpp` + `modhost.{h,cpp}` + `modhost_internal.h`: binding `ui.register_setting`, `ui.get_setting`, `ui.register_hotkey`; 3- Mod Hub (`Panels` with 3D `ItemPreview`, `Settings & Keys`  `Reset Defaults`, `Loaded Mods`); `ModHost::dispatchHotkey(...)` support for switching panels and events `modkit:hotkey`.
+3. `OpenGothic/common/mainwindow.cpp`: broadcasting of safe `Tempest::KeyEvent` to `ModHost::dispatchHotkey(...)`.
+4. `OpenGothic/common/testbench_exec.cpp`:  `modui hotkey <key>` team for autochecking hotkey panel launch.
+5. `OpenGothic/common/modkit/sdkschema.h` (`v1.4.0`) +  `sdk/v1/` overgeneration + examples in `mods/examples/ember_combat` (`icon_item`, `auto_hud`, `forge_target`, hotkey `F6`) and `mods/examples/guild_renown` (`icon_item`, `discount_alerts`, hotkey `F7`).
 
-## 4. Критерии приёмки
+## 4. Acceptance criteria
 
-1. **C++-контракты (`gothic-modkit-phase2/4/5-contract`):**
-   - `ui.register_panel` с `icon_item` (в `buildModHubPanel` появляется `UiNodeKind::ItemPreview`), лимиты и namespace для `register_setting` / `register_hotkey`.
-   - Сохранение настроек и хоткеев в `ModStateStore` через `reloadScripts`, событие `modkit:setting_changed`, сброс `reset_settings`.
-   - Защита от коллизии `default_key` между двумя модами, перебор свободных клавиш `hk_cycle:*` / сброс `hk_clear:*`, срабатывание `dispatchHotkey` (открытие и закрытие панели + `modkit:hotkey`).
-   - Паритет `sdk/v1/` (`ApiVersion = "1.4.0"`).
-2. **Визуальные скриншоты (`python3 scripts/check_modkit_ui.py`):**
-   - `mod_hub_panels.png` — Mod Hub с вращающимся 3D-превью Ember Blade (`preview_draws > 0` подтверждается `modui panel-status require-preview`) и бейджем хоткея `F6`.
-   - `mod_hub_settings.png` — новая вкладка **Settings & Keys** с настройками и хоткеем `ember_combat`.
-   - Открытие `Forgemaster Codex` напрямую через `modui hotkey F6` (без Mod Hub и консоли) + все прежние скриншоты без регрессий (итого 11 скриншотов).
-3. **Слои и техдолг:** `0` новых нарушений в `engine_layers.py` и `debt.py`.
+1. **C++-contract (`gothic-modkit-phase2/4/5-contract`):**
+   - `ui.register_panel`  `icon_item` ( `buildModHubPanel` appears in `UiNodeKind::ItemPreview`), limits and namespace for `register_setting` / `register_hotkey`.
+   - Save settings and hotkeys in `ModStateStore` via `reloadScripts`, `modkit:setting_changed` event, reset `reset_settings`.
+   - Protection against `default_key` collision between two modes, brute force of `hk_cycle:*` free keys / reset of `hk_clear:*`, activation of `dispatchHotkey` (opening and closing of the panel + `modkit:hotkey`).
+   - Parity `sdk/v1/` (`ApiVersion = "1.4.0"`).
+2. **Visual screenshots (`python3 scripts/check_modkit_ui.py`):**
+   - `mod_hub_panels.png` — Mod Hub with a rotating 3D preview Ember Blade (`preview_draws > 0` confirmed by `modui panel-status require-preview`) and a hotkey badge `F6`.
+   - `mod_hub_settings.png` — new **Settings & Keys** tab with settings and hotcake `ember_combat`.
+   - Opening `Forgemaster Codex` directly via `modui hotkey F6` (without Mod Hub and console) + all previous screenshots without regressions (final 11 screenshots).
+3. **Layers and techdebt:** `0` new violations of `engine_layers.py` and `debt.py`.

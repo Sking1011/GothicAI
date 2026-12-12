@@ -1,173 +1,173 @@
-# Этап 9.3 после слияния с main: lockstep, realtime и новая native-база
+#  9.3 Stage after merging with main: lockstep, realtime and new native base
 
-17 октября 2026 года, Ryzen 9 3950X. После слияния ветки боевого тела с main (PR #153: Jolt,
-физический персонаж NPC) runner собран заново и проверен тремя способами:
+17 october 2026, Ryzen 9 3950X. After the merging of the branch of the fighting body with main (PR #153: Jolt,
+physical NPC) runner re-assembled and verified in three ways:
 
-- 64 + 64 отложенные дуэли P30 в realtime драйвером gate;
-- те же дуэли в lockstep коллектором;
-- полная процедура gate.
+- 64 + 64 delayed P30 duels in realtime driver gate;
+- the same duels in the lockstep collector;
+- complete gate.
 
-Сила P30 в lockstep на 2048 дуэлях после слияния описана в плане (9.3).
+ P30 strength in lockstep on 2048 duels after merger described in plan (9.3).
 
-**Итог.**
+**Outcome.**
 
-- **Lockstep принимает те же решения, что realtime.** Ни одна из 128 дуэлей не разошлась без сбоя
-  realtime, исход совпал во всех 128. Оценку в lockstep по-прежнему можно переносить на realtime.
-- **Сбоев realtime стало намного больше.** Шаг runner на новом движке длиннее примерно на 4,6 мс:
-  медиана 25,3 мс против 20,7 мс при тике 33,3 мс, а в первую секунду боя — 29 мс. Окно, в которое
-  команда успевает до следующего шага, сжалось до 2–4 мс. Поэтому 100 команд из 2361 отклонены как
-  устаревшие (до слияния 1 из 2194). Тик в тик с lockstep совпали 25 из 64 открытых дуэлей и 15 из
-  64 у стены (до слияния 64 и 63).
-- **По процедуре gate P30 на новом движке проходит все пороги, кроме нагрузки 4 NPC.** Там доля
-  нейронного управления 0,918 при пороге 0,95 (на старом движке 0,986). Причина та же: в мире с
-  четырьмя управляемыми NPC команды чаще опаздывают на тик.
-- **Native-база для следующего gate заведена.** Это новый эталон native-off и прогон
-  `stage9-rt-eval-v5`. Native-эпизоды нового движка совпадают со старыми только в 46 из 95, так
-  что старая база больше не годится.
+- **Lockstep makes the same decisions as realtime.** None of the 128 duels went unchallenged
+  realtime, matched up 128. The lockstep score can still be transferred to realtime.
+- ** realtime failures have become much more frequent.**  runner step on the new engine is longer at about 4,6 ms:
+  median 25,3 ms vs 20,7 ms at 33,3 ms, and in the first second of the fight - 29 ms. The window
+  the team manages to the next step, compressed to 2–4 ms.  100 commands from 2361 are therefore rejected as
+  obsolete (before the merger of 1 from the 2194). Tick to tick with lockstep matched 25 from 64 open duels and 15 from
+  64 on the wall (before the 64 merger and 63).
+- **According to the gate P30 procedure, the new engine passes all thresholds, except for the load 4 NPC.** There's a share
+  neural control of 0,918 at the threshold of 0,95 (on the old engine 0,986). The same reason: in a world with
+  four NPC -managed teams are more likely to be late for ticking.
+- **Native-the base for the next gate is set up.** This is a new benchmark native-off and run
+  `stage9-rt-eval-v5`. Native-the new engine episodes match the old ones only in 46 from 95
+  that the old base is no longer good.
 
-## Что запускалось
+## What's going on
 
-- **Runner.** Коммит `aa13181f`, голова PR #153. Движок и код тела в нём те же, что в нынешнем
+- **Runner.**  `aa13181f` Committ, head PR #153. The engine and body code are the same as the one in the current one
   main.
-  - Собран на Ryzen в отдельной папке `~/gothic-ai/body-api-merged`, прежняя сборка `body-api` не
-    тронута.
+  - Consolidated on Ryzen in a separate `~/gothic-ai/body-api-merged` folder, the previous `body-api` build is not
+    touched.
   - `gothic-body-runner` `2af9cd46…`, `libOpenGothic.a` `1a15fb62…`.
-  - `OPENGOTHIC_PHYSICS_THREADS=0` по умолчанию.
-  - Тесты resolver: 12 из 12.
-- **Модель.** P30 (`edcb77c3…`, `~/gothic-ai/body/models/p30`, он же `working`).
-- **Realtime.** [`body-stage9-duels.sh`](../../../scripts/body-stage9-duels.sh) `realtime`, те же
-  64 отложенные дуэли (seed 90000–90063) и конфигурации, что в
-  [отчёте gate P30](../2026-10-16-gate-r3m-p30/README.md#дуэли-в-realtime-p30): открытая арена и
+  - `OPENGOTHIC_PHYSICS_THREADS=0` default.
+  - Tests resolver: 12 from 12.
+- **Model.** P30 (`edcb77c3…`, `~/gothic-ai/body/models/p30`, hey `working`).
+- **Realtime.** [`body-stage9-duels.sh`](../../../scripts/body-stage9-duels.sh) `realtime`, same
+  64 delayed duels (seed 90000–90063) and configurations that
+  [report gate P30](../2026-10-16-gate-r3m-p30/README.md#duels-in-realtime-p30): open-area
   `near_wall`, `OPENGOTHIC_BODY_SCRIPT_RNG=isolated`.
 - **Lockstep.** [`body_rl_collect.py`](../../../scripts/body_rl_collect.py) `--keep-journals
-  --temperature 0 --seed-start 90000 --episodes 64 --workers 16` (и `--geometry near_wall`), затем
+  --temperature 0 --seed-start 90000 --episodes 64 --workers 16` (и `--geometry near_wall`), later
   [`body_schedule_equivalence.py`](../../../scripts/body_schedule_equivalence.py).
-- **Процедура gate.**
-  - Прогон `stage9-rt-eval-v5` — как `stage9-rt-eval-v4` (P30), изменены только runner и имя
-    прогона ([конфигурации](../../../evals/npc-body/stage9-rt-eval-v5/)).
-  - Замороженный код — код v4.
-  - Фазы: setup, shadow, realtime, realtime-reaction, нагрузка, screening.
-  - Сравнение:
+- **Procedure gate.**
+  -  `stage9-rt-eval-v5` run is like `stage9-rt-eval-v4` (P30), only runner and name changed
+    run-through ([configuration](../../../evals/npc-body/stage9-rt-eval-v5/)).
+  - Frozen code - code v4.
+  - Phase: setup, shadow, realtime, realtime-reaction, load, screening.
+  - Comparison:
     [`body_stage9_gate_compare.py`](../../../scripts/body_stage9_gate_compare.py) `--gate
     stage8-final-gate-v16 --baseline stage9-rt-eval-v4 --candidate stage9-rt-eval-v5`.
-- Все прогоны шли под общим замком `body-simulation.lock`, до перехода Ryzen на `gq`.
+- All runs were run under the common `body-simulation.lock` lock before the transition to Ryzen  `gq`.
 
-## Lockstep против realtime
+## Lockstep against realtime
 
-| | Открытая, до слияния | Открытая, после | У стены, до | У стены, после |
+| | Open, prior to merger | Open, after | By the wall, up to | By the wall, after |
 |---|---:|---:|---:|---:|
-| Тик в тик | 64/64 | 25/64 | 63/64 | 15/64 |
-| Разошлись после сбоя realtime | 0 | 39 | 1 | 49 |
-| **Разошлись без сбоя** | **0** | **0** | **0** | **0** |
-| Тот же исход | 64 | 64 | 64 | 64 |
-| Отклонённые команды realtime | 0 из 1136 | 50 из 1209 | 1 из 1058 | 50 из 1152 |
-| Опоздавшие команды | 0 | 8 | 0 | 5 |
-| Опросы, увидевшие больше одного тика | 1 | 81 | 20 | 72 |
+| Tick to tick | 64/64 | 25/64 | 63/64 | 15/64 |
+| Split up after the crash realtime | 0 | 39 | 1 | 49 |
+| **Spread out without a hitch** | **0** | **0** | **0** | **0** |
+| Same outcome | 64 | 64 | 64 | 64 |
+| Rejected teams realtime | 0 from 1136 | 50 from 1209 | 1 from 1058 | 50 from 1152 |
+| Late teams | 0 | 8 | 0 | 5 |
+| Surveys that have seen more than one tick | 1 | 81 | 20 | 72 |
 
-Каждое расхождение начинается со сбоя realtime, который lockstep воспроизвести не может:
+Each discrepancy begins with a realtime failure that lockstep cannot replicate:
 
-- команда отклонена (`stale_observation`);
-- команда принята на тик позже;
-- опрос увидел сразу несколько тиков.
+- team rejected (`stale_observation`);
+- team picked up on tick later;
+- the survey saw several tics at once.
 
-Исход дуэли от этого не меняется. Но HP в realtime теперь чуть ниже, чем в lockstep: 289,4 против
-293,7 на открытой арене и 281,4 против 285,9 у стены.
+The outcome of the duel doesn't change. But HP in realtime now a little lower than in lockstep: 289,4 against
+293,7 in the open arena, 281,4 vs. 285,9.
 
-## Почему realtime сбоит чаще
+## Why realtime Fails More Often
 
-Драйвер gate ждёт наблюдение следующего тика, прогоняет модель и арбитраж и отправляет команду
-примерно через 2,8 мс после наблюдения. Runner читает команды только между шагами. Если следующий
-шаг начался раньше, чем пришла команда, она ссылается на устаревшее наблюдение. Тогда runner её
-отклоняет, а драйвер решает заново по следующему наблюдению.
+The gate driver waits for the next tick, runs the model and arbitrage, and sends the command
+approximately through 2,8 ms after observation. Runner he reads commands only between steps. If the next
+the move started before the team came in, it cites outdated surveillance. Then runner hers
+rejects, and the driver decides again on the following observation.
 
-| P30, открытая арена | До слияния | После | После, потоки Jolt = 4 (16 дуэлей) |
+| P30, open-area | Before the merger | After | After, the Jolt = 4 (16 duels streams) |
 |---|---:|---:|---:|
-| Шаг (от срока до конца), медиана, мс: первая секунда / дальше | 24,6 / 20,7 | 29,1 / 25,3 | 28,8 / 25,0 |
-| — p95, мс: первая секунда / дальше | 26,6 / 24,0 | 31,4 / 28,5 | 30,8 / 28,2 |
-| Окно до следующего шага, p5, мс: первая секунда / дальше | 6,5 / 9,4 | 2,0 / 4,8 | 2,4 / 5,1 |
-| — медиана, мс: первая секунда / дальше | 8,7 / 12,6 | 4,3 / 8,0 | 4,5 / 8,2 |
-| Отклонённые команды | 0 | 50 из 1209 | 2 из 289 (без потоков на тех же дуэлях — 22 из 327) |
+| Step (from time to end), median, MS: first second / further | 24,6 / 20,7 | 29,1 / 25,3 | 28,8 / 25,0 |
+| — p95, MS: first second/further | 26,6 / 24,0 | 31,4 / 28,5 | 30,8 / 28,2 |
+| Window to next step, p5, MS: first second / further | 6,5 / 9,4 | 2,0 / 4,8 | 2,4 / 5,1 |
+| — median, MS: first second/next | 8,7 / 12,6 | 4,3 / 8,0 | 4,5 / 8,2 |
+| Rejected teams | 0 | 50 from 1209 | 2  289 (without streams on the same duels - 22 from the same duels 327) |
 
-- **Сами тики остались ровными:** p99 интервала 36 мс, задержек больше 45 мс нет. Медленнее стал
-  каждый шаг, а не отдельные.
-- **Сбои сосредоточены в начале боя.** Из 50 отклонений на открытой арене 32 приходятся на первую
-  команду эпизода, ещё 16 — на первую секунду, позже только 2. В первую секунду шаг тяжелее всего,
-  и окно там в медиане 4,3 мс.
-- **Потоки Jolt шаг почти не укорачивают** (−0,3 мс). Значит, лишнее время — последовательная
-  работа, а не параллельный шаг физики. Отклонений в диагностике меньше, 2 против 22. Но окно
-  выросло всего на 0,2–0,5 мс, так что на 16 дуэлях вывода из этого нет. К тому же потоки ломают
-  fork-reset и общее расписание с lockstep.
-- **Что именно стало дороже, не измерено.** Кандидаты:
-  - обновления физических персонажей двух NPC — в Jolt они идут последовательно;
-  - работа новых систем main на каждом шаге.
+- **The tics themselves remained flat:** p99  36 ms interval, no delays greater than 45 ms. Slower
+  each step, not individual.
+- **The disruptions are concentrated at the start of the fight.**  50 deviations in the open arena 32 account for the first
+  episode command, 16 for the first second, later only 2. The first second is the hardest step,
+  and the window there is in the median 4,3 ms.
+- ** Jolt streams are almost not shortened** (−0,3 ms). So, the extra time is consistent
+  work, not a parallel step of physics. Diagnostic deviations are less, 2 vs 22. But the window
+  it grew by only 0,2–0,5 ms, so there is no inference from this in 16 duels. Besides, the streams break
+  fork-reset and the general schedule with lockstep.
+- **What is more expensive is not measured.** Candidates:
+  - updating the physical characters of the two NPC - Jolt they go on consecutively;
+  - new main systems are working at every step of the way.
 
-## Сила P30 на новом движке
+## The power of P30 on the new engine
 
-| | Realtime до слияния | Realtime после | Lockstep до | Lockstep после |
+| | Realtime merger | Realtime after | Lockstep up to | Lockstep after |
 |---|---:|---:|---:|---:|
-| Открытая арена: победы | 64/64 | 64/64 | 64/64 | 64/64 |
-| — HP из 300 | 294,0 | 289,4 | 294,0 | 293,7 |
-| — без урона | 55 | 50 | | |
-| — длительность побед | 10,0 с | 10,3 с | | |
-| — доля нейронного управления, минимум | 1,0 | 0,833 | | |
-| — дуэлей с долей ниже 0,95 | 0 | 29 | | |
-| У стены: победы | 64/64 | 64/64 | 64/64 | 64/64 |
-| — HP из 300 | 282,5 | 281,4 | 282,5 | 285,9 |
-| — без урона | 43 | 44 | | |
-| — длительность побед | 9,9 с | 10,0 с | | |
-| — доля нейронного управления, минимум | 0,941 | 0,857 | | |
-| — дуэлей с долей ниже 0,95 | 1 | 29 | | |
+| Open Arena: Winnings | 64/64 | 64/64 | 64/64 | 64/64 |
+| — HP from 300 | 294,0 | 289,4 | 294,0 | 293,7 |
+| — damageless | 55 | 50 | | |
+| — win-win | 10,0 s | 10,3 s | | |
+| — neural control, minimum | 1,0 | 0,833 | | |
+| — duels 0,95 | 0 | 29 | | |
+| By the wall: wins | 64/64 | 64/64 | 64/64 | 64/64 |
+| — HP from 300 | 282,5 | 281,4 | 282,5 | 285,9 |
+| — damageless | 43 | 44 | | |
+| — win-win | 9,9 s | 10,0 s | | |
+| — neural control, minimum | 0,941 | 0,857 | | |
+| — duels 0,95 | 1 | 29 | | |
 | Fallback | 0 | 0 | | |
 
-Отклонённая команда снижает долю нейронного управления в дуэли: в ней 15–25 решений, и одна
-потерянная команда даёт 0,94–0,96. Так набираются 29 дуэлей ниже 0,95.
+The rejected team reduces the share of neural control in the duel: it has 15–25 solutions, and one of them is the same
+lost team gives 0,94–0,96. This is how 29 duels are scored below 0,95.
 
-## Процедура gate на новом движке
+##  gate procedure on the new engine
 
-| | P30, старый движок (v4) | P30, новый движок (v5) | Порог |
+| | P30, arch-engine (v4) | P30, new-engine (v5) | Threshold |
 |---|---:|---:|---:|
-| Обычный realtime: neural control (min) | 1,0 | 1,0 | ≥ 0,95 |
-| — model step / collector → send / observation → arbitration p95, мс | 1,19 / 1,63 / 2,88 | 1,29 / 1,67 / 3,02 | 5 / 20 / 100 |
-| Защитная реакция: collector → send / obs → arbitration p95, мс | 7,07 / 8,63 | 7,61 / 9,22 | ≤ 20 / ≤ 100 |
-| Блок после замаха, игровые мс (окно удара) | 66 (166) | 66 (166) | в окне |
-| **Нагрузка 4 NPC: neural control (min)** | 0,986 | **0,918** | ≥ 0,95 |
-| — model step / collector → send / obs → arbitration p95, мс | 1,11 / 3,71 / 5,68 | 1,17 / 5,49 / 36,6 | 5 / 20 / 100 |
-| — отклонённые команды за повтор | 1–2 | 9–12 | |
+| Normal realtime: neural control (min) | 1,0 | 1,0 | ≥ 0,95 |
+| — model step / collector → send / observation → arbitration p95, ms | 1,19 / 1,63 / 2,88 | 1,29 / 1,67 / 3,02 | 5 / 20 / 100 |
+| Protective response: collector → send / obs → arbitration p95, MS | 7,07 / 8,63 | 7,61 / 9,22 | ≤ 20 / ≤ 100 |
+| Block after swing, play MS (hit window) | 66 (166) | 66 (166) | window-wise |
+| **The load 4 NPC: neural control (min)** | 0,986 | **0,918** | ≥ 0,95 |
+| — model step / collector → send / obs → arbitration p95, ms | 1,11 / 3,71 / 5,68 | 1,17 / 5,49 / 36,6 | 5 / 20 / 100 |
+| — drop-off | 1–2 | 9–12 | |
 | Runtime fallback | 0 | 0 | 0 |
-| Screening: успех против native, п.п. (дуэль) | +55 | +45 | ≥ −15 |
-| Screening: дистанция / атака / блок / дуэли | 20 · 20 · 20 · 20 из 20 | 20 · 20 · 20 · 20 из 20 | |
-| Screening-дуэли: HP P30 | 280,1 | 283,6 | |
-| Screening-дуэли: победы native | 9/20 | 11/20 | |
+| Screening: success against native, p.p. (duel) | +55 | +45 | ≥ −15 |
+| Screening: distance / attack / block / duels | 20 · 20 · 20 · 20 from 20 | 20 · 20 · 20 · 20 from 20 | |
+| Screening-duel: HP P30 | 280,1 | 283,6 | |
+| Screening-duels: victories native | 9/20 | 11/20 | |
 
-- **Порог нарушен только в нагрузке.** Все четыре повтора дают 0,918–0,940. С четырьмя
-  физическими NPC шаг ещё тяжелее: наблюдение → арбитраж p95 выросло с 5,7 до 36,6 мс, но до
-  порога в 100 мс далеко.
-- **Остальные пороги пройдены.** В фазе realtime два эпизода нейтрального блока потеряли по одной
-  команде (доля 0,889 и 0,5). Блок в порог обычного realtime не входит, как и в gate v16.
-- **Native стал сильнее в дуэли:** 11 побед из 20 против 9. Поэтому разница успеха P30 с native
-  сократилась с +55 до +45 п.п.
+- **The threshold is broken only in load.** All four repetitions give 0,918–0,940. With four
+  physical NPC the next step is even harder: observation → arbitration p95 grew 5,7 up to 36,6 but before
+  threshold in 100 ms is far away.
+- **The rest of the thresholds are passed.** In realtime, two episodes of neutral block lost one each
+  a the team (share of 0,889 and 0,5). The block in the threshold of ordinary realtime is not included in the gate v16.
+- **Native he got stronger in a duel:** 11 wins from 20 vs 9. Therefore, the difference in P30 success with native
+  decreased from +55 to +45 p.
 
-## Новая native-база
+## New native database
 
-**1. Эталон native-off.**
+**1. Reference native-off.**
 
-- Setup gate сравнивает свежую запись native-off с эталоном этапа 3
-  (`body-headless/runs/stage3-v1/native-off`, старый движок). Native-off — три нативные дуэли
-  стенда, seed 17, 29 и 43.
-- На новом runner запись расходится с эталоном: длительность 14,1 / 15,6 / 23,6 с стала 21,3 /
-  18,4 / 21,3 с, порядок событий другой. Поэтому setup любого gate на новом движке падал бы.
-- Новый эталон — первая запись native-off на новом runner: `~/gothic-ai/body/data/native-base-v1/native-off`.
-  Её сделала первая попытка setup v5; она сохранена как `setup-probe-vs-stage3`.
-- Повторный setup записал native-off заново, и запись совпала с эталоном: 0 различий на 418, 365 и
-  406 проверках порядка.
+- Setup gate compares the fresh native-off record with the stage reference 3
+  (`body-headless/runs/stage3-v1/native-off`, arch-engine). Native-off — three-dual
+  test bench, seed 17, 29 and 43.
+- On the new runner, the recording differs from the standard: the duration of 14,1 / 15,6 / 23,6 with became 21,3 /
+  18,4 / 21,3 s the order of events of another.  setup of any gate on the new engine would fall.
+- New benchmark – the first entry of native-off on the new runner: `~/gothic-ai/body/data/native-base-v1/native-off`.
+  She made her first attempt setup v5; it's preserved as `setup-probe-vs-stage3`.
+- The setup re-recorded native-off again, and the record matched the 0 score on 418, 365 and QQ
+  406 check-up.
 
-**2. Native-эпизоды фаз gate.**
+**2. Native-phase-out gate.**
 
-- Прогон v5 даёт 95 native-эпизодов: shadow 1, realtime 8, реакция 2, screening 80, нагрузка 4.
-- Со старым движком совпали 46 из 95: shadow 0/1, realtime 4/8, реакция 2/2, screening 40/80,
-  нагрузка 0/4. На старом движке повтор gate давал 95 из 95 (v4 против gate v16).
+- The v5 run gives 95 native episodes: shadow 1, realtime 8, 2, screening 80, load 4.
+- The old engine was matched by 46 from 95: shadow 0/1, realtime 4/8, reaction 2/2, screening 40/80,
+  load 0/4. On the old engine, repeat gate gave 95 from 95 (v4 against gate v16).
 
-**3. Как следующей процедуре gate использовать базу.**
+**3. How to use the base base for the next gate procedure.**
 
 ```sh
 GOTHIC_BODY_SSH=ryzen GOTHIC_BODY_ENGINE=gothic-ai/body-api-merged \
@@ -178,53 +178,53 @@ python3 body_stage9_gate_compare.py --gate stage8-final-gate-v16 --baseline stag
   --candidate <run> --output <compare.json>
 ```
 
-- **Проверка базы:** `native replay` должен показать 95 из 95. Тогда GRU-эпизоды кандидата
-  сравниваются с P30 на том же движке.
-- **Заморозка кода:** v5 замораживал код v4 с конфигурациями
-  [`stage9-rt-eval-v5`](../../../evals/npc-body/stage9-rt-eval-v5/), копия лежит в
+- **Checking the base:** `native replay` must show the 95 from 95. Then GRU episodes of the candidate
+  comparison with P30 on the same engine.
+- **Code freeze:** v5 freezes the v4 code with configurations
+  [`stage9-rt-eval-v5`](../../../evals/npc-body/stage9-rt-eval-v5/), copy
   `~/gothic-ai/body/rl/gate-v5-code`.
-- **Новая сборка движка — новая база:** другой runner требует снова записать native-off и прогнать
+- **New engine assembly - new base:**  runner requires you to write native-off again and run it
   gate.
-- **Повторяемость:** то, что 95 native-эпизодов фаз повторяются на новом движке, проверит первая же
-  следующая процедура. Пока проверен повтор только native-off.
+- **Repeatability:** the fact that 95 native-episode phases are repeated on the new engine will check the first phase
+  next-procedure. Until the replay is checked, only native-off.
 
-## Изменения в скриптах
+## Script changes
 
-- **[`body-bc-remote.sh`](../../../scripts/body-bc-remote.sh)** получил три переменные, значения по
-  умолчанию прежние:
-  - `GOTHIC_BODY_ENGINE` — папка движка (исходники, сборка и provenance);
-  - `GOTHIC_BODY_PREPARE_CODE` — какой код замораживает `prepare`;
-  - `GOTHIC_BODY_NATIVE_REFERENCE` — эталон native-off для setup.
-- **[`body-stage9-duels.sh`](../../../scripts/body-stage9-duels.sh)** получил `DUELS_ENGINE`:
-  движок, который записывается вместе с `DUELS_RUNNER`.
-- **[`body_stage9_gate_compare.py`](../../../scripts/body_stage9_gate_compare.py)** получил
-  `--baseline` (с каким прогоном процедуры парить кандидата) и подсчёт совпавших native-эпизодов.
-  На старых данных v4 против gate v16 подсчёт даёт 95 из 95.
+- **[`body-bc-remote.sh`](../../../scripts/body-bc-remote.sh)** I got three variables, the values of
+  default:
+  - `GOTHIC_BODY_ENGINE` — engine folder (sources, assembly and provenance);
+  - `GOTHIC_BODY_PREPARE_CODE` — what code is frozen `prepare`;
+  - `GOTHIC_BODY_NATIVE_REFERENCE` — standard native-off  setup.
+- **[`body-stage9-duels.sh`](../../../scripts/body-stage9-duels.sh)** got `DUELS_ENGINE`:
+  the engine that is recorded with `DUELS_RUNNER`.
+- **[`body_stage9_gate_compare.py`](../../../scripts/body_stage9_gate_compare.py)** got
+  `--baseline` (what is the procedure to soar with) and counting the matching native episodes.
+  On the old v4 vs gate v16 data, the 95 count is given from the 95.
 
-## Ограничения и что дальше
+## Limitations and what's next
 
-- **Главная находка — сбои realtime на новом движке.** Из-за них gate проваливает порог нагрузки.
-  Возможно, то же самое ждёт этап 10, если сервис политики получает наблюдения тем же способом.
-  Это стоит проверить нагрузочным прогоном этапа 10.
-- **Порядок работы дальше:**
-  1. профиль шага runner ([`body-runner-gdb-sample.sh`](../../../scripts/body-runner-gdb-sample.sh));
-  2. убрать лишнюю работу;
-  3. повторить realtime-дуэли и gate.
+- **The main finding is realtime failures on the new engine.**  gate is failing to meet the load threshold.
+  Perhaps the same thing awaits the 10 stage if the policy service receives observations in the same way.
+  It is worth checking the load run stage 10.
+- **Mode of work to follow:**
+  1. step-figure runner ([`body-runner-gdb-sample.sh`](../../../scripts/body-runner-gdb-sample.sh));
+  2. squash;
+  3. repeat realtime duels and gate.
 
-  Ослаблять порог 0,95 нельзя.
-- **Lockstep тоже медленнее.** Коллектор на 64 дуэлях (16 воркеров) работал 11,7 с вместо 8,0 с.
-  Перед следующими раундами RL пропускную способность стоит перемерить
+  The 0,95 threshold cannot be lowered.
+- **Lockstep slower.** Collector on 64 duels (16) workman 11,7 instead 8,0 s
+  Before the next rounds of RL, the bandwidth should be measured
   (`scripts/body_sim_bench.py`).
-- Сила P30 по-прежнему видна только в lockstep на 2048 дуэлях, а в realtime — на 128 дуэлях, где
-  сильные модели почти всегда выигрывают.
+- Force P30 still visible only in lockstep on 2048 duels, and in realtime - on 128 duels
+  strong models almost always win.
 
-**Данные на Ryzen.**
+**Data on Ryzen.**
 
-- Сборка: `~/gothic-ai/body-api-merged` (`source`, `build`, `provenance`).
-- Realtime: `~/gothic-ai/body/rl/rt-duels-v3` (`p30`, `p30-wall`, `p30-jolt4-first16`, сравнения со
-  старым движком).
-- Lockstep: `~/gothic-ai/body/rl/merged-p30-rtcheck-{open,near_wall}` с `equivalence.json`.
-- Native-база: `~/gothic-ai/body/data/native-base-v1` и прогон `~/gothic-ai/body/data/stage9-rt-eval-v5`.
-- Сравнение gate: `~/gothic-ai/body/rl/gate-compare-v5/compare-v4-v5.json`.
+- Build: `~/gothic-ai/body-api-merged` (`source`, `build`, `provenance`).
+- Realtime: `~/gothic-ai/body/rl/rt-duels-v3` (`p30`, `p30-wall`, `p30-jolt4-first16`, comparison
+  arch-engine).
+- Lockstep: `~/gothic-ai/body/rl/merged-p30-rtcheck-{open,near_wall}` with `equivalence.json`.
+- Native-base: `~/gothic-ai/body/data/native-base-v1` and run `~/gothic-ai/body/data/stage9-rt-eval-v5`.
+- Comparison gate: `~/gothic-ai/body/rl/gate-compare-v5/compare-v4-v5.json`.
 
-Сжатая сводка — [summary.json](summary.json).
+A brief summary — [summary.json](summary.json).

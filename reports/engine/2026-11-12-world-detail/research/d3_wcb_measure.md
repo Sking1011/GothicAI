@@ -1,6 +1,6 @@
-# Step Д3, task 2: the cooked chunk `.wcb` measured before the format is fixed
+# Step D3, task 2: the cooked chunk `.wcb` measured before the format is fixed
 
-Date: 2026-11-13. Plan: [`docs/landscape-plan.md`](../../../../docs/landscape-plan.md), «Д3 по задачам», task 2. Layout proposal: [`d3_design_scout.md`](d3_design_scout.md), section 3.
+Date: 2026-11-13. Plan: [`docs/landscape-plan.md`](../../../../docs/landscape-plan.md), "D3 task-wise", task 2. Layout proposal: [`d3_design_scout.md`](d3_design_scout.md), section 3.
 
 Question: what does reading the world cost today, stage by stage, what is left when each cell is read from a cooked binary chunk instead, and does the measurement ask for a change of the layout before later tasks build on it.
 

@@ -1,104 +1,104 @@
-# Временное сглаживание (TAA) и временной апскейл: исследование (3.11.2026)
+# Temporary Agape (TAA) and Temporary Upscale: A Study (3.11.2026)
 
-Этап 1 [плана графики](../../../docs/graphics-plan.md). В проекте TAA ещё не делали, рецепта в `docs/` нет, поэтому сначала — исследование по правилу [AGENTS.md](../../../AGENTS.md).
+Stage 1 [schedule](../../../docs/graphics-plan.md).  TAA has not yet been done, there is no prescription in `docs/`, so first, the rule study [AGENTS.md](../../../AGENTS.md).
 
-## Цель
+## Goal
 
-Картинка без мерцания краёв, листвы и бликов, сравнимая по чёткости с суперсэмплингом. Это основа для следующих шагов:
-- SSAO, туман и будущие SSGI и SSR можно считать с меньшим числом выборок и копить по кадрам;
-- пониженное разрешение перестаёт быть мылом: временной апскейл собирает полный кадр из нескольких смещённых.
+Picture without flickering edges, foliage and highlights, comparable in clarity to supersampling. This is the basis for the next steps:
+- SSAO, fog and future SSGI and SSR can be counted with fewer samples and saved by frames;
+- reduced resolution ceases to be soap: a temporary upscale collects a full frame of several offset.
 
-Второе важно для Mac. На Retina M1 Pro улица стоит 25–41 мс GPU на кадр, а 50 % разрешения снижает это до 15–19 мс ([performance.md](../../../docs/performance.md)). Сейчас пониженное разрешение растягивает MetalFX Spatial, без новых деталей.
+The second is important Mac. On Retina M1 Pro street stands 25–41 ms GPU per frame  50 % resolution reduces this to 15–19 ms ([performance.md](../../../docs/performance.md)). Now, the reduced resolution stretches MetalFX Spatial, without new details.
 
-## Эталон
+## Reference
 
-- **Неподвижный кадр:** сошедшийся TAA близок к суперсэмплингу 8–16 выборок на пиксель. Каждый кадр камера сдвигается на долю пикселя по последовательности Холтона (2, 3), история копится с весом около 0,9: новый кадр даёт ~10 %. После ~16 кадров вклад первого кадра меньше 20 % ([Karis 2014](#источники)).
-- **Движение:** края не «ползут лесенкой», листва и тонкие линии (верёвки, перила, ветки) не мерцают. За движущимся NPC нет шлейфа: в кадре, где открылся фон, он не мутный дольше нескольких кадров.
-- **Цена:** один полноэкранный проход: окно 3×3 текущего кадра и бикубическая выборка истории. Свою цену меряем сами через `perf.sh` и `OPENGOTHIC_GPU_SKIP`. Чужим числам для Metal не доверяем.
+- **Still frame:** converging TAA is close to supersampling 8–16 samples per pixel. Each frame is shifted by a fraction of a pixel by the Holton sequence (2, 3), the story accumulates with a weight of about 0,9: a new frame gives a new picture of the camera ~10 %. After ~16 frames, the contribution of the first frame is less 20 % ([Karis 2014](#sources)).
+- **Movement:** edges do not "crawl the ladder", foliage and thin lines (ropes, railings, branches) do not flicker. There is no plume behind the moving NPC: in the frame where the background opened, it is not cloudy longer than a few frames.
+- **Cost:** one full screen pass: current frame 3×3 window and bicubic history sampling. We measure our prices through `perf.sh` and `OPENGOTHIC_GPU_SKIP`. We don’t trust other people’s Metal numbers.
 
-## Как делают другие и где ловушки
+## How others do and where are the traps
 
-- **Схема UE4** ([Karis 2014](#источники)) стала стандартом:
-  - смещение проекции по субпикселю;
-  - история перепроецируется по векторам движения;
-  - вектор берётся у ближайшего по глубине пикселя окна 3×3, иначе края движущихся объектов теряют свой вектор;
-  - история читается фильтром Catmull-Rom, а не билинейным, иначе каждый кадр она мылится;
-  - история обрезается по цветам окрестности в YCoCg;
-  - вес кадра — по обратной яркости: одна яркая искра не прожигает историю.
-- **Обрезка по дисперсии** ([Salvi 2016](https://developer.download.nvidia.com/gameworks/events/GDC2016/msalvi_temporal_supersampling.pdf)): коробку цвета строят по среднему и отклонению окна, она теснее AABB. Ловушка — параметр γ. Высокий γ даёт шлейфы, низкий возвращает дрожание. Новые работы предлагают ещё более тесные оболочки ([Ikkala 2024](https://webpages.tuni.fi/vga/publications/k_DOP_clipping_Ikkala2024.pdf)). Обзор приёмов и их провалов — [Yang, Liu, Salvi 2020](https://research.nvidia.com/labs/rtr/publication/yang2020survey).
-- **Главные источники брака** ([обзор](https://research.nvidia.com/labs/rtr/publication/yang2020survey)):
-  - открытие фона (disocclusion);
-  - тонкая геометрия: она есть в одних смещениях и пропадает в других;
-  - неверные векторы движения. Объект двигался, а вектор посчитан только по камере — получается шлейф.
-- **Полупрозрачное** не пишет глубину и векторов не имеет: дым, огонь, частицы, вода. FSR2 для этого принимает маску реактивности (насколько не доверять истории) и маску прозрачности. Маску можно получить сам: сравнить копию кадра до полупрозрачного с итогом ([FSR2](https://gpuopen.com/?p=61401)).
-- **Резкие смены кадра** — смена камеры в диалоге, телепорт, загрузка — требуют сброса истории, иначе один кадр будет призраком прошлого.
-- **Мыло.** Даже хороший TAA размывает. Обычно после него стоит лёгкое повышение резкости (CAS или RCAS). Отдельно проверяем, что текстуры не теряют деталь: смещение мипов на −0,5…−1 при апскейле.
-- **MetalFX Temporal** ([Apple](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscalerdescriptor/isoutputresolutionmotionvectorsenabled.md)): апскейлер Apple с тем же входом — цвет, глубина, векторы движения, смещение камеры, маска реактивности, экспозиция. Заголовки `MTLFXTemporalScaler.hpp` уже лежат в `lib/Tempest/Engine/thirdparty/metal-cpp/MetalFX/`, Spatial-версия уже подключена. На Vulkan своё: на 3080 у GPU большой запас, хватит своего TAAU, FSR не нужен.
+- **Scheme UE4** ([Karis 2014](#sources)) became the standard:
+  - subpixelation;
+  - history is reprojected by vectors of motion;
+  - the vector is taken from the nearest pixel depth of the 3×3 window, otherwise the edges of moving objects lose their vector;
+  - the story is read by Catmull-Rom filter, not bilinear, otherwise every frame is washed;
+  - the story is cut by the colors of the surrounding area YCoCg;
+  - the weight of the frame is in reverse brightness: one bright spark does not burn through the story.
+- **Dispersion trimming** ([Salvi 2016](https://developer.download.nvidia.com/gameworks/events/GDC2016/msalvi_temporal_supersampling.pdf)): the color box is built on the average and deviation of the window, it is closer AABB. Trap - parameter γ. High γ gives plumes, low returns tremors. New works offer even tighter shells ([Ikkala 2024](https://webpages.tuni.fi/vga/publications/k_DOP_clipping_Ikkala2024.pdf)). Overview of techniques and their failures — [Yang, Liu, Salvi 2020](https://research.nvidia.com/labs/rtr/publication/yang2020survey).
+- **The main sources of marriage** ([survey](https://research.nvidia.com/labs/rtr/publication/yang2020survey)):
+  - background-opening (disocclusion);
+  - subtle geometry: it is in some displacements and disappears in others;
+  - misvector. The object moved, and the vector is calculated only by the camera - it turns out a plume.
+- **Semi-transparent** it does not write depth and has no vectors: smoke, fire, particles, water. FSR2 it uses a mask of reactivity (how much you can’t trust history) and a mask of transparency. The mask can be obtained yourself: compare a copy of the frame to a semitransparent with the result ([FSR2](https://gpuopen.com/?p=61401)).
+- **Sharp frame changes** — changing the camera in the dialogue, teleporting, downloading – require resetting the story, otherwise one frame will be a ghost of the past.
+- **Soap.** Even a good TAA blurs. Usually, there is a slight increase in sharpness after it (CAS or RCAS). Separately check that textures do not lose detail: shifting the mips to −0,5…−1 when using the scale.
+- **MetalFX Temporal** ([Apple](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscalerdescriptor/isoutputresolutionmotionvectorsenabled.md)):  Apple upscaler with the same input – color, depth, motion vectors, camera displacement, reactivity mask, exposure.  `MTLFXTemporalScaler.hpp` headers are already in `lib/Tempest/Engine/thirdparty/metal-cpp/MetalFX/`, Spatial version is already connected. On Vulkan on his own 3080 at GPU A large stock, enough of your own TAAU, FSR needless.
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-Сверено по коду.
+Code-checked.
 
-| Нужно | Есть | Где |
+| Need to | There is | Location |
 |---|---|---|
-| Смещение проекции | нет. `Renderer::updateCamera` берёт `camera.projective()` и `viewProj()` как есть | `common/graphics/renderer.cpp` |
-| Прошлая матрица камеры | нет. `SceneGlobals` хранит только текущие `viewProject`/`viewProjectInv` и их варианты LWC | `sceneglobals.*` |
-| Векторы движения | нет. G-буфер: `gbufDiffuse` RGBA8, `gbufNormal` R32U, `gbufOrm` RGBA8, глубина | `renderer.cpp`, `shader/materials/main.frag` |
-| Прошлые матрицы объектов и костей | нет. `InstanceStorage` — один SSBO, правки кладёт `patch.comp`. Прошлой копии нет, при стриминге Id выделяются и освобождаются | `instancestorage.*` |
-| Движение вершин без матриц | ветер у статичных мешей, волны Гёрстнера у воды, ткань, морфы лиц | `vertex_process.glsl`, `water/`, `clothvisual.*` |
-| Место для резолва | есть: после полупрозрачного и подводного прохода, до блума и тонмаппинга, в линейном `sceneLinear` R11G11B10 | `Renderer::draw` |
-| Копия кадра до полупрозрачного | есть точка: перед `drawTranslucent` | `Renderer::draw` |
-| Пониженное разрешение и апскейл | есть: `vidResIndex` 75 % и 50 %; MetalFX Spatial (`cmd.upscale`) или Lanczos в тонмаппинге | `renderer.cpp`, `gapi/metal/mtcommandbuffer.cpp` |
-| CMAA2 | есть, `-aa 1` по умолчанию. При TAA выключается | `drawCMAA2` |
-| Съёмка и замер | `shot`, `rec`, `perf.sh`, интервалы GPU на Metal | `testbench.cpp`, `scripts/` |
+| Shifting projection | no. `Renderer::updateCamera` takes `camera.projective()` and `viewProj()` as is | `common/graphics/renderer.cpp` |
+| The camera's past matrix | no. `SceneGlobals` only the current `viewProject`/`viewProjectInv` and its variants are stored LWC | `sceneglobals.*` |
+| Motion vectors | no. G-buffer: `gbufDiffuse` RGBA8, `gbufNormal` R32U, `gbufOrm` RGBA8, depth | `renderer.cpp`, `shader/materials/main.frag` |
+| Past object and bone matrices | no. `InstanceStorage` — one SSBO, edits put in `patch.comp`. There is no previous copy, when streaming Id are allocated and released | `instancestorage.*` |
+| No-matrices motion | wind at static meds, Görstner waves at water, tissue, facial morphs | `vertex_process.glsl`, `water/`, `clothvisual.*` |
+| Resolve location | there: after a translucent and underwater passage, to the bloom and tonmapping, in a linear `sceneLinear` R11G11B10 | `Renderer::draw` |
+| Copy of the frame to semitransparent | there's a point before `drawTranslucent` | `Renderer::draw` |
+| Reduced resolution and upscale | is `vidResIndex` 75 % and 50 %; MetalFX Spatial (`cmd.upscale`) or Lanczos in tonmapping | `renderer.cpp`, `gapi/metal/mtcommandbuffer.cpp` |
+| CMAA2 | there is, `-aa 1` by default.  TAA turns off | `drawCMAA2` |
+| Shooting and measuring | `shot`, `rec`, `perf.sh`,  GPU intervals Metal | `testbench.cpp`, `scripts/` |
 
-Пробелы: смещение камеры, прошлые матрицы камеры и объектов, вектор движения в G-буфере, история и её сброс, маска полупрозрачного.
+Gaps: camera displacement, past camera and object matrices, motion vector in G buffer, history and reset, semitransparent mask.
 
-## Как сделать — подшаги
+## How to do it - stepping
 
-Каждый подшаг — свой PR, включается флагом, пока пользователь не принял вид.
+Each substep, a PR, is switched on with a flag until the user has taken the form.
 
-1. **1а — TAA по камере.**
-   - Смещение Холтона (8 фаз) только у главной проекции. Тени, HiZ прошлого кадра и UI не смещаются.
-   - Прошлая матрица камеры без смещения.
-   - Вектор статики считается в резолве из глубины.
-   - Резолв по схеме Karis + Salvi: ближайший вектор 3×3, Catmull-Rom, обрезка в YCoCg, вес по яркости.
-   - Сброс истории при смене камеры, телепорте и загрузке. CMAA2 при TAA выключается.
+1. **1a - TAA on camera.**
+   - Holton displacement (8 phase) only in the main projection. Shadows, past frame HiZ and UI are not shifted.
+   - Past camera matrix without bias.
+   - The static vector is considered in a resol from the depth.
+   -  Karis + Salvi resolution: nearest vector 3×3, Catmull-Rom, cropping in YCoCg, weight by brightness.
+   - Resetting history when changing camera, teleport and loading. CMAA2 when TAA is off.
 
-   Шлейфы за NPC здесь ожидаемы: их сдерживает обрезка, а чинит 1б.
-2. **1б — векторы движения объектов.**
-   - Вложение RG16F в G-буфере; вершинный шейдер считает и прошлую позицию.
-   - Прошлые матрицы объектов и костей — копия `InstanceStorage` до правки кадра. Новый Id получает прошлое = текущее.
-   - Ветер и волны — по прошлому времени. Обе ветки: вершинная и меш-шейдерная (`-ms`).
-3. **1в — полупрозрачное и резкость.**
-   - Маска реактивности из разницы кадра до и после полупрозрачного.
-   - RCAS после резолва и смещение мипов −0,5 перенесены в 1а (ревью клипов 2026-11-04, [отчёт 1а](step-1a.md#резкость-замер-по-клипам)); здесь остаётся смещение мипов под пониженное разрешение.
-4. **1г — временной апскейл.**
-   - MetalFX Temporal на Mac: те же вход, векторы и маска.
-   - Свой TAAU на Vulkan.
-   - Пресет Mac — 67 % или 50 % внутреннего разрешения, по замеру.
-5. **1д — тонмаппер и грейдинг.** Отдельное короткое исследование. Обратный ACES в `textureAlbedo()` держит вид оригинальных текстур, поэтому смена кривой не должна их сдвинуть.
+   The plumes are for NPC here are expected: they are restrained by pruning, and repair 1b.
+2. **1b - vectors of movement of objects.**
+   - Including RG16F in a G buffer; the top shader also considers the previous position.
+   - Past object and bone matrices - copy of `InstanceStorage` before editing the frame. New Id gets past = current.
+   - Wind and waves - in the past. Both branches: top and mesh-shader (`-ms`).
+3. **1c - translucent and sharpness.**
+   - Reactivity mask from the difference in frame before and after the translucent.
+   - RCAS post-resolution −0,5 transferred 1a (review of clips 2026-11-04, [ 1 report](step-1a.md#sharp-measured-by-clips)); here is the shift of the mips to a lower resolution.
+4. **1d-time scale.**
+   - MetalFX Temporal  Mac: same input, vectors and mask.
+   - Your TAAU on Vulkan.
+   - Preset Mac — 67 % or 50 % of internal resolution, by measurement.
+5. **1d - tonmapper and grade.** Separate short study. Reverse ACES in `textureAlbedo()` keeps the original textures in view, so changing the curve should not move them.
 
-## Приёмка
+## Acceptance
 
-Вид принимает пользователь по клипу «CMAA2 | TAA» рядом, не по стоп-кадру. Числа — ограничители.
+View takes the user on the clip "CMAA2 | TAA" next to, not on the stop frame. Numbers are limiters.
 
-- **Стенд** (подшаг 0 плана графики): `rec`-клипы одних и тех же мест.
-  - Рынок: герой идёт за камерой `cam follow`, вокруг прохожие.
-  - Лесная дорога: листва и ветер.
-  - Медленный поворот камеры на месте: края крыш, верёвки, перила.
-  - Ночь у жаровни: огонь и дым.
-  - Плюс стоп-кадры `perf-shot`.
-- **Мерцание:** при неподвижной камере на неподвижной сцене средняя разница яркости соседних кадров. У TAA она должна быть заметно ниже, чем у CMAA2. Листву, которая качается сама, исключаем маской.
-- **Чёткость** сошедшегося стоп-кадра: энергия градиента не ниже ~0,9 от CMAA2, после CAS.
-- **Шлейф:** за идущим NPC на контрастном фоне — по клипу, глазом. После 1б — не дольше 2–3 кадров.
-- **Цена:** GPU-время `perf.sh` (рынок, лес, интерьер) с TAA и без. На Mac также цена прохода вычитанием. Для 1г — выигрыш кадра на 67 % и 50 % при виде, который пользователь принял.
+- **Test setup** (substep 0 graphics plan:) `rec` clips of the same places.
+  - Market: Hero goes for a `cam follow` camera, around passers-by.
+  - Forest road: foliage and wind.
+  - Slow camera turn in place: edges of roofs, ropes, railings.
+  - Night at the roast: fire and smoke.
+  - Plus the stop frames `perf-shot`.
+- **Twinkle:** at a still camera on a still scene, the average difference in the brightness of adjacent frames.  TAA should be significantly lower than that of CMAA2. The leaves that swing themselves, exclude the mask.
+- **Clarity** converged stop frame: the energy of the gradient is not lower than ~0,9 from CMAA2, after CAS.
+- **schleife:** behind the NPC on a contrasting background - by clip, by eye. After 1b no longer 2–3 staff.
+- **Cost:** GPU- `perf.sh` (market, forest, interior) with and without TAA. On Mac, the pass price is also subtracted. For 1d - winning frame on 67 percent 50 % of the view the user has received.
 
-## Источники
+## Sources
 
-- Brian Karis, «High Quality Temporal Supersampling», SIGGRAPH 2014, курс Advances in Real-Time Rendering.
+- Brian Karis, "High Quality Temporal Supersampling", SIGGRAPH 2014, course Advances in Real-Time Rendering.
 - Marco Salvi, [«An Excursion in Temporal Supersampling»](https://developer.download.nvidia.com/gameworks/events/GDC2016/msalvi_temporal_supersampling.pdf), GDC 2016.
 - Lei Yang, Shiqiu Liu, Marco Salvi, [«A Survey of Temporal Antialiasing Techniques»](https://research.nvidia.com/labs/rtr/publication/yang2020survey), Computer Graphics Forum 2020.
-- Ikkala и др., [«k-DOP Clipping»](https://webpages.tuni.fi/vga/publications/k_DOP_clipping_Ikkala2024.pdf), SIGGRAPH Asia 2024 Technical Communications.
-- AMD, [FidelityFX Super Resolution 2](https://gpuopen.com/?p=61401): векторы движения, маски реактивности и прозрачности, их автоматическое получение.
-- Apple, [MetalFX: `MTLFXTemporalScaler`](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscalerdescriptor/isoutputresolutionmotionvectorsenabled.md); заголовки metal-cpp в `lib/Tempest/Engine/thirdparty/metal-cpp/MetalFX/`.
+- Ikkala etc., ["k-DOP Clipping"](https://webpages.tuni.fi/vga/publications/k_DOP_clipping_Ikkala2024.pdf), SIGGRAPH Asia 2024 Technical Communications.
+- AMD, [FidelityFX Super Resolution 2](https://gpuopen.com/?p=61401): vectors of motion, masks of reactivity and transparency, their automatic receipt.
+- Apple, [MetalFX: `MTLFXTemporalScaler`](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscalerdescriptor/isoutputresolutionmotionvectorsenabled.md);  metal-cpp headers `lib/Tempest/Engine/thirdparty/metal-cpp/MetalFX/`.

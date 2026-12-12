@@ -1,8 +1,8 @@
-# Тост достижения в игре, 2026-10-28
+# Achievement toast in play, 2026-10-28
 
-Проверка вида тоста `feat_toast` (протокол v53, [achievements.md](../../../docs/achievements.md#как-видно-игроку)) на Mac, кадрами самого движка.
+Check the type of toast `feat_toast` (Protocol v53, [achievements.md](../../../docs/achievements.md#as-you-can-see-the-player)) on Mac, frames of the engine itself.
 
-Как снято: [`toast_probe.py`](toast_probe.py) — подставной ИИ-сервер. После загрузки мира он ждёт 12 с и шлёт по тосту каждые 9 с с иконками категорий из набора стиля. Стенд [`toast.bench`](toast.bench) с `ui on` снимает кадры с интерфейсом. Окно — 1280×800, новая игра.
+How to remove: [`toast_probe.py`](toast_probe.py) - a fake AI server. After downloading the world, it waits for 12 c and toasts every 9 with category icons from the style set.  [`toast.bench`](toast.bench) test bench with `ui on` captures frames with interface. Window - 1280×800, new game.
 
 ```
 uv run --with websockets python toast_probe.py 47899 server/src/gothic_ai/assets/feats/categories
@@ -10,9 +10,9 @@ OPENGOTHIC_BENCH=toast.bench OPENGOTHIC_BENCH_OUT=out OPENGOTHIC_BENCH_REALTIME=
   Gothic2Notr -g <Gothic II> -window -devmode -nomenu -nointro
 ```
 
-Папку `out` нужно создать заранее: если её нет, игра падает на сохранении кадра.
+ `out` folder must be created in advance: if it is not, the game falls on the save frame.
 
-- [`toast-full.jpg`](toast-full.jpg) — весь кадр. Тост стоит в левом верхнем углу и не задевает полоску здоровья врага, субтитры и окно сделки справа.
-- [`toasts.jpg`](toasts.jpg) — три тоста подряд.
+- [`toast-full.jpg`](toast-full.jpg) — frame. The toast is in the upper left corner and does not touch the enemy's health strip, subtitles and the deal window on the right.
+- [`toasts.jpg`](toasts.jpg) — three-toast.
 
-В первом прогоне длинное название («Волки, которых не было») переносилось и наезжало на строку. Теперь высота названия считается по переносу, а тост стал шире — название в четыре слова умещается в одну строку.
+In the first run, the long name ("Wolves Who Were Not") was carried over and hit the line. Now the height of the name is considered by transfer, and the toast has become wider - the name of four words fits in one line.

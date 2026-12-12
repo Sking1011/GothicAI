@@ -1,77 +1,77 @@
-# Урон живым физическим телам — этап 8, шаг 4а
+# Damage to living physical bodies - stage 8step 4
 
-## Как работает сейчас
+## How it works now
 
-Приёмка по решению пользователя от 2026-11-01 выполнена: **11/11 случаев ON, 11/11 OFF**, 32 native дуэли на режим, одна Mac-пара и четыре нативных контракта на окончательном коде.
+Acceptance by the user from 2026-11-01 is performed: **11/11 cases ON, 11/11 OFF**, 32 native duels per mode, one Mac pair and four native contracts on the final code.
 
-- `[GAME] body_impact_damage=1` по умолчанию. Выключение: `=0`, Marvin `toggle body_impact_damage`, `BODY_IMPACT_DAMAGE=0` в `scripts/bench.sh` / `scripts/ryzen.sh`.
-- У физического рэгдолла учитываются таз, позвоночник и голова. Конечности исключены. Контакты с `C_Landscape`, `C_Object` и `C_MovableVob` дают нормальную составляющую относительной скорости в точке контакта до решения Jolt.
-- Отброс стоящего NPC заклинанием остаётся анимированным. Удар его капсулы и существующее приземление используют одно окно с рэгдоллом: 300 мс на NPC, один урон по максимальной скорости. При пережитом приземлении ванильные `emitSoundSVM("SVM_%d_AARGH")` и `clearState(true)` выполняются сразу по прежней проверке HP; в окно откладывается только изменение HP. Для движущейся мебели учитывается скорость точки её поверхности.
-- Урон считает неизменный `DamageCalculator::damageFall`: гильдия, `falldown_height`, `falldown_damage`, `PROT_FALL`. Затухание рэгдолла `.12`, интеграторы, равновесие и урон оружием не менялись. Обычные анимированные падения сохраняют прежний путь.
-- Оглушённые, мёртвые и `IMMORTAL` исключены. Виновник — источник запускающего толчка, сохранённый слабой ссылкой. Смерть выставляет `lastHit/currentOther` и идёт через штатное изменение HP, `PERC_ASSESSMURDER` и деяние `murder`. Новые несмертельные контакты капсулы и рэгдолла не добавляют реакцию ИИ или восприятие.
+- `[GAME] body_impact_damage=1` default. Shutdown: `=0`, Marvin `toggle body_impact_damage`, `BODY_IMPACT_DAMAGE=0` in `scripts/bench.sh` / `scripts/ryzen.sh`.
+- Physical ragdoll takes into account the pelvis, spine and head. Limbs excluded. Contacts with `C_Landscape`, `C_Object`, and `C_MovableVob` give the normal relative speed component at the point of contact before the decision is made Jolt.
+- The cast of the standing NPC spell remains animated. His capsule impact and existing landing use one window with ragdoll: 300 ms on NPC, one damage on top speed. When the vanilla `emitSoundSVM("SVM_%d_AARGH")` and `clearState(true)` are performed immediately after the previous check HP; only change is postponed in the window HP. For moving furniture, the speed of the point of its surface is taken into account.
+- Damage counts unchanged `DamageCalculator::damageFall`: Guild, `falldown_height`, `falldown_damage`, `PROT_FALL`.  `.12` Ragdoll Attenuation, Integrators, Balance and Weapons Damage Haven't Changed. Ordinary animated falls keep the old path.
+- Deafened, Dead and `IMMORTAL` excluded. The culprit is the source of the triggering push, saved by a weak link. Death exposes `lastHit/currentOther` and goes through a normal change of HP, `PERC_ASSESSMURDER` and deed `murder`. New non-lethal capsule and ragdoll contacts don't add AI response or perception.
 
-Модули: `common/physics/{collisionworld,dynamicworld,ragdoll}.*`, `common/world/objects/npc.*`, `common/game/movealgo.cpp`. Стенд — [`body-impact.bench`](../../../scripts/bench/body-impact.bench), контракт — `gothic-physics-contract`.
+Modules: `common/physics/{collisionworld,dynamicworld,ragdoll}.*`, `common/world/objects/npc.*`, `common/game/movealgo.cpp`. Stand - [`body-impact.bench`](../../../scripts/bench/body-impact.bench), contract — `gothic-physics-contract`.
 
-## Падения 2, 5 и 10 м
+## Falls in 2, 5 and 10 m
 
-Решение ведущей сессии (Claude): **скорость корпуса ±10% от `sqrt(2gh)`**, урон — по измеренной скорости. HP рэгдолла и анимированного NPC приводятся рядом справочно, без порога паритета.
+Decision of the leading session (Claude): **body speed ±10% from `sqrt(2gh)`**, damage - measured speed. HP ragdoll and animated NPC are given a number of references, without the parity threshold.
 
-Оба человека — `BAU_904_BAUER`, гильдия 8, 75 кг, порог 500 см, 20 HP/м, `PROT_FALL=0`. Настоящий нокдаун создаётся через урон/равновесие; после оседания тело поднимается на заданную высоту с нулевыми начальными скоростями. Контроль медленно сходит с уступа той же высоты. Опора — ровная нативная статичная геометрия стенда. Квестовый возврат выключается только в подготовке и восстанавливается при очистке.
+Both men are `BAU_904_BAUER`, 8, 75 kg, 500 threshold see 20 HP/m, `PROT_FALL=0`. Real knockdown is created through damage/equilibrium; after subsidence, the body rises to a given height with zero initial speeds. Control slowly descends from the same height. Support - flat native static geometry of the test bench. Quest return is turned off only in preparation and restored during cleaning.
 
-| Высота, м | Контакт корпуса, м/с | `sqrt(2gh)`, м/с | Отклонение | HP рэгдолла ON | HP анимированного | HP рэгдолла OFF |
+| Height, m | Contact of the hull, m/s | `sqrt(2gh)`, m/s | Deviation | HP ragdoll | HP animated | HP ragdoll |
 |---|---:|---:|---:|---:|---:|---:|
 | 2 | 6.124722 | 6.260991 | 2.176% | 0 | 0 | 0 |
 | 5 | 9.518928 | 9.899495 | 3.844% | 0 | 7 | 0 |
 | 10 | 13.240813 | 14.000000 | 5.423% | 78 | 113 | 0 |
 
-На 10 м эквивалентная высота измеренной скорости — 8,9446 м, ванильная формула даёт 78 HP. Сопротивление `.12` сохранено.
+At 10 m, the equivalent height of the measured speed is 8,9446 m, the vanilla formula gives 78 HP.  `.12` resistance maintained.
 
-## Стены и смертельная атрибуция
+## Walls and lethal attribution
 
-Каждый случай — тот же живой нокдаун. Стенд отдельно пишет скорость запуска и измеренную скорость контакта. Начальный импульс компенсирует только первый шаг штатного затухания: `v_launch = v_contact / (1 - .12/120)`. Это обеспечивает требуемые 6/10/14 м/с именно в контакте; параметры движка не меняются. Проверяется остановка перед стеной и отклонение скорости не больше 1%.
+Every case is the same live knockdown. The test bench separately writes the launch speed and the measured contact speed. Initial impulse compensates only for the first step of the regular attenuation: `v_launch = v_contact / (1 - .12/120)`. This provides the required 6/10/14 m/s in contact; engine parameters do not change. Check the stop in front of the wall and the deviation of speed is no more 1%.
 
-| Задано в контакте, м/с | Запуск, м/с | Измерено, м/с | HP ON / формула | HP OFF | Виновник — герой |
+| In contact, m/s | Launch, m/s | Measured, m/s | HP ON/formula | HP OFF | The culprit is a hero |
 |---|---:|---:|---:|---:|---|
-| 6 | 6.006006 | 6.000000 | 0 / 0 | 0 | да |
-| 10 | 10.010010 | 10.000000 | 2 / 2 | 0 | да |
-| 14 | 14.014014 | 14.000000 | 100 / 100 | 0 | да |
+| 6 | 6.006006 | 6.000000 | 0 / 0 | 0 | yes |
+| 10 | 10.010010 | 10.000000 | 2 / 2 | 0 | yes |
+| 14 | 14.014014 | 14.000000 | 100 / 100 | 0 | yes |
 
-Смертельный случай: **14 м/с**, HP **20 → 0**, расчётный урон 100, фактическое снятие HP 20. Убийца и виновник — герой; получены **1 деяние `murder`, 1 восприятие убийства, 1 новая смерть**. OFF: **20 → 20**, новых смертей, деяний и восприятий — 0.
+Fatal: **14 m/s**, HP **20 → 0**, estimated damage to 100, actual withdrawal HP 20. The killer and the culprit is a hero; received **1  `murder`, 1 perception of murder, 1 new death**. OFF: **20 → 20**, new deaths, deeds and perceptions — 0.
 
-## Настоящий кулак ветра: капсула
+## The real fist of wind: a capsule
 
-Герой действительно экипирует и применяет WindFist. Цель — обычный `GOBBO_GREEN`, штатные **18 кг**, гильдия 19, масштаб 1; дистанция к герою 230 см, до стены 80 см. Высокие HP подготовки позволяют пережить прямой урон заклинания. Масса, гильдия и сила заклинания не изменяются. Для человека 75 кг штатный горизонтальный импульс не достигает порога падения 5 м, поэтому положительный случай использует предусмотренного брифом монстра.
+The hero really does equip and apply WindFist. Target: ordinary `GOBBO_GREEN`, full-time **18 kg**, 19 Guild, scale 1; distance to 230 hero cm, to the wall of 80 cm. High HP training allows you to survive direct damage spells. Mass, guild and power of spells do not change. For a person 75 kg, the standard horizontal impulse does not reach the threshold of falling 5 m, so a positive case uses the monster provided by the brief.
 
-ON: нормальная скорость капсулы **18.878567 м/с**, **131 HP** именно от `spell_capsule`, виновник — герой. Позднейшее приземление — ещё 59 HP; два применения разделены 334 мс, за пределами одного окна. Сумма событий общего окна тела — 190 HP: новый удар капсулы 131 и существующее приземление 59. Прямой урон заклинания — 30 HP, суммарно снято 220 HP.
+ON: normal speed capsule **18.878567 m/s**, **131 HP** from `spell_capsule`, the culprit is the hero. Late landing, more 59 HP; two applications separated by 334 ms, outside of one window. Sum of body common window events - 190 HP: new 131 capsule impact and existing landing 59. Direct damage to the spell - 30 HP, total removed 220 HP.
 
-OFF: `capsule_wall_damage=0`, `body_damage=0`. Прежние 30 HP заклинания и 59 HP ванильного приземления остаются: суммарно 89 HP, как требует сохранение старого пути. Стенд проверяет урон капсулы отдельно от приземления.
+OFF: `capsule_wall_damage=0`, `body_damage=0`. The previous 30 HP spells and 59 HP vanilla landings remain  89 HP, as required by the old path. The test bench checks the damage of the capsule separately from the landing.
 
-Проверка F1: повторный полный стенд дал **11/11 ON и 11/11 OFF**, код 0 у обоих запусков. Временная трасса после ванильных вызовов звука и `clearState(true)` зафиксировала **по одной реакции пережитого приземления** в обоих режимах, в тот же `t_game=34901`; состояние ИИ очищено, расчётный урон приземления 59 HP. В ON изменение HP произошло через 300 мс, в `t_game=35201`; урон капсулы остался 131 HP, итоговые HP ON/OFF — 49780/49911 из 50000. Трасса удалена перед окончательной сборкой и четырьмя контрактами. Данные: `.bench/body-impact/f1-trace-{on,off}/`.
+ F1 Test: Repeated full test bench yields **11/11 ON and 11/11 OFF**, 0 code for both launches. The time track after vanilla sound calls and `clearState(true)` recorded **one-way reaction of the landing experience** in both modes, in the same mode `t_game=34901`; AI status cleared, estimated landing damage 59 HP. In ON, the change in HP occurred through 300 ms, in `t_game=35201`; the damage to the capsule remained 131 HP, the final HP ON/OFF — 49780/49911 from the 50000. Track removed before final assembly and four contracts. Data: `.bench/body-impact/f1-trace-{on,off}/`.
 
-## Исключения с высоты 10 м
+## Exceptions from height 10 m
 
-| Состояние | HP ON | HP OFF | Новые смерти за наблюдение |
+| State | HP ON | HP OFF | New deaths in surveillance |
 |---|---:|---:|---:|
 | `unconscious` | 1 → 1 | 1 → 1 | 0 |
 | `dead` | 0 → 0 | 0 → 0 | 0 |
 | `immortal` | 50000 → 50000 | 50000 → 50000 | 0 |
 
-Уже мёртвое тело подготовлено до начала наблюдения; его начальная смерть не считается новой. Деяний и восприятий убийства во всех исключённых случаях — 0. Во всех **11 случаях OFF добавленный урон — 0**; анимированные контрольные падения остаются ванильными.
+Dead body prepared before observation; his initial death is not considered new. Acts and Perceptions of Murder in All Excepted Cases — 0. All of them **11 in cases of OFF added damage — 0**; animated control falls remain vanilla.
 
-## Обычный бой: 32 ON против 32 OFF
+## Common fight: 32 ON vs 32 OFF
 
-Использована штатная `BodyArena::native_duel` оценки баланса: 16 одноручных и 16 двуручных дуэлей, seed 100000–100031, одинаковые начальные профили и изолированный RNG. Команда `body-impact duel <seed> <1h|2h>` вызывает этот же native setup; модель и управляемые удары не используются. Запуск — `scripts/bench.sh` на Ryzen через `gq`.
+Used standard `BodyArena::native_duel` balance scores: 16 single-handed and 16 two-handed duels, seed 100000–100031, identical initial profiles and isolated RNG. The `body-impact duel <seed> <1h|2h>` command is calling for the same native setup; model and controlled impacts are not used. Launching `scripts/bench.sh` on Ryzen via `gq`.
 
-| Оружие | Дуэлей на режим | Победы основной стороны ON / OFF | Поражения ON / OFF | Среднее время ON / OFF, с |
+| Weapons | Duels for the regime | Main side wins ON/OFF | ON/OFF defeats | Average time ON/OFF, with |
 |---|---:|---:|---:|---:|
 | 1h | 16 | 11 / 11 | 5 / 5 | 16,670813 / 16,670813 |
 | 2h | 16 | 8 / 8 | 8 / 8 | 12,243750 / 12,243750 |
 
-Различающихся исходов — **0/32**, максимальная разница длительности парных дуэлей — **0 мс**, таймаутов — 0. Нокдауны: **2 ON / 2 OFF**, seed 100017 и 100024. Нулевой урон — **2/2 (100%)**. При ON зарегистрировано 11 событий урона от контакта, все нулевые; при OFF таких событий 0.
+Differences in outcomes – **0/32**, maximum difference in duration of paired duels – **0 ms**, timeouts — 0. Knockdowns: **2 ON / 2 OFF**, seed 100017 and 100024. Zero damage — **2/2 (100%)**. When ON recorded 11 events damage from contact, all zero; FF event 0.
 
-Все события ON ниже; `t_game` — время игры в мс. Seed берётся из текущего `body_impact_duel_start`, поскольку идентификаторы наблюдения меняются при переходе к следующей дуэли.
+All events ON below; `t_game` — playtime. Seed the identifiers are taken from the current `body_impact_duel_start` as the identifiers of the observation change as the duel progresses.
 
-| Seed | `t_game` | Тело | Максимальная скорость окна, м/с | HP |
+| Seed | `t_game` | Body | Maximum window speed, m/s | HP |
 |---|---:|---|---:|---:|
 | 100017 | 291134 | `PAL_255_RITTER` | 4.202308 | 0 |
 | 100017 | 291434 | `PAL_255_RITTER` | 0.327863 | 0 |
@@ -85,32 +85,32 @@ OFF: `capsule_wall_damage=0`, `body_damage=0`. Прежние 30 HP заклин
 | 100024 | 376634 | `BDT_1003_BANDIT_M` | 0.082225 | 0 |
 | 100024 | 376934 | `BDT_1003_BANDIT_M` | 0.081118 | 0 |
 
-## Цена на Mac
+## Price for Mac
 
-Одна пара OFF → ON, один и тот же бинарник, шесть native бойцов `melee-physics ... game` / `brawl`, по 30 игровых секунд и 900 отсчётов `ph_ms`. Это существующий счётчик времени нативной физики; пропускная способность стенда не выдаётся за обычный FPS. В окне пары живых нокдаунов не было; функциональные контакты проверены численным стендом выше.
+One pair of OFF → ON, the same binary, six native `melee-physics ... game` / `brawl` fighters, on 30 game seconds and 900 countdowns `ph_ms`. It's the existing time counter of native physics; the capacity of the test bench is not given as a normal FPS. There were no live knockdowns in the window; functional contacts checked by the numerical test bench above.
 
-Перед OFF: `uptime` **11,12**, перед ON **11,25**; после ON **11,75**. Проверено отсутствие чужой `Gothic2Notr`; требуемый `pgrep -fl '[G]othic2Notr'` сохранён в локальном журнале. До допуска ожидали 361 с; вся пара закончилась через 485 с после начала ожидания, в пределах 30 минут.
+Before OFF: `uptime` **11,12**, before ON **11,25**; after **11,75**. Checked out the absence of someone else `Gothic2Notr`;  `pgrep -fl '[G]othic2Notr'` required is stored in a local journal. To the tolerance expected 361 s; the entire pair ended through 485 with the start of the wait, within 30 minutes.
 
-| Флаг | Отсчётов | p95 `ph_ms`, мс | Среднее, мс |
+| Flag | The countdowns | p95 `ph_ms`, ms | Medium, MS |
 |---|---:|---:|---:|
 | OFF | 900 | 1.685122 | 1.193929 |
 | ON | 900 | 1.633042 | 1.178354 |
 
-Δ p95 = **-0.052080 мс**, бюджет **≤ +0,1 мс** выполнен. В мире 7777–7921 физических тел. SHA-256 обоих запусков: `66b8fdd0073613ed8d3af7ec78cb456cbb47ea4fcfb2c04a1d7c6bddd238d48c`. Пара выполнена до исправления F1: после неё менялись подготовка/проверка численного стенда и порядок ванильных реакций приземления в NPC. Код нативной физики не менялся.
+Δ p95 = **-0.052080 ms**budget **≤ +0,1 ms** done. In the 7777–7921 world of physical bodies. SHA-256 launches: `66b8fdd0073613ed8d3af7ec78cb456cbb47ea4fcfb2c04a1d7c6bddd238d48c`. The pair was made before the F1 correction: after it, the preparation / verification of the numerical test bench and the order of the vanilla landing reactions in the air were changed NPC. The code of native physics has not changed.
 
-## Итоговые проверки и воспроизведение
+## Final checks and reproductions
 
-- Сохранённая проверка **на окончательном коде после F1**, код 0: `~/.codex/checks/gothic/engine-targets.sh . gothic-physics-contract gothic-ragdoll-contract gothic-ragdoll-save-contract gothic-placed-items-contract`. Прошли **4/4 контракта и сборка Mac**. Нативная проверка корпуса: 0,734903 см/мс, склейка 300 мс, конечности, категории, исключения и OFF.
-- Прямой выбор `scripts/check.py`: **181 тест и 128 подслучаев**, 10 файлов / 3 группы, код 0; относящиеся к ним Python/runner-файлы после этого не менялись.
-- `bash -n scripts/bench.sh scripts/ryzen.sh` и `git diff --check`: код 0. `docs/physics.md` не менялся.
-- В контракте есть 11 негейтирующих диагностических строк `Compound seam ... FAIL`; итоговый процесс завершается 0. Этот существующий участок не менялся.
+- Save **on the final code after F1** verification, code 0: `~/.codex/checks/gothic/engine-targets.sh . gothic-physics-contract gothic-ragdoll-contract gothic-ragdoll-save-contract gothic-placed-items-contract`. Gone **4/4 contract and assembly Mac**. Native body check: 0,734903 cm/ms, gluing 300 ms, limbs, categories, exceptions and OFF.
+- Direct selection of `scripts/check.py`: **181 test and 128 sub-cases**, 10 files / 3 group, code 0; the Python/runner files that were related to them were not changed after that.
+- `bash -n scripts/bench.sh scripts/ryzen.sh` and `git diff --check`: code 0. `docs/physics.md` unchanged.
+- The contract has 11 non-gate diagnostic strings `Compound seam ... FAIL`; final process is over 0. This existing site has not changed.
 
-Основной запуск: `WORLD=NEWWORLD.ZEN BODY_IMPACT_DAMAGE=1 scripts/bench.sh body-impact <absolute-output-directory>`, затем тот же запуск с `BODY_IMPACT_DAMAGE=0`. Дуэли: подготовка как у `body-arena.bench`, далее 32 последовательные команды `body-impact duel`; окружение `OPENGOTHIC_FREEZE_WORLD=1 OPENGOTHIC_BODY_SCRIPT_RNG=isolated OPENGOTHIC_FOOTIK_WATCHED_ONLY=1 OPENGOTHIC_ANIM_SKIP_FAR=1`. Mac: шесть бойцов `melee-physics setup 6 game kinematic 2`, `melee-physics brawl`, `rec ... novideo`, `wait 30000`, `stop`, окружение `OPENGOTHIC_MELEE_BENCH=fixture OPENGOTHIC_RAGDOLL_TRACE=1`.
+Main Launch: `WORLD=NEWWORLD.ZEN BODY_IMPACT_DAMAGE=1 scripts/bench.sh body-impact <absolute-output-directory>`, then same launch with `BODY_IMPACT_DAMAGE=0`. Duels: training as `body-arena.bench`, then 32 consecutive commands `body-impact duel`; surroundings `OPENGOTHIC_FREEZE_WORLD=1 OPENGOTHIC_BODY_SCRIPT_RNG=isolated OPENGOTHIC_FOOTIK_WATCHED_ONLY=1 OPENGOTHIC_ANIM_SKIP_FAR=1`. Mac: six fighters `melee-physics setup 6 game kinematic 2`, `melee-physics brawl`, `rec ... novideo`, `wait 30000`, `stop`, environment `OPENGOTHIC_MELEE_BENCH=fixture OPENGOTHIC_RAGDOLL_TRACE=1`.
 
-Локальные исходные данные: `.bench/body-impact/{on-final-4,off-final,duels-on,duels-off,mac-0,mac-1}/`; проверка после F1 — `.bench/body-impact/contracts-f1-final.log`. Ryzen-прогоны архивировались через `gq` на NAS. База `288c025eee4a271ab0815c62c4c5d2c1cba41050db9f46bd02222884d0e20c1e` соответствует импортеру; общий `game-base.json` не менялся.
+Local baseline data: `.bench/body-impact/{on-final-4,off-final,duels-on,duels-off,mac-0,mac-1}/`; check-up F1 — `.bench/body-impact/contracts-f1-final.log`. Ryzen-the tracks were archived through `gq` on NAS.  `288c025eee4a271ab0815c62c4c5d2c1cba41050db9f46bd02222884d0e20c1e` base corresponds to importer; total `game-base.json` has not changed.
 
-## План и журнал
+## Plan and log
 
-2026-11-01: добавлены контакты корпуса/капсулы, общее окно, исключения, атрибуция, флаг и нативный контракт. Ведущая сессия заменила HP-паритет падений проверкой скорости ±10%, сохранив затухание `.12`. В подготовке стенда исправлены ориентация стены, длительность наблюдения анимированного падения и скорость запуска до первого шага затухания; временная покадровая диагностика удалена. Итоговые ON/OFF, дуэли, Mac-пара и сохранённая проверка завершены. Дальнейших работ по этому шагу нет.
+2026-11-01: added hull/capsule contacts, common window, exceptions, attribution, flag and native contract. The lead session replaced the HP parity of falls with a ±10% speed test, retaining the attenuation `.12`. In the preparation of the test bench, the orientation of the wall, the duration of the observation of the animated fall and the launch speed to the first step of attenuation were corrected; temporary diagnostics removed. Final ON/OFF, duels, Mac pair and saved check completed. There is no further work on this step.
 
-2026-11-01, ревью F1: немедленные ванильные реакции пережитого приземления перенесены перед веткой общего окна урона. Новых реакций для ударов капсулы о стену и контактов рэгдолла не добавлено. Повторные ON/OFF, временная проверка реакции и сохранённая проверка на окончательном коде прошли.
+2026-11-01,  F1 review: Immediate vanilla reactions of the experienced landing are transferred before the branch of the common damage window. New reactions for capsule impacts against the wall and contacts Ragdoll not added.  ON/OFF reruns, temporary reaction check and saved checks on final code passed.

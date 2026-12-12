@@ -1,77 +1,77 @@
-# Архитектурный шаг 3B: разрежённая система статус-эффектов (`StatusEffectSystem`) и типизированная шина событий (`SimEventBus`)
+# Architectural step 3B: sparse status effects system (`StatusEffectSystem`) and typed event bus (`SimEventBus`)
 
-Дата: 2026-12-02  
-Базовый коммит: `17a0d5443` (после PR #1985, #1988, #1993, #1997, #2000).
+Date: 2026-12-02<br>
+Basic committ: `17a0d5443` (after PR #1985, #1988, #1993, #1997, #2000).
 
-## 1. Контекст и пробел в архитектуре
+## 1. Context and gap in architecture
 
-После шагов 1A–3A в движке есть лёгкие сущности `Npc`/`ObjVisual`, SoA-таблицы `NpcSpatialTable`, параллельный lock-free pre-pass движения и единый событийный планировщик `WorldScheduler` (`15.4×` быстрее `std::set` на 1M таймеров). Однако при добавлении новых игровых механик (горение, обморожение, намокание, яд, кровотечение, баффы/дебаффы скорости/урона/брони/стамины, реакции стихий, подписки модов и ИИ) в движке до сих пор отсутствуют два базовых слоя:
+After the 1A–3A steps, the engine has lightweight `Npc`/`ObjVisual`, SoA tables `NpcSpatialTable`, parallel lock-free pre-pass movement and single event  `WorldScheduler` (`15.4×` faster than `std::set` on 1M timers). However, when adding new game mechanics (burning, frostbite, wetting, poison, bleeding, buffs/debuffs of speed/uron/armor/stamines, element reactions, mod subscriptions and AI) in the engine are still missing two basic layers:
 
-1. **Единая разрежённая система статус-эффектов и модификаторов:** сейчас эффекты либо зашиваются вручную в Daedalus ZS-состояния, либо добавляют поля прямо в `Npc` и покадровые проверки. При цели **1 000 000 NPC на 120 FPS** любое поле на `Npc` умножается на миллион, а покадровый обход `for (auto& npc : npcArr)` неприемлем.
-2. **Типизированная шина событий симуляции (`SimEventBus`):** точки вроде урона (`npc_damage.cpp`), смерти и жизненного цикла NPC разрозненно вызывают `SimHooks`, `ModHost` и восприятия; новым механикам некуда подписываться без правки горячих функций ядра.
+1. **Unified system of status effects and modifiers:** the effects are now either hand-sewn into the Daedalus ZS state or added directly to `Npc` and time-lapse checks. With the **1 000 000 NPC on 120 FPS** goal, any field on `Npc` is multiplied by a million, and the `for (auto& npc : npcArr)` frame-by-frame is unacceptable.
+2. **Typed event bus of simulation (`SimEventBus`):** points like damage (`npc_damage.cpp`), death, and life cycle NPC cause `SimHooks`, `ModHost`, and perceptions; new mechanics have nowhere to sign up without editing the hot functions of the core.
 
-## 2. Как это решается и ловушки
+## 2. How it's solved and the traps
 
-### Часть A: `SimEventBus` (`common/world/simeventbus.{h,cpp}`, слой `rpg`)
-- Типизированные каналы событий:
+### Part A: `SimEventBus` (`common/world/simeventbus.{h,cpp}`, layer `rpg`)
+- Typed event channels:
   - `DamageAppliedEvent` (`victim`, `attacker`, `amount`, `spellId`, `critical`, `killed`, `unconscious`, `tick`);
   - `StatusChangedEvent` (`target`, `source`, `statusId`, `tagMask`, `stacks`, `kind`, `tick`);
   - `NpcLifecycleEvent` (`npc`, `kind: Spawned | Died | Unconscious | Destroyed`, `tick`).
-- **Нулевая цена без подписчиков:** каждый канал проверяет `has*Listeners()` (`!listeners.empty()` — один предсказуемый переход `~0.3 нс`, ноль аллокаций).
-- **Ловушка 1 — подписка/отписка во время `emit`:** при активном `dispatchDepth > 0` отписка помечает запись tombstoned (`active = false`), а уплотнение вектора выполняется после выхода из внешнего `emit`; новые подписчики получают индекс после текущей границы итерации.
+- **Zero price without subscribers:** each channel checks for `has*Listeners()` (`!listeners.empty()` is one predictable `~0.3 нс` transition, zero allocations).
+- ** 1 Trap – Subscription/Unsubscribe during the `emit`:** in active `dispatchDepth > 0`, the unsubscribe marks the tombstoned (`active = false`) record, and the vector seal is performed after leaving the external `emit`; new subscribers receive an index after the current iteration boundary.
 
-### Часть B: Разрежённая `StatusEffectSystem` (`common/world/statuseffects.{h,cpp}`, слой `rpg`)
-- **0 байт на `Npc` в покое и 0 нс/кадр для незатронутых NPC:**
-  - На `Npc` добавляется только 1 `bool hasStatusEffectsFlag = false` (укладывается в существующий padding булевых полей — `+0 B` к `sizeof(Npc)`).
-  - Состояние активных статусов хранится разрежённо в `WorldObjects` (`std::unordered_map<Npc*, ActorState>`) только для NPC с ≥ 1 активным эффектом.
-  - Агрегированные модификаторы (`StatusModifiers`: `damageOutgoingScale`, `damageIncomingScale`, `moveSpeedScale`, `staminaRegenScale`, `armorFlat`) кэшируются в `ActorState::cached` и пересчитываются только при наложении/стаке/снятии/истечении — чтение в бою/ходьбе/стамине за **O(1)**.
-- **100% событийное исполнение на `WorldScheduler`:**
-  - Истечение длительности (`durationMs`) и периодические тики (`tickIntervalMs` для DOT/HoT и пользовательских `onTick`) планируются напрямую в `WorldScheduler` (`IndexedDeadlineHeap`) — **ноль покадрового сканирования** даже при 100k–1M NPC.
-- **Декларативные теги и взаимодействия стихий (`StatusTag : uint32_t`):**
-  - Битовая маска тегов (`Buff`, `Debuff`, `Fire`, `Frost`, `Poison`, `Bleed`, `Wet`, `Electric`, `Stun`, `Slow`, `Haste`, `Shield`, `DoT`, `HoT`, `Magic`, `Alchemy`).
-  - `blockedByTags` (иммунитет, например `Wet` блокирует `Fire`) и `dispelsTags` (автоснятие при наложении, например `Wet` тушит `Fire`, `Fire` снимает `Frost`).
-  - 4 политики стакания: `Refresh`, `Stack` (до `maxStacks`), `ReplaceStrongest`, `Independent`.
-- **Ловушка 2 — висячие таймеры при удалении `Npc`:**
-  - `Npc::~Npc()` при `hasStatusEffectsFlag == true` вызывает `owner.statuses().forget(*this)`, отменяя все handle в `WorldScheduler` и очищая запись.
-- **Ловушка 3 — строгий побайтный паритет 24 ч:**
-  - Все точки интеграции (`evaluateCombatHit` в `npc_damage.cpp`, `MoveAlgo::animMoveSpeed`, `Npc::tickMeleeStamina`) защищены проверкой `if (hasStatusEffects())` (для ванильных NPC без статусов выполняется 0 новых вычислений, save/load ничего не пишет при пустом хранилище).
+### Part B: Sparse `StatusEffectSystem` (`common/world/statuseffects.{h,cpp}`, layer `rpg`)
+- **0  `Npc` byte at rest and 0 n/frame for unaffected NPC:**
+  - On `Npc` add only 1 `bool hasStatusEffectsFlag = false` (includes existing ones padding boolean fields `+0 B` to `sizeof(Npc)`).
+  - The active status state is stored sparsely in `WorldObjects` (`std::unordered_map<Npc*, ActorState>`) only for NPC with ≥ 1 active effect.
+  - Aggregated modifiers (`StatusModifiers`: `damageOutgoingScale`, `damageIncomingScale`, `moveSpeedScale`, `staminaRegenScale`, `armorFlat`) cached in `ActorState::cached` and recalculated only at overlay/stack/removal/expire - read in combat/walking/stamin **O(1)**.
+- **100% event-performance `WorldScheduler`:**
+  - Expiry of duration (`durationMs`) and periodic tics (`tickIntervalMs` for DOT/HoT and user-generated `onTick`) planned directly in `WorldScheduler` (`IndexedDeadlineHeap`) — **frame-free** even 100k–1M NPC.
+- **Declarative tags and interactions of the elements (`StatusTag : uint32_t`):**
+  - Bitmask tags (`Buff`, `Debuff`, `Fire`, `Frost`, `Poison`, `Bleed`, `Wet`, `Electric`, `Stun`, `Slow`, `Haste`, `Shield`, `DoT`, `HoT`, `Magic`, `Alchemy`).
+  - `blockedByTags` (immunity, such as `Wet` blocks `Fire`) and `dispelsTags` (auto-removal when applied  `Wet` is a `Fire`, `Fire` is a quencher `Frost`).
+  - 4 ^ Cuper Policy: `Refresh`, `Stack` (up to `maxStacks`), `ReplaceStrongest`, `Independent`.
+- ** 2 Trap – Hanging timers when deleted `Npc`:**
+  - `Npc::~Npc()`  `hasStatusEffectsFlag == true` causes `owner.statuses().forget(*this)`, cancelling all handle in `WorldScheduler` and clearing the record.
+- **The 3 Trap is a strict 24 parity h:**
+  - All integration points (`evaluateCombatHit` to `npc_damage.cpp`, `MoveAlgo::animMoveSpeed`, `Npc::tickMeleeStamina`) protected by `if (hasStatusEffects())` (for vanilla NPC  0 is performed without statuses, save/load does not write anything with empty storage).
 
-## 3. План реализации
+## 3. Implementation plan
 
-1. `OpenGothic/common/world/simeventbus.{h,cpp}` — типизированная реентерабельная шина событий.
-2. `OpenGothic/common/world/statuseffects.{h,cpp}` — декларативный реестр `StatusDef`, разрежённое хранилище, теговые взаимодействия, планирование на `WorldScheduler`, кэш `StatusModifiers`, `forget(Npc&)`.
-3. Интеграция в `WorldObjects` / `World` (`World::events()`, `World::statuses()`), `Npc` (`hasStatusEffects()`, `~Npc()`), `npc_damage.cpp`, `movealgo.cpp`, `meleestamina.{h,cpp}` + `npc_melee_moves.cpp`.
-4. Контракт `gothic-mechanics-contract` (`OpenGothic/tests/mechanics_contract.cpp`): полная проверка `SimEventBus`, всех 4 политик стакания, теговых взаимодействий стихий, DOT/HoT, `forget`, модификаторов и масштабный тест `100k` незатронутых NPC + `1k` активных статусов.
+1. `OpenGothic/common/world/simeventbus.{h,cpp}` — typed event bus.
+2. `OpenGothic/common/world/statuseffects.{h,cpp}` —  `StatusDef` declarative registry, sparse storage, tag interactions, `WorldScheduler` scheduling, cache `StatusModifiers`, `forget(Npc&)`.
+3. Integration into `WorldObjects` / `World` (`World::events()`, `World::statuses()`), `Npc` (`hasStatusEffects()`, `~Npc()`), `npc_damage.cpp`, `movealgo.cpp`, `meleestamina.{h,cpp}` + `npc_melee_moves.cpp`.
+4.  `gothic-mechanics-contract` (`OpenGothic/tests/mechanics_contract.cpp`) contract: complete verification of `SimEventBus`, all 4 glass politics, tag element interactions DOT/HoT, `forget`, Modifiers and Scale `100k` Test of Unaffected NPC + `1k` Active Statuses.
 
-## 4. Критерии приёмки
+## 4. Acceptance criteria
 
-- **100% побайтный паритет:**
-  - Mac A/B (`day30`, `city`, `tower`, `city_scale`): `0` нетайминговых расхождений `FrameProfile`, байт-в-байт `day30` (`2ffbfc2987d0ec49` / `05b2ec40e6a58e1d`), без регрессии `world_logic_ns`.
-  - 24ч `npc-day-parity` (`dev-ubuntu`): байт-в-байт `npc-day.csv` (`5dcf93ad69210be0`) и `npc-day-events.csv` (`7c700f8a7530de76`).
-- **Контракты и слои:** `gothic-mechanics-contract`, `gothic-scheduler-contract`, `gothic-physics-contract`, `gothic-archery-contract`, `gothic-render-rig-test`, `gothic-workers-test`, `engine-platform-link`, `engine-rpg-link`, `debt.py`, `engine_layers.py` (`+0`), `commit_identity.py`, `scripts/check.py run --all`.
+- **100% parity:**
+  - Mac A/B (`day30`, `city`, `tower`, `city_scale`): `0` non-timed `FrameProfile` discrepancies, byte-to-byte `day30` (`2ffbfc2987d0ec49` / `05b2ec40e6a58e1d`), without regression `world_logic_ns`.
+  - 24 `npc-day-parity` (`dev-ubuntu`): byte-byte `npc-day.csv` (`5dcf93ad69210be0`) and `npc-day-events.csv` (`7c700f8a7530de76`).
+- **Contracts and layers:** `gothic-mechanics-contract`, `gothic-scheduler-contract`, `gothic-physics-contract`, `gothic-archery-contract`, `gothic-render-rig-test`, `gothic-workers-test`, `engine-platform-link`, `engine-rpg-link`, `debt.py`, `engine_layers.py` (`+0`), `commit_identity.py`, `scripts/check.py run --all`.
 
-## 5. Результаты замеров
+## 5. Measurement results
 
-### Контракт и масштабный тест (`gothic-mechanics-contract`)
+### Contract and large-scale test (`gothic-mechanics-contract`)
 
-- **Шина событий `SimEventBus`:** нулевой быстрый путь без подписчиков, реентерабельная отписка (`tombstone`) и подписка внутри коллбека без двойного/лишнего срабатывания.
-- **Статусы и взаимодействия стихий (`StatusEffectSystem` на `WorldScheduler`):**
-  - Все 4 политики стакания (`Refresh`, `Stack` до `maxStacks`, `ReplaceStrongest`, `Independent`);
-  - Автоснятие (`dispelsTags`: `Fire` снимает `Frost`, `Wet` тушит `Fire`) и иммунитет (`blockedByTags`: `Wet` блокирует повторное `Fire`);
-  - Периодические DOT-тики по `WorldScheduler`, кэширование `StatusModifiers` (`damageOutgoingScale`, `damageIncomingScale`, `moveSpeedScale`, `staminaRegenScale`, `armorFlat`), сброс флага `hasStatusEffects()` при истечении последнего эффекта и безопасная отмена всех таймеров при `forget(Npc*)`.
-- **Масштабный замер (мир на 100 000 NPC, 1 000 активных `poison` DOT × 620 кадров @ 120 FPS, `9 000` тиков):**
-  - Наложение 1 000 статусов: **`0.21 мс`**;
-  - Все 620 кадров (5 с симуляции @ 120 FPS): **`1.04 мс` суммарно = `1.68 мкс/кадр`** (`0.02%` от бюджета 8.33 мс);
-  - 99 000 незатронутых NPC: **`0` байт в хранилище, `0 нс/кадр`**.
+- **Event bust `SimEventBus`:** zero fast path without subscribers, reenterable unsubscribe (`tombstone`) and subscription within the callback without double/extra positive.
+- **Status and interactions of elements (`StatusEffectSystem` on the `WorldScheduler`):**
+  - All 4 cup policies (`Refresh`, `Stack` to `maxStacks`, `ReplaceStrongest`, `Independent`);
+  - Auto-stop (`dispelsTags`: `Fire` removes `Frost`, `Wet` quenches `Fire`) and immunity (`blockedByTags`: `Wet` blocks re-runs `Fire`);
+  - Periodic DOT-tics on `WorldScheduler`, caching `StatusModifiers` (`damageOutgoingScale`, `damageIncomingScale`, `moveSpeedScale`, `staminaRegenScale`, `armorFlat`), resetting the `hasStatusEffects()` flag at the end of the last effect and safely canceling all timers when the last effect is over `forget(Npc*)`.
+- **Large scale measurement (world on 100 000 NPC, 1 000 active `poison` DOT × 620 frames @ 120 FPS, `9 000` tics):**
+  - Overlaying 1 000 statuses: **`0.21 мс`**;
+  - All 620 frames (5 from @ 120 FPS): **`1.04 мс` summarily = `1.68 мкс/кадр`** (`0.02%` from 8.33 ms);
+  - 99 000 intact NPC: **`0` byte depository, `0 нс/кадр`**.
 
-### Паритет Mac `day30` и 24 ч `npc-day-parity` (`dev-ubuntu`)
+###  Mac `day30` and 24 h parity `npc-day-parity` (`dev-ubuntu`)
 
-- **Mac `day30` (3726 кадров, `--game-parity`, `lockstep`):** `0` нетайминговых расхождений `FrameProfile`, **100% байт-в-байт** (`npc-day.csv = 2ffbfc2987d0ec49`, `npc-day-events.csv = 05b2ec40e6a58e1d`).
-- **24 ч `npc-day-parity` (`dev-ubuntu`, 6 vCPU):**
+- **Mac `day30` (3726 staff, `--game-parity`, `lockstep`):** `0` non-timed discrepancies `FrameProfile`, **100% byte-byte** (`npc-day.csv = 2ffbfc2987d0ec49`, `npc-day-events.csv = 05b2ec40e6a58e1d`).
+- **24 h `npc-day-parity` (`dev-ubuntu`, 6 vCPU):**
   - `wall_s`: `191.36 s` (`main` `17a0d5443`) → **`191.24 s`** (`230002`, `npc_full_tick_ms 37 625 → 37 356 ms`, `npc_simplified_tick_ms 29 022 → 28 659 ms`);
-  - **100% байт-в-байт:** `npc-day.csv = 5dcf93ad69210be0`, `npc-day-events.csv = 7c700f8a7530de76`.
+  - **100% byte-byte:** `npc-day.csv = 5dcf93ad69210be0`, `npc-day-events.csv = 7c700f8a7530de76`.
 
-### Контракты и стражи
+### Contracts and guardians
 
-- `gothic-mechanics-contract`, `gothic-scheduler-contract`, `gothic-workers-test` (`9`), `gothic-archery-contract`, `gothic-render-rig-test` (`38 233`), `gothic-physics-contract`, `engine-platform-link`, `engine-rpg-link` — все зелёные.
-- `debt.py`, `engine_layers.py` (`2 → 2 (+0)`, `0` файлов платформы у VM), `commit_identity.py`, `scripts/check.py run --all` (`57 passed`).
+- `gothic-mechanics-contract`, `gothic-scheduler-contract`, `gothic-workers-test` (`9`), `gothic-archery-contract`, `gothic-render-rig-test` (`38 233`), `gothic-physics-contract`, `engine-platform-link`, `engine-rpg-link` — green-eyed.
+- `debt.py`, `engine_layers.py` (`2 → 2 (+0)`, `0` platform-file VM), `commit_identity.py`, `scripts/check.py run --all` (`57 passed`).

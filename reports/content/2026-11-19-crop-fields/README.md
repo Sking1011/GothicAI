@@ -1,300 +1,300 @@
-# Посевы на пашнях: исследование и замысел
+# Crops on arable land: research and design
 
-Дата: 2026-11-19. Исследование без кода, по правилу «Новое — сначала исследование». Посевов как своего типа растительности в проекте ещё не делали.
+Date: 2026-11-19. Study without code, according to "the rule New - first study". Sowing as a type of vegetation in the project has not yet been done.
 
-Откуда вопрос: [образец объёмного слоя травы](../../engine/2026-11-18-grass-volume/README.md#опытный-образец-слоя-за-48-м) показал, что плоскими издалека выглядят не луга, а пашни. Трава там не поможет: на пашне растут хлеба.
+Why the question: [grass-piece](../../engine/2026-11-18-grass-volume/README.md#a-prototype-layer-over-48-m) showed that flat from afar do not look meadows, and arable land. The grass will not help there: bread grows on the arable land.
 
-**Решение пользователя, 2026-11-19:** образ — «Жатва полосами», пилот на поле Лобарта. Шаг 1 сделан: [карточка замысла](intent.md) и три концепта ([с края поля](concepts/lobart-eye-1.jpg), [сверху](concepts/lobart-over-1.jpg), [крупно](concepts/lobart-close-1.jpg)); концепты приняты пользователем 2026-11-19 («Принимаю, делай»). Шаги 2–4 сделаны первым образцом: [пилот на поле Лобарта](#пилот-поле-лобарта); вид ждёт пользователя.
+**User decision, 2026-11-19:** image - "The Harvest in Stripes", the pilot on the field of Lobart.  1 Step: [design-card](intent.md) and Three Concepts ([edge](concepts/lobart-eye-1.jpg), [top-up](concepts/lobart-over-1.jpg), [large](concepts/lobart-close-1.jpg)); concepts accepted by 2026-11-19 ("user Accept, Do").  2–4 steps made with the first sample: [pilot lobart](#pilot-lobart-field); look waiter.
 
-## Коротко
+## Summary
 
-- **Пашен на острове мало:** 7 полей, 14,7 тыс. м². Два поля Онара дают 9,8 тыс. м², остальные пять — у Лобарта, Секоба и Акила.
-- **В оригинале на пашнях уже растёт зерно**, а не репа: 79 куп колосьев, из них 71 у Лобарта, и 13 больших групп рядов у Онара, Секоба и Акила. Репа Лобарта — 25 предметов на земле.
-- **Поля Онара засеяны на шестую часть.** Остальное — голая вспаханная земля с копнами соломы. Это предел железа 2002 года, а не замысел: при поле стоит мельница, а Онар кормит город.
-- **Близко колосья оригинала читаются полем, сверху и издалека — нет:** купы редкие, между ними видна земля, с 60 м поле выглядит бурым пятном.
-- **Система травы для хлебов не годится как есть.** Травинка не выше 60 см, цвет берёт от земли, колоса нет, а в конце кольца трава уходит в землю. Стена хлебов высотой 1,5 м так исчезнуть не может.
-- **Предлагаю строить хлеба купами — своими мешами с уровнями детализации**, как ели: ветер листвы, фронт порыва, уровни и импостер уже приняты. Первая проба не требует правок движка.
-- **Замысел — жатва:** полосы стоячих хлебов, сжатые полосы со стернёй и снопами, вспаханная земля и ряды репы. Так поле читается издалека лоскутами, а открытые места остаются крестьянам и полевым хищникам.
-- **Пилот — поле Лобарта:** 1 200 м² у первой фермы игры, с колосьями оригинала для пары «было | стало».
+- **Pasture on the island is small:** 7 fields, 14,7 thousand m². Two Onar fields give 9,8 thousand m² the other five lobart, Sekob and Akil.
+- **In the original, the grain is already growing on the arable land**, not turnips: 79 cup ears, of which 71 is in Lobart, and 13 are in large row groups in Onar, Sekob and Akila. Lobart's turnip - 25 items on the ground.
+- **Onar fields are planted on a sixth part.** The rest is bare plowed earth with straw stacks. This is the 2002 iron limit of the year, not the design: the mill stands at the field, and Onar feeds the city.
+- **Close ears of the original are read by field, from above and from afar - no:** coupes are rare, the ground is visible between them, with 60 m the field looks brown spot.
+- **The system of grass for bread is not good as is.** The grass is not higher than 60 cm, the color takes from the ground, there is no spike, and at the end of the ring the grass goes to the ground. The wall of breads with a height of 1,5 m can not disappear so.
+- **I suggest building bread compartments - with their own mixes with levels of detail**, how to eat: foliage wind, gust front, levels and imposter have already been taken. The first test does not require engine editing.
+- **Plan is harvest:** streaks of standing breads, compressed stripes with stubble and sheaves, plowed earth and rows of turnips. So the field is read from afar by flaps, and open places remain for peasants and field predators.
+- **Pilot - Lobart field:** 1 200 m² at first farm of the game with the original ears for the "pair | became".
 
-## 1. Что в игре сейчас
+## 1. What's in play now
 
-### Перепись
+### Inventory
 
-Верхняя поверхность `NEWWORLD`, клетка 2 м, текстуры `NW_NATURE_ACKER_01..04` и переход `WALDBODEN_TRANS_ACKER_01`. База `d8454d28…`.
+Top surface of `NEWWORLD`, 2 m cell, `NW_NATURE_ACKER_01..04` textures and transition `WALDBODEN_TRANS_ACKER_01`. Base `d8454d28…`.
 
-| Поле | Площадь, м² | Размер, м | Уклон, медиана | Что стоит на нём в оригинале |
+| Field | Square, m² | Size, m | Slant, median | What's on it in the original |
 |---|---|---|---|---|
-| Онар, северное | 5 804 | 112 × 68 | 7° | 9 групп рядов зерна, 8 копен соломы, 9 точек работы крестьян, 4 точки полевых хищников |
-| Онар, южное (у мельницы) | 4 040 | 114 × 64 | 6° | 9 копен и снопов, 15 точек полевых хищников, травы и стрелы предметами |
-| Лобарт, главное | 1 200 | 40 × 54 | 10° | 60 куп колосьев, изгородь, 14 точек работы |
-| Секоб | 744 | 24 × 34 | 6° | 2 группы рядов, 2 снопа, 15 точек работы |
-| Акил, нижнее | 512 | 20 × 28 | 9° | 2 группы рядов, 2 снопа, 9 точек работы |
-| Лобарт, репа | 424 | 26 × 28 | 10° | 25 реп предметами (`ITPL_BEET`), 11 куп колосьев |
-| Акил, верхнее | 316 | 16 × 28 | 9° | 6 копен и снопов, 4 точки работы |
+| Onar, north | 5 804 | 112 × 68 | 7° | 9 grain row groups, 8 straw crackers, 9 farmer work points, 4 field predator points |
+| Onar, south (by the mill) | 4 040 | 114 × 64 | 6° | 9 coops and sheaves, 15 points of field predators, grasses and arrows objects |
+| Lobart, first of all | 1 200 | 40 × 54 | 10° | 60 ears, fence, 14 points of operation |
+| Sekob | 744 | 24 × 34 | 6° | 2 series group, 2 sheaf, 15 points of operation |
+| Akil, lower | 512 | 20 × 28 | 9° | 2 series group, 2 sheaf, 9 points of operation |
+| Lobart, turnips | 424 | 26 × 28 | 10° | 25 rap objects (`ITPL_BEET`), 11 cup ears |
+| Akil, top | 316 | 16 × 28 | 9° | 6 snoops and snoops, 4 points of operation |
 
-Всего 14,7 тыс. м² против 187 тыс. м² луга. Точек работы `FP_PICK` на полях — 51.
+Totally 14,7 thousand m² against 187 thousand m² grassland.  `FP_PICK` 's field work points — 51.
 
-### Из чего сделано зерно оригинала
+### What is the original grain made of
 
-| Меш | Число в мире | Размер, м | Треугольников | Что это |
+| Mesh | Number in the world | Size, m | Triangles | Purpose |
 |---|---|---|---|---|
-| `NW_NATURE_PLANT_03` | 79 | 4,9 × 4,6, высота 1,9 | 112 | купа колосьев из плоскостей с картинкой |
-| `NW_NATURE_GREAT_WEED_XGROUP` | 13 | 13,9 × 13,8, высота 2,2 | 56 | группа рядов из той же картинки |
-| `NW_MISC_STRAW_01`, `_02`, `_GROUP_01` | 95 | до 1,6 × 3,6, высота до 1,9 | 72–323 | копны и снопы соломы |
+| `NW_NATURE_PLANT_03` | 79 | 4,9 × 4,6, height 1,9 | 112 | flat-plane |
+| `NW_NATURE_GREAT_WEED_XGROUP` | 13 | 13,9 × 13,8, height 2,2 | 56 | row-piece |
+| `NW_MISC_STRAW_01`, `_02`, `_GROUP_01` | 95 | up to 1,6 × 3,6, height up to 1,9 | 72–323 | straw-straw |
 
-Купы у Лобарта стоят через 2–4 м (медиана до соседней — 2,9 м). Картинка одна: золотисто-рыжие колосья на прозрачном фоне, 512 × 512. Земля под ними — три текстуры вспаханной земли и одна со стернёй (`ACKER_02`).
+Couples at Lobart stand through 2–4 m (median to neighboring - 2,9 m). Picture one: golden-red ears on a transparent background, 512 × 512. The ground beneath them is three textures of plowed earth and one with a stubble (`ACKER_02`).
 
-### Как это выглядит
+### What does it look like
 
-Один прогон [`crop-fields.bench`](../../../scripts/bench/crop-fields.bench): Ryzen, 2560 × 1440, полдень, сегодняшний контент. Шесть кадров: [лист](shots/today.jpg), полные кадры — в `.bench-out/crop-fields/` вне git.
+One run of [`crop-fields.bench`](../../../scripts/bench/crop-fields.bench): Ryzen, 2560 × 1440, noon, today's content. Six frames: [sheet](shots/today.jpg), full frames - in `.bench-out/crop-fields/` outside git.
 
-- **Лобарт с края поля.** Колосья выше героя, рыжие, между купами видна земля. Вблизи это поле хлебов.
-- **Лобарт с 15 м над полем.** Колосья превращаются в редкую бурую дымку над землёй. Поле читается по изгороди, а не по хлебам.
-- **Онар с края поля.** Голая земля до горизонта, полоска колосьев видна только у дальнего края.
-- **Онар сверху.** Серо-бурые прямоугольники с точками копен. Рядом луг с травой и деревья выглядят живее поля.
-- **Секоб.** Одна полоса колосьев поперёк голого поля.
+- **Lobart from the edge of the field.** The ears above the hero, red, between the compartments you can see the ground. Near this field of bread.
+- **Lobart with 15 m above the field.** The ears turn into a rare brown haze above the ground. The field is read on the hedge, not on bread.
+- **Nanar from the edge of the field.** The bare ground to the horizon, the strip of ears is visible only at the far edge.
+- **Nalar above.** Gray-brown rectangles with dots of the copene. Near the grass and trees look aliveer than the fields.
+- **Sekob.** One band of ears across a bare field.
 
-## 2. Эталон
+## 2. Reference
 
-| Что | Число | Источник |
+| What | Number | Source |
 |---|---|---|
-| Высота средневековых хлебов | около 1,6 м; к началу XIX века 1,2 м | [The Land](https://thelandmagazine.org.uk/articles/continuous-grain-cropping) |
-| Сев | вразброс, потом борона; рядов нет | [датское исследование](https://core.ac.uk/download/333849203.pdf) |
-| Ширина пахотной полосы | от 4,6 до 20 м, чаще 7–9 м; длина до 200 м | [Ridge and furrow](https://en.wikipedia.org/wiki/Ridge_and_furrow) |
-| Высота гряды | до 0,6 м у сохранившихся | там же |
-| Снопы в суслоне | 6–12, стоят шалашом, колосьями вверх | [Stook](https://en.wikipedia.org/wiki/Stook) |
-| Высота стерни под серпом и густота колосьев на м² | источника не нашёл; беру 20–30 см и 200–300 как рабочую оценку | — |
+| The height of medieval breads | about 1,6 m; early XIX century 1,2 m | [The Land](https://thelandmagazine.org.uk/articles/continuous-grain-cropping) |
+| Sev | scatter, then harrow; no rows | [danish study](https://core.ac.uk/download/333849203.pdf) |
+| Breadth of arable strip |  4,6 to 20 m, more often 7–9 m; length 200 m | [Ridge and furrow](https://en.wikipedia.org/wiki/Ridge_and_furrow) |
+| Height of the ridge | up to 0,6 m in the remaining | there |
+| Sheaves in the sulphur | 6–12, they're huts, ears up | [Stook](https://en.wikipedia.org/wiki/Stook) |
+| Height of stubble under sickle and density of ears per m² | I didn't find the source; I take 20–30 cm and 200–300 as a working estimate | — |
 
-Что делает поле хлебов узнаваемым:
+What makes the field of bread recognizable:
 
-1. **Ровный верх.** Колосья стоят на одной высоте, поле сверху — плотная светлая поверхность, а не кочки.
-2. **Волна по верху.** Порыв идёт по полю светлой полосой. Это главный признак в движении.
-3. **Стена у края.** С высоты глаз поле кончается стеной стеблей с тёмной глубиной внизу.
-4. **Лоскуты издалека.** Полосы разного состояния дают разные тона: золото стоячих хлебов, бледная стерня, тёмная пашня, зелень ботвы.
+1. **Straight top.** The ears stand at the same height, the field on top is a dense light surface, not bumps.
+2. **Upstairs wave.** The gust is going through the field in a light strip. It's the main sign of movement.
+3. **The wall at the edge.** From the height of the eyes, the field ends with a wall of stems with a dark depth below.
+4. **Fragments from afar.** Stripes of different states give different tones: gold standing breads, pale stubble, dark arable land, greens of the top.
 
-Оригинал держит только третий признак, и только вблизи.
+The original only holds the third sign, and only close to the.
 
-## 3. Как делают другие
+## 3. How other projects handle this
 
-Поиск дал мало первичных источников. Доклады Warhorse (Kingdom Come) и CD Projekt о полях не нашлись; ниже — то, что подтверждено, и общая практика.
+Search yields few primary sources.  Warhorse (Kingdom Come) and CD Projekt field reports are not available; below is what is confirmed and general practice.
 
-- **Купы из плоскостей и стеблей, расставленные системой растительности.** [Поле пшеницы в UE4](https://80.lv/articles/creating-a-realistic-wheat-field-in-ue4) собрано из сканов Megascans. Ветер в три слоя: большая рябь по полю, качание растения и шум на растение. Цвет варьируется по экземплярам.
-- **Дальше травинок — шире и реже.** В Ghost of Tsushima на расстоянии рисуют вдвое меньше травинок вдвое шире. Источник вторичный, пересказ доклада GDC 2021.
-- **Плотность по карте, дальность уровней отдельной ручкой.** Farming Simulator хранит посевы картой плотности, а дальность уровней посевов настраивается отдельно от дальности рисования. Источники — заметки к патчам и форумы.
+- **Coupes of planes and stems, arranged by a vegetation system.** [The wheat field in UE4](https://80.lv/articles/creating-a-realistic-wheat-field-in-ue4) scanned Megascans. Wind in three layers: large ripples in the field, swinging of the plant and noise on the plant. Color varies by instance.
+- **Next, grass grass - wider and less.**  Ghost of Tsushima draws half as many blades of grass twice as wide at a distance. Source secondary, retelling of the report GDC 2021.
+- **Density on the map, range of levels with a separate pen.** Farming Simulator stores crops with a density map, and the range of crop levels is adjusted separately from the drawing range. Sources – Patch notes and forums.
 
-Ловушки:
+Pitfalls:
 
-- **Конец дальности виден.** Игроки Witcher 3 [жаловались](https://www.gog.com/forum/the_witcher_3_wild_hunt/the_witcher_3_assets_bad_texture_popping_video), что поля пшеницы и подсолнухов появляются скачком. Высокий посев нельзя убрать по расстоянию: нужен дальний уровень той же высоты и того же тона.
-- **Цвет земли под посевом.** Если дальняя земля не равна тону хлебов, конец уровня читается ступенью. У травы это правило D [системы травы](../../engine/2026-11-14-grass-system/README.md).
-- **Тонкие стебли мерцают** под временным сглаживанием. У плоскостей с картинкой это лечат уровни текстуры и ширина стебля не меньше пикселя.
-- **Высокие хлеба прячут игру:** противников, предметы и самого героя по грудь.
+- **End of range visible.**  Witcher 3 [complain](https://www.gog.com/forum/the_witcher_3_wild_hunt/the_witcher_3_assets_bad_texture_popping_video) players that wheat and sunflower fields appear leap. High sowing cannot be removed by distance: a far level of the same height and the same tone is needed.
+- **Color of the earth under sowing.** If the far ground is not equal to the tone of the bread, the end of the level is read by a step. The grass has the rule D [grass-system](../../engine/2026-11-14-grass-system/README.md).
+- **Thin stems shimmer** transatlantic. In planes with a picture, it treats texture levels and a stem width of at least a pixel.
+- **High breads hide the game:** enemies, objects and the hero himself in the chest.
 
-## 4. Что умеет наш движок
+## 4. Our engine's capabilities
 
-| Средство | Что даёт хлебам | Чего не хватает |
+| Remedy | What gives bread | What's missing |
 |---|---|---|
-| Система травы (`grass` в `materials.json`) | густота, ветер, фронт порыва, свет сквозь лист; луг укладывается в 1,5 мс | высота до 60 см (6 бит в записи); цвет — множитель цвета земли, а земля бурая; нет колоса; дернина и кочки не нужны; в конце кольца 48–64 м травинка уходит в землю, а стебель 1,5 м так не спрятать |
-| Свои меши слоем предметов с материалом `foliage` | ветер по напору и фронт порыва приняты; так стояли пучки кромки (`rock-grass-tufts`) | расстановку надо построить скриптом |
-| Уровни детализации и импостер своих мешей (`levels`) | поле видно на весь остров, цена дальнего уровня — единицы треугольников на купу | уровни меняются жёстко; у ели это принято |
-| Свои слои земли (`ground`, `verge`, `track`) | полосы пашни и стерни по месту в мире | полос по маске поля ещё нет: смотреть при постройке |
-| Круги предметов в траве | понижение вокруг подбираемого | у мешей такого нет: предметы в хлебах не видны |
+| Grass system (`grass` in `materials.json`) | density, wind, front of gust, light through the leaf; grassland 1,5 ms | height to 60 cm (6 bit in the record); color is a multiplier of the color of the earth, and the earth is brown; no stool; no need for turf and squirrels; at the end of the 48–64 ring, the blade of grass goes into the ground, and the stem of 1,5 m is not hidden |
+| They're mixing up a layer of material `foliage` | wind on the head and the front of the gust accepted; so there were beams of edges (`rock-grass-tufts`) | schema should be built with script |
+| Levels of detail and imposter of custom meshes (`levels`) | the field is visible to the entire island, the price of the far level - units of triangles per compartment | levels change drastically; I've got it |
+| Their layers of land (`ground`, `verge`, `track`) | corn-stubs worldly | there are no strips on the mask of the field yet: look at the construction |
+| Circles of objects in the grass | fall-down | there is no such thing as a stain: objects in bread are not visible |
 
-Три пути:
+Three ways:
 
-1. **Хлеба травинками.** Нужны правки движка: высота, свой цвет, колос, резкий край, дальний уровень с высотой. Близко это лучший вид. Но это вторая система травы поверх принятой, и дальний уровень всё равно придётся делать мешами.
-2. **Хлеба купами-мешами с уровнями.** Правок движка для пробы нет. Близко купа из плоскостей проще травинок; это лечится стеблями геометрией в ближнем уровне. Дальний вид и волна даются готовыми средствами.
-3. **Смесь:** купы держат массу и даль, а система травы даёт стерню и сорняки на земле пашни обычной записью `grass` с малой высотой.
+1. **Grass bread.** Needed engine changes: height, color, spike, sharp edge, far level with height. Close is the best view. But this is the second grass system over the accepted one, and the far level still has to be mixed up.
+2. **Bread bundles with levels.** No test engine edits. Close to the coupe of planes is simpler than grass; it's treated with stems by near-level geometry. The far view and wave are given by ready-made means.
+3. **Mixture:** coupes hold mass and distance, and the grass system gives stubble and weeds on the arable land with the usual `grass` record with low altitude.
 
-Предлагаю путь 2, а стерню из пути 3 — вторым шагом, если проба покажет голую землю между полосами.
+I suggest the 2 path, and the rod from the 3 path is the second step if the sample shows bare ground between the stripes.
 
-Оценка цены пути 2, до замера. Стоячие хлеба на половине площади Онара — 4,9 тыс. м². При купе 2 × 2 м это около 1 200 куп. В 30 м от камеры их до 180; при 600 треугольниках ближнего уровня — около 110 тыс. треугольников. Одна ель весит 45 тыс. Остальные купы — на грубых уровнях и импостере.
+Estimation of the price of the 2 path, before measurement. Standing bread on half of Onara Square - 4,9 thousand m². With a 2 × 2 m coupe, it is about 1 200 coupe.  30 m from camera to them 180;  600 near-level triangles: about 110 thousand triangles. One spruce weighs 45 thousand. The rest of the coupes - on rough levels and imposter.
 
-## 5. Замысел
+## 5. Design intent
 
-**Что значат пашни в игре.** Фермы кормят Хоринис, Онар — крупный землевладелец с наёмниками, при его полях мельница. Поле — рабочее место: крестьяне стоят на 51 точке сбора, Лобарт даёт первый квест на репу, на полях Онара живут полевые хищники. Солома в копнах уже лежит на всех полях: в игре время жатвы.
+**What the arables mean in the game.** Farms feed Khorinis, Onar - a large landowner with mercenaries, in his fields a mill. Field - workplace: peasants stand at the 51 point of gathering, Lobart gives the first quest for turnips, on the fields of Onara live field predators. Straw in the pocks already lies on all fields: in the game the harvest time.
 
-**Образ: жатва в разгаре.** Поле разбито на полосы шириной 7–9 м вдоль борозд:
+**Image: Harvest in full swing.** The field is divided into strips of width 7–9 m along the furrows:
 
-- **стоячие хлеба** — золотисто-рыжие, как картинка оригинала, высотой 1,3–1,5 м, с ровным верхом;
-- **сжатая полоса** — бледная стерня и суслоны по 6–8 снопов;
-- **вспаханная полоса** — тёмная земля оригинала;
-- **репа** у Лобарта — ряды зелёной ботвы на грядах, предметы квеста остаются на местах.
+- **bread-storage** — golden-red, as the picture of the original, height 1,3–1,5 m, with a flat top;
+- **stripe** — pale stubble and mustards on 6–8 sheaves;
+- **plow-strip** — phonograph;
+- **turnip** lobart has rows of green tops on the ridges, quest items remain in place.
 
-Почему полосами, а не сплошь:
+Why stripes, not all stripes:
 
-- издалека лоскуты читаются полем лучше одного тона;
-- точки работы крестьян и точки хищников попадают на сжатые и вспаханные полосы, поэтому игра не меняется;
-- предметы оригинала остаются на виду;
-- стоячих хлебов вдвое меньше, и цена вдвое ниже.
+- from afar, flaps are read in a field better than one tone;
+- the peasants’ work points and predators’ points fall on compressed and plowed stripes, so the game does not change;
+- original items remain in view;
+- the bread is half as much and the price is half as low.
 
-Высота 1,3–1,5 м ниже эталона 1,6 м: герой виден по плечи, и поле не прячет его от игрока.
+The height of 1,3–1,5 m below the 1,6 m standard: the hero is visible on the shoulders, and the field does not hide him from the player.
 
-**Что берём от оригинала:** цвет колосьев, копны соломы, изгороди, расположение полей и точек. **Что не повторяем:** редкие купы на голой земле и пустые поля Онара.
+**What we take from the original:** ear-colour, straw-colour, hedges, location of fields and points. **What we don't repeat:** rare coupes on bare ground and empty fields of Onar.
 
-## 6. План и приёмка
+## 6. Plan and acceptance
 
-| № | Шаг | Что делаем | Очередь Ryzen |
+| № | Step | Action | queue Ryzen |
 |---|---|---|---|
-| 1 | Концепт | лист замысла и концепт `image_gen` поля Лобарта в жатву, по скиллу `object-design` — сделан: [карточка](intent.md), концепты в `concepts/`, полные PNG и промпты в `~/.local/share/gothic-ai/crop-fields/concepts/` | нет |
-| 2 | Модели | купа хлебов (ближний уровень и 2–3 грубых), суслон, ботва репы — в Blender | нет |
-| 3 | Расстановка | скрипт по переписи: полосы вдоль борозд, точки и предметы оригинала на открытых полосах; набор контента для поля Лобарта | нет |
-| 4 | Съёмка | пары «было \| стало» с края поля и с 15 м над ним, клип прохода вдоль поля с порывом | 1 прогон, около 6 минут |
-| 5 | Цена | один прогон времени на видах поля: сегодня против пробы | 1 прогон, около 8 минут |
+| 1 | Concept | design sheet and concept `image_gen` field Lobart in harvest, according to the skill of `object-design` – made: [card](intent.md), concepts in `concepts/`, full PNG and the prompts in `~/.local/share/gothic-ai/crop-fields/concepts/` | no |
+| 2 | Models | coupe of breads (near level and 2–3 coarse), mustard, turnip top - in Blender | no |
+| 3 | Placement | census script: stripes along the furrows, dots and original items on open strips; content-set for Lobart field | no |
+| 4 | Shooting | pair "was \| became" from the edge of the field and with a 15 m above it, clip pass along the field with a gust | 1 run, about 6 minutes |
+| 5 | Cost | one time run on the field views: today against the test | 1 run, about 8 minutes |
 
-Приёмка по виду — глазом пользователя:
+Acceptance by appearance – by the user’s eye:
 
-- клип прохода героя вдоль поля и сквозь хлеба, с порывом: волна по верху видна, стебли не мерцают;
-- пары кадров с высоты глаз и сверху: поле читается хлебами на 15, 60 и 150 м, смены уровней скачком не видно;
-- крестьяне на точках работы и репа квеста видны и доступны.
+- clip of the hero passing along the field and through the bread, with a gust: the wave at the top is visible, the stems do not flicker;
+- pairs of frames from the height of the eyes and from above: the field is read with breads at 15, 60 and 150 m, the change of levels is not visible by leap;
+- peasants at work points and turnip quests are visible and accessible.
 
-Предел цены для пробы предлагаю 0,5 мс видеокарты сверх сегодняшнего кадра на видах поля. Число моё, решает пользователь.
+Price limit for the sample offer 0,5 ms graphics card in excess of today's frame on the views of the field. My number, the user decides.
 
-После пилота — поля Онара тем же набором, затем Секоб и Акил.
+After the pilot - field Onar with the same set, then Sekob and Akil.
 
-## Пилот: поле Лобарта
+## Pilot: Lobart field
 
-Первый образец, 2026-11-19. Набор `crop-field-2` вне git (`~/.local/share/gothic-ai/content-staging/`): копия рабочего контента и посевы поверх. Правок движка нет.
+First sample, 2026-11-19.  `crop-field-2` set outside git (`~/.local/share/gothic-ai/content-staging/`): copy of working content and crops overhead. No engine edges.
 
-**Что построено.**
-- **Карточки** рисует [`crop_cards.py`](../../../scripts/content/mesh3d/blender/crop_cards.py) в Blender из чисел, без сканов и без пикселей оригинала: три ряда ржи по 105–120 стеблей, редкий ряд, две стерни и сноп. Стебель — лента по кривой: соломина, шейка, остистый колос, сухие листья. Дальние стебли ряда темнее, каждый темнеет к корню. Один атлас 2048 × 2048.
-- **Меши** собирает [`crop_field_set.py`](../../../scripts/content/crop_field_set.py): ряд ржи — три карточки через 10 см длиной 1,5 м, 24 треугольника; ряд стерни — 4 треугольника; суслон — 6–8 снопов шалашом, 24–32 треугольника. С 2026-11-20 сноп свой, запечённый с модели из соломин, суслон — 5–6 таких снопов ([заметка](sheaf.md)).
-- **Материалы:** рожь и стерня — листва с ветром (`foliage`, корни на оси X меша), суслоны стоят неподвижно; обе записи двусторонние.
-- **Расстановка.** Поле у Лобарта оказалось двумя участками, 712 и 497 м². Каждый режется поперёк длинной оси на полосы около 6,5 м: на первом пашня, рожь, стерня, рожь; на втором стерня, рожь, пашня. Ряды ржи стоят через 30 см вдоль полосы и через 75 см поперёк. В 1,3 м от точек работы и предметов оригинала ржи нет. 60 куп колосьев оригинала на поле сняты слоем.
-- **Счёт:** 2 121 добавка, 38 тыс. треугольников на оба участка. Уровней детализации нет: ряд и так дешёвый.
+**What was built.**
+- **Cards** draws [`crop_cards.py`](../../../scripts/content/mesh3d/blender/crop_cards.py) in Blender from numbers, without scans and without pixels of the original: three rows of rye on 105–120 stems, a rare row, two stubbles and a sheaf. Stem - tape along the curve: straw, neck, spiny spike, dry leaves. The far stalks of the row are darker, each darkening to the root. One atlas 2048 × 2048.
+- **Mesh** collects [`crop_field_set.py`](../../../scripts/content/crop_field_set.py): row of rye - three cards through 10 cm long 1,5 m, 24 triangle; slug-line 4 triangle; soul - 6–8 sheaves with a hut, 24–32 triangle. With 2026-11-20 sheaf his, baked from a model of straws, souslon - 5–6 of such sheaves ([note](sheaf.md)).
+- **Materials:** rye and stubble - foliage with wind (`foliage`, roots on the axis of the X mesh), the mustards stand still; two-way recordings.
+- **Placement.** Lobart's field was two areas, 712 and 497 m². Each cut across a long axis into strips about 6,5 m: on the first arable land, rye, stubble, rye; on the second stubble, rye, arable land. Rows of rye stand across 30 cm along the strip and through 75 cm across. In 1,3 m from the points of work and original items rye is not. 60 the original boxes on the field are removed.
+- **Account:** 2 121  38 thousand triangles in both areas. No level of detail: the series is already cheap.
 
-**Съёмка.** [`crop-pilot.bench`](../../../scripts/bench/crop-pilot.bench), Ryzen, 2560 × 1440, полдень. [Пары «было | стало»](shots/pilot-pairs.jpg), [шесть видов](shots/pilot-views.jpg); клип порыва и полные кадры — в `~/.local/share/gothic-ai/crop-fields/pilot-1/` и `.bench-out/crop-pilot-3/` вне git.
+**Shooting.** [`crop-pilot.bench`](../../../scripts/bench/crop-pilot.bench), Ryzen, 2560 × 1440, noon. [Couples "was | became"](shots/pilot-pairs.jpg), [six-fold](shots/pilot-views.jpg); video of the impulse and full frames in `~/.local/share/gothic-ai/crop-fields/pilot-1/` and `.bench-out/crop-pilot-3/` outside git.
 
-**Что вышло.**
-- **Сверху поле читается лоскутами:** светлые полосы хлебов, серая стерня, тёмная пашня. У оригинала на том же кадре бурая дымка.
-- **С края поля хлеба стоят плотной массой с ровным верхом,** стерня и суслоны читаются с первого взгляда.
-- **Цвет в кадре:** освещённый верх хлебов `#8e7145` при цели `#9a7a45`, стерня `#5d533d` при цели `#7a6e4c`.
+**Outcome.**
+- **From above, the field is read in flaps:** light stripes of bread, gray stubble, dark arable land. The original has a brown haze on the same frame.
+- **From the edge of the field of bread stand a dense mass with a flat top,** the silk and the silk are read at first sight.
+- **Color in the frame:** the illuminated top of the `#8e7145` breads at the `#9a7a45` target, the `#5d533d` stubble at the target `#7a6e4c`.
 
-**Что не так** после одного круга правки (край хлебов, верх, стерня, цвет колоса):
-1. **Хлеба вблизи похожи на блок соломы.** Стена у края полосы плоская, верх выглядит причёсанной кровлей. Причина в способе: карточки с нормалями вверх освещены одинаково, отдельных стеблей у края нет.
-2. **Хлеба светлее и желтее концепта.** Концепт рыжее и темнее в глубине.
-3. **Суслон сбоку похож на связку досок:** сноп из двух скрещённых плоскостей не даёт объёма.
-4. **Порыв** наклоняет ряды, но по кадрам клипа волна по верху слабая; глазом клип ведущий не оценивал.
-5. **Малое поле с репой** не тронуто.
+**What's wrong** after one round of editing (edge of bread, top, stubble, spike color):
+1. **Bread close to like a block of straw.** The wall at the edge of the strip is flat, the top looks combed with a roof. The reason is the method: cards with normal upwards are illuminated in the same way, there are no separate stems at the edge.
+2. **Bread is lighter and yellower than the concept.** The concept is redder and darker in depth.
+3. **The squirrel on the side looks like a bunch of boards:** a sheaf of two crossed planes does not give volume.
+4. **SUCK** tilts the rows, but the footage of the clip wave at the top is weak; the video was not viewed by the host.
+5. **Small field with turnips** intact.
 
-Второй круг подбором не начат: по правилу двух кругов сначала причина. Что предлагаю, если вид не принят:
-- край полосы и ближние 10 м — стеблями геометрией (ближний уровень), карточки оставить массе и дали;
-- верх — отдельный слой колосьев с наклоном по ветру вместо торцов карточек;
-- суслон — сноп объёмом, 8–12 граней, а не две плоскости.
+The second round of selection is not started: according to the rule of two circles, the reason for the first. What to suggest if the view is not accepted:
+- edge of the band and near 10 m - stems geometry (near level), cards leave the mass and gave;
+- top - a separate layer of ears with a wind tilt instead of the ends of the cards;
+- soul is a sheaf of volume, 8–12 faces, not two planes.
 
-**Бюджет.** Четыре захода в очередь Ryzen, около 20 минут: первый пропал из-за повторяющихся ключей слоя (ошибка скрипта), один не получил окно. Времени кадра не мерил: шаг 5 плана.
+**Budget.** Four Ryzen queues, about 20 minutes: the first one was lost due to repeated layer keys (script error), one failed to receive a window. Time frame did not measure: step 5 plan.
 
-### Второй круг
+### Second round
 
-2026-11-19, по слову пользователя («Да, второй круг»). Набор `crop-field-3`. Круг шёл от причин первого образца, не подбором чисел.
+2026-11-19, by the user Yes, ("second circle"). Set `crop-field-3`. The circle came from the causes of the first sample, not by the selection of numbers.
 
-| Причина | Что сделано |
+| Reason | Work completed |
 |---|---|
-| У края полосы нет отдельных стеблей: стена плоская | последние 90 см полосы — не ряды, а пучки по 7–15 стеблей двумя скрещёнными карточками, 7 на м², реже к краю, часть ниже, редкие оставлены в стерне |
-| Сверху видны торцы карточек: «причёсанная кровля» | поверх каждого ряда пять карточек одних колосьев, наклонённых на 42–68° во все стороны |
-| Хлеба светлее и желтее концепта | колос и солома темнее и рыжее, корень темнее (0,36 против 0,5) |
-| Сноп из двух плоскостей — «связка досок» | сноп — тело в восемь граней от комля до перевясла и веер колосьев тремя карточками |
-| Слабая волна | ветер записи 1,4 против 1,0 |
+| There are no separate stems at the edge of the strip: the wall is flat | last 90 see the stripes - not rows, but bundles 7–15 the stems with two crossed cards 7 on m² less to the edge part below, rare left in stubble |
+| From above you can see the ends of "the cards: cooked roofing" | on top of each row five cards of the same ears, tilted on 42–68° in all directions |
+| Bread is lighter and yellower than the concept | the spike and straw are darker and redder, the root is darker (0,36 vs 0,5) |
+| A sheaf of two planes - a "bunch of boards" | sheaf - a body of eight faces from com to bandage and a fan of ears with three cards |
+| Weak wave | wind of 1,4 recordings 1,0 |
 
-Счёт: 2 505 добавок, 57 тыс. треугольников на оба участка (ряд — 34, пучок — 16, суслон — 324–432).
+Count: 2 505 additives, 57 thousand triangles for both sections (row - 34, beam - 16, crest — 324–432).
 
-[Было | первый образец | второй круг](shots/pilot-2-compare.jpg), [шесть видов](shots/pilot-2-views.jpg); клип порыва — `~/.local/share/gothic-ai/crop-fields/pilot-2/`.
+[ | was the first sample of | second round](shots/pilot-2-compare.jpg), [six-fold](shots/pilot-2-views.jpg); gust — `~/.local/share/gothic-ai/crop-fields/pilot-2/`.
 
-**Что вышло.**
-- Край полосы стал рваным, с отдельными стеблями и колосьями на фоне стерни; блока соломы с высоты глаз больше нет.
-- Верх поля — колосья, а не торцы карточек; цвет рыжее: освещённый верх `#89653a` (первый образец `#8e7145`, цель `#9a7a45`), стерня `#685c43`.
-- Сверху поле читается теми же лоскутами.
-- В клипе стена хлебов движется: средняя разница кадров через 4 с — 12–16 из 255.
+**Outcome.**
+- The edge of the strip became ragged, with individual stems and ears against a background of stubble; the straw block from the height of the eyes is no longer.
+- The top of the field is ears, not the ends of cards; reddish: illuminated top `#89653a` (first sample `#8e7145`, target `#9a7a45`), stubble `#685c43`.
+- The field is read from above by the same flaps.
+- In the clip, the wall of bread moves: the average frame difference through 4 s - 12–16 from 255.
 
-**Что осталось.**
-1. **Суслон неровный по качеству.** Объём есть, но у части суслонов тело читается гладким конусом: полоса соломы с картинки растянута вокруг тела. Нужна своя плитка соломы для тела.
-2. **Колосья поверх рядов крупны, когда камера стоит в хлебах** (вид `inside`): карточка у объектива размыта.
-3. **Земля под хлебами и стернёй — текстура оригинала.** Борозд и гряд нет.
-4. **Малое поле с репой не тронуто; цена кадра не мерена.**
+**Remaining work.**
+1. **The squirrel is uneven in quality.** The volume is there, but some of the mustards body is read with a smooth cone: a straw strip from the picture is stretched around the body. I need my own body straw tile.
+2. **The ears over rows are large when the camera is in the breads** ( `inside`): The lens card is blurred.
+3. **The Earth Under Bread and Stubble – The Original Texture.** No furrow or row.
+4. **Small field with turnips untouched; frame-price.**
 
-**Бюджет второго круга:** один прогон, около 6 минут очереди.
+**Second round budget:** one run, about 6 minutes of queue.
 
-### Проходимость
+### Permeability
 
-Рожь, пучки и стерня стоят без столкновения (`collision: none`): герой и NPC идут сквозь них, как сквозь траву; на идущего стебли не отзываются, их колышет только ветер. Суслоны — преграда: с 2026-11-19, по слову пользователя, у них `collision: mesh` (движок знает для добавки слоя только `none` и `mesh`). Набор `crop-field-4`: расстановка та же, что у `crop-field-3`, отличие — столкновение восьми суслонов. В игре проверено ниже.
+Rye, bundles and stubble stand without collision (`collision: none`): hero and NPC go through them like through grass; they do not respond to the wind, they only sway the wind. The squirrels are a barrier: with 2026-11-19, according to the user, they have `collision: mesh` (the engine knows only `none` for the layer addition `mesh`).  `crop-field-4` set: the arrangement is the same as that of `crop-field-3`, the difference is the collision of eight musters. The game is checked below.
 
-### Упор в суслон в игре
+### The emphasis on the mustard in play
 
-[`crop-stook.bench`](../../../scripts/bench/crop-stook.bench), набор `crop-field-4`, один прогон на Ryzen: герой бежит 2,5 с с 4 м на суслон `crop-1-01154` и с того же места по трём другим курсам. На суслон он прошёл 3,4 м и встал у снопа; по свободным курсам — 7,1, 8,4 и 8,6 м. Суслон — преграда.
+[`crop-stook.bench`](../../../scripts/bench/crop-stook.bench),  `crop-field-4` set, one run on Ryzen: the hero runs 2,5 from 4 m to `crop-1-01154` crust and from the same place in three other courses. On the mustard he passed 3,4 m and stood at the sheaf; free courses - 7,1, 8,4 and 8,6 m. Suslon is a barrier.
 
-### Цена кадра (шаг 5)
+### Frame price (step 5)
 
-2026-11-19, по слову пользователя («Принимаю, мерь»). `PERF_ENV='OPENGOTHIC_GPU_PASSES=1' scripts/perf-content.sh crop-control crop-field-4 crops`: сценарий [`perf-crops.bench`](../../../scripts/bench/perf-crops.bench), четыре вида съёмки пилота, полдень, 8 с замера на вид, порядок A B B A одной заявкой на одной сборке. A — `crop-control`, копия контента, с которого собран образец (поле как сегодня, с пучками оригинала); B — `crop-field-4`. Время — интервал кадра целиком, не одна видеокарта. Отчёт: `.bench/perf-content-20261119T150420Z-70814/`, на хранилище `/mnt/shared/gothic-ai/perf-content-worktrees/runs/perf-content-20261119T150420Z-70814/`.
+2026-11-19, by the user I ("accept, measure"). `PERF_ENV='OPENGOTHIC_GPU_PASSES=1' scripts/perf-content.sh crop-control crop-field-4 crops`:  [`perf-crops.bench`](../../../scripts/bench/perf-crops.bench) script, four pilot shots, noon, 8 from measurement to view, order A B B A with one application on one assembly. A – `crop-control`, a copy of the content from which the sample was collected (field as today, with bundles of the original); B — `crop-field-4`. Time - the entire frame interval, not one video card. Report: `.bench/perf-content-20261119T150420Z-70814/`, in storage `/mnt/shared/gothic-ai/perf-content-worktrees/runs/perf-content-20261119T150420Z-70814/`.
 
-| Вид | p50 сегодня, мс | p50 образец, мс | Разница, мс |
+| Type | p50 today, ms | p50 sample, ms | Difference, Ms |
 |---|---:|---:|---:|
-| 1: с края поля | 8,11 | 7,74 | −0,37 |
-| 2: с 15 м сверху | 8,64 | 8,29 | −0,35 |
-| 3: внутри ржи | 7,85 | 7,69 | −0,17 |
-| 4: край полосы | 7,88 | 7,68 | −0,20 |
-| все четыре | 8,11 | 7,82 | −0,29 (−3,6 %) |
+| 1: edge | 8,11 | 7,74 | −0,37 |
+| 2: with 15 m above | 8,64 | 8,29 | −0,35 |
+| 3: rye | 7,85 | 7,69 | −0,17 |
+| 4: stripe | 7,88 | 7,68 | −0,20 |
+| four | 8,11 | 7,82 | −0,29 (−3,6 %) |
 
-p95 по четырём видам: 9,35 → 8,76 мс (−6,3 %). Разброс p50 между двумя повторами: 0,008 мс у A и 0,119 мс у B, то есть разница больше шума на трёх видах из четырёх; на виде 3 повторы A расходятся на 0,27 мс, и там разница в шуме. Треугольников на кадр 1,59 млн → 1,77 млн (+177 тыс.), вызовов отрисовки 126,7 → 130,2.
+p95 four types: 9,35 → 8,76 ms (−6,3 %). The p50 spread between two repeats: 0,008 ms and 0,119 ms and B ms, that is, the difference is greater than the noise on three of the four species; in the form of 3, the A repeats diverge by 0,27 ms, and there is a difference in noise. Triangles per frame 1,59 million → 1,77 million (+177 thousand), drawing calls 126,7 → 130,2.
 
-Вывод: образец не дороже поля как сегодня, предел шага 5 (0,5 мс) выдержан. Почему кадр стал короче при большем числе треугольников, не разобрано; вероятная причина — слой убирает с поля пучки оригинала `NW_NATURE_PLANT_03`, большие прозрачные плоскости, но это предположение, по проходам видеокарты оно не проверено.
+Conclusion: sample is no more expensive than the field as today, the step limit 5 (0,5 ms) is maintained. Why the frame became shorter with more triangles, not disassembled; probable reason - the layer removes from the field beams of the original `NW_NATURE_PLANT_03`, large transparent planes, but this is an assumption, it is not checked by the aisles of the video card.
 
-Чего замер не говорит: оба участка Лобарта — 1,2 тыс. м² и 2,5 тыс. предметов. Поля Онара в восемь раз больше (9,8 тыс. м², по тому же счёту около 20 тыс. предметов и 465 тыс. треугольников), и цену такой расстановки отдельными предметами этот замер не покрывает: её надо снять на первом поле Онара до остальных.
+What the meter doesn't say is, both Lobart sites -- 1,2 thousand m² and 2,5 thousand. Field Onar is eight times larger (9,8 thousand m², by same count around 20 thousand items 465 thousands of triangles) and the price of such arrangement with individual objects this measurement does not cover: it must be removed on the first field of Onar to the rest.
 
-## Поле Онара
+## Field Onara
 
-2026-11-19, по слову пользователя («Да, поле Онара»). Набор `crop-field-5`: поле Лобарта как в `crop-field-4` (запись в запись) и северное поле Онара — два участка, 2 954 и 3 130 м², точки `578.1,-75.3` и `639.3,-76.4`.
+2026-11-19, by the user Yes, (the"Onara field").  `crop-field-5`: Lobart field as in `crop-field-4` (write to record) and north onara field, two sites 2 954 and 3 130 m², point `578.1,-75.3` and `639.3,-76.4`.
 
-Что изменено в сборщике, [`crop_field_set.py`](../../../scripts/content/crop_field_set.py):
-- поле ищется в 80 м от точки, а не в 45 м: участок Онара 55 × 68 м;
-- полос до двенадцати, а не до пяти: ширина полосы остаётся около 6,5 м, на участке их восемь;
-- с поля убираются и группы рядов оригинала `NW_NATURE_GREAT_WEED_XGROUP` (у Онара убрано 9), как купы `NW_NATURE_PLANT_03`.
+What's changed in the assembler, [`crop_field_set.py`](../../../scripts/content/crop_field_set.py):
+- the field is searched in 80 m from the point, not in 45 m: the area of Onara 55 × 68 m;
+- strips up to twelve, not up to five: the width of the strip remains about 6,5 m, on the site there are eight of them;
+- the groups of rows of the original `NW_NATURE_GREAT_WEED_XGROUP` are also removed from the field (Onar has 9 removed), like coupes `NW_NATURE_PLANT_03`.
 
-Счёт: 11 874 предмета и 264 тыс. треугольников на 6,1 тыс. м²; из них 46 суслонов со столкновением. Менгиры, дольмен и точки работы крестьян стоят как были: вокруг точек и предметов рожь не ставится.
+Score: 11 874 subject and 264 thousand triangles at 6,1 thousand m²; of which the 46 of the coils are. Menhirs, dolmens and points of work of peasants stand as they were: around points and objects rye is not put.
 
-![Поле Онара сверху: сегодня и с хлебами](shots/onar-pair.jpg)
+![Field Onara on top: today and with bread](shots/onar-pair.jpg)
 
-![Четыре вида: вдоль полосы стерни, у стены ржи, с угла, с 30 м](shots/onar-views.jpg)
+![Four types: along the stubble strip, against the wall of rye, from the corner, with 30 m](shots/onar-views.jpg)
 
-Кадры: [`crop-onar.bench`](../../../scripts/bench/crop-onar.bench), полные — `~/.local/share/gothic-ai/crop-fields/onar-1/`.
+Footage: [`crop-onar.bench`](../../../scripts/bench/crop-onar.bench), full — `~/.local/share/gothic-ai/crop-fields/onar-1/`.
 
-**Что видно.** Поле читается полосами ржи, стерни и пашни с суслонами, с высоты глаз между стенами ржи идёт проход по стерне. Сверху полосы на длинном участке прямые, как по линейке: волна края в 0,7 м на длине 68 м не видна. Суслон вблизи — гладкие конусы (известное с пилота). Земля под хлебами — текстура оригинала.
+**What do you see.** The field is read by strips of rye, stubble and arable land with mustards, from the height of the eyes between the walls of rye there is a passage along the stubble. From above the stripes on a long stretch are straight, as in a ruler: the wave of the edge in 0,7 m at a length of 68 m is not visible. Suslon near - smooth cones (known from the pilot). The Earth Under the Breads – The Original Texture.
 
-### Цена на поле Онара
+### Price on Onara Field
 
-`PERF_ENV='OPENGOTHIC_GPU_PASSES=1' scripts/perf-content.sh crop-control crop-field-5 crops-onar`, сценарий [`perf-crops-onar.bench`](../../../scripts/bench/perf-crops-onar.bench), порядок A B B A, p50 кадра целиком, среднее двух повторов. Отчёт: `.bench/perf-content-20261119T163751Z-35819/`, на хранилище `/mnt/shared/gothic-ai/perf-content-worktrees/runs/perf-content-20261119T163751Z-35819/`.
+`PERF_ENV='OPENGOTHIC_GPU_PASSES=1' scripts/perf-content.sh crop-control crop-field-5 crops-onar`,  [`perf-crops-onar.bench`](../../../scripts/bench/perf-crops-onar.bench) script, order A B B A, p50 frame as a whole, the average of two repetitions. Report: `.bench/perf-content-20261119T163751Z-35819/`, in storage `/mnt/shared/gothic-ai/perf-content-worktrees/runs/perf-content-20261119T163751Z-35819/`.
 
-| Вид | Сегодня, мс | Хлеба, мс | Разница, мс |
+| Type | Tonight, ms | Bread, ms | Difference, Ms |
 |---|---:|---:|---:|
-| 1: южный край, камера в хлебах | 7,42 | 7,50 | +0,08 |
-| 2: с 15 м над западным краем | 7,23 | 7,21 | −0,02 |
-| 3: внутри ржи | 7,45 | 7,56 | +0,10 |
-| 4: с верхнего восточного края, всё поле в кадре | 8,25 | 8,30 | +0,06 |
-| все четыре | 7,49 | 7,56 | +0,07 (+1,0 %) |
+| 1: south end, chamber in bread | 7,42 | 7,50 | +0,08 |
+| 2: with 15 m above the western edge | 7,23 | 7,21 | −0,02 |
+| 3: rye | 7,45 | 7,56 | +0,10 |
+| 4: from the top east edge, the whole field in the frame | 8,25 | 8,30 | +0,06 |
+| four | 7,49 | 7,56 | +0,07 (+1,0 %) |
 
-p95: 8,73 → 8,72 мс. Разброс p50 между повторами 0,09 и 0,08 мс: разница в шуме, вердикт стенда — «в шуме». Треугольников на кадр 1,11 → 1,27 млн. Предел 0,5 мс выдержан с запасом и на большом поле; расстановка отдельными предметами (12 тыс. на поле) кадр не удлиняет. Камеры видов 1, 3 и 4 встали в рожь или прямо над ней: для цены это худший случай по перекрытию, для вида они не годятся, вид снят отдельным сценарием.
+p95: 8,73 → 8,72 ms.  p50 spread between 0,09 and 0,08 ms repeats: difference in noise, test bench verdict "- in noise". Triangles for 1,11 → 1,27 million. The limit of 0,5 ms is sustained with a margin and on a large field; arrangement of individual objects (12 thousand on the field) the frame does not lengthen. Cameras of 1, 3 and 4 rose in the rye or directly above it: for the price it is the worst case of overlap, for the species they are not suitable, the view is filmed by a separate scenario.
 
-Не мерено: загрузка мира и память с 14 тыс. добавок слоя; южное поле Онара, Секоб и Акил не поставлены.
+Not measurable: loading the world and memory with 14 thousand layer additions; onara, Sekob and Akil south field not delivered.
 
-## Живое поле
+## Living field
 
-2026-11-19, по вопросу пользователя: почему поле выглядит мёртвым и что с этим делать — [исследование](alive.md). Шесть причин; четыре лечатся контентом (земля полос своим мешем, разброс ржи, расстановка, суслоны и следы работы), две — малыми правками движка (волна ветра светом, затенение глубины стены). Проб ещё не было.
+2026-11-19, the question of the user: why the field looks dead and what to do about it — [research](alive.md). Six reasons; four are treated with content (land stripes in its way, the spread of rye, arrangement, mustards and traces of work, two are)treated with small edits of the engine (wind wave with light, shadowing of the depth of the wall). No tests yet.
 
-2026-11-20: круг шага А на северном поле Онара — [что вышло](alive.md#7-круг-шага-а-что-вышло). Своя земля полос (гряды, подстилка), три тона и разная высота ржи, изгиб полос, недожатая полоса с телегой и снопами, сорняки. Вид ждёт слова пользователя; цена не снята.
+2026-11-20: step circle A on the north field of Onara — [came out](alive.md#7-step-a-what-happened). His land stripes (ridges, litter), three tones and different heights of rye, bending stripes, unpressed strip with cart and sheaves, weeds. View awaits the user's words; price not withdrawn.
 
-2026-11-20: круг шага Б — якорь листвы `field` в движке: [что вышло](alive.md#8-круг-шага-б-что-вышло). Глубина стены ржи затенилась; волна светом слабая (5–11 % яркости), причина разобрана, третий круг ждёт слова пользователя.
+2026-11-20: step circle B – anchor of `field` foliage in the engine: [came out](alive.md#8-step-b-what-happened). The depth of the rye wall has shaded; wave is weak (5–11 % brightness), the reason is disassembled, the third circle is waiting for the user's word.
 
-## Вопросы пользователю
+## User questions
 
-1. **Образ.** Жатва полосами, как описано, или сплошные стоячие хлеба? — **Жатва полосами** (пользователь, 2026-11-19).
-2. **Игра.** Стоячие хлеба скрывают противника ниже 1,3 м. Полосы оставляют хищников на открытом месте. Достаточно ли этого, или хлеба должны быть ниже?
-3. **Пилот.** Начать с поля Лобарта, как предложено, или сразу с полей Онара?
+1. **Image.** Harvesting in stripes as described, or solid standing breads? — **Harvesting in stripes** (user, 2026-11-19).
+2. **Game.** Standing bread hides enemy below 1,3 m. The stripes leave predators in the open. Is it enough or should the bread be lower?
+3. **Pilot.** Start with Lobart Field, as suggested, or immediately from Onar Fields?
 
-## Бюджет
+## Budget
 
-Один прогон стенда, 6 кадров, около 5 минут очереди Ryzen. Времени не мерил.
+One run of the test bench, 6 frames, about 5 minutes of queue Ryzen. Time is not the limit.
 
-Замер цены и упор в суслон (2026-11-19): два прогона, около 26 минут Ryzen вместе со сборкой — 6 минут упор, 20 минут цена (четыре запуска игры A B B A). Обещано было около 8 минут: в оценку не вошли сборка стенда и порядок A B B A.
+Price measurement and focus in the curly (2026-11-19): two runs, about 26 minutes Ryzen together with build - 6 minutes, 20 minutes price (four launches of A B B A). The 8 minutes were promised: the evaluation did not include the assembly of the test bench and the order of the A B B A.
 
-Поле Онара (2026-11-19): четыре прогона, около 23 минут Ryzen — 16 минут цена (A B B A), 5 минут кадры, два прогона по минуте упали: сценарий замера под `bench.sh` не идёт (командам `perf` нужна сборка стенда цены). Обещано было около 30 минут.
+Onara field (2026-11-19): four runs  23 minutes Ryzen — 16 minutes price (A B B A) 5 minutes footage two runs per minute fell: the `bench.sh` scenario does not go ( `perf` teams need to assemble the price test bench). It was promised about 30 minutes.
 
-2026-11-20: вид сверху — [разбор и технологии](top.md). Сверху рожь читается решёткой и черепицей: плоскости карточек. Три концепта вида сверху; проба мелких прядей разницы не дала. Выбор технологии (колос геометрией, оболочки, дальний вид в земле) ждёт слова пользователя.
+2026-11-20: top-view — [analysis and technology](top.md). From above, rye is read with a grille and shingles: the plane of the cards. Three concepts of the view from above; the small-strand test didn't make a difference. The choice of technology (colos geometry, shells, distant view in the ground) awaits the user's word.

@@ -1,361 +1,361 @@
-# Арт-библия Хориниса
+# Khorinis art direction guide
 
-Статус: принята пользователем 2026-10-21. Пользователь просил её так: «текстом оформить описание самого города, его кварталов, его настроение, его духа, то, что передают текстуры, что передают модели. И потом уже в работе над самими моделями использовать вот эту вот библию».
+Status: accepted by the user 2026-10-21. The user asked her to write "a text describing the city itself, its neighborhoods, its mood, its spirit, what the textures convey, what the models convey. And then, in the design of the models, you can use this Bible".
 
-Библия описывает **замысел оригинала**: каким Хоринис задуман в Gothic II. Цель ремастера — «та же Готика, только лучше сделана» ([конвейер](remaster-pipeline.md)). Отсюда берутся настроение квартала и его правила, а форма и числа конкретной постройки — из её обмера. Общий стиль своего контента (палитра, износ, промпты) — в [библии стиля](content-style.md), прежние промахи — в [списке отклонённых дефолтов](remaster-defaults.md).
+The Bible describes **originalism**: what Khorinis was designed to do in the Gothic II. The goal of the "remaster is same Gothic, only better done." ([pipeline](remaster-pipeline.md)). Hence the mood of the quarter and its rules are taken, and the form and numbers of a particular building are taken from its measurement. The general style of its content (pattern, wear, prompts) - in [style-book](content-style.md), the previous failures - in [list of rejected defaults](remaster-defaults.md).
 
-## Как пользоваться
+## How to use it
 
-- **Лист замысла** (`intent.md`, этап 1 конвейера). Раздел «Правила квартала» перечисляет правила отсюда по номерам, например `П1`, и не пересказывает их своими словами.
-- **Концепция** (`concept.md`, этап 2) ссылается на квартал и на общий материал, к которому относится текстура.
-- **Правило действует только в своей области.** У каждого правила названы постройки и текстуры. Текстура, общая для нескольких кварталов, правилами одного квартала не меняется (раздел «Общие материалы»).
-- **Источник правила указан.** «Пользователь» — его слова. «Оригинал» — прочитано по кадрам и переписи. «Claude, подтверждено» — толкование Claude, которое пользователь подтвердил. Новое правило с источником «Claude» до подтверждения пользователя — гипотеза: его проверяют по кадрам ассета.
-- **Числа — ограничители, а не цели** ([дефолт 10](remaster-defaults.md#метод)).
-- **Добавлять можно, атмосферу — нельзя менять.** Детали и улучшения, которых нет в оригинале (объём, предметы, следы жизни, движение, свет), добавляются без отдельного согласия, если сохраняют настроение квартала и его правила. Пользователь, 2026-10-24: «мы можем улучшать разные аспекты сохраняя атмосферу. Различные детали и улучшения мы свободно можем добавлять». Что и где — [план проработки мира](world-detail-plan.md).
-- Кадры ниже — оригинал. Их смотрят исполнитель и рецензент. Кадры в генератор не идут; текстуру оригинала подавать можно (решение пользователя 2026-10-23), такой ресурс — производная от оригинала.
+- **Plan sheet** (`intent.md`, stage 1 pipeline). The "Quarter Rules section" lists the rules from here by numbers, such as `П1`, and does not retell them in their own words.
+- **Concept** (`concept.md`,  2 step) refers to the quarter and the general material to which the texture relates.
+- **The rule only applies in its own area.** Each rule has a name for construction and textures. The texture common to several quarters is unchanged by the rules of one quarter (Section "General Materials").
+- **Source of the rule.** "User" is his words. "Original" is read from the frames and census. "Claude, confirmed" is the interpretation of Claude, which the user confirmed. New rule with the source of "Claude" before the user confirmation – hypothesis: it is checked by the frames of the asset.
+- **Numbers are limiters, not goals** ([default 10](remaster-defaults.md#method)).
+- **You can add, the atmosphere - you can not change.** Details and improvements that are not in the original (volume, objects, traces of life, movement, light) are added without separate consent, if you preserve the mood of the quarter and its rules. User, 2026-10-24: "We can improve on different aspects of preserving the atmosphere. We can add various details and improvements freely". What and where — [world-plan](world-detail-plan.md).
+- Footage below - original. They are watched by the performer and reviewer. The frames in the generator are not going; the texture of the original can be submitted (user decision 2026-10-23), such a resource is derived from the original.
 
-## Город целиком
+## whole town
 
-![Хоринис сверху: кровли гонтом и сланцем, камень стены и набережной, точки съёмки кадров](../reports/content/2026-10-khorinis-bible/map.png)
+![Khorinis from above: roofs with a shale and shale, stone of the wall and embankment, shooting points](../reports/content/2026-10-khorinis-bible/map.png)
 
-Карта — вид сверху по геометрии мира: X вправо, Z вверх. Красные стрелки — камеры кадров этого документа. Номера идут по порядку разделов, а внутри листа кадров — слева направо и сверху вниз.
+Map - top view of the geometry of the world: X to the right, Z up. Red Arrows - The frame cameras of this document. Numbers go in order of sections, and inside the frame sheet - from left to right and from top to bottom.
 
-![Город с маяка, со стены у казарм и с холма за верхним кварталом](../reports/content/2026-10-khorinis-bible/city.jpg)
+![The city from the lighthouse, from the wall by the barracks and from the hill behind the upper quarter](../reports/content/2026-10-khorinis-bible/city.jpg)
 
-Кадры 1–3: город со стены у казарм (большой кадр), от маяка, с холма за верхним кварталом.
+ 1–3 footage: city from the wall by the barracks (big frame), from the lighthouse, from the hill behind the upper quarter.
 
-**Место.** Хоринис — единственный город острова и его порт. Он лежит в чаше между скалами над бухтой и спускается к воде террасами. Высоты — медианы точек путей квартала, от уровня порта:
+**Place.** Khorinis is the only city on the island and its port. It lies in a bowl between the cliffs above the bay and descends to the water by terraces. Heights - medians of the points of the quarter's path, from the level of the port:
 
-| Терраса | Над портом |
+| terrace | Over the port |
 |---|---|
-| огонь маяка | ≈ 45 м |
-| подножие маяка, на скале за городом | ≈ 25 м |
-| верхний квартал | ≈ 10,7 м |
-| казармы | ≈ 9 м |
-| нижний город и рынок | ≈ 4,2 м |
-| храмовая площадь | ≈ 2,8 м |
-| порт и набережная | 0 |
-| канализация | ≈ −4,9 м |
+| lighthouse | ≈ 45 m |
+| foot of the lighthouse, on a rock outside the city | ≈ 25 m |
+| upper-quarter | ≈ 10,7 m |
+| barracks | ≈ 9 m |
+| downtown | ≈ 4,2 m |
+| temple-platform | ≈ 2,8 m |
+| port seafront | 0 |
+| sewage | ≈ −4,9 m |
 
-Стена с башнями обходит город по суше от скал над портом до скал за верхним кварталом. Наружу ведут двое ворот: главные — к ферме Лобарта и вглубь острова, задние — к маяку и в лес. Внутренняя стена с воротами отделяет верхний квартал.
+A wall with towers circles the city overland from the cliffs above the port to the cliffs behind the upper quarter. Two gates lead outside: the main one is to Lobart’s farm and deep into the island, the rear one is to the lighthouse and into the forest. The inner wall with gate separates the upper quarter.
 
-**Дух.** Бедный портовый город колонии на краю королевства, позднее средневековье. В городе стоят паладины короля, на воротах — стража, торговля скудеет. Всё старое, сделано руками и много раз чинено: сырость моря, дым очагов, грязь под ногами. Не открыточное средневековье и не глянцевое фэнтези.
+**Spirit.** Poor port city of a colony on the edge of a kingdom, late Middle Ages. In the city there are paladins of the king, at the gates there are guards, trade is scarce. Everything is old, made by hands and many times repaired: the dampness of the sea, the smoke of hearths, the dirt under the feet. Not a postcard medieval or a glossy fantasy.
 
-**Лестница материалов.** Кто где живёт, видно по материалам: чем выше терраса, тем больше камня и тем меньше голого дерева.
+**The materials ladder.** Who lives where, you can see the materials: the higher the terrace, the more stone and the less naked wood.
 
-| Квартал | Стены | Кровля | Под ногами |
+| Quarter | Walls | Roofs | Underfoot |
 |---|---|---|---|
-| бедный квартал | доски | гонт | утоптанная земля |
-| порт | доски внизу, фахверк наверху; камень набережной | гонт | крупные плиты набережной |
-| нижний город | фахверк с тёплой грязно-белой штукатуркой на каменном цоколе | гонт и сланец примерно поровну | старая неровная брусчатка |
-| верхний квартал | каменный низ, фахверк с холодной белой штукатуркой, почти чёрное дерево, красно-белые ромбы | сланец | ровная брусчатка кругами |
-| казармы, стена, ворота | камень | сланец | брусчатка и земля |
+| poor-town | board | horn | ground |
+| port | boards below, half-timbered at the top; water-stone | horn | slab-stone |
+| lower-town | half-timbered stone-pitch | shingle slate roughly | rag-stone |
+| upper-quarter | stone bottom, half-timbered with cold white plaster, almost black wood, red and white diamonds | slate | flat-paving |
+| barracks, wall, gate | stone | slate | pavers and earth |
 
-Карта показывает это прямо: гонт `ROOF_01` лежит на порту и части нижнего города, сланец `ROOF_04` — на казармах, верхнем квартале, башнях стены и другой части нижнего города. В нижнем городе их примерно поровну: около 1 200 м² гонта и 1 100 м² сланца.
+The map shows this directly: the `ROOF_01` shale lies on the port and parts of the lower city, the `ROOF_04` shale on the barracks, the upper quarter, the wall towers and other parts of the lower city. In the lower city they are approximately equal 1 200 m² shingle 1 100 slate.
 
-**Свет.** Кадры сняты в полдень. Небо глубокое синее, солнце жёсткое, тени густые и тёмные. Открыты набережная, рынок и площадь у фонтана. Узкие улицы верхнего квартала, двор казарм, проулки бедного квартала и храмовая площадь в полдень почти целиком в тени. Сами материалы тёмные: штукатурка — средне-серая с тёплым или холодным оттенком, дерево тёмное, кровля и земля темнее всего. Ночью — масляные фонари на столбах, факелы у ворот, тёплый свет из дверей таверн.
+**Light.** Footage taken at noon. The sky is deep blue, the sun is hard, the shadows are thick and dark. Open embankment, market and square by the fountain. The narrow streets of the upper quarter, the barracks yard, the alleys of the poor quarter and the temple square at noon are almost entirely in the shadows. The materials themselves are dark: plaster is medium-gray with a warm or cold tint, the wood is dark, the roof and the earth are darkest. At night - oil lamps on poles, torches at the gate, warm light from the doors of taverns.
 
-### Текстура, геометрия, модель: кто что говорит
+### Texture, geometry, model: who says what
 
-У оригинала три слоя, и каждый говорит своё. Замену делаем в том же слое.
+The original has three layers, and each one says his own. We're replacing it in the same layer.
 
-| Слой | Что несёт | Пример |
+| Layer | What's on the phone | Example |
 |---|---|---|
-| Геометрия | силуэт, этажность, вынос верхнего этажа, кривизна, тяжёлые балки и стойки, крыши | просевший конёк хижины порта; дубовые стойки 40 × 40 см |
-| Текстура | материал и возраст: доски, штукатурка, камень, мох, сырость, грязь; лёгкие стойки и подкосы; маленькие окна и проёмы | доски с тёмными щелями; маленький тёмный проём в `HAFEN_HOLZWAND_02` |
-| Модель | детали, которые рассматривают вблизи и которые рассказывают о жителях: окна, двери, вывески, фонари, решётки, утварь, груз | большое свинцовое окно `NW_CITY_WINDOW_WOOD_OUT_01` перед стеной хижины; бочки, ящики, сети |
+| Geometry | silhouette, floors, removal of the upper floor, curvature, heavy beams and racks, roofs | harbour-silden; oak racks 40 × 40 cm |
+| Texture | material and age: boards, plaster, stone, moss, dampness, dirt; foot-stitch; sleeve | blackboard; tinker doorway `HAFEN_HOLZWAND_02` |
+| Model | details that are considered close and that tell about the inhabitants: windows, doors, signs, lights, grilles, utensils, cargo | large lead window `NW_CITY_WINDOW_WOOD_OUT_01` in front of the hut wall; barrels, crates, nets |
 
-Нарисованное дерево не дублирует объёмное ([библия стиля](content-style.md#здание-прежде-текстуры)). Что нарисовано, а что стоит моделью, по кадру не угадывается: смотри превью текстуры и перепись моделей рядом ([дефолт 5a](remaster-defaults.md#форма-и-главная-деталь)).
+The tree is not a single tree that is painted ([style-bible](content-style.md#building-before-texture)). What is drawn and what is worth the model, the frame is not guessed: see the preview of textures and the census of models next to ([default 5a](remaster-defaults.md#shape-and-main-feature)).
 
-## Кварталы
+## Quarters
 
-### Порт и бедный квартал
+### Port and Poor Quarter
 
-![Порт: обзор с крана, набережная, таверна, хижины бедного квартала](../reports/content/2026-10-khorinis-bible/harbour.jpg)
+![Port: review from the tap, promenade, tavern, huts of a poor quarter](../reports/content/2026-10-khorinis-bible/harbour.jpg)
 
-Кадры 4–7: порт сверху с крана, набережная у складов, таверна порта, хижины бедного квартала.
+ 4–7 footage: port on top of the crane, embankment by warehouses, port tavern, poor quarter hut.
 
-**Место.** Низ города, у воды. Набережная стоит на подпорной стене. Её стенка `HAFENKAI_MAUER_01` — самая большая поверхность города, 17 492 м². Вдоль набережной — склады, верфь, таверна, бордель. Длинный пирс уходит к кораблю паладинов. За набережной, под городской стеной, — бедный квартал: тесная кучка дощатых хижин на земляных проулках.
+**Place.** Downtown, by the water. The waterfront stands on a retaining wall. Its wall is `HAFENKAI_MAUER_01`, the largest surface of the city, 17 492 m². Along the embankment - warehouses, shipyard, tavern, brothel. Long pier goes to the ship of the Paladins. Behind the waterfront, under the city wall, is a poor quarter: a small bunch of boardwalk huts on earthen alleys.
 
-**Кто живёт.** Рыбаки, грузчики, матросы, бедняки, мелкие воры. Кабатчик, хозяин борделя, ростовщик, корабел, кузнец бедного квартала. Паладины сторожат корабль. Под портом, в канализации, — гильдия воров.
+**Who lives.** Fishermen, porters, sailors, poor, petty thieves. Kabatchik, brothel owner, loan shark, ship, blacksmith of a poor quarter. Paladins guard the ship. Under the port, in the sewer, the guild of thieves.
 
-**Настроение.** С одной стороны открытое небо и вода, с другой — задний двор города. Всё сырое, просмолённое, пахнет рыбой. Порт — место работы, а не показа: груз лежит прямо на камнях. Бедность без запустения: здесь живут.
+**Mood.** On one side open sky and water, on the other - the backyard of the city. Everything raw, tarred, smells like fish. Port is a place of work, not a show: the cargo lies directly on the stones. Poverty without Desolation: Here Live.
 
-**Постройки и что они говорят.**
-- **Дома набережной** — таверна, бордель, склады (блоки переписи B032, B034, B035). Низ — вертикальные доски `HAFEN_HOLZWAND_01`, верх — фахверк `WALL_03` с выносом над низом, высокие крыши гонтом `ROOF_01`. Говорят: деньги здесь проходят, но на вид не тратятся. Построено крепко, но давно и дёшево.
-- **Хижины бедного квартала** (B031, B035–B037). Один этаж, всё из досок, конёк просел, карниз неровный ([лист замысла хижины](../reports/content/remaster/harbour-hut/intent.md)). В бедной стене — неожиданно нарядное большое окно со свинцовым переплётом (модель) рядом с маленьким тёмным проёмом без стекла (текстура). Говорят: самострой, чинили сами, живут бедно, но не опустились.
-- **Набережная.** Подпорная стенка из грубой кладки с горизонтальным уступом, крупные неровные плиты, бордюр с мхом. Деревянные причалы на железных обвязках, деревянные краны.
+**Buildings and what they say.**
+- **The waterfront houses** — tavern, brothel, warehouses (census blocks B032, B034, B035). Bottom - vertical boards `HAFEN_HOLZWAND_01`, top - half-timbered `WALL_03` with a takeaway above the bottom, high roofs with a honk `ROOF_01`. They say that money passes here, but it does not seem to be spent. Built hard, but long ago and cheap.
+- **Poor neighborhood huts** (B031, B035–B037). One floor, all of the boards, the skate has sunk, the cornice is uneven ([plan-sheet](../reports/content/remaster/harbour-hut/intent.md)). In a poor wall - an unexpectedly elegant large window with lead binding (model) next to a small dark opening without glass (texture). They say, I’m a poor man, but I’m not a poor man.
+- **Promenade.** Retaining wall of rough masonry with a horizontal ledge, large uneven slabs, curb with moss. Wooden moorings on iron bandages, wooden cranes.
 
-**Материалы и как стареют.**
-- Доски серо-оливковые. Лицевые стороны выбелены солнцем и солью, щели тёмные, низ темнее и мокрее, мох в щелях и нахлёстах.
-- Гонт серо-бурый с оливковым, во мху. Дранки выпадают, на скатах видны дыры: кровлю латают, но не меняют.
-- Камень набережной серо-бурый с оливковым. Швы тёмные и мокрые, верх плит истёрт ногами.
-- Железа мало: редкие кованые полосы, ржавые потёки.
-- Проулки — утоптанная тёмная земля, у краёв трава и мусор.
+**Materials and how they age.**
+- Olive-grey boards. The front sides are whitened by the sun and salt, the cracks are darker, the bottom is darker and wet, moss in crevices and overflows.
+- Gont gray-brown with olive, in moss. Dranks fall out, holes are visible on the stingrays: the roof is patched, but not changed.
+- Stone embankment gray-brown with olive. The seams are dark and wet, the top of the plates is worn out with feet.
+- Iron is small: rare forged stripes, rusty streams.
+- Alleys are trampled dark earth, at the edges grass and garbage.
 
-**Свет.** Самое открытое место города: днём набережная светлее всех, но стены домов остаются тёмными. Бедный квартал большую часть дня в тени стены. Ночью — фонари на столбах вдоль набережной и свет из дверей таверны.
+**Light.** The most open place in the city: during the day the embankment is lighter than all, but the walls of the houses remain dark. Poor neighborhood most of the day in the shadow of the wall. At night, there are lamps on the pillars along the embankment and light from the doors of the tavern.
 
-**Предметы.** Бочки, ящики, сети, канаты, мешки, пушки на набережной, краны. Свалены как попало у стен и на камнях. Говорят: здесь грузят и ловят рыбу. Ящики — грубая сосна, оливковая от сырости, без железных уголков; на весь порт одна-две кованые полосы ([ящики порта](../reports/content/2026-10-crates-redesign/README.md)).
+**Objects.** Barrels, crates, nets, ropes, bags, cannons on the embankment, cranes. They are dumped as if by the walls and on the stones. They say they ship and fish here. Boxes - coarse pine, olive from dampness, without iron corners; the entire port has one or two forged lanes ([port-box](../reports/content/2026-10-crates-redesign/README.md)).
 
-### Нижний город и рынок
+### Lower town and market
 
-![Нижний город сверху, рыночная площадь, дом у рынка](../reports/content/2026-10-khorinis-bible/lower-town.jpg)
+![Lower town on top, market square, house by the market](../reports/content/2026-10-khorinis-bible/lower-town.jpg)
 
-Кадры 8–10: нижний город сверху (большой кадр), рыночная площадь под навесом прилавка, дом у рынка снизу.
+ 8–10 footage: lower city from above (big frame), market square under a canopy counter, house near the market from below.
 
-**Место.** Средняя терраса, на 4 м выше набережной. Главная улица спускается от главных ворот к порту. Рынок — в другом конце нижнего города, у задних ворот. На границе с верхним кварталом — храмовая площадь.
+**Place.** Middle terrace, 4 m above the embankment. The main street descends from the main gate to the port. Market - at the other end of the lower city, at the back gate. On the border with the upper quarter - temple square.
 
-**Кто живёт.** Ремесленники и торговцы: кузнец, лучник, алхимик, лавочники, торговцы с прилавками на рынке. Гостиница, таверна. По улицам ходит ополчение.
+**Who lives.** Craftsmen and traders: blacksmith, archer, alchemist, shopkeepers, traders with counters in the market. Hotel, tavern. Militias walk the streets.
 
-**Настроение.** Тесно и деловито, но спокойнее порта. Торговый, но не богатый город: дома ухожены, но потрёпаны сыростью.
+**Mood.** Close and busy, but calmer port. Commercial, but not rich city: houses well-groomed, but battered with damp.
 
-**Постройки и что они говорят.** Двух- и трёхэтажные фахверковые дома: внизу каменный цоколь и лавка (`FACHWERKBASEMENT_*`), выше жилые этажи в дубовом каркасе с тёплой грязно-белой штукатуркой (`WALL_03`). Окна — маленькие закрытые ставни в своих рамах (`WINDOW_03`), ритм «окно, стена, окно». Верхний этаж вынесен на консолях над улицей, крыши высокие. Вывески на кронштейнах. Говорят: дом — это мастерская или лавка с жильём над ней ([лист замысла дома у рынка](../reports/content/remaster/market-house/intent.md)).
+**Buildings and what they say.** Two- and three-storey half-timbered houses: below is a stone basement and a shop (`FACHWERKBASEMENT_*`), above residential floors in an oak frame with warm dirty white plaster (`WALL_03`). Windows are small closed shutters in their frames (`WINDOW_03`), rhythm "window, wall, window". The top floor is made on consoles above the street, the roofs are high. Signage on brackets. They say that a house is a workshop or a shop with housing above it ([plan-sheet](../reports/content/remaster/market-house/intent.md)).
 
-**Материалы и как стареют.**
-- Штукатурка грязно-кремовая, в оливковых пятнах сырости. Светлее в середине поля, грязнее у балок и внизу. Узора кракелюра или лишайника нет ([дефолт 6](remaster-defaults.md#материал-и-поверхность)).
-- Дуб каркаса тёмный, оливково-бурый, с трещинами вдоль волокна.
-- Цоколь — бутовый камень с тёмными швами, внизу зеленоватый.
-- Рыночная площадь — старая неровная брусчатка `NW_MISC_OLDSTONEPATH_01` с мхом и травой в швах.
+**Materials and how they age.**
+- Plaster dirty cream, in olive spots of dampness. Lighter in the middle of the field, dirtier at the beams and below. There is no pattern of Krakelyur or lichen ([default 6](remaster-defaults.md#material-and-surface)).
+- The oak frame is dark, olive-brown, with cracks along the fiber.
+- The base is a buttercup stone with dark seams, greenish at the bottom.
+- Market Square - old uneven `NW_MISC_OLDSTONEPATH_01` pavers with moss and grass in the seams.
 
-**Свет.** Площадь рынка открыта. Улицы средней ширины, под выносом верхних этажей густая тень. Ночью — фонари, свет из таверны и гостиницы.
+**Light.** Market area open. Streets of medium width, under the removal of the upper floors of a thick shadow. At night – lights, lights from the tavern and hotel.
 
-**Предметы.** Прилавки под провисшими навесами из охристой ткани. Товар даёт малые цветные пятна: зелень, ткани, горшки. Бочки с оружием, вывески, тележки, ковры у торговцев. Это единственное место города, где яркое уместно, и то малыми пятнами на товаре и ткани.
+**Objects.** Receipts under sagging sheds of ochre fabric. The product gives small colored spots: greens, fabrics, pots. Gun barrels, signage, carts, carpets at merchants. This is the only place in the city where bright is appropriate, and then small spots on the goods and fabric.
 
-### Храмовая площадь
+### Temple Square
 
-![Храм Аданоса снизу и площадь сверху](../reports/content/2026-10-khorinis-bible/temple.jpg)
+![The Temple of Adanos from below and the square from above](../reports/content/2026-10-khorinis-bible/temple.jpg)
 
-Кадры 11–12: храм Аданоса снизу от ступеней и площадь сверху.
+ 11–12: Temple of Adanos at the bottom of the steps and the square at the top.
 
-**Место.** Между нижним городом и верхним кварталом. Площадь лежит чуть ниже рынка и окружена высокими подпорными стенами из бурого камня, над которыми стоят дома верхнего квартала.
+**Place.** Between the Lower Town and the Upper Quarter. The square lies just below the market and is surrounded by high retaining walls of brown stone, above which are the houses of the upper quarter.
 
-**Кто бывает.** Храм Аданоса, у него проповедует маг воды. Сюда приходят бедняки и горожане.
+**Who knows.** The Temple of Adanos, he preaches a water magician. The poor and the townspeople come here.
 
-**Настроение.** Тихий колодец посреди города, прохладно и тенисто, на стенах плющ.
+**Mood.** Quiet well in the middle of the city, cool and shady, on the walls of the ivy.
 
-**Постройки и что они говорят.** Открытая ротонда на восьмиугольном ступенчатом основании, купол, колонны с резными поясами, ступени уступами. Это единственная постройка внутри стены, сделанная на другом архитектурном языке: светлый камень, купол, резьба вместо фахверка. Говорит: храм старше и чужероднее домов вокруг.
+**Buildings and what they say.** Open rotunda on an octagonal step base, dome, columns with carved belts, steps ledges. It is the only building inside the wall, made in another architectural language: light stone, dome, carving instead of half-timbered. He says the temple is older and more foreign than the houses around it.
 
-**Материалы.** Светлый жёлто-серый камень с зеленоватыми потёками. Плющ на стенах площади (`IVY_*`). Пол внутри — `SHRINEFLOOR_01`, общий со святилищем монастыря и пещерой мага. Сам храм — модель, её текстур нет среди 78 городских.
+**Materials.** Light yellow-gray stone with greenish streams. Ivy on the plaza walls (`IVY_*`). The floor inside is `SHRINEFLOOR_01`, shared with the monastery sanctuary and the magician's cave. The temple itself is a model, its textures are not among the 78 urban.
 
-**Свет.** Днём площадь большей частью в тени стен. Светлый храм выделяется на тёмном фоне.
+**Light.** During the day, the area is mostly in the shadow of the walls. The bright temple stands out against a dark background.
 
-### Верхний квартал
+### Upper quarter
 
-![Верхний квартал сверху, площадь с фонтаном, улица, дом судьи](../reports/content/2026-10-khorinis-bible/upper-quarter.jpg)
+![Upper quarter from above, square with fountain, street, judge's house](../reports/content/2026-10-khorinis-bible/upper-quarter.jpg)
 
-Кадры 13–16: верхний квартал сверху, площадь с фонтаном, улица, дом судьи.
+ 13–16 footage: top quarter on top, square with fountain, street, judge's house.
 
-**Место.** Самая высокая терраса, около 11 м над портом, за внутренней стеной. Вход — по лестнице через ворота между двумя башнями. Площадь с фонтаном и статуей воина в доспехах, ратуша, дом судьи, дома богатых купцов, сады за кованой решёткой.
+**Place.** The highest terrace, about 11 m above the port, behind the inner wall. Entrance - by stairs through the gate between the two towers. Square with a fountain and a statue of a warrior in armor, town hall, the house of the judge, the houses of rich merchants, gardens behind the wrought-iron bars.
 
-**Кто живёт.** Наместник, судья, богатые купцы, алхимик. Лорд Хаген и паладины сидят в ратуше. Простых горожан у ворот заворачивает стража.
+**Who lives.** The governor, the judge, the rich merchants, the alchemist. Lord Hagen and the Paladins sit in the Town Hall. Ordinary citizens at the gates wrapped guards.
 
-**Настроение.** Порядок, достаток, закрытость. Улицы — узкие высокие ущелья, днём в тени; площадь у фонтана светлая и просторная. Чисто по меркам Хориниса, но это тот же старый город колонии: штукатурка в пятнах, на сланце лишайник, в швах брусчатки мох.
+**Mood.** Order, prosperity, closure. Streets are narrow high gorges, in the shade during the day; the square near the fountain is bright and spacious. Purely by the standards of Khorinis, but it is the same old town of the colony: plaster in spots, lichen on slate, moss in the seams of paving stones.
 
-**Постройки и что они говорят.**
-- Первый этаж каменный, из тёсаных блоков; окна со свинцовым переплётом в каменных рамах.
-- Выше два-три этажа фахверка с холодной белой штукатуркой (`RICH_WALL_*`) и почти чёрным деревом (`RICH_BLACKWOOD_01`).
-- Под окнами — поля с красно-белыми ромбами (`RICH_WINDOW_01`). Это главный знак квартала: его же несут эркеры на башнях ворот верхнего квартала.
-- Высокие сланцевые крыши `ROOF_04` с люкарнами, угловые эркеры-башенки.
+**Buildings and what they say.**
+- First floor is stone, made of hewn blocks; lead-bound windows in stone frames.
+- Above two to three floors of half-timbered with cold white plaster (`RICH_WALL_*`) and almost black wood (`RICH_BLACKWOOD_01`).
+- Under the windows - fields with red and white diamonds (`RICH_WINDOW_01`). This is the main sign of the quarter: it is also carried by bay windows on the towers of the gate of the upper quarter.
+- High slate roofs `ROOF_04` with lucarnae, corner bay windows-towers.
 
-Говорят: деньги и власть, но власть колонии, а не столицы. Богато по меркам острова.
+They say money and power, but power of the colony, not of the capital. Rich by island standards.
 
-**Материалы и как стареют.**
-- Штукатурка холоднее и белее, чем в нижнем городе, но у каркаса грязная.
-- Каркас темнее, почти чёрный.
-- Камень цоколя серо-бурый, швы тёмные, местами мох.
-- Сланец серый, мелкой чешуёй, в тёмных пятнах лишайника.
-- Мостовая `PFLASTERSTEIN_01` ровнее рыночной, уложена кругами вокруг фонтана, мох в швах.
+**Materials and how they age.**
+- Plaster is colder and whiter than in the lower city, but the frame is dirty.
+- The frame is darker, almost black.
+- The stone of the base is gray-brown, seams are dark, sometimes moss.
+- The slate is gray, small scales, in dark spots of lichen.
+- Bridge `PFLASTERSTEIN_01` is smoother than the market, laid in circles around the fountain, moss in the seams.
 
-**Свет.** Площадь освещена, улицы между высокими домами в глубокой тени даже в полдень. Ночью — фонари на столбах, свет в окнах.
+**Light.** The square is lit, the streets between tall houses in deep shadow even at noon. At night, lights on pillars, lights in windows.
 
-**Предметы.** Фонтан со статуей, кованые решётки садов, клумбы, плющ, флаги с гербом на башнях. Хлама мало: бочки и ящики стоят у стен, а не на площади.
+**Objects.** Fountain with statue, wrought-iron grates of gardens, flower beds, ivy, flags with coat of arms on towers. There is not enough rubbish: barrels and boxes are standing at the walls, not in the square.
 
-### Казармы
+### barracks
 
-![Казармы сверху, двор, корпус, оружейная](../reports/content/2026-10-khorinis-bible/barracks.jpg)
+![Barracks from above, courtyard, building, weapons](../reports/content/2026-10-khorinis-bible/barracks.jpg)
 
-Кадры 17–20: казармы сверху, двор, корпус, галерея у оружейной.
+ 17–20: barracks from above, courtyard, building, gallery at the weapons station.
 
-**Место.** Уступ над портом у городской стены, около 9 м над набережной.
+**Place.** Leg over the port at the city wall, about 9 m above the embankment.
 
-**Кто живёт.** Ополчение под началом лорда Андре: новобранцы, учитель боя, оружейник. Здесь же камеры для арестованных.
+**Who lives.** The militia under the command of Lord Andre: recruits, combat teacher, gunner. There are jail cells.
 
-**Настроение.** Крепость внутри города. Закрытый тёмный двор-колодец, тяжёлые галереи, всё практично и без украшений. Строгость и усталость.
+**Mood.** A fortress inside the city. Closed dark courtyard-well, heavy galleries, everything practical and without decorations. Strictness and fatigue.
 
-**Постройки и что они говорят.** Огромная сланцевая крыша четырёхугольником вокруг двора, над ней один фахверковый мезонин со ставнями — тот же модуль `WINDOW_03`, что у домов рынка. Стены из мелких тёсаных блоков бурого камня. Открытые галереи на дубовых стойках с тяжёлыми прогонами. Двор вымощен брусчаткой, по краям утоптанная земля. Говорят: служба, а не жильё.
+**Buildings and what they say.** Huge slate roof quadrilateral around the courtyard, above it one half-timbered mezzanine with shutters - the same `WINDOW_03` module that the houses of the market. Walls of small hewn blocks of brown stone. Open galleries on oak racks with heavy runs. The yard is paved, the edges are trampled with earth. They say service, not housing.
 
-**Материалы и как стареют.** Бурый камень с тёмными швами, мох у земли. Дуб стоек тёмный и потёртый. Сланец с лишайником.
+**Materials and how they age.** Brown stone with dark seams, moss by the ground. The oak stands dark and grated. Lichen slate.
 
-**Свет.** Самое тёмное открытое место города в полдень. Высокие стены и свесы оставляют во дворе одну полосу солнца. В галереях почти темно, в проёмах — тёплый свет комнат.
+**Light.** The darkest open place in the city at noon. High walls and overhangs leave one strip of sun in the yard. In the galleries it is almost dark, in the openings - the warm light of the rooms.
 
-**Предметы.** Сундуки, мешки, оружейные стойки, ящики. Только то, что нужно службе.
+**Objects.** Chests, bags, gun racks, crates. Just what the service needs.
 
-### Городская стена и ворота
+### City wall and gate
 
-![Ворота верхнего квартала, главные ворота снаружи и изнутри, задние ворота снаружи и изнутри](../reports/content/2026-10-khorinis-bible/wall-gates.jpg)
+![The gate of the upper quarter, the main gate outside and inside, the rear gate outside and inside](../reports/content/2026-10-khorinis-bible/wall-gates.jpg)
 
-Кадры 21–25: ворота верхнего квартала с лестницей (большой кадр), главные ворота снаружи и изнутри, задние ворота снаружи и изнутри. Стена снаружи — кадр 3.
+ 21–25: upper block gate with stairs (big frame), main gate outside and inside, rear gate outside and inside. The wall outside - frame 3.
 
-**Место.** Стена обходит город по суше. На ней круглые и квадратные башни со сланцевыми шатрами. Главные ворота стоят на дороге к ферме Лобарта и вглубь острова. Задние ведут к маяку и в лес, перед ними ров. Внутренние ворота верхнего квартала стоят наверху лестницы с каменными клумбами.
+**Place.** The wall bypasses the city over land. It has round and square towers with slate tents. The main gate stands on the road to Lobart Farm and inland. The back leads to the lighthouse and into the forest, in front of them a moat. The inner gate of the upper quarter stands at the top of the stairs with stone flower beds.
 
-**Кто.** У каждых ворот стража ополчения ([ворота города](gates.md)).
+**Whoa.** Every gate has a militia guard ([gateway](gates.md)).
 
-**Настроение.** Граница: снаружи лес и дикость, внутри порядок. Стена старая, тяжёлая, тёмная, её не украшают.
+**Mood.** Border: Outside the forest and wildness, inside the order. The wall is old, heavy, dark, it is not decorated.
 
-**Постройки и что они говорят.** Кладка из тёсаных буро-серых блоков `NW_MISC_STRONG_STONEWALL_*`: полотно, угловые камни, пояса, арки и профили. Зубцы, щели бойниц, арочные проёмы. Башни ворот верхнего квартала увенчаны фахверковыми эркерами с красно-белыми ромбами: за ними начинается верхний квартал. Говорят: город держит оборону и пускает не всех.
+**Buildings and what they say.** Clutching of hewn brown-gray blocks `NW_MISC_STRONG_STONEWALL_*`: canvas, corner stones, belts, arches and profiles. Teeth, loopholes, arched openings. The towers of the gate of the upper quarter are crowned with half-timbered bay windows with red and white rhombuses: behind them begins the upper quarter. They say the city holds the defense and does not let everyone in.
 
-**Материалы и как стареют.** Тёплый серо-бурый камень. Верх блоков светлее и стёрт, в швах грязь и мох, внизу сырость и мох сильнее.
+**Materials and how they age.** Warm gray-brown stone. The top of the blocks is lighter and erased, the seams are mud and moss, the dampness and moss are stronger at the bottom.
 
-**Свет.** Снаружи стена днём в тени деревьев и сама даёт тень. Проём ворот — тёмный провал, в котором светится улица. Ночью — факелы у ворот.
+**Light.** Outside, the wall in the shade of trees during the day and itself gives shade. The Gateway is a dark dip in which the street glows. At night, torches at the gate.
 
-### Маяк
+### Lighthouse
 
-![Маяк над морем и у подножия](../reports/content/2026-10-khorinis-bible/lighthouse.jpg)
+![Lighthouse over the sea and at the foot](../reports/content/2026-10-khorinis-bible/lighthouse.jpg)
 
-Кадры 26–27: маяк над морем и у подножия. Вид с маяка на город — кадр 2.
+ 26–27: Lighthouse over the sea and at the foot. View from the lighthouse to the city - frame 2.
 
-**Место.** За задними воротами, по лесной дороге вверх, на скале над морем, вне стены. Подножие на 25 м выше порта, огонь — на 45 м: его видно из всего порта.
+**Place.** Behind the back gate, up the forest road, on the rock above the sea, outside the wall. Foot at 25 m above the port, fire at 45 m: it can be seen from the entire port.
 
-**Кто.** Старый смотритель живёт теперь в порту. В башне хозяйничают бандиты.
+**Whoa.** The old warden now lives in the port. The tower is run by bandits.
 
-**Настроение.** Одинокая высокая башня над морем, сосны, ветер. Старый страж порта.
+**Mood.** Lonely high tower above the sea, pine trees, wind. Old port guard.
 
-**Постройки и что они говорят.** Квадратная, чуть сужающаяся кверху башня из тёмного тёсаного камня, того же, что городская стена. Узкие окна-щели. Наверху открытый фонарь на деревянных стойках (`WOOD_01`) с жаровней (`HARBOUR_CANON_01`) под красной шатровой крышей; эта крыша — не из 78 городских текстур. У подножия пристройка из тех же досок, что хижины порта (`HAFEN_HOLZWAND_01/02`, `HAFEN_GIEBEL_01`), под гонтом `ROOF_01`. Говорят: маяк — часть порта, вынесенная на скалу. Камень от города, доски от порта.
+**Buildings and what they say.** A square, slightly tapering upward tower of dark hewn stone, the same as the city wall. Narrow windows-slits. Upstairs open lantern on wooden racks (`WOOD_01`) with brazier (`HARBOUR_CANON_01`) under a red tent roof; this roof is not 78 urban textures. At the foot of the annex of the same boards as the port huts (`HAFEN_HOLZWAND_01/02`, `HAFEN_GIEBEL_01`), under the hinge `ROOF_01`. They say: lighthouse - part of the port, brought to the rock. Stone from the city, boards from the port.
 
-**Материалы и как стареют.** Как у стены и хижин порта. Морская сырость та же, что в порту.
+**Materials and how they age.** Like the wall and the port huts. The sea dampness is the same as in the port.
 
-**Свет.** Открытая скала: днём светло, башня тёмная на фоне неба. Ночью — огонь фонаря.
+**Light.** Open rock: daylight, tower dark against the sky. At night, the lantern fire.
 
-## Правила кварталов
+## Rules of the quarters
 
-Своя текстура квартала — та, у которой больше половины площади в этом квартале, а в другие кварталы города заходит не больше 15% и только в места того же характера (для порта — маяк и канализация под ним). Доли — в [таблице](../reports/content/2026-10-khorinis-bible/texture-districts.csv). Общие текстуры и правило для них — в следующем разделе.
+Its texture of the quarter is the one that has more than half the area in this quarter, and in other quarters of the city does not go more than 15% and only in places of the same nature for (the port - a lighthouse and sewerage under it). Dole, in [table](../reports/content/2026-10-khorinis-bible/texture-districts.csv). Common Textures and Rules for Them in the Next Section.
 
-### Город целиком
+### whole town
 
-| № | Правило | Постройки и текстуры | Источник |
+| № | Rule | Buildings and textures | Source |
 |---|---|---|---|
-| Г1 | Палитра тёмная и тёплая, насыщенность низкая. Яркие цвета — только малыми пятнами на ткани, краске и товаре | все постройки; все 78 текстур [таблицы города](../data/content/city-materials.csv) | оригинал, [библия стиля](content-style.md#палитра) |
-| Г2 | Всё старое, сделано руками и чинено. Ничего нового и ровного | все | оригинал, [библия стиля](content-style.md#износ) |
-| Г3 | Темнота — часть замысла. Средний тон материала — цель оригинала, его не осветляют ради деталей | все | оригинал, [дефолты](remaster-defaults.md#ожидаемые-по-опыту-ремейков-пока-не-встречались) |
-| Г4 | Лестница материалов держится. Гонт `ROOF_01` читается деревянным и бедным, сланец `ROOF_04` — каменным и богатым. Тёплая штукатурка нижнего города (`WALL_03`) отличается от холодной верхнего (`RICH_WALL_*`) | `city-roofs`, `market-house`, `upper-house` | Claude, подтверждено пользователем 2026-10-21 |
+| G1 | Palette dark and warm, saturation low. Bright colors - only small spots on fabric, paint and product | building-up; all 78 textures [city-table](../data/content/city-materials.csv) | original, [style-bible](content-style.md#palette) |
+| G2 | Everything is old, handmade and repaired. Nothing new or flat | everything | original, [style-bible](content-style.md#wearing) |
+| G3 | Darkness is part of the plan. The medium tone of the material is the purpose of the original, it is not lightened for the sake of detail | everything | original, [default](remaster-defaults.md#expected-from-other-remakes-but-not-yet-observed) |
+| G4 | The materials ladder holds up.  `ROOF_01` is hard and poor, `ROOF_04` is rich and stone. The warm plaster of the lower city (`WALL_03`) is different from the cold upper city (`RICH_WALL_*`) | `city-roofs`, `market-house`, `upper-house` | Claude, user-confirmed 2026-10-21 |
 
-### Порт и бедный квартал
+### Port and Poor Quarter
 
-| № | Правило | Постройки и текстуры | Источник |
+| № | Rule | Buildings and textures | Source |
 |---|---|---|---|
-| П1 | Постоянная сырость. Мох и зелёный налёт в щелях, на кромках и в тени нахлёстов. Дерево с зеленоватым оттенком, торцы тёмные, низ мокрый, ржавые потёки. Мха не меньше, чем в оригинале | все постройки порта, бедного квартала и пристройка маяка. Свои текстуры: `HAFEN_HOLZWAND_01`, `_02`, `HAFEN_GIEBEL_01`, `WOODBEAM_01` (`harbour-hut`); `HAFENKAI_MAUER_01`, `HAFENKAI_BODEN_01`, `HAFENKAI_BODEN_TRANS_01` (его 19% таблица относит к казармам по точке пути, но лежат они на уровне порта, у подъёма к казармам), `HAFENRANDSTEIN_01`, `HARBOUR_WOOD_IRON_01` (`harbour-quay`); `DIRTYGROUND_WEG_02`, `_03`, `_END_01` (`streets`); `BODENDIELEN_DRECK_01` (`interiors`); `WOODBEAM_03` (`city-timber`, корабль); `ROPE_01`, `HARBOUR_ROPEWALL_01` (`harbour-rigging`); предметы порта | пользователь: «концепция портового квартала в том, что там постоянная сырость, влага, и это должно сказываться на всех строениях, которые там находятся» |
-| П2 | Кривизна самостроя. Конёк просел, карниз неровный, доски, рамы и ставни неровные. Не выпрямлять ни геометрией, ни текстурой | хижины бедного квартала B031, B035–B037, пристройка маяка; текстуры `harbour-hut` | пользователь: «если мы много таких домов ровненьких поставим, то пропадет ощущение бедного квартала» |
-| П3 | Бедная стена, нарядное окно. Большое свинцовое окно — модель `NW_CITY_WINDOW_WOOD_OUT_01`, в текстуре `HAFEN_HOLZWAND_02` — маленький тёмный проём без стекла. Главную деталь не уменьшать и не упрощать | хижины бедного квартала; `HAFEN_HOLZWAND_02`, модель окна | пользователь, [дефолты 1 и 5a](remaster-defaults.md#форма-и-главная-деталь) |
-| П4 | Порт — склад под открытым небом. Груз свален неровно, дерево грубое, без краски и надписей, железа мало | предметы порта (этап 2), `harbour-rigging` | пользователь: «коробки из Counter-Strike» ([дефолт 4](remaster-defaults.md#форма-и-главная-деталь)) |
+| P1 | Constant dampness. Moss and green plaque in the crevices, on the edges and in the shadow of the overflows. The tree is greenish, the ends are dark, the bottom is wet, rusty streams. Moss is no less than in the original | all the buildings of the port, the poor quarter and the annex of the lighthouse. Your textures: `HAFEN_HOLZWAND_01`, `_02`, `HAFEN_GIEBEL_01`, `WOODBEAM_01` (`harbour-hut`); `HAFENKAI_MAUER_01`, `HAFENKAI_BODEN_01`, `HAFENKAI_BODEN_TRANS_01` (its 19% table refers to the barracks at the point of the way, but they lie at the level of the port, at the ascent to the barracks), `HAFENRANDSTEIN_01`, `HARBOUR_WOOD_IRON_01` (`harbour-quay`); `DIRTYGROUND_WEG_02`, `_03`, `_END_01` (`streets`); `BODENDIELEN_DRECK_01` (`interiors`); `WOODBEAM_03` (`city-timber`, ship); `ROPE_01`, `HARBOUR_ROPEWALL_01` (`harbour-rigging`); portage | user: The "concept of the port quarter is that it is constantly damp, moisture, and this should affect all the buildings that are there" |
+| P2 | Self-construction curvature. The horse has sunk, the eaves are uneven, boards, frames and shutters are uneven. Do not straighten with geometry or texture | huts of poor quarter B031, B035–B037, lighthouse annex; texture `harbour-hut` | user: If we "put a lot of these houses flat, then the feeling of a poor neighborhood will disappear" |
+| P3 | Poor wall, fancy window. Large lead window - model `NW_CITY_WINDOW_WOOD_OUT_01`, in the texture of `HAFEN_HOLZWAND_02` - a small dark opening without glass. The main detail is not to reduce or simplify | cabin poor-town; `HAFEN_HOLZWAND_02`, window-piece | user, [ 1 defaults and 5a](remaster-defaults.md#shape-and-main-feature) |
+| P4 | Port - open-air warehouse. The load is dumped unevenly, the tree is rough, without paint and inscriptions, iron is not enough | portables (stage 2), `harbour-rigging` | user: "boxes of Counter-Strike" ([default 4](remaster-defaults.md#shape-and-main-feature)) |
 
-### Нижний город и рынок
+### Lower town and market
 
-| № | Правило | Постройки и текстуры | Источник |
+| № | Rule | Buildings and textures | Source |
 |---|---|---|---|
-| Н1 | Фахверк: тёмный дубовый каркас на тёплой грязно-белой штукатурке, каменный цоколь. Ритм «окно, стена, окно». Окна — маленькие закрытые ставни в верхней середине поля. Правило сырости порта сюда не относится | дома нижнего города и рынка (B048, B052, B053 и соседние). Свои текстуры: `WALL_04`, `WALL_05`, `FACHWERKBASEMENT_CHAIN_01`, `_WINDOW_01`. Общие: `WALL_03`, `WINDOW_03`, `FACHWERKBASEMENT_EMPTY_01` | оригинал, [лист замысла дома у рынка](../reports/content/remaster/market-house/intent.md) |
-| Н2 | Рынок мощён старой неровной брусчаткой с мхом и травой в швах. Яркое — только товар и ткань навесов | рыночная площадь и проходы; `NW_MISC_OLDSTONEPATH_01`, `_WAY_01`; прилавки, навесы, товар | оригинал |
+| NN1 | Fakhwerk: dark oak frame on warm dirty white plaster, stone base. Rhythm "window, wall, window". Windows - small closed shutters in the upper middle of the field. The port dampness rule does not apply here | lower city and market houses (B048, B052, B053 and neighbouring ones). Your textures: `WALL_04`, `WALL_05`, `FACHWERKBASEMENT_CHAIN_01`, `_WINDOW_01`. General: `WALL_03`, `WINDOW_03`, `FACHWERKBASEMENT_EMPTY_01` | original, [plan-sheet](../reports/content/remaster/market-house/intent.md) |
+| NN2 | The market is paved with an old uneven paver with moss and grass in the seams. Bright - only goods and fabric of canopies | market-place; `NW_MISC_OLDSTONEPATH_01`, `_WAY_01`; counters, sheds, merchandise | original |
 
-Штукатурка нижнего города грязная, как в оригинале: побелка пятнами поверх оливкового грунта, плесень под ригелями, потёки. Чистые белые стены — признак верхнего квартала (В1), они отличают его от нижнего города. Пользователь, 2026-10-23: «Белые стены у домов в верхнем квартале, это как бы отличает часть города». Прежнее отступление у `market-house` (побелка чище, 2026-10-21) этим отменено.
+Plaster of the lower city dirty, as in the original: whitewashing spots on top of olive soil, mold under the rigs, streams. Clean white walls are a sign of the upper quarter (B1)It distinguishes it from the lower city. User, 2026-10-23: "White walls near houses in the upper quarter, it kind of distinguishes part of the city". Previous retreat from `market-house` (whitewashing cleaner, 2026-10-21) is cancelled.
 
-### Храмовая площадь
+### Temple Square
 
-| № | Правило | Постройки и текстуры | Источник |
+| № | Rule | Buildings and textures | Source |
 |---|---|---|---|
-| Х1 | Храм — другой архитектурный язык: светлый камень, купол, колонны, резьба. Он светлее тёмных стен площади, а не наоборот | храм (модель, этап 2), стены площади; `SHRINEFLOOR_01` общий с монастырём | Claude, подтверждено пользователем 2026-10-21 |
+| X1 | The temple is another architectural language: light stone, dome, columns, carvings. It is lighter than the dark walls of the square, not vice versa | temple (model, stage 2), walls of the square; `SHRINEFLOOR_01` monastery-bound | Claude, user-confirmed 2026-10-21 |
 
-### Верхний квартал
+### Upper quarter
 
-| № | Правило | Постройки и текстуры | Источник |
+| № | Rule | Buildings and textures | Source |
 |---|---|---|---|
-| В1 | Камень внизу, белый фахверк с почти чёрным деревом и красно-белыми ромбами выше, сланец сверху. Холоднее и чище нижнего города, но не новое и не глянцевое | дома верхнего квартала, ратуша, дом судьи. Свои текстуры: `RICH_WALL_HALF_01`, `RICH_WINDOW_01`, `RICH_BLACKWOOD_01`, `INSIDEWALL_11`, `_12`, `_13`. `RICH_WALL_01` — 71% площади на доме Онара; `RICH_WINDOW_01` и `RICH_BLACKWOOD_01` — по четверти там же. Лист замысла `upper-house` снимает и дом Онара | Claude, подтверждено пользователем 2026-10-21 |
-| В2 | Улицы мощены ровнее рыночных, кругами вокруг фонтана; мох в швах | улицы и площади верхнего квартала, двор казарм; `PFLASTERSTEIN_01`, `PFLASTERSTEIN_BORDER_01` (верхний квартал 73% и 54%, казармы 26% и 46%) | оригинал |
+| V1 | The stone below, the white half-timbered with almost black wood and red-and-white diamonds above, the slate on top. Colder and cleaner than the lower city, but not new and glossy | upper Quarter, Town Hall, Judge's House. Your textures: `RICH_WALL_HALF_01`, `RICH_WINDOW_01`, `RICH_BLACKWOOD_01`, `INSIDEWALL_11`, `_12`, `_13`. `RICH_WALL_01` — 71% square; `RICH_WINDOW_01` and `RICH_BLACKWOOD_01` - a quarter in the same place.  `upper-house` design sheet takes down Onar's house | Claude, user-confirmed 2026-10-21 |
+| V2 | The streets are paved evenly, with circles around the fountain; moss | streets and squares of the upper quarter, barracks courtyard; `PFLASTERSTEIN_01`, `PFLASTERSTEIN_BORDER_01` (73% and 54%, 26% barracks and 46%) | original |
 
-### Казармы, стена, ворота, маяк
+### Barracks, wall, gate, lighthouse
 
-| № | Правило | Постройки и текстуры | Источник |
+| № | Rule | Buildings and textures | Source |
 |---|---|---|---|
-| К1 | Казармы — крепость: камень, сланец, тёмный двор, никаких украшений | корпус и двор казарм. Своих текстур нет, ближе всех `BROKENSTONE_01` (казармы 66%, порт 27%). Остальное общее: `ROOF_04`, `WINDOW_03`, `PFLASTERSTEIN_*` | Claude, подтверждено пользователем 2026-10-21 |
-| С1 | Один камень на всю оборону города: тёсаные буро-серые блоки, верх стёрт, внизу сырость и мох | стена, башни, ворота, внутренняя стена верхнего квартала, каменные цоколи ратуши и дома судьи, башня маяка; `NW_MISC_STRONG_STONEWALL_01`, `_SIDE_01`, `_ENTRANCE_01`, `_BLOCKBORDER_01`, `_ROUNDBORDER_01` (`city-wall`) | оригинал, [таблица города](../data/content/city-materials.csv) |
-| М1 | Маяк — камень стены и доски порта. Своих текстур в очереди у него нет: его снимают ассеты `city-wall` и `harbour-hut` как одно из своих мест | башня и пристройка маяка | оригинал |
+| K1 | Barracks - fortress: stone, slate, dark courtyard, no jewelry | barracks. There are no textures of its own, the closest `BROKENSTONE_01` (66% barracks, port 27%). The rest is common: `ROOF_04`, `WINDOW_03`, `PFLASTERSTEIN_*` | Claude, user-confirmed 2026-10-21 |
+| S1 | One stone for the entire defense of the city: hewn brown-gray blocks, the top is erased, the dampness and moss below | wall, towers, gates, inner wall of the upper quarter, stone basements of the town hall and the judge's house, lighthouse tower; `NW_MISC_STRONG_STONEWALL_01`, `_SIDE_01`, `_ENTRANCE_01`, `_BLOCKBORDER_01`, `_ROUNDBORDER_01` (`city-wall`) | original, [city-file](../data/content/city-materials.csv) |
+| M1 | Lighthouse - stone of the wall and boards of the port. He does not have his own textures in the queue: he shoots the assets `city-wall` and `harbour-hut` as one of their places | lighthouse | original |
 
-## Общие материалы
+## General materials
 
-Общий материал — текстура, которая стоит в нескольких кварталах или ещё и вне города. Это отдельный ассет [очереди](remaster-pipeline.md#очередь-переделки), а не часть постройки.
+Common material – texture that stands in several blocks or even outside the city. This is a separate [line](remaster-pipeline.md#rework-queue) asset, not part of the building.
 
-**Правило О1.** Общий материал делается по замыслу оригинала сразу для всех своих мест. Правило одного квартала его не двигает: мха не меньше и не больше, чем у оригинала. Его лист замысла снимает хотя бы по одному месту каждого вида, включая места вне города. Своих, более сырых текстур для порта на месте общих не делаем: кровля, балка и фахверк остаются едиными для порта и нижнего города, как у оригинала (пользователь, 2026-10-21: «оставляем»).
+**Rule O1.** The general material is made according to the original plan for all its places at once. The one-quarter rule does not move it: moss is no less and no more than the original. His design sheet captures at least one location of each species, including locations outside the city. We do not make our own, more raw textures for the port on the spot common: the roof, beam and half-timbered remain unified for the port and the lower city, as in the original (user, 2026-10-21: leave "the roof, beam and half-timbered roof").
 
-Доли площади по кварталам — из [таблицы](../reports/content/2026-10-khorinis-bible/texture-districts.csv); «вне» — вне города.
+The share of the area by quarters - from [table](../reports/content/2026-10-khorinis-bible/texture-districts.csv); " out-of-town.
 
-| Материал | Текстуры | Где стоит | Что передаёт |
+| Materials | Textures | Where is it | What's transmitting |
 |---|---|---|---|
-| Кровля гонтом | `ROOF_01` | порт 62%, нижний город 31%, вне 6%; хижины, дома набережной, часть нижнего города, пристройка маяка | дерево, бедность, ремонт: мох, выпавшие дранки |
-| Кровля сланцем | `ROOF_04` | верхний квартал 37%, казармы 24%, нижний город 12%, вне 24% (дом Онара, таверна Орлана, хижина у шахты); шатры башен стены | камень, достаток, власть: серая чешуя, лишайник |
-| Изнанка кровли | `ROOF_INSIDE_01` | порт 35%, нижний город 15%, вне 48% (кухня и конюшня Онара, таверна, фермы) | пыль и копоть под крышей |
-| Тяжёлая балка | `WOODBEAM_02` | порт 63%, нижний город 24%, вне 12% (таверна Орлана, будка стражи у Прохода) | тёмный оливково-бурый дуб с кованой обвязкой, трещины вдоль волокна |
-| Дерево корабля | `WOODBEAM_03` | порт 100%, корабль паладинов | тёмно-красное дерево с обвязкой |
-| Доски и планки | `WOOD_01`, `WOOD_ORNAMENT_01`, `_02` | `WOOD_01` — вне 81%, в городе ворота и фонарь маяка; `WOOD_ORNAMENT_02` — вне 48%, остальное по всем кварталам | грубое серо-бурое дерево деталей |
-| Фахверк нижнего города | `WALL_03`, `WINDOW_03`, `FACHWERKBASEMENT_EMPTY_01` | `WALL_03`: нижний город 43%, порт 26% (таверна, бордель), казармы 9%, вне 22% (таверна Орлана); `WINDOW_03`: нижний город 39%, казармы 34% (мезонин), порт 12%; `FACHWERKBASEMENT_EMPTY_01`: верхний квартал 57%, нижний город 28% | тёплая штукатурка в дубовом каркасе на каменном цоколе |
-| Мостовые | `HAFENKAI_BODEN_01`; `NW_MISC_OLDSTONEPATH_01`, `_WAY_01`; `PFLASTERSTEIN_01`, `_BORDER_01`; `DIRTYGROUND_02` | плиты — порт; старая брусчатка — рынок; ровная брусчатка — верхний квартал и казармы; земля — порт 52%, нижний город 17%, казармы 16% | под ногами та же лестница материалов, что на стенах |
-| Камень стены | `NW_MISC_STRONG_STONEWALL_*` | стена, башни, ворота, цоколи верхнего квартала, башня маяка (`ROUNDBORDER_01` — 51% на маяке) | оборона города |
-| Плющ | `IVY_BORDER_01`, `IVY_FULL_01` | верхний квартал около 50%, вне 35–48% (дом Онара), стены храмовой площади | старость камня, сады богатых |
-| Интерьеры | `BODENDIELEN_*`, `INSIDEFLOOR_11`, `INSIDEWALL_*`, `DUNGEON*` | полы порта и корабля, стены домов верхнего квартала, канализация, монастырь | — описываются при работе над `interiors` |
+| Roofing with a hound | `ROOF_01` |  62% port, lower city 31%, outside 6%; huts, embankment houses, part of the lower city, lighthouse annex | tree, poverty, repair: moss, fallen dankas |
+| Roofing with slate | `ROOF_04` |  37% upper quarter, 24% barracks, lower town 12%, outside 24% (Onar House, Orlan Tavern, hut by the mine); wall-towers | stone, wealth, power: gray scales, lichen |
+| The underside of the roof | `ROOF_INSIDE_01` |  35% port, lower town 15%, outside 48% (Kitchen and stables Onara, tavern, farms) | dust and soot |
+| Heavy beam | `WOODBEAM_02` |  63% port, lower town 24%, outside 12% (Orlan's Tavern, guard booth at Passage) | squirt-shaped olive-brown oak, cracks along the fibre |
+| The ship's tree | `WOODBEAM_03` | port 100%, the Paladin ship | dark-red strapped |
+| Boards and slats | `WOOD_01`, `WOOD_ORNAMENT_01`, `_02` | `WOOD_01` — outside 81%, in the city gate and lighthouse lantern; `WOOD_ORNAMENT_02` — outside 48%, the rest in all quarters | cock-burrow |
+| Lower-town half-timber | `WALL_03`, `WINDOW_03`, `FACHWERKBASEMENT_EMPTY_01` | `WALL_03`:  43% Lower Town, 26% Port (tavern, brothel), 9% Barracks, outside 22% (Orlan Tavern); `WINDOW_03`: lower town 39%, 34% barracks (mezzanine), port 12%; `FACHWERKBASEMENT_EMPTY_01`: upper Quarter 57%, Lower Town 28% | warm plaster in an oak frame on a stone base |
+| Bridge | `HAFENKAI_BODEN_01`; `NW_MISC_OLDSTONEPATH_01`, `_WAY_01`; `PFLASTERSTEIN_01`, `_BORDER_01`; `DIRTYGROUND_02` | plate-port; arch-stone; flat pavers - upper quarter and barracks; land - port 52%, lower city 17%, barracks 16% | underfoot the same staircase of materials as on the walls |
+| Wall stone | `NW_MISC_STRONG_STONEWALL_*` | wall, towers, gates, basements of the upper quarter, lighthouse tower (`ROUNDBORDER_01` — 51% on the lighthouse) | city-defense |
+| Ivy | `IVY_BORDER_01`, `IVY_FULL_01` | upper quarter near 50%, outside 35–48% (House of Onar), walls of the temple square | old age of stone, gardens of the rich |
+| Interiors | `BODENDIELEN_*`, `INSIDEFLOOR_11`, `INSIDEWALL_*`, `DUNGEON*` | port and ship floors, walls of houses of the upper quarter, sewerage, monastery | — described in the work on `interiors` |
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- **Бедность порта.** Хижины бедные, кривые, сырые, но обжитые: в стене нарядное окно, у двери утварь. Не прибирать и не делать заброшенными.
-- **Кривизна самостроя.** Просевший конёк, неровный карниз, разные доски — замысел, его задаёт геометрия. Текстурой не выпрямлять.
-- **Темнота.** Город тёмный в тени днём и ночью. Средний тон — цели оригинала. Не осветлять и не добавлять света, которого не было.
-- **Сырость без запустения.** Мох и налёт — от моря, а не от брошенности.
-- **Торговый, но не богатый.** Нижний город ухожен, но потрёпан.
-- **Богатый, но старый.** Верхний квартал чище, но не глянцевый: пятна на штукатурке, лишайник на сланце.
-- **Крепость, но обжитая.** Казармы суровы, но в них живут: мешки, сундуки, свет в проёмах.
+- **The poverty of the port.** The huts are poor, crooked, raw, but inhabited: in the wall there is a elegant window, at the door utensils. Not to clean up or make a desolate.
+- **Self-construction curvature.** A sown skate, an uneven cornice, different boards are a design, it is set by geometry. texture-free.
+- **Darkness.** The city is dark in the shade day and night. Medium tone - the original's goals. Do not lighten or add light that was not.
+- **Raw without desolation.** Moss and raid are from the sea, not from abandonment.
+- **Trade, but not rich.** The lower town is well-groomed, but tattered.
+- **Rich but old.** The upper quarter is cleaner, but not glossy: spots on plaster, lichen on slate.
+- **Fortress, but inhabited.** Barracks are harsh, but they live in: bags, chests, light in the openings.
 
-## Чего не делать
+## What not to do
 
-Сжатый [список отклонённых дефолтов](remaster-defaults.md); причины и слова пользователя — там. Номера совпадают.
+Compressed [default-list](remaster-defaults.md); the user’s reasons and words are there. Numbers match.
 
-- **1.** Уменьшать и упрощать главную деталь постройки — у хижины порта это окно.
-- **2.** Выпрямлять и прибирать бедное.
-- **3.** Рисовать окно во всю ширину поля между балками, нарисованные балки толще объёмных.
-- **4.** Повторять нарисованную рамку чистой ровной геометрией и добавлять железо от себя.
-- **5.** Ставить меньше мха и сырости, чем в оригинале.
-- **5a.** Рисовать в текстуре то, что в оригинале — отдельная модель.
-- **6.** Давать штукатурке узор кракелюра или лишайника.
-- **7.** Делать дерево имитацией: слишком сильные нормали, навес плитой вместо провисшей ткани.
-- **8.** Красить дерево тёплого двора в серое чистое.
-- **9.** Ставить яркие цветные пятна на крупных деталях.
-- **10.** Гнать числа вместо цельного замысла.
-- **11.** Делать текстуры по одной, без общего здания.
-- **12.** Брать замощаемую общую штукатурку вместо модуля для места.
-- **13.** Менять масштаб и направление рисунка против оригинала.
+- **1.** Reduce and simplify the main detail of the building - at the port hut this window.
+- **2.** Straighten and clean up the poor.
+- **3.** Draw a window in the entire width of the field between the beams, the painted beams are thicker than the volumetric ones.
+- **4.** Repeat the drawn frame with pure even geometry and add iron from yourself.
+- **5.** Less moss and dampness than in the original.
+- **5a.** Draw in texture what is a separate model in the original.
+- **6.** Give the plaster pattern of Krakelyur or lichen.
+- **7.** Make a tree imitate: too strong normal, canopy stove instead of sagging fabric.
+- **8.** Paint a warm yard tree in gray clean.
+- **9.** Put bright colored spots on large details.
+- **10.** To bend numbers instead of a whole plan.
+- **11.** Make textures one by one, without a common building.
+- **12.** Take a paved common plaster instead of a module for a place.
+- **13.** Change the scope and direction of the drawing against the original.
 
-Ожидаемые по опыту ремейков: светлее и насыщеннее оригинала, «чисто и ярко»; свет показывает больше, чем показывал оригинал; «типичное фэнтези» вместо местной формы.
+Expected by experience remakes: lighter and more saturated than the original, "clean and bright"; the light shows more than the original showed; "Typical Fantasy" instead of the local form.
 
-## Источники и как пересобрать
+## Sources and how to reassemble
 
-- **Кадры обзора, 19 штук:** `~/.local/share/gothic-ai/khorinis-survey/selected/`, камеры — `architecture-cameras.csv` там же. Оригинал, полдень, обычный FOV игры, NPC и эффекты скрыты.
-- **Досъёмка, 8 кадров** (маяк, ворота, храм сверху): сценарий [`khorinis-bible.bench`](../scripts/content/khorinis-bible.bench), снято на Ryzen через `gq`, кадры в `~/.local/share/gothic-ai/khorinis-survey/captures/bible-02/original/`:
+- **View frames, 19 pieces:** `~/.local/share/gothic-ai/khorinis-survey/selected/`, cameras - `architecture-cameras.csv` in the same place. Original, Noon, Normal FOV Games, NPC and Effects Hidden.
+- **Resurrection, 8 footage** (lighthouse, gate, temple)from above: [`khorinis-bible.bench`](../scripts/content/khorinis-bible.bench) script, shot on Ryzen via `gq`, shots in the video `~/.local/share/gothic-ai/khorinis-survey/captures/bible-02/original/`:
   ```sh
   QUALITY_PILOT_TASK=gothic-ai/remaster-khorinis-bible scripts/content/capture-quality-pilot.sh --prepare
   QUALITY_PILOT_TASK=gothic-ai/remaster-khorinis-bible scripts/content/capture-quality-pilot.sh \
     --capture original ~/.local/share/gothic-ai/khorinis-survey/captures/bible-02
   ```
-- **Доли текстур по кварталам:** [`texture_districts.py`](../scripts/content/texture_districts.py) → [`texture-districts.csv`](../reports/content/2026-10-khorinis-bible/texture-districts.csv). Каждый участок текстуры относится к кварталу ближайшей точки пути; квартал точки — по её имени. 71 текстура `NW_CITY_`/`NW_HARBOUR_` считается по всему миру (`intent.json` из `scripts/content-textures.sh --intent`). Семь `NW_MISC_` — только в границах переписи города (`triangles.json` из `world-textures.cpp --triangles`): у стены и ворот доли грубые, потому что стена граничит со всеми кварталами.
+- **Share of textures by quarter:** [`texture_districts.py`](../scripts/content/texture_districts.py) → [`texture-districts.csv`](../reports/content/2026-10-khorinis-bible/texture-districts.csv). Each section of texture is a quarter of the nearest point of the path; quarter of the point by her name. 71 texture `NW_CITY_`/`NW_HARBOUR_` it is considered worldwide (`intent.json` from `scripts/content-textures.sh --intent`). Seven `NW_MISC_` – within the city census limits only (`triangles.json` from `world-textures.cpp --triangles`): Wall and gate lobes are rough because the wall borders all neighborhoods.
   ```sh
   uv run --no-project --with numpy python scripts/content/texture_districts.py \
     --intent ~/.local/share/gothic-ai/texture-intent/intent.json \
     --triangles ~/.local/share/gothic-ai/harbour-house/triangles.json \
     --out reports/content/2026-10-khorinis-bible/texture-districts.csv
   ```
-- **Карта:** [`khorinis_map.py`](../scripts/content/khorinis_map.py); команда — в её docstring.
-- Перепись блоков [`census.csv`](../reports/content/2026-10-harbour-house/census.csv), [таблица города](../data/content/city-materials.csv), [задумка 71 текстуры](../reports/content/2026-10-city-intent/README.md), листы замысла ассетов `reports/content/remaster/*/intent.md`, [очередь переделки](remaster-pipeline.md#очередь-переделки).
-- Высоты террас — медианы Y точек путей квартала от медианы порта (−1,03 м мира).
+- **Map:** [`khorinis_map.py`](../scripts/content/khorinis_map.py); team docstring.
+- Census of [`census.csv`](../reports/content/2026-10-harbour-house/census.csv), [city-file](../data/content/city-materials.csv), [design 71 texture](../reports/content/2026-10-city-intent/README.md) blocks, Asset design sheets `reports/content/remaster/*/intent.md`, [turn-up](remaster-pipeline.md#rework-queue).
+- Terrace heights – medians of Y track points quarter from port median (−1,03 m world).
 
-## Журнал поправок пользователя
+## User corrections log
 
-Слова пользователя записываются дословно. Правило из поправки получает номер в своём квартале, у правила «Claude» после подтверждения меняется источник.
+User words are written literally. The rule from the amendment gets a number in its quarter, the rule "Claude" after confirmation changes the source.
 
-**2026-10-21** — черновик и кадры кварталов показаны пользователю. Ответы:
-- описание кварталов верно: «да»;
-- правила Г4, Х1, В1 и К1, выведенные Claude, подтверждены: «да»;
-- общие кровля, балка и фахверк остаются едиными для порта и нижнего города, своих сырых текстур для порта не будет: «оставляем». Записано в правило О1.
+**2026-10-21** — draft and frames of quarters shown to the user. Answers:
+- the description of the quarters is correct: "Yes";
+- rule-g4X1B1 q1, derived Claudeconfirmed: "Yes";
+- common roof, beam and half-timbered remain the same for the port and the lower city, its raw textures for the port "will not". Written in rule O1.

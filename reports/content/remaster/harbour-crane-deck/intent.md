@@ -1,67 +1,67 @@
-# Замысел оригинала: Настил портовых кранов
+# Original Plan: Flooring of Port Cranes
 
-Ассет `harbour-crane-deck`, шаг М2 [плана проработки мира](../../../../docs/world-detail-plan.md#план-выполнения), пункт «кромки настилов кранов (`HARBOUR_WOOD_IRON_01`)».
+Asset `harbour-crane-deck`step M2 [world-plan](../../../../docs/world-detail-plan.md#implementation-plan)Crane "flooring edges (`HARBOUR_WOOD_IRON_01`)".
 
-Источники:
-- кадры оригинала — сценарий [`harbour-crane-deck.bench`](../../../../scripts/content/harbour-crane-deck.bench) по [камерам](cameras.json);
-- геометрия и UV — куски мира `NEWWORLD/-2_-2`, `-2_-3`, `-2_-4`, `-1_-1`, `-1_0`;
-- текстура `NW_HARBOUR_WOOD_IRON_01` в родном размере и вид ×4 (`original_view.py`, вне git).
+Sources:
+- original frames - [`harbour-crane-deck.bench`](../../../../scripts/content/harbour-crane-deck.bench) script [camera](cameras.json);
+- geometry and UV: Pieces of the World `NEWWORLD/-2_-2`, `-2_-3`, `-2_-4`, `-1_-1`, `-1_0`;
+-  `NW_HARBOUR_WOOD_IRON_01` texture in native size and ×4 (`original_view.py`, outside git).
 
-Кадры оригинала генератору не подаются; кусок мира правится как производная (решение пользователя 2026-10-24).
+The original frames are not provided to the generator; the piece of the world is governed as a (derivative the user's decision 2026-10-24).
 
-## Что это за место
+## Setting
 
-- **Деревянных причалов в порту нет.** Перепись кусков `-2_-4…0_0`: набережная и пирс к кораблю паладинов — камень `HAFENKAI_BODEN_01` на подпорной стене. `HARBOUR_WOOD_IRON_01` в порту лежит на четырёх деревянных кранах (у пирса корабля — A и B, у складов — C и D), на связке брёвен у стены набережной и на доске на песке под ней.
-- Самая большая его часть — **настил**, на котором стоит кран: плита с обрезанными углами на крестовине из балок. Через порт ходят мимо кранов, настил — на уровне колена и пояса, в двух-трёх шагах.
-- Порт — место работы ([арт-библия](../../../../docs/khorinis-art-bible.md#порт-и-бедный-квартал)): грубое дерево, мало железа, всё сырое.
+- **There are no wooden piers in the port.** Census of `-2_-4…0_0` pieces: promenade and pier to paladin ship - `HAFENKAI_BODEN_01` stone on retaining wall. `HARBOUR_WOOD_IRON_01` in the port lies on four wooden cranes (at the ship’s pier – A and B, at warehouses – C and D), on a bunch of logs at the embankment wall and on a board on the sand under it.
+- The largest part is **flooring**, on which the crane stands: a plate with cropped corners on a cross made of beams. Through the port walk past the cranes, flooring - at the level of the knee and belt, two or three steps away.
+- Port – Workplace ([art-bible](../../../../docs/khorinis-art-bible.md#port-and-poor-quarter)): rough wood, little iron, all raw.
 
-## Главная деталь
+## Main feature
 
-- Настил — **три широкие доски вдоль и четыре прибитые накладки поперёк** с рядами гвоздей. В текстуре (6,8 × 1,3 м на квадрат) накладки стоят на U 0,078 / 0,342 / 0,659 / 0,918, шириной 0,05 U; доски делят V на трети.
-- Размеры настила (обмер кусков): A и B — 31,3 м², толщина 50 см; C и D — 25,9 м², 46 см; длина около 8 м, ширина 3,3 м. Квадрат текстуры лёг на настил целиком: в мире доска около 1,1 м шириной, накладка около 38 см.
-- С игровой дистанции читается: тёмный зеленоватый настил с поперечными полосами, мох.
+- Flooring - **three broad boards along and four nailed pads across** with rows of nails. In texture (6,8 × 1,3 m per square) overlays stand on U 0,078 / 0,342 / 0,659 / 0,918, width 0,05 U; boards divide V by one-third.
+- The size of the flooring (size of pieces): A and B — 31,3 m², thickness 50 cm; C and D — 25,9 m², 46 cm; length of about 8 m, width of 3,3 m. The square of texture lay on the flooring entirely: in the world the board is about 1,1 m wide, the overlay is about 38 cm.
+- From the game distance read: dark greenish flooring with transverse stripes, moss.
 
-## Силуэт и пропорции
+## Silhouette and proportions
 
-- Плита — одна плоскость сверху и вертикальные стороны от её края до низа. Стороны несут середину текстуры (V 0,356–0,644) вдоль.
-- У досок нет ни толщины, ни торцов; накладки нарисованы в плоскости досок.
+- The plate is one plane at the top and vertical sides from its edge to bottom. The sides carry a middle texture (V 0,356–0,644) along the.
+- The boards have no thickness, no ends; slabs are drawn in the plane of the boards.
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Damn it | Class class | Action |
 |---|---|---|
-| настил из трёх досок с накладками | замысел | сохраняем раскладку текстуры, её не трогаем |
-| доски без толщины, плита гладко переходит в бока | ограничение | доски выходят на 3 см за бок плиты, толщина 8 см, под ними тень; на торцах доски расходятся по нарисованным швам на 1,2 см |
-| накладки в плоскости досок | ограничение | накладки стоят на 2 см над досками там же, где нарисованы, и загибаются вниз через кромку |
-| сырость, мох, тёмный тон | замысел (П1) | цвет не меняем: новые грани берут ту же текстуру |
-| железа мало | замысел (П4) | новых железных деталей нет; объём получают только нарисованные накладки |
+| three-piece | design | we keep the texture layout, we don’t touch it |
+| board without thickness, the plate smoothly passes into the sides | restriction | boards face on 3 cm behind the side of the plate, thickness 8 cm, under them shadow; on the ends of the board diverge along the painted seams on 1,2 cm |
+| plank-plane | restriction | the linings are on 2 cm above the boards in the same place where they are drawn, and bend down through the edge |
+| dampness, moss, dark tone | design (P1) | we don’t change color: new faces take on the same texture |
+| iron | design (P4) | no new iron parts; the volume is only given to painted overlays |
 
-## Неоднозначности: здесь деталь наша
+## Ambiguities resolved by our own design
 
-- Из чего накладки: по имени текстуры — железо, по рисунку — бурые полосы с гвоздями, похожие на брус. Делаем объём 2 см, который читается и полосой железа, и накладкой; цвет — нарисованный.
-- Толщина досок: у оригинала её нет. Берём 8 см — толстая доска настила, как у причальных помостов.
+- What is the lining: by the name of the textures - iron, according to the figure - brown stripes with nails, similar to a bar. We make the volume of 2 cm, which is read by a strip of iron and a lining; color.
+- The thickness of the boards: the original does not have it. Take 8 cm - a thick board decking, like the mooring platforms.
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Крепкое, но грубое и старое: кромка не ровная новая рейка, а торцы досок со щелями; цвет и мох — как у плиты.
+- Strong, but rough and old: the edge is not a smooth new rail, but the ends of boards with slits; color and moss - like a stove.
 
-## Правила квартала
+## District rules
 
-- [П1](../../../../docs/khorinis-art-bible.md#правила-кварталов) — сырость; [П4](../../../../docs/khorinis-art-bible.md#правила-кварталов) — дерево грубое, железа мало. Область: настилы четырёх кранов порта.
+- [P1](../../../../docs/khorinis-art-bible.md#rules-of-the-quarters) — humidity; [P4](../../../../docs/khorinis-art-bible.md#rules-of-the-quarters) — wood, little iron. Area: flooring of four port cranes.
 
-## Список сохранения
+## Preservation checklist
 
-1. Кран и его настил на 1 и 2 одной формы и размера: та же плита с обрезанными углами, та же крестовина и стойки? Если нет — что отличается.
-2. На настиле на 1 и 2 те же доски вдоль и столько же поперечных накладок на тех же местах? Назови оба числа накладок.
-3. Тон и мох настила на 1 и 2 одинаковы: настил не светлее, не новее? Если нет — где светлее.
-4. Новых деталей из железа (уголков, скоб, обвязок) на 2 не больше, чем на 1?
-5. Всё остальное в кадре — набережная, корабль, ящики, бочки — на 1 и 2 одинаково?
+1. The faucet and its flooring on 1 and 2 are of the same shape and size: the same plate with cut corners, the same cross and racks? If not, what is different.
+2. On the flooring on 1 and 2, the same boards along and the same number of cross-plates in the same places? Name both numbers of the overlays.
+3. Tone and moss decking on 1 and 2 are the same: the flooring is not lighter, not newer? If not, where is the lighter.
+4. New parts of iron (corners, braces, bandages) on 2 no more than on the 1?
+5. Everything else in the frame – embankment, ship, boxes, barrels – on 1 and 2 are the same?
 
-## Свойства нашего кадра
+## Properties of our frame
 
-P1. У настила видна толщина досок: кромка выступает над боком плиты, под ней тень; на торце видны концы отдельных досок.
-P2. Накладки читаются полосами поверх досок, а не нарисованными на них.
+P1. The slab is visible: the edge protrudes over the side of the plate, under it a shadow; on the end are the ends of the individual boards.
+P2. The slabs are read in stripes over the boards, not drawn on them.
 
-## Отступления
+## Deviations
 
-Нет. Объём досок и накладок — объём там, где оригинал нарисовал его на плоскости: добавка без смены главной детали (решение пользователя 2026-10-24, [план проработки мира](../../../../docs/world-detail-plan.md#правила)). Настилы кранов вместо «деревянных причалов» — решение ведущей сессии 2026-10-30: «делай настилы кранов вместо причалов: торцы досок, толщину и накладки объёмом. Силуэт и размеры кранов не меняй». Силуэт и размеры не меняются: кромка выходит на 3 см, накладки — на 2 см.
+No. The volume of boards and linings is the volume where the original drew it on the plane: an additive without changing the (main part user decision 2026-10-24, [world-plan](../../../../docs/world-detail-plan.md#rules)). Crane flooring instead of "wooden berths" – the decision of the leading 2026-10-30"session: Make decking of cranes instead of berths: board ends, thickness and overlays of volume. Do not change the size of the cranes and silhouette". Silhouette and dimensions do not change: the edge comes to 3 cm, the linings - to 2 cm.

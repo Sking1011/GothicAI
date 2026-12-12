@@ -1,216 +1,216 @@
-# Пилот ландшафта, шаг В2: геометрия земли и скал
+# Landscape pilot, step B2geometry of the earth and rocks
 
-Заметка перед первой попыткой, по правилу «новое — сначала исследование». Шаг В2 [плана ландшафта](../../../docs/landscape-plan.md) на участке `4_-2`…`7_1` из [заметки пилота](README.md). Большое исследование уже есть — [«Детализация мира»](../../engine/2026-11-12-world-detail/README.md); здесь только то, что нужно этому шагу: цель в числах, ловушки, что умеют наши инструменты и чем шаг принимается.
+Note before the first attempt, according "to the rule new - first study". Step B2 [landscape-plan](../../../docs/landscape-plan.md) plot `4_-2`…`7_1` from [pilot's notes](README.md). A large study is already underway — ["Detailing the world"](../../engine/2026-11-12-world-detail/README.md); here is only what this step needs: the goal in numbers, traps, what our tools can do and how the step is taken.
 
-**Состояние (2026-11-13):** две пробы земли сняты в игре. Мелкий рельеф не виден, рельеф в дециметрах виден только на кромках перегибов; подбор рельефа земли остановлен (разделы «Проба земли 1» и «Проба земли 2»). Режим области инструмента сделан (способ, п. 1: `world_edit.py build-region`). Проба скалы двумя способами снята 2026-11-13 (раздел «Проба скалы»): скругление граней работает, вариант А лучше Б. **Пользователь по клипу и кадрам разницы с оригиналом почти не увидел (2026-11-13): подбор формы остановлен**, причина разобрана в разделе «Вердикт пользователя и разбор причины». Эталонные фото собраны 2026-11-13 ([заметка пилота](README.md#эталон-из-жизни)); по ним подножие стены — песок и окатанные глыбы под подрезанным низом, а не осыпь.
+**State (2026-11-13):** two samples of land taken in play. Small relief is not visible, relief in decimeters is visible only at the edges of inflections; land relief selection stopped (sections "Test of the land 1"and "Test of the land 2"). The mode of the area of the tool is made (method, p. 1: `world_edit.py build-region`). Rock sample in two ways removed 2026-11-13 (section "Test of the rock"): rounding of the faces works, option A better B. **The user on the video and frames of the difference with the original almost did not see (2026-11-13): the selection of the form stopped**, the reason is discussed in the "section User Verdict and Reason Analysis". Reference photos collected 2026-11-13 ([pilot's note](README.md#the-standard-of-life)); the bottoms of the walls are sand and rolled blocks under the cut bottom, not a sprinkle.
 
-## Цель шага
+## Purpose of step
 
-Земля и скала участка перестают читаться как крупные плоские грани, а раскладка остаётся прежней. Материалы, стыки камнями и растительность — шаги В3–В5, здесь только форма. На выходе шага:
+The ground and rock of the site cease to read as large flat faces, and the layout remains the same. Materials, stone joints and vegetation - steps B3-B5It's just the shape. Step out:
 
-1. земля всего участка — плотнее и с рельефом;
-2. одна и та же скала в двух вариантах — уточнённый меш и пересборка через SDF 0,25 м;
-3. проба одного выреза в скале и одной воронки в земле;
-4. клип двух вариантов скалы и выбор пользователя.
+1. land of the whole site - denser and with relief;
+2. the same rock in two versions - the refined mesh and reassembly through SDF 0,25 m;
+3. sample of one cutout in the rock and one funnel in the ground;
+4. clip of two options of the rock and the choice of the user.
 
-## Эталон и числа
+## Standard and numbers
 
-| Что | Сейчас на участке | Цель шага | Откуда |
+| What | Right now, the station | Purpose of step | Wherefore |
 |---|---|---|---|
-| Земля, 51 253 м² | ребро около 4,5 м | шаг 0,5 м, 8 тр/м² ≈ 410 тыс. треугольников | исследование, 4.2 |
-| Скала, 62 255 м² | ребро около 2,7 м | шаг около 1 м, 2 тр/м² ≈ 125 тыс. | там же |
-| Земля и скала вместе | около 16 тыс. треугольников | около 535 тыс. (×33 на участке, меш мира 0,47 → 1,0 млн) | перепись участка |
-| Проходимая земля | — | в пределах ±0,3 м от оригинала | решение пользователя 2026-11-12 |
-| Точки путей | — | в пределах 0,05 м | критерии пилота |
-| Ступень и скольжение | 0,6 м и 50° | новых непроходимых рёбер нет | `MoveAlgo`, проверка Д2 |
-| Подножие стены | линия | песок и окатанные глыбы под подрезанным низом стены; откос 35–40° — только предел для земляных склонов | эталонные фото `02`; исследование, раздел 1 |
+| Earth, 51 253 m² | rib 4,5 m | step 0,5 m 8 triangles/m² ≈ 410 thousands of triangles | research, 4.2 |
+| Rock, 62 255 m² | rib 2,7 m | step 1 m 2 triangles/m² ≈ 125 thousand. | there |
+| Earth and rock together | about 16 thousand triangles | about 535 thousand (×33 on the site, interferes with the world 0,47 → 1,0 million) | plot-census |
+| Passable land | — | within ±0,3 m of the original | user-generated 2026-11-12 |
+| Points of path | — | within 0,05 m | pilot-point |
+| Step and slip | 0,6 m 50° | no new impassable ribs | `MoveAlgo`, test2 |
+| Foot walls | line | sand and rolled blocks under the trimmed bottom of the wall;  35–40° slopes are only the limit for earthy slopes | reference `02`; study, section 1 |
 
-Рельеф земли берётся из того, что на ней лежит, а не из шума ради шума:
+The earth is taken from what lies on it, not from noise for the sake of noise:
 
-- **дорога** — пологое корыто и две колеи глубиной 5–10 см, обочина чуть выше;
-- **луг** — кочки высотой 5–15 см с шагом 1–3 м;
-- **подстилка ельника** — мелкие бугры у стволов и ямы между ними, до 10 см;
-- **берег озера** — уступ к воде вместо прямого ребра;
-- **подножие скалы** — земля поднимается к стене пологим песчаным откосом, а не встречает её линией; низ стены подрезан. Глыбы у подножия — шаг В4.
+- **roadway** — gently trough and two tracks deep 5–10 cm, the curb is slightly higher;
+- **grassland** — height of 5–15 cm with step 1–3 m;
+- **spruce-bedding** — small bumps at the trunks and pits between them, up to 10 cm;
+- **lakeside** — waterfall rib-on;
+- **foothill** — the earth rises to the wall with a gentle sand slope, and does not meet it with a line; bottom of the wall cut. The rocks at the foot - step B4.
 
-Числа рельефа — мои оценки, не замеры с эталона; их поправит клип.
+The numbers of relief — my estimates, not measurements from the standard; they'll be corrected by the clip.
 
-Скала: пласты песчаника горизонтальны, поэтому смещение зависит прежде всего от высоты — полки и ниши идут слоями толщиной 0,5–2 м, вертикальные трещины режут их через 3–8 м. Это гипотеза эталона из заметки пилота; пользователь её пока не подтвердил.
+Rock: Sandstone layers are horizontal, so the displacement depends primarily on the height - shelves and niches go in layers of thickness 0,5–2 m, vertical cracks cut them through 3–8 m. This is the reference hypothesis from the pilot's note; the user has not yet confirmed it.
 
-## Как решают другие и ловушки
+## How Others Decide and Traps
 
-Источники — разделы 2.2 и 2.3 исследования и его заметки [`mesh_to_sdf_pipeline.md`](../../engine/2026-11-12-world-detail/research/mesh_to_sdf_pipeline.md) и [`virtual_geometry_displacement.md`](../../engine/2026-11-12-world-detail/research/virtual_geometry_displacement.md).
+Sources – 2.2 and 2.3 sections of the study and its [`mesh_to_sdf_pipeline.md`](../../engine/2026-11-12-world-detail/research/mesh_to_sdf_pipeline.md) notes and [`virtual_geometry_displacement.md`](../../engine/2026-11-12-world-detail/research/virtual_geometry_displacement.md).
 
-- **Смещение запекают в меш заранее.** Тесселяция в кадре нестабильна даже в UE5; Epic советует запекать. Мы так и делаем: Blender, результат — обычные куски.
-- **Подразбиение со смещением хранит развёртку и раскладку**, но объёмных операций не даёт: нишу или воронку в скале им не вырезать.
-- **SDF даёт объём, но теряет развёртку.** Материал переносится с ближайшего исходного треугольника, границы материалов размываются. Открытая поверхность не имеет знака: скалу надо закрыть «юбкой» до дна, щели латать руками. Обратно в меш — с упрощением и закреплённой границей.
-- **Стык плотного и редкого.** Если ребро на границе разделить с одной стороны, выйдет Т-стык и щель при смещении. Граничные рёбра не делят, а плотность набирают переходным кольцом.
-- **Растяжение текстуры** на гранях, которые смещение поставило круче. Проверяется крупным планом в игре, а не в Blender.
-- **Предметы на земле.** Сдвиг поверхности на 0,3 м оставит траву и камни висеть или утопит их. Инструмент пересадки (вторая половина Д2) ещё не сделан.
+- **Shifting into the mesh in advance.** The scaling is unstable even in the UE5; Epic advise cook. That's what we do: Blender, the result is normal chunks.
+- **Displacement splitting keeps the sweep and layout**, but it does not give volume operations: a niche or a funnel in the rock they cannot cut.
+- **SDF it's a volume, but it's losing its sweep.** Material is transferred from the nearest original triangle, the boundaries of materials are blurred. The open surface has no sign: the rock should be closed with a "skirt" to the bottom, the gaps patched with hands. Back to the meddling - with simplification and a fixed border.
+- **The junction of dense and rare.** If the edge on the boundary is divided on one side, a T-junction and a gap will come out when the displacement. Boundary ribs are not divided, and density is gained by a transition ring.
+- **Stretching texture** on the edges that the shift put steeper. Close-up checks in the game, not in the game Blender.
+- **Objects on the ground.** Shifting the surface to 0,3 m will leave grass and stones hanging or drown them. Transplant tool (second half D2) not yet done.
 
-## Что умеют наши инструменты
+## What our tools do
 
-По коду `scripts/content/world/`.
+Coded `scripts/content/world/`.
 
-| Нужно шагу | Что есть | Пробел |
+| We need a step | What's there | Gap |
 |---|---|---|
-| Править кусок в Blender и вернуть его в формате конвертера | `world_edit.py build`: правка — скрипт с `edit(ctx)`, запись в реестре, нетронутые треугольники байт в байт (`chunk_canon.py`), проверка (`chunk_glb.check`) | работает с **одним куском** |
-| Править 16 кусков как одну поверхность | `world_edit.py build-region` (2026-11-13): куски прямоугольника одним мешем, сварка по номерам вершин, грани обратно по своему куску, сверка каждого куска и открытых рёбер по всему участку | — |
-| Не порвать границу | `border_violations`: вершина, общая с соседом, не двигается и не исчезает | внутри области правило должно действовать только на внешней границе; внутренние стыки проверяются на сваренном меше (нет новых открытых рёбер) |
-| Куда попадает треугольник | конвертер кладёт треугольник в кусок по центру тяжести | дети подразбиения остаются в куске родителя, иначе треугольники поползут в соседей за пределами участка |
-| Свет в новых вершинах | `world_bpy.bake_light`: новая вершина берёт запечённый свет с соседних вершин базы | — |
-| Допуск поверхности | `world_walk_check.py`: высоты под точками путей и предметами, длины путей, уклоны, сдвинутые предметы | пересадки предметов нет: в В2 земля под предметами держится в допуске, остаток списка разбирается руками |
-| SDF | Blender: воксельная пересборка на OpenVDB | открытую скалу надо закрыть; развёртку и материал перенести с исходника (`Data Transfer` по ближайшей грани) |
-| Столкновения | тот же меш мира, одна сборка на мир (до Д4) | плотность участка ×33 войдёт в сборку столкновений и навигации; цену замерить |
-| Запечённые куски | `content-convert cook-world --content` | `world_edit.py` их пока не публикует (задача 7 шага Д3): игра читает правленые куски из GLB |
-| Съёмка | `scripts/bench/landscape-pilot.bench`, эталон «сейчас» на хранилище | — |
+| Tweak the piece in Blender and return it in converter format | `world_edit.py build`: editing – script with `edit(ctx)`, registry entry, intact byte-to-byte triangles (`chunk_canon.py`), verification (`chunk_glb.check`) | work **piece** |
+| Rule 16 pieces as one surface | `world_edit.py build-region` (2026-11-13): pieces of rectangle with one mesh, welding by the numbers of the vertices, faces back on their piece, reconciliation of each piece and open ribs throughout the site | — |
+| Don't break the border | `border_violations`: the top, shared with the neighbor, does not move or disappear | the rule should only apply at the external border; internal joints are checked on a welded (mix no new open ribs) |
+| Where does a triangle go | converter places triangle in a piece in the center of gravity | the children of the smear remain in the parent's piece, otherwise the triangles will creep into the neighbors outside the site |
+| Light in the new peaks | `world_bpy.bake_light`: the new top takes baked light from the neighboring tops of the base | — |
+| Surface tolerance | `world_walk_check.py`: heights under points of paths and objects, lengths of paths, slopes, shifted objects | no transfer of items: c2 the ground under the objects is kept in the tolerance, the rest of the list is disassembled by hands |
+| SDF | Blender: oxel-reassembly OpenVDB | open-cliff; transfer the material and the application from the source (`Data Transfer` on the nearest edge) |
+| Clashes | the same is the world, one assembly on the world (up to D4) | ×33 section density will be included in collision and navigation assembly; price |
+| Baked chunks | `content-convert cook-world --content` | `world_edit.py` they are not yet published (task 7 step D3):: the game reads right-handed pieces from GLB |
+| Shooting | `scripts/bench/landscape-pilot.bench`, "now" reference in the vault | — |
 
-Предел формата: номера вершин в GLB — числа с плавающей точкой, точные до 16,7 млн (`exactIndexLimit` в `worldchunks.cpp`). Новым вершинам номер не нужен, предел участку не грозит.
+Format limit: vertices in GLB are floating-point numbers accurate to 16,7 million (`exactIndexLimit` in `worldchunks.cpp`). New peaks do not need a number, the limit of the site is not threatened.
 
-## Способ
+## Approach
 
-1. **Режим области в `world_edit.py`.** Тесты — рядом с `test_world_edit.py`: область из двух кусков с общей границей; правка, делящая общую границу, проходит; правка, сдвигающая внешнюю границу, падает; дети остаются в куске родителя.
-2. **Проба земли на одном куске** с дорогой: подразбиение до 0,5 м, рельеф по материалам, маска закрепления у точек путей. Кадр в игре с точки `road-1` до и после, проверка проходимости. Проба нужна, чтобы увидеть растяжение текстуры и цену до работы над всем участком.
-3. **Земля всего участка** правкой области. Внешняя граница участка не делится.
-4. **Скала двумя способами** — стена у дороги, видимая с точек `road-4` и `cliff-road-2` (выбор мой; уточню по кадрам):
-   - **А, уточнённый меш:** подразбиение до 1 м и смещение по нормали слоями по высоте; развёртка исходная;
-   - **Б, SDF 0,25 м:** закрыть стену юбкой, воксельная пересборка, упрощение до той же плотности, что у А, перенос развёртки и материала.
-5. **Вырез и воронка:** ниша в той же стене (в А — булевой операцией на меше, в Б — в поле) и воронка в земле у дороги сдвигом вершин. Обе — пробы для будущей разрушаемости, в набор пилота не идут.
-6. **Съёмка и замеры** на Ryzen, как эталон «сейчас».
+1. **Regime of the area in `world_edit.py`.** Tests near `test_world_edit.py`: a two-piece area with a common boundary; the division of the common border is; the boundary that moves the outer boundary falls; children remain in the parent's piece.
+2. **Sample of land on one piece** with the road: subdivision to 0,5 m, relief on materials, mask fixing at points of paths. The frame in the game from the point of `road-1` before and after, check the passability. A sample is needed to see the stretching of the texture and the price before working on the entire site.
+3. **Land of the whole site** field-making. The outer boundary of the site is not divided.
+4. **The rock in two ways** — roadside wall visible from `road-4` and `cliff-road-2` (points my choice; I'll check on the staff):
+   - **Ah, the pouch:** subdivision to 1 m and displacement by normal layers in height; scattering;
+   - **B, SDF 0,25 m:** close the wall with a skirt, voxel reassembly, simplification to the same density as A, transfer of the sweep and material.
+5. **Loop and funnel:** a niche in the same wall (in A - Boolean operation on the mesh, in B - in the field) and a funnel in the ground by shifting the tops. Both are tests for future destructibility, the pilot's set does not go.
+6. **Surveying and measurement**  Ryzen, as the benchmark "now".
 
-Оба варианта скалы — отдельные наборы контента поверх одной и той же земли, чтобы клип отличался только скалой.
+Both versions of the rock are separate sets of content on top of the same ground so that the clip is different only by the rock.
 
-## Приёмка
+## Acceptance
 
-- **Вид** — пользователь, по клипу: проход вдоль стены, варианты А и Б рядом, день. Стоп-кадр не заменяет клип: растяжение и ступени видны в движении. Земля — пары «сейчас | В2» с точек `road-1`, `road-4`, `meadow-2`, `lake-2`.
-- **Раскладка** — `world_walk_check.py NEWWORLD --content DIR`, код 0. Пункты списка сохранения, которые касаются формы (дорога, силуэты, арка, входы в пещеры), — по парам кадров.
-- **Цена** — треугольники участка, время сборки столкновений и навигации, стенд облёта против нынешнего набора.
-- **Итог шага** — выбор способа для скал. Если оба варианта не приняты дважды, третий круг не начинается: разбор причины и доисследование.
+- **Type** — user, by clip: passage along the wall, options A and B near, day. Stop frame does not replace clip: stretch and steps are visible in motion. Earth - pairs "now | V2"point-by-point `road-1`, `road-4`, `meadow-2`, `lake-2`.
+- **Layout** — `world_walk_check.py NEWWORLD --content DIR`, code 0. Items of the preservation checklist that relate to the form (road, silhouettes, arch, entrances to caves), - by pairs of frames.
+- **Cost** — triangles of the site, the assembly time of collisions and navigation, the flyby test bench against the current set.
+- **Outcome of step** — rock-cutting. If both options are not accepted twice, the third round does not begin: analysis of the cause and further investigation.
 
-## Проба земли 1 (2026-11-13)
+## A sample of land 1 (2026-11-13)
 
-Кусок `NEWWORLD/5_0` с дорогой, правка [`landscape_ground.py`](../../../scripts/content/world/landscape_ground.py) первой версии: шаг земли 45–90 см, в полосе колей 18–36 см; кочки до ±14 см тремя октавами, колеи 6 см глубиной по сторонам от ребра сети путей, горб 2 см.
+ `NEWWORLD/5_0` piece with road, editing [`landscape_ground.py`](../../../scripts/content/world/landscape_ground.py) first version: step of the ground 45–90 cm, in the 18–36 cm; ±14 cm in three octaves, 6 cm tracks in depth on the sides of the edge of the track network, hump 2 cm.
 
-| Что | Результат |
+| What | Result |
 |---|---|
-| Треугольники земли куска | 313 → 46 199 (весь кусок 3 194 → 49 080); земля около 10 тр/м², дорога около 56 тр/м² |
-| Проверка инструмента | прошла: новых открытых рёбер нет, граница и свет базовых вершин целы, 2 881 нетронутый треугольник байт в байт |
-| Проверка проходимости | прошла: точки путей до 2,6 см, рёбра путей до 3,3 см, земля до 10,4 см; из допуска 5 см вышли два предмета (ель, безымянный объект) |
-| Кадры в игре | точка `road`, 4 кадра 2560 × 1440, полдень, Ryzen; набор с пробой против пустого набора |
-| Вид | **разницы не видно** ни на общих кадрах, ни на вырезах земли в полном размере |
+| Triangles of the earth of a piece | 313 → 46 199 (piece 3 194 → 49 080); land 10 triangles/m², road 56 tra/m² |
+| Tool testing | passed: no new open edges, boundary and light of base vertices intact, 2 881 untouched triangle bytes per byte |
+| Passage check | passed: track points to 2,6 cm, track edges to 3,3 cm, land to 10,4 cm; from the tolerance of 5 cm came two objects (spruce, unnamed object) |
+| Footage in play |  `road`, 4 of 2560 × 1440, noon, Ryzen; sample-to-empty |
+| Type | **I can't see the difference** neither on the general staff nor on the cuts of the earth in full |
 
-**Почему не видно.** Смещение на 2–6 см при шаге 0,5 м наклоняет грань на несколько градусов. Контраст текстуры земли и запечённого света вершин в разы больше такой разницы затенения. Тени и затенение в кадре деталь в 5 см не различают, а силуэта у неё нет. В жизни такой рельеф читается самозатенением при низком солнце и параллаксом — их здесь даёт материал, а не меш.
+**Why can't you see why.** Shift to 2–6 cm at step 0,5 m tilts the edge by several degrees. The contrast of the texture of the earth and the baked light of the vertices is many times greater than this difference of shading. Shadows and shading in the frame detail in 5 cm do not distinguish, and the silhouette it has no. In life, such relief is read by self-shadowing at low sun and parallax - they are given here by the material, not by the meddling.
 
-**Что на кадрах читается как низкополигональное:** плоские грани и прямые рёбра скалы, прямая линия стыка земли и скалы, прямые изломы дороги на перегибах. Всё это — форма в метрах, а не в сантиметрах.
+**What the footage reads like low-poly:** flat edges and straight edges of the rock, a straight line of the junction of the earth and rocks, straight fractures of the road at inflections. It's all shaped in meters, not centimeters.
 
-**Решения (Claude):**
+**Decisions (Claude):**
 
-- Колеи и мелкая фактура земли уходят в материалы шага В3 (нормали, параллакс, декали). Геометрией их не делаем: дорога в 56 тр/м² ничего не дала.
-- Земле нужен шаг около 1 м (2–3 тр/м², на участок около 130 тыс. треугольников вместо 410 тыс. в таблице выше) и две вещи, которые видны: сглаживание изломов между крупными гранями и рельеф в дециметрах там, где это не дорога.
-- Главный вклад шага В2 в вид — скала и её подножие. Порядок работ меняется: после режима области сначала скала у дороги двумя способами, земля — вторым приоритетом.
+- The ruts and small texture of the earth go into the materials of step B3 (normal, parallax, decals). We do not make them geometry: the road to 56 triangles/m² nothing gave.
+- Earth needs a step near 1 m (2–3 triangles/m², on plot 130 thousands of triangles instead of 410 and there are two) things that you can see: smoothing the fractures between the large edges and the relief in decimeters where it is not road.
+- The main contribution of step B2 in view, the rock and its foot. The order of work changes: after the regime of the region, first the rock near the road in two ways, the land is the second priority.
 
-Технические находки пробы, все учтены в скрипте:
+Technical findings of the sample, all accounted for in the script:
 
-- Вершины куска — вершины glTF: шов текстуры — два ряда вершин в одних местах. Двойники надо дробить и двигать одинаково, а середины двойных рёбер после деления могут разойтись на последний бит: проверка сваривает точно и видит щель.
-- `subdivide_edges` оставляет треугольник с двумя разделёнными рёбрами пятиугольником; общая триангуляция может отрезать «ухо» из двух концов и середины одного ребра — треугольник без площади, ребро с этой стороны остаётся целым, и получается Т-стык. Режется своим правилом.
-- Новая вершина наследует значения слоёв концов ребра, поэтому отличить её можно только по номеру, а `_VERTEX` и `_FEATURE` ей надо ставить −1 самому.
+- Tops of the piece - tops of glTF: seam of texture - two rows of vertices in the same places. Doubles must be crushed and moved the same way, and the middle of the double ribs after division can disperse into the last bit: the test welds accurately and sees a gap.
+- `subdivide_edges` leaves a triangle with two divided ribs pentagon; general triangulation can cut the "ear" from the two ends and the middle of one rib - a triangle without an area, the rib on this side remains intact, and you get a T-junction. Cut by his rule.
+- The new top inherits the values of the layers of the edge, so it can only be distinguished by number, and `_VERTEX` and `_FEATURE` it must put −1 itself.
 
-## Проба земли 2 (2026-11-13)
+## A sample of land 2 (2026-11-13)
 
-Тот же кусок, вторая версия правки: шаг 55–110 см, сглаживание изломов (12 проходов по высоте), кочки до ±21 см с длиной волны 1,1–6 м, на дороге — пятая часть; у рёбер сети путей ничего не двигается дальше 4 см; земля круче 15° двигается меньше, круче 30° не двигается.
+Same piece, second version of the edit: step 55–110 cm, smoothing of fractures (12 passes in height), bumps up to ±21 cm with a wavelength 1,1–6 m, on the road - a fifth part; the edges of the track network do not move beyond 4 cm; earth cooler 15° moves less, cooler 30° does not move.
 
-| Что | Результат |
+| What | Result |
 |---|---|
-| Треугольники земли куска | 313 → 23 479 (весь кусок 26 360); около 7,5 тр/м² — базовые рёбра 5,4 м делятся до 68 см, порог 110 см до 2–3 тр/м² не доводит |
-| Проверка инструмента | прошла |
-| Проверка проходимости | прошла: точки путей до 4 см, рёбра до 4 см, земля от −21 до +22 см; 25 предметов вышли из допуска 5 см (до 16 см) — вход инструмента пересадки |
-| Кадры в игре | точка `road`, полдень и 17:30, с пробой и с пустым набором; повтор без пробы совпадает с первым прогоном (PSNR 83–89 дБ) |
-| Вид | на общих кадрах разницы не видно; на вырезе видно одно: дальняя кромка дороги на перегибе стала мягкой вместо прямого излома |
+| Triangles of the earth of a piece | 313 → 23 479 (piece 26 360); near 7,5 triangles/m² — base-ribs 5,4 m divide 68 threshold 110 before 2–3 triangles/m² fails |
+| Tool testing | passed |
+| Passage check | passed: track points to 4 cm, edges to 4 cm, earth from −21 to +22 cm; 25 items came out of the tolerance of 5 cm (up to 16 cm) - input of the transplant tool |
+| Footage in play |  `road`, noon and 17:30, with breakdown and empty dial; repeat without sample coincides with the first run (PSNR 83–89 dB) |
+| Type | there's no difference in the general frames; one thing is visible on the cutout: the far edge of the road at the inflection became soft instead of a direct break |
 
-Первая сборка пробы уронила проверку проходимости: один слой земли в клетке 1 м пропал — кочки с волной 70 см наклонили грань круче 50°. Отсюда длины волн не короче 1,1 м и запрет на крутой земле.
+The first sample assembly dropped the passability test: one layer of earth in the 1 m cell was lost - the bumps with the 70 cm wave tilted the edge steeper 50°. Hence, wavelengths are no shorter than 1,1 m and the ban on steep ground.
 
-**Вывод двух проб.** В допуске ±0,3 м и 5 см на тропах рельеф земли даёт на кадрах только смягчённые кромки перегибов. Причина не в параметрах: земля читается текстурой и светом, а её форма в оригинале уже пологая. Третий круг подбором рельефа не начинаю.
+**Two samples removed.** At a tolerance of ±0,3 m and 5 cm on the trails, the terrain gives only softened edges of inflections on the frames. The reason is not in the parameters: the earth is read with texture and light, and its shape in the original is already flat. The third round of the selection of relief does not begin.
 
-**Решения (Claude):**
+**Decisions (Claude):**
 
-- Плотность земле всё равно нужна, но по другой причине: вершины понесут веса смешивания материалов шага В3 (граница травы и дороги не прямыми отрезками). Шаг — около 1,4 м, 2 тр/м².
-- Из геометрии земля получает сглаживание изломов: оно бесплатно при этой плотности и убирает прямые кромки. Кочки остаются малой добавкой вне дорог, отдельно их не принимаем.
-- Вид земли будут делать материалы (В3), стык со скалой и камни (В4), трава (В5). Критерии «Материалы» и «Стыки» заметки пилота относятся к ним.
-- Предметы на сдвинутой земле: инструмент пересадки нужен до сборки земли всего участка, даже при малом рельефе.
+- The density of the earth is still needed, but for another reason: the tops will bear the weights of mixing materials of step B3 (The boundary of grass and road is not straight lines). Step - about 1,4 m, 2 tr/m².
+- From geometry, the earth receives smoothing of fractures: it is free at this density and removes straight edges. Bumps remain a small additive off the roads, they are not taken separately.
+- The land will be made of materials (B3), junction with rock and stones (B4), grass (B5). The criteria for "Materials" and "Joints" of the pilot's notes refer to them.
+- Objects on shifted ground: the transplant tool is needed before the assembly of the land of the entire site, even with a small relief.
 
-## Проба скалы (2026-11-13)
+## Rock sample (2026-11-13)
 
-Место — гранёный валун и стена у дороги к югу от фермы Акила, точка `NW_FARM2_TO_TAVERN_02` (кадры `road-1`…`road-4` эталона). Скала в 35 м от точки: 499 треугольников по 4–6 м² в материалах `NW_NATURE_STEIN_02/03`, лежит в кусках `4_0` и `5_0`. Участок сборки — `NEWWORLD/4,-1,5,0` (`world_edit.py build-region`). Оба варианта — отдельные наборы поверх одной земли, съёмка одним сценарием: кадры с двух точек, вечер, проход вдоль стены.
+Location: faceted boulder and wall on the road south of Akila Farm, `NW_FARM2_TO_TAVERN_02` (frames `road-1`…`road-4` standard). Rock in 35 m from the point 499 triangle 4–6 m² materially `NW_NATURE_STEIN_02/03`, lying in pieces `4_0` and `5_0`. Assembly site — `NEWWORLD/4,-1,5,0` (`world_edit.py build-region`). Both options are separate sets on top of the same ground, shooting with one scenario: shots from two points, evening, walk along the wall.
 
-| | А: уточнённый меш | Б: пересборка через поле |
+| | A: refined poke | B: reassembly across the field |
 |---|---|---|
-| Правка | [`landscape_rock.py`](../../../scripts/content/world/landscape_rock.py) | [`landscape_rock_sdf.py`](../../../scripts/content/world/landscape_rock_sdf.py) |
-| Что делает | рёбра до 0,8 м; скругление стыков плоских граней (10 проходов Лапласа); сдвиг по нормали: пласты 1,5–3,8 м подушками, вертикальные трещины, подрезанное подножие | то же скругление; скала → замкнутое тело с юбкой 1 м под соседями → поле расстояний 25 см (узлы Blender `Mesh to SDF Grid`, `SDF Grid Mean`, `Grid to Mesh`) → наружная сторона, тот же рельеф, прореживание до четверти |
-| Треугольников скалы | 499 → 29 824 | 499 → 29 187 (до прореживания 116 774) |
-| Сдвиг | средний 13,5 см, наибольший 73 см | рельеф: средний 8,5 см, наибольший 59 см; само поле двигает поверхность дополнительно |
-| Шаг Blender | 22 с | 40 с, пик памяти 511 МБ |
-| Стык с землёй | общий: места на стыке не двигаются, новых открытых рёбер нет | не сшит: поверхность кончается под соседями; 8 738 открытых рёбер объявлены правкой |
-| Развёртка | исходная, новые вершины — интерполяция | с ближайшей старой грани, продолженная по её плоскости |
-| Проходимость: точки путей и рёбра сети | без отказов | без отказов |
-| Проходимость: земля вне допуска 0,3 м | 2 м² | 63 м² |
-| Клетки 1 м², пропавшие / появившиеся | 39 / 53 | 75 / 221 |
+| Change | [`landscape_rock.py`](../../../scripts/content/world/landscape_rock.py) | [`landscape_rock_sdf.py`](../../../scripts/content/world/landscape_rock_sdf.py) |
+| What it does | ribs to 0,8 m; rounding of flat edge joints (10 of Laplace passages); shift in normal: 1,5–3,8 layers m cushions, vertical cracks, pruned foot | rounding; cliff → closed body with a skirt 1 m under neighbors → distance field 25 cm (Knots Blender `Mesh to SDF Grid`, `SDF Grid Mean`, `Grid to Mesh`) → outer side, same relief, thinning to a quarter |
+| Triangles of the Rock | 499 → 29 824 | 499 → 29 187 (thin 116 774) |
+| Shift |  13,5 cm, the highest 73 cm | relief: average 8,5 cm, highest 59 cm; the field itself moves the surface further |
+| Step Blender | 22 s | 40 s, peak memory 511 MB |
+| Land-junction | general: the places at the junction do not move, there are no new open ribs | not sewn: the surface ends under the neighbors; 8 738 open ribs declared edited |
+| Deployment | original, New Vertices – Interpolation | the nearest old edge, extended along its plane |
+| Passability: points of paths and edges of the network | no-no-no-no-no-no-no | no-no-no-no-no-no-no |
+| Passability: land outside the tolerance of 0,3 m | 2 m² | 63 m² |
+| Cells 1 m², missing / appearing | 39 / 53 | 75 / 221 |
 
-Кадры «сейчас | А | Б»: [валун](shots/rock-probe-road-4.jpg), [стена](shots/rock-probe-road-3.jpg), [валун вечером](shots/rock-probe-eve-4.jpg); изъяны Б крупно: [подножие и верх стены](shots/rock-probe-b-foot.jpg), [вершина валуна](shots/rock-probe-b-top.jpg).
+Footage "now | A | B": [boulder](shots/rock-probe-road-4.jpg), [wall](shots/rock-probe-road-3.jpg), [squash](shots/rock-probe-eve-4.jpg); blunders B: [foot-and-top](shots/rock-probe-b-foot.jpg), [rock-top](shots/rock-probe-b-top.jpg).
 
-### Что видно (моя оценка по кадрам, не вердикт пользователя)
+### What you (see my HR score, not the user's verdict)
 
-- **Скругление работает в обоих вариантах.** Плоские грани по 4–12 м и прямые рёбра между ними уходят, валун читается как округлый камень. Это главный выигрыш пробы.
-- **Пласты читаются слабо.** При сдвиге 20–36 см на пласт они видны на валуне при низком солнце и почти не видны на большой стене: текстура стены несёт свои нарисованные слои, и геометрия с ними не совпадает. Растяжение текстуры на крутых гранях осталось, как и ждали.
-- **Вариант Б хуже А на тех же кадрах.** Три изъяна, все от устройства способа, а не от чисел:
-  - развёртка лоскутами: каждый треугольник берёт раскладку ближайшей старой грани, между лоскутами виден шов, отдельные треугольники растянуты в полосы;
-  - стык не сшит: у подножия видна щель, полоса травы над стеной осталась висеть, на вершине валуна две дыры;
-  - поле скругляет всё подряд, в том числе то, по чему ходят: 63 м² вне допуска против 2 м² у А.
-- Цена по треугольникам у вариантов одинаковая после прореживания Б.
+- **The rounding works in both versions.** Flat faces on 4–12 m and straight ribs between them go away, the boulder reads like a round stone. That's the big test win.
+- **The plates are poorly read.** When shifting 20–36 cm on the formation, they are visible on a boulder at low sun and are almost not visible on a large wall: the texture of the wall carries its painted layers, and the geometry does not coincide with them. The stretching of the texture on the steep edges remained as expected.
+- **Option B is worse than A in the same frames.** Three flaws, all from the way device, not numbers:
+  - scattering with flaps: each triangle takes the layout of the nearest old facet, between the flaps a seam is visible, individual triangles are stretched into stripes;
+  - joint is not sewn: at the foot there is a gap, a strip of grass above the wall remained hanging, two holes at the top of the boulder;
+  - the field rounds everything, including what you walk on 63 m² outside admission 2 m² A.
+- The price of triangles in the variants is the same after thinning B.
 
-### Что нашлось по дороге
+### What we found on the way
 
-- **Запечённый свет вершин движок в кадре не использует:** `PackedMesh` ставит цвет вершины мира белым. Вопрос «как запечённый свет ляжет на рельеф» снят; свет новых вершин нужен только для совместимости формата.
-- **Вывернутые нормали.** Первая версия А давала около 130 треугольников, освещённых как изнанка: нормаль места суммировалась по листам, которые сходятся под углом больше прямого. Нормаль угла теперь берётся от граней, смотрящих в сторону своей грани; грань не может повернуться дальше 70° от исходной.
-- **В базе есть ряды вершин в одном месте с разными номерами** (меши сложены без сварки). Сварка режима области их не трогает, поэтому правка решает всё по месту: двойники делятся и двигаются одинаково.
-- **Проверка проходимости на скале срабатывает на кромках.** Скругление меняет наклон у порога 50°, и клетки на кромке валуна переходят из проходимых в непроходимые и обратно. Маршруты не задеты. Нужно решение: держать такие кромки в правке или ввести в проверке отдельное правило для скалы вне сети путей.
+- **Baked light of the tops of the engine in the frame does not use:** `PackedMesh` white-colored world top. The question "how the baked light will lie on the relief" is removed; the light of new vertices is only needed for format compatibility.
+- **Turned normals.** The first version of A gave about 130 triangles, illuminated as a back-up: the normal place was summed up on sheets that converge at an angle greater than a right angle. The normal angle is now taken from the faces facing towards their edge; the edge cannot be turned further than 70° from the original.
+- **The database has rows of peaks in one place with different numbers** (slugs folded). Welding the area does not affect them, so editing decides everything on the spot: the twins divide and move the same way.
+- **Checking the patency on the rock works on the edges.** The rounding changes the slope at the threshold of 50°, and the cells on the edge of the boulder go from passable to impassable and back. Routes intact. The solution is needed: keep such edges in the editing or introduce a separate rule for the rock outside the track network in the inspection.
 
-### Вывод и что дальше
+### Conclusion and what's next
 
-- **Из двух способов рабочий — А:** он сохраняет стыки, развёртку и почти всю проходимость. Как шаг вида проба не принята — см. вердикт ниже.
-- **Поле расстояний остаётся для того, что меняет топологию:** вырез ниши и воронка (способ, п. 5), позже разрушаемость. Цепочка узлов работает без окна и быстро. Чтобы пересобранная часть выглядела приемлемо, ей нужны материал с проекцией по миру (В3) и сшитый стык; без них её видно.
-- **Слои на стене — дело материала (В3):** геометрия даёт форму и скруглённые кромки, тонкие слои и их совпадение с рисунком — текстура.
-- Усиливать пласты подбором не стал: после выбора способа амплитуду поправит клип.
+- **Of the two ways, the worker is:** it retains the joints, the sweep and almost all the passability. As a step of the type of sample not accepted - see the verdict below.
+- **The distance field is left for what changes the topology:** scattering and scattering (method, p. 5), later-breakability. The chain of nodes works without a window and quickly. To make the reassembled part look acceptable, it needs a material with a projection over the world (B3) and cross-linked joint; without them.
+- **The layers on the wall are the matter of material (B3):** geometry gives shape and rounded edges, thin layers and their match with the pattern - texture.
+- Strengthen the layers by selection did not: after choosing the method, the amplitude will be corrected by the clip.
 
-### Вердикт пользователя и разбор причины (2026-11-13)
+### User Verdict and Reason Analysis (2026-11-13)
 
-Пользователь посмотрел клип и кадры «сейчас | А | Б»: «особой разницы не вижу» — и спросил, верен ли путь. Это третья проба формы подряд без видимого результата (две пробы земли и скала). По правилу второго непринятого круга подбор формы остановлен; ниже причина.
+The user watched the clip and the footage "now | A | B": "I don’t see a special difference" – and asked if the path is right. This is the third consecutive sample of the shape without visible result (two samples of earth and rock). By the rule of the second unaccepted circle, the selection of the form is stopped; lower-case.
 
-**Что замерено:**
+**What measured:**
 
-- Текстура скалы `NW_NATURE_STEIN_02/03` — 512×512, без карты нормалей; оригинальные материалы светятся по Ламберту ([план графики](../../../docs/graphics-plan.md), строка «Материалы»).
-- Один повтор текстуры покрывает 9–12 м скалы (медиана по площади в кусках `4_0` и `5_0`; 10-й и 90-й процентили 5–7 и 13–20 м). Это 43–58 пикселей на метр, тексель около 2 см. Современная норма у камеры — 500–1000 пикселей на метр.
-- Проба сдвигала поверхность в среднем на 13,5 см при стене высотой 20–40 м; силуэт по условию шага не менялся.
-- Съёмка шла без отражённого света (`-rt 0`).
+- Texture of `NW_NATURE_STEIN_02/03` — 512×512 rock, without normal map; original materials glow by Lambert ([schedule](../../../docs/graphics-plan.md), line "Materials").
+- One repetition of the texture covers the 9–12 m of rock (median area in pieces of `4_0` and cliffs `5_0`; 10- 90 percentiles 5–7 and 13–20 m). This is 43–58 pixels per meter, a texel about 2 cm. The current normal camera – 500–1000 pixels per meter.
+- The sample shifted the surface on average by 13,5 cm with a wall height 20–40 m; the silhouette on the condition of the step did not change.
+- The film was shot without reflected light (`-rt 0`).
 
-**Вывод (мой):**
+**Conclusion (my):**
 
-1. **Поверхность читается по материалу и свету, а проба не меняла ни того, ни другого.** Мелкая деталь, блики и тени в щелях — это карта нормалей и шероховатость; их у скалы нет. Нарисованные в текстуре слои и тени имеют тот же масштаб 0,5–2 м, что добавленный рельеф, и с ним не совпадают: глаз идёт за рисунком.
-2. **Амплитуда меньше процента высоты стены.** Крупнее нельзя: допуск проходимости и раскладка.
-3. **Исследование это предсказывало** (раздел «Коротко», п. 5): порядок отдачи — свет → растительность → материалы земли → скалы мешами → плотность земли; у Bluepoint старая геометрия остаётся болванкой, картинку делают экземпляры скал, декали и материалы. План поставил форму первой как основание для следующих шагов. Ошибка в порядке проверки: первым проверен рычаг с наименьшей отдачей.
+1. **The surface is read by material and light, and the sample did not change either.** The small detail, highlights and shadows in the crevices is a map of normals and roughness; they're not at the rock. The layers and shadows drawn in the texture have the same scale of 0,5–2 m as the added relief, and do not coincide with it: the eye follows the picture.
+2. **Amplitude less than a percent of the height of the wall.** Larger can not: passability and layout.
+3. **The study predicted it** (section "Short", n. 5): order of return - light → vegetation → earth materials → rocks by meds → density of the earth;  Bluepoint old geometry remains a dummy, the picture is made by instances of rocks, decals and materials. The plan put the form first as the basis for the next steps. Error in order of verification: the lever with the least return is first checked.
 
-**Что из сделанного остаётся в работе:** скругление граней варианта А как дешёвый проход под новым материалом (22 с на участок), режим области, цепочка поля расстояний для вырезов и воронок.
+**What's left in the work:** rounding of the faces of variant A as a cheap passage under the new material (22 with per site), area mode, distance field chain for cutouts and funnels.
 
-**Предложение (ждёт решения пользователя):** следующая проба — на том же месте и теми же кадрами, в порядке отдачи, каждый слой отдельным кадром:
+**Offer waiting (for the user's decision):** next sample - in the same place and the same frames, in order of return, each layer with a separate frame:
 
-1. свет: те же кадры с отражённым светом (`-rt 1`);
-2. материал скалы и земли: свой PBR-набор (цвет, нормали, шероховатость) с плотностью 700–900 пикселей на метр — развёртка скалы ×4 в правке участка, без новых швов;
-3. несколько камней мешами у подножия стены;
-4. растительность — после системы экземпляров (В5).
+1. light: The same frames with reflected light (`-rt 1`);
+2. material of rock and earth: its PBR-set (color, normal, roughness) with a density of 700–900 pixels per meter - a sweep of ×4 rock in the editing of the site, without new seams;
+3. a few stones in the foot of the wall;
+4. vegetation after the specimen system (B5).
 
-Форма остаётся вспомогательной: скругление под материалом, рельеф из той же карты высот, что и материал, чтобы рисунок и форма совпадали.
+The shape remains auxiliary: rounding under the material, relief from the same height map as the material, so that the pattern and shape coincide.
 
-## Чего не знаем
+## What we don't know
 
-- Сколько предметов уйдёт из допуска после рельефа и хватит ли ручного разбора.
-- Выдержит ли развёртка оригинала смещение на крутых гранях скалы, или вариант А тоже потребует другой проекции (это уже В3).
-- Цена плотной земли в сборке навигации.
+- How many items will go out of admission after the relief and will there be enough manual analysis.
+- Will the original sweep withstand the displacement on the steep edges of the rock, or variant A will also require a different projection this (is already B3).
+- The price of dense land in the assembly of navigation.

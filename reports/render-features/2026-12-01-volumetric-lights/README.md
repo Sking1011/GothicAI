@@ -1,124 +1,124 @@
-# Хвост пункта 1 / Этап 2 — Свет точечных ламп в объёмном тумане (Volumetric Point Lights)
+# Tail of 1 / Step 2 - Light of point lamps in volume fog (Volumetric Point Lights)
 
-Дата исследования: 2026-12-01  
-Ветка: `feat/volumetric-lights`  
-План: [docs/graphics-plan.md](../../../docs/graphics-plan.md) (Этап 2 / Порядок по отдаче, пункт 1 — «лампы в воздухе»)  
-Предыдущая заметка: [reports/render-features/2026-11-15-night-interiors/README.md](../2026-11-15-night-interiors/README.md#3-лампы-в-воздухе) (шаг был отложен до появления дождя/влажности и решения о ночной дымке/дыме интерьеров; с влитием #1946 дождь и влажность в движке есть).
+Date of study: 2026-12-01<br>
+Branch: `feat/volumetric-lights`<br>
+Plan: [docs/graphics-plan.md](../../../docs/graphics-plan.md) (Phase 2 / Recoil Order, Item 1 – "Lamps in the Air")<br>
+ [reports/render-features/2026-11-15-night-interiors/README.md](../2026-11-15-night-interiors/README.md#3-lamps-in-the-air) (the step was delayed until rain/humidity and the decision on night haze/smoke of interiors; fluidly #1946 there is rain and humidity in the engine).
 
 ---
 
-## 1. Как это выглядит и работает на деле (эталон с числами)
+## 1. How it looks and works standard (with numbers)
 
-### Физика однократного рассеяния точечной лампы в воздухе
-- Вдоль луча камеры $x(t) = O + t D$ внутри сферы радиуса $R$ точечной лампы $L$ (на отрезке $[t_0, t_1]$, обрезанном буфером глубины сцены) однократное рассеяние равно:
+### Physics of a single point lamp scattering in the air
+- Along the camera beam $x(t) = O + t D$ radius $R$ spotlight $L$ (on the cut $[t_0, t_1]$, a single scattering of the scene with) a cut-off depth buffer is equal to:
   $$L_{\text{vol}} = \int_{t_0}^{t_1} \sigma_s(x)\, p(\cos\theta)\, V(x, L)\, C(x - L)\, E(x, L)\, dt$$
-  где $\sigma_s$ — коэффициент рассеяния среды ($\text{м}^{-1}$), $p(\cos\theta)$ — фазовая функция Ми + пыль, $V(x, L) \in \{0, 1\}$ — видимость источника (тень от стен, колонн, арок и NPC), $C$ — маска фонаря (`cookie`), $E(x, L)$ — облучённость точечного источника в единицах `light.frag`.
-- **Равноугловая выборка (Kulla & Fajardo 2012, *Importance Sampling Techniques for Path Tracing in Participating Media*):**
-  - Равномерный марш по $[t_0, t_1]$ теряет точность около яркого ядра $1/d^2$ (резкие кольца, «светлячки» и мерцание).
-  - Подстановка $t(u) = t_{\text{closest}} + D \tan(\text{mix}(\theta_A, \theta_B, u))$ даёт плотность $p(t) = \frac{D}{(\theta_B - \theta_A)\, d^2}$, которая **аналитически сокращает сингулярность $1/d^2$** точечной лампы: 8–10 стратифицированных шагов с временным джиттером под TAA дают гладкость 64+ равномерных шагов без единого светлячка.
-- **Двухлепестковая фазовая функция (Henyey–Greenstein):**
-  - Прямой ореол Ми вокруг фонаря: $g = 0{,}62$ (вес $0{,}65$) — мягкое тёплое гало при взгляде в сторону огня.
-  - Изотропная дымка/пыль: $\frac{1}{4\pi}$ (вес $0{,}35$) — читаемые боковые лучи света (godrays) от проёмов, решёток фонарей и факелов в помещениях.
-- **Плотность среды $\sigma_s$ по реальному состоянию мира (без «молочного» дня):**
-  - **Ясный день на открытом воздухе** (`sunDir.y > 0.25`, `fogSkyVis > 0.6`, сухо): $\sigma_s \approx 0{,}0015\ \text{м}^{-1}$ — вклад ламп практически нулевой, ясный дневной кадр не мутнеет.
-  - **Ночь и сумерки на улице** (`sunDir.y < 0.08`): лёгкая прибрежная дымка Хориниса $\sigma_s \approx 0{,}014\ \text{м}^{-1}$ (дальность видимости ~280 м) — мягкое тёплое сияние вокруг уличных фонарей, жаровен и факелов у ворот.
-  - **Интерьеры с факелами/очагами** (`scene.fogSkyVis < 0.5` — башня Ксардаса, таверна, хижины, пещеры): взвешенный дым и пыль средневековых помещений $\sigma_s \approx 0{,}012\ \text{м}^{-1}$ — читаемый объёмный свет и тени колонн/арок без выбеливания комнаты (дополнительно мягкий потолок энергии `knee = 0.35`, чтобы 23 факела в башне Ксардаса не складывались в белое молоко).
-  - **Дождь и сырой воздух** (`rainIntensity`, `wetness` из #1946): рассеяние в мороси и водяной взвеси усиливается до $2{,}2\times$ (`~0.030 1/м` в ливень) — выразительные дождевые ореолы уличных фонарей и жаровен.
+  where $\sigma_s$ - scattering factor environment ($\text{m}^{-1}$), $p(\cos\theta)$ phase function M + dust $V(x, L) \in \{0, 1\}$ - the visibility of the source (shadow from walls, columns, arches and NPC), $C$ - lamp mask (`cookie`), $E(x, L)$ - irradiation of the point source in units `light.frag`.
+- **Equiangular sample (Kulla & Fajardo 2012, *Importance Sampling Techniques for Path Tracing in Participating Media*):**
+  - A uniform march on $[t_0, t_1]$ loses accuracy near bright nucleus $1/d^2$ (sharp rings " fireflies).
+  - Substitution $t(u) = t_{\text{closest}} + D \tan(\text{mix}(\theta_A, \theta_B, u))$ gives density $p(t) = \frac{D}{(\theta_B - \theta_A)\, d^2}$,  **analytically reduces the singularity $1/d^2$** point lamp: 8–10 stratified time-jitter steps under TAA give smoothness of 64+ uniform steps without a single firefly.
+- **Two-petal phase function (Henyey–Greenstein):**
+  - The direct halo of Mi around the lantern $g = 0{,}62$ (weight $0{,}65$) - soft warm halo when looking towards the fire.
+  - Isotropic haze/dust $\frac{1}{4\pi}$ (weight $0{,}35$) Readable side rays of light (godrays) from openings, lattices of lamps and torches in the premises.
+- **Density of the medium $\sigma_s$ the real world without ("a milky" day):**
+  - **A clear day outdoors** (`sunDir.y > 0.25`, `fogSkyVis > 0.6`, dryly) $\sigma_s \approx 0{,}0015\ \text{m}^{-1}$ - the contribution of lamps is almost zero, a clear day frame does not get cloudy.
+  - **Night and dusk outside** (`sunDir.y < 0.08`): phosphorus $\sigma_s \approx 0{,}014\ \text{m}^{-1}$ (range of visibility ~280 m) - soft warm glow around street lights, braziers and torches at the gate.
+  - **Interiors with torches/fireplaces** (`scene.fogSkyVis < 0.5` — xardas Tower, Tavern, Huts, Caves:)Suspended Smoke and Dust of Medieval premises $\sigma_s \approx 0{,}012\ \text{m}^{-1}$ - readable volume light and column/arch shadows without whitening the room (additionally a soft `knee = 0.35` energy ceiling so that the 23 torch in Xardas Tower does not fold into white milk).
+  - **Rain and damp air** (`rainIntensity`, `wetness` from #1946): drizzle and water suspension deepen $2{,}2\times$ (`~0.030 1/м` in rainfall) - expressive rain halos of street lights and roasting.
 
 ---
 
-## 2. Как это решают в индустрии и какие есть ловушки
+## 2. How the industry decides and what are the traps
 
-| Подход | Плюсы | Ловушки в OpenGothic |
+| Approach | Pluses | Traps in OpenGothic |
 |---|---|---|
-| **A. 3D Froxel-сетка** (Wronski 2014 AC4, Hillaire 2015 Frostbite: 160×90×64) | Один проход на все лампы, единая среда с солнцем | Грубый шаг XY (~12 px) и Z (0,5–2 м) → **утечка света сквозь тонкие стены**; временная репроекция 3D-вокселей оставляет **шлейф за движущимися и мерцающими факелами/огненными стрелами**; нужен новый GPU-кластеризатор ламп и 15–25 МБ постоянной 3D-VRAM. |
-| **B. Quarter-res инстансные объёмы ламп с равноугловым маршем + depth-bilateral upsample** (выбранный путь) | Полностью переиспользует готовые `light.vert` + `cubeIbo` + `lightsSsbo` + `cookies`; **0 шлейфа** на мерцающих факелах и огненных стрелах; четвертное разрешение (`640×360` при 1440p) + полноэкранный 3×3 joint-bilateral upsample с непрерывными субпиксельными гауссовыми весами сохраняет 1-пиксельные силуэты колонн, арок, прилавков и NPC; **0,000 мс** при 0 видимых ламп или `volfog off`. | Требует точной тени на каждом шаге (иначе свет просочится сквозь стену), отступа от арматуры фонаря и защиты от гигантских `R > 6,5 м` невидимых ambient-fill ламп Готики 2 (`R^2/d^2`). |
+| **A. 3D Froxel-net** (Wronski 2014 AC4, Hillaire 2015 Frostbite: 160×90×64) | One passage on all lamps, one environment with the sun | Rough pitch XY (~12 px) and Z (0,5–2 m) → **leakage thin-walled**; temporary re-projection of 3D voxels leaves **trail behind moving and flickering torches/fire arrows**; you need a new GPU cluster lamp and a 15–25 MB constant 3D-VRAM. |
+| **B. Quarter-res lamp-volume level-march + depth-bilateral upsample** (path) | Completely reuses the ready-made `light.vert` + `cubeIbo` + `lightsSsbo` + `cookies`; **0 plume** flickering; fourth permit (art`640×360` with 1440p) + full-screen 3×3 joint-bilateral upsample with continuous subpixel Gaussian scales preserve 1-pixel silhouettes of columns, arches, counters and NPC; **0,000 ms** at 0 of visible lamps or `volfog off`. | Requires precise shadow at every step (otherwise light will seep through the wall), a retreat from the lantern's fittings and protection from the giant `R > 6,5 м` invisible ambient-fill lamps of Gothic 2 (`R^2/d^2`). |
 
-### Ключевые ловушки и как мы их обходим
-1. **Утечка света в воздухе сквозь стены** (лампа в соседней комнате или за стеной дома):
-   - **На RTX Vulkan (`RAY_QUERY`):** на каждом из 8 шагов равноуглового марша пускаем 1 короткий аппаратный теневой луч `rayQueryEXT` (`gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT`, `CM_Opaque`) от точки в воздухе `samplePos` к `light.pos`! Лампа за кирпичной стеной даёт ровно **0,000** утечки.
-   - **На VSM без RT (`VIRTUAL_SHADOW`):** сначала проверяем, выделена ли хотя бы одна из 6 граней в `pageTblOmni[lightId*6 + 0..5]` (если все 6 пусты — лампа полностью скрыта за стенами и отбрасывается целиком); на выделенной грани читаем 1-выборочную глубину из `vsm.pageData`, на пустой небесной грани видимого уличного фонаря — открыто (`1.0`).
-   - **Без RT и VSM (Metal `-vsm 0`):** обрезка по `zbuffer` + мягкий экранный тест глубины центра лампы, чтобы скрытые за стеной лампы не светились.
-2. **Самозатенение арматурой фонаря / корзиной жаровни / древком факела:**
-   - В `RAY_QUERY` луч тени останавливается за `clamp(max(34.0, light.sourceSize * 1.25), 34.0, light.range * 0.25)` см до `light.pos` (аналог `[INTERNAL] vsmLampNearCm = 30 см` для VSM): клетка уличного фонаря и корзина жаровни никогда не «гасят» собственный ореол, а узор решётки фонаря честно рисуется через `cookieMask()`!
-3. **Сдвиг автоэкспозиции (`EyeAdaptation`):**
-   - Проход `drawLightFog` ставится **сразу после `drawEyeMeter` и до `drawTranslucent`** — объёмное свечение ламп, как и пламя частиц, не искажает замер освещённости глаза и не темнит ночную улицу при подходе к фонарю.
-4. **Ореол поверх переднего плана при half-res апсемпле:**
-   - Полноэкранный `light_vol_apply.frag` использует **4-выборочный joint-bilateral upsample по линейной глубине** (как в `ssao_blur`/`dof_composite`) — тёмная колонна или силуэт героя перед фонарём сохраняет чёткий край без «затекания» свечения.
-5. **Мерцание / шум на 8 шагах:**
-   - Равноугловая выборка + 64-фазный IGN-джиттер (`scene.taaFrame & 63u`) + совместный bilateral-фильтр 3×3 в `light_vol_apply.frag` + последующий TAA дают идеально гладкое свечение без зерна и полос.
-
----
-
-## 3. Что умеют наши движок и инструменты (по коду) и план архитектуры
-
-### Проверено по коду
-- `OpenGothic/shader/lighting/light.vert`: уже делает frustum-cull ламп на GPU, рисует кубы по `Resources::cubeIbo()` и переводит ближние лампы в FSQ, передавая `cenPosition (pos, range)`, `color`, `lightId`, `cookie`, `nearLimit`.
-- `OpenGothic/common/graphics/lightgroup.h`: `LightSsbo` (48 B) уже хранит `pos`, `range`, `color`, `cookie`, `sourceSize`, `nearLimit`; `publishedCount()` и `publishedCookie(0..3)` готовы к чтению в `Renderer`.
-- `OpenGothic/common/graphics/renderer.cpp:1169-1190`: порядок `drawFog` → `drawEyeMeter` → `drawLightFog` (новый) → `drawTranslucent` → `drawTaa`.
-- `OpenGothic/common/graphics/wetness.h`: `wetness.state` (`rain`, `wetness`) уже доступен прямо в `Renderer`!
-- `OpenGothic/common/graphics/sceneglobals.h` & `shader/scene.glsl`: `viewFlags2` имеет свободный бит `0x4` (но для `light_vol` достаточно пуш-константы без правок `UboGlobal`!).
-
-### Новые модули и управление
-- `OpenGothic/common/graphics/volumetriclights.h`: чистые настройки, расчёт плотности среды (`computeDensity(sunY, fogSkyVis, rain, wetness)`), разбор флагов, `Push`-структуры для `light_vol` и `light_vol_apply`, равноугловая математика (зеркало для юнит-тестов).
-- `OpenGothic/shader/lighting/light_vol.frag` (варианты `light_vol_rt.frag.sprv`, `light_vol_vsm.frag.sprv`, `light_vol.frag.sprv`) — half-res аддитивный марш по объёмам ламп (переиспользует `light.vert`).
-- `OpenGothic/shader/lighting/light_vol_apply.frag` — полноэкранный depth-bilateral upsample + мягкий потолок энергии (`volKnee`) аддитивно в `sceneLinear`.
-- Управление:
-  - `[INTERNAL] volumetricLights=1` (по умолчанию включено), `OPENGOTHIC_VOLUMETRIC_LIGHTS=0|1`.
-  - Команда стенда (`bench`): `volfog <off|on|default|density>` (позволяет мгновенные A/B пары `volfog off` | `volfog on` в одном кадре).
-
-### Способ приёмки
-1. **Юнит-тесты** (`gothic-taa-test`): плотность среды (день/ночь/интерьер/дождь), фазовая функция Henyey–Greenstein (нормировка и пик), равноугловая выборка и интеграл без сингулярности, разбор ключей.
-2. **Визуальные пары A/B в 1080p на RTX 3080 + 2× кропы:**
-   - **Рыночная площадь ночью (сухо и ливень):** `volfog off` | `volfog on` — тёплые ореолы фонарей, усиление в дождь, чёткие силуэты паладинов/прилавков без утечки на передний план.
-   - **Ночная гавань (жаровни и фонари набережной):** `volfog off` | `volfog on`.
-   - **Башня Ксардаса (23 факела):** `volfog off` | `volfog on` — тёплая дымка и лучи вокруг колонн, без «белого молока» и выгорания.
-   - **Контроль отсутствия утечки сквозь стены:** тёмная улица снаружи освещённого дома / закрытый угол за стеной с факелом — `0` утечки света сквозь кирпичную стену.
-   - **Дневной контроль (полдень на рынке):** `volfog off` vs `volfog on` — почти идентично (`mean_diff < 0.5`), ясный день не мутнеет.
-3. **Замер цены GPU в 2560×1440 на RTX 3080 (`quiet`, `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`):** бюджет **`≤ +0,6 мс`** GPU на ночном рынке и в башне Ксардаса, **`≈ 0,0 мс`** при `volfog off`.
-4. **Проверка платформы (`scripts/island.sh`), `debt.py`, `engine_layers.py`, CI на GitHub.**
+### Key Traps and How We Avoid Them
+1. **Light leaking through the walls** (lamp in the next room or behind the wall of the house):
+   - **On RTX Vulkan (`RAY_QUERY`):** at each of the 8 steps of the equiangular march, we launch a 1 short  `rayQueryEXT` (`gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT`, `CM_Opaque`) shadow beam from a point in the air `samplePos` to `light.pos`! The lamp behind the brick wall gives exactly **0,000** leakage.
+   - ** VSM without RT (`VIRTUAL_SHADOW`):** first, check if at least one of the 6 faces is highlighted in `pageTblOmni[lightId*6 + 0..5]` (if all 6 faces are empty, the lamp is completely hidden behind the walls and discarded entirely); on the highlighted edge read 1-selective depth from `vsm.pageData`, on the empty celestial face of the visible street lamp - openly (`1.0`).
+   - **Without RT and VSM (Metal `-vsm 0`):**  `zbuffer` + soft screen test of the depth of the center of the lamp so that the lamps hidden behind the wall do not glow.
+2. **Self-shading with lamp valve / brazier basket / torch pole:**
+   - In `RAY_QUERY`, the shadow beam stops beyond `clamp(max(34.0, light.sourceSize * 1.25), 34.0, light.range * 0.25)` cm to `light.pos` (analogue to `[INTERNAL] vsmLampNearCm = 30 см` for VSM): the street lamp cell and the brazier basket never "extinguish" their own halo, and the pattern of the lantern grille is honestly drawn through the street lamp `cookieMask()`!
+3. **Shifting auto exposure (`EyeAdaptation`):**
+   - The `drawLightFog` passage is put **immediately after `drawEyeMeter` and before `drawTranslucent`** - the volumetric glow of lamps, like the flame of particles, does not distort the measurement of the illumination of the eye and does not darken the night street when approaching the lamp.
+4. **Halo over the foreground with half-res apsemble:**
+   - Full-screen `light_vol_apply.frag` uses **4- joint-bilateral upsample sampled at linear depth** (as in `ssao_blur`/`dof_composite`) – the dark column or silhouette of the hero in front of the flashlight keeps a clear edge without "draining" the glow.
+5. **Flickering/noise on 8 steps:**
+   - Equinoangular sampling + 64 phase IGN jitter (`scene.taaFrame & 63u`) + joint bilateral filter 3×3 in `light_vol_apply.frag` + the subsequent TAA give a perfectly smooth glow without grain and stripes.
 
 ---
 
-## 4. Итоги реализации, аудита и замеров (2026-12-01)
+## 3. What our engine and tools (code) and architecture plan can do
 
-### Журнал кругов (диагностика причин по правилам `AGENTS.md`)
-1. **Круг 1 (half-res + RT 8 шагов):**
-   - **Причина 1 (замыливание башни Ксардаса и голубоватая дымка в коридоре):** в оригинальном `NEWWORLD.ZEN` в помещениях стоят крупные невидимые заполняющие `zCVobLight` (`R = 12–25 м`, холодный серо-голубой цвет). Формула `1 / (d/R)^2 = R^2 / d^2` раздувала их в **~46×** сильнее реальных факелов (`Xardas Room` `mean_dl = +15,26`, 93,9 % кадра).
-   - **Причина 2 (широкая дымка на тёмных стенах рынка):** спад `(1 - (d/R)^2)^2` держал 56 % яркости на `0,5·R`, а неполная обрезка не давала пивотного контраста тёмной кладке.
-   - **Причина 3 (ракурс гавани):** выбранная координата смотрела в каменную стену.
-2. **Круг 2 (физика и калибровка):**
-   - Нормированный `refR = min(R, 600 см)` + мягкое ядро `coreCm = max(44, 3·srcCm)` + линейно-квадратичный спад `(1 - d/R)^2` + ослабление Бэра–Ламберта `exp(-sigma_ext·(t + d))` + `sourceWeight(color, R)` для крупных холодных/обесцвеченных fill-ламп (`R > 6,5 м`, не затрагивая факелы, фонари, костры и яркую магию) + точная LWC-развёртка (`viewProjectLwcInv + push.origin`) + аккуратная плотность интерьеров (`0,42×`) и усиление в дождь (`+1,45×`).
-   - Визуально все 6 сцен (включая проверенный ракурс портовой таверны и переулка с фонарями) стали чистыми, но **замер GPU в 2560×1440 (`quiet`)** показал цену `LightFog-march = 2,727 мс` на рынке и **`9,756 мс`** в башне Ксардаса (half-res × 8 RT-лучей × 23 лампы, включая скрытые за стенами).
-3. **Круг 3 (quarter-res + 6 шагов + приоритет VSM omni с мгновенным отсечением `anyFace == 0`):**
-   - `sky.volLight` переведён в четвертное разрешение (`(w+3)/4 × (h+3)/4`, `640×360` при 1440p) с 6 равноугловыми шагами, непрерывными субпиксельными гауссовыми весами в полноэкранном 3×3 joint-bilateral `light_vol_apply.frag` и приоритетом `light_vol_vsm.frag` при включённом VSM (`pageTblOmni` отбрасывает скрытые за стенами лампы до цикла; `light_vol_rt.frag` остаётся запасным путём при `-vsm 0`).
-   - **Ускорение `LightFog-march` в 23,7× на рынке и в 38,7× в башне Ксардаса.** Однако при честном аудите полных кадров выявлены 3 остаточные визуальные проблемы:
-     1. В базовом `FIRETREE_LAMP.ZEN` точка света `FIRESMALL` сдвинута на **`−85 см` ниже пламени** — ореол висел на середине деревянного столба.
-     2. В `NEWWORLD/vobs.json` башни Ксардаса стоит **35+ невидимых статичных фейк-GI ламп** (`col=[72,88,91]`, `NW_STANDART_DARKBLUE`, `DEMONTOWER_LIGHT_02`, `is_static=true, ani=0`, радиусы `200–1000 см`) — они давали холодный сине-серый налёт в арке и на пюпитрах.
-     3. Широкая изотропная доля (`0,35`, `g = 0,60`) поверх тёмных стен после AgX читалась как слегка пыльно-коричневый налёт.
-4. **Круг 4 (финальный: привязка к пламени + отсев статичных 2002-заливок + собранный золотой ореол Ми):**
-   - В 2 свободных слота `LightSsbo` (`padding[2]`, размер 48 Б не изменился) добавлены `volScale` и `volOffsetY` (`scene.glsl`, `lightgroup.{h,cpp}`, `voblight.cpp`):
-     - `VobLight` для дочерних ламп огня сдвинутых вниз (`15 < dy < 140 см`, в т.ч. `FIRETREE_LAMP.ZEN` `+84,92 см`) передаёт `volOffsetY = dy`, привязывая центр объёмного ореола **строго к пламени внутри клетки фонаря** (`delta_y`: `+104 px → −26 px`).
-     - `LightGroup::add(VLight)` через `VolumetricLights::vobLightVolScale()` ставит `volScale = 0` статичным неанимированным заливкам без `cookie`/`flicker`/PFX-детей и без насыщенной магии — все 35+ холодных фейк-GI ламп башни Ксардаса отбрасываются в первой строке шейдера.
-   - Собранная фаза Ми `g = 0,74` (80 % прямой ореол + 20 % дымка), кубический спад `(1 − d/R)³` в сухой ночи (плавно раскрывается до `(1 − d/R)²` в дождь), сохранение тёплой хромы (`1,18×`) перед AgX — чистый светящийся золотой ореол вокруг пламени без коричневой пелены на тёмных стенах и 0 синего налёта в башне Ксардаса.
+### Code-checked
+- `OpenGothic/shader/lighting/light.vert`: already makes frustum-cull lamps on GPU, draws cubes on `Resources::cubeIbo()` and translates near-facing lamps to FSQ, transmitting `cenPosition (pos, range)`, `color`, `lightId`, `cookie`, `nearLimit`.
+- `OpenGothic/common/graphics/lightgroup.h`: `LightSsbo` (48 B) already `pos`, `range`, `color`, `cookie`, `sourceSize`, `nearLimit`; `publishedCount()`  `publishedCookie(0..3)` is ready to read in the `Renderer`.
+- `OpenGothic/common/graphics/renderer.cpp:1169-1190`:  `drawFog` → `drawEyeMeter` → `drawLightFog` (new) → `drawTranslucent` → `drawTaa`.
+- `OpenGothic/common/graphics/wetness.h`: `wetness.state` (`rain`, `wetness`) already available directly to `Renderer`!
+- `OpenGothic/common/graphics/sceneglobals.h` & `shader/scene.glsl`: `viewFlags2` has a free bit `0x4` (but for `light_vol`, a push constant without edits is sufficient `UboGlobal`!).
 
-### Пиксельные метрики (1080p, RTX 3080, финальный круг 4, OFF → ON)
-| Сцена | `mean\|d\|` | `p95` | `p99` | `mean_dl` | `hue (R,G,B)` | Замечания 2× аудита |
+### New modules and management
+- `OpenGothic/common/graphics/volumetriclights.h`: clean settings, calculation of the density of the medium (`computeDensity(sunY, fogSkyVis, rain, wetness)`), flag parsing, `Push`-structure for `light_vol` and `light_vol_apply`, equal-angle mathematics (mirror for unit tests).
+- `OpenGothic/shader/lighting/light_vol.frag` ( `light_vol_rt.frag.sprv`, `light_vol_vsm.frag.sprv`, `light_vol.frag.sprv`) — half-res additive march by lamp (volumes reuses `light.vert`).
+- `OpenGothic/shader/lighting/light_vol_apply.frag` — full-screen depth-bilateral upsample + soft energy ceiling (`volKnee`) `sceneLinear`.
+- Management:
+  - `[INTERNAL] volumetricLights=1` (default-on), `OPENGOTHIC_VOLUMETRIC_LIGHTS=0|1`.
+  - Stand team (`bench`): `volfog <off|on|default|density>` (allows instant A/B pairs `volfog off` | `volfog on` in one frame).
+
+### Acceptance procedure
+1. **Unit tests** (`gothic-taa-test`): density of the medium (day/night/interior/rain), phase function Henyey–Greenstein (normalization and peak), equiangular sampling and integral without singularity, key parsing.
+2. **Visual pairings A/B in 1080p on RTX 3080 + 2× crops:**
+   - **Market Square at night (dry and rainfall):** `volfog off` | `volfog on` — warm halos of lanterns, reinforcement in the rain, clear silhouettes of paladins / counters without leaking to the foreground.
+   - **Night Harbor roasts (and lanterns of the embankment):** `volfog off` | `volfog on`.
+   - **Xardas Tower (23 torch):** `volfog off` | `volfog on` — warm haze and rays around the columns, without "white milk" and burnout.
+   - **Controlling the absence of leakage through walls:** dark street outside of illuminated house / closed corner behind wall with torch - `0` leaking light through brick wall.
+   - **Day control noon (on the market):** `volfog off` vs `volfog on` — (`mean_diff < 0.5`), a clear day does not become cloudy.
+3. **Measurement of GPU price in 2560×1440 by RTX 3080 (`quiet`, `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`):**  **`≤ +0,6 мс`** GPU at night market and Xardas Tower, **`≈ 0,0 мс`** at `volfog off`.
+4. **Platform validation (`scripts/island.sh`), `debt.py`, `engine_layers.py`, CI  GitHub.**
+
+---
+
+## 4. Results of implementation, audit and measurement (2026-12-01)
+
+### Journal of Circles (diagnostics of causes by rules `AGENTS.md`)
+1. ** 1 (half-res + RT 8 steps):**
+   - **Cause of 1 (the washing of the Xardas Tower and the bluish haze in the corridor):** in the original `NEWWORLD.ZEN` in the rooms are large invisible filling `zCVobLight` (`R = 12–25 м`, cold gray-blue color). The `1 / (d/R)^2 = R^2 / d^2` formula inflated them into **~46×** stronger than real torches (`Xardas Room` `mean_dl = +15,26`, 93,9 % of the frame).
+   - ** 2 (wide haze on dark walls of the market):**  `(1 - (d/R)^2)^2` 's decline kept 56 % brightness on `0,5·R`, and incomplete pruning did not give a pivot contrast to dark masonry.
+   - **Cause 3 (harbour angle):** the chosen coordinate looked into the stone wall.
+2. ** 2 (Circle Physics and Calibration):**
+   - Normed `refR = min(R, 600 см)` + soft core `coreCm = max(44, 3·srcCm)` + linear-square decline `(1 - d/R)^2` + weakening Baer-Lambert `exp(-sigma_ext·(t + d))` + `sourceWeight(color, R)` for large cold/bleached fill-Lamp (`R > 6,5 м`, without affecting torches, lanterns, fires and bright magic) + accurate LWC-scan (`viewProjectLwcInv + push.origin`) + neat interior density (`0,42×`) and amplification in the rain (`+1,45×`).
+   - Visually, all 6 scenes (including the verified angle of the port tavern and the alley with lanterns) became clean  **measurement of GPU  2560×1440 (`quiet`)** showed the price of `LightFog-march = 2,727 мс` in the market and **`9,756 мс`** in the Xardas Tower (half-res × 8 RT-ray x 23 lamps, including those hidden behind walls).
+3. ** 3 (quarter-res + 6 steps + VSM omni priority with instant cut-off `anyFace == 0`):**
+   - `sky.volLight` a the fourth permit is given (`(w+3)/4 × (h+3)/4`, `640×360` with 1440p) s 6 equiangular steps, continuous subpixel Gaussian steps  3×3 joint-bilateral `light_vol_apply.frag` full-screen weights and `light_vol_vsm.frag` priority when enabled VSM (`pageTblOmni` throws the lamps hidden behind the walls before the cycle; `light_vol_rt.frag` it is a backup route for `-vsm 0`).
+   - **Acceleration of `LightFog-march` in 23,7× in the market and 38,7× in the Xardas Tower.** However, an honest audit of the full frames revealed 3 residual visual problems:
+     1. In the base `FIRETREE_LAMP.ZEN`, the `FIRESMALL` point of light is shifted to **`−85 см` below-fire** – the halo hung in the middle of the wooden pole.
+     2. In `NEWWORLD/vobs.json`, the tower of Xardas is **35+ unseen static fake -GI lamps** (`col=[72,88,91]`, `NW_STANDART_DARKBLUE`, `DEMONTOWER_LIGHT_02`, `is_static=true, ani=0`, radii `200–1000 см`) - they gave a cold blue-gray raid in the arch and on the puppets.
+     3. The wide isotropic fraction (`0,35`, `g = 0,60`) over dark walls after AgX read as a slightly dusty brown coating.
+4. **Circle 4 (final: flame binding + weeding out static 2002 fills + collected golden halo Mi):**
+   - V 2 slot-free `LightSsbo` (`padding[2]`size 48 B unchanged) added `volScale` and `volOffsetY` (`scene.glsl`, `lightgroup.{h,cpp}`, `voblight.cpp`):
+     - `VobLight` for daughter lamps of the lamp moved downwards (`15 < dy < 140 см`, incl. `FIRETREE_LAMP.ZEN` `+84,92 см`) transmits `volOffsetY = dy` by binding the center of the volumetric halo **strictly to the flame inside the lamp cell** (`delta_y`: `+104 px → −26 px`).
+     - `LightGroup::add(VLight)` via `VolumetricLights::vobLightVolScale()` stake `volScale = 0` static unanimated fillers without `cookie`/`flicker`/PFX- children and no saturated magic – all 35+ cold fake -GI lamps of Xardas Tower are discarded in the first line of the shader.
+   - The collected phase of Mi `g = 0,74` (80 % straight halo + 20 % haze), the cubic decline of `(1 − d/R)³` in a dry night (smoothly opens to `(1 − d/R)²` in rain) preservation of warm chromium (`1,18×`) in front of AgX – a pure glowing golden halo around the flame without a brown veil on dark walls and a 0 blue plaque in the Xardas Tower.
+
+### Pixel metrics (1080p, RTX 3080, final lap 4, OFF → ON)
+| Scene | `mean\|d\|` | `p95` | `p99` | `mean_dl` | `hue (R,G,B)` |  2 x audit observations |
 |---|---:|---:|---:|---:|---|---|
-| Market Night (сухо) | `1,63` | `7,0` | `25,0` | `+0,90` | `(18,9, 9,2, 3,9)` | Чистый золотой ореол строго вокруг клетки пламени всех 4 фонарей; тёмная стена чистая; 0 затекания на прилавок и паладина |
-| Market Rain (ливень) | `3,25` | `17,0` | `51,0` | `+3,38` | `(19,9, 12,5, 6,3)` | Выразительная золотая дождевая дымка (усиление **3,8×**) вокруг пламени над мокрой брусчаткой и RT-лужами |
-| Market Noon (контроль дня) | `1,06` | `4,0` | `11,0` | `+0,03` | — | Ясный день без изменений (дельта — движение NPC/листвы) |
-| Harbour Night (таверна и переулок) | `1,08` | `4,0` | `21,0` | `+0,37` | `(18,8, 9,5, 7,3)` | Ореол строго на пламени ближнего и дальних фонарей в переулке; **0,00 утечки** сквозь стены таверны у открытой двери |
-| Xardas Room (23 факела) | `1,57` | `7,0` | `18,0` | `+0,80` | — | Холодная серо-синяя дымка от 35 статичных фейк-GI ламп полностью убрана; камень, мох и пюпитры сохраняют контраст |
-| Xardas Arch (каменная арка) | `0,85` | `4,0` | `12,0` | `−0,48` | — | Синий налёт в проёме полностью убран; **0,00 утечки** сквозь каменную стену |
+| Market Night (dryly) | `1,63` | `7,0` | `25,0` | `+0,90` | `(18,9, 9,2, 3,9)` | Pure golden halo strictly around the flame cage of all 4 lanterns; darkwall; 0 slouching |
+| Market Rain (rainfall) | `3,25` | `17,0` | `51,0` | `+3,38` | `(19,9, 12,5, 6,3)` | Expressive golden rain haze ( **3,8×** amplification) around the flames above wet pavers and RT puddles |
+| Market Noon (day-to-day) | `1,06` | `4,0` | `11,0` | `+0,03` | — | Clear day unchanged (delta – NPC/leaf movement) |
+| Harbour Night (tavern) | `1,08` | `4,0` | `21,0` | `+0,37` | `(18,8, 9,5, 7,3)` | Hare is strictly on the flames of near and far lanterns in the alley; **0,00 leakage** through the walls of the tavern at the open door |
+| Xardas Room (23 torch) | `1,57` | `7,0` | `18,0` | `+0,80` | — | Cold gray-blue haze from 35 static fake -GI lamps completely removed; stone, moss and musicite retain the contrast |
+| Xardas Arch (stone-arch) | `0,85` | `4,0` | `12,0` | `−0,48` | — | Blue raid in the opening completely removed; **0,00 leakage** stonewall |
 
-### Цена GPU на RTX 3080 (2560×1440, `quiet` exclusive, `OPENGOTHIC_GPU_PASSES=1`)
-| Сцена (2560×1440) | `LightFog-march` p50 | `LightFog-apply` p50 | Суммарно `LightFog` |
+### Price GPU on RTX 3080 (2560×1440, `quiet` exclusive, `OPENGOTHIC_GPU_PASSES=1`)
+| Scene (2560×1440) | `LightFog-march` p50 | `LightFog-apply` p50 | Summarized `LightFog` |
 |---|---:|---:|---:|
 | **Khorinis Market Night** | **`0,099 мс`** | `0,127 мс` | **`0,226 мс`** |
-| **Xardas Tower (23 факела)** | **`0,113 мс`** | `0,127 мс` | **`0,240 мс`** (в 86× быстрее чернового half-res RT!) |
+| **Xardas Tower (23 torch)** | **`0,113 мс`** | `0,127 мс` | **`0,240 мс`** (in 86× faster than a rough half-res RT!) |
 
-### Проверки
-- `gothic-taa-test`: **12 809 проверок пройдено** (macOS Metal и Linux Vulkan).
-- `scripts/island.sh`: **пройдено** (`passed: true`, 835 проверок, 1 488 путей под `strace`, 0 запрещённых путей).
-- `scripts/debt.py check --base origin/main` и `scripts/engine_layers.py check --base origin/main`: **0 нарушений**.
+### Checks
+- `gothic-taa-test`: **12 809 check-ups passed** (macOS Metal and Linux Vulkan).
+- `scripts/island.sh`: **passed** (`passed: true`, 835  1 488 tracks under `strace`, 0 prohibited tracks).
+- `scripts/debt.py check --base origin/main` and `scripts/engine_layers.py check --base origin/main`: **0 breach**.

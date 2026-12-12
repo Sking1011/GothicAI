@@ -1,84 +1,84 @@
-# Дешёвый PCSS ламп: исследование (4.11.2026)
+# Cheap PCSS lamps: a study (4.11.2026)
 
-Этап 2 [плана графики](../../../docs/graphics-plan.md), шаг 2в. Продолжает [тени ламп](../2026-11-03-lamp-shadows/README.md) и [шаг 2а](../2026-11-03-lamp-shadows/step-2a.md). Кэш страниц ([шаг 2б](../2026-11-04-vsm-cache/step-2b.md)) показал, что главная цена VSM на Mac — не страницы, а фильтр теней ламп в `light.frag` ([разбор](../2026-11-04-vsm-cache/why-slower.md)).
+ 2 [schedule](../../../docs/graphics-plan.md) step, 2 step. Continues [lamp-light](../2026-11-03-lamp-shadows/README.md) and [step 2](../2026-11-03-lamp-shadows/step-2a.md). Cash pages ([step 2](../2026-11-04-vsm-cache/step-2b.md)) showed that the main price VSM on Mac Not pages, but a filter of lamp shadows in the `light.frag` ([analysis](../2026-11-04-vsm-cache/why-slower.md)).
 
-## Цель
+## Goal
 
-Мягкие тени ламп стоят на Mac втрое меньше, а выглядят как сейчас. После этого VSM можно включать на Mac по умолчанию (отдельный шаг).
+Soft shadows of lamps are three times smaller on Mac, and look like now. After that, VSM can be enabled on Mac by default a (separate step).
 
-Цена сейчас — интерьер, M1 Pro, 2560×1440, `-vsm 1`, интервалы энкодеров Metal ([шаг 2б](../2026-11-04-vsm-cache/step-2b.md#цена-на-mac)):
-- энкодер освещения (солнце VSM и точечные лампы) — 21,4 мс;
-- он же, когда страницы пусты и PCSS выходит на первой проверке, — 13,8 мс.
+Price now - interior, M1 Pro, 2560×1440, `-vsm 1`, encoder intervals Metal ([step 2](../2026-11-04-vsm-cache/step-2b.md#price-for-mac)):
+- lighting encoder (VSM sun and spot lamps) – 21,4 ms;
+- when the pages are empty and PCSS comes out on the first check, 13,8 ms.
 
-Разница ≈7,6 мс — нижняя оценка цены фильтра: даже с пустыми страницами каждый пиксель лампы делает 4 выборки. Точную цену даёт сравнение с «жёсткой» тенью в одну выборку (см. «Замер первым»).
+The difference ≈7,6 ms is the lower estimate of the filter price: even with empty pages, each lamp pixel makes a 4 sample. The exact price is compared with "a hard" shadow in one sample see ("Measurement first").
 
-## Эталон: как это выглядит в жизни
+## The standard: what it looks like in life
 
-- Тень от пламени мягкая, и мягкость растёт с расстоянием от заслонки: у ножки стола край резкий, у края тени от стола на полу — размытый. Ширина полутени w = S·(d₂ − d₁)/d₁: S — размер пламени (свеча ≈6 см, жаровня ≈50 см), d₁ — расстояние от огня до заслонки, d₂ — до поверхности.
-- Края теней в жизни ровные, без зерна. Зерно, рябь и «кипение» полутени при движении — дефект, а не вид.
-- Пламя колышется, и тень вместе с ним (это уже есть: у ламп Gothic анимирован радиус). Дрожание самой полутени вместе с огнём — отдельная задача, не эта.
+- The shadow from the flame is soft, and softness grows with distance from the valve: the edge of the table at the leg is sharp, at the edge of the shadow from the table on the floor is blurred. Penumbra width w = S·(d₂ − d₁)/d₁: S is the size of the flame (candle ≈6 cm brazier50)cm d₁ distance from fire to damper d₂ — surface.
+- The edges of shadows in life are flat, without grain. Grain, ripples and "boiling" penumbra when moving - a defect, not a sight.
+- The flames sway, and the shadow with it (this is already there: Gothic lamps have animated radius). Trembling the penumbra itself with the fire is a separate task, not this one.
 
-## Как делают другие
+## How other projects handle this
 
-- **Call of Duty: Advanced Warfare** (Jimenez, SIGGRAPH 2014). 8 выборок по диску Пуассона с поворотом на пиксель плохо держались в движении. Решение — interleaved gradient noise (IGN): узор поворачивается по пикселям так, что TAA усредняет соседей. Чтобы каждый пиксель за несколько кадров набрал разные выборки, IGN сдвигают на 5,588238 пикселя за кадр ([разбор IGN](https://blog.demofox.org/2022/01/01/interleaved-gradient-noise-a-different-kind-of-low-discrepancy-sequence/)).
-- **Unreal Engine 5, VSM** ([документация](https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine)). Мягкие тени — трассировка лучей по карте теней (SMRT), на уровне Epic 8 лучей на пиксель, 4–8 выборок на луч. Меньше лучей — видимый шум в полутени; его доводят временное сглаживание и TSR. Ноль лучей — жёсткая тень в одну выборку.
-- **Godot 4.** Мягкие тени точечных ламп — тоже выборки с дрожанием. По жалобам пользователей ([форум](https://forum.godotengine.org/t/how-to-get-clean-soft-shadows-in-godot-without-dithering-grain/120689)): при широкой полутени и малом числе выборок видно зерно; TAA его прячет, но мылит в движении.
+- **Call of Duty: Advanced Warfare** (Jimenez, SIGGRAPH 2014). 8 poisson's disk samples with a turn to a pixel were poorly kept in motion. Solution: interleaved gradient noise (IGN): The pattern rotates pixels so that TAA averages neighbors. To each pixel in a few frames dialed different samples, IGN shifted to 5,588238 pixel per frame ([analysis IGN](https://blog.demofox.org/2022/01/01/interleaved-gradient-noise-a-different-kind-of-low-discrepancy-sequence/)).
+- **Unreal Engine 5, VSM** ([documentation](https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine)). Soft shadows – ray tracing on the shadow map (SMRT), at the Epic 8 rays per pixel, 4–8 samples per ray. Less rays - visible noise in the penumbra; it is then temporarily squandered and TSR. Zero rays: a hard shadow in one sample.
+- **Godot 4.** Soft shadows of spot lamps - also samples with trembling. According to user complaints ([forum](https://forum.godotengine.org/t/how-to-get-clean-soft-shadows-in-godot-without-dithering-grain/120689)): with a wide penumbra and a small number of samples, grain is visible; TAA he hides it, but he washes it in motion.
 
-Ловушки, которые из этого следуют:
-- **TAA и шум.** Сглаживание по кадрам отсекает историю по разбросу соседей 3×3. Шумная полутень раздувает этот разброс: в движении остаётся шлейф, а на только что открывшихся пикселях первые кадры показывают сырой шум.
-- **Широкая полутень.** Чем шире полутень в текселях, тем больше выборок нужно на тот же шум. Узкой хватает одной-четырёх.
-- **Без TAA узор по кадрам нельзя.** При `-taa 0` (CMAA2) шум по кадрам виден как мерцание; там нужен нынешний неподвижный узор.
+The traps that follow from this:
+- **TAA noise.** Smoothing on frames cuts off the story by the scattering of neighbors 3×3. Noisy penumbra inflates this scatter: in motion remains a plume, and on the newly opened pixels, the first frames show raw noise.
+- **Wide penumbra.** The wider the penumbra in the teksels, the more samples you need for the same noise. Narrow takes one or four.
+- **Without TAA, the pattern of personnel is impossible.** At `-taa 0` (CMAA2), the noise in frames is seen as flickering; I need the current fixed pattern.
 
-## Что у нас: по коду
+## Current implementation in code
 
 `shader/lighting/light.frag`, `omniShadow`:
-- **Выборки.** До 20 выборок `textureGather` по 4 текселя: сначала 4 выборки поиска заслонок, и если все 16 текселей согласны (всё освещено или всё в тени), ответ готов. Иначе ещё 4 выборки поиска и 12 выборок фильтра.
-- **Цена одной выборки.** Каждый тексель сравнивается с плоскостью приёмника вдоль своего луча (`omniGatherFace`): деление, `clamp` и смещение на 4 текселя. Выборка за краем грани читает соседнюю грань: ещё чтение `pageTblOmni` и пересчёт `omniFace`.
-- **Узор.** Повёрнут по пикселям IGN и неподвижен от кадра к кадру. Номера кадра в `SceneDesc` нет: `tickCount32` — миллисекунды. Номер кадра нужно добавить, например в свободные `mipPad0` / `mipPad1`.
-- **Слабый свет** (`faint`, меньше 1/500 белого до тонмаппинга) решается одной выборкой.
-- **Как рисуются лампы.** Каждая лампа — куб-объём (`light.vert`, инстансы). Пиксели вне сферы отбрасываются до PCSS, так что фильтр считается только для освещённых пикселей в радиусе лампы, но для каждой лампы, которая их задевает.
-- **TAA.** Включён по умолчанию везде, и на Mac тоже (`settings.taaEnabled`). Резолв — `shader/antialiasing/taa_resolve.frag`: отсечение по разбросу 3×3 в YCoCg, Catmull-Rom.
-- **Мипов у страниц ламп нет**, грань лампы — от 4×4 до 1×1 страницы по 128 текселей.
+- **Samples.** Up to 20 `textureGather` samples over 4 Texel: first 4 sample search for dampers, and if all 16 Texels agree (all illuminated or all in the shadow), the answer is ready.  4 search and 12 filter samples.
+- **Price of one sample.** Each texel is compared to the receiver plane along its beam (`omniGatherFace`): division, `clamp` and displacement by 4 of the texel. The sample at the edge of the edge reads the neighboring edge: more reading `pageTblOmni` and recalculation `omniFace`.
+- **Pattern.** Rotated in pixels IGN and still from frame to frame. No frame number in `SceneDesc`: `tickCount32` - milliseconds. The number of the frame should be added, for example, in free `mipPad0` / `mipPad1`.
+- **Weak light** (`faint`, less than white 1/500 before tonmapping) solved by one sample.
+- **How lamps are drawn.** Each lamp is a cube volume (`light.vert`, instances). The pixels outside the sphere are thrown to PCSS, so the filter is only counted for the illuminated pixels within the radius of the lamp, but for each lamp that touches them.
+- **TAA.** It is on by default everywhere and on Mac too (`settings.taaEnabled`). Resolution - `shader/antialiasing/taa_resolve.frag`: cut-off by the spread of 3×3 in YCoCg, Catmull-Rom.
+- **No maps on the pages of lamps**, lamp face – from 4×4 to 1×1 pages on 128 texels.
 
-## Замер первым
+## Frozen first
 
-Прежде чем менять фильтр, разложить его цену на Mac, интерьер и ночная гавань, по интервалам энкодеров (`OPENGOTHIC_GPU_PASSES=1`), по два прогона на вариант вперемешку:
-- **три варианта:** нынешний PCSS; «жёсткая» тень (одна выборка `textureGather` в центре); `-vsm 0`. Цена фильтра — разница первого и второго;
-- **счётчики** (переключатель для замера через переменную окружения):
-  - доля пикселей ламп, которые выходят после 4 выборок;
-  - среднее число выборок на пиксель;
-  - среднее число ламп на освещённый пиксель;
-  - доля выборок с соседней гранью;
-- **упор:** выборки текстуры или арифметика плоскости. Проверка — вариант с той же выборкой без сравнения с плоскостью (сравнение с глубиной приёмника).
+Before changing the filter, spread its price on Mac, interior and night harbor, at intervals of encoders (`OPENGOTHIC_GPU_PASSES=1`), two runs per option mixed:
+- **three-way:** current PCSS; "hard" shadow (one sample of `textureGather` in the center); `-vsm 0`. The price of the filter is the difference between the first and second;
+- **counter** (measuring-switch vicariously):
+  - the proportion of lamp pixels that come out after 4 samples;
+  - average number of samples per pixel;
+  - average number of lamps per illuminated pixel;
+  - neighbouring-sided sample;
+- **focus:** texture sampling or plane arithmetic. Verification – an option with the same sample without comparison with the plane (comparison with the depth of the receiver).
 
-Без этих чисел не понятно, какой рычаг главный.
+Without these numbers, it is not clear what the main lever is.
 
-## Способ: рычаги по порядку
+## Method: levers in order
 
-1. **Число выборок по ширине полутени.** Полутень `filterR` уже известна в текселях. Если она не шире ≈1,5 текселя, хватит 1–4 выборок: билинейная выборка `textureGather` сама сглаживает край. Широкой — больше. Вида не меняет: у узкой полутени 12 выборок дают то же, что 4.
-2. **Узор по кадрам под TAA.** Только при включённом TAA:
-   - IGN со сдвигом на 5,588238 пикселя за кадр (номер кадра — новое поле сцены);
-   - меньше выборок: поиск 4–6, фильтр 4–8 — подобрать по клипам.
+1. **Number of samples by penumbra width.**  `filterR` is already known in Texels. If it is not wider than ≈1,5 texel, enough 1–4 samples: bilinear sample `textureGather` itself smooths the edge. Wide, bigger. The view does not change: in a narrow penumbra, 12 samples give the same as 4.
+2. **Pattern by personnel under TAA.** Only when it's on TAA:
+   - IGN with a shift to 5,588238 of the pixel per frame (frame number - a new field of the scene);
+   - fewer samples: 4–6 search, 4–8 filter - pick up by clips.
 
-   Без TAA — нынешний неподвижный узор и нынешнее число выборок.
-3. **Дешевле сама выборка**, если замер покажет упор в арифметику:
-   - поиску заслонок нужна только средняя глубина заслонок, а не точный билинейный вес;
-   - не читать таблицу соседней грани, когда ядро целиком на своей (`homeOnly`).
-4. **Ранний выход** — подобрать по счётчикам: например, сначала 2 выборки вместо 4, если это не даёт ошибок на краях.
+   Without TAA – current fixed pattern and current sample number.
+3. **Cheaper than the sample itself**, if the measurement shows an emphasis on arithmetic:
+   - searching for flaps requires only the average depth of the flaps, not the exact bilinear weight;
+   - do not read the table of the neighboring edge when the kernel is entirely on its (`homeOnly`).
+4. **Early exit** — pick up the counters: for example, first 2 sample instead of 4, if this does not give errors at the edges.
 
-Не в этом шаге: тень ламп в половинном разрешении (меняет устройство прохода освещения), мипы страниц, дрожание полутени вместе с пламенем.
+Not in this step: the shadow of the lamps in half resolution (changes the device of the lighting passage), page mips, penumbral tremor with the flame.
 
-## Приёмка
+## Acceptance
 
-- **Вид решает пользователь** — по клипам 1920×1080 «сейчас | дёшево» рядом. В клипах:
-  - герой идёт мимо свечи (`walk-candle`) и мимо жаровни (`walk-brazier`);
-  - поворот камеры в доме со свечой (`interior-pan`) и ночная гавань у жаровни (`harbour-brazier`);
-  - плюс неподвижные кадры `interior-1..4`.
+- **View is decided by the user** —  1920×1080 's "Now | is Cheap". In the clips:
+  - hero walks past the candle (`walk-candle`) and past the brazier (`walk-brazier`);
+  - turning the camera in the house with a candle (`interior-pan`) and the night harbor at the brazier (`harbour-brazier`);
+  - plus still footage `interior-1..4`.
 
-  Смотрим: края теней ровные в движении, без зерна и шлейфа; у заслонки край резкий, вдали мягкий, как сейчас.
-- **Числа — ограждения, не цель:**
-  - цена фильтра (разница с «жёсткой» тенью) в интерьере на Mac — не больше трети нынешней;
-  - гавань и рынок не дороже, чем сейчас;
-  - на неподвижной камере после схождения TAA кадр отличается от нынешнего не больше, чем на шум TAA, и разница соседних кадров в полутени не больше нынешней +10 %;
-  - на Ryzen время кадра в пределах шума (стенд упирается в процессор);
-  - без TAA (`-taa 0`) картинка и цена — как сейчас.
+  See: the edges of the shadows are even in motion, without grain and plume; the edge of the valve is sharp, in the distance soft, as now.
+- **Numbers are fences, not the goal:**
+  - the price of the filter (the difference with the "hard" shadow) in the interior on Mac is not more than a third of the current;
+  - the harbour and the market are no more expensive than they are now;
+  - on a still camera after the descent of TAA, the frame differs from the current one no more than the noise of TAA, and the difference in neighboring frames in the penumbra is no more than the current one +10 %;
+  -  Ryzen frame time within noise (test bench rests on the processor);
+  -  TAA (`-taa 0`) picture and price – as it is now.

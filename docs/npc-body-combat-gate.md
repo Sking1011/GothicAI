@@ -1,509 +1,509 @@
-# Этап 8: боевой gate GRU
+# Stage 8 GRU combat acceptance test
 
-Статус: **исторический журнал этапа 8 до 14 октября 2026 года.** Остановка на preflight снята: 15 октября боевой gate пройден (gate v16, [отчёт](../reports/npc-body/2026-10-15-gate-v16/README.md)), итог — в [плане, этап 8](npc-body-control-plan.md#этап-8-управление-в-headless-арене-и-разбор-ошибок). Рабочая модель боя теперь P30 (этап 9), а не веса отсюда.
+Status: **history journal of 8 to 14 October 2026 .** Stopping on preflight is removed 15 October combat gate passed (gate v16, [report](../reports/npc-body/2026-10-15-gate-v16/README.md)), the result is in the [stage 8](npc-body-control-plan.md#8-stage-management-in-the-headless-arena-and-error-analysis). The working model of the battle is now P30 (9 stage), not the weights from here.
 
-Статус на 14 октября: **STOPPED_AT_PREFLIGHT**. Единственная дополнительная SafePeer
-калибровка не прошла критерии физически подтверждённого покрытия; работа
-остановлена по ограничению пользователя. [Итог остановки](npc-body-stage8-stop-report.md).
-В child `stage8-defence-bc-v2` собраны
-72/72 настоящих завершённых блока, завершены все шесть BC кандидатов,
-зафиксированы веса GRU/MLP и пройден независимый числовой аудит.
-Gate-v3 known audit R2 — PASS: GRU выполнил два настоящих блока с HP300,
-control 1 и fallback 0. Последующий [gate-v4](../reports/npc-body/2026-10-14-combat/gate-v4/README.md)
-завершил known-серии, но не прошёл порог управления в одном сценарии
-дистанции: 2/3 принятых решений, один strict stale rejection, без fallback.
-Native14 и отдельная queue15 проба завершены. [Gate-v5](../reports/npc-body/2026-10-14-combat/gate-v5/README.md)
-собрал known 3/24/6, но не прошёл latency gate: второй, memory-only шаг GRU
-занял 18,962995 мс при пороге 5 мс. Оба настоящих блока сохранили HP300,
-control 1 и fallback 0. [Gate-v6 known audit](../reports/npc-body/2026-10-14-combat/gate-v6/README.md)
-прошёл с private CPU intra-op1: known 3/24/6 закрыта, issues пусты.
-Оба настоящих GRU блока сохранили HP300, control1 и fallback0.
+Status at 14 October: **STOPPED_AT_PREFLIGHT**. The only additional SafePeer
+calibration did not pass the criteria of physically confirmed coverage; job
+stopped by user restriction. [Outcome of the standstill](npc-body-stage8-stop-report.md).
+ child `stage8-defence-bc-v2` assembled
+72/72 complete blocks, complete all six BC candidates,
+ GRU/MLP weights recorded and an independent numerical audit passed.
+Gate-v3 known audit R2 — PASS: GRU I have completed two of these blocks with HP300,
+control 1 and fallback 0. Subsequent [gate-v4](../reports/npc-body/2026-10-14-combat/gate-v4/README.md)
+completed the known series, but failed to pass the control threshold in one scenario
+distance: 2/3 of the decisions made, one strict stale rejection, without fallback.
+Native14 and a separate queue15 sample completed. [Gate-v5](../reports/npc-body/2026-10-14-combat/gate-v5/README.md)
+ known 3/24/6 collected but failed latency gate: second, memory-only step GRU
+took 18,962995 ms at the threshold of 5 ms. Both of these blocks have been preserved HP300,
+control 1 and fallback 0. [Gate-v6 known audit](../reports/npc-body/2026-10-14-combat/gate-v6/README.md)
+it was completed with private CPU intra-op1: known 3/24/6 closed, issues empty.
+Both are real GRU block HP300, control1 and fallback0.
 [Load gate-v6](../reports/npc-body/2026-10-14-combat/gate-v6/load-failure.md)
-завершился FAIL: 10/12 cohorts, остановка MLP после задержки обработки и
-отдельное превышение защищённого Gemma p95. Fresh screening не запускался;
-[Gate-v7](../reports/npc-body/2026-10-14-combat/gate-v7/README.md) остановился
-до quality cases: shadow0, preexisting GC ownership. Новый Gate-v8 заморожен,
-preregistration PASS за 50,177 с; targeted runtime76/final70 PASS.
-После освобождения simulation lock [known audit gate-v8](../reports/npc-body/2026-10-14-combat/gate-v8/README.md)
-прошёл: 3/24/6 закрыты, issues пусты, оба GRU блока task_success/HP300.
+ FAIL: 10/12 cohorts, MLP stop after processing delay and
+partiality Gemma p95. Fresh screening never-start;
+[Gate-v7](../reports/npc-body/2026-10-14-combat/gate-v7/README.md) stop
+up to quality cases: shadow0, preexisting GC ownership. New Gate-v8 frozen,
+preregistration PASS  50,177 s; targeted runtime76/final70 PASS.
+After release simulation lock [known audit gate-v8](../reports/npc-body/2026-10-14-combat/gate-v8/README.md)
+ 3/24/6 closed, issues empty, both GRU blocks task_success/HP300.
 [Load gate-v8](../reports/npc-body/2026-10-14-combat/gate-v8/load-failure.md)
-закрыл 5/12 cohorts и завершился FAIL: следующий GRU1 получил strict masked
-отказ после изменения текущего focus во время strafe цели. Native20/20
-protected p95: TTS +10,02641%, decider +24,24811%, Gemma +51,08487% при
-бюджете10%; ASR −0,97253% прошёл. GRU5/20 не оценивается.
-[Motor16](../reports/npc-body/2026-10-14-combat/motor-v16/README.md) прошёл full
-native parity 17/29/43 без различий, realtime4, visibility8, compact10 и все
-37 Body API сценариев с пустыми issues. Отдельная
+ 5/12 cohorts closed and FAIL ended: GRU1 was the next strict masked
+failure to change the current focus during the strafe target. Native20/20
+protected p95: TTS +10,02641%, decider +24,24811%, Gemma +51,08487% with
+budget10%; ASR −0,97253% passed. GRU5/20 not valued.
+[Motor16](../reports/npc-body/2026-10-14-combat/motor-v16/README.md) passed full
+native parity 17/29/43 without distinction, realtime4, visibility8, compact10 and all
+37 Body API blank-sheet issues. Separate
 [Queue17](../reports/npc-body/2026-10-14-combat/motor-v17-queue/README.md)
-завершилась FAIL: три ответа `body_control_status` отправлены до уже
-просроченного следующего тика. Gate9 прошёл targeted runtime101/final78/
-combat-reader82 tests, но не запускал quality cases или model forwards.
-[Motor18](../reports/npc-body/2026-10-14-combat/motor-v18/README.md) и
+ FAIL ended: three `body_control_status` responses sent before now
+past-date next tick. Gate9 passed targeted runtime101/final78/
+combat-reader82 tests, but did not run quality cases or model forwards.
+[Motor18](../reports/npc-body/2026-10-14-combat/motor-v18/README.md) and
 [Queue19](../reports/npc-body/2026-10-14-combat/motor-v19-queue/README.md)
-прошли: full native parity 17/29/43 без различий, API37/realtime4/visibility8/
-compact10 и четыре неизменённые строгие проверки очереди.
+passed: full native parity 17/29/43 without distinction, API37/realtime4/visibility8/
+compact10 and four unchanged stringent queue checks.
 [Gate10 known collection](../reports/npc-body/2026-10-14-combat/gate-v10/README.md)
-завершилась FAIL до load/reaction/fresh: shadow3 и ordinary22 завершены,
-следующий GRU native_duel получил control 12/13 и age fallback с release.
-Причина длинных native-операций ещё не доказана.
-[Motor20](../reports/npc-body/2026-10-14-combat/motor-v20/README.md) и
+ FAIL ended to load/reaction/fresh: shadow3 and ordinary22 completed,
+next GRU native_duel gets a boost control 12/13 and age fallback with release.
+The cause of long native operations is not yet proven.
+[Motor20](../reports/npc-body/2026-10-14-combat/motor-v20/README.md) and
 [Queue21](../reports/npc-body/2026-10-14-combat/motor-v21-queue/README.md)
-на serial-native бинарнике a83efa… прошли native/queue proof. Gate11 заморожен:
-preregistration PASS за 26,768 с, targeted runtime101/final94 PASS. Независимый
-known audit закрыл 3/24/6: PASS за 39,393 с, issues пусты, фактический serial
-worker profile проверен. Последующий
+ serial-native Binary a83efa native/queue proof. Gate11 frozen:
+preregistration PASS  26,768 s, targeted runtime101/final94 PASS. Independent
+known audit closed 3/24/6: PASS over 39,393 s, issues empty, actual serial
+worker profile checked. Subsequent
 [load Gate11](../reports/npc-body/2026-10-14-combat/gate-v11/README.md)
-закрыт с FAIL: после native4/GRU4 partial MLP0 завершился с
+closed FAIL: after native4/GRU4 partial MLP0 finished
 `unexpected_control_loss:released`. [Causal report](../reports/npc-body/2026-10-14-combat/gate-v11/load-failure.md)
-подтвердил GRU handoff после completed RightStrafe/Idle без runtime fallback
-и native protected Decider/Gemma +10,59663%/+31,21631% при бюджете10%.
-Последняя SafePeer калибровка закрыла шесть эпизодов без infrastructure failure
-и с сохранением HP, но дала approved action2/5/11 = 0/2/0 при требовании
-2/2/2. Child279 не создан, новые веса не обучены; дополнительный боевой gate
-этой попытки не запускался. Fresh не запускался. Выбранные веса207,
-normalizer и боевые thresholds прежние. Защищённые сервисы рассматриваются
-отдельным отчётом с прежним бюджетом10%; их FAIL сохранён.
-Общего боевого gate PASS нет, fresh screening не запускался.
+ GRU handoff confirmed after completed RightStrafe/Idle  runtime fallback
+ native protected Decider/Gemma +10,59663%/+31,21631% on budget10%.
+Last SafePeer calibration closed six episodes without infrastructure failure
+and with HP retention, but gave approved action2/5/11 = 0/2/0 at demand
+2/2/2. Child279 no new weights are created, no new weights are trained; combat-addition gate
+this attempt was not launched. Fresh never-start. Weights selected207,
+normalizer and the thresholds combat former. Secure services are being considered
+separate report with the previous budget10%; their FAIL saved.
+There is no gate PASS, and no fresh screening has been launched.
 
-Проверенный backend `stage8-motor-v7`:
+Verified backend `stage8-motor-v7`:
 `44eff82c4980fe1e54e1b69f5ed2ecc4d6d94c726bc94f23d45fde868620f84c`.
-Native parity на 17/29/43 совпала; настоящий realtime probe прошёл четыре
-раздельных NPC/RNG stream, удержание мира до старта, свободные тики и immutable
-terminal. Native resolver: 11 наборов / 2498 утверждений. Профильный Python-набор:
-215 проверок прошли в `stage8-combat-v6`.
+Native parity on 17/29/43 matched; the real realtime probe has passed four
+ NPC/RNG stream, keeping the world to start, free tics and immutable
+terminal. Native resolver: 11 sets/ 2498 assertions. Profile Python-set:
+215 check-in `stage8-combat-v6`.
 
 Backend `stage8-motor-v10`,
 `04d45057b9e3393bb3e641c580008aec19283bff7c377eb8d6a0363f23d5c5d4`,
-прошёл все 37 [проверок Body API](../reports/npc-body/2026-10-14-combat/current-api-v1/body-api.md)
-и сохранённую native parity; focused resolver — 2534 утверждения.
-Это подтверждает механику и контракт, а не качество GRU.
+passed 37 [check-up Body API](../reports/npc-body/2026-10-14-combat/current-api-v1/body-api.md)
+preserved native parity; focused resolver — 2534 confirmation.
+It confirms the mechanics and the contract, not the quality GRU.
 
 Motor-v12 (`d44ef8a769c49226ea4ee08a024b43dd64bcddaa942183edfb9343eb03b3caaa`)
-прошёл 129 Python checks, полную native parity на 17/29/43, realtime с
-четырьмя NPC и все 37 Body API сценариев. Физический replay (4,2 МБ, в репозитории не хранится: dev-ubuntu `~/gothic-ai/body/data/stage8-motor-v12/visibility-boundary-probe/probe.json`)
-сохранил точный prefix из 64 scripted команд до 7567 мс, настоящий урон 70,
-`T_STUMBLEB` 360 мс и четырёх владельцев без преждевременного release.
-Последующий Motor-v13 завершён на бинарнике
+passed 129 Python checks, complete native parity on 17/29/43, realtime with
+four-four NPC all 37 Body API scenario. Physical replay (4,2 MB, not stored in repository: dev-ubuntu `~/gothic-ai/body/data/stage8-motor-v12/visibility-boundary-probe/probe.json`)
+preserved prefix from 64 scripted commands to 7567 ms, real damage 70,
+`T_STUMBLEB` 360 and four owners without premature release.
+Next Motor-v13 completed in binary
 `cd8abf1364b736a2d961f3969316e73b99a04b39881f644bbc711550506a2a8c`:
-full native parity 17/29/43, API37, realtime4, visibility boundary8 и compact10
-прошли; focused tests — 10+49. [Motor-v13 proof](../reports/npc-body/2026-10-14-combat/motor-v13/README.md)
-связывает результаты с исходными отчётами. Модельное качество эти пробы
-не оценивают.
+full native parity 17/29/43, API37, realtime4, visibility boundary8 and compact10
+passed; focused tests — 10+49. [Motor-v13 proof](../reports/npc-body/2026-10-14-combat/motor-v13/README.md)
+links the results to the original reports. Model quality of these tests
+fail to appreciate.
 
-Предыдущий [Motor-v14 proof](../reports/npc-body/2026-10-14-combat/motor-v14/README.md),
+Previous [Motor-v14 proof](../reports/npc-body/2026-10-14-combat/motor-v14/README.md),
 runner `ac2dfe85bc7dd255f08e3eff5502594f854241ee04985f698569f527d2652263`,
-прошёл full native parity 17/29/43, API37, realtime4, visibility8 и compact10.
-Его первая проба очереди сохранила FAIL: реальных priority admissions — 0.
-[Queue15 на том же бинарнике](../reports/npc-body/2026-10-14-combat/motor-v15-queue/README.md)
-подтвердила 13 приоритетных heartbeat, один post-tick запрос чтения и две
-команды wait11 с accepted/started без отказов; шесть reader tests прошли.
-Heartbeat admissions не являются 13 приоритетными боевыми действиями.
+passed full native parity 17/29/43, API37, realtime4, visibility8 and compact10.
+His first queue try saved FAIL: real priority admissions — 0.
+[Queue15 same-binary](../reports/npc-body/2026-10-14-combat/motor-v15-queue/README.md)
+ 13 confirmed priority heartbeat, one post-tick read request and two
+ wait11 teams with accepted/started without failure; six-six reader tests passed.
+Heartbeat admissions  13 is not a priority combat.
 
-Рабочий контур — `codex/npc-body-api`, симуляции и модели — только `dev-ubuntu`.
-Исходные данные, веса и результаты этапа 7 остаются неизменными в
-`~/gothic-ai/body/data/stage7-bc-v9/`. Новые эксперименты получают отдельные
-каталоги, снимки кода, binary/source hashes и журнал исходных событий.
+Working circuit – `codex/npc-body-api`, simulations and models – only `dev-ubuntu`.
+The initial data, weights and results of the 7 stage remain unchanged in the
+`~/gothic-ai/body/data/stage7-bc-v9/`. New experiments are being conducted separately
+directories, codeshots, binary/source hashes and source event log.
 
-## Причина потери видимости
+## Reason for loss of visibility
 
-Диагностические прогоны `stage8-visibility-v1/v2` сравнивают обе стороны дуэли
-на seed 29 с прежними весами GRU/MLP. Дополнительные диагностические события
-показывают действительный `canSeeNpc`, направление BIP01, yaw тела и оба луча
-видимости. Эти поля служат аудиту и не входят в 184 числовых признака модели.
+ `stage8-visibility-v1/v2` Diagnostic Runs Compare Both Sides of Duel
+ seed 29 with previous weights GRU/MLP. Additional diagnostic events
+show the actual `canSeeNpc`, direction of BIP01, yaw of the body and both beams
+appearance. These fields are audited and are not included in the 184 numerical features of the model.
 
-При отказе GRU геометрические лучи свободны, расстояние допустимо, но BIP01
-выходит из конуса зрения. Native AI во время `faiWaitTime` продолжает вызывать
-поворот к цели и `FaiMove`. Исполнитель принятого neural-примитива после
-`consumed` вызывал только `WaitMove`, поэтому yaw тела оставался прежним во
-время бокового движения. Исправление использует существующий wait-участок
-`Npc::implAttack(..., MV_NULL)` при том же условии native FAI/script wait либо
-HIT. В этом участке нет выбора следующего примитива или расходования RNG.
+In case of GRU failure, the geometric rays are free, the distance is permissible, but BIP01
+squirts out of sight. Native AI during `faiWaitTime`, it continues to cause
+turnaround `FaiMove`. The neural Primitive is adopted after
+`consumed`  `WaitMove` was only present, so the body's yaw remained the same
+lateral. The correction uses the existing wait portion
+`Npc::implAttack(..., MV_NULL)` under the same condition native FAI/script wait, or
+HIT. There is no choice in this area for the next primitive or spending RNG.
 
-Проверка исправления включает повтор того же probe с прежними весами,
-сопоставление yaw/видимости до возврата native и полную сохранённую native
-parity. Настоящий retarget к герою после `native_restored` сохраняется в raw
-журнале и учитывается отдельно; он не становится успехом neural policy.
+Checking the fix involves repeating the same probe with the same weights,
+ yaw/visibility mapping before native return and full saved native
+parity. The true retarget to the hero after `native_restored` is retained in the raw
+journal and accounted separately; it's not a success neural policy.
 
-## Данные и выбор модели
+## Data and model selection
 
-Конфигурации: [gate](../evals/npc-body/body-stage8-v1.json) и
-[демонстрации](../evals/npc-body/body-combat-demonstrations-v1.json).
-Новые train seed — 181, 191, 193, 197, 199, 211. Для выбора весов используются
-только полные последовательности новых eval seed 223/227; старые 29/113
-остаются диагностической регрессией. Test 229/233 и OOD 239/241 не выбирают
-веса. Normalizer вычисляется только по train.
+Configurations: [gate](../evals/npc-body/body-stage8-v1.json) and
+[demonstration](../evals/npc-body/body-combat-demonstrations-v1.json).
+New train seed — 181, 191, 193, 197, 199, 211. Weight selection is used
+only complete sequences of new eval seed 223/227; old-fashioned 29/113
+they remain diagnostic regression. Test 229/233  OOD 239/241 is not selected
+weight. Normalizer calculated only by train.
 
-Наблюдающий scripted teacher не вызывает второй раз stateful `FightAlgo`.
-Полные боевые демонстрации выполняются против native противника. Отдельные
-train микроэпизоды у стены имеют явно удерживаемого scripted противника:
-направление манёвра выбирается по наблюдаемой геометрии, а класс ожидания —
-по наблюдаемому расстоянию. Такие эпизоды не доказывают качество дуэлей.
-В датасет попадают только команды с причинной связью снимок → решение →
-приём → фактическое исполнение и пройденным физическим proof.
+ scripted teacher does not cause a second time stateful `FightAlgo`.
+Full combat demonstrations are being carried out against the enemy's native. Individual
+train micro-episodes near the wall have clearly held scripted of the opponent:
+the direction of the maneuver is selected according to the observed geometry, and the waiting class is selected —
+distance-wise. Such episodes do not prove the quality of duels.
+Only commands with a causal connection are included in the dataset →
+acceptance of actual performance and passed physical proof.
 
-Калибровка 16 состояний дала 15 безопасных arc и 16 корректных ожиданий.
-В первом production использованы восемь комбинаций yaw/дистанции, по четыре
-для каждого направления. После исправления normal placement старые Right
-варианты не проходят наблюдаемый безопасный путь: teacher не выдаёт команды.
-Все 84 эпизода `stage8-combat-v5` сохранены, корпус не допущен: новые метки
-3/4/10/11 = 24/0/15/13 при минимуме 20. Отдельная калибровка
-правых манёвров выполнена на исправленной геометрии. Калибровка v2 (28 эпизодов)
-подтвердила: обмен physical side не зеркалит стену, поскольку поиск выбирает
-знак tangent. Новый reset-only `wall_tangent_sign: +1 | -1` разрешён только
-для `near_wall` вместе с `wall_clearance_cm`; он фильтрует кандидатов до
-начала эпизода без fallback на другой знак. Координаты пары независимо
-подтверждают requested/actual sign. Поведение без параметра сохраняется.
+Calibration of 16 states gave 15 safe arc and 16 correct expectations.
+The first production uses eight yaw/distance combinations, four of them
+for each direction. After normal placement was corrected, the old Right
+options do not pass the observed safe path: teacher does not issue commands.
+ 84 `stage8-combat-v5` episodes saved, case not allowed: new tags
+3/4/10/11 = 24/0/15/13 minimally 20. Separate calibration
+right-hand manoeuvres performed on corrected geometry. Calibration of v2 (28 episodes)
+ physical side does not mirror the wall, as search selects
+sign tangent. New reset-only `wall_tangent_sign: +1 | -1` is only allowed
+for `near_wall` together with `wall_clearance_cm`; he filters candidates to
+starting an episode without fallback on another sign. Couple coordinates independently
+confirm requested/actual sign. Behavior without parameter is maintained.
 
-Совместная калибровка v5 подтвердила все восемь манёвров и восемь ожиданий.
-Левые варианты: side0, sign+1, yaw20/35 × distance350/450; правые: side0,
-sign−1, yaw−35/−38 × distance350/450. Preflight v6 на 48 микроэпизодах
-дал после periodic alignment по 24 пригодные новые метки для каждой из
-команд 3/4/10/11. Максимальный подтверждённый pose-cone gap — 66 игровых мс;
-потерь при approval и periodic projection нет. Привязки исходных данных и
-физическое разнообразие сохранены в [отчёте preflight](../reports/npc-body/2026-10-14-combat/preflight-v6/README.md).
+ v5 's joint calibration confirmed all eight maneuvers and eight expectations.
+Left-wing options: side0, sign+1, yaw20/35 × distance350/450; right-handed: side0,
+sign−1, yaw−35/−38 × distance350/450. Preflight v6 on 48 microepisodes
+gave periodic alignment by 24 suitable new labels for each of the
+team 3/4/10/11. Maximum confirmed pose-cone gap — 66 in-game MS;
+no losses in approval and periodic projection. Linkages of the input data and
+physical diversity is preserved in [report preflight](../reports/npc-body/2026-10-14-combat/preflight-v6/README.md).
 
-Микроэпизоды дополнительно используют реальные
-расстояния до стены 120/130/140/150/160/170 см. Полные 36 боевых демонстраций
-сохраняют стандартную геометрию. Все 84 эпизода corpus v6 записаны и проверены:
-36 полных боёв и 48 микроэпизодов. Calibration
-и geometry preflight сохраняются отдельно и автоматически в обучение не
-попадают. Порог новых подтверждённых train labels — минимум 20 для каждой
-из команд 3/4/10/11 после periodic alignment.
+Micro-episodes are also used in real-world applications
+distance from the wall 120/130/140/150/160/170 cm. Full 36 combat demonstrations
+maintain standard geometry. All right 84 episode corpus v6 recorded and verified:
+36 full-fight and 48 micro-episodes. Calibration
+ geometry preflight is stored separately and automatically in the training
+fall in. The threshold for new train labels confirmed is a minimum 20 for each
+from the 3/4/10/11 teams after periodic alignment.
 
-Проверка точного clearance обнаружила ошибку размещения: tangent вычислялся
-от поискового луча, а не от нормали стены. В успешном legacy-сценарии
-Right(−35°, 450 см), side1 первичный NPC имел wall ray 150.831 см при
-default offset 120 см. Поэтому отказ explicit 120±20 см сам по себе не
-доказывает небезопасность манёвра. Новый optional параметр использует
-геометрию по настоящей нормали; стандартная ветка сохраняется. Независимо
-проверяются normal projection и настоящий ray distance (оба 60–180 см,
-ошибка запроса ≤20 см), нормали, tangent и исходные collision/LOS guards. Неуспешные
-прогоны и raw журналы сохранены. Границы физических проверок и допустимый
-transient pose-cone gap ≤100 игровых мс не ослаблены.
+ clearance check revealed placement error: tangent calculated
+from the search beam, not from the normal wall. In a successful legacy scenario
+Right(−35°, 450) side1 primary NPC had wall ray 150.831 cm at
+default offset 120 cm. Therefore, the failure of explicit 120±20 cm does not in itself
+proves unsafe maneuvering. The new optional parameter uses the
+geometry; standard-line. Independently
+ normal projection and true ray distance (both 60–180 cm,
+20 query)error, normals, tangent and source collision/LOS guards. Unsuccessful
+run-off raw journals preserved. Boundaries of physical inspections and permissible
+transient pose-cone gap ≤100 play-ms not weakened.
 
-В предыдущем v6 GRU-256 и MLP обучены BC с тремя training seed, chunk 64 и burn-in 32.
-Оценка для выбора checkpoint проходит непрерывно по целому эпизоду, включая
-locked наблюдения; искусственный сброс памяти на границе chunk запрещён.
+Previous v6 GRU-256 and MLP trained BC three-way training seed, chunk 64 and burn-in 32.
+The assessment for checkpoint selection is continuous over an entire episode, including
+locked observation; artificial resetting of memory at the chunk border is prohibited.
 
-Selection dataset v6 содержит 112 train, 8 новых eval, 7 сохранённых test и
-8 OOD эпизодов; нормализация использует только train. После причинного
-выравнивания train содержит 1068 меток, fresh eval — 157. Выбран GRU seed 29,
+Selection dataset v6 contains 112 train, 8 of the new eval, 7 stored by test and
+8 OOD episode; normalization is only used train. After the causal
+ train alignment contains 1068 tags, fresh eval — 157. Selected GRU seed 29,
 epoch 26; checkpoint `44727b7c99211c6a5e79b4f9aead852c33e277f6cee5dc4bbed95bd86af15c7c`.
-Fresh eval поддерживает четыре из 11 классов и не проверяет защиту.
-Состав данных и выбор всех шести кандидатов сверены в
-[аудите](../reports/npc-body/2026-10-14-combat/dataset-v6/audit.md) и
-[отчёте кандидатов](../reports/npc-body/2026-10-14-combat/dataset-v6/candidates.md).
+Fresh eval supports four of the 11 classes and does not check for protection.
+The data and selection of all six candidates are checked in
+[audit](../reports/npc-body/2026-10-14-combat/dataset-v6/audit.md) and
+[candidate-report](../reports/npc-body/2026-10-14-combat/dataset-v6/candidates.md).
 
-## Текущий результат и защитная реакция
+## Current outcome and protective response
 
-Выбранный GRU v6 выиграл обе realtime дуэли seed 223: HP primary 230,
-HP opponent 0. В исходных нейтральных block-сценариях результат GRU — 0/2:
-он убил атакующего, но `blocked_hits=0`. Native прошёл обе проверки.
-Победа в дуэли не засчитывается как блок; исходные отказы v6 сохранены.
+ GRU v6 wins both realtime duels seed 223: HP primary 230,
+HP opponent 0. In the initial neutral block scenarios, the result is GRU — 0/2:
+he killed the attacker, but `blocked_hits=0`. Native passed both tests.
+A duel win is not counted as a block; initial v6 failures retained.
 
-Первое наблюдение attack и block побайтно совпадает по всем 184 исходным и
-нормализованным признакам для обеих сторон и обеих моделей. Противник ещё
-не показывает замах, goal — `native_combat`. Успешные защитные примеры
-старого curriculum, напротив, начинаются при настоящем видимом замахе.
-Боевой corpus v6 не добавил подтверждённых train block/jump labels: завершённая
-анимация без предотвращённого удара экспертной меткой не становится.
-[Диагностика входов и тайминга](../reports/npc-body/2026-10-14-combat/defense-diagnosis-v6/README.md)
-связывает эти выводы с исходными журналами.
+The first observation of attack and block coincides in detail across all 184 source and
+normalized features for both parties and both models. The enemy is still
+flicker, goal — `native_combat`. Successful protective examples
+older curriculum, on the other hand, begins with a real visible swing.
+ corpus v6 combat does not add confirmed train block/jump labels: completed
+animation without a preventable impact does not become an expert mark.
+[Diagnostics of inputs and timing](../reports/npc-body/2026-10-14-combat/defense-diagnosis-v6/README.md)
+links these findings to the source journals.
 
-Отдельный диагностический `block_reaction` объявлен для шести известных
-случаев seed 223: Native/GRU/MLP × две стороны. Все получают одинаковую
-физическую подготовку атакующего; primary удерживается без команд и native
-chooser до свежего видимого замаха в range. На явной границе активации
-создаётся начальное состояние модели: hidden сброшен, первый фактический
-periodic снимок имеет sequence dt 0; подготовка не обновляет hidden.
-Критерий сохраняется: настоящий `blocked_hit`, HP300 и отсутствие damage.
+Separate diagnostic `block_reaction` announced for six known
+ seed 223: Native/GRU/MLP x two sides. Everyone gets the same
+physical training; primary held uncommanded and native
+chooser before a fresh, visible swing in range. On the clear boundary of activation
+the initial state of the model is created: hidden is reset, the first actual state is created
+periodic snapshot sequence dt 0; preparation does not update hidden.
+Criterion retained: true `blocked_hit`, HP300 and absence damage.
 
-Reaction-v3 завершён и независимо проверен. GRU первым выбрал отскок (5)
-на обеих сторонах: физическая реакция 33 игровых мс при настоящем входящем
-ударе через 166 мс после наблюдения. Native `jumped_back=true`, HP300,
-урон и runtime fallback — ноль, healthy fraction — 1,0. Строгий блок GRU —
-0/2; Native и MLP также не блокировали, получили по 70 урона и закончили
-с HP230. Все шесть случаев завершились `time_limit`. Это lockstep-диагностика
-известных случаев, без зачёта realtime/fresh-screening gate.
-[Результат reaction-v3](../reports/npc-body/2026-10-14-combat/reaction-v3/README.md)
-содержит ссылку на независимый JSON-аудит. Веса в этом прогоне не менялись.
+Reaction-v3 completed and independently verified. GRU first-chosen rebound (5)
+on both sides: physical response of 33 game MS at present incoming
+impact through 166 ms after observation. Native `jumped_back=true`, HP300,
+damage and runtime fallback - zero, healthy fraction — 1,0. Strict block GRU —
+0/2; Native  MLP was also not blocked, received 70 damage and finished
+with HP230. All six cases have been completed `time_limit`. This is a lockstep diagnostic
+known cases, without credit realtime/fresh-screening gate.
+[Result reaction-v3](../reports/npc-body/2026-10-14-combat/reaction-v3/README.md)
+this includes a link to an independent JSON audit. The weights in this run haven't changed.
 
-Новый [reactive-block curriculum](../evals/npc-body/body-defence-demonstrations-v1.json)
-проверен: все 72/72 эпизода дали настоящий завершённый блок (9),
-36 train и по 12 eval/test/OOD. Primary выполняет одну команду блока по настоящему
-видимому замаху; метка требует принятого, начатого и завершённого блока с
-физически предотвращённым ударом, HP300 и отсутствием урона. Opt-in
-`reaction_hold` для `reset_stress` даёт блоку завершиться после удара и
-сохраняет исходный block benchmark. Подготовка остаётся в raw; обучающая
-последовательность начинается с подтверждённого prepared anchor, dt0.
+New [reactive-block curriculum](../evals/npc-body/body-defence-demonstrations-v1.json)
+verified: all 72/72 episodes yielded a true completed block (9),
+36 train plough 12 eval/test/OOD. Primary it is a single block command that is actually
+swing; the label requires a received, started and completed block of
+physically prevented impact, HP300 and no damage. Opt-in
+`reaction_hold`  `reset_stress` allows the block to terminate after the impact and
+retain block benchmark. Preparations remain in raw; teaching
+the sequence begins with the confirmed prepared anchor, dt0.
 
-Child `stage8-defence-bc-v2` содержит 207 эпизодов: 148 train, 20 eval,
-19 test и 20 OOD. Распределение известных групп унаследовано; нормализация
-пересчитана только по объединённому train. Train содержит 1104 метки,
-включая 36 новых блоков; eval — 169 меток и пять поддержанных классов из
-11. Эти данные не заменяют независимую проверку поведения.
+Child `stage8-defence-bc-v2` contains 207 episodes: 148 train, 20 eval,
+19 test and 20 OOD. Distribution of known groups inherited; normalization
+recalculated only by the combined train. Train contains 1104 tags,
+including 36 of new blocks; eval — 169 the five classes and the five classes supported
+11. This data is not a substitute for independent conduct testing.
 
-[Профиль child BC](../evals/npc-body/body-defence-bc-v1.json) фиксирует
-шесть CUDA jobs: GRU/MLP × seed 11/29/43, до 120 эпох, patience25,
-chunk64 и burn-in32; выбор использует только непрерывный eval. CPU
-verification и tiny overfit обеих моделей прошли; overfit accuracy — 1,0.
-Все шесть jobs завершены, GPU unit — 23 мин 7,662 с; CPU evaluate — 1 мин 15 с.
-PyTorch allocator ограничен 1024 MiB. GPU monitor сохранил 681 sample,
-измерил peak наших процессов 472 MiB и минимум свободной VRAM 4646 MiB.
-Все четыре защищённых сервиса остались active/running с прежними PID;
-модели на Mac не запускались.
+[Profile child BC](../evals/npc-body/body-defence-bc-v1.json) fixate
+six-six CUDA jobs: GRU/MLP × seed 11/29/43, before 120 eras, patience25,
+chunk64 and burn-in32; the choice only uses continuous eval. CPU
+verification  tiny overfit of both models; overfit accuracy — 1,0.
+All six jobs completed GPU unit — 23 min 7,662 s; CPU evaluate — 1 min 15.
+PyTorch allocator limited 1024 MiB. GPU monitor preserved 681 sample,
+ peak measured our 472 MiB processes and the minimum free flow VRAM 4646 MiB.
+All four protected services remained active/running with the same PID;
+no Mac models were launched.
 
-Выбран GRU seed 11 / epoch 25,
+Selected GRU seed 11 / epoch 25,
 `e9a605b4ae15e30ad7e2dd632c10c882c56f98b19f40cace3d8b2343a693b3eb`;
 MLP seed 11 / epoch 14,
 `d17752fd0fc765f2ab841eec107f0a8ccbf77fd5db83ceabbee866e33a1073c9`.
-Веса зафиксированы 14 октября 2026, 11:15:23.540769 UTC. GRU предсказал
+Weights recorded by 14 October 2026, 11:15:23.540769 UTC. GRU predicted
 164/169 eval labels, macro F1/11 — 0,445295, NLL — 0,141480;
 test — 74/92 (0,804348), OOD — 117/156 (0,75). Block recall:
-eval 12/12, test 17/18, OOD 15/18; false positives — ноль.
-Warm CPU model step p95: GRU 0,132028 мс, MLP 0,117020 мс.
+eval 12/12, test 17/18, OOD 15/18; false positives — zero.
+Warm CPU model step p95: GRU 0,132028 ms, MLP 0,117020 ms.
 
-[Независимый аудит child v2](../reports/npc-body/2026-10-14-combat/defence-v2/README.md)
-прошёл 3867 файловых привязок. Эти метрики описывают сохранённые labels и
-model step; собственное боевое исполнение проверяется отдельно. Gate использует
-[заранее объявленный protocol v2](../evals/npc-body/body-stage8-evaluation-v2.json):
-20 fresh seeds, четыре задачи, три провайдера — 240 эпизодов.
-Веса GRU `e9a605…b3eb`, MLP `d17752…73c9`, normalizer `c6ee3a…38fe`
-не менялись. Результаты поведения не возвращаются в выбор checkpoint.
+[Independent audit child v2](../reports/npc-body/2026-10-14-combat/defence-v2/README.md)
+passed 3867 file bindings. These metrics describe the stored labels and
+model step; own combat performance is checked separately. Gate use
+[pre-announced protocol v2](../evals/npc-body/body-stage8-evaluation-v2.json):
+20 fresh seeds, four Tasks, Three ISPs – 240 Episodes.
+Libra GRU `e9a605…b3eb`, MLP `d17752…73c9`, normalizer `c6ee3a…38fe`
+unchanged. The results of behavior do not return to the choice checkpoint.
 
-## Отказы gate и текущая проверка транспорта
+##  gate Failures and Current Transportation Inspection
 
-В gate-v1 reaction на side1 команда блока (9) была отклонена как stale;
-последовал fallback, HP230 и neural control 0. Проверка не пройдена.
-[Известные reaction случаи](../reports/npc-body/2026-10-14-combat/gate-v1/known-reaction-audit/report.json)
-и исходные отказы сохраняются.
+ gate-v1 reaction on side1 block command (9) was rejected as stale;
+followed by fallback, HP230 and neural control 0. Check failed.
+[Known reaction cases](../reports/npc-body/2026-10-14-combat/gate-v1/known-reaction-audit/report.json)
+and the initial failures persist.
 
-В нагрузке GRU 0/1 терял видимость на страфе; настоящий удар на 70 HP
-прерывал движение и вызывал `T_STUMBLEB` 360 мс. Другой прогон, GRU 2,
-терял управление после stale команды. Gate сервисов также не пройден:
-старая методика cadence дала деградацию выше 10%. Между baseline и нагрузкой
-были разные интервалы запросов. [Диагностика load-v1](../reports/npc-body/2026-10-14-combat/load-v1-diagnosis/README.md)
-фиксирует причинные времена и ограничения этих измерений.
+ GRU 0/1 loses visibility on the straf; punch-in 70 HP
+interrupted movement and caused `T_STUMBLEB` 360 ms. Another run, GRU 2,
+lost control after the team's stale. Gate services also not covered:
+the old cadence method has degraded higher 10%. Between baseline and load
+there were different intervals of requests. [Diagnostics load-v1](../reports/npc-body/2026-10-14-combat/load-v1-diagnosis/README.md)
+the time and limitations of these measurements.
 
-Gate-v2 собрал shadow и 24 обычных эпизода с прежними весами, затем
-подготовка reaction завершилась инфраструктурной ошибкой `rng_state`:
-компактный transport применялся к held-сцене и не передавал нужное поле
-purity proof. Reaction cases — 0; нагрузка и screening этого запуска не
-начинались. Новая проверка сохраняет полный статус при `reactionHeld`,
-включая armed фазу; Motor-v13 подтвердил это настоящим compact probe.
+Gate-v2 gather shadow and 24 regular episodes with previous weights, then
+ reaction was completed with an infrastructure error `rng_state`:
+compact transport was applied to the held scene and did not transmit the desired field
+purity proof. Reaction cases — 0; the load and screening of this launch are not
+begin. The new audit maintains full status under the `reactionHeld`,
+including the armed phase; Motor-v13 confirmed this compact probe.
 [Gate-v2 preparation failure](../reports/npc-body/2026-10-14-combat/gate-v2/README.md)
-сохраняет фазовые статусы и SHA исходных журналов.
+maintains phase statuses and SHA of source journals.
 
-Gate-v3 зарегистрирован до измерения и собрал 3 shadow, 24 ordinary и
-6 reaction случаев с прежними весами. Первый known-audit-v1 остановился на
-ложном предположении reader: он требовал `shadow=true` и для native comparator.
-У этого comparator raw control journal пуст и ownership не приобреталось.
-Отказ reader сохраняется; отдельно замороженный external reader исправляет
-только этот predicate для native и связывает изменение с исходным SHA и
-первым failed report. [Known audit R2](../reports/npc-body/2026-10-14-combat/gate-v3/README.md)
-прошёл: GRU выполнил настоящий блок (9) на обеих сторонах, HP300, урон 0,
-neural control 1 и fallback 0. Физический старт через 66 игровых мс после
-наблюдения при настоящем окне 166 мс. Collector→send — 5,691093/6,285137 мс,
-model p95 — 1,255344/1,459747 мс, observation→arbitration — 6,895532/7,511438 мс.
-Это подтверждённые known случаи, без общего stage8 quality credit.
+Gate-v3 recorded before measurement and collected 3 shadow, 24 ordinary, and
+6 reaction pre-weighted. The first known-audit-v1 stopped at
+the false assumption of reader is that it required `shadow=true` and native comparator.
+ comparator raw control journal is empty and ownership is not purchased.
+ reader failure persists; separately frozen external reader corrects
+only this predicate for native and associates the change with the original SHA and
+first failed report. [Known audit R2](../reports/npc-body/2026-10-14-combat/gate-v3/README.md)
+passed: GRU performed real block (9) on both sides, HP300, damage 0,
+neural control 1 and fallback 0. Physical start through 66 gaming MS after
+observations at the present 166 ms. Collector→send — 5,691093/6,285137 ms,
+model p95 — 1,255344/1,459747 ms, observation→arbitration — 6,895532/7,511438 ms.
+These are known confirmed cases, with no common stage8 quality credit.
 
-Доставка теперь использует paced heartbeat и ограниченный повтор stale
-решения по свежему снимку. Старые отказы сохраняются в журнале без зачёта
-как принятых действий. Compact transport включается явно; CPU backend 2
-поддерживает `discard_hidden`. Маски, физические окна и обученные веса
-сохраняются.
+Delivery now uses paced heartbeat and limited replay stale
+fresh-shot. Old refusals are saved in the journal without credit
+as taken action. Compact transport clearly; CPU backend 2
+supportive `discard_hidden`. Masks, physical windows and trained weights
+persist.
 
-Service baseline и нагрузка используют одинаковые четыре серии по пять
-измеряемых запросов, два warmup перед первой серией и nominal cadence 20 с
-с записью actual 20–25 с. Число measured samples остаётся 20, бюджет p95
-деградации — 10%. Это изменение методики предстоит проверить в новом gate.
-Выявленные до load compact/startup/dispatch hooks подключены в новом
-frozen драйвере, включая warmup восьми CPU runtimes до reset. Load ещё не
-проверен. Gate-v4 сохранил настоящий known failure управления 2/3 при
-физическом успехе дистанции. В старом журнале нет tick BEGIN/native READ:
-отправка до следующего observation EMIT не доказывает прибытие до начала
-тика. Строгая проверка queued command freshness и отказ сохранены.
+Service baseline and load use the same four series of five
+ warmup before the first series and nominal cadence 20 s
+with a actual 20–25 recording.  measured samples number remains 20, budget p95
+degradation — 10%. This change in methodology will be tested in the new gate.
+Identified before load compact/startup/dispatch hooks connected in the new
+frozen driver including warmup eight CPU runtimes to reset. Load yet
+checked. Gate-v4 the known failure was maintained at 2/3 control
+physical success of the distance. No, not in the old magazine tick BEGIN/native READ:
+sending before the next observation EMIT does not prove arrival before the start
+tick. Strict queued command freshness check and failure saved.
 
-Gate-v5 declaration — PASS, 17,487 с; привязаны Motor14, queue15, failed
-gate-v1/v2/v4 и closed known-v3. Исходные focused tests: 58 PASS и два
-отказа тестовых fixtures; отдельное исправление только fixtures прошло 2/2,
-producer не менялся. Known 3/24/6 завершена; аудит не прошёл только
-`block-reaction-223-0-gru` model-step budget. Первый управляющий шаг —
-1,243341 мс, backend 0,781786 мс, collector-send 6,157565 мс; второй
-locked memory-only шаг — 18,962995 мс, backend 18,459441 мс. Все четыре шага
-и warmup 0,949641/0,206949 мс сохранены в [отчёте gate-v5](../reports/npc-body/2026-10-14-combat/gate-v5/README.md).
-Пошаговых CPU/thread samples нет, OS stall не установлен. Всплеск не исключён
-из gate. Frozen gate-v6 использует opt-in CPU intra-op1 при default2;
-interop12 сохранён. Focused CPU profile tests — 48 PASS, final evaluation
-tests — 63 PASS. Known audit — PASS за 42,099 с, issues пусты. Профиль1/1
-подтверждён у всех 2205 real forward calls: 802 shadow, 1387 ordinary,
-16 reaction. Максимумы отдельных GRU case p95: model1,440461 мс,
-observation→arbitration9,690933 мс, collector→send5,542793 мс; минимальный
-healthy neural control1. Оба reaction блока начались через 66 игровых мс
-при окне166 и сохранили HP300 без damage/fallback. Веса, normalizer и пороги
-прежние; новый результат не доказывает причину старого spike.
+Gate-v5 declaration — PASS, 17,487 s; tied Motor14, queue15, failed
+gate-v1/v2/v4 and closed known-v3.  focused tests: 58 PASS and two
+test-failure fixtures; A separate fix only fixtures passed 2/2,
+producer unchanged. Known 3/24/6 completed; the audit just didn't pass
+`block-reaction-223-0-gru` model-step budget. First step in the management step —
+1,243341 ms, backend 0,781786 ms, collector-send 6,157565 ms; second
+locked memory-only step - 18,962995 ms, backend 18,459441 ms. All four steps
+ warmup 0,949641/0,206949 ms is stored in [report gate-v5](../reports/npc-body/2026-10-14-combat/gate-v5/README.md).
+No CPU/thread samples step-by-step, OS stall not installed. Splash not ruled out
+from gate. Frozen gate-v6  opt-in CPU intra-op1 is used for the default2;
+interop12 preserved. Focused CPU profile tests — 48 PASS, final evaluation
+tests — 63 PASS. Known audit — PASS  42,099 s, issues empty. Profile1/1
+confirmed 2205 real forward calls: 802 shadow, 1387 ordinary,
+16 reaction. Maximums of individual GRU case p95: model1,440461 ms,
+observation→arbitration9,690933 ms, collector→send5,542793 ms; minimum
+healthy neural control1. Both reaction blocks started via 66 gaming MS
+with the 166 window and saved HP300 without damage/fallback. Weight, normalizer and thresholds
+former; the new result does not prove the reason for the old spike.
 
-Load gate-v6 — FAIL: завершены native4/GRU4/MLP2 из 12 cohorts. В третьем
-MLP cohort первый receive→process gap — 169,008339 мс, максимум четырёх
-актёров — 171,622080 мс. Следующий stream вернул observation_too_old всем
-четырём, затем Python отправил body_release. Native остановился на elapsed
-367 мс с unexpected_control_loss:released, при HP3000/damage0 у каждого;
-70 visibility diagnostics оставались visible. GRU control в закрытых cohorts:
+Load gate-v6 — FAIL: completed native4/GRU4/MLP2 from 12 cohorts. Third
+MLP cohort first receive→process gap — 169,008339 ms., maximum four
+actors - 171,622080 ms.  stream returns observation_too_old to everyone
+four, then Python sent out body_release. Native stopped elapsed
+367 ms with unexpected_control_loss:released, with HP3000/damage0, each;
+70 visibility diagnostics remained visible. GRU control closed cohorts:
 0,995145631 / 1 / 1 / 0,987096774, fallback0.
 
-Отдельно Gemma p95 превысила бюджет 10%: baseline108,032685 мс,
-native147,864559 (+36,87%), GRU149,453219 (+38,34%) при полных 20/20 запросах
-и допустимой cadence. MLP service-серия неполная, 10/20, сравнение невалидно.
-[GC диагностики](../reports/npc-body/2026-10-14-combat/collector-gc/README.md)
-показывают отдельные длительные heap обходы, но не устанавливают причину
-старой паузы169 мс. Profile1: 29,95–42,73 мс до static freeze против
-0,000241–0,003376 мс после, GC включён. Profile2: natural generation2
-73,338749/57,597238/49,018579 мс; последний входит в pull54,128573 мс.
-Эти запуски не получают quality credit и не открывают fresh seeds.
+ Gemma p95 Exceeds 10%: baseline108,032685 ms,
+native147,864559 (+36,87%), GRU149,453219 (+38,34%) with full 20/20 requests
+permissible cadence. MLP service-incomplete series, 10/20, comparison unqualified.
+[GC diagnostics](../reports/npc-body/2026-10-14-combat/collector-gc/README.md)
+show individual long heap rounds, but do not establish cause
+old pause 169 ms. Profile1: 29,95–42,73 ms to static freeze vs
+0,000241–0,003376 ms after, GC on. Profile2: natural generation2
+73,338749/57,597238/49,018579 ms; the latter is included in pull54,128573 ms.
+These launches do not receive quality credit and do not open fresh seeds.
 
-Gate-v7 завершился startup infrastructure failure за 5,089 с: shadow0,
+Gate-v7  startup infrastructure failure completed with 5,089: shadow0,
 `static GC scope requires enabled dynamic GC and no preexisting freeze ownership`.
 [Ownership proof](../reports/npc-body/2026-10-14-combat/collector-gc/ownership-bootstrap.json)
-подтвердил private UV Python3.12.13 frozen375 до imports и после всех8 warm2,
-без GC mutator calls; isolated -I -S также375, system3.14.4 —0. Opt-in
-bootstrap ограничен точным private version/path/executable SHA021044…acec7;
-unknown nonzero ownership не снимается. Actual helper:375→0, freeze8891,
-close0, GC enabled/thresholds700/10/10 сохранены; pure tests28 PASS.
-Это operational proof, без модельного quality credit и без объяснения старых169 мс.
+ private UV Python3.12.13 frozen375 confirmed before imports and after all8 warm2,
+without GC mutator calls; isolated -I -S also375, system3.14.4 —0. Opt-in
+bootstrap narrowly private version/path/executable SHA021044…acec7;
+unknown nonzero ownership never-deleted. Actual helper:375→0, freeze8891,
+close0, GC enabled/thresholds700/10/10 preserved; pure tests28 PASS.
+This is a operational proof, without the quality credit model and without explaining the old 169 ms.
 
-На момент gate-v8 этап 8 был IN_PROGRESS. Gate-v8 bootstrap profile заморожен,
-preregistration PASS50,177 с, targeted runtime76/final70 PASS. Known3/24/6
-прошёл audit за 62,755 с, issues пусты. GRU max case model p95 — 2,209114 мс,
-observation→arbitration18,053185 мс, collector→send8,422820 мс; repaired
-population control минимум1. Старый neutral block diagnostic8/9 сохранён
-отдельно. Оба reaction блока HP300/damage0/block1/fallback0. CPU1 подтверждён
-у 2518 реальных forward; GC bootstrap375→0, static freeze183578/183641,
-close0 с GC enabled и thresholds700/10/10. Последующий load — FAIL: завершены
-native0–3 и GRU0; в partial GRU1 action8 был разрешён source mask, но правильно
-отклонён current mask после движения цели. Принятого/начавшегося удара нет,
-owner сохранился, collector остановился. Native защищённые TTS/decider/Gemma
-превысили10% p95, неполный GRU5/20 не оценён. Этот load использовал native ac2.
-[Motor16](../reports/npc-body/2026-10-14-combat/motor-v16/README.md) на следующем
-бинарнике a1695d…bc0c2 прошёл full native parity 17/29/43 с нулём различий,
-realtime4, visibility8, compact10 и API37; full-stage4 issues пусты.
+At the time of gate-v8, the 8 phase was IN_PROGRESS. Gate-v8 bootstrap profile frozen,
+preregistration PASS50,177 s, targeted runtime76/final70 PASS. Known3/24/6
+ audit passed 62,755 s, issues was empty. GRU max case model p95 — 2,209114 ms,
+observation→arbitration18,053185 ms, collector→send8,422820 ms; repaired
+population control minimum1. Old neutral block diagnostic8/9 saved
+separately. Both reaction blocks HP300/damage0/block1/fallback0. CPU1 confirmed
+ 2518 is real forward; GC bootstrap375→0, static freeze183578/183641,
+close0 s GC enabled and thresholds700/10/10. Next load — FAIL: Completed
+native0–3 and GRU0;  partial GRU1 action8 allowed source mask, but correct
+ current mask rejected after target movement. No strike received/beginning,
+owner it is still there, collector has stopped. Native protected TTS/decider/Gemma
+exceeded10% p95incomplete GRU5/20 unappreciated. This load used native ac2.
+[Motor16](../reports/npc-body/2026-10-14-combat/motor-v16/README.md) next
+ a1695d…bc0c2 has passed full native parity 17/29/43 with zero differences,
+realtime4, visibility8, compact10 and API37; full-stage4 issues empty.
 [Queue17](../reports/npc-body/2026-10-14-combat/motor-v17-queue/README.md)
-сохранила FAIL порядка native post-tick: запросы `body_control_status`
-8/81/153 получили ответы до следующего уже просроченного тика в запущенном,
-не приостановленном realtime. Для запроса8 Tick17 END был
-1112734195979706 нс; deadline следующего тика — 1112734176246554 нс,
-READ — 1112734196027605 нс, reply — 1112734196764587 нс со step17/game16327.
-Только затем Tick18 с тем же deadline начался в 1112734197511767 нс и
-завершился в 1112734214846055 нс со step18/game16361. Все значения — фактический
-Linux CLOCK_MONOTONIC; модель этот probe не запускала.
+ FAIL saved in order native post-tick: requests `body_control_status`
+8/81/153 I got answers before the next expired tick in the running,
+suspended realtime. For request8 Tick17 END was
+1112734195979706 snuff; deadline next tick - 1112734176246554 ns,
+READ — 1112734196027605  reply — 1112734196764587 ns step17/game16327.
+Only then Tick18 equally deadline beginning 1112734197511767 ns and
+finished in 1112734214846055 ns with step18/game16361. All meanings are factual
+Linux CLOCK_MONOTONIC; this model did not run probe.
 
-Gate9 targeted runtime101/final78/combat-reader82 tests прошли; quality
-cases и model forwards — 0. Узкая native правка проверена в
-[Motor18](../reports/npc-body/2026-10-14-combat/motor-v18/README.md) и отдельной
+Gate9 targeted runtime101/final78/combat-reader82 tests passed; quality
+cases and model forwards — 0.  native narrow edit checked in
+[Motor18](../reports/npc-body/2026-10-14-combat/motor-v18/README.md) separate
 [Queue19](../reports/npc-body/2026-10-14-combat/motor-v19-queue/README.md), runner
 `681a1704364e07836f839c3e4382b16ae43b28ae3bf75fb46f7884e2b10a1359`.
-Motor18 прошёл full native parity 17/29/43 с нулём различий, API37, realtime4,
-visibility8 и compact10. Queue19 прошла все четыре неизменённые строгие
-проверки: 18 реальных WRITE admissions были heartbeat, 10 цепочек fresh query,
-три wait11 приняты и фактически начаты, отказов 0; шесть reader tests прошли.
-Эти admissions не являются 18 боевыми командами. Failed Queue17 сохранена.
+Motor18  full native parity 17/29/43 with zero differences, API37, realtime4,
+visibility8 and compact10. Queue19 I have passed all four unaltered strict
+ 18 real WRITE admissions were heartbeat, 10 chains fresh query,
+three-way wait11 accepted and actually initiated, refusals 0; six-six reader tests passed.
+These are admissions are not 18 battle-team. Failed Queue17 preserved.
 [Gate10 known collection](../reports/npc-body/2026-10-14-combat/gate-v10/README.md)
-завершилась FAIL до load, reaction и fresh. Завершены shadow3 и ordinary22;
-partial `realtime-native_duel-223-1-gru` сохранил 146 model inputs:
-145 реальных forwards и один age fallback. Process wall p95 — 2,591128 мс,
-максимум — 9,772362 мс. Из 13 eligible opportunities приняты 12; один stale
-отказ дал control 0,9230769 ниже порога. Source observation335/game23527 имело
-receive→process 10,674 мс, receive→send 12,8856 мс и model step 0,87635 мс.
-Позднее получены observations337/339/341/343 до game23727; oldest337/game23561
-с age166 вызвал `observation_too_old`, hidden reset и release6046. Native
-восстановлен на game23761, затем arena завершена с
-`unexpected_control_loss:released`. Masked retry budget не исчерпан.
+completed with FAIL to load, reaction and fresh. Completed shadow3 and ordinary22;
+partial `realtime-native_duel-223-1-gru` preserved 146 model inputs:
+145 real forwards and one age fallback. Process wall p95 — 2,591128 ms,
+maximum - 9,772362 ms.  13 eligible opportunities adopted 12; single stale
+failure gave control 0,9230769 below the threshold. Source observation335/game23527 had
+receive→process 10,674 ms receive→send 12,8856 ms and model step 0,87635 ms.
+Later, observations337/339/341/343 was obtained before game23727; oldest337/game23561
+ age166 caused `observation_too_old`, hidden reset, and release6046. Native
+restored to game23761, then arena completed with
+`unexpected_control_loss:released`. Masked retry budget not exhausted.
 
-Native RPC6041 observations занял 187,74668 мс, RPC6042 action — 78,658525 мс,
-RPC6044 events — 81,912808 мс, RPC6045 observations — 19,113965 мс. Native
-steps231/232/233/234/236 длились 70,005/103,477/81,268/89,944/71,352 мс при
-обычных 9–10 мс. Snapshot packet p95 — 0,420 мс, максимум — 1,96 мс;
-соседний GC 0,349 мс не объясняет эти задержки. Причина не доказана.
-Отдельная native CPUv2 диагностика сохранила 606 response attestations и CPU −23,31%, но
-тики стали медленнее; результат относится только к этому diagnostic run и
-не доказывает причину Gate10 FAIL.
+Native RPC6041 observations  187,74668 ms, RPC6042 action — 78,658525 ms,
+RPC6044 events — 81,912808 ms, RPC6045 observations — 19,113965 ms. Native
+steps231/232/233/234/236 lasted 70,005/103,477/81,268/89,944/71,352 ms at
+regular 9–10 ms. Snapshot packet p95 — 0,420 ms, maximum - 1,96 ms;
+ GC 0,349 ms does not explain these delays. Reason not proven.
+Separate native CPUv2 diagnostics it retained 606 response attestations and CPU −23,31%, but
+tics slowed down; the result is only for this diagnostic run and
+doesn't prove cause Gate10 FAIL.
 
-[Motor20](../reports/npc-body/2026-10-14-combat/motor-v20/README.md) и
+[Motor20](../reports/npc-body/2026-10-14-combat/motor-v20/README.md) and
 [Queue21](../reports/npc-body/2026-10-14-combat/motor-v21-queue/README.md)
-завершены на serial-native runner `a83efa28236ff9917b7e7d60a4a508de6feedd31d8d9ff4bc69adeb20ab777b7`. Motor20 прошёл full native
-parity 17/29/43 без различий, API37, realtime4, visibility8 и compact10.
-Queue21 прошла четыре неизменённые строгие проверки и шесть reader tests.
-Все 20 ready admissions — `body_heartbeat`; fresh query chains — 7,
-четыре wait11 accepted и фактически started, rejected — 0.
-Прежние Queue19 counts 10/3 к этой пробе не относятся.
-Typed header `worker_execution` содержит `serial=true`, `mode=caller_serial`,
-`worker_pool_created=false`, `native_task_parallelism_cap=1`; manifest содержит
-`native_serial_workers=true`. Профиль совпал во всех 2107 реальных response
-packets Queue21. Это профиль native worker pool, а не утверждение одного
-thread во всём процессе; числа attestations не являются числом proof cases.
+finished serial-native runner `a83efa28236ff9917b7e7d60a4a508de6feedd31d8d9ff4bc69adeb20ab777b7`. Motor20 passed full native
+parity 17/29/43 without distinction, API37, realtime4, visibility8 and compact10.
+Queue21 four unaltered rigorous inspections and six reader tests.
+All right 20 ready admissions — `body_heartbeat`; fresh query chains — 7,
+four-four wait11 accepted factually started, rejected — 0.
+Previous Queue19 counts 10/3 is not included in this sample.
+Typed header `worker_execution` contain `serial=true`, `mode=caller_serial`,
+`worker_pool_created=false`, `native_task_parallelism_cap=1`; manifest contain
+`native_serial_workers=true`. Profile matched in all 2107 real-world response
+packets Queue21. This is a native worker pool profile, not a statement of one
+thread whole-out;  attestations numbers are not a number proof cases.
 
-Gate11 заморожен, preregistration PASS за 26,768 с, targeted runtime101/final94
-PASS. Независимый known audit закрыл 3/24/6: PASS за 39,393 с, issues пусты;
-reader508cf… проверил фактический serial worker profile. Load фактически
-начался в 17:47 UTC после завершения чужого physics-disabled regression
-linux-v8 и освобождения simulation lock, unit
-`gothic-body-bc-stage8-final-gate-v11-load`. Actual log фиксирует baseline до
-любого engine lease/tick: сначала 80 с baseline, затем 12 cohorts
-(native4/GRU4/MLP4) с одинаковыми protected20 before/during и прежним p95
-budget10%. [Закрытый load Gate11](../reports/npc-body/2026-10-14-combat/gate-v11/README.md)
-завершился FAIL, exit2: unit wall — 3:52,841, CPU — 1:38,928, memory — 5,6G.
-Native0–3 завершились с `time_limit`; GRU0/2/3 — `control_lost`, GRU1 —
-`time_limit`. Partial MLP0 после explicit release завершился infrastructure
+Gate11 frozen, preregistration PASS per 26,768 s, targeted runtime101/final94
+PASS.  known audit closed 3/24/6: PASS per 39,393 s, issues empty;
+reader508cf… checked out serial worker profile. Load factually
+the 17:47 UTC started after the completion of the physics-disabled regression
+linux-v8 release simulation lock, unit
+`gothic-body-bc-stage8-final-gate-v11-load`. Actual log fixes baseline to
+ engine lease/tick: first 80 s baseline 12 cohorts
+(native4/GRU4/MLP4) with the same protected20 before/during and the same p95
+budget10%. [Closed load Gate11](../reports/npc-body/2026-10-14-combat/gate-v11/README.md)
+finished FAIL, exit2: unit wall — 3:52,841, CPU — 1:38,928, memory — 5,6G.
+Native0–3 finished `time_limit`; GRU0/2/3 — `control_lost`, GRU1 —
+`time_limit`. Partial MLP0 after explicit release finished infrastructure
 `unexpected_control_loss:released`. [Causal audit](../reports/npc-body/2026-10-14-combat/gate-v11/load-failure.md)
-подтвердил GRU0/2/3 native target_visibility_lost после завершённого RightStrafe4,
-Idle и remaining_lock0: control19/24,32/35,75/78; healthy GRU1 —153/158.
-Runtime fallback0 не даёт credit после handoff. Partial MLP отказал action1
-target_invalid при сохранённой lease, control_allowed=false/all masks=false;
-receive→send4,848299 мс, native snapshot→send6,709377 мс, RTT19,703637 мс.
-Явный release7907 завершил арену infrastructure. Native20/20 ASR/TTS
+ GRU0/2/3 native target_visibility_lost confirmed after completion RightStrafe4,
+Idle and remaining_lock0: control19/24,32/35,75/78; healthy GRU1 —153/158.
+Runtime fallback0 does not give credit after handoff. Partial MLP refused action1
+target_invalid preserved lease, control_allowed=false/all masks=false;
+receive→send4,848299 ms, native snapshot→send6,709377 ms RTT19,703637 ms.
+Clear release7907 completes arena infrastructure. Native20/20 ASR/TTS
 −1,24908%/+8,36735% PASS, Decider/Gemma +10,59663%/+31,21631% FAIL.
-Все GRU service populations16/15/20/20 invalid из-за трёх сокращённых окон;
-actual before/after4PID совпали, реальный restart не заявляется.
-Частичный прогон не получает общего gate credit. Первая попытка дала только
-lock refusal без launcher-load/service baseline/output/requests; это
-исторический отказ запуска, без quality failure. Fresh не запускался. Веса, normalizer,
-physical masks и quality thresholds сохраняются. Fresh screening из 240
-эпизодов не запускался, общего боевого PASS нет; прежние load и Queue17 FAIL
-сохранены.
-В opt-in transport header поле
-`next_tick_wall_monotonic_ns` сохраняет фактический Linux CLOCK_MONOTONIC
-deadline следующего tick, включая уже прошедший deadline; оно присутствует
-только в active/unpaused realtime. Polling запрашивает slices не более5 мс,
-сохраняет actual overshoot и все periodic/event observations и latency counts.
-Поле служит транспортному ожиданию, схема184 model features прежняя.
-Работа остановлена на SafePeer preflight. Сбор72, child279, пересчёт normalizer,
-новое обучение и новый боевой gate не выполнялись. Private placement diagnostic
-отменён, повторной калибровки и следующих запусков не запланировано.
-Потеря native visibility не объявляется исправленной; perception/100 мс и
-боевые thresholds прежние. Motor20/Queue21 и known audit PASS сохранены в
-своём scope, прежние отказы остаются в raw и отчётах. Возобновление требует
-нового указания пользователя. [Финальный статус](npc-body-stage8-stop-report.md).
-Команды и reader snapshots описаны в [evals README](../evals/npc-body/README.md).
-Исходные block failures и reaction-v3 сохранены.
+All right GRU service populations16/15/20/20 invalid because of three shortened windows;
+actual before/after4PID matched, the real restart is not claimed.
+Partial run does not get a common run gate credit. The first attempt was only a
+lock refusal without launcher-load/service baseline/output/requests; it
+historical launch failure, no quality failure. Fresh never-start. Libra, normalizer,
+physical masks  quality thresholds is retained. Fresh screening from 240
+no episodes were launched, no overall PASS combat; former load and Queue17 FAIL
+preserved.
+ opt-in transport header field
+`next_tick_wall_monotonic_ns` retain Linux CLOCK_MONOTONIC
+deadline  tick, including the previous deadline; it's there
+only active/unpaused realtime. Polling  slices is not higher than 5 ms,
+retains actual overshoot and all periodic/event observations and latency counts.
+The field serves as a transport wait, the scheme184 model features former.
+Work stopped at SafePeer preflight. Gathering 72, child279, recalculation normalizer,
+new training and new gate combat were not performed. Private placement diagnostic
+cancelled, no recalibration or further launches scheduled.
+ native visibility loss not declared corrected; perception/100 ms and
+ thresholds combat former. Motor20/Queue21  known audit PASS is stored in the
+ scope, previous failures remain in raw and reports. Renewal requires
+username. [Final status](npc-body-stage8-stop-report.md).
+The commands and reader snapshots are described in [evals README](../evals/npc-body/README.md).
+ block failures and reaction-v3 are saved.
 
-## Допуск
+## Admission
 
-После фиксации checkpoint выполняются shadow, realtime, отдельная нагрузка
-четырёх настоящих NPC в одном мире и fresh screening из 20 новых paired seed
-на каждую из четырёх задач. Данные screening не изменяют выбранные веса.
-Порог первичного боевого допуска — task success GRU не ниже native более
-чем на 15 процентных пунктов, neural control ≥95%, без invariant violations,
-softlock и приписывания успеха native fallback.
+After fixing checkpoint, shadow, realtime, separate load are performed
+four-way NPC worldly fresh screening from 20 new paired seed
+for each of the four tasks.  screening data does not change the weights selected.
+The threshold of primary combat tolerance is task success GRU not lower than native more than
+ 15 percentage points, neural control ≥95%, without invariant violations,
+softlock and attribution native fallback.
 
-Измеряются model step p95 ≤5 мс, снимок в игре → arbitration p95 ≤100 мс и
-collector → отправка команды p95 ≤20 мс. Защитная реакция проверяется по
-фактическому началу блока/отскока в реальном боевом окне. Дополнительно
-проверяются duplicate/stale/gap/reset/end и четыре независимых recurrent
-состояния и terminal barrier.
+ model step p95 ≤5 ms is measured  arbitration p95 ≤100 ms and
+collector → sending the command p95 ≤20 ms. The protective reaction is checked by
+actual start of the block/rebound in the real battle window. Additionally
+ duplicate/stale/gap/reset/end and four independent tests recurrent
+condition terminal barrier.
 
-ASR/TTS/Strands/Gemma остаются в работе. Их p95 сравнивается по одному
-фиксированному workload до и во время healthy нагрузки этого же запуска;
-бюджет деградации — 10%. Продовые контейнеры, Docker и чужие среды не меняются.
+ASR/TTS/Strands/Gemma stay in. Their p95 is compared by one
+fixed workload before and during healthy load of the same run;
+degradation-budget — 10%. Containers, Docker and other environments do not change.
 
-Этот допуск относится к этапу 8. Для выпуска в обычный мир требуется отдельный
-release gate с интервальной оценкой на 100 paired seed, описанный в
-[плане](npc-body-control-plan.md).
+This tolerance applies to the stage 8. A separate entry into the ordinary world is required
+release gate with interval score on 100 paired seed, described in
+[plan](npc-body-control-plan.md).

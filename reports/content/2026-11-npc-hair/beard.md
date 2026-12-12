@@ -1,66 +1,66 @@
-# Борода, усы и щетина волосками
+# Beard, mustache and hair bristles
 
-2026-11-11. Пользователь принял вид [причёски прядями](groom.md) и показал на бороду: «странные артефакты». Здесь — откуда они и замена: борода, усы и щетина героя 3a волосками, тем же путём, что причёска. Рендер — Cycles, эталон вида; в игре борода пока прежняя.
+2026-11-11. The user took the form of [hair-strand](groom.md) and pointed to the beard: "strange artifacts". Here is where they come from: the beard, mustache and bristles of the 3a hero with hairs, the same way as the hairstyle. Render - Cycles, the standard of view; the beard is still in play.
 
-## Откуда артефакты
+## Where artifacts come from
 
-Борода была [оболочкой](../2026-11-hero-head/skin/beard_shell.py): копия треугольников кожи нижней части лица, поднятая на поверхность бороды модели генератора, с цветом модели и вырезом по альфе.
+The beard was [shell](../2026-11-hero-head/skin/beard_shell.py): a replica of the triangles of the skin of the lower face, raised to the surface of the beard of the generator model, with the model color and the alpha neckline.
 
-- **Тёмные рваные линии по щекам и вокруг рта** — край оболочки. Она стоит над кожей на 0,6–1,2 мм, край режется альфой по порогу, под краем — щель и тень.
-- **Серая «грязь» на щеках и челюсти** — щетина модели, нарисованная цветом: она лежала и в карте кожи, и на оболочке над ней.
-- **Плоское размытое пятно вместо бороды** — у оболочки нет волосков, только цвет модели, а он в этом месте размыт.
+- **Dark torn lines on the cheeks and around the mouth** — lens. It stands above the skin at 0,6–1,2 mm, the edge is cut by alpha at the threshold, under the edge - a gap and a shadow.
+- **Gray "dirty" on the cheeks and jaw** — the bristles of the model, painted in color: it lay in the map of the skin, and on the shell above it.
+- **Flat blurred spot instead of beard** — the shell has no hairs, only the color of the model, and it is blurred in this place.
 
-Это не чинится правкой оболочки: щетина и борода — волоски, а не поверхность.
+It is not repaired by the editing of the shell: the bristles and beard are hairs, not the surface.
 
-## Эталон: как растёт борода
+## The standard: how the beard grows
 
-| Что | Число | Источник |
+| What | Number | Source |
 |---|---|---|
-| Густота, щека | 20–80 волос на см² | [keratin.com](https://www.keratin.com/hair-biology/beard-hair-biology-structure-density-growth-rate), [Thieme](https://www.thieme-connect.com/products/ejournals/pdf/10.1055/s-0041-1739248.pdf) |
-| Густота, подбородок | 70–120 на см² | там же |
-| Густота, верхняя губа | 80–110, в середине до 150 | там же |
-| Рост | 0,3–0,5 мм в сутки | там же |
+| Thickness, cheek | 20–80 hair² | [keratin.com](https://www.keratin.com/hair-biology/beard-hair-biology-structure-density-growth-rate), [Thieme](https://www.thieme-connect.com/products/ejournals/pdf/10.1055/s-0041-1739248.pdf) |
+| Thickness, chin | 70–120 perch² | there |
+| Thickness, upper lip | 80–110, mid-to-mid- 150 | there |
+| Growth | 0,3–0,5 mm day-to-day | there |
 
-Щетина концепта — 2–3 мм, то есть около недели; бородка — 1–1,5 см. Волос бороды толще и жёстче волоса головы и вьётся; толщину в источниках с числом найти не удалось, взято 0,09–0,11 мм.
+The bristles of the concept – 2–3 mm, that is, about a week; beard - 1–1,5 cm. The hair of the beard is thicker and stiffer than the hair of the head and curls; the thickness in the sources with the number could not be found, taken 0,09–0,11 mm.
 
-## Как сделано
+## Implementation
 
-[`beard.py`](../../../scripts/content/npc/hair/beard.py), numpy. Вход — то, что конвейер уже меряет; рук нет.
+[`beard.py`](../../../scripts/content/npc/hair/beard.py), numpy. The entrance is what the pipeline already measures; no hands.
 
-- **Где растёт и как густо** — по карте кожи, снятой с модели генератора. Кожа красная, борода бурая, щетина между ними: разность красного и синего на голой коже героя 73, в бороде 34. Доля пути от кожи к бороде — доля волос в этом месте. Голая кожа меряется на щеках и носу, борода — там, где её показали отступы.
-- **Борода или щетина** — по отступу бороды модели над кожей (`disp` из `beard_shell.py`): до 3 мм — щетина, от 5,5 мм — борода. Длина волоса бороды — 1,8 отступа, чтобы волос под углом доставал до измеренной поверхности.
-- **Усы** — полоса между носом и ртом по вершинам губ и носа сетки MPFB. Они у всех голов одни ([`template_points.json`](../../../scripts/content/npc/template_points.json)). Волос усов идёт от середины к углам рта и кончается у края губ.
-- **Рост**: вниз и немного вперёд, с разбросом. Щетина стоит под 35–65° к коже, борода — под 22–42° и гнётся вниз. Волоски бороды собраны в пучки по семь и вьются.
-- **Ноздри и рот** тёмные, но волос там нет: место, перед которым в 4 мм стоит кожа, не считается.
-- **Кожа под волосками** — `skin_shaved.png`: нарисованная борода снята, на её месте цвет кожи вокруг. Часть тени оставлена: 30 % под щетиной, 70 % под бородой. Без этого нарисованная щетина под настоящими волосками читается грязью.
-- Ни один волос не уходит под кожу: точки проверяются по облаку точек кожи с нормалями.
+- **Where it grows and how dense** — skin map taken from the generator model. Red skin, brown beard, bristles between them: the difference between red and blue on the bare skin of the 73 hero, in the beard 34. Share of path from skin to beard – the proportion of hair in this place. Naked skin measured on the cheeks and nose, beard - where it was shown indentations.
+- **beard or bristles** — indentation of the model's beard above the skin (`disp` from `beard_shell.py`): up to 3 mm - bristles, from 5,5 mm - beard. The length of the beard hair – 1,8 indentation so that the hair reaches the measured surface at an angle.
+- **Mustache** — stripe between nose and mouth on top of lips and nose of net MPFB. They're all the same ([`template_points.json`](../../../scripts/content/npc/template_points.json)). The hair of the mustache goes from the middle to the corners of the mouth and ends at the edge of the lips.
+- **Growth**: down and a little forward, with a scatter. The hair is under 35–65° to the skin, the beard is under 22–42° and bends down. The beard hairs are assembled in bundles of seven and curled.
+- **Nostrils and mouth** dark, but no hair: the place in front of which the skin is in 4 mm is not considered.
+- **Skin under hair** — `skin_shaved.png`: the painted beard is removed, in its place the skin color around. Shade left: 30 % under the bristles, 70 % under the beard. Without this, the painted bristles under real hairs are read mud.
+- No hair goes under the skin: points are checked by a cloud of skin points with normal.
 
-[`groom_render.py`](../../../scripts/content/npc/hair/groom_render.py) берёт несколько наборов прядей (`--groom`) и снимает три крупных плана: `beard`, `beard_q`, `jaw`.
+[`groom_render.py`](../../../scripts/content/npc/hair/groom_render.py) takes several sets of strands (`--groom`) and shoots three close-ups: `beard`, `beard_q`, `jaw`.
 
-## Проба 1
+## Testing 1
 
-![Концепт, модель генератора, наша голова](beard-3a-likeness.jpg)
+![Concept, generator model, our head](beard-3a-likeness.jpg)
 
-![Анфас, три четверти, профиль и три крупных плана](beard-3a-views.jpg)
+![Anfa, three quarters, profile and three close-ups](beard-3a-views.jpg)
 
-12 445 волосков: 5 167 бороды, 1 027 усов, 6 251 щетины; 12 точек на волос. Длина: борода — медиана 9,3 мм, до 24 мм; щетина — 1,6 мм. Генератор работает 15 секунд.
+12 445 hairs: 5 167 beard 1 027 mustache, 6 251 bristles; 12 hair-point. Length: beard - median 9,3 mm, up to 24 mm; bristles - 1,6 mm. The generator operates 15 seconds.
 
-Что видно:
-- швов и рваных линий нет: оболочки нет, волоски растут из кожи;
-- бородка и усы читаются волосками, край бороды рыхлый, щетина редеет к скуле;
-- борода светлее и рыжее концепта, усы у концепта гуще и тяжелее;
-- под нижней губой у концепта волосы есть, у нас редкая щетина: так на модели генератора;
-- щетина на шее кончается выше, чем у концепта.
+What do you see:
+- there are no seams and torn lines: there is no shell, hairs grow from the skin;
+- beard and mustache are read with hairs, the edge of the beard is loose, the bristles thinner to the cheekbone;
+- beard is lighter and redder concept, the mustache of the concept thicker and heavier;
+- the concept has hair under the lower lip, we have a rare bristles: so on the model of the generator;
+- the hair on the neck ends higher than the concept.
 
-## Что не сделано
+## Outstanding work
 
-- **В игре борода прежняя** — оболочка. Волоски придут туда вместе с прядями причёски (шаг 2 [пути](quality.md#что-предлагаю)); 12 точек на волос взяты с расчётом на игру.
-- Цвет волос — те же три числа в рендере, что у причёски, плюс сдвиг в тень для бороды и щетины; с концепта не снят.
-- Бакенбарды остались короткими волосками причёски; стык с щетиной не подгонялся.
-- Привязка волосков к мимике: корень знает свой треугольник кожи, но в файл это ещё не пишется.
-- Карта кожи без бороды нужна только с волосками: издали, где волосков не будет, останется прежняя карта.
+- **The old beard is in play** — shell. The hair will come along with the hair strands (step 2 [path](quality.md#what-do-i-suggest)); 12 hair points are taken with the aim of playing.
+- Hair color - the same three numbers in the render as the hairstyle, plus a shift in shadow for the beard and bristles; not removed from the concept.
+- Bukenbards are short hair hairs; bristlestick.
+- Hair binding to facial expressions: the root knows its skin triangle, but it is not written in the file yet.
+- A map of the skin without a beard is needed only with hairs: from afar, where there will be no hairs, the former map will remain.
 
-## Команды
+## Commands
 
 ```
 W=~/.local/share/gothic-ai/mpfb/work; S=scripts/content/npc; O=$W/groom3a/<круг>

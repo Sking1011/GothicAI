@@ -1,44 +1,44 @@
-# Свой сноп: современное исполнение
+# Your sheaf: modern performance
 
-Пользователь, 2026-11-20: снопы оригинала выглядят лучше наших первых, но это не значит, что свои не нужны — их надо сделать современными. Заметка — замысел, способ и что вышло. Вид ждёт слова пользователя.
+User, 2026-11-20: The original sheaves look better than our first ones, but that doesn’t mean you don’t need your own – you need to make them modern. Note - the plan, the method and what happened. View awaits the user's words.
 
-## Почему первый свой сноп проиграл оригиналу
+## Why did the first snoop lose the original
 
-- **Наш (шаг А):** тело в восемь граней с плоской картинкой соломы и веер из трёх карточек колосьев, подкрашенных в рыжий. Тени между соломинами нет, рельефа нет, верх читался рыжими хлопьями.
-- **Оригинал (`NW_MISC_STRAW_02`):** грубая форма, но на текстуре тёмные щели между соломинами, перевясла и неровный верх. Он читается нарисованным контрастом. Сам сноп при этом вдвое больше настоящего: 1,9 м высотой и 1,2 м в основании.
+- **Ours (Step A):** body in eight faces with a flat picture of straw and a fan of three cards of ears tinted in red. There is no shadow between the straws, no relief, the top was read with red flakes.
+- **Original (`NW_MISC_STRAW_02`):** rough shape, but on the texture there are dark gaps between straws, a bandage and an uneven top. It reads in a drawn contrast. The sheaf itself is twice as large as the present one: 1,9 m high and 1,2 m at the base.
 
-## Как это выглядит в жизни
+## Real-world appearance
 
-- Сноп ржи — охапка стеблей длиной около 1,2–1,4 м, перевязанная жгутом из той же соломы (перевясло) выше середины; комли расходятся, колосья наверху.
-- Снопы сушат в суслонах: 5–12 снопов ставят шалашом, колосьями вверх и друг к другу ([Stook](https://en.wikipedia.org/wiki/Stook)). Отдельно стоящий сноп — редкость, лежащий — только что связанный.
-- Цвет: солома бледнее стоящей ржи, колос того же тона, что на поле.
+- A sheaf of rye is a sparrow of stems about 1,2–1,4 m long, tied with a tourniquet of the same straw (binding) above the middle of the; the coms are spreading, the ears are upstairs.
+- Sheaves are dried in mustards: 5–12 sheaves are put with a hut, ears up and to each other ([Stook](https://en.wikipedia.org/wiki/Stook)). A stand-alone sheaf is rare, a lying sheaf is just tied.
+- Color: straw is paler than rye, a spike of the same tone as on the field.
 
-## Способ
+## Approach
 
-1. **Модель из соломин.** [`sheaf_model.py`](../../../scripts/content/mesh3d/blender/sheaf_model.py) в Blender строит сноп как он связан: 900 соломин от расходящихся комлей через талию под перевяслом из двух жгутов к раскрытому верху. Каждая соломина заканчивается своей шейкой и колосом с остями; соломины разной длины, поэтому верх рваный. Короткие концы заполняют оба торца, внутри тёмная сердцевина.
-2. **Одна поверхность для игры.** Тело вращения в 14 граней идёт от комля до места, где соломины расходятся (1,04 м), и продолжается открытым воротником сквозь колосья до 1,38 м; внутри него второй воротник в 8 граней — колосья середины. Сноп — 384 треугольников.
-3. **Одна текстура.** Цвет, рельеф (карта нормалей) и тень между соломинами (AO) запечены с соломин на всю поверхность, атлас 1024 × 1024. На воротниках покрытие запекания служит вырезом. Поэтому колос стоит на той самой соломине, что видна на теле, и в той же гамме.
-4. **Расстановка** ([`crop_field_set.py`](../../../scripts/content/crop_field_set.py)): суслон — пять или шесть снопов, наклонённых головами друг к другу (три варианта); лежащий сноп и снопы в телеге — тот же сноп на боку. Снопы оригинала на полях (`NW_MISC_STRAW_02`, 21 штука) убираются слоем, на их месте встаёт наш суслон: дублей нет. Тюки оригинала (`_01`, `_GROUP_01`) остаются, наш сноп не ставится ближе 2,5 м к ним.
-5. **Материал** `OWN_CROP_SHEAF`: цвет с вырезом, нормали, ORM; средний цвет снопа — `SHEAF_MEAN`, на шаг бледнее стоящей ржи, одно усиление на солому и колосья. Тень между соломинами заложена и в цвет: издалека сноп читается ею.
+1. **A straw model.** [`sheaf_model.py`](../../../scripts/content/mesh3d/blender/sheaf_model.py)  Blender builds a sheaf as it is bound: 900 solomine from divergent lumps across the waist under a bandage of two tourniquets to an open top. Each straw ends with its neck and spike with bones; the straws are of different lengths, so the top is torn. The short ends fill both ends, inside the dark core.
+2. **One surface for play.** The body of rotation in the 14 faces goes from the com to the place where the straws diverge (1,04 m), and continues with an open collar through the ears to 1,38 m; inside it is the second collar in the 8 faces - the ears of the middle. Snope - 384 triangles.
+3. **One texture.** Color, relief (map of normals) and shadow between straws (AO) baked with straws on the entire surface, satin 1024 × 1024. On the collars, the baking coating serves as a cutout. Therefore, the spike stands on the same straw that is visible on the body, and in the same scale.
+4. **Placement** ([`crop_field_set.py`](../../../scripts/content/crop_field_set.py)): soul - five or six sheaves, tilted heads to each other (three variants); lying sheaf and sheaves in the cart - the same sheaf on the side. Sheaves of the original in the fields (`NW_MISC_STRAW_02`, 21 piece) are removed by a layer, in their place stands our mustard: there are no doubles. The bales of the original (`_01`, `_GROUP_01`) remain, our sheaf is not placed closer to 2,5 m to them.
+5. **Materials** `OWN_CROP_SHEAF`: colored, cut, normal, ORM; average sheaf color – `SHEAF_MEAN`, one step paler than the standing rye, one strengthening on straw and ears. The shadow between the straws is also laid in the color: from afar, the sheaf is read by it.
 
-Концепт `image_gen` не делался: предмет простой, эталон — настоящий сноп и суслон.
+The concept of `image_gen` was not made: the subject is simple, the standard is a real sheaf and cloth.
 
-## Что вышло
+## Outcome
 
-**Первый круг (PR #1695).** Колосья были кольцом отдельных карточек со своим тоном поверх тела. Пользователь: «читается как два разных предмета, просто слепленных» — другая гамма, колосья торчат не из той основы. Исправлено не подбором, а способом: пункты 1–3 выше.
+**First round (PR #1695).** The ears were a ring of individual cards with their tone over the body. User: "reads as two different objects, just clumped together" – another gamut, ears sticking out of the wrong base. Corrected not by selection, but by method: 1–3 points above.
 
-**Второй круг.** Набор `crop-field-18` (вне git): 140 суслонов и 107 лежащих снопов на девяти участках, 94 предмета оригинала убраны (73 купы колосьев и 21 сноп). Прогоны [`crop-sheaf.bench`](../../../scripts/bench/crop-sheaf.bench) на Mac, кадры в `.bench-out/sheaves-8/`.
+**Second round.**  `crop-field-18` (outside git): 140 musters and 107 lying sheaves in nine sites 94 original item removed (73 coupe ears and 21 sheaf).  [`crop-sheaf.bench`](../../../scripts/bench/crop-sheaf.bench) runs on Mac, frames in `.bench-out/sheaves-8/`.
 
-![Суслон вблизи; телега и лежащие снопы](shots/sheaf-own.jpg)
+![suslon; cart and sheave](shots/sheaf-own.jpg)
 
-- Соломины тела переходят в колосья без шва, гамма одна.
-- По ходу поправлено: голова вышла темнее тела (тень плотной модели ослаблена на воротниках, рельеф там сглажен), на границе тела и воротника была видна линия (ослабление нарастает плавно).
+- Body straws go into ears without a seam, gamma one.
+- In the course corrected: the head came out darker than the (body the shadow of the dense model is weakened on the collars, the relief there is)smoothed, a line was visible on the border of the body and the (collar weakening gradually increases).
 
-## Не сделано
+## Not done
 
-- Голова плотная и читается скорее трубой, чем рыхлым пучком; с теневой стороны она темнее тела.
-- Силуэт тела гладкий: отдельных соломин, выбившихся из снопа, нет.
-- Снопы в телеге длиннее её кузова и лежат без просадки.
-- Кадры — Mac, без лучей; на Ryzen не снято. Цена не мерилась: 140 суслонов по 1920–2304 треугольников против прежних 24–32.
-- Ячейка старого снопа осталась в атласе карточек ржи, её никто не читает.
-- В рабочий контент не включено.
+- The head is dense and reads more like a trumpet than a loose bundle; on the shadow side it is darker than the body.
+- The silhouette of the body is smooth: there are no individual straws that have broken out of the sheaf.
+- Sheaves in the cart are longer than her body and lie without a drawdown.
+- Footage - Mac, no rays;  Ryzen not filmed. Price not measured: 140 of the musters on 1920–2304 triangles against the previous 24–32.
+- The cell of the old sheaf remained in the atlas of rye cards, no one reads it.
+- Work content is not included.

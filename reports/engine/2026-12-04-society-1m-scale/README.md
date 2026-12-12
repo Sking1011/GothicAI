@@ -1,77 +1,77 @@
-# Масштабирование `ResidentDistrict` и `Society` к 1 млн NPC при 120 FPS
+# Scaling `ResidentDistrict` and `Society` to 1 million NPC  120 FPS
 
-- **Дата:** 2026-12-04
-- **Ветка:** `feat/society-1m-scale` (от `origin/main` = `5056ab870`, после PR #2033)
-- **Цель производительности:** **1 000 000 индивидуальных NPC при 120 FPS (8,33 мс/кадр)**, без видимых упрощений игроку, `p99 ≤ 8,33 мс`, снижение пикового RSS в окне `PrepareLead` и сохранение 100 % побитового паритета `Society::Sim` и `npc-day-parity`.
-- **Стенд проверок:** только удалённые машины **Ryzen 3950X** и **`dev-ubuntu`** (без сборок и прогонов на MacBook).
+- **Date:** 2026-12-04
+- **Branch:** `feat/society-1m-scale` (from `origin/main` = `5056ab870`, after PR #2033)
+- **Productivity objective:** **1 000 000 individual NPC at 120 FPS (8,33 ms/frame)**, without apparent simplification to the player, `p99 ≤ 8,33 мс`, decrease peak RSS in the `PrepareLead` window and maintain 100 % beat parity of `Society::Sim` and `npc-day-parity`.
+- **Check-in test bench:** only remote **Ryzen 3950X** and **`dev-ubuntu`** machines (without assemblies and runs on the MacBook).
 
 ---
 
-## 1. Эталон и остаточные узкие места (по `million-at-120.md` и аудиту кода)
+## 1. Residual bottlenecks and benchmarks ( `million-at-120.md` and code audit)
 
-В [million-at-120.md](../2026-11-27-mass-far-sim/million-at-120.md#оконные-1440p-на-ryzen-контроль-vs-1-000-500-жителей) на 500 регионах (1 000 500 индивидуальных жителей с 7 нуждами и учителем) уже достигнуты:
+ [million-at-120.md](../2026-11-27-mass-far-sim/million-at-120.md#windowed-1440p-on-ryzen-control-vs-1000500-additional-residents) on 500 regions (1 000 500 individual  7 residents with needs and teachers) have already been met:
 - `Society::State = 153 Б/жителя`, `market-shift` `p99 = 7,69 мс`, `after-leave` `p99 = 6,37 мс`, `publish_ns = 0,250 мс`, `missed_deadlines = 0`.
-- Но остались 4 конкретных узких места по коду `OpenGothic/common/world/residentdistrict*.{h,cpp}`:
+- But there are 4 specific code bottlenecks left `OpenGothic/common/world/residentdistrict*.{h,cpp}`:
 
-1. **Жадный пространственный индекс `Timeline` (`residentdistrict_internal.h:253-445`):**
-   - Конструктор `Timeline` сразу выделяет `groupOf`/`prevInGroup`/`nextInGroup` и вызывает `updateLocation(i)` для всех 2 001 жителей (`groups`, `groupByKey`, `cells`, `pathRoute` для footprint).
-   - Во время `PrepareLead` (500 регионов × до 3 живых `Timeline`: `front` + `out.first` + `out.second`) строится до **1 500 полных пространственных индексов** (~100–200 МиБ лишнего пика RAM), а `Timeline::advance()` мутирует `unordered_map` `groupByKey`/`cells` на каждом `TravelStarted`/`Arrived`/`Teleported` во всех 499 дальних регионах, хотя игрок в километрах от них.
-   - `collectMassArrivals()` читает `groups`, хотя зависит только от `sim.s.arrive[i]` активных слотов (1 линейный проход по `sim.s.place.size()` за ~2 мкс).
-2. **Линейный обход `O(R)` всех регионов в `recomputeNextWake()` и `advance()` (`residentdistrict.cpp:555-579, 684-816`):**
-   - На каждом пробуждении и на каждом из 125 кадров запуска `PrepareLead` (`pendingPrep=true`, `MaxPrepStartsPerTick=4`) главный поток сканирует весь вектор `regions` (`500` итераций на кадр).
-3. **Синхронное копирование `Society::Sim` на главном потоке (`residentdistrict.cpp:548`):**
-   - `scheduleRegion()` выполняет `Society::Sim simCopy = r.front->sim;` на главном игровом потоке `4×` за кадр во время `PrepareLead`, создавая всплески `tick - subzones p99 = 1,523 мс` в окне `quiet` и пик RSS `+1,50 ГиБ` (из которых `+1,12 ГиБ` — временный прирост поверх стартовых `+410 МиБ`).
-4. **Хвост `farm-approach` (`p99 = 9,97 мс > 8,33 мс`) и `tick()` (`residentdistrict.cpp:1315-1412`):**
-   - При подходе героя (`bodies.size() < autoMaxBodies`) `tick()` упирается в `syncBgWave()` на главном потоке, если ближний регион ушёл в фоновую волну;
-   - `support()` делает 2 строковых поиска `owner.findPoint(...)` на каждую группу вместо O(1) кэша `WayPoint*`;
-   - при `routineShared == true` перечисление жителей общих часов сканирует весь массив `rows.clock` (`O(2000)`);
-   - `MaxMaterializePerTick = 4` спавнит 4 полных `Npc` + капсулы Jolt + `startState` за один 8,33-мс кадр.
-
----
-
-## 2. Архитектурное решение
-
-1. **Ленивый пространственный индекс `Timeline` (`residentdistrict_internal.h`, `residentdistrict.cpp`):**
-   - `Timeline` хранит `bool spatialBuilt = false` и вычисляет точный ограничивающий прямоугольник `minCellX..maxCellZ` (с запасом ±1 чанк при `!spatialBuilt`) за один проход по `sim.s.place`/`dest` без аллокаций `groups`/`cells`/`groupByKey`.
-   - `Timeline::advance()` при `!spatialBuilt` лишь расширяет `minCellX..maxCellZ` на событиях движения и не вызывает `updateLocation()`/`pathRoute()`.
-   - `Timeline::collectMassArrivals()` считает массовые прибытия напрямую по `sim.s.arrive` с тем же предикатом активности (100 % эквивалентность).
-   - `Timeline::ensureSpatialIndex()` строит полный индекс только при фактическом пересечении bbox региона с запросом `nearby()` или `tick()` (при `nearby()` вдали — 0 аллокаций, при подходе — побитово те же `residents`, `tested_groups`, `nearest`).
-2. **Три кучи сроков `IndexedDeadlineHeap` для регионов (`residentdistrict.h`, `residentdistrict.cpp`, `_travel.cpp`, `_combat.cpp`):**
-   - `regionEventHeap`, `regionPublishHeap` и `regionTriggerHeap` с интрузивными 4-байтными handle на `Region`.
-   - `syncRegionHeaps(Region&)` / `syncRegionEventHeap(Region&)` обновляют регион за `O(log R)`; `recomputeNextWake()` (`const` с `mutable nextWake`) становится `O(1)` и вызывается также после `syncBgWave()`/`waitRegionFront()`/`waitAllPrepCopies()`.
-   - `advance(now)` обходит только наступившие регионы через `forEachDue(...)` (`O(k log R)`), разделяя лимиты синхронных (`MaxSyncPrepStartsPerTick = 8`, при `regionHasBody || regionNearHero || dueEvent`) и асинхронных (`MaxAsyncPrepStartsPerTick = 64`) запусков `PrepareLead` и не отдавая ждущие старта `PrepareLead` регионы в `bgWave`.
-   - Параллельный fast-forward при крупном скачке часов (`now > lastAdvanceNow + 600`) сбрасывает ленивый spatial-индекс (`clearSpatialIndex()`) перед прокруткой и пересчитывает точные границы (`recomputeBounds()`).
-3. **Асинхронное копирование `Society::Sim` в `PrepPool` + подрезка пиковых буферов (`residentdistrict.cpp`):**
-   - В `scheduleRegion()` для дальних регионов без активных тел (`regions.size() > 1 && !spare && !regionHasBody(r) && !regionNearHero(*r)`) копирование `srcFront->sim` выполняется первым шагом на воркере `PrepPool` с немедленным сигналом `prepCopyReady` (RAII-гард на случай исключения).
-   - `waitRegionFront(Region&)` гарантирует завершение и `bgWave`, и `prepCopyReady` перед любой мутацией/удалением `r.front`; `pollBgWave()` снимает готовые `inPrepCopy` без блокировки.
-   - После `advance` в `runPrep` подрезаются временные буферы `events`/`batch`/`choices` в `out.first` и `out.second`.
-4. **Плавная материализация и O(1)-кэши в `tick()` (`residentdistrict_internal.h`, `residentdistrict.cpp`):**
-   - `WorldTemplate::wayPoints` (`std::vector<const WayPoint*>` по `pointId`) → O(1) `support()`.
-   - `WorldTemplate::clockRowsOffset`/`clockRowsIds` (CSR) → O(k) перечисление жителей общих часов.
-   - Трекинг `heroMinCellX..heroMaxCellZ` исключает ближние к герою регионы из `bgWave` (0 блокировок `syncBgWave()` на подходе).
-   - `MaxMaterializePerTick = 2` (8 тел материализуются за 4 кадра = 33 мс при 120 FPS, вдвое ниже пик на кадр).
+1. **The greedy spatial index `Timeline` (`residentdistrict_internal.h:253-445`):**
+   - The `Timeline` constructor immediately selects `groupOf`/`prevInGroup`/`nextInGroup` and causes the `updateLocation(i)` for all 2 001 residents (`groups`, `groupByKey`, `cells`, `pathRoute` for footprint).
+   - During `PrepareLead` (500 regions × up to 3 live `Timeline`: `front` + `out.first` + `out.second`) is built to **1 500 full-spatial indexes** (~100–200 MB of excess peak RAM),  `Timeline::advance()` mutates `unordered_map` `groupByKey`/`cells` on each `TravelStarted`/`Arrived`/`Teleported` in everyone 499 the player is far away, though miles away.
+   - `collectMassArrivals()` reads `groups`, although depends only on `sim.s.arrive[i]` active slots (1 linear pass over `sim.s.place.size()` per ~2 µs).
+2. **Linear bypass of `O(R)` of all regions in `recomputeNextWake()` and `advance()` (`residentdistrict.cpp:555-579, 684-816`):**
+   - At each awakening and at each of the 125 frames, the `PrepareLead` (`pendingPrep=true`, `MaxPrepStartsPerTick=4`) main stream scans the entire `regions` (`500` iterations per frame).
+3. **Simultaneous copying of `Society::Sim` on the main stream (`residentdistrict.cpp:548`):**
+   - `scheduleRegion()` executes `Society::Sim simCopy = r.front->sim;` on the main `4×` game stream per frame during `PrepareLead`, creating `tick - subzones p99 = 1,523 мс` spikes in the `quiet` window and RSS `+1,50 ГиБ` (of which `+1,12 ГиБ` is a temporary gain over the starting ones `+410 МиБ`).
+4. **Tail `farm-approach` (`p99 = 9,97 мс > 8,33 мс`) and `tick()` (`residentdistrict.cpp:1315-1412`):**
+   - When approaching the hero (`bodies.size() < autoMaxBodies`) `tick()` rests on `syncBgWave()` on the main stream, if the near region has gone into the background wave;
+   - `support()`  2 string searches `owner.findPoint(...)` for each group instead of O(1) cache `WayPoint*`;
+   -  `routineShared == true` lists the residents of the shared clocks scanning the entire array `rows.clock` (`O(2000)`);
+   - `MaxMaterializePerTick = 4`  4 complete `Npc` + Jolt + `startState` capsules in one 8,33 ms frame.
 
 ---
 
-## 3. Измеренные результаты (только `dev-ubuntu` + Ryzen, 0 сборок на Mac)
+## 2. Architectural solution
 
-### Лестница `society-npc-district-ladder` на `dev-ubuntu` (headless lockstep, учитель + 7 нужд + `bodies=8`)
+1. **Lazy spatial index `Timeline` (`residentdistrict_internal.h`, `residentdistrict.cpp`):**
+   - `Timeline` stores `bool spatialBuilt = false` and calculates the exact limiting rectangle `minCellX..maxCellZ` (c ±1 chank at `!spatialBuilt`) for one pass on `sim.s.place`/`dest` without allocations `groups`/`cells`/`groupByKey`.
+   - `Timeline::advance()`  `!spatialBuilt` only extends `minCellX..maxCellZ` on motion events and does not cause any `updateLocation()`/`pathRoute()`.
+   - `Timeline::collectMassArrivals()` considers mass arrivals directly over `sim.s.arrive` with the same activity predicate (100 % equivalence).
+   - `Timeline::ensureSpatialIndex()` builds a full index only when the bbox region actually intersects with the `nearby()` or `tick()` query (with `nearby()` far away - 0 allocations, when approaching - the same bitwise `residents`, `tested_groups`, `nearest`).
+2. **Three piles of `IndexedDeadlineHeap` terms for regions (`residentdistrict.h`, `residentdistrict.cpp`, `_travel.cpp`, `_combat.cpp`):**
+   - `regionEventHeap`, `regionPublishHeap` and `regionTriggerHeap` with intrusive 4-byte handle on `Region`.
+   - `syncRegionHeaps(Region&)` / `syncRegionEventHeap(Region&)` renewal of the region `O(log R)`; `recomputeNextWake()` (`const` with `mutable nextWake`) becomes `O(1)` and is also called after `syncBgWave()`/`waitRegionFront()`/`waitAllPrepCopies()`.
+   - `advance(now)` it only bypasses the ensuing regions through `forEachDue(...)` (`O(k log R)`), dividing the synchronous limits (`MaxSyncPrepStartsPerTick = 8`, with `regionHasBody || regionNearHero || dueEvent`) and asynchronous (`MaxAsyncPrepStartsPerTick = 64`) launches `PrepareLead` and without giving up waiting to start `PrepareLead` regions `bgWave`.
+   - Parallel fast-forward at a major clock surge (`now > lastAdvanceNow + 600`) resets the lazy spatial index (`clearSpatialIndex()`) before scrolling and recalculates the exact boundaries (`recomputeBounds()`).
+3. **Asynchronous copying of `Society::Sim` to `PrepPool` + cropping of peak buffers (`residentdistrict.cpp`):**
+   - In `scheduleRegion()` for far regions without active bodies (`regions.size() > 1 && !spare && !regionHasBody(r) && !regionNearHero(*r)`), copying `srcFront->sim` is performed first step on the `PrepPool` worker with an immediate `prepCopyReady` (RAII-guard in case of exclusion).
+   - `waitRegionFront(Region&)` ensures that both `bgWave` and `prepCopyReady` are completed before any mutation/deletion `r.front`; `pollBgWave()` removes finished `inPrepCopy` without blocking.
+   - After `advance`, `runPrep` is undercut  `events`/`batch`/`choices` temporary buffers in `out.first` and `out.second`.
+4. **Smooth materialization and O(1) caches in `tick()` (`residentdistrict_internal.h`, `residentdistrict.cpp`):**
+   - `WorldTemplate::wayPoints` (`std::vector<const WayPoint*>` by `pointId`) → O(1) `support()`.
+   - `WorldTemplate::clockRowsOffset`/`clockRowsIds` (CSR) → O(k) listing common.
+   -  `heroMinCellX..heroMaxCellZ` Tracking eliminates regions close to the hero from `bgWave` (0 `syncBgWave()` locks on the approach).
+   - `MaxMaterializePerTick = 2` (8 bodies materialize beyond 4 frame = 33 ms at 120 FPS, half the peak per frame).
 
-| Масштаб | Регионы | `publish_ns` (`23:00:20`, `main` → ветка) | `max_advance_ns` | `index_bytes` (старт → после `23:00` → ферма) | `peak_rss_bytes` (`main` → ветка) | Дельта пика RSS | `active_bodies` | `near_farm` жителей |
+---
+
+## 3. Measured results ( `dev-ubuntu` + Ryzen, 0 builds on the Mac)
+
+###  `society-npc-district-ladder` ladder on `dev-ubuntu` (headless lockstep, teacher + 7 needs + `bodies=8`)
+
+| Scope | Regions | `publish_ns` (`23:00:20`, `main` → branch) | `max_advance_ns` | `index_bytes` (starting after `23:00`, the farm) | `peak_rss_bytes` (`main` → branch) | Delta Peak RSS | `active_bodies` | `near_farm` resident |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **10k** (10 005) | 5 | `20 мкс → 9,6 мкс` (**−52%**) | `0,20 мс` (`miss=0`) | `1,09 → 0,08 → 0,25 МиБ` | `756,3 → 586,3 МиБ` | **−170,0 МиБ (−22,5%)** | `0 → 8 → 0` | `9 849` |
-| **100k** (100 050) | 50 | `80 мкс → 31,2 мкс` (**−61%**) | `0,95 мс` (`miss=0`) | `10,88 → 0,68 → 2,53 МиБ` | `927,0 → 688,9 МиБ` | **−238,1 МиБ (−25,7%)** | `0 → 8 → 0` | `98 477` |
-| **1M** (1 000 500) | 500 | `250 мкс → 268,3 мкс` (`wait=0`, `ready=True`, `1 001 614` pops) | `5,24 с`* | `108,75 → 7,00 → 25,29 МиБ` (**−93,6%**) | `2 253 → 1 662,0 МиБ` | **−591,0 МиБ (−26,2%)** | `0 → 8 → 0` | `984 771` |
+| **10k** (10 005) | 5 | `20 мкс → 9,6 мкс` (**−52%**) | `0,20 мс` (`miss=0`) | `1,09 → 0,08 → 0,25 МиБ` | `756,3 → 586,3 МиБ` | **−170,0 MiB (−22,5%)** | `0 → 8 → 0` | `9 849` |
+| **100k** (100 050) | 50 | `80 мкс → 31,2 мкс` (**−61%**) | `0,95 мс` (`miss=0`) | `10,88 → 0,68 → 2,53 МиБ` | `927,0 → 688,9 МиБ` | **−238,1 MiB (−25,7%)** | `0 → 8 → 0` | `98 477` |
+| **1M** (1 000 500) | 500 | `250 мкс → 268,3 мкс` (`wait=0`, `ready=True`, `1 001 614` pops) | `5,24 с`* | `108,75 → 7,00 → 25,29 МиБ` (**−93,6%**) | `2 253 → 1 662,0 МиБ` | **−591,0 MiB (−26,2%)** | `0 → 8 → 0` | `984 771` |
 
-\* В безэкранном lockstep на `dev-ubuntu` (`6 vCPU`, `4` потока `PrepPool`) 651 шаг `wait 21500` пролетает в `4,3×` быстрее реального времени (`4,75 с` вместо `20,7 с`), поэтому фон не успевает завершить подготовку `500 × 2` смен до момента `23:00:00` в lockstep (при реальном `PrepareLead = 20,7 с` на 120 FPS запас >12 с). Устойчивый RSS на 1 000 500 жителей после смены — `1 653,6 МиБ` (`+1 067 МиБ` поверх `10k`, т.е. `~1,12 КиБ/жителя` с очередями, буферами и аренами allocator'а).
+\* In screenless lockstep on `dev-ubuntu` (`6 vCPU`, `4` stream `PrepPool`) 651 step `wait 21500` flying in `4,3×` faster than real time (`4,75 с` instead of `20,7 с`), therefore, the background does not have time to complete the preparation of `500 × 2` shifts until the moment of the `23:00:00` in lockstep (with real `PrepareLead = 20,7 с` on 120 FPS stockpile >12 s). Sustainable RSS on 1 000 500 residents  `1 653,6 МиБ` (`+1 067 МиБ` over `10k`. `~1,12 КиБ/жителя` with allocator queues, buffers and arenas).
 
-### Контракты и суточный паритет (Ryzen + `dev-ubuntu`)
+### Contracts and subsistence parity (Ryzen + `dev-ubuntu`)
 
-- **Суточный `npc-day-parity` (24 ч на `dev-ubuntu`):** 100 % побитовое совпадение (`cmp` exit 0) по `npc-day.csv` (`304 318` строк, `70 509 892` Б) и `npc-day-events.csv` (`12 265` строк, `912 519` Б).
-- **C++-контракты на Ryzen (`Gothic2Notr` + `engine-rpg-link` + контракты):**
+- **Daily `npc-day-parity` (24 hours per day `dev-ubuntu`):** 100 % bitwise matching (`cmp` exit 0) by `npc-day.csv` (`304 318` strings `70 509 892` B) and `npc-day-events.csv` (`12 265` strings, `912 519` B).
+- **C++- Ryzen (`Gothic2Notr` + `engine-rpg-link` + contracts):**
   - `gothic-workers-test`: PASS (9/9)
-  - `gothic-placeindex-contract`: PASS (`220,53×` ускорение копирования)
-  - `gothic-scheduler-contract`: PASS (`9,17×` быстрее, `2,29×` меньше RAM на 1M таймеров; исправлены `-Werror=conversion` на Linux GCC)
-  - `gothic-mechanics-contract`: PASS (`1,72 мкс/кадр` на 100k NPC)
-  - `gothic-society-core-contract`: PASS (7 суток + нужды + учитель)
-- **Стражи репозитория:** `engine_layers.py` (`+0`), `debt.py check --base origin/main` (PASS), `check.py plan` (0 выбранных Python-тестов).
+  - `gothic-placeindex-contract`: PASS (`220,53×` copying)
+  - `gothic-scheduler-contract`: PASS (`9,17×`  `2,29×` is less than RAM on 1M timers; corrected `-Werror=conversion` to Linux GCC)
+  - `gothic-mechanics-contract`: PASS (`1,72 мкс/кадр` on 100k NPC)
+  - `gothic-society-core-contract`: PASS (7 days + needs + teacher)
+- **The repository guards:** `engine_layers.py` (`+0`), `debt.py check --base origin/main` (PASS), `check.py plan` (0 selected Python tests).

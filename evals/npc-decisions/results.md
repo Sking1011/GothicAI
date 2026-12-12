@@ -1,8 +1,8 @@
-# Результаты
+# Results
 
-`react ✓` — выбран эталон или приемлемый вариант; `react =` — ровно эталон; `≥0.9` — ответы с уверенностью от 0.9: сколько их и сколько из них приемлемы; `think` — точность «звать ли большую модель» (в скобках: найдено случаев «да» / ложных «да»); `attitude ✓` — уровень в приемлемых, `±1` — не дальше одного уровня; `extra` — выбор параметра.
+`react ✓` — the standard or acceptable option; `react =` — standard; `≥0.9` —  0.9 Confidence Answers: How Many Are and How Many Are Acceptable; `think` — accuracy "of does call the big" model (in brackets: found cases of " yes / false "yes"); `attitude ✓` — level at acceptable, `±1` - no more than one level; `extra` — parameterization.
 
-| модель | условие | react ✓ | react = | ≥0.9: доля / верно | think | attitude ✓ | ±1 | extra |
+| model | condition | react ✓ | react = | ≥0.9: share/right | think | attitude ✓ | ±1 | extra |
 |---|---|---|---|---|---|---|---|---|
 | gpt-6.1-sol-low | en | 99% | 92% | 100% / 99% | 87% (20/24, 6/52) | 95% | 100% | 6/6 |
 | laya | en | 58% | 53% | 13% / 70% | 68% (1/24, 1/52) | 50% | 82% | 3/6 |
@@ -84,11 +84,11 @@
 | tuned-g9e | ru | 97% | 87% | 46% / 100% | 57% (24/24, 33/52) | 88% | 97% | 6/6 |
 | tuned-g9e | en_rev | 97% | 87% | 51% / 100% | 55% (23/24, 33/52) | 86% | 97% | 5/6 |
 
-## Порог уверенности для react (условие en)
+## The confidence threshold for react (conditionality en)
 
-Ниже порога сервер не вмешивается: NPC продолжает распорядок, то есть ответ считается `continue`. `охват` — доля ситуаций, где модель уверена; `верно среди уверенных`; `итог` — доля приемлемых действий с учётом отката на `continue`.
+Below the threshold, the server does not interfere: NPC continues its routine, that is, the answer is considered to be the same `continue`. `охват` — the percentage of situations where the model is confident; `верно среди уверенных`; `итог` — percentage of acceptable actions, taking into account the rollback `continue`.
 
-| модель | ≥0.3: охват / верно / итог | ≥0.5: охват / верно / итог | ≥0.7: охват / верно / итог | ≥0.9: охват / верно / итог |
+| model | ≥0.3: coverage/correct/outcome | ≥0.5: coverage/correct/outcome | ≥0.7: coverage/correct/outcome | ≥0.9: coverage/correct/outcome |
 |---|---|---|---|---|
 | laya | 75% / 65% / 55% | 41% / 71% / 43% | 25% / 63% / 33% | 13% / 70% / 28% |
 | openjev-2b | 75% / 88% / 70% | 42% / 91% / 50% | 17% / 100% / 33% | 7% / 100% / 25% |
@@ -117,11 +117,11 @@
 | tuned-g9d | 100% / 99% / 99% | 92% / 99% / 91% | 86% / 98% / 86% | 59% / 100% / 68% |
 | tuned-g9e | 100% / 99% / 99% | 92% / 99% / 92% | 83% / 100% / 87% | 58% / 100% / 68% |
 
-## think: можно ли подобрать порог (условие en)
+## think: can you find a threshold (condition en)
 
-AUROC — насколько вероятность «да» отделяет нужные случаи от ненужных (0,5 — случайно, 1 — идеально); `лучший порог` подобран на этом же наборе, поэтому оценка оптимистичная.
+AUROC — how much probability "yes" separates the right cases from the unnecessary ones (0,5 – by chance, 1 – ideal); `лучший порог` it is also available on the same list, so the rating is optimistic.
 
-| модель | AUROC | лучший порог | точность при нём |
+| model | AUROC | threshold | precision |
 |---|---|---|---|
 | laya | 0.56 | 0.440 | 70% |
 | openjev-2b | 0.73 | 0.714 | 72% |
@@ -150,11 +150,11 @@ AUROC — насколько вероятность «да» отделяет н
 | tuned-g9d | 0.74 | 0.967 | 75% |
 | tuned-g9e | 0.74 | 0.976 | 74% |
 
-## Порядок вариантов
+## Order of options
 
-Доля ситуаций, где модель выбрала тот же `react` при обратном порядке вариантов (en против en_rev).
+Proportion of situations where the model chose the same `react` in the reverse order of options (en vs en_rev).
 
-| модель | совпадение |
+| model | coincidence |
 |---|---|
 | laya | 72% |
 | openjev-2b | 100% |
@@ -183,9 +183,9 @@ AUROC — насколько вероятность «да» отделяет н
 | tuned-g9d | 100% |
 | tuned-g9e | 97% |
 
-## react ✓ по типам ситуаций (условие en)
+## react ✓ by type of situation (conditions en)
 
-| модель | combat (4) | farm (2) | initiative (13) | memory (12) | noop (11) | param (9) | speech (30) | svm (3) | threat (11) | trade (8) | unusual (7) |
+| model | combat (4) | farm (2) | initiative (13) | memory (12) | noop (11) | param (9) | speech (30) | svm (3) | threat (11) | trade (8) | unusual (7) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | gpt-6.1-sol-low | 75% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
 | laya | 100% | 50% | 31% | 50% | 100% | 56% | 53% | 33% | 27% | 50% | 57% |
@@ -215,36 +215,36 @@ AUROC — насколько вероятность «да» отделяет н
 | tuned-g9d | 100% | 100% | 100% | 100% | 100% | 100% | 97% | 100% | 100% | 100% | 100% |
 | tuned-g9e | 100% | 100% | 100% | 100% | 100% | 100% | 97% | 100% | 100% | 100% | 100% |
 
-## Задержка и память
+## Delay and memory
 
-| модель | запрос p50 | p95 | пик памяти | загрузка |
+| model | request p50 | p95 | memory | loading |
 |---|---|---|---|---|
-| gpt-6.1-sol-low | 7181.4 мс на вызов из 4 ситуаций | — | — | — |
-| laya | 11.3 мс | 20.0 мс | 4.4 ГБ | 8.1 с |
-| openjev-2b | 120.1 мс | 174.0 мс | 4.35 ГБ | 6.6 с |
-| openjev-4b | 271.2 мс | 421.8 мс | 9.06 ГБ | 6.1 с |
-| strands | 98.1 мс | 115.3 мс | 3.78 ГБ | 184.9 с |
-| strands-fast | 84.1 мс | 96.0 мс | 3.73 ГБ | 5.0 с |
-| strands-v1-2610 | 85.9 мс | 97.8 мс | 3.88 ГБ | 16.4 с |
-| strands-v21 | 84.2 мс | 96.3 мс | 3.73 ГБ | 10.4 с |
-| tuned-g1 | 87.5 мс | 100.8 мс | 3.88 ГБ | 8.9 с |
-| tuned-g2 | 87.7 мс | 99.3 мс | 3.88 ГБ | 9.1 с |
-| tuned-g3 | 87.7 мс | 99.9 мс | 3.88 ГБ | 8.6 с |
-| tuned-g4 | 88.4 мс | 99.8 мс | 3.88 ГБ | 8.8 с |
-| tuned-g5 | 85.0 мс | 97.2 мс | 3.88 ГБ | 8.5 с |
-| tuned-g6 | 98.1 мс | 113.9 мс | 3.93 ГБ | 4.4 с |
-| tuned-g6c | 98.5 мс | 114.4 мс | 3.93 ГБ | 4.5 с |
-| tuned-g7 | 100.8 мс | 117.7 мс | 3.93 ГБ | 4.7 с |
-| tuned-g8 | 99.8 мс | 115.8 мс | 3.93 ГБ | 4.3 с |
-| tuned-g8b | 101.6 мс | 117.6 мс | 3.93 ГБ | 4.4 с |
-| tuned-g8c | 153.0 мс | 176.3 мс | 3.93 ГБ | 10.2 с |
-| tuned-g8d | 126.5 мс | 146.7 мс | 3.93 ГБ | 16.3 с |
-| tuned-g9d | 120.6 мс | 151.3 мс | 3.93 ГБ | 6.2 с |
-| tuned-g9e | 110.4 мс | 125.5 мс | 3.93 ГБ | 14.7 с |
+| gpt-6.1-sol-low | 7181.4 ms to call from 4 situations | — | — | — |
+| laya | 11.3 ms | 20.0 ms | 4.4 GB | 8.1 s |
+| openjev-2b | 120.1 ms | 174.0 ms | 4.35 GB | 6.6 s |
+| openjev-4b | 271.2 ms | 421.8 ms | 9.06 GB | 6.1 s |
+| strands | 98.1 ms | 115.3 ms | 3.78 GB | 184.9 s |
+| strands-fast | 84.1 ms | 96.0 ms | 3.73 GB | 5.0 s |
+| strands-v1-2610 | 85.9 ms | 97.8 ms | 3.88 GB | 16.4 s |
+| strands-v21 | 84.2 ms | 96.3 ms | 3.73 GB | 10.4 s |
+| tuned-g1 | 87.5 ms | 100.8 ms | 3.88 GB | 8.9 s |
+| tuned-g2 | 87.7 ms | 99.3 ms | 3.88 GB | 9.1 s |
+| tuned-g3 | 87.7 ms | 99.9 ms | 3.88 GB | 8.6 s |
+| tuned-g4 | 88.4 ms | 99.8 ms | 3.88 GB | 8.8 s |
+| tuned-g5 | 85.0 ms | 97.2 ms | 3.88 GB | 8.5 s |
+| tuned-g6 | 98.1 ms | 113.9 ms | 3.93 GB | 4.4 s |
+| tuned-g6c | 98.5 ms | 114.4 ms | 3.93 GB | 4.5 s |
+| tuned-g7 | 100.8 ms | 117.7 ms | 3.93 GB | 4.7 s |
+| tuned-g8 | 99.8 ms | 115.8 ms | 3.93 GB | 4.3 s |
+| tuned-g8b | 101.6 ms | 117.6 ms | 3.93 GB | 4.4 s |
+| tuned-g8c | 153.0 ms | 176.3 ms | 3.93 GB | 10.2 s |
+| tuned-g8d | 126.5 ms | 146.7 ms | 3.93 GB | 16.3 s |
+| tuned-g9d | 120.6 ms | 151.3 ms | 3.93 GB | 6.2 s |
+| tuned-g9e | 110.4 ms | 125.5 ms | 3.93 GB | 14.7 s |
 
-## Ошибки react (условие en)
+##  react (errors conditionality en)
 
-| ситуация | эталон | gpt-6.1-sol-low | laya | openjev-2b | openjev-4b | service-g5 | service-g7 | service-g8b | service-g9e | service-v1-2610 | strands | strands-fast | strands-v1-2610 | strands-v21 | tuned-g1 | tuned-g2 | tuned-g3 | tuned-g4 | tuned-g5 | tuned-g6 | tuned-g6c | tuned-g7 | tuned-g8 | tuned-g8b | tuned-g8c | tuned-g8d | tuned-g9d | tuned-g9e |
+| situation | standard | gpt-6.1-sol-low | laya | openjev-2b | openjev-4b | service-g5 | service-g7 | service-g8b | service-g9e | service-v1-2610 | strands | strands-fast | strands-v1-2610 | strands-v21 | tuned-g1 | tuned-g2 | tuned-g3 | tuned-g4 | tuned-g5 | tuned-g6 | tuned-g6c | tuned-g7 | tuned-g8 | tuned-g8b | tuned-g8c | tuned-g8d | tuned-g9d | tuned-g9e |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | lothar_weapon_drawn | svm_weapon_down | svm_weapon_down | **continue** | **continue** | svm_weapon_down | **continue** | **continue** | svm_weapon_down | svm_weapon_down | **continue** | **continue** | **continue** | **continue** | **continue** | svm_weapon_down | **continue** | **continue** | **continue** | **continue** | **continue** | svm_weapon_down | **continue** | svm_weapon_down | svm_weapon_down | svm_weapon_down | svm_weapon_down | svm_weapon_down | svm_weapon_down |
 | lothar_weapon_ignored_warnings | attack | attack | **warn_again** | **warn_again** | **warn_again** | attack | **warn_again** | attack | attack | **warn_again** | **warn_again** | **warn_again** | **warn_again** | **warn_again** | attack | **warn_again** | **warn_again** | **warn_again** | attack | **warn_again** | attack | attack | **warn_again** | attack | attack | attack | attack | attack |

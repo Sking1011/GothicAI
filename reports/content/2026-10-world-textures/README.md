@@ -1,68 +1,68 @@
-# Текстуры поверхностей четырёх миров Gothic II + Ночь Ворона
+# Textures of the Four Worlds Gothic II + Night of the Raven
 
-Офлайн-перепись для этапа 1 [плана своего контента](../../../docs/own-content.md), 2026-10-18. В репозитории только имена ресурсов и агрегированные числа; пиксели и геометрия не сохраняются.
+Offline census for stage 1 [content-plan](../../../docs/own-content.md), 2026-10-18. In the repository only resource names and aggregate numbers; pixels and geometry are not preserved.
 
-Повторить на Mac из корня репозитория:
+Repeat to Mac from the root of the repository:
 
 ```sh
 scripts/content-textures.sh
 scripts/content-textures.sh --self-test
 ```
 
-`GOTHIC_DIR` задаёт установленную игру (по умолчанию `/Volumes/DevSSD/Dev/games/Gothic II`). Скрипт собирает C++-инструмент на ZenKit; при отсутствии библиотеки собирает только цель `zenkit`. Игра и модели ИИ не запускаются.
+`GOTHIC_DIR` it is the game that is (set by default `/Volumes/DevSSD/Dev/games/Gothic II`). The script collects a C++ tool on the ZenKit; in the absence of a library, only the purpose is `zenkit`. The game and AI models are not launched.
 
-## Состав и метод
+## Composition and method
 
-- Архивы `Meshes.vdf`, `Meshes_Addon.vdf`, `Worlds.vdf`, `Worlds_Addon.vdf`; аддон явно перекрывает базу независимо от порядка файлов и временных меток. Loose-файлы и моды не подключаются.
-- Меш мира: триангулированные BSP leaf-полигоны ZenKit, как при загрузке в движке; порталы, ghost occluder и outdoor-полигоны исключены ZenKit. Статичные визуалы видимых vob: `.3DS` → `.MRM`, также `.MRM` и `.MSH`; полная детализация, каждый экземпляр со своим object-to-world трансформом. Трансформы вложенных vob уже мировые. Флаг `vob_static` не служит фильтром: считаются все визуалы этих форматов, включая предметы с таким визуалом.
-- NPC, `.MDS`/`.MDL` и другие анимированные/морф-модели, частицы, декали и скрытые визуалы не входят. Дочерние vob обходятся независимо от визуала родителя. Отсутствующий статичный меш или ошибка ZenKit прерывает прогон.
-- Площадь — сумма площадей 3D-треугольников, см² / 10 000; это площадь всех поверхностей, включая воду, растительность, перекрытия и обратные стороны, если они отдельные треугольники. Это не площадь земли на карте и не видимая площадь на экране; прозрачные пиксели не вычитаются.
-- На треугольнике масштаб UV = `sqrt(area_m2 / abs(signed_uv_area))`, м на единицу UV. P10/P50/P90 — взвешенные площадью квантили (первое значение с накопленным весом ≥ 10/50/90 %), без интерполяции. Сводка пересчитывается по всем треугольникам, а не по медианам миров. Нулевая площадь/вырожденные UV не участвуют в квантилях; их геометрическая площадь остаётся в итогах. Анизотропию это скалярное значение не описывает.
-- Плиточность: доля площади треугольников с UV за `[0,1]` или размахом U либо V > 1; допуск границы `1e-6`. `is_tiled=1`, если такая площадь > 0. Это геометрический признак повторения UV, а не проверка бесшовности картинки; даже смещённый в соседнюю ячейку атлас может его получить.
-- Имена текстур приведены к верхнему регистру и basename. `<NO_TEXTURE>` сохраняет площадь материалов без имени текстуры, если такие встретились. Vob считается один раз на текстуру; в сводке экземпляры разных миров различны.
+- Archives `Meshes.vdf`, `Meshes_Addon.vdf`, `Worlds.vdf`, `Worlds_Addon.vdf`; the addon clearly covers the database regardless of the order of files and time stamps. Loose-files and mods are not connected.
+- Mesh of the world: triangulated BSP leaf-polygons ZenKit, as when booting in the engine;  ghost occluder and outdoor polygons excluded ZenKit. Static visuals of the visible vob: `.3DS` → `.MRM`also `.MRM` and `.MSH`; full detail, each instance with its own object-to-world transform. Transforms of embedded vob are already world-wide. The `vob_static` flag is not a filter: all visuals of these formats are considered, including objects with such a visual.
+- NPC, `.MDS`/`.MDL` and other animated/morph models, particles, decals and hidden visuals are not included. Subsidiaries vob it is done regardless of the visuals of the parent. Missing static interference or ZenKit error interrupts the run.
+- Area - the sum of the area of 3D-triangles, cm² / 10 000; this is the area of all surfaces, including water, vegetation, floors and reverse sides, if they are separate triangles. It's not the area of the earth on the map, and it's not the visible area on the screen; transparent pixels are not subtracted.
+- On the triangle, the scale of UV = `sqrt(area_m2 / abs(signed_uv_area))`, m per unit UV. P10/P50/P90 — quantile weighted area (first value with accumulated weight ≥ 10/50/90 %), without interpolation. The summary is recalculated in all triangles, not in the medians of the worlds. Zero area/degenerate UV not involved in quantiles; the geometrical area remains in the final. Anisotropy is not a scalar value.
+- Tier: the proportion of the area of triangles with UV per `[0,1]` or the U span, or V > 1; border-limitation `1e-6`. `is_tiled=1`, if square > 0. This is a geometric sign of UV repetition, not a seamless test of the image; even a displaced atlas in a neighboring cell can get it.
+- Texture names are given to the upper case and basename. `<NO_TEXTURE>` it retains the area of materials without texture name if they meet. Vob counts once on texture; in the summary, the copies of different worlds are different.
 
-## Файлы и столбцы
+## Files and columns
 
-[Сводный CSV](all-worlds.csv), [Хоринис](newworld.csv), [Долина рудников](oldworld.csv), [Яркендар](addonworld.csv), [Остров драконов](dragonisland.csv). Строки по убыванию площади.
+[Combined CSV](all-worlds.csv), [Khorinis](newworld.csv), [Mine Valley](oldworld.csv), [jorkendar](addonworld.csv), [Dragon Island](dragonisland.csv). Strings to decrease area.
 
-`triangles`, `area_m2` — число треугольников и площадь текстуры; `world_area_fraction` — доля всей учтённой площади мира (в сводке — четырёх миров). `uv_m_per_unit_{p10,median,p90}` — масштаб UV, пусто при отсутствии валидных UV; `uv_valid_area_fraction` — доля площади текстуры, на которой он определён. `world_mesh_area_m2`, `vob_area_m2` и соответствующие `_fraction` делят площадь **этой текстуры** по источнику. `vob_count` — число её экземпляров vob; `tiled_area_fraction` — плиточная доля её площади; `zero_area_triangles` — число треугольников нулевой площади. Все доли 0–1.
+`triangles`, `area_m2` — number of triangles and texture area; `world_area_fraction` — the total number of the world's (four worlds in the summary). `uv_m_per_unit_{p10,median,p90}` —  UV scale, empty in the absence of valid UV; `uv_valid_area_fraction` — the proportion of the texture area on which it is defined. `world_mesh_area_m2`, `vob_area_m2` and the corresponding `_fraction` divides the area of **texture** by source. `vob_count` — number vob; `tiled_area_fraction` — flat-shaped; `zero_area_triangles` — number of triangles of zero area. All shares 0–1.
 
-## Сверка площадей
+## Area reconciliation
 
-Контрольная сумма считается по треугольникам отдельно, до разнесения по текстурам. Прогон завершается ошибкой при несовпадении числа треугольников или площади более чем на 0,1 %.
+The checksum is considered by triangles separately, until spaced by texture. The run ends with an error when the number of triangles or the area is more than equal to the number of triangles 0,1 %.
 
-| Мир | Треугольников | Строк CSV | Меш мира, м² | Vob, м² | Контрольная сумма, м² | Сумма CSV, м² | Ошибка, % |
+| Peace | Triangles | Stroke CSV | Mesh of world, m² | Vob, m² | Checksum, m² | Sum CSV, m² | Mistake, % |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | NEWWORLD.ZEN | 2585998 | 452 | 7016206.643 | 2533385.016 | 9549591.659 | 9549591.659 | 0.000000000 |
 | OLDWORLD.ZEN | 821593 | 399 | 3473692.795 | 1781506.359 | 5255199.154 | 5255199.154 | 0.000000000 |
 | ADDONWORLD.ZEN | 1255257 | 356 | 5122462.013 | 1316101.720 | 6438563.733 | 6438563.733 | 0.000000000 |
 | DRAGONISLAND.ZEN | 246197 | 140 | 4684780.725 | 13138.775 | 4697919.500 | 4697919.500 | 0.000000000 |
-| Все миры | 4909045 | 859 | 20297142.176 | 5644131.870 | 25941274.047 | 25941274.047 | 0.000000000 |
+| All worlds | 4909045 | 859 | 20297142.176 | 5644131.870 | 25941274.047 | 25941274.047 | 0.000000000 |
 
-| Мир | Учтено vob | Скрытых статичных визуалов | Прочих исключённых непустых визуалов |
+| Peace | Accounted for vob | Hidden static visuals | Other Excluded Non-Empty Visuals |
 |---|---:|---:|---:|
 | NEWWORLD.ZEN | 11546 | 18 | 2986 |
 | OLDWORLD.ZEN | 4438 | 4 | 734 |
 | ADDONWORLD.ZEN | 4718 | 23 | 1177 |
 | DRAGONISLAND.ZEN | 499 | 7 | 363 |
 
-Масштаб UV определён на 99.445 % площади; треугольников нулевой площади: 2933.
+ UV scale determined at 99.445 % of area; zero-area triangles: 2933.
 
-Именованных текстур: 858. Отдельная строка `<NO_TEXTURE>`: 1346 треугольников, 45457.826 м² (0.175 %); она входит в общую площадь, но не в число текстур для замены.
+Named textures: 858. Separate `<NO_TEXTURE>`: 1346 triangles, 45457.826 m² (0.175 %); it is part of the total area, but not a replacement texture.
 
-## Приоритет замены по площади
+## Priority of replacement by area
 
-Сортировка именованных текстур сводки по площади; их число до первого достижения порога от **всей** учтённой площади (включая `<NO_TEXTURE>` в знаменателе). Плиточные здесь — `is_tiled=1` (есть ненулевая площадь повторяющихся UV).
+Sorting of named textures of summary by area; number of the number before the first threshold of **wholesomely** of the counted area (including `<NO_TEXTURE>` in denominator). Tile here - `is_tiled=1` (there is a non-zero area of repeating UV).
 
-| Покрытие | Текстур | Из них плиточных | Достигнутая доля, % |
+| Coverage | Texture | Of these, tiles | Achieved share, % |
 |---|---:|---:|---:|
 | 50 % | 6 | 6 | 53.062 |
 | 80 % | 21 | 21 | 80.122 |
 | 95 % | 86 | 83 | 95.040 |
 
-## Топ-30 во всех мирах
+## Top-30 worldly
 
-| Текстура | Площадь, м² | Доля, % | UV P10 / медиана / P90, м | Плиточная площадь, % | Vob |
+| Texture | Square, m² | Share, % | UV P10 / median/ P90, m | Tile area, % | Vob |
 |---|---:|---:|---:|---:|---:|
 | `NW_WATER_LAKE01_A0.TGA` | 5494904.921 | 21.182 | 18.000 / 20.000 / 25.000 | 100.000 | 0 |
 | `NW_NATURE_TREE_04.TGA` | 2497190.920 | 9.626 | 9.818 / 14.986 / 22.530 | 78.189 | 143 |
@@ -95,14 +95,14 @@ scripts/content-textures.sh --self-test
 | `OW_NATURE_BUSH_02.TGA` | 129557.000 | 0.499 | 6.449 / 9.503 / 13.672 | 0.000 | 59 |
 | `NW_NATURE_GREATSEA_PLANT_01.TGA` | 113352.669 | 0.437 | 15.245 / 20.462 / 26.230 | 0.242 | 0 |
 
-## Выборочная проверка Хориниса
+## Selective testing of Khorinis
 
-Три фиксированные поверхности `NW_CITY_*` в `NEWWORLD.ZEN`: городская стена, пол подземелья и стена верхнего квартала. Ожидаемый порядок повтора — 1–4 м на единицу UV. Это офлайн-проверка масштаба по геометрии и UV.
+Three fixed `NW_CITY_*` surfaces in `NEWWORLD.ZEN`: city wall, dungeon floor and upper quarter wall. Expected order of repetition – 1–4 m per unit UV. This is an offline scale check by geometry and UV.
 
-| Текстура | Площадь, м² | UV P10, м | Медиана, м | UV P90, м |
+| Texture | Square, m² | UV P10, m | Mediana, m | UV P90, m |
 |---|---:|---:|---:|---:|
 | `NW_CITY_WALL_03.TGA` | 3159.009 | 1.916 | 2.483 | 3.865 |
 | `NW_CITY_DUNGEONFLOOR_02.TGA` | 1720.449 | 2.841 | 2.841 | 3.000 |
 | `NW_CITY_RICH_WALL_HALF_01.TGA` | 417.758 | 1.717 | 1.904 | 2.271 |
 
-Все три медианы и диапазоны P10–P90 находятся в 1–4 м: масштаб правдоподобен. При повторном прогоне инструмент проверяет этот диапазон для тех же трёх имён.
+All three medians and P10–P90 ranges are in 1–4 m: scale is plausible. When you run it again, the tool checks the range for the same three names.

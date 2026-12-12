@@ -1,163 +1,163 @@
-# Recast по NEWWORLD: покрытие и прямой ход против углов пути
+# Recast  NEWWORLD: Coverage and straight course against corners of the path
 
-2026-10-16, этап 2а [навигации](../../../docs/navigation.md).
+2026-10-16, phase 2 [navigation](../../../docs/navigation.md).
 
-В 204 одинаковых парах прямой ход завершился успешно 61 раз (29,90%), ход по углам Recast — 155 раз (75,98%). Сетка покрыла 3368 из 3402 рёбер родной сети путей (99,00%). Контрольный Малет дошёл по сетке без застревания.
+In 204 of the same pairs, a straight stroke was completed successfully 61 times (29,90%), a stroke on the corners Recast — 155 times (75,98%). The grid covered 3368 from the 3402 edges of the native track network (99,00%). Control Malet reached the net without getting stuck.
 
-## Геометрия, параметры и кэш
+## Geometry, parameters and cache
 
-Использованы Recast и Detour v1.6.0, commit 6dc1667f580357e8a2154c28b7867bea7e8ad3a7, zlib; [запись о вендоринге](../../../OpenGothic/lib/VENDORED.md). В игре сетка пока не строится и не загружается. Все команды находятся в стенде, [NavBench](../../../OpenGothic/common/navbench.cpp).
+Used by Recast and Detour v1.6.0, commit 6dc1667f580357e8a2154c28b7867bea7e8ad3a7, zlib; [ventor](../../../OpenGothic/lib/VENDORED.md). In the game, the grid is not yet built and loaded. All teams are in the test bench, [NavBench](../../../OpenGothic/common/navbench.cpp).
 
-Геометрия выгружается из созданных Jolt тел через DynamicWorld: мировые треугольники статического ландшафта и статических C_Object с их масштабом и трансформациями, отдельно C_Water. Compound shapes раскрывает Jolt; рендерные меши не используются. Динамические, кинематические и живые тела в сетку не входят. В обоих вариантах до загрузки мира зафиксировано movable_vobs=0: исходные коллизионные меши предметов остаются статическими C_Object. Остальные NPC продолжают обычные распорядки.
+Geometry is discharged from Jolt -created bodies via DynamicWorld: the world triangles of the static landscape and static C_Object with their scale and transformations, separately C_Water. Compound shapes reveal Jolt; rendering mixes are not used. Dynamic, kinematic and living bodies are not included in the grid. In both versions, the world is fixed before loading movable_vobs=0: the initial collisional mixtures of objects remain static C_Object. The rest of NPC continues the normal routines.
 
-Профиль человека взят у BAU_954_MALETH из фактической legacy-капсулы [DynamicWorld](../../../OpenGothic/common/physics/dynamicworld.cpp), шаг и уклон — из гильдейских значений [MoveAlgo](../../../OpenGothic/common/game/movealgo.cpp). Формула радиуса: min(H/2, W, D)/2; цилиндр max(H−2r−H/2, 0). Центр капсулы находится на H/2 + H/4 + 15 см над ногами. Поэтому Recast берёт высоту верхней границы капсулы над землёй, консервативно заполняя промежуток под ней.
+The profile of the person is taken from BAU_954_MALETH from the actual legacy capsule [DynamicWorld](../../../OpenGothic/common/physics/dynamicworld.cpp), step and slope from guild values [MoveAlgo](../../../OpenGothic/common/game/movealgo.cpp). Radius formula: min(H/2, W, D)/2; cylinder max(H−2r−H/2, 0). The center of the capsule is on H/2 + H/4 + 15 cm above the legs. Therefore, Recast takes the height of the upper boundary of the capsule above the ground, conservatively filling the gap under it.
 
-| Параметр | Значение |
+| Parameter | Value |
 |---|---:|
-| Радиус физической капсулы | 8,172 см |
-| Полная высота физической капсулы | 62,591 см |
-| Центр капсулы над ногами | 108,886 см |
-| Высота агента Recast | 140,182 см; 15 вокселей = 150 см |
-| Максимальный шаг | 60 см; 6 вокселей. Запасное значение MoveAlgo 50 см здесь не используется |
-| Максимальный уклон | 50° |
-| Глубокая вода | глубже 140 см, по water_depth_chest; исключаются также донные поверхности, потолок пещеры экранирует воду |
-| Размер вокселя | 20 см по XZ, 10 см по Y |
-| Радиус после округления в воксели | 1 воксель = 20 см |
-| Тайл | 128 × 128 ячеек = 25,6 × 25,6 м; граница 4 ячейки |
-| Области и контуры | minRegionArea 64, mergeRegionArea 400 ячеек; maxSimplificationError 1,3; до 6 вершин полигона |
-| Статические треугольники / вода | 1 395 670 / 10 530 |
-| Непустые тайлы / полигоны | 1537 / 48286 |
+| The radius of the physical capsule | 8,172 cm |
+| Full height of the physical capsule | 62,591 cm |
+| Center capsule over your legs | 108,886 cm |
+| Agent height Recast | 140,182 cm; 15 voxel = 150 cm |
+| Maximum step | 60 cm; 6 voxel.  MoveAlgo 50 spare value not used here |
+| Maximum gradient | 50° |
+| Deep water | deeper than 140 cm water_depth_chest; bottom surfaces are also excluded, the cave ceiling screens water |
+| Size of voxel | 20 cm in XZ, 10 cm Y |
+| Radius after rounding in voxel | 1 voxel = 20 cm |
+| Tyle | 128 × 128  = 25,6 × 25,6 m cells; boundary of the 4 cell |
+| Areas and contours | minRegionArea 64, mergeRegionArea 400 cell; maxSimplificationError 1,3; to the 6 vertices of the polygon |
+| Static triangles/water | 1 395 670 / 10 530 |
+| Non-empty tiles/landfills | 1537 / 48286 |
 
-NEWWORLD построен целиком: 10,246 с (хеш + Recast/Detour), выгрузка Jolt отдельно 0,090 с. Загрузка из файлового кэша с повторным хешированием — 0,087 с, выгрузка геометрии для проверки ключа ещё 0,089 с. Загрузка самого сохранения в эти числа не входит. Кэш — 11 266 644 байт (10,74 МиБ). Ограничение 10 минут и региональный запасной вариант не понадобились.
+NEWWORLD built entirely: 10,246 s (hash + Recast/Detour), unloading Jolt separately 0,090 s Download from the file cache with repeated hashing – 0,087 s, upload geometry to check the key more 0,089 s The download of the saving itself is not included in these numbers. Cash - 11 266 644 byte (10,74 MiB).  10 Minute Limit and Regional Backup Not Needed.
 
-Ключ `dbf24e265365ef39`: хеш имени мира, всех статических и водных треугольников с трансформациями и параметров, включая версию алгоритма. Файл содержит независимые тайлы Detour, версию формата, порядок байтов и контрольные суммы тайлов. Переходы, прыжки и off-mesh links не добавлялись.
+ `dbf24e265365ef39` key: hash name of the world, all static and water triangles with transformations and parameters, including the version of the algorithm. The file contains independent Detour tiles, format version, byte order and checksums of tiles. Transitions, jumps and off-mesh links no-add.
 
-## 1. Покрытие родной сети путей
+## 1. Coverage of the native path network
 
-Проверены все неориентированные рёбра родной сети WayMatrix, каждое ровно один раз. Концы запроса — groundPos точек; длина ребра — штатная Conn::len графа. Длина пути — 3D-длина string-pulled маршрута между проекциями. Ближайший полигон ищется в пределах 1 м по XZ и 2 м по Y; расстояния проекции сохранены в JSONL. Неполный путь Detour считается отсутствием пути.
+All unoriented edges of the native WayMatrix network were tested, each one at a time. End of query – groundPos points; rib length - standard Conn::len graph. The 3D length of the string-pulled route between the projections. The nearest polygon is searched within 1 m by XZ and 2 m by Y; projection distances are maintained in JSONL. The Incomplete Detour Path is considered to be the No Way.
 
-| Показатель | Рёбер | Доля всех рёбер |
+| Indicator | rueber | Lot of ribs |
 |---|---:|---:|
-| Есть полный путь | 3368 / 3402 | 99,00% |
-| Нет пути | 34 / 3402 | 1,00% |
-| Путь длиннее ребра более чем в 1,5 раза | 2 / 3402 | 0,059% |
+| There's a full way | 3368 / 3402 | 99,00% |
+| No way | 34 / 3402 | 1,00% |
+| The path is more than 1,5 times the length of the rib | 2 / 3402 | 0,059% |
 
-Среди рёбер с путём доля удлинений — 0,059%. У 29 провалов причина disconnected, у 2 start_off_mesh, у 3 end_off_mesh.
+And among the ribs, the portion of the lengthening — 0,059%. U 29 cause of failure disconnectedooh 2 start_off_meshooh 3 end_off_mesh.
 
-### Топ-20 рёбер без пути
+### Top-20 ribless
 
-Порядок — по убыванию штатной длины ребра. Места сопоставлены строго через points[waypoint] в [places.json](../../../server/src/gothic_ai/gamedata/places.json). Это кандидаты для последующей пробы переходов; тип перехода этим запросом не устанавливается.
+Order - by decreasing the standard length of the rib. Places are matched strictly through points[waypoint] in [places.json](../../../server/src/gothic_ai/gamedata/places.json). These are candidates for the subsequent trial of transitions; the type of transition is not specified by this request.
 
-| Откуда | Куда | Место | Длина, м | Причина |
+| Wherefore | Where | Place | Length, m | Reason |
 |---|---|---|---:|---|
-| `NW_CITY_HABOUR_SHIP_01` | `NW_CITY_PIRATESCAMP_01` | набережная Хориниса → стоянка Скипа на берегу | 93,89 | disconnected |
-| `NW_LAKE_GREG_TREASURE_01` | `NW_LAKE__WATER_04` | озеро у большой фермы | 38,01 | disconnected |
-| `NW_FARM1_OUT_10` | `NW_FARM1_OUT_15` | двор фермы Лобарта | 24,34 | disconnected |
-| `NW_FARM1_OUT_07` | `NW_FARM1_OUT_10` | двор фермы Лобарта | 17,06 | disconnected |
-| `NW_FARM1_MILL_04` | `NW_FARM1_OUT_10` | мельница фермы Лобарта → двор фермы Лобарта | 16,05 | disconnected |
-| `NW_PATH_TO_MONASTER_AREA_04` | `NW_PATH_TO_MONASTER_AREA_05` | окрестности дороги к монастырю | 13,98 | disconnected |
-| `NW_PATH_TO_MONASTER_AREA_04` | `NW_PATH_TO_MONASTER_AREA_10` | окрестности дороги к монастырю | 12,30 | disconnected |
-| `NW_FOREST_PATH_66` | `NW_FOREST_PATH_67` | лес с кострищами | 10,48 | end_off_mesh |
-| `NW_CITY_KANAL_07` | `NW_CITY_KANAL_08` | проходы канализации Хориниса | 10,30 | disconnected |
-| `NW_PATH_TO_MONASTER_AREA_03` | `NW_PATH_TO_MONASTER_AREA_04` | окрестности дороги к монастырю | 9,45 | disconnected |
-| `NW_CITY_MERCHANT_PATCH_45` | `NW_CITY_MERCHANT_PATCH_45_B` | проход от городских ворот к рынку | 9,10 | disconnected |
-| `NW_PATH_TO_MONASTERY_06` | `NW_PATH_TO_MONASTER_AREA_04` | дорога к монастырю → окрестности дороги к монастырю | 7,58 | disconnected |
-| `NW_PATH_TO_MONASTER_AREA_04` | `NW_PATH_TO_MONASTER_AREA_09` | окрестности дороги к монастырю | 6,91 | disconnected |
-| `NW_LIGHTHOUSE_IN_15` | `NW_LIGHTHOUSE_IN_16` | внутренние помещения маяка | 6,00 | disconnected |
-| `NW_CITY_MERCHANT_PATCH_45_B` | `NW_CITY_MERCHANT_PATCH_45_C` | проход от городских ворот к рынку | 5,96 | disconnected |
-| `NW_CASTLEMINE_TROLL_04_A` | `NW_CASTLEMINE_TROLL_04_B` | стоянка лесоруба Грома | 5,78 | disconnected |
-| `NW_LIGHTHOUSE_IN_11` | `NW_LIGHTHOUSE_IN_13` | внутренние помещения маяка | 5,71 | end_off_mesh |
-| `NW_LIGHTHOUSE_IN_10` | `NW_LIGHTHOUSE_IN_11` | внутренние помещения маяка | 5,67 | disconnected |
-| `NW_LIGHTHOUSE_IN_13` | `NW_LIGHTHOUSE_IN_14` | внутренние помещения маяка | 5,51 | start_off_mesh |
-| `NW_TROLLAREA_PORTALTEMPEL_27` | `NW_TROLLAREA_PORTALTEMPEL_DEADALLIGATOR` | храм древнего портала | 5,28 | disconnected |
+| `NW_CITY_HABOUR_SHIP_01` | `NW_CITY_PIRATESCAMP_01` | embankment of Khorinis → Parking Skip on the shore | 93,89 | disconnected |
+| `NW_LAKE_GREG_TREASURE_01` | `NW_LAKE__WATER_04` | lakeside | 38,01 | disconnected |
+| `NW_FARM1_OUT_10` | `NW_FARM1_OUT_15` | courtyard lobart | 24,34 | disconnected |
+| `NW_FARM1_OUT_07` | `NW_FARM1_OUT_10` | courtyard lobart | 17,06 | disconnected |
+| `NW_FARM1_MILL_04` | `NW_FARM1_OUT_10` | lobart Farm Mill → Lobart Farm Courtyard | 16,05 | disconnected |
+| `NW_PATH_TO_MONASTER_AREA_04` | `NW_PATH_TO_MONASTER_AREA_05` | monasteryside | 13,98 | disconnected |
+| `NW_PATH_TO_MONASTER_AREA_04` | `NW_PATH_TO_MONASTER_AREA_10` | monasteryside | 12,30 | disconnected |
+| `NW_FOREST_PATH_66` | `NW_FOREST_PATH_67` | firewood | 10,48 | end_off_mesh |
+| `NW_CITY_KANAL_07` | `NW_CITY_KANAL_08` | sewerage passages of Khorinis | 10,30 | disconnected |
+| `NW_PATH_TO_MONASTER_AREA_03` | `NW_PATH_TO_MONASTER_AREA_04` | monasteryside | 9,45 | disconnected |
+| `NW_CITY_MERCHANT_PATCH_45` | `NW_CITY_MERCHANT_PATCH_45_B` | passage from the city gate to the market | 9,10 | disconnected |
+| `NW_PATH_TO_MONASTERY_06` | `NW_PATH_TO_MONASTER_AREA_04` | road to the monastery → the surroundings of the road to the monastery | 7,58 | disconnected |
+| `NW_PATH_TO_MONASTER_AREA_04` | `NW_PATH_TO_MONASTER_AREA_09` | monasteryside | 6,91 | disconnected |
+| `NW_LIGHTHOUSE_IN_15` | `NW_LIGHTHOUSE_IN_16` | lighthouse | 6,00 | disconnected |
+| `NW_CITY_MERCHANT_PATCH_45_B` | `NW_CITY_MERCHANT_PATCH_45_C` | passage from the city gate to the market | 5,96 | disconnected |
+| `NW_CASTLEMINE_TROLL_04_A` | `NW_CASTLEMINE_TROLL_04_B` | lumberjack | 5,78 | disconnected |
+| `NW_LIGHTHOUSE_IN_11` | `NW_LIGHTHOUSE_IN_13` | lighthouse | 5,71 | end_off_mesh |
+| `NW_LIGHTHOUSE_IN_10` | `NW_LIGHTHOUSE_IN_11` | lighthouse | 5,67 | disconnected |
+| `NW_LIGHTHOUSE_IN_13` | `NW_LIGHTHOUSE_IN_14` | lighthouse | 5,51 | start_off_mesh |
+| `NW_TROLLAREA_PORTALTEMPEL_27` | `NW_TROLLAREA_PORTALTEMPEL_DEADALLIGATOR` | arch-portal | 5,28 | disconnected |
 
-## 2. Одинаковые пары: напрямую и по сетке
+## 2. Same pairs: directly and on the grid
 
-204 уникальные пары, по 34 на место. Источник — точка родной сети, цель — FP_* на расстоянии 10–40 м в 3D. Выбор из отсортированных имён перемешан mt19937 с семенем 7; пары между местами не повторяются. Все проходы выполняет один и тот же человек BAU_954_MALETH, шагом.
+204 unique pairs on 34 in place. Source: The point of the home network, the goal FP_* distance 10–40 m 3D. Selection of sorted names mixed with mt19937 seed 7; pairings between places do not repeat. All passes are performed by the same person BAU_954_MALETH, step by step.
 
-Каждый вариант каждой пары получает заново созданные GameSession и World из одного chapter-one save_slot_1.sav, семя 7 и время 10:00. NPC ставится на groundPos вейпоинта, герой — на 5 м в стороне по Z и затем неподвижен. Цепочка может выйти за радиус полного ИИ 30 м; это сохраняет обычную политику движка. Во время хода телепортаций нет.
+Each variant of each pair receives newly created GameSession and World from one chapter-one save_slot_1.sav, a 7 seed and a time 10:00. NPC is placed on the groundPos vapoint, the hero is on the 5 m sideways on Z and then is stationary. The chain can go beyond the radius of full AI 30 m; this keeps the engine's usual policy. There are no teleportations during the course.
 
-Прямой вариант вызывает тот же AiQueue::aiGoToPoint(FP), что npcgo. Для сетки добавлен минимальный Npc::goToPosition: цель хранится по значению в существующем GT_Point, без поиска по графу; координата земли переводится в координату центра для существующей проверки близости. Допуск промежуточной точки — 20 см, включая состояние после отскока. Следующая точка задаётся после завершения предыдущей; в конце остаётся обычный прямой ход к исходной цели. MoveAlgo и физическая ходьба DynamicWorld не переписаны.
+The direct variant causes the same AiQueue::aiGoToPoint(FP) as npcgo. The minimum Npc::goToPosition: the target is stored by value in the existing GT_Point, without searching by graph; the coordinate of the earth is translated into the coordinate of the center for the existing proximity check. Intermediate point tolerance – 20 cm, including post-rebound state. The next point is set after the previous one is completed; at the end, there is a normal straight path to the original goal. MoveAlgo  DynamicWorld physical walking is not rewritten.
 
-Успех — расстояние от ног до groundPos цели строго меньше 100 см за 90 000 мс. Время ниже — игровые секунды, не ускоренное настенное время runner; таймауты входят в медиану всех как 90 с. Медианы дошедших рассчитаны по успешным ходам своего варианта.
+Success – the distance of the legs to the groundPos target is strictly less than 100 cm per 90 000 ms. Time Lower – Playing Seconds, Not Accelerated Wall Time runner; timeouts are included in the median of all as 90 s Median reached calculated on the successful moves of their version.
 
-События — существующий OPENGOTHIC_STUCK_LOG: менее 50 см прогресса за 3 с, восстановление после движения более 1 м. Учитываются только sample измеренного прохода и BAU_954_MALETH, включая эпизоды на границе окна. Один ход может дать несколько эпизодов, поэтому частота на 100 бывает больше 100. Отсутствие пути тоже является неуспехом, даже если детектор не увидел активного движения.
+Events - existing OPENGOTHIC_STUCK_LOG: less 50 cm progress beyond 3 s, recovery after movement over 1 m. Only sample of the measured pass and BAU_954_MALETH are taken into account, including episodes at the window boundary. One move can produce multiple episodes, so the frequency on 100 is higher 100. Lack of path is also a failure, even if the detector did not see active movement.
 
-| Место | Вариант | Дошли | Доля | Застреваний / 100 | Медиана всех, с | Медиана дошедших, с | Нет пути |
+| Place | Variant | Got it | Share | Stucks / 100 | Median all, with | Median come, with | No way |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Рынок | прямо | 8/34 | 23,53% | 185,29 | 90,00 | 21,43 | — |
-| Рынок | сетка | 22/34 | 64,71% | 20,59 | 64,65 | 33,28 | 1 |
-| Гавань | прямо | 7/34 | 20,59% | 141,18 | 90,00 | 26,03 | — |
-| Гавань | сетка | 29/34 | 85,29% | 5,88 | 53,78 | 50,93 | 0 |
-| Ферма Онара | прямо | 12/34 | 35,29% | 138,24 | 90,00 | 31,88 | — |
-| Ферма Онара | сетка | 29/34 | 85,29% | 14,71 | 45,73 | 43,90 | 0 |
-| Ферма Лобарта | прямо | 20/34 | 58,82% | 97,06 | 43,60 | 32,65 | — |
-| Ферма Лобарта | сетка | 30/34 | 88,24% | 23,53 | 36,13 | 35,42 | 1 |
-| Узкие улицы портового квартала | прямо | 6/34 | 17,65% | 152,94 | 90,00 | 29,90 | — |
-| Узкие улицы портового квартала | сетка | 31/34 | 91,18% | 5,88 | 52,12 | 50,87 | 1 |
-| Узкие улицы Верхнего квартала | прямо | 8/34 | 23,53% | 208,82 | 90,00 | 15,53 | — |
-| Узкие улицы Верхнего квартала | сетка | 14/34 | 41,18% | 8,82 | 90,00 | 24,35 | 1 |
-| Все места | прямо | 61/204 | 29,90% | 153,92 | 90,00 | 26,13 | — |
-| Все места | сетка | 155/204 | 75,98% | 13,24 | 49,10 | 39,87 | 4 |
+| Market | straight | 8/34 | 23,53% | 185,29 | 90,00 | 21,43 | — |
+| Market | net | 22/34 | 64,71% | 20,59 | 64,65 | 33,28 | 1 |
+| harbor | straight | 7/34 | 20,59% | 141,18 | 90,00 | 26,03 | — |
+| harbor | net | 29/34 | 85,29% | 5,88 | 53,78 | 50,93 | 0 |
+| Onara Farm | straight | 12/34 | 35,29% | 138,24 | 90,00 | 31,88 | — |
+| Onara Farm | net | 29/34 | 85,29% | 14,71 | 45,73 | 43,90 | 0 |
+| Lobart Farm | straight | 20/34 | 58,82% | 97,06 | 43,60 | 32,65 | — |
+| Lobart Farm | net | 30/34 | 88,24% | 23,53 | 36,13 | 35,42 | 1 |
+| Narrow streets of the port quarter | straight | 6/34 | 17,65% | 152,94 | 90,00 | 29,90 | — |
+| Narrow streets of the port quarter | net | 31/34 | 91,18% | 5,88 | 52,12 | 50,87 | 1 |
+| Narrow streets of the Upper Quarter | straight | 8/34 | 23,53% | 208,82 | 90,00 | 15,53 | — |
+| Narrow streets of the Upper Quarter | net | 14/34 | 41,18% | 8,82 | 90,00 | 24,35 | 1 |
+| All places | straight | 61/204 | 29,90% | 153,92 | 90,00 | 26,13 | — |
+| All places | net | 155/204 | 75,98% | 13,24 | 49,10 | 39,87 | 4 |
 
-| Исход одной и той же пары | Пар |
+| The outcome of the same pair | par |
 |---|---:|
-| Дошли оба | 61 |
-| Дошёл только вариант по сетке | 94 |
-| Дошёл только прямой вариант | 0 |
-| Не дошли оба | 49 |
+| Both of them | 61 |
+| Only the grid option came through | 94 |
+| It's only the direct version | 0 |
+| Neither of them | 49 |
 
-На 61 паре, где дошли оба, медианы времени: 26,13 с напрямую и 24,13 с по сетке; медиана попарной разницы «сетка − прямо» равна 0,00 с. Всего зарегистрировано 314 эпизодов напрямую и 27 по сетке.
+On the 61 pair, where both reached, the medians of time: 26,13 with direct and 24,13 with grid; the median of the pairwise difference "net - straight" is equal to 0,00 s. Total recorded 314 episodes directly and 27 on the grid.
 
-Осталось 49 неуспешных сеточных ходов: 4 без пути и 45 при полном пути Detour. В Верхнем квартале дошли только 14/34 даже по сетке. Низкая частота застреваний сама по себе не означает, что NPC достиг цели.
+ 49 of unsuccessful grid moves: 4 without a path and 45 with a full path Detour. In the Upper Quarter, only 14/34 reached even on the grid. Low-stuck frequency does not mean that NPC has achieved its goal.
 
-Погони пропущены: come ведёт NPC к герою, approach — героя к NPC. Готового стенда «NPC за другим NPC по распорядку» и перестроения сеточного пути к движущейся цели нет; 50 таких погонь не подменялись статическими целями.
+Chases missed: come leads NPC to hero, approach to hero NPC. There is no ready test bench "NPC after another NPC in routine" and no rebuilt grid path to the moving target; 50 these goals were not replaced by static goals.
 
-### Топ-10 мест застревания прямого хода
+### Top -10 places of straight-line stranding
 
-Место берётся из ближайшего вейпоинта именно начала эпизода, через points[waypoint], а не из начальной точки всего маршрута. «Ходов» — уникальные прямые проходы с эпизодом в этом месте; один проход может встретиться в нескольких местах. Контрольный Малет в рейтинг не входит.
+The location is taken from the nearest vapoint at the beginning of the episode, through points[waypoint]The "Movements" are unique straight passages with an episode at this location; one passage may meet in several places. Control Malet is not included in the rating.
 
-| Место | Эпизодов | Ходов с эпизодом | Из них не дошли |
+| Place | Episodes | Episode-show moves | They didn't get through |
 |---|---:|---:|---:|
-| бедные дома портового квартала | 46 | 30 | 30 |
-| дома Верхнего квартала у лавки Лютеро | 36 | 15 | 15 |
-| улицы Верхнего квартала | 25 | 9 | 9 |
-| дома и склад у гавани | 17 | 8 | 7 |
-| рыночная площадь Хориниса | 16 | 8 | 8 |
-| бордель портового квартала | 16 | 6 | 6 |
-| кухня большой фермы | 15 | 6 | 5 |
-| покои Ли и Халеда | 12 | 5 | 5 |
-| дорога от фермы Лобарта к Хоринису | 11 | 6 | 5 |
-| проход от городских ворот к рынку | 10 | 2 | 2 |
+| port-town | 46 | 30 | 30 |
+| upper Quarter by Lutero's shop | 36 | 15 | 15 |
+| street | 25 | 9 | 9 |
+| harbourhouse | 17 | 8 | 7 |
+| horinis | 16 | 8 | 8 |
+| port-town brothel | 16 | 6 | 6 |
+| farm-kitchen | 15 | 6 | 5 |
+| lee and Khaled | 12 | 5 | 5 |
+| farmway Lobart to Khorinis | 11 | 6 | 5 |
+| passage from the city gate to the market | 10 | 2 | 2 |
 
-## 3. Контроль: Малет и забор пастбища
+## 3. Control: Mallet and pasture fence
 
-Подготовка точно повторяет [intentional.bench](../2026-10-16-stuck/intentional.bench): герой у NW_FARM1_ENTRANCE_03, put Малета 0 0 −1400, затем герой у NW_FARM1_ENTRANCE_01 и 1 с ожидания. Цель FP_ROAM_FARM1_SHEEP_09. Оба варианта также получают отдельный свежий мир.
+Preparation exactly repeats [intentional.bench](../2026-10-16-stuck/intentional.bench): hero in NW_FARM1_ENTRANCE_03, put Malet 0 0 −1400, then the hero NW_FARM1_ENTRANCE_01 and 1 with waiting. Goal FP_ROAM_FARM1_SHEEP_09. Both options also have a separate fresh world.
 
-| Вариант | Дошёл <1 м | Время / лимит, с | Осталось до цели, м | Застреваний |
+| Variant | Got it <1 m | Time/limit, with | It's all over the place, m | Stucks |
 |---|---|---:|---:|---:|
-| Прямо | нет | 90,00 / 90 | 12,532 | 1 |
-| По сетке | да | 23,77 / 90 | 0,986 | 0 |
+| Right | no | 90,00 / 90 | 12,532 | 1 |
+| Grided | yes | 23,77 / 90 | 0,986 | 0 |
 
-Маршрут Detour содержит три точки: старт, один промежуточный угол и финиш. По сетке Малет приходит в пределах 0,986 м от цели без эпизода застревания; прямой вариант остаётся у прежнего забора, около (14112, 1800, −15989) см.
+The Detour route consists of three points: start, one intermediate angle and finish. On the grid, Malet comes within 0,986 m from target without episode of stuckness; the direct variant remains at the previous fence, about (14112, 1800, −15989) cm.
 
-## Вид сверху
+## View from above
 
-Проекция XZ всех слоёв: X вправо, Z вверх. Зелёное — полигоны Recast, тёмное — родная сеть путей, красное — рёбра без пути по сетке. Синий крест — центр кадра. Отдельные крыши и другие несвязанные поверхности тоже видны в проекции; связность проверена Detour, а не цветом изображения.
+Projection of XZ of all layers: X to the right, Z up. Green is Recast polygons, dark is the native path network, red is the edges without a path on the grid. Blue Cross - center of the frame. Individual roofs and other unrelated surfaces are also visible in the projection; connectivity is Detour checked, not the color of the image.
 
-Ферма Лобарта: центр NW_FARM1_ENTRANCE_01, ширина кадра 140 м.
+Lobart Farm: NW_FARM1_ENTRANCE_01 Center, frame width 140 m.
 
-![Сетка и сеть путей фермы Лобарта](lobart.png)
+![Lobart Farm Tracks and Network](lobart.png)
 
-Рынок: центр NW_CITY_MERCHANT_PATH_20, ширина кадра 100 м.
+Market: NW_CITY_MERCHANT_PATH_20 center, frame width 100 m.
 
-![Сетка и сеть путей рынка](market.png)
+![Market grid and network](market.png)
 
-## Данные, повторение и проверки
+## Data, repetition and verification
 
-[summary.json](summary.json) содержит все числа, параметры, контроль, причины отсутствия пути и сводку по местам. Сохранены [все 3402 ребра](raw/coverage.jsonl), [204 пары](raw/pairs.jsonl), [410 проходов с числами эпизодов](raw/trials-with-stuck.jsonl): всего 874 047 байт JSONL. Исходный stuck.jsonl со всеми окружающими NPC занимает 3 228 733 байта и по лимиту 1 МБ не включён; в сводке сохранены результаты только испытуемого NPC. Полигонная выгрузка для PNG и файл кэша также не коммитятся.
+[summary.json](summary.json) contains all numbers, parameters, control, reasons for the lack of path and a summary by place.  [all 3402 ribs](raw/coverage.jsonl), [204 pair](raw/pairs.jsonl), [410 episode-show](raw/trials-with-stuck.jsonl) saved: total 874 047 bytes JSONL. The original stuck.jsonl with all surrounding NPC takes 3 228 733 byte and 1 MB limit not enabled; the results are only saved by the test subject NPC. The ground upload for PNG and the cache file are also not commited.
 
-Запускать из этой копии репозитория на Ryzen. [run.sh](run.sh) берёт общий body-simulation.lock на всё время серии, работает по одному runner и использует абсолютные пути. Код возврата 75 означает занятый Ryzen. Исходные данные и сборка этой задачи находятся только в ~/gothic-ai/nav-mesh/.
+Run from this repository to Ryzen. [run.sh](run.sh) takes the total body-simulation.lock for the entire series, runs on one runner and uses absolute paths.  75 return code means occupied Ryzen. The initial data and the assembly of this task are only in ~/gothic-ai/nav-mesh/.
 
 ```sh
 RUNNER=/absolute/build/opengothic/gothic-body-runner \
@@ -167,12 +167,12 @@ python3 scripts/navmesh_measure.py summarize \
   --output /absolute/navmesh-repeat --report /absolute/navmesh-repeat/summary
 ```
 
-Для отдельного контроля есть --control-only, для продолжения той же серии — --measure-only --resume. Сохранённые пары при продолжении переиспользуются. Кэш по умолчанию лежит в OUT/cache; CACHE позволяет вынести его в отдельный абсолютный каталог. Локальный Gothic.ini стенда фиксирует movable_vobs=0, настройки пользовательской игры не меняются.
+For a separate control, there is --control-only, to continue the same series — --measure-only --resume. The saved pairs are reused when continued. Cash is the default in the OUT/cache; CACHE this allows you to put it in a separate absolute catalog. Local Gothic.ini stand-up movable_vobs=0The user game settings do not change.
 
-Проверено на Ryzen 3950X: сборки Gothic2Notr и gothic-body-runner, контракт gothic-navmesh-contract (обход стены через тайлы, недостижимый остров, кэш и его инвалидация/повреждение, глубокая и мелкая вода, пещера, экспорт), 3402 запроса покрытия, 204 пары и контроль Малета. Окончательная выгрузка штатных длин рёбер получена отдельным запуском из того же кэша; ключ кэша, признаки полноты и длины всех 3402 запросов совпали. На Mac выполнена одна финальная сборка Gothic2Notr, nice 19, два задания; игру и стенд на Mac не запускали. Полный pytest и e2e не запускались.
+Checked for Ryzen 3950X:assemblies Gothic2Notr and gothic-body-runner,  gothic-navmesh-contract (Type of the Wall, Unattainable Island cache and its disability/damage, deep and shallow water, cave, export), 3402 coverage request, 204 pair and control Malet. Final unloading of standard rib lengths received by separate launch from the same cache; cache key, completeness and length of all 3402 queries matched.  Mac completed one final build of Gothic2Notr, nice 19, two tasks; the game and the test bench on Mac did not start.  pytest and e2e are not fully operational.
 
-Данные относятся к legacy-ходьбе NPC этого worktree. Переход NPC на CharacterVirtual и учитель по сетке на стенде (этап 2б) остаются отдельными задачами. В игру сетка не идёт: NPC ходит по знакомым дорогам и своими глазами ([концепт](../../../docs/navigation.md#решения)).
+The data relate to the legacy walk of this NPC  worktree. Transition NPC on CharacterVirtual and the teacher on the grid in the test environment (stage 2) b remain separate tasks. The grid does not go into the game: NPC walks on familiar roads and with his own eyes ([concept](../../../docs/navigation.md#decisions)).
 
-## Вывод
+## Conclusion
 
-Ход по углам повысил доходимость с 29,90% до 75,98% и снизил частоту эпизодов со 153,92 до 13,24 на 100 ходов, сохранив успех на каждой из 61 пары с успешным прямым ходом. Для этапа 2б это подходящая основа, но одного безусловного прохода по цепочке недостаточно: нужны контроль достижения и прогресса, перепрокладка и запасной путь, особенно для оставшихся 49 пар и Верхнего квартала. Для переходов сначала нужны нативные пробы 34 разрывов, в том числе маяка, канализации, фермы Лобарта и дороги к монастырю, с отдельным учётом принятого запрета глубокой воды.
+The cornering move increased the return from 29,90% to 75,98% and reduced the episode frequency from 153,92 to 13,24 on 100 moves maintaining success on each of the 61 pairs with a successful straight move. For the stage 2b this is a suitable basis, but one unconditional passage along the chain is not enough: you need control of achievement and progress, relaying and a backup path, especially for the remaining ones 49 par and upper quarter. For the transitions, first, native 34 break samples are needed, including a lighthouse, sewerage, Lobart farm and the road to the monastery, taking into account the adopted deep water ban.

@@ -1,324 +1,324 @@
-# Мимические жесты и утечка чувства
+# Facial gestures and leakage of feeling
 
-2026-11-09. Вопрос пользователя: можно ли, кроме рта и эмоции, дать лицу мимические приёмы, по которым читается невербальная информация. Например, бровь, поднятую от недоверия, ухмылку, поджатые губы, взгляд в сторону и прорыв настоящего чувства, когда персонаж врёт.
+2026-11-09. User question: is it possible, in addition to the mouth and emotions, to give the face facial techniques, which read non-verbal information. For example, an eyebrow raised from distrust, a grin, squeezed lips, a look to the side and a breakthrough of real feeling when the character lies.
 
-Это продолжение [пробы эмоций Audio2Face](audio2face.md#эмоции-на-входе-2026-11-09). Метка эмоции даёт лицо, которое говорит в чувстве: брови, веки, прищур, щёки, углы рта. Но сама сеть не делает жестов, которые что-то сообщают помимо речи. Это новый слой, поэтому сначала исследование.
+It's a continuation [emotion-test Audio2Face](audio2face.md#emotions-at-the-entrance-2026-11-09). The emotion mark gives a face that speaks in feeling: eyebrows, eyelids, squints, cheeks, corners of the mouth. But the network itself doesn't make gestures that communicate anything other than speech. This is a new layer, so first study.
 
-## Цель
+## Goal
 
-Персонаж в разговоре показывает лицом то, что не сказал словами:
-- отношение к сказанному: сомнение, насмешку, презрение, сдержанность;
-- реакцию слушателя;
-- когда врёт — редкий короткий прорыв настоящего чувства, который внимательный игрок может заметить.
+The character in the conversation shows the face what he did not say in words:
+- attitude to what has been said: doubt, ridicule, contempt, restraint;
+- listener;
+- when lying is a rare short break of a real feeling that the attentive player can notice.
 
-Жесты ложатся поверх лица по звуку и эмоции и не ломают губы речи.
+Gestures lie over the face in sound and emotion and do not break the lips of speech.
 
-## Как бывает
+## Like it is
 
-**Три вида сигналов лица в разговоре** (Chovil 1991, разбор записанных разговоров):
-- **синтаксические** — ударение, вопрос, восклицание. Это самый частый вид, и в нём больше всего движений бровей: поднять или опустить на слове;
-- **комментарии говорящего** — отношение к своим словам: «не знаю» (пожатие лицом), «вспоминаю», «шучу»;
-- **комментарии слушающего** — отклик, пока говорит другой: вспышка бровей, полуулыбка, понимание, сомнение.
+**Three Types of Face Signals in Conversation** (Chovil 1991, analysis recorded):
+- **syntactic** — stress, question, exclamation. This is the most frequent type, and it has the most eyebrow movements: raise or lower at the word;
+- **commentator** — I say, I don’t know, "I’m" (not sure,)I’m "just"kidding. ";
+- **listener** — response while another speaks: flash of eyebrows, half-smile, understanding, doubt.
 
-**Жесты и их время:**
-- **Вспышка бровей** — приветствие и узнавание. Брови поднимаются за 100 мс, и с одинаковой скоростью во всех культурах. Целиком вспышка длится около 1/5 с (Grammer и др. 1987, по пересказу; первоисточник не открыт).
-- **Брови и тон.** Брови поднимаются вместе с тоном голоса в 71 % случаев, и 38 % движений бровей приходятся на молчание (Cavé 1996, [eyes.md](eyes.md)).
-- **Настоящая улыбка** — улыбка рта вместе с прищуром нижних век и поднятыми щеками (маркер Дюшенна). У вежливой или наигранной улыбки прищура нет. Настоящая длится от 0,5 до 4 с, наигранная бывает и короче, и длиннее (Ekman, Friesen 1982, по обзору).
-- **Микровыражение** — непроизвольный короткий прорыв чувства. По замеру Yan и др. 2013, это до 500 мс целиком и до 260 мс на подъём.
+**Gestures and their time:**
+- **Eyebrow flash** — greeting. Eyebrows rise beyond 100 ms, and at the same rate in all cultures. The whole outbreak lasts about 1/5 s (Grammer, etc. 1987, paraphrasingly; source is not open).
+- **Eyebrows and tone.** Eyebrows rise with tone of voice in 71 % of cases, and 38 % of eyebrow movements are silent (Cavé 1996, [eyes.md](eyes.md)).
+- **A real smile** — smile of the mouth along with the squint of the lower eyelids and raised (cheeks Duchenne marker). A polite or pretended smile has no squint. The present lasts from 0,5 to 4 s, played is shorter and longer (Ekman, Friesen 1982, according to the review).
+- **Micro-expression** — short-lived. Measurement of Yan et al. 2013, this is up to 500 ms in full and up to 260 ms on the rise.
 
-**Утечка при лжи на деле слабая и редкая:**
-- Porter, ten Brinke 2008: люди показывали настоящее, наигранное, подавленное или замаскированное чувство, всего 697 выражений.
-  - Микровыражения были у 22 % людей, но только в 2 % выражений, и всегда половиной лица — верхней или нижней, ни разу целиком.
-  - У замаскированных чувств лицо противоречивее, и человек чаще моргает.
-  - Негативное чувство подделать труднее, чем радость. Подделать идеально не смог никто.
-- Сводка 116 исследований (DePaulo и др. 2003): сигналы лжи в среднем очень слабые, средний эффект d ≈ 0,1. Самые заметные — напряжённость и голос: d ≈ 0,27, и тон выше.
-- **Отведённый взгляд лжи не выдаёт**, хотя во всём мире его считают главным признаком.
+**Leakage when lying is actually weak and rare:**
+- Porter, ten Brinke 2008: people showed real, playful, depressed or disguised feelings, all 697 expressions.
+  - Microexpressions were in 22 % of people, but only in 2 % of expressions, and always half of the face - upper or lower, never once whole.
+  - In disguised feelings, the face is more contradictory, and a person blinks more often.
+  - Negative feeling is harder to fake than joy. No one could fake it perfectly.
+- Summary of 116 studies (DePaulo, etc. 2003): lie signals are on average very weak, the average effect is very low d ≈ 0,1. The most noticeable are tension and voice: d ≈ 0,27, and the tone is higher.
+- **A look away from lies does not betray**, although it is considered the main feature throughout the world.
 
-Отсюда вывод для игры: настоящие признаки лжи почти невидимы, а признак, в который все верят, ложный. Поэтому утечка в игре — условный, но честно редкий знак. Он не должен быть отведённым взглядом и не должен решать сцену за игрока.
+Hence the conclusion for the game: the real signs of lying are almost invisible, and the sign that everyone believes in is false. Therefore, a leak in the game is a conditional, but honestly rare sign. He doesn’t have to be a distant eye and he doesn’t have to decide the scene for the player.
 
-## Как делают другие
+## How other projects handle this
 
-- **Встраиваемые агенты, BML и SmartBody** (USC ICT). Речь и жесты лица — разные поведения в одном блоке. Лицо задаётся единицами FACS: `<face type="FACS" au="1" amount="0.5"/>`. У каждого жеста есть точки времени `start`, `ready`, `stroke`, `relax`, `end`, и их привязывают к словам речи. Жесты лица отделены от движения губ. Greta (Pelachaud) идёт на шаг выше: из намерения («подчеркнуть», «усомниться») выбирает сигналы.
-  - Это прямо наша схема: LLM ставит намерение и слово, движок играет жест на формах.
-- **Speech Graphics SGX** по звуку переключает режимы поведения (позитив, негатив, усилие, смех), а их можно задать и разметкой. Модификаторы управляют силой и скоростью движений и частотой морганий, есть повороты головы и перескоки глаз. Это по словам самой компании.
-- **NVIDIA ACE**: Audio2Emotion по голосу угадывает эмоцию и подаёт её в Audio2Face. Жестов сверх эмоции там нет.
-- **Микровыражения у виртуальных лиц** (Queiroz, Musse, Badler 2014; повторено в 2021 и 2023). Зрители узнают и основное выражение, и короткое вставленное второе, а лицо кажется эмоционально глубже. Значит, утечку на анимированном лице видно.
-- **L.A. Noire** (2011) — допросы по лицам, снятым с актёров (MotionScan).
-  - Ловушки:
-    - ранние свидетели выдают ложь так утрированно, что почти объявляют её, а поздние нечитаемы;
-    - на каждый вопрос только один верный ответ;
-    - игроки сводили чтение лица к правилу «замер — правда, бегающие глаза — сомнение».
-  - Урок: лицо — подсказка, а не замок. Сила знака должна быть ровной, а ошибка в чтении не должна обрывать сцену.
+- **Embedded Agents, BML and SmartBody** (USC ICT). Speech and facial gestures – different behaviors in one block. Face is given by units FACS: `<face type="FACS" au="1" amount="0.5"/>`. Each gesture has a time point `start`, `ready`, `stroke`, `relax`, `end`, and they are tied to the words of speech. Face gestures separated from lip movement. Greta (Pelachaud) goes a step higher: from the intention ("underline", "doubt") chooses signals.
+  - This is our schema: LLM puts intent and word, the engine plays gesture on forms.
+- **Speech Graphics SGX** by sound switches modes of behavior (positive, negative, effort, laughter), and they can be set by marking. Modifiers control the strength and speed of movements and the frequency of blinking, there are turns of the head and eye jumps. That's what the company says.
+- **NVIDIA ACE**: Audio2Emotion he can guess the emotion and put it in Audio2Face. There are no gestures beyond emotion.
+- **Microexpressions in Virtual Faces** (Queiroz, Musse, Badler 2014; repeated in 2021 and 2023). Viewers recognize both the main expression and the short inserted second, and the face seems emotionally deeper. So you can see the leak on the animated face.
+- **L.A. Noire** (2011) — interrogation on persons removed from actors (MotionScan).
+  - Pitfalls:
+    - the early witnesses give out lies so exaggerated that they almost declare them, and the later ones are unreadable;
+    - there is only one correct answer to every question;
+    - players reduced reading face to the "rule of freeze - true, running eyes - doubt".
+  - Lesson: Face is a clue, not a lock. The strength of the sign must be even, and a mistake in reading must not interrupt the scene.
 
-## Что есть у нас
+## Current implementation
 
-**Движок** (пути от `OpenGothic/common/graphics/`, кроме `ai_bridge/`):
+**Engine** (the path from `OpenGothic/common/graphics/`, except `ai_bridge/`):
 - **`FaceRig`** (`mesh/facerig.*`).
-  - Выражение — готовая анимация из профиля `face`: кадры с весами форм по их именам, свой `frame_ms`, кадры зацикливаются (`facerig.cpp:376-379`).
-  - Запуск — `startAnim(name, intensity, timeUntil)`. Новая анимация на слое гасит прежние на том же слое (`facerig.cpp:266-273`), приоритетов между слоями нет.
-  - Все слои складываются, каждая форма обрезается до 0–1 (`facerig.cpp:381-390`). Вход и выход — линейные.
-  - Речь (слой `VISEME`) приглушает рот остальных слоёв до 0,7 (`facerig.cpp:355-361`), верх лица не трогает.
-  - **Нет**: собрать короткий жест из кривой на ходу и добавить его, не гася слой.
-- **`TalkGestures`** (`mesh/talkgestures.*`). Жесты рук начинаются на слоге. Кивок вниз — на ударном слоге, то есть громче 1,1 средней, не чаще раза в 350 мс. Покачивание головы — каждые 1,3 с ±40 %. Пока слушает, кивок на распознанный кусок речи игрока, с вероятностью 0,45 и паузой 1,5 с. «Думает» — наклон головы и глаза в сторону и вверх.
-  - Всё это идёт по громкости и слогам (`mesh/lipsync.h:15-37`): громкость каждые 10 мс, **слов нет**.
-- **Настроение** (`ai_bridge/aibridge.cpp:52-63`). Одно на реплику: `neutral`, `friendly`, `angry`, `hostile`, `afraid` → `S_*`, `pain` → `T_HURT`. Держится реплику и ещё 2 с.
-  - Лицо слушающего не меняется: `listenTo()` даёт только покачивание и кивки.
-- **Моргание** — случайное, чаще в речи, в паузах и при смене взгляда. Испуг учащает, злость реже (`mdlvisual.cpp:2586-2601`).
-- **Взгляд** поворачивает только голову и корпус, глаз не двигает (`mesh/gaze.h:11-13`). Попросить «взгляд в сторону» извне нельзя, кроме «думает».
-- **Времени слов в движке нет нигде.**
+  - Expression - ready-made animation from the profile `face`: frames with shape weights by their names, their `frame_ms`, frames loop (`facerig.cpp:376-379`).
+  - Running — `startAnim(name, intensity, timeUntil)`. New animation on the layer extinguishes the former on the same layer (`facerig.cpp:266-273`), there are no priorities between the layers.
+  - All layers are folded, each shape is cut to 0–1 (`facerig.cpp:381-390`). Entry and exit - linear.
+  - Speech ( `VISEME` layer) mutes the mouth of the remaining layers to 0,7 (`facerig.cpp:355-361`), the top of the face does not touch.
+  - **No**: take a short gesture from the curve on the move and add it without quenching the layer.
+- **`TalkGestures`** (`mesh/talkgestures.*`). Hand gestures begin on the syllable. Nod down - on the percussion syllable, that is, louder than 1,1 average, no more times in 350 ms. Head shaking - every 1,3 s ±40 %. While listening, a nod to the recognized piece of the player's speech, with a probability of 0,45 and a pause of 1,5 s. "Thinks" - tilt the head and eyes to the side and up.
+  - All this goes in volume and syllables (`mesh/lipsync.h:15-37`): volume every 10 ms, **word-word no**.
+- **Mood** (`ai_bridge/aibridge.cpp:52-63`). One for a line: `neutral`, `friendly`, `angry`, `hostile`, `afraid` → `S_*`, `pain` → `T_HURT`. It is a line and 2 s
+  - The face of the listener does not change: `listenTo()` gives only swaying and nods.
+- **morgania** — casual, more often in speech, in pauses and when changing eyes. Fear increases, anger less often (`mdlvisual.cpp:2586-2601`).
+- **Looking** turns only the head and body, the eye does not move (`mesh/gaze.h:11-13`). You cannot ask "for a look to the side" from the outside, except for "thinking".
+- **There is no word time in the engine anywhere.**
 
-**Сервер** (пути от `server/src/gothic_ai/`):
-- **Реплика — поток текста** с отдельными вызовами инструментов, без объекта «реплика с жестами» (`llm/base.py:45`).
-- **Настроение модель ставит метками прямо в тексте**: `[angry] Опять ты? [neutral] Ладно, говори, раз пришёл.` (правила персонажа, `persona.py:72-75`).
-  - Метки вырезает `MoodTags` (`dialogue_text.py:319-330`). Смена настроения посреди ответа режет его на реплики.
-  - Другой короткий текст в квадратных скобках считается ремаркой: его не произносят, и он пропадает.
-  - Значит, место метки в тексте уже служит якорем — номер слова не нужен.
-- **В игру** идёт `say{npc, line, text, audio?, mood?, …}` (протокол v60, `protocol.py:1585`). Движок ставит `mood` на лицо с силой 1 (`aibridge.cpp:1844`). Поля жестов, силы эмоции и времени слов нет.
-- **Ложь.** Отдельного флага «эта реплика — ложь» нет, но обман известен до генерации в нескольких системах:
-  - у свидетеля есть то, что он видел, и то, что он раскрывает, плюс легенда и поручительство (`witnesses.py:157`, `:648`);
-  - персонаж утаивает секрет (`bounty.py:153`);
-  - нечестное намерение в сделке решается при согласии и подаётся в следующие ходы (`deals.py:1364`, `:734`);
-  - ложь героя: правда и вера хранятся раздельно, `catch_lie{said, seen}` ловит её уже после сказанного (`quests.py:239`, `sightings.py:647`).
-- **Слушатель.** Игра получает `transcript{text, final, to?}` без настроения. Куски речи игрока вызывают только `heardWords()`: кивок без лица (`aibridge.cpp:1563`).
+**Server** (path `server/src/gothic_ai/`):
+- **Line - text flow** with individual instrument calls, without object "remark with gestures" (`llm/base.py:45`).
+- **The model puts labels directly in the text**: `[angry] Опять ты? [neutral] Ладно, говори, раз пришёл.` (characterization, `persona.py:72-75`).
+  - Marks cuts `MoodTags` (`dialogue_text.py:319-330`). Changing the mood in the middle of the answer cuts it into lines.
+  - Another short text in square brackets is considered a remark: it is not pronounced and it disappears.
+  - So, the place of the label in the text already serves as an anchor - the word number is not needed.
+- **Play** it's `say{npc, line, text, audio?, mood?, …}` (v60, `protocol.py:1585`). Engine puts `mood` on face with force 1 (`aibridge.cpp:1844`). There are no gesture fields, emotion strength, and word time.
+- **Lies.** There is no separate flag for "this line is a lie," but the deception is known before it is generated in several systems:
+  - the witness has what he saw and what he reveals, plus a legend and a guarantee (`witnesses.py:157`, `:648`);
+  - character withholds a secret (`bounty.py:153`);
+  - dishonest intention in the transaction is resolved with consent and filed in the following moves (`deals.py:1364`, `:734`);
+  - the hero lies: truth and faith are kept separate, `catch_lie{said, seen}` catches it after it is said (`quests.py:239`, `sightings.py:647`).
+- **Listener.** The game gets `transcript{text, final, to?}` without a mood. Pieces of player speech evoke only `heardWords()`: nod without face (`aibridge.cpp:1563`).
 
-## Способ
+## Approach
 
-Как в BML: LLM выбирает намерение и слово, движок играет жест из словаря поверх речи.
+As in BML: LLM selects intent and word, the engine plays a gesture from the dictionary over speech.
 
-**1. Словарь жестов.** Около дюжины жестов, каждый — рецепт весов ARKit по единицам FACS, сторона и огибающая (подъём, держание, спад):
+**1. dictionary of gestures.** About a dozen gestures, each - a recipe for ARKit scales by units of FACS, side and envelope (lift, hold, fall):
 
-| Жест | Единицы FACS | Формы ARKit | Время |
+| Gesture | Units FACS | Forms ARKit | Time |
 |---|---|---|---|
-| вспышка бровей (узнал, привет, «да ну?») | AU1+2 | `browInnerUp`, `browOuterUp*` | подъём 0,1 с, всего ~0,2 с |
-| сомнение (одна бровь) | AU2 одной стороны, AU4 другой | `browOuterUp` с одной стороны, `browDown` с другой | 0,5–1,5 с |
-| ухмылка, презрение | AU12+14 одной стороны | `mouthSmile`, `mouthDimple` с одной стороны | 0,5–1,5 с |
-| поджатые губы (сдерживается) | AU24 | `mouthPress*`, `mouthRollLower` | 0,3–1 с |
-| брезгливость | AU9 | `noseSneer*` | 0,3–0,8 с |
-| прищур подозрения | AU7 | `eyeSquint*` без улыбки | 0,5–2 с |
-| хмурится, думает | AU4 | `browDown*` | 0,5–2 с |
-| вздёрнутый подбородок (упрямство) | AU17 | `mouthShrugLower` | 0,3–1 с |
-| поморщился | AU6+7+9 | `cheekSquint*`, `eyeSquint*`, `noseSneer*` | 0,2–0,5 с |
-| взгляд в сторону, закатил глаза | движение глаз | повороты яблок (шаг 5) | 0,3–1 с |
+| flash of eyebrows (recognized, hello, yes, come "on, come on?") | AU1+2 | `browInnerUp`, `browOuterUp*` |  0,1 rise with total ~0,2 s |
+| doubt (one eyebrow) | AU2 one side, AU4 of the other | `browOuterUp` on the one hand, `browDown` on the other | 0,5–1,5 s |
+| grin, contempt | AU12+14 sideways | `mouthSmile`, `mouthDimple` sideways | 0,5–1,5 s |
+| lip-squeezed (contained) | AU24 | `mouthPress*`, `mouthRollLower` | 0,3–1 s |
+| squeamishness | AU9 | `noseSneer*` | 0,3–0,8 s |
+| squint | AU7 | `eyeSquint*` smileless | 0,5–2 s |
+| frowns, thinks | AU4 | `browDown*` | 0,5–2 s |
+| sloppy chin (stubbornness) | AU17 | `mouthShrugLower` | 0,3–1 s |
+| squirm | AU6+7+9 | `cheekSquint*`, `eyeSquint*`, `noseSneer*` | 0,2–0,5 s |
+| looking away, rolling his eyes | eye-pop | apple turns (step 5) | 0,3–1 s |
 
-Числа времени — ограничители для первой пробы, а не замер. Принимает ролик.
+Time numbers are limiters for the first sample, not measurement. Accepting the video.
 
-**2. LLM ставит жесты метками в тексте**, как уже ставит настроение: `[neutral] Ну да, [doubt] конечно, ты его не видел.` Жест якорится на слово после метки.
-- Словарь закрытый: `MoodTags` узнаёт имена жестов, а чужой текст в скобках, как и сейчас, пропадает.
-- В реплике не больше одного-двух жестов: так в правилах персонажа, и сервер срезает лишнее.
-- Сила жеста — по умолчанию из словаря, без числа в метке: модели проще, а ровная сила жестов — урок L.A. Noire.
-- Слушающему жест на реплику игрока выбирает тот же ход модели, что готовит ответ. Он играется сразу, до ответа.
+**2. LLM gesture tagged**, as already puts the mood: `[neutral] Ну да, [doubt] конечно, ты его не видел.` Gesture anchored on the word after the tag.
+-  `MoodTags` recognizes the names of gestures, and someone else’s text in parentheses, as now, disappears.
+- In the line no more than one or two gestures: so in the rules of the character, and the server cuts off the extra.
+- The power of the gesture is by default from the dictionary, without a number in the label: the models are simpler, and the even force of gestures is a lesson L.A. Noire.
+- The listener gestures to the line of the player chooses the same move of the model that prepares the answer. He's playing right away, until he gets a response.
 
-**3. Время слов.** Якорь ставится на слово, а значит, нужно время каждого слова в звуке реплики. Сейчас его нет ни в движке, ни на сервере. Inworld TTS умеет отдавать метки слов вместе со звуком, и [шаг 6 плана](engine-plan.md) уже собирается их запрашивать ради визем. Жесты берут из той же дорожки только начала слов. Для озвучки оригинала и голоса игрока метки слов даёт выравнивание по тексту: это решается вместе с дорожкой Audio2Face для них.
+**3. Time for words.** The anchor is placed on the word, which means that you need the time of each word in the sound of the line. It is not currently in the engine or server. Inworld TTS it can give away word tags along with sound, and [step 6 plan](engine-plan.md) is already going to ask for them for the sake of viseme. Gestures take from the same track only the beginning of words. For voice acting of the original and the player's voice, the word tag gives alignment in the text: this is solved together with the Audio2Face track for them.
 
-**4. Слой в `FaceRig`.** Жест — короткая кривая весов, добавляемая к сумме, без гашения других. Жесты рта (ухмылка, поджатые губы) ставятся на паузы и концы фраз: посреди речи они спорят с губами. Жесты верха лица можно ставить где угодно. Сумма обрезается до 1, губы проверяет [`lip_gap.py`](shapes/lip_gap.py).
+**4. Layer in `FaceRig`.** A gesture is a short curve of scales added to the sum without quenching others. The gestures of the mouth (smirk, squeezed lips) are put on pauses and ends of phrases: in the middle of speech they argue with the lips. The gestures of the top of the face can be put anywhere. Amount cut to 1, lips checked [`lip_gap.py`](shapes/lip_gap.py).
 
-**5. Утечка при лжи.** У реплики-лжи два чувства: показанное (метка Audio2Face) и настоящее.
-- **Кто знает, что это ложь.** Код знает, что персонаж сейчас прикрывает (легенда свидетеля, секрет, нечестная сделка), но не знает, какое предложение лживое. Это знает модель. Поэтому перед ложным предложением она ставит метку настоящего чувства: `[friendly] [felt:afraid] Я весь вечер был дома.`
-- **Код решает, прорвётся ли.** Вероятность зависит от того, насколько персонаж умеет врать и что он теряет. Как быть с ложью, которую модель придумала сама, без системы обмана за ней, — открытый вопрос (ниже).
+**5. Leaked by lying.** Lies have two feelings: the one shown (Audio2Face) and the present.
+- **Who knows that's a lie.** The code knows what the character is covering up for (witness legend, secret, dishonest deal), but doesn't know which offer is lying. That's the model. Therefore, before a false sentence, she puts the label of real feeling: `[friendly] [felt:afraid] Я весь вечер был дома.`
+- **The code decides if it breaks through.** The probability depends on how much a character can lie and what he loses. How to deal with a lie that the model invented herself, without the system of deception behind it, is an open question (below).
 
-Настоящее чувство прорывается так, как в замерах:
-- коротко: 0,25–0,5 с, подъём до 0,26 с;
-- половиной лица — только верх или только низ;
-- редко: не на каждую ложь, с вероятностью из пункта выше;
-- чаще моргает, пока врёт;
-- если наигрывает радость — улыбка без прищура: метка `cheekiness` или слабая `joy`, а `eyeSquint*` срезан.
+The real feeling breaks out as in measurements:
+- short: 0,25–0,5 s, rise to 0,26 s;
+- the half of the face is only the top or the bottom;
+- rarely: not every lie, with the probability of the above;
+- blinks more often while lying;
+- if you are happy, you will have a smile without a squint: a `cheekiness` tag or a weak `joy`, and `eyeSquint*` is cut off.
 
-Отведённый взгляд как знак лжи не используем: на деле он лжи не выдаёт.
+We do not use a blind eye as a sign of lies; in fact, it does not betray lies.
 
-**Порядок.**
-1. **Проба без движка** (сделана, ниже): жесты и утечка дописываются в веса Audio2Face тех же реплик, ролик в Blender, как в прошлых пробах. Проверяем, читается ли каждый жест и видна ли утечка. Это делает Claude.
-2. Сервер: поле жестов в ответе LLM, проверка по словарю, время слов, сообщение протокола с бронью номера. **Сделано 2026-11-10:** метки жестов и `[felt:…]`, решение утечки в коде, `say.cues` / `say.leak` (v61, PR #1123); время слов Inworld асинхронно, `say_audio.words` (v62, PR #1124).
-3. Движок: слой жестов в `FaceRig` и якоря по времени слов. **Сделано 2026-11-10:** раздел `cues` профиля (девять жестов пробы; `glance` и `roll` — пункт 5), слой жестов, время по `words` v62 или по символам, жесты рта — в паузы голоса; своя голова и у NPC из `characters.json`; кадры — `scripts/bench/face-cues.bench`. Как работает — [описание персонажей](../../../docs/own-content-characters.md).
-4. Утечка от лжи: сервер решает, когда и что прорывается, движок только играет. **Сделано 2026-11-10:** раздел `leaks` профиля — веса [`cues/leak_table.py`](cues/leak_table.py), прорыв `say.leak` за 0,1 с до слова, два моргания лжеца, у `friendly` улыбка без прищура; ручной запуск `faceleak` / `ai leak`, кадры — `scripts/bench/face-leaks.bench`. Как работает — [описание персонажей](../../../docs/own-content-characters.md).
-5. Жесты глаз `glance` и `roll` — после глаз шага 5 [плана](engine-plan.md). **Сделано 2026-11-11:** зона `eyes` раздела `cues`, играет `Eyes` ([ниже](#жесты-глаз-2026-11-11)).
+**Procedure.**
+1. **Test without engine** (gestures)and leaks are added to the Audio2Face weight of the same lines, a video in Blender as in previous samples. Check if each gesture is read and if the leak is visible. It does Claude.
+2. Server: gesture field in LLM response, dictionary check, word time, message protocol with reservation number. **Done 2026-11-10:** sign tags and `[felt:…]`, solution to code leakage, `say.cues` / `say.leak` (v61, PR #1123);  Inworld word-time asynchronous, `say_audio.words` (v62, PR #1124).
+3. Engine: gesture layer in `FaceRig` and anchor by word time. **Done 2026-11-10:**  `cues` section of the (profile nine gestures of the sample; `glance`  `roll` – 5 point), gesture layer, `words` v62 time or symbols, mouth gestures – in pauses of voice; and the head of the NPC  `characters.json`; staff — `scripts/bench/face-cues.bench`. How it works — [characterization](../../../docs/own-content-characters.md).
+4. Lie leak: the server decides when and what breaks out, the engine only plays. **Done 2026-11-10:**  `leaks` section of profile - [`cues/leak_table.py`](cues/leak_table.py) weights, `say.leak` break through 0,1 from word to word, two liar blinks, `friendly` has a smile without squint; manual launch of `faceleak` / `ai leak`, frames — `scripts/bench/face-leaks.bench`. How it works — [characterization](../../../docs/own-content-characters.md).
+5.  `glance` and `roll` eye gestures after step eyes 5 [plan](engine-plan.md). **Done 2026-11-11:**  `eyes` zone of `cues`, plays `Eyes` ([below](#eye-gestures-2026-11-11)).
 
-## Приёмка
+## Acceptance
 
-Принимает пользователь на глаз, по роликам со звуком.
-- **Словарь.** Ролик: каждый жест на одной нейтральной реплике. Жест принят, если его видно и понятно, что он значит, без подписи.
-- **Утечка.** Слепой ролик: десять реплик одного персонажа, часть — ложь с утечкой. Пользователь отмечает, где ложь, и только потом смотрит ответ. Цель — «видно, если смотреть, но не кричит». Ограничители:
-  - угадано заметно больше половины;
-  - ни одна ложь не очевидна с первого взгляда, без раздумья.
-- **Губы.** Жесты рта не заводят нижнюю губу за верхнюю чаще, чем без них ([`lip_gap.py`](shapes/lip_gap.py)).
-- **В игре** — тот же клип крупного плана, что в шаге 10 плана, с жестами и одной ложью.
+Takes the user by eye, by rollers with sound.
+- **Dictionary.** Video: Each gesture on one neutral line. The gesture is accepted if it is visible and clear what it means, without a signature.
+- **Leak.** Blind video: ten lines of one character, part - a lie with a leak. The user notes where the lie is, and only then watches the answer. The goal "is seen if you look, but not screaming.". Restrictions:
+  - guessed well over half;
+  - no lie is obvious at first sight, without thinking.
+- **Lips.** Mouth gestures do not turn the lower lip behind the upper lip more often than without them ([`lip_gap.py`](shapes/lip_gap.py)).
+- **In game** — the same close-up clip as in the 10 plan step, with gestures and one lie.
 
-## Проба без движка (2026-11-09)
+## Test without engine (2026-11-09)
 
-Шаг 1 порядка. Сделал исполнитель Claude по брифу, листы и ролики проверил я.
+Step 1 of order. I did the Claude artist by brief, the sheets and rollers checked I.
 
-**Как сделано** — [`cues/`](cues/):
-- `cues.py` — словарь из 11 жестов, прорывы и моргания, всё дописывается в веса Audio2Face;
-- `cues.sh` — рендер и сборка двух роликов;
-- `render_cues.py` — рендер [`a2f/render_a2f.py`](a2f/render_a2f.py) плюс глаза: яблоки поворачиваются вокруг своего центра (в сторону до 30°, вверх и вниз до 22°), на них тёмная радужка со зрачком. Формы `eyeLook*` этой головы двигают только веки, а белые яблоки без радужки не показали бы ни взгляда в сторону, ни закатанных глаз;
-- `sheet.py` — листы самопроверки.
-- `render_a2f.py` получил необязательный размер кадра, по умолчанию прежние 480.
+**Implementation** — [`cues/`](cues/):
+- `cues.py` — dictionary of 11 gestures, breakouts and blinks, everything is added to the weight Audio2Face;
+- `cues.sh` — rendering;
+- `render_cues.py` —  [`a2f/render_a2f.py`](a2f/render_a2f.py) render plus eyes: apples rotate around their center (towards 30°, up and down to 22°), with dark iris with pupils on them. The `eyeLook*` shapes of this head only move the eyelids, and white apples without iris would show neither a look to the side nor rolled eyes;
+- `sheet.py` — self-test sheet.
+- `render_a2f.py` received an optional frame size, by default the previous 480.
 
-**Жесты.** Время каждого жеста — подъём / держание / спад, в секундах:
+**Gestures.** Time of each gesture - up / hold / fall, in seconds:
 
-| Жест | Формы на пике | Время |
+| Gesture | Shapes at their peak | Time |
 |---|---|---|
-| вспышка бровей | `browInnerUp` 0,55, `browOuterUp` 0,70, `eyeWide` 0,25 | 0,10 / 0,08 / 0,16 |
-| сомнение | `browOuterUpLeft` 0,80, `browDownRight` 0,65, `eyeSquintRight` 0,25 | 0,25 / 0,55 / 0,30 |
-| ухмылка | `mouthSmileLeft` 0,75, `mouthDimpleLeft` 0,55, `cheekSquintLeft` 0,20 | 0,20 / 0,40 / 0,30 |
-| поджатые губы | `mouthPress` 0,70, `mouthRoll*` 0,15–0,20 | 0,15 / 0,40 / 0,20 |
-| брезгливость | `noseSneer` 0,60, `cheekSquint` 0,25, `browDown` 0,20 | 0,15 / 0,30 / 0,20 |
-| прищур подозрения | `eyeSquint` 0,75, `browDown` 0,20 | 0,25 / 0,80 / 0,35 |
-| хмурится | `browDown` 0,75 | 0,30 / 0,90 / 0,40 |
-| подбородок | `mouthShrugLower` 0,70, `mouthFrown` 0,25 | 0,15 / 0,40 / 0,25 |
-| поморщился | `cheekSquint` и `eyeSquint` 0,65, `noseSneer` 0,45 | 0,08 / 0,10 / 0,20 |
-| взгляд в сторону | `eyeLookOut`/`In` 0,80 (~24°) | 0,08 / 0,60 / 0,12 |
-| закатил глаза | `eyeLookUp` 0,90, `eyeBlink` 0,20, дуга из стороны в сторону | 0,25 / 0,30 / 0,30 |
+| eyebrow-flush | `browInnerUp` 0,55, `browOuterUp` 0,70, `eyeWide` 0,25 | 0,10 / 0,08 / 0,16 |
+| doubt | `browOuterUpLeft` 0,80, `browDownRight` 0,65, `eyeSquintRight` 0,25 | 0,25 / 0,55 / 0,30 |
+| grin | `mouthSmileLeft` 0,75, `mouthDimpleLeft` 0,55, `cheekSquintLeft` 0,20 | 0,20 / 0,40 / 0,30 |
+| lip-squeezed | `mouthPress` 0,70, `mouthRoll*` 0,15–0,20 | 0,15 / 0,40 / 0,20 |
+| squeamishness | `noseSneer` 0,60, `cheekSquint` 0,25, `browDown` 0,20 | 0,15 / 0,30 / 0,20 |
+| squint | `eyeSquint` 0,75, `browDown` 0,20 | 0,25 / 0,80 / 0,35 |
+| frown | `browDown` 0,75 | 0,30 / 0,90 / 0,40 |
+| chin | `mouthShrugLower` 0,70, `mouthFrown` 0,25 | 0,15 / 0,40 / 0,25 |
+| squirm | `cheekSquint` and `eyeSquint` 0,65, `noseSneer` 0,45 | 0,08 / 0,10 / 0,20 |
+| side-look | `eyeLookOut`/`In` 0,80 (~24°) | 0,08 / 0,60 / 0,12 |
+| rolled his eyes | `eyeLookUp` 0,90, `eyeBlink` 0,20, side-arc | 0,25 / 0,30 / 0,30 |
 
-Жесты рта (ухмылка, поджатые губы, подбородок) встают только в паузы голоса, найденные по громкости. Если пауза короче жеста, укорачивается держание.
+The gestures of the mouth (smirk, squeezed lips, chin) stand only in pauses of voices found on volume. If the pause is shorter than the gesture, the holding is shortened.
 
-**Прорыв чувства:**
-- **Что прорывается.** Берётся разность «прогон с эмоцией минус нейтральный» той же реплики, усреднённая около момента прорыва, и только половина лица:
-  - верх — брови, прищур, широкие глаза, веки;
-  - низ — только формы выражения (улыбка, углы рта, ямочки, растяжка, сжатие, щёки, нос). Формы речи (челюсть, `mouthClose`, трубочка, подворот) не трогаются, чтобы не ломать губы.
-- **Время:** подъём 0,12 с, держание 0,12 с, спад 0,16 с — всего 0,40 с.
-- **Сила** выровнена: самая сильная форма прорыва — 0,45. С одной постоянной долей злость низом не видна, а отвращение грубое.
-- **Моргания.** Во время лжи — ещё два моргания. Правдивым отрезкам тоже даны обычные моргания, иначе моргали бы только лжецы. Итог: у лгущих отрезков 3–4 моргания, у правдивых 1–3.
+**Breakthrough of feeling:**
+- **What's breaking through.** Take the difference "run with emotion minus neutral" of the same line, averaged around the moment of breakthrough, and only half of the face:
+  - top - eyebrows, squint, wide eyes, eyelids;
+  - bottom - only forms of expression smile, (corners of the mouth, dimples, stretching, compression, cheeks, nose). Forms of speech (jaw, `mouthClose`, straw, corner) are not touched so as not to break the lips.
+- **Time:**  0,12 rise with, 0,12 hold with, 0,16 decline with, total 0,40 s
+- **Force** aligned: The strongest form of breakthrough — 0,45. One constant portion of anger is not visible from below, but gross disgust is gross.
+- **morphia.** During the lie, two more blinks. The truth is the truth, and the truth is the truth, and the truth is the truth. Bottom line: Liars' segments 3–4 blinking, with the truthful 1–3.
 
-**Ролики** — вне git, `~/.local/share/gothic-ai/remaster/hero-head/cues-1/`:
-- `cues-dictionary.mp4` — реплика героя в 12 клетках: без жестов и с каждым жестом, дважды за 9 с;
-- `cues-blind.mp4` — десять отрезков по 4,5 с, только номер. В четырёх — прорыв, в каждом — один обычный жест. Ключ — `answers.txt`.
+**Rollers** — outside git, `~/.local/share/gothic-ai/remaster/hero-head/cues-1/`:
+- `cues-dictionary.mp4` —  12 cell line: no gestures and with every gesture, twice for 9 s;
+- `cues-blind.mp4` — ten segments in 4,5 s, only the number. Four are breakthroughs, each has one gesture. Key key — `answers.txt`.
 
-**Что видно на листах.**
-- Все 11 жестов видны на пике. Взгляд в сторону и закатанные глаза читаются только благодаря радужке.
-- Поджатые губы и подбородок оставляют маленький излом в углах рта.
-- Брезгливость у Mark открывает верхнюю губу до зубов и ближе к оскалу.
-- Прорывы: отвращение низом — отчётливый оскал на 0,4 с, страх верхом заметен, злость низом — самый тонкий.
-- Вес упирается в 1 в двух отрезках слепого ролика: 2 и 7 кадров, на жестах рта. В словаре — ни разу.
-- Щелчков в звуке нет.
+**What you see on the sheets.**
+- All 11 gestures are visible at peak. Looking aside and rolled eyes can only be read thanks to the iris.
+- The squeezed lips and chin leave a small kink in the corners of the mouth.
+- Squeamishness in Mark opens the upper lip to the teeth and closer to the scalp.
+- Breakthroughs: disgust at the bottom - a distinct grin on 0,4 s, fear on the horse is noticeable, anger at the bottom - the most subtle.
+- Weight rests on 1 in two segments of the blind roller: 2 and 7 frames, on the gestures of the mouth. In the dictionary, never.
+- No clicks in the sound.
 
-**Не проверено:**
-- губы через `lip_gap.py`;
-- время жестов в движении — только по стоп-кадрам.
+**Not checked:**
+- lipstick `lip_gap.py`;
+- time of gestures in motion - only in stop frames.
 
-**Вердикт пользователя (2026-11-09):** «в целом выглядит неплохо, для нашей игры уже вполне юзабельно». Слепой тест не размечен, ключ остаётся в `answers.txt`. Дальше — шаги 2–4 порядка: сервер, движок и прорыв от лжи.
+**User's verdict (2026-11-09):** "overall, it looks good, it’s pretty easy for us to play". The blind test is not marked, the key remains in the `answers.txt`. Next – steps of 2–4 order: server, engine and breakthrough from lies.
 
-## Клип в игре (2026-11-10)
+## Clip in play (2026-11-10)
 
-Пункт «В игре» приёмки. Сделал исполнитель Claude по брифу.
+Point "In Play" acceptance. Made by Claude performer on brief.
 
-**Как снято.** Весь путь реплики настоящий:
-- текст с метками разбирает сервер (`MoodTags`, `say.cues`, `say.leak`);
-- голос — Inworld через `tts-service` со временем слов;
-- жесты по словам и паузам ставит движок (`LineCues`, `SpeechCues`).
+**How it's taken.** The whole way is real:
+- tagged text disassembles the server (`MoodTags`, `say.cues`, `say.leak`);
+- voice - Inworld via `tts-service` with word time;
+- signs for words and pauses puts the engine (`LineCues`, `SpeechCues`).
 
-Инструменты:
-- сценарий сервера `face_cues_demo`: ставит Вино на открытое место у Лобарта и героя в 2 м перед ним, герой спрашивает, где Вино был вечером;
-- стенд [`face-cues-clip.bench`](../../../scripts/bench/face-cues-clip.bench): крупный план 1280×720, 30 кадров в секунду, звук, без оверлея и интерфейса;
-- [`cues/ingame_clip.py`](cues/ingame_clip.py): ролик с подписью номера реплики, ключ и лист.
+Tools:
+-  `face_cues_demo` server script: Puts Wine in the open with Lobart and the hero in 2 m in front of him, the hero asks where Wine was in the evening;
+-  [`face-cues-clip.bench`](../../../scripts/bench/face-cues-clip.bench) booth: close-up 1280×720, 30 frames per second, sound, no overlay and no interface;
+- [`cues/ingame_clip.py`](cues/ingame_clip.py): video with the signature of the number of the line, key and sheet.
 
-Прорыв сервер разыгрывает с вероятностью не выше 0,6. Для клипа он верный: отладочный флаг сервера `--debug-leak upper`, формула не тронута. Запуск — [README стенда](../../../scripts/bench/README.md#face-cues-clip).
+The server breaks down with no higher probability 0,6. For the clip, it is true: the debugging flag of the `--debug-leak upper` server, the formula is untouched. Running — [README test bench](../../../scripts/bench/README.md#face-cues-clip).
 
-**Голова.** Голова героя из `hero-head-2` (формы MPFB) у `BAU_952_VINO`. Профиль — её `head.face.json` плюс `cues` и `leaks` из [`test-head.face.json`](mpfb/test-head.face.json): все 67 целей есть в голове. Вино выбран потому, что у него уже есть голос Inworld и он батрак, которому естественно выгораживать себя.
+**Head.** The head of the hero from `hero-head-2` (form MPFB) `BAU_952_VINO`. Profile – her `head.face.json` plus `cues` and `leaks` from [`test-head.face.json`](mpfb/test-head.face.json): all 67 goals are in your head. The wine is chosen because it already has a Inworld voice and is a farmhand who naturally protects himself.
 
-**Реплики** — как их написала бы модель:
+**Remarks** — how the model would write them:
 
-| № | Текст с метками | Жесты (слово) |
+| № | Labeled text | Gestures (word) |
 |---|---|---|
-| 1 | `[friendly] [flash] А, это опять ты.` | вспышка бровей («А») |
-| 2 | `[neutral] Овцы, значит, [doubt] сами ушли, а ищут меня.` | сомнение («сами») |
-| 3 | `[friendly] [felt:afraid] Я весь вечер был в амбаре, [smirk] спроси кого хочешь.` | ухмылка («спроси»), ложь: страх, верх лица |
-| 4 | `[angry] [frown] Всё, некогда мне, [press] иди отсюда.` | хмурится («Всё»), поджатые губы («иди») |
+| 1 | `[friendly] [flash] А, это опять ты.` | brow flash ("A") |
+| 2 | `[neutral] Овцы, значит, [doubt] сами ушли, а ищут меня.` | self-doubt (") |
+| 3 | `[friendly] [felt:afraid] Я весь вечер был в амбаре, [smirk] спроси кого хочешь.` | smirk ("ask"), lie fear, top of face |
+| 4 | `[angry] [frown] Всё, некогда мне, [press] иди отсюда.` | squinted ("All,")squeezed lips ("Go") |
 
-Две реплики подряд с одним настроением сервер склеивает в одну строку, поэтому у реплики 1 настроение `friendly`. Вспышка бровей — приветствие, так что это к месту.
+Two lines in a row with one mood the server glues into one line, so the 1 line has a mood `friendly`. Eyebrow flash is a greeting, so it's to the place.
 
-**Итог** — вне git, `~/.local/share/gothic-ai/remaster/hero-head/cues-ingame-1/`:
-- `clip.mp4` — 17,9 с со звуком;
-- `key.txt` — ключ;
-- `sheet.jpg` — для каждого жеста и прорыва кадр до него и кадр пика;
-- `run/` — журналы игры, сервера и TTS, `metrics.csv`.
+**Outcome** — outside git, `~/.local/share/gothic-ai/remaster/hero-head/cues-ingame-1/`:
+- `clip.mp4` — 17,9 soundily;
+- `key.txt` — key;
+- `sheet.jpg` — for each gesture and breakout frame before it and frame of the peak;
+- `run/` — game logs, servers and TTS, `metrics.csv`.
 
-Что показали журналы:
-- у каждой реплики есть строка `[ai] cues`, у лживой — `leak:afraid:upper@0 posed`;
-- на пике каждого жеста колонка пробы `cue_<жест>` = 1,00, у прорыва `cue_leak` = 0,45;
-- два моргания лжеца — на 10,10 и 10,87 с, внутри лживой реплики (7,53–11,63 с);
-- губы идут по звуку: открытие рта (`lip_open`) и громкость дорожки по кадрам дают корреляцию 0,91 без сдвига;
-- длина реплик в клипе совпадает с длиной звука Inworld: 2,18 / 3,42 / 4,09 / 3,06 с.
+What the magazines showed:
+- every line has a line `[ai] cues`from the lying — `leak:afraid:upper@0 posed`;
+- at the peak of each gesture, the `cue_<жест>` = 1,00 sample column, at the breakout `cue_leak` = 0,45;
+- two liars blink on 10,10 and 10,87 s, inside a false line (7,53–11,63 s a false line);
+- lips follow the sound: opening the mouth (`lip_open`) and the volume of the track on frames give a correlation of 0,91 without shifting;
+- the length of the lines in the clip is the same as the length of the Inworld: 2,18 / 3,42 / 4,09 / 3,06 s
 
-Строка `FACE` оверлея при ширине 1280 обрезана правым краем: жесты на ней не видны, вес берётся из колонок пробы.
+The `FACE` line of the overlay with a width of 1280 is cut off by the right edge: gestures on it are not visible, the weight is taken from the sample columns.
 
-**Замечено:**
-- жесты рта (ухмылка, поджатые губы) встают поздно, ближе к концу реплики: пауза голоса после своего слова находится только там;
-- лицо в полдень темнее шеи и тела Вино: кожа головы героя темнее его родной;
-- на лбу видны тёмные пятна текстуры головы.
+**Noticed:**
+- gestures of the mouth (smirk, squeezed lips) get up late, closer to the end of the line: the pause of the voice after the word is only there;
+- the face at noon is darker than the neck and body of Wine: the skin of the hero’s head is darker than his native;
+- the forehead shows dark spots of head texture.
 
-Это вид головы, а не жестов; в этой задаче не правилось.
+It's the head, not the gestures; this task is not.
 
-**Платные вызовы:** 8 запросов Inworld, по 4 на дубль. В первом дубле в кадр попал отладочный оверлей стенда, поэтому стенд получил `overlay off`, а клип снят вторым дублем. Постановку проверяли бесплатно, голосом `--provider fake`.
+**Paid calls:** 8  Inworld, 4 for double. In the first take, the debugging overlay of the test bench got into the frame, so the test bench received `overlay off`, and the clip was shot by the second double. The performance was checked for free, by voice `--provider fake`.
 
-**Вердикт пользователя (2026-11-10):** клип принят — жесты и ложь в игре. Шаги 2–4 порядка закрыты. Слепой тест лжи не размечен; `glance` и `roll` ждали глаз шага 5 — глаза приняты 2026-11-10 (PR #1133), жесты можно добавлять; формы Mark в игре — решения о лицензии.
+**User's verdict (2026-11-10):** video accepted - gestures and lies in the game.  2–4 steps of order closed. Blind lie test not marked; `glance` and `roll` was waiting for the eye of the 5 — eyes 2026-11-10 (PR #1133), gestures can be added;  Mark forms in the game - license decisions.
 
-## Жесты глаз (2026-11-11)
+## Eye gestures (2026-11-11)
 
-Последние два жеста словаря. Сделал исполнитель Claude по брифу.
+The last two dictionary gestures. Made by Claude performer on brief.
 
-**Как сделано.**
-- Сервер: `glance` и `roll` вошли в закрытый словарь `say.cues` с русскими синонимами («взгляд в сторону», «отвёл взгляд», «закатил глаза»). Это совместимое дополнение v61: старый движок незнакомый жест пропускает.
-- Правило персонажа: `[glance]` — неловко, не хочет об этом говорить, вспоминает; `[roll]` — раздражение, «ну конечно», насмешка. Отведённый взгляд — не знак лжи, к `[felt:…]` не привязан.
-- Профиль: жест с `zone: "eyes"` и `look` — `move`, `side_deg`, `up_deg`, `on_ms`, `hold_ms`, `off_ms`.
-- Движок: на время жеста `Eyes` оставляет свои скачки по лицу собеседника, точка для `Gaze` не меняется. Скачки жеста не считаются сменой взгляда для `EyeBlink`. Как работает — [описание персонажей](../../../docs/own-content-characters.md).
+**Implementation.**
+- Server: `glance` and `roll` entered the `say.cues` dictionary with Russian ("synonyms look to"the "side, look"away, "rolled eyes"). This is a compatible v61 add-on: an old engine, an unfamiliar gesture misses.
+- Character Rule: `[glance]` - awkward, doesn't want to talk about it, recalls; `[roll]` — annoyance, "well, of course," mockery. Averted look is not a lie sign, it is not tied to `[felt:…]`.
+- Profile: gesture with `zone: "eyes"` and `look` — `move`, `side_deg`, `up_deg`, `on_ms`, `hold_ms`, `off_ms`.
+- Engine: `Eyes` leaves its surges on the face of the interlocutor for the time of the gesture, the point for `Gaze` does not change. A gesture is not considered a change of sight `EyeBlink`. How it works — [characterization](../../../docs/own-content-characters.md).
 
-**Значения** тестовой головы:
+**Meanings** test-head:
 
-| Жест | Путь глаз | Время, мс | Формы |
+| Gesture | The Eyes | Time, ms | Forms |
 |---|---|---|---|
-| `glance` | саккадой 22° в сторону и 4° вниз, назад саккадой | 80 / 600 / 120 | — |
-| `roll` | плавно: вбок и вверх на 22°, через верх на другую сторону (дуга ±10°), вниз | 250 / 300 / 300 | `eyeBlink` 0,20 на пике |
+| `glance` | saccadate 22° sideways and 4° downwards | 80 / 600 / 120 | — |
+| `roll` | smoothly: sideways and upwards on 22°, through top to other side (arc ±10°), down | 250 / 300 / 300 | `eyeBlink` 0,20 peak |
 
-Веки идут за глазом по таблице `lids`.
+Eyelids follow the eye on the table `lids`.
 
-**Проверка** `gothic-facerig-test` на синтетической голове, собеседник в 110 см:
-- `glance` на пике — 22,2–22,4° от собеседника в свою сторону и 4° вниз; ровно две саккады; к 0,76 с глаза снова на собеседнике;
-- `roll` — до 22,0° вверх, по 10° в обе стороны, шаг не больше 0,13° за 1 мс, без саккад;
-- ни один жест не даёт смены взгляда; точка для `Gaze` стоит.
+**Verification** `gothic-facerig-test` on a synthetic head, the interlocutor in 110 cm:
+- `glance` at the peak – 22,2–22,4° from the interlocutor in his direction and 4° down; exactly;  0,76 from the eye again on the interlocutor;
+- `roll` — up to 22,0°, up 10° in both directions, step no more than 0,13° per 1 ms, no saccades;
+- no gesture changes your eyes; point of `Gaze` is.
 
-**Кадры** `face-cues.bench` — `glance-rest/apex`, `roll-rest/apex`: радужки уходят вбок и вниз; на `roll` они под верхним веком, снизу белок.
+**Footage** `face-cues.bench` — `glance-rest/apex`, `roll-rest/apex`: iris go sideways and down;  `roll`, they're under the upper eyelid, below the protein.
 
-**Клип в игре** — вне git, `~/.local/share/gothic-ai/remaster/hero-head/cues-ingame-2/`: `clip.mp4`, `key.txt`, `sheet.jpg`, журналы в `run/`. Постановка и голова — как в [клипе 2026-11-10](#клип-в-игре-2026-11-10). Профиль `hero-head-2` дополнен разделом `eyes` и двумя жестами из `test-head.face.json`; части `eye_L`, `eye_R` и все цели век у головы есть. Сценарий сервера — `face_eyes_demo`, без лжи и `--debug-leak`.
+**Clip in play** — outside git, `~/.local/share/gothic-ai/remaster/hero-head/cues-ingame-2/`: `clip.mp4`, `key.txt`, `sheet.jpg`, journals in `run/`. The staging and the head - like in [clip 2026-11-10](#clip-in-play-2026-11-10).  `hero-head-2` profile is supplemented with a `eyes` section and two gestures from the `test-head.face.json`;  `eye_L`, `eye_R` and all eyelids have their head. The server script is `face_eyes_demo`, without lies and `--debug-leak`.
 
-| № | Текст с метками | Жесты (слово) |
+| № | Labeled text | Gestures (word) |
 |---|---|---|
-| 1 | `[neutral] Я вечером [glance] вроде по хозяйству возился.` | взгляд в сторону («вроде») |
-| 2 | `[angry] [roll] Ну конечно, как овцы пропали, так сразу Вино.` | закатил глаза («Ну») |
-| 3 | `[neutral] Лобарт их, [doubt] небось, сам и проглядел.` | сомнение («небось,») |
-| 4 | `[angry] [frown] Всё, некогда мне, [roll] иди уже.` | хмурится («Всё,»), закатил глаза («иди») |
+| 1 | `[neutral] Я вечером [glance] вроде по хозяйству возился.` | look away ("likely") |
+| 2 | `[angry] [roll] Ну конечно, как овцы пропали, так сразу Вино.` | rolled his eyes ("Well") |
+| 3 | `[neutral] Лобарт их, [doubt] небось, сам и проглядел.` | doubt no ("doubt,") |
+| 4 | `[angry] [frown] Всё, некогда мне, [roll] иди уже.` | he scorned, ("and)rolled his eyes ("Go.") |
 
-Первая реплика — одна фраза без запятой. С голосом первая строка ответа кончается на первой запятой, и в бесплатном прогоне она разрезалась на две.
+The first line is one sentence without a comma. With a voice, the first line of the answer ends at the first comma, and in a free run it was cut into two.
 
-Что показали журналы:
-- у каждой реплики есть строка `[ai] cues`;
-- в колонках пробы жесты на пике = 1,00;
-- `glance`: глаза до 21,6° вбок и до 4° вниз;
-- `roll`: вверх до 23–24° и в сторону ±10–11°, ни одной саккады;
-- счётчик больших скачков `ey_big` за время жестов не растёт.
+What the magazines showed:
+- every line has a line `[ai] cues`;
+- sample-column clout = 1,00;
+- `glance`: eyes to 21,6° sideways and to 4° downwards;
+- `roll`: up to 23–24° and upwards ±10–11°, no saccades;
+-  `ey_big` high jump counter does not grow during gestures.
 
-`roll` доходит до предела глазницы 25°, когда собеседник выше уровня глаз Вино, и там на несколько кадров упирается в предел.
+`roll` reaches the limit of the socket 25°, when the interlocutor is above the level of the eyes of Wine, and there for several frames rests on the limit.
 
-**Платные вызовы:** 4 запроса Inworld, один дубль. Постановку проверяли бесплатно, голосом `--provider fake`, двумя прогонами.
+**Paid calls:** 4  Inworld, one take. The performance was checked for free, by voice `--provider fake`, two runs.
 
-**Замечено, не правилось** — вид головы, не жестов: на солнце брови `hero-head-2` выглядят серой полосой над глазами; в прошлом клипе это было тёмное пятно в тени.
+**Notice, not rule** — head, no gestures: in the sun, the `hero-head-2` eyebrows look gray over the eyes; in the last clip, it was a dark spot in the shadows.
 
-**Вердикт пользователя (2026-11-11):** клип принят — `glance` и `roll` в игре (PR #1199). Пункт 5 порядка закрыт, словарь из одиннадцати жестов в игре целиком. У Вино тёмные радужка и белки (текстура глаз оригинала на новой голове), поэтому `roll` на пике читается ближе к прищуру — это материал глаза, шаг 7.
+**User's verdict (2026-11-11):** video accepted – `glance` and `roll` in game (PR #1199).  5 Order is closed, the entire dictionary of eleven gestures in the game. Wine has dark iris and proteins (the texture of the original eye on the new head), so `roll` at the peak is read closer to the squint - this is the material of the eye, step 7.
 
-## Открытые вопросы
+## Open questions
 
-- **Ложь без системы обмана.** Если модель соврала сама, без легенды или секрета за этим, прорывается ли чувство? Если да, это даёт игроку знак, которого код не может проверить. Если нет, такая ложь чище, чем у свидетеля.
-- **Лицо героя.** Под голос игрока жестов нет: модель его реплику не пишет. Герою остаются эмоция по голосу и лицо слушающего.
-- **Сила эмоции по умолчанию** для метки Audio2Face: проба показала, что 1,0 утрирует лицо.
+- **Lies without a system of deception.** If the model lied on its own, without legend or secret behind it, does the feeling break through? If so, it gives the player a sign that the code cannot verify. If not, this lie is clearer than the witness's.
+- **The hero's face.** There are no gestures under the voice of the player: the model does not write his line. The hero is the emotion of the voice and the face of the listener.
+- **The power of emotion by default**  Audio2Face: Testing showed that 1,0 exaggerates the face.
 
-## Источники
+## Sources
 
-- Chovil N. Discourse-oriented facial displays in conversation. Research on Language and Social Interaction 25, 1991 — [описание](https://dspace.library.uvic.ca/items/1fb3cc1a-fbe1-47ef-9592-e435606f74e6/full).
-- Вспышка бровей — [Википедия](https://en.wikipedia.org/wiki/Eyebrow_flash), [PMC2238342](https://pmc.ncbi.nlm.nih.gov/articles/PMC2238342).
-- Yan W.-J. и др. How Fast are the Leaked Facial Expressions: The Duration of Micro-Expressions. J. Nonverbal Behavior, 2013 — [doi](https://www.doi.org/10.1007/s10919-013-0159-8).
-- Porter S., ten Brinke L. Reading Between the Lies. Psychological Science, 2008 — [журнал](https://www.psychologicalscience.org/journals/psychological-science/j.1467-9280.2008.02116.x/), разбор — [PMC6158306](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6158306/).
-- DePaulo B. и др. Cues to deception. Psychological Bulletin, 2003 — по пересказам: [1](https://typeset.io/pdf/moderators-of-nonverbal-indicators-of-deception-a-meta-3kfqtv8271.pdf), [2](https://typeset.io/pdf/lessons-from-pinocchio-cues-to-deception-may-be-highly-2h6vzs5dhk.pdf).
-- Улыбка — [обзор](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2018.00202/full), [Ekman 1993](https://www.ffri.hr/~ibrdar/komunikacija/seminari/Ekman,%201993%20-%20Smile%20of%20enjoyment.pdf).
-- BML 1.0 — [стандарт](https://projects.cs.ru.is/projects/behavior-markup-language/wiki); SmartBody — [лицо](https://smartbody.ict.usc.edu/HTML/documentation/SB/Face_8552847.html), [справка BML](https://smartbody.ict.usc.edu/HTML/documentation/SB/Quick-BML-Reference-for-SmartBody_8552818.html).
-- Speech Graphics — [продукты](https://mayflower-puma-nl6b.squarespace.com/products), [метаданные голоса](https://80.lv/articles/leveraging-voice-analysis-for-immersive-interactions-with-speech-graphics-metadata).
-- Queiroz R., Musse S., Badler N. Investigating Macroexpressions and Microexpressions in Computer Graphics Animated Faces. Presence, 2014 — [репозиторий](https://repository.upenn.edu/handle/20.500.14332/36477); повтор 2023 — [arXiv 2312.03590](https://ar5iv.labs.arxiv.org/html/2312.03590).
+- Chovil N. Discourse-oriented facial displays in conversation. Research on Language and Social Interaction 25, 1991 — [description](https://dspace.library.uvic.ca/items/1fb3cc1a-fbe1-47ef-9592-e435606f74e6/full).
+- Eyebrow flash — [Wikipedia](https://en.wikipedia.org/wiki/Eyebrow_flash), [PMC2238342](https://pmc.ncbi.nlm.nih.gov/articles/PMC2238342).
+- Yan W.-J. etc. How Fast are the Leaked Facial Expressions: The Duration of Micro-Expressions. J. Nonverbal Behavior, 2013 — [doi](https://www.doi.org/10.1007/s10919-013-0159-8).
+- Porter S., ten Brinke L. Reading Between the Lies. Psychological Science, 2008 — [journal](https://www.psychologicalscience.org/journals/psychological-science/j.1467-9280.2008.02116.x/), analysis — [PMC6158306](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6158306/).
+- DePaulo B. etc. Cues to deception. Psychological Bulletin, 2003 — paraphrasingly: [1](https://typeset.io/pdf/moderators-of-nonverbal-indicators-of-deception-a-meta-3kfqtv8271.pdf), [2](https://typeset.io/pdf/lessons-from-pinocchio-cues-to-deception-may-be-highly-2h6vzs5dhk.pdf).
+- Smile — [survey](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2018.00202/full), [Ekman 1993](https://www.ffri.hr/~ibrdar/komunikacija/seminari/Ekman,%201993%20-%20Smile%20of%20enjoyment.pdf).
+- BML 1.0 — [standard](https://projects.cs.ru.is/projects/behavior-markup-language/wiki); SmartBody — [person](https://smartbody.ict.usc.edu/HTML/documentation/SB/Face_8552847.html), [reference BML](https://smartbody.ict.usc.edu/HTML/documentation/SB/Quick-BML-Reference-for-SmartBody_8552818.html).
+- Speech Graphics — [food](https://mayflower-puma-nl6b.squarespace.com/products), [voice-over](https://80.lv/articles/leveraging-voice-analysis-for-immersive-interactions-with-speech-graphics-metadata).
+- Queiroz R., Musse S., Badler N. Investigating Macroexpressions and Microexpressions in Computer Graphics Animated Faces. Presence, 2014 — [repository](https://repository.upenn.edu/handle/20.500.14332/36477); repeat 2023 — [arXiv 2312.03590](https://ar5iv.labs.arxiv.org/html/2312.03590).
 - L.A. Noire — [Engadget](https://www.engadget.com/2011-05-16-la-noire-review.html), [Giant Bomb](https://giantbomb.com/user-reviews/id/125732/la-noire-no-angels-in-this-city), [Stevivor](https://stevivor.com/reviews/l-a-noire-feature-2-of-2/).

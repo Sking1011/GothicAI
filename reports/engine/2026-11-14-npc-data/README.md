@@ -1,123 +1,123 @@
-# NPC как данные: свой формат записи, распорядка и занятий
+# NPC as data: their format of recording, routine and classes
 
-Исследование, 2026-11-14, `main` на `855d3d83d`. Пользователь 2026-11-14 сказал начинать Д1; Д1 сделан в тот же день, итог — в разделе [«Итог Д1»](#итог-д1). Д2 сделан 2026-11-17, итог — в разделе [«Итог Д2»](#итог-д2). Д3 начат 2026-11-17, замысел — в разделе [«Замысел Д3»](#замысел-д3). Остальное — не решение. Пользователь 2026-11-14 спросил, можно ли целиком перенести персонажей из байткода Готики в свои форматы: преобразовать то, что преобразуется, а общий ИИ при необходимости написать заново. И сказал начать с исследования. Заметка отвечает, что именно лежит в скриптах, что из этого уже перенесено, какой формат нужен и в каком порядке переносить.
+Study, 2026-11-14, `main` on `855d3d83d`.  2026-11-14 user says start D1; D1 the same day, the final part is in the section ["Summary D1"](#summary-d1). D2 done 2026-11-17The bottom line is in the section ["Summary D2"](#summary-d2). D3 started 2026-11-17, the plan - in the section ["Plan D3"](#plan-d3). The rest is not the solution.  2026-11-14 asked if it is possible to transfer characters from the Gothic bytecode to their formats: to transform what is transformed, and the general AI, if necessary, to write again. And he said to start with research. The note answers what exactly lies in the scripts, what has already been transferred from this, what format is needed and in what order to transfer.
 
-Числа считает [`census.py`](census.py) в этой папке. Он читает основную программу скриптов из готовой базы:
+Numbers count [`census.py`](census.py) in this folder. He reads the basic script program from the ready-made base:
 
 ```bash
 python3 reports/engine/2026-11-14-npc-data/census.py
 ```
 
-Связанные заметки: [каркас RPG без VM](../2026-11-14-rpg-records/README.md) (шаг 7 плана слоёв), [стенд общества](../../../docs/society-sim.md), [граф сюжета](../../../docs/story-graph.md).
+Related Notes: [frame RPG without VM](../2026-11-14-rpg-records/README.md) (Step 7 of the Layer Plan), [community-test bench](../../../docs/society-sim.md), [plot-line](../../../docs/story-graph.md).
 
-## Коротко
+## Summary
 
-- **Около 79% байткода — данные или уже перенесено.** Диалоги (38%) игра уже исполняет из своего графа. Конструкторы NPC, предметов и тем диалогов (30%), распорядки дня (8%) и расстановка мира (2%) — прямые списки присваиваний и вызовов без единого ветвления.
-- **Настоящий ИИ мал.** 108 состояний занимают 2% байткода. Вместе со всем, что они вызывают напрямую, — 7%: 532 функции.
-- **Данные переносятся снимком при импорте.** Импорт выполняет конструктор в VM, записывает результат и сверяет его с оригиналом поле в поле. Так уже перенесены программы, реплики и диалоги.
-- **Половина нужного у нас есть, но в трёх местах.** Распорядок как данные умеют стенд общества и свои персонажи режиссёра. Каталог занятий лежит в настройке стенда. Карточки характера — на сервере. Формат должен свести их к одному источнику.
-- **Определение и состояние раздельно.** Определение NPC — неизменяемая запись в базе. Состояние — запись в памяти, в которую пишут игра и скрипты (шаг 7.2). Конструктор превращается в копирование первого во второе.
-- **VM остаётся запасным путём.** Что не перенесено, исполняет она. Перенос идёт по одному виду данных и по одному состоянию, с паритетом на каждом шаге.
-- **Свой ИИ садится сверху.** Запись распорядка — якорь дня. Заботы, нужды и разум на модели выбирают, чем занять свободное время. Этот слой у нас уже строится; формат даёт ему данные без VM.
+- **About 79% bytecode – data or already transferred.** The game is already playing dialogue (38%) from its graph.  NPC, Objects and Dialogue Theme (30%), Daytime (8%) and World Arrangement (2%) designers are direct lists of assignments and calls without a single branching.
+- **Real AI is small.** 108 states occupy 2% bytecode. Together with everything they directly call, 7%: 532 functions.
+- **Data is transferred by the image at import.** Import is performed by the designer in VM, records the result and compares it with the original field in the field. So have already moved programs, lines and dialogues.
+- **We have half the stuff we need, but in three places.** The order as data can test bench society and their characters director. The catalog of classes lies in the setting of the test bench. Character cards - on the server. The format should be reduced to one source.
+- **Definition and state separately.**  NPC is an immutable record in the database. State - a record in memory in which the game and scripts are written (step 7.2). The designer becomes a copy of the first into the second.
+- **VM stays bypass.** What is not transferred, she performs. The transfer is one kind of data and one state, with parity at each step.
+- **Your AI sits on top.** Recording the schedule - anchor of the day. The worries, needs and mind on the model choose what to occupy their free time. This layer is already being built; the format gives you data without it VM.
 
-## Как это решают другие
+## How other projects solve this
 
-Обзор по открытым источникам. Где первоисточник не открылся, это отмечено.
+Open source overview. Where the original source is not opened, it is noted.
 
-- **Bethesda (Oblivion, Skyrim) — пакеты.** Пакет — это окно времени, условия, флаги и шаблон процедуры. Список читается сверху вниз, выполняется первый подходящий. В Skyrim слои идут так: сцена, квест, свой список персонажа, списки по умолчанию ([справочник Skywind](https://handbook.tesrskywind.com/dev/Scheduling)). Счётчиков нужд нет: еда и сон — обычные пакеты по часам.
-- **Ловушка Oblivion.** Свободные нужды ломали авторский сюжет: по пересказу разработчиков, наркоманы убивали квестового торговца до прихода игрока, и поведение пришлось сознательно урезать ([GamesBeat](https://gamesbeat.com/dimming-the-radiant-ai-in-oblivion/); первичное интервью не проверено).
-- **OpenMW — пакеты с малым числом полей.** `Wander` (расстояние, длительность, шансы простоя), `Travel`, `Escort`, `Follow`; у персонажа очередь пакетов с одним активным ([документация](https://openmw.readthedocs.io/en/openmw-0.49.0/reference/lua-scripting/aipackages.html)). Ловушка: бродящие NPC уходили от своей точки и пропадали, ломая квесты ([issue 3130](https://gitlab.com/OpenMW/openmw/-/issues/3130)).
-- **RimWorld — расписание сдвигает пороги, а не командует.** У часа есть вид: работа, сон, отдых, что угодно. Вид меняет только порог, с которого нужда прерывает дело: на работе прерывает лишь еда ниже 30%, в часы сна отдых ищут уже с 75% ([вики](https://rimworldwiki.com/wiki/Schedule)). Само поведение — дерево приоритетов в XML ([дерево людей](https://raw.githubusercontent.com/RimWorld-zh/RimWorld-Defs-Templates/master/CoreDefsProcessed/ThinkTreeDefs/Humanlike.xml)).
-- **The Sims — объекты объявляют, какие нужды утоляют.** Персонаж оценивает предложения объектов по своим нуждам и выбирает среди лучших. Это известно по описаниям; проектные документы не открылись.
-- **Kingdom Come: Deliverance — умные объекты и области.** Объект или область добавляет поведение в дерево NPC, у слоёв поведения фиксированные приоритеты. Статья с соавтором из Warhorse называет нерешённым возврат к прерванному поведению: оно обязано заново проверить состояние NPC. Там же: глубокие вложенные деревья трудно отлаживать, занятые объекты собирают очередь ([Černý и др.](https://ar5iv.labs.arxiv.org/html/1508.00377); игра в статье не названа). Во второй части около 2400 NPC, и понадобились уровни детализации ИИ ([доклад GDC](https://gdcvault.com/play/1035718/Supporting-Thousands-of-NPCs-in)).
-- **S.T.A.L.K.E.R. — два режима симуляции.** Рядом с игроком NPC живёт полностью. Вдали у него нет анимации, он движется по общему графу, бой считается формулой; граница — около 150 м ([интервью](https://www.gamedeveloper.com/game-platforms/interview-inside-the-ai-of-i-s-t-a-l-k-e-r-i-)).
-- **Generative Agents — план от модели.** День делится на 5–8 кусков, потом на часы, потом на действия по 5–15 минут. На каждом шаге модель решает, продолжать или реагировать; реакция перестраивает план с этого момента. Отмеченные провалы: агенты заходили в закрытые лавки и вдвоём в одноместную ванную. 25 агентов за два дня стоили тысячи долларов ([Park и др.](https://ar5iv.labs.arxiv.org/html/2304.03442)).
+- **Bethesda (Oblivion, Skyrim) — packet.** A package is a time window, terms, flags, and a procedure template. The list is read from top to bottom, the first suitable. In Skyrim, the layers go like this: scene, quest, your character list, default lists ([reference Skywind](https://handbook.tesrskywind.com/dev/Scheduling)). No need for counters: food and sleep are normal packets by the clock.
+- **Trap Oblivion.** Free needs broke the author’s plot: according to the retelling of the developers, drug addicts killed the quest merchant before the arrival of the player, and the behavior had to be deliberately cut ([GamesBeat](https://gamesbeat.com/dimming-the-radiant-ai-in-oblivion/); primary interview not verified).
+- **OpenMW — packet small-field.** `Wander` (distance, duration, chances of downtime), `Travel`, `Escort`, `Follow`; character has a packet line with one active ([documentation](https://openmw.readthedocs.io/en/openmw-0.49.0/reference/lua-scripting/aipackages.html)). Trap: wandering NPC they left their place and disappeared, breaking quests ([issue 3130](https://gitlab.com/OpenMW/openmw/-/issues/3130)).
+- **RimWorld — the schedule shifts the thresholds, not the commands.** The hour has a view: work, sleep, rest, anything. The view changes only the threshold from which the need interrupts the business: at work only food below 30% is interrupted, during sleep hours rest is sought already from the beginning of the day 75% ([wick](https://rimworldwiki.com/wiki/Schedule)). Behavior itself is a priority tree in XML ([tree](https://raw.githubusercontent.com/RimWorld-zh/RimWorld-Defs-Templates/master/CoreDefsProcessed/ThinkTreeDefs/Humanlike.xml)).
+- **The Sims – Objects Declare What Needs They Can Satisfy.** The character evaluates the proposals of objects according to his needs and chooses among the best. It's known from the descriptions; project documents have not been opened.
+- **Kingdom Come: Deliverance — smart objects and areas.** The object or area adds behavior to the NPC tree, with behavioral layers having fixed priorities. A paper with a co-author from Warhorse calls a return to interrupted behavior unresolved: it must re-check the condition NPC. Ibid.: deep nested trees are difficult to debug, occupied objects gather queue ([Černý et al.](https://ar5iv.labs.arxiv.org/html/1508.00377); play in the article unnamed). The second part was about 2400 NPC, and it took levels of AI detail ([report GDC](https://gdcvault.com/play/1035718/Supporting-Thousands-of-NPCs-in)).
+- **S.T.A.L.K.E.R. — two-mode simulation.** Next to the player NPC lives completely. In the distance he has no animation, he moves along the common graph, the fight is considered a formula; boundary - about 150 m ([interview](https://www.gamedeveloper.com/game-platforms/interview-inside-the-ai-of-i-s-t-a-l-k-e-r-i-)).
+- **Generative Agents — model.** The day is divided into 5–8 chunks, then into hours, then into 5–15 minutes. At each step, the model decides whether to continue or react; reaction to re-engineer the plan from now on. Noted failures: agents went into closed shops and two in a single bathroom. 25 agents cost thousands of dollars in two days ([Park etc.](https://ar5iv.labs.arxiv.org/html/2304.03442)).
 
-Что из этого берём:
+What do we take from this:
 
-1. **Нужда не командует, а сдвигает порог** внутри строки распорядка, как в RimWorld. Авторский день при этом не ломается.
-2. **Строка распорядка** — окно, занятие, место, вид и признак «довести до конца». Условия добавляются позже.
-3. **После прерывания занятие начинается заново**, с проверки NPC и объекта, а не с середины.
-4. **Физические пределы лежат в данных каталога:** вместимость объекта, время работы. Модель не может выбрать занятое или закрытое.
-5. **Дальние NPC считаются упрощённо по тем же данным.** У нас это уже делает ядро стенда общества.
+1. **Need does not command, but shifts the threshold** inside the order line, as in RimWorld. The author’s day does not break down.
+2. **Regulatory schedule** — window, occupation, place, view and sign "bring to the end". Conditions added later.
+3. **After the interruption, the class begins again**,  NPC and object testing, not the middle.
+4. **Physical limits lie in the catalog data:** capacity of the facility, working time. The model cannot choose occupied or closed.
+5. **Long-range NPC is considered simplified according to the same data.** We already have the core of the test bench of society doing this.
 
-## Что лежит в скриптах
+## What's in the scripts
 
-Основная программа: 74 648 символов, 2 248 339 байт байткода.
+Main program: 74 648 characters, 2 248 339 bytecode.
 
-| Семейство | Функций | Доля байткода | Что это |
+| Family | Functions | Share of bytecode | Purpose |
 |---|---:|---:|---|
-| Диалоги (`DIA_`, `PC_`) | 10 823 | 38,4% | условия и эффекты тем; уже подняты в граф сюжета |
-| Конструкторы экземпляров | 6 118 | 30,4% | темы диалогов, NPC, предметы, заклинания, голоса |
-| Общее поведение (`B_`) | 579 | 10,8% | помощники сюжета и реакции ИИ вперемешку |
-| Распорядки (`RTN_`) | 1 156 | 8,3% | таблицы «время, занятие, точка» |
-| Использование предметов | 484 | 3,5% | зелья, книги и письма |
-| Состояния ИИ (`ZS_`) | 313 | 2,1% | 108 состояний с циклом и концом |
-| Старт мира (`STARTUP_`, `INIT_`) | 76 | 1,9% | кто и что стоит в мире |
-| Остальное | 749 | 4,6% | заклинания, проверки `C_`, события, прототипы |
+| Dialogues (`DIA_`, `PC_`) | 10 823 | 38,4% | conditions and effects of the themes; already up in the story line |
+| Designers of copies | 6 118 | 30,4% | dialogue topics, NPC, objects, spells, voices |
+| General behaviour (`B_`) | 579 | 10,8% | story-and-reaction assistants |
+| Regularities (`RTN_`) | 1 156 | 8,3% | tables "time, occupation, period" |
+| Use of objects | 484 | 3,5% | potions, books and letters |
+| The state of AI (`ZS_`) | 313 | 2,1% | 108 condition cycling |
+| Start of world (`STARTUP_`, `INIT_`) | 76 | 1,9% | who and what is in the world |
+| The rest | 749 | 4,6% | spells, `C_` checks, events, prototypes |
 
-### Определения
+### Definitions
 
-- **NPC — 1002 конструктора**, люди и звери. Ни в одном нет ветвления. Медиана — 8 присваиваний. Напрямую они вызывают 11 функций движка: вид и телосложение (`Mdl_SetVisual`, `Mdl_SetVisualBody`, `Mdl_SetModelFatness`, `Mdl_SetModelScale`, `Mdl_ApplyOverlayMds`), вещи (`EquipItem`, `CreateInvItems`), таланты и режим боя.
-- **Общие помощники конструкторов.** Почти каждый человек вызывает пять функций: `Npc_Default` (710), `B_SetNpcVisual` (696), `B_SetFightSkills` (692), `B_GiveNpcTalents` (690), `B_SetAttributesToChapter` (666). Они ветвятся только по своим аргументам, поэтому результат однозначен.
-- **Случайный инвентарь.** `B_CreateAmbientInv` (615 NPC) выбирает вещи через `Hlp_Random`. Снимок не должен запекать один исход: в записи остаётся ссылка на таблицу, бросок делает игра.
-- **Предметы — 897 конструкторов.** Без ветвлений и без вызовов движка, медиана — 13 присваиваний. Это чистые данные.
-- **Использование предметов — 484 функции**, 284 без ветвлений. Больше всего здесь книг и писем: около 2100 вызовов `Doc_*` задают страницы и шрифт. Это тоже данные.
+- **NPC — 1002 designer**, men and beasts. None of them are branching. Median - 8 assignments. Directly they cause 11 engine functions: appearance and physique (`Mdl_SetVisual`, `Mdl_SetVisualBody`, `Mdl_SetModelFatness`, `Mdl_SetModelScale`, `Mdl_ApplyOverlayMds`), things (`EquipItem`, `CreateInvItems`), Talents and Battle Mode.
+- **General assistant designers.** Almost everyone has five functions: `Npc_Default` (710), `B_SetNpcVisual` (696), `B_SetFightSkills` (692), `B_GiveNpcTalents` (690), `B_SetAttributesToChapter` (666). They only branch on their arguments, so the result is unequivocal.
+- **Random inventory.** `B_CreateAmbientInv` (615 NPC) picks things up `Hlp_Random`. The picture should not bake one outcome: the record remains a reference to the table, the throw makes the game.
+- **Subjects - 897 constructors.** Without branching and without engine calls, median – 13 assignments. It's pure data.
+- **Use of objects - 484 function**, 284 branchless. Most books and letters here: about 2100 calls `Doc_*` set pages and font. That's the data too.
 
-### Распорядок и расстановка
+### Scheduling and placement
 
-- **Распорядки — 1156 функций, 6213 строк.** Ни одного ветвления, ни одного вызова, кроме занятий. Медиана — 2 строки на распорядок, самый длинный — 144.
-- **Занятий 55** (`TA_*`). Каждое — обёртка одной функции движка `TA_Min` с именем состояния.
-- **Варианты распорядка.** У NPC бывает несколько распорядков с именами. Какой действует, решает сюжет: `Npc_ExchangeRoutine` находит функцию `Rtn_<имя>_<номер>`.
-- **Старт мира — 76 функций**, 69 без ветвлений: 2417 вызовов `Wld_InsertNpc`, 241 `Wld_InsertItem`, 113 `Wld_AssignRoomToGuild`. Это список «кого поставить и где».
+- **Routines - 1156 functions, 6213 lines.** No branching, no challenge, except for the class. Median – 2 lines per order, the longest — 144.
+- **Class 55** (`TA_*`). Each is a wrapper of one function of the `TA_Min` engine with a state name.
+- **Modalities.**  NPC has several different names. What works, decides the plot: `Npc_ExchangeRoutine` finds the function `Rtn_<имя>_<номер>`.
+- **Start of the World – 76 Functions**, 69 branchless: 2417 calls `Wld_InsertNpc`, 241 `Wld_InsertItem`, 113 `Wld_AssignRoomToGuild`. It's a list "of who to put and where".
 
-### Поведение
+### Behavior
 
-- **Состояний 108**, самые большие — бой людей и зверей (`ZS_Attack`, `ZS_MM_Attack`), разговор, потеря сознания, смерть.
-- **Напрямую из состояний достижимы 532 функции, 163 КБ, 7,3% байткода.** Это верхняя оценка ядра ИИ: реакции на восприятие сюда входят не все, потому что передаются как ссылки на функции, а не вызовами.
-- **Движок ИИ знает через 170 функций** из 317 объявленных для скриптов: 70 `Npc_`, 46 `AI_`, 18 `Wld_`.
+- **Conditions 108**, the biggest ones are human-animal fights (`ZS_Attack`, `ZS_MM_Attack`), conversation, loss of consciousness, death.
+- **Directly from the states, the 532 functions, 163 KB, 7,3% bytecode are achievable.** This is the top estimate of the core of AI: perception responses are not included in all, because they are transmitted as references to functions, not calls.
+- **AI engine knows through 170 functions** from 317 declared for scripts: 70 `Npc_`, 46 `AI_`, 18 `Wld_`.
 
-## Что уже есть у нас
+## What we already have
 
-- **Диалоги.** Конвертер `storygraph` поднимает условия, варианты и эффекты в свой граф, мост исполняет их без VM. Не подняты 2 условия из 4137 ([граф сюжета](../../../docs/story-graph.md)).
-- **Распорядок в движке** — уже таблица. `Npc::Routine` хранит начало, конец, функцию состояния и точку (`world/objects/npc.h`). Строки добавляет единственная функция `ta_min`, текущую движок выбирает по времени суток. Таблица пишется в сохранение.
-- **Распорядок из данных** умеют два места:
-  - свои персонажи режиссёра получают его списком JSON «состояние, начало, конец, точка» (`ai_bridge/storycast.cpp`);
-  - стенд общества выгружает распорядки всех 1053 NPC и проигрывает сутки без движка. Состояние совпадает с родным днём в 99,76% отметок ([стенд общества](../../../docs/society-sim.md)).
-- **Каталог занятий** — [`data/society/config.json`](../../../data/society/config.json): 57 состояний с видом («якорь» или свободное), 32 вида объектов (кровать, стул, наковальня) и 7 нужд с тем, какое занятие какую утоляет.
-- **Характер и заботы.** 198 карточек характера в `gamedata/characters.json`. Заботы сервер выводит из хроники ветки сохранения. Планировщик выбирает занятие из распорядка или привычки.
-- **Передача управления.** `NpcController::attach` снимает NPC с распорядка, `release` возвращает. Свободному NPC можно дать занятие на N минут или сменить распорядок.
+- **Dialogues.** The `storygraph` converter raises conditions, variants and effects into its graph, the bridge executes them without the need to VM. Not raised by 2 conditions from 4137 ([plot-line](../../../docs/story-graph.md)).
+- **Engine routine** — table. `Npc::Routine` stores the beginning, end, state function and point (`world/objects/npc.h`). Lines add a single `ta_min` function, the current engine selects by time of day. The table is written in preservation.
+- **Timetables for data** two-seat:
+  - the director's characters get it with a JSON "list of state, beginning, end, point." (`ai_bridge/storycast.cpp`);
+  - the company’s test bench unloads the routines of all 1053 NPC and loses a day without the engine. The condition coincides with the mother day in 99,76% marks ([community-test bench](../../../docs/society-sim.md)).
+- **Catalogue of occupations** — [`data/society/config.json`](../../../data/society/config.json): 57 states with the view ("anchor" or free), 32 type of objects (bed, chair, anvil) and 7 needs with what occupation quenches which.
+- **Character and care.** 198 character-card `gamedata/characters.json`. The server takes the preservation branch from the chronicle. The planner chooses the occupation from routine or habit.
+- **Transfer of management.** `NpcController::attach` remove NPC from the routine, `release` returns. Free NPC can be given a N minute lesson or changed schedule.
 
-Чего нет:
-- определения NPC и предмета вне VM;
-- одного источника распорядка: три формы выше не связаны;
-- состояний и реакций как данных или своего кода;
-- расписания дальних NPC: циклы состояний скрипта идут на любом расстоянии.
+What's not:
+-  NPC and the subject matter outside VM;
+- one source of routine: the three forms above are not related;
+- states and reactions as data or code;
+- long-range NPC schedules: Script state cycles run at any distance.
 
-## Формат
+## Format
 
-Формат свой: JSON в базе, как у программ и реплик. Чужие форматы привязаны к своим движкам, а половина наших полей уже определена кодом.
+Format: JSON in the database, as in programs and lines. Other formats are tied to their engines, and half of our fields are already coded.
 
-### Определение и состояние
+### Definition and status
 
-| | Определение | Состояние |
+| | Definition | State |
 |---|---|---|
-| Где | база, раздел NPC | память игры и сохранение |
-| Кто пишет | импорт, наши инструменты, режиссёр | игра, скрипты, ИИ |
-| Меняется в игре | нет | да |
-| Тип в коде | новая запись в `common/records/` | `NpcRecord` шага 7.2 |
+| Location | base, section NPC | play-memory |
+| Who writes | import, our instruments, the director | play, scripts, AI |
+| Changes in play | no | yes |
+| Type in code | new-record `common/records/` | `NpcRecord` step 7.2 |
 
-Создание NPC — копирование определения в состояние. Сейчас это делает конструктор в VM.
+Creating NPC – Copying a definition into a state. Now it's the designer in VM.
 
-### Разделы
+### Sections
 
-1. **NPC.** Имя, гильдия, голос, уровень, атрибуты, защиты, таланты, тактика боя, чувства. Вид: тело, голова, кожа, доспех, телосложение, наборы анимаций. Вещи: надетое, список, ссылка на таблицу случайных вещей. Имя стартового распорядка.
-2. **Предмет.** Поля `C_ITEM` и действие при использовании: эффект или страницы текста.
-3. **Распорядок.** Именованные таблицы у NPC. Строка: начало, конец, занятие, точка, вид строки, признак «довести до конца».
-4. **Расстановка.** Для каждого мира: кто и что стоит на старте и где. Комнаты и их гильдии.
-5. **Занятие.** Один каталог вместо таблицы стенда и функций `TA_*`: состояние, вид объекта, вид («якорь» или свободное), что утоляет.
+1. **NPC.** Name, guild, voice, level, attributes, defenses, talents, battle tactics, feelings. View: body, head, skin, armor, physique, animation sets. Things: Weared, list, link to the table of random things. Name of starting order.
+2. **Subject matter.**  `C_ITEM` fields and action when used: effect or pages of text.
+3. **Schedule of arrangements.** Named tables y NPC. Line: beginning, end, occupation, point, type of line, sign "bring to the end".
+4. **Placement.** For each world: who and what is at the start and where. Rooms and their guilds.
+5. **Class.** One directory instead of the table of the test bench and `TA_*` functions: state, object view, view ("anchor" or free), which quenches.
 
-Пример записи, значения условные:
+Example of recording, conditional values:
 
 ```json
 {
@@ -137,159 +137,159 @@ python3 reports/engine/2026-11-14-npc-data/census.py
 }
 ```
 
-### Куда садится свой ИИ
+### Where does your AI sit
 
-- **Строка распорядка — якорь дня.** Работа, пост и сон прерываются только критичной нуждой: так уже устроено в стенде общества.
-- **Свободное время** занимают заботы, нужды и разум на модели. Они выбирают занятие из каталога или действие через `NpcController`.
-- **Нужда сдвигает порог, а не отменяет строку.** Вид строки задаёт, с какого уровня нужда может её прервать.
-- **Каталог держит физические пределы:** вместимость объекта уже есть в настройке стенда (`capacity`). Выбор модели проверяется по каталогу.
-- **Возврат после прерывания** — занятие запускается заново с проверки места и объекта.
-- **Условий у строки распорядка в первой версии нет.** Погода, день недели и сюжет — отдельный шаг: сначала формат должен повторить оригинал.
+- **The schedule is the anchor of the day.** Work, fasting and sleep are interrupted only by critical need: this is already the way society test benchs.
+- **Free time** take care, needs and mind on the model. They choose an activity from a catalog or an action through `NpcController`.
+- **Need shifts the threshold, not cancels the line.** The type of line specifies from what level need can interrupt it.
+- **The catalogue maintains the physical limits:** the capacity of the object is already in the test bench setting (`capacity`). The choice of model is checked by catalog.
+- **Return after interruption** — the lesson is started again with the inspection of the place and object.
+- **There are no rules for the first version of the order.** The weather, day of the week and the plot are a separate step: first the format must repeat the original.
 
-Реакции на восприятие, бой и разговор в формат первой версии не входят. Это программы, а не таблицы.
+Reactions to perception, combat and conversation are not included in the format of the first version. These are programs, not tables.
 
-## Способ переноса
+## Mode of transfer
 
-1. **Снимок.** Импорт загружает программу в VM и выполняет конструктор, функцию распорядка или функцию старта мира. Функции движка в этот момент не меняют мир, а записывают свои аргументы.
-2. **Сверка.** Вторая команда строит экземпляр из записи и сравнивает его с экземпляром из конструктора, поле в поле. Строки распорядка сравниваются с тем, что получает `ta_min`.
-3. **Случайное и зависящее от игры.** Если функция вызывает `Hlp_Random` или читает переменную сюжета, результат не запекается. Запись хранит ссылку на таблицу или помечается «остаётся в VM». Число таких записей — часть отчёта снимка.
-4. **Игра читает запись.** NPC создаётся из определения. Пока состояния исполняет VM, её экземпляр заполняется из той же записи.
-5. **Занятия переписываются по одному.** Вместо 55 почти одинаковых состояний распорядка — один исполнитель занятия, которому каталог задаёт объект, анимации и длительность. Каждое занятие сверяется с оригиналом и переключается отдельно.
+1. **Photo.** Import loads the program into VM and performs a constructor, a routine function, or a world start function. The engine functions at this moment do not change the world, but write down their arguments.
+2. **Bridging.** The second team builds a copy from the record and compares it to a copy from the constructor, a field in the field. The rules are compared to what you receive `ta_min`.
+3. **Accidental and game-dependent.** If the function calls `Hlp_Random` or reads a plot variable, the result is not baked. The record stores a link to the table or is marked "remains in VM". Number of such records is part of the image report.
+4. **Game reads the tape.** NPC is created from definition. As long as VM executes the state, the instance is filled from the same record.
+5. **Classes are rewritten one by one.** Instead of 55 almost identical routine states, one performer of the class, which is given by the object, animations and duration by the catalog. Each class is checked with the original and switched separately.
 
-Импорт уже относится к слою, которому разрешена VM. Игра VM для этих данных больше не вызывает.
+Imports are already in the category that is allowed VM. The VM game no longer calls for this data.
 
-## Порядок работы
+## Workflow
 
-| Шаг | Что | Зависит от | Меняет игру |
+| Step | What | Depends on | Change the game |
 |---|---|---|---|
-| Д1 — сделано 2026-11-14 | Снимок и сверка: NPC, предметы, распорядки, расстановка. Вывод в отдельную папку | ничего | нет |
-| Д2 — сделано 2026-11-17 | Раздел в базе и чтение предметов из записей | шаг 7.2, согласие на смену отпечатка базы | источник данных |
-| Д3 | NPC, распорядки и расстановка из записей; один источник для стенда общества и режиссёра | Д2 | источник данных |
-| Д4 | Исполнитель занятий вместо состояний распорядка, по одному | Д3, шаг 7.3 | поведение, с паритетом |
-| Д5 | Реакции, бой, разговор и свой ИИ | Д4 | [Д5.1 — тихий шум](d4-event-executor.md#д51-реакция-людей-на-тихий-шум), [Д5.2 — наблюдение](d4-event-executor.md#д52-состояние-наблюдения-за-героем), [Д5.3 — вход в помещение](d4-event-executor.md#д53-вход-героя-в-помещение) |
+| D1 - done 2026-11-14 | Picture and reconciliation: NPC, objects, routines, placement. Output to a separate folder | nothing | no |
+| D2 - done 2026-11-17 | Section of the database and reading items from records |  7.2 step, consent to change the baseprint | source |
+| D3 | NPC, scheduling; one source for the test bench of the society and the director | D2 | source |
+| D4 | The performer of classes instead of states of routine, one by one | D3step 7.3 | parity |
+| D5 | Reactions, combat, conversation and your AI | D4 | [D5.1 - quiet noise](d4-event-executor.md#d51-peoples-reaction-to-quiet-noise), [D5.2 observation](d4-event-executor.md#d52-status-of-hero-surveillance), [D5.3 - entrance](d4-event-executor.md#d53-entrance-of-the-hero-into-the-room) |
 
-Д1 можно начинать сразу: он не трогает ни игру, ни формат базы, а его отчёт покажет, сколько записей не снимается. Шаг 7.2 стоит делать с оглядкой на Д1: `NpcRecord` должен заполняться из определения.
+D1 you can start right away: he doesn't touch the game or the format of the base, and his report will show how many records are not being removed. Step 7.2 it's worth looking at D1: `NpcRecord` must be filled out from the definition.
 
-### Итог Д1
+### Summary D1
 
-Сделано 2026-11-14, PR [#1372](https://github.com/kaifaty/GothicAI/pull/1372). Команды `content-convert npc-snapshot <база> <папка>` и `verify-npc-snapshot <база> <папка>` читают основную программу готовой базы и пишут пять файлов JSON вне базы. Игра библиотеку снимка не использует.
+Done 2026-11-14, PR [#1372](https://github.com/kaifaty/GothicAI/pull/1372).  `content-convert npc-snapshot <база> <папка>` and `verify-npc-snapshot <база> <папка>` commands read the basic pre-built-base program and write five JSON files off-base. The game does not use the library picture.
 
-| Вид | Всего | Снято | Не снято |
+| Type | Totally | Cut | Not taken |
 |---|---:|---:|---:|
 | NPC | 1002 | 1002 | 0 |
-| Предметы | 897 | 896 | 1 |
-| Распорядки (6213 строк) | 1156 | 1156 | 0 |
-| Функции расстановки | 76 | 40 | 36 |
+| Objects | 897 | 896 | 1 |
+| Regularities (6213 lines) | 1156 | 1156 | 0 |
+| Placement functions | 76 | 40 | 36 |
 
-- **Сверка — 0 расхождений.** Она читает файлы с диска, строит экземпляры из записей и сравнивает с конструктором в свежей VM по каждой записи. Два снимка подряд совпадают побайтно. Снимок идёт 43–52 с, сверка — 36 с.
-- **Случайная функция одна** — `B_CreateAmbientInv`: 644 отложенных вызова, 615 прямых и 29 через помощников и прототипы.
-- **Не снято 37 записей:**
-  - 33 зависят от состояния игры: 32 функции расстановки ветвятся по главе `KAPITEL`, один предмет (`ItMi_InnosEye_Broken_Mis`) читает переменную сюжета;
-  - 4 функции старта спрашивают движок: `Game_InitGerman` и `Hlp_GetNpc`.
-- **Числа расстановки.** Снимок записал 4287 вызовов `Wld_InsertNpc`, 433 `Wld_InsertItem` и 88 `Wld_AssignRoomToGuild`. Перепись считала инструкции и дала 2417, 241 и 113. Разница в том, что снимок разворачивает помощников для каждой точки входа и повторяет вложенные вызовы, а после ветвления по главе останавливается.
-- **Проверка.** Контракт `gothic-npc-snapshot-contract`: придуманная программа для CI и весь корпус там, где есть база. Подмена атрибута, порядка вызовов и строки распорядка роняет сверку. Список полей берётся из объявлений `INpc` и `IItem` при сборке, поэтому новое поле без записи тоже её роняет.
-- **VM получила необязательные наблюдатели** чтений и инструкций. Игра их не ставит.
+- **Convergence - 0 of discrepancies.** It reads files from the disk, builds instances from records and compares with the designer in fresh VM for each record. Two pictures in a row match by byte. The image is 43–52 s, the reconciliation is 36 s
+- **Random function one** — `B_CreateAmbientInv`: 644 delayed call, 615 direct and 29 via assistants and prototypes.
+- ** 37 recordings not taken:**
+  - 33 depending on the state of the game: 32 layout functions branched on the chapter `KAPITEL`, one object (`ItMi_InnosEye_Broken_Mis`) reads the variable plot;
+  - 4 the engine is called `Game_InitGerman` and `Hlp_GetNpc`.
+- **Settlement numbers.** It was recorded 4287 challenge `Wld_InsertNpc`, 433 `Wld_InsertItem` and 88 `Wld_AssignRoomToGuild`. The census counted the instructions and gave 2417, 241 and 113. The difference is that the shot deploys assistants for each entry point and repeats the nested calls, and after branching on the head stops.
+- **Verification.**  `gothic-npc-snapshot-contract` Contract: Invented CI Program and Entire Enclosure Where There Is a Base. Substitution of the attribute, order of calls and order line drops reconciliation. The list of fields is taken from the ads `INpc` and `IItem` during assembly, so the new field without writing also drops it.
+- **VM received non-compulsory observers** readings and instructions. The game doesn't put them on.
 
-Что это меняет для следующих шагов:
+What it changes for the next steps:
 
-1. **NPC, распорядки и предметы снимаются целиком.** Д2 и Д3 по ним можно планировать без исключений, кроме одного предмета.
-2. **Расстановке нужно условие по главе.** 32 из 76 функций ставят людей в зависимости от `KAPITEL`. В формате это либо поле «с какой главы» у строки, либо расстановка остаётся эффектом графа сюжета. Это решается в Д3.
-3. **Запись снимка ещё не формат.** NPC записан полями `C_NPC` и списком вызовов движка по порядку. Для базы вызовы надо свернуть в поля вида, вещей и талантов и убрать повторы расстановки.
-4. **Тексты хранятся байтами исходной кодировки**, обратимо, без выбора языка. Формат базы должен декодировать их по языку программы.
+1. **NPC, the whole of the orders and objects are removed.** D2 j3 you can plan for them without exceptions, except for one subject.
+2. **The placement needs a condition for the chapter.** 32  76 functions put people according to their `KAPITEL`. In the format it is either the field "from which chapter" of the line, or the arrangement remains the effect of the plot graph. It's solved in D3.
+3. **The recording is not format yet.** NPC written in `C_NPC` fields and engine call list in order. For the base, the challenges must be folded into the fields of appearance, things and talents and remove the repetitions of the placement.
+4. **Texts are stored bytes of source encoding**, reversibly, without language choice. The format of the database should decode them by the language of the program.
 
-### Замысел Д2
+### Plan D2
 
-Начат 2026-11-15 (пользователь: «Да, начинай Д2» — это и согласие на смену отпечатка базы). Факты ниже собраны разведкой кода перед брифом.
+Begin 2026-11-15 (User: "Yes, start D2"This is also the consent to change the base print). The facts below are collected by code exploration before brief.
 
-**Что известно:**
-- **Программа одна на все языки.** В базе 8 программ и 72 выбора (восемь запросов × девять режимов языка); все выборы `GOTHIC.DAT` ведут к одной программе. Формат допускает разные программы по языкам, но таких установок у нас нет.
-- **Конструкторы предметов чистые.** 897 конструкторов и 8 прототипов: внешних функций не зовут, все 12 766 присваиваний идут в поля `C_ITEM`, глобальные переменные не пишут. Один предмет читает переменную сюжета — `ItMi_InnosEye_Broken_Mis`.
-- **VM умеет выделить экземпляр без конструктора:** `allocate_instance` привязывает его к символу, `init_instance` дополнительно ставит `SELF` и исполняет байткод. Загрузка сохранения уже идёт первым путём.
-- **Сохранение самодостаточно:** в нём все поля предмета, определение при загрузке не нужно.
-- **Строки — байты исходной кодировки.** Шрифт игры берёт байт как номер глифа; снимок хранит байты обратимо, как символы U+0000…U+00FF.
-- **Объём:** около пяти тысяч созданий предмета на новый старт `NEWWORLD`.
-- **Библиотека снимка Д1 лежит в слое стендов** (`scripts/convert/npcsnapshot.*`); импорту базы звать её оттуда нельзя.
+**What do we know:**
+- **Programme one in all languages.**  8 Programs and 72 Selection (Eight × Nine Language Modes); all `GOTHIC.DAT` elections lead to one program. The format allows different programs in languages, but we do not have such installations.
+- **Item designers clean.** 897  8 Prototypes: External functions are not called, all 12 766 assignments go to `C_ITEM` fields, global variables are not written. One subject reads a plot variable — `ItMi_InnosEye_Broken_Mis`.
+- **VM can select a copy without a designer:** `allocate_instance` binds it to the symbol, `init_instance` additionally puts `SELF` and executes bytecode. Downloading the save is already the first way.
+- **Preservation is self-sufficient:** it has all the fields of the subject, the definition when loading is not necessary.
+- **Strings - bytes of source coding.** The game font takes the byte as the glyph number; the image stores bytes reversibly as symbols U+0000…U+00FF.
+- **Volume:** about five thousand creations of the subject for a new start `NEWWORLD`.
+- **Photo D library1 bed-layer** (`scripts/convert/npcsnapshot.*`); importing the base can not call it from there.
 
-**Решения:**
-1. **Раздел базы `definitions/`**, файл на программу: `definitions/<sha программы>/items.json`. Так язык решается тем же выбором программы, что уже делает игра. NPC, распорядки и расстановка придут в тот же раздел на Д3.
-2. **Запись предмета — поля `C_ITEM` как в снимке Д1.** У предметов нет вызовов движка, поэтому сворачивать нечего. Поля-функции и владелец хранятся именами символов; номера подставляет слой Готики при загрузке. Строки остаются обратимыми байтами, кодировка названа в заголовке файла; перевод в текст по языку — отдельный шаг вместе с вопросом языков.
-3. **Импорт снимает и сверяет.** Новый шаг после программ: выполнить конструкторы в VM, записать, прочитать с диска и сравнить с конструктором в свежей VM. Библиотека снимка переезжает в слой импорта. В отпечаток базы входят она, VM (`common/daedalus/`) и записи (`common/world/records/`): импорт теперь исполняет байткод, и правка любого из них может изменить раздел.
-4. **Игра создаёт предмет из записи:** выделяет экземпляр VM без конструктора и копирует в него определение. Скрипты по-прежнему читают поля экземпляра, запись лежит внутри него (шаг 7.2). Чтение раздела не знает VM; номера символов подставляет `GameScript`.
-5. **Запасной путь — конструктор в VM:** для предмета, который не снялся, и для всех предметов при `OPENGOTHIC_ITEM_RECORDS=0`. По умолчанию включено.
-6. **Что конструктор оставляет после себя** кроме полей (например, `SELF` или глобальный `ITEM`), путь из записи обязан повторить: скрипты могут на это опираться.
+**Decisions:**
+1. **Section of the database `definitions/`**, program: `definitions/<sha программы>/items.json`. So the language is solved by the same choice of the program that the game already does. NPC, the schedule and the schedule will be in the same section on D3.
+2. **Recording of the subject - `C_ITEM` field as in picture D1.** Items have no engine calls, so there is nothing to fold. Fields and the owner are stored by the names of symbols; the number is substituted by a layer of Gothic when loading. Strings remain reversible bytes, the encoding is named in the file header; translation into text in language - a separate step along with the question of languages.
+3. **Imports remove and verify.** A new step after the programs: perform constructors in VM, record, read from the disk and compare with the designer in fresh VM. Image library moves into import layer. The database print includes it, VM (`common/daedalus/`) and records (`common/world/records/`): import now executes bytecode, and editing any of them can change the partition.
+4. **The game creates an object from the recording:** selects a VM instance without a constructor and copies the definition into it. Scripts still read the boxes of the instance, the record lies inside it (step 7.2). Reading section doesn't know VM; symbol-numbers `GameScript`.
+5. **The backup path - the designer in VM:** for an object that has not been removed, and for all objects in `OPENGOTHIC_ITEM_RECORDS=0`. By default, enabled.
+6. **What the designer leaves behind** in addition to fields (e.g. `SELF` or global `ITEM`), the path from the record must repeat: scripts can rely on this.
 
-**Приёмка сверх общей:** для каждого из 897 предметов экземпляр из записи равен экземпляру из конструктора поле в поле, в самой игре, а не только в снимке; трасса стрел и журнал боя совпадают с `main` побайтно (оружие и стрелы — предметы); число конструкторов предметов, исполненных VM за новый старт `NEWWORLD`, до и после.
+**Acceptance over and above total:** for each 897 item, the instance from the record is equal to the instance from the constructor in the field, in the game itself, not just in the picture; arrow track and battle log coincide with `main` byte arms (and arrows - objects); number of VM -executed object builders before and after the new `NEWWORLD` start.
 
-### Итог Д2
+### Summary D2
 
-Сделано 2026-11-17, PR #1438 (задача Codex в четыре хода). Предметы игра создаёт из записей базы; конструктор в VM остался запасным путём.
+Done 2026-11-17, PR #1438 (objection Codex four-way). The game creates objects from the database records; the designer in VM remained a spare way.
 
-**Как устроено:**
-- **Раздел базы** `definitions/<sha программы>/items.json`: 897 записей — 896 снятых и 1 с пометкой (`ITMI_INNOSEYE_BROKEN_MIS`, читает переменную сюжета), 2 586 323 байта. Разделы с Mac и Linux и два импорта подряд совпали побайтно; прежние 37 348 файлов базы не изменились.
-- **Импорт снимает и сверяет** (`common/import/itemdefinitions.cpp`, библиотека снимка — `common/import/npcsnapshot.*`): записанный файл читается с диска и сравнивается с конструктором в свежей VM.
-- **Чтение раздела без VM** — `common/itemdefinitions.*`, слой каркаса. Номера символов подставляет `game/itemdefinitionruntime.*` один раз при загрузке; создание — `allocate_instance` и копия `ItemRecord`. Тот же путь у валюты и у запросов имён из моста ИИ (без проб загрузки).
-- **Несъёмный предмет** — не только тот, что читает изменяемую глобальную, но и тот, что в неё пишет: для этого у VM появился наблюдатель записей. В скриптах G2 таких нет.
-- **Отпечаток базы** теперь включает библиотеку снимка, `common/daedalus/*`, `common/world/records/*` и сгенерированные списки полей. Новое поле `ItemRecord` без записи останавливает настройку CMake.
-- **Выключатель** `OPENGOTHIC_ITEM_RECORDS=0` возвращает конструктор для всех предметов. Решение «включено ли и для какой программы» проверяет контракт.
+**Design:**
+- **Section of the database** `definitions/<sha программы>/items.json`: 897  896 of the recorded and 1 marked (`ITMI_INNOSEYE_BROKEN_MIS`, reads the plot variable), 2 586 323 byte.  Mac and Linux sections and two consecutive imports coincided byte; previous 37 348 database files unchanged.
+- **Imports remove and verify** (`common/import/itemdefinitions.cpp`, image library – `common/import/npcsnapshot.*`): the recorded file is read from the disk and compared with the designer in fresh VM.
+- **Reading section without VM** — `common/itemdefinitions.*`, frame-layer. The character numbers are substituted by `game/itemdefinitionruntime.*` once when downloaded; creation - `allocate_instance` and copy `ItemRecord`. Same path for currency and AI bridge name queries no (download samples).
+- **Fixed object** — not only the one who reads the global variable, but also the one who writes it: for this purpose VM has an observer of records. There are no such things in G2 scripts.
+- **Base prints** now includes the image library, `common/daedalus/*`, `common/world/records/*` and generated field lists. New `ItemRecord` field without writing stops settings CMake.
+- **Disable switch** `OPENGOTHIC_ITEM_RECORDS=0` returns the designer for all items. Decision "'whether and for what program'" checks contract.
 
-**Числа:**
-- конструкторов предметов, исполненных VM за новый старт `NEWWORLD`: 5390 → 0; их время 13 мс → 0; категория предметов в `LoadProbe` 8,8 → 6,0 мс;
-- шаг импорта: 22–54 с; весь импорт на Ryzen 90 → 129–140 с;
-- контракт равенства на настоящей базе: 57 805 проверок, все 896 предметов равны конструктору поле в поле, включая номера функций.
+**Figures:**
+- designers of items executed by VM for a new start `NEWWORLD`: 5390 → 0; their time 13 ms → 0; category of items `LoadProbe` 8,8 → 6,0 ms;
+- import step: 22–54 s; all imports of Ryzen 90 → 129–140 s;
+- equality contract on this basis: 57 805 checks, all 896 items equal to the constructor field in the field, including function numbers.
 
-**Поведение прежнее:** `npc-day-parity` (304 318 строк состояния, 13 293 события), трасса стрел (1272 строки) и журнал ближнего боя (7716 строк) совпали с `main` побайтно; трасса стрел совпала и при `OPENGOTHIC_ITEM_RECORDS=0`. Сохранение `main` загружается; сохранения с записями и без равны, кроме времени и UUID. E2e `m5b` 14/14, `load_rewind`, `see`, остров — прошли.
+**Behavior as before:** `npc-day-parity` (304 318 status lines, 13 293 events,)arrow track (1272 lines) and melee log (7716 lines) matched `main` byte; the arrow track coincided with the `OPENGOTHIC_ITEM_RECORDS=0`.  `main` Saving is loaded; and the record of the record, except for the time and UUID. E2e `m5b` 14/14, `load_rewind`, `see`, island - passed.
 
-**Долг #1494:** наблюдатель записей проверен только на `MOVI` в целую глобальную; проба загрузки в `placed_items_contract` молча пропускается без `OPENGOTHIC_LOADPROBE=1`; неиспользуемый параметр `verifyOnly`. Удобно закрыть в начале Д3: Д3 опирается на тот же наблюдатель.
+**Duty #1494:** the observer of records is only verified on `MOVI` in the entire global; download sample in `placed_items_contract` silently skipped without `OPENGOTHIC_LOADPROBE=1`; parameter `verifyOnly`. Convenient to close at the beginning of D3D3 rely on the same observer.
 
-**Уроки для Д3:** сверку списка полей ставить независимой с первого хода (регулярное выражение пропускало поле с инициализатором); выключатель проверять тем же кодом, что зовёт игра; e2e на перегруженном стенде (около 1 кадра в секунду) — не провал ветки, сначала контроль на `main`.
+**Lessons for D3:** check the list of fields to set independent from the first (move regular expression missed the field with the initializer); the switch is checked with the same code as the game calls; e2e on an overloaded test bench (about 1 frame per second) - not a branch failure, first control of the system `main`.
 
-### Замысел Д3
+### Plan D3
 
-Начат 2026-11-17 (пользователь: «Да, начинай Д3»). Факты собраны разведкой кода перед брифами.
+ 2026-11-17 (is started User: "Yes, start D3"). Facts gathered by code exploration before briefs.
 
-**Что известно:**
-- **Создание NPC** (`Wld_InsertNpc → World::addNpc → GameScript::createNpc`): движок заранее ставит `id`, точку и привязку, потом `init_instance`, потом стартовый распорядок `daily_routine` со своим `SELF`, затем автоэкипировка, гильдия и восприятие. 266 конструкторов не присваивают `id`, поэтому копия всей записи затёрла бы то, что поставил движок. Мост режиссёра (`storycast`) идёт тем же конструктором по шаблону.
-- **Конструктор NPC — поля и цепочка вызовов движка:** 11 прямых, 14 вместе с помощниками (вид, тело, броня, наборы анимаций, вещи, таланты, режим боя, отношения, `TA_Min`). Порядок важен: экипировка применяет характеристики и исполняет `on_equip` предмета, `CreateInvItems` меняет глобальный `ITEM`. Итоговым списком вещей цепочку не заменить.
-- **Случайность одна:** `B_CreateAmbientInv` делает один `Hlp_Random(7)` и выбирает таблицу по гильдии. Генератор общий с боем, поэтому число и место бросков должны остаться прежними.
-- **Распорядок:** `daily_routine` и `Npc_ExchangeRoutine` (ищет `Rtn_<имя>_<номер>`) очищают таблицу и исполняют функцию; обёртки `TA_*` сводятся к `TA_Min`, тот разрешает точку и сортирует таблицу по началу. Стенд общества читает живую таблицу, режиссёр задаёт свою — их новый источник не ломает.
-- **Сохранение** хранит весь `NpcRecord`, состояние движка и живую таблицу распорядка; определение при загрузке не нужно. Но в сохранение пишутся и значения символов VM, в том числе параметры функций: пропущенные обёртки оставят там другие значения.
-- **Расстановка:** при первом входе в мир `STARTUP_GLOBAL → STARTUP_<мир> → INIT_GLOBAL → INIT_<мир>`, при повторном — только `INIT`. Из 36 несъёмных функций 28 ветвятся по главе (накопительно, `KAPITEL >= k`, и заново при смене главы), 4 — по состоянию заданий, 4 спрашивают движок. Одного поля «с главы» мало.
+**What do we know:**
+- **Creation NPC** (`Wld_InsertNpc → World::addNpc → GameScript::createNpc`): the engine pre-sets `id`, point and binding, then `init_instance`, then the starting schedule of `daily_routine` with its `SELF`, then auto-equipment, guild and perception. 266 the designers are not assigned `id`, so a copy of the entire record would erase what the engine put in. The Director’s Bridge (`storycast`) is the same designer on a template.
+- ** NPC Constructor – Fields and Engine Chain:** 11 direct, 14 with assistants view, (body, armor, animation sets, things, talents, combat mode, relationships, `TA_Min`). Order is important: equipment applies characteristics and performs `on_equip` of the subject, `CreateInvItems` changes the global `ITEM`. The final list of things does not replace the chain.
+- **One chance:** `B_CreateAmbientInv` makes one `Hlp_Random(7)` and selects a table by guild. The generator is common to the fight, so the number and place of throws should remain the same.
+- **Schedule of arrangements:** `daily_routine`  `Npc_ExchangeRoutine` ( `Rtn_<имя>_<номер>`) clears the table and performs the function;  `TA_*` wrappers are reduced to `TA_Min`, which resolves the point and sorts the table at the beginning. The society’s test bench reads a living table, the director sets his own – their new source does not break.
+- **Conservation** stores all `NpcRecord`, engine status and live schedule table; no need to determine when loading. But the VM characters are also written in preservation, including the function parameters: the skipped wrappers will leave other values there.
+- **Placement:** when entering the world of `STARTUP_GLOBAL → STARTUP_<мир> → INIT_GLOBAL → INIT_<мир>` for the first time, when re-entering the world, only `INIT`.  36 non-removable functions 28 branched by chapter (cumulatively, `KAPITEL >= k`, and again when changing the chapter), 4 - according to the status of tasks, 4 asked engine. One field "from the head" is not enough.
 
-**Решения:**
-1. **Три задачи, каждая с паритетом `npc-day-parity` побайтно:** Д3а — распорядки из записей; Д3б — NPC из записей; Д3в — расстановка, после решения пользователя (ниже).
-2. **Распорядок (Д3а)** — раздел `definitions/<sha>/routines.json`: функция `Rtn_*` → строки в порядке вызовов `TA_Min`. Игра строит таблицу из записи через ту же `addRoutine` (та же сортировка и запасное имя точки) и для старта, и для `Npc_ExchangeRoutine`; функция, которой нет в разделе, идёт через VM. Выключатель `OPENGOTHIC_ROUTINE_RECORDS=0`. В начале Д3а закрывается долг #1494.
-3. **NPC (Д3б)** — раздел `definitions/<sha>/npcs.json`: присвоенные поля (только те, что конструктор пишет) и цепочка вызовов движка по порядку, с аргументами-именами. Игра выделяет экземпляр без конструктора, накладывает поля поверх того, что поставил движок, и проигрывает цепочку через те же функции движка. `B_CreateAmbientInv` исполняет VM на своём месте цепочки — так бросок остаётся прежним. Шаблоны режиссёра идут тем же путём. Контракт равенства сравнивает итогового NPC обоих путей в самой игре: запись, вид, вещи, надетое, таланты, отношения, распорядок, глобальный `ITEM` и состояние генератора.
-4. **Сохранения:** сохранение ветки должно отличаться от сохранения с выключателем только значениями параметров и локальных символов пропущенных функций — каждое отличие названо. Сохранение `main` загружается.
-5. **Расстановка (Д3в).** Принято пользователем 2026-11-17: в записи переходит `STARTUP_*` (первая расстановка, почти вся съёмная), а `INIT_*` с главами и заданиями остаётся в VM, пока условия сюжета не станут данными графа.
+**Decisions:**
+1. **Three tasks, each with `npc-day-parity` parity byte:** D3a - records; D3b- NPC note-book; D3c the arrangement, after the user's decision (below).
+2. **Schedule (D3)** —  `definitions/<sha>/routines.json`: `Rtn_*` function → strings in order of calls `TA_Min`. The game builds a table from a record through the same `addRoutine` (same sorting and spare point name) for both start and for start `Npc_ExchangeRoutine`; A function that is not in a section goes through VM. Disable switch `OPENGOTHIC_ROUTINE_RECORDS=0`. At the beginning of D3and the debt is closed #1494.
+3. **NPC (D3b)** —  `definitions/<sha>/npcs.json` section: assigned fields (only those that the designer writes) and a chain of engine calls in order, with name arguments. The game selects an instance without a constructor, superimposes fields on top of what the engine puts, and plays the chain through the same engine functions. `B_CreateAmbientInv`  VM is executed in its place of the chain – so the roll remains the same. The director's templates go the same way. The Equality Contract compares the final NPC of both paths in the game itself: recording, appearance, things, put-on, talent, relationships, routine, global `ITEM` and generator state.
+4. **Conservation:** saving the branch should differ from saving with the switch only by the values of the parameters and local symbols of the missed functions - each difference is named.  `main` Saving is loaded.
+5. **Arrangement (D3in).** Accepted by 2026-11-17 user: `STARTUP_*` (first arrangement, almost all removable) goes into the record, and `INIT_*` with chapters and tasks remains in VM until the plot conditions become the data of the graph.
 
-### Итог Д3а
+### Summary D3
 
-Сделано 2026-11-17, PR #1499 (задача Codex в два хода). Распорядки дня игра строит из записей базы; функция `Rtn_*` в VM осталась запасным путём.
+Done 2026-11-17, PR #1499 (objection Codex double-play). The game builds daily routines from database records;  `Rtn_*` function in VM remains a backup.
 
-- **Раздел** `definitions/<sha программы>/routines.json`: 1156 функций, 6213 строк, все сняты, 2 348 610 байт. Чтение без VM — `common/routinedefinitions.*`; подстановка символов и заполнение таблицы — `game/routinedefinitionruntime.*`, через ту же `addRoutine`, что зовёт `TA_Min`.
-- **Оба пути** — стартовый `daily_routine` и `Npc_ExchangeRoutine`. Выключатель `OPENGOTHIC_ROUTINE_RECORDS=0`.
-- **Числа:** функций распорядка, исполненных VM за новый старт `NEWWORLD`, 327 → 0; шаг импорта +33–74 с (Ryzen 163 → 211 с).
-- **Поведение прежнее:** `npc-day-parity` на `main`, с записями и с выключателем совпал побайтно; `load_rewind` 4/4, `m5b` 14/14. Сохранения с записями и без отличаются временем, UUID и 126 параметрами 39 обёрток `TA_*`.
-- **Долг #1494** закрыт в этом же PR.
+- **Section** `definitions/<sha программы>/routines.json`: 1156  6213 lines, all removed, 2 348 610 byte. Reading without VM — `common/routinedefinitions.*`; substituting the characters and filling the table – `game/routinedefinitionruntime.*`, through the same `addRoutine` that calls `TA_Min`.
+- **Both ways** — starting `daily_routine` and `Npc_ExchangeRoutine`. Disable switch `OPENGOTHIC_ROUTINE_RECORDS=0`.
+- **Figures:** the functions of the schedule executed by VM for a new start `NEWWORLD`, 327 → 0;  +33–74 import step with (Ryzen 163 → 211 s).
+- **Behavior as before:** `npc-day-parity` on `main`, with the recordings and with the switch coincided byte; `load_rewind` 4/4, `m5b` 14/14. Save with and without records differ in time, UUID and 126 parameters 39 wrappers `TA_*`.
+- **Duty #1494** closed in the same PR.
 
-### Итог Д3б
+### Summary D3b
 
-Сделано 2026-11-18, PR #1508 (задача Codex в девять ходов, два из них оборваны сетью). NPC игра создаёт из записей базы; конструктор в VM остался запасным путём.
+Done 2026-11-18, PR #1508 (objection Codex in nine moves, two of them are cut off by the net). NPC the game creates a database; the designer in VM remained a spare way.
 
-**Как устроено:**
-- **Раздел** `definitions/<sha программы>/npcs.json`: 1002 записи — 1001 снята, `ITEMHOSHI` остаётся на VM. Последовательность полей и вызовов версии 1 читается по-прежнему. Запись — упорядоченные шаги: присвоенные элементы полей и вызовы. Перед каждым вызовом накопленные поля сбрасываются в цепочку, поэтому порядок относительно экипировки сохраняется, а неприсвоенные `id` и точка не затираются.
-- **Игра** (`game/npcdefinitionruntime.*`) выделяет экземпляр без конструктора, ставит `SELF` и контекст VM, как `init_instance`, и проходит шаги: поле — запись в экземпляр, вызов движка — через ту же зарегистрированную внешнюю функцию, отложенный вызов — исполнение помощника в VM на его месте. Путь общий для `Wld_InsertNpc`, героя и шаблонов режиссёра (шаблон берёт запись исходного NPC, символ остаётся своим).
-- **`Npc::transformInto`** всегда идёт через конструктор VM: он переиспользует экземпляр с прежними полями.
-- **Выключатель** `OPENGOTHIC_NPC_RECORDS=0`.
+**Design:**
+- **Section** `definitions/<sha программы>/npcs.json`: 1002  1001 is removed, `ITEMHOSHI` remains on VM. The 1 version field and call sequence is still being read. Recording – Ordered Steps: Assigned Field Elements and Calls. Before each call, the accumulated fields are dropped into the chain, so the order relative to the equipment is maintained, and the unassigned `id` and point are not erased.
+- **Game** (`game/npcdefinitionruntime.*`) selects an instance without a constructor, sets `SELF` and the context of VM as `init_instance`, and the steps are: field — write to instance engine call – via the same registered external function, delayed call – execution of assistant in VM in its place. The path is common to `Wld_InsertNpc`, the hero and the director’s templates (the template takes the recording of the original NPC, the symbol remains its own).
+- **`Npc::transformInto`** always goes through the VM constructor: it reuses the instance with the previous fields.
+- **Disable switch** `OPENGOTHIC_NPC_RECORDS=0`.
 
-**Что остаётся на VM и почему:**
-- **`ITEMHOSHI` целиком.** Конструктор передаёт `CreateInvItems` прототип `ITWR_ADDON_LPBOOK`. VM пропускает ошибку и продолжает выдачу. Отладочного персонажа можно создать вручную командой `insert`. [Команда insert](../../../OpenGothic/common/marvin.cpp)
-- **Отложенные помощники.** В первом импорте было 2045 вызовов на программу. 644 — случайный `B_CreateAmbientInv`. Ещё 1401 — помощники, которые читают поле NPC после вызова движка, способного его изменить. Причина: снимок идёт с заглушками движка и не видит, что `on_equip` меча прибавил 10 к навыку, от которого потом считает `B_SetFightSkills` (нашёл живой контракт на Джоре: 40 против 30).
-- **Правило `engine_state_read`** для полей, которые движок ставит до конструктора (`id`, `wp`): чтение до собственного присваивания оставляет NPC на VM. В скриптах G2 таких нет.
+**What is left on VM and why:**
+- **`ITEMHOSHI` whole.** Designer transmits `CreateInvItems` prototype `ITWR_ADDON_LPBOOK`. VM misses the error and continues to issue. A debugging character can be created manually by a team `insert`. [Team team insert](../../../OpenGothic/common/marvin.cpp)
+- **Deferred assistants.** The first import had 2045 calls to the program. 644 — casual `B_CreateAmbientInv`. More 1401 Assistants who read the field NPC after calling an engine that can change it. Reason: The picture is with the engine plugs and does not see that `on_equip` sword-increase 10 a skill from which he then counts `B_SetFightSkills` (found a live contract on Jora 40 against 30).
+- **Rule `engine_state_read`** for fields that the engine puts before the constructor (`id`, `wp`): reading before self-assignment leaves NPC on the map VM. There are no such things in G2 scripts.
 
-Повторная проверка семи отладочных `PC_*` на исходной программе подтвердила `game_state_write` в теле каждого конструктора. Все 337 присваиваний записывают `TRUE` в четыре глобальных массива `PLAYER_TALENT_*` одним непрерывным блоком в каждом конструкторе. Версия 2 использует отдельный шаг присваивания целого числа. Он разрешён для этих семи конструкторов и только для четырёх известных массивов проверенной программы.
+Retesting seven `PC_*` debuggings on the original program confirmed the `game_state_write` in the body of each designer. All 337 assignments record `TRUE` in four global `PLAYER_TALENT_*` arrays in one continuous block in each constructor.  2 version uses a separate integer assignment step. It is allowed for these seven constructors and only for the four known arrays of the verified program.
 
-| Конструктор | Первое присваивание | Записей в массивы | Остальных шагов импорта |
+| Designer | First assignment | Recordings in the arrays | The remaining import steps |
 |---|---|---:|---:|
 | `PC_BANDIT` | `SMITH[9]` | 4 | 80 |
 | `PC_E3MAGE` | `ALCHEMY[0]` | 53 | 94 |
@@ -299,125 +299,125 @@ python3 reports/engine/2026-11-14-npc-data/census.py
 | `PC_LEVELINSPEKTOR` | `ALCHEMY[0]` | 62 | 45 |
 | `PC_ROCKEFELLER` | `ALCHEMY[0]` | 62 | 455 |
 
-Импорт снимает записи талантов на месте выполнения `MOVI` и сохраняет порядок относительно полей и вызовов. Движок исполняет эти шаги через прежние переменные `PLAYER_TALENT_*`. Эти же переменные читают остальные скрипты и сохранения. [Воспроизведение записи](../../../OpenGothic/common/game/npcdefinitionruntime.cpp) · [Снятие шагов](../../../OpenGothic/common/import/npcdefinitions.cpp)
+Imports take talent records at the `MOVI` run-off site and keep order of fields and calls. The engine executes these steps through the previous variables `PLAYER_TALENT_*`. The same variables read the other scripts and saves. [Reproduction of the recording](../../../OpenGothic/common/game/npcdefinitionruntime.cpp) · [Withdrawal of steps](../../../OpenGothic/common/import/npcdefinitions.cpp)
 
-Повторная проверка `ITEMHOSHI` на исходной программе зафиксировала 727 вызовов `CREATEINVITEMS` и 89 вызовов `CREATEINVITEM`. Один вызов передаёт прототип `ITWR_ADDON_LPBOOK`. Выделение экземпляра выбрасывает `DaedalusVmException`, а `Inventory::addItem` перехватывает только `std::runtime_error`. Ошибка прерывает вызов до присваивания `ITEM`. В проверке с зарегистрированными функциями выдачи инструкция `BE` продолжила конструктор с прежним `ITEM`, оставив после возврата счётчик программы на адресе сбойного вызова. Возврат снимает незакрытый кадр `CREATEINVITEMS` и оставляет кадр конструктора в стеке VM. При попытке воспроизвести тот же вызов из записи NPC ошибка прерывает дальнейшую выдачу. `ITEMHOSHI` остаётся на исходном конструкторе. [Импорт определений](../../../OpenGothic/common/import/npcdefinitions.cpp) · [Воспроизведение записи](../../../OpenGothic/common/game/npcdefinitionruntime.cpp)
+ `ITEMHOSHI` recheck on the source program recorded 727 calls `CREATEINVITEMS` and 89 calls `CREATEINVITEM`. One call transmits the prototype `ITWR_ADDON_LPBOOK`. The instance selection ejects `DaedalusVmException`, and `Inventory::addItem` only intercepts `std::runtime_error`. Error interrupts call before assignment `ITEM`. In the check with registered issuance functions, the `BE` instruction was continued by the designer with the previous `ITEM`, leaving the program counter at the failed call address after returning. Return takes an unclosed frame of `CREATEINVITEMS` and leaves the frame of the designer in the stack VM. When you try to play the same call from the NPC record, the error interrupts the further issuance. `ITEMHOSHI` remains on the original constructor. [Import of definitions](../../../OpenGothic/common/import/npcdefinitions.cpp) · [Reproduction of the recording](../../../OpenGothic/common/game/npcdefinitionruntime.cpp)
 
-**Числа:** конструкторов NPC в VM за новый старт `NEWWORLD` 1055 → 0; вызовов скрипта при создании NPC 2767 → 2335; время `npc_init` 898 → 766 мс. Шаг импорта около 43 с на Ryzen и 118 с на Mac.
+**Figures:**  NPC builders in VM for a new start `NEWWORLD` 1055 → 0; scripting calls when creating NPC 2767 → 2335;  `npc_init` 898 → 766 ms. Import step around 43 s on Ryzen and 118 s on Mac.
 
-**Поведение прежнее:** живой контракт сравнил 994 NPC, шаблон режиссёра и 681 стартовый распорядок — 0 расхождений (сохранённое состояние NPC, вид, вещи по порядку, таланты, отношения, глобальный `ITEM`, генератор, временные строки VM). `npc-day-parity` с записями и с выключателем, стрельба и ближний бой совпали с `main` побайтно. Сохранение `main` загружается; сохранения с записями и без отличаются тремя параметрами (`B_GIVENPCTALENTS.SLF`, `B_SETATTRIBUTESTOCHAPTER.SLF/KAP`), временем и UUID. E2e `m5b` 14/14, `load_rewind` 4/4, `cast_person` 6/6.
+**Behavior as before:** the live contract compared 994 NPC, the director’s template and 681 starting schedule – 0 discrepancies (save state NPC, type, things in order, talents, relationships, global `ITEM`, generator, timelines VM). `npc-day-parity` with the recordings and the switch, the shooting and close-up matched the `main` byte.  `main` Saving is loaded; save with and without records differ in three parameters (`B_GIVENPCTALENTS.SLF`, `B_SETATTRIBUTESTOCHAPTER.SLF/KAP`), time and UUID. E2e `m5b` 14/14, `load_rewind` 4/4, `cast_person` 6/6.
 
-**Уроки для Д3в и Д4:**
-- Сверка при импорте идёт с заглушками движка и не доказывает равенства в игре. Дыру нашёл только живой контракт на настоящей базе, и только потому, что сравнивал всех NPC; он должен собирать все расхождения, а не падать на первом.
-- Большая часть скрипта при создании NPC ещё исполняется (2335 вызовов): чтобы убрать отложенные помощники, нужен снимок с настоящим движком или перенос самих помощников в данные. Это вопрос Д4, поведение сейчас точное.
-- Правило «на всякий случай» стоит дорого: чтение любого нетронутого поля как отказ увело на VM героя и ещё девять NPC. Отказ нужен только там, где движок действительно пишет поле раньше скрипта.
-- C++-контракты в CI PR не идут; их гоняет сохранённая проверка задачи. Проверка на Mac импортирует базу ветки в общий кэш и может столкнуться с другой сессией.
+**Lessons for D3oc4:**
+- Import reconciliation comes with engine plugs and does not prove equality in the game. The only reason the hole found was a live contract on a real base, and that's because it compared everyone NPC; it should collect all the discrepancies, not fall on the first.
+- Most of the script when creating NPC is still executed (2335 calls): to remove the postponed assistants, you need a picture with a real engine or transfer the assistants themselves to the data. It's a D question4The behavior is accurate now.
+- The "just in case" rule is expensive: reading any pristine field as a refusal led to a VM hero and nine more NPC. The refusal is only needed where the engine actually writes the field before the script.
+- C++- CI PR contracts are not available; they're being chased by a saved task check.  Mac check imports the branch base into the shared cache and may face another session.
 
-### Итог Д3в
+### Summary D3in
 
-Сделано 2026-11-18, PR #1528 (задача Codex в три хода). Первую расстановку мира игра проигрывает из записи базы; `INIT_*` остаётся в VM до переноса сюжетных условий в граф сюжета.
+Done 2026-11-18, PR #1528 (objection Codex three-way). The first world order game loses from the recording base; `INIT_*` stays in VM until the plot conditions are transferred to the plot graph.
 
-**Как устроено:**
-- **Раздел** `definitions/<sha программы>/placement.json`: 5 корней — `STARTUP_GLOBAL` и `STARTUP_<мир>` по каталогу миров базы; 4 сняты, 1 остаётся на VM; 2529 шагов, 1 243 424 байта. Части миров (`STARTUP_CITY` и подобные) развёрнуты внутри своего корня, отдельных записей у них нет.
-- **Шаги трёх видов**, в порядке исполнения: вызов движка (2522: `Wld_InsertNpc` ×2283, `Wld_InsertItem` ×234, `Wld_SetTime` ×2, `PlayVideo` ×2, `Game_InitGerman` ×1), запись постоянного значения в глобальную (4: `KAPITEL=1`, `HERO_HACKCHANCE=10`, `ENTERED_ADDONWORLD=1`, `CURRENTLEVEL=4`) и отложенный вызов помощника в VM на своём месте (3 × `B_KillNpc`: его `Hlp_GetNpc` спрашивает живой мир).
-- **Игра** (`game/placementdefinitionruntime.*`, вызов из `GameSession::initScripts`) идёт по шагам через те же зарегистрированные функции движка. Создание NPC, предметов и распорядков внутри этих вызовов — пути Д2, Д3а и Д3б.
-- **Выключатель** `OPENGOTHIC_PLACEMENT_RECORDS=0`.
+**Design:**
+- **Section** `definitions/<sha программы>/placement.json`: 5  `STARTUP_GLOBAL` and `STARTUP_<мир>` from the catalog of worlds of the base; 4 removed, 1 remains on VM; 2529 steps, 1 243 424 byte. The parts of the worlds (`STARTUP_CITY` and the like) are deployed within their roots, they have no separate records.
+- **Three-species steps**, in order of execution: call the engine (2522: `Wld_InsertNpc` ×2283, `Wld_InsertItem` ×234, `Wld_SetTime` ×2, `PlayVideo` ×2, `Game_InitGerman` ×1), a constant value to global (4: `KAPITEL=1`, `HERO_HACKCHANCE=10`, `ENTERED_ADDONWORLD=1`, `CURRENTLEVEL=4`) and delayed VM (3 × `B_KillNpc`: its `Hlp_GetNpc` asks the living world).
+- **Game** (`game/placementdefinitionruntime.*`,  `GameSession::initScripts`) calls are made step by step through the same registered engine functions. Creation NPCObjects and orders within these challenges - the path D2D3? j3b.
+- **Disable switch** `OPENGOTHIC_PLACEMENT_RECORDS=0`.
 
-**Что остаётся на VM и почему:**
-- **`STARTUP_DRAGONISLAND` отсутствует в снимке.** Снимок статической расстановки не учитывает флаги команды корабля. При первом входе на остров драконов движок проверенной программы выбирает капитана и команду по живым сюжетным флагам. Например, `DIA_JORGEN_BEMYCAPTAIN3_INFO` записывает `JORGENISCAPTAIN`, и ровно значение 1 даёт `VLK_4250_JORGEN_DI` на `SHIP_DECK_01`. Затем идут две фляги на корабле, три внутренние группы из 109 NPC и 5 предметов, ролик, запись в журнал и переход в шестую главу. Данные внутренних групп читаются из исходного пакета и проходят через тот же исполнитель шагов расстановки. Смена распорядка одиночного участника пары через `B_STARTOTHERROUTINE` и переход главы через `B_KAPITELWECHSEL` идут через движок. `INIT_DRAGONISLAND` при каждом входе проходит через движок в исходном порядке, включая обе привязки глобальных NPC и удаление одного корабельного ключа при наличии. При `OPENGOTHIC_PLACEMENT_RECORDS=0` исходные `STARTUP_DRAGONISLAND` и `INIT_DRAGONISLAND` снова исполняются в VM. Формат базы остаётся прежним. [Расстановка Ирдората](../../../OpenGothic/common/game/gamescript_placement.cpp) · [Первый вход в мир](../../../OpenGothic/common/game/gamesession.cpp)
-- **Три `B_KillNpc`** в `NEWWORLD` — отложенные вызовы.
-- **Чтение изменяемой глобальной** остаётся отказом, даже если эта же цепочка раньше записала в неё постоянное значение: значения состояния заранее не вычисляются.
+**What is left on VM and why:**
+- **`STARTUP_DRAGONISLAND` missing.** The static positioning image does not take into account the flags of the ship's crew. When you first enter Dragon Island, the engine of the proven program selects the captain and the team on the live story flags. For example `DIA_JORGEN_BEMYCAPTAIN3_INFO` record `JORGENISCAPTAIN`and the exact meaning 1 grant `VLK_4250_JORGEN_DI` on `SHIP_DECK_01`. Then there are two flasks on the ship, three internal groups of 109 NPC and 5 items, a video, a log entry and a move to Chapter Six. The data of the internal groups are read from the original package and pass through the same performer of the placement steps. Changing the schedule of a single member of a couple through `B_STARTOTHERROUTINE` and transitioning the chapter through `B_KAPITELWECHSEL` go through the engine. `INIT_DRAGONISLAND` each input passes through the engine in the original order, including both global NPC bindings and the removal of one ship key if available. In `OPENGOTHIC_PLACEMENT_RECORDS=0`, the original `STARTUP_DRAGONISLAND` and `INIT_DRAGONISLAND` are executed again in the VM. The format of the base remains the same. [Irdorat's placement](../../../OpenGothic/common/game/gamescript_placement.cpp) · [First Entrance to the World](../../../OpenGothic/common/game/gamesession.cpp)
+- **Three `B_KillNpc`**  `NEWWORLD` - Deferred calls.
+- **Reading the Changable Global** remains a failure, even if the same chain previously recorded a constant value in it: the state values are not calculated in advance.
 
-Локальная сверка с исходной программой и записывающими подстановками внешних функций дала совпадение порядка и аргументов 122, 127, 128 и 138 вызовов для четырёх составов команды. Игровой `gothic-placed-items-contract` также проверяет полную расстановку на карте острова, состояние мира и ноль входов в четыре снятые функции. Его результат для этой реализации ещё не измерен. [Контракт](../../../OpenGothic/tests/placed_items_contract.cpp)
+Local reconciliation with the original program and recording substitutions of external functions gave the order and arguments of 122, 127, 128 and 138 calls for the four teams.  `gothic-placed-items-contract` also checks the complete map of the island, the state of the world and zero inputs to the four removed features. Its result has not yet been measured. [Contract](../../../OpenGothic/tests/placed_items_contract.cpp)
 
-**Числа:** функций расстановки в VM за новый старт `NEWWORLD` 13 → 3 (остались три `B_KillNpc`). Время шага не изменилось (около 1,6 с): его занимает создание NPC, а не скрипт. Шаг импорта — 0,3–0,5 с.
+**Figures:**  VM positioning functions for a new start `NEWWORLD` 13 → 3 (three remaining `B_KillNpc`). The step time has not changed (about 1,6 s): it is the creation of NPC, not the script. Import step - 0,3–0,5 s
 
-**Поведение прежнее:** живой контракт на настоящей базе сравнил трассы 4 функций (35 198 вызовов движка) и состояние мира после первой расстановки `NEWWORLD` из записи против VM (1053 NPC, 2461 предмет, 30 530 записей состояния) — 0 расхождений. `npc-day-parity` с записями и с выключателем, стрельба и ближний бой совпали с `main` побайтно. Сохранения `main`, ветки и ветки с выключателем не отличаются ни одним символом VM. E2e `m5b` 14/14, `load_rewind` 4/4, `cast_person` 6/6; остров прошёл.
+**Behavior as before:** the live contract on this base compared the 4 function tracks (35 198 engine calls) and the state of the world after the the first `NEWWORLD` setting from the record against VM (1053 NPC, 2461 subject, 30 530 state records) – 0 discrepancies. `npc-day-parity` with the recordings and the switch, the shooting and close-up matched the `main` byte.  `main` saves, branches and branches with a switch do not differ by any symbol VM. E2e `m5b` 14/14, `load_rewind` 4/4, `cast_person` 6/6; island.
 
-**Уроки:**
-- Второй ход сдал зелёную приёмку, в которой главный мир сравнивался сам с собой: корень `NEWWORLD` был отказан целиком из-за двух постоянных присваиваний, и из записи шёл один вызов. Зелёные проверки не показывают, что цель достигнута: в «готово, когда» нужно число снятого для главного пути, а не только равенство.
-- Отказ «функция пишет глобальную» слишком груб для расстановки: постоянное присваивание — такие же данные, как вызов. Чтение состояния — настоящая граница.
-- Долг #1529: запись глобальной по ненулевому индексу и типа float в контрактах не проверяется (в корпусе таких нет).
+**Lessons:**
+- The second move passed the green pass, in which the main world was compared to itself: the root `NEWWORLD` was rejected entirely due to two permanent assignments, and from the record there was one call. Green checks don’t show that the goal is achieved: the "ready when" is the number taken for the main path, not just equality.
+- Refusal of "function writes global" is too crude for placement: constant appropriation is the same data as a call. Reading the state is the real border.
+- Duty #1529: global non-zero index and type float contracts are not checked there are no (such contracts in the body).
 
-### Замысел Д4
+### Plan D4
 
-Разведка кода 2026-11-18 (Codex, только чтение; перепись по программе готовой базы и `routines.json`). Нарезка принята пользователем 2026-11-18.
+ 2026-11-18 (Codex, read only; the census according to the ready-made base program and `routines.json`). Slicing accepted by the user 2026-11-18.
 
-**Как занятие исполняется сейчас.** Строка распорядка даёт символ состояния и точку. Движок зовёт `ZS_X` один раз, затем `ZS_X_Loop` с периодом восприятия, пока очередь действий пуста, и `ZS_X_End` при смене строки. Скрипт только выбирает команды (`AI_GotoWP`, `AI_UseMob`, `AI_PlayAni`) и кладёт их в очередь; тело ведёт движок. Граница уже проходит по `GameScript::invokeState` (`World::rules()`, шаг 7.3): там можно выбрать «свой исполнитель или VM» для каждой фазы, не трогая цикл NPC.
+**How the class is being performed now.** The order line gives a status symbol and a point. The engine calls `ZS_X` once, then `ZS_X_Loop` with a perceptual period while the action line is empty, and `ZS_X_End` with a line change. The script only selects commands (`AI_GotoWP`, `AI_UseMob`, `AI_PlayAni`) and puts them in a queue; engine-driven. The boundary already passes through `GameScript::invokeState` (`World::rules()`, step 7.3): there you can choose "your own performer or VM" for each phase, without touching the cycle NPC.
 
-**Перепись занятий людей:** 55 состояний, 6213 строк, 1156 распорядков.
+**Census of people's occupations:** 55  6213 strings, 1156 orders.
 
-| Форма | Состояний / строк | Примеры |
+| Form | Conditions/strings | Examples |
 |---|---:|---|
-| Именованный объект мира (MOB) | 19 / 1332 | наковальня, лавка, плита, пила, трон |
-| Свободная точка по имени (FP) | 21 / 4068 | караул, руки скрещены, разговор, костёр |
-| Без объекта и точки | 15 / 813 | сон, следование за героем, проводник, тренировка с мечом |
+| Named object of the world (MOB) | 19 / 1332 | anvil, shop, stove, saw, throne |
+| Free dot named (FP) | 21 / 4068 | guard, arms crossed, conversation, fire |
+| No object, no point | 15 / 813 | sleep, following the hero, guide, training with the sword |
 
-- **20 из 55 укладываются в общую схему** «дойти → занять объект или точку → анимация по таймеру → освободить» со стандартным восприятием: 14 занятий на объектах и 6 на точках.
-- **Остальным 35 нужно своё:** вещи в руках (еда, питьё, косяк, метла), другой NPC (разговор, встреча), переход в другое состояние (`GOTOBED → SLEEP`), особые восприятия (`STAND_DEMENTOR`, следование), сюжет.
-- **Общее у всех:** `B_ResetAll` и набор восприятий `Perception_Set_Normal` (15 обработчиков) или `Minimal` (6). Обработчики остаются в VM — это реакции, Д5.
+- **20  55 is included in the overall scheme** "go → take an object or point → animation timer → release" with standard perception: 14 classes on objects and 6 on points.
+- **The rest of 35 needs its own:** things in the hands (food, drink, joint, broomstick), another NPC (talk, meeting), transition to another state (`GOTOBED → SLEEP`), special perceptions (`STAND_DEMENTOR`, following), plot.
+- **Everybody has one:** `B_ResetAll` and the `Perception_Set_Normal` (15 processor) perception set, or `Minimal` (6). The handlers remain in VM, which is the reaction5.
 
-**Звери** в `routines.json` не попадают: у них диспетчер `ZS_MM_AllScheduler` и окна по часам в полях экземпляра (751 окно у 701 стартового NPC Хориниса; `ROAM` 400, `REST` 154, `WUSEL` 103).
+**Beasts**  `routines.json` is not hit: they have a `ZS_MM_AllScheduler` Manager and windows by clock in the boxes of the instance (751 window in the 701 starting NPC Khorinis; `ROAM` 400, `REST` 154, `WUSEL` 103).
 
-**Что мешает паритету:**
-- **Случайность.** 23 места `Hlp_Random` в 17 состояниях, генератор общий с боем. Свой исполнитель обязан звать генератор в тех же точках с тем же пределом, иначе журнал суток разойдётся. Только реплики разговора дают не меньше 62 тысяч бросков за сутки.
-- **Стенд видит не всё.** `npc-day-parity` сверяет пятиминутные отметки (состояние, место, очередь, bodystate, схема объекта, вещи) и смены состояния. Точную анимацию, конкретный объект, восприятия и перезапуск того же состояния между отметками он может пропустить — для занятия нужна ещё трасса команд очереди.
-- **Сохранения** хранят номера символов Init/Loop/End и очередь; загрузка посреди занятия попадает сразу в Loop. Символы остаются прежними.
-- **Скрипты спрашивают состояние:** 313 мест `Npc_IsInState`, 154 `C_BodyStateContains`. NPC под своим исполнителем остаётся «в состоянии» с тем же символом и тем же bodystate.
-- **Суточного счётчика VM по семействам нет** — его требует приёмка.
+**What's keeping parity out:**
+- **Accident.** 23  `Hlp_Random` positions in 17 states, generator common to combat. The contractor must call the generator at the same points with the same limit, otherwise the magazine of the day will disperse. Only the lines of the conversation give at least 62 thousand throws per day.
+- **Stand doesn't see everything.** `npc-day-parity` verify five-minute marks (state, place, queue, bodystate, object schema, things) and state changes. Accurate animation, a specific object, perceptions and restarting the same state between marks he can skip - for the lesson you need another track of the queue teams.
+- **Conservation** store Init/Loop/End character numbers and queue; the loading in the middle of the class goes straight to Loop. The symbols remain the same.
+- **Scripts ask for condition:** 313 place `Npc_IsInState`, 154 `C_BodyStateContains`. NPC under its performer remains "in a state" with the same symbol and the same bodystate.
+- **There is no VM daily counter for families** — he needs to be accepted.
 
-**Предлагаемая нарезка:**
+**Proposed cutting:**
 
-| Задача | Что | Приёмка |
+| Task | What | Acceptance |
 |---|---|---|
-| Д4.0 | Счётчик вызовов VM и бросков генератора за сутки по семействам; контрольные сутки; проверка загрузки посреди занятия | числа «до» |
-| Д4.1 | Пробное занятие — кузнец у наковальни (`ZS_SMITH_ANVIL`, 362 строки): каталог занятий в базе, исполнитель, выключатель, VM запасным путём | журнал суток побайтно, трасса команд очереди равна, пара клипов Харада |
-| Д4.2 | Остальные 19 простых занятий, по одному; сначала без случайности, потом лавка и караул | то же, плюс порядок бросков |
-| Д4.3 | Занятия с вещами, парой и переходами (еда, косяк, разговор, сон) | по одному, отдельные проверки |
-| Д4.4 | Диспетчер и шесть занятий зверей | [Перенесены и сверены за сутки](d4-event-executor.md#д44-диспетчер-и-распорядки-зверей) |
+| D4.0 | Counter VM calls and generator throws per day by family; check-day; loading mid-day | number " |
+| D4.1 | Trial lesson - a blacksmith by the anvil (`ZS_SMITH_ANVIL`, 362 lines): a catalog of classes in the database, performer, switch, VM by spare way | the magazine of the day by bybyte, the track of the teams of the queue is equal, a couple of clips of Harad |
+| D4.2 | The rest of the 19 simple classes one at a time; first without accident, then the shop and the guard | same, plus the order of throws |
+| D4.3 | Classes with things, couples and transitions (food, joint, conversation, sleep) | individually, individually |
+| D4.4 | The dispatcher and six animal classes | [Moved and verified per day](d4-event-executor.md#d44-the-dispatcher-and-the-orders-of-the-animals) |
 
-**Отложенные помощники создания NPC** (2045 вызовов) — отдельная задача после пробного занятия, с побайтным паритетом. Пять помощников (1401 вызов: `B_SetFightSkills` 706, `B_SetNpcVisual` 674) — чистые функции от аргументов и полей NPC в точке вызова; снять их можно, когда снимок знает поле после `on_equip`. `B_CreateAmbientInv` (644) — один бросок `Hlp_Random(7)` и выбор по гильдии: выражается таблицей «гильдия × исход → список вещей по порядку».
+**Deferred Creation Assistants NPC** (2045 call) – a separate task after a trial session, with byte parity. Five Assistants (1401 call: `B_SetFightSkills` 706, `B_SetNpcVisual` 674) – Pure functions from NPC arguments and fields at the call point; you can take them when the picture knows the field after `on_equip`. `B_CreateAmbientInv` (644) — one `Hlp_Random(7)` roll and guild selection: expressed by the "table guild × outcome → list of things in order".
 
-**Решение пользователя 2026-11-18** («Да, начинай»): планка для простых занятий — побайтный паритет суток; клипы «оригинал | своё» нужны для пробного кузнеца и там, где тайминги меняются сознательно. Порядок: Д4.0 → Д4.1, затем отложенные помощники, затем остальные занятия.
+**User decision 2026-11-18** ("Yes, start"): the bar for simple classes - by-byte parity of the day; clips "original | yours" are needed for a trial blacksmith and where timings change consciously. Order: D4.0 D4.1Then the other assistants, then the other classes.
 
-### Итог Д4.0
+### Summary D4.0
 
-Сделано 2026-11-18, PR #1543 (Codex, два хода). Мерило для Д4, поведение игры не меняет; ключи стенда `npcday … probe trace=<NPC>`. Числа и пути к сырым данным — [d4-baseline.md](d4-baseline.md).
+Done 2026-11-18, PR #1543 (Codextwo moves). Merilot for D4The behavior of the game does not change; stand-key `npcday … probe trace=<NPC>`. Numbers and paths to raw data — [d4-baseline.md](d4-baseline.md).
 
-- **Счётчик скрипта за сутки по семействам.** Из 3,75 млн вызовов VM фазы занятий людей — 55 %, вместе с вызванными в них помощниками — 77 %. Дороже всего по инструкциям караул, разговор, костёр, руки скрещены.
-- **Броски генератора:** 361 тысяча за сутки, из них 245 тысяч — из занятий людей.
-- **Трасса занятия** пишется со стороны движка (вход и результат фазы, команды очереди, броски, bodystate, занятие объекта и точки) и не зависит от того, кто исполнил фазу.
-- **Свойства стенда, найденные по дороге:** два прогона чистой `main` расходятся в 1–3 строках из 304 тысяч на 0,1 см, события совпадают; загрузка посреди занятия расходится с непрерывной игрой на тик из-за фазы округления кадров стенда (33/33/34 мс) и пересчёта уровня симуляции. Долг наблюдателей — #1550.
+- **Counter script per day by family.**  3,75 million VM calls are 55 percent, along with the assistants called in — 77 %. The most expensive is the instructions of the guard, conversation, fire, arms crossed.
+- **Generator throws:** 361 a thousand per day, of which 245 thousand — from the occupations of people.
+- **Class track** written from the engine side (input and result of phase, queue command, throw, bodystate, occupation of the object and point) and does not depend on who completed the phase.
+- **Properties of the test bench found along the road:** two runs of pure `main` diverge in 1–3 lines from 304 thousand to 0,1 cm, events coincide; loading in the middle of the class differs from continuous ticking due to the rounding phase of the frames of the test bench (33/33/34 ms) and recalculation of the simulation level. Duty of observers — #1550.
 
-### Итог Д4.1
+### Summary D4.1
 
-Сделано 2026-11-19, PR #1577 (Claude из пула, ревью Codex, один ход). Кузнец у наковальни (`ZS_SMITH_ANVIL`) исполняется из записи базы, а не скриптом.
+Done 2026-11-19, PR #1577 (Claude from the pool  Codex review, one move). The Anvil Forge (`ZS_SMITH_ANVIL`) is executed from the base recording, not a script.
 
-**Как устроено:**
-- **Шаблон «занятие на объекте»** (`common/asset/activitydefinitions.h`) — один на форму, без частного случая под имя.
-- **Раздел** `definitions/<sha программы>/activities.json`: 55 записей. Импорт исполняет три фазы в VM с заглушками движка во всех ветвях шаблона (67–79 положений) и сравнивает поток вызовов с обходом шаблона. Тем же шаблоном распознаны 8 занятий: четыре кузнечных, книжный пюпитр, давка трав, жарка падальщика, кальян. Остальные 47 — с причиной (32 зовут незнакомую функцию движка, 10 пишут поле NPC, `ZS_SIT_THRONE` расходится).
-- **Исполнитель** `game/npcactivityhost.*` — без VM; набор восприятий `Perception_Set_Normal` остаётся вызовом VM на своём месте. Выбор «запись или VM» — в `GameScript::invokeState`, символы Init/Loop/End у NPC прежние.
-- **Включение по списку:** `acceptedStates` в `game/activitydefinitionruntime.cpp`, сейчас одно занятие; принятие нового не требует переимпорта. `OPENGOTHIC_ACTIVITY_RECORDS=0` — VM для всех, `=all` — все распознанные (только для замеров).
+**Design:**
+- **Template "for on-site occupation"** (`common/asset/activitydefinitions.h`) — one on the form, without a special case under the name.
+- **Section** `definitions/<sha программы>/activities.json`: 55 record. Import executes three phases in VM with engine plugs in all template branches (67–79 positions) and compares call flow with template bypass. The same pattern recognized 8 classes: four blacksmiths, book music, stampede of herbs, frying a scavenger, hookah. The rest of 47 is with cause (32 is called an unfamiliar function of the engine, 10 is written in the NPC, `ZS_SIT_THRONE` diverges).
+- **Executive** `game/npcactivityhost.*` — without VM;  `Perception_Set_Normal` perceptions remain a challenge to VM in place. Choice "recording or VM"- in `GameScript::invokeState`,symbols Init/Loop/End at NPC former.
+- **Listing:** `acceptedStates`  `game/activitydefinitionruntime.cpp`, now one class; acceptance of a new one does not require re-importation. `OPENGOTHIC_ACTIVITY_RECORDS=0` — VM  `=all` is all recognized (measurement only).
 
-**Числа:** у кузнеца за сутки вызовов VM в состоянии 13 819 → 342, инструкций 240 599 → 15 219; всего вызовов VM за сутки −13,5 тысячи (0,4 %). Броски генератора прежние.
+**Figures:** a blacksmith during the day of VM calls in the state of 13 819 → 342, instructions 240 599 → 15 219;  VM calls per day −13,5 thousand (0,4 %). The generator's throws are old.
 
-**Поведение прежнее:** сутки `shared` — оба CSV побайтно равны `main`; трасса 11 кузнецов (51 173 строки) с записью и с выключателем равна побайтно; штатный профиль — в пределах известного шума стенда. Загрузка посреди занятия переносится в обе стороны. Сохранения с записью и без отличаются символами `B_STOPLOOKAT.SLF`, `B_RESETALL.SLF` (присваиваются до чтения), временем и UUID. E2e `m5b` 14/14, `load_rewind` 4/4, `person` 6/6; остров прошёл.
+**Behavior as before:** day-night `shared` both CSV casually `main`; the 11 of the blacksmiths (51 173 string) track with the record and with the switch is equal to byte; staff profile - within the known noise of the test bench. The loading in the middle of the class is transferred to both sides. Write and non-record saves are distinguished by `B_STOPLOOKAT.SLF`, `B_RESETALL.SLF` (assigned before reading), time and UUID. E2e `m5b` 14/14, `load_rewind` 4/4, `person` 6/6; island.
 
-**Долг #1591:** контракт не гонит настоящее восприятие и смену строки распорядка (их покрывает трасса суток), сверка импорта мягче игрового читателя.
+**Duty #1591:** contract does not drive the real perception and change of the order line (they are covered by the track of the day), reconciliation of imports softer than the game reader.
 
-**Клипы:** сценарий `scripts/bench/smith-anvil-clip.bench` снимает неподвижной камерой двор кузницы с 10:08 до 10:23: Харад приходит от горна, куёт, уходит в конце строки. С `OPENGOTHIC_ACTIVITY_RECORDS=0` — то же через скрипт. Пара 2026-11-19 (Ryzen, по одному прогону): кадры совпадают на глаз, средний PSNR двух видео 48 дБ — разница только в шуме сглаживания. Пользователь принял 2026-11-19 («Принято, дальше»).
+**Clips:**  `scripts/bench/smith-anvil-clip.bench` script captures the yard of the forge from 10:08 to 10:23 with a still camera: Harad comes from the horn, forges, leaves at the end of the line. With `OPENGOTHIC_ACTIVITY_RECORDS=0`, the same through script.  2026-11-19 (Ryzen, one run): frames match by eye, average PSNR of two 48 dB videos - the difference is only in smoothing noise. User has accepted 2026-11-19 ("Accepted, furthermore").
 
-### Итог: помощники создания NPC
+### Bottom line: creation assistants NPC
 
-Сделано 2026-11-19, PR #1602 (Codex, три хода). Шесть отложенных помощников, которые конструкторы NPC звали через VM, исполняются из данных базы на прежнем месте цепочки.
+Done 2026-11-19, PR #1602 (Codexthree moves). The six deferred assistants that NPC designers called via VM are executed from the database data at the previous place in the chain.
 
-**Как устроено:**
-- **Раздел** `definitions/<sha программы>/helpers.json` (99,5 КБ) хранит параметры шести шаблонов, извлечённые из программы. Прежние разделы не меняются.
-- **Импорт** сравнивает записи полей, вызовы движка, броски и локальные символы со свежей VM: 3927 положений сверки, отказов 0.
-- **Игра** читает живые поля NPC после экипировки, зовёт прежние функции движка в прежнем порядке и бросает генератор в тех же точках. Неснятый помощник остаётся в VM. `OPENGOTHIC_NPC_HELPER_RECORDS=0` возвращает VM всем.
-- **Общий код JSON** разделов вынесен в `common/definitionjson.h`. Старые разделы при этом побайтно прежние: долг #1575 закрыт.
+**Design:**
+- **Section** `definitions/<sha программы>/helpers.json` (99,5 The CB) stores the parameters of six templates extracted from the program. Previous sections remain unchanged.
+- **Imports** compares field records, engine calls, throws and local symbols with fresh VM: 3927 reconciliation positions, failures 0.
+- **Game** reads live NPC fields after equipment, calls the previous engine functions in the same order and drops the generator at the same points. Unremoved assistant remains in VM. `OPENGOTHIC_NPC_HELPER_RECORDS=0`  VM returns to everyone.
+- **Common code JSON** section `common/definitionjson.h`. The old ones are the old ones: the debt #1575 closed.
 
-| Помощник | Вызовов в программе |
+| Assistant | Challenges in the programme |
 |---|---:|
 | `B_SetFightSkills` | 706 |
 | `B_SetNpcVisual` | 674 |
@@ -426,27 +426,27 @@ python3 reports/engine/2026-11-14-npc-data/census.py
 | `B_SetVisuals_Skeleton_Lord` | 3 |
 | `B_SetAttributesToChapter` | 1 |
 
-**Числа:** при старте NEWWORLD вызовы VM по именам помощников 2335 → 1. Остаток — `B_AddFightSkill` из `on_equip` меча у Джоры: обработчики предметов остаются скриптом. Все вызовы скрипта при создании NPC: 5520 → 143.
+**Figures:**  NEWWORLD starts with VM calls by assistant names 2335 → 1. Remainder - `B_AddFightSkill` from Jora's `on_equip` sword: Item handlers remain script. All Script Calls When Creating NPC: 5520 → 143.
 
-**Поведение прежнее:**
-- Живой контракт сравнил 994 NPC, режиссёра и 681 распорядок в трёх режимах — 0 различий.
-- Два свежих мира, с помощниками из скрипта и из данных, совпали: 1053 NPC, 2461 предмет, 45 276 записей состояния, включая `GI`/`SELF`/`OTHER`/`ITEM`.
-- Сутки `shared` совпали с Д4.1 побайтно.
-- Сохранение `main` загружается.
-- E2e: `load_rewind` 4/4, `person` 6/6. Остров прошёл.
+**Behavior as before:**
+- The live contract compared 994 NPC, director and 681 routine in three modes – 0 differences.
+- Two fresh worlds, with script and data assistants, matched: 1053 NPC, 2461 subject, 45 276 state records, including `GI`/`SELF`/`OTHER`/`ITEM`.
+- Days `shared` matched with D4.1 casually.
+-  `main` Saving is loaded.
+- E2e: `load_rewind` 4/4, `person` 6/6. The island passed.
 
-**Долг #1618 — сценарий `m5b`.** Он падает или проходит в зависимости от сборки. На исходной сборке ветки он падал дважды, с выключенными помощниками проходил. На сборках с отладочным выводом с помощниками проходил, без них падал. Причина — выбор цели волком: когда волк идёт на героя, а не на Ксардаса, бой затягивается на минуту, и сценарий не находит места для третьего волка. Влито с этим риском по решению пользователя 2026-11-19 («Да, влей»).
+**Duty #1618 script `m5b`.** It falls or passes depending on the assembly. At the initial assembly of the branch, he fell twice, with the helpers turned off. He was on the assemblies with debugging output with assistants, without them he fell. The reason is the wolf’s choice of target: when the wolf goes to the hero instead of Xardas, the fight drags on for a minute, and the script does not find room for a third wolf. Fluid with this risk by the user's decision 2026-11-19 ("Yes, Pluy").
 
-### Итог Д4.2а: шесть занятий у объектов
+### Summary D4.2a: six sessions at facilities
 
-Сделано 2026-11-19, PR #1625 (Claude из пула, ревью Codex, один ход). Шесть занятий, которые импорт Д4.1 уже распознал, включены в игре: охлаждение, горн и точило в кузне, книжный пюпитр, давка трав, кальян. Вместе с наковальней из записи идут семь занятий. Импорт, раздел, шаблон и база прежние — переимпорт не нужен. Из 19 простых занятий Д4.2 закрыты 6.
+Done 2026-11-19, PR #1625 (Claude from the pool  Codex review, one move). Six occupations that import D4.1 already recognized, included in the game: cooling, horn and sharpening in the forge, book puppet, stampede of herbs, hookah. There are seven classes on the record. Import, section, template and base are the same – re-import is not necessary. Isa 19 simple-work4.2 closed 6.
 
-- **`ZS_ROAST_SCAVENGER` распознан, но не принят:** в сутках NEWWORLD он не исполняется ни разу, паритетом его не проверить.
-- **Кальян** — первое принятое занятие с подходом по дальности (порог 500). Контракт проверяет ровно 500 и 501.
+- **`ZS_ROAST_SCAVENGER` recognized but not accepted:** in NEWWORLD days it is not performed once, parity it is not checked.
+- **pot-hole** — first accepted lesson with a range approach (threshold 500). The contract checks exactly 500 and 501.
 
-**Числа за сутки** (`shared`, «до» — контроль после помощников):
+**Numbers per day** (`shared`, " before: control after assistants):
 
-| Состояние | Инструкций VM до → после |
+| State |  VM instructions before the |
 |---|---:|
 | `ZS_SMITH_COOL` | 83 379 → 5 073 |
 | `ZS_SMITH_FIRE` | 159 764 → 9 790 |
@@ -455,177 +455,177 @@ python3 reports/engine/2026-11-14-npc-data/census.py
 | `ZS_STOMP_HERB` | 502 650 → 712 |
 | `ZS_SMOKE_WATERPIPE` | 83 670 → 178 |
 
-Остаток в каждом — `Perception_Set_Normal` в Init: восприятия остаются в VM до Д5. Всего вызовов VM за сутки 3 796 259 → 3 653 045 (−3,8 %). Броски генератора прежние: 393 174.
+ `Perception_Set_Normal` in Init: Perceptions remain in VM to D5. Total VM calls per day 3 796 259 → 3 653 045 (−3,8 %). The generator's throws are old: 393 174.
 
-**Поведение прежнее:**
-- Сутки `shared` — оба CSV побайтно равны контролю и с записями, и с `OPENGOTHIC_ACTIVITY_RECORDS=0`.
-- Трасса 32 NPC, у которых в распорядке есть одно из шести занятий (413 651 строка), с записью и с выключателем равна побайтно.
-- Живой контракт у настоящих объектов NEWWORLD, для каждого из семи занятий: у объекта, вдали, объект занят (все объекты схемы в досягаемости), уже у объекта, прерывание через очередь и возврат тиком распорядка, конец строки. Плюс одно сохранение, в котором все семеро посреди Loop. Итого 1428 событий, равных VM.
-- E2e `load_rewind` 4/4. `m5b` не гоняли — долг #1618.
+**Behavior as before:**
+- Days `shared` both CSV are equal to control with records and with `OPENGOTHIC_ACTIVITY_RECORDS=0`.
+-  32 NPC, which has one of six classes (413 651 string), with a record and with a switch is equal to byte.
+- Live contract for real NEWWORLD objects, for each of seven occupations: object, far away, object occupied (all objects of the scheme in reach), already at object, interruption through queue and return of tick routine, end of line. Plus one save, where all seven in the middle Loop. Total 1428 events equal to VM.
+- E2e `load_rewind` 4/4. `m5b` no, no, no, no #1618.
 
-**Долг #1591 дополнен** тремя пробелами контракта, которые оставило второе ревью:
-- настоящий обработчик восприятия контракт не вызывает;
-- без данных игры пять новых занятий проверяются только по имени;
-- подход считается по уведомлению очереди, а не по её содержимому.
+**Duty #1591 supplemented** three contract gaps left by the second review:
+- the real processor of perception does not cause the contract to;
+- without game data, five new classes are checked by name only;
+- approach is considered by notification of the queue, not by its contents.
 
-Сутки их покрывают. Гасить — со следующим шаблоном.
+Days cover them. Extinguish - with the following pattern.
 
-**Дальше в Д4.2:** шаблон «занятие на свободной точке» (караул, руки скрещены и подобные, броски — следом). Затем занятия, которые упираются в незнакомые шаблону функции движка: `Npc_GetStateTime`, `Npc_IsOnFP`, `AI_AlignToWP`.
+**Next in the D4.2:** template "occupation on a free point" (guard, arms crossed and the like, throws - next). Then the classes that rest on the unfamiliar template of the engine function: `Npc_GetStateTime`, `Npc_IsOnFP`, `AI_AlignToWP`.
 
-**Исследование 2026-11-19:** по вопросу пользователя о тысячах обращений к движку — [исполнитель занятий по событиям вместо опроса](d4-event-executor.md). Предлагает остановить побайтный перенос остальных занятий и сменить планку приёмки; ждёт решения пользователя.
+**Study 2026-11-19:** on the user's question about thousands of calls to the engine — [event-taker instead of interviewer](d4-event-executor.md). Offers to stop the bypass transfer of other classes and change the bar of acceptance; waiting for the user's decision.
 
-## Приёмка
+## Acceptance
 
-- **Д1.** Сверка проходит для каждого из 1002 NPC и 897 предметов. Все 6213 строк распорядка совпадают. Каждая запись, которая не снялась, названа с причиной.
-- **Д2, Д3.** Сменился только источник данных, поэтому журнал `npc-day-parity` совпадает побайтно. Сохранение с `main` загружается. E2e `m5b` проходит.
-- **Д4.** Для каждого занятия:
-  - отметки состояния и места в `npc-day-parity` — в порогах стенда общества;
-  - пара клипов «оригинал | своё», которую принимает глаз пользователя: движение по стоп-кадру не судят.
-- **Счётчик VM.** Число вызовов VM за игровые сутки по семействам. Каждый шаг его снижает, откат виден сразу.
+- **D1.** Verification is performed for each 1002 NPC and 897 items. All 6213 lines of routine are the same. Every record that hasn't been filmed is named with a reason.
+- **D2D3.** Only the data source has changed, so `npc-day-parity` is the same byte. Save with `main` is loaded. E2e `m5b` pass.
+- **D4.** For every class:
+  - markings of state and place in `npc-day-parity` - in the thresholds of the test bench of the society;
+  - A pair of clips "original | your own", which the user’s eye accepts: the movement on the stop frame is not judged.
+- **Counter VM.** Number of VM calls per game day by family. Every step reduces it, the rollback is visible immediately.
 
-## Цена и риски
+## Price and risk
 
-- **Отпечаток базы.** Новый раздел меняет формат базы, значит, один повторный импорт у всех. Это решение пользователя, поэтому Д1 пишет в отдельную папку.
-- **Языки.** Имена NPC и тексты предметов лежат в программах скриптов, а у базы 9 языковых вариантов. Нужны либо записи на язык, либо ключи текстов.
-- **Сохранения.** Старые сохранения хранят номера символов VM. Пока VM работает, номера остаются; убрать их можно только сменой формата сохранения.
-- **Зависимость от состояния игры.** Д1 показал: у NPC и распорядков её нет, у предметов — один случай, у расстановки — 32 функции из 76.
-- **Реакции скриптов читают поля экземпляра.** Пока они в VM, экземпляр обязан совпадать с записью. Это держит способ шага 7.2: запись внутри экземпляра.
-- **Горячие файлы.** Д3 и Д4 идут по тем же файлам NPC, что шаг 7 и работа по бою.
+- **Base prints.** The new section changes the format of the base, which means that one re-import of all the goods is not available. This is the user's decision, so D1 file-write.
+- **Languages.**  NPC names and object texts are in script programs, and 9 has language variants. You need either language records or text keys.
+- **Conservation.** Older saves keep character numbers VM. As long as VM is running, the numbers remain; you can only remove them by changing the format of the preservation.
+- **Dependence on the state of play.** D1 he showed me NPC and there's no order, there's only one case, there's no place 32 function 76.
+- **Script reactions read instance fields.** As long as they are in VM, the copy must match the record. This holds the 7.2 step method: writing inside the instance.
+- **Hot files.** D3 j4 they're on the same file NPCthat step 7 and combat work.
 
-## Вне рамок
+## Outside the box
 
-- Перевод байткода состояний в свой язык скриптов: получилась бы та же логика Готики в другой записи.
-- Новая модель характеристик.
-- Сюжет вне диалогов: его переносит граф сюжета.
-- Готика 1 и 3: формат их не исключает, но снимок делается для Gothic 2.
-- Удаление VM: возможно только после Д5.
+- Translating bytecode states into your scripting language: the same Gothic logic would have been obtained in another entry.
+- New model of characteristics.
+- The plot outside the dialogue: it carries the plot graph.
+- Gothic 1 and 3: the format does not exclude them, but the picture is made for the purpose of the project Gothic 2.
+-  VM removal: only possible after D5.
 
-## Решения пользователя
+## User decisions
 
-1. **Принцип:** определение в базе, состояние в памяти, снимок при импорте, VM — запасной путь. Предложение.
-2. **Начать с Д1**, вывод в отдельную папку, без смены базы. Принято 2026-11-14: «Да, начинай Д1».
-3. **Смена отпечатка базы на Д2** — отдельное согласие, когда Д1 покажет состав раздела. Принято 2026-11-15: «Да, начинай Д2».
-4. **Состояния распорядка переписываем своим исполнителем занятий (Д4)**, реакции и бой — отдельным исследованием. Предложение.
-5. **Заботы и нужды** остаются как решено раньше: заботы — из хроники, нужды — в стенде общества. Формат даёт обоим данные, а не выбирает между ними.
+1. **Principle:** determination in the database, state in memory, image at import, VM - spare path. Proposal.
+2. **Start with D1**, output to a separate folder, without changing the base. Adopted by 2026-11-14: "Yes, start D1".
+3. **Change of base print to D2** — separate consent when D1 show the composition of the section. Adopted by 2026-11-15: "Yes, start D2".
+4. **We will re-write the rules of our classes (D4)**, reactions and Combat – A Separate Study. Proposal.
+5. **Concerns and needs** remain as decided before: concerns - from the chronicle, needs - in the test bench of society. The format gives both data, not choose between them.
 
-## Пробелы
+## Gaps
 
-- **Реакции на восприятие.** Прямые регистрации посчитаны. Для каждого переноса ещё нужно подтвердить фактическое исполнение и вложенные вызовы в игре. [Перепись входов NPC](#перепись-входов-npc-в-daedalus)
-- **Занятия.** Все 55 форм распорядка людей разобраны в Д4. Для оставшихся сюжетных состояний нужна адресная проверка. [Перенос распорядков людей](d4-event-executor.md#перенос-оставшихся-распорядков-людей)
-- ~~**Таблицы случайных вещей** не изучены~~ — сняты в `helpers.json` вместе с `B_CreateAmbientInv` (итог помощников, 2026-11-19).
-- **Связь с графом сюжета** для смены распорядка и появления NPC по главам описана только по именам функций.
-- **Звери.** Диспетчер и шесть повседневных форм уже идут через движок. Реакции, охота и бой остались отдельной работой. [Д4.4](d4-event-executor.md#д44-диспетчер-и-распорядки-зверей)
+- **Reactions to perception.** Direct registrations counted. For each transfer, you still need to confirm the actual execution and the attached calls in the game. [Census of entrances NPC](#census-of-npc-entrances-to-daedalus)
+- **Classes.** All 55 forms of human routine are disassembled in D4. For the remaining plot states, a targeted verification is needed. [Transfer of human routines](d4-event-executor.md#transfer-of-the-remaining-human-routines)
+- ~~**Tables of random things** ~~ not studied – shot in `helpers.json` along with `B_CreateAmbientInv` (the result of assistants, 2026-11-19).
+- **Link to plot graph** for changing the order and appearance of NPC chapters described only by the names of functions.
+- **Beasts.** The controller and six everyday forms are already going through the engine. Reaction, hunting and fighting remain separate jobs. [D4.4](d4-event-executor.md#d44-the-dispatcher-and-the-orders-of-the-animals)
 
-## Перепись входов NPC в Daedalus
+## Census of NPC entrances to Daedalus
 
-На `main` после Д5.3 (`9c4e61da3`) в проверенной «Ночи Ворона» 108 имён `ZS_*`, если объединить `Init`, `Loop` и `End`. В базе v5 с отпечатком `5863bffb25af…` 24 захваченных шаблона, ещё 40 состояний зарегистрированы в нативном диспетчере. Вне двух путей 44 состояния. В байткоде 137 мест вызова `NPC_PERCENABLE`. В каждом виден буквальный аргумент функции. Получается 52 разных обработчика и 20 видов восприятия. Вызов `B_ASSESSENTERROOM` идёт из других обработчиков и учитывается среди вложенных зависимостей.
+On `main` post-5.3 (`9c4e61da3`) in the verified "Night of the Raven" 108 name-name `ZS_*`, if you combine `Init`, `Loop` and `End`. In the v5 database with a `5863bffb25af…` 24 fingerprint of the captured template, more 40 states are registered in the native controller. Beyond two paths 44 state. In the 137 bytecode of call places `NPC_PERCENABLE`. Each of them has a literal argument of the function.  52 of different processors and 20 perceptions are obtained.  `B_ASSESSENTERROOM` call comes from other handlers and is accounted for among nested dependencies.
 
-Команда строит Markdown с маршрутом фаз, прямыми целями `BL` и числом других символов, до которых ведут вложенные `BL`. Для нового отчёта укажи готовую базу текущей версии и запускай инструмент из текущего checkout. Версию записей и SHA программы отчёт показывает рядом со счётчиками. После комнатной миграции `ZS_CLEARROOM` переходит из группы `script to audit` к нативному диспетчеру. [Инструмент переписи](census.py)
+The team builds Markdown with the phase route, direct `BL` targets and the number of other symbols that are led up to the nested characters `BL`. For a new report, specify the ready-made base of the current version and run the tool from the current version checkout. The version of records and SHA program report shows next to the counters. After room migration, `ZS_CLEARROOM` moves from `script to audit` to native controller. [Census tool](census.py)
 
 ```sh
 python3 reports/engine/2026-11-14-npc-data/census.py "$OPENGOTHIC_BASE"
 ```
 
-| Путь NPC | Что проверено | Что ещё проверять при переносе |
+| Path NPC | What's tested | What else to check when transferring |
 |---|---|---|
-| Фазы, восприятие и действия моста | Перепись видит регистрацию фаз, вызовы из них и цель `NPC_PERCENABLE`. `start_activity` может выбрать состояние `ZS_*` по имени. `catalog_only` включает дополнительную проверку каталога | Для вызовов из моста, старого сейва, прямого восприятия, сна и прерывания нужны адресные сценарии. [Диспетчер](../../../OpenGothic/common/game/gamescript.cpp#L1076) · [Команда моста](../../../OpenGothic/ai_bridge/npcobserver.cpp#L691) |
-| Создание, трансформация, начало мира и загрузка | Конструкторы, `RTN_*`, `STARTUP_*` и `INIT_*` видны в переписи. В режиме игры записи и прежние экземпляры `INpc` участвуют в создании и восстановлении NPC | Сверить вложенные помощники, `B_RefreshAtInsert`, `initPerceptions` и ветки старта с `floorDefer`. Проверить регистрацию динамических `DIR_*` до загрузки ссылок NPC. [Создание и загрузка NPC](../../../OpenGothic/common/game/gamescript_records.cpp#L9) · [Запуск мира](../../../OpenGothic/common/game/gamesession.cpp#L607) |
-| Разговор, экипировка, предметы, взаимодействия и магия | Именованные группы входят в статическую выборку. В рантайме отдельные входы разрешают функции по `ScriptFn` и имени, в том числе условия объектов, трату маны, каст и попадание | Проследить цели из полей предметов и мобси, условия и эффекты `StoryGraph`, прямой вызов, вложенных помощников и выбор ветки исходного скрипта. [Вызовы предметов и магии](../../../OpenGothic/common/game/gamescript.cpp#L1144) · [Сюжетные программы](../../../OpenGothic/ai_bridge/storyruntime.cpp) |
+| Phase, Perception and Actions of the Bridge | Census sees phase registration, calls from them and purpose `NPC_PERCENABLE`. `start_activity` you can select the `ZS_*` state by name. `catalog_only` includes additional catalogue checks | Address scenarios are needed for bridge calls, old saves, direct perception, sleep and interruption. [Dispatcher](../../../OpenGothic/common/game/gamescript.cpp#L1076) · [Bridge team](../../../OpenGothic/ai_bridge/npcobserver.cpp#L691) |
+| Creating, Transforming, Starting the World and Downloading | Constructors, `RTN_*`, `STARTUP_*` and `INIT_*` are visible in the census. In game mode, recordings and previous `INpc` instances are involved in the creation and restoration of the game NPC | Confirm nested assistants, `B_RefreshAtInsert`, `initPerceptions` and start branches with `floorDefer`. Check the registration of dynamic `DIR_*` before downloading links NPC. [Creation and downloading NPC](../../../OpenGothic/common/game/gamescript_records.cpp#L9) · [Launching world](../../../OpenGothic/common/game/gamesession.cpp#L607) |
+| Conversation, equipment, objects, interactions and magic | Named groups are included in the static sample. In the random, individual inputs allow `ScriptFn` and name functions, including object conditions, mana, caste and hitting | Track goals from subject fields and mobsies, `StoryGraph` conditions and effects, direct call, nested assistants, and choice of the original script branch. [Challenges of objects and magic](../../../OpenGothic/common/game/gamescript.cpp#L1144) · [Story programmes](../../../OpenGothic/ai_bridge/storyruntime.cpp) |
 
-**Проверка исполнения.** Счётчик вызовов учитывает и `BL` с нативной подменой. В адресном игровом контракте считать сами инструкции и проверять исходное поведение на той же сцене и RNG. Для принятой партии отдельно записывать, какие входы подтверждены игрой и какие найдены пока статически. Вход через `B_ASSESSPORTALCOLLISION` в Д5.3 уже дал один вызов `B_ASSESSENTERROOM` в обеих трассах, а наблюдатель инструкций зарегистрировал вход в тело только у оригинала. [Счётчики VM](../../../OpenGothic/common/game/gamescript_daystats.cpp) · [Проверка Д5.3](d4-event-executor.md#д53-вход-героя-в-помещение)
+**Verification of execution.** Call counter takes into account `BL` with native substitution. In the targeted game contract, read the instructions themselves and check the initial behavior on the same scene and RNG. For the accepted game, separately record which inputs are confirmed by the game and which are found statically. Entrance `B_ASSESSPORTALCOLLISION` j5.3 I've already given one challenge `B_ASSESSENTERROOM` both tracks, and the instructor only recorded the entry into the body from the original. [Counters VM](../../../OpenGothic/common/game/gamescript_daystats.cpp) · [Test D5.3](d4-event-executor.md#d53-entrance-of-the-hero-into-the-room)
 
-**Архивный приоритет.** В сутках Хориниса на `077b185a7`, seed `73106`, было 442 993 вызова VM. `Loop` состояния `ZS_MM_ATTACK` выполнился 60 100 раз, дал 360 600 вложенных вызовов и 15 514 281 инструкцию. Эти числа относятся к контрольным суткам с неподвижным героем. В том же журнале нет наблюдения `ZS_CLEARROOM`, поэтому для комнаты используется адресная постановка. Счётчик лежит в `/mnt/shared/gothic-ai/monster-routines-d44/day-73106/npc-day-script.json`.
+**Archival priority.** In Khorinis's day on `077b185a7`, seed `73106`, was 442 993 call VM. `Loop`  `ZS_MM_ATTACK` states are performed 60 100 times  360 600 in nested calls and 15 514 281 instruction. These numbers refer to the control days with a still hero. In the same journal there is no `ZS_CLEARROOM` observation, so an address setting is used for the room. The meter is in `/mnt/shared/gothic-ai/monster-routines-d44/day-73106/npc-day-script.json`.
 
-## Ход переноса всего контура NPC
+## Transfer of the entire circuit NPC
 
-На `140c0ae7c` в `main` есть пути движка для всех 108 состояний проверенной «Ночи Ворона». Диспетчер ведёт 84, записи занятий базы v5 ведут 24. Перепись подтвердила 137 мест регистрации 52 обработчиков восприятия. Сверка реестра считает имена. Игровая сверка каждой партии проверяет фазы, очередь, восприятия и сохранения. Полный выход из VM требует проверок на выполненные инструкции во вложенных функциях. [Исходная перепись](#перепись-входов-npc-в-daedalus) · [Проба инструкций по символам](../../../scripts/bench/README.md)
+ `140c0ae7c` in `main` has engine paths for all 108 states tested by the "Crow Night". Controller leads 84, records of v5 base 24. Census confirms 137 of 52 perception processors registration locations. Registry reconciliation counts names. Game reconciliation of each game checks phases, queue, perception and preservation. Complete exit from VM requires checks on executed instructions in embedded functions. [Source census](#census-of-npc-entrances-to-daedalus) · [Sample of symbol instructions](../../../scripts/bench/README.md)
 
-| Партия | Дополнительные состояния | Проверка |
+| Party | Additional conditions | Verification |
 |---|---:|---|
-| Реакции владельца комнаты и свидетеля | 1 уже в `main` | Д5.4 и Д5.5 прошли полный контракт и `noise`. [Отчёт](d4-event-executor.md#д54-требование-выйти-из-частного-помещения) |
-| Бой, охота и специальные распорядки зверей | 9 уже в `main` | Игровой контракт прошёл за 7 мин 39 с, `wolf_load` дал 5 из 5 за 75 с. [PR #1746](https://github.com/kaifaty/GothicAI/pull/1746) |
-| Бой людей, восприятия и прерывания | 10 уже в `main` | Полный контракт прошёл за 7 мин 48 с на `7f023f1bd`. Оконный `m5b` прошёл 14 из 14 за 36 с на `883e1c0db`. [PR #1753](https://github.com/kaifaty/GothicAI/pull/1753) |
-| Смерть, нокаут, лечение и экипировка | 3 уже в `main` | Полный контракт прошёл за 8 мин 33 с. `death_load` дал 4 из 4 за 56 с. После исправления записи параметров позы `npc_will` прошёл 72 из 72 за 153 с. [PR #1751](https://github.com/kaifaty/GothicAI/pull/1751) |
-| Караул бандитов, глубокий сон и молитва | 6 уже в `main` | Полный контракт на `c50800f2d` прошёл за 8 мин 1 с. Оконный `road_bandits` на `028b9cb9c` прошёл 7 из 7 за 50 с с проверкой убранного оружия перед встречей. [PR #1750](https://github.com/kaifaty/GothicAI/pull/1750) |
-| Диалог и StoryGraph | 1 уже в `main` | Полный контракт на `a8a188498` прошёл за 7 мин 52 с. Оконный `programs` на `b21a0c198` прошёл 21 из 21 за 23 с. Подтверждены вложенные ответы, сохранённое отношение и таймер отказа. [PR #1749](https://github.com/kaifaty/GothicAI/pull/1749) |
-| Магические состояния | 14 уже в `main` | Полный контракт на `5f3e4130c` прошёл за 7 мин 47 с, включая применение, урон, повторные попадания и обычную загрузку фаз. Оконный `load_rewind` на том же снимке прошёл 4 из 4 за 45 с. [PR #1754](https://github.com/kaifaty/GothicAI/pull/1754) |
-| Появление, превращение, удаление и глобальные ссылки NPC | 0 | В `main`. Игровой контракт прошёл за 7 мин 35 с, подтверждены 310 привязок. `load_rewind` дал 4 из 4 за 46 с. [PR #1747](https://github.com/kaifaty/GothicAI/pull/1747) |
-| Данные боевых тактик | 0 | В `main`. Контракт сверил все 50 тактик, оконный `wolf_load` дал 5 из 5 за 88 с. [PR #1748](https://github.com/kaifaty/GothicAI/pull/1748) |
-| Расстановка и вход на остров драконов, смена распорядка | 0 | Полный контракт на `1f77c96a8` прошёл за 8 мин 8 с. Сверены четыре состава команды, расстановка, нативные `INIT_DRAGONISLAND` и `B_STARTOTHERROUTINE`. Обычная загрузка прошла 4 из 4 за 46 с на `4cac9e90b`. Уже в `main`. [PR #1759](https://github.com/kaifaty/GothicAI/pull/1759) |
-| Боевые восприятия зверей | 0 | Кандидат покрывает восемь `B_MM_ASSESS*` и обращение к призванному зверю. Полный контракт на `85ba07b89` прошёл за 7 мин 40 с. `wolf_load` на `14c527f5` прошёл 5 из 5 за 76 с. Уже в `main`. [PR #1760](https://github.com/kaifaty/GothicAI/pull/1760) |
+| Reactions of room owner and witness | 1 already `main` | D5.4 j5.5 have completed a full contract and `noise`. [Report](d4-event-executor.md#d54-requirement-to-leave-private-premises) |
+| Fight, hunting and special orders of animals | 9 already `main` | The game contract passed 7 min 39 s `wolf_load` gave 5 from 5 to 75. [PR #1746](https://github.com/kaifaty/GothicAI/pull/1746) |
+| Combat of people, perceptions and interruptions | 10 already `main` | The full contract passed for 7 min 48 with the `7f023f1bd`.  `m5b` window passes 14 from 14 to 36  `883e1c0db`. [PR #1753](https://github.com/kaifaty/GothicAI/pull/1753) |
+| Death, knockout, treatment and equipment | 3 already `main` | Full contract passed for 8 min 33 s `death_load`  4 from 4 to 56. After correcting the posture parameters, `npc_will` passed 72 from 72 to 153. [PR #1751](https://github.com/kaifaty/GothicAI/pull/1751) |
+| Bandit Guard, Deep Sleep and Prayer | 6 already `main` | The full `c50800f2d` contract passed for 8 min 1. Window `road_bandits` on `028b9cb9c` passed 7 from 7 for 50 c Checking the removed weapon before the meeting. [PR #1750](https://github.com/kaifaty/GothicAI/pull/1750) |
+| Dialogue and StoryGraph | 1 already `main` | The full `a8a188498` contract passed for 7 min 52. Window `programs` on `b21a0c198` passed 21 from 21 for 23 s Confirmed nested responses, saved attitude and refusal timer. [PR #1749](https://github.com/kaifaty/GothicAI/pull/1749) |
+| Magical states | 14 already `main` | The full `5f3e4130c` contract passed 7 min 47 s including application, damage, re-hit and normal phase loading. Window `load_rewind` I've been in the same picture 4 from 4 for 45 s [PR #1754](https://github.com/kaifaty/GothicAI/pull/1754) |
+| Appearance, transformation, removal and global links NPC | 0 | V `main`. Game contract passed 7 min 35 s confirmed 310 bindings. `load_rewind`  4 from 4 to 46. [PR #1747](https://github.com/kaifaty/GothicAI/pull/1747) |
+| Data on combat tactics | 0 | V `main`. The contract checked everything 50 tactician, window-driven `wolf_load` gave 5 from 5 for 88 s [PR #1748](https://github.com/kaifaty/GothicAI/pull/1748) |
+| Placement and entrance to the island of dragons, change of routine | 0 | The full `1f77c96a8` contract passed for 8 min 8. Four team members, layout, native `INIT_DRAGONISLAND` and `B_STARTOTHERROUTINE`. The normal download was 4 from 4 to 46 from `4cac9e90b`. Already in `main`. [PR #1759](https://github.com/kaifaty/GothicAI/pull/1759) |
+| Combat perceptions of animals | 0 | Candidate covers eight `B_MM_ASSESS*` and appeal to the beast called. The full `85ba07b89` contract passed for 7 min 40. `wolf_load`  `14c527f5` passed 5 from 5 to 76 s Already in `main`. [PR #1760](https://github.com/kaifaty/GothicAI/pull/1760) |
 
-В сводной ветке обычные ветви входов всех 52 обработчиков имеют нативный маршрут. Часть вызываемых ими функций и отладочные обращения ещё требуют Daedalus. В этой же ветке находятся очереди реакции на дверь, проводников, свидетелей драки и убийства, 20 обработчиков брони, 28 обработчиков интерактивных объектов, 62 из 62 входов `SPELL_CAST_*`, включая девять призывов и десять назначений телепортации, и 77 из 77 идентификаторов допуска по мане. Перенесён отдельный вызов отпускания заряжаемого заклинания и все 71 обработчик еды и зелий. Для восьми последних обработчиков сверили 294 пары выполнений на исходной VM и нативном пути с заглушками игровых функций. С той же оговоркой реакция на крадущегося героя прошла 96 480 сравнений, назначение разговора Ищущего — 1 206. Диспетчер торговли и все 50 обработчиков пополнения запасов прошли 6 723 сравнения списков выдачи с исходной VM. Все 4 139 записей `C_INFO` сверены с VM с пустым и заданным `OTHER`, включая пять подписей обучения. Глава, текущий сюжетный мир, восемь флагов входа в главу, 19 счётчиков преступлений, пять уровней прощения, 15 переменных смерти и восемь переменных призраков хранятся в движке и читаются через прежние имена в сохранениях. Код сводной ветки опубликован. [Ветка](https://github.com/kaifaty/GothicAI/tree/codex/npc-daedalus-integration)
+In the consolidated branch, the usual input branches of all 52 handlers have a native route. Some of the functions they cause and debugging calls still require Daedalus. In the same branch are the queues of reaction to the door, guides, witnesses to the fight and murder, 20 armor handlers, 28 interactive object handlers 62 of 62 inputs of `SPELL_CAST_*`, including nine calls and ten teleportation assignments, and 77 of 77 tolerance identifiers by manne. A separate release call of a charged spell has been moved and all 71 food and potions handler has been moved. For the last eight handlers, 294 pairs of executions on the original VM and the native path were compared with game features stubs. With the same caveat, the reaction to the sneaking hero passed 96 480 comparisons, the appointment of the Seeker's conversation — 1 206. The trading manager and all 50 resupply handlers passed 6 723 comparison lists with the original issuers VM. All 4 139 `C_INFO` records are VM -correlated with empty and given `OTHER`, including five learning signatures. Chapter, current story world, eight chapter entry flags, 19 crime counters, five forgiveness levels, 15 death variables and eight ghost variables are stored in the engine and read through the old names in saves. The consolidated branch code published. [Branch](https://github.com/kaifaty/GothicAI/tree/codex/npc-daedalus-integration)
 
-Импорт отдельной базы `b2e11ad70179…` завершился. В ней есть 994 из 1002 конструкторов NPC. Перепись литеральных операций создания, расстановки и превращения не нашла штатного вызова ни одного из восьми оставшихся конструкторов. Семь доступны как отладочные `PC_*`, один как `ITEMHOSHI`, в том числе через явное создание. Первый полный контракт сводной ветки на новой базе прошёл магические проверки и остановился на проверке Когтя Белиара. Оба исполнения обновляли символ самого оружия, тест ожидал обновление глобального `ITEM`. Исправленная проверка сверяет оба сохранённых параметра и символ оружия. Повтор на `e61408421` прошёл эту проверку и остановился в постановке обычного боя. Новый счётчик байткода заменял наблюдателя возврата внешних функций. Два теста теперь используют общий наблюдатель. На `7e6635f45` отладчик нашёл чтение уже снятого результата в общем трассировщике. В четырёх постановках записываются фазы, очередь, счётчик инструкций и RNG без чтения внешнего результата со стека. Новый полный контракт запущен на `521176633`. [Входы NPC и проверка исполнения](#перепись-входов-npc-в-daedalus)
+Import of `b2e11ad70179…` base is completed. It has 994 from 1002 constructors NPC. The census of literal operations of creation, arrangement and transformation found no regular call to any of the eight remaining designers. Seven are available as `PC_*` debugging, one as `ITEMHOSHI`, including through explicit creation. The first full contract of the consolidated branch on the new base passed magical tests and stopped at the check of Beliaar's Claw. Both versions updated the symbol of the weapon itself, the test was waiting for an update to the global version `ITEM`. Corrected check check checks both saved parameters and weapon symbol. The `e61408421` replay passed this test and stopped in a regular fight. New bytecode counter replaces observer of return of external functions. Two tests now use a common observer. On `7e6635f45`, the debugger found reading the already filmed result in the common tracer. Four productions record phases, queue, instruction counter and RNG without reading the external result from the stack. A new full contract is launched `521176633`. [ NPC inputs and execution verification](#census-of-npc-entrances-to-daedalus)
 
-Контракт `521176633` прошёл проверки боя, магии и бегства. Проверка реакции спутника требовала уведомление о входе в VM в нативном режиме. Теперь тест считает адреса входа в обе функции. На `450dbcb16` реакция спутника совпала с исходной VM. Следующий отказ выявил устаревшее ожидание в тесте кражи. Уведомление о золоте идёт в очередь NPC, опыт показывается сразу. Контракт проверяет оба места. Проверка зрителей драки учитывает отдельную очередь реплик.
+ `521176633` contract passes combat, magic and escape checks. Companion response test required notification of VM entry in native mode. Now the test counts the entrance addresses to both functions.  `450dbcb16` companion response coincided with initial VM. Next rejection reveals outdated wait in steal test. Notification of gold goes to NPC, experience is shown immediately. Contract checks both places. Checking the audience of the fight takes into account a separate queue of lines.
 
-Сводная ветка включает все 18 обработчиков входа в главы Хориниса, Яркендара и Долины рудников. Локальные пары с исходной VM сравнили первые три главы Хориниса и развилки Долины, позиционные записи глав 4–5 Хориниса сверены с исходной таблицей. Для последних глав игровой контракт проверяет сохранённый мир, повторный вход и поздние перемещения NPC. Для экипировки перенесены оставшиеся 135 функций у 70 предметов. Теперь покрыты все 219 привязок надевания и снятия. Пять партий дали 143 962 локальных сравнения с исходной VM. [Сводный PR #1761](https://github.com/kaifaty/GothicAI/pull/1761)
+The consolidated branch includes all 18 entrance handlers to the chapters of Khorinis, Yarkendar and the Valley of the Mines. Local pairs with the original VM compared the first three chapters of Khorinis and the fork of the Valley, the positional entries of the 4–5 chapters of Khorinis are checked against the original table. For the last chapters, the game contract checks the saved world, re-entry and late movements NPC. For equipment transferred the remaining 135 functions of 70 items. Now covered all 219 bindings of putting on and removing. Five parties gave 143 962 local comparisons with the original VM. [Combined PR #1761](https://github.com/kaifaty/GothicAI/pull/1761)
 
-Перепись действий 4 139 тем нашла 11 047 условий, ответов и вариантов выбора и ещё 376 вложенных функций. StoryGraph разобрал все 11 423 функции. В 54 955 локальных сравнениях на пяти состояниях тестового мира совпали возвраты, переменные, изменения инвентаря и 770 065 вызовов игрового API. После сериализации и повторного чтения программ 722 976 вложенных вызовов дали ноль инструкций VM на пути графа. Штатные вызовы оружейных и рунных уроков, запросов преступлений и начала боя также используют явные обработчики движка. [Проверка StoryGraph](../../../docs/story-graph.md)
+Census of action 4 139 found 11 047 conditions, answers and choices, and more 376 role-play. StoryGraph disassemble all 11 423 functions. In 54 955, local comparisons on the five states of the test world matched returns, variables, inventory changes and 770 065 calls of the game API. After serialization and re-reading of 722 976 programs, the enclosed calls were given zero VM instructions in the path of the graph. Staff calls to weapons and rune lessons, crime inquiries and the start of combat also use explicit engine handlers. [Verification StoryGraph](../../../docs/story-graph.md)
 
-Четыре триггера склепа в Хоринисе проводят через движок 27 вызовов расстановки в исходном порядке и сохраняют флаги однократного срабатывания. `OPENGOTHIC_PLACEMENT_RECORDS=0` возвращает исходное исполнение. У трёх триггеров входа зарегистрированные имена отсутствуют в штатной программе. [Исполнитель расстановки](../../../OpenGothic/common/game/gamescript_placement.cpp)
+Four crypt triggers in Khorinis are run through the 27 engine of the layout calls in the original order and save the flags of a single trigger. `OPENGOTHIC_PLACEMENT_RECORDS=0` return baseline. Three entry triggers have no registered names in the program. [Setup performer](../../../OpenGothic/common/game/gamescript_placement.cpp)
 
-В Хоринисе ещё пять триггеров ставят гоблинов Кавалорна, противников в могильнике и стражей орнаментов, а также переносят Агона и меняют его распорядок. 160 пар с исходной VM совпали по порядку действий, флагам и контексту. Триггеры первого входа в Долину и Яркендар сохраняют порядок действий с 37 NPC и повторную проверку ухода Бильгота. Эти ветви прошли 216 парных сравнений.
+In Khorinis, five more triggers put Kavalorn's goblins, opponents in the burial ground and ornament guards, and also transfer Agon and change his routine. 160 the pairs with the original VM matched in order of action, flags and context. First entry triggers to Valley and Yarkendar keep 37 NPC order and re-check Bilgot's departure. These branches passed 216 pair comparisons.
 
-В Ирдорате тот же исполнитель ведёт 26 триггеров скелетов и ключников и три ловушки дракона-нежити. В 718 офлайн-сравнениях с Daedalus совпали 31 позиционная запись, пределы срабатываний и значения сохраняемых счётчиков после каждого вызова. [Исполнитель триггеров](../../../OpenGothic/common/game/gamescript_placement.cpp)
+In Irdorat, the same performer leads 26 triggers of skeletons and keychambers and three undead dragon traps. In 718 offline comparisons with Daedalus, the 31 position record, the response limits and the values of the stored counters after each call matched. [Trigger performer](../../../OpenGothic/common/game/gamescript_placement.cpp)
 
-Движок также ведёт первое прибытие на Ирдората, нападение на корабль и завершение распорядков команды после гибели дракона. Одноразовые условия и действия до установки флага совпали с VM. В сводной ветке покрыты 50 функций триггеров мира, которые размещают NPC, меняют распорядки, выдают предметы, озвучивают персонажей или применяют правило гибели.
+The engine also leads the first arrival on the Irdorat, the attack on the ship and the completion of the crew's orders after the death of the dragon. The one-time conditions and actions prior to the flag installation coincided with the VM. The consolidated branch covers 50 functions of the world triggers that place NPC, change routines, give out items, voice characters or apply the rule of death.
 
-Движок также выполняет пять триггеров Яркендара. Сохраняются пробуждение стражей у храма и в ловушке Радаместа, гибель двух бандитов, реакция зверя в библиотеке, расход фокусирующего камня и журнал телепортов. Общий обработчик станций сохраняет переходы в Хоринисе и однократное появление шести NPC на пиратском маршруте Яркендара. Те же флаги и счётчики читаются из старых сохранений. Локальная сверка 4 825 вариантов с исходной VM покрыла порядок действий, повторные срабатывания, границы расстояния и записи журнала. Триггеры смертельного касания и реплики у двери храма используют существующий контекст `SELF`. Касание передаёт старому правилу гибели индекс символа `SELF`, а реплика использует его как говорящего и слушателя.
+The engine also performs five triggers of Yarkendar. The awakening of the guards at the temple and in the Radamest trap, the death of two bandits, the reaction of the beast in the library, the consumption of the focusing stone and the teleport journal are preserved. The common station handler saves the transitions in Khorinis and a single appearance of six stations NPC pirated journey. The same flags and counters are read from old saves. Local reconciliation of 4 825 variants with the original VM covered the order of actions, re-operations, distance boundaries and log entries. Death touch triggers and lines at temple door take advantage of existing context `SELF`. Touching conveys the `SELF` symbol index to the old rule of death, and the line uses it as a speaker and listener.
 
-Оконный `programs` на `3d5f501de` прошёл 21 из 21 за 177 с. Подтверждены обычное сохранение и загрузка, выбор вложенных реплик, сохранённое отношение и таймер отказа. Проверка мира после загрузки сравнила 4 033 условия у 1 052 NPC без расхождений. Счётчик StoryGraph записал 4 622 исполнения без ошибок и отката к байткоду.
+Window `programs` on `3d5f501de` passed 21 from 21 for 177 s Confirmed normal saving and loading, selection of nested lines, saved attitude and failure timer. World Check After Download Compared 4 033 Conditions for 1 052 NPC Without Discrepancies.  StoryGraph counter recorded 4 622 execution without errors and rollback to bytecode.
 
-Полный контракт на `ff0fd322c` обнаружил ошибку пятой главы. Движок пропускал 17 безусловных размещений при отсутствии Ангара. Исправление `b6e18774f` выделяет единственное размещение Ангара. После правки 60 локальных пар с исходной VM совпали по вызовам, аргументам и значениям флагов. Живая сверка глав 4–5 на исправленной сборке прошла для паладина и мага.
+Full `ff0fd322c` contract reveals chapter five error. The engine missed 17 unconditional placements in the absence of the Hangar.  `b6e18774f` fix highlights single hangar placement. After 60 editing, the local pairs with the original VM matched the calls, arguments, and values of the flags. Live verification of 4–5 chapters on corrected assembly passed for paladin and magician.
 
-Импорт Ryzen `219d259af4…` снял 1001 из 1002 конструкторов. Для семи отладочных NPC локальное воспроизведение подтвердило все 337 записей в массивы талантов и их порядок относительно остальных действий. `ITEMHOSHI` сохраняет старый путь. Его ошибочный вызов оставляет ссылку на экземпляр. При повторном явном создании это влияет на состав сохранения.
+ Ryzen `219d259af4…` Import Removes 1001 from 1002 Designers. For seven NPC debuggings, local playback confirmed all 337 entries in the talent arrays and their order relative to the rest of the actions. `ITEMHOSHI` keep up. His erroneous call leaves a reference to the copy. When re-explicitly created, this affects the composition of the save.
 
-В 84 архивных трассах все 13 реально вызванных MOBSI-обработчиков покрыты сводной веткой. Для 16 дополнительных обработчиков совпали 2 466 пар вызовов с исходной VM. Рычаг главных ворот Старого лагеря прошёл ещё 800 пар, включая порядок 31 появления NPC и 10 вызовов правила гибели. Суточная сверка после интеграции считает фактически исполненные инструкции по символам. [Проходы из движка и моста](#перепись-входов-npc-в-daedalus)
+In 84 archive tracks, all 13 actually called MOBSI handlers are covered with a consolidated branch. For 16, the additional handlers matched 2 466 call pairs with the original one VM. The lever of the main gate of the Old Camp passed 800 pairs, including the order of 31 appearance NPC and 10 death rule calls. Daily reconciliation after integration considers actually executed instructions on symbols. [Passages from the engine and bridge](#census-of-npc-entrances-to-daedalus)
 
-### Сводная игровая приёмка
+### A composite playful acceptance
 
-Полный игровой контракт на `3d6ab7ced` прошёл за 8 мин 37 с на базе `219d259af4…`. Сверены 1 156 функций распорядка и 6 213 строк расписания, семь занятий у объектов (1 428 событий), прерывание подхода и обычная загрузка. Для Диего в Долине рудников совпали коды области на границах, допуск во время диалога и реплика с просьбой подождать. Последние проверки в Яркендаре сравнили начало, загрузку и завершение шести распорядков. Архив `/mnt/shared/gothic-ai/npc-fight-tactics/contract-integration-r13/`.
+The full `3d6ab7ced` game contract passed for 8 min 37 with a base `219d259af4…`.  1 156 schedule functions and 6 213 schedule lines are verified seven classes at objects (1 428 events), approach interruption and normal loading. For Diego in the Valley of the Mines matched the area codes at the borders, clearance during the dialogue and a line asking to wait. The latest inspections in Yarkendar compared the start, load and completion of six routines. Archives `/mnt/shared/gothic-ai/npc-fight-tactics/contract-integration-r13/`.
 
-За одни игровые сутки Хориниса на `3d6ab7ced` при seed `73106` сравнили 304 028 записей 1 052 NPC и 5 226 запусков состояний с архивом `077b185a7`. Контрольные хеши обоих журналов совпали. Распорядки, состояния, координаты, здоровье и инвентарь совпали во всех записях. Обе сборки выдали 382 874 фазы NPC. В этих фазах число исполненных инструкций Daedalus снизилось с 15 695 021 до 0. За весь наблюдаемый интервал проба также дала 0 инструкций, включая вложенные вызовы. Счётчик вызовов зарегистрировал 1 117 уведомлений о функциях VM с нативной подменой. Прогон выполнялся без окна и видеоустройства. Архивы `/mnt/shared/gothic-ai/npc-fight-tactics/day-final-verified/` и `/mnt/shared/gothic-ai/monster-routines-d44/day-73106/`.
+During one game day Khorinis on `3d6ab7ced` with seed `73106` compared 304 028 record 1 052 NPC and 5 226 state launches with archive `077b185a7`. The control hashes of both journals matched. The routines, states, coordinates, health and inventory matched in all the records. Both builds gave 382 874 phase NPC. In these phases, the number of instructions executed Daedalus downgraded 15 695 021 up to 0. Over the entire observed interval, the sample also gave 0 instructions, including nested calls. Call Counter registers 1 117 notifications for VM functions with native substitution. The run was performed without a window and video device.  `/mnt/shared/gothic-ai/npc-fight-tactics/day-final-verified/` archives and `/mnt/shared/gothic-ai/monster-routines-d44/day-73106/`.
 
-На этой ревизии VM оставалась для импорта, программ модификаций, совместимости сохранений и отладочного `ITEMHOSHI`. Скрипты героя и интерфейса тогда ещё выполнялись. [Исполнитель NPC](../../../OpenGothic/common/game/gamescript.cpp) · [Разделы базы и сохранений](../../../docs/asset-migration.md)
+At this revision, VM remained for import, modification programs, save compatibility, and debugging `ITEMHOSHI`. The scripts of the hero and interface were still being executed. [Executive NPC](../../../OpenGothic/common/game/gamescript.cpp) · [Base and preservation sections](../../../docs/asset-migration.md)
 
-## Перенос поведения героя и меню
+## The transfer of hero behavior and menu
 
-Контрольная ревизия `28302c041` завершила перенос NPC. Перепись вызовов из действий героя на той же программе нашла 13 прямых входов клавиш и уведомлений, 188 кандидатов среди 260 привязанных функций `ON_STATE[0]`, 36 ветвей героя у объектов и 11 триггеров четырёх миров. В группе предметов 97 функций напрямую вызывают `DOC_*`. В `MENU.DAT` проверены 14 экранов, 273 элемента и четыре привязки `EXECUTE`. [Входы героя](../../../OpenGothic/common/game/gamescript.cpp) · [Действия меню](../../../OpenGothic/common/ui/gamemenu.cpp)
+ `28302c041` Control Audit Completes Transfer NPC. A census of calls from the hero's actions on the same program found 13 direct key inputs and notifications 188 candidates among 260 tied functions `ON_STATE[0]`, 36 hero branches at objects and 11 triggers of the four worlds.  97 functions are directly called `DOC_*`.  `MENU.DAT` tested 14 screens, 273 element and four bindings `EXECUTE`. [Hero's entrances](../../../OpenGothic/common/game/gamescript.cpp) · [Menu actions](../../../OpenGothic/common/ui/gamemenu.cpp)
 
-Горячие клавиши и обратная связь используют правила движка. Документы и определения читаются из базы. Предметы с живыми условиями, действия у объектов, триггеры и диалоги вызывают StoryGraph из игровой сессии. Записи меню используют штатные виджеты и команды движка. [StoryGraph](../../../docs/story-graph.md) · [Разделы базы](../../../docs/asset-migration.md)
+Hotkeys and feedback use engine rules. Documents and definitions are read from the database. Objects with live conditions, objects actions, triggers and dialogues trigger StoryGraph from the game session. Menu entries use full-time widgets and engine commands. [StoryGraph](../../../docs/story-graph.md) · [Sections of the database](../../../docs/asset-migration.md)
 
-Эталон приёмки — исходная VM той же программы. Сверены порядок внешних действий, сохранённые символы, состояние предметов и героя, страницы документов, настройки меню и результат после загрузки. Временный счётчик измерил исполненные инструкции `GOTHIC.DAT` с создания сессии, а `MENU.DAT` с создания VM меню. После замеров счётчик удалён из рабочего кода, чтобы он не менял наблюдатель суточной проверки NPC. Безоконный сценарий проходит через обычные клавиши героя. Оконная проверка проходит через штатное меню. [Сценарий](../../../scripts/bench/hero-script-probe.bench)
+Acceptance standard is the original VM of the same program. The order of external actions, saved symbols, the state of objects and the hero, the pages of documents, the menu settings and the result after downloading are verified. The time counter measured the executed `GOTHIC.DAT` instructions from the session creation, and `MENU.DAT` from the VM menu creation. After measurements, the counter is removed from the working code so that it does not change the observer of the daily check NPC. A windowless script goes through the usual hero keys. The window check goes through the regular menu. [Scenario](../../../scripts/bench/hero-script-probe.bench)
 
-Перенос охватывает проверенную программу «Ночи Ворона». Формат старых сохранений сохраняется. Исходная VM остаётся для модифицированных программ, явно выбранного режима совместимости, импорта и отдельных программ камеры, звука, музыки, PFX и VFX.
+The transfer covers the proven Crow "Nights program". The format of old preservations is maintained. The original VM remains for modified programs, explicitly selected compatibility mode, import and individual programs camera, sound, music, PFX and other software VFX.
 
-### Эталон и парные проверки
+### Standard and paired checks
 
-На `bdb2d3062` к старому исполнителю подключены наблюдатель и сценарий. От холодного запуска через карту, лечение и предмет Хальвора выполнено 6 687 инструкций без неопознанных адресов. На стартовые определения пришлось 5 165 инструкций. Клавиши и предметы дали 200 с помощниками карты и лечения. Условие приветствия Ксардаса при `GOTHIC_AI=0` дало ещё две. Зелье подняло здоровье с 700 до 750 и было израсходовано. Архив `/mnt/shared/gothic-ai/npc-fight-tactics/hero-probe-reference/`.
+On `bdb2d3062`, an observer and a script are connected to the old performer. From cold start through Halvor card, treatment and subject performed 6 687 instructions without unidentified addresses. The initial definitions were 5 165 instructions. Keys and items given 200 with map assistants and treatment. Xardas's greeting condition at `GOTHIC_AI=0` yielded two more. Potion boosted health from 700 to 750 and was spent. Archives `/mnt/shared/gothic-ai/npc-fight-tactics/hero-probe-reference/`.
 
-| Группа | Парная сверка |
+| Group | Pair reconciliation |
 |---|---|
-| Обработчики предметов | 2 080 сравнений всех 260 корней и 33 663 вызовов игрового API. Совпали порядок действий, переменные и инвентарь. |
-| Импорт документов | 38 записей и 2 640 совпавших операций. Для разбитого Глаза Инноса совпали все поля с тремя живыми значениями текста. |
-| Действия у объектов и триггеры | Все 47 корней прошли 3 008 сравнений и 97 346 совпавших вызовов API. Из 103 880 вложенных вызовов графа ни один не исполнил байткод. |
-| Заклинания, фокус, гильдии и голос | 78 определений, 7 458 совпавших значений, ноль инструкций при чтении записей. Для голосовых таблиц проверено ожидание первого запроса. |
-| Меню | Все 14 экранов, 273 элемента и четыре действия. Два импорта одного источника дали одинаковые файлы. |
+| Item handlers | 2 080 comparison of all 260 roots and 33 663 calls API. The order of action, variables and inventory coincided. |
+| Import of documents | 38 record-keeping 2 640 overlapping. For the broken Eye of Innos, all fields matched with three living meanings of the text. |
+| Actions at objects and triggers | All 47 roots passed 3 008 comparisons and 97 346 matching calls API. Of the 103 880 enclosed graph calls, none executed bytecode. |
+| Spells, focus, guilds and voice | 78  7 458 of the same values, zero instructions for reading the records. For voice tables, the wait for the first request is checked. |
+| Menus | All 14 screens, 273 elements and four actions. Two imports of the same source gave the same files. |
 
-### Игровая приёмка
+### Playing acceptance
 
-Ревизия `092b4cab9` прошла полный `gothic-placed-items-contract` за 8 мин 38 с после свежего импорта базы `9138fa2522…`. Контракт сверил в игре очередь алхимии, книгу рун, триггер библиотеки, оба режима зелий, выбор карты, обратную связь героя и точные поля игровых определений. `gothic-npc-day-contract` прошёл 85 утверждений. Архив `/mnt/shared/gothic-ai/npc-fight-tactics/hero-accept-integrated/`.
+ `092b4cab9` audit passed full `gothic-placed-items-contract` for 8 min 38 with fresh base import `9138fa2522…`. The contract checked in-game alchemy queue, rune book, library trigger, both potions modes, card selection, hero feedback and exact game definition fields. `gothic-npc-day-contract` passed 85 statements. Archives `/mnt/shared/gothic-ai/npc-fight-tactics/hero-accept-integrated/`.
 
-Тот же кандидат повторил сценарий клавиш без окна и видеоустройства за 7,1 с. Здоровье поднялось с 700 до 750, зелье израсходовано один раз. В переносимых путях число исполненных инструкций снизилось с 5 367 до нуля. Счётчик всей сессии показал 1 320 инструкций в 18 символах. Их распределение совпало с эталоном до инструкции: это прежняя стартовая экипировка NPC, включая `B_ADDFIGHTSKILL`. Неопознанных адресов не было в обоих прогонах. Архив `/mnt/shared/gothic-ai/npc-fight-tactics/hero-probe-candidate/`.
+The same candidate repeated the script of the keys without a window and video device for 7,1 s Health rises from 700 to 750, potion consumed once. In portable paths, the number of executed instructions decreased from 5 367 to zero. The entire session counter showed 1 320 instructions in 18 characters. Their distribution coincided with the reference before the instruction: this is the previous NPC starter gear, including the `B_ADDFIGHTSKILL`. There were no unidentified addresses in both runs. Archives `/mnt/shared/gothic-ai/npc-fight-tactics/hero-probe-candidate/`.
 
-Обычное меню на том же бинарнике открыло настройки и переключило субтитры, начало игру в Долине рудников, записало именованное сохранение и загрузило его из слота 1. После загрузки открылись окно характеристик и журнал. `MENU.DAT` исполнил ноль инструкций, загруженная сессия `GOTHIC.DAT` тоже. Успешный проход занял 18 с. Первые два прохода остановились на вводе имени и возврате в главное меню в Хоринисе. Для завершения исправлена отправка клавиши в диалог имени и выбрана Долина рудников, где стартовая реплика Ксардаса не влияет на меню. Суммарно окно заняло меньше пяти минут. Архив `/mnt/shared/gothic-ai/npc-fight-tactics/hero-menu-smoke-oldworld/`.
+A regular menu on the same binary opened the settings and switched the subtitles, started the game in the Valley of the Mines, recorded the named save and downloaded it from the slot 1. After downloading, the feature window and the log opened. `MENU.DAT` executed zero instructions, the loaded `GOTHIC.DAT` session also. Successful pass took 18 s The first two passes stopped at entering the name and returning to the main menu in Khorinis. To complete, the key is corrected for the name dialog and the Valley of Mines is selected, where the starting line of Xardas does not affect the menu. The window took less than five minutes. Archives `/mnt/shared/gothic-ai/npc-fight-tactics/hero-menu-smoke-oldworld/`.
 
-## Стартовая экипировка NPC
+## Starting equipment NPC
 
-При отложенной стартовой расстановке проверенная «Ночь Ворона» использует имеющиеся правила комплектов брони и оружейных навыков для NPC. Базовую защиту применяет инвентарь. Бонусы обычных клинков получает герой. Меч Алрика вызывает `B_ADDFIGHTSKILL` через запись помощника и сохраняет аргументы и последовательность назначений навыка. Внешний `EQUIPITEM` проходит через прежний барьер расстановки. Другие обработчики во время расстановки используют VM. `OPENGOTHIC_ACTIVITY_EVENTS=0`, `OPENGOTHIC_ACTIVITY_RECORDS=0` и другая программа возвращают исходную экипировку. При `OPENGOTHIC_NPC_HELPER_RECORDS=0` или отсутствии записи помощника меч Алрика использует VM. [Диспетчер предметов](../../../OpenGothic/common/game/gamescript.cpp) · [Игровой контракт](../../../OpenGothic/tests/npc_recovery_world_fixture.h)
+With a delayed launch arrangement, the verified "Crow Night" uses the existing rules of armor kits and weapons skills to NPC. Basic protection applies to inventory. Bonuses of ordinary blades gets the hero. Alric's sword invokes `B_ADDFIGHTSKILL` through an assistant's record and retains the argument and sequence of skill assignments. External `EQUIPITEM` passes through the previous alignment barrier. Other processors use the VM. `OPENGOTHIC_ACTIVITY_EVENTS=0`, `OPENGOTHIC_ACTIVITY_RECORDS=0` and the other program returns the original gear. In `OPENGOTHIC_NPC_HELPER_RECORDS=0` or no record of an assistant, Alric's sword is used VM. [Item Manager](../../../OpenGothic/common/game/gamescript.cpp) · [Game contract](../../../OpenGothic/tests/npc_recovery_world_fixture.h)
 
-На `e85625af8` полный `gothic-placed-items-contract` прошёл за 8 мин 43 с. Парная проверка сверила слоты, защиту, навыки и порядок вызовов на броне Мики, обычном мече и мече Алрика при активной отложенной расстановке. Из сохранения с исходной экипировкой загрузились меч Джоры, его ранг и аргументы помощника. Снятие меча убрало бонус ровно один раз. Общая сверка первой расстановки Хориниса дала 0 расхождений в 30 530 записях сохранения и глобального состояния. Архив `/mnt/shared/gothic-ai/npc-fight-tactics/startup-equipment-contract-e85625af8/`.
+On `e85625af8`, a full `gothic-placed-items-contract` passed 8 min 43 s The pair check checked slots, defense, skills and order of calls on Mickey's armor, a conventional sword and Alric's sword while active delayed alignment. From the save with the original gear, Jora's sword, his rank and assistant arguments were loaded. The sword lifted the bonus once. The overall reconciliation of the first Khorinis arrangement gave 0 discrepancies in 30 530 save records and global state. Archives `/mnt/shared/gothic-ai/npc-fight-tactics/startup-equipment-contract-e85625af8/`.
 
-Один холодный `hero-script-probe` занял 6,6 с в lockstep без окна и видеоустройства. Использованы база `9138fa2522…` и seed сценария `73106`, как в архиве `hero-probe-candidate`. В 18 символах стартовой экипировки число инструкций снизилось с 1 320 до нуля. За весь прогон счётчик `GOTHIC.DAT` показал ноль и по остальным символам, и по неопознанным адресам. Результаты сценария совпали за 181 шаг. Счётчик подключался в отдельной сборке стенда. Архив `/mnt/shared/gothic-ai/npc-fight-tactics/startup-equipment-cold-e85625af8/`.
+One cold `hero-script-probe` took 6,6 with lockstep without window and video device. Used the base `9138fa2522…` and seed script `73106`, as in the archive `hero-probe-candidate`. In 18 characters, the number of instructions dropped from 1 320 to zero. During the entire run, the `GOTHIC.DAT` counter showed zero for both other symbols and unidentified addresses. The results of the scenario coincided with the 181 step. The counter was connected in a separate assembly of the test bench. Archives `/mnt/shared/gothic-ai/npc-fight-tactics/startup-equipment-cold-e85625af8/`.
 
-Оконный `load_rewind` на штатной сборке `e85625af8` прошёл 4 из 4 проверок за 56 с. Игровые часы откатились на 30,033 с. `npc_views`, `story_world` и `npc_died` вернулись менее чем за 0,5 с после загрузки. Архив `/mnt/shared/gothic-ai/npc-fight-tactics/startup-equipment-load-rewind-e85625af8/`.
+Window `load_rewind` regular-assembly `e85625af8` passed 4 from 4 check-up 56 s. The game clock rolled back to 30,033 s. `npc_views`, `story_world`  `npc_died` returned to less than 0,5 after download. Archives `/mnt/shared/gothic-ai/npc-fight-tactics/startup-equipment-load-rewind-e85625af8/`.

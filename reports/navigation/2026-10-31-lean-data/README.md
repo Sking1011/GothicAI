@@ -1,47 +1,47 @@
-# Компактные записи навигации и проверка загрузки BC
+# Compact navigation records and load check BC
 
-Дата: 2026-10-31. Ветка: `codex/nav-lean-data`.
+Date: 2026-10-31. Branch: `codex/nav-lean-data`.
 
-Весь актуальный v5, **939 эпизодов / 906 800 решений**, однократно переведён в стандартный XZ/LZMA2 без изменения исходного потока NAVDEMO. Записи уменьшились **в 4,091 раза**, вместе с метаданными — **в 4,055 раза**. На 50 эпизодах каждого корпуса тензоры, CPU-loss одной эпохи и состояния модели/оптимизатора совпали побитно.
+All current v5, **939  906 800 decisions**, is converted to standard XZ/LZMA2 once without changing the original flow NAVDEMO. Records decreased ** 4,091 -fold**, along with metadata — ** 4,055 -fold**. On 50 episodes of each case, tensors, CPU-loss of the same era and model/optimizer states matched by bit.
 
-**Итог: штатные BC4/DAgger3 используют prepare → локальный NPZ-кэш; параллельный прямой вход — только опция, default workers=0.** Последний замер на 200 v5 с постоянным пулом и предзагрузкой через эпохи дал **103,242 → 127,700 с на эпоху (+23,690%)**: порог 20% не выполнен. На 20 эпохах пути почти равны: **2512,458 → 2558,409 с**, разница **45,951 с / 1,829%** с учётом prepare старого пути и индекса нового. Prepare из XZ проверен на 50+50: все NPZ и index.json совпали побитно, время v5 **−2,610%**, v4 **+1,520%** к gzip, оба в пределах +20%. Цель сжатия выполнена без потерь; убрать отдельный prepare или ускорить его в 5 раз не удалось. По согласованному правилу сохранён откат, новых замеров не планируется.
+**Bottom line: BC4/DAgger3 standard uses prepare → local NPZ cache; direct parallel entrance is only an option, default workers=0.** The latest measurement on 200 v5 with a constant pool and preload through the eras gave **103,242 → 127,700 epochal (+23,690%)**: the 20% threshold is not met. At 20, the paths are almost equal: **2512,458 → 2558,409 with**, the difference in **45,951 with / 1,829%** taking into account the prepare of the old path and the index of the new one. Prepare from XZ tested 50+50:all NPZ and index.json it's a bit of a match  v5 **−2,610%**, v4 **+1,520%** to gzip, both within the +20%. The compression objective is achieved without loss; remove a separate prepare or accelerate it to 5 times failed. According to the agreed rule, the rollback is saved, no new measurements are planned.
 
-## Весь v5: размер до и после
+## All v5: Before and after size
 
-| Объект | До, байт | После, байт | Уменьшение |
+| Object | Do, byte | After, byte | Reduce |
 |---|---:|---:|---:|
-| Все `samples.bin.gz` → `samples.bin.xz` | 15 126 816 477 | 3 697 140 500 | 4,091491× |
-| Записи + `episode.json` | 15 170 386 379 | 3 741 419 833 | 4,054714× |
-| Метаданные отдельно | 43 569 902 | 44 279 333 | добавлены хеши хранения и счётчики меток |
-| Байты записей на решение | 16681,536 | 4077,129 | 4,091× |
+| All right `samples.bin.gz` → `samples.bin.xz` | 15 126 816 477 | 3 697 140 500 | 4,091491× |
+| Records + `episode.json` | 15 170 386 379 | 3 741 419 833 | 4,054714× |
+| Metadata separately | 43 569 902 | 44 279 333 | added storage hashes and tag counters |
+| Bytes of decision records | 16681,536 | 4077,129 | 4,091× |
 
-Это итог **всех 939 эпизодов**, включая негодные попытки, а не только 700 годных для train. Сверены 170 418 581 248 байт распакованного потока, включая 32-байтовый заголовок каждого эпизода. Повторно использованных результатов при конвертации: 0; время конвертации с шестью потоками — 3048,924 с.
+This is the result of **all 939 episodes**, including failed attempts, not just 700 suitable for the train.  170 418 581 248 bytes of unpacked stream are verified, including the 32 byte header of each episode. Re-used results in conversion: 0; six-stream conversion time – 3048,924 s
 
-Размер исходного корпуса со всеми диагностическими трассами по замороженным метаданным — 18 277 406 376 байт. Таблица сравнивает одинаковые NAVDEMO-записи и их метаданные; `actions.txt`, `trajectory.txt` и прочие диагностические файлы остаются в исходном корпусе и не включены в размер новой тренировочной копии. Они не удалялись и не преобразовывались.
+The size of the original case with all diagnostic traces on frozen metadata - 18 277 406 376 byte. The table compares the same NAVDEMO records and their metadata; `actions.txt`, `trajectory.txt` other diagnostic files remain in the original case and are not included in the size of the new training copy. They were not removed or transformed.
 
-- Исходный v5: `/mnt/shared/gothic-ai/nav-demos-v5/recordings`.
-- Новый v5: `/mnt/shared/gothic-ai/nav-lean-data/corpus-v5`.
-- Исходный v4: `/mnt/shared/gothic-ai/archive/nav-demos-v4-20261029`.
-- Проверочная XZ-выборка v4: `/mnt/shared/gothic-ai/nav-lean-data/parity-v4`, 50 эпизодов. Полная миграция v4 не выполнялась: для цели на v5 она не нужна, а лучший пробный коэффициент v4 был 2,865×.
-- **Исходные файлы не удалены. Их удаление решает пользователь.**
+- Original v5: `/mnt/shared/gothic-ai/nav-demos-v5/recordings`.
+- New v5: `/mnt/shared/gothic-ai/nav-lean-data/corpus-v5`.
+- Original v4: `/mnt/shared/gothic-ai/archive/nav-demos-v4-20261029`.
+-  XZ Test Sample v4: `/mnt/shared/gothic-ai/nav-lean-data/parity-v4`, 50 Episodes. Full migration v4 not performed: for the purpose of v5 it is not needed, but the best test factor v4 was 2,865×.
+- **Original files not deleted. Their removal is decided by the user.**
 
-## Что поменялось
+## What's changed
 
-[`nav_lean_data.py`](../../../scripts/nav_lean_data.py) записывает стандартный XZ с LZMA2 preset 6: прежний заголовок NAVDEMO и все прежние байты записей. Версии NAVDEMO 1–3, типы полей и квантование сенсоров не меняются. Перед публикацией каждого эпизода сверяются хеш исходного gzip, хеш нового XZ и SHA-256 полностью восстановленного потока. Эпизод публикуется переименованием временной папки после проверки; завершённый результат можно повторно использовать после проверки хешей.
+[`nav_lean_data.py`](../../../scripts/nav_lean_data.py) records standard XZ with LZMA2 preset 6: the former NAVDEMO header and all previous record bytes.  NAVDEMO 1–3 versions, field types and sensor quantization do not change. Before each episode is published, the hash of the original gzip, the hash of the new XZ and the SHA-256 of the fully recovered stream are checked. Episode publishes by renaming temporary folder after checking; the completed result can be reused after checking the hashes.
 
-В копию `episode.json` добавлены `navdemo_storage` с хешами и `nav_bc_stats` с числами классов, смен действий и доступных detour-целей. Новый тренировочный манифест не создаётся: используется прежний замороженный манифест и его порядок эпизодов.
+ `episode.json` has `navdemo_storage` and `nav_bc_stats` with class numbers, action changes and available detour goals added to the copy. No new training manifest is created: the old frozen manifest and its sequence are used.
 
-[`nav_demos.py`](../../../scripts/nav_demos.py) читает gzip и XZ. При чтении папки предпочитает `samples.bin.xz`; явный путь к gzip сохраняет старое чтение. Штатный BC4 готовит NPZ из полного XZ v5 в собственный `$task/cache`; DAgger3 снова использует `$task/hd-cache` и прежнюю полную когорту v4 (полностью v4 не конвертировался, его prepare читает gzip либо XZ, если тот есть). Кэш удаляется по выходу фазы. [Прямой вход](../../../scripts/nav_bc_train.py) `train --source ROOT --manifest FILE --input-variant hd-familiar` сохранён для опытов; процессы — явная опция `--loader-workers 4|8 --loader-prefetch 1|2|3`, default workers=0. Общий encoder сохраняет прежние `_pack → unpack_cached`, auxiliary, округления fp16, порядок эпизодов и цикл BC.
+[`nav_demos.py`](../../../scripts/nav_demos.py) reads gzip and XZ. When reading a folder, he prefers `samples.bin.xz`; the clear path to gzip keeps the old reading alive.  BC4 is preparing NPZ from a full XZ v5 to its own `$task/cache`; DAgger3 using `$task/hd-cache` again and the former complete cohort v4 (completely v4 was not converted  prepare reads gzip or XZ, if any). Cash is removed at phase exit. [Direct entrance](../../../scripts/nav_bc_train.py) `train --source ROOT --manifest FILE --input-variant hd-familiar` experimented; processes - an explicit option `--loader-workers 4|8 --loader-prefetch 1|2|3`, default workers=0. Total encoder retains the previous `_pack → unpack_cached`, auxiliary, rounding fp16, episode order and cycle BC.
 
-Движок продолжает записывать прежний gzip; уплотнение существующего корпуса выполняется один раз офлайн. Поведение политики, учителя, памяти и глаза, формат live-трассы и ветка `origin/codex/nav-dagger4` не менялись. `navdemos.cpp` не редактировался.
+The engine continues to record the previous gzip; sealing of the existing body is performed once offline. The behavior of politics, teachers, memory and eyes, the format of the live track and the `origin/codex/nav-dagger4` branch did not change. `navdemos.cpp` unedited.
 
-## Исходный размер каждого поля
+## The initial size of each field
 
-Профиль до изменения: v4 — 5 эпизодов / 3260 решений, v5 — 6 / 4103, по одному эпизоду каждого семейства; в v5 есть ненулевой familiar (3604 решения выборки). Здесь v4/v5 — версии корпуса: NAVDEMO v2 / память 3 и NAVDEMO v3 / память 4 соответственно. Запись v4: 173 838 байт без сжатия, v5: 187 934. Память занимает соответственно 169 152 (97,30%) и 183 248 (97,51%) байт; глаз — 4522, остальные поля — 164.
+Profile before change: v4 — 5 episodes / 3260 decisions v5 — 6 / 4103, one episode of each family;  v5 has a nonzero familiar (3604 sampling solution). Here's v4/v5 -- body versions NAVDEMO v2 / 3 memory and NAVDEMO v3 / 4 memory, respectively.  v4: 173 838 bytes without compression, v5: 187 934. The memory is occupied by 169 152 (97,30%) and 183 248 (97,51%) bytes; eye - 4522, other fields — 164.
 
-В двух последних столбцах каждое поле отдельно сжато gzip level 1 по эпизоду, затем размер разделён на число решений. Это измерение сжимаемости поля, **не аддитивная доля** исходного gzip: общий словарь исходного потока пересекает поля. Новое XZ сохраняет все поля, поэтому их несжатые размеры после конвертации те же.
+In the last two columns, each field is separately compressed by gzip level 1 by episode, then the size is divided by the number of solutions. This is a measurement of the field compressibility, **nonadditive** of the original gzip: the common vocabulary of the source stream crosses the fields. The new XZ retains all fields, so their uncompressed dimensions are the same after conversion.
 
-| Поле | Raw v4, Б/решение | Raw v5, Б/решение | Отдельный gzip1 v4, Б/решение | Отдельный gzip1 v5, Б/решение |
+| Field | Raw v4, B/decision | Raw v5, B/decision | Separate gzip1 v4, B/solution | Separate gzip1 v5, B/solution |
 |---|---:|---:|---:|---:|
 | `time_ms` | 8 | 8 | 2,17 | 2,17 |
 | `position_cm` | 12 | 12 | 9,31 | 8,52 |
@@ -103,16 +103,16 @@
 | `memory_far.height_valid` | 10 000 | 10 000 | 375,38 | 793,96 |
 | `teacher_hint.next_corner_cm` | 12 | 12 | 9,05 | 8,64 |
 | `teacher_hint.path_cm` | 4 | 4 | 3,35 | 3,43 |
-| **Вся запись, raw** | **173 838** | **187 934** | — | — |
-| **Исходный общий gzip выборки** | — | — | **17549,57** | **20082,35** |
+| **The whole record, raw** | **173 838** | **187 934** | — | — |
+| **Initial total gzip of the sample** | — | — | **17549,57** | **20082,35** |
 
-## Куда уходило время prepare
+## Where the time went prepare
 
-NAS-чтение измерено копированием сжатого эпизода на локальный диск. Затем локально отдельно измерены распаковка gzip и создание NumPy-view. После этого запускался прежний prepare. Поэтому NAS и inflate в таблице — отдельные измерения, их нельзя прибавлять к полному времени prepare. NAS мог использовать тёплый CIFS-кэш; холодное чтение здесь не измерялось. Вложенные `concatenate` входят в encoder и не складываются с ним повторно.
+NAS-reading measured by copying a compressed episode to a local disk. Then locally separately measured unpacking gzip and creation NumPy-view. Then the previous one was launched prepare. Therefore, NAS and inflate in the table are separate dimensions, they cannot be added to the total time prepare. NAS could have used a warm CIFS cache; cold reading was not measured here. Enclosed `concatenate` is included in encoder and does not refold with it.
 
-Все времена ниже — секунды на целый эпизод; число решений сохранено, чтобы учитывать разные длины.
+All times below - seconds for an entire episode; number of solutions saved to account for different lengths.
 
-| Корпус / эпизод | Решений | NAS read | Local inflate | encode_features | _pack | NPZ write | Prepare всего |
+| Corpus/episode | Decisions | NAS read | Local inflate | encode_features | _pack | NPZ write | Prepare everything |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | v4 / `approach-04808ba0fc652709` | 178 | 0,0119 | 0,0365 | 0,2006 | 0,0208 | 0,2072 | 0,4875 |
 | v4 / `follow-0bb03a021451e51e` | 2 400 | 0,1810 | 0,5495 | 2,6119 | 0,3656 | 3,3485 | 7,3423 |
@@ -126,13 +126,13 @@ NAS-чтение измерено копированием сжатого эпи
 | v5 / `point-0001b89e9fe43a9b` | 304 | 0,0383 | 0,0770 | 0,3511 | 0,0378 | 0,6245 | 1,1396 |
 | v5 / `water-0709851d1a1d436a` | 222 | 0,0309 | 0,0578 | 0,2483 | 0,0289 | 0,3427 | 0,7152 |
 
-Суммарно по профилю v4: prepare 9,866 с, кодирование + pack 3,989 с, запись NPZ 4,556 с. По v5: 14,634 / 5,446 / 7,453 с. Именно сборка признаков и сжатие NPZ занимают основную часть обычного prepare. Создание NumPy-view заняло всего 0,000587 / 0,000770 с.
+Total profile v4: prepare 9,866 s encoding + pack 3,989 s, writing NPZ 4,556 s  v5: 14,634 / 5,446 / 7,453 s It is the assembly of features and compression of NPZ that occupy the main part of the usual prepare. The creation of NumPy-view took only 0,000587 / 0,000770 s the.
 
-## Почему выбран обычный XZ
+## Why is the usual choice chosen XZ
 
-Перед реализацией проверены восемь обратимых рецептов на тех же выборках. Здесь блок — 128 решений, указаны коэффициенты относительно существующего gzip; размеры пробных payload не включали будущую обвязку файла. Каждый transform проверялся обратным восстановлением, каждый codec — распаковкой и хешем всех исходных байтов.
+Eight reversible recipes were tested on the same samples before implementation. Here the block is 128 solutions, the coefficients relative to the existing ones are indicated gzip;  payload trial sizes did not include future file binding. Each transform was reverse-recovered, each codec was unpacked and hashed by all the original bytes.
 
-| Рецепт | v4 | v5 |
+| Recipe | v4 | v5 |
 |---|---:|---:|
 | `raw_zstd9` | 1,626× | 2,561× |
 | `raw_lzma6` | 2,288× | 3,545× |
@@ -143,84 +143,84 @@ NAS-чтение измерено копированием сжатого эпи
 | `residual_spatial_bit_shuffle_zstd9` | 1,596× | 1,743× |
 | `residual_spatial_bit_shuffle_lzma6` | 1,985× | 2,249× |
 
-Более ранняя проба с блоками 32 и zlib6 дала только 1,399× / 1,531×. Для v5 выбран простейший прошедший вариант: исходные байты + LZMA2, без перестановок. Непрерывный стандартный XZ затем дал на всём v5 4,091×; это и есть итоговое число, а не пробные 3,545×.
+Earlier tests with 32 and zlib6 blocks only yielded a number of 1,399× / 1,531×. For v5, the simplest past option is chosen: the original bytes + LZMA2, without permutations. Continuous standard XZ then gave everything v5 4,091×; this is the final number, not the trial number 3,545×.
 
-## Побитный паритет и одна эпоха
+## A broken parity and one era
 
-Эталон — `scripts/nav_bc_data.py` из коммита `0dd559f12`, SHA-256 `72649a7a224d839ecba3d941b5c6aab03fa5b514d9508ec8980be5515a05f2fa`. Для отбора 50 эпизодов по семействам подменялся только resolver списка; encoder эталона не менялся. Порядок оставался исходным. Сравнивались dtype, shape и все байты packed-массивов, затем развёрнутые входы и цели по сегментам. Проверены также class_counts, action_change/вес, auxiliary, splits, eye_layout и preprocessing.
+Standard - `scripts/nav_bc_data.py` from the commit `0dd559f12`, SHA-256 `72649a7a224d839ecba3d941b5c6aab03fa5b514d9508ec8980be5515a05f2fa`. For 50 episodes, only the resolver list was replaced by families; encoder standard has not changed. The order remained the original.  dtype, shape and all bytes of packed arrays were compared, then deployed inputs and targets by segments were compared.  class_counts, action_change/weight, auxiliary, splits, eye_layout and QQ are also tested preprocessing.
 
-| Корпус / вход | Эпизодов | Решений | Packed-массивов | Развёрнутых массивов | Решений с familiar ≠ 0 | Loss старого и нового |
+| Body/entrance | Episodes | Decisions | Packed-array | Deployed arrays | Decisions with familiar ≠ 0 | Loss old and new |
 |---|---:|---:|---:|---:|---:|---:|
 | v4 / hd | 50 | 38 959 | 1 000 | 17 318 | 0 | 0.6802655669340054 |
 | v5 / hd-familiar | 50 | 37 851 | 1 100 | 16 842 | 22 706 | 0.6926246889224723 |
 
-Для каждого корпуса выполнена одна полная эпоха старого NPZ-входа и одна прямого XZ-входа: seed 17, batch 4, segment 32, lr 0,0003, CPU, 1 поток, без начальных весов, детерминированные алгоритмы Torch. Совпали все составляющие loss и все тензоры модели и оптимизатора. Файлы checkpoint целиком не сравнивались: контейнеры и времена могут различаться.
+For each case, one complete era of the old NPZ input and one direct XZ input is performed: seed 17, batch 4, segment 32, lr 0,0003, CPU, 1 stream without initial weights, deterministic algorithms Torch. All components of loss and all tensors of the model and optimizer matched.  checkpoint files are not completely compared: containers and times may differ.
 
-### Пробная замена отдельного prepare (отклонена для штатного пути)
+### Test replacement of a separate prepare (rejected for the standard path)
 
-| Корпус, 50 эпизодов | Старый prepare, с | Новый индекс в памяти, с | Отношение времени |
+| Corpus, 50 episodes | Old prepare, with | New index in memory, with | The relationship of time |
 |---|---:|---:|---:|
 | v4 | 113,878 | 1,378 | 82,65× |
 | v5 | 120,885 | 1,223 | 98,86× |
 
-Это ускорение **подготовки индекса**, а не всего обучения. Прямой вход не пишет NPZ: распаковка XZ и прежнее кодирование карт выполняются при загрузке эпизода в каждой эпохе.
+It is **indexing** acceleration, not all learning. Direct input does not write NPZ: XZ decompression and previous card encoding are performed when the episode is loaded in each era.
 
-### Время одной эпохи: ограничение больше 20%
+### Time of one era: the limitation is greater 20%
 
-Одинаковые 50 эпизодов и рецепт в каждой строке. «Эпоха NPZ» уже имеет готовый кэш; prepare показан отдельно, без сокрытия его стоимости. NPZ лежал на локальном NVMe Ryzen в папке проверки, XZ читался с NAS. Измерялся полный путь загрузки для обучения, включая его носитель и построение признаков.
+Same 50 episodes and recipe in every line. "The NPZ era" already has a ready-made cache; prepare shown separately, without concealing its value. NPZ was on the local NVMe Ryzen in the check folder, XZ was read with NAS. The full load path for training was measured, including its carrier and the construction of features.
 
-| Корпус | Эпизоды / решения | Эпоха NPZ, с | Эпоха XZ, с | Замедление эпохи | Prepare + первая NPZ-эпоха, с | Индекс + первая XZ-эпоха, с |
+| Corps | Episodes/solutions | The NPZ era, with | The XZ era, with | Slowing down an era | Prepare + the first NPZ era, with | Index + First XZ Age, with |
 |---|---:|---:|---:|---:|---:|---:|
 | v4 | 50 / 38 959 | 109,683 | 153,403 | +39,86% | 223,561 | 154,781 |
 | v5 | 50 / 37 851 | 94,612 | 145,348 | +53,62% | 215,498 | 146,571 |
 
-**XZ медленнее больше чем на 20% в обоих контролях.** Он убирает отдельный prepare и уменьшает корпус, но текущий последовательный загрузчик заново строит карты на CPU. В первом запуске экономия prepare перекрывает эту разницу; при многих эпохах цена загрузки повторяется. GPU и многопроцессный загрузчик этим прогоном не измерялись.
+**XZ slower than 20% in both controls.** It removes the separate prepare and reduces the case, but the current serial downloader re-builds the maps on the maps CPU. In the first run, prepare savings cover this difference; in many times, the loading price is repeated. GPU and the multiprocess loader was not measured by this run.
 
-Первый вариант `BatchLoader` в `nav_bc_train.py` выполнял распаковку XZ **и** прежний encoder в четырёх spawn-процессах, удерживая текущий и один следующий packed uint8/fp16 batch. Выдача строго следует `training_batches`, родительский RNG не используется загрузчиком, CUDA работает только в родителе. Пул переиспользуется между эпохами, постоянный кэш корпуса не создаётся. Ниже измерены расширение до 8 процессов и последующая предзагрузка через границу эпох. NPZ-путь остаётся последовательным.
+The first `BatchLoader` variant in `nav_bc_train.py` performed unpacking of XZ **and**  encoder in four spawn processes, holding the current and one next packed uint8/fp16 batch. Issues strictly follow `training_batches`, parent RNG is not used by the bootloader, CUDA only works in the parent. Pool reused between eras, no permanent caches of the case. Below are measured the expansion to 8 processes and subsequent preload across the boundary of the eras. NPZ-path remains consistent.
 
-Режим `bash scripts/nav-lean-data-remote.sh loader` через `nav_job.py` готовит те же 50 эпизодов v5 и v4 один раз и разделяет две проверки. На CPU — побитный паритет packed/развёрнутых массивов и по одной детерминированной эпохе NPZ/XZ, batch 4, segment 32, threads 1. На Ryzen GPU — по две эпохи каждого пути в штатном режиме без deterministic, batch 8, segment 64, threads 6: время и RAM, близость loss с rtol=0,001 / atol=0,000001. Seed 17, lr 0,0003 и одинаковая инициализация без checkpoint — в обоих контролях. NPZ — локальный NVMe, XZ — NAS. Пик RSS/PSS загрузчиков и всего дерева процессов измеряется каждые 0,5 с; RSS суммирует общие страницы, PSS распределяет их между процессами.
+ `bash scripts/nav-lean-data-remote.sh loader` mode via `nav_job.py` prepares the same 50 episodes of v5 and v4 once and shares two checks.  CPU - beat parity packed / deployed arrays and one deterministic era NPZ/XZ, batch 4, segment 32, threads 1.  Ryzen GPU has two eras of each path in normal mode without deterministic, batch 8, segment 64, threads 6: time and RAM, the proximity of loss with rtol=0,001 / atol=0,000001. Seed 17, lr 0,0003 and the same initialization without checkpoint in both controls. NPZ — local NVMe, XZ — NAS. Peak RSS/PSS loaders and entire process tree is measured every 0,5 s; RSS summarizes the common pages, and PSS distributes them between the processes.
 
-### Первая попытка: 4 процесса, один следующий batch
+### First attempt: 4 process, one next batch
 
-`4e32f5860957` завершилась с exit 0: 11 pytest passed за 6,93 с, команда 1042,596 с; журнал gq: 1044 с и пик заявки 9,8 ГБ. CPU-loss снова **побитно одинаков**: v5 `0.6926246889224723`, v4 `0.6802655669340054`; все компоненты loss, модель и оптимизатор совпали. Проверены 1100 / 1000 packed-массивов и 8624 / 8890 развёрнутых массивов (сегмент 64 + следующий кадр); familiar ненулевой на 22706 решениях v5.
+`4e32f5860957` the exit 0: 11 pytest passed over 6,93 c, command 1042,596 s;  gq: 1044 with and 9,8 GB. CPU-loss again **bitwise**: v5 `0.6926246889224723`, v4 `0.6802655669340054`; all components of loss, model and optimizer matched.  1100 / 1000 packed arrays and 8624 / 8890 deployed arrays (64 segment + next frame); familiar non-zero on 22706 solutions v5.
 
-| Корпус | GPU NPZ, эпохи 1 / 2, с | GPU XZ, эпохи 1 / 2, с | Среднее NPZ → XZ, с | Замедление | Prepare / index, с | Проекция 20 эпох NPZ → XZ, с |
+| Corps | GPU NPZ,  1 / 2 era, with | GPU XZ,  1 / 2 era, with |  NPZ → XZ, with | Slowdown | Prepare / index, with |  20 Era Projection NPZ → XZ |
 |---|---:|---:|---:|---:|---:|---:|
 | v5 | 27,530 / 27,222 | 41,468 / 37,191 | 27,376 → 39,330 | +43,664% | 120,042 / 1,165 | 667,564 → 787,759 |
 | v4 | 25,574 / 25,278 | 36,989 / 34,640 | 25,426 → 35,814 | +40,857% | 113,094 / 1,396 | 621,613 → 717,680 |
 
-**Оба критерия скорости не выполнены в обоих корпусах.** Проекция использует измеренное среднее двух GPU-эпох: `prepare + 20 × mean_epoch` и `index + 20 × mean_epoch`.
+**Both speed criteria are not met in both buildings.** The projection uses the measured average of two GPU-Age `prepare + 20 × mean_epoch` and `index + 20 × mean_epoch`.
 
-| Корпус, XZ на GPU | Пик RSS / PSS 4 загрузчиков, байт | Пик RSS / PSS всего дерева, байт |
+| Body, XZ on GPU | Peak RSS / PSS 4 bootloaders, byte | Peak RSS / PSS of the whole tree, byte |
 |---|---:|---:|
 | v5 | 4779061248 / 3972914176 | 9334804480 / 8332214272 |
 | v4 | 4415873024 / 3619891200 | 8896798720 / 7891325952 |
 
-GPU-loss не проверяется побитно. Для v5 абсолютная разница эпох 0,000086730 / 0,000114001: обе в допуске. Для v4 — 0,000012711 / **0,002485512**: вторая эпоха **вышла за rtol=0,001 / atol=0,000001**. Это записано как несовпадение в `loss_comparison`, а не как успешная проверка близости. CPU-паритет при этом точный. Источники: `/mnt/shared/gothic-ai/nav-lean-data/loader-results/loader-v5/summary.json` и `loader-v4/summary.json`, истории — `cpu-epoch-*` / `gpu-epoch-*`.
+GPU-loss untested by bit. For v5, the absolute difference between 0,000086730 / 0,000114001 eras: both are in tolerance.  v4 — 0,000012711 / **0,002485512**: The Second Era **snuffed out rtol=0,001 / atol=0,000001**. This is recorded as a mismatch in `loss_comparison`, not as a successful intimacy test. CPU-parity. Sources: `/mnt/shared/gothic-ai/nav-lean-data/loader-results/loader-v5/summary.json` and `loader-v4/summary.json`, stories — `cpu-epoch-*` / `gpu-epoch-*`.
 
-### Вторая и последняя попытка
+### Second and final attempt
 
-`bash scripts/nav-lean-data-remote.sh loader-final` задаёт **8 процессов и два следующих batch** (не более трёх packed batch вместе с текущим), gq quiet **28 потоков / 2800% CPU, 20 ГиБ RAM, 4 ГиБ VRAM**. Это предел RAM текущего профиля gq; очередь не меняется. По-прежнему выполняются CPU-паритет и две GPU-эпохи каждого пути на тех же 50+50 эпизодах. Выход отдельный: `/mnt/shared/gothic-ai/nav-lean-data/loader-final-results/`; первая попытка сохраняется.
+`bash scripts/nav-lean-data-remote.sh loader-final` target **8 processes and the following two batch** (no more than three packed batch together), gq quiet **28  2800% CPU, 20 GiB RAM, 4 GiB VRAM**. This is the limit of RAM of your current profile gq; queue. Continued implementation CPU- parity and two GPU-Epochs of every path along the same 50+50 episode. Exit separate: `/mnt/shared/gothic-ai/nav-lean-data/loader-final-results/`; first attempt is maintained.
 
-`38b02e45eadb` завершилась exit 0: 11 pytest passed за 6,87 с, команда 1001,459 с; журнал gq: 1003 с и пик заявки 13,4 ГБ. CPU-паритет снова точный на 50+50: loss v5 `0.6926246889224723`, v4 `0.6802655669340054`, все компоненты loss и состояния модели/оптимизатора одинаковы. Packed/развёрнутые массивы и familiar покрыты в том же объёме, что в первой попытке.
+`38b02e45eadb` the exit 0: 11 pytest passed over 6,87 c, command 1001,459 s;  gq: 1003 with and 13,4 GB. CPU-parity again exact on 50+50: loss v5 `0.6926246889224723`, v4 `0.6802655669340054`, all components of loss and the model/optimizer states are the same. Packed/the deployed arrays and familiar are covered in the same volume as in the first attempt.
 
-| Корпус | GPU NPZ, эпохи 1 / 2, с | GPU XZ, эпохи 1 / 2, с | Среднее NPZ → XZ, с | Замедление | Prepare / index, с | Проекция 20 эпох NPZ → XZ, с |
+| Corps | GPU NPZ,  1 / 2 era, with | GPU XZ,  1 / 2 era, with |  NPZ → XZ, with | Slowdown | Prepare / index, with |  20 Era Projection NPZ → XZ |
 |---|---:|---:|---:|---:|---:|---:|
 | v5 | 27,192 / 27,034 | 37,311 / 37,164 | 27,113 → 37,238 | +37,345% | 120,294 / 1,182 | 662,548 → 745,938 |
 | v4 | 25,767 / 25,484 | 36,162 / 31,309 | 25,625 → 33,736 | +31,649% | 113,552 / 1,411 | 626,061 → 676,126 |
 
-| Корпус, XZ на GPU | Пик RSS / PSS 8 загрузчиков, байт | Пик RSS / PSS всего дерева, байт |
+| Body, XZ on GPU | Peak RSS / PSS 8 bootloaders, byte | Peak RSS / PSS of the whole tree, byte |
 |---|---:|---:|
 | v5 | 9497260032 / 7708873728 | 14938910720 / 12917954560 |
 | v4 | 8638799872 / 6858113024 | 13081911296 / 11069443072 |
 
-Оба порога на 50 эпизодах снова не пройдены. GPU-loss v5 в допуске в обеих эпохах; v4 — только в первой: разница второй **0,001944772**, больше rtol=0,001 / atol=0,000001. CPU-loss при этом одинаков побитно. Источники: `loader-final-results/loader-v5/summary.json`, `loader-v4/summary.json` и `gpu-epoch-*/history.json` на NAS. После разбора ожидания batch выполнен замер на 200 v5 с предзагрузкой через эпохи; его итог ниже также сохраняет prepare и NPZ.
+Both thresholds on 50 episodes are again not crossed. GPU-loss v5 attestation; v4 — the difference between the second **0,001944772**, more rtol=0,001 / atol=0,000001. CPU-loss it's the same thing. Sources: `loader-final-results/loader-v5/summary.json`, `loader-v4/summary.json` and `gpu-epoch-*/history.json`  NAS. After analyzing the waiting batch, the 200 v5 was measured with preloading through the eras; the result below also retains prepare and NPZ.
 
-### Ожидание batch и узкое место
+###  batch Expectation and Bottleneck
 
-Для XZ таймер измеряет блокировку главного процесса в упорядоченном сборе `Future.result()`, исключая работу модели, распаковку packed-входов в родителе и CPU-расходы создания пула/подачи задач. Для NPZ — синхронное чтение/декод batch. `load_wait_per_batch_seconds` хранит все 7 batch каждой GPU-эпохи. GPU-utilization отдельно не измерялся.
+For XZ, the timer measures the lock-in of the master process in orderly `Future.result()` collection, excluding model operation, unpacking packed inputs in the parent, and CPU pool/task creation costs. For NPZ – synchronous reading/decode batch. `load_wait_per_batch_seconds` it stores all 7 batch in every GPU era. GPU-utilization not separately measured.
 
-| Корпус / путь / эпоха | Вся эпоха, с | Загрузка/ожидание, с | Первый batch, с | Остальные batch вместе, с | Доля загрузки/ожидания |
+| Corps/Way/Era | The whole era, with | Loading/waiting, with | First batch, with | The rest of batch together, with | Load/expectation ratio |
 |---|---:|---:|---:|---:|---:|
 | v5 NPZ 1 | 27,192 | 8,496 | 2,079 | 6,416 | 31,24% |
 | v5 NPZ 2 | 27,034 | 8,516 | 2,132 | 6,384 | 31,50% |
@@ -231,98 +231,98 @@ GPU-loss не проверяется побитно. Для v5 абсолютн�
 | v4 XZ 1 | 36,162 | 11,363 | 11,363 | 0,000071 | 31,42% |
 | v4 XZ 2 | 31,309 | 5,328 | 5,328 | 0,000075 | 17,02% |
 
-**Подготовка и передача первого batch остаётся на критическом пути каждой эпохи**, даже с живым пулом: v5 ждёт 11–12 с в обеих эпохах, а v4 — 11,36 / 5,33 с. После первого batch очередь в основном успевает: ожидание v4 почти нулевое, v5 — 1,16–1,53 с за оставшиеся шесть batch. Пул уже жил всё обучение, но очередь до исправления опустошалась между эпохами. Эти числа относятся к 50 эпизодам; они не доказывают такой же процент замедления на полном корпусе.
+**Preparation and transmission of the first batch remains on the critical path of every era**,  v5 expects 11–12 in both eras, and v4 — 11,36 / 5,33 with both eras. After the first batch, the queue is mostly in time: the expectation of v4 is almost zero, v5 — 1,16–1,53 with the remaining six batch. Poole already lived all the learning, but the line to correction was emptied between eras. These numbers are related to 50 episodes; they don't prove the same rate of deceleration on the full body.
 
-Всё замедление ожиданием не объясняется. Среднее время эпохи за вычетом измеренной загрузки/ожидания: v5 NPZ/XZ **18,607 / 24,231 с**, v4 **16,911 / 25,391 с**. Здесь остаются работа родителя (unpack, сборка и перенос тензоров), обслуживание передачи результатов, подача задач и конкуренция за CPU/память; их отдельные доли, в том числе постоянные расходы старта, этим замером не разделены. По данным нельзя приписать остаток NAS, конкретному codec или GPU-ядру и нельзя линейно перенести процент с 50 эпизодов на 700. Для выбора пути выполнено измерение 200 эпизодов ниже.
+All the slowdown in waiting is not explained. Average Epoch Time Less Measured Load/Expectation: v5 NPZ/XZ **18,607 / 24,231 with**, v4 **16,911 / 25,391 with**. Here remain the work of the parent (unpack, assembly and transfer of tensors), service transmission of results, task delivery and competition for CPU / memory; their individual shares, including fixed start costs, are not divided by this measurement. Data does not indicate the remainder NASspecific codec or GPU-core and cannot be linearly transferred the percentage of 50 episode 700. To select the path, the 200 episode measurement is performed below.
 
-### Последний круг: 200 эпизодов и предзагрузка следующей эпохи
+### The Last Circle: 200 Episodes and Preloading the Next Era
 
-`BatchLoader` сохраняет тот же executor всё обучение. Теперь ограниченная очередь также переходит через границу эпох: последние batch текущей эпохи запускают декодирование первых batch следующей **до** передачи текущего batch циклу обучения. Очередь содержит только текущий и до трёх следующих packed batch; это общий предел и на границе эпох. Сохранённый префикс проверяется на совпадение с очередным `training_batches(seed + epoch)`. Глобальные RNG не используются. Дискового кэша записей нет, старые эпизоды освобождаются по мере потребления.
+`BatchLoader` the same executor is used for all learning. Now a limited queue also crosses the boundary of eras: the latest batch the current era is starting to decode the first batch next **up to** transmission batch learning cycle. The queue contains only the current and up to three following packed batch; this is the general limit on the boundary of the epochs. The saved prefix is checked for matching with the next `training_batches(seed + epoch)`. Global RNG is not used. There is no disk cache of records, old episodes are released as consumption.
 
-`bash scripts/nav-lean-data-remote.sh loader-200` подал одну quiet-заявку: **200 годных v5 / 140502 решения**, 8 процессов, 3 следующих batch, GPU batch 8 / segment 64 / threads 6 / seed 17 / lr 0,0003, по две эпохи NPZ и XZ. Старый prepare из gzip измерен отдельно; NPZ — локальный NVMe, XZ — NAS. Проверены **4400 packed-массивов и 32186 развёрнутых**, familiar ненулевой на **73073** решениях. На вложенной исходной выборке 50 / 37851 CPU-loss обеих эпох совпал побитно: **0.6926246889224723 / 0.6693076698041549**; совпали все компоненты loss и конечные состояния модели/оптимизатора. Статистики меток этой выборки сверены с NPZ, второй кэш не создавался.
+`bash scripts/nav-lean-data-remote.sh loader-200` submitted one quiet application: **200  v5 / 140502 solutions**, 8 processes, 3 following batch, GPU batch 8 / segment 64 / threads 6 / seed 17 / lr 0,0003, two NPZ eras and XZ. Old prepare from gzip measured separately; NPZ — local NVMe, XZ — NAS.  **4400 packed-arrays and 32186 deployed**, familiar non-zero on **73073** solutions tested. On the nested initial sample, 50 / 37851 CPU-loss of both eras coincided beatically: **0.6926246889224723 / 0.6693076698041549**; all components of loss and the final states of the model/optimizer. The tag statistics of this sample are checked with NPZ, the second cache was not created.
 
-Ресурсы: **28 потоков / 2800%, RAM 20 ГиБ, VRAM 4 ГиБ**. gq max — **1 ч**, независимый nav_job — **59 мин**, Python faulthandler — **50 мин**. Чтобы не затронуть проверку `36832704219c`, запуск изолирован в `~/gothic-ai/nav-lean-data/scale200/`: отдельные source, input, .venv, uv-cache и scratch. `e2831dad4c42` завершилась exit 0: **11 pytest passed за 6,97 с**, команда **1698,461 с**; журнал gq: **1700 с и пик заявки 14,5 ГБ**. Результаты — `/mnt/shared/gothic-ai/nav-lean-data/scale200/loader-200-results/`; прочитаны вместе с результатами prepare, очередь не опрашивалась.
+Resources: **28 streams / 2800%, RAM 20 GiB, VRAM 4 GiB**. gq max — **1 h**, free-standing nav_job — **59 min**, Python faulthandler — **50 min**. To avoid affecting the `36832704219c` check, the launch is isolated in `~/gothic-ai/nav-lean-data/scale200/`:  source, input, .venv, uv-cache, and scratch. `e2831dad4c42`  exit 0: **11 pytest passed  6,97 with**, the team **1698,461 with**; journal gq: **1700 c and peak 14,5 GB**. Results — `/mnt/shared/gothic-ai/nav-lean-data/scale200/loader-200-results/`; read together with prepare results, queue not surveyed.
 
-| Путь | GPU эпоха 1, с | GPU эпоха 2, с | Среднее, с | Prepare / index, с | Проекция 20 эпох, с |
+| Path | GPU  1 era, with | GPU  2 era, with | Medium, with | Prepare / index, with | Projection of 20 epochs, with |
 |---|---:|---:|---:|---:|---:|
-| NPZ, локальный NVMe | 103,081 | 103,402 | 103,242 | 447,624 | 2512,458 |
+| NPZ, local NVMe | 103,081 | 103,402 | 103,242 | 447,624 | 2512,458 |
 | XZ, NAS | 134,597 | 120,803 | 127,700 | 4,411 | 2558,409 |
 
-Средняя эпоха XZ **+23,690%**, тёплая вторая — **+16,828%**. Средний порог +20% не выполнен, поэтому штатный путь остаётся prepare → NPZ. **На 20 эпохах пути почти равны**: проекция из измеренных средних отличается лишь на **45,951 с (+1,829%)**. Это проекция, не фактический запуск 20 эпох; среднее двух эпох включает первоначальный старт. На полный корпус 700 train-эпизодов эти времена не экстраполируются.
+ XZ **+23,690%** Middle Era, Warm Second — **+16,828%**. The average +20% threshold is not met, so the standard path remains prepare → NPZ. **In 20 eras, the paths are almost equal**: the average projection is different from the measured average **45,951 s (+1,829%)**. This is a projection, not an actual launch of 20 eras; the middle of the two eras includes the initial start. On the full 700 train episodes, these times are not extrapolated.
 
-| Путь / эпоха | Загрузка/ожидание, с | Первый batch, с | Остальные 24 batch, с | Доля времени эпохи |
+| Path/Epoch | Loading/waiting, with | First batch, with | The rest of 24 batch, with | Share of time of an era |
 |---|---:|---:|---:|---:|
 | NPZ 1 | 32,107336 | 2,302919 | 29,804417 | 31,148% |
 | NPZ 2 | 31,867464 | 0,713519 | 31,153945 | 30,819% |
 | XZ 1 | 13,856671 | 13,856164 | 0,000507 | 10,295% |
 | XZ 2 | 0,000971 | 0,000010 | 0,000961 | 0,000804% |
 
-**Предзагрузка через границу эпох устранила повторное ожидание первого batch**: во второй XZ-эпохе первый batch занял около 10 мкс, все 25 batch — менее 1 мс. Конвейер NAS → распаковка → encoder успевает снабжать основной процесс; в тёплой эпохе голодания очереди не видно. Поэтому назвать NAS-чтение или ожидание распаковки причиной оставшихся +16,8% оснований нет. За вычетом таймера загрузки/очереди NPZ-эпохи занимают **70,974 / 71,535 с**, XZ — **120,741 / 120,802 с**: остаток локализован вне `Future.result()`, в активном обучающем пути и его взаимодействии с фоновыми процессами. Получение/копирование packed-данных, unpack, сборка/перенос тензоров, сам GPU-шаг и конкуренция за CPU/память отдельно не профилировались; выбрать из них одну доказанную причину нельзя. Холодные 13,856 с первого batch также не разделены на NAS, codec и encoder. Проверка prepare ниже не показывает регрессии чтения/подготовки из XZ, но допускает тёплый CIFS-кэш. Историческое зависание NAS этим не объясняется.
+**Preloading across the boundary of epochs eliminated the re-waiting for the first batch**: in the second XZ era, the first batch took about 10 μs all 25 batch is less than 1 ms.  NAS pipeline → unpacking → encoder manages to supply the main process; in the warm era of starvation, the queue is not visible. Therefore, there is no reason to call NAS reading or waiting for unpacking the reason for the remaining +16,8%. After deducting the loading timer/queue of the NPZ era, **70,974 / 71,535 with**, XZ — **120,741 / 120,802 with** are occupied: the remainder is localized outside `Future.result()`, in the active learning path and its interaction with background processes. Receiving/copying packed data, unpack, assembling/transferring tensors, the GPU step itself and competition for CPU/memory were not separately profiled; it is impossible to choose one proven cause from them. Cold 13,856 first batch also not divided into NAS, codec and encoder. The prepare check below does not show read/prep regression from XZ, but allows for warm CIFS cache. The historical hanging of NAS is not explained by this.
 
-| Путь | Пик RSS / PSS загрузчиков, байт | Пик RSS / PSS всего дерева, байт |
+| Path | Peak RSS / PSS bootloaders, byte | Peak RSS / PSS of the whole tree, byte |
 |---|---:|---:|
 | NPZ | 0 / 0 | 4176560128 / 4163302400 |
-| XZ, 8 процессов | 9214046208 / 7399573504 | 14741274624 / 12780822528 |
+| XZ, 8 processes | 9214046208 / 7399573504 | 14741274624 / 12780822528 |
 
-GPU-loss сравнивался приблизительно: абсолютная разница **0,001769438 / 0,000433412**. Первая эпоха вышла за rtol=0,001 / atol=0,000001, вторая — в допуске; GPU-побитный паритет не заявляется. Точный CPU-паритет двух эпох подтверждён отдельно.
+GPU-loss the difference is approximately: the absolute difference **0,001769438 / 0,000433412**. The first era has passed rtol=0,001 / atol=0,000001, second-in-admission; GPU-parity-beat. The exact CPU parity of the two eras was confirmed separately.
 
-### Проверка возвращённого prepare
+### Checking the return prepare
 
-`36832704219c` (`bash scripts/nav-lean-data-remote.sh prepare`) завершилась **exit 0**, команда **552,794 с**, журнал gq: 553 с. **42 pytest passed за 6,67 с**. На тех же 50 эпизодах каждого корпуса сравнены замороженный prepare из gzip и текущий prepare из XZ: все байты `index.json`, SHA-256 каждого NPZ и dtype/shape/байты всех packed-массивов, включая familiar, **совпали**. Кэши свежие на локальном NVMe, источники — NAS; чтение могло использовать тёплый CIFS-кэш.
+`36832704219c` (`bash scripts/nav-lean-data-remote.sh prepare`)  **exit 0**, **552,794 with** team, gq: 553 s journal. **42 pytest passed  6,67 with**. On the same 50 episodes of each case, the frozen prepare from gzip and the current prepare from XZ: all `index.json`, SHA-256 bytes of each NPZ and dtype/shape/bytes of all packed arrays, including familiar, **match**. Caches fresh on local NVMe, sources — NAS; reading could use a warm CIFS cache.
 
-| Корпус / вход | Эпизодов / решений | Gzip prepare, с | XZ prepare, с | Изменение | NPZ файлов побитно | Packed-массивов побитно |
+| Body/entrance | Episodes/solutions | Gzip prepare, with | XZ prepare, with | Change of change | NPZ bitwise | Packed-bitwise |
 |---|---:|---:|---:|---:|---:|---:|
 | v5 / hd-familiar | 50 / 37851 | 120,529 | 117,383 | −2,610% | 50 / 50 | 1100 |
 | v4 / hd | 50 / 38959 | 112,792 | 114,506 | +1,520% | 50 / 50 | 1000 |
 
-Оба индекса совпали и как структуры, и как полные файлы; весь кэш — **побитно одинаков**. В v5 покрыты 22706 решений с ненулевым familiar. Ограничение `XZ ≤ 1,2 × gzip` выполнено в обоих корпусах. Источники: `prepare-results/prepare-v5/summary.json`, `prepare-v4/summary.json`; там сохранены хеши и размеры каждого NPZ. Это подтверждённый штатный путь после отката.
+Both indexes matched as structures and as complete files; cache-out — **bitwise**.  v5 is covered with 22706 solutions with non-zero familiar.  `XZ ≤ 1,2 × gzip` restriction is implemented in both enclosures. Sources: `prepare-results/prepare-v5/summary.json`, `prepare-v4/summary.json`; there are preserved hashes and sizes of each NPZ. It's a confirmed state path after the rollback.
 
-Заявка `1246accf6e03` остановилась через 198 с до завершения первой GPU-эпохи: `adaptive_avg_pool2d_backward_cuda` не поддерживает deterministic backward. Поэтому точная проверка перенесена на CPU, GPU-замер выполняется без deterministic. Это отказ подготовки стенда, измеренных GPU-эпох в нём нет.
+ `1246accf6e03` application halted via 198 from before completion of first GPU era: `adaptive_avg_pool2d_backward_cuda` does not support deterministic backward. Therefore, the exact check is transferred to CPU, GPU measurement is performed without deterministic. This is a failure of the test bench preparation, measured by GPU-eras in it is not.
 
-## Зависание d6b89556f694
+## Hanging up d6b89556f694
 
-Исходный лог найден в `/mnt/shared/gothic-ai/nav-dagger4/logs/round1-02-prepare.log`. Последняя завершённая строка: `cache 59/100 object-12cf85eace0e199a: 354 steps`. Следующим по замороженному порядку должен быть `object-1369a034b01b7a62`: индекс 259, номер 60 части, 1272 решения, 25 471 931 байт gzip. Отсутствие строки начала эпизода в старом логе не позволяет доказать, что завис именно он.
+Original log found in `/mnt/shared/gothic-ai/nav-dagger4/logs/round1-02-prepare.log`. Last line completed: `cache 59/100 object-12cf85eace0e199a: 354 steps`. The next in the frozen order should be `object-1369a034b01b7a62`: index 259, part 60 number 1272 solution, 25 471 931 byte gzip. The absence of the beginning line of the episode in the old log does not allow you to prove that he was hanging.
 
-Повтор всей части `[200:300]` прошёл **100/100 за 179,632 с**. Кандидат №60 прошёл за **4,089 с**: header 0,022; SHA-256 0,089; read/inflate 0,303; encoder 1,317; pack 0,160; NPZ 2,151 с. Зависание не повторилось.
+The entire `[200:300]` replay was completed **100/100  179,632 with**. Candidate No60 passed **4,089 with**: header 0,022; SHA-256 0,089; read/inflate 0,303; encoder 1,317; pack 0,160; NPZ 2,151 s Hanging up never happened again.
 
-**Историческая причина и точный зависший эпизод не установлены.** Стек старого процесса отсутствует. Оснований назвать NAS причиной нет: в повторе чтение завершилось быстро; это не исключает временного затыка NAS в исходном запуске.
+**Historical cause and exact hanging episode not established.** The old process stack is missing. There is no reason to call NAS the reason: the re-reading ended quickly; this does not preclude the temporary shutdown of NAS in the initial launch.
 
-По прочитанному коду `scripts/gq.py` для обычных заявок systemd получает `RuntimeMaxSec = max × 1,25`: при `--max 2h` это 9000 с (2,5 ч), затем `TimeoutStopSec=60` и `KillMode=control-group`. Независимый точный deadline в `execute()` в этой версии включён только для `interactive`. Это наблюдение по исходникам, не доказательство параметров исторического юнита и не объяснение 22 часов. Очередь и её установленный код в этой задаче не менялись.
+For the `scripts/gq.py` code, systemd receives `RuntimeMaxSec = max × 1,25`:  `--max 2h` is 9000 s (2,5 h), then `TimeoutStopSec=60` and `KillMode=control-group`. Independent deadline in `execute()` is only enabled for this version `interactive`. This is an observation from the source, not a proof of the parameters of the historical unit, nor an explanation of the 22 clock. The queue and its installed code did not change in this task.
 
-## Защита навигационных заявок
+## Protection of navigation applications
 
-[`nav_job.py`](../../../scripts/nav_job.py) оборачивает всю команду: сборку, установку окружения, чтение, обучение, архивирование внутри фазы. Внутренний deadline — `max - min(60, max × 0,1)`: 119 минут при gq 120. Пульс — каждые 30 с. По timeout в лог идут собственные PID, команды и kernel wait-channel, Python получает SIGABRT с включённым `-X faulthandler`, затем TERM, через 5 с — KILL своей группы; итог — exit 124. Состояние uninterruptible I/O отражается диагностикой, ожидание завершения после KILL ограничено.
+[`nav_job.py`](../../../scripts/nav_job.py) wraps the entire team: assembly, setting up environment, reading, learning, archiving within the phase.  deadline — `max - min(60, max × 0,1)`: 119 minutes at gq 120. Pulse - every 30 s  timeout logs its own PID, commands and kernel wait-channel, Python gets SIGABRT with `-X faulthandler`,  TERM, via 5 s, is the KILL of its group; final — exit 124.  uninterruptible I/O status is reflected by diagnosis, expectation of completion after KILL is limited.
 
-Покрыты 26 прежних shell-точек подачи, launcher lean-data и продолжения v4/v5/PPO. Проверены прямой Python, Python-потомок shell, сохранение ненулевого exit и формирование команд продолжения. В реальном probe — 25 пульсов, максимальный промежуток 30,007 с; в конвертации/паритете — 165, 30,009 с. В финальном prepare — **18 пульсов / максимум 30,005 с**, в loader-200 — **56 / 30,026 с**. Пульс относится к исполняемой заявке, а не ожиданию допуска.
+ 26 covered by previous shell feed points, launcher lean-data and sequels v4/v5/PPO. Direct Python, Python-descendant shell, non-zero exit preservation and continuation command formation tested. In real probe — 25 pulses, maximum interval of 30,007 s; in conversion/parity – 165, 30,009 s In the final prepare — **18 pulses / maximum 30,005 with**, in loader-200 — **56 / 30,026 with**. Pulse refers to an executable application, not waiting for admission.
 
-## Запуски, исходные результаты и очистка
+## Startups, initial results and cleaning
 
-| Заявка | Работа | Результат |
+| Application | Work | Result |
 |---|---|---|
-| `d13186049d3c` | профиль полей/prepare, повтор v4 [200:300] | exit 0; 272 с по журналу gq; replay 100/100 |
-| `e710637adc82` | 4 целевых pytest-файла, 8 lossless-рецептов | 84 passed / 4,48 с; exit 0; команда 757,627 с |
-| `e7f63331118e` | 3 целевых pytest-файла, весь v5, 2 × 50 эпизодов и 4 BC-эпохи | 75 passed / 2,71 с; exit 0; команда 4968,311 с |
-| `dffdc1929df4` | первый запуск тестов загрузчика | 2 failed / 9 passed, 2,36 с; exit 1 до замеров: нулевой time_ms фикстуры; исправлено |
-| `1246accf6e03` | проверка GPU с deterministic | exit 1, команда 197,163 с: неподдерживаемый adaptive_avg_pool2d backward; CPU/GPU-проверки разделены |
-| `4e32f5860957` | 4 загрузчика, 50+50, CPU-паритет / GPU-время | 11 passed / 6,93 с; exit 0; команда 1042,596 с; скорость не прошла |
-| `38b02e45eadb` | 8 загрузчиков, 50+50 и ожидание batch | 11 passed / 6,87 с; exit 0; команда 1001,459 с; скорость не прошла |
-| `36832704219c` | XZ prepare против gzip, байты кэша 50+50 | 42 passed / 6,67 с; exit 0; команда 552,794 с; оба кэша побитно равны, время в пределах +20% |
-| `e2831dad4c42` | 200 v5, предзагрузка через эпохи, CPU-паритет 2 эпох на 50 | 11 passed / 6,97 с; exit 0; команда 1698,461 с; средняя GPU-эпоха +23,690%, сохранён откат |
+| `d13186049d3c` | field profile /prepare, repeat v4 [200:300] | exit 0; 272 journal gq; replay 100/100 |
+| `e710637adc82` | 4  pytest target files, 8 lossless recipes | 84 passed / 4,48 s; exit 0; team 757,627 s |
+| `e7f63331118e` | 3 target pytest file, the entire v5, 2 × 50 episodes and 4 BC era | 75 passed / 2,71 s; exit 0; team 4968,311 s |
+| `dffdc1929df4` | first-run loader tests | 2 failed / 9 passed, 2,36 s; exit 1 before measurement: zero time_ms fixture; corrected |
+| `1246accf6e03` | check-up GPU with deterministic | exit 1,  197,163 command with: Unsupported adaptive_avg_pool2d backward; CPU/GPU-checks are divided |
+| `4e32f5860957` | 4 loader 50+50, CPU-parity/ GPU-time | 11 passed / 6,93 s; exit 0; team 1042,596 s; speed |
+| `38b02e45eadb` | 8 loaders 50+50 wait batch | 11 passed / 6,87 s; exit 0; team 1001,459 s; speed |
+| `36832704219c` | XZ prepare vs. gzip, bytes of cache 50+50 | 42 passed / 6,67 s; exit 0; team 552,794 s; both caches are bitwise equal, time is within +20% |
+| `e2831dad4c42` | 200 v5, preload through the eras, CPU parity of 2 eras on 50 | 11 passed / 6,97 s; exit 0; team 1698,461 s;  GPU-age +23,690%, saved rollback |
 
-Для `e7f63331118e` журнал gq: длительность 4970 с, ожидание 564 с и пик памяти 4,66 ГБ; для `e2831dad4c42` — 1700 с и 14,5 ГБ. Очередь не опрашивалась: прочитаны результаты и логи завершённых заявок после их завершения. Тяжёлые проверки шли через gq на Ryzen. Полная регрессия и игровые e2e не запускались: движок и поведение игры не изменялись.
+For `e7f63331118e` journal gq: duration 4970 c. waiting 564 c and peak 4,66 GB;  `e2831dad4c42` — 1700 with and 14,5 GB. The queue was not polled: the results and logs of completed applications were read after their completion. The hard tests were carried out through gq  Ryzen. Full regression and e2e gameplay did not start: the engine and the behavior of the game did not change.
 
-Численные результаты сохранены под `/mnt/shared/gothic-ai/nav-lean-data/`:
+The numerical results are maintained under `/mnt/shared/gothic-ai/nav-lean-data/`:
 
-- `results/profile-v4/summary.json`, `results/profile-v5/summary.json`: поля и поэпизодные фазы.
-- `results/replay-v4-200-300/summary.json`: повтор 100 эпизодов.
-- `probe-results/probe-v4/summary.json`, `probe-results/probe-v5/summary.json`: восемь рецептов.
-- `convert-results/conversion-v5.json`: весь корпус, хеши и размеры каждого эпизода.
-- `convert-results/parity-v4/summary.json`, `convert-results/parity-v5/summary.json`: паритет; в `epoch-old/history.json` и `epoch-direct/history.json` лежат времена эпох.
-- `convert-results/job.log`: тесты, пульс и завершение. Результаты перенёс и проверил архиватор gq.
-- `loader-results/loader-v4/summary.json`, `loader-v5/summary.json`: первая GPU-попытка.
-- `loader-final-results/loader-v4/summary.json`, `loader-v5/summary.json`: вторая GPU-попытка и поэпоховое ожидание batch.
-- `prepare-results/prepare-v4/summary.json`, `prepare-v5/summary.json`: побитное сравнение кэша и время prepare из gzip/XZ.
-- `scale200/loader-200-results/loader-v5/summary.json`: 200 v5; `gpu-epoch-*/history.json` — обе GPU-эпохи, `cpu-epoch-*/history.json` — точный CPU-паритет двух эпох.
-- `prepare-results/cleanup.json`, `scale200/loader-200-results/cleanup.json`: выполненная уборка.
+- `results/profile-v4/summary.json`, `results/profile-v5/summary.json`: field and phase.
+- `results/replay-v4-200-300/summary.json`: repeat 100 episode.
+- `probe-results/probe-v4/summary.json`, `probe-results/probe-v5/summary.json`: eight recipes.
+- `convert-results/conversion-v5.json`: the entire body, hashes and sizes of each episode.
+- `convert-results/parity-v4/summary.json`, `convert-results/parity-v5/summary.json`: parity;  `epoch-old/history.json` and `epoch-direct/history.json` are the eras of the eras.
+- `convert-results/job.log`: tests, pulse and completion. The results were transferred and checked by the archiver gq.
+- `loader-results/loader-v4/summary.json`, `loader-v5/summary.json`: first GPU attempt.
+- `loader-final-results/loader-v4/summary.json`, `loader-v5/summary.json`: second GPU Trial and Epochic Waiting batch.
+- `prepare-results/prepare-v4/summary.json`, `prepare-v5/summary.json`: a broken cache comparison and prepare time from gzip/XZ.
+- `scale200/loader-200-results/loader-v5/summary.json`: 200 v5; `gpu-epoch-*/history.json` —  GPU eras, `cpu-epoch-*/history.json` is the exact CPU parity of two eras.
+- `prepare-results/cleanup.json`, `scale200/loader-200-results/cleanup.json`: clean-up.
 
-Уборка подтверждена `cleanup.json` и отдельной проверкой файловой системы: **все 6 каталогов отсутствуют**. В основной задаче удалены `scratch`, `uv-cache`, `.venv`: **145 / 28577 / 16933** записей файлов (45655 суммарно); в `scale200` — **10 / 16848 / 16828** (33686). Это логические записи файлов, не оценка освобождённого физического места: возможны hardlink. Ранее после исходной конвертации также удалялись 31173 записи пересоздаваемых файлов. Локальные временные окружения и данные коротких pytest-проверок на Mac удалены. Собственные сборки движка не создавались. Новый корпус, результаты на NAS и все исходные данные сохранены; чужие папки и процессы не затрагивались.
+Cleanup confirmed by `cleanup.json` and separate file system check: **all 6 directories are missing**. In the main task, `scratch`, `uv-cache`, `.venv`: **145 / 28577 / 16933** file records are deleted (45655 total); in `scale200` — **10 / 16848 / 16828** (33686). These are logical file records, not estimating the physical space released: possible hardlink. Previously, after the initial conversion, 31173 records of recreated files were also deleted. Local temporal environments and short data pytest-check on Mac removed. The engine’s own assembly was not created. New case, NAS results and all original data saved; other people’s files and processes are not affected.

@@ -1,29 +1,29 @@
-# Тонкие клинки: самая глубокая точка контакта Item
+# Thin blades: the deepest point of contact Item
 
-2026-10-31. **PASS: 4/4 нативных контракта и 8/8 игровых диагностик, все exit 0.** Сравнение глубин сохраняет глубокую пару EPA у тонких клинков и исходные углы контакта грань-в-грань. Полный `gothic-physics-contract` проходит вместе с monster push; проходят `gothic-ragdoll-contract`, `gothic-ragdoll-save-contract` и `gothic-placed-items-contract`. Все игровые запуски выполнены последовательно на Ryzen через gq: ON удерживает обе шпаги в сцене и control с максимумом <5 см и без возвратов; OFF воспроизводит по одному возврату в каждом из четырёх запусков. На Mac запускались только нативные контракты.
+2026-10-31. **PASS: 4/4 native contract and 8/8 gaming diagnostics, all exit 0.** The depth comparison preserves the deep EPA pair at thin blades and the initial face-to-face contact angles. The full `gothic-physics-contract` is carried out with monster push; pass through `gothic-ragdoll-contract`, `gothic-ragdoll-save-contract` and `gothic-placed-items-contract`. All game launches are performed consistently on Ryzen via gq: He holds both swords in the scene and control maximum <5 see and no returns; OFF plays one return in each of the four launches. Only native contracts were launched on Mac.
 
-Логи контрактов: `.bench/thin-blades/depth-physics.log`, `depth-ragdoll.log`, `depth-ragdoll-save.log`, `depth-placed-items.log`.
+Logs of contracts: `.bench/thin-blades/depth-physics.log`, `depth-ragdoll.log`, `depth-ragdoll-save.log`, `depth-placed-items.log`.
 
-## Причина и изменение
+## Cause and change
 
-В готовом диагнозе Claude EPA находил глубокую пару точек правильно. Затем Jolt выбирал поддерживающую грань оболочки по направлению нормали. У длинного тонкого тела эта грань может находиться у одного конца, хотя самая глубокая точка уже на другом. Если обрезка грани по треугольнику давала хотя бы одну точку, исходная пара EPA терялась. Решатель держал один конец и позволял другому повернуться сквозь опору; после прохода COM срабатывал `recoverTunneledItems`.
+In the finished diagnosis, Claude EPA found a deep pair of dots correctly.  Jolt then selected a supportive face of the shell in the direction of normal. In a long thin body, this facet may be at one end, although the deepest point is already at the other. If the trimming of the edge in the triangle gave at least one point, the original pair EPA was lost. The solver held one end and allowed the other to turn through the support; after the COM was completed, it was `recoverTunneledItems`.
 
-При касании двух плоских граней EPA может лежать в центре на той же глубине, что углы обрезки. Добавление центра пятой точкой заставляет `PruneContactPoints` выбросить угол и сужает пятно опоры. Поэтому первый патч вендорного Jolt 5.6.0 сравнивает глубины: по нормализованной оси берётся скалярное произведение разности точек каждой пары; EPA добавляется, только если она глубже максимума вновь обрезанных пар больше чем на 1 мм и в обоих массивах есть место. `PhysicsSettings::mDeepestContactLayers` по умолчанию равен 0; все три вызова, включая CCD LinearCast, получают `false` при нулевой маске. Движок включает только `1u << C_Item`. `[GAME] item_deepest_contact=1` включён по умолчанию, Marvin `toggle item_deepest_contact` меняет режим следующего нативного шага, стенды принимают `ITEM_DEEPEST_CONTACT=0|1`.
+When touching two flat faces, EPA can lie in the center at the same depth as the pruning angles. Adding a center with a fifth point causes `PruneContactPoints` to throw out the angle and narrows the fulcrum spot. Therefore, the first patch of the Jolt 5.6.0 vendor compares depths: on the normalized axis, a scalar product of the difference of points of each pair is taken; EPA is added only if it is deeper than the maximum of newly cropped pairs than at 1 mm and both arrays have space. `PhysicsSettings::mDeepestContactLayers` default 0; all three calls, including CCD LinearCast, receive `false` at zero mask. The engine only includes `1u << C_Item`. `[GAME] item_deepest_contact=1` switched on by default, Marvin `toggle item_deepest_contact` changes the mode of the next native step, test benchs accept `ITEM_DEEPEST_CONTACT=0|1`.
 
-Оболочки, возврат, слоп, speculative distance, остальные слои, правила переписи и reader не менялись. Из текущего `known-exceptions.csv` убраны OLDWORLD 1644 и ADDONWORLD 6863; остался флакон NEWWORLD 18261. Повторная перепись четырёх миров прошла: 637/660 (96,515%), вне исключений максимум 72,51 см, 0 возвратов (раздел «Перепись»).
+Shells, returns, slop, speculative distance, other layers, census rules and reader did not change. From the current `known-exceptions.csv` cleaned OLDWORLD 1644 and ADDONWORLD 6863; left the bottle NEWWORLD 18261. The second census of the four worlds was held: 637/660 (96,515%), except for a maximum of 72,51 cm, 0 returns (section "Census").
 
-## Диагностики ON/OFF
+## Diagnostics ON/OFF
 
-| Мир / ZEN-ID | Вариант | ON: шаги / максимум, см / возвраты | OFF: шаги / максимум, см / возвраты |
+| Peace / ZEN-ID | Variant | ON: steps/maximum, cm/returns | OFF: steps/maximum, cm/returns |
 |---|---|---|---|
 | OLDWORLD / 1644 | scene | 300 / 0,660280 / 0 | 300 / 4,011675 / 1 |
 | OLDWORLD / 1644 | control | 300 / 0,660280 / 0 | 300 / 4,011675 / 1 |
 | ADDONWORLD / 6863 | scene | 300 / 1,267906 / 0 | 300 / 5,868164 / 1 |
 | ADDONWORLD / 6863 | control | 300 / 1,267906 / 0 | 300 / 5,868164 / 1 |
 
-Всего **2400 нативных шагов и 5000 строк трасс**: по 300 шагов и 625 строк на запуск, максимальный разрыв 1, `trace_complete=true`. В каждой паре scene/control числа совпали. Данные — `.bench/thin-blades/{OLDWORLD-1644,ADDONWORLD-6863}-{scene,control}-{on,off}-depth-valid/`. Во всех восьми процессах использован один бинарник из кэша `05080923f854`.
+Total **2400 native steps and 5000 lines of tracks**: 300 steps and 625 lines to run, maximum gap 1, `trace_complete=true`. In each pair of scene/control, the numbers matched. Data — `.bench/thin-blades/{OLDWORLD-1644,ADDONWORLD-6863}-{scene,control}-{on,off}-depth-valid/`. All eight processes use one cache binary `05080923f854`.
 
-Команда первой диагностики:
+Team of First Diagnostics:
 
 ```bash
 WORLD=OLDWORLD.ZEN PLACED_ITEMS=1 ITEM_DEEPEST_CONTACT=1 \
@@ -32,7 +32,7 @@ WORLD=OLDWORLD.ZEN PLACED_ITEMS=1 ITEM_DEEPEST_CONTACT=1 \
   "$PWD/.bench/thin-blades/OLDWORLD-1644-scene-on-depth-valid"
 ```
 
-Восемь последовательных запусков через очередь Ryzen:
+Eight consecutive launches through the queue Ryzen:
 
 ```bash
 set -e
@@ -52,53 +52,53 @@ for deepest in 1 0; do
 done
 ```
 
-Если за 60 минут допуска нет или стенд вернул 75, разрешён `BENCH_HOST=local`. Перед каждой игрой проверить `LC_ALL=C pgrep -fl '[G]othic2Notr' || echo absent`, дождаться завершения чужой игры и запускать строго по одной. Совпадения с командами сборки/агентов отличать от игрового процесса дополнительным `LC_ALL=C pgrep -x Gothic2Notr`.
+If there is no 60 minute clearance or the test bench has returned 75, allowed `BENCH_HOST=local`. Before each game, check `LC_ALL=C pgrep -fl '[G]othic2Notr' || echo absent`, wait for the completion of someone else's game and run strictly one by one. Matching with assemblage/agent commands to distinguish additional gameplay `LC_ALL=C pgrep -x Gothic2Notr`.
 
-Максимум в таблице посчитан по всем `position_cm` из `placed-items-diagnose.jsonl` относительно `origin_cm` события `placed_items_diagnose` (исходная поза census). К нему добавлено расстояние до каждой позы `from` в `game.log`, как в reader отчёта #604. Итоговый event сам по себе может скрыть сброс внутри шага. ON требует 300 нативных шагов, максимум <5 см и 0 возвратов на каждом запуске; OFF — ровно 1 возврат на каждом из тех же четырёх запусков. ON: минимум COM над опорой +1,5547 см у трости и +3,2039 см у рапиры. OFF до сброса: −2,4524/−0,5994 см. Регулярный максимум после сброса был бы лишь 0,620786/4,074995 см, поэтому он не заменяет максимум с `from`.
+The maximum in the table is counted for all `position_cm` from `placed-items-diagnose.jsonl` relative to `origin_cm` event `placed_items_diagnose` (original position census). It added a distance to each `from` pose in `game.log`, as in the reader report #604. The final event itself can hide the reset inside the step. He demands 300 native steps, maximum <5 sm 0 returns at each launch; OFF – 1 returns on each of the same four launches. ON: minimum COM over the support +1,5547 cm on the cane and +3,2039 cm on the rapier. OFF before discharge: −2,4524/−0,5994 cm. The regular maximum after the discharge would be 0,620786/4,074995 this does not replace the maximum with `from`.
 
-Поза тела до сброса в OFF (одинакова в scene/control):
+Body posture before reset in OFF (same in the scene/control):
 
-- OLDWORLD 1644: `from=-12603.880859,2951.933350,-33644.546875` см.
-- ADDONWORLD 6863: `from=4271.922852,-3260.166260,25873.888672` см.
+- OLDWORLD 1644: `from=-12603.880859,2951.933350,-33644.546875` cm.
+- ADDONWORLD 6863: `from=4271.922852,-3260.166260,25873.888672` cm.
 
-## Нативный контракт и проверки
+## Native contract and inspections
 
-В существующий `OpenGothic/tests/physics_contract.cpp` добавлен `testItemDeepestContact`: обе готовые оболочки (75 и 92 вершины в рамке тела, метры), кватернионы, позиции и масса `7800 × исходный объём`. Все **167/167 вершин** сверены с выгрузками без изменений. Объёмы трости / рапиры — **0,00205267756 / 0,00332153379 м³**. Опора каждой — один исходный горизонтальный треугольник: `C_Object` для полки трости и `C_Landscape` для рапиры. Используется настоящий `CollisionWorld` с его настройками и нативным шагом 1/60 с; форма не строится заново из игровых ассетов.
+existing `OpenGothic/tests/physics_contract.cpp` added `testItemDeepestContact`: both finished shells (75 and 92 vertices in the frame of the body, meters), quaternions, positions and mass `7800 × исходный объём`. All **167/167 top** checked with unloadings unchanged. Volume of cane/rapier — **0,00205267756 / 0,00332153379 m³**. Each support is one initial horizontal triangle: `C_Object` for the cane shelf and `C_Landscape` for the rapier. Uses real `CollisionWorld` with its settings and native step 1/60 s; the form is not built again from game assets.
 
-ON оставляет штатный возврат включённым, считает сообщения `item recovered`, проверяет 300 шагов, максимум <5 см и COM над плоскостью на каждом шаге. OFF выключает только страховочный возврат пересечений через существующий `setItemWakeEnabled(false)`, чтобы увидеть собственную динамику Jolt: за 20 шагов COM должен пройти под плоскость. Параметры решателя в OFF остаются штатными.
+ON leaves full-time refunds on, counts messages `item recovered`checks 300 steps, maximum <5 sm COM flat-foot. OFF only disables insurance refunds of intersections through existing `setItemWakeEnabled(false)`To see your own dynamics Jolt: for 20 stepping-step COM must pass under the plane. The solver parameters in OFF remain standard.
 
-Результаты нового случая в полном контракте с правилом глубины:
+Results of new case in full contract with depth rule:
 
-| Оболочка | Режим | Шаги | Максимум сдвига, см | Минимальный COM над опорой, см | Шаг прохода COM | Возвраты |
+| Shell | Mode | Steps | Shift maximum, see | Minimum COM above the support, cm | Step of passage COM | Returns |
 |---|---|---:|---:|---:|---:|---:|
-| OLDWORLD 1644 | ON | 300 | 0,656105 | +1,554932 | нет | 0 |
-| OLDWORLD 1644 | OFF | 20 | 35,202251 | −41,043945 | 7 | 0, страховка выключена |
-| ADDONWORLD 6863 | ON | 300 | 1,241524 | +3,203125 | нет | 0 |
-| ADDONWORLD 6863 | OFF | 20 | 53,966980 | −42,909668 | 7 | 0, страховка выключена |
+| OLDWORLD 1644 | ON | 300 | 0,656105 | +1,554932 | no | 0 |
+| OLDWORLD 1644 | OFF | 20 | 35,202251 | −41,043945 | 7 | 0, insurance off |
+| ADDONWORLD 6863 | ON | 300 | 1,241524 | +3,203125 | no | 0 |
+| ADDONWORLD 6863 | OFF | 20 | 53,966980 | −42,909668 | 7 | 0, insurance off |
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
 | `bash -n scripts/bench.sh scripts/ryzen.sh` | PASS, exit 0 |
 | `git diff --check` | PASS, exit 0 |
-| Сверка вершин контракта с двумя dump | PASS, 75/75 и 92/92 |
-| Сборка `gothic-physics-contract` на Mac, `--parallel 2` | PASS, exit 0 |
-| Новый случай шпаг внутри `gothic-physics-contract` | PASS: 2 оболочки × 2 режима; ON 300 шагов, OFF проход на шаге 7 |
-| Полный `gothic-physics-contract`, включая monster push | PASS, exit 0 |
-| Сборка игры | PASS, exit 0 |
-| 8 диагностик через gq на Ryzen | PASS, 8/8 exit 0; 4 ON с 0 возвратов, 4 OFF с 1 возвратом каждый |
+| Reconciling the tops of the contract with two dump | PASS, 75/75 and 92/92 |
+| Assembling `gothic-physics-contract` on Mac, `--parallel 2` | PASS, exit 0 |
+| A new case of swords inside `gothic-physics-contract` | PASS: 2 shells × 2 mode; ON 300 steps, OFF pass on step 7 |
+| Full `gothic-physics-contract`, including monster push | PASS, exit 0 |
+| Gathering a game | PASS, exit 0 |
+| 8 diagnostics through gq on Ryzen | PASS, 8/8 exit 0; 4 ON with 0 returns, 4 OFF with 1 returns each |
 | `gothic-ragdoll-contract` | PASS, exit 0 |
 | `gothic-ragdoll-save-contract` | PASS, exit 0 |
 | `gothic-placed-items-contract` | PASS, exit 0 |
 
-Monster push с ящиком `C_Item` на ящике-полу проходит: WOLF сдвигает тело 1/122 кг на 243,692169/−0,000397 см; TROLL — на 325,538452/10,259537 см. Все четыре строки monster push, включая координаты персонажей, совпадают с чистой main 5040e23. У полного physics и placed-items контракта штатно отсутствует внешний fracture-кэш; соответствующий участок сообщает `Destruction cache unavailable`, итог обоих — exit 0.
+Monster push with a `C_Item` box on the box-floor passes: WOLF shifts the body of 1/122 kg to 243,692169/−0,000397 cm; TROLL — at 325,538452/10,259537 cm. All four lines monster pushThe coordinates of the characters are the same as the main 5040e23. The full physics and placed-items contract does not have an external fracture cache; the corresponding section reports `Destruction cache unavailable`, the result of both — exit 0.
 
-Перед прогонами база после #621 переимпортирована в папку задачи и синхронизирована через `scripts/ryzen.sh setup`: отпечаток `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4`, копирование и проверка Ryzen — 109 с. Старый отпечаток и ошибка компиляции в первом снимке исходников были устранены до валидных симуляций. Это подготовка, не провалы проверенной механики. Максимальное ожидание окна среди восьми запусков — 2177 с (36 мин 17 с); переход на Mac не понадобился.
+Before the run-through, the base after #621 reimported to the task folder and synchronized through `scripts/ryzen.sh setup`:  `7d2c94ec6ffd4acf53f7c78db00f390b92298c0013fc1f90d52155fb7b3ee3e4` print, copy and verify Ryzen — 109 s Old print and compilation error in first source shot were eliminated before valid simulations. It's preparation, not failures of proven mechanics. The maximum window wait among eight launches is 2177 s (36 min 17 s); no need to switch to Mac.
 
-## Офлайн-стенд
+## Offline test bench
 
-[bladerepro/](bladerepro/) скопирован из готового диагноза. Пути CMake привязаны к этому репозиторию; аргумент `manifoldMode` 0/1 теперь задаёт маску движущегося слоя через `mDeepestContactLayers`. Исходный `experiment-manifold.patch` сохранён как история эксперимента; рабочая сборка использует вендорный Jolt из этого PR.
+[bladerepro/](bladerepro/) copied from the finished diagnosis.  CMake pathways are tied to this repository;  `manifoldMode` 0/1 now specifies the mask of the moving layer through the `mDeepestContactLayers`. Original `experiment-manifold.patch` saved as an experiment history; the working assembly uses a Jolt vendor from this PR.
 
-Команда сборки из корня репозитория (на Ryzen — внутри своей заявки `gq`, с абсолютным каталогом сборки):
+Build command from the root of the repository (on Ryzen - inside its `gq` application, with an absolute build catalogue):
 
 ```bash
 cmake -S reports/physics/2026-10-31-thin-blades/bladerepro \
@@ -107,7 +107,7 @@ cmake -S reports/physics/2026-10-31-thin-blades/bladerepro \
 cmake --build "$PWD/.bench/thin-blades/build-bladerepro" --parallel 4
 ```
 
-Стенд читает исходные `Data/*.VDF` из `GOTHIC_DIR`. Координаты аргументов — сантиметры; после треугольника идут режим 0/1, вариант оболочки 0, число подробных шагов, 300 шагов и трение:
+The test bench reads the original `Data/*.VDF` from `GOTHIC_DIR`. Coordinates of arguments - centimeters; after the triangle, there are 0/1 mode, 0 shell variant, number of detailed steps, 300 steps and friction:
 
 ```bash
 "$PWD/.bench/thin-blades/build-bladerepro/bladerepro" \
@@ -124,20 +124,20 @@ cmake --build "$PWD/.bench/thin-blades/build-bladerepro" --parallel 4
   4358.33301 -3258.76465 25964.2266 1 0 10 300 0.5
 ```
 
-Офлайн-стенд в этой задаче не запускался: диагноз принят готовым.
+Offline test bench in this task was not started: the diagnosis was accepted ready.
 
-## Перепись
+## Inventory
 
-**PASS.** Ветка после слияния с `origin/main` (`58b78c882`), `ITEM_DEEPEST_CONTACT=1`, четыре свежих мира через `scripts/bench.sh placed-items-census` на Ryzen, reader с текущим `known-exceptions.csv` (только флакон NEWWORLD 18261). Правила допуска не менялись: допущено то же **660**.
+**PASS.** Branch after merger with `origin/main` (`58b78c882`), `ITEM_DEEPEST_CONTACT=1`, four fresh worlds via `scripts/bench.sh placed-items-census` on Ryzen, reader with current `known-exceptions.csv` (vial only NEWWORLD 18261). The rules of admission have not changed: the same is allowed **660**.
 
-| Мир | Допущено | <5 см | Максимум, см | Возвраты |
+| Peace | Allowed | <5 cm | Maximum, cm | Returns |
 |---|---:|---:|---:|---:|
-| NEWWORLD | 227 | 216 | 123,08754 (флакон 18261; вне исключений 38,29) | 0 |
+| NEWWORLD | 227 | 216 | 123,08754 (bottle 18261; exceptionlessly 38,29) | 0 |
 | OLDWORLD | 185 | 179 | 34,92 | 0 |
 | ADDONWORLD | 195 | 189 | 72,51 | 0 |
 | DRAGONISLAND | 53 | 53 | 3,93 | 0 |
-| **Всего** | **660** | **637 (96,515%)** | вне исключений **72,51** | **0** |
+| **Totally** | **660** | **637 (96,515%)** | exceptionlessly **72,51** | **0** |
 
-До правки было 636/660 (96,364%), вне исключений 74,73 см и 2 возврата. Трость OLDWORLD 1644 — 0,660 см, рапира ADDONWORLD 6863 — 1,268 см, обе без возврата. Новых предметов больше 1 м нет. Те же четыре контракта на слитой ветке: exit 0.
+Prior to the editing was 636/660 (96,364%), except for 74,73 cm and 2 returns.  OLDWORLD 1644 — 0,660 cm  ADDONWORLD 6863 — 1,268 cm, both without return. No new items larger than 1 m. The same four contracts on the merged branch: exit 0.
 
-Прогоны шли с `OPENGOTHIC_BASE_FINGERPRINT=7d2c94ec…`: в ту ночь общий `~/gothic-ai/game-base.json` на Ryzen указывал на базу `3f6b…` другого формата импортёра (из ветки вне `main`), и игра отказывалась стартовать с `base importer format differs`. Входы формата базы между `d73a55aa7` и `main` не менялись.
+The runs were off `OPENGOTHIC_BASE_FINGERPRINT=7d2c94ec…`: that night common `~/gothic-ai/game-base.json` on Ryzen pointed `3f6b…` other importer format from the branch (outside the branch `main`), and the game refused to start with `base importer format differs`. The base format inputs between `d73a55aa7` and `main` have not changed.

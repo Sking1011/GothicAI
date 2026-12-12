@@ -1,98 +1,97 @@
-# Этап 2: `ClothGpu` — GPU XPBD compute-солвер ткани для толпы NPC и окружения
+# Step 2: `ClothGpu` — GPU XPBD compute fabric soluble for NPC crowd and environment
 
-Дата: 2026-12-02  
-Архитектурная основа: [docs/physics-fx-architecture.md](../../../docs/physics-fx-architecture.md#1-массовая-ткань-везде-clothgpu--узкий-jolt-слой)
+Date: 2026-12-02
+Architectural framework: [docs/physics-fx-architecture.md](../../../docs/physics-fx-architecture.md#1-massive-tissue-everywhere-clothgpu--narrow-jolt-layer)
 
-## 1. Цель
+## 1. Goal
 
-Добавить в слой `platform` единый GPU XPBD compute-солвер и рендерер ткани (`ClothGpu`), способный одновременно симулировать ткань окружения (флаги, знамёна, навесы, шторы) и плащи/полы одежды толпы NPC без readback и без нагрузки на CPU/Jolt:
-- **0 байт VRAM и 0 мс GPU в покое** (ленивое выделение SSBO, 0 команд при отсутствии активных полотен);
-- **1 workgroup = 1 полотно** (до `16 × 16 = 256` вершин в `shared memory`), один `cmd.dispatch(activeCloths, 1, 1)` решает до 512 полотен (~65k вершин) за кадр в бюджете `≤ 0,50 мс` GPU и `< 0,15 мс` CPU;
-- **XPBD (4 подшага)** со structural, shear и bending ограничениями (red-black раскраска, без гонок), аэродинамикой по нормали (`WorldWind + FoliageFront` + вихревой флаттер) и аналитическими коллизиями (до 8 капсул скелета NPC / опор древка + пол `floorY`);
-- **полная интеграция с рендером:** G-буфер с 4 вариантами (`MATERIAL_MAPS` × `HISTORY_OWNER`), точные векторы движения (`prevFramePos` → `gbufMotion`) для TAA/TAAU и Motion Blur, динамические каскадные тени (`drawShadow`), двустороннее PBR-затенение с микро-переплетением ткани и заготовка под стихии (`frostStiffness`, `burnMask`) для Этапа 3;
-- **бесшовное затухание вдали** (55–75 м) от XPBD к лёгкой аналитической волне без видимого щелчка LOD;
-- **идентичное исполнение на Vulkan (RTX) и Apple Metal (M1 Pro)** без bindless-расширений и без VBO/IBO (vertex-pulling по образцу `HairRenderer`).
+Add to the `platform` layer a single GPU XPBD compute solver and tissue renderer (`ClothGpu`)capable of simultaneously simulating the surrounding tissue (flags, etc. banners, sheds, curtains) and cloaks/floors of the NPC crowd without readback and without loading CPU/Jolt:
+- **0  VRAM byte and 0 ms GPU at rest** (lazy allocation of SSBO, 0 commands in the absence of active canvases);
+- **1 workgroup = 1 canvas** (to the `16 × 16 = 256` vertices in `shared memory`), single `cmd.dispatch(activeCloths, 1, 1)` decide 512 canvases (~65k per) frame in the `≤ 0,50 мс` GPU budget and `< 0,15 мс` CPU;
+- **XPBD (4 step)**  structural, shear and bending limitations (red-black coloring, no racing), normal aerodynamics (`WorldWind + FoliageFront` + vortex flutter) and analytical collisions (up to 8 capsules of the skeleton NPC / pole supports + floor `floorY`);
+- **full integration with render:** G-buffer with 4 variants (`MATERIAL_MAPS` × `HISTORY_OWNER`), precise vectors of motion (`prevFramePos` → `gbufMotion`) for TAA/TAAU and Motion Blur, dynamic cascading shadows (`drawShadow`), bilateral PBR shading with micro-weave fabric and workpiece for elements (`frostStiffness`, `burnMask`) for the Stage 3;
+- **seamless** (55–75 m) from XPBD to light analytical wave with no visible click LOD;
+- **identical execution on Vulkan (RTX) and Apple Metal (M1 Pro)** without bindless extensions and without VBO/IBO (vertex-pulling in the sample `HairRenderer`).
 
-## 2. Эталоны с числами и ловушки
+## 2. Number standards and traps
 
-### Отраслевые ориентиры (Unreal Chaos Cloth GPU, Havok Cloth, Frostbite XPBD Cloth, Macklin et al. 2016)
-- **Сетка полотна:** 80–256 вершин на элемент (плащ NPC `9 × 12 = 108` вершин / 176 треугольников; знамя `10 × 14 = 140` вершин; тент/навес `12 × 10 = 120` вершин). Помещается целиком в 9 КБ threadgroup/shared memory (`256 × (vec4 pos + vec4 prev + float invMass)`), что позволяет держать высокую occupancy на Apple M1 Pro (32 КБ TG mem) и RTX 3080/3090.
-- **Стабильность XPBD:** при 4 подшагах (`subDt ≤ 8,33 мс`) и red-black Gauss-Seidel (structural `compliance ≈ 1e-6`, shear `2e-5`, bending `0,002–0,04` в зависимости от типа ткани — сукно/шерсть/шёлк/обледеневшая ткань) растяжение под гравитацией `-980 см/с²` остаётся `< 1,5%`, а резкий разворот NPC не взрывает сетку.
-- **Аэродинамика ткани:** в отличие от точечных частиц, полотно получает основной импульс по **нормали к поверхности**: `F_aero = ρ · dot(v_air - v, n) · n + c_drag · (v_air - v)`. При ветре 2,2–5,65 м/с (`WorldWind + FoliageFront`) плюс слабый поперечный флаттер (`8–14 Гц`) возникают живые бегущие складки от древка/плеч к свободному краю.
-- **Капсулы персонажа:** 6–8 аналитических капсул по `BoneRole` (`Chest`, `Pelvis`, `LeftThigh`, `RightThigh`, `LeftCalf`, `RightCalf`, `LeftUpperArm`, `RightUpperArm`) с запасом радиуса `1,5–2,5 см` гарантируют отсутствие протыкания спины и ног при беге и поворотах без дорогих triangle-mesh коллизий.
+### Industry benchmarks (Unreal Chaos Cloth GPU, Havok Cloth, Frostbite XPBD Cloth, Macklin et al. 2016)
+- **The netting of the canvas:** 80–256 vertices per element (coat NPC `9 × 12 = 108` vertices / 176 triangles; flag `10 × 14 = 140` top; tent/overhang `12 × 10 = 120` vertices). It is placed entirely in 9 KB threadgroup/shared memory (`256 × (vec4 pos + vec4 prev + float invMass)`), this allows you to maintain a high occupancy  Apple M1 Pro (32  TG mem CB) and RTX 3080/3090.
+- **Stability XPBD:** at 4 stepping (`subDt ≤ 8,33 мс`) and red-black Gauss-Seidel (structural `compliance ≈ 1e-6`, shear `2e-5`, bending `0,002–0,04` depending on the type of fabric - cloth / wool / silk / icing tissue) stretch under the gravity of `-980 см/с²` remains `< 1,5%`, and a sharp reversal of NPC does not explode the grid.
+- **Tissue aerodynamics:** unlike point particles, the canvas receives the main impulse on the **surface-normal**: `F_aero = ρ · dot(v_air - v, n) · n + c_drag · (v_air - v)`. With wind 2,2–5,65 m/s (`WorldWind + FoliageFront`) plus a weak transverse flutter (`8–14 Гц`) live running folds arise from the pole/shoulder to the free edge.
+- **Character capsules:** 6–8 analytical capsules on `BoneRole` (`Chest`, `Pelvis`, `LeftThigh`, `RightThigh`, `LeftCalf`, `RightCalf`, `LeftUpperArm`, `RightUpperArm`) with a `1,5–2,5 см` ensures no piercing of the back and legs when running and cornering without expensive triangle-mesh collisions.
 
-### Известные ловушки и наши решения
-1. **Взрыв ткани при телепорте, спавне или загрузке кадра:** при мгновенном переносе NPC на 5+ м старые `prevPos` дают огромную скорость.  
-   *Решение:* CPU-сторона отслеживает смещение якоря между кадрами; при `|Δpos| > 150 см` или первом кадре выставляет `FlagReset`, и шейдер инициализирует все вершины в точную мировую позу покоя (`curr = prev = prevFrame = restWorld`).
-2. **Гостинг и смазывание краёв плащей/флагов под TAAU и Motion Blur:** без `gbufMotion` TAA воспринимает колеблющийся край как статику.  
-   *Решение:* `cloth_gpu_sim.comp` сохраняет `prevFramePos` перед подшагами, а `cloth_gpu.vert` / `cloth_gpu.frag` пишут точный `outMotion` той же формулой `reprojectClip + viewProjectPrev`, что и `hair_strand.vert` / `grass.vert`.
-3. **Разные наборы G-буфера (`doMaterialMaps` и `HISTORY_OWNER`):** на острове (`scripts/island.sh`) и без PBR-карт `gbufOrm` отсутствует, а при `hizHistory` добавляется `outHistoryOwner`.  
-   *Решение:* 4 варианта фрагментного шейдера `cloth_gpu.frag` (`MATERIAL_MAPS` × `HISTORY_OWNER`), как в `main.frag`, плюс пустой `cloth_gpu_shadow.frag` для теней.
-4. **Проблема «слипшейся доски» на двусторонних треугольниках:** на обратной стороне полотна нормаль должна переворачиваться, иначе одна сторона ткани чёрная.  
-   *Решение:* `RenderState::CullMode::NoCull`, гладкие нормали из креста соседей сетки в `cloth_gpu.vert`, и разворот нормали к камере (`dot(n, vDir) < 0.0 -> n = -n`) в `cloth_gpu.frag` (инвариантно к Vulkan/Metal Y-flip и зеркальным якорям).
-5. **Гонки записи при ограничениях в `shared memory`:** параллельное решение соседних рёбер портит позиции.  
-   *Решение:* строгая двухцветная (red-black) раскраска по чётности индекса строки/столбца с `barrier()` между цветами (8 барьеров × 4 подшага в shared memory — доли микросекунды!).
+### Famous Traps and Our Solutions
+1. **Fabric explosion during teleport, spawning or frame loading:** instantly transfer NPC to 5+ m, the old `prevPos` gives a huge speed.
+   *Solution:* CPU-side tracks the shift of the anchor between frames; when `|Δpos| > 150 см` or the first frame, the shader sets up `FlagReset`, and initializes all the tops into the exact world resting position (`curr = prev = prevFrame = restWorld`).
+2. **Gosting and lubrication of the edges of the cloaks / flags under TAAU and Motion Blur:**  `gbufMotion` TAA perceives the oscillating edge as static.
+   *Solution:* `cloth_gpu_sim.comp` retain `prevFramePos` before the steps `cloth_gpu.vert` / `cloth_gpu.frag` spell `outMotion` same formula `reprojectClip + viewProjectPrev`which `hair_strand.vert` / `grass.vert`.
+3. **Different sets of G buffer (`doMaterialMaps` and Q `HISTORY_OWNER`):** on the island (`scripts/island.sh`) and without PBR cards, `gbufOrm` is absent, and with `hizHistory` is added `outHistoryOwner`.
+   *Solution:* 4  `cloth_gpu.frag` (`MATERIAL_MAPS` × `HISTORY_OWNER`), as in `main.frag`, plus an empty `cloth_gpu_shadow.frag` for shadows.
+4. **The problem of "stick board" in bilateral triangles:** on the back of the canvas, normal should turn over, otherwise one side of the fabric is black.
+   *Solution:* `RenderState::CullMode::NoCull`, smooth normals from the cross of the grid neighbors in `cloth_gpu.vert`, and a reversal normal to the camera (`dot(n, vDir) < 0.0 -> n = -n`) in `cloth_gpu.frag` (invariant to Vulkan/Metal Y-flip and mirror anchors).
+5. **Recording races under restrictions in `shared memory`:** parallel solution of neighboring edges spoils the position.
+   *Solution:* strict two-color (red-black) coloring by parity of the row/column index with `barrier()` between colors (8 barriers × 4 stepping in shared memory - fractions of a microsecond!).
 
-## 3. Способ реализации в движке
+## 3. Method of implementation in the engine
 
-- **Новые файлы слоя `platform`:**
-  - `OpenGothic/common/graphics/clothgpu.h` — типы (`Preset`: `HeroCape`, `Banner`, `Flag`, `Awning`, `Curtain`; `Desc`, `Capsule`, `Stats`), выключатель `[INTERNAL] clothGpu=1` / `OPENGOTHIC_CLOTH_GPU=0|1` / стенд `clothgpu`, чистые CPU-зеркала сетки/затухания/интеграции и капсул (для контракта).
-  - `OpenGothic/common/graphics/clothgpu.cpp` — менеджер пула (`MaxCloths = 512`, `MaxVerts = 65536`), `Shaders::compileClothGpuShaders(historySupported)`, `simulate(cmd, fId)`, `drawGBuffer(cmd, fId, historyOwner)`, `drawShadow(cmd, fId, layer)`.
-  - Шейдеры в `OpenGothic/shader/cloth/`:
-    - `cloth_gpu_common.glsl` (структуры, пресеты жёсткости, проекция капсул);
-    - `cloth_gpu_sim.comp` (1 workgroup = 1 полотно, `local_size_x = 128`, `shared memory` 256 вершин, 4 подшага XPBD red-black, аэродинамика `WorldWind + FoliageFront`, 8 капсул + `floorY`, плавный distance fade 55–75 м);
-    - `cloth_gpu.vert` (vertex-pulling из SSBO, гладкие нормали из соседей сетки, `outPrevStatic`/`outPrevDelta`);
-    - `cloth_gpu.frag` (4 варианта: `MATERIAL_MAPS` × `HISTORY_OWNER`, двусторонняя нормаль, микро-переплетение ткани, декоративная кайма, sheen, `outMotion`);
-    - `cloth_gpu_shadow.vert`, `cloth_gpu_shadow.frag` (динамические тени ткани в каскадах солнца).
-- **Минимальные точки подключения:**
-  - `Shaders` (`shaders.h`, `shaders.cpp`): пайплайны `clothGpuSim`, `clothGpuDraw[4]`, `clothGpuShadow`.
-  - `WorldView` (`worldview.h`, `worldview.cpp`): владение `std::unique_ptr<ClothGpu>`, проброс `simulateClothGpu`, `drawGBuffer`, `drawShadow`.
-  - `Renderer` (`renderer.cpp`, `settings.cpp`): дефолт `[INTERNAL] clothGpu=1`, вызов `wview.simulateClothGpu(cmd, fId)` рядом с `simulateHair(cmd, fId)` (до `GBuffer` и теней).
-  - Стенд `clothgpu` в `OpenGothic/common/testbench_clothgpu.cpp`:
+- **New layer files `platform`:**
+  - `OpenGothic/common/graphics/clothgpu.h` — type (`Preset`: `HeroCape`, `Banner`, `Flag`, `Awning`, `Curtain`; `Desc`, `Capsule`, `Stats`),  `[INTERNAL] clothGpu=1` / `OPENGOTHIC_CLOTH_GPU=0|1` switch/ `clothgpu` test bench, clean CPU grid/attenuation/integration mirrors and capsules (for contract).
+  - `OpenGothic/common/graphics/clothgpu.cpp` — pool-man (`MaxCloths = 512`, `MaxVerts = 65536`), `Shaders::compileClothGpuShaders(historySupported)`, `simulate(cmd, fId)`, `drawGBuffer(cmd, fId, historyOwner)`, `drawShadow(cmd, fId, layer)`.
+  - Shaders in `OpenGothic/shader/cloth/`:
+    - `cloth_gpu_common.glsl` (structures, stiffness presets, projection of capsules);
+    - `cloth_gpu_sim.comp` (1 workgroup = 1 canvas, `local_size_x = 128`, `shared memory` 256 vertices 4 substep XPBD red-black, aerodynamics `WorldWind + FoliageFront`, 8 capsules + `floorY`, smooth distance fade 55–75 m);
+    - `cloth_gpu.vert` (vertex-pulling from SSBO, smooth normals from grid neighbors, `outPrevStatic`/`outPrevDelta`);
+    - `cloth_gpu.frag` (4 variant: `MATERIAL_MAPS` × `HISTORY_OWNER`, bilateral normal, micro-weave fabric, decorative border, sheen, `outMotion`);
+    - `cloth_gpu_shadow.vert`, `cloth_gpu_shadow.frag` (dynamic shadows of fabric in the sun cascades).
+- **Minimum connection points:**
+  - `Shaders` (`shaders.h`, `shaders.cpp`): pipe-line `clothGpuSim`, `clothGpuDraw[4]`, `clothGpuShadow`.
+  - `WorldView` (`worldview.h`, `worldview.cpp`): possession of `std::unique_ptr<ClothGpu>`, throw `simulateClothGpu`, `drawGBuffer`, `drawShadow`.
+  - `Renderer` (`renderer.cpp`, `settings.cpp`):  `[INTERNAL] clothGpu=1` default, `wview.simulateClothGpu(cmd, fId)` call next to `simulateHair(cmd, fId)` (up to `GBuffer` and shadows).
+  - Stand `clothgpu` in `OpenGothic/common/testbench_clothgpu.cpp`:
     - `clothgpu on|off|default|clear|stats`
-    - `clothgpu hero [cape|silk|heavy]` — живой физический плащ на спине героя с привязкой к плечам и 8 капсулами скелета (`BoneRole`), обновляется каждый тик!
-    - `clothgpu banner <banner|flag|awning|curtain> [fwdCm upCm rightCm]` — знамя/флаг/навес/штора окружения;
-    - `clothgpu crowd <count>` — живые плащи на ближайших NPC + добор полотнами в поле зрения (для стресс-теста 150–200 полотен в кадре!).
+    - `clothgpu hero [cape|silk|heavy]` — live physical cloak on the hero's back with a shoulder binding and 8 skeleton capsules (`BoneRole`), updated each tick!
+    - `clothgpu banner <banner|flag|awning|curtain> [fwdCm upCm rightCm]` — flag/flag/canopy/environmental curtain;
+    - `clothgpu crowd <count>` — live cloaks on the nearest NPC + finishing with canvases in the field of view (for the 150–200 stress test, the canvases in the frame are in the frame!).
 
-## 4. Критерии приёмки
+## 4. Acceptance criteria
 
-1. **Сборка и слои:** 0 ошибок `Gothic2Notr`, `gothic-clothgpu-test`, `engine-platform-link`, `engine-rpg-link`, 0 новых нарушений `scripts/engine_layers.py`, пройден `scripts/debt.py check`.
-2. **Юнит-контракт (`gothic-clothgpu-test`):** размеры/выравнивание GPU-структур (`static_assert`), генерация сетки и пинов для всех 5 пресетов, бесшовное затухание `fadeWeight(distM)` (0..55..75 м), защита телепорта, капсульная проекция, классификатор и приоритет выключателей.
-3. **Визуальная приёмка в `newworld.zen` (2560×1440 TAAU, Mac Metal):**
-   - A/B-кадры (`clothGpu=0` vs `1`): плащ на герое, знамёна/флаг/навес в Хоринисе с живыми тенями на мостовой;
-   - **клип бега героя в плаще** (пачка кадров под TAAU): плащ развевается за спиной, мягко огибает плечи/бёдра без протыкания тела, без гостинга и с живой тенью на земле;
-   - **стресс-тест толпы (150+ полотен в кадре, ~18 000 вершин / 30 000 треугольников):** стабильный FPS, `sim_us` CPU `< 0,15 мс`, 0 артефактов.
-4. **Обязательные проверки PR:** `scripts/island.sh` на Ryzen (`passed: true`, `forbidden_paths: []`), e2e `SCENARIO=load_rewind`, `pytest` по плану `check.py` и зелёный CI `tests`.
+1. **Assembly and layers:** 0 errors `Gothic2Notr`, `gothic-clothgpu-test`, `engine-platform-link`, `engine-rpg-link`, 0 of new `scripts/engine_layers.py` violations, passed `scripts/debt.py check`.
+2. **Unit-contract (`gothic-clothgpu-test`):**  GPU size/alignment (`static_assert`), grid and pin generation for all 5 presets, `fadeWeight(distM)` (0.55.75 m) seamless attenuation, teleport protection, capsule projection, classifier and switch priority.
+3. **Visual acceptance in `newworld.zen` (2560×1440 TAAU, Mac Metal):**
+   - A/B-(`clothGpu=0` vs `1`): Hero Cloak, Banner/Flag/Coverage in Khorinis with live shadows on the pavement;
+   - **clip of hero running in cape** (pack of frames under TAAU): the cloak flutters behind the back, gently wraps around the shoulders / hips without piercing the body, without guesting and with a live shadow on the ground;
+   - **crowd stress test (150+ canvases in frame, ~18 000 vertices / 30 000 triangles):**  FPS, `sim_us` CPU `< 0,15 мс`, 0 artifacts.
+4. **Mandatory inspections PR:** `scripts/island.sh` on Ryzen (`passed: true`, `forbidden_paths: []`), e2e `SCENARIO=load_rewind`, `pytest` on the `check.py` plan and green CI `tests`.
 
 ---
 
-## 5. Результаты проверки (Mac Metal, `NEWWORLD.ZEN`, площадь рынка `NW_CITY_MERCHANT_TRADE_04`)
+## 5. Results of the audit (Mac Metal, `NEWWORLD.ZEN`, market area `NW_CITY_MERCHANT_TRADE_04`)
 
-Полные кадры и логи прогона лежат вне git в `.bench-out/cloth-gpu-check/run2`.
+Full frames and run logs lie outside git in `.bench-out/cloth-gpu-check/run2`.
 
-### Метрики (`clothgpu_stats` + контракты)
+### Metrics (`clothgpu_stats` + contracts)
 
-| Сценарий | `enabled` | `initialized` | Полотен | Вершин | Треугольников | CPU `sim_us` | VRAM |
+| Scenario | `enabled` | `initialized` | Canvases | Tops | Triangles | CPU `sim_us` | VRAM |
 |---|---|---|---|---|---|---|---|
-| Выкл / простой (`clothgpu off`) | `false` | `false` | `0` | `0` | `0` | `0 мкс` | `0 Б` |
-| Герой + знамя + флаг + навес | `true` | `true` | `4` | `504` | `832` | `4–7 мкс` | `3,0 МиБ` |
-| **Стресс толпы (`clothgpu crowd 160`)** | `true` | `true` | **`160`** | **`21 024`** | **`34 816`** | **`10 мкс`** | **`3,0 МиБ`** |
-| После очистки (`clothgpu clear`) | `true` | `true` | `0` | `0` | `0` | `0 мкс` | `3,0 МиБ` |
+| Off/simple (`clothgpu off`) | `false` | `false` | `0` | `0` | `0` | `0 мкс` | `0 Б` |
+| Hero + Banner + Flag + Canopy | `true` | `true` | `4` | `504` | `832` | `4–7 мкс` | `3,0 МиБ` |
+| **Crowd stress (`clothgpu crowd 160`)** | `true` | `true` | **`160`** | **`21 024`** | **`34 816`** | **`10 мкс`** | **`3,0 МиБ`** |
+| After cleaning (`clothgpu clear`) | `true` | `true` | `0` | `0` | `0` | `0 мкс` | `3,0 МиБ` |
 
-- `gothic-clothgpu-test`: **105 passed, 0 failed** (размеры GPU-структур 32 / 432 Б, генерация сеток, все 3 режима пинов, кривая затухания 55–75 м, защита от телепорта 150 см, аналитическая проекция на капсулу, пресеты и приоритет переключателей).
-- `engine-platform-link` (25 объектов) и `engine-rpg-link` (26 объектов): чисто, 0 нарушений слоёв (`scripts/engine_layers.py check`), 0 роста техдолга (`scripts/debt.py check`), 40/40 выбранных `pytest`-контрактов.
+- `gothic-clothgpu-test`: **105 passed, 0 failed** (GPU structure sizes 32 / 432 B, grid generation, all 3 pin mode, 55–75 attenuation curve m protection from teleport 150 cm, analytical projection on the capsule, presets and priority switches).
+- `engine-platform-link` (25 objects) and `engine-rpg-link` (26 objects): pure, 0 breaches of layers (`scripts/engine_layers.py check`), 0 growth of telecommunications debt (`scripts/debt.py check`), 40/40 selected `pytest` contracts.
 
-### Визуальная проверка A/B, бег с плащом, обледенение и 160 полотен
+### Visual A/B check, cloak running, icing and 160 canvases
 
-| База (`clothgpu off`, 0 VRAM) | Вкл (`hero cape` + `banner` + `flag` + `awning`) |
+| Base (`clothgpu off`, 0 VRAM) | On (`hero cape` + `banner` + `flag` + `awning`) |
 |---|---|
-| ![База OFF](cloth_off.jpg) | ![Сцена ON](cloth_on_scene.jpg) |
+| ![OFF base](cloth_off.jpg) | ![The ON scene](cloth_on_scene.jpg) |
 
-- **Клип бега героя (16 кадров, `hero_cape_run`)** — плащ плавно развевается за бегущим героем, 8 аналитических капсул костей удерживают полотно от проникновения в торс/ноги, анимированная тень плаща и флага падает на брусчатку, под TAAU нет гостинга и двоения:
+- **Video of the hero's running (16 frames, `hero_cape_run`)** — the cloak flutters smoothly behind the running hero, the 8 analytical bone capsules keep the canvas from penetrating the torso/legs, the animated shadow of the cloak and flag falls on the pavement, under the TAAU there is no guesting and doubling:
 
-![Клип бега героя с плащом](hero_cape_run_sheet.jpg)
+![Clip of the hero's run with a cloak](hero_cape_run_sheet.jpg)
 
-| Готовность к Этапу 3: обледенение (`clothgpu frost 0.85`) | Стресс-тест толпы: 160 GPU XPBD-полотен (`sim_us = 10 мкс`) |
+| Preparedness for Stage 3: Ice (`clothgpu frost 0.85`) | Crowd stress test: 160 GPU XPBD canvases (`sim_us = 10 мкс`) |
 |---|---|
-| ![Обледеневший плащ](cloth_frosted.jpg) | ![160 тканей на площади](cloth_crowd_160.jpg) |
-
+| ![Ice-cloak](cloth_frosted.jpg) | ![160 square](cloth_crowd_160.jpg) |

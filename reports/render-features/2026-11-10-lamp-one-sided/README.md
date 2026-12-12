@@ -1,200 +1,200 @@
-# Свет ламп сквозь односторонние поверхности (10.11.2026)
+# Light of lamps through one-sided surfaces (10.11.2026)
 
-Продолжение [утечки сквозь доски хижин](../2026-11-10-lamp-wall-leak/README.md), её раздела «Ограничения». В грани куба лампы попадали только дальние от лампы стороны поверхностей. Односторонняя поверхность лицом к лампе тени не давала, и свет проходил сквозь неё.
+Continuation of [slug-out](../2026-11-10-lamp-wall-leak/README.md), its section "Limitations". In the face of the cube, the lamps only got far from the lamp sides of the surfaces. The one-sided surface facing the lamp did not give a shadow, and the light passed through it.
 
-Пользователь принял вид по листам «до | после | эталон» 2026-11-11.
+The user took the view on the sheets "up to | after | standard" 2026-11-11.
 
-## Коротко
+## Summary
 
-- **Причина — ориентация граней куба.** Грани рисуются с тем же отсечением `CullMode::Front`, что кадр и солнце. Вид камеры (`Camera::mkView`, `scale(-1,-1,-1)`) и вид солнца (`mkViewShadowVsm`: базис x, y = x×z, z) зеркальны, определитель −1. Развёртка граней (`vsmMapDirToFace`) — перестановки осей с определителем +1. Поэтому у кадра и солнца отсечение оставляет обращённую к глазу или солнцу сторону, а у граней ламп — обратную. Это не замысел.
-- **Утечка видна игроку.** Обход 303 скоплений ламп города ночью, по 6 ракурсов: с двусторонними гранями заметно темнеет 12 % ракурсов (у 125 скоплений). Около половины этого затемнения — настоящая утечка, её подтверждает трассировщик. Примеры: стол под свечой, пол комнаты за стеной, стена в нише окна, пол под домом.
-- **Правка:**
-  - грани ламп хранят обе стороны **сетки мира**;
-  - предметы — по-прежнему дальнюю сторону;
-  - солнце не изменилось.
+- **The reason is the orientation of the cube faces.** The edges are drawn with the same `CullMode::Front` cutoff as the frame and the sun. Camera view (`Camera::mkView`, `scale(-1,-1,-1)`) and sun view (`mkViewShadowVsm`: x, y = x×z, z) mirror, determinant −1. Scrolling faces (`vsmMapDirToFace`) - rearrangement of axes with determinant +1. Therefore, the cut-off of the frame and the sun leaves the side facing the eye or the sun, and the faces of the lamps - the opposite. It's not a plan.
+- **Leak visible to player.** Circumvention 303 the lights of the city at night 6 foresights: with bilateral faces it gets noticeably darker 12 % of angles (y 125 cluster). About half of this blackout is a real leak, the tracer confirms. Examples: table under a candle, floor of the room behind the wall, wall in the niche of the window, floor under the house.
+- **Change:**
+  - the lamp faces keep both sides **grid**;
+  - objects are still the far side;
+  - the sun hasn't changed.
 
-  Отсечение перенесено из конвейера в меш-шейдер (`main.vert`, `meshShader`): он отсекает треугольник сам — на страницах солнца всегда, на гранях ламп только у предметов.
-- **Чтение двусторонней карты** (`light.frag`, `omniFace`): поверхность и всё вокруг неё, обращённое к свету, теперь в карте, и ядро PCSS при скользящем свете не должно считать их заслонкой.
-- **Предметы с обеих сторон закрывают ещё втрое больше утечек**, но дают ложные тени у каминов, свечей и сетей. Это следующий шаг; переключатель для опытов — `vsm sides 3`.
-- **Эталон трассировщика слеп к этой утечке:** его теневые лучи отсекают задние стороны. Сверка шла с эталоном, у которого теневые лучи двусторонние (учебная правка, не в ветке).
-- **Цена не изменилась:** ночная гавань 2,47 → 2,44 мс GPU, интерьер 3,21 → 3,11 мс (шум; RTX 3080, 2560×1440). Кадр упирается в CPU.
+  The cut-off is transferred from the pipeline to the mesh shader (`main.vert`, `meshShader`): it cuts off the triangle itself - on the pages of the sun always, on the faces of lamps only at objects.
+- **Reading of the bilateral map** (`light.frag`, `omniFace`): the surface and everything around it facing the light are now in the map, and the PCSS core, when the light is sliding, should not consider them as a damper.
+- **Items on both sides are closing three times more leaks**, but they give false shadows to fireplaces, candles and nets. This is the next step; experimenter — `vsm sides 3`.
+- **The tracer benchmark is blind to this leak:** his shadow rays cut off the backs. The reconciliation was with a standard, which has shadow rays bilateral (editing, not in the branch).
+- **Price hasn't changed:** night harbor 2,47 → 2,44 ms GPU, interior 3,21 → 3,11 ms (noise; RTX 3080, 2560×1440). The frame rests on CPU.
 
-## Цель и приёмка
+## Goal and acceptance
 
-- **Цель:** свет лампы не проходит сквозь поверхность, которую игрок видит сплошной: пол без нижней стороны, стену в один слой, настил.
-- **Приёмка:**
-  - пары «до | после» на ракурсах ламп (`harbour-night-1/2`, `interior-night-1/2`, `hut-night-1`, `vsm-clips`) и на местах, найденных обходом;
-  - сравнение с эталоном трассировщика;
-  - новых «прыщей» (самозатенения) нет;
-  - цена — `scripts/perf.sh harbour-night interior` на Ryzen, 2560×1440.
+- **Goal:** the light of the lamp does not pass through the surface, which the player sees solid: a floor without a bottom side, a wall in one layer, flooring.
+- **Acceptance:**
+  - pairs "up to | after" at the angles of lamps (`harbour-night-1/2`, `interior-night-1/2`, `hut-night-1`, `vsm-clips`) and on the places found bypass;
+  - comparison;
+  - no new "shoots" (self-shading);
+  - price - `scripts/perf.sh harbour-night interior` by Ryzen, 2560×1440.
 
-  Вид принимает пользователь по кадрам.
+  View is taken by the user by personnel.
 
-## Как это решают другие
+## How other projects solve this
 
-- **Unity.** Тень по умолчанию рисуют обращённые к свету стороны: плоскость не бросает тень, если свет за ней. Режим `ShadowCastingMode.TwoSided` выключает отсечение при отрисовке тени.
-- **Unreal.** Флаг меша «Shadow Two Sided» (`bCastShadowAsTwoSided`); двусторонний материал тоже бросает тень с обеих сторон. На форумах — постоянные жалобы на утечку сквозь односторонние меши.
-- **Задние стороны в карте** («second-depth», Wang & Molnar 1994) — приём против «прыщей». Он требует замкнутых мешей. NVIDIA (GDC 2008, мягкие тени) отмечает: с широким ядром PCF такая карта пропускает свет.
-- **Двусторонняя карта** хранит ближайшую поверхность. Против самозатенения в ней нужно смещение по наклону или сравнение с плоскостью приёмника (Isidoro 2006, receiver plane depth bias).
+- **Unity.** The shadow is drawn by default to the side facing the light: the plane does not cast a shadow if the light behind it.  `ShadowCastingMode.TwoSided` mode turns off cut-off when drawing shadow.
+- **Unreal.** Mess flag "Shadow Two Sided" (`bCastShadowAsTwoSided`); the two-way material also casts shadows on both sides. On the forums – constant complaints about leakage through one-sided interfering.
+- **Backsides in the map** ("second-depth", Wang & Molnar 1994) — pimple-play ". It requires closed-loop interference. NVIDIA (GDC 2008, soft shadows) notes: with a wide PCF core, such a map lets light through.
+- **Bilateral map** keep the nearest surface. Against self-shading in it, you need to shift in slope or compare with the plane of the receiver (Isidoro 2006, receiver plane depth bias).
 
-## Что умеет наш движок (по коду)
+## What our engine can do (by code)
 
-- **Чтение уже сравнивает с плоскостью приёмника.** `omniGatherFace` сравнивает каждый тексель с плоскостью приёмника вдоль луча этого текселя. Нормаль плоскости — геометрическая, из производных позиции. Свой тексель освещённой плоскости совпадает с ней до кванта глубины.
-- **Солнце и лампы рисуются в одном проходе.** Одна команда рисует кластер во все страницы; страница — на рабочую группу меш-шейдера. Отсечение конвейера у солнца и ламп общее.
-- **Меш-шейдер** (на ПК по умолчанию, `-ms 1`) может отсечь треугольник сам: `gl_CullPrimitiveEXT`. Знак однородного определителя вершин (x, y, w) — ориентация треугольника при растеризации, и для треугольника, разрезанного плоскостью w = 0. Вершинный путь (Metal, `-ms 0`) отсечь треугольник не может.
-- **Проход видимости** (`vsm_visibility_pass.comp`) кластеры по конусу нормалей не отбрасывает.
-- **Трассировщик** (`rayQueryProceedShadow`, «CullBack due to vegetation») и лучевые тени ламп `-rt` без VSM (`RayFlagsShadow`) отсекают задние стороны треугольников. Луч идёт от приёмника к лампе и встречает обращённую к ней поверхность с обратной стороны — и проходит насквозь. Эталон `gi-reference` протекает там же, где карта дальних сторон.
+- **Reading is already compared to the plane of the receiver.** `omniGatherFace` compares each texel to the plane of the receiver along the beam of that texel. Normal plane - geometric, from derived positions. Its texel of the illuminated plane coincides with it to the quantum of depth.
+- **The sun and lamps are drawn in the same passage.** One team draws a cluster into all pages; page - to the working group of the mix shader. Cut off the pipeline at the sun and lamps General.
+- **Mash shader** (on the default PC, `-ms 1`) can cut off the triangle itself: `gl_CullPrimitiveEXT`. The sign of the homogeneous vertices determinant (x, y, w) is the orientation of the triangle during rasterization, and for the triangle cut by the plane w = 0. The upper path (Metal, `-ms 0`) cannot cut off a triangle.
+- **Passage of visibility** (`vsm_visibility_pass.comp`) clusters on the cone of normals do not discard.
+- **Tracer** (`rayQueryProceedShadow`, "CullBack due to vegetation") and the beam shadows of `-rt` lamps without VSM (`RayFlagsShadow`) cut off the back sides of triangles. The beam goes from the receiver to the lamp and meets the surface facing it from the back side - and passes through.  `gi-reference` is the same as the far side map.
 
-## Варианты
+## Options
 
-| Вариант | Что в карте ламп | Солнце | Риск |
+| Variant | What's the lamp map | Sunshine | Risk |
 |---|---|---|---|
-| как было | дальние стороны | лицевые | свет сквозь одностороннее лицом к лампе |
-| зеркальная развёртка граней | ближние стороны | лицевые | утечка сквозь одностороннее спиной к лампе; стена ближе ближней плоскости (0,03 радиуса: 12 см при 400 см) пропадает целиком |
-| отсечение выключено во всём проходе | обе | обе | меняет тени солнца, растр обеих сторон и у солнца |
-| **меш-шейдер: обе у ламп, солнце как было** | обе | лицевые | вершинный путь (Mac) — как было |
+| how | far-side | face-on | light through one-sided face to lamp |
+| mirror-scan | near-side | face-on | leakage through one-sided back to the lamp; the wall closer to the near plane (0,03 radius: 12 cm at 400 cm) disappears entirely |
+| cut-off off all the way through | both | both | changes the shadows of the sun, the raster of both sides and the sun |
+| **slow shader: both at the lamps as the sun was** | both | face-on | the Quest (Mac) as it was |
 
-Взят последний. Сравнивались и обе стороны у всего, и обе только у сетки мира (ниже).
+Take the last one. Both sides of the world are equal, and both sides are (equal).
 
-## Как искали места
+## How to find places
 
-**Обход** — [`tools/census.py`](tools/census.py):
-- 303 скопления ламп Хориниса, зажжённых так, как это делает движок (`voblight.cpp`);
-- по 6 ракурсов у каждого: 4 вокруг на высоте лампы и 2 на 3,3 м ниже, под полом;
-- каждый ракурс снят дважды в одном кадре: `vsm sides 1` (как было) и `vsm sides 2`;
-- герой, NPC и огонь скрыты, свет заморожен (`OPENGOTHIC_LIGHT_FREEZE=1`), без TAA и GI, 960×540;
-- новая команда стенда `cam at` ставит камеру в точку мира.
+**Circumvention** — [`tools/census.py`](tools/census.py):
+- 303 A cluster of Khorinis lamps lit as the engine does (`voblight.cpp`);
+-  6 angles for each: 4 around at the height of the lamp and 2 at 3,3 m below, under the floor;
+- each angle is shot twice in one frame: `vsm sides 1` (as it was) and `vsm sides 2`;
+-  NPC and fire are hidden, light is frozen (`OPENGOTHIC_LIGHT_FREEZE=1`), without TAA and GI, 960×540;
+- new `cam at` test bench team puts camera in a point of the world.
 
-**Знак отсечения в меш-шейдере** проверен отдельно. При `vsm sides 1` кадры меш-пути совпадают до пикселя с кадрами вершинного пути, где отсекает сам конвейер (`OPENGOTHIC_MS=0`, новая переменная по образцу `OPENGOTHIC_VSM`). Проверка: рынок и хижина днём, мешки и интерьер ночью — 0,000–0,001 % пикселей с разницей больше 2 из 255. Солнце не изменилось.
+**Cut-off sign in the mesh shader** separately checked. In `vsm sides 1`, the mesh-path frames coincide to a pixel with the top-path frames where the pipeline itself cuts off (`OPENGOTHIC_MS=0`, a new sample variable `OPENGOTHIC_VSM`). Check: market and hut during the day, bags and interior at night - 0,000–0,001 % pixels with a difference greater than 2 from the 255. The sun hasn't changed.
 
-**Итог обхода** — [`tools/rank.py`](tools/rank.py): блоки 8×8, «темнее» — больше чем на 6 из 255 и на 25 %. Сравнивались две стороны у всего и одна.
+**Outcome of the bypass** — [`tools/rank.py`](tools/rank.py):  8×8"blocks," darker than 6 from 255 and more 25 %. There were two sides to everything and one.
 
-| Темнее с двумя сторонами | ракурсов из 1818 |
+| Darker on both sides | angled 1818 |
 |---|---|
-| хоть один блок | 1350 (74 %) |
-| ≥30 блоков | 485 (27 %) |
-| ≥100 блоков (≥1,2 % кадра) | 216 (12 %), у 125 скоплений из 303 |
-| ≥1000 блоков | 13 (1 %) |
+| single-block | 1350 (74 %) |
+| ≥30 block | 485 (27 %) |
+| ≥100 blocks (≥1,2 % of frame) | 216 (12 %), at 125 cluster 303 |
+| ≥1000 block | 13 (1 %) |
 
-**Сверка с трассировщиком** — [`tools/verify.py`](tools/verify.py), 79 ракурсов: 40 самых тёмных, 30 случайных из середины, 10 самых светлых. Блоки 16×16. «Эталон тёмный» — у трассировщика меньше половины света прежнего кадра (с поправкой на его общий уровень): утечка настоящая. «Эталон светлый» — больше 0,8 от прежнего: тень ложная.
+**Reconciliation with tracer** — [`tools/verify.py`](tools/verify.py), 79  40 darkest, 30 random from the middle, 10 lightest.  16×16 blocks. "Etalon dark" - the tracer has less than half the light of the previous frame (adjusted for its general level): the leak is real. "Etalon light" - more 0,8 from the previous one: the shadow is false.
 
-| Вариант | затемнено блоков | эталон тёмный | эталон светлый |
+| Variant | block-shaped | archetype | light-colored |
 |---|---|---|---|
-| обе стороны у всего, эталон с отсечением задних сторон | 12 853 | 4 % | 79 % |
-| обе стороны у всего, эталон двусторонний | 11 406 | 50 % | 26 % |
-| **обе стороны только у сетки мира**, эталон двусторонний | 3 631 | 45 % | 16 %; без одного ракурса 1 % |
+| both sides of everything, a standard with the cutting off of the back sides | 12 853 | 4 % | 79 % |
+| both sides of the world, the standard of bilateral | 11 406 | 50 % | 26 % |
+| **both sides are just on the grid of the world**, bilateral | 3 631 | 45 % | 16 %; single-angle 1 % |
 
-- Первая строка показала, что эталон с отсечением слеп к утечке, а не что затемнение ложное. Дальше сверка шла с двусторонними теневыми лучами.
-- Предметы с обеих сторон закрывают 5726 блоков утечки против 1645, но дают ложные тени на 2995 блоках:
-  - каминные полки со свечами (`NW_CITY_FIREPLACE_LARGE_02`, лампа `FIRESMALL` висит над пламенем свечи `NW_CITY_CANDLE_01`);
-  - сети (`NW_HARBOUR_FISHINGNET*`);
-  - пол у камина.
+- The first line showed that the cut-off standard is blind to leakage, not that dimming is false. Then the reconciliation went with bilateral shadow rays.
+- Items on both sides close 5726 leakage blocks against 1645, but give false shadows on 2995 blocks:
+  - fireplace shelves with candles (`NW_CITY_FIREPLACE_LARGE_02`, `FIRESMALL` lamp hangs over candle flame `NW_CITY_CANDLE_01`);
+  - network (`NW_HARBOUR_FISHINGNET*`);
+  - fire-floor.
 
-  Отладочная окраска: заслонка — на полпути от пламени к поверхности, а не сама поверхность. Механизм не разобран до конца.
-- Единственный ракурс со «светлым эталоном» у сетки мира — земля под фонарём на скале (c002). Там метрику обманул лунный свет; глазами кадр после правки и эталон оба тёмные.
+  Debugging: The flap is halfway from the flame to the surface, not the surface itself. The mechanism is not fully dismantled.
+- The only angle with a "light standard" at the grid of the world is the ground under the lantern on the rock (c002). There, the metric was fooled by moonlight; the image after the edit and the standard are both dark.
 
-## Ложные тени двусторонней карты и чтение
+## False shadows of a two-way map and reading
 
-Со второй стороной в карте стоит и сама освещённая поверхность, и всё вокруг неё, обращённое к свету. Чтение было рассчитано на карту дальних сторон:
+With the second side in the map is the illuminated surface itself, and everything around it, facing the light. Reading was designed for a map of the far sides:
 
-- Ядро PCSS у поверхности под скользящим светом захватывает тексели за горизонтом её плоскости. Их лучи плоскость не пересекают, и их сравнивали с удвоенной глубиной приёмника. Стены ниши и рамы ближе этого становились заслонкой: подоконник под свечой темнел, хотя между пламенем и ним ничего нет.
-- Нижняя граница глубины приёмника (половина его глубины) делала заслонкой саму плоскость там, где луч текселя встречает её ближе.
+- The PCSS core at the surface under sliding light captures the texels beyond the horizon of its plane. They did not cross the plane, and they were compared to the depth of the receiver twice. The walls of the niche and frame closer to this became a damper: the window sill under the candle darkened, although there is nothing between the flame and it.
+- The lower boundary of the depth of the receiver (half its depth) made the plane itself a flap where the Texel beam meets it closer.
 
-Для двусторонней карты (`vsmLampSides` 2 и 3) — три правки:
-- глубина приёмника на луче текселя не больше его собственной: заслонка должна быть ближе к лампе, чем приёмник;
-- нижней границы нет;
-- плоскость приёмника сдвинута к лампе на 0,5 см и тексель грани — смещение по нормали.
+For two-way card (`vsmLampSides` 2 and 3) – three edits:
+- the depth of the receiver on the Texel beam is no greater than its own: the flap should be closer to the lamp than the receiver;
+- no lower bound;
+- the plane of the receiver is shifted to the lamp on 0,5 cm and the texel of the face - displacement by normal.
 
-## Правка
+## Change
 
-- **`shader/materials/main.vert`, `meshShader`.** Вершины мешлета в общей памяти (`vsmClip`: x, y, w), барьер, затем у каждого треугольника знак однородного определителя. Отсекается положительный (так отсекал `CullMode::Front` при фронте по часовой стрелке у Tempest):
-  - на страницах солнца — всегда;
-  - на гранях ламп — у предметов и при `vsmLampSides` 1.
-- **`common/graphics/shaders.cpp`, `materialPipeline`.** Конвейер `T_Vsm` на пути меш-шейдеров не отсекает. На вершинном пути (Metal, `-ms 0`, частицы) — `CullMode::Front`, как было.
-- **`shader/lighting/light.frag`, `omniFace`.** Чтение двусторонней карты — выше.
-- **`scene.vsmLampSides`** в общем UBO ставит `Renderer::draw`:
-  - `1` — дальняя сторона, как было;
-  - `2` — обе стороны сетки мира (по умолчанию);
-  - `3` — обе стороны и у предметов (для опытов).
+- **`shader/materials/main.vert`, `meshShader`.** Memory apexes (`vsmClip`: x, y, w), barrier, then each triangle has a homogeneous determinant sign. The positive is cut off (so `CullMode::Front` was cut off at the clockwise front at the Tempest):
+  - on the pages of the sun, always;
+  - on the edges of lamps - at objects and at `vsmLampSides` 1.
+- **`common/graphics/shaders.cpp`, `materialPipeline`.** The `T_Vsm` pipeline on the path of the mesh shaders does not cut off. On the vertex path (Metal, `-ms 0`, particles) - `CullMode::Front`, as it was.
+- **`shader/lighting/light.frag`, `omniFace`.** Reading the two-way map - above.
+- **`scene.vsmLampSides`** in general, UBO puts `Renderer::draw`:
+  - `1` — far side, as it was;
+  - `2` — both sides of the grid of the (world by default);
+  - `3` — both sides and objects for (experiments).
 
-  Настройка — `[INTERNAL] vsmLampSides`; для стендов главнее `OPENGOTHIC_VSM_LAMP_SIDES=1|2|3`, команда стенда — `vsm sides 1|2|3|0`. Без меш-шейдеров всегда `1`.
+  Setting up — `[INTERNAL] vsmLampSides`; for test benchs above `OPENGOTHIC_VSM_LAMP_SIDES=1|2|3`, the test bench team — `vsm sides 1|2|3|0`. No mesh shaders, always `1`.
 
-## Проверка
+## Verification
 
-Ryzen, RTX 3080, 2560×1440. Кадры и сценарии — `/mnt/shared/gothic-ai/lamp-one-sided/2026-11-10/`.
+Ryzen, RTX 3080, 2560×1440. Footage and scenarios — `/mnt/shared/gothic-ai/lamp-one-sided/2026-11-10/`.
 
-### Против эталона
+### Against the standard
 
-Кадры без героя, `-rt 1 -gi 1`, без TAA; эталон — трассировщик с двусторонними теневыми лучами, 12 с накопления. Метрика `gi_compare`: клетки 8×4, средние колонки исключены, яркость после тонмаппера.
+No Hero, No `-rt 1 -gi 1`, No Hero TAA; reference - tracer with bilateral shadow rays, 12 with accumulation.  `gi_compare` metric: 8×4 cells, middle columns excluded, brightness after tonmapper.
 
-| Ракурс | медиана до → после | самая яркая клетка до → после | клеток вне ±15 % до → после |
+| Racource | median before | the brightest cage before the | cells outside ±15 % before |
 |---|---|---|---|
 | `harbour-night-1` | 1,00 → 1,01 | 1,46 → 1,47 | 6 → 6 |
 | `harbour-night-2` | 1,04 → 1,05 | 1,35 → 1,36 | 7 → 7 |
 | `hut-night-1` | 0,97 → 0,96 | 1,12 → 1,12 | 1 → 1 |
 | `interior-night-2` | 0,99 → 1,00 | 1,37 → 1,38 | 3 → 3 |
-| `leak-lamp-night` (мешки) | 1,01 → 1,01 | 1,08 → 1,12 | 0 → 0 |
-| стол под свечой (c046) | 1,01 → 1,00 | **9,01 → 1,84** | 8 → 4 |
-| комната с ковром (c221) | 0,98 → 0,96 | **14,15 → 1,48** | 8 → 5 |
-| окно в нише (c181) | 1,08 → 1,08 | 4,11 → 3,73 | 10 → 8 |
-| пол под домом (c070) | 1,08 → 1,08 | 3,51 → 2,09 | 4 → 4 |
-| лавка и пол (c074) | 1,01 → 1,00 | 1,71 → 1,36 | 4 → 3 |
-| стена у ворот (c180) | 0,97 → 0,96 | 13,63 → 13,62 | 6 → 4 |
+| `leak-lamp-night` (bags) | 1,01 → 1,01 | 1,08 → 1,12 | 0 → 0 |
+| candle-board (c046) | 1,01 → 1,00 | **9,01 → 1,84** | 8 → 4 |
+| carpet-room (c221) | 0,98 → 0,96 | **14,15 → 1,48** | 8 → 5 |
+| niche-window (c181) | 1,08 → 1,08 | 4,11 → 3,73 | 10 → 8 |
+| floor (c070) | 1,08 → 1,08 | 3,51 → 2,09 | 4 → 4 |
+| shop-floor (c074) | 1,01 → 1,00 | 1,71 → 1,36 | 4 → 3 |
+| gatewall (c180) | 0,97 → 0,96 | 13,63 → 13,62 | 6 → 4 |
 
-- Трассировщик на `interior-night-1` дал чёрный кадр (первый в прогоне не накопился). Ракурс сравнён по кадрам ниже.
-- Пять стандартных ракурсов ламп почти не изменились. Их лампы стоят у замкнутых стен, утечки там не было.
+- Traceer on `interior-night-1` gave a black frame (the first in the run did not accumulate). The angle is compared in frames below.
+- The five standard lamp angles have barely changed. Their lamps are standing at closed walls, there was no leak there.
 
-### Кадры «до | после»
+### Footage "up to | after"
 
-Как видит игрок (`-rt 0`, TAA), справа — эталон или разница:
+As the player sees (`-rt 0`, TAA), the right is the benchmark or difference:
 
-- найденные места:
-  - [стол под свечой](1-c046-h0.jpg);
-  - [комната с ковром](2-c221-l225.jpg);
-  - [окно в нише](3-c181-h270.jpg);
-  - [пол под домом](4-c070-h270.jpg);
-  - [лавка и пол](5-c074-h90.jpg);
-  - [стена у ворот](6-c180-h90.jpg);
-- ракурсы ламп с разницей ×6:
-  - [гавань 1](7-harbour-night-1.jpg), [гавань 2](8-harbour-night-2.jpg);
-  - [интерьер 1](9-interior-night-1.jpg), [интерьер 2](10-interior-night-2.jpg);
-  - [хижина](11-hut-night-1.jpg), [мешки](12-leak-lamp-night.jpg).
+- spot:
+  - [candle-board](1-c046-h0.jpg);
+  - [carpet-room](2-c221-l225.jpg);
+  - [niche-window](3-c181-h270.jpg);
+  - [floor](4-c070-h270.jpg);
+  - [shop-floor](5-c074-h90.jpg);
+  - [gatewall](6-c180-h90.jpg);
+- lamp-point ×6:
+  - [harbor 1](7-harbour-night-1.jpg), [harbor 2](8-harbour-night-2.jpg);
+  - [interior 1](9-interior-night-1.jpg), [interior 2](10-interior-night-2.jpg);
+  - [cabin](11-hut-night-1.jpg), [bags](12-leak-lamp-night.jpg).
 
-Ракурсы обхода сняты с точек у лампы и не всегда удачны как вид: камера бывает внутри стены или под полом. Их цель — показать утечку.
+The angles of the bypass are taken from the points near the lamp and are not always successful as a view: the camera is inside the wall or under the floor. Their goal is to show the leak.
 
-Без TAA в стандартных ракурсах меняется меньше 0,4 % пикселей больше чем на 8 из 255, в интерьерах — около 1 %. В интерьерах это светлые края у предметов рядом со свечой: кромка стола, подножие свечи, контуры чучела. Смещение плоскости приёмника чуть ослабило контактные тени предметов (раздел «Ограничения»).
+Without TAA, less 0,4 % of pixels change in standard angles than 8 from 255, in interiors – about 1 %. In the interiors, these are light edges near objects next to a candle: the edge of the table, the foot of the candles, the contours of the stuffed person. Shifting the receiver plane slightly weakened the contact shadows of objects (section "Limitations").
 
 ### vsm-clips
 
-1280×720, `OPENGOTHIC_VSM_LAMP_SIDES=1` против умолчания, [лист](13-vsm-clips.jpg).
+1280×720, `OPENGOTHIC_VSM_LAMP_SIDES=1` silently, [sheet](13-vsm-clips.jpg).
 
-- Жаровня гавани, проход героя у жаровни, ночная и дневная гавань — без изменений (до 0,006 % пикселей больше чем на 8 из 255).
-- Интерьеры 2–4 — 0,5–0,9 % пикселей, в основном светлее: края у камина и у фигур рядом со свечой. Это то же ослабление контактных теней.
-- Рынок днём — 0,05 %: чуть темнее у стен, свет фонарей днём.
+- Harbour roast, hero's pass by the brazier, night and day harbor - unchanged (up to 0,006 % pixels more than on 8 from the 255).
+-  2–4 — 0,5–0,9 % pixels, mostly lighter: edges near the fireplace and figures near the candle. It's the same weakening of contact shadows.
+- Market during the day - 0,05 %: slightly darker near the walls, lights during the day.
 
-### Цена кадра
+### The price of the frame
 
-`BENCH_HOST=ryzen PERF_WINDOW=2560x1440 PERF_REPEAT=2 scripts/perf.sh harbour-night interior`, `-rt 0`, VSM с мягкими тенями ламп. Сравнение — `main` `2f95a0c42` против ветки, и ветка с `OPENGOTHIC_VSM_LAMP_SIDES=1`: отсечение в меш-шейдере без второй стороны.
+`BENCH_HOST=ryzen PERF_WINDOW=2560x1440 PERF_REPEAT=2 scripts/perf.sh harbour-night interior`, `-rt 0`, VSM soft-shaded. Comparison - `main` `2f95a0c42` vs. branch, and branch with `OPENGOTHIC_VSM_LAMP_SIDES=1`: cut-off in a mesh shader without a second side.
 
-| Место | GPU mean, мс: main → ветка (→ одна сторона) | GPU p95, мс | FPS | p95 кадра, мс |
+| Place | GPU mean, MS: main → branch (→ one side) | GPU p95, ms | FPS | p95 frame, ms |
 |---|---|---|---|---|
-| ночная гавань | 2,466 → 2,442 (2,527) | 2,84 → 2,81 (2,85) | 124,5 → 125,6 (122,7) | 9,46 → 9,41 (9,60) |
-| интерьер | 3,212 → 3,109 (3,240) | 4,02 → 3,85 (4,04) | 127,3 → 123,9 (122,6) | 9,09 → 9,53 (9,49) |
+| night-harbour | 2,466 → 2,442 (2,527) | 2,84 → 2,81 (2,85) | 124,5 → 125,6 (122,7) | 9,46 → 9,41 (9,60) |
+| interior | 3,212 → 3,109 (3,240) | 4,02 → 3,85 (4,04) | 127,3 → 123,9 (122,6) | 9,09 → 9,53 (9,49) |
 
-- Разница — в пределах шума прогонов. Ракурсы интерьера между прогонами расходятся на 0,1–0,2 мс GPU в обе стороны.
-- Вторая сторона граней и отсечение в меш-шейдере (общая память и барьер на мешлет VSM) цены не добавили.
-- Кадр упирается в CPU: GPU тратит 2,4–3,2 мс из 8.
+- The difference is within the noise of the run. Interior angles between runs diverge on 0,1–0,2 ms GPU in both directions.
+- The second side of the facets and cut-off in the mesh shader (total memory and barrier to the VSM medlet) prices did not add.
+- The frame rests on CPU: GPU spends 2,4–3,2 ms from 8.
 
-Строки в `docs/performance.md` поэтому нет. Прогоны — `perf-stand/runs/perf-20261110T204307Z-59956` (`main`), `…205300Z-73311` (ветка), `…212133Z-44459` (одна сторона) на хранилище `gq`.
+The `docs/performance.md` line is not. Runs – `perf-stand/runs/perf-20261110T204307Z-59956` (`main`), `…205300Z-73311` (branch), `…212133Z-44459` (one side) to storage `gq`.
 
-## Ограничения
+## Limitations
 
-- **Предметы хранят дальнюю сторону.** Утечка сквозь односторонний меш предмета лицом к лампе осталась: по сверке это втрое больше площади, чем у сетки мира. Обе стороны у предметов (`vsm sides 3`) дают ложные тени у каминов, свечей и сетей; механизм не разобран — следующий шаг. **2026-11-11:** тени оказались настоящими, ошибался эталон; предметы с обеих сторон — по умолчанию ([разбор](../2026-11-11-lamp-objects-two-sided/README.md)).
-- **Mac.** Без меш-шейдеров (Metal) грани ламп — как было, `vsmLampSides` там всегда 1. VSM на Mac по умолчанию выключен.
-- **Контактные тени.** Смещение плоскости приёмника к лампе (0,5 см и тексель) чуть ослабляет контактные тени предметов у самой лампы: светлый край у подножия свечи, у кромки стола.
-- **Эталон.** Трассировщик `gi-reference` и лучевые тени `-rt` пропускают свет ламп сквозь одностороннюю поверхность лицом к лампе. Для таких мест сравнивать с ним нельзя без двусторонних теневых лучей. Сделать их его умолчанием — отдельный вопрос: в коде отсечение оправдано растительностью.
+- **Objects store the far side.** Leakage through a one-way mess of the object facing the lamp remained: in reconciliation it is three times more area than the grid of the world. Both sides of objects (`vsm sides 3`) give false shadows to fireplaces, candles and nets; the mechanism is not disassembled - the next step. **2026-11-11:** the shadows were real, the standard was wrong; objects on both sides are by default ([analysis](../2026-11-11-lamp-objects-two-sided/README.md)).
+- **Mac.** Without the Mush Shaders (Metal) of the Lamp Faces – As it was, `vsmLampSides` is always there 1. VSM on Mac by default turned off.
+- **Contact shadows.** Shifting the plane of the receiver to the lamp (0,5 cm and texel) slightly weakens the contact shadows of objects at the lamp itself: a bright edge at the foot of the candle, at the edge of the table.
+- **Reference.** The `gi-reference` tracer and `-rt` radial shadows pass the light of the lamps through a one-sided surface facing the lamp. For such places, it is impossible to compare with it without bilateral shadow rays. Making them silent is a separate question: in the code, cutting off is justified by vegetation.
 
-## Как смотрели
+## Looking at it
 
-- Отладочная окраска «что затеняет пиксель»: доля перекрытых текселей; заслонка у плоскости, посередине или у лампы. Патч вне ветки — на хранилище, вместе с правкой трассировщика для двусторонних теневых лучей.
-- Ближние к лампе предметы — по `vobs.json` базы (`worlds/NEWWORLD`).
+- Debugging coloring "that shades the pixel": the proportion of overlapped teksels; flap-to-plane middle-light. Patch off-branch - to the storage, along with editing the tracer for bilateral shadow rays.
+- Nearest objects to the lamp - by `vobs.json` base (`worlds/NEWWORLD`).

@@ -1,189 +1,189 @@
-# Ворота города
+# City gates
 
-## Как работает сейчас
+## How it works now
 
-Герой может договориться о проходе в разговоре голосом или текстом. Решение
-стражника исполняет код: фраза «проходи» сама по себе разрешение не меняет.
-[gates.py](../server/src/gothic_ai/gates.py) — расширение разговора с обстановкой
-«Ворота» и инструментами `let_pass` и `vouch_for_hero`. Оно включено по умолчанию;
-`gothic-ai serve --no-gates` отключает это расширение и условие прохода в сделках.
-Родные диалоги и патчи закона общины остаются самостоятельными путями.
+The hero can agree on the passage in a conversation by voice or text. Solution
+the guard executes the code: the phrase "pass" by itself does not change the permission.
+[gates.py](../server/src/gothic_ai/gates.py) — setting-up
+" Gates and `let_pass` tools and `vouch_for_hero`. It's on by default;
+`gothic-ai serve --no-gates` disables this extension and the condition of passage in transactions.
+Native dialogues and community law patches remain independent ways.
 
-Расширение работает для `MIL_310_STADTWACHE`, `MIL_333_STADTWACHE` и
-`MIL_305_TORWACHE`, когда родная проверка поста из `FIRSTWARN` истинна:
-ближайшая точка стражника совпадает с точкой его поста. У первых двух разрешение
-ставится обоим привратникам городских ворот; у `MIL_305` — только ему самому.
-Страж сохраняет родной распорядок и охрану прохода.
+Extension works for `MIL_310_STADTWACHE`, `MIL_333_STADTWACHE` and
+`MIL_305_TORWACHE`, when the native `FIRSTWARN` post check is true:
+the nearest point of the guard coincides with the point of his post. The first two are allowed
+it is placed on both gates of the city;  `MIL_305` is just for him.
+The guard maintains the native routine and security of the passage.
 
-Код проверяет основания через `story_eval`: условие родного узла вместе с
-условием его ветки, которая действительно ставит `AIV_PASSGATE`. В обстановку
-попадают только подтверждённые сейчас основания с точным id для `basis`:
+The code checks the bases via `story_eval`: the condition of the native node along with the
+the condition of his branch, which actually puts `AIV_PASSGATE`. In the situation
+only validated bases with an exact id for `basis`:
 
-| Привратник | Основание |
+| The gatekeeper | Ground |
 |---|---|
-| `MIL_310` | `PASSIERSCHEIN`: у героя пропуск |
-| `MIL_310` | `ZUMSCHMIED`: одежда фермера и знание `DIA_MALETH_TOTHECITY` |
-| `MIL_310` | `DIA_ADDON_MIL_310_STADTWACHE_CONSTANTINO`: травы при идущем поручении Константино |
-| `MIL_305` | `PASSASCITIZEN`: ученичество городского мастера; `PASSASMIL`, `PASSASMAGE`, `PASSASSLD`: соответствующая гильдия |
+| `MIL_310` | `PASSIERSCHEIN`: hero's pass |
+| `MIL_310` | `ZUMSCHMIED`: farmer's clothing and knowledge `DIA_MALETH_TOTHECITY` |
+| `MIL_310` | `DIA_ADDON_MIL_310_STADTWACHE_CONSTANTINO`: herbs on Constantino's order |
+| `MIL_305` | `PASSASCITIZEN`: township; `PASSASMIL`, `PASSASMAGE`, `PASSASSLD`: guild-like |
 
-`let_pass{basis, claim, about}` имеет три способа разрешить вход. С id родного
-основания код повторно проверяет его и после реплики исполняет программу
-соответствующего узла: изменения сюжета, разрешение прохода и журнал. Реплики
-и меню остаются в текущем разговоре. С `basis: "claim"` NPC принимает конкретные
-слова героя на веру. `claim` содержит от 1 до 200 знаков; `about` — символ NPC,
-на которого герой сослался, либо пустую строку. Код ставит проход и пишет
-`gate_claim{npc, claim, about, believed: true, day, hour, minute}` в хронику
-ветки сохранения. Это факт принятого заявления, а не знание стражника об истине.
-Третий способ — `basis: "vouch"`, если до этого привратника дошло действующее
-поручительство. Истории о драконах сами по себе права входа не дают — это прямо
-сказано модели привратника.
+`let_pass{basis, claim, about}` there are three ways to allow entry. With id native
+the code re-checks it and after the line executes the program
+relevant node: story changes, pass resolution and log. Remarks
+the menu is still in the conversation.  `basis: "claim"` NPC takes specific
+heroism. `claim` contains from 1 to 200 characters; `about` — symbol NPC,
+the one the hero referred to or an empty line. Code puts a passage and writes
+`gate_claim{npc, claim, about, believed: true, day, hour, minute}` chronicle
+save. It is the fact of the statement accepted, not the guard's knowledge of the truth.
+The third way is `basis: "vouch"`, if the current gatekeeper has reached the current one
+guarantee. Dragon stories do not give entry rights in themselves - it is direct
+it says the gatekeeper model.
 
-`vouch_for_hero{note}` доступен только людям с весом в городе из
-[gamedata/gates.json](../server/src/gothic_ai/gamedata/gates.json): паладинам,
-Андрэ и командирам ополчения, мастерам Гараду, Босперу, Константино, Маттео и
-Торбену, магу воды Ватрасу. Лотар входит в список как паладин. Согласится ли
-человек поручиться, решает разговорная модель по его характеру; код проверяет
-право на инструмент и записывает автора и время поручительства в хронику.
-Запись создаётся при выполнении `vouch_for_hero`, поэтому следующий `plan tell`
-в том же ответе модели уже может выбрать и передать это поручительство.
-Оно действует двое игровых суток. Привратник узнаёт о нём, только когда
-поручитель находится не дальше 10 м от него либо выполнил существующее
-поручение `plan` «рассказать» именно этому привратнику. Тогда в блоке «Ворота»
-появляется имя, положение и время, например: «За героя поручился Лотар,
-паладин, сегодня в 14:30». Слова героя о поручителе этого основания не создают.
+`vouch_for_hero{note}` only available to people with city weight
+[gamedata/gates.json](../server/src/gothic_ai/gamedata/gates.json): paladin,
+André and the militia commanders, masters Garad, Bosper, Constantino, Matteo and
+Torbena, water magician Watras. Lothar is listed as a paladin. Will you agree
+A man vouchs for it, decides a conversational model by his character; code
+right to the instrument and records the author and the time of the guarantee in the chronicle.
+The recording is created when `vouch_for_hero` is executed, so the following is the `plan tell`
+in the same answer, the model can already select and transfer this guarantee.
+It operates for two game days. The gatekeeper only finds out about him when
+the guarantor is not further than 10 m from it or has fulfilled the existing
+ `plan` 's order to "tell" this particular gatekeeper. Then in the Gateway "block"
+name, position and time appear, for example: "Lothar vouched for the hero,
+paladin, today in 14:30». The words of the hero about the guarantor of this basis do not create.
 
-Поручитель отвечает за героя, пока действует поручительство и ещё трое игровых
-суток после его окончания. Если в этот срок городскому закону становится известно
-преступление героя в городе, поручитель получает заметку и теряет доверие к
-герою через [trust.py](../server/src/gothic_ai/trust.py). Отдельный факт
-`gate_vouch_broken` запускает городские слухи «X поручился за преступника»;
-[people_knowledge.py](../server/src/gothic_ai/people_knowledge.py) хранит их как
-знание о поручителе. Исходное поручительство и факт чужого преступления не
-переписываются.
-Доверие поручителя описывает вид преступления из `crime_kind`, а заголовок
-«X поручился за преступника» остаётся текстом городского слуха.
+The guarantor is responsible for the hero while the guarantee and three more game
+day after the end of the. If, within this period, the City Council becomes aware of
+crime of the hero in the city, the guarantor receives a note and loses confidence in the
+hero [trust.py](../server/src/gothic_ai/trust.py). A separate fact
+`gate_vouch_broken` city rumors ' "X vouched for criminal'";
+[people_knowledge.py](../server/src/gothic_ai/people_knowledge.py) keep them as
+surety-knowledge. The original guarantee and the fact of someone else's crime is not
+copy.
+The trust of the surety describes the type of crime from `crime_kind`, and the title
+"X The vouchers for the criminal" remains the text of the city rumor.
 
-Правдой заявления с `about` владеет код. При выдаче прохода он проверяет
-настоящую связь героя с названным NPC: поручительство, поручение, сделку,
-назначенную этим NPC встречу в хронике либо ученичество у него в VM
-(`PLAYER_ISAPPRENTICE` и мастер). Без такой связи заявление ложно. Если
-`about` пуст, правило его не проверяет: остаются обычные улики и свидетели.
-NPC, которого назвали, подтверждает только правду кода и отрицает ложь, когда
-о заявлении спрашивают через `ask_witness` или ему рассказывают о нём.
-Для проверки через `ask_witness` привратник копирует текст принятого заявления
-в `said` из блока «Ворота». Другие вопросы тому же NPC сохраняют обычные улики,
-прикрытие героя и инструменты; выполненная проверка заявления не повторяется.
-Одновременные проверки используют один установленный вердикт. Память названного
-NPC записывается после успешного отзыва прохода, поэтому повторы при ошибках игры
-не накапливают одинаковые заметки. Привратник не получает собственный слух о поимке.
+The truth of the statement with `about` owns the code. When issuing a passage, he checks
+the real connection of the hero with the called NPC: surety, commission, deal,
+the appointment of this NPC in the chronicle or apprenticeship with him in VM
+(`PLAYER_ISAPPRENTICE` master). Without such a connection, the statement is false. If
+`about` the rule does not check it: there are ordinary evidence and witnesses.
+NPC, he is the only one who is called to be true and who denies the lie
+the application is asked through `ask_witness` or told about it.
+To check through `ask_witness`, the gatekeeper copies the text of the accepted statement
+in `said` from the "Gateway block". Other NPC questions retain the usual evidence,
+hero cover and tools; the application verification is not repeated.
+Simultaneous inspections use one set verdict. Memory of the named
+NPC it is recorded after a successful revocation of the passage, so replays when the game is mistaken
+they don't accumulate the same notes. The gatekeeper doesn't get his own catch rumor.
 
-На следующее игровое утро, с 06:00, пустивший на слово привратник проверяет
-заявление, если названный — доступный горожанин, до которого можно дойти.
-Если он не горожанин, не имеет доступного распорядка, мёртв или отсутствует,
-хроника помечает утреннюю проверку как пропущенную (`truth: null`, `skipped`).
-Она больше не вызывает опрос всего мира; личный опрос названного NPC остаётся возможен.
-Раскрытая ложь проходит через существующий `quests.caught`, доверие и слухи:
-проход отзывается программой графа,
-у обоих стражников пары сбрасываются `AIV_PASSGATE` и
-`MIL_*_SCHONMALREINGELASSEN`, чтобы родной `FIRSTWARN` не впустил героя снова.
-Привратник запоминает ложь в `trust`, среди городской стражи идёт слух, а
-минимальная взятка этого привратника для героя удваивается до 120 золотых.
-Правдивое заявление этих последствий не вызывает.
+The next game morning, with 06:00, the gatekeeper is checking in
+statement if the named is an accessible citizen, which can be reached.
+If he is not a citizen, has no available routine, is dead or absent,
+the Chronicle Marks Morning Checkup as Missed (`truth: null`, `skipped`).
+She no longer calls the world's poll; A personal survey called NPC remains possible.
+Disclosed lies run through existing `quests.caught`, trust and rumors:
+passage is revoked by the count's program,
+both guards have `AIV_PASSGATE` reset and
+`MIL_*_SCHONMALREINGELASSEN`, so that the native `FIRSTWARN` does not let the hero again.
+The gatekeeper remembers the lies in `trust`, there is a rumor among the city guards, and
+the minimum bribe of this gatekeeper for the hero doubles to 120 gold.
+A truthful statement of these consequences does not cause.
 
-Взятка оформляется через [deals.py](../server/src/gothic_ai/deals.py):
-`propose_deal` с `let_pass: true` и немедленной передачей золота от героя.
-`MIL_310` и `MIL_333` начинают со 100 золотых, минимум — 60; меньшую цену код
-отклоняет с причиной для модели. `MIL_305` взяток не берёт; другим NPC такое
-условие сделки недоступно. При принятии клавишей Y золото и разрешение меняются
-одной игровой программой. Как в родном `BRIBE`, личный уровень отпущения
-говорящего становится текущим плюс один; преступление этим не оплачивается.
-Поле `let_pass` и описание прохода есть в схеме сделки только у привратника
-на посту; `--no-gates` убирает их из запросов модели.
+The bribe is issued through [deals.py](../server/src/gothic_ai/deals.py):
+`propose_deal`  `let_pass: true` and immediate transfer of gold from the hero.
+`MIL_310`  `MIL_333` starts with 100 gold, minimum — 60; lower-price
+reject with reason for the model. `MIL_305` bribe-free; other NPC squirrel
+deal-dealing. When you accept Y, the gold and resolution change
+play-play. As in native `BRIBE`, personal level of scapegoating
+the speaker becomes current plus one; the crime is not paid for by this.
+The `let_pass` field and the description of the passage are in the transaction scheme only for the gatekeeper
+post; `--no-gates` remove them from model requests.
 
-Известное закону неоплаченное нападение, кража или убийство закрывает все
-основания, принятую на веру просьбу и взятку через `city_entry_blocked()`.
-Проверки закона, поста, основания и наличия золота повторяются при исполнении.
-Овца сама по себе вход не закрывает. Оплата законнику снимает запрет по обычным
-правилам [закона общины](crime.md#ворота-города-после-слоя-3).
+Known by law, unpaid assault, theft or murder closes everything
+grounds accepted on faith request and bribery through `city_entry_blocked()`.
+Checks of the law, fast, basis and availability of gold are repeated in execution.
+The sheep itself does not close the entrance. Payment to the lawyer lifts the ban on the usual
+rules [community](crime.md#city-gate-after-the-layer-3).
 
-Проход исполняется существующим протоколом графа: `graph_patch` ставит
-одноразовый `state`-триггер, его программа пишет `AIVAR[14]`, родную переменную
-`MIL_*_SCHONMALREINGELASSEN` и вызывает `B_CHECKLOG`. Программа обёрнута
-`city_entry_program` из
-[crime_law_graph.py](../server/src/gothic_ai/crime_law_graph.py); после ответа
-`trigger_fired` временный триггер снимается. Нового сообщения или номера
-протокола нет. Для каждого стражника повторно используются один счётчик и одна
-переменная результата; старый триггер снимается до сброса их значений и установки
-нового. При таймауте уведомления код читает счётчик и результат из игры, чтобы уже
-исполненный проход считался успешным. Если чтение результата после пяти секунд
-не удаётся, повторное чтение счётчика либо неопределённое состояние сделки
-защищают от повторного списания: модель не получает права взять плату снова.
-Нулевые счётчики, подтверждённые после снятия триггера, означают обычный отказ.
-При неизвестном исходе `let_pass{claim}` принятое заявление сохраняется
-с `admission: unknown`, а модель получает сообщение о неизвестном исходе.
-Если исход взятки остаётся неизвестным, сделки этого привратника блокируются
-до загрузки мира: это сохраняет защиту от повторной оплаты.
-Одновременная попытка у того же стражника отклоняется.
-[vanilla._bridge](../server/src/gothic_ai/vanilla.py) переводит
-родные `set_field AIVAR AIV_PASSGATE` и `B_CHECKLOG` во внутренние серверные
-эффекты `gate_pass` и `gate_checklog`. Поэтому концовка
-`MIS_ADDON_LESTER_PICKFORCONSTANTINO` может исполниться через `accept_quest`.
+The passage is executed by the existing graph protocol: `graph_patch` puts
+a one-time `state` trigger, its program writes `AIVAR[14]`, the native variable
+`MIL_*_SCHONMALREINGELASSEN` cause `B_CHECKLOG`. Program wrapped
+`city_entry_program` from
+[crime_law_graph.py](../server/src/gothic_ai/crime_law_graph.py); after-response
+`trigger_fired` time-trigger off. New message or number
+no protocol. For each guard, one counter and one reuse
+variable; old trigger is removed before resetting their values and installation
+new. When the notification timeout, the code reads the counter and the result from the game so that it is already
+the completed passage was considered successful. If you read the results after five seconds
+failure to read the counter again or uncertain transaction status
+protect against re-write-off: model does not get the right to take the fee again.
+Zero counters confirmed after trigger is removed mean normal failure.
+If the `let_pass{claim}` outcome is unknown, the accepted statement is retained
+ `admission: unknown` and the model receives an unknown outcome.
+If the outcome of the bribe remains unknown, the transactions of this gatekeeper are blocked
+before loading the world: this retains protection against repayment.
+A simultaneous attempt by the same guard is rejected.
+[vanilla._bridge](../server/src/gothic_ai/vanilla.py) translator
+ `set_field AIVAR AIV_PASSGATE` and `B_CHECKLOG` native to internal servers
+effects of `gate_pass` and `gate_checklog`. So the ending
+`MIS_ADDON_LESTER_PICKFORCONSTANTINO` may be performed through `accept_quest`.
 
-Проверки расширения — [test_gates.py](../server/tests/test_gates.py),
-[test_gate_rules.py](../server/tests/test_gate_rules.py) и
-[test_gate_payment.py](../server/tests/test_gate_payment.py), соседних
-путей — `test_deals.py`, `test_vanilla.py`, `test_crime_law_graph.py`,
+Checks on expansion — [test_gates.py](../server/tests/test_gates.py),
+[test_gate_rules.py](../server/tests/test_gate_rules.py) and
+[test_gate_payment.py](../server/tests/test_gate_payment.py), neighbouring
+pathologies — `test_deals.py`, `test_vanilla.py`, `test_crime_law_graph.py`,
 `test_crime_law_runtime.py`, `test_witnesses.py`, `test_errands.py`,
-`test_gate_responsibility.py`, `test_people_knowledge.py` и `test_rumor_subject_readers.py`.
-Сценарий [gate.py](../server/src/gothic_ai/scenarios/gate.py),
-`SCENARIO=gate LLM=fake scripts/e2e.sh`, проверяет новую игру: 100 золотых,
-сделку и Y, проход у `310` и `333`, вход героя в город без `SECONDWARN`/`ATTACK`,
-затем загрузку исходного сохранения и разрешение по `claim` с записью в хронику.
-`SCENARIO=gate_vouch LLM=fake scripts/e2e.sh` проверяет новую игру:
-Лотар поручается и сообщает об этом `MIL_310`, `let_pass{basis: "vouch"}`
-открывает проход у `310` и `333`; после загрузки ложь «меня ждёт Гарад»
-раскрывается следующим утром с отзывом прохода у пары и фактом `caught`.
-Отдельная часть проверяет настоящий `ITWR_PASSIERSCHEIN` и
-`let_pass{basis: "DIA_MIL_310_STADTWACHE_PASSIERSCHEIN"}` без меню и родных
-реплик. Успех сценария — все значения результата начинаются с `done`.
+`test_gate_responsibility.py`, `test_people_knowledge.py` and `test_rumor_subject_readers.py`.
+Scenario [gate.py](../server/src/gothic_ai/scenarios/gate.py),
+`SCENARIO=gate LLM=fake scripts/e2e.sh`, testing new game: 100 gold,
+deal and Y, pass at `310` and `333`, entry of the hero without the city `SECONDWARN`/`ATTACK`,
+then load the original saving and the `claim` resolution with chronicle writing.
+`SCENARIO=gate_vouch LLM=fake scripts/e2e.sh` check out:
+Lothar is vouchsafed and reports it `MIL_310`, `let_pass{basis: "vouch"}`
+opens the door to `310` and `333`; after downloading the lie, "Garad is waiting for me"
+the next morning, the couple's revocation of the passage and the fact `caught`.
+The individual part checks the true `ITWR_PASSIERSCHEIN` and
+`let_pass{basis: "DIA_MIL_310_STADTWACHE_PASSIERSCHEIN"}` menuless and family-free
+line. The success of the script – all the values of the result begin with `done`.
 
-`PAL_205` получает исправленный патч закона для родных диалогов;
-разговорного инструмента `let_pass` у него нет.
+`PAL_205` gets a patch of law for native dialogues;
+he doesn’t have a `let_pass` conversational tool.
 
-## План и журнал
+## Plan and log
 
-**2026-10-21 — повторное ревью шага 2.** Поручительство доступно поручению из
-того же ответа модели. Проверка заявления целиком использует существующий замок:
-повторный ожидающий опрос получает кодовый вердикт без дублирования памяти,
-а неудачный отзыв не записывает заметку свидетелю. Доверие поручителя показывает
-вид преступления; привратник исключён из получателей собственного слуха.
+**2026-10-21 — step-review 2.** The guarantee is available to the order from
+same-model. Checking the application entirely uses the existing lock:
+repeated waiting poll receives code verdict without duplicate memory,
+a The unsuccessful review does not record the witness' note. The trust of the guarantor shows
+crime; the doorkeeper is excluded from the recipients of his own hearing.
 
-**2026-10-21 — ревью шага 2.** Непроверяемые утром заявления получают конечную
-пометку; вопросы свидетелям сопоставляются по тексту и не повторяют выполненные
-проверки. Доставленное поручительство не вытесняет другие новости. Ошибка игры
-не теряет дальний вопрос, а неизвестный исход прохода не теряет принятое заявление.
-Подтверждённое неисполнение программы не блокирует сделки. Проверены заметка
-поручителю и распространение реального слуха о его ответственности.
+**2026-10-21 — step-over 2.** Unchecked applications in the morning receive final
+marking; questions are compared to witnesses in the text and do not repeat the performed
+checks. Delivered guarantee does not supersede other news. A game mistake
+does not lose the long question, and the unknown outcome of the passage does not lose the accepted statement.
+Confirmed non-execution of the program does not block transactions. Checked note
+the Trustee and the Dissemination of Real Rumor of His Responsibility.
 
-**2026-10-21 — поручительство и раскрытие лжи, шаг 2.** Уважаемые горожане
-могут поручиться на двое суток и сообщить привратнику лично или поручением.
-Код проверяет связи из заявления, названный NPC отвечает по правде кода,
-а утренняя проверка раскрывает ложь и отзывает проход у пары. Поручитель
-теряет доверие при известном городу преступлении в срок ответственности,
-по городу идёт отдельный слух о нём. После раскрытия удваивается минимальная
-взятка. Исправлены повторное исполнение оставшегося триггера, неопределённый
-результат оплаты и лишняя статичная операция закона при `--no-crimes`.
-Добавлен `gate_vouch`, включая родное основание с пропуском.
+**2026-10-21 — the truth and the lie, the lie, the lie 2.** Dear citizens
+they can vouch for two days and inform the gatekeeper personally or on an assignment.
+Code checks links from a statement called NPC answers truth code,
+the morning check reveals lies and revokes the couple's passage. Guarantor
+loses credibility in a known city crime during the term of responsibility,
+there is a separate rumor about him in town. After the disclosure, the minimum
+bribery. Fixed re-execution of remaining trigger, uncertain
+the result of payment and the excess static operation of the law `--no-crimes`.
+ `gate_vouch` added, including native base with pass.
 
-**2026-10-21 — исправления ревью шага 1.** Схема сделки ограничена постом,
-потеря `trigger_fired` проверяется по состоянию игры, переменные прохода
-переиспользуются. Тест Константино проверяет флаги прохода обоих стражников.
+**2026-10-21 — step-review 1.** The deal's scheme is limited to post,
+ `trigger_fired` loss is checked by game state, pass variables
+overused. Test Constantino checks both guards' flags.
 
-**2026-10-21 — проход по решению привратника, шаг 1.** После живой игры,
-в которой слова час не могли изменить разрешение ворот, добавлены настоящие
-основания из родных узлов, принятая на веру просьба и взятка через сделку.
-Код хранит факт выданного разрешения и заявления, NPC решает, чему верить.
-У верхнего квартала `MIL_305` и `PAL_205` убрано добавочное условие наличия
-уголовного дела на весь смешанный диалог: закон проецируется программой,
-поэтому при чистом законе снова доступна родная остановка у поста.
-Следующий шаг — поручительство и раскрытие принятой лжи.
+**2026-10-21 — passage by the gatekeeper's decision, step 1.** After the live game,
+in which the words hour could not change the resolution of the gate, added the real
+bases from native nodes, a request accepted on faith and a bribe through a transaction.
+The code stores the fact of the permission and application issued, NPC decides what to believe.
+At the upper quarter of `MIL_305` and `PAL_205` removed the additional condition of presence
+criminal case for the entire mixed dialogue: the law is projected by the program,
+so with a clean law, the home stop at the post is again available.
+The next step is to guarantee and reveal accepted lies.

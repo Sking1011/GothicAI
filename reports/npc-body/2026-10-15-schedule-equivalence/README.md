@@ -1,103 +1,103 @@
-# Этап 9: lockstep принимает решения как realtime
+#  9: lockstep takes decisions as realtime
 
-15 октября 2026 года, Ryzen 9 3950X. Продолжение [realtime-проверки 9.2](../2026-10-15-stage9-realtime/README.md):
-там lockstep и realtime одной модели расходились с первой команды.
+15 october 2026, Ryzen 9 3950X. Continuation [realtime-checks 9.2](../2026-10-15-stage9-realtime/README.md):
+ lockstep and realtime of the same model diverged from the first team.
 
-**Итог.** Причин две, обе в протоколе, а не в механике игры. После исправления RL-коллектор в
-lockstep играет те же эпизоды, что драйвер gate в realtime, команда в команду и тик в тик: 64 из
-64 дуэлей BC и 63 из 64 у раунда 2. Единственное расхождение начинается с опоздавшей команды в
-realtime. Переоценка с правильным расписанием на 448 отложенных дуэлях подтверждает realtime:
-**BC сильнейший** (444 победы), раунд 1 вровень, раунд 2 значимо хуже (426, p = 0,0005).
+**Outcome.** There are two reasons, both in the protocol, not the mechanics of the game. After correcting the RL collector in
+lockstep plays the same episodes as the gate driver in realtime, team to team and tick to tick: 64 from
+64  BC and 63 duels from 64 round 2. The only difference is that the team is late
+realtime. Reassessment with correct schedule on 448 postponed duels confirms realtime:
+**BC strongest** (444 winnings,)round 1 level, round 2 significantly worse (426, p = 0,0005).
 
-## Две причины
+## Two reasons
 
-1. **Старт.** `EpisodeEnv.start()` после `arena_start` продвигал lockstep на 2 тика, а первый
-   опрос realtime-драйвера видит ровно 1 тик: так во всех 64 realtime-дуэлях. Первое решение в
-   lockstep приходилось на тик позже, и дальше эпизоды расходились. Теперь `start(substeps)`
-   принимает число тиков. По умолчанию по-прежнему 2, поэтому замороженные прогоны и прежние
-   наборы данных не меняются. В драйвере gate это ключ `runtime.lockstep_start_substeps`, в
-   коллекторе — `--start-substeps 1` (по умолчанию).
-2. **TTL команды.** Коллектор слал `ttl_ms` 1000, realtime-runtime этапа 8 — 100. Не начатая
-   вовремя команда в realtime истекает (`expired_before_start`), в коллекторе её позже снимала
-   смена маски. Так было в дуэли 90020: наблюдения те же, а причина отмены другая. Теперь
-   `--command-ttl-ms 100` (по умолчанию).
+1. **Start.** `EpisodeEnv.start()`  `arena_start` promoted lockstep to 2 tick and the first
+    realtime driver survey sees exactly 1 tick: this is how 64 realtime duels are performed. First decision in
+   lockstep I had to tick later, and then the episodes diverged. Now `start(substeps)`
+   ticulate. By default, it is still 2, so frozen runs and previous ones
+   data sets are unchanged. In the gate driver, it is the `runtime.lockstep_start_substeps` key, in
+   collector – `--start-substeps 1` (default).
+2. **TTL team.** Collector slapped `ttl_ms` 1000, realtime-runtime stage 8 — 100. Not started
+   in time, the command in realtime expires (`expired_before_start`), in the collector it was later removed
+   shifting. This was the case in 90020 duel: the observations are the same, and the reason for the cancellation is different. Now
+   `--command-ttl-ms 100` (default).
 
-Задержка тут ни при чём. И в realtime, и в lockstep команда принимается в ту же игровую
-миллисекунду, что её наблюдение, и стартует на следующем тике. Каденция наблюдений одна.
-Гипотеза предыдущего отчёта про пропуск событийных строк не подтвердилась.
+It's not the delay. In realtime and lockstep, the team is accepted into the same game
+millisecond, that's her observation, and it starts on the next tick. Cadence of observations one.
+The hypothesis of the previous report about the skipping of event lines was not confirmed.
 
-## Проверка эквивалентности
+## Equivalence test
 
-[`scripts/body_schedule_equivalence.py`](../../../scripts/body_schedule_equivalence.py) сравнивает
-только то, что пишет сам движок. Сравниваются события команд основного NPC (принята, начата,
-завершена, отменена — с действием, наблюдением, тиком и причиной), **все** строки наблюдений
-обоих участников и финальный снимок арены. Идентификаторы, настенное время и режим исключены.
-Из событий команд исключены ещё сквозные счётчики процесса (fork начинает их заново), имя
-владельца и TTL. Для каждой пары выводится первое расхождение и сбои realtime до него: опрос,
-увидевший больше одного тика, и команда, принятая позже тика своего наблюдения.
+[`scripts/body_schedule_equivalence.py`](../../../scripts/body_schedule_equivalence.py) compare
+it's just what the engine says. Comparison of the events of the main NPC (commands accepted, started,
+completed, cancelled – with action, observation, tick and cause,) **everything** line of observations
+both participants and the final shot of the arena. Identifiers, wall time and mode excluded.
+From the events of the teams, even through process counters are excluded (fork begins them anew), the name
+owner TTL. For each pair, the first discrepancy and realtime failures before it are displayed: survey,
+who saw more than one tick and the team received the tick of their observation later.
 
-Эталон — 64 realtime-дуэли драйвером gate из предыдущего отчёта (seed 90000–90063).
+ 64 realtime duels with gate driver from previous report (seed 90000–90063).
 
-| Lockstep-прогон | Совпали полностью | Тот же исход | Событий команд | Строк наблюдений |
+| Lockstep-run-through | Coincided completely | Same outcome | Team events | Observation line |
 |---|---:|---:|---:|---:|
-| Коллектор, BC (1 тик, TTL 100) | **64/64** | 64/64 | 4 866 | 41 002 |
-| Коллектор, раунд 2 (1 тик, TTL 100) | **63/64** | 64/64 | 5 591 | 47 371 |
-| Драйвер gate, BC (`lockstep_start_substeps` 1) | **64/64** | 64/64 | 4 866 | 41 002 |
-| Драйвер gate, раунд 2 (`lockstep_start_substeps` 1) | **63/64** | 64/64 | 5 588 | 47 318 |
-| Драйвер gate, BC, старый старт (2 тика) | 0/64 | 62/64 | | |
+| Collector, BC (1 tick, TTL 100) | **64/64** | 64/64 | 4 866 | 41 002 |
+| Collector, round 2 (1 tick, TTL 100) | **63/64** | 64/64 | 5 591 | 47 371 |
+| Driver gate, BC (`lockstep_start_substeps` 1) | **64/64** | 64/64 | 4 866 | 41 002 |
+|  gate Driver, round 2 (`lockstep_start_substeps` 1) | **63/64** | 64/64 | 5 588 | 47 318 |
+|  gate, BC, old start (2 tick) | 0/64 | 62/64 | | |
 
-Единственное расхождение в обоих lockstep-путях — раунд 2, дуэль 90061. В realtime команда по наблюдению 17 461 мс
-была принята на тик позже, на 17 494 мс: опоздал сам коллектор. Lockstep принял её вовремя.
-Такие сбои realtime редки: 1 опоздавшая команда на 3 533 решения и 3 опроса через тик на
-128 дуэлей. Опросы через тик ни одного решения не задели.
+The only difference between the two lockstep paths is the 2 round, a duel 90061.  realtime surveillance team 17 461 ms
+was taken on a tick later, on 17 494 ms: the collector was late. Lockstep I got her on time.
+Such realtime failures are rare: 1 late team on 3 533 solution and 3 poll via tick on
+128 duel. Polls through the tick did not touch any decisions.
 
-Коллектор работает с флагами обучения 9.1 и `--fork-reset` и всё равно совпадает с драйвером
-gate без них. Скорость прежняя: 64 дуэли на 8 воркерах за 30 с, 448 на 12 воркерах за 2,5 мин
-(около 180 эпизодов в минуту и 85 решений в секунду).
+The collector works with the 9.1 and `--fork-reset` learning flags and still matches the driver
+gate without. Speed of the same: 64 duels on 8 workers for 30 s 448 on 12 workers for 2,5 min
+(180 episodes per minute and 85 decisions per second).
 
-## Переоценка на 448 отложенных дуэлях
+## Reassessment on 448 postponed duels
 
-Те же 448 дуэлей, что в [отчёте 9.2](../2026-10-15-self-imitation/README.md), жадно, коллектором
-с realtime-расписанием.
+Same 448 duels as [report 9.2](../2026-10-15-self-imitation/README.md), greedily, collector
+ realtime-schedule.
 
-| Модель | Победы | Поражения | HP из 300 | Длительность побед | Решений на дуэль | `attack_front` | `wait_200` |
+| Model | Victories | Defeat | HP from 300 | Duration of victories | Dueling decisions | `attack_front` | `wait_200` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **BC** | **444** | **4** | **219,1** | 15,0 с | 27,4 | 29,1% | 10,8% |
-| Раунд 1 | 442 | 6 | 215,9 | 15,5 с | 28,0 | 29,4% | 9,7% |
-| Раунд 2 | 426 | 22 | 199,2 | 16,5 с | 30,4 | 27,5% | 15,8% |
-| BC, старое расписание | 431 | 17 | 216,3 | 16,7 с | 31,8 | 23,0% | 13,2% |
-| Раунд 2, старое расписание | 442 | 6 | 228,2 | 14,6 с | 26,3 | 31,2% | 8,9% |
+| **BC** | **444** | **4** | **219,1** | 15,0 s | 27,4 | 29,1% | 10,8% |
+| Round 1 | 442 | 6 | 215,9 | 15,5 s | 28,0 | 29,4% | 9,7% |
+| Round 2 | 426 | 22 | 199,2 | 16,5 s | 30,4 | 27,5% | 15,8% |
+| BC, old-time | 431 | 17 | 216,3 | 16,7 s | 31,8 | 23,0% | 13,2% |
+| Round 2, old schedule | 442 | 6 | 228,2 | 14,6 s | 26,3 | 31,2% | 8,9% |
 
-Парно (только A выиграл / только B, McNemar; Δ — B минус A, 95% интервал):
+Pairs (only A won/only B, McNemar; Δ — B minus A, 95% interval):
 
-| A → B | Только A / только B | p | ΔHP | Δсчёта |
+| A → B | Only A/only B | p | ΔHP | Δ accounts |
 |---|---:|---:|---:|---:|
-| BC → раунд 1 | 5 / 3 | 0,73 | −3,1 ± 6,9 | −0,015 ± 0,033 |
-| BC → раунд 2 | 22 / 4 | **0,0005** | −19,8 ± 9,6 | −0,123 ± 0,058 |
-| Раунд 1 → раунд 2 | 22 / 6 | 0,004 | −16,7 ± 9,1 | −0,108 ± 0,059 |
-| BC: старое → realtime-расписание | 4 / 17 | 0,007 | +2,8 ± 10,1 | +0,069 ± 0,053 |
-| Раунд 2: старое → realtime-расписание | 22 / 6 | 0,004 | −28,9 ± 9,7 | −0,131 ± 0,060 |
+| BC → round-trip 1 | 5 / 3 | 0,73 | −3,1 ± 6,9 | −0,015 ± 0,033 |
+| BC → round-trip 2 | 22 / 4 | **0,0005** | −19,8 ± 9,6 | −0,123 ± 0,058 |
+| Round 1 round 2 | 22 / 6 | 0,004 | −16,7 ± 9,1 | −0,108 ± 0,059 |
+| BC: old realtime schedule | 4 / 17 | 0,007 | +2,8 ± 10,1 | +0,069 ± 0,053 |
+|  2 round: old → realtime schedule | 22 / 6 | 0,004 | −28,9 ± 9,7 | −0,131 ± 0,060 |
 
-BC в своём расписании выигрывает чаще, чем казалось в старом lockstep. Self-imitation
-дообучала на эпизодах чужого расписания: каждый раунд подгонял политику под сдвиг на тик и
-под долгий TTL. В realtime это обернулось потерями. Вывод 9.2 «раунд 2 сильнее BC» снят.
+BC he wins more in his schedule than he thought he did in the old one lockstep. Self-imitation
+I was trained on episodes of someone else's schedule: each round adjusted the policy to shift to tick and tick
+long-term TTL. In realtime, this has been a loss.  9.2 "Conclusion: 2 round stronger than BC".
 
-## Что дальше
+## Next steps
 
-- Lockstep-сбор теперь эквивалентен realtime, и RL можно собирать в нём. Повторить
-  self-imitation (9.2) с новым расписанием — проверка, даёт ли метод что-то сверх BC.
-- Для 9.3 можно добавить редкие сбои realtime при сборе (опоздание команды на тик), чтобы
-  политика их переносила. Их частота измерена выше.
-- Ключ `lockstep_start_substeps` в конфигурации gate не менялся. Lockstep-screening следующего
-  gate стоит перевести на 1, чтобы он предсказывал realtime.
+- Lockstep-the fee is now equivalent to realtime and RL can be collected in it. Repeat
+  self-imitation (9.2) with a new schedule - check whether the method gives something more BC.
+- For 9.3, you can add rare realtime failures at pickup (team late to tick) to
+  politics carried them. Their frequency is measured higher.
+- The `lockstep_start_substeps` key in the gate configuration has not changed. Lockstep-screening next
+  gate it is worth translating to 1 to predict realtime.
 
-## Ограничения
+## Limitations
 
-- Эквивалентность проверена на дуэлях с родным ИИ на открытой арене. Задачи дистанции,
-  атаки, блока и `near_wall` не сравнивались.
-- Эталон realtime — один прогон на 64 дуэли. Realtime на этом стенде воспроизводим: native- и
-  MLP-эпизоды двух независимых прогонов совпали до миллисекунды.
+- Equivalence tested in duels with native AI in an open arena. Distance challenges,
+  attacks, blocks and `near_wall` are not compared.
+-  realtime benchmark – one run in a 64 duel. Realtime we are going to play native- and
+  MLP-the two independent runs coincided to a millisecond.
 
-Данные на Ryzen: `~/gothic-ai/body/rl/eq-collect-{bc2,r2}` (журналы и `equivalence.json`),
+Data on Ryzen: `~/gothic-ai/body/rl/eq-collect-{bc2,r2}` (magazines and `equivalence.json`),
 `~/gothic-ai/body/rl/rt-duels-v1/{bc,round2}-lockstep1`, `~/gothic-ai/body/rl/eval-rt-{bc,si1,si2}`.
-Сжатая сводка — [summary.json](summary.json).
+A brief summary — [summary.json](summary.json).

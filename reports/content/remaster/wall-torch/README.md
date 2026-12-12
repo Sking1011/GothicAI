@@ -1,192 +1,192 @@
-# Настенный факел: огонь уровня Unreal (5.11.2026)
+# Wall torch: level fire Unreal (5.11.2026)
 
-Решение пользователя 2026-11-05: огонь в игре слабее эталона из Unreal (жаровня с искрами, костёр с плотными искрами), делаем так же. Пилот — сначала жаровня, затем по слову пользователя факел: «Можно факел, наверное, использовать в порту». Продолжает [разбор огня](../../../engine/2026-11-01-fire-rendering.md) и [очаг Эдды](../city-hearth/fire-composition.md), этап 6 [плана графики](../../../../docs/graphics-plan.md).
+The solution of the user 2026-11-05: fire in the game is weaker than the standard from Unreal (frying with sparks, fire with dense sparks), we do the same. The pilot is a brazier first, then, according to the user's word, the torch: "It can probably be used in the port". Continue [fire-fighting](../../../engine/2026-11-01-fire-rendering.md) and [edda](../city-hearth/fire-composition.md), stage 6 [schedule](../../../../docs/graphics-plan.md).
 
-Метки: **[И]** — из источника (список внизу), **[В]** — вывод или оценка.
+Tags: **[Source]** from source (list below), **[Inference]** from output or score.
 
-## Почему факел
+## Why the torch
 
-Перепись `vobs.json` Хориниса:
-- **Настенный факел `OW_MISC_WALL_TORCH_01`** — 145 штук, самый частый огонь в игре:
-  - башня Ксардаса — 23, первая сцена игры;
-  - храм в землях троллей — около 50;
-  - монастырь — 11;
-  - склеп — 9.
-- **В порту факел один** — у входа в «Красный фонарь» (`NW_CITY_HABOUR_PUFF_ENTRANCE`, позиция 420, 94, −3086).
-- **Жаровни порта** — каменный столб `OC_LOB_LIGHTER_HUGE3` высотой 2,8 м с огнём наверху: 43 в Хоринисе, девять в порту. Железной корзиной он не выглядит, поэтому его не помнят.
-- **Один эффект на всё.** Все 145 факелов и все жаровни горят одним PFX `FIRE_MEDIUM`, пламенем около 40 см ([концепт M5](../harbour-motion/concept.md)). Для факела это пламя великовато.
+ `vobs.json` Khorinis census:
+- **Wall torch `OW_MISC_WALL_TORCH_01`** — 145 the most frequent fire in the game:
+  - xardas Tower – 23, the first scene of the game;
+  - temple in the lands of trolls - about 50;
+  - monastery — 11;
+  - crypt — 9.
+- **The port has a torch** — at the entrance "to the Red Lantern" (`NW_CITY_HABOUR_PUFF_ENTRANCE`, position 420, 94, −3086).
+- **Port roasts** —  `OC_LOB_LIGHTER_HUGE3` stone pillar with a height of 2,8 m with fire at the top: 43 in Khorinis, nine in the port. He doesn’t look like an iron basket, so he doesn’t seem to be remembered.
+- **One effect on everything.** All 145 torches and all braziers burn with one PFX `FIRE_MEDIUM`, a flame of about 40 cm ([concept M5](../harbour-motion/concept.md)). For a torch, it's a little big.
 
-Факел оригинала — четыре отдельных vob рядом друг с другом:
+The original torch - four separate vob sideways:
 
-| Vob | Что | Где |
+| Vob | What | Location |
 |---|---|---|
-| меш `OW_MISC_WALL_TORCH_01` | держатель с палкой, 0,75 м | — |
-| PFX `FIRE_MEDIUM` | пламя | в 31 см от меша |
-| `zCVobLight` `FIRESMALL` | точечный свет 4 м, `quality LOW`; яркость меняется 4 раза в секунду, цвет — 2 раза, плавно | в 36 см |
-| декаль `ZFLARE6.TGA` | ореол, повёрнут к камере | в 38 см |
-| `zCVobSound` `TORCH_BURN` | треск, радиус 6 м | в 14 см |
+| snag `OW_MISC_WALL_TORCH_01` | stick-holder, 0,75 m | — |
+| PFX `FIRE_MEDIUM` | flame | in 31 smug |
+| `zCVobLight` `FIRESMALL` | spotlight 4 m, `quality LOW`; brightness changes 4 once per second, color - 2 times, smoothly |  36 cm |
+| decal `ZFLARE6.TGA` | halo, facing the camera |  38 cm |
+| `zCVobSound` `TORCH_BURN` | crack, radius 6 m |  14 cm |
 
-## Цель
+## Goal
 
-Факел ночью вблизи (1–3 м) читается живым огнём, как в эталоне Unreal:
-- ядро пламени почти белое, края оранжевые, без плоского жёлтого;
-- язык пламени «пыхтит», кончики дрожат;
-- из пламени вылетают редкие искры, капает горящая смола, над пламенем тянется тёмная копоть;
-- стена и земля освещены тёплым светом, который мерцает в такт пламени, с тенью держателя;
-- воздух над огнём дрожит.
+The torch at night near (1–3 m) is read by live fire, as in the standard Unreal:
+- the core of the flame is almost white, the edges are orange, without a flat yellow;
+- flame-tongue "puffs", the tips shaking;
+- rare sparks fly out of the flame, burning tar drips, dark soot stretches over the flame;
+- the wall and the ground are illuminated by a warm light that flickers in the stroke of flame, with the shadow of the holder;
+- air quivers over the fire.
 
-На 10–25 м огонь остаётся огнём, но дешёвым. Цена 30 факелов в кадре не ломает кадр на Mac.
+At 10–25 m, fire is still fire, but cheap. The price of 30 torches in the frame does not break the frame Mac.
 
-## Эталон: как это выглядит в жизни
+## The standard: what it looks like in life
 
-- **Факел** — палка с головкой из ткани или пакли, пропитанной смолой, дёгтем или жиром. Горит 20–60 мин и сильно коптит [И 5][И 6][И 39]. Пламя богато топливом: жёлто-оранжевое, почти без синего у основания [В].
-- **Пламя почти прозрачное** — пропускает 80–93 % фона; сплошным его делает яркость [В]. Уточнено 2026-11-13, раньше здесь стояло «непрозрачное».
-- **Высота пламени** по Хескестаду: L = 0,235·Q^0,4 − 1,02·D [И 4]. Головка D ≈ 7 см даёт L = 20–35 см при мощности 1,5–3,5 кВт; это десятая часть жаровни [В]. L — высота, где пламя видно половину времени. Сплошное тело — только до 9–13 см, выше языки и клубы до 23–33 см то есть, то нет [И 38][В]. Уточнено 2026-11-13: «высокий сплошной язык» читается слишком сильным огнём ([разбор](flame-sim.md#исследование-после-трёх-кругов-настоящий-факел)).
-- **Свет факела** — как у небольшого костра: 3–4 кд, 22 лк в 40 см [И 39].
-- **Пульсация** f ≈ 1,5–1,7·D^−½ [И 1][И 2]. У головки 6–8 см это **5,5–7 Гц**, втрое чаще, чем у жаровни (2,2–2,5 Гц). Поверх — дрожь кончиков 10–15 Гц [В]. Брать «пыхтение» жаровни для факела нельзя.
-- **Копоть** — тёмно-серые нити с кончиков, а не голубоватый древесный дым [В].
-- **Капли смолы.** Часть капель падает горящими: малые огоньки 0,3–0,6 с, падают с ускорением g, у земли дымят. Примерно 0,2–1 в секунду [В].
-- **Искры** у неподвижного факела редкие: 0–5 в воздухе, 2–8 в секунду. Они 0,1–1 мм, живут 0,6–1,5 с, светятся при 1000–1300 K, от тускло-красного к оранжевому. Поднимаются с потоком на 1–3 м/с, крупные делают петлю и падают [В][И 9][И 10].
-- **Наклон.** От шага на 1,4 м/с пламя клонится на 20–35°, от бега — на 50–65° и рвётся [В][И 8]. Это для факела в руке, не для настенного.
-- **Яркость.** Пламя около 10³–10⁴ кд/м², стена в 1 м от него — 5–30 кд/м². Пламя ярче стены на 8–11 ступеней экспозиции, поэтому ядро должно уходить в белое, а стена — оставаться средне-серой [В].
-- **Свет** около 1800–2000 K, колебание яркости ±15–25 % [В].
+- **Torch** — stick with a cloth or pacli head impregnated with resin, tar or fat. horite 20–60 mine pot-smoking [Source 5][Source 6][Source 39]. Flames are rich in fuel: yellow-orange, almost no blue at the base [Inference].
+- **The flame is almost transparent** — passes 80–93 % of the background; it's made by the brightness [Inference].  2026-11-13, previously there "was an opaque".
+- **Height of flame** heskestad L = 0,235·Q^0,4 − 1,02·D [Source 4]. Head D ≈ 7 cm gives L = 20–35 cm with 1,5–3,5 kW; it's a tenth of a brazier [Inference]. L — the height where the flames are seen half the time. Continuous body - only up to 9–13 cm, higher languages and clubs up to 23–33 cm i.e., no [Source 38][Inference].  2026-11-13: "Tall solid language" reads with too much fire ([analysis](flame-sim.md#exploration-after-three-circles-a-real-torch)).
+- **Light of the torch** — like a small fire 3–4 cd 22 pluck 40 cm [Source 39].
+- **Pulse** f ≈ 1,5–1,7·D^−½ [Source 1][Source 2]. The head of 6–8 cm is **5,5–7 Hz**, three times more often than the brazier (2,2–2,5 Hz). On top, the tips jitter 10–15 Hz [Inference]. Take "puffing" brazier for the torch can not be.
+- **sap** — dark gray threads from the tips, not bluish wood smoke [Inference].
+- **Drops of resin.** Part of the drops falls burning: small lights 0,3–0,6 s, fall with acceleration g, smoke near the ground. About 0,2–1 momentarily [Inference].
+- **Sparks** the torch is rare: 0–5 in the air, 2–8 per second. They are 0,1–1 mm, live 0,6–1,5 s, glow at 1000–1300 K, from dull red to orange. They're going upstream 1–3 m/s, large ones make a loop and fall [Inference][Source 9][Source 10].
+- **Slope.** From step to 1,4 m / s the flame is inclined to 20–35°, from running - to 50–65° and bursts [Inference][Source 8]. It's for the torch in the hand, not for the wall.
+- **Brightness.** Flames near 10³–10⁴ cd/m² wall-in 1 from him 5–30 cd². Flames brighter than walls 8–11 exposure levels, so the core should go white, and the wall should remain medium gray [Inference].
+- **Light** near 1800–2000 K, fluctuation of brightness ±15–25 % [Inference].
 
-## Как делают другие
+## How other projects handle this
 
-- **Слои** [И 12][И 17]:
-  - тело пламени — флипбук на карточках или меш с бегущим шумом;
-  - отдельное яркое ядро;
-  - искры частицами;
-  - дым;
-  - марево;
-  - свет.
-- **Богатство — в нескольких масштабах движения сразу** [В]:
-  - медленное «пыхтение»;
-  - быстрый шум кончиков;
-  - искры, которые петляют в вихрях (curl noise);
-  - тёмный дым за светлым пламенем.
-- **Карточки флипбука** выдают петлю, если стоят плоско [И 12]. Края «съедают» порогом альфы, кончики двигают сильнее основания [И 15][И 16].
-- **Искры** вытягивают по скорости на 1/60–1/30 с пути. Искра со скоростью 2 м/с становится чёрточкой 3–7 см. Вихрь — 0,5–2 м/с² с шагом 2–6 периодов на метр, сопротивление воздуха 1–3 /с. Минимальный размер — 1,5 px, иначе TAA их съедает [В][И 20][И 21].
-- **Марево** [И 22][И 23][И 24]:
-  - сдвиг выборки из копии кадра, маска — по месту эффекта;
-  - сдвиг отбрасывают там, где глубина в точке выборки ближе частицы, иначе в марево затягивает передний план;
-  - на краях экрана UV зеркалят;
-  - 2–6 px при 1080p вблизи [В];
-  - гаснет в 0,5–1 м от камеры и дальше 15 м [В];
-  - для настенного факела — только вблизи [В].
-- **Тонмаппинг** [И 25][И 26][И 27][И 28]:
-  - AgX плавно уводит яркое в белое;
-  - Khronos Neutral держит цвет, но яркий огонь у него розовеет;
-  - фильмовая кривая Unreal оранжевый не гасит;
-  - блум Unreal по умолчанию: порог −1 (все пиксели), сила 0,675. У нас подмес 5 %.
-- **Свет** [И 29][И 30][И 31]:
-  - одна точечная лампа, яркость и положение дрожат по тому же шуму, что и пламя;
-  - мягкий радиус источника;
-  - тени виртуальными картами;
-  - у настенного факела свет выносят на 10–15 см от стены и держателя, иначе тень держателя ложится артефактами.
-- **TAA и частицы** [И 33][И 34][И 35]:
-  - FSR 2 берёт альфу частиц в маску реактивности, не выше 0,9;
-  - Unreal — флаг Responsive AA;
-  - без маски искры тают, а за огнём тянется шлейф.
-- **Цена** [И 36][И 37]:
-  - GPU-частицы окупаются только на больших эмиттерах; у малых выгоднее CPU;
-  - на GPU дорога перерисовка полупрозрачного, а не число частиц.
+- **Layers** [Source 12][Source 17]:
+  - flame body – flipbook on cards or a mix with running noise;
+  - nucleus;
+  - particle-spark;
+  - smoke;
+  - marevo;
+  - light.
+- **Wealth – on several scales of movement at once** [Inference]:
+  - "slow-puff";
+  - clap-noise;
+  - sparks that wind in the vortices (curl noise);
+  - dark-smoke behind a light-fire.
+- **Flipbook cards** they give out a loop if they are flat [Source 12]. The edges are "eating" the alpha threshold, the tips move stronger than the base [Source 15][Source 16].
+- **Sparks** pulling out on speed on 1/60–1/30 from the path. Spark at a speed of 2 m / s becomes a feature of 3–7 cm. The whirlwind 0,5–2 m/s² step-by-step 2–6 period per meter, air resistance 1–3 s. Minimum size 1,5 pxotherwise TAA eat them [Inference][Source 20][Source 21].
+- **marev** [Source 22][Source 23][Source 24]:
+  - shift of the sample from the copy of the frame, the mask - at the place of the effect;
+  - shift is thrown where the depth at the sampling point is closer to the particle, otherwise the foreground is tightened in the marsh;
+  - the edges of the UV screen are mirrored;
+  - 2–6 px with 1080p near-in [Inference];
+  - quench 0,5–1 m from the camera 15 m [Inference];
+  - for the torch wall, only near [Inference].
+- **tonmapping** [Source 25][Source 26][Source 27][Source 28]:
+  - AgX smoothly leads bright into white;
+  - Khronos Neutral it keeps color, but the bright fire turns pink;
+  - the Unreal orange curve does not extinguish;
+  -  Unreal Bloom Default: −1 Threshold (all pixels), Force 0,675. We're a mixer 5 %.
+- **Light** [Source 29][Source 30][Source 31]:
+  - one spot lamp, brightness and position quiver at the same noise as the flame;
+  - soft-source;
+  - shadows;
+  - at the wall torch the light is carried out at 10–15 cm from the wall and the holder, otherwise the shadow of the holder is laid by artifacts.
+- **TAA particle** [Source 33][Source 34][Source 35]:
+  - FSR 2 takes alpha particles into the reactivity mask, no higher 0,9;
+  - Unreal — flag Responsive AA;
+  - without a mask sparks melt, and after the fire stretches a plume.
+- **Cost** [Source 36][Source 37]:
+  - GPU-the particles pay off only on large emitters; smaller CPU;
+  -  GPU road is a translucent redrawing, not a number of particles.
 
-## Что у нас: по коду
+## Current implementation in code
 
-| Нужно | Есть | Где |
+| Need to | There is | Location |
 |---|---|---|
-| Флипбук пламени из симуляции | да: атлас до 8×8, кадр у каждой частицы, смешивание соседних кадров, вертикальные карточки `yaw`, постоянный язык `steady` | `particles.d` `flipbook`, `pfxbucket.cpp`, `pfx.vert`; `scripts/content/fire/` (Mantaflow в Blender на Ryzen) |
-| Мягкие частицы | да, 15 см | `main.frag` `softParticle` |
-| HDR-эмиссия частиц | да, с экспозицией и потолком ×6 | `main.frag` |
-| Блум | да, мягкий, 5 % | `renderer.cpp`, `shader/bloom/` |
-| Тонмаппинг, держащий тон | нет: ACES гасит оранжевый в жёлтый (подшаг 1д) | `tonemapping.glsl` |
-| Свет точечных ламп на дыме | да, до 3 м | `LightGroup::nearLights`, `mainForward` |
-| Тени ламп | VSM: мягкие на Vulkan, жёсткие на Mac; на Mac VSM пока выключен | `light.frag` |
-| Мерцание света | у ламп слоя `color_ani`/`range_ani`: ступенчатый список, не связан с пламенем | `lightsource.cpp`, `voblayer` |
-| Жар меша | да, `materials.json` `"emissive"` (угли очага) | `main.frag` |
-| Вихрь у частиц | нет: в формате `C_PARTICLEFX` есть гравитация и направления, шума нет | `pfxbucket.cpp` |
-| Вытягивание по скорости | есть ориентация `VELO`; длину вытягивания и минимальный размер в пикселях проверить | `pfx.vert` |
-| Капли с падением | гравитация `flyGravity` есть; дочерний эмиттер при смерти (`ppsCreateEm`) — проверить | `pfxbucket.cpp` |
-| Марево | нет; копия кадра `sceneColor` есть, ей пользуется вода | `main.frag` |
-| Маска реактивности TAA | нет (подшаг 1в) | `taa_resolve.frag` |
-| Замена огня у факелов | свой PFX ставится слоем; глобальная подмена `FIRE_MEDIUM` заденет и жаровни | `vobs.d`, `particles.d` |
+| Flipbook of flames from simulation | yes: atlas to 8×8, frame for each particle, mixing adjacent frames, vertical `yaw` cards, permanent language `steady` | `particles.d` `flipbook`, `pfxbucket.cpp`, `pfx.vert`; `scripts/content/fire/` (Mantaflow  Blender on Ryzen) |
+| Soft particles | yeah, 15 cm | `main.frag` `softParticle` |
+| HDR-particle-emission | yes, with exposure and ceiling ×6 | `main.frag` |
+| Bloom | yeah, soft, 5 % | `renderer.cpp`, `shader/bloom/` |
+| Tonmapping, holding the tone | no ACES stains the orange into yellow (stepping 1ed) | `tonemapping.glsl` |
+| Spotlight lights on smoke | yeah, to 3 m | `LightGroup::nearLights`, `mainForward` |
+| Shadows of lamps | VSM: soft on Vulkan, hard on Mac;  Mac VSM is still off | `light.frag` |
+| Light flickering | layer lamps `color_ani`/`range_ani`: step list, not associated with flame | `lightsource.cpp`, `voblayer` |
+| The heat of the mesh | yes, `materials.json` `"emissive"` (fireplace coals) | `main.frag` |
+| Particle vortex | no: `C_PARTICLEFX` has gravity and directions, no noise | `pfxbucket.cpp` |
+| Pulling at speed | orientation `VELO`; length of the stretch and minimum size in pixels check | `pfx.vert` |
+| Drops with a drop | the gravity of `flyGravity` is; child emitter at death (`ppsCreateEm`) – check | `pfxbucket.cpp` |
+| marev | no; A copy of the `sceneColor` frame is available, it uses water | `main.frag` |
+| Reactivity mask TAA | no (stepping 1in) | `taa_resolve.frag` |
+| Replacement of torch fire | your PFX is put in a layer; global `FIRE_MEDIUM` substitution will affect the roasters | `vobs.d`, `particles.d` |
 
-## Способ
+## Approach
 
-**Движок** — общий код, его получат все огни. Это шейдеры и рендер, поэтому их делает Claude Opus.
+**Engine** — the code will be shared by all the lights. It's shaders and renderers, so it makes them Claude Opus.
 
-1. **Вихрь у частиц.** Поле `particles.d` `curl` {`strength`, `frequency`}, curl noise на CPU в `pfxbucket.cpp`. Плюс сопротивление воздуха `drag`.
-2. **Искры.** Длина вытягивания по скорости (`stretch`, в секундах пути), минимальный размер в пикселях, яркость по возрасту от 1300 до 900 K.
-3. **Пламя в HDR.**
-   - Ядро — до 30–80× белого сцены до экспозиции; потолок ×6 поднять для огня.
-   - Тон огня — путь, который держит оттенок: яркое уходит в белое, не в плоский жёлтый.
-   - Блум — сильнее для яркой эмиссии (по яркости выше ≈4× белого), а не подмесом всего кадра.
+1. **Particle vortex.** Field `particles.d` `curl` {`strength`, `frequency`}, curl noise on CPU in `pfxbucket.cpp`. Plus air resistance `drag`.
+2. **Sparks.** Speed pull length (`stretch`, in seconds of travel), minimum size in pixels, brightness by age from 1300 to 900 K.
+3. **Flames in HDR.**
+   - Core – up to 30–80× white scene before exposure; ceiling ×6 to raise for fire.
+   - The tone of fire is the path that keeps the shade: the bright goes into white, not flat yellow.
+   - Bloom is stronger for bright emission (brightness above ≈4× white), and not by mixing the entire frame.
 
-   Полный тонмаппер кадра — подшаг 1д, его показываю отдельной парой «до | после».
+   Full tonmapper frame - stepping 1e I have a separate pair "of | after".
 
-   Проба своего огня показала, что сначала нужен предел света лампы вблизи: стена за факелом выгорала в белое, и пламя на ней терялось. Разбор, три подшага и приёмка — [пламя на освещённой стене](fire-on-wall.md).
-4. **Свет в такт пламени.** Лампа читает тот же сигнал «пыхтения», что и пламя эмиттера: 5,5–7 Гц и дрожь ±15–25 %. Положение дрожит на 1–3 см, радиус источника 5–8 см, свет вынесен на 10–15 см от стены.
-5. **Марево** по копии кадра. Маска — частицы марева, проверка глубины в точке выборки, 2–6 px; гаснет у камеры и дальше 15 м.
-6. **Маска реактивности для частиц** в TAA (подшаг 1в): частицы пишут альфу × вес эмиссии в R8, резолв срезает историю и расширяет зажим по маске.
+   A test of its fire showed that first you need the limit of light of the lamp near: the wall behind the torch burned white, and the flame on it was lost. Discussion, three steps and acceptance — [flame-wall](fire-on-wall.md).
+4. **Light in the stroke of flame.** The lamp reads the same "puffing" signal as the emitter flame: 5,5–7 Hz and shivering ±15–25 %. Position shakes at 1–3 cm, radius of 5–8 cm source, light is made on 10–15 cm from the wall.
+5. **marev** photocopy. Mask - particles of the marsh, checking the depth at the sampling point, 2–6 px; fade at the camera and further 15 m.
+6. **Reactivity mask for particles**  TAA (1 in step): particles write alpha × emission weight in R8, the resolute cuts history and expands the mask clip.
 
-**Контент:**
+**Content:**
 
-7. **Пламя факела — готовая симуляция.** Последовательность SmallFlame01 из набора Unity Labs (CC0, посчитана в Houdini), выбор пользователя 13.11.2026 ([заметка](flame-sim.md)):
-   - карточка 21,75 × 33,6 см по центру головки ⌀ 7 см, низ на 3,5 см ниже её верха;
-   - сплошное тело пламени до ~14 см, языки до 25 см часть времени; жёлтое ядро, оранжевые края;
-   - петля 64 кадра, атлас 8×8, 65 ячеек/с.
+7. **Torch flames - a ready-made simulation.**  SmallFlame01 sequence from Unity Labs (CC0, counted in Houdini), user choice 13.11.2026 ([note](flame-sim.md)):
+   - card 21,75 × 33,6 sm centre head ⌀ 7 see, down 3,5 see below its top;
+   - solid flame body to ~14 cm, languages to 25 cm part time; yellow core, orange edges;
+   -  64 frame loop, 8×8, 65 cells/s.
 
-   Пульсации 5,5–7 Гц в самой петле нет: её даёт `flicker` эмиттера. Своя симуляция в Mantaflow за пять кругов вида пламени не дала.
-8. **Эффект `OWN_TORCH_FIRE`:**
-   - 2–3 вертикальные карточки флипбука и яркое ядро;
-   - искры: 2–8 в секунду, жизнь 0,6–1,5 с, вихрь;
-   - капли смолы: 0,2–1 в секунду, с гравитацией;
-   - копоть: 3–8 тёмных клубов по 1,5–3 с, от 10 до 40 см.
-9. **Факел в порту слоем.** У «Красного фонаря»:
-   - вместо `FIRE_MEDIUM` — свой эффект;
-   - свет — `FIRESMALL` с новым мерцанием;
-   - конец головки тлеет: жар меша по `emissive`. Текстура головки общая с жаровнями, поэтому жар в неё не нарисовать. Накладку на торец не делаем: по слову пользователя 13.11.2026 («сам факел выглядит плохо, потому что это все еще факел 2002 года») факел получает свою модель с жаром горящей части и пламенем, которое её охватывает, — ассет [`wall-torch-model`](../wall-torch-model/research.md).
+   There is no pulse of 5,5–7 Hz in the loop itself: it is given by the `flicker` emitter. His simulation in Mantaflow for five circles of the kind of flame did not give.
+8. **The effect `OWN_TORCH_FIRE`:**
+   - 2–3 vertical flipbook cards and bright core;
+   - sparks: 2–8 per second, life 0,6–1,5 s, vortex;
+   - drops of resin: 0,2–1 per second, with gravity;
+   - soot: 3–8 dark clubs on 1,5–3 s, from 10 to 40 cm.
+9. **Torch in the port layered.** "The Red Lantern":
+   - instead of `FIRE_MEDIUM`, its effect;
+   - light - `FIRESMALL` with new flickering;
+   - end of head smoldering: heat of the mesh `emissive`. The texture of the head is common with braziers, so the heat in it is not drawn. We do not do the end patch: according to the user 13.11.2026 ("the torch itself looks bad because it is still the 2002 torch of the year"), the torch gets its model with the heat of the burning part and the flame that covers it [`wall-torch-model`](../wall-torch-model/research.md).
 
-**Дальность** [В]:
-- дальше ≈25 м — одна карточка, без искр и марева, свет без тени;
-- дальше ≈60 м — только ореол.
+**Range** [Inference]:
+- further ≈25 m - one card, without sparks and haze, light without shadow;
+- further ≈60 m - only a halo.
 
-**Раскатка** — после приёмки пилота:
-- 145 факелов мира слоем по правилу «PFX рядом с мешем факела»;
-- факел в руке героя (`ITLSTORCHBURNING`) отдельным шагом: пламя в локальных осях, наклон по скорости, искры по пройденному пути, свет с тенью от тела без руки;
-- жаровни своим эффектом под размер столба.
+**Unrolling** — afterpilot:
+- 145 the torch layer according to the rule "PFX next to the torch mix";
+- torch in the hero's hand (`ITLSTORCHBURNING`) in a separate step: flame in local axes, tilt in speed, sparks along the path traveled, light with a shadow from the body without a hand;
+- brazier effectually pole-size.
 
-## Приёмка
+## Acceptance
 
-Вид решает пользователь по клипам, числа — только ограждения.
+View decides the user by clips, numbers - only fences.
 
-- **Клипы ночью у «Красного фонаря»,** в разрешении игрока на Mac:
-  - неподвижная камера на 1 и 3 м;
-  - проход мимо факела на 8 м;
-  - каждый — рядом с оригиналом `FIRE_MEDIUM` и с картинкой эталона пользователя.
-- **Что смотреть:**
-  - ядро белое, края оранжевые;
-  - пульс без стробоскопа и без видимого стыка петли;
-  - искры видны и не тают в TAA, за пламенем нет шлейфа;
-  - копоть тёмная;
-  - свет на стене мерцает вместе с пламенем;
-  - нет шва у держателя;
-  - марево не тянет передний план.
-- **Башня Ксардаса** (23 факела): клип и цена многих огней.
-- **Цена** — Mac M1 Pro, `perf.sh`, `OPENGOTHIC_GPU_PASSES=1`:
-  - один факел вблизи — не больше ≈0,5 мс GPU;
-  - башня Ксардаса — не больше ≈1,5 мс GPU сверх оригинала;
-  - CPU частиц — не больше 0,1 мс.
+- **Clips at night "at the Red Lantern",** player-permission Mac:
+  - still camera on 1 and 3 m;
+  - pass-by torch at 8 m;
+  - each next to the original `FIRE_MEDIUM` and the user reference picture.
+- **What to watch:**
+  - kernel white, edges orange;
+  - pulse without a strobe and no visible loop joint;
+  - sparks visible and do not melt in TAA, there is no plume behind the flame;
+  - soot dark;
+  - the light on the wall flickers with the flame;
+  - no stitch at the holder;
+  - the mareze doesn't pull the foreground.
+- **Xardas Tower** (23 torch:)clip and price of many lights.
+- **Cost** — Mac M1 Pro, `perf.sh`, `OPENGOTHIC_GPU_PASSES=1`:
+  - one torch near - no more than ≈0,5 ms GPU;
+  - xardas Tower - no more than ≈1,5 ms GPU over the original;
+  - CPU particles, no more than 0,1 ms.
 
-  На 3080 [В] — 0,3–0,6 мс.
+  On 3080 [Inference] — 0,3–0,6 ms.
 
-## Порядок
+## Procedure
 
-- Симуляция пламени на Ryzen и код движка (пункты 1–6) не требуют игры на Mac: их можно начинать сразу.
-- Съёмка и замер на Mac — после замера ночной цены VSM, потому что на Mac идёт одна игра за раз.
+-  Ryzen flame simulation and engine code (1–6 points) do not require Mac play: they can be started immediately.
+- Shoot and freeze on Mac – after measuring the night price of VSM, because Mac is playing one game at a time.
 
-## Источники
+## Sources
 
 1. https://repository.lboro.ac.uk/articles/journal_contribution/A_review_of_research_and_experimental_study_on_the_pulsation_of_buoyant_diffusion_flames_and_pool_fires/9547682
 2. https://ira.lib.polyu.edu.hk/bitstream/10397/106470/1/Xia_Vortex-Dynamical_Scaling_Theory.pdf
@@ -200,7 +200,7 @@
 15. https://realtimevfx.com/t/bruno-afonseca-sketch-48/19028/24
 16. https://realtimevfx.com/t/justin-cherry-realtime-vfx-reels-2021-back-4-blood/18495
 17. https://simonschreibt.de/gat/battlefront-ii-layered-explosion/
-20. https://lilys.ai/es/notes/unreal-engine-5-20251128/fire-simulation-fx-unreal-niagara (пересказ урока, слабый источник)
+20. https://lilys.ai/es/notes/unreal-engine-5-20251128/fire-simulation-fx-unreal-niagara (lesson retelling, weak source)
 21. https://forums.unrealengine.com/t/4-22-niagara-curl-noise-force-broken/124765
 22. https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation
 23. https://community.khronos.org/t/problem-building-a-heat-effect-using-a-particle-engine-with-screenshots/36776?page=3
@@ -217,100 +217,100 @@
 35. https://realtimevfx.com/t/ue-5-1-temporal-super-resolution-ghosting/21610
 36. https://dev.epicgames.com/documentation/unreal-engine/scalability-and-best-practices-for-niagara
 37. https://forums.unrealengine.com/t/best-practices-for-optimizing-niagara-vfx-for-performance-in-ue5/2656339
-38. https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir79-1910.pdf (McCaffrey, зоны пламени)
-39. https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0250497 (Medina-Alcaide и др., 2021, опытные факелы)
+38. https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nbsir79-1910.pdf (McCaffrey, flame-zone)
+39. https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0250497 (Medina-Alcaide  2021, and experimental torches)
 
-## Сделано
+## Done
 
-**С 14.11.2026 в рабочем контенте — набор `working-18`:** огонь на [своей модели факела](../wall-torch-model/README.md) с обмоткой и жаром — тот же атлас пламени, карточка шире, добавлены боковые пламена и языки по обмотке; часть `torch-model-8` заняла место `torch-fire-1`. Кроме «Красного фонаря» так горят 23 факела башни Ксардаса, а с 15.11.2026 (набор `working-21`, часть `torch-model-9`; с 16.11.2026 — `working-22`, `torch-model-10`, лампа без дрожания) — ещё 119 факелов остального острова, без съёмки и замера; [цена башни](../wall-torch-model/README.md#цена) замерена: на Mac разницы нет в пределах разброса, на RTX 3080 — около +0,14 мс на кадр в 8,2 мс. Запись ниже — о наборе `working-16`.
+**With 14.11.2026 in Work Content – Set `working-18`:** fire on [torch-model](../wall-torch-model/README.md) with winding and heat - the same flame atlas, the card is wider, side flames and tongues are added on the winding; part of `torch-model-8` took place `torch-fire-1`. Except "for the Red Lantern," it burns 23 torch of the tower of Xardas, and 15.11.2026 (set `working-21`part `torch-model-9`;  16.11.2026 — `working-22`, `torch-model-10`, lamp without) trembling - 119 torches of the rest of the island, without shooting and measuring; [tower](../wall-torch-model/README.md#cost) measured: on Mac, there is no difference within the range, on RTX 3080 - about +0,14 ms per frame in 8,2 ms. The entry below is about recruitment `working-16`.
 
-**Факел в рабочем контенте (13.11.2026): пункт 9 «Способа», без жара головки.** Свой огонь факела «Красного фонаря» включён в рабочий контент игры набором `working-16`.
+**Torch in Work Content (13.11.2026): 9 "Method", without head heat.** The fire of the torch of the "Red Lantern" is included in the work content of the game `working-16`.
 
-- **Часть набора** — `torch-fire-1`: `scripts/content/fire/torch_fire_content.py --set torch-fire-1 --atlas smallflame01.dds` кладёт в staging эффекты, слой и атлас пламени. Копоть берёт текстуру `OWN_HUT_SMOKE` у части порта `motion-5`: текстура живёт в одной части.
-- **Набор** — `building_set.py compose working-16 working-15 torch-fire-1`, затем `enable working-16`. Файлы `working-15` не изменились, добавлены три файла факела ([журнал конвейера](../../../../docs/remaster-pipeline.md#план-и-журнал)).
-- **В настоящем окружении** вид тот же, что у пробы. Пары «`working-15` | `working-16`» ночью на Mac в разрешении игрока: размах яркости в рамке пламени спереди 8,2 → 73,3, с 3 м 8,7 → 80,4; штукатурка у факела (219, 201, 182) → (183, 128, 67).
-- **Игра с контентом по умолчанию и старым сохранением:** три слоя применились, у факела `lit=1`, сохранение загрузилось.
-- **Нужен бинарник не старше 13.11.2026.** Более старый не знает полей `hdr` и `light`, пропускает файлы факела и показывает прежний факел; остальной контент работает.
-- **Не сделано: жар головки.** Головка факела берёт текстуру `MOMEBRAZIER`, общую с жаровнями и остальными факелами мира, поэтому маску жара в неё не нарисовать. Нужна своя маленькая модель-накладка на торец с материалом `emissive`; это отдельный шаг со своей приёмкой.
+- **Part of the set** — `torch-fire-1`: `scripts/content/fire/torch_fire_content.py --set torch-fire-1 --atlas smallflame01.dds` puts in staging effects, flame layer and atlas. The soot takes the texture of `OWN_HUT_SMOKE` from the part of the `motion-5` port: the texture lives in one part.
+- **Set** — `building_set.py compose working-16 working-15 torch-fire-1`, later `enable working-16`.  `working-15` files unchanged, three torch files added ([pipeline-book](../../../../docs/remaster-pipeline.md#plan-and-log)).
+- **In the real world** same look as the sample. The pairs of "`working-15` | `working-16`"at night on Mac in player resolution brightness span in the flame frame at the front 8,2 → 73,3, with 3 m 8,7 → 80,4; torch-plaster (219, 201, 182) → (183, 128, 67).
+- **Playing with Default Content and Old Saving:** three layers applied, `lit=1` torch, saving loaded.
+- **You need a binary no older than that 13.11.2026.** The older one does not know the `hdr` and `light` fields, skips the torch files and shows the old torch; the rest of the content works.
+- **Not done: heat of the head.** The torch head takes the texture of `MOMEBRAZIER`, common with braziers and other torches of the world, so the heat mask in it is not drawn. I need my own little model-twisted end with material `emissive`; it's a separate step with your acceptance.
 
-Файлы — `wall-torch/fire/working-16/` на хранилище: пары `pairs.png`, клипы `pair-*.mp4`, лист дня `day.png`, прогоны в `runs/`.
+Files - `wall-torch/fire/working-16/` on storage: pairs `pairs.png`, clips `pair-*.mp4`, the sheet of the day `day.png`, runs in `runs/`.
 
-**Свет факела: лампа базы из слоя (13.11.2026): пункт 3, подшаг 3в.** Вид принят пользователем 13.11.2026 по парам и клипам с Ryzen. Перед вливанием те же виды сняты на Mac в разрешении игрока: числа совпали с Ryzen ([журнал](fire-on-wall.md#3в-съёмка-на-mac-2026-11-13)).
+**Light of the torch: base lamp from the layer (13.11.2026)paragraph 3, step 3in.** View received by 13.11.2026 user by pairs and clips with Ryzen. Before the infusion, the same views are filmed on Mac in player resolution: the numbers matched with the Ryzen ([journal](fire-on-wall.md#3c-shooting-mac-2026-11-13)).
 
-- **Правка лампы базы на месте** — операция `light` слоя `vobs.d` по id лампы: цвет, дальность, свой предел света вблизи `near`, размер пламени, мерцание по сигналу эмиттера (`flicker_from`, `jitter_cm`). Места и класса лампы запись не меняет, поэтому сохранения открываются как раньше.
-- **Лампа факела «Красного фонаря»** (id 20160): в базе она мигала между бледно-розовым (184, 122, 107) и тёмно-красным (152, 54, 54) в своём такте. Теперь цвет (230, 84, 15), предел вблизи 8 вместо общего 30, яркость идёт за сигналом пламени, свет дрожит на 1,5 см.
-- **Что вышло.** Штукатурка у факела стала оранжевой и темнее, (181, 126, 65) вместо (210, 194, 174), и пламя на ней читается спереди и с 3 м. Размах яркости в рамке пламени вырос с 39 до 74 спереди и с 47 до 78 с 3 м. Фонари на столбах не изменились.
-- **Что не так.** Днём стена у факела тоже стала желтее: свет ламп днём движок не гасит, раньше он был почти белым и не бросался в глаза. В сумерки это верно, в полдень — нет. Общий баланс ламп и дневного света в 3в не решался.
+- **Editing the base lamp on site** — operation of `light` layer `vobs.d` on id lamp: color, range, its light limit near `near`, flame size, flickering on the emitter signal (`flicker_from`, `jitter_cm`). Places and classes of lamps record does not change, so saves open as before.
+- **The torch lamp "of the Red Lantern"** (id 20160): in the database, she flashed between pale pink (184, 122, 107) and dark red (152, 54, 54) in its beat. Now the color (230, 84, 15), the limit near 8 instead of the total 30, the brightness follows the flame signal, the light trembles at 1,5 cm.
+- **Outcome.** The plaster on the torch became orange and darker, (181, 126, 65) instead of (210, 194, 174), and the flame reads from the front and from 3 m. The brightness span in the flame frame increased from 39 to 74 at the front and from 47 to 78 s 3 m. The lamps on the poles have not changed.
+- **What's wrong.** In the daytime, the wall at the torch also became yellower: the light of the lamps during the day the engine does not extinguish, before it was almost white and did not catch the eye. At dusk, it is true, at noon, it is not. Total balance of lamps and daylight in 3clunker.
 
-Разбор, числа и пробы — [пламя на освещённой стене](fire-on-wall.md#3в-разбор-и-способ).
+Analysis, numbers and samples — [flame-wall](fire-on-wall.md#3c-analysis-and-method).
 
-**Пламя: форма усиления и свечение (13.11.2026): пункт 3, подшаг 3б.** Отдельно вид не принимался: он входит в принятый 3в. На Mac снято вместе с 3в.
+**Flame: form of amplification and glow (13.11.2026)paragraph 3, step 3b.** It was not accepted separately: it is included in the accepted form 3in. On Mac removed 3in.
 
-- **Форма ночного усиления** — поле `hdr` своего эффекта (`particles.d`): края пламени берут 6 % ночной прибавки и остаются оранжевыми, ядро берёт всю и доходит до 128 белых. У `OWN_TORCH_FLAME` — `{"from": 1, "to": 10, "edge": 0.06}`, цвет частицы 255 вместо 210.
-- **Свечение** — первый шаг блума даёт пикселям ярче 2–6 белых кадра до ×11 их света: ореол вокруг ядра пламени вместо убранного `ZFLARE6`. Общая правка, выключатель `OPENGOTHIC_BLOOM_GLARE=0`.
-- **Что вышло.** На тёмном фоне пламя стало оранжевым с горячим ядром и тёплым ореолом. На светлой штукатурке лучше не стало: стена почти белая, аддитивному пламени добавлять некуда. Проба с оранжевым светом лампы показала, что там решает подшаг 3в.
+- **Form of night amplification** —  `hdr` field of its effect (`particles.d`): the edges of the flame take 6 % of night gain and remain orange, the core takes everything and reaches 128 white.  `OWN_TORCH_FLAME` — `{"from": 1, "to": 10, "edge": 0.06}`, the color of the 255 particle instead of Q 210.
+- **Glow** — the first step of the blomb gives pixels brighter than the 2–6 white frame to ×11 of their light: a halo around the core of the flame instead of the removed one `ZFLARE6`. General editing, switch `OPENGOTHIC_BLOOM_GLARE=0`.
+- **Outcome.** Against a dark background, the flame turned orange with a hot core and a warm halo. On light plaster it did not get better: the wall is almost white, additive flames have nowhere to add. A sample with an orange light of the lamp showed that the 3 in step solves there.
 
-Разбор, числа и пробы — [пламя на освещённой стене](fire-on-wall.md#3б-разбор-и-способ).
+Analysis, numbers and samples — [flame-wall](fire-on-wall.md#3b-analysis-and-method).
 
-**Предел света лампы вблизи (13.11.2026): пункт 3, подшаг 3а.** Свет лампы на поверхности выше 0,4 предела плавно загибается и предел не превышает; по умолчанию 30 единиц света на краю дальности. Стена в 40 см от факела больше не выгорает в белое, свет фонарей на 1 м и дальше не меняется. `OPENGOTHIC_LAMP_KNEE=0` возвращает прежний кадр. Вид принят пользователем 13.11.2026. На Mac снято вместе с 3в. Разбор и пробы — [пламя на освещённой стене](fire-on-wall.md).
+**Limit of light of the lamp near (13.11.2026)paragraph 3, step 3.** The light of the lamp on the surface above the 0,4 limit is smoothly bent and the limit does not exceed the limit;  30 units of light at the edge of the range. The wall in 40 cm from the torch no longer fades into white, the light of the lanterns at 1 m and does not change further. `OPENGOTHIC_LAMP_KNEE=0` returns. View accepted by user 13.11.2026. On Mac removed 3in. Disassembly and sampling — [flame-wall](fire-on-wall.md).
 
-**Эффект факела, проба (13.11.2026): пункт 8 «Способа».** Свой огонь у факела «Красного фонаря». Вид пламени и света принят с подшагом 3в, в рабочем контенте — с набора `working-16`; общая приёмка факела (копоть, капли, проход на 8 м, башня Ксардаса, цена) впереди.
+**Torch effect, sample (13.11.2026): item 8 "Method".** Fire at the Red "Lantern Torch". The type of flame and light is accepted with step 3 in the working content - with the set `working-16`; general reception of the torch (soot, drops, passage at 8 m, Xardas Tower, price) ahead.
 
-- **Эффекты** — [`fire/content/particles.d/wall-torch-fire.json`](fire/content/particles.d/wall-torch-fire.json):
-  - `OWN_TORCH_FLAME` — одна вертикальная карточка 21,75 × 33,6 см с атласом SmallFlame01, 65 кадров/с, `steady`;
-  - `OWN_TORCH_SPARKS` — 5 искр в секунду, жизнь 0,6–1,5 с, вихрь и сопротивление, как в показе механики;
-  - `OWN_TORCH_DROPS` — капля смолы раз в две секунды, падает с g, жизнь 0,65 с;
-  - `OWN_TORCH_SOOT` — копоть: 2,5 клуба в секунду по 2,2 с, от 10 до 40 см, текстура дыма хижин.
-- **Слой** — [`fire/content/worlds/NEWWORLD/vobs.d/wall-torch-fire.json`](fire/content/worlds/NEWWORLD/vobs.d/wall-torch-fire.json): убирает `FIRE_MEDIUM` (id 20158) и ореол `ZFLARE6` (id 20161), ставит четыре эмиттера, с подшага 3в правит лампу факела (id 20160). Пламя — с `flicker` 6 Гц ± 20 %. Центр карточки пламени — `406.4 144.3 -3086.5`: её низ на 3,5 см ниже верха головки. Положение подогнано по кадрам с двух сторон.
-- **Установка в папку контента** — `scripts/content/fire/torch_fire_content.py <папка> --atlas smallflame01.dds`. В установленный контент скрипт не пишет: туда факел попадает частью рабочего набора (`--set`, запись выше).
-- **Съёмка** — `scripts/content/wall-torch-fire.bench`: ночь, три вида с клипами по 6 с — вдоль стены с 1 м, спереди с 1 м, три четверти с 3 м. Снято на Ryzen в 1920 × 1080, оригинал (`OPENGOTHIC_CONTENT=`) и наш. На Mac этот сценарий снят позже, с подшагом 3в.
+- **Effects** — [`fire/content/particles.d/wall-torch-fire.json`](fire/content/particles.d/wall-torch-fire.json):
+  - `OWN_TORCH_FLAME` — one vertical card 21,75 × 33,6 cm with atlas SmallFlame01, 65 frames/s, `steady`;
+  - `OWN_TORCH_SPARKS` — 5 sparks per second, life 0,6–1,5 s, vortex and resistance, as in the mechanics show;
+  - `OWN_TORCH_DROPS` — drop of resin once every two seconds, falls with g, life 0,65 s;
+  - `OWN_TORCH_SOOT` — soot: 2,5 clubs per second on 2,2 s, from 10 to 40 cm, smoke texture of huts.
+- **Layer** — [`fire/content/worlds/NEWWORLD/vobs.d/wall-torch-fire.json`](fire/content/worlds/NEWWORLD/vobs.d/wall-torch-fire.json): removes `FIRE_MEDIUM` (id 20158) and the halo of `ZFLARE6` (id 20161), puts four emitters, with the step 3 in ruled by the torch lamp (id 20160). Flame - with `flicker` 6 Hz ± 20 %. Center of the card of the flame - `406.4 144.3 -3086.5`: its bottom on 3,5 cm below the top of the head. The situation is adjusted by personnel from both sides.
+- **Installation in the content folder** — `scripts/content/fire/torch_fire_content.py <папка> --atlas smallflame01.dds`. The script does not write to the installed content: the torch gets there as part of the working set (`--set`, the record above).
+- **Shooting** — `scripts/content/wall-torch-fire.bench`: night, three views with clips on 6 s - along the wall with 1 m, front with 1 m, three quarters with 3 m. Filmed on Ryzen in 1920 × 1080, original (`OPENGOTHIC_CONTENT=`) and our. On Mac this script was shot later, with stepping 3in.
 
-**Что показала съёмка.**
-- **На тёмном фоне пламя читается.** Вид вдоль стены: языки с чёткими краями, жёлтое ядро, оранжевые края, стоит на головке. У оригинала на этом месте радужное кольцо ореола и размытое жёлтое пятно.
-- **На освещённой стене пламя пропадает.** Вид спереди и с 3 м: штукатурка за факелом выбита в белое, аддитивное пламя на ней почти не видно, головка выглядит незажжённой. По коду свет ламп на поверхностях растёт с ночной экспозицией без потолка (`light.frag`, `max(1, exposure)`), а яркость пламени ограничена `EmissiveMaxGain` = 6 (`main.frag`). Оригинал прячет это ореолом. Это пункт 3 «Способа»: огонь в HDR, тон и экспозиция.
-- **Цвет частицы почти не влияет.** Пламя с цветом 210, 110 и 55 выглядит одинаково: оно за белой точкой тонмаппера.
-- **Свет факела остался исходным.** Слой не убирает и не двигает лампы базы: на них ссылаются сохранения. Вторая лампа с `flicker_from` поверх исходной пересвечивает стену ещё сильнее. Свету в такт пламени нужна привязка сигнала к лампе базы — доработка слоя в движке. Сделано подшагом 3в.
-- **Копоть ночью не видна** на тёмном фоне, капли смолы в кадры не попали. Их нужно проверять отдельным видом.
-- **Снимок сценария делается на более позднем кадре.** Без `wait` между `shot` и сменой камеры в файл попадает следующий вид.
+**What the footage showed.**
+- **In a dark background, the flame reads.** View along the wall: languages with clear edges, yellow core, orange edges, standing on the head. The original has a rainbow halo ring and a blurred yellow spot on this spot.
+- **On the illuminated wall, the flames disappear.** View from the front and with 3 m: plaster behind the torch is carved into white, the additive flame on it is almost not visible, the head looks unlit. The light of the lamps on surfaces grows with no ceiling at night exposure (`light.frag`, `max(1, exposure)`), and the brightness of the flame is limited `EmissiveMaxGain` = 6 (`main.frag`). The original hides it with a halo.  3: "Method": fire in HDR, tone and exposure.
+- **The color of the particle is almost not affected.** The flame with 210, 110 and 55 color looks the same: it is behind the white dot of the tonmapper.
+- **The torch light remained the original.** The layer does not remove or move the base lamps: they are referred to by the save. The second lamp with a `flicker_from` over the original illuminates the wall even more strongly. Light in the stroke of the flame needs a signal binding to the base lamp - reworking the layer in the engine. Made step by step 3in.
+- **You can't see the soot at night** on a dark background, drops of tar in the frames did not get. They need to be checked by a separate type.
+- **A screenshot of the script is taken on a later frame.** Without `wait`, the following view enters the file between `shot` and changing the camera.
 
-Файлы — `wall-torch/fire/` на хранилище: пары кадров `pairs.png`, клипы `pair-side-1m.mp4`, `pair-front-1m.mp4`, `pair-far-3m.mp4` («оригинал | наш»), прогоны в `runs/`.
+Files - `wall-torch/fire/` on storage: pairs of `pairs.png`, videos `pair-side-1m.mp4`, `pair-front-1m.mp4`, `pair-far-3m.mp4` ("original | ours,")runs in the `runs/`.
 
-**Пламя (13.11.2026): пункт 7 «Способа».** Атлас пламени собран из готовой последовательности SmallFlame01 (Unity Labs, CC0): `scripts/content/fire/flame_cells.py` ставит кадры в ячейку, `fire_atlas.py` пакует, `flame_pulse.py` меряет зоны пламени, пульс и подъём, `flipbook_clip.py` показывает петлю как движок. Атлас — `wall-torch/flame-sim/ready/smallflame01.dds` на хранилище, в игру он ещё не установлен: это пункт 8. Ход работы, пять кругов своей симуляции и замеры — [заметка о пламени](flame-sim.md).
+**Flame (13.11.2026): item 7 "Method".** The flame atlas is assembled from the finished SmallFlame01 (Unity Labs, CC0): `scripts/content/fire/flame_cells.py` puts frames into a cell `fire_atlas.py` packs, `flame_pulse.py` measures flame zones, pulse and lift, `flipbook_clip.py` shows loop as engine. Atlas – `wall-torch/flame-sim/ready/smallflame01.dds` on storage, it is not yet installed in the game: this is a point 8. Progress, five circles of its simulation and measurements — [flame-note](flame-sim.md).
 
-**Движок, часть 1 (5.11.2026): пункты 1, 2 и 4 «Способа».** Поля своих эффектов `particles.d` и ламп слоя; формат — [описание мира](../../../../docs/asset-migration.md#данные-мира). Эффекты базы и свои без новых полей идут прежним путём.
+**Engine, part 1 (5.11.2026): 1, 2 and 4 ".** Fields of Effects `particles.d` layer lamps; format — [world-view](../../../../docs/asset-migration.md#world-data). The effects of the base and their without new fields go the same way.
 
-- `curl` {`strength` м/с², `frequency` периодов на метр, `speed` м/с} — бездивергентное поле: ротор суммы шести плоских волн по мировому положению частицы, на CPU (`graphics/pfx/pfxmotion.*`).
-- `drag` (1/с) — скорость затухает к нулю. Шаг с `curl` или `drag` делится на подшаги до 20 мс, сопротивление и гравитация на подшаге считаются точно.
-- `stretch` (с) — ориентация 3 в `pfx.vert`: карточка смотрит в камеру и тянется вдоль видимой скорости, длина = размер + |v|·stretch.
-- `minPixels` — меньший спрайт рисуется этим размером, альфа падает в отношении площадей.
-- `flicker` у эмиттера слоя {`pulse_hz`, `jitter_hz`, `amount`, `seed`} умножает яркость его частиц при выгрузке. Лампа с `flicker_from` берёт тот же сигнал, с `jitter_cm` дрожит положением. Журнал обоих — `OPENGOTHIC_FLICKER_LOG=1`.
+- `curl` {`strength` m/s², `frequency` periods per metre `speed` m/s} - divergent field: the rotor of the sum of six flat waves according to the world position of the particle, on CPU (`graphics/pfx/pfxmotion.*`).
+- `drag` (1/) c speed attenuates to zero. A step with `curl` or `drag` is divided into steps up to 20 ms, resistance and gravity on the step are considered exactly.
+- `stretch` (c) - orientation of 3 to `pfx.vert`: the card looks at the camera and stretches along the apparent speed, length = size + |v|·stretch.
+- `minPixels` — the smaller sprites are drawn by this size, the alpha falls in relation to the area.
+- `flicker` emitter {`pulse_hz`, `jitter_hz`, `amount`, `seed`} multiplies the brightness of its particles when unloaded. Lamp with `flicker_from` takes the same signal, with `jitter_cm` shaking position. Journal of both — `OPENGOTHIC_FLICKER_LOG=1`.
 
-**Проверки.**
-- `gothic-vob-layer-test`: 3115 проверок. Путь при 15–144 к/с отличается от шага 1 мс меньше чем на 5 %.
-- Цена 2000 частиц с вихрем — 0,062 мс CPU на кадр 17 мс, три прогона подряд на Mac. Игр на нём не было, средняя нагрузка 14–38 от чужих процессов; раньше под нагрузкой 280–380 было 0,058–0,064 мс.
-- Мерцание: в прогоне показа сигналы пламени и лампы есть в 469 общих кадрах, наибольшая разница 0, сигнал 0,82–1,17.
+**Checks.**
+- `gothic-vob-layer-test`: 3115 check-up. The path at 15–144 k / s differs from the step 1 ms less than by 5 %.
+- Price 2000 particles with a vortex - 0,062 ms CPU per frame 17 ms, three runs in a row Mac. There were no games on it, the average load of 14–38 from other people's processes;  280–380 was previously under 0,058–0,064 ms.
+- Flickering: in the run-up display, flame and lamp signals are in 469 total frames, the largest difference is 0, signal 0,82–1,17.
 
-**Без своих полей кадры не меняются.** Бинарник ветки против бинарника её базы в `main` (`208fcbe8`) и шум «бинарник ветки дважды», Mac, 800×600. Число пикселей, отличающихся хоть на единицу, и наибольшая разница (0–255):
+**Without their fields, the frames don't change.** Binary branch versus binary of its base in `main` (`208fcbe8`) and the "noise binary branch twice", Mac, 800×600. Number of pixels that differ by one and the largest difference (0–255):
 
-| Кадры | ветка ↔ main | ветка ↔ ветка (шум) |
+| Footage | branch ↔ main | branch () |
 |---|---|---|
-| `city-hearth-fire-fb`, 10 кадров очага Эдды | 8 кадров без отличий; `edda-12` и `edda-12-b` — 391 и 308 пикселей, до 2 и 4 | 6 кадров без отличий; `edda-12` и `edda-12-b` — 70 и 66 пикселей, до 2; `edda-12-close(-b)` — 1 и 2 пикселя |
-| `harbour-night-1..4`, `OPENGOTHIC_VSM=0` | 5, 0, 1, 50 пикселей, до 1, 0, 1, 16 | 2, 0, 17, 61 пиксель, до 2, 0, 2, 5 |
+| `city-hearth-fire-fb`, 10 edda-field | 8 non-distinguished; `edda-12`  `edda-12-b` — 391 and 308 pixels, up to 2 and 4 | 6 non-distinguished; `edda-12`  `edda-12-b` — 70 and 66 pixels, up to 2; `edda-12-close(-b)` — 1 and 2 pixel |
+| `harbour-night-1..4`, `OPENGOTHIC_VSM=0` | 5, 0, 1, 50 pixels, before 1, 0, 1, 16 | 2, 0, 17, 61 pixel, before 2, 0, 2, 5 |
 
-Отличия лежат на огне и частицах — там же, где шум; в первом прогоне гавани шум `harbour-night-1` дал 95 пикселей до 74. Ракурсы гавани сняты сценарием-выдержкой `harbour-night.bench` (ракурсы `harbour-night-1..4` из `vsm-clips`). Сценарий, сравнение `cmp2.py` и кадры всех прогонов — в `wall-torch/particles/compare/` на хранилище.
+The difference lies in fire and particles, where the noise; in the first run of the harbor, `harbour-night-1` noise gave 95 pixels to the pixels 74. The harbour angles are shot with `harbour-night.bench` screenshot ( `harbour-night-1..4` angles from the `vsm-clips`). Script, `cmp2.py` comparison and frames of all runs - in `wall-torch/particles/compare/` on storage.
 
-**Показ механики** — `scripts/content/wall-torch-particles.bench`, слой и эффект — [`particles/content`](particles/content). Ночь, 2 м, камера вдоль стены, чуть ближе к ней, чем пламя: за факелом тёмная скала и небо. Снято в 1920×1080 (`BENCH_VID_RES=0 TEMPEST_WINDOW_SIZE=960x540`), в одинаковом контенте: оригинал `FIRE_MEDIUM` и он же с `OWN_TORCH_SPARKS_DEMO` от `FIRE_SPARKS`. Искры: 8 в секунду, 3 мм, `minPixels` 1,5, `stretch` 1/40 с, `curl` 1,5 м/с² × 4 периода на метр, `drag` 2/с, цвет 1300 → 900 K (`255 95 10` → `255 50 0`, альфа к концу — 1/4, по T⁴), жизнь 0,7–1,5 с. Файлы на `/Volumes/shared/gothic-ai/wall-torch/particles/`:
-- `torch-2m-orig-vs-demo.mp4` — клип 6 с «оригинал | показ», 3840×1080;
-- `torch-2m-orig-vs-demo-crop.mp4` — то же, вырезка 640×720 вокруг пламени;
-- `torch-2m-orig-vs-demo-taa0-crop.mp4` — показ с `OPENGOTHIC_TAA=0` против оригинала;
-- `torch-2m-orig-vs-demo.png`, `torch-2m-b-orig-vs-demo.png` — два кадра;
-- `runs/` — исходные кадры, клипы и журнал мерцания.
+**Mechanics display** — `scripts/content/wall-torch-particles.bench`, layer and effect — [`particles/content`](particles/content). Night, 2 m, camera along the wall, a little closer to it than the flame: behind the torch dark rock and sky. Filmed in 1920×1080 (`BENCH_VID_RES=0 TEMPEST_WINDOW_SIZE=960x540`), in the same content: the original `FIRE_MEDIUM` and the same with `OWN_TORCH_SPARKS_DEMO` from the `FIRE_SPARKS`. Sparks: 8 per second, 3 mm, `minPixels` 1,5, `stretch` 1/40 s `curl` 1,5 m/s² × 4 period per metre `drag` 2/s  1300 → 900 K (`255 95 10` → `255 50 0`, alpha to the end 1/4ok T⁴), life 0,7–1,5 s Files on `/Volumes/shared/gothic-ai/wall-torch/particles/`:
+- `torch-2m-orig-vs-demo.mp4` — video by 6 s "Original | ", 3840×1080;
+- `torch-2m-orig-vs-demo-crop.mp4` — the same is the 640×720 cutout around the flame;
+- `torch-2m-orig-vs-demo-taa0-crop.mp4` — showing with `OPENGOTHIC_TAA=0` vs. the original;
+- `torch-2m-orig-vs-demo.png`, `torch-2m-b-orig-vs-demo.png` — two-shot;
+- `runs/` — source footage, clips and flicker magazine.
 
-Папки `demo/` и `orig/` там же — первая съёмка с пересвеченной стеной за факелом.
+ `demo/` and `orig/` folders are also in the same place – the first shot with an illuminated wall behind a torch.
 
-**Что показала съёмка.**
-- **Искрам нужен подъёмный поток.** `drag` тянет скорость к нулю, а потока над пламенем у частиц нет. С гравитацией `FIRE_SPARKS` (−1,5 м/с²) и `drag` 2/с искра падает со скоростью 0,75 м/с: она поднимается на ~30 см и возвращается в пламя. В показе поток задан ускорением вверх `flyGravity_S` `0 0.0002 0`: при `drag` 2/с искру несёт вверх ~1 м/с, вихрь её качает. Своему `OWN_TORCH_FIRE` нужен тот же приём или поле потока.
-- **TAA съедает около двух третей света искры.** Наибольший избыток красного над фоном в зоне над пламенем, 1080p, кадры 30/60/120/150: с TAA — 52, 47, 45, 54; без TAA — 153, 161, 117, 97, ярких пикселей втрое больше. `minPixels` сохраняет свет искры меньше пикселя, но от отсечения истории в резолве её не защищает. Нужна маска реактивности частиц (пункт 6 «Способа»).
-- **Потолок яркости.** Цвет частицы — 8 бит, усиление огня ночью — до ×6 (`EmissiveMaxGain`). Искра 1300 K (почти чистый красный, малая яркость) с альфой меньше 1 остаётся тусклой. Это пункт 3 «Способа» — огонь в HDR.
+**What the footage showed.**
+- **Sparks need a lifting stream.** `drag` it is fast, but the particles have no flow over the flame. Gravity-wise `FIRE_SPARKS` (−1,5 m/s²) and `drag` 2/c spark drops at speed 0,75 m/s it rises to ~30 cm and returns to the flames. In the show, the flow is set by the acceleration upwards `flyGravity_S` `0 0.0002 0`: at `drag` 2 / s, the spark carries upwards ~1 m / s, the vortex rocks it.  `OWN_TORCH_FIRE` needs the same reception or flow field.
+- **TAA eats about two-thirds of the light spark.** The greatest excess of red above the background in the area above the flame 1080p,frames 30/60/120/150 TAA — 52, 47, 45, 54; without TAA — 153, 161, 117, 97, bright pixels three times larger. `minPixels` retains a spark light less than a pixel, but does not protect it from cutting off history in a resolution. Reactivity mask of particles (point 6 ").
+- **The ceiling of brightness.** Color of the particle - 8 bit, fire intensification at night - up to ×6 (`EmissiveMaxGain`).  1300 K spark (nearly pure red, low brightness) with alpha less than 1 remains dim. This is 3 "Method" - fire in HDR.
 
-Тон огня, блум, марево и маска TAA — следующая задача.
+Tone of fire, bloom, marsh and mask TAA - the next task.

@@ -1,130 +1,129 @@
-# Форма травинок и оптимизация прохода `Grass`
+# Grass blade shape and passage optimization `Grass`
 
-Дата: 2026-12-05  
-Ветка: `feat/grass-shape-opt`
+Date: 2026-12-05
+Branch: `feat/grass-shape-opt`
 
-## 1. Эталон и диагноз текущей формы
+## 1. Standard and diagnosis of current form
 
-По макро-кадрам текущей игры (`east_forest_macro.png`, `lobart_forest.png`) и разбору кода (`OpenGothic/shader/grass/grass.vert`, `grass.frag`, `grass_common.glsl`, `OpenGothic/common/graphics/grass/grassplace.cpp`) выделены три визуальных дефекта вблизи:
+Macro-frames of the current game (`east_forest_macro.png`, `lobart_forest.png`) and code parsing (`OpenGothic/shader/grass/grass.vert`, `grass.frag`, `grass_common.glsl`, `OpenGothic/common/graphics/grass/grassplace.cpp`): Three visual defects in the vicinity:
 
-1. **Линейный клин вместо ботанического силуэта.** Ширина у корня `1.3–2.95 см` линейно сужается по `1 - 0.7*t` до `30%` на предпоследнем звене (`k = n-1`), после чего резко схлопывается в вершину кончика (`k = n`). На ближнем плане это читается как плоские треугольные «колышки» и «зубья пилы».
-2. **Жёсткий прямолинейный наклон («ёжик»).** Линейный тангенс `a + b*t` с `rest = tan(lean0)` даёт почти прямые стебли с углом кончика `~20°–35°` от вертикали. У реальных злаков и в ориентирах (Ghost of Tsushima, Witcher 3, KCD II) травинка выходит из почвы почти вертикально, а в верхней трети плавно прогибается дугой под собственным весом (квадратичный/кубический изгиб по длине), причём высокие стебли прогибаются сильнее, а короткая дернина держится бодрее.
-3. **Плоское матовое затенение без жилки.** `GrassRoughness = 0.92` гасит естественный восковой блик кутикулы травы; поперечная координата `side ∈ [-0.5, +0.5]` не передаётся в `grass.frag`, а нормаль на 75% фиксирована к нормали земли `gn` по всей длине травинки, из-за чего травинки сливаются в плоскую массу без центральной жилки и объёма.
+1. **Linear wedge instead of botanical silhouette.** The width at the root `1.3–2.95 см` is linearly narrowed by `1 - 0.7*t` to `30%` at the penultimate link (`k = n-1`), after which it collapses sharply to the top of the tip (`k = n`). In the near-term, it reads like flat triangular "pegs" and "tooth saws.".
+2. **A hard straight tilt (hoghoghog").**  `a + b*t` linear tangent with `rest = tan(lean0)` yields almost straight stems with the angle of the `~20°–35°` tip from the vertical. In real cereals and in landmarks (Ghost of Tsushima, Witcher 3, KCD II) the blade of grass emerges from the soil almost vertically, and in the upper third it smoothly bends arc under its own weight (square / cubic curve along the length), with high stems bend more strongly, and short sods hold more vigorously.
+3. **Flat matte shading without vein.** `GrassRoughness = 0.92` extinguishes the natural wax glare of the cuticle of grass; transverse coordinate `side ∈ [-0.5, +0.5]` is not transmitted to `grass.frag`, and the normal on 75% is fixed to the normal earth `gn` along the entire length of the blade of grass, because of which the blades of grass merge into a flat mass without a central vein and volume.
 
-## 2. Аудит производительности и прошлых замеров
+## 2. Performance audit and past measurements
 
-По замерам [цены луга](../../engine/2026-11-17-grass-cost/README.md) и [плану травы](../../../docs/grass-plan.md) на Ryzen (RTX 3080, 2560×1440):
+ [grassland](../../engine/2026-11-17-grass-cost/README.md) and [grass-plane](../../../docs/grass-plan.md) measurements Ryzen (RTX 3080, 2560×1440):
 
-- Проход `Grass` занимает `0.38–0.56 мс` (`1.0–1.35 млн` треугольников);
-- **70–85%** стоимости — подача вершин и треугольников (при этом `25–43%` поданных травинок до сих пор отбрасываются в вершинном шейдере как ушедшие в землю или лежащие вне обзора);
-- **15–30%** — растеризация и пиксельный шейдер;
-- ALU вершинного шейдера занимает `< 0.01 мс`;
-- `OPENGOTHIC_GRASS_GPU_CULL=1` и квадраты 1 м ранее не окупились — повторно не пробуем.
+-  `Grass` passes with `0.38–0.56 мс` (`1.0–1.35 млн` triangles);
+- **70–85%** value - the supply of vertices and triangles (while `25–43%` of the filed blades of grass are still discarded in the top shader as gone into the ground or lying outside the review);
+- **15–30%** — rasterization and pixel shader;
+- ALU topshader `< 0.01 мс`;
+- `OPENGOTHIC_GRASS_GPU_CULL=1` and squares 1 m have not previously paid off - do not try again.
 
-### Неиспользованные резервы
+### Unused reserves
 
-1. **Восстановление аппаратного Early-Z на 98% травы.** В общем `grass.frag` присутствуют вызовы `discard` для колосьев (`isEar`) и процедурной флоры (`isFlora`), что заставляет драйвер отключать Early-Z для всех обычных непрозрачных травинок (`kind 0, 1`). Разделение пайплайна на непрозрачный `grass` (`-DGRASS_PLAIN`, `layout(early_fragment_tests) in;`, без `discard`, без варьинга `vec4 inEar` и веток флоры) и `grassFlora` (только для `kind >= KindEar`, рисуется вторым батчем после непрозрачной травы) восстанавливает аппаратный Early-Z и сокращает число интерполянтов.
-2. **LOD звеньев по квадратам 2 м.** В `GrassField::prepare` расстояние `dist` уже считается для каждого квадрата 2 м, но число звеньев (`links`) до сих пор берётся по всей клетке 8 м (`c.dist`), из-за чего дальние квадраты ближних клеток подают лишние звенья (`+7–10%` треугольников).
-3. **Ужатие AABB и 3D-расстояния квадратов 2 м.** В `grassplace.cpp` корни уже разнесены по квадратам 2 м (запас `CellMargin = 64 см` возможен только на внешних гранях клетки), но `grassdraw.cpp` раздувает каждый квадрат `2×2 м` на `CellMargin + reach` со всех сторон (вплоть до `5.8×5.8 м`) и вычитает `RootsBeyond = 100 см` из 2D-расстояния. Использование точных границ корней квадрата (3D-расстояние `[rx0..rx1]×[ry0..ry1]×[rz0..rz1]` без лишних `100 см`) и фактической максимальной высоты травинок квадрата `maxHeightCm` сокращает холостую подачу вершин без потери ни одной видимой травинки.
+1. **Recovery of Early-Z hardware on 98% grass.** In general, `grass.frag` has `discard` calls for ears (`isEar`) and procedural flora (`isFlora`), which causes the driver to disable Early-Z for all conventional opaque grass blades (`kind 0, 1`). Dividing the pipiline into opaque `grass` (`-DGRASS_PLAIN`, `layout(early_fragment_tests) in;`, without `discard`, without variation of `vec4 inEar` and floral branches) and `grassFlora` ( `kind >= KindEar`, draws second batch after opaque grass) restores hardware Early-Z and reduces the number of interpolants.
+2. **LOD links in squares 2 m.** In `GrassField::prepare`, the distance `dist` is already counted for each square of 2 m, but the number of units (`links`) is still taken by the number of units the entire cell 8 m (`c.dist`), which causes the distant squares of the near cells to supply extra links (`+7–10%` triangles).
+3. ** AABB and 3D distances of 2 m squares.** In `grassplace.cpp`, the roots are already spaced in squares of 2 m ( `CellMargin = 64 см` reserve is possible only on the outer faces of the cell) but `grassdraw.cpp` inflates every square of `2×2 м` on `CellMargin + reach` from all over the world up (to `5.8×5.8 м`) and subtracts `RootsBeyond = 100 см` from 2D distance. Using the exact boundaries of the square roots (3D distance `[rx0..rx1]×[ry0..ry1]×[rz0..rz1]` without extra `100 см`) and the actual maximum height of the grass of the square `maxHeightCm` reduces the idle supply of the tops without losing any visible blade of grass.
 
-## 3. Способ реализации и критерии приёмки
+## 3. Implementation method and acceptance criteria
 
-- **Форма и материал:**
-  - Нелинейный профиль ширины `grassBladeProfile(t)` (сужение у влагалища `0.88`, плавная середина, тонкий игольчатый кончик) + пропорциональная высоте ширина вблизи; для дальнего 1-треугольного LOD сохраняется полная ширина основания.
-  - Квадратичная гравитационная дуга `tilt.c * t^2` с зависимостью от высоты и разбросом жёсткости внутри куртины (короткая дернина `fine` гнётся умеренно; колосья и процедурная флора не меняются).
-  - Прогрессивный переход нормали от `gn` у корня (`22%` нормали листа) к объёмной V-нормали в верхней части (`60%`), поперечная жилка/просвет по `inSide` в `grass.frag` с сохранением средней яркости (`~1.00`) и восковой шероховатостью `0.58–0.78`.
-- **Оптимизации:**
-  - Специализированные шейдеры `GRASS_PLAIN` (`early_fragment_tests`, без `discard` и `inEar`) + `grassFlora` для `kind >= KindEar`, отрисовка непрозрачной травы первой спереди-назад.
-  - Пер-квадратный (2 м) выбор числа звеньев `links` + опциональная проверка порогов `OPENGOTHIC_GRASS_LINKS`.
-  - Точный 3D-бокс корней и `maxHeightCm` по квадратам 2 м в `SquareBounds`.
-- **Приёмка:**
-  - 1080p A/B-коллажи (макро в лесу, луг Лобарта, дорога от Ксардаса, средний и дальний виды) + живой клип ветра (MP4, 60 fps).
-  - Замер GPU-проходов (`Grass`, `GBuffer`, треугольники, `waste`, `drawUs`) на Ryzen (RTX 3080, 2560×1440, `quiet`) в `perf-meadow` и `perf-grass`: проход `Grass` быстрее baseline при заметно лучшей форме травинок.
-  - Прохождение `gothic-grass-test`, `gothic-taa-test`, `engine-platform-link`, `engine-rpg-link`, `scripts/check.py`, `scripts/island.sh` и зелёный CI.
+- **Form and material:**
+  - Nonlinear `grassBladeProfile(t)` width profile (constriction at the vagina `0.88`, smooth middle, thin needle tip) + proportional to height width near; for the long-range 1 triangular LOD, the full base width is maintained.
+  - Quadratic gravitational arc `tilt.c * t^2` with dependence on height and spread of stiffness inside the curtain (short `fine` sod bends moderately; the ears and procedural flora do not change).
+  - Progressive normalization from `gn` at the root (`22%` normal sheet) to the volumetric V normal at the top (`60%`), transverse vein/light on `inSide` in `grass.frag` with medium brightness (`~1.00`) and waxing `0.58–0.78`.
+- **Optimization:**
+  - Specialized shaders `GRASS_PLAIN` (`early_fragment_tests`, without `discard` and `inEar`) + `grassFlora` for `kind >= KindEar`, rendering of opaque grass first front-back.
+  - Per-square (2 m) selection of the number of `links` links + optional threshold check `OPENGOTHIC_GRASS_LINKS`.
+  - Precise 3D root box and `maxHeightCm` squares 2 m in `SquareBounds`.
+- **Acceptance:**
+  - 1080p A/B-collages (macro in the forest, Lobart meadow, road from Xardas, medium and far views) + live clip of wind (MP4, 60 fps).
+  - Measurement of GPU passes (`Grass`, `GBuffer`, triangles, etc. `waste`, `drawUs`) in Ryzen (RTX 3080, 2560×1440, `quiet`) in `perf-meadow` and `perf-grass`: `Grass` pass faster than baseline with markedly better blade blade shape.
+  - Passage of `gothic-grass-test`, `gothic-taa-test`, `engine-platform-link`, `engine-rpg-link`, `scripts/check.py`, `scripts/island.sh` and green CI.
 
-## 4. Результаты замеров и проверок (2026-12-05)
+## 4. Results of measurements and inspections (2026-12-05)
 
-Стенд: Ryzen (RTX 3080, Vulkan, 2560×1440, `quiet` `--display-exclusive`, контент `working-42`), `origin/main` (`69a7fd150`) против `feat/grass-shape-opt`, встречный прогретый прогон (`new` → `base`) и полный `perf-grass.bench` + 1080p A/B-съёмка с `OPENGOTHIC_GRASS_WASTE=1`.
+Stand: Ryzen (RTX 3080, Vulkan, 2560×1440, `quiet` `--display-exclusive`,  `working-42`), `origin/main` (`69a7fd150`) vs. `feat/grass-shape-opt`, the counter-heated run (`new` → `base`) full `perf-grass.bench` + 1080p A/B-filming `OPENGOTHIC_GRASS_WASTE=1`.
 
-### Геометрия и холостая подача (`grass stats`)
+### Geometry and idling (`grass stats`)
 
-| Вид | Травинок (до → после) | Треугольников (до → после) | Отрисовок | `waste.gone` (ушли в землю) | `waste.out` (вне обзора) |
+| Type | Grass before (→ after) | Triangles before (the end) | Painting | `waste.gone` (grounded) | `waste.out` (beyond) |
 |---|---:|---:|---:|---:|---:|
-| `view-1` (густой луг) | 357 423 → 330 546 (−7,5%) | 1 085 533 → 831 366 (**−23,4%**) | 156 → 175 | 38 652 → 28 135 (−27%) | 48 682 → 32 324 (−34%) |
+| `view-1` (thick-meadow) | 357 423 → 330 546 (−7,5%) | 1 085 533 → 831 366 (**−23,4%**) | 156 → 175 | 38 652 → 28 135 (−27%) | 48 682 → 32 324 (−34%) |
 | `view-2` (`stone`) | 394 528 → 348 832 (−11,6%) | 1 114 038 → 831 882 (**−25,3%**) | 194 → 209 | 51 525 → 29 542 (−43%) | 61 075 → 37 364 (−39%) |
 | `view-3` (`far`) | 462 977 → 334 700 (−27,7%) | 1 366 029 → 537 010 (**−60,7%**) | 196 → 182 | 132 463 → 26 547 (−80%) | 56 572 → 34 500 (−39%) |
-| `view-4` (на колее) | 361 277 → 325 820 (−9,8%) | 1 032 093 → 776 332 (**−24,8%**) | 160 → 169 | — | — |
+| `view-4` (ruttingly) | 361 277 → 325 820 (−9,8%) | 1 032 093 → 776 332 (**−24,8%**) | 160 → 169 | — | — |
 | `east_forest_macro` | 245 425 → 213 038 (−13,2%) | 619 599 → 438 936 (**−29,2%**) | 167 → 185 | 44 848 → 22 495 (−50%) | 29 045 → 19 072 (−34%) |
 
-### Проход `Grass` на видеокарте (RTX 3080, 2560×1440, `quiet`, мс)
+###  `Grass` pass on a video card (RTX 3080, 2560×1440, `quiet`, MS)
 
-| Вид | `Grass` p10 (до → после) | `Grass` mean (до → после) | `AmbientLight` med (контроль частоты GPU) |
+| Type | `Grass` p10 (before) | `Grass` mean (before) | `AmbientLight` med (frequency control GPU) |
 |---|---:|---:|---:|
-| `view-1` (густой луг) | 0,667 → 0,537 (**−0,130 мс, −19,5%**) | 0,797 → 0,561 (**−0,236 мс, −29,6%**) | 0,458 → 0,488 |
-| `view-2` (`stone`) | 0,643 → 0,503 (**−0,140 мс, −21,8%**) | 0,816 → 0,651 (**−0,165 мс, −20,2%**) | 0,548 → 0,574 |
-| `view-3` (`far`) | 0,427 → 0,250 (**−0,177 мс, −41,5%**) | 0,543 → 0,277 (**−0,266 мс, −48,9%**) | 0,580 → 0,598 |
-| `view-4` (на колее) | 0,567 → 0,453 (**−0,115 мс, −20,2%**) | 0,712 → 0,567 (**−0,145 мс, −20,3%**) | 0,565 → 0,599 |
+| `view-1` (thick-meadow) | 0,667 → 0,537 (**−0,130 ms, −19,5%**) | 0,797 → 0,561 (**−0,236 ms, −29,6%**) | 0,458 → 0,488 |
+| `view-2` (`stone`) | 0,643 → 0,503 (**−0,140 ms, −21,8%**) | 0,816 → 0,651 (**−0,165 ms, −20,2%**) | 0,548 → 0,574 |
+| `view-3` (`far`) | 0,427 → 0,250 (**−0,177 ms, −41,5%**) | 0,543 → 0,277 (**−0,266 ms, −48,9%**) | 0,580 → 0,598 |
+| `view-4` (ruttingly) | 0,567 → 0,453 (**−0,115 ms, −20,2%**) | 0,712 → 0,567 (**−0,145 ms, −20,3%**) | 0,565 → 0,599 |
 
-### Проверки
+### Checks
 
-- `gothic-grass-test`: `passed: true`, `23 042 032` проверок (включая `SquareBounds::maxHeightCm` и новые выключатели `OPENGOTHIC_GRASS_PLAIN`, `OPENGOTHIC_GRASS_SQUARE_LINKS`, `OPENGOTHIC_GRASS_TIGHT`, прогон на macOS AppleClang + `-Wall -Wconversion -Werror`);
-- `gothic-taa-test`: `passed: true`, `16 315` проверок;
-- `scripts/island.sh`: `passed: true` (`835` проверок, `900` кадров);
-- `engine-platform-link`, `engine-rpg-link`, `scripts/engine_layers.py check`, `scripts/debt.py check`, `scripts/check.py run --all`: все зелёные;
-- A/B-коллажи 1080p (макро лес, густой луг, камни, контровой закат, дальний план, дорога Лобарта) и 135-кадровый клип ветра проверены: силуэт травинок стал плавным и естественным без потери плотности и без шлейфов TAA.
+- `gothic-grass-test`: `passed: true`, `23 042 032` checks (including `SquareBounds::maxHeightCm` and new switches `OPENGOTHIC_GRASS_PLAIN`, `OPENGOTHIC_GRASS_SQUARE_LINKS`, `OPENGOTHIC_GRASS_TIGHT`, run on the macOS AppleClang + `-Wall -Wconversion -Werror`);
+- `gothic-taa-test`: `passed: true`, `16 315` check-up;
+- `scripts/island.sh`: `passed: true` (`835` checks, `900` of personnel);
+- `engine-platform-link`, `engine-rpg-link`, `scripts/engine_layers.py check`, `scripts/debt.py check`, `scripts/check.py run --all`: green-eyed;
+- A/B-collage 1080p (Macro forest, thick meadow, stones, counter sunset, long-range, Lobart Road) and 135-frame clip of the wind checked: the silhouette of grass became smooth and natural without loss of density and without plumes TAA.
 
-## 5. Раздельный замер мер, число видимых травинок и проверка в движении (2026-12-06)
+## 5. Separate measurement of measures, number of blades of grass visible and check in motion (2026-12-06)
 
-По итогам ревью добавлены отдельные выключатели каждой новой меры (`OpenGothic/common/graphics/grass/grassdiag.h`, `grassdraw.cpp`, проверки в `OpenGothic/tests/grass_test.cpp`):
-- `OPENGOTHIC_GRASS_PLAIN=0` — обычные травинки идут через общий шейдер колосьев и флоры (с `discard` и `inEar`), как до разделения;
-- `OPENGOTHIC_GRASS_SQUARE_LINKS=0` — число звеньев берётся по расстоянию клетки 8 м, а не квадрата 2 м;
-- `OPENGOTHIC_GRASS_TIGHT=0` — старый раздутый бокс квадрата (`CellMargin + reach`) и 2D-расстояние минус `100 см`.
+As a result of the review, separate switches for each new measure (`OpenGothic/common/graphics/grass/grassdiag.h`, `grassdraw.cpp`, checks in the system were added `OpenGothic/tests/grass_test.cpp`):
+- `OPENGOTHIC_GRASS_PLAIN=0` — common blades of grass go through a common shader of ears and flora (with `discard` and `inEar`), both before the separation;
+- `OPENGOTHIC_GRASS_SQUARE_LINKS=0` — the number of units is taken at the distance of the cell 8 m, not the square 2 m;
+- `OPENGOTHIC_GRASS_TIGHT=0` — old bloated box square (`CellMargin + reach`) and 2D distance minus `100 см`.
 
-В `grassdraw.cpp` запас `sqReach` расширен до `min(c.reach, maxHeightCm + 10.f + 0.002f * dist)`, чтобы гарантированно покрывать полуширину листьев папоротников (`15.5 см`) и дальнее уширение травинок (`grassBladeWiden`).
+In `grassdraw.cpp`, the `sqReach` stock is extended to `min(c.reach, maxHeightCm + 10.f + 0.002f * dist)` to guarantee half-width of fern leaves (`15.5 см`) and far-widening of grass blades (`grassBladeWiden`).
 
-### Число видимых травинок на экране (`OPENGOTHIC_GRASS_WASTE=1`, `waste.bands[].shown`)
+### Number of visible grass blades on the screen (`OPENGOTHIC_GRASS_WASTE=1`, `waste.bands[].shown`)
 
-Проверка показала, что ужатие 3D-бокса отсекает только невидимые и ушедшие в землю травинки — плотность видимых травинок на экране сохраняется:
+The check showed that the snag 3D-box cuts off only invisible and gone to the ground blades of grass — the density of visible grass on the screen is preserved:
 
-| Вид | Видимых травинок `base → new` | Разница |
+| Type | Visible grass `base → new` | Difference |
 |---|---:|---:|
-| `east_forest_macro` | `171 532 → 171 532` | **0,00%** (совпадение в каждой полосе `0/10/24/48 м`) |
+| `east_forest_macro` | `171 532 → 171 532` | **0,00%** (matching `0/10/24/48 м`) |
 | `meadow_dense` | `270 089 → 270 087` | **−0,00%** |
 | `meadow_stone` | `281 928 → 281 926` | **−0,00%** |
 | `meadow_far` | `273 708 → 273 653` | **−0,02%** |
 
-### Вклад каждой меры на RTX 3080 (Windows 11, Vulkan 1.4.357, `1920×1009`, `working-42`)
+### Contributions of each measure to RTX 3080 (Windows 11, Vulkan 1.4.357, `1920×1009`, `working-42`)
 
-10 встречных прогонов (2 раунда в прямом и обратном порядке: `base`, `new`, `noplain`, `nolinks`, `notight`; ~720 кадров на вид в каждом прогоне). Положительное значение в столбцах мер — экономия мс, которую даёт включённая мера (среднее двух раундов); `шум` — `max |r2 − r1|` по вариантам.
+10 counter runs (2 rounds in direct and reverse order: `base`, `new`, `noplain`, `nolinks`, `notight`; ~720 look-alike). Positive value in the columns of measures - saving MS, which gives the included measure (average of two rounds); `шум` — `max |r2 − r1|` optionally.
 
-| Вид | Треугольники (`base → new`) | `Grass` mean (`base → new`, мс) | `PLAIN` (Early-Z) | `SQ_LINKS` (2 м LOD) | `TIGHT_BOX` (3D bounds) | Шум | `p90 − p10` |
+| Type | Triangles (`base → new`) | `Grass` mean (`base → new`, ms) | `PLAIN` (Early-Z) | `SQ_LINKS` (2 m LOD) | `TIGHT_BOX` (3D bounds) | Noise | `p90 − p10` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `view-1` (густой луг) | `888k → 704k` | `0,407 → 0,351` (**−14,0%**) | **+0,016 мс** | **+0,020 мс** | **+0,010 мс** | `0,009` | `0,016–0,026` |
-| `view-2` (`stone`) | `972k → 714k` | `0,423 → 0,353` (**−16,5%**) | **+0,015 мс** | **+0,018 мс** | **+0,028 мс** | `0,005` | `0,016–0,024` |
-| `view-3` (`far`) | `1234k → 476k` | `0,420 → 0,273` (**−35,0%**) | `0,000 мс` | **+0,054 мс** | **+0,096 мс** | `0,007` | `0,012–0,022` |
-| `view-4` (колея) | `877k → 640k` | `0,342 → 0,289` (**−15,5%**) | `0,002 мс` | **+0,022 мс** | **+0,019 мс** | `0,002` | `0,014–0,028` |
+| `view-1` (thick-meadow) | `888k → 704k` | `0,407 → 0,351` (**−14,0%**) | **+0,016 ms** | **+0,020 ms** | **+0,010 ms** | `0,009` | `0,016–0,026` |
+| `view-2` (`stone`) | `972k → 714k` | `0,423 → 0,353` (**−16,5%**) | **+0,015 ms** | **+0,018 ms** | **+0,028 ms** | `0,005` | `0,016–0,024` |
+| `view-3` (`far`) | `1234k → 476k` | `0,420 → 0,273` (**−35,0%**) | `0,000 мс` | **+0,054 ms** | **+0,096 ms** | `0,007` | `0,012–0,022` |
+| `view-4` (track) | `877k → 640k` | `0,342 → 0,289` (**−15,5%**) | `0,002 мс` | **+0,022 ms** | **+0,019 ms** | `0,002` | `0,014–0,028` |
 
-- Все три меры подтверждены выше шума на целевых видах: `PLAIN` экономит `0,015–0,018 мс` на плотной ближней траве (`view-1`, `view-2`) и `0 мс` на дальней/редкой (`view-3`, `view-4`), `SQ_LINKS` — `0,018–0,054 мс` на всех 4 видах, `TIGHT_BOX` — `0,010–0,096 мс` на всех 4 видах.
-- Причина покадровых скачков `0,58 / 0,81 / 0,95 мс` в раннем Linux-прогоне разобрана: на Windows RTX 3080 разброс `p90 − p10` ровный (`0,012–0,028 мс`) и одинаков у `base` и `new`, а скачки в Linux-профиле соответствовали перекрытию асинхронных timestamp-запросов драйвера (`Grass +0,37 мс` на тех же кадрах зеркалился падением `Irradiance −0,39 мс` и `HiZ-history-owners −0,23 мс`).
+- All three measures are confirmed above noise on target species: `PLAIN` saves `0,015–0,018 мс` on dense near grass (`view-1`, `view-2`) and `0 мс` on far/rare (`view-3`, `view-4`), `SQ_LINKS` — `0,018–0,054 мс` in all 4 species `TIGHT_BOX` — `0,010–0,096 мс` on all 4 species.
+- The reason for the `0,58 / 0,81 / 0,95 мс` frame-by-frame jumps in the early Linux run is analyzed on Windows RTX 3080 spread `p90 − p10` flat (`0,012–0,028 мс`) and the same in `base` and `new`, a jumps in the Linux profile corresponded to overlapping asynchronous timestamp driver requests (`Grass +0,37 мс` on the same frames mirrored the fall of `Irradiance −0,39 мс` and `HiZ-history-owners −0,23 мс`).
 
-### Крупный план восточного леса и движение по квадратам 2 м
+### Close-up of the eastern forest and movement in squares 2 m
 
-- Повторная A/B-съёмка точных камер `east_forest_macro` (`622k → 463k` треуг., **−25,6%**) и `east_forest_low` (`680k → 477k` треуг., **−29,9%**): вблизи вместо плоских треугольных клиньев видны тонкие дугообразные травинки с жилкой и мягкими краями; папоротники на переднем плане не обрезаются.
-- Клип бега по лугу (`meadow_run`, 90 кадров, 6 с на 15 fps) и проход вдоль обочины (`meadow_verge_walk`, 75 кадров): переходы числа звеньев по квадратам 2 м плавные, без заметных ступенек и поппинга границ.
+- Repeated A/B-shoot accurate cameras `east_forest_macro` (`622k → 463k` triug **−25,6%**) and `east_forest_low` (`680k → 477k` triug., **−29,9%**): near instead of flat triangular wedges, thin arc-shaped blades with a vein and soft edges are visible; the ferns in the foreground are not cut off.
+- Clip of running in the meadow (`meadow_run`, 90 frames 6 with 15 fps) and the passage along the side of the road (`meadow_verge_walk`, 75 frames) transitions of the number of links in squares 2 m smooth, without noticeable steps and popping boundaries.
 
-## 6. Доработка реализма формы и фактуры травинок по визуальной валидации (2026-12-06)
+## 6. Refining the realism of the form and texture of grass blades by visual validation (2026-12-06)
 
-По разбору макро-кропов первого круга устранены причины «игрушечного/стилизованного» вида травинок (`OpenGothic/shader/grass/grass_common.glsl`, `grass.vert`, `grass.frag`), без увеличения числа треугольников и без регрессии производительности:
+By analyzing macro-crops of the first round, the causes of the "toy / stylized" type of grass (`OpenGothic/shader/grass/grass_common.glsl`, `grass.vert`, `grass.frag`) were eliminated, without increasing the number of triangles and without regression of performance:
 
-1. **Естественные пропорции вблизи без потери плотности вдали:** в ближней зоне (`nearMask`, `< 11,5 м`) ширина уменьшена до реальных пропорций злаков (`0,56–0,74×`, у основания влагалище `0,68`, плавный вогнутый сход `grassBladeProfile`), при этом `thin` применяется уже после `grassBladeProfile` на неконцевых узлах (`k < n`), чтобы тонкие кончики не распадались в субпиксельный пунктир; за `11,5 м` ширина плавно возвращается к `1,0×` для полной плотности дальних лугов.
-2. **Настоящий поникающий изгиб `cos/sin`:** `bladeDir` для обычных травинок переведён с зажатого `vec3(v.x, 1.0, v.y)` на полярный угол `ang = min(atan(r) + droop * t * (0.45 + 0.55 * t), 1.78)` — кривизна равномерно распределена по всем 4 звеньям без резких полигональных изломов, часть высоких стеблей естественно поникает до `~90–102°`, а короткая лесная трава получила минимальную гибкость (`hFlex >= 0,28`), чтобы не торчать вертикальными иголками.
-3. **Лёгкое 3D-скручивание (`twist`) вблизи:** поворот `sideV` вокруг касательной `dir` (`±12–36°`, пик в средней трети листа, без разворота кончика ребром) и ослабление `edgeMin` до `0,22` убирают эффект плоской ленты-наклейки.
-4. **Ботаническая фактура и палитра без новых текстур и варьингов:**
-   - потравиночное смешение внутри каждой куртины (~15% сухих соломенных стеблей, ~18% тёмных молодых побегов, разброс тона/яркости со средним `~1,00`);
-   - оливково-естественный тон кончиков (`GrassTipGreen = (1.06, 1.24, 0.80)` без кислотно-салатового отлива) и более глубокое заземление у почвы (`GrassRootShade = 0.30`, `GrassRootAo = 0.24`);
-   - в `grass.frag` (`GRASS_PLAIN`) — центральный киль, 6 продольных параллельных жилок, лёгкая пятнистость хлорофилла и подсушенные кончики с автоматическим антиалиасингом по `fwidth(inSide)` (затухают в ноль при ширине `< 3 px`).
-5. **Естественная 3-ярусная разновысотность травы (`grass_blade.glsl`, `grassdraw.cpp`):** в общем `grassBladeHeight` (одинаково для `grass.vert` и `grass_cull.comp`, без нарушения битового хэша `placementKept`) добавлено распределение высоты по 3 ярусам (подшёрсток `0,42–0,76×`, основа `0,76–1,18×`, высокие дикие стебли `1,18–1,52×`, средний множитель сохранён; запас `sqReach` в `grassdraw.cpp` расширен до `1,52 * maxHeightCm + 10 + 0,002 * dist`).
-6. **Исправление «летающих» процедурных цветков (`grass_flora.glsl`):** убран баг в `grassFlowerCard()`, отсекавший `abs(u) > 0,13` на уже тонком стебле `0,48 см` (оставалось `0,6 мм`, меньше пикселя). Введена единая шкала `v ∈ [-2..-1]` (постоянная ширина стебля на `n = 4`) и `v ∈ [-1..0]` (линейный переход `stemW → headW` для всех LOD `n = 4, 3, 2`) плюс плавное соединение стебля с нижней чашечкой цветка. Полноценный переход на 3D-кластеры полевых цветов с PBR-атласом из Blender запланирован следующим отдельным PR.
+1. **Natural proportions near without loss of density in the distance:** in the near zone (`nearMask`, `< 11,5 м`) the width is reduced to the real proportions of cereals (`0,56–0,74×`, at the base of the vagina `0,68`, smooth concave concave `grassBladeProfile`),  `thin` is applied after `grassBladeProfile` on non-end nodes (`k < n`) so that the thin tips do not decay into subpixel dotted;  `11,5 м` width smoothly returns to `1,0×` for full density of distant meadows.
+2. **A real drooping bend `cos/sin`:** `bladeDir` for ordinary blades of grass is transferred from the compressed `vec3(v.x, 1.0, v.y)` to the polar angle `ang = min(atan(r) + droop * t * (0.45 + 0.55 * t), 1.78)` - the curvature is evenly distributed over all 4 links without sharp polygonal fractures some of the tall stems naturally drop to `~90–102°`, and the short forest grass has minimal flexibility (`hFlex >= 0,28`) to avoid sticking upright needles.
+3. **Light 3D twisting (`twist`) near:** rotation of `sideV` around tangent `dir` (`±12–36°`, peak in the middle third of the sheet, without turning the tip with a rib) and weakening of `edgeMin` to `0,22` remove the effect of flat tape sticker.
+4. **Botanical texture and palette without new textures and variations:**
+   - germ mixing inside each curtain (~15% dry straw stems, ~18% dark young shoots, tone/brightness spread with average `~1,00`);
+   - olive-natural tip tone (`GrassTipGreen = (1.06, 1.24, 0.80)` without acid-salad tide) and deeper grounding near the soil (`GrassRootShade = 0.30`, `GrassRootAo = 0.24`);
+   -  `grass.frag` (`GRASS_PLAIN`) - central keel, 6 longitudinal parallel veins, light spotting of chlorophyll and dried tips with automatic antialiasing by `fwidth(inSide)` (attenuate to zero when wide `< 3 px`).
+5. **Natural 3-tiered grass height (`grass_blade.glsl`, `grassdraw.cpp`):**  `grassBladeHeight` (same for `grass.vert` and `grass_cull.comp`, without breaking the `placementKept` bit hash) added height distribution  3 tiers (undercoat `0,42–0,76×`, base `0,76–1,18×`, tall wild stems `1,18–1,52×`, middle multiplier saved;  `sqReach` stock in `grassdraw.cpp` extended to `1,52 * maxHeightCm + 10 + 0,002 * dist`).
+6. **Correction of "flying" procedural flowers (`grass_flora.glsl`):** removed the `grassFlowerCard()` bug that cut off `abs(u) > 0,13` on the already thin `0,48 см` stem ( `0,6 мм` remained, less than a pixel). A single scale `v ∈ [-2..-1]` (constant stem width on `n = 4`) and `v ∈ [-1..0]` (linear transition was introduced `stemW → headW` for all LOD `n = 4, 3, 2`) plus a smooth connection of the stem to the bottom cup of the flower. A full transition to 3D clusters of wildflowers with PBR atlas from Blender is planned next separate PR.
 
-Проверено на Mac Metal (4K Retina + TAA, `working-42`): сравнения `BASE | v1 | v2` и `r2 | r3` (`meadow_dense`, `meadow_macro_close`, `east_forest_low`, `meadow_eve_backlit`, `meadow_far`, `lobart_road`) и `gothic-grass-test` (`23 042 032` проверок, `passed: true`).
-
+Tested for Mac Metal (4K Retina + TAA, `working-42`): comparisons between `BASE | v1 | v2` and `r2 | r3` (`meadow_dense`, `meadow_macro_close`, `east_forest_low`, `meadow_eve_backlit`, `meadow_far`, `lobart_road`) and `gothic-grass-test` (`23 042 032` checks, `passed: true`).

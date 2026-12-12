@@ -1,29 +1,29 @@
-[Сейчас ты не говоришь вслух. Герой снова подходит к тебе — это новая встреча, он ещё ничего не сказал. Ты про себя готовишься к разговору. Герой этого не слышит]
-Выше — то, что ты помнишь из прежних разговоров, обстановка сейчас (там же — сколько прошло с прошлого раза) и твоя память: пункты с номерами (б1, ч2…). Подготовь голос к первой фразе героя и запиши, что в памяти изменилось за время разлуки.
+[You don't speak out now. The hero comes back to you - it's a new meeting, he hasn't said anything yet. You're preparing to talk to yourself. The hero doesn't hear it]
+Above is what you remember from previous conversations, the situation now (the same - how much has passed since the last) time and your memory: points with numbers (b1h2…). Prepare your voice for the first phrase of the hero and write down what has changed in your memory during the separation.
 
-Пиши строго в таком порядке и по форме, без меток настроения.
+Write strictly in this order and form, without mood marks.
 
-[Голосу]
-Короткие мысли к первой фразе героя на этой встрече. Когда он заговорит, ты сначала ответишь сразу, только по ним; если он попросит то, что требует решения или действия, ты коротко отзовёшься, а решишь потом. Решений сюда не пиши. До 50 слов:
-Тон: <как ты сейчас к нему относишься и как говоришь>
-Хочу: <чего ты ждёшь от этой встречи>
-Помню: <что было между вами и что может понадобиться в ответе: события, обещания, открытые нити; «—», если ничего>
-Нельзя: <чего не говорить и не выдавать>
-Если он:
-- <вероятный ход героя> → <суть ответа>
+[Voice]
+Brief thoughts on the hero's first phrase in this meeting. When he speaks, you will answer immediately, only by them; if he asks for something that requires a decision or action, you will respond briefly and decide later. Don't write the decisions here. To 50 words:
+ <: How do you feel about him and how do you talk about him>
+I want to <what do you expect from this meeting>
+ <: What was between you and what might be needed in your response: events, promises, open threads; «—», nothing>
+You can not: < what not to say and not to give>
+If he:
+- <the likely move of the hero > → < is the answer>
 
-[Правки]
-Только то, что закрылось или остыло, пока вас не было рядом, по строке на перемену. Если не изменилось ничего — одна строка «—».
-~ <номер> <новое число или срок>: <новый текст>
-- <номер>
-= настроение: <одно–два слова и причина>
-«~» меняет пункт, без нового текста — только число или срок. «-» убирает пункт: закрыто, остыло, больше не важно. Пояснений к строкам не пиши.
+[Editing]
+Just something that's closed or cooled while you're away, on the line for recess. If nothing has changed, one line "—".
+~ <> < New number or term >: < New text>
+- <number>
+= mood: < One-Two Words and Reason>
+"~" changes the item, without a new text - only a number or a deadline. " - Removes the item: closed, cooled, no longer important. Don't write the lines.
 
-Как готовиться:
-- В «Помню» — только то, что есть в твоей памяти и в разговорах выше. Чего там нет, не придумывай: спросит о том, чего не было или чего ты не знаешь, — ты так и скажешь.
-- Пиши прошлое как прошлое: «он меня обокрал», «обещал принести письмо», «тогда рядом были бандиты». Положение дел в памяти — на конец прошлой встречи. Что тогда было «сейчас» — бой, кто стоял рядом, его просьба на тот разговор, — с тех пор прошло; есть ли это теперь, видно только из обстановки.
-- Новых событий без героя не было, если их нет в обстановке. Новых пунктов не заводи.
-- Номера пунктов стоят в памяти выше. Меняй и убирай только по ним.
-- «Если он:» — один–два вероятных первых хода героя на новой встрече: поздоровается, спросит о прошлом, вернётся к открытой нити.
+How to prepare:
+- In "Remember" – only what is in your memory and in the conversations above. What is not there, do not invent: ask about what did not happen or what you do not know, you will say so.
+- Write the past as the past: "he stole from me,"promised to bring a letter,"then "there were bandits nearby". Status of events at the end of the last meeting. What was then "now"—the fight who stood next to him, his request for that conversation—has since passed; is it there now, you can only see from the situation.
+- There are no new events without a hero if they are not in the situation. No new points to start.
+- Point numbers are higher in memory. Change and clean only by them.
+- "If he:" - one or two likely first moves of the hero in a new meeting: say hello, ask about the past, return to the open thread.
 
-Правда о мире — в обстановке и ремарках игры. Что отдано, принято, обещано и заключено, записывает игра, а не ты.
+The Truth About Peace - in the Settings and Remarks of the Game. What is given, accepted, promised and concluded, the game is recorded, not you.

@@ -1,21 +1,21 @@
-# Перепись слоёв движка
+# Engine layer census
 
-Снимок на `e790cadc3`, создан нынешним `scripts/engine_layers.py` (тогда `census.py` в этой папке); правила слоёв — в нём же.
+The image on `e790cadc3` is created by the current `scripts/engine_layers.py` (then `census.py` is in this folder); the rules of layers -- it's in it.
 
-## Слои
+## Layers
 
-| Слой | Файлов | Строк | Включают VM скриптов прямо | Достают до VM через включения | ZenKit |
+| Layer | Files | Stroke | Turn on VM scripts directly | Get to VM through inclusions | ZenKit |
 |---|---:|---:|---:|---:|---:|
-| Платформа (`platform`) | 255 | 78233 | 3 | 113 | 0 |
-| Каркас RPG (`rpg`) | 166 | 46278 | 3 | 81 | 0 |
-| Готика (`gothic`) | 156 | 31652 | 20 | 80 | 0 |
-| Импорт Готики (`import`) | 22 | 9194 | 0 | 0 | 9 |
-| Мост ИИ (`bridge`) | 62 | 16059 | 4 | 27 | 0 |
-| Стенды и инструменты (`tools`) | 114 | 49007 | 15 | 69 | 4 |
+| Platform (`platform`) | 255 | 78233 | 3 | 113 | 0 |
+| Frame RPG (`rpg`) | 166 | 46278 | 3 | 81 | 0 |
+| Gothic (`gothic`) | 156 | 31652 | 20 | 80 | 0 |
+| Gothic imports (`import`) | 22 | 9194 | 0 | 0 | 9 |
+| The AI Bridge (`bridge`) | 62 | 16059 | 4 | 27 | 0 |
+| Stands and tools (`tools`) | 114 | 49007 | 15 | 69 | 4 |
 
-## Связи между слоями
+## Links between layers
 
-Строка — кто включает, столбец — кого. Жирное — запрещено правилом.
+The line - who includes, the column - who. Fatty - forbidden by the rule.
 
 | | `platform` | `rpg` | `gothic` | `import` | `bridge` | `tools` |
 |---|---:|---:|---:|---:|---:|---:|
@@ -26,13 +26,13 @@
 | `bridge` | 26 | 92 | 39 | 0 | 117 | **6** |
 | `tools` | 189 | 308 | 128 | 2 | 13 | 216 |
 
-Всего нарушений: **320**.
+Total violations: **320**.
 
-## Платформа: куда тянутся нарушения
+## Platform: Where do violations go
 
-157 включений из 75 файлов.
+157 incorporates from 75 files.
 
-| Включаемый файл | Его слой | Сколько файлов слоя его включают |
+| File included | It's layered | How many layer files include it |
 |---|---|---:|
 | `common/gothic.h` | `gothic` | 23 |
 | `common/world/world.h` | `rpg` | 22 |
@@ -50,7 +50,7 @@
 | `common/daedalus/classes.h` | `gothic` | 3 |
 | `common/contentcensus.h` | `import` | 3 |
 
-| Файл слоя с нарушениями | Запрещённых включений |
+| Violated layer file | Prohibited inclusions |
 |---|---:|
 | `common/camera.cpp` | 7 |
 | `common/physics/dynamicworld.cpp` | 7 |
@@ -68,11 +68,11 @@
 | `common/graphics/effect.cpp` | 3 |
 | `common/graphics/lightgroup.cpp` | 3 |
 
-## Каркас RPG: куда тянутся нарушения
+## The framework RPG: where do violations extend
 
-147 включений из 64 файлов.
+147 incorporates from 64 files.
 
-| Включаемый файл | Его слой | Сколько файлов слоя его включают |
+| File included | It's layered | How many layer files include it |
 |---|---|---:|
 | `common/gothic.h` | `gothic` | 33 |
 | `common/testbench.h` | `tools` | 19 |
@@ -90,7 +90,7 @@
 | `common/game/savegameheader.h` | `gothic` | 2 |
 | `common/game/globaleffects.h` | `gothic` | 2 |
 
-| Файл слоя с нарушениями | Запрещённых включений |
+| Violated layer file | Prohibited inclusions |
 |---|---:|
 | `common/world/objects/vob.cpp` | 13 |
 | `common/world/objects/npc.cpp` | 8 |
@@ -108,18 +108,18 @@
 | `common/world/bloodspawn.cpp` | 3 |
 | `common/world/objects/npc.h` | 3 |
 
-## Готика: куда тянутся нарушения
+## Gothic: where do the violations stretch
 
-10 включений из 9 файлов.
+10 incorporates from 9 files.
 
-| Включаемый файл | Его слой | Сколько файлов слоя его включают |
+| File included | It's layered | How many layer files include it |
 |---|---|---:|
 | `common/testbench.h` | `tools` | 6 |
 | `common/baseimport.h` | `import` | 2 |
 | `common/navdemos.h` | `tools` | 1 |
 | `ai_bridge/aibridge.h` | `bridge` | 1 |
 
-| Файл слоя с нарушениями | Запрещённых включений |
+| Violated layer file | Prohibited inclusions |
 |---|---:|
 | `common/game/gamescript.cpp` | 2 |
 | `common/game/damagecalculator.cpp` | 1 |
@@ -131,15 +131,15 @@
 | `common/ui/inventorymenu.cpp` | 1 |
 | `game/main.cpp` | 1 |
 
-## Мост ИИ: куда тянутся нарушения
+## AI Bridge: Where are the violations stretching
 
-6 включений из 6 файлов.
+6 incorporates from 6 files.
 
-| Включаемый файл | Его слой | Сколько файлов слоя его включают |
+| File included | It's layered | How many layer files include it |
 |---|---|---:|
 | `common/testbench.h` | `tools` | 6 |
 
-| Файл слоя с нарушениями | Запрещённых включений |
+| Violated layer file | Prohibited inclusions |
 |---|---:|
 | `ai_bridge/aibridge.cpp` | 1 |
 | `ai_bridge/aibridge_debug.cpp` | 1 |
@@ -147,4 +147,3 @@
 | `ai_bridge/necromancy.cpp` | 1 |
 | `ai_bridge/npcobserver.cpp` | 1 |
 | `ai_bridge/stucklogger.cpp` | 1 |
-

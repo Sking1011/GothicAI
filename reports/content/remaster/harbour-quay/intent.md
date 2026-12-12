@@ -1,61 +1,61 @@
-# Замысел оригинала: Набережная порта
+# Original Plan: The Port Embankment
 
-Ассет `harbour-quay`. Это первый ассет режима **Texture Only** ([конвейер](../../../../docs/remaster-pipeline.md#правка-оригинальной-текстуры)): форма оригинальной текстуры верна, улучшается только ремесло. Поэтому концептом служит сама оригинальная текстура, а её правка `image_gen` и есть текстура.
+Asset `harbour-quay`. This is the first **Texture Only** ([pipeline](../../../../docs/remaster-pipeline.md#editing-the-original-texture)) Asset: the original texture shape is correct, only the craft improves. Therefore, the concept is the original texture itself, and its editing `image_gen` is the texture.
 
-Источники:
-- кадры оригинала `~/.local/share/gothic-ai/harbour-quay/captures/original/`, сценарий [`harbour-quay.bench`](../../../../scripts/content/harbour-quay.bench) — камеры осмотра из `city-intent.bench`;
-- обмер — таблица города [`city-materials.csv`](../../../../data/content/city-materials.csv): период UV, площадь, что нарисовано;
-- оригиналы в родном размере и вид ×4 (`original_view.py`, вне git).
+Sources:
+- original `~/.local/share/gothic-ai/harbour-quay/captures/original/` footage, [`harbour-quay.bench`](../../../../scripts/content/harbour-quay.bench) script - security cameras from `city-intent.bench`;
+- meter - the city table [`city-materials.csv`](../../../../data/content/city-materials.csv): period UV, area that is drawn;
+- originals in native size and ×4 (`original_view.py`, outside git).
 
-Кадры из игры генератору не подаются. Текстура оригинала идёт в правку `image_gen`, поэтому ресурс — производная.
+No game footage is given to the generator. The texture of the original is edited by `image_gen`, so the resource is a derivative.
 
-## Что это за место
+## Setting
 
-- Набережная порта Хориниса: мощёный причал из больших неровных плит, подпорная стена к воде с выступающим карнизом, каменный бордюр по краю, лестницы, брус с железными полосами. Тут разгружают корабли, всё мокрое от моря.
-- Игрок видит набережную издалека, с корабля и со склона: длинную тёмную стену, светлую полосу карниза и бордюра, большие плиты с зеленью в швах.
+- Embankment of the port of Khorinis: a cobbled pier of large uneven slabs, retaining wall to the water with a protruding cornice, stone curb along the edge, stairs, a timber with iron stripes. They're unloading ships, wet from the sea.
+- The player sees the embankment from afar, from the ship and from the slope: a long dark wall, a light strip of cornice and curb, large slabs with greenery in the seams.
 
-## Главная деталь
+## Main feature
 
-| Текстура | Площадь, м² | Квадрат, м | Что нарисовано |
+| Texture | Square, m² | Square, m | What's drawn |
 |---|---|---|---|
-| `HAFENKAI_MAUER_01` | 17 491 | 14,2 × 19,9 | Бут неровными рядами над и под горизонтальным светлым карнизом (V ≈ 0,7), швы тёмные и сырые |
-| `HAFENKAI_BODEN_01` | 7 139 | 8,0 × 8,0 | Большие неровные плиты (элемент ≈ 160 × 133 см), швы с землёй и мхом |
-| `HARBOUR_WOOD_IRON_01` | 2 629 | 6,8 × 1,3 | Тёмные доски вдоль, железные полосы поперёк через ≈ 1,7 м, зелень и грязь |
-| `HARBOUR_STAIRS_01` | 1 261 | 3,4 × 2,6 | Ступени: светлая стёртая кромка над тёмным подступенком |
-| `HAFENRANDSTEIN_01` | 1 054 | 14,8 × 1,8 | Ряд одинаковых бордюрных блоков (≈ 1,9 м), швы тёмные, мох |
-| `HAFENKAI_BODEN_TRANS_01` | 229 | 4,9 × 4,7 | Плиты переходят в землю с травой и щепками |
-| `HARBOUR_STAIRS_03` | 52 | 1,3 × 2,0 | Те же ступени темнее, с оливковым налётом, у храма |
+| `HAFENKAI_MAUER_01` | 17 491 | 14,2 × 19,9 | Booth with uneven rows above and below a horizontal light cornice (V ≈ 0,7), seams dark and damp |
+| `HAFENKAI_BODEN_01` | 7 139 | 8,0 × 8,0 | Large uneven plates (element ≈ 160 × 133 cm), seams with earth and moss |
+| `HARBOUR_WOOD_IRON_01` | 2 629 | 6,8 × 1,3 | Dark boards along, iron stripes across ≈ 1,7 m, greenery and dirt |
+| `HARBOUR_STAIRS_01` | 1 261 | 3,4 × 2,6 | Steps: a light erased edge over a dark stepbar |
+| `HAFENRANDSTEIN_01` | 1 054 | 14,8 × 1,8 | A number of identical curb blocks (≈ 1,9 m), seams dark, moss |
+| `HAFENKAI_BODEN_TRANS_01` | 229 | 4,9 × 4,7 | Plates move into the ground with grass and chips |
+| `HARBOUR_STAIRS_03` | 52 | 1,3 × 2,0 | The same steps are darker, with olive coating, near the temple |
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Damn it | Class class | Action |
 |---|---|---|
-| мало текселей: на стене 3 пикселя на 10 см | ограничение | правка рисует чётче, по той же раскладке |
-| сырость, мох в швах | замысел (П1) | сохраняем, мха не меньше |
-| неровные плиты и ряды бута | замысел | раскладка оригинала не меняется |
-| одинаковые блоки бордюра | то и другое | сохраняем раскладку, правка даёт каждому блоку свои сколы |
+| few texels: on the wall of 3 pixel on 10 cm | restriction | the book is clearer, in the same way |
+| dampness, moss in stitches | design (P1) | we're saving the moss |
+| slab-slabs and rows of buta | design | the original layout does not change |
+| curb-block | plunder | we save the layout, the editing gives each block its chips |
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Старый и мокрый, но крепкий камень: не чистить и не выравнивать.
+- Old and wet, but strong stone: do not clean and do not level.
 
-## Правила квартала
+## District rules
 
-- [П1](../../../../docs/khorinis-art-bible.md#порт-и-бедный-квартал) — постоянная сырость; мха не меньше, чем в оригинале. Область: все текстуры этого ассета, кроме `HARBOUR_STAIRS_01` (подъём в верхний город) и `HARBOUR_STAIRS_03` (храм у троллей).
+- [P1](../../../../docs/khorinis-art-bible.md#port-and-poor-quarter) — humidity; moss is no less than in the original. Area: all textures of this asset except `HARBOUR_STAIRS_01` (climb to the upper city) and `HARBOUR_STAIRS_03` (troll temple).
 
-## Список сохранения
+## Preservation checklist
 
-1. Раскладка (плиты, ряды, ступени, блоки, полосы) на 1 и 2 одна и та же: те же места, размеры и число частей?
-2. Светлый карниз стены и бордюр на 1 и 2 на тех же местах и той же ширины?
-3. Мох и зелень в швах на 1 и 2 в тех же местах и примерно поровну? Если нет — где меньше.
-4. Тон днём на 1 и 2 совпадает: камень не светлее и не желтее? Если нет — где светлее.
-5. Мокрое и тёмное (низ стены, швы, подступенки) на 1 и 2 в тех же местах?
+1. The layout (plates, rows, steps, blocks, stripes) on 1 and 2 is the same: the same seats, sizes and number of parts?
+2. Light cornice of the wall and curb on 1 and 2 in the same places and the same width?
+3. Moss and greens in the seams on 1 and 2 in the same places and approximately equally? If not, where less.
+4.  1 and 2 are the same: the stone is neither lighter nor yellower? If not, where is the lighter.
+5. Wet and dark (bottom wall, seams, stepping stones) on 1 and 2 in the same places?
 
-## Свойства нашего кадра
+## Properties of our frame
 
-P1. Камень и дерево читаются материалом с игровой дистанции: сколы, зерно, волокно, без мыла и без узора шума.
-P2. Повтор текстуры не заметнее, чем у оригинала.
+P1. Stone and wood are read from a game distance: chipped, grain, fiber, without soap and without a pattern of noise.
+P2. The texture is no more visible than the original.
 
-## Отступления
+## Deviations
 
-Нет.
+None.

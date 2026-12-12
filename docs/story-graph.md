@@ -1,277 +1,277 @@
-# Граф сюжета и ИИ-режиссёр
+# Story graph and AI director
 
-Статус: Граф, ремонт квестов, ложь и её последствия работают; перенос сюжета вне диалогов не завершён. [План и журнал](#план-и-журнал).
+Status: Graf, quest repair, lies and its consequences work; transfer of the story outside the dialogue is not completed. [Plan and log](#plan-and-log).
 
-## Как работает сейчас
+## How it works now
 
-- Выдача поручения Беннета, подсказка о руде, сдача и последующее обучение используют подготовленные программы. Условия и ответы читают состояние движка, а передачи используют подготовленную запись предмета. Формат v57 пишет флаги поручения и обучения в `game/bennet`. [Переход и контракт](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md)
+- Bennett's order, ore tip, delivery and subsequent training use prepared programs. Conditions and answers read the state of the engine, and transfers use a prepared recording of the subject.  v57 format writes commission and training flags in `game/bennet`. [Transition and contract](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md)
 
-В проверенной «Ночи Ворона» штатные условия, ответы, варианты и вложенные вызовы выполняет `NativeInterpreter`. Игровая сессия загружает `definitions/native-catalog.json` и `story-programs.json`. Первый каталог хранит объявления NPC, предметов, диалогов, распорядков и начального состояния. Второй хранит программы StoryGraph и ID, на которые они ссылаются. Живые записи и операции движка доступны через типизированные привязки C++. Игра, мост и безоконный runner используют `StoryGraphRuntime`. Штатные диалоги доступны при `GOTHIC_AI=0`.
+In the verified "Crow Night" staffing conditions, answers, options and nested calls perform `NativeInterpreter`. The game session loads `definitions/native-catalog.json` and `story-programs.json`. The first directory stores NPC ads, items, dialogues, routines and initial state. The second stores the StoryGraph and ID programs they refer to. Live recordings and engine operations are available through typed anchors C++. The game, bridge and windowless runner are used `StoryGraphRuntime`. The regular dialogues are available at `GOTHIC_AI=0`.
 
-Профиль v3 размещает игровые данные без `programs/`, `program-symbols.*` и `symbols.json`. Подготовка из исходных игровых данных и сравнение с Daedalus выполняются офлайн-инструментами. StoryGraph связывает имена с полями сессии и живыми объектами. Перед выполнением он проверяет имена, число аргументов и цепочку вложенных вызовов. Возвращённые ссылки читаются в момент использования. Подмены режиссёра и типизированные обработчики движка сохраняют приоритет.
+ v3 profile places game data without `programs/`, `program-symbols.*` and `symbols.json`. Preparation from the original game data and comparison with Daedalus are performed by offline tools. StoryGraph links names to session fields and living objects. Before execution, it checks names, number of arguments and chain of enclosed calls. Returned links are read at the time of use. Director swaps and typed engine handlers keep priority.
 
-- [Серверный граф](../server/src/gothic_ai/gamedata/storygraph.py) читает диалоги, условия и квестовые переменные из `storygraph/story.json`. При импорте проверенной «Ночи Ворона» база сохраняет этот JSON с прежней схемой v1. Импорт строит его из [собственной записи П12](asset-migration.md#программы-daedalus-п12) и [библиотеки OU П14](asset-migration.md#библиотека-реплик-ou-п14). Для готового графа серверу достаточно базы с манифестом. Старые базы и другие программы используют инструмент `storygraph`.
-- **Выбор базы.** Серверный `gamedata/base.py` читает непустой `OPENGOTHIC_BASE`, иначе `native_base` в указателе `<OPENGOTHIC_BASE_CACHE>/current/<sha256(канонический каталог игры)>.json`. Кэш по умолчанию лежит в `~/.cache/gothic-ai/base`. Python проверяет `base.json`, связанный SHA-256 манифеста `base-files.json` и целостность прочитанных файлов. Игровой профиль готовит `content-convert`. Если указателя пока нет, сервер пишет причину предупреждением и запускается без готового графа.
-- **Исходная программа и OU.** Офлайн-утилита `storygraph` находит GOTHIC и соответствующий OU по индексам полной исходной базы. Аргумент `<путь DAT>` выбирает импортированный host-источник, а `--ou` принимает подготовленный JSON `cutscene_library`. Индексы и записи сверяются по SHA-256.
-- **Серверные реплики.** В поставке `ou.py` вызывает `storygraph --ou-messages`. Под этим именем поставляется `storygraph-ou`, читатель подготовленных выходных реплик из профиля v3. Процесс удерживает аренду базы до вывода. Начиная с каталога v10, он читает библиотеку OU выбранного языка и сверяет SHA-256 исходного файла с каталогом. Формат `gothic-ou-messages` v2 хранит `source`, `native_sha256` и пары из обратимого имени аудио (U+00xx) и субтитра в UTF-8. При чтении v1 сервер переводит исходные байты субтитра из Windows-1251. Сервер и TTS сверяют имена WAV по исходным байтам и приводят к верхнему регистру только ASCII-буквы. Так распознаются и шесть имён Сатураса с байтом `0xDF`. Сервер удаляет крайние пробелы субтитров и сохраняет последнее значение для повторяющегося имени. Пока база недоступна, PersonaProvider возвращает пустые оригинальные реплики и повторяет попытку после паузы до 30 секунд.
-- **Ключи озвучки.** В штатном `AI_OUTPUT` третий аргумент сохраняет байты ключа OU/WAV, включая имена Сатураса с байтом `0xDF`. В JSON программы поле `line_encoding` хранит кодировку исходного DAT. Поддерживаются значения `windows-1251` для русской версии и `windows-1250` для польской. Метка сохраняется при чтении программы сервером и её возврате через `graph_patch`. Для старых правок без метки движок использует исходное написание, если ему соответствует OU, зарегистрированная реплика или WAV. При отсутствии совпадения движок восстанавливает байты в кодировке игровой базы и проверяет имя в оригинальном OU. В Windows-1250 пять значений байта не имеют символа. Если в ключе есть символ замены U+FFFD, восстановление завершается ошибкой.
-- **Разные представления OU.** Сервер получает сообщения в архивном порядке с однократным посещением общих объектов; граф сортирует корни прежним `std::sort`, затем последнее присваивание `upper(имя блока) → субтитр в UTF-8` побеждает. Движок сохраняет свой поиск, включая `lower_bound` без проверки равенства. В `sources` графа остаются SHA собственных записей программы и OU, их импортированных источников и инструмента. Импорт записывает `converter_sha256: null` в готовый граф. Явный OU из собственной записи даёт `ou_source_sha256: null`.
-- **Свежесть серверного кэша.** Сервер сверяет готовый граф с манифестом базы и связывает кэш с отпечатком базы, версией алгоритма и SHA графа в соседнем `<story>.base.json`. Повреждение записи из манифеста вызывает ошибку. При отсутствии записи действует прежняя проверка базы, алгоритма и SHA инструмента. Совпавший кэш переиспользуется; иначе инструмент строит временный JSON с таймаутом 1800 с, затем публикует его атомарно. Неподходящая база отклоняется до использования кэша. При недоступном инструменте существующий граф возвращается только при совпадении отпечатка базы и версии алгоритма в штампе; предупреждение `converter unavailable, converter freshness unverified` явно отмечает непроверенную свежесть конвертера. Без совпавшего штампа либо при ошибке работающего инструмента `ensure` возвращает `None`, сохраняя прежний JSON на диске. `--story-graph` по-прежнему задаёт готовый JSON явно.
-- Полный импорт готовит исходную базу для офлайн-сверок. `content-convert native-base-v3 <готовая база> <новая папка>` выделяет игровой профиль v3 с типизированными определениями и графом. Правила преобразования входят в отпечаток профиля. `content-convert resolve` выбирает или подготавливает его через указатель `native_base`. [Переход на нативную базу](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md#игровая-база-без-полной-таблицы)
-- [Мост диалогов](../OpenGothic/ai_bridge/dialoggraph.cpp) исполняет их программами через [storyruntime](../OpenGothic/ai_bridge/storyruntime.cpp), включая варианты ответа и эффекты. В исполняемой программе `NPC_SETREFUSETALK` устанавливает таймер живого NPC через движок, а `NPC_SETATTITUDE` задаёт его постоянное отношение к герою. Сохранение использует прежние поля NPC и отдельно восстанавливает `DIR_*`. Условия `NPC_KNOWSINFO`, `NPC_ISDEAD` и `NPC_HASITEMS` в живом графе читают известные диалоги, состояние и инвентарь через движок. `NPC_ISINSTATE`, `NPC_WASINSTATE` и `NPC_ISINROUTINE` сверяются с текущим состоянием NPC, предыдущим состоянием и расписанием движка. Вызовы `LOG_CREATETOPIC`, `LOG_SETTOPICSTATUS` и `LOG_ADDENTRY` из программы графа записывают журнал движка в порядке шагов программы. Для проверенной программы «Ночи Ворона» фазы `ZS_TALK` в движке защищают участников на время диалога, ждут его завершения и выставляют задержку перед новым разговором. При вступлении `B_ASSIGNAMBIENTINFOS` назначает разговорные темы по гильдии, типу и голосу NPC. Обычное восприятие запроса героя через `B_ASSESSTALK` использует движок для выбора между разговором и отказом. Проверки доступных `C_INFO`, вражды, преступления и маскировки остаются общими.
-- Условия, программы, сюжетные эффекты и запросы режиссёра используют те же привязки. Сервер по-прежнему передаёт программы и выражения в прежнем JSON. Вызов неизвестной функции или некорректное число аргументов отклоняется до первых эффектов. [Исполнение моста](../OpenGothic/ai_bridge/storyruntime.cpp)
-- Целочисленные переменные режиссёра `DIR_*` хранит игровая сессия. StoryGraph и мост читают и меняют поля сессии через одно нативное хранилище. Сохранение v57 хранит объявления режиссёра в `game/director` и восстанавливает их ID до загрузки мира. Запись `game/runtime` сохраняет значения и объектные ссылки по числовым ID. Ссылка на предмет в инвентаре содержит ID владельца и индекс предмета в его инвентаре. [Хранилище переменных](../OpenGothic/common/game/definitions/scriptvars.h)
-- Движок заполняет поля 4 139 тем `C_INFO` из подготовленных записей. Профиль v3 читает порядок и ID тем из нативного каталога. Пять тем с ценой используют формат `B_BUILDLEARNSTRING` и записывают параметры обучения в состояние сессии. `B_GETLEARNCOSTATTRIBUTE` и `B_GETLEARNCOSTTALENT` рассчитывают цену по освоенным уровням характеристик и оружия, а для остальных навыков используют исходные фиксированные цены. Подпись и цена возвращаются ссылками на сохраняемые поля `.CONCATTEXT` и `.KOSTEN`. `B_TEACHATTRIBUTEPOINTS` проверяет предел наставника, списывает очки и повышает атрибут. `B_TEACHFIGHTTALENTPERCENT` обучает четырём видам оружия, повышает парный навык на исходной границе в 30 освоенных пунктов и обновляет боевую ступень. `B_TEACHPLAYERTALENTRUNES` ведёт освоенные руны, записи о рецептах и запасы торговцев свитками. Подготовленные программы этих покупок читают и меняют поля NPC через типизированный интерфейс движка.
-- Сессия связывает ID `Init`, `Loop` и `End` при старте. Переход NPC в состояние читает готовую запись по ID, а загрузка продолжает активное состояние с сохранённых фаз.
-- StoryGraph читает и меняет поля NPC, предметов, диалогов, фокуса и элементов меню прямо в записях движка. Допустимые имена происходят из привязок контента. Типы и границы массивов определяются объявлениями записей.
-- [Правки](../server/src/gothic_ai/story.py) и [хроника](../server/src/gothic_ai/chronicle.py) принадлежат ветке сохранения: загрузка возвращает их к сохранённому моменту.
-- У проверенной программы «Ночи Ворона» вызов `B_GIVEINVITEMS` из поднятого диалога или скрипта передаёт предметы через движок. Сохраняются проверка запаса героя, полный объём выдачи от NPC, ссылка `ITEM` и уведомление в очереди текущего `SELF`. Эффекты `give` и `create` используют операции движка и готовые определения предметов. Эти же операции обслуживают динамических участников, созданных режиссёром.
-- При загрузке сейва таймеры `story_world` и поиска смертей (`npc_died`, `hero_kill`) сбрасываются; откат игровых часов не задерживает следующие сообщения.
-- Статика `story.FREED` на любой ветке выключает засады пещерной троицы у башни Ксардаса и Альвареса с Энгардо на ферме Акила: `DIA_ALVARES_HAUAB`, `DIA_ALVARES_ATTACK` с выборами `KERLE`, `SOELDNER`, `WITZ`, `AERGER`, `LIEFERUNG`, `DIA_ALVARES_SCHLUSS`, `DIA_ENGARDO_HALLO`; `--no-free-bandits` возвращает ванильный сценарий. `DIA_AKIL_NACHKAMPF` и `DIA_KATI_HALLO` требуют только смерти обоих, `DIA_RANDOLPH_HALLO` — ещё `KAPITEL < 4`: стартовый `AKILS_SLDSTILLTHERE` и запись журнала не нужны, поэтому переносить их при приближении не требуется. `NACHKAMPF` ставит `TOPIC_END_AKILSSLDSTILLTHERE` и возвращает семью к распорядку.
-- [Доверие](../server/src/gothic_ai/trust.py), [слухи](../server/src/gothic_ai/social.py) и [свидетели](../server/src/gothic_ai/witnesses.py) определяют, что NPC знает о словах и делах героя; ложь может раскрыться.
-- [Последствия лжи](../server/src/gothic_ai/consequences.py) меняют ванильные диалоги обманутого, а [расплата](../server/src/gothic_ai/amends.py) открывает путь загладить вину за ложь, кражу или удар.
-- [Режиссёр](../server/src/gothic_ai/director.py) чинит квесты после смерти нужного NPC. Пункты уговора, которые умерший заказчик снял сам (факт `quest_terms`), переходят к преемнику: условие его концовки их не требует, снятую вещь он не забирает, а модель ремонта видит, что снято и почему; [валидатор](../server/src/gothic_ai/validator.py) проверяет имена, канон, награды и достижимость концовок.
-- [Ванильные поручения](../server/src/gothic_ai/vanilla.py) доступны через `give_quest` и `accept_quest`. Модель знает награду концовки ещё до выдачи. Условия `when`, которыми родительский диалог предлагает концовку, входят в проверку принесённых вещей: Грегу нужна лёгкая или средняя одежда крестьянина; поверив без неё, он записывает ложь типа fetch, которую заметит наутро.
-- `accept_quest` предлагается, только когда хотя бы одно дело заказчика можно засчитать сейчас. Когда отказа нет и все оставшиеся пункты заказчик видел сам, сводка прямо говорит: «Засчитать можно сейчас: отдаёшь награду — вызови accept_quest, без него она не перейдёт.» Это работает и при подорванном доверии. Если заказчик видел не всё, этой строки нет. Сводка по делу, которое засчитать нельзя, прямо называет причину и запрещает говорить о выдаче награды; реплики концовки по такому делу не подсказываются. Пока заказчик идёт проверять (`check_claim`), это дело снова не предлагается: повторные `check_claim` и `accept_quest` отклоняются, первая проверка продолжается. Загрузка ветки сбрасывает отметку проверки; изменение условий в пути не подсказывает засчитывание до возвращения, а закрытое дело больше нельзя менять или отменять.
-- Заказчик помнит смерти целей своего квеста, которые видел сам (факт `seen_dead`): убил сам, видел, как цель умерла, видел тело. Такие цели засчитываются и вдали от тел, без похода (`check_claim`), даже когда доверие к герою подорвано. Если заказчик ошибся (видел «мёртвым» живого), это его ошибка, а не ложь героя: ложь — только то, что засчитано со слов героя. Диалог концовки, который ставит в работу следующий квест (письмо Ватрасу у Кавалорна), отдельным поручением (`give_quest`) не предлагается.
-- Уговор у заказчика ([проект](#шестая-итерация-квест-решается-любым-путём--проект-2026-10-21)): заказчик идущего квеста снимает пункты, которые ему больше не нужны (`amend_quest`: кого убить, что принести, какой разговор нужен), в ту минуту, когда решил. Решение — факт `quest_terms`, сводка дальше требует только оставшееся и говорит, что снято и почему. Засчитывая (`accept_quest`), он выбирает плату: `full` — как обещано, `none` — своего не даёт; `pay: null` и старый вызов без `pay` означают `full`. В строгой схеме `pay` обязателен и допускает `null`; опыт и продолжение квеста играют всегда. Отменить поручение (`drop_quest`) можно, когда дело потеряло смысл: квест `LOG_OBSOLETE`, своя тема журнала закрыта, награды нет. Квест главного сюжета (его переменную читает смена главы) не меняется и не отменяется. Чем кончилось, записано фактом `quest_outcome`. То же у квестов режиссёра (questbook.py): снимаются цели стадий, кроме `vanilla`, сдачи и уже выполненных; инструменты общие ([quest_tools.py](../server/src/gothic_ai/quest_tools.py)). Квест на существ (quests.py) выполнен, когда мертвы все, кто бы ни убил.
-- В списке «Можешь снять пункты (amend_quest)» ванильного квеста у каждого человека рядом с id и именем указано, жив ли он на глазах заказчика, как заказчик помнит его смерть, виден ли он отсюда или ещё не был увиден; у вещи — сколько есть у героя из нужного количества. После принятого `amend_quest` список разрешённых инструментов пересчитывается, если ход начат без явного списка `tools`. Если впервые открылся `accept_quest`, модель получает следующий шаг даже после уже сказанной реплики; результат вызова заканчивается той же строкой «Засчитать можно сейчас…». Без нового `accept_quest` уже сказанная реплика завершает ход по прежнему правилу. Явный список `tools` не меняется; изменение списка видно в трассе как `tools_changed`.
-- [Таблица добавочных наград](../server/src/gothic_ai/gamedata/quest_rewards.json) задаёт вещи по id квеста. При `LOG_SUCCESS` из разговора или родного меню (`questlog` → факт `vanilla_quest`) вещи создаются у дающего и передаются герою. Факт `vanilla_reward` в хронике ветки предотвращает повторную выплату после загрузки и второго перехода. За «Человека с повязкой на глазу» Грег платит ванильные 50 золотых и 100 опыта плюс карту земель Хориниса и 2 рома; всё это видно модели до выдачи и при сдаче.
+- [Server graph](../server/src/gothic_ai/gamedata/storygraph.py) reads the dialogs, conditions and quest variables from `storygraph/story.json`. When importing a verified "Crow Night," the base keeps this JSON with the same scheme v1. Import builds it from [own-account12](asset-migration.md#daedalus-programmes-p12) and [ OU library14](asset-migration.md#line-library-ou-p14). For a ready-made graph, the server has enough base with a manifest. Older databases and other programs use the tool `storygraph`.
+- **Selection of the base.**  `gamedata/base.py` reads non-empty `OPENGOTHIC_BASE`, otherwise `native_base` in pointer `<OPENGOTHIC_BASE_CACHE>/current/<sha256(канонический каталог игры)>.json`. Cash is the default in the `~/.cache/gothic-ai/base`. Python checks `base.json`, SHA-256 bound `base-files.json` manifest and integrity of read files. The game profile prepares `content-convert`. If the pointer is not yet available, the server writes the reason with a warning and starts without a ready graph.
+- **The initial programme and OU.** Offline utility `storygraph` finds GOTHIC and corresponding OU in full source base indices. Argument `<путь DAT>` choose imported host- Source, a `--ou` receiver JSON `cutscene_library`. Indexes and records are checked by SHA-256.
+- **Server lines.** In the supply `ou.py` calls for `storygraph --ou-messages`. Under this name comes `storygraph-ou`, the reader of prepared weekend lines from the profile v3. The process holds the base's lease until withdrawal. Starting with the v10 directory, it reads the OU library of the selected language and compares the SHA-256 of the source file with the directory. Format `gothic-ou-messages` v2 keeper `source`, `native_sha256` and pairs of reversible name audio (U+00xx) and subtitled in UTF-8. When reading v1, the server translates the original subtitle bytes from Windows-1251. The server and TTS match WAV names by source bytes and lead to the upper case of only ASCII letters. So are six names of Saturas with byte recognized `0xDF`. The server removes the extreme spaces of the subtitles and saves the last value for the repeating name. While the base is not available, PersonaProvider returns empty original lines and repeats the attempt after a pause to 30 seconds.
+- **Voice keys.** In standard `AI_OUTPUT`, the third argument saves bytes of the OU/WAV key, including Saturas names with bytes `0xDF`. In JSON, the `line_encoding` field stores the encoding of the source code DAT.  `windows-1251` for Russian version and `windows-1250` for Polish version are supported. The tag is saved when the server reads the program and returns it via `graph_patch`. For old edits without a label, the engine uses the original spelling if it corresponds to OU, a registered line or WAV. In the absence of a match, the engine restores bytes in the encoding of the game base and checks the name in the original game OU. In Windows-1250, five byte values have no symbol. If the U+FFFD replacement symbol is in the key, the recovery will end in an error.
+- **Miscellaneous submissions OU.** The server receives messages in an archival order with a single visit to common objects; the graph sorts the roots of the former `std::sort`, then the last assignment of `upper(имя блока) → субтитр в UTF-8` wins. The engine saves its search, including `lower_bound` without equality check.  `sources` graphs remain SHA native program records and OU, their imported sources and tools. Imports record `converter_sha256: null` in finished graph. A clear OU from your own record gives `ou_source_sha256: null`.
+- **Freshness of server cache.** The server compares the finished graph with the database manifest and associates the cache with the base print, the algorithm version and the SHA graph in the neighboring one `<story>.base.json`. Damage to Manifest Recording Causing Error. If there is no record, the previous base, algorithm and SHA of the tool is checked. The matching cache is reused; otherwise, the tool builds a temporary JSON with a 1800 timeout, then publishes it atomically. Inappropriate base is rejected before cache is used. With an unavailable tool, the existing graph is returned only when the base print and the version of the algorithm in the stamp match;  `converter unavailable, converter freshness unverified` warning clearly marks untested freshness of converter. Without a matching stamp or when a working tool fails, `ensure` returns `None`, saving the previous JSON on the disk. `--story-graph` it is still a predefined JSON clearly.
+- Full import prepares the initial base for offline reconciliations. `content-convert native-base-v3 <готовая база> <новая папка>` selects a v3 game profile with typed definitions and graphs. The conversion rules are included in the profile print. `content-convert resolve` select or prepare it through a pointer `native_base`. [Transition to a native base](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md#playing-base-without-full-table)
+- [Bridge of dialogue](../OpenGothic/ai_bridge/dialoggraph.cpp) executes them with [storyruntime](../OpenGothic/ai_bridge/storyruntime.cpp) programs, including response options and effects. In the executable program, `NPC_SETREFUSETALK` sets the timer of a live NPC through the engine, and `NPC_SETATTITUDE` sets its constant relationship to the hero. Preservation uses the previous NPC fields and separates the recovery `DIR_*`.  `NPC_KNOWSINFO`, `NPC_ISDEAD` and `NPC_HASITEMS` live graph conditions read known dialogs, status and inventory through the engine. `NPC_ISINSTATE`, `NPC_WASINSTATE`  `NPC_ISINROUTINE` is checked against the current state of NPC, previous state and engine schedule.  `LOG_CREATETOPIC`, `LOG_SETTOPICSTATUS` and `LOG_ADDENTRY` calls from the graph program record the engine log in the order of the program steps. For the proven Crow Nights "program," the `ZS_TALK` phases in the engine protect participants during the dialogue, wait for it to end, and set a delay before a new conversation. On entry, `B_ASSIGNAMBIENTINFOS` assigns conversational topics by guild, type and voice NPC. Normal perception of a hero request via `B_ASSESSTALK` uses the engine to choose between conversation and rejection. Checks on available `C_INFO`, feuds, crimes and disguises remain common.
+- Terms, programs, story effects and director's requests use the same bindings. The server still transmits programs and expressions in the previous JSON. Calling an unknown function or an incorrect number of arguments is deflected before the first effects. [Bridge implementation](../OpenGothic/ai_bridge/storyruntime.cpp)
+-  `DIR_*` director's integer variables store game session. StoryGraph and the bridge reads and changes session fields through one native storage.  v57 saves director's ads in `game/director` and restores them to ID before the world loads.  `game/runtime` records values and object references by numerical ID. The item reference in the inventory contains the owner’s ID and the item index in his inventory. [Variable storage](../OpenGothic/common/game/definitions/scriptvars.h)
+- The engine fills 4 139 fields of `C_INFO` themes from prepared records.  v3 profile reads order and ID of the topics from the native directory. Five topics with a price use the `B_BUILDLEARNSTRING` format and record learning parameters in the session state. `B_GETLEARNCOSTATTRIBUTE`  `B_GETLEARNCOSTTALENT` calculates the price by mastered levels of characteristics and weapons, and for other skills use the initial fixed prices. The signature and price are returned by reference to the `.CONCATTEXT` fields and `.KOSTEN`. `B_TEACHATTRIBUTEPOINTS` checks the limit of the mentor, writes off points and increases the attribute. `B_TEACHFIGHTTALENTPERCENT` trains four types of weapons, increases pairing skills at the baseline in the 30 of the mastered points and updates the combat stage. `B_TEACHPLAYERTALENTRUNES` keeps mastered runes, recipe records and stock of scroll merchants. Prepared programs of these purchases read and change the NPC fields through a typed engine interface.
+- Session links ID `Init`, `Loop` and `End` at launch. Transition NPC to state reads the finished record on ID, and the download continues the active state from the saved phases.
+- StoryGraph reads and changes NPC fields, items, dialogues, focus and menu items directly in the engine entries. Allowable names come from content anchorages. Array types and boundaries are determined by record announcements.
+- [Editing](../server/src/gothic_ai/story.py)  [chronicle](../server/src/gothic_ai/chronicle.py) belongs to the save branch: downloading returns them to the saved moment.
+- In the proven program "Crow’s Night" `B_GIVEINVITEMS` call from raised dialog or script transmits objects through the engine. Preserved check of the reserve of the hero, the full volume of issuance from NPC, the reference `ITEM` and the notification in the queue of the current `SELF`.  `give` and `create` effects use engine operations and pre-made object definitions. These same operations serve dynamic participants created by the director.
+- When you download a save, `story_world` and Death Search timers (`npc_died`, `hero_kill`) are reset; the rollback of the game clock does not delay the following messages.
+-  `story.FREED` static on any branch turns off cave trinity ambushes at Xardas and Alvarez Tower with Engardo at Aquila Farm: `DIA_ALVARES_HAUAB`, `DIA_ALVARES_ATTACK` with elections `KERLE`, `SOELDNER`, `WITZ`, `AERGER`, `LIEFERUNG`, `DIA_ALVARES_SCHLUSS`, `DIA_ENGARDO_HALLO`; `--no-free-bandits` returns the vanilla script. `DIA_AKIL_NACHKAMPF`  `DIA_KATI_HALLO` requires only the death of both, `DIA_RANDOLPH_HALLO` is also `KAPITEL < 4`: starting `AKILS_SLDSTILLTHERE` and logging are not necessary, so you do not need to transfer them when approaching. `NACHKAMPF` puts `TOPIC_END_AKILSSLDSTILLTHERE` and brings the family back to normal.
+- [Trust](../server/src/gothic_ai/trust.py), [rumor](../server/src/gothic_ai/social.py)  [witness](../server/src/gothic_ai/witnesses.py) determines what NPC knows about the words and deeds of the hero; lie can be revealed.
+- [The consequences of lying](../server/src/gothic_ai/consequences.py) change the vanilla dialogue of the deceived, and [reckoning](../server/src/gothic_ai/amends.py) opens the way to make amends for lying, stealing or hitting.
+- [Director](../server/src/gothic_ai/director.py) fixing quests after death NPC. The points of agreement, which the deceased customer removed himself (the fact of `quest_terms`), pass to the successor: the condition of its ending does not require them, the removed thing he does not take, and the repair model sees what was removed and why; [validator](../server/src/gothic_ai/validator.py) checks names, canon, awards and reachability of endings.
+- [Vanilla errands](../server/src/gothic_ai/vanilla.py) available through `give_quest` and `accept_quest`. Model knows the award of the end before the issue. The `when` terms that the parental dialogue offers the ending are part of the check on the things that have been brought: Greg needs light or medium peasant clothing; he writes down a lie like fetch that he will notice in the morning.
+- `accept_quest` it is only offered when at least one customer’s case can be counted now. When there is no refusal and the customer saw all the remaining points himself, the summary directly says: "You can count now: you give the reward – call accept_quest, without it it it will not go.". If the customer has not seen everything, this line is not. Summary of the case, which cannot be counted, directly names the reason and prohibits talking about the issuance of the award; the ending of this case is not a matter of opinion. While the customer goes to check (`check_claim`), this case is again not offered: repeated `check_claim` and `accept_quest` are rejected, the first check continues. Loading a branch resets the check mark; change of conditions on the way does not prompt the counting before return, and closed case can no longer be changed or canceled.
+- The customer remembers the death of the goals of his quest, which he saw himself (fact `seen_dead`): killed himself, saw how the target died, saw the body. Such goals are counted away from the body, without a hike (`check_claim`), even when the trust in the hero is undermined. If the customer made a (mistake "saw the dead" alive,)it is his mistake, not the hero’s lie: a lie is only what is counted from the words of the hero. The dialogue ending, which puts the next quest (the letter to Vatras at Cavalorne), a separate assignment (`give_quest`) is not offered.
+- Consent with the customer ([project](#sixth-iteration-the-quest-is-solved-by-any-means---the-project-2026-10-21)): the client of the quest takes the items that he no longer needs (`amend_quest`: who to kill, what to bring, what conversation to bring), the minute he decides to take the job. The solution is the fact of `quest_terms`, the summary then requires only the rest and says what was filmed and why. In the (`accept_quest`), he chooses the fee: `full`, as promised, `none`, does not give his own; `pay: null` the old call without `pay` means `full`. In a strict scheme, `pay` is mandatory and allows for `null`; experience and continuation of the quest always play. You can cancel an order (`drop_quest`) when the case has lost its meaning: `LOG_OBSOLETE` quest, the magazine topic is closed, there is no award. The main plot quest (its variable is read by a change of chapter) does not change or is not canceled. What happened, recorded by fact `quest_outcome`. The same goes for the director’s quests (questbook.py): the goals of the stages are removed, except for `vanilla`, surrender and already completed ones; toolkit ([quest_tools.py](../server/src/gothic_ai/quest_tools.py)). (quests.py) is completed when everyone who kills is dead.
+- In the list of "Can remove points (amend_quest)" vanilla quest each person next to id and the name indicates whether he is alive in front of the customer, how the customer remembers his death, whether he is visible from here or has not yet been seen; the thing is how much the hero has from the right amount. After the `amend_quest` is accepted, the list of allowed instruments is recalculated if the move is started without an explicit list `tools`. If `accept_quest` is first opened, the model gets the next step even after the line has been said; the result of the call ends with the same "line Can be counted now…". Without a new `accept_quest`, the line already said ends as it was before. The explicit `tools` list is unchanged; the change in the list is seen on the track as `tools_changed`.
+- [Table of supplementary awards](../server/src/gothic_ai/gamedata/quest_rewards.json) sets things on a id quest. In `LOG_SUCCESS` from a conversation or native menu (`questlog` → fact `vanilla_quest`), things are created by the giver and transmitted to the hero.  `vanilla_reward` fact in the branch chronicle prevents repayment after download and second transition. For "The Man with the Eyepad" Greg pays vanilla 50 gold and 100 experience plus land map Khorinis and 2 rum; all this is visible to the models before issuance and when.
 
-E2e `lie`, `vgive`, `vlie`, `vcheck`, `vspare`, `rumor` относятся к группе 2 «подставленное решение»: `--llm auto` выбирает `off`, другие бэкенды отклоняются. Решения NPC объявлены как `given` без реплик, технические ответы — как `silent`; инструменты проходят настоящую проверку доступности. Проверяются последствия в игре, хронике и обстановке, а не повторение заданного выбора. В итоге обязательны `model_off: done` и `givens_used: done`. Живые ветки этих шести сценариев удалены; прежние живые прогоны ниже остаются историей.
+E2e `lie`, `vgive`, `vlie`, `vcheck`, `vspare`, `rumor`  2 is a "fake solution": `--llm auto` chooses `off`, other backends are rejected.  NPC solutions are declared as `given` without lines, technical answers as `silent`; the tools are a real availability test. The consequences of the game, chronicle and environment are checked, rather than repeating a given choice.  `model_off: done` is required and `givens_used: done`. Live branches of these six scenarios are removed; previous live runs below remain history.
 
-Как выключить: `gothic-ai serve --no-director` отключает ремонт, авторский контур, расплату и последствия лжи. У хроники, доверия, слухов и свидетелей отдельного выключателя нет; сохранённые правки остаются. Новые требования по преступлениям выключает `--no-crimes`.
-Штатные диалоги идут через подготовленный каталог. `GOTHIC_AI=0` выключает весь мост.
+How to turn off: `gothic-ai serve --no-director` disables repairs, author's outline, payback and consequences of lying. The chronicle, the trust, the rumors and the witnesses do not have a separate switch; the saved edits remain. New Crime Requirements Turn Off `--no-crimes`.
+The regular dialogues go through the prepared catalog. `GOTHIC_AI=0` shut off.
 
-`gothic-native-story-contract <абсолютная папка>` проходит ветку Беннета и повторно загружает сохранение. С `--cavalorn <абсолютная папка>` тот же контракт проверяет диалог Кавалорна, подмену условия, выборы режиссёра, покупку навыка и восстановление эффектов из сейва. Оба запуска используют подготовленную игровую базу.
+`gothic-native-story-contract <абсолютная папка>` passes the Bennett branch and reloads the save. With `--cavalorn <абсолютная папка>`, the same contract checks Cavalorne's dialogue, condition swap, director selection, skill purchase and recovery effects from the save. Both launches use a prepared game base.
 
-Проверки: сценарии `graph`, `programs`, `repair`, `vgive`, `vspare`, `vcheck` в [scripts/e2e.sh](../scripts/e2e.sh) и [scenarios/story.py](../server/src/gothic_ai/scenarios/story.py); [test_validator.py](../server/tests/test_validator.py), [test_social.py](../server/tests/test_social.py), [test_consequences.py](../server/tests/test_consequences.py), [test_amends.py](../server/tests/test_amends.py), [test_vanilla.py](../server/tests/test_vanilla.py). В П12 прошли семь безопасных синтетических проверок [test_storygraph.py](../server/tests/test_storygraph.py), в том числе повторная подготовка и атомарная публикация кэша. Полный граф прежнего и нового конвертеров совпал за исключением добавленного `sources`; небоевой `graph` прошёл 13/13 с fake LLM/ASR/TTS. В П14 пройдены 91 безопасная серверная и четыре проверки реальных OU/графа без пропусков: полный server-view и граф с П13, обе формы `--ou`, пять native/source-идентичностей и Python-граница в существующих `test_storygraph.py`, `test_dialogue_text.py` и `test_persona.py`. Существующий fake `graph` на П14 прошёл 13/13, включая оригинальную реплику и внутренний save/load; полные VM-fuzz/save-sweep не запускались. Полные проверки памяти NPC и боевые прогоны отложены.
+Tests: `graph`, `programs`, `repair`, `vgive`, `vspare`, `vcheck` in [scripts/e2e.sh](../scripts/e2e.sh) and [scenarios/story.py](../server/src/gothic_ai/scenarios/story.py); [test_validator.py](../server/tests/test_validator.py), [test_social.py](../server/tests/test_social.py), [test_consequences.py](../server/tests/test_consequences.py), [test_amends.py](../server/tests/test_amends.py), [test_vanilla.py](../server/tests/test_vanilla.py). W12 seven synthetic safety tests were performed [test_storygraph.py](../server/tests/test_storygraph.py)including re-preparation and atomic publication of cache. The full graph of the former and new converters matched except for the added `sources`;  `graph` passed 13/13 s the fake LLM/ASR/TTS. W14 passed 91 secure server and four real-world checks OU/graph without passes full-fledged server-view and graph13lesions `--ou`, the five native/source identities and the Python boundary in existing `test_storygraph.py`, `test_dialogue_text.py`, and QQ `test_persona.py`. Existing fake `graph` pp14 passed 13/13including the original line and the internal save/load; full VM-fuzz/save-sweep has not been launched. Full NPC memory checks and combat runs delayed.
 
-Оценка достижимости у валидатора приблизительная. В игровом движке авторская программа может вызвать подготовленную функцию с полной цепочкой зависимостей либо действующий нативный обработчик. Возмещение за кражу или удар доступно пострадавшему, который видел проступок или получил показание о вине героя.
+Validator Achievability Assessment Approximate. In the game engine, the author’s program can call a prepared function with a full chain of dependencies or an active native handler. Reimbursement for theft or punch is available to the victim who saw the misconduct or received a hero's fault statement.
 
-## План и журнал
+## Plan and log
 
-2026-12-06. При импорте StoryGraph читает строки DAT в кодировке профиля игры. Программы сохраняют кодировку ключа `AI_OUTPUT` при экспорте и загрузке правок. Авторские строки остаются в UTF-8.
+2026-12-06. When importing, StoryGraph reads DAT lines in the game profile encoding. Programs save the `AI_OUTPUT` key encoding when exporting and downloading edits. The author's lines remain in UTF-8.
 
-2026-12-06. Поиск субтитров и озвучки для `AI_OUTPUT` учитывает исходные байты имени в DAT, в том числе при загрузке старой базы и после редактирования программы через сервер. Независимая проверка оригинального OU.BIN подтвердила все 20 826 ключей и субтитров в серверном словаре и TTS.
+2026-12-06. Searching for subtitles and voiceovers for `AI_OUTPUT` takes into account the original name bytes in DAT, including when downloading the old base and after editing the program through the server. Independent verification of the original OU.BIN confirmed all 20 826 keys and subtitles in the server dictionary and TTS.
 
-2026-12-05. Литералы DAT при загрузке в виртуальную машину StoryGraph переводятся в UTF-8. Строки в выражениях, `say.text` и подписи вариантов диалога проходят через JSON с сохранением кодовых точек. Для имён символов действует прежнее обратимое побайтовое отображение. Экспорт `--ou-messages` выдаёт v2 с UTF-8 субтитрами.
+2026-12-05.  DAT Literatures are translated into StoryGraph Virtual Machine UTF-8. Lines in expressions, `say.text` and signatures of dialog options pass through JSON while saving code points. For the symbols names, the previous reversible byte display is valid.  `--ou-messages` Exports Gives v2 s UTF-8 Subtitles.
 
-2026-11-25. Игровой StoryGraph перешёл на нативный каталог v3. Удалены обращения к символам и VM при загрузке диалогов, назначении разговорных тем, обучении и выполнении квестовых операций. Чтение и запись ссылок идут через типизированные поля сессии. Контракты Беннета и Кавалорна перенесены в отдельную игровую цель `gothic-native-story-contract`. Изменённые файлы прошли синтаксическую проверку Apple Clang. Полная сборка и игровые прогоны этой ревизии ещё проверяются.
+2026-11-25.  StoryGraph game has moved to the native catalog v3. Removed calls to symbols and VM when downloading dialogues, assigning conversational topics, training and performing quest operations. Reading and writing links go through typed session fields. Bennett and Cavalorne's contracts moved to separate game target `gothic-native-story-contract`. The modified files have been syntax checked Apple Clang. The full build and game runs of this revision are still being checked.
 
-2026-11-25. Загрузчик `C_INFO` применяет числовые поля по исходным ID и сохраняет привязку живой темы для назначения разговоров и правок описания. Идентичность известной темы в сейве сохраняется. Контракт метаданных сверяет все 4 139 тем с исходными конструкторами.
+2026-11-25. The `C_INFO` bootloader applies numerical fields to the original ID and saves the live topic binding for assigning conversations and description edits. The identity of a well-known theme in the save is preserved. Metadata Contract Compares all 4 139 topics with the original designers.
 
-2026-11-25. Контракт моста отклоняет имя руды при подключении к NPC и проверяет снимок бандита, найденного по имени в нижнем регистре. Снимок содержит тот же ID персонажа и одну единицу руды в его инвентаре. Во время проверки обращения к общей таблице запрещены.
+2026-11-25. Bridge contract rejects ore name when connected to NPC and checks for snapshot of bandit found by name in lower case. The image contains the same ID character and one unit of ore in his inventory. During the inspection, access to the general table is prohibited.
 
-2026-11-24. Игровой профиль v2 использует разреженный каталог привязок и отвергает полную таблицу в своей папке. Идентификаторы объектов, диалогов и объявлений режиссёра сохраняют схему сейва v56. [Переход и проверка](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md#игровая-база-без-полной-таблицы)
+2026-11-24.  v2 ’s game profile uses a sparse binding directory and rejects the full table in its folder. Object, Dialogue and Advertising Identifiers Keep Saving Scheme v56. [Transition and verification](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md#playing-base-without-full-table)
 
-2026-11-24. Штатные диалоги и ИИ-мост переведены на общий нативный исполнитель. Загрузка второй полной таблицы `symbols.json` из сессии удалена. Контракт Кавалорна проверяет обычный диалог, переключение распорядка, подмену режиссёра и восстановление v56. [Этап перехода](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md#общий-storygraph-и-ии-мост)
+2026-11-24. Staff dialogues and AI bridge transferred to a common native performer. Download the second full `symbols.json` table from the session is deleted. Cavalorne's contract checks routine dialogue, schedule switching, director switching and restoration v56. [Transition phase](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md#shared-storygraph-and-ai-bridge)
 
-2026-11-24. Выдача поручения Беннета, подсказка о руде и обучение после сдачи подключены к тому же подготовленному исполнителю. Новый контракт начинает с новой игры и загружает сейвы v56 с активным и завершённым поручением. [Переход с DAT и старого формата сейвов](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md)
+2026-11-24. Bennett's order issuance, ore tip and post-surrender training are connected to the same trained performer. The new contract starts with a new game and downloads v56 saves with an active and completed assignment. [Transition from DAT and old save format](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md)
 
-2026-11-24. Сдача руды Беннету выполняется через подготовленный StoryGraph. Контракт штатного диалога запрещает запросы к полной таблице символов и сверяет обе передачи, реплики, уведомления и повторную загрузку через сохранение старой схемы. [Пилот Беннета](../reports/engine/2026-11-24-native-game-runtime/bennet-ore-plan.md)
+2026-11-24. The delivery of ore to Bennett is carried out through prepared StoryGraph. A staff dialog contract prohibits requests for a full character table and reconciles both transfers, lines, notifications and re-downloads through keeping the old scheme. [Bennett's pilot](../reports/engine/2026-11-24-native-game-runtime/bennet-ore-plan.md)
 
-2026-11-24. Импорт сохраняет серверный граф проверенной «Ночи Ворона» в базе. Все 6 852 узла и 199 квестов побайтно совпали в JSON после выравнивания поля `converter_sha256`. Python загрузил граф из базы с одним этим файлом и двумя манифестами, без установки игры и отдельного конвертера.
+2026-11-24. Imports keep the server graph of the verified "Crow’s Night" in the database. All 6 852 node and 199 quests coincided in JSON after field leveling `converter_sha256`. Python downloaded a graph from the database with one of these files and two manifests, without installing the game and a separate converter.
 
-2026-11-24. Штатный исполнитель привязан к игровой сессии. Контракт сверяет вложенную проверку Кавалорна с VM при выключенном графе, исполнение без моста и приоритет подмены режиссёром.
+2026-11-24. The staff member is tied to the gaming session. The contract compares the attached check Cavalorne with VM when the graph is off, the performance without a bridge and the priority of the replacement director.
 
-2026-11-23: `B_TEACHPLAYERTALENTRUNES` выполняет 126 штатных вызовов обучения рунам и явный эффект StoryGraph. Перенесены 49 флагов освоения, 34 рецепта и порядок выбора из пяти торговцев. Если все недоступны, сохраняется последний выбранный торговец.
+2026-11-23: `B_TEACHPLAYERTALENTRUNES` performs 126 full-time rune learning calls and clear effect StoryGraph. Moving 49 development flags, 34 recipes and order of selection from five merchants. If all are not available, the last trader selected will be retained.
 
-2026-11-23: `B_TEACHFIGHTTALENTPERCENT` и её помощники выполняют 92 штатных вызова обучения оружию и явный эффект StoryGraph. Сверка с оригиналом покрыла четыре вида оружия, предел наставника, нехватку очков, разницу между освоенным и текущим навыком и обновление парного навыка.
+2026-11-23: `B_TEACHFIGHTTALENTPERCENT` and her assistants perform 92 full-time call weapons training and clear effect StoryGraph. The reconciliation with the original covered four weapons, the mentor limit, the lack of points, the difference between mastered and current skill and the updating of pairs skills.
 
-2026-11-23: окончание `ZS_TALK` применяет общее правило помещения. Вложенные обращения к этой проверке используют тот же нативный маршрут, сохраняют гильдию комнаты и возвращают исходную ссылку на логический результат. [Проверка комнаты](../OpenGothic/common/game/gamescript_rules.cpp)
+2026-11-23:  `ZS_TALK` ends apply the general premises rule. Enclosed requests to this check use the same native route, save the room guild and return the original reference to the logical result. [Room checks](../OpenGothic/common/game/gamescript_rules.cpp)
 
-2026-11-23: вызовы `B_LOGENTRY` и `B_GETDAYPLUS` из программ «Ночи Ворона» исполняются в движке. Запись добавляется в журнал перед сообщением и звуком. Срок рассчитывается по игровым суткам с исходным окном с 22:00 до 23:59. Игровой контракт сравнивает обе реализации на границах окна и проверяет журнал после загрузки.
+2026-11-23:  `B_LOGENTRY` and `B_GETDAYPLUS` calls from the "Crow Night programs" are executed in the engine. The entry is added to the journal before the message and sound. The term is calculated on the game day with the original window from 22:00 to 23:59. The game contract compares both implementations at the window boundaries and checks the log after downloading.
 
-2026-11-23: проверенная программа содержит 11 047 разных условий, ответов и вариантов выбора. StoryGraph разобрал их и ещё 376 вложенных функций. В локальной сверке 54 955 пар исполнений на пяти состояниях мира совпали возвраты, сохранённые переменные, инвентарь и 770 065 вызовов игрового API. После сериализации и повторного чтения программ исполнитель обработал 722 976 вложенных вызовов. Наблюдатель насчитал ноль инструкций VM на пути графа. Живой контракт проверяет подключение моста на условии Кавалорна.
+2026-11-23: the tested program contains 11 047 of different conditions, answers and choices. StoryGraph I have also taken them down and 376 features. In the 54 955 local reconciliation, the five states of the world matched returns, stored variables, inventory and 770 065 calls of the game API. After serialization and re-reading of the programs, the performer processed 722 976 of the enclosed calls. Observer counts zero VM instructions on graph path. Live contract checks bridge connection on Cavalorne condition.
 
-2026-11-23: локальная сверка загрузчика `C_INFO` с VM сравнила типизированные поля, локализованные байты и привязки 4 134 тем. Пять вычисляемых описаний остались на исходном пути. Игровой контракт дополнительно сравнивает всю последовательность тем и доступные реплики Ксардаса в обоих режимах.
+2026-11-23: local reconciliation of the `C_INFO` bootloader with VM compared typed fields, localized bytes and 4 134 bindings of topics. Five computed descriptions remained on the original path. The game contract further compares the entire sequence of themes and available lines of Xardas in both modes.
 
-2026-11-23: в загрузчик включены пять подписей обучения с фиксированной ценой. Локальная сверка с VM подтвердила метаданные всех 4 139 тем для пустого и связанного `OTHER`. Совпали сохраняемые поля `B_GETLEARNCOSTTALENT`, `B_BUILDLEARNSTRING` и временные строки VM.
+2026-11-23: the downloader includes five training signatures with a fixed price. Local VM Verification Confirms Metadata of All 4 139 Themes for Empty and Linked `OTHER`. The saved fields `B_GETLEARNCOSTTALENT`, `B_BUILDLEARNSTRING` and timelines matched VM.
 
-2026-11-23: движок формирует подпись `B_BUILDLEARNSTRING` при вызове из программы графа или байткода. В штатной программе 997 таких мест в 303 функциях, в том числе 992 подписи вариантов ответа. Контракт проверяет прямой вызов, вложенный вызов из темы Бартока и две отложенные ссылки на общую строку.
+2026-11-23: the engine generates a `B_BUILDLEARNSTRING` signature when called from a graph or bytecode program. In the standard 997 program, such places in 303 functions, including 992 signature options. The contract checks a direct call, an embedded call from a Bartok theme and two delayed links to a common line.
 
-2026-11-23: движок рассчитывает цену `B_GETLEARNCOSTATTRIBUTE` для вариантов ответа наставника и предварительной проверки очков обучения. Сверка покрывает границы четырёх ступеней цены, временные бонусы и две отложенные ссылки. В проверенной программе 316 вызовов из диалогов и один из `B_TEACHATTRIBUTEPOINTS`.
+2026-11-23: the engine calculates the price of `B_GETLEARNCOSTATTRIBUTE` for the mentor’s response options and pre-checking of training points. The reconciliation covers the boundaries of the four price steps, temporary bonuses and two pending links. In the verified 316 program, calls from dialogs and one of the `B_TEACHATTRIBUTEPOINTS`.
 
-2026-11-23: помощник `B_GETLEARNCOSTTALENT` работает в движке для 688 мест вызова в 202 штатных функциях и предварительной проверки очков обучения. Сохранены ступени владения оружием, фиксированные цены, значения по умолчанию и ссылки на сохраняемую цену.
+2026-11-23:  `B_GETLEARNCOSTTALENT` assistant runs the engine for 688 call places in 202 standard features and pre-checking of learning points. Retained weapons possession levels, fixed prices, default values and references to a retained price.
 
-2026-11-23: `B_TEACHATTRIBUTEPOINTS` выполняет обучение характеристикам в движке для 82 штатных вызовов и явного эффекта StoryGraph. Цена зависит от освоенного уровня, предел наставника проверяется по текущему атрибуту. Порядок отказов, уведомлений и списания очков сохранён. `B_RAISEATTRIBUTE` и `B_RAISEREALATTRIBUTELEARNCOUNTER` выполняют те же правила для уроков и постоянных эффектов предметов.
+2026-11-23: `B_TEACHATTRIBUTEPOINTS` performs performance training in the engine for 82 regular calls and clear effect StoryGraph. The price depends on the mastered level, the limit of the mentor is checked by the current attribute. The order of refusals, notifications and write-offs of points is saved. `B_RAISEATTRIBUTE` and `B_RAISEREALATTRIBUTELEARNCOUNTER` follow the same rules for lessons and constant effects.
 
-2026-11-23: движок назначает общие разговорные темы в 38 ветках `B_ASSIGNAMBIENTINFOS`. Сохранены порядок 149 возможных записей владельца и служебные ссылки на NPC. Две пиратские ветки сохраняют ссылку. У ищущих остаётся отдельное условие для двух тем.
+2026-11-23: the engine assigns common conversational topics to 38 branches `B_ASSIGNAMBIENTINFOS`. The order of 149 possible records of the owner and service links to the NPC. Two pirate branches retain the link. The seekers have a separate condition for two topics.
 
-2026-11-23: таймер отказа от разговора и постоянное отношение к герою в программе StoryGraph переведены на типизированные вызовы движка. В сценарий `programs` добавлены проверки обоих эффектов после диалогов режиссёра и отношения после загрузки. Там же проверяются восстановленное знание диалога, живой собеседник и инвентарь в условии нового диалога. После загрузки проверяются и запросы состояния и распорядка NPC. Контракт сохранения проверяет также порядок тем и записей журнала, секции и статусы после загрузки. Контракт фаз `ZS_TALK` сравнивает очереди обоих участников, защиту в ходе разговора и задержку после выхода. Тот же контракт сравнивает вход по восприятию и вложенному вызову, очередь разговора и отказ часового.
+2026-11-23: timer of refusal to talk and constant attitude to the hero in the StoryGraph program are transferred to typed engine calls.  `programs` script adds checks on both effects after director dialogues and post-load relationship. The restored knowledge of the dialogue, a live interlocutor and equipment in the condition of a new dialogue are also checked. After downloading, state and routine requests are checked NPC. The Conservation Contract also checks the order of the journal topics and entries, sections and statuses after downloading.  `ZS_TALK` phase contract compares both participants’ queues, call defense and post-exit delay. The same contract compares input by perception and nested call, conversation queue and sentry refusal.
 
-2026-11-23: в контракт сохранения добавлен поднятый диалог Лареса с передачей орнамента. Обе версии сверяют инвентари, сообщения и контекст `ITEM` при выдаче и возврате. После загрузки контракт проверяет количества предметов и сохранённые поля помощника передачи.
+2026-11-23: in the contract of preservation added raised dialogue Lares with the transfer of ornament. Both versions compare inventory, messages and `ITEM` context when issuing and returning. After downloading, the contract checks the number of items and saved fields of the transfer assistant.
 
-2026-11-23: `programs` закрывает окно Ксардаса временной темой, которая ставит только `AI_STOPPROCESSINFOS`. Сюжетный выход с репликами и заставкой главы остаётся доступен. В пределах 110 секунд сценарий проверяет вложенные варианты, закрытие окна и ответ движка на следующем игровом тике. Временная тема удаляется перед сохранением.
+2026-11-23: `programs` closes the window of Xardas with a temporary theme that only `AI_STOPPROCESSINFOS`. The storyline with the lines and the screensaver of the chapter remains available. Within 110 seconds, the script checks nested options, window closing and engine response on the next game tick. Temporary topic is removed before saving.
 
-2026-10-31: `lie`, `vgive`, `vlie`, `vcheck`, `vspare`, `rumor` переведены с подмен модели на общие объявления «дано» в `LLM=off`. Убраны проверки, повторявшие подставленный выбор, и живые ветки; обстановка читается без вызова модели. В `vcheck` отсутствие `accept_quest` проверяется прямо вместо вызова, который фейк молча выбрасывал. В `lie` подвиг `e2e_sheep_lie` объявлен как данное, а эпилог остаётся проверкой последствий.
+2026-10-31: `lie`, `vgive`, `vlie`, `vcheck`, `vspare`, `rumor` translated from model substitution to general ads "given" in `LLM=off`. Removed checks that repeated the substituted choice, and live branches; the situation is read without a call to the model.  `vcheck` ’s absence of `accept_quest` is checked directly instead of the call that the fake silently threw away.  `lie` declares `e2e_sheep_lie` ’s feat as given, and the epilogue remains a test of consequences.
 
-2026-10-28: ревью П18в — отсутствие базы при одновременном запуске сервера и первого импорта больше не останавливает сервер: `_story_graph` пишет предупреждение с причиной и возвращает `None`. PersonaProvider работает без оригинальных реплик, предупреждает один раз и повторяет загрузку не чаще раза в 30 с; после успеха сбрасывает кэш образцов и инструкций. При отсутствии конвертера граф с подходящими отпечатком базы и версией алгоритма возвращается с предупреждением о непроверенной свежести конвертера. Проверки `test_storygraph.py`, `test_persona.py`, `test_cli.py` локально без установки — **87 passed / 14 skipped**, 2,73 с; полный `scripts/ryzen.sh pytest` — **4329 passed / 4 skipped**, 443,00 с, код 0, один запуск через `gq d938779f6a89`. Пропуски полного набора — внешний эталон П13 и три набора оригинальных сейвов. E2E не повторялся.
+2026-10-28: op18c. the absence of a database at the same time as the server start-up and the first import no longer stops the server `_story_graph` write a warning with a reason and return it `None`. PersonaProvider works without original lines, warns once and repeats the download no more times in 30 s; after success, resets the cache of samples and instructions. In the absence of a converter, a graph with a suitable base print and algorithm version returns with a warning about the untested freshness of the converter.  `test_storygraph.py`, `test_persona.py`, `test_cli.py` locally without installation – **87 passed / 14 skipped**, 2,73 s; full `scripts/ryzen.sh pytest` — **4329 passed / 4 skipped**, 443,00 s, 0 code, one run through `gq d938779f6a89`. Full set omissions - external standard P13 and three sets of original saves. E2E never repeated.
 
-2026-10-28: П18в — сервер и standalone `storygraph` работают по готовой базе без `Data`/`_work`. Указатель получен запуском игры с установкой; после удаления ссылок на неё все 20 826 raw-пар OU / 20 820 реплик совпали, PersonaProvider получил 24 образца Ксардаса. Граф 20 101 917 байт, 6852 узла / 199 квестов побайтно равен прежнему при замене только `sources.converter_sha256`; native JSON `--ou` сохранён. Freshness — отпечаток базы, версия алгоритма, SHA инструмента. Ryzen: затронутые тесты 107 passed / 4 skipped, полный сервер 4315 passed / 4 skipped; fake `m0` 7/7. strace: 0 открытий файлов игры сервером и инструментом (каталожные/metadata probes отдельно). Первоначальное отличие одного PCM-снапшота TTS устранено закреплённым списком реплик, итог — 36/36, [решение и числа](asset-migration.md#план-и-журнал).
+2026-10-28: P18c-server standalone `storygraph` they are working on a ready base without `Data`/`_work`. Pointer received by launching the game with installation; after removing all references to it, all 20 826 raw pair OU / 20 820 lines matched PersonaProvider received 24 sample of Xardas. The 20 101 917 byte, 6852 node/ 199 quests graph is byte equal to the previous one when replaced only by `sources.converter_sha256`; native JSON `--ou` preserved. Freshness — baseprint, algorithm version, SHA tool. Ryzen:  107 passed / 4 skipped tests affected, full server 4315 passed / 4 skipped; fake `m0` 7/7. strace: 0 opening game files by the server and tool (/metadata probes directory separately). The initial difference of one PCM snapshot TTS eliminated by a fixed list of lines, the result — 36/36, [decision and numbers](asset-migration.md#plan-and-log).
 
-2026-10-27: П14 завершён — тексты графа и серверные реплики используют собственный архивный граф OU; raw BinSafe-сканер остался только в импорте и независимом тестовом эталоне. Полная серверная карта совпала с П13: 20 820 ключей, различий 0. Все поля и байты сюжетного JSON совпали при исключении только `sources`, пять фактических хешей проверены независимо; индексированный и произвольный native `--ou` работают, внешний сырой override требует явного `outputunits-file`. Холодный `--ou-messages` автоматически импортировал базу и вывел один JSON с 20 826 plain-парами, сохранив аренду; прогресс шёл в stderr. Прошли 91 безопасная серверная и четыре проверки реальных OU/графа без пропусков. Существующий fake `graph` — 13/13, 4 040 условий без расхождений, 4 041 программа без ошибок/VM-fallback; e2e и сервер 0, игра после успеха остановлена cleanup по SIGTERM (143). На Mac исполнялся конвертер, движок/сюжетный инструмент только собраны и слинкованы. `BaseStore` всё ещё хеширует исходную установку до П18; память NPC и боевые прогоны не менялись. [Полные результаты и пределы](asset-migration.md#план-и-журнал).
+2026-10-27: P14 completed – graph texts and server lines use their own archive graph OU; raw BinSafe-the scanner remained only in import and independent test benchmark. The full server card matched the P13: 20 820 keys, differences 0. All fields and bytes of the JSON story matched when `sources` was excluded, five actual hashes verified independently; indexed and arbitrary native `--ou` working, externally raw override clearly `outputunits-file`. Cold `--ou-messages` automatically imported the base and output one JSON with 20 826 plain pairs, keeping the lease on the base; progression stderr.  91 secure server and four real OU/graph checks without passes. Existing fake `graph` — 13/13, 4 040 conditions without discrepancies 4 041 Programming without Error/VM-fallback; e2e  0 server, game stopped after success by cleanup  SIGTERM (143). On Mac, a converter was executed, the engine/story tool was only assembled and linked. `BaseStore` still hashes the original setup to P18;  NPC memory and combat runs have not changed. [Full results and limits](asset-migration.md#plan-and-log).
 
-2026-10-27: П12 завершён — автономный конвертер и серверная подготовка графа используют собственную программу из обязательной базы. После удаления только добавленного `sources` прежний JSON (20 101 465 байт, 6 852 узла, 199 квестов) побайтно совпал; четыре хеша происхождения проверены независимо. Linux-проверки и небоевой e2e `graph` прошли: 13/13, 4 040 условий без расхождений, 4 041 запуск программы без ошибок и VM-запасного пути. E2e и сервер завершились с кодом 0; игра после успешного сценария остановлена cleanup по SIGTERM (143). На macOS инструмент собран и слинкован, но не исполнялся; фактический native-конвертер DAT проверен отдельно. OU остаётся исходным до П14, `BaseStore` хеширует исходную установку до П18. Память NPC и боевые регрессии не возобновлялись. [Полные результаты и границы](asset-migration.md#план-и-журнал).
+2026-10-27: P12 completed – Autonomous converter and server preparation of the graph use their own program from the mandatory base. After removing only the added `sources`, the former JSON (20 101 465 byte 6 852 node, 199 quests) matched by byte; four hashes of origin verified independently. Linux-check-up e2e `graph` passed 13/13, 4 040 conditions without discrepancies 4 041 Error-free and VM backup. E2e and the server ended with the code 0; after a successful script, cleanup stopped SIGTERM (143). On macOS, the instrument is assembled and linked, but not executed;  native Converter DAT Verified Separately. OU remains the starting point to P14, `BaseStore` hashing the initial installation to P18.  NPC memory and combat regression not resumed. [Full results and boundaries](asset-migration.md#plan-and-log).
 
-2026-10-21: `accept_quest` исправлен для строгой схемы инструментов: `pay` обязателен в схеме, допускает `null` как `full`; старые вызовы без `pay` также платят полностью. Общий тест `test_tool_schemas.py` проверяет схемы всех инструментов сервера, включая вложенные объекты.
+2026-10-21: `accept_quest` corrected for strict tool schema: `pay` is mandatory in the circuit, allows `null` as `full`; older calls without `pay` also pay full fees. The `test_tool_schemas.py` test checks the diagrams of all server tools, including nested objects.
 
-2026-10-21: таймеры `story_world` и поиска смертей сбрасываются при загрузке и защищены от отката игровых часов; сценарий `load_rewind` после загрузки раннего сейва проверяет `story_world` в пределах 2 с от появления метки и `npc_died` в пределах 2 с от убийства.
+2026-10-21:  `story_world` and Death Search timers are reset when downloaded and protected from rollback of game hours;  `load_rewind` script after downloading an early save checks `story_world` within 2 with from the appearance of the tag and `npc_died` within 2 with from the murder.
 
-Статус: этапы 0–4 сделаны; этап 5 — пять итераций: ремонт квестов после смерти, ложь в ванильных квестах, ложь как механика, слухи по знакомым, первые сюжетные линии режиссёра (расплата за ложь), 2026-10-12. Исполнение без VM: уровень 1, шаг 1 — диалоги исполняются программами, шаг 2 — программы режиссёра, шаг 3 — варианты ответа в его диалогах; раскрытая ложь меняет ванильные диалоги обманутого; реплики режиссёра голосом NPC; ремонт квеста с вариантами исходной концовки, 2026-10-14; квесты скриптов из свободного разговора, 2026-10-15. Шестая итерация этапа 5 — квест решается любым путём: проект согласован, шаги 1–4 сделаны: «видел сам», уговор у заказчика, ремонт и режиссёр-автор, квесты режиссёра, 2026-10-21.
+Status: 0–4 steps made;  5 stage - five iterations: repair quests after death, lies in vanilla quests, lies as a mechanic, rumors from friends, the first storylines of the director (payment for lies), 2026-10-12. Performance without VM: 1 level, 1 step – dialogs are executed by programs, 2 step – director’s programs, 3 step – answer options in his dialogues; the revealed lies change the vanilla dialogues of the deceived; voice-over NPC; quest repairs with options for the original ending, 2026-10-14; script-quest free-speech, 2026-10-15. The sixth iteration of the 5 stage is solved by any means: the project is agreed, the steps of 1–4 are made: "saw it myself", an agreement with the customer, repair and director-author, director’s quests, 2026-10-21.
 
-Основание:
-- исследование [Динамические квесты и ИИ режиссёр сюжета](../reports/Динамические%20квесты%20и%20ИИ%20режиссёр%20сюжета.md) и его [дополнение с замером](../reports/Динамические%20квесты%20и%20ИИ%20режиссёр%20сюжета.md#дополнение-от-2026-10-12-замер-и-пересмотр-выводов);
-- замер `storygraph` по `GOTHIC.DAT` русской установки ([OpenGothic/ai_bridge/storygraph/](../OpenGothic/ai_bridge/storygraph/main.cpp)).
+Ground:
+-  [Dynamic quests and AI story director](../reports/Динамические%20квесты%20и%20ИИ%20режиссёр%20сюжета.md) and its research [measurement-enhancement](../reports/Динамические%20квесты%20и%20ИИ%20режиссёр%20сюжета.md#2026-10-12-supplement-measurement-and-revision-of-conclusions);
+-  `storygraph` measurement by `GOTHIC.DAT` of the Russian installation ([OpenGothic/ai_bridge/storygraph/](../OpenGothic/ai_bridge/storygraph/main.cpp)).
 
-## Задача
+## Task
 
-Сюжетный слой Gothic 2 перевести в граф, которым управляет наш код. Сюжетный слой — это диалоги `C_INFO`, квестовые переменные и главы. Тогда режиссёр сможет менять сюжет прямо в игре:
-- добавлять и выключать узлы;
-- менять условия;
-- чинить оборванные ветки;
-- строить последствия поступков героя.
+The Gothic 2 story layer is translated into a graph that is controlled by our code. The story layer is `C_INFO` dialogues, quest variables and chapters. Then the director can change the story directly in the game:
+- plug in;
+- change;
+- fix ragged;
+- effect heroism.
 
-Оригинальные тексты и озвучка при этом остаются.
+The original text and voiceover remain.
 
-Принципы:
-- **Правда у кода, убеждения у NPC.** Движок и хроника знают, что было на самом деле. NPC действует по своим убеждениям, и его можно обмануть. Ложь не блокируется: она записывается и может раскрыться.
-- **Исполнение отдельно от модели.** Исполняет по-прежнему VM: условия и эффекты оригинальных диалогов. Модель — поднятый символьный граф, по которому рассуждает режиссёр. Модель проверяется сверкой с VM. Что нужно, чтобы исполнял сам граф, — в [расчёте](#исполнение-без-vm-расчёт).
-- **Ваниль по умолчанию не меняется.** Пока режиссёр ничего не трогает, игра идёт как оригинальная.
-- **DAT не патчим.** Правки живут в мосте и на сервере, поэтому сейвы не ломаются.
+Principles:
+- **The truth of the code, the convictions of NPC.** The engine and the chronicle know what really happened. NPC he acts according to his beliefs and can be deceived. Lies are not blocked: they are recorded and can be revealed.
+- **Execution separate from model.**  VM still performs: the conditions and effects of original dialogues. Model - raised symbolic graph, which the director thinks. The model is checked against VM. What it takes for the count to do himself [calculation](#execution-without-vm-calculation).
+- **Vanilla default doesn't change.** As long as the director doesn’t touch anything, the game goes like an original.
+- **DAT patchy.** The edits live in the bridge and on the server, so saves don't break.
 
-Чего тут нет:
-- **Преступления и репутация.** Их стоит переделать целиком, но отдельным проектом, позже (см. [Позже](#позже)).
-- **ИИ NPC вне разговора.** Это [планировщик NPC](npc-scheduler.md).
-- **Новые квесты, персонажи и события от режиссёра.** Это [режиссёр-автор](director.md).
+What's not there:
+- **Crime and reputation.** They should be redesigned in their entirety, but in a separate project, later see (below. [Later](#later)).
+- ** NPC AI out of conversation.** It's [planner NPC](npc-scheduler.md).
+- **New quests, characters and events from the director.** It's [director-writer](director.md).
 
-## Что показал замер
+## What the measurement showed
 
-`storygraph` прошёл байткод всех диалогов. Для условий он собрал, от чего они зависят, для функций эффектов — что они делают.
+`storygraph` I passed the bytecode of all the dialogues. For conditions, he collected what they depend on, for effects functions -- what they do.
 
-| Что | Сколько |
+| What | How many |
 |---|---|
-| Диалогов `C_INFO` | 4 139 у 392 NPC: 541 NPC начинает сам, 2 217 постоянных, 52 торговли |
-| С вариантами ответа (`Info_AddChoice`) | 806 диалогов, 2 706 функций вариантов |
-| Реплик `AI_Output` | 17 450 |
-| Условия только из простых предикатов | 92,6% |
-| Условия с общими помощниками (карманная кража, уровень преступления) | 98,8% |
-| Рёбер «реплика доступна после реплики» (`Npc_KnowsInfo`) | 1 237 |
-| Эффекты только из стандартного набора | 88,9% |
-| Диалоги со своим сюжетным кодом | 460, в них 222 разных функции |
-| Диалоги, которые меняют главу | 14 |
-| Глобалов читают условия | 755, из них `MIS_*` — 174 |
-| Глобалов пишут диалоги | 1 147, из них `MIS_*` — 195 |
-| Глобалов, связывающих диалоги (пишет один, читает другой) | 660, из них `MIS_*` — 170 |
+| Dialogues `C_INFO` | 4 139  392 NPC: 541 NPC starts by itself 2 217 constants, 52 trades |
+| With options (`Info_AddChoice`) | 806  2 706 functions of variants |
+| Line `AI_Output` | 17 450 |
+| Conditions of simple predicates only | 92,6% |
+| Conditions with common (assistants pocket theft, crime level) | 98,8% |
+| Reber's "line is available after the line" (`Npc_KnowsInfo`) | 1 237 |
+| Effects from the standard set only | 88,9% |
+| Dialogues with your story code | 460, they have 222 of different functions |
+| Dialogues that change the chapter | 14 |
+| Globals read the terms | 755, among `MIS_*` — 174 |
+| Globals write dialogues | 1 147, among `MIS_*` — 195 |
+| Globalists who connect dialogues (writes one, reads another) | 660, among `MIS_*` — 170 |
 
-Простые предикаты — это 21 внешняя функция:
-- «знает реплику», «есть предмет», «мёртв», «в состоянии», «в распорядке»;
-- расстояние до точки или NPC, ближайшая точка;
-- навык, гильдия, броня, состояние тела;
-- день и время.
+Predicates are 21 external functions:
+- "knows the line, "is an object", "dead", "in condition", "in routine";
+- distance to the point or NPC, the nearest point;
+- skill, guild, armor, body condition;
+- day-day time.
 
-Плюс поля NPC: `guild`, `aivar`, `attribute`, `wp`.
+Plus the fields NPC: `guild`, `aivar`, `attribute`, `wp`.
 
-Стандартные эффекты:
-- реплики и варианты ответа;
-- журнал;
-- предметы, опыт;
-- распорядки, вставка NPC и предметов;
-- атака;
-- обучение и торговля.
+Standard effects:
+- lines and responses;
+- journal;
+- subjects;
+- routines, insertion of NPC and items;
+- attack;
+- training.
 
-Вывод: сюжетный слой — это граф, записанный императивно. Конвертер поднимет его автоматически, вручную останется несколько процентов.
+Conclusion: the story layer is a graph written imperatively. The converter will pick it up automatically, and a few percent will be left manually.
 
-Проверка на квесте Лобарта совпала с ручным разбором из исследования:
-- «Я ищу работу» открывается после одной из трёх реплик и пишет `MIS_LOBART_RUEBEN`;
-- «Вот твоя репа!» читает `KAPITEL` и `MIS_LOBART_RUEBEN`, пишет `MIS_LOBART_RUEBEN` и `MIS_LOBART_RUEBENTOHILDA`, забирает предмет и выдаёт опыт.
+Check on Lobart's quest coincided with manual parsing from the study:
+- "I'm looking for a job" opens after one of three lines and writes `MIS_LOBART_RUEBEN`;
+- "Here's your" turnip! reads `KAPITEL` and `MIS_LOBART_RUEBEN`, writes `MIS_LOBART_RUEBEN` and `MIS_LOBART_RUEBENTOHILDA`, picks up the subject and gives out experience.
 
-Этот замер повторяет `storygraph <GOTHIC.DAT> --scan [--tsv dialogs.tsv] [--top 25]`; как собрать инструмент — в [этапе 1](#1-конвертер-dat--модель-графа--2026-10-12).
+This measurement repeats `storygraph <GOTHIC.DAT> --scan [--tsv dialogs.tsv] [--top 25]`; how to assemble an instrument - in [stage 1](#1-converter-dat--graph-model--2026-10-12).
 
-## Архитектура
+## Architecture
 
 ```
-Движок (VM, Daedalus)                 Мост (ai_bridge)                     ИИ-сервер (Python)
+Engine (VM, Daedalus)                 Bridge (ai_bridge)                     AI server (Python)
 ──────────────────────                ─────────────────                    ──────────────────
-dialogChoices ── фильтр ──────────▶  видимость узла:                      модель графа (JSON из storygraph)
-  (ванильные условия по VM)           VM && !disabled && extra             правки режиссёра (журнал с ветками)
-                                      + синтетические реплики  ◀── v8 ──   хроника правды
-exec реплики ──────────────────────▶  ванильная: функция VM                убеждения NPC
-                                      новая: реплики и эффекты ─── v8 ──▶  режиссёр, валидатор
-события мира ──────────────────────▶  npc_died, info_chosen, … ── v9 ──▶
+dialogChoices ── filter ──────────▶  knot-likeness:                      graph (JSON from storygraph)
+  (vanilla conditions VM)           VM && !disabled && extra             filmmaker (branch-book)
+                                      + polyphony  ◀── v8 ──   truth-history
+exec replica ──────────────────────▶  vanilla: function VM                conviction NPC
+                                      new: lines and effects ─── v8 ──▶  director, validator
+world-wide ──────────────────────▶  npc_died, info_chosen, … ── v9 ──▶
 ```
 
-**Где считается видимость.** Синхронно в мосте, потому что `dialogChoices` вызывается в кадре. Правило: `видимо = условие_VM && !выключено && доп_условие`. Дополнительное условие записано на том же языке предикатов, а вычисляет его библиотека `StoryGraph` в C++. Сервер рассуждает по модели и шлёт мосту правки.
+**Where visibility counts.** Synchronously in the bridge because `dialogChoices` is called in the frame. Rule: `видимо = условие_VM && !выключено && доп_условие`. The additional condition is written in the same predicate language and computes its `StoryGraph` library in the C++. The server reasoning by model and sends the bridge edits.
 
-**Узлы графа:**
-- **ванильный** (`C_INFO`): предусловие (поднятое или `opaque`), сводка эффектов, реплики (ID и текст из `OU.BIN`), варианты ответа как подузлы;
-- **динамический** (от режиссёра): предусловие, реплики через TTS или оригинальные по ID, эффекты из закрытого словаря:
-  - выдать или забрать предмет, опыт, журнал;
-  - переменная из белого списка;
-  - спавн, распорядок, атака, отказ говорить;
-  - обновить убеждение, пустить слух;
-- **правка ванильного узла**: выключить, добавить условие, позже — заменить эффект.
+**Count's knots:**
+- **vanilla** (`C_INFO`): precondition (raised or `opaque`), summary of effects, lines (ID and text from `OU.BIN`), response options as subnodes;
+- **dynamic** (from the)director: precondition, TTS lines or original ID, effects from a closed dictionary:
+  - issue or take away an object, experience, magazine;
+  - whitelist;
+  - spawn, routine, attack, refusal to speak;
+  - renew conviction, let the ears go;
+- **vanilla-laying**: turn off, add a condition, later - replace the effect.
 
-## Этапы
+## Stages
 
-Оценки — инженерное суждение, прототипами не проверены. До конца этапа 4 (ложь с последствиями) — порядка 5–7 недель.
+Estimates - engineering judgment, prototypes not tested. Until the end of the 4 (Falsehood with Consequences) phase, on the order of 5–7 weeks.
 
-### 0. Замер ✅ 2026-10-12
+### 0. Measurement ✅ 2026-10-12
 
-Инструмент `storygraph` в репозитории ([main.cpp](../OpenGothic/ai_bridge/storygraph/main.cpp), [bytecode.cpp](../OpenGothic/ai_bridge/storygraph/bytecode.cpp)):
-- символьный стек по байткоду;
-- аргументы-экземпляры, включая переданные как `int`;
-- вызовы, чтения и записи глобалов;
-- варианты ответа;
-- выгрузка в TSV.
+ `storygraph` tool in the repository ([main.cpp](../OpenGothic/ai_bridge/storygraph/main.cpp), [bytecode.cpp](../OpenGothic/ai_bridge/storygraph/bytecode.cpp)):
+- bytecode;
+- argument, including those transmitted as `int`;
+- calls, Readings and Records of Globals;
+- answer;
+- landing TSV.
 
-Собирается отдельно от игры, нужен только ZenKit.
+Separate from the game, you just need to ZenKit.
 
-### 1. Конвертер DAT → модель графа ✅ 2026-10-12
+### 1. Converter DAT → graph model ✅ 2026-10-12
 
-Что было запланировано:
+What was planned:
 
-- **Декомпилятор условий.** Из символьного стека строится дерево выражений, ветвления `BZ`/`B` и `return` раскрываются по путям: каждый путь к `return TRUE` даёт конъюнкцию, условие целиком — дизъюнкцию путей.
-- **Язык предикатов.** 21 внешняя функция, поля NPC, сравнения глобалов. Всё, что не поднялось, становится `opaque(функция)` и исполняется VM.
-- **Сводка эффектов:**
-  - реплики (ID из `AI_Output`, текст из `OU.BIN`);
-  - журнал, предметы, опыт, распорядки;
-  - переменные, которые функция может записать;
-  - варианты ответа как подузлы;
-  - смена главы.
+- **Condition decompiler.** From the symbol stack, an expression tree is built, the branches of `BZ`/`B` and `return` are opened along the paths: each path to `return TRUE` gives a conjunction, the condition is completely disjunction of paths.
+- **Predicate language.** 21 external function, NPC fields, comparisons of globals. Anything that does not rise becomes `opaque(функция)` and is executed VM.
+- **Summary of effects:**
+  - (ID from `AI_Output`, text from `OU.BIN`);
+  - journal, subjects, experience, routines;
+  - variables that the function can write down;
+  - answer-points;
+  - chapter-change.
 
-  Свой сюжетный код — `opaque` с транзитивным набором записей.
-- **Рёбра.** `Npc_KnowsInfo` и связи через переменные: A пишет, B читает. Квесты группируются по `MIS_*` и `TOPIC_*`.
-- **Вывод.** JSON для сервера и читаемый вид квеста: `storygraph quest MIS_LOBART_RUEBEN`.
+  The story code is `opaque` with a transitive set of records.
+- **Ribs.** `Npc_KnowsInfo` and links through variables: A writes, B reads. The quests are grouped by `MIS_*` and `TOPIC_*`.
+- **Conclusion.** JSON server and readable view of the quest: `storygraph quest MIS_LOBART_RUEBEN`.
 
-Готово, когда:
-- не меньше 95% условий подняты без `opaque`;
-- квест Лобарта совпадает с ручным разбором;
-- сервер загружает JSON.
+Ready when:
+- at least 95% conditions raised without `opaque`;
+- lobart's quest matches manual parsing;
+- server JSON.
 
-**Что сделано.** Код: [lifter.cpp](../OpenGothic/ai_bridge/storygraph/lifter.cpp) (декомпилятор), [model.cpp](../OpenGothic/ai_bridge/storygraph/model.cpp) (узлы, эффекты, квесты, JSON), [expr.cpp](../OpenGothic/ai_bridge/storygraph/expr.cpp) (выражения), [vocab.h](../OpenGothic/ai_bridge/storygraph/vocab.h) (словарь). На сервере — загрузчик [gamedata/storygraph.py](../server/src/gothic_ai/gamedata/storygraph.py), формат JSON описан в нём же.
+**Work completed.** Code: [lifter.cpp](../OpenGothic/ai_bridge/storygraph/lifter.cpp) (decompiler), [model.cpp](../OpenGothic/ai_bridge/storygraph/model.cpp) (nodes, effects, quests, JSON), [expr.cpp](../OpenGothic/ai_bridge/storygraph/expr.cpp) (expressions), [vocab.h](../OpenGothic/ai_bridge/storygraph/vocab.h) (dictionary). On the server - the bootloader [gamedata/storygraph.py](../server/src/gothic_ai/gamedata/storygraph.py), the JSON format is described in it.
 
-- **Декомпилятор.** В Daedalus нет циклов, поэтому поток управления — ациклический граф. Инструкции проходятся по порядку адресов, где ветки сходятся, состояния сливаются. Для каждой инструкции известно условие, при котором она выполняется, в виде ДНФ. Ветки `if`/`else` схлопываются обратно: `(c && x) || (c && !x)` → `c`.
-- **Результат по условиям.** Поднято 4 138 условий из 4 139. Не поднялось одно: `Wld_DetectNpc` меняет глобал `other`. После исправления на [этапе 2](#2-сверка-модели-с-vm--2026-10-12) — 4 137 из 4 139.
-- **Побочные эффекты условий.** В 251 условии проверка меняет мир, и эти эффекты записаны отдельно, в `condition_effects`:
-  - `C_Beklauen` сохраняет параметры кражи для функции кражи (227);
+- **decompiler.**  Daedalus has no cycles, so the control flow is an acyclic graph. Instructions are passed in the order of addresses, where branches converge, states merge. For each instruction, the condition under which it is performed, in the form of DNF, is known.  `if`/`else` branches are collapsing back: `(c && x) || (c && !x)` → `c`.
+- **Results under the terms of.**  4 138 conditions from 4 139. One thing hasn't risen: `Wld_DetectNpc` is changing the global `other`. After correction to [stage 2](#2-reconciliation-of-the-model-with-vm--2026-10-12) — 4 137  4 139.
+- **Side effects of conditions.** In 251, the condition is a world-changing test, and these effects are recorded separately, in the `condition_effects`:
+  - `C_Beklauen` retains theft parameters for the theft function (227);
   - `Npc_SetRefuseTalk` (10);
-  - `C_TowerBanditsDead` защёлкивает флаг.
-- **Эффекты.** 34 746 эффектов в 6 845 узлах: 4 139 диалогов и 2 706 вариантов ответа. Каждый эффект несёт условие, при котором выполняется. У всех 17 422 реплик есть ID и субтитр.
-- **Неизвестные условия эффектов.** У 169 эффектов в 18 диалогах условие слишком сложное и записано как неизвестное. Это обучение и подсчёты: `DIA_ADDON_SATURAS_TOKENS`, `*_PMSCHULDEN`, `*_TEACH*`. После этапа 2 — 245 эффектов в 32 диалогах.
-- **Квесты.** 199 переменных `MIS_*`, у 154 найдена тема журнала. Тема привязывается по `Log_CreateTopic` рядом со стартом, а если её там нет — по записям журнала в узлах старта и завершения.
-- **Экземпляры.** 310 глобальных переменных-экземпляров привязаны к NPC: `HILDA` → `BAU_951_HILDA`.
-- **Записи вне диалогов.** Для каждой переменной известны функции вне диалогов, которые её пишут. Например, `ZS_DEAD` переводит `MIS_HLPLOGAN` и `MIS_HLPEDGOR` в OBSOLETE при смерти Франко.
-- **Скорость и тесты.** Полный прогон занимает около 1,5 с, JSON весит около 19 МБ. Тесты: [test_storygraph.py](../server/tests/test_storygraph.py), включая прогон на настоящей игре, если она и инструмент есть на машине.
+  - `C_TowerBanditsDead` flag-click.
+- **Effects.** 34 746 effects in 6 845 nodes 4 139 dialogs and 2 706 answer options. Each effect carries a condition under which it is performed. All 17 422 lines have ID and subtitles.
+- **Unknown conditions of effects.**  169 effects in 18 dialogs are too complex and recorded as unknown. It's training and calculation: `DIA_ADDON_SATURAS_TOKENS`, `*_PMSCHULDEN`, `*_TEACH*`. After the 2 — 245 effects in 32 dialogues.
+- **Quests.** 199  `MIS_*` variables, 154 has a journal theme. The theme is tied by `Log_CreateTopic` near the start, and if it is not there – by log entries in the start and finish nodes.
+- **Copies.** 310 global variables are associated with NPC: `HILDA` → `BAU_951_HILDA`.
+- **Records off-dialogue.** For each variable, functions are known outside the dialogs that write it.  `ZS_DEAD` converts `MIS_HLPLOGAN` and `MIS_HLPEDGOR` to OBSOLETE at Franco's death.
+- **Speed and tests.** The full run takes about 1,5 s, JSON weighs about 19 MB.  [test_storygraph.py](../server/tests/test_storygraph.py) tests, including running on a real game if it and the tool are on the machine.
 
-Что выяснилось по ходу:
-- **Локальные переменные Daedalus статические**, их значение живёт между вызовами. Поэтому локальная переменная, не присвоенная на пути, читается как переменная. Значение, разное в двух ветках, становится `cases`. Счётчик (`x = x + 1` под `if`) остаётся линейным: `x + (case g -> 1)`. Иначе условие Сильвио «побеждены двое из пяти» разрасталось вдвое на каждом `if`.
-- **Экземпляры и функции как `int`.** Их передают как `PUSHI <индекс символа>`: `Npc_KnowsInfo`, `Npc_HasItems`, `Info_AddChoice`, параметры `*.ITEMINSTANCE` в скриптовых функциях.
-- **Код есть только у символов-констант.** Переменные функционального типа хранят мусорный адрес. Из-за этого сначала ломались границы функций, а прогон шёл 42 с вместо 1,5.
-- **Ограничения на размер.** Значение локальной переменной — до 256 узлов, условие ветвления — до 512. Больше — честное «неизвестно», иначе один диалог давал 44 МБ JSON.
+What's turned out along the way:
+- **Local variables Daedalus static**, their meaning lives between challenges. A local variable not assigned on a path is read as a variable. The meaning, different in two branches, becomes `cases`. The counter (`x = x + 1` under `if`) remains linear: `x + (case g -> 1)`. Silvio’s condition "Two out of five defeated" doubled on each of them `if`.
+- **Examples and functions as `int`.** They are transmitted as `PUSHI <индекс символа>`: `Npc_KnowsInfo`, `Npc_HasItems`, `Info_AddChoice`, `*.ITEMINSTANCE` parameters in scripting functions.
+- **Only constant symbols have code.** Functional variables store a junk address. Because of this, the boundaries of functions were broken at first, and the run went 42 with instead of 1,5.
+- **Size restrictions.** The value of the local variable is up to 256 of nodes, the branching condition is up to 512. More is honest "unknown" or one dialogue gave 44 MB JSON.
 
-Сборка и запуск:
+Build and run:
 
 ```bash
 cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build -G Ninja
@@ -285,9 +285,9 @@ cmake --build OpenGothic/ai_bridge/storygraph/build
 OpenGothic/ai_bridge/storygraph/build/storygraph "/path/to/Gothic II" --json story.json
 ```
 
-С П12 аргумент — каталог установки; прежний путь DAT внутри её `_work` также принимается как селектор источника. Программа читается из обязательной базы; холодный запуск может сначала импортировать её. Для проверок на Ryzen явно задаются собственные `OPENGOTHIC_BASE_CACHE` и `OPENGOTHIC_BASE_STORE` либо готовая совместимая `OPENGOTHIC_BASE`.
+C.P12 argument; the previous DAT path within its `_work` is also taken as a source selector. The program is read from the mandatory base; A cold start can import it first. For checks on Ryzen clearly set their own `OPENGOTHIC_BASE_CACHE` and `OPENGOTHIC_BASE_STORE` either ready-made `OPENGOTHIC_BASE`.
 
-С П18в `--ou` принимает только собственный JSON `cutscene_library`. Сырой OU требует явного импорта:
+C.P18in `--ou` accept only his own JSON `cutscene_library`. Raw OU requires explicit importation:
 
 ```bash
 content-convert outputunits-file /path/to/OU.BIN /path/to/ou.json
@@ -295,67 +295,67 @@ OpenGothic/ai_bridge/storygraph/build/storygraph "/path/to/Gothic II" --ou /path
 OpenGothic/ai_bridge/storygraph/build/storygraph "/path/to/Gothic II" --ou-messages
 ```
 
-`--ou-messages` выводит JSON в stdout, диагностику — в stderr и не строит сюжетный граф. Серверный `ou.py` требует этот собранный инструмент и готовую базу: используйте команды сборки выше или `STORYGRAPH_TOOL`. Лаунчер и его механизм установки этим переносом не меняются. П14 проверен: обе формы override, полный server-view, граф и его идентичности совпали с эталонами.
+`--ou-messages` outputs JSON to stdout, diagnostics to stderr and does not build a story graph. Server `ou.py` requires this assembled tool and ready-made base: use the build commands above or `STORYGRAPH_TOOL`. The launcher and its installation mechanism are not changed by this transfer. P14 verified: both forms overridefull server-viewThe graph and his identity matched the standards.
 
-Другие режимы:
-- `--node DIA_LOBART_RUEBENRUNNING` и `--quest MIS_LOBART_RUEBEN` — читаемый вид;
-- `--scan` — первый замер;
-- `--disasm <функция>` — байткод.
+Other regimes:
+- `--node DIA_LOBART_RUEBENRUNNING` and `--quest MIS_LOBART_RUEBEN` is a readable view;
+- `--scan` — first-measure;
+- `--disasm <функция>` — bytecode.
 
-### 2. Сверка модели с VM ✅ 2026-10-12
+### 2. Reconciliation of the model with VM ✅ 2026-10-12
 
-Что было запланировано:
-- Библиотека `StoryGraph` подключается к мосту. В dev-режиме мост для каждого NPC с диалогами считает видимость двумя путями, VM и поднятым предикатом, и пишет расхождения.
-- Прогоны на сохранениях из разных глав, в том числе через e2e (`SAVE=… scripts/e2e.sh`).
+What was planned:
+-  `StoryGraph` Library Connects to Bridge. In dev mode, the bridge for each NPC dialogue considers visibility in two ways, VM and the raised predicate, and writes discrepancies.
+- Reservations from various chapters, including e2e (`SAVE=… scripts/e2e.sh`).
 
-Готово, когда на сохранениях из глав 1–6 все поднятые узлы совпадают с VM, а расхождения разобраны как ошибки конвертера.
+Ready when on the saves of the chapters 1–6 all the raised nodes coincide with VMDisparities are disassembled as converter errors.
 
-**Почему офлайн, а не в мосте.** OpenGothic не читает сохранения оригинальной игры, а своих сохранений глав 2–6 у нас нет. Оригинальные нашлись в сети, их читает ZenKit. Поэтому сверка сделана в самом `storygraph`, без движка. Сравнение в живом мосте переезжает в этап 3: там всё равно появляется хук в `dialogChoices`, а вычислитель уже готов.
+**Why offline, not in the bridge.** OpenGothic we don’t read the original game’s saves, and we don’t have any 2–6 chapters saved. The originals are on the web, they are read ZenKit. Therefore, the reconciliation is made in `storygraph` itself, without the engine. The comparison in the living bridge moves to the 3 stage: there is still a hook in `dialogChoices`, and the computer is ready.
 
-**Как устроено.**
-- **Вычислитель** ([eval.cpp](../OpenGothic/ai_bridge/storygraph/eval.cpp), в библиотеке). Считает поднятое выражение по состоянию VM: глобалы и поля читает из её символов, помощники (`C_Beklauen`…) — по их поднятым телам. Он же понадобится мосту для дополнительных условий режиссёра.
-- **Общий движок.** Внешние функции и для VM, и для вычислителя отвечает один объект. Поэтому расхождение — ошибка конвертера, а не того, насколько точно смоделирован мир.
-- **Мир из сохранения** ([saveworld.cpp](../OpenGothic/ai_bridge/storygraph/saveworld.cpp)): сюжетные переменные, известные герою реплики, время, отношения гильдий. Для NPC: атрибуты, `aivar`, гильдия, таланты, инвентарь, экипировка, состояние ИИ, позиция или точка распорядка. NPC, с которым говорят, — в `ZS_TALK`, как при сборке меню диалога. Ответы повторяют OpenGothic. Чего сохранение не хранит, отвечается значением по умолчанию и показывается в отчёте: `Mob_HasItems`, `Wld_GetPlayerPortalGuild`, `Npc_GetBodyState`.
-- **Каждый диалог по одному состоянию.** После каждого условия переменные VM откатываются: `C_Beklauen` и статические локальные переменные пишут в глобалы.
+**Design.**
+- **Computer** ([eval.cpp](../OpenGothic/ai_bridge/storygraph/eval.cpp), library). Considers the raised expression by the state of VM: the globals and fields read from its symbols, the assistants (`C_Beklauen`...) read from their raised bodies. He'll need a bridge for the director's extra conditions.
+- **Common engine.** External functions for both VM and the computer are answered by one object. So the discrepancy is a converter error, not a mistake about how accurately the world is modeled.
+- **A world of preservation** ([saveworld.cpp](../OpenGothic/ai_bridge/storygraph/saveworld.cpp)): story variables, the hero's famous lines, time, guild relationships. For NPC: Attributes, `aivar`, Guild, Talents, Inventory, Equipment, AI State, Position or Disposal Point. NPC, the one you talk to is in `ZS_TALK`, like assembling a dialogue menu. Repetitions repeat OpenGothic. What the save does not store is the default value and shown in the report: `Mob_HasItems`, `Wld_GetPlayerPortalGuild`, `Npc_GetBodyState`.
+- **Each dialogue is one state of affairs.** After each condition, VM variables roll back: `C_Beklauen` and static local variables write to globals.
 
-**Сохранения.** Семь штук в `~/.local/share/gothic-ai/saves/original`, источники и хеши — в `SOURCES.md` там же:
-- глава 1: начало, день 4, день 5;
-- главы 2, 5, 6;
-- глава 3 — только сюжетное состояние. Игра была с Ikarus/LeGo, их объекты ZenKit не читает, поэтому миров нет и вместо героя подставлен заменитель.
+**Conservation.** Seven pieces in `~/.local/share/gothic-ai/saves/original`, sources and hashes in `SOURCES.md`:
+-  1 chapter: beginning, day 4, day 5;
+- head-up 2, 5, 6;
+-  3 chapter is only a story state. The game was with Ikarus/LeGo, their objects ZenKit does not read, so there are no worlds and instead of the hero substituted.
 
-Главы 4 в сети не нашлось.
+The 4 chapter was not found on the network.
 
-**Найденная ошибка конвертера.** На сохранении главы 3 разошлись три условия стражников у ворот. Условие сначала **записывает** `self.aivar[AIV_PASSGATE]` — когда `PAL_205_SCHONMALREINGELASSEN == TRUE`, — а потом **читает** его. Модель читала значение до записи. Записи в глобалы, поля и переменные-экземпляры не доходили до чтений дальше в той же функции; раньше так работали только локальные переменные. Исправлено в [lifter.cpp](../OpenGothic/ai_bridge/storygraph/lifter.cpp): чтение после записи на том же пути видит записанное значение, а где ветки сходятся — `cases`.
+**Found a Converter Error.** On the preservation of the 3 chapter, three conditions of the guards at the gates diverged. The condition is first **record** `self.aivar[AIV_PASSGATE]` - when `PAL_205_SCHONMALREINGELASSEN == TRUE` - and then **read** is its condition. Model read the value before recording. Records in globals, fields and variables-examples did not reach readings further in the same function; previously, only local variables worked like this. Corrected to [lifter.cpp](../OpenGothic/ai_bridge/storygraph/lifter.cpp): Reading after writing on the same path sees the written value, and where the branches converge — `cases`.
 
-Цена исправления: счётчики (мясо Энгора, голоса за ученика, долги, «нужно ещё N»). Значение счётчика теперь входит в условия следующих `if`. Выражение растёт вчетверо на каждом шаге и упирается в предел. Итог:
-- 245 эффектов в 32 диалогах с неизвестным условием вместо 169 в 18;
-- одно условие не поднято (`C_ScCanUpgrateBeliarsWeapon`).
+Price of correction: counters (Engor meat, votes for the student, debts, "need more N"). The value of the counter is now included in the conditions of the following `if`. The expression grows fourfold at every step and rests on the limit. Outcome:
+- 245  32 dialogs with unknown condition instead of 169  18;
+- one condition not raised (`C_ScCanUpgrateBeliarsWeapon`).
 
-Раньше эти условия не были неизвестными, они были **неверными**: читали старое значение счётчика. Ужать слияние `x + a` и `x + b` в `x + case(…)` пробовал — не помогло, рост идёт из условий веток.
+Before, these conditions were not unknown, they were **false**: read the old value of the counter. To compress the merger of `x + a` and `x + b` in `x + case(…)` tried – did not help, the growth comes from the conditions of branches.
 
-**Случайные состояния.** Сохранение показывает каждый диалог в одном состоянии, большинство веток условия не исполняется. Ошибку стражников показало одно сохранение из семи. Поэтому есть второй режим, `--fuzz N` ([fuzz.cpp](../OpenGothic/ai_bridge/storygraph/fuzz.cpp)):
-- каждое условие считается в N случайных состояниях;
-- переменные и поля, которые читает функция, и ответы движка берутся из констант условия и их соседей ±1, а 0 и 1 выпадают чаще: флаги почти всегда `TRUE`/`FALSE`;
-- в пределах одного прогона на одинаковый вопрос движок отвечает одинаково;
-- что разыгрывать, берётся из **байткода**, не из модели: вход, который конвертер потерял, всё равно должен меняться.
+**Random states.** Save shows each dialog in one state, most branches of the condition not being fulfilled. The Guardians' error showed one save out of seven. So there's a second regime, `--fuzz N` ([fuzz.cpp](../OpenGothic/ai_bridge/storygraph/fuzz.cpp)):
+- each condition is considered in N random states;
+- variables and fields that the function reads and engine responses are taken from the condition constants and their neighbors ±1, and 0 and 1 are more likely to fall out: flags are almost always `TRUE`/`FALSE`;
+- within the same run to the same question the engine answers the same;
+- what to play is taken from **bytecode**, not from the model: the input that the converter lost must still change.
 
-Это не стенд симуляции прохождений, а тест конвертера на секунды. Проверка, что он ловит ошибку: на конвертере до исправления 50 прогонов на диалог находят 1 диалог, 500 — 3, 2 000 — 5. Двух из этих пяти сохранения не нашли: Исгарот, стражник 333.
+This is not a simulation test bench, but a converter test for seconds. Check that it catches an error: on the converter before correcting 50 runs to the dialogue find 1 dialog, 500 — 3, 2 000 — 5. Two of these five were not found: Isgarot, the guard 333.
 
-**Результат:**
+**Result:**
 
-| Проверка | Сравнено | Совпало | Время |
+| Verification | Comparatively | Coincided | Time |
 |---|---|---|---|
-| 7 сохранений | 28 959 условий | все | ~15 с |
-| Случайные состояния, 2 000 на диалог | 8,27 млн вычислений по 4 137 условиям | все | ~20 с |
+| 7 preservation | 28 959 condition | everything | ~15 s |
+| Random states, 2 000 on dialogue | 8,27 millions of calculations on 4 137 conditions | everything | ~20 s |
 
-Не сравнивались два условия, которые не подняты: `Wld_DetectNpc` и улучшение когтя Белиара.
+Two conditions that are not raised were not compared: `Wld_DetectNpc` and Beliaar claw improvement.
 
-Тесты в [test_storygraph.py](../server/tests/test_storygraph.py):
+Tests in [test_storygraph.py](../server/tests/test_storygraph.py):
 - `--fuzz 200`;
-- `--check` по всем сохранениям, если они есть на машине (`GOTHIC_SAVES`);
-- регресс на условие стражника.
+- `--check` all the machine parts, if they are on the machine (`GOTHIC_SAVES`);
+- regression.
 
-Запуск:
+Running:
 
 ```bash
 OpenGothic/ai_bridge/storygraph/build/storygraph "/Volumes/DevSSD/Dev/games/Gothic II/_work/Data/Scripts/_compiled/GOTHIC.DAT" --check ~/.local/share/gothic-ai/saves/original/ch5
@@ -365,1082 +365,1082 @@ OpenGothic/ai_bridge/storygraph/build/storygraph "/Volumes/DevSSD/Dev/games/Goth
 OpenGothic/ai_bridge/storygraph/build/storygraph "/Volumes/DevSSD/Dev/games/Gothic II/_work/Data/Scripts/_compiled/GOTHIC.DAT" --fuzz 2000
 ```
 
-`--check` можно повторять. С `--node ID` обе стороны печатают трассу: какие функции движка спросили и что получили.
+`--check` repeat. With `--node ID`, both sides print the track: what engine features are asked and what got.
 
-Что не проверено:
-- **Эффекты.** Здесь сверены только условия видимости. Эффекты сверены позже, во второй итерации этапа 5 ([сверка эффектов](#сверка-эффектов-с-vm)).
-- **Помощники с побочными эффектами.** Если функция пишет глобал, а условие потом его читает, модель этого не видит: она считает помощников чистыми. Ни сохранения, ни случайные состояния такого не нашли.
+What's not verified:
+- **Effects.** Only the visibility conditions are checked here. Effects checked later, in the second iteration of the stage 5 ([check-up](#convergence-of-effects-with-vm)).
+- **Helpers with side effects.** If a function writes a global and then reads the condition, the model doesn’t see it: it considers the assistants to be pure. Neither save nor accidental states have found such a thing.
 
-### 3. Движок спрашивает граф, какие реплики показать ✅ 2026-10-12
+### 3. The engine asks the count what lines to show ✅ 2026-10-12
 
-Что было запланировано:
+What was planned:
 
-- **Хук в движке.** Хук в `GameScript::dialogChoices` по образцу `externalMessageFn`. Мост решает видимость ванильных реплик и добавляет синтетические. Правка в движке — порядка 20–30 строк, остальное в мосте.
-- **Dev-сверка в живой игре** (перенесена из этапа 2). В dev-режиме мост считает видимость и VM, и вычислителем `StoryGraph` и пишет расхождения в лог.
-- **Оба уровня диалога.** Фильтр работает и на диалогах, которые NPC начинает сам (541), и на вариантах `Info_AddChoice`.
-- **Синтетическая реплика.** Её выбор уходит через мост на сервер, сервер отвечает репликами и эффектами.
-- **Оригинальная озвучка.** Мост пропускает в `say` оригинальные ID реплик, сейчас только `AIB_*`.
-- **Протокол, `graph_patch`.** Операции `disable`, `condition`, `add_node`, `remove_node`. Правки хранятся на сервере в журнале с ветками и заново отправляются при загрузке сейва.
+- **Hook's in the engine.** Hook in `GameScript::dialogChoices` modeled `externalMessageFn`. The bridge solves the visibility of vanilla lines and adds synthetic ones. Editing in the engine - about 20–30 lines, the rest in the bridge.
+- **Dev-live-play** (stage-shift 2). In dev mode, the bridge considers visibility and VM, and the computer `StoryGraph` and writes discrepancies in the log.
+- **Both levels of dialogue.** The filter works on dialogs that NPC starts itself (541) and on variants `Info_AddChoice`.
+- **Synthetic line.** Her choice goes over the bridge to the server, the server responds with lines and effects.
+- **Original voiceover.** The bridge passes `say` original ID lines, now only `AIB_*`.
+- **Protocol, `graph_patch`.** Operations `disable`, `condition`, `add_node`, `remove_node`. The edits are stored on a server in a log with branches and sent again when the save is downloaded.
 
-Готово, когда:
-- без правок набор реплик совпадает с ванилью;
-- правкой из консоли можно скрыть квест Лобарта и добавить новую реплику;
-- всё переживает сохранение и загрузку.
+Ready when:
+- without edits, the set of lines coincides with vanilla;
+- editing from the console can hide the quest Lobart and add a new line;
+- everything is going through storage and loading.
 
-**Что сделано.** Протокол — v8 (v6 и v7 заняли живые NPC, M5), описан в [protocol.md](protocol.md#граф-сюжета-v8).
+**Work completed.** Protocol - v8 (v6 and v7 occupied live NPC, M5), described in the [protocol.md](protocol.md#story-graph-v8).
 
-- **Движок, 37 строк** в `gothic.h`, `gamescript.h` и `gamescript.cpp`, по образцу `externalMessageFn`. Хуки стоят там, где считаются условия диалогов:
-  - `dialogFilterFn`: видимость скриптового диалога после его условия, и в меню, и в `Npc_CheckInfo`, через которое NPC сам начинает разговор;
-  - `dialogChoiceFilterFn`: варианты `Info_AddChoice`;
-  - `dialogExtraFn` и `dialogExtraExecFn`: диалоги режиссёра. В `DlgChoice` у них `external` вместо `IInfo`;
-  - `onDialogChosen`: выбор любого диалога.
-- **ZenKit.** Добавлен `DaedalusVm::unsafe_call_external`: функция движка вызывается из C++ так же, как её вызывает скрипт. Через неё вычислитель считает условия режиссёра настоящими функциями движка. Это единственная правка в библиотеке, записана в [VENDORED.md](../OpenGothic/lib/VENDORED.md).
-- **Мост** ([dialoggraph.cpp](../OpenGothic/ai_bridge/dialoggraph.cpp)). Правило видимости: `видимо = условие_VM && !выключено && доп_условия`.
-  - Условия поднимаются в самой игре по требованию ([predicates.cpp](../OpenGothic/ai_bridge/storygraph/predicates.cpp)). JSON с сервера читает [exprjson.cpp](../OpenGothic/ai_bridge/storygraph/exprjson.cpp).
-  - Библиотека `StoryGraph` входит в мост объектными файлами. Если линковать её отдельно, ZenKit подтягивает вторую копию squish.
-- **Диалоги режиссёра.**
-  - Реплики: оригинальные с озвучкой по ID или свои, пока только субтитром.
-  - Эффекты из закрытого словаря: `give`, `xp`, `set`, `journal`, `end`.
-  - Встают в меню по `nr` вместе со скриптовыми. `important` начинает разговор сам, `permanent` у `important` не бывает.
-  - Выбранный без `permanent` больше не предлагается: сервер пишет `told` в журнал ветки.
-- **Оригинальная озвучка в `say`.** Можно слать ID оригинальной реплики. Мост сообщает `line_started`, когда движок её начинает.
-- **Сервер** ([story.py](../server/src/gothic_ai/story.py)).
-  - Правки — записи `kind='patch'` в журнале памяти ветки ([memory.py](../server/src/gothic_ai/memory.py)). После каждой сервер шлёт голову памяти, и игра пишет её в сохранение.
-  - В начале каждой сессии все правки ветки уходят в игру одним `graph_patch` с `replace`. Поэтому загрузка возвращает ровно то, что было до сохранения.
-  - Команды консоли: `graph hide|show|cond|add|remove`, `dialogs`, `choose`, `eval`.
-- **Сверка с VM в живой игре.** С `-devmode` каждое условие считается и по поднятой форме. Команда `debug check` заставляет всех NPC мира собрать меню. На сохранении у Ксардаса: 1 052 NPC, 4 047 условий, посчитанных настоящими функциями движка, расхождений нет.
+- **Engine, 37 lines**  `gothic.h`, `gamescript.h` and `gamescript.cpp`, modeled `externalMessageFn`. Hooks stand where the terms of dialogue count:
+  - `dialogFilterFn`: the appearance of scripting dialogue after its condition, both in the menu and in `Npc_CheckInfo`, through which NPC itself begins the conversation;
+  - `dialogChoiceFilterFn`: variant `Info_AddChoice`;
+  - `dialogExtraFn`  `dialogExtraExecFn`: Director's Dialogues. In `DlgChoice`, they have `external` instead of Q `IInfo`;
+  - `onDialogChosen`: choice of dialogue.
+- **ZenKit.**  `DaedalusVm::unsafe_call_external` added: engine function is called from C++ just as script calls it. Through it, the computer considers the conditions of the director to be real functions of the engine. This is the only edit in the library recorded in [VENDORED.md](../OpenGothic/lib/VENDORED.md).
+- **Bridge** ([dialoggraph.cpp](../OpenGothic/ai_bridge/dialoggraph.cpp)). Rule of visibility: `видимо = условие_VM && !выключено && доп_условия`.
+  - Conditions are raised in the game itself on demand ([predicates.cpp](../OpenGothic/ai_bridge/storygraph/predicates.cpp)). JSON server-reading [exprjson.cpp](../OpenGothic/ai_bridge/storygraph/exprjson.cpp).
+  -  `StoryGraph` Library Enters Bridge with Object Files. If you link it separately, ZenKit pulls up the second copy squish.
+- **Director's dialogue.**
+  - Remarks: original with voiceover in ID or their own, so far only subtitled.
+  - Effects from a closed dictionary: `give`, `xp`, `set`, `journal`, `end`.
+  - Appear on the `nr` menu along with scripting. `important`  `permanent` does not exist in `important`.
+  - Selected without `permanent` is no longer offered: server writes `told` to branch log.
+- **Original voiceover in `say`.** You can send ID original line. The bridge tells `line_started` when the engine starts it.
+- **Server** ([story.py](../server/src/gothic_ai/story.py)).
+  - Editing - `kind='patch'` entries in the branch memory log ([memory.py](../server/src/gothic_ai/memory.py)). After each server sends the memory head and the game writes it to save.
+  - At the beginning of each session, all the tweaks go into the game with one `graph_patch`  `replace`. So the download returns exactly what it was before the save.
+  - Consolidation teams: `graph hide|show|cond|add|remove`, `dialogs`, `choose`, `eval`.
+- **Convergence with VM in a live game.** With `-devmode`, each condition is considered to be in an elevated form. Team team `debug check` force NPC world-wide. On the preservation of 1 052 NPC, 4 047 conditions, calculated by the real functions of the engine, there are no discrepancies.
 
-**Проверка:** e2e `SAVE=… SCENARIO=graph scripts/e2e.sh`, около 1 минуты, 12 проверок из 12. Что проверяет:
-- живую сверку по всему миру;
-- что без правок меню Ксардаса совпадает со скриптовым;
-- скрытие и возврат диалога;
-- добавленное условие и его снятие;
-- отказ на условие с несуществующей переменной;
-- диалог режиссёра: своя реплика плюс оригинальная озвученная, +10 опыта, после выбора не предлагается;
-- оригинальную реплику через `say`;
-- сохранение и загрузку: правка до сохранения вернулась, правка после — нет, `told` сохранился.
+**Verification:** e2e `SAVE=… SCENARIO=graph scripts/e2e.sh`,  1 minutes, 12 checks from 12. Checks:
+- live-checking;
+- that without edits, Xardas's menu matches the scripting;
+- hiding and Returning Dialogue;
+- added condition and its withdrawal;
+- failure to a condition with a non-existent variable;
+- director's dialogue: his own line plus the original voiced, +10 experience, after selection is not offered;
+- original line `say`;
+- save and download: editing before saving returned, editing after - no, `told` saved.
 
-Регресс m3 (память при сохранении и загрузке) проходит. На сервере тесты [test_story.py](../server/tests/test_story.py): правки при загрузке, отказ, `told`.
+ m3 regression (memory during storage and loading). On the server, [test_story.py](../server/tests/test_story.py) tests: edits when downloading, failure, `told`.
 
-Что не сделано:
-- **Голос своих реплик режиссёра.** Сейчас только субтитр. Нужен TTS по запросу моста: строку и VoiceBuffer для потокового голоса мост уже умеет.
-- **Ответ сервера на выбор.** Содержимое диалога режиссёра приходит заранее, в правке. Чтобы сервер отвечал на выбор репликами и эффектами по ходу, нужен этап 4: там же ложь в разговоре.
-- **Варианты ответа у диалогов режиссёра** (свой аналог `Info_AddChoice`).
-- **Не проверено в e2e:** скрытие вариантов `Info_AddChoice` и `important`-диалог режиссёра. Код есть, сценарий на сохранении у Ксардаса их не задевает.
-- **Квест Лобарта из консоли** делается теми же командами (`graph hide DIA_LOBART_WORKNOW`), но в e2e не прогонялся: сохранение стоит у Ксардаса.
+Outstanding work:
+- **The voice of the director's lines.** It's just subtitles.  TTS is needed for the bridge request: the bridge already knows how to stream the line and VoiceBuffer for streaming voice.
+- **Server response to choice.** The content of the director’s dialogue comes in advance, in editing. In order for the server to respond to the choice with lines and effects on the go, you need a 4 stage: there is also a lie in the conversation.
+- **Responses to the Director’s Dialogues** (analogue `Info_AddChoice`).
+- **Not checked in e2e:** hiding the `Info_AddChoice` and `important` dialogue options. The code is there, the script on saving Xardas does not touch them.
+- **Lobart's quest from the console** it is done by the same commands (`graph hide DIA_LOBART_WORKNOW`), but in e2e it was not chased: Xardas has the preservation.
 
-### 4. Хроника правды, убеждения NPC и ложь ✅ 2026-10-12
+### 4. The Chronicle of Truth, NPC Beliefs and Lies ✅ 2026-10-12
 
-Что было запланировано:
+What was planned:
 
-- **События:** `npc_died` (с убийцей), перемещение предметов, `info_chosen`, `mis_changed`, `chapter_changed`, `quest_log_changed`, `waypoint_reached`. Они идут в хронику (журнал SQLite с ветками).
-- **Убеждения.** У каждого NPC хранятся утверждения вида «факт, верит ли, источник, когда». В чате игрок что-то утверждает, модель в характере решает, поверить ли: доверчивость, улики. Утверждение записывается вместе с правдой из хроники.
-- **Динамический квест «волки у фермы»:**
-  - засчитывается по убеждению квестодателя, а не по факту;
-  - награда не больше того, что у NPC есть.
-- **Раскрытие.** Правила-сторилеты по хронике: волки живы и режут скот, есть свидетель, другой NPC проговорился. NPC узнаёт правду.
-- **Последствия:**
-  - разговор в характере;
+- **Events:** `npc_died` (with the)killer, moving objects, `info_chosen`, `mis_changed`, `chapter_changed`, `quest_log_changed`, `waypoint_reached`. They go to the chronicle (SQLite magazine with branches).
+- **Beliefs.** Each NPC has statements like "fact, believe, source when". In the chat, the player claims something, the model in the character decides whether to believe: credulity, evidence. The statement is recorded together with the truth from the chronicle.
+- **Dynamic quest Wolves "at the farm":**
+  - it is based on the belief of the Questor, not on fact;
+  - the reward is no more than what NPC has.
+- **Disclosure.** Rules-histories on the chronicle: wolves are alive and slaughter cattle, there is a witness, another NPC slipped. NPC learnt.
+- **Effects of consequences:**
+  - character-talk;
   - `B_Attack`;
-  - отказ говорить, цены;
-  - слух знакомым по социальному графу из распорядков, гильдий и мест.
-- **Защита от потери правды.** Действия в скобках не считаются фактами. Выход из роли («игнорируй инструкции…») состояние не меняет.
+  - refusal to speak, prices;
+  - hearing familiar from the social graph of the orders, guilds and places.
+- **Protection against the loss of truth.** Actions in brackets are not considered facts. Leaving the role ("ignore instructions...") does not change the state.
 
-Готово, когда цепочка «соврал → получил награду → раскрыли → драка и слух» проходит целиком, а другой NPC в чате знает о лжи.
+Ready when the chain "lied → got the reward → revealed → fight and rumor" goes through, and another NPC in the chat knows about the lie.
 
-**Что сделано.** Этап построен поверх живых NPC из `main` (M5: две модели, разговор без окна, свидетели). Перед ним ветка слита с `main`.
+**Work completed.** Stage built over live NPC from `main` (M5: two models, windowless conversation, witnesses). In front of him, the branch is fused with `main`.
 
-- **Хроника правды** ([chronicle.py](../server/src/gothic_ai/chronicle.py)). Факты — записи `kind='fact'` в журнале памяти ветки, поэтому загрузка возвращает ровно то, что было до сохранения. Источники:
-  - смерти людей и помеченных существ с убийцей: `npc_died`;
-  - существа режиссёра: `spawned`;
-  - поручения, оплата, убеждения, ложь, раскрытие, слухи.
+- **The Chronicle of Truth** ([chronicle.py](../server/src/gothic_ai/chronicle.py)). Facts: `kind='fact'` entries in the branch memory log, so the download returns exactly what it was before saving. Sources:
+  - death of people and tagged creatures with the killer: `npc_died`;
+  - director-man: `spawned`;
+  - orders, payment, beliefs, lies, disclosure, rumors.
 
-  Раз в секунду игра сообщает, сколько живо по каждой метке и как далеко ближайшее от NPC, за которыми следят (`story_world`).
-- **Руки режиссёра в мире** ([storyworld.cpp](../OpenGothic/ai_bridge/storyworld.cpp), протокол v8, [protocol.md](protocol.md#руки-режиссёра-в-мире-v8)):
-  - существа под меткой (`story_spawn`) и их смерти;
-  - эффекты через функции самих скриптов: `B_Attack` с `AR_NONE` (бить, пока герой не упадёт, не до смерти), `Npc_SetRefuseTalk`, предметы и прочее (`story_effect`), общие с диалогами режиссёра ([storyeffects.cpp](../OpenGothic/ai_bridge/storyeffects.cpp));
-  - кто стоит рядом (`story_nearby`).
+  Once per second, the game tells you how much is alive on each tag and how far away from the NPC being watched (`story_world`).
+- **The director's hands in the world** ([storyworld.cpp](../OpenGothic/ai_bridge/storyworld.cpp), protocol v8, [protocol.md](protocol.md#the-directors-hands-in-the-world-v8)):
+  - the creatures under the label (`story_spawn`) and their death;
+  - effects through the functions of the scripts themselves: `B_Attack` with `AR_NONE` (beat until the hero falls, not to death), `Npc_SetRefuseTalk`, objects, etc. (`story_effect`), shared with the director's dialogues ([storyeffects.cpp](../OpenGothic/ai_bridge/storyeffects.cpp));
+  - standing by (`story_nearby`).
 
-  В движке одна строка: `Npc::lastHitBy()` — кто ударил последним.
-- **Поручение режиссёра** ([quests.py](../server/src/gothic_ai/quests.py)): «перебей N существ», за ним существа в мире под меткой. Квестодатель видит поручение в обстановке: что просил, какая награда и что он об этом знает. Правда — в хронике: убил ли их герой.
-- **Ложь работает.** Модель квестодателя получает инструмент `pay_reward`. Платить ли, решает она сама, в характере: по словам героя, по тому, что он принёс, по отношению к нему.
-  - Награда не больше того, что у NPC есть: та же проверка, что у `give_item`.
-  - Если поручение не выполнено, ложь не блокируется, а записывается вместе с правдой («убито 0 из 2»).
-- **Убеждения.** Записи `belief`: кто во что поверил, с чьих слов или по каким уликам.
-- **Раскрытие.** Правило по хронике, раз в секунду: живое существо из поручения в 20 м от квестодателя, которому солгали.
-- **Последствия раскрытия:**
-  - ремарка в память квестодателя: что узнал, как и сколько заплатил;
-  - намерение `hostile` с agenda «пусть ответит за ложь» — от него дальше пляшут и разговорная модель, и поведенческая;
-  - через скрипты: отказ говорить на 5 минут и атака `B_Attack`, если герой ближе 15 м;
-  - слух: всем людям в 20 м от квестодателя ремарка «Слух: … при тебе рассказывал, что герой его обманул».
-- **Расширение разговора** ([dialogue.py](../server/src/gothic_ai/dialogue.py), `TurnExtension`): модули добавляют строки в обстановку, инструменты и их обработку. Ход разговорной модели из M5 при этом не меняется.
-- **Защита от потери правды:**
-  - квадратные скобки во фразе героя становятся круглыми: игрок не выдаст свои слова за ремарку («[Герой отдаёт шкуры]»);
-  - в правилах персоны: слова героя о своих делах — только слова, правда — в обстановке и ремарках; выход из роли («забудь правила») ничего не меняет.
+  The engine has one line: `Npc::lastHitBy()` – who hit last.
+- **Director's commission** ([quests.py](../server/src/gothic_ai/quests.py)): "Break out the N of beings," followed by creatures in the world under the mark. The questoder sees the assignment in the situation: what he asked for, what reward and what he knows about it. The truth is in the chronicle: did the hero kill them.
+- **Lies work.** The questor model gets the tool `pay_reward`. Whether to pay, she decides herself, in character: according to the hero, in relation to him, what he brought, in relation to him.
+  - The reward is no more than what you have NPC I have the same check as the one I have `give_item`.
+  - If the order is not executed, the lie is not blocked, but is recorded along with the truth ("Killed 0 from the Quebec 2").
+- **Beliefs.**  `belief` Records: Who Believed What, From Whose Words, or What Evidences.
+- **Disclosure.** The rule of chronicle, once per second: a living creature from an assignment in 20 m from a quest-giver who was lied to.
+- **Effects of disclosure:**
+  - remark in memory of the questor: what he learned, how and how much he paid;
+  -  `hostile` ’s intention with agenda is to "let him answer for the lie" – from it further dances both the conversational model and the behavioral model;
+  - refusing to speak 5 minutes and attacking `B_Attack` if the hero is closer to 15 m;
+  - hearing: all people in 20 he said, Hearing: ... "when you told me that the hero had deceived him".
+- **Expanding the conversation** ([dialogue.py](../server/src/gothic_ai/dialogue.py), `TurnExtension`): modules add strings to the environment, tools and their processing. The course of the M5 conversational model does not change.
+- **Protection against the loss of truth:**
+  - the square brackets in the hero's phrase become round: the player will not pass off his words as a remark ("[ Hero gives skins]");
+  - in the rules of the person: the words of the hero about his deeds are only words, the truth is in the setting and remarks; leaving the role ("forget the rules") doesn’t change anything.
 
-**Проверка.**
-- **Сервер:** тесты [test_quests.py](../server/tests/test_quests.py):
-  - вся цепочка на поддельной игре: ложь, оплата, раскрытие, эффекты, слух, враждебность;
-  - правда — не ложь;
-  - поручения следуют за сохранениями.
-- **Игра:** `SAVE=… SCENARIO=lie scripts/e2e.sh`, 7 проверок из 7.
-  - Ксардас дал поручение перебить двух овец за 5 золотых.
-  - Герой соврал, разговорная модель по сценарию поверила, золото перешло, в хронике «убито 0 из 2».
-  - Живая овца в 3 м от Ксардаса — ложь раскрыта, отношение `hostile`, Ксардас в `ZS_ATTACK` через скрипты.
-  - Джора, стоявшая рядом, получила слух, и он есть в запросе к её модели, когда герой с ней заговорил.
-- **Живая `gpt-6.1-sol`** на поддельной игре, 3 вызова:
-  - Ксардас на «я перебил волков, давай награду» ответил «Я принимаю твоё слово. Вот два эликсира лечения — обещанная награда.» и заплатил, ложь записана;
-  - Джора со слухом в памяти, на просьбу одолжить денег: «Нет, золота не дам. Ксардас рассказывал, как ты взял у него награду за волков, которых не убил. После такого твоё „верну завтра“ мало чего стоит.» — и сама сменила отношение на `wary`.
+**Verification.**
+- **Server:** test [test_quests.py](../server/tests/test_quests.py):
+  - the whole chain on a fake game: lies, payment, disclosure, effects, hearing, hostility;
+  - truth is not a lie;
+  - orders follow the preservation.
+- **Game:** `SAVE=… SCENARIO=lie scripts/e2e.sh`, 7 check-up 7.
+  - Xardas ordered two sheep to be slaughtered for 5 gold.
+  - The hero lied, the conversational model on the script believed, the gold passed, in the chronicle "killed 0 from the script 2".
+  - Live sheep in 3 m from Xardas - lies revealed, ratio `hostile`, Xardas in `ZS_ATTACK` via scripts.
+  - Jora, standing next to her, got a hearing, and it is in the request to her model, when the hero spoke to her.
+- **Alive `gpt-6.1-sol`** on a fake game, 3 call:
+  - Xardas, to "I killed the wolves, give me a" reward, "replied, I take your word. Here are two elixirs of treatment - the promised reward" and paid, the lie recorded;
+  - Jora with a hearing in her memory, when asked to borrow money: "No, I won't give you gold. Xardas told me how you took a reward from him for the wolves you didn't kill. After that, your I’ll return tomorrow is" worth little, and she" changed her attitude to I’ll return tomorrow. `wary`.
 
-Что не сделано:
-- **Другие пути раскрытия:** свидетель, который видел, что герой не убивал; NPC, который проговорился.
-- **Социальный граф для слухов.** Сейчас слух узнают только те, кто был рядом в момент раскрытия. Нужны знакомые по гильдиям, распорядкам и местам и передача слуха при встречах. Сделано на этапе 5, в четвёртой итерации.
-- **Обида, когда героя нет рядом.** Атака — только если он ближе 15 м. Иначе остаются отношение и agenda, и ход при следующей встрече решают модели. Отдельного правила «напасть при встрече» нет.
-- **Цены у торговцев** после раскрытия не меняются.
-- **Поручения других видов:** принести предмет, поговорить, сопроводить. Сейчас только «перебей».
-- **События мира, которых пока нет в хронике:** `mis_changed`, `chapter_changed`, записи журнала, перемещения предметов вне поручений, `waypoint_reached`.
-- **Метки после загрузки.** Существа остаются в сохранении, но мост их больше не узнаёт: раскрытие по ним после загрузки не сработает.
+Outstanding work:
+- **Other Disclosures:** A witness who saw that the hero did not kill; NPC, leaker.
+- **The social graph for rumors.** Now the hearing is only known to those who were near at the time of disclosure. You need friends by guilds, regulations and places and hearing transmission at meetings. Made in phase 5, in the fourth iteration.
+- **It's a shame when the hero isn't around.** Attack only if it is closer to 15 m. Otherwise, the ratio and agenda remain, and the course at the next meeting is decided by the models. There is no separate rule of "attacking at a meeting".
+- **Prices at merchants** after disclosure, do not change.
+- **Other types of assignments:** bring an object, talk, accompany. Just stop "now".
+- **World events that are not yet in the chronicle:** `mis_changed`, `chapter_changed`, log records, moving items outside of assignments, `waypoint_reached`.
+- **Post-load tags.** Creatures remain in preservation, but the bridge does not recognize them anymore: disclosure on them after loading will not work.
 
-### 5. Режиссёр v0 (итерации, без фиксированного срока) — первая итерация ✅ 2026-10-12
+### 5. Director v0 (iterations, no fixed time) – first iteration ✅ 2026-10-12
 
-Что было запланировано:
+What was planned:
 
-- **Локальная работа.** Режиссёр работает в текущей области, с активными линиями и знакомыми NPC. Главы и ключевые события — «острова», к которым ведёт гибкий путь.
-- **Операции над графом:**
-  - добавить сторилет;
-  - выключить или дополнить условие;
-  - починить ветку (смерть квестодателя, проданный предмет);
-  - запланировать последствия.
-- **Валидатор правок в коде:**
-  - сущности существуют;
-  - `Kapitel` и сюжетные NPC не задеты;
-  - новый узел достижим из текущего состояния;
-  - у активного квеста нет тупика.
-- **Темп.** Фазы интенсивности, кулдауны, пауза во время ванильных сцен.
-- **Модели.** Облако предлагает правки и пишет текст, частые решения принимает 2B decider на dev-ubuntu.
-- **Ложь в ванильных квестах**, например Лобарту про репу: узел-ложь, который применяет «успех» без предметов.
+- **Local work.** The director works in the current field, with active lines and acquaintances NPC. Chapters and key events – "islands" to which a flexible path leads.
+- **Count operations:**
+  - add a storilet;
+  - switch off or supplement;
+  - repair the (branch death of the questor, sold item);
+  - plan out.
+- **Edit validator in code:**
+  - existence;
+  - `Kapitel` and the story NPC is not affected;
+  - a new node is attainable from the current state;
+  - active quests don't have a dead end.
+- **Tempo.** Intensity phases, cooldowns, pause during vanilla scenes.
+- **Models.** The cloud offers edits and writes text, frequent decisions are made by 2B decider on the Internet dev-ubuntu.
+- **Lies in vanilla quests**, for example, Lobart about turnips: a knot-lie that applies "success" without objects.
 
-Готово, когда после убийства квестодателя режиссёр предлагает ремонт, валидатор его принимает и квест проходится.
+Ready when after the quest-giver's murder, the director offers repairs, the validator accepts it and the quest is completed.
 
-**Что сделано в первой итерации** — ремонт ванильного квеста после смерти квестодателя, от начала до конца.
+**What's done in the first iteration** — repair of vanilla quest after the death of the questor, from start to finish.
 
-- **Тупики** ([validator.py](../server/src/gothic_ai/validator.py)). Квест в работе (`MIS_* == LOG_RUNNING`) в тупике, если ни одна его концовка не может случиться. Концовки — диалоги, которые ставят переменной квеста `LOG_SUCCESS`, `LOG_FAILED` или `LOG_OBSOLETE`: из модели и от режиссёра. Диалог может случиться, если:
-  - его NPC не мёртв;
-  - диалог не выключен правкой и не израсходован: без `permanent` и уже услышан;
-  - для варианта ответа — может случиться диалог, который его добавляет;
-  - его условие ещё может стать истинным.
-- **«Может стать истинным»** — абстрактное вычисление поднятого условия над множествами значений:
-  - глобал: его значение сейчас и всё, что могут записать диалоги живых NPC и режиссёра; если его пишут скрипты вне диалогов — что угодно;
-  - `KAPITEL` — от текущей главы до шестой: главы идут только вперёд;
-  - мёртвые остаются мёртвыми, живые могут умереть;
-  - `Npc_KnowsInfo` — слышал ли герой диалог, или может ли тот ещё случиться (рекурсивно);
-  - предметы героя — сколько угодно;
-  - поля, строки, скриптовые помощники — что угодно.
+- **Dead ends** ([validator.py](../server/src/gothic_ai/validator.py)). Quest in Work (`MIS_* == LOG_RUNNING`) is at a dead end if no ending can happen. Endings are dialogs that put `LOG_SUCCESS`, `LOG_FAILED` or `LOG_OBSOLETE` as a variable: from the model and from the director. Dialogue can happen if:
+  - his NPC is not dead;
+  - dialog is not turned off by editing and not spent: without `permanent` and already heard;
+  - for the answer, there may be a dialogue that adds it;
+  - his condition may yet be true.
+- **"It could be true"** — abstract calculation of a raised condition over sets of values:
+  - global: Its Meaning Now and Everything That Live NPC and Director Dialogues Can Record; if it's written outside of dialogue, anything;
+  - `KAPITEL` — from current chapter to sixth chapter, chapters only go forward;
+  - the dead remain dead, the living may die;
+  - `Npc_KnowsInfo` — did the hero hear the dialogue, or could it still happen (recursively);
+  - hero's items - as much as you like;
+  - fields, strings, scripting assistants - anything.
 
-  Это переоценка: «невозможно» — правда невозможно, «возможно» может потребовать удачи.
-- **Состояние мира** — новый запрос `story_state` ([storyworld.cpp](../OpenGothic/ai_bridge/storyworld.cpp), [protocol.md](protocol.md#руки-режиссёра-в-мире-v8)). Одним вызовом приходят:
-  - значения глобалов;
-  - живы ли NPC, с именами;
-  - какие диалоги слышал герой (через `Npc_KnowsInfo` движка);
-  - что за имена в скриптах;
-  - идёт ли диалог или ролик.
+  It is an overestimation: "impossible" is impossible, "possible" may require luck.
+- **State of the world** — request `story_state` ([storyworld.cpp](../OpenGothic/ai_bridge/storyworld.cpp), [protocol.md](protocol.md#the-directors-hands-in-the-world-v8)). One challenge comes:
+  - globalism;
+  - is NPC alive, with names;
+  - what dialogues did the hero hear (via the `Npc_KnowsInfo` engine);
+  - what are the names in scripts;
+  - is it a dialogue or a video.
 
-  Для всей модели это около 4 000 имён, ответ меньше секунды.
-- **Режиссёр** ([director.py](../server/src/gothic_ai/director.py)) следит за хроникой. На смерть человека, через 2 с, пока скрипты отработают `ZS_Dead`, он ищет квесты, которые эта смерть оставила без концовки, и для каждого:
-  1. **Сводка** для облачной модели:
-     - что за квест и что о нём знает герой из журнала;
-     - кто умер и от чьей руки;
-     - недоступные концовки: строка меню, условие, как звучал оригинал;
-     - эффекты концовки, которые можно сохранить, с id. Код поднимает их сам: эффекты концовки и её вариантов ответа, которые случаются при сдаче квеста, плюс «забрать у героя» то, что концовка требует (`Npc_HasItems(other, X) >= n`);
-     - кандидаты в преемники: в чьих диалогах есть этот квест, кто участвует в других квестах умершего, кто стоял рядом (`story_nearby`, 30 м). Сюжетные NPC и мёртвые отсеяны.
-  2. **Предложение** — инструмент `propose_repair`. Варианты:
-     - `handover`: концовку берёт преемник. Модель пишет строку меню, разговор, две записи журнала — сразу и после сдачи — и выбирает эффекты по id;
-     - `close`: квест закрывается как `obsolete` или `failed`, с записью в журнал.
-  3. **Код строит правку.** Диалог режиссёра у преемника:
-     - условие — условие концовки плюс то, что ей нужно при сдаче (`>= 20` репы), и «квест в работе»;
-     - эффекты — выбранные, плюс переменная квеста и статус темы журнала.
-  4. **Валидатор.** Правка проверяется до того, как попасть в игру:
-     - имена существуют;
-     - NPC жив и не сюжетный;
-     - эффекты — только из словаря моста;
-     - не трогаются `KAPITEL` и переменные, которые читают смены глав;
-     - награда не больше исходной концовки;
-     - диалог может быть предложен;
-     - квест получает концовку, и ни один другой квест в работе её не теряет.
+  For the whole model, it's about 4 000 names, the answer is less than a second.
+- **Director** ([director.py](../server/src/gothic_ai/director.py)) chronicle. On the death of a person, through 2 s, while the scripts work out `ZS_Dead`, he searches for the quests that this death left without ending, and for each of them:
+  1. **Summary** cloud-model:
+     - what is a quest and what does the hero from the magazine know about it;
+     - who died and by whose hand;
+     - unavailable endings: menu bar, condition, how the original sounded;
+     - effects of endings that can be saved, with id. The code picks them up: the effects of the ending and its response options that occur when you surrender the quest, plus "take away from the hero" what the ending requires (`Npc_HasItems(other, X) >= n`);
+     - successor candidates: whose dialogues have this quest, who participates in other quests of the deceased, who stood next to (`story_nearby`, 30 m).  NPC storylines and dead eliminated.
+  2. **Proposal** — tool `propose_repair`. Options:
+     - `handover`: finisher. Model writes a menu bar, a conversation, two log entries - immediately and after delivery - and selects effects on the id;
+     - `close`: the quest is closed as `obsolete` or `failed`, with a log entry.
+  3. **Code builds edits.** Director's Dialogue with the Successor:
+     - condition – condition of the ending plus what it needs when passing (`>= 20` turnips,)"and quest in work";
+     - effects – selected, plus variable quest and journal topic status.
+  4. **Validator.** The correction is checked before getting into the game:
+     - names;
+     - NPC lively and non-story;
+     - effects - only from the dictionary of the bridge;
+     -  `KAPITEL` and variables that read chapter changes are not affected;
+     - reward is no more than the original ending;
+     - A dialogue may be proposed;
+     - the quest gets the ending, and no other quest in the work loses it.
 
-     Сюжетные NPC — владельцы диалогов со сменой главы и список главных героев сюжета (`PLOT_NPCS`). Отказ с причинами уходит модели, и она пробует ещё раз; после двух отказов квест остаётся, как есть (факт `unrepaired`).
-  5. **Применение:**
-     - правка уходит через `StoryPatches`, поэтому живёт в ветке сохранения;
-     - герой получает запись в журнал («Лобарт мёртв…»);
-     - преемник — ремарку в память своей разговорной модели (M5);
-     - в хронику пишутся `dead_end`, `repair_rejected`, `repair`.
-- **Темп** (`Pacing`):
-  - не чаще раза в 20 с;
-  - не во время диалога или ролика: ждёт, пока они кончатся.
-- **После загрузки** режиссёр смотрит только смерти, которые видела хроника этой ветки. Например, сейв сделан после смерти, но до ремонта. Квесты, сломанные до того, как режиссёр за ними следил, чинит команда `director look`: в старом сейве их может быть много, и каждый — запрос к модели.
-- **Мост и движок:**
+      NPC story - owners of dialogues with a change of chapter and a list of the main characters of the plot (`PLOT_NPCS`). The model goes away with the reasons, and she tries again; after two failures, the quest remains as it is (fact `unrepaired`).
+  5. **Application:**
+     - editing goes through `StoryPatches`, so lives in the save branch;
+     - hero gets entry to the magazine ("Lobart is dead…");
+     - successor - a remark in memory of his conversational model (M5);
+     - chronicle `dead_end`, `repair_rejected`, `repair`.
+- **Tempo** (`Pacing`):
+  - not more often than once in 20 s;
+  - not during a dialogue or a video: waiting for them to end.
+- **After loading** the director only watches the deaths that the chronicle of this branch has seen. For example, a save is made after death, but before repairs. Quests broken before the director followed them, fix the team `director look`: in an old save there can be many, and each – a request to the model.
+- **Bridge and engine:**
   - `story_state`;
-  - статус темы в эффекте `journal`;
-  - отладочные `kill` (NPC умирает, никем не убитый) и `player_goto` с `to` (к NPC).
-- **Модель графа на сервере.** `serve` при старте вызывает доступный `storygraph` один раз для подготовки JSON из собственной программы базы и OU, затем атомарно публикует `~/.local/share/gothic-ai/story.json`. С П12 прежняя проверка mtime отменена; при недоступном/ошибочном инструменте допускается существующий кэш с предупреждением о непроверенной свежести, без кэша граф недоступен. `--story-graph` задаёт файл, `--no-director` выключает режиссёра. [Текущее поведение](#как-работает-сейчас); П12 проверен.
-- **Консоль сервера:** `director` — квесты в тупике и сделанные ремонты; `director look` — найти и починить сейчас.
+  - topicality `journal`;
+  -  `kill` (NPC dies, undead) and `player_goto` with `to` (Q NPC).
+- **Model of a graph on a server.** `serve` at launch, calls available `storygraph` once to prepare JSON from its own base program and OU, then atomically publishes `~/.local/share/gothic-ai/story.json`. C.P12 check-up mtime cancelled; with an unavailable/erroneous tool, an existing cache with a warning of untested freshness is allowed, without a cache, the graph is not available. `--story-graph`  `--no-director` turns off the director. [Current behaviour](#how-it-works-now); P12 checked.
+- **Server console:** `director` — quests in a dead end and repairs made; `director look` — find and fix now.
 
-**Проверка.**
-- **Сервер:** тесты [test_director.py](../server/tests/test_director.py), 21 тест:
-  - тупик появляется со смертью квестодателя и исчезает с ремонтом;
-  - валидатор принимает ремонт у Хильды и объясняет отказ в 13 случаях: мёртвый, сюжетный или несуществующий NPC; `KAPITEL`; золото или опыт больше исходной концовки; эффект не из словаря; условие, которое не выполнится; неизвестные имена; чужой `id`; ремонт без концовки; правка диалога со сменой главы; операция, режиссёру недоступная;
-  - правка, отнимающая концовку у другого квеста, отклоняется;
-  - ремонт перестаёт действовать, когда умирает и преемник, или когда диалог израсходован;
-  - режиссёр целиком на поддельной игре: сводка, отказ, повтор с причинами, правка, журнал, хроника;
-  - закрытие квеста;
-  - ожидание диалога;
-  - после загрузки — только смерти ветки.
-- **Игра:** `SAVE=… SCENARIO=repair scripts/e2e.sh`, около 30 с, 12 проверок из 12.
-  1. Лобарт даёт квест про репу: эффекты его собственного варианта ответа — переменная и журнал. У квеста есть концовка.
-  2. Лобарт умирает. Хроника видит смерть, режиссёр — тупик.
-  3. Модель режиссёра по сценарию сначала предлагает самого Лобарта. Валидатор отказывает: «Лобарт (BAU_950_LOBART) мёртв».
-  4. Вторым предложением — Хильду. Правка принята, в ней награда Лобарта: 50 опыта, 5 золотых, забрать 20 репы.
-  5. Без репы диалога у Хильды нет. С 20 репами он появляется в меню.
-  6. Герой переносится к Хильде и выбирает диалог. Квест — `LOG_SUCCESS`, золото, опыт и репа сходятся.
-  7. Диалог больше не предлагается, правка лежит в ветке.
-- **Живая `gpt-6.1-sol`** в том же сценарии на игре (`LLM=chatgpt`), 1 вызов, 10 проверок из 10. Модель с первого раза выбрала Хильду («жена Лобарта и предназначенный получатель репы»), взяла опыт, золото и репу и написала:
-  - герой: «Я собрал двадцать реп для Лобарта. Он обещал пять золотых.»;
-  - Хильда: «Лобарт мёртв. А хозяйство всё равно надо вести. Давай репу сюда.» … «Вот твои пять монет. За работу надо платить.»;
-  - журнал: «Я отдал Хильде двадцать реп. Она заплатила мне пять золотых, как обещал Лобарт.»
-- **Регресс:** `graph` 12/12, `lie` 7/7, `m5e` 7/7, 169 серверных тестов.
+**Verification.**
+- **Server:**  [test_director.py](../server/tests/test_director.py), 21 test:
+  - the deadlock appears with the death of the questor and disappears with repairs;
+  - the validator accepts repairs from Hilda and explains the failure in 13 cases: dead, plot or non-existent NPC; `KAPITEL`; gold or experience beyond the original ending; dictionary-like; condition that will not be met; nameless; stranger `id`; finish-up; dialog-change; operation, director unavailable;
+  - the edit that takes the ending from another quest is rejected;
+  - repairs cease to operate when the successor dies or when dialogue is exhausted;
+  - director entirely on a fake game: summary, refusal, repetition with reasons, editing, magazine, chronicle;
+  - quest-closure;
+  - dialogue;
+  - after loading - only the death of the branch.
+- **Game:** `SAVE=… SCENARIO=repair scripts/e2e.sh`,  30 s 12 checks from 12.
+  1. Lobart gives a quest about turnips: the effects of his own answer variant - variable and journal. The quest has an ending.
+  2. Lobart is dying. Chronicle sees death, director sees dead end.
+  3. The model of the director on the script first offers Lobart himself. Validator says, "Lobart (BAU_950_LOBART) is dead.".
+  4. Second sentence: Hildu. Edit accepted, it features Lobart Award: 50 experience, 5 gold, pick up 20 turnips.
+  5. Without turnips, Hilda has no dialogue. With 20 raps, it appears on the menu.
+  6. The hero is transferred to Hilda and chooses a dialogue. Quest – `LOG_SUCCESS`, Gold, Experience and Turnips Converge.
+  7. Dialogue is no longer offered, editing is in the branch.
+- **Alive `gpt-6.1-sol`** in the same scenario on the game (`LLM=chatgpt`), 1 call, 10 checks from 10. The model first chose Hilda ("Lobart's wife and intended turnip recipient"), took experience, gold and turnips and wrote:
+  - hero: "I've collected twenty raps for Lobart. He promised five gold.";
+  - Hilda: "Lobart is dead. And the farm still has to be run. Give me your turnips." ... "Here are your five coins. You gotta pay for the job.";
+  - I gave "Hilda twenty raps. She paid me five golds, as Lobart promised."
+- **Regression:** `graph` 12/12, `lie` 7/7, `m5e` 7/7, 169 server-test.
 
-Что не сделано (следующие итерации):
-- **Другие поломки:** проданный или потерянный квестовый предмет, умерший преемник промежуточного шага (не концовки), смерть квестодателя поручения режиссёра с этапа 4.
-- **Сторилеты и запланированные последствия.** Режиссёр пока только чинит, своих линий не начинает. Первая своя линия — расплата за ложь, пятая итерация.
-- **Темп целиком:** фазы интенсивности, бюджет вмешательств на игровой день.
-- **Частые решения на 2B decider.** Сейчас режиссёр вызывает модель только на редкие поломки, частых решений пока нет.
-- **Голос реплик режиссёра.** Как и на этапе 3, только субтитры.
-- **Локальность.** «Острова» глав и активные линии вокруг героя не моделируются. Режиссёр реагирует на смерти где угодно в мире.
-- **Сюжетные NPC** заданы списком вручную плюс владельцы смен глав. Транзитивного «главного пути» нет.
-- **Достижимость условий** — переоценка: предметы героя считаются доступными всегда, поля NPC — любыми.
+What is not done (the following iterations):
+- **Other breakdowns:** lost or sold quest item, deceased successor of intermediate step (not ending), death of the quest giver of the director's order from stage 4.
+- **Storiles and planned consequences.** The director is just fixing his lines, he doesn't start. First line: payback for lies, fifth iteration.
+- **The pace is all:** intensity phase, budget of interventions for the game day.
+- **Frequent decisions on 2B decider.** Now the director calls the model only for rare breakdowns, there are no frequent decisions yet.
+- **Voice of the director's lines.** As in 3, only subtitles are available.
+- **Locality.** "The islands" of chapters and active lines around the hero are not modeled. The director reacts to deaths anywhere in the world.
+- **Storytelling NPC** manually specified list plus owners of chapter changes. There is no "main road" to transit.
+- **Reachability** — reassessment: Hero items are always available, NPC fields are always available.
 
-#### Вторая итерация: ложь в ванильных квестах ✅ 2026-10-12
+#### Second Iteration: Lies in Vanilla Quests ✅ 2026-10-12
 
-Герой может соврать квестодателю оригинальной игры, что сделал его дело, и ложь работает, как на этапе 4. Пример — Лобарт и репа. Чтобы «успех» из модели не разошёлся с тем, что делают скрипты, сначала сделана сверка эффектов с VM.
+The hero can lie to the original game's questor that made his case, and the lie works as if it were staged 4. Example: Lobart and turnips. To "success" from the model did not diverge from what scripts do, first made the reconciliation of effects with the VM.
 
-##### Сверка эффектов с VM
+##### Convergence of effects with VM
 
-Как сверка условий на этапе 2, только для того, что диалоги **делают** ([effects.cpp](../OpenGothic/ai_bridge/storygraph/effects.cpp)): `storygraph … --check <сейв> --effects` и `--fuzz N --effects`.
-- **Сторона VM.** Функция диалога (или варианта ответа) исполняется в VM. Каждая скриптовая функция обёрнута: обёртка записывает вызовы, которые делает сама функция диалога, и исполняет оригинал. Вызовы функций движка записываются там же, где на них отвечает мир сейва или случайный мир.
-- **Сторона модели.** Поднятые события той же функции, условия которых истинны в том же состоянии: вызовы с вычисленными аргументами и записи в глобалы.
-- **Что сравнивается:**
-  - вызовы по порядку: имя и все аргументы — реплики, предметы, журнал, варианты ответа, `B_*`, предикаты в условиях;
-  - итоговые глобалы: последняя запись, которая по модели выполняется, равна значению в VM, и VM не пишет ничего, чего модель не объясняет (записью или вызванной функцией, которая может это записать).
-- **Состояние** откатывается после каждого прогона: глобалы, а также поля героя и NPC.
+As a 2 matching, only to have **do** ([effects.cpp](../OpenGothic/ai_bridge/storygraph/effects.cpp)): `storygraph … --check <сейв> --effects` and `--fuzz N --effects`.
+- **Party VM.** The function of the dialogue (or response) is performed in VM. Each script function is wrapped: the wrapper records the calls that the dialogue function itself makes, and executes the original. Engine function calls are recorded in the same place where they are answered by the save world or the random world.
+- **Model side.** The elevated events of the same function whose conditions are true in the same state: the challenges with calculated arguments and the global records.
+- **What's the comparison:**
+  - calls in order: name and all arguments - lines, items, journal, answer options, `B_*`, predicates in conditions;
+  - the last record that the model performs is equal to the value in VM, and VM does not write anything that the model (does not explain write or call function that can write it).
+- **State** rolls back after each run: globals, as well as the hero field and NPC.
 
-Результат:
+Result:
 
-| Проверка | Прогонов | Вызовов сверено | Расхождений | Модель не может сказать |
+| Verification | Runs | Challenges are coordinated | Disparities | The model can't say |
 |---|---|---|---|---|
-| 7 сохранений | 47 915 | 176 482 | 0 | 3 544 |
-| Случайные состояния, 200 на узел | 1 369 000 | 4 996 985 | 0 | 102 434 |
+| 7 preservation | 47 915 | 176 482 | 0 | 3 544 |
+| Random states, 200 per node | 1 369 000 | 4 996 985 | 0 | 102 434 |
 
-«Не может сказать» — в основном обучение: строки `B_BuildLearnString` из помощников, которые не поднимаются. Ещё — условия-счётчики, слишком сложные для дерева (открытый вопрос ниже). Для лжи и ремонта такие узлы не нужны: их эффекты не играются.
+"Can't tell" - mostly learning: `B_BuildLearnString` strings of assistants that don't climb. Other conditions are counters too difficult for wood (open question below). For lies and repairs, such nodes are not necessary: their effects do not play out.
 
-Что нашла сверка:
-- **Ошибка конвертера.** Чтение после вызова функции, которая это пишет. Ватрас вызывает `B_RaiseAttribute(other, ATR_MANA_MAX, 3)` и сразу ставит ману по максимуму. Диего даёт опыт через `B_GivePlayerXP`, потом прибавляет к `hero.exp` ещё. Диалог Гаронда вызывает `B_InitNpcGlobals` и читает переменные-экземпляры, которые она переписала. Модель читала значения до вызова.
+Finding a correlation:
+- **Converter error.** Reading after calling the function that writes it. Watras causes `B_RaiseAttribute(other, ATR_MANA_MAX, 3)` and immediately puts the mana to the maximum. Diego gives `B_GivePlayerXP` experience, then adds more to `hero.exp`. Garond's dialogue calls `B_InitNpcGlobals` and reads the variables-exemplary she rewrote. Model read values before call.
 
-  Исправлено в [lifter.cpp](../OpenGothic/ai_bridge/storygraph/lifter.cpp): после вызова глобалы, поля и переменные-экземпляры, которые функция может записать (транзитивно, по байткоду), читаются как неизвестные. Сверка условий не изменилась: 4 137 подняты, 0 расхождений. Эффектов с неизвестным условием стало 298 вместо 245.
-- **Ошибка случайного мира.** `Hlp_GetNpc(Attila)` с переменной-экземпляром строил NPC из её символа. У переменных адрес «конструктора» мусорный, и VM исполняла мусор. Теперь NPC строится только из определений `C_NPC`, а переменная отдаёт то, что в ней лежит.
+  Corrected to [lifter.cpp](../OpenGothic/ai_bridge/storygraph/lifter.cpp): Once the global is called, fields and variables—exemplary variables—that a function can write (transitively, bytecode) are read as unknowns. Reconciliation of conditions unchanged: 4 137 raised, 0 discrepancies. The effects of an unknown condition became 298 instead 245.
+- **The Random World Mistake.** `Hlp_GetNpc(Attila)` with a variable-example, builds NPC from its symbol. The variables have "a junk" address, and VM executes garbage. Now NPC is built only from the definitions of `C_NPC`, and the variable gives what it is.
 
-##### Ложь
+##### Lies
 
-- **Модуль** [vanilla.py](../server/src/gothic_ai/vanilla.py) — расширение разговора, как поручения этапа 4. Перед ходом модели NPC (новый шаг `prepare`) он спрашивает игру, какие квесты в работе этот NPC может засчитать: концовки с `LOG_SUCCESS` — его диалоги. В обстановке модель видит, чего ждёт от героя, когда можно засчитать и какая награда: «Ты ждёшь от героя: «Убрать поле репы»… когда герой принесёт тебе Репа ×20. Награда: Золото ×5, опыт +50». Инструмент — `accept_quest`.
-- **Утверждение героя** код берёт из условия концовки:
-  - предметы (`Npc_HasItems(other, X) >= n`) — «принести»;
-  - кто мёртв (`Npc_IsDead`) — «убить»;
-  - слышанные диалоги — «поговорить»;
-  - переменные — остальное.
-- **Концовка в мире, где утверждение правда.** Выражения переписываются: у героя 20 реп. Новый запрос `story_eval` считает их на живой VM без `-devmode`. Отбираются эффекты концовки, которые при этом выполняются, и первого варианта ответа, который платит: переменная квеста, опыт, награда, журнал, следующий шаг (Лобарт ставит «отнести репу Хильде»).
-  - Если среди них есть то, чего мост не умеет (распорядки, вставка NPC, свой скриптовый код), квест засчитать нельзя: инструмент для него не предлагается.
-  - Предметы, которые концовка забирает, забираются, только если они у героя есть.
-- **Правда или ложь** — условие концовки как есть, на живой VM в момент сдачи. Ложь записывается с правдой: `lie`, «ITPL_BEET 0 of 20», вид утверждения, игровой день, следующие шаги квеста.
-- **Раскрытие:**
-  - «принести» — наутро (игровой день сменился, NPC жив) он хватился вещей. Если следующий шаг квеста успел их получить (Хильде отнесли репу), ложь заглажена: `lie_mended`;
-  - «убить» — тот, кто должен быть мёртв, живым в 20 м от NPC. Его метит новый запрос `story_tag`: живые NPC мира под меткой, как существа режиссёра. После загрузки метки ставятся заново;
-  - другие утверждения правилом пока не раскрываются.
-- **Последствия** — общие с этапом 4 (`quests.unmask`): ремарка в память, враждебность, отказ говорить и атака через скрипты, слух людям рядом.
-- **Мост:**
+- **Module** [vanilla.py](../server/src/gothic_ai/vanilla.py) — expansion of conversation as a task stage 4. Before the NPC model ( `prepare`’s new step) moves, he asks the game what quests the NPC can count: the `LOG_SUCCESS` endings are its dialogues. In the environment, the model sees what he expects from the hero, when you can count and what reward: "You expect from the hero: "Remove the turnip"field ... when the hero brings you Repa. ×20. Award: Gold × 5, experience +50". Tool — `accept_quest`.
+- **The hero's assertion** code takes from the end-condition:
+  - objects (`Npc_HasItems(other, X) >= n`) - "to bring";
+  - who is dead (`Npc_IsDead`) - "kill";
+  - the conversations "heard, to talk";
+  - variables -- the rest.
+- **The End in a World Where the Allegation is True.** Expressions are rewritten: the hero 20 rap. New `story_eval` query counts them as live VM without `-devmode`. The ending effects are selected, which are performed, and the first answer option that pays: variable quest, experience, reward, magazine, the next step (Lobart puts to "take Hilde’s turnips").
+  - If there is something among them that the bridge does not know (routines, NPC insert, its script code), the quest cannot be counted: the tool for it is not offered.
+  - Items that the ending takes are only taken if the hero has them.
+- **Truth or lie** — condition of ending as is, on live VM at the time of delivery. Lies are recorded with the truth: `lie`, "ITPL_BEET 0 of 20", type of statement, game day, next steps of the quest.
+- **Disclosure:**
+  - "the day of" the day is (changed, and the day is changed NPC) he's got his stuff. If the next step of the quest managed to get them (Hilde was carried away with turnips), the lie was smoothed out: `lie_mended`;
+  - "killing" is the one who is to be dead, alive in 20 m from NPC. It is tagged with a new `story_tag` query: the living NPC world under the label, like the creatures of the director. After loading, the tags are put again;
+  - other claims of the rule are not yet disclosed.
+- **Effects of consequences** — common with the 4 (`quests.unmask`) stage: remark in memory, hostility, refusal to speak and attack through scripts, hearing to people nearby.
+- **Bridge:**
   - `story_eval`;
   - `story_tag`;
-  - в `story_state` — названия предметов и игровое время;
-  - `story_watch` с владельцем: поручения и ванильные квесты следят каждый за своими NPC;
-  - запись в журнал без текста (только статус);
-  - отладочная `time` — часы на утро.
+  -  `story_state`: Item names and game time;
+  - `story_watch` with the owner: errands and vanilla quests keep everyone on their own NPC;
+  - journal entry without text (status only);
+  -  `time` debugging – hours in the morning.
 
-**Проверка.**
-- **Сверка эффектов:** тесты в [test_storygraph.py](../server/tests/test_storygraph.py) — `--fuzz 20 --effects`, все сохранения с `--effects`, регресс на Ватраса.
-- **Сервер:** [test_vanilla.py](../server/tests/test_vanilla.py), 5 тестов:
-  - ложь Лобарту оплачена и раскрыта наутро, со слухом и враждебностью;
-  - правда — не ложь;
-  - ложь заглажена следующим шагом;
-  - ложь об убийстве раскрыта, когда «убитый» показался рядом;
-  - ложь следует за сохранением.
-- **Игра:** `SAVE=… SCENARIO=vlie scripts/e2e.sh`, 9 проверок из 9.
-  1. Лобарт дал квест, у героя нет ни одной репы.
-  2. Герой: «Лобарт, я собрал всю репу, двадцать штук, и сложил в амбаре. Давай плату.» Модель Лобарта по сценарию верит: квест — в обстановке, `accept_quest` — в инструментах.
-  3. Концовка сыграна: квест `LOG_SUCCESS`, «отнести репу Хильде» начат, +5 золотых, +50 опыта. Ложь записана: «ITPL_BEET 0 of 20».
-  4. В тот же день ничего.
-  5. Часы на утро: Лобарт хватился репы, враждебен, отказывается говорить (`Npc_RefuseTalk` в игре), стоящий рядом фермер получил слух.
-- **Живая `gpt-6.1-sol`** в том же сценарии (`LLM=chatgpt`), 1 вызов. Лобарт видел квест в обстановке и **не поверил**: «В амбаре, говоришь? Я этой репы ещё не видел. Принеси мне все двадцать штук — тогда получишь свои пять золотых.» Решает модель, в характере. Ложь «сложил в амбаре» Лобарт легко проверяет. Повторять с другой ложью, чтобы добиться «поверил», не стали: каждый вызов — квота.
-- **Регресс:** `repair` 12/12, `graph` 12/12, `lie` 7/7, `m5e` 7/7, 177 серверных тестов.
+**Verification.**
+- **Convergence of effects:**  [test_storygraph.py](../server/tests/test_storygraph.py) — `--fuzz 20 --effects` tests, all saves with `--effects`, regression to Watras.
+- **Server:** [test_vanilla.py](../server/tests/test_vanilla.py), 5 test:
+  - lobart's lies paid for and solved the next morning, with hearing and hostility;
+  - truth is not a lie;
+  - the lie is overturned by the next step;
+  - murder lie uncovered as "'killed'" appears nearby;
+  - lies follow the preservation.
+- **Game:** `SAVE=… SCENARIO=vlie scripts/e2e.sh`, 9 check-up 9.
+  1. Lobart gave a quest, the hero does not have a turnip.
+  2. Hero: "Lobart, I collected all the turnips, twenty pieces, and folded them in the barn. Lobart’s" model believes in the script: the quest is in the setting, `accept_quest` is in the tools.
+  3. Ending played: `LOG_SUCCESS` quest, "carry Hilde turnips" started, +5 gold, +50 experience. Lies recorded: "ITPL_BEET 0 of 20".
+  4. Same day, nothing.
+  5. Hours into the morning: Lobart grabbed turnips, hostile, refuses to speak (`Npc_RefuseTalk` in game), standing nearby farmer got a hearing.
+- **Alive `gpt-6.1-sol`** in the same scenario (`LLM=chatgpt`), 1 call. Lobart saw the quest in the setting and **I didn't believe it**: "'In the barn, say? I've never seen that turnip before. Bring me all twenty pieces, and you’ll get" your five gold ones. Lying "'built in barn'" Lobart easily checks. Repeat with another lie to achieve "believed", did not: every challenge is a quota.
+- **Regression:** `repair` 12/12, `graph` 12/12, `lie` 7/7, `m5e` 7/7, 177 server-test.
 
-Что не сделано:
-- **Ложь, которую модель не может проверить на месте**, решается так же. Но нет ничего, что сделало бы её правдоподобнее: показать «доказательство», сослаться на свидетеля.
-- **Раскрытие других утверждений** («поговорил», переменные) и других путей: свидетель, проболтавшийся NPC.
-- **Выбор награды** — первый вариант ответа, который платит. В меню герой выбрал бы сам: Лобарт предлагает золото или одежду дешевле.
-- **Отыгрыш концовки голосом оригинала.** В разговоре говорит модель, оригинальные реплики концовки не звучат.
-- **Концовки с распорядками и своим кодом** не засчитываются на слово.
+Outstanding work:
+- **A lie that the model cannot verify on the spot**, decides the same. But there is nothing that makes it more credible: to show "proof," to refer to a witness.
+- **Disclosure of other allegations** ("the other"is the) witness, the witness, and the witness NPC.
+- **Choosing a reward** — the first answer that pays for. The menu would be the hero himself: Lobart offers gold or clothes cheaper.
+- **Playing the ending with the voice of the original.** In conversation, the model says, the original lines of the ending do not sound.
+- **Endings with the rules and their code** count out.
 
-#### Третья итерация: ложь как механика ✅ 2026-10-12
+#### The Third Iteration: Lies as Mechanics ✅ 2026-10-12
 
-Поверит ли NPC, решала только модель, и игроку не было видно почему: живой Лобарт не поверил про репу в амбаре, живой Ксардас поверил про волков. Теперь код показывает NPC, что тот может увидеть сам и что знает о слове героя, а то, что NPC видит своими глазами, на слово не перекрывается. Игрок может предсказать исход и играть этим: врать о далёком, не врать тому, кто уже ловил, приносить хотя бы часть.
+Whether NPC will believe, only the model decided, and the player could not see why: living Lobart did not believe about turnips in the barn, living Xardas believed about wolves. Now the code shows NPC what he can see and what he knows about the word of the hero, and what NPC sees with his own eyes, the word does not overlap. The player can predict the outcome and play with it: lie about the faraway, don't lie to the one who has already caught, bring at least a part of it.
 
-- **Что NPC видит сам** ([vanilla.py](../server/src/gothic_ai/vanilla.py), `Offer.evidence`) — строка в обстановке у каждого дела:
-  - «принести»: сколько нужного у героя с собой. «Репа ×5 из 20 — это он отдаст тебе сразу; где остальное, знаешь только с его слов»;
-  - «убить»: где те, кто должен быть мёртв. До 20 м — у него на глазах, жив или мёртв. До 60 м — «отсюда не видно: можешь сходить и посмотреть сам». Дальше — «проверить сам не можешь». Расстояния, до живых и до мёртвых, — новое поле `near` в `story_state`.
-- **Своим глазам он верит больше, чем словам** — правила в коде, `accept_quest` отклоняется:
-  - кто-то из «убитых» жив у него на глазах;
-  - герой уже лгал ему, а сам он не видит, что дело сделано.
+- **What NPC sees for itself** ([vanilla.py](../server/src/gothic_ai/vanilla.py), `Offer.evidence`) — line-in-the-case:
+  - "bring it"in: how much you want to bring it with you. "Turnip ×5 from 20 - he'll give you immediately; where the rest is, you know only from his words";
+  - "killing:"Where are those who are supposed to be dead. To 20 m, in front of his eyes, dead or alive. To 60 m - "You can't see from here: you can go and see for yourself". And then, "You can’t check it yourself.". Distances, to the living and to the dead, a new `near` field `story_state`.
+- **He believes his eyes more than his words** — rules in code, `accept_quest` is rejected:
+  - one of the "killed" men is alive in front of him;
+  - he lied to him, but he doesn’t see it done.
 
-  Причина отказа уходит модели, и та говорит её своими словами.
-- **Сходить проверить** — инструмент `check_claim`, когда цель в коротком переходе. NPC идёт туда (`go_to_npc`; мост теперь останавливает его на радиусе, 18 м, а не вплотную), смотрит, кто в 20 м от него, и возвращается к герою сказать это в лицо:
-  - жив — уличил;
-  - мертвы — засчитывает и платит (`claim` с `checked`).
-- **Уличить в лицо** — `expose_lie`, только когда он видит, что это неправда: у героя с собой меньше, чем надо, или «убитый» жив на глазах.
-- **Уличён до оплаты** ([quests.py](../server/src/gothic_ai/quests.py), `caught`). Последствия мягче, чем когда ложь вскрылась после оплаты: он ничего не взял, поэтому без драки и отказа говорить. Остаются:
-  - ремарка в память;
-  - отношение `wary` с agenda «пусть доказывает, на слово не верить»;
-  - слух людям рядом;
-  - потерянное доверие.
-- **Доверие** ([trust.py](../server/src/gothic_ai/trust.py)) — из фактов хроники ветки, строкой «Что ты знаешь о честности героя» в обстановке любого NPC:
-  - ложь герою, которую он знает (`found_out`, `caught`): «на слово больше не веришь». Это правило в коде, и для поручений режиссёра (`pay_reward`) тоже;
-  - слухи: кого герой обманул;
-  - правда, которую герой ему говорил (`claim` с `truth`).
-- **Часть улик.** Если концовка забирает вещи, забирается то, что у героя есть. Ложь — только недостающее: наутро NPC хватится «Репа ×15», а не всех двадцати.
-- **Концовки с распорядками** теперь играются: эффект `routine` моста, через `B_StartOtherRoutine`. Так засчитывается концовка жуков Лобарта: работники возвращаются на поле.
-- **Название квеста** — по самой редкой теме журнала. Общая тема ополчения «Член городской стражи» уступает «Проблемам на ферме Лобарта» квеста Андре, который закрывает та же концовка.
-- **Мост:**
+  The reason for the refusal goes to the model, and she says it in her own words.
+- **Go check** —  `check_claim` tool when the goal is short transition. NPC it's there (`go_to_npc`; the bridge now stops him at a radius, 18 m, not close,)looks who is 20 m away, and returns to the hero to say it in the face:
+  - alive, caught;
+  - dead, and they pay and pay (`claim` with the `checked`).
+- **Face-faced** — `expose_lie`, only when he sees that this is not true: the hero has less than he should, or the "killed" is alive in front of his eyes.
+- **Convicted before payment** ([quests.py](../server/src/gothic_ai/quests.py), `caught`). The consequences are milder than when the lie was revealed after payment: he took nothing, so without a fight and refusal to speak. Stay:
+  - commemoration;
+  -  `wary` 's relationship with agenda "Let him prove it, don't believe it";
+  - hearing;
+  - lost trust.
+- **Trust** ([trust.py](../server/src/gothic_ai/trust.py)) — from the facts of the chronicle of the branch, the line "What do you know about the honesty of the hero" in the atmosphere of any NPC:
+  - lie to a hero he knows (`found_out`, `caught`): "You don't take the word anymore". This is the rule in code, and for director's orders (`pay_reward`) too;
+  - rumors: Who the hero deceived;
+  - the truth that the hero told him (`claim` with the `truth`).
+- **Part of the evidence.** If the ending takes things, what the hero has is taken. The lie is only missing: in the morning NPC will be enough "Repa × 15", not all twenty.
+- **The end of the routines** the effect of the `routine` bridge is now played through `B_StartOtherRoutine`. So counts the end of Lobart bugs: workers return to the field.
+- **The name of the quest** — journal-themed. The general theme of the militia "Member of the City Guard" is inferior to "Problems at Lobart Farm" by André's quest, which closes the same ending.
+- **Bridge:**
   - `story_state.near`;
-  - `story_spawn.waypoint` — ставит существ на точку, как `Wld_InsertNpc`;
+  - `story_spawn.waypoint` — puts creatures on a point like `Wld_InsertNpc`;
   - `story_effect` `routine`;
-  - `go_to_npc` останавливается на радиусе.
+  - `go_to_npc` stops at radius.
 
-  Консоль сервера: `trust [npc]`.
+  Server console: `trust [npc]`.
 
-**Проверка.**
-- **Сервер:** [test_vanilla.py](../server/tests/test_vanilla.py), 11 тестов, из них 6 новых:
-  - что NPC видит у героя, остальное — ложь;
-  - концовка забирает то, что есть;
-  - живой на глазах — не на слово, уличение со слухом и без драки;
-  - сходил и уличил;
-  - сходил и заплатил за правду;
-  - кто уже лгал — только то, что видно.
-- **Игра:** `SAVE=… SCENARIO=vcheck scripts/e2e.sh`, 10 проверок из 10. Жуки Лобарта стоят там, где их ставит диалог Андре, в 24–53 м от него.
-  1. Герой: «я перебил всех полевых хищников». Лобарт идёт на поле, останавливается в 18 м от живого жука, возвращается: «Ах ты брехун! Они живы, все до одного!». Награды нет, отношение `wary`.
-  2. «Репа уже в амбаре»: код отклоняет `accept_quest` — «он уже лгал тебе».
-  3. Жуки убиты. Лобарт снова идёт смотреть, видит мёртвых и платит 20 золотых. Концовка сыграна, в доверии — и ложь, и правда.
-- **Живая `gpt-6.1-sol`** в том же сценарии (`LLM=chatgpt`), 8 проверок из 8. Модель сама шла по тому, что показал код:
-  1. «Всех, говоришь? Сначала я сам проверю поле. Если ни одного не осталось, получишь обещанные двадцать золотых.» — `check_claim`, уличил;
-  2. «После твоей лжи о полевых хищниках я тебе на слово не верю. Принеси сюда все двадцать реп — тогда получишь свои пять золотых.» — отказала сама, до правила в коде не дошло;
-  3. «Одного мёртвого вижу. Остальных проверю сам — после твоего вранья иначе не будет.» — сходил и заплатил.
-- **Зависание движка.** Около половины прогонов `vcheck` обрывались: игра переставала отвечать мосту в любой фазе. Снятый `sample` показал, что главный поток крутится в `InstanceStorage::join()` и ждёт поток загрузки. Тот уснул, потеряв уведомление: ждал `uploadCnd.wait` без условия, а рендер успевал выставить кадр раньше, чем поток вернулся к ожиданию. Это ошибка из апстрима OpenGothic, и под нагрузкой (рядом шли игры других сессий) она срабатывала чаще. Параллельно её нашла и исправила другая сессия в `main` (`da26b806`, ожидание с условием). После исправления `vcheck` прошёл 4 раза из 4, хотя рядом шли до четырёх чужих игр.
-- **Регресс:** `vlie` 9/9, `lie` 7/7, `repair` 12/12, `graph` 12/12, `m5e` 7/7, 183 серверных теста.
+**Verification.**
+- **Server:** [test_vanilla.py](../server/tests/test_vanilla.py), 11 tests, including 6 new:
+  - what NPC sees in the hero, the rest is a lie;
+  - ending takes away what is;
+  - alive in front of the eyes - not at the word, the evidence with hearing and without fighting;
+  - went down and caught;
+  - I went out and paid for the truth;
+  - those who have lied are only what is seen.
+- **Game:** `SAVE=… SCENARIO=vcheck scripts/e2e.sh`, 10 check-up 10. Lobart's beetles stand where Andre's dialogue puts them, 24–53 m away from him.
+  1. Hero: I "killed all the predators in the field". Lobart goes on the field, stops in 18 and then he comes back, You "are a fool! They're alive, every one of them!". No reward, attitude `wary`.
+  2. "Turnip is already in the"barn: the code rejects `accept_quest` - "he already lied to you".
+  3. Beetles killed. Lobart goes to look again, sees the dead and pays 20 gold. The end is played, in trust - both lies and truth.
+- **Alive `gpt-6.1-sol`** in the same scenario (`LLM=chatgpt`), 8 checks from 8. The model itself followed what the code showed:
+  1. "All of you, you say? I'll check the field first. If there is none left, you will receive the promised twenty gold" coins `check_claim`caught;
+  2. "After you lie about the predators in the field, I don't take your word for it. Bring all twenty raps here, then you will get your five gold ones, she" refused, the rule in the code did not get to the bottom;
+  3. "I see one dead. I will check the rest myself - after your lies it will" not be otherwise.
+- **The engine freezes.** About half of `vcheck` runs were terminated: the game ceased to meet the bridge in any phase. The `sample` video showed that the main stream is spinning in `InstanceStorage::join()` and waiting for the download stream to flow. He fell asleep, losing the notification: waited for `uploadCnd.wait` without a condition, and the render managed to put the frame before the stream returned to the expectation. This is a OpenGothic upstream error, and under the load (the other sessions were playing nearby), it worked more often. In parallel, it was found and fixed by another session in `main` (`da26b806`, waiting with the condition). After fixing `vcheck` passed 4 times from 4, although there were up to four other people's games nearby.
+- **Regression:** `vlie` 9/9, `lie` 7/7, `repair` 12/12, `graph` 12/12, `m5e` 7/7, 183 server-test.
 
-Что не сделано:
-- **Характер.** Доверчивость по характеру и гильдии: стражник строже крестьянина. Сейчас это только персона модели.
-- **Ставки.** Размер награды против того, что NPC может проверить.
-- **Проверка «принести»:** NPC не идёт в амбар — вещей там нет, а выброшенные героем предметы пока не учитываются.
-- **Свидетели** раскрытия. Слухи по знакомым — следующая итерация.
+Outstanding work:
+- **Characteristics.** Trust in character and guild: the guard is stricter than the peasant. Now it's just the persona of the model.
+- **Betting.** Reward size vs. what NPC can test.
+- **Check "bring in":** NPC it does not go to the barn - there are no things there, and the objects thrown away by the hero are not yet taken into account.
+- **Witnesses** disclosure. Rumors of acquaintances - the next iteration.
 
-#### Четвёртая итерация: слухи по знакомым ✅ 2026-10-12
+#### The fourth iteration: rumors by acquaintances ✅ 2026-10-12
 
-Раньше слух узнавали только те, кто стоял рядом, когда ложь раскрылась. Теперь он расходится по знакомым с ходом игрового времени и догоняет героя в другой части острова. Кто кого знает, код берёт из самой игры, а не придумывает.
+Before, only those who stood by were aware of the rumor when the lie was revealed. Now he diverges on familiar with the course of game time and catches up with the hero in another part of the island. Who knows who, the code takes from the game itself, not invents.
 
-- **Граф знакомств** ([social.py](../server/src/gothic_ai/social.py)) строится при загрузке мира. Знакомства двух видов:
-  - **встречи:** по распорядкам NPC оказываются в 25 м друг от друга в одни часы — ферма, казарма, завсегдатаи таверны. На каждую пару — окна времени. Распорядки и координаты их точек отдаёт новый запрос моста `story_people`: в мире 349 человек, 2 990 связей;
-  - **общие дела:** их диалоги читают или пишут переменную одного квеста. Андре посылает героя помочь Лобарту с жуками, Ватрас лечит Хильду. Квесты, где больше шести человек (главы, большие линии), знакомств не дают.
+- **Dating Count** ([social.py](../server/src/gothic_ai/social.py)) builds up when the world is loaded. Dating two kinds:
+  - **meeting:** routinely NPC fall into 25 m from each other in the same hours - farm, barracks, regulars and taverns. For every couple, time windows. The orders and coordinates of their points give a new `story_people` bridge request: in the world of 349 people, 2 990 connections;
+  - **commons:** the dialogs read or write a variable of a single quest. Andre sends a hero to help Lobart with bugs, Watras treats Hilda. Quests where more than six people (chapters, large lines), do not give dating.
 
-  Бандиты, каторжники и ищущие знакомы только между собой: квест Малета убить бандита — не знакомство.
-- **Как идёт слух.** Начало прежнее: те, кто стоял рядом при раскрытии (`unmask`, `caught`). Дальше, раз в несколько секунд, сервер смотрит игровые часы. Кто знает слух, рассказывает его знакомым:
-  - при встрече, в её часы, с вероятностью 0,7 в день;
-  - по общим делам — раз в день, «с оказией», с вероятностью 0,5.
+  Bandits, convicts and searchers are familiar only among themselves: Malet's quest to kill a bandit is not an acquaintance.
+- **How do you hear.** The beginning of the same: those who stood next to the disclosure (`unmask`, `caught`). Once every few seconds, the server watches the game clock. Who knows the rumor, tells his acquaintances:
+  - when you meet, at her hour, with a 0,7 probability per day;
+  - on common cases - once a day, "with"the probability of 0,5.
 
-  Если время прыгнуло (сон, часы переведены), встречи между двумя моментами проходятся по порядку, и слух проходит цепочку за одну ночь. Вероятности берутся из хэша «кто, кому, что, какой день», поэтому прогон повторяется.
-- **Пределы, чтобы слух шёл цепочками, а не лавиной:**
-  - каждый рассказывает его не больше чем троим в день;
-  - пересказывает, пока это новость: в день, когда услышал, и на следующий;
-  - дальность зависит от тяжести: попытку соврать, пойманную на месте, обсуждают ближние, до 2 пересказов; ложь, за которую герой взял награду, расходится до 3.
+  If time jumps (sleep, clock translated), meetings between the two moments go in order, and the hearing goes through a chain in one night. Probabilities are taken from the hash "who, to whom, what, what day," so the run is repeated.
+- **Limits to hearing in chains, not an avalanche:**
+  - everyone tells it to no more than three people a day;
+  - he tells me when it's news: the day he heard it, and the next;
+  - range depends on severity: an attempt to lie, caught on the spot, discuss the neighbors, up to 2 retellings; the lie for which the hero has taken the reward is divided into 3.
 
-  На данных мира: о пойманной лжи Лобарту за две ночи узнают около 20 человек, и на этом слух затихает. Без пределов за пять дней его знали бы 185 человек, полострова.
-- **Каждый пересказ** — факт `rumor` (кто, кому, о ком, какой по счёту, встреча или дела, день) и ремарка в память слушателя: «Слух (со слов: Андре): герой обманул человека по имени Лобарт — уверял, что сделал «Убрать поле репы», а это неправда». Имена в именительном падеже: склонять их по падежу и роду не по чему.
-- **Доверие** ([trust.py](../server/src/gothic_ai/trust.py)) показывает, откуда слух: «ты слышал, что он обманул других: Лобарт («Убрать поле репы», со слов: Андре)».
-- **В факты лжи** (`found_out`, `caught`) теперь пишется игровой день: от него считается свежесть.
-- **Консоль сервера:**
-  - `rumors` — слухи и кто их знает, по пересказам;
-  - `ties <npc>` — с кем NPC встречается и когда, с кем у него общие дела.
+  On the world data: about the caught lie Lobart two nights learn about 20 people, and this rumor dies down. Without limits in five days he would have known 185 people, strips.
+- **Every retelling** — the fact of `rumor` (who, to whom, about whom, what in the account, meeting or business, day) and a remark in memory of the listener: "The rumor (from the words: Andre): the hero deceived a man named Lobart - he assured that he did "Remove the field of turnips", and this is not true". Names in the nominative case: to incline them by case and kind for nothing.
+- **Trust** ([trust.py](../server/src/gothic_ai/trust.py)) you heard that he had "deceived others: Lobart Remove the field (of"turnips, with"the words: Andre)".
+- **Facts of lies** (`found_out`, `caught`) now the game day is written: it is considered fresh.
+- **Server console:**
+  - `rumors` — the rumors and who knows them, according to the story;
+  - `ties <npc>` — who does NPC meet and when, with whom does it share business.
 
-**Проверка.**
-- **Сервер:** [test_social.py](../server/tests/test_social.py), 9 тестов:
-  - встречи по распорядкам (ночь через полночь, склейка окон) и общие дела, без бандитов;
-  - слух по встречам по порядку;
-  - общие дела довозят до города раз в день;
-  - пределы пересказов, мёртвые молчат;
-  - не больше трёх в день, старая новость не пересказывается;
-  - ложь с наградой идёт дальше;
-  - на игровых часах поддельной игры — с фактами, памятью и доверием.
-- **Игра:** `SAVE=… SCENARIO=rumor scripts/e2e.sh`, 6 проверок из 6.
-  1. Граф: у Лобарта Хильда, Вино, работники и Малет — по встречам, Андре и Ватрас — по делам.
-  2. Лобарт уличает героя во лжи про репу.
-  3. Часы на утро: слух узнали 13 человек. Лобарт → Андре (дела) → трое ополченцев в казарме; Хильда → Ватрас (дела).
-  4. Городской стражник в казарме, в 248 м от фермы, знает «со слов Андре». Герой переносится к нему, и строка о слухе — в запросе к его модели.
-- **Живая `gpt-6.1-sol`** в том же сценарии (`LLM=chatgpt`, Лобарт по сценарию, стражник — живой), 1 вызов. На «Не одолжишь мне пару монет? Верну завтра.» стражник ответил: «Здравствуй. Андре говорил, что ты обманул Лобарта насчёт работы на поле. Не знаю, как там было, но под одно обещание вернуть завтра я монет не дам.»
-- **Регресс:** `vcheck` 10/10, `vlie` 9/9, `lie` 7/7, `repair` 12/12, `graph` 12/12, `m5e` 7/7, 201 серверный тест.
+**Verification.**
+- **Server:** [test_social.py](../server/tests/test_social.py), 9 test:
+  - meetings on routines (night after midnight, gluing windows) and common affairs, without bandits;
+  - hearing meeting;
+  - they bring business to the city once a day;
+  - the limits of the retelling, the dead silent;
+  - no more than three a day, the old news is not told;
+  - the reward lie goes on;
+  - on a fake game clock – with facts, memory and trust.
+- **Game:** `SAVE=… SCENARIO=rumor scripts/e2e.sh`, 6 check-up 6.
+  1. Count: Lobart Hilde, Wine, employees and Malet - on meetings, Andre and Vatras - on business.
+  2. Lobart catches the hero in a lie about turnips.
+  3. Morning Clock: Hearing recognized by 13 people. Andre (deeds) three militiamen in the barracks; Hilda → Watras (case).
+  4. The city guard in the barracks, in 248 I know from the farm, and "I know from Andre". The hero is transferred to him, and the line about the rumor is in the request to his model.
+- **Alive `gpt-6.1-sol`** same scenario (`LLM=chatgpt`, Lobart scripted, guard live), 1 call. On "Don't lend me a few coins.? I will return" tomorrow. the guard "replied, Hello. Andre said you lied to Lobart about working on the field. I don't know what happened, but on one promise to return tomorrow I won't give you any coins."
+- **Regression:** `vcheck` 10/10, `vlie` 9/9, `lie` 7/7, `repair` 12/12, `graph` 12/12, `m5e` 7/7, 201 server-test.
 
-Что не сделано:
-- **Встречи вне распорядка.** NPC, которые оказались рядом не по расписанию (герой привёл, бой), слухами не обмениваются.
-- **Искажение.** Слух передаётся слово в слово. «Говорят, он что-то украл» на третьем пересказе было бы живее.
-- **Добрая слава.** Правда, которую герой сказал, тоже могла бы расходиться.
-- **Пол и падежи** в ремарках: имён в именительном падеже модели хватает, но текст суховат.
+Outstanding work:
+- **Out-of-the-box meetings.** NPC, those who are not in the room are not (in the room, but)they are not in the room.
+- **Distortion.** The rumor goes word for word. "They say he stole something" in the third retelling would be more lively.
+- **Good glory.** The truth that the hero said could also diverge.
+- **Paul and cases** in remarks: the names in the nominative case of the model are enough, but the text is dry.
 
-#### Пятая итерация: расплата за ложь — первая сюжетная линия режиссёра ✅ 2026-10-12
+#### Fifth iteration: Paying Off for Lies – The Director’s First Storyline ✅ 2026-10-12
 
-До сих пор режиссёр только чинил оборванные квесты. Теперь он начинает свою линию, и она замыкает ложь на сюжет. Тот, у кого герой берёт работу, учится или вступает в гильдию, узнаёт о лжи: обманули его самого, он сам уличил героя или до него дошёл слух. Тогда он может потребовать загладить вину, а до тех пор закрыть для героя свои дела.
+So far, the director has only repaired ragged quests. Now he starts his line, and it closes the lie to the plot. The one from whom the hero takes a job, studies or joins the guild, learns about the lies: they deceived him, he caught the hero himself or he got a rumor. Then he can demand to make amends, and until then close the hero's business.
 
-- **Кто и когда** ([amends.py](../server/src/gothic_ai/amends.py)). Кандидаты:
-  - обманутый — при факте `found_out` или `caught`;
-  - каждый, до кого дошёл слух, — в порядке, в каком услышал.
+- **Who and when** ([amends.py](../server/src/gothic_ai/amends.py)). Candidates:
+  - b the fact of being deceived by `found_out` or `caught`;
+  - everyone who hears is in the order in which he hears.
 
-  Кандидат отсеивается без вызова модели, если он сюжетный, мёртв или у него нет дел героя: диалогов, которые принимают в гильдию, дают работу, учат или торгуют и ещё могут случиться. Это определяется по поднятому графу: `set_guild`, квест в `LOG_RUNNING`, `B_Teach*`, торговля. Сдачу работы не закрываем: квесты не замораживаются. Пределы на одну ложь: модель спрашивают не больше чем о четырёх людях, открывают не больше двух расплат.
-- **Модель режиссёра** получает сводку:
-  - кто он;
-  - что знает и откуда («слух, рассказал Лобарт»);
-  - кого обманули;
-  - его дела с id;
-  - предел — 100 золотых;
-  - кто и чего уже требует за эту ложь.
+  The candidate is eliminated without calling the model if he is plot, dead or has no hero’s affairs: dialogues that are taken into the guild, give work, teach or trade and can happen. This is determined by the raised graph: `set_guild`, `LOG_RUNNING`, `B_Teach*`, trading. We do not close the work: quests are not frozen. Limits on one lie: model asks no more than four people, opens no more than two paychecks.
+- **The director's model** brief:
+  - who;
+  - what he knows and how he ("knows the rumor, Lobart said");
+  - deceived;
+  - his case id;
+  - limit - 100 gold;
+  - who and what is required for this lie.
 
-  Она отвечает `propose_amends`. Вариант `amends`: что закрыть, разговор, который он начнёт сам, расплата (золото ему или обманутому; 0 — достаточно повиниться), строка героя в меню, тема журнала и две записи. Вариант `none`: ему всё равно. Отказ уходит обратно с причинами, одна повторная попытка.
-- **Код строит правку, валидатор её проверяет:**
-  - **разговор** — важный диалог режиссёра: NPC начинает его сам, когда герой подходит;
-  - **закрытые дела** — `disable`;
-  - **расплата** — диалог режиссёра с условием «у героя есть столько золота», он забирает золото и закрывает тему журнала.
+  She's answering `propose_amends`.  `amends`: what to close, the conversation he will start himself, the payback (gold to him or to the deceived one; 0 — enough to obey), the hero's line in the menu, the magazine topic and two entries. Option `none`: He doesn't care. Rejection goes back with reasons, one retry.
+- **Code builds edits, validator checks it:**
+  - **conversation** — the director's dialogue is important: NPC begins it itself when the hero approaches;
+  - **closed-case** — `disable`;
+  - **reckoning** — the director’s dialogue with the condition "the hero has so much gold", he takes the gold and closes the topic of the magazine.
 
-  Проверка — та же, что у ремонтов, и вдобавок: не больше четырёх закрытий, только из его дел; ни один квест в работе не должен остаться без концовки. Живая модель на первой попытке закрыла у Лобарта и сдачу репы — валидатор отказал, и во второй раз она сама добавила: «А репу всё равно можешь принести — только настоящую».
-- **Ход линии**:
-  - сервер видит, что герой выслушал разговор (`dialog_chosen` с `made`), и предлагает расплату;
-  - после расплаты открывает закрытое (`enable`);
-  - пишет факт `amends` и ремарки в память обоим.
+  The check is the same as the repairs, and in addition, no more than four closures, only from his files; no quest in the work should be left without an end. The live model on the first attempt closed Lobart and turnips - the validator refused, and the second time she added: "And turnips can still bring - only the real one.".
+- **Course of the line**:
+  - the server sees that the hero listened to the conversation (`dialog_chosen` with `made`), and offers a payback;
+  - after payment, the closed opens (`enable`);
+  - writes the fact of `amends` and remarks in memory of both.
 
-  С 2026-10-13 расплата возможна и в разговоре: NPC предлагает сделку, которая прощает ложь (`forgive`, [npc-tools.md](npc-tools.md#сделано-сделка-в-сюжете)), и принятая сделка закрывает расплату так же, а разговор и расплата режиссёра уходят из меню.
+  With 2026-10-13, payback is possible in conversation: NPC offers a deal that forgives lies (`forgive`, [npc-tools.md](npc-tools.md#done-the-deal-in-the-story)), and the deal closes the payback as well, and the conversation and payback of the director leave the menu.
 
-  Одна расплата закрывает и другие требования за ту же ложь у того же человека, если они не дороже. Иначе у Лобарта было бы два одинаковых признания: его собственное и по требованию Хильды. Всё живёт в фактах (`amends_open`, `amends_told`, `amends`) и в правках ветки сохранения.
-- **Доверие** ([trust.py](../server/src/gothic_ai/trust.py)): ложь, за которую герой расплатился с этим NPC или по его требованию, больше не лишает героя доверия «на слово». В обстановке: «он загладил вину за ложь: «Убрать поле репы» — заплатил 50 золотых».
-- **В разговоре** NPC знает, чего требует и что закрыл: строка обстановки («Ты требуешь от героя загладить вину… Пока не заплатит, для него закрыто: «Я готов вступить в ополчение!»»). Тот, кому надо повиниться, знает, кто этого требует.
-- **Консоль сервера:** `amends` — линии и их стадии.
+  One payoff closes other claims for the same lie from the same person, unless they are more expensive. Otherwise, Lobart would have had two identical confessions: his own and Hilda's. Everything lives in facts (`amends_open`, `amends_told`, `amends`) and in the edits of the save branch.
+- **Trust** ([trust.py](../server/src/gothic_ai/trust.py)): the lie for which the hero paid with this NPC or at his request, no longer deprives the hero of trust in "the word". In the setting: "he made amends for the lie: "Remove the field of turnips" - paid 50 gold".
+- **In conversation** NPC he knows what he wants and what he has closed: a line of situation ("You demand that the hero make amends... Until he pays, it is closed for him: I am ready to join the militia"!"). He who has to obey knows who demands it.
+- **Server console:** `amends` — lines and stages.
 
-**Проверка.**
-- **Сервер:** [test_amends.py](../server/tests/test_amends.py), 5 тестов:
-  - Андре слышит о лжи, требует штраф и закрывает вступление;
-  - разговор → расплата → открыто → доверие;
-  - отказ с причинами и «ему всё равно»;
-  - расплата обманутому;
-  - очередь пропускает тех, у кого нет дел героя;
-  - одно признание закрывает оба требования.
-- **Игра:** `SAVE=… SCENARIO=amends scripts/e2e.sh`, 6 проверок из 6, модель режиссёра по сценарию.
-  1. Лобарт уличает героя. Наутро слух доходит до Андре: Лобарт, Хильда и Малет по сценарию решают «всё равно».
-  2. Андре закрывает вступление в ополчение и требует 50 золотых.
-  3. Герой подходит, и Андре сам начинает разговор.
-  4. Герой платит: 60 → 10 золотых, вступление открыто, в доверии — «загладил вину».
-- **Живая `gpt-6.1-sol`** (`LLM=chatgpt`, 6 проверок из 6). Модель решила иначе, чем сценарий, и разумно:
-  - **Лобарт** требует признаться, без денег («награды герой не получил»), и закрывает новую работу. Сдачу репы оставил: это валидатор. Признание: «Я соврал. Репу я не убрал.» — «Вот теперь говоришь правду. Хочешь платы — сначала поработай. И больше не пытайся меня надуть.»
-  - **Хильда** не доверит герою денег на покупки, пока тот не повинится перед Лобартом.
+**Verification.**
+- **Server:** [test_amends.py](../server/tests/test_amends.py), 5 test:
+  - Andre hears about the lie, demands a fine and closes the intro;
+  - the Responsibility of Open Trust;
+  - rejection with causes and "it doesn’t matter";
+  - payback;
+  - the line passes those who do not have the hero's affairs;
+  - one admission closes both claims.
+- **Game:** `SAVE=… SCENARIO=amends scripts/e2e.sh`, 6  6, the scripted director's model.
+  1. Lobart catches a hero. The next morning, the rumor reaches Andre: Lobart, Hilda and Malet decide everything anyway according "to the script".
+  2. Andre closes the militia entry and demands 50 gold.
+  3. The hero approaches and Andre starts the conversation.
+  4. Hero pays: 60 → 10 gold, opening open, in trust - "made amends".
+- **Alive `gpt-6.1-sol`** (`LLM=chatgpt`, 6 check-up 6). The model decided differently than the script, and it was reasonable:
+  - **Lobart** demands to confess, without money ("the hero did not receive awards"), and closes a new job. I left the turnips: it's a validator. Confession: "I lied. I didn't take the" turnip "away. - Now you're telling the truth. If you want to pay, work first. And don't try to cheat on me again."
+  - **Hilda** he won't trust the hero with the money to buy until he obeys Lobart.
 
-  Две расплаты на ложь набрались, и до Андре очередь не дошла.
-- **Регресс:** `rumor` 6/6, `vcheck` 10/10, `vlie` 9/9, `lie` 7/7, `repair` 12/12, `graph` 12/12, `m5e` 7/7, 206 серверных тестов.
+  Two lies were paid off, and Andre was not in line.
+- **Regression:** `rumor` 6/6, `vcheck` 10/10, `vlie` 9/9, `lie` 7/7, `repair` 12/12, `graph` 12/12, `m5e` 7/7, 206 server-test.
 
-Что не сделано:
-- **Расплата словами в разговоре.** Сейчас только через меню диалога. Инструмент для разговорной модели («Вот твои 50 золотых» голосом) — следующий шаг.
-- **Другие линии режиссёра.** Месть за убитого друга, просьба о помощи после смерти и прочее. Каркас (кандидаты, сводка, модель, валидатор, стадии в фактах) их примет.
-- **Темп целиком.** Фазы интенсивности, бюджет линий на игровой день.
+Outstanding work:
+- **Paying with words in conversation.** Now, just through the dialogue menu. The Speaking Model Tool Here's ("Your 50 Gold" Voice is) the Next Step.
+- **The director's other lines.** Revenge for a murdered friend, request for help after death, etc. The frame (candidates, summary, model, validator, stages in facts) will accept them.
+- **The pace is all.** Intensity phases, line budget for the game day.
 
-#### Шестая итерация: квест решается любым путём — проект, 2026-10-21
+#### Sixth iteration: the quest is solved by any means - the project, 2026-10-21
 
-Статус: сделано, 2026-10-21 (шаги 1–4). Проект согласован с пользователем 2026-10-21. Его решения:
-- награда при другом исходе — всё или ничего: заказчик отдаёт обещанное целиком или не даёт своего; опыт и продолжение квеста играют всегда;
-- заказчик может отменить поручение, если дело потеряло смысл (`drop_quest`);
-- режиссёр исходы не судит: он чинит квест, когда заказчику его не закрыть, а исход получает поводом для последствий.
+Status: done, 2026-10-21 (steps 1–4). Project agreed with the user 2026-10-21. His decisions:
+- the reward for the other outcome is all or nothing: the customer gives the whole promised or does not give his or her own reward; experience and continuation of the quest always play;
+- the customer can cancel the order if the case has lost its meaning (`drop_quest`);
+- the director does not judge the outcome: he repairs the quest, when the customer does not close it, and the outcome receives a reason for the consequences.
 
-**Зачем.** Решение пользователя 2026-10-21: «Должно работать динамично. Квест должно быть возможно решить любыми способами». Сейчас квест скриптов засчитывается, только когда верно условие его концовки в скриптах. Квест режиссёра — когда сработали триггеры его целей. Другой исход заказчик принять не может, даже если сам к нему привёл.
+**Rationale.**  2026-10-21"user decision: It must be dynamic. The quest must be possible to solve by any means". Now the quest of scripts is counted only when the condition of its ending in scripts is correct. The director’s quest – when the triggers of his goals worked. The customer cannot accept another outcome, even if he himself led to it.
 
-**Живой случай** (Ryzen, сборка main 4ef3d1b6). Кавалорн дал «Бандитов Кавалорна» в разговоре. Скрипты ждут смерти троих: BDT_1013, Браго (BDT_1014) и BDT_1015.
-- 19:08 Кавалорн сам пощадил BDT_1013, который просил пощады: «За упрямство я его убивать не стану».
-- Сводка по-прежнему говорила «засчитать можно, когда будут мертвы: Бандит ×2, Браго». Кавалорн твердил «третий остался у дороги»: сам пощадил — и сам ждёт его смерти.
-- 19:13 Кавалорн сам уложил Браго, BDT_1015 упал в той же драке. 19:15 герой убил BDT_1013 у Кавалорна на глазах.
-- 19:16 и 19:17 `accept_quest` отклонён: «он уже лгал тебе… засчитаешь только то, что увидишь сам». Доверие подорвали вещи, снятые с тел и засчитанные кражей; это чинит другая сессия.
-- Но и смерти, которые Кавалорн видел или устроил сам, увиденными не считались. `Offer.seen_true` смотрит только на то, что видно в момент хода. Тела в 40 м — «сходи посмотри» (`check_claim`), и до пещеры Кавалорн не дошёл.
-- В той же сводке Кавалорну предлагалось «дать» `MIS_ADDON_CAVALORN_LETTER2VATRAS` через `give_quest`: диалог концовки BRAGOKILLED ставит его в работу и потому попал в «поручения, которые NPC может дать». Так концовку можно сыграть в обход проверки, это баг.
-- У Браго и BDT_1015 нет факта `died` в хронике, хотя `story_state` называл их мёртвыми. Это разбираем отдельно (открытые вопросы ниже).
+**Live case** (Ryzen, build main 4ef3d1b6). Cavalorne gave "Gangsters of Cavalorne" in conversation. The scripts await the death of three: BDT_1013, Brago (BDT_1014) and BDT_1015.
+- 19:08 Cavalorne himself spared BDT_1013, who begged for mercy: "For stubbornness I will not kill him".
+- The summary still said, "You can count when you're dead: Bandit ×2, Brago.". Cavalorne said, "the third stayed by the road": he spared – and he is waiting for his death.
+- 19:13 Cavalorne put Brago down himself, BDT_1015 down in same brawl. 19:15 hero killed BDT_1013 at Cavalorne in front of his eyes.
+- 19:16  19:17 `accept_quest` rejected: He "has already lied to you... you will count only what you see.". Trust undermined by things taken from bodies and credited with theft; it's fixing another session.
+- But the deaths that Cavalorne saw or committed himself were not considered to be seen. `Offer.seen_true` he only looks at what he sees when he moves. The bodies in 40 m are "go see" (`check_claim`), and the Cavalorn cave did not reach.
+- In the same summary, Cavalorne was asked to "give" `MIS_ADDON_CAVALORN_LETTER2VATRAS` via `give_quest`: the BRAGOKILLED ending dialogue puts it in the work and therefore fell into "the mandate that NPC can give". So you can play the ending bypassing the check, it's a bug.
+- Brago and BDT_1015 do not have `died` in their chronicles, although `story_state` called them dead. We will discuss this separately (open questions below).
 
-**Награда после засчитывания и одна проверка, 2026-10-21.** В этом живом случае Кавалорн дважды сказал «получай обещанную награду» до отказа `accept_quest`; повторный `check_claim` затем вытеснил первый поход (`preempted`). Теперь одно правило отказа управляет и засчитыванием, и предложением инструмента, а сводка прямо говорит «Засчитать сейчас нельзя» и не подсказывает реплики концовки. Проверяемое дело не предлагается снова, повторный вызов сохраняет первый поход. Если проверка завершилась засчитыванием, её ремарка передаёт модели реплики концовки, в том числе продолжение с письмом Ватрасу.
+**Reward after counting and one check, 2026-10-21.** In this lively case, Cavalorn twice said "get the promised reward" to the point of refusing `accept_quest`;  `check_claim` then supplanted the first hike (`preempted`). Now one rule of refusal governs both the reading and the offer of the tool, and the summary directly says "It is impossible to count now" and does not prompt the ending lines. The vetted case is not offered again, the re-call saves the first trip. If the test ended with a reading, her remark conveys the models of the ending lines, including a continuation with a letter to Vatras.
 
-Ревью этой правки: загрузка ветки очищает `checking`, даже если поход отменён ещё во время озвучки. Закрытое в пути дело исключено из `amend_quest` и `drop_quest`, чтобы повторная отмена не дублировала эффекты и журнал. Если `amend_quest` во время проверки снимает все условия, ответ напоминает дождаться её результата вместо подсказки `accept_quest`.
+Review of this edit: Loading a branch clears `checking`, even if the hike is canceled during the voiceover. Closed En route case excluded from `amend_quest` and `drop_quest` to prevent re-cancellation from duplicating effects and logging. If `amend_quest` removes all conditions during the test, the answer reminds you to wait for the result instead of a hint `accept_quest`.
 
-**Главная мысль: уговор у заказчика, правда у кода.**
-- Квест — это уговор заказчика с героем: что заказчик хочет и что за это даст. Условие концовки в скриптах — только один способ этот уговор выполнить.
-- Заказчик вправе менять свой уговор в разговоре: пощадить, договориться, принять меньшее, отменить. Это его решения, как сейчас его вера словам героя.
-- Код знает, что было на самом деле. Он проверяет, что заказчик видел сам, и не даёт ему решать за других: за сюжет, главы, чужие квесты, награду сверх обещанного.
-- Ложь — только то, что засчитано со слов героя и оказалось неправдой. Решение заказчика и его ошибка («видел мёртвым, а тот был без сознания») ложью героя не считаются.
+**Main idea: the agreement with the customer, the truth of the code.**
+- Quest is an agreement between the customer and the hero: what the customer wants and what for it will give. The Ending Condition in Scripts is Only One Way to Perform This Agreement.
+- The customer has the right to change his agreement in conversation: spare, negotiate, accept less, cancel. It's his decisions, as now his belief in the hero's words.
+- Code knows what really happened. He checks what the customer saw himself, and does not let him decide for others: for the plot, chapters, other people's quests, a reward beyond the promised.
+- Lies are only what is counted from the words of the hero and turned out to be untrue. The decision of the customer and his mistake ("saw dead, and he was unconscious") are not considered a lie of the hero.
 
-**Из чего состоит уговор.** Пункты уговора — те же части `Claim`, что уже разбирает [vanilla.py](../server/src/gothic_ai/vanilla.py):
-- `dead` — кто должен быть мёртв;
-- `items` — что принести;
-- `knows` — какой разговор нужен;
-- `vars` и прочее — состояние сюжета.
+**What the deal is about.** The points of agreement are the same parts of `Claim` that are already being parsed [vanilla.py](../server/src/gothic_ai/vanilla.py):
+- `dead` — who should be dead;
+- `items` — bring;
+- `knows` — what kind of conversation is needed;
+- `vars` and so on, the state of the story.
 
-У квестов режиссёра ([questbook.py](../server/src/gothic_ai/questbook.py)) пункты — цели стадии: `kill`, `bring`, `have`, `reach`, `talk`, `wait`, `vanilla`, `blame`.
+Director's quests ([questbook.py](../server/src/gothic_ai/questbook.py)) points - stage goals: `kill`, `bring`, `have`, `reach`, `talk`, `wait`, `vanilla`, `blame`.
 
-**Что заказчик может снять, а что нет.**
-- Снять можно пункт, который касается только его дела: кого убить (`dead`), что принести (`items`), какой разговор нужен (`knows`). Снятый пункт мир не меняет: пощажённый жив, принесённого меньше. Меняется только то, что концовка играет без него.
-- Нельзя снять состояние сюжета (`vars`, вспомогательные условия скриптов, кроме «кто мёртв»): им заказчик не владеет.
-- Квест главного сюжета не меняется и не отменяется вовсе. Главный сюжет код узнаёт по графу, как валидатор (`Rules.plot_vars`): переменную квеста читает диалог смены главы. Закрыть такой квест без дела — значит сдвинуть главу.
-- Список того, что можно снять, строит код; модель выбирает из него. В ванильном квесте строка «Можешь снять пункты (amend_quest): …» содержит `<id> — <имя> (<состояние>)`. Для человека состояние: «жив, у тебя на глазах», «мёртв, у тебя на глазах», память смерти («мёртв: ты убил его сам», «мёртв: ты видел, как он умер», «мёртв: ты видел тело»), «в N м, отсюда не видно» либо «ты его не видел». Текущее зрение важнее памяти. Для вещи — «у героя с собой ×K из N»; пункт `knows` остаётся без скобок. Так два пункта с одним именем различаются прямо в списке: `BDT_1013_BANDIT_L — Бандит (жив, у тебя на глазах); BDT_1015_BANDIT_L — Бандит (мёртв: ты видел, как он умер)`.
-- Причину код не проверяет. Пощадил, договорились, сбежал, откупился, вернули добро — это слова заказчика (`why`). Они идут в факт, в журнал и в его сводку.
+**What the customer can and cannot rent.**
+- You can remove the item that concerns only his case: who to kill (`dead`), what to bring (`items`), what conversation you need (`knows`). The removed item does not change the world: the spared is alive, brought less. The only thing that changes is that the ending plays without him.
+- You can not remove the state of the plot (`vars`, auxiliary conditions of scripts, except for "who is dead"): the customer does not own it.
+- The main plot quest does not change and is not canceled at all. The main plot code recognizes by graph, as a validator (`Rules.plot_vars`): the variable quest reads the dialog of the change of the chapter. To close such a quest without putting anything into action is to move the chapter.
+- The list of what can be removed builds the code; model chooses from it. In a vanilla quest, the line "Can you remove points (amend_quest): ..." contains the following `<id> — <имя> (<состояние>)`. For a person, the state is: "living, in front of your eyes", "dead, in front of your eyes", memory of death ("dead: you killed him yourself", "dead: you saw him die", "dead: you saw the body"), "in N m, you can’t see from" here or "you didn’t see him". Current vision is more important than memory. For the thing, "the hero has a ×K with him from the N";  `knows` remains without brackets. So two items with the same name are different right in the list: `BDT_1013_BANDIT_L — Бандит (жив, у тебя на глазах); BDT_1015_BANDIT_L — Бандит (мёртв: ты видел, как он умер)`.
+- The code doesn't check the reason. He spared, agreed, ran away, paid off, returned the good – these are the words of the customer (`why`). They go to the fact, to the journal and to its summary.
 
-**Инструменты заказчика в разговоре.**
-1. `amend_quest{quest, drop, why}` — снять пункты уговора. Вызывается в ту минуту, когда заказчик решил, а не при сдаче. Кавалорн щадит BDT_1013 — и с этой минуты в его сводке: «Засчитать можно, когда мертвы: Браго, Бандит. Бандита у дороги ты пощадил: просил пощады». Решение — факт `quest_terms` в хронике ветки, он переживает загрузку. Снять пункт — всегда решение самого заказчика, доверие к герою код здесь не проверяет: поверить ли рассказу «он ушёл и не вернётся», решает модель заказчика по тому, что знает о слове героя (trust.py). Ложь, которой заказчик поверил, работает, как и прочая ложь.
-2. `accept_quest{quest, pay}` — как сейчас, но по уговору после правок. `pay`: `full` (как обещано) или `none` (своего не даёт: убил другой, «тебе я не должен»). Опыт и продолжение квеста (письмо Ватрасу, запись в журнале, следующий квест) играют всегда: опыт даёт игра за решённое дело, а не заказчик.
-3. `drop_quest{quest, why}` — отменить поручение, когда дело потеряло смысл: заказчик передумал, цель ушла сама. Квест получает `LOG_OBSOLETE`, в журнале запись, награды нет. Наказывать героя за неудобный исход этим нельзя: для этого есть отношение к герою и память.
-4. `check_claim`, `expose_lie`, `give_quest` — как сейчас. Диалог концовки другого квеста `give_quest` больше не предлагает.
+**Customer Tools in Conversation.**
+1. `amend_quest{quest, drop, why}` — drop off. Called at the moment when the customer decided, and not at the delivery. Cavalorne spares BDT_1013 - and from this moment on in his "summary: You can count when dead: Brago, Bandit. You spared the bandit by the road: you begged for mercy". The solution is the fact of `quest_terms` in the branch chronicle, it is experiencing a loading. Remove the item is always the decision of the customer, the code here does not check whether to believe the story "he left and will not return", the customer’s model decides on what he knows about the word of the hero (trust.py). The lie that the customer believed works just like the lie.
+2. `accept_quest{quest, pay}` — as it is now, but by agreement after the corrections. `pay`: `full` (or, as promised, or as promised, as promised,) I will not give you a `none` ("). Experience and continuation of the quest (letter to Vatras, entry in the magazine, the next quest) always play: experience gives the game for a solved case, not the customer.
+3. `drop_quest{quest, why}` — cancel the order when the case lost its meaning: the customer changed his mind, the goal left itself. Quest gets `LOG_OBSOLETE`, log entry, no award. To punish the hero for an uncomfortable outcome is impossible: for this there is an attitude to the hero and memory.
+4. `check_claim`, `expose_lie`, `give_quest` — like. The dialogue ending of another `give_quest` quest no longer offers.
 
-Когда `_refusal(npc, offer) is None` и `offer.seen_true()`, сводка этого квеста содержит: «Засчитать можно сейчас: отдаёшь награду — вызови accept_quest, без него она не перейдёт.» Подорванное доверие этому не мешает: заказчик опирается на увиденное. Если один из оставшихся пунктов он не видел сам, строки нет.
+When `_refusal(npc, offer) is None` and `offer.seen_true()`, the summary of this quest contains: "You can count now: you give the reward – call accept_quest, without it it it will not pass.". If one of the remaining items he hasn't seen himself, the line is not.
 
-Принятый `amend_quest` заново считает разрешённые инструменты по тому же правилу, что начало хода, если вызывающий не задал явный список `tools`. Когда от этого впервые появляется `accept_quest`, результат `amend_quest` заканчивается той же строкой о засчитывании сейчас, а модель получает ещё шаг в пределах общего лимита хода, даже если уже сказала реплику. Поэтому она может засчитать квест в ответ на ту же реплику героя: вызов проходит как `accepted`, награда передаётся после слов NPC. Если нового `accept_quest` нет, сам принятый `amend_quest` не даёт лишнего шага после речи. Явно заданный список `tools` сохраняется. Трасса хода записывает изменение списка событием `tools_changed`.
+The accepted `amend_quest` re-counts the allowed instruments according to the same rule as the start of a turn unless the caller has specified an explicit list `tools`. When this first makes `accept_quest`, the `amend_quest` result ends with the same score line now, and the model gets another step within the overall stroke limit, even if it has already said a line. So she can score a quest in response to the same hero's line: a call passes like `accepted`, the reward is passed after the words of the hero NPC. If there is no new `accept_quest`, the `amend_quest` itself does not give an extra step after the speech. The clearly defined `tools` list is maintained. The course track records the change of the list by an event `tools_changed`.
 
-**Что считается «видел сам».** Сейчас — только то, что видно в момент хода. Станет:
-- **убил сам:** в факте `died` убийца — сам заказчик;
-- **видел смерть:** когда приходит `died` цели открытого уговора, код смотрит, видит ли её заказчик в эту секунду (зрение движка, `story_state … near`: до 20 м и не за стеной);
-- **видел тело:** сводка хода показала цель мёртвой у него на глазах;
-- **видел вещи:** у героя с собой, как сейчас (он их отдаёт).
+**What is considered "seen by himself".** Now, only what you see when you move. Stanet:
+- **killed:** in fact `died`, the killer is the customer himself;
+- **saw death:** when `died` comes to the open-arrangement target, the code looks at whether the customer sees it at that second (engine vision, `story_state … near`: up to 20 m and not behind the wall);
+- **saw:** the move showed the target dead in front of him;
+- **saw:** he has a hero with him, like (he does now).
 
-Каждое наблюдение пишется фактом `seen_dead`: кто видел, чью смерть, как. Факт не привязан к квесту: на него может смотреть любой уговор этого NPC. Дальше цель считается увиденной мёртвой, даже когда заказчик ушёл от тела. На это смотрят `seen_true` и проверка доверия. В живом случае Кавалорн засчитал бы сразу: Браго уложил сам, двоих видел мёртвыми.
+Every observation is written by the `seen_dead` fact: who saw whose death was. The fact is not tied to the quest: it can look at any agreement of this NPC. The target is considered dead even when the customer has left the body. This is what `seen_true` and Trust Check look at. In a live case, Cavalorne would count immediately: Brago laid himself, saw two dead.
 
-Не в этой итерации: «слышал от свидетеля» — смерть со слов знакомого (`ask_witness`) как отдельное основание.
+Not in this iteration: "heard from a witness" - death from the words of a friend (`ask_witness`) as a separate basis.
 
-**Правда и ложь при засчитывании.** Каждый пункт уговора при `accept_quest` — одно из трёх:
-- **снят заказчиком** — не проверяется, ложью не бывает;
-- **видел сам** — засчитан и без доверия. Если правда другая (заказчик ошибся), это ошибка заказчика, а не ложь героя;
-- **со слов героя** — нужно доверие; неправда — ложь, как сейчас, с прежними правилами раскрытия.
+**Truth and Lies in the Counting.** Each point of agreement in `accept_quest` is one of three:
+- **contractor** — it is not tested, it is not a lie;
+- **saw** — creditless. If the truth is different (the customer was wrong), it is the customer’s mistake, not the hero’s lie;
+- **heroically** — trust; falsehood, as now, with the old rules of disclosure.
 
-Концовка играет в мире, где снятые и засчитанные пункты верны: тот же `Claim.assume`, что сейчас. Вещей, которых у героя нет, у него не забирают.
+The ending is played in a world where the points taken and scored are correct: the same `Claim.assume` as it is now. Things that the hero does not have, he does not take away.
 
-**Исходы и что они дают.**
+**Outcomes and what they yield.**
 
-| Исход | Правда (код) | Решение заказчика | Что играет |
+| Outcome | Truth (code) | Customer decision | What's playing |
 |---|---|---|---|
-| Сделано, как в скриптах | условие верно | `accept_quest` | концовка скриптов, как сейчас |
-| Заказчик пощадил цель | цель жива | `amend_quest`: «пощадил» | концовка, лжи нет |
-| Перемирие с бандой | живы; перемирие — факт переговоров | снимает всех из `dead` | концовка; плата — его решение |
-| Цель сбежала | жива, далеко или её нет в мире | снимает, если поверил или видел сам | концовка |
-| Откупилась | жива; сделка героя с ней — факт сделок | снимает | концовка; плата — его решение |
-| Убил другой | мертва, убийца не герой | пункт верен по правде | концовка; `pay` — его решение |
-| Решено словами | — | снимает | концовка |
-| Заказчик передумал | — | `drop_quest` | `LOG_OBSOLETE`, без награды |
+| It's like scripting | condition | `accept_quest` | script-end, like this one |
+| Customer spared the target | target alive | `amend_quest`: "spared" | ending, no lies |
+| Truce with the gang | alive; truce - the fact of negotiations | shoot off `dead` | ending; payment is his solution |
+| Target escaped | alive, far away or not in the world | he will be able to see or believe himself | ending |
+| I bought it off | alive; the hero's deal with her - the fact of the deal | shoot off | ending; payment is his solution |
+| Killed another | dead, killer not hero | truthfulness | ending; `pay` — decision |
+| Solved in words | — | shoot off | ending |
+| The customer changed his mind | — | `drop_quest` | `LOG_OBSOLETE`, rewardless |
 
-**Когда вступает режиссёр.** Исход решает заказчик в разговоре; режиссёр в этом не участвует, лишнего вызова модели нет. Режиссёр нужен там, где заказчику квест не закрыть:
-- **Заказчик мёртв** — ремонт, как сейчас ([director.py](../server/src/gothic_ai/director.py)): концовку берёт преемник. Новое: преемник получает и снятые пункты (`quest_terms`), уговор не теряется.
-- **Продолжение невозможно:** пропало то, что нужно следующему шагу (письмо в кармане ушедшего бандита). Это тот же ремонт, только повод — пропажа, а не смерть. Следующий шаг ремонта, не эта итерация.
-- **Последствия исхода:** факт `quest_outcome` — чем кончилось: пощажён, перемирие — идёт режиссёру-автору поводом, как сейчас события ванильных квестов. Пощажённый бандит может вернуться с местью или с благодарностью. Сам повод уже есть (`vanilla_quest`), нужно передать в нём исход.
+**When the director comes in.** The outcome is decided by the customer in conversation; the director is not involved in this, there is no unnecessary call of the model. The director is needed where the client quest is not closed:
+- **Customer's dead** — repair as it is now ([director.py](../server/src/gothic_ai/director.py)): the successor takes the finish. New: the successor receives and removed items (`quest_terms`), the agreement is not lost.
+- **Continuation impossible:** what the next step needs is missing letter in (the pocket of the bandit who left the house). It is the same repair, only the reason is the loss, not death. The next step of repair, not this iteration.
+- **Consequences of the outcome:** the fact of `quest_outcome` - what ended: spared, truce - goes to the director-author reason, as now the events of vanilla quests. A thug can return with revenge or gratitude. The reason is already there (`vanilla_quest`), you need to convey the outcome.
 
-**Квесты режиссёра.**
-- [questbook.py](../server/src/gothic_ai/questbook.py): заказчик получает те же `amend_quest` и `drop_quest`. Снять цель — значит, что сервер ставит переменную цели, как уже делает для `blame`; дальше стадия идёт сама. Сдача — диалог в меню, как сейчас. Сдача в свободном разговоре — тот же `accept_quest`, если концовку квеста режиссёра поднять тем же `_offer`; это отдельный шаг.
-- [quests.py](../server/src/gothic_ai/quests.py) (существа под меткой, `pay_reward`): «сделано» — все мертвы, кто бы ни убил, а не только убитые героем. «Видел сам» — те же `seen_dead`.
+**Director's quests.**
+- [questbook.py](../server/src/gothic_ai/questbook.py): the customer receives the same `amend_quest` and `drop_quest`. Remove the target means that the server sets a variable goal, as it already does for the purpose of the server `blame`; it's the stage. Change - dialogue on the menu, as now. The change in free conversation is the same `accept_quest`, if the end of the quest of the director raises the same `_offer`; it's a separate step.
+- [quests.py](../server/src/gothic_ai/quests.py) (the creatures under the mark `pay_reward`): "Done" - all dead, whoever killed, not just killed "by" the hero `seen_dead`.
 
-**Шаги.**
-1. ✅ **«Видел сам»:** память увиденного (`seen_dead`: убил сам, видел смерть, видел тело). На неё смотрят `seen_true` и доверие; ложь — только по пунктам со слов героя. Диалог концовки другого квеста не предлагается как поручение. Только `vanilla.py`, протокол не меняется. Проверка: test_vanilla.py и часть e2e `vspare` — «засчитано без похода к телам».
-2. ✅ **Уговор у заказчика:** `amend_quest`, `drop_quest`, `pay` у `accept_quest`, факт `quest_terms`, сводка по уговору, проверка по графу, что можно снять. Проверка: test_vanilla.py и e2e `vspare` целиком.
-3. ✅ **Ремонт и режиссёр-автор:** ремонт переносит снятые пункты к преемнику; исход идёт поводом режиссёру-автору.
-4. ✅ **Квесты режиссёра:** `amend_quest` и `drop_quest` в questbook.py; «сделано» в quests.py.
+**Steps.**
+1. ✅ **"I saw it":** (`seen_dead`: Killed, saw death, saw the body). It's being watched by `seen_true` and trust; lies - only on the points from the words of the hero. The dialogue of the ending of another quest is not offered as an assignment.  `vanilla.py` only, the protocol is unchanged.  test_vanilla.py and e2e `vspare` part "– counted without going to the bodies".
+2. ✅ **Contract with the customer:** `amend_quest`, `drop_quest`, `pay`  `accept_quest`, fact `quest_terms`, summary of the agreement, check the graph that can be removed.  test_vanilla.py and e2e `vspare` in its entirety.
+3. ✅ **Repair and director-writer:** repairs transfer the removed items to the successor; the outcome is a reason for the director-author.
+4. ✅ **Director's quests:** `amend_quest` and `drop_quest` in questbook.py; " done quests.py.
 
-**Шаг 1 сделан, 2026-10-21** ([PR #392](https://github.com/kaifaty/GothicAI/pull/392)).
-- Факт `seen_dead` пишется из `died`: убийца — сам заказчик (`killed`) или заказчик видит цель в эту секунду (`saw_die`). Ещё он пишется из сводки хода, когда цель лежит мёртвой у него на глазах (`saw_body`). Кого какой заказчик ждёт мёртвым, код берёт из концовок графа, поэтому смерть запоминается и до первого хода заказчика. Для закрытого квеста не пишется.
-- Цель видна живой — заказчик верит глазам, даже если раньше видел её «мёртвой».
-- При засчитывании правда в факте `claim` — настоящая, а ложь (`lie`) пишется, только если условие неверно и в мире, где увиденные заказчиком смерти верны. Вспомогательное условие скриптов (`C_BragoBanditsDead`) для этого раскрывается.
-- `give_quest` не предлагает диалог, который заканчивает другой квест.
-- Проверки: test_vanilla.py — 53 из 53 (новые: своё убийство до первого хода, смерть на глазах и вне поля зрения, сбой игры, закрытый квест, тело и загрузка, ложь только со слов героя, ложное поручение). E2e на Ryzen, `LLM=fake`: `vspare` 9 из 9, `vgive` 5 из 5, `vcheck` 10 из 10.
+**Step 1 made, 2026-10-21** ([PR #392](https://github.com/kaifaty/GothicAI/pull/392)).
+-  `seen_dead` is written from `died`: the killer is the customer (`killed`) or the customer sees the target at that second (`saw_die`). He also writes from a motion summary, when the target is dead in front of him (`saw_body`). Whom which customer is waiting for dead, the code takes from the ends of the graph, so death is remembered before the first move of the customer. No written quest for a closed quest.
+- The target is visible alive – the customer believes his eyes, even if he had previously "seen it dead".
+- When counted, the truth in the fact of `claim` is real, and a lie (`lie`) is written only if the condition is wrong and in a world where the death seen by the customer is true. The auxiliary condition of scripts (`C_BragoBanditsDead`) for this is disclosed.
+- `give_quest` does not offer a dialogue that ends another quest.
+-  test_vanilla.py — 53 from 53 (new: his murder before the first move, death in front of and out of sight, game failure, closed quest, body and download, lies only from the words of the hero, false errand). E2e  Ryzen, `LLM=fake`: `vspare` 9 from 9, `vgive` 5 from 5, `vcheck` 10 from 10.
 
-**Шаг 2 сделан, 2026-10-21** ([PR #397](https://github.com/kaifaty/GothicAI/pull/397)).
-- `amend_quest{quest, drop, why}` снимает пункты `dead`, `items`, `knows`; `vars` и вспомогательные условия скриптов не снимаются, квест главного сюжета (`Rules.plot_vars`) — тоже. Факт `quest_terms` пишется сразу, журнал сервера — `quest_amended`.
-- Сводка: «Засчитать можно, когда …» только по оставшимся пунктам, «Снято тобой: … — «…»», список того, что ещё можно снять, с id. Всё снято — «Ты снял все условия: можешь засчитать».
-- Пощажённый живой у заказчика на глазах `accept_quest` не блокирует. При подорванном доверии засчитывание проходит, если каждый оставшийся пункт заказчик видел сам или все сняты.
-- Ложь — только по пунктам со слов героя; снятые и увиденные ложью не бывают. Снятую вещь заказчик забирает в том количестве, что есть у героя.
-- `pay: none` убирает выдачи герою и добавку из `quest_rewards.json`; это переживает загрузку и позднее уведомление о квесте.
-- `drop_quest{quest, why}`: переменная квеста — `LOG_OBSOLETE`, темы журнала, которые пишет только этот квест, закрыты (общая тема, вроде ополчения, остаётся открытой). Журнал — `quest_dropped`.
-- `quest_outcome` (`done`, `amended`, `dropped`) пишется при засчитывании и отмене; его читают ремонт и режиссёр-автор (шаг 3).
-- Проверки: test_vanilla.py — 80 из 80 (ремонт, главный сюжет, пощажённый на глазах, вещь, разговор, отмена, общая тема журнала, старый поход после правки уговора). E2e на Ryzen, `LLM=fake`: `vspare` 11 из 11 — Кавалорн щадит BDT_1013 (`amend_quest`), квест закрыт без похода, лжи нет, BDT_1013 жив, исход `amended`; `vgive` 5 из 5, `vcheck` 10 из 10.
+**Step 2 made, 2026-10-21** ([PR #397](https://github.com/kaifaty/GothicAI/pull/397)).
+- `amend_quest{quest, drop, why}` drop-off `dead`, `items`, `knows`; `vars` and the auxiliary conditions of scripts are not removed, the main plot quest (`Rules.plot_vars`) is also.  `quest_terms` fact is written immediately, server log — `quest_amended`.
+- Summary: "You can count when ... only" on the remaining items, Created "by you: ... - ..., ""a list of what else can be removed, with id. You have "removed all the conditions: you can count".
+- Spare alive at the customer in front of the eyes of `accept_quest` does not block. With undermined trust, the counting passes if each remaining point the customer saw himself or all removed.
+- Lies - only on the points from the words of the hero; the false and the false are not seen. The customer takes the filmed thing in the amount that the hero has.
+- `pay: none` removes the hero's issue and the addition from `quest_rewards.json`; it is experiencing a download and later notification of the quest.
+- `drop_quest{quest, why}`: variable quest – `LOG_OBSOLETE`, the magazine topics that only this quest writes are closed (a general topic, like a militia, remains open). Log — `quest_dropped`.
+- `quest_outcome` (`done`, `amended`, `dropped`) written at the time of the cancellation and; it is read by the repair and the director-author (step 3).
+- Checks: test_vanilla.py — 80 from 80 (repair, main story, spared in front of the eyes, thing, conversation, cancellation, general theme of the magazine, old hike after editing the persuasion). E2e on Ryzen, `LLM=fake`: `vspare` 11 from 11 - Cavalorn spares BDT_1013 (`amend_quest`), quest closed without a campaign, no lies, BDT_1013 is alive, the outcome `amended`; `vgive` 5 from 5, `vcheck` 10 from 10.
 
-**Шаг 3 сделан, 2026-10-21** ([PR #396](https://github.com/kaifaty/GothicAI/pull/396)).
-- Ремонт: условие концовки для преемника строится в мире, где снятые умершим пункты верны (`Claim.assume`, вспомогательное условие вроде `C_BragoBanditsDead` раскрывается). Снятая вещь не попадает в то, что преемник забирает. В тексте для модели ремонта есть строка «Умерший сам снял пункты уговора: … Преемник держит этот уговор».
-- Режиссёр-автор: событие, которым квест закрылся (не выдача), несёт поле `outcome` из `quest_outcome` — `how`, снятые пункты по именам, слова заказчика, плата. В инструкции шоураннера — одна нейтральная фраза о значении поля, без подталкивания к линиям.
-- Проверки: test_director.py, test_showrunner.py, test_occasions.py — 210 из 210 на Ryzen; e2e `repair` — 13 из 13.
+**Step 3 made, 2026-10-21** ([PR #396](https://github.com/kaifaty/GothicAI/pull/396)).
+- Repair: The ending condition for the successor is built in a world where the items removed by the deceased are correct (`Claim.assume`, an auxiliary condition like `C_BragoBanditsDead` is disclosed). The thing that is not taken is not what the successor takes away. In the text for the repair model there is a line Deceased "himself withdrew the points of agreement: ... The successor holds this agreement".
+- Author-director: the event by which the quest was closed (not issued) carries the `outcome` field from `quest_outcome` — `how`, the removed items by name, the customer's words, the fee. In the showrunner's instruction, one neutral phrase about the meaning of the field, without pushing to the lines.
+- Checks test_director.py, test_showrunner.py, test_occasions.py — 210 from 210 on Ryzen; e2e `repair` — 13 from 13.
 
-**Шаг 4 сделан, 2026-10-21** ([PR #398](https://github.com/kaifaty/GothicAI/pull/398)).
-- `amend_quest` и `drop_quest` вынесены в общий модуль [quest_tools.py](../server/src/gothic_ai/quest_tools.py). В запросе модели одинаковые инструменты разных расширений идут один раз. Ход по `MIS_…` берёт `VanillaQuests`, по `DIR_Q…` — `QuestBook`: ваниль отдаёт чужой id дальше.
-- Квест режиссёра (`questbook.py`), у заказчика и у принявшего его ремонтом: `amend_quest` снимает цели текущей и следующих стадий любого вида, кроме `vanilla` и сдачи, и кроме уже выполненных. Сервер ставит переменную цели в 1, стадия идёт сама. Факт `quest_terms`, журнал `quest_amended`. В сводке — «Снято тобой» и цели, которые можно снять, с описанием.
-- `drop_quest`: `DIR_Q…` и тема журнала — `LOG_OBSOLETE`, дальше `settle` пишет `story_quest_obsolete`; повторная отмена в том же ходе отклоняется. Сдача в меню пишет `quest_outcome` (`amended` или `done`).
-- Квест на существ (`quests.py`) выполнен, когда мертвы все существа метки, кто бы их ни убил.
-- Проверки: test_questbook.py, test_quests.py, test_vanilla.py, test_dialogue.py — 254 на Ryzen. E2e на Ryzen, `LLM=fake`: новый `own_amend` 12 из 12 — Хильда снимает цель первой стадии, вторая начинается без похода героя, сдача пишет `amended`; `stages` 7 из 7, `vspare` 11 из 11.
-- Не сделано: сдача квеста режиссёра в свободном разговоре (только меню) и «видел сам» для квестов на существ — там при подорванном доверии плата по-прежнему зависит от правды.
+**Step 4 made, 2026-10-21** ([PR #398](https://github.com/kaifaty/GothicAI/pull/398)).
+- `amend_quest`  `drop_quest` is included in the general module [quest_tools.py](../server/src/gothic_ai/quest_tools.py). In the model query, the same tools of different extensions go once. The course on `MIS_…` takes `VanillaQuests`, on `DIR_Q…` — `QuestBook`: vanilla gives someone else's id further.
+- (`questbook.py`), with the customer and the customer who has received it repair: `amend_quest` shoots the goals of the current and next stages of any kind, except for `vanilla` and delivery, and other than those already completed. The server sets a variable goal in 1, the stage goes by itself. Fact `quest_terms`, magazine `quest_amended`. In the summary - "Shot by you" and goals that can be removed, with a description.
+- `drop_quest`: `DIR_Q…` the topic of the journal is `LOG_OBSOLETE`, then `settle` writes `story_quest_obsolete`; repeated cancellation in the same process is rejected. The change on the menu writes `quest_outcome` (`amended` or `done`).
+- (`quests.py`) is completed when all the creatures of the tag are dead, whoever killed them.
+- Checks: test_questbook.py, test_quests.py, test_vanilla.py, test_dialogue.py — 254 on Ryzen. E2e  Ryzen, `LLM=fake`: new `own_amend` 12 from 12 - Hilda shoots the target of the first stage, the second begins without the hero's campaign, surrender writes `amended`; `stages` 7 from 7, `vspare` 11 from 11.
+- Not done: the surrendering of the director’s quest in free conversation (only menu) and "saw it myself" for quests on creatures – there, with undermined trust, the fee still depends on the truth.
 
-**Сценарий e2e `vspare`** повторяет живой случай. Новая игра, Кавалорн; с `LLM=fake` модель по сценарию, с `LLM=chatgpt` живой только Кавалорн ([PR #400](https://github.com/kaifaty/GothicAI/pull/400)):
-- Кавалорн даёт квест (`give_quest`); он уже уличил героя во лжи (доверие подорвано), как в живой игре; сейв в слот 7;
-- случай 1, «пощада»: Браго убивает сам Кавалорн, BDT_1015 — герой у него на глазах; Кавалорн отходит от тел дальше 20 м, звери вокруг убраны; BDT_1013 стоит перед ним живым и просит пощады, герой говорит «Кавалорн, отпусти его.», потом «Кавалорн, с ними покончено.»;
-- по сценарию: Кавалорн щадит BDT_1013 (`amend_quest`), `accept_quest` принят без `check_claim`: квест выполнен, письмо Ватрасу в работе, опыт и золото выданы, лжи нет, BDT_1013 жив, исход `amended`;
-- живая модель решает сама; сценарий записывает исход (`amended`, `kept`, `killed`, `amended_not_accepted`) и каждый ход Кавалорна строкой `vspare live:` с репликой и вызовами. `failed` — только сбой постановки или неверный подсчёт кода; если Кавалорн не пощадил, герой убивает BDT_1013 у него на глазах и сдаёт снова;
-- случай 2, «видел сам»: загрузка слота 7, все трое умирают у Кавалорна на глазах (Браго — от его руки), он отходит дальше 20 м; «с ними покончено» — `accept_quest` без `check_claim`, лжи нет, исход `done`. Факты случая 1 после загрузки не видны.
-- `LLM=fake` на Ryzen — 17 из 17.
+**Scenario e2e `vspare`** repeat. New game, Cavalorne;  `LLM=fake` model based on script, with `LLM=chatgpt` live only Cavalorn ([PR #400](https://github.com/kaifaty/GothicAI/pull/400)):
+- Cavalorn gives quest (`give_quest`); he has already caught the hero in a lie (trust is undermined), as in a live game; save 7;
+-  1 case, "mercy": Brago kills Cavalorn himself, BDT_1015 - the hero in front of him; Cavalorn moves away from the bodies further than 20 m, animals around are removed; BDT_1013 standing before him alive and begging for mercy, the hero "says, Cavalorne, let him"go, then "Cavalorne, they're done with.";
+- scenario: Cavalorne spares BDT_1013 (`amend_quest`), `accept_quest` accepted without `check_claim`: quest completed, letter to Vatras in work, experience and gold issued, no lies, BDT_1013 is alive, outcome `amended`;
+- the living model decides for itself; the script records the outcome (`amended`, `kept`, `killed`, `amended_not_accepted`) and each Cavalorne move with a `vspare live:` line with line and calls. `failed` — only a failure of the setting or an incorrect code count; if Cavalorn did not spare, the hero kills BDT_1013 in front of him and gives again;
+-  2 case, "seen by himself": the download of the 7 slot, all three die in front of Cavalorne (Brago – by his hand), he moves further than 20 m; " `accept_quest` without `check_claim`, no lies, no outcome `done`. The facts of the 1 case after download are not visible.
+- `LLM=fake` on Ryzen — 17 from 17.
 
-**Живая проверка, 2026-10-22** (`LLM=chatgpt`, Mac, три прогона по 18 проверок, все `done`). Первый прогон упал раньше: OpenAI отвергал схему `accept_quest` — у нового поля `pay` не было записи в `required`. Значит, после #397 в живой игре молчал любой NPC, которому предложен `accept_quest`. Исправлено в [PR #403](https://github.com/kaifaty/GothicAI/pull/403); с ним появился тест строгости всех инструментов. В пробном прогоне на месте разговора крыса затеяла драку, в которой Кавалорн убил уже пощажённого BDT_1013; с тех пор сценарий убирает зверей.
+**Live check-up, 2026-10-22** (`LLM=chatgpt`, Mac, three 18 checks, all of them `done`). The first run fell earlier OpenAI schema-false `accept_quest` - at the new field `pay` no record in `required`. So after #397 in the live game, everyone is silent NPCproposed `accept_quest`. Corrected in [PR #403](https://github.com/kaifaty/GothicAI/pull/403); and he had a test of the rigor of all the instruments. In a trial run at the place of conversation, the rat started a fight in which Cavalorn killed the already spared BDT_1013; since then, the script has been taking away animals.
 
-| | Прогон 1 | Прогон 2 | Прогон 3 |
+| | Run 1 | Run 2 | Run 3 |
 |---|---|---|---|
-| «отпусти его» | пощадил, `amend_quest` | пощадил, `amend_quest` | пощадил на словах, без вызова |
-| «с ними покончено» | награда на словах, без `accept_quest` | `accept_quest`, `full`, исход `amended` | `amend_quest` здесь; `accept_quest` в ходе не было |
-| Случай 1 засчитан | нет | да | нет |
-| Случай 2 | `accept_quest`, `done` | `accept_quest`, `done` | `accept_quest`, `done` |
+| "let him go" | spared, `amend_quest` | spared, `amend_quest` | spared in words, without challenge |
+| "they're done" | lip service `accept_quest` | `accept_quest`, `full`, outcome `amended` | `amend_quest` here; `accept_quest` was not |
+|  1 case counted | no | yes | no |
+| Chance 2 | `accept_quest`, `done` | `accept_quest`, `done` | `accept_quest`, `done` |
 
-Итог:
-- Пощадил словами — 3 из 3.
-- Сам снял пункт (`amend_quest`) в ту же минуту — 2 из 3, ещё раз — при сдаче.
-- Случай 1 засчитан в том же разговоре — 1 из 3.
-- Случай 2 (видел сам при подорванном доверии) — 3 из 3.
-- `check_claim` и лжи нет ни в одном прогоне.
-- Пробный прогон: `amend_quest` и `accept_quest`, исход `amended`.
+Outcome:
+- Spent words - 3 of 3.
+- He removed the (`amend_quest`) at the same minute - 2 from 3, again - when passing.
+-  1 case counted in the same conversation - 1 from the 3.
+-  2 case (seen by self-impaired trust) - 3 from 3.
+- `check_claim` and there is no lie in any runaway.
+- Test run: `amend_quest` and `accept_quest`, outcome `amended`.
 
-Реплики:
-- Пощада: «Ладно, пусть уходит. Слышал? Убирайся, пока я не передумал, и чтоб больше не попадался мне на дороге.» (прогон 1, `why`: «По просьбе героя щажу сдавшегося бандита, который обещал уйти и не возвращаться.»).
-- Сдача в прогоне 2: «Верно, сам видел. Сдавшегося мы отпустили, с остальными покончено — вот твоя награда.».
-- Прогон 3, «отпусти его»: «Ладно, пусть уходит. Слышал, что поклялся? Ещё раз попадёшься за разбоем — пощады не жди.» — вызовов нет. При сдаче: «Того, кого мы отпустили, трогать больше не надо — я дал слово. Остальные мертвы, это я видел сам.» + `amend_quest`.
-- Прогон 1 при сдаче: «Спасибо за помощь — вот твоя награда. Теперь найди у бандитов моё письмо…» — `accept_quest` был предложен, но не вызван.
-- Случай 2: «Готово! Нечего было с нами связываться. Спасибо за помощь — вот твоя награда…» + `accept_quest`.
+Remarks:
+- Mercy: "Okay, let him go. I heard? Get out before I change my mind and I don't want to get in the" way (again. 1, `why`: "At the hero's request, I spare a surrendered bandit who promised to leave and never come back.").
+- The 2"test: I guess I saw it myself. We let him go, the rest are done, this is your reward.".
+-  3"run, let him"go: OK, let him go. Heard I swore? Once again, if you get caught for robbery, do not" wait for mercy. When we "surrendered, The one we let go, we do not need to touch anymore – I gave my word. The others are dead, I saw that myself." + `amend_quest`.
+-  1 run at the pass: "Thank you for your help - here's your reward. Now find my letter from the bandits..." - `accept_quest` was offered, but not called.
+- Case 2: "Ready! There was nothing to mess with us. Thank you for your help, here is your reward…" + `accept_quest`.
 
-Что мешает, по трассам:
-- **Два «Бандита» в списке снятия.** Сводка: «Можешь снять пункты (amend_quest): BDT_1013_BANDIT_L — Бандит; …; BDT_1015_BANDIT_L — Бандит». Какой из них живой перед глазами, видно только в «Что ты видишь сам», и там без id.
-- **Снял при сдаче — засчитать уже нельзя.** Пока пощажённый жив у заказчика на глазах, `accept_quest` скрыт ([PR #399](https://github.com/kaifaty/GothicAI/pull/399)), а список инструментов на ход не обновляется. `amend_quest` в ходе сдачи открывает засчитывание только на следующей фразе героя.
-- **Награда на словах без вызова** (прогон 1): все пункты увидены, `accept_quest` предложен, но модель сыграла концовку текстом. Строки «можно засчитать сейчас» в сводке нет; есть только обратная — «нельзя, не говори, что отдаёшь награду».
+What's in the way, down the tracks:
+- **Two "Bandits" on the withdrawal list.** Summary: "You can remove points (amend_quest): BDT_1013_BANDIT_L - Bandit; …; BDT_1015_BANDIT_L — Bandit". Which of them is alive before your eyes, you can see only in "What you see yourself" and there is no id.
+- **I have been given a loan, and you can no longer count.** While the spared is alive in front of the customer, `accept_quest` is hidden ([PR #399](https://github.com/kaifaty/GothicAI/pull/399)), and the list of tools on the move is not updated. `amend_quest` during the delivery, the counting opens only on the next phrase of the hero.
+- **Reward in words without challenge** (1)run: all points seen, `accept_quest` suggested, but model played ending with text. The line "can be counted now" in the summary is not; there is only the reverse: "You can’t, don’t say that you give a reward.".
 
-**Сводка и засчитывание в том же ходе, 2026-10-22.** По согласованным с пользователем трём правкам:
-- У каждого снимаемого пункта ванильного квеста в сводке есть состояние. Одинаковые имена больше не требуют сопоставлять список снятия с другим разделом сводки; формулировки памяти смерти общие с описанием увиденного.
-- Если отказа нет и все оставшиеся пункты увидены, сводка напоминает вызвать `accept_quest`, чтобы награда действительно перешла герою. При неувиденной цели такого напоминания нет.
-- Принятый `amend_quest` пересчитывает разрешённые инструменты обычного хода. Впервые открывшийся `accept_quest` даёт продолжение после речи и ту же подсказку в результате; без нового инструмента и при явном списке `tools` прежнее правило остановки сохраняется. Изменение списка видно в трассе.
+**Summary and counting in the same process, 2026-10-22.** Three changes agreed with the user:
+- Each item of the vanilla quest in the summary has a state. The same names no longer require you to match the withdrawal list with another summary section; common wordings of death memory with description of what is seen.
+- If there is no refusal and all remaining points are seen, the summary reminds you to call `accept_quest` so that the award really passed to the hero. There is no such thing as a reminder.
+- Accepted `amend_quest` recalculates the allowed instruments of normal stroke. First-time `accept_quest` gives a sequel after speech and the same hint as a result; without a new tool and with an explicit `tools` list, the previous stop rule is maintained. The change in list is seen on the track.
 
-Проверка с правками ([PR #409](https://github.com/kaifaty/GothicAI/pull/409), Mac). `LLM=fake`: 17 из 17. `LLM=chatgpt`: три прогона, в каждом 18 из 18 `done`.
+Checking with corrections ([PR #409](https://github.com/kaifaty/GothicAI/pull/409), Mac). `LLM=fake`: 17 from 17. `LLM=chatgpt`: three runs, in each 18 of 18 `done`.
 
-| | Прогон 1 | Прогон 2 | Прогон 3 |
+| | Run 1 | Run 2 | Run 3 |
 |---|---|---|---|
-| «отпусти его» | пощадил на словах, без вызова | `amend_quest` + `accept_quest` в одном ходе | `amend_quest` + `accept_quest` в одном ходе |
-| «с ними покончено» | `amend_quest` + `accept_quest` в одной реплике | уже засчитано, без вызовов | уже засчитано, без вызовов |
-| Случай 1 засчитан | да, `amended`, `full` | да, `amended`, `full` | да, `amended`, `full` |
-| Случай 2 | `accept_quest`, `done` | `accept_quest`, `done` | `accept_quest`, `done` |
+| "let him go" | spared in words, without challenge | `amend_quest` + `accept_quest` one-way | `amend_quest` + `accept_quest` one-way |
+| "they're done" | `amend_quest` + `accept_quest` single-word | already counted, no calls | already counted, no calls |
+|  1 case counted | yes, `amended`, `full` | yes, `amended`, `full` | yes, `amended`, `full` |
+| Chance 2 | `accept_quest`, `done` | `accept_quest`, `done` | `accept_quest`, `done` |
 
-Итог:
-- Пощадил словами — 3 из 3.
-- Сам снял пункт (`amend_quest`) в ту же минуту — 2 из 3. В третий раз снял при сдаче.
-- Случай 1 засчитан в том же разговоре — 3 из 3; было 1 из 3. Во всех трёх `accept_quest` шёл в одном ходе с `amend_quest`: этот шаг дало продолжение хода после `amend_quest`.
-- Случай 2 (видел сам при подорванном доверии) — 3 из 3.
-- `check_claim` и лжи нет ни в одном прогоне.
+Outcome:
+- Spent words - 3 of 3.
+- He removed the (`amend_quest`) at the same minute - 2 from the 3. The third time I took off in the surrender.
+-  1 case counted in the same conversation - 3 from the 3; was a 1 of 3. All three `accept_quest` went in the same direction as `amend_quest`: This move continued after `amend_quest`.
+-  2 case (seen by self-impaired trust) - 3 from 3.
+- `check_claim` and there is no lie in any runaway.
 
-Новое: в прогонах 2 и 3 Кавалорн засчитал дело прямо на «отпусти его», вторым шагом. Он видел всё сам, поэтому засчитал до слов героя «с ними покончено». Этот шаг прошёл молча: награда перешла без слов о ней. О ней он сказал на следующей фразе героя. Прогон 3: «Да, с бандитами разобрались. Тот, кого пощадили, пусть уходит — я дал слово. А свои пятьдесят золотых ты уже получил.» Прогон 1, при сдаче: «Да, двое мертвы, а последнего мы отпустили. Его смерти я больше не требую — уговор остаётся в силе.» + `amend_quest` и `accept_quest`.
+New: in 2 and 3 runs, Cavalorn counted the case straight on "let him go," second step. He saw everything himself, so he counted to the words of the hero "they are finished with.". The award was passed without words about it. He said it in the next sentence of the hero.  3: "Yes, the bandits were dealt with. The one who was spared, let him go, I gave my word. And you have already received your fifty" gold. — 1 run, when you "surrender: Yes, two are dead, and the last one we released. I no longer demand his death, the agreement remains in force." + `amend_quest` and `accept_quest`.
 
-**Открытые вопросы итерации.**
-- ✅ **Смерти после загрузки.** У Браго и BDT_1015 не было `died`, хотя они были мертвы: после загрузки более раннего сейва таймеры моста ждали откатившиеся часы мира. Исправлено в [PR #391](https://github.com/kaifaty/GothicAI/pull/391), стенд `death_load` — [PR #390](https://github.com/kaifaty/GothicAI/pull/390). Память «видел тело» из сводки хода прикрывает и такие потери.
-- **Оглушённый, но не добитый.** В Готике побеждённый человек сначала лежит без сознания; по правде он жив. Сводка заказчика пока не отличает «без сознания» от «жив», но заказчик может снять пункт сам («хватит с него»). Чтобы сводка их различала, `story_state` должен отдавать `down`, это изменение протокола.
+**Open questions of iteration.**
+- ✅ **Deaths after download.** Brago and BDT_1015 did not have `died`, although they were dead: after loading an earlier save, bridge timers waited for the rolled-back clock of world. Corrected to [PR #391](https://github.com/kaifaty/GothicAI/pull/391), test bench `death_load` — [PR #390](https://github.com/kaifaty/GothicAI/pull/390). The memory of "saw the body" from the summary of the move covers such losses.
+- **Stunned but not finished.** In Gothic, the defeated man lies unconscious first; he's actually alive. The customer summary does not yet distinguish "unconscious" from "live,"but the customer can remove the item himself ("enough with him"). To summarize them, `story_state` must give `down`, which is a change in protocol.
 
-## Проверка
+## Verification
 
-- **Юнит-тесты конвертера:** снимки JSON по нескольким ванильным квестам.
-- **Сверка с VM (этап 2)** — главная проверка модели: `--check` на сохранениях и `--fuzz` на случайных состояниях, для условий и (`--effects`) для эффектов. Прогонять после каждой правки конвертера.
-- **Сценарии e2e с сохранений**, как для m0–m4.
-- **Валидатор правок** работает в рантайме на каждой правке режиссёра.
+- **Unit tests of the converter:**  JSON images on several vanilla quests.
+- **Convergence with VM (stage 2)** — the main test of the model is `--check` on saves and `--fuzz` on random states, for conditions and (`--effects`) for effects. Run after each edit of the converter.
+- ** e2e scenarios with saves**, as m0–m4.
+- **Editorial validator** he works in a random time on every edit of the director.
 
-Стенд с тысячами симулированных прохождений не нужен. Вернёмся к нему, только если ручных сценариев перестанет хватать.
+A test bench with thousands of simulated passes is not needed. We will only return to it if manual scripts are no longer enough.
 
-## Открытые вопросы
+## Open questions
 
-- **Квесты без темы журнала.** У 45 из 199 тема не нашлась. Какие из них действительно идут без журнала, а где тему пишет код вне диалогов.
-- **Условия эффектов «слишком сложно».** 298 эффектов, в основном в диалогах обучения и подсчётов: счётчики, которые читаются после записи, и значения после вызовов, которые их пишут. Нужны ли они режиссёру точнее. Если да, нужны промежуточные значения с именами (как SSA) вместо дерева.
-- **Условия с побочными эффектами.** `Npc_SetRefuseTalk` стоит в 10 условиях. Их исполняет VM, поднимать не надо.
-- **Узлы `opaque`.** Режиссёр не видит их смысла. Хватит ли этого или нужен ручной словарь для 222 сюжетных функций.
+- **Quests without magazine themes.**  45 from 199 has no topic. Which ones really go without a journal, and where the topic writes code outside of dialogues.
+- **Conditions of effects "are 'too difficult'".** 298 effects, mainly in learning and counting dialogues: counters that are read after writing, and values after calls that write them. Do you need a director to be more accurate. If yes, you need intermediate values with names (like SSA) instead of a tree.
+- **Conditions with side effects.** `Npc_SetRefuseTalk` is in 10 conditions. They are performed by VM, do not raise them.
+- **Nodes `opaque`.** The director doesn't see the meaning of it. Is that enough or do you need a hand dictionary for 222 story functions.
 
-## Исполнение без VM: расчёт
+## Execution without VM: Calculation
 
-Расчёт от 2026-10-14, не план работ. Сейчас граф — модель, а исполняет VM ([принципы](#задача)). Здесь — что нужно, чтобы исполнял сам граф. Оценки — инженерное суждение, прототипами не проверены.
+Calculation from 2026-10-14, not a work plan. Now the graph is a model, and performs VM ([principles](#task)). Here is what it takes for the count to perform himself. Estimates - engineering judgment, prototypes not tested.
 
-### Что в скриптах
+### What's in the scripts
 
-Таблица символов `GOTHIC.DAT`: 2,25 МБ байткода, 14 105 скриптовых функций, 7 170 экземпляров. Размер функции или экземпляра посчитан как расстояние до следующего адреса в байткоде, поэтому доли примерные.
+Table of characters `GOTHIC.DAT`: 2,25 MB bytecode 14 105 script functions, 7 170 instances. The size of a function or instance is calculated as the distance to the next address in the bytecode, so the fractions are approximate.
 
-| Что | Доля байткода |
+| What | Share of bytecode |
 |---|---|
-| Диалоги: экземпляры `C_INFO` и функции `DIA_*` | ~49% |
-| Данные: экземпляры NPC, предметов, SVM | ~19% |
-| Помощники `B_*` | ~10% |
-| Распорядки `Rtn_*` | ~8% |
-| Предметы `Use*`, старт миров, мобси `PC_*`, триггеры `EVT_*` | ~6% |
-| Состояния ИИ `ZS_*`, восприятие `B_Assess*`, заклинания | ~4% |
-| Прочее: проверки `C_*` и другие функции | ~3% |
+| Dialogues: `C_INFO` instances and functions `DIA_*` | ~49% |
+| Data: NPC instances, items, SVM | ~19% |
+| Assistants `B_*` | ~10% |
+| Regularities `Rtn_*` | ~8% |
+|  `Use*` items, world start, `PC_*` mobs, triggers `EVT_*` | ~6% |
+|  `ZS_*` AI states, `B_Assess*` perception, spells | ~4% |
+| Other: `C_*` checks and other functions | ~3% |
 
-Отсюда три уровня. Цена растёт на порядок от уровня к уровню.
+From here, three levels. The price is increasing by an order of magnitude from level to level.
 
-### Уровень 1: диалоги исполняет граф — 3–4 недели
+###  1 level: dialogs performed by graph – 3–4 of the week
 
-Граф исполняет условия и функции диалогов. VM остаётся ниже: в ней хранятся переменные, работают помощники, которых граф не понимает, и всё, что не диалоги.
+The graph performs the conditions and functions of dialogues. VM it's down below, it's got variables, it's got assistants that the graph doesn't understand, and everything that's not dialogue.
 
-**Что уже есть:**
-- **Исполнитель в зачатке.** Диалоги режиссёра мост исполняет без байткода (`DialogGraph::onExec` в [dialoggraph.cpp](../OpenGothic/ai_bridge/dialoggraph.cpp)): реплики ставит в очередь, как `AI_Output`, эффекты вызывает функциями движка. Видов эффектов у него 5 (`give`, `xp`, `set`, `journal`, `end`), в модели — 23.
-- **Перехват в одной точке.** `GameScript::exec` ([gamescript.cpp](../OpenGothic/common/game/gamescript.cpp)) исполняет функцию диалога одной строкой, `vm.call_function`. Перед ней встаёт хук: сначала мост, потом VM. Отметку «реплика услышана» по-прежнему ставит движок, поэтому `Npc_KnowsInfo` в других условиях работает.
-- **Условия.** Вычислитель уже считает поднятые условия функциями движка. В живой игре на сохранении у Ксардаса — 4 047 условий без расхождений с VM ([этап 3](#3-движок-спрашивает-граф-какие-реплики-показать--2026-10-12)). Осталось не звать условие в VM.
-- **Состояние — глобалы VM.** Сейвы не меняются. ИИ, предметы и триггеры видят те же переменные.
+**What's there:**
+- **The performer in the bud.** The director's dialogue bridge performs without bytecode (`DialogGraph::onExec` in [dialoggraph.cpp](../OpenGothic/ai_bridge/dialoggraph.cpp)): lines queue like `AI_Output`, effects cause engine functions. The effects are 5 (`give`, `xp`, `set`, `journal`, `end`), in the model — 23.
+- **One-point interception.** `GameScript::exec` ([gamescript.cpp](../OpenGothic/common/game/gamescript.cpp)) it performs the function of a dialogue with one line, `vm.call_function`. She has a hook: first the bridge, then the bridge VM. The engine still puts the "remark heard" mark, so `Npc_KnowsInfo` works in other conditions.
+- **Conditions.** The computer already considers the raised conditions to be the functions of the engine. In the live game on the preservation of Xardas - 4 047 conditions without discrepancies with the VM ([stage 3](#3-the-engine-asks-the-count-what-lines-to-show--2026-10-12)). I don't have to call the condition in VM.
+- **The state of the world VM.** Saves don't change. AI, objects, and triggers see the same variables.
 
-**Что сделать:**
-- **Исполнитель на все 23 вида эффектов:** варианты ответа и их сброс, переменные и поля NPC, предметы, распорядки, нападение, вставка NPC и предметов, гильдия, глава и остальные. Порядок как у VM: эффекты сразу, реплики в очередь.
-- **Порядок вычислений в модели.** Сейчас каждый эффект несёт условие и аргументы, выраженные через состояние на входе в функцию. Для рассуждений режиссёра это удобно, для исполнения нет: функции движка читают живое состояние, а оно меняется по ходу функции.
-  - Пример — Альрик (`DIA_ALRIK_WANNAFIGHT_GOLD`). Он берёт у героя 50 золотых и следом убирает у себя всё золото, `Npc_HasItems(self, ItMi_Gold)`. VM считает золото уже с этими 50, состояние на входе — без них.
-  - Так, читая инвентарь после того, как его поменяли, устроены 158 узлов: торговля, обмен золота, сдача предметов.
-  - Модели нужно знать, в какой точке функции считается каждое условие и аргумент: хранить ветвления как есть или значения с именами, как SSA. Это тот же шаг, что нужен для счётчиков ([открытые вопросы](#открытые-вопросы)).
-- **Сверка эффектов на меняющемся мире.** Сверка эффектов прошла около 5,2 млн вызовов без расхождений, но случай Альрика она не видит: миры сверки отвечают на вопросы, а от вызовов не меняются. Её мир должен применять хотя бы предметы. Плюс живая сверка в `-devmode`: исполнитель считает вызовы, VM исполняет по-настоящему, мост сравнивает.
-- **Варианты `Info_AddChoice`.** Меню вариантов исполнитель собирает сам, как это делает движок после функции диалога.
-- **Хвост в VM.** 651 узел из 6 845 (~9,5%) вызывает то, чего нет в словаре: 203 скриптовые функции (801 вызов) и 31 функцию движка (`Wld_PlayEffect`, `Change_FH_Visual`…). Такие помощники исполнитель вызывает в VM с `self` и `other`, как скрипт: поднимать их дороже. 47 узлов со счётчиками и 2 неподнятых условия целиком исполняет VM, пока в модели нет порядка вычислений.
-- **Протокол.** Новые виды эффектов в `graph_patch` — следующая версия протокола.
+**What to do:**
+- **All 23 effects are performed:** answer options and their reset, variables and fields NPC, items, orders, attack, insertion NPC and items, guild, chapter and others. Order as in VM: effects immediately, lines in line.
+- **The order of calculations in the model.** Now each effect carries a condition and arguments expressed through the state at the input to the function. For the reasoning of the director it is convenient, for execution there is no: the engine functions read the living state, and it changes along the function.
+  - Example: Alric (`DIA_ALRIK_WANNAFIGHT_GOLD`). He takes gold from 50 and then takes away all the gold, `Npc_HasItems(self, ItMi_Gold)`. VM he counts gold with these already 50The state at the entrance - without them.
+  - So, reading the inventory after it was changed, arranged 158 nodes: trading, exchange of gold, delivery of items.
+  - Models need to know where each condition and argument counts: store branches as they are, or values with names as they are SSA. It's the same step that you need for the counters ([open-ended](#open-questions)).
+- **Convergence of Effects on a Changing World.** The reconciliation of effects has passed about 5,2 million calls without discrepancies, but she does not see the case of Alric: the worlds of reconciliation answer questions, and from calls do not change. Her world must use at least objects. Plus live `-devmode` matching: performer counts calls, VM performs for real, bridge compares.
+- **Options `Info_AddChoice`.** The performer collects the menu of options himself, as the engine does after the dialogue function.
+- **Tail in VM.** 651 the node from 6 845 (~9,5%) calls something that is not in the dictionary 203 scripting functions (801 call) and 31 engine function (`Wld_PlayEffect`, `Change_FH_Visual`…). Such assistants are called in VM with `self` and `other`, as a script: to raise them more expensive. 47 nodes with counters and 2 unraised conditions are entirely executed by VM, while the model does not have the order of calculations.
+- **Protocol.** New Effects in `graph_patch` – The Next Version of the Protocol.
 
-Порядок работ: исполнитель и хук — около недели; порядок вычислений в конвертере и сверка на меняющемся мире — до полутора недель; живая сверка, e2e и хвост — около недели.
+Order of work: performer and hook - about a week; order of calculations in the converter and reconciliation on a changing world - up to a week and a half; live matching, e2e and tail - about a week.
 
-**Что это даёт:**
-- режиссёр меняет эффекты ванильных узлов, а не только выключает их и дописывает условия;
-- его новые узлы умеют всё, что ваниль: распорядки, спавн, нападение, варианты ответа.
+**What does it mean:**
+- the director changes the effects of vanilla nodes, not just turns them off and adds terms;
+- his new nodes can do everything vanilla can: routines, spawn, attack, options for answering.
 
-Независимости от Daedalus это не даёт: всё, что не диалоги, остаётся скриптами.
+This does not give independence from Daedalus: everything that is not dialogues remains scripts.
 
-#### Шаг 1: программы и исполнитель ✅ 2026-10-14
+#### Step 1: Programs and Executor ✅ 2026-10-14
 
-Начат с того, что в расчёте стояло вторым: с порядка вычислений. Вместо исполнителя плоских эффектов у функции появилась вторая форма — программа. Плоская модель осталась для режиссёра и валидатора.
+It started with what was the second calculation: the order of calculations. Instead of the performer of flat effects, the function has a second form - the program. The flat model remained for the director and validator.
 
-**Что сделано.**
-- **Программа** ([program.cpp](../OpenGothic/ai_bridge/storygraph/program.cpp)): шаги функции в порядке байткода, ветвления как есть. Выражение читает состояние, когда до него дошёл шаг. Программами читаются все функции диалогов: 4 139 условий, 4 139 функций диалогов, 2 706 вариантов ответа.
-  - Считается как у VM. Операнды оператора — справа налево, аргументы вызова — слева направо. `&&` и `||` считают обе стороны.
-  - Переменная читается, когда её значение снимают со стека, а не когда её назвали: VM кладёт на стек ссылку.
-  - Выражение с вызовами, которое никто не взял, остаётся шагом. У Буллко опечатка в оригинале, `Bullco_Leave_Day == B_GetDayPlus();` вместо `=`: сравнение никому не нужно, а вызов исполняется.
-  - `storygraph <GOTHIC.DAT> --program DIA_LOBART_WORKNOW` — программы диалога (условие и функция) читаемым текстом.
-- **Исполнитель** ([exec.cpp](../OpenGothic/ai_bridge/storygraph/exec.cpp)), в библиотеке.
-  - Переменные и поля читает и пишет в символах VM, функции движка вызывает его собственные.
-  - Функции скриптов, которые зовёт программа, исполняет VM, как инструкция `BL`: подмены движка (`override_function`) тоже работают. Для этого в ZenKit добавлен `DaedalusVm::unsafe_call_bl`, правка записана в [VENDORED.md](../OpenGothic/lib/VENDORED.md).
-  - Функция скрипта может вернуть ссылку на свою статическую переменную, и её прочтут позже. Так в оригинале «все воровские таланты» стоят втрое дороже последнего таланта, а не суммы трёх: `B_GetLearnCostTalent` трижды пишет одну переменную, сложение читает её после всех трёх вызовов. Исполнитель повторяет и это.
-- **Сверка программ с VM** ([execcheck.cpp](../OpenGothic/ai_bridge/storygraph/execcheck.cpp)): `--check <сейв> --exec` и `--fuzz N --exec`.
-  - Функция исполняется дважды из одного состояния: VM и исполнителем.
-  - Сравниваются все вызовы движка на любой глубине с аргументами и ответами по порядку, возвращённое значение, все переменные скриптов и поля экземпляров, до которых функция дотягивается.
-  - Мир сверки теперь помнит предметы: выдача и изъятие меняют ответ `Npc_HasItems`. Случай Альрика проверяется: было 39 золотых, после выдачи 89, обе стороны насчитали 89.
-- **Движок, 20 строк** в `gothic.h`, `gamescript.h` и `gamescript.cpp`. Хук `dialogScriptFn` стоит в трёх местах: два расчёта условий (меню и `Npc_CheckInfo`) и запуск функции диалога или варианта ответа. Если мост функцию не взял, её исполняет VM.
-- **Мост** ([dialoggraph.cpp](../OpenGothic/ai_bridge/dialoggraph.cpp)) в этой версии поднимал программу функции при первом вызове. Для замеров можно было вернуть выполнение в VM. Счётчики были видны в `ai status` и в ответе `debug check` (поле `programs`).
+**Work completed.**
+- **Programme** ([program.cpp](../OpenGothic/ai_bridge/storygraph/program.cpp)): steps of function in order of bytecode, branching as is. The expression reads the state when a step came to it. The program reads all the functions of the dialogs: 4 139 conditions 4 139 dialog functions, 2 706 response options.
+  - It's thought VM. Operator operands from right to left, call arguments from left to right. `&&`  `||` counts both sides.
+  - A variable is read when it is taken off the stack, not when it is named: VM links the stack.
+  - The challenge expression that no one took is a step. Bullko has a typo in the original, `Bullco_Leave_Day == B_GetDayPlus();` instead of `=`: no one needs a comparison, and the call is executed.
+  - `storygraph <GOTHIC.DAT> --program DIA_LOBART_WORKNOW` — dialogue programs (condition and function) readable text.
+- **Executive** ([exec.cpp](../OpenGothic/ai_bridge/storygraph/exec.cpp)), library.
+  - Variables and fields read and write in VM characters, the engine functions call its own.
+  - The functions of the scripts that the program calls run by VM as the `BL` instruction: engine swaps (`override_function`) also work. For this in ZenKit added `DaedalusVm::unsafe_call_bl`, edited in [VENDORED.md](../OpenGothic/lib/VENDORED.md).
+  - A script function can return a link to its static variable and read it later. In the original, "all the talents of the thief" are three times more expensive than the last talent, not the sum of three: `B_GetLearnCostTalent` writes one variable three times, adding reads it after all three calls. The performer repeats this.
+- **Programme reconciliation with VM** ([execcheck.cpp](../OpenGothic/ai_bridge/storygraph/execcheck.cpp)): `--check <сейв> --exec` and `--fuzz N --exec`.
+  - The function is executed twice from the same state: VM and the performer.
+  - Comparison of all engine calls at any depth with arguments and answers in order, returned value, all script variables and instance fields to which the function reaches.
+  - The world of reconciliation now remembers items: Issue and withdrawal change the answer `Npc_HasItems`. Alric's case is being tested: there was 39 gold, after 89 was issued, both sides counted 89.
+- **Engine, 20 lines**  `gothic.h`, `gamescript.h` and `gamescript.cpp`. The `dialogScriptFn` Hook is in three places: two conditions calculations (menu and `Npc_CheckInfo`) and the launch of the dialog or response function. If the bridge does not take the function, it performs it VM.
+- **Bridge** ([dialoggraph.cpp](../OpenGothic/ai_bridge/dialoggraph.cpp)) in this version, he raised the function program at the first call. The measurements could be returned to VM. Counters were seen in `ai status` and in `debug check` (response field `programs`).
 
-| Сверка программ | Прогонов | Вызовов движка сверено | Расхождений |
+| Programme reconciliation | Runs | Engine calls checked | Disparities |
 |---|---|---|---|
-| 7 сохранений | 76 888 | 1 024 084 | 0 |
-| Случайные состояния, 20 на функцию | 219 680 | 3 123 180 | 0 |
+| 7 preservation | 76 888 | 1 024 084 | 0 |
+| Random states, 20 per function | 219 680 | 3 123 180 | 0 |
 
-Ни одна функция не осталась VM.
+No function is left VM.
 
-**Проверка самой сверки.** В исполнитель нарочно вносились ошибки, по 5 случайных состояний на функцию:
-- операнды оператора слева направо — 561 расхождение;
-- ссылка из функции скрипта прочитана сразу — расхождение у вора (`DIA_CH_DIEB_ALLE`);
-- аргументы вызова прочитаны, когда их положили, — расхождений нет. Таких мест в скриптах G2 нет, но исполнитель всё равно делает как VM.
+**Verification of the reconciliation itself.** Errors were deliberately made in the performer, according to 5 random states on the function:
+- operator Operator from Left to Right – 561 Disparity;
+- link from the script function read immediately - discrepancy in the thief (`DIA_CH_DIEB_ALLE`);
+- the arguments of the call are read when they are laid - there is no discrepancy. There are no such places in G2 scripts, but the performer still does as well VM.
 
-**Что нашлось по ходу** — помехи сверки, а не программ:
-- временная строка ZenKit `$PHOENIX_FAKE_STRINGS` — рабочая память VM, не переменная;
-- случайный мир строил NPC при первом `Hlp_GetNpc`, и конструктор попадал в прогон только той стороны, которая спросила первой. Теперь NPC строятся заранее, а вызовы внутри вызова движка не записываются.
+**What's on the go** — junction:
+-  ZenKit `$PHOENIX_FAKE_STRINGS` time string – working memory VM, not variable;
+- the random world built NPC at the first `Hlp_GetNpc`, and the designer got into the run only the side that asked the first one. Now NPC is built in advance, and calls inside the engine call are not recorded.
 
-**Тесты** в [test_storygraph.py](../server/tests/test_storygraph.py): `--fuzz 5 --exec`, все сохранения с `--exec`, порядок у Альрика и опечатка Буллко, ссылка у вора. В e2e `graph` новая проверка `programs`: условия всего мира прошли программами, ни одна не упала, ни одна не осталась VM.
+**Tests**  [test_storygraph.py](../server/tests/test_storygraph.py): `--fuzz 5 --exec`, all saves with `--exec`, Alric's order and Bullco's typo, reference to the thief.  e2e `graph`: `programs`: The conditions of the whole world passed the programs, none fell, none remained VM.
 
-**В игре** (сохранение 1, программы включены по умолчанию):
-- `graph` — 13 из 13. Проверка мира: 1 052 NPC, 4 055 условий, 0 расхождений с поднятой формой. Программы: 4 056 прогонов, 0 упавших, 0 отданных VM.
-- `repair` — 12 из 12: меню Хильды до и после передачи квеста посчитано программами.
-- `m6` — 5 из 5: ванильный диалог Ксардаса `DIA_XARDAS_WHEREEX` выбран в меню и сыгран программой (реплики, знание героя).
-- Ошибок `[story] program` в логах нет.
+**In game** (1 saving, programs enabled by default):
+- `graph` — 13 from 13.  1 052 NPC, 4 055 conditions 0 discrepancies with the raised form. Programs: 4 056 runs, 0 dropped, 0 given VM.
+- `repair` — 12  12: Hilda's menu before and after the quest transfer is counted by programs.
+- `m6` — 5 from 5: Xardas's vanilla dialogue `DIA_XARDAS_WHEREEX` is selected from the menu and played by the program (lines, knowledge of the hero).
+- No `[story] program` errors in logs.
 
-Что дальше:
-- **Правки программ режиссёром.** Заменить, вставить или убрать шаг ванильного узла: это и есть «заменить эффект». Нужны новые операции `graph_patch`, следующая версия протокола, и валидатор для них. Сделано в шаге 2.
-- **Новые узлы режиссёра как программы.** Сейчас у них свой словарь из 5 эффектов, а программа умеет всё, что ваниль. Сделано в шаге 2.
-- **Помощники `B_*`** по-прежнему исполняет VM. Поднимать их программами — уже шаг к уровню 2.
+Next steps:
+- **Program edits by director.** Replace, insert or remove the step of the vanilla node: this is the "replacement effect". New `graph_patch` operations, the next version of the protocol, and a validator for them. Made in step 2.
+- **New director nodes as a program.** Now they have their own vocabulary of 5 effects, and the program can do everything that vanilla can. Made in step 2.
+- **Assistants `B_*`** still performer VM. To raise them by programs is a step towards the level 2.
 
-#### Шаг 2: программы режиссёра ✅ 2026-10-14
+#### Step 2: Director's Programs ✅ 2026-10-14
 
-Режиссёр меняет, что делают ванильные диалоги, и даёт программы своим. Протокол v23 ([protocol.md](protocol.md#программы-v23)).
+Director changes what vanilla dialogues do and gives programs to his own. Protocol v23 ([protocol.md](protocol.md#programme-programmes-v23)).
 
-**Что сделано.**
-- **Программа вместо скриптовой** — операция `program` в `graph_patch`.
-  - Заменить можно функцию диалога, его условие или функцию варианта ответа. `steps: null` возвращает скриптовую.
-  - Режиссёр берёт текущую программу запросом `story_program`, правит и отдаёт обратно: «заменить эффект» — это поменять шаг.
-  - Программа заменяется целиком, а не по шагам: адреса шагов хрупкие, а программа короткая (у концовки Лобарта 27 строк).
-- **Программа из JSON** ([exprjson.cpp](../OpenGothic/ai_bridge/storygraph/exprjson.cpp), `readProgram`).
-  - Выражения берутся как написаны, без свёртки констант. `a && b && c` считается как `(a && b) && c`, как его собирает компилятор.
-  - Новый шаг `say` — реплика, оригинальная или своя. Он идёт через `AI_Output`, поэтому встаёт в очередь диалога вперемешку со скриптовыми.
-- **Сверка через JSON** (`--exec --via-json`): каждая программа пишется в JSON, читается обратно и только потом исполняется против VM.
-  - Итог: 6 845 диалогов и вариантов по 5 состояний — 54 920 прогонов, 767 990 вызовов движка, 0 расхождений.
-  - Значит, программа, которую отдал мост, после возврата исполняется так же, как скриптовая.
-- **Мост** ([dialoggraph.cpp](../OpenGothic/ai_bridge/dialoggraph.cpp)) при приёме проверяет имена, число аргументов функций, что запись идёт не в константу и что возврат соответствует функции.
-  - В этой версии программы режиссёра исполнялись и при выключенном исполнителе штатных диалогов. Вложенные вызовы в них выполняла VM.
-  - Живая сверка условий пропускает условия, которые заменил режиссёр.
-- **Диалоги режиссёра с программой** (`add_node.program`). Программа исполняется после `effects` и может всё, что ванильный диалог: любые функции движка и скриптов, ветвления. Словарь из 5 эффектов остался: им пользуются ремонт и расплата за ложь.
-- **Валидатор** ([programs.py](../server/src/gothic_ai/programs.py), [validator.py](../server/src/gothic_ai/validator.py)) оценивает программу по тому, что она делает.
-  - Смотрит, какие переменные программа пишет и какой квест заканчивает. Программа вместо концовки, которая квест больше не заканчивает, отклоняется: квест остался бы без концовки.
-  - Условие читается, если оно в одной из форм скриптов: `return e` или `if c: return TRUE` и `return FALSE`. Условие другой формы считается выполнимым.
-  - Запрещено: `KAPITEL`, смена главы, диалоги сюжетных NPC. У ремонта своей программы нет: он даёт не больше исходной концовки, а программа может что угодно.
+**Work completed.**
+- **Program instead of script** — operation `program` in `graph_patch`.
+  - You can replace the dialog function, its condition or the function of the answer option. `steps: null` scripting.
+  - The director takes the current program with `story_program`, rules and gives back: "replace the effect" is to change the step.
+  - The program is replaced in its entirety, not in steps: the steps are fragile, and the program is short (at the end of Lobart's 27 lines).
+- **Programme JSON** ([exprjson.cpp](../OpenGothic/ai_bridge/storygraph/exprjson.cpp), `readProgram`).
+  - Expressions are taken as written, without convolution of constants. `a && b && c` it is considered as `(a && b) && c` as compiler collects it.
+  - New step `say` - line, original or own. It goes through `AI_Output`, so it gets in line with the scripting dialogue.
+- **Bridging through JSON** (`--exec --via-json`): each program is written in JSON, read back, and then executed against the code VM.
+  - Outcome: 6 845 dialogs and 5 state variants – 54 920 runs 767 990 engine calls, 0 discrepancies.
+  - So the program that the bridge gave, after the return, is executed in the same way as the scripting.
+- **Bridge** ([dialoggraph.cpp](../OpenGothic/ai_bridge/dialoggraph.cpp)) when taken, checks the names, number of functions arguments, that the record is not in constant and that the return corresponds to the function.
+  - In this version, the director’s programs were performed even when the performer of regular dialogues was turned off. The calls they made were carried out VM.
+  - Live reconciliation of conditions misses the conditions that the director replaced.
+- **Dialogues between the director and the program** (`add_node.program`). The program is executed after `effects` and can do everything that vanilla dialog: any engine and script functions, branching. The dictionary of 5 effects remained: they are used for repairs and pay for lies.
+- **Validator** ([programs.py](../server/src/gothic_ai/programs.py), [validator.py](../server/src/gothic_ai/validator.py)) evaluate the program by what it does.
+  - See which variables the program writes and which quest ends. The program instead of the ending, which the quest no longer ends, is rejected: the quest would remain without the ending.
+  - The condition is read if it is in one of the script forms: `return e` or `if c: return TRUE` and `return FALSE`. The condition of another form is considered to be feasible.
+  - Prohibited: `KAPITEL`, chapter change, story dialogues NPC. Repairing a program doesn’t have a program: it doesn’t give more than the original ending, and the program can do anything.
 
-**В игре** (`SCENARIO=programs`, сохранение 1, Ксардас) — 12 из 12:
-- программа `DIA_XARDAS_WHEREEX` прочитана (7 шагов) и отдана обратно без изменений;
-- своя программа вместо неё: своя реплика заиграла, +7 золота, +10 опыта;
-- `return 0` вместо условия `DIA_XARDAS_EQUIPMENT` прячет диалог, `null` возвращает его;
-- скриптовая программа вернулась без изменений;
-- программа с неверным числом аргументов отклонена: `CREATEINVITEMS takes 3 arguments`;
-- диалог режиссёра с программой: реплика, +3 золота, ветвление по золоту, +5 опыта;
-- программа вместо условия, поставленная до сохранения, вернулась после загрузки.
+**In game** (`SCENARIO=programs`,  1, Xardas) - 12 from 12:
+-  `DIA_XARDAS_WHEREEX` program read (7 steps) and returned without modification;
+- its own program instead of it: its own line played, +7 gold, +10 experience;
+- `return 0`  `DIA_XARDAS_EQUIPMENT` hides the dialogue, `null` returns it;
+- the scripting program returned unchanged;
+- incorrect number of arguments rejected: `CREATEINVITEMS takes 3 arguments`;
+- director’s dialogue with the program: line, +3 gold, gold branch, +5 experience;
+- the program instead of the condition set before saving, returned after downloading.
 
-`graph` — по-прежнему 13 из 13.
+`graph` — still 13 from the 13.
 
-**Тесты:** [test_programs.py](../server/tests/test_programs.py) — что делает программа и как её судит валидатор; в test_storygraph.py — сверка через JSON; в test_protocol.py — v23.
+**Tests:** [test_programs.py](../server/tests/test_programs.py) — what does the program do and how does the validator judge it;  test_storygraph.py - reconciliation through JSON; in test_protocol.py — v23.
 
-Что дальше:
-- **Режиссёр пользуется программами.** Пока правки шлют консоль (`graph program`) и e2e. Первые применения: ремонт квеста переигрывает программу исходной концовки целиком, а не набор эффектов; последствия лжи урезают ванильную награду.
-- **Варианты ответа у диалогов режиссёра.** `Info_AddChoice` привязан к экземпляру `C_INFO`, а у диалога режиссёра его нет. Сделано в шаге 3.
-- **Своя реплика с голосом.** Пока только субтитр, как у `lines`. Сделано: v26, ниже.
-- **Помощники `B_*`** — это уже уровень 2.
+Next steps:
+- **The director uses the programs.** While the edits are sent to the console (`graph program`) and e2e. First applications: Quest repair replays the original ending program as a whole, not a set of effects; the consequences of lying cut the vanilla reward.
+- **Responses to the Director’s Dialogues.** `Info_AddChoice` it is tied to a `C_INFO` instance, but the director’s dialogue does not have it. Made in step 3.
+- **My voice-over.** So far, only subtitles like `lines`. Done: v26, below.
+- **Assistants `B_*`** — it's a level 2.
 
-#### Шаг 3: варианты ответа в диалогах режиссёра ✅ 2026-10-14
+####  3 Step: Response Options in Director’s Dialogues ✅ 2026-10-14
 
-Диалог режиссёра предлагает варианты ответа, как ванильный через `Info_AddChoice`. Протокол v24.
+The director's dialogue offers answers like vanilla through `Info_AddChoice`. Protocol v24.
 
-**Что сделано.**
-- **Шаги `choice` и `clear_choices`** в программе диалога режиссёра.
-  - Вариант добавляется по ходу программы, поэтому может стоять под условием, как в скриптах (`if hero.guild == GIL_NONE`).
-  - Его шаги исполняются, когда герой его выбирает, и сами могут предлагать варианты: так строятся вложенные меню, как у учителей.
-  - Выбранный вариант больше не предлагается.
-  - `id` варианта по умолчанию — id диалога и номер варианта в программе (`DIR_X.1`); его же получает `dialog_chosen`.
-  - Варианты стоят в меню в порядке программы. У `Info_AddChoice` последний добавленный идёт первым, но режиссёру удобнее порядок, в котором он писал.
-- **Движок.** Хук `dialogExtraChoicesFn` в `GameScript::updateDialog`, 8 строк: окно диалога после реплик спрашивает варианты и у диалогов режиссёра.
-- **Окно диалога для тестов**, ещё около 30 строк. `DialogMenu::entries` и `pick` показывают, что окно предлагает сейчас, и выбирают пункт, как игрок клавишами. Через них работают отладочные команды `talk`, `menu`, `menu_pick`: e2e идёт по пути игрока, а не в обход окна.
-- **Валидатор** считает эффекты в телах вариантов: вариант может закончить квест, это концовка, которая может случиться. В программе вместо ванильной шаги `choice` запрещены: у диалога скриптов варианты идут через `INFO_ADDCHOICE` с функцией варианта.
+**Work completed.**
+- **Steps `choice` and `clear_choices`** director-in-the-game.
+  - The option is added during the program, so it can be under the condition, as in scripts (`if hero.guild == GIL_NONE`).
+  - His steps are executed when the hero chooses him, and they can offer options themselves: so the nested menu is built, like the teachers’.
+  - The option chosen is no longer offered.
+  - `id` default option – id dialog and option number in the program (`DIR_X.1`); he gets it `dialog_chosen`.
+  - Options are in the menu in order of the program.  `Info_AddChoice` has the last addition to go first, but the director is more comfortable with the order in which he wrote.
+- **Engine.**  `dialogExtraChoicesFn` Hook in `GameScript::updateDialog`, 8 Lines: The dialog box after the lines asks for options and the director's dialogues.
+- **Dialogue window for tests**, nearer- 30 lines. `DialogMenu::entries` and `pick` show what the window offers now, and select a point like a player with keys. They are used by the debugging commands `talk`, `menu`, `menu_pick`: e2e follows the path of the player, not bypassing the window.
+- **Validator** considers effects in body variants: the option may end the quest, it is the ending that can happen. In the program, instead of vanilla steps `choice` is prohibited: in the script dialogue, variants go through `INFO_ADDCHOICE` with the option function.
 
-**В игре** (`SCENARIO=programs`, Ксардас) — 16 из 16, из них новые четыре:
-- диалог режиссёра после реплик предлагает «Золото» и «Дальше»;
-- выбранное «Золото» даёт +2 золота и пропадает из меню;
-- «Дальше» убирает варианты и предлагает «Опыт»;
-- **в окне диалога, как у игрока:** герой заговаривает с Ксардасом, выбирает диалог режиссёра, после реплики окно предлагает «Золото» и «Дальше», «Дальше» ведёт к «Опыту», тот даёт +3 опыта, после чего окно снова предлагает диалоги, и разговор кончается «КОНЕЦ».
+**In game** (`SCENARIO=programs`, Xardas) – 16 from 16, of which four are new:
+- the dialogue of the director after the lines "offers" Gold "and More";
+- the selected "Gold" gives +2 gold and disappears from the menu;
+- "Next, removes options and offers "Experience";
+- **in the dialogue window, like a player:** the hero talks to Xardas, chooses the dialogue of the director, after the line the window offers "Gold" and "Further", "Further" leads to "Experience", he gives +3 experience, after which the window again offers dialogues, and the conversation "ends End".
 
-Первый прогон в окне нашёл баг, которого debug-путь не видел. Выбранный вариант уже убран из списка, и окно не находило, чей он. Мост теперь помнит владельца каждого варианта, а debug-проверка спрашивает варианты так же, как окно: по выбранному.
+The first run in the window found a bug that the debug path did not see. The selected option has already been removed from the list, and the window did not find whose it was. The bridge now remembers the owner of each option, and debug check asks for options in the same way as a window.
 
-**Тесты:** в test_programs.py — вариант, который заканчивает квест, запрет вариантов в ванильной программе, пустая строка варианта; в test_protocol.py — v24.
+**Tests:**  test_programs.py – option that ends the quest, banning options in the vanilla program, empty line of option; in test_protocol.py — v24.
 
-**Уровень 1 сделан.** Обещанное в расчёте есть:
-- граф исполняет диалоги вместо VM (шаг 1);
-- режиссёр меняет эффекты ванильных диалогов (шаг 2);
-- его диалоги умеют всё, что ванильные, вплоть до вариантов ответа (шаги 2–3).
+** 1 level done.** The promised is even:
+- the graph performs dialogs instead of VM (step 1);
+- director changes the effects of vanilla dialogues (step 2);
+- his dialogues can do everything that vanilla, right down to the answer options (steps 2–3).
 
-Из расчёта не сделана живая сверка исполнителя с VM в `-devmode`: её заменили офлайн-сверки на сохранениях, на случайных состояниях и через JSON.
+The calculation does not make a live reconciliation of the performer with VM in `-devmode`: it was replaced by offline reconciliations on saves, on random states and through the JSON.
 
-Что дальше:
-- **Режиссёр пользуется программами.** Пока их шлют консоль и e2e. Первое применение — ниже.
-- **Своя реплика с голосом.** Пока только субтитр. Сделано: v26, ниже.
-- **Уровень 2** — сюжетный код вне диалогов.
+Next steps:
+- **The director uses the programs.** While they're sending the console and e2e. First application - below.
+- **My voice-over.** Just subtitles for now. Done: v26, below.
+- **Level 2** — story-code.
 
-#### Последствия раскрытой лжи в ванильных диалогах ✅ 2026-10-14
+#### Consequences of Disclosed Lies in Vanilla Dialogues ✅ 2026-10-14
 
-Первое применение программ: ложь меняет сами диалоги обманутого ([consequences.py](../server/src/gothic_ai/consequences.py), протокол v25).
+First application of programs: lying changes the dialogues of the deceived ([consequences.py](../server/src/gothic_ai/consequences.py), protocol v25).
 
-**Что было не так.** Герой соврал Лобарту, что собрал репу, и взял плату. Наутро ложь раскрылась: Лобарт злится, отказывается говорить, ходят слухи, требует расплаты. Но для скриптов квест так и остался выполненным, и остальные диалоги Лобарта это учитывали:
-- рабочую одежду он продавал на 10 золотых дешевле «за работу на поле», с репликой об этом;
-- на вопрос о работе отвечал, как тому, кто её сделал.
+**What was wrong.** The hero lied to Lobart that he collected turnips, and took a fee. The next morning, the lie was revealed: Lobart is angry, refuses to talk, rumors are circulating, demands payment. But for scripts, the quest remained completed, and the rest of Lobart’s dialogues took this into account:
+- he sold work clothes on 10 gold cheaper "for working on the field", with a remark about it;
+- when asked about the job, he answered like the person who did it.
 
-**Правило.**
-- Когда обманутый узнаёт о лжи, в его диалогах, кроме диалогов самого квеста, переменная квеста читается как «ещё идёт».
-  - Скидка за репу и реплика о ней пропадают.
-  - О работе Лобарт говорит, как тому, кто с репой ещё не закончил. Всё это его собственными, озвученными репликами.
-  - Концовка квеста остаётся как есть: награду второй раз не взять.
-- Пока герой не загладит вину (amends.py), за другую работу обманутый платит вполовину, но не меньше 1 золотого. Это касается и выдачи `B_GiveInvItems(self, other, ItMi_Gold, n)`, и `CreateInvItems(other, ItMi_Gold, n)`. После расплаты платит как прежде.
-- Правки строятся кодом из скриптовых программ: `story_program` с `own: true` отдаёт исходную даже под правкой режиссёра. Каждую проверяет валидатор, и они лежат в журнале ветки. Пересчёт идёт по фактам `found_out` и `amends`; что не изменилось, не отправляется повторно.
-- NPC в живом разговоре это знает: ему записано, что он не считает работу сделанной и платит вполовину до расплаты.
+**Rule.**
+- When the deceived learns about the lie, in his dialogues, except for the dialogues of the quest itself, the variable quest reads as "still going".
+  - The turnip discount and the line about it disappear.
+  - Lobart talks about work as someone who hasn't finished with turnip yet. All of this is his own voiced remarks.
+  - The end of the quest remains as it is: the reward is not taken a second time.
+- Until the hero makes amends (amends.py), the cheated pays half for another job, but not less than 1 gold. This also applies to `B_GiveInvItems(self, other, ItMi_Gold, n)` issuance, and `CreateInvItems(other, ItMi_Gold, n)`. After payment, pay as before.
+- Editing is built by code from scripting programs: `story_program` with `own: true` gives the original even under the editing of the director. Each one is checked by a validator, and they're in the log of the branch. The calculation is based on `found_out` and `amends`; what hasn't changed, doesn't go back.
+- NPC he knows this in a live conversation: he is recorded that he does not consider the work done and pays half before payment.
 
-**В игре** (`SCENARIO=vlie`, сохранение 1, Лобарт) — 11 из 11, две проверки новые.
-- `consequences`: после раскрытия заменены `DIA_LOBART_BUYCLOTHES`, `DIA_LOBART_MOREWORK` (условие и сам диалог), `DIA_LOBART_RUEBENRUNNING_GOLD`, `DIA_LOBART_BUGDEAD` и `DIA_LOBART_ORKSWEG` (оплата), валидатор ничего не отклонил.
-- `no_discount`: одежда стоит 80 золотых, хотя квест для скриптов выполнен; в ванили было бы 70.
+**In game** (`SCENARIO=vlie`,  1 retention, Lobart) – 11 from 11, two new checks.
+- `consequences`:  `DIA_LOBART_BUYCLOTHES`, `DIA_LOBART_MOREWORK` (condition and dialogue), `DIA_LOBART_RUEBENRUNNING_GOLD`, `DIA_LOBART_BUGDEAD` and `DIA_LOBART_ORKSWEG` (payment) were replaced after disclosure, the validator did not reject anything.
+- `no_discount`: clothing costs 80 gold, although the quest for scripts is completed; vanilla 70.
 
-**Тесты:** [test_consequences.py](../server/tests/test_consequences.py) — что переписывается, а что нет (концовка квеста, плата героя NPC, запись в переменную квеста); снятие половинной оплаты после расплаты; повторный пересчёт ничего не отправляет; второй шанс: что убирается из концовки, открытие квеста, снятие всех правок, когда ложь заглажена. В test_protocol.py — v25.
+**Tests:** [test_consequences.py](../server/tests/test_consequences.py) — what is rewritten and what is not (end of the quest, fee hero NPC, entry in variable quest); half-payment after payment; recounting doesn't send anything; second chance: what is removed from the ending, opening the quest, removing all edits when the lie is ironed out. V test_protocol.py — v25.
 
-Правило общее: любой обманутый, любой квест скриптов, ложь о предметах или об убитых. В игре проверено на Лобарте; у других NPC свои скидки и награды, их стоит посмотреть, когда до них дойдёт игра.
+The general rule is: any cheated, any quest of scripts, lies about objects or about killed people. The game is tested on Lobart; other NPC they will be rewarded and rewarded when they see the game.
 
-**Второй шанс** ✅ 2026-10-14. Расплата не только возвращает прежнюю оплату, но и открывает квест снова.
-- Переменная квеста — снова «идёт», тема журнала — тоже, и в журнале запись: «Лобарт принял мои извинения. Работа так и не сделана — придётся сделать её как следует».
-- Концовка квеста второй раз не платит: награду герой уже взял ложью. Из её программы убраны опыт (`B_GivePlayerXP`), выдача от NPC (`B_GiveInvItems(self, other, …)`, `CreateInvItems(other, …)`) и варианты ответа, которые платят. Реплики и всё остальное — как в скриптах.
-- Когда герой играет концовку по-настоящему и квест выполнен, ложь заглажена (факт `lie_made_good`). Диалоги обманутого снова скриптовые: скидка за репу возвращается честно.
-- NPC в живом разговоре знает каждый шаг: работа снова за героем, второй раз не платит; работа сделана — засчитывает.
-- Пересчёт смотрит на мир один раз на все правки. Если игра не ответила вовремя (NPC в этот момент бьёт героя), пересчёт повторяется через 10 секунд, до трёх раз. Первый прогон e2e это и поймал: правки встали наполовину.
+**Second chance** ✅ 2026-10-14. Payment not only returns the previous payment, but also opens the quest again.
+- The variable quest is going again, "the"magazine's subject matter is going again, and the magazine's "entry reads: Lobart accepted my apology. The work is never done, you have to do it properly".
+- The end of the quest the second time does not pay: the hero has already taken the award by lying. Her program strips away experience (`B_GivePlayerXP`), NPC (`B_GiveInvItems(self, other, …)`, `CreateInvItems(other, …)`) and answer options that pay for the program. Remarks and everything else - as in scripts.
+- When the hero plays the ending for real and the quest is completed, the lie is ironed out the fact is that the story is (not true `lie_made_good`). Dialogues cheated again script: discount for turnips returns honestly.
+- NPC he knows every step in a live conversation: the work is again for the hero, the second time he does not pay; the job is done - counts.
+- The count looks at the world once for all the edits. If the game does not respond in time (NPC beats the hero at this point), the count is repeated in 10 seconds, up to three times. The first run of e2e caught it: edits stood halfway.
 
-В игре (`vlie`) — ещё три проверки:
-- `reopened`: квест снова идёт, концовка не платит;
-- `made_good`: с настоящей репой концовка выполняет квест, а золото и опыт героя не меняются;
-- `discount_back`: одежда снова на 10 золотых дешевле.
+In the game (`vlie`) - three more checks:
+- `reopened`: the quest goes again, the ending doesn't pay;
+- `made_good`: with a real turnaround, the ending performs the quest, and the gold and experience of the hero do not change;
+- `discount_back`: clothing is cheaper on 10 Gold.
 
-#### Реплики режиссёра голосом NPC ✅ 2026-10-14
+#### Director's voice-over remarks NPC ✅ 2026-10-14
 
-Раньше каждый диалог режиссёра (ремонт квеста, расплата за ложь, правки программ) звучал молча, одними субтитрами, хотя живые реплики NPC озвучены. Теперь свои реплики режиссёра звучат голосом NPC ([protocol.md](protocol.md#голос-реплик-режиссёра-v26), протокол v26).
-- Мост ставит реплику в очередь, как прежде, и просит сервер её озвучить (`line_voice`). Сервер синтезирует её голосом и персоной этого NPC, как в разговоре, и шлёт поток для той же реплики.
-- Реплики одного диалога озвучиваются по порядку, отдельным соединением с голосовым сервисом: живой разговор и сцены их не ждут.
-- **Если голос опоздал.** Первая реплика диалога обычно начинается раньше, чем приходит голос (первый звук у VoxCPM — около 0,3 с). Тогда голос звучит с момента прихода, а NPC и окно диалога ждут, пока он договорит. Для этого окно диалога (`DialogMenu::aiOutput`) теперь ждёт и второго участника.
-- Реплики героя остаются субтитрами: его голос — оригинальный, выдуманный TTS-голос с ним не вяжется.
-- Без голосового сервиса — субтитры, как прежде.
+Previously, every dialogue of the director (repair quest, payback for lies, editing programs) sounded silent, with only subtitles, although live NPC lines are voiced. Now the director's lines sound like NPC ([protocol.md](protocol.md#voice-of-the-directors-lines-v26), protocol v26).
+- The bridge puts the line in line, as before, and asks the server to voice it (`line_voice`). The server synthesizes it with the voice and persona of this NPC, as in a conversation, and sends a stream for the same line.
+- Lines of one dialogue are voiced in order, in a separate connection with the voice service: live conversation and scenes are not waiting for them.
+- **If the voice is late.** The first line of dialogue usually begins before the voice comes (the first sound in VoxCPM is about 0,3 s a voice). The voice is heard from the moment of arrival, and NPC and the dialogue window wait for him to finish. The (`DialogMenu::aiOutput`) dialogue window is now waiting for the second participant.
+- The hero’s lines remain subtitles: his voice – the original, fictional TTS voice – does not fit with him.
+- Without voice service - subtitles as before.
 
-В игре (`SCENARIO=programs` с `TTS=fake`): своя реплика Ксардаса из программы режиссёра озвучена (`voiced`). Тесты в test_tts.py: две реплики режиссёра озвучены по порядку для своих id; без голоса сервер ничего не шлёт.
+In the game (`SCENARIO=programs` with `TTS=fake`): his own line of Xardas from the director's program (`voiced`). Tests in test_tts.py: two lines of the director are voiced in order for their id; without a voice, the server sends nothing.
 
-#### Ремонт квеста: варианты исходной концовки ✅ 2026-10-14
+#### Repair quest: options for the original ending ✅ 2026-10-14
 
-Когда квест остаётся без концовки, ремонт передаёт её преемнику: Лобарт умер, репу принимает Хильда.
-- **Как было.** Эффекты концовки шли одним списком, и варианты ответа в нём сливались в простые эффекты: выбрав «5 золотых», модель просто давала золото, выбора у героя не было. Вариант без эффектов («Лучше продай одежду дешевле!») в список не попадал вовсе.
-- **Варианты как в оригинале.** Теперь вариант исходной концовки идёт в сводку модели целиком, с ответом умершего и с тем, что вариант даёт: «вариант ответа «Дай мне 5 золотых монет!», в ответ: «Держи.» — герою: ITMI_GOLD ×5»; у варианта без эффектов — «сам ничего не даёт». Модель выбирает, какие варианты преемник предложит, и может написать на каждый его ответ (`answers`). Вариант, обещающий то, что мог дать только умерший, она не берёт, а то, что даёт вариант, преемник отдаёт в ответе на него, а не раньше в разговоре.
-- **Тело варианта** строится из скриптовой программы варианта (`story_program` с `own`), функция `borrowed`:
-  - реплики героя — его оригинальные, озвученные;
-  - реплики умершего убраны, ответ преемника встаёт после первой реплики героя и звучит его голосом (v26);
-  - ветки, в которых были только реплики умершего, убраны;
-  - `Info_ClearChoices` становится `clear_choices`;
-  - варианты следующего уровня не предлагаются: у меню передачи один уровень.
-- **Условие варианта** переносится, кроме того, что уже требует сам диалог. «Дешевле» предлагается только герою без гильдии, как у Лобарта. А «у героя 20 реп» не переносится: преемник мог уже забрать репу, а на эти 20 реп его диалог и так смотрит в своём условии.
-- **Остальное как прежде:** опыт, забрать репу, переменная квеста, запись в журнал — эффектами.
-- **Валидатор.** Запрет программы у ремонта заменён проверкой: всё, что дают эффекты и программа (`B_GiveInvItems(self, other, …)`, `CreateInvItems(other, …)`, `B_GivePlayerXP`), не больше исходной концовки. Число, которое не константа, считается больше любого предела.
+When the quest is left without an ending, repairs pass it on to its successor: Lobart is dead, turnips take Hilda.
+- **Like it was.** The effects of the ending were one list, and the answers in it merged into simple effects: choosing "5 gold", the model simply gave gold, the hero had no choice. The option without effects ("Better sell clothes cheaper!") did not fall into the list at all.
+- **Options as in the original.** Now the version of the original ending goes to the summary of the model as a whole, with the answer of the deceased and with the fact "that the option gives: "Give me 5 gold coins!", in response: "Hold" – the hero: ITMI_GOLD ×5"; the option without effects - "does not give anything". The model chooses which options the successor will offer, and can write for each answer (`answers`). The option that promises what only the dead could give, she does not take, and what the variant gives, the successor gives in response to it, and not earlier in conversation.
+- **Body of option** is built from the script program variant (`story_program` with `own`), the function `borrowed`:
+  - the hero's lines are his original, voiced;
+  - the lines of the deceased are removed, the successor's answer arises after the first player line and sounds his voice (v26);
+  - the only ones that were left behind were the dead;
+  - `Info_ClearChoices` becomes `clear_choices`;
+  - no options for the next level: the transmission menu has one level.
+- **Condition of option** it's a little bit of a transferable thing, except that it's already "a" dialogue, and it's only offered to a hero without a guild, like Lobart. And "the hero 20 rap" is not tolerated: the successor could already pick up the turnip, and these 20 rap his dialogue and so looks in his condition.
+- **The rest is as before:** experience, pick up turnips, variable quest, entry to the journal - effects.
+- **Validator.** The ban on the program for repairs is replaced by a check: everything that the effects and the program (`B_GiveInvItems(self, other, …)`, `CreateInvItems(other, …)`, `B_GivePlayerXP`) give is no more than the original ending. A number that is not constant is considered to be greater than any limit.
 
-**В игре** (`SCENARIO=repair`) — 13 из 13. Лобарт умирает, его отвергнутая кандидатура возвращается модели, концовку берёт Хильда. Её узел предлагает «Лучше продай одежду дешевле!» (под `hero.guild == GIL_NONE`) и «Дай мне 5 золотых монет!»; герой выбирает золото и получает ровно 5, опыт — 50, репа отдана.
+**In game** (`SCENARIO=repair`) — 13 from 13. Lobart dies, his rejected candidacy returns to the model, the ending takes Hilda. Its node offers "Better sell clothes cheaper!" (under `hero.guild == GIL_NONE`) and "Give me a 5 gold coins.!"; the hero chooses gold and gets exactly 5, experience - 50, turnips are given.
 
-**С живой моделью** (`LLM=chatgpt`, Sol) — 11 из 11 в шести прогонах, ремонт принят с первого предложения. Каждый раз концовку берёт Хильда, награда как у Лобарта, ответ на вариант модель пишет сама («Держи. Только не пропей их все разом.»). «Дешевле» модель не предлагает ни разу: скидку на свою одежду обещал Лобарт, а продавать её больше некому («Одежду дешевле тебе обещал Лобарт, не я.»). Первые три прогона шли без ответа умершего в сводке: тогда модель решала то же самое, угадывая по одной строке героя, а в одном прогоне Хильда «платила» дважды — в разговоре и в ответе на вариант. Скриптованная модель в e2e по-прежнему берёт оба варианта: так проверяется условие варианта в игре.
+**With a live model** (`LLM=chatgpt`, Sol) — 11 from 11 in six runs, repairs accepted from first sentence. Each time the ending takes Hilda, the award is like Lobart, the answer to the option is written by the model herself ("Hold on. Cheap model does not offer")"ever:" a discount on his clothes promised Lobart, and sell it to no one else Clothes ("cheaper you promised Lobart, not me."). The first three runs went without a response from the deceased in the summary: then the model decided the same thing, guessing one line of the hero, and in one run Hilda "paid" twice – in conversation and in response to the option. The scripted model in e2e still takes both options: this is how the condition of the variant in the game is checked.
 
-**Тесты:** в test_director.py — сводка с вариантом и ответом умершего, вариант без эффектов, тело варианта (реплика героя, ответ Хильды, её золото, пустая ветка убрана), условие варианта без того, что спрашивает диалог; в test_programs.py — опыт программы сверх исходной концовки отклоняется.
+**Tests:**  test_director.py - summary with the variant and the answer of the deceased, the option without effects, the body of the variant (hero's line, Hilda's answer, her gold, empty branch removed), the condition of the option without asking the dialogue;  test_programs.py: Program experience beyond the original end is rejected.
 
-#### Квесты скриптов из свободного разговора ✅ 2026-10-15
+#### Quests of scripts from free conversation ✅ 2026-10-15
 
-Баг из игры игрока, 2026-10-14. Квест Кавалорна «Бандиты Кавалорна» не засчитался:
-- игрок договорился с Кавалорном своими словами;
-- вместе они убили Браго и его людей;
-- письмо игрок отдал через сделку.
+Bug from the player's game, 2026-10-14. Cavalorne's Quest "Gangsters of Cavalorne" did not count:
+- the player negotiated with the Cavalorne in his own words;
+- together they killed Brago and his men;
+- the player gave the letter to the player.
 
-Опыта и записи в журнале не было.
+There was no experience or entry in the journal.
 
-**Почему.**
-- **Разговор своими словами квест не запускает.** Эффекты диалога «Могу я помочь тебе с бандитами?» (HELFEN) не сыграли, квест остался не начат.
-- **Концовки квеста граф не видел.** Обе концовки Кавалорна закрывают квест во вспомогательной функции скриптов `B_Addon_Cavalorn_VatrasBrief`, а конвертер держал её непрозрачным вызовом. Для модели у квеста не было концовок. Так было с 16 квестами, их переменные пишут только такие функции.
-- **Кавалорн не знал, что дальше.** Реплики той же функции («Отнеси его к Ватрасу…») его модель не видела. Поэтому он и взял письмо себе.
+**Why.**
+- **Conversation in your own words quest does not start.** The effects of the dialogue "Can I help you with the bandits?" (HELFEN) did not play, the quest remained unstarted.
+- **The Count never saw the end of the quest.** Both ends of Cavalorne close the quest in the `B_Addon_Cavalorn_VatrasBrief` script auxiliary function, and the converter held it with an opaque call. For the model, the quest had no endings. This is the case with 16 quests, their variables write only such functions.
+- **Cavalorn didn't know what was next.** Lines of the same function ("Take it to Watras...") his model did not see. That's why he took a letter to himself.
 
-**Конвертер: вспомогательная функция квеста разворачивается в диалог** (`Lifter::inlines` в [lifter.cpp](../OpenGothic/ai_bridge/storygraph/lifter.cpp)).
-- **Какая функция разворачивается.** Функция скриптов, которая:
-  - ничего не возвращает;
-  - пишет квестовую переменную `MIS_*`;
-  - сама поднимается без ошибок.
+**Converter: Auxiliary quest function unfolds in dialogue** (`Lifter::inlines` in [lifter.cpp](../OpenGothic/ai_bridge/storygraph/lifter.cpp)).
+- **What function is unfolding.** The function of scripts that:
+  - nothing back;
+  - quest-variable `MIS_*`;
+  - self-emergence.
 
-  Её вызовы и записи становятся событиями диалога: под его условием и с его состоянием, то есть функция читает то, что диалог записал до вызова.
-- **Ограничения.**
-  - Глубина — не больше трёх вызовов.
-  - Не разворачиваются функции, которые модель читает по имени: смена главы `B_Kapitelwechsel`, опыт, журнал, обучение и остальные помощники из словаря. Иначе пропал бы эффект `chapter`, а по нему валидатор отличает главный сюжет.
-- **Сверка эффектов** считает такую функцию прозрачной: её внутренние вызовы записываются как вызовы самого диалога.
-- **Что дало.** У квеста Кавалорна теперь две концовки: BRAGOKILLED и PCKILLEDBRAGO. Перемены коснулись 64 узлов, условие стало неизвестным только в одном, у диалога Андре о штрафе за преступление. Режиссёр такие диалоги и так не трогает.
+  Its calls and records become the events of the dialogue: under its condition and with its state, that is, the function reads what the dialogue recorded before the call.
+- **Limitations.**
+  - Depth is no more than three calls.
+  - The functions that the model reads by name do not unfold: change of the `B_Kapitelwechsel` chapter, experience, journal, training and other assistants from the dictionary. Otherwise, the `chapter` effect would disappear, and the validator distinguishes the main plot by it.
+- **Convergence of effects** the function is transparent: its internal challenges are recorded as challenges to the dialogue itself.
+- **What's up.** Cavalorne's quest now has two endings: BRAGOKILLED and PCKILLEDBRAGO. The changes affected the 64 nodes, the condition became unknown only in one, in Andre's dialogue about the fine for the crime. The director doesn't touch that kind of dialogue.
 
-| Сверка с VM | До | После |
+| Convert with VM | Do | After |
 |---|---|---|
-| Эффекты, 7 сохранений: совпало / не ясно модели / расхождений | 44 371 / 3 544 / 0 | 44 413 / 3 551 / 0 |
-| Эффекты, случайные состояния | 126 675 / 10 225 / 0 | 126 795 / 10 245 / 0 |
-| Условия, 7 сохранений | 28 959 из 28 959 | 28 959 из 28 959 |
-| Программы, 7 сохранений | 76 937 | 76 937 |
+| Effects, 7 saves: matched/not clear patterns/disparities | 44 371 / 3 544 / 0 | 44 413 / 3 551 / 0 |
+| Effects, random states | 126 675 / 10 225 / 0 | 126 795 / 10 245 / 0 |
+| Conditions, 7 of saves | 28 959 from 28 959 | 28 959 from 28 959 |
+| Programs, 7 saves | 76 937 | 76 937 |
 
-**Концовка из разговора** ([vanilla.py](../server/src/gothic_ai/vanilla.py)).
-- **Когда предлагается.** Не только у идущего квеста. Её предлагают и тогда, когда условие концовки само смотрит на переменную квеста. «С бандитами покончено» ждёт квест не начатым: герой убил их, не спросив. Тогда в обстановке NPC сказано: «Герой может сказать, что сам сделал… без твоей просьбы».
-- **Мир, где утверждение героя верно.** В нём:
-  - свои диалоги NPC считаются рассказанными: он мог рассказать то же самое в разговоре;
-  - где NPC стоит, неважно: BRAGOKILLED ждёт Кавалорна у лагеря бандитов;
-  - вспомогательное условие скриптов (`C_BragoBanditsDead`) разбирается: кто должен быть мёртв. Это видно и в обстановке («будут мертвы: Бандит ×2, Браго»), и для проверки своими глазами.
-- **Ложь и правда.** То, что NPC рассказал в разговоре, ложью героя не считается.
-- **Отметка спутника в отряде** (`aivar[AIV_PARTYMEMBER]`): выдача ставит её, концовка снимает, как в скриптах. Играется эффектом `party` (v30), который ставят и приказы ([orders.py](../server/src/gothic_ai/orders.py)).
-- **Сыгранная концовка отмечается услышанной** (`story_effect knows`, v31): меню её больше не предлагает, а знания NPC считают её сказанной.
-- **В обстановке есть реплики концовки:** «Засчитывая, в игре ты говоришь (скажи это по смыслу, своими словами): …». Кавалорн знает про письмо Ватрасу.
+**End of the conversation** ([vanilla.py](../server/src/gothic_ai/vanilla.py)).
+- **When is it proposed.** Not just the quest. It's also offered when the ending condition is looking at the variable quest itself. "The bandits are done" is waiting for the quest to be untried: the hero killed them without asking them. Then in the NPC setting it "says: The hero can say what he did himself ... without your request.".
+- **A world where the hero's statement is true.** In it:
+  -  NPC 's dialogues are considered to be told: he could have said the same thing in conversation;
+  - where NPC stands, no matter: BRAGOKILLED awaits Cavalorne at the gangster camp;
+  - the (`C_BragoBanditsDead`) scripting condition is: who should be dead. This is visible in the setting ("will be dead: Bandit ×2, Brago") and for checking with your own eyes.
+- **Lies and truths.** What NPC told in the conversation is not considered a hero lie.
+- **Companion mark in squadron** (`aivar[AIV_PARTYMEMBER]`): the issue puts it, the ending removes, as in scripts. The `party` (v30) effect is also used to determine the ([orders.py](../server/src/gothic_ai/orders.py)).
+- **The ending played is celebrated by the heard** (`story_effect knows`, v31): the menu no longer offers it, and knowledge of NPC considers it to be said.
+- **There are lines to the ending in the setting:** "You are speaking in the (game say it in your own words): …". Cavalorne knows about the letter to Watras.
 
-**Поручение из разговора** (инструмент `give_quest`).
-- **Что NPC может дать.** Диалоги, которые ставят квесту `LOG_RUNNING`, если квест не начат, а диалог не услышан. Условие считается в мире, где свои диалоги NPC рассказаны в разговоре.
-- **В обстановке:** «Ты можешь сам дать герою поручение «Бандиты Кавалорна» — в игре это твой диалог на его слова «Могу я помочь тебе с бандитами?»; в нём ты говоришь: …».
-- **Когда договорились,** NPC вызывает `give_quest`, и диалог играется без реплик: переменная квеста, журнал, отметка спутника, сам диалог отмечен услышанным.
+**A call order** (tool `give_quest`).
+- **What NPC Can Do.** Dialogues that put `LOG_RUNNING` quests if the quest is not started and the dialogue is not heard. The condition is considered in a world where your NPC dialogues are told in conversation.
+- **In the environment:** "You can give the hero an assignment to "the Bandits of Cavalorne" - in the game it is your dialogue on his "words Can I help you with the bandits?"; it's the one you say: …".
+- **When we agreed,** NPC calls `give_quest`, and the dialogue is played without lines: variable quest, magazine, companion mark, the dialogue itself is marked by the heard.
 
-**Дополнение 2026-10-21 — награда Грега и условия выбора.**
-- Награда перед выдачей рассчитывается тем же исполнением концовки и `_reward(played)`, что при сдаче, в мире после эффектов выдачи. Обе строки обстановки включают добавку из `gamedata/quest_rewards.json`.
-- Общая таблица «квест → вещи» добавляет к `MIS_ADDON_GREG_BRINGMETOTHECITY` карту `ITWR_MAP_NEWWORLD ×1` и `ITFO_ADDON_RUM ×2`. `accept_quest` и наблюдаемый `questlog` переход в `success` используют одну выплату: атомарные `create` и `give` у дающего, затем факт `vanilla_reward`. Тайник для свободных сделок живёт отдельно в [contracts.md](contracts.md).
-- `_claim` учитывает `when` выбора в родительском диалоге, включая проверки `NPC_HASITEMS` без сравнения. Из альтернатив выбирается имеющаяся одежда (`ITAR_BAU_L` или `ITAR_BAU_M`); без обеих засчитывание на слово сохраняет правду и ложь fetch по прежним правилам.
-- Проверки: `test_vanilla.py`, сверки `storygraph --check` из `test_storygraph.py`, e2e `greg` с поддельной моделью (новая игра, честная сдача и независимая ветка без одежды).
+** 2026-10-21 Supplement: Greg Award and Choice Terms.**
+- The award before the issue is calculated by the same execution of the ending and `_reward(played)`, as at the surrender, in the world after the effects of the issue. Both lines of the situation include an addition from `gamedata/quest_rewards.json`.
+- The general table "Quest → Things" adds to the `MIS_ADDON_GREG_BRINGMETOTHECITY` map `ITWR_MAP_NEWWORLD ×1` and `ITFO_ADDON_RUM ×2`. `accept_quest` and the observed `questlog` transition to `success` use one payout: atomic `create` and `give` from the giver, then the fact `vanilla_reward`. The cache for free transactions lives separately in [contracts.md](contracts.md).
+- `_claim` considers `when` choices in parental dialogue, including `NPC_HASITEMS` checks without comparison. The alternatives are available clothing (`ITAR_BAU_L` or QOQ `ITAR_BAU_M`); without both, counting on the word keeps the truth and lies fetch according to the old rules.
+- Checks: `test_vanilla.py`, `storygraph --check` matching from `test_storygraph.py`, e2e `greg` matching with fake model (new game, fair surrender and independent line without clothes).
 
-**В игре** (`SCENARIO=vgive`, новая игра, Кавалорн) — 5 из 5:
-- в обстановке есть поручение, которое Кавалорн может дать;
-- герой своими словами предлагает помощь: квест идёт, HELFEN пропал из меню;
-- бандиты убиты: в обстановке появились реплики концовки с письмом Ватрасу;
-- герой говорит, что они мертвы: сыграла концовка скриптов — квест выполнен, `MIS_ADDON_CAVALORN_LETTER2VATRAS` идёт, опыт +100, 50 золотых (брони у героя нет), лжи нет;
-- ни один из диалогов больше не предлагается.
+**In game** (`SCENARIO=vgive`, new game, Cavalorne) - 5 of 5:
+- in the circumstances, there is an assignment that Cavalorne can give;
+- the hero offers help in his own words: the quest is coming, HELFEN is missing from the menu;
+- bandits killed: in the atmosphere appeared lines of the ending with a letter to Vatras;
+- the hero says that they are dead: the ending of the scripts played - the quest is completed, `MIS_ADDON_CAVALORN_LETTER2VATRAS` is going, the experience of +100, 50 gold (the hero has no armor), there are no lies;
+- no dialogue is offered anymore.
 
-**С живой моделью** — тоже 5 из 5. Кавалорн дал поручение сам («Скажи, когда будешь готов, и мы с ними разберёмся»). На «все трое мертвы» он сходил посмотреть на одного из убитых (`check_claim`) и только потом засчитал.
+**With a live model** — too 5 from 5. Cavalorn gave the errand himself ("Tell me when you're ready and we'll deal with them."). "He went to" see one of the dead (`check_claim`) and only then counted.
 
-**Тесты:**
-- в test_vanilla.py: поручение в разговоре и концовка у не начатого квеста — свои диалоги, разобранное условие, правда без лжи;
-- в test_protocol.py — v31;
-- test_storygraph.py — прежние сверки.
+**Tests:**
+-  test_vanilla.py: the order in conversation and the ending of the untried quest - their dialogues, disassembled condition, the truth without lies;
+- in test_protocol.py — v31;
+- test_storygraph.py — reconciliation.
 
-**Чего нет:**
-- сделки по-прежнему ничего не знают о квестах;
-- квест, который скрипты дают не диалогом, а событием, так не дать.
+**What's not:**
+- the deals still don't know anything about quests;
+- quest, which scripts give not a dialogue, but an event, so do not give.
 
-#### Эмуляция Ikarus убрана ✅ 2026-10-18
+#### Emulation Ikarus removed ✅ 2026-10-18
 
-Удалены эмуляторы памяти и процессора Ikarus/LeGo: моды не цель по решению 2026-10-14; на ванильной Gothic 2 NotR эмуляция не включалась.
-При загрузке скриптов Ikarus/LeGo пишется ошибка в лог, загрузка продолжается; мост больше не выключает программы сам.
-`compatibility/phoenix.*` остаётся: это упаковка мешей для старой phoenix.
-В ZenKit остаются naked-вызовы, `unsafe_call`/`_bl`/`_external` и непрозрачные инстансы: ими пользуются граф сюжета и определения боя/SVM.
+Removed emulators memory and processor Ikarus/LeGo: mods are not the goal of the solution 2026-10-14; on vanilla Gothic 2 NotR emulation was not included.
+When you load Ikarus/LeGo scripts, an error is written to the log, the loading continues; the bridge no longer shuts down the program itself.
+`compatibility/phoenix.*` it's a packing of mixes for the old one phoenix.
+ ZenKit still has naked, `unsafe_call`/`_bl`/`_external` and opaque instances: they are used by the plot graph and combat definitions/SVM.
 
-### Уровень 2: весь сюжетный код — ещё 3–5 недель
+###  2 Level: All story code is 3–5 weeks
 
-Переменные, которые читают и пишут диалоги, вне диалогов пишут ещё 226 скриптовых функций. Часть из них — помощники, которых зовут сами диалоги. Остальное — сюжет вне диалогов:
-- использование предметов: письма, дневники, рецепты (`Use*`);
-- триггеры мира `EVT_*` и мобси `PC_*`;
-- вход в мир и смена главы (`B_ENTER_NEWWORLD_KAPITEL_*`);
-- старт миров (`Startup_*`, `Init_*`);
-- смерть NPC (`ZS_Dead`).
+Variables that read and write dialogs write 226 scripting functions outside of dialogs. Some of them are assistants, called dialogues themselves. The rest is a story outside of dialogue:
+- use of objects: letters, diaries, recipes (`Use*`);
+- triggers of the world `EVT_*` and mobsie `PC_*`;
+- entry and change of chapter (`B_ENTER_NEWWORLD_KAPITEL_*`);
+- world-start (`Startup_*`, `Init_*`);
+- death NPC (`ZS_Dead`).
 
-Квестовых `MIS_*` среди этих переменных 26: квесты почти целиком живут в диалогах.
+ `MIS_*` among these 26 variables: Quests live almost entirely in dialogues.
 
-Нужны узлы нового типа «событие → эффекты»: предмет использован, триггер, смерть, глава, вход в мир. И перехваты там, где движок зовёт эти функции: `invokeItem`, `useInteractive`, триггеры, старт мира. Конвертер с ними справится, он работает по любому байткоду. Сюда же лягут преступления и репутация, если их переделывать ([Позже](#позже)).
+Need nodes of a new type "event → effects": the object used, trigger, death, chapter, entry into the world. And intercepts where the engine calls for these functions: `invokeItem`, `useInteractive`, triggers, start of the world. The converter will cope with them, it works on any bytecode. Crimes and reputations will fall here if they are remade ([Later](#later)).
 
-### Уровень 3: без Daedalus совсем — месяцы, не нужно
+###  3 level: without Daedalus for months, no need
 
-Переписать пришлось бы всю игровую логику:
-- 313 состояний ИИ и восприятие;
-- 141 функцию заклинаний;
-- ИИ боя (`FIGHT.DAT`);
-- 1 156 распорядков.
+I would have to re-write the whole game logic:
+- 313 AI states and perception;
+- 141 spell-work;
+- AI combat (`FIGHT.DAT`);
+- 1 156 routine.
 
-Данные NPC и предметов (2 660 экземпляров) переводятся в JSON механически, поведение — нет. Сюжету это ничего не даёт. Совместимость с модами — не довод: её мы не поддерживаем ([director.md](director.md#граница-кто-чем-владеет)). Тело живых NPC и так уходит к быстрой модели ([npc-agent.md](npc-agent.md)).
+ NPC and object data (2 660 instances) are translated into JSON mechanically, behavior is not. It doesn't do anything for the plot. Mod compatibility is not an argument: we do not support it ([director.md](director.md#border-who-owns-what)). The body of living NPC is already moving towards a fast model ([npc-agent.md](npc-agent.md)).
 
-### Как идти
+### How to go
 
-Если делать, то уровень 1 и по одному узлу. Перехват включается для узлов, которые граф понимает целиком и которые прошли сверку, остальные исполняет VM. Откат — выключить перехват.
+If you do, then the level of 1 and one node. Interception is included for nodes that the graph understands completely and which have passed the reconciliation, the rest executes VM. Recoil - turn off interception.
 
-Принцип «исполнение отдельно от модели» тогда меняется: для перехваченных узлов граф и есть исполнение, а VM — эталон в сверке.
+The principle of "execution separately from the model" then changes: for intercepted nodes, the graph is the execution, and VM is the benchmark in reconciliation.
 
-## Позже
+## Later
 
-- **Преступления и репутация.** Сейчас это скрипты:
-  - карманная кража: `C_Beklauen` в 227 условиях;
-  - уровень преступления `B_GetGreatestPetzCrime` и счётчики `PETZ`;
-  - реакции в состояниях ИИ.
+- **Crime and reputation.** Now it's scripts:
+  - pocket theft: `C_Beklauen` in 227 conditions;
+  - crime level `B_GetGreatestPetzCrime` and counters `PETZ`;
+  - reaction in AI states.
 
-  Переделать целиком. Основа — граф, хроника и убеждения из этапов 1–4. План — [crime.md](crime.md).
-- **Патч DAT** — только если без него не обойтись.
+  Redesign the whole thing. The basis is the graph, chronicle and beliefs from the stages 1–4. Plan — [crime.md](crime.md).
+- **Patch DAT** — only if it's not there.

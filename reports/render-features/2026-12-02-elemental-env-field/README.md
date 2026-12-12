@@ -1,91 +1,91 @@
-# Этап 3: `ElementalField` + `EnvField` — единое поле огня, льда и воды (CPU + GPU)
+#  3: `ElementalField` + `EnvField` – Unified Field of Fire, Ice and Water (CPU + GPU)
 
-Дата: 2026-12-02  
-Архитектурная основа: [docs/physics-fx-architecture.md](../../../docs/physics-fx-architecture.md#4-стихийная-симуляция-огонь--лёд--вода--ветер)
+Date: 2026-12-02<br>
+Architectural framework: [docs/physics-fx-architecture.md](../../../docs/physics-fx-architecture.md#4-natural-simulation-fireicewaterwind)
 
-## 1. Цель
+## 1. Goal
 
-Построить в слое `platform` единую шину стихий «CPU → GPU без readback» (`ElementalField` → `EnvField`), которая обеспечивает физически согласованную реакцию всей сцены (трава, земля/камни/дерево, вода, массовая ткань `ClothGpu` и частицы `GpuParticles`) без костылей на отдельные ассеты и с нулевой ценой в спокойном мире:
+Build a single element bus in the `platform` layer "CPU → GPU without readback" (`ElementalField` → `EnvField`), this is a physically consistent response of the whole scene (herb earth/stones/wood, water, `ClothGpu` mass fabric and `GpuParticles` particles) without crutches on individual assets and with zero price in a peaceful world:
 
-- **`ElementalField` (CPU, `platform`):** разреженная hash-сетка активных ячеек (`1,0 м` шаг, `0,000 мс` CPU и `0` ячеек в покое). Двухпараметрическая модель `(temp, fuel, burn, frost, wet)`:
-  - **Огонь:** расходует `fuel`, распространяется по направлению `WorldWind` (сильнее по ветру, слабее против), оставляет обугленный след `burn`, сушит `wet`, плавит `frost` в воду + пар, подаёт искры/угли в `GpuParticles`.
-  - **Мороз / лёд:** охлаждает зону, гасит слабый огонь с выбросом пара, наращивает корку `frost` (**на мокрой поверхности быстрее в 2,4×**), подаёт ледяную пыль/снег в `GpuParticles`.
-  - **Вода / дождь:** гасит огонь с клубами пара, смачивает поверхность и ускоряет последующее обледенение.
-  - **Автоочистка:** остывшие и высохшие ячейки удаляются из карты, возвращая нагрузку к `0 мс`.
-- **`EnvField` (GPU clipmap, `platform`):** `128 × 128 RGBA8` вокруг камеры (`1,0 м/тексель → 128 × 128 м`, тройная буферизация как `WaterShore`, гарантированная аппаратная билинейная фильтрация на Vulkan и Metal; **`0 Б` VRAM и `0,000 мс` GPU в покое**, `192 КиБ` VRAM при активности).
-  - Каналы: `R = fireHeat [0..1]`, `G = burn [0..1]`, `B = frost [0..1]`, `A = updraft [0..1]` (тепловая тяга / импульс).
-  - Глобальные параметры в `SceneDesc::envField` (`xy = originXZ`, `z = invExtent`, `w = active 0|1`).
-- **Единый отклик 5 подсистем сцены:**
-  1. **Земля, камни, стены, дерево** (встроенно в отложенный проход `WetSurfaces` / `wet_surface.frag`, привязка `binding = 12` — **без лишнего полноэкранного прохода и копии G-буфера!**): обугленная сажа + тонкие тлеющие трещины углей через штатный `emissiveMeshGlow` (`outOrm.a`, автоматический ночной буст ×6 и Bloom), иней/глянцевая корка льда (`roughness → 0.12`, отражения), высушивание луж огнём, усиленное обледенение мокрых поверхностей, чистое исключение кожи/волос/глаз и вертикальных скал (`geomN.y`) + RT-исключение навесов/крыш.
-  2. **Трава (`GrassField` — `grass.vert` / `grass.frag`, `binding = 6`):** при `burn` сжимается до обгоревшей стерни и темнеет с тлеющими кончиками на кромке пожара; при `frost` покрывается инеем и перестаёт качаться на ветру (`wind *= 1 - 0.9·frost`), с точными векторами движения (`windEP`).
-  3. **Вода (`mainWater` / `water_reflection_apply.frag`, `L_EnvField = 26` — общий слот с G-buffer-only `L_GrassBorder`, ниже лимита Metal `MSL_BUFFER_LENGTH`):** при `frost` гасит волны Герстнера и покрывается полупрозрачной потрескавшейся ледяной коркой с разномасштабными Voronoi-трещинами, сугробами и гашением зеркального блика (`reflMask`).
-  4. **Массовая ткань (`ClothGpu` — `cloth_gpu_sim.comp` binding 4 / `cloth_gpu.frag` binding 3):** чувствует `EnvField` в реальном времени — тепловая тяга от огня поднимает полы плаща, гарь темнит край, мороз замораживает и делает полотно жёстким.
-  5. **Массовые частицы (`GpuParticles` — `gpu_particles_sim.comp`, binding 10):** тепловая конвекция над огнём + автоматический спавн искр/углей, пара при контакте огня с водой/льдом и снежной пыли над морозом.
+- **`ElementalField` (CPU, `platform`):** sparse hash grid of active cells (`1,0 м` step, `0,000 мс` CPU and `0` cells at rest). Two-parametric model `(temp, fuel, burn, frost, wet)`:
+  - **Fire:** consumes `fuel`, spreads in the direction of `WorldWind` (stronger in the wind, weaker against), leaves a charred trail of `burn`, dries `wet`, melts `frost` into water + steam, gives sparks / coals in the water `GpuParticles`.
+  - **Frost/ice:** cools the area, extinguishes a weak fire with the release of steam, builds up the crust `frost` (**on a wet surface faster in 2,4×**), feeds ice dust / snow into the ice `GpuParticles`.
+  - **Water/rain:** extinguishes the fire with steam clubs, wets the surface and accelerates the subsequent icing.
+  - **Auto-cleaning:** cooled and dried cells are removed from the card, returning the load to the map `0 мс`.
+- **`EnvField` (GPU clipmap, `platform`):** `128 × 128 RGBA8` around the camera (`1,0 м/тексель → 128 × 128 м`, triple buffering as `WaterShore`, guaranteed hardware bilinear filtering to Vulkan and Metal; **`0 Б` VRAM and `0,000 мс` GPU at rest**, `192 КиБ` VRAM activity).
+  - Channels: `R = fireHeat [0..1]`, `G = burn [0..1]`, `B = frost [0..1]`, `A = updraft [0..1]` (thermal traction/pulse).
+  - Global parameters in `SceneDesc::envField` (`xy = originXZ`, `z = invExtent`, `w = active 0|1`).
+- **Unified response of 5 scene subsystems:**
+  1. **Earth, stones, walls, wood** (built into the delayed `WetSurfaces` / `wet_surface.frag` pass, `binding = 12` — **without extra full-screen passage and a copy of the G buffer!**): charred soot + thin smoldering cracks of coals through the standard `emissiveMeshGlow` (`outOrm.a`, automatic night boost ×6 and Bloom), frost/gloss crust of ice (`roughness → 0.12`, reflections), drying puddles with fire, increased icing of wet surfaces, net exclusion of skin/hair/eyes and vertical rocks (`geomN.y`) + RT exclusion of canopies/roofs.
+  2. **grass (`GrassField` — `grass.vert` / `grass.frag`, `binding = 6`):**  `burn` shrinks to burnt stubble and darkens with smoldering tips on the edge of the fire;  `frost` is covered with frost and stops swinging in the wind (`wind *= 1 - 0.9·frost`), with precise vectors of motion (`windEP`).
+  3. **Water (`mainWater` / `water_reflection_apply.frag`, `L_EnvField = 26` – common slot with G-buffer-only `L_GrassBorder`, below the limit Metal `MSL_BUFFER_LENGTH`):** at `frost` extinguishes the Gerstner waves and is covered with a translucent cracked ice crust with various scale Voronoi cracks, snowdrifts and quenching of mirror glare (`reflMask`).
+  4. **Massive tissue (`ClothGpu` — `cloth_gpu_sim.comp` binding 4 / `cloth_gpu.frag` binding 3):** feels `EnvField` in real time - heat thrust from fire raises the cloak floors, the smear darkens the edge, the frost freezes and makes the canvas hard.
+  5. **Particle mass (`GpuParticles` — `gpu_particles_sim.comp`, binding 10):** thermal convection over fire + automatic spawn sparks / coal, steam in contact with fire with water / ice and snow dust over frost.
 
-## 2. Эталоны с числами и ловушки
+## 2. Number standards and traps
 
-- **Клипмап `128×128 RGBA8` (1,0 м/тексель):** аналогичен Far Cry 2/5 fire grid и Zelda BotW/TotK elemental field — 128 м покрывают всю ближнюю и среднюю боевую зону вокруг героя; упаковка и загрузка на GPU занимают `~0,08–0,18 мс` CPU и `192 КиБ` VRAM (3 кадра).
-- **Ловушки и решения:**
-  1. *Жёсткий квадрат на границе 128 м клипмапа:* в `env_field.glsl` плавный `edgeFade` по `[0.04..0.96]` UV, а вне окна возвращается `vec4(0)`.
-  2. *Простой в мирное время:* пока `ElementalField::empty()` — 0 тиков, 0 загрузок текстуры, `scene.envField.w = 0`, `WetSurfaces` не активируется (если сухо), все шейдеры обходят выборку по uniform-условию.
-  3. *Глобальные перестановки `main.frag`:* не трогаем 100+ G-buffer перестановок; все поверхности мира (ландшафт, дома, камни, ванильные и PBR-текстуры) получают гарь, угли и иней в едином отложенном проходе `wet_surface.frag`, а вода берёт `L_EnvField = 26` в `mainWater`.
-  4. *Обратная совместимость с островом (`scripts/island.sh`):* на острове без `MATERIAL_MAPS` `wet_surface.frag` уже работает (сам создаёт временный `wet.orm`), `L_EnvField = 26` при неактивном поле привязывает `Resources::fallbackBlack()`.
+- **Clipmap `128×128 RGBA8` (1,0 m/texel):** similar to Far Cry 2/5 fire grid and Zelda BotW/TotK elemental field — 128 m it covers the entire near and middle combat zone around the hero; packaging and loading on GPU takes `~0,08–0,18 мс` CPU and `192 КиБ` VRAM (3 frame).
+- **Traps and solutions:**
+  1. *Hard square on the border of 128 m clipmap:*  `env_field.glsl` smooth `edgeFade` over `[0.04..0.96]` UV and out-of-window returns `vec4(0)`.
+  2. *Simple in peacetime:*  `ElementalField::empty()` — 0 Tics, 0 Texture Downloads, `scene.envField.w = 0`, `WetSurfaces` is not activated (if dry), all shaders bypass the sample on uniform condition.
+  3. *Global reshuffle `main.frag`:* do not touch 100+ G-buffer permutations; all surfaces of the world (landscape, houses, stones, vanilla and PBR-textures) receive scorching, coal and frost in a single deferred passage of `wet_surface.frag`, and water takes `L_EnvField = 26` in the water `mainWater`.
+  4. *Backward compatibility with the island (`scripts/island.sh`):* on an island without `MATERIAL_MAPS` `wet_surface.frag` is already working (it creates a temporary `wet.orm`), `L_EnvField = 26` is tethered with an inactive field `Resources::fallbackBlack()`.
 
-## 3. План реализации
+## 3. Implementation plan
 
-- `OpenGothic/common/physics/elementalfield.{h,cpp}` (`platform`): разреженная CPU-сетка очагов, распространение огня по `WorldWind`, плавление льда, гашение водой, ускорение заморозки по влаге, статистика, переключатель `[INTERNAL] elementalField=1` / `OPENGOTHIC_ELEMENTAL_FIELD=0|1` / стенд `elemental`.
-- `OpenGothic/common/graphics/envfield.{h,cpp}` (`platform`): `128×128 RGBA8` clipmap, ленивое выделение, `snapOrigin`, `rasterize` (тестируемо на CPU), проброс `SceneDesc::envField` и `SceneGlobals::envFieldTex`.
-- `OpenGothic/shader/common/env_field.glsl`: единый сэмплер + процедурные функции гари/углей/инея/ледяной корки.
-- Интеграция в `wet_surface.frag`, `grass.vert` + `grass.frag`, `main.frag` + `water_reflection_apply.frag`, `cloth_gpu_sim.comp` + `cloth_gpu.frag`, `gpu_particles_sim.comp`.
-- Стенд `elemental` (`OpenGothic/common/testbench_elemental.cpp`): `on|off|default|clear|stats|fire|frost|water`.
-- Контракт `gothic-elemental-test` (`OpenGothic/tests/elemental_field_test.cpp`): распространение огня по ветру, таяние льда с паром, ускоренное обледенение мокрой поверхности, гашение водой, обнуление в покое, `EnvField::rasterize` и переключатели.
+- `OpenGothic/common/physics/elementalfield.{h,cpp}` (`platform`): rarefied CPU-grid of foci, fire spreading over `WorldWind`, ice melting, water quenching, freezing acceleration by moisture, statistics, switch `[INTERNAL] elementalField=1` / `OPENGOTHIC_ELEMENTAL_FIELD=0|1` / test bench `elemental`.
+- `OpenGothic/common/graphics/envfield.{h,cpp}` (`platform`): `128×128 RGBA8` clipmap, lazy secretion, `snapOrigin`, `rasterize` (tested for CPU), `SceneDesc::envField` pass and `SceneGlobals::envFieldTex`.
+- `OpenGothic/shader/common/env_field.glsl`: single sampler + procedural functions of burns/charcoal/ineum/ice crust.
+- Integration into `wet_surface.frag`, `grass.vert` + `grass.frag`, `main.frag` + `water_reflection_apply.frag`, `cloth_gpu_sim.comp` + `cloth_gpu.frag`, `gpu_particles_sim.comp`.
+- Test setup `elemental` (`OpenGothic/common/testbench_elemental.cpp`): `on|off|default|clear|stats|fire|frost|water`.
+-  `gothic-elemental-test` (`OpenGothic/tests/elemental_field_test.cpp`) contract: wind propagation, ice melting with steam, accelerated wet surface icing, water quenching, resting zeroing, `EnvField::rasterize` and switches.
 
-## 4. Критерии приёмки
+## 4. Acceptance criteria
 
-1. **Сборка и слои:** 0 ошибок `Gothic2Notr`, `gothic-elemental-test`, `engine-platform-link`, `engine-rpg-link`, 0 новых нарушений `engine_layers.py`, 0 роста горячих файлов `debt.py`.
-2. **Headless-контракт `gothic-elemental-test`:** 100% проверок физики огня/ветра/льда/воды, растеризации клипмапа и нулевой цены в покое.
-3. **Визуальная приёмка в `NEWWORLD.ZEN` (Mac Metal):**
-   - A/B: выжженный и тлеющий луг + выгорание GPU-травы (`elemental fire` с ветром);
-   - A/B: гашение огня водой с клубами пара `GpuParticles` (`elemental water`);
-   - A/B: промерзание луга, травы и плаща `ClothGpu` (`elemental frost`);
-   - A/B: ледяная корка на воде у гавани (`elemental frost` над водой, гашение волн + Voronoi-трещины, чистое исключение вертикальных скал и кожи NPC);
-   - Ночная сцена на рыночной площади Хориниса: чёрная гарь + тонкие светящиеся трещины углей + искры.
-4. **Обязательные проверки PR:** `scripts/island.sh` на Ryzen, e2e `SCENARIO=load_rewind`, выбранные `pytest` и зелёный CI `tests`.
+1. **Assembly and layers:** 0 errors `Gothic2Notr`, `gothic-elemental-test`, `engine-platform-link`, `engine-rpg-link`, 0 new violations `engine_layers.py`, 0 growth hot files `debt.py`.
+2. **Headless-contract `gothic-elemental-test`:** 100% checks of physics of fire/wind/ice/water, rasterization of the clipmap and zero price at rest.
+3. **Visual acceptance in `NEWWORLD.ZEN` (Mac Metal):**
+   - A/B: scorched and smoldering meadow + burning out of GPU grass (`elemental fire` with wind);
+   - A/B: fire-extinguishing with steam clubs `GpuParticles` (`elemental water`);
+   - A/B: frosting `ClothGpu` (`elemental frost`);
+   - A/B: ice crust on the water near the harbor (`elemental frost` above the water, wave quenching + Voronoi cracks, the net exclusion of vertical rocks and skin NPC);
+   - Night scene in the market square of Khorinis: black scorch + thin glowing cracks of coals + sparks.
+4. **Mandatory inspections PR:** `scripts/island.sh`  Ryzen, e2e `SCENARIO=load_rewind`, selected by `pytest` and green CI `tests`.
 
-## 5. Результаты проверки (2026-12-03, Mac M1 Pro Metal, `NEWWORLD.ZEN`)
+## 5. Results of the audit (2026-12-03, Mac M1 Pro Metal, `NEWWORLD.ZEN`)
 
-Полные кадры и журнал событий: `.bench-out/elemental-check/run10/` (вне git).
+Full footage and event log: `.bench-out/elemental-check/run10/` (outside git).
 
-- **Сборка и слои:** `Gothic2Notr`, `gothic-elemental-test`, `engine-platform-link` (25/25 platform), `engine-rpg-link` (26/26 platform/rpg), `engine_layers.py check` (502 platform + 314 RPG, 0 новых нарушений), `debt.py check` (0 роста горячих файлов).
-- **Юнит-контракт `gothic-elemental-test`:** `30 passed, 0 failed`.
-- **Выбранные `pytest` (`scripts/check.py plan`):** `36 passed` (`test_engine_layer_guard.py`, `test_engine_layers.py`, `test_engine_link_census.py`).
+- **Assembly and layers:** `Gothic2Notr`, `gothic-elemental-test`, `engine-platform-link` (25/25 platform), `engine-rpg-link` (26/26 platform/rpg), `engine_layers.py check` (502 platform + 314 RPG, 0 new violations), `debt.py check` (0 growth of hot files).
+- **Unit-contract `gothic-elemental-test`:** `30 passed, 0 failed`.
+- **Selected `pytest` (`scripts/check.py plan`):** `36 passed` (`test_engine_layer_guard.py`, `test_engine_layers.py`, `test_engine_link_census.py`).
 
-### Замеры CPU / VRAM (`elemental stats` в `NEWWORLD.ZEN`)
+###  CPU / VRAM (`elemental stats` in `NEWWORLD.ZEN`)
 
-| Состояние / сцена | `active_cells` | `burning` | `frozen` | `burned` | `tick_us` (CPU) | `gpu_upload_us` | `vram_bytes` |
+| Status/scene | `active_cells` | `burning` | `frozen` | `burned` | `tick_us` (CPU) | `gpu_upload_us` | `vram_bytes` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Выключено (`elemental off`) | 0 | 0 | 0 | 0 | **0 мкс** | **0 мкс** | **0 Б** |
-| Луг: пожар (`elemental fire`) | 108 | 73 | 0 | 56 | 12 мкс | 152 мкс | 196 608 (192 КиБ) |
-| Луг: тушение водой → пар | 139 | 73 | 0 | 85 | 15 мкс | 121 мкс | 196 608 (192 КиБ) |
-| Луг + плащ `ClothGpu`: мороз | 59 | 0 | 59 | 0 | 4 мкс | 180 мкс | 196 608 (192 КиБ) |
-| Ночной рынок Хориниса: пожар | 74 | 57 | 0 | 37 | 12 мкс | 121 мкс | 196 608 (192 КиБ) |
-| Гавань Хориниса (R = 16 м): лёд | 804 | 0 | 804 | 0 | **11 мкс** | **84 мкс** | 196 608 (192 КиБ) |
-| После `elemental clear` | 0 | 0 | 0 | 0 | **0 мкс** | **0 мкс** | 196 608 (неактивно) |
+| Off (`elemental off`) | 0 | 0 | 0 | 0 | **0 µs** | **0 µs** | **0 B** |
+| Meadow: Fire (`elemental fire`) | 108 | 73 | 0 | 56 | 12 µs | 152 µs | 196 608 (192 quib) |
+| Meadow: water extinguishing → steam | 139 | 73 | 0 | 85 | 15 µs | 121 µs | 196 608 (192 quib) |
+| Meadow + `ClothGpu` cloak: frost | 59 | 0 | 59 | 0 | 4 µs | 180 µs | 196 608 (192 quib) |
+| Khorinis Night Market: Fire | 74 | 57 | 0 | 37 | 12 µs | 121 µs | 196 608 (192 quib) |
+| Khorinis Harbour (R = 16 m): ice | 804 | 0 | 804 | 0 | **11 µs** | **84 µs** | 196 608 (192 quib) |
+| After `elemental clear` | 0 | 0 | 0 | 0 | **0 µs** | **0 µs** | 196 608 (passively) |
 
-### Визуальная приёмка A/B (сжатые JPEG, 1280×960)
+### Visual acceptance of A/B (compressed JPEG, 1280×960)
 
-1. **Луг + плащ `ClothGpu`: контроль OFF → пожар (выжженная стерня + угли + искры) → тушение водой (клубы пара) → глубокий мороз (жёсткая белая трава + обледеневший плащ):**
+1. **Meadow + Coat `ClothGpu`: OFF control → fire (scorched stubble + coals +) sparks → water (extinguishing) vapor clubs → deep (frost hard white grass + icy cloak):**
 
-![Луг OFF](meadow_off.jpg)
-![Луг: пожар](meadow_fire.jpg)
-![Луг: тушение водой и пар](meadow_steam.jpg)
-![Луг: мороз и обледенение плаща](meadow_frost.jpg)
+![Lug OFF](meadow_off.jpg)
+![Meadow: Fire](meadow_fire.jpg)
+![Meadow: water and steam extinguishing](meadow_steam.jpg)
+![Meadow: frost and icing of the cloak](meadow_frost.jpg)
 
-2. **Ночной рынок Хориниса (23:00): чёрная гарь + тонкие светящиеся трещины углей через `emissiveMeshGlow` + искры `GpuParticles`:**
+2. **Khorinis Night Market (23:00): Black smudge + fine glowing cracks of coals through `emissiveMeshGlow` + sparks `GpuParticles`:**
 
-![Ночной рынок: пожар](night_fire.jpg)
+![Night Market: Fire](night_fire.jpg)
 
-3. **Гавань Хориниса (`NW_CITY_WAY_TO_SHIP_FISCHER_06`): контроль OFF → промерзание берега и полупрозрачная потрескавшаяся ледяная корка на морской воде (вертикальная скала и кожа NPC чистые):**
+3. **Khorinis Harbour (`NW_CITY_WAY_TO_SHIP_FISCHER_06`): OFF control → shore freezing and translucent cracked ice crust on seawater (vertical rock and NPC skin clean):**
 
-![Гавань OFF](water_off.jpg)
-![Гавань: ледяная корка на воде](water_frozen.jpg)
+![harbour OFF](water_off.jpg)
+![Harbour: ice crust on the water](water_frozen.jpg)

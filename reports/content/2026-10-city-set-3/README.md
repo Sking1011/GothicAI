@@ -1,65 +1,65 @@
 # city-3
 
-Набор упакован в `~/.local/share/gothic-ai/content-staging/city-3/`; рабочий контент не меняется. Обработаны **58 из 58 материалов**: партии по 10/10/10/8/8/7 и пять перенесённых из сравнения. Всего для city-3 сохранены **90 вызовов image_gen**; ошибок инструмента нет.
+The set is packed in `~/.local/share/gothic-ai/content-staging/city-3/`; workplace Content Has Not Changed.  **58  58 materials** processed: 10/10/10/8/8/7 batches and five carried over from comparison. Total for city-3 saved **90 challenge image_gen**; there are no errors in the instrument.
 
-Все прежние FLUX-материалы пилота заменены новыми imagegen. Из сравнения перенесены только `DIRTYGROUND_02`, `DUNGEONFLOOR_02/03`, `HAFENKAI_BODEN_01`, `HAFEN_HOLZWAND_01`. Семь остальных перегенерированы: при просмотре у них найдено затемнение под балками, обвязками или нахлёстами. Генератор получает только текст, включая полный запрет запечённого света из [библии](../../../docs/content-style.md#промпт).
+All previous FLUX materials of the pilot replaced by new imagegen. The comparison is only transferred `DIRTYGROUND_02`, `DUNGEONFLOOR_02/03`, `HAFENKAI_BODEN_01`, `HAFEN_HOLZWAND_01`. The other seven are regenerated: when viewed, they found a blackout under beams, bandages or overflows. The generator receives only text, including a complete ban of baked light from the [grammar](../../../docs/content-style.md#prompt).
 
-Яркость берётся по `target_luminance`; насыщенность ограничена 0,30, у `roof_tiles` — 0,25. Модули, панели и полосы сохраняют scale 1 и antitile off; однородные поверхности — масштаб таблицы и режим класса. Шов-фикс: tiled по обеим осям (128 px у поверхности, 32 px у модуля), strip только вдоль измеренной оси, panel без замыкания. Все попытки, выбор и замечания — в [реестре](../../../data/content/registry.jsonl). У `ROOF_01` и `ROOF_04` после трёх попыток оставлены лучшие варианты с пометками: тёмные линии нахлёстов ещё видны.
+Brightness is taking on `target_luminance`; the saturation is limited to 0,30, and `roof_tiles` — 0,25. Modules, panels and bands save scale 1 and antitile off; homogeneous surfaces - table scale and class mode. Seam fix: tiled on both axes (128 px at the surface, 32 px at the module) strip only along the measured axis, panel without a circuit. All attempts, choices and observations in [register](../../../data/content/registry.jsonl).  `ROOF_01` and `ROOF_04` have three attempts left the best variants with marks: dark line overlapping still visible.
 
-**Пропуски:** `NW_HARBOUR_CANONHOLE.TGA` и `NW_HARBOUR_CANON_01.TGA` — **предмет, этап 2, параметры металла заведём в библии вместе с предметами**. Других отдельных металлических классов в охвате нет. Остальные 11 строк `exclude` остаются вне набора, включая сети; решения CSV сохранены.
+**Missing:** `NW_HARBOUR_CANONHOLE.TGA` and `NW_HARBOUR_CANON_01.TGA` — **object, 2 step, metal parameters will be set in the Bible together with objects**. There are no other separate metal classes in the coverage. The remaining 11 `exclude` strings remain outside the set, including the network;  CSV solutions are saved.
 
-Охват: **55 непрозрачных материалов и три панели с альфой**. Верёвки включены как непрозрачные strip. Для флага и плюща измерены яркость видимых пикселей и `target_coverage` при пороге движка 0,5 (PNG ≥128); исходные пиксели остаются в памяти декодера и не передаются генератору. Решения и задумка CSV не менялись.
+Coverage: **55 opaque materials and three panels with alpha**. Ropes included as opaque strip. For flag and ivy, the brightness of visible pixels and `target_coverage` at the engine threshold are measured 0,5 (PNG ≥128); the original pixels remain in the decoder’s memory and are not transmitted to the generator.  CSV ’s solutions and ideas have not changed.
 
-**Альфа:** выбранные флаг / краевой плющ / сплошной плющ имеют покрытие 82,75 / 44,79 / 87,64% при оригинальных 86,46 / 50,04 / 94,54%; все в допуске ±10 п.п. Край жёсткий, RGB под вырезами заполнен ближайшим цветом. Упаковщик сохраняет покрытие мипов не ниже mip0 −10 п.п.; albedo DXT5 только при настоящих вырезах, иначе DXT1. Три карты сохраняются, но у этих панелей движок использует только цвет. У обоих плющей и трёх верёвок после трёх попыток ещё заметно нарисованное затемнение между листьями/прядями; выбраны лучшие с пометками. На близких и дальних кадрах флаг и плющ вырезаны по силуэту, сплошных квадратов и явных светлых/тёмных ореолов не видно. Во всех 33 декодированных alpha-мипах значения только 0/255, потери покрытия относительно mip 0 нет.
+**alpha:** selected flag/edge ivy/solid ivy have a 82,75 / 44,79 / 87,64% coating at the original 86,46 / 50,04 / 94,54%; all in tolerance ±10 p.p. Edge is hard, RGB under the cutouts is filled with the nearest color. Packer retains the coverage of mips not lower than mip0 −10 p.; albedo DXT5 only with real cutouts, otherwise DXT1. Three cards are saved, but these panels only use color. Both the spit and three ropes after three attempts still noticeably painted darkening between the leaves / rows; the best ones with notes. In close and distant frames, the flag and ivy are carved in silhouette, solid squares and obvious light / dark halos are not visible. In all 33 decoded alpha-mips, the value of only 0/255 is not lost relative to mip 0.
 
-**Исходники:** постоянное место на Mac `~/.local/share/gothic-ai/content-sources/`, копия `dev-ubuntu:~/gothic-ai/content-backup/sources/`. Сейчас **238 PNG, 698 748 841 байт** сверены на обеих машинах. В staging и прежних временных местах — относительные ссылки; в реестре — относительные пути и SHA-256. CLI импорта вызывает копирование после партии; все невыбранные попытки сохраняются.
+**Sources:** permanent seat on Mac `~/.local/share/gothic-ai/content-sources/`, copy `dev-ubuntu:~/gothic-ai/content-backup/sources/`.  **238 PNG, 698 748 841 byte** is now checked on both machines.  staging and previous time locations – relative references; in the register, the relative paths and SHA-256. CLI importation causes copying after batch; all unselected attempts remain.
 
-**Проверки:** `scripts/content/` — **422 passed**; реестр — **188 рецептов / 238 исходников**; таблица — **71 строка**; резервная копия — exit 0. Упакованы 58 записей / 174 DDS, создан [лист материалов](materials.jpg), сняты 19 пар на Ryzen через gq. Обе игры exit 0, 98/116 с, по 21 исходному PNG, ошибок событий 0. Строгая перепись не проходит по причинам ниже. Включение набора — за пользователем.
+**Checks:** `scripts/content/` — **422 passed**; register — **188 recipes/ 238 source**; table — **71 line**; backup — exit 0.  58 records/ 174 DDS, created by [sheet](materials.jpg), filmed 19 pairs on Ryzen via gq. Both exit 0, 98/116 s, 21 original PNG, event errors 0. A strict census does not take place for reasons below. Enabling the set - behind the user.
 
-Партия из восьми: 12 вызовов. У `HAFENKAI_MAUER_01`, `INSIDEWALL_11/12/13` и после второй попытки остались тонкие тёмные линии под выступом/балкой; выбраны лучшие с пометками, третьих вызовов не было.
+Party of Eight: 12 Challenges.  `HAFENKAI_MAUER_01`, `INSIDEWALL_11/12/13` and after the second attempt remained thin dark lines under the ledge / beam; the best ones were selected with marks, there were no third calls.
 
-Следующие восемь: 14 вызовов. У `RICH_WALL_HALF_01`, `ROOF_INSIDE_01`, `WALL_04/05`, `WOODBEAM_01/03` после двух попыток остаётся затемнение у обвязок. У `WOODBEAM_03` выбрана первая: вторая добавила лишнее штукатурное заполнение.
+Next eight: 14 calls.  `RICH_WALL_HALF_01`, `ROOF_INSIDE_01`, `WALL_04/05`, `WOODBEAM_01/03` have two attempts to blacken the bandages.  `WOODBEAM_03` has chosen the first: the second added extra plaster filling.
 
-Последние семь: по одному вызову, без повторов по брифу. `WOOD_ORNAMENT_01` — нарисованный рельеф и тёмные контакты резьбы; `WOOD_ORNAMENT_02` — обычные доски вместо ожидаемого орнамента; `STAIRS_01/03` — тёмные полосы под кромками; `WOODCRATE_01/02` — затемнение под обвязками; `WOOD_IRON_01` — тёмные линии под металлом. Изъяны сохранены в реестре.
+Last seven: one call, no replays by brief. `WOOD_ORNAMENT_01` — painted relief and dark contacts of carving; `WOOD_ORNAMENT_02` — regular boards instead of the expected ornament; `STAIRS_01/03` — edge-line; `WOODCRATE_01/02` — blackout; `WOOD_IRON_01` — black-line. Flaws retained in the registry.
 
-## Снимки
+## Pictures
 
-Слева оригинал, справа city-3. [Лист всех 58 материалов](materials.jpg).
+Original left, right city-3. [List of all 58 materials](materials.jpg).
 
-Улица:
+Street:
 
-![Улица: оригинал и city-3](city.jpg)
+![Street: original and city-3](city.jpg)
 
-Рынок:
+Market:
 
-![Рынок: оригинал и city-3](market.jpg)
+![Market: Original and city-3](market.jpg)
 
-Порт:
+Port port:
 
-![Порт: оригинал и city-3](harbour.jpg)
+![Port: Original and city-3](harbour.jpg)
 
-Интерьер:
+Interior:
 
-![Интерьер: оригинал и city-3](interior_modules.jpg)
+![Interior: original and city-3](interior_modules.jpg)
 
-Другие точки: [верхний квартал](upper.jpg), [дом](house.jpg), дом у рынка [вблизи](facade_close.jpg), [угол](facade_corner.jpg), [целиком](facade_full.jpg); [модули верхнего квартала](upper_modules.jpg), [модули гавани](harbour_modules.jpg); 23:00 — [рынок](market_night.jpg), [фасад](facade_close_night.jpg).
+Other points: [upper-quarter](upper.jpg), [house](house.jpg), house by market [near-in](facade_close.jpg), [angle](facade_corner.jpg), [whole](facade_full.jpg); [top-quarter modules](upper_modules.jpg), [harbor-modules](harbour_modules.jpg); 23:00 — [market](market_night.jpg), [facade](facade_close_night.jpg).
 
-Альфа вблизи / издали: флаг [близко](alpha_flag_close.jpg) / [далеко](alpha_flag_far.jpg), краевой плющ [близко](alpha_ivy_border_close.jpg) / [далеко](alpha_ivy_border_far.jpg), сплошной плющ [близко](alpha_ivy_full_close.jpg) / [далеко](alpha_ivy_full_far.jpg).
+Alpha near/away: flag [near](alpha_flag_close.jpg) / [farther](alpha_flag_far.jpg), edge ivy [near](alpha_ivy_border_close.jpg) / [farther](alpha_ivy_border_far.jpg), solid ivy [near](alpha_ivy_full_close.jpg) / [farther](alpha_ivy_full_far.jpg).
 
-## Перепись: отказ
+## Census: rejection
 
-На Ryzen подтверждены **58/58 подмен**, но один раз открыт оригинал `NW_CITY_ROPE_01-C.TEX`. На Mac открыты также `NW_CITY_WOOD_01`, `NW_HARBOUR_WOODCRATE_01/02`. Это два отказа строгой проверки при корректной подготовке; дальнейшие игровые прогоны остановлены. Все четыре записи есть в `materials.json`, их собственные DDS исправны. У трёх alpha-материалов оригиналы не открывались.
+ Ryzen confirmed **58/58 substitution**, but the original was opened once `NW_CITY_ROPE_01-C.TEX`.  Mac is also open `NW_CITY_WOOD_01`, `NW_HARBOUR_WOODCRATE_01/02`. These are two failures of rigorous testing with proper preparation; further game runs are stopped. All four records are in `materials.json`, their own DDS is intact. Three alpha materials did not open their originals.
 
-Площадь 58 текстур по переписи геометрии — **122 319,713 м² из 130 704,102 м² (93,585%)**, включая 1 051,572 м² трёх alpha-текстур; это сумма площадей поверхностей, а не площадь города на карте. Albedo упакованы как 55 DXT1 и 3 DXT5; фактические AlphaFunc экземпляров игровые журналы не печатают, отдельное подтверждение классификации Solid/AlphaTest отсутствует.
+Square 58 texture of the geometry census **122 319,713 m² from 130 704,102 m² (93,585%)**including 1 051,572 m² three-three alpha- Texture; it's the sum of the surface area, not the area of the city on the map. Albedo packaged as 55 DXT1 and 3 DXT5; no actual AlphaFunc instances are printed by game magazines, and no separate Solid/AlphaTest classification confirmation is available.
 
-**Верёвка, обе машины.** Оба census открывают `ITMI_POCKET.MRM`, его подматериал — `NW_CITY_ROPE_01.TGA`. Декодирование `GOTHIC.DAT` подтвердило `visual=ItMi_Pocket.3ds`, `material=3` у кошелька и его денежных вариантов. [world.cpp:558](../../../OpenGothic/common/world/world.cpp#L558) передаёт `material` как `texVar` и `bodyColor`; [meshobjects.cpp:23](../../../OpenGothic/common/graphics/meshobjects.cpp#L23) включает выбор вариации. Условие [meshobjects.cpp:30](../../../OpenGothic/common/graphics/meshobjects.cpp#L30) находит букву `C` в `CITY`, затем [solveTex, строка 45](../../../OpenGothic/common/graphics/meshobjects.cpp#L45) вызывает обычный `Resources::loadTexture(format,v,c)`. Тегов `_V0`/`_C0` в имени нет: после подстановок [resources.cpp:1170](../../../OpenGothic/common/resources.cpp#L1170)–1176 загружается прежнее имя напрямую, мимо `loadMaterialMaps`. Так своё альбедо кошелька перезаписывается оригиналом. Это не волна, анимация текстуры или декаль.
+**Rope, both machines.** Both census open-door `ITMI_POCKET.MRM`his submaterial — `NW_CITY_ROPE_01.TGA`.  `GOTHIC.DAT` Decoding Confirms `visual=ItMi_Pocket.3ds`, `material=3` for Wallet and its Money Options. [world.cpp:558](../../../OpenGothic/common/world/world.cpp#L558) transmits `material` as `texVar` and `bodyColor`; [meshobjects.cpp:23](../../../OpenGothic/common/graphics/meshobjects.cpp#L23) includes a choice of variation. Conditions [meshobjects.cpp:30](../../../OpenGothic/common/graphics/meshobjects.cpp#L30) letter-find `C` in `CITY`then [solveTex, line 45](../../../OpenGothic/common/graphics/meshobjects.cpp#L45) common `Resources::loadTexture(format,v,c)`. There are no `_V0`/`_C0` tags in the name: after the [resources.cpp:1170](../../../OpenGothic/common/resources.cpp#L1170)–1176 substitutions, the former name is downloaded directly, past the name `loadMaterialMaps`. So your wallet albedo is overwritten in the original. It's not a wave, texture animation or decal.
 
-**Дерево, Mac.** `NW_NATURE_FENCE_01.fracture` содержит `NW_CITY_WOOD_01`; `NW_HARBOUR_CRATE_01.fracture` и `AW_CRATE_01.fracture` содержат обе `WOODCRATE_01/02`. [staticobj.cpp:29](../../../OpenGothic/common/world/objects/staticobj.cpp#L29) готовит осколки, [objvisual.cpp:365](../../../OpenGothic/common/graphics/objvisual.cpp#L365) вызывает `FractureView::load`. В [objvisual.cpp:50](../../../OpenGothic/common/graphics/objvisual.cpp#L50) создаётся пустой `Material`, а строка 51 присваивает результат прямого `Resources::loadTexture(texture)` без `materials.json`; осколки пока скрыты. На Ryzen fracture-кэш недоступен по журналу, поэтому этих трёх открытий там нет. У проверенных обычных ZEN/MRM-материалов четырёх текстур `clrAlpha=255`, `alpha_func=NONE`, wave/UV/frame-анимации нет: обычный конструктор проходит условия `loadMaterialMaps`.
+**Tree, Mac.** `NW_NATURE_FENCE_01.fracture` contain `NW_CITY_WOOD_01`; `NW_HARBOUR_CRATE_01.fracture`  `AW_CRATE_01.fracture` contains both `WOODCRATE_01/02`. [staticobj.cpp:29](../../../OpenGothic/common/world/objects/staticobj.cpp#L29) prepares the fragments, [objvisual.cpp:365](../../../OpenGothic/common/graphics/objvisual.cpp#L365) causes `FractureView::load`. V [objvisual.cpp:50](../../../OpenGothic/common/graphics/objvisual.cpp#L50) hollow `Material`, and a line 51 direct-result `Resources::loadTexture(texture)` without `materials.json`; shards are still hidden.  Ryzen fracture cache is not available from the journal, so these three discoveries are not there. The tested conventional ZEN/MRM materials of the four textures `clrAlpha=255`, `alpha_func=NONE`, wave/UV/frame-animation is not: a conventional designer passes the conditions `loadMaterialMaps`.
 
-Правильная правка — отдельная задача движка: прямые загрузки в `texVar` и подготовке осколков должны брать своё альбедо из `materials.json`. Движок в этом PR не менялся. Пробные незакоммиченные DDS-алиасы и изменения стенда возвращены к HEAD; жёсткого списка обходов в упаковщике нет.
+Correct editing is a separate task of the engine: direct downloads to `texVar` and the preparation of fragments should take their albedo from the engine `materials.json`. The engine in this PR hasn't changed. Trial uncommitted DDS-aliases and test bench changes returned to the HEAD; there is no hard list of rounds in the packer.
 
-Сырые журналы и PNG сохранены вне git: `~/.local/share/gothic-ai/content-staging/city-3-captures/ryzen/20261020T033124Z-BxVom2tF/` и `.../mac/20261020T034643Z-wVoLg9bm/`, перепись — `captures/{before,after}/census.json`.
+Raw journals and PNG saved outside git: `~/.local/share/gothic-ai/content-staging/city-3-captures/ryzen/20261020T033124Z-BxVom2tF/` and `.../mac/20261020T034643Z-wVoLg9bm/`, census — `captures/{before,after}/census.json`.
 
-## FPS на Mac
+## FPS on Mac
 
-Один прежний замер точки `city`: **59,2997 → 59,0027 FPS (−0,501%)**, оригинал → city-3. Предъявлено 313/310 кадров за 5 278,270/5 254,000 мс реального времени; оба окна — 19 967 мс игрового времени, overflow 0, обе игры exit 0. Перед запуском `pgrep -fl Gothic2Notr` не нашёл занятую игру. Итоговая команда отказала на строгой переписи, поэтому FPS сохранён как результат измерения, а не как успешная приёмка набора.
+One previous measurement of the `city`: **59,2997 → 59,0027 FPS (−0,501%)**, original → city-3. Presented 313/310 frames for 5 278,270/5 254,000 ms real-time; both windows – 19 967 ms game time, overflow 0, both games exit 0.  `pgrep -fl Gothic2Notr` didn’t find a busy game before launch. The final team refused a rigorous census, so FPS is saved as a measurement result, not as a successful recruitment acceptance.

@@ -1,98 +1,98 @@
-# Навигация: финал рекуррентного PPO — 18–19 октября 2026
+# Navigation: Final of the recurrent PPO — 18–19 October 2026
 
-**Главный выигрыш дала выборка действий; дополнительный прирост от PPO находится в пределах шума.** На независимом `holdout-cv.jsonl` раунд 2 / итерация 35 дошли при argmax в **33/60 / 35/60**, при softmax-выборке — в среднем **40,3/60 / 41,3/60**. Режим **sample** выбран по собственной валидации до запуска теста. Цель **≥42/60 и ≤15% поворотов на месте не достигнута**: у PPO при sample **68,89% успехов, 18,36% поворотов**. Два seed дали 42/60, но ни один не выполнил ограничение поворотов; лучший seed не выбирался по тесту.
+**The main gain was given by a selection of actions; the additional increase from PPO is within the noise range.** On the independent `holdout-cv.jsonl`, the 2 round/iteration of 35 reached argmax in **33/60 / 35/60**,  softmax sample - on average **40,3/60 / 41,3/60**.  **sample** mode selected for its own validation prior to test launch.  **≥42/60 and ≤15% corners not reached on site** objective: PPO with sample **68,89% success, 18,36% turns**. Two seed gave 42/60But none of them have completed the turn limit; the best seed was not selected on the test.
 
-Обучение остановлено пользователем после **итерации 50 / 16 006 484 принятых решений**: `manual_stop_after_validation_decline`. Выбранный по валидации чекпойнт — **35**. Причина, пять последних замеров и лучший чекпойнт сохранены в `run/state.json`, причина также в строке 50 `curves.jsonl`. Текущие веса 50 оставлены для разбора, цикл не перезапускается. В обычной игре обученная навигация пока не включена.
+Training is stopped by the user after ** 50 / 16 006 484 iteration of the decisions made**: `manual_stop_after_validation_decline`. Validated Checkpoint Selected — **35**. The reason, the last five measurements and the best checkpoint are saved in `run/state.json`, the reason is also in the string 50 `curves.jsonl`. Current 50 weights left for parsing, cycle not restarted. In a normal game, trained navigation is not yet enabled.
 
-## Условия сравнения и выбор режима
+## Comparison conditions and choice of regime
 
-Заявка **gq `547be2ad2457`** завершила все **16 замеров × 60 = 960 эпизодов**, четыре контроля Малета и контракт. Одинаковые нынешние `drive`, CharacterVirtual, сохранение и стартовые пары; лимит **240 с**, управление учителем — **0 решений**. Раунд 2 перемерен в этой заявке; прежние 33/60 в таблицы не подставлялись. Его новый argmax снова дал 33/60 и 31,70% поворотов.
+ **gq `547be2ad2457`** bid completes all **16  60 = 960 episodes**, four Malet controls and contract. Same current `drive`, CharacterVirtual, save and start pairs;  **240 with** limit, teacher management — **0 decision-making**.  2 round is measured in this application; former 33/60 not tabled. His new argmax gave 33/60 and 31,70% turns again.
 
-**60 маршрутов** повторяются с тремя заранее фиксированными seed **18102027 / 18102028 / 18102029**; это **180 эпизодов, а не 180 независимых маршрутов**. Seed действий смещается на исходный индекс пары; seed мира самой пары сохраняется. Argmax измерен один раз для каждого набора весов. Сначала полностью завершена собственная валидация обоих весов и режимов; `final/mode-selection.json` зафиксирован до первого процесса теста. Выбор — наибольшая объединённая доля успехов; при равенстве меньше поворотов, затем упора, затем argmax. На тесте показаны оба режима, выбор не менялся.
+**60 route** repeat with three pre-fixed seed **18102027 / 18102028 / 18102029**; it **180 episodes, not 180 independent routes**. Seed the action shifts to the original pair index; seed the couple's world is preserved. Argmax measured once for each set of weights. First, the full validation of both weights and regimes is completed; `final/mode-selection.json` fixed before the first test process. Choices are the largest combined share of success; and then there are fewer turns, then there are more argmax. The test shows both modes, the choice did not change.
 
-| Веса | Режим | Дошёл по seed, из 60 | Среднее | Успех, % | Поворот, % решений |
+| Libra | Mode | I got seed, from 60 | Average | Success, % | Turn, percent of decisions |
 |---|---:|---:|---:|---:|---:|
-| Раунд 2 | argmax | 38 | 38,0/60 | 63,33 | 34,56 |
-| Раунд 2 | sample | 42 / 43 / 46 | 43,7/60 | 72,78 | 19,94 |
-| Итерация 35 | argmax | 43 | 43,0/60 | 71,67 | 29,23 |
-| Итерация 35 | sample | 50 / 45 / 48 | 47,7/60 | 79,44 | 18,89 |
+| Round 2 | argmax | 38 | 38,0/60 | 63,33 | 34,56 |
+| Round 2 | sample | 42 / 43 / 46 | 43,7/60 | 72,78 | 19,94 |
+| Iteration 35 | argmax | 43 | 43,0/60 | 71,67 | 29,23 |
+| Iteration 35 | sample | 50 / 45 / 48 | 47,7/60 | 79,44 | 18,89 |
 
-Валидация предпочла sample у обоих весов: **43,7/60** у раунда 2 и **47,7/60** у PPO. Разница на собственной валидации — четыре маршрута; на независимом тесте остался один.
+Validation preferred sample both scales **43,7/60** round-round 2 and **47,7/60** at PPO. The difference in self-validation is four routes; on the independent test, there was one left.
 
-## Независимый тест
+## Independent test
 
-| Веса | Режим | Дошёл по seed, из 60 | Среднее | Успех, % | Поворот, % решений |
+| Libra | Mode | I got seed, from 60 | Average | Success, % | Turn, percent of decisions |
 |---|---:|---:|---:|---:|---:|
-| Раунд 2 | argmax | 33 | 33,0/60 | 55,00 | 31,70 |
-| Раунд 2 | sample | 39 / 41 / 41 | 40,3/60 | 67,22 | 21,66 |
-| Итерация 35 | argmax | 35 | 35,0/60 | 58,33 | 38,78 |
-| Итерация 35 | sample | 40 / 42 / 42 | 41,3/60 | 68,89 | 18,36 |
+| Round 2 | argmax | 33 | 33,0/60 | 55,00 | 31,70 |
+| Round 2 | sample | 39 / 41 / 41 | 40,3/60 | 67,22 | 21,66 |
+| Iteration 35 | argmax | 35 | 35,0/60 | 58,33 | 38,78 |
+| Iteration 35 | sample | 40 / 42 / 42 | 41,3/60 | 68,89 | 18,36 |
 
-Выборка добавила раунду 2 **7,3 маршрута** относительно его argmax, итерации 35 — **6,3**. Сам PPO добавил **2** маршрута при argmax и **1** в среднем при выборке. При одинаковом первом/втором/третьем seed восстановлено **4/2/4** неудачи раунда 2, потеряно **3/1/3** его успеха: чистый итог каждый раз **+1**, а не только приобретения.
+Sample added 2 **7,3 route** round relative to its argmax, iteration 35 — **6,3**.  PPO added **2** to the argmax and **1** route on average in the sample. With the same first/second/third seed restored **4/2/4** failure round 2 lost **3/1/3** success: net result every time **+1**, not just acquisition.
 
-Парный bootstrap по **60 маршрутам**, с сохранением трёх seed внутри каждого маршрута и десяти маршрутов каждого района, даёт для добавки PPO **95% интервал −2,0…+4,3 маршрута на 60** (10 000 повторов, seed 19102026). Ноль внутри интервала. Это условная оценка по этим маршрутам и трём seed, без повторных обучений PPO; доказанного прироста от PPO нет.
+Couple bootstrap by **60 route**, with the preservation of three seed within each route and ten the routes of each district give for the addition PPO **95%  −2,0…+4,3 route interval 60** (10 000 repeats, seed 19102026). Zero within the interval. This is a conditional estimate for these routes and three seedwithout re-training PPO; no Proven Increase in PPO.
 
-### Время, застревания и прыжки
+### Time, stuck and jumping
 
-Поворот — решение с ненулевым turn и нулевыми forward/strafe; он не измеряет весь физический разворот. Упор — прежний детектор `drive` по движению и удерживаемому вводу. Серии малого смещения — объединённые окна ≥3 с со смещением ≤25 см. Время успеха условно на дошедших, поэтому сравнение разных наборов успехов само по себе не доказывает ускорение. Sample объединяет три прогона; число эпизодов и суммарные секунды у него втрое больше.
+Rotating – a solution with non-zero turn and zero forward/strafe; it doesn't measure the entire physical reversal. Stress - the former `drive` detector for motion and retained input. Small-shift series – combined windows ≥3 with a displacement ≤25 cm. Success time is conditional on the achieved, so comparing different sets of successes does not in itself prove acceleration. Sample junction; the number of episodes and the total seconds he has three times more.
 
-| Веса / режим | Эпизодов | Медиана успеха / всех, с | Упор, с (% времени) | Серий упора | Эпизодов / серий малого смещения | Пройдено, км | Прыжков/км |
+| Weights/regime | Episodes | Median success/all, with | Stress, (c % of time) | Stamp series | Episodes/Small Shift Series | Passed, km | Jumping/km |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Раунд 2 argmax | 60 | 38,77 / 154,28 | 1954,8 (22,99%) | 46 | 34 / 84 | 3,362 | 0,0 |
-| Раунд 2 sample | 180 | 43,43 / 72,08 | 4346,5 (19,65%) | 217 | 99 / 454 | 11,419 | 0,0 |
-| Итерация 35 argmax | 60 | 38,90 / 128,98 | 1113,8 (13,77%) | 34 | 29 / 97 | 3,284 | 0,0 |
-| Итерация 35 sample | 180 | 41,42 / 91,00 | 4226,7 (19,29%) | 213 | 88 / 352 | 12,114 | 0,0 |
+| Round 2 argmax | 60 | 38,77 / 154,28 | 1954,8 (22,99%) | 46 | 34 / 84 | 3,362 | 0,0 |
+| Round 2 sample | 180 | 43,43 / 72,08 | 4346,5 (19,65%) | 217 | 99 / 454 | 11,419 | 0,0 |
+| Iteration 35 argmax | 60 | 38,90 / 128,98 | 1113,8 (13,77%) | 34 | 29 / 97 | 3,284 | 0,0 |
+| Iteration 35 sample | 180 | 41,42 / 91,00 | 4226,7 (19,29%) | 213 | 88 / 352 | 12,114 | 0,0 |
 
-Прыжков и залезаний — **0 во всех четырёх группах теста**. Движение назад и вбок также не выбиралось. PPO при sample уменьшил долю поворотов с **21,66% до 18,36%**, но суммарная доля времени упора изменилась мало: **19,65% → 19,29%**. Медиана всех эпизодов выросла **72,08 → 91,00 с**. Сниженные повороты не равны надёжному достижению цели.
+Jumping and climbing — **0 in all four test groups**. The back and sideways movement was also not out. PPO  sample reduced the percentage of corners from **21,66% up to 18,36%**, but the total portion of the stop time changed little: **19,65% → 19,29%**. Median of all episodes has grown **72,08 → 91,00 with**. Reduced turns are not equal to reliable achievement of the goal.
 
-### По районам: argmax
+### By district: argmax
 
-Во всех парных ячейках ниже порядок **раунд 2 / итерация 35**. Каждый район содержит десять одинаковых маршрутов.
+All paired cells are lower order **round 2 /iteration 35**. Each district has ten identical routes.
 
-| Район | Дошёл, из 10 | Поворот, % | Медиана успеха, с | Упор, с | Серий малого смещения |
+| District | Got it, from 10 | Turn, % | Median success, with | Stress, with | Small-shift series |
 |---|---:|---:|---:|---:|---:|
-| Рынок | 3 / 4 | 31,51 / 47,70 | 21,87 / 20,92 | 641,5 / 226,7 | 18 / 11 |
-| Порт | 3 / 4 | 48,26 / 53,91 | 43,50 / 84,73 | 361,8 / 35,8 | 15 / 17 |
-| Онар | 6 / 9 | 6,62 / 5,89 | 38,37 / 38,90 | 532,6 / 6,7 | 13 / 5 |
-| Лобарт | 8 / 6 | 28,55 / 39,21 | 50,67 / 52,05 | 222,1 / 357,8 | 8 / 41 |
-| Портовые улицы | 7 / 6 | 13,57 / 16,38 | 38,77 / 36,83 | 193,6 / 486,8 | 13 / 10 |
-| Верхний квартал | 6 / 6 | 44,34 / 41,69 | 92,03 / 91,93 | 3,2 / 0,0 | 17 / 13 |
+| Market | 3 / 4 | 31,51 / 47,70 | 21,87 / 20,92 | 641,5 / 226,7 | 18 / 11 |
+| Port port | 3 / 4 | 48,26 / 53,91 | 43,50 / 84,73 | 361,8 / 35,8 | 15 / 17 |
+| nahar | 6 / 9 | 6,62 / 5,89 | 38,37 / 38,90 | 532,6 / 6,7 | 13 / 5 |
+| Lobart | 8 / 6 | 28,55 / 39,21 | 50,67 / 52,05 | 222,1 / 357,8 | 8 / 41 |
+| Port streets | 7 / 6 | 13,57 / 16,38 | 38,77 / 36,83 | 193,6 / 486,8 | 13 / 10 |
+| Upper quarter | 6 / 6 | 44,34 / 41,69 | 92,03 / 91,93 | 3,2 / 0,0 | 17 / 13 |
 
-### По районам: sample
+### By district: sample
 
-По **30 эпизодов на район**: те же десять маршрутов × три seed; порядок снова раунд 2 / итерация 35. Средняя доходимость на десяти маршрутах равна числителю, делённому на три. Прыжков/км во всех районах обоих режимов — **0**.
+ **30 neighborhood**: same ten routes × three seed; order again round 2 /iteration 35. The average return on ten routes is equal to a numerator divided by three. Jump/km in all areas of both regimes — **0**.
 
-| Район | Дошёл, из 30 | Поворот, % | Медиана успеха, с | Упор, с | Серий малого смещения |
+| District | Got it, from 30 | Turn, % | Median success, with | Stress, with | Small-shift series |
 |---|---:|---:|---:|---:|---:|
-| Рынок | 15 / 13 | 23,88 / 28,58 | 21,90 / 21,17 | 972,2 / 1011,8 | 130 / 119 |
-| Порт | 12 / 13 | 34,27 / 25,79 | 81,22 / 98,80 | 799,4 / 1025,7 | 89 / 80 |
-| Онар | 26 / 26 | 10,47 / 8,90 | 40,07 / 37,77 | 125,0 / 32,7 | 22 / 18 |
-| Лобарт | 23 / 24 | 19,78 / 6,02 | 51,83 / 51,08 | 963,2 / 1136,7 | 94 / 63 |
-| Портовые улицы | 24 / 25 | 14,29 / 11,81 | 47,37 / 55,60 | 824,5 / 859,6 | 57 / 35 |
-| Верхний квартал | 21 / 23 | 14,76 / 14,18 | 42,73 / 44,03 | 662,2 / 160,2 | 62 / 37 |
+| Market | 15 / 13 | 23,88 / 28,58 | 21,90 / 21,17 | 972,2 / 1011,8 | 130 / 119 |
+| Port port | 12 / 13 | 34,27 / 25,79 | 81,22 / 98,80 | 799,4 / 1025,7 | 89 / 80 |
+| nahar | 26 / 26 | 10,47 / 8,90 | 40,07 / 37,77 | 125,0 / 32,7 | 22 / 18 |
+| Lobart | 23 / 24 | 19,78 / 6,02 | 51,83 / 51,08 | 963,2 / 1136,7 | 94 / 63 |
+| Port streets | 24 / 25 | 14,29 / 11,81 | 47,37 / 55,60 | 824,5 / 859,6 | 57 / 35 |
+| Upper quarter | 21 / 23 | 14,76 / 14,18 | 42,73 / 44,03 | 662,2 / 160,2 | 62 / 37 |
 
-Самые слабые районы сохранились: **рынок и порт**. При sample рынок даже ухудшился **15/30 → 13/30**, порт изменился **12/30 → 13/30**. Улучшение argmax у Онара сопровождается потерей успехов у Лобарта и на портовых улицах.
+The weakest areas have survived: **port**.  sample even worsened the **15/30 → 13/30** market, the port changed **12/30 → 13/30**. Onar’s argmax improvement is accompanied by a loss of success at Lobart and on port streets.
 
-## Все итерации, перенастройка и спад
+## All iterations, retuning and downturn
 
-![Все 50 итераций PPO](images/curves.svg)
+![All 50 iterations PPO](images/curves.svg)
 
-Все 50 точек взяты из `run/curves.jsonl`: валидация, средняя награда, взвешенные компоненты и их абсолютные доли, KL к раунду 2 и его коэффициент, энтропия шести голов, поворот и упор. Серая область — прогрев критика, пурпурная линия — перенастройка с 28, зелёная — лучший чекпойнт 35, оранжевая — остановка 50. Валидация здесь **argmax**, как и при выборе весов; финальная проверка sample не подменяет историю обучения.
+All 50 points are taken from `run/curves.jsonl`: validation, average reward, weighted components and their absolute shares, KL to the 2 round and its coefficient, entropy of six goals, rotation and focus. Gray area – warm-up of the critic, purple line – reconfiguration with 28, green – the best checkpoint 35, orange – stop 50. Validation here **argmax**, as with the selection of weights;  sample final test does not replace learning history.
 
-**Прогрев:** три итерации / **960 410 решений**, KL = 0; три `.navbc` побайтно совпадают с раундом 2. Проба на одном сборе: коэффициенты **0,1 / 1 / 10** дали KL **0,003825 / 0,002006 / 0,000703**; выбрано **0,1**. Энтропия пробы сравнивалась с исходной политикой на тех же наблюдениях.
+**Warming up:** three-iteration / **960 410 decision-making**, KL = 0; three-way `.navbc` coincidentally with the round 2. Sample on one collection: the **0,1 / 1 / 10** coefficients gave KL **0,003825 / 0,002006 / 0,000703**; chosen **0,1**. The entropy of the sample was compared to the original policy on the same observations.
 
-На итерации 27: **8 643 602 решения**, KL **0,02963**, награда **0,02883**. По решению пользователя с **итерации 28**:
+On iteration 27: **8 643 602 decision**, KL **0,02963**, award **0,02883**. By decision of the user with **iteration 28**:
 
-| Параметр | До | После |
+| Parameter | Do | After |
 |---|---:|---:|
-| LR актёра | 3×10⁻⁵ | 10⁻⁴ |
-| Окон в пакете | до 8 одного эпизода | до 32 разных эпизодов |
-| График коэффициента KL | 0,1 → 0,003 за общий потолок 150 млн | 0,083 → 0,01 за следующие 10 млн |
-| `target_kl` пробы | 0,03 | 0,1 |
+| LR stageman | 3×10⁻⁵ | 10⁻⁴ |
+| A window in a bag | before 8 one episode | to 32 of different episodes |
+| Calculation of the coefficient KL | 0,1 → 0,003 for the total ceiling 150 million | 0,083 → 0,01 for the next 10 million |
+| `target_kl` sample | 0,03 | 0,1 |
 
-Якорь **8 643 602** и история смены сохранены в `state.json`; перезапуск не сдвигал график. Две эпохи, окно **32 / burn-in 16**, коэффициент энтропии **0,003** и награды остались прежними. Реальная межэпизодная упаковка сохранила индивидуальные GRU-состояния, burn-in и маску хвоста. Итерация 28: пакет **31,87 / 32**, **658** шагов оптимизатора, **639,76 с** против **684,98 с** на 27, ускорение **6,60%**. Peak allocated CUDA вырос **0,0896 → 0,2416 ГиБ**; это аллокатор Torch, а не вся память драйвера.
+ **8 643 602** anchor and shift history are saved in `state.json`; restart didn't shift schedule. Two eras, the **32 / burn-in 16** window, the **0,003** entropy coefficient and the rewards remained the same. Real-life inter-episode packaging retains individual GRU states, burn-in and tail mask. Iteration of 28: **31,87 / 32**, **658** steps of the optimizer **639,76 with** vs **684,98 with** on 27, acceleration **6,60%**. Peak allocated CUDA grew **0,0896 → 0,2416 GiB**; this is a Torch allocator, not all of the driver memory.
 
-| Итерация | Решений, млн | Валидация, из 60 | Поворот валидации, % | Idle валидации, % | Награда / решение сбора | KL к раунду 2 | Коэффициент KL |
+| Iteration | Solutions, millions | Validation, from 60 | The Validation Turn, % | Idle validation, % | Reward/collection decision | KL round-round 2 | Coefficient KL |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 5 | 1,601 | 40 | 32,35 | 0,01 | 0,02671 | 0,00551 | 0,09705 |
 | 10 | 3,201 | 37 | 32,96 | 0,17 | 0,02719 | 0,02209 | 0,09349 |
@@ -105,13 +105,13 @@
 | 45 | 14,406 | 39 | 19,65 | 19,20 | 0,03449 | 0,06822 | 0,02624 |
 | 50 | 16,006 | 29 | 16,77 | 41,72 | 0,03794 | 0,09897 | 0,01870 |
 
-Лучший argmax — **35: 43/60**. Затем **41 → 39 → 29**, хотя награда сбора выросла **0,03184 → 0,03794**, а повороты валидации снизились **29,23% → 16,77%**. На 50-й **41,72% решений — idle** против **0,05%** на 35-й. Это деградация достижения цели с отпусканием движения, а не успешное избавление от застреваний. KL вырос **0,04594 → 0,09897** при снижении коэффициента **0,05166 → 0,01870**.
+Best argmax — **35: 43/60**. Then **41 → 39 → 29**, although the fee reward rose **0,03184 → 0,03794** and validation turns declined **29,23% → 16,77%**.  50 **41,72% decision-making — idle** vs **0,05%** on 35. It is a degradation of goal achievement with letting go of movement, not a successful getting rid of the stuck. KL  **0,04594 → 0,09897** increased with a decrease in the coefficient **0,05166 → 0,01870**.
 
-Остановка — **ручная**, `manual_stop_after_validation_decline`. На 50-й впервые накоплено одно падение >15 п. п. относительно исторического лучшего; для автоматического коллапс-стопа нужны два подряд. Порог 30 млн и потолок 150 млн не достигнуты. Они не выдаются за пройденные проверки.
+Stopping — **hand-held**, `manual_stop_after_validation_decline`. On 50- It's the first time a single drop has accumulated >15 pp. relative to the historical best; automatic collapse stops need two in a row.  30 million threshold and 150 million ceiling not reached. They are not issued for passed inspections.
 
-Энтропия не стала нулевой у всех голов, но разнообразие остаётся почти только у forward и turn. Значения ниже измерены на разных сборах, поэтому сами по себе не являются сравнением на одинаковых наблюдениях.
+Entropy has not gone zero in all heads, but diversity remains almost exclusively in forward and the brain turn. The values below are measured at different collections, so are not in themselves a comparison on the same observations.
 
-| Голова | Итерация 3 | Итерация 35 | Итерация 50 |
+| Head | Iteration 3 | Iteration 35 | Iteration 50 |
 |---|---:|---:|---:|
 | forward | 0,106572 | 0,110797 | 0,0897293 |
 | strafe | 1,05121e-05 | 1,87912e-05 | 7,45998e-05 |
@@ -120,153 +120,153 @@
 | jump | 7,9019e-06 | 1,1083e-05 | 3,48361e-05 |
 | climb | 8,38821e-06 | 1,2028e-05 | 1,89129e-05 |
 
-**Награды не менялись:** +1 за метр прогресса Detour, +10 за успех, −0,05 за интервал упора, −0,1 за HP падения, −10 за смерть, −0,1 за нажатие jump/climb, −0,01 за решение. Невалидные пути маскируются. На 50-й абсолютная доля прогресса — **79,00%**, успеха — **7,38%**, времени — **11,53%**, упора — **2,05%**; остальные компоненты почти нулевые.
+**The awards haven't changed:** +1 per meter of progress Detour, +10 for success, −0,05 for the stop interval −0,1 for HP drop, −10 for death −0,1 for jump/climb, −0,01 for solution. Disabled paths masked. On 50, the absolute share of progress is **79,00%**, success is **7,38%**, time is **11,53%**, focus is — **2,05%**; the remaining components are almost zero.
 
-**Объяснение спада — гипотеза по данным, не установленная причина.** Рост краткосрочного прогресса не согласуется с успехом полной поездки. Сбор каждой итерации ограничен **40 с**, после него runner и эпизоды начинаются заново; поздние состояния 230–240 с из разбора ниже в такие сборы не попадают. Bootstrap критика корректно учитывает усечение, но не создаёт отсутствующих посещений поздних тупиков. Кроме того, штраф упора требует команды движения: отпускание движения уменьшает его, не приближая к цели. Это согласуется с ростом idle на 45–50, но отдельной причинной пробы награды/горизонта здесь не было.
+**Recession explanation – hypothesis based on data, not established cause.** Growth in short-term progress not consistent with full-time trip success. The collection of each iteration is limited to **40 with**, after which runner and episodes begin anew; late 230–240 states from the parsing below do not fall into such fees. Bootstrap criticism correctly takes into account truncation, but does not create missing visits to late dead ends. In addition, the stop penalty requires a movement command: letting go of movement reduces it, not getting closer to the goal. This is consistent with idle ’s rise on 45–50, but there was no separate reward/horizon causal sample.
 
-## Шесть пар картинок: sample, один и тот же первый seed
+## Six pairs of images: sample, same first seed
 
-Это **записанные траектории**, а не новый запуск и не реконструкция из модели. Слева раунд 2, справа итерация 35; CV, sample, **18102027**, одинаковый масштаб внутри пары. Выбор иллюстраций обеспечивает восстановленную неудачу, ухудшение и общий провал, затем покрытие районов. Агрегат выше использует все маршруты; эти картинки не служат оценкой частоты успеха.
+This is **tracked**, not a new launch or a reconstruction from a model. Round 2 left, iteration right 35; CV, sample, **18102027**, parochial. The choice of illustrations provides a restored failure, deterioration and overall failure, then coverage of areas. The unit above uses all routes; these images do not measure the frequency of success.
 
-**1. Портовые улицы — Неудача раунда 2 стала успехом.** `NW_CITY_HABOUR_POOR_AREA_BACK_ALLEY_02` → `FP_STAND_CITY_05`.
+**1. Port Streets - Failure of the 2 round was a success.** `NW_CITY_HABOUR_POOR_AREA_BACK_ALLEY_02` → `FP_STAND_CITY_05`.
 
-![Сравнение 1](images/comparison-01-recovered.png)
+![Comparison 1](images/comparison-01-recovered.png)
 
-**2. Онар — Успех раунда 2 потерян.** `NW_BIGFARM_HOUSE_10` → `FP_SMALLTALK_NW_BIGFARM_SMITH_02`.
+**2. Narr - The success of the 2 round is lost.** `NW_BIGFARM_HOUSE_10` → `FP_SMALLTALK_NW_BIGFARM_SMITH_02`.
 
-![Сравнение 2](images/comparison-02-regression.png)
+![Comparison 2](images/comparison-02-regression.png)
 
-**3. Порт — Оба не дошли.** `NW_CITY_HABOUR_HUT_01` → `FP_SMALLTALK_CITY_26`.
+**3. Port - Both missed.** `NW_CITY_HABOUR_HUT_01` → `FP_SMALLTALK_CITY_26`.
 
-![Сравнение 3](images/comparison-03-persistent_failure.png)
+![Comparison 3](images/comparison-03-persistent_failure.png)
 
-**4. Лобарт — Неудача раунда 2 стала успехом.** `NW_FARM1_OUT_02` → `FP_ROAM_NW_FARM1_MILL_01_04`.
+**4. Lobart: Failure of 2 round was a success.** `NW_FARM1_OUT_02` → `FP_ROAM_NW_FARM1_MILL_01_04`.
 
-![Сравнение 4](images/comparison-04-recovered.png)
+![Comparison 4](images/comparison-04-recovered.png)
 
-**5. Верхний квартал — Неудача раунда 2 стала успехом.** `NW_CITY_UPTOWN_HUT_04_IN` → `FP_SMALLTALK_CITYKNEIPE_02`.
+**5. Upper Quarter - Failure of the 2 round was a success.** `NW_CITY_UPTOWN_HUT_04_IN` → `FP_SMALLTALK_CITYKNEIPE_02`.
 
-![Сравнение 5](images/comparison-05-recovered.png)
+![Comparison 5](images/comparison-05-recovered.png)
 
-**6. Рынок — Успех раунда 2 потерян.** `NW_CITY_MERCHANT_HUT_01_FRONT` → `FP_SMALLTALK_CITYKNEIPE_03`.
+**6. Market – The success of the 2 round is lost.** `NW_CITY_MERCHANT_HUT_01_FRONT` → `FP_SMALLTALK_CITYKNEIPE_03`.
 
-![Сравнение 6](images/comparison-06-regression.png)
+![Comparison 6](images/comparison-06-regression.png)
 
-## Последние 10 секунд двадцати неудач итерации 35
+## Last 10 seconds of twenty iteration failures 35
 
-Только **sample, seed 18102027**, без выбора удобного seed. На нём 40/60 успехов; все **20 неудач** разобраны. `actions.txt` содержит реальные действия политики; `NAVDEMO.keys` — метки учителя и для поведения **не использовались**. Абсолютные часы сенсоров сопоставлены со временем действий и траекторией; максимальное расхождение позиции **0,0000664 см**. Траектория включает последние полные 10 с; сенсоры заканчиваются на последнем решении перед терминальным кадром.
+ **sample, seed 18102027** only, without a choice of convenient seed. He's got a 40/60 of success on him; everything **20 failure** broken up. `actions.txt` it contains real policy action; `NAVDEMO.keys` — teacher's marks and for behavior **not used**. The absolute clock of the sensors is matched with the time of action and trajectory; maximum divergence **0,0000664 cm**. The trajectory includes the last complete 10 s; sensors end on the last solution before the terminal frame.
 
-У четырёх NPC смещение почти нулевое и всё время удерживается «вперёд» (**00, 34, 47, 49**); **36** дёргается в пределах 27 см. **03, 09, 11** главным образом меняют курс на месте, с 73–93% turn-only. Восемь других продолжают двигаться/рыскать; ещё четыре (**07, 10, 52, 56**) увеличивают прямое расстояние до цели. Удаление по прямой может быть частью обхода, поэтому это не объявляется доказательством неверного маршрута. Назад, вбок, прыжок и залезание не применяются ни в одном из этих хвостов.
+Four NPC the shift is almost zero and is kept forward all "the time" (**00, 34, 47, 49**); **36** twitch within 27 cm. **03, 09, 11** mainly change course in place, with 73–93% turn-only. Eight others continue to move/scour; four more (**07, 10, 52, 56**) increase the direct distance to the target. Direct removal can be part of a bypass, so it is not declared proof of an incorrect route. Back, sideways, jumping and climbing are not used in any of these tails.
 
-В таблице «путь / сдвиг» — физическая длина XZ и итоговое смещение за 10 с. Угол — размах курса, не сумма всех поворотов. «Стена <2 м» — доля кадров со свежим фронтальным лучом любого pitch и |normal_y|≤0,3; подвижная помеха с иной нормалью в этот счётчик не входит. Память проверена в последнем кадре и ещё четырёх кадрах хвоста.
+In the "path/shift table," the physical length of XZ and the final displacement per 10 s are. The angle is the course, not the sum of all the "corners <2 m" - the proportion of frames with a fresh front beam of any pitch and |normal_y|≤0,3; A mobile interference with a different normal does not enter this counter. Memory checked in the last frame and four more tail frames.
 
-**Цепочка памяти raw / вход:** `да` — 4-связная цепочка известных свободных ячеек к морковке; `у тела` — стартовая ячейка содержит сигнал опасности; `неизв.` — старт или цель не наблюдены; `вне/неизв.` — морковка вне ближней карты и локальная точка по её направлению неизвестна. Unknown не считается свободным. Порог уверенности/free/опасности **0,2**, дополнительно рассчитаны free 0,1/0,4 и расширение опасностей на 30 см. Такая цепочка **не доказывает зазор для тела или понимание пути сетью**; отсутствие цепочки не доказывает отсутствие реального обхода.
+** raw memory chain / input:** `да` — 4-linkage chain free-cell carrot; `у тела` — the launcher contains a hazard signal; `неизв.` — start or target not observed; `вне/неизв.` — carrots outside the near map and the local point in its direction is unknown. Unknown is not considered free. /free/ **0,2** confidence threshold, additionally free 0,1/0,4 and 30 cm. It's a chain **does not prove a gap to the body or understanding the path of the network**; the absence of a chain does not prove the absence of a real bypass.
 
-| № / схема | Район | Поведение | Путь / сдвиг, м | Размах курса, ° | Стена <2 м, % кадров | Цепочка raw / вход |
+| № / scheme | District | Behavior | Path/shift, m | Scope of course, ° | The wall <2 m.% of staff |  raw chain/entry |
 |---|---:|---:|---:|---:|---:|---:|
-| [00](images/failure-000.png) | Рынок | Стоит, рыщет курсом; вперёд 100% | 0,45 / 0,04 | 24,1 | 10,00 | у тела / у тела |
-| 01 (Ryzen) | Рынок | Идёт, приближается | 4,82 / 2,85 | 198,0 | 55,00 | вне/неизв. / вне/неизв. |
-| 02 (Ryzen) | Рынок | Повороты с шагами; turn-only 59% | 5,68 / 3,70 | 171,0 | 75,00 | неизв. / у тела |
-| 03 (Ryzen) | Рынок | Меняет курс на месте; turn-only 93% | 0,96 / 0,86 | 225,0 | 96,00 | неизв. / у тела |
-| 06 (Ryzen) | Рынок | Рыскает с шагами; turn-only 46% | 5,67 / 2,77 | 252,0 | 63,00 | неизв. / неизв. |
-| 07 (Ryzen) | Рынок | Удаляется от цели на 2,69 м | 4,31 / 3,86 | 99,0 | 23,00 | вне/неизв. / у тела |
-| [09](images/failure-009.png) | Рынок | Качает курс ±; turn-only 89% | 0,98 / 0,96 | 72,0 | 50,00 | вне/неизв. / вне/неизв. |
-| 10 (Ryzen) | Порт | Удаляется от цели на 2,27 м | 6,57 / 6,39 | 63,0 | 62,00 | неизв. / у тела |
-| 11 (Ryzen) | Порт | Крутится/качается; turn-only 73% | 1,22 / 0,20 | 378,0 | 95,00 | у тела / у тела |
-| 12 (Ryzen) | Порт | Идёт к цели, не успел | 8,00 / 7,85 | 36,0 | 84,00 | неизв. / неизв. |
-| [15](images/failure-015.png) | Порт | Движется у близкой стены | 4,85 / 2,88 | 144,0 | 100,00 | у тела / у тела |
-| 18 (Ryzen) | Порт | Повороты с шагами; turn-only 79% | 2,72 / 1,76 | 270,0 | 55,00 | вне/неизв. / вне/неизв. |
-| 24 (Ryzen) | Онар | Блуждает, почти без прогресса | 7,02 / 5,03 | 126,0 | 56,00 | вне/неизв. / у тела |
-| 29 (Ryzen) | Онар | Идёт, приближается | 7,99 / 6,87 | 99,0 | 56,00 | неизв. / неизв. |
-| [34](images/failure-034.png) | Лобарт | Стоит; вперёд 100% | 0,00 / 0,00 | 27,0 | 79,00 | да / да |
-| [36](images/failure-036.png) | Лобарт | Дёргается у помехи; вперёд 100% | 0,59 / 0,09 | 27,0 | 98,00 | у тела / у тела |
-| 47 (Ryzen) | Портовые улицы | Стоит на крутом контакте; вперёд 100% | 0,00 / 0,00 | 9,0 | 100,00 | у тела / у тела |
-| [49](images/failure-049.png) | Портовые улицы | Стоит при свободном фронте; вперёд 100% | 0,00 / 0,00 | 18,0 | 0,00 | да / да |
-| 52 (Ryzen) | Верхний квартал | Удаляется от цели на 3,56 м | 6,74 / 6,10 | 90,0 | 0,00 | вне/неизв. / вне/неизв. |
-| 56 (Ryzen) | Верхний квартал | Рыскает, удаляется на 1,02 м | 5,36 / 1,87 | 261,0 | 51,00 | неизв. / неизв. |
+| [00](images/failure-000.png) | Market | Standing, snooping on course; forward 100% | 0,45 / 0,04 | 24,1 | 10,00 | body |
+| 01 (Ryzen) | Market | Come on, coming | 4,82 / 2,85 | 198,0 | 55,00 | out-of-the-box / out/out/out of control. |
+| 02 (Ryzen) | Market | Stepping turns; turn-only 59% | 5,68 / 3,70 | 171,0 | 75,00 | unborn/by the body |
+| 03 (Ryzen) | Market | Change course on the spot; turn-only 93% | 0,96 / 0,86 | 225,0 | 96,00 | unborn/by the body |
+| 06 (Ryzen) | Market | Looking for footsteps; turn-only 46% | 5,67 / 2,77 | 252,0 | 63,00 | unstoppable. |
+| 07 (Ryzen) | Market | Removed from target at 2,69 m | 4,31 / 3,86 | 99,0 | 23,00 | outside/out of the body |
+| [09](images/failure-009.png) | Market | Running course ±; turn-only 89% | 0,98 / 0,96 | 72,0 | 50,00 | out-of-the-box / out/out/out of control. |
+| 10 (Ryzen) | Port port | Removed from target at 2,27 m | 6,57 / 6,39 | 63,0 | 62,00 | unborn/by the body |
+| 11 (Ryzen) | Port port | Rotating/swinging; turn-only 73% | 1,22 / 0,20 | 378,0 | 95,00 | body |
+| 12 (Ryzen) | Port port | Going to the target, not in time | 8,00 / 7,85 | 36,0 | 84,00 | unstoppable. |
+| [15](images/failure-015.png) | Port port | Moves near the wall | 4,85 / 2,88 | 144,0 | 100,00 | body |
+| 18 (Ryzen) | Port port | Stepping turns; turn-only 79% | 2,72 / 1,76 | 270,0 | 55,00 | out-of-the-box / out/out/out of control. |
+| 24 (Ryzen) | nahar | Wandering, with little progress | 7,02 / 5,03 | 126,0 | 56,00 | outside/out of the body |
+| 29 (Ryzen) | nahar | Come on, coming | 7,99 / 6,87 | 99,0 | 56,00 | unstoppable. |
+| [34](images/failure-034.png) | Lobart | It's worth it; forward 100% | 0,00 / 0,00 | 27,0 | 79,00 | yes |
+| [36](images/failure-036.png) | Lobart | Twitching at the jam; forward 100% | 0,59 / 0,09 | 27,0 | 98,00 | body |
+| 47 (Ryzen) | Port streets | He's on a good touch; forward 100% | 0,00 / 0,00 | 9,0 | 100,00 | body |
+| [49](images/failure-049.png) | Port streets | Standing on a free front; forward 100% | 0,00 / 0,00 | 18,0 | 0,00 | yes |
+| 52 (Ryzen) | Upper quarter | Removed from target at 3,56 m | 6,74 / 6,10 | 90,0 | 0,00 | out-of-the-box / out/out/out of control. |
+| 56 (Ryzen) | Upper quarter | Skeeper, removed at 1,02 m | 5,36 / 1,87 | 261,0 | 51,00 | unstoppable. |
 
-В git оставлены шесть показательных схем: **00, 09, 15, 34, 36, 49**, с палитрой 128 цветов и шириной 1500 px. Остальные **14** (01, 02, 03, 06, 07, 10, 11, 12, 18, 24, 29, 47, 52, 56), а также оригиналы всех двадцати схем находятся на Ryzen: **`/home/kaifaty/gothic-ai/nav-ppo/final/failure-analysis/failure-NNN.png`** (NNN — трёхзначный номер). В таблице и тексте они отмечены «Ryzen». Кривые сохранены только в SVG; шесть пар траекторий также сжаты до палитры 128 цветов.
+In git left six indicative schemes: **00, 09, 15, 34, 36, 49**, with a palette of 128 colors and width 1500 px. The rest of **14** (01, 02, 03, 06, 07, 10, 11, 12, 18, 24, 29, 47, 52, 56), as well as the originals of all twenty circuits are on Ryzen: **`/home/kaifaty/gothic-ai/nav-ppo/final/failure-analysis/failure-NNN.png`** (NNN is a three-digit number). In the table and text, they are marked "Ryzen". The curves are only preserved in SVG; six pairs of trajectories are also compressed to a 128 color palette.
 
-Номера — исходные `index` в [holdout-cv.jsonl](../2026-10-18-rl-env/holdout-cv.jsonl); полная пара старт → цель написана на каждой схеме. На схемах зелёное — известное свободное, красное — любой канал опасности, серое — неизвестное. Лучи изображены приближённо по yaw/pitch: в записи нет origin глаза, roll головы и исходной позы старого дальнего луча. Старые лучи с age>100 мс исключены из геометрической оценки. Каналы free и опасности независимы и могут быть высокими одновременно; free не удостоверяет свободный объём капсулы. Это схема наблюдений, не точная коллизионная карта. Стрелки проецируются в XZ, подписанные расстояния — 3D.
+Numbers are the original `index` in [holdout-cv.jsonl](../2026-10-18-rl-env/holdout-cv.jsonl); full start to goal is written on each chart. In the diagrams, green is known as free, red is any channel of danger, gray is unknown. The rays are shown approximately in yaw/pitch: the recording does not contain the origin of the eye, the roll of the head, and the original posture of the old far beam. Old rays from age>100 ms excluded from geometric evaluation.  free channels and hazards are independent and can be high at the same time; free does not confirm the free volume of the capsule. This is a diagram of observations, not an accurate collision map. Arrows projected into XZ, signed distances — 3D.
 
-### Что именно видно и известно
+### What is seen and known
 
-**00, рынок: подвижная помеха уже видна.** Итоговый сдвиг **4,4 см**, путь **44,7 см**, курс качается в пределах **24°**, «вперёд» — 100%. Горизонтально ближайшая стена далеко, но свежие лучи вниз попадают в **movable vob** на **0,38–0,49 м** (kind=3, normal_y≈0,537). Передние центральные ячейки raw имеют movable=1; во входе актёра после усреднения остаётся **0,25 / 0,50**. Политика не превращает этот сигнал в отход/обход. Начальная ячейка опасна, поэтому наш консервативный тест не подтверждает обход, но это не «глаз ничего не видит». [Схема 00](images/failure-000.png).
+**00, market: The movable interference is already visible.** The final shift of **4,4 cm**, the path of **44,7 cm**, the rate swings within **24°**, "forward" — 100%. Horizontally the nearest wall is far away, but fresh rays down fall into **movable vob** on the surface **0,38–0,49 m** (kind=3, normal_y≈0,537). The front central cells of raw have movable=1; the actor's input after the average remains **0,25 / 0,50**. Politics does not turn this signal into a waste/bypass. The initial cell is dangerous, so our conservative test doesn't confirm the bypass, but it's not "the eye sees nothing.". [Scheme 00](images/failure-000.png).
 
-**36, Лобарт: низкая преграда видна лучам вниз.** При отсутствии близкой стены в горизонтальном срезе лучи с pitch около **−71°** видят поверхность с normal_y≈0 на **0,68–0,76 м**. Wall перед телом сохранён как **1,0** в raw и **0,50–0,75** во входе сети. Вперёд удерживается весь хвост, смещение **9,2 см**. Цель при этом **на 2,92 м выше** текущего положения; требуется изменение высоты маршрута, но запись не говорит, нужен ли прыжок, залезание или лестница. Это конкретный случай неиспользованного доступного сигнала, а не основание увеличивать дальность зрения. [Схема 36](images/failure-036.png).
+**36, Lobart: Low barrier visible to the rays down.** In the absence of a close wall in the horizontal section, the rays from pitch near **−71°** see a surface with normal_y≈0 on the surface of the surface **0,68–0,76 m**. Wall in front of the body, stored as **1,0** in raw and **0,50–0,75** in the network input. All tail is held forward, shift **9,2 cm**. The objective is ** 2,92 m higher** of the current situation; it requires a change in route height, but the record does not say whether you need to jump, climb or stairs. This is a specific case of unused available signal, not a reason to increase range of view. [Scheme 36](images/failure-036.png).
 
-**34, Лобарт: память содержит локальный обход, команда не меняется.** Нулевое смещение при 100% forward. В near спереди есть wall и ledge; один свежий наклонный луч попадает в static vob на **1,71 м**. Прямая к морковке пересекает опасные ячейки, но **во всех пяти снимках** и raw, и усреднённый вход содержат свободную цепочку к ней; в последнем кадре цепочка сохраняется и при расширении опасностей на 30 см. Морковка **4,70 м / 9,4°** от курса; цель в другой стороне, расхождение направлений **115,9°**. Не доказана физическая проходимость этой цепочки, но утверждение «память вообще не знает локального обхода» здесь неверно. [Схема 34](images/failure-034.png).
+**34, Lobart: memory contains local bypass, command does not change.** Zero offset when 100% forward.  near has a wall front and ledge; one fresh tilted beam hits static vob on the **1,71 m**. The straight to the carrot crosses the dangerous cells, but the **in all five pictures** and raw and the averaged input contain a free chain to it; in the last frame, the chain is maintained even when the dangers are extended on 30 cm. Carrot **4,70 m / 9,4°** off course; goal in the other direction, divergence of direction **115,9°**. The physical permeability of this chain has not been proven, but the statement "memory does not know local bypass at all" is incorrect here. [Scheme 34](images/failure-034.png).
 
-**49, портовые улицы: реальное отсутствие движения не объясняется записью карты.** Нулевая физическая длина пути, 100% forward, морковка **6,10 м / 0,7°**. Все **25 ячеек прямой к ней** в raw известны и свободны, все **13** усреднённых ячеек тоже; цепочка сохраняется в пяти снимках и после расширения опасностей. Горизонтально ближайшая стена около **9,5 м**, свежие лучи вниз видят землю, не стену; уклон **0,62°**, air/fall/climb/swim/sliding выключены. Нельзя честно назвать это стоянием лицом в видимую стену. Возможны неразрешённый зрением контакт/геометрия или исполнение движения, которых нет в записи контактов. Лучи из головы могут не задеть низкую помеху вплотную к ногам, а наблюдённый свободный отрезок выше неё не доказывает зазор для капсулы. Отличить их от недостаточного поведения выхода по этому хвосту невозможно. Это отдельный случай для точечного повтора с диагностикой контактов, а не доказанный дефект памяти. [Схема 49](images/failure-049.png).
+**49, port streets: real lack of traffic is not explained by map recording.** Zero physical path length, 100% forward, carrot **6,10 m / 0,7°**. All right **25 cell-line** in raw known and free, all **13** the average cells, too; the chain is stored in five images and after the spread of dangers. Horizontally the nearest wall near **9,5 m**, fresh rays down see the ground, not the wall;  **0,62°**, air/fall/climb/swim/sliding off. You can't honestly call it standing face to face in a visible wall. Vision-unresolved contact/geometry or movement that is not present in the contact record is possible. Rays from the head may not touch a low interference close to the legs, and the observed free segment above it does not prove a gap for the capsule. It is impossible to distinguish them from the insufficient behavior of exiting on this tail. This is a separate case for point repeat with contact diagnosis, not a proven memory defect. [Scheme 49](images/failure-049.png).
 
-**03 / 09 / 11: не только стена, но и неустойчивое решение о повороте.** Размах курса **225° / 72° / 378°**, смен направления turn **40 / 48 / 22** за десять секунд. У 09 весь последний двухметровый фронт во входе памяти известен и свободен, а 89% решений — turn-only; цель/морковка сбоку примерно на 98°. У 03/11 препятствия явно присутствуют в raw и входе, но связного обхода в последнем кадре не подтверждено. Называть эти хвосты однонаправленным вращением было бы неточно: значительная часть поворотов — колебания курса. 03 (Ryzen), [09](images/failure-009.png), 11 (Ryzen).
+**03 / 09 / 11: not just a wall, but an unsustainable turnaround decision.**  **225° / 72° / 378°** course size, change of direction turn **40 / 48 / 22** in ten seconds.  09 has the entire last two-meter front in the memory input known and free, and 89% solutions — turn-only; squirting/carrots on the side of the 98°.  03/11 has obstacles in raw and input, but no coherent bypass in the last frame is confirmed. To call these tails a unidirectional rotation would be inaccurate: a significant part of the turns are fluctuations of the course. 03 (Ryzen), [09](images/failure-009.png), 11 (Ryzen).
 
-**15 и часть движущихся провалов: стена видна, полного обхода память не подтверждает.** У 15 фронтальная стенка ближе 1 м есть в 91% горизонтальных кадров и ближе 2 м во всех кадрах с учётом наклонных лучей; финальный ближайший hit **9,4 см**. Сигнал остаётся во входе сети, однако NPC продолжает движения/повороты около неё. У 01/06/10/12/18/24/29/52/56 часть подхода к цели неизвестна; местная свобода перед телом не означает известного пути целиком. Например, у 12 raw-цепочка в одном из пяти снимков есть, а после усреднения в этот момент связность отсутствует. [15](images/failure-015.png), 12 (Ryzen).
+**15 and some of the moving dips: the wall is visible, the complete bypass memory does not confirm.**  15 has a front wall closer to 1 m in 91% horizontal frames and closer to 2 m in all frames, taking into account the inclined rays; final hit **9,4 cm**. The signal remains in the network input, but NPC continues to move/turn around the network.  01/06/10/12/18/24/29/52/56 has a part of the approach to the goal unknown; local freedom before the body does not mean a certain way. For example, a 12 raw chain in one of the five images is present, and after averaging at this point there is no connectivity. [15](images/failure-015.png), 12 (Ryzen).
 
-В последнем кадре прямая к морковке содержит опасные ячейки в **19/20** случаев и в raw, и во входе; неизвестные ячейки — в **18/20 raw**, **13/20 входов**. Подтверждённая цепочка к морковке в последнем кадре есть лишь в **двух** случаях (34/49); для остальных препятствие у стартовой ячейки или unknown не позволяют сделать вывод о знании обхода. Это диагностические пороги анализа, а не новый планировщик или характеристика скрытого состояния GRU.
+In the last frame, the carrot line contains dangerous cells in **19/20** cases in both raw and input; squatters in the **18/20 raw**, **13/20 entrances**. The confirmed chain to the carrot in the last frame is only in **two-way** cases (34/49); for the rest, the obstacle at the start cell or unknown does not allow to conclude about the knowledge of the bypass. These are diagnostic thresholds of analysis, not a new planner or characteristic of a latent state GRU.
 
-### Чего не хватает по этим записям
+### What's missing from these records
 
-**В первую очередь — устойчивого выхода из упора и выбора локального обхода.** Есть случаи, где препятствие и свободная альтернатива уже представлены на входе, но действие остаётся forward либо частыми противоположными поворотами. В наблюдаемой выборке нет движения назад/вбок или перехода через препятствие; головы strafe/walk/jump/climb почти детерминированы. Ещё один такой же короткий PPO-сбор не имеет подтверждённого преимущества: сначала нужны посещения поздних тупиков и последовательностей выхода, а не только первые 40 с маршрута. Это направление следующего эксперимента, не внесённая здесь правка.
+**First of all – a sustainable exit from the emphasis and the choice of local bypass.** There are cases where the obstacle and the free alternative are already present at the input, but the action remains forward or frequent opposite turns. In the observed sample, there is no back/sideway movement or crossing an obstacle;  strafe/walk/jump/climb heads are almost deterministic. Another one as short PPOCollection has no proven advantage: first you need to visit late dead ends and exit sequences, not just the first ones 40 route. This is the direction of the next experiment, not edited here.
 
-**Зрение в целом не оказалось слепым.** Подвижная помеха 00, низкая поверхность 36 и стенка 15 видны. Но 49 остаётся несогласованностью «forward + свободный вход + нет движения»; здесь нужно сверять контакт с наблюдением, прежде чем приписывать всё обучению. Во входе глаза v2 также нет возраста/позы закэшированного дальнего луча, хотя память учитывает его исходную позу. При частых поворотах это ограничение представления, но причинность для этих неудач не проверена.
+**The eyesight was not blind in general.**  00 movable interference, low 36 surface and 15 wall visible. But 49 remains an inconsistency of "forward + free entry + no movement"; here you need to check the contact with the observation before you attribute everything to the learning. The v2 eye input also lacks the age/position of the cached far beam, although memory takes into account its original posture. In frequent turns, this is a limitation of representation, but the causality for these failures is untested.
 
-**Память содержит местные признаки, но не гарантирует план обхода.** Её raw near — 25 см, far — 2 м; сеть получает среднее **50 см / 8 м**. Усреднение может смешать свободную область и опасность и изменить связность. Уверенная местная свобода не заполняет неизвестное за углом. Данные не позволяют заключить, что одной дополнительной ёмкости GRU или замены памяти достаточно.
+**Memory contains local signs, but does not guarantee a bypass plan.**  raw near — 25 cm, far — 2 m; network gets average **50 cm/ 8 m**. Averaging can mix free domain and danger and change connectivity. Confident local freedom doesn't fill the unknown around the corner. The data does not allow to conclude that one additional capacity of GRU or memory replacement is sufficient.
 
-**Скачущая морковка не подтверждена.** Во всех двадцати хвостах её мировой размах **меньше 0,00002 м**. В **16/20** уже `beyond_known=true` и морковка совпадает с целью; в четырёх остальных она тоже неподвижна. Значит, повороты тела и меняющийся угол к морковке нельзя выдавать за дрожание её мировой точки. Возможна проблема слишком прямого/раннего перехода от знакомой дороги к цели: в большинстве таких хвостов линия к цели пересекает опасность/unknown. Но правильность этого перехода и физическая достижимость прямой на текущем месте отдельно не проверялись. Глаз, память и морковка в этом ходе не менялись. У пяти неудач (10/24/29/36/52) цель выше или ниже более чем на 2 м: их нельзя свести к задаче поворота в плоскости.
+**Leaping carrots unconfirmed.** In all twenty tails of its world-wide sweep **less than 0,00002 m**.  **16/20** already has `beyond_known=true` and the carrot matches the target; the other four are still, too. So the body turns and the changing angle to the carrot can't be called the tremor of its world-spot. The problem of too direct/early transition from the familiar road to the target is possible: in most of these tails, the line to the target crosses the danger/unknown. But the correctness of this transition and the physical achievability of the straight line at the current place were not separately tested. The eye, memory and carrots did not change during this process. Five failures (10/24/29/36/52) have a goal higher or lower than 2 m: they cannot be reduced to a plane-turning task.
 
-## Малет и контракт из той же финальной заявки
+## Malet and contract from the same final bid
 
-Контроль — Малет у забора, `pasture_fence_current_pose` → `FP_ROAM_FARM1_SHEEP_09`, веса **35**, CV, 240 с, без учителя.
+Control - Mallet at the fence, `pasture_fence_current_pose` → `FP_ROAM_FARM1_SHEEP_09`, weights **35**, CV, 240 s, without a teacher.
 
-| Режим | Seed | Дошёл | Время, с | Упор, с | Серий малого смещения |
+| Mode | Seed | Got it | Time, with | Stress, with | Small-shift series |
 |---|---:|---:|---:|---:|---:|
 | argmax | 18102027 | 1/1 | 29,567 | 0,0 | 0 |
 | sample | 18102027 | 1/1 | 28,500 | 0,0 | 0 |
 | sample | 18102028 | 1/1 | 28,833 | 0,0 | 0 |
 | sample | 18102029 | 1/1 | 28,133 | 0,0 | 0 |
 
-Контракт [`check_nav_policy.py`](../../../scripts/check_nav_policy.py) + `gothic-navpolicy-contract`: **1000 настоящих последовательных решений**, NAVDEMO v2, GRU hidden 256 с переносом состояния; fixture взята из тестового argmax до сокращения сырых записей. Для замороженных весов итерации 35:
+ [`check_nav_policy.py`](../../../scripts/check_nav_policy.py) + `gothic-navpolicy-contract`: **1000 successive decisions**, NAVDEMO v2, GRU hidden 256 with state transfer; fixture taken from test argmax before cutting raw records. For frozen iteration scales 35:
 
-| Величина | Максимальная ошибка |
+| The magnitude | Maximum error |
 |---|---:|
-| Предобработка | 9,53674×10⁻⁷ |
+| Pre-treatment | 9,53674×10⁻⁷ |
 | Logits | **2,86102×10⁻⁶** |
-| Скрытое состояние | **7,18981×10⁻⁷** |
+| Hidden state | **7,18981×10⁻⁷** |
 
-Допуск logits/hidden **10⁻⁴** выполнен. Лог — `final/parity.log`; веса совпадают с `run/iter-000035/update/policy.navbc`.
+ logits/hidden **10⁻⁴** tolerance is met. Log — `final/parity.log`; weights coincide `run/iter-000035/update/policy.navbc`.
 
-## Данные, устройство обучения и проверки
+## Data, training and verification
 
-Актёр — прежняя сеть v2, старт с весов раунда 2, отдельный рекуррентный критик с дополнительными Detour-остатком, первым углом, упором и воздухом. В актёр сетка не попадает; формат `.navbc` и C++ `NavPolicy` сохранены. GAE, рекуррентное восстановление состояний, маски невалидного пути и bootstrap реального конечного наблюдения проверяются профильными тестами.
+Actor – former v2 network, starting with the 2 round scales, separate recurrent critic with additional Detour residue, first angle, focus and air. The actor doesn't get the net;  `.navbc` and C++ `NavPolicy` formats saved. GAE, recurrent state recovery, invalid path masks and bootstrap of real final observation are checked by profile tests.
 
-**2400 учебных пар**, по 400 на район, seed 18103003, полный Detour **10,05–411,91 м**. Исключены оба направления финального теста, прежних замеров 27+30 из `nav-bc` и собственной валидации; генератор получил 1296 исключённых направленных пар. Первые 5 млн решений — **1858 пар ≤60 м**, затем весь набор. Собственная валидация: 300 независимых кандидатов, seed 18103001, учитель v2/CV, seed 18103002, первые десять успехов района в исходном порядке — **83 попытки**, 60/60 успехов учителя. Она отобрана до оценки ученика и не пересекается с обучением/тестом.
+**2400 pairing**, by 400 to area, seed 18103003 complete Detour **10,05–411,91 m**. Both directions of the final test, previous measurements are excluded 27+30 from `nav-bc` and own validation; the generator received 1296 of excluded directed pairs. The first 5 million solutions – **1858 pair ≤60 m**, then the whole set. Own validation: 300 of independent candidates seed 18103001, teacher v2/CV, seed 18103002, the first ten successes of the district in the initial order - **83 try**, 60/60 teacher successes. It is selected prior to the student's assessment and does not overlap with the learning/test.
 
-Первоначальный стоп механики был реальным: два одинаковых сбора по **286 935 решений** упали у runner 4 / слот 7 / 6,8 с. По повтору найден коллинеарный декодированный треугольник ландшафта №351692: Jolt нормализовал нулевой cross в NaN нормали опоры CharacterVirtual. По отдельному разрешению пользователя добавлена минимальная защита у источника — последняя конечная ненулевая нормаль персонажа либо вверх и счётчик CV; корректная нормаль сохраняется побитово. [Журнал физики](../../../docs/physics.md). Повтор **8×100 / 40 с / 320 140 решений / 1006 эпизодов** прошёл, включая проблемный слот и все 800 bootstrap. Один плохой эпизод теперь изолируется; стоп только при доле >0,1%. В принятых 50 итерациях **49 817 закрытых эпизодов, 0 нечисловых отбраковок**.
+The original stop mechanics was real: two identical fees **286 935 decision-making** fell runner 4 slot 7 / 6,8 s Repeatedly found collinear decoded triangle landscape No351692: Jolt normalized cross in NaN normal CharacterVirtual. At a separate user permission, a minimum protection at source is added - the last final non-zero normal of the character is either up and the counter is added CV; the correct normal is maintained by the. [Journal of Physics](../../../docs/physics.md).  **8×100 / 40  320 140 decisions / 1006 episodes** replay went through, including the problem slot and everything 800 bootstrap. One bad episode is now isolated; stop only at a fraction >0,1%. In accepted 50 iterations **49 817 closed episodes, 0 nonnumerical rejections**.
 
-Проверки выполнены только по задаче:
+Checks are performed only on the task:
 
-- После слияния `origin/main` (`815ddb1c`, включая #274): **313 passed за 6,65 с**, весь профильный набор `scripts/tests/test_nav_*.py`, `gq quick ee8d236a9ca5`. Защита CV совпадает с `main`; обе истории журнала сохранены без повторов. На Mac повторно скомпилированы `Gothic2Notr` и `gothic-body-runner`: configure/build **RC 0**, своя `build/` удалена.
-- Финальные прогоны `547be2ad2457`: Linux-сборка `Gothic2Notr`, runner и контракта; **79 passed за 1,06 с** (`test_nav_drive.py`, `test_nav_rl.py`, `test_nav_ppo_final.py`); 960 эпизодов, Малет 4/4 и C++/NumPy, описанные выше.
-- Построение отчёта и разбор записей — `gq batch bc4adba3edad`, затем окончательный рендер с деталями низких помех и log-шкалой энтропии — **785b34c528bc**; **19 passed за 1,57 с** (`test_nav_ppo_report.py`, `test_nav_ppo_failures.py`). Проверяются реальный источник действий, часы, преобразование лучей, отделение земли/низкой стенки, unknown, усреднение каналов, полный региональный набор, объединение трёх seed и парный bootstrap. После добавления высоты цели и раздельных 3D-подписей схем — `gq 87ef26ff44cf`, ещё **6 passed за 0,09 с** по анализатору. Новых поездок или подбора по тесту в этом ходе не было.
-- До перенастройки: **52 passed за 3,78 с** по оптимизатору и циклу. За все принятые итерации максимальная ошибка replay log-prob **1,28746×10⁻⁵**, logits **9,53674×10⁻⁶**, обе <10⁻⁴; максимальный peak allocated CUDA **0,241592 ГиБ**.
-- После последней правки C++ выполнена компиляция `Gothic2Notr` и `gothic-body-runner` на Mac, configure/build **RC 0**. В этом финальном ходе C++ не менялся. Полный pytest и регрессия e2e не запускались, модели на Mac не запускались.
+- After the merger `origin/main` (`815ddb1c`including #274): **313 passed  6,65 with**, the entire profile set `scripts/tests/test_nav_*.py`, `gq quick ee8d236a9ca5`.  CV protection is the same as `main`; both stories of the journal are saved without repetition.  Mac recompiled `Gothic2Notr` and `gothic-body-runner`: configure/build **RC 0**, its `build/` removed.
+- Final run `547be2ad2457`: Linux build `Gothic2Notr`, runner and contract; **79 passed  1,06 with** (`test_nav_drive.py`, `test_nav_rl.py`, `test_nav_ppo_final.py`); 960 episodes, 4/4 Malet and C++/NumPy described above.
+- Report building and record parsing – `gq batch bc4adba3edad`, then final render with low interference details and log entropy scale — **785b34c528bc**; **19 passed  1,57 with** (`test_nav_ppo_report.py`, `test_nav_ppo_failures.py`). Check the real source of action, clock, ray conversion, separation of the earth / low wall, unknown, channel averaging, full regional set, combining three seed and paired bootstrap. After adding the target height and separate 3D signatures of the circuits – `gq 87ef26ff44cf`, another **6 passed  0,09 with** analyzer. No new trips or test selections were made in this process.
+- Before reconfiguration: **52 passed  3,78 with** on optimizer and cycle. For all accepted iterations, the maximum error is replay log-prob **1,28746×10⁻⁵**, logits **9,53674×10⁻⁶**, both <10⁻⁴; maximum peak allocated CUDA **0,241592 GiB**.
+- After the last edit of C++ compiled `Gothic2Notr` and `gothic-body-runner` on the Mac, configure/build **RC 0**.  C++ has not changed in this final course. Full pytest and e2e regression did not start, models on Mac did not start.
 
-Веса и игровые записи остаются на Ryzen, в git — код, отчёт и графики. База всех путей ниже — **`/home/kaifaty/gothic-ai/nav-ppo/`**:
+Weights and game records remain on Ryzen, in git – code, report and charts. The base of all paths is below — **`/home/kaifaty/gothic-ai/nav-ppo/`**:
 
-| Путь | Содержимое |
+| Path | Contents |
 |---|---|
-| `reference/round2.navbc` | точная исходная политика |
-| `run/iter-000035/update/{policy.navbc,last.pt}` | выбранный актёр и тренировочный чекпойнт |
-| `run/iter-000050/update/`, `run/state.json`, `run/curves.jsonl` | финальное состояние, ручной стоп и все 50 итераций |
-| `training-pairs/pairs.jsonl`, `validation/holdout.jsonl` | замороженные обучающие/валидационные пары |
-| `final/policy.navbc`, `final/completed.json`, `final/mode-selection.json` | неизменённые веса 35, завершение и выбор режима до теста |
-| `final/{validation,test}/{round2,iter35}/{argmax,sample}/SEED/` | все 16 `metrics.json`, действия, траектории, известные пути и `tail-10s.bin.gz` |
-| `final/control/`, `final/parity/`, `final/parity.log` | Малет, fixture и результаты контракта |
-| `final/plots/batch_metrics.json`, `final/plots/comparison_pairs.json` | сводки, региональные числа, bootstrap и выбор иллюстраций |
-| `final/failure-analysis/failures.json`, `final/failure-analysis/*.png` | все двадцать разборов, пять снимков памяти на эпизод и схемы |
-| `source/scripts/nav_ppo_report.py`, `source/scripts/nav_ppo_failures.py`, `render-final.sh` | воспроизведение сводки и анализа без игры/модели |
+| `reference/round2.navbc` | baseline |
+| `run/iter-000035/update/{policy.navbc,last.pt}` | selected actor and training checkpoint |
+| `run/iter-000050/update/`, `run/state.json`, `run/curves.jsonl` | final state, manual stop and all 50 iterations |
+| `training-pairs/pairs.jsonl`, `validation/holdout.jsonl` | frozen training/validation pairs |
+| `final/policy.navbc`, `final/completed.json`, `final/mode-selection.json` | unchanged 35 weights, completion and selection of pre-test regimen |
+| `final/{validation,test}/{round2,iter35}/{argmax,sample}/SEED/` | all 16 `metrics.json`, actions, trajectories, known paths and `tail-10s.bin.gz` |
+| `final/control/`, `final/parity/`, `final/parity.log` | Malet, fixture and contract results |
+| `final/plots/batch_metrics.json`, `final/plots/comparison_pairs.json` | summary, regional numbers, bootstrap and selection of illustrations |
+| `final/failure-analysis/failures.json`, `final/failure-analysis/*.png` | all twenty parsings, five memory shots per episode and diagrams |
+| `source/scripts/nav_ppo_report.py`, `source/scripts/nav_ppo_failures.py`, `render-final.sh` | reproduction of summary and analysis without a game/model |
 
-SHA-256: раунд 2 — `2c6623d9adfe3930737d4a6fda59c7f75c781c1556d4a652f7d22b5ecf23132a`; итерация 35 — `6bd122914fa04a09ba567b2366793159564175580940d8a41e4ecb4c72aa665a`.
+SHA-256: round-trip 2 — `2c6623d9adfe3930737d4a6fda59c7f75c781c1556d4a652f7d22b5ecf23132a`; iteration 35 — `6bd122914fa04a09ba567b2366793159564175580940d8a41e4ecb4c72aa665a`.
 
-Сырые полные записи принятых сборов удалялись после обновления. В финальных замерах после подсчёта метрик оставлены исходные записи последних 10 с без перекодирования; полные действия/траектории сохранены. Свои `build/` на Mac и Ryzen удалены; на Ryzen после очистки свободно **57 ГБ**. Чужие папки не менялись. Для будущей езды runner нужно пересобрать через `build.sh` под `gq`.
+Raw full records of accepted fees were deleted after the update. In the final measurements after counting the metrics, the original records of the last 10 with are left without transcoding; full actions/trajectories are maintained.  `build/` on Mac and Ryzen removed;  Ryzen after cleaning freely **57 GB**. Alien folders haven't changed. For future driving, runner must be reassembled through `build.sh` under the `gq`.

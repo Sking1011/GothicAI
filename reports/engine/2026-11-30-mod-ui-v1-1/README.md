@@ -1,53 +1,53 @@
-# Mod-UI v1.1: декларативное дерево виджетов и постоянный HUD-слой для модов
+# Mod-UI v1.1: declarative widget tree and permanent HUD layer for mods
 
-Дата: 2026-11-30
-Область: `OpenGothic/common/modkit/` (слой `rpg`), `OpenGothic/common/ui/` (слой `gothic`), `sdk/v1/`, `mods/examples/ember_combat/`
+Date: 2026-11-30
+Area: `OpenGothic/common/modkit/` ( `rpg`), `OpenGothic/common/ui/` (layer `gothic`), `sdk/v1/`, `mods/examples/ember_combat/`
 
-## 1. Цель и эталон с числами
+## 1. Goal and quantitative reference
 
-В Phase 4 (`Mod-UI v1.0`) моды получили `tx:show_panel` / `tx:close_panel` — плоскую модальную таблицу `rows` (`label`/`value`/`tone`) + нижний ряд `actions`. Этого хватает для простых справок, но не для полноценных RPG-интерфейсов (прогресс-бары, карточки, колонки, 3D-превью предметов, кастомные иконки/текстуры и постоянные виджеты HUD — индикатор жара клинка, статус гильдии, шкала голода/выживания, трекер квеста).
+ Phase 4 (`Mod-UI v1.0`) mods received `tx:show_panel` / `tx:close_panel` - flat  `rows` (`label`/`value`/`tone`) + lower row `actions`. This is enough for simple references, but not for full-fledged RPG interfaces (progress bars, cards, columns, 3D-preview of subjects, etc. custom icons/textures and permanent HUD widgets – blade heat indicator, guild status, hunger/survival scale, quest tracker).
 
-**Цель Mod-UI v1.1:** дать модам безопасный декларативный конструктор интерфейсов и постоянный неблокирующий HUD-слой поверх нативного рендера Готики 2, без C++-правок и без утечки ручного управления окнами.
+**Goal Mod-UI v1.1:** give mods a secure declarative interface designer and a permanent non-blocking HUD layer over native 2 Gothic render, without C++ edits and without leaking manual window controls.
 
-**Эталонные числа и жёсткие лимиты безопасности:**
-- **Дерево виджетов (`UiNode`)**: максимальная глубина вложенности `6`, максимум `96` узлов на модальную панель и `24` узла на один HUD-виджет.
-- **HUD-слой**: максимум `4` активных HUD-виджета на один мод и `12` HUD-виджетов суммарно по всем модам; логическая ширина виджета ограничена `120..420 px` (масштабируется через `Gothic::interfaceScale`).
-- **Стоимость кадра**: отрисовка 2D-дерева через `Tempest::Painter` — `< 0,15 мс` CPU на кадр (кэшированные текстуры `Resources::loadTexture` и `GthFont`, 3D-превью предметов через общий `InventoryRenderer` только при наличии узла `item_preview`).
-- **Обратная совместимость**: 100% совместимость с `PanelSpec` v1.0 (`rows` + `actions` продолжают работать без изменений; новое поле `body` опционально).
+**Reference numbers and strict safety limits:**
+- **Widget tree (`UiNode`)**: maximum nesting depth of `6`, maximum `96` nodes per modal panel and `24` node per HUD widget.
+- **HUD-layer**: maximum `4` active HUD widget per mod and `12` HUD widgets in total for all modes; the logical width of the widget is limited to `120..420 px` (scales through the `Gothic::interfaceScale`).
+- **Cost of frame**: rendering of the 2D tree via `Tempest::Painter` — `< 0,15 мс` CPU per frame (cached textures `Resources::loadTexture` and `GthFont`, 3D Preview of Items via General `InventoryRenderer` Only if There Is a Node `item_preview`).
+- **Backward compatibility**: 100%  `PanelSpec` v1.0 (`rows` + `actions` Continues to Work Unchanged; new `body` field optionally).
 
-## 2. Как это решают другие и их ловушки
+## 2. How Others Solve It and Their Traps
 
-| Система | Подход | Главная ловушка | Наше решение в Mod-UI v1.1 |
+| System system | Approach | The main trap | Our decision is in Mod-UI v1.1 |
 |---|---|---|---|
-| **Factorio `LuaGuiElement`** | Императивное retained-дерево (`add`/`destroy`) с набором `flow`, `frame`, `label`, `progressbar`, `button`, `sprite`, `line` | Висячие ссылки на виджеты при hot-reload, загрузке сейва и ошибках скрипта | **Чистые декларативные снимки** (`tx:show_panel(spec)`, `tx:set_hud(spec)`) по каноническому `id`: повторный вызов заменяет снимок целиком, а при выгрузке/отключении мода или смене мира виджеты очищаются автоматически |
-| **OpenMW `openmw.ui`** | Свободные координаты / `relativePosition` + flex-контейнеры | При разных разрешениях (720p/1080p/1440p/Retina) виджеты наезжают на штатные полосы HP/маны/выносливости | **8 якорей с безопасными отступами** (`top_left`, `top_center`, `top_right`, `middle_left`, `middle_right`, `bottom_left`, `bottom_center`, `bottom_right`) + авто-стэкинг виджетов в одном якоре по полю `order` |
-| **Skyrim SkyUI / Scaleform** | Произвольные SWF/скрипты рендера | Высокая поверхность сбоев, несовместимый визуал, привязка к версии движка | Нативный скин Готики 2 (`DLG_CHOICE.TGA`, `INV_SLOT.TGA`, шрифты `Normal`/`Hi`/`Red`), безопасные текстуры модов через `Resources::loadTexture` (из стека `mods/<id>/content/`) |
+| **Factorio `LuaGuiElement`** | Imperative retained tree (`add`/`destroy`) with set `flow`, `frame`, `label`, `progressbar`, `button`, `sprite`, `line` | Hanging links to widgets in hot-reload, save download and script errors | **Clean declarative pictures** (`tx:show_panel(spec)`, `tx:set_hud(spec)`) according to canonical `id`: a re-call replaces the whole picture, and when you unload / turn off the mod or change the world, the widgets are automatically cleared |
+| **OpenMW `openmw.ui`** | Free coordinates / `relativePosition` + flex containers | Under different permits (720p/1080p/1440p/Retina) widgets run into the regular lanes HP/mans/endurances | **8 anchorage** (`top_left`, `top_center`, `top_right`, `middle_left`, `middle_right`, `bottom_left`, `bottom_center`, `bottom_right`) + auto-stacking widgets in one anchor across the field `order` |
+| **Skyrim SkyUI / Scaleform** | Arbitrary SWF/render scripts | High crash surface, incompatible visual, binding to engine version | Native skin Gothic 2 (`DLG_CHOICE.TGA`, `INV_SLOT.TGA`, fonts `Normal`/`Hi`/`Red`), safe Mode Textures via `Resources::loadTexture` (from the Stack `mods/<id>/content/`) |
 
-**Подтверждённая ловушка нашего движка (из PR #1897):**
-- `GthFont::drawText` (и однострочный, и многострочный с переносом) принимает `by` как **базовую линию первой строки** (`y = by - pixelSize()`), а русский растровый шрифт Готики 2 не содержит глифов `[` и `]`. Вёрстка дерева виджетов всегда передаёт `topY + fnt.pixelSize()` и не использует квадратные скобки в служебных метках.
+**The confirmed trap of our engine (from the PR #1897):**
+- `GthFont::drawText` (both single-line and multi-line with portability) accepts `by` as **first-line** (`y = by - pixelSize()`), and the Russian raster Gothic 2 does not contain `[` glyphs and `]`. The layout of the widget tree always transmits `topY + fnt.pixelSize()` and does not use square brackets in service tags.
 
-## 3. Возможности и пробелы нашего движка (по коду)
+## 3. Opportunities and gaps of our engine (by code)
 
-- **Что уже есть:**
-  - `Tempest::Painter` + `Resources::loadTexture` (уже поддерживает стек `mods/<id>/content/` из Phase 5A).
-  - `Item::drawInventoryRecord(InventoryRenderer&, const ItemRecord&, ...)` (вынесен в PR #1897) — позволяет рендерить 3D-превью любого предмета внутри виджета `item_preview`.
-  - `ModPanelMenu` (`OpenGothic/common/ui/modpanelmenu.*`) уже встроен в `MainWindow` и маршрутизирует `modkit:panel_action`.
-- **Пробелы, которые закрываем:**
-  1. `PanelSpec` содержит только плоские `rows`/`actions` — добавляем типизированное дерево `UiNode` (`vstack`, `hstack`, `card`, `text`, `kv`, `bar`, `badge`, `button`, `item_preview`, `image`, `divider`, `spacer`) и опциональные размеры панели `width`/`height` в новом модуле `OpenGothic/common/modkit/modui.h` (слой `rpg`, не раздувая `modcombat.h`).
-  2. Нет постоянного HUD-слоя для модов — добавляем `HudWidgetSpec`, транзакционные операции `tx:set_hud(spec)` / `tx:remove_hud(id)` (с проверкой namespace владельца), сигналы `Gothic::onSetModHud` / `onRemoveModHud` / `onClearModHud` и лёгкий виджет `ModHudOverlay` (`OpenGothic/common/ui/modhudoverlay.*`, слой `gothic`), который не перехватывает ввод и скрывается при скрытом HUD/загрузке/главном меню.
-  3. Нет общего движка раскладки дерева виджетов — выносим общий двухпроходный раскладчик/рендерер `OpenGothic/common/ui/moduirenderer.{h,cpp}` (measure → layout → paint + hit-test кнопок + сбор 3D `item_preview`), используемый одновременно `ModPanelMenu` и `ModHudOverlay` без дублирования кода.
-  4. `ModPanelMenu` не участвовал в `drawGameFrame` (для 3D-превью) и не имел детерминированных хуков для визуального стенда — подключаем `modPanel.draw(cmd)` в `drawGameFrame`, `onWorldChanged()` в `MainWindow`, и расширяем команды стенда `modui` (`panel-open`, `panel-action`, `panel-status`, `panel-close`, `hud-status`).
+- **What's there:**
+  - `Tempest::Painter` + `Resources::loadTexture` (it already supports the `mods/<id>/content/` stack from Phase 5A).
+  - `Item::drawInventoryRecord(InventoryRenderer&, const ItemRecord&, ...)` (brought out PR #1897) - allows rendering 3DPreview of any object inside the widget `item_preview`.
+  - `ModPanelMenu` (`OpenGothic/common/ui/modpanelmenu.*`) it is already built into `MainWindow` and routing `modkit:panel_action`.
+- **The gaps that we close:**
+  1. `PanelSpec` contains only flat `rows`/`actions` – add a typed `UiNode` (`vstack`, `hstack`, `card`, `text`, `kv`, `bar`, `badge`, `button`, `item_preview`, `image`, `divider`, `spacer`) and optional panel sizes `width`/`height` in the new `OpenGothic/common/modkit/modui.h` module ( `rpg` layer without inflating `modcombat.h`).
+  2. There is no permanent HUD layer for mods – add `HudWidgetSpec`, `tx:set_hud(spec)` / `tx:remove_hud(id)` transactional operations (with namespace owner verification)  `Gothic::onSetModHud` / `onRemoveModHud` / `onClearModHud` signals and `ModHudOverlay` (`OpenGothic/common/ui/modhudoverlay.*`,  `gothic`), which does not intercept input and is hidden when hidden HUD / download / main menu.
+  3. There is no common widget tree layout engine – we take out a common two-pass folder/renderer `OpenGothic/common/ui/moduirenderer.{h,cpp}` (measure → layout → paint + hit-test buttons + 3D `item_preview`),  `ModPanelMenu` and `ModHudOverlay` are used simultaneously without duplication of code.
+  4. `ModPanelMenu` did not participate in `drawGameFrame` (for 3D previews) and did not have deterministic hooks for visual test bench – connect `modPanel.draw(cmd)` to `drawGameFrame`, `onWorldChanged()` to `MainWindow`, and expand the test environment commands `modui` (`panel-open`, `panel-action`, `panel-status`, `panel-close`, `hud-status`).
 
-## 4. Критерии приёмки
+## 4. Acceptance criteria
 
-1. **Контракты C++ (`gothic-modkit-phase5-contract` + `phase2..4`)**:
-   - Парсинг и санитайзер `UiNode`: все 12 типов узлов, обрезка по глубине `<= 6` и числу узлов (`<= 96` / `<= 24`), кламп прогресса `[0, 1]`.
-   - Транзакционность `tx:set_hud` / `tx:remove_hud`: откат при ошибке транзакции, запрет изменения чужого namespace, автоматическая очистка HUD при отключении/выгрузке мода.
-   - Обратная совместимость `PanelSpec` v1.0 (`rows` + `actions`) и паритет `sdk/v1/gothic_sdk.d.luau` + `sdk/v1/api-v1.md` (`ApiVersion = "1.1.0"`).
-2. **Визуальная приёмка со скриншотами (`python3 scripts/check_modkit_ui.py`)**:
-   - Проверить скриншот `mod_panel_v11.png` (`ember_combat:smith_codex`: 2-колоночная карточка, прогресс-бары жара/прочности/репутации, бейдж, вращающееся 3D-превью `Ember Blade`, кнопки действий — без наложений текста и выхода за рамки).
-   - Проверить скриншот `mod_hud_v11.png` (активный HUD-виджет `ember_combat:ember_hud` в правом верхнем углу во время игры после закрытия панели — читаемый текст, шкала жара, бейдж, без конфликтов со штатным HUD).
-   - Сохранить зелёными все прежние скриншоты (`craft_ready.png`, `craft_after_1.png`, `craft_empty.png`, `save_mismatch_banner.png`).
-3. **Границы слоёв и техдолг**:
-   - `scripts/engine_layers.py check --base origin/main` — `0` новых нарушений.
-   - `scripts/debt.py check --base origin/main` — без роста горячих файлов.
+1. **Contracts C++ (`gothic-modkit-phase5-contract` + `phase2..4`)**:
+   -  `UiNode` parsing and sanitizer: all 12 node types, pruning on the depth of `<= 6` and number of nodes (`<= 96` / `<= 24`), progress pressure `[0, 1]`.
+   - Transaction `tx:set_hud` / `tx:remove_hud`: rollback in case of transaction error, prohibition of changing someone else's namespace, automatic cleaning of HUD when disabling / unloading mode.
+   -  `PanelSpec` v1.0 (`rows` + `actions`) backward compatibility and parity `sdk/v1/gothic_sdk.d.luau` + `sdk/v1/api-v1.md` (`ApiVersion = "1.1.0"`).
+2. **Visual reception with screenshots (`python3 scripts/check_modkit_ui.py`)**:
+   - Check the screenshot of `mod_panel_v11.png` (`ember_combat:smith_codex`: 2 column card, progress bars of heat/strength/reputation, badge, rotating 3D preview `Ember Blade`, action buttons - without overlays of text and beyond).
+   - Check the screenshot of `mod_hud_v11.png` (active HUD widget `ember_combat:ember_hud` in the upper right corner during the game after the panel is closed - readable text, heat scale, badge, without conflicts with the staff HUD).
+   - Keep all previous screenshots green (`craft_ready.png`, `craft_after_1.png`, `craft_empty.png`, `save_mismatch_banner.png`).
+3. **Layer and tech debt boundaries**:
+   - `scripts/engine_layers.py check --base origin/main` — `0` newer.
+   - `scripts/debt.py check --base origin/main` — file-free.

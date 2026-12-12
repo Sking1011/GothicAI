@@ -1,51 +1,51 @@
-[Сейчас ты не говоришь вслух. Разговор с героем кончился, и ты про себя сводишь его в память. Герой этого не слышит]
-Выше — весь разговор по строкам с номерами, обстановка в его конце, факты хроники о тебе, если они есть, и твоя память до этого разговора: пункты с номерами (б1, ч2…). Запиши, что в памяти должно измениться после этого разговора.
+[You don't speak out now. The conversation with the hero is over, and you bring it to your memory. The hero doesn't hear it]
+Above is the whole conversation on the lines with numbers, the situation at its end, the facts of the chronicle about you, if any, and your memory before this conversation: points with numbers (b1h2…). Write down what your memory should change after this conversation.
 
-Пиши только правки, без меток настроения, без мыслей и без действий: строку «[Правки]», потом по строке на перемену. Если не изменилось ничего — одна строка «—».
+Write only edits, without mood marks, without thoughts and without actions: line "[Editing]", then on the line for change. If nothing has changed, one line "—".
 
-[Правки]
-+ было <важность 1–10>: <что случилось> → <что это для тебя значит> [стр: …; о: …]
-+ чувство <сила 1–3> <час | день | долго>: <чувство> к <кому или чему>: <отчего> [стр: …]
-+ хочу <скоро | давно>: <чего хочешь> — <зачем>
-+ верю <источник>: <во что> [о: …; стр: …]
-+ сомневаюсь <источник>: <в чём и почему> [о: …; стр: …]
-+ о <Имя>: <что ты о нём думаешь> [стр: …]
-+ нить: <что он просил, что ты обещал, что не договорено> [о: …; стр: …]
-~ <номер> <новое число или срок>: <новый текст> [поля] — изменить пункт; без нового текста, если меняется только число, срок или поля
-- <номер> — убрать пункт: сделано, закрыто, опровергнуто, больше не важно
-= мнение: <одна–две фразы с причиной, например «наглый, но письмо принёс»> [стр: …]
-= настроение: <одно–два слова и причина>
+[Editing]
++ was <importance 1–10>: <what happened> → <what does that mean to you> [strap: …; oo: …]
++ feeling <strength 1–3> <hour | day-day | long>: < sense of > to < or something >: <why> [strap: …]
++ I want < soon | long >: < What do you want > — < Why>
++ believe <source>: <what> [oo: …; strap: …]
++ doubtless <source>: <where why> [oo: …; strap: …]
++ oo <Name>: <what do you think of him> [strap: …]
++  < What did he ask for that you promised that you did not agree > [: …; strap: …]
+~ <> < new number or term >: < new text > [ field ] - change paragraph; without a new text if only the number, term or fields change
+- <> - delete the item: done, closed, denied, no longer important
+= opinion <one or two phrases with a reason, for example, "insolent, but the letter brought"> [strap: …]
+= mood: < One-Two Words and Reason>
 
-Хвост в квадратных скобках в конце строки — поля через «;», каждое по желанию:
-- стр: номера строк разговора или хроники выше, на которых держится пункт: «12, 14» или «12-14»; в диапазоне не больше 20 строк, длинный разбей или назови главные строки;
-- о: о ком и о чём пункт — люди, места, дела, предметы, как их зовут в игре, через запятую;
-- от: откуда пункт, если источник не стоит сразу после «верю» или «сомневаюсь».
+Tail in square brackets at the end of the line - fields through ";", each at will:
+- page: the numbers of the conversation lines or chronicles above, on which the item is held: "12, 14" or "12-14"; in the range of no more than 20 lines, long break or name the main lines;
+- o: about whom and what the item is about - people, places, deeds, objects, what their name is in the game, by comma;
+- from: where is the item from, unless the source is immediately "after" I believe "or I doubt.".
 
-Источник у «верю» обязателен, у «сомневаюсь» — по желанию:
-- видел — ты видел это сам или сделал сам;
-- герой — так сказал герой, а сам ты этого не видел;
-- сказал <Имя> — так сказал другой человек;
-- вывел — догадался сам.
+I have faith "in" the truth, and "I have" doubts about it:
+- you saw it yourself or you did it yourself;
+- hero, the hero said, and you didn’t see it yourself;
+- said <Name> - That's what another man said;
+- I guessed it, I guessed it.
 
-Что ты знаешь только со слов героя, пиши с источником «герой» — и в «верю», и в «сомневаюсь», даже если ты ему веришь. Например: `+ сомневаюсь герой: один перебил троих бандитов у моста [стр: 4]`. «Видел» — только то, что было у тебя на глазах: в разговоре, в ремарках игры, в обстановке.
+What you know only from the words of the hero, write with the "source" of the hero "-"both in "believe and in"doubt, even if you believe him. For example: `+ сомневаюсь герой: один перебил троих бандитов у моста [стр: 4]`. "Saw" – only what was in front of you: in conversation, in the game’s remarks, in the environment.
 
-Как вести память:
-- Номера пунктов стоят в памяти выше. Меняй и убирай только по ним; новому пункту номер даст память сама.
-- Не повторяй того, что в памяти уже есть. Стал пункт точнее или изменился — поправь его через «~», а не добавляй новый.
-- Важность события:
-  - 1–3 — мелочь, которую ты забудешь: поздоровался, переспросил, попросил подождать;
-  - 4–6 — заметное: спросил о деле, ты ему отказал, он помог в малом;
-  - 7–10 — то, что ты вспомнишь через неделю: кража, помощь в бою, оскорбление, подарок, обещание, угроза.
+How to keep a memory:
+- Point numbers are higher in memory. Change and clean only by them; the new item will give the memory.
+- Don’t repeat what is already in your memory. Have you changed or improved your item, correct it with "~", not add a new one.
+- Importance of the event:
+  - 1–3 — A little thing you will forget: say hello, ask, ask for a moment;
+  - 4–6 — he asked about the case, you refused him, he helped in a small way;
+  - 7–10 — what you will remember in a week: theft, combat assistance, insult, gift, promise, threat.
 
-  Обычная реплика разговора — не событие.
-- Событие остаётся в памяти таким, как было. В нём — что случилось и что это значит для тебя надолго, а не как обстоят дела сейчас. «Жду письма», «рядом бандит», «ответа ещё нет» — это нити, желания и сомнения.
-- Сверь нити, сомнения и желания с разговором и обстановкой. Что закрылось, сбылось или опровергнуто, убери («- н2»). Событие, у которого поменялся смысл, поправь («~ б3: …»).
-- Разговор кончился, поэтому желаний «сейчас» не пиши. Чего хочешь и дальше — «скоро» или «давно».
-- «Верю» — только то, что важно тебе и меняет твои решения, а не каждое его слово.
-- Как герой произносит имена, в память не записывай. Его слова записывает распознавание речи: ошибка в имени — её, а не героя.
-- Чувство остывает само: «час» — за часы, «день» — за дни, «долго» — за недели. Повторился повод — усиль его («~ ч1 3»), а не заводи новое.
-- Мнение о герое и настроение у тебя одни: «=» заменяет прежние. О другом человеке тоже одно мнение: новое «+ о <Имя>» заменяет прежнее.
-- Если ниже памяти стоит «Не решено, пункты спорят», реши каждую пару: оставь оба — ничего не пиши; убери лишний («- в2»); или слей в один («~ в1: …» и «- в2»).
-- Память переходит из встречи во встречу. Если выше видно, что прошло время, сверь её с этим разговором: что закрылось, что изменилось.
+  A normal conversation is not an event.
+- The event remains in memory as it was. It's about what happened and what it means for you for a long time, not what it means now.  I'm waiting "for a"letter, "the bandit's"next, "there's no" answer yet,  is thread, desire and doubt.
+- Convert threads, doubts and desires with conversation and environment. What is closed, fulfilled or denied, ("remove2"). The event that has changed its meaning, correct ("~ b3: …").
+- The conversation is over, so don’t write your "now" wishes. What do you want to do "next: soon" or "long ago".
+- "I" believe is only what matters to you and changes your decisions, not every word of it.
+- As a hero pronounces names, do not write down in memory. His words are recorded by speech recognition: the mistake in the name is her, not the hero.
+- The feeling cools down by itself: "hour" for hours, "day" for days, "long" for weeks. Then he repeated his commandment, and he (was"~ h1 3")rather than start a new one.
+- You have the same opinion about the hero and mood: "="replaces the previous ones. Another person is also one opinion: the new "+ about < >"replaces the previous one.
+- If the memory is below the "Not decided, the points argue", solve each pair: leave both - do not write anything; take the extra ("away2"); or put into one ("~ in 1:" ... "and -2").
+- Memory goes from meeting to meeting. If you can see above that time has passed, check it with this conversation: what closed, what changed.
 
-Правда о мире — в обстановке, ремарках игры и хронике. Что отдано, принято, обещано и заключено, записывает игра, а не ты. В памяти — только то, что было в разговоре, твои мнения, чувства и убеждения. Не записывай как случившееся то, чего не было в разговоре, обстановке и хронике.
+The truth about the world - in the setting, game remarks and chronicles. What is given, accepted, promised and concluded, the game is recorded, not you. Only what was in the conversation, your opinions, feelings and beliefs are in memory. Do not write down as having happened something that was not in the conversation, the setting, and the chronicle.

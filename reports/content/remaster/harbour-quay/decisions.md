@@ -1,7 +1,7 @@
-# Журнал решений: Набережная порта
+# Decision Journal: Port Embankment
 
-Ассет `harbour-quay`. Сюда пишутся решения пользователя на воротах (дословно) и отказы с причинами, по одной записи. Записи добавляет `remaster.py decide`; руками не правятся. Каждый отказ также дописывается в [список отклонённых дефолтов](../../../../docs/remaster-defaults.md).
+Asset `harbour-quay`. This log contains English translations of user decisions and reasons for rejection. See [the asset manifest](asset.json) for the original wording. Use `remaster.py decide` to append entries. Record each rejection in the [list of rejected defaults](../../../../docs/remaster-defaults.md).
 
-**2026-10-24 — ingame: approved** (user). «Включаем quay-4 в рабочий контент? — да»
+**2026-10-24 — ingame: approved** (user). "Do you want to include quay-4 in your work"
 
-**2026-10-24 — enable: approved** (user). «Включаем quay-4 в рабочий контент? — да»
+**2026-10-24 — enable: approved** (user). "Do you want to include quay-4 in your work"

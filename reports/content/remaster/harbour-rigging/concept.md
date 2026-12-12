@@ -1,45 +1,45 @@
-# Концепция: снасти порта
+# Concept: port tackle
 
-Ассет `harbour-rigging`, [лист замысла](intent.md). Девять предметов порта — свои модели в Blender по концептам `image_gen` и по обмеру оригинала. Оригинальный меш лежит подложкой только для сверки габаритов. Размеры, начало координат и бюджет треугольников каждой модели — в [`data/content/mesh3d-rigging.json`](../../../../data/content/mesh3d-rigging.json) ([`rigging_targets.py`](../../../../scripts/content/mesh3d/rigging_targets.py)). Ящик и куча ящиков — прежние цели пилота и рынка.
+Asset `harbour-rigging`, [plan-sheet](intent.md). Nine port items – their models in Blender according to the concepts of `image_gen` and the measurement of the original. The original mesh lies with a substrate only for reconciliation of dimensions. The dimensions, origin of coordinates and budget of triangles of each model [`data/content/mesh3d-rigging.json`](../../../../data/content/mesh3d-rigging.json) ([`rigging_targets.py`](../../../../scripts/content/mesh3d/rigging_targets.py)). Box and a bunch of boxes - the former goals of the pilot and the market.
 
-## Общее для набора
+## Common to recruitment
 
-Одно дерево, одно железо, одна верёвка, одна грязь и один мох на все предметы порта (П1, П4).
+One tree, one iron, one rope, one mud and one moss for all the port items (1P4).
 
-- **Дерево** — грубо пиленая сосна и тёсаный дуб, тёмное, оливково-бурое от сырости. Без краски. Мох внизу и на верхах брусьев.
-  - Плитки досок ящиков — `crate-tiles` рынка, `image_gen`, принятые с ящиками 2026-10-21.
-  - Брус лафета и стойки — `own_prop_wood_frame` рынка.
-- **Чугун и железо** — тёмное, серо-бурое, матовое. Металличность 0: ржавое и грязное железо почти не металл ([дефолт бочки](../../2026-10-barrel-from-concept/README.md)). Ржавчина — потёками под деталями (`streaks`), а не пятнами.
-- **Верёвка** — пенька, охристая. На бухте и кнехте светлее камня, как у оригинала. На вороха сети и перевязки скаток — темнее, просмолённая. Плитка `own_prop_rope` рынка (`image_gen`): пряди идут вдоль верёвки, развёртка один раз вокруг.
-- **Сеть** — процедурная плитка [`net_tiles.py`](../../../../scripts/content/mesh3d/net_tiles.py). Генератор не даёт сеть с чистой альфой, поэтому сеть рисуем кодом, как воск и стекло рынка.
-  - Узловатая крученая верёвка, узел на каждом перекрестье, альфа по ячейкам (alpha test).
-  - Сеть ворохов — плитка `own_prop_net_heap` по устройству сети оригинала: 24 ячейки, тонкий крученый шнур в две пряди с тёмной каймой, переплетение, покрытие 64 %. Плитка кладётся как у оригинала: 1,04 м у большого вороха (ячейка 4,3 см), 0,63 м у малого (2,6 см). Сеть нижних слоёв там, где её накрывает слой выше, — темнее (`OWN_PROP_NET_UNDER`, 0,02 / 0,016 / 0,01 против 0,06 / 0,048 / 0,03 у верхней): так ячейки сверху видны на тёмной глубине, а не на такой же светлой сети.
-  - Мелкая сеть полотен стойки: ячейка 3 см, 54 %.
-  - Цвет непрозрачных текселей задаёт упаковка: вороха 0,036 / 0,029 / 0,019, полотна 0,032 / 0,027 / 0,018 — по тону сетей оригинала в кадре.
-- **Цвет** — замеренные средние оригинала как ограничитель (`targets` в `*-atlas.json`). Атлас считает среднее по открытым граням (`measure_ao`), как у ящиков рынка.
-- **Мох** — пятнами по верхам, у низа и в затенённых углах (`moss` в `bake_atlas.py`), доля зоны: ящики 7 %, лафет 7 %, ствол и кнехт 3 %, брус стойки 20 %.
+- **Tree** — coarsely sawn pine and hewn oak, dark, olive-brown with dampness. No paint. Moss down and on top of the bars.
+  - Box board tiles – `crate-tiles` market, `image_gen` accepted with drawers 2026-10-21.
+  - Lap and racks - `own_prop_wood_frame` market.
+- **Iron and iron** — dark, gray-brown, matte.  0 metallicity: Rusty and dirty iron is almost non-metal ([barrel default](../../2026-10-barrel-from-concept/README.md)). Rust – with leaks under parts (`streaks`), not spots.
+- **Rope** — hemp, oh, oh, oh. The bay and the cove are lighter than the stone, like the original. The nets and the slings are darker, the tarred.  `own_prop_rope` market tile (`image_gen`): strands run along the rope, sweep once around.
+- **Network** — tiles [`net_tiles.py`](../../../../scripts/content/mesh3d/net_tiles.py). The generator does not give a net with pure alpha, so we draw the network in code, like wax and glass of the market.
+  - Node twisted rope, knot at each crossroads, alpha on the cells (alpha test).
+  - Network of vorokha - `own_prop_net_heap` tile on the device of the original network: 24 cell, thin twisted cord in two strands with a dark border, weave, coating 64 %. The tile is laid as the original: 1,04 m at a large heap (4,3 cm cell), 0,63 m at a small (2,6 cm). The net of the lower layers, where it is covered by the layer above, is darker (`OWN_PROP_NET_UNDER`, 0,02 / 0,016 / 0,01 against 0,06 / 0,048 / 0,03 at the top) so the cells on top are visible at a dark depth, not on the same light network.
+  - Small network of rack canvases: 3 cm, 54 %.
+  - The color of opaque teksels is specified by the package: heap 0,036 / 0,029 / 0,019,  0,032 / 0,027 / 0,018 – by the tone of the original networks in the frame.
+- **Colour** — measured averages of the original as a limiter (`targets` in `*-atlas.json`). Atlas counts open-face average (`measure_ao`) as market boxes.
+- **Moss** — spots on the tops, at the bottom and in the shaded corners (`moss` in `bake_atlas.py`), the proportion of the zone: boxes 7 %, carriage 7 %, barrel and shell 3 %, bar racks 20 %.
 
-## По предметам
+## Subject by subject
 
-| Предмет | Скрипт | Из чего | Что объёмом вместо нарисованного |
+| Subject matter | Script | What | What's the volume instead of the drawing |
 |---|---|---|---|
-| ящик | `crate.py`, `crate-rig.json` | ящик порта, вариант 2 (2026-10-21), без ручек | доски, стойки, гвозди |
-| куча ящиков | `crate_pile.py`, `crate-pile-rig.json` | десять ящиков трёх размеров на местах ящиков оригинала, отражённых по x | груда в три яруса, сдвинутая крышка, ручки у двух ящиков |
-| разбитый ящик | [`crate_broken.py`](../../../../scripts/content/mesh3d/blender/crate_broken.py) | тот же ящик без крышки и ручки | V-пролом в торце до четверти высоты, рваные концы досок зигзагом с щепой 4–12 см, доска внутри |
-| бухта | [`rope_coil.py`](../../../../scripts/content/mesh3d/blender/rope_coil.py) | одна бухта, канат 8 см | 10,7 витка холмом 1,8 × 1,9 м с плоским верхом, внешний конец по земле, внутренний поверх витков |
-| пушка | [`cannon.py`](../../../../scripts/content/mesh3d/blender/cannon.py) | ствол точением по профилю, корабельный лафет | шишка, пояса, цапфы под накладками, раструб, жерло 13 см; ступенчатые станины, оси, четыре колеса на чеках, клин под казной, хвост |
-| кнехт с канатом и без | [`bollard.py`](../../../../scripts/content/mesh3d/blender/bollard.py) | литой столбик на плите | плита-восьмигранник с болтами, шейка и шапка, 5 витков каната 5,5 см и конец к плите |
-| ворох сети, большой и малый — **не в итоговом наборе** (оригинал, будущая строка плана) | [`net_heap.py`](../../../../scripts/content/mesh3d/blender/net_heap.py) | пять слоёв сети, каждый меньше нижнего | профиль оригинала: край на земле, крутой подъём к плато на 0,6–0,86 радиуса, макушка; контур мягкий и неровный (полярная сетка); складки к краю гаснут, развёртка каждого слоя повёрнута |
-| стойка для сетей | [`net_rack.py`](../../../../scripts/content/mesh3d/blender/net_rack.py) | Г-рама из толстого тёсаного бруса по подложке | четыре стойки, парные верхние балки с хомутами, второй ярус, связь, рейка, подкосы, обвязки на узлах, три полотна со складками, скатки веретеном и колонной с перевязками через 0,6 м, свисающие верёвки |
+| box | `crate.py`, `crate-rig.json` | port box, 2 (2026-10-21) variant, without handles | boards, struts, nails |
+| pile | `crate_pile.py`, `crate-pile-rig.json` | ten boxes of three sizes on the places of the original boxes, reflected by x | three-tier pile, lid shifted, handles at two boxes |
+| smashed-box | [`crate_broken.py`](../../../../scripts/content/mesh3d/blender/crate_broken.py) | same box without a lid and a pen | V-a breach in the end to a quarter of the height, the torn ends of the boards with a zigzag chip 4–12 cm, the board inside |
+| harbour | [`rope_coil.py`](../../../../scripts/content/mesh3d/blender/rope_coil.py) | one bay, rope 8 cm | 10,7 winding of the hill 1,8 × 1,9 m with a flat top, outer end on the ground, inner over the turns |
+| gun | [`cannon.py`](../../../../scripts/content/mesh3d/blender/cannon.py) | sleeves on the surface, the ship's sleeves | cone, belts, tsapfs under linings, socket, vent 13 cm; step frames, axles, four wheels on checks, wedge under the treasury, tail |
+| rope-and-nothing | [`bollard.py`](../../../../scripts/content/mesh3d/blender/bollard.py) | cast-post | octagon plate with bolts, neck and cap, 5 turns of rope 5,5 cm and end to the plate |
+| large and small network – **non-set** (original, future line of plan) | [`net_heap.py`](../../../../scripts/content/mesh3d/blender/net_heap.py) | five layers of the network, each smaller than the bottom | original profile: edge on the ground, steep ascent to the plateau at 0,6–0,86 radius, top; the contour is soft and (uneven polar grid); the folds to the edge are extinguished, the sweep of each layer is turned |
+| net-stand | [`net_rack.py`](../../../../scripts/content/mesh3d/blender/net_rack.py) | A thick hewn frame on the backing | four racks, paired upper beams with clamps, second tier, communication, rack, crotches, bandages on knots, three folds, spindle rolls and a column with bandages through 0,6 m, hanging ropes |
 
-Места стоек, балок, полотен и скаток стойки, ящиков кучи — по подложке оригинала (`underlay_check.py`, компоненты меша базы): числа мест и размеров, вершины не копируются.
+Places of racks, beams, canvases and rolls of racks, boxes of heaps - on the substrate of the original (`underlay_check.py`, components of the base mix): the number of places and sizes, the tops are not copied.
 
-## Сборка
+## Build
 
 [`rigging_set.py`](../../../../scripts/content/mesh3d/rigging_set.py):
-- `tiles` — плитки;
-- `models` — модели на Mac;
-- `bake --ryzen` — атласы на Ryzen одной заявкой `gq batch`;
-- `pack --set rigging-N` — набор в `content-staging`.
+- `tiles` — tiles;
+- `models` — model Mac;
+- `bake --ryzen` —  Ryzen atlases in one application `gq batch`;
+- `pack --set rigging-N` — set `content-staging`.
 
-Сети не запекаются. У материала сети своя плитка и свой ключ `materials.json`, в GLB у него `alphaMode: MASK`, сеть двусторонняя. Полотна стойки сливаются с запечённой моделью рамы ([`merge_glb.py`](../../../../scripts/content/mesh3d/blender/merge_glb.py)). Каждая модель записывается в [`data/content/prop-models.jsonl`](../../../../data/content/prop-models.jsonl): скрипт, конфиг, цель, треугольники, атлас и SHA-256 выданных файлов.
+The nets are not baked. The network material has its own tile and its own `materials.json` key, in GLB it has `alphaMode: MASK`, a two-way network. The rack fabrics merge with the baked frame model ([`merge_glb.py`](../../../../scripts/content/mesh3d/blender/merge_glb.py)). Each model is written in [`data/content/prop-models.jsonl`](../../../../data/content/prop-models.jsonl): script, config, target, triangles, atlas and SHA-256 of the issued files.

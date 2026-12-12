@@ -1,207 +1,207 @@
-# Огонь горна и искры наковальни
+# Fire of the horn and sparks of anvil
 
-2026-11-20. Первый шаг [огня существ и анимаций объектов](../magic-fire/creatures.md). Пользователь выбрал, с чего
-начать, словами «Горн и наковальня».
+2026-11-20. First step [creature fire and animation objects](../magic-fire/creatures.md). The user chose why
+to begin with, The "horn and the anvil".
 
-## Оригинал
+## Original
 
-Кузница — четыре объекта со своими анимациями. Кузнец переходит между ними по распорядку: у Харада в Хоринисе с 10:00
-горн, с 10:10 наковальня, потом снова горн. Огонь и искры ставят события анимаций объектов
+Forge - four objects with their animations. The smith passes between them according to the order: Harad in Khorinis with the 10:00
+horn, with 10:10 anvil, then horn again. Fire and sparks put events of animation objects
 (`scripts/content/fire/creature_fire_census.py`).
 
-| Объект | Анимация | Эффект | Числа эффекта |
+| Object | Animation | The effect | Number of effect |
 |---|---|---|---|
-| Горн `BSFIRE_OC` | вход `T_S0_2_S1`, кадр 11 | `FIRE_HOT` на кости `PFX_FIRE`, привязан | 90 карточек `HUMANBURN` в секунду, 60 × 60 см к концу жизни вдвое меньше, живут 0,5 с, вверх 2 м/с, круг радиусом 40 см, сложение цвета |
-| | выход `T_S1_2_S0`, кадр 15 | `FIRE_HOT` гаснет | |
-| | мехи `S_S1`, 62 кадра при 25 в секунду | звук `FORGE_FIRE` | цикл 2,5 с |
-| Наковальня `BSANVIL_OC` | удар `S_S1`, кадр 30 | `ANVIL_SPARKS` на кости `PFX_SPARK`, не привязан | вспышка 200 в секунду за 50 мс — около 10 искр 2 × 2 см `FIRETAIL`, живут 2 с, 2 м/с, тяжесть, бьются о геометрию, жёлтые → красные |
-| | цикл `S_S1` | звук `FORGE_ANVIL` дважды | цикл 1,5 с |
+| horn `BSFIRE_OC` |  `T_S0_2_S1` input, frame 11 | `FIRE_HOT` on the bones of `PFX_FIRE`, tied | 90  `HUMANBURN` per second, 60 × 60 cm by the end of life is half as much live 0,5 s, up 2 m/s, circle radius 40 cm, addition of color |
+| |  `T_S1_2_S0` output, frame 15 | `FIRE_HOT` fade | |
+| |  `S_S1`, 62 frames at 25 per second | sound `FORGE_FIRE` | cycle 2,5 s |
+| Anvil `BSANVIL_OC` |  `S_S1` strike, frame 30 | `ANVIL_SPARKS` on the bones of `PFX_SPARK`, not tied |  200 flash per second per 50 ms about 10 spark 2 × 2 cm `FIRETAIL`, live 2 s, 2 m / s, heaviness, fight against geometry, yellow → red |
+| | cycle `S_S1` |  `FORGE_ANVIL` sound twice | cycle 1,5 s |
 
-На горне нет своей лампы: стену кузни освещает лампа мира рядом. Угли горна — текстура на модели.
+There is no lamp on the horn: the wall of the forge is illuminated by a lamp of world next to it. Coal horn - texture on the model.
 
-**В нашем движке огонь горна горит одну секунду.** Эффект анимации живёт до своего «предпочтительного времени» —
-длины ключей масштаба: у `FIRE_HOT` один ключ при 1 кадре в секунду, 1 с. Потом движок убирает его, хотя эффект
-зациклен и должен гореть до события остановки в `T_S1_2_S0` (`MdlVisual::updateAnimation`, `timeUntil`). На клипах
-горна днём и ночью пламени над углями нет. Это ошибка движка, её чинит отдельная задача до огня.
+**In our engine, the fire of the horn burns for one second.** The animation effect lives up "to its preferred time" —
+scaling key lengths: `FIRE_HOT` has one key at 1 frame per second, 1 s The engine then removes it, although the effect
+is looped and must burn until the stop event in `T_S1_2_S0` (`MdlVisual::updateAnimation`, `timeUntil`). On the clips
+there is no fire day or night over the coals. It's an engine error, it's fixed by a separate task before the fire.
 
-Искры наковальни в нашем движке есть: мелкие жёлтые точки брызжут с наковальни на каждом ударе.
+There are anvil sparks in our engine: small yellow dots splash from the anvil on every stroke.
 
-## Эталон
+## Reference
 
-Настоящий горн на древесном угле или коксе:
-- **Угли** — слой 30–40 см в поперечнике. Их цвет по температуре: 800 °C — вишнёвый, 1000 °C — оранжевый,
-  1100–1200 °C — жёлтый. Под дутьём середина слоя светлеет до жёлтого за доли секунды и темнеет за 1–2 с после качка.
-- **Пламя** — короткие языки 10–30 см над углями, жёлто-оранжевые, у кокса голубые у основания. Растут на каждом
-  качке мехов и опадают между ними. Столба пламени нет: огонь остаётся в слое углей.
-- **Искры** — горящая угольная мелочь. Выбрасывается на качке, взлетает на 0,3–1 м и гаснет за 0,5–1 с.
-- **Дым** — тонкий, у свежего угля серее; уходит в колпак.
-- **Свет** — тёплый, пульсирует с мехами. Освещает кузнеца снизу и колпак изнутри.
+A real horn on charcoal or coke:
+- **Coal** — layer 30–40 cross-section. Their color by temperature: 800 °C - cherry, 1000 °C - orange,
+  1100–1200 °C — yellow. Under the blow, the middle of the layer lightens to yellow in a fraction of a second and darkens for 1–2 with after pitching.
+- **Flames** — short 10–30 cm languages over coals, yellow-orange, coke blue at base. Grows on everyone
+  they are squirming and falling between them. There is no fire, and the fire is in the fire.
+- **Sparks** — coal-mint. It is thrown on pitching, soars to 0,3–1 m and extinguishes beyond 0,5–1 s
+- **Smoke** — thin, fresh coal gray; hood.
+- **Light** — warm, pulsating with furs. Lights the blacksmith from below and the cap from the inside.
 
-Удар по горячему железу:
-- При ковке с железа отлетает окалина: тёмно-оранжевые и красные чешуйки 1–4 мм. Летят на 0,3–1,5 м в стороны и
-  вниз, падают, светятся 0,5–1,5 с, часть отскакивает от пола и наковальни.
-- Яркий жёлто-белый сноп искр бывает только у железа, нагретого до сварки (около 1300 °C). В обычной ковке его нет.
-- На каждый удар — несколько чешуек, а не фонтан.
+Hot iron hit:
+- When forging from iron flies the scale: dark orange and red scales 1–4 mm. Flying at 0,3–1,5 m to the sides and
+  down, fall, glow 0,5–1,5 s, part bounces off the floor and anvils.
+- A bright yellow-white sheaf of sparks occurs only in iron heated to welding (about 1300 °C). It's not in a conventional forging.
+- For each stroke, a few scales, not a fountain.
 
-## Наш движок и инструменты
+## Our engine and tools
 
-Всё нужное уже есть ([костёр](../campfire/README.md), [жаровня](../brazier/README.md)):
-- пламя и языки — из атласа пламени факела (`OWN_TORCH_FLAME.TGA`);
-- искры с вытягиванием по скорости и сопротивлением воздуха — `stretch`, `drag`;
-- удар частицы о землю со своим эффектом — `land` ([огненный дождь](../magic-fire/rain.md)): чешуйка ложится на пол
-  и гаснет;
-- свой свет эмиттера — поле `light` записи частиц: радиус, цвет и ключи яркости со своей частотой
-  (`particlecontent.cpp`). Ключами свет пульсирует в такт мехам;
-- замена эффекта игры своим по имени — `replaces` ([формат](../../../../docs/asset-migration.md#данные-мира)).
+Everything you need is already there ([fire](../campfire/README.md), [frill](../brazier/README.md)):
+- flames and tongues - from the flame atlas of the torch (`OWN_TORCH_FLAME.TGA`);
+- sparks with speed and air resistance — `stretch`, `drag`;
+- particle impact to the ground with its effect - `land` ([fire-rain](../magic-fire/rain.md)): scales lie on the floor
+  and go out;
+- its emitter light - `light` particle recording field: radius, color and brightness keys with their frequency
+  (`particlecontent.cpp`). The keys are pulsating light into the beat of mecham;
+- replace the effect of the game with your name — `replaces` ([format](../../../../docs/asset-migration.md#world-data)).
 
-Пробел — сам эффект анимации на кости: он гаснет через 1 с (выше). Свет эмиттера на кости объекта в кадре не
-проверен.
+The space is the very effect of animation on the bones: it fades through 1 s (above). The emitter light on the bones of the object in the frame is not
+checked.
 
-## Замысел
+## Design intent
 
-- **Горн.** Угли горят слоем: низкие языки пламени 15–30 см над углями, редкие искры вверх, тонкий дым под колпак,
-  тёплый свет с радиусом около 3 м. На каждом качке мехов (2,5 с) пламя и свет растут и опадают. Огонь горит, пока
-  кузнец у мехов, и гаснет, когда он отходит.
-- **Наковальня.** На ударе 5–12 чешуек окалины: оранжево-красные, 1–3 см на экране вблизи, с короткими хвостами.
-  Летят в стороны и вниз, падают на пол и гаснут там. Без жёлто-белого снопа.
+- **horn.** Coal burns layer: low flames 15–30 cm above coals, rare sparks up, thin smoke under the hood,
+  warm light with a radius of about 3 m. On each pitch of furs (2,5 s) flames and light grow and fall. The fire burns while
+  the smith is at the furs, and goes out when it departs.
+- **Anvil.** On the 5–12 strike scales: orange-red, 1–3 cm on screen close, with short tails.
+  Fly to the sides and down, fall to the floor and go out there. No yellow and white sheaf.
 
-## Приёмка
+## Acceptance
 
-Клипы «игра | наше» ночью и днём, с 3–4 м: кузнец у горна два качка мехов, у наковальни три удара. Принимает
-пользователь по клипу. Ограждения: пламя не выше 30 см над углями, свет не ярче лампы кузни, цена — один общий
-прогон после включения.
+Clips " | game is ours" night and day, with 3–4 m: blacksmith at the horn two rolls of furs, anvil three strokes. Accepts
+clipper. Fences: flames no higher than 30 cm above coals, light no brighter than forge lamps, price - one common
+run-through.
 
-## Круг 1 (2026-11-20)
+## Circle 1 (2026-11-20)
 
-`scripts/content/fire/smithy_set.py`, файл частиц `zz-smithy.json`, набор для съёмки `fb-view-46` (рабочий контент с огнём
-магии и этой частью). В рабочий контент не включено.
+`scripts/content/fire/smithy_set.py`,  `zz-smithy.json` particle file, `fb-view-46` (shooting kit working content with fire
+magic and that part). Work content is not included.
 
-**Горн** — запись `FIRE_HOT` на месте эффекта игры:
-- языки атласа пламени факела 15 × 25 см, 55 в секунду, на круге 44 см;
-- одно ровное пламя 16 × 25 см;
-- тлеющие угольки — неподвижные оранжевые точки на чаше;
-- искры, тонкий дым под колпак, марево.
+**horn** —  `FIRE_HOT` recording at the site of the game effect:
+- languages of flame atlas of torch 15 × 25 cm, 55 per second, on circle 44 cm;
+- one flat flame 16 × 25 cm;
+- smouldering coals - fixed orange dots on the bowl;
+- sparks, thin smoke under the hood, haze.
 
-Рождение языков, угольков и искр идёт ключами в такт мехам: 31 ключ на цикл 2,48 с, подъём за 0,25 с после качка,
-спад за 1,1 с. Огонь стоит в середине каменной чаши, в осях кости `PFX_FIRE`, поэтому верен на любом горне.
+The birth of tongues, coalescences and sparks is key to the beat of the mecha: 31 key to the 2,48 cycle with, rise beyond 0,25 with after pitching,
+drop-over- 1,1. The fire is in the middle of a stone bowl, in the axes of the `PFX_FIRE` bone, so it is true on any horn.
 
-Как искали место:
-1. Сначала огонь стоял на кости — внутри короба, в 10 см над полом, и в кадре его не было.
-2. Подъём на 82 см оставил языки висеть комками над углями.
-3. Сдвиг к кузнецу на глаз не помог.
-4. Середину чаши нашли по сетке горна: (−8, 77, 1) см в осях кости.
+How did you find a place:
+1. At first, the fire stood on the bone - inside the box, in 10 cm above the floor, and in the frame it was not.
+2. The rise of 82 cm left tongues hanging clumps over coals.
+3. Shifting to the blacksmith on the eye didn't help.
+4. The middle of the bowl was found on the horn grid: (−8, 77, 1) cm in the axes of the bone.
 
-**Наковальня** — запись `ANVIL_SPARKS`: всплеск 50 мс, как у игры, около 8 чешуек окалины. Чешуйки оранжевые, с
-коротким хвостом по скорости. Летят в стороны и вниз со скоростью 1,5–3,5 м/с под тяжестью, падают на пол (`land`) и
-там гаснут.
+**Anvil** —  `ANVIL_SPARKS` recording: 50 spike MS, like the game, near 8 scales scald. Scales orange, with
+short-tail. Fly to and from the side at a speed of 1,5–3,5 m/s under weight, fall to the floor (`land`) and
+go out.
 
-**Своего света у горна нет.** Свет эффекта (`light`) движок ставит в точку эмиттера, а она внутри короба. Ключи света
-он проигрывает один раз (`setRangeOnce`). Пульс света с мехами требует правки движка: смещения света и повтора ключей.
+**The horn has no light of its own.** The light effect (`light`) engine puts the emitter point, and it is inside the box. Keys to light
+he loses once (`setRangeOnce`). Pulse of light with furs requires engine editing: shifting light and repeating keys.
 
-**Съёмка.** Пары «игра | наше» сняты на Mac ночью и в полдень, с правкой жизни зацикленных эффектов анимаций в рабочей
-копии (задача `anim-pfx-loop`, PR 1666). С ней и огонь игры горит, пока кузнец у мехов: высокие языки на весь
-колпак. Ролик — `.bench/smithy-fire/smithy-pairs.mp4` (вне git).
+**Shooting.** " | Ours" pairs are filmed on Mac at night and noon, with edits to the life-cycle effects of animations in the work
+copy (objective `anim-pfx-loop`, PR 1666). With her and the fire of the game burns, while the blacksmith is at the furs: high tongues for the whole
+cap. Video - `.bench/smithy-fire/smithy-pairs.mp4` (outside git).
 
-**Вердикт.** На вопрос «Принимаешь огонь горна и искры наковальни?» пользователь ответил: «да» — приняты
-(2026-11-20). Свет горна, включение в рабочий контент и цена — впереди.
+**Verdict.** When asked "Do you take fire from the horn and sparks from the anvil?" the user replied: "Yes" – accepted
+(2026-11-20). Light horn, inclusion in working content and price ahead.
 
-## Свет горна: исследование (2026-11-20)
+## Light of the horn: a study (2026-11-20)
 
-Пользователь выбрал следующим шагом свет горна.
+The user chose the next step light horn.
 
-**Как в жизни.** Угли светят и между качками: тускло-оранжевым, около 1000 °C. На качке середина слоя за 0,2–0,4 с
-разгорается до жёлтого, 1100–1200 °C, и за 1–2 с остывает обратно. Яркость меняется заметно, но в темноту не уходит.
-Свет идёт из чаши: освещает снизу кузнеца у мехов, колпак изнутри, наковальню и пол у горна, в радиусе около 3 м.
-Цвет на качке желтеет. Тени от горна мягкие: чаша широкая.
+**Like life.** The lights are also shining between the squirrels: dim orange, near 1000 °C. On pitching the middle layer behind 0,2–0,4 s
+it flares up to yellow, 1100–1200 °C, and beyond 1–2 it cools back. The brightness changes markedly, but does not go into darkness.
+Light comes from the bowl: illuminates from below the blacksmith at the furs, the cap from inside, the anvil and the floor at the horn, in a radius of about 3 m.
+The color on the pitch turns yellow. The shadows from the horn are soft: the bowl is wide.
 
-**Как делают другие и где ловушки.** В движках с частицами свет огня и рождение частиц водят одной кривой или одним
-параметром: Niagara в Unreal ставит свет рендерером эмиттера, в Unity свет и выброс читают одну кривую. Ловушки:
-- свет и частицы на разных часах: со временем пульс света и пламени расходится;
-- точка света внутри геометрии: свет запирается в коробе или светит сквозь стены;
-- резкие ключи дают стробоскоп;
-- точечный свет с тенями дорог.
+**How others do and where are the traps.** In particle engines, the light of fire and the birth of particles are driven by one curve or one
+parameter: Niagara in Unreal puts light as a renderer of the emitter, in Unity light and ejection read one curve. Pitfalls:
+- light and particles at different clocks: over time, the pulse of light and flame diverges;
+- A point of light inside geometry: light locks in a box or shines through walls;
+- sharp-keys give a stroboscope;
+- spotlight.
 
-**Что умеет наш движок** (по коду):
-- `LightSource` умеет повторять ключи дальности и цвета по кругу и смешивать их плавно. Так горят лампы мира
+**Our engine's capabilities** (coded):
+- `LightSource` can repeat the keys of range and color in a circle and mix them smoothly. That's how the lamps of the world burn
   (`color_ani`, `range_ani`).
-- Свой свет записи частиц (`light`) ставит только эффект заклинания (`Effect::setupLight`, ветка `ownPfx`). У эффекта
-  события анимации (`Effect(PfxEmitter&&, node)`, его создаёт `World::animationPfx`) света нет совсем.
-- Свет стоит в точке узла эффекта, без смещения. У горна узел — кость `PFX_FIRE` внутри короба, в 10 см над полом.
-- Ключи света проигрываются один раз (`setRangeOnce(true)`), ключей цвета у своего света нет.
-- Ключи частиц считаются от рождения блока частиц, а не эффекта (`PfxBucket::allocBlock`, `timeTotal = 0`). Вдали от
-  игрока блок освобождается, а когда игрок подходит, выделяется заново. Пульс пламени тогда начинается с нуля в
-  случайный момент цикла мехов. В круге 1 этого не было видно: камера стояла у горна с начала.
+- Its particle recording light (`light`) only puts the spell effect (`Effect::setupLight`, branch `ownPfx`). The effect
+  animation events (`Effect(PfxEmitter&&, node)`, created by `World::animationPfx`) are not lighted at all.
+- Light stands at the point of the node of effect, without displacement. The horn has a knot - a `PFX_FIRE` bone inside the box, in 10 cm above the floor.
+- The keys of light are played once (`setRangeOnce(true)`), the color keys of the light does not have a single key.
+- The keys of the particles are considered from the birth of the block of particles, not the effect (`PfxBucket::allocBlock`, `timeTotal = 0`). Far from
+  the player's block is released and when the player is fit, the block is allocated again. The pulse of the flame then starts from zero to zero
+  chunk-time. In the 1 circle, this was not visible: the camera was standing by the horn from the beginning.
 
-**Способ.**
-1. Эффект события анимации ставит свой свет записи частиц, как эффект заклинания.
-2. У `light` появляются поля:
-   - `at` — точка света в осях узла эффекта;
-   - `loop` — ключи идут по кругу;
-   - `colors` — ключи цвета.
-3. Ключи зацикленного эмиттера и его света считаются от рождения эффекта по часам мира, в том числе после того, как
-   блок частиц ушёл и вернулся. Тогда пламя, свет и анимация мехов, которая тоже идёт по часам мира, остаются в одном
-   такте.
+**Approach.**
+1. The effect of the animation event puts its light recording particles as a spell effect.
+2.  `light` is getting fields:
+   - `at` — lightpoint;
+   - `loop` — keys go round;
+   - `colors` — key-stone.
+3. The keys of the looped emitter and its light are considered from the birth of the effect by the clock of the world, including after the
+   the particle block left and came back. Then the flame, light and animation of furs, which also goes along the clock of the world, remain in one
+   tactile.
 
-Правку движка делает исполнитель Claude. Свет набора — дальность, цвет и ключи — настраиваю я.
+The engine is edited by the performer Claude. The light of the set - range, color and keys - I adjust.
 
-**Приёмка.**
-- Клип «игра | наше» ночью с 3–4 м: два качка мехов. Свет растёт сразу после качка вместе с пламенем и опадает между
-  качками, но не гаснет. Он идёт из чаши: кузнец освещён снизу, колпак изнутри. Свет не ярче лампы кузни.
-- Клип с подходом к уже работающему кузнецу: пульс пламени и света совпадает с качками.
-- Цена — один общий прогон после включения.
+**Acceptance.**
+- Video " | game is ours" at night with 3–4 m: two pitches of furs. Light grows immediately after pitching with the flame and falls between
+  shaking, but not extinguishing. It comes from the bowl: the blacksmith is illuminated from below, the cap from the inside. Light no brighter than a forge lamp.
+- Clip with an approach to an already working blacksmith: the pulse of flame and light coincides with the swings.
+- Price – one total run after inclusion.
 
-## Свет горна, круг 1 (2026-11-21)
+## Light of the horn, circle 1 (2026-11-21)
 
-**Огонь прыгал вместе с костью.** Пользователь заметил на кадре круга 1: «кажется слишком высоко огонь». Причина не
-в смещении. Кость `BIP01 PFX_FIRE`, на которую событие ставит `FIRE_HOT`, в цикле мехов `S_S1` ходит вверх-вниз на
-12–57 см над полом (`BSFIRE_OC-S_S1.MAN`), во входе `T_S0_2_S1` — на 10–39 см. Так игра подбрасывала своё высокое
-пламя на каждом качке. Наш огонь стоял в осях этой кости и прыгал на 45 см: внизу языки выходили из углей, на качке
-висели над ними. Видно это по линейке: цветные точки на известных высотах в осях кости тянулись в кадре полосами.
+**The fire jumped with the bone.** A user noticed on the frame of the 1"circle: It seems too high fire.". Reason is not
+shiftingly. The `BIP01 PFX_FIRE` bone that the event puts `FIRE_HOT` on, in the fur cycle `S_S1` goes up and down on the
+12–57 cm above the floor (`BSFIRE_OC-S_S1.MAN`), in the input `T_S0_2_S1` - on 10–39 cm. So the game tossed its high
+flame-in-the-rock. Our fire stood in the axes of this bone and jumped on 45 cm: at the bottom of the tongues came out of the coals, on pitching
+hung over them. This is visible in the line: colored dots at known heights in the axes of the bone stretched in the frame in stripes.
 
-**Правка движка** (PR 1688):
-- эффект события анимации ставит свой свет записи частиц;
-- у `light` появились точка `at` в осях узла, повтор ключей `loop` и ключи цвета `colors`;
-- ключи зацикленного выброса и света считаются от рождения эффекта по часам мира, поэтому пульс не сбивается, когда игрок
-  подходит к работающему горну;
-- поле `node` ставит эффект на другой узел объекта.
+**Engine editing** (PR 1688):
+- the effect of the animation event puts its light recording particles;
+-  `light` has a `at` point in the node axes, a repeat of the `loop` keys and color keys `colors`;
+- the keys of looped ejection and light are counted from the birth of the effect by the clock of the world, so the pulse does not go off when the player
+  horn-walker;
+-  `node` field has an effect on another node of the object.
 
-Огонь горна теперь стоит на корне `BIP01 FPLACE`: его не двигает ни одна анимация горна, сетка горна задана в его
-осях.
+The fire of the horn now stands on the root of `BIP01 FPLACE`: it is not moved by any animation of the horn, the horn grid is set in its
+oxide.
 
-**Высота углей.** Куча камней в чаше по сетке — около 99 см над полом в середине и 94 см у края горящей части.
-Линейка в осях корня: точки ниже 96 см угли закрывают с обеих камер. Языки рождаются на 95 см, их низ прячется в
-углях. Ровное пламя стоит на 106 см, точки углей на 97 см, свет на 107 см.
+**The height of the coals.** Plenty of stones in a bowl across the grid - about 99 cm above the floor in the middle and 94 cm at the edge of the burning part.
+Line in the root axes: points below 96 cm coals are closed from both cameras. Languages are born in 95 cm, their bottom is hidden in the
+coal-fire. The flat flame is on 106 cm, the charcoal points on 97 cm, the light on 107 cm.
 
-**Свет.** Точечный, из чаши. Между качками — 225 105 35 при дальности ×0,8, на качке — 255 165 70 при ×1,08.
-Подъём за 0,3 с, спад за 1,2 с, те же 31 ключ на цикл 2,48 с, что у языков. По кадрам ночного клипа пик яркости
-стены и колпака повторяется через 2,4 с. Между качками остаётся около 70 % пика.
+**Light.** Point, from the bowl. Between the swings - 225 105 35 at a range ×0,8, on rolling - 255 165 70 with ×1,08.
+Ascent beyond 0,3 s, decline beyond 1,2 s, same 31 key to 2,48 s cycle as languages. On the footage of the night clip peak brightness
+the walls and cap are repeated through 2,4 s Between the swings remains about 70 % peak.
 
-Варианты дальности:
-- **320 см.** Ярко светятся колпак, кузнец и вся стена за горном. Свет без теней проходит сквозь короб, и у основания
-  горна на полу лежит тёплое пятно.
-- **240 см.** Колпак и кузнец освещены так же, а дальняя стена и пятно на полу слабее.
+Range options:
+- **320 cm.** Brightly glowing cap, blacksmith and the whole wall behind the mountain. Light without shadows passes through the box, and at the base
+  horn stain.
+- **240 cm.** The hood and blacksmith are lit in the same way, and the far wall and stain on the floor are weaker.
 
-В скрипте стоит 240.
+It's in the script 240.
 
-**Съёмка.** На Mac, наборы `fb-view-45` (игра), `fb-view-47` (320 см), `fb-view-48` (240 см). Ролики лежат вне git:
-- `.bench/smithy-fire/forge-light-pair.mp4` — ночь, «игра | наше 320 | наше 240», три качка;
-- `.bench/smithy-fire/forge-light-approach.mp4` — камера с 50 м подлетает к горну, который кузнец уже раздул, и
-  держится на нём.
+**Shooting.** On Mac, `fb-view-45` sets (game) `fb-view-47` (320 cm), `fb-view-48` (240 cm). The rollers are off git:
+- `.bench/smithy-fire/forge-light-pair.mp4` — night, " | game our 320 | our 240," three pitches;
+- `.bench/smithy-fire/forge-light-approach.mp4` — a camera with a 50 m flies up to the horn, which the blacksmith has already inflated, and
+  hold on.
 
-**Вердикт.** На вопрос «Какой свет берём: 240 см или 320 см?» пользователь ответил: «240 см». Дальность 240 см
-принята, в скрипте она и стоит. Высоту огня после правки пользователь отдельно не оценивал: он видел её на тех же
-роликах и замечаний не дал.
+**Verdict.** When asked "What light do we take: 240 cm or 320 cm?" the user replied: "240 cm". Range 240 cm
+it's accepted, it's worth it in the script. The height of the fire after editing the user did not separately assess: he saw it on the same
+no comments or comments were made.
 
-## Включение в рабочий контент (2026-11-21)
+## Incorporation into working content (2026-11-21)
 
-На вопрос «Включаем огонь горна, его свет и искры наковальни в рабочий контент?» пользователь ответил: «Да, включай».
+When asked, Do "we include the fire of the horn, its light and its sparks of anvils in the working content? the" user replied: Yes, turn on the "fire of the horn.".
 
-- Часть `smithy-3` — один файл `particles.d/zz-smithy.json` (`smithy_set.py pack --set smithy-3`). Рабочий контент —
-  `working-39`: `compose working-39 working-35 smithy-3`. Номер взят выше `working-38`: тот набор собирает другая
-  сессия посевов, и он кузницы не несёт.
-- `content-convert check-particles`, собранный из `main`, принял все 41 эффект набора.
-- Игра в основной копии была собрана до правки движка (PR 1688): без неё поля `node` и `light.at` не работают, и
-  огонь снова прыгал бы с костью. Пересобрана из `main`, прежний файл лежит рядом как `Gothic2Notr.before-forge-light`.
-- Проверка: ночью у горна Харада игрой основной копии без `OPENGOTHIC_CONTENT`. Огонь стоит в углях, свет из чаши
-  пульсирует на колпаке и стене. Ролик вне git: `.bench/smithy-fire/forge-working-39.mp4`.
-- Не проверено: другие кузницы мира и загрузка с рабочим контентом на Ryzen.
+- Part `smithy-3` - one file `particles.d/zz-smithy.json` (`smithy_set.py pack --set smithy-3`). Working content —
+  `working-39`: `compose working-39 working-35 smithy-3`. Number taken above `working-38`: the set is collected by another
+  squatting, and he does not carry a squash.
+- `content-convert check-particles`, the `main` system adopted all 41 type effect.
+- The game in the main copy was collected before editing the engine (PR 1688): without it, the `node` and `light.at` fields do not work, and the game is not a game
+  the fire would jump with the bone again. Reassembled from `main`, the previous file is next to `Gothic2Notr.before-forge-light`.
+- Check: at night at the Horn Harad game of the main copy without `OPENGOTHIC_CONTENT`. Fire is in the coals, light from the bowl
+  pulsating on the cap and wall. Outsider git: `.bench/smithy-fire/forge-working-39.mp4`.
+- Not checked: other forges of the world and downloading with working content on Ryzen.

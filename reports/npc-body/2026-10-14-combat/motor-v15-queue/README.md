@@ -1,39 +1,39 @@
-# Motor v15: реальное покрытие очереди ввода
+# Motor v15: queue-covering
 
-[Аудит исходных данных](audit.json) прошёл 4/4 проверки;
-[шесть проверок reader-а](pending-input-tests.xml) также прошли.
-Повторное чтение точным замороженным helper-модулем полностью совпало с
-сохранённым аудитом — [сводка](summary.json).
+[Audit of raw data](audit.json) passed 4/4 checks;
+[six reader checks](pending-input-tests.xml) also passed.
+Reading the exact frozen helper module was completely consistent with the
+audited — [summary](summary.json).
 
-Использован тот же native runner, исходники движка и библиотека, что в
+Used the same native runner, engine source and library as in the
 [Motor v14](../motor-v14/README.md). Runner SHA-256:
 `ac2dfe85bc7dd255f08e3eff5502594f854241ee04985f698569f527d2652263`.
-Изменён только отдельный Python-сценарий, создающий ограниченную очередь
-обычных запросов; native-механика и ограничения API сохранены.
+Only a separate Python script has been changed, creating a limited queue
+routine; native-mechanics and limitations of API are maintained.
 
-Фактические результаты:
+Actual results:
 
-- 13 приоритетных принятий `body_heartbeat` перед соответствующим due tick;
-  не более одной команды на дедлайн. Это heartbeat-команды, а не 13 боевых
-  действий или примеров принятия `body_action` перед тиком.
-- Один подтверждённый порядок запроса чтения:
-  READ → tick BEGIN/END → ответ с новым состоянием после тика.
-- Две настоящие команды ожидания прошли неизменные проверки периодического
-  наблюдения, маски, токена и TTL и имеют native-событие `started`;
-  отказов в этих двух попытках нет.
-- В журнале 61 BEGIN, 61 END и 2134 READ. Измеренные шаги занимали
-  4,36–75,39 мс; шаги оставались неделимыми. Времена не выводились из
-  момента публикации наблюдения.
-- Настоящие NPC сохранили HP и scripted ownership до обычного `time_limit`;
-  модели, паузы игровых часов и подмена физики не использовались.
+- 13 priority `body_heartbeat` adoptions before appropriate due tick;
+  not more than one team on a deadline. These are heartbeat teams, not 13 combat teams
+  examples of taking `body_action` before ticking.
+- One confirmed order of reading request:
+  READ → tick BEGIN/END → response with a new state after a tick.
+- Two real waiting teams have passed constant checks of periodic
+  surveillance, masks, tokens and TTL have native-event `started`;
+  there are no rejections in these two attempts.
+- In the magazine 61 BEGIN, 61 END and 2134 READ. Measured steps took
+  4,36–75,39 ms; the steps remained indivisible. Time has not been deduced from
+  post-observation.
+- Real NPC kept HP and scripted ownership to normal `time_limit`;
+  models, game clock pauses and physics substitutions were not used.
 
-[Неудачная проба Motor v14](../motor-v14/pending-input-probe-failed/summary.json)
-с нулём priority admissions остаётся неудачной. Новый результат её не
-переписывает и не переименовывает.
+[Failed test Motor v14](../motor-v14/pending-input-probe-failed/summary.json)
+ priority admissions is still a failure. The new result is not her
+rewrite nameless.
 
-Сохранены небольшие оригинальные [probe.json](probe.json),
-[manifest.json](manifest.json), [audit.json](audit.json) и привязки helper SHA.
-Полные IPC и native clock-журналы остаются в
-`/home/kaifat/gothic-ai/body/data/stage8-motor-v15/pending-input-probe/` на
-dev-ubuntu; их SHA-256 приведены в сводке. Эта проба не оценивает боевое
-качество GRU/MLP и не закрывает этап 8 самостоятельно.
+Small originals are preserved [probe.json](probe.json),
+[manifest.json](manifest.json), [audit.json](audit.json) and binding helper SHA.
+Full IPC and native clock journals remain in the
+`/home/kaifat/gothic-ai/body/data/stage8-motor-v15/pending-input-probe/` on
+dev-ubuntu; their SHA-256 is given in the summary. This test doesn't evaluate combat
+ GRU/MLP quality and does not close the 8 stage on its own.

@@ -1,241 +1,241 @@
-# Планировщик решений NPC
+# NPC decision scheduler
 
-## Как работает сейчас
+## How it works now
 
-Решения для свободных NPC выбирает [decider-service](../decider-service/README.md), заявки собирает [`NpcPlanner`](../server/src/gothic_ai/brain/planner.py), телом управляет мост [`npcobserver.cpp`](../OpenGothic/ai_bridge/npcobserver.cpp). Планировщик выключает `gothic-ai serve --no-brain`. Реакции на угрозы идут через `brain/reflex.py`, первые слова после `approach_talk` — через `initiative.py`.
+Free NPC Solutions Choose [decider-service](../decider-service/README.md), [`NpcPlanner`](../server/src/gothic_ai/brain/planner.py) Collects Applications, Bridge Controls Body [`npcobserver.cpp`](../OpenGothic/ai_bridge/npcobserver.cpp). Planner turns off `gothic-ai serve --no-brain`. Responses to threats go through `brain/reflex.py`First words after `approach_talk` through `initiative.py`.
 
-В обоих меню часа (`plan` и `do`) свои занятия и привычки сверяются с `routine.event_activities` из игры. Выбранный вариант идёт в `start_activity` с `catalog_only`. Движок проверяет запись перед изменением состояния NPC, ведёт к месту, разбирает занятость и по окончании возвращает к распорядку. `OPENGOTHIC_ACTIVITY_EVENTS=0` или `OPENGOTHIC_ACTIVITY_RECORDS=0` дают планировщику пустой каталог. Старые мосты без этого поля используют прежнее меню. `--no-apply-day` оставляет `do` в тени и применяет `plan`. `m5c` проверяет выбор и отказ на запрос VM-занятия. [Протокол](protocol.md#планировщик-npc-v5) · [Э4](../reports/engine/2026-11-14-npc-data/d4-event-executor.md#э4-выбор-занятия-ии)
+In both the (`plan` and `do`) menus, your activities and habits are checked against the `routine.event_activities` from the game. The selected option goes to `start_activity` with `catalog_only`. The engine checks the record before changing the state of NPC, leads to the place, disassembles the employment and at the end returns to the schedule. `OPENGOTHIC_ACTIVITY_EVENTS=0`  `OPENGOTHIC_ACTIVITY_RECORDS=0` gives the scheduler an empty directory. Old bridges without this field use the old menu. `--no-apply-day` it leaves `do` in the shadow and applies `plan`. `m5c` checks the choice and refusal of VM class request. [Protocol](protocol.md#planner-npc-v5) · [Eh4](../reports/engine/2026-11-14-npc-data/d4-event-executor.md#eh4-choosing-an-ai-class)
 
-## План и журнал
+## Plan and log
 
-Шаги 1–3 сделаны 2026-10-11. В плане остаются проверка нагрузки вместе с распознаванием речи и пункты 4–6 ускорения.
+ 1–3 steps made 2026-10-11. The plan remains load check along with speech recognition and 4–6 acceleration points.
 
-Ниже — проект от 2026-10-11. Числа уровней и порогов в нём могли уйти от кода: действующие значения — `TierConfig` в `brain/tiers.py` и `PlannerConfig` в `brain/planner.py`.
+Below is the draft from 2026-10-11. The number of levels and thresholds in it could have gone away from the code: the current values are `TierConfig` in `brain/tiers.py` and `PlannerConfig` in Q `brain/planner.py`.
 
-Основание:
-- [замеры decision-моделей и нагрузки](../evals/npc-decisions/README.md);
-- [исследование decision-моделей](../research_notes/npc_decision_models.md);
-- два исследования 2026-10-11 (планировщики ИИ в играх, ускорение decider), их выводы ниже со ссылками.
+Ground:
+- [ decision model measurements and loads](../evals/npc-decisions/README.md);
+- [ decision Modeling](../research_notes/npc_decision_models.md);
+- two 2026-10-11 studies (AI in Games Schedulers, decider Acceleration), their findings below with links.
 
-## Задача
+## Task
 
-Около 300 NPC острова должны реагировать на мир и на героя сами, без `gpt-6.1-sol`. Решает Strands Decider 2B на одной RTX 3090. Видеокарту он делит с Gemma 4 12B.
+ 300 NPC islands must respond to the world and the hero themselves, without the need to be able to respond to the world `gpt-6.1-sol`.  Strands Decider 2B solves on one RTX 3090. He shares a video card with Gemma 4 12B.
 
-Цели:
-- **реакция ближних NPC** — до 0,3 с (p95) от события до решения;
-- **нагрузка decider** — не больше половины мощности, вторая половина — запас на всплески и на распознавание речи;
-- **отказ безопасен**: нет ответа, просрочен или неуверен — NPC продолжает родной распорядок.
+Goals:
+- **neighbor-reaction NPC** —  0,3 s (p95) from event to decision;
+- **load decider** — no more than half the power, the second half - a reserve for bursts and speech recognition;
+- **denial safe**: no response, overdue or uncertain – NPC continues its native routine.
 
-Чего тут нет: разговор с героем ведёт `gpt-6.1-sol`. Угрозы и преступления пока остаются у скриптов игры: на них decider проваливается. По плану M5 ([npc-agent.md](npc-agent.md)) быстрая модель должна стать основой и для угроз, и для распорядка дня, а там, где она слаба, её дообучаем (M5c, M5d). Реакции NPC под управлением (слушающего героя в беседе или идущего за ним) с M5a решает тот же decider: `brain/reflex.py`, срочная полоса. Пока NPC в беседе с героем (M5e, `talk.py`), планировщик не трогает его тело, кроме угроз: позу в беседе выбирает вопрос `posture`.
+What is not there: a conversation with a hero `gpt-6.1-sol`. Threats and crimes remain in the game’s scripts: decider fails on them. According to the M5 ([npc-agent.md](npc-agent.md)) plan, the fast model should become the basis for both threats and daily routines, and where it is weak, it is further trained (M5c, M5d).  NPC reactions are controlled (listening to the hero in the conversation or following him) with M5a is solved by the same decider: `brain/reflex.py`, urgent lane. While NPC is in conversation with the hero (M5e, `talk.py`), the planner does not touch his body, except threats: the pose in the conversation chooses the question `posture`.
 
-## Что уже есть в движке
+## What's already in the engine
 
-| Расстояние до героя | Что делает OpenGothic | Источник |
+| Distance to hero | What it does OpenGothic | Source |
 |---|---|---|
-| до 30 м | `AiNormal`: активные и пассивные восприятия | `common/world/worldobjects.cpp` ~222–262 |
-| 30–60 м | `AiFar`: восприятий нет, дальние SVM-реплики пропускаются | там же |
-| дальше 60 м | `AiFar2`: без звуков и эффектов, упрощённый цикл состояний | там же |
+| up to 30 m | `AiNormal`: active and passive perceptions | `common/world/worldobjects.cpp` ~222–262 |
+| 30–60 m | `AiFar`: no perceptions, long SVM lines are skipped | there |
+| further than 60 m | `AiFar2`: without sound or effects, a simplified cycle of states | there |
 
-**Восприятия в скриптах G2** (`Perception.d`, `AI_Constants.d`):
-- интервал: 0,3 с у NPC с важной информацией и у стражи ворот, 1 с у остальных;
-- дальность чувств: 20 м;
-- разговор и обнажённое оружие: 5 м;
-- угроза, кража и чужой урон: 10 м;
-- звуки боя: 30 м.
+**Script perceptions G2** (`Perception.d`, `AI_Constants.d`):
+-  0,3 with NPC with important information and gate guards, 1 with others;
+- range of senses: 20 m;
+- conversation and Nude Weapons: 5 m;
+- threat, theft and damage to others: 10 m;
+- combat sounds: 30 m.
 
-**Вывод.** Уровни планировщика повторяют границы движка. Дальше 30 м NPC мир не воспринимает, и частые решения ему ни к чему.
+**Conclusion.** The levels of the scheduler repeat the engine boundaries. Further 30 m NPC the world does not perceive, and frequent solutions to it do not need.
 
-## Принципы
+## Principles
 
-Взяты из игр и серверов моделей:
-1. **Решать редко и доводить до конца.** Модель спрашиваем, когда:
-   - у NPC опустела очередь действий;
-   - действие провалилось;
-   - случилось заметное событие.
+Taken from games and model servers:
+1. **Decide rarely and bring to the end.** The model asks when:
+   -  NPC has an empty line of action;
+   - action failed;
+   - happened.
 
-   Не на каждом тике восприятия. Решение исполняется без перепроверок (Zubek, «1000 NPCs at 60 FPS»; Lyfe Agents).
-2. **Отделить «кто сколько думает» от «когда думает».**
-   - Уровни с жёстким лимитом числа NPC защищают бюджет, когда толпа собирается вокруг героя.
-   - События и таймеры со случайной фазой определяют момент (LOD Trader, Unreal Mass LOD).
-3. **Одна заявка на NPC.** Новое событие сливается с ожидающей заявкой, а не создаёт вторую.
-4. **У каждой заявки есть срок и версия состояния.** Просроченное и устаревшее выбрасывается: при выборке из очереди и ещё раз перед применением ответа.
-5. **Две полосы.**
-   - Срочная полоса обгоняет фоновую.
-   - Фоновая пачка ограничена по времени выполнения: срочный запрос ждёт не дольше одной пачки. Проход на GPU не прервать, поэтому именно лимит пачки определяет худшую задержку (Triton, vLLM).
+   Not on every tic of perception. The decision is executed without rechecking (Zubek, "1000 NPCs at 60 FPS"; Lyfe Agents).
+2. **Separate "who thinks how much" from "when he thinks".**
+   - Tight NPC levels protect budget as crowds gather around hero.
+   - Events and timers with a random phase determine the moment (LOD Trader, Unreal Mass LOD).
+3. **One application NPC.** A new event merges with a pending application, rather than creating a second one.
+4. **Each application has a deadline and version of the status.** Overdue and outdated is thrown away: when sampling from the queue and again before applying the answer.
+5. **Two lanes.**
+   - Urgent lane overtakes background.
+   - Background pack is limited in execution time: an urgent request waits no longer than one pack. The GPU pass is not interrupted, so it is the pack limit that determines the worst delay (Triton, vLLM).
 
-## Уровни
+## Levels
 
-| Уровень | Кто | Когда спрашиваем | Вопросы | Срок | Лимит |
+| Level | Whoa | When we ask | Questions | Term | Limit |
 |---|---|---|---|---|---|
-| **T0 срочно** | NPC, к которому обратился герой (до начала беседы); NPC рядом с заметным событием о герое (подошёл вплотную, вошёл в дом, отдал или бросил предмет) | сразу | `react`, потом `attitude` фоном | 300 мс | — |
-| **T1 рядом** | до 20 м или в поле зрения до 30 м | по событиям; перепроверка, когда опустела очередь действий, но не чаще раза в 2 с и не реже раза в 10 с | `react` | 1 с | 12 NPC |
-| **T2 поодаль** | 20–30 м | только заметные события; перепроверка раз в 30–60 с | `react` | 5 с | 30 NPC |
-| **T3 далеко** | дальше 30 м (движок не воспринимает) | раз в игровой час, это ≈ 4 мин реального времени (`GameSession::multTime` = 14,5): «чем заняться» (распорядок, место); при переходе в T1/T2 — одно решение «догнать мир» | `plan` (другой набор вариантов) | 30 с | без лимита, только фон |
+| **T0 urgently** | NPC, the one who was in the conversation (before the conversation); NPC near a notable event about the hero (come close, enter the house, give or throw the object) | immediately | `react`, then `attitude` background | 300 ms | — |
+| **T1 near** | up to 20 m or field of view up to 30 m | eventual; rechecking when the action line is empty, but not more often in 2 with and at least once in 10 with | `react` | 1 with | 12 NPC |
+| **T2 farther** | 20–30 m | notable events; check-up once in 30–60 s | `react` | 5 s | 30 NPC |
+| **T3 farther** |  30 m (the engine does not perceive) | once in the game hour, it is ≈ 4 real-time min (`GameSession::multTime` = 14,5): "what to do" (scheduling, placement); when you move to T1/T2, one solution is to catch "up with the world" | `plan` (variant) | 30 s | no limit, just background |
 
-- **Гистерезис 10–20% на границах**, чтобы NPC у границы не прыгал между уровнями: например, вход в T2 на 30 м, выход на 35 м.
-- **Лимит уровня переполнен** (вокруг героя толпа)? Лишние NPC временно опускаются уровнем ниже по важности.
-- **Важность** определяет порядок внутри уровня и кто из толпы останется в T1:
-  - расстояние;
-  - в поле зрения героя;
-  - внимание героя: смотрит, целится, говорит — угасает за секунды;
-  - недавнее общение с героем: угасает с полупериодом около 30 с;
-  - сюжетный вес NPC;
-  - сколько заявка уже ждёт (чтобы никто не голодал).
+- **Hysteresis 10–20% at the borders**,  NPC at the border does not jump between levels: for example, entering T2 at 30 m, exiting 35 m.
+- **Level limit overflowing** (crowd-crowd)? Excess NPC temporarily drops below in importance.
+- **Importance** determines the order within the level and who will remain in the crowd T1:
+  - distance;
+  - heroic;
+  - hero’s attention: looks, aims, says – fades in seconds;
+  - recent communication with the hero: fades with half-period around 30 s;
+  - story-weight NPC;
+  - how long does the application take (to ensure that no one is hungry).
 
-## Заявка и события
+## Application and developments
 
-Одна заявка на NPC:
+One application NPC:
 
 ```
 Pending {
-  npc, tier, urgency          # срочность — максимум из слитых событий
-  deadline                    # самый ранний из сроков слитых событий
-  stimuli[≤5]                 # самые важные свежие события, каждое со сроком годности
-  snapshot_version            # версия состояния NPC, на которой собрана заявка
+  npc, tier, urgency          # urgentness – maximum of the merged events
+  deadline                    # earliest-time
+  stimuli[≤5]                 # the most important fresh events, each with an expiration date
+  snapshot_version            #  NPC version of the state on which the application is collected
   questions                   # react / attitude / plan
 }
 ```
 
-- **Событие с NPC, у которого уже есть заявка**, обновляет её: повышает срочность, сокращает срок, добавляет стимул, берёт свежий снимок. Всплеск событий в пределах ~200 мс схлопывается в одну заявку.
-- **Стимулы стареют.** «Герой обнажил оружие» живёт несколько секунд, «герой заговорил» — до следующей реплики. Устаревшие из заявки удаляются.
-- **Таймеры.** Перепроверки T1/T2 лежат в одной куче по времени следующей проверки, со случайной фазой. Когда в зону входит сразу много NPC (герой пришёл на рынок), первые проверки размазываются по периоду, чтобы не было пика.
-- **Перед отправкой** заявка выбрасывается, если она просрочена, NPC ушёл дальше своего уровня, взят в разговор или уже действует по свежему решению.
-- **Перед применением ответа** сверяем версию: если NPC за это время сильно изменился (новое событие, другое место, разговор), ответ выбрасывается.
+- ** NPC Event That Already Has an Application**, updates it: increases urgency, shortens time, adds stimulus, takes a fresh picture. A burst of events within ~200 ms collapses into a single application.
+- **Incentives are getting older.** "Hero bared a weapon" lives for a few seconds, "the hero" spoke until the next line. Outdated applications are removed.
+- **Timers.**  T1/T2 rechecks lie in one heap over the time of the next check, with a random phase. When a lot of NPC enters the zone at once (the hero has come to the market), the first checks are smeared over the period so that there is no peak.
+- **Before shipment** the application is thrown out if it is overdue, NPC has gone beyond its level, taken into conversation or is already acting on a fresh decision.
+- **Before the application of the reply** if NPC has changed a lot (new event, other place, conversation) the answer is thrown away.
 
-## Очередь decider
+## queue decider
 
-Decider — отдельный сервис на dev-ubuntu, по аналогии с `asr-service`: модель, пачки, полосы. Планировщик (уровни, события, слияние) живёт в ИИ-сервере, потому что знает мир. Сервис ничего не знает про игру.
+Decider — separate service on dev-ubuntu, similar to `asr-service`: model, packs, bands. The scheduler (levels, events, mergers) lives in the AI server because he knows the world. The service doesn't know anything about the game.
 
-**API сервиса** (WebSocket, JSON):
-- `decide{id, lane, priority, deadline_ms, state, questions}` → `answers{id, answers, queue_ms, infer_ms}` или `expired{id}`;
-- `cancel{id}` — заявка заменена или стала не нужна.
+**API service** (WebSocket, JSON):
+- `decide{id, lane, priority, deadline_ms, state, questions}` → `answers{id, answers, queue_ms, infer_ms}` or `expired{id}`;
+- `cancel{id}` — application replaced or no longer needed.
 
-**Внутри:**
-- **Две очереди**: `urgent` (T0) и `background` (T1–T3). В каждой порядок по приоритету, затем по сроку. Перед проходом выбрасывается всё просроченное.
-- **Срочные идут первыми**, пачкой из 1–4 запросов.
-- **Фоновая пачка собирается по оценке стоимости, а не по числу запросов**: строки × токены. Цель — проход не дольше ~150 мс. Сейчас это ~1800 токенов (≈ 11,5 тыс. токенов в секунду × 0,15 с), то есть ~10 запросов с одним вопросом на коротком состоянии.
-- **Лимит пачки подстраивается сам** (AIMD, как в Clipper): если p95 срочных выше 300 мс, лимит уменьшается на 10%; если запас есть, понемногу растёт.
-- **Бюджет**: фоновая полоса не больше ~50% времени GPU (корзина токенов в GPU-мс). При перегрузке первым деградирует T3, потом T2: перепроверки реже, сроки короче, лишнее выбрасывается.
-- **Прогрев при старте**: проходы на типовых размерах пачек и длин, постоянный кэш Triton. Иначе первые запросы новой формы дают выбросы 0,7–1,4 с, которые мы видели в тесте.
+**Inside:**
+- **Two lines**: `urgent` (T0) and `background` (T1–T3). In each order of priority, then by the deadline. Before the passage, all expired items are thrown away.
+- **Urgent goes first**,  1–4 -pack.
+- **The background pack is collected by cost estimate, not by number of requests**: strings × tokens. Goal: Passage no longer than ~150 ms. Now it is ~1800 tokens (≈ 11,5 thousand tokens per second × 0,15 s), that is, ~10 queries with one question on the short state.
+- **The limit of the pack adjusts itself** (AIMD,  Clipper): If p95 is urgently higher than 300 ms, the limit is reduced by 10%; if you have a stock, it grows a little bit.
+- **Budget**: background band is not larger than ~50% of GPU time (token basket in GPU-MS). When overloading, T3 degrades first, then T2: rechecks are less frequent, terms are shorter, excess is thrown away.
+- **Warming up at start**: passes on typical sizes of packs and lengths, permanent cache Triton. Otherwise, the first queries of the new form give the 0,7–1,4 emissions we saw in the test.
 
-## Что нужно от моста в игре
+## What to expect from the bridge in the game
 
-- **Состав NPC у героя.** Раз в ~0,5 с: кто в пределах 60 м, расстояние, в поле зрения или нет, занят ли разговором. Отсюда уровни.
-- **Восприятия NPC без захвата.** Сейчас они приходят только после `attach`. Нужны заметные события для NPC до 30 м с фильтром на стороне игры: оружие, кража, вход в дом, реплика героя рядом, урон, тело.
-- **Очередь действий NPC опустела** — событие `idle{npc}`. Главный повод спросить модель.
-- **Мягкие действия без долгого захвата.** NPC выполняет одно действие или короткую цепочку и сам возвращается к распорядку:
-  - `say_svm` — родная озвученная реплика;
+- **The composition of NPC hero.** Once in ~0,5 s: who is within 60 m, distance, in sight or not, whether engaged in conversation. From here on out the levels.
+- ** NPC perceptions without capture.** Now they only come after `attach`. Notable events are needed for NPC up to 30 m with a filter on the game side: weapons, theft, house entrance, hero line near, damage, body.
+- ** NPC 's queue of action empty** — event `idle{npc}`. The main reason to ask is the model.
+- **Soft action without long grip.** NPC performs one action or a short chain and returns to the routine:
+  - `say_svm` — eulogist;
   - `turn_to`, `go_to`, `gesture`, `give_item`;
-  - `set_routine` — для решений T3.
+  - `set_routine` — decision-making T3.
 
-## Расчёт нагрузки
+## Calculation of load
 
-По замеру с ядрами ([island_test.py](../evals/npc-decisions/island_test.py)), один вопрос в запросе:
+On measurement with cores ([island_test.py](../evals/npc-decisions/island_test.py)), one question in the query:
 
-| уровень | NPC | частота | запросов/с |
+| level | NPC | frequency | request |
 |---|---|---|---|
-| T0 | 0–3 | всплесками | ≤ 3 |
-| T1 | ≤ 12 | раз в 2–10 с | 1,2–6 |
-| T2 | ≤ 30 | раз в 30–60 с | 0,5–1 |
-| T3 | ~250 | раз в игровой час (≈ 4 мин) | ~1 |
-| **итого** | | | **≤ ~11** |
+| T0 | 0–3 | burst | ≤ 3 |
+| T1 | ≤ 12 | time 2–10 s | 1,2–6 |
+| T2 | ≤ 30 | time 30–60 s | 0,5–1 |
+| T3 | ~250 | once in the game hour, (≈ 4 min) | ~1 |
+| **total** | | | **≤ ~11** |
 
-Предел с одним вопросом — 42–82 запроса в секунду в зависимости от длины состояния. Значит, загрузка меньше 25%.
+The limit with one question is 42–82 query per second depending on the length of the state. So, the loading is less 25%.
 
-Близкий сценарий (288 NPC, 13,6 запроса в секунду) в тесте дал p95 меньше 0,2 с на всех уровнях даже без двух полос.
+The close-up scenario (288 NPC, 13,6 query per second) in the test gave p95 less 0,2 with at all levels even without two bands.
 
-## Ускорение decider (по порядку)
+## Acceleration of decider (in order)
 
-Сейчас работа упирается в вычисления: ~11,5 тыс. токенов в секунду, примерно 45% пика 3090 в bf16. Мощность ≈ 11,5 тыс. ÷ токенов в запросе, поэтому главные рычаги — меньше токенов, INT8 и модель поменьше. Другой движок даст не больше 1,3–1,6 раза.
+Now the work rests on the calculation: ~11,5 thousand tokens per second, approximately 45% peak 3090 in the second bf16. The power ≈ 11,5 thousand ÷ tokens in the request, so the main levers are less than tokens, INT8 and a smaller model. The other engine will give no more 1,3–1,6 times.
 
-| № | Что | Ожидаемый выигрыш | Трудозатраты |
+| № | What | Expected gains | Labour costs |
 |---|---|---|---|
-| 1 | Не задавать `think`; `attitude` — отдельной фоновой заявкой | ~1,5× | минуты |
-| 2 | Влить LoRA в веса (`merge_and_unload`, через fp32) | 1,08–1,15×, больше на одиночных запросах | час |
-| 3 | Фиксированные размеры пачек и длин + прогрев + постоянный кэш Triton | убирает выбросы 0,7–1,4 с, ~1,15× | полдня |
-| 4 | Общий префикс между запросами: все состояния одним проходом с левым паддингом, потом все вопросы одним проходом | 1,25× на коротких, 1,75× на длинных | 1–2 дня |
-| 5 | CUDA graphs для малых пачек | одиночный запрос ~33 → ~15 мс | 2–3 дня |
-| 6 | INT8 W8A8: на 3090 INT8 вчетверо быстрее bf16 с fp32-накоплением | 1,4–1,8× | 2–4 дня, перепроверить точность и пороги |
-| 7 | Проверить Strands `2B-qwen3.5-v1-2610`: 180/231 на JevBench против 167 у нашей v19, та же цена | запас точности под пункты 6 и 9 | час на наш eval |
-| 8 | Короче наши описания вариантов (шаблон модели не трогаем) | ~1,2× | часы + eval |
-| 9 | Ученик 0.8B, дистиллированный на наших сценах | 1,5–2,5×, но −3…−10 п. п. | неделя |
+| 1 | Don't ask `think`; `attitude` — background-apply | ~1,5× | minute |
+| 2 | Infuse LoRA into weight (`merge_and_unload`, via fp32) | 1,08–1,15×, more on single-questions | hour |
+| 3 | Fixed pack sizes and lengths + warming up + permanent cache Triton | remove 0,7–1,4 emissions from, ~1,15× | half-day |
+| 4 | Common prefix between requests: all states in one pass with left padding, then all questions in one pass | 1,25× on short 1,75× long | 1–2 day-day |
+| 5 | CUDA graphs small-pack |  ~33 → ~15 ms | 2–3 day-day |
+| 6 | INT8 W8A8:  3090 INT8 is four times faster than bf16 s fp32 storage | 1,4–1,8× | 2–4 check the accuracy and thresholds of the day |
+| 7 | Check Strands `2B-qwen3.5-v1-2610`: 180/231 on JevBench vs 167 on our v19, same price | the accuracy margin for 6 and 9 | hour eval |
+| 8 | In short, our descriptions of options (model template do not touch) | ~1,2× | clockwork + eval |
+| 9 | Apprentice 0.8Bdistilled on our scenes | 1,5–2,5×, but −3…−10 p. | week-long |
 
-Пункты 1–4 вместе с 6 — оптимистично ~2,5× сверх нынешнего. Для острова этого не нужно: запас уже есть. Ускорение важно для T0 (задержка) и для будущих вопросов вроде разговоров NPC между собой.
+Paragraphs 1–4 together 6 - optimistically ~2,5× above the current. This is not necessary for the island: the stock is already there. Acceleration is important for T0 (latency) and for future issues such as NPC conversations.
 
-Отказались:
-- **vLLM** — нет регистрации Qwen3.5 для pooling, а кэш префикса гибридных моделей работает блоками по ~530 токенов;
-- **TensorRT-LLM** — нет переиспользования KV для Qwen3.5 на Ampere;
-- **W4A16** — ничего не даёт на вычислительной нагрузке.
+Refused:
+- **vLLM** — there is no Qwen3.5 registration for pooling, and the hybrid model prefix cache works in blocks over ~530 tokens;
+- **TensorRT-LLM** — no reuse of KV for Qwen3.5  Ampere;
+- **W4A16** — nothing on the computational load.
 
-## План работ
+## Work plan
 
-1. ✅ 2026-10-11. **Сервис decider** ([decider-service/](../decider-service/README.md)): модель с ядрами, две полосы, пачки по стоимости, сроки, `cancel`, прогрев, метрики (`queue_ms`, `infer_ms`, загрузка). Сразу пункты 1–3 ускорения.
-   - Модель — Strands `v1-2610`: она лучше v19 на русском и по калибровке.
-   - Развёрнут на dev-ubuntu (`gothic-decider`, порт 47832; `scripts/deploy-gpu.sh decider`, адрес — `GOTHIC_DECIDER_URL` в `.env`).
-   - Задержка с Mac при 25 запросах/с: p95 срочных 47 мс, фоновых 62 мс.
-2. ✅ 2026-10-11. **Планировщик в ИИ-сервере** ([server/src/gothic_ai/brain/](../server/src/gothic_ai/brain/), `NpcPlanner`, 28 тестов на фейковом decider). Всё перечисленное ниже сделано.
+1. ✅ 2026-10-11. **Service decider** ([decider-service/](../decider-service/README.md)): model with cores, two bands, packs by cost, timing, `cancel`, warming up, metrics (`queue_ms`, `infer_ms`, loading). Right now, 1–3 acceleration points.
+   - Model - Strands `v1-2610`: it is better than v19 in Russian and in calibration.
+   - Deployed to dev-ubuntu (`gothic-decider`, port 47832; `scripts/deploy-gpu.sh decider`, address: `GOTHIC_DECIDER_URL` in `.env`).
+   -  Mac delay at 25 requests/s: p95 urgent 47 ms, background 62 ms.
+2. ✅ 2026-10-11. **Planner in an AI server** ([server/src/gothic_ai/brain/](../server/src/gothic_ai/brain/), `NpcPlanner`, 28 fake-test decider). All of the following is done.
 
-   Добавлено по итогам симуляции:
-   - **Проверки без повода не делаются.** Перепроверка по таймеру и сигнал «очередь опустела» идут к модели, только если у NPC есть свежее событие или своё желание (`agenda`). Иначе модель выбирает «подойти и заговорить» с уверенностью около 0,25 — пользы нет.
-   - **План дня идёт по своему таймеру** (`plan_period_s`, около игрового часа). Желание (`agenda`) его не отменяет: NPC с желанием реагирует каждые 6–10 с и всё равно раз в период думает о своём часе. План ждёт, пока живы события (и скриптовые: на них сейчас отвечают скрипты), и пока NPC не делает то, что велит распорядок (состояние из ростера равно состоянию текущей записи). Без распорядка и игрового времени плана нет. Распорядок спрашивается у игры в фоне, заново раз в 10 мин (скрипты меняют распорядки), после ошибки — с паузой 10, 30, 120, 300 с, а не на каждой проверке; загрузка сохранения его сбрасывает.
-   - **Пороги по действиям**: «посмотреть» 0,25, «кивнуть» 0,3, «подойти и заговорить» 0,6, остальное 0,5.
-   - **Кулдаун на повтор одного действия**: «подойти и заговорить» не чаще раза в 120 с, «кивнуть» — в 30 с. Без него стражник с желанием подходил 9 раз за 30 с.
+   Added by simulation results:
+   - **No unprovoked inspections are done.** Timer rechecks and the "empty line" signal only go to the model if NPC has a fresh event or desire (`agenda`). Otherwise, the model chooses to "come up and talk" with confidence around 0,25 – there is no use.
+   - **The plan of the day goes by its own timer** (`plan_period_s`, near-game-hour). (`agenda`) does not cancel it: NPC reacts with desire every 6–10 c and still thinks about its hour once a period. The plan waits as long as the events are alive (and scripted: they are now answered by scripts), and until NPC does what the schedule dictates the state (of the roster is equal to the state of the current record). Without schedule and playing time, there is no plan. The schedule is asked in the game in the background, again in 10 min (scripts change the routines), after an error - with a pause of 10, 30, 120, 300 s, and not at every check; loading save it resets it.
+   - **Thresholds of action**: "see" 0,25, "nod" 0,3, "come and talk" 0,6, the rest 0,5.
+   - **Couldown to repeat one act**: "come and speak" no more often than once in 120 s, "nod" - in 30 s Without it, the guard willingly approached 9 once for 30 s a.
 
-   Сквозная проверка ([planner_sim.py](../evals/npc-decisions/planner_sim.py)): синтетический остров из 288 NPC против живого сервиса, 60 с.
-   - 3,6 запроса в секунду, все отвечены за 33–44 мс;
-   - 49 проверок пропущено без повода, 33 повтора отсечено кулдауном;
-   - применено 5 решений, по одному на NPC.
+   End-to-end verification ([planner_sim.py](../evals/npc-decisions/planner_sim.py)): synthetic island from 288 NPC vs. live service, 60 vs. live service.
+   - 3,6 query per second, all answerable for 33–44 ms;
+   - 49 checks missed without cause, 33 replay cut off by cooldown;
+   -  5 solutions are applied, one on each NPC.
 
-   Решения видно командой консоли `brain`. В игре их выполняет мост (шаг 3).
+   Solutions seen by the console team `brain`. In the game, they are performed by a bridge (step 3).
 
-   Слабое место — содержание. С общим меню вариантов модель почти всегда выбирает между «продолжать» и «подойти и заговорить». Нужны меню под тип NPC (торговец, стражник, кузнец) и озвученные SVM-реплики. Этим займёмся вместе с мостом.
+   The weak spot is content. With a common menu of options, the model almost always chooses "between" "continue and go and talk.". You need a menu under the type NPC (trader, guard, blacksmith) and voiced SVM-lines. We'll do it with the bridge.
 
-   Исходный план шага:
-   - уровни с гистерезисом и лимитами;
-   - важность;
-   - заявки со слиянием, сроками и версиями;
-   - куча таймеров;
-   - бюджет и деградация;
-   - применение решений.
+   Initial step plan:
+   - levels with hysteresis and limits;
+   - importance;
+   - merger applications, terms and versions;
+   - time-load;
+   - budgeting and degradation;
+   - decision-making.
 
-   Тесты на фейковом сервисе.
-3. ✅ 2026-10-11. **Мост** ([OpenGothic/ai_bridge/npcobserver.cpp](../OpenGothic/ai_bridge/npcobserver.cpp); [protocol.md](protocol.md#планировщик-npc-v5)).
-   - **Новый модуль `npcobserver`.** Сообщения `npc_roster`, `npc_event`, `npc_act` / `npc_act_result`, `npc_idle`.
-   - **Правка в движке — 3 строки.** Сигнал `Gothic::onObservedPerception` в `Npc::perceptionProcess`: копия восприятий NPC, которые живут по скриптам.
-   - **Мягкие действия.** Встают в очередь ИИ так же, как у скриптов, и NPC сам возвращается к распорядку: родные озвученные SVM-реплики, поворот, взгляд, анимация, подойти, отвернуться.
-   - **На сервере.** `GameApplier` переводит решения в `npc_act`. Фразы героя «слышат» NPC ближе 10 м, кроме адресата (`talk.py`).
-   - **Проверка.** Сценарий `SAVE=… SCENARIO=m4 scripts/e2e.sh` на сохранении у башни Ксардаса: 10 из 10. Все мягкие действия выполнены, NPC вернулся к распорядку. Захваченный NPC помечен и отклоняет действия. Событие `player_near` пришло. Планировщик сделал 5 запросов в живой decider. Регрессия: m0 7/7, m2 11/11.
-   - **Что выяснилось по ходу:**
-     - мост обрабатывает сообщения только в тике мира, поэтому во время видео и паузы игра не отвечает. Новая игра со стартовыми диалогами для автотеста неудобна: проверять лучше с сохранения (`SAVE=`);
-     - `player_near` должен идти после `npc_roster`, иначе планировщик ещё не знает NPC и отбрасывает событие.
-   - **Не сделано:**
-     - нет событий о брошенном предмете, о том, что герой сел или лёг: для них в движке нет восприятий;
-     - нет действия `set_routine` для дальних NPC;
-     - `approach_talk` — только подойти и повернуться; заговорить первым NPC пока не может.
-4. **Нагрузочный тест сквозь всю цепочку** на сохранении в городе, параллельно с распознаванием речи: проверить, что Voxtral не замедляется.
-5. **Пункты 4–6 ускорения** — по необходимости.
+   Tests on a fake service.
+3. ✅ 2026-10-11. **Bridge** ([OpenGothic/ai_bridge/npcobserver.cpp](../OpenGothic/ai_bridge/npcobserver.cpp); [protocol.md](protocol.md#planner-npc-v5)).
+   - **New module `npcobserver`.** Communications `npc_roster`, `npc_event`, `npc_act` / `npc_act_result`, `npc_idle`.
+   - **Editing in the engine - 3 lines.**  `Gothic::onObservedPerception` signal in `Npc::perceptionProcess`: a copy of NPC perceptions that live on scripts.
+   - **Soft action.** Get in line AI in the same way as scripts, and NPC itself returns to routine: native voiced SVM lines, turn, look, animation, come, look away.
+   - **On the server.** `GameApplier` translating `npc_act`. The phrases of the hero "hear" NPC closer to 10 m, except for the addressee (`talk.py`).
+   - **Verification.**  `SAVE=… SCENARIO=m4 scripts/e2e.sh` scenario on preservation at Xardas Tower: 10 from 10. All soft actions completed, NPC back to routine. Captured NPC tagged and rejects action.  `player_near` event has arrived. The scheduler made 5 requests live decider. Regression: m0 7/7, m2 11/11.
+   - **What's turned out along the way:**
+     - the bridge only handles messages in the tick of the world, so during the video and pause, the game does not respond. New game with starting dialogues for autotest is inconvenient: check better with saving (`SAVE=`);
+     - `player_near`  `npc_roster` must follow, otherwise the scheduler does not yet know NPC and discards the event.
+   - **Not done:**
+     - there are no events about the abandoned object, about the fact that the hero sat down or lay down: for them there are no perceptions in the engine;
+     - no `set_routine` action for long-distance NPC;
+     - `approach_talk` — just come and turn around; the first NPC can't speak yet.
+4. **Testing the load through the entire chain** on city-saving, parallel to speech recognition: check that Voxtral is not slowing down.
+5. **Points 4–6 of acceleration** — necessary.
 
-## Источники
+## Sources
 
-**Игры:**
+**Games:**
 - OpenGothic, `common/world/worldobjects.cpp`, [`objects/npc_perception.cpp`](../OpenGothic/common/world/objects/npc_perception.cpp); [PR #720](https://github.com/Try/OpenGothic/pull/720);
-- скрипты G2 [g2_classic](https://github.com/dosinabox/g2_classic) (`Perception.d`, `AI_Constants.d`);
-- [LOD Trader, Game AI Pro гл. 14](http://www.gameaipro.com/GameAIPro/GameAIPro_Chapter14_Phenomenal_AI_Level-of-Detail_Control_with_the_LOD_Trader.pdf);
+- script G2 [g2_classic](https://github.com/dosinabox/g2_classic) (`Perception.d`, `AI_Constants.d`);
+- [LOD Trader, Game AI Pro slur. 14](http://www.gameaipro.com/GameAIPro/GameAIPro_Chapter14_Phenomenal_AI_Level-of-Detail_Control_with_the_LOD_Trader.pdf);
 - [1000 NPCs at 60 FPS](http://www.gameaipro.com/GameAIPro3/GameAIPro3_Chapter34_1000_NPCs_at_60_FPS.pdf);
 - [Efficient Event-Based Simulations](http://www.gameaipro.com/GameAIProOnlineEdition2021/GameAIProOnlineEdition2021_Chapter02_Efficient_Event_Based_Simulations.pdf);
 - [Unreal Mass LOD](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/MassLOD/FMassSimulationLODParameters), [Significance Manager](https://dev.epicgames.com/documentation/en-us/unreal-engine/significance-manager-in-unreal-engine);
 - [Mantella](https://github.com/art-from-the-machine/Mantella-Spell), [CHIM](https://github.com/Dwemer-Dynamics/HerikaServer);
 - [Lyfe Agents](https://arxiv.org/abs/2310.02172), [Generative Agents](https://arxiv.org/abs/2304.03442).
 
-**Серверы моделей:**
+**Model servers:**
 - [Triton dynamic batcher](https://github.com/triton-inference-server/server/blob/main/docs/user_guide/batcher.md);
 - [vLLM scheduler](https://docs.vllm.ai/en/latest/api/vllm/config/scheduler.html);
 - [Clipper](https://arxiv.org/abs/1612.03079).
 
-**Ускорение:**
+**Acceleration:**
 - [strands-decider](https://github.com/strands-labs/strands-decider);
 - [GA102 whitepaper](https://images.nvidia.com/aem-dam/en-zz/Solutions/geforce/ampere/pdf/NVIDIA-ampere-GA102-GPU-Architecture-Whitepaper-V1.pdf);
 - [PEFT LoRA](https://huggingface.co/docs/peft/main/conceptual_guides/lora);
-- [vLLM: кэш префикса гибридных моделей](https://github.com/vllm-project/vllm/issues/40696);
-- [SGLang и гибридные модели](https://pytorch.org/blog/hybrid-models-meet-sglang-more-than-full-attention/);
+- [vLLM: cache of hybrid model prefix](https://github.com/vllm-project/vllm/issues/40696);
+- [SGLang hybrid](https://pytorch.org/blog/hybrid-models-meet-sglang-more-than-full-attention/);
 - [W8A8 INT8](https://docs.vllm.ai/en/v0.19.0/features/quantization/int8/).

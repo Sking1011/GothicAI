@@ -1,93 +1,93 @@
 # gothic-embed
 
-## Как работает сейчас
+## How it works now
 
-HTTP-сервис кодирует запросы и старые реплики NPC для поиска в памяти. По умолчанию используется
-`ai-forever/FRIDA`: 1536 компонент, `bfloat16`, `cuda`, около 1,9 ГБ видеопамяти.
-Модель выбрана по [замеру recall](../reports/npc-memory/2026-11-01-recall-eval/README.md):
-47 из 50 пересказов против 22 из 50 у поиска по словам.
+HTTP-the service encodes queries and old NPC lines for searching in memory. Default is used
+`ai-forever/FRIDA`: 1536 component, `bfloat16`, `cuda`, about 1,9 GB of video memory.
+Model selected by [measurement recall](../reports/npc-memory/2026-11-01-recall-eval/README.md):
+47  50 retellings against 22 from 50 in search according to.
 
-Модель загружается и прогревается одним запросом в рабочем потоке. До конца прогрева HTTP отвечает
-503. Все запросы кодирования выполняются последовательно в одном потоке под замком; HTTP-цикл
-остаётся свободным. Префиксы добавляет сервис по таблице из
-[`recall_eval.py`](../scripts/recall_eval.py): FRIDA и USER2 — `search_query: ` / `search_document: `,
-e5 — `query: ` / `passage: `, e5-instruct — инструкция поиска реплик для запроса и пустой префикс
-для документа. Для модели вне таблицы с подсказкой `query` используются `encode_query` /
-`encode_document`; иначе — обычный `encode` без префикса.
+The model is loaded and heated by a single request in the workflow. Until the end of the warming up, HTTP responds
+503. All encoding requests are executed sequentially in one thread under lock; HTTP-cycle
+remain free. Prefixes add the service on the table from
+[`recall_eval.py`](../scripts/recall_eval.py): FRIDA and USER2 — `search_query: ` / `search_document: `,
+e5 — `query: ` / `passage: `, e5-instruct — instruction to search for lines for the request and an empty prefix
+document. For model outside the table with the prompt `query` are used `encode_query` /
+`encode_document`; ordinary `encode` without prefix.
 
-Сервис не хранит реплики или векторы. Клиент памяти реализуется отдельно. Проверки используют
-поддельный кодировщик без torch, загрузки весов и GPU. Сервис развёрнут на dev-ubuntu 1 ноября
-2026 года. По замеру при развёртывании занятая видеопамять выросла с 13,4 до 15,3 ГБ; запрос
-с Mac через Tailscale занимает 25 мс по p50.
+The service does not store lines or vectors. The memory client is implemented separately. Checks are being used
+fake encoder without torch, weight loading and GPU. The service will be deployed on dev-ubuntu 1 in November
+2026 year-end. Measured during deployment, occupied video memory grew from 13,4 to 15,3 GB; request
+ Mac through Tailscale takes 25 ms over p50.
 
-## Контракт
+## Contract
 
-`GET /health` после прогрева:
+`GET /health` warm-up:
 
 ```json
 {"model": "ai-forever/FRIDA", "dim": 1536, "dtype": "bfloat16", "device": "cuda"}
 ```
 
-До готовности: `503 {"error": "loading"}`.
+Ready to go: `503 {"error": "loading"}`.
 
-`POST /embed`, тело:
+`POST /embed`, body:
 
 ```json
 {"texts": ["Что ты говорил о барьере?", "Барьер пал."], "kind": "query"}
 ```
 
-`kind` — `query` или `document`; клиент передаёт текст без префиксов. Ответ:
+`kind` — `query` or `document`; the client sends text without prefixes. Answer:
 
 ```json
 {"model": "ai-forever/FRIDA", "dim": 1536, "vectors": "<base64>"}
 ```
 
-`vectors` — base64 от массива float32 little-endian в порядке строк: `len(texts) × dim`.
-Каждая строка L2-нормирована в float32. `model` и `dim` соответствуют загруженной модели.
+`vectors` — base64 from float32 little-endian array in row order: `len(texts) × dim`.
+Each line of L2 is normalized in float32. `model`  `dim` corresponds to the loaded model.
 
-Невалидный JSON, тело не объект, пустой `texts` или не список строк, более 256 текстов,
-текст длиннее 4000 символов и неверный `kind` дают `400 {"error": "<причина>"}`.
-Границы 256 и 4000 включены. Пока модель грузится, корректный `/embed` также получает 503.
+Disabled JSON, body not object, empty `texts` or no string list, more than 256 texts,
+text longer than 4000 characters and incorrect `kind` give `400 {"error": "<причина>"}`.
+ 256 and 4000 boundaries included. While the model is loading, the correct `/embed` also receives the 503.
 
-## Настройки и запуск
+## Settings and start-up
 
-| Переменная | По умолчанию | Назначение |
+| Variable | Default | Purpose |
 |---|---|---|
-| `EMBED_MODEL` | `ai-forever/FRIDA` | Имя модели sentence-transformers |
-| `EMBED_DTYPE` | `bfloat16` | `bfloat16`, `float32` или `float16` |
-| `EMBED_DEVICE` | `cuda` | Устройство модели |
-| `EMBED_HOST` | `127.0.0.1` | Адрес HTTP |
-| `EMBED_PORT` | `47837` | Порт HTTP |
+| `EMBED_MODEL` | `ai-forever/FRIDA` | Model name sentence-transformers |
+| `EMBED_DTYPE` | `bfloat16` | `bfloat16`, `float32` or `float16` |
+| `EMBED_DEVICE` | `cuda` | Model device |
+| `EMBED_HOST` | `127.0.0.1` | Address HTTP |
+| `EMBED_PORT` | `47837` | Port port HTTP |
 
-Для FRIDA `float16` запрещён: запуск завершается с понятной ошибкой до загрузки модели.
-В замере косинус с fp32 составил 0,958 для fp16 и 0,998 для bf16.
+ FRIDA `float16` is prohibited: launch ends with an understandable error before model load.
+Measured cosine with fp32 compiled 0,958 for fp16 and 0,998 for bf16.
 
-На GPU-сервере:
+On a GPU server:
 
 ```bash
 uv sync --locked --extra gpu --no-dev
 uv run --no-sync gothic-embed serve --host 127.0.0.1 --port 47837
 ```
 
-Аргументы `--host` и `--port` переопределяют переменные среды. На Mac большие модели не запускаются.
-Основные зависимости — `aiohttp` и `numpy`; `sentence-transformers` и torch входят только в extra `gpu`.
+ `--host` and `--port` arguments override environmental variables. On Mac, large models do not run.
+The main dependencies are `aiohttp` and `numpy`; `sentence-transformers` and torch are only included in extra `gpu`.
 
-## Развёртывание и логи
+## Deployment and logs
 
-Из корня репозитория, после ревью, с `GOTHIC_EMBED_URL` в `.env`:
+From the root of the repository, after the review, with `GOTHIC_EMBED_URL` in `.env`:
 
 ```bash
 scripts/deploy-gpu.sh embed
 ```
 
-Скрипт копирует пакет в `~/gothic-ai/embed/`, создаёт `.venv` через `~/.local/bin/uv` с extra `gpu`,
-устанавливает и перезапускает пользовательский юнит `gothic-embed`.
-`GOTHIC_EMBED_URL` преобразуется в `EMBED_HOST` / `EMBED_PORT` в `~/gothic-ai/gothic-ai.env`.
-Этот файл читает systemd. Модель, dtype и устройство передаются из `.env` через
-`GPU_EMBED_MODEL`, `GPU_EMBED_DTYPE` и `GPU_EMBED_DEVICE`: скрипт убирает префикс `GPU_`.
-Юнит привязан к ядрам 2–11 и перезапускается при ошибке. Первый запуск скачивает веса.
+The script copies the packet to `~/gothic-ai/embed/`, creates `.venv` via `~/.local/bin/uv` with extra `gpu`,
+installs and restarts the user unit `gothic-embed`.
+`GOTHIC_EMBED_URL` convert to `EMBED_HOST` / `EMBED_PORT` to `~/gothic-ai/gothic-ai.env`.
+This file reads systemd. Model, dtype and device are transmitted from `.env` via
+`GPU_EMBED_MODEL`, `GPU_EMBED_DTYPE`  `GPU_EMBED_DEVICE`: Script removes prefix `GPU_`.
+Unit is tied to 2–11 cores and restarts when error occurs. First launch downloads weight.
 
-Команды на GPU-сервере:
+Commands on a GPU server:
 
 ```bash
 systemctl --user status gothic-embed
@@ -95,18 +95,18 @@ journalctl --user -u gothic-embed -f
 systemctl --user disable --now gothic-embed
 ```
 
-Готовность отмечает строка `listening on H:P model=… dim=… dtype=…` после загрузки и прогрева.
-Последняя команда останавливает сервис и отключает автозапуск.
+Readiness marks `listening on H:P model=… dim=… dtype=…` string after loading and warming up.
+The last command stops the service and disables autorun.
 
-## Проверка без модели
+## Checking without a model
 
 ```bash
 uv run --locked pytest -q
 uv run ruff check .
 ```
 
-## План и журнал
+## Plan and log
 
-- 2026-11-01: подготовлены HTTP-контракт, последовательное кодирование, тесты без GPU и
-  пользовательский юнит с интеграцией в `deploy-gpu.sh`; FRIDA развёрнута на dev-ubuntu.
-  Видеопамять: 13,4 → 15,3 ГБ, около 1,9 ГБ у FRIDA; запрос с Mac через Tailscale — 25 мс по p50.
+- 2026-11-01:  HTTP contract, sequential coding, tests without GPU and
+  user unit with integration into `deploy-gpu.sh`; FRIDA deployed dev-ubuntu.
+  Video Memory: 13,4 → 15,3 GB, about 1,9 GB FRIDA;  Mac via Tailscale — 25 ms p50.

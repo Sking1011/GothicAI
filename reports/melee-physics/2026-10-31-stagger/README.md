@@ -1,12 +1,12 @@
-# Два уровня равновесия людей — шаг 4 NRFTW
+# Two Levels of Human Equilibrium – A Step 4 NRFTW
 
-2026-10-31. Код механики: `28500b219`. Стенд: [`melee-stagger.bench`](../../../scripts/bench/melee-stagger.bench). Текущее поведение и выключатели — [physics.md](../../../docs/physics.md#как-работает-сейчас).
+2026-10-31. Mechanical code: `28500b219`. Test setup: [`melee-stagger.bench`](../../../scripts/bench/melee-stagger.bench). Current behavior and switches — [physics.md](../../../docs/physics.md#how-it-works-now).
 
-`[GAME] melee_stagger=1` действует вместе с `melee_posture=1`: шкала 100 оглушает стоя на 1500 мс, тяжёлое попадание по `posture` запускает прежний нокдаун. Бонус ×1,5 работает по всем трём причинам оглушения, порог учитывает класс надетой брони, замах 2H и удар сверху защищены от прерывания до конца окна клинка. OFF возвращает прежнюю механику. Вид, звери, монстры, входы P30, цены и правила парирования не менялись.
+`[GAME] melee_stagger=1` it works together with `melee_posture=1`: the 100 scale stuns standing at 1500 ms, a heavy hit on `posture` starts the previous knockdown. The ×1,5 bonus works for all three causes of stunning, the threshold takes into account the class of armor worn, the 2H swing and the blow from above are protected from interruption to the end of the blade window. OFF returns to the old mechanics. View, beasts, monsters, P30 entrances, prices and parrying rules did not change.
 
-## Mac-смоук ON/OFF
+## Mac-smock ON/OFF
 
-Одна сборка, `NEWWORLD.ZEN`, seed 73013. Шкала заполняется командой `strike` через штатный `Npc::takeDamage`, без геометрии контакта; затем герой наносит настоящий боковой удар 1H или 2H через `press action` / `tap left`. Для попадания по оглушённому фиксируется положение цели; `pin` не выключает реакции тела. Удар 2H в режиме OFF становится штатным ударом сверху по уже лежащему.
+One assembly, `NEWWORLD.ZEN`, seed 73013. The scale is filled with the `strike` command via the `Npc::takeDamage` standard, without contact geometry; then the hero strikes a real side-kick 1H or 2H through the `press action` / `tap left`. To hit the stunned fixed position of the target; `pin` not switch off body reactions. The 2H strike in OFF mode becomes a standard strike from above on the already lying one.
 
 ```sh
 BENCH_HOST=local WORLD=NEWWORLD.ZEN NO_BUILD=1 \
@@ -20,56 +20,56 @@ MELEE_PARRY=1 MELEE_PARRY_AI=1 OPENGOTHIC_BODY_TRACE=1 TIMEOUT=300 \
 scripts/bench.sh melee-stagger .bench/melee-stagger-off-20261031
 ```
 
-| Событие за сценарий | ON | OFF |
+| Event for Screenplay | ON | OFF |
 |---|---:|---:|
-| Попадания / записи `damage` | 56 | 56 |
+| Hits/records `damage` | 56 | 56 |
 | `stun_start(reason=posture, duration_ms=1500)` / `stagger` | 3 | 0 |
-| Оглушения `parried`, 1000 мс | 2 | 2 |
-| Оглушения `guard_break`, 1000 мс | 1 | 1 |
-| Нокдауны | 1 | 3 |
-| Нокдауны `cause=heavy_on_staggered`, `heavy=two_handed` | 1 | 0 |
-| Попадания с `stun_bonus=1.5` | 32 | 0 |
-| Попадания с `super_armor=true` | 10 | 0 |
-| Ошибки сценария | 0 | 0 |
-| Код завершения `bench.sh` | 0 | 0 |
+| Stunners `parried`, 1000 ms | 2 | 2 |
+| Stunners `guard_break`, 1000 ms | 1 | 1 |
+| Knockdowns | 1 | 3 |
+| Knockdowns `cause=heavy_on_staggered`, `heavy=two_handed` | 1 | 0 |
+| Getting hit with `stun_bonus=1.5` | 32 | 0 |
+| Getting hit with `super_armor=true` | 10 | 0 |
+| Script errors | 0 | 0 |
+| Completion code `bench.sh` | 0 | 0 |
 
-Числа взяты из `events.jsonl`, `run/melee-posture.jsonl` и `run/melee-blade-shadow.jsonl` в указанных локальных папках `.bench/` (не входят в git). `stun_bonus` — численный множитель 1 или 1,5; `super_armor` — булев признак.
+Numbers taken from `events.jsonl`, `run/melee-posture.jsonl` and `run/melee-blade-shadow.jsonl` in the local folders specified `.bench/` (not included in git). `stun_bonus` — numerical multiplier 1 or 1,5; `super_armor` — boulder.
 
-- **Лёгкий удар:** при ON шкала бандита заполнилась на 2467 мс; оглушение закончилось на 3967 мс — ровно 1500 мс. Попадание `T_1HATTACKL` записало `stun_bonus=1.5`, урон 8; падений в этом сегменте 0. При OFF бандит упал на 2467 мс сразу от шкалы.
-- **Тяжёлый удар:** второе оглушение бандита при ON началось на 13801 мс. Попадание `T_2HATTACKL` нанесло 19 урона с бонусом 1,5 и на 14534 мс запустило `heavy_on_staggered / two_handed`; в тот же момент записан `stun_end(reason=knockdown)`. Само падение HP не сняло: `knockdown_health` — 99131 → 99131. Подъём и восстановление завершились штатно. При OFF шкала уронила бандита уже на 13801 мс.
-- **Другие причины:** два удара 2H по бандиту с причинами `parried` и `guard_break` и один удар бандита по оглушённому герою дали 3 бонуса ×1,5 при ON, без нокдаунов. Длительность каждого оглушения — 1000 мс. При OFF те же 3 оглушения сохранились, бонуса нет.
-- **Супер-броня героя:** 10 попаданий по начатому замаху 2H записали `super_armor=true`, урон и шкала прошли. Десятое заполнило шкалу: `posture` на 26734 мс, конец на 28234 мс. Следующие 11 попаданий в этом сегменте получили бонус ×1,5. При OFF на 26734 мс герой сразу упал; записей супер-брони нет.
-- **Журналы:** оба настоящих попадания клинком при ON имеют `stun_bonus=1.5`; все 32 бонуса присутствуют и в `defence_result`. При OFF все множители равны 1, все признаки супер-брони — false.
+- **Light kick:** at ON the bandit scale was filled in at 2467 ms; stunning ended at 3967 ms - exactly 1500 ms.  `T_1HATTACKL` hit recorded `stun_bonus=1.5`, damage 8; fall in this segment 0. At OFF, the bandit fell to 2467 ms just off the scale.
+- **Heavy hit:** the second stunner of the bandit at ON began on 13801 ms.  `T_2HATTACKL` hit caused 19 damage with 1,5 bonus and 14534 ms launched `heavy_on_staggered / two_handed`; same moment `stun_end(reason=knockdown)`. The fall of HP itself did not remove: `knockdown_health` — 99131 → 99131. Recovery and recovery are completed normally. With OFF scale dropped the bandit already on 13801 ms.
+- **Other causes:** two 2H hits on a bandit with `parried` and `guard_break` causes and one hit by a bandit on a stunned hero gave 3 a bonus ×1,5 at ON, no knockdowns. Duration of each stunning – 1000 ms. At OFF, the same 3 stuns are preserved, there is no bonus.
+- **Super-armour hero:** 10  2H recorded `super_armor=true`, damage and scale passed. Tenth filled the scale: `posture` at 26734 ms, end at 28234 ms. Next 11 hits in this segment received a bonus ×1,5. At OFF on 26734 ms, the hero immediately fell; no super armor records.
+- **Magazines:** both of these slags are in the hands of the ON `stun_bonus=1.5`; all 32 bonuses are present in the `defence_result`. With OFF, all factors are equal to 1, all the features of super armor — false.
 
-Подготовка потребовала одного повторения ON: исходный прогон `.bench/melee-stagger-on-20261031` дошёл до `done` и дал те же численные события, но оболочка завершилась с кодом 2, поскольку `bench.sh` был изменён во время его выполнения. Новый сценарий добавлен в существующий список `-nointro`; повтор ON и OFF запускались со стабильным скриптом и завершились с кодом 0. Это сбой подготовки, не отказ механики.
+Preparation required one repetition of ON: the original run of `.bench/melee-stagger-on-20261031` reached `done` and gave the same numerical events, but the shell ended with the code 2, as `bench.sh` was changed during its execution. New scenario added to existing list `-nointro`; ON and OFF were run with a stable script and ended with code 0. It's a failure of preparation, not a failure of mechanics.
 
-Матрица дуэлей на Ryzen не запускалась. Эти 56 попаданий на режим проверяют правила; частоту нокдаунов 0,2–0,5 на дуэль ими не оценивали. Запись видео и оценка вида не выполнялись.
+The Ryzen duel matrix was not launched. These 56 hits on the mode check the rules;  0,2–0,5 knockdown frequency was not assessed. Video recording and species assessment not performed.
 
-## Контракты и сборка
+## Contracts and assembly
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| `cmake --build OpenGothic/build --target gothic-physics-contract gothic-meleeparry-contract gothic-meleestamina-contract` и запуск всех трёх контрактов | итоговые 3/3, exit 0 |
-| `uv run --with pytest pytest scripts/tests/test_melee_balance_report.py -q` | 7 passed, 0,23 с, exit 0 |
-| `cmake --build OpenGothic/build --target check-bodypolicy` | 4 эпизода, 1280 шагов, 0 расхождений, exit 0 |
+| `cmake --build OpenGothic/build --target gothic-physics-contract gothic-meleeparry-contract gothic-meleestamina-contract` launching all three contracts | final 3/3, exit 0 |
+| `uv run --with pytest pytest scripts/tests/test_melee_balance_report.py -q` | 7 passed, 0,23 s, exit 0 |
+| `cmake --build OpenGothic/build --target check-bodypolicy` | 4  1280 steps, 0 discrepancies, exit 0 |
 | `CMAKE_BUILD_PARALLEL_LEVEL=6 scripts/build-engine.sh` | exit 0 |
 | `bash -n scripts/bench.sh scripts/ryzen.sh scripts/melee-balance-remote.sh` | 3/3, exit 0 |
 | `git diff --check` | exit 0 |
 
-Новые проверки добавлены в существующий `gothic-physics-contract`: двуручник, вниз 0,6 / 0,59, прибавка 40 / 39,9; классы доспеха 39 / 40 / 79 / 80 и множители 1 / 1,15 / 1,3; причины оглушения 1000 / 1000 / 1500 мс. Первая попытка контракта выявила округление `0.6f * speed` на точной границе: вектор `(80, -60, 0)` был ошибочно отклонён. Сравнение исправлено на долю вертикальной скорости; вторая попытка прошла. Контракты парирования и выносливости прошли с первого запуска. Тест отчёта проверяет `stuns_posture`, сумму, значения на дуэль и неизвестную причину.
+New checks added to existing `gothic-physics-contract`: two-handed, down 0,6 / 0,59, boost 40 / 39,9;  39 / 40 / 79 / 80 armor classes and multipliers 1 / 1,15 / 1,3; causes of stunning 1000 / 1000 / 1500 ms. The first attempt at the contract revealed the rounding of `0.6f * speed` at the exact boundary: the `(80, -60, 0)` vector was mistakenly rejected. Comparison corrected by a fraction of vertical speed; second attempt was made. Parrying and Endurance Contracts Have Passed Since First Launch. Report test checks `stuns_posture`, amount, duel values and unknown cause.
 
-## Матрица дуэлей
+## The duel matrix
 
-64 дуэли native на Ryzen, `melee_stagger` OFF → ON при включённых выносливости, остановке кадра, парировании и `melee_parry_ai`. Данные — `/mnt/shared/gothic-ai/melee-balance-stamina/runs/stagger-{off1,on1}/`.
+64  native duels on Ryzen, `melee_stagger` OFF → ON with endurance enabled, frame stop, parry and `melee_parry_ai`. Data — `/mnt/shared/gothic-ai/melee-balance-stamina/runs/stagger-{off1,on1}/`.
 
-| | 1H | 2H | Оригинал Готики |
+| | 1H | 2H | Original Gothic |
 |---|---|---|---|
-| Нокдаунов на дуэль | 0,47 → 0,08 | 0,81 → 0,09 | — |
-| Оглушений равновесием на дуэль | — → 0,22 | — → 0,53 | — |
-| Оглушений всего на дуэль | 1,97 → 2,03 | 0,16 → 1,06 | — |
-| Урон в секунду | 24,5 → 28,9 | 24,4 → 32,4 | 22,5 / 22,0 |
-| Длина боя | 17,8 → 14,9 с | 16,1 → 11,7 с | 16,5 / 19,0 с |
+| Knockdowns to a duel | 0,47 → 0,08 | 0,81 → 0,09 | — |
+| Stunned by balance in duel | — → 0,22 | — → 0,53 | — |
+| Stunned just for a duel | 1,97 → 2,03 | 0,16 → 1,06 | — |
+| Damage per second | 24,5 → 28,9 | 24,4 → 32,4 | 22,5 / 22,0 |
+| Length of battle | 17,8 → 14,9 s | 16,1 → 11,7 s | 16,5 / 19,0 s |
 
-Чем кончается оглушение равновесием: у 1H 5 нокдаунов, 5 смертей от удара ×1,5, 4 истекли без попадания; у 2H 6, 10 и 18. Двуручник редко успевает со следующим замахом за 1,5 с. Удары ×1,5 по оглушённому дают 34% всего урона у 1H (в основном после парирования) и 18% у 2H. Супер-броня сохранила замах в 81 из 449 попаданий по двуручнику.
+What ends in stunning equilibrium: 1H 5 knockdowns, 5 deaths from impact ×1,5, 4 expired without hitting;  2H 6, 10 and 18. The two-man rarely manages to make the next swing for 1,5 s ×1,5 blows on the stunned give 34% all the damage to 1H (mainly after parrying) and 18% y 2H. Super armor kept a swing in 81 from 449 hits on two-hander.
 
-Нокдаунов меньше ориентира 0,2–0,5, бой короче оригинала. Баланс на этом шаге не подстраивается (решение пользователя 2026-11-01): числа боёвки будет настраивать отдельная общая система балансировки со своими стендами и моделями, а шаги переноса проверяют механику.
+Knockdowns are smaller than the 0,2–0,5 benchmark, the fight is shorter than the original. The balance at this step is not adjusted (user decision 2026-11-01): the number of combat will be adjusted by a separate common balancing system with its test benchs and models, and the transfer steps check the mechanics.

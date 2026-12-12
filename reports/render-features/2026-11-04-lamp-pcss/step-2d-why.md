@@ -1,55 +1,55 @@
-# Шаг 2в, ход 2: почему узор по кадрам не похож на main (5.11.2026)
+#  2 step, 2 move: why the pattern on frames is not similar to main (5.11.2026)
 
-Разбор к [ходу 2](step-2d/vsm-still.bench) ([ход 1](step-2c.md), [исследование](README.md)). Умолчание `OmniTaa*` (поиск 2+2, фильтр 4/6) не менялось.
+Discussion [move 2](step-2d/vsm-still.bench) ([move 1](step-2c.md), [research](README.md)). Silence `OmniTaa*` (search 2+2filter 4/6) has not changed.
 
-## Итог
+## Outcome
 
-- **Прошлое ограждение мерило пламя main.** Заморозка света `OPENGOTHIC_LIGHT_FREEZE=1` есть только в ветке. Бинарник main её не знает, и его кадры шли с анимацией радиуса и цвета ламп. Отсюда маска полутени в 42,6 % кадра interior-3: на деле это 4,6 %. Отсюда же «ошибка main на широком столе».
-- **Сдвиг в светлую сторону — это ранний выход «всё освещено» по внешнему кольцу поиска (гипотеза 1, да).** Первая ступень берёт 2 внешние выборки (0,79–0,94 `searchR`), не видит заслонку внутри кольца и отдаёт 1,0. В interior-2 запрет этого выхода до конца поиска (`litall`) возвращает контактную тень под полкой: расстояние до истины 5,39 → 2,77, у main 2,69. В interior-3 и interior-4 он снимает только часть сдвига: 7,29 → 4,79 и 7,87 → 5,29, у main 3,64 и 3,88.
-- **Зерно и сетка — остаток шума после TAA, а не неверное ожидание узора (гипотеза 3, частично).** Среднее 16 узоров в одном кадре (`expect`) мерцает почти как main (+7…+18 %). Но до истины оно так же далеко, как 2+2/4/6 (interior-2..4: 5,14 / 6,90 / 7,37 против 5,39 / 7,29 / 7,87). Сдвиг сидит в самой оценке, а TAA его не создаёт и не убирает: выход TAA совпадает с ожиданием в среднем и отличается только мерцанием.
-- **Постоянные радиусы ни при чём (гипотеза 2, нет).** Радиальный сдвиг по кадрам (`radial`) даёт те же числа, что 2+2/4/6, в пределах 0,05.
-- **Main на широких поверхностях не ошибается (гипотеза 4, нет).** С замороженным main он ближе к истине, чем любой вариант: interior-3 — 3,64 против 4,74–17,19. Сетку на тени крыльев interior-4 даёт и сам main — это неподвижный IGN. У истины её нет.
-- **Ограждение вида не прошёл ни один вариант:** ни 2+2/4/6, ни 1+1/4/6, ни лучший исправленный (`litall`). Во всех интерьерных кадрах они проваливаются по мерцанию (+28…+285 %), а в interior-2..4 — и по расстоянию до истины, кроме `litall` в interior-2. Поэтому цену исправленного варианта не снимали (пункт 8 брифа).
+- **The past fence measured the flames main.**  `OPENGOTHIC_LIGHT_FREEZE=1` light freezing is only available in the branch.  main ’s binary doesn’t know her, and his footage was animated with radius and color of the lamps. Hence the penumbra mask in 42,6 % of the interior-3 frame: in fact, this is the 4,6 %. The " main error on the wide table".
+- **Shifting to the light side is an early exit "all lit" on the outer search ring (1 hypothesis, yes).** The first stage takes the 2 external samples (0,79–0,94 `searchR`), does not see the flap inside the ring and gives the 1,0. In interior-2, the prohibition of this exit to the end of the search (`litall`) returns the contact shadow under the shelf: distance to the truth 5,39 → 2,77 main 2,69. In interior-3 and interior-4, it only removes part of the shift 7,29 → 4,79 and 7,87 → 5,29,  main 3,64 and 3,88.
+- **Grain and netting - the rest of the noise after TAANot the wrong expectation of pattern (hypothesis 3partly).** The average 16 of patterns in a single frame (`expect`) flickers almost as if it were a main (+7…+18 %). But it's as far away as the truth is as 2+2/4/6 (interior-2.4: 5,14 / 6,90 / 7,37 against 5,39 / 7,29 / 7,87). The shift sits in the assessment itself, and TAA does not create or remove it: the output of TAA coincides with the expectation on average and differs only in flickering.
+- **Constant radii have nothing to do with it (2 hypothesis, no).** Radial shift in personnel (arts`radial`) gives the same numbers as 2+2/4/6within 0,05.
+- **Main on wide surfaces, it is not wrong (4 hypothesis, no).** With main frozen, it's closer to the truth than any variant: interior-3 — 3,64 vs 4,74–17,19. The net on the shadow of the wings of interior-4 gives and the main itself is stationary IGN. The truth is not.
+- **The fence of the species did not pass any option:** neither 2+2/4/6neither 1+1/4/6, not the best corrected (`litall`). In all interior frames, they fail in flickering (+28…+285 %), and in interior-2.4 - in distance to the truth, except for `litall` in the interior interior-2. Therefore, the price of the corrected version was not withdrawn (paragraph 8 Brief).
 
-## Эталон main с замороженным светом
+##  main standard with frozen light
 
-- `OPENGOTHIC_LIGHT_FREEZE` перенесён в бинарник main во временном worktree (`/tmp/lamp-pcss-main`, `cbabc302` плюс та же правка `LightGroup::tick`, без коммита).
-- С режимом `still` шейдера замера он совпадает почти до пикселя: среднее 0,000. Отличаются единичные пиксели: до 17 уровней у ≤0,001 % пикселей в гавани, в интерьере не больше 2 уровней.
-- Это не «до пикселя», поэтому эталон main — сам бинарник main с заморозкой (`main-fz`; в таблице `main`). Бинарник без заморозки — строка `main-bin`.
-- Маска полутени — main с заморозкой против «жёсткой» тени, больше 2 уровней.
+- `OPENGOTHIC_LIGHT_FREEZE` transferred to the main binary in temporary worktree (`/tmp/lamp-pcss-main`, `cbabc302` plus the same editing `LightGroup::tick`, no committ).
+- With the `still` mode of the shader measurement, it coincides almost to the pixel: the average 0,000. Single pixels differ: up to 17 levels, ≤0,001 % pixels in the harbor, in the interior no more than 2 levels.
+- It is not "up to the pixel", so the main benchmark is the main binary itself with freezing (`main-fz`; table `main`). Binary without freezing - a line `main-bin`.
+- Penumbra mask – main with freezing against "hard" shadow, more 2 levels.
 
-## Опыты и переключатели
+## Experiments and switches
 
-Все — в шейдере замера `light_vsm_probe`, который включается любой из этих переменных. Его 2+2/4/6 совпадает с бинарником с константами до пикселя.
+Everything is in the `light_vsm_probe` shader, which includes any of these variables. His 2+2/4/6 it is the same as a binary with constants up to a pixel.
 
-| Переключатель | Что делает | Гипотеза |
+| Switcher | What it does | Hypothesis |
 |---|---|---|
-| `OPENGOTHIC_VSM_LAMP_EXP=still` | под TAA — неподвижный узор и число выборок main | эталон |
-| `…_EXP=inner` | первая ступень поиска берёт внутренние выборки диска Фогеля, а не внешние | 1 |
-| `…_EXP=litall` | «всё освещено» засчитывается только после всех выборок поиска; выход «всё в тени» прежний | 1 |
-| `…_EXP=radial` | радиус выборки `sqrt((i + ξ)/n)`, ξ — второй IGN, свой на кадр | 2 |
-| `…_EXP=expect` | среднее 16 узоров (`taaFrame`…`+15`) в одном кадре | 3 |
-| `…_EXP=paths` | путь выхода цветом вместо света: зелёный — освещено после первой ступени, красный — в тени, синий — узкий фильтр, жёлтый — широкий, серый — `faint`; вклады ламп складываются | 1 |
-| `OPENGOTHIC_VSM_LAMP=truth` | эталон истины: поиск 32 и фильтр 64 выборки по Фогелю, без ранних выходов, неподвижный узор | 4 |
-| `OPENGOTHIC_LIGHT_FREEZE=1` | анимация радиуса и цвета ламп стоит на первом кадре | все |
+| `OPENGOTHIC_VSM_LAMP_EXP=still` |  TAA - fixed pattern and number of samples main | standard |
+| `…_EXP=inner` | the first step of the search takes internal samples of Vogel's disk, not external ones | 1 |
+| `…_EXP=litall` | "all lighted" is counted only after all search samples; the "all in the shadow" exit is the old | 1 |
+| `…_EXP=radial` | sample radius `sqrt((i + ξ)/n)`, ξ is the second IGN, its own per frame | 2 |
+| `…_EXP=expect` |  16 average of patterns (`taaFrame`…`+15`) in one frame | 3 |
+| `…_EXP=paths` | the way of exit by color instead of light: green - illuminated after the first step, red - in the shade, blue - narrow filter, yellow - wide, gray — `faint`; lamp deposits add up | 1 |
+| `OPENGOTHIC_VSM_LAMP=truth` | standard of truth: 32 search and Vogel 64 filter, no early outputs, fixed pattern | 4 |
+| `OPENGOTHIC_LIGHT_FREEZE=1` | animation of the radius and color of the lamps is on the first frame | everything |
 
-Флаги `EXP` пишутся через запятую. Сценарий — [`step-2d/vsm-still.bench`](step-2d/vsm-still.bench): выдержка 1,5 с, затем 8 кадров подряд. Последний кадр серии снимается уже после поворота камеры к следующему виду, поэтому разбор берёт первые 7 кадров (6 пар). Разбор — [`why.py`](why.py).
+ `EXP` flags are written in comma. Scenario – [`step-2d/vsm-still.bench`](step-2d/vsm-still.bench): 1,5 exposure with, then 8 frames in a row. The last frame of the series is taken after the camera turns to the next view, so the analysis takes the first 7 frames (6 pairs). Discussion — [`why.py`](why.py).
 
-## Таблица
+## Table
 
-Mac, 1920×1080 (кадр 1920×959), `-vsm 1`, TAA, `OPENGOTHIC_LIGHT_FREEZE=1`. Варианты:
-- `main` — бинарник main с заморозкой; `main-bin` — без неё;
-- `d6` — 2+2/4/6 (бинарник с константами);
-- `a1` — 1+1/4/6 (бинарник с константами);
-- остальные — шейдер замера с 2+2/4/6 и флагом `EXP`.
+Mac, 1920×1080 (frame 1920×959), `-vsm 1`, TAA, `OPENGOTHIC_LIGHT_FREEZE=1`. Options:
+- `main` —  main binary with freezing; `main-bin` — without;
+- `d6` — 2+2/4/6 (constant-binary);
+- `a1` — 1+1/4/6 (constant-binary);
+- the rest are the shader of measurement with 2+2/4/6 flag-and-flag `EXP`.
 
-Числа — по маске полутени, 8 бит, наибольший канал: среднее, в скобках доля больше 8 уровней.
+Numbers - penumbra mask, 8 bit, largest channel: average, in brackets the share is greater than 8 levels.
 
-Вариант проходит кадр, если:
-- до истины он не дальше main плюс мерцание main — шум неподвижной камеры;
-- мерцание не больше, чем у main, +10 %.
+The option passes the frame if:
+- it is no further than main plus the flickering of main – the noise of a still camera;
+- flickering main, +10 %.
 
-Маски гавани — меньше 0,05 % кадра (несколько сотен пикселей), их числа шумные. В harbour-night-1 маска пустая, кадр пропущен.
+Harbor masks are less than 0,05 % of the frame (several hundred pixels), their number is noisy.  harbour-night-1 mask is empty, frame is missed.
 
 | View | mask, % | variant | to truth (>8) | to main (>8) | flicker | flicker vs main | passes |
 |---|---:|---|---:|---:|---:|---:|---|
@@ -117,34 +117,34 @@ Mac, 1920×1080 (кадр 1920×959), `-vsm 1`, TAA, `OPENGOTHIC_LIGHT_FREEZE=1`
 | harbour-night-4 | 0.0 | litall-radial | 1.15 (0.0 %) | 1.84 (2.2 %) | 2.39 | +5 % | yes |
 | harbour-night-4 | 0.0 | expect | 1.32 (1.5 %) | 1.95 (2.9 %) | 2.33 | +2 % | yes |
 
-## Вырезки
+## Cuttings
 
-Замороженный main | 2+2/4/6 | `litall` | истина, 192×192 вдвое крупнее, место наибольшей разницы main и 2+2/4/6:
+Frozen main | 2+2/4/6 | `litall` | truth 192×192 is twice as large, the place of the greatest difference between main and Q 2+2/4/6:
 
-- interior-2, контактная тень под полкой. У 2+2/4/6 в неё сеткой проходит свет, у `litall` она снова тёмная: ![](step-2d-why/interior-2.png)
+- interior-2, silk-shade. U 2+2/4/6 it's a grid light that passes through it `litall` she's dark again: ![](step-2d-why/interior-2.png)
 - interior-3: ![](step-2d-why/interior-3.png)
-- interior-4, тень крыльев на стене. Сетка — у main и у вариантов, у истины её нет: ![](step-2d-why/interior-4.png)
+- interior-4, wing-shade. The grid has main and variants, the truth has none: ![](step-2d-why/interior-4.png)
 
-## TAA: почему шум не сходится
+## TAA: why the noise doesn't add up
 
-По коду `shader/antialiasing/taa_resolve.frag` и `common/graphics/renderer.cpp`, `taa.h`:
-- **Доля нового кадра `alpha` = 0,1.** Экспоненциальная история гасит дисперсию в α/(2 − α) ≈ 0,053 раза, это ≈19 кадров. Разброс оценки после TAA — ≈0,23 от разброса одного кадра. При 2 выборках поиска с ответом «да / нет» этого мало, отсюда +30…+130 % мерцания против main.
-- **Свежие кадры весят больше.** Остаток в кадре — это в основном узор IGN последних 2–3 кадров, а у IGN правильная пространственная структура. Отсюда «правильный узор, а не шум» на тени крыльев.
-- **Отсечение по разбросу 3×3 (γ = 1).** Шумная полутень раздувает разброс соседей, поэтому отсечение историю почти не трогает и не мешает усреднению. Шлейф в движении будет держаться дольше — это смотреть в клипах.
-- **Периоды.** Сдвиг IGN — 64 кадра (`frame & 63`), дрожание камеры — 8 фаз Halton: они не совпадают, и это не причина.
-- `expect` показывает то же: когда 16 узоров усреднены до TAA, мерцание почти как у main, а сдвиг до истины тот же.
+Code `shader/antialiasing/taa_resolve.frag` and `common/graphics/renderer.cpp`, `taa.h`:
+- **Share of new frame `alpha` = 0,1.** Exponential history extinguishes the variance in α/(2 − α) ≈ 0,053 times, this is ≈19 frames. Scatter of score after TAA — ≈0,23 from the spread of one frame. With 2, the yes/no search "sample is" not enough, hence +30…+130 % flickering against main.
+- **Fresh footage weighs more.** The residue in the frame is basically the IGN pattern of the last 2–3 frames, and IGN has the correct spatial structure. Hence the "right pattern, not noise" in the shadow of the wings.
+- **Cut-off by spread 3×3 (γ = 1).** Noisy penumbra inflates the scatter of neighbors, so cutting off the history almost does not touch and does not interfere with the averaging. The train in motion will last longer - it's watching in the clips.
+- **Periods.** Shift IGN — 64 frame (`frame & 63`), camera shake – 8 phases Halton: they do not match, and this is not the reason.
+- `expect` it shows the same thing: when the 16 patterns are averaged to TAA, the flickering is almost like that of main, and the shift to truth is the same.
 
-## Что предлагаю для следующего круга
+## What I suggest for the next round
 
-1. **Убрать ранний выход «всё освещено» после первой ступени** — без него сдвига в контактных тенях нет (`litall`). Но этот выход даёт большую часть экономии: по счётчикам [хода 1](step-2c.md#счётчики) «всё освещено» после первой ступени — 26–64 % пар в интерьере. С `litall` поиск освещённой пары стоит 4 выборки, как в main. Экономия останется только в фильтре (6 вместо 12) и у пар в тени.
-2. **Мерцание.** При поиске в 4 выборки и фильтре 4/6 узор по кадрам всё равно шумит на +57…+82 %. Чтобы попасть в «+10 %», нужно больше выборок на кадр — это съедает выигрыш. Либо сглаживание оценки до TAA, по соседям в пространстве, по глубине и нормали. Это новый приём, ему нужно своё исследование.
-3. **Честная оценка.** Под TAA узор по кадрам в этой схеме дешевле main только за счёт ошибок раннего выхода. Без них выигрыш, по оценке из модели «≈1,7 мс на выборку на пару», — порядка 1–3 мс из ≈11, а не втрое. Цену `litall` не мерили. Предлагаю показать пользователю этот разбор и решить:
-   - взять рычаг 1 (ход 1, −16 %) как итог шага и включать VSM на Mac с нынешним PCSS;
-   - или исследовать полутень в половинном разрешении — README отложил её как меняющую устройство прохода.
+1. **Remove the early exit "all lit" after the first step** — without it, there is no shift in contact shadows (`litall`). But this output gives the most part of the savings: according to [stroke 1](step-2c.md#counters) meters, "all is illuminated" after the first stage - 26–64 % of pairs in the interior. With `litall`, finding a illuminated pair costs a 4 sample as in main. The savings will remain only in the filter (6 instead of 12) and in pairs in the shade.
+2. **Twinkle.** When searching 4 samples and the 4/6 filter, the pattern on the frames still makes noise on the screen +57…+82 %. To get to "+10 %,"you need more samples per frame – this eats up the winnings. Or smoothing the score to TAA, neighbors in space, depth and normal. It's a new technique, he needs his research.
+3. **An honest assessment.** Under TAA, the pattern of personnel in this scheme is cheaper than main only due to early release errors. Without them, the gain, according to the model "≈1,7 ms per sample per"pair, is about 1–3 ms from ≈11, not three times.  `litall` price not measured. I suggest that you show the user this analysis and decide:
+   - take the 1 lever (1, −16 %) as the result of the step and turn on VSM on Mac with the current one PCSS;
+   - or explore penumbra in half resolution - README has set it aside as a changing passageway device.
 
-## Данные
+## Data
 
 `/mnt/shared/gothic-ai/lamp-pcss/bench-2026-11-04-turn2/why/`:
-- кадры вариантов — по папке на вариант; `main-fz` — main с заморозкой, `main-bin` — без неё;
-- пути выхода — `paths-main`, `paths-d6`;
-- таблица — `table.md`.
+- freight options - by folder on the option; `main-fz` — main freezing, `main-bin` without it;
+- exit — `paths-main`, `paths-d6`;
+- table — `table.md`.

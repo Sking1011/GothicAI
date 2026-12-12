@@ -1,84 +1,84 @@
-# Архитектуры, способные снять предел ~11 мс в лесе из 1 024 елей
+# Architectures capable of removing the ~11 ms limit in the forest from 1 024 firs
 
-Дата: 2026-11-25. Статус: исследование к вопросу пользователя «в какой архитектуре можно добиться 8 мс или большего»; бюджет игры и очереди — 0. Продолжает [закрытие проекта 8 мс](tree-8ms.md) и опирается на отраслевой ресерч [opt_geometry.md](research/opt_geometry.md), [opt_far.md](research/opt_far.md), [opt_shadows_rt_wind.md](research/opt_shadows_rt_wind.md). Закрытые пути с числами не повторяются: поузловой и ярусный отсев по ранней глубине, ранняя глубина крон, частичный буфер видимости, дешёвые пути GI, кэш страниц при живом солнце, снижение разрешения.
+Date: 2026-11-25. Status: research on the user question "in which architecture can achieve 8 ms or more"; game budget and queues — 0. Continues [project 8 ms](tree-8ms.md) and relies on industry-specific recerch [opt_geometry.md](research/opt_geometry.md), [opt_far.md](research/opt_far.md), [opt_shadows_rt_wind.md](research/opt_shadows_rt_wind.md). Closed paths with numbers do not repeat: nodular and tiered screening at early depth, early crown depth, partial visibility buffer, cheap GI paths, cache pages in the living sun, lower resolution.
 
-## Коротко
+## Summary
 
-1. Предел ~11 мс задан не отсутствием мер, а **тремя структурными статьями**: альфа-карточки хвои (перерисовка, повторные подачи в страницы теней, альфа-цикл в лучах), ежекадровая перерисовка всех страниц VSM без статики/динамики, и однопоточный тик мира плюс запись команд (~9 мс CPU) на одной graphics-очереди.
-2. **Единственная архитектура, атакующая корень (карточки), — Nanite-подобная**: cluster DAG + буфер видимости + геометрическая/воксельная листва + ветер на костях + кэш VSM. Но Epic прямо пишет: агрегатная листва и скрытые слои ломают occlusion culling Nanite («рисует все слои»), а masked-карточки остаются карточками. Значит переход требует **смены представления листвы** и нового рендер-пути: программа на месяцы, новый контент восьми пород и приёмка вида. Это путь к «8 мс или большего» с запасом.
-3. **Совместимые с текущим рендером архитектурные шаги**: кэш VSM статика/динамика + ступенчатое солнце + канопи-карта/SDF дальних теней и неба (−2…−3,5 мс), async-compute frame graph (−1…−2 мс), data-oriented тик и джобы записи (снимает процессорный потолок). Вместе они дают ~8–9 мс изнутри без смены листвы; каждый начинается с дизайн-фазы без прогонов.
-4. Буфер видимости сам по себе (Decima/HFW) — компонент Nanite-программы, а не самостоятельный выигрыш для карточек; на PC HFW вышла с обычным G-буфером.
+1. The limit of ~11 ms is not set by the absence of measures, but by **three structural articles**: alpha-cards of needles (redrawing, re-submission to shadow pages, alpha-cycle in the rays) every-frame redrawing of all VSM pages without statics/dynamics, and single-threaded world tick plus command recording (~9 ms CPU) on one graphics queue.
+2. **The only architecture that attacks the root (cards) is Nanite-like**: cluster DAG + visibility buffer + geometric/voxel foliage + bud wind + cache VSM. But Epic directly writes: aggregate foliage and hidden layers break occlusion culling Nanite ("draws all layers"), and masked cards remain cards. So the transition requires **leaf-shift** and a new render path: a program for months, new content of eight breeds and acceptance of the species. This is the path to a "8 ms or more" with a margin.
+3. **Compatible with the current rendering architectural steps**:  VSM cache statics/dynamics + step sun + canopy map /SDF far shadows and sky (−2…−3,5 ms) async-compute frame graph (−1…−2 ms) data-oriented tick and record jobs (removes processor ceiling). Together they give ~8–9 ms from the inside without changing the foliage; each starts with a design phase without running.
+4. The visibility buffer itself (Decima/HFW) is a component of a Nanite program, not a self-supporting card win;  PC HFW comes with a regular G buffer.
 
-## 1. Откуда предел: структура цены
+## 1. Where the Limit: Price Structure
 
-Прогретый лес изнутри, P50 по меткам (партия 1 и профиль 24 ноября, [tree-8ms.md](tree-8ms.md)):
+Heated forest from inside, P50 by tags (1 batch and 24 profile November, [tree-8ms.md](tree-8ms.md)):
 
-| Статья | мс | Механизм |
+| Article | ms | Mechanism |
 |---|---:|---|
-| `VSM-rendering` | 2,5–3,2 | каждая страница атласа растеризует свои меши заново каждый кадр; мешлет подаётся в каждую задетую запись (3,45 подачи на мешлет на m2, до 21 записи) |
-| `GBuffer` | 2,9 | 4,44 млн треугольников хвои, 38–39 % доказуемо скрыто, но безопасный отсев дороже экономии; альфа-тест и перерисовка |
-| GI | 2,0–2,3 | трассировка проб и пересвет с альфа-циклом на кандидатах карточек |
-| отбор + HiZ + срез | 1,0 | обход среза и история; отсев на узел/ярус не окупается |
-| свет, небо, пост, прочее | 1,4 | |
-| **GPU всего** | **~11,3** | |
-| CPU главный поток | ~9,0 | тик мира 3,75 (логика NPC), анимация 1,4, запись 2,7; одна graphics-очередь |
+| `VSM-rendering` | 2,5–3,2 | every page of the atlas strips its ponds over again every frame; the meshlet is fed to each hit record (3,45 feed per mesh on m2, up to 21 record) |
+| `GBuffer` | 2,9 | 4,44 million needle triangles, 38–39 % is provably hidden, but safe screening is more expensive than saving; alpha test and redrawing |
+| GI | 2,0–2,3 | tracing of samples and relighting with alpha cycle on card candidates |
+| selection + HiZ + slice | 1,0 | cut-off and history; no-one-to-node/tier dropout pays off |
+| light, sky, fast, etc | 1,4 | |
+| **GPU everything** | **~11,3** | |
+| CPU mainstream | ~9,0 |  3,75 (NPC logic), 1,4 animation, recording 2,7; one- graphics queue |
 
-Три причины, которые меры не снимают:
+Three reasons that the measures do not remove:
 
-- **Карточки с альфа-тестом** платят трижды: перерисовка в GBuffer, повторная растеризация в каждой странице теней, альфа-чтения в лучах GI. Тонкий отсев по глубине прошлого кадра небезопасен (заслон движется/меняет срез), по текущей — требует depth-прохода крон, который съедает выигрыш ([tree-cull-granularity.md](tree-cull-granularity.md), [tree-early-crown-depth.md](tree-early-crown-depth.md)).
-- **VSM без резидентности**: атлас очищается и рисуется целиком каждый кадр ([renderer_vsm.cpp](../../../OpenGothic/common/graphics/renderer_vsm.cpp)); структур кэша страниц и инвалидации нет. Ветер и живое солнце делают каждую страницу динамической.
-- **Одна очередь и однопоточный тик**: Tempest создаёт только graphics и present очереди ([vdevice.cpp](../../../OpenGothic/lib/Tempest/Engine/gapi/vulkan/vdevice.cpp), `createLogicalDevice`), весь compute идёт последовательно с растром; тик мира не распараллелен.
+- **Alpha-test cards** pay three times: redrawing in GBuffer, re-rasterization in each page of shadows, alpha reading in the rays GI. Thin screening in the depth of the past frame is unsafe (the barrier moves / changes the cut), according to the current one - requires a depth-pass of the crown, which eats the winnings ([tree-cull-granularity.md](tree-cull-granularity.md), [tree-early-crown-depth.md](tree-early-crown-depth.md)).
+- **VSM residentless**: the atlas is cleaned and drawn in its entirety every frame ([renderer_vsm.cpp](../../../OpenGothic/common/graphics/renderer_vsm.cpp)); no cache structures and no disability. Wind and the sun make every page dynamic.
+- **One queue and one-threaded tick**: Tempest only graphics and present queues ([vdevice.cpp](../../../OpenGothic/lib/Tempest/Engine/gapi/vulkan/vdevice.cpp), `createLogicalDevice`) are created, all compute is sequentially with the raster; world-tick is not parallel.
 
-## 2. Архитектура A: Nanite-подобная (cluster DAG + буфер видимости + геометрическая листва)
+## 2. Architecture A: Nanite-like (cluster DAG + visibility buffer + geometric foliage)
 
-**Как работает.** Кластеры по ~128 треугольников в DAG; GPU-отсечение в два прохода HZB по глубине текущего кадра (буфер видимости делает его безопасным); материал считается один раз на пиксель отложенно — перерисовки нет; страницы теней отсекают кластеры по глубине страницы; ветер на костях (скиннинг ~0,1 мс на 100 тыс. костей), VSM требует выключенной анимации вдали; дальние LOD — воксельные брики.
+**How it works.** Clusters of ~128 triangles in DAG; GPU-cutting off two passes of HZB in depth of the current (frame buffer visibility makes it safe); material is considered once per pixel postponed - no redrawing; shadow pages cut clusters by page depth; wind on the bones (skinning ~0,1 ms on 100 thousand bones), VSM requires off animation in the distance; far LOD - voxel briques.
 
-**Отраслевые числа и предупреждения** ([opt_geometry.md §3](research/opt_geometry.md), первоисточники Epic):
-- Fortnite: деревья 300–500 тыс. треугольников с Nanite против 10–20 тыс. вершин до; assemblies до 65 тыс. экземпляров частей; скиннинг 0,1 мс/100 тыс. костей, останавливается ниже 0,1 экранного размера.
-- **Epic: агрегатная геометрия (листва) ломает LOD и occlusion culling Nanite** — когда скрытые слои лежат сразу под видимыми, система «рисует все слои»; masked-альфа «работает плохо из-за перерисовки и дорогих масок», карточки остаются карточками. Наши 38 % скрытой хвои — ровно этот случай: Nanite на карточках их не снимет.
-- Воксельная листва даёт плохие ray-traced тени в UE 5.7 (форум, вторично).
+**Industry numbers and warnings** ([opt_geometry.md §3](research/opt_geometry.md), primary Epic):
+- Fortnite:  300–500 thousand triangles with Nanite vs. 10–20 thousand vertices; assemblies up to 65 thousand copies of parts; skinning 0,1 ms/100 thousands of bones, stop below 0,1 screen-size.
+- **Epic: the aggregate geometry (folios) breaks LOD and occlusion culling Nanite** — when the hidden layers lie immediately below the visible layers, the system "paints all the layers"; masked-alpha "'works poorly due to overdrawing and expensive"masks' cards remain cards. Our 38 % hidden needles are just this case: Nanite on cards will not remove them.
+- Voxel foliage gives bad ray-traced shadows in UE 5.7 (forum, secondary).
 
-**Наши пробелы по коду:** меш-шейдеры, кластеры и HiZ-история есть; нет построителя cluster DAG для листвы (`meshoptimizer clusterlod.h` — без гарантии стабильности API), нет буфера видимости и отложенного текстурирования (частичный прототип отвергнут: восстановление материала на пиксель дороже экономии), нет воксельного растра, нет костяного ветра деревьев, VSM не отсекает кластеры по глубине страницы.
+**Our code gaps:** mesh shaders, clusters and HiZ history are; there is no cluster DAG builder for foliage (`meshoptimizer clusterlod.h` - without API stability guarantee), no visibility buffer and delayed texturing (partial prototype rejected recovery of material per pixel is more expensive than)saving, there is no voxel raster, there is no bone wind of trees, VSM does not cut off clusters by depth of the page.
 
-**Цена перехода:** программа модернизации рендера на месяцы + перестройка контента восьми пород (геометрическая/воксельная листва вместо карточек) + приёмка вида пользователем + переработка RT/GI-пути. Выигрыш атакует все три структурные статьи сразу; правдоподобно 8 мс и ниже при внутреннем 720p на RTX 3080, но на нашем контенте не доказано.
+**Transition price:** render modernization program for months + content restructuring of eight breeds (geometric / voxel foliage instead of cards) + user acceptance + RT/GI path processing. Winnings attack all three structural items at once; plausibly 8 ms and below with internal 720p on RTX 3080but not proven on our content.
 
-**Вердикт:** ответ на «или большего» — да, но это программа, а не мера.
+**Verdict:** the answer to "or more" is yes, but it’s a program, not a measure.
 
-## 3. Архитектура B: полный буфер видимости / deferred texturing (Decima, HFW)
+## 3.  B Architecture: Full Visibility Buffer / deferred texturing (Decima, HFW)
 
-Растеризует только ID треугольника и глубину, материал считается один раз в compute; двухфазный HZB по текущей глубине становится безопасным. Для непрозрачной геометрии снимает перерисовку; для карточек — то же предупреждение Epic, что и в A. HFW на PC вышла с обычным G-буфером (свидетельство смешанное). Наш частичный прототип (только хвоя, восстановление из вершин) отвергнут по цене и качеству. **Вердикт:** компонент программы A, не самостоятельный выигрыш для карточек.
+Rasterizes only the ID triangle and depth, the material is counted once in a row compute; two-phase HZB at current depth becomes safe. For opaque geometry removes redrawing; for cards, the same Epic warning as in A. HFW  PC came with a regular G buffer (evidence mixed). Our partial prototype (pigs only, restoration from the tops) rejected for price and quality. **Verdict:** program A component, not a self-supporting card win.
 
-## 4. Архитектура C: кэш VSM + ступенчатое солнце + канопи-карта дальних теней
+## 4.  C architecture: VSM cache + step sun + canopy map of distant shadows
 
-**Кэш страниц.** UE5: статические страницы живут между кадрами, динамика инвалидирует покрытые страницы, поворот солнца сбрасывает сетку; инвалидация GPU-driven. У нас кэш ламп дал +1,6 мс из-за сбора изменений на CPU — нужен GPU-путь. Условие: дальняя листва статична для тени (расширить затухание ветра на теневой проход), солнце шагает квантами (проверить ступень тени клипом). Fortnite вышла без кэша солнечных страниц — свидетельство сложности. Ожидание: `VSM-rendering` −1,5…−2,5 мс.
+**Cash pages.** UE5: static pages live between frames, dynamics invalidate covered pages, the turn of the sun resets the grid; disability GPU-driven. We have a cache of lamps given +1,6 ms due to collecting changes to CPU - you need a GPU path. Condition: long foliage is static for shadow (expand wind attenuation to the shadow passage,)the sun walks with quants (check the shadow step with a clip). Fortnite out without cache of sun pages - evidence of complexity. Waiting: `VSM-rendering` −1,5…−2,5 ms.
 
-**Канопи-карта / heightfield.** Запечённая сверху высота и оптическая плотность крон по кускам (AC4 World Ambient Occlusion, CryEngine Height Map AO, дальний каскад Horizon): видимость неба для проб и ambient (убирает альфа-цикл небесных лучей), дальняя тень солнца за пределами VSM, туман, путь Mac. Ожидание: GI −0,5…−1,0 мс и снятие дальних подач страниц. Проверка дизайна: ошибка затемнения пола против эталона 1–3 % света под пологом.
+**Canopy card / heightfield.** Top-baked height and optical density of crowns in pieces (AC4 World Ambient Occlusion, CryEngine Height Map AO, long-range Horizon): sky visibility for samples and ambient (removes the alpha cycle of celestial rays), far shadow of the sun beyond VSM, fog, path Mac. Waiting: GI −0,5…−1,0 ms and removing long-distance page submissions. Design check: floor dimming error against 1–3 % light standard under canopy.
 
-**Пробелы:** нет резидентности/инвалидации страниц, нет инструмента запекания канопи, нет пути sky-visibility в пробах. **Вердикт:** крупнейший совместимый шаг, −2…−3,5 мс суммарно; дизайн-фаза офлайн (доля переиспользования страниц при ступенчатом солнце, ошибка канопи) до любых прогонов.
+**Gaps:** no residency/disability pages, no canopy baking tool, no sky-visibility pathway in samples. **Verdict:** the largest compatible step, −2…−3,5 ms total; design phase offline (share of reuse of pages in the step sun, error canopy) before any runs.
 
-## 5. Архитектура D: async-compute frame graph
+## 5. Architecture D: async-compute frame graph
 
-**Факт по коду:** Tempest создаёт только graphics и present очереди; весь compute (GI, VSM-отбор, HiZ) идёт на graphics-очереди последовательно с растром. RTX 3080 имеет отдельную async-compute семью. Граф зависимостей кадра позволил бы перекрыть трассировку/пересвет GI и отбор VSM с растром GBuffer там, где зависимости позволяют. Верхняя граница — перекрытие цепочек, оценка офлайн по графу зависимостей и таймстампам архивов; ожидание −1…−2 мс без изменения вида. **Пробелы:** абстракция очередей, модель барьеров, граф кадра — средний движковый проект. **Вердикт:** совместимый шаг, дизайн-фаза без прогонов.
+**Fact by code:** Tempest creates only graphics and present queues; all compute (GI, VSM-selection, HiZ) goes to graphics-queue sequentially with raster. RTX 3080 has a separate async-compute family. The graph of the frame dependencies would allow to block the tracing / re-lighting of GI and the selection of VSM with the GBuffer raster where the dependencies allow. The upper limit is the overlap of chains, the assessment of offline dependencies and time stamps of archives; expectation −1…−2 ms without changing appearance. **Gaps:** abstraction of queues, barrier model, frame graph – average engine project. **Verdict:** compatible step, design phase without runs.
 
-## 6. Архитектура E: data-oriented симуляция и джобы записи
+## 6.  E: data-oriented Simulation and Recording Jobs
 
-Тик мира 3,75 мс однопоточно (логика NPC), запись команд 2,7 мс. ECS/джоб-система и распараллеливание записи снижают главный поток до ~4–5 мс (прецедент в репозитории: society-sim уже data-oriented). Становится ограничителем только когда GPU < 9 мс, то есть после C/D или программы A. **Вердикт:** снимает процессорный потолок, не даёт GPU-выигрыша сейчас; отдельная программа симуляции.
+Tick of the world 3,75 ms single-threaded (NPC logic), 2,7 ms. ECS/job system and parallelization of the record reduce the main stream to ~4–5 ms (precedent in the repository: society-sim already data-oriented). It becomes a limiter only when GPU < 9 ms, i.e. after C/D or program A. **Verdict:** it removes the CPU ceiling, does not give GPU wins now; simulation.
 
-## 7. Что не сработает и почему (не повторять)
+## 7. What won’t work and why (don’t repeat)
 
-- Закрытые пути проекта 8 мс с числами — [tree-8ms.md](tree-8ms.md): поузловой отсев (+1,64 мс), ярус/сектор по ранней глубине (≤0,33 мс), ранняя глубина крон (+0,13…0,35 мс), дешёвый GI (≤0,08 мс или вне допуска), кэш страниц при живом солнце (0 % переиспользования), CPU без логики (<0,5 мс), снижение разрешения (запрещено).
-- Nanite на карточках и агрегатной листве — предупреждение Epic (раздел 2); программный растеризатор — [opt_geometry.md](research/opt_geometry.md) (LOD по размеру треугольника дешевле).
-- OMM и RT-primary на RTX 3080: аппаратного ускорения микрокарт нет, первичные лучи на 720p дороже растра ([opt_shadows_rt_wind.md §2](research/opt_shadows_rt_wind.md)).
+- Closed paths of the project 8 ms with numbers - [tree-8ms.md](tree-8ms.md): node screening (+1,64 ms) tier/sector at early depth (≤0,33 ms), early crown depth (+0,13…0,35 ms) cheap GI (≤0,08 ms or out of tolerance), cache of pages in the live sun (0 % of reuse) CPU without logic (<0,5 ms), lowering the permit (prohibited).
+- Nanite on cards and aggregate foliage - Epic (warning section 2); software rasterizer - [opt_geometry.md](research/opt_geometry.md) (LOD in size of a triangle is cheaper).
+- OMM and RT-primary on RTX 3080: there is no hardware acceleration of microcards, primary rays on 720p more expensive ([opt_shadows_rt_wind.md §2](research/opt_shadows_rt_wind.md)).
 
-## 8. Порядок, если пользователь открывает программу
+## 8. The procedure if the user opens the program
 
-1. **C-дизайн (0 прогонов):** офлайн-доля переиспользования страниц при ступенчатом солнце + ошибка канопи-карты; затем бюджет прототипа отдельно.
-2. **D-дизайн (0 прогонов):** граф зависимостей кадра и верхняя граница перекрытия по архивным таймстампам; затем движковый проект очередей.
-3. **E:** отдельная программа симуляции, после C/D.
-4. **A/B:** решение о программе модернизации рендера и смене представления листвы — единственный путь к «8 мс или большего» с запасом; месяцы, контент, приёмка вида.
+1. **C-design (0 runs):** offline-share of reuse of pages in the step sun + error canopy map; then the prototype budget separately.
+2. **D-design (0 runs):** graph of frame dependencies and upper boundary of overlap on archival timestamps; then-engine-project.
+3. **E:** a separate simulation program, after C/D.
+4. **A/B:** decision on the program of modernization of the render and change the presentation of foliage is the only way to "8 ms or more" with a margin; months, content, acceptance of the view.
 
-Каждая дизайн-фаза отвечает без затрат очереди; прототип только если чистая экономия выше порога 0,5 мс (урок воркспейса).
+Each design phase responds without queue costs; prototype only if net savings are above the 0,5 ms (threshold workspace lesson).
 
-## Ограничения
+## Limitations
 
-Числа A/B — отраслевые сообщения, не замеры на нашем контенте; диапазоны C/D/E — оценки, дизайн-фаза обязана подтвердить офлайн до прогонов. Mac не измерен; путь канопи-карты закрывает и его. Все сравнения плеч — только одной версии кроны и VSM_STATS, с фиксацией частоты SM (уроки воркспейса).
+ A/B numbers are industry messages, not measurements on our content;  C/D/E ranges – ratings, design phase must confirm offline before runs. Mac measured; the path of the canopy map closes it. All shoulder comparisons are only one version of the crown and VSM_STATS, with SM (frequency fixation workspace lessons).

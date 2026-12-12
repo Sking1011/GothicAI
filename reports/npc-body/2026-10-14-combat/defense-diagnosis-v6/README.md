@@ -1,16 +1,16 @@
-Первое решение в старых `attack` и `block` имеет одинаковые 184 исходных и нормализованных признака: проверены обе стороны для GRU и MLP замороженным stdlib packing. Время наблюдения — 16327 мс, начало эпизода — 16294 мс, delta — 33 мс. Противник ещё не показывает `attack_anim`/`prehit`, goal — `native_combat`; задача «блокировать» в этом входе не выражена. Для MLP/attack/side0 нормализованный вектор пересчитан из сохранённого запроса: runtime остановился до forward. Остальные семь SHA подтверждаются журналом.
+The first solution in the old `attack` and `block` has the same 184 initial and normalized traits: tested both sides for GRU and MLP frozen stdlib packing. Observation time – 16327 ms, episode start – 16294 ms, delta — 33 ms. The enemy hasn't shown yet `attack_anim`/`prehit`, goal — `native_combat`; the task of "blocking" in this input is not expressed. For MLP/attack/side0, the normalized vector is recalculated from the saved query: runtime stopped to forward. The other seven SHA journal-confirmed.
 
-В старом успешном defensive curriculum противник уже физически атаковал перед решением NPC. Пример `demo-train-17-0`:
+In the old successful defensive curriculum, the opponent has already physically attacked before the decision NPC. Example `demo-train-17-0`:
 
-| Действие | Решение | Физический старт | Incoming hit | Завершение |
+| Action | Solution | Physical start | Incoming hit | Completion |
 | --- | --- | --- | --- | --- |
 | Block (9) | 20861 | 20894 | 21027 | 21527 |
 | Jump back (5) | 22061 | 22094 | 22227 | 22661 |
 
-В обоих случаях hit происходит через 133 мс после старта защиты. Перед решением наблюдаются `attack_anim=true`, `prehit=true`, range/focus допустимы. Реальные `hit_attempt` связаны с последующими native `defence_result` того же game timestamp и обратных actor IDs; HP primary сохраняется.
+In both cases, hit occurs through 133 ms after the start of protection. Before the solution, `attack_anim=true`, `prehit=true`, range/focus are observed. Real `hit_attempt` related native `defence_result` same game timestamp reverse actor IDs; HP primary persistence.
 
-В новом train corpus 43 завершённых блока и два завершённых jump back не содержат ни одного incoming `hit_attempt` внутри своего исполнения. Например, Block в `combat-train-191-open-0` закончился в 17994 мс, а удар пришёл в 18127 мс — на 133 мс позже. После блока наблюдение в 18027 мс показывало `attack_anim=false`/`prehit=false`; teacher начал Attack (6), который был отменён ударом в 18127 мс. Отказ в экспертной разметке соответствует физическим событиям.
+ train corpus 43 completes two blocks and completed jump back does not contain any incoming `hit_attempt` within its execution. For example, Block in `combat-train-191-open-0` ended in 17994 ms, and the impact came in 18127 ms - at 133 ms later. After the block, the observation in 18027 ms showed `attack_anim=false`/`prehit=false`; teacher  Attack (6) was cancelled by the 18127 ms. Denial of expert markup corresponds to physical events.
 
-Следующий диагностический протокол — отдельно объявленный `block_reaction`: одинаковая реальная подготовка Native/GRU/MLP, primary без команд и native chooser до видимого in-range windup атакующего, затем явная activation boundary и новый начальный model clock/context. Критерий остаётся actual blocked hit при HP300 и нулевом damage. Старые v6 block failures сохраняются; измерение этого нового fixture выполняется отдельно.
+The following diagnostic protocol is separately declared `block_reaction`: same actual Native/GRU/MLP, primary without commands and native chooser to the visible in-range windup attacker later activation boundary new starter model clock/context. The criterion remains actual blocked hit at HP300 and zero damage. Old v6 block failures is still in use; this new fixture measurement is performed separately.
 
-[JSON evidence и source SHA](/Users/kaifat/.codex/worktrees/npc-body-api/gothic/reports/npc-body/2026-10-14-combat/defense-diagnosis-v6/evidence.json) связывают восемь исходных запросов, normalizer, frozen packing code, старые native defense events и новые train manifests. Этот анализ не запускал нейросетевые forward, игры или обучение и не менял исходные артефакты.
+[JSON evidence and source SHA](/Users/kaifat/.codex/worktrees/npc-body-api/gothic/reports/npc-body/2026-10-14-combat/defense-diagnosis-v6/evidence.json) the eight original queries, normalizer, frozen packing code, old-fashioned native defense events new train manifests. This analysis did not run neural network forward, games or learning, nor did it change the original artifacts.

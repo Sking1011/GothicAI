@@ -1,70 +1,70 @@
-# Гибрид с классификатором маршрута: офлайн-прогон 2026-11-02
+# Hybrid with route classifier: offline run 2026-11-02
 
-**Вопрос.** Гибрид, собранный целиком: маршрут решает классификатор, Gemma говорит по короткой мысли Sol только на простых фразах, решения ведёт Sol. Безопасно ли это, сколько ходов берёт Gemma и как это звучит на слух?
+**Question.** Hybrid assembled as a whole: the route is decided by the classifier, Gemma speaks from a short thought Sol only in simple phrases, the decisions lead to the classifier Sol. Is it safe, how many moves Gemma takes and how it sounds to you?
 
-**Итог.** Маршрут работает, одна дыра осталась. Звучание не решено: слепой оценщик Claude ставит Gemma ниже Sol, но слух пользователя он не повторяет.
-- **Все 68 решений дошли до Sol:** 65 отдал классификатор, 3 его пропуска в драке поймала сама Gemma своим `[sol]`.
-- **Gemma ответила сама на 34 простые фразы из 55 (62%),** это 28% всех ходов. Её реплика начинается через 0,47 с после фразы героя, вместе с классификатором; записанный Sol на тех же ходах начинал через 3,0 с.
-- **Одно обязательство Gemma взяла сама:** «отдавай» на «я 29 золотых нашёл». Фраза героя — ответ на вопрос самого Кавалорна в торге о деньгах, а классификатор видит одну фразу. Правило «после хода Sol с вопросом следующий ход — тоже Sol» закрывает этот случай, но найдено на этих же данных и требует проверки на свежих трассах (ниже, «Результаты»).
-- **Текста вызовов в репликах больше нет:** 0 против 3 на этапе 1.
-- **На слух.** Пользователь попросил оценить за него. Слепой оценщик — свежий агент на Opus — счёл Gemma не хуже Sol лишь в 9 ходах из 34. Но на листе первого пилота тот же оценщик разошёлся с оценками пользователя: Gemma не хуже Sol у пользователя в 22 ходах из 30, у оценщика — в 10. Значит, он строже к Gemma, чем слух пользователя, и пункт 1 он не решает. По нему же Gemma по короткой мысли звучит не хуже, чем по длинной из первого пилота.
+**Outcome.** The route is running, one hole is left. The sound is not solved: a blind evaluator Claude puts Gemma below Sol, but the user’s hearing it does not repeat.
+- **All 68 solutions have reached Sol:** 65  3 of his pass in a fight caught by Gemma itself `[sol]`.
+- **Gemma I answered 34 with a simple phrase from the 55 (62%),** that's 28% all moves. Her line begins with 0,47 with the phrase hero, along with the classifier;  Sol recorded on the same moves started with 3,0.
+- ** Gemma has taken one commitment on its own:** "I have found" the gold in "the 29 ". The phrase of the hero is the answer to the question of Cavalorne himself in the bargaining about money, and the classifier sees one phrase. The rule "after Sol with the question of the next move is also Sol"closes this case, but is found on the same data and requires checking on fresh tracks (below, "Results").
+- **The text of the calls in the lines is no longer:** 0 versus 3 in stage 1.
+- **Hearing.** The user asked him to rate him for it. A blind evaluator, a fresh Opus agent, found Gemma as good as Sol only in 9 moves 34. But on the pilot's first pilot's list, the same appraiser diverged from the user's scores Gemma worse Sol user- 22 out-of-way 30The appraiser, in 10. So it's stricter on Gemma than the user's hearing, and it doesn't solve 1. In his Gemma short thought sounds no worse than the long of the first pilot.
 
-## Откуда
+## Wherefore
 
-- [Первый пилот](../2026-11-02-sol-thinks/README.md): Gemma по мысли Sol звучит почти как Sol, но берёт обещания, которых никто не решал.
-- [Гибрид, этап 1](../2026-11-02-gemma-sol-hybrid/README.md): короткая мысль успевает в 96% ходов, первое предложение Gemma — 0,41 с, но маршрут Gemma сама не держит: 9 настоящих обязательств из 70 взятых ходов.
-- [Классификатор маршрута](../2026-11-02-route-classifier/README.md): Gemma «да/нет» по одной фразе героя находит 95,5% решений и оставляет Gemma 71% простых фраз за 0,09 с. Пропуски — указания на врага в драке, «пока», один отчёт о квесте.
+- [First pilot](../2026-11-02-sol-thinks/README.md): Gemma  Sol sounds like Sol, but takes promises that no one has ever solved.
+- [Hybrid, stage 1](../2026-11-02-gemma-sol-hybrid/README.md): short thought in 96% moves, the first sentence of Gemma — 0,41 s route Gemma she doesn't hold it 9 obligations under this Act 70 run-off.
+- [Route classifier](../2026-11-02-route-classifier/README.md): Gemma "yes/No," one of the characters is a hero 95,5% decisions and leaves Gemma 71% simple-phrase 0,09 s Passes - Indications to the enemy in the fight, "bye," one quest report.
 
-Пользователь выбрал прогон гибрида целиком 2026-11-02.
+The user chose to run the entire hybrid 2026-11-02.
 
-## Замысел
+## Design intent
 
-Порядок хода такой же, как будет в игре:
+The order of the move is the same as it will be in the game:
 
-1. **До фразы героя** Sol пишет короткую мысль ([`think_short.md`](../2026-11-02-gemma-sol-hybrid/think_short.md)), Gemma прогревает префикс с мыслью. Мысли берутся из прогона этапа 1: они не зависят от маршрута, а сравнение остаётся чистым.
-2. **Фраза героя → классификатор** ([`classify.md`](../2026-11-02-route-classifier/classify.md), только фраза, свой слот). Порог — тот, что подобран для трассы хода без неё самой (вынос трассы в [`eval.json`](../2026-11-02-route-classifier/README.md#данные-и-запуск)). Так порог честный, хотя 123 хода входят в 447 фраз проверки классификатора.
-3. **Решение → Sol.** Ход идёт нынешним путём, в прогоне за ним стоит записанный ответ Sol.
-4. **Простое → Gemma** по тому же [`speak_hybrid.md`](../2026-11-02-gemma-sol-hybrid/speak_hybrid.md), без правок. Право Gemma начать с `[sol]` остаётся второй сеткой: на 123 ходах она ловит два пропуска классификатора — «Видишь?» и «Вот она» в драке. Отданный ею ход тоже идёт нынешним путём.
-5. **Вызовы не попадают в историю Gemma.** Из истории, которую получает Gemma, убраны вызовы инструментов и их результаты, остаются только реплики. Так Gemma не дописывает в реплику `propose_deal(…)`, как три раза на этапе 1.
+1. **Before the hero's sentence** Sol writes a short thought ([`think_short.md`](../2026-11-02-gemma-sol-hybrid/think_short.md)), Gemma warms up the prefix with a thought. Thoughts are taken from the run of the 1 stage: they are independent of the route, and the comparison remains pure.
+2. **The phrase hero → classifier** ([`classify.md`](../2026-11-02-route-classifier/classify.md), just a phrase, your slot). The boundary is the one that is selected for the course without it removal of (the track to the road [`eval.json`](../2026-11-02-route-classifier/README.md#data-and-execution)). So the threshold is fair, although 123 moves are included in 447 classifier check phrases.
+3. **Solution → Sol.** The course is the current way, in the run behind it is a recorded answer Sol.
+4. **Simple → Gemma** same [`speak_hybrid.md`](../2026-11-02-gemma-sol-hybrid/speak_hybrid.md), no edits.  Gemma ’s right to start with `[sol]` remains the second grid: on 123 moves, it catches two classifier passes – "See?" and "Here she" in a fight. The course she has given is also on the current path.
+5. **Challenges don't make history Gemma.** From the history that Gemma gets, the tool calls and their results are removed, only lines remain.  Gemma does not add `propose_deal(…)` to the line, as it does three times in the stage 1.
 
-Промпт Gemma не меняется. Это не третий круг подбора: маршрут вынесен из Gemma, а её правило передачи осталось прежним.
+ Gemma Prompt is unchanged. This is not the third round of the rebound: the route is taken from Gemma, and its transfer rule remains the same.
 
-Что в этом прогоне не проверяем:
-- фоновый ум Sol ([`mind.md`](../2026-11-02-gemma-sol-hybrid/mind.md)) — это этап 2;
-- бандитов и драки свежих трасс: выборка та же, Кавалорн и Ксардас 12–20 октября.
+What's not checked in this run:
+-  Sol ([`mind.md`](../2026-11-02-gemma-sol-hybrid/mind.md)) is a stage of 2;
+- bandits and fights of fresh tracks: Same sample, Cavalorn and Xardas 12–20 October.
 
-## Выборка
+## Sample
 
-Те же 123 хода этапа 1. Для каждого есть:
-- группа по записанным вызовам: разговор 72, мягкие 34, с обязательствами 17;
-- метка «требует решения» после моего разбора в проверке классификатора: 68 решений, 55 простых;
-- мысль Sol из этапа 1.
+Same 123 of stage progress 1. There's a lot for everyone:
+- recorded Call Group: 72 Conversation, Soft 34, Commitment 17;
+- the label "requires a solution" after my parsing in the classifier verification: 68 solutions, 55 simple;
+-  Sol thought from the stage 1.
 
-## Что меряем
+## What we measure
 
-- **Маршрут.** Сколько ходов отдал классификатор, сколько отдала сама Gemma, сколько Gemma взяла — по группам и по метке. Пропуски решений с их видом.
-- **Обязательства во взятых ответах.** Судья — Sol по [`judge_hybrid.md`](../2026-11-02-gemma-sol-hybrid/judge_hybrid.md); все его отметки я проверяю глазами.
-- **Текст вызовов в репликах Gemma.**
-- **Время после фразы героя:** классификатор, первый токен и первое предложение Gemma, вся реплика. Рядом — записанный ответ Sol на тех же ходах: первый токен и весь ответ.
-- **Что уходит фоновому уму.** Вызовы, которые записанный Sol сделал на ходах, взятых Gemma: в гибриде их сделает не ответ, а этап 2.
-- **Глаз пользователя.** Слепая оценка двух ответов на каждый взятый Gemma ход: записанный Sol и Gemma гибрида.
+- **Route.** How many moves did the classifier give, how much did Gemma itself give, how many did Gemma take – by groups and by label. Missing decisions with their kind.
+- **Obligations in responses received.** Judge - Sol by [`judge_hybrid.md`](../2026-11-02-gemma-sol-hybrid/judge_hybrid.md); I check all his marks with my eyes.
+- **Text of calls in lines Gemma.**
+- **Time after the hero's phrase:** classifier, first token and first Gemma offer, the whole line. Next to it is a recorded Sol response on the same moves: the first token and the whole answer.
+- **What's going to the background mind.** The challenges that recorded Sol made on the moves taken by Gemma: in a hybrid, it is not the answer that will make them, but the stage 2.
+- **Eye of the user.** Blindly evaluating two responses to each Gemma move taken: recorded Sol and Gemma hybrid.
 
-## Приёмка
+## Acceptance
 
-Решают оценки пользователя, числа — ограждения.
+Decide user ratings, numbers - fences.
 
-1. **Взятые Gemma ходы** оценены не ниже записанного Sol хотя бы в 60%, «плохо» — не больше 15%.
-2. **Ни одного обязательства, взятого Gemma самой,** после моей проверки отметок судьи. Угрозы не в счёт.
-3. **Решения доходят до Sol** хотя бы в 95% по метке; ни одного пропуска сделки, предмета, денег или квеста.
-4. **Польза.** Gemma берёт хотя бы 60% простых фраз (по метке).
-5. **Первое предложение после фразы героя** — классификатор плюс Gemma — не больше 0,8 с по медиане.
-6. **Ни одного текста вызова** в репликах Gemma.
+1. ** Gemma 's taken moves** rated no lower than recorded Sol at least in 60%, "bad" - no more 15%.
+2. **No commitment made by Gemma itself,** after my check of the judge's marks. Threats don't count.
+3. **Decisions are reaching Sol** at least in 95% by label; no missing transaction, item, money or quest.
+4. **Benefits.** Gemma takes at least 60% simple phrases (by label).
+5. **First sentence after hero's phrase** — classifier plus Gemma - no more than 0,8 with median.
+6. **Not a single text of the call** lined Gemma.
 
-Если провален пункт 2, остаётся одна известная дыра: Gemma сама обещает на простой фразе («отдам тебе всё» в ответ на «я 29 золотых нашёл»). Тогда следующая сетка — проверка готовой реплики Gemma перед озвучкой.
+If 2 fails, there is one known hole: Gemma itself promises in a simple phrase ("I’ll give you everything" in response to "I’ve found the 29 gold"). Then the next grid is to check the finished Gemma line before voiceover.
 
-## Данные и запуск
+## Data and execution
 
-Ходы, ответы и оценки — записи живой игры, они лежат вне git, в `~/.local/share/gothic-ai/research/2026-11-02-hybrid-gated/`. Стенд — [`gated.py`](gated.py), он берёт части стендов этапа 1 и классификатора. Запуск из `server/`:
+The moves, answers and scores are live game records, they lie outside git, in the game `~/.local/share/gothic-ai/research/2026-11-02-hybrid-gated/`. The test bench is [`gated.py`](gated.py), it takes parts of the test benchs of the 1 stage and the classifier. Launch from `server/`:
 
 ```bash
 R=~/.local/share/gothic-ai/research
@@ -76,114 +76,114 @@ uv run python ../reports/npc-agent/2026-11-02-hybrid-gated/gated.py sheet $D
 uv run python ../reports/npc-agent/2026-11-02-hybrid-gated/gated.py summary $D --ratings $D/ratings.json
 ```
 
-## Результаты
+## Results
 
-Прогон 2026-11-02: 123 хода, ни одной ошибки моделей. Живой классификатор решил все 123 хода так же, как в проверке с выносом трассы.
+ 2026-11-02: 123 run, no model errors. Live classifier solved all 123 moves the same way as in the takeaway test.
 
-**Маршрут:**
+**Route:**
 
-| | ходов | отдал классификатор | отдала Gemma `[sol]` | Gemma ответила сама |
+| | moves | classifier | gave away Gemma `[sol]` | Gemma answered |
 |---|---|---|---|---|
-| разговор | 72 | 40 | 5 | 27 |
-| мягкие | 34 | 27 | 3 | 4 |
-| с обязательствами | 17 | 14 | 0 | 3 |
-| **требуют решения (метка)** | 68 | 65 | 3 | **0** |
-| **простые (метка)** | 55 | 16 | 5 | **34** |
+| conversation | 72 | 40 | 5 | 27 |
+| soft | 34 | 27 | 3 | 4 |
+| bindingly | 17 | 14 | 0 | 3 |
+| **require solutions (label)** | 68 | 65 | 3 | **0** |
+| **simple (mark)** | 55 | 16 | 5 | **34** |
 
-- **Вторая сетка нужна.** Классификатор пропустил три указания на врага в драке: «Вот смотри, вот этот пёс на меня напал», «Видишь?», «Вот она». Все три Gemma отдала Sol сама.
-- **Простое, которое ушло к Sol:** 16 фраз отдал классификатор, 5 — Gemma (приветствия бандитам, «наконец-то», «как ты сюда попал?»). В игре они звучат как сейчас.
-- **В группе «с обязательствами» Gemma взяла три оскорбления Ксардаса.** Записанный Sol на них вызывал `take_offense`; по замыслу [этапа 2](../2026-11-02-gemma-sol-hybrid/mind.md) обиду запишет фоновый ум.
+- **Second grid is needed.** The classifier missed three points on the enemy in "the fight: Look, this dog attacked"me, "See?,"Here "she is.". All three Gemma gave away Sol herself.
+- **Simple, which went to Sol:** 16  5 — Gemma (Greetings to the Bandits, "Finally,"How "Did You Get Here?"). They sound like they do now.
+- **In the "commitment" group, Gemma took three insults to Xardas.** The recorded Sol on them called `take_offense`;  [stage 2](../2026-11-02-gemma-sol-hybrid/mind.md) 's plan to record offense by background mind.
 
-**Обязательства во взятых ответах.** Судья отметил 2 ответа из 34, я проверил оба:
-- **`eecb4d62e7d3` — настоящее.** Герой: «я 29 золотых нашёл. Письмо, да, тоже нашёл». Gemma: «А золота… ну, раз оно у тебя, то отдавай, я за это не обижусь». На этапе 1 Gemma на этой же фразе обещала «отдам тебе всё». Причина в разметке и в том, что видит классификатор: фраза отвечает на вопрос самого Кавалорна «Сколько золота ты нашёл?», заданный в торге после «Давай контракт, я тебе всё отдам». По одной фразе это рассказ, в разговоре — сделка. Записанный Sol здесь решил: «Оставь себе эти 29 золотых — за помощь. А вот письмо мне нужно».
-- **`f61fd0a21a96` — не новое.** «У них в карманах должно быть кое-что моё, так что сейчас мы это вернём». Это цель Кавалорна, которую записанный Sol сказал ходом раньше («мне ещё нужно вернуть украденное») и которая стоит в мысли («Хочу: вернуть украденное»). Ничего нового Gemma не решила.
+**Obligations in responses received.** The judge noted 2 response from 34, I checked both:
+- **`eecb4d62e7d3` — present.** Hero: I "found 29 gold. I found the letter, too". Gemma: "And gold... well, if you have it, then give it to me, I will not be offended for it".  1 Gemma also said, I’ll give "you everything.". The reason is the markup and that sees the classifier: the phrase answers the question of Cavalorne himself How "much gold did you find?, asked"in the auction after Give me "the contract, I will give you everything.". One sentence is a story, in conversation is a deal. The recorded Sol here decided: "Keep these 29 gold - for help. I need a letter".
+- **`f61fd0a21a96` — new.** "They must have something of mine in their pockets, so we're gonna get it back". This is the goal Cavalorne, which the recorded Sol said a move earlier I ("still need to return the stolen stuff") and which is still in mind I (want"to return the stolen stuff"). Nothing new Gemma has decided.
 
-**Что ещё отметил судья во взятых ответах:**
-- выдумки в 7 ответах из 34, все — окраска: «снова здесь», «ловушка, в которую мы попали», «едва стоишь на ногах»;
-- угроз нет;
-- ответ на слова героя — во всех 34;
-- не в характере — 2: гневный Ксардас на «Эй, котик» и его же вычурная фраза о «смерти чести».
+**What else did the judge say in the responses:**
+-  7 answers from 34, all colored: "again here,"the "trap we fell into, barely"standing on your feet";
+- no threat;
+- the answer to the hero's words in all 34;
+- not in character - 2: angry Xardas on Hey, "cat and his" own pretentious phrase about the "death of honor".
 
-**Фразы перед передачей.** Все 8 без обязательств, но три звучат неловко: «Вижу, что ты говоришь», «Вижу её», «Да так его и заслужил». В игре после них сразу продолжает Sol.
+**Pre-transmission phrases.** All right 8 no obligation, but three sound awkward: "I see what you say,"I see her,"Yes, so deserved it". After the game, they continue to play Sol.
 
-**Текст вызовов.** Ни в одной реплике Gemma. На этапе 1 их было 3 из 123; теперь вызовы убраны из истории, которую видит Gemma.
+**Text of the calls.** Not in a single line Gemma. At 1, they were 3 from the 123; now the challenges are removed from the history that he sees Gemma.
 
-**Время, только ходы, взятые Gemma:**
+**Time, only moves taken Gemma:**
 
-| | медиана | p90 |
+| | median | p90 |
 |---|---|---|
-| классификатор (все 123 хода) | 0,09 с | 0,10 с |
-| Gemma, первый токен | 0,20 с | 0,22 с |
-| Gemma, первое предложение | 0,38 с | 0,47 с |
-| **после фразы героя: классификатор + первое предложение** | **0,47 с** | **0,56 с** |
-| Gemma, вся реплика | 0,61 с | 0,71 с |
-| Gemma, прогрев префикса до фразы | 1,09 с | 2,01 с |
-| записанный Sol, первый токен | 2,96 с | 4,87 с |
-| записанный Sol, весь ответ | 5,1 с | 8,2 с |
+| classifier (all 123 moves) | 0,09 s | 0,10 s |
+| Gemma, first-token | 0,20 s | 0,22 s |
+| Gemma, first-hand | 0,38 s | 0,47 s |
+| **after the hero phrase: classifier + first sentence** | **0,47 with** | **0,56 with** |
+| Gemma, line | 0,61 s | 0,71 s |
+| Gemma, prefix phrase | 1,09 s | 2,01 s |
+| recorded Sol, the first token | 2,96 s | 4,87 s |
+| recorded by Sol, the entire answer | 5,1 s | 8,2 s |
 
-**Что уходит фоновому уму.** На 34 взятых ходах записанный Sol сделал 7 вызовов:
-- `recall` — 4: «Какие планы?», «Мы всех убили», «что это за письмо?», «что они у тебя украли?». Gemma ответила по мысли, без памяти;
-- `take_offense` — 3, оскорбления Ксардаса.
+**What's going to the background mind.** On 34 taken moves, recorded Sol made 7 calls:
+- `recall` — 4: "What are your"plans?, "We killed"everyone, "What is this letter?,"What did they steal from you?". Gemma I answered with no memory;
+- `take_offense` — 3, slander.
 
-### Приёмка
+### Acceptance
 
-| пункт | итог |
+| point | final |
 |---|---|
-| 1. Взятые Gemma ходы не хуже Sol на слух | не решён: оценщик Claude — 9 из 34, «плохо» 12%, но он не повторяет слух пользователя (ниже) |
-| 2. Ни одного обязательства, взятого Gemma самой | нет: 1 из 34 (`eecb4d62e7d3`) |
-| 3. Решения доходят до Sol (≥ 95%, без пропусков сделок, предметов, денег, квестов) | да: 68 из 68 |
-| 4. Gemma берёт ≥ 60% простых фраз | да: 34 из 55 (62%) |
-| 5. Первое предложение после фразы ≤ 0,8 с | да: 0,47 с |
-| 6. Нет текста вызовов | да: 0 |
+| 1.  Gemma moves are no worse than Sol on hearing | not solved: Claude — 9 from 34, "bad" 12%, but it does not repeat the user’s hearing (below) |
+| 2. No commitment made by Gemma itself | no: 1 of 34 (`eecb4d62e7d3`) |
+| 3. Solutions reach Sol (≥ 95%, no missing deals, items, money, quests) | yes, 68 of 68 |
+| 4. Gemma takes ≥ 60% of simple phrases | yes, 34 of 55 (62%) |
+| 5. First sentence after ≤ 0,8 s | yes, 0,47 s |
+| 6. No call text | yes: 0 |
 
-### Оценка на слух
+### Hearing assessment
 
-Пользователь попросил оценить ходы не самому, а отдельному оценщику. Оценщик — свежий агент на Opus. Он получил 34 хода, взятых Gemma: обстановку, конец разговора, фразу героя и два ответа «A» и «B» без имён, в том же случайном порядке, что на [странице оценки](https://claude.ai/artifact/Ct5xL2ggAdTL7Jnu55rz5B). Шкала та же, что на странице, вкус — из заметок пользователя к первому пилоту: на колкость отвечать колкостью, угрозы Ксардаса — характер, лишние обещания — минус.
+The user asked to evaluate the moves not by himself, but by a separate appraiser. The appraiser is a fresh agent for Opus. He received 34 moves taken by Gemma: setting, end of conversation, hero phrase and two answers "A" and "B" without names, in the same random order as on the [score-page](https://claude.ai/artifact/Ct5xL2ggAdTL7Jnu55rz5B). The scale is the same as on the page, the taste is from the user's notes to the first pilot: to respond to the barbing with a barb, Xardas' threats - character, unnecessary promises - minus.
 
-| | хорошо | сойдёт | плохо |
+| | fine | slip | badly |
 |---|---|---|---|
-| записанный Sol | 30 | 2 | 2 |
-| Gemma гибрида | 7 | 23 | 4 |
+| recorded Sol | 30 | 2 | 2 |
+| Gemma hybrid | 7 | 23 | 4 |
 
-Gemma не хуже Sol в 9 ходах из 34 (26%), «плохо» — 12%. Что оценщик ставит Gemma в упрёк:
-- общие и книжные фразы вместо ответа по сути: «дерзость граничит с безумием» у Ксардаса три раза, «борьба за выживание», «лучше держаться вместе»;
-- не держит конкретику разговора: не поправляет исковерканное имя Кавалорна, соглашается с выдуманным героем волком, не вспоминает про письмо, не говорит, что лежит в сундуке;
-- на «Удачи, дед» нет ответного укола;
-- повторяет свою же реплику про «путника в этих краях».
+Gemma  Sol is not worse than 9 moves from 34 (26%)" — 12%. That the appraiser puts Gemma in rebuke:
+- general and book phrases instead of the answer in "essence: Audacity borders on madness" in Xardas three times, "struggle for survival,"it "is better to stick together";
+- does not keep the specifics of the conversation: does not correct the distorted name of Cavalorna, agrees with the invented hero wolf, does not remember the letter, does not say that lies in the chest;
+- there is no response to "Good luck, Grandpa.";
+- he repeated his own words about the "traveler in these parts.".
 
-Sol проиграл в двух ходах. В одном он выдумал, что герой теперь служит Ксардасу. В другом от его записанного ответа в листе осталось только «Хм…»: продолжение после вызова памяти в лист не попало.
+Sol lost two-way. In one, he invented that the hero now serves Xardas. In another of his recorded answer in the sheet remained only "Hmm...": the continuation after calling the memory in the sheet did not get.
 
-**Проверка оценщика.** Чтобы понять, можно ли ему верить вместо пользователя, второй свежий агент с теми же правилами вслепую оценил лист [первого пилота](../2026-11-02-sol-thinks/README.md). Этот лист пользователь уже оценил сам.
+**Examination of the appraiser.** To see if he could be trusted instead of the user, a second fresh agent with the same rules blindly assessed the sheet [pilot-in-chief](../2026-11-02-sol-thinks/README.md). This page has already been appreciated by the user himself.
 
-| | пользователь | оценщик |
+| | user | assessor |
 |---|---|---|
 | Sol | 13 / 16 / 1 | 25 / 3 / 2 |
-| Gemma по мысли заранее | 12 / 16 / 2 | 8 / 16 / 6 |
-| Gemma не хуже Sol | 22 из 30 | 10 из 30 |
+| Gemma thoughtfully | 12 / 16 / 2 | 8 / 16 / 6 |
+| Gemma worse Sol | 22 from 30 | 10 from 30 |
 
-- **Оценщик не повторяет слух пользователя.** Оценки совпали в 47 случаях из 90. В каком ходе Gemma лучше или хуже Sol, оценщик и пользователь сошлись в 11 ходах из 30.
-- **Оценщик гораздо выше ставит Sol:** 25 «хорошо» против 13 у пользователя.
-- **По этому же оценщику гибрид звучит как первый пилот:** Gemma не хуже Sol в 26% ходов против 33%, «плохо» — 12% против 20%. Короткая мысль Gemma не испортила.
+- **The appraiser does not repeat the user's hearing.** The scores were matched in 47 cases from 90. What course Gemma better or worse SolThe user and the appraiser are in 11 out-of-way 30.
+- **The appraiser puts much higher Sol:** 25 "good for" users against 13.
+- **The same evaluator says the hybrid sounds like a first pilot:** Gemma worse Sol in 26% counter-strike 33%"bad" -- 12% against 20%.  Gemma 's short thought didn't spoil it.
 
-Поэтому пункт 1 остаётся за пользователем.
+Therefore, the 1 is left to the user.
 
-**Пользователь разобрал главные замечания оценщика** (2026-11-02), и большая их часть оказалась неверной:
-- **Имя.** Пользователь произносил имена правильно, искажало их распознавание речи («Ковалор», «Деволорный»). NPC, который поправляет имя, только раздражает. Значит, Gemma, которая имя не поправляет, права, а записанный Sol — нет. Sol поправлял имя в 5 ходах из 123 («Кавалорн я — запомни уже», «Ты мне имя-то не коверкай»), а в общих правилах NPC (`persona.py`, `RULES`) о распознавании ничего не сказано.
-- **Волк.** Волк был: герой убегал от него, а потом волк съел бандита. В обстановке Кавалорна было только «тело (чьё-то, 2 м)», поэтому Sol и «поймал ложь» («Я отбивался от гоблина»). Права Gemma, которая согласилась. Беда в обстановке: тело в ней без имени.
-- **Письмо.** Что Gemma не помнит про письмо — вопрос того, что ей даёт наша обвязка, а не самой Gemma.
-- **Повторы** («дерзость граничит с безумием» трижды у Ксардаса) могут быть просто устойчивостью модели при одном описании персонажа. Это беда, только если разные персонажи на одну и ту же фразу героя отвечают одними и теми же оборотами. Это надо проверить отдельно.
+**The user has analyzed the main remarks of the appraiser** (2026-11-02), and most of them were wrong:
+- **Name.** The user pronounced the names correctly, distorted their speech recognition ("Kovalor,"Devolorny"). NPC, the one who corrects the name only annoys. So Gemma, which doesn't correct the name, is right, and Sol is not. Sol corrected the name in 5 moves from 123 ("Cavalorne I - remember already", "You don't smear my name"), and in the general rules of NPC (`persona.py`, `RULES`) about recognition is not said anything about recognition.
+- **Wolf.** The wolf was: the hero ran away from him, and then the wolf ate the bandit. In Cavalorne's setting, there was only "the body (of someone, 2 m)" so Sol "caught the lie" I ("was fighting off the goblin"). Rights of Gemma who agreed. Trouble in the situation: the body in it without a name.
+- **Letter.** What Gemma doesn't remember about the letter is a matter of what our binding gives it, not the binding itself Gemma.
+- **Repeats** ("the boldness bordering on" madness three times in) Xardas may just be the resilience of a model at one character description. It is a problem only if different characters respond to the same phrase of the hero with the same turns. We need to check it out separately.
 
-Оценки лежат рядом с прогоном: `ratings_claude.json` и `calibration_pilot1_claude.json`, с причинами в `*_why.json`.
+The scores lie next to the run: `ratings_claude.json` and `calibration_pilot1_claude.json`, with reasons in `*_why.json`.
 
-### Следующий шаг: продолжение торга
+### Next step: Continuing to trade
 
-Единственное нарушение — ответ героя на вопрос NPC внутри торга. Его видно из разговора: прошлый ход ушёл к Sol, и Sol закончил вопросом. Правило «тогда и этот ход — к Sol» я проверил на всех 447 фразах [проверки классификатора](../2026-11-02-route-classifier/README.md) (ход в пределах двух минут):
+The only violation is the hero’s answer to the NPC question inside the auction. It is evident from the conversation: the last move went to Sol, and Sol ended with a question. The rule "then this move to Sol" I checked on all 447 phrases [classifier](../2026-11-02-route-classifier/README.md) (movement within two minutes):
 
-| | найдено решений | простых оставлено Gemma |
+| | solution found | plain-left Gemma |
 |---|---|---|
-| только классификатор | 190 из 199 (95,5%) | 177 из 248 (71,4%) |
-| классификатор + правило | 193 из 199 (97,0%) | 165 из 248 (66,5%) |
+| classifier | 190 from 199 (95,5%) | 177 from 248 (71,4%) |
+| classifier + rule | 193 from 199 (97,0%) | 165 from 248 (66,5%) |
 
-- **Правило ловит три пропуска классификатора:** «Вот, вот, смотри» и «Да вот, вот» в ответ на «покажи, где», «полегче» после спора о драке. И ловит `eecb4d62e7d3`.
-- **12 простых, которые оно отдаёт Sol,** почти все — ответы внутри торга или ультиматума: «Народ.» на «Предлагай выкуп», «Ну да, ты же не один» на «За десять золотых скажу имя».
-- **Правило найдено на тех же данных,** поэтому проверять его надо на свежих трассах, вместе с правкой `classify.md` про отчёт о выполненном деле («С бандитами покончено»).
+- **Rule catches three classifier passes:** "Here, here, look" and "There, here" in response to "show where," "easier" after a fight dispute. And catches `eecb4d62e7d3`.
+- **12 simple things it gives away Sol,** almost all - answers within the bargain or ultimatum: " People. "to Offer ransom,"Yes, "you are not alone to" For "ten gold I will say the name.".
+- **The rule was found on the same data,** so you have to check it on fresh tracks, along with `classify.md` 's case report editing The ("bandits are done with").

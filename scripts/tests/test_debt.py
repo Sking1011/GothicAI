@@ -409,7 +409,7 @@ def test_scan_failure_exits_nonzero_instead_of_printing_empty_findings(repositor
 
 @pytest.mark.parametrize("fence", ["```", "~~~"])
 def test_doc_now_ignores_headings_inside_fenced_code(repository, config, fence):
-    section = ("## Как работает сейчас\n" + "я" * 80 + "\n" + fence + "bash\n"
+    section = ("## How it works now\n" + "я" * 80 + "\n" + fence + "bash\n"
                "# comment\n## another comment\necho ready\n" + fence + "\nAfter the example.\n")
     (repository / "docs/live.md").write_text(section + "## План\nNot in the section.\n")
     commit(repository, "Document fenced example", "2026-03-02T12:00:00+00:00")

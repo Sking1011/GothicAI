@@ -1,27 +1,27 @@
-# Итоговая карта с живым летописцем, 2026-11-01
+# Final map with a living chronicler, 2026-11-01
 
-Проверка [итоговой карты](../../../docs/achievements.md#как-работает-сейчас) с настоящей моделью (`LLM=chatgpt`) — до этого её видели только с запасным итогом и подставным сервером ([кадры](../2026-11-01-fate-card/README.md)).
+ [final](../../../docs/achievements.md#how-it-works-now) with the real model (`LLM=chatgpt`) – before that it was seen only with a backup result and a shell server ([staff](../2026-11-01-fate-card/README.md)).
 
-## Живой случай `fate_card`
+## Live case `fate_card`
 
-Случай набора `live_director` ([e2e.md](../../../docs/e2e.md#live_director)): герой убивает Браго, летописец решает о подвиге, затем героя убивает Ксардас, и летописец пишет итог.
+The case of `live_director` ([e2e.md](../../../docs/e2e.md#live_director)): the hero kills Brago, the chronicler decides on the feat, then the hero is killed by Xardas, and the chronicler writes the result.
 
 ```sh
 SUITE=live_director RUNS=1 CASES=fate_card LLM=chatgpt scripts/e2e-live.sh
 ```
 
-Итог — `success`, 3 запроса к модели:
+The result is `success`, 3 query to the model:
 
-- убийство Браго летописец дважды не признал подвигом («обычная схватка с бандитом»), поэтому достижений нет;
-- карта пришла через **3,9 с** после `fate_end` (игра ждёт до 30 с), написана моделью (`fallback: false`) и прошла проверку с первой попытки;
-- «**Короткий путь у башни**. В начале своего пути герой убил Браго в честном бою и побывал в башне Ксардаса. Он погиб в первый же день.»
+- the chronicler twice did not recognize the murder of Brago as a feat ("a normal fight with a bandit"), so there are no achievements;
+- the card came via **3,9 with** after `fate_end` (play awaits 30 s), was written by the model (`fallback: false`) and was tested on the first attempt;
+- "**Short way by the tower**. At the beginning of his journey, the hero killed Brago in a fair fight and visited the tower of Xardas. He died the first day."
 
-Строка верна по фактам, кроме «в честном бою»: о ходе боя в фактах ничего нет, это домысел модели. Имя убийцы (Ксардас) модель не упомянула — проверка этого и не требует.
+The line is correct on the facts, except for "fair combat": there is nothing about the course of the battle in the facts, this is the conjecture of the model. The model did not mention the name of the killer (Xardas) - checking this does not require.
 
-## Кадр
+## Frame
 
-[`live.jpg`](live.jpg) — карта в игре от живого летописца: «Оборвавшееся начало», строка в две строки по центру, «Глава 1, день 0», подсказка клавиши внизу. Снято тем же [`shot.sh`](../2026-11-01-fate-card/shot.sh) (стенд `ai fate death` в новой игре, окно снаружи), но вместо подставного сервера — настоящий `gothic-ai serve --llm chatgpt`. Достижений в новой игре нет, поэтому гравюр на кадре нет.
+[`live.jpg`](live.jpg) — map in the game from a live chronicler: "Breaked Beginning", a line in two lines in the center, "Chapter 1, day 0", a key prompt at the bottom. The same [`shot.sh`](../2026-11-01-fate-card/shot.sh) shot ( `ai fate death` test bench in the new game, window outside), but instead of a front server - a real one `gothic-ai serve --llm chatgpt`. There are no achievements in the new game, so there are no engravings on the frame.
 
-Снять кадр внутри живого прогона не вышло: окно игры в e2e снимается пустым, а журнал игры попадает на диск только при выходе, так что момент карты по нему не поймать.
+To shoot a frame inside the live run did not come out: the game window in e2e is removed empty, and the game log gets to the disk only when you exit, so the moment of the card on it can not catch.
 
-Не проверено: карта с гравюрами от живого летописца — для неё нужен признанный подвиг до смерти.
+Not checked: a map with engravings from a living chronicler - for it you need a recognized feat to death.

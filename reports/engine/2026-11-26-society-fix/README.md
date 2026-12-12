@@ -1,59 +1,59 @@
-# D3. Связка барьеров D: удержание cadence + событийный retain + гейт 6
+# D3.  D Barriers: cadence Hold + Event retain + Gate 6
 
-Дата: 2026-11-26. Статус: реализация и замер. Продолжает [D1](../2026-11-26-society-idle/README.md) и [D2](../2026-11-26-society-pose/README.md). Код `main` `2b96021b5`. По просьбе пользователя — преодолеть барьеры D, а не фиксировать их.
+Date: 2026-11-26. Status: implementation and measurement. Continues [D1](../2026-11-26-society-idle/README.md) and [D2](../2026-11-26-society-pose/README.md). Code `main` `2b96021b5`. At the request of the user, overcome the barriers of D, not fix them.
 
-## Гипотеза
+## Hypothesis
 
-D1 и D2 снимали барьеры по одному и оба оказались отрицательны/бесполезны, потому что барьеры связаны:
-- cadence-NPC (основная масса дальних idle) не доходят до раннего тика — `holdsRoutineAfterTick` сбрасывается на кадрах без оценки (D1);
-- даже дойдя, отказывают на гейте 6 `needsLayerPoseUpdate` (D2);
-- правка удержания D1 в одиночку добавляла overhead: `retainDeferredSocietyRoutine` переоценивал eligibility (`societyHoldsRoutine`) **каждый кадр** для каждого удержанного cadence-NPC.
+D1  D2 removed barriers one by one and both were negative/useless because the barriers are linked:
+- cadence-NPC (far-flung idle) do not reach the early tick `holdsRoutineAfterTick` drop off on frames without assessment (D1);
+- even when they get there, they refuse to go to the gate 6 `needsLayerPoseUpdate` (D2);
+- the D1 retention edit added overhead: `retainDeferredSocietyRoutine` overestimated eligibility (`societyHoldsRoutine`) **frame** for each held cadence-NPC.
 
-Событийная симуляция не должна переоценивать каждый кадр: удержание живёт до события пробуждения или следующей нативной оценки. Снимаю все три барьера вместе.
+Event simulations should not overestimate each frame: the retention lives on until the event of awakening or the next native assessment. Removing all three barriers together.
 
-## Правка (минимальная, только постоянный режим Society)
+## Editing (minimum, permanent only Society)
 
-1. **Удержание живёт до оценки** (`societyprojection`): per-actor `groupEvaluated` ставится в `holdRoutine`; цикл освобождения в `sample()` для постоянного режима сбрасывает `heldPoints` только если актёр оценён в этом кадре и не подтверждён. Cadence-NPC на кадрах без тика сохраняет удержание.
-2. **Событийный retain** (`world.cpp retainDeferredSocietyRoutine`): в постоянном режиме не вызывает `societyHoldsRoutine` каждый кадр — только считает отложенных. Удержание инвалидируют события пробуждения (`runDeadlines`, `updateInterest`, нативные `wakeSociety`) и следующая нативная оценка.
-3. **Гейт 6** (`npc_routine.cpp trySocietyEarlyTick`): `needsLayerPoseUpdate` (визуальный слой скелета) не блокирует сон в постоянном режиме; игровой гейт `hasLayerTickWork` (события/переходы) сохранён. Поза спящего догоняется к пробуждению (`resumePose`→`updateAnimation`), физические чтения будят (`syncDeferredAnimation`).
+1. **Retention lives until evaluation** (`societyprojection`): per-actor `groupEvaluated` put in `holdRoutine`;  `sample()` release cycle for permanent mode resets `heldPoints` only if the actor is evaluated in this frame and not confirmed. Cadence-NPC on the frames without a tick retains retention.
+2. **Eventary retain** (`world.cpp retainDeferredSocietyRoutine`): in constant mode does not cause `societyHoldsRoutine` every frame - only counts the postponed. Retention is disabled by awakening events (`runDeadlines`, `updateInterest`, native `wakeSociety`) and the following native assessment.
+3. **gate 6** (`npc_routine.cpp trySocietyEarlyTick`): `needsLayerPoseUpdate` (the visual layer of the) skeleton does not block sleep in a constant mode;  `hasLayerTickWork` game gate (events/transitions) saved. Sleeper posture catches up to wake up (`resumePose`→`updateAnimation`), physical readings wake up (`syncDeferredAnimation`).
 
-**Безопасность устаревшего удержания:** `trySocietyEarlyTick` перед самым засыпанием вызывает `societyHoldsRoutine` (полная проверка блокеров и видимости). Устаревший `heldPoints` лишь допускает попытку; сон происходит только при пройденных гейтах. Нативный путь и непостоянный пилот не изменены.
+**Safety of outdated retention:** `trySocietyEarlyTick`  `societyHoldsRoutine` (complete check of blockers and visibility). The old `heldPoints` only allows for an attempt; sleep only happens when gates are passed. Native path and non-permanent pilot unchanged.
 
-## Способ и бюджет
+## Method and budget
 
-1. Цена той же сборкой: `society-npc-city` OFF/ON, frame-profile (2 прогона). Порог: NPC tick wall ON значимо ниже OFF.
-2. Если положительно — суточный паритет OFF/ON (`--require-journal-identical`, 2 прогона) и цена лес (2 прогона). Гейт безопасности.
-3. При зелёном паритете и значимой цене — оформление выключателя и проверка вида/боя отдельной партией.
+1. Price of the same build: `society-npc-city` OFF/ON, frame-profile (2 run).  NPC tick wall ON significantly below OFF.
+2. If positive – daily parity OFF/ON (`--require-journal-identical`, 2 run) and price forest (2 run). Gate of safety.
+3. With green parity and a significant price - design of the switch and checking the view / combat with a separate batch.
 
-Критерии: паритет побайтно идентичен; цена по зонам значимо ниже OFF (порог ~0,1 мс). Если связка всё равно отрицательна — потолок D подтверждён замером всех комбинаций, фиксация и переход к C.
+Criteria: parity is identical; the price of the zones is significantly lower than OFF ( ~0,1 ms). If the ligament is still negative, the D ceiling is confirmed by measuring all combinations, fixing and transitioning to a new level of the ceiling C.
 
-## Ограничения
+## Limitations
 
-- Изменения только в постоянном режиме Society (`persistentSocietyEnabled`); нативный LOD поз, `canPauseDistantPose`, непостоянный пилот не тронуты.
-- Игровые события анимации (`hasLayerTickWork`) не замораживаются.
-- Видимость не проверяется клипом в этой партии: сон только доказанно невидимых дальних (visibility blocker), поза догоняется до показа; проверка вида обязательна перед «к умолчанию».
+- Changes only in a permanent mode Society (`persistentSocietyEnabled`); native LOD pose, `canPauseDistantPose`, non-permanent pilot untouched.
+- Game Animation Events (`hasLayerTickWork`) are not frozen.
+- Visibility is not checked by the clip in this batch: sleep is only proven to be invisible far (visibility blocker), posture catches up to the show; checking the form is mandatory "before default".
 
-## Итог D3: все комбинации барьеров сняты и замерены — D отрицателен
+##  D3: All Barrier Combinations Removed and Measured – D Negative
 
-Связка трёх правок реализована и замерена той же сборкой (dev-ubuntu, frame-profile, среднее мс/кадр):
+The bundle of three edits is implemented and measured by the same assembly (dev-ubuntu, frame-profile, average ms/frame):
 
-| Сценарий | NPC tick wall OFF → ON | world_logic OFF → ON | спящих |
+| Scenario | NPC tick wall OFF → ON | world_logic OFF → ON | sleeping |
 |---|---:|---:|---:|
-| Город (герой в толпе) | 1,310 → 1,369 (**+0,059**) | 1,639 → 1,713 (+0,074) | 69 |
-| Лес (герой на дороге) | 1,388 → 1,419 (**+0,030**) | 1,715 → 1,740 (+0,025) | 57 |
+| City (hero in the crowd) | 1,310 → 1,369 (**+0,059**) | 1,639 → 1,713 (+0,074) | 69 |
+| The (Woods Hero on the Road) | 1,388 → 1,419 (**+0,030**) | 1,715 → 1,740 (+0,025) | 57 |
 
-Снятие барьеров уменьшило регрессию (город: D2 +0,180 → D3 +0,059), но **не сделало D положительным**. Число спящих не выросло против базового пилота (~69): пул доказанно idle дальних AiFar2 в этих сценариях мал, а cadence-NPC после снятия удержания всё равно не дают экономии.
+Removing barriers reduced regression (city: D2 +0,180 → D3 +0,059), but **it did not make D positive**. Sleeping rates did not rise against base pilot (~69): the pool proved idle long-range AiFar2 in these scenarios is small, and cadence-NPC after the retention is removed still do not give savings.
 
-**Матрица всех попыток (город, NPC tick wall к OFF):**
-- базовый пилот (D1): +0,048;
-- только удержание cadence (D1): +0,069 (overhead retain каждый кадр);
-- только гейт 6 (D2): +0,180;
-- связка удержание + событийный retain + гейт 6 (D3): **+0,059**.
+**Matrix of all attempts (city, NPC tick wall to OFF):**
+- baseman (D1): +0,048;
+-  cadence (D1): +0,069 (overhead retain each frame);
+- gateway 6 (D2): +0,180;
+- holding + Event retain + Gate 6 (D3): **+0,059**.
 
-Единственный слегка положительный случай — суточный паритет D1 (герой неподвижен вдали от всех NPC, долина): −8,5% тиков, wall −1%. В игровых сценариях с движущимся героем (город/лес/рынок) D отрицателен.
+The only slightly positive case is the daily parity of D1 (hero is stationary away from all NPC, valley): −8,5% ticks, wall −1%. In game scenarios with a moving hero (city/forest/market), D is negative.
 
-**Корень (архитектурный).** `SocietyProjection` — параллельная теневая симуляция: `advance`/`sample`/`updateInterest`/dispatch выполняются каждый кадр независимо от числа спящих. Её фиксированный overhead превышает предельную экономию от сна дальних idle NPC, которые **уже дёшевы** (cadence 30 Гц + LOD-поза + удержание распорядка). В городе overhead выше из-за движения героя (`updateInterest` пересчитывает клетки). Экономия растёт с числом спящих × их ценой, но цена дальних idle мала, а пул ограничен. Оценка 0,8–1 мс недостижима в этой архитектуре.
+**Root (architectural).** `SocietyProjection` — parallel shadow simulation `advance`/`sample`/`updateInterest`/dispatch each shot is performed regardless of the number of sleepers. Its fixed overhead exceeds the marginal sleep savings of idle NPC,  **already cheap** (cadence 30 Hz + LOD posture + scheduling retention).  overhead higher in town due to hero movement (`updateInterest` recounts cells). Savings increase with the number of sleepers × their price, but the price of long-range idle is small and the pool is limited.  0,8–1 ms score unattainable in this architecture.
 
-**Решение.** Барьеры D преодолены (удержание cadence, гейт 6, overhead retain) и замерены во всех комбинациях — D остаётся отрицательным в целевых сценариях. Дальнейшее требует не снятия барьеров, а замены теневой симуляции лёгким событийным планировщиком (большой редизайн с неочевидной отдачей при малом потолке экономии). Правки D3 откатаны (движок = main), заметка фиксирует полный результат. **Приоритет — C (параллельный encode, ~1,6–2,0 мс)**: не трогает поведение NPC, адресует реально присутствующую в кадре величину, не зависит от пула idle.
+**Solution.** Barriers D overcome (containment cadencegate 6, overhead retain) and measured in all combinations – D remains negative in target scenarios. Further requires not the removal of barriers, but the replacement of shadow simulation light event planner (a large redesign with non-obvious returns with a small ceiling of savings).  D3 edits rolled back ( = main engine), note captures the full result. **Priority: C (parallel encode, ~1,6–2,0 ms)**: does not touch the behavior of NPC, addresses the value actually present in the frame, does not depend on the pool idle.
 
-Артефакты: `.bench/price-{city,forest}-{off,on}-combined` (сборка `632a0c4cf52a`).
+Artifacts: `.bench/price-{city,forest}-{off,on}-combined` (assembly `632a0c4cf52a`).

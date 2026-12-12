@@ -1,37 +1,37 @@
-# Готовые инструменты для головы с мимикой (обзор 2026-11-10)
+# Ready-made tools for the head with facial expressions (review 2026-11-10)
 
-Зачем: перетяжка MPFB-головы под концепт 3a своей регистрацией дала непохожее лицо ([сверка](likeness-3a-1.jpg)). Вопрос пользователя — есть ли автоматический путь кроме MetaHuman. Обзор по открытым страницам продуктов и статьям; сами инструменты не запускались.
+Why: The MPFB head pull under the 3a concept gave a different face with its registration ([reconciliation](likeness-3a-1.jpg)). The user question is whether there is an automatic path other than the MetaHuman. Review of open product pages and articles; the instruments themselves didn't start.
 
-## Картинки → голова с формами лица
+## Pictures of the head with the shape of the face
 
-| Инструмент | Вход | Выход | Где работает | Цена |
+| Tool | Input | Output | Where does he work | Cost |
 |---|---|---|---|---|
-| [KeenFace](https://digitalproduction.com/2026/10/22/keenface-photos-3d-heads/) (KeenTools, октябрь 2026) | 1–15 картинок, в том числе сгенерированные референсы персонажа | сетка в топологии MetaHuman с шеей и плечами, 4K PBR, 51 форма ARKit под эту голову (нет `tongueOut`), GLB/OBJ/FBX | облако: студия в браузере и REST API | около €15 за голову, 3 головы новому аккаунту бесплатно |
-| [FaceBuilder для Blender](https://keentools.io/products/facebuilder-for-blender) | несколько фото, авто-выравнивание и ручные точки | своя сетка трёх плотностей, 51 форма ARKit, текстура из видов | локально в Blender, macOS Apple Silicon | $19.99 в месяц или $191.88 в год |
-| [Character Creator + Headshot 3](https://www.cgchannel.com/?p=175693) (Reallusion) | фото или готовая сетка (Mesh Mode) | персонаж CC целиком | Windows | $299 + $199 |
+| [KeenFace](https://digitalproduction.com/2026/10/22/keenface-photos-3d-heads/) (KeenTools, october 2026) | 1–15 images, including generated character references | grid in the topology of MetaHuman with neck and shoulders, 4K PBR, 51 form ARKit under this head (no `tongueOut`), GLB/OBJ/FBX | cloud: studio in the browser and REST API | around €15 per head, 3 head new account free |
+| [FaceBuilder for Blender](https://keentools.io/products/facebuilder-for-blender) | a few photos, auto-alignment and hand dots | its own grid of three densities, 51 form ARKit, texture of species | locally Blender, macOS Apple Silicon | $19.99 month-to-month $191.88 yearly |
+| [Character Creator + Headshot 3](https://www.cgchannel.com/?p=175693) (Reallusion) | photo-grid (Mesh Mode) |  CC 's character | Windows | $299 + $199 |
 
-Ограничения: KeenFace отдаёт лысую голову, в шаблоне нет глаз и зубов. Headshot в Mesh Mode требует [убрать с исходной сетки волосы и бороду](https://manual.reallusion.com/Headshot_for_CC/ENU/2.0/06-Mesh-Mode/Source-Mesh-Requirements.html). Формы ARKit у Headshot и состав головы FaceBuilder (глаза, зубы) по страницам не подтверждены.
+ KeenFace gives off a bald head, there are no eyes and teeth in the template. Headshot  Mesh Mode requires [remove hair and beard from the original grid](https://manual.reallusion.com/Headshot_for_CC/ENU/2.0/06-Mesh-Mode/Source-Mesh-Requirements.html). Forms ARKit at Headshot head composition FaceBuilder (Eyes, Teeth) Not Confirmed on Pages.
 
-## Любая сетка → формы лица
+## Any net → face shape
 
-- [OmniFaceRig](https://arxiv.org/abs/2606.08043) (Meta, июнь 2026): сетка без полости рта → до 155 форм FACS, зубы, дёсны и язык, 20–30 с на A100. Открыт набор Omni-Bench; выложен ли код и под какой лицензией — не подтверждено.
-- [MetaHuman Facial Rig Transfer](https://superhivemarket.com/products/mhfrt) — аддон Blender 4.5–5.2, $24.99: натягивает клетку в топологии MetaHuman на любую голову, 52 формы ARKit, Unreal не нужен.
-- [FaceKeys](https://superhivemarket.com/products/facekeys) и [Faceit](https://superhivemarket.com/products/faceit) — аддоны Blender, 52 формы ARKit на готовой сетке; FaceKeys находит точки лица сам, Faceit — по расставленным вручную.
-- [Polywink](https://www.cgchannel.com/2018/07/polywink-creates-blendshapes-and-rigs-for-any-head-model/) — сервис: загружаешь голову, через сутки получаешь 52 формы ARKit. Сведения 2018–2019 годов, цена не найдена.
+- [OmniFaceRig](https://arxiv.org/abs/2606.08043) (Meta, june 2026): mouthless net → to 155 forms FACS, teeth, gums and tongue, 20–30 with on A100. Set open Omni-Bench; whether the code is posted and under what license is not confirmed.
+- [MetaHuman Facial Rig Transfer](https://superhivemarket.com/products/mhfrt) — addon Blender 4.5–5.2, $24.99: pulls the cell in topology MetaHuman on any head 52 form ARKit, Unreal is not required.
+- [FaceKeys](https://superhivemarket.com/products/facekeys)  [Faceit](https://superhivemarket.com/products/faceit) addons Blender, 52 form ARKit on the finished grid; FaceKeys finds the face points himself, Faceit - by hand placed.
+- [Polywink](https://www.cgchannel.com/2018/07/polywink-creates-blendshapes-and-rigs-for-any-head-model/) — service: Load your head, get 52 form in a day ARKit.  2018–2019 years, price not found.
 
-Генераторы 3D (Tripo, Meshy, Rodin, Hunyuan3D) форм лица не дают, только скелет тела.
+ 3D (Tripo, Meshy, Rodin, Hunyuan3D) do not give the shape of the face, only the skeleton of the body.
 
-## Что это значит для нас
+## What does it mean for us
 
-- Волосы и бороду ни один из инструментов не делает: они остаются отдельными частями из генератора.
-- Формы ARKit, подогнанные под голову, закрывают открытый вопрос переноса форм Mark: Audio2Face умеет отдавать веса ARKit.
-- Смена сетки с MPFB — это новая сборка глаз, зубов и языка и новая выгрузка; объём не оценён.
-- Не проверено: как эти инструменты читают рисованный концепт с бородой; можно ли класть в открытый репозиторий сетку в топологии MetaHuman.
+- No one makes hair or beard: they remain separate parts from the generator.
+-  ARKit shapes fitted under the head close the open question of Mark: Audio2Face can give weight ARKit.
+- Changing the grid with MPFB is a new assembly of eyes, teeth and tongue and a new unloading; volume unappreciated.
+- Untested: how these tools read a drawn concept with a beard; can I put a grid in an open repository in topology MetaHuman.
 
-## Бесплатные локальные варианты (проверка того же дня)
+## Free local options (same day check)
 
-Пользователь отклонил платные сервисы: проект открытый и бесплатный, платить за голову нельзя, начинать надо с бесплатного и локального.
+The user rejected paid services: the project is open and free, you can not pay for the head, you need to start with free and local.
 
-- Готового бесплатного «картинка → голова с формами лица» не нашлось. [OmniFaceRig](https://github.com/facebookresearch/omnifacerig) выложил только набор данных под некоммерческой лицензией.
-- [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit) — лицензия MIT, 26 719 вершин, 53 формы с именами ARKit, глаза, зубы, язык и ресницы в составе; текстур нет, и натягивать сетку на эталон всё равно нужно самим. Запасная сетка, если MPFB упрётся в формы.
-- Рабочий путь — наш же: Pixal3D (MIT, dev-ubuntu) даёт модель с цветом, сетка и формы — MPFB. Что с неё берётся, записано в [skin.md](skin.md#круг-2-цвет-и-волосы-с-модели-генератора).
+- Ready free "picture → head with the shapes of the face" was not found. [OmniFaceRig](https://github.com/facebookresearch/omnifacerig) only a set of data is posted under a non-profit license.
+- [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit) —  MIT, 26 719 vertices, 53 shapes with the names ARKit, eyes, teeth, tongue and eyelashes; there are no textures, and you still need to pull the grid in the test environmentard yourself. A backup grid if MPFB rests in shapes.
+- The working path is ours: Pixal3D (MIT, dev-ubuntu) gives a model with color, grid and shapes — MPFB. What she's doing is written down in [skin.md](skin.md#2-color-and-hair-from-the-generator-model).

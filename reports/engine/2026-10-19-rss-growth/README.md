@@ -1,14 +1,14 @@
-# RSS OpenGothic на Ryzen: свободные блоки glibc
+# RSS OpenGothic on Ryzen: free blocks glibc
 
-Накопление создаёт **перезагрузка мира (`load` → новый `GameSession`/`World`)**: освобождённая игрой память остаётся резидентной в аренах glibc. Видимая ступень подготовки волны находится на **`save`: +256,004 МиБ**. При загрузке одновременно растёт анонимная куча и падает RSS отображений NVIDIA, поэтому общий `VmRSS` скрывает большую часть накопления до следующего сейва.
+The accumulation creates **rebooting the World (`load`  `GameSession`/`World`)**: the game-free memory remains resident in the arenas glibc. The visible stage of wave preparation is on **`save`: +256,004 MiB**. When downloading simultaneously, an anonymous pile grows and RSS of NVIDIA displays drops, so total `VmRSS` hides most of the accumulation until the next save.
 
-Исходные замеры: Ryzen 3950X, RTX 3080, Linux 7.0.0-38, glibc 2.43, NVIDIA 615.71.09. Движок `RelWithDebInfo`, окно 640×360; SHA-256 исходников `0b5309fb2cbe44a64c732847995343af5dc084fa28395cb9d544990846173e16`. `LLM=fake`, новая игра, без body URL и P30. В диагностических прогонах исходники движка и сервис P30 не менялись. Реализация починки и её приёмка описаны ниже.
+Reference measurements: Ryzen 3950X, RTX 3080, Linux 7.0.0-38, glibc 2.43, NVIDIA 615.71.09.  `RelWithDebInfo` engine, window 640×360; SHA-256 source `0b5309fb2cbe44a64c732847995343af5dc084fa28395cb9d544990846173e16`. `LLM=fake`, the new game is without body URL and P30. In diagnostic runs, the engine source and P30 service did not change. The implementation of repair and its acceptance are described below.
 
-## Фазы и шаги
+## Phase and step
 
-Каждая фаза — отдельная игра, восемь циклов. Ниже медианы циклов 3–8, МиБ. `VmRSS` и `RssAnon` — из `status`, остальные столбцы — изменение RSS группы `smaps` между концами циклов. Медианы столбцов считаются независимо.
+Each phase is a separate game, eight cycles. Below the median of the 3–8 cycles, MMB. `VmRSS` and `RssAnon` from `status`, the remaining columns - change RSS group `smaps` round-end. Column medians are considered independent.
 
-| Фаза | ΔVmRSS | ΔRssAnon | `[heap]` | Прочая анонимная | `/dev/nvidia*` |
+| Phase | ΔVmRSS | ΔRssAnon | `[heap]` | Other anonymous | `/dev/nvidia*` |
 |---|---:|---:|---:|---:|---:|
 | `save` | +0,004 | +0,004 | 0 | +0,002 | 0 |
 | `load` | +231,293 | +231,295 | 0 | +231,297 | 0 |
@@ -16,45 +16,45 @@
 | `teleport` | +0,018 | +0,018 | 0 | +0,014 | 0 |
 | `wave` | +265,562 | +263,746 | +0,002 | +260,320 | −1,000 |
 
-`/dev/dri/*` и memfd/shm не накапливают RSS. Swap во всех измерениях равен нулю. Небольшой рост `spawn` согласуется с `WorldObjects::npcRemoved`: удалённые NPC сохраняются до уничтожения мира; это другой масштаб.
+`/dev/dri/*` and memfd/shm doesn't accumulate RSS. Swap in all dimensions is zero. Small stature `spawn` consistent `WorldObjects::npcRemoved`: remote NPC persist until the destruction of the world; it's a different scale.
 
-Все **42 шага `wave` × 8 циклов** — в [wave-steps.csv](wave-steps.csv). Краткая таблица медиан:
+All right **42 step `wave` × 8 cycles** - [wave-steps.csv](wave-steps.csv). Brief table of the median:
 
-| Шаг | ΔVmRSS, МиБ |
+| Step | ΔVmRSS, MiB |
 |---|---:|
-| `player_goto_refuge`, `heal`, `player_equip`, `player_draw_weapon` — каждый | 0 |
+| `player_goto_refuge`, `heal`, `player_equip`, `player_draw_weapon` — each | 0 |
 | `save` | **+256,004** |
 | `insert_bandits` | +0,012 |
 | `bandit_attributes` | 0 |
-| `bandit_{1..4}_{skip_important,npc_goto_arena,start_activity,check,draw_weapon,npc_goto_spread}` — каждый из 24 | 0 |
-| `bandit_{1..4}_position` — каждый | 0 |
+| `bandit_{1..4}_{skip_important,npc_goto_arena,start_activity,check,draw_weapon,npc_goto_spread}` — each 24 | 0 |
+| `bandit_{1..4}_position` — each | 0 |
 | `teleport_to_bandit` | +0,004 |
 | `B_ATTACK` | 0 |
 | `combat_10s` | +1,418 |
-| `escape_refuge`, `remove_bandits` — каждый | 0 |
+| `escape_refuge`, `remove_bandits` — each | 0 |
 | `load_wait_world` | +19,682 |
 | `load_settle_3s` | −19,990 |
 
-У `save` состав ступени: **RssAnon +0,004, RssFile +128, RssShmem +128 МиБ**. Код проходит через `MainWindow::saveGame` → `Renderer::screenshoot` → `Device::readPixels`. У следующего `load_wait_world` RssAnon растёт на **257,582 МиБ**, а RssFile/RssShmem падают примерно на 117/118 МиБ. Этим объясняется маскировка роста загрузкой в soak. Это медианы отдельных составляющих, их сумма не обязана совпадать с медианой `VmRSS`.
+ `save` 's stage composition: **RssAnon +0,004, RssFile +128, RssShmem +128 MiB**. Code goes through `MainWindow::saveGame` → `Renderer::screenshoot` → `Device::readPixels`.  `load_wait_world` RssAnon rises at **257,582 MiB**, while RssFile/RssShmem falls at around 117/118 MiB. This explains the masking of growth loading in soak. These are the medians of individual components, their sum does not have to coincide with the median `VmRSS`.
 
-Дополнительные снимки `smaps` под jemalloc подтвердили временное отображение NVIDIA: цикл 2, `save` 178,36 МиБ → `load_wait_world` 60,36 МиБ; цикл 3 — 176,36 → 58,36 МиБ. В конце циклов эта группа не растёт. Удержанная память находится в **прочих анонимных отображениях**, а не в накоплении страниц устройства.
+Additional `smaps` images under jemalloc confirmed the temporary NVIDIA:  2, `save` 178,36 MiB → `load_wait_world` 60,36 MiB;  3 — 176,36 → 58,36 MiB. At the end of the cycles, this group does not grow. Retained memory is in **other anonymous displays**, not in the accumulation of device pages.
 
-## Кто удерживает память
+## Who holds the memory
 
-Сначала выполнен полный `wave` под jemalloc без профиля, затем `load` с jemalloc 5.3.0 (`prof:true,prof_accum:true,lg_prof_sample:19`), дампы после циклов 2 и 8. Ещё один `load` под glibc снял `malloc_info`/`mallinfo2` и сделал единственный `malloc_trim(0)` после измерения восьмого цикла.
+First, complete `wave` under jemalloc without a profile is performed  `load` with jemalloc 5.3.0 (`prof:true,prof_accum:true,lg_prof_sample:19`), dumps after 2 cycles and 8. Another `load` under glibc took `malloc_info`/`mallinfo2` and made a single `malloc_trim(0)` after measuring the eighth cycle.
 
-| Проверка, 8 циклов | Результат |
+| Check, 8 cycles | Result |
 |---|---|
-| `wave`, glibc | медиана +265,562 МиБ/цикл; RSS цикла 2 → 8: 1777,95 → 3052,22 МиБ |
-| `wave`, только `LD_PRELOAD=libjemalloc.so.2` | медиана −0,703 МиБ/цикл; 1177,43 → 1177,67 МиБ |
-| `load`, jemalloc + профиль | медиана −1,943 МиБ/цикл; `stats.allocated` 761,770 → 762,204 МиБ (**+0,434**) |
-| `load`, glibc, цикл 2 → 8 | размер арен 1338,930 → 2543,367 МиБ; свободно 747,801 → **1919,940 МиБ** |
-| То же, живое `uordblks + hblkhd` | 692,270 → 692,565 МиБ (**+0,294**) |
-| После `malloc_trim(0)` | RSS **2859,020 → 1316,344 МиБ**, возврат **1542,676 МиБ**, 0,185 с; RssFile/RssShmem не изменились |
+| `wave`, glibc | median +265,562 MB/cycle; RSS  2 → 8: 1777,95 → 3052,22 MiB |
+| `wave`, only `LD_PRELOAD=libjemalloc.so.2` | median −0,703 MB/cycle; 1177,43 → 1177,67 MiB |
+| `load`, jemalloc + profile | median −1,943 MB/cycle; `stats.allocated` 761,770 → 762,204 MiB (**+0,434**) |
+| `load`, glibc, cycle 2 → 8 |  1338,930 → 2543,367 MiB; freely 747,801 → **1919,940 MiB** |
+| Same, alive `uordblks + hblkhd` | 692,270 → 692,565 MiB (**+0,294**) |
+| After `malloc_trim(0)` | RSS **2859,020 → 1316,344 MiB**, return **1542,676 MiB**, 0,185 s; RssFile/RssShmem changed |
 
-Число арен — 55 → 56: растёт вместимость и резидентность свободных блоков существующих арен. После trim адресные арены остаются, но свободные страницы больше не резидентны. Это удержание аллокатором, а не живой объект мира размером 258 МиБ.
+Number of arenas - 55 → 56: increasing capacity and residence of free blocks of existing arenas. After trim, address arenas remain, but free pages are no longer resident. This is the retention by an allocator, not a living object of the world the size of 258 MiB.
 
-`jeprof --base` даёт выборочную оценку разницы живой кучи +13,804 МиБ; точный `mallctl stats.allocated` выше показывает +0,434 МиБ. Суммарные выделения между дампами — около 9,48 ГБ: мир каждый раз заново строит геометрию, физику и объекты. Примеры **стеков выделения из профиля**, объёмы за шесть загрузок:
+`jeprof --base` gives a selective estimate of the difference of the live heap +13,804 MiB;  `mallctl stats.allocated` above shows +0,434 MiB. The total discharge between the dumps is about 9,48 GB: the world every time builds geometry, physics and objects. Examples of **profile-stack**, volumes in six downloads:
 
 ```text
 World::World::{lambda#2}
@@ -65,9 +65,9 @@ DynamicWorld::DynamicWorld → CollisionWorld::CollisionWorld
   → CollisionWorld::Impl::Impl → JPH::TempAllocatorImpl  192 МиБ
 ```
 
-Первый вызов resize — [packedmesh.cpp:117](../../../OpenGothic/common/graphics/mesh/submesh/packedmesh.cpp#L117), резерв Jolt 32 МиБ на мир — [collisionworld.cpp:346](../../../OpenGothic/common/physics/collisionworld.cpp#L346). Это источники крупных повторных выделений; освобождённые блоки удерживает glibc. [Выдержки jeprof](heap-profile.txt), [десять крупнейших стеков](allocation-stacks.txt), [точные счётчики аллокаторов](allocator-stats.csv).
+First resize — [packedmesh.cpp:117](../../../OpenGothic/common/graphics/mesh/submesh/packedmesh.cpp#L117), Jolt 32 MiB World Reserve — [collisionworld.cpp:346](../../../OpenGothic/common/physics/collisionworld.cpp#L346). These are sources of large re-discharges; the released blocks are held glibc. [Excerpts jeprof](heap-profile.txt), [ten largest stacks](allocation-stacks.txt), [allocator](allocator-stats.csv).
 
-## Повтор фаз
+## Phase rerun
 
 ```bash
 for phase in wave save load spawn teleport; do
@@ -77,31 +77,31 @@ for phase in wave save load spawn teleport; do
 done
 ```
 
-Статус снимается после подтверждения команды и 0,5 с для кадров; дополнительные паузы соответствуют фазам. `GAME_EXTRA_ENV` принимает отдельную `NAME=value` на строку и действует только на игру. Для простого контроля: `GAME_EXTRA_ENV='LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libjemalloc.so.2'`. Для дампов использован временный preload-поток с `mallctl("prof.dump")`, для glibc — с `malloc_info`/`malloc_trim`; `MEMPROBE_CYCLE_PAUSE=5` оставляет время на снимок. Помощники не меняют движок. При символизации PIE путь бинарника должен совпадать с `MAPPED_LIBRARIES` дампа — здесь это бинарник общего кэша Ryzen.
+Status removed after team confirmation and 0,5 for personnel; additional pauses correspond to phases. `GAME_EXTRA_ENV` takes a separate `NAME=value` per line and acts only on the game. For simple control: `GAME_EXTRA_ENV='LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libjemalloc.so.2'`. For dumps, a temporary preload stream with `mallctl("prof.dump")` is used, for glibc - with `malloc_info`/`malloc_trim`; `MEMPROBE_CYCLE_PAUSE=5` leaves time for the picture. Assistants don't change the engine. When symbolizing PIE, the path of the binary should coincide with the `MAPPED_LIBRARIES` dump – here it is a binary of the common cache Ryzen.
 
-На версии с починкой возврат страниц включён по умолчанию. `GAME_EXTRA_ENV='OPENGOTHIC_MALLOC_TRIM=0'` выключает его для сравнений; исходные замеры без починки выше повторно не запускались.
+On the version with the repair, page return is enabled by default. `GAME_EXTRA_ENV='OPENGOTHIC_MALLOC_TRIM=0'` turns it off for comparison; the initial measurements without repairing above were not restarted.
 
-Проверки: **8 игр, 64 цикла, 8 результатов `done`, 0 ошибок сценария**; обязательные import и `bash -n` прошли. Полный pytest и регрессия e2e не запускались. Исходные JSONL и дампы остаются локально в `.ryzen/memprobe-*`; переносимые данные всех циклов — [cycles.csv](cycles.csv), всех групп — [smaps.csv](smaps.csv), медианы — [summary.csv](summary.csv).
+Checks: **8  64 cycle, 8 results `done`, 0 script errors**;  import and `bash -n` are required.  pytest and e2e regression failed to start. The original JSONL and dumps remain locally in the `.ryzen/memprobe-*`; transferable data of all cycles – [cycles.csv](cycles.csv), all groups – [smaps.csv](smaps.csv), medians — [summary.csv](summary.csv).
 
-## Починка: возврат страниц после загрузки мира
+## Fixing: Returning Pages After Downloading the World
 
-В `Gothic::finishLoading()` добавлен `malloc_trim(0)` после `game = std::move(pendingGame)`, освобождения загрузочных текстур и `onWorldLoaded()`. К этому моменту поток загрузки завершён и старая сессия уничтожена. Вид операции запоминается в `implStartLoadSave`: trim выполняется только после успешной загрузки, включая новую игру и смену мира. Сохранение и ошибки загрузки его не вызывают. `OPENGOTHIC_MALLOC_TRIM=0` выключает возврат; каждый вызов пишет длительность в мс. Новый код, поле и `<malloc.h>` закрыты `#if defined(__GLIBC__)`, поэтому на Apple clang они исключены из компиляции.
+ `Gothic::finishLoading()` adds `malloc_trim(0)` after `game = std::move(pendingGame)`, releases boot textures and `onWorldLoaded()`. By this time, the download stream has been completed and the old session has been destroyed. The type of operation is remembered in `implStartLoadSave`: trim is performed only after a successful download, including a new game and a change of world. Save and download errors do not cause it. `OPENGOTHIC_MALLOC_TRIM=0` switch off; each call writes duration in MS. The new code, field and `<malloc.h>` are closed to `#if defined(__GLIBC__)`, so on Apple clang they are excluded from compilation.
 
-После слияния `origin/main` и починки (`34b89009`) на том же Ryzen выполнены две отдельные игры: `load` и `wave`, по восемь циклов, `LLM=fake`, без preload и body URL. `RelWithDebInfo`, окно 640×360, `E2E_MAX_FPS=0` сохраняет условия исходных измерений после появления лимита FPS в main. SHA-256 исходников движка: `d2e4674c73faa391655678fa3a7f2e1be03746e30c5202c780e92719ba7a64da`.
+After the merger of `origin/main` and (`34b89009`) repair, two separate games were played on the same Ryzen  `load` and `wave`, eight cycles each, `LLM=fake`, no preload and body URL. `RelWithDebInfo`,  640×360, `E2E_MAX_FPS=0` window retains the conditions of the initial measurement after the FPS limit appears in the main. SHA-256 source-engine: `d2e4674c73faa391655678fa3a7f2e1be03746e30c5202c780e92719ba7a64da`.
 
-| Фаза | ΔVmRSS до, МиБ/цикл | ΔVmRSS после, МиБ/цикл | RSS после цикла 2, МиБ | RSS после цикла 8, МиБ | Trim: медиана, мс | Trim: максимум, мс |
+| Phase | ΔVmRSS to, MiB/cycle | ΔVmRSS after, MiB/cycle | RSS after the 2 cycle, MMB | RSS after the 8 cycle, MMB | Trim: median, ms | Trim: maximum, ms |
 |---|---:|---:|---:|---:|---:|---:|
 | `load` | +231,293 | **+14,338** | 1224,242 | 1300,445 | 34,592 | 43,902 |
 | `wave` | +265,562 | **+13,859** | 1213,945 | 1334,176 | 35,486 | 40,553 |
 
-ΔVmRSS — медиана циклов **3–8**. Время trim — восемь повторных загрузок каждой фазы; первый вызов при новой игре исключён из этой статистики (5,387 мс у `load`, 4,897 мс у `wave`). В каждой игре ровно девять строк trim: новая игра и восемь загрузок. Сейв в начале `load` и восемь сейвов `wave` дополнительных вызовов не дали.
+ΔVmRSS is the median of cycles **3–8**.  trim time – eight reboots of each phase; the first challenge in a new game is excluded from this statistic (5,387 sm `load`, 4,897 sm `wave`). Each game has exactly nine lines of trim: a new game and eight downloads.  `load` 's early save and eight `wave` saves didn't give extra calls.
 
-| Фаза | Медиана ΔRSS `[heap]`, МиБ | Прочая анонимная | `/dev/nvidia*` | Остальные группы, каждая |
+| Phase | Median ΔRSS `[heap]`, MiB | Other anonymous | `/dev/nvidia*` | The other groups, each |
 |---|---:|---:|---:|---:|
 | `load` | +0,057 | +26,467 | −2,000 | 0 |
 | `wave` | +0,080 | +11,494 | 0 | 0 |
 
-Медианы групп `smaps` считаются независимо; их сумма не обязана совпадать с медианой `VmRSS` из отдельного снимка `status`. Остаточный рост виден в таблицах; **обе фазы прошли порог ≤20 МиБ/цикл с первого корректного прогона**. Полные значения: [16 циклов](fix-cycles.csv), [112 строк групп smaps](fix-smaps.csv), [18 вызовов trim](fix-trim.csv), где `load_index=0` — новая игра.
+Media groups of `smaps` are considered independent; the sum of the data is not required to match the median `VmRSS` from the individual image `status`. Residual growth is seen in the tables; **both phases passed the threshold ≤20 MB/cycle from the first correct run**. Full values: [16 cycle](fix-cycles.csv), [112 lineage smaps](fix-smaps.csv), [18 challenge trim](fix-trim.csv), where `load_index=0` is a new game.
 
 ```bash
 for phase in load wave; do
@@ -112,42 +112,42 @@ for phase in load wave; do
 done
 ```
 
-Приёмка починки: **2/2 игры `done`, 16/16 циклов, 0 ошибок сценария**; Linux-сборка — 130 с, 0 предупреждений, 0 ошибок. После слияния также прошли 11/11 точечных тестов настроек e2e, import memprobe и `bash -n` двух раннеров. Полную сборку Mac, полный pytest, регрессию e2e и 30-минутный soak не запускали.
+Acceptance of repairs: **2/2  `done`, 16/16 cycles, 0 script errors**; Linux-build 130 s, 0 warnings, 0 errors. After the merger, the 11/11 spot tests of the e2e, import memprobe and `bash -n` settings of the two runners also passed. Full Mac build, full pytest, e2e regression, and 30 minute soak not launched.
 
-### Остаток выходит на плато: 24 загрузки
+### Remains out onto plateau: 24 download
 
-Чтобы понять, растёт ли остаток +14 МиБ/цикл дальше, после слияния PR #280 на Ryzen выполнена одна игра `memprobe`, фаза `load`, **24 цикла**, движок с починкой, лимит FPS из main, без preload. Trim вызван после каждой из 24 загрузок.
+To see if the remainder is growing +14 MB/cycle further after merger PR #280 on Ryzen executed one game `memprobe`, phase `load`, **24 cycle**, engine with repair, FPS limit from main, without preload. Trim caused after each of the 24 downloads.
 
-| Отрезок | VmRSS, МиБ | RssAnon, МиБ |
+| Segment | VmRSS, MiB | RssAnon, MiB |
 |---|---|---|
-| Цикл 2 → 10 | 1197,4 → 1353,5 (+156) | 724,5 → 880,5 (+156) |
-| Цикл 10 → 24 | 1353,5 → **1350,4 (−3)** | 880,5 → **877,3 (−3)** |
-| Размах циклов 10–24 | 1306,3…1444,9 | 824,9…915,8 |
+| Cycle 2 → 10 | 1197,4 → 1353,5 (+156) | 724,5 → 880,5 (+156) |
+| Cycle 10 → 24 | 1353,5 → **1350,4 (−3)** | 880,5 → **877,3 (−3)** |
+| Cycle size 10–24 | 1306,3…1444,9 | 824,9…915,8 |
 
-Первые ~10 загрузок RSS ещё набирает около 20 МиБ на загрузку, дальше стоит: за 14 загрузок итог −3 МиБ. Колебания ±70 МиБ дают анонимная память и временное отображение NVIDIA (RssFile/RssShmem +24…+28 МиБ в отдельных циклах). Для soak это значит: после первых ~10 загрузок порог по росту RSS упирается в шум, а не в утечку. Все 24 цикла — [fix-load24-cycles.csv](fix-load24-cycles.csv).
+The first ~10 downloads RSS still gaining about 20 MMB for download, then stands: for 14 downloads the result of −3 MiB. Oscillations ±70 MiB give anonymous memory and temporary display of NVIDIA (RssFile/RssShmem +24…+28 MiB in individual cycles). For soak, this means that after the first ~10 downloads, the threshold for RSS growth rests on noise, not leakage. All 24 cycles — [fix-load24-cycles.csv](fix-load24-cycles.csv).
 
-## macOS: загрузки не накапливают память, починка не нужна
+## macOS: no memory storage, no repair is needed
 
-Чтобы проверить, растёт ли память на Mac, как на Linux до PR #280, запущены те же фазы `load` и `save` по 12 циклов: MacBook M1 Pro, 32 ГБ, macOS 27.0.1, Apple clang 21. Движок `RelWithDebInfo` из main `26c2a1c4`; Linux-trim в нём закрыт `#if defined(__GLIBC__)`, на Mac не компилируется. `LLM=fake`, новая игра, лимит e2e 30 FPS по умолчанию.
+To see if the memory is growing Maclike Linux up to PR #280, the same `load` and `save` phases are running over 12 cycles MacBook M1 Pro, 32 GB, macOS 27.0.1, Apple clang 21.  `RelWithDebInfo` engine from main `26c2a1c4`; Linux-trim  `#if defined(__GLIBC__)` is closed, Mac is not compiled. `LLM=fake`, new game, e2e 30 FPS limit by default.
 
-На macOS `memprobe` берёт из `proc_pid_rusage` два значения: `ri_resident_size` (поле `VmRSS`, то же, что `ps -o rss`) и `ri_phys_footprint` (`PhysFootprint`). В конце цикла вместо групп `smaps` пишутся категории `footprint`. Footprint — это то, что Activity Monitor показывает как «Память». В отличие от RSS, он учитывает сжатые страницы и память Metal: около 842 МиБ «graphics» во всех циклах. Mac общий, компрессор работает, и RSS падает на 50–230 МиБ, когда система сжимает страницы игры. Поэтому главная метрика здесь — footprint.
+ macOS `memprobe` takes two values from `proc_pid_rusage`  `ri_resident_size` ( `VmRSS` field, the same as `ps -o rss`) and `ri_phys_footprint` (`PhysFootprint`). At the end of the cycle, instead of `smaps` groups, categories are written `footprint`. Footprint — that's what Activity Monitor it shows how "Memory". Unlike RSS, it takes into account compressed pages and Metal memory: about 842 MiB "graphics" in all cycles. Mac general, the compressor is running and RSS falls on the 50–230 MB as the system compresses the game pages. So the main metric is here — footprint.
 
-| Прогон | ΔRSS, медиана циклов 3–12, МиБ | Δfootprint, медиана циклов 3–12, МиБ | Footprint после цикла 2 → 12, МиБ |
+| Run | ΔRSS, median of cycles 3–12, MMB | Δfootprint, median of cycles 3–12, MMB | Footprint after the 2 → 12, MMB |
 |---|---:|---:|---|
-| `load`, первый | +6,7 | +4,4 | 1559 → 1857 |
-| `load`, второй | −2,2 | +16,4 | 1632 → 1869 |
+| `load`, first | +6,7 | +4,4 | 1559 → 1857 |
+| `load`, second | −2,2 | +16,4 | 1632 → 1869 |
 | `save` | +0,1 | +0,7 | 1590 → 1605 |
 
-Для сравнения: на Linux до починки `load` давал +231 МиБ на цикл.
+For comparison: on Linux before repair, `load` gave +231 MMB per cycle.
 
-**Плато.** Malloc-зоны перестают расти после пятой загрузки. Malloc Small занимает 141 регион, dirty + reclaimable ≈ 507 МиБ; Malloc Large — 45 регионов, 344 МиБ. Дальше footprint растёт только потому, что libmalloc снова пишет в свободные страницы Malloc Small, которые раньше пометил reusable (такие страницы в footprint не входят). Во втором прогоне за циклы 8–12 reclaimable упал с 205 до 0 МиБ, а footprint вырос на 190 МиБ. Потолок — сумма зон, около 1,87 ГБ:
+**plateau.** Malloc-zones stop growing after fifth load. Malloc Small  141 region, dirty + reclaimable ≈ 507 MiB; Malloc Large — 45 regions, 344 MiB.  footprint is only growing because libmalloc is writing back to Malloc Small,  reusable previously marked (such pages are not included in footprint). In the second run over cycles, 8–12 reclaimable fell from 205 to 0 MB  footprint has risen to 190 MiB. Ceiling – the sum of zones, about 1,87 GB:
 
-- первый прогон держится на 1833–1857 МиБ с шестого цикла;
-- второй дошёл до 1869 МиБ к двенадцатому, когда reclaimable кончился.
+- first run is held at 1833–1857 MB from the sixth cycle;
+- the second reached 1869 MB by the twelfth, when reclaimable ended.
 
-Неограниченного роста, как у арен glibc, нет: адресное пространство кучи после пятой загрузки постоянно, а на Linux оно росло на ~230 МиБ за загрузку.
+There is no unlimited growth, like in glibc arenas: the address space of the heap after the fifth load is constant, and on Linux it grew by ~230 MiB per load.
 
-Порог задачи — больше ~20 МиБ на цикл без выхода на плато — не превышен, поэтому `malloc_zone_pressure_relief` не пробовали. Он мог бы держать ~200 МиБ свободных страниц Malloc Small вне footprint, но footprint и без него ограничен.
+The task threshold – more than ~20 MB per cycle without plateau output – is not exceeded, so `malloc_zone_pressure_relief` has not been tried. It could keep ~200 Mb of Malloc Small free pages outside footprint, but footprint without it is limited.
 
 ```bash
 for phase in load save; do
@@ -155,4 +155,4 @@ for phase in load save; do
 done
 ```
 
-Проверки: **3 игры, 36 циклов, 3 результата `done`**; `test_memprobe.py` — 8/8. Все циклы с категориями footprint — [mac-cycles.csv](mac-cycles.csv). В первом прогоне `load` категорий нет: их запись добавлена во время этого прогона.
+Checks: **3 games, 36 cycles, 3 results `done`**; `test_memprobe.py` — 8/8. All cycles with categories footprint — [mac-cycles.csv](mac-cycles.csv). In the first run of `load` categories are not: their entry is added during this run.

@@ -1,132 +1,132 @@
-# Свет лампы сквозь доски хижин гавани (10.11.2026)
+# Light of lamp through the boards of the harbor huts (10.11.2026)
 
-Находка шага 2б-2 пересмотра трассировки ([«Что дальше»](../2026-11-08-rt-revisit/step-2b.md#что-дальше)): ночью мешки снаружи у хижины 1 освещены лампой, которая стоит за дощатой стеной. Свет растровых ламп и их тени (VSM: мягкий PCSS на ПК, жёсткие тени на Mac с `-vsm 1`), пробы GI тут ни при чём.
+Finding a step 2b-2 revision of tracing (["Next steps"](../2026-11-08-rt-revisit/step-2b.md#next-steps)): bags outside the cabin at night 1 lighted by a lamp that stands behind a boardwalk wall. Light raster lamps and their shadows (VSM: soft PCSS on PC, hard shadows on Mac with `-vsm 1`), GI samples have nothing to do with it.
 
-## Коротко
+## Summary
 
-- **Причина — ближняя граница тени лампы, применённая при чтении карты.** Заслонку ближе `[INTERNAL] vsmLampNearCm` (30 см) к свету `light.frag` не считал тенью — так своя арматура лампы не затеняет её свет. Но грань куба хранит одну глубину на тексель: ближайшую заслонку. Отброшенная арматура свечи (подсвечник и то, на чём он стоит, — всё ближе 30 см) уносила из карты и всё, что за ней, — здесь стену хижины в 31 см от пламени. Свет проходил сквозь доски на мешки пятнами по силуэту этой арматуры.
-- **Правка:** арматура убирается из граней лампы при их отрисовке, а не при чтении. Части предметов ближе 30 см к свету по оси грани срезает пятая плоскость отсечения в проходе VSM (`main.vert`), и стена за ними остаётся в карте. Сетка мира ничьей арматурой не бывает: у неё только ближняя плоскость проекции (3 % радиуса), как раньше. Проверка в `light.frag` снята.
-- **Мешки:** клетка к эталону трассировщика **1,27–1,28 → 1,04–1,05** (два прогона; метрика `gi_compare`, порог 1,15), в линейном свете 1,46 → 1,06. Растр теряет в этой клетке 0,00091 — ровно ту утечку, что нашёл исполнитель 2б-2 (0,00092).
-- **Другие ракурсы ламп:** без героя интерьеры и хижина ночью не изменились (в интерьерах — до 9 из 255 в единицах пикселей). В гавани все изменившиеся клетки стали ближе к эталону: самая яркая — 1,97 → 1,59 и 2,43 → 1,85. Новых «прыщей» и «питер-пэна» нет. `vsm-clips` (16 кадров: жаровни, интерьеры, ночная гавань) совпадает с `main`, кроме пятна света под стеной на рынке днём — оно пропало.
-- **Видно игроку:** у свечи у ног героя появилась его тень на стене и потолке; у подножия фонарей гавани — тень дна фонаря. Обе тени физически верны. Тень фонаря у эталона размыта сильнее, вариант без неё — ниже.
-- **Приёмка:** пользователь принял вид по парам кадров (2026-11-10) и оставил порог 30 см вместе с тенью дна фонаря.
+- **The reason is the near boundary of the lamp shadow used when reading a map.** The valve closer to `[INTERNAL] vsmLampNearCm` (30 cm) to the light `light.frag` did not consider a shadow - so its valve lamp does not obscure its light. But the cube face stores one depth per texel: the nearest flap. The thrown candle valve (the candlestick and what it stands on is closer to 30 cm) carried away from the map and everything behind it – here the wall of the hut in 31 cm from the flames. Light passed through the boards on the bags stained on the silhouette of this valve.
+- **Change:** the valve is removed from the faces of the lamp when drawing them, not when reading. Parts of objects closer to 30 cm to light along the axis of the verge are cut off by the fifth cut-off plane in the VSM (`main.vert`) passageway, and the wall behind them remains in the map. The grid of the world is no one's fittings: it only has a near plane of projection (3 % radius), as before.  `light.frag` check is off.
+- **Bags:** cell to the **1,27–1,28 → 1,04–1,05** (tracer standard two runs;  `gi_compare` metric, threshold 1,15), in linear light 1,46 → 1,06. Raster loses in this cage 0,00091 The exact leak that the performer found 2b-2 (0,00092).
+- **Other lamp angles:** without a hero, the interiors and the cabin at night did not change (in the interiors - up to 9 from 255 in pixel units). In the harbor, all the changed cells became closer to the standard: the brightest - 1,97 → 1,59 and the brightest 2,43 → 1,85. There are no new "pimples" and "Peter-Pen". `vsm-clips` (16 frames: braziers, interiors, night harbor) coincide with `main`, except for a spot of light under the wall in the market during the day - it is missing.
+- **You can see the player:** at the feet of the hero appeared his shadow on the wall and ceiling; at the foot of the harbour lights is the shadow of the lantern bottom. Both shadows are physically true. The shadow of the lantern at the standard is blurred more, the option without it is lower.
+- **Acceptance:** the user took the view by frame pairs (2026-11-10) and left the threshold 30 cm together with the shadow of the bottom of the lamp.
 
-## Эталон и данные
+## Reference and data
 
-Ракурс `leak-lamp-night` до его подъёма (`cam world 200 150 90`, версия `121c8510f^` в `gi-clips.bench`), 23:00, Ryzen, 2560×1440.
+ `leak-lamp-night` perspective before its rise (`cam world 200 150 90`, version of `121c8510f^` in `gi-clips.bench`), 23:00, Ryzen, 2560×1440.
 
-- **Лампа.** Отладочная окраска по лампам показала, что мешки освещает не лампа хижины 1, а свеча id 3132 в соседней хижине: (1930, 32, −4898), радиус 400 см, пламя 6 см. Угол столба рядом освещает лампа 2667. Это законно: у трассировщика кромка столба тоже светлая — 0,00448 против 0,00417 у растра.
-- **Геометрия** по лучам физики из пламени:
-  - подсвечник — в 2,7–8,5 см под пламенем;
-  - стена хижины — плоскость с нормалью (0,89; 0; −0,46) в 31 см от пламени;
-  - лучи к мешкам упираются в неё через 64–146 см.
-- **Свет у мешков** (линейно, область мешков):
-  - растр: прямой 0,00072, отражённый 0,00145;
-  - трассировщик: всего 0,00148 при отражённом 0,00147, то есть прямого света лампы там ≈0.
-- **Поправка к числам 2б-2.** В разложенных прогонах (`exp/lk-ptdir`) трассировщик терял прямой свет ламп целиком. Комната справа в кадре, которую лампа освещает напрямую, там 0,000005 против 0,18 у растра, а в полном эталоне — 0,20. «0,00001 у трассировщика» — это ноль разложения, а не замер. Вывод об утечке держится на полном эталоне: его прямой свет у мешков равен ≈0.
+- **lamp.** The debugging of the lamps showed that the bags were not illuminated by the 1,  id 3132 candle in the next hut: (1930, 32, −4898), radius 400 cm, flame 6 cm. The corner of the pole next to the lamp illuminates 2667. It is legal: the tracer edge of the pole is also light - 0,00448 vs 0,00417 at raster.
+- **Geometry** rays of physics from flame:
+  - candlestick - in 2,7–8,5 cm under flame;
+  - hut wall - plane with normal (0,89; 0; −0,46)  31 cm from flame;
+  - rays to the bags rest on it through 64–146 cm.
+- **Lights by bags** (linearly, bag-field):
+  - raster: direct 0,00072, reflected 0,00145;
+  - tracer: total 0,00148 with 0,00147 reflected, that is, direct light bulb there ≈0.
+- **Amendment of numbers 2b-2.** In the spread out runs (`exp/lk-ptdir`), the tracer lost the direct light of the lamps entirely. The room on the right in the frame, which the lamp illuminates directly, there is 0,000005 vs. 0,18 at the raster, and in the full reference is 0,20. "0,00001 at the tracer" is zero decomposition, not measurement. The conclusion about the leak is kept on the full standard: its direct light in the bags is equal to ≈0.
 
-## Как это решают другие
+## How other projects solve this
 
-- **Ближняя граница тени у точечного света обычно режет геометрию при отрисовке карты.** Так работает ближняя плоскость тени света в Unity: всё ближе неё не рисуется в карту, а то, что за ним, остаётся. Ловушка та же, что у нас: плоскость дальше стены, у которой висит лампа, пробивает в стене дыру.
-- **Арматуру лампы чаще всего выключают как отбрасывающую тень** — флагом на меше самой лампы. У оригинала такого флага нет: свет Gothic (`zCVobLight`) не знает своего меша.
-- **Отбрасывать заслонку при чтении** можно только при многослойной карте (глубина второго слоя). Однослойная карта при чтении теряет всё, что за отброшенной заслонкой. Это и есть наша утечка.
+- **The near shadow boundary of the spotlight usually cuts the geometry when drawing a map.** This is how the near plane of the shadow of light in Unity works: it is not drawn closer to it in a map, and what remains behind it remains. The trap is the same as ours: the plane beyond the wall, which hangs a lamp, punches a hole in the wall.
+- **Lamp rebar is most often turned off as a casting shadow** — flag-on-the-mix. The original does not have such a flag: the light Gothic (`zCVobLight`) does not know its meddling.
+- **Throw away the flap when reading** it can only be done with a multi-layer map (deepness of the second layer). A single-layer card loses everything behind a discarded flap when reading. That's our leak.
 
-## Что умеет наш движок (по коду)
+## What our engine can do (by code)
 
-- **Грани куба** рисует обычный конвейер материалов (`Shaders::materialPipeline`, `T_Vsm`, `main_*_v`): проекция `vsmApplyProjective` с ближней плоскостью 0,03·R, отсечение `CullMode::Front`.
-  - В карту попадают **дальние от лампы грани** поверхностей. Так видно в отладочной окраске: освещённая поверхность в карте отсутствует, хранится её обратная сторона. Освещённая поверхность сравнивается не с собой, а со своей обратной стороной, поэтому «прыщам» неоткуда взяться.
-  - Обратная сторона: односторонняя поверхность лицом к лампе тени не даёт вовсе. Пример — пол хижины без нижней стороны (раздел «Ограничения»).
-- **Чтение** (`omniGatherFace`) сравнивает тексель с плоскостью приёмника вдоль его луча, с запасом `0.3 + 0.6/sz·d + шаг глубины` (1–2 см на 1–2 м).
-- **Исключено по числам:**
-  - смещение — стена в 31 см от пламени, мешки за ней дальше метра от пламени, запас — 1–2 см;
-  - разрешение грани — стена занимает десятки текселей;
-  - страницы — грани без страниц нет;
-  - отсечение по радиусу — мешки внутри 400 см.
+- **Cube edges** draws a conventional pipeline of materials (`Shaders::materialPipeline`, `T_Vsm`, `main_*_v`):  `vsmApplyProjective` projection with near plane 0,03·R, cut-off `CullMode::Front`.
+  - The map includes **lamp-line** surfaces. So it is seen in debugging color: the illuminated surface in the map is absent, its reverse side is stored. The illuminated surface is not compared to itself, but with its reverse side, so the "acne" has nowhere to take off.
+  - The reverse side: the one-sided surface facing the lamp does not give a shadow at all. Example: floor of a hut without a lower side (section "Limitations").
+- **Reading** (`omniGatherFace`) compares the texel to the plane of the receiver along its beam, with a `0.3 + 0.6/sz·d + шаг глубины` (1–2 cm at 1–2 m).
+- **Excluded by numbers:**
+  - displacement - wall in 31 cm from the flame, bags behind it are further than a meter from the flame, stock - 1–2 cm;
+  - resolution of the face - the wall takes dozens of teksels;
+  - pages: No page without page;
+  - radius cutoff - bags inside 400 cm.
 
-  Причина одна: отброшенная ближняя заслонка. В отладочной окраске все пиксели мешков со светом свечи — «заслонка ближе 30 см» (жёлтые); после правки таких нет.
+  The reason is one: the discarded near flap. In debugging, all pixels of bags with candlelight are "a damper closer to 30 cm" (yellow); there's no such thing after editing.
 
-## Правка
+## Change
 
-- `shader/materials/main.vert`, `processVertexVsm`. На гранях ламп у мешей предметов (`LVL_OBJECT`: предметы, тела, морфы) появилась пятая плоскость отсечения `pos.z − scene.vsmLampNear/R`: часть ближе порога к свету по оси грани не рисуется. Сетка мира (`main_lnd_v`) остаётся с четырьмя плоскостями страницы и ближней плоскостью проекции. Солнце не затронуто: для его страниц плоскость равна 1.
-- `shader/scene.glsl`, `SceneGlobals`. Порог — `scene.vsmLampNear` в общем UBO. Его ставит `Renderer::draw` из `[INTERNAL] vsmLampNearCm`; число и его смысл прежние: 30 см по оси грани.
-- `shader/lighting/light.frag`. Из `omniGatherFace` убрана проверка `occ ≥ vsmLampNear`, из пуш-констант ламп — поле `vsmLampNear`. Жёсткий вариант Mac (`light_vsm_hard`) и вариант замера (`light_vsm_probe`) идут через ту же функцию.
+- `shader/materials/main.vert`, `processVertexVsm`. On the faces of lamps at the mesh of objects (`LVL_OBJECT`: objects, bodies, morphs) appeared the fifth cut-off plane `pos.z − scene.vsmLampNear/R`: part closer to the threshold to light on the axis of the face is not drawn. The World Grid (`main_lnd_v`) remains with four page planes and a near projection plane. The sun is not touched, and the plane is equal to the pages 1.
+- `shader/scene.glsl`, `SceneGlobals`. Threshold - `scene.vsmLampNear` in general UBO. He puts `Renderer::draw` out of `[INTERNAL] vsmLampNearCm`; number and its meaning former: 30 cm on the axis of the boundary.
+- `shader/lighting/light.frag`. Isa `omniGatherFace` check-out `occ ≥ vsmLampNear`from the lamps' push constant - field `vsmLampNear`. The hard Mac (`light_vsm_hard`) and the measurement option (`light_vsm_probe`) go through the same function.
 
-Цена — одна плоскость отсечения на вершину предметов в проходе граней ламп и одно сравнение меньше на выборку.
+Price - one plane of cut-off to the top of objects in the passage of the faces of lamps and one comparison less per sample.
 
-## Проверка
+## Verification
 
-Прогоны — Ryzen, RTX 3080, 2560×1440. Кадры — правка против своей базы `b6b363372`; цена — `main` `93c6b0efb` (уже с 2б-2) против ветки после его влития. Кадры и сценарии — `/mnt/shared/gothic-ai/lamp-wall-leak/2026-11-10/`.
+Runs — Ryzen, RTX 3080, 2560×1440. The slate is an edit against its base `b6b363372`; price `main` `93c6b0efb` (already with 2b-2) against the branch after it has been injected. Footage and scenarios — `/mnt/shared/gothic-ai/lamp-wall-leak/2026-11-10/`.
 
-### Клетки к эталону трассировщика
+### Cells to tracer reference
 
-Эталон — кадры `gi-reference` исполнителя 2б-2 с прежней камерой. Растр — `-rt 1 -gi 1`, кадры без героя (`view hide animated morph pfx`). Метрика — `gi_compare`: клетки 8×4, средние колонки исключены, яркость после тонмаппера.
+Standard - personnel `gi-reference` performer 2b-2 camera-wise. Raster - `-rt 1 -gi 1`, footage without a hero (`view hide animated morph pfx`). Metric – `gi_compare`: 8×4 cells, middle columns excluded, brightness after tonmapper.
 
-| Ракурс | самая яркая клетка: до → после | медиана | клеток в ±15 % |
+| Racource | the brightest cell: before → after | median | cell ±15 % |
 |---|---|---|---|
-| `leak-lamp-night` (мешки) | **1,27 → 1,05** | 0,96 → 0,96 | 85 → 92 % |
+| `leak-lamp-night` (bags) | **1,27 → 1,05** | 0,96 → 0,96 | 85 → 92 % |
 | `harbour-night-1` | 1,97 → 1,59 | 0,99 → 0,99 | 67 → 67 % |
 | `harbour-night-2` | 2,43 → 1,85 | 0,98 → 0,98 | 79 → 79 % |
 | `interior-night-1` | 1,11 → 1,11 | 1,02 → 1,02 | 96 → 96 % |
 | `interior-night-2` | 1,11 → 1,11 | 1,03 → 1,03 | 100 → 100 % |
 | `hut-night-1` | 1,05 → 1,05 | 0,91 → 0,91 | 62 → 62 % |
 
-- В гавани изменились только клетки фонаря: голова (1,74 → 1,59, 1,97 → 1,55) и подножие (1,65 → 1,36; 1,40 → 1,18).
-- В `leak-lamp-night` изменились только клетки мешков, остальные — меньше чем на 2 %.
+- Only the harbour light cells changed: head (1,74 → 1,59, 1,97 → 1,55) and foot (1,65 → 1,36; 1,40 → 1,18).
+- In `leak-lamp-night`, only the cells of the bags changed, the rest - less than the cells of the bags 2 %.
 
-### Кадры «до | после»
+### Footage "up to | after"
 
-Как видит игрок (`-rt 0`, TAA), Ryzen:
+How the player sees (`-rt 0`, TAA), Ryzen:
 
-- [мешки](1-sacks.jpg), крупно и ярче ×4, рядом эталон: [лист](1-sacks-x4.jpg);
-- [гавань, фонарь](2-harbour-1.jpg); подножие крупно — до, после, эталон и порог 50 см: [лист](2-lantern-foot.jpg); [гавань, второй ракурс](6-harbour-2.jpg);
-- [интерьер со свечой](3-interior-1.jpg), [его второй ракурс](4-interior-2.jpg);
-- [хижина ночью](5-hut-night-1.jpg);
-- [рынок днём](7-market.jpg), из `vsm-clips`.
+- [bags](1-sacks.jpg), larger and brighter ×4, next to the standard: [sheet](1-sacks-x4.jpg);
+- [harbor, lantern](2-harbour-1.jpg); the base is large - before, after, the standard and the threshold of 50 cm: [sheet](2-lantern-foot.jpg); [harbor, second angle](6-harbour-2.jpg);
+- [candle-light](3-interior-1.jpg), [second-point](4-interior-2.jpg);
+- [cabin](5-hut-night-1.jpg);
+- [day-time](7-market.jpg), from `vsm-clips`.
 
-### Что изменилось на виду
+### What's changed in plain sight
 
-- **Тень героя от свечи у его ног** (`interior-night-1/2`). Раньше ноги в 30 см от пламени стирали из карты и его самого, и стену за ним. Теперь тело выше 30 см бросает тень на крылья чучела, стену и потолок. Без героя эти кадры совпадают с `main`.
-- **Тень дна фонаря у его подножия** (гавань). Дно и воротник фонаря стоят в 30–50 см под пламенем. Раньше их прятали прутья клетки ближе 30 см, теперь они в карте.
-  - У эталона подножие тоже темнее, чем было в растре (клетка 1,65 → 1,36), но без чёткого шестиугольника. Источник трассировщика — конус 0,0375 рад, с 3 м это пятно ≈22 см, против пламени 6 см у растра. При дне в ~35 см под пламенем полутень у земли ≈1,7 м против ≈0,45 м.
-  - Физически дно фонаря свет вниз не пропускает.
-  - Без этой тени — порог 50 см (лист подножия, правая панель). Тогда тени не бросают и человек или стол ближе 50 см к лампе; в шаге 2а 30 см выбрали ради человека у факела.
-  - Решение пользователя (2026-11-10): тень оставить, порог 30 см.
-- **Рынок днём** (`vsm-clips`, `market-day-a/b`, 0,19 % кадра): пропало жёлтое пятно света под каменной стеной у прилавка — та же утечка.
-- `vsm-clips`: жаровни гавани, интерьеры 1–4, ночная и дневная гавань совпадают с `main` — отличаются единицы пикселей (не больше 0,002 % кадра); рынок — выше.
+- **The shadow of the hero from the candle at his feet** (`interior-night-1/2`). Before the feet in 30 cm from the flame washed from the map and himself, and the wall behind him. Now a body above 30 cm casts a shadow over the wings of the stuffed man, the wall and the ceiling. Without a hero, these shots match with `main`.
+- **The shadow of the lantern's bottom at its foot** (harbor). The bottom and collar of the lantern stand in 30–50 cm under the flame. They used to be hidden by cage bars closer to 30 cm, now they are in the map.
+  - The base of the standard is also darker than in the raster (1,65 → 1,36 cell), but without a clear hexagon. The tracer source is the cone 0,0375 rad, with 3 m it is a spot ≈22 cm, against the flame 6 cm at the raster. At the bottom in ~35 cm under the flame penumbral shadow at the ground ≈1,7 m against ≈0,45 m.
+  - Physically, the bottom of the lamp does not let the light down.
+  - Without this shadow, the 50 (threshold cm foot list, right panel). Then no shadows are cast and a person or table is closer to the 50 cm lamp; step-by-step 2? 30 selected for the man at the torch.
+  - User decision (2026-11-10): shadow to leave, threshold 30 cm.
+- **Market day** (`vsm-clips`, `market-day-a/b`, 0,19 % the)yellow spot of light under the stone wall at the counter is missing - the same leak.
+- `vsm-clips`: harbour braziers, 1–4 interiors, night and day harbor coincide with `main` - pixel units differ (no more than 0,002 % of the frame); market.
 
 ### Mac
 
-M1 Pro, Metal, ветка после влития `main`. `-vsm 1` (`OPENGOTHIC_VSM=1`) с умолчанием Metal — жёсткие тени ламп в одну выборку (`vsm: lamp shadows = hard`); окно 1280×720, кадры 2560×1440. Те же ракурсы: [лист](8-mac.jpg).
-- Шейдеры граней с пятой плоскостью отсечения работают на Metal, ошибок в журнале нет.
-- Мешки тёмные, тень героя от свечи на месте, «прыщей» на стенах и полу нет.
-- У подножия фонаря тень его дна резкая: жёсткие тени её не размывают.
-- Пары «до | после» с жёсткими тенями сняты на Ryzen (`OPENGOTHIC_VSM_LAMP_SOFT=0`, тот же фильтр `omniGatherFace`): [мешки](9-hard-sacks.jpg), [фонарь](9-hard-harbour.jpg). Мешки после правки тёмные, как с мягкими тенями. Шестигранная тень у подножия фонаря с жёсткими тенями была и до правки, теперь она шире.
+M1 Pro, Metal, post-injection `main`. `-vsm 1` (`OPENGOTHIC_VSM=1`)  Metal - hard shadows of lamps in one sample (`vsm: lamp shadows = hard`);  1280×720 window, footage 2560×1440. Same angles: [sheet](8-mac.jpg).
+- Shaders of the faces with the fifth cut-off plane work on Metal, there are no errors in the journal.
+- Bags are dark, the shadow of the hero from the candle in place, there are no "acne" on the walls and floor.
+- At the foot of the lamp, the shadow of its bottom is sharp: hard shadows do not blur it.
+- Pairs "up to | after" with hard shadows are filmed on Ryzen (`OPENGOTHIC_VSM_LAMP_SOFT=0`, same filter `omniGatherFace`): [bags](9-hard-sacks.jpg), [lamp](9-hard-harbour.jpg). Bags after editing are dark, as with soft shadows. The hexagonal shadow at the foot of the lantern with hard shadows was before editing, now it is wider.
 
-### Цена кадра
+### The price of the frame
 
-`BENCH_HOST=ryzen PERF_WINDOW=2560x1440 PERF_REPEAT=2 scripts/perf.sh harbour-night interior`, `main` `93c6b0efb` против ветки `31f14efc7`, `-rt 0`, VSM с мягкими тенями ламп.
+`BENCH_HOST=ryzen PERF_WINDOW=2560x1440 PERF_REPEAT=2 scripts/perf.sh harbour-night interior`, `main` `93c6b0efb` against the `31f14efc7`, `-rt 0`, VSM branch with soft lamp shadows.
 
-| Место | GPU mean, мс | GPU p95, мс | FPS | p95 кадра, мс |
+| Place | GPU mean, ms | GPU p95, ms | FPS | p95 frame, ms |
 |---|---|---|---|---|
-| ночная гавань | 2,439 → 2,434 (разброс повторов 0,016) | 2,92 → 2,95 | 125,1 → 124,5 (шум) | 9,38 → 9,53 (CPU: `world_logic`, NPC) |
-| интерьер | 3,373 → 3,331 | 4,34 → 4,27 | 125,7 → 125,6 (шум) | 9,31 → 9,24 (шум) |
+| night-harbour | 2,439 → 2,434 (repetition-spread 0,016) | 2,92 → 2,95 | 125,1 → 124,5 (noise) | 9,38 → 9,53 (CPU: `world_logic`, NPC) |
+| interior | 3,373 → 3,331 | 4,34 → 4,27 | 125,7 → 125,6 (noise) | 9,31 → 9,24 (noise) |
 
-Цена не выросла: кадр упирается в CPU, GPU тот же, в интерьере на 0,04 мс меньше. Строки в `docs/performance.md` поэтому нет.
+The price has not increased: the frame rests on CPU, GPU the same, in the interior on 0,04 ms less. The `docs/performance.md` line is not.
 
-Перед замером пришлось обновить `~/gothic-ai/game-base.json` на Ryzen (`scripts/ryzen.sh setup`). Свежий `main` сменил формат импорта базы, а `perf.sh` берёт базу из этого файла без подбора по формату (`ryzen_game.py` без `--converter`), и игра стенда не запускалась: «base importer format differs».
+Before the test, I had to update `~/gothic-ai/game-base.json` to Ryzen (`scripts/ryzen.sh setup`). Fresh `main` changed the format of importing the base, and `perf.sh` takes the base from this file without selection by format (`ryzen_game.py` without `--converter`), and the game booth did not start: "base importer format differs".
 
-## Ограничения
+## Limitations
 
-- **Порог считается по оси грани и только для предметов.**
-  - Стена-предмет ближе 30 см к лампе по-прежнему пропускает её свет, как раньше. Стена сетки мира — нет.
-  - Человек или стол ближе 30 см к пламени тени от него не бросают, как раньше.
-- **Одностороння поверхность лицом к лампе тени не даёт:** в карту попадают только дальние от лампы грани. Пол без нижней стороны не держит свет лампы над ним. Утечка «под пол» — отдельная задача: двусторонняя отрисовка граней ламп потребует смещения против «прыщей».
-- **Разложенный эталон.** Отладочные прогоны 2б-2 «только прямой / только отражённый» (`GI_SPLIT`) теряют прямой свет ламп у трассировщика. Для ламп сравнивать по полному эталону.
-- **На Mac VSM по умолчанию выключен** (`-vsm 0`): тени ламп там только с `-vsm 1`, без них свет ламп проходит сквозь любые стены, как и до правки.
+- **The threshold is considered on the axis of the boundary and only for objects.**
+  - The wall object closer to the 30 cm lamp still lets its light through, as before. The grid wall of the world is not.
+  - A person or table closer to the 30 cm flame does not cast shadows from it, as before.
+- **The one-sided surface facing the lamp does not give shadows:** only the edges far from the lamp fall into the map. A floor without a lower side does not hold the lamp light above it. Leakage "under the" floor - a separate task: bilateral drawing of the faces of the lamps will require displacement "against acne".
+- **Decomposed standard.** Debugging runs 2b-2 "only straight / only reflected" (`GI_SPLIT`) lose direct light of the tracer lamps. For lamps, compare by full standard.
+- ** Mac VSM is turned off by default** (`-vsm 0`): the lamps are only with `-vsm 1`, without them the light of the lamps passes through any walls, as before the editing.
 
-## Как смотрели
+## Looking at it
 
-Отладочная сборка вне ветки (патч `lampdbg.patch` на хранилище):
-- `OPENGOTHIC_VSM_LAMP_EXP=why` красит пиксель лампы по причине «свет прошёл»: центральный тексель своей грани против приёмника;
-- `lampid` красит по номеру лампы;
-- команды стенда `lights` и `lampprobe <id>` дают список ламп и лучи физики из пламени.
+Debugging build off-branch ( `lampdbg.patch` patch on storage):
+- `OPENGOTHIC_VSM_LAMP_EXP=why` paints the lamp pixel because the "light has"passed: the central texel of its face against the receiver;
+- `lampid` lamp-paint;
+-  `lights` and `lampprobe <id>` test bench teams give a list of lamps and physics beams from flames.

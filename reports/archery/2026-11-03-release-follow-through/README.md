@@ -1,368 +1,368 @@
-# Выпуск стрелы и проводка в ручной стрельбе из лука — исследование и замысел пилота
+# Arrow release and wiring in manual archery - research and plan of the pilot
 
-Дата: 2026-11-03. Ветка `claude/bow-release`. Код движка не менялся.
+Date: 2026-11-03. Branch `claude/bow-release`. The engine code hasn't changed.
 
-**Цель.** В момент выпуска игрок должен видеть настоящую стрельбу из лука, а не замершую позу:
-- тянущая рука уходит назад вдоль лица;
-- лучная рука на миг отбрасывается к лучнику и держит линию (поправка к брифу: «подаётся к цели» источники не подтверждают);
-- лук проворачивается в руке;
-- тетива вздрагивает и затухает.
+**Goal.** At the time of release, the player must see the real archery, not a frozen pose:
+- pulling arm goes back along the face;
+- the ray hand is thrown to the archer for a moment and holds the line (correction to the brief: "suffers to the target" sources do not confirm);
+- bow twists in hand;
+- bowstring flinches and fades.
 
-Сила движения следует физике лука: тяжёлый лук на полном натяжении отдаёт сильнее слабого на половине. Линия, точность, урон и темп не меняются.
+The force of motion follows the physics of the bow: a heavy bow at full tension gives more than the weak one at half. Line, accuracy, damage and pace do not change.
 
-**Состояние заметки.** Вопрос 3 разобран по коду, раздел «Пилот» готов. В вопросах 1 и 2 — то, что нашлось в источниках; пробелы помечены «не найдено». Выводы, которые сделал я, а не источник, помечены «вывод». Числа анимаций G2 и сегодняшней проводки сняты стендом [`scripts/bench/bow-release.bench`](../../../scripts/bench/bow-release.bench).
+**Status of note.**  3 is broken down by code, the Pilot "section" is ready.  1 and 2: What is found in the sources; gaps marked "not found". The conclusions I made, not the source, are marked with the "conclusion".  G2 animation numbers and today's postings are taken by test bench [`scripts/bench/bow-release.bench`](../../../scripts/bench/bow-release.bench).
 
-## 1. Как это выглядит на деле
+## 1. How this works in practice
 
-### Вылет стрелы
+### Arrow-out
 
-- **Модель длинного лука** (Kooi, диссертация 1983): стрела сходит с тетивы через **16,6 мс** после выпуска, на скорости ≈ 55 м/с. В другой модели — **18,1 мс**, а хвост проходит рукоять на 20,2 мс. После этого рывок лучной руки на стрелу уже не влияет. Без изгиба стрела при сходе смотрела бы на 4,5° мимо линии. На снимках Клопстега она до схода с лука успевает сделать ≈ 1¼ цикла изгиба ([Kooi, thesis](https://www.bio.vu.nl/thb/users/kooi/thesis.pdf)). Клопстег, по Kooi: большая сила действует на стрелу «20–30 тысячных секунды после выпуска».
-- **Модель олимпийского лука:** сход ≈ **16 мс** ([Zanevskyy, ISBS](https://ojs.ub.uni-konstanz.de/cpa/article/view/1666)).
-- **Скорость стрелы традиционного лука** — только хронографы на форумах:
-  - 50 фунтов, стрела 560–590 гран: 159–164 фут/с (≈ 49 м/с);
-  - 50 фунтов, стрела 450–525 гран: 160–185 фут/с;
-  - длинный лук из маклюры, стрела 700 гран: 132 фут/с (≈ 40 м/с) ([TradGang](https://www.tradgang.com/tgsmf/index.php?msg=110263)).
-- **Вывод.** При 60 к/с (16,7 мс на кадр) стрела уходит за **1 кадр**. Вылет спавним в кадре выпуска; ход тетивы глазу не виден, виден только перехлёст и дрожь после.
-- **Не найдено:** замеренное время контакта для традиционных луков 30–60 фунтов. Park & Logan 2013, Proc. IMechE P 227(2):128, doi 10.1177/1754337112446406, закрыт платным доступом.
+- **Longbow model** (Kooi, dissertation 1983): the arrow descends from the bowstring through **16,6 ms** after release, at a speed ≈ 55 m / s. In another model - **18,1 ms**, and the tail passes the handle at 20,2 ms. After that, the jerk of the ray hand on the arrow no longer affects. Without the arrow bending, the arrow would be looking at 4,5° past the line. In the pictures of Klopstega, she manages to do before she leaves the bow 1bending cycle ([Kooi, thesis](https://www.bio.vu.nl/thb/users/kooi/thesis.pdf)). Klopsteg, by Kooi: a large force acts on the arrow "20–30 thousandths of a second after release".
+- **Model of the Olympic bow:** gathering ≈ **16 ms** ([Zanevskyy, ISBS](https://ojs.ub.uni-konstanz.de/cpa/article/view/1666)).
+- **The speed of the arrow of a traditional bow** — chronographs on forums only:
+  - 50 pounds, arrow 560–590 gran: 159–164 ft/s (≈ 49 m/s);
+  - 50 pounds, arrow 450–525 gran: 160–185 ft/s;
+  - long maclure bow, 700 gran arrow: 132 ft/s (≈ 40 m/s) ([TradGang](https://www.tradgang.com/tgsmf/index.php?msg=110263)).
+- **Conclusion.** At 60 k / s (16,7 ms per frame) the arrow goes beyond **1 frame**. We're taking off in the release frame; the bowstring is not visible to the eye, only the cross and trembling after.
+- **Not found:** measured contact time for traditional 30–60 lbs. Park & Logan 2013, Proc. IMechE P 227(2):128, doi 10.1177/1754337112446406, fee-closed.
 
-### Тянущая рука
+### Pulling arm
 
-- **Куда.** Назад и слегка вокруг шеи; уход наружу или вниз — ошибка ([TIFAM](https://tifam.ie/you-are-a-spring-under-tension/)). Прямо назад по линии тетивы, рука сходит с тетивы как можно быстрее ([Improve Your Archery](https://improveyourarchery.com/mastering-the-follow-through/)). Кончается у уха или за ним ([P. Hunnisett, «Ten Steps»](https://www.rlsas.co.uk/wp-content/uploads/2016/04/Ten-Steps-booklet-2014-Peter-Hunnisett.pdf)).
-- **Сколько.** Пальцы скользят вдоль шеи (у лучника без прицела — вдоль лица) **не больше 3 см назад** ([Bow International, Dolgilevica 2023](https://www.bow-international.com/features/recurve-follow-through/)). По контексту это рывок в момент выпуска, а не весь путь проводки. Рука «отпадает назад, потому что её не успеть остановить» (L. Morgan, [Bowhunter](https://www.bowhunter.com/editorial/stop-worrying-about-your-follow-through/310281)).
-- **Пальцы** (Horsak, Heller, Baca, ISBS; Vicon 500 Гц, один лучник):
-  - размах указательного 81°, среднего 58°, безымянного 48°;
-  - угловая скорость среднего сустава до 5500–8400 °/с;
-  - выпуск укладывается примерно в **60 мс** ([ISBS](https://ojs.ub.uni-konstanz.de/cpa/article/view/3413/3211)).
+- **Where.** Back and slightly around the neck; going out or down is a mistake ([TIFAM](https://tifam.ie/you-are-a-spring-under-tension/)). Right back on the bowstring line, the hand comes off the bowstring as quickly as possible ([Improve Your Archery](https://improveyourarchery.com/mastering-the-follow-through/)). Ends in or behind the ear ([P. Hunnisett, "Ten Steps"](https://www.rlsas.co.uk/wp-content/uploads/2016/04/Ten-Steps-booklet-2014-Peter-Hunnisett.pdf)).
+- **How many.** Fingers slide along the neck in (the archer without a sight - along the face) **no more than 3 backwards** ([Bow International, Dolgilevica 2023](https://www.bow-international.com/features/recurve-follow-through/)). In context, it's a jerk at the time of release, not the entire path of wiring. The "hand falls back because it cannot be stopped" (L. Morgan, [Bowhunter](https://www.bowhunter.com/editorial/stop-worrying-about-your-follow-through/310281)).
+- **Fingers** (Horsak, Heller, Baca, ISBS; Vicon 500 Hz, one archer):
+  - span of index 81°, average 58°, nameless 48°;
+  - angular velocity of the middle joint to 5500–8400 ° / s;
+  - graduation is approximately **60 ms** ([ISBS](https://ojs.ub.uni-konstanz.de/cpa/article/view/3413/3211)).
 
-  Сильнее отклоняет тетиву — выше очки ([Horsak & Heller](https://lida.sport-iat.de/twm/Record/4022052)).
-- **Выпуск с подачей руки вперёд** (видео 300 Гц, сборная Великобритании) — заметен на 70 м, на 5 м его нет. Это ошибка формы ([Quintic](https://www.quintic.com/quinac/archery.htm)).
-- **Мышцы.** В момент выпуска у сильных лучников пауза ЭМГ и короткий баллистический всплеск в бицепсе ([Nishizono et al.](https://busqueda.bvsalud.org/portal/resource/es/mdl-21576724)): проводка — продолжение тяги, а не отдельное движение.
-- **Не найдено:** путь кисти за всю проводку в сантиметрах и миллисекундах (Leroyer 1993, Stuart & Atha, Axford в открытом тексте не нашлись).
+  Stronger rejects the bowstring - above the points ([Horsak & Heller](https://lida.sport-iat.de/twm/Record/4022052)).
+- **Hand-to-hand graduation** (video 300 Hz, UK team) - visible at 70 m, at 5 m it is not. It's a form error ([Quintic](https://www.quintic.com/quinac/archery.htm)).
+- **Muscles.** At the time of release, strong archers have a pause in EMG and a short ballistic burst in the biceps ([Nishizono et al.](https://busqueda.bvsalud.org/portal/resource/es/mdl-21576724)): wiring is a continuation of thrust, not a separate movement.
+- **Not found:** the path of the brush for all the wiring in centimeters and milliseconds (Leroyer 1993, Stuart & Atha, Axford in plain text were not found).
 
-### Лучная рука и корпус
+### Ray arm and body
 
-- Тренеры сходятся: лучная рука держится поднятой на линии цели до схода стрелы, без падения и ухода вбок. Падение руки при выпуске — среди частых ошибок ([Improve Your Archery](https://improveyourarchery.com/mastering-the-follow-through/), [Legend Archery](https://legendarchery.com/blogs/archery-bowhunting-blog/developing-a-strong-bow-arm-for-straight-shooting)).
-- На снимках Клопстега лучная кисть после выпуска делает **малое движение назад**, к лучнику (Kooi, с. 72).
-- Нарочный бросок лучной руки после плохого выпуска («рулёжка») считается дурной привычкой ([PC Gamer](https://www.pcgamer.com/archery-in-games-is-bad-heres-how-to-make-it-better/)).
-- Ровная повторяемая проводка важнее для попаданий, чем малая ([Song & Kim 2024](https://koreascience.kr/article/JAKO202411343416799.pdf)). Удержание позы после выстрела — часть выстрела ([Frontiers 2025](https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2025.1650300/pdf)).
-- **Не найдено:** величины в сантиметрах и градусах.
+- Coaches agree: the ray hand is held up on the target line until the arrow descends, without falling and going sideways. Falling of the hand at release - among the frequent mistakes ([Improve Your Archery](https://improveyourarchery.com/mastering-the-follow-through/), [Legend Archery](https://legendarchery.com/blogs/archery-bowhunting-blog/developing-a-strong-bow-arm-for-straight-shooting)).
+- In Klopstega's pictures, the ray brush after release makes **back-step**, to the archer (Kooi, with a ray brush. 72).
+- The intentional throw of the ray hand after a bad release ("handle") is considered a bad habit ([PC Gamer](https://www.pcgamer.com/archery-in-games-is-bad-heres-how-to-make-it-better/)).
+- Smooth repeatable wiring is more important for hits than small ([Song & Kim 2024](https://koreascience.kr/article/JAKO202411343416799.pdf)). Holding posture after shooting - part of the shot ([Frontiers 2025](https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2025.1650300/pdf)).
+- **Not found:** centimeters and degrees.
 
-### Лук в руке
+### Bow in hand
 
-- **Сила на руку** (модель Kooi): поднимается до **> 2× силы натяжения лука**, потом становится **отрицательной**. При зажатом хвате лучник тянет лук к себе, при открытом лук в этот момент уходит из руки. С лёгкой стрелой пик ≈ **5×**. Открытый хват на КПД и скорость стрелы не влияет.
-- **Открытый хват.** Лук клюёт верхним плечом вперёд, его ловит темляк на пальцах или запястье. Крутящий момент хвата даёт поворот вбок ([Lancaster Archery](https://lancasterarchery.com/blogs/guides-and-information/wrist-and-finger-slings-do-i-need-one), [Improve Your Archery](https://improveyourarchery.com/is-it-really-necessary-to-swing-your-bow/)).
-- **Закрытый хват.** Арабо-турецкая школа держала лук крепко, чтобы он «не уходил и не поворачивался» (по Kooi). Outdoor Life: с темляком хват на деле не открытый ([Outdoor Life](https://www.outdoorlife.com/hunting/why-you-shouldnt-shoot-your-bow-with-an-open-grip/)).
-- **Не найдено:** угол и время поворота; насколько клюёт традиционный лук при закрытом хвате.
+- **Strength on hand** (Kooi)model: rises to **> 2× bow-tension**, then becomes **negative**. When clamped grip, the archer pulls the bow to himself, with an open bow at this moment leaves the hand. With a light arrow of spades ≈ **5×**. Open grip on efficiency and speed of the boom does not affect.
+- **Open grip.** The onion pecks with the upper shoulder forward, it is caught by a dark man on his fingers or wrist. The torque of the grip gives a sideways turn ([Lancaster Archery](https://lancasterarchery.com/blogs/guides-and-information/wrist-and-finger-slings-do-i-need-one), [Improve Your Archery](https://improveyourarchery.com/is-it-really-necessary-to-swing-your-bow/)).
+- **Closed grip.** Arab-Turkish school held the bow tightly so "it would not go away or" (turn Kooi). Outdoor Life: squirrel-sniffing ([Outdoor Life](https://www.outdoorlife.com/hunting/why-you-shouldnt-shoot-your-bow-with-an-open-grip/)).
+- **Not found:** corner-time; how much does a traditional onion bite when it is closed.
 
-### Вибрация тетивы и плеч
+### Vibration of the bowstrings and shoulders
 
-- **Олимпийский лук** (Mosawi 2021, Chalmers, замер): тетива **120 Гц** и слабая гармоника 240 Гц; плечи **18,3 Гц** в руке и 15,6 Гц в зажиме. Рука человека чувствительнее всего к 10–20 Гц ([Chalmers](https://odr.chalmers.se/bitstreams/9cd9358b-5021-421e-86bc-b548149cb6dd/download)). Другой замер, тензодатчики: плечо **13,7 Гц** на натянутом луке ([Chengdu 2016](https://cdtyxb.cdsu.edu.cn/EN/10.15942/j.jcsu.2016.04.015)).
-- **Затухание** (блочный лук, акселерометр на рукояти): почти покой к **0,4 с** ([патент 6976484](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6976484)). Гаситель снижает пик удара в руку на ≈ 20 % за первые 75 мс ([патент 6382201](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6382201)). Сильнее всего тетива колеблется в первые миллисекунды ([патент 6237584](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6237584)).
-- **Вывод для 30–60 к/с.**
-  - Тетива на 120 Гц — 7 периодов за кадр. Её не показать движением, только размытием или сдвигом середины на 1–3 кадра.
-  - Плечи и рукоять на 14–18 Гц — 3–4 кадра на период при 60 к/с. Это **видимое** движение, затухающее за 0,1–0,4 с.
-- **Не найдено:** амплитуда колебания тетивы.
+- **Olympic bow** (Mosawi 2021, Chalmers, )measurement: **120 Hz** string and weak harmonic 240 Hz;  **18,3 Hz** in the arm and 15,6 Hz in the clamping. Human Hand Most Sensitive to 10–20 Hz ([Chalmers](https://odr.chalmers.se/bitstreams/9cd9358b-5021-421e-86bc-b548149cb6dd/download)). Another meter, strain gauges: **13,7 Hz** shoulder on strained bow ([Chengdu 2016](https://cdtyxb.cdsu.edu.cn/EN/10.15942/j.jcsu.2016.04.015)).
+- **Attenuation** (block bow, accelerometer on the handle:)almost rest to **0,4 with** ([patent 6976484](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6976484)). The quencher reduces the peak of the blow to the arm by ≈ 20 % for the first 75 ms ([patent 6382201](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6382201)). The string fluctuates most strongly in the first milliseconds ([patent 6237584](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6237584)).
+- **Conclusion for 30–60 k/s.**
+  -  120 Hz – 7 periods per frame. It is not shown by movement, only blurring or shifting the middle on the 1–3 frame.
+  - Shoulders and handle on 14–18 Hz - 3–4 frame for the period at 60 f / s. This is the **visible** movement fading behind 0,1–0,4 s
+- **Not found:** string-swing.
 
-### Тяжёлый и лёгкий лук, полное и неполное натяжение
+### Heavy and light bow, full and incomplete tension
 
-- Производители ставят нижний предел массы стрелы **5 гран на фунт** силы натяжения. Легче — выстрел как вхолостую, гарантия теряется ([Hoyt](https://hoyt.com/pages/traditional-recurve-safety-and-warnings)).
-- У лёгкой стрелы КПД ниже, а скорость выше. Пик отдачи растёт, когда масса стрелы падает (Kooi).
-- **Вывод.** Энергия почти линейного лука ~ `D·f²` (от стойки, а не от нуля). Полное натяжение против половинного — ≈ ×4. На стрелу уходит большая часть, остаток идёт в отдачу.
-- **Не найдено:** замеры величины проводки против силы натяжения.
+- Manufacturers put the lower mass limit of the **5 pound-grain** arrow tension. Easy - shot as idle, guarantee lost ([Hoyt](https://hoyt.com/pages/traditional-recurve-safety-and-warnings)).
+- Light arrows have lower efficiency and higher speed. Recoil peak rises when arrow mass falls (Kooi).
+- **Conclusion.** Energy of almost linear ~ `D·f²` (bow from rack, not from zero). Total tension versus half-tension — ≈ ×4. The arrow leaves most of it, the rest goes to the recoil.
+- **Not found:** measurements of the wiring against tension.
 
-### Арбалет (для справки)
+### Crossbow (for reference)
 
-Нашлись только скорости болта 260–400 фут/с ([Ancient Warrior](https://www.ancientwarrior.co.uk/blogs/articles/how-powerful-is-a-crossbow-speed-range-draw-weight)). Времени хода тетивы и подскока ложа не найдено.
+There were only the speed of the bolt 260–400 foot / s ([Ancient Warrior](https://www.ancientwarrior.co.uk/blogs/articles/how-powerful-is-a-crossbow-speed-range-draw-weight)). No time for the bow and bounce bed found.
 
-### Видео
+### Video
 
-- Smarter Every Day, «The Archer's Paradox in SLOW MOTION», 2015, камера Phantom: <https://www.youtube.com/watch?v=O7zewtuUM_0>.
-- **Метки времени не найдены.** Клипы Lars Andersen, Clay Hayes, Joe Gibbs, NUSensei надо просмотреть вручную.
+- Smarter Every Day, "The Archer's Paradox in SLOW MOTION", 2015, camera Phantom: <https://www.youtube.com/watch?v=O7zewtuUM_0>.
+- **Time stamps not found.** Videos from Lars Andersen, Clay Hayes, Joe Gibbs, NUSensei must be manually viewed.
 
-## 2. Как это решают другие игры
+## 2. How other games decide
 
-- **Skyrim.** Стрела вылетает по событию анимации `arrowRelease` / `BowRelease` в `bow_release.hkx` ([UESP, события анимаций](https://ck.uesp.net/wiki/Animation_Events)). Ловушка: замена анимации выпуска без этих событий отключает стрельбу ([Nexus](https://forums.nexusmods.com/topic/4594020-replacement-animations-are-breaking-functionality-bow-not-firing-bow-doesnt-unequip)). Ещё одна ловушка — моды на камеру от первого лица: стрела уходит мимо перекрестия ([Nexus](https://forums.nexusmods.com/topic/6555371-bows-are-aiming-to-the-left-1st-person/page/2)).
-- **Mount & Blade II.** У каждой атаки варианты для левой и правой стойки, лёгкий и тяжёлый. Короткий лук тянется быстрее и держит прицел дольше, длинный — наоборот ([GameBanshee](https://www.gamebanshee.com/k48d8), [Gamepressure](https://www.gamepressure.com/newsroom/ranged-combat-update-for-bannerlord-improves-bows/z1274d)).
-- **Horizon Zero Dawn.** Захват движения плюс ручная правка ключей; на бегу лук следует за махом левой руки ([80.lv](https://80.lv/articles/animation-details-in-character-movements/)).
-- **Приёмы Unreal** (форумы):
-  - тетиву гнут двухзвенным растягиваемым ригом или сплайн-IK;
-  - натяжение ведёт число с плавающей точкой;
-  - правую кисть ведёт IK к сокету на тетиве;
-  - гнуть надо лук целиком, а не одну тетиву ([1](https://forums.unrealengine.com/t/bow-string-animation/77387), [2](https://forums.unrealengine.com/t/how-should-i-go-about-setting-up-a-bow-for-a-marketplace-asset-pack/598426)).
-- **Polycount**, разбор анимации выстрела: «лук недостаточно быстро возвращает форму», совет — больше отдачи лука и проводки тела ([Polycount](https://polycount.com/discussion/comment/1871164); видна только выдержка из поиска, страница отдаёт 403).
-- **Не найдено:** проверяемого от разработчиков про выпуск в Kingdom Come: Deliverance 1/2, The Last of Us Part II, Tomb Raider 2013, Ghost of Tsushima, RDR2, Hunt: Showdown, Elden Ring. Доклада GDC о выпуске стрелы тоже нет.
+- **Skyrim.** Arrow flies off on `arrowRelease` / `BowRelease` animation event in `bow_release.hkx` ([UESP, animation](https://ck.uesp.net/wiki/Animation_Events)). Trap: Replacing release animations without these events turns off shooting ([Nexus](https://forums.nexusmods.com/topic/4594020-replacement-animations-are-breaking-functionality-bow-not-firing-bow-doesnt-unequip)). Another trap is the first-person fashion: the arrow goes past the crosshairs ([Nexus](https://forums.nexusmods.com/topic/6555371-bows-are-aiming-to-the-left-1st-person/page/2)).
+- **Mount & Blade II.** Each attack has options for left and right racks, light and heavy. A short bow stretches faster and holds the sight longer, a long one – on the contrary ([GameBanshee](https://www.gamebanshee.com/k48d8), [Gamepressure](https://www.gamepressure.com/newsroom/ranged-combat-update-for-bannerlord-improves-bows/z1274d)).
+- **Horizon Zero Dawn.** Motion capture plus manual key editing; on the run the bow follows the swing of the left hand ([80.lv](https://80.lv/articles/animation-details-in-character-movements/)).
+- **Receptions Unreal** (forums):
+  - the string is bent with a two-tier stretched rig or spline-IK;
+  - tension leads to a number with a floating point;
+  - right hand leads IK to socket on bowstring;
+  - you need to bend the bow whole, not one string ([1](https://forums.unrealengine.com/t/bow-string-animation/77387), [2](https://forums.unrealengine.com/t/how-should-i-go-about-setting-up-a-bow-for-a-marketplace-asset-pack/598426)).
+- **Polycount**, analysis of the animation of the shot: "the bow does not return the shape quickly enough", the advice is more recoil of the bow and body wiring ([Polycount](https://polycount.com/discussion/comment/1871164); you can only see the search excerpt, the page gives 403).
+- **Not found:** the following is a test from the developers about the release in Kingdom Come: Deliverance 1/2, The Last of Us Part II, Tomb Raider 2013, Ghost of Tsushima, RDR2, Hunt: Showdown, Elden Ring.  GDC report on arrow release also no.
 
-**Ловушки и наш ответ:**
+**Traps and our answer:**
 
-| Ловушка | Наш ответ |
+| Trap | Our answer |
 |---|---|
-| Стрела привязана к событию анимации: рассинхрон или отключение (Skyrim) | Выстрел читает линию стрелы в кадре выпуска до любого смещения (`releaseArrow` → `arrowRay`) и от анимации не зависит |
-| Хлопок позы на стыке с перезарядкой | Перезарядка держит верх тела (`BowDraw::hold`); пилот начинает путь к колчану из отведённой точки |
-| Кисть в голове | `hd_hand`, `hd_fore`, `hd_arrow` |
-| Тряска камеры сбивает прицел | Отдача только в позе, камера не трясётся |
-| Лук «не возвращает форму» (Polycount) | Перехлёст тетивы и затухающая дрожь лука 14–18 Гц |
+| Arrow tied to an animation event: dissynchron or disconnect (Skyrim) | The shot reads the arrow line in the release frame before any displacement (`releaseArrow` → `arrowRay`) and does not depend on the animation |
+| Cotton pose at the junction with recharging | Recharging keeps the top of the body (`BowDraw::hold`); the pilot begins the path to the quiver from the designated point |
+| Brush in the head | `hd_hand`, `hd_fore`, `hd_arrow` |
+| Camera shaking knocks down sight | The recoil is only in position, the camera does not shake |
+| Onions "'do not return shape'" (Polycount) | Overlapping of bowstrings and fading shivering of 14–18 Hz |
 
-## 3. Что умеет наш движок — по коду
+## 3. What our engine can do is code
 
-### Где происходит выпуск
+### Where the release is happening
 
-1. **Герой.** `PlayerControl` собирает `Archer::Input` (`playercontrol.cpp:1403`) и зовёт `Npc::tickManualAim` (`playercontrol.cpp:1410`).
-2. **NPC.** `ArcherAi` зовёт тот же `Npc::tickManualAim` (`archerai.cpp:347`). Путь дальше общий.
-3. **`Archer::tick`** возвращает `true` в момент выпуска (`archer.cpp:140`, `158`).
-4. **`Npc::releaseArrow(draw, st)`** (`npc.cpp`, после `endManualAim`):
-   - сначала читает линию стрелы `visual.arrowRay`, пока руки не сдвинулись;
-   - `setAnim(Anim::Attack)` → `S_BOWSHOOT`, состояние `BS_HIT`;
-   - разброс конусом, скорость `Archery::speedAt(st, draw)` = `speed·f`;
-   - `shootArrow`, затем `visual.dropAmmo()`: стрела исчезает из руки;
+1. **Hero.** `PlayerControl` collects `Archer::Input` (`playercontrol.cpp:1403`) and calls `Npc::tickManualAim` (`playercontrol.cpp:1410`).
+2. **NPC.** `ArcherAi` same-singer `Npc::tickManualAim` (`archerai.cpp:347`). The way forward.
+3. **`Archer::tick`** returns `true` at the time of release (`archer.cpp:140`, `158`).
+4. **`Npc::releaseArrow(draw, st)`** (`npc.cpp`, after `endManualAim`):
+   - first reads the `visual.arrowRay` arrow line until the arms are moved;
+   - `setAnim(Anim::Attack)` → `S_BOWSHOOT`, condition `BS_HIT`;
+   - cone-scatter, speed `Archery::speedAt(st, draw)` = `speed·f`;
+   - `shootArrow`,  `visual.dropAmmo()`: The arrow disappears from the hand;
    - `b.setPrecise(draw)`.
-5. **`Archer::onShot(shot)`** → стадия `Reloading`, `disturb = ShotDisturb = 1`: прицел качается сильнее и успокаивается за `st.settle`.
-6. **Дальше** `AimBow` при `BS_HIT` даёт `T_BOWRELOAD` (`animationsolver.cpp:165`, цепочка `S_BOWAIM → S_BOWSHOOT + T_BOWRELOAD → S_BOWAIM`). Её скорость по ловкости ×0,85…×1,6, `Npc::tickManualAim` ставит её через `setAnimSpeed`.
+5. **`Archer::onShot(shot)`** →  `Reloading`, `disturb = ShotDisturb = 1` stage: the sight swings stronger and calms down `st.settle`.
+6. **Next steps** `AimBow`  `BS_HIT` gives `T_BOWRELOAD` (`animationsolver.cpp:165`, chain `S_BOWAIM → S_BOWSHOOT + T_BOWRELOAD → S_BOWAIM`). Her speed on agility ×0,85…×1,6, `Npc::tickManualAim` puts her through `setAnimSpeed`.
 
-В момент выпуска известны: `draw` (это `f`), `Archery::Stats` (тугость `D`, `r`, скорость), скорость стрелы. В `MdlVisual::updateAim` (поза) из них сейчас доходит только `Archer::draw()` и стадия.
+At the time of release, known: `draw` (this is `f`), `Archery::Stats` (tightness `D`, `r`, speed), boom speed. In `MdlVisual::updateAim` (pose), only `Archer::draw()` and stage are now reached.
 
-### Что играет после выпуска
+### What's playing after graduation
 
-Замер — стенд [`bow-release.bench`](../../../scripts/bench/bow-release.bench), Mac, 2026-11-03, 30 к/с записи:
+Measurement - test bench [`bow-release.bench`](../../../scripts/bench/bow-release.bench), Mac, 2026-11-03, 30 to / from recording:
 
-| Анимация | Талант 0 | Талант 1 | Талант 2 |
+| Animation | Talent 0 | Talent 1 | Talent 2 |
 |---|---|---|---|
-| `S_BOWAIM` | 1 кадр, поза | 1 кадр | 1 кадр |
-| `S_BOWSHOOT` | 1 кадр, 40 мс | 1 кадр, 40 мс | 1 кадр, 40 мс |
-| `T_BOWRELOAD` | 29 кадров при 25 к/с, 1160 мс | 27 кадров, 1080 мс | 23 кадра, 920 мс |
+| `S_BOWAIM` | 1 frame | 1 frame | 1 frame |
+| `S_BOWSHOOT` | 1 frame, 40 ms | 1 frame, 40 ms | 1 frame, 40 ms |
+| `T_BOWRELOAD` | 29 personnel at 25 k / s, 1160 ms | 27 staff, 1080 ms | 23 frame, 920 ms |
 
-- `T_BOWAIM_2_BOWSHOOT` и `T_BOWSHOOT_2_BOWAIM` в G2 нет. Сам выстрел — **одна поза на 40 мс**, сразу за ней перезарядка. Своей проводки у G2 нет, её надо делать целиком.
-- Скорость перезарядки по ловкости ×0,85…×1,6 даёт 0,6–1,4 с. По журналу этапа 2: 1,27 с у новичка, 0,83 с у мастера.
-- События после выстрела: морф `S_RELAX` на 4–5 % перезарядки (≈ 50 мс; в ручном режиме вместо него уже идёт `S_LOOSE`), стрела в руку на 21 %, `S_READY` на 98–100 %.
-- **Проводка сейчас** (`bd_follow`, кадры по 33 мс): 0,5 → 1,7 → 3,0 → 3,9 → 3,9 → 3,0 → 1,7 → 0,5 см, то есть 0,27 с туда и обратно. У лёгкого и тяжёлого лука **кривая одна и та же**, от лука и натяжения она не зависит.
-- **Кисть в голове во время проводки:** `hd_hand` −1,7…−1,8 см на 2-м и 3-м кадрах (лёгкий и тяжёлый лук), то есть в пределах перил 3 см. Больший отвод назад к уху в пилоте **обязан** идти чуть наружу, иначе кисть уйдёт глубже в щёку.
-- **Скачок позы:** `ZS_RIGHTHAND` в анимированной позе прыгает на 41–43 см на старте `T_BOWRELOAD` (кадры 40–42, сравнение с позой до IK). Видимую кисть ведёт `BowDraw`, но пилот должен сохранить это ведение до конца проводки.
-- `bd_bowmiss` 0,1–0,2 см, лук в руке.
-- **Что не удалось:** `volley 1 400 0.5` дал выстрел `draw 0.93`, а не 0,5 (`arrow shot … draw 0.93`). Половину натяжения стенд так не задаёт. Для приёмки пилота нужен другой способ, например лук тугой для слабого героя (ровный предел 0,5). Разберёт пилот.
+- `T_BOWAIM_2_BOWSHOOT` and `T_BOWSHOOT_2_BOWAIM` is not in G2. The shot itself - **pose 40 ms**, immediately after it reloaded.  G2 does not have its own wiring, it must be done entirely.
+- Recharging speed by dexterity ×0,85…×1,6 gives 0,6–1,4 s. According to the journal of the stage 2: 1,27 with the beginner, 0,83 with the master.
+- Events after the shot: morph `S_RELAX` at 4–5 % recharge (≈ 50 ms; in manual mode, instead of it, `S_LOOSE`)is already going, an arrow in the hand at 21 %, `S_READY` on the left hand 98–100 %.
+- **Wiring now** (`bd_follow`,  33)ms 0,5 → 1,7 → 3,0 → 3,9 → 3,9 → 3,0 → 1,7 → 0,5 cm  0,27 is a back and forth. In light and heavy onions **same curve**, it does not depend on on onions and tension.
+- **Brush in the head while wiring:** `hd_hand` −1,7…−1,8 cm on 2 and 3 frames (light and heavy onions), that is, within the 3 cm. A larger lead back to the ear in the **duty** pilot to go slightly out, otherwise the brush will go deeper into the cheek.
+- **Position leap:** `ZS_RIGHTHAND` in an animated pose jumps on 41–43 cm at the start of `T_BOWRELOAD` (40–42 frames, comparison with the pose before IK). The visible hand is `BowDraw`, but the pilot must maintain this guidance until the end of the wiring.
+- `bd_bowmiss` 0,1–0,2 see, bow in hand.
+- **What's wrong:** `volley 1 400 0.5` gave a `draw 0.93` shot, not 0,5 (`arrow shot … draw 0.93`). Half the tension of the test bench does not set that way. To accept the pilot, you need another method, for example, a bow tight for a weak (hero a flat limit 0,5). Take the pilot down.
 
-- Перезарядка: верх тела держит позу прицела (`BowDraw::hold`, до `Aim`). Кисть идёт от лица вокруг головы к колчану: стрелу берёт на `GrabAt = 0,12` перезарядки, но не быстрее `MinReach = 0,25 с`. К тетиве приходит к `NockAt = 0,75`.
+- Recharge: the top of the body holds the sight position (`BowDraw::hold`, to `Aim`). The hand goes from the face around the head to the quiver: the arrow takes on `GrabAt = 0,12` recharges, but not faster `MinReach = 0,25 с`. The string comes to `NockAt = 0,75`.
 
-### Проводка, которая уже есть
+### The wire that's already there
 
 `BowDraw` (`bowdraw.cpp:35`, `216–224`):
 - `Follow = 4 см`, `FollowTime = 0,3 с`;
-- кисть уходит назад вдоль стрелы на `4·sin²(π·t/0,3)` см и **возвращается** к лицу;
-- запуск — когда лук перестал быть «готов» при `draw ≥ 0,3`;
-- смещение добавляется в `implApply` (`move = … − axis·follow`) и в `reload()`, так что проводка накладывается и на начало перезарядки;
-- от `f` и тугости не зависит;
-- на 60 к/с: максимум 4 см на 9-м кадре, к 18-му снова 0.
+- the hand extends back along the arrow at `4·sin²(π·t/0,3)` cm and **returns** to the face;
+- starting – when the bow is no longer "ready" `draw ≥ 0,3`;
+- offset is added to `implApply` (`move = … − axis·follow`) and `reload()`, so that the wiring is superimposed on the beginning of the recharge;
+-  `f` and tightness are not dependent on;
+-  60 c/s: maximum 4 cm on the 9-m frame, to 18-m again 0.
 
-Несоответствия настоящей стрельбе:
-- рука возвращается вперёд, а должна остаться сзади и уйти к колчану;
-- 4 см — мало, и путь идёт по оси стрелы, а не назад-вниз вдоль шеи;
-- лучная рука и лук не двигаются.
+Inconsistencies with real shooting:
+- the hand comes forward, and should stay behind and go to the quiver;
+- 4 see - little, and the path goes along the axis of the arrow, and not back and down along the neck;
+- ray-hand and bow don't move.
 
-### Куда добавить смещения поверх позы
+### Where to add displacements on top of posture
 
-Порядок проходов в `MdlVisual::updateAim`:
+Order of passages in `MdlVisual::updateAim`:
 
-`AimWalk` → `BowDraw::hold` (только перезарядка) → `Aim::apply` → `BowDraw::apply`.
+`AimWalk` → `BowDraw::hold` (just recharging) → `Aim::apply` → `BowDraw::apply`.
 
-| Что двигаем | Где | Как устроено сейчас | Ловушки |
+| What we move | Location | Current design | Pitfalls |
 |---|---|---|---|
-| Обе руки вместе (как дрожь #833) | `Aim::apply`, `in.shake` → сдвиг `armsTree` поперёк стрелы | `aim.cpp:582` | Линия стрелы не меняется, но после выпуска стрелы уже нет: это уже не важно, только не сбить `Aim::finish`. |
-| Тянущая кисть | `BowDraw::moveHand(target, bend)` — двухзвенный IK, кисть держит поворот | `implApply`, `reload()` | В перезарядке путь кисти уже свой (`roundAxis`): проводку надо сшить с его началом, а не прибавлять сверху. |
-| Лучная рука к цели | `alignBow`: IK левой руки (`lUpper/lFore/lHand`) | Лук поднимается на `Shelf·align` | `bd_bowmiss` растёт, если рука не дотягивается. Подача к цели — 2–4 см, рука почти прямая, запас есть (`Reach = 0,98`). |
-| Лук в руке | кость слота `tr[bowHand]`: её уже сдвигают (`slide`) и поворачивают (наклон `CantAngle`) | `bowdraw.cpp:311–346` | Поворот вокруг точки хвата, а не вокруг слота, иначе лук «выскользнет» из кулака (`bd_overgrip`). |
-| Тетива | морфы лука | см. ниже | |
+| Both hands together (like a tremor #833) | `Aim::apply`, `in.shake` → shifting `armsTree` across the arrow | `aim.cpp:582` | The arrow line does not change, but after the release of the arrow there is no more: it does not matter, just do not shoot down `Aim::finish`. |
+| Pulling brush | `BowDraw::moveHand(target, bend)` — double-link IK, brush holds a turn | `implApply`, `reload()` | In recharging, the path of the brush is already its own (`roundAxis`): the wiring must be sewn with its beginning, and not added from above. |
+| Ray arm to target | `alignBow`: IK left-hand (`lUpper/lFore/lHand`) | Onions rise on `Shelf·align` | `bd_bowmiss` it grows when the arm is not reaching. Filing to the target - 2–4 cm, the hand is almost straight, the stock is (`Reach = 0,98`). |
+| Bow in hand |  `tr[bowHand]` slot bone: it is already shifted (`slide`) and rotated (tilt `CantAngle`) | `bowdraw.cpp:311–346` | Turn around the grip point rather than around the slot, otherwise the bow will "slip out" of the fist (`bd_overgrip`). |
+| Tetiva | archery | see below | |
 
-### Тетива: морфы и их вес
+### The string: morphs and their weight
 
-- **Морфы G2:**
-  - `S_NORMAL` — покой;
-  - `S_SHOOT` — натяжение;
-  - `S_READY` — удержание, тетива на 44 см;
-  - `S_RELAX` — отпускание с вибрацией: анимированный морф со своими кадрами.
+- **morphos G2:**
+  - `S_NORMAL` — peace;
+  - `S_SHOOT` — tension;
+  - `S_READY` — retention, string on 44 cm;
+  - `S_RELAX` — letting go with vibration: animated morph with his shots.
 
-  `straightenString` (`resources.cpp:635`) при загрузке делает копии `S_DRAWN` (из `S_READY`) и `S_LOOSE` (из `S_RELAX`) с прямым ходом середины тетивы.
-- **Пока тянут рукой:** `setMMShape(S_READY|S_DRAWN, 0,0,0, вес)`. Вес обрезается в `[0, 1]` (`visualobjects.cpp:836`, `quantize` на `:267`).
-- **При выпуске** (`mdlvisual.cpp:1199–1207`):
-  - оба морфа сбрасываются, и запускается `startMMAnim(S_LOOSE или S_RELAX, 1, −1)` на всю длительность морфа;
-  - позднее событие `S_RELAX` от анимации пропускается в течение `LooseLate = 1000 мс`;
-  - то есть тетива не «мгновенно в покое»: идёт анимированное отпускание G2, но **с полной силой независимо от `f`**.
-- **Пробел.** Морф нельзя загнать за стойку: вес не бывает < 0. Перехлёст тетивы вперёд за brace на полкадра, который виден на замедленной съёмке, через `S_DRAWN` не сделать. Нужен свой морф: например, `S_OVER` в `straightenString`, середина тетивы на 1–2 см вперёд, плечи чуть разогнуты. Ещё вариант: интенсивность `S_LOOSE` от `f`, тогда у слабого выстрела тетива дрожит слабее. Число кадров и fps морфа `S_RELAX` стенд пока не печатает: это видно только в клипе.
+  `straightenString` (`resources.cpp:635`) when downloaded, it makes copies of `S_DRAWN` (from `S_READY`) and `S_LOOSE` (from `S_RELAX`) with a straight stroke of the middle of the string.
+- **While they pull:** `setMMShape(S_READY|S_DRAWN, 0,0,0, вес)`. Weight is circumcised in `[0, 1]` (`visualobjects.cpp:836`, `quantize` per weight `:267`).
+- **On release** (`mdlvisual.cpp:1199–1207`):
+  - both morphs are dropped and `startMMAnim(S_LOOSE или S_RELAX, 1, −1)` is run for the duration of the morph;
+  -  `S_RELAX` event from animation is skipped during `LooseLate = 1000 мс`;
+  - so the string is not "instantly at rest": there is an animated release of G2, but **with full force, regardless of `f`**.
+- **Gap.** Morph can not be driven behind the rack: weight does not happen < 0. The strings overlap forward for brace on the half frame, which is visible in slow motion, through `S_DRAWN` can not be done. Need your own morph: for example, `S_OVER` in `straightenString`, the middle of the string on 1–2 cm forward, shoulders slightly straightened. Another option: the intensity of `S_LOOSE` from `f`, then the bowstring trembles weaker in a weak shot. The number of frames and fps morph `S_RELAX` test bench is not yet printed: it is visible only in the clip.
 
 ### NPC
 
-У NPC те же проходы позы: `manual = npc.hasManualAim()` истинно и у `ArcherAi`, поэтому `BowDraw` активен и у них. Тот же `releaseArrow`, та же проводка 4 см. Отличается только скорость перезарядки (`st.reload`). Пилот попадёт к NPC без отдельной работы. Для приёмки у стенда есть `aimat`/`archers` и `ArcherAi::subjectProbe`.
+U NPC same passages of postures `manual = npc.hasManualAim()` true `ArcherAi`therefore `BowDraw` active and. Same `releaseArrow`, same 4 cm. Only the recharging speed differs (`st.reload`). Pilot to get to NPC without separate work. The test bench has `aimat`/`archers` and `ArcherAi::subjectProbe`.
 
-### Стенды и замеры
+### Stands and measurements
 
 - [`bow-draw.bench`](../../../scripts/bench/bow-draw.bench):
-  - колонки `bd_w, bd_draw, bd_span, bd_travel, bd_miss, bd_follow, …, hd_hand, hd_fore, hd_arrow, bd_hold, bd_nock, rh_x/y/z, bd_overgrip, bd_atmiddle, bd_nockgap, bd_square, bd_cant, bd_bowmove, bd_bowmiss` (`testbench.cpp:2620`);
-  - клипы новичка и мастера сбоку и спереди, перезарядка с трёх камер.
-- [`aim.bench`](../../../scripts/bench/aim.bench), [`manual-aim.bench`](../../../scripts/bench/manual-aim.bench) — линия выстрела и точность («выстрел в выстрел»).
-- Новый [`bow-release.bench`](../../../scripts/bench/bow-release.bench):
-  - `animinfo` луковых анимаций на трёх ступенях таланта;
-  - выстрел лёгким луком на половине и тяжёлым на полном (сбоку и спереди) с теми же колонками.
+  - column `bd_w, bd_draw, bd_span, bd_travel, bd_miss, bd_follow, …, hd_hand, hd_fore, hd_arrow, bd_hold, bd_nock, rh_x/y/z, bd_overgrip, bd_atmiddle, bd_nockgap, bd_square, bd_cant, bd_bowmove, bd_bowmiss` (`testbench.cpp:2620`);
+  - clips of the beginner and the master side and front, recharging from three cameras.
+- [`aim.bench`](../../../scripts/bench/aim.bench), [`manual-aim.bench`](../../../scripts/bench/manual-aim.bench) — firing line and accuracy ("shot to shot").
+- New [`bow-release.bench`](../../../scripts/bench/bow-release.bench):
+  - `animinfo` onion animations on three levels of talent;
+  - shot with a light bow on the half and heavy on the full (side and front) with the same columns.
 
-  Это заготовка приёмки пилота.
+  This is the pilot's acceptance routine.
 
-**Чего нет:** колонок лучной руки после выпуска, угла лука в руке относительно позы и фазы тетивы. Их добавит пилот.
+**What's not:** columns of the ray hand after release, the angle of the bow in the hand relative to the posture and the bowstring phase. The pilot will add them.
 
-## Пилот
+## Pilot
 
-Числа — стартовые, их подбирают по клипу. Ось `a` — линия стрелы вперёд, `b` — назад, `u` — вверх, `s` — вбок от лица (наружу). Время `t` — от кадра выпуска.
+Numbers - starting, they are selected by the clip.  `a` axis - arrow line forward, `b` - back, `u` - up, `s` - sideways from the (face outside).  `t` time - from release frame.
 
-### Сила отдачи
+### The power of recoil
 
-`k = clamp(f²·D / D_ref, 0,15, 1)`, `D_ref = 70` (тугость тяжёлого лука G2, 150 урона).
+`k = clamp(f²·D / D_ref, 0,15, 1)`, `D_ref = 70` (tightness of heavy onions G2, 150 damage).
 
-| Случай | `f` | `D` | `k` |
+| Chance | `f` | `D` | `k` |
 |---|---|---|---|
-| Лёгкий лук на половине | 0,5 | 10 | 0,15 (пол) |
-| Средний лук на полном | 1 | 27,5 | 0,39 |
-| Тяжёлый лук на полном | 1 | 70 | 1 |
+| Light onion on the half | 0,5 | 10 | 0,15 (floor) |
+| Medium onion full | 1 | 27,5 | 0,39 |
+| Heavy bow on full | 1 | 70 | 1 |
 
-Почему `f²·D`: энергия почти линейного лука ~ `D·f²` (раздел 1); пик силы на руку растёт и с лёгкой стрелой, но стрелы в G2 одни, поэтому масса стрелы не входит. Пол 0,15 нужен, чтобы и слабый выстрел был виден. Запас силы лучника (`r`) в силу отдачи не входит: отдача — от лука, а не от силы лучника. Сила только гасит её быстрее: время затухания ×`clamp(1/√r, 0,7, 1,3)`.
+Why `f²·D`: Energy of the Nearly Linear ~ `D·f²` (Bow 1); the peak of force on the arm grows with a light arrow, but the arrows in G2 are one, so the mass of the arrow does not enter. The 0,15 floor is required to make sure that the weak shot is visible. The archer's power reserve (`r`) is not included in the recoil due to recoil: the recoil is from the bow, not from the archer's strength. The force only extinguishes it faster: the time of attenuation ×`clamp(1/√r, 0,7, 1,3)`.
 
-### Стадии
+### Stages
 
-Хват у G2 закрытый: кулак обнимает рукоять. Поэтому лук не клюёт свободно, как при открытом хвате с темляком, а «бьёт» в кулак, проворачивается на несколько градусов и дрожит.
+ G2 grip closed: fist embraces handle. Therefore, the onion does not peck freely, as with an open grip with a dark man, but "beats" into a fist, turns a few degrees and trembles.
 
-| Стадия | Время | Тянущая кисть | Лучная рука и лук | Тетива |
+| Stage | Time | Pulling brush | A ray hand and a bow | Tetiva |
 |---|---|---|---|---|
-| 0. Выпуск | кадр 0 | пальцы срывает с тетивы (если у модели нет костей пальцев — только кисть) | — | `S_DRAWN` → 0 в этом же кадре: стрела уходит за 16–18 мс, то есть за 1 кадр при 60 к/с (Kooi) |
-| 1. Отдача | 0–60 мс | рывок назад по `b` на **3 см** (Bow International: «не больше 3 см» в момент выпуска), чуть наружу по `s` на `0,5 + 1·k`; кривая ease-out `1−(1−x)³` | кисть сначала на 0–30 мс уходит назад, к лучнику, на `0,5 + 1·k` см (снимки Клопстега), затем возвращается на линию; лук проворачивается в кулаке верхним плечом к цели вокруг хвата на `2 + 6·k`° (закрытый хват) | перехлёст за стойку: новый морф `S_OVER` с весом `0,6·k` на 1 кадр, затем `S_LOOSE` с интенсивностью `0,4 + 0,6·k` |
-| 2. Проводка | 60–300 мс | продолжает назад вдоль шеи к уху ещё на `3 + 6·k` см, итого 6–12 см (кончается у уха или за ним); локоть на линии, кисть не наружу и не вниз | лучная рука держит линию цели, не падает (тренеры), до перезарядки; лук дрожит вокруг хвата затухающим синусом **16 Гц**, амплитуда `1,5·k`° и `0,4·k` см, затухание `τ = 0,1 с` (к 0,35 с меньше 5 %: замер 0,4 с), и возвращает поворот к вертикали за 150–250 мс | `S_LOOSE` идёт своими кадрами |
-| 3. Переход в перезарядку | с 300 мс | кисть стартует из отведённой точки к колчану: `reload()` начинает путь отсюда, а не с лица | лучная рука за 200 мс возвращается к позе прицела (`align` её уже держит) | покой |
+| 0. Release | frame 0 | fingers are torn off the bowels (if the model does not have finger bones, only the hand) | — | `S_DRAWN` → 0 in the same frame: the arrow goes beyond 16–18 ms, that is, beyond the 1 frame at 60 k / s (Kooi) |
+| 1. Deliverance | 0–60 ms | junction back over `b` to **3 cm** (Bow International: "No more than 3 cm" at release,)slightly outward on `s` at `0,5 + 1·k`; curve ease-out `1−(1−x)³` | brush first on 0–30 ms goes back to the archer, on `0,5 + 1·k` cm (Klopstega pictures), then returns to the line; the bow is twisted in the fist with the upper shoulder to the target around the grip at `2 + 6·k`° (closed grip) | clicking over the rack: new `S_OVER` morph with `0,6·k` weight on 1 frame, then `S_LOOSE` intensity `0,4 + 0,6·k` |
+| 2. Wiring | 60–300 ms | continues back along the neck to the ear at `3 + 6·k` cm, totaling 6–12 cm (ends in or behind the ear); elbow on the line, hand not outwards or downwards | ray hand holds the target line, does not fall (coaches), before recharging; the onion quivers around the grasp of the fading sinus **16 Hz**, the amplitude of `1,5·k`° and `0,4·k` cm  `τ = 0,1 с` attenuation (to 0,35 with less than 5 %: 0,4 measurement with), and returns the rotation to the vertical after 150–250 ms | `S_LOOSE` squirts |
+| 3. Transition to recharging |  300 ms | the hand starts from the designated point to the quiver: `reload()` starts from here, not from the face | the ray arm for 200 ms returns to the sight position (`align` already holds it) | peace |
 
-16 Гц при 60 к/с — около 4 кадров на период, и это видно. Тетиву на 120 Гц движением не показать, поэтому её дают только перехлёст и `S_LOOSE`.
+16 Hz at 60 k/s is about 4 frames per period and this is visible. The string on 120 Hz movement is not shown, so it is only given overlap and `S_LOOSE`.
 
-Если перезарядка начинается раньше 300 мс (быстрые руки, ×1,6), стадия 2 укорачивается: путь `roundAxis` стартует из текущей отведённой точки. Хлопка нет, потому что начальная точка непрерывна. Сегодняшний возврат кисти к лицу (`sin²`) уходит.
+If the recharging starts before 300 ms (fast hands, ×1,6), the 2 stage is shortened: the `roundAxis` path starts from the current designated point. There is no cotton because the starting point is continuous. Today's brush-to-face return (`sin²`) is going away.
 
-### Где в коде
+### Where in the code
 
-- Сила `k` и время затухания — из `Archery::Stats` и `f` в момент выпуска: `Npc::releaseArrow` → новое поле в `Archer`, его читает `MdlVisual::updateAim`.
-- Тянущая кисть — `BowDraw` (замена `Follow`/`FollowT`).
-- Лучная рука и поворот лука — `BowDraw::alignBow`: поворот `tr[bowHand]` вокруг точки хвата.
-- Тетива — `straightenString` (`S_OVER`) и интенсивность `startMMAnim` в `mdlvisual.cpp:1204`.
-- Флаг: `OPENGOTHIC_BOWRELEASE=0` возвращает сегодняшнее поведение.
+-  `k` strength and damping time – from `Archery::Stats` and `f` at release: `Npc::releaseArrow` → new field in `Archer`, reads it `MdlVisual::updateAim`.
+- Pulling brush - `BowDraw` (replacement `Follow`/`FollowT`).
+- Ray arm and bow rotation – `BowDraw::alignBow`: turning `tr[bowHand]` around the grip point.
+-  `straightenString` (`S_OVER`) and `startMMAnim` intensity in `mdlvisual.cpp:1204`.
+-  `OPENGOTHIC_BOWRELEASE=0` brings back today's behavior.
 
-### Что не меняется
+### What's not changing
 
-- линия и точность: `releaseArrow` читает `arrowRay` до любого смещения, стрела уже в полёте;
-- урон, скорость стрелы, `Archer` и темп (`ShotDisturb`, длительность перезарядки);
-- арбалет (пилот только на луке), автоприцел (`manualAim=0`).
+- line and accuracy: `releaseArrow` reads `arrowRay` to any offset, arrow is already in flight;
+- damage, boom speed, `Archer` and pace (`ShotDisturb`, duration of reload);
+- crossbow (pilot only on the bow), autosight (`manualAim=0`).
 
-### Приёмка
+### Acceptance
 
-Вид принимает пользователь по клипу, числа — только перила.
+View is taken by the user on the clip, numbers - only railing.
 
-**Клипы** (сценарий на основе `bow-release.bench`, 60 к/с, плюс замедление ×0,25):
-1. Лёгкий лук, слабый герой, натяжение 0,5 — сбоку и спереди.
-2. Тяжёлый лук, сильный герой, полное натяжение — сбоку и спереди.
-3. NPC-лучник (`archers`, тот же тяжёлый лук) — сбоку.
-4. Серия из трёх выстрелов мастера (×1,45): стык с перезарядкой.
-5. Игровая камера из-за плеча (`cam game`).
+**Clips** ( `bow-release.bench`, 60 k/s, plus slowdown ×0,25):
+1. Light bow, weak hero, tension 0,5 - side and front.
+2. Heavy bow, strong hero, full tension - side and front.
+3. NPC-archer (`archers`, same heavy bow) - sideways.
+4. Series of three shots of the master (×1,45): joint with recharging.
+5. The gaming camera from behind the shoulder (`cam game`).
 
-**Перила:**
+**railing:**
 
-| Мера | Цель |
+| Mera | Goal |
 |---|---|
-| `hd_hand`, `hd_fore`, `hd_arrow` во время проводки | не глубже 3 см (как сейчас) |
-| `bd_bowmiss` | ≤ 1 см |
-| `bd_nockgap` до выпуска | без изменений (0 на полном) |
-| `bd_overgrip` во время поворота лука | 7–9 см (лук не выскальзывает) |
-| рывок кисти за кадр на стыке со стадией 3 | ≤ 5 см (как перезарядка) |
-| амплитуда отдачи: тяжёлый/полный против лёгкого/половины | различима: кисть 12 см против 7, поворот лука 8° против 3°, дрожь лука 1,5° против 0,2° |
-| `aim.bench`, `manual-aim.bench` | строки `arrow shot` побайтно те же |
+| `hd_hand`, `hd_fore`, `hd_arrow` wiring | no deeper than 3 cm (as it is now) |
+| `bd_bowmiss` | ≤ 1 cm |
+| `bd_nockgap` release | unchanged (0 in full) |
+| `bd_overgrip` bow-turning | 7–9 cm (onions do not slip out) |
+| snatch stage-to-stage 3 | ≤ 5 cm (as recharging) |
+| recoil amplitude: heavy/full vs. light/half | distinguishable 12 counter 7, turning the bow 8° against 3°, onion shaking 1,5° against 0,2° |
+| `aim.bench`, `manual-aim.bench` |  `arrow shot` lines are by far the same |
 
-## После правки
+## After editing
 
-Пилот сделан 2026-11-04 (ветка `claude/bow-release`, коммит `1e891f79d` и следующие).
+The pilot is made 2026-11-04 (branch `claude/bow-release`, commit `1e891f79d` and the following).
 
-Числа взяты из стенда [`bow-release.bench`](../../../scripts/bench/bow-release.bench): Mac, все дубли со `slowmo 8`, один ряд CSV — 1/240 с игры. Окно — 1 с от кадра выпуска. «Рывок» — сдвиг кисти в системе тела за кадр 60 к/с (4 ряда).
+Numbers taken from the [`bow-release.bench`](../../../scripts/bench/bow-release.bench): Mac, all doubles with `slowmo 8`, one row of CSV — 1/240 from the game. Window - 1 from the frame of the release. "Spring" - shift of the hand in the body system per frame 60 to / s (4 series).
 
-### Колонки (клипы 1–3)
+### Columns (clips 1–3)
 
-| Клип | `f` | `k` | `bd_back` макс, см | `bd_kick` макс, см | `bd_turn` макс/мин, ° | `hd_hand` / `hd_fore` / `hd_arrow` мин, см | `bd_bowmiss` макс, см | `bd_overgrip`, см | рывок за кадр 60 к/с, 0–300 мс, см |
+| clip | `f` | `k` | `bd_back` max, cm | `bd_kick` max, cm | `bd_turn` max/min, ° | `hd_hand` / `hd_fore` / `hd_arrow` min, cm | `bd_bowmiss` max, cm | `bd_overgrip`, cm | snatch over frame 60 k / s, 0–300 ms, cm |
 |---|---|---|---|---|---|---|---|---|---|
-| 1. лёгкий на половине, сбоку | 0,51 | 0,15 | 4,6 | 0,65 | 3,0 / 0,0 | 9,1 / 9,1 / 8,7 | 0,10 | 8,4–9,4 ¹ | 4,7 |
-| 1. лёгкий на половине, спереди | 0,51 | 0,15 | 4,6 | 0,65 | 3,0 / 0,0 | 6,4 / 4,1 / 8,1 | 0,20 | 8,3 | 5,3 ² |
-| то же, `bowrelease off` (как было) | 0,51 | — | 3,0 | 0 | 0 | 5,6 / 4,4 / 8,1 | 0,20 | 8,3 | 5,4 |
-| 2. тяжёлый на полном, сбоку | 1,00 | 1 | 7,1 | 1,50 | 8,8 / −0,1 | −1,5 / −1,8 / 8,1 | 0,50 | 8,0–8,1 | 4,5 |
-| 2. тяжёлый на полном, спереди | 1,00 | 1 | 7,1 | 1,50 | 8,8 / −0,1 | −1,5 / −1,8 / 8,1 | 0,50 | 8,0–8,1 | 4,5 |
-| 2 на `origin/main` (до), сбоку, Ryzen | 1,00 | — | — | — | — | −0,1 / −1,1 / 6,7 | 0,50 | 8,0–8,1 | 4,8 |
-| 3. NPC (бандит, свой лук), сбоку | 1,00 | — ³ | — | — | — | — | — | — | — |
+| 1. halfway, sideways | 0,51 | 0,15 | 4,6 | 0,65 | 3,0 / 0,0 | 9,1 / 9,1 / 8,7 | 0,10 | 8,4–9,4 ¹ | 4,7 |
+| 1. half-light, front | 0,51 | 0,15 | 4,6 | 0,65 | 3,0 / 0,0 | 6,4 / 4,1 / 8,1 | 0,20 | 8,3 | 5,3 ² |
+| same as `bowrelease off` (as it was) | 0,51 | — | 3,0 | 0 | 0 | 5,6 / 4,4 / 8,1 | 0,20 | 8,3 | 5,4 |
+| 2. heavy at full, sideways | 1,00 | 1 | 7,1 | 1,50 | 8,8 / −0,1 | −1,5 / −1,8 / 8,1 | 0,50 | 8,0–8,1 | 4,5 |
+| 2. heavy at full, front | 1,00 | 1 | 7,1 | 1,50 | 8,8 / −0,1 | −1,5 / −1,8 / 8,1 | 0,50 | 8,0–8,1 | 4,5 |
+| 2 on `origin/main` (to), sideways, Ryzen | 1,00 | — | — | — | — | −0,1 / −1,1 / 6,7 | 0,50 | 8,0–8,1 | 4,8 |
+| 3. NPC (bandit, his bow,)sideways | 1,00 | — ³ | — | — | — | — | — | — | — |
 
-- `bd_back` — сколько проводка добавляет к пути кисти: назад к уху и наружу. Путь перезарядки к колчану сюда не входит.
-  - По замыслу проводка даёт `3 + 3 + 6·k` см: 6,9 у лёгкого лука, 12 у тяжёлого.
-  - На деле перезарядка стартует через 40 мс после выпуска (`S_BOWSHOOT` — один кадр) и за 0,16–0,25 с уводит кисть к колчану: стрела появляется в руке на 21 % перезарядки. Проводка сшита с этим путём и гаснет по мере `1 − s²` хода к колчану, поэтому видна её часть: 4,6 и 7,1 см.
-  - Время перезарядки и момент, когда стрела оказывается в руке, не трогали.
-- **Кисть и голова.** Рывок назад идёт вдоль щеки, а упор у G2 уже в ней, поэтому кисть уходила глубже.
-  - В `manual-aim.bench` (30 к/с) первая версия давала `hd_hand` / `hd_fore` −3,3 / −3,6 против −1,8 / −2,4 до пилота.
-  - Теперь кисть отходит наружу вместе с рывком на `1,5 + 1·k` см за 60 мс. Если смещение всё же уводит её в голову глубже, чем стояла поза, и глубже 1,5 см, кисть отводится от оси головы ровно на нехватку.
-  - Итог: −1,5 / −1,8 в `manual-aim` и в тяжёлом клипе — мельче, чем было до пилота.
-- **Перила:**
-  - `hd_*` везде мельче 3 см;
-  - `bd_bowmiss` ≤ 0,5 см;
-  - `bd_overgrip` 8,0–9,4 см;
-  - рывок на стыке с перезарядкой ≤ 4,7 см, кроме ²;
-  - тяжёлый на полном и лёгкий на половине различаются по трём колонкам: 7,1 против 4,6 см, 1,5 против 0,65 см, 8,8 против 3,0°.
-- ¹ 9,4 см держится 12 мс в кадре выпуска: выстрел на половине уходит, пока лук ещё входит в позу за 0,3 с (`bd_held` 0,90). То же было и до правки. Дальше 8,4.
-- ² 5,3 см на 129 мс — прежний рывок пути к колчану при коротком натяжении: тот же дубль с `bowrelease off` даёт 5,4 см.
-- ³ Стенд пишет колонки только героя. NPC стреляет `f = 1,00` (`arrow shot … by BDT_1003_BANDIT_M`), проходы позы те же; проверка — клип.
-- **Рывок 14,8 см на 808 мс** у тяжёлого лука — конец перезарядки, кадр, где тело выходит из удержания позы (`bd_hold` 1 → 0). Это не стык выпуска: на `origin/main` тот же рывок — 14,9 см на 812 мс.
-- **`S_OVER` не делали.** Перехлёст тетивы — один кадр на 1–2 см при 60 к/с, а второй морф на слое тетивы спорил бы с `S_LOOSE` за слот (`VisualObjects::setMMShape` берёт слот по слою). `S_LOOSE` идёт с силой `0,4 + 0,6·k`: 0,49 у лёгкого лука и 1 у тяжёлого.
+- `bd_back` — how much wiring adds to the path of the hand: back to the ear and out. The reload path to the quiver does not enter here.
+  - According to the plan, the wiring gives `3 + 3 + 6·k` cm: 6,9 for light onions, 12 for heavy onions.
+  - In fact, the recharge starts through 40 ms after release (`S_BOWSHOOT` - one frame) and beyond 0,16–0,25 c leads the hand to the quiver: the arrow appears in the hand at 21 % recharge. The wiring is stitched together with this path and goes out as the `1 − s²` walks to the quiver, so you can see a part of it: 4,6 and 7,1 cm.
+  - The time of reloading and the moment when the arrow is in the hand, did not touch.
+- **Brush and head.** The jerk back goes along the cheek, and the emphasis of G2 is already in it, so the brush went deeper.
+  - In `manual-aim.bench` (30 k/s), the first version gave `hd_hand` / `hd_fore` −3,3 / −3,6 vs. −1,8 / −2,4 before the pilot.
+  - Now the brush moves out with a jerk on `1,5 + 1·k` cm for 60 ms. If the displacement still leads her to the head deeper than the pose stood, and deeper than 1,5 cm, the hand is taken away from the axis of the head exactly for lack.
+  - Bottom line: −1,5 / −1,8 in `manual-aim` and heavy video smaller than before the pilot.
+- **railing:**
+  - `hd_*` everywhere smaller than 3 cm;
+  - `bd_bowmiss` ≤ 0,5 cm;
+  - `bd_overgrip` 8,0–9,4 cm;
+  - junction with recharging ≤ 4,7 cm, except ²;
+  - heavy at full and light at half differ in three columns 7,1 against 4,6 see 1,5 against 0,65 see 8,8 against 3,0°.
+- ¹ 9,4 cm holds 12 ms in the release frame: the shot on the half goes away while the bow still enters the pose for 0,3 s (`bd_held` 0,90). It was the same before the edit. Next steps 8,4.
+- ² 5,3 cm on 129 ms - the previous jerk of the path to the quiver at short tension: the same take with `bowrelease off` gives 5,4 cm.
+- ³ Stand writes columns only hero. NPC  `f = 1,00` (`arrow shot … by BDT_1003_BANDIT_M`) shooting, passes poses the same; check-up.
+- **Trump 14,8 cm at 808 ms** in a heavy bow, the end of recharging, a frame where the body comes out of holding the pose (`bd_hold` 1 → 0). This is not the release junction: on `origin/main` the same junction - 14,9 cm at 812 ms.
+- **`S_OVER` did.** The cross-hair of the strings - one frame per 1–2 cm at 60 f/s, and the second morph on the string layer would argue with `S_LOOSE` for a slot (`VisualObjects::setMMShape` takes the slot layer by layer). `S_LOOSE`  `0,4 + 0,6·k`: 0,49 in light onions and 1 in heavy onions.
 
-### Линия выстрела
+### Shot line
 
-- **Прицел и проводка.** Во время перезарядки прицел берёт начало стрелы из кисти (`Npc::aimDirection` → `arrowRay`, `Aim::finish`). Так было и до пилота. Новая проводка уводит кисть иначе, поэтому прицел и `aimat` стенда теперь берут стрелу там, где кисть была бы с прежней проводкой (`BowDraw::seenOnly`): смещение проводки только для вида, как дрожь рывка в #833.
-- **`aim.bench`** (Ryzen, ветка `1e891f79d` и `origin/main`): 4 выстрела, направление и скорость совпадают, разница 0.
-- **`manual-aim.bench`, Mac, одна сборка** (финальный код против `bowrelease off`, то есть поведения `main`): 42 из 44 выстрелов совпадают до 2·10⁻⁵. Два выстрела сегмента `damage` (смертный крестьянин) — до 5,6·10⁻⁴, это 0,03°. Время и точка вылета у всех выстрелов те же.
-- **Шум самого стенда.** Два одинаковых прогона `bowrelease off` на одной сборке расходятся до 0,032 в 20 выстрелах с сегмента `master20_body`, время выстрелов то же. Значит, `manual-aim` не детерминирован от запуска к запуску, и порог 10⁻⁴ на нём ловит и этот шум.
-- **Сравнение с `origin/main` на Ryzen.** Ветка до правки прицела расходилась с `main` до 0,0117 с сегмента `master30_body`, с тем же рисунком, что и шум стенда. Прогон финального кода стоит в очереди.
+- **Sight and wiring.** During reloading, the sight takes the beginning of an arrow from the brush (`Npc::aimDirection` → `arrowRay`, `Aim::finish`). That was before the pilot. The new wiring takes the brush away differently, so the sight and `aimat` test bench now take the arrow where the brush would have been with the former wiring (`BowDraw::seenOnly`): shifting the wiring just for the view, like a jitter jerk in #833.
+- **`aim.bench`** (Ryzen,  `1e891f79d` and `origin/main`): 4 shot, direction and speed match, difference 0.
+- **`manual-aim.bench`, Mac, single-assembly** (final code against `bowrelease off`, i.e. `main`): 42 from 44 shots match up to 2·10⁻⁵. Two shots of the segment `damage` (death peasant) - before 5,6·10⁻⁴, it 0,03°. The time and point of departure of all shots are the same.
+- **The noise of the test bench itself.** Two identical `bowrelease off` runs on the same build diverge to 0,032 in 20 shots from the `master20_body` segment, the shot time is the same. So `manual-aim` is not determined from launch to launch, and the threshold 10⁻⁴ on catches that noise.
+- **Comparison with `origin/main` on Ryzen.** The branch before the sight was adjusted diverged from `main` to 0,0117 from the `master30_body` segment, with the same pattern as the noise of the test bench. The final code run is in line.
 
-### Клипы
+### Clips
 
-На общем хранилище, `/Volumes/shared/gothic-ai/bow-release/` (на Ryzen `/mnt/shared/gothic-ai/bow-release/`). У каждого клипа два файла: `_60fps.mp4` — в реальном времени, 60 к/с; `_x025.mp4` — замедление ×0,25, 60 к/с.
+On shared storage, `/Volumes/shared/gothic-ai/bow-release/` (on Ryzen `/mnt/shared/gothic-ai/bow-release/`). Each clip has two files: `_60fps.mp4` - in real time, 60 k / s; `_x025.mp4` — deceleration ×0,25, 60 k/s.
 
-| Клип | Ветка |
+| clip | Branch |
 |---|---|
-| 1. лёгкий на половине, сбоку и спереди | `branch/light_half_side_*`, `branch/light_half_front_*` |
-| контроль: то же, как было (`bowrelease off`) | `branch/light_half_off_*` |
-| 2. тяжёлый на полном, сбоку и спереди | `branch/heavy_full_side_*`, `branch/heavy_full_front_*` |
-| 3. NPC-лучник, сбоку | `branch/npc_side_*` |
-| 4. серия мастера, три выстрела | `branch/master_series_*` |
-| 5. игровая камера | `branch/game_*` |
-| 2 на `origin/main` (до) | `main/heavy_full_side_*` |
+| 1. lightweight | `branch/light_half_side_*`, `branch/light_half_front_*` |
+| control: the same as it was (`bowrelease off`) | `branch/light_half_off_*` |
+| 2. heavy at full, side and front | `branch/heavy_full_side_*`, `branch/heavy_full_front_*` |
+| 3. NPC-archer, sideways | `branch/npc_side_*` |
+| 4. masters' series, three shots | `branch/master_series_*` |
+| 5. play-camera | `branch/game_*` |
+| 2 on `origin/main` (up to) | `main/heavy_full_side_*` |
 
-Рядом лежат `metrics.csv`, `events.jsonl` и `report.md` прогона.
+Nearby are `metrics.csv`, `events.jsonl` and `report.md` run.
 
-## Источники
+## Sources
 
-- Kooi B. W., «On the mechanics of the bow and arrow», диссертация, 1983: <https://www.bio.vu.nl/thb/users/kooi/thesis.pdf>
-- Klopsteg P. E., «Physics of bows and arrows», Am. J. Phys. 11, 1943 (по Kooi)
+- Kooi B. W., "On the mechanics of the bow and arrow", dissertation, 1983: <https://www.bio.vu.nl/thb/users/kooi/thesis.pdf>
+- Klopsteg P. E., "Physics of bows and arrows", Am. J. Phys. 11, 1943 (by Kooi)
 - Zanevskyy, ISBS: <https://ojs.ub.uni-konstanz.de/cpa/article/view/1666>
 - Mosawi, Chalmers, 2021: <https://odr.chalmers.se/bitstreams/9cd9358b-5021-421e-86bc-b548149cb6dd/download>
-- Chengdu 2016, вибрация плеча: <https://cdtyxb.cdsu.edu.cn/EN/10.15942/j.jcsu.2016.04.015>
+- Chengdu 2016, shoulder-vibration: <https://cdtyxb.cdsu.edu.cn/EN/10.15942/j.jcsu.2016.04.015>
 - Horsak, Heller, Baca, ISBS: <https://ojs.ub.uni-konstanz.de/cpa/article/view/3413/3211>; Horsak & Heller: <https://lida.sport-iat.de/twm/Record/4022052>
 - Nishizono et al.: <https://busqueda.bvsalud.org/portal/resource/es/mdl-21576724>
 - Quintic / GB Archery: <https://www.quintic.com/quinac/archery.htm>
 - Song & Kim 2024: <https://koreascience.kr/article/JAKO202411343416799.pdf>; Frontiers 2025: <https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2025.1650300/pdf>
-- Тренеры:
+- Coaches:
   - <https://www.bow-international.com/features/recurve-follow-through/>
   - <https://tifam.ie/you-are-a-spring-under-tension/>
   - <https://improveyourarchery.com/mastering-the-follow-through/>
   - <https://www.rlsas.co.uk/wp-content/uploads/2016/04/Ten-Steps-booklet-2014-Peter-Hunnisett.pdf>
   - <https://www.bowhunter.com/editorial/stop-worrying-about-your-follow-through/310281>
   - <https://legendarchery.com/blogs/archery-bowhunting-blog/developing-a-strong-bow-arm-for-straight-shooting>
-- Хват и темляк:
+- Grab and temlyak:
   - <https://lancasterarchery.com/blogs/guides-and-information/wrist-and-finger-slings-do-i-need-one>
   - <https://improveyourarchery.com/is-it-really-necessary-to-swing-your-bow/>
   - <https://www.outdoorlife.com/hunting/why-you-shouldnt-shoot-your-bow-with-an-open-grip/>
-- Патенты:
+- Patents:
   - <https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6976484>
   - <https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6382201>
   - <https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6237584>
-- Hoyt, масса стрелы: <https://hoyt.com/pages/traditional-recurve-safety-and-warnings>; TradGang: <https://www.tradgang.com/tgsmf/index.php?msg=110263>
-- Видео: Smarter Every Day, <https://www.youtube.com/watch?v=O7zewtuUM_0>
-- Игры:
+- Hoyt, pulp: <https://hoyt.com/pages/traditional-recurve-safety-and-warnings>; TradGang: <https://www.tradgang.com/tgsmf/index.php?msg=110263>
+- Video: Smarter Every Day, <https://www.youtube.com/watch?v=O7zewtuUM_0>
+- Games:
   - <https://ck.uesp.net/wiki/Animation_Events>
   - <https://forums.nexusmods.com/topic/4594020-replacement-animations-are-breaking-functionality-bow-not-firing-bow-doesnt-unequip>
   - <https://www.gamebanshee.com/k48d8>

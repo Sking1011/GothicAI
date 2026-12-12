@@ -1,26 +1,26 @@
-# Д4.0: мерило исполнения занятий
+# D4.0: performance measure
 
-Контрольные числа от 2026-11-18. Основа — `main` `c7b32f314` (замысел Д4 уже включён); измеритель — ветка `codex/npc-data-d40`. Это измерение прежнего исполнителя VM. Новый исполнитель занятий относится к Д4.1.
+Check numbers from 2026-11-18. The basis `main` `c7b32f314` (design D4 already on); branch-measurer `codex/npc-data-d40`. This is the measurement of the former performer VM. The new member of the class is D4.1.
 
-## Как снято
+## How it's taken
 
-Ryzen, безэкранный `npc-day-parity`, свежий `NEWWORLD.ZEN`, seed **73106**, штатные `auto`/streaming, 1053 NPC. Каждый полный прогон: **289 выборок, 304317 строк**, начало `28800478`, конец `115200657` мс мира; 1440,003 игровых минуты. Два режима: штатные изолированные потоки по NPC и `shared`. Сценарий и CSV журнала суток не изменены; измерение добавляется аргументами `probe trace=VLK_412_HARAD` к прежнему `npcday 1440 5 [shared]`.
+Ryzen, screenless `npc-day-parity`, fresh `NEWWORLD.ZEN`, seed **73106**, regular `auto`/streaming, 1053 NPC. Each full run: **289 sample, 304317 lines**, beginning of `28800478`, end of `115200657` ms world; 1440,003 play-minute. Two modes: standard isolated streams over NPC and `shared`. The script and CSV of the day's journal are unchanged; the measurement is added by `probe trace=VLK_412_HARAD` arguments to the previous `npcday 1440 5 [shared]`.
 
-Метрика стоимости — **число инструкций VM внутри фазы, включая её помощников** (`vm_instructions_inclusive`). Это детерминированный счётчик, без измерения времени. Вызовы движком считаются у `invokeState`, вложенные — наблюдателем входов VM; внешние функции — существующим external observer, по имени, состоянию и фазе. Семейство определяется по символу, а не по родительской фазе: поэтому доля самих функций `ZS_*` и доля вместе с их помощниками приведены отдельно. Диалоги учитывают функции `C_INFO`, создания — цепочку класса `C_NPC`/`C_ITEM`. Их нули за сутки означают отсутствие создания/разговоров на выбранном интервале после старта мира.
+Metric of value — **the number of VM instructions within the phase, including its assistants** (`vm_instructions_inclusive`). It's a deterministic counter, without measuring time. Engine calls are considered to be `invokeState`, embedded by the input observer VM; external functions – existing external observer, by name, state and phase. The family is defined by the symbol, not the parent phase: therefore, the share of the `ZS_*` functions themselves and the share with their assistants are given separately. Dialogues take into account `C_INFO` functions, creations take into account the class chain `C_NPC`/`C_ITEM`. Their zeros per day mean no creation/conversation at the selected interval after the start of the world.
 
-У нативной фазы все уведомления о вызове считаются вложенными, даже если фаза сообщает о нативном исполнении после помощников. Переопределённый `BL` даёт уведомление о вызове. Исполнение байткода показывает отдельный счётчик инструкций.
+In the native phase, all call notifications are considered nested, even if the phase reports native performance after assistants. Overdefined `BL` gives call notification. Bytecode execution shows a separate instruction counter.
 
-`GameScript::rand` записывает уже полученный результат одного прежнего броска. `Hlp_Random` получает владельца состояния/фазы либо верхнюю функцию вне состояния; существующие нативные вызовы с NPC относятся к бою, без NPC — к остальному нативному коду. Независимый `std::rand` сюда не входит. Режим потока — в заголовке JSON и JSONL.
+`GameScript::rand` records the result of a previous shot. `Hlp_Random` receives the owner of the state/phase or the upper function outside the state; existing native NPC calls refer to combat, without NPC to the rest of the native code. Independent `std::rand` is not included here. The flow mode is in the header JSON and JSONL.
 
-Без `probe`/`trace` наблюдатели VM и обработчик трассы не устанавливаются. В конце интервала `DayScriptStats::stop` снимает свой наблюдатель вызовов по идентификатору. VM освобождает сборщик, остальные наблюдатели продолжают получать вызовы в порядке регистрации. Флаг игры не добавлен. Очередь, генератор, `invokeState` и занятие точки/объекта наблюдаются на стороне движка, интерфейс не знает VM и будущего исполнителя Д4.1. `body` — изменение наблюдаемого `bodyStateMasked` на границах фаз, взаимодействий и тиков. Команды содержат вид, сырые аргументы, имена точек/объектных схем, анимаций, вещей и ожидания; адресов указателей в трассе нет.
+Without `probe`/`trace`, VM observers and track handlers are not installed. At the end of the interval, `DayScriptStats::stop` removes its call observer by ID. VM releases the collector, the remaining observers continue to receive calls in the order of registration. The game flag is not added. The queue, generator, `invokeState` and point/object occupation are observed on the engine side, the interface does not know VM and the future performer D4.1. `body` — change in observed `bodyStateMasked` at the boundaries of phases, interactions and tics. Teams contain views, raw arguments, point/object diagram names, animations, things and expectations; there are no signage addresses on the track.
 
-## Контрольные числа
+## Checkpoints
 
-Числа в ячейке: штатные потоки по NPC / `shared`; одно число означает равенство двух режимов. Вложенные вызовы, внешние и инструкции суммируются по трём фазам; инструкции включают помощников VM текущей фазы. Строки — вся библиотека `routines.json`, включая неактивные в Хоринисе распорядки.
+Numbers in the cell: regular flows NPC / `shared`; one number means equality of two regimes. Enclosed calls, external and instructions are summed up in three phases; instructions include current phase VM assistants. Lines – the entire `routines.json` library, including inactive Khorinis routines.
 
-### Люди: 55 состояний
+### People: 55 states
 
-| Состояние | Строк | Init | Loop | End | Вложенные VM | Внешние | Hlp_Random | Инструкции |
+| State | Stroke | Init | Loop | End | Included VM | External | Hlp_Random | Instructions |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | ZS_ANNOUNCE_HEROLD | 2 | 1 | 5741 | 1 | 172 | 6804 / 6814 | 84 | 105670 / 105688 |
 | ZS_CIRCLE | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -78,11 +78,11 @@ Ryzen, безэкранный `npc-day-parity`, свежий `NEWWORLD.ZEN`, see
 | ZS_SWEEP_FP | 9 | 6 | 3288 / 3269 | 6 | 24 | 7711 / 7673 | 0 | 66251 / 65890 |
 | ZS_WASH_FP | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-### Звери: 16 состояний
+### Beasts: 16 states
 
-У 701 стартового NPC — 751 непустое окно диспетчера (включая `OnlyRoutine`); числа взяты из штатной выгрузки `--society-export` того же свежего мира. `ZS_MM_ALLSCHEDULER` — диспетчер, а не отдельное окно.
+ 701 starts NPC — 751 has a non-empty dispatcher window (including `OnlyRoutine`); numbers taken from regular `--society-export` unloading of the same fresh world. `ZS_MM_ALLSCHEDULER` — controller, not a separate window.
 
-| Состояние | Окон | Init | Loop | End | Вложенные VM | Внешние | Hlp_Random | Инструкции |
+| State | Window | Init | Loop | End | Included VM | External | Hlp_Random | Instructions |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | ZS_MM_ALLSCHEDULER | 0 | 3446 / 3440 | 0 | 0 | 0 | 14022 / 13990 | 0 | 206408 / 205950 |
 | ZS_MM_ATTACK | 0 | 3 / 4 | 45482 / 54083 | 0 | 272885 / 324502 | 651026 / 774548 | 0 | 11743076 / 13966918 |
@@ -101,179 +101,179 @@ Ryzen, безэкранный `npc-day-parity`, свежий `NEWWORLD.ZEN`, see
 | ZS_MM_RTN_WUSEL | 103 | 613 / 609 | 24105 / 21204 | 510 / 506 | 38439 / 38435 | 176156 / 155786 | 0 | 1969336 / 1847235 |
 | ZS_MM_THREATENENEMY | 0 | 3 / 4 | 13 / 16 | 3 / 4 | 0 | 92 / 116 | 0 | 433 / 544 |
 
-### Семейства вызовов VM
+### Call families VM
 
-| Семейство | По NPC | Shared |
+| Family | Po Po Po NPC | Shared |
 |---|---:|---:|
-| Фазы распорядка людей | 2077547 | 2081437 |
-| Состояния зверей | 139132 | 147082 |
-| Другие ZS | 211407 | 209408 |
-| Обработчики восприятий | 36 | 51 |
-| Диалоги и условия | 0 | 0 |
-| Конструкторы NPC | 0 | 0 |
-| Конструкторы предметов | 0 | 0 |
-| Остальные функции | 1320636 | 1371758 |
-| **Всего** | **3748758** | **3809736** |
+| Human phases | 2077547 | 2081437 |
+| Conditions of animals | 139132 | 147082 |
+| Others ZS | 211407 | 209408 |
+| Perception handlers | 36 | 51 |
+| Dialogues and modalities | 0 | 0 |
+| Designers NPC | 0 | 0 |
+| Object designers | 0 | 0 |
+| Other functions | 1320636 | 1371758 |
+| **Totally** | **3748758** | **3809736** |
 
-По NPC: сами фазы людей — **55.42%** всех вызовов VM; с вызванными внутри них помощниками — **2869363 (76.54%)**.
+ NPC: People's phases themselves - **55.42%** of all calls VM; with helpers called in within them — **2869363 (76.54%)**.
 
-Shared: сами фазы людей — **54.63%** всех вызовов VM; с вызванными внутри них помощниками — **2874756 (75.46%)**.
+Shared: phase of people – **54.63%** of all calls VM; with helpers called in within them — **2874756 (75.46%)**.
 
-### Источники генератора
+### Generator sources
 
-| Источник | По NPC | Shared |
+| Source | Po Po Po NPC | Shared |
 |---|---:|---:|
-| Hlp_Random из фаз людей | 244593 | 244588 |
-| Hlp_Random из фаз зверей | 61961 | 64275 |
-| Hlp_Random из прочих ZS | 0 | 0 |
-| Hlp_Random вне ZS | 0 | 0 |
-| Нативный бой | 54762 | 84311 |
-| Прочее нативное | 0 | 0 |
-| **Всего GameScript::rand** | **361316** | **393174** |
+| Hlp_Random phased | 244593 | 244588 |
+| Hlp_Random brute-phase | 61961 | 64275 |
+| Hlp_Random amongst others ZS | 0 | 0 |
+| Hlp_Random outside ZS | 0 | 0 |
+| Native combat | 54762 | 84311 |
+| Other native | 0 | 0 |
+| **Totally GameScript::rand** | **361316** | **393174** |
 
-## Сходимость и повторяемость
+## Convergence and repeatability
 
-- Сумма всех семейств равна **3748758 / 3809736** вызовам; сумма источников генератора — **361316 / 393174** броскам.
-- Для каждого из 55 состояний Init движком равны `zs_start` исходного журнала: всего **1532 / 1531**. Перезапусков того же символа, которые потребовали бы поправки, в этом сценарии не обнаружено.
-- Два полных прогона в каждом режиме дают побайтно одинаковые `npc-day-script.json` и `npc-day-activity.jsonl`: **4/4** сравнений.
-- Во всех сравнениях событий полного дня файлы `npc-day-events.csv` совпали. В `npc-day.csv` встречаются единичные различия последнего десятичного знака координат/расстояния; точные результаты сравнений приведены ниже. Формат и пороги журнала не менялись.
+- The sum of all families is equal to **3748758 / 3809736** calls; sum of generator sources - **361316 / 393174** casts.
+- For each of the 55 states, the Init engine is equal to the `zs_start` of the source log: total **1532 / 1531**. Restarts of the same character that would require correction are not found in this scenario.
+- Two full runs in each mode give bytes the same `npc-day-script.json` and `npc-day-activity.jsonl`: **4/4** comparisons.
+- In all full-day comparisons, `npc-day-events.csv` files matched.  `npc-day.csv` contains single differences in the last decimal coordinate/distance sign; the exact results of the comparisons are given below. The format and thresholds of the journal have not changed.
 
-| Режим | JSON счётчиков, SHA-256 | JSONL Харада, SHA-256 |
+| Mode | JSON counter, SHA-256 | JSONL harada, SHA-256 |
 |---|---|---|
-| По NPC | `c325e91ccdc026023f2bc4dd1ae72dbd40957a8ae9e76608a30d1d7d6595c2c1` | `b3c659dad540c37777ad01ac67ba817b52e4eb75eb8cc78d8b4e5c943a23474a` |
+| Po Po Po NPC | `c325e91ccdc026023f2bc4dd1ae72dbd40957a8ae9e76608a30d1d7d6595c2c1` | `b3c659dad540c37777ad01ac67ba817b52e4eb75eb8cc78d8b4e5c943a23474a` |
 | Shared | `07a030ea5fbf3d7cf4d53dbcd97a066ae622c3df8e7783e02de95b05fcfd2885` | `9c72430f997386a30599f34d4a65b881ed56e714f7ebdedf92844c9fced35dc3` |
 
-Счётчики весят 42614 / 42566 байт, полная трасса Харада — 1950713 / 1950716 байт. Отдельный час `rng-trace` с `trace=87,BAU_961_GAAN` проверяет оба способа выбора NPC и ненулевую запись генератора: **80** бросков `HLP_RANDOM/ZS_STAND_ARMSCROSSED/loop`, пределы и результаты допустимы, два JSON и две JSONL побайтно равны; все 13689 строк журнала совпали с началом контрольной `main`.
+Counters weigh 42614 / 42566 bytes, full Harada track – 1950713 / 1950716 bytes. A single hour of `rng-trace` with `trace=87,BAU_961_GAAN` checks both NPC selection methods and the non-zero recording of the generator **80** `HLP_RANDOM/ZS_STAND_ARMSCROSSED/loop` shots, limits and results are acceptable, two JSON and two JSONL shots are equal by by byte; all 13689 lines of the journal coincided with the beginning of the control `main`.
 
-## Побайтный паритет исходного журнала
+## Parity of the original journal
 
-Завершены **10 полных суток**, по 304317 строк и 289 выборок. Ключи выключены — новых файлов измерения нет. Все сравнения CSV событий равны побайтно (12249 событий по NPC, 12237 в `shared`). `on-1` с измерением и трассой равен первому контрольному `main` в обоих CSV обоих режимов. Ветка `off` равна независимому повтору чистой `main` в обоих CSV обоих режимов (**4/4** сравнений).
+Completed by **10 day-long**, by 304317 strings and 289 samples. Keys are turned off – no new measurement files. All comparisons of CSV events are equal by byte (12249 events by NPC, 12237 in `shared`). `on-1` the measurement and track is equal to the first `main` control in both CSV modes. The `off` branch is equal to the independent repetition of pure `main` in both CSV modes (**4/4** comparisons).
 
-У самого исходного стенда есть редкая нестабильность последнего десятичного знака. Таблица показывает число различающихся строк `npc-day.csv`; число отличий событий во всех строках — **0**.
+The original test bench itself has a rare instability of the last decimal sign. The table shows the number of different lines `npc-day.csv`; number of events in all lines — **0**.
 
-| Пара | По NPC | Shared |
+| Pair | Po Po Po NPC | Shared |
 |---|---:|---:|
-| Ветка `on-1` / `on-2` | 2 | 0 |
-| Ветка `on-1` / `off` | 3 | 1 |
-| Ветка `on-1` / первая `main` | 0 | 0 |
-| Первая чистая `main` / независимый повтор чистой `main` | 3 | 1 |
-| Ветка `off` / независимый повтор чистой `main` | 0 | 0 |
+| Branch `on-1` / `on-2` | 2 | 0 |
+| Branch `on-1` / `off` | 3 | 1 |
+| Branch `on-1` / First `main` | 0 | 0 |
+| First pure `main` /Independent clean repeat `main` | 3 | 1 |
+|  `off` branch / independent repeat of clean `main` | 0 | 0 |
 
-Максимум во всех несовпадениях — **0,1 см**. По NPC первое отличие — строка **168536**, `t_min=800`, `BAU_969_BAUER#0`, `wp_dist=127.6 / 127.7`; всего отличаются `wp_dist` в одной строке и `y` в двух. В `shared` — строка **198718**, `t_min=940`, `SLD_803_CIPHER#0`, `y=3482.6 / 3482.5`. Эти же первые расхождения и количества воспроизведены на двух немодифицированных `main` `c7b32f314`. Формат, точность и пороги журнала не менялись; по условию задачи это существующая находка стенда, а не исправляемое здесь поведение игры. Новый JSON счётчиков и JSONL трассы при этом повторяются побайтно.
+Maximum in all discrepancies — **0,1 cm**. For NPC, the first difference is a string **168536**, `t_min=800`, `BAU_969_BAUER#0`, `wp_dist=127.6 / 127.7`;  `wp_dist` in one line and `y` in two lines. In `shared` - a string **198718**, `t_min=940`, `SLD_803_CIPHER#0`, `y=3482.6 / 3482.5`. The same first differences and quantities are reproduced on two unmodified `main` `c7b32f314`. The format, accuracy and thresholds of the journal have not changed; the problem condition is the existing find of the test bench, not the corrected behavior of the game. The new JSON meters and JSONL tracks are repeated by byte.
 
-Два первых контрольных повтора оборвала потеря маршрута SSH около **10:24 UTC**: `gq` штатно отменил свои процессы с кодом **143**, примерно после 436 / 435 игровых минут; кодов ошибки движка и стека падения не было. Ryzen не перезагружался. Один повтор **без изменений кода** завершился с кодом **0** в каждом режиме; это `main-repeat2-*`. Неполные прогоны `main-repeat-*` не включены в десять суток и контрольные таблицы.
+The first two control repeats were interrupted by the loss of SSH 's route near **10:24 UTC**: `gq` has cancelled its **143** code processes, approximately after 436 / 435 game minutes; there were no engine error codes and no drop stack. Ryzen never rebooted. One **codeless** replay ended with **0** code in each mode; it `main-repeat2-*`. Incomplete `main-repeat-*` runs are not included in ten days and checklists.
 
-## Харад и загрузка на занятии
+## Harad and loading in class
 
-Выделенный из принятых полных суток `shared` час: `world_ms=29433157..33033157`, **564 события**: 227 входов и 227 выходов фаз, 33 команды очереди, 17 занятий и 16 освобождений точки, 32 наблюдаемых изменения bodystate, 6 занятий и 6 освобождений объектов. У наковальни `BSANVIL`, `zen_id=23432`, виден вход (`tick=50934`, `world_ms=29538528`), Loop и выход (`tick=83334`, `world_ms=30008328`), затем смена занятия. Этот принятый контроль не переснимался.
+Selected from the taken full day `shared` hour: `world_ms=29433157..33033157`, **564 events**: 227 inputs and 227 outputs phases, 33 queue commands 17 classes and 16 release points, 32 observed changes in bodystate, 6 classes and 6 facility exemptions.  `BSANVIL`, `zen_id=23432`, visible entrance (`tick=50934`, `world_ms=29538528`), Loop and output (`tick=83334`, `world_ms=30008328`), then change class. This control was not re-examined.
 
-### Текущий контроль загрузки — `0987605b0`
+### Current loading control — `0987605b0`
 
-`npc-day-smith-save.bench` ждёт исполненный `ZS_SMITH_ANVIL_LOOP` на занятой `BSANVIL`, сохраняет целую сессию штатной сериализацией и начинает непрерывный час в том же `run()`. Для загрузки задаётся **`SAVE=<session-activity.sav>` без `WORLD`**; первые команды `npc-day-smith-reload.bench` — `cheat god` и сразу `npcday`. Только при таком запуске они исполняются на `dt=0`, до первого положительного шага загруженного мира. Наличие `probe`/`trace=` не участвует в выборе момента. Обычный старт свежего мира оставлен прежним.
+`npc-day-smith-save.bench` waits for `ZS_SMITH_ANVIL_LOOP` executed on busy `BSANVIL`, saves the entire session with regular serialization and starts an uninterrupted hour in the same `run()`. It's set to load **`SAVE=<session-activity.sav>` without `WORLD`**; the first `npc-day-smith-reload.bench` — `cheat god`  `npcday`. Only when run on `dt=0` do they run until the first positive step of the loaded world.  `probe`/`trace=` is not involved in the timing of the moment. The usual start of the fresh world left the same.
 
-Все результаты ниже пересняты текущим кодом. Прежний контроль версии `142456a69` заменён этими данными; совпадение чисел проверено новым прогоном.
+All results below are re-retrieved by current code. Previous `142456a69` version control replaced by this data; matching numbers checked by a new run.
 
-| Начальная отметка | Непрерывный час | Загруженный час |
+| Starting mark | Continuous hour | Busy hour |
 |---|---:|---:|
 | `npc-day.json.start_world_ms` | 29553028 | 29553028 |
-| JSONL: заголовок `start_world_ms` | 29553028 | 29553028 |
-| JSONL: первая запись `world_ms` | 29553028 | 29553028 |
-| JSONL: первая запись `tick` | 51934 | 51934 |
-| CSV: первая выборка `t_min` / `at_min` | 0 / 0.0000 | 0 / 0.0000 |
-| CSV: абсолютное время первой выборки | 29553028 | 29553028 |
+| JSONL: headline `start_world_ms` | 29553028 | 29553028 |
+| JSONL: first-hand `world_ms` | 29553028 | 29553028 |
+| JSONL: first-hand `tick` | 51934 | 51934 |
+| CSV: first-sample `t_min` / `at_min` | 0 / 0.0000 | 0 / 0.0000 |
+| CSV: absolute time of the first sample | 29553028 | 29553028 |
 
-В исходном CSV нет отдельного абсолютного `world_ms`. У первой выборки `t_min=at_min=0`, поэтому её абсолютная метка совпадает с `start_world_ms` заголовка. Формат CSV не менялся. Первый ключ обоих CSV — `BALTHASAR_SHEEP1#0`. Сам Харад в обеих начальных выборках имеет `ZS_SMITH_ANVIL`, `zs_ms=8267`, объект `BSANVIL`. В обоих полных часах **13689 строк / 13 выборок**, конец **33153378** мс мира; событий **180 / 182**.
+In the original CSV, there is no separate absolute `world_ms`. The first sample has `t_min=at_min=0`, so its absolute label is the same as the `start_world_ms` header.  CSV format has not changed. The first key is both CSV — `BALTHASAR_SHEEP1#0`. Harad itself in both initial samples has `ZS_SMITH_ANVIL`, `zs_ms=8267`, object `BSANVIL`. In both full **13689 strings / 13 sample** hours, the end of **33153378** ms world; events **180 / 182**.
 
-При основном сравнении исключено **только поле `seed` первого JSONL-заголовка**: `73106` у непрерывного запуска и `0` у сценария загрузки без команды `seed`. Остальные поля заголовков равны. Общий генератор не переустанавливался; временные поля событий остаются в основном сравнении.
+In the main comparison, ** `seed` field of the first JSONL header**: `73106` for continuous start-up and `0` for a boot script without a command `seed`. The other heading fields are equal. The general generator has not been re-installed; the time fields of events are mostly comparisons.
 
-| Файл | Первое расхождение текущего прогона |
+| File | First discrepancy of the current run |
 |---|---|
-| `npc-day-activity.jsonl`, строка **70** | `VLK_412_HARAD`, Init `ZS_SMITH_FIRE`: `tick=83401`, `world_ms=30009300` против `83400`, `30009285` |
-| `npc-day.csv`, строка **48** | начальная выборка `BAU_961_GAAN#0`: только `tier=full` против `simplified`; `zs_ms=2867`, координаты, очередь и остальные поля равны |
-| `npc-day-events.csv`, строка **2** | `PAL_226_SCHIFFSWACHE#0`, TA в `t_min=7.4513`: `x/z=-9881.1/-10809.5` против `-9881.2/-10809.7` |
+| `npc-day-activity.jsonl`, line **70** | `VLK_412_HARAD`, Init `ZS_SMITH_FIRE`: `tick=83401`, `world_ms=30009300` against `83400`, `30009285` |
+| `npc-day.csv`, line **48** |  `BAU_961_GAAN#0` initial sample: only `tier=full` vs `simplified`; `zs_ms=2867`, coordinates, queue and other fields are equal |
+| `npc-day-events.csv`, line **2** | `PAL_226_SCHIFFSWACHE#0`, TA in `t_min=7.4513`: `x/z=-9881.1/-10809.5` vs `-9881.2/-10809.7` |
 
-Дополнительный разбор трассы: все **559/559** записей совпадают по всем полям, кроме `tick` и `world_ms`; **528** записей равны целиком, у **31** непрерывный запуск позже на **1 мс нативного времени / 15 мс мира**. Это разбор причины, а не исключение временных полей из проверки паритета.
+Additional track analysis: all **559/559** records match on all fields except `tick` and `world_ms`; **528** the records are equal in whole, **31** has a continuous run later on **1 ms Native Time / 15 ms World**. It is a cause analysis, not an exception of time fields from parity testing.
 
-### Что видно по причине
+### What you see for a reason
 
-Короткий разбор кода и текущей трассы занял около шести минут; сохранения и поведение не исправлялись.
+A short review of the code and current track took about six minutes; preservation and behavior have not been corrected.
 
-- **Фаза дробного расписания стенда не сохраняется.** `TestBench::frameDt` (`common/testbench.cpp`, `Fps=30` в `testbench_internal.h`) выдаёт `floor(n*1000/30)-floor((n-1)*1000/30)`, то есть 33/33/34 мс. `bench.step` начинается заново при запуске процесса и не входит в игровое сохранение. В сводках — 9007 шагов непрерывного запуска и 7449 загруженного; точка сохранения соответствует кадру 1558. Начальный нативный сдвиг свежего запуска — 1 мс (`game_ms-simulated_ms` в сводке). Первая различающаяся фаза попадает на относительный кадр 944: `1+floor(2502*1000/30)=83401` против `51934+floor(944*1000/30)=83400`. В трассах остатки тиков по 100 — **{1,34,67}** против **{0,34,67}**, причём различаются ровно 31 запись. Наблюдаемый сдвиг объясняется сменой фазы целочисленного округления кадров стенда.
-- **Уровень симуляции пересчитывается.** В `world/objects/npc.h` `simTierValue` и `simTierAssigned` — временные поля, в `Npc::save/load` их нет. После загрузки `GameSession` вызывает `updateNpcSimTiers`; `NpcSimTiers::desired` использует текущую резидентность и прошлый уровень для гистерезиса. Загруженный уровень вычислен заново, поэтому начальный `tier` Gaan не равен непрерывному. Детальный выбор конкретной ветки резидентности для Gaan не исследовался.
-- **Потери таймера ZS здесь не видно.** `Npc::saveAiState/loadAiState` сохраняют `sTime`, `eTime`, `loopNextTime` и ожидания; `GameSession::save/load` сохраняют `ticks`, `wrldTime`, `wrldTimePart`. Дробный остаток игрового времени входит в сохранение. Начальные часы и `zs_ms` Gaan совпали.
-- Дополнительно по коду: `GameScript::saveVar/loadVar` сохраняют символы VM, а не `randGen`/`isolatedRandom`. Общий поток генератора не восстанавливается как самостоятельное поле. В этой трассе Харада бросков нет; это не объяснение её первого сдвига. Конкретная причина координатного расхождения стражника по трассе Харада не установлена.
+- **The phase of the fractional schedule of the test bench is not maintained.** `TestBench::frameDt` (`common/testbench.cpp`, `Fps=30`  `testbench_internal.h`) gives `floor(n*1000/30)-floor((n-1)*1000/30)`, i.e. 33/33/34 ms. `bench.step` starts again when the process starts and is not included in game saving.  9007 Continuous Startup and 7449 Downloaded; save-point 1558. The initial native shift of the fresh start - 1 ms (`game_ms-simulated_ms` in the summary). The first distinct phase falls on the relative frame of 944: `1+floor(2502*1000/30)=83401` vs `51934+floor(944*1000/30)=83400`. In the tracks, the remains of tics on 100 — **{1,34,67}** vs. **{0,34,67}**, and the 31 record differ exactly. The observed shift is explained by the change of the phase of integer rounding of the frames of the test bench.
+- **Simulation level is recalculated.**  `world/objects/npc.h` `simTierValue` and `simTierAssigned` are time fields, but `Npc::save/load` does not have them. After downloading `GameSession` calls `updateNpcSimTiers`; `NpcSimTiers::desired` use current residency and past level for hysteresis. The loaded level is recalculated, so the initial `tier` Gaan is not continuous. The detailed selection of a specific residence branch for Gaan has not been investigated.
+- **The loss of the ZS timer is not visible here.** `Npc::saveAiState/loadAiState` preserve `sTime`, `eTime`, `loopNextTime` and expectations; `GameSession::save/load` retain `ticks`, `wrldTime`, `wrldTimePart`. The fractional balance of game time is included in the saving. The initial clock and `zs_ms` Gaan matched.
+- In addition, by code `GameScript::saveVar/loadVar` retain symbols VMnot `randGen`/`isolatedRandom`. The total flow of the generator is not restored as a field. There are no throws on this Harada track; that's not an explanation for her first shift. The specific reason for the coordinate discrepancy of the guard along the Harada highway has not been established.
 
-### Контроли момента старта и обычного часа
+### Control of the start and the usual hour
 
-Загрузка того же сохранения **без ключей измерения** (`cheat god`, `npcday 1 5 shared`) также начинается на **29553028** мс мира; все **1053** строки начальной выборки равны загруженному прогону с ключами побайтно. Новых файлов счётчика и трассы у контроля без ключей нет.
+The same **keyless** (`cheat god`, `npcday 1 5 shared`) save load also starts at **29553028** ms world; all **1053** lines of the initial sample are equal to the loaded run with keys by byte. New files of the counter and the track control without keys.
 
-Два обычных свежих часа `npcday 60 5 shared` с ключами и без них пересняты тем же кодом: **4/4** CSV-файла равны соответствующим прежним файлам `review-f3` побайтно; между новыми прогонами **2/2** CSV равны. Начало прежнее — **28800478** мс мира. Полные сутки не повторялись.
+Two regular `npcday 60 5 shared` watches with and without keys reshot with the same code: **4/4** CSV files are equal to the corresponding previous `review-f3` files by byte; the **2/2** CSV runs are equal. The beginning of the same - **28800478** ms of the world. Full day's not repeated.
 
-Сырые новые результаты перенесены через `gq --archive` в **`/mnt/shared/gothic-ai/npc-data-d40/review-r2/`**: `continuous/` (с `session-activity.sav`), `reloaded/`, `reloaded-off/`, `fresh-off/`, `fresh-on/`. Два полных сравниваемых часа имеют по 559 записей JSONL после заголовка; всего выполнены четыре полных часа и минутный контроль загрузки без ключей.
+Raw new results carried over `gq --archive` to **`/mnt/shared/gothic-ai/npc-data-d40/review-r2/`**: `continuous/` (s `session-activity.sav`), `reloaded/`, `reloaded-off/`, `fresh-off/`, `fresh-on/`. Two full hours of comparison are 559 record JSONL post-header; all completed four full hours and minute control of the download without keys.
 
-## Где лежат исходные данные
+## Where do the raw data lie
 
-Все пути — на хранилище Ryzen, корень **`/mnt/shared/gothic-ai/npc-data-d40/`**; полные прогоны записаны и перенесены заявками `gq --archive`; неполные после сетевого обрыва перенесены штатным `nas_archive.py move` со сверкой. Из результатов в git только таблицы и выводы этого отчёта, без сырых JSON/сохранений.
+All paths to Ryzen storage, root **`/mnt/shared/gothic-ai/npc-data-d40/`**; full runs recorded and carried forward by applications `gq --archive`; incomplete after the network cliff moved by the standard `nas_archive.py move` with reconciliation. Of the results in git, only the tables and conclusions of this report, without raw JSON/saves.
 
-| Путь от корня | Что внутри |
+| The Way from the Root | What's inside |
 |---|---|
-| `measured-npc/{on-1,on-2,off}/` | полные сутки штатного профиля; JSON счётчиков, JSONL Харада, исходные CSV и журналы запуска |
-| `measured-shared/{on-1,on-2,off}/` | то же, общий поток |
-| `main-npc/off/`, `main-shared/off/` | контрольные сутки немодифицированного `c7b32f314` |
-| `main-repeat2-npc/off/`, `main-repeat2-shared/off/` | завершённый независимый повтор чистой `c7b32f314`, собранной из временного чистого worktree |
-| `main-repeat-npc/`, `main-repeat-shared/` | неполные прогоны, отменённые после сетевого обрыва; не используются как суточный результат |
-| `measured-shared/harad-anvil-hour.jsonl` | выделенный час Харада: вход, цикл, выход и смена занятия |
-| `smith-god/{continuous,reloaded}/` | исторический контроль до R2; текущий контроль — `review-r2/` |
-| `smith-main-control-2/{main,branch-off}/` | исторический контроль загрузки до R2 |
-| `review-r2/{continuous,reloaded,reloaded-off,fresh-off,fresh-on}/` | текущий контроль загрузки и обычного часа, код `0987605b0` |
-| `rng-trace/{on-1,on-2}/` | час с 80 бросками в трассе и выбором NPC по ID/имени |
-| `default-command/{main,branch-off}/` | обычный `npcday` первой командой, без новых ключей: 1053 строки и события равны побайтно; дополнительных файлов измерения нет |
-| `beast-windows/world.json` | штатная выгрузка окон зверей из свежего мира |
+| `measured-npc/{on-1,on-2,off}/` | full-day staff profile; JSON counters, Harada JSONL, source CSV and launch logs |
+| `measured-shared/{on-1,on-2,off}/` | same-flow |
+| `main-npc/off/`, `main-shared/off/` | control day of unmodified `c7b32f314` |
+| `main-repeat2-npc/off/`, `main-repeat2-shared/off/` | completed independent repetition of pure `c7b32f314` collected from temporary net worktree |
+| `main-repeat-npc/`, `main-repeat-shared/` | incomplete runs cancelled after a network break; not used as a daily result |
+| `measured-shared/harad-anvil-hour.jsonl` | harad hour: entrance, cycle, exit and change of class |
+| `smith-god/{continuous,reloaded}/` | historical control R2; routine — `review-r2/` |
+| `smith-main-control-2/{main,branch-off}/` | historical loading control R2 |
+| `review-r2/{continuous,reloaded,reloaded-off,fresh-off,fresh-on}/` | current control of the loading and normal hour, code `0987605b0` |
+| `rng-trace/{on-1,on-2}/` | hour with 80 throws on track and NPC choice by ID/name |
+| `default-command/{main,branch-off}/` |  `npcday` is a standard first-command, no new keys: 1053 strings and events are equal by byte; no additional measurement files |
+| `beast-windows/world.json` | squashing of windows of animals from the fresh world |
 
-## Проверки реализации
+## Implementation audits
 
-- `gothic-npc-day-contract`: **24 проверки**, Mac и Linux, без данных игры. Реальная `AiQueue`, маленькая программа с двумя состояниями, вложенным помощником и внешним вызовом генератора. Повтор байтов, сходимость, владение фазой, старый наблюдатель и выключение интервала проверены.
-- Три временные подмены: пропуск вложенного вызова, неверное состояние источника броска, пропуск команды очереди. Контракт отклонил **3/3**, подмены удалены, восстановленный контракт прошёл 24 проверки.
-- На Mac и Linux собраны `Gothic2Notr`, `gothic-body-runner`, `content-convert`, `engine-island`. Обязательная сохранённая команда `engine-targets.sh` + `scripts/check.py run` + layers + debt прошла целиком (выход 0): body-watch **54 случая / 5508 проверок**, missing-net **4 / 57**, NPC snapshot **58425 проверок**, placed-items прошёл, Python **23 passed**.
-- `engine_layers.py`: **53 → 53**, новых предупреждений **0**; новых достижений VM из platform нет. `debt.py`: горячие файлы и разделы «Как работает сейчас» не выросли. Файлы platform не менялись, отдельный прогон острова не требуется.
-- `cmake -P OpenGothic/cmake/BaseFormat.cmake` до и после: **`4a20acda041bbe9da7a030379ac17b58d8242a099a2122ffc2238b0a3e51b41c`**. База, её отпечаток и VM не менялись.
+- `gothic-npc-day-contract`: **24 checks**, Mac and Linux, without game data. Real `AiQueue`, a small program with two states, an attached assistant and an external generator call. Byte repetition, convergence, phase ownership, old observer and interval shutdown checked.
+- Three temporary substitutions: missed nested call, incorrect state of the source of the throw, skipping the queue team. Contract rejected **3/3**, swaps removed, restored contract passed 24 checks.
+- On Mac and Linux assembled `Gothic2Notr`, `gothic-body-runner`, `content-convert`, `engine-island`. The `engine-targets.sh` + `scripts/check.py run` + layers + debt command was completed in its entirety (0): body-watch **54 case / 5508 inspections**, missing-net **4 / 57**, NPC snapshot **58425 check-up**, placed-items passed, Python **23 passed**.
+- `engine_layers.py`: **53 → 53**, new warnings **0**; no new VM achievements from platform. `debt.py`: hot files and "How it works now" sections have not grown.  platform files have not changed, no separate run of the island is required.
+- `cmake -P OpenGothic/cmake/BaseFormat.cmake` before and after: **`4a20acda041bbe9da7a030379ac17b58d8242a099a2122ffc2238b0a3e51b41c`**. The base, its fingerprint and VM did not change.
 
-## Проверка после ревью F1–F5
+## Post-review check F1–F5
 
-Исправления — `c51372a84`. F1: `gothic-npc-day-contract` теперь вкладывает состояние и восприятие в другую фазу; существующая синтетическая часть `gothic-placed-items-contract` вызывает `ZS_TEST` через настоящий `GameScript::invokeState`, VM `Hlp_Random`, `GameScript::rand` и `NpcDayMeasurement`. Проверяется один бросок, записанный в `HLP_RANDOM/ZS_TEST/init`. Данные установленной игры для этой части не нужны.
+Corrections — `c51372a84`. F1: `gothic-npc-day-contract` now puts the state and perception in another phase; the existing synthetic portion of `gothic-placed-items-contract` causes `ZS_TEST` presently `GameScript::invokeState`, VM `Hlp_Random`, `GameScript::rand` and `NpcDayMeasurement`. Checking one shot recorded in the `HLP_RANDOM/ZS_TEST/init`. The game is not required for this part.
 
-F2: actor в `AiQueue::pushBack` обязателен; чистые тесты без NPC передают `nullptr` явно. F3: особый старт по `probe`/`trace=` удалён. Для свежего мира обе формы `npcday` исполняются в обычной точке команд после первого шага; для явной загрузки R2 добавил одинаковый старт на `dt=0`, описанный выше. Новых опций нет.
+F2: actor  `AiQueue::pushBack` is mandatory; net NPC tests clearly transmit `nullptr`. F3: special start on `probe`/`trace=` remote. For the fresh world, both forms of `npcday` are executed at the usual command point after the first step; for explicit boot, R2 added the same start on `dt=0` described above. No new options.
 
-Три подмены из ревью проверены на Mac: удаление `scriptRandom=true` отклонено живым синтетическим контрактом, `contexts.front()` вместо `back()` — контрактом вложенных фаз, пропущенный actor — компилятором. Обнаружены **3/3**, подмены удалены, восстановленные контракты прошли. На Mac и Linux `gothic-npc-day-contract` проходит **24 проверки**, `gothic-body-resolver-test` — **15 случаев / 2828 проверок**. Реальный путь броска в синтетическом мире прошёл на обеих платформах.
+Three substitutions from the review are tested for Mac: the removal of `scriptRandom=true` is rejected by a live synthetic contract, `contexts.front()` instead of `back()` by a nested phase contract missed by actor by the compiler.  **3/3** Discovered, Substitutions Removed, Recovered Contracts Passed.  Mac and Linux `gothic-npc-day-contract` are on the run **24 checks**, `gothic-body-resolver-test` — **15 cases / 2828 inspections**. The real throw path in the synthetic world took place on both platforms.
 
-Полная сохранённая проверка текущего кода прошла с кодом **0**: четыре цели собраны на Linux и Mac, body-watch **54 / 5508**, missing-net **4 / 57**, NPC snapshot **58425**, placed-items прошёл, Python **23 passed**; слои **53 → 53**, новых **0**, храповик долга прошёл. Отпечаток базы остался прежним.
+The full saved check of the current code was carried out with the code **0**: four targets assembled on Linux and Mac, body-watch **54 / 5508**, missing-net **4 / 57**, NPC snapshot **58425**, placed-items passed, Python **23 passed**;  **53 → 53** layers, new **0**, ratchet of debt passed. The base print remains the same.
 
-Часовой контроль F3 на Ryzen: сценарии `cheat god` + `npcday 60 5 shared` с выключенным измерением и с `probe trace=VLK_412_HARAD`, без явной команды `seed`. Оба CSV равны побайтно (**2/2**), по **13689 строк / 13 выборок**, начало **28800478** мс мира. Без ключей новых файлов нет; с ключами **142359 вызовов VM / 13981 бросок**, суммы семейств и источников сошлись. Сырые файлы перенесены `gq --archive` в **`/mnt/shared/gothic-ai/npc-data-d40/review-f3/{off,on}/`**.
+ F3 Hourly Control on Ryzen: `cheat god` + `npcday 60 5 shared` Scenarios with Measurement Off and `probe trace=VLK_412_HARAD`, without an explicit command `seed`. Both CSV equal byte (**2/2**), by **13689 strings / 13 sample**beginning **28800478** prism. Without the keys, there are no new files;  **142359  VM / 13981 calls toss** keys, sums of families and sources converged. Raw files transferred to `gq --archive`  **`/mnt/shared/gothic-ai/npc-data-d40/review-f3/{off,on}/`**.
 
-F4 оставлен **out of scope** и учтён как долг в [#1550](https://github.com/kaifaty/GothicAI/issues/1550): несколько интервалов на одной VM сохраняют неактивные ссылки наблюдателей и их коллекторы. Полное снятие требует отдельного механизма VM; изменение её API и отпечатка базы запрещено этим шагом. Текущие контрольные сутки используют один интервал на свежий процесс. F5 отклонён: конструктор `GameScript` явно отклоняет программу без `SELF` до регистрации `Hlp_Random`; такой вызов недостижим для поддержанного объекта.
+F4 left **out of scope** and accounted for as debt in [#1550](https://github.com/kaifaty/GothicAI/issues/1550): several intervals on one VM keep inactive observers’ links and their collectors. Complete withdrawal requires a separate mechanism VM; changing its API and baseprint is prohibited by this step. Current control days use one interval per fresh process. F5 rejected: `GameScript` designer explicitly rejects `SELF` program before registration `Hlp_Random`; this challenge is not achievable for the supported object.
 
-## Проверка записи очереди после ревью
+## Checking the queue recording after the review
 
-Синтетическая часть `gothic-placed-items-contract` теперь выбирает `NPC_NO_ID` для трассы, вызывает обычную и overlay-очередь через настоящий `Npc::aiPush` и читает `npc-day-activity.jsonl`. Проверяются две команды (`UseMob` и `OutputSvmOverlay`), actor и аргументы. `gothic-npc-day-contract` дополнен парой `LookAtNpc`: обе исходные команды должны наблюдаться, хотя очередь объединяет их в один элемент; всего **26 проверок**.
+Synthetic part `gothic-placed-items-contract` now choose `NPC_NO_ID` for the course, which is the usual and overlay- queue through the real `Npc::aiPush` read `npc-day-activity.jsonl`. Two commands (`UseMob` and `OutputSvmOverlay`), actor and arguments are tested. `gothic-npc-day-contract`  `LookAtNpc` pair: both initial commands must be observed, although the queue combines them into one element; everything **26 check-up**.
 
-На Mac три временные подмены из нового ревью обнаружены **3/3** (ожидаемый выход **1**): перевёрнутый `watches` в JSONL-обработчике, `nullptr` вместо actor в overlay-ветке `aiPush`, перенос наблюдения после объединения `LookAtNpc`. Подмены удалены. Код игры, VM и результаты принятых контрольных суток в этом исправлении не менялись.
+On Mac, three temporary substitutions from the new review were detected by **3/3** (Expected **1**): inverted `watches` in a JSONL processor `nullptr` instead actor in overlay-branch `aiPush`, post-community `LookAtNpc`. Substitution removed. The game code, VM and the results of the adopted control days in this fix did not change.
 
-Полная сохранённая проверка после этого исправления прошла целиком с выходом **0**: четыре цели собраны на Mac и Linux; body-watch **54 / 5508**, missing-net **4 / 57**, NPC snapshot **58425**, placed-items прошёл вместе с новой проверкой JSONL на Linux, Python **23 passed**; слои **53 → 53**, новых **0**, храповик долга прошёл. На Mac новая синтетическая проверка также прошла без данных игры. `gothic-npc-day-contract` прошёл **26 проверок** на обеих платформах. Отпечаток базы не изменился. Принятые контрольные сутки не повторялись.
+The full saved check after this fix was completed with the release of **0**: four targets are collected on Mac and Linux; body-watch **54 / 5508**, missing-net **4 / 57**, NPC snapshot **58425**, placed-items it was completed with a new JSONL test Linux, Python **23 passed**;  **53 → 53** layers, new **0**, ratchet of debt passed. On Mac, a new synthetic test also passed without game data. `gothic-npc-day-contract`  **26 check-up** is available on both platforms. Base prints unchanged. The adopted control day was not repeated.
 
-## Завершение двух интервалов на одной VM (#1550, 2026-11-21)
+## Completion of two intervals on one VM (#1550, 2026-11-21)
 
-На Ryzen `cmake --build build --target gothic-npc-day-contract && build/opengothic/gothic-npc-day-contract` прошёл **56 проверок**. Каждый интервал дал 10 вызовов VM и 7 бросков. После каждого `stop` в VM остались ровно два сторонних наблюдателя, порядок их вызовов сохранился, слабая ссылка на сборщик истекла. С прежним `gamescript_daystats.cpp` из `5fbea3a4c`, собранным с теми же заголовками, этот контракт завершился с кодом 1 на проверке числа наблюдателей после первого `stop`.
+ Ryzen `cmake --build build --target gothic-npc-day-contract && build/opengothic/gothic-npc-day-contract` passed **56 check-up**. Each interval gave 10 calls to VM and 7 throws. After each `stop`, VM had two observers, the order of their calls was preserved, the weak reference to the collector expired. With the previous `gamescript_daystats.cpp` from `5fbea3a4c` assembled with the same headers, this contract ended with the 1 code on the verification of the number of observers after the first `stop`.
 
-Сборки `5fbea3a4c` и `44323ae5f` прошли один и тот же сценарий на свежем `NEWWORLD.ZEN` в `gothic-body-runner --game-parity --mode lockstep`. Команды сценария — `seed 73106`, `cheat god`, `npcday 5 5 shared probe`. Оба интервала завершились на **29100628** мс мира при старте **28800478**. Побайтное сравнение `cmp` подтвердило совпадение журнала `npc-day.csv` (1053 NPC, 2 выборки, 2106 строк), событий `npc-day-events.csv` (13) и счётчиков `npc-day-script.json` (12343 вызова VM и 1672 броска). Сырые файлы лежат в `/mnt/shared/gothic-ai/e2e/claude-gothic-debt-1550/results/{before,after}/`.
+ `5fbea3a4c` and `44323ae5f` builds went through the same scenario on fresh `NEWWORLD.ZEN` in the first half of the year `gothic-body-runner --game-parity --mode lockstep`. Script teams — `seed 73106`, `cheat god`, `npcday 5 5 shared probe`. Both intervals ended at **29100628** ms world at launch **28800478**. The by-byte comparison of `cmp` confirmed the match of the `npc-day.csv` (1053 NPC, 2 sample, etc. 2106 lines)  `npc-day-events.csv` (13) events and `npc-day-script.json` (12343 call VM and 1672 roll). The raw files are in `/mnt/shared/gothic-ai/e2e/claude-gothic-debt-1550/results/{before,after}/`.
 
-`common/daedalus/*` входит в отпечаток импортера. `cmake -P OpenGothic/cmake/BaseFormat.cmake` дал `ef879db8496fe2f5a1bbb58ad1c324d6cef1a578ee42a88f6b45b27827b7473c` до исправления и `ff873b50a408e43a795dc6cc9eee681c3a1e9362445555ce4cf1041acfbd7924` после. Для сравнения `content-convert resolve-base` подготовил обе базы из одной установки. Все 21 архив и 257 отдельных файлов в их входных списках совпали.
+`common/daedalus/*` enter importer'sprint. `cmake -P OpenGothic/cmake/BaseFormat.cmake`  `ef879db8496fe2f5a1bbb58ad1c324d6cef1a578ee42a88f6b45b27827b7473c` before correction and `ff873b50a408e43a795dc6cc9eee681c3a1e9362445555ce4cf1041acfbd7924` after correction.  `content-convert resolve-base` has prepared both bases from the same installation. All 21 archives and 257 individual files in their input lists matched.
 
-После ревью `build/opengothic/gothic-npc-day-contract` прошёл 66 проверок на Ryzen. На VM без стартовых наблюдателей первый сборщик освобождён после остановки. Обе ветки переопределённого `BL` дали по одному уведомлению. На первом вызове первого интервала стартовый наблюдатель увидел счётчик 0, поздний — 1. На первом вызове второго интервала поздний наблюдатель увидел 0.
+ `build/opengothic/gothic-npc-day-contract` has passed 66 inspections after the review Ryzen. On VM without starters, first assembler released after stoppage. Both branches of the redefined `BL` gave one notification each. On the first call of the first interval, the starting observer saw the 0 counter, the late — 1. On the first call of the second interval, the late observer saw 0.
 
-`OPENGOTHIC_CONTRACT_NO_GAME_DATA=1 build/opengothic/gothic-placed-items-contract` прошёл на Ryzen. В одном `World` последовательно выполнили `ZS_TEST` в двух измерениях. В первом выбрали `NPC_NO_ID` для трассировки и проверили один бросок в счётчиках и две команды в JSONL. Во втором список NPC был пуст. Каждый `NpcDayMeasurement::start` добавил одного наблюдателя в ту же VM, каждый `stop` восстановил исходное число.
+`OPENGOTHIC_CONTRACT_NO_GAME_DATA=1 build/opengothic/gothic-placed-items-contract` passed Ryzen. In one `World`, `ZS_TEST` was performed in two dimensions in series. In the first, they chose `NPC_NO_ID` for tracing and checked one throw in the counters and two teams in the track JSONL. The second list of NPC was empty. Each `NpcDayMeasurement::start` added one observer to the same VM, each `stop` restored the original number.
 
-В пяти контрольных сборках по очереди пропустили снятие наблюдателя в `NpcDayMeasurement::stop`, оставили ID 1 в VM, убрали уведомление из байткодового `BL` и из `unsafe_call_bl`, переставили позднего наблюдателя перед сборщиком. Все пять подмен завершились с кодом 1 на соответствующей проверке. В отдельной сборке `d2b6d8bf3` переставили только второй сборщик перед поздним наблюдателем. Контракт вернул 1 на проверке порядка во втором интервале.
+In five control assemblies, the observer was taken in turns in `NpcDayMeasurement::stop`, leaving ID 1 in VM, removed the notification from `BL` bytecode and `unsafe_call_bl`, rearranged the late observer in front of the collector. All five substitutions ended with 1 code on the appropriate check. In a separate `d2b6d8bf3` assembly, only a second assembler was rearranged in front of a late observer. Contract returns 1 to order check in second interval.
 
-## Вложенные вызовы нативных фаз
+## Embedded challenges of native phases
 
-`gothic-npc-day-contract` проверяет выбор нативной фазы до и после её помощников, вход во вложенную фазу и возврат к штатному скрипту. Отдельная проверка сверяет число исполненных инструкций.
+`gothic-npc-day-contract` checks the choice of the native phase before and after its assistants, entry into the nested phase and return to the standard script. A separate check checks the number of instructions executed.

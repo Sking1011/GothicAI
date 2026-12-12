@@ -1,43 +1,43 @@
-# Просадка до 1 кадра/с на старте стенда со слоем посевов — 2026-11-21
+# Drawdown to 1 frame / s at the start of the test bench with a layer of crops — 2026-11-21
 
-Вопрос был такой: стенд цены на Ryzen дважды упал на первом прогоне набора `crop-field-15` (слой `vobs.d/crop-field.json`, около 12,7 тыс. предметов) со сбоем «stayed at or below 2 FPS», а в журнале игры сцена лучей перестраивалась на каждом кадре. Подозревали сцену лучей.
+The question was this: the price booth for Ryzen fell twice on the first run of the `crop-field-15` set (the `vobs.d/crop-field.json` layer, about 12,7 thousand objects) with a failure of "stayed at or below 2 FPS", and in the game log the ray scene was rearranged on each frame. Suspected ray scene.
 
-**Вывод.** Сцена лучей и слой посевов ни при чём. Это сбой стенда из [#1686](https://github.com/kaifaty/GothicAI/issues/1686): окно игры под Xwayland само сворачивается, и показ кадров идёт раз в секунду. Кто сворачивает окно, по-прежнему неизвестно. В движке ничего не менялось; стенд теперь один раз перезапускает игру при таком сбое.
+**Conclusion.** The ray scene and the crop layer have nothing to do with it. This is a [#1686](https://github.com/kaifaty/GothicAI/issues/1686) booth failure: the Xwayland game window itself collapses, and the frames are shown once per second. Who is closing the window is still unknown. Nothing changed in the engine; the test bench now restarts the game once in such a failure.
 
-## Что показали записи
+## What the records showed
 
-Упавший прогон: `perf-content-20261120T201028Z-10970/B/crops-onar/attempt-1`, прошедший на том же коммите и том же наборе: `perf-content-20261120T180313Z-10171/B/crops-onar/attempt-1` (хранилище Ryzen, `/mnt/shared/gothic-ai/perf-content-worktrees/runs/`).
+Fallen run: `perf-content-20261120T201028Z-10970/B/crops-onar/attempt-1` passed on the same commit and set: `perf-content-20261120T180313Z-10171/B/crops-onar/attempt-1` (storage Ryzen, `/mnt/shared/gothic-ai/perf-content-worktrees/runs/`).
 
-| | Упавший | Прошедший |
+| | Fallen | Past |
 |---|---:|---:|
-| Первый кадр, мс от старта сценария | 1385 | 380 |
-| Кадров за первые ~10 с | 11 | 753 |
-| Кадров за первые ~20 с | 21 | 2029 |
-| Время кадра | 1,02–1,09 с, ровно | 8–13 мс |
-| Экземпляров сцены лучей после переноса героя | 17 056 | 17 060 |
-| Прирост экземпляров между строками журнала | 93–559 | 95–1239 |
-| `build_ms` перестройки сцены | 0,15–0,26 | 0,16–0,23 |
+| First frame, MS from script start | 1385 | 380 |
+| The first ~10 s | 11 | 753 |
+| The first ~20 s | 21 | 2029 |
+| Time frame | 1,02–1,09 s, exactly | 8–13 ms |
+| Images of the scene of rays after the transfer of the hero | 17 056 | 17 060 |
+| Increase in copies between the lines of the journal | 93–559 | 95–1239 |
+| `build_ms` stage-rebuilding | 0,15–0,26 | 0,16–0,23 |
 
-- Медленно уже с первого кадра, до команды `goto` и до прихода предметов слоя. Темп ровно около секунды на кадр — так выглядит ожидание показа, а не работа.
-- Сцена лучей растёт одинаково в обоих прогонах: те же порции за кадр, та же причина `bucket`, та же цена 0,2 мс. Разница только в длине кадра.
-- Строки `rt landscape` пишутся не чаще раза в секунду. В упавшем прогоне они идут на каждом кадре потому, что кадр длится секунду.
-- В тот же вечер сторож сработал ещё три раза на местах без слоя посевов: `crops-game` и дважды `grass-fields` (журналы `gq` `654df4303122`, `fd45c0a320c3`, `48f08147654f`). Все пять заявок шли с эксклюзивным окном, без других заявок рядом.
-- Признаки совпадают с разобранным в #1678 и #1683 случаем: окно в состоянии `Iconic`, `vkAcquireNextImageKHR` ждёт 999–1002 мс на кадр ([журнал травы за 2026-11-20](../../../docs/grass-plan.md#журнал)). Состояние окна в наших двух прогонах не записано, поэтому совпадение установлено по темпу и по тому, что сцена та же.
+- Slowly from the first frame, to the command `goto` and before the arrival of the layer objects. The pace is exactly about a second per frame - this is what the wait for the show looks like, not the work.
+- The ray scene grows the same in both runs: the same portions per frame, the same cause of `bucket`, the same price of 0,2 ms. The only difference is the length of the frame.
+-  `rt landscape` lines are written no more than once per second. In a fallen run, they go on every frame because the frame lasts a second.
+- That same evening, the watchman worked three more times on the ground without a layer of crops: `crops-game` and twice `grass-fields` (magazines `gq` `654df4303122`, `fd45c0a320c3`, `48f08147654f`). All five applications were submitted with an exclusive window, with no other applications coming close to each other.
+- The signs are consistent with the ones in #1678 and #1683 incidentally  `Iconic`, `vkAcquireNextImageKHR` waiting for 999–1002 ms per frame ([grass-letter 2026-11-20](../../../docs/grass-plan.md#log)). The state of the window in our two runs is not recorded, so the match is set by the pace and the fact that the scene is the same.
 
-Прогонов на Ryzen эта задача не потратила: сбой нельзя вызвать по заказу, а разбивка медленного кадра уже снята в #1683.
+This task did not spend runs on Ryzen: the failure cannot be caused by order, and the breakdown of the slow frame has already been removed in the video #1683.
 
-## Почему предметы приходят порциями
+## Why items come in portions
 
-Это штатная работа, и она дёшева.
+It's a full-time job, and it's cheap.
 
-- Слой применяется к данным мира при загрузке. Вид предмета создаётся позже: в ближних кусках сразу, в дальних — очередью `VobStreaming` (`common/graphics/worldview.cpp`) с бюджетом 2 мс на кадр (`ChunkResidency::WorkBudget`). После переноса героя на поле это около 200 предметов за кадр.
-- Каждый новый меш с новой текстурой — новая корзина сцены лучей. При новой корзине `RtScene::commit` заново собирает три массива описателей и пишет строку `reason=bucket`. BLAS меша строится при его загрузке, TLAS — раз в кадр по изменённым слотам.
-- В прошедшем прогоне та же догрузка идёт теми же порциями и на длину кадра не влияет: 753 кадра за первые 10 с.
+- Layer applied to world data when loading. The object is created later: in the near chunks at once, in the far ones - by `VobStreaming` (`common/graphics/worldview.cpp`) queue with a 2 ms budget per frame (`ChunkResidency::WorkBudget`). After transferring the hero to the field, it is about 200 items per frame.
+- Every new meddling with a new texture is a new basket of ray scenes. With the new basket, `RtScene::commit` reassembles three arrays of descriptors and writes a string `reason=bucket`. BLAS the mesh is built when it is loaded, TLAS - once per frame on the modified slots.
+- In the last run, the same load is the same portions and the length of the frame does not affect 753 first-person 10 s
 
-## Что сделано
+## Work completed
 
-`scripts/perf.sh`: когда сторож останавливает игру, стенд переносит её файлы в `stalled-1/` рядом и один раз запускает игру заново. Второй сбой подряд — прежний отказ `stand failure`. Число перезапусков пишется в `metadata.json` (`stall_restarts`). Раньше сбой стоил всей заявки: прогрева на 300 с и уже снятых прогонов, 8–10 минут окна; теперь — около 25 с.
+`scripts/perf.sh`: when the watchman stops the game, the test environment transfers its files to `stalled-1/` nearby and once starts the game again. Second failure in a row - previous failure `stand failure`. The number of restarts is written in `metadata.json` (`stall_restarts`). Previously, the failure cost the entire application: warming up to 300 with and already removed runs, 8–10 minutes window; now, about 25 s.
 
-Проверка — `test_perf_stall_guard` в `scripts/tests/test_perf_report.py`: без сбоя, один сбой и успех, два сбоя и отказ. На живом сбое перезапуск не проверен: он случается сам — пять срабатываний сторожа за вечер 2026-11-20 — и по заказу не вызывается.
+ `test_perf_stall_guard` in `scripts/tests/test_perf_report.py`: no failure, one failure and success, two failures and failure. On live crash, the restart is not checked: it happens by itself - five alerts per 2026-11-20 evening - and is not called on order.
 
-Долг #1686 остаётся открытым: перезапуск снижает его цену, но источник сворачивания не найден. Сбой короче двух интервалов сторожа (20 с) по-прежнему может попасть в замер.
+Duty #1686 remains open: restart reduces its price, but no source of curtailment found. Failures shorter than two watchdog intervals (20 s) can still be measured.

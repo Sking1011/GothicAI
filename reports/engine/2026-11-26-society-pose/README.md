@@ -1,38 +1,38 @@
-# D2. Гейт 6: отложение визуального слоя позы у дальних idle NPC
+# D2. Gate 6: the deposition of the visual layer of the pose at distant idle NPC
 
-Дата: 2026-11-26. Статус: исследование + решающий эксперимент. Продолжает [D1](../2026-11-26-society-idle/README.md) (паритет побайтно, цена отрицательна, барьер — `needsLayerPoseUpdate`). Код `main` `726a50058`.
+Date: 2026-11-26. Status: Research + Decisive Experiment. Continues [D1](../2026-11-26-society-idle/README.md) (parity byte, price negative, barrier — `needsLayerPoseUpdate`). Code `main` `726a50058`.
 
-## Цель
+## Goal
 
-Снять блокировку сна дальних idle NPC гейтом `needsLayerPoseUpdate()` и проверить: (а) побайтный суточный паритет, (б) цену по зонам. Если цена положительна и значима — оформить отложение визуального слоя; если нет — зафиксировать потолок D и перейти к рычагу C (параллельный encode).
+Remove the sleep blockage of long-range idle NPC gate `needsLayerPoseUpdate()` and check: (a) by-by-bay daily parity, (b) the price by zone. If the price is positive and significant - decorate the visual layer; if not, lock the D ceiling and move to the C (lever parallel encode).
 
-## Механизм (код)
+## Mechanism (code)
 
-- `trySocietyEarlyTick` отказывает при `needsLayerPoseUpdate() || visual.pose().hasLayerTickWork()` (`npc_routine.cpp`). `needsLayerPoseUpdate = pendingLayerPose || blendingLayerPose` (`pose.h:68`) — визуальная работа: пересборка скелета после добавления/удаления слоя (`onAddLayer`/`onRemoveLayer` ставят `pendingLayerPose`, `Pose::update` очищает) и незавершённый бленд. `hasLayerTickWork = hasEvents || hasTransitions` — игровые события анимации (звук/эффекты), их замораживать нельзя.
-- Тот же гейт у нативного LOD поз: `canPauseDistantPose` и society-ветка анимационного прохода (`worldobjects.cpp:981,988`) требуют `!needsLayerPoseUpdate()`.
-- Поза спящего NPC (`societyPoseSuspended`) исключается из анимационного прохода (`refreshSocietyPoseDispatch`), догоняется к пробуждению: `resumePose` → `deferSocietyAnimation(to-from)` → `updateAnimation(0,true)` пересобирает скелет на текущее время и очищает pending. Физические чтения костей будят через `syncDeferredAnimation` → `wakeSociety` (`npc_visual.cpp:782`). `catchUpAnimation` догоняет позу при входе в вид до отрисовки.
-- Гипотеза: у дальних невидимых NPC поза и так заморожена LOD, `pendingLayerPose` висит именно потому, что проход её пропускает; сон не добавляет заморозки визуальной работы, а догон к пробуждению её разрешает. Гейт 6 для них избыточен. Игровой гейт `hasLayerTickWork` остаётся.
+- `trySocietyEarlyTick` refuse `needsLayerPoseUpdate() || visual.pose().hasLayerTickWork()` (`npc_routine.cpp`). `needsLayerPoseUpdate = pendingLayerPose || blendingLayerPose` (`pose.h:68`) — visual work: reassembly of the skeleton after adding / removing the layer (`onAddLayer`/`onRemoveLayer` put `pendingLayerPose`, `Pose::update` cleans) and unfinished blend. `hasLayerTickWork = hasEvents || hasTransitions` — animation game events (sound/effects) cannot be frozen.
+- Same gate in native LOD poses: `canPauseDistantPose` and society animated passage (`worldobjects.cpp:981,988`) require `!needsLayerPoseUpdate()`.
+- Sleeping position NPC (`societyPoseSuspended`) is excluded from the animation passage (`refreshSocietyPoseDispatch`), catch-up to wake up: `resumePose` → `deferSocietyAnimation(to-from)` → `updateAnimation(0,true)` reassembles the skeleton for the current time and cleanses pending. Physical readings of bones wake up through `syncDeferredAnimation` → `wakeSociety` (`npc_visual.cpp:782`). `catchUpAnimation` catch up with the pose when entering the view before drawing.
+- Hypothesis: in distant invisible NPC posture is already frozen LOD, `pendingLayerPose` hangs precisely because the passage passes it; sleep does not add to the freezing of visual work, and the Dogon to awaken it allows it.  6 Gate is overkill for them. Gaming gate `hasLayerTickWork` remains.
 
-## Способ (решающий эксперимент, бюджет 2–3 прогона)
+## Method (decisive experiment, budget 2–3 run)
 
-Минимальная правка: в `trySocietyEarlyTick` убрать `needsLayerPoseUpdate()` из отказа, оставив `hasLayerTickWork()` (только постоянный режим Society; нативный путь не меняется). Далее:
+Minimum edit: In `trySocietyEarlyTick`, remove `needsLayerPoseUpdate()` from failure, leaving `hasLayerTickWork()` (Permanent Mode Only Society; the native path does not change). Next:
 
-1. Цена: `society-npc-city` ON с правкой, frame-profile, против существующего OFF (`.bench/price-city-off` D1). 1 прогон ~1 мин. Если NPC tick wall не ниже OFF 1,458 мс — потолок D мал, стоп.
-2. Если цена положительна: суточный паритет OFF/ON с правкой (`npc-day-parity`, `--require-journal-identical`), 1–2 прогона. Гейт безопасности.
+1. Price: `society-npc-city` ON with editing, frame-profile, vs. existing OFF (`.bench/price-city-off` D1). 1 run-through ~1 min. If NPC tick wall is not lower than OFF 1,458 ms, the D ceiling is small, stop.
+2. If the price is positive: daily parity OFF/ON with editing (`npc-day-parity`, `--require-journal-identical`), 1–2 run. Gate of safety.
 
-Критерии: паритет побайтно идентичен; цена по зонам значимо ниже OFF (порог исследования ~0,1 мс, не путать с оценкой 0,8–1 мс). Видимость не проверяется клипом в этой партии — сон только доказанно невидимых дальних (visibility blocker), поза догоняется до показа; при положительном результате отдельная проверка вида обязательна перед «к умолчанию».
+Criteria: parity is identical; the price of the zones is significantly lower than OFF (the threshold of the ~0,1 ms study, not to be confused with the 0,8–1 ms). Visibility is not checked by the clip in this batch - sleep is only proven to be invisible far (visibility blocker), posture catches up to the display; with a positive result, a separate check of the type is mandatory before "the default".
 
-## Ограничения
+## Limitations
 
-- Правка экспериментальная; при отрицательной цене или расхождении паритета — откат, фиксация потолка в заметке.
-- `hasLayerTickWork` (игровые события) не трогаем. Нативный LOD поз и `canPauseDistantPose` не меняем в этой партии — только гейт раннего тика Society.
-- Потолок D ограничен: ближние Full-tier NPC (основная масса тиков ~1,1 мс) Society не берёт; сон дальних Simplified экономит лишь часть ~0,8 мс минус overhead проекции. Оценка 0,8–1 мс из исследования, вероятно, завышена.
+- Editing the pilot; at a negative price or parity divergence - rollback, fixing the ceiling in the note.
+- `hasLayerTickWork` (playing events) not to be touched. Native LOD poses and `canPauseDistantPose` are not changed in this game - only the gate of early tick Society.
+- The ceiling of D is limited: the near Full-tier NPC (the main mass of ~1,1 ms tics) Society does not take; sleeping long-range Simplified saves only a fraction of ~0,8 ms minus overhead projection.  0,8–1 ms score from study likely overstated.
 
-## Итог D2: потолок D отрицательный, рычаг не большой
+##  D2: The D ceiling is negative, the lever is not large
 
-**Цена той же сборкой (dev-ubuntu, frame-profile, город, среднее мс/кадр, 3638 кадров):**
+**Price of the same build (dev-ubuntu, frame-profile, city, average ms/frame, 3638 frames):**
 
-| Зона | OFF → ON(гейт 6 снят) |
+| Zone | OFF → ON (gate 6 removed) |
 |---|---:|
 | NPC tick wall | 1,317 → 1,497 (**+0,180**) |
 | full tick | 0,552 → 0,671 (+0,118) |
@@ -40,10 +40,10 @@
 | animation pass | 0,481 → 0,522 (+0,041) |
 | world_logic | 1,650 → 1,858 (**+0,207**) |
 
-Снятый гейт 6 **не увеличил число спящих** (~69, как у базового пилота): cadence-NPC (основная масса дальних) блокируются раньше — удержанием (`holdsRoutineAfterTick`, баг D1), а без правки удержания гейт 6 затрагивает лишь уже спящих every-frame NPC. Overhead проекции (advance/sample/interest, eligibility по всем NPC, retain) превышает экономию; выросли даже full-тики ближних NPC (+0,118) — eligibility/interest обходят всех.
+ 6 **has not increased the number of sleepers** (~69, like the base pilot): cadence-NPC (the main mass of long-range) is blocked earlier by retention (`holdsRoutineAfterTick`,  D1)bug, and without retention edits, 6 gates only affect those already asleep every-frame NPC. Overhead projection (advance/sample/interest, eligibility over all NPC, retain) exceeds savings;  full-tics of near NPC (+0,118) — eligibility/interest bypasses all.
 
-**Вывод.** D в текущем виде отрицателен на измерительной платформе и после снятия гейта 6. Теоретический потолок мал: Society берёт только дальних AiFar2 (Simplified, уже cadence 30 Гц и LOD-поза), экономия — часть ~0,76 мс simplified-тиков минус overhead; ближние Full-tier (~0,55 мс) и encode недоступны D. Оценка 0,8–1 мс из исследования завышена на порядок. Комбинация «правка удержания D1 + снятие гейта 6» теоретически даёт ~0,1–0,2 мс — ниже порога большого рычага и требует полного конвейера (паритет/цена/бой/упаковка) ради малого выигрыша. **D не является большим рычагом.** Правка гейта 6 откатана, движок = main.
+**Conclusion.** D in its current form negative on the measuring platform and after the gate is removed 6. The theoretical ceiling is small Society takes only the far AiFar2 (Simplified, already cadence 30 Hz and LOD posture), saving - part of ~0,76 ms simplified-tics minus overhead;  Full-tier (~0,55 ms) and encode are not available D.  0,8–1 ms score from study overestimated by order of magnitude. The "combination of D1 retention fix + 6"gate removal theoretically gives ~0,1–0,2 ms – below the big lever threshold and requires a full pipeline (parity/price/battle/package) for the sake of a small win. **D is not a big lever.**  6 Gate Editing Reversed, Engine = main.
 
-**Следующий большой рычаг — C (параллельная запись команд, encode_main ~1,6–2,0 мс на одном потоке)** или B (параллельные тики ~1,9 мс, но Mass-редизайн). C не трогает поведение NPC (запись команд независима от симуляции при детерминированном порядке) и адресует сопоставимую с D-оценкой величину, реально присутствующую в кадре. Приоритет — C.
+**The next big lever is C (parallel command recording, encode_main ~1,6–2,0 ms on a single thread)**  B (parallel ~1,9 ms tics, but Mass redesign). C does not affect the behavior of NPC (recording commands is independent of simulation in a deterministic order) and addresses a value comparable to the D estimate that is actually present in the frame. Priority — C.
 
-Артефакты: `.bench/price-city-off-relax`, `.bench/price-city-on-relax` (та же сборка `6d69927cd429`).
+Artifacts: `.bench/price-city-off-relax`, `.bench/price-city-on-relax` (same assembly `6d69927cd429`).

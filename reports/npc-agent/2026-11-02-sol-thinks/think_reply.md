@@ -1,12 +1,12 @@
-[Сейчас ты не говоришь вслух — ты думаешь про себя]
-Герой только что сказал последнюю фразу. Подумай, как ты, что ему ответить: что сейчас важно в разговоре, чего ты хочешь, как к нему относишься, что решил и чего обещать нельзя, и что ответишь на его слова по существу. Отвечать ты будешь сразу, не раздумывая, только по этим мыслям, поэтому всё нужное для ответа должно быть в них.
+[You don’t talk out loud, you think about yourself]
+The hero just said the last sentence. Think about what you say to him: what is important in the conversation now, what you want, how you treat him, what you have decided and what you can not promise, and what you will respond to his words in essence. You will answer immediately, without thinking, only on these thoughts, so everything you need to answer should be in them.
 
-Пиши кратко, по сути, без готовой реплики, до 150 слов, ровно по форме:
-Что важно: <что сейчас между вами, о чём разговор, что ты знаешь и что он уже сказал или обещал>
-Чего хочу: <твоя цель в этом разговоре>
-Отношение и тон: <как ты к нему сейчас относишься и как говоришь>
-Решено: <что ты готов сделать, дать, на что согласиться прямо сейчас; «ничего», если ничего>
-Нельзя: <чего не обещать, не говорить и не выдавать>
-Ответ на его слова: <твоя позиция и суть ответа>
+Write briefly, essentially without a finished line, up to 150 words, exactly in form:
+ < What is between you now, what is the conversation about, what do you know and what he has already said or promised>
+What do I want <your purpose in this conversation>
+Attitude and Tone: < How You Think About It Now and How You Talk About It>
+So, it’s decided: < What are you willing to do, give, and agree to right now; «nothing"if nothing>
+You can not: < what not to promise, not to say or give>
+Answer to his words: < Your position and the essence of the answer>
 
-В «Решено» и в ответе — только то, что ты на самом деле готов и можешь сделать: по своему инвентарю, квестам, обстановке и характеру. Не вписывай того, чего ты знать не можешь.
+In "Rescheno" and in the answer – only what you are really ready and can do: according to your inventory, quests, environment and character. Don't write down what you can't know.

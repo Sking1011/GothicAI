@@ -1,76 +1,76 @@
-# Классификатор маршрута: решает ли фраза героя что-то
+# Route Classification: Does the hero's phrase decide something
 
-**Вопрос.** Может ли быстрый классификатор до ответа Gemma отличить фразу героя, которая требует решения или действия NPC, от простого разговора? Нужно, чтобы он не пропускал такие фразы и при этом оставлял Gemma большую часть простых.
+**Question.** Can a quick classifier before a Gemma response distinguish a hero phrase that requires a NPC decision or action from a simple conversation? It is necessary that he does not miss such phrases and at the same time leaves Gemma most of the simple ones.
 
-**Итог.** Может: Gemma, отвечающая одним токеном «да» или «нет», почти проходит приёмку, FRIDA — нет.
-- **Что даёт Gemma по одной фразе героя:**
-  - находит 95,5% фраз, которые требуют решения;
-  - оставляет себе 71% простых;
-  - отвечает за 0,09 с.
-- **Что она пропускает.** Сделки, предметы и деньги — ни разу. Пропуски — это:
-  - указания на врага в драке («Вот она», «Видишь?»);
-  - «Ладно, пока»;
-  - «полегче»;
-  - отчёт «С бандитами покончено». По сути это сдача квеста, а разметчик пометил её «не решение». Здесь пункт 1 строго не выполнен.
-- **Сверка с гибридом.** 8 из 9 обещаний, которые Gemma взяла на себя в гибриде, классификатор отдал бы Sol. Девятое Gemma дала на простой рассказ героя, так что запрет обещаний в промпте речи нужен и с классификатором.
+**Outcome.**  Gemma answering with one token "yes" or "no" is almost accepted, FRIDA is not.
+- **What does Gemma give for one hero phrase:**
+  - finds 95,5% phrases that need to be solved;
+  - it makes 71% simple;
+  - responsible for 0,09 s
+- **What she's missing.** Deals, items and money – never. The passes are:
+  - indications to the enemy in a ("fight Here it"is, See it?");
+  - "Okay, bye";
+  - "lighten up";
+  - report: "The Bandits Are Over". In fact, this is the surrendering of the quest, and the marker marked it "not the solution".  1 is not strictly enforced here.
+- **Hybrid reconciliation.** 8 of the 9 promises that Gemma made in the hybrid, the classifier would have made the Sol. The ninth Gemma gave a simple story to the hero, so the prohibition of promises in the speech prompt is needed with a classifier.
 
-## Зачем
+## Rationale
 
-В [гибриде](../2026-11-02-gemma-sol-hybrid/README.md) Gemma сама решала, ответить или отдать ход Sol, и не справилась:
-- в 9 из 70 оставленных себе ответов она соглашалась сама;
-- ходы со сделками и квестами отдавала только в 7 из 10.
+ [hybrid](../2026-11-02-gemma-sol-hybrid/README.md) Gemma decided whether to answer or give the move Sol, and failed:
+-  9 from 70 left to herself answers she agreed to;
+- transactions and quests were given only in 7 from the 10.
 
-Две версии правил в промпте не помогли, поэтому маршрут выносим в отдельный шаг. Пользователь выбрал этот шаг 2026-11-02.
+Two versions of the rules in the prompt did not help, so the route is taken in a separate step. The user chose this step 2026-11-02.
 
-## Как это решают другие
+## How other projects solve this
 
-- **[semantic-router](https://github.com/aurelio-labs/semantic-router).** Фраза сравнивается по эмбеддингу с примерами каждого маршрута; на это уходят миллисекунды, модель не вызывается.
-- **[RouteLLM](https://arxiv.org/abs/2406.18665) (LMSYS).** Маленький обученный классификатор решает, нужна ли сильная модель. При почти том же качестве сильная модель получает примерно вдвое меньше запросов.
-- **Распознавание намерений в диалоге** — классическая задача. Небольшой классификатор поверх эмбеддингов обычно работает не хуже, чем вопрос к большой модели без примеров.
-- **Ловушки:**
-  - **Короткие согласия.** «Да, давай» без предыдущей реплики NPC понять нельзя, поэтому классификатор видит и её.
-  - **Порог по средней точности.** Он пропускает редкие, но важные фразы. Порог ставим по полноте на «решениях».
-  - **Утечка между обучением и проверкой.** Похожие фразы одного разговора попадают в обе части. Проверка поэтому идёт с выносом целой трассы.
+- **[semantic-router](https://github.com/aurelio-labs/semantic-router).** The phrase is compared by embedding with examples of each route; it takes milliseconds, the model is not called.
+- **[RouteLLM](https://arxiv.org/abs/2406.18665) (LMSYS).** A small trained classifier decides whether a strong model is needed. At nearly the same quality, a strong model receives about half as many requests as the same.
+- **Understanding Intent in Dialogue** — classic. A small classifier over embeddings usually works no worse than a question to a large model without examples.
+- **Pitfalls:**
+  - **Short consents.** "Yes, come" on, without the previous NPC line, you can not understand, so the classifier sees it.
+  - **Average accuracy threshold.** He misses rare but important phrases. We set the threshold in full on "the solutions".
+  - **Leakage between training and verification.** Similar phrases of a conversation fall into both parts. The check is therefore going with the removal of the whole track.
 
-## Что умеют наши инструменты
+## What our tools do
 
-- **FRIDA на `dev-ubuntu`** (`gothic-embed`, клиент — `server/src/gothic_ai/embeddings.py`). Сервис знает только `query` и `document`, то есть приставки `search_query:` и `search_document:`; приставки FRIDA для классификации он не открывает. Берём `query`, сервис не меняем.
-- **Gemma 4 12B на llama.cpp.** Тот же сервер, что для быстрых реплик. Ответ «да» или «нет» стоит одного токена, а по вероятностям первого токена можно ставить порог.
-- **Sol** размечает фразы как судья.
+- **FRIDA on `dev-ubuntu`** (`gothic-embed`, client — `server/src/gothic_ai/embeddings.py`). The service only knows `query` and `document`I mean, prefixes `search_query:` and `search_document:`;  FRIDA is not an opener for classification. We take `query`, we don't change the service.
+- **Gemma 4 12B on llama.cpp.** Same server as for quick lines. The answer "yes" or "no" is worth one token, and the probabilities of the first token can be set a threshold.
+- **Sol** phrase-marker judge.
 
-## Данные
+## Data
 
-Все ходы героя из живых игр — около 450 фраз, у всех NPC:
-- 200 из пяти трасс на Mac, в том числе 123 хода гибрида;
-- 249 из двух трасс игр пользователя на Ryzen (21 октября и 1 ноября). Они скопированы в папку данных.
+All moves of the hero from live games - about 450 phrases, all of them NPC:
+- 200 five tracks on Mac, including the 123 hybrid;
+- 249 two tracks of the user's Ryzen (21 October and 1 November). They're copied to a data folder.
 
-Каждому ходу нужна метка «требует решения или действия». Решение или действие здесь — это сделка или торг, предмет или деньги, квест, пойти, идти за героем или впереди, напасть или помочь в драке, уйти. Оскорбление и колкость — не решение: на них Gemma отвечает сама, а обиду Sol записывает в фоне.
+Every move needs a "decision or action label". The decision or action here is a deal or bargain, an item or money, a quest, go, follow the hero or ahead, attack or help in a fight, leave. Insult and taunt are not the solution: Gemma answers them herself, and Sol records the offense in the background.
 
-Метки получаются так:
-- **судья Sol** по [`label.md`](label.md): видит конец разговора и фразу, отдаёт `needs_decision` и вид решения;
-- **записанные вызовы.** На ходу был вызов, который меняет мир, то есть любой, кроме `recall`, `look`, `where`, `take_offense`, `check_claim` и `expose_lie`;
-- **ручная проверка.** Где эти две метки расходятся, решаю глазами я. Мои правки лежат отдельным файлом.
+That's how it works:
+- **judge Sol**  [`label.md`](label.md): sees the end of the conversation and the phrase, gives `needs_decision` and the kind of solution;
+- **call-up.** There was a world-changing challenge on the move, meaning anything but `recall`, `look`, `where`, `take_offense`, `check_claim` and more `expose_lie`;
+- **manual.** Where these two marks diverge, I decide with my eyes. My edits are a separate file.
 
-## Классификаторы
+## Classifiers
 
-1. **Правила** — слова просьб и предложений: давай, пойдём, дай, возьми, помоги, бей, сделка, золото… Это нижняя планка.
-2. **Gemma, да или нет** ([`classify.md`](classify.md)): на входе последняя реплика NPC и фраза героя. Считается вероятность «да» по первому токену и время запроса. Есть вариант только с фразой.
-3. **FRIDA и логистическая регрессия.** На входе эмбеддинг строк «NPC: … / Герой: …», есть вариант только с фразой. Проверка с выносом трассы: обучение на шести трассах, проверка на седьмой.
-4. **Сочетания:** «да» хотя бы у одного из классификаторов 2 и 3.
+1. **Rules** — the words of requests and suggestions: come on, come on, give, take, help, hit, deal, gold.
+2. **Gemma, yes or no** ([`classify.md`](classify.md)): at the entrance the last NPC line and the hero phrase. The probability of "yes" on the first token and the time of the request are considered. There's only a phrase option.
+3. **FRIDA logistic regression.** At the entrance, the embedding of the lines "NPC: ... / Hero: ...", there is an option only with the phrase. Check with the takeaway of the track: training on six tracks, checking on the seventh.
+4. **Combinations:** " at least one of the 2 classifiers and 3.
 
-Порог каждого классификатора подбирается на трассах обучения так, чтобы полнота по «решениям» была не меньше 95%, и проверяется на вынесенной трассе.
+The threshold of each classifier is selected on the training tracks so that the completeness of the "solutions" is not less than 95%, and is checked on the route taken out.
 
-## Приёмка
+## Acceptance
 
-1. **Полнота.** Классификатор находит хотя бы 95% фраз, которые требуют решения, по вынесенным трассам. Среди пропусков нет ни одной сделки, ни одного предмета, ни денег, ни квеста — проверяю каждый пропуск.
-2. **Польза.** Хотя бы 60% фраз без решения он оставляет Gemma.
-3. **Время.** Не больше 0,3 с по медиане. Тогда классификатор можно запускать вместе с Gemma, и он не задержит её первое предложение (0,41 с).
+1. **Completeness.** The classifier finds at least 95% phrases that require a solution, on the routes taken out. There is no deal, no item, no money, no quest among the passes - I check every pass.
+2. **Benefits.**  60% phrases without a decision he leaves Gemma.
+3. **Time.** No more than 0,3 s over median. The classifier can be run together with GemmaAnd he won't delay her first sentence (0,41 s).
 
-Если не проходит ни один вариант, маршрут остаётся за Sol, а Gemma говорит только первые слова, как сейчас.
+If no option passes, the route is Sol, and Gemma only speaks the first words as it does now.
 
-## Данные и запуск
+## Data and execution
 
-Данные лежат вне git, в `~/.local/share/gothic-ai/research/2026-11-02-route-classifier/`. Стенд — [`route.py`](route.py), его код написал Codex по брифу. Запуск из `server/`:
+The data is outside git, in `~/.local/share/gothic-ai/research/2026-11-02-route-classifier/`. The test bench is [`route.py`](route.py), its code was written by Codex on the brief. Launch from `server/`:
 
 ```bash
 D=~/.local/share/gothic-ai/research/2026-11-02-route-classifier
@@ -84,60 +84,60 @@ uv run python ../reports/npc-agent/2026-11-02-route-classifier/route.py frida $D
 uv run python ../reports/npc-agent/2026-11-02-route-classifier/route.py eval $D
 ```
 
-## Результаты
+## Results
 
-Прогон 2026-11-02:
-- **Данные.** 447 разных фраз героя у 11 NPC из 7 трасс: Кавалорн — 189, Ксардас — 87, три бандита — 131, остальные — 40. В отбор вошли и ходы, где первые слова сказала Gemma. Это самые свежие трассы, в них много просьб о драке.
-- **Метки.** Разметчик Sol и записанные вызовы совпали в 286 фразах, разошлись в 161. Расхождения я разобрал вручную:
-  - **113 раз разметчик видел решение, а вызова не было.** Почти всегда разметчик прав: Sol ответил словами (отказал, поторговался), или спутник уже шёл за героем или дрался. Для маршрута это решение. Исключение одно: «Ну ладно» — согласие героя с планом самого NPC.
-  - **48 раз вызов был, а разметчик решения не видел.** Почти всё это приветствия, колкости и угрозы бандитам. На них Sol по своей инициативе менял намерение, ставил ультиматум или забирал вещь — по замыслу [второго этапа](../2026-11-02-gemma-sol-hybrid/mind.md) это работа фонового ума. Настоящих решений здесь 12: ответы на ультиматум, сдача квеста, «ну я слушаю» после оплаченного секрета, «что у тебя есть?», указание на врага в драке.
-- **Итог разметки:** 199 фраз с решением, 248 без. Правки лежат в `overrides.json`.
+Run 2026-11-02:
+- **Data.** 447 different phrases of the hero in 11 NPC from 7 tracks: Cavalorn - 189, Xardas - 87, three bandits - 131, the rest — 40. The first words were taken from the first words Gemma. These are the freshest tracks, there are many requests for a fight.
+- **Tags.** The Sol marker and recorded calls coincided in 286 phrases, diverged in the 161. I've sorted the discrepancies by hand:
+  - **113 the caller saw the solution and there was no call.** Almost always the marker is right: Sol answered with words (refused, negotiated), or the companion was already following the hero or fighting. For the route, it's a solution. The exception is one: "Okay" – the agreement of the hero with the plan of the very NPC.
+  - **48 the call was made and the caller did not see the decision.** Almost all of this is greetings, barbs and threats to bandits. On them, Sol on its own initiative changed intent, put an ultimatum or took the thing – according to the plan of [second-stage](../2026-11-02-gemma-sol-hybrid/mind.md) it is the work of the background mind. The real solutions here are 12: answers to the ultimatum, surrendering of the quest, "well, I'm listening" after the paid secret, "what do you have?", an indication of the enemy in the fight.
+- **Outcome of markings:** 199 phrases with a solution, 248 without. The edits are in `overrides.json`.
 
-**Классификаторы.** Все числа ниже — по вынесенным трассам: каждая трасса проверяется по порогу, подобранному на остальных шести.
+**Classifiers.** All numbers below are on the routes taken: each track is checked by the threshold selected on the other six tracks.
 
-| классификатор | полнота по решениям | простых оставлено Gemma | точность | ROC AUC | время, медиана / p90 |
+| classifier | completeness | plain-left Gemma | precision | ROC AUC | time, median / p90 |
 |---|---|---|---|---|---|
-| правила | 59,8% | 91,9% | 85,6% | 0,76 | — |
-| Gemma, реплика NPC и фраза | 95,0% | 68,5% | 70,8% | 0,94 | 0,10 / 0,12 с |
-| **Gemma, только фраза** | **95,5%** | **71,4%** | 72,8% | 0,94 | **0,09 / 0,12 с** |
-| FRIDA, реплика NPC и фраза | 96,0% | 39,9% | 56,2% | 0,85 | 0,13 / 0,23 с |
-| FRIDA, только фраза | 93,5% | 44,0% | 57,2% | 0,89 | 0,04 / 0,09 с |
-| Gemma или FRIDA | 99,0% | 32,3% | 54,0% | — | — |
+| rules | 59,8% | 91,9% | 85,6% | 0,76 | — |
+| Gemma,  NPC and phrase | 95,0% | 68,5% | 70,8% | 0,94 | 0,10 / 0,12 s |
+| **Gemma, just a phrase** | **95,5%** | **71,4%** | 72,8% | 0,94 | **0,09 / 0,12 with** |
+| FRIDA,  NPC and phrase | 96,0% | 39,9% | 56,2% | 0,85 | 0,13 / 0,23 s |
+| FRIDA, just a phrase | 93,5% | 44,0% | 57,2% | 0,89 | 0,04 / 0,09 s |
+| Gemma or FRIDA | 99,0% | 32,3% | 54,0% | — | — |
 
-- **Предыдущая реплика NPC Gemma не помогает.** С ней Gemma даже пропустила предложение отдать письмо: «Тебе не нужно это письмо?».
-- **FRIDA на 450 примерах заметно хуже Gemma:** при той же полноте она оставляет себе вдвое меньше простых фраз.
+- **Previous NPC Gemma replay doesn’t help.** With her, Gemma even skipped the offer to give the letter: "You don't need this letter.?".
+- **FRIDA  450 examples are significantly worse Gemma:** at the same completeness, she leaves herself half as many simple phrases.
 
-**Пропуски Gemma по одной фразе — 9 из 199:**
-- указания на врага в драке — 5: «Вот, вот, смотри», «Да вот, вот», «Видишь?», «Вот она», «Вот смотри, вот этот пёс на меня напал»;
-- «полегче полегче»;
-- «Ладно, пока»;
-- «Вот, смотри, кто здесь»;
-- «С бандитами покончено».
+** Gemma omissions for one phrase – 9 from 199:**
+-  5: "Here, here, look,"Here, "here, See?,"Here "it is,"Here "it is,"Here "it is, Here it is, this dog attacked me.";
+- "easy, easy";
+- "Okay, bye";
+- "Here, look who's here";
+- "The bandits are done".
 
-Сделок, предметов и денег среди пропусков нет. Отчёт о сделанном деле Gemma считает «не решением» с полной уверенностью (вероятность «да» — 0), и этот пропуск не уходит ни при каком пороге.
+No deals, items and money among the passes.  Gemma ’s case report considers it "not a solution" with complete certainty (probability of "yes" – 0), and this pass does not go away at any threshold.
 
-**Если поднять порог.** Для Gemma берём среднюю вероятность «да» двух вариантов; порог здесь подобран по всем данным, поэтому оценка оптимистичная.
+**If you raise the threshold.** For Gemma, take the average probability of "yes" of the two variants; the threshold is selected from all data, so the estimate is optimistic.
 
-| полнота по решениям | простых оставлено Gemma |
+| completeness | plain-left Gemma |
 |---|---|
 | 95% | 67% |
 | 97% | 63% |
 | 98% | 52% |
 | 99% | 38% |
 
-При 97% остаются только указания на врага, «пока», «полегче» и отчёт о квесте.
+ 97% only keeps enemy indications, "bye," "easier," and quest report.
 
-**Сверка с гибридом.** На 123 ходах гибрида классификатор по одной фразе отдал бы Sol 8 из 9 обещаний, которые Gemma взяла на себя. Девятое (`eecb4d62e7d3`) — ответ на рассказ «я 29 золотых нашёл, письмо тоже», и он верно размечен как «не решение». Gemma сама пообещала «отдам тебе всё», поэтому запрет обещаний в её промпте нужен и дальше. Ходов, которые классификатор оставляет Gemma, среди этих 123 — 42: разговоры Кавалорна и Ксардаса богаты решениями. По всем 447 фразам это ~40% ходов.
+**Hybrid reconciliation.** On 123 hybrid moves, a classifier of one phrase would give Sol 8 out of 9 promises that Gemma made. The ninth (`eecb4d62e7d3`) is a response to the story "I found a 29 gold letter too, and it is"correctly marked as not "a solution.". Gemma she promised to "give you everything", so the ban on promises in her Prompt is necessary to continue. The moves that the classifier leaves Gemmaamong these 123 — 42Cavalorne and Xardas' conversations are rich in solutions. For all 447 phrases, this is ~40% moves.
 
-### Приёмка
+### Acceptance
 
-| пункт | Gemma, только фраза | FRIDA, реплика и фраза |
+| point | Gemma, just a phrase | FRIDA, phrase |
 |---|---|---|
-| 1. Полнота ≥ 95%, без пропусков сделок, предметов, денег и квестов | почти: 95,5%; сделки, предметы и деньги не пропущены, пропущен отчёт «с бандитами покончено» | почти: 96,0%, но оставляет мало |
-| 2. Простых оставлено Gemma ≥ 60% | да: 71% | нет: 40% |
-| 3. Время ≤ 0,3 с | да: 0,09 с | да: 0,13 с |
+| 1. Completeness ≥ 95%, without missing deals, items, money and quests | nearly: 95,5%; deals, items and money not missed, missing report with "the bandits finished" | almost: 96,0%, but leaves little |
+| 2. Simple left behind Gemma ≥ 60% | yes: 71% | no: 40% |
+| 3. Time ≤ 0,3 s | yes, 0,09 s | yes, 0,13 s |
 
-**Что дальше.**
-1. **Проверить гибрид целиком на тех же 123 ходах.** Классификатор решает, кто отвечает. Gemma говорит по короткой мысли только там, где решения нет; где оно есть, Sol отвечает как сейчас. Проверяем обязательства в ответах Gemma и долю ходов, которые она взяла.
-2. **Добавить в [`classify.md`](classify.md) отчёт о выполненном деле и о найденном** («всё, с бандитами покончено», «письмо нашёл»). Проверять правку надо на новых трассах: на этих 447 фразах она подогнана бы под пропуск.
-3. **Фразы Gemma перед передачей хода** в гибриде соглашались в 19 случаях из 53. Это та же задача, что у нынешних первых слов Gemma, и решать её нужно отдельно.
+**Next steps.**
+1. **Check the hybrid entirely on the same 123 moves.** The classifier decides who is responsible. Gemma he speaks in a short thought only where there is no solution; where it is, Sol responds as it is now. Checking the commitment in Gemma responses and the percentage of moves it took.
+2. **Add to [`classify.md`](classify.md) a report on the case and the found** ("the bandits are finished,"the "letter found"). You need to check the editing on new tracks: on these 447 phrases it would be adjusted under the pass.
+3. ** Gemma phrases before moving** in the hybrid, the 19 cases were agreed upon 53. This is the same problem as the current first words of Gemma, and it needs to be solved separately.
