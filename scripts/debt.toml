@@ -45,6 +45,7 @@ paths = [
     "docs/features/engine-physics.md",
     "docs/features/engine-animation.md",
     "docs/features/engine-render.md",
+    "docs/features/engine-environment.md",
     "docs/features/engine-effects.md",
     "docs/features/engine-foliage.md",
     "docs/features/engine-characters.md",
