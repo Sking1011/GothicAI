@@ -76,18 +76,18 @@ inline Npc* npcBySymbol(World& world, std::string_view symbol) {
 using bridge_detail::npcSymbol;
 using bridge_detail::npcBySymbol;
 
-struct Voice final {
-  std::string                  line;
-  std::string                  npc;
-  std::shared_ptr<VoiceBuffer> buf;
-  Tempest::SoundEffect         effect;
-  uint64_t                     startedAt = 0;  // world ticks
-  uint64_t                     drainedAt = 0;  // app ticks
-  bool                         sized     = false;  // the line got its real length
-  bool                         overlay   = false;  // said on the move: no output barrier to correct
-  };
-
 struct AiBridge::Impl final {
+  struct Voice final {
+    std::string                  line;
+    std::string                  npc;
+    std::shared_ptr<VoiceBuffer> buf;
+    Tempest::SoundEffect         effect;
+    uint64_t                     startedAt = 0;  // world ticks
+    uint64_t                     drainedAt = 0;  // app ticks
+    bool                         sized     = false;  // the line got its real length
+    bool                         overlay   = false;  // said on the move: no output barrier to correct
+    };
+
   struct Inbound final {
     enum Kind : uint8_t { Open, Close, Error, Message };
     Kind        kind = Message;
@@ -167,7 +167,7 @@ struct AiBridge::Impl final {
   // streamed voices: playback starts with the line, the line is shortened to the real length
   void startVoice(const LineLibrary::Line& line);
   void tickVoices(World& world);
-  void correctBarrier(World& world, struct Voice& v);
+  void correctBarrier(World& world, Voice& v);
   void onChatStatus(World& world, const rapidjson::Value& msg);
   void onTranscript(const rapidjson::Value& msg);
   // v7: the npc is interrupted: its voice stops, its lines not started yet speak nothing
@@ -244,7 +244,7 @@ struct AiBridge::Impl final {
   std::string          debugReq, debugCmd, debugSlot;
 
   LineLibrary                  lines;
-  std::vector<struct Voice>    voices;
+  std::vector<Voice>           voices;
   PlayerVoice                  playerVoice;
   std::unordered_map<std::string,std::string> lastLine;  // npc -> line it speaks (or spoke) last
   std::unordered_set<std::string>             voicing;   // the director's lines the server is asked to voice
