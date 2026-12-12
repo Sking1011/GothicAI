@@ -1,96 +1,96 @@
-# Сравнение плиточных PBR-материалов
+# Comparison of PBR Tile Materials
 
-Готовы **50 материалов, 10 листов и 10 снимков из игры**. Пропущенных моделей больше нет: соглашение FLUX принял пользователь. Все ресурсы — `draft`; генератор выбирает пользователь.
+Ready **50  10 sheets and 10 images from the game**. Missed models no longer: the FLUX agreement was accepted by the user. All resources — `draft`; the generator selects the user.
 
-[Реестр](../../../data/content/registry.jsonl) хранит английские промпты, negative, сиды, параметры, полные ревизии HF, лицензии, замеры и пути карт. Генераторы получали только текст. Marigold и фильтр обрабатывали созданные плитки; пиксели Gothic им не передавались.
+[Register](../../../data/content/registry.jsonl) stores English prompts, negative, seed, parameters, complete HF revisions, licenses, measurements and map paths. Generators received only text. Marigold and the filter processed the created tiles;  Gothic pixels were not transmitted to them.
 
-## Листы материалов
+## Material sheets
 
-Пять колонок: FLUX+Marigold, FLUX+фильтр, SDXL+Marigold, SDXL+фильтр, StableMaterials. Четыре строки: цвет 2×2 для просмотра швов, нормаль, шероховатость, плоскость под косым светом. [CPU-превью](../../../scripts/content/material_preview.py) считает Ламберт + GGX в numpy с одинаковыми камерой, светом и экспозицией.
+Five columns: FLUX+Marigold, FLUX+ filter, SDXL+Marigold, SDXL+ filter, StableMaterials. Four lines: 2×2 color for viewing seams, normal, roughness, plane under oblique light. [CPU-preview](../../../scripts/content/material_preview.py) lambert + GGX in numpy with the same camera, light and exposure.
 
-| Материал | Лист |
+| Materials | List |
 |---|---|
-| Булыжная мостовая | [Открыть](cobblestone.jpg) |
-| Каменная кладка городской стены | [Открыть](stone-wall.jpg) |
-| Штукатурка фахверка | [Открыть](plaster.jpg) |
-| Доски пола | [Открыть](floorboards.jpg) |
-| Брёвна и балки | [Открыть](timber.jpg) |
-| Соломенная крыша | [Открыть](thatch.jpg) |
-| Черепица | [Открыть](roof-tiles.jpg) |
-| Утоптанная земля и грязь | [Открыть](mud.jpg) |
-| Лесная подстилка с травой | [Открыть](forest-floor.jpg) |
-| Скала | [Открыть](rock.jpg) |
+| Cobblesbridge | [Open up](cobblestone.jpg) |
+| Stonework of the city wall | [Open up](stone-wall.jpg) |
+| Fachwerk plaster | [Open up](plaster.jpg) |
+| Floor boards | [Open up](floorboards.jpg) |
+| Logs and beams | [Open up](timber.jpg) |
+| Straw roof | [Open up](thatch.jpg) |
+| Tile | [Open up](roof-tiles.jpg) |
+| Trawn earth and mud | [Open up](mud.jpg) |
+| Forest grass-bedding | [Open up](forest-floor.jpg) |
+| Rock | [Open up](rock.jpg) |
 
-## Снимки из игры
+## Pictures from the game
 
-Ryzen, дневной префикс исходного [rf.bench](../../render-features/2026-10-18/tools/rf.bench): `NW_CITY_MERCHANT_SHOP01_FRONT_03`, face 0, игровая камера, полдень, 26 секунд ожидания. Подмена через `OPENGOTHIC_CONTENT`: только `NW_MISC_OLDSTONEPATH_01.TGA` либо `NW_CITY_WALL_03.TGA`, scale=1. Мостовая видна перед героем, стена — на левом фасаде дома.
+Ryzen,  [rf.bench](../../render-features/2026-10-18/tools/rf.bench): `NW_CITY_MERCHANT_SHOP01_FRONT_03`, face 0, game camera, noon, 26 seconds of waiting. Substitution via `OPENGOTHIC_CONTENT`: `NW_MISC_OLDSTONEPATH_01.TGA` only or `NW_CITY_WALL_03.TGA`, scale=1. The bridge is visible in front of the hero, the wall is on the left facade of the house.
 
-| Конвейер | Мостовая | Стена |
+| pipeline | Bridge | The wall |
 |---|---|---|
-| FLUX+Marigold | [Снимок](game-cobblestone-flux-marigold.jpg) | [Снимок](game-stone-wall-flux-marigold.jpg) |
-| FLUX+фильтр | [Снимок](game-cobblestone-flux-filter.jpg) | [Снимок](game-stone-wall-flux-filter.jpg) |
-| SDXL+Marigold | [Снимок](game-cobblestone-sdxl-marigold.jpg) | [Снимок](game-stone-wall-sdxl-marigold.jpg) |
-| SDXL+фильтр | [Снимок](game-cobblestone-sdxl-filter.jpg) | [Снимок](game-stone-wall-sdxl-filter.jpg) |
-| StableMaterials | [Снимок](game-cobblestone-stablematerials.jpg) | [Снимок](game-stone-wall-stablematerials.jpg) |
+| FLUX+Marigold | [Photo](game-cobblestone-flux-marigold.jpg) | [Photo](game-stone-wall-flux-marigold.jpg) |
+| FLUX+filter | [Photo](game-cobblestone-flux-filter.jpg) | [Photo](game-stone-wall-flux-filter.jpg) |
+| SDXL+Marigold | [Photo](game-cobblestone-sdxl-marigold.jpg) | [Photo](game-stone-wall-sdxl-marigold.jpg) |
+| SDXL+filter | [Photo](game-cobblestone-sdxl-filter.jpg) | [Photo](game-stone-wall-sdxl-filter.jpg) |
+| StableMaterials | [Photo](game-cobblestone-stablematerials.jpg) | [Photo](game-stone-wall-stablematerials.jpg) |
 
-Все 10 игр завершились кодом 0; загрузка материала и нужная точка подтверждены журналами. Заявки `gq`: `c35d79720ea8` (прежние 6), `6622a795be67` (2 FLUX+фильтр), `22af7a408206` (2 FLUX+Marigold). JPG уменьшены с 1920×1080 до 1280×720. Цвет и ORM — DXT1, нормаль — DXT5nm, с mip-уровнями. Игра учитывает нормаль и AO; GGX показан в CPU-превью.
+All 10 games ended with code 0; uploading of material and the desired point confirmed by logs.  `gq`: `c35d79720ea8` (former 6), `6622a795be67` (2 FLUX+ filter), `22af7a408206` (2 FLUX+Marigold). JPG reduced from 1920×1080 to 1280×720. Color and ORM — DXT1, normal – DXT5nm, with mip levels. The game takes into account the normal and AO; GGX shown in a CPU preview.
 
-При упаковке DDS для Z<0 ставится Z=1e-6 с нормализацией, затем меняется знак Y под базис движка. **Прижаты 2 из 1 048 576 пикселей стены SDXL+Marigold; у остальных девяти вариантов, включая четыре FLUX, — 0.** Исходные PNG сохраняются: четыре нормали FLUX после упаковки совпадают по SHA-256 с оригиналами на dev-ubuntu; шесть прежних проверены до и после своей упаковки.
+In packaging DDS for Z<0 put Z=1e-6 normalized then the Y sign changes to the engine basis. **Pressed 2 from 1 048 576 wall pixels SDXL+Marigold; the remaining nine options, including four FLUX, — 0.** Source PNG retained: four normals FLUX after packaging coincide SHA-256 original dev-ubuntu; six previous checks before and after packaging.
 
-## Скорость и VRAM
+## Speed and VRAM
 
-Замер 19 октября 2026, RTX 3090. Время включает текстовое кодирование, карты и сохранение PNG, без скачивания и загрузки моделей. У FLUX и SDXL одна исходная плитка на пару способов получения карт; её время учтено в обеих строках.
+Measurement of 19 October 2026, RTX 3090. Time includes text coding, maps and saving PNG, without downloading and downloading models.  FLUX and SDXL have one source tile per pair of ways to get maps; her time is counted in both lines.
 
-| Конвейер | Размер | Медиана, с | Сумма на 10, с | Пик allocated / reserved, MiB |
+| pipeline | Size | Mediana, with | Amount on 10, with | Peak allocated / reserved, MiB |
 |---|---:|---:|---:|---:|
 | FLUX+Marigold | 1024 | 13,99 | 144,00 | 6373,9 / 7230,0 |
-| FLUX+фильтр | 1024 | 8,61 | 88,15 | 6373,9 / 7230,0 |
+| FLUX+filter | 1024 | 8,61 | 88,15 | 6373,9 / 7230,0 |
 | SDXL+Marigold | 1024 | 17,07 | 174,85 | 5439,6 / 9714,0 |
-| SDXL+фильтр | 1024 | 11,79 | 118,68 | 5439,6 / 9714,0 |
+| SDXL+filter | 1024 | 11,79 | 118,68 | 5439,6 / 9714,0 |
 | StableMaterials | 512 | 3,34 | 33,78 | 3831,1 / 5416,0 |
 
-Это пики CUDA allocator процесса при получении карт, без памяти остальных сервисов и полного контекста драйвера. Успешные стадии заняли 352,631 с плюс 53,598 с загрузки. Скачивание FLUX отдельно заняло 1698,734 с. Перед загрузками и GPU-инференциями выполнялся `nvidia-smi`.
+These are peaks of CUDA allocator process when receiving cards, without memory of other services and full driver context. Successful stages took 352,631 with plus 53,598 with download.  FLUX download separately took 1698,734 s. Before downloads and GPU-inferentials were performed `nvidia-smi`.
 
-FLUX: ревизия `741f7c3ce8b383c54771c7003378a50191e9efe9`, 4 шага, guidance 0, NF4 с double quantization для transformer и T5, BF16, CPU offload. T5 сначала кодирует текст и выгружается; затем загружается transformer. VAE использует circular padding, denoiser через шаг сдвигает латенты на полплитки и возвращает предсказание в исходные координаты. Negative при guidance 0 не используется. Неявная HF-авторизация отключена; явная авторизация применяется только к FLUX.
+FLUX:  `741f7c3ce8b383c54771c7003378a50191e9efe9`, 4 step, guidance 0, NF4 s double quantization for transformer and T5, BF16, CPU offload. T5 first encodes the text and is unloaded; then load transformer. VAE using circular padding, denoiser moves latents halfway through the tiles and returns the prediction to the original coordinates. Negative  guidance 0 is not used for. Implicit HF authorization disabled; explicit authorization applies only to FLUX.
 
-SDXL: 30 шагов, guidance 7, FP16, CPU offload, circular padding UNet/VAE с асимметричным Downsample2D. Marigold: 4 шага, ensemble 1, 1024 px, circular UNet/VAE. Фильтр: периодический bandpass яркости σ=2/32 px, нормаль и AO из высоты, шероховатость по виду материала с вариацией яркости, металличность 0. StableMaterials: родные карты 512 px, 50 DDIM-шагов, guidance 10, `tileable=True`; AO добавлен из высоты. Сиды 31000–31009, Marigold 41000–41009; точные рецепты — в реестре.
+SDXL: 30 steps, guidance 7, FP16, CPU offload, circular padding UNet/VAE with asymmetrical Downsample2D. Marigold: 4 step, ensemble 1, 1024 px, circular UNet/VAE. Filter: periodic bandpass brightness=2/32 px, normal and AO from height, roughness in appearance of the material with variation in brightness, metallicity 0. StableMaterials:  512 px, 50 DDIM native cards, guidance 10, `tileable=True`; AO high-rise. Sids 31000–31009, Marigold 41000–41009; precise recipes - in the register.
 
-До успешного NF4-прогона были две ошибки разных причин: не хватало `protobuf` (добавлен 5.29.5); int8 после T5 оставил 11 353 MiB при требуемых 14 000 перед transformer. Каждая причина встретилась один раз. Изображения получены следующим, успешным прогоном NF4. После замера резерв для повторного запуска FLUX снижен до 10 000 MiB.
+Before the successful NF4 run, there were two errors of different causes: lack of `protobuf` (added 5.29.5); int8  T5 left 11 353 MiB with the required 14 000 before transformer. Every reason met once. Images obtained by following successful run NF4. After measuring the reserve for restarting FLUX reduced to 10 000 MiB.
 
-## Лицензии
+## Licenses
 
-| Модель | Лицензия |
+| Model | License |
 |---|---|
 | [FLUX.1-schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell) | Apache-2.0 |
 | [SDXL base 1.0](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0) | CreativeML OpenRAIL++-M |
 | [Marigold normals v1-1](https://huggingface.co/prs-eth/marigold-normals-v1-1) | CreativeML OpenRAIL++-M |
 | [Marigold appearance v1-1](https://huggingface.co/prs-eth/marigold-iid-appearance-v1-1) | CreativeML OpenRAIL++-M |
-| [StableMaterials](https://huggingface.co/gvecchio/StableMaterials) | `openrail` из HF metadata |
+| [StableMaterials](https://huggingface.co/gvecchio/StableMaterials) | `openrail` from HF metadata |
 
-[Лицензия SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/462165984030d82259a11f4367a4eed129e94a7b/LICENSE.md) допускает результат с её ограничениями; правообладатель не заявляет прав на результат. StableMaterials называет разработку игр своим применением, но публикует только `openrail` без точного подварианта; это отражено в реестре.
+[License SDXL](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/462165984030d82259a11f4367a4eed129e94a7b/LICENSE.md) it allows for results with its limitations; the rightholder does not claim the rights to the result. StableMaterials calls game development its application, but publishes only `openrail` without an exact sub-variation; it's on the register.
 
-## Остановки сервисов
+## Service stops
 
-Время UTC, 19 октября 2026. Окно — от запроса stop до ответа последнего восстанавливаемого юнита. Готовность: `is-active=active`, Gemma HTTP 200, ответ WS-порта Decider; его фактический адрес определяется через `ss` до остановки.
+ UTC, 19 October 2026. Windows – from stop request to response of last recoverable unit. Readiness: `is-active=active`, Gemma HTTP 200, WS port response Decider; the actual address is determined via `ss` before the stop.
 
-| Стадия | Юниты | Stop | Start | Готовы | Секунд |
+| Stage | Units | Stop | Start | Ready | One second |
 |---|---|---|---|---|---:|
 | StableMaterials | Gemma | 04:28:00 | 04:28:42 | 04:28:48 | 48 |
 | SDXL | Gemma | 04:29:20 | 04:31:27 | 04:31:33 | 133 |
 | Marigold normals, SDXL | Gemma | 04:31:41 | 04:32:13 | 04:32:17 | 36 |
 | Marigold appearance, SDXL | Gemma | 04:32:20 | 04:32:55 | 04:32:59 | 39 |
-| FLUX, нет protobuf | Gemma + Decider | 05:49:20 | 05:49:36 | 05:50:22 | 62 |
-| FLUX int8, проверка VRAM | Gemma + Decider | 05:51:39 | 05:51:55 | 05:52:39 | 60 |
+| FLUX, no protobuf | Gemma + Decider | 05:49:20 | 05:49:36 | 05:50:22 | 62 |
+| FLUX int8, check-up VRAM | Gemma + Decider | 05:51:39 | 05:51:55 | 05:52:39 | 60 |
 | FLUX NF4 | Gemma + Decider | 05:59:55 | 06:01:54 | 06:02:39 | 164 |
 | Marigold normals, FLUX | Gemma | 06:08:21 | 06:08:57 | 06:09:06 | 45 |
 | Marigold appearance, FLUX | Gemma | 06:09:14 | 06:09:52 | 06:10:00 | 46 |
 
-**Все юниты восстановлены.** Сумма окон — 633 с; при отдельном подсчёте каждого юнита — 799 с из разрешённых 3600 с. Перед остановками раннер дожидался отсутствия игры на Mac. Итоговая проверка: Gemma HTTP 200, Decider HTTP 426, оба `active`.
+**All units restored.** The sum of windows is 633 s; with a separate count of each unit - 799 from the allowed 3600 s. Before the stops, the runner waited for the lack of play on the Mac. Final check Gemma HTTP 200, Decider HTTP 426, both `active`.
 
-## Файлы и проверки
+## Files and checks
 
-Карты: `~/gothic-ai/materials/out/bakeoff/` на dev-ubuntu; копия — `~/.local/share/gothic-ai/content/bakeoff/` на Mac. Получены 300 карт PNG и 20 исходных плиток. Каталог задачи занимает 56,37 ГБ из 80 ГБ. В git — рецепты и 20 уменьшенных JPG; веса, PNG и DDS — вне git.
+Maps: `~/gothic-ai/materials/out/bakeoff/` on dev-ubuntu; copy - `~/.local/share/gothic-ai/content/bakeoff/` on Mac.  300 PNG and 20 cards of the original tiles. The task directory takes 56,37 GB from 80 GB.  git Recipes and 20 Reduced JPG;  PNG and DDS – Excluded git.
 
-Реестр проверил 50 записей и внешние файлы; 30 прежних записей не изменились. Четыре новых нормали совпадают с оригиналами после DDS-упаковки. Все 66 целевых тестов прошли; они охватывают реестр, явную авторизацию, освобождение T5, выбор источника Marigold, восстановление юнитов и изоляцию двух ожидающих захватов. Результаты генерации — 70 успешных диффузионных инференций; текстовые кодирования посчитаны отдельно.
+Registry checked 50 records and external files; 30 the previous records have not changed. Four new normals match the originals after DDS packaging. All 66 target tests passed; they cover the registry, explicit authorization, T5 release, Marigold source selection, unit recovery, and isolation of two pending captures. Results of generation – 70 of successful diffusion inferencing; text coding counted separately.
 
-Повторить снимки: `RYZEN_LOCK_WAIT=7200 scripts/content/capture-materials.sh --content-root ~/.local/share/gothic-ai/content --output ~/.local/share/gothic-ai/content/bakeoff/captures`. Каждый RUN сохраняет свои бинарник, сейв и скрипты в `inputs/$RUN/runtime`. Исходные кадры — в `captures/<RUN>/captures/<id>/city.png` на Mac и `~/gothic-ai/material-bakeoff/runs/<RUN>/<id>/city.png` на Ryzen; RUN: `20261019T044335Z-19309`, `20261019T060648Z-5myjQnd1`, `20261019T061038Z-JjT6669o`. Генерация: [bakeoff.py](../../../scripts/content/bakeoff.py), [run-materials.sh](../../../scripts/content/run-materials.sh), [requirements.txt](../../../scripts/content/requirements.txt).
+Repeat the pictures: `RYZEN_LOCK_WAIT=7200 scripts/content/capture-materials.sh --content-root ~/.local/share/gothic-ai/content --output ~/.local/share/gothic-ai/content/bakeoff/captures`. Each RUN saves its own binary, save and scripts in `inputs/$RUN/runtime`. Source frames - in `captures/<RUN>/captures/<id>/city.png` on Mac and `~/gothic-ai/material-bakeoff/runs/<RUN>/<id>/city.png` on Ryzen; RUN: `20261019T044335Z-19309`, `20261019T060648Z-5myjQnd1`, `20261019T061038Z-JjT6669o`. Generation: [bakeoff.py](../../../scripts/content/bakeoff.py), [run-materials.sh](../../../scripts/content/run-materials.sh), [requirements.txt](../../../scripts/content/requirements.txt).

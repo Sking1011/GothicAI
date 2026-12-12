@@ -1,226 +1,226 @@
-# Боевой контракт слоя управления телом NPC
+# Combat contract for NPC body control
 
-Дата: 13 октября 2026 года. Контракт этапа 1 [плана GRU](npc-body-control-plan.md). Этот документ фиксирует механику reference OpenGothic и словарь первой melee policy. Headless runner реализован на этапе 2: [runtime](npc-body-headless-runner.md), [проверка baseline и ресурсы](../reports/npc-body/2026-10-13-headless/headless-report.md). Этап 3 добавил [числовые наблюдения](npc-body-observations.md) с информационной availability mask; [серверная проверка](../reports/npc-body/2026-10-13-observations/body-observe.md). Реализация внешних команд, authoritative masks и ownership описана в [боевом API этапа 4](npc-body-api.md); описания native ниже относятся к reference пути с выключенным внешним управлением.
+Date: 13 October 2026 of the year. Contract of the stage 1 [plan GRU](npc-body-control-plan.md). This document captures the mechanics of reference OpenGothic and the dictionary of the first melee policy. Headless runner implemented 2: [runtime](npc-body-headless-runner.md), [ baseline verification and resources](../reports/npc-body/2026-10-13-headless/headless-report.md).  3 adds [numerical observations](npc-body-observations.md) with information availability mask; [server-check](../reports/npc-body/2026-10-13-observations/body-observe.md). External commands, authoritative masks and ownership are described in the following paragraphs [combat API phase 4](npc-body-api.md); the descriptions of native below refer to the reference path with external control off.
 
-Первая задача — дуэль двух людей с одинаковым одноручным оружием, фиксированными характеристиками и штатным `FightAlgo`. Модель выбирает боевой примитив; движение, анимационные окна, столкновения и урон остаются в настоящем движке. Численные результаты и конфигурация reference baseline сохраняются отдельно от контракта. Ни задержки модели, ни окна конкретной анимации нельзя вывести из этой таблицы без прогона с выбранными assets.
+The first task is a duel between two people with the same one-handed weapon, fixed characteristics and regular weapons `FightAlgo`. Model chooses combat primitive; motion, animation windows, collisions and damage remain in the real engine. The reference baseline numerical results and configuration are kept separate from the contract. Neither model delays nor windows of a specific animation can be output from this table without running with selected assets.
 
-## 1. Как сейчас возникает боевое действие
+## 1. How the fighting is now taking place
 
-Путь native AI:
+Path native AI:
 
 ```text
 Daedalus AI_Attack
   → FightAlgo::fetchInstructions
-  → выбор FightAiMove из таблицы тактики через RNG
-  → nextFromQueue: разворачивание инструкции в очередь MV_*
-  → Npc::implAttack: gates, поворот, проверки, вызов исполнителя
-  → Pose: начало/продолжение/отказ в анимации
-  → consumeAction: сдвиг очереди, в том числе без начала действия
-  → последующие тики анимации и OPTIMAL_FRAME
-  → commitDamage: новая проверка дальности и угла
-  → takeDamage: блок/отскок либо расчёт урона
+  → choice FightAiMove from the table of tactics through RNG
+  → nextFromQueue: unfolding line up MV_*
+  → Npc::implAttack: gates, turn, checks, call-up
+  → Pose: beginning/continuation/animation-free
+  → consumeAction: shift, including without the beginning of action
+  → subsequent animation tics and OPTIMAL_FRAME
+  → commitDamage: new-range
+  → takeDamage: block/rebound
 ```
 
-Источники: [`AI_Attack` в `Npc::nextAiAction`](../OpenGothic/common/world/objects/npc_aiqueue.cpp), [`FightAlgo`](../OpenGothic/common/game/fightalgo.cpp), [`Npc::implAttack`](../OpenGothic/common/world/objects/npc_attack.cpp) и [`commitDamage`](../OpenGothic/common/world/objects/npc_damage.cpp), [`Pose`](../OpenGothic/common/graphics/mesh/pose.cpp).
+Sources: [`AI_Attack` in `Npc::nextAiAction`](../OpenGothic/common/world/objects/npc_aiqueue.cpp), [`FightAlgo`](../OpenGothic/common/game/fightalgo.cpp), [`Npc::implAttack`](../OpenGothic/common/world/objects/npc_attack.cpp) and [`commitDamage`](../OpenGothic/common/world/objects/npc_damage.cpp), [`Pose`](../OpenGothic/common/graphics/mesh/pose.cpp).
 
-Здесь две очереди: script `aiQueue` и внутренняя боевая `FightAlgo::tr`. Перед исполнением `implAttack` уступает непустой `aiQueue`. Повторный внешний запрос через [`NpcController::action`](../OpenGothic/ai_bridge/npccontroller.cpp) способен отменить длинное действие и очистить script queue. Поэтому этот endpoint не подходит для потока решений 20 Гц. Будущий provider должен заменять источник следующего боевого решения в движке, сохраняя один общий исполнитель.
+There are two stages: script `aiQueue` and internal combat `FightAlgo::tr`. Before execution, `implAttack` yields to non-empty `aiQueue`. Repeated external [`NpcController::action`](../OpenGothic/ai_bridge/npccontroller.cpp) request can cancel the long-acting and clear script queue. Therefore, this endpoint is not suitable for the 20 Hz. The future provider will replace the source of the next combat solution in the engine, while retaining one common performer.
 
-`nextFromQueue` не является чистым getter: когда очередь пуста, он материализует новую инструкцию, иногда с RNG. Его нельзя повторно вызывать ради logging, mask или наблюдения. `consumeAction` сдвигает очередь из шести элементов. `MV_MAX=6` в enum означает её вместимость, а не число вариантов действия; значение совпадает с `MV_ATTACKR`.
+`nextFromQueue`  getter is not pure: when the queue is empty, it materializes a new instruction, sometimes with a new queue RNG. It cannot be re-called for logging, mask or observation. `consumeAction` shifting the line of six elements. `MV_MAX=6`  enum means capacity, not number of options; concurring `MV_ATTACKR`.
 
-## 2. Полный словарь native и границы MVP
+## 2. The complete native dictionary and boundaries MVP
 
-Публикуемые policy IDs будут отдельным версионированным словарём, а не ordinal значениями C++ enum. Полный существующий enum приведён, чтобы recorder не потерял редкие или неподдержанные значения. Источник: [`fightalgo.h`](../OpenGothic/common/game/fightalgo.h).
+ policy IDs will be a separate versioned dictionary, not ordinal values C++ enum. The complete existing enum is given so that recorder does not lose rare or unsupported values. Source: [`fightalgo.h`](../OpenGothic/common/game/fightalgo.h).
 
-| Значение | Native primitive | Реальное исполнение сейчас | Решение для MVP |
+| Value | Native primitive | The real execution now | Decision for MVP |
 |---|---|---|---|
-| 0 | `MV_NULL` | Отсутствие инструкции; ветка остановки ходьбы есть, но обычно отсекается `hasInstructions()` | Записывать; не учить как сознательное `wait` |
-| 1 | `MV_MOVEG` | Объявлен; нет producer/ветки исполнения в `implAttack` | Исключить |
-| 2 | `MV_MOVE` | Подход к текущей цели, в том числе через waypoint path при преграде | `approach` |
-| 3 | `MV_JUMPBACK` | `Anim::MoveBack`, короткая анимация отскока | `jump_back` |
-| 4 | `MV_ATTACK` | Фронтальная атака, возможна из бега | `attack_front` |
-| 5 | `MV_ATTACKL` | Боковая атака слева; для кулаков сводится к фронтальной | `attack_left`, только выбранный sword mode |
-| 6 | `MV_ATTACKR` | Боковая атака справа; для кулаков сводится к фронтальной | `attack_right`, только выбранный sword mode |
+| 0 | `MV_NULL` | Lack of instruction; the walking line is there, but usually cut off `hasInstructions()` | Record; not teach as consciously `wait` |
+| 1 | `MV_MOVEG` | Announced; no producer/execution branch in `implAttack` | Delete |
+| 2 | `MV_MOVE` | Approach to the current target, including through waypoint path at the barrier | `approach` |
+| 3 | `MV_JUMPBACK` | `Anim::MoveBack`, snapshot | `jump_back` |
+| 4 | `MV_ATTACK` | Frontline attack, possible out of the running | `attack_front` |
+| 5 | `MV_ATTACKL` | Side attack on the left; for the fists is reduced to the front | `attack_left`, chosen only sword mode |
+| 6 | `MV_ATTACKR` | Side attack on the right; for the fists is reduced to the front | `attack_right`, chosen only sword mode |
 | 7 | `MV_STRAFEL` | `Anim::MoveL` | `strafe_left` |
 | 8 | `MV_STRAFER` | `Anim::MoveR` | `strafe_right` |
-| 9 | `MV_BLOCK` | Fist block или sword `AttackBlock` | `block`, MVP только sword mode |
-| 10 | `MV_WAIT` | Ожидание 200 игровых мс либо отскок при тесной дистанции | Native intent сохранить; policy `wait_200` после общего resolver |
-| 11 | `MV_WAITLONG` | Ожидание 300 игровых мс | `wait_300` |
-| 12 | `MV_TURN2HIT` | Поворот к цели до завершения поворота | `turn_to_target` |
-| 13 | `MV_TURN` | Исполняется общей веткой подхода; при тесной дистанции становится отскоком | Native intent сохранить; не считать чистым поворотом |
-| 14 | `MV_TURNG` | Объявлен; нет producer/ветки исполнения | Исключить |
-| 15 | `MV_STRAFE_E` | Завершение бокового шага через `Anim::Idle` | Внутренняя часть strafe; не отдельный выбор policy |
+| 9 | `MV_BLOCK` | Fist block or sword `AttackBlock` | `block`, MVP only sword mode |
+| 10 | `MV_WAIT` | Expectation of 200 gaming MS or rebound at close distance | Native intent preserve; policy `wait_200` post-community resolver |
+| 11 | `MV_WAITLONG` | Waiting for 300 gaming MS | `wait_300` |
+| 12 | `MV_TURN2HIT` | Turn to the target before the turn is completed | `turn_to_target` |
+| 13 | `MV_TURN` | Followed by a common approach; at a close distance becomes a rebound | Native intent preserve; countenance straight-turn |
+| 14 | `MV_TURNG` | Announced; no producer/execution branch | Delete |
+| 15 | `MV_STRAFE_E` | Completion of the side step through `Anim::Idle` | Inside strafe; single-choice policy |
 
-`continue` означает «не назначать новый примитив, исполнять текущий». Это служебный вариант policy, а не `MV_NULL`. MVP vocabulary: `continue`, `approach`, `turn_to_target`, `strafe_left`, `strafe_right`, `jump_back`, `attack_front`, `attack_left`, `attack_right`, `block`, `wait_200`, `wait_300`. Этап 4 публикует этот словарь как IDs 0–11 через общий resolver и body API.
+`continue` it means not "to assign a new primitive, to execute the current primitive.". This is a service version of policy, not a `MV_NULL`. MVP vocabulary: `continue`, `approach`, `turn_to_target`, `strafe_left`, `strafe_right`, `jump_back`, `attack_front`, `attack_left`, `attack_right`, `block`, `wait_200`, `wait_300`. Stage 4 publishes this dictionary as IDs 0–11 common resolver and body API.
 
-Полный native intent vocabulary берётся из [`zenkit::FightAiMove`](../OpenGothic/lib/ZenKit/include/zenkit/addon/daedalus.hh). Producer [`FightAlgo::nextFromQueue`](../OpenGothic/common/game/fightalgo.cpp) разворачивает его так:
+The native intent vocabulary is derived from [`zenkit::FightAiMove`](../OpenGothic/lib/ZenKit/include/zenkit/addon/daedalus.hh). Producer [`FightAlgo::nextFromQueue`](../OpenGothic/common/game/fightalgo.cpp) unfold it like this:
 
 | Script intent | Native queue |
 |---|---|
-| `NOP` | Нет инструкции |
+| `NOP` | No instructions |
 | `RUN` | `MV_MOVE` |
-| `RUN_BACK` | `MV_NULL`; `TODO` в исходнике, исполнителя бега назад нет |
+| `RUN_BACK` | `MV_NULL`; `TODO` in the source, there is no running back performer |
 | `JUMP_BACK` | `MV_JUMPBACK` |
 | `TURN` | `MV_TURN` |
-| `STRAFE` | RNG выбирает `MV_STRAFEL` или `MV_STRAFER`, затем `MV_STRAFE_E` |
+| `STRAFE` | RNG then you choose `MV_STRAFEL` or `MV_STRAFER` `MV_STRAFE_E` |
 | `ATTACK` | `MV_ATTACK` |
 | `ATTACK_SIDE` | `MV_ATTACKL`, `MV_ATTACKR` |
-| `ATTACK_FRONT` | RNG выбирает `MV_ATTACKL` или `MV_ATTACKR`, затем `MV_ATTACK` |
-| `ATTACK_TRIPLE` | RNG: front/right/left либо left/right/front |
+| `ATTACK_FRONT` | RNG then you choose `MV_ATTACKL` or `MV_ATTACKR` `MV_ATTACK` |
+| `ATTACK_TRIPLE` | RNG: front/right/left either left/right/front |
 | `ATTACK_WHIRL` | left/right/left/right |
 | `ATTACK_MASTER` | left/right/front/front/front/front |
 | `TURN_TO_HIT` | `MV_TURN2HIT` |
 | `PARRY` | `MV_BLOCK` |
-| `STAND_UP` | Не добавляет примитив; это не реализованное действие вставания |
+| `STAND_UP` | Doesn't add primitive; it's not a realized action of standing up |
 | `WAIT`, `WAIT_EXT` | `MV_WAIT` |
 | `WAIT_LONGER` | `MV_WAITLONG` |
 
-`RUN_BACK` и `STAND_UP` исключены из обучаемого action space. Отскок `MoveBack` не заменяет полноценное бегство `AI_Flee`: у него другой путь исполнения и waypoint logic.
+`RUN_BACK`  `STAND_UP` is excluded from the student action space. The `MoveBack` rebound does not replace the full `AI_Flee` run: it has a different execution path and a different runway waypoint logic.
 
-## 3. Намерение, эффективный примитив и жизненный цикл
+## 3. Intent, Effective Primitive and Life Cycle
 
-Для траектории нужны отдельные стадии. `intent` — выбранная script инструкция или команда provider; `queued_primitive` — `MV_*` после materialization; `effective_primitive` — операция, которую исполнитель действительно пытается выполнить в этом тике. Выбранный удар может давать `turn_to_target` несколько тиков подряд до первой попытки удара. Выбранное ожидание может стать `jump_back`.
+For the trajectory, separate stages are needed. `intent` —  script -selected instruction or command provider; `queued_primitive` — `MV_*` after materialization; `effective_primitive` — the operation the performer is actually trying to perform in this tick. The selected kick can give `turn_to_target` several tics in a row before the first attempt of the strike. The chosen waiting may be `jump_back`.
 
-| Primitive | Условия/преобразования native | Когда очередь сдвигается | Что считать завершением в будущем API |
+| Primitive | Conditions/transformations native | When the queue shifts | What to consider as a completion in the future API |
 |---|---|---|---|
-| Attack | При угле больше 5° сначала поворот без consume. Side attack вне W-range пропускается, кроме случая `bodyState()==BS_RUN`. Melee ray между collision centers с преградой пропускает удар. Нужен drawn fist/1H/2H mode | `doAttack=true`; также swim/dive, wall, неверный weapon mode и side вне range способны consume без удара | Завершение выбранного attack segment/его lock, отмена damage reaction либо смена owner. Hit — отдельное событие |
-| Block | Нужен focus ±30°. `blockSword` вызывает `doAttack(AttackBlock, BS_PARADE)`. Нет активного оружия или невозможна анимация → остаётся в очереди | Успех block-функции; вне focus/неподходящий mode → consume без блока | Конец segment/защитного окна фиксировать отдельно; принятие block не означает отражённый удар |
-| Strafe | Попытка `MoveL/MoveR`; поворот анимации сбрасывается в 0. Отсутствие анимации обходит soft-lock | При успехе задаётся FAI wait на полное время анимации; при отсутствующей anim тоже consume | Завершение движения и внутреннего `MV_STRAFE_E` либо отмена |
-| `MV_STRAFE_E` | `Idle`; `setAnim=false` возвращает false из `implAttack` | После успеха Idle | Внутренняя финализация strafe |
-| Jump back | Также результат `MV_WAIT/MV_TURN` при closeup+focus. В воде и при `BS_PARADE` пропускается; вне focus пропускается и ускоряет script loop | После успешного `MoveBack`, либо перечисленных skip | Конец lock/segment либо отмена; защита активна только по `Pose::isJumpBack` и углу |
-| Move/turn | Вне G-range при преграде может передать управление pathfinding. В W-range останавливает ходьбу и поворачивается; иначе делает шаг к цели | Когда W-range достигнут, изменилось попадание в G-range или body state, и focus ±5°; script loop вызывается в том же тике | Достижение условия resolver, потеря цели либо отмена. Время заранее неизвестно |
-| Turn-to-hit | Поворачивается к цели | Когда `implTurnTo=false` | Достигнута ориентация либо отмена |
-| Wait | `MV_WAIT` без promotion: 200 мс; long: 300 мс; остановка ходьбы | Сразу после назначения wait | Когда снят wait gate; consume происходит раньше |
+| Attack | At the angle of more than 5°, first turn without consume. Side attack  W-range is not allowed except in case of `bodyState()==BS_RUN`. Melee ray  collision centers with barrier misses impact. Needed drawn fist/1H/2H mode | `doAttack=true`; also swim/dive, wall,  weapon mode and side outside of range are capable of consume without impact | Completion of the selected attack segment/its lock, cancellation of damage reaction or change owner. Hit — singularity |
+| Block | Needed focus ±30°. `blockSword` trigger `doAttack(AttackBlock, BS_PARADE)`. No active weapon or impossible animation stays in line | Success of block function;  focus/Improper mode → consume without a block | End of segment/Security window to be fixed separately; taking block does not mean a reflected impact |
+| Strafe | Attempt `MoveL/MoveR`; the animation turns off in 0. Lack of animation bypasses soft-lock | If successful, FAI wait is set for full animation time; in the absence of anim, too consume | Closing of movement and internal `MV_STRAFE_E` or cancelling |
+| `MV_STRAFE_E` | `Idle`; `setAnim=false` returns false from `implAttack` | After success Idle | Internal finalization strafe |
+| Jump back | Also, the `MV_WAIT/MV_TURN` score for closeup+focus. In water and at `BS_PARADE`, skip;  focus is passed and accelerated script loop | After successful `MoveBack` or listed skip | End of lock/segment or cancellation; protection is active only on `Pose::isJumpBack` and angle |
+| Move/turn | Outside G-range at the barrier can transfer control pathfinding.  W-range stops walking and turns around; does step | When W-range is reached, the G-range or body state score changes, and focus ±5°; script loop is called in the same tick | Achieving resolver, Losing a Target or Cancelling. Time is not known in advance |
+| Turn-to-hit | Turning to target | When `implTurnTo=false` | Achieved orientation or cancellation |
+| Wait | `MV_WAIT` without promotion: 200 ms; long: 300 ms; stop-walk | Immediately after appointment wait | When it's off wait gate; consume earlier |
 
-Источник всей таблицы: [`Npc::implAttack`](../OpenGothic/common/world/objects/npc_attack.cpp). Точная длительность сегментов определяется MDS/MAN assets, overlays, combo и speed, а не константой «длительность удара».
+Source of the entire table: [`Npc::implAttack`](../OpenGothic/common/world/objects/npc_attack.cpp). The exact duration of the segments is determined by MDS/MAN assets, overlays, combo and speed, not by the constant "impact duration".
 
-В текущем native пути отсутствуют RPC стадии `accepted/started/completed`. При инструментировании их нельзя выдумывать по `consumeAction`. Будущий внешний API должен различать:
+The current native pathway lacks the RPC stage `accepted/started/completed`. When using tools, they cannot be invented `consumeAction`. Future external API must be distinguished:
 
-- `accepted`: арбитр принял команду конкретного поколения; действие ещё может не начаться.
-- `started`: новая анимация/движение действительно начались; `continued` отдельно отмечает продолжение существующего сегмента/combo.
-- `rejected`: до принятия не выполнены owner/generation/TTL/mask/target условия.
-- `cancelled`: ранее принятую/начатую команду остановил reset, смена владельца, цель, deadline или hit reaction.
-- `completed`: конкретный execution segment завершён по engine условию. Consume очереди, истечение FAI wait, конец защитного окна и конец animation — разные события.
+- `accepted`: the referee took over a particular generation team; the action may not yet begin.
+- `started`: the new animation/movement has really started; `continued` it also notes the continuation of the existing segment/combo.
+- `rejected`: before acceptance of the owner/generation/TTL/mask/target conditions are not met.
+- `cancelled`: A previously accepted/launched command is stopped by reset, change of ownership, target, deadline, or hit reaction.
+- `completed`:  execution segment is completed under engine condition. Consume queue, expiration FAI waitend of the protective window and end animation - different events.
 
-`Pose::startAnim=true` может означать уже текущую sequence с тем же combination: она не перезапускается. `continueCombo` также может продолжить прежнюю sequence, изменить combo/start time или запустить новую. Поэтому точка истинного `started` требует сравнения слоя `(sequence, combination, start_time, combo)` либо явного engine execution ID. Смена `animNames` сама по себе недостаточна. Источники: [`Pose::startAnim` и `continueCombo`](../OpenGothic/common/graphics/mesh/pose.cpp).
+`Pose::startAnim=true` this can mean an already existing sequence with the same combination: it does not restart. `continueCombo` it can also continue the previous sequence, change the combo/start time, or run a new one. Therefore, the point of true `started` requires a comparison of the `(sequence, combination, start_time, combo)` layer or an explicit one engine execution ID. Changing `animNames` is not enough. Sources: [`Pose::startAnim` and `continueCombo`](../OpenGothic/common/graphics/mesh/pose.cpp).
 
-## 4. Окна боя и interruptibility
+## 4. Battle windows and interruptibility
 
-В assets времена окон переводятся из кадров в мс. `Sequence::totalTime = numFrames × 1000 / fpsRate`. На слое effective time равен `start + (t_game − start) × speed`; сравнения окон учитывают speed. `Pose::animationTotalTime` и `atkTotalTime` возвращают полную длительность, а не remaining time. Источники: [`animation.cpp`](../OpenGothic/common/graphics/mesh/animation.cpp), [`pose.cpp`](../OpenGothic/common/graphics/mesh/pose.cpp).
+In assets, window times are translated from frames to MS. `Sequence::totalTime = numFrames × 1000 / fpsRate`. On the effective time is equal to `start + (t_game − start) × speed`; comparisons of windows are taken into account speed. `Pose::animationTotalTime`  `atkTotalTime` returns full duration, not remaining time. Sources: [`animation.cpp`](../OpenGothic/common/graphics/mesh/animation.cpp), [`pose.cpp`](../OpenGothic/common/graphics/mesh/pose.cpp).
 
-| Предикат/окно | Точное значение в коде | Ограничение интерпретации |
+| Predicate/window | Exact value in code | Limitation of interpretation |
 |---|---|---|
-| `isAttackAnim` | В sequence есть хотя бы один `OPTIMAL_FRAME` | Не означает, что урон активен именно сейчас |
-| `isPrehit` | Хотя бы один `OPTIMAL_FRAME` находится впереди текущего animation frame | В многоударной sequence это не только первый замах; после первого удара может остаться true |
-| Combo `defWindow` | Для combo index: `begin < elapsed <= end` | Не идентичен общему defense window |
-| `isDefWindow` | Любая пара `begin <= elapsed < end` | Сам по себе не проверяет `BS_PARADE` |
-| `isDefence` | Слой `BS_PARADE` и `isDefWindow` | Реальный melee block ещё требует focus ±30° и допустимого атакующего |
-| `isJumpBack` | `BS_PARADE` с пустым `defWindow` либо с активным `defWindow` | Защита от incoming melee ещё требует facing ±90° |
-| `isDefParWindow` | Ровно две отметки `defParFrame`, `begin <= elapsed < end` | Не подменять этим предикатом `isDefence`, используемый для урона |
-| `isFinished` | `elapsed > defHitEnd[combo]` либо `elapsed > totalTime` | Pose учитывает ещё transition/loop/next sequence |
+| `isAttackAnim` | In sequence, there is at least one `OPTIMAL_FRAME` | It doesn’t mean that the damage is active right now |
+| `isPrehit` | At least one `OPTIMAL_FRAME` is ahead of the current one animation frame | In sequence, it’s not just the first swing; after the first blow, it may remain true |
+| Combo `defWindow` | For combo index: `begin < elapsed <= end` | Not identical to the common defense window |
+| `isDefWindow` | Any couple `begin <= elapsed < end` | It doesn't check on its own `BS_PARADE` |
+| `isDefence` | The `BS_PARADE` layer and `isDefWindow` | The real melee block still requires focus ±30° and an acceptable attacker |
+| `isJumpBack` | `BS_PARADE` with an empty `defWindow` or active `defWindow` |  incoming melee protection is still required facing ±90° |
+| `isDefParWindow` | Two marks exactly `defParFrame`, `begin <= elapsed < end` | Do not substitute for the `isDefence` predicate used for damage |
+| `isFinished` | `elapsed > defHitEnd[combo]` either `elapsed > totalTime` | Pose consider transition/loop/next sequence |
 
-Обычный `Pose::startAnim` не заменяет слой, если текущая sequence не finished и `canInterrupt=false`. Transition с соответствующими `defWindow/defHitEnd` допускает interrupt после начала окна; без этих данных — только completion или force. Для других sequence interrupt запрещён внутри combo window. Специальный `continueCombo` разрешает hit→block через `Force`, а hit→hit — по combo window. Это animation capability, а не полное правило выбора native action.
+A conventional `Pose::startAnim` does not replace a layer unless the current sequence is finished and `canInterrupt=false`. Transition  `defWindow/defHitEnd` allows interrupt after the window starts; without this data, only completion or force.  sequence interrupt is forbidden inside combo window.  `continueCombo` allows hit→block via `Force`, a hit→hit - by combo window. This is animation capability, not the complete rule of choice native action.
 
-У native NPC раньше срабатывают gates в [`Npc::tick`](../OpenGothic/common/world/objects/npc.cpp) и [`implAttack`](../OpenGothic/common/world/objects/npc_attack.cpp):
+ native NPC has previously triggered gates in [`Npc::tick`](../OpenGothic/common/world/objects/npc.cpp) and [`implAttack`](../OpenGothic/common/world/objects/npc_attack.cpp):
 
-- `waitTime >= t`, `aniWaitTime >= t`, `outWaitTime > t` удерживают tick в `WaitMove`.
-- Нет цели, player actor, разговор, down цель или непустая script queue не дают обычной попытки боевого примитива.
-- Melee `BS_HIT` делает поворот/движение и возвращает управление до `nextFromQueue`.
-- `BS_LIE` пытается Idle; stumble/fall/air продолжают movement; FAI wait удерживает решение до `faiWaitTime < t`.
-- Успешная melee attack назначает `faiWaitTime = t + atkTotalTime + 1`; атака из бега дополнительно назначает `aniWaitTime`. Block не назначает такой wait в своей ветке.
-- Полученный damage вызывает `FightAlgo::onTakeHit`, очищает боевую очередь и выставляет FAI wait на текущий `t`; возможный stumble/interrupt зависит от body flags и script override. У отражённого блока эта ветка damage calculation не вызывается.
+- `waitTime >= t`, `aniWaitTime >= t`, `outWaitTime > t` keep tick in `WaitMove`.
+- No target, player actor, conversation, down target or unempty script queue do not give the usual attempt of combat primitiveness.
+- Melee `BS_HIT` turns/moves and returns control to `nextFromQueue`.
+- `BS_LIE` try Idle; stumble/fall/air continue movement; FAI wait hold the decision until `faiWaitTime < t`.
+- Successful melee attack assigns `faiWaitTime = t + atkTotalTime + 1`; squashing is additionally assigned `aniWaitTime`. Block does not assign such wait in its branch.
+- The resulting damage calls `FightAlgo::onTakeHit`, clears the battle queue and exposes FAI wait to the current one `t`;  stumble/interrupt depends on body flags and script override. In the reflected block, this damage calculation branch is not called.
 
-Следовательно, `BS_FLAG_INTERRUPTABLE`, `canInterrupt(sequence)` и `can_decide` нельзя сливать в один boolean. Native AI не выбирает мгновенный блок во время обычного `BS_HIT` только потому, что Pose умеет force transition. Для refactor сначала сохраняем gates, порядок queue и RNG. Изменение боевой реакции после baseline требует отдельного сравнения.
+ `BS_FLAG_INTERRUPTABLE`, `canInterrupt(sequence)` and `can_decide` cannot be merged into one boolean. Native AI do not select an instant block during a normal `BS_HIT` just because Pose can force transition. For refactor, first save gates, order queue, and RNG. Changes in combat response after baseline require separate comparison.
 
-## 5. Фазы тика и время наблюдений
+## 5. Phases of tick and time of observations
 
-В текущей оконной игре порядок такой:
+In the current window game, the order is:
 
-1. `MainWindow::tick`: pause/load проверка, ограничение wall dt; bench заменяет его фиксированным шагом.
-2. `Gothic::tick`: `onTick(dt)` — bridge commands и roster/views работают **до** game tick.
-3. `GameSession::tick`: scaleTime/timeMul, увеличивается `ticks`, script tick, world tick.
-4. `WorldObjects::tick`: actor ticks последовательно по `handle().id`. Внутри `Npc::tick` сначала animation events/layers, затем waits и `implAttack`.
-5. Player focus/input/move после game tick; затем `updateAnimation`, camera.
-6. `TestBench::tick`: scenario commands и captures после animation update.
+1. `MainWindow::tick`: pause/load check-up wall dt; bench replace it with a fixed step.
+2. `Gothic::tick`: `onTick(dt)` — bridge commands  roster/views is working **up to** game tick.
+3. `GameSession::tick`: scaleTime/timeMul, rise `ticks`, script tick, world tick.
+4. `WorldObjects::tick`: actor ticks successively `handle().id`. Inside `Npc::tick` first animation events/layersthen waits and `implAttack`.
+5. Player focus/input/move after game tick; later `updateAnimation`, camera.
+6. `TestBench::tick`: scenario commands  captures after animation update.
 
-Источники: [`MainWindow::tick/render`](../OpenGothic/common/mainwindow.cpp), [`Gothic::tick`](../OpenGothic/common/gothic.cpp), [`GameSession::tick`](../OpenGothic/common/game/gamesession.cpp), [`WorldObjects::tick`](../OpenGothic/common/world/worldobjects.cpp), [`AiBridge::onTick`](../OpenGothic/ai_bridge/aibridge.cpp).
+Sources: [`MainWindow::tick/render`](../OpenGothic/common/mainwindow.cpp), [`Gothic::tick`](../OpenGothic/common/gothic.cpp), [`GameSession::tick`](../OpenGothic/common/game/gamesession.cpp), [`WorldObjects::tick`](../OpenGothic/common/world/worldobjects.cpp), [`AiBridge::onTick`](../OpenGothic/ai_bridge/aibridge.cpp).
 
-**Reference trace фиксирует фазу каждой записи.** Snapshot `npc_pre_tick_animation_tags` на входе actor tick уже имеет новый `t_game`, но events/layer transitions данного actor за этот тик ещё не обработаны. Часть других actors уже обновлена, часть ещё нет. Это не однородный post-world snapshot. Native выбор/попытка внутри `implAttack` — отдельная decision boundary; generic snapshot нельзя приклеить к нему только по одинаковому timestamp.
+**Reference trace record the phase of each record.** Snapshot `npc_pre_tick_animation_tags`  actor tick already has a new `t_game`,  events/layer transitions of this actor has not yet been processed. Part of the other actors it's already updated, part's not there yet. It's not homogeneous post-world snapshot. Native selection/Trying Within `implAttack` – Separate decision boundary; generic snapshot you can’t just stick it to the same thing timestamp.
 
-Для этапа 3 проектируем общий снимок `post_simulation_post_animation` после завершения world/player/animation updates. Для шага k запись action связывается с `observation_seq`, состоянием до решения и последующим transition; события внутри шага сохраняют свой phase/substep. В headless режиме нужно сохранить ту же механику обработки animation events, movement и pose update; просто убрать вызов render недостаточно.
+For the 3 step, design a general `post_simulation_post_animation` image after completion world/player/animation updates. For the k step, the action record is associated with `observation_seq`, the pre-solution state and the subsequent transition; events within the step keep their phase/substep. V headless the same processing mechanics must be maintained animation events, movement and pose update; just removing render is not enough.
 
-Существующий bench использует 30 Гц: шаги 33/33/34 мс. `OPENGOTHIC_BENCH_REALTIME` дополнительно привязывает к wall clock; без него fixed simulated dt не гарантирует заданного коэффициента ускорения. При 30 Гц обнаруженные края boolean окон квантованы шагом; «первый/последний true» не дают точную длительность assets. Окно, полностью лежащее между снимками, можно пропустить. Для точных интервалов нужны metadata окон или event crossings по каждому sim step. Источник: [`TestBench::frameDt`](../OpenGothic/common/testbench.cpp).
+Existing bench uses 30 Hz: 33/33/34 ms. `OPENGOTHIC_BENCH_REALTIME` additionally tie-in wall clock;  fixed simulated dt does not guarantee a given acceleration factor. At 30 Hz, the found edges of boolean windows are quantized by step; "first/Last true"does not give an exact duration assets. The window that lies between the pictures can be missed. For precise intervals, you need metadata windows or event crossings for each window sim step. Source: [`TestBench::frameDt`](../OpenGothic/common/testbench.cpp).
 
-## 6. Числовое наблюдение: поля, единицы, доступность
+## 6. Numerical observation: fields, units, availability
 
-Это целевая схема этапа 3. «Есть в движке» не означает «уже отправляется внешней policy». Runtime/queue/animation details в baseline — privileged telemetry для анализа. Состояние противника без видимости или точные будущие hit-frame времена по умолчанию не входят в actor input; доступность оговаривается отдельно для фиксированной арены.
+This is the target diagram of the 3"stage. Eat in the" engine does not "mean already sent externally policy". Runtime/queue/animation details  baseline — privileged telemetry for analysis. The enemy's non-visibility state or the exact future hit-frame times are not included by default actor input; availability is negotiated separately for a fixed arena.
 
-| Поле | Единица/смысл | Источник и статус |
+| Field | Unit/meaning | Source and status |
 |---|---|---|
-| `t_game_ms`, `dt_game_ms`, `phase`, `sim_step` | Игровые мс; dt после применённого scaling; phase как выше | `GameSession::ticks`, `World::tickCount`; phase/step — trace либо будущий runner |
-| `entity_id`, `target_id`, `script_symbol` | Runtime instance отдельно от типа | Для baseline допустим trace-only lifetime ID; symbol существующего bridge не уникален для копий NPC |
-| `position_world_cm[3]`, `relative_target_cm[3]` | x/z горизонталь, y высота; relative = target − self | `Npc::position`; координаты мира в см |
-| `yaw_rad`, `target_yaw_error_rad` | Радианы; yaw 0 направлен по +x, π/2 по +z; error wrap в [−π, π] | `rotationRad`; future relative error использует collision-center direction как `FightAlgo::angleTest` |
-| `fight_distance_cm` | Длина трёхмерного `fightDistanceTo` между transformed skeleton roots | `Npc::fightDistanceTo`; не подменять обычным `qDistTo`/горизонтальной дистанцией |
-| `attack_range_cm`, `g_range_cm`, `closeup_range_cm` | Порог attack, порог G, `0.75 × baseDistance` | `FightAlgo::prefferedAttackDistance/prefferedGDistance/baseDistance`; зависят от guild, weapon length, script values |
-| `in_w_range`, `in_g_range`, `in_closeup`, `focus_30`, `focus_5` | Engine bool с точным тем же расчётом | `FightAlgo`; privileged для baseline, input доступность решить явно |
-| `hp`, `hp_max`, `hp_fraction` | Script integer points; fraction = hp/hp_max при hp_max>0 | `Npc::attribute`; opponent exact HP privileged, видимая оценка отдельна |
-| `weapon_state`, `weapon_symbol`, `fight_tactic`, `skill`, `protection` | Enum / script points / instance | `WeaponState`, inventory, handle; фиксировать в episode manifest, не скрытые константы recorder |
-| `body_state_raw`, `body_state_base`, `body_flags` | Raw uint32; base = raw & BS_MAX; flags отдельно | `Npc::bodyState`; `bodyStateMasked()` сохраняет flags, это не «чистый» base ID |
-| `is_dead`, `is_unconscious`, `is_in_air`, `is_swim`, `is_down` | Boolean, down объединяет terminal incapacitation | `Npc`; own state input, opponent по договорённой видимости |
-| `anim_names`, `attack_anim`, `prehit`, `defence_active`, `jumpback_active` | Текущая sequence/engine predicates | `Npc`/`Pose`; достаточно для baseline edge tracing, недостаточно для execution ID |
-| `layers[].name/start_game_ms/speed/elapsed_ms/combo` | Start в game ms; elapsed в effective animation ms | `Pose`; private internals требуют read-only probe. Privileged baseline; полного RPC сейчас нет |
-| `fai_wait_remaining_ms`, `ani_wait_remaining_ms`, `ai_wait_remaining_ms`, `out_wait_remaining_ms` | max(deadline − t, 0), плюс gate boolean для границ `>=`/`>` | Private Npc deadlines; срез remaining=0 ещё может быть gated в точном t |
-| `intent`, `queued_primitive`, `effective_primitive`, `last_result` | Версионированные categories и execution link | Trace/API по разделу 3; не равнозначны друг другу |
-| `can_decide`, `action_mask` | Допустимость нового решения и каждого policy action | **Проектируется**, общего pure resolver сейчас нет |
-| `target_seen`, `line_of_sight`, `local_obstacles` | Engine perception и локальная геометрия | `canSeeNpc`, ray queries; задачи этапов 3/11. Не выполнять дорогой новый ray для каждого debug field |
-| `linear_velocity_cm_s` | Разность одинаковых phase snapshots / dt ×1000 | Производное поле; сейчас `animMoveSpeed` возвращает animation displacement за dt, не готовую мировую скорость |
+| `t_game_ms`, `dt_game_ms`, `phase`, `sim_step` | Playing MS; dt post-apply scaling; phase higher | `GameSession::ticks`, `World::tickCount`; phase/step — trace future runner |
+| `entity_id`, `target_id`, `script_symbol` | Runtime instance separately | For baseline, allowable trace-only lifetime ID; symbol existing bridge is not unique to copies NPC |
+| `position_world_cm[3]`, `relative_target_cm[3]` | x/z horizontal, y height; relative = target − self | `Npc::position`; world-coordinates in cm |
+| `yaw_rad`, `target_yaw_error_rad` | Radiant; yaw 0 directed at +x, π/2 at +z; error wrap in [−π, π] | `rotationRad`; future relative error the collision-center direction is used as a `FightAlgo::angleTest` |
+| `fight_distance_cm` | The length of the three-dimensional `fightDistanceTo` between transformed skeleton roots | `Npc::fightDistanceTo`; do not replace the usual `qDistTo`/horizontal distance |
+| `attack_range_cm`, `g_range_cm`, `closeup_range_cm` |  attack threshold, threshold G, `0.75 × baseDistance` | `FightAlgo::prefferedAttackDistance/prefferedGDistance/baseDistance`; depend guild, weapon length, script values |
+| `in_w_range`, `in_g_range`, `in_closeup`, `focus_30`, `focus_5` | Engine bool precisely | `FightAlgo`; privileged  baseline, input availability to resolve explicitly |
+| `hp`, `hp_max`, `hp_fraction` | Script integer points; fraction = hp/hp_max with hp_max>0 | `Npc::attribute`; opponent exact HP privileged, visible score |
+| `weapon_state`, `weapon_symbol`, `fight_tactic`, `skill`, `protection` | Enum / script points / instance | `WeaponState`, inventory, handle; fix in episode manifest, not hidden constants recorder |
+| `body_state_raw`, `body_state_base`, `body_flags` | Raw uint32; base = raw & BS_MAX; flags separately | `Npc::bodyState`; `bodyStateMasked()` retain flagsIt's not "pure" base ID |
+| `is_dead`, `is_unconscious`, `is_in_air`, `is_swim`, `is_down` | Boolean, down join terminal incapacitation | `Npc`; own state input, opponent conspicuously |
+| `anim_names`, `attack_anim`, `prehit`, `defence_active`, `jumpback_active` | Current sequence/engine predicates | `Npc`/`Pose`;  baseline edge tracing is not sufficient for execution ID |
+| `layers[].name/start_game_ms/speed/elapsed_ms/combo` | Start in game ms; elapsed in effective animation ms | `Pose`; private internals demand read-only probe. Privileged baseline; full RPC is not currently available |
+| `fai_wait_remaining_ms`, `ani_wait_remaining_ms`, `ai_wait_remaining_ms`, `out_wait_remaining_ms` | max(deadline − t, 0), plus gate boolean for boundaries `>=`/`>` | Private Npc deadlines; cut-off remaining=0 maybe gated precisely t |
+| `intent`, `queued_primitive`, `effective_primitive`, `last_result` | Versed categories and execution link | Trace/API sectionally 3; non-equal |
+| `can_decide`, `action_mask` | Admissibility of a new decision and each policy action | **Designed**, there is no pure resolver in the world |
+| `target_seen`, `line_of_sight`, `local_obstacles` | Engine perception and local geometry | `canSeeNpc`, ray queries; stage-work 3/11. Don’t run an expensive new ray for everyone debug field |
+| `linear_velocity_cm_s` | The difference is the same phase snapshots / dt ×1000 | Derivative field;  `animMoveSpeed` returns animation displacement to dt, not world speed |
 
-Источники единиц и enum: [`npcview.cpp`](../OpenGothic/ai_bridge/npcview.cpp) явно использует cm; [`Npc::rotationRad/fightDistanceTo/bodyState`](../OpenGothic/common/world/objects/npc.cpp); [`constants.h`](../OpenGothic/common/game/constants.h); [`FightAlgo` range/angle methods](../OpenGothic/common/game/fightalgo.cpp).
+Sources of units and enum: [`npcview.cpp`](../OpenGothic/ai_bridge/npcview.cpp) explicitly uses cm; [`Npc::rotationRad/fightDistanceTo/bodyState`](../OpenGothic/common/world/objects/npc.cpp); [`constants.h`](../OpenGothic/common/game/constants.h); [`FightAlgo` range/angle methods](../OpenGothic/common/game/fightalgo.cpp).
 
-Существующий [`npc_roster`](../OpenGothic/ai_bridge/npcobserver.cpp) выходит раз в 500 мс, [`npc_views`](../OpenGothic/ai_bridge/npcview.cpp) — раз в 1000 мс. Они агрегируют body/weapon и не являются боевым наблюдением. В частности view body обычно сводит бой к `stand`; он не заменяет `BS_HIT/BS_PARADE` и animation windows.
+Existing [`npc_roster`](../OpenGothic/ai_bridge/npcobserver.cpp) comes out once in 500 ms, [`npc_views`](../OpenGothic/ai_bridge/npcview.cpp) - once in 1000 ms. They aggregate body/weapon and are not combat surveillance.  view body is usually a battle with the `stand`; it does not replace `BS_HIT/BS_PARADE` and animation windows.
 
-## 7. Action masks и RPC: предлагаемая спецификация
+## 7. Action masks  RPC: Proposed Specification
 
-Общий resolver/mask не реализован на этапе 1. Его задача — одинаково проверить native/scripted/neural решения без side effects: без RNG, `setAnim`, queue mutation и изменения `loopNextTime`. При старте нужно повторить проверку; маска не гарантирует попадание или урон.
+Total resolver/mask not implemented in the phase 1. The goal is to test native/scripted/neural solutions without side effects:  RNG, `setAnim`, queue mutation and changes `loopNextTime`. At the start, you need to repeat the check; the mask does not guarantee damage or damage.
 
-Для melee MVP `can_decide=false` при отсутствии owner lease, pause/load, terminal self/target, stale observation, script-body ownership, неподдержанном weapon mode и активных gates. `continue` поддерживает безопасное исполнение текущего segment. Per-action checks используют orientation/range, доступность anim, jump/swim/parade и фактическую interruptibility. Решение, что делать с атаками, требующими сначала turn/approach, принимается в одном общем resolver: запретить сейчас либо вернуть explicit effective primitive. Только neural путь не должен получить скрытое другое поведение.
+ melee MVP `can_decide=false` without owner lease, pause/load, terminal self/target, stale observation, script-body ownership, unsupported weapon mode and active gates. `continue` supports the safe execution of the current segment. Per-action checks use orientation/range, availability of anim, jump/swim/parade and actual interruptibility. The decision on what to do with attacks that require turn/approach first is made in one common resolver: ban now or return it explicit effective primitive.  neural path alone should not receive hidden other behavior.
 
-Проектируемые request/result IDs: `session_epoch`, `world_epoch`, `control_generation`, `entity_id`, `goal_version`, `observation_seq`, `decision_id`, `command_id`. Reconnect/load/reset/owner change инвалидируют прежнее управление, дубликат command не повторяет start, дубликат observation не обновляет GRU hidden state второй раз. Trace `seq`/actor lifetime ID этапа 1 **не** являются этими runtime guarantees.
+Projected request/result IDs: `session_epoch`, `world_epoch`, `control_generation`, `entity_id`, `goal_version`, `observation_seq`, `decision_id`, `command_id`. Reconnect/load/reset/owner change disable the previous management, the duplicate command does not repeat start,  observation does not update GRU hidden state for the second time. Trace `seq`/actor lifetime ID the 1 **not** phase is the runtime guarantees.
 
-`ticks` сохраняется в save game, начинается заново в новой session и масштабируется `timeMul`. Это не monotonic network clock. В дальнейшем TTL считается по локальному возрасту engine snapshot и игровому времени; watchdog — через локальный `steady_clock`. Между Mac и сервером не сравниваем абсолютные monotonic timestamps. В lockstep simulated time стоит, пока actor отвечает; wall timeout считается infrastructure failure. Искусственная задержка реакции задаётся явными simulation steps и записывается в manifest. Источник: [`GameSession::load/save/tick`](../OpenGothic/common/game/gamesession.cpp).
+`ticks` it is saved in save game, starts again in the new session and scales `timeMul`. It's not monotonic network clock.  TTL is then considered by local age engine snapshot and game time; watchdog — locally `steady_clock`. There is no comparison between Mac and server monotonic timestamps.  lockstep simulated time stands while actor responds; wall timeout considered infrastructure failure. The artificial delay in the reaction is given by the explicit simulation steps and recorded in the manifest. Source: [`GameSession::load/save/tick`](../OpenGothic/common/game/gamesession.cpp).
 
-## 8. Reference trace, измерения и готовность этапа 1
+## 8. Reference trace, measurements and stage readiness 1
 
-Reference native run делается на `dev-ubuntu` без LLM и моделей; Mac не выполняет серию симуляций. Оконный Linux baseline под виртуальным display, если применяется до этапа 2, остаётся оконным движком с renderer. Его успех не доказывает наличие CPU-only headless runner или отсутствие renderer VRAM.
+Reference native run it is made on `dev-ubuntu` without LLM and models; Mac does not run a series of simulations. The Linux baseline window under virtual display, if applied before the 2 step, remains a window engine with a window engine renderer. His success does not prove his existence CPU-only headless runner absenteeism renderer VRAM.
 
-Минимальный trace разделяет native choice, effective attempt, consume, animation start/continue, phase edges, incoming hit attempt, defensive result и damage. Каждая запись содержит phase, game time, step, actor instance и target instance. Наблюдение и action result связываются явно; соединение только по timestamp неоднозначно из-за нескольких actors/попыток в одном тике. Сам logging не меняет queue, RNG, perception, deadlines или native исполнение.
+Minimum trace separates native choice, effective attempt, consume, animation start/continue, phase edges, incoming hit attempt, defensive result and damage. Each record contains phase, game time, step, actor instance and target instance. Observation and action result are clearly linked;  timestamp connection only ambiguous due to multiple actors/attempts in one tick.  logging itself does not change queue, RNG, perception, deadlines, or native performance.
 
-Reference manifest содержит engine Git revision и dirty patch hash, сборку/компилятор, world/assets hashes, сценарий и его hash, fixed dt/timeMul, RNG seed либо честный признак отсутствия seed control, конфигурацию участников, CPU/RAM/render backend и расположение сырого trace. Анализ отдельно сообщает:
+Reference manifest contains engine Git revision and dirty patch hash, assembly/compiler world/assets hashes, script and its hash, fixed dt/timeMul, RNG seed or an honest sign of seed control, configuration of participants, CPU/RAM/render backend and location of raw materials trace. Analysis separately reports:
 
-- исход дуэли, HP/полученный и нанесённый damage, длительность, таймаут/потерю цели;
-- интервалы **новых** native решений и повторных execution attempts;
-- наблюдаемые prehit/defence/jumpback окна с указанием разрешения 30 Гц;
-- accepted function return, реальный segment start/continue и consume без start как разные счётчики;
-- simulation wall speed и ресурсную нагрузку, без заявлений о neural latency;
-- что осталось не покрыто: другие оружие/skills/overlays, несколько активных NPC, точные asset windows, RPC и accelerated headless parity.
+- outcome of duel, HP/received and inflicted damage, duration, timeout/loss of goal;
+-  **new** native solutions and repeat intervals execution attempts;
+- observable prehit/defence/jumpback windows with 30 Hz;
+- accepted function return,  segment start/continue and consume without start as different counters;
+- simulation wall speed and the resource burden, without any claims to neural latency;
+- what is left uncovered: other weapons/skills/overlaysseveral active NPC,exactly asset windows, RPC and accelerated headless parity.
 
-Принятые начальные budgets до обучения:
+Accepted initial budgets prior to training:
 
-| Метрика | Критерий | Что подтверждает этап 1 |
+| Metric | Criterion | What the stage confirms 1 |
 |---|---|---|
-| Период наблюдений | 20 Гц, 50 игровых мс; дополнительная запись на переходах | Измеряет native окна; достаточность для реакции ещё требует API/realtime проверки |
-| Warm model step | p95 ≤ 5 wall мс на сервере | Модель отсутствует, бюджет ещё не измерен |
-| Local collector: готовый snapshot → отправка команды | p95 ≤ 20 wall мс, включая IPC | Collector/API отсутствуют |
-| Engine snapshot → arbitration result | p95 ≤ 100 wall мс в realtime, включая транспорт и тики | Начало/конец animation lock измеряются отдельно; это не neural latency |
-| Работа наблюдений для четырёх NPC | p95 ≤ 2 мс simulation thread, падение headless substeps/s ≤ 5% | Четыре наблюдаемых NPC и headless будут измерены на этапах 2–3 |
-| Влияние на ASR/TTS/Strands | Деградация выбранной p95 метрики ≤ 10% при совместной фиксированной нагрузке | Native baseline не посылает запросов моделям; статусы юнитов не заменяют latency test |
+| Period of observation | 20 Hz, 50 gaming MS; supplement cross-walk | Measuring native windows; sufficiency for the reaction still requires API/realtime verification |
+| Warm model step | p95 ≤ 5 wall server | No model, budget not measured yet |
+| Local collector: ready snapshot → sending a team | p95 ≤ 20 wall ms IPC | Collector/API absent |
+| Engine snapshot → arbitration result | p95 ≤ 100 wall MS in realtime, including transport and tics | Beginning/Ending animation lock is measured separately; it's not neural latency |
+| Observations work for four NPC | p95 ≤ 2 ms simulation thread, drop headless substeps/s ≤ 5% | The four observed NPC and headless will be measured in stages 2–3 |
+| Influence on ASR/TTS/Strands | Degradation of the selected p95 metric ≤ 10% under a joint fixed load | Native baseline no requests to models; unit statuses are not substituted latency test |
 
-Период 50 игровых мс не равен wall задержке ответа policy. Полный бюджет 100 мс согласован с этапом 8 плана; новый кадр или animation lock может отдельно отложить фактический старт. Budgets меняются только по измерениям с объяснением, до выбора checkpoint.
+ 50 period of gaming MS is not equal to wall delay of response policy. Full budget 100 ms aligned with phase 8 plan; A new frame or animation lock can separately delay the actual start. Budgets change only in measurements with explanation, before the choice checkpoint.
 
-**Этап 1 завершён:** [reference отчёт](../reports/npc-body/2026-10-13-melee-reference/body-baseline.md), [полные численные данные](../reports/npc-body/2026-10-13-melee-reference/body-baseline.json), [провенанс и ограничения](../reports/npc-body/2026-10-13-melee-reference/run-notes.md). Seeds 17/29/43 завершились смертью одного из двух NPC, без timeout; terminal HP 0/300, 300/0, 300/0. Проверены lifetime IDs, setup, native выбор/consume, melee damage и шесть guard полей при p95/max snapshot interval 66 мс.
+**Phase 1 completed:** [reference report](../reports/npc-body/2026-10-13-melee-reference/body-baseline.md), [numerical](../reports/npc-body/2026-10-13-melee-reference/body-baseline.json), [provenance and limitations](../reports/npc-body/2026-10-13-melee-reference/run-notes.md). Seeds 17/29/43 ended with the death of one of the two NPCwithout timeout; terminal HP 0/300, 300/0, 300/0.  lifetime IDs, setup, native selection /consume, melee damage and six guard fields at p95/max snapshot interval 66 ms.
 
-Из trace: полные observed `prehit` интервалы 66–1134 мс, `defence` 466–467 мс, `def_window` 33–767 мс; `def_par_window` ни разу не активен. Это объединённые диапазоны для конкретных assets/skills, не универсальные attack durations. Metadata блока `T_1HPARADE_0*`: 25 fps, 600 мс total, window `[0,480]`; `S_1HATTACK`: 4560 мс total и несколько hit/combo windows. Минимальный observed guard 33 мс подтверждает, что периодические 20 Гц сами по себе не покрывают каждое короткое окно: нужны события/edges и повторная проверка executor. `isJumpBack` здесь также true при блоке; `MV_JUMPBACK` в этой серии не consume, так что отдельный отскок ещё не проверен.
+ trace: Complete observed `prehit` intervals 66–1134 ms `defence` 466–467 ms, `def_window` 33–767 ms; `def_par_window` never active. These are combined ranges for specific assets/skills, not universal attack durations. Metadata  `T_1HPARADE_0*`: 25 fps, 600 ms total, window `[0,480]`; `S_1HATTACK`: 4560 ms. total and several hit/combo windows. Minimum observed guard 33 the Committee confirms that periodic 20 Hz alone does not cover every short window: events are needed/edges and re-check executor. `isJumpBack` here is also true at block; `MV_JUMPBACK` this series is not consume, so the individual rebound has not yet been verified.
 
-Animation hooks включают draw/idle/hit reaction и несут текущий/последний queue choice ID; их counts/delays не равны числу решений policy или command start latency. Все повторные hooks записаны. Точная remaining recovery/interruptibility и будущие masks пока заданы по коду/metadata, а не доказаны принудительными попытками каждого примитива.
+Animation hooks include draw/idle/hit reaction and carry current/last queue choice ID;  counts/delays is not equal to the number of policy solutions or command start latency. All hooks repeats recorded. The exact remaining recovery/interruptibility and future masks are so far specified by the /metadata code, rather than being proven by the forced attempts of each primitive.
 
-Этапы 2–4 добавят headless parity, частые наблюдения, общий resolver и внешний боевой API. Этот trace используется для проверки сохранения native поведения, а не как готовый BC датасет. Модель, четыре управляемых NPC, network latency и accelerated simulation throughput ещё не измерены.
+ 2–4 stages will add headless parity, frequent observations, total resolver and external combat API. This trace is used to verify the native behavior, not as a pre-made BC dataset. The model, four controlled by NPC, network latency and accelerated simulation throughput not yet measured.

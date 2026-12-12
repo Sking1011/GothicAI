@@ -1,3 +1,3 @@
-# Журнал решений: {title}
+# Decision log: {title}
 
-Ассет `{asset}`. Сюда пишутся решения пользователя на воротах (дословно) и отказы с причинами, по одной записи. Записи добавляет `remaster.py decide`; руками не правятся. Каждый отказ также дописывается в [список отклонённых дефолтов](../../../../docs/remaster-defaults.md).
+Asset `{asset}`. Record each user decision at a review gate verbatim, including the reason for any rejection. The `remaster.py decide` command appends entries. Do not edit them manually. Also append each rejection to the [list of rejected defaults](../../../../docs/remaster-defaults.md).

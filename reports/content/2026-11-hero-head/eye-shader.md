@@ -1,163 +1,163 @@
-# Шейдер глаза: исследование
+# Eye Shader: A Study
 
-2026-11-12. Шаг 7 [плана движка головы](engine-plan.md#7-шейдеры-кожи-глаз-и-волос), часть «глаза». Кожа с рассеянием и волосы остаются за потоком [конвейера NPC](../../../docs/npc-pipeline.md) (решение пользователя 2026-11-12). Заметка отвечает на три вопроса правила «новое — сначала исследование» ([`AGENTS.md`](../../../AGENTS.md)): каков глаз на деле, как его делают другие, что умеет наш движок. В конце — способ, порядок и приёмка.
+2026-11-12.  7 [head-plan](engine-plan.md#7-shaders-of-skin-eyes-and-hair) step, part "of the eye". Scattered skin and hair remain behind [pipeline NPC](../../../docs/npc-pipeline.md) (flow user decision 2026-11-12). The note answers three questions of the rule "new – first research" ([`AGENTS.md`](../../../AGENTS.md)): what is the eye in reality, how others do it, what does our engine know how to do it. In the end, method, order and acceptance.
 
-## Что не так сейчас
+## What's wrong now
 
-У факела радужка героя 3a светло-голубая и словно светится; у Вино белки и радужка тёмные, и `roll` на пике читается прищуром ([face-cues.md](face-cues.md#жесты-глаз-2026-11-11)). Причины — по коду:
-- **Роговицы нет.** Загрузчик не берёт полупрозрачные материалы, кроме воды (`gltfmesh.cpp:149-157`), непрозрачная роговица MPFB рисовалась чёрной, и экспорт оставил от глаза только яблоко (`export_test_head.py:273-287`).
-- **Глаз — чистый Ламберт.** У материала глаза есть только `albedo`; ORM по умолчанию (1, 1, 0), шероховатость 1 гасит блик целиком (`material_brdf.glsl:16-18`). Блика на глазу нет ни от солнца, ни от лампы, ни от неба.
-- **Белок светится в полутьме, но не излучает.** `scene.ambient` и `NightAmbient` ложатся на него без всякого затенения (`ambient_light.frag:110-113`), а белок — самое светлое альбедо лица: около 0,8 против 0,3–0,5 у кожи. Тень солнца и ламп слишком грубая для века (тексель VSM около 0,5 см), SSAO меряет сферы 50–150 см. Под верхним веком яблоко не темнеет ничем.
+The torch has the iris of 3a ’s hero light blue and glows as if; wine has squirrels and iris dark, and `roll` at its peak is read by squints ([face-cues.md](face-cues.md#eye-gestures-2026-11-11)). Reasons - by code:
+- **No cornea.** The bootloader does not take translucent materials other than water (`gltfmesh.cpp:149-157`), the opaque MPFB cornea was painted black, and the export left only an apple out of sight (`export_test_head.py:273-287`).
+- **The eye is pure Lambert.** The material of the eye is only `albedo`; ORM by default (1, 1, 0), the roughness of 1 extinguishes the entire glare (`material_brdf.glsl:16-18`). There is no glare on the eye from the sun, lamp or sky.
+- **The squirrel glows in the half-darkness, but does not radiate.** `scene.ambient`  `NightAmbient` is placed on it without any shading (`ambient_light.frag:110-113`), and protein is the lightest albedo of the face: about 0,8 versus 0,3–0,5 in the skin. The shadow of the sun and lamps is too rough for the eyelid (VSM texel is about 0,5 cm), SSAO measures the spheres of 50–150 cm. Under the upper eyelid, the apple does not darken with anything.
 
-## Как глаз выглядит на деле
+## What the eye looks like in reality
 
-Крупный план диалога: камера 40 см, 1080p, 67° по вертикали — 1 мм лица около 2 пикселей.
+Close-up dialogue: camera 40 see 1080p, 67° vertically – 1 mm face around 2 pixels.
 
-| Что | Число | Пикселей |
+| What | Number | pixels |
 |---|---|---|
-| Яблоко | 24 мм | ~49 |
-| Роговица и видимая радужка | 11,5 мм; радиус кривизны 7,7–7,8 мм, выпуклость над склерой 1,65–1,77 мм | ~24 |
-| Радужка под вершиной роговицы | 3,0 мм; роговица увеличивает её в 1,13 раза | — |
-| Зрачок | 2–4 мм на свету, 4–8 мм в темноте | 4–16 |
-| Показатель преломления | роговица 1,376, влага 1,336, слеза 1,337 | — |
-| Блик в лоб (F0) | слезная плёнка 0,021, голая роговица 0,025 | — |
-| Лимб (тёмное кольцо) | 1–2 мм; тёмное чёткое кольцо делает лицо привлекательнее, с возрастом тоньше | 2–4 |
-| Слёзный мениск нижнего века | 0,24 мм | ~0,5: только линия блика |
-| Склера | тёплая, не белая: фото дают около sRGB (125, 110, 98) — оттенок и доля от кожи, не абсолютное альбедо; с возрастом темнее и желтее | — |
+| Apple | 24 mm | ~49 |
+| Cornea and visible iris | 11,5 mm; radius of curvature 7,7–7,8 mm, bulge above the sclera 1,65–1,77 mm | ~24 |
+| Iris under the top of the cornea | 3,0 mm; the cornea increases it by 1,13 times | — |
+| Pupil | 2–4 mm in light, 4–8 mm in darkness | 4–16 |
+| Refractive index |  1,376 cornea, 1,336 moisture, tear 1,337 | — |
+| Blizzle in the forehead (F0) |  0,021 tear film, bare cornea 0,025 | — |
+| Limb (dark ring) | 1–2 mm; A dark, clear ring makes your face look more attractive, thinner with age | 2–4 |
+| Lower eyelid tear meniscus | 0,24 mm | ~0,5: just the glare line |
+| sclera | warm, not white: photo given about sRGB (125, 110, 98) - hue and fraction of the skin, not absolute albedo; darker and yellower with age | — |
 
-Шероховатость склеры и роговицы никто не мерил; движки берут 0,0–0,1 (Epic), 0,045 (Reallusion), 0,083 (Heretic). Темноту тени века тоже не мерили; Heretic умножает альбедо в зоне века до 0,65.
+The roughness of the sclera and cornea no one measured; engine-driven 0,0–0,1 (Epic), 0,045 (Reallusion), 0,083 (Heretic). The darkness of the shadow of the century was not measured either; Heretic multiplies albedo in the century to 0,65.
 
-«Живой» глаз по всем источникам держат пять вещей: глаз в свете лица (тень века, без своего свечения), мокрый резкий блик на роговице, радужка в глубине под куполом, тёмный лимб и не белая склера, влажный шов у века.
+"The" living eye, according to all sources, holds five things: the eye in the light (of the face shadow of the eyelid,)without its glow, a wet sharp glare on the cornea, an iris deep under the dome, a dark limb and a non-white sclera, a wet seam at the eyelid.
 
-Источники — в конце заметки.
+Sources - at the end of the note.
 
-## Как делают другие и ловушки
+## How others do and traps
 
-- **Unreal (Eye, MetaHuman).** Одна поверхность-купол на «яйцевидном» меше. Блик — GGX по нормали роговицы, F0 = Specular × 0,08 (около 0,021). Диффуз идёт через рассеяние, у радужки своя вогнутая нормаль и поддельная каустика. Преломление — сдвиг UV в материале: IoR 1,336, глубина 1,0–1,4. Тень века — отдельный полупрозрачный лист над открытым веком; когда его делали неосвещённым или излучающим, **глаза светились в темноте** — та же беда, что у нас. Влажный шов — тонкая блестящая полоска.
-- **Unity HDRP Eye.** Два слоя: блик роговицы и диффуз склеры с радужкой. Преломление — `refract()` и пересечение с плоскостью радужки; лимб и дешёвая каустика — формулами («совершенно эмпирически», сказано в коде).
-- **Unity, The Heretic.** Тень века **без отдельного меша**: четыре точки на веках каждый кадр задают анизотропную сферическую гауссиану на яблоке, она даёт AO и альбедо × 0,65. Влажный шов — размытие нормали и гладкости G-буфера в маске у века: подходит отложенному освещению.
-- **Activision (Jimenez, 2012–13).** Физическое преломление UV радужки (`refract`, расстояние до плоскости радужки, ограничение ±6 мм), AO глаза, затенение отражения, слёзная жидкость; глаза стоили 2–3 % кадра.
-- **Ловушки:** слишком белая склера «светится» и не принимает тень века; преломление «ломается» на скользящих углах — сдвиг ограничивают; на крупном плане блик в 1–3 пикселя мерцает под TAA — шероховатость не ниже порога.
+- **Unreal (Eye, MetaHuman).** One surface-dome on an "egg-shaped" mix. Blick-- GGX normal corneal F0 = Specular × 0,08 (around 0,021). Diffuse goes through scattering, the iris has its concave normal and fake caustics. Refraction – shift of UV in the material: IoR 1,336, depth 1,0–1,4. Shadow of the century - a separate translucent sheet over the open century; when it's made unlit or radiant, **eyes glowing in the dark** is the same problem that we have. Wet seam - a thin shiny strip.
+- **Unity HDRP Eye.** Two layers: corneal glare and iris sclera diffuse. Refraction – `refract()` and intersection with the plane of the iris; limb and cheap caustics - formulas ("completely empirically,"says the code).
+- **Unity, The Heretic.** Shadow of the **smoothly** century: four points on the eyelids each frame defines the anisotropic spherical Gaussian on the apple, it gives AO and albedo × 0,65. Wet seam - blurring the normal and smoothness of the G buffer in the mask of the century: suitable for delayed lighting.
+- **Activision (Jimenez, 2012–13).** Physical refraction of the UV of the iris (`refract`, distance to the plane of the iris, restriction ±6 mm), AO of the eye, shading of the reflection, tear fluid; the eyes were worth 2–3 percent of the frame.
+- **Pitfalls:** too white sclera "glows" and does not accept the shadow of the century; refraction "breaks" at sliding angles - the shift is limited; in close-up, the glare in the 1–3 pixel flickers under TAA - roughness not below the threshold.
 
-Преломление против простого параллакса на нашем плане: при взгляде под 30° радужка сдвигается на 3,5 пикселя без преломления и на 2,5 с ним, под 45° — 6,1 и 3,8. Глубина нужна обязательно (без неё радужка нарисована), полное преломление добавляет 1–2 пикселя точности, но стоит столько же, сколько параллакс.
+Refraction against simple parallax on our plane: when viewed under 30° iris shifts 3,5 pixelless and on 2,5 under 45° — 6,1 and 3,8. Depth is required (without it the iris is drawn), full refraction adds 1–2 pixel accuracy, but costs the same as parallax.
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-- **Материал** (`resources_textures.cpp:174-250`): `albedo`, `normal`, `orm`, `emissive`, `hair`, `strand`, `scale`. Прозрачность — только из GLB (OPAQUE, MASK; BLEND — только вода).
-- **Голова** — жёсткое вложение на `BIP01 HEAD`, рисуется в отложенный G-буфер. `FaceRig` поворачивает вершины яблок на CPU (`facerig.cpp:1375-1397`) и шлёт их через `setDeformation` — поворот виден во всех проходах, векторы движения TAA его учитывают. В каждой вершине деформации есть **неиспользуемое число** (`normal.w`, слот `at+7`): туда можно класть свой признак на вершину.
-- **G-буфер:** у альбедо 8 битов-подсказок, свободны 0, 5, 6, 7 (4 — волосы); ORM — r затенение, g шероховатость, b металл, a — признак своего материала.
-- **Блик** — GGX, Smith, Шлик, F0 всегда 0,04; шероховатость не ниже ~0,045. Отражение неба — всегда уличное небо, без локальных отражений.
-- **Прямой проход** для полупрозрачного — только Ламберт солнца, без ламп и без карт: для роговицы хуже отложенного.
-- **Образец — волосы** (PR #1165 и дальше): признак в `materials.json` → `Material` → бит корзины `BK_HAIR` → бит 4 в G-буфере, каналы ORM переиспользованы, ветки в проходах солнца, ламп и окружения. Свой проход не понадобился.
-- **Геометрия глаза** MPFB: у нас 276 вершин на яблоко, радужка уже утоплена диском на ~2 мм под сферу склеры. Одна текстура на оба глаза, зеркально; центры радужек в UV около (0,29; 0,70) и (0,70; 0,29), радиус ~0,11 UV.
+- **Materials** (`resources_textures.cpp:174-250`): `albedo`, `normal`, `orm`, `emissive`, `hair`, `strand`, `scale`. Transparency is only from GLB (OPAQUE, MASK; BLEND — water).
+- **Head** — hard attachment to `BIP01 HEAD`, drawn in delayed G buffer. `FaceRig` rotates the tops of apples to CPU (`facerig.cpp:1375-1397`) and sends them through `setDeformation` - the turn is visible in all aisles, the TAA motion vectors take into account it. At each top of the strain there is **numeral** (`normal.w`, `at+7` slot): there you can put your sign on top.
+- **G-buffer:** the albedo has 8 bit-in-chiefs  0, 5, 6, 7 (4 free); ORM — r shading, g roughness, b metal, a - a sign of its material.
+- **Blizzle** — GGX, Smith, Shlick, F0 always 0,04; roughness ~0,045. The reflection of the sky is always a street sky, without local reflections.
+- **Straight passage** for translucent - only the Lambert of the sun, without lamps and without maps: for the cornea worse than the postponed.
+- **The pattern is hair** (PR #1165 and on:)feature in `materials.json` → `Material` → bit of the `BK_HAIR` basket → bit of 4 in the G buffer  ORM channels reused, branches in passages of sun, lamps and environments. I didn't need my own passage.
+- **Geometry of the eye** MPFB: we have 276 vertices per apple, the iris is already sunk by a disk at ~2 mm under the sphere of the sclera. One texture on both eyes, mirrored; iris centers in UV near (0,29; 0,70) and (0,70; 0,29), radius ~0,11 UV.
 
-## Способ
+## Approach
 
-Всё в отложенном пути, по образцу волос; нового прохода нет.
+All in a long way, patterned on hair; no new passage.
 
-1. **Признак «глаз».** `eye` в записи `materials.json` → `Material` → корзина `BK_EYE` → бит 5 G-буфера. Своя ORM глаза.
-2. **Мокрый блик.** В ветке глаза F0 = 0,021; шероховатость из ORM: роговица ~0,06, склера ~0,1 (нижний порог — ради TAA, проверяется по клипу). Солнце, лампы и небо дают блики через имеющийся GGX.
-3. **Тень века на яблоке.** `FaceRig` на каждом повороте и моргании уже переписывает вершины яблок. Он же считает для каждой вершины, насколько её закрывает веко: по положению края век лица, уже деформированного формами (как точки век у Heretic, но из самой сетки), и пишет это в свободный `normal.w`. В шейдере это затенение глаза: умножает **весь** окружающий свет (`scene.ambient`, `NightAmbient`, небо), отражение неба и частично прямой свет; плюс альбедо в тени века до ~0,65. Карта затенения в UV не годится: яблоко ходит под веками до ±35°.
-4. **Склера и лимб.** Карта цвета глаза: склера тёплая, по яркости — доля от кожи головы, а не белая; розоватые углы, тёмный лимб 1–2 мм. Это шаг контента ([`skin_material.py`](../../../scripts/content/npc/skin_material.py) уже меряет кожу головы).
-5. **Радужка в глубине.** Экспорт выводит радужку на купол роговицы (выпуклая поверхность, нормали купола), глубина до плоскости радужки — в канале b ORM глаза (у глаза нет металла). Шейдер сдвигает UV альбедо по преломлённому лучу (Jimenez: `refract`, `height / dot(n, −r)`, ограничение), до записи в G-буфер.
-6. **Влажный шов.** Тонкая полоска вдоль нижнего века, привязанная к формам лица, MASK с хешированной альфой и низкой шероховатостью — блик даром, движок не меняется. Если полоска не читается, позже — размытие нормали и гладкости у века, как у Heretic. **Отложен** (решение пользователя 2026-11-12): полоска не прочиталась как мокрый край, см. [итог задачи 2](#итог-задачи-2-2026-11-12).
+1. **The sign of "the eye".** `eye`  `materials.json` → `Material` → `BK_EYE` basket → 5 G buffer bit. Your ORM eyes.
+2. **Wet glare.** In the eye branch F0 = 0,021; roughness from ORM: cornea ~0,06, sclera ~0,1 (lower threshold - for TAA, checked by clip). The sun, lamps and sky give glare through the available GGX.
+3. **The shadow of the century on the apple.** `FaceRig` at every turn and blink, he rewrites the tops of apples. He also counts for each vertex how much it is closed by the eyelid: by the position of the edge of the eyelids of the face already deformed by forms (as the point of the eyelids in Heretic, but from the grid itself), and writes it in free form `normal.w`. In the shader, this is the shading of the eye: multiplies **whole** ambient light (`scene.ambient`, `NightAmbient`, sky), the reflection of the sky and partially direct light; plus albedo in the shadow of the century before ~0,65. Shading map in UV is not suitable: the apple goes under the centuries to the ages ±35°.
+4. **Skler and limbo.** Map of eye color: the sclera is warm, in brightness - the fraction of the scalp, not white; pinkish corners, dark limb 1–2 mm. This is a content step ([`skin_material.py`](../../../scripts/content/npc/skin_material.py) already measures the scalp).
+5. **Iris in the deep.** Exports display iris on the dome of the cornea (convex surface, normal dome), depth to the plane of the iris - in the b ORM channel of (the eye the eye has no metal). Shader shifts the UV albedo over the refracted beam (Jimenez: `refract`, `height / dot(n, −r)`, constraint), before writing to the G buffer.
+6. **Wet seam.** Thin strip along the lower eyelid, tied to the shapes of the face, MASK with hashed alpha and low roughness - glare for nothing, the engine does not change. If the strip is not read, later - blurring of normality and smoothness in the eyelid, as in the case of the Heretic. **Delayed** (2026-11-12)user decision: the strip did not read as a wet edge, see. [finish 2](#outcome-of-the-task-2-2026-11-12).
 
-Каустика радужки и вторая нормаль радужки не делаются: на нашем плане они видны только под сильным ключевым светом, а места под вторую нормаль в G-буфере нет.
+The caustics of the iris and the second normal of the iris are not made: on our plane they are visible only under a strong key light, and there is no place under the second normal in the G buffer.
 
-**Совместимость.** Сборщик головы конвейера NPC (`scripts/content/npc/build_head.py`, #1232) зовёт экспорт с картой глаза и копирует `test-head.face.json`. Новые карты глаза — необязательные аргументы экспорта; без них голова собирается как сейчас (глаз без признака `eye` — прежний Ламберт).
+**Compatibility.** Pipeline head collector NPC (`scripts/content/npc/build_head.py`, #1232) calls for export with an eye map and copies `test-head.face.json`. New Eye Cards: Non-binding Export Arguments; without them, the head is assembled as it is now (the eye without the sign of `eye` is the former Lambert).
 
-## Порядок
+## Procedure
 
-- **Задача 1:** пункты 1–4 — признак, блик, тень века, склера и лимб. Это первые два места «живого глаза» по всем источникам и сама причина свечения.
-- **Задача 2:** пункты 5–6 — радужка в глубине и влажный шов. После приёмки задачи 1: от вида тени века и блика зависит, насколько заметна глубина.
+- **Task 1:**  1–4 points - sign, glare, shadow of the eyelid, sclera and limb. These are the first two places of the "living eye" according to all sources and the cause of the glow itself.
+- **Task 2:**  5–6 points - iris in depth and wet seam. After accepting the 1 problem: the type of eyelid shadow and glare depends on how noticeable the depth is.
 
-Обе — визуальная работа: исполнитель Claude на Opus, ревью Claude.
+Both - visual work: Claude performer on Opus, review Claude.
 
-## Приёмка
+## Acceptance
 
-Глаз пользователя по клипам, а не по стоп-кадру: блик и тень века живут в движении.
-- Голова героя 3a и Вино с головой `hero-head-2`, три света стенда [`hair-light.bench`](../../../scripts/bench/hair-light.bench): факел ночью, полуденное солнце, свеча в доме. Камера обходит лицо, глаза делают `glance` и `roll`, моргают. Рядом тот же клип без признака `eye`.
-- Ограничители по кадрам: белок у факела и при свече не ярче освещённой кожи щеки; под верхним веком яблоко темнее, чем у нижнего; блик на роговице есть у каждого света и не мерцает под TAA при повороте головы.
-- Цена: замер `perf.sh` на месте `face-far` и на крупном плане.
+The user’s eye on clips, not on the stop frame: the glare and shadow of the century live in motion.
+- Head of 3a hero and Wine with head `hero-head-2`, three lights test bench [`hair-light.bench`](../../../scripts/bench/hair-light.bench): torch at night, midday sun, candle in the house. Camera bypasses face, eyes make `glance` and `roll`, blink. Next to the same clip without a sign `eye`.
+- Staff limiters: protein at the torch and at candlelight is not brighter than the illuminated skin of the cheek; under the upper eyelid, the apple is darker than the lower one; every light has a glare on the cornea and does not flicker under TAA when turning the head.
+- Price: `perf.sh` measurement on the `face-far` site and close-up.
 
-## Итог задачи 1 (2026-11-12)
+## Outcome of the task 1 (2026-11-12)
 
-**Принята пользователем 2026-11-12** по листу и клипам `eye-shader-1` (#1244). Пункты 1–4 способа сделаны; как устроено и как выключить — [описание персонажей](../../../docs/own-content-characters.md) (пункт «Шейдер глаза»).
+**Accepted by the user 2026-11-12** leaf-and-clip `eye-shader-1` (#1244). The 1–4 points of the method are made; how to turn off and how to turn off – [characterization](../../../docs/own-content-characters.md) (point "Shader of the eye").
 
-**Как сделано.**
-- Признак `eye: true` в `materials.json` → `Material::eye` → `BK_EYE` (0x1000) → бит 5 подсказок G-буфера. В `gbufOrm` глаза: r — затенение карты, g — шероховатость, b — доля света, которую оставляют веки.
-- Блик (`shader/lighting/eye_brdf.glsl`): GGX с F0 = 0,021, шероховатость из ORM глаза (роговица 0,06, склера 0,10), без затухания лепестка, со сглаживанием блика по изменению нормали в пикселе (Kaplanyan–Tokuyoshi). Порог 0,045 у GGX свой, ниже карты.
-- Тень века — `LidShade` (`common/graphics/mesh/lidshade.*`) внутри `FaceRig`. Треугольники век один раз берутся из нейтральной сетки кожи: полоса не дальше 25 % радиуса от яблока, у героя 3a — по 486 треугольников у каждого глаза (полоса 0,45 радиуса давала 690 с тем же краем). Из центра яблока каждый треугольник закрывает отрезок наклона в столбцах рыскания (71 столбец через 2°), щель между ними — разрез глаза. Отдельные вершины края век не ищутся: у сетки MPFB нет дыры у глаза, кожа заворачивает внутрь глазницы, и край по топологии не находится. Доля света вершины яблока — плавные ступени от краёв двух век. Она пишется в `normal.w` деформации и доходит до `main.frag` в длине нормали.
-- Склера и лимб — `scripts/content/npc/eye_material.py`. Склера — тёплый белый цвет яркости щеки этой головы, щека меряется по её карте кожи под яблоками экспортированной головы. Углы розоватые, тёмный лимб — 12 % диаметра радужки. Радужка получает тот же множитель яркости, что склера: иначе у Вино светлая радужка на потемневшем белке была ярче всего в глазу. Экспорт берёт ORM глаза необязательным `--eye-orm`.
-- Раздел `eyes.lid_shade` пишет в профиль головы экспорт и только вместе с `--eye-orm` (`LID_SHADE` в `export_test_head.py`). В общем шаблоне `test-head.face.json` раздела нет: голова старого вызова — без признака и без тени, лицо уходит в покой как раньше. Значения: верхнее веко — 0,3 см, у края 0,25; нижнее — 0,08 см, у края 0,8. Альбедо в тени века — до 0,65. Прямой свет тень века берёт до 0,85, окружающий и отражение неба — целиком. Отражение неба глазом идёт поверх SSAO: сферы SSAO в 50–150 см гасят всю глазницу.
+**Implementation.**
+- Sign of `eye: true` in `materials.json` → `Material::eye` → `BK_EYE` (0x1000)  5 bit prompts G buffer. In `gbufOrm`, the eyes are: r – shadowing of the map, g – roughness, b – the fraction of light left by the eyelids.
+- Blik (`shader/lighting/eye_brdf.glsl`): GGX with F0 = 0,021, roughness of the ORM eye (cornea 0,06, sclera 0,10), without attenuation of the petal, with smoothing of the glare by changing the normal in the pixel (Kaplanyan–Tokuyoshi). Threshold 0,045 at GGX his, below the map.
+- The shadow of the century is `LidShade` (`common/graphics/mesh/lidshade.*`) inside `FaceRig`. The eyelid triangles are once taken from a neutral skin mesh: the stripe is no further than 25 % of the radius from the apple, in the 3a hero - on the 486 triangles at each eye (the 0,45 band of the radius gave 690 with the same edge). From the center of the apple, each triangle closes the tilt segment in the yaw columns (71 column via 2°), the gap between them is the incision of the eye. Separate vertices of the edge of the eyelids are not sought: the MPFB grid does not have a hole in the eye, the skin wraps inside the socket, and the edge on the topology is not located. Share of light at the top of an apple - smooth steps from the edges of two centuries. It is written in `normal.w` deformation and reaches `main.frag` in the length of the normal.
+- Skler and limbo — `scripts/content/npc/eye_material.py`. The sclera is the warm white color of the brightness of the cheek of this head, the cheek measured on its skin map under the apples of the exported head. Pinkish, dark limb - 12 % of iris diameter. The iris receives the same brightness multiplier as the sclera: otherwise, Wine has a light iris on a darkened protein was brightest in the eye. Exports take ORM eyes optional `--eye-orm`.
+-  `eyes.lid_shade` section writes in head export profile and only together with `--eye-orm` (`LID_SHADE` in `export_test_head.py`). In the general template `test-head.face.json` section is not: the head of the old call - without a sign and without a shadow, the face goes to rest as before. Values: upper eyelid - 0,3 cm, at the edge 0,25; bottom - 0,08 cm, at the edge 0,8. Albedo in the shadow of the century - before 0,65. Direct light shadow of the century takes up to 0,85, surrounding and reflection of the sky - the whole. The reflection of the sky with the eye goes over SSAO: the spheres of SSAO in 50–150 cm quench the entire socket.
 
-**Что показали кадры** (`eye-light.bench`, Ryzen, 1920×1080, головы 3a и `hero-head-2` с выключателем и без; вне git — `~/.local/share/gothic-ai/remaster/hero-head/eye-shader-1/`: `sheet.jpg`, `key.txt`, `clips/`):
-- Белок больше не светится. Средняя линейная яркость белка у факела 0,026 и 0,021 у 3a, 0,014 и 0,011 у Вино; освещённая щека под глазом — 0,035, 0,023, 0,019, 0,012. Без шейдера белок был 0,050 при щеке 0,035. При свече у 3a белок 0,33 при щеке 0,36. У Вино белок одного глаза при свече (0,29) равен коже вокруг глаза, но ярче щеки под ним (0,20): голова опущена, щека в тени складки, а белок свеча светит прямо.
-- Под верхним веком яблоко темнее, чем у нижнего, у всех 12 глаз (верх к низу 0,46–0,93); без шейдера — наоборот или поровну.
-- Блик на роговице есть у факела и свечи. У факела это точка на зрачке и полоска на краю диска радужки, у свечи — точка на белке. На обходе он держится: на фронтальном ракурсе пик 0,13–0,17 против 0,08 без шейдера, кадр к кадру не больше ×1,2. Скачки — только на сменах ракурса камеры.
-- **Полдень на рынке — отчётливого блика нет.** Солнце над бровью, глаз в её тени. Радужка у MPFB — плоский диск чуть вниз, и он отражает небо у горизонта и ниже: зрачок с шейдером 0,0039, без — 0,0041. Блик неба даст купол роговицы с его нормалями (пункт 5, задача 2).
-- Голова прежнего экспорта без признака `eye` с выключателем и без выглядит одинаково (`run3/old-on`, `old-off`).
+**What the footage showed** (`eye-light.bench`, Ryzen, 1920×1080,  3a and `hero-head-2` heads with and without switch; outside git — `~/.local/share/gothic-ai/remaster/hero-head/eye-shader-1/`: `sheet.jpg`, `key.txt`, `clips/`):
+- The squirrel no longer glows. Average linear protein brightness in the 0,026 and 0,021 torch in 3a, 0,014 and 0,011 in Wine; cheeklight — 0,035, 0,023, 0,019, 0,012. Without a shader, the protein was 0,050 on the cheek 0,035.  3a has a candlelight 0,33 protein on the cheek 0,36. Wine has the protein of one eye at candlelight (0,29) equal to the skin around the eye but brighter than the cheek under it (0,20): head down, cheek in the shade of the fold, and candle white shines straight.
+- Under the upper eyelid, the apple is darker than the lower eyelid, with all 12 eyes up (to the bottom 0,46–0,93); without shader - vice versa or equally.
+- The glare on the cornea is in the torch and candles. The torch has a point on the pupil and a strip on the edge of the iris disc, and the candle has a point on the squirrel. On the roundabout it holds: on the frontal angle of the peak 0,13–0,17 vs. 0,08 without a shader, the frame to the frame is no more ×1,2. Horse racing - only on changing camera angles.
+- **Noon on the market - no clear glare.** The sun above the eyebrow, the eye in its shadow. Iris is at MPFB a flat disc slightly downwards, and it reflects the sky near the horizon and below: pupil with shader 0,0039without — 0,0041. The glare of the sky will give the dome of the cornea with its normals (point 5, task 2).
+- Previous export head without `eye` sign with switch and without looks the same (`run3/old-on`, `old-off`).
 
-**Круги.** 1 — камера на рот, глаз мелко. 2 — камера на глаза, отражение неба поверх SSAO. У факела верх белка оказался светлее низа (0,0205 против 0,0178): факел висит сверху, а прямой свет тень века брала только на 0,6. 3 — прямой свет до 0,85. 4 — тень нижнего века тоньше и светлее: у настоящего нижнего века почти нет навеса. После этого верх темнее низа у всех глаз.
+**Circles.** 1 — mouth-camera, eye-skin. 2 — camera over the eyes, reflection of the sky over SSAO. The torch top of the protein was lighter than the bottom (0,0205 vs. 0,0178): the torch hangs from above, and the direct light of the shadow of the eyelid took only on the top of the torch 0,6. 3 — direct-light 0,85. 4 — the shadow of the lower eyelid is thinner and lighter: the present lower eyelid has almost no canopy. After that, the top is darker than the bottom of all eyes.
 
-**Проверка** `gothic-facerig-test`: тень растёт при моргании, прищуре и взгляде вверх под веко, под верхним веком темнее; без раздела (голова старого экспорта) и при `OPENGOTHIC_EYE_SHADER=0` — тени нет, моргание её не пишет, лицо уходит в покой; отказы разбора, в том числе `*_cm` больше радиуса яблока; складка кожи позади яблока в веки не берётся. Каждая проверка краснеет от своей поломки кода. Независимость от поворота головы целиком отдельно не проверяется: у `FaceRig` и `LidShade` нет матрицы головы. Край век и вершины яблока считаются в кадре кости головы по деформации её сетки, поворот головы в мире до них не доходит.
+**Verification** `gothic-facerig-test`: shadow grows when blinking, squinting and looking up under the eyelid, under the upper eyelid is darker; without a section (head of the old export) and with `OPENGOTHIC_EYE_SHADER=0` - there is no shadow, the blinking does not write it, the face goes to rest; disassembly failures, including `*_cm` greater than apple radius; the fold of skin behind the apple is not taken forever. Every check blushes with its code breakdown. Independence from head rotation is not separately checked: `FaceRig` and `LidShade` do not have a head matrix. The edge of the eyelids and the tops of the apple are considered in the frame of the head bone by the deformation of its grid, the turn of the head in the world does not reach them.
 
-**Цена.** `FaceRig` на голове 3a (CPU, Mac): смешивание форм речи — 75–90 мкс без тени, 160–180 мкс с тенью, если край век пересчитывается. Край пересчитывается, только когда вершины век сдвинулись больше 0,1 мм; формы речи у MPFB их сдвигают. `scripts/perf.sh face face-far` на Ryzen (3080, 1920×1080, два повтора, голова 3a с прядями, шейдер включён и `OPENGOTHIC_EYE_SHADER=0`):
-  - крупный план `face`: 118,8 и 119,5 кадра/с, видеокарта 2,78 и 2,75 мс; на виде 38 см спереди — 2,95 и 2,90 мс;
-  - `face-far`: 119,6 и 121,1 кадра/с, видеокарта 2,68 и 2,64 мс.
+**Cost.** `FaceRig` head 3a (CPU, Mac): mixing forms of speech - 75–90 μs without shadow, 160–180 μs with shadow, if the edge of the eyelid is recalculated. The edge is recalculated only when the tops of the eyelids have moved more than 0,1 mm;  MPFB 's speech patterns shift them. `scripts/perf.sh face face-far`  Ryzen (3080, 1920×1080, two repeats, head 3a with strands, shader on and `OPENGOTHIC_EYE_SHADER=0`):
+  - close-up `face`: 118,8 and 119,5 frame / s, 2,78 graphics card and 2,75 ms; on the form of 38 cm front - 2,95 and 2,90 ms;
+  - `face-far`: 119,6 and 121,1 frame / s, 2,68 and 2,64 ms.
 
-  Повторы одного варианта расходятся на 1–2 кадра/с, так что разница — в пределах шума: не больше +0,05 мс видеокарты. Замер снят ещё с полоской шва и до предела сдвига (одно скалярное произведение); без полоски кадр не дороже. Отчёты вне git — `perf/` рядом с кадрами.
+  Repeats of one variant diverge on 1–2 frame / s, so the difference is within the noise: no more than +0,05 ms of the graphics card. Measurement removed with a strip of seam and up to the (shear limit one scalar product); stripless frame is no more expensive. Reports outside git — `perf/` next to frames.
 
-**Ограничения задачи 1** (приняты на ревью 2026-11-12):
-- Под полуденным солнцем отчётливого блика на роговице нет. Блик неба отдан задаче 2: купол роговицы с его нормалями.
-- При свече белок одного глаза Вино (0,29) равен коже вокруг глаза, но ярче щеки под ним (0,20): голова опущена, щека в тени складки.
+**Limitations of the task 1** (audited 2026-11-12):
+- Under the midday sun, there is no clear glare on the cornea. The glare of the sky is given to the task 2: the dome of the cornea with its normal.
+- At candlelight, the white of one eye Wine (0,29) is equal to the skin around the eye, but brighter than the cheek under it (0,20): head lowered, cheek in the shade of the fold.
 
-**Не сделано.**
-- Полоска блика на краю диска радужки у факела — это ступенька геометрии MPFB (диск утоплен на ~2 мм). Уйдёт с куполом.
-- Сборщик `build_head.py` шаг глаза не зовёт: головы конвейера собираются без признака `eye`, как раньше. Шаг — `eye_material.py` по голове после шага `cut` и экспорт с `--eye-orm`; его добавит поток сборщика.
+**Not done.**
+- The flare strip on the edge of the iris disk at the torch is a stepping stone of MPFB geometry (the disc is recessed at ~2 mm). Leave with the dome.
+- The `build_head.py` assembler does not call for an eye step: the pipeline heads are assembled without the sign of `eye`, as before. Step – `eye_material.py` on the head after step `cut` and export with `--eye-orm`; it'll add a flow of collectors.
 
-## Итог задачи 2 (2026-11-12)
+## Outcome of the task 2 (2026-11-12)
 
-**Принята пользователем 2026-11-12** по листу и клипам `eye-shader-2` без полоски (#1252). Пункт 5 способа сделан, пункт 6 (влажный шов) отложен по решению пользователя. Как устроено и как выключить — [описание персонажей](../../../docs/own-content-characters.md) (пункт «Шейдер глаза», «Радужка под роговицей»).
+**Accepted by the user 2026-11-12** on the sheet and clips of `eye-shader-2` without strip (#1252). Point 5 of the method is made, point 6 (wet seam) is postponed by the user's decision. How to work and how to turn off - [characterization](../../../docs/own-content-characters.md) (item "Shader of the"eye, "Iris under the cornea").
 
-**Как сделано.**
-- Купол — [`scripts/content/npc/eye_cornea.py`](../../../scripts/content/npc/eye_cornea.py), прямо по GLB головы. Сфера белка подгоняется по вершинам яблока вне радужки, ось глаза — к центру радужки, лимб — середина тёмного кольца `eye_material.py` в UV, переведённая в расстояние от оси. Купол — сфера 0,646 радиуса яблока (7,75 из 12 мм), проходит через лимб на белке и сведена с белком гладким максимумом (±0,6 мм), без ступеньки. У яблока MPFB: белок 1,851 см, лимб 0,786 см от оси, купол 1,196 см, глубина радужки в центре 2,95 мм.
-- 115 вершин утопленной радужки поднимаются вдоль оси на сферу белка (вид спереди не меняется), около 120 передних вершин получают нормали купола.
-- Глубина — `eye_material.py --depth`: расстояние от купола до плоскости лимба по каждому текселю радужки (расстояние от оси интерполируется по треугольникам яблока в развёртке), 0 у лимба, в b ORM глаза, 0,5 см на 1. Без `--depth` b, как раньше, 0.
-- Сдвиг — `main.frag`, ветка `BK_EYE`: луч к камере преломляется по нормали купола (`refract`, n = 1/1,336), длина хода — глубина / cos угла преломлённого луча с нормалью, цвет берётся там, где ход кончается: сдвиг в UV — по градиентам u и v на поверхности (котангенсный кадр, как у карты нормалей). Знак зеркальных глаз дают сами градиенты. Предел: преломлённый луч отходит от нормали не больше чем на 48,5°, ход вдоль поверхности — не больше 1,13 глубины; где нормаль смотрит вбок от камеры (косинус меньше 0,25: край купола под веком, скользящий взгляд у лимба), сдвиг плавно гаснет до 0. Отличие от Jimenez: вместо нормали плоскости радужки — нормаль поверхности (оси глаза в G-буфере нет); у центра они совпадают, к лимбу глубина сходит в 0.
-- Экспорт: `--cornea <eye_material.json>` вызывает `eye_cornea.py` на записанном GLB. Без него пробная голова собирается побайтно как в `main`. `build_head.py` не менялся, в шаблон профиля ничего не добавлено.
+**Implementation.**
+- Dome - [`scripts/content/npc/eye_cornea.py`](../../../scripts/content/npc/eye_cornea.py), right on the GLB head. The protein sphere is adjusted along the tops of the apple outside the iris, the axis of the eye to the center of the iris, the limb is the middle of the dark ring `eye_material.py` in UV, translated into distance from the axis of the axis. Dome - the sphere 0,646 of the radius of an apple (7,75 from 12 mm), passes through the limb on the protein and is reduced to the protein by a smooth maximum (±0,6 mm), without a step. The apple MPFB: protein 1,851 cm, limb 0,786 cm from the axis, dome 1,196 cm, depth of the iris in the center of 2,95 mm.
+- 115 the tops of the recessed iris rise along the axis to the sphere of protein (the view from the front does not change), about the 120 of the front tops the dome normals are obtained.
+- Depth – `eye_material.py --depth`: distance from the dome to the plane of the limb for each iris texel (distance from the axis is interpolated along the triangles of the apple in the sweep), 0 at the limb, in b ORM eyes, 0,5 cm at the 1. Without `--depth` b as before, 0.
+- Shift - `main.frag`, branch `BK_EYE`: the beam to the camera is refracted according to the normal dome (`refract`, n = 1/1,336), stroke length - depth / cos of the angle of the refracted beam with normal the color is taken where the stroke ends: shift in UV - along the gradients u and v on the surface (cotangent frame, like the map of normals). The sign of mirror eyes is given by the gradients themselves. Limit: the refracted beam departs from the normal no more than at 48,5°, the course along the surface is no more than 1,13 depth; where the normal looks sideways from the camera (cosine less than 0,25: the edge of the dome under the eyelid, the sliding glance at the limb), the shift gradually fades to the 0. Difference from Jimenez: instead of the normal plane of the iris, the surface is normal (the axis of the eye in the G buffer is not present); they're in the middle, and the limb is in the depth 0.
+- Export: `--cornea <eye_material.json>` causes `eye_cornea.py` on recorded GLB. Without it, the trial head is collected by the bait as in `main`. `build_head.py` no changes, nothing added to the profile template.
 
-**Принятые отступления** (решения пользователя 2026-11-12).
-- **Купол только в нормалях и глубине, не в геометрии.** Веки голов MPFB подогнаны к сфере белка: у 3a в нейтрали кожа век в 5–10° от оси — на 0,82 мм над белком, в 10–15° — на 0,36, в 15–20° — на 0,03 мм; у Вино местами уже на 0,38 мм внутри. Купол по таблице стоит над белком на 1,0 мм у центра и на 0,4–0,6 мм на полпути к лимбу и пробил бы веки уже без моргания; купол в геометрии потребовал бы форм век по нему. Следствие: центр яблока у `FaceRig` (подгонка по всем вершинам) без впадины диска сдвинулся на 1,09 мм вперёд — к центру сферы белка; вокруг него глаз поворачивается и от него считается тень века.
-- **Блика неба в полдень нет.** Пик в круге радужки при солнце: 3a 0,027 → 0,029, 0,041 → 0,041; Вино 0,042 → 0,039, 0,043 → 0,045. В позе стенда глаза смотрят на 4,5° вниз, верхнее веко 3a закрывает всё, что выше 4,5° от оси; видимая часть роговицы наклонена к горизонту (до +2,5°) и ниже и отражает горизонт и землю перед лицом, а отражение горизонта с F0 0,021 на радужке не выделяется. Тень века не причина: отладочная сборка без неё на отражении дала те же пики, кроме одного глаза (0,049 → 0,058).
+**Derogations adopted** (user-generated 2026-11-12).
+- **The dome is only in normals and depth, not in geometry.** The eyelids of MPFB heads are adjusted to the protein sphere: in 3a, the skin of the eyelids was neutralized in the eyelids 5–10° from the axis - at 0,82 mm above the protein  10–15° – 0,36, 15–20° – 0,03 mm; the wine is already on the 0,38 mm inside. The dome on the table stands above the protein at 1,0 mm at the center and at 0,4–0,6 mm halfway to the limb and would punch the eyelids without blinking; a dome in geometry would require the shape of an eyelid on it. Consequence: the center of the apple at `FaceRig` (fitting along all vertices) without the disc cavity moved to 1,09 mm forward - to the center of the protein sphere; the eye turns around him and is considered the shadow of the century.
+- **There's no glare in the sky at noon.** Peak in the iris circle in the sun: 3a 0,027 → 0,029, 0,041 → 0,041; Wine 0,042 → 0,039, 0,043 → 0,045. In the test bench position, the eyes look down at 4,5°, the upper eyelid 3a covers everything higher than 4,5° from the axis; the visible part of the cornea is tilted to the horizon (up to +2,5°) and below and reflects the horizon and the ground in front of the face, and the reflection of the horizon with F0 0,021 on the iris does not test bench out. Shadow of the century is not the reason: debugging assembly without it on the reflection gave the same peaks, except for one eye (0,049 → 0,058).
 
-**Влажный шов — пробовали, отложен.** Полоска вдоль нижнего века: часть головы с формами края века (край — как у `LidShade`), три ряда от века вверх по яблоку на 0,8 мм, MASK с хешированной альфой, шероховатость 0,05, свой материал.
-- Круг 1 — светлая (sRGB 205/178/168, покрытие 0,85): видна, ходит с морганием и закатыванием глаз, но читается бледной каймой своего цвета, у Вино на стоп-кадрах — зернистой (хешированная альфа). Полоска не глаз и тени века не получает: на солнце её пиксели 0,13–0,15 против 0,03 рядом — в 3–5 раз ярче щеки.
-- Круг 2 — тёмная, цвета затенённого белка (120/100/95, покрытие 0,6): не видна, 0,014–0,042 против 0,012–0,031 без неё.
-- Почему не вышло: настоящий слёзный мениск — 0,24 мм, на нашем плане около 0,5 пикселя; его видно только бликом. Непрозрачная полоска в G-буфере подменяет белок своим цветом и своей нормалью, и её блик (узкая гладкая лента в 2–3 пикселя) почти никогда не совпадает с источником.
-- Дальше (позже): без своей геометрии — сглаживание нормали и шероховатости у края века прямо в G-буфере, как у The Heretic, чтобы край белка у века дал мокрый блик.
+**Wet seam - tried, postponed.** Strip along the lower eyelid: part of the head with the shapes of the edge of the century (edge - like `LidShade`), three rows from the century up the apple at 0,8 mm, MASK with hashed alpha, roughness 0,05, its material.
+-  1 – light (sRGB 205/178/168, coating 0,85): visible, walks with blinking and rolling eyes, but reads with a pale border of its color, Wine on stop frames – (grainy hashed alpha). The strip does not receive an eye and the eye shadow does not receive: in the sun its pixels 0,13–0,15 vs. 0,03 near - 3–5 times brighter than the cheek.
+-  2 Circle – dark, shaded protein (120/100/95, 0,6 coating): not visible, 0,014–0,042 vs. 0,012–0,031 without it.
+- Why didn't it work: the real tear meniscus is 0,24 mm, on our plane about a 0,5 pixel; it's only visible in glare. The opaque strip in the G buffer replaces the protein with its color and its normal, and its glare (the narrow smooth tape in the 2–3 pixel) almost never coincides with the source of the protein.
+- Next (later): without its geometry - smoothing the normal and roughness at the edge of the century right in a G buffer, like The Heretic, so that the edge of the protein at the century gave a wet glare.
 
-**Что показали кадры** (`eye-light.bench`, Ryzen, 1920×1080, головы 3a и Вино, «задача 1 | задача 2» на одной сборке, плюс задача 2 с выключателем; вне git — `~/.local/share/gothic-ai/remaster/hero-head/eye-shader-2/`: `sheet.jpg`, `key.txt`, `clips/`). В стенд добавлены кадры обхода −50°, 0°, +50° (`<свет>-left`, `-mid`, `-right`): в записи обхода ракурса −50° не было.
-- Полоска блика на краю диска радужки у факела ушла: пик в кольце края радужки 3a 0,049 → 0,032 и 0,032 → 0,019.
-- Радужка сдвигается под куполом. Зрачок задачи 2 меряется против той же головы с выключателем: лимб на месте, разница — только преломление. Угол луча к оси глаза взят по задаче 1 того же кадра: её диск — яма 2,57 мм без роговицы, и её сдвиг равен 2,57·sin α. На 26 глазах и ракурсах замер к ожиданию по преломлению (2,95·tan(asin(sin α/1,336))·cos α): медиана 0,97, квартили 0,67–1,29. Например, 3a при солнце, α 51°: ожидание 1,33 мм, замер 1,27. Край радужки на кадрах ±50° цел, кольцо лимба не рвётся.
-- Блик роговицы у ламп стал точкой на роговице: при свече он появился на радужке, у задачи 1 его там нет. На обходе он не мерцает: изменение пика в глазах кадр к кадру внутри ракурса (95-й процентиль) у задачи 2 ×1,03–×1,07 против ×1,04–×1,09 у задачи 1 при пяти из шести свето-голов. Исключение — Вино у факела, вид +25°: точка блика в 1 пиксель у нижнего края радужки мигает кадр к кадру (0,025 ↔ 0,05; ×1,72, 8 скачков больше ×1,2 из 96). У задачи 1 там стоит полоска края диска.
-- Белок не посветлел ни в одном кадре: к задаче 1 при факеле 1,00–1,05, при свече 1,00, на солнце 0,92–0,93 у 3a и 1,00 у Вино. Ограничители задачи 1 держатся.
-- Голова задачи 1 на этой сборке — та же: в рамках глаз факела средняя разница с кадрами задачи 1 — 0,0000.
+**What the footage showed** (`eye-light.bench`, Ryzen, 1920×1080, head 3a and Wine, " 1 | problem 2" on a single build, plus 2 problem with switch; outside git — `~/.local/share/gothic-ai/remaster/hero-head/eye-shader-2/`: `sheet.jpg`, `key.txt`, `clips/`). The test bench has added frames of bypassing −50°, 0°, +50° (`<свет>-left`, `-mid`, `-right`): No −50° circumvention recording.
+- The flare strip on the edge of the iris disk at the torch has gone: the peak in the ring of the iris edge 3a 0,049 → 0,032 and 0,032 → 0,019.
+- Iris moves under the dome. The pupil of the 2 task is measured against the same head with the switch: the limb is in place, the difference is only refraction. The angle of the beam to the axis of the eye is taken by the problem 1 of the same frame: its disk is a 2,57 mm pit without a cornea, and its shift is equal to 2,57·sin α. On 26 eyes and angles, frozen to expectation by refraction (2,95·tan(asin(sin α/1,336))·cos α): median 0,97, quartile 0,67–1,29. For example, 3a in the sun, α 51°: expectation of 1,33 mm, measured 1,27. The edge of the iris on the frames ±50° intact, the limb ring does not break.
+- The glare of the cornea at the lamps became a point on the cornea: at the candle it appeared on the iris, the 1 problem does not have it there. On the bypass it does not flicker: the change in the peak in the eyes frame to frame inside the angle (95 percentile) in the problem 2 ×1,03–×1,07 vs × 1,04–×1,09 in the problem 1 at five of the six light-heads. Exception - Wine at the torch, type +25°: the point of glare in 1 pixel at the bottom edge of the iris flashes frame to frame (0,025 ↔ 0,05; ×1,72, 8 jumps greater than × 1,2 from 96).  1 has a strip of the edge of the disk.
+- The protein did not lighten in any frame: to the 1 problem with the 1,00–1,05,  1,00 candle, 0,92–0,93 sun in 3a and 1,00 wine.  1 problem constraints hold.
+- The head of the 1 problem on this assembly is the same: within the eyes of the torch, the average difference with the frames of the task is the same 1 — 0,0000.
 
-**Проверка.** `gothic-facerig-test` и `gothic-mesh-gltf-test` проходят без изменений (движок задачи 2 не трогает ни `FaceRig`, ни разбор). Экспорт без новых аргументов — побайтно как `main`.
+**Verification.** `gothic-facerig-test`  `gothic-mesh-gltf-test` is unchanged (2 does not affect `FaceRig` or parsing). Exports without new arguments - by the way `main`.
 
-**Цена.** `scripts/perf.sh face face-far` на Ryzen (3080, 1920×1080, два повтора, голова 3a с прядями, контент задачи 1 и задачи 2 на одной сборке): крупный план `face` — 120,3 и 119,0 кадра/с, видеокарта 2,738 и 2,768 мс (самый крупный вид — 2,778 и 2,834 мс); `face-far` — 118,6 и 118,8 кадра/с, видеокарта 2,662 и 2,674 мс. Сдвиг радужки — одно чтение текстуры на пиксель глаза: не больше +0,06 мс на крупном плане, вдали +0,01; кадры/с — в шуме повторов (1–2). Отчёты вне git — `perf/` рядом с кадрами.
+**Cost.** `scripts/perf.sh face face-far`  Ryzen (3080, 1920×1080, two repeats, head 3a with strands, etc.  1 and 2 tasks on a single assembly) close-up of `face` — 120,3 and 119,0 frame/s  2,738 and 2,768 ms (the largest type - 2,778 and 2,834 ms); `face-far` — 118,6 and 118,8 frame / s, 2,662 and 2,674 ms. Shifting the iris - one reading of the texture per pixel of the eye: no more than +0,06 ms on close-up, in the distance +0,01; s/s - in the noise of repetitions (1–2). Reports outside git — `perf/` next to frames.
 
-**Ограничения задачи 2.**
-- Купол не в геометрии: силуэт роговицы в профиль не выступает.
-- Блика неба в полдень нет в позе стенда.
-- Влажного шва у века нет.
-- Сдвиг идёт по нормали поверхности, а не по оси глаза; каустики и второй нормали радужки нет (по способу).
+**Limitations of the task 2.**
+- The dome is not in geometry: the corneal silhouette in profile does not appear.
+- The sky is not in the test bench at noon.
+- The century has no wet seam.
+- The shift is along the normal surface, not along the axis of the eye; there is no caustics and the second normal iris (by the method).
 
-**Не сделано.**
-- `build_head.py` не зовёт ни шаг глаза задачи 1, ни купол: это поток сборщика (`eye_material.py --depth` по голове после `cut`, экспорт с `--eye-orm` и `--cornea`).
+**Not done.**
+- `build_head.py` it does not call a step of the eye of the 1 problem, nor a dome: it is the flow of the assembler (`eye_material.py --depth` on the head after `cut`, export with `--eye-orm` and the scaling of the head `--cornea`).
 
-## Источники
+## Sources
 
-- Анатомия и оптика: [Wikipedia: Human eye](https://en.wikipedia.org/wiki/Human_eye), [Cornea](https://en.wikipedia.org/wiki/Cornea); [заметки по оптике глаза MSU](https://web.pa.msu.edu/courses/2010fall/PHY431/PostNotes/PHY431-Notes-Eyes.pdf); [CL Spectrum, выпуклость роговицы](https://clspectrum.com/issues/2012/november/contact-lens-case-reports/); [NCBI, зрачок](https://www.ncbi.nlm.nih.gov/books/NBK381/); [лимб](https://pmc.ncbi.nlm.nih.gov/articles/PMC6082326); [Peshek et al. 2011, лимбальное кольцо](https://escholarship.org/uc/item/0964610k); [Aston 2021, слёзный мениск](https://publications.aston.ac.uk/id/eprint/42843/1/TMH_methods_PURE_2021.pdf); [Russell et al. 2014, цвет склеры](https://pubmed.ncbi.nlm.nih.gov/25244481/).
-- Движки: [Epic, Photorealistic Character 4.27](https://dev.epicgames.com/documentation/en-us/unreal-engine/photorealistic-character?application_version=4.27); [форум MetaHuman о светящихся глазах](https://forums.unrealengine.com/t/metahuman-eye-occlusion-shader/541004); [Unity HDRP, глаза](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@16.0/manual/understand-eyes.html); [The Heretic: digital human](https://github.com/Unity-Technologies/com.unity.demoteam.digital-human), [блог](https://unity.com/blog/technology/making-of-the-heretic-digital-human-character-gawain); [Jimenez, курс SIGGRAPH 2012](https://www.advances.realtimerendering.com/s2012/index.html); [UnityEyes, Wood 2015](https://arxiv.org/pdf/1505.05916); [Reallusion, шов слезы](https://manual.reallusion.com/character-creator-4/content/enu/4.0/15_Digital_Human_Shader/Eyes/Digital-Human-Tearline-Shader.htm).
+- Anatomy and optics: [Wikipedia: Human eye](https://en.wikipedia.org/wiki/Human_eye), [Cornea](https://en.wikipedia.org/wiki/Cornea); [eye-notes MSU](https://web.pa.msu.edu/courses/2010fall/PHY431/PostNotes/PHY431-Notes-Eyes.pdf); [CL Spectrum, corneal](https://clspectrum.com/issues/2012/november/contact-lens-case-reports/); [NCBI, pupil](https://www.ncbi.nlm.nih.gov/books/NBK381/); [limbo](https://pmc.ncbi.nlm.nih.gov/articles/PMC6082326); [Peshek et al. 2011, limbal ring](https://escholarship.org/uc/item/0964610k); [Aston 2021, tear-meniscus](https://publications.aston.ac.uk/id/eprint/42843/1/TMH_methods_PURE_2021.pdf); [Russell et al. 2014, sclerose](https://pubmed.ncbi.nlm.nih.gov/25244481/).
+- Engines: [Epic, Photorealistic Character 4.27](https://dev.epicgames.com/documentation/en-us/unreal-engine/photorealistic-character?application_version=4.27); [ MetaHuman Forum on Light Eyes](https://forums.unrealengine.com/t/metahuman-eye-occlusion-shader/541004); [Unity HDRP, eyes](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@16.0/manual/understand-eyes.html); [The Heretic: digital human](https://github.com/Unity-Technologies/com.unity.demoteam.digital-human), [blog](https://unity.com/blog/technology/making-of-the-heretic-digital-human-character-gawain); [Jimenez, course SIGGRAPH 2012](https://www.advances.realtimerendering.com/s2012/index.html); [UnityEyes, Wood 2015](https://arxiv.org/pdf/1505.05916); [Reallusion, tear-stitch](https://manual.reallusion.com/character-creator-4/content/enu/4.0/15_Digital_Human_Shader/Eyes/Digital-Human-Tearline-Shader.htm).

@@ -1,240 +1,240 @@
-# Текстуры: мип по размеру на экране
+# Textures: Mip by size on the screen
 
-Исследование перед работой (2026-11-10). Повод — [стресс-замер](../../performance/2026-11-10-content-stress/README.md): память текстур первой выходит за бюджет, уже на текстурах ×2 по стороне.
+Research before work (2026-11-10). The reason - [stress-freeze](../../performance/2026-11-10-content-stress/README.md): texture memory is the first to go over budget, already on textures × 2 on the side.
 
-## Итог
+## Outcome
 
-- Сейчас уровень текстуры выбирается по кольцу кусков: в двух кольцах вокруг героя (до 128–192 м) — вся цепочка мипов, дальше — без двух старших. Память растёт как квадрат стороны текстуры: 81 → 234 → 901 МиБ на маршруте при ×1, ×2, ×4.
-- Если держать мип, который реально нужен экрану, память растёт с размером текстур намного медленнее. Для текстур ландшафта Хориниса в 1440p по правилу, как оно сделано в движке (материал в куске, запас в один уровень, спрос степенью двойки): 19–24 МиБ вместо 25–28 при ×1, 126–179 вместо 404–451 при ×4, 372–541 вместо 1614–1803 при ×8. Точный расчёт без запаса дал бы 9–13, 76–96 и 232–314 МиБ.
-- Для этого не нужна обратная связь с GPU и новые проходы: хватает расчёта на CPU по расстоянию и плотности текселей. Владельцы спроса остаются прежними (материал в куске, статичный объект, NPC): расчёт по материалу в куске требует на 8–27 % больше памяти, чем расчёт по каждому треугольнику, при ×1 и ×2 и на 20–60 % больше при ×4 и ×8.
-- Вид не должен измениться вообще: правильно выбранный мип — тот, который видеокарта и так бы взяла. Приёмка — кадры с выбором мипов против кадров со всеми полными текстурами.
-- **Поправка 2026-11-10.** Первая версия переписи ставила точку обзора не туда: файлы кусков хранят ось x зеркально, и «рынок», «гавань» и «лес» считались от зеркальных мест. Её числа (7 МиБ при ×1, 49–54 при ×4, выигрыш в 8–10 раз) были занижены примерно вдвое. Ошибку нашёл исполнитель шага 1 по дампу из движка; ниже — пересчёт, он сходится с движком (лес, ×4, 1117 пикселей: 96,5 МиБ по переписи, 95,5 МиБ по дампу).
+- Now the texture level is selected by the ring of pieces: in two rings around the hero (up to 128–192 m) - the entire chain of meeps, then - without two senior ones. Memory grows as a square of the texture side: 81 → 234 → 901 MIB on the route ×1, ×2, ×4.
+- If you hold the mip that the screen really needs, memory grows with the size of textures much slower. For the textures of the landscape of Khorinis in 1440p as it is made in the engine (material in a piece, stock in one level demand of degree of)two: 19–24 MB instead of 25–28 at ×1, 126–179 instead of 404–451 at ×4, 372–541 instead of 1614–1803 at ×8. Accurate calculation without margin would give 9–13, 76–96 and 232–314 MiB.
+- This does not require feedback from GPU and new passes: enough calculation for CPU on the distance and density of the texels. Demand owners remain the same (material in a piece, static object, NPC): calculation of the material in a piece requires 8–27 % more memory than the calculation for each triangle, at ×1 and ×2 and by 20–60 % greater at ×4 and ×8.
+- The view should not change at all: the right MIP is the one that the graphics card would take. Acceptance – frames with a choice of MIPs vs. frames with all full textures.
+- **Amendment 2026-11-10.** The first version of the census put the viewpoint in the wrong place: the files of the pieces are stored x axis mirror, and the "market", "harbour" and "forest" were counted from mirrored places. Its numbers (7 MiB at ×1, 49–54 at ×4, gain in 8–10 times) were underestimated by about half. The error was found by the performer of the step 1 on the dump from the engine; below - recalculation, it converges with the engine (forest, ×4, 1117 pixels: 96,5 MB census, 95,5 MB dump).
 
-## Цель
+## Goal
 
-Память текстур определяется разрешением экрана и бюджетом, а не размером исходных текстур. Текстуры 2K–4K можно ставить, не меняя бюджет; качество вблизи остаётся полным.
+Texture memory is determined by screen resolution and budget, not the size of the source textures.  2K–4K textures can be installed without changing the budget; quality in the near future is complete.
 
-## Эталон
+## Reference
 
-### Что измерено на стресс-наборах (Ryzen, RTX 3080)
+### What is measured on stress sets (Ryzen, RTX 3080)
 
-| | исходная | текстуры ×2 | текстуры ×4 |
+| | starting-point | texture ×2 | texture ×4 |
 |---|---:|---:|---:|
-| Живые текстуры на маршруте, МиБ | 81 | 234–246 | 901–946 |
-| Пик, МиБ | 81 | 265 | 1024 |
-| Текстуры при загрузке, МиБ | 13 | 30 | 103 |
-| Загрузка, тёплые кэши, с | 4,27 | 4,51 | 5,18 |
+| Live textures on the route, MiB | 81 | 234–246 | 901–946 |
+| Peak, MiB | 81 | 265 | 1024 |
+| Textures on loading, MIB | 13 | 30 | 103 |
+| Loading, warm caches, with | 4,27 | 4,51 | 5,18 |
 
-Цель понижений — 192 МиБ. Текстур ближнего кольца на хвосте мипов — 0: качество сейчас не страдает, страдает память.
+Purpose of downgrades - 192 MiB. Texture of the near ring on the tail of the meeps – 0: quality is not suffering, memory suffers.
 
-### Какой мип нужен
+### What kind of mip do you need
 
-Поверхность с плотностью `D` текселей на метр на расстоянии `d` метров от камеры занимает на экране `ppm(d) = H / (2·d·tan(fov/2))` пикселей на метр, если повёрнута к камере лицом (`H` — высота кадра в пикселях, `fov` — вертикальный угол). Нужный уровень:
+The surface with a density of `D` texels per meter at a distance of `d` meters from the camera takes on the `ppm(d) = H / (2·d·tan(fov/2))` screen pixels per meter, if turned to the camera face (`H` - frame height in pixels, `fov` - vertical angle). Levels required:
 
 ```
 λ = log2(D / ppm(d)) = log2(D · d · 2·tan(fov/2) / H)
 уровень = floor(λ), не меньше 0
 ```
 
-При `H = 1440` и `fov = 67,5°` (умолчание игры) `ppm(d) ≈ 1077 / d`.
+ `H = 1440` and `fov = 67,5°` (Silence of the game) `ppm(d) ≈ 1077 / d`.
 
-- Решает **самое растянутое** использование текстуры — наименьшая плотность: там тексели на экране крупнее всего.
-- Плотность треугольника берётся как корень из отношения площадей в UV и в мире. Строго видеокарта с анизотропной фильтрацией выбирает мип по более редкой из двух осей текстуры; на растянутой развёртке это резче. По площади мира растяжение (средняя плотность к плотности редкой оси) — 1,07 в медиане, 1,71 на 95-м процентиле, 2,14 на 99-м, то есть до одного уровня. Это покрывает запас; расчёт по редкой оси (`census.py --density axis`) стоил бы ещё 25–45 % памяти.
-- Оценка «лицом к камере» — верхняя граница нужной резкости. Наклонная поверхность с анизотропной фильтрацией (в движке включена по умолчанию) берёт мип по короткой оси следа, то есть тот же, что лицом. Поэтому оценка не занижает.
-- У края кадра перспектива растягивает поверхность до `1/cos²θ` раз: в углу 16:9 — до 2,85 раза, это 1,5 уровня. Отсюда запас в один уровень по умолчанию; хватает ли его, покажет приёмка по кадрам.
+-  **most extended** decides using texture is the lowest density: there are the largest Texels on the screen.
+- The density of the triangle is taken as a root from the ratio of areas in UV and in the world. Strictly graphics card with anisotropic filtering chooses the mip on the rarer of the two axes of texture; it's sharper on the stretched sweep. Over the area of the world stretch (average density to the density of a rare axis) 1,07 in the median 1,71 on 95- The percentile 2,14 on 99-m, up to one level. It covers the stock; rare axis (`census.py --density axis`) calculation would cost 25–45 % more memory.
+- "Face-to-camera score –" the upper limit of the desired sharpness. The inclined surface with anisotropic filtration (in the engine is enabled by default) takes the mip along the short axis of the track, that is, the same as the face. So the score doesn't underestimate.
+- At the edge of the frame, the perspective stretches the surface to `1/cos²θ` times: in the corner of 16:9 - up to 2,85 times, this is 1,5 level. From here, the stock is one level by default; if he is, he will be shown the scoring.
 
-### Перепись мира
+### Census of the world
 
-[`census.py`](census.py) читает куски мира готовой базы и заголовки DDS и считает байты текстур ландшафта (327 текстур в 16 кольцах от точки) при разных правилах. База Mac, Хоринис, 1440p (`--density area`):
+[`census.py`](census.py) reads chunks of the world ready-made base and headers DDS and counts bytes of landscape textures (327 textures in 16 rings from the dot) under different rules.  Mac base, Khorinis, 1440p (`--density area`):
 
-| МиБ, ×1 / ×2 / ×4 / ×8 по стороне | рынок | гавань | лес |
+| MiB, ×1 / ×2 / ×4 / ×8 on the side | market | harbor | forest |
 |---|---|---|---|
-| все полные | 52 / 209 / 835 / 3340 | то же | то же |
-| кольца, как было | 28 / 112 / 446 / 1782 | 28 / 113 / 451 / 1803 | 25 / 101 / 404 / 1614 |
-| по каждому треугольнику, без запаса | 12,0 / 27,8 / 67,3 / 195 | 11,0 / 29,2 / 70,7 / 199 | 9,0 / 22,4 / 63,4 / 187 |
-| по материалу в куске 64 м, без запаса | 12,9 / 35,2 / 95,8 / 314 | 12,4 / 36,4 / 90,5 / 265 | 9,5 / 25,1 / 76,1 / 232 |
-| то же с запасом в один уровень (`--bias 1`) | 18,3 / 47,6 / 137 / 379 | 16,8 / 46,7 / 143 / 359 | 13,3 / 33,5 / 96,0 / 300 |
-| как в движке: запас и спрос степенью двойки (`--bias 1 --quantise`) | 24,3 / 67,4 / 179 / 502 | 23,8 / 61,5 / 175 / 541 | 18,5 / 47,8 / 126 / 372 |
+| full | 52 / 209 / 835 / 3340 | same | same |
+| rings, as they were | 28 / 112 / 446 / 1782 | 28 / 113 / 451 / 1803 | 25 / 101 / 404 / 1614 |
+| in each triangle, without a margin | 12,0 / 27,8 / 67,3 / 195 | 11,0 / 29,2 / 70,7 / 199 | 9,0 / 22,4 / 63,4 / 187 |
+| material in a piece of 64 m, without stock | 12,9 / 35,2 / 95,8 / 314 | 12,4 / 36,4 / 90,5 / 265 | 9,5 / 25,1 / 76,1 / 232 |
+| level-side (`--bias 1`) | 18,3 / 47,6 / 137 / 379 | 16,8 / 46,7 / 143 / 359 | 13,3 / 33,5 / 96,0 / 300 |
+| as in the engine: supply and demand of the degree of two (`--bias 1 --quantise`) | 24,3 / 67,4 / 179 / 502 | 23,8 / 61,5 / 175 / 541 | 18,5 / 47,8 / 126 / 372 |
 
-В 1080p без запаса (материал в куске) на рынке — на 7–18 % меньше. Клетка 8 м вместо куска при запасе в уровень экономит 2–4 % при ×1, 10–18 % при ×4 и 17–26 % при ×8.
+V 1080p without stock (material in a piece) in the market - on 7–18 less. A 8 m cell instead of a piece at a stock level saves 2–4 % at ×1, 10–18 % at ×4 and 17–26 % at ×8.
 
-Что из этого следует:
+What does this mean:
 
-- Выигрыш правила, как оно сделано, против колец: в 1,2–1,4 раза при ×1, в 1,7–2,1 при ×2, в 2,5–3,2 при ×4, в 3,3–4,3 при ×8. Память всё ещё растёт с размером текстур, но примерно как сторона в степени 1,5, а не в квадрате.
-- Запас в один уровень стоит около 40 % байт, округление спроса до степени двойки — ещё около 30 %. Это два рычага на случай нехватки памяти: порядок действий сверх бюджета (шаг 3) снимает запас, а округление можно сделать вдвое мельче ценой более частого пересчёта владельцев.
-- Дробить владельцев мельче куска имеет смысл только для текстур ×4 и крупнее.
-- На верхнем уровне без запаса при ×4 остаются 25–35 текстур из 327, при ×1 — 51–73.
-- Плотность текселей ландшафта оригинала по площади: медиана 19 текселей на метр, 95-й процентиль — 105, 99-й — 190. При ×4 медиана — 76. Современный ориентир для игры от третьего лица — 512–1024 на метр. То есть ландшафт оригинала растянут сильно, и даже ×8 вблизи не избыточен.
+- Winning the rule, as it is done, against the rings  1,2–1,4 times at ×1, in 1,7–2,1 at ×2, in 2,5–3,2 at ×4, in 3,3–4,3 at ×8. Memory still grows with the size of textures, but it's about as a side to the 1,5 degree, not squared.
+- A stock in one level costs about 40 % bytes, rounding the demand to the degree of two - about another 30 %. These are two levers in case of memory shortage: the order of actions over budget (3 step) removes the reserve, and rounding can be done twice as small at the cost of more frequent recount of owners.
+- Cutting owners smaller pieces makes sense only for textures ×4 and larger.
+- At the upper level without margin at ×4 remain 25–35 textures from 327, with ×1 — 51–73.
+- Density of the original landscape texels by area: median 19 texels per meter, 95 percentile - 105, 99 — 190. At ×4 median — 76. Modern reference point for third-person play - 512–1024 per meter. That is, the landscape of the original is stretched strongly, and even ×8 near is not redundant.
 
-Перепись считает только текстуры меша мира. Статичные объекты, NPC, предметы, небо и интерфейс в неё не входят; на маршруте они дают остальное до 81 МиБ.
+Census counts only textures of world's meddling. Static objects, NPC, objects, sky and interface are not included in it; on the route they give the rest up to 81 MiB.
 
-## Как решают другие
+## How other projects solve this
 
-| Кто | Как выбирает мип | Бюджет и поведение сверх него |
+| Whoa | How to choose a mip | Budget and behavior beyond it |
 |---|---|---|
-| Unreal, обычный стриминг | По каждому примитиву: границы, «размер текселя в мире», точка обзора; затем видимость | Пул в МБ, может ограничиваться видеопамятью. Сверх пула снимает по одному мипу: сначала невидимые и давно не виденные, ландшафт и персонажи держит дольше. Есть общий сдвиг мипов для малых пулов |
-| Unity | Границы рендерера, камера и «метрика распределения UV» меша | Бюджет 512 МБ по умолчанию. Предел снижения (2 уровня) сильнее бюджета, поэтому бюджет может быть превышен. Расчёт размазан по кадрам: после смены плана нужно ждать |
-| Tainted Grail на Unity | Свой расчёт: обратная плотность UV × множитель от камеры, расстояния и радиуса; минимум по всем владельцам текстуры | 3,4 ГБ со всеми полными против 1,2 ГБ со стримингом |
-| Titanfall 2 | Заранее посчитанные гистограммы покрытия экрана по материалам и мипам для столбцов мира; для динамики — по градиентам UV треугольников при загрузке, вклад ∝ 1/(tan(fov/2)·d)² | Мипы меньше 64 КиБ постоянны. Не снимает, пока не грузит что-то важнее. 2 запроса чтения в полёте, создание текстур — не больше 2 за кадр в своём потоке. Пул 375–1250 МиБ на ПК плюс около 400 МиБ постоянных; около 0,8 мс CPU на кадр |
-| Sampler Feedback, виртуальные текстуры | GPU сам пишет, какой мип запросил | Точно, учитывает перекрытия, но разбор обратной связи стоит времени на каждый ресурс; три младших мипа всегда на месте. Titanfall 2 от новых проходов GPU отказался |
+| Unreal, streaming | For each primitive: borders, "the size of the world's texel," point of view; then-visibility | Pool in MB, may be limited to video memory. Over the pool shoots one mipa: first invisible and long unseen, landscape and characters hold longer. There's a general shift of mips for small pools |
+| Unity | Renderer boundaries, "camera and the UV"distribution metric |  512 MB budget default. The reduction limit (2 level) is stronger than the budget, so the budget can be exceeded. Calculation is smeared on the staff: after the change of plan you need to wait |
+| Tainted Grail on Unity | Calculation: inverse density UV × multiplier from camera, distance and radius; at least for all owners of texture | 3,4 GB with all full vs 1,2 GB with streaming |
+| Titanfall 2 | Pre-calculated screen coverage histograms for materials and mipams for world columns; for dynamics - according to the gradients of UV triangles at loading, the contribution ∝ 1/(tan(fov/2)·d)² | Mips smaller than 64 KIB are constant. It doesn't take off until it loads something more important. 2 in-flight reading request, texture creation — no more than 2 per frame in its stream. Pool 375–1250 MiB on PC plus about 400 MiB constants; about 0,8 ms CPU per frame |
+| Sampler Feedback, virtual texture | GPU he writes what Mip asked for | Right, takes into account overlaps, but analysis of feedback costs time for each resource; the three junior mipas are always in place. Titanfall 2  GPU has refused to accept new passes |
 
-Источники: [Unreal: обзор](https://dev.epicgames.com/documentation/en-us/unreal-engine/texture-streaming-overview-for-unreal-engine) и [настройка](https://dev.epicgames.com/documentation/en-us/unreal-engine/texture-streaming-configuration-in-unreal-engine); [Unity: стриминг мипов](https://docs.unity3d.com/2022.3/Documentation/Manual/TextureStreaming.html) и [API](http://docs.unity3d.com/2022.3/Documentation/Manual/TextureStreaming-API.html); [Tainted Grail](https://dev.to/kamilvdono/deep-dive-tainted-grail-4-mipmaps-streaming-1aj3); [Titanfall 2, GDC 2017](https://media.gdcvault.com/gdc2017/Presentations/Barb_Chad_EfficientTextureStreaming.pdf); [Sampler Feedback Streaming](https://github.com/GameTechDev/SamplerFeedbackStreaming); [BeamNG](https://documentation.beamng.com/modding/materials/texture_streaming/).
+Sources: [Unreal: survey](https://dev.epicgames.com/documentation/en-us/unreal-engine/texture-streaming-overview-for-unreal-engine) and [setup](https://dev.epicgames.com/documentation/en-us/unreal-engine/texture-streaming-configuration-in-unreal-engine); [Unity: streaming](https://docs.unity3d.com/2022.3/Documentation/Manual/TextureStreaming.html) and [API](http://docs.unity3d.com/2022.3/Documentation/Manual/TextureStreaming-API.html); [Tainted Grail](https://dev.to/kamilvdono/deep-dive-tainted-grail-4-mipmaps-streaming-1aj3); [Titanfall 2, GDC 2017](https://media.gdcvault.com/gdc2017/Presentations/Barb_Chad_EfficientTextureStreaming.pdf); [Sampler Feedback Streaming](https://github.com/GameTechDev/SamplerFeedbackStreaming); [BeamNG](https://documentation.beamng.com/modding/materials/texture_streaming/).
 
-Ловушки, которые они описывают:
+The traps they describe:
 
-- **Бюджет, который нельзя соблюсти.** У Unity предел снижения сильнее бюджета. У нас так же: ближнее кольцо не понижается ради цели. Правило сверх бюджета должно доводить до конца.
-- **Нулевой и слишком малый бюджет.** У Titanfall 2 нулевой пул ломал игру; малый даёт заметную подгрузку.
-- **Владельцы без плотности UV.** Процедурные меши, декали, частицы, шейдеры не на UV0 в Unity требуют ручного уровня. У нас такие владельцы должны оставаться на полном уровне, а не получать ноль.
-- **Смена плана и телепорт.** Расчёт, размазанный по кадрам, отстаёт; Unity и Unreal советуют ждать или подгружать заранее. Titanfall 2 выручали данные, привязанные к месту.
-- **Дёрганье на пороге.** Документированной «мёртвой зоны» ни у кого не нашлось; Titanfall 2 просто не снимает мип, пока память не нужна под более важное. У нас понижение уже идёт только под давлением памяти и после 5 секунд.
-- **Создание текстур в главном потоке и «асинхронное» чтение, которое блокирует.** У нас чтение и загрузка уже в фоне, публикация — одна за кадр.
-- **Предсказание по скорости камеры** в источниках не описано.
+- **A budget that cannot be kept.**  Unity cuts are higher than budget. The same goes for the near ring, which does not go down for the goal. The rule over budget should be carried to the end.
+- **Zero and too little budget.**  Titanfall 2 has zero pool to break the game; small-sized.
+- **Owners without density UV.** Procedural intersections, decals, particles, shaders not on UV0 in Unity require manual level. We have such owners should remain at the full level, not get zero.
+- **Change of plan and teleport.** The calculation, smeared on the staff, lags behind; Unity  Unreal is advised to wait or load in advance. Titanfall 2 they've got data tied to the place.
+- **Twitching on the doorstep.** No one has a documented "dead zone"; Titanfall 2 it just doesn’t take off the meep until the memory is needed for more important things. We are already downgraded only under memory pressure and after 5 seconds.
+- **Creating textures in the main stream and "asynchronous" reading that blocks.** We have reading and downloading already in the background, the publication is one per frame.
+- **Prediction by camera speed** unspecified.
 
-## Что умеет движок
+## Engine capabilities
 
-По коду на `98b818fc1` ([как работает сейчас](../../../docs/world-streaming-textures.md)):
+Code on `98b818fc1` ([how it works now](../../../docs/world-streaming-textures.md)):
 
-- **Два уровня.** `Full` и `Tail` (`firstMip = 2`, стороны не меньше 64) — булево поле записи текстуры. Читатель `Pixmap::loadDdsMipTail(input, firstMip, minSize)` уже принимает любой первый уровень.
-- **Спрос — в кольцах кусков.** Владелец сообщает расстояние Чебышёва своего куска до куска героя или камеры (0–4) или «всегда полный». Текстура берёт минимум по владельцам; `≤ 2` — полный. Владельцы: пакеты ландшафта (материал в куске), статичные объекты, NPC, предметы в мире; герой, частицы, небо и интерфейс — всегда полные.
-- **Пересчёт — по событиям** смены куска героя или камеры, без обхода владельцев в кадре.
-- **Одна загрузка в полёте** и одна публикация за кадр; повышение сразу, понижение — после 5 секунд, только при превышении цели 192 МиБ, по LRU.
-- **Подмена без пересборки:** identity текстуры и слоты bindless сохраняются, меняется payload. Текстура при смене уровня создаётся заново целиком.
-- **Анизотропная фильтрация** включена по умолчанию в сэмплерах Tempest.
+- **Two levels.** `Full`  `Tail` (`firstMip = 2`, sides not less than 64) – Boolean field of texture writing.  `Pixmap::loadDdsMipTail(input, firstMip, minSize)` readers already accept any first level.
+- **Demand - in the rings of pieces.** The owner reports the distance of Chebyshev to the piece of the hero or camera (0–4) or "always full". Texture takes a minimum by owner; `≤ 2` — full-fledged. Owners: Landscape packages (material in a piece), static objects, NPC, items in the world; hero, Particles, Sky and Interface – Always Complete.
+- **Recalculation - by event** changing a piece of hero or camera, without bypassing the owners in the frame.
+- **One load in flight** one-off; increase immediately, decrease - after 5 seconds, only if the goal of 192 MB is exceeded LRU.
+- **Re-build replacement:** identity  bindless textures and slots are saved, changing payload. Texture when changing the level is created all over again.
+- **Anisotropic filtration** included by default in samplers Tempest.
 
-Пробелы:
+Gaps:
 
-- Плотность UV нигде не считается и не хранится: ни в кусках мира, ни в мешах.
-- Расстояние в метрах до границ владельца для текстур не используется.
-- Tempest не сообщает объём видеопамяти: бюджет задаётся только настройкой.
-- Хвост читается только у DXT1/3/5. Материалы в BC4/5/7 всегда были бы полными.
-- Метрика недобора есть только для «ближняя текстура на хвосте».
+-  UV density is not considered or stored anywhere: neither in pieces of the world nor in mesh.
+- Distance in meters to owner's boundaries for textures not used.
+- Tempest does not indicate the amount of video memory: the budget is set only by setting.
+- The tail is only readable by the DXT1/3/5.  BC4/5/7 materials would always be complete.
+- The shortfall metric is only for "near texture on the tail".
 
-## Способ
+## Approach
 
-1. **Спрос в единицах разрешения.** Владелец сообщает не кольцо, а нужное разрешение: сколько пикселей экрана приходится на одну единицу UV, `R = ppm(d) / u`, где `u` — наименьшая плотность UV владельца (единиц UV на метр), `d` — расстояние от камеры или героя до его границ. Величина не зависит от размера текстуры, поэтому albedo, normal и ORM одного материала получают каждый свой уровень: `floor(log2(√(W·H) / R)) − запас`. Спрос округляется до степени двойки: владелец меняет регистрацию, только когда расстояние меняется примерно вдвое.
-2. **Плотность UV владельца** считается один раз: у пакета ландшафта — при сборке пакета куска, у меша — при его загрузке (для объекта умножается на масштаб). Вырожденные треугольники не учитываются. Нет плотности — владелец остаётся на полном уровне.
-3. **Уровней столько, сколько мипов.** Запись хранит номер первого резидентного уровня. Нижний предел прежний: стороны не меньше 64.
-4. **Загрузка сразу до нужного уровня**, не по одному мипу: текстура всё равно создаётся заново. Несколько загрузок в полёте (начать с двух), первой идёт текстура с наибольшим недобором.
-5. **Понижение как сейчас:** после задержки и только под давлением памяти. Пока память в цели, лишнее не выбрасывается.
-6. **Бюджет от видеопамяти** (отдельный шаг): Tempest сообщает объём (`VK_EXT_memory_budget`, `recommendedMaxWorkingSetSize`), цель — его доля с нижней и верхней границей; настройка игрока сильнее. Сверх цели по порядку: текстуры без спроса; понижение до нужного уровня; запас 1 → 0; общий сдвиг на уровень, начиная с дальних. Обязательный полный уровень (герой, интерфейс) не трогается.
-7. **Выключатель:** прежнее правило колец остаётся за флагом на время перехода.
+1. **Demand in permit units.** The owner does not tell the ring, but the desired resolution: how many pixels of the screen is per unit UV, `R = ppm(d) / u`,  `u` is the lowest density of UV of the owner (UV units per meter), `d` is the distance from the camera or hero to its boundaries. The size is independent of the size of the texture, so the albedo, normal and ORM of a single material get each level: `floor(log2(√(W·H) / R)) − запас`. Demand is rounded to the degree of two: the owner changes registration only when the distance changes about twice.
+2. **Owner's UV density** is considered once: the landscape package - when assembling a piece package, the mesh - when it is loaded (for the object multiplied by the scale). Degenerate triangles are not included. No density – the owner stays at full level.
+3. **There are as many levels as there are mips.** The record stores the number of the first resident level. Lower limit former: sides not less 64.
+4. **Download immediately to the desired level**, not one mip: texture is still being recreated. Several loads in flight (start with two), the first is the texture with the greatest shortage.
+5. **Downgrade like this:** after delay and only under memory pressure. As long as memory is in the target, no excess is thrown away.
+6. **Video budget** (separate step:) Tempest reports volume (`VK_EXT_memory_budget`, `recommendedMaxWorkingSetSize`), the goal is its share with the lower and upper bounds; player-setting. Over the Goal in Order: Textures Without Demand; downgradation; stockpile 1 → 0; general shift to a level, starting from the far. Mandatory full level (hero, interface) is not touched.
+7. **Disable switch:** the old rule of rings remains with the flag during the transition.
 
-Шаги (каждый — свой PR):
+Steps (each one's own PR):
 
-| Шаг | Что | Зачем отдельно |
+| Step | What | Why not separately |
 |---|---|---|
-| 1 | Уровни вместо двух состояний; плотность UV и спрос в единицах разрешения для ландшафта и статичных объектов; две загрузки в полёте; метрики | Основной выигрыш памяти |
-| 2 | NPC, предметы в мире и интерактивные объекты (mobsi) по расстоянию; начальная загрузка по уровням; первый кадр после телепорта | На ×4 эти владельцы держат около половины памяти; загрузка на ×4 возвращается к исходной |
-| 3 | Объём видеопамяти из Tempest, цель от него, порядок действий сверх цели | Нужен замер на Mac с общей памятью |
-| 4 | По итогам замеров: больше загрузок в полёте, упреждение по скорости | Только если метрика недобора не ноль |
-| 5 | Хвост и чтение BC4/5/7 | Когда свои материалы перейдут на эти форматы |
+| 1 | Levels instead of two states;  UV density and demand in resolution units for landscape and static objects; two-loads in flight; metrics | The main memory gain |
+| 2 | NPC, world objects and interactive objects (mobsi) by distance; level-loading; post-teleport | On ×4, these owners hold about half of their memory; ×4 loading returns to the original |
+| 3 | The amount of video memory from Tempest, the purpose from it, the order of actions beyond the goal | Measurement on Mac with shared memory |
+| 4 | According to the results of measurements: more loads in flight, speed warning | Only if the metric of the shortfall is not zero |
+| 5 | Tail and reading BC4/5/7 | When will your content be transferred to these formats |
 
-BC7 и BC5 память не уменьшают (8 бит на пиксель, как DXT5); это шаг про качество, а не про бюджет.
+BC7  BC5 memory is not reduced (8 bits per pixel, as in the case of DXT5); it’s about quality, not budget.
 
-## Итоги шага 1 (2026-11-11)
+## Outcome of the step 1 (2026-11-11)
 
-Шаг 1 влит ([#1172](https://github.com/kaifaty/GothicAI/pull/1172)): уровни вместо двух состояний, спрос по размеру на экране для ландшафта и статичных объектов, две загрузки в полёте, метрики, выключатель `texture_screen_mips`. Как работает — [текстуры стриминга](../../../docs/world-streaming-textures.md). Приёмка — на Ryzen (RTX 3080), наборы `base`, `t2`, `t4`, версия `beb32bb2e`.
+ 1 infused ([#1172](https://github.com/kaifaty/GothicAI/pull/1172)): levels instead of two states, screen size demand for landscape and static objects, two in-flight loads, metrics, switch `texture_screen_mips`. How it works — [streaming texture](../../../docs/world-streaming-textures.md). Acceptance – on Ryzen (RTX 3080),  `base`, `t2`, `t4`, version `beb32bb2e`.
 
-| Живые текстуры на маршруте, МиБ | правило колец | шаг 1 |
+| Live textures on the route, MiB | ring-rule | step 1 |
 |---|---:|---:|
 | `base` | 81 | 72–75 |
 | `t2` | 234–246 | 191–192 |
 | `t4` | 901–946 | 457–486 (800×600: 439–465) |
-| `t4`, пик | 1024 | 680 |
+| `t4`, peak | 1024 | 680 |
 
-- **`t2` — ровно в цели 192 МиБ:** понижение доводит до цели и дальше не идёт.
-- **`t4` в цель не укладывается, и одним шагом 1 не мог.** Из 457 МиБ в конце прохода: NPC и предметы — 205, ландшафт — 193, статика — 46, прочее — 14. Разбор ландшафта по дампу движка (`OPENGOTHIC_TEXTURE_DUMP`): правило требует 95,5 МиБ; ещё 38 держат интерактивные объекты (mobsi) по правилу колец, 21 — статика на общих текстурах, 16 — владельцы без пригодной плотности, 8 — всегда полные, 6 — ещё не понижено, 4 — запаздывающие степени.
-- **Вид в покое не изменился.** Кадры `streaming-shots` в 1728×1117 против правила колец: на `base` с целью 0 МиБ (каждая текстура на расчётном уровне) — 0, 0, 1 и 27 пикселей из 1,9 млн; на `t4` — 11–40 пикселей с разницей 1 (остров — до 9). Шум стенда — до 14 пикселей. От кадров со всеми полными текстурами оба правила отличаются одинаково (гавань 0,36 %, остров 0,88 % пикселей): это свойство стриминга до шага 1, не выбора уровня.
-- **Первый кадр после телепорта под давлением памяти размыт** (`perf-market-teleport` на `t4` и на `base` с целью 0): половина кадра отличается. У правила колец этого нет. Перенесено в шаг 2.
-- **Кадр.** p99 облёта с уровнями: бег 11,1–11,9 мс, полёт 11,8–12,3 мс; правило колец в той же серии — 11,8 и 12,3. Зона спроса в среднем +0,03–0,04 мс на беге и +0,10–0,13 мс на полёте. Первая версия давала хвост +0,3 мс на беге и +0,6–0,9 мс на полёте: смена куска перерегистрировала всех владельцев, включая тех, чей уровень не менялся.
-- **Недобор в движении** (текстуро-секунды на проход, бег / полёт): `base` 3,4 / 0 (кольца 7,4 / 0), `t2` 5,2 / 3,4, `t4` 16,5 / 12,5 (кольца 28,3 / 8,6). Ноль на беге не достигнут: текстуры повышаются по мере приближения, пик — 8–12 текстур разом.
-- **Тесты.** `gothic-material-texture-test` — 768 утверждений; `check_walk` прошёл.
+- **`t2` — exactly on target 192 MiB:** downgrading leads to the goal and does not go on.
+- **`t4` it is not a target, and 1 cannot be reached in one step.** From 457 MiB at the end of the aisle: NPC and objects - 205, landscape - 193, statics - 46, etc — 14. Landscape analysis by engine dump (`OPENGOTHIC_TEXTURE_DUMP`): rule requires 95,5 MiB;  38 also holds interactive objects (mobsi) according to the rule of rings, 21 - statics on common textures 16 – owners without suitable density, 8 – always complete, 6 – not yet lowered, 4 – lagging degrees.
+- **The view of peace hasn't changed.**  `streaming-shots` frames in 1728×1117 vs. the Ring Rule: on `base` with a 0 MIB target (each one texture at the calculated level) – 0, 0, 1 and 27 pixels from 1,9 million;  `t4` — 11–40 pixels with a difference of 1 (island - up to the 9). Stand noise - up to 14 pixels. From frames with all full textures, both rules differ equally (harbour 0,36 %, island 0,88 % pixels): this property of streaming to the step 1, not selecting the level of the game.
+- **First frame after teleport under memory pressure blurred** (`perf-market-teleport`  `t4` and `base` for 0): Half the frame is different. The ring rule doesn't have that. Moved one step further 2.
+- **Frame.** p99 flight with levels: 11,1–11,9 ms, flight 11,8–12,3 ms; the rule of rings in the same series is 11,8 and 12,3. Demand area averages +0,03–0,04 ms on the run and +0,10–0,13 ms on the flight. The first version gave the tail of +0,3 ms on the run and +0,6–0,9 ms on the flight: the change of the piece re-registered all owners, including those whose level did not change.
+- **Sub-draft in motion** (texture-seconds per pass, run / flight) `base` 3,4 / 0 (7,4 / 0), `t2` 5,2 / 3,4, `t4` 16,5 / 12,5 (rings 28,3 / 8,6). Zero on the run is not reached: textures increase as you approach, peak – 8–12 textures at once.
+- **Tests.** `gothic-material-texture-test` — 768 assertions; `check_walk` passed.
 
-Что приёмка не покрыла: Mac, настоящие текстуры высокого разрешения (у увеличенных нет новых деталей), время до резкости после телепорта числом. Пять прогонов облёта за вечер шли в 14 раз медленнее реального времени и были убиты по таймауту — и с уровнями, и по правилу колец; повторы прошли, причина на стенде не найдена.
+What the reception didn't cover: Mac, real high-resolution textures (enlarged ones don't have new parts), time to sharpness after teleport number. Five flyby runs in an evening went 14 times slower than real time and were killed by timeout - both with levels and by the rule of rings; repeats passed, the reason in the test environment was not found.
 
-## Итоги шага 2 (2026-11-11)
+## Outcome of the step 2 (2026-11-11)
 
-Шаг 2 влит ([#1198](https://github.com/kaifaty/GothicAI/pull/1198)): NPC, предметы в мире и интерактивные объекты получают уровень по расстоянию; мир грузится с самого грубого уровня и перед первым кадром догружается до нужного; после прыжка вида больше чем на 50 м текстуры с недобором от двух уровней догружаются до кадра. Замеры — Ryzen, RTX 3080, окно 1728×1117, итоговая ветка PR.
+ 2 Influences ([#1198](https://github.com/kaifaty/GothicAI/pull/1198)): NPC, objects in the world and interactive objects are leveled by distance; the world is loaded from the roughest level and before the first frame is loaded to the desired level; after jumping the view more than 50 m textures with a gap from two levels are loaded to the frame. Measurements - Ryzen, RTX 3080, 1728×1117 window, final branch PR.
 
-| Живые текстуры на маршруте, МиБ | шаг 1 | шаг 2 |
+| Live textures on the route, MiB | step 1 | step 2 |
 |---|---:|---:|
 | `base` (800×600) | 72–75 | 69–70 |
 | `t2` | 191–192 | 192 |
 | `t4` | 457–486 | 266–288 |
-| `t4`, пик | 680 | 524–533 |
+| `t4`, peak | 680 | 524–533 |
 
-- **`t4` по категориям в конце проходов:** NPC и предметы — 70–73 МиБ (было 205–217), ландшафт — 158–175 (было 193–209: интерактивные объекты и NPC больше не держат общие с ним текстуры целыми), статика — 25–27 (было 46), прочее — 14. В цель 192 МиБ `t4` по-прежнему не укладывается; это шаг 3.
-- **`t2` стоит в цели:** пока память в её пределах, ничего не понижается, поэтому выигрыша не видно.
-- **Вид в покое не изменился.** Новый сценарий [`texture-owners-shots`](../../../scripts/bench/texture-owners-shots.bench) — лицо и фигура NPC, NPC с 10 и 15 м, сундук, меч на траве, скамья — против правила колец: на `base` с целью 0 МиБ и на `t4` не больше 42 пикселей из 1,9 млн с разницей до 3. Четыре точки `streaming-shots` — не больше 38 пикселей.
-- **Первый кадр после телепорта.** `perf-market-teleport`: на `t4` отличается 0,05 % пикселей, на `base` с целью 0 — 1,6 % (на шаге 1 — около половины кадра). Кадр после прыжка к NPC (`owner-npc-teleport`): на `base` 5 пикселей, на `t4` — 9 %, земля у камеры на уровень грубее, сам NPC чёткий. Синхронная догрузка в облётах занимает 16–89 мс, до нулевого недобора проходит 1,2–2,7 с.
-- **Загрузка.** `t4` с тёплыми кэшами — 4,73 с, `base` — 4,92 с (на шаге 1: 4,86 и 4,49 с; разброс между прогонами — десятые секунды). Текстур к концу загрузки мира на `t4` — 13 МиБ вместо 103; через пять секунд после первого кадра — 225 МиБ вместо 358.
-- **Кадр на `base`.** p99: бег 11,7 мс, полёт 12,5 мс; правило колец в той же серии — 12,0 и 12,6. Зона спроса в среднем 0,047 мс на беге и 0,138 мс на полёте (шаг 1: 0,034 и 0,100).
-- **Недобор в движении** (текстуро-секунды на проход, бег / полёт): `base` 5,3–5,5 / 0, `t2` 9,6 / 3,4, `t4` 27,4–29,6 / 34,1–41,3 в двух прогонах (шаг 1: 16,5 / 12,5). На `t4` он вырос: живых текстур стало меньше, но память всё ещё выше цели, поэтому каждая текстура выше своего уровня понижается через пять секунд и перечитывается при приближении — около 4000 загрузок за облёт против 3100. Это вопрос шага 3 (цель от объёма видеопамяти) и, если останется, шага 4.
-- **Найдено ревью и исправлено до мержа:** один запас расстояния тратился и на движение вида, и на движение самого NPC — уровень мог отстать на один-два и остаться таким. Теперь допуск на движение владельца (не больше 4 м) фиксируется при его собственном пересчёте, а каждый пересчёт меряет до сферы, увеличенной на этот допуск: ошибка только в сторону резкости.
-- **Тесты.** `gothic-material-texture-test` — 752 утверждения; `check_walk` прошёл.
+- **`t4` by category at the end of the aisles:** NPC and objects - 70–73 MiB (was 205–217), landscape - 158–175 (was 193–209: interactive objects and NPC no longer hold the textures in common with it)whole, statics – 25–27 (formerly 46), etc — 14. The 192 MiB `t4` is still not fitting; step 3.
+- **`t2` target:** as long as the memory is within it, nothing decreases, so the winnings are not visible.
+- **The view of peace hasn't changed.** The new [`texture-owners-shots`](../../../scripts/bench/texture-owners-shots.bench) scenario is the face and figure of NPC, NPC with 10 and 15 m, chest, sword on the grass, bench - against the rule of rings on `base` for 0 MiB and on `t4` no more than 42 pixels from 1,9 million with a difference of up to 3. Four `streaming-shots` points are no more than 38 pixels.
+- **First post-teleport shot.** `perf-market-teleport`:  `t4` differs from 0,05 % pixels  `base` for 0 — 1,6 % (at step 1 – about half the frame). Frame after jumping to NPC (`owner-npc-teleport`): on `base` 5 pixels  `t4` — 9 %, the ground at the camera is coarser, the NPC itself is clear. Synchronous overload in overflights takes 16–89 ms, to zero deficiency passes 1,2–2,7 s
+- **Downloading.** `t4` with warm caches - 4,73 s `base` — 4,92 s (in step 1: 4,86 and 4,49 s; spread between runs - tenths of a second). Texture to end loading the world on `t4` — 13 MIB instead 103; five seconds after the first frame, 225 MIB instead 358.
+- **Picture on `base`.** p99:  11,7 ms, flight 12,5 ms; the rule of rings in the same series is 12,0 and 12,6. Average demand area 0,047 sm on the run and 0,138 ms in flight (step 1: 0,034 and 0,100).
+- **Sub-draft in motion** (texture-seconds per pass, run/flight:) `base` 5,3–5,5 / 0, `t2` 9,6 / 3,4, `t4` 27,4–29,6 / 34,1–41,3 in two runs (step 1: 16,5 / 12,5). It grew on `t4`: there are fewer live textures, but the memory is still higher than the target, so each texture above its level is lowered in five seconds and rereaded as it approaches – about 4000 downloads per flyby against the target 3100. It is a matter of 3 step (target of video memory) and, if left, step 4.
+- **Found a review and corrected to merj:** one margin of distance was spent on the movement of the species, and on the movement of the NPC itself - the level could lag one or two behind and remain so. Now the tolerance for the movement of the owner (not more than 4 m) is fixed at his own count, and each count measures to a sphere increased by this tolerance: the error is only in the direction of sharpness.
+- **Tests.** `gothic-material-texture-test` — 752 confirmation; `check_walk` passed.
 
-Что приёмка не покрыла: Mac, настоящие текстуры высокого разрешения, вид в движении (нужен ролик прохода по городу на `t4`), толпу NPC вдоль границы куска. Голова и оружие NPC считаются сферой вокруг его позиции, а не кости: на крупном плане лица запаса в один уровень хватило. Облёт на `t4` переполнял буфер профилировщика текстур (20 000 событий), числа взяты из `streaming.csv`; буфер увеличен до 100 000. Два прогона облёта из десяти снова шли на стенде в десятки раз медленнее и были убиты по таймауту, с уровнями и без.
+What the reception didn't cover: Mac, real high-resolution textures, view in motion (needs a roller of a city pass on `t4`), a NPC crowd along the boundary of the piece. The head and weapons of the NPC are considered the sphere around its position, not the bone: on the close-up face of the stock in one level was enough. Flyover on `t4` overflowed the texture profiler buffer (20 000 events), numbers taken from `streaming.csv`; buffer 100 000. Two out of ten runs of the flyby again went in the test environment tens of times slower and were killed by timeout, with and without levels.
 
-## Итоги шага 3 (2026-11-12)
+## Outcome of the step 3 (2026-11-12)
 
-Шаг 3 влит ([#1220](https://github.com/kaifaty/GothicAI/pull/1220)): цель памяти текстур берётся от бюджета видеопамяти устройства (Vulkan `VK_EXT_memory_budget`, Metal `recommendedMaxWorkingSetSize`), а выше цели действует порядок: сначала уходят невостребованные текстуры, потом востребованные понижаются до нужного уровня, потом ступень делает нужный уровень грубее — дальние раньше ближних. 192 МиБ остались нижней границей цели и целью по умолчанию, когда бюджет не читается. Как работает — [`docs/world-streaming-textures.md`](../../../docs/world-streaming-textures.md).
+ 3 Infused ([#1220](https://github.com/kaifaty/GothicAI/pull/1220)): The texture memory target is taken from the device’s video memory budget (Vulkan `VK_EXT_memory_budget`, Metal `recommendedMaxWorkingSetSize`) and above the target is the order of first leave unclaimed textures, then the demanded are lowered to the desired level, then the stage makes the desired level coarser - far ahead of the neighbors. 192 The MBA remained the lower bound of the target and the default target when the budget is not read. How it works — [`docs/world-streaming-textures.md`](../../../docs/world-streaming-textures.md).
 
-| `t4`, облёт 1728×1117, Ryzen | шаг 2 | шаг 3 |
+| `t4`, fly-by 1728×1117, Ryzen | step 2 | step 3 |
 |---|---:|---:|
-| Цель, МиБ | 192 | 2312–2313 (правило) |
-| Живые текстуры в конце проходов, МиБ | 266–288 | 791 |
-| Недобор, бег / полёт, текстуро-секунды | 27–30 / 34–41 | 13,1 / 0 |
-| Загрузок за сессию | ~4000 | 715 |
+| Target, MiB | 192 | 2312–2313 (rule) |
+| Live textures at the end of aisles, MiB | 266–288 | 791 |
+| Slogging, running/flying, texture-seconds | 27–30 / 34–41 | 13,1 / 0 |
+| Downloads per session | ~4000 | 715 |
 
-- **Цель 192 МиБ принудительно** (`OPENGOTHIC_TEXTURE_TARGET_MB=192`, как на слабой карте): в конце проходов 190,6 и 208,9 МиБ, ступень 3, глубже всего 4; недобор 19,0 / 17,8. Полёт кончается выше цели на текстурах, ждущих пятисекундной задержки понижения (42–47 МиБ).
-- **Подставной бюджет 2048 МиБ:** цель 512 МиБ, живых 510 МиБ, ступень 0. При 1350 МиБ цель упирается в свободное место и держится на 296 МиБ весь проход.
-- **Mac M1 Pro (Metal):** бюджет 25 559 МиБ, общая память, цель 3194 МиБ (1/8 бюджета), ступень 0.
-- **Кадр на `base`, 2 + 2 прогона против `main`:** p99 бег 11,53 / 11,51 против 11,49 / 11,37 мс, полёт 11,89 / 12,26 против 12,22 / 12,18 мс; пересчёт ступени раз в секунду — 0,19 мс на 910 записях `t4`.
-- **Найдено ревью и исправлено до мержа:**
-  - ступени 2 и глубже смотрели на кольцо владельца, записанное при последней смене уровня, а не на нынешнее. Теперь дальность — класс расстояния (ближе 64 м, до 128 м, дальше) из пересчёта самого владельца; он поддерживается свежим только на ступенях от 2, иначе пересчёт владельцев в полёте упирался в свой бюджет кадра в трети кадров;
-  - освобождённая, но удержанная аллокатором память страниц считалась памятью «остальной игры»: при подставном бюджете 1800 МиБ цель сползала с 450 до 192 МиБ вслед за собственными понижениями. Теперь Tempest сообщает свободные байты своих страниц, и они вычитаются.
-- **Ролик.** Городской забег на `t4` (`city-run-clip.bench`, 1920×1080, запись в реальном времени после [#1215](https://github.com/kaifaty/GothicAI/pull/1215), 99 % темпа), три прогона подряд: `main`, шаг 3 по умолчанию, шаг 3 с целью 192 МиБ. Средняя чёткость кадра (энергия лапласиана) в окнах по 10 с против `main`: по умолчанию +0…4 %, с целью 192 — от −7 % в первые 10 с до +11 %, в среднем на уровне `main`. Вид в движении не хуже `main` ни в одном окне, кроме старта при цели 192.
-- **Тесты.** `gothic-material-texture-test` — 838 утверждений; `check_walk` прошёл.
+- ** 192 MIQ target forced** (`OPENGOTHIC_TEXTURE_TARGET_MB=192`, as on a weak card:)at the end of the 190,6 and 208,9 MiB passes, the 3 stage, the deepest 4; lack 19,0 / 17,8. Flight ends above target on textures waiting for a five-second delay of descent (42–47 MiB).
+- **The 2048 MiB:** target 512 MB, live 510 MB, stage 0. At 1350 MB, the target rests on the free seat and is held on the 296 MB all pass.
+- **Mac M1 Pro (Metal):**  25 559 MMB budget, shared memory, 3194 MMB target (1/8 budget), step 0.
+- **Frame on `base`, 2 + 2 run vs. run `main`:** p99  11,53 / 11,51 vs. 11,49 / 11,37 ms  11,89 / 12,26 flight vs 12,22 / 12,18 ms; once per second step count – 0,19 ms on 910 records `t4`.
+- **Found a review and corrected to merj:**
+  -  2 steps looked deeper at the owner's ring recorded at the last level change, rather than the current one. Now the range is the distance class (closer to 64 m, up to 128 m, further) from the calculation of the owner himself; it is kept fresh only on the steps from 2, otherwise the recount of owners in flight rested on its frame budget in a third of frames;
+  - the freed but retained allocator memory of the pages was considered the memory of the "rest of the game": with a guild budget 1800 MB, the goal slipped from 450 to 192 MB after its own downgrades. Now Tempest reports free bytes of its pages, and they are subtracted.
+- **Roller.** City run on `t4` (`city-run-clip.bench`, 1920×1080, real-time recording after [#1215](https://github.com/kaifaty/GothicAI/pull/1215), 99 % tempo), three runs in a row: `main`, default 3 pitch, 3 pitch with 192 MiB. Average frame definition (Laplasian energy) in the windows on 10 vs. `main`: by default +0…4 %, purposely 192 from −7 first-rate 10 down +11 %, on average, at the level `main`. View in motion is no worse than `main` in any window except starting at the target 192.
+- **Tests.** `gothic-material-texture-test` — 838 assertions; `check_walk` passed.
 
-Что не покрыто: вид ступеней 3–4 на настоящих текстурах высокого разрешения; встроенные видеокарты Vulkan (берётся одна куча, из которой выделена последняя текстура; на наших машинах их нет); DX12 бюджет не читает и остаётся на 192 МиБ. Недобор на беге `t4` не ноль (13 текстуро-секунд), поэтому шаг 4 — больше загрузок в полёте и упреждение по скорости — остаётся в плане.
+What is not covered: the view of 3–4 steps on real high-resolution textures; built-in Vulkan (graphics cards one pile is taken from which the last texture is highlighted; we don't have them on our machines); DX12 the budget does not read and stays at 192 MiB. The `t4` flaw is not zero (13 texture-seconds), so the 4 pitch — more loads in flight and speed preemption — remains in the plan.
 
-## Итоги шага 4 (2026-11-12)
+## Outcome of the step 4 (2026-11-12)
 
-Шаг 4 влит ([#1245](https://github.com/kaifaty/GothicAI/pull/1245)): недобор разобран по состояниям текстуры, готовая загрузка публикуется в том же кадре, загрузок в полёте четыре под потолком 64 МиБ, нужный уровень учитывает путь вида на пару кадров вперёд. Подробности и решения — в [журнале стриминга](../../../docs/world-streaming.md).
+Step 4 pours ([#1245](https://github.com/kaifaty/GothicAI/pull/1245)): the gap is disassembled by texture states, the finished load is published in the same frame, downloads in flight four under the ceiling 64 MiB, the desired level takes into account the path of the view a couple of frames forward. Details and decisions - in [streaming-book](../../../docs/world-streaming.md).
 
-- **Причина недобора — ожидание, а не чтение.** Чтение и upload — доли миллисекунды (p50 0,06 и 0,12 мс). Готовую загрузку главный поток замечал кадром позже и публиковал через очередь ещё кадром позже, а слот был занят до публикации: две загрузки в полёте давали не больше одной текстуры за кадр. Очередь владельцев по одометру не причина.
-- **При цели по умолчанию недобор и раньше прятался в запасе в один уровень:** видимый недобор (против уровня без запаса) был ноль. На ступенях от 1 запаса нет, и там недобор весь видимый.
+- **The reason for the lack of waiting, not reading.** Reading and upload are fractions of a millisecond (p50 0,06 and 0,12 ms). The main stream noticed the finished load later and published through the queue another frame later, and the slot was occupied before publication: two downloads in flight gave no more than one texture per frame. The queue of owners on the odometer is not the reason.
+- **When the goal defaults the gap and previously hid in stock in one level:** the visible shortfall (against the level without stock) was zero. There is no stock on the steps from 1, and there is a shortage of all visible.
 
-| Недобор, текстуро-секунды, Ryzen | `main` (шаг 3) | шаг 4 | шаг 4 без упреждения |
+| Blurring, texture-seconds, Ryzen | `main` (step 3) | step 4 |  4 step without pre-emption |
 |---|---:|---:|---:|
-| `t4`, бег / полёт | 12,0–12,4 / 0 | 0,01–0,03 / 0 | 5,5–5,8 / — |
-| `t4`, цель 192 МиБ, бег / полёт | 18,7–19,5 / 18,1–19,0 | 2,3–2,4 / 4,7–5,4 | 7,9–8,1 / 7,0–7,2 |
-| `base`, бег | 5,3–5,4 | 0,01–0,04 | — |
-| Mac, исходная база, бег | 5,3 | 0,17 | — |
+| `t4`, run/fly | 12,0–12,4 / 0 | 0,01–0,03 / 0 | 5,5–5,8 / — |
+| `t4`,  192 MiB target, running/flying | 18,7–19,5 / 18,1–19,0 | 2,3–2,4 / 4,7–5,4 | 7,9–8,1 / 7,0–7,2 |
+| `base`, run | 5,3–5,4 | 0,01–0,04 | — |
+| Mac, baseline, run | 5,3 | 0,17 | — |
 
-- **Задержка загрузки** p50 / p90 — 9,5 / 11–12 мс (было 19 / 29), горизонт упреждения 21–35 мс. Остаток при цели 192 МиБ — пачки по 32–34 текстуры, когда ступень возвращается с 4 на 3: это ступени шага 3, а не движение.
-- **Кадр и память как у `main`:** p99 на `base` бег 11,65–11,70 против 11,67–11,74 мс; зона спроса +0,01 мс на беге и +0,04 мс на полёте; живые текстуры `t4` 791 МиБ, при цели 192 МиБ — 191–207, как на `main`.
-- **Скачок вида:** до нулевого недобора 0,7–0,8 с вместо 2,1 с, но синхронная догрузка дольше — 54–91 мс против 34–36 мс; причина не найдена, долг [#1250](https://github.com/kaifaty/GothicAI/issues/1250).
-- **Ролик.** Городской забег на `t4` с целью 192 МиБ (1920×1080, реальное время, 99 % темпа) против того же ролика шага 3: средняя чёткость кадра совпадает в пределах 0,3 % во всех окнах по 10 с. 17 текстуро-секунд разницы за 127 с маршрута — в среднем одна текстура на уровень грубее в каждый восьмой момент; по кадру это не видно. Шаг 4 убирает недобор как метрику, вид в движении был хорош уже на шаге 3.
-- **Тесты.** `gothic-material-texture-test` — 876 утверждений, порядок загрузок и учёт времени проверены намеренной поломкой; `check_walk` прошёл.
+- **Load delay** p50 / p90 — 9,5 / 11–12 ms (was 19 / 29), the preemption horizon of 21–35 ms. The residue at the 192 MiB goal is a pack of 32–34 texture when the step returns from 4 to 3: it is the steps of 3 step, not the movement of the step.
+- **The frame and memory are like `main`:** p99  `base` run 11,65–11,70 vs 11,67–11,74 ms; demand zone +0,01 ms on the run and +0,04 ms on the flight; live textures `t4` 791 MiB, with the goal 192 MiB – 191–207, as on `main`.
+- **Leap of view:** to zero 0,7–0,8 c shortfall instead of 2,1 c, but synchronous loading is longer - 54–91 ms vs 34–36 ms; no reason, no debt [#1250](https://github.com/kaifaty/GothicAI/issues/1250).
+- **Roller.** City run on `t4` with the goal 192 MiB (1920×1080, real time, 99 % pace) against the same roller of the 3: the average definition of the frame is within 0,3 % in all windows on 10 s. 17 texture-seconds of difference for 127 from route – on average one texture per level coarser at every eighth moment; you can't see it on the frame.  4 removes the gap as a metric, the view in motion was good already on the step 3.
+- **Tests.** `gothic-material-texture-test` — 876 statements, order of downloads and time accounting checked by intentional breakdown; `check_walk` passed.
 
-Что не покрыто: настоящие текстуры высокого разрешения (у увеличенных `t4` чтение быстрое; с настоящими 4K может упереться потолок 64 МиБ в полёте), встроенные видеокарты, DX12. Дальше по плану — шаг 5 (хвост и чтение BC4/5/7), когда свои материалы перейдут на эти форматы.
+What is not covered: real high-resolution textures (in enlarged `t4` reading fast; with real 4K can rest the ceiling of 64 MiB in flight,)built-in graphics cards, DX12. Next on the plan is the step of 5 (tail and reading BC4/5/7), when their materials will move to these formats.
 
-## Приёмка
+## Acceptance
 
-Стенд — наборы стресс-замера `base`, `t2`, `t4` на Ryzen, те же проходы.
+Stand - sets of stress measurement `base`, `t2`, `t4` on Ryzen, the same passes.
 
-1. **Память.** Живые текстуры на маршруте в окне 1728×1117: `t2` — в цели 192 МиБ (было 234–246), `base` — не больше прежних 81 МиБ. `t4` (было 901–946): ландшафт и статика — не выше правила по переписи (ландшафт при ×4 — 126–179 МиБ в 1440p) плюс общие с другими владельцами текстуры; вся память `t4` в цель одним шагом 1 не укладывается и проверяется после шагов 2 и 3.
-2. **Вид.** `streaming-shots` (пять неподвижных точек, детерминированный кадр): кадры с выбором мипов против кадров той же базы со всеми полными текстурами (`OPENGOTHIC_TEXTURE_MIPS=0`) — в пределах шума стенда, на `base` и `t4`. В конце — ролик прохода по городу на `t4` для глаза пользователя.
-3. **Недобор в движении.** Новая метрика: текстуро-секунды, когда резидентный уровень грубее нужного. На беге 5 м/с после прогрева — ноль. На полёте 20 м/с и после телепорта — измерить; время до нуля после телепорта не хуже сегодняшнего.
-4. **Кадр.** p99 облёта — в сегодняшнем разбросе 11,3–12,1 мс; зоны `texture_update` и `texture_demand_elapsed_sum` растут не больше чем на 0,1 мс в среднем на кадр.
-5. **Загрузка.** `t4` с тёплыми кэшами — не больше `base` + 0,3 с после шага 2 (сейчас 5,18 против 4,27 с).
-6. **Тесты.** Модульные тесты выбора уровня, порядка загрузок и понижения; проход `check_walk`.
+1. **Memory.** Live textures on the route in the 1728×1117: `t2` - in the target 192 MB (was 234–246), `base` - no more than the previous 81 MiB. `t4` (was 901–946): landscape and statics - not above the census rule (landscape at ×4 — 126–179 MIB in 1440p) plus textures shared with other owners; all `t4` memory in the target in one step 1 does not fit and is checked after the 2 steps and 3.
+2. **Type.** `streaming-shots` (five fixed points, deterministic frame: frames)with a choice of MIPs against frames of the same base with all full textures (`OPENGOTHIC_TEXTURE_MIPS=0`) - within the noise of the test bench, on `base` and `t4`. At the end – a video of the passage through the city on `t4` for the user’s eye.
+3. **Sub-draft in motion.** New metric: texture-seconds when the resident level is rougher than the desired. On the run 5 m / s after warming up - zero. On the flight 20 m / s and after the teleport - measure; time to zero after teleportation is no worse than today.
+4. **Frame.** p99 flying - in today's spread 11,3–12,1 ms;  `texture_update` and `texture_demand_elapsed_sum` are growing at least as much as 0,1 ms per frame.
+5. **Downloading.** `t4` with warm cache, no more `base` + 0,3 post-step 2 (now 5,18 against 4,27 s).
+6. **Tests.** Modular tests of level selection, order of loading and downgrading; passageway `check_walk`.
 
-## Ограничения
+## Limitations
 
-- Увеличенные текстуры стресс-наборов не несут новых деталей: память и выбор мипов ведут себя как у настоящих, а вид — нет. Ошибка выбора на них видна как потеря резкости исходного уровня, не новых деталей.
-- Перекрытия не учитываются: текстура за стеной в двух метрах получит полный уровень. Обратная связь с GPU решила бы это; откладываем, пока расчёт на CPU укладывается в бюджет.
-- Перепись сделана на базе Mac и только для меша мира.
-- Первый кадр после телепорта: синхронно, в пределах 300 мс, догружаются только текстуры с недобором от двух уровней. Недобор в один уровень остаётся на несколько кадров; на `t4` это слегка мягкая земля у камеры. Владельцы кусков, которые после прыжка ещё не опубликованы, в догрузку не попадают.
-- 1440p на стенде не измерен, как и в стресс-замере; Mac измерен только облётом на исходной базе (шаг 3).
+- The increased textures of stress sets do not carry new details: memory and the choice of meeps behave like real ones, but the appearance does not. The mistake of choosing them is seen as a loss of sharpness of the initial level, not new details.
+- The flooring is not taken into account: the texture behind the wall two meters will receive a full level. A feedback from GPU would decide that; we postpone the calculation for CPU in the budget.
+- Census is based on Mac and only for the sake of world.
+- First frame after teleport: synchronously, within 300 ms, load only textures with a shortage of two levels. The sub-level remains for several personnel;  `t4` is a slightly soft ground by the camera. Owners of pieces that have not yet been published after the jump do not fall into the load.
+- 1440p not measured in the test environment, as well as in stress measurement; Mac measured only by flyby at the baseline (step 3).

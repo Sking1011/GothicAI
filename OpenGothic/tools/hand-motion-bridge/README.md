@@ -1,12 +1,12 @@
-# hand-motion-bridge — Joy-Con в кадры «движение руки»
+# Converting Joy-Con input to hand motion frames with hand-motion-bridge
 
-Программа-мост для шага 1 [«меча от браслета»](../../../reports/engine/2026-11-12-wrist-sword/README.md). Она читает гироскоп и акселерометр двух Joy-Con через SDL3, ставит отсчётам время, вычитает сдвиг гироскопа, считает ориентацию и шлёт игре кадр [формата v1](../../../docs/hand-motion.md#как-работает-сейчас) на каждый отсчёт по UDP. Игра получает готовые кадры. Позже в тот же порт будут слать свои браслеты.
+Bridge program for step 1 ["bracelet"](../../../reports/engine/2026-11-12-wrist-sword/README.md). She reads the gyroscope and the accelerometer of two Joy-Con via SDL3, counts the time, subtracts the shift of the gyroscope, calculates the orientation and sends the game a frame [format v1](../../../docs/hand-motion.md#how-it-works-now) for each countdown UDP. The game gets ready shots. They will be sending their bracelets to the same port later.
 
-Мост — отдельный проект CMake: игра SDL3 не использует, поэтому в её сборку и в CI мост не входит. Заголовок формата `common/input/handmotionframe.h` берётся из движка, копии нет.
+The bridge is a separate project CMake: the game SDL3 does not use, so its assembly and CI bridge is not included. The `common/input/handmotionframe.h` header is taken from the engine, no copy.
 
-## Сборка и запуск
+## Build and run
 
-Нужен SDL не старше 3.4.0. На Mac SDL3 ставится из Homebrew: `brew install sdl3`.
+You need a SDL no older 3.4.0.  Mac SDL3 is set from Homebrew: `brew install sdl3`.
 
 ```
 cmake -S OpenGothic/tools/hand-motion-bridge -B OpenGothic/build/hand-motion-bridge -DCMAKE_BUILD_TYPE=Release
@@ -14,55 +14,55 @@ cmake --build OpenGothic/build/hand-motion-bridge
 OpenGothic/build/hand-motion-bridge/hand-motion-bridge
 ```
 
-Сборка и самопроверка одной командой: `~/.codex/checks/gothic/hand-motion-bridge-check.sh .`.
+Assembling and self-testing by one team: `~/.codex/checks/gothic/hand-motion-bridge-check.sh .`.
 
-| Ключ | Что делает |
+| Key key | What it does |
 |---|---|
-| без ключей | живой режим: Joy-Con и другие геймпады с датчиками, кадры на `127.0.0.1:47821` |
-| `--host H`, `--port P` | куда слать; по умолчанию `127.0.0.1` и `47821`, как у приёмника игры |
-| `--record FILE` | в живом режиме ещё и писать сырые отсчёты в FILE ([формат](#запись)) |
-| `--replay FILE` | слать запись в её темпе через ту же обработку; Ctrl+C останавливает и посреди паузы записи |
-| `--loop` | с `--replay`: запись идёт по кругу без паузы, время растёт дальше |
-| `--print` | печатать кадры (строка на кадр) вместо отправки |
-| `--self-test` | [проверки](#самопроверка) без устройств, только своя петля; код выхода 0 — всё прошло |
+| keyless | live mode: Joy-Con and other gamepads with sensors, frames on `127.0.0.1:47821` |
+| `--host H`, `--port P` | send;  `127.0.0.1` and `47821` are defaults, like the game receiver |
+| `--record FILE` | in the same way, write raw records in the FILE ([format](#recording)) |
+| `--replay FILE` | send the record at its pace through the same processing; Ctrl+C stops and in the middle of the recording pause |
+| `--loop` |  `--replay`: Recording goes in a circle without pause, time grows further |
+| `--print` | print frames (line per frame) instead of sending |
+| `--self-test` | [checks](#self-testing) no devices, just your own loop;  0 exit code - it's all gone |
 
-При каждом запуске мост выбирает случайное `session`, одно на обе руки. `seq` каждой руки начинается с 0 и растёт на 1 на каждый кадр. Поэтому приёмник принимает кадры перезапущенного моста и воспроизведения сразу.
+At each launch, the bridge selects a random `session`, one on both hands. `seq` each hand starts with 0 and grows by 1 per frame. So the receiver takes shots of the relaunched bridge and playback immediately.
 
-Раз в секунду, кроме режима `--print`, мост пишет строку на руку:
+Once a second, except for `--print`, the bridge writes a line in hand:
 
 ```
 right  Nintendo Switch Joy-Con (R)  186/s  bias set, at rest  roll 12.3 pitch -4.0 yaw 87.1
 left   Nintendo Switch Joy-Con (L)  185/s  no bias yet, moving  orientation -
 ```
 
-В строке: устройство, отсчётов в секунду, оценён ли сдвиг гироскопа (`bias set` / `no bias yet`), в покое ли рука (`at rest` / `moving`), крен, тангаж и рыскание в градусах. Углы считаются, как в журнале приёмника. Ctrl+C останавливает мост.
+In line: device, counts per second, whether the gyroscope shift (`bias set` / `no bias yet`) is estimated, whether the hand is at rest (`at rest` / `moving`), roll, pitch and yaw in degrees. The angles count like the receiver's log. Ctrl+C bridge-break.
 
-**Как начать.** Подключите Joy-Con к Mac по Bluetooth, запустите мост и положите Joy-Con на стол на секунду. Пока сдвиг не оценён, бит 0 и бит 2 `flags` сброшены, ориентации в кадре нет.
+**How to start.** Connect Joy-Con to Mac over Bluetooth, launch the bridge and put Joy-Con on the table for a second. Until the shift is assessed, the 0 bit and 2 `flags` bit are reset, no orientation in the frame.
 
-## Устройства
+## Devices
 
-- `SDL_HINT_JOYSTICK_HIDAPI_COMBINE_JOY_CONS=0`: каждый Joy-Con — отдельный контроллер.
-- Joy-Con (L) — левая рука, Joy-Con (R) — правая. Руку определяет тип контроллера в SDL.
-- Другой контроллер с гироскопом и акселерометром (Pro Controller, DualSense) занимает первую свободную руку, сначала правую. Контроллер без датчиков и контроллер, чья рука занята, пропускаются со строкой в журнале.
-- Отключение и повторное подключение мост не роняют: рука замолкает, потом оживает. Если руку занял контроллер с другим именем, обработка руки начинается заново: сдвиг и ориентация сбрасываются.
+- `SDL_HINT_JOYSTICK_HIDAPI_COMBINE_JOY_CONS=0`: each Joy-Con is a separate controller.
+- Joy-Con (L) — left hand, Joy-Con (R) - right hand. The hand determines the type of controller in the SDL.
+- Another controller with a gyroscope and accelerometer (Pro Controller, DualSense) takes the first free hand, first the right hand. The sensorless controller and the controller whose hand is occupied are skipped with a line in the log.
+- Disconnection and reconnection of the bridge do not drop: the hand stops, then comes to life. If a hand is occupied by a controller with a different name, the hand processing begins again: shift and orientation are reset.
 
-## Обработка
+## Processing
 
-**Время.** Отсчёты с одним временем события SDL (в пределах 1 мс) пришли одним пакетом; у Joy-Con это три отсчёта раз в ~15 мс. Самому новому отсчёту пакета ставится время прихода. Время события SDL переводится в `std::chrono::steady_clock` через разницу «сейчас по SDL − сейчас по `steady_clock`», её мост замеряет перед каждым опросом. Более ранние отсчёты сдвигаются назад на разницу их времён датчика. Время датчика от SDL как абсолютное не берётся: для Joy-Con SDL вычисляет его сам, и за 45 с оно уходит от часов Mac на сотни миллисекунд ([замер](../../../reports/engine/2026-11-12-wrist-sword/README.md#замер-joy-con-2026-11-14)).
+**Time.** The countdowns with one time of SDL events (within 1 ms) came in one packet;  Joy-Con is three times counted in ~15 ms. The newest packet countdown is set to the arrival time. The time of the SDL event is translated into `std::chrono::steady_clock` through the difference "now on SDL – now on `steady_clock`", its bridge is measured before each survey. The earlier countdowns are shifted back to the difference in their sensor times. The sensor time from SDL as an absolute is not taken: for Joy-Con SDL calculates it itself, and for 45 it takes hundreds of milliseconds from Mac clocks ([measurement](../../../reports/engine/2026-11-12-wrist-sword/README.md#measurement-joy-con-2026-11-14)).
 
-Время каждой руки строго растёт, шаг внутри пакета всегда равен шагу датчика. Если предыдущий пакет пришёл поздно и новый с такими шагами начался бы не позже его последнего отсчёта, новый пакет целиком сдвигается вперёд: первый отсчёт встаёт на 1 мкс позже предыдущего. Самый новый отсчёт такого пакета тогда позже времени прихода. На выдержке так сдвинуто 23 пакета из 1444, не больше чем на 4,4 мс.
+The time of each hand increases strictly, the step inside the package is always equal to the step of the sensor. If the previous packet arrived late and the new packet with such steps would have started no later than its last countdown, the new packet moves forward completely: the first countdown starts at 1 μs later than the previous one. The newest countdown of such a package is then later than the arrival time. At shutter speed, the 23 packet is shifted from 1444, no more than on 4,4 ms.
 
-**Сдвиг гироскопа.** Рука в покое, если за окно 1 с разброс каждой оси гироскопа меньше 0,5 °/с длина ускорения за окно разбросана меньше чем на 0,05 м/с², а каждое значение лежит в пределах 1 м/с² от 9,81. Покой узнаётся по неподвижности ускорения, а не по его величине: некалиброванный левый Joy-Con на боку показывает 10,57 м/с² (живая проверка 2026-11-20), а в покое разброс длины 0,005–0,01 м/с². Разброс — среднеквадратичное отклонение: у левого Joy-Con на столе размах шума 0,6–0,8 °/с, а отклонение 0,06–0,15 °/с. Первая оценка сдвига — среднее окна. Дальше, пока рука в покое, оценка тянется к среднему окна с постоянной времени 10 с. Бит 0 `flags` — сдвиг вычтен из `gyro`, бит 1 — рука сейчас в покое.
+**Shift of the gyroscope.** Hand at rest, if out the window 1 c the spread of each axis of the gyroscope is less 0,5 The acceleration length outside the window is less than 0,05 m/s², each boundary 1 m/s² from 9,81. Peace is recognized by the immobility of the acceleration, not by its magnitude: uncalibrated left Joy-Con sideways 10,57 m/s² (live check 2026-11-20) and at rest the length 0,005–0,01 m/s². Scatter - average square deviation: left Joy-Con on the table has a noise range of 0,6–0,8 ° / s, and deviation of 0,06–0,15 ° / s. First Shift Estimate – Average Window. Further, while the hand is at rest, the score reaches to the average window with the constant time 10 with the s.  0 `flags` bit – shift subtracted from `gyro`, 1 bit – hand now at rest.
 
-**Ориентация.** Фильтр Махони, `Kp = 1/с`. Он интегрирует гироскоп с вычтенным сдвигом и подтягивает «верх» к силе тяжести, только когда длина ускорения в пределах 0,1 g от 1 g. Ось Z смотрит вверх против силы тяжести. `quat` поворачивает оси датчика в мировые: `v_мир = q·v_датчика·q*`. Ориентация начинается при первой оценке сдвига: наклон — по силе тяжести, рыскание — 0. С этого момента стоит бит 2 `flags`.
+**Orientation.** Mahoney's filter, `Kp = 1/с`. It integrates the gyroscope with the subtracted shift and pulls the "top" to gravity only when the acceleration length is within 0,1 g of the scoring distance 1 g.  Z 's axis looks upwards against gravity. `quat` turns the sensor axes into the world: `v_мир = q·v_датчика·q*`. Orientation begins at the first shift assessment: inclination - by gravity, yaw — 0. From now on, it's a bit 2 `flags`.
 
-Фильтр шагает по разнице времён датчика соседних отсчётов (около 5,4 мс), а не по времени кадров. Bluetooth доставляет пакет Joy-Con с опозданием до 90 мс, но гироскоп на таком разрыве идёт гладко, без пропуска отсчётов. Шаг по времени прихода превращал бы задержку в поворот, которого не было. На записи взмахов правым без поправки по силе тяжести наклон после взмахов уходил на 75° при шаге по времени прихода и на 18° при шаге по времени датчика.
+The filter steps on the difference in the time of the sensor of neighboring countdowns (about 5,4 ms), and not on the frame time. Bluetooth delivers a Joy-Con packet late to 90 ms, but the gyroscope at such a gap goes smoothly, without missing counts. A step in the time of arrival would turn the delay into a turn that didn't exist. On the right stroke recording without gravity correction, the tilt after the strokes went to 75° at the step on the time of arrival and 18° at the time step of the sensor.
 
-**Перерыв.** Если рука молчала дольше 0,5 с, окно покоя очищается. Ориентация начинается заново по силе тяжести с первого спокойного отсчёта, рыскание — снова 0. Оценка сдвига остаётся.
+**Break.** If the hand is silent longer than 0,5 s, the rest window is cleared. Orientation begins again in gravity with the first calm countdown, yawing again 0. Assessment of the shift remains.
 
-## Запись
+## Recording
 
-CSV, строка на отсчёт. Строки одного пакета идут подряд с одной рукой и одним временем прихода.
+CSV, countdown. Lines of one package go in succession with one hand and one arrival time.
 
 ```
 # hand-motion-bridge record v1
@@ -71,36 +71,36 @@ hand,arrival_us,sensor_us,gx,gy,gz,ax,ay,az,buttons
 R,1010597,19653945,-0.0075,-0.0053,0.0000,0.821,9.787,-0.088,0
 ```
 
-| Столбец | Смысл |
+| column | Meaning |
 |---|---|
-| `hand` | `L` или `R` |
-| `arrival_us` | время прихода пакета, мкс, `steady_clock`; начало произвольно |
-| `sensor_us` | время отсчёта по датчику SDL, мкс; мост берёт из него только шаги |
-| `gx`, `gy`, `gz` | гироскоп, рад/с, оси SDL; 4 знака — мельче шага Joy-Con 0,0012 рад/с |
-| `ax`, `ay`, `az` | ускорение, м/с²; 3 знака — мельче шага Joy-Con 0,0024 м/с² |
-| `buttons` | кнопки, бит N — `SDL_GamepadButton` N |
+| `hand` | `L` or `R` |
+| `arrival_us` | packet time, μx, `steady_clock`; beginning |
+| `sensor_us` | countdown time on the SDL sensor, μx; the bridge takes only footsteps from it |
+| `gx`, `gy`, `gz` | gyroscope, radar/s, axles SDL; 4 slower than the Joy-Con 0,0012 rad/s step |
+| `ax`, `ay`, `az` | acceleration, m/s²; 3 slower than the Joy-Con 0,0024 m/s step² |
+| `buttons` | buttons, bits N — `SDL_GamepadButton` N |
 
-Строка `# device <L|R> <имя>` — контроллер занял руку; воспроизведение сбрасывает руку по тому же правилу, что и живой режим. Прочие строки с `#` пропускаются. Воспроизведение ставит время прихода на текущие часы и прогоняет запись через ту же обработку, поэтому запись годится для тестов фильтра.
+ `# device <L|R> <имя>`: The controller takes up the hand; replaying drops your hand by the same rule as live mode. Other lines with `#` are skipped. The playback puts the arrival time on the current clock and runs the recording through the same processing, so the record is suitable for filter tests.
 
-## Самопроверка
+## Self-testing
 
-`--self-test` берёт выдержку [`tests/excerpt.csv`](tests/excerpt.csv) (275 КБ) и проверяет восемь случаев:
+`--self-test` takes [`tests/excerpt.csv`](tests/excerpt.csv) (275 KB) shutter speed and checks eight cases:
 
-1. Кадр моста разбирается `HandMotion::decode` из заголовка формата в те же поля.
-2. Левый Joy-Con на столе: сырой |ω| — медиана 7,1 °/с; после оценки сдвига — 0,17 °/с (предел 0,3). То же с ускорением, умноженным на 1,078 (10,7 м/с²): сдвиг находится так же, за 1,5 с.
-3. В покое наклон ориентации совпадает с силой тяжести: худшая ошибка 0,35° (предел 2°).
-4. После трёх взмахов правым и 3,5 с в руке без движения ошибка наклона за последнюю секунду — не больше 1,40° на всех 191 кадрах (предел 5°). Кватернион не единичной длины считается ошибкой 180°.
-5. Рыскание в покое за 30 с уплывает не больше 0,08° (предел 2°). Покой — 3,5 с стола из выдержки, сыгранные 11 раз подряд, как `--loop`. На полной записи 45 с на столе без петли за 30 с выходит 0,17° у левого и 0,13° у правого.
-6. Время каждой руки строго растёт. Все 2888 шагов внутри пакетов совпадают с шагом времени датчика (±0,5 мс, исключений нет). Самый новый отсчёт стоит на времени прихода, кроме 23 пакетов, которые иначе налезли бы на предыдущий: они начинаются сразу за ним.
-7. Воспроизведение на `127.0.0.1`, свободный порт, в 20 раз быстрее записи: тестовый сокет получает все 4332 кадра, `seq` каждой руки идёт подряд. Каждый принятый кадр разбирается `decode` в те же поля, что мост отдал сокету.
-8. Запись, сделанная тем же кодом, что `--record`, читается обратно без отличий.
+1. Bridge frame is disassembled by `HandMotion::decode` from the format header to the same fields.
+2. Left Joy-Con on the table: raw |ω| - median 7,1 °/s; after the shift estimate - 0,17 °/s (limit 0,3). The same is true for the acceleration multiplied by 1,078 (10,7 m/s²): shift and for 1,5 s
+3. At rest, orientation tilt matches gravity: Worst 0,35° (error limit 2°).
+4. After three strokes to the right and 3,5 with in the hand without movement, the last second tilt error is no more than 1,40° on all 191 frames (limit 5°). Quaternion not of unit length is considered a mistake 180°.
+5. The search at rest for 30 with no more than 0,08° (limit 2°). Peace - 3,5 from the shutter table played by 11 once in a row as `--loop`. On the full 45 record with on the table without a loop for 30 with 0,17° on the left and 0,13° on the right.
+6. The time of each hand is growing. All 2888 steps within the packets coincide with the sensor time step (±0,5 ms, no exceptions). The newest countdown is on arrival time, except for 23 packets that would otherwise fit on the previous one: they start immediately after it.
+7. Playback on `127.0.0.1`, free port, 20 times faster than recording: test socket gets all 4332 frame, `seq` of each hand goes in a row. Each received frame is disassembled by `decode` into the same fields as the bridge gave to the socket.
+8. A record made with the same code as `--record` is read back without distinction.
 
-**Выдержка** сделана скриптом [`tests/make_excerpt.py`](tests/make_excerpt.py) из двух записей зонда Joy-Con от 2026-11-14 (вне git). Первая часть — 3,5 с, оба Joy-Con на столе (запись `20261114-201521`, 20,0–23,5 с от первой подсказки). Потом 2 с без отсчётов. Вторая часть — 17 с, только правый (запись `20261114-201802`, 8,5–25,5 с): на столе, подъём, в руке, три взмаха до 858 °/с, снова в руке.
+**Excerpt** scripted [`tests/make_excerpt.py`](tests/make_excerpt.py) two-record Joy-Con from 2026-11-14 (outside git). The first part is 3,5 s, both Joy-Con on the table (recording `20261114-201521`, 20,0–23,5 with the first hint). Then 2 with no countdowns. Second part - 17 c, only right (record `20261114-201802`, 8,5–25,5 c): on the table, lift, in hand, three strokes to 858 ° / s, again in hand.
 
-## Ограничения
+## Limitations
 
-- **Рыскание плывёт.** Магнитометра нет, поворот вокруг вертикали держится только гироскопом. В покое это доли градуса за минуту, после быстрых движений — больше. Потребитель должен уметь перецентровку.
-- **После резких взмахов наклон ошибается.** Сразу после серии взмахов ошибка может доходить до ~20°. Сила тяжести вытягивает её с постоянной времени около 1 с, когда рука держится спокойно.
-- **Сдвиг оценивается только на столе.** В руке разброс гироскопа 0,5–1 °/с, это не покой. Ещё у левого Joy-Con ось Y смещена: на одной стороне он показывает 10,55 м/с². В этом положении рука никогда не в покое, сдвиг не оценивается.
-- Нужен SDL ≥ 3.4.0. Сборка проверена только на macOS (Homebrew SDL 3.4.18). Сокет — POSIX, Windows мост пока не собирает.
-- `--record` пишет только живые устройства; запись воспроизведения не пишется.
+- **The thunder floats.** No magnetometer, rotation around the vertical is held only by a gyroscope. At rest, it is a fraction of a degree per minute, after rapid movements - more. The consumer must be able to re-center.
+- **After a sharp swing, the tilt is wrong.** Immediately after a series of strokes, the error can reach ~20°. Gravity pulls it out from a constant time around 1 s when the hand is held calmly.
+- **Shift is assessed only on the table.** In the hand, the spread of the gyroscope 0,5–1 ° / s, this is not peace. The left Joy-Con axis is shifted Y: on one side it shows 10,55 m / s². In this position, the hand is never at rest, the shift is not evaluated.
+- Needed SDL ≥ 3.4.0. The assembly is only checked for macOS (Homebrew SDL 3.4.18). Socket – POSIX, Windows bridge not yet assembled.
+- `--record` it only writes live devices; playback spellless.

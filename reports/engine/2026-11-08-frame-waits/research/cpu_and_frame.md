@@ -1,328 +1,328 @@
-# Нестандартные оптимизации CPU и всего кадра (кроме SSAO и тумана)
+# Non-standard optimizations of CPU and the whole frame (except for SSAO and fog)
 
-Исследование 2026-11-07/08, только чтение кода и уже снятых данных; игра и сборки не запускались.
+ 2026-11-07/08 study, only reading code and data already taken; game and assembly did not start.
 
-Опорные данные (вне git, читал только CSV и отчёты):
-- **Ryzen**, Vulkan, 1728×1117, коммит `be62e3af`, сборка с профайлером: `/Volumes/DevSSD/Dev/projects/gothic/.claude/worktrees/engine-shader-usage-68d185/.bench/perf-20261107T203338Z-34985/` (рынок, лес, интерьер × 2 повтора).
-- **Mac M1 Pro**, Metal, 100 %, тот же коммит, `OPENGOTHIC_GPU_PASSES=1`: `.../engine-shader-usage-68d185/.bench/perf-20261107T201323Z-25682/` и `perf-20261107T092943Z-22807/` (с ночной гаванью).
-- Отчёты в git: [docs/performance.md](../../../../docs/performance.md), [anim-lod.md](../../../../reports/engine/2026-11-03-streaming-optimisation/anim-lod.md), [baseline.md](../../../../reports/engine/2026-11-03-streaming-optimisation/baseline.md), [прайс-лист шейдеров](../../../../reports/engine/2026-11-07-shader-optimisation/README.md).
-- Мои скрипты разбора CSV лежат во временной папке сессии: `/private/tmp/claude-501/-Volumes-DevSSD-Dev-projects-gothic--claude-worktrees-affectionate-bhaskara-120f11/4957e2e2-1d15-442e-802b-35c51681f86b/scratchpad/` (`seg.py` раскладывает кадр по меткам `*_first_ns/*_last_ns`, `anim2.py` строит регрессию `parallel_animation` на сумму работы потоков, `gpu.py` сводит GPU-интервалы Metal).
+Reference data (outside git, read only CSV and reports):
+- **Ryzen**, Vulkan, 1728×1117,  `be62e3af` committ, build with profiler: `/Volumes/DevSSD/Dev/projects/gothic/.claude/worktrees/engine-shader-usage-68d185/.bench/perf-20261107T203338Z-34985/` (market, forest, interior × 2 repeat).
+- **Mac M1 Pro**, Metal, 100 %, same commit, `OPENGOTHIC_GPU_PASSES=1`: `.../engine-shader-usage-68d185/.bench/perf-20261107T201323Z-25682/` and `perf-20261107T092943Z-22807/` (with night harbor).
+- Reports in git: [docs/performance.md](../../../../docs/performance.md), [anim-lod.md](../../../../reports/engine/2026-11-03-streaming-optimisation/anim-lod.md), [baseline.md](../../../../reports/engine/2026-11-03-streaming-optimisation/baseline.md), [shader price list](../../../../reports/engine/2026-11-07-shader-optimisation/README.md).
+- My CSV parsing scripts are in the session time folder: `/private/tmp/claude-501/-Volumes-DevSSD-Dev-projects-gothic--claude-worktrees-affectionate-bhaskara-120f11/4957e2e2-1d15-442e-802b-35c51681f86b/scratchpad/` (`seg.py` spreads the frame by `*_first_ns/*_last_ns`, `anim2.py` builds `parallel_animation` regression by the amount of thread work, `gpu.py` reduces GPU intervals Metal).
 
-Пути к коду ниже даны от корня репозитория (`OpenGothic/...`), строки — по `main` на `76606ebf`.
+The paths to the code below are from the root of the repository (`OpenGothic/...`), the lines are from `main` to the root of the repository `76606ebf`.
 
-## Сводный рейтинг: что даст больше всего
+## Summary rating: what will give the most
 
 ### Takeaway
-Два крупных выигрыша видно прямо по данным, и оба — **не вычисления, а организация кадра**. Первый: на Ryzen ~3,4 мс из 9,9 мс кадра (~35 %) — последовательный «хвост» внутри `parallel_animation`. Он не зависит от числа анимируемых NPC. Второй: на Mac в интерьере запись кадра ~12,5 мс синхронно ждёт GPU, и CPU с GPU идут строго по очереди. Сборочные флаги (PGO, ThinLTO, `-fno-semantic-interposition`) нигде в репозитории не включены — это третий по размеру и самый дешёвый пункт.
+Two big wins are visible right from the data, and both are — **not computation, but organization of the frame**. First: on Ryzen ~3,4 ms from 9,9 ms frame (~35 %) – a consecutive "tail" inside `parallel_animation`. It does not depend on the number of animated NPC. Second: on Mac in the interior, the ~12,5 frame recording MS is synchronously waiting for GPU, and CPU with GPU are strictly in turn. The assembly flags (PGO, ThinLTO, `-fno-semantic-interposition`) are not included anywhere in the repository – it is the third largest and cheapest item.
 
 ### Cited Findings
-Рейтинг: выигрыш × уверенность / цена. Оценки мои, по данным ниже.
+Rating: win × confidence / price. My scores, according to the data below.
 
-| # | Где | Что сейчас | Приём | Оценка выигрыша | На чём основано |
+| # | Location | What now | Reception | Valuation of winnings | Based on what |
 |---|---|---|---|---|---|
-| 1 | `WorldObjects::updateAnimation`, [worldobjects.cpp:1043–1083](../../../../OpenGothic/common/world/worldobjects.cpp) | После параллельного прохода идут последовательные циклы по всем 1053 NPC: `updateMeleeShadow` (стр. 1049), `resolveMeleeContacts` (1061), `syncLogicalBodyState` (1081). Внутри `updateMeleeShadow` — две кучи-векторы и линейный `find_if` по общему вектору теневых тел под мьютексом, итого O(N²) | Перенести работу на NPC в параллельный проход, тот же поток, данные ещё в его кэше. Слот тела по индексу NPC вместо `find_if`. Тела считать только у NPC рядом с активным клинком. Векторы — переиспользуемые или кадровая арена | Ryzen −1,5…−3 мс (15–30 % CPU-кадра); Mac −1…−2 мс CPU | Регрессия по 3237 кадрам: `wall = 3,37 + 0,124·worker_sum`, r = 0,89 (рынок); код |
-| 2 | Metal, окно между началом `Renderer::draw` и `InstanceStorage::commit` | В интерьере `storage_commit` начинается в среднем через 12,5 мс после `encode_main` (на улице через 0,55–0,63 мс). `fence_poll` = 0: ожидание переехало из забора внутрь записи кадра. Единственный путь Tempest Metal с синхронным ожиданием в этом окне — `MtBuffer::update` → `uploadBuffer(…, wait=true)` → `waitUntilCompleted` | Убрать синхронную выгрузку из кадра: буфер декалей PFX в `Upload`-куче на каждый `fId` или `updateAsync`. В сборке с профайлером — assert на `update()` приватного буфера в кадре | Mac, интерьер: кадр ≈ max(GPU 17,9; CPU ≈ 7,5) → −2 мс (−10 %) при 100 %; при 75 % того же порядка | Разбивка CSV по меткам; код Tempest |
-| 3 | Сборка: [CMakeLists.txt](../../../../OpenGothic/CMakeLists.txt), [scripts/perf.sh:27](../../../../scripts/perf.sh), [scripts/ryzen-build.sh:4–7](../../../../scripts/ryzen-build.sh) | `RelWithDebInfo`, на Ryzen GCC `-O2 -g1`; ни LTO, ни PGO, ни `-march`; `CMAKE_POSITION_INDEPENDENT_CODE ON` (стр. 15) даёт `-fPIC` статическим библиотекам | ThinLTO + PGO (обучение на сценах `perf.sh`); на GCC — `-fno-semantic-interposition` или PIC только для разделяемых целей | 5–15 % CPU-кадра по чужим данным → Ryzen −0,5…−1,4 мс | Chromium, Python/Fedora, BOLT (ниже); механизм в нашем коде есть |
-| 4 | Карты теней, [renderer.cpp:2306](../../../../OpenGothic/common/graphics/renderer.cpp), [camera.cpp:504–545](../../../../OpenGothic/common/camera.cpp) | Оба каскада перерисовываются каждый кадр. Проекция повёрнута по рысканью камеры (`view.rotate(rotation…)`, стр. 545) и не привязана к текселям | Дальний каскад #1 — через кадр, со своей матрицей. Затем статический кэш с мировой ориентацией и прокруткой, как у Insomniac | GPU Mac −0,5…−1 мс на рынке и в лесу (через кадр); кэш — больше | Вершинный интервал #1: 1,77 мс на рынке |
-| 5 | `WorldObjects::tick`, [worldobjects.cpp:567–700](../../../../OpenGothic/common/world/worldobjects.cpp) | Каждый кадр тикают все 728 Simplified NPC (1,28 мс) и 325 Full (0,94 мс), последовательно; по `npcArr` ~13 полных проходов за кадр | Тик Simplified по кругу с бюджетом и накопленным dt; горячие поля NPC (позиция, политика, уровень, флаги) в SoA-массив | Ryzen −0,6…−1 мс | Зоны `npc_simplified_tick`/`npc_full_tick`; сутки `npc-day-parity` как приёмка |
-| 6 | `WorldView::preFrameUpdate` и соседи, [worldview.cpp:590–611](../../../../OpenGothic/common/graphics/worldview.cpp) | До `storage_commit` 0,84 мс главного потока на Ryzen: CPU-частицы (`pfxGroup.tick` + `buildSsbo`), ветер (`updateInstance` на каждый объект из `std::unordered_set`), морфы, свет | Ветер — функция (позиция, время, параметры) — в вершинный шейдер; частицы — задачей параллельно с логикой; `unordered_set` → плотный вектор | Ryzen −0,3…−0,6 мс | Разбивка CSV; код |
-| 7 | Ядро позы: [pose.cpp:539–590, 861–880](../../../../OpenGothic/common/graphics/mesh/pose.cpp), [animmath.cpp:9–40](../../../../OpenGothic/common/graphics/mesh/animmath.cpp), Tempest [matrix.cpp:229–270, 540–555](../../../../OpenGothic/lib/Tempest/Engine/math/matrix.cpp) | slerp с `acos` + 3 `sin` + 4 деления на кость; 4×4 умножение вне строки, в чужой статической библиотеке; «быстрая» ветка для аффинных матриц мертва из-за опечатки | nlerp, аффинное 4×3 в SIMD, починка ветки, частота обновления для видимых дальних (как в UE Animation Budget Allocator), позже ACL | По Амдалу мало: параллельная часть всего ~0,76 мс на Ryzen → −0,2…−0,4 мс | Регрессия; `anim-lod.md` |
-| 8 | Распределитель памяти | Системный malloc; в горячих циклах есть аллокации на NPC за кадр | Опыт без кода: `LD_PRELOAD`/`DYLD_INSERT_LIBRARIES` с mimalloc | 0–3 %, после пункта 1 меньше | README mimalloc; код |
-| 9 | `Workers`, [workers.h/.cpp](../../../../OpenGothic/common/utils/workers.cpp) | Не больше `ceil(N/128)−1` = 8 работников + главный поток; ожидание через mutex и condvar; QoS на Mac не задаётся | QoS user-interactive для работников на Mac; держать NPC на одном CCD/CCX на Ryzen; короткий спин перед сном | ≤0,1–0,3 мс | Вторичные источники по QoS и задержкам Zen 2 |
-| 10 | Мелочи GPU | Sky LUT каждый кадр (фрагменты ~0,2 мс на рынке); ночью две пустые очистки карт теней; Bloom — 12 проходов (~0,65 мс фрагментов) | LUT неба раз в N кадров; не чистить пустые карты; однопроходный даунсэмплер | ≤0,1–0,3 мс | GPU-интервалы Mac |
+| 1 | `WorldObjects::updateAnimation`, [worldobjects.cpp:1043–1083](../../../../OpenGothic/common/world/worldobjects.cpp) | After parallel passage, consecutive cycles are followed over all 1053 NPC: `updateMeleeShadow` (pc. 1049), `resolveMeleeContacts` (1061), `syncLogicalBodyState` (1081). Inside `updateMeleeShadow` are two heap vectors and linear `find_if` on the common vector of shadow bodies under mutex, total O(N²) | Transfer work to NPC to parallel passage, same stream, data in its cache. Body Slot on NPC Index instead of `find_if`. The body counts only at NPC next to the active blade. Vectors – Reusable or personnel arena | Ryzen −1,5…−3 ms (15–30 % CPU frame); Mac −1…−2 ms CPU | Regression on 3237 frames: `wall = 3,37 + 0,124·worker_sum`, r = 0,89 (market); code |
+| 2 | Metal, the window between the beginning of `Renderer::draw` and `InstanceStorage::commit` | In the interior, `storage_commit` begins on average through 12,5 ms after `encode_main` (outdoors via 0,55–0,63 ms). `fence_poll` = 0: waiting moved from the fence inside the footage. The only Tempest Metal path with synchronous waiting in this window — `MtBuffer::update` → `uploadBuffer(…, wait=true)` → `waitUntilCompleted` | Remove synchronous upload from the frame: PFX decal buffer in `Upload` heap for each `fId` or `updateAsync`. In the build with a profiler - assert on `update()` private buffer in the frame | Mac, interior ≈ max(GPU 17,9; CPU ≈ 7,5) → −2 ms (−10 %) at 100 %; at 75 % of the same order | Breakdown of CSV by label; code Tempest |
+| 3 | Build: [CMakeLists.txt](../../../../OpenGothic/CMakeLists.txt), [scripts/perf.sh:27](../../../../scripts/perf.sh), [scripts/ryzen-build.sh:4–7](../../../../scripts/ryzen-build.sh) | `RelWithDebInfo`, on Ryzen GCC `-O2 -g1`; no LTO, no PGO, no `-march`; `CMAKE_POSITION_INDEPENDENT_CODE ON` (strap. 15)  `-fPIC` gives static libraries a | ThinLTO + PGO (stage-training `perf.sh`);  GCC — `-fno-semantic-interposition` or PIC for shared purposes only | 5–15 % CPU- Ryzen −0,5…−1,4 ms | Chromium, Python/Fedora, BOLT (below); there's a mechanism in our code |
+| 4 | Shadow maps, [renderer.cpp:2306](../../../../OpenGothic/common/graphics/renderer.cpp), [camera.cpp:504–545](../../../../OpenGothic/common/camera.cpp) | Both cascades are redrawn each frame. The projection is rotated by the camera yaw (`view.rotate(rotation…)`, p. 545) and not texel-bound | The far cascade #1 - through the frame, with its own matrix. Then a static cache with a world orientation and scrolling like the one in the box Insomniac | GPU Mac −0,5…−1 ms in the market and in the (forest via frame); cache | Top interval #1: 1,77 sms |
+| 5 | `WorldObjects::tick`, [worldobjects.cpp:567–700](../../../../OpenGothic/common/world/worldobjects.cpp) | Every frame ticks everything 728 Simplified NPC (1,28 ms) and 325 Full (0,94 ms) consistently;  `npcArr` ~13 full passes per frame | Tick Simplified in a circle with a budget and accumulated dt;  NPC hot fields (position, policy, level, flags) in the SoA array | Ryzen −0,6…−1 ms | Zones `npc_simplified_tick`/`npc_full_tick`;  `npc-day-parity` as a day of acceptance |
+| 6 | `WorldView::preFrameUpdate` neighbours, [worldview.cpp:590–611](../../../../OpenGothic/common/graphics/worldview.cpp) | Up to `storage_commit` 0,84 ms main stream on Ryzen: CPU particles (`pfxGroup.tick` + `buildSsbo`), wind (`updateInstance` per object from `std::unordered_set`), morphs, light | Wind – function (position, time, parameters) – in the top shader; particles: a problem parallel to logic; `unordered_set` → lens-vector | Ryzen −0,3…−0,6 ms | Breakdown CSV; code |
+| 7 | Position core: [pose.cpp:539–590, 861–880](../../../../OpenGothic/common/graphics/mesh/pose.cpp), [animmath.cpp:9–40](../../../../OpenGothic/common/graphics/mesh/animmath.cpp), Tempest [matrix.cpp:229–270, 540–555](../../../../OpenGothic/lib/Tempest/Engine/math/matrix.cpp) | slerp  `acos` + 3 `sin` + 4 division by bone; 4×4 multiplication outside the line, in another's static library; "fast" branch for affinity matrices is dead due to a typo | nlerp, affinity 4×3 in SIMD, branch repair refresh rate for visible long-range (as in UE Animation Budget Allocator), later ACL | Amdal is not enough: the parallel part of the entire ~0,76 ms at Ryzen → −0,2…−0,4 ms | Regression; `anim-lod.md` |
+| 8 | Memory allocator | Systemic malloc; in hot cycles there are allocations on NPC per frame | Experience without code: `LD_PRELOAD`/`DYLD_INSERT_LIBRARIES` with mimalloc | 0–3 %, after the 1 point is less | README mimalloc; code |
+| 9 | `Workers`, [workers.h/.cpp](../../../../OpenGothic/common/utils/workers.cpp) | No more than `ceil(N/128)−1` = 8 of employees + main stream; waiting through mutex and condvar; QoS  Mac is not given | QoS user-interactive worker-on Mac; keep NPC on one CCD/CCX on one Ryzen; short-back | ≤0,1–0,3 ms | Secondary sources for QoS and delays Zen 2 |
+| 10 | Little things GPU | Sky LUT each frame (fragments of ~0,2 ms on the market); two blank sweeps of shadow maps at night; Bloom — 12 passages (~0,65 ms fragments) | LUT sky once in N frames; sniff out; single-pass downsampler | ≤0,1–0,3 ms | GPU-interval Mac |
 
-Отброшено, потому что код или данные проблемы не показывают:
-- **Параллельная запись команд, кэш команд между кадрами, обновления дескрипторов.** Рендер GPU-driven: indirect, bindless, отсечение на GPU. На Vulkan 69,3 графических команды на кадр (`draw_calls` в отчёте Ryzen). Время `encode_main` уходит в CPU-работу до записи, а не в вызовы API.
-- **Вершины GBuffer и окклюдеры HiZ.** GBuffer: вершины 0,20–0,24 мс против фрагментов 1,47–2,38 мс. HiZ: вершины 0,08–0,09 мс, фрагменты 0,22–0,49 мс.
-- **O(N²) во внимании NPC.** `Attention::tick` ограничен периодом и радиусом героя ([attention.cpp:108–118](../../../../OpenGothic/common/world/objects/attention.cpp)).
-- **Пакетирование с радикс-сортировкой.** `DrawCommands::commit` сортирует только при изменении (`cmdDurtyBit`, [drawcommands.cpp](../../../../OpenGothic/common/graphics/drawcommands.cpp)).
-- **Огромные страницы.** Признаков упора в TLB в данных нет.
+Discarded because code or data issues do not show:
+- **Parallel command recording, command cache between frames, descriptor updates.** Render GPU-driven: indirect, bindless, cut-off GPU. On Vulkan 69,3 graphical commands per frame (`draw_calls` in the report Ryzen).  `encode_main` Time is in CPU Work before Recording, Not Calls API.
+- ** GBuffer vertices and occluders HiZ.** GBuffer: vertices of 0,20–0,24 ms vs. fragments of 1,47–2,38 ms. HiZ: vertices of 0,08–0,09 ms, fragments of 0,22–0,49 ms.
+- **O(N²) attentively NPC.** `Attention::tick` limited by the period and radius of the hero ([attention.cpp:108–118](../../../../OpenGothic/common/world/objects/attention.cpp)).
+- **Radix-sorting package.** `DrawCommands::commit` it only sorts when it changes (`cmdDurtyBit`, [drawcommands.cpp](../../../../OpenGothic/common/graphics/drawcommands.cpp)).
+- **Huge pages.** There are no signs of TLB in the data.
 
 ### Inferences
-- Порядок по Амдалу важнее, чем «ускорить ядро анимации». Параллельная часть анимации уже дешёвая (0,76 мс на Ryzen при 8 потоках). Ни SIMD, ни ACL кадр заметно не сдвинут, пока последовательный хвост 3,4 мс остаётся на главном потоке.
-- Пункты 1 и 3 складываются только частично: LTO и PGO ускоряют и тот же хвост.
-- На Mac выигрыши CPU видны в FPS только в интерьере (пункт 2) и там, где GPU станет короче CPU. Пункты 1, 5, 6 на Mac в основном укорачивают «попытку» кадра.
-- Пункт 2 — единственный, который на Mac сразу даёт FPS: он снимает сериализацию CPU и GPU.
+- Amdal's order is more important than "accelerating the core of animation". The parallel part of the animation is already cheap (0,76 ms on Ryzen at 8 streams). Neither the SIMD nor ACL frame is noticeably shifted as long as the 3,4 ms sequential tail remains on the main stream.
+-  1 and 3 are only partially folded: LTO and PGO accelerate the same tail.
+- On Mac, CPU gains are only visible in FPS interiors (2) and where GPU will become shorter CPU.  1, 5, 6 on Mac basically shorten the "attempt" of the frame.
+- Item 2 The only one who is on Mac straight-up FPSHe's filming serialization CPU and GPU.
 
 ### Gaps
-- Распределение 3,4 мс между `updateMeleeShadow`, `syncLogicalBodyState`, `pinAnimationLodTargets` и пробуждением потоков не измерено: у этих циклов нет своих зон профайлера. Первый шаг — четыре метки `FrameProfile::Scope`.
-- Виновник ожидания в интерьере установлен по исключению. Его подтверждает одна метка вокруг `pfxGroup.preFrameUpdate` или Time Profiler с заблокированными стеками.
+- The distribution of 3,4 ms between `updateMeleeShadow`, `syncLogicalBodyState`, `pinAnimationLodTargets` and the awakening of the streams is not measured: these cycles do not have their own profiler zones. The first step is four tags `FrameProfile::Scope`.
+- The culprit of waiting in the interior is set by exception. It is confirmed by one label around `pfxGroup.preFrameUpdate` or Time Profiler with blocked stacks.
 
-## Анимация: как считаются скелеты, что можно SoA/SIMD/ACL/LOD, кто анимируется вне кадра
+## Animation: how skeletons are considered, what can SoA/SIMD/ACL/LOD, who is animated outside the frame
 
 ### Takeaway
-Поза каждого NPC считается полностью на CPU: выборка двух ключей, slerp на кость, иерархия 4×4, фильтры (наклон, foot IK, прицел, взгляд), палитра в `InstanceStorage`. LOD частоты для NPC вне frustum уже есть (раз в 4 кадра), и он отложил ~533–545 NPC за кадр. Главный резерв не в ядре позы, а в **последовательном пост-проходе по всем 1053 NPC**: там O(N²) поиск теневого тела, аллокации и чтение поз, только что записанных другими ядрами.
+The position of each NPC is considered completely on CPU: a sample of two keys, slerp per bone  4×4 hierarchy, filters (tilt, foot IK, sight, look), palette in `InstanceStorage`. LOD  NPC frequencies outside frustum are already there (once in a 4 frame), and it has postponed ~533–545 NPC per frame. The main reserve is not in the core of the posture, but in **post-stop-shop 1053 NPC**there O(N²) shadow-finding bodies, allocations and reading of poses just written by other nuclei.
 
 ### Cited Findings
-- **Конвейер.** `WorldObjects::updateAnimation` ([worldobjects.cpp:988](../../../../OpenGothic/common/world/worldobjects.cpp)):
-  1. `pinAnimationLodTargets()` (стр. 1011) — два прохода по `npcArr` плюс «бойцы × N».
-  2. `Workers::parallelTasks(npcArr, …)` (стр. 1014) — `Npc::updateAnimation` → `MdlVisual::updateAnimation` → `Pose::update` → `view.setPose`.
-  3. Последовательный цикл `npc->updateMeleeShadow()` по всем NPC (стр. 1043–1056).
+- **pipeline.** `WorldObjects::updateAnimation` ([worldobjects.cpp:988](../../../../OpenGothic/common/world/worldobjects.cpp)):
+  1. `pinAnimationLodTargets()` (strap. 1011) — two passes on `npcArr` plus "fighters × N".
+  2. `Workers::parallelTasks(npcArr, …)` (strap. 1014) — `Npc::updateAnimation` → `MdlVisual::updateAnimation` → `Pose::update` → `view.setPose`.
+  3.  `npc->updateMeleeShadow()` sequential cycle over all NPC (pc. 1043–1056).
   4. `flushShadowBlades()` (1058).
-  5. Последовательный `resolveMeleeContacts()` (1059–1066).
+  5. Consistent `resolveMeleeContacts()` (1059–1066).
   6. `interactiveObj.parallelFor` (1069).
-  7. Последовательный `syncLogicalBodyState()` по всем NPC (1080–1081).
-- **Ядро позы.** `Pose::updateFrame` ([pose.cpp:539–590](../../../../OpenGothic/common/graphics/mesh/pose.cpp)) на каждую кость каждого слоя вызывает `mix` → `slerp`. В `slerp` — `std::acos`, три `std::sin` и четыре деления ([animmath.cpp:9–40](../../../../OpenGothic/common/graphics/mesh/animmath.cpp)). Затем `blend.drive`. `Pose::implMkSkeleton` (pose.cpp:861–880) делает `tr[parent]*mat` на кость.
-- **Матрицы Tempest.** `Matrix4x4::operator*` определён вне строки в другой статической библиотеке ([matrix.cpp:540](../../../../OpenGothic/lib/Tempest/Engine/math/matrix.cpp)). Без LTO он не встраивается.
-- **Мёртвая быстрая ветка.** Проверка на аффинность в `NvMultMatf` требует одновременно `a[2][3]==0.0f` и `a[2][3]==1.0f` ([matrix.cpp:241–248](../../../../OpenGothic/lib/Tempest/Engine/math/matrix.cpp); та же опечатка в `operator*`, стр. 549–553). Ветки 3×3 и 4×3 никогда не выполняются, всегда идёт полный 4×4 плюс `memcpy`.
-- **Размер данных.** `Pose` держит `tr[96]` (Matrix4x4), `base[96]`, `raw[96]` (`AnimationSample`) и флаги ([pose.h, конец класса](../../../../OpenGothic/common/graphics/mesh/pose.h); `MAX_NUM_SKELETAL_NODES = 96`, [resources.h:74](../../../../OpenGothic/common/resources.h)). Сам `Npc` — 7424 байта: 7 824 896 байт на 1054 создания по [baseline.md](../../../../reports/engine/2026-11-03-streaming-optimisation/baseline.md). Анимационные данные при загрузке — 42,9 МБ (там же, строка `animation`).
-- **Цена NPC.** 11,3–13,8 мкс на вызов `updateAnimation`. NPC за 60 м (`far2`) — 1006 из 1053, ~11,8 мкс ([baseline.md, «Анимация NPC: run / fly»](../../../../reports/engine/2026-11-03-streaming-optimisation/baseline.md)).
-- **LOD уже есть.** NPC вне frustum и вне своей тени обновляются раз в `N=4` кадров ([animationlod.h](../../../../OpenGothic/common/world/animationlod.h)). На Ryzen это дало `parallel_animation` 5,135 → 4,631 мс при 343 отложенных NPC ([anim-lod.md](../../../../reports/engine/2026-11-03-streaming-optimisation/anim-lod.md)). Отсюда ~1,47 мкс стены на отложенного NPC при 12 мкс работы, то есть ~8 параллельных дорожек.
-- **Свежие данные Ryzen (рынок, 2026-11-07).**
-  - `parallel_animation` 4,17 мс, сумма работы потоков по NPC 6,15 мс; обновлено 508, отложено 545 NPC за кадр.
-  - Регрессия по кадрам: `wall = 3,373 + 0,1237·worker_sum` (r = 0,89, лес 3,389 + 0,126, r = 0,90; интерьер 3,378 + 0,122, r = 0,96). Мой разбор: `scratchpad/anim2.py` над `perf-20261107T203338Z-34985/*/repeat-1/frameprofile.csv`.
-  - Итог: ~3,4 мс не зависят от числа анимируемых NPC, параллельная часть ~0,76 мс.
-- **То же на Mac** (`perf-20261107T201323Z-25682`): `wall = 2,251 + 0,110·worker_sum` (рынок, r = 0,56), `2,300 + 0,125·worker_sum` (лес, r = 0,69).
-- **Что внутри `updateMeleeShadow`** ([npc.cpp:2378–2400](../../../../OpenGothic/common/world/objects/npc.cpp)):
-  - создаёт `std::vector<HitZones::Posed> zones` и заполняет его через `push_back` без `reserve` ([hitzones.cpp:382–389](../../../../OpenGothic/common/graphics/mesh/hitzones.cpp));
-  - создаёт второй вектор `body`;
-  - вызывает `CollisionWorld::updateShadowBody`. Тот берёт `std::lock_guard` и ищет тело линейным `std::find_if` по `impl->shadowBodies` ([collisionworld.cpp:2574–2582](../../../../OpenGothic/common/physics/collisionworld.cpp)), а затем копирует вектор капсул;
-  - работает при включённых по умолчанию `meleeBladeShadow = true` и `meleePhysicsHits = true` ([gothic.h:65–66](../../../../OpenGothic/common/gothic.h)), и `Npc::tick` каждый кадр сбрасывает `meleeShadowSuspended = false` ([npc.cpp:6943](../../../../OpenGothic/common/world/objects/npc.cpp)). Значит, цикл идёт по всем живым NPC, включая 545 отложенных: их поза устарела, а тело всё равно пересчитывается.
-- **Кто читает теневые тела.** Только шаг клинков `stepShadowBlades`, и только при активном клинке ([collisionworld.cpp:2708–2709, 2851](../../../../OpenGothic/common/physics/collisionworld.cpp): ранний выход по `hasShadowBlades`).
-- **Логическое тело.** `NpcLogicalState::sync` на каждого NPC ([npclogicalstate.cpp:359–](../../../../OpenGothic/common/world/npclogicalstate.cpp)) проходит слои, `std::map<std::string,float> speeds` и `externalBody`.
-- **Невидимые NPC.** Всё равно идут через `view.visible()` в параллельном проходе, через последовательные `updateMeleeShadow`/`syncLogicalBodyState`, и каждые 4 кадра — полное обновление. Пропуск дальних есть только в безэкранном режиме `OPENGOTHIC_ANIM_SKIP_FAR` (worldobjects.cpp:998–1002).
-- **Приёмы из других движков.** UE Animation Budget Allocator держит бюджет в миллисекундах (по умолчанию 1,0 мс). Он снижает частоту тика скелетов и по выбору интерполирует между обновлениями; частота 5 значит обновление раз в 5 кадров ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-budget-allocator-in-unreal-engine)).
-- **ACL.** Цель проекта — быстрая распаковка на всём поддерживаемом железе, и в обмен на память её не жертвуют. В v1.0 скорость распаковки была то выше, то ниже, то наравне с движком сравнения ([ACL 1.0](https://nfrechette.github.io/2018/07/21/acl_v1.0.0)). Автор отдельно разбирает, что удаление ключей ради линейной интерполяции делает распаковку зависимой от скорости проигрывания ([Pitfalls of linear sample reduction, part 2](https://nfrechette.github.io/2019/07/25/pitfalls_linear_reduction_part2)).
+  7. Consistent `syncLogicalBodyState()` for all NPC (1080–1081).
+- **Position core.** `Pose::updateFrame` ([pose.cpp:539–590](../../../../OpenGothic/common/graphics/mesh/pose.cpp)) each of the bones of each layer is `mix` → `slerp`. V `slerp` — `std::acos`three `std::sin` and four divisions ([animmath.cpp:9–40](../../../../OpenGothic/common/graphics/mesh/animmath.cpp)). Then `blend.drive`. `Pose::implMkSkeleton` (pose.cpp:861–880) make-up `tr[parent]*mat` bone-bone.
+- **Matrixes Tempest.** `Matrix4x4::operator*` defined outside the line in another static library ([matrix.cpp:540](../../../../OpenGothic/lib/Tempest/Engine/math/matrix.cpp)). Without LTO, it doesn't fit in.
+- **Dead fast branch.**  `NvMultMatf` affinity testing requires `a[2][3]==0.0f` and `a[2][3]==1.0f` ([matrix.cpp:241–248](../../../../OpenGothic/lib/Tempest/Engine/math/matrix.cpp); same typo in `operator*`, p. 549–553).  3×3 and 4×3 branches are never executed, there is always a full 4×4 plus `memcpy`.
+- **Size of data.** `Pose` holds `tr[96]` (Matrix4x4), `base[96]`, `raw[96]` (`AnimationSample`) and flags ([pose.h, finish](../../../../OpenGothic/common/graphics/mesh/pose.h); `MAX_NUM_SKELETAL_NODES = 96`, [resources.h:74](../../../../OpenGothic/common/resources.h)).  `Npc` — 7424 byte 7 824 896 byte by 1054 creation by [baseline.md](../../../../reports/engine/2026-11-03-streaming-optimisation/baseline.md). Animated data when downloading - 42,9 MB (ibid., line `animation`).
+- **Cost NPC.** 11,3–13,8 µs challenge `updateAnimation`. NPC  60 m (`far2`) — 1006 from 1053, ~11,8 µs ([baseline.md, "Animation NPC: run / fly"](../../../../reports/engine/2026-11-03-streaming-optimisation/baseline.md)).
+- **LOD already.** NPC outside frustum and Outside of Shadow Updates Once in `N=4` Frames ([animationlod.h](../../../../OpenGothic/common/world/animationlod.h)). On Ryzen, this gave `parallel_animation` 5,135 → 4,631 ms at 343 delayed NPC ([anim-lod.md](../../../../reports/engine/2026-11-03-streaming-optimisation/anim-lod.md)). Hence ~1,47 μx wall on deferred NPC at 12 μx work, i.e. ~8 parallel tracks.
+- **Fresh Ryzen (data market, 2026-11-07).**
+  - `parallel_animation` 4,17 ms, the sum of the NPC 6,15 ms;  508 Updated, 545 NPC Delayed Per Frame.
+  - Regression by personnel: `wall = 3,373 + 0,1237·worker_sum` (r = 0,89, forest 3,389 + 0,126, r = 0,90; interior 3,378 + 0,122, r = 0,96). My parsing: `scratchpad/anim2.py` over `perf-20261107T203338Z-34985/*/repeat-1/frameprofile.csv`.
+  - Bottom line: ~3,4 ms is independent of the number of animated NPC, parallel to ~0,76 ms.
+- **Same thing Mac** (`perf-20261107T201323Z-25682`): `wall = 2,251 + 0,110·worker_sum` (r = 0,56), `2,300 + 0,125·worker_sum` (Forest, r = 0,69).
+- **What's inside `updateMeleeShadow`** ([npc.cpp:2378–2400](../../../../OpenGothic/common/world/objects/npc.cpp)):
+  - creates `std::vector<HitZones::Posed> zones` and fills it with `push_back` without `reserve` ([hitzones.cpp:382–389](../../../../OpenGothic/common/graphics/mesh/hitzones.cpp));
+  - creates a second vector `body`;
+  - trigger `CollisionWorld::updateShadowBody`. The `std::lock_guard` is taken and searches for the body with a linear `std::find_if` over `impl->shadowBodies` ([collisionworld.cpp:2574–2582](../../../../OpenGothic/common/physics/collisionworld.cpp)) and then copies the capsule vector;
+  - it works with `meleeBladeShadow = true` and `meleePhysicsHits = true` ([gothic.h:65–66](../../../../OpenGothic/common/gothic.h)) enabled by default, and `Npc::tick` resets each frame `meleeShadowSuspended = false` ([npc.cpp:6943](../../../../OpenGothic/common/world/objects/npc.cpp)). So the cycle goes on all living things NPCincluding 545 postponed: their posture is outdated, and the body is still recalculated.
+- **Who reads shadow bodies.** Only the step of the blades `stepShadowBlades`, and only when the blade is active ([collisionworld.cpp:2708–2709, 2851](../../../../OpenGothic/common/physics/collisionworld.cpp): early exit on the road `hasShadowBlades`).
+- **Logical body.** `NpcLogicalState::sync` for each NPC ([npclogicalstate.cpp:359–](../../../../OpenGothic/common/world/npclogicalstate.cpp)) there are layers, `std::map<std::string,float> speeds` and `externalBody`.
+- **Invisible NPC.** They still go through `view.visible()` in parallel passage, through consecutive `updateMeleeShadow`/`syncLogicalBodyState`, and every 4 frame is a complete update. Passing long-distance is only in screenless mode `OPENGOTHIC_ANIM_SKIP_FAR` (worldobjects.cpp:998–1002).
+- **Receptions from other engines.** UE Animation Budget Allocator keeps the budget in milliseconds (by default 1,0 ms). It reduces the frequency of tics of skeletons and, optionally, interpolates between updates;  5 frequency means updating once in 5 frames ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-budget-allocator-in-unreal-engine)).
+- **ACL.** The goal of the project is to quickly unpack all the supported iron, and in exchange for memory, it is not sacrificed. In v1.0, the unpacking speed was higher, lower, then on par with the comparison engine ([ACL 1.0](https://nfrechette.github.io/2018/07/21/acl_v1.0.0)). The author separately analyzes that the removal of keys for the sake of linear interpolation makes unpacking dependent on the playback speed ([Pitfalls of linear sample reduction, part 2](https://nfrechette.github.io/2019/07/25/pitfalls_linear_reduction_part2)).
 
 ### Inferences
-- **O(N²).** Тела в `shadowBodies` идут в порядке первой вставки, совпадающем с порядком `npcArr`. Тогда поиск для i-го NPC проходит ~i элементов: ~554 тыс. сравнений за кадр по ~67 КБ (элемент `ShadowBody` ≈ 64 байта: указатель, вектор, `JPH::AABox` с выравниванием 16). На Zen 2 L1D 32 КБ такой массив не помещается — оценочно 0,2–0,5 мс на одном ядре. Плюс 5–6 аллокаций и освобождений на NPC (рост 1→2→4→8→16 при ~15 капсулах), мьютекс и копирование.
-- **Когерентность.** Главный поток в последовательных циклах читает `skInst->transform()` (до 96 × 64 байта) и поля NPC, которые только что записали 8 работников, часть из них на других CCX. Каждая строка кэша — межъядерная передача: ~25 нс внутри CCX и 70–90 нс между CCX на Zen 2 (раздел про память ниже). Это ещё довод считать капсулы тела в том же работнике, что считал позу.
-- **Ожидаемый выигрыш пункта 1** — сумма трёх частей:
-  - капсулы тела и логическое тело в параллельный проход: они зависят только от своего NPC; общий счётчик аудита сделать потоковым;
-  - `O(1)` слот вместо `find_if`: `Npc` хранит индекс своего `ShadowBody`, удаление через swap-and-pop;
-  - тела только в радиусе клинка: `pinAnimationLodTargets` уже собирает `fighters`, worldobjects.cpp:953–979.
+- **O(N²).** The bodies in `shadowBodies` are in the order of the first insertion, which coincides with the order of the `npcArr`. Then the search for i NPC goes through ~i elements: ~554 thousand comparisons per frame on ~67 KB (Element `ShadowBody` ≈ 64 byte: pointer, vector, `JPH::AABox` with alignment 16). On Zen 2 L1D 32 KB such an array does not fit - estimated 0,2–0,5 ms on one core. Plus 5–6 allolocations and releases on NPC (growth 1→2→4→8→16 at ~15 capsules) mutex copying.
+- **Coherence.** The main stream in the successive cycles reads `skInst->transform()` (up to 96 × 64 byte) and NPC fields that have just recorded 8 workers, some of them on other CCX. Each line of cache is inter-core transmission ~25 ns inside CCX and 70–90 ns between CCX  Zen 2 (memory section below). It's also an argument to count body capsules in the same worker who thought the pose was.
+- **Expected gain of the item 1** — three-part:
+  - body capsules and logical body in parallel passage: they depend only on their own NPC; make the auditor's account stream;
+  - `O(1)` slot instead of `find_if`: `Npc` stores its `ShadowBody` index, deleting through swap-and-pop;
+  - the body is only within the blade radius: `pinAnimationLodTargets` is already collecting `fighters`, worldobjects.cpp:953–979.
 
-  Реалистично −1,5…−3 мс на Ryzen. Риск — порядок побочных эффектов: удаление окна клинка может вызвать скрипты урона (комментарий worldobjects.cpp:1040–1042). Часть с клинками остаётся последовательной, параллельной становится только часть с телами.
-- **Ядро позы.** Ниже приведены мои оценки по числу операций, а не замеры.
-  - nlerp вместо slerp между соседними ключами: соседние ключи близки, ошибка мала, а `acos` и `sin` уходят. На кость ~80–150 тактов → ~20.
-  - Аффинная иерархия 4×3 в NEON/AVX2 вместо внешнего 4×4 плюс `memcpy`: ~3–4× на шаг иерархии.
-  - Вместе это снимет, по моей оценке, 25–40 % из 12 мкс. Но по регрессии параллельная часть всего 0,76 мс стены, отсюда −0,2…−0,3 мс. ACL снизит трафик памяти (42,9 МБ сырых `AnimationSample` по 28 байт), но его цена — новый формат базы. Это шаг после пункта 1.
-- **LOD видимых дальних.** Видимых `far2` ~244 за кадр (69 + 175 по счётчикам рынка Ryzen). Обновление раз в 2–4 кадра даёт −2…−2,7 мс суммы потоков, то есть −0,25…−0,35 мс стены при 8 дорожках. Принимать по клипу (правило проекта для движения).
-- **SoA для позы целиком** (кость-ориентированные массивы для всех NPC) — большая перестройка ради параллельной части в 0,76 мс. Сейчас не окупается.
+  Realistically −1,5…−3 ms per Ryzen. Risk - order of side effects: removing the blade window can cause damage scripts (commentary worldobjects.cpp:1040–1042). The part with the blades remains consistent, only the part with the bodies becomes parallel.
+- **Position core.** Below are my estimates of the number of transactions, not my measurements.
+  - nlerp  slerp between adjacent keys: neighboring keys are close, the error is small, and `acos` and `sin` go away. On the bone ~80–150 bars → ~20.
+  -  4×3 Affinity Hierarchy in NEON/AVX2 instead of External 4×4 plus `memcpy`: ~3–4× by a step hierarchy.
+  - Together, this will remove, in my estimation, 25–40 % of 12 µs. But the regression parallel part of the entire 0,76 ms wall, hence −0,2…−0,3 ms. ACL it will reduce memory traffic (42,9 MB raw `AnimationSample` by 28 bytes), but its price is a new database format. It's a step after a point 1.
+- **LOD distant.**  `far2` ~244 per frame (69 + 175 on market meters Ryzen). Updating once in 2–4 frame gives −2…−2,7 ms of the sum of streams  −0,25…−0,35 ms wall with 8 tracks. Take by clip (project rule for movement).
+- **SoA whole-posture** (bone-oriented arrays for all NPC) – large rearrangement for the parallel portion in 0,76 ms. It's not paying off now.
 
 ### Gaps
-- Доля каждого последовательного цикла не измерена (нет зон).
-- Число капсул `HitZones` у человека и монстров не посчитано: оно выясняется во время выполнения в `setSkeleton`.
-- Опубликованных абсолютных чисел ACL для скелетов на ~60 костей (мкс на позу) я не нашёл в первоисточнике. Сводка поиска упоминала «распаковка в 1,6× быстрее на десктопе в Fortnite», но на странице блога я этого не нашёл — не использовать без проверки.
+- The proportion of each successive cycle is not measured (no zones).
+- The number of capsules `HitZones` in humans and monsters is not counted: it is found out during the execution of the capsules `setSkeleton`.
+- Published absolute ACL numbers for skeletons on ~60 bones (μx per pose) I did not find in the original source. The search summary mentioned "unpacking in the 1,6× faster on the desktop in Fortnite"But I didn't find it on my blog page -- don't use it without checking.
 
-## Логика мира: тик NPC, восприятие, «кто рядом», O(N²), бюджет по кадрам
+## The logic of world: tick NPCperception, "who's next," O(N²), budget staffed
 
 ### Takeaway
-Логика уже разделена на уровни симуляции (Full/Simplified) и политики (`AiNormal`/`AiFar`/`AiFar2`). Восприятие обрабатывается только у NPC в 30 м от героя. Пространственного индекса для NPC нет: «кто рядом» — линейный обход `npcArr`, но частые потребители либо ограничены по времени, либо работают с `npcNear`. Самая заметная цена — сам последовательный тик 1053 NPC (~2,2 мс на Ryzen). Её снижают частота тика дальних по бюджету и горячие поля NPC в плотном массиве.
+The logic is already divided into simulation (Full/Simplified) and policy levels (`AiNormal`/`AiFar`/`AiFar2`). Perception is processed only in NPC in 30 m from the hero. Spatial index for NPC no: "Who's next" - linear bypass `npcArr`However, frequent users are either limited in time or work with the `npcNear`. The most notable price is the consecutive 1053 NPC (~2,2 ms per unit Ryzen). It is reduced by the frequency of long-range ticks and hot NPC fields in a dense array.
 
 ### Cited Findings
-- **Где время.** Ryzen, рынок: `world_logic` 2,89 мс, из них `npc_simplified_tick` 1,28 мс (728 NPC, ~1,76 мкс на NPC) и `npc_full_tick` 0,94 мс (325 NPC, ~2,9 мкс); остаток ~0,67 мс — предметы, mobsi, триггеры, эффекты, восприятие. `physics` 0,49 мс, `prepare` 0,29 мс (отчёт `perf-20261107T203338Z-34985/report.md`; число NPC по уровням — счётчики `npc_full`/`npc_simplified`).
-- **Цикл тика.** `WorldObjects::tick` вызывает `npc.tick(d)` у всех NPC подряд, на главном потоке ([worldobjects.cpp:567–651](../../../../OpenGothic/common/world/worldobjects.cpp)). Затем отдельный проход назначает политику по расстоянию: 30 м → `AiNormal`, 60 м → `AiFar`, дальше `AiFar2` (стр. 702–726). Восприятие — только у `npcNear` и по `percNextTime` (стр. 730–744).
-- **`Npc::tick`** ([npc.cpp:6924–](../../../../OpenGothic/common/world/objects/npc.cpp)) на каждого NPC вызывает десяток подтиков: `tickBodyImpact`, `tickFoodPool`, `tickMeleeParry`, `tickMeleeStamina`, `tickMeleeBarge`, `tickMeleeCharge`, `tickMeleeRiposte`, `tickMeleeAiSpecial`, `tickAnimationTags`, лицо и рот. Это функции-члены вне строки в файле на 12 405 строк.
-- **Поиск соседей.** `WorldObjects::detectNpc` — линейный проход по `npcArr` с вызовом `std::function` на каждого найденного ([worldobjects.cpp:1180–1188](../../../../OpenGothic/common/world/worldobjects.cpp)). Пространственный индекс `SpaceIndex` есть только для `Interactive` и `Item` ([worldobjects.h:243–244](../../../../OpenGothic/common/world/worldobjects.h)). Вызывают `detectNpc` скрипты (`gamescript.cpp:1877, 1902, 2578`), `AI_SetNpcsToState` (npc.cpp:7612), поля заклинаний (world.cpp:1505, 1606), `npc.cpp:9593` и `Attention`.
-- **`Attention::tick`** выходит раньше по `nextCheck` и по дальности героя ([attention.cpp:108–118](../../../../OpenGothic/common/world/objects/attention.cpp)). O(N²) каждый кадр там нет.
-- **Полные проходы по `npcArr` за кадр:** `updateSimTiers`, `refreshMeleeFighter`, тик, политика, `prepareRagdolls`, `syncRagdolls`, два прохода в `pinAnimationLodTargets`, параллельная анимация, `updateMeleeShadow`, `resolveMeleeContacts`, `syncLogicalBodyState`, догон анимации — всего ~13 ([worldobjects.cpp](../../../../OpenGothic/common/world/worldobjects.cpp), [world.cpp:1189–1203](../../../../OpenGothic/common/world/world.cpp)). `npcArr` — `std::vector<std::unique_ptr<Npc>>`, объект 7424 байта.
-- **Цена «пустого» прохода.** `prepare` (`prepareRagdoll` + `prepareLivingBody`; у 728 Simplified оба сразу выходят по `usesSimplifiedMovement()`, [npc.cpp:1778–1780, 3013–3017](../../../../OpenGothic/common/world/objects/npc.cpp)) стоит 0,29 мс на 1053 NPC — ~0,27 мкс на NPC.
-- **Чужой опыт.** В исследовании стриминга перечислены дальние NPC у других: Oblivion — четыре уровня обработки, Kingdom Come 2 — ИИ-LOD (оба по аннотациям) ([streaming README](../../../../reports/engine/2026-11-03-streaming-optimisation/README.md)). UE Animation Budget Allocator — та же идея бюджета для анимации ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-budget-allocator-in-unreal-engine)).
+- **Where's the time.** Ryzen, market: `world_logic` 2,89 ms  `npc_simplified_tick` 1,28 ms (728 NPC, ~1,76 μx on NPC) and `npc_full_tick` 0,94 ms (325 NPC, ~2,9 µs);  ~0,67 ms residue – objects, mobsi, triggers, effects, perception. `physics` 0,49 ms, `prepare` 0,29 ms (report `perf-20261107T203338Z-34985/report.md`;  NPC by level - counters `npc_full`/`npc_simplified`).
+- **Tick cycle.** `WorldObjects::tick` trigger `npc.tick(d)` all NPC in a row, on the main stream ([worldobjects.cpp:567–651](../../../../OpenGothic/common/world/worldobjects.cpp)). Then a separate pass assigns a distance policy: 30 m → `AiNormal`, 60 m → `AiFar`, then `AiFar2` (page. 702–726). Perception - only in `npcNear` and `percNextTime` (p. 730–744).
+- **`Npc::tick`** ([npc.cpp:6924–](../../../../OpenGothic/common/world/objects/npc.cpp)) each NPC it's got a dozen subticks `tickBodyImpact`, `tickFoodPool`, `tickMeleeParry`, `tickMeleeStamina`, `tickMeleeBarge`, `tickMeleeCharge`, `tickMeleeRiposte`, `tickMeleeAiSpecial`, `tickAnimationTags`, face and mouth. These are the member functions outside the line in the file on 12 405 lines.
+- **Searching for neighbors.** `WorldObjects::detectNpc` —  `npcArr` linear pass with `std::function` call for each found ([worldobjects.cpp:1180–1188](../../../../OpenGothic/common/world/worldobjects.cpp)). The `SpaceIndex` spatial index is only for `Interactive` and `Item` ([worldobjects.h:243–244](../../../../OpenGothic/common/world/worldobjects.h)). Call `detectNpc` scripts (`gamescript.cpp:1877, 1902, 2578`), `AI_SetNpcsToState` (npc.cpp:7612), spell fields (world.cpp:1505, 1606), `npc.cpp:9593` and `Attention`.
+- **`Attention::tick`** it is released earlier on `nextCheck` and in the range of the hero ([attention.cpp:108–118](../../../../OpenGothic/common/world/objects/attention.cpp)). O(N²) every frame is not there.
+- **Full passes on `npcArr` per frame:** `updateSimTiers`, `refreshMeleeFighter`, tick, Politics, `prepareRagdolls`, `syncRagdolls`, two passes in `pinAnimationLodTargets`, parallel animation, `updateMeleeShadow`, `resolveMeleeContacts`, `syncLogicalBodyState`, Dogon animation – all ~13 ([worldobjects.cpp](../../../../OpenGothic/common/world/worldobjects.cpp), [world.cpp:1189–1203](../../../../OpenGothic/common/world/world.cpp)). `npcArr` — `std::vector<std::unique_ptr<Npc>>`, facility 7424 byte.
+- **The price of an "empty" passage.** `prepare` (`prepareRagdoll` + `prepareLivingBody`;  728 Simplified both go straight to `usesSimplifiedMovement()`, [npc.cpp:1778–1780, 3013–3017](../../../../OpenGothic/common/world/objects/npc.cpp)) is 0,29 ms on 1053 NPC — ~0,27 μs per NPC.
+- **Alien experience.** The streaming study lists long-distance NPC others Oblivion - four levels of processing Kingdom Come 2 - AI-LOD (both in annotations) ([streaming README](../../../../reports/engine/2026-11-03-streaming-optimisation/README.md)). UE Animation Budget Allocator — the same idea of budget for animation ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-budget-allocator-in-unreal-engine)).
 
 ### Inferences
-- **Тик по бюджету.** Simplified NPC тикают по кругу: ~1/2 или 1/4 за кадр, остальным копится `dt`. Бюджет в мкс (например, 400 мкс на Simplified) с порядком «давно не тикал — первым». Экономия на Ryzen −0,6…−1,0 мс. Риск: зависимость логики от `dt` (ожидания, маршруты, скрипты). Приёмка — сутки `npc-day-parity` с допусками; для анимации LOD это уже проходили.
-- **Горячие и холодные поля.** Плотный массив `struct NpcHot { Vec3 pos; uint8_t policy, tier, weaponState, flags; }` в порядке `npcArr`, обновляемый в тике. Даёт:
-  - проходы политики, уровней и выбора бойцов как поток по нескольким КБ вместо 1053 промахов в объекты по 7,4 КБ;
-  - `detectNpc` по этому массиву без разыменования. А с равномерной сеткой по 64-метровым кускам, которая в стриминге уже есть (`ChunkId::fromPosition`), — ещё и с перебором только соседних клеток.
+- **Tick on budget.** Simplified NPC tick in a circle: ~1/2 or 1/4 per frame, the rest accumulate `dt`. Budget in MT (for example, 400 μs on Simplified) with the order "long since ticked – first". Savings on Ryzen −0,6…−1,0 ms. Risk: Logic Dependence on `dt` (Expectations, Routes, Scripts). Acceptance – `npc-day-parity` day with tolerances; for LOD animation, this has already happened.
+- **Hot and cold fields.** Dense array `struct NpcHot { Vec3 pos; uint8_t policy, tier, weaponState, flags; }` in order `npcArr`, updated in tick. Dayet:
+  - policies, levels and fighters selection passes as a flow of multiple KBs instead of 1053 misses into 7,4 KB facilities;
+  - `detectNpc` on this array without any name. And with a uniform grid on 64-meter pieces, which is already in streaming (`ChunkId::fromPosition`), – also with a search of only neighboring cells.
 
-  Оценка −0,2…−0,5 мс по цене прохода ~0,1–0,3 мс. Нижняя граница — если «пустой» проход дешевле, чем `prepare`.
-- **Распараллелить сам `Npc::tick` нельзя:** скриптовая VM Daedalus и мутации мира однопоточны. Этот путь я не предлагаю.
-- **LTO и PGO.** Внешние короткие подтики в одном TU (`tickMeleeParry` и подобные) и вызовы `owner.tickCount()` через вне-строчный `World::tickCount()` ([world.cpp:1205](../../../../OpenGothic/common/world/world.cpp); 211 вызовов в npc.cpp) — та ветвистая логика, где PGO (раскладка горячих и холодных блоков) и LTO (встраивание через TU) дают больше всего.
+   −0,2…−0,5 ms at ~0,1–0,3 ms. Lower border – if the "empty" passage is cheaper than `prepare`.
+- **It is impossible to parallel the `Npc::tick` itself:**  VM Daedalus script and mutations of the world are single-threaded. This is not the way I'm offering.
+- **LTO and PGO.** External short subtices in one TU (`tickMeleeParry` and the like) and `owner.tickCount()` calls through off-line `World::tickCount()` ([world.cpp:1205](../../../../OpenGothic/common/world/world.cpp); 211  npc.cpp) calls are the branching logic where PGO (hot and cold block layout) and LTO (embedding via TU) give the most.
 
 ### Gaps
-- Сколько раз за кадр вызывается `detectNpc` и с каким радиусом, не измерено. Поэтому выигрыш от сетки неизвестен. Нужен счётчик `FrameProfile::Amount`.
-- Насколько логика Simplified чувствительна к `dt` по кругу, решит только сверка суток.
+- How many times a frame is called `detectNpc` and with what radius is not measured. The net gain is therefore unknown. I need a meter `FrameProfile::Amount`.
+- How sensitive Simplified logic is to `dt` in a circle will be decided only by the reconciliation of the day.
 
-## Запись команд рендера: вызовы, дескрипторы, аллокации, Metal на вызов, ожидание в `encode_main`
+## Recording rendering commands, calls, descriptors, allocations, Metal cost per call and waits in `encode_main`
 
 ### Takeaway
-Запись команд дешёвая: рендер GPU-driven, на Vulkan ~69 графических команд за кадр. Время `encode_main` на Ryzen (1,37 мс) — CPU-работа до записи: частицы, ветер, морфы, свет, упаковка `InstanceStorage`. «Необъяснённое ожидание» в интерьере на Mac — синхронное ожидание GPU внутри окна `preFrameUpdate…prepareGlobals`. По коду Tempest Metal единственный путь с таким ожиданием — `MtBuffer::update()` для приватного буфера. В этом окне каждый кадр так обновляется только буфер декалей PFX.
+Recording commands cheap: render GPU-driven, on Vulkan ~69 graphical commands per frame.  `encode_main` time on Ryzen (1,37 ms) – CPU work before writing: particles, wind, morphs, light, `InstanceStorage`. "Unexplained Waiting" in the interior on Mac – synchronized waiting for GPU inside the window `preFrameUpdate…prepareGlobals`.  Tempest Metal code says the only way to expect this is `MtBuffer::update()` for a private buffer. In this window, each frame is updated only by the decal buffer PFX.
 
 ### Cited Findings
-- **Порядок кадра.** `Renderer::draw` ([renderer.cpp:843–1039](../../../../OpenGothic/common/graphics/renderer.cpp)): `waitCompiler`, `updateLights` (869), камера и TAA, `prepareUniforms`, `wview.preFrameUpdate` (901), `wview.prepareGlobals` (902). Далее видимость → HiZ → GBuffer → SSAO → тени → освещение → вода, прозрачное, пост.
-- **`WorldView::preFrameUpdate`** ([worldview.cpp:590–611](../../../../OpenGothic/common/graphics/worldview.cpp)): `pfxGroup.tick`, `gLights.tick`, `sGlobal.commitUbo` (607), `pfxGroup.preFrameUpdate` (609), `visuals.preFrameUpdate` (610: ветер и морфы). `prepareGlobals` → `instanceMem.commit` (зона `storage_commit`).
-- **Разбивка CSV Ryzen, рынок** (3237 кадров, мс от начала `encode`): `encode_main` с 0,044, `storage_commit` 0,886–1,100, `encode_shadows` 1,377, `submit` 1,645. От начала записи до `storage_commit` — 0,84 мс (`scratchpad/seg.py`).
-- **Разбивка CSV Mac, интерьер** (1605 кадров): `storage_commit` начинается через 12,52 мс (p5 10,75; p50 12,51; p95 14,11), `fence_poll` = 0,000 мс. Для сравнения: рынок 0,59 мс (`fence_poll` 8,1 мс), лес 0,55, ночная гавань 0,63 (`perf-20261107T092943Z-22807`). GPU интерьера 17,92 мс, «попытка» CPU 19,93 мс, интервал кадра 31,96 с / 1601 = 19,96 мс.
-- **Ryzen, интерьер:** `encode_main` 1,41 мс — как на улице. Ожидание есть только на Metal.
-- **Путь с ожиданием в Tempest Metal.** `MtBuffer::update` для `StorageModePrivate` вызывает `dev->uploadBuffer(…, true)` ([mtbuffer.cpp:58–64](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtbuffer.cpp)). `uploadBuffer` берёт новый command buffer **той же очереди** (`queue->commandBuffer()`), коммитит blit и при `wait` вызывает `cmd->waitUntilCompleted()` (стр. 74–99). `updateAsync` ждать не будет (стр. 66–72). На Vulkan `VBuffer::update` для неотображаемой памяти отправляет копию асинхронно, без ожидания ([vbuffer.cpp:34–](../../../../OpenGothic/lib/Tempest/Engine/gapi/vulkan/vbuffer.cpp)).
-- **Кандидат.** `PfxBucket::preFrameUpdate` создаёт буфер декалей в куче `Device` и при `forceUpdate[fId]` вызывает `ssbo.update(pfxCpu)` ([pfxbucket.cpp:864–889](../../../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)). Для частиц, не декалей, буфер в `Upload`, и `update` — просто `memcpy`. `forceUpdate` ставят `allocEmitter`/`freeEmitter`/`allocBlock` и `invalidateDecal` (pfxbucket.cpp:147–156, 205–245), а `invalidateDecal` вызывает `PfxEmitter::setPosition` при любом сдвиге эмиттера декали ([pfxemitter.cpp:101–125](../../../../OpenGothic/common/world/objects/pfxemitter.cpp), вызов на стр. 124). `setObjMatrix` → `setPosition` идёт из `ObjVisual::setObjMatrix` (`M_Pfx`, [objvisual.cpp:395–426](../../../../OpenGothic/common/graphics/objvisual.cpp)), `Interactive::moveEvent`, `FirePlace::moveEvent` и других.
-- **Остальное в окне ждать не может:** UBO и патчи света — `Upload`-куча, `memcpy` ([lightgroup.cpp:446–480](../../../../OpenGothic/common/graphics/lightgroup.cpp); `Device::ubo` → `BufferHeap::Upload`, [device.h:102–104](../../../../OpenGothic/lib/Tempest/Engine/graphics/device.h)).
-- **Цифры по API.** Vulkan, рынок: `draw_calls` 69,3 на кадр. Палитры: 866 вызовов и 1,74 МБ на кадр, из них 366 вызовов (0,74 МБ) — без изменений (`memcmp` отсекает). Патч `InstanceStorage` — 1,42 МБ в 6319 блоках за кадр, `storage_pack` 0,21 мс ([instancestorage.cpp:149–237](../../../../OpenGothic/common/graphics/instancestorage.cpp)).
-- **Ветер.** `VisualObjects::preFrameUpdateWind` каждый кадр обходит `std::unordered_set<size_t> objectsWind` и для каждого объекта вызывает `updateInstance` ([visualobjects.cpp:917–925](../../../../OpenGothic/common/graphics/visualobjects.cpp); [visualobjects.h:210](../../../../OpenGothic/common/graphics/visualobjects.h)). Матрица — функция (позиция, `tickCount`, период, режим, сила, масштаб): `WorldWind::shaderMatrix`. Та же функция используется в ткани ([clothvisual.cpp](../../../../OpenGothic/common/graphics/clothvisual.cpp)). По прошлому разбору VSM, `updateInstance` вызывается ≈4800 раз за кадр, `commitVsmChanges` стоил 0,48–0,64 мс ([why-slower.md](../../../../reports/render-features/2026-11-04-vsm-cache/why-slower.md)).
-- **Metal на вызов.** `MtCommandBuffer::implSetUniforms` проходит раскладку конвейера и для bindless-массивов вызывает `useResources` ([mtcommandbuffer.cpp:470–540](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtcommandbuffer.cpp)). `MtCommandBuffer::barrier` пустой. Command buffer — с `setRetainedReferences(false)` (стр. 230–235).
-- **Present на Metal.** Каждый кадр — отдельный command buffer с blit всего кадра из своей текстуры в drawable ([mtswapchain.mm:163–213](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtswapchain.mm)). Это то же, что в журнале названо «выход MetalFX сразу в drawable без копии».
+- **Order of frame.** `Renderer::draw` ([renderer.cpp:843–1039](../../../../OpenGothic/common/graphics/renderer.cpp)): `waitCompiler`, `updateLights` (869), camera TAA, `prepareUniforms`, `wview.preFrameUpdate` (901), `wview.prepareGlobals` (902). Next visibility → HiZ → GBuffer → SSAO → shadows → lighting → water, clear, post.
+- **`WorldView::preFrameUpdate`** ([worldview.cpp:590–611](../../../../OpenGothic/common/graphics/worldview.cpp)): `pfxGroup.tick`, `gLights.tick`, `sGlobal.commitUbo` (607), `pfxGroup.preFrameUpdate` (609), `visuals.preFrameUpdate` (610: wind and morph). `prepareGlobals` → `instanceMem.commit` (zone `storage_commit`).
+- **Breakdown of CSV Ryzen, market** (3237 from the beginning of `encode`): `encode_main` with 0,044, `storage_commit` 0,886–1,100, `encode_shadows` 1,377, `submit` 1,645. From start to `storage_commit` — 0,84 ms (`scratchpad/seg.py`).
+- **Breakdown of CSV Mac, interior** (1605) `storage_commit` begins with 12,52 ms (p5 10,75; p50 12,51; p95 14,11), `fence_poll` = 0,000 ms. For comparison: 0,59 ms market (`fence_poll` 8,1 ms), 0,55 forest, night harbor 0,63 (`perf-20261107T092943Z-22807`). GPU  17,92 ms "interior," CPU 19,93 ms attempt frame interval 31,96 s / 1601 = 19,96 ms.
+- **Ryzen, interior:** `encode_main` 1,41 ms street-like. The only thing waiting is Metal.
+- **The way with waiting in Tempest Metal.** `MtBuffer::update`  `StorageModePrivate` calls for `dev->uploadBuffer(…, true)` ([mtbuffer.cpp:58–64](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtbuffer.cpp)). `uploadBuffer` takes the new command buffer **same-ranking** (`queue->commandBuffer()`),  blit commititis and `wait` causes `cmd->waitUntilCompleted()` (pc. 74–99). `updateAsync` it won't (wait. 66–72). On Vulkan `VBuffer::update` for non-display memory sends a copy asynchronously, without waiting ([vbuffer.cpp:34–](../../../../OpenGothic/lib/Tempest/Engine/gapi/vulkan/vbuffer.cpp)).
+- **Candidate.** `PfxBucket::preFrameUpdate` creates a decal buffer in the `Device` heap and at `forceUpdate[fId]` causes `ssbo.update(pfxCpu)` ([pfxbucket.cpp:864–889](../../../../OpenGothic/common/graphics/pfx/pfxbucket.cpp)). For particles, not decals, the buffer in `Upload`, and `update` is just `memcpy`. `forceUpdate` put on `allocEmitter`/`freeEmitter`/`allocBlock` and `invalidateDecal` (pfxbucket.cpp:147–156, 205–245),  `invalidateDecal` causes `PfxEmitter::setPosition` at any decal emitter shift ([pfxemitter.cpp:101–125](../../../../OpenGothic/common/world/objects/pfxemitter.cpp), call to page. 124). `setObjMatrix` → `setPosition` it comes from `ObjVisual::setObjMatrix` (`M_Pfx`, [objvisual.cpp:395–426](../../../../OpenGothic/common/graphics/objvisual.cpp)), `Interactive::moveEvent`, `FirePlace::moveEvent` and others.
+- **The rest of the window can't wait:** UBO and patches of light -- `Upload` heap, `memcpy` ([lightgroup.cpp:446–480](../../../../OpenGothic/common/graphics/lightgroup.cpp); `Device::ubo` → `BufferHeap::Upload`, [device.h:102–104](../../../../OpenGothic/lib/Tempest/Engine/graphics/device.h)).
+- **Figures by API.** Vulkan, market: `draw_calls` 69,3 per frame. Palettes: 866 calls and 1,74 MB per frame, of which 366 calls (0,74 MB) - unchanged (`memcmp` cuts off).  `InstanceStorage` — 1,42 MB in 6319 blocks per frame, `storage_pack` 0,21 ms ([instancestorage.cpp:149–237](../../../../OpenGothic/common/graphics/instancestorage.cpp)).
+- **Wind.** `VisualObjects::preFrameUpdateWind` each frame bypasses `std::unordered_set<size_t> objectsWind` and causes a call for each object `updateInstance` ([visualobjects.cpp:917–925](../../../../OpenGothic/common/graphics/visualobjects.cpp); [visualobjects.h:210](../../../../OpenGothic/common/graphics/visualobjects.h)). Matrix – function (position, `tickCount`, period, mode, force, scale): `WorldWind::shaderMatrix`. The same function is used in tissue ([clothvisual.cpp](../../../../OpenGothic/common/graphics/clothvisual.cpp)). In the previous analysis of VSM, `updateInstance` is called ≈4800 times per frame, `commitVsmChanges` cost 0,48–0,64 ms ([why-slower.md](../../../../reports/render-features/2026-11-04-vsm-cache/why-slower.md)).
+- **Metal challenge.** `MtCommandBuffer::implSetUniforms` passes the layout of the pipeline and for bindless-arrays causes `useResources` ([mtcommandbuffer.cpp:470–540](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtcommandbuffer.cpp)). `MtCommandBuffer::barrier` hollow. Command buffer — with `setRetainedReferences(false)` (. 230–235).
+- **Present on Metal.** Each frame is a separate command buffer with a blit of the entire frame from its texture in the frame drawable ([mtswapchain.mm:163–213](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtswapchain.mm)). This is what the magazine calls " MetalFX output straight to drawable without a copy.".
 
 ### Inferences
-- **Механизм ожидания в интерьере.** Окно записи ≈ GPU-кадр (17,9 мс) − тик и анимация (~6,1 мс) = 11,8 мс, а измерено 12,5 мс. Значит, ожидание заканчивается ровно тогда, когда GPU доработал предыдущий кадр: так ведёт себя `waitUntilCompleted` на command buffer, поставленном в конец той же очереди. После него GPU простаивает, пока CPU пишет остаток кадра (~1,2 мс) и отправляет его. Отсюда интервал 20 мс при GPU 17,9 мс.
-- **После починки** интервал ≈ max(GPU, CPU без ожидания ≈ 7,5–8 мс) ≈ GPU → −2 мс (−10 %) при 100 %. При 75 % по журналу интерьер 56 FPS; там выигрыш оценочно того же порядка.
-- **Починка:**
-  - буфер декалей в куче `Upload` на каждый `fId` — `item[fId]` уже раздельны по кадрам в полёте, и после ожидания `fence[cmdId]` GPU его не читает; или `updateAsync`;
-  - общее правило: в кадре не вызывать `update()` приватных буферов. В сборке с профайлером — счётчик или assert в `MtDevice::uploadBuffer(wait=true)` вне загрузки.
-- **Записывать команды параллельно или кэшировать их не нужно:** 69 команд. Резерв — перенести CPU-работу перед записью с главного потока:
-  - **Ветер на GPU:** вершинный шейдер считает ту же функцию из позиции, времени и параметров; со стороны CPU каждый кадр уходят тысячи `updateInstance` и их доля в патче на 1,42 МБ.
-  - **Частицы задачей:** `pfxGroup.tick` + `buildSsbo` параллельно с `world_logic`; позиция наблюдателя прошлого кадра для LOD частиц допустима.
-  - **Обход ветра:** `unordered_set` → плотный `std::vector` с удалением swap-and-pop. Узловой обход ~5 тыс. элементов — тысячи промахов кэша.
+- **Waiting mechanism in the interior.** Record window ≈ GPU-frame (17,9 ms) - tick and animation (~6,1 ms) = 11,8 ms a measured 12,5 ms. So the wait ends when GPU has finished the previous frame: this is how `waitUntilCompleted` behaves on command buffer, put at the end of the same queue. After that, GPU idle while CPU writes the rest of the frame (~1,2 ms) and sends it. Hence the 20 ms interval at GPU 17,9 ms.
+- **After the repair** interval ≈ max(GPU, CPU without expectation ≈ 7,5–8 ms) ≈ GPU → −2 ms (−10 %) at 100 %.  75 % by Interior Magazine 56 FPS; there's a gain of the same order.
+- **Fixing:**
+  - decal-buffer `Upload` each `fId` — `item[fId]` they are separated in flight, and after waiting `fence[cmdId]` GPU he doesn't read; or `updateAsync`;
+  - general rule: in the frame do not call `update()` private buffers. In the build with a profiler – counter or assert in `MtDevice::uploadBuffer(wait=true)` offload.
+- **Write commands in parallel or cache them do not need to:** 69 team. Reserve – transfer CPU work before recording from the main stream:
+  - **Wind on GPU:** the top shader considers the same function from position, time and parameters; sideways CPU every frame leaves thousands `updateInstance` and their share in the patch on 1,42 MB.
+  - **Particles are a task:** `pfxGroup.tick` + `buildSsbo` parallel `world_logic`; the position of the observer of the previous frame for LOD particles is permissible.
+  - **Wind bypass:** `unordered_set` → dense `std::vector` remove swap-and-pop. Node bypass ~5 thousand elements – thousands of cache misses.
 
-  Итого −0,3…−0,6 мс главного потока на Ryzen.
-- **Более дальняя мысль — конвейер «игровой поток / поток рендера»:** запись кадра N идёт параллельно с тиком N+1. Это сняло бы ~1,6 мс `encode` с критического пути Ryzen, но требует двойной буферизации состояния `VisualObjects`. Большая работа, только после пунктов 1–3.
+  Total −0,3…−0,6 ms main stream on Ryzen.
+- **A more distant thought is the "pipeline game stream / render stream":**  N is parallel to the tick N+1. This would remove ~1,6 ms `encode` from the critical Ryzen pathway, but requires double state buffering `VisualObjects`. A lot of work, only after the points 1–3.
 
 ### Gaps
-- Какой эмиттер декали в сцене `perf-interior` сдвигается каждый кадр (свеча, mobsi, вложение NPC), из кода не видно. Нужна метка вокруг `pfxGroup.preFrameUpdate` или Time Profiler. Если ожидание окажется не там, остальные кандидаты в окне — `pfxGroup.tick`, `visuals.preFrameUpdate`, `gLights` — синхронных ожиданий в коде не имеют. Тогда искать неявное ожидание драйвера.
-- Сколько стоят ветер и частицы по отдельности, неизвестно: внутри `encode_main` у них нет зон.
+- Which emitter of decals in the `perf-interior` scene shifts each frame (candle, mobsi, attachment NPC), from the code is not visible. Need a tag around `pfxGroup.preFrameUpdate` or Time Profiler. If the wait is not there, the other candidates in the window – `pfxGroup.tick`, `visuals.preFrameUpdate`, `gLights` – have no synchronous expectations in the code. Then look for an implicit driver wait.
+- How much the wind and particles cost separately is unknown: inside `encode_main` they have no zones.
 
-## Сборка: LTO, PGO, BOLT, `-march`, unity, mimalloc, `-fno-semantic-interposition`
+## Build: LTO, PGO, BOLT, `-march`, unity, mimalloc, `-fno-semantic-interposition`
 
 ### Takeaway
-В репозитории нет ни LTO, ни PGO, ни BOLT, ни `-march`, ни стороннего распределителя. Mac и Ryzen собираются как `RelWithDebInfo` (`-O2`), Windows-релиз — MSVC `Release`. В коде есть конкретные причины, почему LTO и PGO помогут: горячая математика лежит в отдельной статической библиотеке Tempest, вызовы геттеров идут через TU, логика NPC ветвистая. Опубликованный выигрыш PGO у крупных C++-проектов — до 15 %. Для игровых движков первичных чисел я не нашёл.
+The repository does not have LTO, PGO, BOLT, `-march`, or a third-party allocator. Mac  Ryzen is assembled as `RelWithDebInfo` (`-O2`), Windows release — MSVC `Release`. There are specific reasons why LTO and PGO will help: hot math lies in a separate static Tempest library, getter calls go through TU, the logic of NPC branched. Published PGO wins from large C++ projects – up to 15 %. I didn't find any primary number engines for game engines.
 
 ### Cited Findings
-- **Флаги.**
-  - `CMAKE_POSITION_INDEPENDENT_CODE ON` ([CMakeLists.txt:15](../../../../OpenGothic/CMakeLists.txt)); `-Wall -Wconversion -Wno-strict-aliasing -Werror` (стр. 43).
-  - Jolt: `OPENGOTHIC_JOLT_X86 "portable"` по умолчанию (стр. 216), `CROSS_PLATFORM_DETERMINISTIC ON` (227), свой `INTERPROCEDURAL_OPTIMIZATION OFF` (229), `-ffp-contract=off` (264).
-  - Стенд: `-DCMAKE_BUILD_TYPE=RelWithDebInfo` ([perf.sh:27](../../../../scripts/perf.sh)).
-  - Ryzen: `-O2 -g1 -DNDEBUG`; `-O3` там даёт ложные `-Werror=stringop-overflow` ([ryzen-build.sh:2–7](../../../../scripts/ryzen-build.sh); [docs/compute.md:11](../../../../docs/compute.md)).
-  - Mac и Linux: `scripts/build-engine.sh` по умолчанию `RelWithDebInfo` (стр. 14). Windows-релиз: `BUILD_TYPE: Release` ([windows-release.yml:28](../../../../.github/workflows/windows-release.yml)).
-  - Поиск по `-flto`, `INTERPROCEDURAL`, `-fprofile`, `march`, `mimalloc` в CMake и скриптах ничего не дал, кроме выключенного `INTERPROCEDURAL_OPTIMIZATION` у Jolt.
-- **Где LTO даст встраивание.**
-  - `Matrix4x4::operator*`, `project` и `mul` — вне строки в `lib/Tempest/Engine/math/matrix.cpp` (стр. 467, 497–505, 540); вызываются на каждую кость в `Pose::implMkSkeleton` и на каждую капсулу в `HitZones::posed`.
-  - `slerp`, `mix`, `mkMatrix` — в `animmath.cpp`, а вызываются из `pose.cpp` и `animblend`.
-  - `World::tickCount()` вне строки ([world.cpp:1205](../../../../OpenGothic/common/world/world.cpp)); в `npc.cpp` 211 вызовов `owner.tickCount()`/`world().tickCount()`.
-- **PGO, чужие данные.** Chrome на Windows с PGO MSVC — «до 15 %» быстрее, в версиях 53 (64 бит) и 54 (32 бит) ([Chromium Blog, 2016-10](https://blog.chromium.org/2016/10)). По пересказу того же поста: новая вкладка −14,8 %, запуск −16,8 %, загрузка страниц −5,9 % ([Gigazine](https://gigazine.net/gsc_news/en/20161101-chrome-windows-faster-pgo)).
-- **PGO в документации LLVM:** применение PGO к Clang и LLVM, по словам пользователей, сокращает общее время компиляции на 20 % ([LLVM: How to build with PGO](https://llvm.org/docs/HowToBuildWithPGO.html)).
+- **Flags.**
+  - `CMAKE_POSITION_INDEPENDENT_CODE ON` ([CMakeLists.txt:15](../../../../OpenGothic/CMakeLists.txt)); `-Wall -Wconversion -Wno-strict-aliasing -Werror` (strap. 43).
+  - Jolt: `OPENGOTHIC_JOLT_X86 "portable"` by default, (p. 216), `CROSS_PLATFORM_DETERMINISTIC ON` (227), his `INTERPROCEDURAL_OPTIMIZATION OFF` (229), `-ffp-contract=off` (264).
+  - Test setup: `-DCMAKE_BUILD_TYPE=RelWithDebInfo` ([perf.sh:27](../../../../scripts/perf.sh)).
+  - Ryzen: `-O2 -g1 -DNDEBUG`; `-O3` therein gives falsehood `-Werror=stringop-overflow` ([ryzen-build.sh:2–7](../../../../scripts/ryzen-build.sh); [docs/compute.md:11](../../../../docs/compute.md)).
+  - Mac and Linux: `scripts/build-engine.sh` by default `RelWithDebInfo` (pc. 14). Windows-release: `BUILD_TYPE: Release` ([windows-release.yml:28](../../../../.github/workflows/windows-release.yml)).
+  - Search by `-flto`, `INTERPROCEDURAL`, `-fprofile`, `march`, `mimalloc` in CMake and scripts gave nothing but turned off `INTERPROCEDURAL_OPTIMIZATION`  Jolt.
+- **Where LTO will give embedding.**
+  - `Matrix4x4::operator*`, `project` and `mul` - outside the line in `lib/Tempest/Engine/math/matrix.cpp` (p. 467, 497–505, 540); are called upon on every bone in `Pose::implMkSkeleton` and for each capsule in `HitZones::posed`.
+  - `slerp`, `mix`, `mkMatrix` —  `animmath.cpp`, and are called from `pose.cpp` and `animblend`.
+  - `World::tickCount()` line-out ([world.cpp:1205](../../../../OpenGothic/common/world/world.cpp));  `npc.cpp` 211 calls `owner.tickCount()`/`world().tickCount()`.
+- **PGO, stranger.** Chrome  Windows with PGO MSVC is "faster than 15 " %  53 (64 bit) and 54 (32 bit) ([Chromium Blog, 2016-10](https://blog.chromium.org/2016/10)). Retelling the same post: new tab −14,8 %, launch −16,8 %, load pages −5,9 % ([Gigazine](https://gigazine.net/gsc_news/en/20161101-chrome-windows-faster-pgo)).
+- **PGO document LLVM:** the application of PGO to Clang and LLVM, users say, reduces the total compilation time of the data 20 % ([LLVM: How to build with PGO](https://llvm.org/docs/HowToBuildWithPGO.html)).
 - **BOLT.**
-  - По пересказу Phoronix, статья CGO 2019 сообщает ~7 % поверх FDO и LTO для дата-центровых приложений Facebook и до ~20 % в отдельных случаях ([Phoronix](https://www.phoronix.com/news/BOLT-Nearing-LLVM-Monorepo); [статья BOLT](https://research.facebook.com/file/534990324471927/BOLT-A-Practical-Binary-Optimizer-for-Data-Centers-and-Beyond.pdf)).
-  - Документация LLVM: BOLT поверх Clang, собранного с PGO и LTO, сократил сборку на ~12 % ([OptimizingClang.md](https://llvm.googlesource.com/llvm-project.git/+show/refs/heads/main/bolt/docs/OptimizingClang.md)).
-- **`-fno-semantic-interposition`.** Python в Fedora, собранный с этим флагом, быстрее на 5–27 % в зависимости от нагрузки. Цена — нельзя подменять символы libpython через `LD_PRELOAD` ([Fedora Change](https://fedoraproject.org/wiki/Changes/PythonNoSemanticInterpositionSpeedup)). Независимый замер Arch на pyperformance — ~20 % ([Arch FS#65151](https://bugs.archlinux.org/task/65151)).
+  - According to Phoronix,  CGO 2019 reports ~7 % over FDO and LTO for data center applications Facebook and up to ~20 % in some cases ([Phoronix](https://www.phoronix.com/news/BOLT-Nearing-LLVM-Monorepo); [article BOLT](https://research.facebook.com/file/534990324471927/BOLT-A-Practical-Binary-Optimizer-for-Data-Centers-and-Beyond.pdf)).
+  -  LLVM: BOLT documentation on top of Clang assembled with PGO and LTO reduced build to ~12 % ([OptimizingClang.md](https://llvm.googlesource.com/llvm-project.git/+show/refs/heads/main/bolt/docs/OptimizingClang.md)).
+- **`-fno-semantic-interposition`.** Python  Fedora assembled with this flag is faster by 5–27 % depending on the load. Price – you cannot replace the libpython symbols with a `LD_PRELOAD` ([Fedora Change](https://fedoraproject.org/wiki/Changes/PythonNoSemanticInterpositionSpeedup)). Independent measurement of Arch by pyperformance — ~20 % ([Arch FS#65151](https://bugs.archlinux.org/task/65151)).
 - **mimalloc.**
-  - Подключается без перекомпиляции: `LD_PRELOAD=/usr/lib/libmimalloc.so` на Linux, `DYLD_INSERT_LIBRARIES=…/libmimalloc.dylib` на macOS; на macOS действуют ограничения безопасности.
-  - Проект заявляет: на нагрузке Lean +13 % к tcmalloc, на sh6bench более чем в 2,5× быстрее jemalloc. Замер 2021 года на 16-ядерном AMD 5950X, с оговоркой, что на других нагрузках может отличаться ([mimalloc](https://github.com/microsoft/mimalloc)).
-- **Аллокации на кадр в горячих циклах:** `updateMeleeShadow` (два вектора на NPC, npc.cpp:2384–2389), `Pose::combatLayers` возвращает `std::vector` (из `syncMeleeShadowSwing`, npc.cpp:2235), `LightGroup::prepareGlobals` — два вектора за кадр (lightgroup.cpp:418–419).
+  - Connected without recompilation `LD_PRELOAD=/usr/lib/libmimalloc.so` on Linux, `DYLD_INSERT_LIBRARIES=…/libmimalloc.dylib` on macOS;  macOS is subject to security restrictions.
+  - Project states: at Lean +13 % load to tcmalloc, at sh6bench more than 2,5× faster jemalloc. Measurement 2021 yearly 16-nuclear AMD 5950Xwith the reservation that other loads may differ ([mimalloc](https://github.com/microsoft/mimalloc)).
+- **Allocations to frame in hot cycles:** `updateMeleeShadow` (two vectors on NPC, npc.cpp:2384–2389), `Pose::combatLayers` returns `std::vector` (from `syncMeleeShadowSwing`, npc.cpp:2235), `LightGroup::prepareGlobals` – two vectors per frame (lightgroup.cpp:418–419).
 
 ### Inferences
-- **`-fPIC` на GCC.** Статическая библиотека `OpenGothic` с `-fPIC` (так CMake понимает `POSITION_INDEPENDENT_CODE` для библиотек) заставляет GCC считать внешние функции одного TU подменяемыми. Он не встраивает и не оптимизирует межпроцедурно такие вызовы, как `Npc::tick` → `Npc::tickMeleeParry`. Механизм тот же, что в Fedora. Исполняемый файл статический, подмена нам не нужна. Варианты: `-fno-semantic-interposition` для GCC или PIC только у `SHARED`-целей. Выигрыш неизвестен, 0–5 %, проверка — один флаг. На Mac (Mach-O, Apple clang) это не действует.
-- **PGO + ThinLTO** — самый дешёвый «бесплатный» пункт для CPU-кадра. Обучающий прогон есть готовый: `perf.sh` (рынок, лес, интерьер, бой) и безэкранные сутки. Мак: Apple clang `-fprofile-instr-generate` → `llvm-profdata merge` → `-fprofile-instr-use`, вместе с `-flto=thin`. Ryzen: GCC `-flto=auto -fprofile-generate/-use` или clang. Windows: MSVC `/GL /LTCG` плюс PGO. Оценка 5–15 % CPU-кадра, на Ryzen −0,5…−1,4 мс.
-- **Риски сборки:**
-  - `-Werror` с GCC LTO может дать новые предупреждения при компоновке;
-  - PGO-профиль устаревает с кодом: в CI нужен шаг «прогнать стенд, собрать с профилем» или профиль, который обновляют раз в неделю;
-  - детерминизм физики не затронут: у Jolt свои флаги и `CROSS_PLATFORM_DETERMINISTIC`. Но `-ffast-math` включать нельзя.
-- **BOLT** имеет смысл только после PGO+LTO на Linux; ~5–7 % по чужим данным; для Mach-O не применим.
-- **`-march`/`x86-64-v3`.** Только для собственных сборок стенда и Ryzen. Раздаваемая сборка должна оставаться переносимой: для неё — мультиверсии функций, и только для ядра позы.
-- **Unity-сборка** — дешёвая замена части LTO по встраиванию внутри модуля, но меньшая. Брать только если LTO упрётся в `-Werror`.
-- **mimalloc** — опыт без кода, полчаса. Ожидание скромное (0–3 %): по коду аллокаций в кадре порядка нескольких тысяч, и большую их часть убирает пункт 1.
+- **`-fPIC` on GCC.**  `OpenGothic` Static Library with `-fPIC` (as CMake understands `POSITION_INDEPENDENT_CODE` for libraries)  GCC makes the external functions of one TU substitutable. It does not build or optimize inter-procedural challenges such as `Npc::tick` → `Npc::tickMeleeParry`. The same mechanism as in Fedora. The executable file is static, we do not need a replacement.  `-fno-semantic-interposition` for GCC or PIC for `SHARED` targets only. Winning unknown, 0–5 %, verification - one flag. On Mac (Mach-O, Apple clang) this does not work.
+- **PGO + ThinLTO** — the cheapest "free" item for CPU frame. Training run is ready: `perf.sh` (market, forest, interior, combat) and screenless day. Mack: Apple clang `-fprofile-instr-generate` → `llvm-profdata merge` → `-fprofile-instr-use`, along with `-flto=thin`. Ryzen: GCC `-flto=auto -fprofile-generate/-use` or clang. Windows: MSVC `/GL /LTCG` plus PGO.  5–15 % CPU frame, Ryzen −0,5…−1,4 ms.
+- **The risks of assembly:**
+  - `-Werror`  GCC LTO can give new warnings when layout;
+  - PGO-profile becomes obsolete with code: CI requires a step "push test bench, collect with profile" or a profile that is updated once a week;
+  - the determinism of physics is not affected: Jolt has its own flags and `CROSS_PLATFORM_DETERMINISTIC`. But you can't have `-ffast-math`.
+- **BOLT** it only makes sense after PGO+LTO  Linux; ~5–7 % falsely;  Mach-O is not applicable to.
+- **`-march`/`x86-64-v3`.** Only for your own collections, and Ryzen. The distributed assembly must remain portable: for it - multiversions of functions, and only for the core of the pose.
+- **Unity-build** — cheap replacement of the LTO part by embedding inside the module, but smaller. Only if LTO is in the position of `-Werror`.
+- **mimalloc** — experience without code, half an hour. Expectation modest (0–3 %): according to the code of allocations in the frame of about several thousand, and most of them are removed by the item 1.
 
 ### Gaps
-- Первичных опубликованных замеров PGO и LTO для игровых движков (UE, Godot, OpenGothic) я не нашёл. Чужие цифры — браузер, интерпретатор, компилятор.
-- Какой `-mcpu` Apple clang выбирает по умолчанию для arm64 macOS, я не проверял.
-- Встроит ли GCC `-O2` с `-fPIC` горячие подтики `Npc::tick`, без чтения ассемблера не установлено. Проверить через `-fopt-info-inline-missed` на `npc.cpp`.
+- I did not find the primary published PGO and LTO measurements for game engines (UE, Godot, OpenGothic). Other people's numerals - browser, interpreter, compiler.
+- Which `-mcpu` Apple clang chooses as default for arm64 macOS, I didn't check.
+- Will it GCC `-O2` with `-fPIC` hot-dock `Npc::tick`without reading the assembler is not established. Check through `-fopt-info-inline-missed` on `npc.cpp`.
 
-## Кэш и память: раскладка структур, prefetch, огромные страницы, потоки на P/E-ядрах M1 и CCX Ryzen
+## Cache and memory: layout of structures, prefetch, huge pages, threads on P/E cores and M1  CCX Ryzen
 
 ### Takeaway
-Главная проблема памяти — проходы главного потока по 1053 объектам `Npc` по 7,4 КБ сразу после того, как работники на других ядрах записали их позы. Лечится локальностью: работу на NPC делать там, где его поза ещё в кэше, а горячие поля держать в плотном массиве. Закрепление потоков на macOS невозможно, на Mac рычаг — QoS. На Ryzen задержка между CCX втрое выше, чем внутри.
+The main memory problem is the passages of the main 1053 flow through `Npc` objects over 7,4 KB immediately after workers on other cores recorded their poses. It is treated by locality: work on NPC to do where his posture is still in the cache, and keep hot fields in a dense array. Fixing streams to macOS is impossible, on Mac the lever — QoS.  Ryzen has a delay between CCX three times higher than inside.
 
 ### Cited Findings
-- **Размеры:** `Npc` — 7424 байта, 1053 NPC ≈ 7,8 МБ ([baseline.md](../../../../reports/engine/2026-11-03-streaming-optimisation/baseline.md)); у `Pose` — массивы на 96 костей (`tr` по 64 байта, `base`, `raw`) ([pose.h](../../../../OpenGothic/common/graphics/mesh/pose.h); [resources.h:74](../../../../OpenGothic/common/resources.h)).
-- **Пул потоков.** `Workers`: `MAX_THREADS = 16`, `taskPerThread = 128`, `taskPerStep = 16` ([workers.h](../../../../OpenGothic/common/utils/workers.h), [workers.cpp:78–79](../../../../OpenGothic/common/utils/workers.cpp)).
-  - Для `npcArr` из 1053 элементов число задач `ceil(1053/128)−1 = 8`; работает и главный поток.
-  - Пробуждение — `notify_all` на condvar, ожидание — `workDone.wait` (workers.cpp:196–235).
-  - Потоки — `std::thread`, без QoS и без привязки к ядрам.
-  - Регрессия даёт ~8 эффективных дорожек на Ryzen (наклон 0,124) и 8–9 на Mac.
-- **Ложное разделение** почти не стоит: `progressIt`, `taskDone`, `workTbd` лежат рядом в одном объекте (workers.h), но на одну раздачу ~66 порций.
-- **Ryzen 3950X:** четыре CCX по 4 ядра на двух чиплетах. Задержка ядро–ядро ~25 нс внутри CCX и ~70–90 нс между CCX ([Mynavi](https://news.mynavi.jp/article/20190808-874103/6); [Igor's Lab, 3900X: ~70 нс между CCX](https://igorslab.de/en/amd-ryzen-3900x-and-3700x-in-test-igorslab/5); [UNIKO's Hardware, 3950X](https://unikoshardware.com/2020/02/cpu-ryzen-9-3950x-best-review-english.html)). Источники расходятся в деталях; первичного замера AnandTech для 3950X я не открывал.
-- **macOS.** Прямого закрепления потоков на Apple Silicon ядро не поддерживает; на тип ядра влияют через QoS (`pthread_set_qos_class_self_np`) ([gdt-cpus, исходник](https://docs.rs/crate/gdt-cpus/latest/source/src/platform/macos/affinity.rs)). Потоки с QoS background (9) работают только на E-ядрах. С QoS 17–33 — предпочтительно на P-ядрах, но при занятых P-ядрах могут уйти на E ([Eclectic Light: QoS](https://eclecticlight.co/2025/05/09/what-is-quality-of-service-and-how-does-it-matter/); [Eclectic Light: multithreading](https://eclecticlight.co/2024/06/20/making-apple-silicon-faster-2-multithreading/)). Вторичные источники: страницу Apple «Tuning your code's performance for Apple silicon» загрузить не удалось.
-- **В интерьере на Mac** свободного CPU всё равно много: «попытка» без ожидания ~7,5 мс при GPU 17,9 мс (CSV выше).
+- **Sizes:** `Npc` — 7424 byte, 1053 NPC ≈ 7,8 MB ([baseline.md](../../../../reports/engine/2026-11-03-streaming-optimisation/baseline.md));  `Pose` – arrays on 96 bones (`tr` by 64 byte, `base`, `raw`) ([pose.h](../../../../OpenGothic/common/graphics/mesh/pose.h); [resources.h:74](../../../../OpenGothic/common/resources.h)).
+- **Pool of flows.** `Workers`: `MAX_THREADS = 16`, `taskPerThread = 128`, `taskPerStep = 16` ([workers.h](../../../../OpenGothic/common/utils/workers.h), [workers.cpp:78–79](../../../../OpenGothic/common/utils/workers.cpp)).
+  -  `npcArr` of 1053 elements number of tasks `ceil(1053/128)−1 = 8`; main stream.
+  - Awakening – `notify_all` on condvar, waiting — `workDone.wait` (workers.cpp:196–235).
+  - Streams - `std::thread`, without QoS and without core binding.
+  - Regression gives ~8 effective tracks on Ryzen (tilt 0,124) and 8–9 on Mac.
+- **False separation**  `progressIt`, `taskDone`, `workTbd` are all in the same object (workers.h), but for one hand ~66 portions.
+- **Ryzen 3950X:** four CCX over 4 cores on two chiplets. Latency of ~25 core ns inside CCX and ~70–90 ns between CCX ([Mynavi](https://news.mynavi.jp/article/20190808-874103/6); [Igor's Lab, 3900X: ~70 between CCX](https://igorslab.de/en/amd-ryzen-3900x-and-3700x-in-test-igorslab/5); [UNIKO's Hardware, 3950X](https://unikoshardware.com/2020/02/cpu-ryzen-9-3950x-best-review-english.html)). Sources diverge in detail; primary measurement AnandTech for 3950X I didn't open it.
+- **macOS.** Direct fixation of threads on Apple Silicon kernel does not support; the type of nucleus is affected by QoS (`pthread_set_qos_class_self_np`) ([gdt-cpus, source](https://docs.rs/crate/gdt-cpus/latest/source/src/platform/macos/affinity.rs)).  QoS background (9) streams only work on E cores. S QoS 17–33 - preferably on P- kernels, but with busy P- The cores can go on E ([Eclectic Light: QoS](https://eclecticlight.co/2025/05/09/what-is-quality-of-service-and-how-does-it-matter/); [Eclectic Light: multithreading](https://eclecticlight.co/2024/06/20/making-apple-silicon-faster-2-multithreading/)). Secondary sources  Apple "Tuning your code's performance for Apple silicon"cannot be downloaded.
+- **In the interior on Mac** free CPU is still a lot: "try" without waiting for ~7,5 ms at GPU 17,9 ms (CSV above).
 
 ### Inferences
-- **Локальность важнее закрепления.** Пост-проход с капсулами и логическим телом в том же работнике, что считал позу, убирает межъядерные передачи строк поз (до 96 × 64 байта на NPC). На Ryzen каждая такая передача между CCX стоит ~70–90 нс против ~25 нс внутри.
-- **Закрепить 8 работников анимации на одном CCD** (2 CCX) — дешёвый опыт на Ryzen через `pthread_setaffinity_np`. Выгода не доказана, а `gq` уже ограничивает набор CPU заявки. Низкий приоритет.
-- **QoS на Mac.** Явно задать работникам `QOS_CLASS_USER_INTERACTIVE`, как главному потоку, — защита от «хвоста» на E-ядре, когда порция из 16 NPC (~200 мкс) попадает на медленное ядро. По регрессии Mac (r = 0,56–0,69) эффект малый или скрыт шумом. Сначала залогировать `qos_class_self()` работников.
-- **Prefetch.** Явный `__builtin_prefetch` следующего `Npc` в последовательных проходах — дешёвый приём «из олимпиадного программирования», если пункт 1 почему-то нельзя. В проходе-указателе (`unique_ptr`) объекты независимы, и уровень параллелизма памяти уже есть. Ожидаю мало.
-- **Огромные страницы.** Признаков упора в TLB нет. На macOS управления ими у приложения нет; на Linux THP для пула анимационных данных (42,9 МБ) возможен, но без замера не предлагаю.
+- **Locality is more important than fixing.** Post-pass with capsules and a logical body in the same worker who considered the pose removes inter-core transmissions of the lines of poses (up to 96 × 64 bytes per posture NPC). On Ryzen, each such transmission between CCX is ~70–90 ns vs. ~25 ns inside.
+- **Put the 8 of animation workers on one CCD** (2 CCX) — cheap Ryzen experience through `pthread_setaffinity_np`. Benefits are not proven, and `gq` already limits the CPU application set. Low priority.
+- **QoS on Mac.** Clearly ask `QOS_CLASS_USER_INTERACTIVE` workers as the main stream – protection from the "tail" on the E core, when a portion of 16 NPC (~200 μs) falls on the slow core.  Mac (r = 0,56–0,69) regression effect is small or hidden by noise. First, pledge `qos_class_self()` employees.
+- **Prefetch.** The obvious `__builtin_prefetch` of the next `Npc` in sequential passes is a cheap trick "from Olympiad programming", if the 1 point for some reason is impossible. In the pointer pass (`unique_ptr`), objects are independent, and the level of memory parallelism is already there. I don't expect much.
+- **Huge pages.** There are no signs of emphasis in TLB. On macOS, the application does not have any control over them;  Linux THP for an animation data pool (42,9 MB) is possible, but without measurement I do not suggest.
 
 ### Gaps
-- Каков QoS работников на Mac сейчас и как ОС распределяет их по 8P + 2E, не измерено.
-- Счётчиков промахов кэша по последовательным проходам (perf c2c на Ryzen) нет. Он бы подтвердил долю когерентного трафика.
+- What QoS workers are on Mac now and how the OS distributes them over 8P + 2E is not measured.
+- There are no cache miss counters for consecutive passes (perf c2c on Ryzen). It would confirm the proportion of coherent traffic.
 
-## Остальные проходы GPU вне прайс-листа: GBuffer, тени, HiZ, Sky LUT, Bloom, TAA; кэш статических теней
+## Other GPU passes off the price list: GBuffer, shadows, HiZ, Sky LUT, Bloom, TAA; static shadow cache
 
 ### Takeaway
-После SSAO и тумана самая крупная невычтенная статья GPU на Mac — карты теней: вершинная стадия дальнего каскада #1 1,77 мс на рынке, у обоих каскадов в лесу 1,2–1,4 мс фрагментов на каскад. Кэша теней нет, и в нынешнем виде он невозможен: проекция крутится вместе с камерой. Дешёвый шаг — обновлять дальний каскад через кадр. Настоящий кэш требует мировой ориентации и привязки к текселям. GBuffer, HiZ, Sky LUT и Bloom малы.
+After SSAO and fog, the largest undeducted GPU item on Mac is shadow maps top-stage far-cascade #1 1,77 the market, both cascades in the forest 1,2–1,4 scatter. There is no shadow cache, and in its current form it is impossible: the projection spins with the camera. Cheap step - update the long-range cascade through the frame. Real cache requires world orientation and texel binding. GBuffer, HiZ, Sky LUT and Bloom is small.
 
 ### Cited Findings
-- **GPU-интервалы Metal**, `perf-20261107T201323Z-25682`, среднее на кадр, мс; интервалы стадий вершин и фрагментов, перекрываются и не складываются — так требует [docs/performance.md](../../../../docs/performance.md):
+- **GPU-interval Metal**, `perf-20261107T201323Z-25682`, frame average, ms; intervals of stages of vertices and fragments, overlap and do not add up - so requires [docs/performance.md](../../../../docs/performance.md):
 
-  | Проход | Рынок: вершины / фрагменты | Лес: вершины / фрагменты | Интерьер |
+  | Passage | Market: Tops/Fragments | Forest: peaks/fragments | Interior |
   |---|---|---|---|
-  | ShadowMap #1 | 1,77 / 0,55 | 0,87 / 1,23 | ночью без отрисовок (две пустые очистки) |
+  | ShadowMap #1 | 1,77 / 0,55 | 0,87 / 1,23 | at night without drawings (two empty cleanings) |
   | ShadowMap #0 | 0,32 / 0,33 | 0,21 / 1,44 | — |
   | GBuffer | 0,24 / 1,47 | 0,20 / 2,38 | 0,08 / 1,10 |
   | HiZ-occluders | 0,08 / 0,22 | 0,09 / 0,49 | 0,05 / 0,10 |
-  | Sky LUT (2 прохода) | — / 0,21 | — / 0,21 | — / 0,14 |
-  | Bloom (12 проходов) | — / 0,65 | — / 0,63 | — / 0,65 |
+  | Sky LUT (2 passageway) | — / 0,21 | — / 0,21 | — / 0,14 |
+  | Bloom (12 passageways) | — / 0,65 | — / 0,63 | — / 0,65 |
   | TAA / TAA-sharpen | 1,61 / 0,63 | 1,60 / 0,62 | 1,57 / 0,64 |
-  | Освещение (солнце, окружение, лампы, небо) | 0,07 / 2,70 | 0,04 / 1,82 | 0,09 / 3,40 |
+  | Lighting (sun, environment, lamps, sky) | 0,07 / 2,70 | 0,04 / 1,82 | 0,09 / 3,40 |
 
-  Разбор: `scratchpad/gpu.py`. В этой сборке `TAA-sharpen` ещё отдельный: слияние в #984 вошло после `be62e3af`.
-- **Карты теней.** `Renderer::drawShadowMap` каждый кадр очищает и рисует оба каскада ([renderer.cpp:2306–2316](../../../../OpenGothic/common/graphics/renderer.cpp)): 2048² (`shadowResolution`, [renderer.h:138](../../../../OpenGothic/common/graphics/renderer.h)), `ShadowLayers = 2` ([resources.h:71](../../../../OpenGothic/common/resources.h)). Ниже горизонта (`dir().y <= minShadowY`) кадр всё равно открывает и очищает обе карты: в интерьере это энкодеры 6 и 7 без отрисовок.
-- **Проекция теней.** `Camera::mkViewShadow`: центр — цель камеры, базис повёрнут по рысканью камеры (`view.rotate(rotation, 0, 1, 0)`, [camera.cpp:545](../../../../OpenGothic/common/camera.cpp)), без привязки к сетке текселей. Каскад #0 шириной ≥1024 см, каскад #1 — 5120 см и глубиной 25 600 см (camera.cpp:525–536). Тексель #1 ≈ 2,5 см.
-- **Как кэшируют другие.**
-  - Insomniac: кэш CSM прокручивается вслед за плавно движущейся камерой, перерисовываются только открывшиеся края, затем поверх копии рисуется нестатическая геометрия. «Статичным» считается объект, не двигавшийся заданное время, например 5 с ([Acton, SIGGRAPH 2012](https://advances.realtimerendering.com/s2012/insomniac/Acton-CSM_Scrolling(Siggraph2012).pdf)).
-  - Flax: статическая геометрия заранее рисуется в промежуточную карту, кэш копируется, поверх рисуются только динамические объекты ([Flax docs](https://docs.flaxengine.com/manual/graphics/lighting/shadows.html)).
-  - CryEngine: кэшированные каскады перецентрируются, когда камера подходит к границе. Динамические объекты в них не обновляются без отдельной опции ([CryEngine: Cached Shadows](https://www.cryengine.com/docs/static/engines/cryengine-3/categories/1114113/pages/21267738)).
-  - В UE кэш каскада прокручивается до порога перекрытия, потом перерисовывается целиком ([форум UE](https://forums.unrealengine.com/t/csm-caching-and-objects-culling-questions/2684008)).
-  - Обновление каскада через кадр в найденных источниках прямо не описано.
-- **В журнале** «кэш статических теней» стоит в «Мелком» ([docs/performance.md, «Следующие шаги», п. 5](../../../../docs/performance.md)). Кэш VSM для ламп уже пробовали: на Ryzen он стал дороже из-за мьютекса в `updateInstance` ([why-slower.md](../../../../reports/render-features/2026-11-04-vsm-cache/why-slower.md)).
+  Discussion: `scratchpad/gpu.py`. In this assembly `TAA-sharpen` separate: merging into #984 came in `be62e3af`.
+- **Shadow maps.** `Renderer::drawShadowMap` each frame cleans and draws both cascades ([renderer.cpp:2306–2316](../../../../OpenGothic/common/graphics/renderer.cpp)): 2048² (`shadowResolution`, [renderer.h:138](../../../../OpenGothic/common/graphics/renderer.h)), `ShadowLayers = 2` ([resources.h:71](../../../../OpenGothic/common/resources.h)). Below the horizon (`dir().y <= minShadowY`) the frame still opens and clears both cards: in the interior, these are encoders 6 and 7 without renderings.
+- **Shadow projection.** `Camera::mkViewShadow`: center - the target of the camera, the base is rotated by the camera yaw (`view.rotate(rotation, 0, 1, 0)`, [camera.cpp:545](../../../../OpenGothic/common/camera.cpp)), without being tied to the grid of teksels. cascade #0 width ≥1024 see cascade #1 — 5120 centimeter 25 600 cm (camera.cpp:525–536). texel #1 ≈ 2,5 cm.
+- **How others cache.**
+  - Insomniac: the CSM cache is scrolled along with the smoothly moving camera, only the opening edges are redrawn, then a non-static geometry is drawn over "the" copy. An object that has not moved a given time, such as 5 s a fixed time, is considered static. ([Acton, SIGGRAPH 2012](https://advances.realtimerendering.com/s2012/insomniac/Acton-CSM_Scrolling(Siggraph2012).pdf)).
+  - Flax: static geometry is drawn in advance in an intermediate map, the cache is copied, only dynamic objects are drawn on top of it ([Flax docs](https://docs.flaxengine.com/manual/graphics/lighting/shadows.html)).
+  - CryEngine: cached cascades refocus when the camera approaches the boundary. Dynamic objects are not updated without a separate option ([CryEngine: Cached Shadows](https://www.cryengine.com/docs/static/engines/cryengine-3/categories/1114113/pages/21267738)).
+  - In UE, the cascade cache is scrolled to the overlap threshold, then redrawn entirely ([forum UE](https://forums.unrealengine.com/t/csm-caching-and-objects-culling-questions/2684008)).
+  - Updating the cascade through the frame in the found sources is not directly described.
+- **In the magazine** "the cache of static shadows is in "Milk" ([docs/performance.md, "Next steps,"p. 5](../../../../docs/performance.md)).  VSM cache for lamps has already been tried: on Ryzen it became more expensive due to mutex in the market `updateInstance` ([why-slower.md](../../../../reports/render-features/2026-11-04-vsm-cache/why-slower.md)).
 
 ### Inferences
-- **Каскад #1 через кадр.** Хранить матрицу, с которой он нарисован, и отдавать её шейдеру в `uboGlobal.viewShadow[1]` до следующего обновления. Тогда старую карту читают с её собственной матрицей и разрыва нет; тени движущихся объектов в дальнем каскаде отстают на кадр. Ожидаемо −0,5…−1 мс GPU на Mac на рынке и в лесу (половина стадий #1). Приёмка по клипу поворота камеры и бегущих NPC. Это самый короткий путь к экономии на тенях.
-- **Статический кэш** сначала требует перестроить проекцию: базис по миру (не по рысканью камеры) и привязка центра к текселям. Иначе любой поворот камеры инвалидирует кэш. Затем:
-  - статика рисуется в кэш при сдвиге центра на N текселей (прокрутка копией) или при повороте солнца больше порога;
-  - каждый кадр — копия кэша и отрисовка только динамики: NPC, подвижные vob'ы, ткань.
+- **cascade #1 frame.** Store the matrix with which it is drawn and give it to the shader in `uboGlobal.viewShadow[1]` until the next update. Then the old card is read with its own matrix and there is no break; shadows of moving objects in the far cascade lag behind by frame. Expected −0,5…−1 ms GPU on Mac market and forest (half stages #1). Reception by camera turn clip and running NPC. This is the shortest way to save on shadows.
+- **Static cache** first requires a rearrangement of the projection: the basis of the world (not by the traversing of the camera) and the binding of the center to the teksels. Otherwise, any camera turn will invalidate the cache. Then:
+  - static is drawn into cache when the center shifts to N texels (scrolling in copy) or when the sun turns more than a threshold;
+  - each frame is a copy of the cache and rendering only the dynamics: NPC, mobile vob's, fabric.
 
-  Солнце в Gothic движется непрерывно, поэтому кэш освежается по углу солнца. Моя оценка по геометрии: при 0,06°/с смещение тени 10-метрового объекта ~1 см/с — для текселя 2,5 см это обновление раз в 1–2 с. Это не проверено на нашем ходе времени.
-- **Ночные очистки.** Если солнце ниже горизонта, очищать карту один раз, а не каждый кадр: два энкодера в интерьере. Мелко: 2048² D32 — 16 МБ записи на карту.
-- **Sky LUT** (~0,2 мс на улице) зависит от солнца и времени. Пересчёт раз в N кадров или при сдвиге солнца больше порога — мелкий, но верный выигрыш.
-- **Bloom** уже 0,65 мс фрагментов на 12 проходов; однопроходный даунсэмплер (подход FidelityFX SPD) сэкономит постоянную часть проходов, порядка 0,05–0,1 мс. Низкий приоритет.
-- **GBuffer по вершинам** (0,2 мс) и **HiZ** (≤0,6 мс) резерва не показывают.
-- **TAA** (1,6 мс фрагментов) уже в прайс-листе шейдеров. Повтор не нужен.
+  The sun in Gothic moves continuously, so the cache is refreshed by the angle of the sun. My estimate on geometry: at 0,06° / s shift shadow 10-meter object ~1 cm / s - for the 2,5 texel see this update once in 1–2 s It's not tested in our time.
+- **Night cleanings.** If the sun is below the horizon, clear the map once, not every frame: two encoders in the interior. Small 2048² D32 — 16 MB of card records.
+- **Sky LUT** (~0,2 ms outside) depends on the sun and time. Recalculation of times in N frames or when the sun shifts more than a threshold is a small but sure win.
+- **Bloom** already 0,65 ms fragments on 12 passes; single-pass downsampler (FidelityFX SPD approach) will save a constant portion of passes, of the order of 0,05–0,1 ms. Low priority.
+- **GBuffer top-to-top** (0,2 ms) and **HiZ** (≤0,6 ms) of reserve do not show.
+- **TAA** (1,6 ms fragments) already in the price list of shaders. No need to repeat.
 
 ### Gaps
-- Точной цены проходов теней вычитанием (`OPENGOTHIC_GPU_SKIP="ShadowMap #1"`) нет. Таблица выше — интервалы стадий, которые могут перекрываться с compute (SSAO теперь идёт перед тенями).
-- Как быстро движется солнце на нашем ходе игрового времени и какой порог поворота незаметен, надо мерить по клипу.
-- Отсечение отбрасывающих тень по видимости их тени в кадре камеры (receiver-aware caster culling) — известная идея, но источника с числами я не искал.
+- There is no exact price for shadows (`OPENGOTHIC_GPU_SKIP="ShadowMap #1"`). Table above – stage intervals that may overlap with compute (SSAO now goes before shadows).
+- How fast the sun moves during our game time and what threshold of turn is invisible, we need to measure the clip.
+- Cutting off shadow casters by their apparent shadow in the camera frame (receiver-aware caster culling) is a well-known idea, but I wasn’t looking for a source with numbers.
 
-## Олимпиадные приёмы: арены, кадровые аллокаторы, безветвенные циклы, радикс-сортировка, битовые флаги, хэш-таблицы, lock-free очереди
+## Olympic techniques: arenas, personnel allocators, branchless cycles, radix sorting, bit flags, hash tables, lock-free queues
 
 ### Takeaway
-Код местами уже следует этим приёмам: битовые маски грязных блоков в `InstanceStorage`, `memcmp` против лишних выгрузок, splitmix-фаза LOD. Есть три места, где олимпиадный приём прямо снимает измеренную цену:
-- **O(N²) линейный поиск** теневого тела → индекс-слот;
-- **узловые контейнеры** в горячих обходах кадра → плотные массивы;
-- **временные векторы на NPC** → переиспользуемые буферы или кадровая арена.
+The code in some places already follows these techniques: bitmasks of dirty blocks in `InstanceStorage`, `memcmp` against unnecessary unloadings, splitmix phase LOD. There are three places where the Olympics take the price directly off the scale:
+- **O(N²) linear** shadow body index slot;
+- **hub-container** in the hot rounds of the frame → dense arrays;
+- **time-vector NPC** → reused buffers or personnel arena.
 
-Радикс-сортировка и lock-free очереди здесь не нужны: сортировка редкая, контенции нет.
+Radix sorting and lock-free queues are not needed here: sorting is rare, there is no content.
 
 ### Cited Findings
-- **Линейный поиск владельца:**
-  - `CollisionWorld::updateShadowBody` — `std::find_if` по `shadowBodies` (collisionworld.cpp:2575);
+- **Linear search for the owner:**
+  - `CollisionWorld::updateShadowBody` — `std::find_if` by `shadowBodies` (collisionworld.cpp:2575);
   - `removeShadowBody` — `std::erase_if` (2587);
-  - `takeShadowBladeContacts` и `updateShadowBlade` — линейно по `shadowBlades` (2606–2615, 2641–2648).
-- **Ещё линейные поиски:** `WorldObjects::npcId` по указателю (worldobjects.cpp:751–758) — его зовут в циклах `updateAnimation`, когда массив изменился (1052–1055, 1062–1065); `InstanceStorage::alloc` и `free` — по вектору свободных областей (instancestorage.cpp:252–340).
-- **Узловые контейнеры в кадре:**
-  - `std::unordered_set<size_t> objectsWind`/`objectsMorph` (visualobjects.h:210–211) обходятся каждый кадр (visualobjects.cpp:918, 928);
+  - `takeShadowBladeContacts` and `updateShadowBlade` - linearly `shadowBlades` (2606–2615, 2641–2648).
+- **More linear searches:** `WorldObjects::npcId` (worldobjects.cpp:751–758) is called in `updateAnimation` cycles when the array has changed (1052–1055, 1062–1065); `InstanceStorage::alloc`  `free` - by vector of free regions (instancestorage.cpp:252–340).
+- **Node containers in frame:**
+  - `std::unordered_set<size_t> objectsWind`/`objectsMorph` (visualobjects.h:210–211) every frame (visualobjects.cpp:918, 928);
   - `std::map<std::pair<int32_t,int32_t>, std::unordered_set<size_t>> textureChunks` (visualobjects.h:217);
-  - у логического тела `std::map<std::string,float> speeds` и `find(next->name)` в `advance` (npclogicalstate.h:81; npclogicalstate.cpp:307–340).
-- **Уже в духе DOD:** битовые маски с `fetch_or` и пропуском пустых слов в `InstanceStorage::commit` (instancestorage.cpp:31–47, 170–200); `memcmp` перед копированием палитры (366 из 866 вызовов отсекаются, отчёт Ryzen); упаковка SSAO в `packHalf2x16` ([docs/performance.md](../../../../docs/performance.md)).
-- **Сортировка команд** `std::sort` идёт только при изменении набора (`cmdDurtyBit`, drawcommands.cpp:219–234).
+  - the logical body `std::map<std::string,float> speeds` and `find(next->name)` in `advance` (npclogicalstate.h:81; npclogicalstate.cpp:307–340).
+- **I'm in the mood DOD:** batmask `fetch_or` and omitting empty words in `InstanceStorage::commit` (instancestorage.cpp:31–47, 170–200); `memcmp` before copying the palette (366 from 866 calls are cut off, report Ryzen); packaging SSAO in `packHalf2x16` ([docs/performance.md](../../../../docs/performance.md)).
+- **Sorting teams** `std::sort` it only comes when you change the set (`cmdDurtyBit`, drawcommands.cpp:219–234).
 
 ### Inferences
-- **Индекс-слот:** `Npc` хранит `uint32_t shadowBodySlot`, удаление — swap-and-pop с обновлением слота у переставленного. Поиск становится O(1). Мьютекс можно убрать в фазе, где пишут только сами владельцы слотов. Это часть пункта 1.
-- **Кадровая арена** (bump-аллокатор, сбрасывается в начале кадра) или `thread_local` переиспользуемые векторы для `zones`, `body` и `combatLayers` убирают тысячи `malloc`/`free` за кадр. На macOS, где системный malloc дороже, эффект больше. Тот же результат даёт `out.clear()` у члена-вектора без освобождения.
-- **Плотные массивы с битовыми флагами** вместо `unordered_set` для ветра и морфов: `std::vector<uint32_t>` плюс битсет «в списке». Обход становится потоковым.
-- **Безветвенные циклы** уместны в выборке ключей анимации (`updateFrame`) только вместе с SoA. Ранжирую низко (параллельная часть 0,76 мс).
-- **Хэш-таблицы (Swiss или robin hood)** нужны только там, где ключ не позиционный. Для указателей NPC лучше индекс, чем хэш.
-- **Lock-free очередь** работе `Workers` не нужна: раздача — один `fetch_add` на порцию из 16.
+- **Slot index:** `Npc` stores `uint32_t shadowBodySlot`, deletes swap-and-pop with the slot update from the reset. Search becomes O(1). Mutex can be removed in the phase, where only the owners of slots write. It's part of the clause 1.
+- **Staffing arena** (bump-allocator, reset at the beginning of the frame) or `thread_local` reused vectors for `zones`, `body` and `combatLayers` remove thousands of `malloc`/`free` per frame. On macOS, where system malloc is more expensive, the effect is greater. The same result is obtained by `out.clear()` in the vector member without release.
+- **Dense arrays with bit flags**  `unordered_set` for wind and morphs: `std::vector<uint32_t>` plus "bitset". Bypass becomes streaming.
+- **Branchless cycles** are appropriate in the selection of animation keys (`updateFrame`) only together with SoA. Ranking low (parallel part of 0,76 ms).
+- **Hash tables (Swiss or robin hood)** it is only needed where the key is not positional.  NPC points are better indexed than hash.
+- **Lock-free turn**  `Workers` is not required: one `fetch_add` per serving is given out 16.
 
 ### Gaps
-- Сколько стоят `npcId` и поиски в `InstanceStorage` в реальных кадрах, не измерено. По коду их зовут редко: при изменении массивов или росте.
-- Насколько дороже системный malloc на macOS, чем glibc, на нашем профиле аллокаций, без опыта с `DYLD_INSERT_LIBRARIES` не знаю.
+- How much `npcId` and `InstanceStorage` searches cost in real frames, not measured. By code, they are rarely called: when changing arrays or growing.
+- How much more expensive malloc system on macOS than glibc is on our alloca profile, without experience with `DYLD_INSERT_LIBRARIES` I don't know.

@@ -1,86 +1,86 @@
-# D1. Событийная симуляция idle NPC: паритет постоянного владения Society
+# D1.  idle NPC Event Simulation: Permanent Ownership Parity Society
 
-Дата: 2026-11-26. Статус: партия 1 — эксперимент, код движка не меняется. Продолжает [архитектуру CPU](../2026-11-26-cpu-architecture/README.md) (рычаг D) и [исследование CPU NPC 24 ноября](../2026-11-24-npc-cpu-research.md).
+Date: 2026-11-26.  1 game - experiment, engine code does not change. Continues [architecture CPU](../2026-11-26-cpu-architecture/README.md) (lever D) and [ CPU NPC 24 November](../2026-11-24-npc-cpu-research.md).
 
-## Цель
+## Goal
 
-Проверить, сохраняет ли постоянное владение Society (`OPENGOTHIC_SOCIETY_PILOT_WIDE=1` + `OPENGOTHIC_SOCIETY_PILOT_EARLY=1`) **побайтно идентичный суточный журнал** против того же бинарника без Society, и замерить его цену по зонам. Это решающий эксперимент перед упаковкой рычага D «к умолчанию»: если паритет не идентичен, сначала полнота контрактов пробуждения, упаковка позже.
+Check whether the Society (`OPENGOTHIC_SOCIETY_PILOT_WIDE=1` + `OPENGOTHIC_SOCIETY_PILOT_EARLY=1`) **daily-book** keeps a permanent possession against the same binary without Society, and measure its price by zone. This is a crucial experiment before packing the D lever "to default": if parity is not identical, first completeness of awakening contracts, packing later.
 
-## Что уже есть
+## What's there
 
-Постоянный пилот спроектирован и проверен на Mac ([журнал society-sim](../../../docs/society-sim.md#план-и-журнал), 25 ноября): Society владеет стоячими/сидячими людьми по всей карте, движок пропускает их нативный тик и расчёт позы, пока она не нужна. Пробуждение: сроки распорядка и жестов (`runDeadlines`), события модели (смена строки, ход, приход), интерес героя/камеры по клеткам (`updateInterest`), нативные хуки `Npc::wakeSociety` (восприятие, занятия, распорядок, движение, визуал, атрибуты, интерактив, бой, команды VM). Замеры CPU на Mac: P50/P95 NPC 2,017/2,594 → 1,886/2,432 мс у моря и 2,347/3,203 → 2,110/2,816 мс в лесу; пик возврата поз 5,7 мс P95.
+Permanent pilot designed and tested on Mac ([journal society-sim](../../../docs/society-sim.md#plan-and-log), 25 November): Society owns standing/seated people all over the map, the engine skips their native tick and posture calculation until it is needed. Awakening: schedule and gestures (`runDeadlines`), model events (line change, move, arrival), hero/camera interest by cell (`updateInterest`), native hooks `Npc::wakeSociety` (perception, classes, routine, movement, visual, attributes, interactive, combat, teams VM).  CPU measurements on Mac: P50/P95 NPC 2,017/2,594 → 1,886/2,432 ms y sea-sea 2,347/3,203 → 2,110/2,816 silk; peak return poses 5,7 ms P95.
 
-Чего нет: суточного паритета движка с включённым постоянным владением (стендовый паритет ядра 99,76% — другой гейт), включения без внешней выгрузки `society-world` и без пилотных переменных, боевого e2e с включённым режимом, цены на Ryzen по зонам.
+What is not: daily parity of the engine with permanent ownership enabled (core 99,76% bench parity is another gate), inclusion without external unloading of `society-world` and without pilot variables, combat e2e with the enabled mode, Ryzen prices by zones.
 
-## Способ
+## Approach
 
-Одна сборка worktree `society-idle` (движок = `main` `f0a7a723a`, LTO включён в обеих прогонах), два безэкранных суточных прогона `npc-day-parity` на dev-ubuntu в batch, параллельно:
+One worktree `society-idle` build ( = `main` `f0a7a723a`, LTO is enabled in both runs) two screenless daily `npc-day-parity` runs on dev-ubuntu in batch, parallel:
 
-- **OFF (контроль):** без переменных Society;
-- **ON:** `OPENGOTHIC_SOCIETY_WORLD=<выгрузка в OUT>`, `OPENGOTHIC_SOCIETY_PILOT_GROUP=32`, `OPENGOTHIC_SOCIETY_PILOT_WIDE=1`, `OPENGOTHIC_SOCIETY_PILOT_EARLY=1`, решения выключены (`CONFIG`/`WEIGHTS` пусты). Выгрузка v3 генерируется на хосте тем же раннером и той же базой перед прогоном (`scripts/ryzen.sh remote_bench`: файл внутри OUT отсутствует → `gothic-body-runner --society-export`). Транспорт грузит только сценарий, поэтому выгрузка производится на месте; на остальные бенчи хук не влияет.
+- **OFF (control):** variableless Society;
+- **ON:** `OPENGOTHIC_SOCIETY_WORLD=<выгрузка в OUT>`, `OPENGOTHIC_SOCIETY_PILOT_GROUP=32`, `OPENGOTHIC_SOCIETY_PILOT_WIDE=1`, `OPENGOTHIC_SOCIETY_PILOT_EARLY=1`, solutions are turned off (`CONFIG`/`WEIGHTS` is empty). The v3 upload is generated on the host by the same runner and the same base before running (`scripts/ryzen.sh remote_bench`: no file inside the OUT → `gothic-body-runner --society-export`). The transport only loads the script, so unloading is done on the spot; the rest of the benches are not affected by the hook.
 
-Сравнение: `scripts/npc_day_parity.py OFF ON --tolerances scripts/bench/npc-day-parity.tolerances-6c.json --require-journal-identical true --require-done true --require-full-length true`. Цена — по зонам `npc-day-cost.csv` обоих прогонов (тики Full/Simplified, мс/тик мира), не по кадровому p50.
+Comparison: `scripts/npc_day_parity.py OFF ON --tolerances scripts/bench/npc-day-parity.tolerances-6c.json --require-journal-identical true --require-done true --require-full-length true`. Price - for `npc-day-cost.csv` zones of both runs (tics Full/Simplified, MS / tick of the world), not for personnel p50.
 
-## Критерии приёмки партии 1
+## Criteria for party admission 1
 
-1. Журнал побайтно идентичен (все поля выборок кроме tier и все события), оба прогона завершены на полной длине.
-2. Число реально пропущенных тиков и удержанных NPC видно в логах ON-прогона; возвраты совпадают с событиями.
-3. Цена по зонам записана в эту заметку; решение о упаковке принимается по числам.
+1. The journal is identical by byte (all sample fields except tier and all events), both runs completed at full length.
+2. The number of really missed tics and NPC held is visible in the ON run logs; returns coincide with events.
+3. The price of the zones is recorded in this note; packaging decision is made by number.
 
-Если паритет не идентичен: первая расходящаяся выборка/событие разбирается до причины (контракт пробуждения, порядок, RNG жестов), фикс — отдельной партией с тем же гейтом.
+If parity is not identical: the first divergent sample/event is parsed to the cause (awakening contract, order, RNG gestures), the fix is a separate batch with the same gate.
 
-## Бюджет
+## Budget
 
-2 безэкранных прогона на dev-ubuntu (batch, по 4 потока), лимит 75 мин каждый, фактически ~18–26 мин; генерация выгрузки ~10 с. Сравнение на Mac. Повтор только при расхождении на уровне шума или сбое стенда.
+2 screenless run on dev-ubuntu (batch, over 4 stream), limit 75 min each, actually ~18–26 min; generation of ~10 unloading with. Comparison by Mac. Repeat only when discrepancies in noise level or test bench failure.
 
-## Ограничения
+## Limitations
 
-- Пилот берёт только людей с поддерживаемым событийным распорядком; монстры и неподдержанные занятия идут штатным путём (в том числе idle-колесо `NpcSimTick`).
-- Выгрузка должна совпадать с базой и стартовыми часами; для загруженных сохранений проекция восстанавливается из секции `society` либо не включается. Упаковка «к умолчанию» должна убрать зависимость от внешнего файла (генерация в движке при старте мира) — отдельная партия после паритета.
-- Профильный CSV пилота в этой партии не пишется: диагностические таймеры завышают цену; счётчики и переходы видны в game.log.
+- The pilot only takes people with a supported event schedule; monsters and unsupported classes are routinely used (including the idle wheel `NpcSimTick`).
+- Unloading must coincide with the base and starting hours; for downloaded saves, the projection is restored from the `society` section or not turned on. Packaging "default" should remove dependence on the external file (generation in the engine at the start of the world) - a separate batch after parity.
+- Profile CSV pilot in this batch is not written: diagnostic timers overstate the price; counters and transitions are visible in game.log.
 
-## Результаты партии 1
+## Party results 1
 
-**Суточный паритет OFF vs ON — побайтно идентичен.** Оба прогона на dev-ubuntu, одна база `fab0e9d2b263`, один бинарь (движок `f0a7a723a` + LTO), seed 73106, 1440 мин, 289 выборок, 304 028 NPC-выборок: ZS/TA/HP/инвентарь 100%, позиции 0/0/0 м, старты ZS 100% без смещения, все гейты pass (exit 0). Wall: OFF 509 с, ON 504 с. Артефакты: `.bench/parity-on`, контроль `.bench/parity-off` (worktree society-control), отчёт `.bench/parity-compare.md`.
+**OFF vs ON daily parity is identical.** Both runs on dev-ubuntu, one base `fab0e9d2b263`, one binar ( `f0a7a723a` + LTO), seed 73106, 1440 min, 289 samples 304 028 NPC samples: ZS/TA/HP/ 100%,  0/0/0 m positions, ZS 100% starts without bias, all gates pass (exit 0). Wall: OFF 509 s, ON 504 s. Artifacts: `.bench/parity-on`, `.bench/parity-off` (worktree society-control), report `.bench/parity-compare.md`.
 
-**Но большой выигрыш не включился:** в суточном сценарии (герой стоит в долине у башни Ксардаса) — 0 пропусков нативного тика (`Society group early tick`), 0 спящих; Society только удерживает распорядок (28 576 удержаний, модель совпадает 370/370). В городском сценарии `society-npc-city` на том же бинаре механизм работает: 113 NPC с пропуском, 69 спящих (`.bench/society-city-on`). Значит, какой-то нативный гейт `trySocietyEarlyTick` в суточном сценарии не проходит ни у кого; диагностика счётчиков причин запущена (`.bench/parity-diag`, временно, код диагностики убирается до мержа).
+**But the big win didn't come in:** in the daily scenario (the hero stands in the valley at the Xardas Tower) - 0 passes native tick (`Society group early tick`), 0 sleepers; Society it only keeps the order (28 576 retentions, model is the same 370/370). In the urban scenario `society-npc-city` on the same binar mechanism works: 113 NPC pass, 69 sleeper (`.bench/society-city-on`). So, some native gate `trySocietyEarlyTick` in the daily scenario does not pass anyone; diagnostics of the cause counters is running (`.bench/parity-diag`, temporarily, the diagnostic code is removed to the slug).
 
-**Диагноз (уточнено).** Лог `Society group early tick` пишется только при открытом профильном CSV, поэтому в ON-прогоне без CSV пропуски были не видны. Счётчики журнала показывают: ON пропустил **15,96 млн тиков (−8,5%)** против OFF (188,23 → 172,27 млн), паритет побайтно идентичен. Механизм работает, но только для NPC, которые тикают каждый кадр (не попадают под cadence 30 Гц). Диагностика счётчиков (`.bench/parity-diag`, 180 с): из 48,4 млн проверок раннего тика **48,3 млн отказов на `holdsRoutineAfterTick`** и лишь 54 тыс. доходят до нативных гейтов; 128 NPC уснули.
+**Diagnosis (refined).** The `Society group early tick` log is written only with open profile CSV, so in the ON run without CSV, the gaps were not visible. The magazine counters show: ON missed **15,96 tic (−8,5%)** vs OFF (188,23 → 172,27 million), parity is byte identical. The mechanism works, but only for NPC, which ticks every frame (not falling under cadence 30 Hz). Diagnostics of meters (`.bench/parity-diag`, 180 s): of 48,4 million checks of early tick **48,3 million rejections `holdsRoutineAfterTick`** and only 54 thousand reach native gates; 128 NPC sleep.
 
-**Корень:** в постоянном режиме `sample()` сбрасывает `heldPoints` удержанного NPC на любом кадре, где его `tickRoutine` не выполнялся. NPC на cadence 30 Гц тикает раз в ~4 кадра: удержание, принятое на due-тике, сбрасывается на следующем же кадре, а проверка раннего тика (до `npc.tick`) всегда видит сброшенное удержание. `retainDeferredSocietyRoutine` не спасает: он требует уже установленного удержания. Городской бенч работал потому, что `watch player` отключает cadence — все тикают каждый кадр.
+**root:** continuous `sample()` resets `heldPoints` of the NPC held on any frame where its `tickRoutine` was not executed. NPC  cadence 30 Hz ticks once in the ~4 frame: the retention taken on the due-tic is reset on the next frame, and the early tick check (up to `npc.tick`) always sees the reset retention. `retainDeferredSocietyRoutine` he does not save, but he does not save. City bench worked because `watch player` shuts down cadence - everyone ticks every frame.
 
-**Правка удержания (реализована и проверена, затем отклонена — см. итог):** удержание в постоянном режиме сбрасывается только после реальной оценки (`holdRoutine` вызван и отказал), а не на кадрах без оценки. Per-actor флаг `groupEvaluated` (сбрасывается в `sample()`); цикл освобождения в постоянном режиме пропускает неоценённых; непостоянный режим не изменён. Правка снимает барьер удержания для cadence-NPC, но сон всё равно не разблокирует (гейт 6, см. итог) и добавляет overhead retain-переоценки — в одиночку отрицательна, откатана.
+**Retention correction (implemented and verified, then rejected - see the result):** continuous retention is reset only after a real assessment (`holdRoutine` called and refused) and not on frames without evaluation. Per-actor flag `groupEvaluated` (reset in the `sample()`); the cycle of liberation in a constant mode misses the unappreciated; non-permanent regime unchanged. The edit removes the retention barrier for cadence-NPC, but sleep still does not unlock (gate 6, see the bottom line) and adds overhead retain revaluation - alone negative, rolled back.
 
-## Пересмотренный бюджет (на подтверждение пользователю)
+## Revised budget to (be confirmed to the user)
 
-Фактически потрачено: 5 прогонов (~30 мин очереди): пара OFF/ON, городской ON, неудачный старт города (сейв v55), диагностика 180 с. Далее на чистом бинаре (диагностика убрана):
+In fact spent: 5 runs (~30 min queue): pair OFF/ON, city ON, unsuccessful city start (v55 save), 180 diagnosis with. Next on a pure binar (diagnostics removed):
 
-1. Пара суточного паритета OFF/ON с правкой — 2 прогона dev-ubuntu batch параллельно, ~8,5 мин каждый (~10 мин стены + сборка ~2 мин). Гейт: побайтно идентичный журнал.
-2. Цена по зонам: `society-npc-city` и `society-npc-forest` OFF/ON с frameprofile — 4 прогона по ~1 мин.
-3. Бой с включённым режимом: `society-melee-handoff` — 1 прогон ~2 мин.
+1. A pair of daily parity OFF/ON edited - 2 run dev-ubuntu batch in parallel ~8,5 mins each (~10 mins wall + assembly ~2 min). Gate: Byte-identical magazine.
+2. Price by zone `society-npc-city` and `society-npc-forest` OFF/ON with frameprofile — 4 run on ~1 min.
+3. Fight with mode on: `society-melee-handoff` — 1 run ~2 min.
 
-Итого ещё ~8 прогонов, ~25 мин очереди.
+Total ~8 runs, ~25 min queue.
 
-## Итог партии 1: отклонение по цене, правка не вливается
+##  1 game result: price deviation, editing not poured
 
-**Паритет с правкой — побайтно идентичен** (`.bench/parity-on-fix` против `parity-off-2`, exit 0, 304 028 выборок). Суточный счётчик тиков: ON 172,24 млн против OFF 188,23 млн (−8,5%) — пропуски есть, поведение не меняется.
+**Parity with editing - byte identical** (`.bench/parity-on-fix`  `parity-off-2`, exit 0, 304 028 samples). Daily tick counter: ON 172,24 million vs OFF 188,23 million (−8,5%) – omissions are, behavior does not change.
 
-**Цена по зонам (dev-ubuntu, frame-profile сборка, среднее мс/кадр, все кадры сценария):**
+**Price by zone (dev-ubuntu, frame-profile build, average MS/frame, all script frames):**
 
-| Зона | Город OFF → ON(правка) | Лес OFF → ON(правка) |
+| Zone | City OFF → ON(editing) | Forest OFF → ON(editing) |
 |---|---:|---:|
 | NPC tick wall (full+simplified) | 1,458 → 1,527 (**+0,069**) | 1,537 → 1,576 (**+0,039**) |
 | animation pass | 0,509 → 0,530 (+0,021) | 0,504 → 0,505 (+0,001) |
 | world_logic | 1,831 → 1,920 (+0,089) | 1,907 → 1,965 (+0,058) |
 
-**Атрибуция (город, тот же OFF):** базовый пилот без правки ON = NPC tick 1,506 (+0,048), world_logic 1,895 (+0,063); с правкой ON = 1,527 / 1,920. То есть **уже базовый постоянный пилот отрицателен на dev-ubuntu**, правка добавляет ещё ~+0,02 мс (retain-переоценка удержанных cadence-NPC каждый кадр). Выигрыш Mac 25 ноября (P50 −0,13/−0,24 мс) на измерительной платформе не воспроизводится.
+**Attribution (city, same OFF):** baseman = NPC tick 1,506 (+0,048), world_logic 1,895 (+0,063); ON-edited = 1,527 / 1,920. That's right **the current pilot is negative on the dev-ubuntu**, the edit adds more ~+0,02 ms (retain- reassessment of retained cadence-NPC frame). The Mac 25 win of November (P50 −0,13/−0,24 ms) on the measurement platform is not played.
 
-**Причина.** Сон блокируется гейтом `needsLayerPoseUpdate()` (`pendingLayerPose || blendingLayerPose`): у дальних невидимых NPC анимационный проход пропускает позу, слой висит pending со старта и не очищается → `trySocietyEarlyTick` отказывает (диагностика: 69,5 тыс. отказов гейт 6 против 27 тыс. гейт 1 «жест» и 3,3 тыс. гейт 14). Уснувших ~128 из 225 выбранных — и без того дешёвые. Overhead проекции (advance/sample/interest, eligibility, retain) превышает экономию пропусков. Оценка ~0,8–1 мс из исследования **не достигнута**: барьер — поза дальних NPC, а не удержание распорядка.
+**Reason.** Sleep is blocked by gate `needsLayerPoseUpdate()` (`pendingLayerPose || blendingLayerPose`): in distant invisible NPC, the animated passage misses the pose  pending is hanging from the start and not cleared → `trySocietyEarlyTick` fails (diagnosis 69,5 thousand failures of gates 6 vs 27 thousand gates 1 "gesture" and 3,3 thousand gates 14).  ~128 sleepers from 225 selected - already cheap. Overhead projection (advance/sample/interest, eligibility, retain) exceeds the skip savings.  ~0,8–1 ms score from **failed** study: barrier - long-range NPC posture, not routine retention.
 
-**Решение (по правилу «цена ниже порога — не реализуй»):** правку удержания (`groupEvaluated`) **откатил** — она семантически верна, но в одиночку отрицательна и не разблокирует сон. Движок партии 1 = `main`, изменений поведения нет. Влит только измерительный харнес (см. ниже). Диагностика убрана.
+**Decision (according to the rule "price below the threshold – do not implement"):** retention correction (`groupEvaluated`) **rolled back** It is semantically true, but alone negative and does not unlock sleep.  1 = `main` engine, no behaviour changes. Only measuring harnes is infused (see below). Diagnosis removed.
 
-**Следующий ёмкий шаг (отдельное исследование, не начат):** гейт 6 — отложение/очистка pending-слоя позы у доказанно невидимых дальних NPC так, чтобы сон не замораживал незавершённую работу слоя (механизм `societyPoseSuspended`/`deferSocietyAnimation`/`resumePose` уже догоняет позу к пробуждению). Это пересекается с анимационным LOD и требует своего паритет-гейта и проверки вида; правка удержания понадобится вместе с ней. До этого D «к умолчанию» не даёт выигрыша.
+**Next capacious step (separate study, not started):**  6 gate - deposition / cleaning of the pending layer of the posture in the proven invisible long-range NPC so sleep does not freeze the work of the layer (the mechanism of `societyPoseSuspended`/`deferSocietyAnimation`/`resumePose` already catches up with the posture to awakening). This overlaps with animated LOD and requires its parity gate and view check; retention will be required with it.  D "does not give a" win before the default.
 
-**Вне задачи:** `society-melee-handoff` на dev-ubuntu падает с «the departing melee swing did not land exactly once» и с Society, и без (на main) — предсуществующий сбой фикстуры на этом хосте (на Mac 24 ноября проходила). Не чинил. Безопасность боя для D подтверждена побайтным суточным паритетом (герой весь день в бою, журнал идентичен).
+**Beyond the task:** `society-melee-handoff`  dev-ubuntu falls off "the departing melee swing did not land exactly once" and with Society, and without (main) - pre-existing fixture failure on this host (Mac 24 November was held). Not fixed. Combat safety for D confirmed by byte daily parity hero (all day in combat, magazine identical).
 
-**Харнес (влит):** `scripts/ryzen.sh` — генерация выгрузки Society внутри OUT на удалённом хосте (`remote_bench`) и включение `OPENGOTHIC_ENABLE_FRAME_PROFILE` для `society-npc-*.bench` (без этого бенчи цены не пишут frameprofile). `scripts/bench/README.md` — описание A/B. Артефакты прогонов: `.bench/parity-*`, `.bench/price-*`, `.bench/combat-melee-*`, `.bench/society-city-on`.
+**Harnes (inlit):** `scripts/ryzen.sh` — generation of Society upload inside the OUT on the remote host (`remote_bench`) and enable `OPENGOTHIC_ENABLE_FRAME_PROFILE` for `society-npc-*.bench` (without this bench, prices are not written frameprofile). `scripts/bench/README.md` — description A/B. Artifacts of running: `.bench/parity-*`, `.bench/price-*`, `.bench/combat-melee-*`, `.bench/society-city-on`.

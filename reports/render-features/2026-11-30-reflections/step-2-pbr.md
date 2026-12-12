@@ -1,53 +1,53 @@
-# Шаг 2: отражения окружения для PBR-поверхностей (металл, броня, стекло, мокрый камень)
+#  2 step: environmental reflections for PBR surfaces (metal, armor, glass, wet stone)
 
-2026-11-30. Продолжение [`README.md`](README.md) после принятия шага 1 (4-проходные RT-отражения воды, PR #1912).
+2026-11-30. Continuation of [`README.md`](README.md) after taking the 1 (4-pass RT-reflection water, PR #1912).
 
-## 1. Проблема в `main`
+## 1. The problem is `main`
 
-Сейчас в `probe_ambient.frag:259–270` все свои PBR-материалы (`ownMaterial`) получают отражение окружения только из `skyViewLut` и `probe 0` (чистое небо), умноженное на `skyVisibilitySum`:
+Now in `probe_ambient.frag:259–270` all PBR-materials arts (`ownMaterial`) are reflected only from the environment `skyViewLut` and `probe 0` (The sky is)multiplied by `skyVisibilitySum`:
 
-1. **В помещениях и под крышами (`skyVisibilitySum ≈ 0`):** у металла (`metallic = 0.5–0.85`) диффузная часть `(1 − metallic)` мала, а спекуляр обнуляется — клинки, щиты, оковка сундуков и латунь в домах/под навесами проваливаются в чёрный силуэт.
-2. **На улице (`skyVisibilitySum = 1`):** металл, стекло окон и ламп (`roughness = 0.22–0.68`) отражают только ровное голубое небо, даже когда смотрят на стены, прилавки, землю или факелы.
-3. **Инвариант шероховатого дерева ([`2026-10-21-rough-specular`](../../engine/2026-10-21-rough-specular/README.md)):** при `roughness ≥ 0.8, metallic = 0` вес `materialSpecularWeight(roughness, metallic) = 0.0` — такие поверхности не должны меняться ни на 0,0 %.
+1. **Indoors and under roofs (`skyVisibilitySum ≈ 0`):** in metal (`metallic = 0.5–0.85`), the diffuse part of `(1 − metallic)` is small, and the speculator is reset - blades, shields, chest hulls and brass in houses / under canopies fall into a black silhouette.
+2. **Outside (`skyVisibilitySum = 1`):** metal, window and lamp glass (`roughness = 0.22–0.68`) reflect only a flat blue sky, even when looking at walls, counters, earth or torches.
+3. **Rough tree invariant ([`2026-10-21-rough-specular`](../../engine/2026-10-21-rough-specular/README.md)):**  `roughness ≥ 0.8, metallic = 0` weight `materialSpecularWeight(roughness, metallic) = 0.0` - such surfaces should not be changed by the weight of the 0,0 %.
 
-## 2. Архитектура (2а + 2б без двойного сложения)
+## 2. Architecture (2a 2b without double addition)
 
-Используем два уровня по шероховатости с плавной передачей `surfaceReflWeight(roughness, metallic) = 1.0 - smoothstep(0.30, 0.45, roughness)` (порог UE5 Lumen Reflections; `0` для `hair`, `eye`, `foliage`, `crown`, `water`, оригиналов и `materialSpecularWeight <= 0`):
+Use two roughness levels with smooth `surfaceReflWeight(roughness, metallic) = 1.0 - smoothstep(0.30, 0.45, roughness)` (transmission threshold UE5 Lumen Reflections; `0`  `hair`, `eye`, `foliage`, `crown`, `water`, originals and `materialSpecularWeight <= 0`):
 
-- **2а — направленная L2-гармоника GI-проб в `probe_ambient.frag` (0 лучей, 0 доп. чтений текстур):**
-  - В `addProbe()` 7 текселей L2 SH читаются один раз на пробу и вычисляются одновременно по `pixelNorm` (диффузный свет) и по `reflect(-view, pixelNorm)` (направленный спекуляр `reflSum`), а при `crownThrough` — и по `throughDir`.
-  - В помещениях (`skyVis → 0`) и на матовом/шлифованном металле (`roughness ≥ 0.45` — пряжки, заклёпки, клинки, кованое железо) металл сразу отражает тёплые стены, факелы и окружение из проб без 1-spp пятен на тонких деталях; на улице при взгляде вниз отражается земля/здания вместо синего неба.
-  - Флаг `VF_PROBE_SPECULAR = 0x4000` (выключается в режиме `reflections sky` для чистого A/B-контроля «как было»).
+- **2a - directional L2 harmonics GI samples in `probe_ambient.frag` (0 rays, 0 additional texture readings):**
+  - In `addProbe()` 7, L2 SH Texels are read once per sample and calculated simultaneously  `pixelNorm` (diffuse light) and `reflect(-view, pixelNorm)` (directed speculator `reflSum`), and `crownThrough` – and on `throughDir`.
+  - Indoors (`skyVis → 0`) and matted/surfed metal (`roughness ≥ 0.45` - buckles, rivets, blades, wrought iron) metal immediately reflects warm walls, torches and surroundings from samples without 1-spp spot fine-tuning; outside, when looking down, the ground/buildings are reflected instead of the blue sky.
+  -  `VF_PROBE_SPECULAR = 0x4000` flag (turns off in `reflections sky` mode for clean A/B"control").
 
-- **2б — пред-TAA 3-проходный тайловый `SurfaceRefl` (`SSR → RT` / `RT`, до `drawGWater`):**
-  - Запускается сразу после `stashSceneAux` (когда `sceneOpaque`/`sceneDepth` уже сохранены, а `gbufDiffuse`, `gbufNormal`, `gbufOrm`, `gbufMotion`, `zbuffer` ещё не очищены проходом воды).
-  - Управляется флагом `VF_SURFACE_REFL = 0x8000` (единый булев `prepSurfaceRefl` в `prepareFrame`, так что `probe_ambient.frag` всегда умножает свой спекуляр ровно на `1 - surfaceReflWeight`, а `surface_reflection_apply.frag` добавляет ровно `surfaceReflWeight` → строгое сохранение энергии `1.0`, ноль двойного сложения).
-  - **Тайловое отсечение 8×8 (`surface_reflection.mesh`):** испускает квад только на тайлах, где есть `ownMaterial` с `materialSpecularWeight * surfaceReflWeight > 0.005` (`roughness < 0.45`: стекло, мокрый камень, полированный металл, лужи/вёдра; на лесе/сцене без гладкого PBR выполняется 0 фрагментов).
-  - **Общий хелпер RT-освещения попаданий (`shader/lighting/rt/rt_reflection.glsl`):** вынесен из `water_reflection.frag` без дублирования; используется и водой, и PBR-поверхностями.
-  - **Проход 1 (`surface_reflection_trace.frag` → `waterRefl.raw`, переиспользуется до прохода воды!):** 1 луч/px, GGX VNDF с усечением хвоста (`u1 *= 0.70`) и 16-фазным Halton + R2-последовательностью; при `roughness < 0.10` — точный зеркальный луч; восстановление геометрической нормали `geomN` по 4 соседям `zbuffer`, смещение `origin` по `geomN` и мягкий подъём скользящих normal-mapped лучей к геометрическому отражению (`minRg = 0.22`) против самопересечения стен и пробоя бэкфейсов; трассировка с маской `CM_Opaque | CM_Transparent | CM_Water` (попадания в воду шейдятся по плоской нормали водного зеркала через Fresnel неба и толщу воды); конус луча масштабируется от шероховатости `0.5 * r * r` для авто-мипа текстуры в точке попадания; мягкий предел firefly (`24.0`); пишет `vec4(radiancePostExp, rayT_cm)`.
-  - **Проход 2 (`surface_reflection_taa.frag` → `surfaceRefl.history[cur]`):** репроекция по `gbufMotion` (динамические объекты) и виртуальной точке отражения `start + viewDir * rayT` (гладкие поверхности), с нормаль-и-глубинно-взвешенным 3×3 YCoCg-клиппингом и `textureGather`-защитой границ (`a >= 0.5`). До `maxWeight = 16` в покое и `7` в движении.
-  - **Проход 3 (`surface_reflection_apply.frag` → аддитивно в `sceneLinear`):** 13-выборочный двусторонний фильтр с радиусом от шероховатости (0 размытия при `roughness ≤ 0.08`, плавный вход `smoothstep(0.08, 0.28, rough0)` с перекрытием порога VNDF `0.10`, веса по нормали `pow(ndot, 48)`, глубине и шероховатости, пропуск не-отражающих пикселей `a < 0.5`) + умножение на `materialEnvBrdf * materialSpecularWeight * ao * surfaceReflWeight`.
+- **2b-before-TAA 3-passing tiles `SurfaceRefl` (`SSR → RT` / `RT`before `drawGWater`):**
+  - Starts immediately after `stashSceneAux` (when `sceneOpaque`/`sceneDepth` is already saved  `gbufDiffuse`, `gbufNormal`, `gbufOrm`, `gbufMotion`, `zbuffer` have not yet been cleared by water passage).
+  - It is controlled by the `VF_SURFACE_REFL = 0x8000` flag (the single `prepSurfaceRefl` boolean in `prepareFrame`, so that `probe_ambient.frag` always multiplies its speculator by exactly `1 - surfaceReflWeight`,  `surface_reflection_apply.frag` adds exactly `surfaceReflWeight` → strict energy save `1.0`, zero double-addition).
+  - **Tail cutoff 8×8 (`surface_reflection.mesh`):** emits a quad only on tiles where there is `ownMaterial` with `materialSpecularWeight * surfaceReflWeight > 0.005` (`roughness < 0.45`: glass, wet stone, polished metal, puddles/buckets; in the forest/stage without smooth PBR, 0 fragments are executed).
+  - **General helper RT-lighting hits (`shader/lighting/rt/rt_reflection.glsl`):** removed from `water_reflection.frag` without duplication; it is used by both water and PBR surfaces.
+  - ** 1 (`surface_reflection_trace.frag` → `waterRefl.raw`, reused before water passage!):** 1 /px, GGX VNDF with tail truncation (`u1 *= 0.70`)  16 phase Halton + R2 sequence;  `roughness < 0.10` - accurate mirror beam;  `geomN` normal restoring to 4 neighbors `zbuffer`, `origin` shift over `geomN` and soft lift sliding normal-mapped rays to geometric reflection (`minRg = 0.22`) against self-intersection of walls and backface breakdown; trace with a `CM_Opaque | CM_Transparent | CM_Water` mask (infections in the water are walking along the flat normal of the water mirror through the Fresnel of the sky and the water column); the beam cone scales from the roughness of `0.5 * r * r` to the auto-mip texture at the point of hitting; soft-limit firefly (`24.0`); writer `vec4(radiancePostExp, rayT_cm)`.
+  - **Passage 2 (`surface_reflection_taa.frag` → `surfaceRefl.history[cur]`):**  `gbufMotion` re-projection (dynamic objects) and virtual `start + viewDir * rayT` reflection point (smooth surfaces), with normal-and-deep-weighted 3×3 YCoCg clipping and `textureGather` border protection (`a >= 0.5`). Up to `maxWeight = 16` at rest and `7` in motion.
+  - ** 3 (`surface_reflection_apply.frag` → additively `sceneLinear`):** 13-selective double-sided filter with radius from roughness (0 blur at `roughness ≤ 0.08`, smooth input `smoothstep(0.08, 0.28, rough0)` with overlapping threshold VNDF `0.10`,  `pow(ndot, 48)` weight, depth and roughness, missing non-reflective `a < 0.5`) pixels + multiplication by `materialEnvBrdf * materialSpecularWeight * ao * surfaceReflWeight`.
 
-## 3. Режимы и приёмка
+## 3. Modes and reception
 
-- `reflections sky` — старый путь (только `skyViewLut`, `VF_PROBE_SPECULAR = 0`, `VF_SURFACE_REFL = 0`) — контроль «было».
-- `reflections ssr` — только шаг 2а (`VF_PROBE_SPECULAR = 1`, `VF_SURFACE_REFL = 0`) — контроль вклада L2 GI-проб без трассировки поверхностей.
-- `reflections rt` (умолчание на RTX Vulkan) / `reflections hybrid` — полные 2а + 2б.
-- **Сцены приёмки (RTX 3080, 1920×1080):** бочка с оружием (`NW_CITY_WEAPON_BARREL_01`), щит (`NW_CITY_DECO_SHIELD_01`), лампа (`NW_CITY_OILLAMP_01`), окно (`NW_CITY_WINDOW_WOOD_OUT_01`), прилавок с железом (`NW_CITY_COUNTER_01`), интерьер с металлом/посудой ночью, контроль кучи деревянных ящиков (`NW_HARBOUR_CRATEPILE_01` — 0,0 % изменений).
-- **Бюджет GPU (RTX 3080, 2560×1440, `scripts/perf.sh market interior harbour`):** ≤ `1,5 мс` в сценах с PBR-металлом и ≈ `0,0 мс` без него.
+- `reflections sky` — old Way ( `skyViewLut`, `VF_PROBE_SPECULAR = 0`, `VF_SURFACE_REFL = 0`) only – control "was".
+- `reflections ssr` — step 2a (`VF_PROBE_SPECULAR = 1`, `VF_SURFACE_REFL = 0`) - contribution control L2 GI-samples without surface traceability.
+- `reflections rt` (silence RTX Vulkan) / `reflections hybrid` - full 2a 2b.
+- **Acceptance scenes (RTX 3080, 1920×1080):** gun barrel (`NW_CITY_WEAPON_BARREL_01`), shield (`NW_CITY_DECO_SHIELD_01`), lamp (`NW_CITY_OILLAMP_01`), window (`NW_CITY_WINDOW_WOOD_OUT_01`), counter with iron (`NW_CITY_COUNTER_01`), interior with metal/wareware at night, control of a pile of wooden boxes (`NW_HARBOUR_CRATEPILE_01` — 0,0 % of changes).
+- **Budget GPU (RTX 3080, 2560×1440, `scripts/perf.sh market interior harbour`):** ≤ `1,5 мс` in scenes with PBR metal and ≈ `0,0 мс` without it.
 
-## 4. Замеры и проверка (2026-11-30)
+## 4. Measurement and verification (2026-11-30)
 
-### Замер цены (RTX 3080, 2560×1440, `scripts/perf.sh market`, ABBA)
+### Measurement of price (RTX 3080, 2560×1440, `scripts/perf.sh market`, ABBA)
 
-| Вариант | FPS (ABBA mean) | Frame mean ms | GPU p50 ms (r1 / r2 / mean) | SM MHz (mean) |
+| Variant | FPS (ABBA mean) | Frame mean ms | GPU p50 ms (r1 / r2 / mean) | SM MHz (mean) |
 |---|---:|---:|---:|---:|
 | `OPENGOTHIC_REFLECTIONS=sky` (legacy) | `159.6` | `6.268` | `4.855 / 4.930 / 4.893` | `1742.0` |
 | **`OPENGOTHIC_REFLECTIONS=rt` (2a + 2b)** | **`160.6`** | **`6.227`** | **`4.896 / 4.940 / 4.918`** | **`1745.0`** |
-| **Разница (`rt − sky`)** | `+1.0` | `-0.041` | **`+0.025 мс` (+0,5 %, в пределах шума)** | `+3.0` |
+| **Difference (`rt − sky`)** | `+1.0` | `-0.041` | **`+0.025 мс` (+0,5 %, noiselessly)** | `+3.0` |
 
-### Наблюдения по визуальной проверке (`pbr-shots.bench`, RTX 3080 1920×1080)
-- **Круг 1 (порог `0.58..0.72`):** на тонкой 3-пиксельной пряжке пояса героя в хижине ночью (`own-hero-buckle`, `roughness = 0.50–0.65`) 1-spp VNDF-лучи давали пятна от контрастного дверного проёма, тогда как L2 GI-пробы (`2a`) на тех же поверхностях давали ровный металлический блеск без шума.
-- **Круг 2 (порог UE5 Lumen `0.30..0.45`):** пятна исчезли полностью; в помещении ночью (`skyVis = 0`) металлическая пряжка и заклёпки пояса больше не проваливаются в чёрный силуэт, а ловят одновременно свет из двери и тёплый отблеск факела; на улице днём убраны чёрные заклёпки в тени; шероховатое дерево (`pbr-wood-ctrl`) осталось без изменений (`materialSpecularWeight = 0`).
-- **Круг 3 (стресс-тест на тяжёлых доспехах паладина `ITAR_PAL_H` и зеркальной стене с картой нормалей `r = 0.06`):** выявлены и исправлены три бага шейдеров — (1) самопересечение крутых normal-mapped лучей со стеной (устранено восстановлением `geomN` из `zbuffer`, смещением `origin` по `geomN` и подъёмом `refl` при `dot(refl, geomN) < 0.22`), (2) пролёт PBR-лучей сквозь море в пустоту из-за отсутствия `CM_Water` в маске (исправлено параметром `cullMask` и Fresnel-шейдингом `hit.water`), (3) подмешивание `sharpSky` в `2a` при `refl.y < 0` и «мёртвая зона» `r ∈ [0.08, 0.16]` между зеркалом и билатеральным фильтром. После фиксов доспехи паладина днём, в гавани и в тёмной избе с факелами чисты при 1:1 (и с плоской, и с рельефной картой нормалей).
-- **Тесты:** `gothic-taa-test` (`12 703` проверок, включая `surfaceReflWeight` на `0.30..0.45`), `scripts/island.sh` на Ryzen.
+### Visual inspection observations (`pbr-shots.bench`, RTX 3080 1920×1080)
+- **Circle 1 (threshold `0.58..0.72`):** on a thin 3-pixel buckle of the hero's belt in the hut at night (`own-hero-buckle`, `roughness = 0.50–0.65`) 1-spp VNDF- the rays gave spots from the contrasting doorway while L2 GI samples (`2a`) on the same surfaces gave a smooth metallic shine without noise.
+- **Circle 2 (threshold UE5 Lumen `0.30..0.45`):** the spots are gone; indoors at night (`skyVis = 0`) metal buckle and belt rivets no longer fall into the black silhouette, but catch simultaneously the light from the door and the warm glow of the torch; in the street during the day, black rivets are removed in the shade; the roughwood (`pbr-wood-ctrl`) remains unchanged (`materialSpecularWeight = 0`).
+- ** 3 Circle (stress test on heavy armor paladin `ITAR_PAL_H` and mirror wall with map of normals `r = 0.06`):** three shader bugs were identified and corrected - (1) self-intersection of steep normal-mapped rays with a wall (removed by restoration `geomN` from `zbuffer`, shifting `origin` over `geomN` and rising `refl` at `dot(refl, geomN) < 0.22`), (2) span PBR-Ray through the sea into the void due to absence `CM_Water` in mask (fixed with `cullMask` and Fresnel-shading `hit.water`), (3) mixing `sharpSky` in `2a` with `refl.y < 0` and "the dead zone" `r ∈ [0.08, 0.16]` between the mirror and the bilateral filter. After fixings, paladin armor during the day, in the harbor and in a dark hut with torches are clean at 1:1 (both with a flat and relief map of the normals).
+- **Tests:** `gothic-taa-test` (`12 703` inspections, including `surfaceReflWeight` on `0.30..0.45`), `scripts/island.sh` on Ryzen.

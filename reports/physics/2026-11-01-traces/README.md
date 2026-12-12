@@ -1,78 +1,78 @@
-# Следы: решения и план (этап 8, шаг 4)
+# Traces: Decisions and Plan (8 step 4)
 
-Решения пользователя 2026-11-01, все четыре — по рекомендации:
+ 2026-11-01 user decisions, all four based on the recommendation:
 
-1. **Срок следов — по игровому времени**, у каждого вида свой. Каждый NPC реагирует на след один раз, без повторных тревог.
-2. **Тело можно тащить волоком.** Это улика: кто видит, как герой тащит тело, запоминает это.
-3. **Урон телам — от падения и от удара о стену.** Числа задаёт будущая общая система баланса.
-4. **Кровь нужна, и она — улика.** NPC её замечает.
+1. **Time of footprints - by game time**, every species. Each NPC responds to a trail once, without repeated alarms.
+2. **You can drag the body with a rod.** It's evidence: who sees a hero dragging a body, remembers it.
+3. **Bodies damage from falling and hitting the wall.** The number is defined by the future general balance system.
+4. **Blood is needed, and she's evidence.** NPC she notices.
 
-Остальные правила ниже — мои, по коду и по опыту других игр.
+The rest of the rules below are mine, by code and by experience of other games.
 
-## Что есть сейчас
+## What's up now
 
-- **Следы.** `World::PhysicsTrace` строится на лету из застрявших в мире стрел (предел 512, старые стираются) и подвижной мебели: `moved` больше 50 см, `tilted` больше 30°, `broken`. Срока жизни нет. Обломки уходят через 30 игровых минут сна или дальше 30 м от героя; след `broken` остаётся навсегда.
-- **Как следы доходят до сервера.** `npc_view` раз в секунду отдаёт до 6 следов в 15 м с проверкой видимости по `sightPoints`. Виновник остаётся правдой движка и на сервер не уходит. Сервер запоминает первое наблюдение как `Sighting` (`TRACE:<id>:<kind>`), строка «Следы: …» попадает в восприятие, а `catch_lie` может на неё опереться. Отдельного события «нашёл след» нет, стимула планировщику нет.
-- **Тела.** Мёртвый лежит рэгдоллом вечно и сохраняется в сейве. Ванильный `PERC_ASSESSBODY` дёргает скрипт (обыск `ZS_RansackBody`), но в `npc_event` не отображается. Сервер видит тело как `look.kind = body`; `daylife` пишет `death_seen` знакомому — молитва, таверна. Убийство известно серверу только через свидетеля деяния; найденное тело подозрений не даёт.
-- **Пропавшая вещь.** Работает только для сундука: разница содержимого (`ChestDesk.looked`) плюс `Sighting` того же места в пределах ±30 игровых минут дают подозрение. Расставленные предметы (#604) знают свой ZEN-ID и исходную позу, но пропажа никуда не идёт.
-- **Кровь.** Не рисуется. Поля гильдий `blood_disabled`, `blood_texture`, `blood_amount`, `blood_flow`, `blood_emitter`, `blood_max_distance` копируются, но не используются. Декали в движке есть только из ZEN, наложенных на поверхность в рантайме нет. У попадания по плоти (`FL`) нет частиц.
-- **Урон от падения.** Ванильная формула `falldown_damage[guild] × (h − falldown_height[guild]) / 100 − PROT_FALL` работает только у анимированных тел (`MoveAlgo`). Рэгдоллы и отброшенные тела урона не получают, удара о стену нет нигде.
-- **Перетаскивание.** Нет ни захвата тела, ни управления для него.
+- **Traces.** `World::PhysicsTrace` it is built on the fly from arrows stuck in the world (512 limit, old ones are erased) and mobile furniture: `moved` is more than 50 cm, `tilted` is more 30°, `broken`. There's no lifespan. The wreckage leaves through 30 game minutes of sleep or further 30 m from the hero;  `broken` 's trail is forever.
+- **How trails reach the server.** `npc_view` once per second gives up to 6 traces in 15 m with visibility check `sightPoints`. The culprit remains the truth of the engine and does not go to the server. The server remembers the first observation as `Sighting` (`TRACE:<id>:<kind>`), the string "Traces: ..." enters the perception, and `catch_lie` can rely on it. There is no separate event "found a trace"; there is no incentive for the planner.
+- **Bodies.** The dead lie in ragdoll forever and is saved in a save. Vanilla `PERC_ASSESSBODY` pulls the script ( `ZS_RansackBody` search), but `npc_event` does not display. The server sees the body as `look.kind = body`; `daylife`  `death_seen` to a friend - prayer, tavern. The murder is known to the server only through a witness; the body found does not give suspicion.
+- **Missing item.** Works for the chest only: the difference in content (`ChestDesk.looked`) plus `Sighting` of the same place within ±30 game minutes gives suspicion. Placed items (art#604) know their own ZEN-ID and the starting position, but the loss is not going anywhere.
+- **Blood.** Don't draw. Guild fields `blood_disabled`, `blood_texture`, `blood_amount`, `blood_flow`, `blood_emitter`, `blood_max_distance` copied but not used. The decals in the engine are only from ZEN, superimposed on the surface in the random no. Infection on the flesh (`FL`) has no particles.
+- **Fall damage.** The vanilla formula `falldown_damage[guild] × (h − falldown_height[guild]) / 100 − PROT_FALL` works only in animated bodies (`MoveAlgo`). Ragdolls and discarded bodies do not receive damage, there is no hit on the wall anywhere.
+- **Dragging.** There's no body capture, no control for it.
 
-## Как у других
+## Like others
 
-- **Срок.** Skyrim убирает тела вместе со сбросом ячейки (10 игровых дней), украденное помечено навсегда. В KCD метка кражи гаснет за дни или недели, дорогие вещи гаснут дольше. Декалям всегда ставят предел: Fallout 3 — 10 с, Dying Light 2 — около 60 с у крови, Diablo III держит около 20 физических предметов, Bannerlord — 150 тел.
-- **Кто замечает.** В Gothic `ASSESSBODY` — активное восприятие ближайшего тела в `senses_range`. Слуги в Thief бегут за помощью, а кровь смывается водяной стрелой. В Hitman нашедший сначала в шоке, потом идёт к охране; на кровь в последних частях NPC не реагируют, и игроки называют это пустой декорацией. В RDR2 свидетель либо узнал героя, либо нет, и закон может расследовать без свидетелей.
-- **Перетаскивание.** В Skyrim физическое, удержанием «действия». В Kenshi тело весит 30 единиц груза, и скорость падает на 1% за каждый процент нагрузки. В Hitman в контейнер помещаются 2 тела.
-- **Падение.** В Skyrim безопасная высота около 9 ярдов у героя, у NPC меньше, вода гасит удар. В Dishonored усиленный вихрь убивает о стену.
-- **Ловушки:**
-  - вина за одно присутствие рядом (KCD2, Skyrim) — игроки ставят моды, чтобы её убрать;
-  - старый след снова поднимает тревогу (Thief);
-  - автоматическое поедание тел крысами засчитывалось игроку как убийство (Dishonored);
-  - кровь без реакции NPC — пустая декорация (Hitman);
-  - декали и тела съедают кадр, поэтому везде пределы;
-  - исчезнувшие тела раздувают сейв (Skyrim).
+- **Term.** Skyrim removes the bodies along with the reset of the cell (10 game days), the stolen is marked forever. In KCD, theft tag goes out in days or weeks, expensive things go out longer. Decals are always set to limit: Fallout 3 — 10 c Dying Light 2 - about 60 with blood Diablo III holds about 20 physical objects, Bannerlord — 150 bodies.
+- **Who cares.**  Gothic `ASSESSBODY` is the active perception of the nearest body in the `senses_range`. Servants in Thief run for help, and blood washed away with a water arrow. In Hitman, found first in shock, then goes to security; the blood in the last NPC parts doesn’t respond to the blood, and players call it empty decoration. In RDR2, a witness either recognized the hero or did not, and the law can investigate without witnesses.
+- **Dragging.**  Skyrim physical, holding "action". In Kenshi, the body weighs 30 units of cargo, and the speed drops by 1% for each percent load.  Hitman contains 2 bodies in the container.
+- **Fall.**  Skyrim has a safe height of about 9 yards for the hero, NPC has less, water extinguishes the blow. In Dishonored, an enhanced vortex kills against a wall.
+- **Pitfalls:**
+  - blame for one presence (KCD2, Skyrim) – players put mods to remove it;
+  - the old track is raising alarm alarm bells again (Thief);
+  - automatic rat eating of bodies counted as murder (Dishonored);
+  - blood without NPC reaction is an empty decoration (Hitman);
+  - decals and bodies eat the frame, so everywhere the limits;
+  - vanished bodies blow up save (Skyrim).
 
-## Правила
+## Rules
 
-**Выводы — только по уликам.** Найденное тело или кровь — знание «здесь кого-то убили или ранили», а не вина героя. Подозрение возникает по тому же правилу, что у сундука: NPC вспоминает, что видел кого-то у этого места в пределах ±30 игровых минут. Ещё одна улика — «видел, как тащит тело». Стража не узнаёт без свидетеля, и одно присутствие рядом не делает виноватым.
+**Conclusions - only from evidence.** The body or blood found is the knowledge "that someone was killed or wounded here,"not the hero’s fault. Suspicion follows the same rule as the chest: NPC recalls seeing someone near the place within ±30 game minutes. Another piece of "evidence: I saw the body pulling.". The guards don't know without a witness, and just being around doesn't make it a fault.
 
-**Каждый вид следа замечают один раз.** Это уже обеспечивает `Sighting` с ключом следа. Для тела, крови и пропажи добавляется событие «нашёл след» — стимул, а не только строка в восприятии.
+**Each type of footprint is noticed once.** This already provides `Sighting` with a track key. For the body, blood, and missing, the "finding a trace" event is added—a stimulus, not just a string in perception.
 
-**Сроки** (игровое время, все числа — константы для подстройки):
+**Timeline** (game time, all numbers are constants for adjustment):
 
-| След | Живёт | Исчезает |
+| Track | Lives | Gone |
 |---|---|---|
-| Кровь на улице | 24 ч, в дождь в 4 раза быстрее | истончается и пропадает |
-| Кровь в помещении | 3 дня | так же |
-| Тело | 3 дня после смерти | только когда герой дальше 30 м и не видит места |
-| Стрела в мире | как сейчас | предел 512 |
-| Сдвинутая мебель | как сейчас | пока не вернут на место |
-| Пропавшая вещь | пока владелец не заметит, потом 7 дней в его памяти | след в мире — только пустое место |
+| Blood outside | 24 in rain, 4 times faster | thinning out |
+| Blood in the room | 3 day-day | equally |
+| Body | 3 day-after-day | only when the hero is beyond 30 m and sees no place |
+| The world's arrow | like | limit 512 |
+| Shifted furniture | like | until they're back |
+| Missing item | until the owner notices, then 7 days in his memory | the trail in the world is just an empty place |
 
-Тела с квестовыми предметами (`ITM_MISSION`) и сюжетные тела не исчезают. Исчезнувшее тело уходит вместе с инвентарём, чтобы не раздувать сейв. Тело, найденное знакомым, остаётся как сейчас: `death_seen`, молитва, таверна.
+Quest Item Bodies (`ITM_MISSION`) and Story Bodies Don't Disappear. The missing body goes with the inventory to avoid inflating the save. The body found by a friend remains as it is now: `death_seen`, prayer, tavern.
 
-**Кровь — вид за мной, улика — общая.** Источники:
-- капли при попадании по плоти;
-- лужа под лежащим телом, растёт первые минуты;
-- след волоком за телом, пока рана свежая (до 10 игровых минут).
+**Blood is the view behind me, evidence is the common one.** Sources:
+- drop-in flesh-infestation;
+- the puddle under the lying body, grows the first minutes;
+- track of drag after body while wound is fresh (up to 10 game minutes).
 
-Гильдия решает через ванильные поля: у скелета и голема `blood_disabled`, у остальных — текстура из `blood_texture`. Наложенные декали — новый механизм движка; предел, например, 256 штук, первыми уходят самые старые. Заметность — как у других следов: 15 м, проверка видимости.
+The guild decides through vanilla fields: the skeleton and the golem `blood_disabled`, the rest have a texture from the `blood_texture`. Overlaid decals - a new engine mechanism; limit, for example, 256 pieces, the oldest ones go first. Visibility - as in other traces: 15 m, visibility check.
 
-**Перетаскивание.** Удержание «действия» над мёртвым или оглушённым телом. Герой берёт ближайшую кисть или стопу через сустав Jolt и идёт со скоростью около 40% шага. Оружие, бег и прыжок недоступны; отпустить — отпустить клавишу. Тело остаётся физическим и цепляется за углы. Кто видит, что герой тащит тело, получает сильную улику — сильнее «был рядом».
+**Dragging.** Holding "action" over a dead or stunned body. The hero takes the nearest hand or foot through the Jolt joint and walks at a speed of about 40% step. Guns, running and jumping are not available; let go release. The body remains physical and clings to corners. Whoever sees the hero dragging the body gets strong evidence – more "was there".
 
-**Урон телам.** Одна мера — эквивалентная высота.
-- Падение: высота от верхней точки полёта до опоры.
-- Удар о стену: нормальная скорость удара v даёт высоту h = v² / 2g.
+**Body damage.** One measure - equivalent height.
+- Fall: altitude from the top point of flight to the support.
+- Wall impact: normal v impact rate gives height h = v² / 2g.
 
-Урон считает ванильная формула гильдии (`falldown_height`, `falldown_damage`, `PROT_FALL`). Получают его живые сбитые и отброшенные тела, включая героя; мёртвым урон не нужен. Виновник урона — источник последнего толчка, поэтому смерть от кулака ветра о стену засчитывается бросившему и идёт в систему преступлений.
+Uron counts vanilla guild formula (`falldown_height`, `falldown_damage`, `PROT_FALL`). Get his live downed and discarded bodies, including the hero; dead-faced. The culprit of damage is the source of the last push, so death from a fist of wind against the wall is counted by the thrower and goes into the crime system.
 
-## Порядок и приёмка
+## Order and acceptance
 
-Каждый шаг идёт за своим флагом `[GAME]` и включён по умолчанию после стенда. Новые виды следов меняют протокол: номер — через бронь в `docs/protocol.md`.
+Each step follows its own `[GAME]` flag and is turned on by default after the test bench. New types of tracks change the protocol: number - through reservation in the `docs/protocol.md`.
 
-1. **4а — урон телам** (движок, Codex). Стенд: падения с 2, 5 и 10 м и удар о стену кулаком ветра. Урон совпадает с формулой у живого падающего на тех же высотах. Виновник записан. С выключенным флагом всё как на main.
-2. **4б — тело как след и событие «нашёл след»** (движок, протокол, сервер; Codex). Срок жизни тела, исключения квестовых тел, сейв. Сценарий e2e: стражник находит тело, и подозрение падает только на того, кого он видел рядом. Второй случай — героя никто не видел, подозрения нет.
-3. **4в — кровь.** Декали и вид — Claude, приёмка по клипу в игре глазами пользователя. След `blood` и его заметность — Codex. Цена: p95 кадра +0,2 мс при пределе декалей.
-4. **4г — перетаскивание** (движок, управление; Codex). Ощущение проверяю я в игре. Стенд: тело дотащено за угол, свидетель записал улику, сейв посреди перетаскивания грузится.
-5. **4д — пропавшая вещь из расставленных** (движок, сервер; Codex). Владелец замечает пустое место, когда смотрит на него, и подозревает по правилу сундука.
+1. **4a - body damage** (engine, Codex). Stand: falls with 2, 5 and 10 m and blowing the wall with a fist of wind. The damage is the same as the formula in a living falling at the same heights. The culprit is recorded. With the flag off, it's like main.
+2. **4B – the body as a trace and the event "found a trace"** (engine, protocol, server; Codex). Life of the body, exclusion of quest bodies, save.  e2e scenario: Guard finds body, and suspicion falls only on the one he saw next to. The second case - the hero was not seen, no suspicion.
+3. **4c-blood.** Decals and view - Claude, acceptance by the video in the game through the eyes of the user.  `blood` trace and its visibility — Codex. Price: p95 frame +0,2 ms at decal limit.
+4. **4d - dragging** (engine, control; Codex). I'm testing the feeling in the game. Stand: body dragged around the corner, witness recorded evidence, save in the middle of drag loading.
+5. **4e The missing item from the** (engine, server; Codex). The owner notices an empty space when he looks at it, and suspects by the rule of the chest.

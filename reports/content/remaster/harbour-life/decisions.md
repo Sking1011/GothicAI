@@ -1,3 +1,3 @@
-# Журнал решений: Следы жизни порта
+# Solutions Journal: Traces of Port Life
 
-Ассет `harbour-life`. Сюда пишутся решения пользователя на воротах (дословно) и отказы с причинами, по одной записи. Записи добавляет `remaster.py decide`; руками не правятся. Каждый отказ также дописывается в [список отклонённых дефолтов](../../../../docs/remaster-defaults.md).
+Asset `harbour-life`. This log contains English translations of user decisions and reasons for rejection. See [the asset manifest](asset.json) for the original wording. Use `remaster.py decide` to append entries. Record each rejection in the [list of rejected defaults](../../../../docs/remaster-defaults.md).

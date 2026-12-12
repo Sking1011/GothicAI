@@ -1,169 +1,169 @@
-# Дальний бой NPC: согласовать с ближним
+# Long-range battle NPC: agree with the neighbor
 
-Исследование перед правкой `FarWorld._fight` (`server/src/gothic_ai/npc_far.py`), 2026-11-01. Правило проекта: новое начинается с исследования.
+Pre-editing study `FarWorld._fight` (`server/src/gothic_ai/npc_far.py`), 2026-11-01. Project Rule: The New Begins with Research.
 
-**Цель (уточнена пользователем 2026-11-02).** Подошедший герой видит проигравшего дальнего боя как после ближнего. Для исхода достаточно игрового приближения; точного совпадения распределений не требуется. Включена модель v3 из измеренных частей с исправлением F1/F2, несмотря на непройденную приёмку. Третьего круга калибровки не будет.
+**Purpose (refined by the user 2026-11-02).** The approaching hero sees the loser of the long-range battle as after the close. There is enough game approximation for the outcome; no exact matching of distributions is required.  v3 model from measured parts with F1/F2 fix is enabled despite not being accepted. There will be no third round of calibration.
 
-## Исходное состояние вдали (до реализации)
+## Initial state of the distance (before implementation)
 
-`_fight` читает через `story_eval` уровень, силу (`ATTRIBUTE 4`) и HP (`ATTRIBUTE 0`) обоих и сравнивает их по порядку. При полном равенстве побеждает виновник. Затем пишет `npc_crime_reaction` и `npc_crime_defense{far:true}`, а при победе в деле о краже переносит вещь проверенным `story_effect give`.
+`_fight` reads through `story_eval` level, strength (`ATTRIBUTE 4`) and HP (`ATTRIBUTE 0`) of both and compares them in order. With full equality, the culprit wins. Then he writes `npc_crime_reaction` and `npc_crime_defense{far:true}`, and when he wins the theft case, he transfers the thing to a proven one `story_effect give`.
 
-HP, состояние тел и оружие не меняются. Свидетелей боя нет. Оружие, броня и талант не учитываются, случайности нет. Сильнейший побеждает всегда.
+HP, body condition and weapons do not change. No witnesses to the fight. Weapons, armor and talent are not counted, there is no accident. The strongest always wins.
 
-## Как ближний несмертельный бой меняет тела
+## How a near-death battle changes bodies
 
-Сверено с кодом движка и прогонами `npc_deeds`.
+Verified with engine code and runs `npc_deeds`.
 
-**Кто ведёт бой.** Бой NPC с NPC ведёт родной ИИ G2: `ZS_ATTACK` и боевая тактика. Поверх работают наши механики ближнего боя: физические попадания, выносливость, парирование, равновесие и удар в спину. P30 ведёт только бои против героя и его спутников (`BodyPilot._live_target`).
+**Who's fighting.**  NPC fight with NPC leads native G2: `ZS_ATTACK` and combat tactics. On top of it are our melee mechanics: physical hits, endurance, parrying, balance and a back kick. P30 he fights only against the hero and his companions (`BodyPilot._live_target`).
 
-**Урон одного удара** (`DamageCalculator::swordDamage`, ветка G2):
-- по каждому типу урона оружия: `max(STR + damage[i] − protection[i], 0)`;
-- если бросок 0–99 не меньше `hitchance[талант]`, крита нет, и урон делится: `(v − 1) / 10`;
-- минимум 5 (`MinDamage`);
-- затем множитель физического контакта 0,5–1,5, ×1,5 по оглушённому, ×3 в спину.
+**One-strike damage** (`DamageCalculator::swordDamage`, branch G2):
+- for each type of weapon damage: `max(STR + damage[i] − protection[i], 0)`;
+- if the 0–99 roll is not less than `hitchance[талант]`, there is no crit and the damage is divided: `(v − 1) / 10`;
+- minimum 5 (`MinDamage`);
+- then the physical contact multiplier 0,5–1,5, ×1,5 stunned, ×3 back.
 
-Оружие, броня и талант решают бой сильнее уровня. Например, при STR 60, мече 30 и защите 30 удар с критом снимает 60 HP, а без крита — 5.
+Weapons, armor and talent decide the battle is stronger than the level. For example, with STR 60,  30 sword and 30 defense kick with a crit takes off 60 HP, but without a crit — 5.
 
-**Несмертельность.** `npc_act fight{deed:true}` вызывает `setNonlethalFight`, и урон получает `dontKill`. Когда HP падает до 1, срабатывает `Npc::onNoHealth(false)`:
-- HP ставится в 1, NPC входит в `ZS_UNCONSCIOUS` и играет анимацию падения;
-- оружие из рук падает на землю отдельным предметом с владельцем-проигравшим (`MdlVisual::dropWeapon`); щит и факел — тоже;
-- зрители получают `ASSESSDEFEAT`;
-- мост снимает команду в момент нокаута, без добивания (`NpcObserver::checkRunning`).
+**Non-fatal.** `npc_act fight{deed:true}` it causes `setNonlethalFight` and damage is sustained `dontKill`. When HP drops to 1, it works `Npc::onNoHealth(false)`:
+- HP it is put in 1, NPC is included in `ZS_UNCONSCIOUS` and plays crash animation;
+- the weapon falls to the ground with a separate object with the owner-loser (`MdlVisual::dropWeapon`); shield and torch, too;
+- viewers `ASSESSDEFEAT`;
+- bridge removes the team at the moment of knockout, without finishing (`NpcObserver::checkRunning`).
 
-**Что дальше.** Скрипты держат `ZS_UNCONSCIOUS` 20 с, потом пускают `ZS_HEALSELF`: NPC пьёт зелье, если оно есть (малое `HP_ESSENZ` даёт +50 HP). Своей регенерации у NPC в сцене нет. Победитель стоит с HP за вычетом полученных ударов и возвращается к распорядку.
+**Next steps.** Scripts hold `ZS_UNCONSCIOUS` 20 s, then let go `ZS_HEALSELF`: NPC drinking a potion if you have (it small `HP_ESSENZ` grant +50 HP).  NPC does not regenerate in the scene. The winner stands with HP minus the hits received and returns to routine.
 
-**Прогоны `npc_deeds`.** HP в них ставит сценарий: Вино 10, Лобарт 1000.
+**Runs `npc_deeds`.** HP the film is written by Wine 10, Lobart 1000.
 
-| Время, с | Что было |
+| Time, with | Previous state |
 |---|---|
-| 8,9 | Вино без сознания, 1 HP |
-| 32,2 | `ZS_HEALSELF`, у Вино 1 → 51 HP |
-| 34,3 | выпито одно `ITPO_HEALTH_01` |
+| 8,9 | Wine unconscious, 1 HP |
+| 32,2 | `ZS_HEALSELF`, at Wine 1 → 51 HP |
+| 34,3 | drunk `ITPO_HEALTH_01` |
 
-В запуске 9 Малет со 100 HP за 120 с потерял 60 HP и не упал. Ближний бой NPC с родным HP идёт минутами.
+In launch 9 Malet with 100 HP behind 120 lost 60 HP and did not fall.  NPC 's close fight with native HP is in minutes.
 
-**Калибровочных прогонов нет.** `bodyduel` ставит зеркальную пару бандит/паладин: по 300 HP, одинаковый меч и кожа, смертельный бой (`AR_KILL`). Родные NPC со своим снаряжением и несмертельным боем не снимались.
+**No calibration runs.** `bodyduel` builds a mirror pair of bandit/paladin: 300 HP, the same sword and skin, deadly fight (`AR_KILL`).  NPC ’s relatives with their equipment and non-lethal combat were not filmed.
 
-**Сон героя.** `Wld_SetTime` → `World::setDayTime` → `resetPositionToTA` вызывает `B_RefreshAtInsert` у всех NPC. В G2 эта функция пополняет HP людей; это надо сверить по `GOTHIC.DAT` при реализации. Если так, после сна героя здоровы оба проигравших, ближнего и дальнего: здесь согласованность получается сама.
+**A hero's dream.** `Wld_SetTime` → `World::setDayTime` → `resetPositionToTA` causes `B_RefreshAtInsert` in everyone NPC. In G2, this feature is supplemented by HP of people; this should be checked by `GOTHIC.DAT` when implementing. If so, after the dream of the hero, both losers, near and far, are healthy: here the consistency is obtained by itself.
 
-## Что умеет движок вдали
+## What a long-distance engine can do
 
-- `WorldObjects::tick` даёт NPC политику по расстоянию до героя: `AiNormal` до 30 м (это `SIMULATION_CM`), `AiFar` до 60 м, `AiFar2` дальше. Скриптовые состояния и их таймеры идут на любом расстоянии, молчат только SVM. Поэтому вдали можно вызвать тот же нокаут движка, а подъём через 20 с и зелье сыграют сами скрипты.
-- Мост пока не умеет:
-  - уложить NPC без сознания: `Npc::setRagdollDown(false)` в движке есть, наружу он не выведен;
-  - выставить HP NPC отдельным эффектом: `story_effect set` пишет только глобальные переменные скриптов. Поля NPC умеют писать триггеры графа, как в `npc_deeds`, но это обходной путь стенда.
-- Нужен новый атомарный эффект `story_effect`, а значит протокол v59 через бронь. Последняя бронь — v58 (`claude/body-traces`).
-- **Предохранитель на границе.** Эффект должен отказать, если любой из двоих уже `AiNormal`: герой мог подойти между решением и эффектом. Это та же граница, что `NpcDeedSimulation` у дел, только с обратной стороны. При отказе сервер переходит к ближнему бою телами.
-- **Входы формулы** читаются тем же `story_eval`: `LEVEL`, `ATTRIBUTE`, `HITCHANCE`, `PROTECTION`, `DAMAGE`, надетое оружие через `NPC_GETEQUIPPEDMELEEWEAPON`. Можно ли так прочитать поля предмета-шаблона, проверить при реализации.
+- `WorldObjects::tick`  NPC gives a distance policy for the hero `AiNormal` to 30 m (this is `SIMULATION_CM`), `AiFar` to 60 m, `AiFar2` further. Script states and their timers go at any distance, silent only SVM. Therefore, in the distance you can call the same knockout engine, and the rise through 20 with and potion will play the scripts themselves.
+- The bridge doesn't yet work:
+  - lay NPC unconscious: `Npc::setRagdollDown(false)` in the engine is, out it is not displayed;
+  - expose HP NPC as a separate effect: `story_effect set` only writes global script variables.  NPC fields can write graph triggers like in `npc_deeds`, but this is a stand-by workaround.
+- A new atomic effect of `story_effect` is needed, which means the v59 protocol through armor. Last reservation — v58 (`claude/body-traces`).
+- **Border safety lock.** The effect must fail if either of the two is already `AiNormal`: the hero could come between the solution and the effect. This is the same boundary as `NpcDeedSimulation` in the case, only on the reverse side. When the server fails, it moves to close-quarter combat with bodies.
+- **Formula inputs** read the same `story_eval`: `LEVEL`, `ATTRIBUTE`, `HITCHANCE`, `PROTECTION`, `DAMAGE`, worn weapons via `NPC_GETEQUIPPEDMELEEWEAPON`. Can you read the fields of the subject-template, check when implementing.
 
-## Как это решают другие
+## How other projects solve this
 
-- **O'Halloran, TCD 2016** ([диссертация](https://publications.scss.tcd.ie/theses/diss/2016/TCD-SCSS-DISSERTATION-2016-055.pdf), разделы 4.2.4–5.1), многоуровневая детализация симуляции:
-  - вдали исход, длительность и потеря HP берутся из модели, обученной на боях полной детализации;
-  - точность исхода 0,85–0,88 при базовом уровне 0,55;
-  - победитель получает `HP − hpLoss` по истечении предсказанной длительности, будто бой шёл;
-  - если игрок подошёл посреди боя, HP интерполируется по доле прошедшего времени (не ниже 1), и бой продолжается в полной детализации.
+- **O'Halloran, TCD 2016** ([dissertation](https://publications.scss.tcd.ie/theses/diss/2016/TCD-SCSS-DISSERTATION-2016-055.pdf),  4.2.4–5.1)sections, multi-level simulation detailing:
+  - the long-range outcome, duration and loss of HP are taken from a model trained in battles of complete detail;
+  -  0,85–0,88 outcome accuracy at baseline level 0,55;
+  - the winner gets `HP − hpLoss` after the predicted duration, as if the fight was going on;
+  - if the player is approached in the middle of a fight, HP is interpolated by the fraction of the past time (not lower than 1), and the fight continues in full detail.
 
-  Ближе всего к нашей задаче.
-- **Total War, Bannerlord** (обсуждения игроков в Steam и на Nexus): автобой и ручной бой расходятся в обе стороны. Игроки выбирают, где им выгоднее. Злит, когда случайность даёт новобранцам бить ветеранов. Урок: у дальнего исхода должно быть то же распределение, что у ближнего, а не просто «разумное», и случайность не должна перевешивать силу.
-- **S.T.A.L.K.E.R.**: офлайн-бой решался абстрактной случайностью. По словам моддеров, в вышедшей игре он фактически выключен: офлайн-NPC проходят мимо врагов. Урок: что не удаётся согласовать, честнее не симулировать.
-- **Brockington, Neverwinter Nights** (AI Game Programming Wisdom, 2002): пять уровней детализации поведения; вдали перемещение заменено задержкой на время пути.
+  Closer to our task.
+- **Total War, Bannerlord** (Steam and Nexus): Autobatics and Manual Combat Differ in Both Sides. Players choose where they are most profitable. Angry when accident causes recruits to beat veterans. Lesson: A distant exodus should have the same distribution as a neighbor, not just a "reasonable" one, and chance should not outweigh force.
+- **S.T.A.L.K.E.R.**: offline combat was solved by an abstract chance. According to modders, in the game it is actually turned off: offline -NPC pass by enemies. Lesson: What can't be reconciled, it's more honest not to simulate.
+- **Brockington, Neverwinter Nights** (AI Game Programming Wisdom, 2002): five levels of behavior detailing; distance travel replaced by travel delay.
 
-**Ловушки для нас:**
-- разные распределения вдали и рядом становятся приёмом игрока: отошёл на 30 м — и бой решился иначе;
-- случайность без зерна меняет итог при перезагрузке; зерно от id дела оставляет исход тем же;
-- граница симуляции посреди боя: герой подходит, пока бой «идёт».
+**Traps for us:**
+- different distributions in the distance and next become the player's reception: he moved away to 30 m - and the fight was decided differently;
+- randomness without grain changes the result when rebooting;  id Grain Case Leaves the Same Outcome;
+- simulation border in the middle of a fight: the hero approaches while the fight "is going".
 
-## Решения пользователя
+## User decisions
 
-**Принято 2026-11-01:** А1 — тело как после ближнего, Б3 — формула с калибровкой, В1 — исход мгновенный. Протокол v59 забронирован (PR #722).
+**Copy that 2026-11-01:** And1 body as after the next, B3 - formula with calibration, B1 - instantaneous outcome.  v59 protocol booked (PR #722).
 
-**А. Какое тело оставлять.**
-1. *Как после ближнего (рекомендую).* Проигравшего укладывает родной нокаут движка: HP 1, `ZS_UNCONSCIOUS`, оружие из рук на земле рядом. Дальше скрипты: подъём через 20 с, зелье, если есть. Победитель остаётся с HP за вычетом полученного урона, оружие убрано. Нужен новый атомарный эффект v59 с предохранителем `AiNormal`.
-2. *Только HP.* Проигравший стоит с 1 HP, победитель — с остатком. Ни лежания, ни оружия на земле. Запустит ли тогда скрипт `ZS_HEALSELF`, не проверено.
-3. *Как в п. 1, плюс кровь на месте боя*, когда будет готов шаг 4в следов (`docs/physics.md`, этап 8). Пока крови в движке нет.
+**And. What body to leave behind.**
+1. *Like a neighbor I (recommend it).* The loser is laid by the native knockout engine: HP 1, `ZS_UNCONSCIOUS`, weapons from the hands on the ground next to the. Next scripts: climb through 20 c, potion, if there is. Winner stays with HP minus damage, weapons removed. New atomic effect v59 with fuse is needed `AiNormal`.
+2. *Only HP.* The loser stands with 1 HP, the winner with the remainder. No lying, no guns on the ground. Whether the `ZS_HEALSELF` script will run then, untested.
+3. *Like a p. 1, plus blood on the battlefield*, when the step 4 in the tracks (`docs/physics.md` is ready 8). No blood in the engine yet.
 
-**Б. Чем решать исход.**
-1. *Таблица вероятностей по ближним боям на Ryzen.* Соответствует ближнему бою на снятых классах пар. Нужен новый стенд и сотни дуэлей по 1–2 минуты; пары вне снятых классов придётся приближать.
-2. *Формула «сколько ударов до падения»* на уроне G2 выше: оружие, сила, броня, талант (шанс крита), HP. Розыгрыш Монте-Карло с зерном от дела даёт победителя, его потерю HP и длительность. Дёшево и без прогонов. Тактики ИИ, парирования и выносливости формула не знает.
-3. *Формула с калибровкой (рекомендую).* Та же формула и два-три коэффициента: попадания в секунду по уровню таланта и доля отражённых ударов. Их подгоняют по небольшой партии настоящих несмертельных дуэлей на Ryzen: новая команда стенда с родными NPC и их снаряжением, около 10 пар по 20 дуэлей, очередь `batch`, 2–5 ч машины.
+**B. How to decide the outcome.**
+1. *Table of probabilities for close-range battles Ryzen.* Corresponds to close combat in the removed classes of pairs. We need a new test bench and hundreds of 1–2 duels; couples outside the classroom will have to move closer.
+2. *Formula "How many strokes before the fall"* on the damage G2 above: weapons, strength, armor, talent (chance of Crete), HP. Monte Carlo's Grain-off-Doll draw gives winner, loss of HP and duration. Cheap and no running. Tactics AI, parrying and endurance formula does not know.
+3. *Formula with calibration (recommended).* Same formula and two or three coefficients: hits per second in talent level and proportion of reflected blows. They are driven in a small batch of real non-lethal duels on Ryzen: new test bench team with native NPC and their equipment, about 10 pairs on 20 duels, `batch`, 2–5 h machine.
 
-   Приёмка — на отложенных парах:
-   - вероятность победы вдали отличается от частоты рядом не больше чем на 10 п. п.;
-   - медиана потери HP победителем — в пределах ±25%.
+   Acceptance - on deferred pairs:
+   - the probability of winning far away differs from the frequency near no more than at 10 p.;
+   - median loss of HP by the winner - within ±25%.
 
-**В. Длительность.**
-1. *Мгновенно, как сейчас.* Нокаут в момент решения.
-2. *Бой длится предсказанное время.* Если герой подходит посреди, HP интерполируются, и бой передаётся телам (`npc_act fight{deed:true}` с остатком HP). Так закрывается подход посреди боя, но это дороже: таймер на сервере, отмена, сохранение посреди.
+**V. Duration.**
+1. *Instantly, like now.* Knockout at the moment of decision.
+2. *The fight lasts the predicted time.* If the hero comes in the middle, HP is interpolated and the fight is passed on to the bodies (`npc_act fight{deed:true}` with the remainder HP). So closes the approach in the middle of a fight, but it's more expensive: a timer on the server, cancel, save in the middle.
 
-## Приёмка реализации
+## Acceptance of implementation
 
-- Модульно:
-  - распределение формулы на фиксированных парах;
-  - то же зерно после загрузки;
-  - отказ эффекта при `AiNormal` переводит бой в ближний;
-  - нет второго боя после загрузки.
-- E2e `npc_far` получает ветку дальнего боя: проигравший 1 HP и без сознания, оружие на земле, победитель с потерей HP. Подход героя после 20 с: проигравший встал, его HP и зелья такие же, как у ближнего проигравшего в `npc_deeds`.
-- Калибровка (при Б3): отчёт рядом с этой заметкой — пары, частоты рядом и вдали, коэффициенты.
+- Modularly:
+  - formula distribution;
+  - same grain after loading;
+  - failure of effect in `AiNormal` translates the fight into a close-quarter;
+  - no second fight after loading.
+- E2e `npc_far` gets a ranged wicket: Loser 1 HP and unconscious, weapon on the ground, winner with loss HP. The hero's approach after 20 s: the loser got up, his HP and potions are the same as the next loser in the game `npc_deeds`.
+- Size (at B3): report next to this note - pairs, frequencies near and far, coefficients.
 
-## Калибровка v1 — не принята (2026-11-02)
+## Calibration v1 - not accepted (2026-11-02)
 
-Прогон `npcduel` на Ryzen: 12 пар × обе роли × 10 зёрен, предел 120 с — 240 дуэлей, из них 180 обучающих (9 пар) и 60 отложенных (3 пары). Подгонка и полный отчёт — ветка `codex/far-fight-fit` ([PR #742](https://github.com/kaifaty/GothicAI/pull/742)), не влита.
+ `npcduel` run on Ryzen: 12 pair × both roles × 10 grains limit 120 s - 240 duels  180 training (9 pairs) and 60 deferred (3 pairs). Fitting and full report - `codex/far-fight-fit` ([PR #742](https://github.com/kaifaty/GothicAI/pull/742)) branch, not integrated.
 
-- Кросс-проверка «без одной пары» выбрала вариант с парированием по таланту защитника.
-- На отложенных дуэлях правдоподобие этого варианта — 0,323 на дуэль. У прежних коэффициентов 0,141, у постоянной модели (частоты исходов обучения) 0,325.
-- Интервалы побед и таймаутов не прошли в 2 из 6 ячеек, потеря HP победителем — в 3 из 5. `far_fight.json` остался `uncalibrated`.
+- Cross check "without one pair" chose the option with parrying on the talent of the defender.
+- On postponed duels, the likelihood of this option is 0,323 on a duel. For the previous 0,141 coefficients, for the constant (model frequency of learning outcomes) 0,325.
+- The time-outs and wins did not pass in 2 from 6 cells, loss of HP winner-in 3 from 5. `far_fight.json` remained `uncalibrated`.
 
-Почему. Разбор по сценариям `GOTHIC.DAT`, коду движка и журналам ударов:
+Why. Analysis of `GOTHIC.DAT` scripts, engine code and strike logs:
 
-- **34 таймаута — это бои без попаданий, а не медленные бои.** Зачинщик сделал 1828 замахов, попали два. Старая проверка попадания засчитала бы 622. Контактное тело NPC живёт только в 20–22 м от героя (`Npc::prepareLivingBody`). Родной ИИ работает до 30 м, а при `physicsHits` старый `takeDamage` не вызывается. Защитник по `B_AssessDamage` не отвечает до первого удара. Повтор v2 на Mac до #751 с полной симуляцией не подтверждает уход по распорядку как причину пустых дуэлей: безоружный зачинщик выбирает удар с разбега издали по ещё не отвечающей цели. В 281 замахе медианная начальная дистанция — 233 см при досягаемости бегового удара около 58 см; смещение цели за замах — лишь 8 см, 244 остановки магнита — `no_preview`, `legacy applied` — 68/281, физических попаданий с потерей HP — 0. По разбору v1 ведущим, в роли нападающего он не попал в 16/20 дуэлей, хотя защищаясь, попадал кулаками. У 2H seed 18 все 29 замахов имеют предварительный контакт и остановку `predicted`, но также не достают: `legacy applied` — 24/29, минимум просвета — 4,9 см. [Поля повтора и принятый предел стенда](../scripts/bench/README.md#native-npc-calibration-duels); ближний бой исправляется отдельно.
-- **`C_WantToFlee` в G2 всегда возвращает FALSE.** Бегства по уровню нет, и статического запрета боя для этих пар тоже нет.
-- **Урон удара.** Модель совпала с журналом в 6,6 % ударов. В ней нет множителей движка: `meleeScale` 0,5–1,5, ×1,5 по оглушённому (381 из 2963 попаданий), ×3 в спину (150). Минимум 5 стоит до этих множителей. Частота критов совпадает с `hitchance`.
-- **Частота попаданий** зависит от таланта противника, то есть от парирования. В дуэлях с ударами, попаданий в секунду:
+- **34 timeouts are fights without hits, not slow fights.** The instigator made 1828 swings, two hits. The old hit check would count 622.  NPC 's contact body lives only within 20–22 m of the hero (`Npc::prepareLivingBody`). Native AI works up to 30 m, and in `physicsHits` the old `takeDamage` is not called. Defender on `B_AssessDamage` not responding before first strike. Repeat v2 on Mac up to #751 with a full simulation does not confirm routine care as the cause of empty duels: an unarmed instigator chooses a strike from a distance on a goal that does not yet meet the goal. In 281 swing, the median initial distance is 233 cm with a running stroke reach around 58 cm; shifting the target for a swing - only 8 cm, 244 stop magnet - `no_preview`, `legacy applied` — 68/281, physical hits with loss HP — 0. According to the analysis of v1 leading, in the role of striker he did not get into 16/20 duels, although defending, he fell into fists. In 2H seed 18 all 29 swings have pre-contact and `predicted`, but also do not reach: `legacy applied` — 24/29, minimum clearance - 4,9 cm. [Repetition fields and accepted test bench limit](../scripts/bench/README.md#native-npc-calibration-duels); the close-up is corrected separately.
+- **`C_WantToFlee`  G2 always returns to the FALSE.** There is no level running, and there is no static ban on combat for these couples either.
+- **Impact damage.** The model matched the magazine in 6,6 % of strokes. It does not have the engine multipliers: `meleeScale` 0,5–1,5, ×1,5 by stunned (381 from 2963 hits), ×3 by back (150). The minimum 5 is up to these multipliers. The frequency of the crites is the same as `hitchance`.
+- **Frequency of hits** it depends on the talent of the enemy, that is, on parrying. In duels with punches, hits per second:
 
-  | Оружие | Против таланта 0 | Против таланта 1 |
+  | Weapons | Against talent 0 | Against talent 1 |
   |---|---:|---:|
-  | 1H, талант 0 | 0,227 | 0,165 |
-  | 1H, талант 1 | 0,269 | 0,132 |
-  | 2H, талант 1 | 0,269 | 0,210 |
-  | Кулаки | 0,115 | 0,089 |
+  | 1H, talent 0 | 0,227 | 0,165 |
+  | 1H, talent 1 | 0,269 | 0,132 |
+  | 2H, talent 1 | 0,269 | 0,210 |
+  | Kulaks | 0,115 | 0,089 |
 
-- Одна дуэль из 240 кончилась смертью: урон тела при падении обходит несмертельный бой (`Npc::applyBodyImpact`). Это второй дефект ближнего боя.
+- One duel from 240 ended in death: body damage in a fall bypasses non-lethal combat (`Npc::applyBodyImpact`). This is the second defect of close combat.
 
-**Решение пользователя 2026-11-02:** вливать дальний бой сейчас с некалиброванными коэффициентами, калибровку v2 сделать следующим PR.
+**User decision 2026-11-02:** to pour long range combat now with uncalibrated odds, calibrate v2 make next PR.
 
-План v2 (выполнен; результат ниже):
-- стенд держит обоих бойцов в полной симуляции на любом расстоянии от наблюдателя;
-- модель собирается из измеренных частей: частота по таланту своему и противника, распределение множителей удара из журнала;
-- приёмка один раз на трёх новых отложенных парах.
+Plan v2 (implemented; bottom-line):
+- the test bench holds both fighters in a full simulation at any distance from the observer;
+- the model is assembled from measured parts: the frequency according to the talent of one’s own and the opponent, the distribution of the impact multipliers from the magazine;
+- acceptance once on three new postponed pairs.
 
-Дефекты ближнего боя чинит отдельная задача.
+Defects of melee fix a separate task.
 
 
-## Калибровка v2 — измеренные части, не принята (2026-11-02)
+## Calibration v2 - measured parts, not accepted (2026-11-02)
 
-Стенд v2 (#755) собрал 300 дуэлей: 15 пар × 2 роли × 10 зёрен, с полной симуляцией обоих бойцов. База урона G2 при записанном крите совпала **3318/3318 раз, 100%**. Из обучения исключены 20 дуэлей с безоружным зачинщиком; остались 220 обучающих и все 60 отложенных.
+Test setup v2 (#755) collected 300 duel 15 pairs × 2 roles × 10 grains, with full simulation of both fighters. The G2 damage base for recorded crit matched **3318/3318 once, 100%**.  20 duels with unarmed instigator excluded from training;  220 Learners and all 60 Deferred.
 
-Модель формата v3 использует измеренные замахи/с по типу оружия и своему тиру, p_hit по своему/чужому тиру, распределение `melee_scale × stun_bonus × backstab_mult` и задержку первого замаха защитника после первого попадания. При <30 замахов сначала объединяет тир противника, затем свой. Кулаки оценены по защищающимся безоружным. `far_fight_fit.py` оценивает эти части на обучении; поиск коэффициентов по исходам v1 заменён, второго инструмента нет.
+The v3 model uses measured swings/s by weapon type and its dash, p_hit by its own/other’s dash, `melee_scale × stun_bonus × backstab_mult` distribution and the delay of the defender’s first swing after the first hit. Primary <30 the first step is to unite the enemy, then his. Fists scored on defending unarmed. `far_fight_fit.py` evaluate these parts of learning;  v1 results search replaced, second tool no.
 
-Единственная приёмка на трёх новых отложенных парах (исторические числа **до исправления F1/F2**, не приёмка исправленной модели):
+Single acceptance on three new deferred pairs (historical **correct F1/F2** numbers, not acceptance of the corrected model):
 
-| Модель | Средний log-likelihood на 60 дуэлях | Геометрическое правдоподобие на дуэль |
+| Model | Average log-likelihood on 60 duels | Geometrical plausibility for a duel |
 |---|---:|---:|
-| Измеренные части v3 | −0.369338 | 0.691192 |
-| Нынешняя `uncalibrated` | −0.338377 | 0.712926 |
-| Постоянная по 220 обучающим (125 А / 92 З / 3 Т) | −0.698141 | 0.497509 |
+| Measured parts v3 | −0.369338 | 0.691192 |
+| Current `uncalibrated` | −0.338377 | 0.712926 |
+| Constant by 220 learning (125 A / 92 Z / 3 T) | −0.698141 | 0.497509 |
 
-Число побед зачинщика вошло в центральный 95% интервал `Bin(10,p)` **во всех 6/6 ячеек**, но v3 не превзошла нынешнюю модель по среднему LL. **Приёмка не пройдена; на этом шаге `far_fight.json` оставался `uncalibrated`.** После проверки по holdout ничего не подгоняли. Ревью F1/F2 затем обнаружило двойной учёт ожидания защитника: его время до первого ответа входило в знаменатель частоты, хотя симулятор отдельно добавляет это ожидание. Оценка исправлена только на обучении: защитник даёт `swings − 1` событий за время после первого ответа; у неответившего защитника нулевые события и экспозиция. Первый ответ исключён из счётчика, поскольку его уже задаёт `response_delay`. Исходные замахи по-прежнему определяют p_hit и объединение. Исправленная модель не имеет независимой приёмки. Новым решением пользователя она включена как игровое приближение без третьего круга калибровки.
+The number of wins of the instigator entered the central 95% interval `Bin(10,p)` **in all 6/6 cells**, but v3 did not surpass the current model in average LL. **Acceptance not passed; at this point, `far_fight.json` remained in place `uncalibrated`.** After holdout check nothing was adjusted. The F1/F2 review then found a double count of the defender's expectation: his time before the first answer was included in the denominator of the frequency, although the simulator separately adds this expectation. The score is corrected only on training: the defender gives `swings − 1` events for the time after the first response; the unanswered defense counsel has zero events and exposure. The first answer is excluded from the counter, because it is already being asked `response_delay`. Initial swings still define p_hit and unification. The corrected model does not have independent acceptance. The new user decision enabled it as a game approximation without a third round of calibration.
 
-В прежнем ошибочном расчёте самое большое отставание — `MIL_326_MILIZ → SLD_817_SOELDNER`: наблюдается 10 побед защитника, v3 даёт ему 65.75%, нынешняя модель — 80.25%; суммарный LL ячейки −4.193105 против −2.200234. Темп v3 слишком медленный в 5/6 ячеек по медиане; здесь 68.648 с против наблюдаемых 37.534 с. Длительность и потеря HP сообщены, но в приёмку не входят. Причинный вклад тактики и отдельных частей этой проверкой не установлен.
+In the previous miscalculation, the biggest lag is `MIL_326_MILIZ → SLD_817_SOELDNER`: there is a 10 of defender victories, v3 gives him 65.75%, the current model — 80.25%; total LL of −4.193105 cells vs −2.200234.  v3 is too slow in 5/6 cells over the median;  68.648 versus observed 37.534 s. Duration and loss of HP reported, but not included in the acceptance. The causal contribution of tactics and individual parts is not established by this test.
 
-**Решение пользователя 2026-11-02 — включить исправленную v3 как игровое приближение.** `far_fight.json` содержит таблицы из результата `far_fight_fit.py` без `--accept` на 220 обучающих дуэлях; `source` сообщает о непройденной приёмке и этом решении. Сервер загружает v3, факты `npc_crime_defense` получают `model: "hits_v3"`. Справочное сравнение после решения пользователя на тех же 60 отложенных дуэлях — **0.710424** у исправленной v3 против **0.712926** у некалиброванной; это не приёмка, по нему ничего не подбирали. Третьего круга калибровки не будет.
+** 2026-11-02 user decision: enable corrected v3 as a game approximation.** `far_fight.json` contains tables from the `far_fight_fit.py` result without `--accept` on 220 training duels; `source` reports of the unaccepted acceptance and this decision. Server loads v3, `npc_crime_defense` facts get `model: "hits_v3"`. Reference comparison after the user's decision on the same 60 delayed duels - **0.710424** corrected v3 vs **0.712926** uncalibrated; it's not an admission, it's not picked up. There will be no third round of calibration.
 
-Известные упрощения:
+Famous simplifications:
 
-- Удар-открытие не выделен: первый удар по уходящему по распорядку защитнику оказывается ударом в спину ×3 примерно в 74% дуэлей и часто один решает бой; модель такие бои растягивает.
-- Стенд ставит бойцов пары одинаково во всех зёрнах.
-- Безоружный нападающий исключён из оценки из-за дефекта ближнего боя; кулаки оценены по защищающимся безоружным.
+- The first blow to the outgoing defender is a blow to the back ×3 approximately in 74% duels and often one decides the fight; model of such fights stretches.
+- The test bench puts the pair's fighters equally in all grains.
+- Unarmed striker excluded from assessment due to melee defect; the slacks are assessed on defending unarmed.
 
-Движок, ближний бой, протокол и стенд в этой задаче не правились. Влит `origin/main` с исправлением Linux-сборки `bloodspawn.cpp` (`06a03e2a4`). Все таблицы частей, размеры ячеек, исключения, историческая приёмка и справочное сравнение — [раздел v2 полного отчёта](Дальний%20бой%20NPC%20—%20калибровка.md#v2--измеренные-части-приёмка-не-пройдена-2026-11-02).
+Engine, melee, protocol and test bench in this task did not correct. Influences `origin/main` with Linux build fix `bloodspawn.cpp` (`06a03e2a4`). All part tables, cell sizes, exceptions, historical acceptance and reference comparison — [ v2 section of the full report](Дальний%20бой%20NPC%20—%20калибровка.md#v2--measured-parts-acceptance-not-passed-2026-11-02).

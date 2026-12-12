@@ -1,46 +1,45 @@
-# Этап 4.5: Динамический свет очагов `ElementalField` и статусы NPC (`StatusEffectSystem`)
+#  4.5 Stage: Dynamic Light of `ElementalField` Foci and Statuses NPC (`StatusEffectSystem`)
 
-Развитие Этапов 3–4 из [`docs/physics-fx-architecture.md`](../../../docs/physics-fx-architecture.md).
+Development of 3–4 Stages from [`docs/physics-fx-architecture.md`](../../../docs/physics-fx-architecture.md).
 
-## 1. Цель
+## 1. Goal
 
-1. **Динамическое освещение от горящих очагов (`ElementalField::collectFireLights` + `WorldView` + `LightGroup`):**
-   - Активные горящие ячейки (`temp >= 0.35`) кластеризуются на CPU в пул до **8** точечных источников огня (минимальный шаг между кластерами `4,5 м`, высота `+68 см` над землёй, дальность `380–860 см`, многочастотное мерцание пламени в тёплом оранжево-янтарном спектре).
-   - Источники регистрируются в штатном `LightGroup` с `volScale = 1.35`, поэтому ночной пожар автоматически освещает стены, землю, NPC, плащи `ClothGpu`, дым/пар (`PfxBucket::nearLights`) и объёмный туман (`VolumetricLights`).
-   - При пустом поле (`field.empty()`) все источники освобождаются — **0 ламп и 0,000 мс CPU/GPU**.
-2. **Встроенные стихийные статусы NPC и героя (`StatusEffectSystem` в `world_elemental.cpp`):**
-   - Регистрируются 3 встроенных статуса:
-     - `elemental.burn` (`Fire | DoT | Debuff`, снимает `Frost | Wet`, `3 с`, тик `1 с`, `-6 HP/с`);
-     - `elemental.chill` (`Frost | Slow | Debuff`, снимает `Fire`, `3,5 с`, скорость `0,68×`, реген выносливости `0,70×`);
-     - `elemental.wet` (`Wet`, снимает `Fire`, `4 с`, скорость `0,94×`).
-   - При активном поле (`!field.empty()`) `World::tickElemental` проверяет только `player()` и `wobj.npcNearList()` в радиусе 48 м; на пустом поле (вся ваниль и `npc-day-parity`) обход не запускается (`0 мкс`).
-   - Статусы автоматически сохраняются/загружаются через штатный `worlds/<WORLD>/status-effects` и видны модам через `SimEventBus`.
+1. **Dynamic lighting from burning fires (`ElementalField::collectFireLights` + `WorldView` + `LightGroup`):**
+   - Active burning cells (`temp >= 0.35`) cluster on CPU in a pool up to **8** point fire sources (minimum step between `4,5 м`,  `+68 см` height above the ground, `380–860 см` range, multifrequency flickering of flames in the warm orange-amber spectrum).
+   - Sources are recorded in a regular `LightGroup` with `volScale = 1.35`, so a night fire automatically illuminates walls, ground, NPC, `ClothGpu` cloaks, smoke/vapor (`PfxBucket::nearLights`) and volumetric fog (`VolumetricLights`).
+   - With an empty field (`field.empty()`), all sources are released — **0 lamps and 0,000 ms CPU/GPU**.
+2. **Built-in Elementary Statuses NPC and Hero (`StatusEffectSystem` in the Q-Editorial System `world_elemental.cpp`):**
+   -  3 of embedded statuses are registered:
+     - `elemental.burn` (`Fire | DoT | Debuff`, takes off `Frost | Wet`, `3 с`, tick `1 с`, `-6 HP/с`);
+     - `elemental.chill` (`Frost | Slow | Debuff`, removes `Fire`, `3,5 с`, `0,68×` speed, endurance regen `0,70×`);
+     - `elemental.wet` (`Wet`, removes `Fire`, `4 с`, speed `0,94×`).
+   - At active field (`!field.empty()`) `World::tickElemental` only checks `player()` and `wobj.npcNearList()` within a radius of 48 m; on an empty field (all vanilla and `npc-day-parity`) the bypass is not started (`0 мкс`).
+   - Statuses are automatically saved/downloaded via the standard `worlds/<WORLD>/status-effects` and visible to mods via the `SimEventBus`.
 
-## 2. Способ приёмки
+## 2. Acceptance procedure
 
-1. **Контракты (`gothic-elemental-test`):**
-   - Кластеризация огней `ElementalField::collectFireLights` (0 в покое, 1 очаг → 1 свет у центроида, 2 очага через 10 м → 2 света, потолок 8 огней, сброс при тушении/очистке).
-   - Полный цикл `StatusEffectSystem` для `elemental.burn` / `elemental.chill` / `elemental.wet` (тик DoT, замедление `0,68×`, взаимное снятие огонь ↔ лёд/вода, истечение таймера).
-2. **Живой визуально-геймплейный бенч на Mac Metal (`NEWWORLD.ZEN`, полночь `23:00` на площади рынка Хориниса):**
-   - Кадр «до огня» в темноте (`fire_lights: 0`, `burning_npcs: 0`, `chilled_npcs: 0`).
-   - Огонь рядом с героем ночью (`elemental fire`): тёплое мерцающее освещение стен, брусчатки и плаща героя (`fire_lights >= 1`, `burning_npcs >= 1`).
-   - Переход в зону мороза (`elemental frost`): снятие ожога и наложение `elemental.chill` (`chilled_npcs >= 1`).
-   - Очистка поля (`elemental clear`): `fire_lights == 0`.
-3. **Интеграция:** `engine-platform-link`, `engine-rpg-link`, `scripts/check.py run`, `debt.py check`, `engine_layers.py check`, `scripts/island.sh` на Ryzen, `SCENARIO=load_rewind` на Mac, зелёный CI `tests`.
+1. **Contracts (`gothic-elemental-test`):**
+   - Clustering of `ElementalField::collectFireLights` (0 at rest, 1 focus → 1 light at centroid 2 focus via 10 m → 2 light, ceiling 8 lights, reset by extinguishing/cleaning).
+   - Complete `StatusEffectSystem` cycle for `elemental.burn` / `elemental.chill` / `elemental.wet` (ticking DoT, slowing down `0,68×`, removal of fire   ice/water, expiration of the timer).
+2. **Live visual gameplay bench on Mac Metal (`NEWWORLD.ZEN`, midnight `23:00` at Khorinis Market Square):**
+   - Footage of "to fire" in the dark (`fire_lights: 0`, `burning_npcs: 0`, `chilled_npcs: 0`).
+   - Fire next to the hero at night (`elemental fire`): warm, flickering lighting of the walls, paving stones and the hero's cloak (`fire_lights >= 1`, `burning_npcs >= 1`).
+   - Transition to the frost zone (`elemental frost`): removal of burns and imposition `elemental.chill` (`chilled_npcs >= 1`).
+   - Clearing the field (`elemental clear`): `fire_lights == 0`.
+3. **Integration:** `engine-platform-link`, `engine-rpg-link`, `scripts/check.py run`, `debt.py check`, `engine_layers.py check`, `scripts/island.sh`  Ryzen, `SCENARIO=load_rewind` on Mac, green CI `tests`.
 
-## 3. Результаты проверок (2026-12-03)
+## 3. Results of the audits (2026-12-03)
 
-- `gothic-elemental-test`: **96 passed, 0 failed** (включая кластеризацию до 8 огней `ElementalField::collectFireLights`, сброс при очистке и полный цикл статусов `elemental.burn` / `elemental.chill` / `elemental.wet` в `StatusEffectSystem` с DoT, замедлением `0,68×`, взаимным снятием и save/load round-trip).
-- `engine-platform-link` (`25` объектов), `engine-rpg-link` (`26` объектов), Engine layer guard (`504 platform / 319 RPG`): чисто.
-- Живой ночной бенч в `NEWWORLD.ZEN` (`23:00`, рынок Хориниса, Mac Metal `1280×720`, `.bench-out/elemental-lights-run1/`):
-  - До огня: `active_cells = 0`, `fire_lights = 0`, `burning_npcs = 0`, `chilled_npcs = 0`, `tick_us = 0`, `phys_tick_us = 0`.
-  - Пожар (`elemental fire`): `active_cells = 93`, **`fire_lights = 3`** (тёплое мерцающее освещение прилавка, стен, брусчатки, доспехов и плаща паладина), **`burning_npcs = 1`**, `chilled_npcs = 0`, `tick_us = 18`.
-  - Заморозка (`elemental frost`): `active_cells = 45`, **`fire_lights = 0`**, `burning_npcs = 0`, **`chilled_npcs = 1`** (снятие `elemental.burn`, обледенение плаща и брусчатки), `tick_us = 4`.
-  - Очистка (`elemental clear`): `active_cells = 0`, `fire_lights = 0`, `tick_us = 0`, `phys_tick_us = 0`.
+- `gothic-elemental-test`: **96 passed, 0 failed** (including clustering to 8 of `ElementalField::collectFireLights` lights, cleaning discharge and full cycle  `elemental.burn` / `elemental.chill` / `elemental.wet` statuses in `StatusEffectSystem` with DoT,  `0,68×` deceleration, mutual withdrawal and save/load round-trip).
+- `engine-platform-link` (`25` ) `engine-rpg-link` (`26` objects) Engine layer guard (`504 platform / 319 RPG`): Pure.
+- Live night bench in `NEWWORLD.ZEN` (`23:00`, Khorinis Market, Mac Metal `1280×720`, `.bench-out/elemental-lights-run1/`):
+  - Fire: `active_cells = 0`, `fire_lights = 0`, `burning_npcs = 0`, `chilled_npcs = 0`, `tick_us = 0`, `phys_tick_us = 0`.
+  - Fire (`elemental fire`): `active_cells = 93`, **`fire_lights = 3`** (warm flickering light counter, walls, paving stones, armor and paladin cloak), **`burning_npcs = 1`**, `chilled_npcs = 0`, `tick_us = 18`.
+  - Freezing (`elemental frost`): `active_cells = 45`, **`fire_lights = 0`**, `burning_npcs = 0`, **`chilled_npcs = 1`** (removal of `elemental.burn`, icing of cloak and paving stones), `tick_us = 4`.
+  - Cleanup (`elemental clear`): `active_cells = 0`, `fire_lights = 0`, `tick_us = 0`, `phys_tick_us = 0`.
 
-![Ночной рынок Хориниса до огня — 0 ламп очага, тёмный прилавок и холодная броня паладина](01_night_before_fire.jpg)
+![Khorinis Night Market to Fire - 0 Fire Lamps, Dark Counter and Cold Paladin Armour](01_night_before_fire.jpg)
 
-![Пожар ночью — 3 динамических мерцающих источника огня освещают прилавок, стены, доспехи и плащ, наложен elemental.burn](02_night_fire_lights.jpg)
+![Fire at night – 3 dynamic twinkling fire source illuminates counter, walls, armor and cloak, superimposed elemental.burn](02_night_fire_lights.jpg)
 
-![Заморозка ночью — свет огня снят, elemental.chill снял ожог, брусчатка и плащ покрыты инеем](03_night_frost_chill.jpg)
-
+![Frozen at night - light of fire removed, elemental.chill removed burn, paving stone and cloak covered with frost](03_night_frost_chill.jpg)

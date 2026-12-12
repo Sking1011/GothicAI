@@ -1,11 +1,11 @@
-# Диагностика первого нагрузочного gate
+# Diagnosis of the first load gate
 
-Источник — сохранённый `stage8-final-gate-v1/load` на dev-ubuntu. Новые модели, симуляции, тесты и запросы сервисов при этой диагностике не запускались; исходные файлы не изменялись. [Числа, временные отметки и SHA](evidence.json).
+Source: stored `stage8-final-gate-v1/load` on dev-ubuntu. New models, simulations, tests and service requests were not launched during this diagnosis; the original files have not been changed. [Numbers, timestamps and SHA](evidence.json).
 
-- GRU 0/1: на 7567 мс потеря видимости у NPC 3. Все 64 команды приняты, fallback и отклонений нет. Видимость теряется во время правого обхода: направление тела и BIP расходятся примерно на 78°, лучи свободны, цель внутри радиуса. Позже удар прерывает обход и приводит к срабатыванию существующего guard. Удар не был началом потери видимости.
-- GRU 2: другая причина — команда по seq 92 поступает уже после следующего периодического наблюдения. Native честно возвращает `stale_observation`, затем runtime освобождает управление. Это не основание ослаблять проверку свежести.
-- Четыре native-прогона выдержали 20 секунд с четырьмя реальными NPC. Однако задержки всех четырёх сервисов превышают порог 10%; этот gate не пройден.
-- Baseline отправляет 20 измеряемых запросов непрерывно, нагрузочный прогон — четырьмя сериями с паузами около 21 секунды. Первые запросы следующих серий заметно медленнее. Это наблюдаемое различие методики; оно не доказывает, что вся деградация объясняется паузами.
-- Обычный RPC-ответ занимает около 45 КБ, полный статус — около 105 КБ. Native выполняет около 3587 циклов опроса за 20 секунд; четыре владельца добавляют четыре heartbeat RPC на цикл. Компактный транспорт может убрать эту лишнюю работу без изменения контрактов.
+- GRU 0/1: at 7567 ms loss of visibility NPC 3. All 64 commands accepted, fallback and no deviations. Visibility is lost during the right-hand circumference: body direction and BIP diverge approximately by 78°, the rays are free, the target within the radius. Later, the impact interrupts the bypass and leads to the operation of the existing guard. The strike was not the beginning of loss of visibility.
+- GRU 2: another reason is that the seq 92 command is received after the next periodic observation. Native  `stale_observation` returns honestly, then runtime releases control. This is no reason to weaken the freshness test.
+- Four native runs lasted 20 seconds with four real-world runs NPC. However, delays in all four services exceed the threshold 10%; this gate is not passed.
+- Baseline sends 20 measured queries continuously, load run - four series with pauses of about 21 of a second. The first requests for the next series are noticeably slower. This is an observable difference in methodology; it doesn't prove that all the degradation is due to pauses.
+- The usual RPC response takes up about 45 KB, full status is about 105 KB. Native performs 3587 survey cycles in 20 seconds; four owners add four heartbeat RPC cycle. Compact transport can remove this extra work without changing contracts.
 
-Запросы сервисов в GRU 0/1 успели завершиться за 3–5 секунд, но их нельзя зачесть: физическое владение не сохранилось на всё заявленное окно. GRU 2 сохраняет отменённые частичные запросы без зачёта. Fresh screening на момент диагностики не запускался.
+ GRU 0/1 service requests were completed in 3–5 seconds, but they cannot be credited: physical possession was not preserved for all the stated window. GRU 2 retains cancelled partial requests without credit. Fresh screening at the time of diagnosis, it was not started.

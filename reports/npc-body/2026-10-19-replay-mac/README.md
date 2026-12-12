@@ -1,22 +1,22 @@
-# P30: восемь повторов на Mac для ролика
+# P30: eight repetitions on Mac for the roller
 
-19 октября 2026 года. **Готовы 8/8 дублей:** seeds 100000–100003 на открытой арене,
-100004–100007 у стены. Все прошли критерий съёмки: `identical_commands=1`,
-`same_outcome=1`, отклонённых команд 0, одинаковые HP и время боя.
+19 october 2026. ** 8/8 takes ready:** seeds 100000–100003 open-air,
+100004–100007 wall. Everyone passed the shooting criteria: `identical_commands=1`,
+`same_outcome=1`,  0 teams rejected, same HP and battle time.
 
-Всего совпали 138 принятых команд и 414/414 событий их исполнения. `same_outcome`
-в скрипте сравнивает только причину завершения, поэтому отдельно проверены наличие
-terminal, исход, HP обоих участников, признаки завершения и `elapsed_game_ms` — 8/8.
-Везде `opponent_down`; HP 300/0, кроме 100003 с теми же 294/0. Время боя совпало
-для каждого seed: от 7233 до 12733 мс.
+The 138 of the received commands and 414/414 of the events of their execution coincided. `same_outcome`
+the script only compares the reason for completion, so the presence is separately checked
+terminal,  HP of both participants, signs of completion and `elapsed_game_ms` — 8/8.
+Everywhere `opponent_down`; HP 300/0, except for 100003, the same 294/0. The time of the fight coincided
+for each seed: 7233 to 12733 ms.
 
-Решения те же, но физика Mac и Ryzen численно различается. Координаты финала
-расходятся на доли миллиметра: максимальная дельта одной координаты — 0,869 мм.
-Максимум пространственного смещения актёра — 1,077 мм, поворота — 0,001198°.
-**Строгая тик-в-тик эквивалентность не выполняется (0/8).** Для ролика эти численные
-различия допустимы по принятому критерию; движок и строгий компаратор не менялись.
+The solutions are the same, but the physics of Mac and Ryzen are numerically different. Finals coordinates
+diverge by fractions of a millimeter: the maximum delta of one coordinate is 0,869 mm.
+Maximum spatial displacement of the actor - 1,077 mm, rotation — 0,001198°.
+**Strict tick-to-tic equivalence is not met (0/8).** For the roller, these numbers
+differences are permissible according to the accepted criterion; the engine and the comparator have not changed.
 
-| Seed | `identical_commands` | `same_outcome` | Первый разный шаг | Макс. Δ позиции, см | Макс. Δ поворота, ° |
+| Seed | `identical_commands` | `same_outcome` | First different step | Max. Δ position, cm | Max. Δ of turn, ° |
 |---|---:|---:|---:|---:|---:|
 | 100000 | 1 | 1 | 7 | 0.107663 | 0.00116000 |
 | 100001 | 1 | 1 | 10 | 0.061105 | 0.00000000 |
@@ -27,22 +27,22 @@ terminal, исход, HP обоих участников, признаки за�
 | 100006 | 1 | 1 | 214 | 0.004029 | 0.00000000 |
 | 100007 | 1 | 1 | 8 | 0.004866 | 0.00119800 |
 
-Первый разный шаг — первое отличие наблюдений, считая от reset (`sim_step=16`).
-Δ позиции — максимум евклидова расстояния XYZ между финальными позициями двух актёров,
-сопоставленных по роли. Δ поворота — максимум кратчайшей угловой разности с учётом ±180°.
+The first different step is the first difference in observations, considering the reset (`sim_step=16`).
+Δ position is the maximum Euclidean distance XYZ between the final positions of two actors,
+Δ of rotation is the maximum of the shortest angular difference, taking into account ±180°.
 
-Копии: `~/.local/share/gothic-ai/explain/combat-ai/footage/p30-<seed>/duel.mp4`
-и `duel.wav`, все восемь seed. Проверены 8 MP4 **1920×1080, H.264, 30 кадров/с**
-и 8 WAV **PCM 16 бит, stereo, 48000 Гц**, с ненулевым звуком игры; копии совпадают
-с исходниками по SHA-256. Общая длительность видео — 105,43 с.
+Copies: `~/.local/share/gothic-ai/explain/combat-ai/footage/p30-<seed>/duel.mp4`
+and `duel.wav`, all eight seed. Checked out 8 MP4 **1920×1080, H.264, 30 personnel**
+ 8 WAV **PCM 16 bit, stereo, 48000 Hz**, with non-zero sound; copy
+source-based SHA-256. Total duration of video - 105,43 s
 
-Оба движка — `main` на начало записи, `9e4dcae0`. Записи T=0 с журналами собраны
-на Ryzen через `gq`, Jolt x86-64-v3; Mac — arm64, M1 Pro, Metal. Save скопирован
-с Ryzen, ассеты и HD-текстуры — стандартные для Mac-стенда. Jolt работает без
-фоновых потоков, RNG анимаций и скриптов изолированы. Перед каждым запуском
-выполнялся `pgrep -fl Gothic2Notr || echo "no game"`; при занятой игре ожидали.
+Both engines – `main` at the beginning of recording, `9e4dcae0`. Records T=0 magazine-bound
+on Ryzen through `gq`, Jolt x86-64-v3; Mac — arm64, M1 Pro, Metal. Save copied
+ Ryzen, Assets and HD Textures – Standard for Mac Stands. Jolt work-in
+background streams, RNG animations and scripts isolated. Before each launch
+performed `pgrep -fl Gothic2Notr || echo "no game"`; play-in.
 
-Съёмка из корня worktree, отдельно для каждого seed:
+Shooting from the root worktree, separately for each seed:
 
 ```bash
 SOUND=1 MUSIC=0 WORLD_SOUNDS=0 \
@@ -54,12 +54,12 @@ python3 scripts/body_replay_film.py render .bench/replay-mac/film/p30-$seed \
   --textures /Users/kaifat/.local/share/gothic-ai/hd-textures/textures
 ```
 
-Каждый дубль сравнен через `scripts/body_schedule_equivalence.py --realtime` с его
-каталогом в `.bench/replay-mac/film/` и `--lockstep` с исходным эпизодом в
-`.bench/replay-mac/recordings/`. Результаты — `.bench/replay-mac/equivalence-<seed>.json`.
-Код 2 во всех восьми сравнениях означает несовпадение строгой физики; обе метрики
-приёмки в каждом результате равны 1. Оригиналы журналов остаются и на Ryzen в
+Each take is compared with `scripts/body_schedule_equivalence.py --realtime` with its
+directory in `.bench/replay-mac/film/` and `--lockstep` with the original episode in
+`.bench/replay-mac/recordings/`. Results — `.bench/replay-mac/equivalence-<seed>.json`.
+ 2 in all eight comparisons means a discrepancy between strict physics and the; metrics
+the acceptances in each result are equal 1. The original journals remain on Ryzen in the
 `~/gothic-ai/replay-mac/recordings/`.
 
-Проверка: `cd body-service && uv run pytest -q ../scripts/tests/test_body_replay_film.py ../scripts/tests/test_body_schedule_equivalence.py`
-— **12 passed in 0.42s**, код 0. Проверены macOS 1×/2×, звук, обязательный WAV и Linux.
+Verification: `cd body-service && uv run pytest -q ../scripts/tests/test_body_replay_film.py ../scripts/tests/test_body_schedule_equivalence.py`
+— **12 passed in 0.42s**, code 0.  macOS 1×/2×, sound, mandatory WAV and Linux.

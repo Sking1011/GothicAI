@@ -1,102 +1,102 @@
-# Колчан в уклонениях и у земли
+# The quiver in evasions and near the ground
 
-2026-11-05. Ветка `claude/quiver-rolls`.
+2026-11-05. Branch `claude/quiver-rolls`.
 
-## Зачем
+## Rationale
 
-Колчан на правом бедре принят по клипам ходьбы и бега ([отчёт](../2026-11-04-quiver-mount/README.md)). Первая проба этой ветки показала, что в уклонениях ([`docs/physics.md`](../../../docs/physics.md), «Уклонение героя в ближнем бою») он уходит в землю: до 47 см трубы в медленном перекате назад, до 21 см в подкрадывании. Пользователь посмотрел клипы и попросил чинить.
+The quiver on the right hip is taken by clips of walking and running ([report](../2026-11-04-quiver-mount/README.md)). The first test of this branch showed that in evasions ([`docs/physics.md`](../../../docs/physics.md), "Hero's evasion in melee") he goes to the ground: to 47 cm pipe in slow rolling back, to 21 cm in sneaking. The user watched the clips and asked to fix.
 
-## Замысел
+## Design intent
 
-Настоящий колчан на ремне в кувырке прижимает землёй: он ложится вдоль тела, а потом возвращается. Так и сделано:
-- **Земля — ещё один источник уступки**, в том же решении, что нога, рука, полы и снаряжение на спине.
-- **Отход от земли до 90°.** Обычные касания — по-прежнему до 12°.
-- **Тело слабее земли.** Пока толкает земля, тело и броня весят 0,1 против 4 у земли: колчан уходит туда, где тело лежит на земле и камера его почти не видит.
-- **Вес.** В том же решении — штраф за высоту середины трубы над землёй. Колчан, которого выталкивает земля, ложится на неё, а не встаёт.
-- **Земля толкает быстро:** не быстрее 20° за 1/60 с, без мгновенного скачка. Цель берётся и по положению таза через 50 мс.
-- **Возврат** — критически затухающий фильтр без перелёта: 90 % за 0,25 с.
-- **Механизм общий.** Стоя, в ходьбе, беге и прицеле земля до колчана не достаёт: лучей нет, поведение прежнее.
+A real quiver on a belt in a tumbler presses the ground: it lies along the body, and then returns. That's it:
+- **The Earth is another source of concession**, in the same solution as the foot, hand, floors and equipment on the back.
+- **Ground to land 90°.** The usual touches are still 12°.
+- **Body weaker than earth.** While the earth is pushing, the body and armor weigh 0,1 against 4 near the ground: the quiver goes where the body lies on the ground and the camera barely sees it.
+- **Weight.** In the same decision - a fine for the height of the middle of the pipe above the ground. The quiver that the earth pushes falls on it, not rises.
+- **The earth is pushing fast:** no faster than 20° per 1/60 s, no instant jump. The target is taken and the position of the pelvis through 50 ms.
+- **Returns** — critically fading filter without flight: 90 % per 0,25 s.
+- **General mechanism.** Standing, walking, running and sighting the ground does not reach the quiver: there are no rays, the behavior is the same.
 
-## Как устроено
+## Design
 
-Код — [`quiver.cpp`](../../../OpenGothic/common/graphics/mesh/quiver.cpp) (`Quiver::step`), [`MdlVisual::updateQuiver`](../../../OpenGothic/common/graphics/mdlvisual.cpp).
+Code — [`quiver.cpp`](../../../OpenGothic/common/graphics/mesh/quiver.cpp) (`Quiver::step`), [`MdlVisual::updateQuiver`](../../../OpenGothic/common/graphics/mdlvisual.cpp).
 
-- **Где земля.** Лучи по статичной коллизии мира (`DynamicWorld::rayStatic`) пускаются, только когда низ трубы ближе 10 см к земле, и до 16 см обратно.
-  - Три луча — вокруг таза в 30 см от него, два — под серединой и низом трубы.
-  - Через попадания ставится плоскость наименьших квадратов, поднятая до самого высокого попадания.
-  - Новые лучи — когда таз или низ трубы сдвинулись на 10 см.
-- **Решение.** Сначала обычная уступка до 12°, теперь и с землёй.
-  - Если земля и при этом остаётся в трубе, решение повторяется по углу, до 90°.
-  - В этом решении: земля, тело и броня (дальние точки брони до 120 — спина, бедро, вторая нога), вес колчана.
-  - Старт — прошлый ответ и грубый перебор: 8 сторон на трёх углах.
-- **Режимы.** Земля толкает (`qv_gmode=1`) — колчан идёт прямо к цели, не быстрее 20° за 1/60 с. Толчок держится, пока труба не отойдёт от земли на 2 см.
-  - Возврат (`qv_gmode=2`) — фильтр 90 % за 0,25 с, тот же предел.
-  - С 12° и ближе — обычная уступка (12°, 1° за 1/60 с, 0,15 с).
-- **Лежащий неподвижно** не пересчитывается. Шаг колчана вызывается и у тела в рэгдолле.
-- **Выключатель** прежний: `OPENGOTHIC_QUIVER=0`.
+- **Where is the land.** The rays on the static collision of the world (`DynamicWorld::rayStatic`) are launched only when the bottom of the pipe is closer to 10 cm to the ground, and to 16 cm back.
+  - Three beams - around the pelvis in 30 cm from it, two - under the middle and bottom of the pipe.
+  - Through the hits, the plane of the least squares is put, raised to the highest hit.
+  - New rays – when the pelvis or bottom of the tube has moved to 10 cm.
+- **Solution.** First the usual concession to 12°, now the land.
+  - If the earth is still in the pipe, the decision is repeated at the corner, until 90°.
+  - In this solution: ground, body and armor (far points of armor to 120 - back, thigh, second leg), weight of the quiver.
+  - Start - past response and rough brute force: 8 sides at three corners.
+- **Regimes.** Earth pushes (`qv_gmode=1`) – the quiver goes straight to the target, no faster than 20° per 1/60 s The push is held until the pipe moves away from the ground at 2 cm.
+  - (`qv_gmode=2`) - 90 % filter per 0,25 s, same limit.
+  - S 12° and closer, the usual concession (12°, 1° for 1/60 s 0,15 s).
+- **lying still** non-count. The quiver step is also called in the body in the ragdoll.
+- **Disable switch** former: `OPENGOTHIC_QUIVER=0`.
 
-## Стенд
+## Test setup
 
-[`quiver-rolls`](../../../scripts/bench/quiver-rolls.bench), поле Онара, 16:00, `slowmo 4` (ряд `metrics.csv` — 1/120 с игры):
-- одноручник на `HUMANS_1HST1`, лук и колчан надеты;
-- средняя броня `MIL_M`: перекат в четыре стороны;
-- тяжёлая `PAL_H`: медленный перекат в четыре стороны (вперёд — с `toggle melee_barge`) и толчок плечом;
-- лёгкая `Leather_L`: рывок вперёд и вправо;
-- подкрадывание в лёгкой броне и в мантии мага огня `KDF_H`;
-- NPC-лучник садится на землю, как у костра (заморожен, чтобы не доставал оружие на героя);
-- настоящий нокдаун героя: оглушение равновесием и удар двуручником, от удара до подъёма.
+[`quiver-rolls`](../../../scripts/bench/quiver-rolls.bench), onara field, 16:00, `slowmo 4` ( `metrics.csv` — 1/120 from game):
+- single-handed `HUMANS_1HST1`, bow and quiver worn;
+-  `MIL_M` medium armor: rolling in four directions;
+- heavy `PAL_H`: slow rolling in four directions (forward - with `toggle melee_barge`) and push shoulder;
+- light `Leather_L`: Lever forward and right;
+- sneaking up in light armor and in the robe of a fire-magician `KDF_H`;
+- NPC-the archer sits on the ground like a fire (frozen, so that he does not get a weapon on the hero);
+- A real knockdown of the hero: stunned balance and a two-handed punch, from kick to lift.
 
-Скрипт [`rolls.py`](rolls.py) пишет таблицы ниже, [`rolls.json`](rolls.json) и клипы:
-- уклонение сопоставляется с клипом по метке `rec` в `bench.log`;
-- скачок делится по режиму: «от земли», где `qv_gmode` не 0, и «прочий».
+ [`rolls.py`](rolls.py) script writes tables below, [`rolls.json`](rolls.json) and clips:
+- the evasion is compared with the clip on the tag `rec` in `bench.log`;
+- the jump is divided by the mode: "from the ground", where `qv_gmode` is not 0, and "other".
 
 ```
 TEMPEST_WINDOW_SIZE=1280x720 OPENGOTHIC_CONTENT=<корень> WORLD=NEWWORLD.ZEN BENCH_HOST=local scripts/bench.sh quiver-rolls <out>
 python3 reports/archery/2026-11-05-quiver-rolls/rolls.py <out> --clips <папка> --json reports/archery/2026-11-05-quiver-rolls/rolls.json
 ```
 
-Корень контента: `models` — из `content-staging/anim-strikes/models` (уклонения и `T_1HBARGE`), `meshes` и `materials` — из `content-staging/quiver/content` (модель колчана).
+Content root: `models` – from `content-staging/anim-strikes/models` (avoidance and `T_1HBARGE`), `meshes` and `materials` – from `content-staging/quiver/content` (model of quiver).
 
-Колонки стенда:
+Stand columns:
 
-| Колонка | Что это |
+| Column | Purpose |
 |---|---|
-| `qv_gnd`, `qv_gndm`, `qv_gndt` | под коллизией мира, см: вся труба, кольцо устья, труба от 16,75 см вниз; лучи вниз над 108 точками стенки |
-| `qv_botup` | центр дна над землёй под ним, см |
-| `qv_gmode`, `qv_gon` | режим (0 — обычная уступка, 1 — земля толкает, 2 — возврат); лучи включены |
-| `qv_trunk` | точки костей таза и спины в трубе, см (туловище, ягодица, пояс брони) |
-| `qv_clear` | низ трубы над землёй по оценке колчана, см |
-| `qv_rays`, `qv_rayus`, `qv_cpu` | лучей за шаг, их время, мкс; время шага колчана на потоке, мкс |
-| `qv_ax`, `qv_ay`, `qv_az` | ось колчана в кадре покоя |
-| `qv_need`, `qv_needb`, `qv_needo`, `qv_needbody` | наименьший поворот, выводящий трубу из земли без учёта тела, его направление и сколько тела на этом пути |
+| `qv_gnd`, `qv_gndm`, `qv_gndt` | under the collision of the world, see: the whole pipe, the ring of the mouth, the pipe from 16,75 cm down; rays downwards over 108 points of the wall |
+| `qv_botup` | the centre of the ground below, see |
+| `qv_gmode`, `qv_gon` | (0 – normal concession, 1 – earth pushes, 2 – return); rays included |
+| `qv_trunk` | points of the bones of the pelvis and back in the (tube, cm torch, buttock, belt of armor) |
+| `qv_clear` | the bottom of the tube above the ground according to the quiver, see |
+| `qv_rays`, `qv_rayus`, `qv_cpu` | beaming at a step, their time, Mx; quiver-time on stream, μx |
+| `qv_ax`, `qv_ay`, `qv_az` | quiver-axis |
+| `qv_need`, `qv_needb`, `qv_needo`, `qv_needbody` | the smallest turn, taking the pipe out of the ground without taking into account the body, its direction and how much body is in the way |
 
-## Числа
+## Figures
 
-Mac, финальный прогон.
+Mac, finale.
 
-### До и после: труба в земле
+### Before and after: pipe in the ground
 
-«До» — первая проба этой ветки: колчан без земли в решении, вся труба под коллизией мира. «После» — вся труба (у кольца она тянется за устьем) и труба от 16,75 см вниз.
+"Do" is the first sample of this branch: a quiver without land in the solution, the whole pipe under the collision of the "world." After is the whole (pipe at the ring it reaches behind the mouth) and a pipe from 16,75 cm down.
 
-| Уклонение | до, см | после: вся / от 16,75 см | отклон до → после, ° |
+| Evasion | before, cm | after: all/from 16,75 cm | slope after, ° |
 |---|---|---|---|
-| средняя броня, перекат назад | 21,09 | 5,77 / 0,14 | 2,1 → 38,4 |
-| средняя броня, влево | 32,91 | 3,32 / 0 | 4,1 → 85,0 |
-| средняя броня, вправо | 3,00 | 0 / 0 | 4,9 → 7,4 |
-| средняя броня, вперёд | 40,18 | 1,57 / 0 | 0,4 → 69,6 |
-| тяжёлая, медленно назад | 47,29 | 8,28 / 0 | 0 → 89,4 |
-| тяжёлая, медленно влево | 20,19 | 1,30 / 1,30 | 11,4 → 52,7 |
-| тяжёлая, медленно вправо | 19,85 | 0,01 / 0,01 | 0 → 29,2 |
-| тяжёлая, медленно вперёд | 44,29 | 0,07 / 0,07 | 5,7 → 80,7 |
-| толчок плечом, рывки | 0 | 0 / 0 | 0 → 0 |
-| подкрадывание (`quiver-quick`, долина у башни Ксардаса) | 18,9 / 19,2 / 21,5 (кожа / `KDF_H` / `PAL_H`) | 29,3 / 28,3 / 12,1 — 2 / 8 / 3 кадра из 108 глубже 2 см (до: 16 / 19 / 27) | — |
-| подкрадывание (поле Онара, этот стенд) | — | 0 / 0 | до 5,6 и 12,0 |
+| middle armor, roll back | 21,09 | 5,77 / 0,14 | 2,1 → 38,4 |
+| middle armour, left | 32,91 | 3,32 / 0 | 4,1 → 85,0 |
+| middle armour, right | 3,00 | 0 / 0 | 4,9 → 7,4 |
+| middle armour, forward | 40,18 | 1,57 / 0 | 0,4 → 69,6 |
+| heavy, slow-back | 47,29 | 8,28 / 0 | 0 → 89,4 |
+| heavy, slow to the left | 20,19 | 1,30 / 1,30 | 11,4 → 52,7 |
+| heavy, slow to the right | 19,85 | 0,01 / 0,01 | 0 → 29,2 |
+| heavy, slow forward | 44,29 | 0,07 / 0,07 | 5,7 → 80,7 |
+| shoulder-push, jerk-push | 0 | 0 / 0 | 0 → 0 |
+| sneaking (`quiver-quick`, valley at Xardas Tower) | 18,9 / 19,2 / 21,5 (skin / `KDF_H` / `PAL_H`) | 29,3 / 28,3 / 12,1 — 2 / 8 / 3  108 frames deeper than 2 cm (up to: 16 / 19 / 27) | — |
+| sneaking up (Onara field, this test bench) | — | 0 / 0 | to 5,6 and 12,0 |
 
-Вся труба после правки — это в основном устье: оно жёсткое (ниже, «Ограничения»).
+The whole pipe after editing is basically the mouth: it is rigid (below, "Limitations").
 
-### Все случаи
+### All cases
 
-| клип | что | длит., мс | труба в земле, см (мс > 2 см) | устье, см | туловище | нога (из неё левая) | кисть и рука | броня | отклон, ° | скачок от земли / прочего, ° |
+| clip | what | extends, MS | tube in the ground, cm (MS > 2 cm) | mouth, cm | torso | leg (left leg) | hand | armor | deviation, ° | jump off the ground/other, ° |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `mil_roll_back` | medium: roll back `T_1HROLLB` | 920 | 0.14 (0) | 5.77 | 0.00 | 3.94 (3.94) | 0.00 | 0.00 | 38.4 | 19.83 / 0.98 |
 | `mil_roll_left` | medium: roll left `T_1HROLLL` | 920 | 0.00 (0) | 3.32 | 0.60 | 2.58 (0.00) | 0.00 | 0.60 | 85.0 | 19.94 / 0.31 |
@@ -109,12 +109,12 @@ Mac, финальный прогон.
 | `pal_barge_forward` | heavy: barge forward `T_1HBARGE` | 1040 | 0.00 (0) | 0.00 | 3.91 | 0.00 (0.00) | 0.00 | 3.91 | 0.0 | 0.00 / 0.00 |
 | `lea_dash_forward` | light: dash forward `T_1HDASHF` | 600 | 0.00 (0) | 0.00 | 0.00 | 0.00 (0.00) | 0.00 | 0.00 | 0.0 | 0.00 / 0.00 |
 | `lea_dash_right` | light: dash right `T_1HDASHR` | 600 | 0.00 (0) | 0.00 | 0.00 | 0.00 (0.00) | 0.00 | 0.00 | 0.0 | 0.00 / 0.00 |
-| `lea_sneak` | подкрадывание, лёгкая броня | 3991 | 0.00 (0) | 0.00 | 0.00 | 0.00 (0.00) | 0.00 | 0.00 | 5.6 | 5.17 / 0.00 |
-| `kdf_sneak` | подкрадывание, мантия мага огня | 3991 | 0.00 (0) | 0.00 | 0.00 | 0.00 (0.00) | 0.00 | 0.00 | 12.0 | 8.19 / 1.00 |
-| `npc_sit_ground` | NPC садится на землю у костра | 3991 | 2.64 (8) | 0.00 | 1.79 | 0.46 (0.00) | 5.55 | 5.55 | 90.0 | 20.00 / 1.00 |
-| `hero_knockdown` | нокдаун героя: удар, лёжа, подъём | 6491 | 11.99 (117) | 6.84 | 3.27 | 5.00 (4.21) | 4.68 | 4.68 | 88.6 | 20.00 / 1.00 |
+| `lea_sneak` | sneaking, light armor | 3991 | 0.00 (0) | 0.00 | 0.00 | 0.00 (0.00) | 0.00 | 0.00 | 5.6 | 5.17 / 0.00 |
+| `kdf_sneak` | sneaking, the fire-bender's robe | 3991 | 0.00 (0) | 0.00 | 0.00 | 0.00 (0.00) | 0.00 | 0.00 | 12.0 | 8.19 / 1.00 |
+| `npc_sit_ground` | NPC bonfire | 3991 | 2.64 (8) | 0.00 | 1.79 | 0.46 (0.00) | 5.55 | 5.55 | 90.0 | 20.00 / 1.00 |
+| `hero_knockdown` | knockdown of the hero: kick, lying down, lifting | 6491 | 11.99 (117) | 6.84 | 3.27 | 5.00 (4.21) | 4.68 | 4.68 | 88.6 | 20.00 / 1.00 |
 
-| клип | земля толкает, мс | низ трубы над землёй в режиме земли, см | лучей | цена p50 / p95 / наиб., мкс | время потока наиб., мкс |
+| clip | ground pushes, ms | the ground in the ground, see below | rays | price p50 / p95 /naib., μx | time of naib flow, μx |
 |---|---|---|---|---|---|
 | `mil_roll_back` | 275 | 4.4–36.8 | 85 | 16.5 / 41.0 / 2661 | 110 |
 | `mil_roll_left` | 267 | 2.7–38.0 | 85 | 16.6 / 53.8 / 192 | 71 |
@@ -132,65 +132,65 @@ Mac, финальный прогон.
 | `npc_sit_ground` | 2750 | 1.8–15.1 | 110 | 15.0 / 53.6 / 441 | 144 |
 | `hero_knockdown` | 3033 | -8.0–37.8 | 165 | 17.5 / 43.6 / 132 | 88 |
 
-- «броня» — все точки брони и тела, кроме ног (с туловищем и руками); «туловище» — точки костей таза и спины.
-- «Скачок прочего» 1,01–1,02° — погрешность пересчёта по двум рядам; предел в коде — 1°.
-- «Низ трубы над землёй» отрицательный в нокдауне — кадры падения, когда колчан ещё не успел.
+- "armour:" all points of armour and body except (legs with torso and arms); "torso": points of the pelvic and back bones.
+- "The leap of other" 1,01–1,02° - error of the counting on two rows; code-limit — 1°.
+- "Below the pipe above the ground" negative in the knockdown - shots of the fall, when the quiver has not yet had time.
 
-### Сидя и лёжа, пока тело неподвижно
+### Sitting and lying down while the body is still
 
-| Случай | отрезок, мс | низ трубы над землёй, см | труба от 16,75 см в земле, см | устье, см | туловище / нога / кисть, см | ось за 1/60 с, ° |
+| Chance | stretch, ms | bottom of the pipe above the ground, see | pipe from 16,75 cm in the ground, cm | mouth, cm | torso/leg/hand, cm | quid 1/60 s, ° |
 |---|---|---|---|---|---|---|
-| сидя у костра | 2300–3990 | 4,8–6,4 | 0 | 0 | 0 / 0 / 5,6 | ≤ 1,6 |
-| нокдаун, на спине | 1250–1650 | 21,1–27,8 | 0,72 | 6,8 | 3,3 / 5,0 / 3,3 | до 20 (колчан ищет выход) |
-| нокдаун, на боку | 1750–3700 | −0,5–28,4 | 5,1 | 5,8 | 1,5 / 1,7 / 1,9 | до 20 |
+| campfire | 2300–3990 | 4,8–6,4 | 0 | 0 | 0 / 0 / 5,6 | ≤ 1,6 |
+| knockdown, back | 1250–1650 | 21,1–27,8 | 0,72 | 6,8 | 3,3 / 5,0 / 3,3 | to 20 (quiver looking for an exit) |
+| knockdown, on your side | 1750–3700 | −0,5–28,4 | 5,1 | 5,8 | 1,5 / 1,7 / 1,9 | up to 20 |
 
-Сидя колчан лежит на земле рядом с NPC. Кисть сидящего касается трубы на 5,6 см: рука лежит на колене у бедра.
+The quiver is sitting on the ground next to NPC. The hand of the seated person touches the tube on 5,6 cm: the hand lies on the knee at the thigh.
 
-### Цена
+### Cost
 
-**Сцены без земли** (`quiver-quick`, пять броней, против базы ветки `9db701b6` на этом же Mac). Бюджет: не дороже базы плюс 2 мкс у 95 % кадров по каждой сцене.
+**Scenes without land** (`quiver-quick`, five armors, against the base of the `9db701b6` branch on the same Mac). Budget: No more than base plus 2 μx for 95 % of frames for each scene.
 
-| Сцена | база, p95: прогон 1 / 2 | ветка, p95: прогон 1 / 2 | база, p50 | ветка, p50 |
+| Scene | base, p95: run 1 / 2 | branch, p95: run 1 / 2 | base, p50 | branch, p50 |
 |---|---|---|---|---|
-| прицел | 17,6 / 19,1 | 18,7 / 19,3 | 11,9 / 12,3 | 13,5 / 13,8 |
-| бег с луком | 24,1 / 19,5 | 20,2 / 19,3 | 12,2 / 12,4 | 13,8 / 13,9 |
-| ходьба | 23,9 / 30,2 | 25,4 / 24,3 | 15,7 / 16,1 | 17,1 / 17,2 |
-| походка ополчения | 25,5 / 37,1 | 28,9 / 27,2 | 16,7 / 17,5 | 18,2 / 18,3 |
-| расслабленная походка | 25,0 / 27,3 | 26,3 / 26,2 | 16,6 / 17,3 | 18,5 / 18,2 |
-| бег | 26,3 / 27,5 | 27,4 / 26,9 | 17,6 / 18,5 | 19,7 / 19,4 |
+| sight | 17,6 / 19,1 | 18,7 / 19,3 | 11,9 / 12,3 | 13,5 / 13,8 |
+| bow-running | 24,1 / 19,5 | 20,2 / 19,3 | 12,2 / 12,4 | 13,8 / 13,9 |
+| walk | 23,9 / 30,2 | 25,4 / 24,3 | 15,7 / 16,1 | 17,1 / 17,2 |
+| militia-walk | 25,5 / 37,1 | 28,9 / 27,2 | 16,7 / 17,5 | 18,2 / 18,3 |
+| relaxed walk | 25,0 / 27,3 | 26,3 / 26,2 | 16,6 / 17,3 | 18,5 / 18,2 |
+| run | 26,3 / 27,5 | 27,4 / 26,9 | 17,6 / 18,5 | 19,7 / 19,4 |
 
-- В среднем по двум прогонам ветка против базы: по p95 от −3,3 до +0,7 мкс, по p50 +1,2…+1,6 мкс. Это проверка близости земли каждый кадр.
-- Походка ополчения в первом сравнении дала +3,4 мкс (25,5 → 28,9). Второй прогон базы — 37,1: сама база в этой сцене гуляет на 11,6 мкс, так что +3,4 — шум.
-- Значения колчана в этих сценах совпадают с базой до 0,01 см (`qv_legt` пишется с шагом 0,1 см и расходится на один шаг). Лучей в ходьбе, беге, походках и прицеле нет ни в одном кадре.
+- On average, two runs of the branch against the base  p95 from −3,3 to +0,7 μs  p50 +1,2…+1,6 µs. Checking the proximity of the ground every frame.
+- The militia's gait in the first comparison gave +3,4 µs (25,5 → 28,9). The second run of the base is 37,1: the base itself in this scene walks at 11,6 μs, so +3,4 is noise.
+- The quiver values in these scenes coincide with the base up to 0,01 cm (`qv_legt` is written in 0,1 cm increments and diverges by one step). There are no rays in walking, running, walking and sighting in any frame.
 
-**Режим земли.** Бюджет: у 95 % кадров не больше 70 мкс, процессорное время колчана в кадре — не больше 200 мкс. По второй таблице выше:
-- перекаты: p50 16,1–20,2, p95 34,8–66,9 мкс;
-- подкрадывание: p50 16,9–17,7, p95 37,5–40,0 мкс;
-- сидя: p50 15,0, p95 53,6 мкс;
-- нокдаун: p50 17,5, p95 43,6 мкс;
-- процессорное время колчана — наибольшее 170 мкс (медленный перекат влево).
+**Land regime.** Budget: 95 % of frames is not more than 70 μs, processor time of quiver in the frame is not more than 200 µs. In the second table above:
+- rollovers: p50 16,1–20,2, p95 34,8–66,9 µs;
+- sneaking: p50 16,9–17,7, p95 37,5–40,0 µs;
+- sitting: p50 15,0, p95 53,6 µs;
+- knockdown: p50 17,5, p95 43,6 µs;
+- CPU quiver time - the highest 170 μs (slow roll to the left).
 
-Выбросы общего времени шага до 2,7 мс — не время колчана: процессорное время его потока в те же кадры не выше 170 мкс, поток просто ждал. В предыдущем прогоне того же кода процессорное время однажды было 216 мкс (медленный перекат назад), в финальном — 86.
+Emissions of the total step time to 2,7 ms is not the time of the quiver: the processor time of its flow to the same frames is not higher than 170 μs, the flow just waited. In a previous run of the same code, CPU time was once 216 μs (slow rollback), in the final run of the code — 86.
 
-## Клипы
+## Clips
 
-Пользователь принял колчан у земли по этим клипам 2026-11-05.
+The user took a quiver near the ground on these clips 2026-11-05.
 
-На NAS: `/mnt/shared/gothic-ai/quiver-rolls/`, 1280×720, 60 к/с, до 4,5 МБ. Сверка: sha256 всех 71 файла совпала с локальными копиями.
-- На каждый случай два файла: `<клип>.mp4` — в реальном времени, `<клип>_slow2x.mp4` — вдвое медленнее.
-- Клипы: восемь перекатов, два рывка, толчок плечом, два подкрадывания, сидя у костра, нокдаун героя.
-- Камера в 2 м сзади-справа; для сидящего и лежащего — `view full`. Нокдаун снят сверху-справа в 2,3 м: пока герой лежит, его позиция уходит на 85 см под землю, и камера стенда теперь смотрит на землю над ней.
-- Прежние клипы — в `before/`, попытки — в `attempts/`.
-- `compare/` — пять перекатов вдвое медленнее, слева было (`before/`), справа стало.
+On NAS: `/mnt/shared/gothic-ai/quiver-rolls/`, 1280×720, 60 k/s, up to 4,5 MB.  sha256 of all 71 files matched local copies.
+- For each case, two files are: `<клип>.mp4` in real time, `<клип>_slow2x.mp4` is twice as slow.
+- Clips: eight rolls, two jerks, shoulder push, two sneaks, sitting by the fire, hero knockdown.
+- Camera in 2 m back-right; seated — `view full`. Knockdown shot from top to right in 2,3 m: while the hero lies, his position goes to 85 cm underground, and the camera test bench now looks at the ground above it.
+- Former clips - in `before/`Attempts to `attempts/`.
+- `compare/` — five rolls twice as slow, left was (`before/`), right became.
 
-## Ограничения
+## Limitations
 
-- **Лёжа на спине колчан лечь не может.** На спине герой лежит около 0,4 с (по стенду 1250–1650 мс). Кольцо сидит на тазу и там само уходит в землю на 6,7 см. Чтобы труба не уходила в землю, ей приходится подниматься от кольца: низ трубы на 21–28 см над землёй, в туловище до 3,3 см (в прошлых прогонах до 3,7). Это решение пользователя, вариант «г». Следующий шаг, если пользователь не примет вид: кольцо соскальзывает по ремню, когда его прижимает земля.
-- **Нокдаун, на боку (1750–3700 мс): труба уходит в землю до 5,1 см**, за весь клип нокдауна — до 12 см (на кадрах падения). Это выше требования 2 см; решение «г» касалось только положения на спине. Причина та же: кольцо на тазу в земле до 5,8 см, а лечь колчану мешает тело.
-- **Плоскость земли берёт опору от ног.** Близость земли считается от позиции персонажа или прошлой плоскости. На склоне, который поднимается к правому бедру, лучи включатся позже. В замерах такого не было: во всех кадрах с трубой глубже 2 см лучи включены.
-- **Устье уходит в землю до 8 см** (медленный перекат назад — 8,3, нокдаун — 6,8). Кольцо жёсткое на тазу, поворот его не уводит.
-- **У сбитых с ног и мёртвых NPC колчана нет.** Скрипты Готики при потере сознания и смерти выполняют `AI_UnEquipWeapons`: `Npc::nextAiAction` → `Inventory::unequipWeapons` ([`npc.cpp:7512`](../../../OpenGothic/common/world/objects/npc.cpp), [`inventory.cpp:571`](../../../OpenGothic/common/game/inventory.cpp)). Лук снимается, а колчан виден, только пока лук надет. При боевом нокдауне героя (оглушение и удар) лук остаётся.
-- **Медленный перекат назад в латах** теперь уходит в землю на 0 см, до правки — 47 см. Порога для него нет: тяжёлые перекаты по плану боёвки будут переделаны своими анимациями, новый проверим этим стендом.
-- **Подкрадывание в `quiver-quick`** (долина у башни Ксардаса): кадров с трубой глубже 2 см стало меньше (2 / 8 / 3 против 16 / 19 / 27), но в одиночных кадрах глубже — до 29 см (до правки до 21). На поле Онара в этом стенде — 0.
-- **Сидя у костра** кисть NPC касается трубы до 5,6 см.
-- **Плоскость земли** — по пяти лучам. Ступень или камень между лучами колчан не видит. Нависающий предмет мира засчитывается как земля.
+- **Lying on the back of the quiver can't lie down.** On the back of the hero lies about 0,4 s (in the test environment 1250–1650 ms). The ring sits on the pelvis and there it goes into the ground on 6,7 cm. To the pipe does not go into the ground, it has to rise from the ring: the bottom of the pipe on 21–28 cm above the ground, in the body to 3,3 cm in (previous runs to the ground 3,7). This is a user decision, option "g". The next step is if the user doesn’t take the form: the ring slides down the belt when pressed by the ground.
+- **Knockdown, on the side (1750–3700 ms): the pipe goes into the ground to 5,1 cm**, for the entire clip of the knockdown - up to 12 cm on (the footage of the fall). This is above the 2 cm; decision "D" only concerned the position on the back. The reason is the same: the ring on the pelvis in the ground to 5,8 cm, and the body prevents the quiver from lying down.
+- **The plane of the earth takes support from the feet.** The proximity of the earth is considered from the position of the character or the previous plane. On the slope that rises to the right thigh, the rays will turn on later. In measurements, this was not: in all frames with a pipe deeper than 2 cm the rays are included.
+- **The mouth goes into the ground to 8 cm** (slow rollback - 8,3, knockdown — 6,8). The ring is hard on the pelvis, turning it does not take away.
+- **The knocked down and dead have no NPC quiver.** Gothic scripts perform unconsciousness and death `AI_UnEquipWeapons`: `Npc::nextAiAction` → `Inventory::unequipWeapons` ([`npc.cpp:7512`](../../../OpenGothic/common/world/objects/npc.cpp), [`inventory.cpp:571`](../../../OpenGothic/common/game/inventory.cpp)). The bow is removed and the quiver is visible only while the bow is on. When the combat knockdown of the hero (stunning and punching) the bow remains.
+- **Slow roll back in lats** now goes into the ground on 0 cm, to edit - 47 cm. There is no threshold for it: heavy rolls according to the plan of combat will be remade with their animations, the new one will be checked with this test bench.
+- **Snacking in `quiver-quick`** (valley at the Xardas Tower:)frames with a pipe deeper than 2 cm became less (2 / 8 / 3 against 16 / 19 / 27), but in single frames deeper - to 29 see (to be corrected 21). On the Onara field in this test bench — 0.
+- **Sitting by the fire**  NPC touches the pipe to 5,6 cm.
+- **Land-plane** — five-ray. A step or stone between the quiver rays cannot see. The overhanging object of the world is counted as land.

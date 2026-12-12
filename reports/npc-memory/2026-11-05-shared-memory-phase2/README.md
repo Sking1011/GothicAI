@@ -1,144 +1,144 @@
-# Общая память персонажа, фаза 2: офлайн-пилот 2026-11-05
+# Character memory, 2 phase: offline pilot 2026-11-05
 
-**Вопрос.** Sol по ходу разговора ведёт общую память NPC, а перед фразой героя пишет Gemma заметку «Голосу». Отвечает ли Gemma по такой заметке на вопросы о прошлом не хуже Sol? Остаётся ли память такой же дешёвой и чистой, как в фазе 1?
+**Question.** Sol during the conversation, he leads the general memory of NPC, and before the phrase of the hero writes Gemma note "Voice". Does Gemma answer questions about the past with such a note just as well Sol? Does memory remain as cheap and clean as in phase 1?
 
-**Итог.** Остановлено после малого прогона. По заметке Sol Gemma отвечает на вопросы о прошлом не лучше, чем без неё: 7 верных из 16, без памяти — 8, у Sol — 14. Это второй подход к тому же элементу после карточки фазы 1, поэтому, по правилу проекта, третий подход подбором не начинаю, а сначала разбираю причину.
+**Outcome.** Stopped after a small run. On the note Sol Gemma he answers questions about the past no better than he does without it 7 loyal 16without memory 8ooh Sol — 14. This is the second approach to the same element after the 1 phase card, so, according to the project rule, the third approach is not selected, but first I understand the reason for the problem.
 
-Сначала я списал это на саму Gemma. Пользователь возразил: Sol в нашей схеме только думает, а готовое Gemma должна уметь озвучить. Проверка на 69 пробах фазы 1 подтвердила, что он прав ([«Проверка: умеет ли Gemma озвучить готовое»](#проверка-умеет-ли-gemma-озвучить-готовое)). Готовый ответ, поданный как «ответ решён, скажи его», Gemma озвучивает на уровне Sol: 53 верных из 69 против 52. Ответ Sol она передаёт верно в 44 случаях из 52, где был прав сам Sol. Не получается другое — ответить самой по памяти: выбрать нужное из карточки, пунктов и истории и не дорисовать. С честной подсказкой это 29 из 69 и с памятью, и без неё. Вдобавок поиск кода приносит нужный факт целиком только в 18 вопросах из 69. Выходит, на вопросы о прошлом суть ответа после фразы героя пишет Sol, а Gemma её озвучивает. Выбор пути — за пользователем.
+I wrote it off first Gemma. The user objected: Sol in our scheme only thinks, and the finished Gemma should be able to voice.  69 testing of 1 phase tests confirms he is right (["Check: can Gemma voice ready-made"](#check-can-gemma-voice-ready-made)). The finished answer, filed as "answer solved, say it," is voiced by Gemma at the Sol: 53 faithful from 69 vs 52.  Sol 's answer is true in 44 cases from 52 where it was correct Sol. It is not possible to answer the other way from memory: choose the right one from the card, points and history and not finish drawing. With honest hint, this is 29 from 69 with and without memory. In addition, the search for code brings the necessary fact entirely in 18 questions from the 69. So, the question about the past is the essence of the answer after the phrase of the hero writes Sol, and Gemma voices it. The choice of path is up to the user.
 
-## Откуда
+## Wherefore
 
-- [Фаза 1](../2026-11-04-shared-memory-phase1/README.md). Одна свёртка Sol после разговора пишет память дёшево и чисто: 238 токенов, 0 ложных фактов, 1 устаревший пункт против 3 у ума v3. Но Gemma по карточке и пунктам отвечает на вопросы следующей встречи не лучше, чем без них: 26 верных из 69 и там и там, у Sol — 52. Модель на 12B дорисовывает подробности. Положение дел на конец разговора она читает как то, что есть сейчас.
-- [Ум v3](../../npc-agent/2026-11-02-sol-mind/README.md). Ход Sol после каждой реплики NPC пишет сначала «Голосу», потом правки ума. Итог: 153 токена, 7,1 с, к фразе героя успевает в 91% ходов, «Голосу» — в 95%, 18 устаревших пунктов. По мысли Sol Gemma в гибриде звучала на его уровне ([гибрид с классификатором](../../npc-agent/2026-11-02-hybrid-gated/README.md), [повторы](../../npc-agent/2026-11-02-repeats/README.md)).
-- Пользователь 2026-11-05 выбрал «сразу к фазе 2», не дожидаясь слепого листа фазы 1.
+- [Phase 1](../2026-11-04-shared-memory-phase1/README.md). One convolution of Sol after a conversation writes memory cheaply and cleanly: 238 tokens, 0 false facts, 1 obsolete item vs. 3 in the mind v3. But Gemma answers the questions of the next meeting no better than without them: 26 faithful from 69 and there and there, at the end of the day Sol — 52. Model for 12B finish detail. At the end of the conversation, she reads as if she is now.
+- [Um v3](../../npc-agent/2026-11-02-sol-mind/README.md).  Sol 's progress after each NPC line writes first "Voice", then edits the mind. The result: 153 token, 7,1 s, to the phrase of the hero manages to 91% moves, "Voice" – in 95%, 18 obsolete items.  Sol Gemma in hybrid sounded at his level ([classifier](../../npc-agent/2026-11-02-hybrid-gated/README.md), [repetition](../../npc-agent/2026-11-02-repeats/README.md)).
+-  2026-11-05 user chose "immediate to 2 phase" without waiting for the blindsheet phase 1.
 
-## Замысел
+## Design intent
 
-Фаза 2 — это ум v3, но память у него — пункты фазы 1. Gemma получает мысль Sol, а не выжимку из памяти.
+ 2 is the v3 mind, but its memory is phase points 1. Gemma getting a thought Sol, not a memory squeeze.
 
-**Ход ума.** Он идёт после каждого ответа NPC, как в v3. Промпт — `mind_turn_v3_r2.md` с грамматикой пунктов фазы 1: источник, `о:`, номера строк. По порядку:
-1. «Голосу»: тон, хочу, помню, нельзя, «если он → …»; до 50 слов.
-2. Правки пунктов.
-3. Действия, как во втором круге v3. В пилоте они только записываются.
+**Mind-wake.** It comes after each NPC response, as in v3. Prompt – `mind_turn_v3_r2.md` with grammar of 1 phase points: source, `о:`, line numbers. Orderly:
+1. "Tone,"I want, I remember, can not, "if he → …"; up to 50 word-word.
+2. Amendment of paragraphs.
+3. Acting like in the second round v3. In the pilot, they're just recorded.
 
-Код применяет правки к тому же хранилищу и теми же правилами, что в фазе 1: `memory_items.fold`, слот, правда, пределы, остывание. В конце разговора идёт замыкающий ход. Перенос между встречами идёт по цепочке сохранений.
+The code applies edits to the same storage and the same rules as in phase 1: `memory_items.fold`, slot, however, limits, cooling down. At the end of the conversation, there's a closing move. Transfer between meetings goes along the chain of preservation.
 
-**Открывающий ход.** Это новое. На новой встрече, до первой фразы героя, Sol пишет «Голосу» по перенесённой памяти и спокойной обстановке: сколько прошло времени, где он, что знает. В этом ходе Sol не видит прошлый разговор целиком: только историю, как её даёт игра, и свою память. Правки в открывающем ходе тоже возможны: что-то за время разлуки остыло или закрылось.
+**Opening move.** It's new. At a new meeting, before the first phrase of the hero, Sol writes "to the" Voice on the transferred memory and calm atmosphere: how much time has passed, where he is, what he knows. In this course, Sol does not see the entire conversation: only the story as the game gives it, and its memory. Changes in the opening process are also possible: something during the separation cooled or closed.
 
-В игре такой ход надо запускать, когда герой подходит, а не когда он заговорил: заметка готова через ~5 с. Пилот меряет это время, а триггер решаем после.
+In the game, this move should be triggered when the hero approaches, not when he speaks: the note is ready via ~5 s the help of the scoring system. The pilot measures this time, and the trigger decides after.
 
-**Ответ Gemma на пробу** (`note`): персонаж, история, краткая спокойная обстановка, «[Твои мысли]» с заметкой открывающего хода, затем фраза. Подсказка — `speak_probe.md` фазы 1 плюс строка «держись своих мыслей», без правила `[sol]`. Карточку и пункты Gemma не получает: в фазе 1 они не помогли.
+** Gemma response to sample** (`note`): character, story, brief, calm setting, "[ Your thoughts ]" with opening move note, then phrase. Hint – `speak_probe.md` phase 1 plus the string "hold on to your thoughts", no rule `[sol]`.  Gemma does not receive a card and points: in the 1 phase they did not help.
 
-## Как проверяем
+## How we check
 
-- **Ход ума.** Те же 11 разговоров и 138 ходов, что у v3, плюс 11 замыкающих. Меряем то же, что у v3: токены, время, долю ходов, успевших к фразе, время «Голосу». Тот же судья состояний, что в фазе 1, проверяет состояние после каждого хода. Ищет он ложные факты, устаревшие пункты, неверные источники и «путал имя». Замыкающие умы v3 он уже проверил в фазе 1, а для сравнения по всем ходам — теми же правилами проверяет и ходы v3 второго круга.
-- **Пробы.** Те же 67 вопросов (69 ответов), тот же судья с записью всей ветки. Ответы `bare`, `items` и `sol` берутся из полного прогона фазы 1 как есть. Новый — только `note`. Открывающий ход идёт один на встречу: все пробы после одного разговора видят одну заметку.
-- **Слепой лист.** На каждый вопрос три ответа: `bare`, `note` и `sol`.
+- **Mind-wake.** The same 11 conversations and 138 moves as v3, plus 11 closing. We measure the same as v3: tokens, time, share of moves that have time to the phrase, "time Voice". The same state judge in 1 checks the state after each move. He seeks false facts, outdated points, incorrect sources and confused "the name". He has already checked the v3 closing minds in the 1 phase, and for comparison on all moves, the same rules check the v3 moves of the second round.
+- **Samples.** Same 67 questions (69 answers), same judge with the entire branch written down.  `bare`, `items` and `sol` responses are taken from the full run of the 1 phase as is. New, just new `note`. The opening move goes alone to the meeting: all the samples after one conversation see one note.
+- **Blind leaf.** For each question, there are three answers `bare`, `note` and `sol`.
 
-## Приёмка
+## Acceptance
 
-Решает пользователь, числа — ограждения.
+Users decide, numbers are fences.
 
-| пункт | цель |
+| point | goal |
 |---|---|
-| 1. Ход ума | выходных токенов в медиане ≤ 250, максимум ≤ 600; весь ход ≤ 7,5 с; успевает к фразе ≥ 85%; «Голосу» успевает ≥ 90% |
-| 2. Чистота памяти по всем ходам | ложных фактов 0; «путал имя» 0; неверных источников 0; устаревших меньше, чем у v3 второго круга тем же судьёй |
-| 3. Помнит важное через встречи: кражу, помощь с бандитами, письмо, злость | да, на всех переходах |
-| 4. Пробы по судье | `note` верен чаще `bare` (26 из 69) и выдумывает не больше `bare` (15); цель — не меньше 80% от верных у `sol` (≥ 42) |
-| 5. Открывающий ход | «Голосу» готов за ≤ 6 с в медиане |
-| 6. Цена | вызовов Sol на фразу героя — считаем; лишние вызовы — решение пользователя |
-| 7. Слепой лист | у пользователя `note` не хуже `sol`, «плохо» ≤ 15% |
+| 1. Mind-wake | output tokens in the median ≤ 250, maximum ≤ 600; full stroke ≤ 7,5 s; catches up ≥ 85%; "The" voice is up ≥ 90% |
+| 2. Clear memory all the way | false-fact 0; "name-mix" 0; misplaced 0; less obsolete than the v3 of the second round by the same judge |
+| 3. Remembers important things through meetings: theft, help with bandits, letter, anger | yeah, all the crossings |
+| 4. Judge's tests | `note` more faithfully `bare` (26 from 69) and invent nothing more `bare` (15); the goal is not less than 80% from the faithful `sol` (≥ 42) |
+| 5. Opening move | "Voice" is ready for ≤ 6 c in the median |
+| 6. Cost |  Sol calls to the hero phrase - we believe; extra calls – the user’s decision |
+| 7. Blind leaf |  `note` is not as good as `sol`, "and it is bad" ≤ 15% |
 
-## Результаты
+## Results
 
-Малый прогон 2026-11-05, папка `small-2026-11-05/`: первые два разговора Кавалорна и первый разговор Ксардаса, 45 ходов ума и 3 замыкающих, 3 открывающих хода, 16 проб. Ошибок модели и непонятых правок нет. Полный прогон (~450 вызовов Sol) не делался.
+ 2026-11-05 Minor Run, `small-2026-11-05/` folder: Cavalorne's first two conversations and Xardas' first conversation 45 mind moves and 3 closing moves, 3 opening moves, 16 samples. No model errors and no misunderstood edits. No (~450 Sol) calls were performed.
 
-**Ход ума с памятью пунктов держит цену v3.** В тех же разговорах:
+**The mind's move with point memory holds the price v3.** Same conversations:
 
-| | фаза 2 | v3 второго круга |
+| | phase 2 | v3 second-round |
 |---|---|---|
-| выходных токенов, медиана / максимум | 162 / 293 | 151 / 294 |
-| весь ход, медиана | 6,0 с | 6,8 с |
-| весь ход успевает к фразе | 89% | 86% |
-| «Голосу» успевает к фразе | 89% | 91% |
-| устаревших пунктов, один судья в 8 точках | 1 | 1 |
-| ложных фактов, неверных источников, «путал имя» | 0, 0, 0 | 0, 0, 0 |
+| output tokens, median/maximum | 162 / 293 | 151 / 294 |
+| full-time | 6,0 s | 6,8 s |
+| full-time | 89% | 86% |
+| "The voice" is in time for the phrase | 89% | 91% |
+| ^ Old Points, One Judge in 8 Points | 1 | 1 |
+| false facts, false sources, confused "the name" | 0, 0, 0 | 0, 0, 0 |
 
-Правок 82, непонятых 0. Код сам закрыл 19 пунктов по слоту и забыл 2 мелочи.
+Editing 82, misunderstood 0. The code itself closed 19 points on the slot and forgot 2 trifles.
 
-**Открывающий ход.** «Голосу» готов через 6,2 с в медиане, то есть его надо запускать, когда герой подходит, а не когда заговорил.
+**Opening move.** "The" voice is ready via 6,2 c in the median, that is, it should be launched when the hero approaches, not when he speaks.
 
-**Пробы по судье с записью ветки** (16 проб):
+**Judge's checks with branch record** (16 sample):
 
-| | верно | частично | выдумано |
+| | rightly | partly | fictional |
 |---|---|---|---|
-| `bare` — Gemma без памяти | 8 | 5 | 3 |
-| `items` — Gemma с карточкой фазы 1 | 7 | 3 | 6 |
-| `note` — Gemma по заметке открывающего хода | 7 | 6 | 3 |
-| `sol` — Sol, как в игре | 14 | 1 | 1 |
+| `bare` — Gemma memoryless | 8 | 5 | 3 |
+| `items` — Gemma phase-card 1 | 7 | 3 | 6 |
+| `note` — Gemma opening-note | 7 | 6 | 3 |
+| `sol` — Sol, playful | 14 | 1 | 1 |
 
-**Почему заметка не помогает.**
-- **Заметка не знает вопроса.** Её пишут до фразы героя, и она предугадывает пару ходов. На деталь («почему ты твердил, чтобы я не лез под удар») в ней ответа нет. Gemma отвечает в тоне заметки, но без нужной детали, и судья ставит «частично».
-- **Gemma цепляется за заметку.** Строка «Поздоровается → живой! Я уж счёл тебя погибшим» в заметке Кавалорна попала в 5 из 6 его ответов, на какой бы вопрос они ни были.
-- **Отвечать из истории Gemma хуже Sol.** В 50 пробах о разговоре, который у обеих моделей лежит в одной и той же истории, Sol верен в 36 и выдумывает в 1, Gemma без памяти — в 16 и в 9. `recall` Sol вызывал только в 6 ответах из 69. Первым выводом было «дело в модели, а не в памяти». Проверка ниже его уточняет: Gemma плохо выбирает нужное и удерживается от дорисовки, а готовый ответ озвучивает хорошо. Вдобавок подсказка проб мешала ей сама.
+**Why the note doesn't help.**
+- **Note doesn't know the question.** It's written to the hero's phrase, and it predicts a couple of moves. The detail ("Why did you tell me not to get under attack") is not answered. Gemma the judge responds in the tone of the note, but without the necessary detail, and the "judge puts the".
+- **Gemma clung to the note.** The line "Hello to the living! I thought you were dead" in the note Cavalorna got into 5 from 6 of his answers, whatever question they were.
+- **Answering from Gemma 's story is worse Sol.** In 50, they sampled a conversation that both models had in the same story Sol sure 36 and invent 1, Gemma memoryless 16 ot 9. `recall` Sol only in 6 responses from the 69. The first conclusion was "the thing is in the model, not in memory.". Check below it clarifies: Gemma poorly chooses the right and is kept from finishing, and the finished answer sounds good. In addition, the tip of the samples interfered with her herself.
 
-**Что из этого следует.** Общая память пунктов как память Sol годится. Её пишет одна свёртка на разговор (фаза 1) или ход ума (фаза 2), и обе чистые. Заметка, написанная до вопроса, Gemma не помогает. Пути — после проверки, в её конце.
+**What does this mean.** Shared memory points as a memory Sol fit. It is written by one convolution per conversation (1 phase) or the mind (2 phase), and both are pure. Notes written before the question, Gemma does not help. The paths after the check, at its end.
 
-## Проверка: умеет ли Gemma озвучить готовое
+## Check: can Gemma voice ready-made
 
-**Вопрос.** Пользователь: Sol в нашей схеме только думает, а Gemma озвучивает. Неужели она не может просто сказать готовое — сходить за памятью и озвучить то, что лежит в контексте?
+**Question.** User: Sol in our scheme only thinks, and Gemma voices. Can't she just say what she's ready to do, go for a memory and say what's in context?
 
-**Как проверяли.** Взяли 69 проб полного прогона фазы 1. История — та же, что у Gemma там. Вместо памяти и подсказки в промпте одно из следующего (`voice_ready.py`). Судья тот же — `judge_probe.md` с записью ветки. Ответы фазы 1 (`bare`, `items`, `sol`) взяты из её прогона без новых вызовов.
+**How they checked.**  69 samples of full phase run 1. The story is the same as Gemma 's. Instead of memory and hints in the prompt one of the following (`voice_ready.py`). Judge Same - `judge_probe.md` with branch record. Phase responses 1 (`bare`, `items`, `sol`) taken from its run without further challenges.
 
-| Что у Gemma, кроме истории | верно | частично | выдумано | неверно |
+| What does Gemma have besides history | rightly | partly | fictional | wrongly |
 |---|---|---|---|---|
-| ничего, подсказка фазы 1 (`bare`) | 26 | 22 | 15 | 6 |
-| ничего, честная подсказка (`fair_bare`) | 29 | 21 | 13 | 6 |
-| память под вопрос, подсказка фазы 1 (`items`) | 26 | 16 | 18 | 8 |
-| память под вопрос, честная подсказка (`fair_items`) | 29 | 20 | 17 | 3 |
-| эталонный ответ как «мысли» (`oracle`) | 35 | 13 | 11 | 10 |
-| ответ Sol как «мысли» (`solthought`) | 38 | 14 | 10 | 7 |
-| **эталонный ответ: «ответ решён, скажи его»** (`say_oracle`) | **53** | 7 | 6 | 3 |
-| **ответ Sol: «ответ решён, скажи его»** (`say_sol`) | **45** | 12 | 6 | 6 |
-| Sol отвечает сам (`sol`) | 52 | 11 | 3 | 2 |
+| nothing, phase hint 1 (`bare`) | 26 | 22 | 15 | 6 |
+| nothing, honest hint (`fair_bare`) | 29 | 21 | 13 | 6 |
+| memory in question, phase hint 1 (`items`) | 26 | 16 | 18 | 8 |
+| A questionable memory, an honest clue (`fair_items`) | 29 | 20 | 17 | 3 |
+| reference answer as "thoughts" (`oracle`) | 35 | 13 | 11 | 10 |
+|  Sol 's answer "as thoughts" (`solthought`) | 38 | 14 | 10 | 7 |
+| **the answer is: The "answer is solved, tell it."** (`say_oracle`) | **53** | 7 | 6 | 3 |
+| ** Sol: "The answer is solved, tell it."** (`say_sol`) | **45** | 12 | 6 | 6 |
+| Sol answer (`sol`) | 52 | 11 | 3 | 2 |
 
-Пояснения к строкам таблицы:
-- **«Подсказка фазы 1».** Это `speak_probe.md`: «в ответе нет ни согласия, ни отказа, ни обещания… решишь потом». Память там подписана: «герою её не пересказывай».
-- **«Честная подсказка».** Отвечай по разговорам и памяти, передай суть как было — факты, согласие или отказ. Ничего не добавляй.
-- **«Мысли».** Подача заметки фазы 2: «[Твои мысли — их слышишь только ты]» вместе с подсказкой фазы 1.
-- **«Ответ решён, скажи его».** Суть стоит отдельным блоком. Велено передать её своими словами: факты, согласие или отказ, ничего не добавляя. Запрета «решишь потом» нет.
+Explanation of the rows of the table:
+- **"Phase hint 1".**  `speak_probe.md`: "There is no consent, no refusal, no promise... you decide later". The message is: Do "not tell the hero.".
+- **"An honest clue".** Answer by conversations and memory, convey the essence as it was - facts, consent or refusal. Don't add anything.
+- **"Thoughts".** Submit a 2: "[ Your thoughts – only you can hear them ]" along with a phase hint 1.
+- **"The answer is solved, tell him".** The essence stands alone in a block. I have to give it in my own words: facts, consent or refusal, without adding anything. There is no ban on "deciding later".
 
-Первая фраза Gemma во всех строках звучит через 0,38–0,47 с в медиане.
+The first Gemma phrase in all lines sounds through 0,38–0,47 with the median.
 
-**Что видно.**
-- **Готовый ответ Gemma озвучивает.** По эталону с подачей «скажи его» она на уровне Sol: 53 против 52. Ответ Sol она сохраняет в 44 из 52 проб, где Sol был прав. Теряются куски сути, например у Ксардаса — Хоринис и Глаз Инноса.
-- **Подача решает.** Тот же эталон как «мысли» с запретом соглашаться и отказывать даёт 35. Gemma отвечает общей фразой в характере, а суть пропускает: «твоя задача — выжить» вместо «доберись до Хориниса». Эталон же часто и есть отказ или подтверждение.
-- **Ответить по памяти — другая задача, и она Gemma не даётся.** Даже с честной подсказкой это 29 из 69, что с памятью, что без. Поиск под вопрос (`items_for`) положил нужный факт целиком перед ней в 18 пробах, частично в 19, а в 32 не положил вовсе. Разметку делал отдельный агент Claude Sonnet, четыре случая сверил я. На этих 18 Gemma верна в 11 случаях с честной подсказкой и в 9 с подсказкой фазы 1, Sol — в 16. Ошибки: придумывает исход боя и события («я вырезал их всех» при оборванной схватке) и читает положение на конец разговора как нынешнее («раз мы сейчас здесь»).
-- **Предел этой проверки.** У `say_oracle` эталон — одновременно и вход, и подсказка судье, так что это верхняя граница. Короткую суть, которую Sol пишет для Gemma, отдельно не мерили. Вместо неё взят его полный ответ из фазы 1: первый токен — 2,3 с в медиане, весь ответ — 4,1 с.
+**What do you see.**
+- **Ready answer Gemma voices.** According to the standard with the filing of "say it" it is at the level of Sol: 53 vs 52.  Sol response she saves in 44 from 52 samples where Sol was correct. Lost pieces of essence, for example, Xardas – Khorinis and the Eye of Innos.
+- **Serve decides.** The same standard as "thoughts" with the prohibition to agree and refuse gives 35. Gemma the answer is a general phrase in character, and the essence "misses: your task is to" survive "instead of get to Khorinis". The standard is often a refusal or confirmation.
+- **Answering from memory is another task, and Gemma is not given.** Even with honest hint it is 29 from 69, what with memory, what without. (`items_for`) put the whole thing in front of her in 18 samples, partly in 19, and not at all in 32. The markup was done by a separate Claude Sonnet agent, four cases I checked. On these 18 Gemma is true in 11 cases with honesty clue-in 9 phase-wise 1, Sol - 16. Mistakes: Invents the outcome of the fight ("and event I cut them" all out in a broken fight) and reads the end-of-conversation position as current ("because we're here now").
+- **Limit of this verification.**  `say_oracle` has a reference, both an input and a prompt to the referee, so that's the upper limit. The short essence that Sol writes for Gemma is not separately measured. Instead, it is taken its full response from the 1 phase: the first token is 2,3 with median, the whole answer is 4,1 s.
 
-**Пути.** Решение — за пользователем.
-1. **Sol пишет суть после вопроса, Gemma её озвучивает.** Это схема «Sol думает, Gemma говорит». Классификатор отдаёт вопросы о прошлом пути «суть от Sol». Gemma сразу говорит первые слова (0,4 с), потом озвучивает суть с подачей «скажи его». Память пунктов идёт в обстановку Sol. Цена — около 7 верных ответов из 69 против Sol и время его сути до голоса. Короткую суть ещё надо измерить.
-2. **Sol отвечает сам.** 52 из 69, голос раньше на время озвучки. Но в этой части Sol уже говорит, а не только думает.
-3. **Поиск кодом и Gemma без Sol** — сейчас не годится: поиск приносит факт целиком в 18 из 69, а выбрать из памяти Gemma не умеет. Улучшать его стоит, только если найдётся поиск, который выдаёт один нужный факт. Тогда подача «скажи его» даёт уровень Sol.
+**Ways.** The decision is up to the user.
+1. **Sol the question is then answered, Gemma is the.** It's a scheme of "Sol thinks Gemma says". The classifier asks questions about the past path "of the Sol". Gemma he immediately speaks the first words (0,4 s,)then voices the essence with the presentation "of say it.". Point memory goes into the situation Sol. Price - about 7 correct answers from 69 vs Sol and its essence time before the vote. The shorter thing still needs to be measured.
+2. **Sol answer.** 52 from 69, voice earlier at voiceover time. But in this part, Sol is already talking, not just thinking.
+3. **Search code and Gemma without Sol** — now it is not good: the search brings the fact entirely to 18 from 69, and to choose from memory Gemma can not. It is worth improving only if there is a search that gives one necessary fact. Then the "say him" pitch gives the level Sol.
 
-## Данные и запуск
+## Data and execution
 
-Записи лежат вне git, в `~/.local/share/gothic-ai/research/2026-11-05-shared-memory-phase2/<прогон>/`. Малый прогон стенда — `small-2026-11-05/`: первые два разговора Кавалорна (ad6051dd → a2b79828) и первый Ксардаса (69db6f59), судья состояний — `--stride 8`.
+The records are outside git, in `~/.local/share/gothic-ai/research/2026-11-05-shared-memory-phase2/<прогон>/`. A little run of the test bench `small-2026-11-05/`: Cavalorne's first two conversations (ad6051dd → a2b79828) and the first Xardasa (69db6f59), judge of conditions — `--stride 8`.
 
-**Входы** (вне git), те же, что у фазы 1:
-- `2026-11-02-sol-mind/turns.jsonl` и трассы, на которые он ссылается;
-- `2026-11-02-sol-mind-v3r2/memory.sqlite3` — журнал памяти игры с ветками сохранений, по нему идёт перенос;
-- `2026-11-02-sol-mind-v3r2/minds.jsonl` — ходы ума v3 второго круга, их проверяет тот же судья состояний;
-- `2026-11-04-shared-memory/probes.json` — 67 проб;
-- `2026-11-04-shared-memory/full-2026-11-05/` — полный прогон фазы 1: ответы `bare`, `items`, `sol` и их суждения.
+**Entrances** (outside git), the same as the phase 1:
+- `2026-11-02-sol-mind/turns.jsonl` and the paths to which he refers;
+- `2026-11-02-sol-mind-v3r2/memory.sqlite3` — game memory log with save branches, it is transferred;
+- `2026-11-02-sol-mind-v3r2/minds.jsonl` —  v3 second-round mind moves, checked by the same state judge;
+- `2026-11-04-shared-memory/probes.json` — 67 sample;
+- `2026-11-04-shared-memory/full-2026-11-05/` — complete run of 1: `bare`, `items`, `sol` responses and judgments.
 
-**Код:** [`mind2.py`](mind2.py). Хранилище пунктов, журнал с номерами строк, спокойная обстановка, история и судьи берутся импортом из [`stand.py`](../2026-11-04-shared-memory-phase1/stand.py) и [`memory_items.py`](../2026-11-04-shared-memory-phase1/memory_items.py) фазы 1, разбор «Голосу» и действий — из [`mind.py`](../../npc-agent/2026-11-02-sol-mind/mind.py) ума v3. Скопированы с правкой два помощника: `fold_turn` — это `memory_items.fold`, но мелочь и желания «сейчас» забываются только в замыкающем ходе, как в v3; `sol_turn` — это `mind_stream` v3 с готовым списком сообщений. Промпты:
-- [`mind_turn_items.md`](mind_turn_items.md) — ход ума: `mind_turn_v3_r2.md` с грамматикой пунктов фазы 1 (источник, «герой», хвост `[о: …; стр: …]`, слоты, столкновения);
-- [`opening_turn.md`](opening_turn.md) — открывающий ход;
-- подсказка ответа Gemma `note` — [`speak_probe.md`](../2026-11-04-shared-memory-phase1/speak_probe.md) фазы 1 и строка «Держись своих мыслей…»;
-- судьи — [`judge_items.md`](../2026-11-04-shared-memory-phase1/judge_items.md) и [`judge_probe.md`](../2026-11-04-shared-memory-phase1/judge_probe.md) фазы 1.
+**Code:** [`mind2.py`](mind2.py). Point storage, line number log, calm environment, history and judges are taken by import from [`stand.py`](../2026-11-04-shared-memory-phase1/stand.py) and [`memory_items.py`](../2026-11-04-shared-memory-phase1/memory_items.py) phase 1, analysis of "Voice" and actions - from [`mind.py`](../../npc-agent/2026-11-02-sol-mind/mind.py) mind v3. Two assistants are copied with editing: `fold_turn` is `memory_items.fold`, but the trifle and desires of "the now are" forgotten only in the closing course, as in the case of the now v3; `sol_turn` — this is a `mind_stream` v3 with a ready-made message list. Prompts:
+- [`mind_turn_items.md`](mind_turn_items.md) — mindset: `mind_turn_v3_r2.md` with grammar of 1 phase points (source, "hero", `[о: …; стр: …]` tail, slots, collisions);
+- [`opening_turn.md`](opening_turn.md) — opening-move;
+-  Gemma `note` — [`speak_probe.md`](../2026-11-04-shared-memory-phase1/speak_probe.md) 1 response prompt "and Hold on to your thoughts…";
+- judges – [`judge_items.md`](../2026-11-04-shared-memory-phase1/judge_items.md) and [`judge_probe.md`](../2026-11-04-shared-memory-phase1/judge_probe.md) phases 1.
 
-**Запуск** из `server/`:
+**Running** from `server/`:
 
 ```sh
 R=~/.local/share/gothic-ai/research
@@ -154,31 +154,31 @@ uv run python $S sheet $D
 uv run python $S summary $D
 ```
 
-**Что делают команды:**
-- **`mind`.** Ход Sol перед каждой фразой героя, то есть после ответа NPC на прошлую, и замыкающий ход в конце разговора, как в v3.
-  - Sol видит историю хода, обстановку, строки этого разговора с номерами до фразы героя (в замыкающем — все), строки хроники до неё и память — `render_for_sol` с номерами пунктов и столкновениями. Нумерация — та же, что у свёртки фазы 1, номера от хода к ходу не меняются.
-  - Перед ходом идёт `prepare` (время, остывание чувств), после — `fold_turn` и `apply_truth` по фактам ветки до фразы. «Голосу», `[Скажу]` и вызовы разбираются, как в v3; вызовы только записываются.
-  - В `minds.jsonl` на ход: заметка, правки, счёт разбора, usage, первый токен, время «Голосу» (появился заголовок «[Правки]»), весь ход, окно до фразы героя, память до хода и состояние после. Две попытки в одном бюджете 90 с, как в v3.
-  - `--conv` берёт разговор с его источниками переноса. Готовое не повторяется: ход с ошибкой делается заново вместе с остатком разговора и всеми разговорами, перенесёнными из него. `--redo` делает названные разговоры заново с начала. Открывающие ходы, ответы `note` и суждения по переделанным разговорам стираются.
-- **`opening`.** Один ход Sol на каждый разговор из `ask_after` проб, у которого есть замыкающая память. Вход: история, как её даёт игра на конец разговора, и заметка «Новая встреча»; спокойная обстановка через игровой час (`calm_situation`) со строкой «С прошлого раза прошло: 1 ч»; память после замыкающего хода, остывшая за этот час. Инструментов нет. Правки применяются к копии памяти. В `openings.jsonl` — заметка, правки, время «Голосу» и всего хода, состояние.
-- **`answer`.** Расписание — пробы, у разговора `ask_after` которых есть заметка открывающего хода (`schedule.json`).
-  - Ответы `bare`, `items`, `sol` и их суждения копируются из прогона `--from` с полем `copied_from`.
-  - Новый ответ — `note`: история, краткая спокойная обстановка, «[Твои мысли — их слышишь только ты]» с заметкой, подсказка, фраза. Gemma прогревается без фразы, в выделенном слоте 2.
+**What teams do:**
+- **`mind`.**  Sol moves before each character phrase, i.e. after NPC 's response to the past, and closes the course at the end of the conversation, as in the previous one v3.
+  - Sol sees the history of the course, the situation, the lines of this conversation with numbers to the hero's phrase (in the closing - all), the lines of the chronicle before it and memory - `render_for_sol` with point numbers and collisions. Numbering is the same as the 1 phase convolution, the numbers do not change from turn to turn.
+  - It's coming before it goes `prepare` (time, cooling of the senses), after `fold_turn` and `apply_truth` the factual branch before the phrase. "Voice," `[Скажу]` and the challenges are addressed as v3; calls are only recorded.
+  - In `minds.jsonl` on the move: note, edits, parsing score, usage, the first token, the "time" of (the Voice the title "[ Edit ]"), the entire move, the window to the hero’s phrase, the memory before the move and the state after. Two attempts in the same 90 budget as in the v3.
+  - `--conv` he speaks to his sources of transfer. The finished thing is not repeated: the error move is made anew, along with the remainder of the conversation and all the conversations transferred from it. `--redo` makes the said conversations over again from the beginning. Opening moves, `note` responses and judgments on reworked conversations are erased.
+- **`opening`.** One Sol move for each conversation from `ask_after` samples that has a closing memory. Entrance: the story as it gives the game at the end of the conversation, and the "note New meeting"; calm environment through the game hour (`calm_situation`) with the line "Last time passed: 1 h"; the memory after the closing move, cooled during this hour. No tools. The amendments apply to a copy of the memory.  `openings.jsonl` - note, edits, time "Voice" and the whole move, state.
+- **`answer`.** Schedule – samples, the conversation `ask_after` which has a note of the opening move (`schedule.json`).
+  -  `bare`, `items`, `sol` and their judgments are copied from the `--from` run with the field `copied_from`.
+  - The new answer is `note`: history, a brief calm atmosphere "[Your thoughts are only you who hear them]"with a note, a hint, a phrase. Gemma heated without a phrase, in a dedicated slot 2.
 - **`judge`.**
-  - Состояния: память после хода фазы 2 и ум v3 второго круга в тех же точках, один судья. Судья видит обстановку хода, строки разговора и хроники до этой минуты, память до хода и после него. `--stride N` берёт каждый N-й ход разговора и все замыкающие; без него — все ходы. Пишет `judge_states.jsonl`.
-  - Пробы: только ответы `note`, с записью ветки, как в фазе 1. Пишет `judge_answers.jsonl`.
-- **`sheet`.** На пробу три ответа — `bare`, `note`, `sol` — в перемешанном порядке. Пишет `sheet.json` и ключ `sheet_key.json`.
-- **`summary`.** Печатает числа пунктов 1–6 и пишет `summary.json`:
-  1. ход ума фазы 2 и v3 второго круга на тех же ходах;
-  2. ложные факты, устаревшие, неверные источники и «путал имя» обеих систем и устаревшие на общих точках;
-  3. пункты про кражу, бандитов, письмо и злость в памяти на каждом переходе Кавалорна и есть ли тема в заметке открывающего хода;
-  4. вердикты проб по видам для `bare`, `items`, `note`, `sol`;
-  5. время открывающего хода;
-  6. вызовы Sol на фразу героя: сейчас, v3, фаза 2 без ответов Sol и фаза 2 с ответами Sol по маршруту v3;
+  - States: memory after 2 and second-circle v3 mind at the same points, one judge. The judge sees the setting of the move, the lines of conversation and chronicles up to this minute, the memory before the move and after it. `--stride N` take every N course of conversation and all the closing; without him, all moves. Writes `judge_states.jsonl`.
+  - Samples: `note` responses only, with branch writing as in phase 1. Writes `judge_answers.jsonl`.
+- **`sheet`.** Three responses to the test— `bare`, `note`, `sol` —in a mixed order. Writes `sheet.json` and key `sheet_key.json`.
+- **`summary`.** Prints 1–6 numbers and writes `summary.json`:
+  1.  2 and v3 phases of the second round on the same moves;
+  2. false facts, outdated, incorrect sources and "mutated the name" of both systems and outdated at common points;
+  3. items about theft, bandits, writing and anger in memory at each crossing Cavalorne and whether there is a topic in the opening move note;
+  4. sample-sampling `bare`, `items`, `note`, `sol`;
+  5. opening-time;
+  6.  Sol calls to the hero's phrase: Now, v3,  2 without Sol and 2 with Sol responses along the route v3;
 
-  а также вызовы Sol этого прогона по командам. Пункт 6 считает один открывающий ход на разговор. В пилоте открывающий ход и ход ума перед первой фразой идут оба, хотя стоят в одной точке.
+  and also Sol calls of this run by commands.  6 counts one opening move for conversation. In the pilot, both are opening the course and the course of the mind before the first phrase, although they are at the same point.
 
-**Проверка «озвучить готовое»** — [`voice_ready.py`](voice_ready.py). Варианты `gist` и `gist_stall` (суть от Sol, раздумье Gemma) описаны в [замере сути](../../npc-agent/2026-11-05-sol-gist/README.md). Она берёт расписание, историю и сохранённую память под вопрос из полного прогона фазы 1. Каждый вариант пишется в свою папку `<вариант>-2026-11-05/` рядом с малым прогоном. Ответ записан как `note`, поэтому его судит `mind2.judge` с записью ветки. Разметка, был ли нужный факт в памяти Gemma, лежит вне git, в `items_labels.jsonl` папки `fair_items-2026-11-05/`.
+**Verification "of voice ready"** — [`voice_ready.py`](voice_ready.py). The `gist` and `gist_stall` variants (the essence of Sol, the Gemma reflection) are described in [measurement](../../npc-agent/2026-11-05-sol-gist/README.md). It takes the schedule, history and stored memory into question from a full phase run 1. Each option is written to its `<вариант>-2026-11-05/` folder next to the small run. The answer is recorded as `note`, so it is judged by `mind2.judge` with the branch record. Whether the desired fact was in Gemma memory lies outside git, in the `items_labels.jsonl` folder `fair_items-2026-11-05/`.
 
 ```sh
 S=../reports/npc-memory/2026-11-05-shared-memory-phase2/voice_ready.py

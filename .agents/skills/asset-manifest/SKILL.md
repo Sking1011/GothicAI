@@ -1,27 +1,27 @@
 ---
 name: asset-manifest
-description: Учёт сдачи, замены, снятия и приёмки игровых ассетов GothicAI. Сверка рабочей установки с манифестом и переписью оригинальных моделей.
+description: Track delivery, replacement, removal and acceptance of GothicAI game assets. Compare the working installation against the manifest and inventory of original models.
 ---
 
-# Учёт игрового ассета
+# Tracking game assets
 
-[Манифест](../../../data/content/manifest.json) описывает рабочую установку проекта на Mac. Порядок поставки игроку и границы переписи моделей описаны в [документации](../../../docs/content-delivery.md#состав-рабочей-игры).
+The [manifest](../../../data/content/manifest.json) describes the project's working installation on Mac. The [delivery guide](../../../docs/content-delivery.md#composition-of-the-work-game) covers distribution to players and the scope of the model inventory.
 
-## Что изменилось
+## What changed
 
-- Кандидат остался в Blender, `content-staging` или на отдельном стенде — запиши версию и путь в журнале ассета. На этом учёт кандидата закончен. Для установки в рабочую игру нужно поручение.
-- Изменились файлы рабочей игры или пользователь принял решение по установленной версии — обнови манифест в том же изменении. Если поменялось только решение, сохрани сведения о снимке.
+- If the candidate stayed in Blender, `content-staging` or a separate test environment, record its version and path in the asset log. That completes tracking for this candidate. Installing it in the working game requires instructions.
+- If files in the working game changed or the user made a decision on the installed version, update the manifest in the same change. Preserve snapshot information when only the decision changed.
 
-## Рабочая установка
+## Working installation
 
-1. **Сверь рабочие файлы.** Из корня репозитория выполни команду ниже до и после правки. Она читает каталог установки, печатает добавленные, изменённые и отсутствующие пути, фактические пары `[SHA-256, байты]` и расхождения итогов. Код выхода 0 означает совпадение. На другой машине укажи путь к проверенной копии того же снимка. Если нужного снимка нет, укажи в отчёте, какую версию осталось сверить.
+1. **Check the working files.** Run the following command from the repository root before and after editing. It reads the installation directory and reports added, modified and missing paths, actual `[SHA-256, bytes]` pairs and differences in totals. Exit code 0 means a match. On another machine, supply the path to a verified copy of the same snapshot. If the required snapshot is unavailable, report which version still needs checking.
 
    ```sh
    python3 .agents/skills/asset-manifest/scripts/compare_install.py ~/.local/share/gothic-ai/content
    ```
 
-2. **Обнови компонент и решение.** В `components` запиши затронутые `files` и игровые имена в `entries`, если они есть. Общие индексы принадлежат `installation-indexes`, каждый путь имеет одного владельца. Основание для версии и решения положи в `evidence` со ссылкой на запись в репозитории. Для установленной пробы используй `installed_under_review`. Применяй остальные значения по словарю `decisions`. Явный выбор пользователя относится к указанной версии или перечисленным вариантам. При частичной приёмке веди поимённые списки внутри компонента. При замене или снятии версии проверь, какие файлы действительно ушли с диска.
-3. **Проверь, что заменилось в оригинале.** Сверь игровой ключ с индексами базы и установленной привязкой. При смене статуса исходной модели перенеси её имя между списками `original_models.geometry` и пересчитай `original_models.basis.counts`. Для отдельных NPC, вариантов тела, размещений и кусков мира обнови соответствующие записи в `original_models`. Для скелетов и анимаций проверь `model_companions`. После снятия подмены проверь остальные привязки к той же модели. Новая текстура сохраняет прежний статус геометрии. Новый объект без аналога в базе учитывается в своём компоненте.
-4. **Сверь снимок целиком.** При изменении файлов обнови поле `date` в корне, а в `installed_snapshot` — число путей, байты и число уникальных SHA. Если сменился сборочный набор, зафиксируй его `staging_set` и SHA-256 его `composition.json` в `staging_manifest_sha256`. Сверь показатели `working_set_audit` с этим набором и индексами установки. Для `matches_feed` сравни полную таблицу путей и пар с `play-content/current.json` на хранилище. Записывай `matches_feed: true` только при полном совпадении. SHA-256 файла `current.json` и время публикации должны относиться к одной копии. Если параллельная работа дала чужие расхождения, сохрани их принадлежность и сверься с воспроизводимой версией перед фиксацией итогов.
+2. **Update the component and decision.** Under `components`, record the affected `files` and any in-game names in `entries`. Shared indexes belong to `installation-indexes`. Each path has exactly one owner. In `evidence`, link to the repository record supporting the version and decision. Use `installed_under_review` for an installed trial. Follow the `decisions` dictionary for other values. An explicit user choice applies to the specified version or listed variants. For partial acceptance, maintain named lists within the component. On replacement or removal, check which files actually disappeared from disk.
+3. **Check what changed in the original inventory.** Compare the game key against the base indexes and the installed binding. If an original model changes status, move its name between the lists in `original_models.geometry` and recalculate `original_models.basis.counts`. Update the relevant `original_models` entries for individual NPCs, body variants, placements and world chunks. Check `model_companions` for skeletons and animations. After removing an override, check the remaining bindings to that model. A texture change leaves geometry status unchanged. Track new objects with no base equivalent in their own component.
+4. **Verify the entire snapshot.** When files change, update the root `date` and record path count, bytes and unique SHA count in `installed_snapshot`. When the build set changes, record its `staging_set` and the SHA-256 of its `composition.json` in `staging_manifest_sha256`. Verify `working_set_audit` against the set and the installed indexes. For `matches_feed`, compare the entire table of paths and pairs with `play-content/current.json` in storage. Set `matches_feed: true` only for an exact match. The SHA-256 and publication time must refer to the same copy of `current.json`. If concurrent work caused unrelated differences, retain their attribution and verify against a reproducible version before recording the results.
 
-В отчёте укажи компонент, версию и результат сверки. На выбор вынеси только варианты, по которым ещё нужно решение пользователя.
+Report the component, version and verification result. Present only the options that still require a user decision.

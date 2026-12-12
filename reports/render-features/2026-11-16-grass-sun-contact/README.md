@@ -1,153 +1,153 @@
-# Солнце на траве: тени травинок экранным лучом
+# Sun on the grass: shadows of grass with a screen beam
 
-Статус: исследование и первый круг, 2026-11-16. Вид принят пользователем по клипам 2026-11-16.
+Status: Research and First Circle, 2026-11-16. View received by user via clips 2026-11-16.
 
-Продолжение [замера контактных теней](../2026-11-15-night-interiors/README.md#шаг-3-замер-контактных-теней). Из его вывода оставался один пункт — «Солнце на траве»: травинки не затеняют ни землю у корня, ни друг друга.
+Continuation [contact shadow measurement](../2026-11-15-night-interiors/README.md#3-step-measurement-of-contact-shadows). From his conclusion remained one point – "the Sun on the grass": grass grass does not obscure the ground at the root, nor each other.
 
-## Коротко
+## Summary
 
-- **Причина.** Травинка не рисуется ни в карты теней, ни в сцену лучей. Землю под травой темнит множитель материала без формы, сама травинка темнее у корня по своей длине. Тени от конкретной травинки нет.
-- **Как в жизни.** Тень травинки длиной в её высоту при солнце в 45° и вчетверо длиннее под вечер; резкая у корня и размытая уже в полуметре. В густой траве на солнце остаётся от десятой до половины земли.
-- **Как у других.** Траву в карты теней стараются не рисовать, а мелкую тень берут коротким лучом по буферу глубины: контактные тени Unreal, экранные тени Bend Studio в Days Gone.
-- **Способ.** Короткий луч к солнцу по буферу глубины для освещённых пикселей вблизи камеры. Тень бросает только пиксель травинки: всё остальное уже есть в карте теней.
+- **Reason.** The grass is not drawn in shadow maps or in the scene of rays. The ground under the grass darkens the multiplier of material without shape, the blade of grass itself is darker at the root in its length. There is no shadow from a particular blade of grass.
+- **Like life.** The shadow of a blade of grass is long in its height in the sun in 45° and four times longer in the evening; squishy at the root and blurred already half a meter away. In the thick grass in the sun remains from ten to half of the earth.
+- **Like others.** Grass in the shadow maps try not to draw, and the fine shadow is taken with a short beam along the depth buffer: contact shadows Unreal, on-screen shadows Bend Studio in the image Days Gone.
+- **Approach.** Short beam to the sun on the depth buffer for illuminated pixels near the camera. The shadow casts only a pixel of a blade of grass: everything else is already in the shadow map.
 
-## Что видно сейчас
+## What you see now
 
-Замер 2026-11-15, RTX 3080, 2560×1440, герой на лугу ([лист](../2026-11-15-night-interiors/contact-grass.jpg)):
+Measuring 2026-11-15, RTX 3080, 2560×1440, hero in the meadow ([sheet](../2026-11-15-night-interiors/contact-grass.jpg)):
 
-- травинки стоят на ровно освещённой земле, тени от них нет ни в полдень, ни при низком солнце;
-- тень героя и деревьев на траву ложится — это карта теней;
-- земля под стоячей травой темнее на 28 % (`GrassGroundShade`), с 10 до 24 м это затемнение сходит к дальнему виду.
+- the grasses are on the flatly lit ground, there is no shadow from them at noon or at low sun;
+- the shadow of the hero and the trees falls on the grass - this is a map of shadows;
+- the ground under the standing grass is darker at 28 % (`GrassGroundShade`), from 10 to 24 m this dimming descends to distant view.
 
-## Как это выглядит в жизни
+## Real-world appearance
 
-Числа — расчёт, не измерение по фотографии. Они задают порядок.
+Numbers – calculation, not measurement by photography. They set the order.
 
-**Длина тени.** Травинка высотой h при высоте солнца e бросает тень длиной h / tg e.
+**Length of shadow.** Grass h high at e sun height casts shadow long h / tg e.
 
-| Высота солнца | Длина тени | Травинка 20 см |
+| Height of the sun | Length of shadow | Grass 20 cm |
 |---|---|---|
-| 60° (полдень летом) | 0,58 h | 12 см |
-| 45° | 1,0 h | 20 см |
-| 30° | 1,7 h | 35 см |
-| 15° (вечер) | 3,7 h | 75 см |
+| 60° (midsummer) | 0,58 h | 12 cm |
+| 45° | 1,0 h | 20 cm |
+| 30° | 1,7 h | 35 cm |
+| 15° (evening) | 3,7 h | 75 cm |
 
-**Резкость.** Солнце — диск в 0,53°, полутень шириной 0,9 % расстояния от травинки до земли. У корня тень резкая; тень травинки шириной 0,5 см теряет ядро в 54 см от неё, шириной 1,3 см — в 1,4 м. Дальше это уже не тень, а общее притемнение.
+**Sharpness.** Sun – disc in 0,53°, penumbra of a width of 0,9 % of the distance from blade of grass to the ground. The root has a sharp shadow; shadow of a blade of grass with a width of 0,5 cm loses the core in 54 cm from it, the width of 1,3 cm - in 1,4 m. It is no longer a shadow, but a general darkness.
 
-**Доля освещённой земли.** По закону Бера — Ламберта для полога: доля земли на солнце равна exp(−0,5 · L / sin e), где L — площадь листьев над единицей площади земли.
+**Share of illuminated land.** According to Behr-Lambert law for canopy: the share of land in the sun is equal to exp(−0,5 · L / sin e), where L is the area of leaves above the unit of land area.
 
-| Трава | 60° | 30° |
+| grass | 60° | 30° |
 |---|---|---|
-| редкая, L = 1 | 56 % | 37 % |
-| обычная, L = 2 | 32 % | 14 % |
-| густая, L = 4 | 10 % | 2 % |
+| rare, L = 1 | 56 % | 37 % |
+| common, L = 2 | 32 % | 14 % |
+| thick, L = 4 | 10 % | 2 % |
 
-Отсюда вид: в полдень земля между травинками пятнистая, под вечер почти вся в тени, и освещены только верхние части травинок.
+Hence the view: at noon the ground between the blades of grass is spotty, in the evening almost all in the shade, and only the upper parts of the blades of grass are illuminated.
 
-## Как решают другие
+## How other projects solve this
 
-- **Unreal.** Epic пишет, что с виртуальными картами теней контактные тени для резкого контакта больше не нужны; они остаются для того, что в карты не рисуется ([документация VSM](https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine?lang=en-US)). На форуме Epic для травы советуют выключить ей динамическую тень и включить контактную: трава в картах теней дорога, потому что качается и кэш страниц для неё не работает ([обсуждение](https://forums.unrealengine.com/t/relationship-between-virtual-shadow-map-and-contact-shadow/1838586)). Это мнение участников форума, не замер.
-- **Bend Studio, Days Gone.** Экранные тени дополняют карты теней мелкой деталью; Days Gone — первая игра, где приём применён к свету солнца, код примера выложен ([статья Bend](https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/)). Числа выборок и цены на странице нет.
-- **Ghost of Tsushima.** Доклад «Procedural Grass in Ghost of Tsushima» ([GDC Vault](https://gdcvault.com/play/1027214/contactUs)) — травинки геометрией, как у нас. Про тени травы первоисточник прочитать не удалось: пересказы говорят об экранных тенях для мелкой детали, это не проверено.
-- **Ловушки, общие для экранных теней.** Тень пропадает, когда то, что её бросает, закрыто или ушло за край экрана. Тонкий предмет тоньше шага луча даёт шум. У буфера глубины нет толщины: за ближним предметом луч либо видит сплошную стену, либо ничего. Двойная тень там, где предмет уже есть в карте теней.
+- **Unreal.** Epic with virtual shadow maps, contact shadows are no longer needed for sharp contact; they are not in the cards that they are drawn ([documentation VSM](https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine?lang=en-US)). On the Epic forum for grass, it is advised to turn off the dynamic shadow and turn on the contact: grass in shadow maps is expensive, because it swings and the cache of pages for it does not work ([discussion](https://forums.unrealengine.com/t/relationship-between-virtual-shadow-map-and-contact-shadow/1838586)). This is the opinion of the forum participants, not frozen.
+- **Bend Studio, Days Gone.** Screen shadows complement shadow maps with fine detail; Days Gone — the first game where the technique is applied to the light of the sun, the code of the example is laid out ([article Bend](https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/)). No sample number and price on the page.
+- **Ghost of Tsushima.** "Procedural Grass in Ghost of Tsushima" ([GDC Vault](https://gdcvault.com/play/1027214/contactUs)) report – grass grasses geometry, as we have here. About the shadow of grass the source could not read: retellings speak of screen shadows for small detail, it is not checked.
+- **Traps Common to Screen Shadows.** The shadow disappears when what casts it is closed or has gone over the edge of the screen. A thin object thinner than the pitch of a beam makes noise. The buffer has no depth thickness: behind the near object, the beam either sees a solid wall, or nothing. Double shadow where the object is already in the shadow map.
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-- **Травинка** (`shader/grass/grass.vert`, `grass.frag`): геометрия шириной 1,3 см у корня, поворачивается шириной к глазу, в G-буфере несёт бит листа без бита альфа-теста (`isGBufGrass`). Основная трава 10–30 см, кочки до 50 см.
-- **Кольцо травы** (`graphics/grass/grassfield.cpp`): полная плотность до 8 м от камеры, дальше травинок меньше и они шире, к 40 м их нет.
-- **Свет солнца** (`shader/lighting/direct_light.frag`): один полноэкранный проход, тень из виртуальной карты. Травинка тень принимает по плоскости своей нормали.
-- **Экранный луч ламп** (`shader/lighting/lamp_contact.glsl`, [шаг 4](../2026-11-15-night-interiors/README.md)): тот же приём у ламп, принят пользователем. Шум по пикселю и кадру сглаживает TAA.
-- **Пробел:** у солнца такого луча нет, травинки в картах теней нет.
-- **Размер травинки на экране.** В 1440p пиксель в 3 м от камеры — около 0,3 см: травинка 1,3 см занимает 4 пикселя у корня и 1 у кончика. В 8 м — полтора пикселя у корня. Дальше экранный луч травинку не различит.
+- **Grass** (`shader/grass/grass.vert`, `grass.frag`): geometry with a width of 1,3 cm at the root, turns wide to the eye, in the G buffer carries a bit of a sheet without a bit of an alpha test (`isGBufGrass`). Main herb 10–30 cm, buds up to 50 cm.
+- **The grass ring** (`graphics/grass/grassfield.cpp`): full density up to 8 m from the camera, further blades are smaller and they are wider, to 40 m they are not.
+- **Sunshine** (`shader/lighting/direct_light.frag`): one full screen pass, shadow from a virtual map. The grass shadow takes on the plane of its normal.
+- **Screen beam of lamps** (`shader/lighting/lamp_contact.glsl`, [step 4](../2026-11-15-night-interiors/README.md)): same reception at lamps, accepted by the user. Noise on the pixel and frame smooths out TAA.
+- **Gap:** the sun has no such ray, there is no blade of grass in the shadow maps.
+- **Size of a blade of grass on screen.** V 1440p pixel 3 m from the camera, about 0,3 see  1,3 cm blade occupies a 4 pixel at the root and 1 at the tip. In 8 m, one and a half pixels at the root. Next, the screen beam will not distinguish the blade of grass.
 
-## Способ
+## Approach
 
-Для освещённого пикселя не дальше 9 м от камеры — луч длиной 30 см к солнцу по буферу глубины, до 12 шагов, гуще у начала (`shader/grass/grass_contact.glsl`).
+For an illuminated pixel no further than 9 m from the camera, a 30 cm-long beam to the sun along a depth buffer, up to 12 steps, thicker at the beginning (`shader/grass/grass_contact.glsl`).
 
-- **Тень бросает только травинка.** Попадание считается, если пиксель на пути луча — травинка. Земля, камень, герой уже есть в карте теней и второй раз не темнят.
-- **Принимает всё.** Земля, другая травинка, сапог героя, камень в траве.
-- **Толщина 4 см.** Травинка, которая ближе к глазу, чем луч, больше чем на 4 см, стоит перед лучом, а не на его пути.
-- **Своя плоскость не в счёт.** Травинка, освещённая сзади, лежит на пути собственного луча: глубина в полосе 1,5 см у плоскости самого приёмника попаданием не считается.
-- **Тень не чёрная:** травинка пропускает часть света, луч убирает 85 % солнца.
-- **Дальность.** С 6 до 9 м тень сходит на нет: дальше травинка тоньше пикселя, и за неё работает затемнение земли под травой.
-- **Без травы в кадре луч не считается.** Флаг `VF_GRASS_CONTACT` ставится на кадр после того, в котором поле травы что-то нарисовало.
+- **Only a blade of grass casts a shadow.** The hit is considered if the pixel in the path of the beam is a blade of grass. Earth, stone, hero already in the map of shadows and the second time do not darken.
+- **Accepts everything.** Earth, another blade of grass, the hero's boot, a stone in the grass.
+- **Thickness of 4 cm.** A grass that is closer to the eye than a beam, larger than a 4 cm, stands in front of the beam, not in its path.
+- **Your plane doesn't count.** The grass illuminated from behind lies in the path of its own beam: the depth in the 1,5 cm band at the plane of the receiver itself is not considered a hit.
+- **Shadow is not black:** grass grass passes some light, the ray removes 85 % of the sun.
+- **Range.** From 6 to 9 m, the shadow fades: then the blade of grass is thinner than a pixel, and for it the darkening of the ground under the grass works.
+- **Without grass in the frame, the beam does not count.** The `VF_GRASS_CONTACT` flag is placed on the frame after the field of grass has drawn something.
 
-Выключатель — `[INTERNAL] grassContact=0`, `OPENGOTHIC_GRASS_CONTACT=0|1` сильнее. На Metal по умолчанию выключено: цена на Mac не замерена.
+Switch: `[INTERNAL] grassContact=0`, `OPENGOTHIC_GRASS_CONTACT=0|1` stronger.  Metal is off by default: the price of Mac is not measured.
 
-## Приёмка
+## Acceptance
 
-- **Глазом, по клипам «без луча | с лучом»:** герой стоит и идёт по лугу в полдень, утром и под вечер, ветер игровой. Стоп-кадры — только листы с разницей.
-- **Ограждения числами:**
-  - средняя яркость видов луга меняется не больше чем на 5 %: вид луга принят пользователем;
-  - кадр без травы (рынок) не меняется;
-  - ярче не становится ни один пиксель;
-  - цена в 1440p на RTX 3080 — в пределах 0,5 мс на лугу и 0 без травы в кадре.
-- **Чего смотреть в движении:** мерцание теней на ветру, шум на тонких кончиках, тень, которая пропадает у края экрана и за героем, полосу на 6–9 м, где луч кончается.
+- **Eye, according to clips "without the | beam with a beam":** the hero stands and walks in the meadow at noon, in the morning and in the evening, the wind is game. Stop frames - only sheets with a difference.
+- **Number fences:**
+  - the average brightness of meadow species varies by no more than 5 %: the meadow view is accepted by the user;
+  - the frame without grass (market) does not change;
+  - no pixels are getting brighter;
+  - price 1440p on RTX 3080 - within 0,5 ms on meadow and 0 without grass in frame.
+- **What to watch on the move:** shadows flickering in the wind, noise at thin tips, shadow that disappears at the edge of the screen and behind the hero, a strip at 6–9 m, where the beam ends.
 
-## Первый круг: что вышло
+## First round: what happened
 
-RTX 3080, 2560×1440, [`tools/grass-contact.bench`](tools/grass-contact.bench) двумя прогонами — без луча (`OPENGOTHIC_GRASS_CONTACT=0`) и с ним. Листы: слева без луча, в середине с ним, справа разница ×4 ([`tools/grass_contact_sheets.py`](tools/grass_contact_sheets.py)).
+RTX 3080, 2560×1440, [`tools/grass-contact.bench`](tools/grass-contact.bench) two rounds, without a beam (`OPENGOTHIC_GRASS_CONTACT=0`) and with it. Leafs: left without a beam, in the middle with it, on the right the difference ×4 ([`tools/grass_contact_sheets.py`](tools/grass_contact_sheets.py)).
 
-### Что видно
+### What do you see
 
-| Вид | Что добавилось |
+| Type | What's added |
 |---|---|
-| Ноги в траве в полдень | на земле между травинками короткие тёмные штрихи теней; травинки в глубине кочки темнее передних |
-| То же сбоку от солнца | теней больше всего: земля у корней и нижние части травинок |
-| Под вечер, солнце за травой | травинки не изменились, земля между ними темнее |
-| Утро, камера у земли вдоль травы | тени у корней ближних травинок; дальше 6 м ничего |
-| Игровая камера в полдень | луг чуть контрастнее вблизи героя; общий тон тот же |
-| Рынок | ничего не изменилось |
+| Feet in the grass at noon | on the ground between the grasses short dark strokes of shadows; grasses in the depth of the hemstone are darker than the front |
+| Same side of the sun | shadows most: the ground at the roots and the lower parts of grass |
+| In the evening, sun after grass | the grass has not changed, the ground between them is darker |
+| Morning, camera by the ground along the grass | shadow grass-root; further 6 nothing |
+| Noon game camera | the meadow is slightly more contrasted near the hero; common |
+| Market | nothing's changed |
 
-![Ноги в полдень](grass-contact-noon-feet-0.jpg)
+![Feet at noon](grass-contact-noon-feet-0.jpg)
 
-![Сбоку от солнца](grass-contact-noon-feet-120.jpg)
+![Side of the sun](grass-contact-noon-feet-120.jpg)
 
-![Под вечер](grass-contact-late-feet-240.jpg)
+![It's evening](grass-contact-late-feet-240.jpg)
 
-![Утро, у земли](grass-contact-morning-low.jpg)
+![Morning, by the ground](grass-contact-morning-low.jpg)
 
-![Игровая камера](grass-contact-noon-game.jpg)
+![Gaming camera](grass-contact-noon-game.jpg)
 
-![Рынок](grass-contact-market-feet.jpg)
+![Market](grass-contact-market-feet.jpg)
 
-### Ограждения
+### Fences
 
-| Ограждение | Цель | Вышло |
+| Fence | Goal | It's out |
 |---|---|---|
-| средняя яркость видов луга | в пределах 5 % | игровая камера −1,5…−1,7 %, общий вид −4,1 %; **крупно у ног в полдень −3,4…−7,0 %** — выше цели на двух видах из трёх |
-| кадр без травы | не меняется | рынок 0,0 % |
-| ярче не становится | ни один пиксель | до 0,13 % кадра ярче на 16 уровней и больше |
-| цена | до 0,5 мс на лугу, 0 без травы | проход солнца +0,02…+0,11 мс на лугу; без травы в кадре 0 |
+| grassland | within 5 % |  −1,5…−1,7 %, general view −4,1 %; **high-footed −3,4…−7,0 %** — above the target on two of the three |
+| grass-cut | change | market 0,0 % |
+| it doesn't get brighter | no pixel | up to 0,13 % of the frame is brighter on 16 levels and higher |
+| price | up to 0,5 ms in the meadow, 0 without grass | sun passage +0,02…+0,11 ms into the meadow; grassless 0 |
 
-Под вечер и утром кадр с лучом в среднем ярче на 1–3 % при том, что ни один пиксель не стал заметно ярче: так отвечает адаптация глаза на потемневший кадр. На красном фоне листа «под вечер» это она.
+In the evening and in the morning, the frame with the beam is on average brighter by 1–3 %, while no pixel has become noticeably brighter: this is how the eye adapts to the darkened frame. On the red background of the sheet "in the evening" is her.
 
-### Цена
+### Cost
 
-RTX 3080, 2560×1440, место `meadow` стенда `scripts/perf.sh` с рабочим контентом, четыре прогона вперемежку (с лучом, без, без, с ним), среднее двух.
+RTX 3080, 2560×1440,  `meadow` test bench `scripts/perf.sh` with working content, four runs interspersed (with, without, without, with), the average of two.
 
-| Вид | Проход солнца без → с, мс | Вся видеокарта без → с, мс |
+| Type | Sun's passing without a c, ms | All the video card without a c, ms |
 |---|---|---|
-| view-1, самый густой | 0,35 → 0,45 | 5,15 → 5,29 |
+| view-1, thickest | 0,35 → 0,45 | 5,15 → 5,29 |
 | view-2 | 0,46 → 0,57 | 5,80 → 5,87 |
-| view-3, луг издали | 0,50 → 0,52 | 6,13 → 6,13 |
+| view-3, grassland | 0,50 → 0,52 | 6,13 → 6,13 |
 | view-4 | 0,45 → 0,54 | 6,43 → 6,48 |
 
-Время кадра совпадает в пределах шума (7,4–7,6 мс). Без набора травы (места `market`, `forest`, `meadow` без контента) проход солнца не изменился: 0,27–0,45 мс в обоих прогонах.
+The frame time is the same within noise (7,4–7,6 ms). Without a set of grass (places `market`, `forest`, `meadow` without content), the passage of the sun has not changed: 0,27–0,45 ms in both runs.
 
-### Что нашлось по ходу
+### What's on the go
 
-- **Травинка затеняла сама себя.** В первой съёмке травинка, освещённая сзади, темнела штриховкой: её собственная изогнутая поверхность попадала на путь луча. Полоса «своей плоскости» расширена, и луч травинки не считает попаданий на первых 3 см. После правки травинки под вечер не меняются.
-- **Простаивающее SSH-соединение с Ryzen рвётся через 60 секунд** (2026-11-16). Прогоны шли через обёртку `ssh` с keepalive; настройки не менялись.
+- **The grass has shaded itself.** In the first shot, a blade of grass illuminated from behind darkened with a hatch: its own curved surface fell into the path of the beam. The band "its own plane" is extended, and the blade of grass does not count hits on the first 3 cm. After the editing of grass in the evening do not change.
+- ** SSH connection to Ryzen breaks after 60 seconds** (2026-11-16). The runs went through the `ssh` wrapper with keepalive; settings have not changed.
 
-### Приёмка
+### Acceptance
 
-Пользователь принял вид 2026-11-16 по клипам «без луча | с лучом»: герой стоит и идёт по лугу в полдень, утром и под вечер ([`tools/grass-contact-clips.bench`](tools/grass-contact-clips.bench), склейка — `../2026-11-15-night-interiors/tools/lamp_contact_clips.py --prefix grass-contact-`). Луч остаётся включённым по умолчанию; затемнение земли под травой (`GrassGroundShade`) не менялось.
+The user took the form of 2026-11-16 on the clips "without a | beam with a beam": the hero stands and walks in the meadow at noon, in the morning and in the evening ([`tools/grass-contact-clips.bench`](tools/grass-contact-clips.bench), gluing — `../2026-11-15-night-interiors/tools/lamp_contact_clips.py --prefix grass-contact-`). The beam remains on by default; the darkening of the earth under the grass (`GrassGroundShade`) has not changed.
 
-### Не сделано и не проверено
+### Not done or tested
 
-- **Клип `late-walk` слабый:** после поворота камера смотрит на дерево, травы в кадре мало.
-- **Яркость крупных видов у ног вышла за ограждение.** Земля под травой уже затемнена множителем без формы (`GrassGroundShade`), луч темнит её второй раз. Ослабить множитель там, где работает луч, — возможный второй круг; вид луга принят пользователем, поэтому без его слова множитель не тронут.
-- **Длинные тени вечера не получаются:** луч 30 см, тень травинки при низком солнце в жизни до 75 см.
-- **Мерцание на ветру** смотреть по клипам; числом не замерено.
-- **Mac не проверен:** на Metal луч выключен по умолчанию.
+- ** `late-walk` clip weak:** after turning the camera looks at the tree, the grass in the frame is little.
+- **The brightness of large species at the feet went beyond the fence.** The earth under the grass is already darkened by a shapeless multiplier (`GrassGroundShade`), the beam darkens it a second time. To weaken the multiplier where the beam works is a possible second circle; the view of the meadow is accepted by the user, so without his word the multiplier is not touched.
+- **The long shadows of the evening do not work out:**  30 cm, the shadow of a blade of grass at low sun in life up to 75 cm.
+- **Flickering in the wind** look clip-wise; numberless.
+- **Mac untested:** on Metal beam is off by default.

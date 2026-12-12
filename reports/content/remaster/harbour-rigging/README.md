@@ -1,270 +1,270 @@
-# Снасти порта
+# Port rigs
 
-Шаг М3 [плана проработки мира](../../../../docs/world-detail-plan.md#план-выполнения), строка 10 [очереди ремастера](../../../../docs/remaster-pipeline.md#очередь-переделки), 2026-10-30. Лист замысла — [intent.md](intent.md), исполнение — [concept.md](concept.md). Не включено: ждёт ворот пользователя по кварталу. Ведущая сессия приняла семь визуалов; ворох сети (NETBIG, NETSMALL) не принят и остаётся оригиналом ([итог](#итог-приёмки)).
+Step M3 [world-plan](../../../../docs/world-detail-plan.md#implementation-plan),line 10 [remaster-line](../../../../docs/remaster-pipeline.md#rework-queue), 2026-10-30. Design Sheet – [intent.md](intent.md), execution — [concept.md](concept.md). Not included: waiting for the user gate on the block. The lead session hosted seven visuals; the (NETBIG, NETSMALL) network is not accepted and remains the original ([final](#acceptance-result)).
 
-## Что сделано
+## Work completed
 
-Семь визуалов порта, которые носят текстуры строки 10, — свои модели в Blender, по одной на визуал. Ещё два, вороха сети, построены, но в набор не входят (`EXCLUDED` в [`rigging_set.py`](../../../../scripts/content/mesh3d/rigging_set.py)). Подмена — по имени визуала (`meshes/meshes.json`). Итоговый набор `rigging-26`; для съёмки — `harbour-rigging-26`: части `lightfix-1` и `rigging-26`, все прочие файлы побайтно как в `lightfix-1`.
+Seven port visuals that wear 10 string textures are their own Blender models, one per visual. Two more, heaps of networks, built, but not included in the set (`EXCLUDED` in the network [`rigging_set.py`](../../../../scripts/content/mesh3d/rigging_set.py)). Substitution - by the name of the visual (`meshes/meshes.json`). Final set `rigging-26`;  `harbour-rigging-26`: `lightfix-1` and `rigging-26` parts, all other files bypassed as in `lightfix-1`.
 
-| Визуал | Предмет | Треуг. оригинал → наш (бюджет) | Атлас |
+| Visually | Subject matter | The original version of (our budget) | atlas |
 |---|---|---|---|
-| `NW_HARBOUR_CRATE_01` | ящик (замысел 2026-10-21) | 12 → 486 (1 500) | 2048 |
-| `NW_HARBOUR_CRATEPILE_01` | куча ящиков (замысел 2026-10-21) | 135 → 3 216 (6 000) | 2048 |
-| `NW_HARBOUR_CRATEBROKEN_01` | разбитый ящик | 152 → 745 (2 500) | 2048 |
-| `NW_HARBOUR_ROPE_01` | бухта каната | 177 → 4 102 (4 200) | 2048 |
-| `NW_HARBOUR_CANON_01` | пушка на лафете | 382 → 1 672 (3 500) | 2048 |
-| `NW_HARBOUR_IRONROPEHOLDER_WROPE_01` | кнехт с канатом | 162 → 1 804 (2 000) | 1024 |
-| `NW_HARBOUR_IRONROPEHOLDER_01` | кнехт | 98 → 488 (1 200) | 1024 |
-| `NW_HARBOUR_FISHINGNETBIG` | ворох сети — **не в наборе, оригинал** | 62 (наш 3 090) | — |
-| `NW_HARBOUR_FISHINGNETSMALL` | ворох сети, малый — **не в наборе, оригинал** | 62 (наш 1 880) | — |
-| `NW_HARBOUR_FISHINGNET_01` | стойка для сетей | 1 030 → 6 914 + 3 360 сети (9 000) | 2048 + плитка сети |
+| `NW_HARBOUR_CRATE_01` | box (design 2026-10-21) | 12 → 486 (1 500) | 2048 |
+| `NW_HARBOUR_CRATEPILE_01` | pile of boxes (design 2026-10-21) | 135 → 3 216 (6 000) | 2048 |
+| `NW_HARBOUR_CRATEBROKEN_01` | smashed-box | 152 → 745 (2 500) | 2048 |
+| `NW_HARBOUR_ROPE_01` | rope-cove | 177 → 4 102 (4 200) | 2048 |
+| `NW_HARBOUR_CANON_01` | gun carriage | 382 → 1 672 (3 500) | 2048 |
+| `NW_HARBOUR_IRONROPEHOLDER_WROPE_01` | rope-boat | 162 → 1 804 (2 000) | 1024 |
+| `NW_HARBOUR_IRONROPEHOLDER_01` | squirt | 98 → 488 (1 200) | 1024 |
+| `NW_HARBOUR_FISHINGNETBIG` | net-heap — **not in the set, original** | 62 (ours 3 090) | — |
+| `NW_HARBOUR_FISHINGNETSMALL` | net-heap, small — **not in the set, original** | 62 (ours 1 880) | — |
+| `NW_HARBOUR_FISHINGNET_01` | net-stand | 1 030 → 6 914 + 3 360 network (9 000) | 2048 + net-tile |
 
-![Концепты image_gen: выбранные — в рамке](concepts.jpg)
+![ image_gen Concepts: Selected in the Framework](concepts.jpg)
 
-Концепты — `image_gen` в свежих тредах Codex по брифам с числами обмера и цветами сцены; пиксели оригинала в генератор не шли. Выбор — `remaster.py select` в [asset.json](asset.json). Ящик и куча ящиков — ящики [порта](../../2026-10-crates-redesign/README.md) по замыслу 2026-10-21. Модели, построенные до конвейера, принятыми не считаются (ведущая сессия, 2026-10-30): у кучи новая раскладка по подложке, все три ящика с новым атласом.
+Concepts – `image_gen` in fresh Codex threads by briefs with measurement numbers and scene colors; the original pixels did not go to the generator. Choice: `remaster.py select` in [asset.json](asset.json). Box and a bunch of boxes - boxes [port](../../2026-10-crates-redesign/README.md) by design 2026-10-21. Models built to the pipeline are not accepted (lead session, 2026-10-30): the pile has a new layout on the substrate, all three boxes with a new satin.
 
-Бухта каната построена заново. Модель рынка была двумя бухтами одна на другой, а у оригинала одна бухта с двумя концами, и число частей — главная деталь.
+The Bay of Warfare Rebuilt. The model of the market was two coves one on top of the other, and the original has one cove with two ends, and the number of parts is the main detail.
 
-## Отклонения от концепта
+## Deviations from the concept
 
-- Пушка: ствол на концепте длиннее и тоньше; длина 1,55 м и толщина 0,51 м — по обмеру оригинала.
-- Разбитый ящик: на концепте выломана длинная стенка; излом — по оригиналу: U-пролом в торце, обломанный верх стенки, щель в дне.
+- Gun: The gun on the concept is longer and thinner; length 1,55 m and thickness 0,51 m - by measurement of the original.
+- Broken box: a long wall is broken on the concept; fracture - original: U-break in the end, broken top of the wall, a gap in the bottom.
 
-## Не входит
+## Not coming in
 
-Меш корабля паладинов носит те же текстуры:
-- такелаж `ROPE_01` — 1 230 м²;
+The Paladin ship's bag has the same textures:
+- rigging `ROPE_01` — 1 230 m²;
 - `ROPEWALL_01`;
-- пушки `CANON_01`;
-- порты `CANONHOLE`;
-- ящики в трюме.
+- gun `CANON_01`;
+- port `CANONHOLE`;
+- hold-box.
 
-В этом шаге он остаётся оригиналом ([лист замысла](intent.md#неоднозначности-здесь-деталь-наша)). Ядра `CANONBALLS_*` не в строке очереди.
+In this step, he remains the original ([plan-sheet](intent.md#ambiguities-resolved-by-our-own-design)).  `CANONBALLS_*` cores are not in line.
 
-## В игре
+## In game
 
-![Рабочий набор lightfix-1 | наше, 14 ракурсов](vs-working.jpg)
+![Working set lightfix-1 | our, 14 perspectives](vs-working.jpg)
 
-В каждой паре слева `lightfix-1`, справа `harbour-rigging-26` (итоговый набор, вороха — оригинал). Кадры полдня, обычный FOV, NPC скрыты. Сценарий — [`harbour-rigging.bench`](../../../../scripts/content/harbour-rigging.bench) из [cameras.json](cameras.json), съёмка через `gq` на Ryzen.
+In each pair on the left `lightfix-1`, on the right `harbour-rigging-26` (final set, vorokha - original). Half-day footage, regular FOV, NPC hidden. Screenplay: [`harbour-rigging.bench`](../../../../scripts/content/harbour-rigging.bench) from [cameras.json](cameras.json), shooting via `gq`  Ryzen.
 
-Четыре круга подгонки по замерам кадров, линейный RGB граней:
-1. **Ворохи сети почти не видны.** Редкая сеть (38 %) светлее песка под ней. Сеть сделана плотнее: ячейка 6 см, верёвка 2 см, 57 %, три слоя. Цвет непрозрачных текселей — 0,036 / 0,029 / 0,019. В кадре `fishers-mid` ворох был на 47 % светлее оригинала, стал на 19 %.
-2. **Ящики чище оригинала.** Тон в тени совпадал (0,020), но разброс p90/p10 был 2,6 против 5,9 у оригинала, и цвет желтее (B/R 0,46 против 0,52). Добавлены:
-   - контраст 1,85;
-   - выгоревший верх;
-   - тон досок по разбросу 0,24;
-   - зелёный мох в стыках;
-   - мокрый низ.
+Four rounds fit by frame measurements, linear RGB faces:
+1. **The heaps of the net are almost invisible.** Rare net (38 %) lighter than sand beneath it. Network is made denser: 6 cm cell, 2 cm rope, 57 %, three layers. Color of opaque teksels — 0,036 / 0,029 / 0,019. In the frame `fishers-mid`, the heap was 47 % lighter than the original, became on the 19 %.
+2. **The boxes are cleaner than the original.** The tone in the shadows matched (0,020), but the p90/p10 spread was 2,6 versus 5,9 in the original and yellower (B/R 0,46 vs 0,52). Added:
+   - contrast 1,85;
+   - burnt-out;
+   - plank spread-out 0,24;
+   - junction;
+   - wet-down.
    
-   Разброс стал 3,9–4,1. После перекоса в синее (B/R 0,56) цвет вернули в тёплое: 0,51 в тени.
-3. **Стойка.** Полотна мелкой сети были вчетверо светлее оригинала (0,049 против 0,012): сквозь редкую сеть светила земля. Мелкая сеть стала плотнее (53 %) и темнее (0,032). Скатки толще (радиус 0,22–0,26 м) и почти цилиндром, из мелкой сети на тёмном сердечнике. Брусу добавлены мох в стыках и потёки.
-4. **Короб ящиков** в щелях и под сдвинутой крышкой выходил лиловым: нейтральная цель давала синему усиление вдвое больше красного. Цель вернули тёмно-бурой.
+   The scattering has become 3,9–4,1. After skewing in blue (B/R 0,56) the color returned to warm: 0,51 in the shade.
+3. **Stand.** The canvases of the small net were four times lighter than the original (0,049 vs. 0,012): through a rare network the earth shone. The small network has become denser (53 %) and darker (0,032). Rolls are thicker (radius 0,22–0,26 m) and almost cylinder, from a shallow net on a dark core. Brus added moss in joints and leaks.
+4. **Box of boxes** in the crevices and under the shifted lid came out in purple: the neutral target gave blue a gain twice as much as red. Target returned dark brown.
 
-## Второй круг: после первой приёмки
+## Second round: after the first reception
 
-Первая приёмка (`r3-*`, `r1-*`): 26 из 28 вердиктов r3 — REJECT, все r1 — REJECT. Пушка и кнехт по форме прошли. Что изменено:
-- **Лист замысла.** Бухта и ворох описаны холмами по кадрам оригинала, а не «плоскими». Куча и стойка описаны по подложке. Ручки ящиков записаны отступлением. Новый дефолт 14: список сохранения сверяется с кадрами.
-- **Подложка.** [`underlay_check.py`](../../../../scripts/content/mesh3d/blender/underlay_check.py) рисует оригинал и нашу модель в трёх ортовидах и меряет габариты. Все десять визуалов — в пределах ±5 % по каждой оси.
-- **Куча ящиков.** Десять ящиков трёх размеров на местах и высотах ящиков оригинала, отражённых по x: высокая часть справа, как в концепте 2026-10-21. Пустой полосы посередине больше нет. Ручки — у двух ящиков из десяти.
-- **Ящик.** Без ручек и без пролома на короб: лиловые прямоугольники давал короб в проломе доски.
-- **Разбитый ящик.** Один V-пролом в торце: шире кверху, до четверти высоты. Стенка и дно целые, ручки нет, стойки по высоте стенок. Торцы изломов берут цвет своей доски.
-- **Бухта.** Холм с плоским верхом на половину поперечника, сдвинута к одному концу габарита и чуть овальная, как у оригинала.
-- **Ворох сети.** Купол полнее. Ячея по оригиналу: 8,3 см, верёвка 2,4 см.
-- **Стойка.** Построена заново по конструкции оригинала:
-  - четыре стойки на его местах;
-  - парные верхние балки с хомутами, второй ярус, связь с выносом, рейка, подкосы;
-  - полотна со складками и провисом, одно почти до земли;
-  - скатки — веретено и колонна;
-  - мох на брусе.
-- **Кнехт.** Плита — пирамида со скатом 10 см и срезами углов по оригиналу, столб толще, износ, немного мха и потёков.
-- **Мох.** Новый ключ `moss` в [`bake_atlas.py`](../../../../scripts/content/mesh3d/blender/bake_atlas.py): пятна на верхах, у низа и в затенённых углах, доля зоны задаётся. Однопиксельная линия `crevice` снята. Покрытие:
-  - доски и брусья ящиков — 7 %;
-  - лафет — 7 %, ствол — 3 %;
-  - кнехт — 3 %;
-  - брус стойки — 20 %.
-- **Тон ящиков.** Оливково-бурый: цель 0,054 / 0,043 / 0,019, контраст 1,6, без выгорания. Насыщенность освещённых граней в кадре 0,30–0,37 при 0,29–0,38 у оригинала. Зелёного на ящиках `pile-close` — 4,6 % против 0,2 % у `lightfix-1` на том же участке.
+First reception (`r3-*`, `r1-*`): 26 from 28 r3 — REJECT, all r1 — REJECT. The gun and the knuckle went through the form. What's changed:
+- **Plan sheet.** The bay and the pile are described by hills from the frames of the original, "not by flat". The pile and the rack are described by substrate. Box handles recorded with retreat. New default 14: the list of saves is checked with the staff.
+- **Substrate.** [`underlay_check.py`](../../../../scripts/content/mesh3d/blender/underlay_check.py) he draws the original and our model in three orthogids and measures the dimensions. All ten visuals are within ±5 % on each axis.
+- **Lots of boxes.** Ten boxes of three sizes in the places and heights of the original boxes, reflected by x: the high part on the right, as in the concept 2026-10-21. There's no empty lane in the middle anymore. Pens - two boxes out of ten.
+- **Box.** Without handles and without a break on the box: purple rectangles gave the box in the break of the board.
+- **Broken box.** One V-break at the end: wider upwards, up to a quarter of the height. Wall and bottom intact, no handles, racks in height of walls. The ends of the broken pieces take the color of their board.
+- **bay.** The hill with a flat top half across, shifted to one end of the size and slightly oval, like the original.
+- **The worm of the net.** Dome fuller. Cell original: 8,3 cm, rope 2,4 cm.
+- **Stand.** Rebuilt from the original design:
+  - four-stack;
+  - paired upper beams with clamps, second tier, connection with takeaway, rake, slashes;
+  - cloth with folds and sagging, one almost to the ground;
+  - sling-pillar;
+  - moss.
+- **kenecht.** Plate - pyramid with a slope 10 cm and slices of corners according to the original, the column is thicker, wear, a little moss and streams.
+- **Moss.** New `moss` key in [`bake_atlas.py`](../../../../scripts/content/mesh3d/blender/bake_atlas.py): spots on tops, bottom and shaded corners, the zone share is given.  `crevice` single-pixel line removed. Coverage:
+  - boards — 7 %;
+  - carriage - 7 %, barrel — 3 %;
+  - squirt — 3 %;
+  - pole-bar — 20 %.
+- **Tone of boxes.** Olive brown: 0,054 / 0,043 / 0,019 target, 1,6 contrast, no burnout. Saturation of illuminated faces in the 0,30–0,37 frame at 0,29–0,38 in the original. Green on `pile-close` — 4,6 % vs 0,2 % in `lightfix-1` in the same area.
 
-## Итог приёмки
+## Acceptance result
 
-Ведущая сессия 2026-10-30 приняла ящик, кучу, разбитый ящик, бухту, пушку, кнехт и стойку: все 14 ракурсов прошли в обоих порядках или отказаны только по оригиналу. В `r9` в обоих порядках прошли `crates-path`, `quay-far`, `cannon-close`, `fishers-mid`; тон бухты и сырость ящиков приняты.
+The 2026-10-30 lead session took the box, heap, broken box, cove, cannon, knecht and rack: all 14 angles passed in both orders or refused only by the original.  `r9` has been in both orders `crates-path`, `quay-far`, `cannon-close`, `fishers-mid`; bay tone and damp boxes accepted.
 
-Ворох сети последнюю попытку (`r10`) не прошёл:
-- `hut-yard`, `broken-close` — отказ в обоих порядках;
-- `net-close`/o2 и `fishers-mid`/o1 — отказ.
+The last attempt (`r10`) failed:
+- `hut-yard`, `broken-close` — double-deal;
+- `net-close`/o2 and `fishers-mid`/o1 refusal.
 
-Материал местами стал заметно лучше: в `hut-yard`/o1 осталась только разница размера. Но размер в кадре и ячейка расходятся с оригиналом по-разному в разных местах:
-- `broken-close`: ячейка вдвое мельче;
-- `fishers-mid`: у малого вороха ячейка вдвое крупнее;
-- `net-close`: ворох на 17 % уже.
+The material has become much better in some places `hut-yard`/o1 only the difference in size remained. But the size in the frame and the cell differ from the original in different places:
+- `broken-close`: half-small;
+- `fishers-mid`: the small chunk has a cell twice as large;
+- `net-close`: dump 17 % already.
 
-Похоже на перепутанные или неверные масштабы между NETBIG и NETSMALL.
+It is a confused or incorrect scale between NETBIG and NETSMALL.
 
-По решению пользователя («Ещё один круг, потом без вороха», [журнал](decisions.md)) оба визуала выведены из набора и остаются оригиналом. Код, конфиги и плитка вороха остаются в git. Работа — отдельная строка плана «Ворох сети: переделать позже» ([план](../../../../docs/world-detail-plan.md#план-выполнения)).
+By user decision ("One more circle, then without a heap", [journal](decisions.md)) both visuals are removed from the set and remain the original. The code, configs and tiles of the heap remain in git. Work is a separate line of the plan "The heap of the network: redo later" ([plan](../../../../docs/world-detail-plan.md#implementation-plan)).
 
-Перед финалом влит `main`, движок пересобран под базу `ea8c…`. Итоговый набор `rigging-26`.
+Before the final poured `main`, the engine reassembled under the base `ea8c…`. Final set `rigging-26`.
 
-- **Контрольная съёмка** `harbour-rigging-26`: 14 кадров на новом движке, без ручного выбора базы. Вороха грузятся мешами базы (`census.json`: `basemesh`). В кадре они совпадают с `lightfix-1`: средняя разница в области вороха 0,0 в `net-close`, 0,2 в `fishers-mid`, 2,1 в `hut-yard` (в области есть край нашей бухты).
-- **Финальный Ц1**, `lightfix-1 → harbour-rigging-26`, тихая машина: Δ p95 +0,92 %, Δ p50 −0,15 %, «в шуме». Треугольников +299 тыс. на кадр (+23,6 %), вызовов отрисовки столько же (83,1). [Отчёт](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-26/report.md).
+- **Screenshots** `harbour-rigging-26`: 14 personnel on the new engine, without manual selection of the base. The worms are loaded with base woes (`census.json`: `basemesh`). In the frame, they coincide with `lightfix-1`: the average difference in the area of the heap 0,0 in `net-close`, 0,2 in `fishers-mid`, 2,1 in `hut-yard` (there is an edge of our bay in the area).
+- **Final C1**, `lightfix-1 → harbour-rigging-26`, quiet machine: Δ p95 +0,92 %, Δ p50 −0,15 %, "in noise". Triangles +299 thousand per frame (+23,6 %), drawing calls the same number (83,1). [Report](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-26/report.md).
 
-## Шестой круг: после пятой приёмки
+## Sixth round: after the fifth round
 
-Пятая приёмка (`r8-*`): стойка, кнехт и куча приняты. Решения пользователя 2026-10-30 ([журнал](decisions.md)):
-- куча остаётся по местам ящиков оригинала;
-- ворох получает последнюю попытку через материал. Если она не пройдёт, NETBIG и NETSMALL уходят из набора и остаются оригиналом.
+Fifth Acceptance (`r8-*`): Stand, Boeht and Pile accepted. User decisions 2026-10-30 ([journal](decisions.md)):
+- lots of boxes in the original boxes;
+- the squirrel gets a last try through the material. If it doesn’t pass, NETBIG and NETSMALL will leave the set and remain the original.
 
-Что изменено:
+What's changed:
 
-- **Ворох — материал, последняя попытка.** Сеть оригинала (`NW_HARBOUR_FISHINGNET_01`) — 24 ячейки на плитку, тонкий крученый шнур, вокруг него непрозрачная тёмная кайма. Светлота непрозрачных текселей от 0,00 (кайма) до 0,57 (гребни). У нашей плитки было 12 ячеек, толстый размытый шнур без кручения, светлота 0,24–0,37. Новая плитка `own_prop_net_heap` ([`net_tiles.py`](../../../../scripts/content/mesh3d/net_tiles.py), `draw_twisted`):
-  - 24 ячейки;
-  - круглый шнур в две пряди: светлая середина, тёмные края, пряди косыми полосами;
-  - тёмная кайма;
-  - на перекрестье один шнур поверх другого;
-  - шнуры слегка волнистые и неровно расставлены.
+- **The vorotok is the material, the last attempt.** Original Network (`NW_HARBOUR_FISHINGNET_01`) — 24 cells per tile, thin twisted cord, around it opaque dark border. Lightness of opaque teksels from 0,00 (border) to 0,57 (combs). Our tile had 12 cells, thick blurred cord without torsional, light-colored 0,24–0,37. New tile `own_prop_net_heap` ([`net_tiles.py`](../../../../scripts/content/mesh3d/net_tiles.py), `draw_twisted`):
+  - 24 cell;
+  - round cord in two strands: light middle, dark edges, strands of oblique stripes;
+  - cornice;
+  - one cord on top of the other;
+  - the cords are slightly wavy and unevenly spaced.
 
-  Светлота непрозрачных текселей: p10 0,04, p50 0,20, p90 0,52 (у оригинала 0,00 / 0,13 / 0,57), покрытие 0,64 (0,62).
+  Lightness of opaque texels: p10 0,04, p50 0,20, p90 0,52 (from the original 0,00 / 0,13 / 0,57), coating 0,64 (0,62).
 
-  Плотность ячейки — как у оригинала по построению: те же 24 ячейки на те же 1,04 м у большого вороха и 0,63 м у малого (4,3 и 2,6 см). Сеть матовая (шероховатость 0,87–0,97): блик ловил серое небо и смывал золото шнура. Средний цвет чуть насыщеннее оригинала (0,105 / 0,076 / 0,034 при той же яркости): в движке шнур с той же текстурой выходил серее. Сеть под накрытием почти чёрная, просветы тёмные. Развёртки слоёв почти параллельны (поворот до 7°); случайный поворот давал путаницу шнуров. Мипы альфы держат покрытие (`cutout_mip_chain`).
+  Cell density - as in the original construction: the same 24 cells on the same 1,04 m in a large heap and 0,63 m in a small (4,3 and 2,6 cm). The net matte (0,87–0,97 roughness): the glare caught the gray sky and washed away the gold cord. The average color is slightly richer than the original (0,105 / 0,076 / 0,034 at the same brightness): in the engine, the cord with the same texture came out greyer. The net under cover is almost black, the clearances are dark. The layers are almost parallel (turn to the 7°); turn-around cord-wrapped. Alpha mips hold the cover (`cutout_mip_chain`).
   
-  Сверено по кропам `net-close`, `hut-yard`, `fishers-mid` с оригиналом. Ближе, чем `r8`: тёплый шнур на тёмном просвете, сетка читается сеткой. Остаётся: шнур оригинала ярче на свету, свисающих концов у нас нет.
+  Verified by crops `net-close`, `hut-yard`, `fishers-mid` with the original. Closer than `r8`: Warm cord on the dark lumen, the grid is read by a grid. It remains: the cord of the original is brighter in the light, we do not have hanging ends.
 
 
-- **Ящики — сырость на боковинах.** Проход `seam` затемнял швы до того, как каждая зона приводилась к своему замеренному среднему. Коэффициент зоны рос, и вся древесина светлела, вместе с потёками и мхом на боковинах. Теперь `seam` кладётся после приведения, как мох. Мох меньше тянется к кромкам (`edges` 1,2 → 0,3) и снова ложится полосами на боковины. Его тон идёт по растянутым вдоль досок координатам, как волокно.
-- **Ящики — атлас.** Грани, которых никто не видит, получают меньше места в атласе (`island_scale`: сердечник ×0,25). У кучи сердечники брали столько же текселей, сколько доски.
-- **Чёрное пятно в `hut-yard`.** В текстуре кучи его нет: проверил рендером атласа со всех сторон. Сдвиг крышки у второго яруса уменьшен (0,06 / −0,08 → 0,03 / −0,04), но пятно осталось. Вероятно, это тень в движке; не решено.
-- **Точки на крышке в `crates-path`.**
-  - У одиночного ящика на крышке больше нет гвоздей: шляпки сеткой читались точками. На боковинах гвозди сдвинуты от разметки, четверть пропущена.
-  - Сучки плитки досок смягчены (`despeckle` в `bake_atlas.py`: тексель много темнее соседей подтягивается к их среднему).
-  - Точки в кадре остались на тех же местах в `r8` и `r9`. Значит, это не гвозди и не текстура. Похоже на тень сверху в движке; не решено.
-- **Бухта.** Нижняя половина каждого круглого витка смотрела вниз и стояла в тени, поэтому между всеми витками шли тёмные полосы. При упаковке нормали каната наклонены вверх (`lift_normals` 0,65 в `rigging_set.py`, как у листвы). Слабее AO (0,45 на 0,08 м), а среднее меряется по открытым виткам (`measure_ao`). Замеры бухты в кадре (медиана L, R − B), оригинал → `r8` → `r9`:
+- **Boxes - dampness on the sidewalls.** The `seam` pass darkened the seams before each zone was brought to its measured average. The coefficient of the zone grew, and all the wood was lighter, along with the streams and moss on the sidewalls. Now `seam` is placed after the breeding like moss. Moss is less drawn to the edges (`edges` 1,2 → 0,3) and again lies in stripes on the sidewalls. Its tone goes along the coordinates stretched along the boards, like a fiber.
+- **Boxes atlas.** Edges that no one sees get less space in the atlas (`island_scale`: core ×0,25). The cores took as many texels as the boards.
+- **Black spot in `hut-yard`.** In the texture of the pile it is not: checked the rendering of the atlas from all sides. The lid shift at the second tier is reduced (0,06 / −0,08 → 0,03 / −0,04), but the stain remains. It's probably a shadow in the engine; decided.
+- **Points on the lid in `crates-path`.**
+  - The single box on the lid no longer has nails: the hats with the grid were read by dots. On the sidewalls, the nails are shifted from the marking, a quarter is missed.
+  - Bitches of tiles of boards softened (`despeckle` in `bake_atlas.py`: Texel much darker than neighbors pulls up to their average).
+  - The points in the frame remained in the same places in `r8` and `r9`. So it's not nails or texture. Looks like a shadow from above in the engine; decided.
+- **bay.** The lower half of each round turned looked down and stood in the shade, so there were dark stripes between all turns. When packing, the rope normals are tilted upwards (`lift_normals` 0,65 in `rigging_set.py`, like foliage). Weaker than AO (0,45 per 0,08 m), and the average is measured by open turns (`measure_ao`). Measurements of the bay in frame (median L, R − B), original → `r8` → `r9`:
 
-  | Ракурс | оригинал | `r8` | `r9` |
+  | Racource | original | `r8` | `r9` |
   |---|---|---|---|
   | `quay-far` | 57, 30 | 42, 19 | 59, 31 |
   | `fishers-mid` | 70, 29 | 66, 24 | 70, 28 |
   | `rope-close` | 57, 13 | 57, 11 | 59, 14 |
 
-  На солнце в `hut-yard` бухта светлее: 80 против 69.
-- **Стойка — канат на верхней балке.** У оригинала на верхних балках четыре обмотки канатом (`ROPEWALL`), с них свисают верёвки к скаткам. Теперь у нас четыре обмотки в тех же местах (`wraps`): 7 витков каната 4 см вокруг балки, по рамке из подложки. Скатки висят ниже, на верёвке от балки, верх на 3,75 м. Сетчатый ком под балкой был моими `lashings`, двумя кольцами ниже балки; они убраны. Стойка 7 506 → 6 914 треугольников, Ц1 не переснимался: геометрия набора уменьшилась.
+  In the sun in `hut-yard` Bay lighter: 80 vs 69.
+- **Stand - rope on top beam.** The original has four rope windings (`ROPEWALL`) on the upper beams, with ropes hanging from them to the skates. Now we have four windings in the same places (`wraps`): 7 turns of the 4 rope cm around the beam, over a frame of substrate. Rings hang below, on the rope from the beam, top on 3,75 m. The meshball under the beam was my `lashings`, two rings below the beam; they're cleaned. Stand 7 506 → 6 914 triangles, C1 no reshoots: the geometry of the set has decreased.
 
-## Пятый круг: после четвёртой приёмки
+## Fifth round: after the fourth reception
 
-Четвёртая приёмка (`r7-*`): ящики, куча, пушка, бухта и кнехт по сути приняты. Держат ворох и стойка.
+Fourth Acceptance (`r7-*`): Boxes, heap, cannon, bay and covet are essentially accepted. Holding a pile and a rack.
 
-**Сначала проверка, то ли снято.** Снято то, что собрано:
-- SHA-256 GLB вороха, стойки и бухты одинаковы в выходе сборки, в `harbour-rigging-13` на Mac и в копии на Ryzen;
-- `census.json` съёмки открывает наши `meshes/rigging-*/model.glb`;
-- рендер GLB в Blender показывает сердечник вороха и парные балки с хомутами.
+**First check, or is it taken off.** What's collected is taken:
+- SHA-256 GLB the heap, racks and bays are the same in the assembly output, in `harbour-rigging-13` on Mac and in the copy on the Ryzen;
+- `census.json` the film opens our `meshes/rigging-*/model.glb`;
+-  GLB render in Blender shows a heap core and paired beams with clamps.
 
-Сердечник в кадре был: это и есть «гладкая оболочка» в середине `hut-yard`. Он светлел до тона мостовой, а сеть над ним в один слой не давала глубины. Парные балки и хомуты стоят на высоте 4,1–4,4 м, в `rack-close` они почти целиком над кадром. Значит, причина не в сборке, а в замысле вороха и в атласе стойки.
+The core in the frame was: this is the "smooth shell" in the middle `hut-yard`. He was light to the tone of the pavement, and the network above him in one layer did not give depth. The paired beams and clamps are at a height of 4,1–4,4 m, in `rack-close` they are almost entirely above the frame. So the reason is not the assembly, but the plan of the heap and the atlas of the rack.
 
-- **Ворох — заново** ([`net_heap.py`](../../../../scripts/content/mesh3d/blender/net_heap.py)):
-  - Пять слоёв сети, каждый меньше нижнего; сердечника нет.
-  - Профиль снят с вершин оригинала: край на земле, крутой подъём к плато на 0,62–0,86 радиуса, в середине макушка.
-  - Слой — полярная сетка с неровным мягким контуром. Квадратная сетка оставляла по краю «лесенку» и правильный многоугольник.
-  - Развёртка каждого слоя повёрнута, чтобы ячейки слоёв не складывались в муар.
-  - Где сеть накрыта слоем выше, она темнее (`OWN_PROP_NET_UNDER`): ячейки сверху видны на тёмной глубине. В первой пробе тёмной была внутренняя часть каждого слоя, и между террасами легли тёмные серпы; теперь тёмное только под накрытием.
-  - Верёвка сети толще: 1,6 см, узел 2,6 см, покрытие плитки 64 %.
-  - Ячейка — по периоду узора в кадрах, а не по развёртке. Период оригинала мельче, чем у `r7`: в 1,7 раза в `net-close`, в 1,5 — в `fishers-mid`, в 1,3 — в `hut-yard`. Отсюда 5,3 см у большого вороха и 4 см у малого. Проба с 4,3 и 2,7 см читалась войлоком.
-- **Стойка — косые полосы.** Причина в `bake_atlas.py`: тон мха брался из одной плоской волны. Она клала ровные косые полосы с шагом 6–7 пикселей на каждый брус. Теперь тон — мелкий шум по многим направлениям.
-- **Стойка — мох.**
-  - Мох оставляет древесине её свет и тень (`keep_grain`) и кладётся не сплошь (`opacity` 0,75).
-  - Волокно плитки бруса крупнее (масштаб 0,8 вместо 1,67), контраст 2,2: мелкое волокно на 4 м съедали мипы.
-  - Разброс светлоты на брусе второго яруса: 6,0 в `r7`, теперь 8,5. У бруса оригинала в том же кадре — 11–18.
-- **Стойка — правая скатка** — веретено, как левые. У всех скаток сеть пухнет между перевязками и стянута под каждой.
-- **Бухта.** Внешний конец сходит с витков на стороне −y и идёт прямо, как у оригинала (`outer_leave`). Он слегка петляет, как уложенный рукой канат. В `fishers-mid` он виден слева от бухты, как хвост оригинала.
-- **Ящики.**
-  - Новый проход `seam` в `bake_atlas.py`: грязь вдоль каждой кромки детали по широкому Bevel, полоса около 1,2 см. Щель в несколько миллиметров между досками крышки не темнит плоский верх в AO и под скользящим углом рвалась в пунктир; полоса остаётся линией в мипах.
-  - Мох тянется к кромкам и щелям (`edges`, по той же маске) и оставляет волокно доски.
-- **Ц1.** Треугольников у набора стало больше на 13 %: ворохи 1 836 → 3 090 и 1 016 → 1 880, стойка 6 354 → 7 506. Поэтому Ц1 переснят, `lightfix-1 → harbour-rigging-16`, геометрия как у 17: Δ p95 −0,49 %, Δ p50 −0,50 %, «в шуме», разброс повторов 0,004–0,045 мс ([отчёт](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-16/report.md)).
+- **The voar, again** ([`net_heap.py`](../../../../scripts/content/mesh3d/blender/net_heap.py)):
+  - Five layers of the network, each smaller than the bottom; no core.
+  - Profile taken from the tops of the original: edge on the ground, steep ascent to the plateau at 0,62–0,86 radius, in the middle of the top.
+  - Layer - polar grid with an uneven soft contour. The square grid left a "ladder" and a correct polygon along the edge.
+  - The sweep of each layer is turned so that the layer cells do not fold into moire.
+  - Where the network is covered by a layer above it is darker (`OWN_PROP_NET_UNDER`): the cells on top are visible at a dark depth. In the first sample, the inside of each layer was dark, and dark sickles lay between the terraces; it's only dark under cover now.
+  - Rope of the network thicker: 1,6 cm, node 2,6 cm, tile coverage 64 %.
+  - Cell - by the period of pattern in the frames, not by the sweep. The original period is smaller than that of `r7`: in 1,7 time-in `net-close`in 1,5 - `fishers-mid`in 1,3 - `hut-yard`. Hence 5,3 cm for a large heap and 4 cm for a small one.  4,3 and 2,7 were read in felt.
+- **Stand - oblique stripes.**  `bake_atlas.py`: Moss tone was taken from a single flat wave. She laid flat oblique stripes with a pitch of 6–7 pixels on each bar. Now the tone is a fine noise in many ways.
+- **Stand-moss.**
+  - Moss leaves the wood with its light and shadow (`keep_grain`) and is not placed entirely (`opacity` 0,75).
+  - The fiber of the timber tiles is larger (0,8 scale instead of 1,67), contrast 2,2: fine fiber at 4 m was eaten by mips.
+  - Lightning scatter on second tier bar: 6,0 in `r7`, now 8,5. The original timber in the same frame — 11–18.
+- **Stand is right-handed** — spindle-like. All the skating rods have a net swollen between the dressings and tightened under each.
+- **bay.** The outer end comes off the turns on the −y side and goes straight like the original (`outer_leave`). It's a little wiggley like a hand-laid rope. In `fishers-mid`, it is visible to the left of the bay as the tail of the original.
+- **Boxes.**
+  - New `seam` pass to `bake_atlas.py`: dirt along each edge of the part over wide Bevel, band around 1,2 cm. A gap of several millimeters between the boards of the cover does not darken the flat top in AO and at a sliding angle burst into the dotted line; lane remains line in mipa.
+  - Moss reaches for the edges and slits (`edges`, on the same mask) and leaves the fiber board.
+- **C.C1.** The triangulars in the set became more by 13 %:  1 836 → 3 090 and 1 016 → 1 880, pillar 6 354 → 7 506. Therefore, 1 will be reshooted, `lightfix-1 → harbour-rigging-16`, geometry like 17: Δ p95 −0,49 %, Δ p50 −0,50 %, "in noise", repeat spread 0,004–0,045 ms ([report](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-16/report.md)).
   
-  Первый прогон, на `harbour-rigging-15`, дал +6,85 %, «сверх порога» ([отчёт](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-15/report.md)). Но в нём испорчен один повтор B: p95 11,46 мс против 10,45 у второго повтора B и 10,40–10,44 у A. В это время через очередь шла моя съёмка. Повторный прогон без неё — в шуме.
-- **Обвязка.**
-  - `perf_content.py` передаёт `OPENGOTHIC_BASE_FINGERPRINT` вызывающего в оба удалённых шага, как это делают `perf.sh` и съёмки. Без этого Ц1 брал базу из `game-base.json` на Ryzen, а она другого формата, чем у движка этой ветки, и падал.
-  - На Ryzen дважды кончалось место (меньше 20 ГБ, `gq` останавливает новые заявки). Я убрал свои наборы и прогоны 1–14; чужие папки не трогал.
+  The first run, on `harbour-rigging-15`, gave +6,85 %, "over the threshold." ([report](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-15/report.md)). But it's got one B: p95 11,46 ms vs. 10,45 in second B and 10,40–10,44 in A. At that time, my filming was coming through the line. Repeat without her - in the noise.
+- **Tie-up.**
+  - `perf_content.py` it transmits `OPENGOTHIC_BASE_FINGERPRINT` to the caller in both remote steps, as does `perf.sh` and shooting. Without it, C1 base `game-base.json` on RyzenIt's a different format than the engine on this line, and it fell.
+  -  Ryzen has run out of space twice (less than 20 GB, `gq` halts new applications). I've put my kits and runs away 1–14; I didn't touch anyone's files.
 
-## Четвёртый круг: после третьей приёмки
+## Fourth round: after the third reception
 
-Третья приёмка (`r6-*`): `crane-yard` и `quay-far` прошли в обоих порядках. Кучу на местах оригинала оставили — это решение ушло пользователю. Пушка, кнехт и бухта по форме проходят. Что изменено:
-- **Ящики кучи повёрнуты как у оригинала.** Раньше я снимал по оригиналу осевые габариты ящиков, а ящики в его куче повёрнуты. Повёрнутый ящик 0,6 м даёт тот же габарит, что прямой 0,8 м, поэтому малые ящики выходили «шире и развёрнутыми на 90°». Теперь стороны и поворот каждого ящика берутся из прямоугольника наименьшей площади по его вершинам. Подложка закрывает наши ящики целиком. Одиночный ящик ориентирован верно: у оригинала `WOODCRATE_02` на торцах ±X, у нас торцы со стойками там же.
-- **Ручек нет ни у одного ящика.** Тёмная петля ручки издалека читалась знаком «27». Отступление про ручки снято.
-- **Разбитый ящик** — по высотам стенок оригинала, снятым растеризацией граней каждой стенки его меша:
-  - стенки −Y нет, кроме 0,3 м у угла −X;
-  - стенка +Y обломана до 0,33 у угла −X и до 0,68 у угла +X;
-  - торец −X обломан до 0,36 на половине +Y;
-  - у торца +X нет части у −Y, посередине пролом до 0,38;
-  - у дна нет угла (+X, −Y).
+(`r6-*`): `crane-yard` and `quay-far` were both in both orders of magnitude. The heap in the original place left — this decision went to the user. The gun, the cove and the bay in shape pass. What's changed:
+- **The boxes are turned like the original.** I used to shoot the original axial dimensions of the boxes, and the boxes in his pile are turned. The turned box 0,6 m gives the same dimensions as the straight 0,8 m, so small boxes came out wider "and deployed on the surface 90°". Now the sides and rotation of each box are taken from the rectangle of the smallest area along its tops. The substrate is closing our boxes entirely. The single box is oriented correctly: the original `WOODCRATE_02` on the ends ±X, we have ends with racks there.
+- **No pens have any drawer.** The dark loop of the pen from afar was read by a sign "27". The pen retreat is off.
+- **Broken box** — the heights of the walls of the original, removed by rasterization of the faces of each wall of his mesh:
+  - no wall −Y, except for 0,3 m at the angle −X;
+  - +Y wall broken to 0,33 at −X angle and to 0,68 at angle +X;
+  - end −X broken to 0,36 at half +Y;
+  - at the end of +X there is no part of −Y, in the middle of the gap to 0,38;
+  - bottomless (+X, −Y).
   
-  Угловая стойка по высоте ниже из двух стенок своего угла. Ключ `cuts` в `crate_broken.py`.
-- **Лафет пушки** — по профилю щеки оригинала (растеризация его граней):
-  - щёки x 0,23–0,35 от хвоста y −0,9 до переда +0,42, ступенями 0,21 → 0,26 → 0,41 → 0,52–0,60 → 0,69;
-  - настил из трёх досок на 0,2 м;
-  - колёса снаружи щёк, оси на ±0,375.
+  The corner stand in height below the two walls of its corner. Key `cuts` in `crate_broken.py`.
+- **Lafet cannons** — by the profile of the cheek of the (original raterization of its faces):
+  -  x 0,23–0,35 cheeks from y −0,9 tail to +0,42 transmission, steps 0,21 → 0,26 → 0,41 → 0,52–0,60 → 0,69;
+  - three-board flooring on 0,2 m;
+  - wheels outside cheeks, axles on ±0,375.
   
-  Щека собрана выпуклыми частями по профилю: вогнутый контур триангулировался через ступени. Ствол поднят на 6°, ось на 0,68 м.
-- **Ворох сети.** Ячейка по развёртке оригинала: у большого вороха 1,04 м на плитку — 8,6 см, у малого 0,63 м — 5,2 см. Середина — непрозрачный сердечник из скатанной сети под тремя слоями, так земля просвечивает только к краям. Сеть темнее, верёвки по краю нет.
-- **Бухта** темнее: цель каната 0,075 / 0,045 / 0,014, медиана светлоты в кадре 56 против 61 у оригинала. Пункт 6 листа замысла переписан: бухта чуть темнее мостовой.
-- **Мох** с мелким неровным слоем шума поверх полос (`detail` в `moss`): одни полосы читались штриховкой. На брусе стойки 55 % зоны, контраст 1,7, потёки грязи.
-- **Стойка.**
-  - Скатки не ставятся на землю: низ на 0,44–0,8 м, как у оригинала.
-  - Низ скатки тупой и закруглённый.
-  - Развёртка скатки идёт по постоянной оси, без закрутки «сверлом».
-  - Перевязки — замкнутые кольца без торцов.
-  - На парных балках хомуты 10 × 2 см и накладные бруски поперёк.
-- **Замеры кадра** (зелёное, медиана L, σ L), `lightfix-1` → наше:
+  The cheek is collected by convex parts on the profile: the concave circuit was triangulated through the steps. The trunk is raised at 6°, axis at 0,68 m.
+- **The worm of the net.** Cell on the original: a large heap of 1,04 m per tile - 8,6 cm, small 0,63 m - 5,2 cm. The middle is an opaque core of a rolled net under three layers, so the earth shines only to the edges. The net is darker, there's no rope on the edge.
+- **bay** darker: 0,075 / 0,045 / 0,014 rope target, median lightness in 56 frame vs. 61 in original.  6 of the plan sheet rewritten: the bay is slightly darker than the pavement.
+- **Moss** with a small uneven layer of noise over the bands (`detail` in `moss`): some bands were read by hatching. On the bar stand 55 % zone, contrast 1,7, mud flows.
+- **Stand.**
+  - Rings are not put on the ground: bottom on 0,44–0,8 m, like the original.
+  - The bottom of the roll is dull and rounded.
+  - The roller roller is on a constant axis, without twisting the "driller".
+  - Bandages - closed rings without ends.
+  - On paired beams, the 10 × 2 cm cm clamps and the overhead bars across.
+- **Frame measurements** (green, median L, σ L), `lightfix-1` → our:
 
-  | Участок | `lightfix-1` | наше |
+  | Plot | `lightfix-1` | ours |
   |---|---|---|
-  | брус второго яруса | 12,4 %, 33, 16,3 | 24,5 %, 38, 12,8 |
-  | верхние балки | 20,0 %, 28, 15,8 | 23,1 %, 29, 15,7 |
-  | лафет | 2,4 %, 65, 20,0 | 2,6 %, 63, 23,9 |
-  | куча | 0,2 %, 36, 24,6 | 6,6 %, 26, 25,5 |
-  | бухта | L 61 | L 56 |
-  | ворох | L 27 | L 29 |
+  | second-tier | 12,4 %, 33, 16,3 | 24,5 %, 38, 12,8 |
+  | top-beam | 20,0 %, 28, 15,8 | 23,1 %, 29, 15,7 |
+  | carriage | 2,4 %, 65, 20,0 | 2,6 %, 63, 23,9 |
+  | pile | 0,2 %, 36, 24,6 | 6,6 %, 26, 25,5 |
+  | harbour | L 61 | L 56 |
+  | pluck | L 27 | L 29 |
 
-## Третий круг: после второй приёмки
+## Third round: after the second reception
 
-Вторая приёмка (`r5-*`, 27 из 28 вердиктов): PASS у `pile-close/o1`, `crates-path/o2`, `quay-wide/o1`. Кнехт прошёл везде, бухта вблизи — в обоих порядках. Что изменено:
-- **Куча ящиков** — на местах и размерах ящиков оригинала, без отражения: отражённая раскладка уводила ящики с мест, где их видит игрок. Это две кучи `CRATEPILE`, у хижины и у пушки. Перед ворохом сети ящиков нет. Высокая часть кучи теперь там же, где у оригинала, а не справа, как в концепте 2026-10-21.
-- **Разбитый ящик.** Ящик 26082 в мире лежит наклонно, и обе камеры рыбацкого угла видят его торец −X. V-пролом перенесён туда: шире кверху, до 22 % высоты. Стенки и дно целые. Тон на четверть темнее.
-- **Мох** — полосами вдоль волокна каждой детали (ключ `grain`: шум вытянут в 4–5 раз вдоль оси детали по её текселям), с тягой к щелям и тени. Цвет темнее и оливковее. Добавлены тёмные мокрые потёки (`streaks`) и грязь в щелях между досками (`crevice`, тёмная, 3,5 см). Доля в атласе: ящики 16 %, лафет 14 %, ствол 4 %, брус стойки 50 %. Замер зелёного в кадре, оттенок 0,17–0,45, насыщенность выше 0,25 (у рецензентов участки и пороги другие, поэтому их проценты с этими не совпадают):
+Second Acceptance (`r5-*`, 27 from 28 verdicts): PASS  `pile-close/o1`, `crates-path/o2`, `quay-wide/o1`. Knecht passed everywhere, the bay near - in both orders. What's changed:
+- **Lots of boxes** — in the places and sizes of the original boxes, without reflection: the reflected layout took the boxes away from the places where the player sees them. It's two heaps of `CRATEPILE`, by the hut and by the gun. There's no boxes in front of the pile. The high part of the pile is now the same as the original, and not on the right, as in the concept 2026-10-21.
+- **Broken box.** The 26082 box in the world lies sloping, and both cameras of the fishing corner see its end −X. V-the breach is moved there: wider upwards, up to 22 % height. The walls and bottom are intact. Tone a quarter darker.
+- **Moss** — stripes along the fiber of each part (key `grain`: noise extended 4–5 times along the axis of the part along its texels), with a craving for slits and shadows. The color is darker and olive. Dark wet streams (`streaks`) and dirt in the gaps between the boards (`crevice`, dark, 3,5 cm). Share in the atlas: boxes 16 %, carriage 14 %, barrel 4 %, bar racks 50 %. Measurement of green in the frame, 0,17–0,45 shade, saturation above 0,25 (reviewers have different sites and thresholds, so their percentages do not coincide with these):
 
-  | Участок | `lightfix-1` | наше |
+  | Plot | `lightfix-1` | ours |
   |---|---:|---:|
-  | куча вблизи | 0,2 % | 5,9 % |
-  | кучи издалека | 0,9 % | 2,3 % |
-  | лафет | 2,4 % | 2,6 % |
-  | передняя балка стойки | 12,4 % | 12,0 % |
-  | верхние балки стойки | 20,0 % | 23,6 % |
-- **Ворох сети** — ячейка 4 см по оригиналу, четыре слоя, в середине плотнее.
-- **Бухта.** Под витками сердечник в канате, поэтому в уступах нет просветов. Хвосты лежат на земле. Шаг витков прежний: вблизи бухта прошла.
-- **Пушка** — по подложке: ось ствола 6,5° у оригинала, у нас 9° на виде сбоку. Казна — конус от шишки к телу. Ствол тоньше: 0,21 против 0,255. Станина с одним большим уступом, сзади длинный клиновой хвост. Мох полосами и потёки.
-- **Стойка.** Подкосы заменены накладками на стойках. Брус без светлых кромок и с меньшим контрастом. Полотна с провисом посередине. Мелкая сеть неровнее (смещение узлов 0,22 ячейки, верёвки с провисом). Скатки на 16 гранях, с закруглённым низом.
-- **Не сделано: наклон верхнего ящика в `crate-close`.** У vob 20956 в `vobs.json` чистый поворот вокруг вертикали, наклона нет, меш оригинала — ровный куб. Наклон модели наклонил бы все 105 ящиков.
-- **Съёмка.** После слияния `main` движок съёмки пересобран. База на Ryzen выбрана явно (`OPENGOTHIC_BASE_FINGERPRINT=3436f2…`, её отдаёт `content-convert resolve-base` этой ветки): `game-base.json` указывает на базу `ea8c…` из `main` после d77df9b81, а движок ветки собран до него. Все круги сняты на одной базе; `main` вливается и движок пересобирается после приёмки, перед финальным замером. Кадры `lightfix-1` на новом движке побайтно совпали со старыми.
+  | near-heap | 0,2 % | 5,9 % |
+  | far-off | 0,9 % | 2,3 % |
+  | carriage | 2,4 % | 2,6 % |
+  | front-beam | 12,4 % | 12,0 % |
+  | pillar-beam | 20,0 % | 23,6 % |
+- **The worm of the net** —  4 cm cell from the original, four layers, in the middle denser.
+- **bay.** There is a core in the rope under the turns, so there are no gaps in the ledges. Tails lie on the ground. The first step of the turns: near the bay passed.
+- **Gun** — substrate: the axis of the 6,5° barrel in the original, we have 9° on the side view. The treasury is a cone from the cone to the body. The trunk is thinner: 0,21 vs 0,255. Stan with one large ledge, behind a long wedge tail. Moss in stripes and streams.
+- **Stand.** The slats were replaced by pads on the racks. Bruss without light edges and with less contrast. Paintings with sagging in the middle. Smaller net is uneven (shift of nodes 0,22 cell, rope with sagging). Rings on 16 edges, with rounded bottom.
+- **Not done: the top drawer inclination `crate-close`.**  vob 20956 in `vobs.json` has a clean rotation around the vertical, no tilt, the mesh of the original is a flat cube. The tilt of the model would tilt all 105 boxes.
+- **Shooting.** After the merger of `main`, the shooting engine was reassembled. The base on Ryzen is clearly selected (`OPENGOTHIC_BASE_FINGERPRINT=3436f2…`, it gives `content-convert resolve-base` of this branch) `game-base.json` indicates the `ea8c…` base from `main` after d77df9b81, and the branch engine assembled before it. All the circles are shot on the same base; `main` the engine is reassembled after acceptance, before the final measurement.  `lightfix-1` frames on the new engine coincided with the old ones.
 
-## Приёмка
+## Acceptance
 
-Пакеты слепых пар `lightfix-1 | наше`, порядки `order-1` и `order-2`; рецензентов пускает ведущая сессия. Пакеты лежат вне git, в `~/.local/share/gothic-ai/remaster/harbour-rigging/reviews/`. Шестой круг — `r10-*` на `harbour-rigging-25`: последняя попытка вороха и правки ящиков, бухты и стойки, семь ракурсов `crates-path`, `cannon-close`, `quay-far`, `hut-yard`, `net-close`, `fishers-mid`, `broken-close`. Пакеты `r9-*` на `harbour-rigging-22` — те же правки без вороха, шесть ракурсов: `crates-path`, `cannon-close`, `quay-far`, `hut-yard`, `net-close`, `fishers-mid`; пятый — `r8-*` на `harbour-rigging-17`; четвёртый — `r7-*` на `harbour-rigging-13`; третий — `r6-*` на `harbour-rigging-12`; второй — `r5-*` на `harbour-rigging-7`; первый — `r3-*` на `harbour-rigging-5`. Ракурсы те же:
+Blind pairs `lightfix-1 | наше`, orders `order-1` and `order-2`; reviewers are invited to a leading session. Packages are outside git, in `~/.local/share/gothic-ai/remaster/harbour-rigging/reviews/`. Sixth round – `r10-*` on `harbour-rigging-25`: the last attempt to heap and edit boxes, bay and rack, seven angles `crates-path`, `cannon-close`, `quay-far`, `hut-yard`, `net-close`, `fishers-mid`, `broken-close`.  `r9-*` packets on `harbour-rigging-22` - the same edits without a heap, six angles: `crates-path`, `cannon-close`, `quay-far`, `hut-yard`, `net-close`, `fishers-mid`; fifth - `r8-*` on `harbour-rigging-17`; fourth, `r7-*` on `harbour-rigging-13`; third, `r6-*` on `harbour-rigging-12`; second, `r5-*` on `harbour-rigging-7`; first, `r3-*` on `harbour-rigging-5`. Same angles:
 
-| Пара | Что в кадре |
+| Pair | What's in the shot |
 |---|---|
-| `quay-far`, `quay-wide` | набережная издалека: пушка, бухта, кучи ящиков |
-| `cannon-close` | пушка вблизи |
-| `rope-close` | бухта вблизи |
-| `pile-close` | кучи ящиков вблизи |
-| `hut-yard` | ящики, бухта, малый ворох у хижины |
-| `crates-path`, `crate-close` | одиночные ящики издалека и вблизи |
-| `fishers-mid`, `broken-close` | рыбацкий угол, разбитый ящик |
-| `net-close` | ворох сети вблизи |
-| `crane-yard`, `rack-close` | стойка для сетей издалека и вблизи |
-| `bollard-close` | кнехт вблизи |
+| `quay-far`, `quay-wide` | embankment from afar: gun, bay, piles of boxes |
+| `cannon-close` | near-gun |
+| `rope-close` | harbour |
+| `pile-close` | pile-up |
+| `hut-yard` | crates, cove, small heap by the hut |
+| `crates-path`, `crate-close` | lone-boxes |
+| `fishers-mid`, `broken-close` | fishing-corner, broken box |
+| `net-close` | net-heap |
+| `crane-yard`, `rack-close` | net-stand near and far |
+| `bollard-close` | squat |
 
-Пакеты Р1 на выбранные концепты — `r1-cannon`, `r1-crate-broken`, `r1-net-heap`, `r1-net-rack`, `r1-bollard`, режим с эталоном: два кадра оригинала на его месте и концепт. Бухта своего концепта не имеет, её Р1 — `r1-rope`: бухта у пушки на кадре концепта `rig-cannon` 3. Ящик и куча идут по концепту 2026-10-21, нового концепта у них нет. Модели, построенные до конвейера, принятыми не считаются (ведущая сессия, 2026-10-30): их судят пары `r3-*`, как и новые.
+Packages R1 and the concepts that we've chosen `r1-cannon`, `r1-crate-broken`, `r1-net-heap`, `r1-net-rack`, `r1-bollard`, mode with a reference: two frames of the original in its place and the concept. The bay has no concept, its R1 — `r1-rope`: the cove by the gun on the frame of the concept `rig-cannon` 3. Box and pile are on the concept of 2026-10-21, they have no new concept. Models built to the pipeline are not accepted (lead session, 2026-10-30): they are judged by `r3-*` pairs, as are newer ones.
 
-## Известные остатки
+## Known remains
 
-- **Атлас стойки** покрывает около 22 % квадрата 2048 при размахе 9 м: вблизи брус мягче досок ящиков.
-- **Сеть вороха** темнее и ровнее оригинала: у оригинала верёвка светлее и контрастнее на свету. Наша сеть в пять слоёв плотнее, но издалека (`hut-yard`) ячейки читаются слабее.
-- **Брус стойки** под мхом ровнее оригинала: разброс светлоты 8,5 против 11–18.
-- **Сеть двусторонняя дублем граней:** движок не читает `doubleSided` у своих GLB. Это +100 % треугольников сети, у стойки 3 360 из 8 858.
-- **Треугольники.** Ц1 на порту, `lightfix-1 → harbour-rigging-7`: Δ p95 +1,00 %, Δ p50 +0,03 %, вердикт «в шуме»; вызовов отрисовки столько же (83,1). Треугольников на кадр +304 тыс. (+24 %): место замера — грузовая дорожка порта, где стоят кучи ящиков, бухты и ящики ([отчёт](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-7/report.md)). Первый круг (`harbour-rigging-5`): Δ p95 +2,75 %, «в пороге», +328 тыс. ([отчёт](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-5/report.md)). Третий круг геометрию почти не меняет (бухта +394 треугольника, стойка +500 на копию), Ц1 не переснимался. Пятый круг добавил 13 % треугольников набора; Ц1 на `harbour-rigging-16`: Δ p95 −0,49 %, «в шуме», +336 тыс. треугольников на кадр (+26,5 %) ([отчёт](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-16/report.md)).
+- **Atlas of the rack** covers about 22 % of the square of 2048 at a span of 9 m: near the bar softer than the boards of drawers.
+- **The larvae's net** darker and smoother than the original: the original rope is lighter and contrasted in the light. Our network is five layers denser, but from afar (`hut-yard`) cells are read weaker.
+- **Stacks of braces** under the moss evener than the original: the spread of lightness 8,5 against 11–18.
+- **A two-way double-faceted network:** the engine does not read `doubleSided` in its GLB. This is +100 % of the triangles of the network, at the rack 3 360 from 8 858.
+- **Triangles.** C.C1 at the port `lightfix-1 → harbour-rigging-7`: Δ p95 +1,00 %, Δ p50 +0,03 %, verdict "in noise"; the same number of drawing calls (83,1). Triangles per frame +304 thousand (+24 %): the place of measurement is the cargo track of the port, where there are piles of boxes, coves and boxes ([report](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-7/report.md)). First round (`harbour-rigging-5`): Δ p95 +2,75 %, "in the threshold", +328 thousand. ([report](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-5/report.md)). The third circle of geometry almost does not change (cove +394 triangle, pillar +500 copy,)C1 never-removed. Fifth circle added 13 % of set triangles; C.C1 on `harbour-rigging-16`: Δ p95 −0,49 %, "in the noise," +336 thousands of triangles per frame (+26,5 %) ([report](../../../performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-16/report.md)).

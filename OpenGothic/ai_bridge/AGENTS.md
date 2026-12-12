@@ -1,11 +1,11 @@
-# OpenGothic/ai_bridge/ — мост игры к ИИ-серверу
+# OpenGothic/ai_bridge/ — game bridge to the AI server
 
-Что где в мосте — [карта проекта](../../docs/map/engine.md#движок-наши-подсистемы), сообщения — [`docs/protocol.md`](../../docs/protocol.md), граф сюжета — [`docs/story-graph.md`](../../docs/story-graph.md). Общие правила — корневой [`AGENTS.md`](../../AGENTS.md).
+See the [project map](../../docs/map/engine.md#engine-subsystems) for bridge components, [the protocol](../../docs/protocol.md) for messages, [the story graph](../../docs/story-graph.md) for story data and the root [AGENTS.md](../../AGENTS.md) for shared rules.
 
-- **После правки:** сборка `scripts/build-engine.sh` и один сценарий e2e, который задевает правку (`SCENARIO=<имя> scripts/ryzen.sh e2e`; на Ryzen игра собирается под Linux тем же кодом). Конвертер `storygraph/` собирается отдельно, команды и режимы `--check` — в `docs/story-graph.md`.
-- **Предупреждения — ошибки:** `AiBridge` собирается с `-Wall -Wconversion -Werror`. Apple clang на Mac и gcc на Ryzen ловят разное: код, собранный на одной машине, может не собраться на другой.
-- **Потоки:** поток WebSocket только кладёт сообщения в очередь. Разбор и вся работа с миром — в главном потоке, в `Impl::onTick`, входящие разбирает `Impl::handle`. Мир из потока WebSocket не трогай.
-- **Ответы идут только в тике мира.** Во время видео и паузы мост молчит: сервер не получит ответа, пока игра не вернётся в мир.
-- **Текст игры и протокола хранится в UTF-8.** Мост сохраняет исходные символы при обмене репликами, именами и сообщениями журнала.
-- **Правка протокола поднимает версию в трёх местах:** `ProtocolVersion` в `aibridge.cpp`, `PROTOCOL_VERSION` в `server/src/gothic_ai/protocol.py`, заголовок `docs/protocol.md`. Новый номер сначала забронируй ([бронь номера](../../docs/protocol.md#бронь-номера)). Схему сообщения правь там же, в `protocol.py`.
-- **Отладка в игре:** консоль `ai status | attach <npc> | detach | dialogs <npc> | skip <npc> | ptt start|stop|cancel | cue <npc> <жест> [L|R] | leak <npc> <чувство> <upper|lower>`.
+- **After editing**, build with `scripts/build-engine.sh` and run one relevant e2e scenario with `SCENARIO=<name> scripts/ryzen.sh e2e`. Ryzen builds the same game code for Linux. Build the `storygraph/` converter separately. See `docs/story-graph.md` for commands and `--check` modes.
+- **Warnings are errors.** The `AiBridge` build uses `-Wall -Wconversion -Werror`. Apple clang on Mac and gcc on Ryzen catch different things. A successful build on one machine can fail on the other.
+- **Threads.** The WebSocket thread only queues messages. Parse them and interact with the world on the main thread in `Impl::onTick`. The incoming message handler is `Impl::handle`. Never access the world from the WebSocket thread.
+- **The bridge replies only during a world tick.** During videos and pauses the server receives no reply until the game returns to the world.
+- **Game and protocol text use UTF-8.** Preserve the original characters when exchanging dialogue, names and journal messages.
+- **Protocol changes require three version updates.** [Reserve a number](../../docs/protocol.md#reserving-a-number) first. Update `ProtocolVersion` in `aibridge.cpp`, `PROTOCOL_VERSION` in `server/src/gothic_ai/protocol.py` and the heading in `docs/protocol.md`. Edit the message schema in `protocol.py` as well.
+- **In-game debugging** uses the console command `ai status | attach <npc> | detach | dialogs <npc> | skip <npc> | ptt start|stop|cancel | cue <npc> <gesture> [L|R] | leak <npc> <emotion> <upper|lower>`.

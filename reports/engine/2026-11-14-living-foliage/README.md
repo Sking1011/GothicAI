@@ -1,193 +1,193 @@
-# Живая листва: ветер в вершинах и свет сквозь листья
+# Live foliage: wind in the tops and light through the leaves
 
-Проект шейдерной половины ступени 3 [исследования травы](../2026-11-13-grass/README.md#6-способ-для-нас) (шаг В5 [плана ландшафта](../../../docs/landscape-plan.md)). Первый потребитель — 1848 пучков по кромке скал (набор `rock-grass-tufts-2`, [что вышло](../../content/2026-11-landscape-pilot/b3-rock-material.md#пучки-по-кромке)). Способ рассчитан на любой материал, который объявит себя листвой: деревья, кусты и трава с повторами возьмут его позже.
+Project shader half of the 3 [grass-studies](../2026-11-13-grass/README.md#6-a-way-for-us) (stage step B5 [landscape-plan](../../../docs/landscape-plan.md)). First consumer - 1848 beams along the edge of the (rocks set `rock-grass-tufts-2`, [came out](../../content/2026-11-landscape-pilot/b3-rock-material.md#bundles-on-the-edge)). The method is designed for any material that declares itself foliage: trees, bushes and grass with repetitions will take it later.
 
-**Состояние (2026-11-14):** сделано, итог — в разделе [«Что вышло»](#что-вышло): код, клипы, числа и две оговорки о порыве с 5 м, по которым решение принято. Правило движения менялось дважды, действует третье: наклон по напору ветра и собственное качание листа. Остальные разделы — проект в том виде, в каком его принял ведущий; где вышло иначе, сказано в «Что вышло». Строки движка в проекте сверены по ветке на коммите `1aa062946`.
+**State (2026-11-14):** the result is in the ["Outcome"](#outcome) section: code, clips, numbers and two clauses about the impulse from 5 m, on which the decision was made. The rule of movement has changed twice, the third one acts: the slope at the wind pressure and the own swing of the sheet. The remaining sections are the draft as adopted by the presenter; where it came out differently, it says in "What happened?". Engine lines in the project are checked by branch on the committ `1aa062946`.
 
-## Коротко
+## Summary
 
-1. **Объявление.** Поле `foliage` в записи `materials.json` рядом с `projection` и `fringe`: `wind`, `flutter`, `translucency`, `anchor`. Запись даёт флаг корзины `BK_FOLIAGE` и одно упакованное число в свободном поле корзины.
-2. **Вес изгиба — из геометрии, без нового атрибута.** Корни листьев пучка лежат на его оси X. Каждая вершина качается вокруг точки этой оси над собой: чем дальше от оси, тем сильнее. Длина плеча сохраняется, поэтому лист качается, а не тянется.
-3. **Ветер — общий.** Скорость и направление берутся из `WorldWind::sample`, как у ткани и наклона деревьев. У листа три движения. Наклон идёт за напором ветра: порыв кладёт лист, держит и отпускает; две бегущие волны длиной 24 и 9,5 м — рябь на нём. Качание — собственный маятник листа: 0,66 Гц у листа 85 см, 0,97 Гц у 40 см, у каждого пучка своя частота и биение двух близких. Дрожь — 1,3 и 1,9 Гц. Всё считается от тика мира, поэтому стенд повторяет движение.
-4. **Размах.** Лист 85 см: между порывами наклон 0,8–3,7 см и качание ±3,7–5,1 см, в порыве наклон 10–14 см и качание ±5,5 см. Лист 40 см: 0,4–1,7 см и ±1,8–2,4 см, в порыве 4,9–6,5 см и ±2,6 см ([таблица](#правило-движения)).
-5. **TAA.** Прошлое положение вершины считается тем же правилом от прошлого тика и идёт в готовую формулу векторов движения. Без этого лист оставляет хвост, а дрожащая маска не сходится.
-6. **Тени.** Тот же ветер в теневых проходах. У VSM нет кэша страниц, подвижный лист ничего не сбрасывает; цена — счёт вершин пучков.
-7. **Свет сквозь лист.** Свободный бит 6 в подсказках G-буфера и сила просвета в канале металла (у листа металла нет — так уже сделаны волосы). В проходе солнца: `t · saturate(dot(V,−L))⁴ · saturate(1 − 1,5·N·L)`, окрашено листом, срезано тенью. Когда солнце не впереди камеры, добавка равна нулю точно.
-8. **Трассировка и GI** видят лист неподвижным и без просвета — записано ограничением.
-9. **Выключатели.** По умолчанию включено; `OPENGOTHIC_FOLIAGE=0` для стендов, `[INTERNAL] foliage=0` для игрока.
-10. **Приёмка.** Четыре клипа «выключено | включено»: ветер у `ledge-near`, затишье с 14 м, проход героя под полосой, просвет в 20:15 (в 17:30 солнце стоит на 41° и листья не просвечивает).
+1. **Announcement.**  `foliage` field in `materials.json` record next to `projection` and `fringe`: `wind`, `flutter`, `translucency`, `anchor`. The record gives the flag of the basket `BK_FOLIAGE` and one packed number in the free field of the basket.
+2. **The weight of the curve is from geometry, without a new attribute.** The roots of the bundle leaves lie on its axis X. Each vertex swings around the point of this axis above itself: the farther from the axis, the stronger. The length of the shoulder is maintained, so the leaf swings rather than stretches.
+3. **Wind is common.** Speed and direction are taken from `WorldWind::sample`, like the fabric and tilt of trees. The leaf has three movements. The slope follows the wind: the gust lays the leaf, holds and releases; two traveling waves of length 24 and 9,5 m - ripples on it. Swing - its own pendulum sheet: 0,66 Hz at the sheet 85 cm, 0,97 Hz at 40 cm, each beam has its own frequency and the beat of two close. Trembling - 1,3 and 1,9 Hz. Everything is counted from the tick of the world, so the test bench repeats the movement.
+4. **Spanning.**  85 sheet see: between gusts, tilt 0,8–3,7 cm and swing ±3,7–5,1 cm, in gust, tilt 10–14 cm and swing ±5,5 cm.  40 sheet see: 0,4–1,7 cm and ±1,8–2,4 cm, in gust 4,9–6,5 cm and ±2,6 cm ([table](#rule-of-the-road)).
+5. **TAA.** The past position of the vertex is considered the same rule from the past tick and goes into the ready-made formula of vectors of motion. Without this, the leaf leaves the tail, and the trembling mask does not converge.
+6. **Shadows.** Same wind in the shadow passages.  VSM has no cache of pages, movable sheet does not reset anything; price-counting.
+7. **Light through the leaf.** Free bit 6 in G buffer prompts and lumen strength in metal (channel no metal sheet – so hair is already made). In the Sun's Passage: `t · saturate(dot(V,−L))⁴ · saturate(1 − 1,5·N·L)`, painted with leaf, cut with shadow. When the sun is not ahead of the camera, the additive is zero.
+8. **Tracing and GI** see the sheet fixed and without a lumen - written by limitation.
+9. **Switches.** By default, enabled; `OPENGOTHIC_FOLIAGE=0` for the test benchs, `[INTERNAL] foliage=0` for the player.
+10. **Acceptance.** Four clips "off | on": wind at `ledge-near`, lull from 14 m pass of the hero under the strip, the lumen in 20:15 (in 17:30 the sun is on 41° and the leaves do not shine through).
 
-## Что вышло
+## Outcome
 
-Состояние на 2026-11-14, ветка `codex/landscape-living-foliage` (PR #1343). Проект принят ведущим без правок; его ответы: бит 6 взять, порыв начать с 16 % длины листа, `eve-backlit` в 20:15 по первому годному месту, `ledge-wind` показывает собственный порыв мира. Ведущий добавил критерий: между порывами кромка должна быть видна в движении с 14 м вида `ledge`. Первые два правила движения его не выполнили, и на третьем ходу ведущий сменил само правило: наклон по напору ветра плюс собственное качание листа. Тем же ходом просвет сдвинут к зелёному, а `walk-ledge` переснят по густому отрезку. Ниже — итог с третьим правилом.
+Status at 2026-11-14, branch `codex/landscape-living-foliage` (PR #1343). The project was accepted by the presenter without edits; his answers: the 6 bit take, the impulse to start with 16 % of the length of the sheet, `eve-backlit` in 20:15 at the first fit place, `ledge-wind` shows its own impulse of the world. The presenter added a criterion: between gusts, the edge should be visible in motion with a 14 m view `ledge`. The first two rules of movement did not fulfill it, and on the third move the leading changed the rule itself: tilt at wind pressure plus his own swing of the sheet. The same move shifted the lumen to green, and `walk-ledge` reshooted in a thick segment. Below is the final rule with the third rule.
 
-**Итог одной строкой.** Ветер и просвет работают. С 14 м кромка движется всё время. Порыв с 5 м — событие по среднему наклону, но лист на нём широко качается, а вдоль кромки порыв бежит слабее прежнего. По этим двум оговоркам решено (2026-11-14): пользователь принял ветер и свет сквозь листья по клипам («Принимаю»), ведущий принял порыв как построен, а бегущий фронт порыва уходит в [систему травы](../2026-11-14-grass-system/README.md#5-ветер).
+**One line summarise.** Wind and lumen work. With 14 m, the edge moves all the time. A gust with 5 m is an event on the average slope, but the sheet on it swings widely, and along the edge the gust runs weaker than the previous one. On these two reservations decided (2026-11-14): the user received the wind and light through the leaves on the clips ("Accept"), the host took the impulse as built, and the running front of the impulse goes into the video [grass-system](../2026-11-14-grass-system/README.md#5-wind).
 
-| Что | Итог |
+| What | Outcome |
 |---|---|
-| Ветер с 5 м (`ledge-wind`) | между порывами — лёгкое качание; порыв кладёт листья за 2,5–3 с, держит около 4,5 с и отпускает за 2 с; на наклоне лист качается на ±6,5 % длины. Корни стоят, тени идут за листьями, хвостов нет |
-| Ветер с 14 м между порывами (`ledge-steady`) | полоса движется всё время, кончики ходят на 4–9 пикселей, соседи вразнобой. Критерий выполнен |
-| Проход под полосой (`walk-ledge`) | полоса на солнце в кадре все 8 с, ветер виден весь клип; листья при движении камеры резкие |
-| Просвет (`eve-backlit`) | листья против солнца светятся тёплым жёлто-зелёным: оттенок 71° при 77° у травы слоя и 72° у пучков в полдень. Без поля — тёмные силуэты |
-| Цена | на прошлом ходу, до смены правила, кадр и каждый проход были в разбросе двух прогонов. С третьим правилом не мерилась: к счёту вершины добавилось два синуса, два косинуса и корень |
-| Материалы без поля | кадры шести видов совпали с прежней сборкой на 99,1–100 % пикселей (мерилось до смены правила; третье общих путей не трогает) |
+| Wind with 5 m (`ledge-wind`) | between the gusts - a slight swing; the impulse lays the leaves behind 2,5–3 c, holds about 4,5 c and releases for 2 c; on the slope of the sheet swings by ±6,5 % of length. Roots stand, shadows follow leaves, no tails |
+| Wind with 14 m between gusts (`ledge-steady`) | the band moves all the time, the tips go on 4–9 pixels, the neighbors are different. Criterion met |
+| Under-lane passage (`walk-ledge`) | sun strip in the frame all 8 s, wind visible the whole clip; leaves when the camera moves |
+| Light (`eve-backlit`) | leaves against the sun glow warm yellow-green: the shade of 71° at 77° in the grass layer and 72° in the bundles at noon. Without a field, dark silhouettes |
+| Cost | on the last turn, before the change of rule, the frame and each pass were in the spread of two runs. The third rule was not measured: two sinuses, two cosines and a root were added to the apex account |
+| Materials without field | frames of six types coincided with the previous build at 99,1–100 % pixels (measured before the rule change; third-ways don't touch) |
 
-Вид принимают ведущий и пользователь по клипам.
+View accepted by the presenter and user by clips.
 
-### Что построено
+### What was built
 
-| Часть | Где |
+| Part part | Location |
 |---|---|
-| Поле `foliage` записи `materials.json` | `Resources::MaterialMapFiles` (`resources.h`, `resources_textures.cpp`) → `Material::foliage` (`graphics/material.*`) |
-| Числа записи, выключатель, ветер кадра и правило изгиба на процессоре | `graphics/foliagewind.h` |
-| То же правило в шейдере | `shader/materials/foliage_wind.glsl`, вызов в `vertex_process.glsl` — для главного вида, теней и прошлого кадра |
-| Корзина: флаг `BK_FOLIAGE`, упакованные числа, плечо меша, выросшая коробка | `graphics/drawbuckets.*`, `shader/scene.glsl` |
-| Сфера отсечения с размахом листьев | `graphics/drawclusters.cpp`, `graphics/visualobjects.cpp` |
-| Ветер этого и прошлого кадра в данных сцены | `graphics/sceneglobals.*` (`setTime`) |
-| Бит листвы и сила просвета в G-буфере | `shader/materials/main.frag`, `shader/common.glsl` |
-| Просвет в свете солнца | `shader/lighting/foliage_light.glsl`, `direct_light.frag` |
-| Выключатель | `[INTERNAL] foliage` (`settings.cpp`, `renderer.cpp`), `OPENGOTHIC_FOLIAGE=0\|wind\|light` |
-| Команда стенда `foliage wait-gust\|wait-lull` | `testbench_foliage.cpp` |
-| Набор с полем из готового набора | `scripts/content/landscape_grass_tufts.py --living` |
+|  `foliage` field recording `materials.json` | `Resources::MaterialMapFiles` (`resources.h`, `resources_textures.cpp`) → `Material::foliage` (`graphics/material.*`) |
+| Record numbers, switch, frame wind and bending rule on the processor | `graphics/foliagewind.h` |
+| Same rule in the shader | `shader/materials/foliage_wind.glsl`,  `vertex_process.glsl` call for main view, shadows and past frame |
+| Basket: `BK_FOLIAGE` flag, packed numbers, shoulder mesh, grown box | `graphics/drawbuckets.*`, `shader/scene.glsl` |
+| Leave-span cut-off sphere | `graphics/drawclusters.cpp`, `graphics/visualobjects.cpp` |
+| Wind of this and past frame in the scene data | `graphics/sceneglobals.*` (`setTime`) |
+| Bit foliage and lumen strength in G buffer | `shader/materials/main.frag`, `shader/common.glsl` |
+| Light in the sunshine | `shader/lighting/foliage_light.glsl`, `direct_light.frag` |
+| Disable switch | `[INTERNAL] foliage` (`settings.cpp`, `renderer.cpp`), `OPENGOTHIC_FOLIAGE=0\|wind\|light` |
+| Stand team `foliage wait-gust\|wait-lull` | `testbench_foliage.cpp` |
+| Set with field from finished set | `scripts/content/landscape_grass_tufts.py --living` |
 
-Новых атрибутов вершины, целей G-буфера, полей в кусках мира и входов отпечатка базы нет. Корзина осталась 128 байт: заняты два её свободных поля (`foliage`, `foliageReach`). Данные сцены выросли на шесть векторов в конце: ветер, фазы волн и дрожи, качание — для этого кадра и для прошлого.
+No new apex attributes, G buffer targets, fields in chunks of the world and base imprint inputs. The basket remained 128 bytes: occupied two of its free fields (`foliage`, `foliageReach`). These scenes grew by six vectors at the end: wind, wave and jitter phases, swinging for this frame and for the past.
 
-Поле `anchor` принимает `line`, `tree` (дерево) и `field` — ряд поля хлебов: движение как у `line` с более глубокой рябью, затенение глубины кроны и волна светом ([заметка](../../content/2026-11-19-crop-fields/alive.md#8-круг-шага-б-что-вышло)).
+The `anchor` field takes `line`, `tree` (tree) and `field` – a series of bread fields: movement like that of `line` with deeper ripples, shadowing of the crown depth and wave of light ([note](../../content/2026-11-19-crop-fields/alive.md#8-step-b-what-happened)).
 
-### Бит 6 подсказок G-буфера
+###  6 bit tips G buffer
 
-Подсказки лежат в альфе `gbufDiffuse`. Заняты биты 1 (плоский), 2 (альфа-тест), 3 (вода), 4 (волосы), 5 (глаз) и теперь 6 (листва, `GBufFoliageBit = 1 << 6` в `shader/common.glsl`). Свободны биты 0 и 7.
+The clues lie in the alpha `gbufDiffuse`. The bits 1 (flat), 2 (alpha test), 3 (water) are occupied 4 (hair), 5 (eye) and now 6 (folios, `GBufFoliageBit = 1 << 6` in `shader/common.glsl`). Free bits of 0 and 7.
 
-У пикселя с битом 6 канал металла (`gbufOrm.b`) несёт не металл, а силу просвета `translucency`. Кто пишет бит, тот пишет и канал; кто читает ORM такого пикселя, обязан считать металл нулём.
+A pixel with a 6 bit has a metal channel (`gbufOrm.b`) that carries not metal, but lumen strength `translucency`. He who writes the beat writes the channel; if you read ORM of a pixel, you must consider the metal as zero.
 
-**Пишет** один шейдер — `shader/materials/main.frag`: для корзины с `BK_FOLIAGE` и ненулевой силой просвета ставит бит в `outDiffuse.a` и пишет силу в `outOrm.b`.
+**Writes** one shader – `shader/materials/main.frag`: for a basket with `BK_FOLIAGE` and non-zero lumen strength, puts a bit in `outDiffuse.a` and writes the force in `outOrm.b`.
 
-**Читают** пять шейдеров:
+**Reading** five shaders:
 
-| Шейдер | Что делает с битом |
+| Shayder | What's doing with the bat |
 |---|---|
-| `lighting/direct_light.frag` | берёт силу просвета из `orm.b`, металл считает нулём; считает просвет (`foliageThrough`), ищет тень и для листа, повёрнутого от солнца, разворачивает нормаль в поиске тени к солнцу |
-| `lighting/light.frag` (лампы) | металл нулём через `gbufOrmMaterial` |
-| `lighting/ambient_light.frag` (фоновый свет, две выборки) | то же |
-| `lighting/rt/probe_ambient.frag` (пробы) | то же |
-| `virtual_shadow/vsm_mark_pages.comp` | размечает страницу тени и для листа, повёрнутого от солнца: без этого просвету нечем было бы срезаться тенью |
+| `lighting/direct_light.frag` | takes the lumen force from `orm.b`, the metal considers zero; he considers the lumen (`foliageThrough`), looks for shadow and for a leaf turned from the sun, turns the normal in search of shadow to the sun |
+| `lighting/light.frag` (lamp) | metal zero through `gbufOrmMaterial` |
+| `lighting/ambient_light.frag` (background light, two samples) | same |
+| `lighting/rt/probe_ambient.frag` (sample) | same |
+| `virtual_shadow/vsm_mark_pages.comp` | it marks a page of shadow and for a leaf turned from the sun: without this lumen there would be nothing to cut off the shadow |
 
-Общие помощники — `isGBufFoliage(hint)` и `gbufOrmMaterial(orm, hint)` в `common.glsl`. Следующий, кто займёт бит подсказок под материал без металла, может взять тот же приём: помощник уже обнуляет металл по биту, новому биту нужна одна строка в нём и проверка тех же пяти мест.
+General assistants - `isGBufFoliage(hint)` and `gbufOrmMaterial(orm, hint)` in `common.glsl`. The next person who takes the bit of hints for the material without metal can take the same trick: the assistant already zeroes the metal by bit, the new bit needs one line in it and checks the same five places.
 
-### Чем вышло иначе, чем в проекте
+### What happened differently than in the project
 
-1. **Порыв мира приходит раз в 19,35 с, а не в 32 с.** Период ветра мира на стенде — 6 с (`zWindCycleTime + zWindCycleTimeVar`), не 10; цикл порыва — период / 0,31. Это и позволило снять собственный порыв мира без команды `cloth wind gust`.
-2. **Клипы выстроены по тику мира.** Ветер — чистая функция тика, поэтому команда стенда `foliage wait-gust <мс>` ждёт, пока до пика порыва останется столько миллисекунд, а `foliage wait-lull <мс>` — до середины затишья. В мире она ничего не меняет и пишет событие `foliage_wait` с тиком и скоростью ветра. Прогоны «выключено» и «включено» ждут до одного и того же тика.
-3. **Клипов четыре, не три.** Добавлен `ledge-steady` — затишье с 14 м — под критерий ведущего. `walk-ledge` к порыву больше не привязан: качание показывает ветер всё время.
-4. **Место `eve-backlit` не из четырёх кандидатов проекта.** Первые два вечерних оказались в тени рельефа (ни одного освещённого пучка, у первого камера под землёй), третий закрыт дальним гребнем. Перебор повторён с лучом к солнцу по мешу всего мира и с коробками деревьев. Взято первое место, где листья видны на фоне неба и тёмной скалы: верхняя кромка того же уступа, камера `(35398, 4739, 1945)`, 20:15, солнце на 15°. Утренний запасной вариант не понадобился.
-5. **Правило движения менялось дважды** — следующий раздел. Цвет просвета сдвинут к зелёному: `FoliageThroughTint` — `(0,75, 1,15, 0,32)` вместо `(1,1, 1,0, 0,5)`.
-6. **Маска реактивности TAA не добавлена:** след листа на камне в `ledge-wind` при полном размере не виден.
-7. **Сравнение «кадры без поля» сделано против сборки PR пучков, а не против свежей сборки `main`** — раздел «Кадры без поля» ниже.
+1. **The world’s gust comes once in 19,35 s, not in 32 s.** World wind period at the test bench - 6 s (`zWindCycleTime + zWindCycleTimeVar`), not 10; gust-cycle / 0,31. This allowed to take his own impulse of the world without a team `cloth wind gust`.
+2. **Clips lined up to the tick of the world.** Wind is a pure tick function, so the `foliage wait-gust <мс>` booth team waits until the peak of the gust is so many milliseconds, and `foliage wait-lull <мс>` until the middle of the lull. She doesn’t change anything in the world and writes a `foliage_wait` event with a tick and wind speed. "Switched off" and "on" runs are waiting for the same tick.
+3. **Clips four, not three.**  `ledge-steady` - lull with 14 m - under the leading criterion. `walk-ledge` no longer tied to the gust: the swing shows the wind all the time.
+4. ** `eve-backlit` is not one of the four candidates for the project.** The first two evenings were in the shadow of the relief (no illuminated beam, the first camera is underground), the third is closed by a distant ridge. Repeated with the ray to the sun in the middle of the world and with boxes of trees. The first place where the leaves are visible against the background of the sky and dark rock: the upper edge of the same ledge, the camera `(35398, 4739, 1945)`, 20:15, the sun on the sky 15°. A morning replacement was not needed.
+5. **The rule of the road has changed twice** — next section. The lumen color is shifted to green: `FoliageThroughTint` — `(0,75, 1,15, 0,32)` instead `(1,1, 1,0, 0,5)`.
+6. ** TAA reactivity mask not added:** the trace of the sheet on the stone in `ledge-wind` at full size is not visible.
+7. **The comparison of "frames without field" is made against the assembly of PR beams, not against fresh assembly `main`** — section "Framework without field" below.
 
-### Правило движения
+### Rule of the road
 
-Правило менялось дважды. Действует третье; первые два — в [истории](#история-правила) ниже.
+The rule has been changed twice. The third is in effect; the first two are in [history](#history-of-the-rule) below.
 
-**Почему правило сменилось.** Первые два выводили всё движение из одного наклона, который качали две бегущие волны с периодами 6 и 3,2 с. Между гребнями наклон и его скорость равны нулю. Поэтому с 14 м кромка по 2–3 с стояла, а порыв был только волной повыше. Лист движется иначе: ветер его кладёт и держит, а качается он сам, как маятник своей длины. Третье правило складывает три движения:
+**Why the rule has changed.** The first two derived all movement from a single slope, which was swung by two traveling waves with periods 6 and 3,2 with a different wavelength. Between the ridges, the inclination and its speed are zero. Therefore, with 14 m, the edge on 2–3 c stood, and the gust was only a wave higher than the one on the other. The leaf moves differently: the wind lays it and holds it, and it swings itself like a pendulum of its length. The third rule adds three movements:
 
-| Движение | Что делает | Числа |
+| Movement | What it does | Figures |
 |---|---|---|
-| Наклон | идёт за напором ветра: между порывами мал и почти ровен, в порыве лист ложится, держится и возвращается. Две бегущие волны (24 и 9,5 м, 6 и 3,2 с) — рябь на нём: четверть наклона от впадины до гребня | напор — квадрат `x` в ветерке (0,075–0,27); от 2,7 м/с плавно растёт до 1 при 4,3 м/с и дальше держится. `x` — скорость ветра / 5,65 м/с |
-| Качание | собственный маятник листа вокруг наклона: в основном вдоль ветра, 0,3 — поперёк | частота `(1/2π)·√(3g/2L)`: 0,66 Гц у листа 85 см, 0,97 Гц у 40 см, 1,4 Гц у 20 см; у каждого пучка сдвинута по месту в пределах ±15 %. Вторая частота на 0,07–0,15 Гц выше, отсюда биение раз в 6,7–15 с. Размах — `0,085·√x` длины листа, не больше 6,5 % |
-| Дрожь | мелкая быстрая часть, как была | 1,3 и 1,9 Гц; растёт как `x^0,75` |
+| Slope | it follows the wind: between gusts it is small and almost motley, in a gust the leaf lies, holds and returns. Two traveling waves (24 and 9,5 m, 6 and 3,2 s) - ripples on it: a quarter of the inclination from the trough to the crest | head - square `x` in the wind (0,075–0,27); from 2,7 m / s smoothly grows to 1 at 4,3 m / s and further holds. `x` — wind-speed 5,65 m/s |
+| Swinging | own pendulum of the sheet around the slope: mainly along the wind, 0,3 - across | frequency `(1/2π)·√(3g/2L)`: 0,66 Hz on the 85 sheet cm 0,97 Hz y 40 cm 1,4 Hz y 20 cm; each of the beams is moved in place within ±15 %. The second frequency at 0,07–0,15 Hz is higher, hence the beat times in 6,7–15 s Size - `0,085·√x` length of the sheet, no more 6,5 % |
+| Trembling | the quick little part, as it was | 1,3  1,9 Hz; grows `x^0,75` |
 
-**Размах кончика, см** (наклон — от впадины до гребня волн):
+**Span of the tip, see** (tilt cliff-trench):
 
-| Ветер | Напор | Лист 40 см: наклон | качание | дрожь | Лист 85 см: наклон | качание | дрожь |
+| Wind | Pressure |  40 sheet see: slope | swing | quiver |  85 sheet see: slope | swing | quiver |
 |---|---|---|---|---|---|---|---|
-| Самый тихий между порывами, 1,55 м/с | 0,075 | 0,4–0,5 | ±1,8 | ±0,5 | 0,8–1,0 | ±3,7 | ±1,05 |
-| Ровный, 2,85 м/с | 0,27 | 1,3–1,7 | ±2,4 | ±0,7 | 2,8–3,7 | ±5,1 | ±1,5 |
-| Пик порыва, 5,65 м/с (наклон полный с 4,3 м/с) | 1 | 4,9–6,5 | ±2,6 | ±1,0 | 10,2–13,6 (12–16 %) | ±5,5 | ±2,2 |
+| Quietest between gusts, 1,55 m/s | 0,075 | 0,4–0,5 | ±1,8 | ±0,5 | 0,8–1,0 | ±3,7 | ±1,05 |
+| Smooth, 2,85 m/s | 0,27 | 1,3–1,7 | ±2,4 | ±0,7 | 2,8–3,7 | ±5,1 | ±1,5 |
+| Peak gust, 5,65 m/s (full slope with 4,3 m/s) | 1 | 4,9–6,5 | ±2,6 | ±1,0 | 10,2–13,6 (12–16 %) | ±5,5 | ±2,2 |
 
-В порыве лист наклонён на 12–16 % длины и качается на ±6,5 %: кончик отстоит от покоя на 5,6–22,7 % длины, под потолком 0,30 рад.
+In a gust, the sheet is tilted at 12–16 % of length and swings by ±6,5 %: the tip is removed from rest by 5,6–22,7 % of length, under the ceiling 0,30 is rad.
 
-**Повторяемость.** Сцена отдаёт шейдеру остаток тика мира от минуты, а каждый пучок качается целое число раз в минуту (лист 85 см — 34–46 раз). Поэтому качание — функция тика, и стенд повторяет движение. В данных сцены два новых вектора: `foliageSwing` и он же для прошлого кадра. Прошлое положение для TAA, теневые проходы и процессорная копия правила идут по тому же правилу. Запас коробок отсечения (`travel()`) не менялся: общий потолок наклона с качанием прежний.
+**Repeatability.** The scene gives the shader the remainder of the world's tick from the minute, and each beam swings an entire number of times per minute (sheet 85 see - 34–46 times). So the swing is a tick function, and the test bench repeats the movement. In the scene data, there are two new vectors: `foliageSwing` and the same for the previous frame. Past position for TAA, shadow passages and CPU copy rule follow the same rule. Stock of cut-off boxes (`travel()`) has not changed: the total ceiling of the inclination with the swinging is the former.
 
-**Два числа я выбрал сам, не по словам решения:**
+**I chose two numbers myself, not according to the decision:**
 
-- Качание в порыве не растёт выше 6,5 %. Решение говорило «растёт с напором». При 8,5 % лист на каждом махе возвращался туда, где его держит ветерок, и порыв читался более широким качанием, а не толчком.
-- Рябь волн — четверть наклона от впадины до гребня (`0,875 ± 0,125`), а не четверть в каждую сторону: во впадине волн лист в порыве остаётся на 12 %.
+- Swing in a rush doesn't grow higher 6,5 %. The decision said, "Growing with pressure.". At 8,5 %, the sheet on each stroke returned to where it was held by the breeze, and the impulse was read by a wider swing rather than by a push.
+- The ripples of waves are a quarter of the inclination from the trough to the crest (`0,875 ± 0,125`), rather than a quarter in each direction: in the trench of waves, the leaf in a gust remains on the ridge 12 %.
 
-Остальное — как в проекте: потолок 0,30 рад, вес у корня 0,35, ветер у стены. Числа лежат в `graphics/foliagewind.h` и повторены в `foliage_wind.glsl`; тест держит их в этих границах.
+The rest is like in the project: the ceiling 0,30 is glad, the weight at the root 0,35, the wind against the wall. Numbers are in `graphics/foliagewind.h` and repeated in `foliage_wind.glsl`; the test keeps them within those boundaries.
 
-#### История правила
+#### History of the rule
 
-- **Первое, по проекту.** Напор — квадрат скорости, наклон `0,6 + 0,4·G` от гребня волн. На пике порыва 16 % длины, между порывами кончик листа 85 см ходил на 0,2–3,4 см. С 14 м это 1–2 пикселя кадра 2560×1440 (пиксель — около 1,3 см): кромка стояла.
-- **Второе, круг правки.** Напор `(v / 5,65)^0,75` — 0,38–0,60 между порывами; наклон `0,5 + 0,5·G` — от покоя до полного. Между порывами кончик листа 85 см ходил на 0–5,2 … 0–8,2 см, но за период волны. В `ledge-steady` кончики ходили на 2–4 пикселя, по 2–3 с полоса стояла. В `ledge-wind` порыв не читался событием: напор за порыв рос только с 0,58 до 1.
-- **Тогда же — ветер у стены, он остался.** Упёршийся в стену ветер поворачивает вдоль неё целиком и сохраняет скорость; сторона — по своей части вдоль стены, переход через ноль сглажен в 0,04. Стена `ledge-near` стоит к ветру почти в лоб, и без этого её листья получали меньше трети напора.
+- **First, on the project.** Head - square of speed, slope `0,6 + 0,4·G` from the crest of waves. At the peak of the gust 16 % length, between the gusts, the tip of the 85 sheet cm walked on 0,2–3,4 cm. With 14 m it is 1–2 pixel of the frame 2560×1440 (pixel - about 1,3 cm): the edge stood.
+- **Second, the circle of editing.** Head `(v / 5,65)^0,75` — 0,38–0,60 between gusts;  `0,5 + 0,5·G` slope – from rest to complete. Between the gusts, the tip of the 85 sheet cm went to 0–5,2 … 0–8,2 cm, but over the wave period. In `ledge-steady`, the tips went to the 2–4 pixel, on 2–3 the strip stood. In `ledge-wind`, the impulse was not read by the event: the pressure for the impulse grew only from 0,58 to 1.
+- **Then the wind was against the wall, and he stayed.** The wind that runs into the wall turns along it completely and maintains its speed; side - in its part along the wall, the transition through zero smoothed into 0,04. The `ledge-near` wall stands to the wind almost in the forehead, and without this, its leaves received less than a third of the head.
 
-### Клипы
+### Clips
 
-Сняты на Ryzen в 2560×1440 сценарием `scripts/bench/landscape-rock-material.bench` с набором `rock-grass-tufts-3` (копия `rock-grass-tufts-2` с полем `"foliage": {}`): один прогон с `OPENGOTHIC_FOLIAGE=0`, один без. Пары «выключено | включено» лежат вне git в `~/.local/share/gothic-ai/remaster/landscape-living-foliage/`. Каждая половина — полный кадр, уменьшенный до 1920×1080. Все пять пересняты с третьим правилом.
+Filmed on Ryzen in 2560×1440 with a `scripts/bench/landscape-rock-material.bench` script  `rock-grass-tufts-3` (copy of `rock-grass-tufts-2` with `"foliage": {}`): one run with `OPENGOTHIC_FOLIAGE=0`, one without. The pairs "off | on" lie outside git in `~/.local/share/gothic-ai/remaster/landscape-living-foliage/`. Each half is a full frame, reduced to 1920×1080. All five re-shot with the third rule.
 
-| Файл | Длина | Размер | Что снято |
+| File | Length | Size | What's filmed |
 |---|---|---|---|
-| `ledge-wind.mp4` | 14 с | 8,1 МиБ | камера `ledge-near` (5 м), 12:00; пик порыва мира (5,64 м/с) на 7-й секунде |
-| `ledge-steady.mp4` | 8 с | 3,1 МиБ | камера `ledge` (14 м), середина затишья (1,62 м/с) на 4-й секунде |
-| `ledge-steady-crop.mp4` | 8 с | 2,4 МиБ | тот же клип, вырез полосы в родном размере, без уменьшения |
-| `walk-ledge.mp4` | 8 с | 15,3 МиБ | герой идёт на запад под полосой по отрезку, где пучки висят гуще всего, на солнце; камера сзади слева. К порыву клип не привязан |
-| `eve-backlit.mp4` | 8 с | 3,5 МиБ | 20:15, против солнца; пик порыва на 4-й секунде |
+| `ledge-wind.mp4` | 14 s | 8,1 MiB |  `ledge-near` (5 m), 12:00; peak of the world gust (5,64 m/s) at 7 second |
+| `ledge-steady.mp4` | 8 s | 3,1 MiB |  `ledge` (14 m), mid-sleep (1,62 m/s) at 4 second |
+| `ledge-steady-crop.mp4` | 8 s | 2,4 MiB | the same clip, strip cutout in native size, without reducing |
+| `walk-ledge.mp4` | 8 s | 15,3 MiB | the hero goes west under a strip along the stretch, where the bundles hang most thickly, in the sun; camera on the left. The clip is not tied to the gust |
+| `eve-backlit.mp4` | 8 s | 3,5 MiB | 20:15, sun-light; gust peak at 4 second |
 
-Лист для просвета — в git:
+The sheet for the lumen - in git:
 
-![Просвет: выключено и включено](shots/eve-backlit-pair.jpg)
+![Lighting: off and on](shots/eve-backlit-pair.jpg)
 
-*Вверху — полные кадры, внизу — вырез 1280×720 в родном размере. Слева выключено, справа включено.*
+*At the top - full frames, at the bottom - the cutout of 1280×720 in native size. Left off, right on.*
 
-### Суждение по клипам
+### Judgment by clips
 
-Меры те же, что на прошлых ходах: доля пикселей полосы, которые меняются за ⅓ с, и ход кончиков листьев по зелёным пикселям в узких столбцах кадра.
+The measures are the same as on previous moves: the proportion of pixels of the band that change over the course of the ⅓ c, and leaf-tip green pixels in narrow columns of the frame.
 
-**`ledge-steady`, 14 м между порывами: критерий выполнен.**
+**`ledge-steady`, 14 m between gusts: the criterion is fulfilled.**
 
-- Полоса движется всё время. За ⅓ с меняется 1,6–2,3 % её пикселей в каждой половине секунды клипа; самая тихая секунда — 1,67 %. Без ветра — 0,3–0,5 % (шум кадра), при втором правиле было 0,7–1,05 %.
-- Кончики длинных листьев ходят на 4,3–8,6 пикселя (один — на 14), коротких пучков — на 3–7,5. При втором правиле было 0,4–2,3.
-- Соседи идут вразнобой. На срезе «место — время» полосы листьев волнистые, фазы у соседей разные, размах у каждой то растёт, то падает. Без ветра — прямые линии.
-- Оговорка: отдельный лист в минимуме своего биения на секунду затихает до 0,2–1 пикселя, пока соседи движутся. Короткие пучки стоят у нижнего края заданных 5–9 пикселей.
+- The strip moves all the time. It changes by a quarter 1,6–2,3 Percentage of pixels in each half-second of a video; quietest second — 1,67 %. Without wind, 0,3–0,5 % (noise of the frame), the second rule was 0,7–1,05 %.
+- The tips of the long leaves go on 4,3–8,6 (pixel 14), short beams on 3–7,5. Under the second rule 0,4–2,3.
+- Neighbors are going at odds. On the section "place-time" strips of leaves are wavy, phases in neighbors are different, the scale of each grows, then falls. Without wind, straight lines.
+- Disclaimer: A single sheet at a minimum of its beat subsides for a second to a 0,2–1 pixel while neighbors move. Short beams are at the bottom edge of the given 5–9 pixels.
 
-**`ledge-wind`, 5 м: ветерок читается; порыв — событие, но с двумя оговорками.**
+**`ledge-wind`, 5 m: breeze reads; the event is a surprise, but with two reservations.**
 
-- Между порывами листья качаются на 5–13 пикселей с частотой 0,62 Гц и биением. Это лёгкий ветерок, а не дрожь. За ⅓ с меняется 6,9–8,5 % пикселей полосы; без ветра — 0,2–0,4 %.
-- Порыв: наклон, усреднённый за мах, за 2,5–3 с уходит на 13 пикселей, около 4,5 с держится на 12–14 и за 2 с возвращается. После порыва он на 3–6 пикселей ниже, чем до: затишье за порывом глубже. В порыве меняется 10–14,5 % пикселей.
-- Корни стоят (по тесту — до 0,35 см). Листья на пике резкие, хвостов под TAA нет. Тени на камне идут за листьями.
-- **Оговорка 1: «держит» верно для среднего наклона, а не для неподвижного листа.** На наклоне лист качается на 17–24 пикселя. В нижней точке маха он возвращается примерно туда, куда доходит верх качания ветерка; ближе 5,6 % длины к покою не подходит. Ручка одна — `SwingTop`: меньше качание в порыве — ровнее «держит», но лист тише.
-- **Оговорка 2: вдоль кромки порыв бежит слабее, чем раньше.** Напор — одно число на сцену, поэтому листья ложатся по всей кромке разом. Бежит только рябь волн, около 4 % длины листа. Чтобы бежал сам фронт порыва, напор должен запаздывать по месту. Это новый замысел, в этот ход он не входил.
+- Between gusts, the leaves swing on 5–13 pixels with a frequency of 0,62 Hz and a beat. It's a breeze, not a shiver. It changes by a quarter 6,9–8,5 percent pixels of the band; windless — 0,2–0,4 %.
+- gust: tilt averaged by mach, beyond 2,5–3 c goes to 13 pixels, around 4,5 c holds on to 12–14 and beyond 2 c returns. After a gust, it is 3–6 pixels lower than before: lull after gust deeper. In the gust changes 10–14,5 % of pixels.
+- Roots stand (on the test - up to 0,35 cm). The leaves at the peak are sharp, there are no tails under TAA. Shadows on the stone follow the leaves.
+- ** 1 clause: "holds" is true for the average tilt, not for the fixed sheet.** On the tilt, the sheet swings on the 17–24 pixel. At the bottom of the mach, it returns roughly where the top of the breeze swing reaches;  5,6 % of length is not suitable for rest. Handle one - `SwingTop`: less swing in a rush - more evenly "holds", but the sheet is quieter.
+- ** 2 clause: along the edge, the gust runs weaker than before.** The pressure is one number on the stage, so the leaves lie all over the edge at once. Only ripples of waves run, about 4 % of the length of the sheet. To run the front of the impulse, the pressure must be delayed in place. It's a new plan, he didn't go into that move.
 
-**`walk-ledge`: ветер виден весь клип.**
+**`walk-ledge`: wind sees the whole clip.**
 
-- Полоса стоит на солнце и в кадре все 8 с; пучки — в 10–13 м от камеры. В последнюю секунду левую четверть кадра занимает крона ели.
-- Половины различаются у 0,4–0,9 % пикселей в первые 7 с и у 0,3 % в последнюю. В прежнем клипе после 5-й секунды было 0,03–0,17 %.
-- Листья при движении камеры резкие, двойных контуров нет.
-- Трава слоя под листьями неподвижна. С этого расстояния это не бросается в глаза; суждение — за пользователем.
+- The strip is in the sun and in the frame all 8 s; bundles - in 10–13 m from the camera. At the last second, the left quarter of the frame is occupied by the crown of spruce.
+- The halves differ in 0,4–0,9 % pixels in the first 7 c and 0,3 % in the last. In the previous video after the 5 second was 0,03–0,17 %.
+- The leaves when the camera moves are sharp, there are no double contours.
+- The grass layer under the leaves is immobile. From this distance, it's not striking; judgment - by the user.
 
-**`eve-backlit`: тёплый жёлто-зелёный.**
+**`eve-backlit`: warm-green.**
 
-- `FoliageThroughTint` сменён с `(1,1, 1,0, 0,5)` на `(0,75, 1,15, 0,32)`. Яркость просвета та же (0,0489 → 0,0491).
-- Оттенок светящихся пикселей — 71° при насыщенности 0,62; у самой яркой четверти — 66°. Трава слоя на том же вечернем кадре — 77°, пучки с травой слоя в полдень — 72°. Прежний цвет был 51° (самая яркая четверть — 47°): охра.
-- На кадре пучки читаются той же травой, освещённой сзади: теплее и светлее слоя, без охры и без неонового зелёного.
-- Что лист в тени не светится, этот вид не показывает: все пучки в кадре стоят на солнце. По коду тень множит и прямой свет, и просвет.
+- `FoliageThroughTint` shifted from `(1,1, 1,0, 0,5)` to `(0,75, 1,15, 0,32)`. The brightness of the lumen is the same (0,0489 → 0,0491).
+- The shade of glowing pixels - 71° at saturation 0,62; brightest quarter — 66°. Grass layer on the same evening frame - 77°, bundles of grass layer at noon — 72°. The previous color was 51° (brightest quarter - 47°): ochre.
+- On the frame, the beams are read by the same grass illuminated from behind: warmer and lighter layer, without ochre and without neon green.
+- That the leaf in the shadow does not glow, this view does not show: all the beams in the frame are in the sun. The shadow multiplies both direct light and lumen.
 
-### Цена
+### Cost
 
-**Мерилась на прошлом ходу, до смены правила; с третьим правилом — нет.** Третье правило добавило к счёту вершины листвы два синуса, два косинуса, корень и несколько округлений на проход. По условию хода замер повторяется, только если счёт вырос больше чем на несколько синусов. Числа ниже — прежние.
+**I tried on the last move, before the rule change; with the third rule, no.** The third rule added to the apex of the foliage two sinuses, two cosines, a root and several rounds per passage. Under the condition of the move, the measurement is repeated only if the score has grown by more than a few sinuses. Numbers below - former.
 
-RTX 3080, 1920×1080, без экрана, заявка `gq quiet`, медиана времени видеокарты за 8 с (1007–1046 кадров). По два прогона на сторону, вперемешку; ещё по два — с временем проходов (`OPENGOTHIC_GPU_PASSES=1`). Вид 1 — `road-3`, вид 2 — пучки у камеры (`ledge-near`), добавлен в `scripts/bench/perf-rock.bench`.
+RTX 3080, 1920×1080, without screen, `gq quiet` request, median time of video card for 8 s (1007–1046 frames). Two rounds to the side, mixed up; two more with the passage time (`OPENGOTHIC_GPU_PASSES=1`).  1 — `road-3`, the form 2 - beams at the camera (`ledge-near`), added to the `scripts/bench/perf-rock.bench`.
 
-**Кадр, мс** (первые два числа — без времени проходов, вторые два — с ним):
+**Scene, Ms** (the first two numbers are without the time of passage, the second two with it):
 
-| Вид | Выключено | Включено |
+| Type | Off | Included |
 |---|---|---|
 | `road-3` | 2,67 2,69 · 2,68 2,61 | 2,58 2,69 · 2,62 2,82 |
 | `ledge-near` | 2,63 2,60 · 2,60 2,71 | 2,71 2,61 · 2,61 2,77 |
 
-**Проходы, мс** (два прогона выключено | два включено):
+**Passages, MS** (two runs off | two on):
 
-| Проход | `road-3` | `ledge-near` |
+| Passage | `road-3` | `ledge-near` |
 |---|---|---|
 | `GBuffer` | 0,415 0,407 \| 0,409 0,415 | 0,463 0,474 \| 0,458 0,465 |
 | `VSM-rendering` | 0,260 0,256 \| 0,258 0,264 | 0,248 0,259 \| 0,248 0,246 |
@@ -197,199 +197,199 @@ RTX 3080, 1920×1080, без экрана, заявка `gq quiet`, медиан
 | `AmbientLight` | 0,076 0,076 \| 0,077 0,076 | 0,090 0,090 \| 0,091 0,090 |
 | `TAA` | 0,129 0,126 \| 0,127 0,130 | 0,132 0,133 \| 0,132 0,134 |
 
-Ни один проход не отличается больше чем на 0,007 мс; два прогона одной стороны расходятся до 0,011 мс. Цена в шуме на обоих видах.
+No pass is more different than 0,007 ms; two runs of one side diverge to 0,011 ms. Price in noise on both kinds.
 
-Оговорка о стенде: `scripts/perf.sh rock` завершается кодом 1 — его проверка ждёт от места четыре вида и без экрана отвергает прогон по ритму приложения. Данные при этом полные; числа взяты из `frameprofile.csv` прогонов.
+Probe clause: `scripts/perf.sh rock` ends with 1 code - its verification expects four views from the place and without a screen rejects running through the rhythm of the application. The data are complete; numbers taken from `frameprofile.csv` runs.
 
-### Кадры без поля
+### Footage off the field
 
-**По коду.** Каждая новая ветка шейдеров стоит под `BK_FOLIAGE` или битом 6. Общие пути получили только шесть векторов в конце данных сцены и два поля корзины, которые были свободны.
+**Coded.** Each new shader branch is under a `BK_FOLIAGE` or bit 6. The shared paths received only six vectors at the end of the scene data and two basket fields that were free.
 
-**По кадрам.** Стоп-кадры сборки PR пучков с набором `rock-grass-tufts-2` (поля нет) против этой ветки с выключателем в 0, Ryzen, 2560×1440:
+**By personnel.** Stop frames assembly PR beams with a set of `rock-grass-tufts-2` (no field) against this branch with a switch in 0, Ryzen, 2560×1440:
 
-| Вид | Пикселей совпало точно | Наибольшая разница, из 255 |
+| Type | The pixels matched exactly | The biggest difference, from 255 |
 |---|---|---|
 | `road-1` | 99,99 % | 8 |
 | `road-2` | 100,00 % | 1 |
-| `road-3` | 99,97 % | 23 (больше 2 — у 0,001 %) |
-| `road-4` | 99,10 % | 11 (больше 2 — у 0,002 %) |
+| `road-3` | 99,97 % | 23 (more 2 - y 0,001 %) |
+| `road-4` | 99,10 % | 11 (more 2 - y 0,002 %) |
 | `ledge` | 100,00 % | 2 |
 | `ledge-near` | 100,00 % | 1 |
 
-Для сравнения: включённая листва меняет больше чем на 2 из 255 от 2,0 % (`road-2`) до 6,7 % (`ledge-near`) пикселей.
+For comparison, the included foliage changes more than  2 from 255 from 2,0 % (`road-2`) up to 6,7 % (`ledge-near`) pixels.
 
-Три вида с героем или костром в кадре (`arch`, `eve-1`, `eve-3`) расходятся мелким шумом по всему кадру у 2,9–7,4 % пикселей. Столько же расходятся два прогона этой ветки между собой (`eve-1`: 4,9 %): это разброс стенда на частицах огня и герое, а не материал.
+Three views with a hero or a fire in the frame (`arch`, `eve-1`, `eve-3`) diverge in fine noise throughout the frame in 2,9–7,4 % of pixels. The two runs of this branch differ equally (`eve-1`: 4,9 %): this is the scattering of the test bench on the fire particles and the hero, not the material.
 
-**Оговорка.** Кадры сравнивались до смены правила; после неё сравнение не повторялось. Сравнение идёт через выключатель: «набор с полем, листва выключена» против «набора без поля» на прежней сборке. Свежая сборка `main` для него не снималась.
+**Reservation.** The staff was compared before the rule change; after that, the comparison did not repeat. The comparison goes through the switch: "set with field, foliage off" vs. "set without field" on the previous assembly. The new `main` build was not filmed for him.
 
-### Тесты и проверки
+### Tests and checks
 
-- `gothic-material-texture-test` на Ryzen, 821 570 утверждений:
-  - `foliageRecords` — умолчания, границы чисел, запись без поля, отклонение неверной записи, отдельная корзина у материала с полем;
-  - `foliageWindMaths` — правило на процессоре: корень стоит, длина плеча сохраняется, напор, наклон, качание и дрожь из таблицы выше, частоты качания по длине листа и их биение, соседи не в ногу, общий потолок 0,30 рад, запас коробок покрывает вершину в любом ветре, стена не пускает лист в скалу, равные тики дают равный ответ, выключатель и упаковка.
-- `glslangValidator`: 399 вариантов затронутых шейдеров, ошибок нет.
-- Путь без mesh-шейдеров и без VSM (`OPENGOTHIC_MS=0 OPENGOTHIC_VSM=0`), Ryzen, два стоп-кадра на пике порыва: листья наклонены так же, как на основном пути (на пикселях листьев средняя разница с основным путём 6–7 из 255 против 31–38 с выключенной листвой), просвет в 20:15 есть.
-- Этот путь проверен до смены правила; с третьим правилом не переснимался (правило вызывается из той же общей функции вершины).
-- **Metal Tempest (проверено 2026-11-30, [issue #1317](https://github.com/kaifaty/GothicAI/issues/1317) закрыт):** Mac M1 Pro, сборка `main` (`550d6d4cd`), 1600×900, набор `rock-grass-tufts-3`.
-  - Клип `ledge-wind` (300 кадров): на срезах штиль (`1,0 с`) ↔ пик порыва (`5,0 с`) свисающие листья заметно отклоняются вправо (13,30 % пикселей полосы пучков отличаются больше чем на 15 из 255, максимум 122), корни по кромке и скала неподвижны, хвостов TAA нет, тени листьев на камне смещаются вместе с ними.
-  - Просвет `eve-backlit` (20:15): на паре с `OPENGOTHIC_FOLIAGE=0` против включённой листвы (`render: foliage = 3`) пучки против солнца светятся тёплым жёлто-зелёным как в bindless, так и с `-bl 0`.
-  - Журнал без ошибок конвейера (`failures=0`).
+- `gothic-material-texture-test`  Ryzen, 821 570 statements:
+  - `foliageRecords` — omission, number boundaries, fieldless record, error record rejection, separate basket of material with field;
+  - `foliageWindMaths` — rule on the processor: the root stands, the length of the shoulder is retained, the pressure, tilt, swing and trembling from the table above, the frequency of swinging along the length of the sheet and their beating, the neighbors are not in step the total ceiling 0,30 is rad, the supply of boxes covers the top in any wind, the wall does not let the leaf into the rock, equal tics give an equal response, the switch and packaging.
+- `glslangValidator`: 399 variants of affected shaders, no errors.
+- The path without mesh shaders and without VSM (`OPENGOTHIC_MS=0 OPENGOTHIC_VSM=0`), Ryzen, two stop frames at the peak of the gust: the leaves are tilted the same way as on the main path (on the leaf pixels, the average difference with the main path 6–7 from 255 vs. 31–38 with the foliage off), the clearance in 20:15 is.
+- This path is checked before the rule change; the third rule is not resubscribed the (rule is called from the same general function of the vertex).
+- **Metal Tempest (2026-11-30, [issue #1317](https://github.com/kaifaty/GothicAI/issues/1317) closed):** Mac M1 Pro, build `main` (`550d6d4cd`), 1600×900, set `rock-grass-tufts-3`.
+  - clip `ledge-wind` (300 c in)the sections of the calm (`1,0 с`) ↔ peak gust (`5,0 с`) the drooping leaves are markedly deflected to the right (13,30 % of pixels of the beam band differ more than 15 from 255, maximum 122), roots on the edge and rock are fixed, there are no TAA tails, the shadows of the leaves on the stone are shifted along with them.
+  - Light `eve-backlit` (20:15): paired with `OPENGOTHIC_FOLIAGE=0` against the foliage included (`render: foliage = 3`) the beams against the sun glow warm yellow-green as in bindlessSo, and `-bl 0`.
+  - The assembly line error-free magazine (`failures=0`).
 
-![просвет на Mac Metal: выключено и включено](shots/mac-eve-backlit-pair.jpg)
+![ Mac Metal: switched off and on](shots/mac-eve-backlit-pair.jpg)
 
-### Ограничения
+### Limitations
 
-- Трассировка и GI (`-rt`, `-gi`, по умолчанию выключены) видят лист неподвижным и без просвета. Кадром не проверялось.
-- Просвечивает только солнце. Лампы и фоновый свет лист не просвечивают.
-- Наклонённый в плоскости стены лист немного меняет длину (по расчёту до 5 % у одного листа из 13). В клипах растяжение в глаза не бросается; отдельно оно не мерилось, меры из пункта 2 проекта не применялись.
-- Трава слоя под пучками не движется.
-- Напор ветра был одним числом на сцену: по порыву листья ложились разом по всей кромке. С [системой травы](../2026-11-14-grass-system/README.md#клипы) (2026-11-14) напор берётся по месту: порыв идёт фронтом 5 м/с вдоль +Z и приходит к пучку с задержкой по его `z`. Числа листа и правило наклона прежние. На виде `ledge-wind` кромка лежит поперёк хода фронта, поэтому там порыв по-прежнему приходит ко всей полосе разом, на 1–1,5 с позже прежнего.
-- Отдельный лист в минимуме биения на секунду затихает; полоса целиком не стоит.
-- Экземпляры, кольцо у камеры, уровни детализации и оттенок от земли — остальная часть ступени 3: сделаны для травы луга в [системе травы](../2026-11-14-grass-system/README.md#что-вышло); пучки кромки остаются предметами.
+- Tracing and GI (`-rt`, `-gi`, default switched off) see the sheet still and without a lumen. The frame wasn't checked.
+- Only the sun shines through. Lamps and background light sheets do not shine through.
+- The sheet tilted in the plane of the wall slightly changes the length (according to 5 % for one sheet of the wall 13). In the clips, the stretch does not catch the eye; it was not measured separately, the measures from the 2 of the project were not applied.
+- The grass layer under the bundles does not move.
+- The wind pressure was one number on the stage: in a gust, the leaves lay down at once all over the edge. With [grass-system](../2026-11-14-grass-system/README.md#clips) (2026-11-14) the pressure is taken in place: the gust goes along the 5 m / s front along +Z and comes to the beam with a delay on its `z`. Numbers of the sheet and the rule of inclination former. On the form of `ledge-wind`, the edge lies across the front, so there the gust still comes to the entire lane at once, on 1–1,5 from the later former.
+- A separate sheet in the minimum beat for a second dies down; stripe is not worth.
+- Copies, camera ring, detail levels and shade of ground - the rest of the 3 stage: made for grass meadows in [grass-system](../2026-11-14-grass-system/README.md#outcome); squirrels remain objects.
 
-## 1. Цель
+## 1. Goal
 
-Пучки на кромке сейчас неподвижны и против солнца тёмные. Нужно два свойства:
+The beams on the edge are now stationary and dark against the sun. Two properties:
 
-- **Ветер.** Листья идут порывами, которые бегут вдоль кромки, и мелко дрожат сами. Корни стоят.
-- **Просвет.** Когда низкое солнце стоит за травой, листья светятся.
+- **Wind.** The leaves come in gusts that run along the edge, and quiver shallowly themselves. Roots stand.
+- **Light.** When the low sun stands behind the grass, the leaves glow.
 
-Рамки заданы заранее и здесь не обсуждаются:
+The framework is set in advance and not discussed here:
 
-- Работает только у материалов с полем; сейчас это один материал пучков.
-- Трава слоя `fringe`, нарисованная в камне, не движется. Мешает ли неподвижная короткая трава под качающимися листьями — решит клип.
-- Штиль остаётся штилем, порыв виден, резины нет: корни не скользят, лист не тянется больше чем на несколько процентов.
-- Под пиксели оригинала ничего не подгоняется.
-- Повторы, кольцо вокруг камеры, уровни детализации и цвет от земли — не эта задача.
+- It only works with materials with a field; it's one beam material now.
+- The grass of the `fringe` layer, painted in the stone, does not move. Whether the fixed short grass interferes under the swinging leaves - the clip will decide.
+- The stile remains a still, the gust is visible, there is no rubber: the roots do not slide, the sheet does not stretch more than a few percent.
+- Nothing fits under the original pixels.
+- Repeats, ring around camera, detail levels and color off the ground are not that task.
 
-## 2. Эталон
+## 2. Reference
 
-### Ветер
+### Wind
 
-| Что | Число | Откуда |
+| What | Number | Wherefore |
 |---|---|---|
-| Ветер мира | 1,55–5,65 м/с при `scale` 1 (1–3 балла по Бофорту) | `OpenGothic/common/physics/worldwind.h:12` |
-| Порыв мира | раз в 32 с, выше половины силы около 8,5 с (на стенде период ветра 6 с, порыв раз в 19,35 с — [что вышло](#чем-вышло-иначе-чем-в-проекте)) | там же: слагаемое `2,8·gust⁴`, период 10 с / 0,31 |
-| Направление мира | ±0,34 рад вокруг +Z, периоды 141 и 73 с | там же |
-| Кончик травинки в порыве | 10–30 % её высоты | [заметка о свете и ветре](../2026-11-13-grass/research/grass_shading_lighting.md) |
-| Дрожь кончика | 2–5 % высоты, 1–2 Гц | там же |
-| Свисающий лист 85 см как маятник | своя частота 0,66 Гц | `T = 2π·√(2L/3g)` для однородной полосы |
-| Свисающий лист 40 см | 0,97 Гц | то же |
-| Напор ветра 5,65 м/с на лист в лоб | около 23 Н/м² | `½·ρ·v²·C`, `C` ≈ 1,2 |
-| Вес листа | около 2 Н/м² | 0,2 кг/м² |
+| The wind of the world | 1,55–5,65 m/s at `scale` 1 (1–3 Beaufort score) | `OpenGothic/common/physics/worldwind.h:12` |
+| The surge of world | once in 32 s, above half the force around 8,5 s (in the test environment the wind period 6 s, gust once in 19,35 s — [came out](#what-happened-differently-than-in-the-project)) | ibid.: term `2,8·gust⁴`, period 10 s / 0,31 |
+| Directing the world | ±0,34 jolly aroundZperiod 141 and 73 s | there |
+| The tip of a blade of grass in a gust | 10–30 % her height | [light-and-wind](../2026-11-13-grass/research/grass_shading_lighting.md) |
+| Tip shaking | 2–5 % heights, 1–2 Hz | there |
+| Hanging sheet 85 cm as pendulum | frequency 0,66 Hz | `T = 2π·√(2L/3g)` homogeneous |
+| Hanging sheet 40 cm | 0,97 Hz | same |
+| Wind pressure 5,65 m/s per sheet in the forehead | about 23 N/m² | `½·ρ·v²·C`, `C` ≈ 1,2 |
+| Leaf weight | about 2 N/m² | 0,2 kilome² |
 
-Напор в порыве на порядок больше веса листа: свободный лист лёг бы по ветру. В жизни этого не происходит, потому что лист лежит на камне, трётся о соседей и стоит к ветру ребром. Отсюда вывод: размах — выбор художника в пределах диапазона из исследования, а не расчёт. Частоты расчёт подтверждает: собственные 0,7–1 Гц у листа и 1–2 Гц у дрожи сходятся.
+The pressure in the gust is an order of magnitude greater than the weight of the leaf: a free sheet would lie in the wind. In life, this does not happen, because the leaf lies on a stone, rubs against its neighbors and stands to the wind with its rib. Hence the conclusion: scale - the choice of the artist within the range of the study, not calculation. Frequency calculation confirms: own 0,7–1 Hz at the leaf and 1–2 Hz at the tremors converge.
 
-### Просвет
+### Light
 
-| Что | Число | Откуда |
+| What | Number | Wherefore |
 |---|---|---|
-| Лист пропускает | 10–15 % света на 550 нм, примерно столько же отражает | заметка о свете |
-| Цвет прошедшего света | желтее и насыщеннее отражённого | там же |
-| Формула Crysis | `saturate(dot(V,−L))⁴`, смешанная с завёрнутым светом сзади `saturate(dot(−N,L)·0,6+0,4)`, умножена на тень | GPU Gems 3, глава 16, по пересказу в заметке |
-| Солнце в 17:30 (вид `eve` стенда) | 40,7° над горизонтом | `OpenGothic/common/graphics/sky/sky.cpp:81-122` |
-| Солнце в 20:00 / 20:15 / 20:30 | 18,2° / 15,4° / 12,6° | там же |
-| Солнце в 6:15 / 6:45 | 17,7° / 23,0° | там же |
+| Leave misses the sheet | 10–15 % light at 550 nm, about the same amount reflects | note |
+| Color of the light that passed | more yellow and more intense than the reflected | there |
+| Formula Crysis | `saturate(dot(V,−L))⁴`, mixed with the light wrapped behind `saturate(dot(−N,L)·0,6+0,4)`, multiplied by shadow | GPU Gems 3,  16 chapter, as retold in the note |
+| Sun in 17:30 (view `eve` test bench) | 40,7° over-the-horizon | `OpenGothic/common/graphics/sky/sky.cpp:81-122` |
+| Sunshine 20:00 / 20:15 / 20:30 | 18,2° / 15,4° / 12,6° | there |
+| Sunshine 6:15 / 6:45 | 17,7° / 23,0° | there |
 
-Просвет виден, когда солнце низко и впереди камеры. Вечерний вид стенда снят в 17:30, там солнце высоко — для приёмки нужно другое время.
+Light is visible when the sun is low and in front of the camera. Evening view of the test bench is filmed in 17:30, there the sun is high - it takes another time to receive.
 
-### Как решают другие
+### How other projects solve this
 
-- **Crysis**: изгиб считается в вершине, после смещения длина до корня возвращается к исходной. Вес изгиба красят в цвет вершины. Ловушка — без возврата длины трава тянется.
-- **Ghost of Tsushima**: ветер — прокручиваемая текстура шума, порывы видны как волны по полю. Плата — выборка текстуры в вершинном шейдере.
-- **Horizon**: тени растительности рисуют с неподвижных моделей. Для низкой травы на земле это незаметно.
-- **Общая ловушка**: без прошлого положения вершины временное сглаживание размазывает листву.
+- **Crysis**: the bend is considered at the top, after displacement, the length to the root returns to the original. The weight of the curve is painted in the color of the top. Trap - without returning length, the grass stretches.
+- **Ghost of Tsushima**: wind – scrollable texture of noise, gusts are visible as waves across the field. Board - sampling texture in the top shader.
+- **Horizon**: shadows of vegetation are drawn from fixed models. For low grass on the ground, it's imperceptible.
+- **A common trap**: without past position of the top, temporary smoothing smears the foliage.
 
-Сумма синусов вместо текстуры шума выбрана потому, что она точно повторяется от тика и не требует выборки в вершинном шейдере.
+The sum of sinuses instead of the texture of noise is chosen because it repeats exactly from the tick and does not require sampling in the top shader.
 
-## 3. Что есть в движке
+## 3. What's in the engine
 
-### Путь записи материала
+### Recording path
 
-| Что | Где |
+| What | Location |
 |---|---|
-| Разбор записи: `albedo`, `normal`, `orm` | `OpenGothic/common/resources_textures.cpp:178` |
-| `hair`, `strand`, `eye` | там же, `:231`, `:239`, `:247` |
-| `projection` | там же, `:268-278` |
-| `fringe`; неверное поле отклоняет запись целиком | там же, `:283-310` |
-| Запись ложится на материал: только сплошной, не вода, без анимации кадров и UV | `OpenGothic/common/graphics/material.cpp:71-99` |
-| Сравнение материалов учитывает поля записи | там же, `:133-135` |
-| Флаги корзины; последний — `BK_FRINGE = 0x4000`, `0x8000` свободен | `OpenGothic/common/graphics/drawbuckets.h:82` |
-| Корзина на видеокарте: 128 байт, в конце свободны `padding0` и `padding1` | там же, `:111-114` |
-| Только скаляры: массив в корзине ронял видеокарту на Metal | там же, `:101` |
-| Заполнение корзины: коробка меша, флаги, кромка | `OpenGothic/common/graphics/drawbuckets.cpp:260-263`, `:300`, `:326-335` |
-| Тест записей | `OpenGothic/tests/material_texture_test.cpp`, `fringeRecords` |
+| Disassembly of the recording: `albedo`, `normal`, `orm` | `OpenGothic/common/resources_textures.cpp:178` |
+| `hair`, `strand`, `eye` | there, `:231`, `:239`, `:247` |
+| `projection` | there, `:268-278` |
+| `fringe`; wrong field rejects the entire record | there, `:283-310` |
+| The recording falls on the material: only solid, not water, without animation of frames and UV | `OpenGothic/common/graphics/material.cpp:71-99` |
+| Comparison of materials takes into account the recording fields | there, `:133-135` |
+| Basket flags; last `BK_FRINGE = 0x4000`, `0x8000` free | `OpenGothic/common/graphics/drawbuckets.h:82` |
+| Recycle Bin: 128 byte, `padding0` free at the end and `padding1` | there, `:111-114` |
+| Only scalars: the array in the basket dropped the video card on Metal | there, `:101` |
+| Filling the basket: box of a mesh, flags, edge | `OpenGothic/common/graphics/drawbuckets.cpp:260-263`, `:300`, `:326-335` |
+| Records test | `OpenGothic/tests/material_texture_test.cpp`, `fringeRecords` |
 
-### Вершина
+### Top of the mountain
 
-| Что | Где |
+| What | Location |
 |---|---|
-| Загрузчик своих GLB читает положение, нормаль и UV; цвета вершины нет | [`docs/own-content-meshes.md`](../../../docs/own-content-meshes.md) |
-| Общая функция вершины для всех проходов | `OpenGothic/shader/materials/vertex_process.glsl:205` |
-| Положение покоя | там же, `:214` |
-| Мировое положение | там же, `:286` |
-| Вектор движения: `(prevMat − obj.mat)·local + obj.mat·(local − v.pos)`, только при `scene.motionVectors` | там же, `:350-378` |
-| Теневой проход VSM берёт ту же функцию | `OpenGothic/shader/materials/main.vert:130-131` |
-| Векторы движения включены только в главном виде | `OpenGothic/common/graphics/sceneglobals.cpp:248` |
-| Время сцены: `tickCount32` от тика мира | там же, `:225-228` |
-| Сфера отсечения предмета растёт на размах волны | `OpenGothic/common/graphics/drawclusters.cpp:45` |
+| The GLB loader reads the position, normal and UV; no-top | [`docs/own-content-meshes.md`](../../../docs/own-content-meshes.md) |
+| General function of the top for all passes | `OpenGothic/shader/materials/vertex_process.glsl:205` |
+| The state of rest | there, `:214` |
+| The world situation | there, `:286` |
+| Motion vector: `(prevMat − obj.mat)·local + obj.mat·(local − v.pos)`, only when `scene.motionVectors` | there, `:350-378` |
+|  VSM shadow pass takes on the same function | `OpenGothic/shader/materials/main.vert:130-131` |
+| Motion vectors are included only in the main form | `OpenGothic/common/graphics/sceneglobals.cpp:248` |
+| Scene Time: `tickCount32` from the world's tick | there, `:225-228` |
+| The sphere of cutting off the object grows at the wave scale | `OpenGothic/common/graphics/drawclusters.cpp:45` |
 
-### Ветер
+### Wind
 
-| Что | Где |
+| What | Location |
 |---|---|
-| Ветер мира — чистая функция тика | `OpenGothic/common/physics/worldwind.h:12` |
-| Наклон предмета целиком: `legacy ? (0,0,4) : sample(...)` | там же, `:22-42` |
-| Кто его получает: предметы оригинала с `anim_mode` | `OpenGothic/common/graphics/objvisual.cpp:354-362`, `visualobjects.cpp:819-826` |
-| Настройки ветра: включён, период 4 + 6 с | `OpenGothic/common/settings.cpp:187-189`, `renderer.cpp:173-177` |
-| Сила ветра от ткани: 0…4, сглажена | `OpenGothic/common/physics/cloth.cpp:331`, `renderer.cpp:588` |
-| Команда стенда `cloth wind calm\|natural\|gust` → 0, 1, 2 | `OpenGothic/common/testbench_cloth.cpp:751-753` |
+| The wind of the world is a pure function of the tick | `OpenGothic/common/physics/worldwind.h:12` |
+| Full-slant object: `legacy ? (0,0,4) : sample(...)` | there, `:22-42` |
+| Who receives it: original items from `anim_mode` | `OpenGothic/common/graphics/objvisual.cpp:354-362`, `visualobjects.cpp:819-826` |
+| Wind settings: enabled, 4 + 6 period with | `OpenGothic/common/settings.cpp:187-189`, `renderer.cpp:173-177` |
+| Wind force from fabric: 0…4, smoothed | `OpenGothic/common/physics/cloth.cpp:331`, `renderer.cpp:588` |
+| Stand team `cloth wind calm\|natural\|gust` → 0, 1, 2 | `OpenGothic/common/testbench_cloth.cpp:751-753` |
 
-У пучков слоя `anim_mode` нет, наклон целиком их не трогает.
+The beams of the `anim_mode` layer do not have, the slope does not affect them completely.
 
-### G-буфер и свет
+### G-buffer
 
-| Что | Где |
+| What | Location |
 |---|---|
-| Выходы: цвет RGBA8, нормаль R32U, ORM RGBA8, движение RG16F | `OpenGothic/shader/materials/main.frag:32-39` |
-| Подсказки в альфе цвета: бит 1 плоский, 2 маска, 3 вода | `OpenGothic/shader/common.glsl:140-156`, `main.frag:95-112` |
-| Бит 4 — волосы, бит 5 — глаза; биты 0, 6, 7 свободны | `OpenGothic/shader/common.glsl:161`, `:171` |
-| Волосы кладут направление пряди в канал металла: «у волос металла нет» | `OpenGothic/shader/materials/main.frag:543-545` |
-| `orm.a` = 1 у пикселя со своими картами | там же, `:461` |
-| Проход солнца: признаки волос и глаз | `OpenGothic/shader/lighting/direct_light.frag:262-264` |
-| Тень не ищется, если `N·L ≤ 0` | там же, `:214-216` |
-| Свои материалы: `materialBrdf`, только при `light > 0` | там же, `:318-326` |
-| Остальные читатели признаков и ORM | `lighting/light.frag:542-543`, `lighting/ambient_light.frag:104-154`, `lighting/rt/probe_ambient.frag:180`, `:216` |
-| Разметка страниц VSM пропускает пиксель с `N·L ≤ 0` | `OpenGothic/shader/virtual_shadow/vsm_mark_pages.comp:197-199` |
-| Дрожащая маска своих GLB: порог от клетки UV и номера кадра TAA | `OpenGothic/shader/materials/main.frag:912` |
-| Вариант шейдера пучков | `OpenGothic/shader/CMakeLists.txt:211` (`main_obj_g_at_orm`) |
+| Outputs: RGBA8 color, normal R32U, ORM RGBA8, movement RG16F | `OpenGothic/shader/materials/main.frag:32-39` |
+| Alpha color tips: 1 bit flat, 2 mask, 3 water | `OpenGothic/shader/common.glsl:140-156`, `main.frag:95-112` |
+|  4 bit – hair, 5 bit – eyes;  0, 6, 7 bits are free | `OpenGothic/shader/common.glsl:161`, `:171` |
+| Hair puts the direction of the strand in the channel of "metal: hair has no metal" | `OpenGothic/shader/materials/main.frag:543-545` |
+| `orm.a` = 1 pixel-side | there, `:461` |
+| Sun Passage: Signs of Hair and Eyes | `OpenGothic/shader/lighting/direct_light.frag:262-264` |
+| A shadow is not sought if `N·L ≤ 0` | there, `:214-216` |
+| The following is `materialBrdf`, only with `light > 0` | there, `:318-326` |
+| Other readers of the signs and ORM | `lighting/light.frag:542-543`, `lighting/ambient_light.frag:104-154`, `lighting/rt/probe_ambient.frag:180`, `:216` |
+|  VSM page markup misses the pixel with `N·L ≤ 0` | `OpenGothic/shader/virtual_shadow/vsm_mark_pages.comp:197-199` |
+| The shaking mask of their GLB: the threshold from the UV cell and the frame number TAA | `OpenGothic/shader/materials/main.frag:912` |
+| The beam shader variant | `OpenGothic/shader/CMakeLists.txt:211` (`main_obj_g_at_orm`) |
 
-Карточки пучков записаны с обеих сторон с одинаковыми нормалями ([`glb_cards.py`](../../../scripts/content/glb_cards.py), `quad(..., both=True)`). Нормаль на 75 % смотрит «из скалы и вверх» (`landscape_grass_tufts.py:55-56`).
+The cards are written on both sides with the same normals ([`glb_cards.py`](../../../scripts/content/glb_cards.py), `quad(..., both=True)`). Normal at 75 % looks from "the rock and up" (`landscape_grass_tufts.py:55-56`).
 
-### Тени, трассировка, выключатели
+### Shadows, tracing, switches
 
-| Что | Где |
+| What | Location |
 |---|---|
-| VSM каждый кадр чистит таблицу, размечает страницы с экрана и рисует их заново | `OpenGothic/common/graphics/renderer_vsm.cpp:67`, `:95`, `:162-166` |
-| VSM включён всюду, кроме Apple | `OpenGothic/common/commandline.h:74` |
-| Трассировка: BLAS строится по мешу покоя, предмет — матрица | `OpenGothic/common/graphics/visualobjects.cpp:349` |
-| Маска в трассировке | `OpenGothic/common/graphics/rtscene.cpp:329` |
-| Переменная стенда: образец | `OpenGothic/common/commandline.cpp:36-41`, `graphics/eyeshader.h:7-11` |
-| Настройка игрока плюс переменная стенда: образец | `OpenGothic/common/graphics/renderer.cpp:298-304` (`taaReactive`) |
+| VSM each frame cleans the table, marks the pages from the screen and draws them again | `OpenGothic/common/graphics/renderer_vsm.cpp:67`, `:95`, `:162-166` |
+| VSM included everywhere except Apple | `OpenGothic/common/commandline.h:74` |
+| Tracing: BLAS is built on the resting mesh, the subject is the matrix | `OpenGothic/common/graphics/visualobjects.cpp:349` |
+| Mask in trace | `OpenGothic/common/graphics/rtscene.cpp:329` |
+| Variable test bench: sample | `OpenGothic/common/commandline.cpp:36-41`, `graphics/eyeshader.h:7-11` |
+| Player setting plus variable test bench: sample | `OpenGothic/common/graphics/renderer.cpp:298-304` (`taaReactive`) |
 
-### Пучки
+### Bundles
 
-Оси пучка: X вдоль стены, Y вверх по поверхности, Z из скалы ([`landscape_tuft_spots.py:22`](../../../scripts/content/world/landscape_tuft_spots.py)). В шейдере это столбцы `obj.mat`.
+Beam axis: X along the wall, Y up the surface, Z from the rock ([`landscape_tuft_spots.py:22`](../../../scripts/content/world/landscape_tuft_spots.py)). In the shader, it's columns `obj.mat`.
 
-- **Свисающий лист** (`landscape_grass_tufts.py:135`): корень в точке `(x, 1,5, −3)` см, то есть в 3,4 см от оси X и на 3 см внутри скалы. Лист идёт через перегиб вниз вдоль −Y. Кончик отстоит от скалы всего на 2–4 см. Наклон листа в плоскости стены повёрнут вокруг точки `(x, 0, 0)`.
-- **Стоячий лист** (`:161`): два четырёхугольника от начала координат вдоль оси «вверх и из скалы».
-- **Меши**: 10 штук, 24–48 треугольников, длина свисающей части 25–86 см. Всего 68 340 треугольников на 1848 пучков.
+- **Hanging leaf** (`landscape_grass_tufts.py:135`): root at `(x, 1,5, −3)` cm, i.e. in 3,4 cm from the X axis and at 3 cm inside the rock. The leaf goes through an inflection down along −Y. The tip is only 2–4 cm. The slope of the sheet in the plane of the wall is turned around the point `(x, 0, 0)`.
+- **Standing sheet** (`:161`): two quadrangles from the beginning of coordinates along the axis "up and out of the rock".
+- **Mesh**: 10  24–48 triangles, length of hanging part of 25–86 cm. Total 68 340 triangles on 1848 beams.
 
-Наклоны листьев в плоскости стены (`:63-75`): у 11 из 13 карточек — до 8°, у одной 14°, у одной тонкой 20°.
+Leave slopes in the wall plane (`:63-75`): 11 from 13 cards - up to 8°, one 14°, one thin card 20°.
 
-## 4. Проект
+## 4. Project
 
-### 1. Объявление
+### 1. Announcement
 
 ```json
 "OWN_LANDSCAPE_GRASS_TUFTS.TGA": {
@@ -399,37 +399,37 @@ RTX 3080, 1920×1080, без экрана, заявка `gq quiet`, медиан
 }
 ```
 
-| Поле | Смысл | По умолчанию | Границы |
+| Field | Meaning | Default | Borders |
 |---|---|---|---|
-| `wind` | множитель наклона от ветра | 1 | 0…4 |
-| `flutter` | множитель дрожи | 1 | 0…4 |
-| `translucency` | доля света, проходящего сквозь лист | 0,6 | 0…1 |
-| `anchor` | где корень: `line` — на оси X меша | `line` | пока только `line` |
+| `wind` | wind-multiplier | 1 | 0…4 |
+| `flutter` | jitter | 1 | 0…4 |
+| `translucency` | the fraction of light passing through the sheet | 0,6 | 0…1 |
+| `anchor` | where the root is: `line` - on the axis X mesh | `line` | until `line` |
 
-Пустой объект `{}` включает листву с умолчаниями. Неверное значение отклоняет запись целиком, как у `fringe`.
+Empty `{}` object includes silent foliage. The wrong value rejects the entire record, as if `fringe`.
 
-**Путь до шейдеров:**
+**The Way to the Shaders:**
 
-1. `MaterialMapFiles` получает поля при разборе записи.
-2. `Material::foliage` входит в сравнение материалов.
-3. Корзина получает флаг `BK_FOLIAGE = 0x8000`. Поле `padding0` становится `uint foliage`: по 8 бит на `wind`, `flutter`, `translucency` и `anchor`. Размер корзины остаётся 128 байт, массивов нет, `padding1` свободен.
-4. Вершинный шейдер читает корзину в `processVertexCommon` и берёт длину плеча из коробки меша, которая в корзине уже есть.
-5. `main.frag` ставит бит листвы и пишет силу просвета (пункт 6).
-6. Сфера отсечения предмета растёт на наибольший размах, как у волны воды.
+1. `MaterialMapFiles` gets fields when parsing the record.
+2. `Material::foliage` compares materials.
+3. The basket gets the flag `BK_FOLIAGE = 0x8000`. The `padding0` field becomes `uint foliage`:  8 bits on `wind`, `flutter`, `translucency`, and `anchor`. The basket size remains 128 bytes, no arrays, `padding1` is free.
+4. The top shader reads the basket in `processVertexCommon` and takes the shoulder length from the box of the mesh, which is already in the basket.
+5. `main.frag` puts a bit of foliage and writes the strength of the (lumen item 6).
+6. The sphere of cutting off the object grows on the largest scale, like a wave of water.
 
-Новый код ложится в новые файлы: `shader/materials/foliage_wind.glsl`, `common/graphics/foliagewind.h` (то же правило на процессоре для тестов и для общих чисел сцены), выключатель по образцу `eyeshader.h`.
+The new code is placed in new files: `shader/materials/foliage_wind.glsl`, `common/graphics/foliagewind.h` (the same rule on the processor for tests and for general scene numbers), switch modeled on the computer `eyeshader.h`.
 
-**Что понадобится для меша базы с именованной текстурой** (деревья, кусты, папоротник оригинала) — говорю, не делаю:
+**What you need to mix the base with the named texture** (trees, bushes, ferns of the original) - I say, I do not do:
 
-- Запись уже привязана к имени текстуры и ляжет на любой материал базы с ней. Это работает сегодня.
-- У таких мешей нет линии корней. Нужен второй режим якоря: вес по высоте над низом коробки меша.
-- Бит листвы сейчас читается только у пикселей со своими картами (`orm.a`). Запись без карт должна ставить этот признак сама.
-- Наклон предмета целиком (`visualobjects.cpp:819`) и ветер в вершинах надо развести: либо одно, либо другое.
-- Ствол и листья на одной текстуре требуют веса, которого в геометрии нет. Это и есть случай для цвета вершины, то есть для решения о формате.
+- The record is already tied to the name of the texture and will lie on any material of the base with it. It works today.
+- These nuisances don't have a root line. Need a second anchor mode: weight in height above the bottom of the box mesh.
+- The bit of foliage is now read only by pixels with their cards (`orm.a`). A record without cards should put this sign on its own.
+- The inclination of the whole object (`visualobjects.cpp:819`) and the wind in the tops must be diluted: either one or the other.
+- The stem and leaves on the same texture require a weight that geometry does not have. This is the case for the color of the top, that is, for the decision on the format.
 
-### 2. Вес изгиба
+### 2. The weight of the curve
 
-Новый атрибут не нужен. Правило в местных осях пучка, до матрицы предмета:
+No new attribute needed. Rule in local beam axes, up to the subject matrix:
 
 ```
 pivot = (p.x, 0, 0)                 точка оси X над вершиной
@@ -439,119 +439,119 @@ d     = D · |r| · tan(θ) · mix(0,35, 1, s)
 p'    = pivot + normalize(r + d) · |r|
 ```
 
-`D` — направление ветра в осях пучка (пункт 3), `θ` — угол наклона, `reach` — наибольшее плечо по коробке меша.
+`D` — wind direction in the beam axes (point 3), `θ` - angle of inclination, `reach` - the largest shoulder on the box of the mesh.
 
-Что это даёт:
+What does it mean:
 
-- **Корень стоит.** У корня плечо 3,4 см и вес 0,35: в порыве он сдвигается меньше чем на 2 мм, и это внутри скалы.
-- **Лист качается, а не тянется.** Длина плеча сохраняется точно. Свисающий лист ходит маятником вокруг корня, стоячий гнётся.
-- **Кончик идёт дальше середины.** Множитель `mix(0,35, 1, s)` даёт изгиб, а не поворот жёсткой пластины.
-- **Лист не уходит в камень.** Из `D` убрана часть, направленная в скалу; подъём от скалы оставлен малым.
+- **The root stands.** The root has a 3,4 cm shoulder and a 0,35 weight: in a gust it shifts less than by 2 mm, and this is inside the rock.
+- **The leaf swings, not stretches.** The length of the shoulder is maintained precisely. The hanging leaf walks with a pendulum around the root, the standing bends.
+- **The tip goes beyond the middle.**  `mix(0,35, 1, s)` multiplier gives a bend, not a rotation of a hard plate.
+- **The leaf doesn't go to stone.** From `D` removed part directed to the rock; rock-lift left small.
 
-Чего правило не знает — наклона листа в плоскости стены. Вершина качается вокруг точки над собой, а не вокруг корня своего листа. Наклонённый лист при этом немного меняет длину: на `½·sin(2α)·sin(θ)`.
+What the rule does not know - the slope of the sheet in the plane of the wall. The top swings around a point above itself, not around the root of its leaf. The tilted sheet at the same time slightly changes the length `½·sin(2α)·sin(θ)`.
 
-| Наклон листа α | Сколько карточек | Изменение длины на пике порыва (θ = 0,16) |
+| Leaf tilt α | How many cards | Change in length at peak gust (θ = 0,16) |
 |---|---|---|
-| до 8° | 11 из 13 | до 2,2 % |
+| up to 8° | 11 from 13 | up to 2,2 % |
 | 14° | 1 | 3,7 % |
-| 20° (тонкий лист 25–36 см) | 1 | 5,1 %, это 1,3–1,8 см |
+| 20° (thin sheet 25–36 cm) | 1 | 5,1 %, it's 1,3–1,8 cm |
 
-Это предел «нескольких процентов» из задачи, у одного листа — на границе. Если клип покажет резину, меры по порядку:
+This is the limit of "several percent" of the problem, one sheet - at the border. If the clip shows rubber, measures in order:
 
-1. Снизить наклон (`K` в пункте 3).
-2. Собрать в новом наборе эти два листа с наклоном до 8° — опцией `landscape_grass_tufts.py`, старые наборы не трогаются.
-3. Точное решение — корень листа в каждой вершине. Это новый атрибут, то есть условие остановки; без решения ведущего не делаю.
+1. Reduce slope (`K` in paragraph 3).
+2. Collect these two sheets with a tilt to 8° in the new set - an option `landscape_grass_tufts.py`, the old sets do not touch.
+3. The exact solution is the root of the leaf at each top. This is a new attribute, that is, a condition of stopping; I don't do it without a decision.
 
-**Набор.** Меши пересобирать не нужно. Новый набор — копия `rock-grass-tufts-2` с полем `foliage` в записи. Его делает опция того же скрипта; совпадение мешей, атласа и слоя предметов байт в байт проверяется `diff -r`.
+**Set.** No need to reassemble the bags. New set – a copy of `rock-grass-tufts-2` with a `foliage` field in the record. It is made by the option of the same script; overlapping of meds, atlas and layer bytes in bytes are checked `diff -r`.
 
-**Отвергнутые способы веса:**
+**Rejected weight-based methods:**
 
-- Вес в UV — ломает UV, по которым читают текстуру трассировка и дрожащая маска.
-- Цвет вершины `COLOR_0` — правка загрузчика и состава вершины.
-- Вес по высоте над низом коробки — годится деревьям, но у свисающего листа корень вверху.
+- Weight in UV – breaks UV, which reads the texture of the trace and the shaking mask.
+- Color of the top `COLOR_0` - editing the loader and the composition of the top.
+- The weight above the bottom of the box is suitable for trees, but the drooping leaf has a root at the top.
 
-### 3. Поле ветра
+### 3. Wind field
 
-**Откуда берётся.** Процессор считает скорость тем же правилом, что наклон предметов: `legacy ? (0,0,4) : WorldWind::sample(тик, период, включён, сила)`. В конец общих данных сцены (`SceneDesc`) добавляются четыре вектора: направление и напор для этого и прошлого тика и фазы волн для этого и прошлого тика. Файл `worldwind.h` не меняется. Трава, деревья и ткань получают один ветер.
+**Where it comes from.** The processor considers speed to be the same rule as the tilt of objects: `legacy ? (0,0,4) : WorldWind::sample(тик, период, включён, сила)`. At the end of the scene's total data (`SceneDesc`) four vectors are added: direction and pressure for this and past tick and wave phases for this and past tick.  `worldwind.h` file is not changed. Grass, trees and fabric get one wind.
 
-**Напор.** `q = (|v| / 5,65)²`: 0,075 в штиль, 0,25 при ровном ветре, 1 на пике порыва мира.
+**Pressure.** `q = (|v| / 5,65)²`: 0,075  0,25 in flat wind, 1 at peak of world gust.
 
-**Угол наклона.** `θ = atan(K · wind · q · (0,6 + 0,4·G))`, `K = 0,162`, потолок 0,30 рад. `G` — сумма двух бегущих волн от −1 до 1:
+**Inclination angle.** `θ = atan(K · wind · q · (0,6 + 0,4·G))`, `K = 0,162`,  0,30 ceiling delighted. `G` — the sum of two traveling waves from −1 to 1:
 
-| Волна | Длина | Период | Скорость | Направление | Доля |
+| Wave | Length | Period | Speed | Direction | Share |
 |---|---|---|---|---|---|
-| Большая | 24 м | 6 с | 4 м/с | +Z, среднее направление ветра | 0,55 |
-| Малая | 9,5 м | 3,2 с | 3 м/с | повёрнуто на 55° к +X | 0,45 |
+| Large | 24 m | 6 s | 4 m/s | +Z, midwind | 0,55 |
+| Small | 9,5 m | 3,2 s | 3 m/s | turned 55° to +X | 0,45 |
 
-Фаза волны — `fract(dot(x, d)/λ) − (тик mod T)/T`, где `x` — место пучка в мире. Направления волн постоянны: если поворачивать их вместе с ветром, фаза в 300 м от начала координат прыгала бы на целые периоды.
+Wave phase – `fract(dot(x, d)/λ) − (тик mod T)/T`, where `x` is the beam’s place in the world. The directions of the waves are constant: if you rotate them with the wind, the phase in 300 m from the beginning of the coordinates would jump for whole periods.
 
-**Почему волн две и под углом.** Стена вида `ledge-near` смотрит на −Z, то есть ветер дует в неё почти в лоб. Большая волна приходит на такую стену вся сразу: полоса дышит разом. Малая идёт вдоль неё с видимой длиной 11,6 м и скоростью 3,6 м/с — это и есть порыв, бегущий по кромке. На стене вдоль Z роли меняются.
+**Why are there two waves and at an angle.** The wall of the `ledge-near` type looks at −Z, meaning the wind blows almost into the forehead. A big wave comes to such a wall all at once: the strip breathes at once. Small goes along it with an apparent length of 11,6 m and a speed of 3,6 m / s - this is the gust running along the edge. On the wall along Z, roles change.
 
-**Ветер у стены.** В осях пучка ветер раскладывается на часть вдоль стены и часть в стену. Поток у стены идёт вдоль неё, поэтому:
+**Wind against the wall.** In the axes of the beam, the wind is spread out into a part along the wall and a part into the wall. The flow of the wall goes along it, so:
 
-- вдоль стены: своя часть плюс половина упёршейся, со знаком своей части, сглаженным около нуля;
-- в скалу: убрана;
-- от скалы (подветренная стена): 0,35 от своей части;
-- вдоль оси листа: убирается сохранением длины.
+- along the wall: its part plus half of the resistant, with the sign of its part smoothed near zero;
+- rock: retracted;
+- from the rock (leeward wall): 0,35 from its part;
+- along the axis of the sheet: removed by maintaining the length.
 
-Без «половины упёршейся» листья на стене `ledge-near` почти не качались бы: туда приходит не больше трети ветра вдоль стены.
+Without the "half-strong" leaves on the wall of `ledge-near` almost would not swing: there comes no more than a third of the wind along the wall.
 
-**Дрожь.** Две синусоиды 1,3 и 1,9 Гц (периоды 770 и 530 мс). Фаза пучка — хэш его места, фаза листа — от местной X (0,35 рад на см, что заодно слегка крутит карточку по ширине). Размах `L · flutter · (0,004 + 0,022·q)`, вес растёт к кончику квадратично.
+**Trembling.** Two sinusoids 1,3 and 1,9 Hz (770 and 530 ms). The beam phase is the hash of its place, the sheet phase is from local X (0,35 is glad on cm, which at the same time slightly twists the card across the width).  `L · flutter · (0,004 + 0,022·q)`, weight increases to tip squarely.
 
-**Размах кончика, см** (в скобках — доля длины):
+**Span of the tip, see** (bracketed - fraction of length):
 
-| Ветер | Лист 40 см: наклон | дрожь | Лист 85 см: наклон | дрожь |
+| Wind |  40 sheet see: slope | quiver |  85 sheet see: slope | quiver |
 |---|---|---|---|---|
-| Штиль, 1,55 м/с | 0,1–0,5 (до 1,2 %) | ±0,2 | 0,2–1,0 | ±0,5 |
-| Ровный, 2,85 м/с | 0,3–1,6 | ±0,4 | 0,7–3,4 | ±0,8 |
-| Пик порыва мира, 5,65 м/с | 1,3–6,4 (до 16 %) | ±1,0 | 2,8–13,6 | ±2,2 |
-| `cloth wind gust` на пике | до 11,8 (потолок) | ±1,5 | до 25 | ±3,3 |
+| Style, 1,55 m/s | 0,1–0,5 (up to 1,2 %) | ±0,2 | 0,2–1,0 | ±0,5 |
+| Smooth, 2,85 m/s | 0,3–1,6 | ±0,4 | 0,7–3,4 | ±0,8 |
+| Peak gust of the world, 5,65 m/s | 1,3–6,4 (up to 16 %) | ±1,0 | 2,8–13,6 | ±2,2 |
+| `cloth wind gust` peak | up to 11,8 (ceiling) | ±1,5 | up to 25 | ±3,3 |
 
-Диапазон в столбце «наклон» — от впадины до гребня волны.
+Range in the column "tilt" - from the trough to the crest of the wave.
 
-**Почему такие числа.** Исследование даёт кончику 10–30 % высоты в порыве. Взято 16 % по трём причинам: лист лежит на камне; карточка отстоит от скалы на 2–4 см, и большой размах покажет, что она плоская; больший угол растягивает наклонённые листья (пункт 2). Дрожь в порыве 2,6 % — у нижней границы диапазона 2–5 %. В штиль кончик ходит на полсантиметра: это «едва дышит».
+**Why are these numbers.** Study gives tip 10–30 % height in gust.  16 % is taken for three reasons: the sheet is on a stone; the card is separated from the cliff by 2–4 cm, and a large sweep will show that it is flat; a greater angle stretches the tilted leaves (item 2). Shake in 2,6 % - at the lower end of the range 2–5 %. In calm, the tip goes half a centimeter: it scarcely "breathes".
 
-**Повторяемость.** Все фазы — целочисленный остаток тика мира, приведённый к доле периода на процессоре. При фиксированном шаге стенда движение одинаково от прогона к прогону. На паузе прошлый тик равен этому, движение нулевое. `zWindEnabled=0` или сила 0 — листья стоят. Без физики ткани ветер постоянный, 4 м/с, волны и дрожь остаются.
+**Repeatability.** All phases are the integer remnant of the world tick, reduced to the fraction of the period on the processor. With a fixed step, the movement is the same from run to run. On pause, the past tick equals this, the movement is zero. `zWindEnabled=0` or force 0 - leaves test bench. Without tissue physics, wind is constant, 4 m/s, waves and tremors remain.
 
-### 4. TAA и векторы движения
+### 4. TAA and vectors
 
-**Что будет, если ничего не делать.** С 5 м пиксель — около 0,4 см. Дрожь в порыве ведёт кончик со скоростью до 22 см/с, то есть около 1 пикселя за кадр, а с 2 м — 2,5. Лист шириной 4–8 пикселей при этом:
+**What happens if you do nothing.** With 5 m pixel - about 0,4 cm. The jitter in a gust leads the tip at a speed of up to 22 cm / s, that is, about 1 pixel per frame, and with 2 m — 2,5. A sheet of width 4–8 pixels at the same time:
 
-- берёт историю с камня за собой, и ограничение по соседям тянет его цвет к камню;
-- оставляет хвост по краю;
-- не сводит дрожащую маску: её порог привязан к клетке UV и едет вместе с листом, а история — нет.
+- takes the story from the stone behind him, and the restriction in the neighbors pulls its color to the stone;
+- tail edgewise;
+- the mask does not shake: its threshold is tied to a UV cage and travels with the leaf, but history does not.
 
-**Что делается.** Смещение прибавляется в местных осях до матрицы предмета. При `scene.motionVectors` то же правило считается второй раз — от прошлого тика и прошлого ветра — и подставляется в готовую формулу (`vertex_process.glsl:378`) как прошлое местное положение. Формула не меняется. Второй счёт идёт только в главном виде: у остальных видов `motionVectors = 0`.
+**What's going on.** Displacement is added in local axes to the matrix of the object. In `scene.motionVectors`, the same rule is considered a second time—from past ticks and past winds—and inserted into the finished formula (`vertex_process.glsl:378`) as the past local position. Formula doesn't change. The second count is only in the main form: in other species `motionVectors = 0`.
 
-**Что останется.** След на камне там, где лист только что был: история там от листа, её срежет ограничение по соседям. Тень листа движется по неподвижному камню без своего вектора — так же, как тени людей сегодня.
+**What's left.** The footprint on the stone is where the leaf just was: history is there from the leaf, it will be cut by the restriction on the neighbors. The shadow of a leaf moves on a fixed stone without its vector, just as the shadows of people today.
 
-### 5. Тени
+### 5. Shadows
 
-Выбор: **тот же ветер в теневых проходах.**
+Choice: **same wind in the shadow passages.**
 
-| Вариант | Что выходит | Цена |
+| Variant | What's going on | Cost |
 |---|---|---|
-| Тот же ветер | тень идёт за листом | счёт вершин пучков в теневом проходе |
-| Неподвижная тень | в порыве лист уходит от своей тени на 10 см и больше; камень за ним в 5–10 см, расхождение видно | 0 |
-| Без тени | пропадают тени в форме листьев — часть вида | экономит проход |
+| Same wind | shadow follows leaf | squirt-top |
+| A still shadow | in a rush, the leaf leaves its shadow at 10 cm and more; stone behind it in 5–10 cm, discrepancy visible | 0 |
+| No shadow | the leaves form shadows disappear - part of the species | saves passage |
 
-Почему первый дёшев:
+Why is the first cheap:
 
-- Код общий: теневой проход берёт ту же `processVertexCommon`, отдельной ветки не нужно.
-- У VSM нет кэша страниц: каждый кадр таблица чистится и страницы рисуются заново. Подвижный лист ничего не сбрасывает.
-- Каскады запасного пути тоже рисуются каждый кадр.
+- Code common: shadow passage takes the same `processVertexCommon`, no separate branch is needed.
+-  VSM has no cache of pages: each frame table is cleaned and pages are drawn again. The movable sheet doesn't drop anything.
+- Cascades of the spare path are also drawn every frame.
 
-Ожидаемая цена: в `road-3` проход `VSM-rendering` стоит 0,27 мс, пучки добавили к нему 0,005–0,008 мс. Счёт ветра — доля от этой добавки, то есть в шуме. Проверяется и на месте, где пучки вплотную к камере.
+Expected price: `road-3` pass `VSM-rendering` costs 0,27 ms, beams added 0,005–0,008 ms. Wind count is the share of this additive, that is, in the noise. Checked and at the place where the beams are close to the camera.
 
-Сфера отсечения растёт на размах, иначе отсечение по видимости и по страницам теней срезало бы отклонившийся лист. Траву тени по-прежнему накрывают.
+The sphere of cut-off grows on a scale, otherwise cutting off in appearance and on pages of shadows would cut off the deviated sheet. The grass is still covered in shadows.
 
-### 6. Свет сквозь листья
+### 6. Light through leaves
 
-**Как свет узнаёт листву.** `main.frag` для корзины с `BK_FOLIAGE` ставит бит 6 подсказок (`GBufFoliageBit = 1 << 6`) и пишет `translucency` в `outOrm.b`. Это тот же приём, что у волос: бит плюс канал металла, которого у материала нет. Читается только у пикселей со своими картами (`orm.a > 0,5`). Четыре читателя ORM (солнце, лампы, фоновый свет, пробы) для пикселя листвы считают металл нулём.
+**How light recognizes foliage.** `main.frag` for a basket with `BK_FOLIAGE`, puts a bit of 6 prompts (`GBufFoliageBit = 1 << 6`) and writes `translucency` in `outOrm.b`. It's the same thing as hair: bit plus channel of metal that the material doesn't have. It can only be read by pixels with its cards (`orm.a > 0,5`). Four ORM readers (sun, lamps, background light, samples) for the foliage pixel consider metal to be zero.
 
-Состав G-буфера не меняется: те же четыре цели, те же форматы, занят свободный бит. Но это общий ресурс, поэтому вынесено в вопросы.
+The composition of the G buffer does not change: the same four goals, the same formats, the free bit is occupied. But this is a common resource, so it is put into question.
 
-**Формула в проходе солнца** (`direct_light.frag`), только для листвы:
+**Formula in the Sun's Passage** (`direct_light.frag`), leaf-only:
 
 ```
 front   = max(N·L, 0)
@@ -559,117 +559,117 @@ through = t · saturate(dot(V, −L))⁴ · saturate(1 − 1,5·N·L)
 свет    = albedo · sunColor · тень · (1/π) · (front + through · tint)
 ```
 
-- **Окрашено листом.** `tint` сдвигает цвет листа к жёлтому: первое значение `(1,1, 1,0, 0,5)`. На него отведён один круг правки.
-- **Срезано тенью.** Тень ищется один раз и множит оба слагаемых. Лист в тени скалы не светится.
-- **В полдень на освещённой траве — ничего.** Множитель `saturate(dot(V, −L))⁴` равен нулю точно, когда солнце не впереди камеры. На виде `ledge-near` в 12:00 он равен 5·10⁻⁵.
-- **Ограничено.** Наибольшая добавка — `t` от яркости листа, освещённого в лоб.
+- **Painted with leaf.** `tint` shifts the color of the sheet to yellow: the first value `(1,1, 1,0, 0,5)`. It's got one round of editing.
+- **Shadow cut.** The shadow is sought once and multiplies both. The leaf in the shadow of the rock doesn't glow.
+- **At noon on the illuminated grass - nothing.**  `saturate(dot(V, −L))⁴` multiplier is zero when the sun is not in front of the camera. In the form of `ledge-near` in 12:00, it is equal to 5·10⁻⁵.
+- **Limited.** The largest additive is `t` from the brightness of the sheet illuminated in the forehead.
 
-**Что значат одинаковые нормали с двух сторон.** Нормаль не говорит, какая сторона карточки освещена: она смотрит «из скалы» у обеих. Поэтому формула Crysis с завёрнутым светом по `−N` здесь не работает — она осветила бы обе стороны одинаково. Сторону определяет взгляд: множитель по `V·(−L)`. Множитель `1 − 1,5·N·L` гасит просвет там, где нормаль уже повёрнута к солнцу, чтобы свет не считался дважды.
+**What do the same standards mean on both sides.** Normal doesn't say which side of the card is lit: it looks "from the rock" at both. So the Crysis wrapped-light formula for `−N` doesn't work here, it would illuminate both sides equally. The side determines the view: the multiplier `V·(−L)`. The `1 − 1,5·N·L` multiplier extinguishes the lumen where normal is already turned to the sun so that the light is not counted twice.
 
-**Три места, где сегодняшний код помешает:**
+**Three places where today's code will interfere:**
 
-1. Тень не ищется при `N·L ≤ 0` (`direct_light.frag:215`). Для листвы поиск идёт, когда `front + through > 0`.
-2. Сдвиг точки по нормали при `N·L < 0` уводит её за свою же карточку, и лист затеняет сам себя. Для листвы нормаль в поиске тени разворачивается к солнцу.
-3. Страницы VSM не размечаются для пикселя с `N·L ≤ 0` (`vsm_mark_pages.comp:197-199`). Для листвы разметка идёт всегда. Это пятый читатель бита.
+1. A shadow is not sought `N·L ≤ 0` (`direct_light.frag:215`). For foliage, the search goes when `front + through > 0`.
+2. Shifting the point to normal at `N·L < 0` takes it away from its own card, and the sheet shades itself. For foliage, normal in search of shadow turns toward the sun.
+3.  VSM pages are not marked for the pixel with `N·L ≤ 0` (`vsm_mark_pages.comp:197-199`). For foliage, the markings always go. This is the fifth bit reader.
 
-**Карта толщины** — не сейчас. Если понадобится, `main.frag` умножит `translucency` на AO из ORM (у корня темнее); состав G-буфера при этом тот же.
+**Thickness map** — not yet. If necessary, `main.frag` will multiply `translucency` by AO from ORM (the root is darker);  G buffer composition is the same.
 
-Только солнце. Лампы и фоновый свет листву не просвечивают.
+Only the sun. Lamps and background light do not shine through the foliage.
 
-### 7. Трассировка и GI
+### 7. Tracing and GI
 
-`-rt` и `-gi` выключены по умолчанию. Ограничение:
+`-rt` and `-gi` is off by default. Limitation:
 
-- BLAS построен по мешу покоя. Лучи теней (дальше первого каскада) и пробы видят лист неподвижным.
-- Отражённый свет считает лист обычным матовым: просвета в GI нет.
-- С `-rt` дальняя тень листа стоит, пока ближняя из VSM движется. Пучки дальше первого каскада малы, расхождение ожидается невидимым; проверяется одним кадром.
+- BLAS rest-sacked. The rays of shadows (further than the first cascade) and samples see the sheet motionless.
+- Reflected light considers the sheet normal matte: there is no lumen in GI.
+- With `-rt`, the far shadow of the sheet stands while the nearest of VSM moves. Beams beyond the first cascade are small, the divergence is expected to be invisible; single-frame.
 
-### 8. Выключатели
+### 8. Switches
 
-- По умолчанию включено.
-- `OPENGOTHIC_FOLIAGE=0` — выключает оба свойства, для стендов и левой половины клипов. Значения `wind` и `light` оставляют одно из двух, чтобы судить о них порознь.
-- `[INTERNAL] foliage=0` в `Gothic.ini` — для игрока; переменная стенда его перекрывает. Образец — `taaReactive`.
-- Строка в [`docs/features/engine-render.md`](../../../docs/features/engine-render.md). Файл под храповиком долга, строка будет короткой со ссылкой сюда.
+- By default, enabled.
+- `OPENGOTHIC_FOLIAGE=0` — turns off both properties, for test benchs and the left half of clips.  `wind` and `light` leave one of the two to judge separately.
+- `[INTERNAL] foliage=0` in `Gothic.ini` - for the player; variable-board overlaps. Sample — `taaReactive`.
+- Line in [`docs/features/engine-render.md`](../../../docs/features/engine-render.md). File under the ratchet of debt, the line will be short with a link here.
 
-**Что останется непроверенным.** На Mac сборок нет, поэтому не проверяются: перевод шейдеров в Metal, путь без mesh-шейдеров и каскады как основной путь теней. Чем это закрывается частично: `glslangValidator` на всех затронутых вариантах и один прогон на Ryzen с `OPENGOTHIC_MS=0 OPENGOTHIC_VSM=0`. Корзина остаётся из скаляров — известная причина сбоя на Metal обойдена.
+**What will remain untested.** There are no assemblies on Mac, therefore, they are not checked: the transfer of shaders to Metal, the path without mesh shaders and cascades as the main path of shadows. What partially closes this `glslangValidator` on all the affected options and one run on Ryzen with `OPENGOTHIC_MS=0 OPENGOTHIC_VSM=0`. The basket remains from the scalars – the known cause of the failure on Metal bypassed.
 
-### 9. Цена
+### 9. Cost
 
-| Проход | Что добавляется | Ожидание |
+| Passage | What's added | Waiting |
 |---|---|---|
-| G-буфер | счёт ветра дважды на вершину (этот и прошлый тик) | в шуме: пучки добавляли 0,006–0,017 мс целиком |
-| Тени VSM | счёт ветра один раз на вершину | в шуме |
-| Разметка страниц | страницы под листья, повёрнутые от солнца | несколько страниц в кадре против солнца |
-| Солнце | ветка по биту; для листвы — степень и один поиск тени | в шуме: листва в `road-3` — 1,3 % пикселей |
-| Процессор | выборка ветра дважды за кадр | ничтожно |
+| G-buffer | the wind counts twice to the (top this and past tick) | in noise: the beams added 0,006–0,017 ms entirely |
+| Shadows VSM | wind count once to the top | noiselessly |
+| Page marking | pages under the leaves, turned from the sun | a few pages in the frame against the sun |
+| Sunshine | bat-line; for foliage - degree and one search for shadow | noise: foliage in `road-3` — 1,3 % pixels |
+| Processor | wind sampling twice overscreen | paltry |
 
-Счёт ветра — около 40 операций и четыре синуса на вершину. В кадре не больше 68 340 треугольников пучков.
+Wind count – around 40 operations and four sines to the top. The frame is no more than 68 340 beam triangles.
 
-**Как меряется.** `scripts/perf.sh rock`, выключено и включено, по два прогона вперемешку: `GBuffer`, проходы VSM, `DirectSunLight-VSM`, кадр. Плюс новое место стенда у `ledge-near`, где пучки вплотную к камере: это несколько строк в `perf.sh` и короткий файл стенда. Прошлый замер отмечал, что такой цены нет.
+**How measured.** `scripts/perf.sh rock`, switched off and on, two runs mixed: `GBuffer`, passes VSM, `DirectSunLight-VSM`, frame. Plus, the new test bench at `ledge-near`, where the beams are close to the camera: it is a few lines in `perf.sh` and a short file test bench. The previous meter noted that there is no such price.
 
-### 10. Приёмка
+### 10. Acceptance
 
-Клипы на Ryzen, 2560×1440, в `scripts/bench/landscape-rock-material.bench`. Каждый — MP4 «выключено | включено», вне git, до 25 МиБ.
+Clips on Ryzen, 2560×1440, in `scripts/bench/landscape-rock-material.bench`.  MP4 " | off" is on, outside git, up to 25 MiB.
 
-| Клип | Камера и время | Что должно быть видно |
+| clip | Camera and time | What should be seen |
 |---|---|---|
-| `ledge-wind`, 10 с | камера вида `ledge-near`, 12:00; первые 4 с — ветер мира без порыва, затем `cloth wind gust` | в штиль листья едва дышат; порыв приходит волной вдоль полосы; корни стоят; тени идут за листьями; хвостов нет |
-| `walk-ledge`, 10–12 с | герой идёт под полосой травы вдоль нижней стены уступа, камера следом | в движении камеры листья не мажутся и не мерцают; трава слоя под ними не выглядит мёртвой |
-| `eve-backlit`, 8 с и стоп-кадр | 20:15, камера вдоль стены к солнцу | листья светятся тёплым зелёным, скала за ними тёмная; лист в тени не светится |
+| `ledge-wind`, 10 s | camera `ledge-near`, 12:00; the first 4 s - the wind of the world without gust, then `cloth wind gust` | in calm, the leaves barely breathe; gust comes in wave along the strip; roots; shadows follow leaves; no tails |
+| `walk-ledge`, 10–12 s | the hero goes under a strip of grass along the lower wall of the ledge, the camera next | in the movement of the camera, the leaves do not smear or flicker; the grass under them doesn't look dead |
+| `eve-backlit`, 8 c and stop frame | 20:15, sun-chamber | the leaves glow warm green, the rock behind them is dark; leaf in the shade |
 
-**Почему не 17:30 и не `ledge-near`.** В 17:30 солнце на 41°. Стена `ledge-near` смотрит на −Z: вечернее солнце за ней, утреннее светит ей в лоб.
+**Why not 17:30 and not `ledge-near`.** In 17:30, the sun is on 41°.  `ledge-near` wall looks at −Z: evening sun behind it, morning shining on its forehead.
 
-**Места для `eve-backlit`.** Перебор 1848 мест: длинные свисающие пучки на стене, по которой солнце скользит. Камера — в 4,5 м от группы против солнца, на 1,2 м от стены:
+**Places for `eve-backlit`.**  1848 seats squash: long hanging beams on the wall on which the sun slides. Camera - 4,5 m from the group against the sun, 1,2 m from the wall:
 
-| Время | Группа пучков | Сколько | Камера |
+| Time | Bundle group | How many | Camera |
 |---|---|---|---|
 | 20:15 | (28202, 3530, −831) | 13 | (27887, 3440, −1117) |
 | 20:15 | (36762, 4727, 3197) | 13 | (36605, 4676, 2748) |
 | 20:15 | (29323, 3884, 167) | 12 | (28976, 3833, −137) |
 | 6:15 | (32292, 4443, 4244) | 11 | (32213, 4449, 4668) |
 
-Перебор не проверял, не закрыто ли место рельефом. Первый стоп-кадр выбирает место; если все вечерние в тени горы — берётся утреннее.
+The search did not check whether the place was closed by relief. First stop frame picks up a spot; if all the evenings are in the shadow of the mountain, it is taken in the morning.
 
-**Как судим.** По клипам, не по стоп-кадрам. Суждение по каждому клипу пишется словами. Один круг правки; третьего круга подбором не будет.
+**How to judge.** In clips, not in stop frames. The judgment on each clip is written in words. One round of editing; the third round will not be a match.
 
-**Что кадры без поля не изменились.** Двумя способами:
+**That the footage without the field hasn't changed.** Two ways:
 
-- по коду: каждая новая ветка стоит под `BK_FOLIAGE` или битом 6; общие пути получают только новые поля в конце данных сцены;
-- по кадру: набор `rock-grass-tufts-2` (без поля) на сборке ветки против сборки `main`, виды `road-3` и `ledge-near`. Разница сравнивается с разницей двух прогонов `main`: стоп-кадры стенда не совпадают побитно из-за фазы SSAO ([разбор](../2026-11-10-still-shots-repeat/README.md)).
+- code: each new branch is under `BK_FOLIAGE` or bit 6; the general paths are only given to new fields at the end of the scene;
+- by frame: set `rock-grass-tufts-2` (without field) on the assembly of branch against assembly `main`, types `road-3` and `ledge-near`. The difference is compared with the difference between the two runs of `main`: the test bench stop frames do not match bitwise due to the phase SSAO ([analysis](../2026-11-10-still-shots-repeat/README.md)).
 
-**Тесты.** Разбор поля в `material_texture_test.cpp` рядом с `fringeRecords`: умолчания, границы, отклонение неверной записи. Правило ветра на процессоре: корень стоит, длина плеча сохраняется, размах в штиль и в порыве в пределах таблицы, одинаковый тик даёт одинаковый ответ, равные тики дают нулевое движение.
+**Tests.** Field parsing in `material_texture_test.cpp` next to `fringeRecords`: silences, boundaries, deflection of incorrect recording. The wind rule on the processor: the root stands, the length of the shoulder is maintained, the swing in calm and in a gust within the table, the same tick gives the same answer, equal tics give zero movement.
 
-## 5. Риски
+## 5. Risks
 
-| Риск | Что сделаю |
+| Risk | I'll do it |
 |---|---|
-| Наклонённые листья тянутся до 5 % | меры из пункта 2, по порядку |
-| На стене, в которую ветер дует в лоб, порыв не читается бегущим | доля малой волны; если мало — её направление |
-| Неподвижная трава слоя под качающимися листьями выглядит мёртвой | судит клип `walk-ledge`; правка слоя — отдельная задача |
-| Лист затеняет сам себя и не светится | разворот нормали в поиске тени (пункт 6); проверяется первым стоп-кадром |
-| Место просвета закрыто рельефом | четыре кандидата и утреннее время |
-| Цвет просвета уходит в кислотный | один круг по `tint` и `translucency` |
-| След листа на камне при TAA | если виден — лист помечается в маске реактивности, которая уже есть |
-| Metal не собран | `glslangValidator`, прогон без mesh-шейдеров и VSM на Ryzen; остальное — ограничение в документе |
-| Храповик долга на `engine-render.md` и `scripts/bench/README.md` | короткие строки со ссылкой на заметку |
+| The tilted leaves stretch to 5 % | c in accordance with paragraph 2 |
+| On a wall where the wind blows into the forehead, the gust is not read by the running man | low-wave; if not enough, its direction |
+| The still grass layer under the swinging leaves looks dead | judge `walk-ledge`; layering - a separate task |
+| The leaf shades itself and does not glow | normal reversal in search of shadow (item 6); check-in |
+| The spot of the lumen is closed by relief | four candidates and morning time |
+| The color of the lumen goes to acid | one round on `tint` and `translucency` |
+| The footprint of the leaf on the stone TAA | if visible, the sheet is marked in a reactivity mask that is already there |
+| Metal not assembled | `glslangValidator`, without mesh shaders and VSM  Ryzen; the rest is a limitation in the document |
+| debt ratchet on `engine-render.md` and `scripts/bench/README.md` | short lines with reference to a note |
 
-## Условия остановки
+## Conditions of stay
 
-Ни одно не задето:
+None of them are hurt:
 
-| Условие | Что в проекте |
+| Conditions | What's in the project |
 |---|---|
-| Новый атрибут или формат вершины | нет: вес из положения вершины |
-| Состав G-буфера | не меняется: свободный бит 6 и канал металла у пикселей листвы |
-| Формат кусков мира | нет |
-| Входы отпечатка базы | нет: `resources_textures.cpp`, `material.cpp`, шейдеры и `graphics/` в `cmake/BaseFormat.cmake` не входят |
-| Протокол, сохранения | нет |
+| New attribute or format of the top | no: weight from the top position |
+| Composition of the G buffer | unchanged: Free 6 bit and metal channel for foliage pixels |
+| The format of pieces of the world | no |
+| Base print entrances |  `resources_textures.cpp`, `material.cpp`, shaders and `graphics/` are not included in `cmake/BaseFormat.cmake`  |
+| Protocol, save | no |
 
-Что меняется из общего, но в условия не входит: четыре вектора в конце данных сцены и одно свободное поле корзины.
+What changes from the general, but does not enter into the conditions: four vectors at the end of the scene data and one free field of the basket.
 
-## Вопросы ведущему
+## Questions to the moderator
 
-1. **Бит 6 подсказок G-буфера под листву.** Свободных битов три (0, 6, 7); волосы и глаза заняли 4 и 5 тем же приёмом. Если бит жалко, есть вариант без него: просвет не делается в отложенном свете вовсе, а ветер остаётся. Вариант «бит без числа в канале металла» даёт одну силу просвета на все материалы.
-2. **Сила порыва: 16 % длины листа.** Нижняя половина диапазона исследования. Больше — заметнее плоскость карточки и растяжение наклонённых листьев.
-3. **`eve-backlit` в 20:15 вместо вечернего вида 17:30**, и место — по первому стоп-кадру из четырёх кандидатов.
-4. **`ledge-wind` с командой `cloth wind gust`.** Порыв мира приходит раз в 32 с и в 10 с клипа может не попасть.
+1. ** 6 bit tips G buffer under foliage.** Free bits three (0, 6, 7); hair and eyes took 4 and 5 the same technique. If the bit is pathetic, there is an option without it: the lumen is not made in the deposited light at all, and the wind remains. The "bit without a number in the metal channel" option gives one lumen force for all materials.
+2. **Gust strength: 16 % of leaf length.** Lower half of study range. More - more noticeable plane of the card and stretching of inclined leaves.
+3. **`eve-backlit` in 20:15 instead of evening view 17:30**, and place - on the first stop frame of four candidates.
+4. **`ledge-wind` team `cloth wind gust`.** The gust of the world comes once in 32 with and in 10 with the clip may not get.

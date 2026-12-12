@@ -1,56 +1,56 @@
-# Архитектурный шаг 4A: перенос статусов через материализацию `ResidentDistrict` и замена RB-деревьев миграций на `IndexedDeadlineHeap`
+# Architectural step 4ATransfer of statuses through materialization `ResidentDistrict` and replacement RB-Trees of migration on `IndexedDeadlineHeap`
 
-Дата: 2026-12-03  
-Базовый коммит: `4aa0cf653` (после PR #2004).
+Date: 2026-12-03<br>
+Basic committ: `4aa0cf653` (after PR #2004).
 
-## 1. Задача и контекст
+## 1. Task and context
 
-В [`million-at-120.md`](million-at-120.md#как-должен-жить-один-npc) зафиксировано требование непрерывности жителя при переходе между нативным телом и фоновой симуляцией `ResidentDistrict`:
-> «При материализации передаются ID, участок/этаж, состояние действия и его часы, цель, бронь и **эффекты**; при уходе — изменения обратно.»
+ [`million-at-120.md`](million-at-120.md#how-should-i-live-alone-npc) requires continuity of the resident when transitioning between the native body and the background simulation `ResidentDistrict`:
+> "When materialization is transmitted ID, site / floor, state of action and its clock, purpose, armor and **effects**; when leaving - change back."
 
-Сейчас в `ResidentDistrict`:
-1. При дематериализации (`dematerializeResident` → `owner.removeNpc`) активные статусы жителя в `StatusEffectSystem` теряются (`forget`), а `ResidentOverride` сохраняет только `hp`, `dead` и `inventoryDelta`.
-2. Четыре очереди сроков межрегиональных переходов и миграций (`borderDue`, `transitDue`, `returnDue`, `migrationDue`) реализованы на `std::set<std::pair<Society::Time,uint32_t>>` — красно-чёрных деревьях с отдельной heap-аллокацией (~48 Б) на каждого путешествующего жителя.
+Now in `ResidentDistrict`:
+1. When dematerialized (`dematerializeResident` → `owner.removeNpc`), the active status of the resident in `StatusEffectSystem` is lost (`forget`),? `ResidentOverride` retain `hp`, `dead` and `inventoryDelta`.
+2. Four queues of interregional transitions and migrations (`borderDue`, `transitDue`, `returnDue`, `migrationDue`) is implemented on `std::set<std::pair<Society::Time,uint32_t>>`, a red-black tree with a separate heap allocation (~48 B) for each traveling resident.
 
-## 2. Решение и ловушки
+## 2. Solution and traps
 
-1. **Точная прокрутка статусов за время отсутствия (`StatusEffectSystem::snapshotFor` + `fastForwardAndRestore`):**
-   - `snapshotFor(const Npc*, nowSimMs)` снимает активные статусы одного NPC за `O(k)` без обхода остальных актёров; на `dematerializeResident` сохраняется в `ResidentOverride::statuses` + `statusSavedAtMs` (**0 байт** для нетронутых жителей).
-   - На `materializeResident` вычисляется `elapsedMs = nowSimMs - statusSavedAtMs`, и `fastForwardAndRestore(...)` точно (в согласии с правилом `StatusEffectSystem` «тик срабатывает строго при `t < expiresAtMs`»):
-     - рассчитывает число периодических DOT/HoT-тиков за время отсутствия (`ticksFired`) и применяет суммарную дельту через `tickSink` (с безопасным клампингом при длинных перемотках часов);
-     - отбрасывает истёкшие статусы;
-     - восстанавливает оставшиеся статусы с точными `remainingMs - elapsedMs` и фазой следующего тика `firstDelay + ticksFired * interval - elapsedMs`.
-   - Сейв района обновляется до `CheckpointV9` (полная обратная совместимость при чтении `v1–v8`; для жителей без статусов пишется только счётчик `0`).
-2. **Миграция 4 RB-деревьев `ResidentDistrict` на `IndexedDeadlineHeap<Society::Time, uint32_t, uint32_t>`:**
-   - В `IndexedDeadlineHeap` добавляется zero-allocation метод `forEachDue(now, limit, fn)` (обход 4-арной кучи с отсечением поддеревьев `due > now` на стековом буфере `128` элементов — `O(1)` при отсутствии просроченных, `O(limit)` при наличии).
-   - `borderDue`, `transitDue`, `returnDue`, `migrationDue` переводятся на `IndexedDeadlineHeap` с интрузивными 4-байтными handle в `JourneyPlan`, `TransitEntry`, `ReturnEntry`, `MigrationStream` и прежним детерминированным tie-breaking `(due, id)`.
+1. **Accurate scrolling of statuses during absence (`StatusEffectSystem::snapshotFor` + `fastForwardAndRestore`):**
+   - `snapshotFor(const Npc*, nowSimMs)` removes active statuses of one NPC per `O(k)` without bypassing the other actors;  `dematerializeResident` is retained in `ResidentOverride::statuses` + `statusSavedAtMs` (**0 byte** for pristine residents).
+   - On `materializeResident` calculated `elapsedMs = nowSimMs - statusSavedAtMs`and `fastForwardAndRestore(...)` exactly (according to the rule `StatusEffectSystem` "ticking is strictly at work when `t < expiresAtMs`"):
+     - calculates the number of periodic DOT/HoT tics during absence (`ticksFired`) and applies the total delta via `tickSink` (with safe clumping for long-winding hours);
+     - drops out expired statuses;
+     - restores remaining statuses with exact `remainingMs - elapsedMs` and the next tick phase `firstDelay + ticksFired * interval - elapsedMs`.
+   - Area save upgraded to `CheckpointV9` (full backwards compatibility when read `v1–v8`; for residents without status, only a counter is written `0`).
+2. ** 4 RB trees migrate to `ResidentDistrict` trees `IndexedDeadlineHeap<Society::Time, uint32_t, uint32_t>`:**
+   -  `IndexedDeadlineHeap` adds zero-allocation method `forEachDue(now, limit, fn)` (bypassing the 4-ar heap with cutting off the subtrees `due > now` on the stack buffer `128` elements - `O(1)` in the absence of expired, `O(limit)` in the presence of).
+   - `borderDue`, `transitDue`, `returnDue`, `migrationDue` transfer to `IndexedDeadlineHeap` with intrusive 4-byte handle to `JourneyPlan`, `TransitEntry`, `ReturnEntry`, `MigrationStream` and former deterministic tie-breaking `(due, id)`.
 
-## 3. Критерии приёмки
+## 3. Acceptance criteria
 
-- `gothic-scheduler-contract`: проверка `IndexedDeadlineHeap::forEachDue` (пустая, без due, с лимитом, против эталона на 24k fuzz).
-- `gothic-mechanics-contract`: проверка `snapshotFor` и `fastForwardAndRestore` (частичный прогон mid-phase, истечение DOT в отсутствии, граничный случай `t == expiresAtMs`, перманентный бафф, неизвестный `statusId`).
+- `gothic-scheduler-contract`:  `IndexedDeadlineHeap::forEachDue` (empty, without due, with limit, against the benchmark 24k fuzz).
+- `gothic-mechanics-contract`:  `snapshotFor` and `fastForwardAndRestore` (partial run of mid-phase, DOT expiration in absence, `t == expiresAtMs` boundary case, permanent buff, unknown `statusId`).
 - `gothic-modkit-status-contract`, `gothic-modkit-phase4-contract`, `gothic-modkit-v2-contract`, `gothic-society-core-contract`, `engine-platform-link`, `engine-rpg-link`.
-- **100% побайтный паритет:** Mac `day30` (`2ffbfc2987d0ec49` / `05b2ec40e6a58e1d`) и 24 ч `dev-ubuntu` `npc-day-parity` (`5dcf93ad69210be0` / `7c700f8a7530de76`).
+- **100% parity:** Mac `day30` (`2ffbfc2987d0ec49` / `05b2ec40e6a58e1d`)  24 h `dev-ubuntu` `npc-day-parity` (`5dcf93ad69210be0` / `7c700f8a7530de76`).
 - `engine_layers.py` (`+0`), `debt.py`, `commit_identity.py`, `scripts/check.py run --all`.
 
-## 4. Результаты замеров
+## 4. Measurement results
 
-### Контракты и проверки (Mac arm64 + Linux GCC на `dev-ubuntu`)
-- `gothic-scheduler-contract`: **PASS** — включая `testForEachDue()` (пустая куча, ранний выход, полное совпадение множества с `std::set` на 5 000 случайных записей, точное соблюдение лимита 16) и масштаб 1M таймеров (`15.27×` быстрее, `2.29×` меньше RAM против `std::set`).
-- `gothic-mechanics-contract`: **PASS** — включая `testOffScreenFastForward()`:
-  - частичная прокрутка mid-phase (`elapsed = 2000 ms`, 2 тика = `-16 HP`, точное продолжение тика ровно в `5200 ms` и истечение в `6200 ms`);
-  - полное истечение в отсутствии (`elapsed = 10000 ms`, строго 3 тика до `expiresAtMs` = `-24 HP`, точное соответствие порядку `WorldScheduler`);
-  - сохранение перманентного статуса (`armorFlat == 12`) и мягкий пропуск неизвестного `statusId`;
-  - масштаб 100k NPC (1k активных DOT × 620 кадров @ 120 FPS, 9 000 тиков): `apply 0.22 ms`, `1.63 us/frame`.
+### Contracts and Verifications (Mac arm64 + Linux GCC  `dev-ubuntu`)
+- `gothic-scheduler-contract`: **PASS** — including `testForEachDue()` (empty pile, early output, complete match set with `std::set` on 5 000 random records limit-keeping 16) and scale 1M timers (`15.27×` quick `2.29×` less RAM against `std::set`).
+- `gothic-mechanics-contract`: **PASS** — including `testOffScreenFastForward()`:
+  - partial scrolling of mid-phase (`elapsed = 2000 ms`, 2 = `-16 HP`, exact continuation of the tick exactly in `5200 ms` and expiration in `6200 ms`);
+  - complete expiration in absence (`elapsed = 10000 ms`, strictly 3 tick to `expiresAtMs` = `-24 HP`, exact ordering `WorldScheduler`);
+  - preservation of permanent status (`armorFlat == 12`) and soft pass of unknown `statusId`;
+  - scale 100k NPC (1k active DOT × 620 frames @ 120 FPS, 9 000 tics): `apply 0.22 ms`, `1.63 us/frame`.
 - `gothic-modkit-status-contract`, `gothic-modkit-v2-contract`, `engine-platform-link`, `engine-rpg-link`: **PASS**.
-- `scripts/engine_layers.py check --base origin/main`: **0 новых нарушений слоёв** (`2 → 2`, чужих определений `3 → 3`).
-- `scripts/debt.py check --base origin/main`: **PASS** (горячие файлы не выросли).
+- `scripts/engine_layers.py check --base origin/main`: **0 new-layer** (`2 → 2`, rogue `3 → 3`).
+- `scripts/debt.py check --base origin/main`: **PASS** (hot files didn't grow).
 - `scripts/check.py run --all`: **21 passed**.
 
-### Паритет симуляции (100% побайтно)
+### Simulation parity (100% byte)
 - **Mac `day30`** (`NEWWORLD.ZEN`, lockstep):
-  - `npc-day.csv`: `2ffbfc2987d0ec493e6a6d59a27dc2d46f9af08729440245a5f73a2f918553a1` (100% совпадение).
-  - `npc-day-events.csv`: `05b2ec40e6a58e1d5b6c2f51eacf96c1e9c2f7d261978afeab89ab4757b4dd8b` (100% совпадение).
-- **24 ч `dev-ubuntu` `npc-day-parity`** (`NEWWORLD.ZEN`, Linux GCC, headless lockstep, `198 s`):
-  - `npc-day.csv`: `5dcf93ad69210be012774146663b8a1aa95623f1c065268e108018d669984d7d` (100% совпадение).
-  - `npc-day-events.csv`: `7c700f8a7530de76c83d19bea43d147da1abbb9d41141009677bb08cb86b53fb` (100% совпадение).
+  - `npc-day.csv`: `2ffbfc2987d0ec493e6a6d59a27dc2d46f9af08729440245a5f73a2f918553a1` (100% coincidence).
+  - `npc-day-events.csv`: `05b2ec40e6a58e1d5b6c2f51eacf96c1e9c2f7d261978afeab89ab4757b4dd8b` (100% coincidence).
+- **24 h `dev-ubuntu` `npc-day-parity`** (`NEWWORLD.ZEN`, Linux GCC, headless lockstep, `198 s`):
+  - `npc-day.csv`: `5dcf93ad69210be012774146663b8a1aa95623f1c065268e108018d669984d7d` (100% coincidence).
+  - `npc-day-events.csv`: `7c700f8a7530de76c83d19bea43d147da1abbb9d41141009677bb08cb86b53fb` (100% coincidence).

@@ -1,43 +1,43 @@
-# Каркас RPG без VM Готики: исследование шага 7
+#  RPG frame without Gothic's VM: step research 7
 
-Исследование, 2026-11-14, `main` на `855d3d83d`. Пользователь 2026-11-14 сказал начинать этап А; 7.1 и проба 7.2 сделаны в тот же день, вся 7.2 закрыта 2026-11-15; итог — в разделе «Порядок работы». Началось с вопроса: пользователь 2026-11-14 спросил, можно ли сделать шаг 7 [разделения движка на слои](../2026-11-10-engine-layers/README.md) без второй игры и без отдельного репозитория, и сказал начать с исследования. Заметка отвечает, что каркас RPG берёт у Готики сейчас, как это решают другие, как резать по частям и как принять результат.
+Study, 2026-11-14, `main` on `855d3d83d`.  2026-11-14 user says start stage A; 7.1  7.2 sample taken on the same day, all 7.2 closed 2026-11-15; the result - in the "section Order of work". The question started with a 2026-11-14 user asking if it was possible to take a 7 [layering](../2026-11-10-engine-layers/README.md) step without a second game and without a separate repository, and said to start with a study. The note answers that the RPG frame takes from Gothic now, as others decide, how to cut in pieces and how to accept the result.
 
-Числа считает [`census.py`](census.py) в этой папке (слои и граф включений берёт из `scripts/engine_layers.py`):
+Numbers count [`census.py`](census.py) in this folder (layers and inclusions graph takes from `scripts/engine_layers.py`):
 
 ```bash
 python3 reports/engine/2026-11-14-rpg-records/census.py
 ```
 
-## Коротко
+## Summary
 
-- **Вторая игра и отдельный репозиторий не нужны.** Шаг 7 целиком идёт внутри слоя `rpg`. Второго потребителя заменяют остров и наши планы: свой контент и сквозная кампания G1–G3, где класс `C_NPC` у игр разный.
-- **Модель не обобщаем.** Каркас остаётся каркасом игры типа Готики: те же атрибуты, таланты, защиты, состояния тела и восприятия. Меняется одно: записи NPC и предмета становятся нашими типами, а VM и скрипт уходят за интерфейс. Так мы не угадываем, что понадобится «любой RPG».
-- **Копии данных не будет.** Запись лежит внутри экземпляра VM, скрипты пишут в ту же память, что и раньше. Двух источников правды и синхронизации нет, поведение и сохранения не меняются.
-- **Узлов четыре.** Если каркас перестаёт включать `gamescript.h`, `damagecalculator.h`, `daedalus/classes.h` и `gothic.h`, до VM достают 3 его файла вместо 75.
-- **Работа делится на два этапа.**
-  - Этап А — каркас не видит VM: имена, записи, интерфейс правил, страж. Его приёмка — числа и паритет поведения. Контента он не требует.
-  - Этап Б — каркас собирается и работает без Готики: своя библиотека, проверка компоновки, NPC и предмет на острове. Его объём станет известен после этапа А, по переписи компоновки.
-- **Чего шаг не даёт:** игрок разницы не увидит, скорость не изменится.
+- **Second game and separate repository are not required.** The 7 step is entirely inside the layer `rpg`. The second consumer is being replaced by the island and our plans: our content and the G1–G3 end-to-end campaign, where the `C_NPC` class of games is different.
+- **The model is not generalized.** The frame remains the framework of a game like Gothic: the same attributes, talents, defenses, body states and perceptions. One thing changes: NPC and subject records become our types, and VM and script go beyond the interface. We don’t know what we’ll need to "anything. RPG".
+- **There will be no copy of the data.** The record is inside the VM instance, the scripts are written in the same memory as before. There are no two sources of truth and synchronization, behavior and preservation do not change.
+- **Nodes four.** If the framework ceases to include `gamescript.h`, `damagecalculator.h`, `daedalus/classes.h` and `gothic.h`before VM harass 3 his file instead 75.
+- **The work is divided into two phases.**
+  - Stage A – the framework does not see VM: names, records, rule interface, guard. His acceptance - numbers and parity of behavior. It doesn't require content.
+  - Stage B – the frame is assembled and works without Gothic: its own library, layout check, NPC and the item on the island. The volume will be known after stage A, according to the layout census.
+- **What a step:** the player will not see the difference, the speed will not change.
 
-## Как это решают другие
+## How other projects solve this
 
-- **OpenMW делит запись и состояние экземпляра.** Базовые записи (`ESM::NPC` и другие) загружаются из файлов и не меняются. Изменяемое состояние экземпляра (`CreatureStats`, `NpcStats`) лежит отдельно в [`CustomData`](https://github.com/OpenMW/openmw/blob/master/apps/openmw/mwworld/customdata.hpp), а доступ идёт через [`MWWorld::Class`](https://github.com/OpenMW/openmw/blob/master/apps/openmw/mwworld/class.hpp). Скрипты вызывают функции движка и памяти объектов не видят.
-- **Ловушка OpenMW — полное обобщение правил.** Перенос игровой механики из C++ в Lua («dehardcoding») команда называет [одним из главных приоритетов](https://forum.openmw.org/viewtopic.php?p=71171) уже несколько лет. В версии 0.52 (ноябрь 2026) из кода вынесены навыки, атрибуты и погода, но механика Morrowind [всё ещё требует их](https://www.gamingonlinux.com/2026/11/openmw-0-52-0-for-morrowind-gets-a-fresh-release-candidate-to-test-new-features/). Отсюда рамка шага 7: записи и интерфейс — да, перенос правил Готики в данные — нет.
-- **У Daedalus экземпляр — это память объекта движка.** Член класса скрипта привязан к смещению в объекте C++. В Ikarus экземпляр получают из указателя на объект движка (`MEM_PtrToInst`), и [документация предупреждает](https://gothic-modding-community.github.io/gmc/zengin/scripts/extenders/ikarus/functions/parser): если привязать указатель `oCNpc` к классу предмета, данные не прочитаются. Наша VM (копия ZenKit) устроена так же: `register_member` запоминает смещение поля от начала экземпляра. Поэтому запись внутри экземпляра — родной для этой VM приём, а не обход. По исходникам оригинального движка это не проверялось.
-- **Класс `C_NPC` у Gothic 1 и Gothic 2 разный** ([справочник GMC](https://gothic-modding-community.github.io/gmc/zengin/scripts/classes/c_npc)): в дополнении появились `effect`, `hitChance`, `bodyStateInterruptableOverride` и `noFocus`, а `aivar` вырос с 50 до 100 ячеек. Пока каркас хранит `daedalus::INpc`, он привязан к раскладке одной игры. Своя запись снимает эту привязку для сквозной кампании.
-- **Общее правило** из [заметки о слоях](../2026-11-10-engine-layers/README.md#как-это-решают-другие): обобщать, когда есть второй потребитель. Мы его соблюдаем тем, что модель не меняем.
+- **OpenMW divides the record and state of the instance.** Basic records (`ESM::NPC` and others) are downloaded from files and are not changed. Variable state of the copy (`CreatureStats`, `NpcStats`) is laid separately in [`CustomData`](https://github.com/OpenMW/openmw/blob/master/apps/openmw/mwworld/customdata.hpp)And access is through [`MWWorld::Class`](https://github.com/OpenMW/openmw/blob/master/apps/openmw/mwworld/class.hpp). Scripts trigger engine functions and memory objects don't see.
+- **The OpenMW Trap – A Complete Generalization of Rules.** Transfer of game mechanics from C++ Lua ("dehardcoding") the team names [one of the main priorities](https://forum.openmw.org/viewtopic.php?p=71171) years.  0.52 (November 2026) has skills, attributes and weather, but the mechanics are not the same Morrowind [still requires them](https://www.gamingonlinux.com/2026/11/openmw-0-52-0-for-morrowind-gets-a-fresh-release-candidate-to-test-new-features/). Hence the 7 step frame: records and interface - yes, transferring Gothic rules to data - no.
+- ** Daedalus instance is the memory of the engine object.** A member of a script class is tied to bias in an object C++. In Ikarus, an instance is obtained from the engine object pointer (`MEM_PtrToInst`), and [documentation warns](https://gothic-modding-community.github.io/gmc/zengin/scripts/extenders/ikarus/functions/parser): if you link the `oCNpc` pointer to the object class, the data will not be read. Our VM (copy of ZenKit) is arranged in the same way: `register_member` remembers the field shift from the beginning of the instance. Therefore, writing inside an instance is a native method for this VM, not a bypass. The original engine did not test this.
+- ** `C_NPC` Classes Gothic 1 and Gothic 2 are Different** ([reference GMC](https://gothic-modding-community.github.io/gmc/zengin/scripts/classes/c_npc)): in addition, there were `effect`, `hitChance`, `bodyStateInterruptableOverride` and `noFocus`, and `aivar` grew from 50 to 100 cells. As long as the framework stores `daedalus::INpc`, it is tied to the layout of one game. Your record removes this binding for an end-to-end campaign.
+- **General rule**  [layer-notes](../2026-11-10-engine-layers/README.md#how-other-projects-solve-this): Generalize when there is a second consumer. We respect it by not changing the model.
 
-## Что каркас берёт у Готики сейчас
+## What the frame takes from Gothic now
 
-Слой `rpg` — 176 файлов, 50 545 строк. Из 128 нарушений слоёв 127 его: 104 включения слоя Готики и 23 включения стендов.
+ `rpg` — 176 files, 50 545 strings. Of 128 breaches of 127 layers it is: 104 inclusion of the Gothic layer and 23 inclusion of test benchs.
 
-### Включения
+### Inclusions
 
-До VM через включения достают 75 файлов каркаса, до любого файла верхних слоёв — 100. Ниже — как падают эти числа, если убирать включения по одному заголовку. Порядок жадный: на каждом шаге убирается то, что даёт самое большое падение.
+To VM through inclusions get 75 files of the framework, to any file of the upper layers — 100. Below is how these numbers fall if you remove inclusions by one title. Order greedy: at each step removes what gives the biggest fall.
 
-| Что убрать из каркаса | Файлов каркаса включают | Достают до VM | Достают до верхних слоёв |
+| What to remove from the frame | The frame files include | Get to it VM | It reaches to the top layers |
 |---|---:|---:|---:|
-| ничего (сейчас) | | 75 | 100 |
+| nothing (now) | | 75 | 100 |
 | `game/gamescript.h` | 16 | 72 | 99 |
 | + `game/damagecalculator.h` | 6 | 62 | 99 |
 | + `daedalus/classes.h` | 2 | 34 | 99 |
@@ -46,208 +46,208 @@ python3 reports/engine/2026-11-14-rpg-records/census.py
 | + `game/constants.h` | 12 | 0 | 86 |
 | + `globaleffects.h`, `gamemusic.h`, `fightalgo.h` | 6 | 0 | 39 |
 | + `world/triggers/abstracttrigger.h` | 5 | 0 | 21 |
-| + стенды: `navdemos.h`, `bodyarena.h`, `bodytrajectory.h`, `npcdayjournal.h` и ещё 3 | 23 | 0 | 4 |
-| + `savegameheader.h`, `ui/inventorymenu.h`, остальные триггеры | 21 | 0 | 0 |
+| + test benchs: `navdemos.h`, `bodyarena.h`, `bodytrajectory.h`, `npcdayjournal.h` and more 3 | 23 | 0 | 4 |
+| + `savegameheader.h`, `ui/inventorymenu.h`, triggers | 21 | 0 | 0 |
 
-`daedalus/classes.h` включают всего два файла каркаса, `npc.h` и `item.h`, но через них VM видят 28 файлов.
+`daedalus/classes.h` only two frame files, `npc.h` and `item.h`, are included, but VM sees 28 files through them.
 
-### Данные
+### Data
 
-- **`Npc` и `Item` хранят экземпляры VM.** `Npc::hnpc` — `std::shared_ptr<daedalus::INpc>`, `Item::hitem` — `std::shared_ptr<daedalus::IItem>`. Виновники ударов и цель особого приёма — `std::weak_ptr<daedalus::INpc>`.
-- **Типы VM названы в 25 файлах каркаса, 69 раз:** `INpc` (11 файлов), `IItem` (9), `DamageType` (3), `NpcFlag` (3), `DaedalusVm` (5), `IFocus` (2), `NpcType` (1). Прямых упоминаний мало: остальной код ходит через методы `Npc` и `Item`.
-- **Поля экземпляров каркас читает прямо в 32 файлах:** 181 чтение и 39 записей. Чаще всего это `attribute`, `visual`, `symbol_index`, `material`, `weapon`, `senses_range`. Стенды делают ещё 73 чтения и 63 записи в 29 файлах, мост ИИ — 17 обращений, Готика — 16.
-- **Скрипты пишут в те же поля сами.** Привязка `C_NPC.ATTRIBUTE` → `INpc::attribute` в `daedalus/classes.cpp` даёт VM смещение поля. Каждое присваивание в скрипте меняет память экземпляра без участия `Npc`. Поэтому копия записи рядом с экземпляром разошлась бы с ним.
-- **Два служебных поля экземпляра** каркас использует как свои: `symbol_index` — номер вида NPC или предмета (55 обращений вместе с `instanceSymbol()`), `user_ptr` — обратный указатель на объект.
-- **Сохранение** пишет поля экземпляра по одному: `Serialize::implWrite(const daedalus::INpc&)` и `readNpc`. Раскладка структуры в файл не попадает.
+- **`Npc` and `Item` keeps copies VM.** `Npc::hnpc` — `std::shared_ptr<daedalus::INpc>`, `Item::hitem` — `std::shared_ptr<daedalus::IItem>`. The perpetrators of the attacks and the purpose of the special reception — `std::weak_ptr<daedalus::INpc>`.
+- ** VM types are named in 25 framework files, 69 times:** `INpc` (11 file), `IItem` (9), `DamageType` (3), `NpcFlag` (3), `DaedalusVm` (5), `IFocus` (2), `NpcType` (1). There are few direct mentions: the rest of the code goes through the methods `Npc` and `Item`.
+- **The frame reads the instance fields directly in 32 files:** 181 reading and 39 recordings. Most of the time, it's `attribute`, `visual`, `symbol_index`, `material`, `weapon`, `senses_range`. Stands make more 73 reading and 63 writing in 29 files, AI bridge – 17 appeals, Gothic — 16.
+- **Scripts write in the same fields themselves.**  `C_NPC.ATTRIBUTE` → `INpc::attribute` in `daedalus/classes.cpp` gives VM field offset. Each assignment in the script changes the memory of the instance without participation `Npc`. So a copy of the record next to the copy would have gone with it.
+- **Two service fields of the copy** the frame uses as its own: `symbol_index` - the type number NPC or object (55 addresses together with `instanceSymbol()`), `user_ptr` - the inverse pointer to the object.
+- **Conservation** write the field of the instance one by one: `Serialize::implWrite(const daedalus::INpc&)` and `readNpc`. The layout of the structure in the file does not fall.
 
-### Вызовы
+### Challenges
 
-- **Скрипт (`GameScript`):** 175 вызовов 52 методов из 30 файлов. Крупные группы:
-  - поиск символа по имени или номеру — 46 (`findSymbol`, `findSymbolIndex`): предмет по имени экземпляра, имя вида NPC, функции состояния;
-  - таблицы гильдий — 22 (`guildVal`): время плавания и ныряния, урон от падения;
-  - случайные числа — 10;
-  - заклинания, фокус, состояния ИИ, сообщения на экран — остальное.
-- **Синглтон `Gothic`:** 268 вызовов 38 методов из 33 файлов. Из них 149 — `physicsFlags()`, тонкая пересылка в настройки платформы. Ещё 43 — `world()` и `camera()`, для них уже есть `GameServices`. Остальное — загрузка эффектов, прогресс загрузки, крючки поступков героя и восприятия.
-- **Правила Готики:** `DamageCalculator` включают 6 файлов каркаса, `FightAlgo` — 2.
-- **Константы `game/constants.h`** (слой Готики) каркас использует 713 раз в 46 файлах, хотя прямо включают его 12. Больше всего — действия ИИ `Action` (230), `Attribute` (94), `PercType` (72), `ItmFlags` (52), `Talent` (51), `Guild` (39). Это словарь каркаса, а не правила Готики. Состояния тела `BS_*` уже лежат в платформе, в `engineconstants.h`.
+- **Script (`GameScript`):** 175  52 methods from 30 files. Major groups:
+  - search for a character by name or number – 46 (`findSymbol`, `findSymbolIndex`): an item by the name of an instance, the name of the type NPC, state functions;
+  - guild tables - 22 (`guildVal`): swimming and diving time, damage from falling;
+  - random — 10;
+  - spells, focus, AI states, messages on the screen - the rest.
+- **singleton `Gothic`:** 268  38 methods from 33 files. Of these, 149 — `physicsFlags()`, a fine forwarding to the platform settings.  43 — `world()` and `camera()`, and it’s already available `GameServices`. The rest is loading effects, loading progress, hooks of hero actions and perception.
+- **Gothic rules:** `DamageCalculator` include 6 files of the framework, `FightAlgo` — 2.
+- **Constants `game/constants.h`** (gothic layer) framework uses 713 times in 46 files, although it is explicitly included 12. Most of all, AI actions `Action` (230), `Attribute` (94), `PercType` (72), `ItmFlags` (52), `Talent` (51), `Guild` (39). It's a dictionary of the frame, not the rules of Gothic. The state of the `BS_*` body is already in the platform, in the `engineconstants.h`.
 
-### Что уже готово
+### What's already done
 
-- **Образец записей без VM** — шаг 2 плана слоёв: `Def::*` в `common/records/definitions.h`, привязка к VM — в `common/game/definitions/`. Перечисления `ItemMaterial` и `SpellFxKey` уже перенесены туда из VM и констант.
-- **Образцы интерфейсов** — `GameServices`, `PhysicsHost`, `BenchHooks`: слой ниже задаёт интерфейс, слой выше его реализует, без объекта запросы дают спокойные значения.
-- **Страж и проверка компоновки** — `EngineLayerGuard.cmake` и `engine_link_map_check` принимают список слоёв, их можно распространить на каркас.
+- **Sample recordings without VM** — step 2 the layer plan `Def::*` in `common/records/definitions.h`, binding VM - `common/game/definitions/`. Listings `ItemMaterial` and `SpellFxKey` they've been moved there VM constant.
+- **Interface samples** — `GameServices`, `PhysicsHost`, `BenchHooks`: the layer below defines the interface, the layer above implements it, without the object, the queries give calm values.
+- **Guard and layout check** — `EngineLayerGuard.cmake` and `engine_link_map_check` accept the list of layers, which can be extended to the framework.
 
-## Способ
+## Approach
 
-### Запись внутри экземпляра
+### Recording inside a copy
 
 ```cpp
-// common/world/records/ — слой rpg, без VM
+// common/world/records/ —  rpg layer, without VM
 struct NpcRecord {
   int32_t     id;
   std::string name[5];
   int32_t     attribute[AttributeCount];
-  // ... те же поля, что у C_NPC
-  uint32_t    kind = uint32_t(-1);   // номер вида вместо symbol_index
+  // ... same fields as C_NPC
+  uint32_t    kind = uint32_t(-1);   // type-name symbol_index
   };
 
-// common/daedalus/ — слой Готики
+// common/daedalus/ — gothic
 struct INpc : DaedalusInstance, NpcRecord {
   static void register_(DaedalusScript& s);
   };
 ```
 
-- VM по-прежнему пишет в поля по смещению от начала экземпляра. Привязка называет класс явно, чтобы смещение считалось от `INpc`, а не от `NpcRecord`. Это небольшая правка `register_member` в нашей копии ZenKit.
-- `Npc` хранит `std::shared_ptr<NpcRecord>`. Для Готики это указатель на часть экземпляра `INpc` с общим счётчиком владения. Для острова — обычная запись, заполненная из кода.
-- Экземпляр создаёт слой Готики через интерфейс правил, а не `Npc`. Обратный указатель `user_ptr` ставится там же.
-- Сохранение пишет те же поля в том же порядке, но принимает `NpcRecord`.
-- С предметами (`ItemRecord`), фокусом и таблицами гильдий — так же.
+- VM still writing in the field by displacement from the beginning of the copy. The binding names the class explicitly so that the displacement is considered from `INpc`not from `NpcRecord`. This is a small edit of `register_member` in our copy ZenKit.
+- `Npc` keeper `std::shared_ptr<NpcRecord>`. For Gothic, it is a pointer to a portion of a `INpc` instance with a shared ownership counter. For the island - a regular entry filled out of code.
+- The copy creates a Gothic layer through a rule interface, not a rule interface `Npc`. The `user_ptr` back pointer is placed there.
+- Conservation writes the same fields in the same order, but takes `NpcRecord`.
+- With objects (`ItemRecord`), focus and guild tables, as well.
 
-`NpcRecord` — это состояние. Неизменяемое определение NPC в базе описано в [заметке «NPC как данные»](../2026-11-14-npc-data/README.md); запись должна заполняться из него.
+`NpcRecord` — condition. The immutable definition of NPC in the database is described in [note: "NPC as data"](../2026-11-14-npc-data/README.md); the record must be filled out from it.
 
-Первой задачей идёт проба на `INpc`: привязка, один прогон `npc-day-parity` и сверка сохранения. Если проба не проходит, способ пересматривается до остальных задач.
+The first task is the `INpc` test: binding, one run of `npc-day-parity` and saving reconciliation. If the test does not pass, the method is revised to the remaining tasks.
 
-### Правила игры за интерфейсом
+### The rules of the game behind the interface
 
-Каркас задаёт интерфейс правил, его реализуют `GameScript` и `Gothic`. Без объекта запросы дают спокойные значения: состояний ИИ нет, урон считается по записи, сообщений нет. Туда уходят вызовы скрипта, расчёт урона и ближний бой ИИ. `physicsFlags()` каркас читает прямо из настроек платформы, `world()` и `camera()` — через `GameServices`.
+The framework defines the rule interface, it is implemented by `GameScript` and `Gothic`. Without an object, requests give calm values: there are no AI states, damage is counted by recording, there are no messages. There go the script calls, damage calculation and close combat AI. `physicsFlags()` the framework reads directly from the platform settings, `world()` and `camera()` – through `GameServices`.
 
-Перенос самих правил в данные в шаг не входит: формулы урона, таблицы гильдий и состояния ИИ остаются в слое Готики.
+Transfer of the rules themselves into the data is not included in the step: the damage formulas, guild tables and AI state remain in the Gothic layer.
 
-## Порядок работы
+## Workflow
 
-### Этап А — каркас не видит VM
+### Stage A: The frame doesn't see VM
 
-1. **7.1. Имена без VM.**
-   - `NpcType`, `NpcFlag`, `ItemFlag` и `DamageType` переезжают из `daedalus/classes.h` в записи; VM включает их оттуда.
-   - `game/constants.h` делится: словарь каркаса (`Action`, `Attribute`, `Talent`, `PercType`, `ItmFlags`, `Protection` и подобные) уходит в заголовок слоя `rpg`, список гильдий Готики остаётся.
-   - Это переносы без изменения поведения.
-   - **Сделано 2026-11-14** ([#1380](https://github.com/kaifaty/GothicAI/pull/1380)). Словарь дословно переехал в `common/game/rpgvocabulary.h`: 21 перечисление, 287 значений, сверка по порядку, именам и базовым типам совпала. В `constants.h` остался `Guild`. Десять файлов каркаса сменили одну строку включения; `world/bloodspawn.cpp` и `game/deedwitness.h` включают `constants.h` ради гильдий до шага 7.3. Нарушений слоёв 128 → 118. Перечисления VM перенесла проба 7.2.
-2. **7.2. Записи NPC и предметов.** Проба, потом `NpcRecord`, `ItemRecord`, запись фокуса и таблиц гильдий. `Npc` и `Item` перестают включать `daedalus/classes.h`. Стенды и мост ИИ читают поля через запись.
-   - **Проба сделана 2026-11-14, способ работает** ([#1381](https://github.com/kaifaty/GothicAI/pull/1381)). `NpcRecord` лежит в `common/world/records/npcrecord.h` и ничего не включает из VM. Туда же переехали `NpcType`, `NpcFlag`, `DamageType` и `NpcAttribute`; в `daedalus` остались псевдонимы. `INpc` наследует `DaedalusInstance` и `NpcRecord` и своих полей не объявляет. Привязку делает добавленная перегрузка `register_member<INpc>`: смещение считается от начала `INpc`, проверка типа контекста остаётся по `INpc`. Остальные классы VM привязываются по-старому.
-   - **Сверки пробы:**
-     - снимок Д1 сборками с `main` и с ветки — пять файлов совпали побайтно, 1002 NPC, 16 168 755 байт;
-     - размер `INpc` прежний: 880 байт на Mac, 952 на Linux; запись начинается с 32-го байта;
-     - `npc-day-parity` — журнал событий совпал побайтно (13 722 события, 1 002 177 байт), 289 строк счётчиков совпали без трёх полей времени;
-     - в строках состояния отличаются 2 из 304 317, обе на 0,1 см: `PAL_227_SCHIFFSWACHE#0` на минуте 1390 и `BAU_969_BAUER#0` на минуте 800. Первая — та же строка, что на шаге 6 расходилась между двумя прогонами одной базы, поэтому это шум стенда;
-     - e2e `load_rewind` (4 проверки) и `m5b` (14 проверок) прошли на Ryzen;
-     - `body-watch` — 47 случаев, 5360 проверок.
-   - **Тест раскладки** в `gothic-npc-snapshot-contract`: смещение каждого из 32 полей, которое получила VM, равно смещению поля в `INpc`; порядок баз, порядок полей и размеры массивов записаны в тесте. Подмены порядка полей и размера `aivar` его роняют.
-   - **В каркасе тронута одна строка:** предварительное объявление `NpcFlag` в `graphics/mdlvisual.h`. `Npc`, сохранение и внешние функции игры по-прежнему работают с `INpc`. Перевод каркаса на `NpcRecord` и то же для предметов — оставшаяся часть 7.2.
-   - **Записи предмета и фокуса, сторона VM** ([#1386](https://github.com/kaifaty/GothicAI/pull/1386)). `ItemRecord` и `FocusRecord` лежат в `common/world/records/`; `IItem` и `IFocus` наследуют их тем же способом, что `INpc`. Размеры прежние: `IItem` — 624 байта на Mac и 728 на Linux, `IFocus` — 112. Снимок Д1 совпал побайтно; размер `FocusRecord` (76 байт) закреплён в тесте раскладки.
-   - **`Npc` на `NpcRecord`** ([#1387](https://github.com/kaifaty/GothicAI/pull/1387)). `Npc` хранит запись и отдельно номер вида. Экземпляр VM создаёт, загружает, копирует и привязывает слой Готики в `game/gamescript_records.cpp`; поля записи сериализует `Serialize` в прежнем порядке. Сверки с `main`:
-     - `npc-day-parity` — журнал событий и все 304 317 строк состояния совпали побайтно;
-     - запись NPC в сохранении — 762 байта совпали;
-     - сохранение, сделанное сборкой `main` (1053 NPC), загрузилось веткой;
-     - `body-watch` — 49 случаев, 5369 проверок.
+1. **7.1. No names VM.**
+   - `NpcType`, `NpcFlag`, `ItemFlag`  `DamageType` moves from `daedalus/classes.h` to record; VM plugged in.
+   - `game/constants.h` divided: dictionary of the framework (`Action`, `Attribute`, `Talent`, `PercType`, `ItmFlags`, `Protection` and the like) goes to the head of the `rpg` layer, the list of Gothic guilds remains.
+   - These are transferences without behavior change.
+   - **Done 2026-11-14** ([#1380](https://github.com/kaifaty/GothicAI/pull/1380)). The dictionary literally moved to `common/game/rpgvocabulary.h`: 21 enumeration, 287 values, reconciliation in order, names and basic types matched.  `constants.h` stayed in `Guild`. Ten frame files changed one line of inclusion; `world/bloodspawn.cpp`  `game/deedwitness.h` includes `constants.h` for the sake of guilds to step 7.3. Layer disorders 128 → 118.  VM transfers the sample 7.2.
+2. **7.2.  NPC records and items.** Sample, then `NpcRecord`, `ItemRecord`, focus recording and guild tables. `Npc` and `Item` stops being included `daedalus/classes.h`. AI test benchs and bridge read fields through recording.
+   - **Sample made by 2026-11-14, method works** ([#1381](https://github.com/kaifaty/GothicAI/pull/1381)). `NpcRecord` it is `common/world/records/npcrecord.h` and does not include any of the VM. The same move was made to `NpcType`, `NpcFlag`, `DamageType` and `NpcAttribute`;  `daedalus` still has pseudonyms. `INpc` inherit `DaedalusInstance` and `NpcRecord` and do not declare its fields. The binding is made by the added overload `register_member<INpc>`: the offset is considered from the beginning of `INpc`, the check of the type of context remains on the `INpc`. The remaining VM classes are tied in the old way.
+   - **Sample reconciliations:**
+     - snapshot1 assembly `main` and from the branch, five files matched by byte 1002 NPC, 16 168 755 byte;
+     -  `INpc` size former: 880 bytes on Mac, 952 on Linux; the recording begins with a 32 byte;
+     - `npc-day-parity` — event log coincided by byte (13 722 event, 1 002 177 byte) 289 lines of counters matched without three time fields;
+     - statelines 2 from 304 317, both on 0,1 see `PAL_227_SCHIFFSWACHE#0` on minute 1390 and `BAU_969_BAUER#0` on minute 800. The first is the same line that in the 6 step diverged between two runs of the same base, so it is the noise of the test bench;
+     - e2e `load_rewind` (4 inspections)  `m5b` (14 have) been tested Ryzen;
+     - `body-watch` — 47  5360 inspections.
+   - **Layout test** in `gothic-npc-snapshot-contract`: shifting each of the 32 field which has been received VMequal to the field displacement in `INpc`; the order of bases, the order of fields and the size of arrays are recorded in the test. Substitution of the order of fields and size of `aivar` drops it.
+   - **There's one line in the frame:** pre-Advertise `NpcFlag` in `graphics/mdlvisual.h`. `Npc`, the game’s external functions and functions are still working with `INpc`. Translation of the frame to `NpcRecord` and the same for items - the remaining part 7.2.
+   - **Subject and focus recordings, side VM** ([#1386](https://github.com/kaifaty/GothicAI/pull/1386)). `ItemRecord` and `FocusRecord` are in `common/world/records/`; `IItem`  `IFocus` inherits them in the same way that they do `INpc`. The sizes are the same: `IItem` — 624 bytes on Mac and 728 on Linux, `IFocus` — 112. Picture D1 coincidentally;  `FocusRecord` (76 byte) is fixed in the layout test.
+   - **`Npc` on `NpcRecord`** ([#1387](https://github.com/kaifaty/GothicAI/pull/1387)). `Npc` keep a record and a separate type number.  VM creates, downloads, copies and binds a layer of Gothic into a `game/gamescript_records.cpp`; the recording field serializes `Serialize` in the same order. Reconciliation with `main`:
+     - `npc-day-parity` — event log and all 304 317 status lines matched byte;
+     -  NPC recording in save - 762 byte matched;
+     - the save made by the `main` (1053 NPC) assembly was loaded with the branch;
+     - `body-watch` — 49  5369 inspections.
 
-     Ревью поймало изменение поведения: обработчик `npc_checkinfo` получал копию экземпляра вместо текущего. Исправлено в том же PR и покрыто проверкой.
-   - **`Item` и фокус на записях** ([#1390](https://github.com/kaifaty/GothicAI/pull/1390)). `Item` хранит `ItemRecord` и номер вида, фокус мир читает как `FocusRecord`. Сверки с `main`:
-     - `npc-day-parity` — 304 317 строк состояния и 13 292 события совпали побайтно;
-     - `Item::save` — 519 байт совпали; сохранение с `main` загрузилось, все 5378 предметов на месте;
-     - e2e `load_rewind`, `m5b` и `see` (надевает броню) — 27 проверок.
-   - **Порядок байтов записей в сохранении закреплён** в `gothic-ragdoll-save-contract`: длина и SHA-256 записи предмета (433 байта, эталон с `main` до #1390) и NPC (762 байта, эталон с `main` до #1387). Контракт идёт без данных игры. Одинаковая перестановка двух полей в записи и чтении его роняет.
-   - **Итог 7.2 на 2026-11-15.** Каркас не называет `INpc`, `IItem` и `IFocus`; `npc.h` и `item.h` не включают `daedalus/classes.h`. Нарушений слоёв 118 → 116. Файл каркаса с прямым включением VM был один, стал 0.
-   - **Что осталось шагу 7.3:**
-     - до VM через включения достают 74 файла каркаса: `npc.h` включает `game/gamescript.h` и `game/fightalgo.h`;
-     - таблицы гильдий (`IGuildValues`) каркас получает через `GameScript::guildVal()`, своей записи у них нет;
-     - в каркасе 19 упоминаний имён `daedalus::`: 13 — псевдонимы перечислений записи (`DamageType`, `NpcFlag`, `NpcType`), 5 — `DaedalusDataType`, 1 — `DaedalusVm` в `world/voblayer.cpp`.
-3. **7.3. Интерфейс правил.** Каркас перестаёт включать `gamescript.h`, `damagecalculator.h`, `fightalgo.h` и `gothic.h`. Задача делится по группам вызовов: настройки и службы, символы и виды, состояния ИИ, урон и бой, заклинания и сообщения.
-   - **Замысел 7.3 (2026-11-15, пользователь: «Начинай 7.3»).** Перепись на `main` после 7.2: каркас делает 188 вызовов 61 метода скрипта из 31 файла и 268 вызовов 38 методов синглтона `Gothic` из 33 файлов. Решения:
-     - **Два интерфейса в каркасе, а не один.** `GameRules` — то, что каркас спрашивает у скрипта; его реализует `GameScript`. `GameHost` — то, что каркас спрашивает у программы игры (диалог открыт, поступок героя, прогресс загрузки, режимы); его реализует `Gothic`. Без объекта оба дают спокойные значения.
-     - **`World::script()` остаётся** и по-прежнему отдаёт `GameScript&` верхним слоям: его зовут 569 раз по всему движку. `world.h` только объявляет `GameScript` заранее. Каркас ходит через новый `World::rules()`.
-     - **Типы VM через интерфейс не проходят.** Символ отдаётся номером и именем, таблицы гильдий и заклинание — записями, как NPC и предмет в 7.2. Мелкие типы скрипта (`ScriptFn`, `DlgChoice`, `PerDist`, `PhysicalSpell`) переезжают в заголовок каркаса, в `GameScript` остаются псевдонимы.
-     - **`physicsFlags()`, `options()` и настройки** каркас читает прямо из `Settings` платформы (159 вызовов), `world()`, `camera()`, `player()` и загрузку эффектов — из `GameServices` (около 50).
-     - **`GameSession` уходит в слой Готики правилом.** Она грузит скрипты, зовёт функции старта мира через VM, ведёт диалоги и пишет сохранение — 30 обращений к скрипту. Каркас включает её в трёх файлах ради звука и камеры; эти вызовы уходят в `GameHost`.
-     - **`FightAlgo` становится файлом каркаса.** Его заголовок VM не включает, состояние лежит внутри `Npc` и в сохранении. Он начинает принимать `GameRules&`. Расчёт урона остаётся правилом Готики и зовётся через `GameRules`; типы результата переезжают в каркас.
-   - **Задачи 7.3:**
-     - **7.3а** — синглтон `Gothic` из каркаса: `Settings`, `GameServices`, новый `GameHost`; `gothic.h` не включает ни один файл каркаса;
-     - **7.3б** — записи гильдий и заклинания внутри экземпляров VM, мелкие типы скрипта в каркас;
-     - **7.3в** — `GameRules`, `World::rules()`, символы без VM, `GameSession` в слой Готики; `gamescript.h` не включает ни один файл каркаса;
-     - **7.3г** — урон и ближний бой ИИ, последние три включения (`particlecontent.h`, `musicdefinitions.h`, `ui/dialogmenu.h`).
+     Review caught a change in behavior: the `npc_checkinfo` handler received a copy of the instance instead of the current one. Fixed in the same PR and covered by verification.
+   - **`Item` and focus on the records** ([#1390](https://github.com/kaifaty/GothicAI/pull/1390)). `Item` stores `ItemRecord` and the view number, focus world reads `FocusRecord`. Reconciliation with `main`:
+     - `npc-day-parity` — 304 317  13 292 events coincided byte;
+     - `Item::save` — 519 byte matched;  `main` saved, all 5378 items in place;
+     - e2e `load_rewind`, `m5b`  `see` (wears armor) – 27 checks.
+   - **The order of bytes of records in the preservation is fixed**  `gothic-ragdoll-save-contract`: length and SHA-256 of the object record (433 byte standard `main` up to #1390) and NPC (762 byte standard `main` up to #1387). The contract goes without game data. The same rearrangement of two fields in writing and reading it drops it.
+   - ** 7.2 score 2026-11-15.** The framework does not name `INpc`, `IItem` and `IFocus`; `npc.h`  `item.h` does not include `daedalus/classes.h`. Layer disorders 118 → 116. The frame file with direct inclusion VM was one, became 0.
+   - **What's left of the step 7.3:**
+     - to VM through inclusions get the 74 frame file: `npc.h` includes `game/gamescript.h` and `game/fightalgo.h`;
+     - guild tables (`IGuildValues`) frame receives through `GameScript::guildVal()`, they do not have their record;
+     - in the 19 framework, mentions of `daedalus::`: 13 is a pseudonym for enumeration of the record (`DamageType`, `NpcFlag`, `NpcType`), 5 — `DaedalusDataType`, 1 — `DaedalusVm` in `world/voblayer.cpp`.
+3. **7.3. Rule interface.** The framework ceases to include `gamescript.h`, `damagecalculator.h`, `fightalgo.h` and `gothic.h`. The task is divided into groups of calls: settings and services, symbols and views, AI states, damage and combat, spells and messages.
+   - ** 7.3 (2026-11-15, user: "Start 7.3").** Census on `main` after 7.2: The frame makes 188 calls of the 61 script method from 31 file 268 challenge 38 singleton `Gothic` from 33 file. Decisions:
+     - **Two interfaces in a frame, not one.** `GameRules` — what the frame asks of the script; implement `GameScript`. `GameHost` — what the frame asks the game program (dialogue is open, hero's action, loading progress, modes); implement `Gothic`. Without an object, both give calm meanings.
+     - **`World::script()` remains** it still gives `GameScript&` to the top layers: it's called 569 once throughout the engine. `world.h` only announce `GameScript` in advance. The frame walks through a new one `World::rules()`.
+     - ** VM types do not pass through the interface.** The symbol is given by number and name, guild tables and spells by entries like NPC and the subject in the QOQ 7.2. Small script types (`ScriptFn`, `DlgChoice`, `PerDist`, `PhysicalSpell`) move to the frame header, while `GameScript` remains pseudonymous.
+     - **`physicsFlags()`, `options()` and settings** the framework reads directly from the `Settings` platform (159 calls) `world()`, `camera()`, `player()` and effects loading – from `GameServices` (about the same time 50).
+     - **`GameSession` gothic-style.** It loads scripts, calls the functions of starting the world through VM, conducts dialogues and writes saving - 30 of script references. The frame includes it in three files for sound and camera; these challenges are going into `GameHost`.
+     - **`FightAlgo` becomes a frame file.** His headline VM it doesn't include the condition lying inside `Npc` and preserve. He's starting to take it `GameRules&`. The calculation of damage remains the rule of Gothic and is called through `GameRules`; types of results move into the frame.
+   - **Challenges 7.3:**
+     - **7.3?** —  `Gothic` singleton from the frame: `Settings`, `GameServices`, new `GameHost`; `gothic.h` it doesn't include any frame file;
+     - **7.3b** — guild recordings and spells inside VM instances, small script types in the framework;
+     - **7.3in** — `GameRules`, `World::rules()`, symbols without VM, `GameSession` in the Gothic layer; `gamescript.h` it doesn't include any frame file;
+     - **7.3s** — damage and close-range AI combat, the last three inclusions (`particlecontent.h`, `musicdefinitions.h`, `ui/dialogmenu.h`).
 
-     7.3а и 7.3б идут параллельно: файлы не пересекаются. 7.3в и 7.3г — после них по очереди: обе правят `npc*.cpp`.
-   - **Сделано 2026-11-15.** Четыре задачи влиты; каркас не включает ни `gamescript.h`, ни `gothic.h` и до VM не достаёт.
+     7.3and 7.3b are parallel: files do not overlap. 7.3oc 7.3then they both go on to rule, and they both go on to rule `npc*.cpp`.
+   - **Done 2026-11-15.** Four tasks are infused; the framework does not include `gamescript.h` or `gothic.h` and does not reach VM.
 
-     | Задача | PR | Нарушения слоёв | Файлы каркаса у VM |
+     | Task | PR | Layer disorders | The frame files are VM |
      |---|---|---:|---:|
-     | до 7.3 | | 116 | 74 |
-     | 7.3а — `GameHost`, синглтон `Gothic` из каркаса | [#1400](https://github.com/kaifaty/GothicAI/pull/1400) | 80 | 72 |
-     | 7.3б — записи гильдий и заклинания, `scripttypes.h` | [#1401](https://github.com/kaifaty/GothicAI/pull/1401) | 80 | 72 |
-     | 7.3в — `GameRules`, `World::rules()` | [#1403](https://github.com/kaifaty/GothicAI/pull/1403) | 65 | 62 |
-     | 7.3г — урон, бой ИИ, последние включения | [#1414](https://github.com/kaifaty/GothicAI/pull/1414) | 53 | 0 |
+     | up to 7.3 | | 116 | 74 |
+     | 7.3a - `GameHost`, singleton `Gothic` from the frame | [#1400](https://github.com/kaifaty/GothicAI/pull/1400) | 80 | 72 |
+     | 7.3b - Guild records and spells, `scripttypes.h` | [#1401](https://github.com/kaifaty/GothicAI/pull/1401) | 80 | 72 |
+     | 7.3in — `GameRules`, `World::rules()` | [#1403](https://github.com/kaifaty/GothicAI/pull/1403) | 65 | 62 |
+     | 7.3d - damage, AI combat, latest inclusions | [#1414](https://github.com/kaifaty/GothicAI/pull/1414) | 53 | 0 |
 
-     - **Что где лежит.** `common/game/gamerules.h` — обязательный интерфейс правил: символы номером и именем, создание и загрузка экземпляров, состояния ИИ, гильдии, заклинания, урон, тактики боя, сообщения, случайные числа. `GameScript` реализует его в `game/gamescript_rules.cpp`; `World::rules()` читает указатель, который сессия передаёт миру при создании. `common/game/gamehost.h` — интерфейс программы со спокойными значениями без объекта; `Gothic` реализует его в `gothichost.cpp`. `FightAlgo` стал файлом каркаса, типы урона лежат в `game/damagetypes.h`, тактика боя — в `game/fighttactic.h`. Разбор слоя объектов получает проверку имени PFX готовой функцией, VM в `voblayer.cpp` нет.
-     - **Что осталось от VM в каркасе:** одно имя — непрозрачный указатель `daedalus::IInfo*` в `scripttypes.h` по предварительному объявлению. Вызовов `script()` из каркаса нет, кроме самого `World::script()`.
-     - **Сверки с `main`** на каждой задаче: журнал дня NPC побайтно, трасса стрел побайтно, в 7.3г ещё бой (`body-melee`, 11 410 строк журнала, 129 решений ИИ); сохранение `main` загружается; e2e `m5b`, `load_rewind`, `see`. Проверки методов интерфейса числами — в конце `tests/body_watch_test.cpp`.
-     - **Срезанный угол:** список гильдий Готики (`game/constants.h`) отнесён к слою каркаса, каркас сам решает «человек, монстр, нежить» по номерам гильдий — долг [#1415](https://github.com/kaifaty/GothicAI/issues/1415). Из 12 нарушений, ушедших в 7.3г, два — от этой смены слоя.
-     - **Не покрыто проверками:** запасные ветки `whirlwindDuration`, `aiState`, `storyNpcTypes` (символа нет в скриптах); подмена вызова про диалог в `playercontrol.cpp` и потеря привязки в `mainwindow.cpp`.
-     - **Уроки для брифов.** Запрещать нужно логику соседнего файла, а не файл: запрет на `damagecalculator.cpp` остановил 7.3в из-за одной строки включения. Заголовок Готики, уходя из каркаса, уносит то, что приходило через него попутно: в 7.3г так всплыл список гильдий.
-4. **7.4. Страж каркаса.** `EngineLayerGuard` роняет сборку, если файл каркаса достаёт до VM.
-   - **Сделано 2026-11-15** (пользователь: «Да, начинай 7.4»). `cmake/EngineLayerGuard.cmake` следит за слоями `platform` и `rpg`: файл каркаса, который через включения доходит до `common/daedalus/`, роняет сборку `Gothic2Notr` и `gothic-body-runner` с кратчайшей цепочкой и меткой слоя. На `main` после 7.3г: 370 файлов платформы и 201 файл каркаса, до VM не достаёт ни один. Проверено подменой: включение `game/gamescript.h` в `npc_weapons.cpp` роняет цель `gothic-layer-guard`, откат возвращает проход. Тесты — `scripts/tests/test_engine_layer_guard.py`.
+     - **Repository layout.** `common/game/gamerules.h` — mandatory interface of rules: symbols by number and name, creation and download of instances, AI state, guild, spells, damage, battle tactics, messages, random numbers. `GameScript` implement `game/gamescript_rules.cpp`; `World::rules()` reads the index that the session transmits to the world when creating. `common/game/gamehost.h` — program interface with calm values without object; `Gothic` implement `gothichost.cpp`. `FightAlgo` became a frame file, the types of damage lie in `game/damagetypes.h`, the tactics of combat - in the `game/fighttactic.h`. The analysis of the object layer gets the PFX name check by the finished function, VM in `voblayer.cpp` does not.
+     - **What is left of VM in the frame:** one name is an opaque `daedalus::IInfo*` pointer in `scripttypes.h` upon prior announcement. There are no `script()` calls from the frame, except for the very `World::script()`.
+     - **Reconciliation with `main`** on each task: the NPC day log is bypassed, the arrow track is bypassed in 7.3- Another fight (`body-melee`, 11 410 magazine lines 129 decision-making AI); keeping `main` loaded; e2e `m5b`, `load_rewind`, `see`. Checking the methods of the interface with numbers - at the end `tests/body_watch_test.cpp`.
+     - **Cut corner:** list of Gothic guilds (`game/constants.h`) is attributed to the layer of the frame, the frame itself decides "man, monster, undead" by the numbers of the guilds - duty [#1415](https://github.com/kaifaty/GothicAI/issues/1415). Isa 12 violations that have been 7.3d, two from this change of layer.
+     - **Not covered by inspections:**  `whirlwindDuration`, `aiState`, `storyNpcTypes` (no symbol in scripts); substituting `playercontrol.cpp` dialog call and losing anchoring `mainwindow.cpp`.
+     - **Brief lessons.** Next Next post: Prohibit the logic of a neighboring file, not a file: ban on `damagecalculator.cpp` stopped 7.3 in due to one line of inclusion. The Gothic headline, leaving the frame, carries away what came through it in passing 7.3d The list of guilds has been published.
+4. **7.4. The frame guard.** `EngineLayerGuard` drops the assembly if the frame file reaches VM.
+   - **Done 2026-11-15** (user: "Yes, start it 7.4"). `cmake/EngineLayerGuard.cmake` monitors the `platform` and `rpg` layers: the frame file, which through inclusions reaches `common/daedalus/`, drops the `Gothic2Notr` and `gothic-body-runner` assembly with the shortest chain and label layer. On `main` after 7.3d 370 platform files 201 frame file, up VM missing one. Checked by substitution: inclusion of `game/gamescript.h` in `npc_weapons.cpp` drops `gothic-layer-guard` target, rollback returns pass. Tests — `scripts/tests/test_engine_layer_guard.py`.
 
-После этапа А перепись должна показать: до VM достаёт 0 файлов каркаса, нарушений слоёв около 55 вместо 128.
+After stage A, the census must show VM snatch 0 squash files, breaches of layers around 55 instead 128.
 
-**Этап А закрыт 2026-11-15:** до VM достаёт 0 файлов каркаса, нарушений слоёв 53 вместо 128, страж стоит на сборке игры. Этап Б — отдельное решение пользователя.
+**Stage A closed 2026-11-15:**  VM gets 0 files of the framework, violations of the 53 layers instead of 128, the guard is on the assembly of the game. Stage B – a separate user decision.
 
-### Этап Б — каркас работает без Готики
+### Stage B – the frame works without Gothic
 
-Решается после этапа А. Задачи предварительные:
+Decided after stage A. Preliminary tasks:
 
-5. **7.5. Фабрики и крючки.** Триггеры создаёт `vob.cpp` (13 включений), меню диалога и инвентаря открывает `playercontrol.cpp`. Их регистрирует слой Готики. 23 включения стендов уходят в крючки, как на шаге 6.
-6. **7.6. Библиотека `engine-rpg` и перепись компоновки.** Как шаги 8.2–8.4 для платформы: найти символы, которых каркасу не хватит без Готики, закрыть их и поставить проверку карты компоновки.
-7. **7.7. NPC и предмет на острове.** Программа острова собирается с платформой и каркасом. На острове стоит манекен со своим скелетом и анимациями из генератора, герой подбирает предмет. Маршрут `scripts/island.sh` это проверяет.
+5. **7.5. Factories and hooks.** Triggers create `vob.cpp` (13 inclusions), dialog menu and inventory opens `playercontrol.cpp`. They're being recorded by the Gothic layer. 23 the slacks are turned on as if on a step 6.
+6. **7.6.  `engine-rpg` Library and Composite Census.** How to take 8.2–8.4 steps for the platform: find symbols that the frame will not be enough without Gothic, close them and check the layout map.
+7. **7.7. NPC entree.** The island program is assembled with a platform and a frame. On the island stands a mannequin with his skeleton and animations from the generator, the hero picks up the object. The `scripts/island.sh` route checks it out.
 
-## Приёмка
+## Acceptance
 
-**Этап А:**
-- **По числам:** `engine_layers.py report` — `per_layer.rpg.vm_transitive` 75 → 0; страж 7.4 стоит на сборке игры.
-- **Поведение прежнее:**
-  - `npc-day-parity` до и после: журнал событий совпадает побайтно, как на шаге 6;
-  - `body-watch` — 47 случаев, 5360 проверок;
-  - `archery-smoke` с трассой стрел — CSV совпадает побайтно;
+**Stage A:**
+- **By numbers:** `engine_layers.py report` — `per_layer.rpg.vm_transitive` 75 → 0;  7.4 guard stands on the assembly of the game.
+- **Behavior as before:**
+  - `npc-day-parity` before and after: the event log coincides byte, as in a step 6;
+  - `body-watch` — 47  5360 inspections;
+  - `archery-smoke` with the arrow track - CSV coincides by byte;
   - e2e `m5b`.
-- **Сохранения прежние:** сохранение, записанное на `main`, загружается веткой; сохранение ветки совпадает с ним побайтно без меток времени ZIP.
+- **Preservation of the past:** the save written in `main` is loaded with a branch; the preservation of the branch coincides with it bytely without time stamps ZIP.
 
-Контроль на `main` снимается один раз на партию соседних задач. Для 7.1, переноса без изменения поведения, паритет бенчей по `AGENTS.md` не нужен.
+Control on `main` is removed once per batch of neighboring tasks. For 7.1, transfer without behavior change, bench parity over `AGENTS.md` is not required.
 
-**Этап Б:**
-- **По компоновке:** программа с NPC собирается из платформы и каркаса, проверка карты это подтверждает.
-- **По факту:** прогон острова на Ryzen в чистом окружении, в клипе манекен и подобранный предмет.
+**Stage B:**
+- **By layout:**  NPC program is assembled from the platform and framework, check the map confirms this.
+- **In fact:** run of the island on Ryzen in a clean environment, in the clip of a dummy and a selected object.
 
-## Что это даёт без второй игры
+## What does it do without a second game
 
-- **NPC и предмет можно заполнить не из Daedalus.** Это нужно своему контенту: мы перестраиваем мир сами, а не переносим скрипты.
-- **Каркас не привязан к раскладке `C_NPC` одной игры.** Это условие сквозной кампании G1–G3.
-- **Граница каркаса проверяется сборкой.** Сейчас её держит только предупреждение в PR.
-- **После этапа Б** тесты каркаса запускаются без загрузки скриптов и без базы.
+- **NPC the item can be filled out without Daedalus.** This is what our content needs: we are rebuilding the world ourselves, not porting scripts.
+- **The framework is not tied to the `C_NPC` layout of one game.** It's a condition of a cross-cutting campaign G1–G3.
+- **The frame boundary is checked by assembly.** Now she's only holding a warning in her hand PR.
+- **After stage B** frame tests run without downloading scripts and without a database.
 
-## Цена и риски
+## Price and risk
 
-- **Горячие файлы.** `npc*.cpp`, `item.*`, `inventory.*` — около 16 тысяч строк, в них идёт работа по бою, навигации и телам. Задачи шага должны быть узкими и короткими, иначе начнутся конфликты слияния.
-- **Храповик долга.** Эти файлы не должны расти: новый код — в новые файлы.
-- **Привязка VM.** Правка `register_member` касается всех скриптов. Её и проверяет проба.
-- **Этап Б требует контента.** Манекен со скелетом и анимациями — визуальная работа, её делает Claude.
-- **Имена анимаций.** `MdlVisual` и решатель анимаций ждут набор состояний с именами Готики (`S_RUN` и подобные). Для манекена это либо принятый словарь каркаса, либо ещё один интерфейс. Решается на этапе Б.
+- **Hot files.** `npc*.cpp`, `item.*`, `inventory.*` — there are about 16 thousand lines, they work on combat, navigation and bodies. The steps must be narrow and short, otherwise merger conflicts will occur.
+- **Debt ratchet.** These files should not grow: new code will be added to new files.
+- **Tethering VM.**  `register_member` is applicable to all scripts. She's being tested.
+- **Stage B requires content.** Mannequin with skeleton and animations - visual work, it does Claude.
+- **Animation names.** `MdlVisual` and the animation solver are waiting for a set of states with Gothic names (`S_RUN` and similar). For a dummy, it's either a accepted frame dictionary or another interface. Decided in stage B.
 
-## Вне рамок
+## Outside the box
 
-- Перенос правил Готики в данные: формулы урона, ИИ боя, состояния `ZS_*`, диалоги.
-- Новая модель характеристик «для любой RPG».
-- Разделение репозиториев (шаг 9): отложено, пока нет внешнего потребителя.
-- Триггеры, меню и музыка как части каркаса: они остаются в слое Готики.
+- Transferring Gothic rules to data: damage formulas, combat AI, `ZS_*` states, dialogues.
+- New model of characteristics "for any RPG".
+- Separation of repositories (9 step): Delayed until there is an external consumer.
+- Triggers, menus and music as frame parts: they remain in the Gothic layer.
 
-## Решения пользователя
+## User decisions
 
-1. **Рамка шага:** каркас игры типа Готики, запись повторяет поля `C_NPC` и `C_ITEM`, модель не обобщается. Принято вместе с пунктом 2.
-2. **Начинать этап А с 7.1 и пробы 7.2.** Принято 2026-11-14: «Да, начинай этап А».
-3. **Этап Б** — решить после этапа А по переписи компоновки. Предложение. Этап А закрыт 2026-11-15, решение по этапу Б ещё не принято.
-4. **Шаг 9 отложен** до внешнего потребителя: чужая игра или платформа как отдельная библиотека. Пользователь 2026-11-14: «мы можем достаточно долго оставаться ещё в таком виде».
-5. **7.2, 7.3, 7.4** — каждый шаг начат отдельным согласием: «Да, продолжай 7.2», «Начинай 7.3», «Да, начинай 7.4» (2026-11-15).
+1. **Step frame:** the frame of the game like Gothic, the record repeats the fields `C_NPC` and `C_ITEM`, the model is not generalized. Adopted with paragraph 2.
+2. **Start stage A with 7.1 and tests 7.2.** Adopted by 2026-11-14: "Yes, start stage A".
+3. **Stage B** — solve after stage A of the census layout. Proposal. Phase A closed 2026-11-15, stage B decision still pending.
+4. ** 9 step delayed** to an external consumer: someone else’s game or platform as a separate library.  2026-11-14"user: We can stay like this for a long time".
+5. **7.2, 7.3, 7.4** — each step is started by a separate consent: "Yes, go ahead 7.2," "Go ahead 7.3"Yes, start it." 7.4" (2026-11-15).
 
-## Пробелы
+## Gaps
 
-- **Перепись компоновки каркаса не снята.** Включения считаны, а ссылки на символы — нет. На шаге 8 у платформы при нуле включений нашлось 32 символа-дыры.
-- **Мир острова для каркаса.** `World` каркаса грузит мир из `worldbase`, остров сейчас собирает свою сцену из частей платформы. Сколько нужно, чтобы `World` открыл остров, не изучено.
-- **Сеть путей.** Чтобы манекен ходил, острову нужны точки пути; генератор их не выдаёт.
-- **Как устроен оригинальный движок**, сверено только по документации Ikarus, не по исходникам.
-- **Объём 7.3 по группам** оценён по числу вызовов, а не по чтению каждого места.
+- **The frame layout census is not removed.** Includations are read, but references to symbols are not. At the step 8 at the platform at zero inclusions found 32 character-hole.
+- **The world of an island for a frame.** `World` the frame loads the world from `worldbase`, the island is now assembling its stage from parts of the platform. How long it takes for `World` to discover the island is not studied.
+- **Network of paths.** For a mannequin to walk, the island needs points of path; generator doesn't give them away.
+- **How the original engine is built**, verified only by Ikarus documentation, not by source.
+- **Volume 7.3 by group** it is estimated by the number of calls, not by reading each place.

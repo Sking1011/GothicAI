@@ -1,45 +1,45 @@
-# Пакет рецензента {packet}
+# Review packet {packet}
 
-Этап: {stage}. Режим: {mode_text}.
+Stage {stage}. Mode {mode_text}.
 
-## Картинки
+## Images
 
 {images}
 
-Координаты областей давай в пикселях этих размеров.
+Give region coordinates in pixels at the resolutions listed above.
 
-## Что проверяем
+## What to check
 
 {subject}
 
-В приёмку входит только это. Отличия соседних построек, земли и неба — находки вида `context`.
+Only this subject counts toward acceptance. Classify differences in neighboring buildings, the ground and sky as `context`.
 
-## Список сохранения
+## Preservation checklist
 
-Сравнение изображений 1 и 2 между собой.
+Compare images 1 and 2 with each other.
 
 {preserve}
 
-## Свойства каждого изображения
+## Properties of each image
 
-Проверь каждое свойство на каждом изображении отдельно, это не сравнение.
+Check each property independently on each image. No comparison is needed here.
 
 {properties}
 
-## Разрешённые отступления
+## Allowed deviations
 
 {deviations}
 
-## Отклонённые дефолты
+## Rejected defaults
 
-Любой из них на изображении — находка вида `default`; укажи, на каком изображении.
+If any appear, report a `default` finding and identify the image.
 
 {defaults}
 
-## Замеры кода
+## Measurements from code
 
 {measurements}
 
-## Критерии
+## Criteria
 
-силуэт и пропорции (`silhouette`), главная деталь (`main_feature`), кривизна и износ (`crookedness_wear`), тон и свет (`tone_light`), читаемость материала (`material`), цельность здания (`coherence`).
+Silhouette and proportions (`silhouette`), main feature (`main_feature`), crookedness and wear (`crookedness_wear`), tone and lighting (`tone_light`), material readability (`material`) and architectural coherence (`coherence`).

@@ -1,199 +1,199 @@
-# Конвейер tick/encode: запись кадра N параллельно с тиком N+1
+#  tick/encode pipeline: recording N frame in parallel with tick N+1
 
-Дата: 2026-11-26. Статус: исследование + дизайн v1. Код `main` `9f8e49364`. Продолжает [архитектуру CPU](../2026-11-26-cpu-architecture/README.md) и [C1/C2](../2026-11-26-encode-par/README.md) (инкрементальный параллелизм подготовки исчерпан). Рецепт конвейера уже есть в репозитории: [renderer-vb-plan.md, раздел «CPU, ECS-тик и запись команд»](../../docs/renderer-vb-plan.md#cpu-ecs-тик-и-запись-команд) (расчёт E): публикация поколений на commit, запись по опубликованным данным, владелец энкодера применяет в прежнем порядке и владеет барьерами/submit/present; накладные H = 0,15–0,25 мс на снимок/синхронизацию/слияние.
+Date: 2026-11-26. Status: Research + Design v1. Code `main` `9f8e49364`. Continues [architecture CPU](../2026-11-26-cpu-architecture/README.md) and [C1/C2](../2026-11-26-encode-par/README.md) (incremental parallelism of preparation exhausted). The recipe of the pipeline is already in the repository: [renderer-vb-plan.md, section "CPU, ECS-tick and command writing"](../../docs/renderer-vb-plan.md#cpu-ecs-тик-и-запись-команд) (calculation E): publication of generations on commit, recording according to published data, the owner of the encoder applies in the same order and owns barriers/submit/present;  H = 0,15–0,25 ms overhead on image/synchronization/merger.
 
-## Цель и оценка
+## Objective and evaluation
 
-Снять с главного потока запись команд кадра (~1,7 мс: encode_main 1,345 + shadows 0,12 + water 0,10 + post 0,08 + ui 0,01, рынок C1 ON) перекрытием с тиком следующего кадра (~4 мс: world_logic 2,3 + parallel_animation 0,96 + prepare 0,37 + physics 0,47). Ожидаемый выигрыш полного кадра ~1,2–1,5 мс (encode минус H и минус доля подготовки, остающаяся на главном потоке). Поведение симуляции и порядок команд не меняются: тот же тик, та же последовательность записи, те же submit/present.
+Remove from the main stream recording of the commands of the frame (~1,7 ms encode_main 1,345 + shadows 0,12 + water 0,10 + post 0,08 + ui 0,01, market C1 ON) overlap with the next frame tick (~4 ms: world_logic 2,3 + parallel_animation 0,96 + prepare 0,37 + physics 0,47). Expected full frame gain ~1,2–1,5 ms (encode minus H and minus the amount of preparation remaining on the main stream). Simulation behavior and command order do not change: same tick, same recording sequence, same command order submit/present.
 
-Текущая структура кадра (`common/mainwindow.cpp:1563-1708`): fence[slot].wait → tick → finishStep (параллельные позы) → стриминг/updateTextures → capture → resetRecycled(slot) → UI paint + uiMesh[slot].update → encode (drawGameFrame) → submit → present → slot flip → limiter. Подготовка рендера (preFrameUpdate, prepareUniforms, prepareGlobals-commits) сидит ВНУТРИ encode (`renderer.cpp:965-967`).
+Current frame structure (`common/mainwindow.cpp:1563-1708`): fence[slot].wait → tick → finishStep (parallel postures) → streaming/updateTextures → capture → resetRecycled(slot) → UI paint + uiMesh[slot].update → encode (drawGameFrame) → submit → present → slot flip → limiter. Preparation of render (preFrameUpdate, prepareUniforms, prepareGlobals-commits) sits inside encode (`renderer.cpp:965-967`).
 
-## Дизайн v1 (один поток записи, без параллелизма внутри записи)
+##  v1 (design one stream of recording, no parallelism within the recording)
 
-**Аудит (2026-11-26, explore-агент, полный список ниже в «Нарушения инварианта»):** безопасной точки fork в текущем коде НЕТ. Запись читает не только GPU-буферы: `DrawCommands::cmd/ord/maxPayload`, `DrawBuckets::bucketsCpu/currentFrame/desc`, `DrawClusters::clusters` (size), `VisualObjects::objects/impostorDraws`, `LightGroup::lightSourceData.size()`, список бакетов PFX, `GrassField::draws`, `BloodDecals::data`, скаляры `scene.tickCount/originLwc/view/proj`, `Sky`, и **текстурные хендлы** (`publishTexture` move-assignит `*record.texture` на месте во время стриминга). GPU-буферы (`dataGpu/clustersGpu/uboGlobal/lightSourceSsbo`) разделены после commit при условии порядка submit (in-place патчи записаны в командный буфер своего кадра). Поэтому проект = публикация draw-состояния на кадр + поток записи, а не просто перенос encode.
+**Audit (2026-11-26, explore agent, full list below in "Invariant Violations"):**  fork security point in current code is NOT. The record is not just read GPU-Buffers `DrawCommands::cmd/ord/maxPayload`, `DrawBuckets::bucketsCpu/currentFrame/desc`, `DrawClusters::clusters` (size), `VisualObjects::objects/impostorDraws`, `LightGroup::lightSourceData.size()`, list of PFX, `GrassField::draws`, `BloodDecals::data`, `scene.tickCount/originLwc/view/proj`, `Sky`, and **texture-handle** (`publishTexture` move-assignute `*record.texture` spot-on). GPU-buffers (`dataGpu/clustersGpu/uboGlobal/lightSourceSsbo`) are separated after commit subject to order submit (in-place patches are recorded in the command buffer of their frame). Therefore, the project = publication draw-states per frame + recording stream, not just transfer encode.
 
-Ключевое упрощение аудита: **состояние, которое пишет только подготовка рендера (prep), безопасно без снимка** — prep N+1 идёт после join N (taa/ssao/eye/gi/fogSky/vsm.frameNo, `Sky`, `uboGlobalCpu`, `scene.*`, grass `draws`, blood `data`, если их prepare вынести в prep). Снимки нужны только для того, что пишут **тик/стриминг**: cmd/ord, bucketsCpu (+текстурные хендлы), clusters size, impostor-список, число светов, список pfx-бакетов.
+Key Audit Simplification **a state that only renders (prep) preparation is safe without a snapshot** — prep N+1 is coming after join N (taa/ssao/eye/gi/fogSky/vsm.frameNo, `Sky`, `uboGlobalCpu`, `scene.*`, grass `draws`, blood `data`, if carried in prepare  prep). Pictures are only needed for what write **tick-streaming**: cmd/ord, bucketsCpu (+ textural handles) clusters size, impostor list, number of lights, list of pfx buckets.
 
-1. **Слой публикации (1a, без потоков):** на commit/prep каждого кадра публикуем per-fId снимки tick-изменяемого draw-состояния; запись читает опубликованное. COW: cmd/ord/buckets меняются только при стриминге/смене видимости — если с прошлого commit не менялись, публикация = переиспользование прежнего снимка (ref-counted), копии нет. clusters: снимок size (содержимое запись не читает вне bench). impostor-список и pfx-список строятся в prep. buckets-снимок копирует текстурные хендлы по значению (Tempest Texture2d ref-counted — старый impl жив до освобождения снимка). Serial-путь читает то же опубликованное → идентичность.
-2. **Recycle-тег (1b):** `Resources::recycle` из потока записи тегируется кадром записи, а не глобальным `recycledId`; bin освобождается после fence своего кадра. Инвариант порядка submit сохраняется.
-3. **Поток записи (1c):** выделенный std::thread (НЕ Workers — пул не реентерабелен, позы тика dispatch'ат в него). Fork после prep+publish+commits; поток записи пишет команды, делает submit N и present N (все present в одном потоке записи, в порядке кадров; главный поток present не делает). Главный: join перед prep N+1; fence/resetRecycled как сейчас. Латентность не растёт: present N сразу после submit N, как сегодня. Исключение swapchain из потока записи пробрасывается главному на join. Offscreen — present пропускается обоими путями. UI/инвентарь: снимок items на prep, либо отдельный буфер на главном — решить при реализации.
-4. **Выключатель:** `OPENGOTHIC_RENDER_PIPELINE=1`, по умолчанию ВЫКЛ. Serial-путь = текущий код.
-5. **Порядок команд внутри записи не меняется** (один поток записи пишет ту же последовательность) — трасса записи совпадает по построению; проверяется пиксельным контролем и паритетом, полную трассу не строим.
+1. **Publishing layer (1a, no streams):** on the commit/prep of each frame, publish per-fId images of the tick-changeable draw state; record reads published. COW: cmd/ord/buckets change only when streaming/shifting visibility – if commit has not changed since the past, = publication reuses the previous image (ref-counted), no copy. clusters:  size (image the content of the record does not read outside bench). impostor-the list and pfx list are built in prep. buckets-the image copies texture handles by value (Tempest Texture2d ref-counted - old impl is alive until the release of the image). Serial-the path reads the same published identity.
+2. **Recycle-tag (1b):** `Resources::recycle` from the recording stream is tagged by the recording frame, not the global `recycledId`; bin released after fence of your frame. The order invariant submit is maintained.
+3. **Stream of recording (1c):**  std::thread (NOT Workers - pool is not reenterabel, postures of dispatch'at in it). Fork after prep+publish+commits; the recording stream writes commands, makes submit N and present N (all present in one recording stream, in frame order; the main stream of present does not). Main: join before prep N+1; fence/resetRecycled like. Latency not increasing: present N just after submit N, as it is today. Exclusion of swapchain from the recording stream is displayed by the main join. Offscreen — present pass through. UI/inventory: a picture of items on prep, or a separate buffer on the main one - to solve when implementing.
+4. **Disable switch:** `OPENGOTHIC_RENDER_PIPELINE=1`, default OFF. Serial- = path current code.
+5. **The order of the commands inside the record does not change** (one stream writes the same sequence – the track) of the record is the same in construction; checked by pixel control and parity, the full track is not built.
 
-### Нарушения инварианта (аудит, ранжировано)
+### Invariant violations (audit, ranked)
 
-- **Снимки (тик/стриминг пишут):** cmd/ord/maxPayload/firstPayload (drawcommands.cpp:703-841,439,428; писатели commandId/addClusters 271-320, visualobjects.cpp:443,647,708,893-905, landscape.cpp:46); bucketsCpu+currentFrame+desc (drawcommands.cpp:181-234; писатели alloc/invalidate drawbuckets.cpp:60-105, commit:320); clusters size (drawcommands.cpp:439,635; писатели updateInstance/alloc/free); objects/impostorDraws (visualobjects.cpp:1413-1427); lightSourceData.size() (renderer.cpp:1513, renderer_vsm.cpp:125,155,189, renderer_gi.cpp:92); pfx bucket list (pfxobjects.cpp:129-171, getBucket:173-201); текстурные хендлы (resources_textures.cpp:1086 vs drawcommands.cpp:214).
-- **Prep-перенос (читают игру/пишут общее, оставить на главном до fork):** blood.prepare (blooddecals.cpp:229), grass prepare (grassdraw.cpp:46-201), updateRtScene/updateLights/prepareLightsBvh, prepareTaa/Motion/Camera/Eye/FogSky/Uniforms/preFrameUpdate/prepareGlobals, cloth setVisibilityTest (renderer.cpp:960), prepareSky/prepareHistory/prepareSSAO/prepareGi/prepareSurfels/prepareFog/prepareExposure/prepareFogSkyVis/prepareEpipolar, drawVsm CPU-часть.
-- **Порядок/освобождение:** submit N < submit N+1 (очередь одна, in-place патчи); present N после submit N и до fork N+1 (vswapchain.cpp:516-548,607 acquire в present); recycle-бин и retireTexture зависят от порядка submit; `Sprite::pageRawData` waitIdle при смене атласа (вне задачи, сериализует UI).
-- **Вне задачи (аудит):** PfxObjects::draw*/tick не берут sync, который берут писатели PfxSlot (латентная гонка сегодня); Shaders::materialPipeline/impostorPipeline создаются лениво без замка (гонка+спайк при записи из потока) — для конвейера нужен замок или предсоздание.
+- **Snapshots (tick/streaming writing):** cmd/ord/maxPayload/firstPayload (drawcommands.cpp:703-841,439,428; writers commandId/addClusters 271-320, visualobjects.cpp:443,647,708,893-905, landscape.cpp:46); bucketsCpu+currentFrame+desc (drawcommands.cpp:181-234; writers alloc/invalidate drawbuckets.cpp:60-105, commit:320); clusters size (drawcommands.cpp:439,635; writers updateInstance/alloc/free); objects/impostorDraws (visualobjects.cpp:1413-1427); lightSourceData.size() (renderer.cpp:1513, renderer_vsm.cpp:125,155,189, renderer_gi.cpp:92); pfx bucket list (pfxobjects.cpp:129-171, getBucket:173-201); texture-handle (resources_textures.cpp:1086 vs drawcommands.cpp:214).
+- **Prep-transfer (read the game / write the general, leave on the main until fork):** blood.prepare (blooddecals.cpp:229), grass prepare (grassdraw.cpp:46-201), updateRtScene/updateLights/prepareLightsBvh, prepareTaa/Motion/Camera/Eye/FogSky/Uniforms/preFrameUpdate/prepareGlobals, cloth setVisibilityTest (renderer.cpp:960), prepareSky/prepareHistory/prepareSSAO/prepareGi/prepareSurfels/prepareFog/prepareExposure/prepareFogSkyVis/prepareEpipolar, drawVsm CPU-part.
+- **Order/liberation:** submit N < submit N+1 (turn one, in-place patches); present N  submit N and fork N+1 (vswapchain.cpp:516-548,607 acquire  present); recycle-bin and retireTexture depend on the order of submit; `Sprite::pageRawData` waitIdle when changing the atlas (outside the task, serializes UI).
+- **Outside the task (audit):** PfxObjects::draw*/tick do not take the sync that the PfxSlot (writers take latent race today); Shaders::materialPipeline/impostorPipeline created lazily without locking (race + spike when recording from the stream) - for the pipeline you need a lock or pre-creation.
 
-## Результат v1 (финальная пара после всех правок ревью: OFF perf-20261126T153205Z-12348 / ON perf-20261126T154314Z-28460, одна сборка LTO)
+##  v1 result (final pair after all revision edits: OFF perf-20261126T153205Z-12348 /ON perf-20261126T154314Z-28460, one build LTO)
 
-| p50 кадра, мс | OFF | ON | Δ |
+| p50 frame, ms | OFF | ON | Δ |
 |---|---:|---:|---:|
-| рынок | 5,851 | 5,096 | −0,755 |
-| лес | 5,715 | 5,346 | −0,369 |
+| market | 5,851 | 5,096 | −0,755 |
+| forest | 5,715 | 5,346 | −0,369 |
 
-Промежуточные пары давали тот же порядок: рынок −0,57…−0,76, лес −0,36…−0,51 (шум между прогонами ±0,3 мс из-за температуры/квоты).
+Intermediate pairs gave the same order: market −0,57…−0,76, forest −0,36…−0,51 (noise between runs ±0,3 ms due to temperature/quotas).
 
-Оценка до замера была завышена: из ~1,65 мс encode на главном остаётся подготовка (world_pre_frame 0,572 + storage_commit 0,184 + clusters_commit 0,085 и прочее), перекрытию подлежит только запись ~0,8 мс минус синхронизация. Замер подтвердил: рынок −0,713, лес −0,361 мс p50. Порог приёмки скорректирован до ≥0,5 мс рынка (запись полностью скрыта тиком).
+The score before measurement was overestimated: from ~1,65 ms encode the main thing is the preparation (world_pre_frame 0,572 + storage_commit 0,184 + clusters_commit 0,085 and so on), only the ~0,8 ms record minus synchronization is subject to overlap. Measurement confirmed: −0,713 market, −0,361 ms p50. Acceptance threshold adjusted to ≥0,5 ms market (recording completely hidden by tick).
 
-| p50 кадра, мс | OFF | ON | Δ |
+| p50 frame, ms | OFF | ON | Δ |
 |---|---:|---:|---:|
-| рынок | 5,836 | 5,123 | −0,713 |
-| лес | 5,599 | 5,238 | −0,361 |
-| рынок mean | 6,036 | 5,374 | −0,662 |
-| лес mean | 5,663 | 5,278 | −0,385 |
+| market | 5,836 | 5,123 | −0,713 |
+| forest | 5,599 | 5,238 | −0,361 |
+| market mean | 6,036 | 5,374 | −0,662 |
+| forest mean | 5,663 | 5,278 | −0,385 |
 
-Зоны (рынок): `encode_main` (prep на главном) 1,076→1,068; `encode_record` 0,652→0,006 на главном (запись ушла на поток; её время в зоны главного не атрибутируется — перекрытие видно по кадру); `submit` 0,050→0,001, `present` 0,127→0,005 на главном; `fence_poll` 0,018→0,089 (кадр быстрее, местами ждём GPU). Запись ~1,3 мс полностью скрыта тиком N+1 (~2,8 мс). Выигрыш меньше оценки 1,2–1,5 из-за квоты заявки 4 ядра (главный + поток записи + пул поз + uploadTh).
+Zones (market): `encode_main` (prep on the main) 1,076→1,068; `encode_record` 0,652→0,006 main recording (is on the stream; its time in the main zone is not attributed - the overlap is visible on the frame); `submit` 0,050→0,001, `present` 0,127→0,005 main; `fence_poll` 0,018→0,089 (we're gonna get a shot faster, wait in places GPU).  ~1,3 ms recording is completely hidden by N+1 (~2,8 ms). Winning less than 1,2–1,5 score due to 4 core (application quota main + write stream + pool poses + uploadTh).
 
-Идентичность: serial-путь публикации против main+C1 — интерьер mean|d| 0,073, px>8 = 0%. OFF vs ON: интерьер 0,06 (идентичен), рынок 0,52 (px>8 0,20%), лес 1,84 (px>8 6,21%) — фаза ветра/светляки между прогонами; кадры структурно идентичны, порчи нет. **Проверка именно конвейерного кадра:** при `shot` и включённом конвейере capture читает пиксели кадра, который записал и подал поток записи (join + wait fence + readPixels представленного кадра), а не перерисовывает serial-путём; filming (`rec`) остаётся serial, чтобы кадры видео не алиасились с offscreen-целью.
+Identity: serial-Publishing Path vs. main+C1 - Interior mean|d| 0,073, px>8 = 0%. OFF vs ON: interior 0,06 (identical) market 0,52 (px>8 0,20%), forest 1,84 (px>8 6,21%) - wind/fireball phase between runs; the frames are structurally identical, there is no damage. **Checking the pipeline frame:** with `shot` and the capture pipeline turned on, reads the pixels of the frame that recorded and fed the stream recording (join + wait fence + readPixels of the presented frame), rather than redrawing the serial by; filming (`rec`)  serial is left to prevent video frames from aliasing with a offscreen target.
 
-Дефект, найденный и исправленный при отладке: `publish()` разыменовывал `cur` до первой публикации (nullptr на первом кадре) → SIGSEGV; символизация через LTO/ASan давала ложный след (деструктор вектора в commit). Исправлено на `clusters.size()`.
+Defect found and fixed in debugging: `publish()` referred to `cur` before first publication (nullptr on first frame) → SIGSEGV; symbolization through LTO/ASan gave a false trace (destructor of the vector in the commit). Corrected `clusters.size()`.
 
-Суточный паритет OFF/ON и боевой e2e m5b с ON — в работе, результаты дописываются до мержа.
+Daily parity OFF/ON and combat e2e m5b with ON – in the works, the results are written before the merzha.
 
-## Приёмочные проверки (после правок ревью)
+## Acceptance checks after (revisions of the review)
 
-Артефакты прогонов: `/Users/kaifat/.local/share/gothic-ai-main/render-pipeline-bench/` (perf-пары, offscreen shot, parity-off/on, parity-off2/on2, отчёты паритета); на Ryzen `perf-stand/runs/` и `e2e/render-pipeline/runs/` соответствующих меток.
+Artifacts of runs: `/Users/kaifat/.local/share/gothic-ai-main/render-pipeline-bench/` (perf pairs offscreen shot, parity-off/on, parity-off2/on2, parity reports); on Ryzen `perf-stand/runs/` and `e2e/render-pipeline/runs/` corresponding labels.
 
-- Суточный паритет OFF (run 20261126T140753Z) / ON (run 20261126T142454Z), headless lockstep, seed 73106: 304 028 NPC-выборок, 1052 NPC, same ZS/TA/HP/inventory 100%, ошибка позиций 0,00 м, `--require-journal-identical true --require-done true --require-full-length true` + допуски -6c → exit 0. Симуляция конвейером не изменена. Повторено на финальной сборке после третьего раунда правок: OFF run 20261126T154319Z / ON run 20261126T160959Z — журналы идентичны, exit 0.
-- Боевой e2e `m5b` с `OPENGOTHIC_RENDER_PIPELINE=1` на Mac (Ryzen-база без program records для storygraph offline): код выхода 0, случай отыгран целиком (волк, Ксардас, бегство, триггеры DIR_M5B_PROTECT_HERO).
-- Пара perf OFF (perf-20261126T141648Z) / ON (perf-20261126T143306Z): рынок p50 5,728→? (ON market/forest валидированы; shot windowed упал на касте swapchain — исправлено: конвейерный readback только offscreen, windowed capture serial). Пиксели конвейерного кадра проверяются offscreen-парой shot.
+- Daily parity OFF (run 20261126T140753Z) / ON (run 20261126T142454Z), headless lockstep, seed 73106: 304 028 NPC samples 1052 NPC, same ZS/TA/HP/inventory 100%, position error 0,00 m, `--require-journal-identical true --require-done true --require-full-length true` + tolerances -6c → exit 0. The pipeline simulation is unchanged. Repeated at the final assembly after the third round of edits OFF run 20261126T154319Z / ON run 20261126T160959Z - Journals are identical, exit 0.
+-  e2e `m5b` Combat with `OPENGOTHIC_RENDER_PIPELINE=1` to Mac (Ryzen base without program records for storygraph offline):  0 exit code, the case played out (entirely wolf, Xardas, escape, triggers DIR_M5B_PROTECT_HERO).
+-  perf OFF (perf-20261126T141648Z) / ON (perf-20261126T143306Z):  p50 5,728→? (ON market/forest validated; shot windowed fell on caste swapchain - corrected: pipeline readback only offscreen, windowed capture serial). The pixels of the pipeline frame are checked by the offscreen pair shot.
 
-## Правки по ревью Codex (PR #1845)
+## Editing the audit Codex (PR #1845)
 
-- P1: публикация бакетов инвалидируется сменой generation текстур (`publishTexture` меняет holder без alloc/invalidate) — иначе устаревшие mip/placeholder даже в serial.
-- P1: join записи перенесён ДО capture-блока (screenshoot перерисовывает и переопубликовывает состояние) и добавлен в `resizeEvent` до сброса swapchain/offscreen-цели.
-- P2: underwater-флаг публикуется на prep (`prepInWater`), запись не читает живую камеру.
-- P2: profiling-контекст передаётся потоку (`captureContext/adoptContext/dropContext`, thread-local override): скоупы и GPU-сабмиты записи атрибутируются кадру N; records живут вечно, UAF нет.
-- P2: capture при включённом конвейере читает представленный конвейерный кадр (см. выше); filming — serial.
-- P2: оценка выигрыша и порог приёмки пересчитаны по записи-без-подготовки (см. выше).
-- Mac-сборка: `optional<Encoder>` делал деструктор MainWindow throwing (Encoder dtor noexcept(false)) — заменён на сырой указатель с unique_ptr в потоке записи.
+- P1: baket publication is disabled by changing generation textures (`publishTexture` changes holder without alloc/invalidate) - otherwise outdated mip/placeholder even in the serial.
+- P1: join records moved before the capture block (screenshoot redraws and reposts the state) and added to `resizeEvent` before the swapchain/offscreen target reset.
+- P2: underwater-flag is published on prep (`prepInWater`), the record is not read by a live camera.
+- P2: profiling-context is transmitted to the stream (`captureContext/adoptContext/dropContext`, thread-local override): Scope and GPU submitts of the recording are attributed to the frame N; records they live forever, UAF is gone.
+- P2: capture when the pipeline is turned on, reads the presented pipeline frame (see above); filming — serial.
+- P2: the winning estimate and acceptance threshold are recalculated from the record-without-preparation (see above).
+- Mac-assembly `optional<Encoder>` was made by MainWindow throwing (Encoder dtor noexcept(false)) Replaced with a raw index with unique_ptr in the recording stream.
 
-## Правки по второму ревью Codex
+## Amendments to the second review Codex
 
-- P1: join записи перед выгрузкой мира — `MainWindow::setGameImpl` (все пути load/new game) вызывает joinRecord до teardown сессии.
-- P1: `DrawBuckets::alloc` ставит cpuDirty и при переиспользовании освобождённого слота (не только при append) — иначе опубликованный пустой слот ведёт к нулевому animMesh в setBindings.
-- P2: grass GPU-cull отделён от CPU-подготовки: `prepareGrassCpu(fId)` на prep, cull-dispatch (`prepareGrass`) остался в записи после buildHiZ (и в history-пути), как в оригинале; serial-путь не изменён.
-- Пиксели конвейерного кадра (offscreen shot ON, readback представленного кадра) против serial OFF: интерьер mean|d| 0,08 (px>8 = 0%), рынок 1,76/1,37, лес 1,01 — фазовая разница ветра/светляков между прогонами, порчи нет. Финальная проверка после третьего раунда: интерьер 0,08, рынок/лес ~2,1 (px>8 ~8%) — тот же фазовый шум (часы мира идут в реальном времени между прогонами), статичный интерьер идентичен.
+- P1: join  `MainWindow::setGameImpl` (all load/new game paths) calls joinRecord to teardown session.
+- P1: `DrawBuckets::alloc`  cpuDirty is also placed when the freed slot is reused (not only with append) – otherwise, the published empty slot leads to zero animMesh in the freed slot setBindings.
+- P2: grass GPU-cull separated from CPU training: `prepareGrassCpu(fId)` on prep, cull-dispatch (`prepareGrass`) remained in the recording after buildHiZ (and in the history path) as in the original; serial-path unchanged.
+- The pixels of the pipeline frame (offscreen shot ON, readback of the presented frame) vs. serial OFF interior mean|d| 0,08 (px>8 = 0%),  1,76/1,37,  1,01 forest - phase difference of wind / fireflies between runs, no damage. Final Test after the third round interior 0,08, market ~2,1 (px>8 ~8%) — clerk phase noise (world clocks go in real time between runs), static interior is identical.
 
-## Правки по третьему ревью Codex
+## Amendments to the third audit Codex
 
-- P1: буферы мешей в снимке бакетов хранятся по значению (ibo/vbo/morphId/morph), запись не разыменовывает staticMesh/animMesh/boughPage. Tempest StorageBuffer/VideoBuffer получили shared-копирование ref-counted аллокации (по образцу Texture2d::shared) с токеном учёта, чтобы счётчики живых буферов в тестах не задваивались; снимок продлевает жизнь буфера после сноса чанка/AnimMesh.
-- P1: TreeBoughRender публикует снимок commands + entryCount на commit; draw/expand/diagnose читают снимок, согласованный с загруженной таблицей записей.
-- P1: cookie светов публикуются на prep по значению (publishedCookie), ленивая загрузка на записи убрана.
-- join записи перенесён перед стримингом/resetTemporal (снос чанков) и добавлен в onSettings (смена настроек/тумблеры marvin меняют пути и аттачменты рендера).
-- Живые кластеры в записи не читаются: остатки — writeTreeOcclusionDecisions/orderedClusters (bench-пути, serial).
+- P1: buffers of the mixes in the picture of the buckets are stored by value (ibo/vbo/morphId/morph), the record does not denote staticMesh/animMesh/boughPage. Tempest StorageBuffer/VideoBuffer received a shared copy of ref-counted allolocation (model Texture2d::shared) with a accounting token so that the counters of live buffers in the tests do not get chopped up; photo prolongs the life of the buffer after the demolition of the Chunk/AnimMesh.
+- P1: TreeBoughRender the image of commands + entryCount is published commit; draw/expand/diagnose read a picture agreed with the downloaded table of records.
+- P1: cookie lights are published on prep by value (publishedCookie), lazy loading on records is removed.
+- join posted before streaming /resetTemporal (demolition of chunks) and added to onSettings (change of settings / marvin tumblers change the paths and touches of the renderer).
+- Live clusters in the record are not readable: remnants are writeTreeOcclusionDecisions/orderedClusters (bench paths, serial).
 
-## Совместная запись с coverage LOD (P2a)
+## Joint recording with coverage LOD (P2a)
 
-27 ноября. В режиме `OPENGOTHIC_RENDER_PIPELINE=1` запись использует тот же LOD крон, что и последовательный путь. `Renderer::prepareFrame` обновляет фрустум главного вида, затем `preFrameUpdate` выбирает LOD и команду импостора. При `commit`, после публикации кластеров на GPU, `TreeBoughRender` запоминает ответ на прежний вопрос: есть ли в поле зрения непустой кластер с 3D-командой кроны. Результат обновляется каждый кадр, в том числе при пустой таблице, без копии таблицы. Запись получает этот признак и проверяет токен истории непосредственно перед расширением крон. До подготовки следующего кадра и до стриминга главный поток дожидается завершения записи.
+27 november. In `OPENGOTHIC_RENDER_PIPELINE=1` mode, the record uses the same LOD kroner as the serial path. `Renderer::prepareFrame` updates the main-view fruit, then `preFrameUpdate` selects LOD and the imposto command. In `commit`, after the clusters are published on GPU, `TreeBoughRender` remembers the answer to the previous question: is there a non-empty cluster with a 3D command in sight of the crowns. The result is updated each frame, including when the table is empty, without a copy of the table. The record gets this signature and checks the history token just before the crown expansion. Before the next frame is prepared and before streaming, the main stream waits for the recording to be completed.
 
-**Прогноз, не замер.** На дальнем виде 10k в архивах [`d2`/`d3`](../2026-11-27-instance-management/README.md) медиана покадровой суммы `encode_record + submit + present` — 0,969 / 0,997 мс, тик — 2,536 / 2,637 мс, GPU — 2,86 / 2,85 мс. После расчётных расходов конвейера 0,15–0,25 мс остаётся 0,72–0,85 мс до вычета перенесённой проверки видимости. В худшем из двух плеч она должна занять меньше 0,22 мс, чтобы получить 0,5 мс полного кадра. Внутри леса предел задаёт GPU; там критерий — сохранение работы coverage без регрессии.
+**Prognosis, not frozen.** In the distance 10k archived [`d2`/`d3`](../2026-11-27-instance-management/README.md) the median of the frame-by-frame sum `encode_record + submit + present` — 0,969 / 0,997 ms tick - 2,536 / 2,637 ms, GPU — 2,86 / 2,85 ms. After the estimated costs of the pipeline 0,15–0,25 ms remains 0,72–0,85 ms until deduction of the transferred visibility check. In the worst of the two shoulders, she must take less than 0,22 ms to get a 0,5 ms full frame. Inside the forest, the limit is set GPU; the key is to keep coverage working without regression.
 
-**Приёмка на RTX 3080.** Два прогона одного маршрута: запись последовательно / параллельно, coverage включён в обоих. Сопоставить владельцев пикселей и глубину при одинаковых состояниях камеры, TAA и резидентных деревьев: изнутри леса, на повороте к пустому виду и обратно, при смене набора крон. Отдельно проверить, что в параллельном кадре `encode_record` был на потоке записи, а GPU действительно выполнил подсчёт (`count_recorded`, `count_groups`, `coarse_age_crowns`). Сверка fine/live внутри одного кадра не заменяет сравнение между режимами. При расхождении — остановка до замеров цены; после паритета — один A/B/B/A на 10k при одинаковых настройках и прогреве. Переключатель конвейера остаётся выключенным по умолчанию.
+**Admissions for RTX 3080.** Two runs of the same route: recording sequentially/parallel, coverage enabled in both. Compare the owners of pixels and depth at the same state of the camera, TAA and resident trees: from the inside of the forest, on the turn to the empty view and back, when changing the set of crowns. Separately, check that in the parallel frame `encode_record` was on the recording stream, and GPU did perform the count (`count_recorded`, `count_groups`, `coarse_age_crowns`).  fine/live reconciliation within a single frame does not replace comparison between modes. When discrepancies - stop before price measurements; after parity, one A/B/B/A on 10k with the same setup and warm-up. The pipeline switch remains off by default.
 
-Локально на Mac скомпилированы восемь единиц трансляции с профилированием кадра. Контракт среза крон на Metal: 42 077 проверок. На пяти сочетаниях переключателей со стендовой подстановкой доступности HiZ подтверждено, что coverage работает при обоих способах записи и выключается без истории. Для прямого сравнения подготовлена стендовая сборочная накладка (`.bench-out/p2a/parity_witness.py`): пишет пары «владелец, биты глубины» всех пикселей и поток записи каждого запрошенного образца. Её C++ скомпилирован, SPIR-V прошёл `spirv-val`. На 3080 выполнена частичная проверка корректности; время кадра не измерялось.
+Locally on Mac compiled eight units of translation with frame profiling. Crown slice contract on Metal: 42 077 checks. Five combinations of HiZ bench-substituted switches confirm that coverage works on both recording methods and turns off without a history. For direct comparison, a bench assembly lining (`.bench-out/p2a/parity_witness.py`) is prepared: writes pairs "owner, bits of depth" of all pixels and a recording stream of each requested sample.  C++ compiled, SPIR-V passed `spirv-val`.  3080 has been partially corrected; frame time was not measured.
 
-Подтверждённый бюджет первой проверки: одна CPU-сборка с LTO до 7 минут и два GPU-прогона до 3 минут каждый, ожидание очереди до 3 минут на заявку. Остров и ценовая партия не входили.
+First-check budget confirmed: one CPU build from LTO to 7 minutes and two GPU runs to 3 minutes each, waiting for 3 minutes to apply. The island and the price party were not included.
 
-### Проверка на RTX 3080: 17 кадров, маршрут не завершён
+###  RTX 3080: 17 personnel check, route not completed
 
-Один стендовый бинарник SHA-256 `0527124ee85b1fb73eea8d34d6f0e9169052422b342dced16d5d9460c6c6de10`, 10 000 деревьев, 1280×720 внутреннего рендера, TAAU и coverage включены в обоих плечах. Маршрут детерминирован, порядок видимости канонический. Отличается только `OPENGOTHIC_RENDER_PIPELINE=0/1`.
+One bench binary SHA-256 `0527124ee85b1fb73eea8d34d6f0e9169052422b342dced16d5d9460c6c6de10`, 10 000 trees 1280×720 of the internal render, TAAU and coverage are included in both shoulders. The route is determined, the order of visibility is canonical. It's different `OPENGOTHIC_RENDER_PIPELINE=0/1`.
 
-| Заявка | Результат | Ожидание, с | Выполнение, с |
+| Application | Result | Waiting, with | Performance, with |
 |---|---|---:|---:|
-| `d417a55bfbac`, сборка | 0 | 0,139 | 275,767 |
+| `d417a55bfbac`, build | 0 | 0,139 | 275,767 |
 | `7bf0349208a0`, serial | 0 | 0,145 | 108,712 |
 | `3ed919f6288f`, pipeline | 0 | 0,154 | 105,213 |
 
-Итого **489,692 с из 780 с работы**, ожидание **0,437 с**. Цену кадра не измеряли.
+Total **489,692 from 780 to work**, waiting **0,437 with**. The frame price was not measured.
 
-Получено 17 соответствующих пар кадров изнутри леса, при повороте к пустому виду и обратно. В каждой паре совпали токен истории, номер и фаза TAA. **Глубина всех 15 667 200 пикселей совпала побитово.** Все 17 проверочных кадров serial записаны на главном потоке, все pipeline — на потоке записи. В каждом кадре `count_recorded=1`, `count_groups=920`; в каждом плече суммарно `coarse_age_crowns=98`, `fine_pixels=73 566`. Счётчики внутренней сверки coverage, включая нули `clear_losses`, `owner_diff`, `depth_diff`, `distinct_pixels` и серии повышений/понижений, совпали между плечами.
+ 17 obtained corresponding pairs of frames from inside the forest, when turning to an empty view and back. Each pair matched the story token, number and phase TAA. **The depth of all 15 667 200 pixels matched by bit.** All 17 serial test frames are recorded on the main stream, all pipeline on the recording stream. In every frame `count_recorded=1`, `count_groups=920`; summarily `coarse_age_crowns=98`, `fine_pixels=73 566`.  coverage internal reconciliation counters, including `clear_losses`, `owner_diff`, `depth_diff`, `distinct_pixels` and a series of ups and downs, matched between the shoulders.
 
-Числовые ID кластеров между двумя процессами различались в 6 065 727 пикселях. Офлайн-разбор всех пар показал глобальную биекцию **66 ID ↔ 66 ID** без слияний и разветвлений: каждому владельцу serial во всех 17 кадрах соответствует ровно один владелец pipeline и обратно. Изменились 36 динамических меток, 30 совпали; все расхождения относятся к обычным ID кластеров, а не к тегированным ID экземпляров крон. `DrawClusters::implAlloc` выдаёт ID по порядку загрузки и free-list, а канонический `orderedVisibility` упорядочивает подачу, но не закрепляет номера за деревьями. Поэтому после сопоставления меток разбиение пикселей по владельцам совпало полностью. Это **не буквальное равенство динамических чисел**: исходная raw-сверка и таблица биекции сохранены раздельно в `comparison.json` и `owner-label-mapping.json`.
+The numerical ID clusters between the two processes differed in 6 065 727 pixels. Offline analysis of all pairs showed a global **66 ID ↔ 66 ID** bijection without mergers and forks: each owner of serial in all 17 frames corresponds to exactly one owner of pipeline and back.  36 dynamic tags changed, 30 matched; all discrepancies are related to ordinary ID clusters, not to ID -tagged crown instances. `DrawClusters::implAlloc`  ID is given in order of loading and free-list, and canonical `orderedVisibility` is ordered by the feed, but does not fix the numbers behind the trees. Therefore, after comparing the labels, the splitting of pixels by owners coincided completely. This is **non-literal equality of dynamic numbers**: the original raw reconciliation and the bijection table are stored separately in `comparison.json` and `owner-label-mapping.json`.
 
-**Непроверенная часть.** На переходе к ближнему виду оба прогона остановили маршрут одинаково: геометрия была готова, но за 60 секунд не опустела очередь изменения текстурных уровней (`promotions=83`, `demotions=172`, `demotion_lru=86`). Кадров смены резидентных деревьев 17–24 нет, полный критерий приёмки не выполнен. Дополнительные прогоны без нового согласования не запускались.
+**Untested part.** On the transition to near view, both runs stopped the route the same way: the geometry was ready, but for 60 seconds the queue of changing texture levels did not empty (`promotions=83`, `demotions=172`, `demotion_lru=86`). No personnel change of resident trees 17–24, full acceptance criterion not met. Additional runs without new approval were not launched.
 
-Архив — `/mnt/shared/gothic-ai/coverage-pipeline/`: raw-плоскости и журналы двух плеч, `comparison.json`, `owner-label-mapping.json`, `queue.json`, маршрут, накладка и скрипты в `harness/`, журнал сборки в `build-receipt/`.
+Archive - `/mnt/shared/gothic-ai/coverage-pipeline/`: raw planes and two-shoulder logs, `comparison.json`, `owner-label-mapping.json`, `queue.json`, route, overlay and scripts in `harness/`, build log in `build-receipt/`.
 
-### Дополнительный маршрут резидентности: остановка стенда
+### Additional route of residence: test bench stop
 
-Для недостающих переходов «дальний → ближний → дальний» пользователь разрешил ещё два прогона по 3 минуты без новой сборки. Заявка `1b9ca5daba07` с serial-записью и полными текстурами заняла 107,447 с при ожидании 0,124 с, записала четыре исходных кадра и снова остановилась на ближнем виде. Проверка маршрута завершила заявку кодом 1; pipeline-плечо не запускалось.
+For missing "far → near → far" transitions, the user allowed two more 3 runs for minutes without a new build.  `1b9ca5daba07` 's serial record and full textures took 107,447 with waiting for 0,124 c, recorded four source frames and settled again on the near view. Route check completes application with code 1; pipeline-shoulder didn't start.
 
-Офлайн-разбор нашёл причину в самом маршруте. Первый `streaming wait` устанавливает `benchTexturesFrozen=true` до следующего `shot`. Маршрут снимков не делал, поэтому после смены камеры `updateTextures()` не продвигал очередь, а следующий `streaming wait` обязан был ждать её опустошения. Полные текстуры убрали только LRU (`demotion_lru=0`), но не отменили эту заморозку (`promotions=151`, `demotions=170`). Исправление — выполнить `deterministic off` и сразу `deterministic on` перед каждым следующим видом: между командами нет кадра, а повторное взведение снимает заморозку и позже заново сбрасывает temporal history через штатный `streaming wait`.
+The offline analysis found the reason in the route itself. The first `streaming wait` sets `benchTexturesFrozen=true` to the next level `shot`. The route did not take pictures, so after changing the camera, `updateTextures()` did not advance the queue, and the next `streaming wait` had to wait for its devastation. Full textures removed only LRU (`demotion_lru=0`) but did not cancel this freeze (`promotions=151`, `demotions=170`). Correction – perform `deterministic off` and `deterministic on` immediately before each of the following views: there is no frame between the teams, and re-cocking removes the freeze and later resets the temporal history through the regular one `streaming wait`.
 
-### Итог корректности: 29 пар кадров, критерий выполнен
+### Results of correctness: 29 frame pairs, criterion met
 
-Исправленный маршрут прошли оба плеча: `02e0886d808e` serial — 82,806 с при ожидании 0,134 с, `7eb38530ad7c` pipeline — 82,794 с при ожидании 0,153 с. Каждое плечо содержит 12/12 кадров: четыре на исходном дальнем виде, четыре после смены резидентного набора на ближний и четыре после возврата. Повторное взведение `deterministic` устранило остановку стенда.
+The corrected route passed both shoulders `02e0886d808e` serial — 82,806 with waiting for 0,134 with `7eb38530ad7c` pipeline — 82,794 with waiting for 0,153 s. Each shoulder contains 12/12 frames: four at the original far view, four after changing the resident set to the near one and four after returning.  `deterministic` re-engineering eliminates test bench stop.
 
-В этих 12 парах **11 059 200 пикселей**: глубина совпала побитово, владельцы совпали после покадровой биекции динамических ID (`canonical_owner_diff=0`). TAA frame/phase, `fine_pixels`, `coarse_age_crowns`, повышения, понижения и остальные счётчики coverage совпали; `clear_losses=0`. На ближнем виде оба плеча воспроизвели один уже известный краевой пиксель из #1846 (`owner_diff=1`, `depth_diff=1`, `distinct_pixels=1`) с одинаковыми данными. Serial писал проверочные кадры на главном потоке, pipeline — на отдельном.
+In these 12 pairs **11 059 200 pixel**: the depth matched bitwise, the owners matched after the frame-by-frame bijection of dynamic ID (`canonical_owner_diff=0`). TAA frame/phase, `fine_pixels`, `coarse_age_crowns`, increases, decreases and other coverage counters coincided; `clear_losses=0`. In the near view, both shoulders reproduced one already known edge pixel from the #1846 (`owner_diff=1`, `depth_diff=1`, `distinct_pixels=1`) with the same data. Serial wrote test frames on the main stream, pipeline - on a separate stream.
 
-Токен `TreeBoughRender::epoch` у pipeline постоянно на 6 больше. Это процессный монотонный маркер истории, который увеличивается на 2 при проходе отсева крон и не сбрасывается в `resetTemporal`; он не является номером кадра. После исключения только этого процессного номера все поля пар совпадают. Строгий отчёт с исходной проверкой токена сохранён в `residency-fixed-strict.json`, итог — в `residency-fixed-comparison.json`.
+token `TreeBoughRender::epoch` at pipeline permanently 6 more. It is a process monotonous marker of history that increases by 2 when the squashing is done, the squashing is not done `resetTemporal`; it's not a frame number. After excluding only this process number, all pair fields are the same. A strict report with the initial verification of the token is saved in `residency-fixed-strict.json`, the result is in the `residency-fixed-comparison.json`.
 
-**Общий итог двух маршрутов: 29 пар, 26 726 400 пикселей, глубина 0 расхождений, области владельцев 0 расхождений.** Поворот к пустому виду и обратно, две смены резидентного набора и возврат проверены; работа coverage и отдельный поток записи подтверждены. Сводка — `acceptance.json`. Все шесть заявок корректности заняли 762,740 с выполнения и 0,849 с ожидания, включая остановленный неполный маршрут; сборка была одна.
+**The total of two routes: 29 pairs, 26 726 400 pixels  0 depth of discrepancies, domain of 0 owners.** Turn to empty view and back, two resident set shifts and returns checked;  coverage operation and separate recording stream confirmed. Summary — `acceptance.json`. All six correctness applications took 762,740 with execution and 0,849 with waiting, including a stopped incomplete route; it was one assembly.
 
-### Цена A/B/B/A на 10 000 деревьях
+###  A/B/B/A price on 10 000 trees
 
-Серия `9202bf784fe6` A1 serial, `25c11c614fa9` B1 pipeline, `f9d7d379d5bc` B2 pipeline, `b63260477cd0` A2 serial выполнена на одном бинарнике с отключённой пиксельной инструментацией. Все четыре прогона заняли **464,523 с из 720 с**, ожидание **0,541 с**. В каждом плече два 10-секундных окна, отброшены первые 250 мс; coverage сработал на каждом учтённом кадре, `lod_cache_mismatch=0`.
+ `9202bf784fe6` A1 serial, `25c11c614fa9` B1 pipeline, `f9d7d379d5bc` B2 pipeline, `b63260477cd0` A2 serial is made on a single binary with the pixel instrument disabled. All four runs took **464,523 sil 720 with**, waiting **0,541 with**. Two 10-second windows in each shoulder, the first 250 ms; coverage worked on every shot counted, `lod_cache_mismatch=0`.
 
-| Вид | A1 serial | B1 pipeline | B2 pipeline | A2 serial | Выигрыш A1/B1 | Выигрыш B2/A2 |
+| Type | A1 serial | B1 pipeline | B2 pipeline | A2 serial | Winning A1/B1 | Winning B2/A2 |
 |---|---:|---:|---:|---:|---:|---:|
-| Дальний, P50 кадра, мс | 6,964 | 5,992 | 6,104 | 6,872 | **0,972** | **0,768** |
-| Ближний, P50 кадра, мс | 12,234 | 12,601 | 12,858 | 12,607 | **−0,367** | **−0,251** |
+| Long-range, P50 frame, MS | 6,964 | 5,992 | 6,104 | 6,872 | **0,972** | **0,768** |
+| Nearby, P50 frame, MS | 12,234 | 12,601 | 12,858 | 12,607 | **−0,367** | **−0,251** |
 
-**Дальний гейт ≥0,5 мс пройден в обоих сравнениях.** GPU там почти не изменился (2,815/2,864 serial, 2,869/2,869 pipeline), активное CPU уменьшилось на 0,981 и 0,775 мс. Частота SM: A1 1920, остальные 1890 МГц.
+**The far gate ≥0,5 ms passed in both comparisons.** GPU there is little change (2,815/2,864 serial, 2,869/2,869 pipeline), active CPU decreased by 0,981 and 0,775 ms.  SM: A1 1920, other 1890 MHz.
 
-**Ближний вид в обоих сравнениях стал медленнее.** SM A1 1762,5, B1 1717,5, B2 и A2 1710 МГц. Во втором сравнении частоты одинаковы, поэтому нагрев не объясняет всю разницу. GPU coverage остаётся 0,248–0,253 мс во всех плечах. Активное CPU pipeline уменьшается на 1,202 и 0,812 мс, но полный кадр минус GPU получает около 0,24 мс дополнительного хвоста против 0,00–0,05 мс у serial; ожидание fence растёт соответственно. Это цена переноса записи/present на GPU-bound виде, а не изменение работы coverage.
+**The near view in both comparisons has slowed down.** SM A1 1762,5, B1 1717,5, B2 and A2 1710 MHz. In the second comparison, the frequencies are the same, so heating doesn't explain the whole difference. GPU coverage  0,248–0,253 ms in all shoulders. Active CPU pipeline decreases by 1,202 and 0,812 ms but full frame minus GPU gets about 0,24 ms extra tail against 0,00–0,05 ms y serial;  fence expectation increases accordingly. This is the price of transferring the /present record to GPU-bound, not changing the work coverage.
 
-Таким образом, ценовой гейт дальнего вида пройден, а критерий отсутствия регрессии ближнего — нет. 27 ноября пользователь принял этот компромисс для продолжения ревью, острова и PR; конвейер по умолчанию остаётся выключенным. Второй круг оптимизации не начинался. Полные данные — `price.json`, `gpu.csv` и профили каждого плеча в архиве.
+Thus, the far-range price gate is passed, and the criterion of no regression of the near-term is not. 27 in November, the user accepted this compromise to continue the review, the islands and the PR; the default pipeline remains off. The second round of optimization has not started. Full data – `price.json`, `gpu.csv` and profiles of each shoulder in the archive.
 
-### Самостоятельный остров
+### Standalone island
 
-На чистой копии ветки с настройками по умолчанию и выключенным конвейером `scripts/island.sh` прошёл все **835 проверок**. Заявка сборки `5cdd4fe48bcf` — 139,997 с при потолке 300 с и ожидании 0,134 с; программа `545976c74b31` — 442,696 с при потолке 480 с и ожидании 0,130 с. Общее время сценария — 598 с. Программа выполнила 900 кадров за 60 секунд, 4 пересечения, 14 загрузок и 5 выгрузок; `forbidden_paths=[]`, `failures=[]`, код выхода 0. Сухая сверка всей исходной копии с веткой PR не показала различий. SHA-256 `engine-island` — `28144c8e1f2823806248dbac0ca2ca78b536954df111e4d413bc72ec46b9de06`.
+On a clean copy of the branch with default settings and the pipeline `scripts/island.sh` turned off, everything went through **835 check-up**.  `5cdd4fe48bcf` — 139,997 assembly application with 300 ceiling with and waiting for 0,134 s;  `545976c74b31` — 442,696 with 480 ceiling and 0,130 waiting with. Total time of the script is 598 s. The program performed 900 frames in 60 seconds, 4 intersections, 14 downloads and 5 uploads; `forbidden_paths=[]`, `failures=[]`, exit 0. Dry verification of the entire original copy with the PR branch showed no differences. SHA-256 `engine-island` — `28144c8e1f2823806248dbac0ca2ca78b536954df111e4d413bc72ec46b9de06`.
 
-Отчёт, журналы, трасса и контрольные суммы — `/mnt/shared/gothic-ai/coverage-pipeline/island/`; кадры и клип остаются в исходном архиве `/mnt/shared/gothic-ai/e2e/instance-management/island/run-20261127T172320-92423/output/`.
+Report, journals, track and checksums — `/mnt/shared/gothic-ai/coverage-pipeline/island/`; the footage and clip remain in the original archive `/mnt/shared/gothic-ai/e2e/instance-management/island/run-20261127T172320-92423/output/`.
 
-## Поэтапный план реализации и оценка
+## Phased implementation plan and evaluation
 
-Проект больше партии: ~20 нарушений инварианта в 10+ файлах. Этапы, каждый за выключателем и со своим замером:
+Project larger batch: ~20 invariant violations in 10+ files. Stages, each behind the switch and with its own measurement:
 
-- **1a. Слой публикации (serial-идентичный).** COW-снимки на commit/prep: `DrawCommands::cmd/ord/maxPayload` (ord — указатели в cmd, пересобрать в снимке), `DrawBuckets::bucketsCpu` + `currentFrame`→fId + `desc` per-fId (Material-хендлы копировать `Texture2d` по значению — ref-counted, старый impl жив до освобождения снимка; меши/буферы — сырые указатели, lifetime через recycle-бины), `DrawClusters` size, `LightGroup` count, список pfx-бакетов + их текстурные хендлы, impostor-список (CPU-чтение `objects` вынести из `drawImpostors` в prep). Запись читает опубликованное; serial-путь тоже → идентичность проверяется shot-парой с архивом main. Цена публикации в стабильных кадрах ~0 (COW), в кадры стриминга ~0,1 мс копии.
-- **1b. Recycle-тег кадра записи** + замок ленивого создания PSO (`Shaders::materialPipeline/impostorPipeline`) — иначе гонка и спайк при записи из потока.
-- **1c. Поток записи и гейты порядка.** Выделенный std::thread; fork после prep+publish; submit N на потоке записи; главный: present N после submit N и до fork N+1, join перед prep N+1; fence/resetRecycled как сейчас. Capture/bench-пути — serial.
-- **Замер этапа 1:** пара OFF/ON perf `market forest shot` + суточный паритет ×2 + `m5b` ON (бюджет выше). Ожидание: encode главного потока ~0, p50 −1,0…−1,5 мс; H ≤ 0,25 мс.
-- **Этап 2 (только если этап 1 принят):** вынос части prep с главного потока / параллелизм внутри записи — отдельное решение и бюджет.
+- **1a. Publishing layer (serial-identical).** COW- commit/prep: `DrawCommands::cmd/ord/maxPayload` (ord - pointers in cmd, reassemble in the picture) `DrawBuckets::bucketsCpu` + `currentFrame`→fId + `desc` per-fId (Material handle copy `Texture2d` by the value of ref-counted, old impl is alive until the photo is released; smudges/buffers are raw pointers lifetime via recycle bins) `DrawClusters` size, `LightGroup` count, list pfx-Bakets + texture handels impostor-list (CPU-reading `objects` remove `drawImpostors` in prep). The recording reads published; serial-identity is verified by a shot pair with an archive main. Price of publication in stable frames ~0 (COW), in frames streaming ~0,1 ms copy.
+- **1b. Recycle-tag frame** + lazy creation lock PSO (`Shaders::materialPipeline/impostorPipeline`) – otherwise race and spike when recorded from the stream.
+- **1c. Stream of recording and gates of order.** Highlighted std::thread; fork after prep+publish; submit N tape-flow; main one present N after submit N and up to fork N+1, join before prep N+1; fence/resetRecycled like. Capture/bench-path — serial.
+- **Measurement of the stage 1:**  OFF/ON perf `market forest shot` + daily parity ×2 + `m5b` ON (budget above). Expectation: encode main stream ~0, p50 −1,0…−1,5 ms; H ≤ 0,25 ms.
+- ** 2 step (only if the 1 step is accepted):** removal of prep from the main stream / parallelism within the record – separate solution and budget.
 
-Риск и трудоёмкость: этап 1 — основной объём (публикация + порядок), оценивается в несколько сессий; латентные гонки аудита (PfxObjects sync, ленивые PSO) чинятся в 1b как предусловие. Если публикация окажется дороже выигрыша (копии в кадры стриминга), этап отклоняется по тому же правилу, что C2.
+Risk and labor intensity: 1 stage – main volume (publishing + order), assessed in several sessions; latent audit races (PfxObjects sync,lazy PSO) repaired in 1b preconditional. If the publication is more expensive than the winnings (copies in streaming frames), the stage is rejected according to the same rule that C2.
 
-## Приёмка
+## Acceptance
 
-- Цена: пара OFF/ON perf `market forest shot` (2 заявки, одна сборка): p50 полного кадра ON ниже OFF не менее чем на 0,8 мс; зона encode главного потока ON ~0; сумма зон не выросла (H ≤ 0,25 мс).
-- Идентичность: shot-кадры структурно идентичны + интерьер-контроль mean|d| ≈ 0 (как C1); суточный паритет NPC `--require-journal-identical` (симуляция не тронута) — 2 безэкранных прогона batch на dev-ubuntu.
-- Бой: один боевой e2e с флагом ON, проходящий на main: `m5b` (группа OFF, бой волка и захваченного Ксардаса, без квоты модели). `society-melee-handoff` на main падает — не брать.
-- Трасса записи (по рецепту E): последовательность типов команд/барьеров OFF и ON совпадает — v1 проверяется косвенно (одна и та же функция записи, один поток) + пиксельный контроль; полную трассу не строим (механизм не предполагается задачей).
+- Price: OFF/ON perf `market forest shot` (2 applications, one build) p50 full frame ON below OFF at least 0,8 ms;  encode zone of the main stream ON ~0; the total of the zones has not increased (H ≤ 0,25 ms).
+- Identity: shot frames are structurally identical + interior control mean|d| ≈ 0 (how C1);  NPC `--require-journal-identical` daily parity (simulation untouched) – 2 screenless run of batch on dev-ubuntu.
+- Combat: one combat e2e with an ON flag passing on main: `m5b` (OFF group, wolf fight and captured Xardas, no model quota). `society-melee-handoff`  main falls - do not take.
+- Record track (E recipe): the sequence of command/barrier types OFF and ON is the same - v1 is checked indirectly (same recording function, one stream) + pixel control; we do not build a full track (mechanism is not intended to be a task).
 
-## Бюджет (точное число прогонов и минут очереди)
+## Budget (exact number of runs and minutes of queue)
 
-- 2 perf-заявки `market forest shot` (сборка ~10 мин + прогоны ~15 мин + очередь ≤30 мин каждая) = ~50 мин очереди.
-- 2 суточных паритета batch dev-ubuntu (~30 мин каждый, параллельно в пределах профиля) = ~30 мин.
-- 1 боевой e2e ON (~5 мин) = ~5 мин.
-- Итого 5 прогонов, ~85 мин очереди. Сверх — спросить пользователя.
+- 2 perf- `market forest shot` applications (Assembly ~10 min + run ~15 min + queue ≤30 min each) = ~50 min queue.
+- 2  batch dev-ubuntu (~30 min each, parallel within the profile) = ~30 min.
+- 1  e2e ON (~5 min) = ~5 min.
+- Total 5 runs, ~85 min queue. Over--- Ask the user.
 
-## Литература и ловушки (внешний поиск недоступен; помечено как известное)
+## Literature and Traps (External Search Not Available; marked)
 
-- UE4/UE5 render thread: игровой и рендер-поток разнесены на кадр; типичная цена — +1 кадр латентности рендера; у нас латентность не растёт (tick N+1 стартует раньше, submit/present в прежнем порядке относительно кадров).
-- Frostbite/Our Machinery parallel rendering: запись на нескольких потоках требует per-thread пулов и снимка состояния; вторичные command buffers внутри render pass требуют inheritance (dynamic rendering: VkCommandBufferInheritanceRenderingInfo). v1 не использует secondary buffers — один PRIMARY на кадр, как сейчас.
-- Ловушки из аудита Tempest (C1): кэши PSO/descriptor/bindless под глобальными замками (контеншн, не гонка); ResourceState per-buffer не видит чужие чтения — барьеры остаются у одного писателя кадра; vkResetCommandPool требует внешней синхронизации пула (пул на буфер, буфер на слот — писатель один).
-- Ловушка квоты gq (C2): заявка perf --threads 4, CPUQuota 400%; поток записи + главный + пул поз + uploadTh конкурируют за 4 ядра — перекрытие может не дать полного выигрыша на стенде; замер честен для стенда, на машине без квоты больше.
+- UE4/UE5 render thread: game and render stream separated by frame; typical price – +1 frame render latency; we do not have a latency increase (tick N+1 starts earlier, submit/present in the same order relative to personnel).
+- Frostbite/Our Machinery parallel rendering: multi-stream recording requires per-thread pools and state shots; secondary command buffers inside render pass demand inheritance (dynamic rendering: VkCommandBufferInheritanceRenderingInfo). v1 does not use secondary buffers – one PRIMARY per frame as it is now.
+-  Tempest (C1): PSO/descriptor/bindless caches under global locks (content, not race); ResourceState per-buffer no one sees other people’s readings – barriers remain for one writer frame; vkResetCommandPool requires external synchronization of the (pool pool to buffer, buffer to slot - writer one).
+-  gq (C2) quota trap: application perf --threads 4, CPUQuota 400%; write stream + main + pool of postures + uploadTh compete for 4 cores - overlapping may not give a full win in the test environment; measured honestly for the test bench, on a machine without a quota more.
 
-## Ограничения
+## Limitations
 
-- v1 (реализовано): `OPENGOTHIC_RENDER_PIPELINE=1`; поток записи пишет команды кадра, submit и present; главный поток делает join перед prep следующего кадра (после tick/finishStep/стриминга/capture). Serial-фallback на кадр при capture, активном видео, открытом инвентаре и не-Idle загрузке. Инвентарь/видео не снимаются на поток (items пишутся UI-потоком) — отдельный снимок или буфер отложен.
-- **Выгрузка мира во время записи не защищена:** tick N+1 может удалить world, пока запись N читает wview. Условие pipeFrame проверяет Idle на момент fork, но не переход в загрузку после fork. Для приёмочных прогонов (perf, m5b) переходов нет; перед включением по умолчанию нужен join на выгрузке (отдельная правка).
-- GPU-cull травы (`OPENGOTHIC_GRASS_GPU_CULL=1`, выключен по умолчанию): после переноса prepareGrass в prep его cull-dispatch записывается до buildHiZ и читал бы пирамиду прошлого кадра. Если когда-то включат по умолчанию — разделить prepare/cull.
-- На history-кадрах grass prepare выполняется дважды (prep + prepareHistory): список идентичен, пиксели те же, сдвигается только каденс stats wasteFrame.
-- Metal: запись на другом потоке допустима, но синхронные ожидания upload в encode_main (MtBuffer::update) останутся на потоке записи — там другой фикс; v1 проверяется на Vulkan, Metal не трогаем (serial-путь по умолчанию).
-- Capture/bench-пути (shot/rec/treeProbe/captureLandscapeDepth) читают кадр синхронно — v1 оставляет их на serial-пути (флаг не действует при capture), иначе readPixels ждёт GPU внутри записи.
-- Стриминг и recycle главного потока во время записи N: recycle-тег кадра записи (1b) освобождает ресурсы после fence своего кадра; alloc/realloc instanceMem меняет dataGpu только на commit N+1 (после join).
+- v1 (implemented): `OPENGOTHIC_RENDER_PIPELINE=1`; the recording stream writes the commands of the frame, submit and present; main stream makes join before the prep of the next frame (after tick/finishStep/streaming/capture). Serial-sallback framed captureActive video, open inventory and not-Idle loading. Inventory/video not shot on stream (items written with UI stream) – a separate picture or buffer is postponed.
+- **Unloading of the world during recording is not protected:** tick N+1 can delete world while the N record reads wview.  pipeFrame checks Idle at fork, but not after download fork. There are no transitions for acceptance runs (perf, m5b); before turning on by default, you need join on the unload (separate editing).
+- GPU-cull grass (`OPENGOTHIC_GRASS_GPU_CULL=1`, off by default): After transferring prepareGrass to prep, its cull-dispatch is written to buildHiZ and would read the pyramid of the previous frame. If you ever get a default, divide prepare/cull.
+- On history-frame grass prepare it is performed twice (prep + prepareHistory): the list is identical, the pixels are the same, only the cadence is shifted stats wasteFrame.
+- Metal: writing on another thread is acceptable, but synchronous upload expectations in encode_main (MtBuffer::update) will remain on the write stream - there is another fix; v1  Vulkan, Metal is not touched (serial is the default path).
+- Capture/bench-(shot/rec/treeProbe/captureLandscapeDepth) tracks read the frame synchronously – v1 leaves them on the serial path (Flag does not work with capture) or readPixels will wait for GPU inside the record.
+- Mainstream streaming and recycle while recording N: recycle tag of the recording frame (1b) frees up resources after the fence of its frame; alloc/realloc instanceMem  dataGpu changes to commit N+1 (only join).

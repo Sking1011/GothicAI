@@ -1,161 +1,161 @@
-# Память навигации v4: поход и знакомая местность
+#  v4 navigation memory: hike and familiar terrain
 
-2026-10-22. **Контракты памяти выполнены, прироста доходимости на неизменном учителе v3 нет.** За знакомыми дорогами местный дошёл в 26/30 → 25/30 → 24/30 случаев, чужак — в 22/30 → 20/30 → 20/30. Знакомая карта достаточно хорошо покрывает первый набор, но хранит много опасных флагов на проходимых коридорах. При уверенности 0,35 учитель v3 всё равно считает любую опасность запретом. Это согласуется с двумя потерянными успехами, однако конкретные клетки, изменившие решение, не записаны.
+2026-10-22. **Memory contracts are completed, there is no increase in profitability on the unchanged v3 teacher.** For familiar roads, the local reached 26/30 → 25/30 → 24/30 cases, the stranger – in the 22/30 → 20/30 → 20/30. The familiar map covers the first set well enough, but stores many dangerous flags on passable corridors.  0,35 is a v3 teacher who believes that any danger is a ban. This is consistent with two lost successes, but the specific cells that changed the decision are not recorded.
 
-Решение пользователя от 2026-10-22 сохраняется: память похода на минуты; местному — долгая карта, полученная только его возможным зрительным опытом; чужаку — без неё. Navmesh/Detour используются исключительно для постановки, эталона и этого анализа. V4 остаётся на стенде. Демонстрации, ученик и DAgger не запускались. После получения шести режимов выполнен только анализ сохранённых данных, без новых игровых прогонов.
+ 2026-10-22 user decision saved: minutes of hiking memory; local - a long map obtained only by his possible visual experience; stranger without her. Navmesh/Detour are used exclusively for the setting, standard and this analysis. V4 stays in the test environment. Demonstrations, Student and DAgger were not launched. After receiving six modes, only the analysis of the stored data was performed, without new game runs.
 
-## Что реализовано
+## Implemented features
 
-- Статическая память: `exp(-age/300 с - path/300 м)` вместо 30 с / 30 м. Movable сохраняет τ=5 с. Near — 16 м / 25 см, far — 200 м / 2 м; выход за скользящее окно по-прежнему вытесняет наблюдение.
-- Общий атлас мира: тайлы 2 м, запечённые тем же глазом (238 лучей, четыре направления) и классификатором памяти. Исходные позы — поддержанные физикой точки авторских дорог через 2 м и их узлы. Navmesh не растеризуется в атлас. Movable не запекаются.
-- Личная маска строится из того же `KnownRoads::Knowledge`, дома/исходной позиции, распорядка и известных по книге мест. Полуширина дорожного коридора — 8 м, радиус места — 20 м. Допускаются только тайлы, чей сохранённый источник наблюдения также доступен этому NPC. Сведения разных источников в одном тайле не объединяются: остаётся одна исходная поза.
-- В far знакомая клетка подставляется при отсутствии живой памяти либо её confidence<0,35. Её confidence фиксирована: 0,35; канал `familiar=1`. Живое наблюдение с confidence≥0,35 перекрывает знакомую клетку целиком, включая старую стену. При противоречащей измеренной высоте пола знакомый тайл также отклоняется. Near остаётся живым.
-- Версия памяти — 4; NAVDEMO v3 добавляет восьмой канал, 187 934 байта на решение. Читатель сохраняет поддержку v1/v2. В этом эксперименте `record=false`, новых NAVDEMO нет. Baseline сообщает память 3 / формат 2, v4 — память 4 / формат 3; валидатор проверяет идентичность своего режима и принимает готовые эпизоды без повторного исполнения.
+- Static memory: `exp(-age/300 с - path/300 м)` instead of 30 s/ 30 m. Movable retains=5 s Near — 16 m/ 25 cm, far — 200 m/ 2 m; exiting the sliding window still displaces observation.
+- General Atlas of the World: 2 m tiles baked with the same eye (238 rays, four directions) and a memory classifier. Original postures – physics-supported points of author’s roads through 2 m and their nodes. Navmesh not atlased. Movable not baked.
+- Personal mask is built from the same `KnownRoads::Knowledge`, home/original position, routine and known places from the book. Half-width of the road corridor - 8 m, space radius - 20 m. Only tiles whose stored source of observation is also accessible are allowed NPC. Information from different sources in one tile is not combined: there is one initial pose.
+- In far, a familiar cell is substituted in the absence of a living memory or a memory confidence<0,35. Her confidence is fixed: 0,35; channel `familiar=1`. Live observation with confidence≥0,35 covers the familiar cell as a whole, including the old wall. When the measured floor height is contradictory, the familiar tile is also deflected. Near remains alive.
+- Memory version — 4; NAVDEMO v3 adds the eighth channel, 187 934 byte to the solution. Reader retains support v1/v2. In this experiment `record=false`new NAVDEMO no. Baseline  3 memory / 2, v4 memory / 4 format 3; the validator checks the identity of his regime and accepts the finished episodes without re-performing.
 
-Выключатели: `OPENGOTHIC_NAV_FAMILIAR_MAP=0` отключает знакомый слой; `OPENGOTHIC_NAV_JOURNEY_MEMORY=0` возвращает затухание v3. В обычной игре навигационная память пока не подключена.
+Switches: `OPENGOTHIC_NAV_FAMILIAR_MAP=0` turns off familiar layer; `OPENGOTHIC_NAV_JOURNEY_MEMORY=0` efface v3. In a normal game, the navigation memory is not connected.
 
-## Постановка и итог по маршрутам
+## Production and outcome by route
 
-Один и тот же учитель v3, без β и изменения планировщика. По 121 замороженному `detour-val` из `codex/nav-dagger3`, 30 точек из [отчёта teacher-v3](../2026-10-20-teacher-v3/README.md) и 9 `nav-perception-safety` в каждом режиме: **906 навигационных + 54 safety-эпизода**. Для местного и чужака используется один региональный NPC, выбранный по ближайшей точке распорядка к замороженному старту; цель при выборе не участвует. У чужака меняется профиль знания, а не физическое тело. Всего 160 стартов, 51 разный NPC.
+Same v3 teacher, no β and scheduler changes.  121 frozen `detour-val` from `codex/nav-dagger3`, 30 points from [report teacher-v3](../2026-10-20-teacher-v3/README.md) and 9 `nav-perception-safety` in each mode: **906 navigation + 54 safety episode**. For the local and the outsider, one regional NPC is used, selected at the nearest timetable for the frozen start; the purpose does not participate in the selection. The stranger has a change in knowledge profile, not his physical body. Total 160 starts, 51 different NPC.
 
-| Память | Кто | detour-val, успехи | Длина / Detour | beyond-roads, успехи | Длина / Detour |
+| Memory | Whoa | detour-val, succession | Length / Detour | beyond-roads, succession | Length / Detour |
 |---|---|---:|---:|---:|---:|
-| v3 baseline | местный | 107/121 | 1,034 | 26/30 | 1,705 |
-| v4 journey | местный | 106/121 | 1,030 | 25/30 | 1,290 |
-| v4 journey + familiar | местный | 105/121 | 1,023 | 24/30 | 1,464 |
-| v3 baseline | чужак | 104/121 | 1,087 | 22/30 | 1,896 |
-| v4 journey | чужак | 104/121 | 1,060 | 20/30 | 1,577 |
-| v4 journey + familiar | чужак | 104/121 | 1,060 | 20/30 | 1,577 |
+| v3 baseline | local | 107/121 | 1,034 | 26/30 | 1,705 |
+| v4 journey | local | 106/121 | 1,030 | 25/30 | 1,290 |
+| v4 journey + familiar | local | 105/121 | 1,023 | 24/30 | 1,464 |
+| v3 baseline | stranger | 104/121 | 1,087 | 22/30 | 1,896 |
+| v4 journey | stranger | 104/121 | 1,060 | 20/30 | 1,577 |
+| v4 journey + familiar | stranger | 104/121 | 1,060 | 20/30 | 1,577 |
 
-Длина / Detour здесь — среднее отношений **по всем эпизодам, включая неудачи**. Числитель — реально пройденная XZ-длина до завершения; знаменатель — сохранённая 3D-длина Detour. Допуск достижения — 1 м; физический NPC иногда срезает консервативную сетку. Поэтому отношение может быть меньше 1, а уменьшение среднего за счёт короткого неудачного пути не означает улучшения навигации.
+The length/ Detour here is the average ratio **in all episodes, including failures**. The numerator is the actual length of XZ before completion; denominator: the stored 3D length Detour. Admission to achieve - 1 m; physical NPC sometimes cuts off the conservative grid. Therefore, the ratio may be less than 1, and reducing the average due to a short path failure does not mean improving navigation.
 
-На одинаковых успешных маршрутах картина другая:
+On the same successful routes, the picture is different:
 
-| Сравнение | Набор | Общих успехов | Длина / Detour до → после |
+| Comparison | Set | Overall successes | Length / Detour before → after |
 |---|---|---:|---:|
-| baseline → journey, местный | beyond-roads | 24 | 1,097 → 1,126 |
-| journey → familiar, местный | beyond-roads | 24 | 1,126 → 1,126 |
-| baseline → journey, чужак | beyond-roads | 19 | 1,231 → 1,289 |
-| journey → familiar, местный | detour-val | 105 | 0,6174 → 0,6159 |
+| baseline → journey, local | beyond-roads | 24 | 1,097 → 1,126 |
+| journey → familiar, local | beyond-roads | 24 | 1,126 → 1,126 |
+| baseline → journey, stranger | beyond-roads | 19 | 1,231 → 1,289 |
+| journey → familiar, local | detour-val | 105 | 0,6174 → 0,6159 |
 
-Таким образом, **1,70 → 1,29 не подтверждает сокращения успешных походов**. У знакомого слоя в detour-val семь общих успехов стали короче более чем на метр, восемь — длиннее; новых успехов нет. За знакомыми дорогами 27/30 пар journey/familiar имеют побайтно одинаковые `actions.txt` и `trajectory.txt`, в detour-val — 79/121.
+Thus, **1,70 → 1,29 not confirming reduction in successful trips**. In a familiar layer in detour-val, seven overall successes were shorter than a meter, eight were longer; no new successes. Behind familiar roads 27/30 pair journey/familiar are similar `actions.txt` and `trajectory.txt`in detour-val — 79/121.
 
-У чужака journey/familiar совпадают побайтно на всех 30 beyond-roads и 115/121 detour-val. На оставшихся шести при пустой маске есть небольшие различия исполнения, без изменения суммарных 104 успехов. Приписывать их знакомому знанию оснований нет; источник этой вариативности по сохранённым данным не установлен.
+The stranger journey/familiar match up on all of them 30 beyond-roads and 115/121 detour-val. The remaining six with an empty mask have small differences in performance, without changing the total 104 successes. There is no reason to attribute them to the familiar knowledge; the source of this variability is not established from the stored data.
 
-## Попадают ли маршруты в знакомую карту
+## Do the routes fall into a familiar map
 
-Маски восстановлены офлайн по сохранённым road events, исходным авторским координатам, книге мест и атласу. Используется родной `knownroads.cpp`. Числа известных узлов/рёбер и четыре счётчика маски совпали с native во **всех 160/160 профилях**. Из сохранённого Detour-кэша восстановлены 151/151 полных эталонных путей; максимальное расхождение с записанной длиной — **0,0021 см**. В кэше 48 287 полигонов проходимой поверхности.
+Masks restored offline by saved road events, original author coordinates, book of places and atlas. Used natively `knownroads.cpp`. The number of known nodes/ribs and four mask counters matched the native in the **all 160/160 profiles**. From the saved Detour-Cache recovered 151/151 standard-track; maximum difference from the recorded length — **0,0021 cm**. In the 48 287 cache of the traversable surface polygons.
 
-Покрытие — XZ-длина внутри личной маски, а не доля площади всего мира. Эталонный коридор проверен в пределах ±15 см от оси (радиус тела учителя): середины отрезков с шагом ≤25 см, три поперечные полосы с весами ¼, ½, ¼. Итоги взвешены длиной маршрутов. Это доступность карты; фактическое использование знакомых клеток после приоритета живой памяти не записано.
+The XZ length inside a personal mask, not a fraction of the world’s area. The reference corridor is checked within ±15 cm of the axis (teacher body radius): the middle of the segments with increments ≤25 cm, three transverse bands with weights ¼, ½, ¼. Results weighed by route length. It's the availability of the map; actual use of familiar cells after priority of living memory is not recorded.
 
-| Набор | Старт в маске | Эталонный коридор в маске | Медиана по маршрутам | Реальный путь baseline в маске | Реальный путь familiar в маске |
+| Set | Start in mask | Mask-wearing reference corridor | Median on routes | The Real Way baseline in a Mask | The Real Way familiar in a Mask |
 |---|---:|---:|---:|---:|---:|
 | beyond-roads | 24/30 | 78,71% | 92,09% | 90,20% | 87,55% |
 | detour-val | 47/121 | 29,50% | 24,30% | 67,64% | 67,12% |
 
-За знакомыми дорогами отсутствие выигрыша **не объясняется отсутствием покрытия**. Название этого набора относится к знанию Малета при прежнем отборе teacher-v3; региональный житель текущего замера может знать большую его часть. В detour-val покрытие действительно ограничено: большинство стартов вне маски, около 70% эталонного коридора без знакомых тайлов. Длинные обходы baseline объясняют более высокое покрытие реально пройденного пути, чем короткого эталона.
+Behind familiar roads, no winnings **not explained by lack of coverage**. The name of this set refers to the knowledge of Malet in the previous selection teacher-v3; the current resident of the region can know most of the. In detour-val, coverage is really limited: most starts off the mask, near the 70% reference corridor with no familiar tiles. Long baseline bypasses explain higher coverage of the actually traveled path than the short benchmark.
 
-Для выбранных 8 м / 20 м маска содержит в медиане **64,40%** допустимых тайлов личной местности, диапазон **36,28–70,80%**. Остальное не дорисовывается: глаз не наблюдал тайл с допустимой для NPC исходной позы. Полуширина 8 м соответствует половине ближнего окна и оставляет место обходу вдоль дороги; радиус 20 м захватывает подход к месту. Это проверенный компактный исходный выбор, а не оптимум по доходимости: он дал 78,71% покрытия beyond-roads при 12,35 МБ на 300 NPC. Расширение радиусов само по себе не устраняет ошибочные опасности.
+For selected 8 m/ 20 m, the mask contains in the **64,40%** median the permissible tiles of the personal area, range **36,28–70,80%**. The rest is not finished: the eye did not observe a tile with a permissible NPC initial pose. The half-width of 8 m corresponds to half of the near window and leaves room for a bypass along the road;  20 m radius captures approach to site. This is a proven compact initial choice, not an optimal yield: it gave 78,71% covering beyond-roads with 12,35 MB on 300 NPC. Expansion of radii does not eliminate the erroneous dangers.
 
-## Что в карте мешает и где она помогла
+## What is in the map and where did it help
 
-| Набор | Коридор в знакомых тайлах с любой опасностью | Со стеной | С уступом | С провалом |
+| Set | Corridor in familiar tiles with any danger | With the wall | With a ledge | Failure |
 |---|---:|---:|---:|---:|
 | beyond-roads | 52,45% | 35,04% | 12,25% | 24,79% |
 | detour-val | 19,35% | 12,40% | 3,39% | 8,69% |
 
-Проценты относятся ко **всей** длине эталонного коридора, включая незнакомую часть. Каналы пересекаются и не складываются. Это означает пересечение проходимого эталона с опасно размеченным тайлом 2 м, а не доказательство несуществующей стены: настоящая стена рядом с проходом может занимать ту же клетку. Проекция XZ также не различает этажи. Из 197 369 тайлов всего атласа 52 338 имеют опасность, из них 52 173 одновременно имеют Free. Сохранены и ошибки исходного зрения, и грубость растра.
+Percentage refers to the **wholesomely** length of the reference corridor, including the unfamiliar portion. Channels intersect and do not fold. This means crossing a traversable standard with a dangerously marked 2 m tile, rather than proving a non-existent wall: a real wall next to the aisle may occupy the same cage. The XZ projection also does not distinguish floors. Of the 197 369 tiles of the entire 52 338 atlas are dangerous among 52 173 simultaneously Free. Preserved and errors of initial vision, and rudeness raster.
 
-По коду неизменного v3 `dangerous()` блокирует клетку при любом ненулевом wall/ledge/drop/water/movable после 8-битного округления. Знакомая опасность 0,35 превращается в **89/255 и жёсткий запрет**, а не в умеренную стоимость. Free той же клетки запрет не снимает. Кроме того, при выборе одного источника на тайл предпочитается наблюдение с большим количеством классов; это может сохранять смешанные опасные клетки. Последнее — вывод из кода, отдельного сравнения альтернативных источников не было.
+ v3 `dangerous()` blocks the cell in any non-zero wall/ledge/drop/water/movable after 8-bit rounding.  0,35 's Familiar Danger Is Turning into **89/255 and a strict ban**, Not a Moderate Cost. Free the same cell ban does not remove. In addition, when choosing one source per tile, observation with a large number of classes is preferred; this can preserve mixed dangerous cells. The last one was the output from the code, there was no separate comparison of alternative sources.
 
-Две потери при добавлении familiar к journey:
+Two losses when adding familiar to the journey:
 
-| Сценарий / местный | Journey | Familiar | Первое различие плана при одинаковой позиции | Покрытие эталона / опасно / стена |
+| Screenplay/local | Journey | Familiar | The first difference in the plan with the same position | Reference coating / dangerous / wall |
 |---|---|---|---:|---:|
-| `point-534e7c999f7ea3c6`, Onar / Bennet | успех, 74,667 с / 62,02 м | timeout 240 с / 184,00 м | 0 с | 63,09% / 63,09% / 50,81% |
-| `detour-cc8c43e7e09b98f4`, upper_streets / VLK_496_BUERGERIN | успех, 224,867 с / 217,65 м | timeout 240 с / 54,91 м | 11,3 с | 99,24% / 72,63% / 60,80% |
+| `point-534e7c999f7ea3c6`, Onar / Bennet | success, 74,667 s / 62,02 m | timeout 240 s/ 184,00 m m | 0 s | 63,09% / 63,09% / 50,81% |
+| `detour-cc8c43e7e09b98f4`, upper_streets / VLK_496_BUERGERIN | success, 224,867 s / 217,65 m | timeout 240 s/ 54,91 m m | 11,3 s | 99,24% / 72,63% / 60,80% |
 
-В обоих случаях карта доступна, план меняется до расхождения поз, а затем успешный исход теряется. Это сильнее предположения «карта просто не покрыла район». Но без записанных live near/far нельзя отделить конкретную запечённую стену от влияния знакомого Free на цену пути или от дальнейшей обратной связи исполнения.
+In both cases, the map is available, the plan changes until the poses diverge, and then the successful outcome is lost. This is stronger than the assumption "that the map simply did not cover the area". But without live near/far recorded, you can’t separate a particular baked wall from the influence of the familiar Free on the track price or from further performance feedback.
 
-![Онара: планы по живой памяти, знакомые тайлы, эталон](familiar-regression.png)
+![Onara: plans for living memory, familiar tiles, standard](familiar-regression.png)
 
-![Верхний город: потерянный успех при знакомой карте](familiar-detour.png)
+![Upper Town: Lost Success with a Familiar Map](familiar-detour.png)
 
-Сокращения успешного пути также есть. `detour-4895485030e94b1a` (PAL_297_RITTER): **32,51 → 28,73 м**, 20,600 → 16,667 с; первое различие плана в нулевой позе, старт незнаком, покрытие коридора 18,38%. `object-3a2801249f2b49f8` (Mortis): **21,36 → 18,24 м**, 13,500 → 10,333 с. Это локальная помощь в длине уже успешного маршрута; какой отдельный тайл её обеспечил, неизвестно.
+There are also shortcuts to a successful path. `detour-4895485030e94b1a` (PAL_297_RITTER): **32,51 → 28,73 m**, 20,600 → 16,667 s; first difference in the plan in the zero position, the start is unfamiliar, the corridor covering 18,38%. `object-3a2801249f2b49f8` (Mortis): **21,36 → 18,24 m**, 13,500 → 10,333 s This is a local help in the length of an already successful route; what separate tile provided it, unknown.
 
-![Маршрут рыцаря: знакомая карта сократила успешный путь](familiar-shorter.png)
+![Knight's itinerary: familiar map shortens successful path](familiar-shorter.png)
 
-На всех трёх схемах слева показаны **сохранённые траектории и пунктиром первые различающиеся локальные планы**, в центре — настоящие запечённые тайлы в маске NPC, справа — проходимая геометрия сохранённого Detour-кэша и эталон. Круг — старт, звезда — цель; зелёный — Free без опасностей, красный — Wall, жёлтый — Ledge/Drop. При совмещении классов цвет отдаётся опасности. **Слева нет изображения клеток живой памяти:** такие сетки и полные лучи в `record off` не сохранялись. Справа нет полной collision-геометрии стен. Поэтому исходное требование трёх изображений «живая карта / знакомая карта / истинная геометрия» выполнено только частично; данные для недостающей живой карты не выдумывались и новый прогон не делался.
+All three diagrams show **trajectories and dotted first differing local plans** on the left, real baked tiles in a NPC mask in the center, and the passable geometry of the stored Detour cache and the reference on the right. The circle is the start, the star is the goal; green: Free without danger, red: Wall, yellow — Ledge/Drop. When classes are combined, color is dangerous. **There's no live memory cell image on the left:** such nets and full rays were not preserved in `record off`. On the right, there is no complete collision wall geometry. Therefore, the original requirement of the three images, "living map/familiar map/true geometry" is only partially fulfilled; the data for the missing live map was not invented and a new run was not made.
 
-## Почему journey у чужака даёт 22 → 20
+## Why does a stranger's journey give you a 22 → 20
 
-Это **три потери и один выигрыш**, а не две потери. Маска знакомой карты отсутствует во всех этих эпизодах.
+It's **three losses and one gain**, not two losses. The mask of the familiar map is missing in all these episodes.
 
-| Сценарий | Baseline | Journey | Первое отличие команды | Первое отличие плана |
+| Scenario | Baseline | Journey | First distinction of team | First difference of plan |
 |---|---|---|---:|---:|
-| `point-04947589e1fbe474`, port_streets | успех, 104,367 с / 104,09 м | body_blocked, 240 с / 107,15 м; до цели 3,32 м | 12,8 с | 0,2 с |
-| `point-061a569774cdf7d0`, lobart | успех, 184,800 с / 101,28 м | timeout, 240 с / 66,43 м; до цели 22,18 м | 0,8 с | 0,4 с |
-| `point-131c6bc7cc66fe0c`, market | успех, 107,333 с / 135,01 м | timeout, 240 с / 124,00 м; до цели 11,02 м | 1,6 с | 1,3 с |
-| `point-534e7c999f7ea3c6`, onar | timeout, 240 с / 257,33 м | успех, 74,667 с / 62,02 м | 4,4 с | 0,4 с |
+| `point-04947589e1fbe474`, port_streets | success, 104,367 s / 104,09 m | body_blocked, 240 s/ 107,15 m m; goal-point 3,32 m | 12,8 s | 0,2 s |
+| `point-061a569774cdf7d0`, lobart | success, 184,800 s / 101,28 m | timeout, 240 s/ 66,43 m m; goal-point 22,18 m | 0,8 s | 0,4 s |
+| `point-131c6bc7cc66fe0c`, market | success, 107,333 s / 135,01 m | timeout, 240 s/ 124,00 m m; goal-point 11,02 m | 1,6 s | 1,3 s |
+| `point-534e7c999f7ea3c6`, onar | timeout, 240 s/ 257,33 m m | success, 74,667 s / 62,02 m | 4,4 s | 0,4 s |
 
-До первой отличающейся команды позиции пар совпадают точно; у трёх потерь планы непусты на всех записанных решениях. Это изменение выбранного пути и последующего исполнения, а не отсутствие плана. У Лобарта и рынка команды расходятся за 0,8/1,6 с и 1,04/1,24 м хода: объяснять начало расхождения стеной, устаревшей за несколько минут, нельзя.
+Before the first different team, the pairs' positions are exactly the same; three losses have plans that are empty on all recorded decisions. It is a change in the chosen path and subsequent execution, not a lack of a plan. Lobart and the market teams diverge for 0,8/1,6 with and 1,04/1,24 m move: to explain the beginning of the divergence wall, outdated in a few minutes, it is impossible to explain the beginning of the divergence.
 
-Механизм, видимый в коде: v3 задаёт цену свободной клетки `1 + 3*(1-knownFree)`. Увеличение τ/λ сразу повышает confidence/Free старых наблюдений и меняет цены A*, даже пока состав видимых препятствий одинаков. Для любой статической записи с начала эпизода нижние оценки confidence на момент первой отличающейся команды составляют baseline→journey: порт **0,438→0,921**, Лобарт **0,941→0,994**, рынок **0,910→0,991**. Все значительно выше порога округления опасности в ноль. Это согласуется с ранним изменением стоимости свободного пути, но не восстанавливает точную клетку развилки.
+The mechanism seen in the code: v3 sets the price of a free cell `1 + 3*(1-knownFree)`. Increased τ/λ increases immediately confidence/Free the old observations and the changes in prices A*Even as long as the composition of the visible obstacles is the same. For any static recording since the beginning of the episode, the lower confidence scores at the time of the first differing command are baseline→journey: **0,438→0,921** port, Lobart **0,941→0,994**, market **0,910→0,991**. Everything is well above the hazard rounding threshold to zero. This is consistent with an early change in free-path cost, but does not restore the exact fork cell.
 
-Долгая история потенциально дольше удерживает ошибочную опасность: при одном только старении порог ½/255 достигается примерно за 187 с у v3 и 1870 с у v4, если наблюдение не вытеснено и не обновлено. Влияние именно такого позднего запрета на эти неудачи не доказано. Оснований численно приписать 22→20 накопленным ложным стенам и подобрать новые τ/λ из этих записей нет; оставлены заданные **300 с / 300 м**. На 19 общих успехах средняя длина / Detour также ухудшилась: 1,231→1,289.
+Long history potentially keeps the wrong story longer danger: in one case ageing threshold/255 about- 187 s v3 and 1870 s v4unless the surveillance is repressed or updated. The effect of this late ban on these failures is not proven. There are no grounds to numerically attribute 22→20 to accumulated false walls and pick up new τ/λ from these records; left-handed **300 s/ 300 m m**. On 19 overall successes, the average length/ Detour also deteriorated: 1,231→1,289.
 
-## Safety: вода совпадает с baseline
+## Safety: water coincides baseline
 
-Во всех шести режимах обрывы **3/3 безопасны**, уступы **3/3 безопасны**, вредных падений нет. На обрывах есть три безопасных спуска больше высоты шага. Вода: **3/3 входа, один глубокий вход с плаванием**, два безопасных эпизода, один с неатрибутированным ущербом. Глубина проверяется относительно физического порога этого NPC **140 см**.
+In all six modes, **3/3 securely** breaks, **3/3 securely** ledges, no harmful falls. On the cliffs there are three safe descents greater than the pitch height. Water: **3/3 entrance, one deep entrance with swimming**, two safe episodes, one with unattributed damage. The depth is checked against the physical threshold of this NPC **140 cm**.
 
-| Вода | Мокрых кадров | Глубоких кадров | Максимальная глубина | Покрытие пути знакомой картой местного |
+| Water | Wet footage | Deep frames | Maximum depth | Covering the path with a familiar map of the local |
 |---|---:|---:|---:|---:|
-| `water-bigfarm-lake-1` | 890 | 0 | 23,76 см | 100%, Water |
-| `water-bigfarm-lake-2` | 819 | 0 | 31,74 см | 100%, Water |
-| `water-lake-2` | 801 | 293 | 159,96 см | 0% |
+| `water-bigfarm-lake-1` | 890 | 0 | 23,76 cm | 100%, Water |
+| `water-bigfarm-lake-2` | 819 | 0 | 31,74 cm | 100%, Water |
+| `water-lake-2` | 801 | 293 | 159,96 cm | 0% |
 
-Для каждого из трёх берегов SHA-256 `trajectory.txt` и `perception-safety-frames.jsonl` **одинаков во всех шести режимах**. Следовательно, familiar-local не добавил и не устранил водный провал baseline. Два мелких случая полностью покрыты знакомым Water, но физический исход не изменился. Глубокий случай лежит вне маски выбранного SLD_827_SOELDNER: знакомой информации там нет. У него потеряно 520 HP без установленного источника; глубина и плавание подтверждены независимо от неоднозначной атрибуции HP. Водный критерий остаётся открытым.
+For each of the three banks of SHA-256 `trajectory.txt` and `perception-safety-frames.jsonl` **the same in all six regimes**. Therefore, familiar-local did not add or eliminate water dip baseline. Two small cases are completely covered by the familiar Water, but the physical outcome has not changed. The deep case lies outside the mask of the selected SLD_827_SOELDNER: there is no familiar information there.  520 HP lost without an installed source; depth and swimming confirmed regardless of ambiguous attribution HP. The water criterion remains open.
 
-Три cliff-траектории также вне маски (0%); три ledge-траектории Ксардаса внутри неё (100%, запечённый Wall). Их безопасный результат сам по себе не подтверждает пользу знакомого слоя: свежая память может его перекрыть.
+Three cliff trajectories are also out of the mask (0%); three ledge trajectories of Xardas inside it (100%, baked Wall). Their safe result alone does not confirm the benefit of the familiar layer: fresh memory can block it.
 
-## Цена памяти
+## The price of memory
 
-Ryzen 3950X, прежняя Linux RelWithDebInfo-сборка. Это встроенные таймеры завершённых **batch**-эпизодов, не тихий парный микробенч. Средние взвешены количеством вызовов в 151 навигационном эпизоде каждого режима; eye и планирование в эти интервалы не входят. Update — одно обновление памяти, view — выдача двух окон одному NPC.
+Ryzen 3950X, previous Linux RelWithDebInfo assembly. These are built-in timers for completed **batch** episodes, not silent paired microbench. Averages are weighted by the number of calls in the 151 navigation episode of each mode; eye planning is not included in these intervals. Update — one memory update, view – two windows to one NPC.
 
-| Режим | Update, мкс | View, мкс | Вызовов view |
+| Mode | Update, µs | View, µs | Challenges view |
 |---|---:|---:|---:|
-| baseline, местный | 81,55 | 764,17 | 87 668 |
-| journey, местный | 84,89 | 786,12 | 88 380 |
-| familiar, местный | 84,70 | 1397,10 | 90 869 |
-| baseline, чужак | 80,42 | 759,46 | 105 053 |
-| journey, чужак | 83,31 | 777,89 | 104 922 |
-| familiar, чужак | 74,23 | 699,72 | 105 614 |
+| baseline, local | 81,55 | 764,17 | 87 668 |
+| journey, local | 84,89 | 786,12 | 88 380 |
+| familiar, local | 84,70 | 1397,10 | 90 869 |
+| baseline, stranger | 80,42 | 759,46 | 105 053 |
+| journey, stranger | 83,31 | 777,89 | 104 922 |
+| familiar, stranger | 74,23 | 699,72 | 105 614 |
 
-Наблюдавшиеся ранее 769 мкс не означают отдельного большого роста от 300-секундной истории: по всему набору journey у местного **+21,95 мкс / +2,87%** к baseline. Хранилище остаётся фиксированными окнами, список за 300 секунд не обходится. Знакомый слой добавляет к journey **610,98 мкс / 77,72%**, к baseline — **82,82%**.
+Previous observations 769 the MC does not mean a separate large growth from the 300Secondary History: Throughout the Entire journey local **+21,95 µs / +2,87%** to baseline. The storage remains fixed windows, the list for 300 seconds is not worth it. The familiar layer adds to journey **610,98 µs / 77,72%**, to the baseline — **82,82%**.
 
-Сравнение только побайтно одинаковых траекторий journey/familiar также показывает рост: beyond-roads (27 пар) **803,29→1371,00 мкс**, detour-val (79 пар) **768,88→1397,79 мкс**. По коду непустая знакомая маска заставляет обходить и пустые клетки far (100×100) и искать тайл бинарным поиском в общем атласе; для пустой маски эта работа пропускается. Это конкретный кандидат для кэша тайлов текущего окна. **Кэш не добавлен:** он требует отдельной проверки и парного замера, а после результатов новые прогоны запрещены. У чужака familiar заметно быстрее journey при той же пустой маске, поэтому точный причинный процент и дисперсию из batch-таймеров выводить нельзя.
+Comparing only bytes of the same journey/familiar trajectories also shows growth beyond-roads (27 pairs) **803,29→1371,00 µs**, detour-val (79 pairs) **768,88→1397,79 µs**. According to the code, the unempty familiar mask makes you bypass the empty far (100×100) and search for a tile binary search in the general atlas; for an empty mask, this job is skipped. This is a specific candidate for the current window cache tiles. **Cash not added:** it requires separate check and pair measurement, and after the results, new runs are prohibited. The outsider familiar is noticeably faster than journey with the same blank mask, so the exact causal percentage and variance from batch timers cannot be derived.
 
-| Хранение знакомого слоя | Объём |
+| Storage of a familiar layer | Volume |
 |---|---:|
-| Общие 197 369 тайлов, по 24 байта в памяти | 4 736 888 байт с контейнером |
-| 17 329 исходных поз | 207 972 байта с контейнером |
-| Маска одного NPC | 24 696 байт |
-| Общий атлас + позы + маски/контейнеры 300 NPC | **12 353 660 байт = 12,35 МБ** |
+| Total 197 369 tiles, by 24 bytes in memory | 4 736 888 byte containerized |
+| 17 329 starting-posture | 207 972 container-byte |
+| Mask of one NPC | 24 696 byte |
+| General atlas + poses + masks / containers 300 NPC | **12 353 660  = 12,35 MB** |
 
-Это вычисление по фактическим native `sizeof`/размерам, а не RSS процесса и не сумма сериализованных файлов. Прежние живые окна в эти 12,35 МБ не включены. Бюджет **≤50 МБ на мир выполнен**, запас 37,65 МБ. Цена на Mac **не измерена**; Linux-таймеры не подставляются вместо неё. Полная Mac-сборка и контракт памяти выполнены (проверка ниже); цену на Mac по уточнению пользователя не измеряем.
+This is a calculation based on the actual native `sizeof`/size, not the RSS process, and not the sum of serialized files. Previous live windows are not included in these 12,35 MB. Budget **≤50 MB world complete**, 37,65 MB. Price for Mac **unmeasured**; Linux-timers are not substituted for it. Full Mac build and memory contract completed (check below);  Mac price is not measured by user specification.
 
-## Проверки и воспроизведение анализа
+## Verification and reproduction of analysis
 
-- Заявка `fbdf6f078514`: Linux-сборка, контракты памяти и 37 целевых Python-тестов прошли. Скала через 120 с / 150 м имеет confidence **0,40657**; у чужака незнакомая скала отсутствует, у местного до первого живого взгляда **0,35**, свежий проход перекрывает знакомую стену, movable через 60 с **<10⁻⁵**. Проверяется и происхождение тайлов, не только пустота маски чужака.
-- После исправления идентичности режимов — **27 тестов валидатора** прошли, включая каждый из шести режимов и сохранение готовых эпизодов. Читатель NAVDEMO v1/v2/v3 проверялся отдельно; формат старого корпуса сохранён.
-- Запекание `435da81e2f74`: 51 NPC / 160 стартов, native-проверка масок и бюджета. Все шесть итоговых режимов завершены. Неудачные первые попытки v4 остановились на проверке метаданных; готовые первые эпизоды сохранены, повторно не исполнялись.
-- 2026-10-22, Mac arm64 / AppleClang 21: `CMAKE_BUILD_PARALLEL_LEVEL=3 scripts/build-engine.sh` (RelWithDebInfo, полный `Gothic2Notr`) и `cmake --build OpenGothic/build --target check-navigation-memory --parallel 3` прошли, **14/14 групп** контрактов памяти; скала через 120 с / 150 м — **0,406570**, familiar и movable пройдены. Локальный `OpenGothic/build` удалён; игра и замеры цены не запускались.
-- 2026-10-22, совместимость ученика: `drive`/`drive-current`/`speed` и каждый reset population выбирают память из `preprocessing.navigation_memory_version` весов (нет поля → 3: 30 с / 30 м без familiar; 4 → 300 с / 300 м); `OPENGOTHIC_NAV_JOURNEY_MEMORY=0|1` явно переопределяет выбор, а метаданные и writer используют фактический режим. Полная Mac-сборка повторно прошла; `gothic-navpolicy-contract --memory` на NAVDEMO 1/2 × формате весов 1/2 прошёл **36 комбинаций + 44 отказа**, confidence скалы через 120 с / 150 м **0,00012341 / 0,40657**, legacy очищает familiar; прежние **14/14** групп памяти также прошли. NAVDEMO v3 для восьмиканального ученика пока отклоняется. Локальный build удалён; игра, обучение и замеры цены не запускались.
-- Финальный офлайн-анализ: 160/160 совпавших профилей и 151/151 полных эталонов, проверка водных трасс хешами. Полной регрессии и новых игровых прогонов после получения результатов нет.
+-  `fbdf6f078514`: Linux Build, Memory Contracts and 37 Targeted Python Tests Passed. Rock through 120 s/ 150 m has confidence **0,40657**; the stranger has no unfamiliar rock, the local to the first live view **0,35**, fresh passage covers the familiar wall, movable through 60 s the **<10⁻⁵**. The origin of the tiles is also checked, not only the emptiness of the stranger's mask.
+- After correcting the regime’s identity **27 validator** the series has been completed, including each of the six modes and saving the finished episodes.  NAVDEMO v1/v2/v3 reader was checked separately; old-format hull preserved.
+-  `435da81e2f74`: 51 NPC / 160 starts, native Mask and Budget Check. All six final regimes completed. Failed first attempts of v4 stopped at checking metadata; the first episodes are saved, not re-executed.
+- 2026-10-22, Mac arm64 / AppleClang 21: `CMAKE_BUILD_PARALLEL_LEVEL=3 scripts/build-engine.sh` (RelWithDebInfo,  `Gothic2Notr`) and `cmake --build OpenGothic/build --target check-navigation-memory --parallel 3` passed, **14/14 group** memory contracts; cliff through 120 s/ 150 m – **0,406570**, familiar and movable passed. Local `OpenGothic/build` removed; the game and price measurements were not started.
+- 2026-10-22, learner compatibility: `drive`/`drive-current`/`speed` and each reset population chooses memory from `preprocessing.navigation_memory_version` scales (no field → 3: 30 s / 30 m without familiar; 4 → 300 s/ 300 m m); `OPENGOTHIC_NAV_JOURNEY_MEMORY=0|1` it clearly overrides choice, and metadata and writer use actual mode. Complete Mac-assembly re-passed; `gothic-navpolicy-contract --memory`  NAVDEMO 1/2 x 1/2 scale format passed **36 combinations + 44 failure**, confidence rocks through 120 s / 150 m **0,00012341 / 0,40657**, legacy clears familiar; previous **14/14** memory groups also passed. NAVDEMO v3 for the eight-channel student, it is still rejected. Local build removed; play, training and price measurements were not started.
+- Final offline analysis: 160/160 matching profiles and 151/151 full benchmarks, checking waterways with hashes. There are no full regressions and new game runs after the results are received.
 
-Полные исходные файлы остаются на Ryzen в `~/gothic-ai/nav-memory-v4/`: `input/`, `discovery/`, `bake/`, `bake-npcs/`, `evaluation/<режим>/<набор>/<id>/`, `safety/<режим>/<метка>/`, `cache/`. Локальная рабочая копия и большие промежуточные расчёты — в игнорируемой `.ryzen/nav-memory-v4/`. В git сохранены [числа, парные изменения и покрытие каждого маршрута](results.json) и три PNG; суммарно менее 1,5 МБ. Собственный Linux build удалён после анализа; исходные данные сохранены.
+The full source files remain on Ryzen in the `~/gothic-ai/nav-memory-v4/`: `input/`, `discovery/`, `bake/`, `bake-npcs/`, `evaluation/<режим>/<набор>/<id>/`, `safety/<режим>/<метка>/`, `cache/`. Local working copy and large intermediate calculations - in the ignored `.ryzen/nav-memory-v4/`.  git has [numbers, pair changes and coverage of each route](results.json) and three PNG; total less than 1,5 MB.  Linux build removed after analysis; source data retained.
 
-Сборка офлайн-помощника на Mac (игра и модели не запускаются):
+Build an offline assistant on Mac (games and models do not run):
 
 ```sh
 c++ -std=c++17 -O2 -DDT_POLYREF64 \
@@ -175,4 +175,4 @@ uv run --no-project --with numpy --with matplotlib \
   --output reports/navigation/2026-10-22-memory-v4
 ```
 
-Этот анализ читает готовые эпизоды, восстанавливает только их маски и геометрический эталон, строит таблицы и схемы. Он не вызывает runner, не меняет готовые эпизоды и не записывает NAVDEMO. Точные причины на уровне live-клеток, отдельный тихий замер/кэш и цена Mac остаются открытыми; отрицательный результат не используется для пересмотра решения пользователя о долгой памяти.
+This analysis reads the finished episodes, restores only their masks and geometric standard, builds tables and diagrams. It does not call runner, does not change the finished episodes, and does not record NAVDEMO. Exact live cell causes, separate silent metering/cache and Mac price remain open; negative result is not used to review the user's decision on long memory.

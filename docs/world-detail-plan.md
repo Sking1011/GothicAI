@@ -1,420 +1,420 @@
-# Проработка мира Хориниса
+# Adding detail to the world of Khorinis
 
-Статус: план, 2026-10-24. Пользователь попросил подумать, какие модели сделать лучше и современнее и как сделать мир живее: «та же лестница не имеет ступеней, просто текстура. Или прилавки на рынке сделать более детализированными». На вопрос, насколько отходить от оригинала, ответил так: «мы можем улучшать разные аспекты сохраняя атмосферу. Различные детали и улучшения мы свободно можем добавлять».
+Status: plan, 2026-10-24. The user asked to think about which models to make better and more modern and how to make the world "livelier: The same staircase has no steps, just texture. Or make the market more detailed". When asked how far away from the original, he replied, We can "improve on different aspects while preserving the atmosphere. We can add various details and improvements freely".
 
-Текстуры города переделываются по [конвейеру ремастера](remaster-pipeline.md). Этот план — о том, чего текстурой не сделать: объём, предметы, следы жизни, движение, свет.
+The city's textures are being reworked [pipeline](remaster-pipeline.md). This plan is about what texture can't do: volume, objects, traces of life, movement, light.
 
-## Как работает сейчас
+## How it works now
 
-Что движок уже умеет и что этому плану понадобится.
+What the engine already knows and what this plan will need.
 
-| Возможность | Есть | Где |
+| Possibility | There is | Location |
 |---|---|---|
-| Свои текстуры и карты на меше мира и на предметах | да | [own-content.md](own-content.md), `materials.json` |
-| Своя модель вместо предмета мира по имени визуала: статичный меш, эмиттер, ткань | да | `meshes/meshes.json`, [features.md](features.md) |
-| Ткань флагов, знамён и парусов в 40 м от героя (135 м для флагов и парусов корабля) | да; корабельные флаги и оба верхних паруса активны с набережной порта (до 135 м) и реагируют на `ElementalField` | `common/physics/cloth.*`, `clothvisual.cpp`, [ассет `harbour-motion`](../reports/content/remaster/harbour-motion/README.md#ткань), [отчёт](../reports/render-features/2026-12-03-world-cloth-fire/README.md) |
-| Тени точечных светильников, свет не проходит сквозь стены | да | [features.md](features.md) |
-| Поставить новый статичный меш, свет или PFX базы/контента, убрать/сдвинуть базовый предмет по ID, поправить лампу базы на месте | да: `worlds/<МИР>/vobs.d/*.json`, `OPENGOTHIC_VOB_LAYERS=0`; remove/move — несохраняемые статичные `zCVob`, эмиттеры — обычные `zCVob` с PFX без коллизии и записи в сейв; light — цвет, дальность, предел вблизи и мерцание лампы базы без смены ID и места | [формат слоя](asset-migration.md#данные-мира), `gothic-vob-layer-test`, `check-vob-layer`, бенч `vob-layer` |
-| Свои описания PFX без пересборки программ | да: `particles.d/*.json`, наследование полей `C_PARTICLEFX` от базового или своего ранее объявленного эффекта; общий загрузчик и валидатор | [формат частиц](asset-migration.md#данные-мира), `check-particles`, `gothic-vob-layer-test` |
-| Заменить геометрию меша мира (лестница, кромка кровли) | да, инструментом [`world_edit.py`](remaster-pipeline.md#правка-геометрии-мира): правка — функция над куском, несколько правок в одном куске складываются, сверка границ, рёбер и материалов. Правки: лестница порта (`stairs-3`, включена) и провалы кровли хижины (`roofholes-2`, включены в `working-8`); провалы и кромка на всех кровлях гонта города (`cityroofs-1`, [ассет `city-roof-volume`](../reports/content/remaster/city-roof-volume/README.md), включены в `working-10` вместе с лестницей к казармам) | `content/worlds/<МИР>/chunks/*.glb`, `scripts/content/world/`, `data/content/world-edits.jsonl` |
-| Расставить добавки слоем по земле и стенам: высота по пятну габарита на меше мира, пол — под ближайшей точкой пути, привязка к ближайшей стене, ящик на ящике | да, [`harbour_life.py`](../scripts/content/harbour_life.py); следы жизни порта (М4) — слой `vobs.d/harbour-life.json`, 20 добавок, не включён | `data/content/world/harbour-life-placements.json`, [ассет `harbour-life`](../reports/content/remaster/harbour-life/README.md) |
-| Дым и свет слоем с привязкой к предмету: огонь, дым и свет жаровни в осях её столба; дым порта (М5) — из провалов кровли над двумя горящими очагами, жаровни — вдоль дороги к кораблю; не включено | да, [`harbour_motion.py`](../scripts/content/harbour_motion.py); свет и эмиттеры слоя горят круглые сутки, теней точечного света без `-rt 1` нет; дым — свои PFX `OWN_HUT_SMOKE_04`/`_06` (Д2б), по эмиттеру на провал, со своим спрайтом `OWN_HUT_SMOKE` из `content/materials` (нужен движок с Е4, [#695](https://github.com/kaifaty/GothicAI/pull/695)); спрайт собирает `harbour_motion.py texture` из базы игрока; плотность r7 d4 — 8 частиц/с при альфе 104, днём читается ([r7](../reports/content/remaster/harbour-motion/README.md#r7-гуще-чтобы-днём-читался--d4-в-слое)); эмиттер слоя может наклоняться по ветру (`tilt`) | `data/content/world/harbour-motion-placements.json`, `vobs.d/harbour-motion.json`, `data/content/particles.d/harbour-smoke.json` |
-| Свечение окон ночью из карты материала | нет | шаг Д3 |
-| Параллакс по карте высот | да: `parallax` в `materials.json` (`orm.a` DXT5 или `source: "ao"`), `OPENGOTHIC_PARALLAX=0` | шаг Д4, [отчёт](../reports/render-features/2026-12-01-wet-pom/README.md) |
-| Пятна сырости и грязи поверх меша (декали) | да: `worlds/<МИР>/decals.d/*.json`, `OPENGOTHIC_WORLD_DECALS=0` / `[INTERNAL] worldDecals=0` | шаг Д5, [отчёт](../reports/render-features/2026-12-01-pbr-decals/README.md), `gothic-world-decals-test` |
-| Цена двух наборов контента на одном Ryzen-стенде: p50/p95, Δ, разброс, треугольники и draw calls | `scripts/perf-content.sh <A> <B> [места]`, порядок A B B A, по умолчанию порт и рынок | [performance.md](performance.md#цена-набора-контента-ц1) |
+| Textures and maps on the world and on objects | yes | [own-content.md](own-content.md), `materials.json` |
+| His model instead of the object of the world by the name of visual: static mesh, emitter, fabric | yes | `meshes/meshes.json`, [features.md](features.md) |
+| Fabric of flags, banners and sails in 40 m from the hero (135 m for flags and sails of the ship) | yes; ship flags and both upper sails are active from the port embankment (up to 135 m) and react to the sea `ElementalField` | `common/physics/cloth.*`, `clothvisual.cpp`, [asset `harbour-motion`](../reports/content/remaster/harbour-motion/README.md#fabric), [report](../reports/render-features/2026-12-03-world-cloth-fire/README.md) |
+| Shadows of spotlights, light does not pass through walls | yes | [features.md](features.md) |
+| Put a new static mix, light or PFX base/content, remove/shift the base item over ID, correct the base lamp in place | yes: `worlds/<МИР>/vobs.d/*.json`, `OPENGOTHIC_VOB_LAYERS=0`; remove/move — unsaved static `zCVob` emitters are ordinary `zCVob` with PFX without collision and save writing; light — color, range, near limit and flickering base lamp without changing ID and place | [layer](asset-migration.md#world-data), `gothic-vob-layer-test`, `check-vob-layer`, bench `vob-layer` |
+|  PFX descriptions without reassembling programs |  `particles.d/*.json`, the inheritance of `C_PARTICLEFX` fields from the base effect or its previously announced effect; loader-validator | [particle-like](asset-migration.md#world-data), `check-particles`, `gothic-vob-layer-test` |
+| Replace the geometry of the world's (mesh staircase, roofing edge) | yes, the [`world_edit.py`](remaster-pipeline.md#editing-the-geometry-of-the-world) tool: editing is a function above the piece, several edits in one piece are folded, reconciliation of borders, ribs and materials. Edit: Port staircase (`stairs-3`, included) and hut roof failures (`roofholes-2`, included in the `working-8`); dips and edges on all roofs of the city's shingle (`cityroofs-1`, [asset `city-roof-volume`](../reports/content/remaster/city-roof-volume/README.md), included in `working-10` along with the staircase to the barracks) | `content/worlds/<МИР>/chunks/*.glb`, `scripts/content/world/`, `data/content/world-edits.jsonl` |
+| Place the additives layer on the ground and walls: the height on the spot of the dimensions on the world's mesh, the floor - under the nearest point of the way, binding to the nearest wall, a box on a box | yes, [`harbour_life.py`](../scripts/content/harbour_life.py); traces of port life (M4) - layer `vobs.d/harbour-life.json`, 20 supplements, not included | `data/content/world/harbour-life-placements.json`, [asset `harbour-life`](../reports/content/remaster/harbour-life/README.md) |
+| Smoke and light are a layer with reference to the object: fire, smoke and light roasting in the axes of its pole; port smoke (M5) - from the roof failures over two burning hearths, the brazier - along the road to the ship; off-board | yes, [`harbour_motion.py`](../scripts/content/harbour_motion.py); light and emitters of the layer burn around the clock, there are no shadows of spot light without `-rt 1`; smoke is its own PFX `OWN_HUT_SMOKE_04`/`_06` (D2)b the emitter to fail with its `OWN_HUT_SMOKE` sprit from `content/materials` (needs engine with E4, [#695](https://github.com/kaifaty/GothicAI/pull/695)); sprit collects `harbour_motion.py texture` from the player's base;  r7 d4 — 8 particles/s at alpha 104, read during the day ([r7](../reports/content/remaster/harbour-motion/README.md#r7-thicker-to-read-during-the-day---d4-in-the-layer)); the emitter of the layer can be tilted in the wind (`tilt`) | `data/content/world/harbour-motion-placements.json`, `vobs.d/harbour-motion.json`, `data/content/particles.d/harbour-smoke.json` |
+| Glowing windows at night from a map of material | no | step3 |
+| Parallax on the elevation map | yeah `parallax` in `materials.json` (`orm.a` DXT5 or `source: "ao"`), `OPENGOTHIC_PARALLAX=0` | step4, [report](../reports/render-features/2026-12-01-wet-pom/README.md) |
+| Spots of dampness and dirt over the mesh (decals) | yes: `worlds/<МИР>/decals.d/*.json`, `OPENGOTHIC_WORLD_DECALS=0` / `[INTERNAL] worldDecals=0` | step5, [report](../reports/render-features/2026-12-01-pbr-decals/README.md), `gothic-world-decals-test` |
+| The price of two sets of content on one Ryzen-test bench: p50/p95, Δ, scatter, triangles and draw calls | `scripts/perf-content.sh <A> <B> [места]`, order A B B A by default port and market | [performance.md](performance.md#price-of-content-set-c1) |
 
-Лестница порта `HARBOUR_STAIRS_01` — часть меша мира: наклонная плоскость на 1 261 м², ступени на ней нарисованы. Прилавки рынка (`NW_CITY_MARKETSTALL_*`) — предметы мира, их можно подменять уже сейчас. 21 модель рынка построена 2026-10-20, но не прошла конвейер и не включена ([набор рынка](../reports/content/2026-10-market-set/README.md)).
+Port staircase `HARBOUR_STAIRS_01` Part of the world's sway: the sloping plane on 1 261 m², stage painted on. Market shelves (`NW_CITY_MARKETSTALL_*`) are items of the world, they can be replaced now. 21 the market model is built by 2026-10-20, but it did not pass the pipeline and is not included ([market-set](../reports/content/2026-10-market-set/README.md)).
 
-## Правила
+## Rules
 
-- **Атмосфера квартала — из [арт-библии](khorinis-art-bible.md).** Добавлять и улучшать можно без отдельного согласия, если это сохраняет настроение квартала и его правила. Порт остаётся сырым и бедным, верхний квартал — чистым и закрытым: там хлама мало.
-- **Главная деталь оригинала остаётся.** Убрать её или заменить другой — по-прежнему вопрос пользователю.
-- **Каждый предмет сначала проектируется.** Чей он, зачем стоит здесь, как стареет — по скиллу [`object-design`](../.agents/skills/object-design/SKILL.md). Модель строится в Blender по скиллу [`blender-3d`](../.agents/skills/blender-3d/SKILL.md). Типовой ассет без замысла — это [дефолт 4](remaster-defaults.md#форма-и-главная-деталь), «коробки из Counter-Strike».
-- **Проверка — в игре.** Пары «оригинал | наше» и слепой рецензент, как у текстур. Для добавленных вещей «оригинала» нет, поэтому сравнивается весь кадр: читается ли квартал тем же местом.
-- **Число вещей ограничено.** Каждая добавка стоит кадров и памяти. Плотность и бюджет треугольников задаются на квартал и меряются.
+- **The atmosphere of the quarter - from [art-bible](khorinis-art-bible.md).** Add and improve without separate consent, as long as it keeps the mood of the quarter and its rules. The port remains damp and poor, the upper quarter is clean and closed: there is little junk there.
+- **The main detail of the original remains.** Remove it or replace it with another is still a question for the user.
+- **Each item is designed first.** Whose he is, why he stands here, how he grows old, according to the skill [`object-design`](../.agents/skills/object-design/SKILL.md). The model is built in Blender on a skill [`blender-3d`](../.agents/skills/blender-3d/SKILL.md). The typical Asset without design is [default 4](remaster-defaults.md#shape-and-main-feature), "boxes of Counter-Strike".
+- **Testing is in play.** Couples "original | is ours" and a blind reviewer, like textures. There is no "original" for added items, so the whole frame is compared: is the block read by the same place.
+- **The number of things is limited.** Each supplement is worth the staff and memory. The density and budget of triangles are set per quarter and measured.
 
-## Шаги движка
+## Engine steps
 
-| Шаг | Что | Что открывает |
+| Step | What | What's opening |
 |---|---|---|
-| Д1 | Расстановка своих объектов: файл в каталоге контента (визуал `.glb`, позиция, поворот, коллизия «нет» или «меш»), загружается вместе с миром; выключается, если убрать файл | накладные ступени и кромки, балки, следы жизни, новые эмиттеры и светильники |
-| Д2 | Новые эмиттеры через Д1: дым из труб, пар, искры кузницы, мухи | движение |
-| Д3 | Карта свечения у своих материалов: окна светятся ночью по времени суток | ночной город |
-| Д4 | Параллакс по карте высот для своих материалов | глубина ступеней и брусчатки без новой геометрии; край остаётся плоским |
-| Д5 | Декали: сырость под стоками, грязь у стен, тропинки | следы жизни без моделей |
-| Д6 | Состояние предметов от жизни NPC: прилавок открыт или накрыт, товар раскуплен | живой мир, связь с [NPC](npc-scheduler.md) |
+| D1 | Placement of its objects: a file in the content directory ( `.glb` visual, position, turn, collision "no" or "mesh"), loaded with the world; it is turned off if you delete the file | overhead steps and edges, beams, traces of life, new emitters and lamps |
+| D2 | New emitters through D1: smoke from pipes, steam, sparks of forge, flies | movement |
+| D3 | Map of glow at their materials: windows glow at night by the time of day | night-town |
+| D4 | Parallax on the elevation map for its materials | depth of steps and paving stones without new geometry; edge remains flat |
+| D5 | Decals: dampness under drains, mud at walls, paths | life-size |
+| D6 | The state of objects from life NPC: the counter is open or covered, the goods sold out | living world, a connection with [NPC](npc-scheduler.md) |
 
-Д1 — главный для новых вещей: без него не будет ничего, кроме подмены существующих предметов. Геометрию самого мира (ступени, кромки) теперь правим в сконвертированном меше, а не накладной моделью ([перенос ресурсов](asset-migration.md), решение пользователя 2026-10-24).
+D1 The main thing for new things: without it there will be nothing but the replacement of existing objects. The geometry of the world itself (steps, edges) is now governed by a converted mesh rather than an overhead model ([transfer](asset-migration.md), user decision 2026-10-24).
 
-## По кварталам
+## By blocks
 
-### Порт и бедный квартал
+### Port and Poor Quarter
 
-Настроение — сырость, работа, бедность без запустения ([П1–П4](khorinis-art-bible.md#порт-и-бедный-квартал)).
+Mood – dampness, work, poverty without desolation ([P1-P4](khorinis-art-bible.md#port-and-poor-quarter)).
 
-- **Объём.** Ступени лестниц порта поверх пандуса (Д1). Края настилов портовых кранов с торцами досок и накладками (деревянных причалов в порту нет). Кромка гонтовых кровель `ROOF_01`: видна толщина, торцы дранки.
-- **Подмена предметов.** Ящики и бочки порта (бочка уже включена), краны, пушки на набережной, сети, бухты канатов (`harbour-rigging`).
-- **Следы жизни (Д1).** Сети сушатся на стойках у рыбаков. У складов штабели ящиков, у рыбаков корзины с рыбой и вёдра. В бедном квартале дрова у стен, бельё на верёвках, мусор в углах проулков. Всё свалено, а не расставлено (П4).
-- **Движение.** Паруса корабля паладинов и флаги — ткань уже есть, нужно проверить, что она включена на этих предметах. Дым из труб таверны и хижин (Д2), чайки над водой, плеск у набережной.
-- **Свет.** Фонари вдоль набережной и свет из дверей таверны ночью (Д3).
+- **Volume.** Steps of the port staircase over the ramp (D1). The edge of the decking of port cranes with the ends of boards and linings (there are no wooden berths in the port). Crop of the shingle roofs `ROOF_01`: thickness is visible, ends of the danks.
+- **Substitution.** Port boxes and barrels (barrel already included), cranes, cannons on the embankment, nets, coves of ropes (`harbour-rigging`).
+- **Traces of life (D1).** The nets are dried on the racks of fishermen. The warehouses have stacks of boxes, the fishermen have baskets of fish and buckets. In a poor neighborhood, wood by the walls, linen on ropes, garbage in the corners of the alleys. All is laid, not set (P4).
+- **Movement.** The sails of the Paladin ship and the flags - the fabric is already there, you need to check that it is included on these items. Smoke from the pipes of the tavern and huts (D2), seagulls above the water, splashing at the embankment.
+- **Light.** Lanterns along the embankment and light from the doors of the tavern at night (D3).
 
-### Нижний город и рынок
+### Lower town and market
 
-Настроение — тесно и деловито, торговый, но не богатый город. Яркое — только малыми пятнами на товаре и ткани.
+Mood – close and businesslike, trading, but not a rich city. Bright - only small spots on the product and fabric.
 
-- **Прилавки** — первый пилот этого плана, движок не нужен. Каждый прилавок о своём хозяине:
-  - рыбный — рыба на мокрых досках, корзины, сети;
-  - оружейный — клинки на стойке;
-  - алхимический — склянки с разным уровнем;
-  - лавка старьёвщика — куча разномастного.
+- **Counters** — the first pilot of this plan, the engine is not needed. Every counter about its owner:
+  - fish - fish on wet boards, baskets, nets;
+  - gun-blade;
+  - alchemical – vial with different levels;
+  - the junk shop is a bunch of different sizes.
 
-  Навес из охристой ткани провисает, по краю прошит. Сейчас на месте прилавков `MARKETSTALL_ROOF_01` (7 штук), `_FOOD_01` (5), `_JUNKSHOP_01`, `_WEAPONS_01`, `_ALCHEMY_01`.
-- **Вывески** на кронштейнах (`NW_CITY_SIGN_*`): объёмные, кованые, качаются.
-- **Объём.** Консоли выноса верхних этажей — выступающие балки, а не только нарисованные.
-- **Следы жизни.** Тележки с товаром, бочка с водой у колодца, метла и ведро у двери лавки, горшки на подоконниках.
-- **Свет.** Окна гостиницы и таверны ночью, фонари.
+  The canopy of ochre fabric sags, stitches along the edge. Now on the site of the counters `MARKETSTALL_ROOF_01` (7 pieces), `_FOOD_01` (5), `_JUNKSHOP_01`, `_WEAPONS_01`, `_ALCHEMY_01`.
+- **Signage** (`NW_CITY_SIGN_*`) and the sleeves are slender, slender, and slender.
+- **Volume.** Top floor takeaway consoles are protruding beams, not just painted ones.
+- **Traces of life.** Carts with goods, a barrel of water at the well, a broom and a bucket at the door of the bench, pots on window sills.
+- **Light.** Hotel and tavern windows at night, lanterns.
 
-### Храмовая площадь
+### Temple Square
 
-Настроение — тихо, прохладно, тень, плющ; храм светлее и старше всего вокруг.
+Mood - quiet, cool, shadow, ivy; the temple is lighter and older than all around.
 
-- **Объём.** Ротонда храма: колонны круглые, резные пояса, ступени основания уступами. Плющ — объёмный, листья поверх стены, а не только текстура `IVY_*`.
-- **Следы жизни.** Свечи и подношения у храма, скамья у стены.
-- **Свет.** Светлый храм в тени стен — сохранить контраст, ничего ярче храма не ставить.
+- **Volume.** Rotunda of the temple: columns round, carved belts, steps of the foundation with ledges. Ivy is voluminous, leaves on top of a wall, not just texture `IVY_*`.
+- **Traces of life.** Candles and offerings at the temple, a bench by the wall.
+- **Light.** Bright temple in the shadow of the walls - to keep the contrast, nothing brighter than the temple to put.
 
-### Верхний квартал
+### Upper quarter
 
-Настроение — порядок, достаток, закрытость. Хлама мало ([библия](khorinis-art-bible.md#верхний-квартал)).
+Mood - order, prosperity, closure. Little rubbish ([grammar](khorinis-art-bible.md#upper-quarter)).
 
-- **Объём.** Кованые решётки садов `GITTERZAUN_01` — настоящие прутья. Фонтан и статуя. Люкарны и эркеры.
-- **Предметы.** Клумбы с цветами, флаги с гербом на башнях (ткань).
-- **Следы жизни** — мало и опрятно: бочки и ящики только у стен, ни одного на площади.
-- **Движение.** Вода фонтана: вода сейчас не берёт свои карты, нужна отдельная проверка.
-- **Свет.** Окна со свинцовым переплётом светятся ночью (Д3) — сильнее, чем в нижнем городе.
+- **Volume.** The `GITTERZAUN_01` Gardens' Forged Grids Are Real Tips. Fountain and statue. Lucarnas and bay windows.
+- **Objects.** Blooms with flowers, flags with coat of arms on towers (fabric).
+- **Traces of life** — small and neat: barrels and boxes only near the walls, not one in the square.
+- **Movement.** Water fountain: water does not take its maps, need a separate check.
+- **Light.** The windows with lead binding glow at night (D3) - stronger than in the lower city.
 
-### Казармы
+### barracks
 
-Настроение — крепость в городе, строгость и усталость, только нужное службе.
+Mood - a fortress in the city, severity and fatigue, only the service is necessary.
 
-- **Предметы.** Оружейные стойки с оружием, соломенные чучела и мишени во дворе, сундуки.
-- **Объём.** Тяжёлые прогоны галерей на дубовых стойках.
-- **Свет.** Тёплый свет комнат в проёмах галерей.
+- **Objects.** Gun racks with weapons, straw stuffed and targets in the yard, chests.
+- **Volume.** Heavy galleries running on oak racks.
+- **Light.** Warm light of rooms in the gallery openings.
 
-### Городская стена и ворота
+### City wall and gate
 
-Настроение — граница, старая тяжёлая стена, её не украшают.
+Mood - border, old heavy wall, it is not decorated.
 
-- **Объём.** Зубцы и бойницы с глубиной.
-- **Движение и свет.** Факелы у ворот с огнём и дымом (Д2), тёмный провал ворот.
+- **Volume.** Teeth and loopholes with depth.
+- **Movement and light.** Torches at the gate with fire and smoke (D2), dark gate failure.
 
-### Маяк
+### Lighthouse
 
-Настроение — одинокая башня, ветер, сосны.
+Mood - lonely tower, wind, pine trees.
 
-- **Движение.** Огонь жаровни наверху ночью, дым на ветру (Д2).
-- **Предметы.** Пристройка — как хижины порта. Бандиты в башне — их лагерь: костёр, лежанки.
+- **Movement.** Fire of the brazier at night, smoke in the wind (D2).
+- **Objects.** The annex is like the port huts. Bandits in the tower - their camp: fire, couches.
 
-## План выполнения
+## Implementation plan
 
-Решение пользователя 2026-10-30: «Сделай план реализации всех предложенных тобой пунктов … Ты будешь оркестратором … будешь нанимать ревьюеров, которые будут выполнять процесс приемки результата». Перенос ресурсов закончен ([П19](asset-migration.md)): мир лежит в наших файлах, и правка мира становится обычной работой.
+ 2026-10-30"user decision: Make a plan to implement all the items you propose...You will be the orchestrator... you will hire reviewers to perform the process of accepting the result.". Resource Transfer is Over ([P19](asset-migration.md)): The World is in Our Files, and Editing the World Becomes a Normal Job.
 
-### Кто что делает
+### Who's doing what
 
-- **Оркестратор** — ведущая сессия. Пишет брифы, запускает исполнителей по одному на поток, принимает результат, мержит, ведёт этот журнал и спрашивает пользователя на его воротах.
-- **Исполнитель кода движка и стендов** работает с загрузчиками, форматами, тестами и замерами. Для реализации и ревью подходят инструменты, способные проверить эти изменения.
-- **Исполнитель вида** работает с моделями, текстурами, частицами, светом, шейдерами, геометрией мира и кодом этих шагов по [AGENTS.md](../AGENTS.md).
-- **Приёмка** делается каждый раз свежим агентом, который не видел работы:
-  - код — ревью диффа на очевидные провалы по правилам `AGENTS.md`, тесты шага и один сценарий e2e;
-  - вид — `remaster-reviewer` на слепых парах в обоих порядках (Р1–Р3 [конвейера](remaster-pipeline.md)). Для добавленных вещей сравнивается весь кадр: читается ли квартал тем же местом;
-  - цена — замер кадра на стенде квартала до и после.
+- **Orchestra** — lead-session. Writes briefs, runs performers one by one per stream, takes the result, blinks, keeps this magazine and asks the user on his gate.
+- **Engine and test bench code executor** works with loaders, formats, tests and measurements. To implement and review, tools that can verify these changes are suitable.
+- **Performer** works with models, textures, particles, light, shaders, geometry of the world and the code of these steps [AGENTS.md](../AGENTS.md).
+- **Acceptance** every time he gets a fresh agent who hasn't seen a job:
+  - code – Diff review for obvious `AGENTS.md` failures, step tests and one scenario e2e;
+  - look `remaster-reviewer` in both blind pairs in both orders (R1-R3 [pipeline](remaster-pipeline.md)). For added things, the whole frame is compared: is the block read by the same place;
+  - price - the frame measurement in the test environment of the quarter before and after.
 
-### Ворота пользователя
+### User gate
 
-Решение пользователя 2026-10-30 — принимать «по кварталу»: концепты и кадры из игры каждого шага (В2, В3) принимает приёмка, пользователь смотрит квартал целиком перед включением. Остаются его воротами:
+User decision 2026-10-30 - take by "quarter: concepts"and frames from the game of each step (B2B3) receives the reception, the user looks at the entire quarter before turning on. It's still his gate:
 
-- **Главная деталь** оригинала: убрать или заменить её — только с согласия пользователя.
-- **Список сохранения** для первой постройки нового типа (В1).
-- **Включение** в рабочий контент Mac (`enable`) — по кварталу или пакету целиком, одним вопросом.
-- Остальное принимает приёмка: добавки, сохраняющие атмосферу квартала, согласия не требуют (решение 2026-10-24).
+- **Main feature** original: Remove or replace it – only with the consent of the user.
+- **Preservation checklist** for the first construction of a new type (B1).
+- **Enabling**  Mac (`enable`) Work Content – quarter or package in whole, with one question.
+- The rest is accepted: additives that preserve the atmosphere of the quarter do not require consent (solution 2026-10-24).
 
-### Потоки
+### Streams
 
-Работа идёт двумя потоками (решение пользователя 2026-10-30), внутри потока — строго по очереди. Потоки не трогают одни файлы. На Mac — одна игра за раз, тяжёлые прогоны — через `gq` на Ryzen.
+The work is carried out in two threads (user decision 2026-10-30), inside the stream – strictly in turn. Streams don't touch files alone.  Mac – one game at a time, heavy runs – through `gq`  Ryzen.
 
-**Движок**
+**Engine**
 
-| Шаг | Что | Готово, когда |
+| Step | What | Ready when |
 |---|---|---|
-| Д1 | Слой предметов: файлы `content/worlds/<МИР>/vobs.d/*.json` добавляют vob поверх базы (визуал `.glb` через `meshes.json` или существующий, позиция, поворот, коллизия `none`/`mesh`) и убирают или двигают существующие по `id`. Без файлов мир тот же байт в байт | контракт: мир со слоем и без; сохранение туда и обратно; e2e `graph`; строка в [features.md](features.md) |
-| Д2а | Эмиттеры в слое: существующие PFX (дым, огонь) ставятся vob-ами слоя | дым из тестовой трубы на стенде, без утечек при смене мира |
-| Д2б | Свои описания частиц в контенте (`particles.d/*.json`) рядом с PFX из программ — механизм готов, параметры дыма подбирает исполнитель вида | своё описание без пересборки программ, проверка формата |
-| Ц1 | Стенд цены квартала: `scripts/perf-content.sh <A> <B> [места]`, p50/p95, треугольники и вызовы отрисовки; порт и рынок по умолчанию | отчёты `report.md` и `report.json` на Ryzen, A B B A; начальный порог **Δ p95 ≤ +5 %** на месте квартала |
+| D1 | Item layer: `content/worlds/<МИР>/vobs.d/*.json` files add vob on top of the base ( `.glb` visual via `meshes.json` or existing position, rotation, collision `none`/`mesh`) and remove or move existing `id`. Without files, the world is the same byte in byte | contract: a world with and without layers; back-and-forth; e2e `graph`; line [features.md](features.md) |
+| D2 | Emitters in layer: existing PFX (smoke, fire) is set by vob layers | smoke from test tube in the test environment, no leaks when changing the world |
+| D2b | Descriptions of particles in content (`particles.d/*.json`) next to PFX from programs – the mechanism is ready, the smoke parameters are selected by the performer of the form | description without reassembling programs, checking the format |
+| C.C1 | Quarter price test bench: `scripts/perf-content.sh <A> <B> [места]`, p50/p95, triangles and drawing calls; port and market |  `report.md` and `report.json` reports on Ryzen, A B B A; initial threshold **Δ p95 ≤ +5 %** at the site of the quarter |
 
-**Вид**
+**Type**
 
-| Шаг | Что | Готово, когда |
+| Step | What | Ready when |
 |---|---|---|
-| М1 | Инструмент правки мира: обобщить `harbour_stairs.py` и `roof_holes.py` — взять кусок, подложить оригинал в Blender, вернуть кусок со сверкой (границы куска, связность, коллизия, площадь), запись в `world-edits.jsonl` | лестница и провалы пересобираются инструментом в те же куски |
-| М2 | Объём порта инструментом М1: кромки настилов кранов (`HARBOUR_WOOD_IRON_01`) с торцами досок, видимая толщина кромки `ROOF_01`, лестница к казармам (`HARBOUR_STAIRS_01`, кусок 0_0) | Р3 PASS в обоих порядках, цена в пороге Ц1 |
-| М3 | Снасти порта `harbour-rigging` (очередь № 10): бухты канатов, пушки, ящики, кнехты, стойка для сетей — моделями; корабль паладинов (меш мира с теми же текстурами) — не в этом шаге; ворох сети — отдельной строкой ниже | Р3 PASS |
-| М4 | Следы жизни порта — после Д1: сети на стойках, штабели ящиков, корзины с рыбой, дрова, бельё; всё свалено, а не расставлено (П4) | слой `vobs.d/harbour-life.json`, Р3 по всему кадру, цена в пороге |
-| М5 | Движение и ночь порта: проверить ткань на парусах корабля и флагах, дым из труб таверны и хижин (после Д2), фонари набережной | кадры днём и ночью, Р3 |
-| М6 | Свечение окон ночью (Д3): карта свечения в `materials.json` и кривая по времени суток; шейдер входит в этот шаг | ночной кадр порта и рынка, без свечения днём |
-| М7 | Рынок: прилавки по хозяевам (рыбный первым), затем остальные 21 модель рынка через конвейер; вывески | Р3 PASS по каждому прилавку |
-| М8 | Следующие кварталы по очереди ремастера: храмовая площадь, верхний квартал, казармы, стена, маяк — каждый тем же путём, что порт | на каждый квартал свой пакет приёмки |
-| — | Корабль паладинов: такелаж и пушки корабля — его главная деталь, они в меше мира, а не предметы. Работа — правкой мира М1 по кускам `-2_-2` и `-2_-3`, начинать только с согласия пользователя на замысел. Перепись кусков (м², треугольники): такелаж `ROPE_01` 1 230 м², 1 160 (496 и 734 м²); `SHIP_ROPES_01` 830 м², 288; вантовые стенки `HARBOUR_ROPEWALL_01` 169 м², 1 504; пушки `HARBOUR_CANON_01` 65 м², 1 496 (`-2_-3`); порты `HARBOUR_CANONHOLE` 26 м², 235; ящики `HARBOUR_WOODCRATE_01` 299 м², 339 и `_02` 143 м², 181. Те же текстуры носят свечи (`CANON_01`), лодки и шатры (`ROPE_01`), поэтому подмена по имени текстуры не годится. Решётки с `CANONHOLE` в кусках `0_0`, `0_1`, `1_0` (≈15 м²) — тоже оригинал | замысел принят пользователем, затем Р3 PASS и цена в пороге Ц1 |
-| — | Ворох сети: переделать позже. `NW_HARBOUR_FISHINGNETBIG` и `_SMALL` после шести кругов М3 остались оригиналом (решение пользователя 2026-10-30, [журнал](../reports/content/remaster/harbour-rigging/decisions.md)). Последний круг материалом по текстуре оригинала (24 ячейки, крученый шнур с тёмной каймой) приблизил шнур, но размер в кадре и ячейка расходятся с оригиналом по-разному в разных местах: в `broken-close` ячейка вдвое мельче, в `fishers-mid` у малого вороха вдвое крупнее, в `net-close` ворох на 17 % уже. Похоже на перепутанные или неверные масштабы между двумя визуалами: начать с обмера каждого vob ворохов в мире (масштаб, визуал) и развёртки каждого меша. Код и плитка остаются: [`net_heap.py`](../scripts/content/mesh3d/blender/net_heap.py), `draw_twisted` в [`net_tiles.py`](../scripts/content/mesh3d/net_tiles.py), `EXCLUDED` в [`rigging_set.py`](../scripts/content/mesh3d/rigging_set.py) | Р3 PASS в `hut-yard`, `net-close`, `fishers-mid`, `broken-close` |
+| M1 | World editing tool: generalize `harbour_stairs.py` and `roof_holes.py` - take a piece, put the original in Blender, return the piece with reconciliation (piece boundaries, connectivity, collision, area), write to the `world-edits.jsonl` | the ladder and the sinkholes are reassembled by the tool into the same pieces |
+| M2 | Port size by instrument M1: edges of crane decks (`HARBOUR_WOOD_IRON_01`) with board ends, apparent edge thickness `ROOF_01`- Stairs to the barracks (`HARBOUR_STAIRS_01`piece 0_0) | RR3 PASS in both orders, the price is at the threshold of C1 |
+| M3 | Equipment of the `harbour-rigging` port (queue No 10): rope coves, guns, boxes, coffins, rack for networks - models; paladin ship (a mixture of the world with the same textures) – not in this step; the net, a separate line below | RR3 PASS |
+| M4 | The traces of the life of the port - after D1: nets on racks, stacks of boxes, baskets of fish, firewood, linen; all are laid, not laid (P4) | layer `vobs.d/harbour-life.json`R3 all over the frame, price is in the threshold |
+| M5 | Traffic and night port: check the fabric on the ship's sails and flags, smoke from the pipes of the tavern and huts (after D2), embankment lamps | day and night, R3 |
+| M6 | The glow of the windows at night (D3): light map in `materials.json` time-of-day; shader enters this step | night-time shot of the port and market, without daylight |
+| M7 | Market: Retails by hosts (fish first), then the rest of the 21 market model through the pipeline line; signage | RR3 PASS counter-by-count |
+| M8 | The next quarters are in turn remaster: temple square, upper quarter, barracks, wall, lighthouse - each in the same way as the port | each quarter its own acceptance package |
+| — | The ship of the paladins: the rigging and cannons of the ship are its main detail, they are in the midst of the world, not objects. Work - editing the world M1 piecewise `-2_-2` and `-2_-3`Start only with the consent of the user to the intent. Census of the pieces (m², triangles) rigging `ROPE_01` 1 230 m² 1 160 (496 and 734 m²); `SHIP_ROPES_01` 830 m², 288; cable walls `HARBOUR_ROPEWALL_01` 169 m², 1 504;  `HARBOUR_CANON_01` 65 m cannons², 1 496 (`-2_-3`);  `HARBOUR_CANONHOLE` 26 ports m², 235; boxes `HARBOUR_WOODCRATE_01` 299 m², 339 and `_02` 143 m², 181. The same textures are worn by candles (`CANON_01`), boats and tents (`ROPE_01`), so swapping textures for the name is not good. Grills from `CANONHOLE` piecewise `0_0`, `0_1`, `1_0` (≈15 m²) — original | the user has received the plan, then R3 PASS and the price at the C threshold1 |
+| — | The heap of the net: redo later. `NW_HARBOUR_FISHINGNETBIG` and `_SMALL` after six rounds3 the original the (user's decision 2026-10-30, [journal](../reports/content/remaster/harbour-rigging/decisions.md)). The last circle of material on the texture of the original (24 cell, twisted cord with a dark border) brought the cord closer, but the size in the frame and the cell they differ from the original in different ways in different places: in `broken-close`, the cell is twice smaller, in `fishers-mid`, the small heap is twice larger, in `net-close`, the heap is already 17 %. It looks like a confused or incorrect scale between the two visuals: start by measuring every vob heap in the world (scale, visual) and sweeping every mesh. Code and tile remain: [`net_heap.py`](../scripts/content/mesh3d/blender/net_heap.py), `draw_twisted` in [`net_tiles.py`](../scripts/content/mesh3d/net_tiles.py), `EXCLUDED` in [`rigging_set.py`](../scripts/content/mesh3d/rigging_set.py) | RR3 PASS in `hut-yard`, `net-close`, `fishers-mid`, `broken-close` |
 
-Д4 (параллакс) и Д5 (декали) решаются после М4 и М5: если кадры порта и рынка показывают плоские ступени и брусчатку или чистые стены там, где геометрией их не сделать, — отдельный шаг вида. Д6 (состояние прилавков от NPC) — после М7.
+D4 (parallax) and D5 (decals) are decided after M4 and5If the frames of the port and the market show flat steps and pavers or clear walls where geometry cannot make them, a separate step of the type of. D6 (status of counters from NPC) - after M7.
 
-### Ц1 — порог цены квартала
+### 1 - the threshold of the quarter price
 
-Каждый шаг вида сравнивает набор B с предыдущим набором A на том же месте
-и одной сборке Ryzen: **Δ p95 ≤ +5 %**. `none` — игра без своего контента.
-Шум p95 — **2 %** по калибровке одинакового набора. Параметры скрипта:
-`--noise-pct 2 --threshold-pct 5` (значения по умолчанию). Вердикт:
-«в шуме» при |Δ p95| ≤ 2 %, «в пороге» при Δ p95 ≤ +5 % вне шума,
-«сверх порога» при Δ p95 > +5 %. Разброс двух повторов сохраняется как
-описательная статистика; сравнивать с ним |Δ p50| для приёмки больше не нужно.
+Each step of the species compares the B set to the previous set A at the same location
+single-assembly Ryzen: **Δ p95 ≤ +5 %**. `none` — play-off.
+ p95 — **2 %** by calibration of the same set. Script parameters:
+`--noise-pct 2 --threshold-pct 5` (default). Verdict:
+"noiselessly"  |Δ p95| ≤ 2 %, "at the threshold" at Δ p95 ≤ +5 % outside noise,
+"above the threshold" at Δ p95 > +5 %. The difference between the two repetitions is maintained as
+narrative; compare |Δ p50| no more need for admission.
 
-**2026-10-30: Ц1 принят, шум задан решением пользователя по двум калибровкам.**
+**2026-10-30: C.C1 received, the noise is specified by the user's decision on two calibrations.**
 [`none → working-8`](../reports/performance/2026-10-30-content-cost/none-vs-working-8/report.md)
-прошёл восемь попыток: Δ p95 порта −1,07 %, рынка −0,18 %, оба места в шуме 2 %.
-Два запуска `working-8 working-8 harbour market` на том же бинарнике дали:
+Δ p95 of −1,07 % port, −0,18 % market, both places in noise 2 %.
+Two `working-8 working-8 harbour market` launches on the same binary have been released:
 
-| Запуск | Место | Δ p50 | Δ p95 | Вердикт p95 |
+| Running | Place | Δ p50 | Δ p95 | Verdict p95 |
 |---|---|---:|---:|---|
-| 1 | harbour | +0,272 % | +0,004 % | в шуме |
-| 1 | market | +0,554 % | +1,918 % | в шуме |
-| 2, без изменений | harbour | +0,377 % | +0,555 % | в шуме |
-| 2, без изменений | market | −0,866 % | −1,454 % | в шуме |
+| 1 | harbour | +0,272 % | +0,004 % | noiselessly |
+| 1 | market | +0,554 % | +1,918 % | noiselessly |
+| 2, changeless | harbour | +0,377 % | +0,555 % | noiselessly |
+| 2, changeless | market | −0,866 % | −1,454 % | noiselessly |
 
-Итого |Δ p50| ≤ 0,9 %, |Δ p95| ≤ 2 %. Во втором запуске |Δ p95| ≤ 1,5 %,
-но первый рынок дал 1,918 % — выбранные 2 % покрывают и это измерение.
-Критерий сравнения с разбросом двух повторов отменён: при двух повторах
-сам разброс почти случаен. Новые игровые прогоны не нужны.
-[Отчёт повторной калибровки](../reports/performance/2026-10-30-content-cost/working-8-vs-working-8/report.md)
-и JSON лежат рядом с основным отчётом. Первый запуск сохранён через `gq --archive`:
+Totally |Δ p50| ≤ 0,9 %, |Δ p95| ≤ 2 %. In second launch |Δ p95| ≤ 1,5 %,
+but the first market gave 1,918 % - the selected 2 % covers this measurement.
+The criterion for comparing the spread of two repetitions is canceled: with two repetitions
+scattering. No new game runs are needed.
+[Recalibration report](../reports/performance/2026-10-30-content-cost/working-8-vs-working-8/report.md)
+ JSON is next to the main report. First launch saved through `gq --archive`:
 `/mnt/shared/gothic-ai/perf-content-claude-c1-content-perf/runs/perf-content-20261030T011137Z-72627/`.
-Оба приложенных отчёта пересчитаны из CSV по новому правилу. Вывод для
-`none → working-8` в порту: **+142 тыс. треугольников (+12,7 %) и +1 вызов
-отрисовки — время кадра в шуме**.
+Both attached reports are recalculated from CSV under the new rule. Conclusion
+`none → working-8` at the port **+142 thousand triangles thousands of triangles (+12,7 per) cent and +1 challenge
+drawing - frame time in noise**.
 
-### Порядок
+### Procedure
 
-1. Д1 и М1 — сразу, параллельно.
-2. Затем М2, М3; в движке — Д2а, Ц1.
-3. После Д1 и Ц1 — М4; после Д2а — М5; Д2б — когда М5 упрётся в существующие PFX.
-4. Порт целиком — ворота включения. Затем М6 и М7.
-5. М8 — квартал за кварталом.
+1. D1 and1 - right away, parallel.
+2. Then M2M3; engine-driven2ah, c1.
+3. After D1 CC1 M-4; post-2? M-5; D2b-when M5 rest in existing PFX.
+4. Port as a whole - gate of inclusion. Then M6 and7.
+5. M8 - quarter by quarter.
 
-## План и журнал
+## Plan and log
 
-**2026-12-01 — Д5: проекционные PBR-декали поверх мира** ([исследование и отчёт](../reports/render-features/2026-12-01-pbr-decals/README.md)). В слое `platform` добавлены загрузчик `content/worlds/<МИР>/decals.d/*.json` (`common/graphics/worlddecaldata.*`, атомарный отказ ошибочного файла, пресеты `damp`/`grime`/`soot`/`moss`/`mud`/`wear`/`puddle` + пользовательские `.dds`/`.png`/`.tga` карты) и двухпроходный DBuffer + Composite рендерер (`common/graphics/worlddecals.*`, `shader/decals/world_decal*.{glsl,vert,frag}`), модифицирующий albedo (`blend` и `stain`), ORM (с повышением ванильных поверхностей до `orm.a = 1.0`) и целочисленную `R32U` нормаль G-буфера до `drawWetSurfaces`, теней, GI и отражений (`0,000 мс` при 0 видимых декалях, `OPENGOTHIC_WORLD_DECALS=0` / `[INTERNAL] worldDecals=0`). Исключены вода, кожа, волосы, глаза, листва, кроны, окна и эмиссив. Проверка: `gothic-world-decals-test` (56 проверок, Apple Metal и RTX 3080 Vulkan), 7 декалей в `ashvale_demo` (`scripts/check_ashvale_visual.py`), `scripts/island.sh` (835 проверок).
+**2026-12-01 — D5: projection PBR- Decals over the world** ([research report](../reports/render-features/2026-12-01-pbr-decals/README.md)). In the `platform` layer, a `content/worlds/<МИР>/decals.d/*.json` (`common/graphics/worlddecaldata.*`, atomic failure of an erroneous file is added presto `damp`/`grime`/`soot`/`moss`/`mud`/`wear`/`puddle` + customized `.dds`/`.png`/`.tga` cards) and two-pass cards DBuffer + Composite renderer (`common/graphics/worlddecals.*`, `shader/decals/world_decal*.{glsl,vert,frag}`), modifying albedo (`blend` and `stain`), ORM (with an increase in vanilla surfaces to `orm.a = 1.0`) and  `R32U` normal G buffer to `drawWetSurfaces`, shadows GI and reflections (`0,000 мс` at 0 visible decals, `OPENGOTHIC_WORLD_DECALS=0` / `[INTERNAL] worldDecals=0`). Excluded are water, skin, hair, eyes, foliage, crowns, windows and emissions.  `gothic-world-decals-test` (56 checks Apple Metal and RTX 3080 Vulkan), 7 decals in `ashvale_demo` (`scripts/check_ashvale_visual.py`), `scripts/island.sh` (835 checks).
 
-**2026-11-02 — провалы и кромка на всех кровлях гонта города** ([ассет `city-roof-volume`](../reports/content/remaster/city-roof-volume/README.md)). Пользователь спросил, почему в прогонах крыши плоские. Причины: e2e на Ryzen идут без нашего контента, карты высот в движке нет (Д4), а настоящая геометрия была только на хижинах пилота. На вопрос, переносить ли провалы и кромку на все кровли гонта, ответил: «Да, переносим». `city_roof_holes.py` и `city_roof_edge.py` — пилотные правки с рамкой города и новыми режимами; пилот и куски М2 пересобираются байт в байт. Набор `cityroofs-1`: пять кусков, 226 провалов, кромка на 107 карнизах и 75 фронтонах. Уроки для правок больших панелей: новой вершине нужен свет и сглаженная нормаль исходной поверхности в её точке (`world_bpy.SurfaceLight`), а не свет ближайших вершин базы. Иначе гонт выходил темнее на 7–42 %, а нутро провалов брало тёплый свет очага. Соседом панели считается только треугольник в той же плоскости: через конёк и излом провал ломался. Две приёмки рецензентов: хижины и склад приняты, бордель и таверна упёрлись в тёплое нутро провалов. Пользователь решил оставить нутро освещённым: «в оригинале оно темное в текстуре… мы делаем так, как логически правильно». Результат в игре принял («Принимаю»), набор включён в `working-10` («Включай»).
+**2026-11-02 — squats and edges on all roofs of the city** ([asset `city-roof-volume`](../reports/content/remaster/city-roof-volume/README.md)). The user asked why the roof runs are flat. Reasons e2e on Ryzen we do not have a map of the heights in the engine (D4) and the real geometry was only on the pilot's cabins. When asked if the dips and edges should be transferred to all the roofs of the shingle, he replied: "Yes, we transfer them". `city_roof_holes.py`  `city_roof_edge.py` – pilot edits with the city frame and new modes; pilot and M-piece2 byte-to-byte.  `cityroofs-1` set: five chunks, 226 dips, edge on 107 eaves and 75 pediments. Lessons for editing large panels: a new top needs light and a smoothed normal of the original surface at its point (`world_bpy.SurfaceLight`), not the light of the nearest vertices of the base. Otherwise, the shingle came out darker at 7–42 %, and the gut of the sinks took a warm light of the hearth. The neighbor of the panel is considered only a triangle in the same plane: through the ridge and fracture, the failure broke. Two receptions of reviewers: huts and warehouse accepted, brothel and tavern rested on the warm gut of failures. The user decided to leave the bowel illuminated: "In the original it is dark in texture ... we do as logically correct". The result in the game was accepted ("Accept"), the set is included in `working-10` ("Enable").
 
-**2026-11-01 — М5: дым r7 — гуще, d4 в слое.** Пользователь посмотрел клип r6: «Сделай гуще, чтобы днём читался». Это его решение поверх правила остановки. Сделан один прогон по расчёту ([ассет](../reports/content/remaster/harbour-motion/README.md#r7-гуще-чтобы-днём-читался--d4-в-слое)): 8 частиц/с вместо 4 при альфе 52, 78 и 104, то есть оптическая толщина r6 ×2, ×3 и ×4. Выбран d4: к небу −4,0 и −2,4, к кроне +7,8, покрытие около 0,33–0,35. Днём дым читается в обоих ракурсах и в кадре игрока. Ночью к небу +2,2, свечения нет, мигания в клипе нет. Слой — `motion-5`, `harbour-motion-5`. Пользователь принял дым по клипу («Да, принимаю»); слой влит, в рабочий набор не включён.
+**2026-11-01 — M5: smoke r7 - thicker d4 layered.** User watched the video r6: "Make thicker, so that the day reads". It's his decision over the stop rule. One run of the calculation ([asset](../reports/content/remaster/harbour-motion/README.md#r7-thicker-to-read-during-the-day---d4-in-the-layer)): 8 particles / s instead of 4 at alpha 52, 78 and 104, i.e. optical thicknesses r6 ×2, ×3 and ×4. Selected d4: to the sky −4,0 and −2,4, to the crown +7,8, the coverage is about 0,33–0,35. During the day, smoke is read in both angles and in the player's frame. At night to the sky +2,2, no glow, no flashing in the clip. Layer — `motion-5`, `harbour-motion-5`. The user took the smoke from the clip ("Yes, I accept"); layer is poured, not included in the working set.
 
-**2026-11-01 — М5: дым r6 — вариант g75 a52 в слое, приёмка клипом.** Пользователь: дым на кадрах r5 «довольно неплох», а перебор — в приёмке по числам («Кажется, как будто бы мы сильно заморачиваемся»). Решили так ([ассет](../reports/content/remaster/harbour-motion/README.md#r6-слой-g75-a52-приёмка-клипом)):
-- дым принимает сам пользователь по клипу, глазом; числа карточки остаются ограничителями (ночью не светится, нет сплошного столба, серый ≤ 128); пакета рецензенту и кругов подбора нет;
-- в слой без правок данных перенесён серый 75 с альфой 52 — единственный вариант r5 с верным знаком к небу и к кроне в обоих ракурсах;
-- чтобы свой спрайт приходил с контентом, частицы берут текстуру из `content/materials` (Е4, [#695](https://github.com/kaifaty/GothicAI/pull/695)); спрайт собирает `harbour_motion.py texture` из `FIRESMOKE` базы игрока, в git его нет.
+**2026-11-01 — M5: smoke r6 variant g75 a52 layered, clip-reception.** User: The smoke on r5 "is quite good and"the brute force is in the number (acceptance"It seems like we’re getting a lot of trouble."). That's how it was ([asset](../reports/content/remaster/harbour-motion/README.md#r6--g75-a52-layer-video-acceptance)):
+- the smoke is taken by the user himself by the video, with the eye; number of cards remain limiters at (night does not glow, no solid column, gray ≤ 128); there is no reviewer package and selection circles;
+- the unedited layer carries a gray 75 with alpha 52, the only r5 variant with a true sign to the sky and to the crown in both angles;
+- to get your sprites to come with content, particles take texture from `content/materials` (E4, [#695](https://github.com/kaifaty/GothicAI/pull/695)); A sprit collects `harbour_motion.py texture` from a player's `FIRESMOKE` base, but there is no git.
 
-Клип `huts` и `huts-north`, полдень и полночь, по 15 с, на сборке `main` с Е4 без `OPENGOTHIC_TEXTURES`: перепись показывает замену спрайта из контента, ΔY к A совпадает с r5 g75 a52 до 0,4 уровня, скачков и мигания нет. Глазом днём в `huts-north` видна тонкая тёмная струйка над фронтоном, в `huts` дым почти не читается, ночью не виден. Ждёт слова пользователя.
+Video of `huts` and `huts-north`, noon and midnight by 15 s, on assembly `main` er4 without `OPENGOTHIC_TEXTURES`: census shows sprite replacement from content, ΔY to A matches r5 g75 a52 to 0,4 level, no jumps and blinks. During the day, a thin dark trickle over the pediment is visible in `huts-north`, in `huts` smoke is almost not readable, at night it is not visible. Waiting for the user's words.
 
-**2026-11-01 — М5: туман движка исправлен, r5 повторён без изменений — снова остановлен на дневных числах.** По решению пользователя («Давай начнем с пункта 1. Исправим наш движок.») туман для частиц исправлен в [#678](https://github.com/kaifaty/GothicAI/pull/678): смешивающие и светящиеся частицы берут туман своей глубины, умножающие декали остаются под туманом ([отчёт](../reports/render-features/2026-11-01-translucent-fog/README.md)). Чёрный зонд днём на фоне неба забирает 0,79–0,88 от ночного вместо 0,10–0,22. Затем r5 повторён той же заявкой на сборке с правкой ([ассет](../reports/content/remaster/harbour-motion/README.md#r5-после-исправления-тумана)):
-- **покрытие горлышка днём** при альфе 52 — 0,13 в `huts` и 0,12 в `huts-north` (было 0,06 и 0,03), цель от 0,15;
-- **к небу** −1,6…+0,8 (было +0,6…+3,6), знак у серых 75 и 95 верный, цель −8…−20;
-- **к кроне** +1,0…+4,9 — почти как было, цель +10…+20; оценка «около +14 без ошибки тумана» не подтвердилась;
-- **ночь** прежняя и проходит.
+**2026-11-01 — M5: engine fog corrected r5 repeated unchanged – stopped again on daily numbers.** By user decision Let's ("start with the point 1. Fix our engine.") Fog for particles corrected in [#678](https://github.com/kaifaty/GothicAI/pull/678): mixing and luminous particles take the fog of their depth, multiplying decals remain under the fog ([report](../reports/render-features/2026-11-01-translucent-fog/README.md)). Black probe in the daytime against the sky takes 0,79–0,88 from the night instead of the night 0,10–0,22.  r5 is then repeated with the same application on the assembly with editing ([asset](../reports/content/remaster/harbour-motion/README.md#r5-fog-correct)):
+- **day-cover**  52 — 0,13 in `huts` and 0,12 in `huts-north` (was 0,06 and 0,03), goal 0,15;
+- **skyward** −1,6…+0,8 ( +0,6…+3,6), the gray 75 and 95 sign is correct, the target is −8…−20;
+- **crowned** +1,0…+4,9 — almost as it was +10…+20; the score of "about +14 without fog error" was not confirmed;
+- **night** former passes.
 
-Главное: даже чёрный зонд затемняет полуденное небо в теле шлейфа только на 3,4 уровня (альфа 52). Цель карточки «темнее неба на 8–20» при её же альфах недостижима — ни данными, ни освещением частиц. По правилу остановки пакетов и рецензентов нет, слой в git — r4. Дальше — пересмотр целей карточки или разрешение большей плотности; решение за пользователем.
+The main thing: even a black probe darkens the midday sky in the plume body only at 3,4 level (alpha 52). The goal of the card is "darker than the sky on 8–20" with its alphas is unattainable – neither data nor particle illumination. There are no stoppages and reviewers, the layer in git — r4. Next – review the goals of the card or allow greater density; user-decision.
 
-**2026-11-01 — М5: дым r5 по карточке исследования, остановлен на дневных числах.** Один прогон по карточке из исследования [«Дым очага в игровом мире»](../reports/Дым%20очага%20в%20игровом%20мире.md) ([ассет](../reports/content/remaster/harbour-motion/README.md#r5-одна-попытка-по-карточке-исследования)). Что в нём:
-- **Варианты:** 3 серых × 2 альфы, сторона A и два чёрных зонда. Всё снято одной заявкой `gq`.
-- **Источник:** один эмиттер на провал, размером с провал.
-- **Текстура** `OWN_HUT_SMOKE`: альфа `FIRESMOKE` в мягком круглом окне, белый тексель, подключена через `OPENGOTHIC_TEXTURES`. Готовые текстуры не подошли: у `FIRESMOKE` тексель тёмный, и с серым ≤ 128 дым выходит темнее кроны.
-- **Ракурсы:** `huts`, `huts-north`, `hole` и `backlit`. Полдень и полночь, кадр через 13 с после постановки камеры.
+**2026-11-01 — M5: smoke r5 on the study card, stopped on daily numbers.** One run on a card from the study ["Smoke in the game world"](../reports/Дым%20очага%20в%20игровом%20мире.md) ([asset](../reports/content/remaster/harbour-motion/README.md#r5-one-time-attempt-on-a-study-card)). What's in it:
+- **Options:** 3 gray × 2 alpha, side A and two black probes. All filmed with one application `gq`.
+- **Source:** one emitter for failure, the size of a failure.
+- **Texture** `OWN_HUT_SMOKE`: alpha `FIRESMOKE` in soft round window, white texel, connected via `OPENGOTHIC_TEXTURES`. Ready textures did not fit: `FIRESMOKE` texel is dark, and with gray ≤ 128, the smoke comes out darker than the crown.
+- **Foresights:** `huts`, `huts-north`, `hole` and `backlit`. Noon and midnight, shot via 13 with after camera setting.
 
-Результат:
-- **Ночь проходит.** К ночному небу не больше +1,9 (цель ≤ +4). Покрытие по ночному зонду при альфе 52 — 0,16 и 0,30, в цели.
-- **День не проходит ни у одного варианта.** Покрытие на кадре 0,02–0,06. К небу «+1…+4» вместо «−8…−20», к кроне не больше +5,2 вместо +10…+20.
+Result:
+- **Night passes.** The night sky is no more than +1,9 (target ≤ +4). Coverage on the night probe at alpha 52 — 0,16 and 0,30, in target.
+- **The day does not pass by any option.** Coverage on the frame 0,02–0,06. To the sky "+1…+4"instead of "−8…−20", no more to the crown +5,2 instead +10…+20.
 
-Причина найдена в движке: туман (`drawFog`) рисуется после частиц по глубине фона и кладёт поверх дыма всю дымку неба. Днём на кадре чёрный зонд поглощает 0,10–0,24 от ночного на фоне неба и 0,65 на фоне кровель в 30 м. Даже непрозрачная чёрная частица затемнила бы полуденное небо в `huts-north` на 2–3 уровня.
+The reason is found in the engine: fog (`drawFog`) is drawn after particles in the depth of the background and puts on top of the smoke all the haze of the sky. During the day, the black probe absorbs 0,10–0,24 from the night sky and 0,65 against the background of roofs in 30 m. Even an opaque black particle would darken the midday sky in `huts-north` at 2–3 level.
 
-По правилу остановки пакетов нет и рецензентов нет. Слой в git — по-прежнему r4. Дальше нужны шаги движка: Е1 и туман для частиц по их глубине. Решение за пользователем.
+There are no packages stopping and no reviewers. The layer in git is still r4. Next, you need the steps of the engine: E1 and fog for particles by their depth. Decision by the user.
 
-**2026-10-31 — М5: свой дым (Д2б), r4.** Дым из провалов кровли — своё описание частиц `OWN_HARBOUR_SMOKE` на основе `LIGHTSMOKE` ([ассет](../reports/content/remaster/harbour-motion/README.md#свой-дым-д2б-r4)), 3 + 2 эмиттера с наклоном 25° по ветру. Что изменено:
-- плотная серая текстура игры `SMK_16BIT_A0` вместо `GROUNDFOG`, которая непрозрачна на 4 % и зеленовата;
-- светло-серый 170 → 190;
-- рост частицы ×6 вместо ×30, жизнь 13,5 с, конус ±20°.
+**2026-10-31 — M5: your own smoke (D2b), r4.** Smoke from roof hollows - its description of `OWN_HARBOUR_SMOKE` particles based on `LIGHTSMOKE` ([asset](../reports/content/remaster/harbour-motion/README.md#your-smoke-d2b-r4)), 3 + 2 emitter with tilt 25° over wind. What's changed:
+- dense gray texture of `SMK_16BIT_A0` instead of `GROUNDFOG`, which is opaque at 4 % and greenish;
+- light-gray 170 → 190;
+- growth of the particle ×6 instead of ×30, life 13,5 s, cone ±20°.
 
-Отбор — 26 вариантов в пяти кругах, сторона A на той же сборке от main с базой нового формата. Её импорт сделан в кэш задачи на Ryzen и хранилище на NAS, общие не тронуты. Тёмный серый, предложенный после r3, по яркости совпал с небом. Нужен цвет светлее неба и крон, но темнее гонта на солнце.
+Selection: 26 variants in five circles, side A on the same build from main with the base of the new format. Its import is made into cache tasks on Ryzen and storage on NAS, common untouched. Dark gray, proposed after r3, coincided in brightness with the sky. Need a color lighter than the sky and crowns, but darker than the shingle in the sun.
 
-Пара r4 против r3 (широкая область вокруг шлейфов):
-- `huts`: к кроне +36 против +6;
-- `huts-north`: к небу +25,5 против +0,6, видно 56 % против 2 %;
-- сверху: видно 5,8 % против 0,1 %, ночью 7,5 % против 0 %.
+ r4 vs. r3 (pair wide area around plumes):
+- `huts`: to the crown +36 vs +6;
+- `huts-north`:  +25,5 vs. +0,6, visible 56 % vs 2 %;
+- above: 5,8 % vs. 0,1 %, at night 7,5 % vs 0 %.
 
-Пакеты `r4-{huts,huts-north,overhead}{,-night}`, оба порядка. Ц1 не перемерялся: эмиттеров 5, частиц около 540 против 200. `harbour_motion.py layer` пишет `particles.d` и копию в git, эмиттер принимает `tilt`. Не включено.
+ `r4-{huts,huts-north,overhead}{,-night}` packets, both orders. C.C1 not measured: emitters 5particle 540 against 200. `harbour_motion.py layer` writes `particles.d` and a copy in git, the emitter accepts `tilt`. Not included.
 
-**2026-10-31 — Д2б.** Свои описания `particles.d/*.json` загружаются рядом с PFX программ базы: обязательный `base`, типизированный `set` по исходным полям `C_PARTICLEFX`, цепочки в порядке файлов/объявлений, атомарный отказ ошибочного файла. `Gothic::loadParticleFx` и эмиттеры слоя видят свои имена; производные настройки строит прежний `ParticleFx`. Общий загрузчик используется в `check-particles` и `check-vob-layer`. `compose` переносит описания, допускает часть только с ними и отклоняет дубли файлов/эффектов. `particles.d` входит в ключ высот путей: ошибка PFX может отклонить смешанный слой вместе с коллизионным мешем. Формат базы и программы не менялись; параметры настоящего дыма порта не подбирались.
+**2026-10-31 — D2b.**  `particles.d/*.json` descriptions are loaded next to PFX base programs: mandatory `base` typed by `set` from `C_PARTICLEFX` source fields, chains in order of files/ads, atomic failure of an erroneous file. `Gothic::loadParticleFx` and the emitters of the layer see their names; the scaling up of the previous `ParticleFx`. The loader is used in `check-particles` and `check-vob-layer`. `compose` transfers descriptions, allows part with them only and rejects duplicate files/effects. `particles.d` included in the path height key: PFX error can reject the mixed layer along with the collision mix. The format of the database and the program have not changed; the parameters of the port smoke were not selected.
 
-Обычный `gothic-vob-layer-test` на Mac — **1483/1483**, код **0**: 57 исходных полей, производные настройки, две цепочки, девять отдельных ошибочных случаев (включая каждый тип), атомарность, свой эмиттер, сохранения, NEWWORLD → OLDWORLD → NEWWORLD, выключатели и отпечаток. Разовая проверка зашитой суммы формата из Д1 удалена; контракт работает обычным бинарником. Штатная проверка `bash ~/.codex/checks/gothic/engine-targets.sh . gothic-vob-layer-test` с `REMOTE_ENV`, указывающим на базу задачи `/mnt/shared/gothic-ai/d2b-particles/review-base`, завершила контракт на Ryzen: **1483/1483**, код **0**, заявка **`6b47a2a82053`**; затем прошла сборка игры на Mac. Без базы задачи штатная проверка падает с `base importer format differs`: указатель `~/gothic-ai/game-base.json` на Ryzen остался на `ea8c…` после смены трёх `ZenKit/src/archive/Archive*.cc` в Windows PR #548. Прежние проверки `check-particles` / `check-vob-layer` с правильным и ошибочным контентом дали ожидаемые коды 0/1; `pytest scripts/content/test_building_set.py` — **15 passed** за 2,18 с.
+Ordinary `gothic-vob-layer-test` on Mac — **1483/1483**, **0**: 57 source fields, derivative settings, two chains nine separate erroneous cases (including each type), atomicity, its emitter, saves, NEWWORLD → OLDWORLD → NEWWORLD, switches and print. One-time check of the shielded amount of the format from D1 removed; the contract works as a conventional binary.  `bash ~/.codex/checks/gothic/engine-targets.sh . gothic-vob-layer-test` with `REMOTE_ENV` indicating the base of the `/mnt/shared/gothic-ai/d2b-particles/review-base`,  Ryzen: **1483/1483**, **0** code, application **`6b47a2a82053`**; then I went to the game assembly Mac. Without a base of task, the staff check falls from `base importer format differs`: pointer `~/gothic-ai/game-base.json` on Ryzen stayed `ea8c…` three-way `ZenKit/src/archive/Archive*.cc` in Windows PR #548. Previous `check-particles` / `check-vob-layer` checks with correct and erroneous content yielded expected codes 0/1; `pytest scripts/content/test_building_set.py` — **15 passed**  2,18 s
 
-После синхронизации ветки с `origin/main` (`5040e23be`) обе сборки конвертера на Mac прошли с кодом **0**. Значения `BASE_FORMAT_SHA256` из соответствующих `build/baseimport-generated/baseformat.h` равны:
+After synchronizing the branch with `origin/main` (`5040e23be`), both assemblies of the converter on Mac passed with the code **0**. The `BASE_FORMAT_SHA256` values of the corresponding `build/baseimport-generated/baseformat.h` are equal:
 
 ```text
 branch:      a18b6aff77ad61a83d4ae6250d8111b271b21437de293ba513459682746b5e67
 origin/main: a18b6aff77ad61a83d4ae6250d8111b271b21437de293ba513459682746b5e67
 ```
 
-`particlecontent.cpp` не входит в **304** входа `BASE_FORMAT_INPUTS`; Д2б формат базы не меняет. Равенство проверено по сгенерированным заголовкам ветки и отдельной сборки снимка `origin/main`.
+`particlecontent.cpp` not included in **304** entry `BASE_FORMAT_INPUTS`; D2b the format of the database does not change. Equality checked for generated branch headers and separate image assembly `origin/main`.
 
-Бенч `vob-layer` с временной фикстурой `--collision mesh --emitters` и своим `OWN_VOB_LAYER_SMOKE` от `FIRE_SMOKE` прошёл на той же базе задачи через `gq`: подготовка **`4405a09ba7eb`** — **169 с**, код **0**; игровая заявка **`814eeb29c008`** — **45 с**, `[bench] done`, код **0**. Сохранены PNG **800×600**: [дневной](../.bench/d2b-particles/review-emitters/vob-layer-day.png) и [ночной](../.bench/d2b-particles/review-emitters/vob-layer-night.png). Рабочий контент и настоящие кэш/хранилище базы не менялись.
+Bench `vob-layer` time-fixed `--collision mesh --emitters` and `OWN_VOB_LAYER_SMOKE` from `FIRE_SMOKE` passed on the same base of the problem through `gq`: preparation of **`4405a09ba7eb`** — **169 with**, code **0**;  **`814eeb29c008`** — **45 with**, `[bench] done`, code **0**. Save PNG **800×600**: [daytime](../.bench/d2b-particles/review-emitters/vob-layer-day.png) and [night-time](../.bench/d2b-particles/review-emitters/vob-layer-night.png). Workable content and real base cache/storage have not changed.
 
-**2026-10-31 — М5: круг по дыму после r3, остановлен на решении Д2б.** Приёмка r3: жаровни, свет и список сохранения приняты во всех ракурсах, а дым — нет. P1 «за секунду назвать дымом из хижины» — «нет» в `huts` днём, сверху днём и ночью и в `huts-north` ночью. Отбор готовых PFX ([ассет](../reports/content/remaster/harbour-motion/README.md#отбор-после-r3-готовые-pfx-упёрлись-в-предел)): 12 вариантов, сторона A и все варианты на одной сборке `remaster-engine` от main с #620. Варианты:
-- 5–40 эмиттеров `LIGHTSMOKE` в проёмах;
-- основания из `FIRE_SMOKE`, `WATERVAPOUR`, `SMOKE1`;
-- наклон шлейфа по ветру мира поворотом эмиттера (40° и 60°).
+**2026-10-31 — M5: smoke circle after r3stopped at decision D2b.**  r3 acceptance: braziers, light and save list are accepted in all angles, and smoke is not. P1 "call it hut smoke in a second" — "no" in `huts` day, day and night, and `huts-north` night. Selection of ready-made PFX ([asset](../reports/content/remaster/harbour-motion/README.md#selection-after-r3-ready-made-pfx-hit-the-limit)): 12 variants, A side and all variants on one `remaster-engine` build from main with #620. Options:
+- 5–40  `LIGHTSMOKE` emitters in gaps;
+- base `FIRE_SMOKE`, `WATERVAPOUR`, `SMOKE1`;
+- the slope of the plume on the wind of the world by the turn of the emitter (40° and 60°).
 
-Итог:
-- лучший вариант (40 эмиттеров, 40°) поднимает видимую долю шлейфа в `huts-north` с 6 до 32 %;
-- контраст к небу не выше +7,5 из 255: частицы освещены окружающим светом, и плотный дым сходится к яркости неба;
-- в `huts` дым ложится серым пятном на крону, сверху виден на 2,3 % области, ночью сверху не виден вовсе;
-- `SMOKE1` (`MUL`) движок рисует чёрными прямоугольниками;
-- снос ветром (`flock_mode`) движок не применяет. В r3 было записано обратное.
+Outcome:
+- best option (40 emitters 40°) raises the apparent proportion of the plume in `huts-north` with 6 up to 32 %;
+- contrast to the sky is no higher than +7,5 from 255: particles illuminated by ambient light, and dense smoke converges to the brightness of the sky;
+- in `huts`, smoke is gray on the crown, visible on the top of the 2,3 % area, at night from above is not visible at all;
+- `SMOKE1` (`MUL`) engine draws with black rectangles;
+- wind Demolition (`flock_mode`) engine does not apply.  r3 recorded the opposite.
 
-Пакеты r4 не собирались, слой остался как в r3. Нужен свой PFX дыма (Д2б): серый темнее неба, плотнее, рост частицы в 4–6 раз вместо 30, жизнь дольше 8 с. Решение — за ведущей приёмку. Добавлено: `harbour_motion.py bench --only/--name` для пересъёмки части ракурсов.
+ r4 packets were not assembled, the layer remained as in the r3. I need my own PFX smoke (D2b): gray is darker than the sky, denser, the growth of a particle in 4–6 once 30life longer 8 s The solution is for the lead reception. Added: `harbour_motion.py bench --only/--name` to reshoot part of the angles.
 
-**2026-10-31 — М5: движение и ночь порта, готово к приёмке.** [Ассет `harbour-motion`](../reports/content/remaster/harbour-motion/README.md): слой `vobs.d/harbour-motion.json`, 13 записей, без новых моделей. Расстановку собирает [`harbour_motion.py`](../scripts/content/harbour_motion.py) по `harbour-motion-placements.json`.
+**2026-10-31 — M5: traffic and night port, ready to be received.** [Asset `harbour-motion`](../reports/content/remaster/harbour-motion/README.md):  `vobs.d/harbour-motion.json`, 13 records layer, no new models. The setting collects [`harbour_motion.py`](../scripts/content/harbour_motion.py) by `harbour-motion-placements.json`.
 
-- **Ткань.** Все 17 полотнищ NEWWORLD — ткань (`cloth tessellation`). В игре тканью становятся знамёна у бедного квартала и 2–3 нижних паруса с палубы, 2–8 см/с. Четыре флага корабля и паруса №2, №5 — никогда: их центры на высоте 45–62 м, ближайшая точка пути — в 40,6–59,4 м при радиусе ткани 40 м по прямой. Колыхание материала `wave_mode` движок применяет только к воде, поэтому эти флаги стоят совсем. Это правка движка, данными её не сделать.
-- **Дым.** Труб на кровлях порта нет ни одной. Дым `LIGHTSMOKE` (3 + 2 эмиттера) идёт из настоящих провалов кровли `roofholes-2` над горящими очагами двух хижин (`HAFEN04`, `HAFEN06`), остальные 11 не дымят. Таверна не дымит: очаг под сплошной кровлей. Д2б не понадобился: `LIGHTSMOKE` сносится ветром и расходится, ночью не светится.
-- **Свет.** Фонари оригинала (17 `oCMobFire` на площади и у северного причала) ночью горят. Западная набережная от крана C до рыбаков — 65 м темноты. На ней две жаровни в устройстве жаровен рыбаков и мола: столб, огонь, дым, свет 5 м. Они стоят у подножия стены лагеря паладинов вдоль дороги к кораблю. Новых фонарей на столбах нет: свет и эмиттеры слоя горят круглые сутки, `oCMobFire` слой не ставит, малого пламени среди PFX нет. Теней точечного света без `-rt 1` нет.
+- **Fabric.** All 17 fabrics NEWWORLD - fabric (`cloth tessellation`). In the game, the banners of the poor quarter and the 2–3 lower sails from the deck become fabric, 2–8 cm / s. Four flags of ship and sail No2, №5 Never: Their centers at altitude 45–62 m the nearest point of the road is in 40,6–59,4 m at the radius of the fabric 40 m straight. The `wave_mode` engine applies the wobble of the material only to water, so these flags are quite high. It's an engine edit, you can't make it data.
+- **Smoke.** There are no pipes on the roofs of the port.  `LIGHTSMOKE` (3 + 2 emitter) smoke comes from real `roofholes-2` the two huts (`HAFEN04`, `HAFEN06`) are burning, the rest of the 11 are not smoked. The tavern does not smoke: the hearth under a solid roof. D2b not needed `LIGHTSMOKE` it is blown by the wind and disperses, it does not shine at night.
+- **Light.** The original lanterns (17 `oCMobFire` on the square and at the northern pier) burn at night. West Promenade from the C crane to fishermen - 65 m of darkness. It has two braziers in the device roasted fishermen and a mole: a pole, fire, smoke, light 5 m. They stand at the foot of the wall of the Paladin camp along the road to the ship. There are no new lamps on the poles: the light and emitters of the layer burn around the clock, the `oCMobFire` layer does not put, there is no small flame among the PFX. There are no spotlight shadows without `-rt 1`.
 
-Пары `harbour-life-8 | harbour-motion-2`: 8 ракурсов днём и ночью, оба порядка (`r3-*`). Движение по парам кадров через 0,7 с: дым 0,5–2,1 из 255 против 0,005–0,3 на той же области без дыма. Ц1: порт в полдень Δ p95 −2,35 % (в пороге, шум A), в полночь +0,96 % (в шуме). Новое место стенда — `harbour-night`.
+ `harbour-life-8 | harbour-motion-2`: 8 pairs are day and night, both of order (`r3-*`). Moving in pairs of frames through 0,7 s: 0,5–2,1 smoke from 255 vs. 0,005–0,3 smoke in the same smoke-free area. C.C1: port at noon Δ p95 −2,35 % (at threshold, noise A), at midnight +0,96 % (in noise). New test bench space — `harbour-night`.
 
-Попутно найдено: вертикальные полосы с шагом 5 px во всех съёмках Ryzen с 30.10. Причина — SSAO в половинном разрешении (`fba25927b`): с `halfResAoFog=0` и без SSAO полос нет, туман ни при чём. Починено в [#620](https://github.com/kaifaty/GothicAI/pull/620): тексель SSAO трассирует от пикселя глубины своего блока, а не от границы между ними. Каталог `~/gothic-ai/remaster-engine` на Ryzen 31.10 кто-то удалил; сборка съёмки пересобрана, обе стороны пар сняты на ней. Не включено.
+Along the way found: vertical stripes with 5 px pitch in all Ryzen shootings with 30.10. The reason is SSAO in half resolution (`fba25927b`): with `halfResAoFog=0` and without SSAO there are no bands, fog has nothing to do with it. Fixed in [#620](https://github.com/kaifaty/GothicAI/pull/620): SSAO traces from the pixel depth of its block, not from the boundary between them.  `~/gothic-ai/remaster-engine` directory on Ryzen 31.10 has been deleted; the set is reassembled, both sides of the pair are filmed on it. Not included.
 
-**2026-10-30 — М4: третий круг после второй приёмки.** r4: 10 из 12 PASS; проулок отклонён в обоих порядках — две одинаковые кучи дров `OC_FIREWOOD_V2` в одной позе, вторая сужала проход к двери у башни; справа внизу краем кадра срезана наша разбитая бочка. Куча у башни убрана, оставшаяся повёрнута и наклонена, бочка перенесена в угол к разбитому ящику; на востоке убран ящик дров, сливавшийся в тени. Набор `life-8`, сторона B `harbour-life-8`, 20 добавок; пакеты `r5-alley`, `r5-poor-east`. Ц1 `life-base-1 → harbour-life-8` в порту: Δ p95 −0,29 %, «в шуме», +20,8 тыс. треугольников на кадр ([отчёт](../reports/performance/2026-10-30-content-cost/life-base-1-vs-harbour-life-8/report.md)).
+**2026-10-30 — M4: third round after second reception.** r4: 10 from 12 PASS; the alley is deflected in both orders - two identical piles of firewood `OC_FIREWOOD_V2` in one pose, the second narrowed the passage to the door by the tower; at the bottom right, we cut our broken barrel. The pile at the tower is removed, the remaining one is turned and tilted, the barrel is moved to the corner to the broken box; in the east, a box of wood was removed, merged in the shade.  `life-8` kit, B `harbour-life-8`, 20 supplements; packet `r5-alley`, `r5-poor-east`. C.C1 `life-base-1 → harbour-life-8` in port: Δ p95 −0,29 %, "in the noise," +20,8 thousands of triangles per frame ([report](../reports/performance/2026-10-30-content-cost/life-base-1-vs-harbour-life-8/report.md)).
 
-**2026-10-30 — М4: второй круг после первой приёмки.** Приёмка r3: fishers и poor-east приняты в обоих порядках, werft, alley, poor-yard, crane — нет. Добавки закрывали окна, дверь, козлы, остов лодки и проход; ящики стояли рядами копий, поленница — коробом; солома читалась новыми жёлтыми досками; бельё было самым ярким пятном в тени. Сделано: штабели, бухта, солома, поленницы `V3` и брёвна `V1` сняты. Дрова — кучи `V2` с разным поворотом. Бельё — одно, вдоль глухой городской стены в проулке; ткань втрое темнее, с сырым подолом волной. Рыба приглушена, ламинария снята. Добавок 22 (было 30), набор `life-7`, сторона B `harbour-life-7`; пакеты `r4-*` — все шесть ракурсов, оба порядка. Правило на все места внесено в лист замысла: ни одна добавка не заходит в кадре на окна, двери, проёмы, остов лодки и стойки сетей. Тени слоя не отключены: слой — обычные статичные `zCVob`, в полдень тени низких вещей коротки. Ц1 `life-base-1 → harbour-life-7` в порту: Δ p95 −0,09 %, «в шуме», +18,6 тыс. треугольников на кадр.
+**2026-10-30 — M4: second round after the first reception.**  r3: fishers and poor-east are accepted in both orders werft, alley, poor-yard, crane, No. Additives closed windows, door, goats, boat skeletons and passageway; the boxes stood in rows of copies, the lapidary - a box; the straw was read with new yellow boards; the underwear was the brightest spot in the shadow. Done: Stacks, bay, straw, `V3` pile and `V1` logs removed. Wood - heaps of `V2` with different twists. Linen - one, along a blank city wall in the alley; fabric is three times darker, with a damp hem wave. Fish muted, kelp removed.  22 Supplement (was 30), `life-7` Set, side B `harbour-life-7`;  `r4-*` packets – all six angles, both orders. The rule for all seats is included in the plan sheet: no additive enters the frame on the windows, doors, openings, the frame of the boat and the racks of networks. The shadows of the layer are not turned off: the layer is the usual static `zCVob`, at noon the shadows of the low things are short. C.C1 `life-base-1 → harbour-life-7` in port: Δ p95 −0,09 %, "in the noise," +18,6 thousands of triangles per frame.
 
-**2026-10-30 — М4: следы жизни порта, готово к приёмке.** [Ассет `harbour-life`](../reports/content/remaster/harbour-life/README.md): 30 добавок слоем `worlds/NEWWORLD/vobs.d/harbour-life.json` в шести местах порта — рыбацкий угол, двор у крана C, верфь, двор бедного квартала, проулок у городской стены, восточный двор. Три новые модели по концептам `image_gen` (корзина с рыбой, ведро, верёвка с бельём, набор `life-4`), остальное — ящики, куча и бухта М3 и визуалы игры (дрова, разбитая бочка, солома). Расстановку собирает [`harbour_life.py`](../scripts/content/harbour_life.py): высота по мешу мира, пол под ближайшей точкой пути, вещи у стен — вдоль стены с зазором. `building_set.py compose` теперь переносит файлы `vobs.d`. Пары — `harbour-life-4` против `life-base-1` (`lightfix-2` + `rigging-26`), шесть ракурсов, оба порядка. Ц1 `life-base-1 → harbour-life-4` в порту: Δ p95 −0,32 %, «в шуме», +26,9 тыс. треугольников на кадр. Не включено: ждёт приёмки и ворот пользователя по кварталу.
+**2026-10-30 — M4: traces of port life, ready for acceptance.** [Asset `harbour-life`](../reports/content/remaster/harbour-life/README.md): 30  `worlds/NEWWORLD/vobs.d/harbour-life.json` layer in six places of the port - fishing corner, yard by the C crane, shipyard, yard of a poor quarter, alley by the city wall, east courtyard. Three new models on concepts `image_gen` (basket with fish, bucket, rope with linen, set `life-4`), the rest - boxes, heap and bay M3 and visuals of (the game wood, broken barrel, straw). The arrangement collects [`harbour_life.py`](../scripts/content/harbour_life.py): height in the smack of the world, the floor under the nearest point of the path, things near the walls - along the wall with a gap. `building_set.py compose` now transfer files `vobs.d`. Pairs – `harbour-life-4` vs `life-base-1` (`lightfix-2` + `rigging-26`), six angles, both orders. C.C1 `life-base-1 → harbour-life-4` in port: Δ p95 −0,32 %, "in the noise," +26,9 thousands of triangles per frame. Not included: waiting for the reception and gate of the user on the block.
 
-**2026-10-30 — Ц1: почему скачет число треугольников на кадр.** Счётчик Ц1 — Vulkan `CLIPPING_INVOCATIONS`: треугольники, прошедшие отсечение мешлетов на GPU, во всех проходах кадра. Движок упаковывает мешлеты земли одной цепочкой на материал по всему миру (`PackedMesh::packMeshletsLnd`) по ключам «вершина + feature» и порядку треугольников. Пересобранный в Blender кусок теряет побитное совпадение у исходных углов: нормали в 98 % углов (медиана расхождения 4·10⁻⁵), свет в 6,6 % (±1/255), а порядок треугольников (`order`) экспорт не пишет. `readWorldChunks` даёт таким углам новые feature и ставит треугольники куска в конец, и мешлеты всех материалов куска перекладываются по всему миру. Эмулятор упаковки: один пересобранный `0_0` перекладывает 20 % треугольников 78 материалов в нетронутых кусках; с побитными углами базы и прежним порядком — 0,1 %, только сам материал лестницы. Отсюда детерминированные скачки счётчика по ракурсам на ±100–200 тыс. Против `working-8`: краны −14 тыс., кровля −24 тыс., лестница (+92 треугольника в мире) −26 тыс., все три +68 тыс., `lightfix-1` (те же пересобранные куски, что в `working-8`) — ±0; повторы сходятся до 0,1 %. Время кадра везде в шуме. Счётчик треугольников в Ц1 поэтому не мера добавленной геометрии, пока `world_edit` не возвращает исходным треугольникам углы и порядок базы.
+**2026-10-30 — 1: why the number of triangles per frame.** Counter C1 — Vulkan `CLIPPING_INVOCATIONS`: triangles that have been cut off by the slugs GPU, in all frame aisles. The engine packs the earth’s meslets in a single chain per material worldwide (`PackedMesh::packMeshletsLnd`) using the keys "top + feature" and the order of triangles. The piece reassembled in Blender loses the bit match at the original angles normal 98 % of angles (median divergence 4·10⁻⁵), light in 6,6 % (±1/255), and the order of triangles (`order`) does not write. `readWorldChunks` it gives these angles new feature and puts the triangles of the piece at the end, and the meslets of all the materials of the piece are transferred around the world. Packaging emulator: one reassembled `0_0` moves 20 % of 78 triangles of materials in intact pieces; with beaten corners of the base and the previous order - 0,1 %, only the material of the stairs. Hence deterministic counter jumps in angles by ± 100–200 thousand. Against `working-8`: −14 thousand cranes, roof −24 thousand, ladder (+92 triangle in the world) −26 thousand all three +68 thousand, `lightfix-1` (the same reassembled pieces as in the `working-8`) — ±0; replays converge 0,1 %. Frame time is everywhere in the noise. The triangle counter in 1 is therefore not a measure of added geometry until `world_edit` returns angles and base order to the original triangles.
 
-Исправлено в М1 ([`chunk_canon.py`](../scripts/content/world/chunk_canon.py)): после Blender кусок переписывается в виде конвертера, исходные треугольники, которые правки не тронули, — байт в байт из базы, с `order`, `flags` и `lightmap` (их экспорт тоже терял); сверка куска это проверяет. У вырожденных треугольников базы (углы на одной прямой) Blender пишет свою нормаль — их нормаль не сравнивается. Проверка на Ryzen против `lightfix-2` (части `working-8`, `stairs-3` и `roofholes-2` переписаны так же): кусок `0_0` после пустой правки в старом виде — −26 тыс. треугольников на кадр (в одном ракурсе −126 тыс.), в новом — +0,7 тыс. (0,05 %, разброс повторов). Но настоящие правки и после исправления двигают отдельные ракурсы на десятки–сотни тысяч: краны в среднем +5,8 тыс. при −53…+185 тыс. по ракурсам, кровля −43 тыс., все три −53 тыс., хотя по эмулятору упаковки мешлеты нетронутой геометрии у кранов не меняются вовсе (добавились 38 новых). Второй усилитель не найден: реплики NPC случайны и между повторами одного набора, а счётчик там совпадает. Ведущая сессия решила его не искать: цена правки — время кадра, треугольники на кадр в Ц1 — справочно ([performance.md](performance.md#цена-набора-контента-ц1)). Перемер времени кадра на тихой машине (заявки `gq quiet` без чужих в очереди, `main` с базой `ea8c…`), `lightfix-2 →`: кровля Δ p95 +1,08 %, в шуме; краны +2,35 %, в пороге (Δ p50 +0,31 %); все три правки вместе +0,54 %, в шуме ([отчёты](../reports/performance/2026-10-30-content-cost/lightfix-2-vs-harbour-volume-4/report.md)). Первый замер шёл рядом с чужими заявками (разброс A около 1 мс): краны p95 +0,37 %, кровля +4,2 %, все три +2,5 %. Замеры — на базе `3436f2b…`. В базе `ea8c…` нового импортёра (`main` после `d77df9b81`) куски правок, `world.json` и `unreferenced.bin` побайтно те же, записи правок верны и для неё.
+Corrected in M1 ([`chunk_canon.py`](../scripts/content/world/chunk_canon.py)): after Blender the piece is copied as a converter, the original triangles the ones that were not touched by the edits were bytes per byte from the base, with `order`, `flags` and `lightmap` (their exports also lost); check-in. In degenerate triangles of the base (corners on one straight line), Blender writes its normal - their normal is not compared.  Ryzen vs. `lightfix-2` (parts of `working-8`, `stairs-3` and `roofholes-2` rewritten as well) A piece of `0_0` after empty editing in the old form - −26 thousand triangles per frame (in one angle −126 thousand), in the new - +0,7 thousand (0,05 %, repetition spread). But the real edits and after correction move individual angles on tens to hundreds of thousands: cranes on average +5,8 thousand at −53…+185 thousand in angles roofing −43 thousand, all three −53 thousand, although the emulator packaging the barriers of untouched geometry at the cranes do not change at all (added 38 new). The second amplifier was not found: NPC lines are random and between repetitions of one set, and the counter there coincides. The leading session decided not to look for it: the price of editing is the frame time, triangles per frame in 1 - reference ([performance.md](performance.md#price-of-content-set-c1)). Time measurement on a quiet machine ( `gq quiet` applications without strangers in line `main` with `ea8c…`), `lightfix-2 →`: roof Δ p95 +1,08 %, in noise; faucets +2,35 %, at the threshold (Δ p50 +0,31 %); all three edits together +0,54 %, in noise ([report](../reports/performance/2026-10-30-content-cost/lightfix-2-vs-harbour-volume-4/report.md)). The first measurement was next to other people's applications (scatter A about 1 ms): faucets p95 +0,37 %, roof +4,2 %, all three +2,5 %. Measurements - on base `3436f2b…`. In the new importer’s `ea8c…` database (`main` after `d77df9b81`), the edit pieces, `world.json` and `unreferenced.bin` are by bypass the same, the edit records are correct and for it.
 
-**2026-10-30 — М3: итог приёмки.** Ведущая сессия приняла ящик, кучу, разбитый ящик, бухту, пушку, кнехт и стойку: все 14 ракурсов прошли в обоих порядках или отказаны только по оригиналу. Ворох сети последнюю попытку (`r10`) не прошёл: `hut-yard` и `broken-close` — отказ в обоих порядках, `net-close`/o2 и `fishers-mid`/o1 — отказ. По решению пользователя NETBIG и NETSMALL выведены из набора и остаются оригиналом; ворох — отдельная строка плана. Влит `main`, движок пересобран под базу `ea8c…`. Итоговый набор `rigging-26` (`harbour-rigging-26`): в контрольных кадрах вороха — оригинал, финальный Ц1 Δ p95 +0,92 %, в шуме.
+**2026-10-30 — M3: acceptance result.** The lead session took a box, a pile, a broken box, a bay, a cannon, a knuckle and a rack: all 14 angles passed in both orders or refused only by the original. The last attempt (`r10`) failed `hut-yard` and `broken-close` – failure in both orders `net-close`/o2 and `fishers-mid`/o1 refusal. By user decision, NETBIG and NETSMALL are removed from the set and remain the original; scattering--a separate line of plan.  `main` Infused, Engine Reassembled to Base `ea8c…`. Final set `rigging-26` (`harbour-rigging-26`): in the control frames of the heap - the original, the final C1 Δ p95 +0,92 %, in noise.
 
-**2026-10-30 — М3: шестой круг.** Пятая приёмка: стойка, кнехт и куча приняты; ворох ждёт решения пользователя и не трогается. Сделано:
-- `seam` в `bake_atlas.py` кладётся после приведения зон к среднему: раньше он высветлял боковины ящиков и смывал сырость;
-- мох ящиков меньше тянется к кромкам и идёт тоном вдоль досок;
-- сердечники ящиков сжаты в атласе (`island_scale`);
-- у ящика нет гвоздей на крышке, сучки плитки смягчены (`despeckle`);
-- нормали бухты наклонены вверх при упаковке (`lift_normals`): нет тёмных полос между витками, бухта в кадре как у оригинала;
-- на верхних балках стойки четыре обмотки канатом по местам оригинала, скатки висят на верёвке, кольца `lashings` убраны.
+**2026-10-30 — M3: sixth round.** Fifth acceptance: rack, bucket and pile accepted; the worm waits for the user’s decision and does not touch it. Done:
+- `seam`  `bake_atlas.py` is placed after bringing the zones to the average: before it illuminated the sidewalls of the boxes and washed away the dampness;
+- moss drawers less reaches to the edges and goes in tone along the boards;
+- box-cores compressed in satin (`island_scale`);
+- box has no nails on the lid, tile bitches softened (`despeckle`);
+- normal bays tilted upwards when packing (`lift_normals`): no dark stripes between turns, bay in the frame as the original;
+- on the upper beams of the rack four coils in the places of the original, the rollers hang on the rope, the `lashings` rings removed.
 
-Решения пользователя: куча по оригиналу; ворох — последняя попытка через материал, иначе NETBIG и NETSMALL уходят из набора. Ворох: плитка по устройству сети оригинала (24 ячейки, крученый шнур с тёмной каймой), плотность как у оригинала, сеть под накрытием почти чёрная, развёртки слоёв почти параллельны. Не решены чёрное пятно на куче в `hut-yard` и точки на крышке в `crates-path`: в текстурах их нет, в кадре они не сдвинулись. Набор `rigging-25`, пары `r10-*` по семи ракурсам (`r9-*` — без вороха).
+User Solutions: A Pile of Original; the pile is the last attempt through the material, otherwise NETBIG and NETSMALL leave the set. Stoop: tiles on the device of the original network (24 cells, twisted cord with a dark border), density as the original, the network under the cover is almost black, the layers are almost parallel. The black spot on the heap in `hut-yard` and the dots on the cover in `crates-path` are not solved: in textures they are not moved in the frame. Set `rigging-25`, pairs `r10-*` in seven angles (`r9-*` - without a heap).
 
-**2026-10-30 — М3: пятый круг.** Четвёртая приёмка: ящики, куча, пушка, бухта и кнехт по сути приняты, держат ворох и стойка. Проверено, что снято собранное (SHA GLB в сборке, наборе и на Ryzen одинаковы, `census.json` открывает наши GLB): сердечник вороха был в кадре гладкой оболочкой, балки стойки — над кадром. Сделано:
-- ворох заново: пять слоёв по профилю оригинала, полярная сетка с мягким контуром, сеть под накрытием темнее, ячейка по периоду узора в кадрах (5,3 / 4 см);
-- косые полосы на брусьях стойки шли от тона мха из одной плоской волны (`bake_atlas.py`); мох теперь держит волокно дерева;
-- правая скатка — веретено, у бухты хвост сходит на −y, как у оригинала;
-- у ящиков новый проход `seam`: шов крышки не рвётся в пунктир, мох у кромок;
-- Ц1 на `harbour-rigging-16` (+13 % треугольников набора): Δ p95 −0,49 %, в шуме; `perf_content.py` передаёт выбранную базу на Ryzen.
+**2026-10-30 — M3: fifth circle.** The fourth technique: boxes, heap, gun, bay and covet are essentially accepted, holding a heap and a rack. Checked that shot collected (SHA GLB in the Assembly, set and Ryzen are the same, `census.json` opens our GLB): the core of the heap was in the frame smooth shell, the beams of the rack – above the frame. Done:
+- a heap again: five layers on the profile of the original, a polar grid with a soft contour, the network under the cover is darker, the cell is by the period of the pattern in the frames (5,3 / 4 cm);
+- the slant on the bars of the racks came from the tone of moss from one flat wave (`bake_atlas.py`); moss now holds the tree fibre;
+- right skating sliding - spindle, the bay tail descends on -y, like the original;
+- boxes have a new `seam` pass: the seam of the cover does not break into the dotted line, moss at the edges;
+- 1 on `harbour-rigging-16` (+13 % of set triangles): Δ p95 −0,49 %, in noise; `perf_content.py` transmits the selected base to Ryzen.
 
-Набор `rigging-17`, пары `r8-*` по всем 14 ракурсам.
+Set `rigging-17`, pairs `r8-*` across all 14 angles.
 
-**2026-10-30 — М3: четвёртый круг.** Третья приёмка: `crane-yard` и `quay-far` прошли в обоих порядках. Пушка, кнехт и бухта по форме проходят. Кучу на местах оригинала оставили, решение ушло пользователю. Сделано:
-- ящики кучи повёрнуты как у оригинала — прямоугольник наименьшей площади по вершинам каждого ящика (осевые габариты повёрнутых ящиков давали «развёрнутые» малые ящики); ручки сняты;
-- разбитый ящик — по высотам стенок оригинала (ключ `cuts`);
-- лафет — по профилю щеки оригинала, с настилом;
-- ворох — ячейка каждого визуала по развёртке оригинала, сердечник из скатанной сети, темнее;
-- бухта темнее мостовой, пункт 6 листа замысла переписан;
-- мох с мелким неровным слоем (`detail`);
-- скатки стойки висят, с тупым низом и без закрутки; хомуты и накладные бруски на балках.
+**2026-10-30 — M3: fourth round.**  `crane-yard` and `quay-far` were both in both orders. The gun, the cove and the bay in shape pass. The heap in the original place left, the decision went to the user. Done:
+- the heap boxes are turned like the original - the rectangle of the smallest area on the tops of each box (the axial dimensions of the turned boxes gave "expanded" small boxes); pens removed;
+- broken box - according to the heights of the original (walls key `cuts`);
+- carriage - according to the profile of the cheek of the original, with decking;
+- a heap - a cell of each visual by the scan of the original, a core from a rolled net, darker;
+- bay darker than pavement, the 6 point of the plan sheet rewritten;
+- moss squirrel (`detail`);
+- the slings are hanging, with a blunt bottom and no twisting; lantern joists.
 
-Набор `rigging-13`, пары `r7-*`.
+ `rigging-13` set, pairs `r7-*`.
 
-**2026-10-30 — М3: третий круг.** Вторая приёмка: PASS у трёх вердиктов из 27, кнехт прошёл везде, бухта вблизи — в обоих порядках. Сделано:
-- куча на местах ящиков оригинала без отражения (отражённая уводила ящики, которые видит игрок);
-- V-пролом разбитого ящика в торце, который видят камеры (ящик в мире лежит наклонно);
-- мох полосами вдоль волокна (`grain` в `moss`), мокрые потёки и тёмная грязь в щелях;
-- ячейка вороха 4 см;
-- сердечник под витками бухты;
-- пушка по подложке: казна конусом, ствол тоньше, станина с одним уступом и клиновым хвостом;
-- накладки вместо подкосов на стойке.
+**2026-10-30 — M3third circle.** Second take: PASS in three 27 verdicts, knecht passed everywhere, bay near - in both orders. Done:
+- a bunch of original boxes in place without reflection (reflected led away boxes that the player sees);
+- V-A broken box in the end, which the cameras see the box (in the world lies inclined);
+- moss stripes along the fiber (`grain` in `moss`), wet streams and dark mud in the crevices;
+- jack-box 4 cm;
+- core cove;
+- gun on the substrate: treasury cone, barrel is thinner, a wall with one ledge and a wedge tail;
+- slats instead of slats on the rack.
 
-После слияния `main` движок съёмки пересобран, база на Ryzen выбрана явно (`3436f2…`): отпечаток в `game-base.json` указывает на базу старого формата. Набор `rigging-12`, пары `r6-*`.
+After the `main` merger, the camera engine was reassembled, the base on Ryzen was chosen explicitly (`3436f2…`): the fingerprint in `game-base.json` indicates the base of the old format.  `rigging-12` set, pairs `r6-*`.
 
-**2026-10-30 — М3: второй круг после приёмки.** Первая приёмка вернула ящики, кучу, разбитый ящик, бухту, ворох и стойку; пушка и кнехт по форме прошли. Сделано:
-- лист замысла сверен с кадрами (бухта и ворох — холмы; дефолт 14);
-- куча — десять ящиков трёх размеров на местах оригинала по подложке;
-- разбитый ящик — один V-пролом в торце;
-- бухта — холм;
-- ворох — ячея оригинала 8,3 см;
-- стойка перестроена по конструкции оригинала: четыре стойки, парные балки с хомутами, полотна со складками, скатки веретеном и колонной;
-- мох пятнами — новый ключ `moss` в `bake_atlas.py`;
-- тон ящиков — оливково-бурый, ручки — у двух ящиков кучи (отступление по замыслу 2026-10-21).
+**2026-10-30 — M3: second round after admission.** The first reception returned the crates, the pile, the broken box, the bay, the pile and the rack; gun and shellfish in shape passed. Done:
+- the plot is aligned with the frames the (bay and the heap are hills; default 14);
+- a heap - ten boxes of three sizes on the original substrate;
+- A broken box is one V break at the end;
+- harbour;
+- squirrel 8,3 cm;
+- the rack is rebuilt according to the original design: four racks, paired beams with clamps, canvases with folds, spindle rolls and a column;
+- moss Spots - the new key `moss` in `bake_atlas.py`;
+- the tone of the boxes is olive-brown, the handles are in two boxes of the heap (retreat according to the plan 2026-10-21).
 
-Подложка (`underlay_check.py`) сверяет габариты: все десять визуалов — в ±5 %. Набор `rigging-7`, пары `r5-*`. Ц1 на порту, `lightfix-1 → harbour-rigging-7`: Δ p95 +1,00 %, Δ p50 +0,03 %, «в шуме»; вызовов отрисовки столько же, треугольников на кадр +304 тыс. (+24 %) ([отчёт](../reports/performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-7/report.md)). Первый круг (`harbour-rigging-5`): +2,75 %, «в пороге», +328 тыс.
+Substrate (`underlay_check.py`) compares dimensions: all ten visuals - in ±5 %.  `rigging-7` set, pairs `r5-*`. C.C1 at the port `lightfix-1 → harbour-rigging-7`: Δ p95 +1,00 %, Δ p50 +0,03 %, "in noise"; the same number of drawing calls, triangles per frame +304 thousand. (+24 %) ([report](../reports/performance/2026-10-30-content-cost/lightfix-1-vs-harbour-rigging-7/report.md)). First round (`harbour-rigging-5`): +2,75 %, "on the threshold", +328 thousand.
 
-**2026-10-30 — М3: снасти порта, готово к приёмке.** [Ассет `harbour-rigging`](../reports/content/remaster/harbour-rigging/README.md), набор `rigging-5`, для пар и замера — `harbour-rigging-5`: части `lightfix-1` и `rigging-5`, прочее побайтно как в `lightfix-1`. Девять визуалов порта, которые носят текстуры строки 10, — свои модели Blender по концептам `image_gen` и обмеру оригинала:
-- ящик, куча ящиков — пересобраны по принятому 2026-10-21 замыслу;
-- разбитый ящик;
-- бухта — заново, одна, как у оригинала, а не две, как у модели рынка;
-- пушка на лафете;
-- кнехт с канатом и без;
-- два вороха сети;
-- стойка для сушки сетей.
+**2026-10-30 — M3: port gear, ready for reception.** [Asset `harbour-rigging`](../reports/content/remaster/harbour-rigging/README.md), setup `rigging-5`For couples and measurements `harbour-rigging-5`: part `lightfix-1` and `rigging-5`, other by-bye like in `lightfix-1`. Nine port visuals that wear 10 string textures are their Blender models based on `image_gen` concepts and original measurements:
+- box, a bunch of boxes - reassembled according to the adopted 2026-10-21 plan;
+- smashed-box;
+- the bay is a new one, like the original, not two, like the market model;
+- gun carriage;
+- rope-and-nothing;
+- net-wire;
+- net-dryer.
 
-Цели — из мешей сконвертированной базы (`rigging_targets.py`). Сеть — процедурная плитка с альфой (`net_tiles.py`): генератор не даёт сеть с чистым вырезом. В GLB у неё `alphaMode: MASK`, грани продублированы, потому что `doubleSided` движок не читает. Сборка, запекание на Ryzen одной заявкой `gq batch` и упаковка — `rigging_set.py`, реестр моделей — `data/content/prop-models.jsonl`.
+Goals - from the converted base (`rigging_targets.py`). Network – procedural tile with alpha (`net_tiles.py`): the generator does not give a network with a clean cutout.  GLB has `alphaMode: MASK`, the edges are duplicated because the `doubleSided` engine doesn't read. Assembly, baking on Ryzen with one `gq batch` application and packaging – `rigging_set.py`, Registry of Models — `data/content/prop-models.jsonl`.
 
-Корабль паладинов несёт те же текстуры в меше мира (такелаж `ROPE_01` 1 230 м², пушки, порты, ящики). Ведущая сессия решила: в М3 только предметы, подмена по визуалу; текстуры по имени не подменяются, корабль и решётки с `CANONHOLE` остаются оригиналом. Корабль — отдельная строка «Корабль паладинов» в плане, начинать с согласия пользователя на замысел.
+Paladin ship carries the same textures in the world's mesh (rigging `ROPE_01` 1 230 m², guns portages, crates). The moderation agreed: in M3 only objects, visual substitution; textures by name are not replaced, the ship and the grates with `CANONHOLE` remain the original. Ship – a separate line "Paladin ship" in the plan, starting with the consent of the user to the plan.
 
-Четыре круга подгонки по замерам кадров:
-- ворохи сети были почти невидимы;
-- ящики выходили чище и желтее оригинала;
-- полотна стойки были вчетверо светлее;
-- короб ящиков выходил лиловым.
+Four rounds of fitting by measurement of personnel:
+- the nets were almost invisible;
+- the boxes were cleaner and yellower than the original;
+- the sleeves were four times lighter;
+- box came out purple.
 
-Слепые пары `r3-*` по 14 ракурсам в обоих порядках и `r1-*` на концепты лежат вне git.
+Blind pairs `r3-*` on 14 angles in both orders and `r1-*` on concepts lie outside the box git.
 
-**2026-10-30 — М2 сделан** ([PR #572](https://github.com/kaifaty/GothicAI/pull/572)). Три круга слепой приёмки; ведущая сессия приняла кровлю (`r4-huts-east` PASS, REJECT в `r4-front/order-2` — по кадру `lightfix-1`) и настилы кранов (пункты сохранения PASS во всех четырёх вердиктах `r4`, торцы досок вблизи читаются в одном порядке из двух). Лестница со двора темнее `lightfix-1` на 13–16 % (`r4-stairs-yard` REJECT в обоих порядках); пользователь принял как есть: «Принять как есть (рекомендую)». Тень на подступенках — честное следствие объёма, порог ±10 % по тону для настоящих ступеней на месте нарисованных не применяется. Известные остатки записаны в README ассетов. Ц1 в шуме; скачок треугольников на кадр (+16 тыс. → +68 тыс. при +1,1 тыс. в мире) — перекладка мешлетов, разбор — в записи «Ц1: почему скачет число треугольников на кадр». Рабочий контент не тронут: `working-9` включается после всего квартала, решает пользователь.
+**2026-10-30 — M2 done** ([PR #572](https://github.com/kaifaty/GothicAI/pull/572)). Three blind-acceptance laps; the leading session took the roof (`r4-huts-east` PASS, REJECT in `r4-front/order-2` – on the frame `lightfix-1`) and the decking of the cranes (points  PASS is preserved in all four `r4` verdicts, the ends of the boards are read in one order of two). The staircase from the yard is darker than `lightfix-1` at 13–16 % (`r4-stairs-yard` REJECT in both orders of magnitude); the user accepted as is: "Accept as is (recommended)". Shadow on the steps - an honest consequence of the volume, the threshold ±10 % in tone for the real steps in place of the drawn is not applied. Known remains recorded in README Assets. C.C1 noiselessly; jumping of triangles per frame (+16 thousand +68 thousand +1,1 thousands in) the world - the transfer of meslets, analysis - in the entry "C1Why does the number of triangles per frame jump". Workable content untouched: `working-9` is turned on after the entire quarter, the user decides.
 
-**2026-10-30 — М2: объём порта, три правки готовы к приёмке.** Инструментом М1 сделаны три правки мира, каждая в своём наборе поверх частей `working-8`, с ассетом, обмером, слепыми парами на Ryzen и пакетами рецензента:
-- [кромка гонта хижин](../reports/content/remaster/harbour-roof-edge/README.md) — `roof_edge.py`, `harbour-volume-2`: торцы гонтин нижнего ряда на швах `roofs-8` со стартовым рядом, ступени рядов на фронтонах; +12 260 треугольников (`0_-1` +4 424 поверх провалов, `0_0` +7 836);
-- [настил кранов](../reports/content/remaster/harbour-crane-deck/README.md) — `crane_deck.py`, `harbour-volume-1`: кромка досок 8 см, на торцах — концы досок с торцевыми кольцами и щелями, накладки в объёме на четырёх кранах; +1 176;
-- [лестница к казармам](../reports/content/remaster/harbour-stairs-kasern/README.md) — `harbour_stairs_kasern.py`, `harbour-volume-3`: два марша по 8 ступеней высотой как у первой лестницы (28,1 см против 26,7), каждой ступени свой нарисованный период, подступенки с наклоном 25°, по ним ходят; +92.
+**2026-10-30 — M2: port volume, three edits ready for acceptance.** Instrument M1 three edits of the world, each in its own set over parts `working-8`with the blind, the blind, the blind, the Ryzen and reviewer packages:
+- [shackle-edge](../reports/content/remaster/harbour-roof-edge/README.md) — `roof_edge.py`, `harbour-volume-2`: end of the gontins of the lower row at the seams `roofs-8` with the starting row, the steps of the rows on the pediments; +12 260 quadrants (`0_-1` +4 424 on top of dips, `0_0` +7 836);
+- [crane-flooring](../reports/content/remaster/harbour-crane-deck/README.md) — `crane_deck.py`, `harbour-volume-1`: edge of boards 8 cm, on the ends - the ends of boards with end rings and slits, linings in volume on four cranes; +1 176;
+- [barracks](../reports/content/remaster/harbour-stairs-kasern/README.md) — `harbour_stairs_kasern.py`, `harbour-volume-3`: two marches on the 8 steps as high as the first ladder (28,1 cm vs. 26,7), each step has its own painted period, the steps with the slope of 25°, they walk on them; +92.
 
-Два пункта плана не совпали с миром. Деревянных причалов в порту нет: `HARBOUR_WOOD_IRON_01` лежит на кранах. `HARBOUR_STAIRS_03` стоит только у портала храма в землях троллей, вне квартала. Ведущая сессия решила: настилы кранов, силуэт и размеры кранов не меняются; лестница — подъём к казармам. Строка М2 выше поправлена. В М1 добавлены `ctx.chunk` (раньше там было имя рабочей копии `base`) и `ctx.base_chunks`: настилы A и B лежат через границу кусков. Урок кровли: квадрат `roofs-8` кончается коньковой доской, и на карнизах её полоска видна на 5–9 см. На первой съёмке она читалась светлой новой планкой по краю. Все три правки вместе — набор `harbour-volume-4`. Ц1 на порту, `working-8 → harbour-volume-4`: Δ p95 −0,05 %, Δ p50 +0,04 %, вердикт «в шуме»; +16 тыс. треугольников на кадр (+1,3 %), вызовов отрисовки столько же ([отчёт](../reports/performance/2026-10-30-content-cost/working-8-vs-harbour-volume-4/report.md)).
+The two points of the plan did not coincide with the world. No wooden berths in port: `HARBOUR_WOOD_IRON_01` lies on cranes. `HARBOUR_STAIRS_03` it stands only at the portal of the temple in the lands of the trolls, outside the quarter. The leading session decided: the decking of cranes, silhouette and size of cranes do not change; ladder barracks. Line M2 higher-than-than-tightened. In M1 added `ctx.chunk` (Previously, the name of the working copy was there. `base`) and `ctx.base_chunks`flooring A and B cross-border. Roof lesson: `roofs-8` square ends with a skateboard, and on the eaves its strip is visible on 5–9 cm. In the first shoot, it was read with a bright new bar along the edge. All three edits together - set `harbour-volume-4`. C.C1 at the port `working-8 → harbour-volume-4`: Δ p95 −0,05 %, Δ p50 +0,04 %, verdict "in noise"; +16 thousand triangles per frame (+1,3 %), drawing calls the same number ([report](../reports/performance/2026-10-30-content-cost/working-8-vs-harbour-volume-4/report.md)).
 
-Урок сборки: первый замер дал −44 тыс. треугольников на кадр при одних добавках. Причина — `working-8` нельзя пересобрать из его `composition.json`: материалы провалов `OWN_ROOF_HOLE_SHADE` и `OWN_ROOF_HOLE_WALL` лежат в нём, но ни в одной из его частей (`roofholes-2` в staging — только `worlds/`). Наборы, собранные из частей, остались без них, и движок не рисовал грани провалов и торцов. Теперь материалы — часть `roofhole-materials-1` (`roof_hole_shade.py`, файлы побайтно как в `working-8`). Состав `harbour-volume-1…4` сверен с `working-8` по SHA: отличаются только куски М2. У `working-8` счётчик между двумя замерами разошёлся на 703 треугольника (0,06 %), сам счётчик не плавает. Кадры и пакеты рецензента пересняты на исправленных наборах.
+Build lesson: first measurement yielded −44 thousand triangles per frame with one additive. The reason is that `working-8` cannot be reassembled from its `composition.json`: the materials of the `OWN_ROOF_HOLE_SHADE` and `OWN_ROOF_HOLE_WALL` failures lie in it but not in any of its parts (`roofholes-2` in staging - only `worlds/`). The sets assembled from the parts were left without them, and the engine did not draw the edges of dips and ends. Now the materials are part `roofhole-materials-1` (`roof_hole_shade.py`files casually `working-8`).  `harbour-volume-1…4` Comparisoned with `working-8` over SHA: Only M-Slices Differ2. In `working-8`, the counter between the two measurements diverged to the 703 triangle (0,06 %), the counter itself does not float. Reviewer’s frames and packages reshot on corrected sets.
 
-Доработка после первой приёмки: пары сняты против `working-8` (в нём уже приняты `roofs-8` и провалы), лестница — с подступенками, наклонёнными на 25° (вертикальные в тени стены выходили почти чёрными), кромка настилов — со своей развёрткой торцов, ступени фронтона не заходят на ветровую балку. **М1, свет вершин.** Экспорт glTF из Blender 5.2 писал `COLOR_0` — запечённый свет вершин Gothic, который читает движок, — только для примитива первого материала куска, у остальных белый 1,0, без альфы. Так были выданы все правленые куски, в том числе `stairs-3` и `roofholes-2` из `working-8`: у них свет 25 680 из 25 758 исходных углов был 1,0 вместо ~0,34. Причина — ошибка в `manage_material_info` экспортёра: второй и дальше материалы получали ключ слоя вместо имени `COLOR_0`. `world_bpy.keep_vertex_light` поправляет это перед заполнением цвета и пишет RGBA; `bake_light` ставит исходным вершинам свет базы, новым — от четырёх соседних вершин базы. Сверка `chunk_glb.check` сравнивает свет каждого угла исходной геометрии с базой; тест — кусок из двух материалов. `stairs-3`, `roofholes-2` и все правки М2 пересобраны, у всех «0 углов со сменённым светом». Исправленные `stairs-3` и `roofholes-2` пойдут в следующий рабочий набор, его включает пользователь; рабочий контент не тронут. Для пар после исправления сторона A — `lightfix-1`: `working-8` с исправленными кусками, без правок М2. На кадре исправление не видно: кадры `working-8` и `lightfix-1` у `stairs-3` (с площади) и у провалов (изнутри хижины) совпадают попиксельно, спереди хижины отличаются 4 пикселя — снаружи днём движок этот свет, видимо, не использует. Тон правок М2 по неверному свету не судился; кадры — `reports/content/2026-10-harbour-stairs/vertex-light.jpg`, `reports/content/remaster/harbour-roof-holes/vertex-light.jpg` (оригинал | `working-8` | `lightfix-1`).
+Refinement after the first admission: pairs removed against `working-8` (it already accepted `roofs-8` and dips), stairs - with steps inclined to 25° (vertical in the shadow of the walls came out almost black), the edge of the decking - with its sweep of the ends, the steps of the gable do not go to the wind beam. **M1vertex.**  glTF 's export from Blender 5.2 wrote `COLOR_0`, the baked light of the Gothic vertices that reads the engine - only for the primitive of the first material of the piece, the rest have white 1,0, without alpha. So all the right pieces were given, including `stairs-3` and `roofholes-2` from `working-8`: light 25 680 from 25 758 starting angles were 1,0 instead ~0,34. The reason is an error in the `manage_material_info` of the exporter: the second and further materials received the layer key instead of the name `COLOR_0`. `world_bpy.keep_vertex_light` corrects this before filling in the color and writes RGBA; `bake_light` it sets the base light to the original tops, the new one from the four neighboring tops of the base.  `chunk_glb.check` compares light from each angle of the original geometry to the base; test-piece. `stairs-3`, `roofholes-2` and all the edits M2 reassembled, all of them "0 change-light". The `stairs-3` and `roofholes-2` patches will go to the next workset, the user includes it; work Content Not Touched. For pairs after correction side A - `lightfix-1`: `working-8` with corrected pieces, without edits M2. The frame fix is not visible: the frames `working-8` and `lightfix-1` `stairs-3` (from the square) and dips (from the inside of the hut) coincide pixelally, the front hut differ 4 pixel - outside the day the engine, apparently, does not use this light. Tone of editing M2 I have not been judged by the wrong light;  `reports/content/2026-10-harbour-stairs/vertex-light.jpg`, `reports/content/remaster/harbour-roof-holes/vertex-light.jpg` (original | `working-8` | `lightfix-1`).
 
-**2026-10-30 — Ц1.** Добавлены `scripts/perf-content.sh` и профильные Vulkan-счётчики
-треугольников/draw calls. SHA-256 набора `working-8` сверен при переносе;
-все 24 попытки на Ryzen прошли четыре ракурса, результаты и CSV архивированы.
-Основное сравнение и обе калибровки — в шуме p95 2 %; порог шага вида +5 %.
-Прежний критерий по разбросу двух повторов отменён решением пользователя,
-отчёты пересчитаны без новых игр. Числа и правило — в разделе Ц1 выше.
+**2026-10-30 — C.C1.**  `scripts/perf-content.sh` and Vulkan profile meters added
+triangle/draw calls. SHA-256  `working-8` set verified during transfer;
+all 24 attempts on Ryzen have passed four angles, results and CSV archived.
+The main comparison and both calibrations are in the noise p95 2 %; step-step +5 %.
+Previous criterion for the spread of two repetitions is canceled by the user,
+reports recalculated without new games. Numbers and rule - in section C1 higher.
 
-**2026-10-30 — Д1.** Реализованы статичные меши и свет, удаление и сдвиг несохраняемых статичных `zCVob` по ID, восстановление слоя при загрузке сохранения. Решение пользователя: сохраняемые классы (включая предметы, NPC, сундуки и двери) явно отклоняются. Код слоя отделён от формата базы; прежний SHA сохранён. Формат, проверка `content-convert check-vob-layer` и выключатель — в [описании мира](asset-migration.md#данные-мира). Масштаба нет: модели создаются в настоящем размере. Проверено: `gothic-vob-layer-test` — 1038 проверок, Mac-сборка, fake `graph` — 13/13; в NEWWORLD герой останавливается перед тестовым кубом с `mesh` и проходит через него с `none`.
+**2026-10-30 — D1.** Static mixes and light, removal and shift of unsaved static `zCVob` over ID, layer recovery when loading the preservation. User solution: Saved classes (including items, NPC, chests, and doors) are explicitly rejected. The layer code is separated from the base format; previous SHA retained. Format, `content-convert check-vob-layer` check and switch - in [world-view](asset-migration.md#world-data). No scale: models are created in the present size. Proven: `gothic-vob-layer-test` — 1038 checks, Mac build, fake `graph` — 13/13; in NEWWORLD the hero stops in front of the test cube with `mesh` and he goes through it with `none`.
 
-**2026-10-30 — Д2а.** Слой поддерживает `kind: "emitter"` с именем `pfx` из программ базы: регистр не важен, `.pfx` необязателен; неизвестное имя отклоняет файл целиком. Эмиттер — обычный `zCVob` с PFX-визуалом, без коллизии и записи в сохранение; штатные видимость, дальность и звук сохранены. Контракт — **1057 проверок**: четыре эффекта, ошибка файла, выключатель, сохранения и NEWWORLD → OLDWORLD → NEWWORLD без дублей. `engine-targets.sh` (Ryzen + Mac) и fake `graph` **13/13** прошли; SHA базы прежний. `vob-layer` на Ryzen с временной фикстурой `--collision mesh --emitters` применил 4 записи, дошёл до `[bench] done`, код 0. Дневной и ночной кадры и журнал: `.bench/d2a-emitters/emitters/{vob-layer-day.png,vob-layer-night.png,game.log}`; копия с проверкой SHA-256 — `/mnt/shared/gothic-ai/d2a-emitters/evidence/`. Рабочий контент и исходная база не менялись.
+**2026-10-30 — D2.** Layer supports `kind: "emitter"` with the name `pfx` from the base programs: register is not important, `.pfx` is optional; unknown name rejects the entire file. The emitter is a regular `zCVob` with a PFX visual, without collision and recording in save; regular visibility, range and sound are preserved. Contract – **1057 check-up**: four effects, file error, switch, save and NEWWORLD → OLDWORLD → NEWWORLD without take. `engine-targets.sh` (Ryzen + Mac)  fake `graph` **13/13** passed; SHA base. `vob-layer`  Ryzen with a time fixture `--collision mesh --emitters` applied 4 recording, reached `[bench] done`, code 0. Day and night frames and magazine: `.bench/d2a-emitters/emitters/{vob-layer-day.png,vob-layer-night.png,game.log}`; proof-copy SHA-256 — `/mnt/shared/gothic-ai/d2a-emitters/evidence/`. The work content and the source base have not changed.
 
-Доработка после второй приёмки. Кровля принята (6 PASS, оба REJECT — по кадру `lightfix-1`); мелочи исправлены: чёрный шов у ветровой балки был боком клина ряда в тени — клин теперь сходит на нет, бок в тоне гонта (тёмных столбцов вдоль шва 80 % вместо 95 %, самый длинный отрезок 56 px вместо 97); светлая нить над торцами — нарисованная коньковая доска, накрытие теперь от V 0,994 на всех карнизах; искры в щелях — у стартового ряда не было верха; пунктир у балки — новые верхи лежали над скатом на 3 мм и мерцали с ним, теперь выходят из него. Настилы кранов: на торцах и срезанных углах — концы досок по 26–30 см со щелями 2–3 см, своим выносом до 4 см и своими торцевыми кольцами (`NW_NATURE_BARKRINGS_02` оригинала), загибы накладок сняты, угол сходится. Лестница: подступенок брал светлую полосу периода, её штрихи без швов в тени читались мокрым мрамором; теперь каждая ступень берёт свой период целиком, подступенок — камень со швами. Вертикальные подступенки по просьбе ведущей сессии проверены пятью пробами и не прошли по тону: солнце за лестницей, подступенки нижнего марша лежат в тени ступени над ними, нормаль и полоса текстуры этого не меняют. Выдано: наклон 25°, нормаль пандуса; со двора нижний марш 47,0 против 51,1 у `lightfix-1` (−8 %), верхний 47,7 против 47,2. Ц1 на порту `working-8 → harbour-volume-4`: Δ p95 −0,80 %, Δ p50 −0,07 %, в шуме ([отчёт](../reports/performance/2026-10-30-content-cost/working-8-vs-harbour-volume-4-round3/report.md)). Треугольников на кадр +68 тыс. (+5,4 %): в прошлом замере было +16 тыс., хотя в мире прибавилось лишь 1,1 тыс. (всего +13,5 тыс.).
+Refinement after second reception. Roof accepted (6 PASS, both REJECT - by frame `lightfix-1`); trifles corrected: the black seam at the wind beam was the side of the wedge of the row in the shade - the wedge now comes to naught, the side in the tone of the shingle dark (columns along the seam of the seam 80 percentage 95 %, the longest period 56 px instead 97); light thread above the ends - painted skateboard, covering now from V 0,994 on all eaves; the slits were in the open, and the starting line had no top; dotted at the beam - new tops lay over the ramp at 3 mm and twinkled with it, now come out of it. Flooring of cranes: on the ends and cut corners - the ends of the boards in 26–30 cm with slits 2–3 cm, its take-out to 4 cm and its end rings (`NW_NATURE_BARKRINGS_02` of the original), the bends of the linings are removed, the angle converges. Staircase: the step was taken a light strip of the period, its strokes without seams in the shade were read with wet marble; now each step takes its entire period, the step is a stone with seams. Vertical steps at the request of the leading session are checked by five samples and did not pass in tone: the sun behind the stairs, the steps of the lower march lie in the shadow of the step above them, the normal and the band of texture do not change this. Issued: slope 25°, normal ramp; from the courtyard, the lower march 47,0 vs 51,1 at `lightfix-1` (−8 %), the upper 47,7 vs 47,2. C.C1 port `working-8 → harbour-volume-4`: Δ p95 −0,80 %, Δ p50 −0,07 %, in noise ([report](../reports/performance/2026-10-30-content-cost/working-8-vs-harbour-volume-4-round3/report.md)). Triangles per frame +68 thousand (+5,4 %): in the past, the measurement was +16 thousand, although in the world only 1,1 thousand (total +13,5 thousand was added.).
 
-**2026-10-30 — М1: инструмент правки мира сделан.** [`world_edit.py`](../scripts/content/world/world_edit.py) вместо двух разовых скриптов. `harbour_stairs.py` и `roof_holes.py` стали правками: функция `edit(ctx)` над мешем куска. Реестр хранит список правок куска. `build` применяет его к исходному куску базы, так что правки М2 в куске `NEWWORLD/0_-1` лягут поверх провалов. Перед выдачей идёт сверка: границы с соседними кусками, новые открытые рёбра (правка объявляет свои), материалы, треугольники и площадь по материалам. Пересборка дала `stairs-3` байт в байт, а `roofholes-2` — те же треугольники, UV, нормали и материалы: порядок вершин после точного boolean от запуска к запуску разный, поэтому выданный файл не переписан. Записи обеих правок в `world-edits.jsonl`. Контуры провалов `roof01-holes.json` теперь в git. Коллизию сверка отдельно не проверяет: отчёт показывает площадь материалов без коллизии, а ходьбу проверяет стенд в игре.
+**2026-10-30 — M1: the tool of editing the world is made.** [`world_edit.py`](../scripts/content/world/world_edit.py) squirrel. `harbour_stairs.py`  `roof_holes.py` became edits: `edit(ctx)` function over the piece mesh. The registry keeps a list of edits to the piece. `build` applies it to the original base, so that the edits M2 piecewise `NEWWORLD/0_-1` lay over the sinkholes. Before the issuance there is a reconciliation: borders with neighboring pieces, new open edges (the edit announces its own), materials, triangles and area according to materials. Reassembly gave `stairs-3` bytes per byte, and `roofholes-2` the same triangles, UV, normals and materials: the order of the vertices after the exact boolean from launch to launch is different, so the issued file is not rewritten. The notes of both edits in `world-edits.jsonl`. The Contours of `roof01-holes.json` Failures Now in git. The reconciliation collision is not separately checked: the report shows the area of materials without collision, and the walking checks the test bench in the game.
 
-**2026-10-30 — план выполнения.** Пользователь попросил план по всем пунктам и выполнение подряд: ведущая сессия оркеструет, исполнители и приёмщики запускаются по шагам. План — раздел выше. Хижина порта (`hut-10`), дом у рынка (`market-15`), набережная (`quay-4`) и лестница (`stairs-3`) уже в `working-7`; провалы кровли хижины приняты в игре 2026-10-26; пользователь решил включить их сейчас.
+**2026-10-30 — plan.** The user asked for a plan for all points and execution in a row: the leading session orchestrates, performers and receivers are launched step by step. Plan - section above. Port Hut (`hut-10`), House by Market (`market-15`), Promenade (`quay-4`) and Staircase (`stairs-3`) are already in the city `working-7`; hut roof failures taken in the game 2026-10-26; the user decided to include them now.
 
-**2026-10-24 — лестница порта.** Первая правка геометрии мира: [12 настоящих ступеней](../reports/content/2026-10-harbour-stairs/README.md) вместо нарисованных на пандусе, по ним ходят. Не включено, ждёт пользователя.
+**2026-10-24 — port-staircase.** First edit of the geometry of the world: [12 stage-level](../reports/content/2026-10-harbour-stairs/README.md) instead of drawn on the ramp, they walk on. Not included, waiting for the user.
 
-**2026-10-24 — план.** Пользователь: «нам бы еще подумать, какие модели мы могли бы сделать лучше и более современно … порефлексировать как бы мы могли улучшить проработку мира, чтобы сделать чтобы он ощущался более живым». Решение о границе: «мы можем улучшать разные аспекты сохраняя атмосферу. Различные детали и улучшения мы свободно можем добавлять».
+**2026-10-24 — plan.** User: We would "still have to think about what models we could make better and more modern... to reflect on how we could improve the way the world works to make it feel more alive". Border Decision: We "can improve on different aspects of preserving the atmosphere. We can add various details and improvements freely".

@@ -1,56 +1,56 @@
-# Причёска прядями: источник для волос в игре
+# Hairstyle strands: a source for hair in the game
 
-2026-11-10. Шаг 1 пути из [разбора](quality.md#что-предлагаю): причёска героя 3a прядями в Blender и её рендер в Cycles рядом с концептом. Это эталон вида волос: по нему пользователь принимает сами волосы до движка, с ним потом сравниваются пряди в игре. В игру на этом шаге ничего не попало.
+2026-11-10.  1 Step from [parsing](quality.md#what-do-i-suggest): Hairstyle 3a Hero in Blender and render it in Cycles next to the concept. This is the standard of hair type: according to it, the user takes the hair themselves to the engine, then the strands in the game are compared with him. Nothing got into the game at that step.
 
-## Как сделано
+## Implementation
 
-Два инструмента в [`scripts/content/npc/hair/`](../../../scripts/content/npc/hair/).
+Two instruments in [`scripts/content/npc/hair/`](../../../scripts/content/npc/hair/).
 
-**Пряди** — [`groom.py`](../../../scripts/content/npc/hair/groom.py), numpy. Вход — то, что конвейер уже меряет: поверхность причёски и хвост модели генератора (`cap.npz` от `hair_cut.py`), сетка головы и карта кожи. Рук в причёске нет.
+**Poodle** — [`groom.py`](../../../scripts/content/npc/hair/groom.py), numpy. The input is what the pipeline is already measuring: the haircut surface and the tail of the generator model (`cap.npz` from `hair_cut.py`), the head mesh and the skin map. No hands in hairstyle.
 
-- **Корни** разбросаны равномерно по площади кожи головы внутри линии волос. Линия волос — край измеренной маски с медленным шумом, чтобы не была ровной.
-- **Путь волоса**: зачёс назад, а в 6–14 см от узла — поворот прямо к узлу хвоста. Где прямой путь выходит за волосы (ухо), волос идёт по полю расстояний до узла в обход.
-- **Слой**: волос выходит из кожи и поднимается на свой уровень между кожей и измеренной поверхностью причёски. У линии волос слой тонкий и растёт внутрь.
-- **Локоны**: волос притягивается к волосу-вожаку своего локона. Два уровня: локоны около сантиметра и пучки по дюжине волос — немытые волосы лежат прядями.
-- **Хвост**: у узла волосы проходят шнурок и заполняют измеренную форму хвоста. Волос остаётся с той стороны хвоста, с которой пришёл; кончаются волосы на разной длине.
-- **Мелочь**: 2,5 % волос выбиваются из локона и приподнимаются, короткие волоски смягчают линию волос, каждый волос чуть дрожит к кончику.
-- Цвет пряди — смещение по локону и пучку: от тени до золотистой пряди.
+- **Roots** scattered evenly over the area of the scalp inside the hairline. Hairline – the edge of a measured mask with slow noise so that it is not flat.
+- **The path of the hair**: back, and in 6–14 cm from the node - turn directly to the node of the tail. Where the straight path goes beyond the hair (ear), the hair goes along the field of distances to the knot.
+- **Layer**: hair comes out of the skin and rises to its level between the skin and the measured surface of the hairstyle. The hairline has a thin layer and grows inwards.
+- **Locks**: the hair is attracted to the leader hair of its curl. Two levels: curls about a centimeter and bundles of a dozen hairs - unwashed hair lies strands.
+- **Tail**: at the node, the hair passes the lace and fills the measured tail shape. The hair is on the side of the tail from which it came; they end up with hair at different lengths.
+- **Little change**: 2,5 % hairs knock out of the curl and rise, short hairs soften the hairline, each hair trembles slightly to the tip.
+- The color of the strand - displacement on the curl and bundle: from the shadow to the golden strand.
 
-**Рендер** — [`groom_render.py`](../../../scripts/content/npc/hair/groom_render.py), Blender Cycles: кривые волос с шейдером Principled Hair, толщина волоса 0,08 мм у корня, шнурок — пять витков кожи. Свет и камеры те же, что у листов сходства головы.
+**Rendering** — [`groom_render.py`](../../../scripts/content/npc/hair/groom_render.py), Blender Cycles: hair curves with shader Principled Hair, hair thickness 0,08 mm at the root, lace - five turns of skin. The lights and cameras are the same as the head resemblance sheets.
 
-## Что нашлось
+## Findings
 
-- **Кратчайший путь к узлу — не зачёс.** Со лба он идёт вокруг головы сбоку, а не через макушку: голова длиннее, чем шире.
-- **Прямой путь к узлу тоже не зачёс.** Точка, противоположная узлу, — середина линии волос, и пряди расходились от неё веером, вихром надо лбом. Поэтому волос сначала идёт назад, а к узлу — только вблизи него.
-- **Луч от центра черепа может уйти мимо кожи головы к плечу.** Корни садились на шею, и по бокам хвоста висели «крылья». Берётся первая встреча луча с кожей, а не дальняя.
-- **У линии волос измеренная поверхность стоит над кожей** на 1–2 см: голова подогнана к лысой модели, и её лоб не совпадает с лбом модели с волосами до миллиметра. Волосы шли валиком. Толщина слоя теперь растёт от линии волос.
-- **В сетке причёски дыры у полюсов, а полюса — прямо над ушами.** Над ухом оставалось голое пятно. Сетка расширена на 8°, растут ли там волосы — говорит карта кожи.
-- **Волос, зашедший на ухо, ложится поверх него** и торчит пучком. Ухо закрыто для путей; волос, который вышел за волосы, кончается на этом месте.
-- **Корень хвоста на модели сливается с волосами головы**: радиусы хвоста там с выбросами, они обрезаны по медиане.
+- **The shortest way to the knot is not to comb.** From the forehead it goes around the head from the side, not through the top: the head is longer than the wider.
+- **The direct path to the knot also didn't smudge.** The point opposite the knot is the middle of the hairline, and the strands fanned away from it, the whirlwind over the forehead. So the hair goes back first, and to the node - only near it.
+- **The beam from the center of the skull can go past the scalp to the shoulder.** The roots sat on the neck, and on the sides of the tail "hung wings". Take the first meeting of the beam with the skin, not a long-distance.
+- **At the hairline, the measured surface is above the skin**  1–2 cm: head fits to bald model, and her forehead does not match model's forehead with hair up to a millimeter. My hair was rolling. The thickness of the layer now grows from the hairline.
+- **The hairstyle grid has holes at the poles, and the poles are right above the ears.** There was a bare spot over the ear. Grid extended to 8°, whether hair grows there - says skin map.
+- **The hair that comes into the ear lies on top of it** and sticks out. Ear closed to paths; the hair that has gone out by the hair ends at this point.
+- **The tail root on the model merges with the hair of the head**: tail radii are there with emissions, they are cut off in the median.
 
-## Проба 1
+## Testing 1
 
-![Концепт, модель генератора, наша голова с причёской прядями](groom-3a-likeness.jpg)
+![Concept, generator model, our head with hair strands](groom-3a-likeness.jpg)
 
-![Анфас, три четверти, профиль, со спины, линия волос, узел](groom-3a-views.jpg)
+![Anfas, three-quarters, profile, back, hairline, node](groom-3a-views.jpg)
 
-78 563 волоса, ещё 2 034 выбившихся и 13 003 коротких; 1 151 локон и 6 716 пучков; 48 точек на волос. Длина волоса — медиана 23 см, хвост 99 мм. Рендер — 256 выборок на пиксель, около минуты на вид на M1 Pro.
+78 563 hair, 2 034 out and 13 003 short; 1 151 curl and 6 716 bundles; 48 hair-point. Hair length – median 23 cm, tail 99 mm. Render – 256 samples per pixel, about a minute in view M1 Pro.
 
-Что видно:
-- причёска читается волосами: зачёс, бороздки от гребня, золотистые пряди, глубина между локонами, пушок по силуэту;
-- со спины и у узла — сходство с концептом лучшее;
-- волосы чище и ровнее концепта: там пряди слипшиеся, с тёмными просветами между ними;
-- линия волос — с мысом посередине, у концепта она прямее: это форма измеренной маски;
-- цвет задан тремя числами в рендере и подобран на глаз по концепту, а не снят с него.
+What do you see:
+- hairstyle reads with hair: comb, grooves from the comb, golden strands, depth between curls, fluff on the silhouette;
+- from the back and at the node - the similarity with the concept is the best;
+- hair is cleaner and smoother than the concept: there are strands stuck together, with dark gaps between them;
+- hairline - with the cape in the middle, the concept it is straighter: it is the shape of a measured mask;
+- the color is set by three numbers in the render and is matched by the eye by the concept, not removed from it.
 
-## Что не сделано
+## Outstanding work
 
-- **Борода и усы** на листах выше — прежняя оболочка с тёмными швами по краю. Сделаны волосками позже: [beard.md](beard.md). Бакенбарды — короткие волоски без своей формы.
-- Около 6 тысяч волос обрезаны там, где их путь вышел за волосы, и остались короткими; у верха ушей во фронтальном виде ещё видны тонкие светлые волоски. 159 волос не нашли пути к узлу.
-- Хвост не качается: симуляции нет.
-- В игре прядей нет: ленты, запечённое самозатенение и замер цены — шаг 2 и 3.
+- **Beard and mustache** on the sheets above - the former shell with dark seams along the edge. Made hairs later: [beard.md](beard.md). Bukenbards are short hairs without their shape.
+- About 6 thousand hairs are cut where their path went beyond the hair and remained short; at the top of the ears in frontal form still visible thin blonde hairs. 159 hair found no way to the knot.
+- The tail does not swing: there is no simulation.
+- There are no strands in the game: tape, baked self-shading and price measurement - step 2 and 3.
 
-## Команды
+## Commands
 
 ```
 W=~/.local/share/gothic-ai/mpfb/work; S=scripts/content/npc/hair; O=$W/groom3a/<круг>

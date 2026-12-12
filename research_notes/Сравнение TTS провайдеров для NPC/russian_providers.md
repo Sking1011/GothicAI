@@ -26,14 +26,14 @@ Only Yandex SpeechKit is a live, self-serve Russian TTS API with a current voice
 - Conflicting secondary claim: an aggregator lists voices "oksana, kseniya, alena, uliana (premium), children's zorro/ermolaev" — these do not appear in the current official list and look like legacy v1-era data — [toolfox / plaan aggregator summary via search](https://plaan.ai/yandex-speechkit/) [SECONDARY, contradicted by official list]
 
 **Sber SaluteSpeech** [VERIFIED, page undated]
-- Russian voices: Наталья `Nec` (F), Борис `Bys` (M), Марфа `May` (F), Тарас `Tur` (M), Александра `Ost` (F), Сергей `Pon` (M); plus English Kira `Kin`; each in 24 kHz and 8 kHz variants — [SaluteSpeech voices](https://developers.sber.ru/docs/ru/salutespeech/guides/synthesis/voices)
-- "Через API не предоставляются голоса ассистента Салют" (the Salute assistant voices are not available via API) — [SaluteSpeech voices](https://developers.sber.ru/docs/ru/salutespeech/guides/synthesis/voices)
-- A search summary of the changelog says a female "Асем (ru)" voice was added in Oct 2024, but it was not on the voices page as fetched — [SaluteSpeech changelog via search](https://developers.sber.ru/docs/ru/salutespeech/changelog) [SECONDARY, conflicts with voices page]
-- A third-party site headline claims "Премиальные голоса SaluteSpeech будут отключены" (premium voices will be switched off) — [tospeech.ru](https://tospeech.ru/posts/salute-speech-api) [SECONDARY, not opened/verified]
+- Russian voices: Natalia `Nec` (F), Boris `Bys` (M), Marfa `May` (F), Taras `Tur` (M), Alexandra `Ost` (F), Sergey `Pon` (M); plus English Kira `Kin`; each in 24 kHz and 8 kHz variants — [SaluteSpeech voices](https://developers.sber.ru/docs/ru/salutespeech/guides/synthesis/voices)
+- " API does not provide" (the Salute assistant voices are not available via API) — [SaluteSpeech voices](https://developers.sber.ru/docs/ru/salutespeech/guides/synthesis/voices)
+- A search summary of the changelog says a female " (ru)" voice was added in Oct 2024, but it was not on the voices page as fetched — [SaluteSpeech changelog via search](https://developers.sber.ru/docs/ru/salutespeech/changelog) [SECONDARY, conflicts with voices page]
+- A third-party site headline claims "Premium votes SaluteSpeech will be available for the first time disabled" (premium voices will be switched off) — [tospeech.ru](https://tospeech.ru/posts/salute-speech-api) [SECONDARY, not opened/verified]
 - Changelog contains no 2026 entries; the last listed entries are Jun–Aug 2025 (SSML-by-language, synthesis languages, sync synthesis) — [SaluteSpeech changelog](https://developers.sber.ru/docs/ru/salutespeech/changelog)
 
 **T-Bank (ex-Tinkoff) VoiceKit**
-- Marketing page: speech synthesis is offered; "Стоимость синтеза речи рассчитываем отдельно" (synthesis priced separately) with an application form requiring company name and INN; recognition prices listed (0.60 ₽/min streaming etc., excl. VAT) — [T-Bank VoiceKit page](https://www.tbank.ru/software/voicekit/) [VERIFIED]
+- Marketing page: speech synthesis is offered; "The cost of speech synthesis is calculated separately" (synthesis priced separately) with an application form requiring company name and INN; recognition prices listed (0.60 ₽/min streaming etc., excl. VAT) — [T-Bank VoiceKit page](https://www.tbank.ru/software/voicekit/) [VERIFIED]
 - Docs (per search summary): streaming synthesis in real time, choice of reading style or emotion, stress control and automatic stress placement, automatic text normalisation; gRPC endpoint `api.tinkoff.ai:443`; methods `StreamingSynthesize` and `Synthesize`; synthesis available to legal entities — [T-Bank VoiceKit synthesis docs via search](https://developer.tbank.ru/voicekit/api/synthesis/) [SECONDARY — docs site returned 502 / self-signed cert to my fetch]
 - Voice names/count: not obtained.
 
@@ -61,21 +61,21 @@ Only Yandex SpeechKit is a live, self-serve Russian TTS API with a current voice
 
 ---
 
-## 2. What evidence exists on Russian quality (stress, intonation, ё, numbers) vs ElevenLabs / Google / OpenAI?
+## 2. What evidence exists on Russian quality (stress, intonation, yo, numbers) vs ElevenLabs / Google / OpenAI?
 
 ### Takeaway
-No rigorous 2026 benchmark of Russian TTS was found; the available evidence is reseller/aggregator articles. They agree ElevenLabs leads on expressiveness and Yandex SpeechKit is the strongest "native" Russian option, and that homographs, ё and numbers remain failure points for all models unless marked up.
+No rigorous 2026 benchmark of Russian TTS was found; the available evidence is reseller/aggregator articles. They agree ElevenLabs leads on expressiveness and Yandex SpeechKit is the strongest "native" Russian option, and that homographs, e and numbers remain failure points for all models unless marked up.
 
 ### Cited Findings
-- Habr (BotHub, 2026-09-12): models pick homograph readings "по статистике, а не по вашему контексту"; without ё, «все»/«всё» are resolved by frequency; amounts like «1 250 000 ₽» can be read correctly or "рассыпаться на отдельные цифры" depending on spacing — [Habr: Как озвучить текст с помощью ИИ в 2026 году](https://habr.com/ru/companies/bothub/articles/1081544/) [SECONDARY; author is an API reseller]
-- Same article: ElevenLabs v3 "понимает аудиотеги, держит паузы, меняет темп внутри фразы"; for OpenAI TTS "Управлять эмоцией нельзя никак" — [Habr BotHub 2026-09-12](https://habr.com/ru/companies/bothub/articles/1081544/) [SECONDARY]
+- Habr (BotHub, 2026-09-12): models pick homograph readings "statistics, not your context"; without E, "all"/"all" are resolved by frequency; amounts like "1 250 000 ₽" can be read correctly or "split into individual numbers" depending on spacing — [Habr: How to voice text with AI in 2026 year](https://habr.com/ru/companies/bothub/articles/1081544/) [SECONDARY; author is an API reseller]
+- Same article: ElevenLabs v3 "understands audio tags, holds pauses, changes the tempo within the phrase";  OpenAI TTS ": You can't control emotions" — [Habr BotHub 2026-09-12](https://habr.com/ru/companies/bothub/articles/1081544/) [SECONDARY]
 - Aggregator ranking: ElevenLabs first for voice quality and cloning; Yandex SpeechKit second as "best TTS for Russian"; SaluteSpeech claimed better on long monologues/banking terms, Yandex slightly better on short conversational requests — [toolfox.ru](https://toolfox.ru/blog/nejroseti-dlya-ozvuchki-teksta); [Habr BotHub top-5 2026](https://habr.com/ru/companies/bothub/articles/993576/) [SECONDARY, SEO-style, no methodology]
-- SaluteSpeech docs: words with «ё» are pronounced correctly "regardless of how they are written" (contextual by default) — [SaluteSpeech SSML pronunciation](https://developers.sber.ru/docs/ru/salutespeech/guides/synthesis/ssml/pronunciation) [VERIFIED, vendor claim]
+- SaluteSpeech docs: words with "e" are pronounced correctly "regardless of how they are written" (contextual by default) — [SaluteSpeech SSML pronunciation](https://developers.sber.ru/docs/ru/salutespeech/guides/synthesis/ssml/pronunciation) [VERIFIED, vendor claim]
 - T-Bank claims automatic stress placement and text normalisation — [T-Bank VoiceKit docs via search](https://developer.tbank.ru/voicekit/api/synthesis/) [SECONDARY]
 
 ### Inferences
 - For short (1–3 sentence) NPC lines, the Russian-native engines' main advantage is predictable stress/number normalisation plus explicit stress markup (see Q4); their main weakness vs. Gemini/ElevenLabs is limited acting range (call-centre-oriented roles).
-- A practical evaluation would need an in-house listening test on Gothic-style lines (archaic vocabulary, names like Ксардас, Ли, Диего), since no published benchmark covers fantasy/game diction.
+- A practical evaluation would need an in-house listening test on Gothic-style lines (archaic vocabulary, names like Xardas, Lee, Diego), since no published benchmark covers fantasy/game diction.
 
 ### Gaps
 - No independent MOS/ABX comparison of Russian TTS (Yandex vs Sber vs Gemini vs ElevenLabs) dated 2026 was found.
@@ -89,8 +89,8 @@ No rigorous 2026 benchmark of Russian TTS was found; the available evidence is r
 Yandex Brand Voice Lite is the only priced self-serve custom voice: ≥30 min of labelled recordings, 9,150 ₽ setup plus ~101,666 ₽/month hosting for the first voice — far beyond hobby budgets. No Russian provider offers prompt-based "voice design" comparable to Gemini Voice Design.
 
 ### Cited Findings
-- Brand Voice tiers: **Premium** (full-text synthesis, extensive studio recordings with Yandex specialists), **Lite** ("загрузив минимум размеченных аудиозаписей (от 30 минут)", customer prepares data), **Call Center** (template-based phrases for phone calls, max phrase 24 s / 250 chars) — [Yandex Brand Voice](https://aistudio.yandex.ru/docs/ru/speechkit/tts/brand-voice/) [VERIFIED]
-- Brand Voice Lite pricing: one-time creation 9,150 ₽ (≈ $110); first 7 days hosting free; monthly hosting tiered from 101,666 ₽ for the 1st voice (≈ $1,218/month) down to 50,833 ₽ for the 6th+ voice (≈ $609/month); requests 0.1626 ₽ each. Premium hosting "по запросу" — [Yandex SpeechKit pricing](https://aistudio.yandex.ru/docs/ru/speechkit/pricing) [VERIFIED]
+- Brand Voice tiers: **Premium** (full-text synthesis, extensive studio recordings with Yandex specialists), **Lite** ("downloading minimum tagged audio recordings (from 30 minutes)" customer prepares data), **Call Center** (template-based phrases for phone calls, max phrase 24 s / 250 chars) — [Yandex Brand Voice](https://aistudio.yandex.ru/docs/ru/speechkit/tts/brand-voice/) [VERIFIED]
+- Brand Voice Lite pricing: one-time creation 9,150 ₽ (≈ $110); first 7 days hosting free; monthly hosting tiered from 101,666 ₽ for the 1st voice (≈ $1,218/month) down to 50,833 ₽ for the 6th+ voice (≈ $609/month); requests 0.1626 ₽ each. Premium hosting "upon request" — [Yandex SpeechKit pricing](https://aistudio.yandex.ru/docs/ru/speechkit/pricing) [VERIFIED]
 - Yandex ethics principles: "We do not synthesize speech of people without their permission" — i.e., consent required for voice cloning — [Yandex Cloud blog, 2024-11-14](https://yandex.cloud/ru/blog/posts/2024/11/speechkit-ethics) [POSSIBLY OUTDATED]
 - SaluteSpeech: custom branded voice via the "YourVoice" service (no details on data/price) — [SaluteSpeech voices](https://developers.sber.ru/docs/ru/salutespeech/guides/synthesis/voices) [VERIFIED mention only]
 
@@ -110,16 +110,16 @@ Yandex Brand Voice Lite is the only priced self-serve custom voice: ≥30 min of
 Yandex offers the richest documented control for Russian (stress `+`, pauses, emphasis, phonemes, roles, speed, pitch shift), but SSML only works in API v1. SaluteSpeech supports SSML with apostrophe stress marks and (per secondary sources) emotion tags; VK documents only tempo.
 
 ### Cited Findings
-- Yandex TTS markup (API v1 and v3): stress `+` before the stressed vowel, e.g. "Дверь в комнату заперта на зам+ок."; explicit pause `sil<[300]>` (max 7,000 ms); context pauses `<[tiny|small|medium|large|huge]>`; emphasis `**word**` or `<[accented]>`; phonemes `[[v a sʲ ʌ]]`; full markup support applies to Russian — [Yandex TTS markup](https://aistudio.yandex.ru/docs/ru/speechkit/tts/markup/tts-markup) [VERIFIED]
-- "SSML поддерживается только в запросах API v1"; speed changeable in v1 and v3; pitch in v3 via `hints: pitch_shift` in [-1000;1000] Hz; loudness normalisation `MAX_PEAK` / `LUFS` — [Yandex TTS overview](https://aistudio.yandex.ru/docs/ru/speechkit/tts/) [VERIFIED]
+- Yandex TTS markup (API v1 and v3): stress `+` before the stressed vowel, e.g. "The door to the room is locked in a lock-and-a-lock."; explicit pause `sil<[300]>` (max 7,000 ms); context pauses `<[tiny|small|medium|large|huge]>`; emphasis `**word**` or `<[accented]>`; phonemes `[[v a sʲ ʌ]]`; full markup support applies to Russian — [Yandex TTS markup](https://aistudio.yandex.ru/docs/ru/speechkit/tts/markup/tts-markup) [VERIFIED]
+- "SSML supported only in requests API v1"; speed changeable in v1 and v3; pitch in v3 via `hints: pitch_shift` in [-1000;1000] Hz; loudness normalisation `MAX_PEAK` / `LUFS` — [Yandex TTS overview](https://aistudio.yandex.ru/docs/ru/speechkit/tts/) [VERIFIED]
 - Yandex roles: neutral/good/strict/friendly/whisper/evil for `general` voices; casual/formal/neutral/support/sales/narrator for `livetts` voices — [Yandex voices](https://aistudio.yandex.ru/docs/ru/speechkit/tts/voices) [VERIFIED]
-- SaluteSpeech stress: apostrophe after the stressed vowel, e.g. `<speak>бере'т</speak>`; works independently of SSML; ё handled contextually — [SaluteSpeech SSML pronunciation](https://developers.sber.ru/docs/ru/salutespeech/guides/synthesis/ssml/pronunciation) [VERIFIED]
+- SaluteSpeech stress: apostrophe after the stressed vowel, e.g. `<speak>бере'т</speak>`; works independently of SSML; her handled contextually — [SaluteSpeech SSML pronunciation](https://developers.sber.ru/docs/ru/salutespeech/guides/synthesis/ssml/pronunciation) [VERIFIED]
 - Sber SSML (assistant docs): `break`, `sub`, `audio`, `extra.background-audio`, `say-as` (abbreviations, dates, numerals), `voice` (mood, whisper), `paint` (tone, intonation, speed, loudness), `extra.fulldate` — [Sber SSML overview](https://developers.sber.ru/docs/ru/va/chat/voice-interface/speech-synthesis/ssml/overview) [VERIFIED; unclear whether all apply to SaluteSpeech API voices]
 - Per search summary of the SaluteSpeech changelog: version 3.3.0 added SSML emotion tags (irritation, joy, sadness, whisper) and "emotion management in the synthesis API" was documented in March 2025 — [SaluteSpeech changelog via search](https://developers.sber.ru/docs/ru/salutespeech/changelog) [SECONDARY; not visible in the fetched changelog excerpt]
 - VK Cloud Voice: only tempo 0.75–1.75 and voice choice documented — [VK Cloud TTS docs](https://cloud.vk.ru/docs/en/ml/cloud-voice/instructions/text-to-speech) [VERIFIED]
 
 ### Inferences
-- The LLM can be prompted to emit Yandex `+` stress marks and `sil<[..]>` pauses for names and archaic words; a small per-mod stress dictionary (e.g. "Кс+ардас") applied before synthesis would fix recurring names.
+- The LLM can be prompted to emit Yandex `+` stress marks and `sil<[..]>` pauses for names and archaic words; a small per-mod stress dictionary (e.g. "X+ardas") applied before synthesis would fix recurring names.
 - Neither Yandex nor Sber offers "anger/menace/old age" acting as a role; dramatic NPC delivery (threats, orc growls) will be weaker than prompt-steerable models.
 
 ### Gaps
@@ -134,7 +134,7 @@ Yandex offers the richest documented control for Russian (stress `+`, pauses, em
 Yandex has gRPC + REST API v3 with streaming synthesis and a Realtime (Speech TTS Live) API; a `yandex-speechkit` PyPI SDK exists. T-Bank offers gRPC streaming synthesis. No published latency figures were found for any Russian provider.
 
 ### Cited Findings
-- Yandex API v1 is REST only; API v3 supports gRPC and REST; endpoint `tts.api.cloud.yandex.net:443`; "На один запрос SpeechKit API v3 может прийти больше одного ответа"; streaming synthesis lets you send texts sequentially within one session; a "Realtime API" exists for LiveTTS — [Yandex TTS overview](https://aistudio.yandex.ru/docs/ru/speechkit/tts/) [VERIFIED]
+- Yandex API v1 is REST only; API v3 supports gRPC and REST; endpoint `tts.api.cloud.yandex.net:443`; " SpeechKit API v3 can receive more than one response"; streaming synthesis lets you send texts sequentially within one session; a "Realtime API" exists for LiveTTS — [Yandex TTS overview](https://aistudio.yandex.ru/docs/ru/speechkit/tts/) [VERIFIED]
 - Python SDK: `pip install yandex-speechkit` (alias `speechkit`), modules for auth, streaming/sync recognition and synthesis; possible `grpcio-tools` version conflicts — [Yandex SDK install docs via search](https://yandex.cloud/en/docs/speechkit/sdk/python/install); [PyPI speechkit](https://pypi.org/project/speechkit) [SECONDARY]
 - T-Bank VoiceKit: `StreamingSynthesize` (streaming) and `Synthesize` gRPC methods at `api.tinkoff.ai:443`, API_KEY + SECRET_KEY auth, REST for async scenarios — [T-Bank docs via search](https://developer.tbank.ru/voicekit/api/synthesis/grpc/synthesize) [SECONDARY]
 - VK Cloud Voice: plain HTTP GET/POST `https://voice.mcs.mail.ru/tts`; streaming not mentioned — [VK Cloud TTS docs](https://cloud.vk.ru/docs/en/ml/cloud-voice/instructions/text-to-speech) [VERIFIED]
@@ -157,11 +157,11 @@ Yandex v1 costs ≈ $16 per 1M chars; v3 is billed per request (≤250 chars) at
 ### Cited Findings
 - **Yandex** (VAT incl.): API v1 1,342 ₽ per 1M characters (≈ **$16.07/1M**); API v3 `general` 0.1626 ₽ per request, `livetts` 0.25 ₽ per request; billing unit = 250-character block (<250 chars = 1 unit, 250–500 = 2, etc.; empty requests = 1 unit; server errors free); Realtime "Speech TTS Live" 0.25 ₽ per 250-char block per `response.create`, only input text billed — [Yandex SpeechKit pricing](https://aistudio.yandex.ru/docs/ru/speechkit/pricing) [VERIFIED, page undated]
 - **SaluteSpeech, companies**: 0.000186 ₽ per character (= 186 ₽/1M ≈ **$2.23/1M**); package 55,000,000 chars for 10,230 ₽/month; postpaid minimum 15,000 ₽/month (≈ $180); "As of July 15, 2026, new customers cannot purchase packages or use pay-as-you-go" — [SaluteSpeech legal tariffs](https://developers.sber.ru/docs/ru/salutespeech/tariffs/legal-tariffs) [VERIFIED]
-- **SaluteSpeech, individuals**: 1M-char synthesis package 1,000 ₽/month (≈ $11.98/1M); Freemium 200,000 chars/month; "С 15 июля 2026 года прекращена продажа новых пакетов и продление Freemium тариф[а]"; already purchased packages remain valid to expiry — [SaluteSpeech individual tariffs](https://developers.sber.ru/docs/ru/salutespeech/tariffs/individual-tariffs) [VERIFIED]
+- **SaluteSpeech, individuals**: 1M-char synthesis package 1,000 ₽/month (≈ $11.98/1M); Freemium 200,000 chars/month; "S 15 july 2026 new packages are no longer sold and renewal Freemium tariff[]"; already purchased packages remain valid to expiry — [SaluteSpeech individual tariffs](https://developers.sber.ru/docs/ru/salutespeech/tariffs/individual-tariffs) [VERIFIED]
 - Secondary claim that SaluteSpeech also closed registration for new legal entities/IP from 15 July 2026 — [did-official.ru](https://did-official.ru/tools/salute-speech/) / search summary [SECONDARY; consistent with the legal-tariffs note]
-- **T-Bank**: synthesis "рассчитываем отдельно" (quote on request) — [T-Bank VoiceKit](https://www.tbank.ru/software/voicekit/) [VERIFIED]
+- **T-Bank**: synthesis "we calculate separately" (quote on request) — [T-Bank VoiceKit](https://www.tbank.ru/software/voicekit/) [VERIFIED]
 - **VK Cloud**: pay per synthesised character; new users get up to 12,000 ₽ credit for 60 days after full verification; rates not shown — [VK Cloud Voice](https://cloud.vk.ru/cloud-voice/) [VERIFIED]
-- **Yandex Cloud starter grant**: ≥4,000 ₽ for Russian residents and Belarus tax residents, ≥20,000 tenge for Kazakhstan, ≥$30 for others; 60 days; once per billing account — [Yandex partner FAQ via search](https://cloud.yandex.ru/docs/partner/qa/start-grant) [SECONDARY — page now 404]; the legal-entity trial period is "временно недоступен" — [Yandex usage-grant page](https://yandex.cloud/ru/docs/getting-started/usage-grant) [VERIFIED]
+- **Yandex Cloud starter grant**: ≥4,000 ₽ for Russian residents and Belarus tax residents, ≥20,000 tenge for Kazakhstan, ≥$30 for others; 60 days; once per billing account — [Yandex partner FAQ via search](https://cloud.yandex.ru/docs/partner/qa/start-grant) [SECONDARY — page now 404];  legal-entity trial period is "temporarily unavailable" — [Yandex usage-grant page](https://yandex.cloud/ru/docs/getting-started/usage-grant) [VERIFIED]
 - Reseller prices quoted on Habr (BotHub, 2026-09-12): ElevenLabs v3 26.60 ₽/1,000 chars; OpenAI tts-1 1,767.86 ₽/1M tokens; Yandex v1 1,342 ₽/1M chars — [Habr BotHub](https://habr.com/ru/companies/bothub/articles/1081544/) [SECONDARY, reseller markup]
 
 Normalised table (83.5 ₽/$; my calculations):
@@ -193,7 +193,7 @@ Yandex Cloud accepts non-residents of Russia (personal accounts paid by bank car
 ### Cited Findings
 
 **Russian providers for non-residents**
-- Yandex Cloud billing accounts are available to "Резидентов Российской Федерации и нерезидентов Российской Федерации"; personal accounts pay by "банковская карта или система быстрых платежей (СБП)"; business accounts by bank transfer or card — [Yandex Cloud billing account](https://yandex.cloud/ru/docs/billing/concepts/billing-account) [VERIFIED; foreign-card acceptance not specified]
+- Yandex Cloud billing accounts are available to "Residents of the Russian Federation and non-residents of the Russian Federation"; personal accounts pay by "bank card or quick payment system (SBP)"; business accounts by bank transfer or card — [Yandex Cloud billing account](https://yandex.cloud/ru/docs/billing/concepts/billing-account) [VERIFIED; foreign-card acceptance not specified]
 - SaluteSpeech: no longer sells to new individual or corporate customers since 15 July 2026 — [SaluteSpeech legal tariffs](https://developers.sber.ru/docs/ru/salutespeech/tariffs/legal-tariffs); [individual tariffs](https://developers.sber.ru/docs/ru/salutespeech/tariffs/individual-tariffs) [VERIFIED]
 - T-Bank VoiceKit synthesis requires an application with company name and INN — [T-Bank VoiceKit](https://www.tbank.ru/software/voicekit/) [VERIFIED]
 

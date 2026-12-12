@@ -1,209 +1,209 @@
-# Этап 9.3: почему сбор PPO стал медленнее и как его ускорить
+#  9.3 Stage: Why PPO Collecting Has Been Slower and How to Speed It Up
 
-28 октября 2026 года, Ryzen 9 3950X, `main` того же дня. Сбор PPO для P30 (`scripts/body_rl_collect.py`
-и `gothic-body-runner`) занимал 166 с на 1024 дуэли и 24 воркера. В октябре на той же машине 24
-воркера давали около 20 дуэлей в секунду, то есть примерно втрое больше. Здесь найдено, куда ушло
-время, и сделаны три правки. Кроме того, runner больше не отказывает в `--fork-reset` при пустом
-хранилище базы.
+28 october 2026 of the year Ryzen 9 3950X, `main` same day. Gathering PPO for P30 (`scripts/body_rl_collect.py`
+ `gothic-body-runner`) held 166 with 1024 duels and 24 workman. In October, in the same machine 24
+the team was given about 20 duels per second, which is about three times as many. It's found where it went
+time, and three changes were made.  runner no longer fails to perform `--fork-reset` when empty
+base-house.
 
-**Итог.**
+**Outcome.**
 
-- **Шаг движка почти не подорожал.** CPU runner на тик эпизода: 1,33 мс у runner 18 октября и 1,38 мс
-  на `main`. Медленнее стало по трём другим причинам.
-  - **Дуэли стали в 2–2,5 раза длиннее.** На тех же 128 дуэлях бой шёл 10,0 игровой секунды и
-    298 тиков, стал 20,6 с и 616 тиков. На `main` вечера 28 октября — уже 25,6 с. Причина в новой
-    механике ближнего боя: физические попадания (этап 2, 27 октября) и равновесие (этап 3,
-    28 октября). Промахи P30 выросли с 1,8 % до 33–40 %. Против родного ИИ бой удлинился мало
-    (9,9 → 12,6 с), против сетей — сильно (GRU 9,8 → 21,2 с, P30 против P30 10,3 → 35,0 с).
-  - **Python на тик стал вдвое дороже**: 0,5 → 1,0 мс. Он прогоняет GRU каждого управляемого бойца
-    на каждой периодической строке, а бои сети против сети удлинились сильнее всего. Поэтому
-    тиков с двумя сетями стало больше.
-  - **Воркеры простаивали.** Дуэли делились между воркерами заранее, поровну по числу. При
-    нынешнем разбросе длины одни воркеры работали 101 с, другие 162 с.
-- **Ryzen упирается в процессор.** `gq` даёт заявкам 14 ядер (`2-15,18-31`). Около 4000 тиков/с
-  выходит и на 16, и на 20, и на 24 воркерах. Один воркер тратит 1,9 мс на тик, при 24 воркерах —
-  5,3 мс. Ускорить сбор можно только снизив CPU на тик.
-- **Правки.** На тех же 1024 дуэлях `main`, 24 воркера:
+- **The engine's footsteps hardly went up.** CPU runner on episode tick: 1,33 ms in runner 18 October and 1,38 ms
+  on `main`. It has been slower for three other reasons.
+  - **The duels are 2–2,5 times longer.** On the same 128 duels, the fight was 10,0 game second and
+    298 tics, became 20,6 with and 616 ticks.  `main` evening 28 October is already 25,6 s. The reason for the new
+    melectic melee: physical hits (2, 27 October) and equilibrium (stage 3,
+    28 october).  P30 misses rise from 1,8 % to 33–40 %. Against the native AI, the fight lengthened little
+    (9,9 → 12,6 s), against networks - strongly (GRU 9,8 → 21,2 s P30 against P30 10,3 → 35,0 s).
+  - **Python tick is twice as expensive**: 0,5 → 1,0 ms. He runs the GRU of every fighter he manages
+    on each periodic line, and the network's battles against the network have lengthened the most. Therefore
+    tics with two networks have increased.
+  - **Workers were standing idle.** Duels were divided between the workers in advance, evenly in number. Primary
+    the current length range is one of the workshops 101 s other 162 s
+- **Ryzen processor.** `gq` gives 14 kernel applications (`2-15,18-31`). About 4000 Tics/s
+  it is available on 16, 20, and 24 workers. One workman spends 1,9 ms on a tick, at 24 workmen —
+  5,3 ms. The collection can be accelerated only by reducing CPU per tick.
+- **Editing.** On the same 1024 duels `main`, 24 workman:
 
-  | | Сбор | Работа воркеров, мин–макс | мс на тик | Тиков/с | Решений/с |
+  | | Collection | Workshops, min-max | tic | Tickow | Decisions/c |
   |---|---:|---:|---:|---:|---:|
-  | Было | 201,5 с | 149–197 с | 5,11 | 3868 | 196 |
-  | Общая очередь дуэлей | 192,7 с | 184–189 с | 5,33 | 4076 | 208 |
-  | + ткань и якоря | **165,0 с** | 158–161 с | **4,50** | **4761** | **243** |
+  | It was | 201,5 s | 149–197 s | 5,11 | 3868 | 196 |
+  | Common duel turn | 192,7 s | 184–189 s | 5,33 | 4076 | 208 |
+  | + fabric | **165,0 with** | 158–161 s | **4,50** | **4761** | **243** |
 
-  Сбор быстрее на 18 %, хотя дуэли сейчас на 26 % длиннее, чем в замере 166 с.
-- **Lockstep не изменился.** До и после правок движка 64 из 64 эпизодов совпали во всех четырёх
-  журналах. Итоги сбора при 14, 20 и 24 воркерах одинаковы: 700 побед и 277 поражений.
-- **Тик в тик с realtime не совпадает ни этот PR, ни `main` без него.** Realtime-шаг в первую
-  секунду боя (29,5 мс p50 из 33) не оставляет окна команде. Это уже было на `main`: на 16 отложенных
-  дуэлях P30 шаг и сбои одинаковы с правками и без них.
-- **fork-reset при пустом хранилище работает.** Прежний runner отказывал через 7 с и оставлял в
-  хранилище недописанную копию. Новый не запускает копию базы на хранилище: 8 дуэлей прошли
-  за 11 с, хранилище осталось пустым.
+  Faster pick on 18 %, although duels are currently 26 % longer than the measurement 166 s
+- **Lockstep changed.** Before and after 64 engine edits from 64 episodes matched in all four episodes
+  magazine. The results of the collection at 14, 20 and 24 workers are the same: 700 wins and 277 defeats.
+- **Tick to tick with realtime does not match either this PR or `main` without it.** Realtime-step-first
+  second of battle (29,5 ms p50 from 33) leaves no windows for the team. This was already on `main`: on 16 postponed
+   P30 duels step and failure are the same with and without edits.
+- **fork-reset empty storage works.** Previous runner was rejected via 7 and left in the
+  depository. New doesn't run a copy of the base on the vault: 8 duels passed
+   11 s, the storage remains empty.
 
-## Как искали
+## How did you find
 
-Все замеры шли через `gq` в классе `quiet`, в папке `~/gothic-ai/collect-speed/`.
+All measurements were made through `gq` in `quiet` class, in a folder `~/gothic-ai/collect-speed/`.
 
-**A/B runner на одних дуэлях.** Тот же коллектор, 128 дуэлей, 8 воркеров:
+**A/B runner duel-fight.** Same collector, 128 duels, 8 workmen:
 
-- runner 18 октября (`stage9-rt-eval-v6`) — 17,9 с;
-- runner `main` из замера 166 с — 40,0 с.
+- runner 18 october (`stage9-rt-eval-v6`) — 17,9 s;
+- runner `main` from the measurement of 166 s - 40,0 s.
 
-Runner 16 октября с нынешним коллектором не работает: `scripted arena ownership does not match scenario`.
+Runner 16 in October, the current collector is not working: `scripted arena ownership does not match scenario`.
 
-| | 18 октября | `main` |
+| | 18 october | `main` |
 |---|---:|---:|
-| Игровых секунд на дуэль | 9,98 | 20,57 |
-| Тиков на дуэль | 298 | 616 |
-| Решений обучаемой сети на дуэль | 19,1 | 33,4 |
-| Решений противника-сети на дуэль | 9,8 | 24,8 |
-| Стены на тик (Python + runner), мс | 2,19 | 2,52 |
-| Победы P30 из 128 | 110 | 92 |
+| Playing seconds for a duel | 9,98 | 20,57 |
+| Tikow to duel | 298 | 616 |
+| Learning Network Decisions for Dueling | 19,1 | 33,4 |
+| Net-enemy decisions in duel | 9,8 | 24,8 |
+| Tick walls (Python + runner), ms | 2,19 | 2,52 |
+|  P30 wins from 128 | 110 | 92 |
 
-**Профиль CPU runner.** Новый скрипт
-[`body_lockstep_cpu_profile.py`](../../../scripts/body_lockstep_cpu_profile.py) раскладывает сэмплы
-[`body-runner-cpu-sample.c`](../../../scripts/body-runner-cpu-sample.c) на тики lockstep-эпизодов.
-С `--fork-reset` каждый эпизод идёт в своём fork и пишет свой файл. Шаблон, который грузит мир,
-считается отдельно. Профили сняты на 64 дуэлях:
+**Profile CPU runner.** New script
+[`body_lockstep_cpu_profile.py`](../../../scripts/body_lockstep_cpu_profile.py) sample
+[`body-runner-cpu-sample.c`](../../../scripts/body-runner-cpu-sample.c) on tics of lockstep episodes.
+With `--fork-reset`, each episode goes in its fork and writes its own file. The pattern that loads the world,
+separately. Profiles taken on 64 duels:
 
-| | 18 октября | `main` |
+| | 18 october | `main` |
 |---|---:|---:|
-| CPU runner на тик эпизода, мс | 1,33 | 1,38 |
-| CPU шаблона на один runner, с | 3,9 | 10,6 |
+| CPU runner on the tick episode, MS | 1,33 | 1,38 |
+| CPU template for one runner, with | 3,9 | 10,6 |
 
-Полный стек дал сборка с Jolt `portable`: `backtrace()` в обработчике сигнала роняет AVX-сборку.
-Результаты Jolt от набора инструкций не зависят. Мс CPU на тик эпизода, включительно:
+Full stack gave build with Jolt `portable`: `backtrace()` in signal handler drops AVX build.
+ Jolt results are independent of instruction set. MS CPU on tick episode, inclusive:
 
-| Где | мс/тик |
+| Location | ms/tick |
 |---|---:|
-| Весь шаг runner | 1,26 |
-| Подготовка тел всех NPC мира (`WorldObjects::prepareRagdolls`) | 0,31 |
-| — якоря возврата квестовых NPC (`Npc::updateRagdollQuestAnchor`): два луча на человека раз в 250 мс | 0,14 |
-| — живые тела (`Npc::prepareLivingBody`) | 0,08 |
-| Шаг Jolt (`PhysicsSystem::Update`) | 0,23 |
-| Ткань (`Cloth::finishFrame` из `DynamicWorld::setClothEnabled`) | 0,16 |
-| Лучи (`CollisionWorld::rayCast`) | 0,18 |
-| Наблюдения арены (`BodyObservations::sampleAll`) | 0,08 |
+| Step runner | 1,26 |
+| Preparation of the bodies of all NPC world (`WorldObjects::prepareRagdolls`) | 0,31 |
+| —  NPC (`Npc::updateRagdollQuestAnchor`) return anchors: two beams per person once in 250 ms | 0,14 |
+| — living-body (`Npc::prepareLivingBody`) | 0,08 |
+| Step Jolt (`PhysicsSystem::Update`) | 0,23 |
+| Tissue (`Cloth::finishFrame` from `DynamicWorld::setClothEnabled`) | 0,16 |
+| Rays (`CollisionWorld::rayCast`) | 0,18 |
+| Arena observations (`BodyObservations::sampleAll`) | 0,08 |
 
-**Python.** Один воркер под cProfile: из 2,3 мс на тик runner занимает около 1,7 мс, Python — 0,6–0,9 мс.
-На каждую периодическую строку `PolicyRuntime.step` тратит:
+**Python.** One cProfile:  2,3 ms per tick runner takes about 1,7 ms, Python — 0,6–0,9 ms.
+For each periodic row, `PolicyRuntime.step` spends:
 
-- упаковку признаков — около 0,26 мс;
-- шаг torch — около 0,22 мс, из них сама GRU — около 0,08 мс;
-- проверки.
+- packing of features - about 0,26 ms;
+-  torch step is about 0,22 ms, of which GRU itself is about 0,08 ms;
+- checks.
 
-**Машина.** Без правок, по 1024 дуэли:
+**The machine.** No edits, 1024 duels:
 
-| Воркеров | Сбор | мс на тик | Тиков/с |
+| Worker's | Collection | tic | Tickow |
 |---:|---:|---:|---:|
-| 24, раздача заранее | 201,5 с | 5,11 | 3868 |
-| 24, очередь | 192,7 с | 5,33 | 4076 |
-| 20, очередь | 198,2 с | — | — |
-| 16, очередь | 207,6 с | 3,91 | 3784 |
+| 24, pre-distribution | 201,5 s | 5,11 | 3868 |
+| 24, turn | 192,7 s | 5,33 | 4076 |
+| 20, turn | 198,2 s | — | — |
+| 16, turn | 207,6 s | 3,91 | 3784 |
 
-Привязка воркера (Python и его runner) к одному ядру дала на 14 воркерах 258 с против 275 с без
-привязки. В тот момент шли чужие заявки, поэтому разница в пределах шума. Привязку не включали.
+The binding of the workman (Python and his runner) to a single core gave on 14 workers 258 with versus 275 with no
+binding. At that time, there were other people's applications, so the difference is within the noise. The binding was not included.
 
-**Сравнение с 16 октября.** Тогда сбор шёл 48 с на итерацию на 10 воркерах dev-ubuntu. Это другой
-процессор: Ryzen 9 9955HX (Zen 5) против 3950X (Zen 2). Поэтому с ним сравнивать прямо нельзя.
-Прямое сравнение — октябрьский Ryzen: около 20 дуэлей в секунду на 24 воркерах. Сейчас 6,2.
-Это в 3,2 раза медленнее:
+**Comparison with 16 October.** Then the collection went 48 with iteration on 10 workmen dev-ubuntu. It's different
+processor Ryzen 9 9955HX (Zen 5) vs 3950X (Zen 2). Therefore, it is impossible to compare directly with him.
+Direct comparison - October Ryzen: about 20 duels per second on 24 workers. Current 6,2.
+That's 3,2 times slower:
 
-- дуэли длиннее примерно в 2,5 раза (25,6 с против 10);
-- тик дороже примерно в 1,3 раза, почти целиком из-за Python.
+- duels are about 2,5 times longer (25,6 vs 10);
+- tick is more expensive by about 1,3 times, almost entirely because of Python.
 
-## Правки
+## Editing
 
-1. **Общая очередь дуэлей** ([`body_rl_collect.py`](../../../scripts/body_rl_collect.py)).
-   - Среды берут следующую дуэль из одной очереди и больше не делят их заранее поровну.
-   - Сэмплирование идёт из потоков самой дуэли: зерно сэмплирования плюс seed дуэли, у противника
-     свой поток. Раньше у каждого воркера был один поток на все его дуэли.
-   - Поэтому строки дуэли не зависят от числа воркеров и от того, какая среда её сыграла.
-   - [`body_rl_ppo.py`](../../../scripts/body_rl_ppo.py) читает дуэли в порядке seed, а не воркеров.
-   - Жадная оценка (`--temperature 0`) не меняется: поток сэмплов в ней не используется.
-2. **Ткань: переключение без изменения — пустая операция** (`Cloth::setEnabled`).
-   - `World::tick` каждый тик повторяет настройку `[GAME] cloth`. Каждый вызов помечал все
-     полотнища мира, включая скрытые, и пересчитывал их вершины.
-   - Это 0,16 мс на тик runner, и та же лишняя работа шла каждый тик в игре.
-   - Шаг ткани `setEnabled` не делает: время кадра ткани ставится и расходуется внутри шага
-     физики. Поэтому физика не меняется.
-   - Тот же повтор объясняет, почему `cloth=0` не ускорял runner: выключенная ткань тоже
-     пересчитывалась каждый тик.
-3. **Замороженный мир не обновляет якоря возврата NPC вне арены** (`Npc::updateRagdollQuestAnchor`).
-   - Действует только при `OPENGOTHIC_FREEZE_WORLD=1`, то есть в обучении.
-   - NPC вне арены там не двигаются, поэтому якорь остаётся прежним без двух лучей раз в 250 мс на
-     каждого человека Хориниса.
-   - Это 0,14 мс на тик.
-4. **Runner не копирует базу на хранилище** (`BaseStore::setPublication(false)` в `gothic-body-runner`).
-   - При попадании в кэш `BaseStore` запускал фоновую копию в отдельном потоке. Шаблон `--fork-reset`
-     требует один поток и отказывал: `fork-reset requires a single-threaded template`.
-   - Первый вариант правки ждал копию перед первым fork. С хранилищем на NAS 24 runner выстроились
-     в очередь на его замке. Десять из них не ответили на reset за 180 с: сработал сторож
-     коллектора.
-   - Теперь runner копию не запускает. Копирование из хранилища в пустой кэш осталось как было,
-     синхронным.
-   - Игра и импорт по-прежнему публикуют базу.
+1. **Common duel turn** ([`body_rl_collect.py`](../../../scripts/body_rl_collect.py)).
+   - Wednesdays take the next duel from one line and no longer divide them evenly in advance.
+   - Sampling comes from the streams of the duel itself: a grain of sampling plus a seed duel, the opponent has
+     flow. Before, every workman had one flow for all his duels.
+   - Therefore, the lines of the duel do not depend on the number of workers and on what environment it played.
+   - [`body_rl_ppo.py`](../../../scripts/body_rl_ppo.py) he is a seed duel, not a workman.
+   - Greedy score (`--temperature 0`) does not change: sample flow is not used in it.
+2. **Fabric: Switching without change is an empty operation** (`Cloth::setEnabled`).
+   - `World::tick` tick-tick repeat `[GAME] cloth`. Every challenge tagged everything
+     the world, including the hidden, and counted their tops.
+   - It's 0,16 ms on the runner tick, and the same extra work went every tick in the game.
+   - Tissue step `setEnabled` does not: the frame time of the tissue is put and spent inside the step
+     physics. So physics doesn't change.
+   - The same replay explains why `cloth=0` didn't accelerate runner: the tissue turned off too
+     counted every tick.
+3. **Frozen World doesn't update NPC return anchor outside arena** (`Npc::updateRagdollQuestAnchor`).
+   - It only works with `OPENGOTHIC_FREEZE_WORLD=1`, i.e. in learning.
+   - NPC they don't move outside the arena, so the anchor remains the same without two rays once in 250 ms on the ground
+     every man of Khorinis.
+   - It's 0,14 ms on tick.
+4. **Runner not copy the database to the vault** (`BaseStore::setPublication(false)` in `gothic-body-runner`).
+   - When hit by the cache, `BaseStore` ran a background copy in a separate stream. Template `--fork-reset`
+     requires one stream and refuses: `fork-reset requires a single-threaded template`.
+   - The first version of the edit waited for a copy before the first fork. With storage on NAS 24 runner lined up
+     lock-line. Ten of them did not respond to reset for 180 s: the watchman worked
+     collector.
+   - Now the runner copy does not run. Copying from storage to empty cache remains as it was,
+     synchronous.
+   - Game and import still publish base.
 
-`body_lockstep_journal_diff.py` теперь не сравнивает счётчики `generation` и `episode_id`.
-Это счётчики шаблона fork: они зависят от того, сколько эпизодов он уже отдал. `body_fork_reset_check.py`
-их тоже не сравнивает.
+`body_lockstep_journal_diff.py` it does not compare the `generation` counters and `episode_id`.
+These are fork template counters, and they depend on how many episodes he's already given. `body_fork_reset_check.py`
+they don't compare either.
 
-## Проверки
+## Checks
 
-- **Lockstep бит в бит.** 64 дуэли с `--keep-journals`:
-  - runner `portable` без правок 2–3 против AVX-runner с ними;
+- **Lockstep bit.** 64 duel `--keep-journals`:
+  - runner `portable` without 2–3 vs. AVX-runner edits with them;
   - `observations.jsonl`, `events.jsonl`, `arena-events.jsonl`, `body-control-events.jsonl` — 64/64.
-- **Независимость от воркеров.** 1024 дуэли на 14 (с привязкой и без), 20 и 24 воркерах:
-  700 побед, 277 поражений, одинаковый средний счёт.
-- **Пустое хранилище.**
-  - Прежний runner: отказ через 7 с, в хранилище осталась папка `*.tmp-*`.
-  - Новый: 8 дуэлей за 11 с, хранилище пусто.
-- **Lockstep против realtime** ([`body_schedule_equivalence.py`](../../../scripts/body_schedule_equivalence.py)).
-  - Прогон: 16 отложенных открытых дуэлей P30 (seed 90000–90015) драйвером gate в realtime
+- **Independence from the warkers.** 1024 duels on 14 (with and without binding), 20 and 24 workers:
+  700 winnings, 277 defeats, same average score.
+- **Empty vault.**
+  - Previous runner: Failure via 7 s, the folder remained in the storage `*.tmp-*`.
+  - New 8 duel after 11 s. vault is empty.
+- **Lockstep against realtime** ([`body_schedule_equivalence.py`](../../../scripts/body_schedule_equivalence.py)).
+  - Run: 16 delayed open P30 (seed 90000–90015) duels by gate driver in realtime
     ([`body-stage9-duels.sh`](../../../scripts/body-stage9-duels.sh) `realtime`,
-    `OPENGOTHIC_BODY_SCRIPT_RNG=isolated`), те же дуэли коллектором при `--temperature 0`.
-  - Тик в тик не совпала ни одна пара ни с этим PR, ни на `main` без него. Это расхождение уже было
-    на `main`. Lockstep-журналы до и после правок совпадают бит в бит (выше), поэтому сверка зависит
-    только от realtime.
-  - В realtime шаг не изменился (таблица ниже). Все пары расходятся на первой команде, на 16361 мс:
-    realtime-шаг в первую секунду боя едва укладывается в 33 мс. Первый опрос видит два тика, или
-    команда отклоняется как `stale_observation`.
-  - 18 октября тот же шаг занимал 25,7 мс с окном p5 5,5 мс, тогда тик в тик совпадали 62 из 64.
-    Шаг вырос с этапами физики ближнего боя. Вернуть совпадение — отдельная задача о realtime-шаге
-    движка, а не о сборе.
+    `OPENGOTHIC_BODY_SCRIPT_RNG=isolated`), the same duels by the collector `--temperature 0`.
+  - Tick to tick didn't match any pair with this PR, nor on `main` without it. That divergence has already happened
+    on `main`. Lockstep-logs before and after edits match bits to bits (above), so reconciliation depends on
+    only realtime.
+  - In realtime, the step has not (changed table below). All pairs diverge on the first team, on 16361 ms:
+    realtime-the first second of the fight barely fits into 33 ms. The first poll sees two ticks, or
+    team deflects as `stale_observation`.
+  - 18 in October, the same step was taken by 25,7 ms with a p5 5,5 ms window, then the tick-tick matched 62 from the 64.
+    Step grew with the phases of melee physics. Returning the match is a separate task about the realtime step
+    engine, not assembly.
 
-  | Realtime, 16 дуэлей | `main` (12 полных*) | Этот PR |
+  | Realtime, 16 duel | `main` (12 full*) | This one PR |
   |---|---:|---:|
-  | Пар тик в тик | 0 из 13 | 0 из 16 |
-  | С тем же исходом | 11 из 13 | 15 из 16 |
-  | Разошлись после сбоя realtime / без сбоя | 13 / 0 | 15 / 1 |
-  | Шаг, мс, первая секунда p50 / p95 | 29,5 / 31,9 | 29,6 / 32,2 |
-  | Шаг, мс, дальше p50 | 25,9 | 25,9 |
-  | Окно, мс, первая секунда p5 | 1,2 | 1,1 |
-  | Отклонённых команд | 14 из 434 | 16 из 563 |
+  | Steam tick to tick | 0 from 13 | 0 from 16 |
+  | With the same outcome | 11 from 13 | 15 from 16 |
+  | Disbanded after realtime failure/no failure | 13 / 0 | 15 / 1 |
+  | Step, Ms. First second p50 / p95 | 29,5 / 31,9 | 29,6 / 32,2 |
+  | Step, Ms., move on p50 | 25,9 | 25,9 |
+  | Window, Ms., first second p5 | 1,2 | 1,1 |
+  | Rejected teams | 14 from 434 | 16 from 563 |
 
-  \* На `main` 13-я realtime-дуэль сорвалась (`unexpected_control_loss:released`), прогон остановился.
-  С этим PR все 16 прошли без fallback. У единственной пары «без сбоя» (seed 90003) первая
-  наблюдаемая разница — на том же 16361 мс, что у остальных.
+  \*  `main` 13-I realtime duel broke (`unexpected_control_loss:released`), run stopped.
+  With this PR everything 16 passed fallback. The only pair without "a failure" (seed 90003) has the first
+  the observed difference is at the same 16361 ms as the rest.
 
-## Что осталось
+## Remaining work
 
-- **Python — около трети CPU тика.** Шаг GRU на каждой строке идёт через torch и Python. Вывод P30
-  на C++ уже есть в движке (`common/game/bodypolicy.*`). Если runner будет сам считать обе сети
-  и сэмплировать, эта часть уйдёт из сбора.
-- **Запуск.** Шаблон тратит 10,6 с CPU на runner; при 24 runner это около 14 с, 8 % сбора. Runner
-  можно не перезапускать между итерациями PPO.
-- Подготовка живых тел всех NPC мира — 0,08 мс на тик. Её можно пропускать в замороженном мире,
-  если это не меняет физику рядом с ареной. Это нужно проверять отдельно.
+- **Python — about a third of the CPU tick.** The GRU step on each line goes through torch and Python. Conclusion P30
+   C++ is already in the engine (`common/game/bodypolicy.*`). If runner counts both networks
+  and sample, that part will be gone from the collection.
+- **Running.** The pattern spends 10,6 s CPU on runner;  24 runner is about 14 s, 8 % collection. Runner
+  you can not restart between iterations PPO.
+- Preparation of living bodies of all NPC world – 0,08 ms on tick. It can be missed in a frozen world,
+  if it doesn't change the physics near the arena. You need to check it separately.
 
-## Где лежит
+## Location
 
-`~/gothic-ai/collect-speed/` на Ryzen:
+`~/gothic-ai/collect-speed/` on Ryzen:
 
-- `keep/` — сводки и строки эпизодов всех прогонов;
-- `prof/` — профили;
-- `runs/eq-before` и `runs/eq-after` — журналы сверки.
+- `keep/` — summary and lines of episodes of all runs;
+- `prof/` — profiles;
+- `runs/eq-before` and `runs/eq-after` - reconciliation logs.
 
-Сборки `build` (AVX) и `build-portable`. Скрипты замеров: `collect.sh`, `ab.sh`, `scale.sh`,
+Assemblies of `build` (AVX) and `build-portable`. Measurement scripts: `collect.sh`, `ab.sh`, `scale.sh`,
 `prof.sh`, `prof2.sh`, `verify.sh`, `forktest.sh`, `final.sh`, `rt-duels.sh`, `rt-lock.sh`.

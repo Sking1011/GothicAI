@@ -314,21 +314,21 @@ def section(markdown: str, title: str) -> str:
 
 
 def preserve_items(intent: str) -> list[str]:
-    body = section(intent, 'Список сохранения')
+    body = section(intent, 'Preservation checklist')
     return [line for line in body.splitlines() if re.match(r'\s*\d+[a-z]?\.\s+\S', line)]
 
 
 def property_items(intent: str) -> list[str]:
-    body = section(intent, 'Свойства нашего кадра')
+    body = section(intent, 'Properties of our frame')
     return [line for line in body.splitlines() if re.match(r'\s*P\d+\.\s+\S', line) and '…' not in line]
 
 
 def render_measurements(path: str | None) -> str:
     if not path:
-        return 'Нет.'
+        return 'None.'
     rows = json.loads(Path(path).read_text())
-    return '\n'.join(f"- {r['name']}: {r['value']}" + (f" (ограничитель {r['limit']})" if r.get('limit') else '')
-        + (f" — {r['note']}" if r.get('note') else '') for r in rows) or 'Нет.'
+    return '\n'.join(f"- {r['name']}: {r['value']}" + (f" (limit {r['limit']})" if r.get('limit') else '')
+        + (f" — {r['note']}" if r.get('note') else '') for r in rows) or 'None.'
 
 
 def cmd_pair(args) -> int:
@@ -357,16 +357,16 @@ def cmd_pair(args) -> int:
         for slot, index in enumerate((first, second), 1):
             sizes.append(fit_for_review(images[index], packet / f'image-{slot}.png'))
         if blind:
-            mode_text = 'слепая пара: два кадра из игры с одной точки, одной камерой и при одном свете; какой из них новый, не сообщается'
-            described = '\n'.join(f'- `image-{i}.png`: кадр из игры, {w}×{h}' for i, (w, h) in enumerate(sizes, 1))
+            mode_text = 'blind pair: two in-game frames with the same viewpoint, camera and lighting. The new frame is undisclosed'
+            described = '\n'.join(f'- `image-{i}.png`: in-game frame, {w}×{h}' for i, (w, h) in enumerate(sizes, 1))
         else:
-            mode_text = 'с эталоном: изображение 1 — оригинал (эталон), изображение 2 — кандидат'
-            described = (f'- `image-1.png`: эталон, {args.a_label}, {sizes[0][0]}×{sizes[0][1]}\n'
-                         f'- `image-2.png`: кандидат, {sizes[1][0]}×{sizes[1][1]}')
+            mode_text = 'reference mode: image 1 is the original (reference), image 2 is the candidate'
+            described = (f'- `image-1.png`: reference, {args.a_label}, {sizes[0][0]}×{sizes[0][1]}\n'
+                         f'- `image-2.png`: candidate, {sizes[1][0]}×{sizes[1][1]}')
         text = fill((TEMPLATES / 'packet.md').read_text(), packet=f'{args.asset}/{args.id}/order-{number}',
             stage=args.stage, mode_text=mode_text, images=described, subject=args.subject,
-            preserve='\n'.join(items), properties='\n'.join(property_items(intent)) or 'Нет.',
-            deviations=section(intent, 'Отступления') or 'Нет.',
+            preserve='\n'.join(items), properties='\n'.join(property_items(intent)) or 'None.',
+            deviations=section(intent, 'Deviations') or 'None.',
             defaults=defaults.strip(), measurements=render_measurements(args.measurements))
         (packet / 'packet.md').write_text(text)
         ours_slot = None
@@ -516,7 +516,7 @@ def cmd_decide(args) -> int:
         line += f' {args.note}'
     with (asset_dir(args.asset) / 'decisions.md').open('a') as stream:
         stream.write(line + '\n')
-    print(f'{args.asset}: update its «Статус» in {QUEUE_DOC.relative_to(ROOT)} to: {queue_status(manifest)}')
+    print(f'{args.asset}: update its «Status» in {QUEUE_DOC.relative_to(ROOT)} to: {queue_status(manifest)}')
     return 0
 
 
@@ -535,10 +535,10 @@ def missing_for(asset: str, stage: str) -> list[str]:
     manifest = load_manifest(asset)
     missing = []
     intent = (folder / 'intent.md').read_text() if (folder / 'intent.md').is_file() else ''
-    if len(preserve_items(intent)) < 3 or '…' in section(intent, 'Список сохранения'):
+    if len(preserve_items(intent)) < 3 or '…' in section(intent, 'Preservation checklist'):
         missing.append('intent.md: filled preserve list (at least three items, no template placeholders)')
-    if not section(intent, 'Отступления'):
-        missing.append('intent.md: «Отступления» section')
+    if not section(intent, 'Deviations'):
+        missing.append('intent.md: «Deviations» section')
     if stage == 'intent':
         return missing
     if not (folder / 'concept.md').is_file():
@@ -615,10 +615,10 @@ def cmd_status(args) -> int:
 # --- the queue -----------------------------------------------------------------------------
 
 GATES = ('preserve', 'concept', 'textures', 'ingame', 'enable')
-GATE_PASSED = {'preserve': 'список сохранения принят', 'concept': 'концепт принят', 'textures': 'текстуры приняты',
-               'ingame': 'принят в игре', 'enable': 'включён'}
-GATE_NAMES = {'preserve': 'список сохранения', 'concept': 'концепт', 'textures': 'текстуры', 'ingame': 'игра',
-              'enable': 'включение'}
+GATE_PASSED = {'preserve': 'preservation checklist approved', 'concept': 'concept approved', 'textures': 'textures approved',
+               'ingame': 'approved in game', 'enable': 'enabled'}
+GATE_NAMES = {'preserve': 'preservation checklist', 'concept': 'concept', 'textures': 'textures', 'ingame': 'in-game review',
+              'enable': 'enablement'}
 QUEUE_DOC = ROOT / 'docs/remaster-pipeline.md'
 
 
@@ -627,24 +627,24 @@ def queue_status(manifest: dict) -> str:
     latest = {gate['gate']: gate['verdict'] for gate in manifest['gates']}
     approved = [gate for gate in GATES if latest.get(gate) == 'approved']
     if not approved:
-        status, after = 'начат', 0
+        status, after = 'started', 0
     else:
         status, after = GATE_PASSED[approved[-1]], GATES.index(approved[-1]) + 1
         if approved[-1] == 'enable':
             enabled = [gate for gate in manifest['gates'] if gate['gate'] == 'enable'][-1]
             name = enabled.get('set') or (manifest.get('build') or {}).get('set')
             if name:
-                status += f", набор {name}"
+                status += f", set {name}"
     for gate in GATES[after:]:
         if latest.get(gate) in ('changes', 'rejected'):
-            status += f"; {GATE_NAMES[gate]} — {'правки' if latest[gate] == 'changes' else 'отклонено'}"
+            status += f"; {GATE_NAMES[gate]} — {'changes requested' if latest[gate] == 'changes' else 'rejected'}"
     return status
 
 
 def queue_rows(doc: Path) -> dict[str, str]:
-    """Asset slug → the «Статус» cell of its row in the queue table."""
+    """Asset slug → the «Status» cell of its row in the queue table."""
     rows = {}
-    match = re.search(r'^### Очередь переделки\s*\n(.*?)(?=^#{2,3} |\Z)', doc.read_text(), re.S | re.M)
+    match = re.search(r'^### Rework queue\s*\n(.*?)(?=^#{2,3} |\Z)', doc.read_text(), re.S | re.M)
     for line in (match.group(1) if match else '').splitlines():
         cells = [cell.strip() for cell in line.strip().strip('|').split('|')]
         match = re.fullmatch(r'`([a-z0-9-]+)`', cells[1]) if len(cells) > 2 else None
@@ -661,10 +661,10 @@ def cmd_queue(args) -> int:
             print(f'{asset}\t{statuses[asset]}')
         return 0
     rows = queue_rows(Path(args.check))
-    stale = [f'{asset}: «{rows.get(asset, "нет строки")}», должно быть «{statuses[asset]}»'
+    stale = [f'{asset}: «{rows.get(asset, "missing row")}», expected «{statuses[asset]}»'
              for asset in assets if rows.get(asset) != statuses[asset]]
-    stale += [f'{asset}: нет папки ассета, статус должен быть «не начат»'
-              for asset in rows if asset not in statuses and rows[asset] != 'не начат']
+    stale += [f'{asset}: missing asset folder, expected status «not started»'
+              for asset in rows if asset not in statuses and rows[asset] != 'not started']
     for line in stale:
         print(line)
     return 1 if stale else 0
@@ -754,7 +754,7 @@ def main(argv=None) -> int:
     p.add_argument('--b', required=True, help='ours / candidate image')
     p.add_argument('--ours', choices=('a', 'b'), default='b')
     p.add_argument('--subject', required=True); p.add_argument('--measurements')
-    p.add_argument('--a-label', default='оригинал в игре', help='what the reference image shows (reference mode)')
+    p.add_argument('--a-label', default='original in game', help='what the reference image shows (reference mode)')
     p.add_argument('--private-a', action='store_true',
                    help='the reference holds original texture pixels: keep it out of pair.jpg in git')
     p.set_defaults(func=cmd_pair)

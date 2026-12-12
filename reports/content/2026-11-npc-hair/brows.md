@@ -1,80 +1,80 @@
-# Брови
+# Eyebrows
 
-2026-11-10. Пользователь отклонил брови на клипах шага 1 [шейдера волос](README.md): «выглядят плохо, нужно делать лучше» — и попросил исследовать, как брови делают правильно. Здесь — разбор, выбранный способ и первая проба на голове героя 3a из [конвейера NPC](../../../docs/npc-pipeline.md).
+2026-11-10. User deflected eyebrows on 1 [hairshade](README.md) step clips: "look bad, need to do better" - and asked to research how eyebrows do the right thing. Here is the analysis, the chosen method and the first test on the head of the hero 3a from the [pipeline NPC](../../../docs/npc-pipeline.md).
 
-## Что было не так
+## What was wrong
 
-- **На клипах шага 1** брови — карточки MPFB `eyebrow006` на лысой розовой голове. Их текстура — редкие тонкие штрихи под смешивание. Альфа-тест оставляет от них карандашную черту, хешированная альфа — редкую полоску. Это контент, а не шейдер: рисовать там нечего.
-- **На голове 3a** бровь спроецирована с концепта. Форма и место верные, но концепт — 0,4 мм на пиксель: вместо волосков выходит мягкое тёмное пятно.
+- **On the clips of the step 1** eyebrows - MPFB `eyebrow006` cards on a bald pink head. Their texture is a rare fine touches under the mixing. Alpha test leaves them a pencil line, hashed alpha - a rare stripe. It’s content, not shader: there’s nothing to paint.
+- **On the head 3a** eyebrow projected from the concept. The shape and place are correct, but the concept is 0,4 mm per pixel: instead of hairs, a soft dark spot comes out.
 
-## Как это выглядит на деле
+## How this works in practice
 
-- В брови 275–400 волосков; это цифра клиники пересадки волос, а не измерение ([Donovan](https://donovanmedical.com/hair-blog/2015/5/5/cjgw8qq9hy8n0q2qxvl8sxjdu655y2)). Волоски растут по одному, а не пучками.
-- Волосок выходит из кожи под очень острым углом и лежит на ней; на голове угол около 45° (тот же источник).
-- Направление меняется вдоль брови: у переносицы волоски стоят почти вертикально, к виску ложатся вдоль брови ([обзор, Springer](https://link.springer.com/article/10.1007/s40257-022-00729-5)). В середине верхние и нижние ряды сходятся крест-накрест.
-- Бровь героя на концепте 3a, по замеру: площадь около 485 мм², толщина 7–9 мм, кустистая, верхние волоски торчат вверх.
-- В диалоге пиксель экрана — около 0,5 мм ([заметка волос](README.md#пряди-и-размеры)), волосок — 0,07–0,1 мм. Отдельный волосок не виден никогда. Читаются контур, густота, штрихи по направлению роста, рыхлый верхний край и кожа в просветах.
+- In the eyebrows 275–400 hairs; this is the hair transplant clinic number, not the measurement ([Donovan](https://donovanmedical.com/hair-blog/2015/5/5/cjgw8qq9hy8n0q2qxvl8sxjdu655y2)). Hair grows one by one, not bundles.
+- The hair comes out of the skin at a very sharp angle and lies on it; the head is at an angle of about 45° (same source).
+- The direction changes along the eyebrow: the nosebone hairs are almost vertical, to the temple lie along the eyebrow ([survey, Springer](https://link.springer.com/article/10.1007/s40257-022-00729-5)). In the middle, the upper and lower rows converge cross-cross.
+- Hero's eyebrow on concept 3a, by measurement: the area is about 485 mm², thickness 7–9 uh, bushy, upper hairs sticking up.
+- In the dialog, the screen pixel is about 0,5 mm ([hair-mark](README.md#rows-and-sizes)), the hair is 0,07–0,1 mm. A single hair is never seen. Read the contour, density, strokes in the direction of growth, loose upper edge and skin in the gaps.
 
-## Как делают другие
+## How other projects handle this
 
-- **Два пути**: запечь волосы в текстуру головы или положить карточки. Запекание проще, карточки нужны там, где сквозь волосы должна быть видна кожа, и когда причёску меняют без перепекания ([справочник 3D-художника](https://sidney-eliot.github.io/3d-artists-handbook/mesh/hair)). Брови и ресницы часто кладут на тот же атлас, что и волосы ([80.lv, Avasilcutei](https://80.lv/articles/creating-hair-for-real-time-game-characters/)).
-- **Подложка**: под волосами кожа затемнена в цвет корней. Голая кожа в просветах — самый частый признак дешёвых волос ([Stray Spark](https://www.strayspark.studio/blog/blender-hair-grooming-to-unreal-engine-pipeline-2026)).
-- **MetaHuman**: пряди волосок к волоску только на PC и на ближнем уровне детализации, дальше и на Mac — карточки ([Epic](https://dev.epicgames.com/documentation/metahuman/platform-support-and-lod-specifications-for-metahumans)).
-- **Ловушки**, наши и чужие:
-  - редкая текстура штрихов под альфа-тестом даёт черту, а не бровь;
-  - карточка над кожей даёт полоску тени и SSAO под собой;
-  - бровь из библиотеки не совпадает с бровью концепта, а бровь — половина выражения лица.
+- **Two paths**: bak hair into the texture of the head or put cards. Baking is easier, cards are needed where skin should be visible through the hair, and when the hairstyle is changed without overcooking ([ 3D-artist's handbook](https://sidney-eliot.github.io/3d-artists-handbook/mesh/hair)). Eyebrows and eyelashes are often placed on the same satin as hair ([80.lv, Avasilcutei](https://80.lv/articles/creating-hair-for-real-time-game-characters/)).
+- **Substrate**: under the hair skin darkened in the color of the roots. Naked skin in the lumens is the most common sign of cheap hair ([Stray Spark](https://www.strayspark.studio/blog/blender-hair-grooming-to-unreal-engine-pipeline-2026)).
+- **MetaHuman**: strands of hair to hair only on PC and near-level detail, then on Mac - cards ([Epic](https://dev.epicgames.com/documentation/metahuman/platform-support-and-lod-specifications-for-metahumans)).
+- **Pitfalls**, ours and strangers:
+  - rare texture of strokes under alpha test gives a line, not an eyebrow;
+  - A card above the skin gives a strip of shadow and SSAO under it;
+  - the eyebrow from the library doesn't match the concept's eyebrow, and the eyebrow is half the facial expression.
 
-## Что умеет движок
+## Engine capabilities
 
-- Свой материал несёт `albedo`, `normal` и `orm` ([своя игра](../../../docs/own-content.md)). Значит, бровь в карте кожи может получить и рельеф волосков, и свою шероховатость.
-- Карточки с `MASK` режутся порогом 0,5. Хешированная альфа под TAA — в черновике [PR #1165](https://github.com/kaifaty/GothicAI/pull/1165), не принята.
-- Карта кожи головы — 4096 px на всё тело MPFB. На лице тексель — 0,216 мм по замеру: волосок 0,11 мм — половина текселя.
+- The material is carried by `albedo`, `normal` and `orm` ([play](../../../docs/own-content.md)). So, the eyebrow in the skin map can get both the relief of the hairs, and its roughness.
+-  `MASK` cards are cut by the threshold 0,5. Hashed alpha under TAA - in draft [PR #1165](https://github.com/kaifaty/GothicAI/pull/1165), not accepted.
+- Map of the scalp - 4096 px for the whole body MPFB. On the face of the texel - 0,216 mm by measurement: hair 0,11 mm - half of the texel.
 
-## Способ
+## Approach
 
-Бровь — два слоя, первый обязателен для всех NPC.
+The eyebrow is two layers, the first is mandatory for all NPC.
 
-1. **Волоски в карте кожи** — [`brow_paint.py`](../2026-11-hero-head/skin/brow_paint.py). Концепт даёт только то, что в нём есть: место, контур, густоту и цвет брови. Контур — точки бровей детектора лица, расширенные вверх, и темнота концепта относительно лба. Волоски рисуются заново в разрешении карты:
-   - корни разбросаны по густоте;
-   - направление — по анатомии: у переносицы вверх, в теле брови нижние идут вверх и наружу, верхние ложатся на них, в хвосте — вдоль брови; параметр кустистости поднимает верхние волоски;
-   - цвет каждого волоска — из разброса цвета брови на концепте, от тени между волосками до освещённого волоска;
-   - под волосками — подложка: кожа с мягкой тенью цвета волос. Спроецированное пятно заменено кожей с краёв.
-2. **Карточки поверх** — редкий слой коротких прядей по верхнему краю, для силуэта в профиль и на крупном плане сюжетных лиц. Делается вместе с бородой на шейдере волос (шаг 6 [заметки волос](README.md#шаги)) и ждёт хешированной альфы.
+1. **Hair in the skin map** — [`brow_paint.py`](../2026-11-hero-head/skin/brow_paint.py). The concept gives only what it has: the place, contour, density and color of the eyebrows. Contour – points of the eyebrows of the face detector, extended upwards, and the darkness of the concept relative to the forehead. The hair is drawn again in the resolution of the map:
+   - roots scattered over the thickness;
+   - direction - by anatomy: the nosebone up, in the body of the eyebrows, the lower go up and out, the upper ones lie on them, in the tail - along the eyebrow; the parameter of bushness raises the upper hairs;
+   - the color of each hair is from the scattering of eyebrow color on the concept, from the shadow between the hairs to the illuminated hair;
+   - under the hairs - substrate: skin with soft hair shade. Projected spot replaced by skin from edges.
+2. **Cards on top** — sparse layer of short strands on the upper edge, for silhouette in profile and close-up plot faces. It is made with a beard on the hair shader (6 [hair-mark](README.md#steps) step) and waits for a hashed alpha.
 
-Первый слой не требует правок движка и собирается сам по концепту, поэтому годится для сотен лиц.
+The first layer does not require engine edits and is assembled by itself according to the concept, so it is suitable for hundreds of persons.
 
-## Приёмка
+## Acceptance
 
-Принимает пользователь на глаз: крупный план рядом с концептом и кадры из игры на расстоянии диалога. Ограничители:
-- бровь не темнее и не толще, чем на концепте;
-- при закрытом глазе и поднятой брови волоски не тянутся полосами.
+Takes the user by eye: close-up next to the concept and frames from the game at a distance of dialogue. Restrictions:
+- the eyebrow is neither darker nor thicker than on the concept;
+- with the eye closed and raised, the hairs do not stretch in stripes.
 
-## Проба 1: голова 3a
+##  1 sample: head 3a
 
-![Сверху концепт, ниже наша голова в Blender: анфас и три четверти](brows-3a-blender.jpg)
+![Top concept, bottom our head in Blender: full face and three-quarters](brows-3a-blender.jpg)
 
-![Брови в карте кожи](brows-3a-map.jpg)
+![Eyebrows in the skin map](brows-3a-map.jpg)
 
-![В игре: брови карточками MPFB, пятно с концепта, волоски в карте](brows-3a-ingame.jpg)
+![In the game: eyebrows with MPFB cards, a spot from the concept, hairs in the map](brows-3a-ingame.jpg)
 
-По 605 волосков на бровь, площадь 485 мм², цвет волоска 68/45/30. Карточки бровей MPFB скрыты прозрачной картой, как в прошлом круге.
+Po Po Po 605 eyebrow hair, area 485 mm², hair-color 68/45/30.  MPFB eyebrow cards are hidden by a transparent map, as in the previous circle.
 
-Что видно:
-- бровь читается бровью: направление, рыхлый край, отдельные торчащие волоски;
-- против концепта она ровнее и гуще, «причёсаннее»: у концепта волоски толще и светлее, кожи в просветах больше;
-- под бровью в Blender лежит тень надбровья от света сверху; это свет, а не краска.
+What do you see:
+- eyebrow reads eyebrow: direction, loose edge, individual protruding hairs;
+- against the concept it is flatter and thicker, "combing": the concept of hairs thicker and lighter, skin in the lumens more;
+- under the eyebrow in Blender lies the shadow of the eyebrow from the light from above; it's light, not paint.
 
-## Что не сделано
+## Outstanding work
 
-- Рельефа и шероховатости брови нет: волоски пока только цветом.
-- Слоя карточек нет.
-- Ресницы — прежние карточки MPFB, с теми же чёрными зубцами под порогом 0,5.
-- Параметры подобраны на одной голове. Для другой брови их надо будет снимать с концепта: толщину волоска и кустистость.
-- Тексель 0,216 мм крупнее волоска. Отдельная карта головы 4096 px дала бы около 0,1 мм.
-- У внешнего угла правого глаза осталась красная точка — незакрашенный островок карты, он был и раньше.
+- Relief and roughness of the eyebrows is not: hair so far only in color.
+- No layer of cards.
+- Eyelashes - former MPFB cards, with the same black teeth under the threshold 0,5.
+- Parameters are selected on one head. For another eyebrow, they will need to be removed from the concept: hair thickness and bushiness.
+- Texel 0,216 mm larger than hair. Separate head map 4096 px would 0,1 mm.
+- At the outer corner of the right eye remained a red dot - an unpainted island of the map, it was before.
 
-## Команды
+## Commands
 
 ```
 W=~/.local/share/gothic-ai/mpfb/work; H=reports/content/2026-11-hero-head; R=$W/regc3a; F3=$W/regf3a

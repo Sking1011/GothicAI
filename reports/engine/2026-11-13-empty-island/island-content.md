@@ -1,123 +1,123 @@
-# Контент острова (шаг 8.5): заметка перед работой
+# Island content (8.5 step): a note before work
 
-Шаг 8.5 [плана «пустого острова»](README.md). Пользователь 2026-11-13 выбрал генератор в коде («Да, давай, генератор»): в git нет ни одного двоичного файла контента, генератор работает при сборке и пишет в папку сборки. Исследование — 2026-11-13, `main` `e3e5d9ec2`.
+Step 8.5 ["empty-island"](README.md).  2026-11-13 user chose the generator in the code ("Yes, come on, generator"): in git there is no binary content file, the generator works during assembly and writes to the build folder. Study — 2026-11-13, `main` `e3e5d9ec2`.
 
-## Цель
+## Goal
 
-Остров — испытательный контент программы на одной платформе (8.6) и её прогона на Ryzen (8.7). Он должен задействовать всё, что программа будет проверять:
-- подгрузку кусков земли через их границы;
-- материалы с картами из `materials.json`;
-- небо, солнце, воду;
-- статичные предметы glTF.
+Island – Test content of the program on one platform (8.6) and its run on the same platform Ryzen (8.7). It must use everything that the program will check:
+- loading of pieces of land across their borders;
+- map-paper `materials.json`;
+- sky, sun, water;
+- static glTF.
 
-Это не ассет ремастера, и красота не цель. Но остров не должен выглядеть сломанным. Сверху читаются три зоны: пляж, луг, камень. Ручей сбегает с холма к морю. Не видны:
-- швы между кусками;
-- растянутая текстура;
-- сетка повторов;
-- зубчатая лесенка на границах материалов.
+It's not a remaster's asset, and beauty is not the goal. But the island doesn't have to look broken. From above read three zones: beach, meadow, stone. The stream runs from the hill to the sea. Not visible:
+- stitches;
+- stretched;
+- repeat-net;
+- serrated material-bound.
 
-## Как это выглядит на деле: эталон с числами
+## What it looks like in practice: a standard with numbers
 
-| Что | Число | Источник |
+| What | Number | Source |
 |---|---|---|
-| Поле | 6×6 кусков по 64 м = 384×384 м. Суша около 280–300 м поперёк, у краёв поля не меньше 40 м моря: берег не касается границы. | план 8.5 |
-| Пляж | Ширина 15–30 м. Уклон у воды 1:15–1:50 (1–4°): у мелкого песка склон пологий, у крупного круче. На Канарах у мелкого песка измерено 3–7 %. Тыльная часть пляжа поднимается на 1,5–2,5 м над морем до луга. | [Woodruff et al. 2021](https://websites.umass.edu/woodruff/files/2021/09/45_Woodruff_etal_2021_MarineGeology.pdf), [ULPGC](https://accedacris.ulpgc.es/bitstream/10553/773/1/2114.pdf) |
-| Холм | Вершина на 25–35 м над морем. Травяные склоны не круче 25–30°. Камень выходит там, где склон круче примерно 35° (угол естественного откоса сухого песка ≈ 34°), и на вершине. От пляжа до вершины есть путь, по которому капсула может пройти пешком. | общая геоморфология |
-| Ручей | Течёт от родника на склоне холма к морю. Ширина 1,5–3 м, глубина 0,3–0,6 м. Уклон 3–8 % на крутом участке, у устья положе. Длина волны излучины — примерно 10–14 ширин русла (правило Леопольда и Вольмана). Вниз по течению дно только опускается. | Leopold & Wolman, 1960 |
-| Альбедо, линейное | Сухой песок 0,35–0,45, мокрый 0,2–0,25. Короткая трава 0,2–0,25, высокая 0,16–0,18. Камень 0,2–0,35. Яркость текстуры гуляет не больше ±10 %, иначе сверху она читается как шум. | [таблица Corona](https://forum.corona-renderer.com/index.php/topic,2359.msg17366.html), [Unity](https://docs.unity3d.com/kr/2018.3/Manual/BestPracticeMakingBelievableVisuals5.html) |
-| Шероховатость | Сухой песок 0,9–1, мокрый 0,4–0,6. Трава 0,8–0,95. Камень 0,6–0,85. | те же |
+| Field | 6×6  64 m = 384×384 m pieces. Land about 280–300 m across, at the edges of the field is not less than 40 m of the sea: the shore does not touch the border. | plan 8.5 |
+| Beach | Width 15–30 m. Slope at water 1:15–1:50 (1–4°): in fine sand slope of the flat, in large steeper. In the Canaries, the fine sand measured 3–7 %. The back of the beach rises 1,5–2,5 m above the sea to the meadow. | [Woodruff et al. 2021](https://websites.umass.edu/woodruff/files/2021/09/45_Woodruff_etal_2021_MarineGeology.pdf), [ULPGC](https://accedacris.ulpgc.es/bitstream/10553/773/1/2114.pdf) |
+| hill | Top at 25–35 m above sea. Grass slopes aren't steeper 25–30°. The stone emerges where the slope is steeper than about 35° (the angle of the natural slope of dry sand ≈ 34°), and on top of the rock. From the beach to the top there is a path that the capsule can walk. | geomorphology |
+| Stream | Flows from the spring on the hillside to the sea. Width 1,5–3 m, depth 0,3–0,6 m. Sloping 3–8 % on a steep area, at the mouth. The wavelength of the bend is approximately 10–14 width of the (bed Leopold and Wollmann rule). Downstream, the bottom just goes down. | Leopold & Wolman, 1960 |
+| Albedo, linear |  0,35–0,45 dry sand, wet 0,2–0,25. Short grass 0,2–0,25, tall 0,16–0,18. Stone 0,2–0,35. The texture is no more than ±10 % bright, otherwise it reads like noise from the top. | [table Corona](https://forum.corona-renderer.com/index.php/topic,2359.msg17366.html), [Unity](https://docs.unity3d.com/kr/2018.3/Manual/BestPracticeMakingBelievableVisuals5.html) |
+| Roughness |  0,9–1 dry sand, wet 0,4–0,6. grass 0,8–0,95. Stone 0,6–0,85. | same |
 
-Таблицы альбедо собраны из вторых рук и расходятся на несколько единиц sRGB. Поэтому это рамки, а не точные цели. Переводить в sRGB нужно точной кривой, а не степенью 2,2.
+Albedo tables are collected second-hand and differ in several units sRGB. These are frameworks, not precise goals. Translating to sRGB requires an accurate curve, not a degree 2,2.
 
-## Как это решают другие и где ловушки
+## How others decide and where the traps are
 
-- **Форма острова** — шум минус спад к краю. Так делает Red Blob Games: [формы острова](https://www.redblobgames.com/maps/terrain-from-noise/islands.html), [рельеф из шума](https://www.redblobgames.com/maps/terrain-from-noise/).
-  - Ловушка: круглый симметричный «вулкан», если высота зависит только от расстояния до берега ([polygon map generation](https://www.redblobgames.com/maps/polygon-map-generation/)).
-  - Лечится низкочастотным шумом поверх расстояния и смещением холма от центра.
-  - У функций спада свой выбор: Square Bump даёт сплошную форму, Smooth сохраняет больше изрезанности.
-- **Ручей.** Русло прорезается вдоль кривой, которая только спускается: высота дна — минимум из рельефа и профиля кривой.
-  - Ловушка: русло, которое идёт в гору или упирается в бугор.
-  - Ловушка: русло уже шага сетки, тогда берега получаются лесенкой. Рядом с руслом сетка мельче, или русло режется по своей полосе треугольников.
-- **Граница материалов.** Земля движка рисует один материал на треугольник, смешения по маске нет, как в Готике.
-  - Ловушка: классификация по треугольникам правильной сетки даёт зубчатую лесенку.
-  - Выход: резать треугольники по линии уровня поля классификации (marching triangles). Тогда граница — гладкая кривая, как береговая линия.
-  - Переходная полоса (например, песок с травой) — по желанию.
-- **Повторы.** Плитка 4 м повторяется на острове около 90 раз в каждую сторону, и сверху видна сетка. В движке на это есть `antitile` (`offset`/`rotate`, `antitile_cell`) в `materials.json`. Inigo Quilez разбирает способы: [texture repetition](https://iquilezles.org/articles/texturerepetition/).
-- **Процедурные текстуры.**
-  - Шум зацикливается по решётке, иначе на стыке плитки виден шов.
-  - Нормаль считается из высоты фильтром Собеля.
-  - Ловушка: «процедурный» вид — одна частота, ровный контраст. Нужны несколько октав и крупный узор: камешки и ракушки на песке, пятна на траве, трещины на камне.
-- **Детерминизм.** Шум — на целочисленном хеше от зерна, без `rand()` и без зависимости от порядка потоков. Тогда два прогона дают одинаковые байты, и сборка не пересобирает лишнее.
+- **Island shape** — noise minus slump to the edge. He does Red Blob Games: [physique](https://www.redblobgames.com/maps/terrain-from-noise/islands.html), [relief](https://www.redblobgames.com/maps/terrain-from-noise/).
+  - Trap: round symmetrical volcano, "if"the altitude depends only on the distance to the shore ([polygon map generation](https://www.redblobgames.com/maps/polygon-map-generation/)).
+  - Treated by low frequency noise over distance and shifting the hill from the center.
+  - Recession functions have their own choice: Square Bump gives a solid shape, Smooth retains more indentation.
+- **Stream.** The channel cuts along the curve, which only descends: the height of the bottom is the minimum of the relief and profile of the curve.
+  - Trap: a channel that goes uphill or rests on a bump.
+  - Trap: the bed is already the stride of the grid, then the shores are obtained by a ladder. Next to the bed, the grid is smaller, or the bed is cut along its strip of triangles.
+- **Materials boundary.** The earth engine draws one material per triangle, there is no mixing on the mask, as in Gothic.
+  - Trap: classification by triangles of the correct grid gives a jagged ladder.
+  - Output: Cut triangles along the classification field level line (marching triangles). Then the boundary is a smooth curve, like a coastline.
+  - Transitional strip (for example, sand with grass) - if desired.
+- **Repeats.** The 4 m tiles are repeated on the island about 90 times in each direction, and a grid is visible from above. The engine for this has `antitile` (`offset`/`rotate`, `antitile_cell`) in the `materials.json`. Inigo Quilez sort out: [texture repetition](https://iquilezles.org/articles/texturerepetition/).
+- **Procedural textures.**
+  - Noise loops around the grille, otherwise a seam is visible at the junction of the tiles.
+  - Normal is considered from height filter Sobel.
+  - Trap: "procedural" view - one frequency, even contrast. You need several octaves and a large pattern: pebbles and shells in the sand, spots on the grass, cracks on the stone.
+- **determinism.** Noise – on an integer grain hash, without `rand()` and without depending on the order of the flows. Then two runs give the same bytes, and the assembly does not reassemble the excess.
 
-## Что умеют движок и инструменты
+## What Engines and Tools Can Do
 
-Разбор кода — 2026-11-13. Все файлы ниже — слой `platform` по `LAYER_RULES`.
+Code parsing — 2026-11-13. All files below - the `platform` layer `LAYER_RULES`.
 
-- **Земля.**
-  - `writeWorldChunks(asset::WorldMesh, WorldChunkSource, dir, 6400)` (`common/worldchunks.h`) режет один общий меш на куски 64 м и пишет `world.json` и `chunks/<x>_<z>.glb`. Швы между кусками общие по построению: генератор строит один меш, а не 36.
-  - `readWorldChunks(dir, override, ChunkTable*)` (`common/worldchunksruntime.h`) читает результат обратно.
-  - Формат — сантиметры, ось X отражена, Y вверх ([формат](../../../docs/asset-migration.md#мир)). Ловушка — порядок обхода треугольников при отражении X.
-- **Материалы мира.**
-  - `asset::Material` (`common/asset/material.h`): имя, группа (`MaterialGroup::WATER` — вода), `texture` вида `ИМЯ.TGA`.
-  - Текстура ищется так:
-    - PNG или DDS по имени в `OPENGOTHIC_TEXTURES` (`Resources::indexHdTextures`);
-    - карты `albedo`, `normal`, `orm` в `<OPENGOTHIC_CONTENT>/materials/materials.json` (`Resources::indexMaterialMaps`). Это **только DDS**, а кодек Tempest читает **только DXT1/3/5** (`pixmapcodecdds.cpp`).
-  - `squish` лежит в `lib/Tempest/Engine/thirdparty`. Образец писателя DDS с мипами — `scripts/hd/texpack.cpp`. `stb_image_write.h` — для PNG.
-- **Предметы.**
+- **Earth.**
+  - `writeWorldChunks(asset::WorldMesh, WorldChunkSource, dir, 6400)` (`common/worldchunks.h`) cuts one common posh into pieces of 64 m and writes `world.json` and `chunks/<x>_<z>.glb`. The seams between the pieces are common in construction: the generator builds one mesh, not 36.
+  - `readWorldChunks(dir, override, ChunkTable*)` (`common/worldchunksruntime.h`) read back.
+  - Format - centimeters, X axis reflected, Y up ([format](../../../docs/asset-migration.md#peace)). Trap - the order of circumvention of triangles when reflecting X.
+- **Materials of the world.**
+  - `asset::Material` (`common/asset/material.h`): name, group (`MaterialGroup::WATER` - water), `texture` type `ИМЯ.TGA`.
+  - Texture is what you look for:
+    - PNG or DDS by name in `OPENGOTHIC_TEXTURES` (`Resources::indexHdTextures`);
+    -  `albedo`, `normal`, `orm` cards `<OPENGOTHIC_CONTENT>/materials/materials.json` (`Resources::indexMaterialMaps`). This is **only DDS** and the Tempest codec reads **only DXT1/3/5** (`pixmapcodecdds.cpp`).
+  - `squish` lie `lib/Tempest/Engine/thirdparty`. A sample of DDS writer with mips — `scripts/hd/texpack.cpp`. `stb_image_write.h` — for PNG.
+- **Objects.**
   - `<OPENGOTHIC_CONTENT>/meshes/meshes.json`: `{"ИМЯ": {"glb": "путь.glb"}}` (`Resources::indexMeshOverrides`).
-  - GLB без скинов читает `loadGltfMesh` (`common/gltfmesh.h`); у текстуры то же правило поиска по имени материала.
-  - Общих помощников GLB два: `common/gothicglb.h` (`writeFile`, `materialJson`, `parseGlb`) и сам писатель кусков. Отдельного писателя статичных GLB нет.
-- **Небо** (`common/graphics/sky/sky.cpp`).
-  - Два слоя облаков днём и ночью: `SKYDAY_LAYER{0,1}_A0.TGA` и `SKYNIGHT_LAYER{0,1}_A0.TGA`. Есть и варианты по имени мира: `SKYDAY_<МИР>_LAYER0_A0.TGA`.
-  - Солнце и луна берут имя из `Settings::getS("SKY_OUTDOOR","zSunName"/"zMoonName")`. В заглушке настроек — то имя, которое она вернёт.
-  - Без текстур вместо них чёрная.
-- **Кадр без окна.** `tests/platform_draw_test.cpp` рисует `Renderer::draw` в картинку без `Gothic` и без базы, с заглушками `tests/platform_services.h`. Время суток берётся из `worldTime()` заглушки. По этому образцу снимаются кадры острова.
-- **Сборка.** `OPENGOTHIC_SOURCES` собирается шаблоном `common/*`, поэтому папка вне `common/` в библиотеки движка не попадает.
+  - GLB skinless `loadGltfMesh` (`common/gltfmesh.h`); texture has the same search rule for the name of the material.
+  - There are two common GLB assistants: `common/gothicglb.h` (`writeFile`, `materialJson`, `parseGlb`) and the piece writer himself. There is no separate writer of static GLB.
+- **Sky** (`common/graphics/sky/sky.cpp`).
+  - Two cloud layers day and night: `SKYDAY_LAYER{0,1}_A0.TGA` and `SKYNIGHT_LAYER{0,1}_A0.TGA`. There are options for world: `SKYDAY_<МИР>_LAYER0_A0.TGA`.
+  - The sun and moon take their name from `Settings::getS("SKY_OUTDOOR","zSunName"/"zMoonName")`. In the back of the settings is the name she will return.
+  - No textures, instead of black.
+- **Footage without window.** `tests/platform_draw_test.cpp` draws `Renderer::draw` in a picture without `Gothic` and without a base, with stubs `tests/platform_services.h`. Time of day is taken from `worldTime()` plug. This is the model used to capture the island's footage.
+- **Build.** `OPENGOTHIC_SOURCES` is collected by the `common/*` template, so the folder outside of `common/` does not enter the engine library.
 
-**Пробелы — проверить в начале работы:**
-- небо без текстур облаков: чёрное всё небо или только слои облаков, и какой канал или альфу слоя читает шейдер;
-- рисуется ли вода (`MaterialGroup::WATER`) в кадре без `Gothic` и чего ей не хватает;
-- влияет ли цвет вершины (`VertexFeature::light`) на освещение земли. Если да, это путь для крупной разницы цвета без смешения материалов;
-- предел уклона капсулы (`createVirtualCharacter`, `maxSlope`) — с ним сверяется путь на вершину.
+**Gaps – Check at the beginning of the work:**
+- sky without cloud textures: all sky is black or only cloud layers, and which channel or alpha layer reads the shader;
+- does water (`MaterialGroup::WATER`) appear in a frame without `Gothic` and what is missing;
+- does the color of the top (`VertexFeature::light`) affect the lighting of the ground. If so, it is a way to make a large color difference without mixing materials;
+- limit of the capsule slope (`createVirtualCharacter`, `maxSlope`) - the path to the top is checked with it.
 
-## Способ
+## Approach
 
-- **Генератор** — своя программа `island-content` в `OpenGothic/island/content/`, слой `island`, ей разрешена только платформа. Цель сборки запускает её и пишет в `<сборка>/island/`:
-  - `world/` — `world.json` и куски;
-  - `content/materials/` — `materials.json` и DDS;
-  - `content/meshes/` — `meshes.json` и GLB;
-  - `textures/` — небо и солнце.
-- **Рельеф.**
-  - Карта высот на всё поле 384×384 м: шум минус искажённый спад к краю.
-  - Холм смещён от центра, с выходом камня.
-  - Ручей — кривая от родника до моря, прорезанная в рельеф.
-  - Дно моря уходит до −5…−10 м у краёв поля.
-  - Шаг сетки выбирается от размеров ручья и пляжа; всего не больше 400 тыс. треугольников.
-- **Материалы:**
-  - песок сухой и мокрый (полоса у воды);
-  - трава;
-  - камень;
-  - дно ручья;
-  - вода моря и ручья.
+- **Generator** —  `island-content` in `OpenGothic/island/content/`, the `island` layer, it is only allowed on the platform. The purpose of the assembly starts it and writes in `<сборка>/island/`:
+  - `world/` — `world.json` and pieces;
+  - `content/materials/` — `materials.json` and DDS;
+  - `content/meshes/` — `meshes.json` and GLB;
+  - `textures/` — sky-light sunshine.
+- **relief.**
+  - Map of elevation on the entire field 384×384 m: noise minus distorted decline to the edge.
+  - The hill is shifted from the center, with the exit of the stone.
+  - The stream is a curve from the spring to the sea, cut into the relief.
+  - The seabed reaches −5…−10 m at the edges of the field.
+  - The grid step is chosen from the size of the stream and beach; nothing more 400 thousands of triangles.
+- **Materials:**
+  - sand dry and wet strip (by the water);
+  - grass;
+  - stone;
+  - stream-bed;
+  - sea-water.
   
-  Границы режутся по линиям уровня. У каждого материала albedo, normal и ORM в DXT с мипами и `antitile`.
-- **Предметы.** 3–4 формы камней (искажённая сфера, сплющенная и наполовину в земле) и навес из столбов, балок и досок. Где они стоят, решает 8.6.
-- **Небо.** Зацикленные облака для двух слоёв днём и ночью, диск солнца и луна.
+  Boundaries are cut down by level lines. Each material has albedo, normal and ORM in DXT with mips and `antitile`.
+- **Objects.** 3–4 stone forms (distorted sphere, flattened and half in the ground) and a canopy of pillars, beams and boards. Where they stand, decides 8.6.
+- **Sky.** Clustered clouds for two layers day and night, the disk of the sun and the moon.
 
-## Приёмка
+## Acceptance
 
-- **Сборка.** Генератор запускается целью сборки и пишет только в папку сборки. Два прогона дают одинаковые байты. Время прогона — в PR. В git нет двоичных файлов контента.
-- **Контракт** — тест без `Gothic` и без базы:
-  - `readWorldChunks` читает все куски;
-  - треугольники, материалы и границы совпадают с тем, что записано;
-  - уклон пляжа у воды 1–4°;
-  - высота вершины в рамке;
-  - дно ручья вниз по течению не поднимается;
-  - путь от пляжа к вершине проходит под пределом уклона капсулы;
-  - текстуры неба и материалов находятся по своим именам.
-- **На глаз.** Кадры через `Renderer::draw` при полуденном солнце:
-  - весь остров сверху;
-  - вблизи сверху над стыком четырёх кусков и границей пляжа с травой;
-  - косой вид от пляжа на холм и ручей.
+- **Build.** The generator is launched by the assembly target and writes only to the assembly folder. Two runs give the same bytes. The run time is in PR.  git does not have binary content files.
+- **Contract** — test without `Gothic` and without base:
+  - `readWorldChunks` reads;
+  - triangles, materials and boundaries are the same as what is written;
+  - beachside 1–4°;
+  - frame-height;
+  - stream-bed does not rise downstream;
+  - the path from the beach to the top passes under the limit of the inclination of the capsule;
+  - the textures of the sky and materials are named after themselves.
+- **Eyes on me.** Photos via `Renderer::draw` in midday sun:
+  - island-up;
+  - near the top above the junction of four pieces and the border of the beach with the grass;
+  - slant-side view of the beach on the hill and stream.
   
-  Кадры принимает пользователь. Если второй круг правок вида не принят, третий подбором не начинается (правило `AGENTS.md`).
+  The frames are taken by the user. If the second round of edits of the type is not accepted, the third selection does not (begin rule `AGENTS.md`).

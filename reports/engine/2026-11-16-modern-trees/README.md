@@ -1,189 +1,189 @@
-# Современные деревья: исследование
+# Modern Trees: A Study
 
-Дата: 2026-11-16. Статус: исследование закончено; первые решения пользователя — в разделе 8, доработки движка начаты.
+Date: 2026-11-16. Status: Study completed; first user decisions – in the 8 section, engine improvements started.
 
-Это исследование к шагу В5 [плана ландшафта](../../../docs/landscape-plan.md) («лесные оболочки заменяются настоящими деревьями»). Оно продолжает [исследование детализации мира](../2026-11-12-world-detail/README.md), [живую листву](../2026-11-14-living-foliage/README.md) и [систему травы](../2026-11-14-grass-system/README.md) и закрывает их пробелы именно по деревьям.
+This is a study to step B5 [landscape-plan](../../../docs/landscape-plan.md) ("Forest shells are replaced by real trees"). It continues [world-study](../2026-11-12-world-detail/README.md), [leafy](../2026-11-14-living-foliage/README.md) and [grass-system](../2026-11-14-grass-system/README.md) and closes the gaps in trees.
 
-Что строим в движке и в каком порядке — [доработки движка](engine-plan.md).
+What we build in the engine and in what order — [engine-work](engine-plan.md).
 
-Подробные отчёты (на английском, со ссылками на источники и строки кода):
+Detailed reports (in English, with links to sources and lines of code):
 
-- [`research/original_trees.md`](research/original_trees.md) — перепись деревьев оригинала; листы [`silhouettes.png`](research/original/silhouettes.png), [`pilot_map.png`](research/original/pilot_map.png), [`island_map.png`](research/original/island_map.png);
-- [`research/engine_audit.md`](research/engine_audit.md) — что умеет движок, по коду;
-- [`research/tree_tech.md`](research/tree_tech.md) — как устроены деревья в современных играх;
-- [`research/assets_tools_reference.md`](research/assets_tools_reference.md) — готовые CC0-материалы, бесплатные инструменты, породы с числами.
+- [`research/original_trees.md`](research/original_trees.md) — dictionary; leaflet [`silhouettes.png`](research/original/silhouettes.png), [`pilot_map.png`](research/original/pilot_map.png), [`island_map.png`](research/original/island_map.png);
+- [`research/engine_audit.md`](research/engine_audit.md) — what the engine can do, code;
+- [`research/tree_tech.md`](research/tree_tech.md) — how Trees Are Built in Modern Games;
+- [`research/assets_tools_reference.md`](research/assets_tools_reference.md) — ready-made CC0 materials, free tools, breeds with numbers.
 
-## Коротко
+## Summary
 
-1. **«Лесные оболочки» оригинала — это деревья.** В меш мира вшиты те же две модели, что стоят предметами: 306 больших лиственных и 546 елей. Всего на острове 2 344 дерева, из них 852 в меше мира. Задача «заменить оболочки» сводится к задаче «заменить 2 344 дерева восьми видов».
-2. **Дерево строим сами в Blender:** ствол и два порядка веток геометрией, крона из плотно обрезанных карточек веток со своего атласа. Готового CC0-дерева нужной породы и игрового веса нет; кора и листья в CC0 есть.
-3. **Движку не хватает пяти вещей:** уровней детализации с импостером, ветра для дерева, двусторонних материалов, данных в вершине (вес ветки, затенение кроны) и отдельной коллизии ствола.
-4. **Темнота леса сейчас держится на кронах оригинала.** Они дают тень солнца, дальнюю тень, вклад в GI и туман. Новые кроны должны давать то же, иначе лес станет светлым.
-5. **Цена не измерена.** Бюджет треугольников и пороги смены уровней ниже — предложения, а не числа из источников. Первый шаг — проба цены на одной породе.
+1. **"The original" woods are the trees.** In the world's mesh sewn the same two models that stand for objects: 306 large leafy and 546 oils. Just on the island 2 344 trees, of which 852 in the mire of the world. The task "of replacing" the shells is to "replace the 2 344 of the eight species".
+2. **We build the tree ourselves Blender:** trunk and two orders of branches geometry, crown of tightly cut cards of branches from its atlas. Ready CC0-tree of the right breed and no game weight; bark and leaves in CC0 are.
+3. **The engine is missing five things:** levels of detail with an imposter, wind for wood, bilateral materials, data at the top (branch weight, crown shading) and separate trunk collision.
+4. **The darkness of the forest is now held on the crowns of the original.** They give the sun’s shadow, far shadow, contribution to GI and fog. The new crowns must give the same, otherwise the forest will turn bright.
+5. **Price unmeasured.** Triangle budget and level change thresholds below are sentences, not numbers from sources. The first step is to test the price on one breed.
 
-## 1. Цель
+## 1. Goal
 
-Деревья острова выглядят как настоящие: читаемая порода, объёмная крона, ветки, кора, движение на ветру, свет сквозь листву. При этом сохраняется то, что решил пользователь 2026-11-12 и 2026-11-13:
+The trees of the island look like real: readable rock, volumetric crown, branches, bark, movement in the wind, light through the foliage. This is what the user has decided to do with 2026-11-12 and 2026-11-13:
 
-- дух, замысел и гамма оригинала; мелкие детали не повторяем;
-- темнота леса и видимость для игры;
-- тропы, площадки и места квестов на месте.
+- spirit, design and gamma of the original; small details are not repeated;
+- darkness of the forest and visibility for play;
+- trails, sites and quests on site.
 
-## 2. Эталон
+## 2. Reference
 
-### Деревья оригинала
+### Original trees
 
-| Вид | Сколько (предметы + меш мира) | Размер |
+| Type | How much (objects + the world's messes) | Size |
 |---|---|---|
-| Ель | 598 + 546 | высота 12 м, ширина 11 м, ствол 0,7 м |
-| Высокая ель, 4 меша | 215 | 14 / 20 / 29 м, крона — верхняя треть, ширина 5–11 м |
-| Группа елей (9 стволов в меше) | 67 | 20 м |
-| Большое лиственное | 111 + 306 | высота 31 м, ширина 27 м, ствол 1,9 м |
-| Малое лиственное | 175 | высота 12 м, ширина 5 м |
-| Старое полуголое лиственное | 9 | 20 м |
-| Мёртвое дерево | 31 | 20 м |
-| Голый саженец | 286 | 5 м |
+| el | 598 + 546 | height 12 m, width 11 m, barrel 0,7 m |
+| Tall spruce, 4 mesh | 215 | 14 / 20 / 29 m, crown - upper third, width 5–11 m |
+| Group of firs (9 trunks in the mix) | 67 | 20 m |
+| Large leafy | 111 + 306 | height 31 m, width 27 m, barrel 1,9 m |
+| Small leafy | 175 | height 12 m, width 5 m |
+| Old half-naked leafy | 9 | 20 m |
+| Dead tree | 31 | 20 m |
+| naked seedling | 286 | 5 m |
 
-Кроме них: 139 пней, 117 брёвен, 1 652 куста 11 мешей.
+Other than these: 139 stumps, 117 logs, 1 652 bush 11 mesh.
 
-- **Хвойных 61 %.** Лиственные преобладают только в тёмном лесу на северо-востоке, у фермы Секоба и в ритуальном лесу.
-- **Вся листва — карточки с альфа-маской.** Дерево стоит 75–350 треугольников; крона большого лиственного — ровно 96 треугольников.
-- **Вшитые деревья масштабированы,** предметы — нет: ширина крон вшитых лиственных 15 / 25 / 31 м (10-й, 50-й и 90-й процентили).
-- **Кроны закрывают немного земли:** 26 % суши острова, 36 % на пилоте. Нижняя карточка под кроной висит на 8,6 м, верхняя на 18,4 м (медианы).
-- **Гамма жёлто-оливковая, синего почти нет.** Хвоя — (33, 40, 8), оттенок 73°; листва — (51, 54, 1), оттенок 61–63°; кора ели холодная серо-бурая (93, 81, 75), кора лиственных тёплая (74, 64, 45).
-- **Игра:** кора — коллизия, листья нет; кусты и саженцы проходимы. Именных деревьев нет, единственный особый объект — дерево-виселица. 456 из 2 959 точек путей лежат под вшитыми кронами, 37 — ближе 2 м к стволу.
+- **Conifers 61 %.** The deciduous predominate only in the dark forest in the northeast, near Sekoba Farm and in the ritual forest.
+- **All the foliage - cards with an alpha mask.** A tree is worth 75–350 triangles; crown of large leafy - exactly 96 triangles.
+- **Embroidered trees scaled,** items - no: crown width of sewn hardwood 15 / 25 / 31 m (10-th 50 and 90 percentiles).
+- **Crohns cover a little ground:** 26 % island land, 36 % on pilot. The bottom card under the crown hangs at 8,6 m, the top at 18,4 m (medians).
+- **Gamma yellow-olive, blue almost no.** Needles (33, 40, 8), hue 73°; foliage (51, 54, 1), hue 61–63°; bark ate cold gray-brown (93, 81, 75), bark of deciduous warm (74, 64, 45).
+- **Game:** bark, collision, no leaves; bushes and seedlings. No trees, the only special object is the gallows tree. 456  2 959 track points lie under the sewn crowns, 37 - closer to 2 m to the trunk.
 
-Пилот (лес и дорога к ферме Онара): 299 деревьев, из них 255 хвойных; 153 вшиты в меш мира; 140 кустов; 46 деревьев на гектар суши и 128 на гектар под кронами; до ближайшего соседа 3,2 / 6,6 / 12,2 м.
+Pilot (forest and road to Onara farm): 299 trees, of which 255 conifers; 153 smother; 140 bushes; 46 trees per hectare of land and 128 per hectare under crowns; to the nearest neighbour 3,2 / 6,6 / 12,2 m.
 
-Не измерено: вид на экране, какие вшитые деревья закрывают скалы и край мира, другие миры.
+Not measured: view on the screen, which sewn trees cover the rocks and edge of the world, other worlds.
 
-### Настоящий лес
+### A real forest
 
-- **Большое лиственное оригинала читается как одиночный дуб,** а не как лесное дерево: ширина кроны почти равна высоте. У лесного бука крона занимает около половины высоты, ниже 12–17 м чистого ствола; у одиночного дерева поперечник кроны — 19–21 диаметр ствола.
-- **Старый буковый лес:** 196–479 стволов на гектар, высота 34–41 м, 9–23 дерева на гектар толще 80 см.
-- **Под сомкнутым пологом у земли 1–3 % света** (прежнее исследование). У оригинала полог не сомкнут: 26–36 % земли под кронами. Его темнота — это густые тени больших крон и туман, а не закрытое небо.
+- **The large leafy original reads like a single oak tree,** not like a forest tree: the width of the crown is almost equal to the height. The forest beech has a crown about half the height, below 12–17 m of pure trunk; a single tree has a crown diameter - 19–21 trunk diameter.
+- **Old beech forest:** 196–479 trunks per hectare, height 34–41 m, 9–23 wood per hectare thicker 80 cm.
+- **Under the closed canopy near the ground 1–3 % of light** (prior study). The original canopy will not close: 26–36 % of the land under the crowns. Its darkness is the thick shadows of large crowns and fog, not the closed sky.
 
-Породы с размерами, листом и корой — в [отчёте](research/assets_tools_reference.md). Часть строк (дуб, берёза, боярышник) опирается на Википедию, таблицы хода роста не найдены.
+The size of the tree, the size of the tree, and the [report](research/assets_tools_reference.md). Part of the lines (oak, birch, hawthorn) is based on Wikipedia, no growth charts were found.
 
-## 3. Как делают другие
+## 3. How other projects handle this
 
-- **Устройство.** Ствол и два порядка веток — геометрия. Крона — карточки целых веток с одного атласа, обрезанные по контуру в 6–8 вершин: обрезка снижает закрашенную площадь с 69 до 52 % прямоугольника. Один материал коры и один атлас на породу, два вызова рисования. Отдельно смоделированные листья — путь Nanite (300–500 тысяч треугольников на дерево в Fortnite), нам он закрыт.
-- **Вес.** Деревья Fortnite до Nanite — 10–20 тысяч вершин; библиотека SpeedTree для реального времени — 1–12 тысяч треугольников.
-- **Уровни детализации.** На каждом следующем уровне карточек меньше, но они крупнее, чтобы крона не редела: 40 / 15 / 6 % карточек при 80 / 70 / 60 % площади. Дальше — полу-октаэдрический импостер: сетка 8×8–12×12 видов по 128–256 пикселей, цвет с альфой и нормаль с глубиной, смешивание трёх видов. Каждая смена уровня — растворением по шуму, а не скачком.
-- **Вид кроны.** Нормали переносятся с оболочки кроны, чтобы она освещалась как объём. Просвет против солнца с картой толщины. Затенение глубины кроны запекается в вершину. Оттенок меняется от экземпляра к экземпляру. Мип-уровни сохраняют покрытие альфы.
-- **Ветер.** Три уровня: наклон ствола с сохранением длины, качание веток, дрожь листа. Данные хранят в вершинах четырьмя проверенными способами — от одного цвета вершины (Crysis, Horizon) до запечённой текстуры симуляции (Fortnite).
-- **Тени.** Отдельные упрощённые неподвижные меши теней, один уровень на каскад, чтобы тень не прыгала.
-- **Трассировка.** Альфа-проверки на листьях избегают. Микрокарты непрозрачности снизили трассировку в Indiana Jones с 7,90 до 3,58 мс (RTX 5080).
-- **Число вариантов.** Набор граба Megascans: 10 лесных, 4 полевых, 8 молодых, 5 сеянцев. Witcher 3 — около 20 пород на мир.
+- **Design.** The trunk and two orders of branches - geometry. Crohns are cards of whole branches from one atlas, cut in outline in 6–8 vertices: pruning reduces the painted area from 69 to 52 % of the rectangle. One bark material and one atlas per rock, two drawing challenges. Separately modeled leaves - the Nanite (300–500 thousand triangles per tree in Fortnite), it is closed to us.
+- **Weight.**  Fortnite trees to Nanite — 10–20 thousand peaks;  SpeedTree library for real time – 1–12 thousand triangles.
+- **Levels of detail.** Each level has fewer cards, but they're bigger so the crown doesn't thin out 40 / 15 / 6 % cards  80 / 70 / 60 % of area. Next is the semi-octahedral imposter: a grid of 8×8–12×12 species by 128–256 pixels, color with alpha and normal with depth, mixing three species. Each level change is a dissolution by noise, not a leap.
+- **Crown view.** Normals are transferred from the shell of the crown so that it is illuminated as a volume. Light against the sun with a thickness map. Shadowing of the depth of the crown is baked into the top. The shade changes from copy to copy. Mip levels retain alpha coverage.
+- **Wind.** Three levels: tilt of the trunk with preservation of length, swing of branches, shaking of the leaf. Data is stored in vertices in four proven ways, from a single vertex color (Crysis, Horizon) to baked texture of the simulation (Fortnite).
+- **Shadows.** Separate simplified still mixes of shadows, one level per cascade so the shadow doesn't jump.
+- **Tracing.** Alpha checks on leaves are avoided. Opacity microcards reduce tracing in Indiana Jones from 7,90 to 3,58 ms (RTX 5080).
+- **Number of options.**  Megascans: 10 forest, 4 field, 8 young, 5 seedlings. Witcher 3 — around 20 rocks in the world.
 
-Ловушки, о которых пишут команды:
+The traps that teams write about:
 
-- импостер освещён иначе, чем меш;
-- крона редеет вдали из-за потери покрытия в мипах или, наоборот, слипается в сплошные карточки;
-- листья смазываются сглаживанием, если векторы движения не знают о ветре;
-- тень прыгает при смене уровня;
-- на Apple GPU дорога отбраковка пикселя: её держат в предпроходе глубины.
+- the imposter is illuminated differently than the impediment;
+- crown thins away due to loss of coverage in mipas or, conversely, sticks together in solid cards;
+- leaves are lubricated by smoothing if the vectors of motion are not aware of the wind;
+- shadow jumps when level changes;
+-  Apple GPU pixel rejection road: it is kept in the depth prepass.
 
-Не подтверждено первичными источниками: числа Horizon Zero Dawn, параметры импостера у автора метода, цена отбраковки на Apple GPU. По деревьям Witcher 3, Kingdom Come, RDR2 и ремейка Готики первичных данных не нашлось.
+Not confirmed by primary sources: Horizon Zero Dawn numbers, the author's imposter parameters, the rejection price for the method Apple GPU. For the trees Witcher 3, Kingdom Come, RDR2 and remake of Gothic primary data was not found.
 
-## 4. Что умеет движок
+## 4. Engine capabilities
 
-| Возможность | Состояние | Что нужно дереву |
+| Possibility | State | What a tree needs |
 |---|---|---|
-| Экземпляры одного меша, непрямое рисование, мешлеты | есть | — |
-| Отсечение на GPU (пирамида, HiZ) | частично: подмеш предмета — один кластер, дерево рисуется целиком или никак | кластеры по веткам или уровни |
-| Дальность рисования, отсечение по размеру | нет, всё до 1 км | порог по размеру на экране |
-| Уровни детализации, растворение | нет; единственный прецедент — волосы | 3–4 уровня и растворение |
-| Импостеры и их запекание | нет | свой скрипт запекания и шейдер |
-| Альфа-тест, хешированная прозрачность под TAA | есть | — |
-| Предпроход глубины | частично: только заслонители HiZ | альфа-тест в предпроходе |
-| Двусторонние материалы | нет: карточки дублируются в контенте | двусторонний режим; иначе крона вдвое тяжелее во всех проходах |
-| Мипы с сохранением покрытия | есть в инструментах | — |
-| Свои нормали из GLB | есть | — |
-| Цвет вершины, касательные, вторая UV | нет в загрузчике; в вершине GPU 4 свободных байта | веса ветра и затенение кроны |
-| Свет сквозь лист | частично: только солнце, один оттенок | карта толщины — по результату пробы |
-| Ветер в вершинах | частично: правило построено под пучки, без опор веток | режим дерева; тени и векторы движения получит сам |
-| Тени движущейся листвы | есть (VSM, каскады, дальняя лучевая тень) | замер густого полога |
-| Трассировка и GI листвы | есть: листья в покое, альфа-цикл на кандидата | замер; при нужде — непрозрачный заместитель |
-| Коллизия | частично: весь рисуемый меш или ничего; у качающихся предметов тела нет | отдельное тело ствола |
-| Вырезание вшитых деревьев | частично: инструмент правки участка есть, скрипта нет | скрипт по материалам |
-| Запечённая расстановка | нет; предметы слоя нельзя масштабировать | список экземпляров с масштабом |
-| Замер цены | есть (`perf-content.sh`, `perf.sh forest`) | вид густого леса |
+| Examples of one mesh, indirect drawing, mellets | eat | — |
+| Cut-off to GPU (pyramid, HiZ) | partially: the mixing of the object - one cluster, the tree is drawn whole or in no way | branch-clusters |
+| Drawing range, cut-off by size | no, all to 1 km | screen-size |
+| Levels of detail, dissolution | no; the only precedent is hair | 3–4 level and dissolution |
+| Imposters and their baking | no | baking script and shader |
+| Alpha test, hashed transparency under TAA | eat | — |
+| Depth passage | partly: only shields HiZ | pre-pass alpha |
+| Bilateral submissions | no: The cards are duplicated in the content | double-deal; the crown is twice as heavy in all passages |
+| Preserving coating mips | tool-wise | — |
+| Your normals from GLB | eat | — |
+| Color of the top, tangent, second UV | no in the loader; at the top of GPU 4 free bytes | wind weight and crown shading |
+| Light through the leaf | partially: only the sun, one shade | thickness map - based on the test result |
+| Wind at the tops | partially: the rule is built under bundles, without branches supports | tree-line; the shadows and vectors of movement will receive itself |
+| Shadows of moving foliage | is (VSM, cascades, far radial shadow) | canopy |
+| Tracing and GI foliage | eat: leaves alone, alpha cycle on the candidate | measurement; if necessary, an opaque deputy |
+| Conflict | partially: the whole pictured mesh or nothing; no rocking objects | stem-body |
+| Cutting sewn trees | partially: there is a site editing tool, there is no script | script |
+| Baked placement | no; layers cannot be scaled | scale-list |
+| Measurement of price | eat (`perf-content.sh`, `perf.sh forest`) | forest |
 
-Важное из кода:
+Important from the code:
 
-- Материалы вшитых крон не дают коллизии, поэтому их удаление не меняет ни проходимость, ни зрение NPC. Вшитые стволы (56 тысяч треугольников коры) — коллизия.
-- Лучи GI, попав в листву с альфа-маской, пускают второй луч сквозь неё: полог по построению частично прозрачен для света неба.
-- Замена 16 мешей деревьев через `meshes.json` — самый короткий путь к первому кадру, но качающиеся предметы сохранят старый сдвиг всего объекта и останутся без коллизии.
-- Система травы — не система экземпляров мешей. Из неё годятся учёт ячеек и кольца и сводка земли куска.
+- Materials sewn crowns do not give collision, so their removal does not change either permeability or vision NPC. Sculpted trunks (56 thousand triangles of the cortex) - collision.
+-  GI rays, once in the foliage with an alpha mask, let the second ray through it: the canopy is partially transparent to the light of the sky.
+- Replacing 16 with tree mixes via `meshes.json` is the shortest path to the first frame, but swinging objects will keep the old shift of the entire object and remain collision-free.
+- The grass system is not a system of instances of mixes. It is suitable for the accounting of cells and rings and the summation of the earth of a piece.
 
-## 5. Материалы и инструменты
+## 5. Materials and tools
 
-| Что | Чем | Замечание |
+| What | Than | Observation |
 |---|---|---|
-| Кора | ambientCG `Bark001–016`, раздел коры Poly Haven (24 набора) | CC0 |
-| Листья и хвоя | свои веточки в Blender из листьев и хвои ambientCG и Poly Haven, свой атлас | готового CC0-атласа веток бука, дуба или граба нет; это самая большая своя работа |
-| Обрезка карточек | Atlas2Mesh (GPL-3) или свой скрипт | — |
-| Скелет дерева | Sapling Tree Gen 1.0.0 (GPL-3, Blender 5.2+), запасной — форк MTree 5.6.0 | уровней детализации не делают; запуск без окна не проверен |
-| Импостер | свой скрипт запекания | поддерживаемого открытого инструмента нет |
-| Пни, корни, мёртвые стволы | сканы Poly Haven (41–340 тысяч треугольников) с упрощением | CC0 |
+| Cora | ambientCG `Bark001–016`, section of the Poly Haven (24 set cortex) | CC0 |
+| Leaves and needles | their twigs in Blender of leaves and needles ambientCG and Poly Haven, their atlas | there is no ready-made CC0-atlas of beech, oak or horn branches; it's the biggest job of its kind |
+| Card trimming | Atlas2Mesh (GPL-3) or script | — |
+| The skeleton of the tree | Sapling Tree Gen 1.0.0 (GPL-3, Blender 5.2+), spare-fork MTree 5.6.0 | levels of detail are not made; launch without windows not checked |
+| imposter | baking-script | there is no supported open source tool |
+| Kicks, roots, dead trunks |  Poly Haven (41–340 thousand triangles) with simplification | CC0 |
 
-Не годятся:
+Not good:
 
-- **Megascans** — снова бесплатны с ноября 2026, но раздача ассета по-прежнему запрещена; условие проверено по краткой странице Fab, а не по полному тексту лицензии.
-- **The Grove** — платный, запрещает раздавать выращенные модели.
-- **SpeedTree** — подписка.
-- **Целые деревья Poly Haven** — киношный вес (0,3–17 млн треугольников), нужных пород нет.
-- **ShareTextures и Textures.com** — запрет на раздачу в составе наборов.
+- **Megascans** —  2026 free again since November, but asset distribution is still banned; the condition is verified by the Fab short page, not the full license text.
+- **The Grove** — paid, prohibits the distribution of grown models.
+- **SpeedTree** — subscription.
+- **Whole trees Poly Haven** — movie weight (0,3–17 million triangles), the required breeds are not available.
+- **ShareTextures and Textures.com** — banishment handout kitty.
 
-GPL инструмента на модель не распространяется; это стоит перепроверить для Sapling перед первым коммитом ассета.
+GPL the instrument does not apply to the model; this is worth checking for Sapling before the first Asset commit.
 
-## 6. Способ
+## 6. Approach
 
-### Дерево
+### Tree
 
-- **Породы первого набора — по видам оригинала:** ель, высокая ель, большое лиственное (дуб), малое лиственное, мёртвое дерево, саженец. По 3–4 варианта на вид; деревьям у дороги и на полях — отдельный вариант с низкой кроной.
-- **Ближний уровень — 15–30 тысяч треугольников** (предложение, проверяется пробой цены), затем три уровня и импостер.
-- **Гамма — оригинала:** жёлто-оливковая листва, холодная кора ели, тёплая кора лиственных.
-- **Порядок работы над породой** — по скиллам `object-design` и `blender-3d`: лист замысла, концепт, скелет, атлас веток, уровни, запекание импостера.
+- **Breeds of the first set - by types of original:** spruce, tall spruce, large leafy (A)small, leafy, dead tree, a seedling.  3–4 version of the view; trees near the road and in the fields - a separate version with a low crown.
+- **Near-level: 15–30 thousand triangles** (offer, checked by a breakdown of the price,)then three levels and imposter.
+- **Gamma is the original:** yellow-olive foliage, cold bark spruce, warm bark of deciduous.
+- **Method of working on the breed** —  `object-design` and `blender-3d`: plan sheet, concept, skeleton, branch atlas, levels, imposter baking.
 
-### Порядок шагов
+### Order of steps
 
-1. **Проба цены и вида на ели** (её 1 144 из 2 344). Одна порода, только ближний уровень, замена мешей предметов через `meshes.json` на участке пилота. Замеры: кадр `perf.sh forest`, перерисовка, полог в VSM, трассировка. Итог — бюджет треугольников и ответ, нужны ли двусторонние материалы и предпроход глубины сразу.
-2. **Движок, без чего нет вида:** двусторонний режим материала, цвет вершины в загрузчике, режим ветра дерева.
-3. **Движок, без чего нет леса:** уровни детализации с растворением, отсечение по размеру, импостер.
-4. **Вшитые деревья:** скрипт вырезает их из кусков пилота и ставит экземпляры на те же места с тем же масштабом; ствол получает отдельное тело. Расстановка — один к одному с оригиналом; загущение — отдельное решение после.
-5. **Остальные породы и кусты** на пилоте, затем остров.
+1. **Sample price and view of spruce** (her 1 144 from her 2 344). One breed, only near level, replacing the meddling of objects through `meshes.json` at the pilot's site. Measurements: `perf.sh forest` frame, redrawing, canopy in VSM, trace. The result is a triangle budget and the answer to whether bilateral materials and depth prepass are needed immediately.
+2. **Engine, without which there is no view:** bilateral mode of the material, the color of the top in the loader, the wind mode of the tree.
+3. **Engine, without which there is no forest:** dissolution detail levels, size cut-off, imposter.
+4. **Empty trees:** the script cuts them out of the pilot pieces and places them in the same places with the same scale; stem gets a separate body. The placement is one to one with the original; the scaling up of a separate decision after.
+5. **Other breeds and bushes** on the pilot, then the island.
 
-Шаги 2–4 — код рендера и инструменты вида, их делает Claude.
+ 2–4 steps – render code and tools of the view, they make Claude.
 
-### Риски
+### Risks
 
-- **Темнота.** Настоящая крона реже 96 сплошных треугольников и пропустит больше света. Чем отвечать — плотностью карточек, запечённым затенением или туманом — покажет проба.
-- **Цена.** 255 хвойных пилота по 20 тысяч треугольников без уровней — около 5 млн только в основном проходе; место `forest` сегодня рисует 0,62 млн на все проходы.
-- **Mac.** Отбраковка пикселя на M1 Pro не измерена.
-- **Размер больших лиственных.** Крона 27 м при высоте 31 м — пропорция одиночного дуба; в лесу такие деревья стоят в 6,6 м друг от друга. Сохранять ли её буквально — вопрос замысла.
+- **Darkness.** Real crown is less likely than 96 solid triangles and will let more light through. What to answer - the density of cards, baked shading or fog - will show the sample.
+- **Cost.** 255 coniferous pilots in 20 thousand triangles without levels - about 5 million only in the main passage;  `forest` draws 0,62 million on all passes.
+- **Mac.** The pixel rejection on M1 Pro is not measured.
+- **Size of large leafy.** Crohn 27 m at a height of 31 m - proportion of a single oak; in the forest, these trees are in 6,6 m from each other. Whether to keep it literally is a matter of design.
 
-## 7. Приёмка
+## 7. Acceptance
 
-Вид принимает пользователь глазом по клипам, а не по стоп-кадрам.
+View takes the user eye on clips, not stop frames.
 
-- **Клип прохода по лесу пилота** днём и ночью, с тех же камер пара кадров «оригинал | наше».
-- **Клип подхода к дереву** с 200 м до 2 м: смены уровней и импостера не видны как скачок.
-- **Клип порыва ветра** с 5 м и с 30 м: ствол, ветки и лист движутся по-разному, тени идут за ними, хвостов сглаживания нет.
-- **Темнота:** яркость земли под кронами на камерах пилота не выше, чем в оригинале, более чем на оговорённую долю; долю назначаем после пробы.
-- **Цена:** `perf.sh forest` на RTX 3080 в пределах бюджета, который даст проба; отдельная строка для Mac.
-- **Игра:** `world_walk_check.py` без отклонений на путях; коллизия стволов на местах; NPC видят сквозь листву так же, как раньше.
+- **Clip of the pilot's forest pass** day and night, from the same cameras, a pair of frames "the original | ours".
+- **Clip of approach to the tree**  200 m to 2 m: Level changes and imposters not seen as a leap.
+- **Clip of the wind**  5 m and 30 m: trunk, branches and sheet move differently, shadows follow them, no smoothing tails.
+- **Darkness:** the brightness of the ground under the crowns on the pilot's cameras is not higher than in the original, more than by a specified fraction; we assign a share after the test.
+- **Cost:** `perf.sh forest`  RTX 3080 within the budget that will give the sample; line-by-line Mac.
+- **Game:** `world_walk_check.py` pathless; field-barrel; NPC they see through the leaves as before.
 
-## 8. Решения и вопросы
+## 8. Decisions and questions
 
-Пользователь, 2026-11-16:
+User, 2026-11-16:
 
-- **Первая порода — ель.**
-- **Большое лиственное остаётся раскидистым дубом** 31 × 27 м, как в оригинале.
-- **Начинаем с движка:** качание листьев и веток — [доработки движка](engine-plan.md).
+- **The first breed is spruce.**
+- **The large leafy remains a spreading oak** 31 × 27 m, as in the original.
+- **Start with the engine:** leaf-swinging — [engine-work](engine-plan.md).
 
-Открыто:
+Open:
 
-1. **Породы.** Берём виды оригинала как есть, пока не решено иначе.
-2. **Расстановка.** Сначала один к одному с оригиналом, загущение — отдельным решением потом.
+1. **Breeds.** Take the original as it is, until decided otherwise.
+2. **Placement.** First one to one with the original, thickening - a separate solution then.

@@ -1,63 +1,63 @@
-# Подшаг 1а: TAA по движению камеры (3.11.2026)
+# Stepping 1a TAA camera-movement (3.11.2026)
 
-Подшаг 1а [исследования TAA](README.md#как-сделать--подшаги), этап 1 [плана графики](../../../docs/graphics-plan.md). Вид принимает пользователь по клипам «CMAA2 | TAA». В этом отчёте оценки вида нет.
+Stepping 1? [research TAA](README.md#how-to-do-it---stepping)stage 1 [schedule](../../../docs/graphics-plan.md). View is taken by the user on clips "CMAA2 | TAA". There's no view in this report.
 
-## Что сделано
+## Work completed
 
-- **Флаг.** TAA включён по умолчанию и заменяет CMAA2. `-taa 0` или `[INTERNAL] taa=0` выключают его, `OPENGOTHIC_TAA=0|1` главнее обоих. В логе одна строка `render: taa = 0|1`, при смене значения. Без TAA рендер идёт прежним путём: смещения нет, проход резолва не запускается, CMAA2 работает как раньше. Путь трассировки (`toggle pathtrace`) TAA не трогает: нет ни смещения, ни истории.
-- **Смещение** (`common/graphics/taa.*`). Холтон (2, 3) с индекса 1, 8 фаз, в пикселях внутреннего разрешения, в пределах ±0,5 px. Матрица `J` сдвигает клип-координаты, `J*proj` получает только главная проекция кадра:
-  - `Renderer::proj`, `viewProj`, `viewProjLwc` — отсечение кадра, SSAO;
-  - `SceneGlobals` — `viewProject`, `viewProjectInv`, `viewProjectLwcInv`, `project`, `projectInv`. Их читают G-буфер, HiZ, освещение, небо, солнце, туман, кровь, отражения воды и VSM-проекция экрана.
+- **Flag.** TAA switched on by default and replaced CMAA2. `-taa 0`  `[INTERNAL] taa=0` turns it off, `OPENGOTHIC_TAA=0|1` is more important than both. In the log one line `render: taa = 0|1`, when changing the value. Without TAA, the render goes the same way: there is no displacement, the resolution pass does not start, CMAA2 works as before. Tracing path (`toggle pathtrace`) TAA it does not touch: there is no displacement, no history.
+- **Displacement** (`common/graphics/taa.*`). Holton (2, 3) with 1, 8 phase, in internal resolution pixels, within ±0,5 px.  `J` Matrix Shifts Clip Coordinates, `J*proj` Gets Only Main Frame Projection:
+  - `Renderer::proj`, `viewProj`, `viewProjLwc` — cut-off, SSAO;
+  - `SceneGlobals` — `viewProject`, `viewProjectInv`, `viewProjectLwcInv`, `project`, `projectInv`. They are read by G buffer, HiZ, lighting, sky, sun, fog, blood, water reflections and VSM screen projection.
   
-  Тени (`Camera::viewShadow*`), VSM/RTSM, UI и инвентарь (свой `SceneGlobals`) не смещаются. Ориентация частиц (`pfxLeft/Top/Depth`) берётся без смещения. Отсечение строится по той же смещённой матрице, по которой рисуется кадр, поэтому объект на краю кадра не теряется.
-- **Прошлая камера.** Хранится без смещения: `proj`, `viewLwc` (только поворот) и позиция. Перепроекция считается одной матрицей в double и в координатах от камеры:
+  Shadows (`Camera::viewShadow*`), VSM/RTSM, UI and inventory (its `SceneGlobals`) do not shift. The orientation of the particles (`pfxLeft/Top/Depth`) is taken without displacement. The cut-off is built on the same offset matrix, on which the frame is drawn, so the object at the edge of the frame is not lost.
+- **The past camera.** Stored without bias: `proj`, `viewLwc` (turn only) and position. Reprojection is considered to be a single matrix in double and coordinates from the camera:
 
   `J·P_prev·V_prev,lwc · T(o_cur − o_prev) · (J·P_cur·V_cur,lwc)⁻¹`.
 
-  Большие мировые координаты в неё не входят, поэтому точность не зависит от места в мире. Для неподвижной камеры матрица единичная, история не сдвигается.
-- **Резолв** (`shader/antialiasing/taa_resolve.frag`, `Renderer::drawTaa`). Проход идёт в линейном HDR после полупрозрачного и подводного прохода, до блума и тонмаппинга, во внутреннем разрешении. Дальше прежний апскейл: MetalFX Spatial или Lanczos.
-  - Вектор берётся у ближайшего по глубине пикселя окна 3×3.
-  - История читается фильтром Catmull-Rom (5 билинейных выборок).
-  - История обрезается по дисперсии в YCoCg (γ = 1, внутри min-max окрестности).
-  - Вес — по обратной яркости, доля нового кадра 0,1.
-  - История за краем экрана и NaN заменяются текущим кадром.
+  Large world coordinates are not included in it, so the accuracy does not depend on the place in the world. For a fixed camera, the matrix is single, the story does not shift.
+- **Resolution** (`shader/antialiasing/taa_resolve.frag`, `Renderer::drawTaa`). The passage goes in linear HDR after a translucent and underwater passage, to the bloom and tonnupping, in internal resolution. The previous version is MetalFX Spatial or Lanczos.
+  - The vector is taken at the nearest pixel depth window 3×3.
+  - History is read by Catmull-Rom (5 bilinear samples).
+  - History is cut in variance in YCoCg (γ = 1, inside min-max neighborhood).
+  - Weight - in reverse brightness, the proportion of a new frame 0,1.
+  - Story behind the screen and NaN replaced by current frame.
   
-  История — две RGBA16F по очереди. Резолв пишет только в историю. CMAA2 при TAA не запускается.
-- **Резкость после резолва** (`shader/antialiasing/taa_sharpen.frag`, `Renderer::drawTaaSharpen`, метка `TAA-sharpen`). RCAS из AMD FidelityFX FSR 1 (лицензия MIT), без подавления шума. Проход идёт в линейном HDR через обратимый Рейнхард по максимальному каналу. Отрицательный лепесток ограничен минимумом и максимумом креста 3×3, поэтому на контрастных краях ореолов нет. Резкость читает историю и пишет в R11G11B10, который затем меняется местами с `sceneLinear`; сама история остаётся без резкости, иначе резкость копилась бы от кадра к кадру. Сила — `[INTERNAL] taaSharpness` (0…1, по умолчанию 0,75), для стендов её перекрывает `OPENGOTHIC_TAA_SHARPNESS`.
-- **Смещение мипов** текстур материалов: −0,5 при TAA, только у главного вида. Поле `mipBias`/`mipGradScale` в `SceneGlobals`, в шейдере `main.frag` — смещение у `texture()` и множитель градиентов у `textureGrad()`. У видов теней и VSM оно 0. Без TAA оно 0, и выборка прежняя. Для стендов — `OPENGOTHIC_TAA_MIP_BIAS`. Другие значения не перебирал: −0,5 взято из исследования, резкость до порога добирает RCAS.
-- **Снимки не сбрасывают историю.** `shot` и каждый кадр `rec` идут через `Renderer::screenshoot()` в картинку внутреннего размера. При `vidResIndex>0` её внутренний размер ещё меньше, и `draw()` пересоздавал буферы, а с ними историю. На Mac (стенд ставит `vidResIndex=2`) из-за этого клипы TAA мерцали с периодом смещения. Теперь при TAA снимок рисуется в текущем внутреннем разрешении и тонмапится прямо в картинку. Без TAA путь прежний.
-- **Сброс истории:**
-  - смена размера кадра (`resetViewport`);
-  - смена мира и загрузка (`onWorldChanged`, `Camera::load`);
-  - кадр без мира (видео);
-  - `Camera::reset`: телепорт Marvin, смерть, загрузка;
-  - смена режима камеры, которая её сбрасывает: вход в диалог и катсцену;
-  - смена говорящего в диалоге (`DialogMenu::dialogCamera`);
-  - `cam cut` в стенде: срез при следующей расстановке камеры;
-  - скачок больше 5 м или поворот больше 30° за кадр.
+  History is two RGBA16F turn-on. Resolve only writes history. CMAA2  TAA does not start.
+- **Sharpness after the resolute** (`shader/antialiasing/taa_sharpen.frag`, `Renderer::drawTaaSharpen`, marker `TAA-sharpen`). RCAS from AMD FidelityFX FSR 1 (MIT license), no noise suppression. The passage is in linear HDR through the Reinhard reversible through the maximum channel. Negative petal is limited to the minimum and maximum of the cross 3×3, so there are no halos on the contrasting edges of the halos. Sharp reads history and writes in R11G11B10, which then swaps places with the `sceneLinear`; the story itself remains without sharpness, otherwise sharpness would accumulate from frame to frame. The force is `[INTERNAL] taaSharpness` (0…1, by default 0,75), for the test benchs it overlaps `OPENGOTHIC_TAA_SHARPNESS`.
+- **Shifting the mips** texture of materials: −0,5 at TAA, only the main type. Field `mipBias`/`mipGradScale` in `SceneGlobals`, in a shader `main.frag` - offset y `texture()` and gradient multiplier `textureGrad()`. In shadow species and VSM, it is 0. Without TAA it is 0 and the sample is the same. For the test benchs — `OPENGOTHIC_TAA_MIP_BIAS`. Other values were not overstated: −0,5 is taken from the study, sharpness reaches the threshold RCAS.
+- **Pictures don't throw off history.** `shot` and each `rec` frame goes through `Renderer::screenshoot()` into an internal-size picture. With `vidResIndex>0`, its internal size is even smaller, and `draw()` recreated buffers and history with them. On Mac (test bench puts `vidResIndex=2`) because of this, the TAA clips flickered with a period of displacement. Now, with TAA, the picture is drawn in the current internal resolution and toned directly into the picture. Without TAA, the way is the same.
+- **Resetting history:**
+  - frame-size (`resetViewport`);
+  - world-changing and loading (`onWorldChanged`, `Camera::load`);
+  - A picture without (world video);
+  - `Camera::reset`:  Marvin teleport, death, loading;
+  - changing the camera mode that resets it: entry into the dialogue and the cutscene;
+  - switch-over (`DialogMenu::dialogCamera`);
+  - `cam cut` in the test bench: cut at the next camera arrangement;
+  - jumping more than 5 m or turning more than 30° per frame.
   
-  Все срезы идут через счётчик `Camera::markCut()`/`cuts()`.
-- **Тест** `gothic-taa-test` (`OpenGothic/tests/taa_test.cpp`, только CPU):
-  - 8 фаз без повторов, все в ±0,5 px; среднее −0,055 / 0,000 px (у Холтона 2 на 8 точках оно не ноль);
-  - неподвижная камера в четырёх местах до (−250 000, −8 000, 310 000) см даёт 0,000000 px на сетке 9×9×4 и всех фазах;
-  - движущаяся камера (сдвиг 35 см и поворот 2,7°): 124 точки, ошибка 0,001 px против точной проекции;
-  - правило скачка: 4,9 м — нет, 5,1 м — да; 29° — нет, 31° — да, по рысканию и по тангажу.
-- **Стенд клипов** `scripts/bench/taa-clips.bench`, по 7 с `rec` на клип, в 1920×1080:
-  - `taa-market` — рынок днём, герой идёт `walkto` с `cam follow`;
-  - `taa-forest` — лесная дорога `NW_FOREST_PATH_16`, камера стоит; тёмный, листвы почти не видно;
-  - `taa-roofs-turn` — камера стоит у рынка и медленно поворачивается за уходящим героем, в кадре крыши;
-  - `taa-flicker` — камера стоит днём на дороге из города к фермам (`NW_FARM1_PATH_CITY_13`): дерево на ветру, забор и высокая трава на фоне неба;
-  - `taa-harbour-night` — полночь в углу рыбаков, ракурс из `harbour-motion-night.bench`: в кадре две горящие жаровни из трёх.
+  All the slices go through the counter `Camera::markCut()`/`cuts()`.
+- **Test** `gothic-taa-test` (`OpenGothic/tests/taa_test.cpp`, only CPU):
+  - 8 phase-free, all in ±0,5 px;  −0,055 / 0,000 px mean (Halton has 2 at 8 points not zero);
+  - fixed camera in four locations to (−250 000, −8 000, 310 000) cm gives 0,000000 px on the 9×9×4 grid and all phases;
+  - moving camera (35 cm shift and 2,7°): 124 dot, 0,001 px error vs. accurate projection;
+  - rule of jump: 4,9 m - no, 5,1 m - yes; 29° — no, 31° - yes, in yaw and pitching.
+- **Stand clips** `scripts/bench/taa-clips.bench`,  7 s `rec` per video, in 1920×1080:
+  - `taa-market` — the market by day, the hero goes `walkto` with `cam follow`;
+  - `taa-forest` —  `NW_FOREST_PATH_16` forest road, camera standing; dark, foliage barely visible;
+  - `taa-roofs-turn` — the camera stands at the market and slowly turns for the departing hero, in the frame of the roof;
+  - `taa-flicker` — camera stands during the day on the road from the city to the farms (`NW_FARM1_PATH_CITY_13`): a tree in the wind, a fence and tall grass against the sky;
+  - `taa-harbour-night` — midnight in the angle of fishermen, angle from `harbour-motion-night.bench`: in the frame two burning braziers out of three.
 
-  Замер — `metrics.py` рядом с отчётом, по скрипту ведущего: средний модуль градиента яркости кадров 15 и далее, разница соседних кадров. В `bench.sh` добавлен `BENCH_VID_RES`: с `BENCH_VID_RES=0` и окном 960×540 Mac снимает 1920×1080 в полном разрешении.
+  Measurement – `metrics.py` next to the report, according to the script of the presenter: the average module of the brightness gradient of frames 15 and further, the difference of neighboring frames. V `bench.sh` added `BENCH_VID_RES`:  `BENCH_VID_RES=0` and 960×540 Mac captures 1920×1080 in full resolution.
 
-## Резкость: замер по клипам
+## Sharp: Measured by clips
 
-Первый круг (800×600, Ryzen, без резкости) дал `sharp(TAA)/sharp(CMAA2)` 0,69–0,80 при пороге 0,9.
+The first circle (800×600, Ryzen, no sharpness) gave `sharp(TAA)/sharp(CMAA2)` 0,69–0,80 at the threshold 0,9.
 
-Второй круг — на Mac, Metal, 1920×1080, `BENCH_VID_RES=0`. CMAA2 — `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/taa-clips-20261104-031929`. Подбор силы RCAS при смещении мипов −0,5 (`sharp` TAA/CMAA2):
+Second round, on Mac, Metal, 1920×1080, `BENCH_VID_RES=0`. CMAA2 — `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/taa-clips-20261104-031929`. Selection of the force RCAS at displacement of the mips −0,5 (`sharp` TAA/CMAA2):
 
-| клип | 0,5 | 0,65 | **0,75** | 1,0 |
+| clip | 0,5 | 0,65 | **0,75** | 1,0 |
 |---|---|---|---|---|
 | market | 0,82 | 0,88 | **0,93** | 1,20 |
 | forest | 0,84 | 0,93 | **1,01** | 1,39 |
@@ -65,72 +65,72 @@
 | flicker | 0,89 | 0,97 | **1,05** | 1,37 |
 | harbour-night | 0,90 | 0,97 | **1,05** | 1,36 |
 
-По умолчанию стоит 0,75: это наименьшая из проверенных сил, при которой все клипы ≥ 0,9. При силе 1,0 разница соседних кадров у TAA растёт до уровня CMAA2 и выше: резкость поднимает мерцание смещения. На кадрах при 0,75 у кромки башни и кроны на фоне неба ореолов не видно.
+By default, 0,75 is the smallest of the tested forces at which all clips are ≥ 0,9. At 1,0, the difference in neighboring frames in TAA grows to the level of CMAA2 and above: sharpness raises the flicker of the displacement. On the frames at 0,75 at the edge of the tower and the crown against the background of the sky halos are not visible.
 
-**Мерцание** при силе 0,75 (неподвижная камера, разница соседних кадров, CMAA2 → TAA):
+**Twinkle** at 0,75 (fixed camera, difference of adjacent frames, CMAA2 → TAA):
 - `taa-flicker`: 0,35 → 0,26 (−26 %);
 - `taa-harbour-night`: 0,23 → 0,17 (−26 %);
-- `taa-forest`: 0,04 → 0,04 (клип тёмный и почти неподвижный).
+- `taa-forest`: 0,04 → 0,04 (clap and almost motionless).
 
-Большая часть разницы в `taa-flicker` — от движущихся NPC и зверей, она одинакова в обоих режимах. Мерцание краёв этим средним видно не полностью.
+Most of the difference in `taa-flicker` is from moving NPC and animals, and it is the same in both modes. The edges of this average are not fully visible.
 
-Клипы для просмотра, Mac, 1920×1080:
-- **TAA**, сила 0,75 (в логе `render: taa = 1, sharpness = 0.75, mip bias = -0.5`): `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/taa-clips-20261104-032931/`
+Clips for viewing, Mac, 1920×1080:
+- **TAA**, force 0,75 (in the log `render: taa = 1, sharpness = 0.75, mip bias = -0.5`): `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/taa-clips-20261104-032931/`
 - **CMAA2** (`render: taa = 0`): `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/taa-clips-20261104-031929/`
 
-В обеих папках `taa-market.mp4`, `taa-forest.mp4`, `taa-roofs-turn.mp4`, `taa-flicker.mp4`, `taa-harbour-night.mp4`, листы по 16 кадров — в `sheets/`. Прогон на Ryzen в 1920×1080 (4 ноября) не состоялся. Сборка на коммите `531ad304e` прошла (GCC, 154 с), а игра 902 с ждала окна в очереди `gq` и вышла с кодом 75, «Ryzen занят».
+In both folders `taa-market.mp4`, `taa-forest.mp4`, `taa-roofs-turn.mp4`, `taa-flicker.mp4`, `taa-harbour-night.mp4`, 16 frame sheets - in `sheets/`.  Ryzen in 1920×1080 (4 November) failed to run. Assembling on the `531ad304e` commite was completed (GCC, 154 c)  902 was waiting for the window in the `gq` queue and came out with the code 75, "Ryzen is busy".
 
-## Цена
+## Cost
 
-**Проход резкости, Mac**, M1 Pro, Metal, 3456×1918, `perf.sh shot`, вычитанием через `OPENGOTHIC_GPU_SKIP=TAA-sharpen`:
-- TAA — GPU 26,09 мс, p95 29,78 (`perf-20261104T003722Z-63193`);
-- без прохода резкости — 25,48 мс, p95 29,19 (`perf-20261104T003952Z-65365`).
+**Passage of sharpness, Mac**, M1 Pro, Metal, 3456×1918, `perf.sh shot`, subtract `OPENGOTHIC_GPU_SKIP=TAA-sharpen`:
+- TAA — GPU 26,09 ms, p95 29,78 (`perf-20261104T003722Z-63193`);
+- no field pass - 25,48 ms, p95 29,19 (`perf-20261104T003952Z-65365`).
 
-Цена резкости — около 0,6 мс GPU. Повтор той же пары через 5 минут дал 32,0 и 36,9 мс: на Mac тогда шли замеры другой сессии, разброс больше самой цены. Число 0,6 мс — оценка по одной чистой паре.
+Price of sharpness - about 0,6 ms GPU. The repetition of the same pair through 5 minutes gave 32,0 and 36,9 ms: on Mac, then there were measurements of another session, the spread is greater than the price itself.  0,6 ms number - estimate for one net pair.
 
-Дальше — **первый круг**, без резкости и смещения мипов.
+Next – **first-round**, without sharpness and displacement of the MIPs.
 
-**Ryzen**, RTX 3080, Vulkan, окно 1728×1117: `BENCH_HOST=ryzen PERF_ENV=OPENGOTHIC_TAA=1|0 scripts/perf.sh market forest interior`, коммит `ef4a3cd8e`.
+**Ryzen**, RTX 3080, Vulkan, window 1728×1117: `BENCH_HOST=ryzen PERF_ENV=OPENGOTHIC_TAA=1|0 scripts/perf.sh market forest interior`, commit `ef4a3cd8e`.
 
-На Vulkan `perf.sh` не снимает время GPU: `GPU mean` — `n/a`, засчитано 0 кадров. Поэтому ниже время кадра. Кадр на Ryzen в GPU не упирается ([performance.md](../../../docs/performance.md)), и разница — это верхняя граница цены, а не её замер.
+ Vulkan `perf.sh` does not take GPU: `GPU mean` — `n/a`, counted by 0 frames. So below the frame time. The Ryzen frame in GPU does not rest ([performance.md](../../../docs/performance.md)), and the difference is the upper limit of the price, not its measurement.
 
-| Место | Кадр mean, мс: TAA / CMAA2 | p95, мс: TAA / CMAA2 | FPS: TAA / CMAA2 |
+| Place | Frame mean, ms: TAA / CMAA2 | p95, ms: TAA / CMAA2 | FPS: TAA / CMAA2 |
 |---|---|---|---|
-| рынок | 12,70 / 12,54 | 13,65 / 13,44 | 78,7 / 79,8 |
-| лес | 12,12 / 12,01 | 12,97 / 12,87 | 82,5 / 83,3 |
-| интерьер | 12,37 / 12,28 | 13,35 / 13,47 | 80,8 / 81,4 |
+| market | 12,70 / 12,54 | 13,65 / 13,44 | 78,7 / 79,8 |
+| forest | 12,12 / 12,01 | 12,97 / 12,87 | 82,5 / 83,3 |
+| interior | 12,37 / 12,28 | 13,35 / 13,47 | 80,8 / 81,4 |
 
-Запуски: TAA — `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/perf-20261103T210957Z-22176`, CMAA2 — `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/perf-20261103T211746Z-37877`. В логах всех трёх мест стоит `render: taa = 1` и `= 0` соответственно.
+Launches: TAA — `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/perf-20261103T210957Z-22176`, CMAA2 — `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/perf-20261103T211746Z-37877`. All three places have `render: taa = 1` and `= 0`, respectively.
 
-**Mac**, M1 Pro, Metal, 3456×1918, полное разрешение, `scripts/perf.sh shot` в фоне (`TEMPEST_BACKGROUND=1`). Здесь время GPU есть. Прогоны подряд:
+**Mac**, M1 Pro, Metal, 3456×1918, full resolution, `scripts/perf.sh shot` in the background (`TEMPEST_BACKGROUND=1`). There's a GPU time here. Runs in a row:
 
-| Вариант | GPU mean, мс | GPU p95, мс | Запуск |
+| Variant | GPU mean, ms | GPU p95, ms | Running |
 |---|---|---|---|
 | TAA | 26,08 | 28,67 | `perf-20261103T212600Z-57514` |
-| TAA, проход пропущен (`OPENGOTHIC_GPU_SKIP=TAA`) | 24,47 | 28,35 | `perf-20261103T212754Z-59515` |
+| TAA, pass (`OPENGOTHIC_GPU_SKIP=TAA`) | 24,47 | 28,35 | `perf-20261103T212754Z-59515` |
 | CMAA2 (`OPENGOTHIC_TAA=0`) | 24,64 | 27,84 | `perf-20261103T212939Z-61931` |
 
-Цена прохода резолва вычитанием — около 1,6 мс GPU. Против CMAA2 кадр дороже на 1,4 мс. Шум между прогонами на Mac того же порядка: два прогона CMAA2 дали 23,11 и 24,64 мс (`perf-20261103T212324Z-53705`), первый прогон TAA — 29,28 мс (`perf-20261103T203335Z-48784`, сразу после сборки). Поэтому число 1,4–1,6 мс — оценка, а не замер с повторами.
+The price of passing the resol by subtraction is about 1,6 ms GPU. Against CMAA2 frame more expensive 1,4 ms. Noise between runs on Mac of the same order: two runs of CMAA2 gave 23,11 and 24,64 ms (`perf-20261103T212324Z-53705`), first run of TAA — 29,28 ms (`perf-20261103T203335Z-48784`, immediately after assembly). Therefore, the number of 1,4–1,6 ms is an estimate, not a measurement with repetitions.
 
-## Клипы первого круга
+## First-circle clips
 
-Устарели: 800×600 и без резкости. Клипы второго круга — в разделе о резкости выше. `scripts/bench/taa-clips.bench` на Ryzen, Vulkan, окно 800×600, по 7 с. Оба прогона дали код 0, по 4 клипа.
+Outdated: 800×600 and no sharpness. Clips of the second circle - in the section about sharpness above. `scripts/bench/taa-clips.bench`  Ryzen, Vulkan, 800×600 window, 7. Both runs gave the code 0, according to the 4 clip.
 
-- **TAA** (`OPENGOTHIC_TAA=1`, в логе `render: taa = 1`): `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/taa-clips-20261104-000952/`
+- **TAA** (`OPENGOTHIC_TAA=1`, log `render: taa = 1`): `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/taa-clips-20261104-000952/`
   - `taa-market.mp4`, `taa-forest.mp4`, `taa-roofs-turn.mp4`, `taa-harbour-night.mp4`
-- **CMAA2** (`OPENGOTHIC_TAA=0`, в логе `render: taa = 0`, `aa = 1`): `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/taa-clips-20261104-001205/`
-  - те же четыре файла
+- **CMAA2** (`OPENGOTHIC_TAA=0`, log `render: taa = 0`, `aa = 1`): `/Users/kaifat/.codex/worktrees/claude-taa-1a/gothic/.bench/taa-clips-20261104-001205/`
+  - same four files
 
-Листы по 16 кадров — в `sheets/` рядом с клипами. Первый прогон CMAA2 (`taa-clips-20261103-233340`) снят на старой версии стенда: со строкой `cadence normal` (код 1, замер времени не нужен) и с поворотом из-под навеса. Для сравнения он не годится.
+Lists on 16 frames - in `sheets/` next to clips. The first run of CMAA2 (`taa-clips-20261103-233340`) was shot on the old version of the test bench: with the `cadence normal` string (1 code, time measurement is not needed) and with a turn from under the canopy. It's not a good comparison.
 
 ## Mac
 
-Игра и шейдеры собираются на Mac (`scripts/build-engine.sh`, сборка `build-perf`). `perf-shot` в фоне с TAA (`TEMPEST_BACKGROUND=1 BENCH_HOST=local`) прошёл дважды. Это 4 ракурса, кадры `market-a`, `market-b`, `forest`, `interior`, код 0. В логе `render: taa = 1`, ошибок Metal нет. Числа — в таблице выше.
+The game and shaders are assembled on Mac (`scripts/build-engine.sh`, build `build-perf`). `perf-shot`  TAA (`TEMPEST_BACKGROUND=1 BENCH_HOST=local`) has passed twice. These are 4 angles, frames `market-a`, `market-b`, `forest`, `interior`, code 0. In the `render: taa = 1` log, there are no Metal errors. Numbers in the table above.
 
-## Ограничения
+## Limitations
 
-- **Шлейф за NPC и всем, что движется само** (люди, звери, ткань, листва на ветру, вода). Вектор считается только по камере, историю сдерживает лишь обрезка по окрестности. Чинит 1б: векторы движения объектов.
-- **Полупрозрачное** (огонь, дым, частицы, вода) идёт в резолв без маски. Глубины у него нет, поэтому вектор берётся у фона за ним. Чинит 1в: маска реактивности.
-- **Резкость** — RCAS с одной силой на весь кадр, без адаптации к движению. MetalFX Temporal и свой TAAU — 1г.
-- **Смещение мипов** −0,5 стоит и при пониженном разрешении. Смещение под апскейл (log2 доли разрешения) — 1г.
-- **HiZ-отсечение** считает экранный прямоугольник объекта без смещения, расхождение до 0,5 px. Пирамида HiZ грубая, на видимость это не влияет.
+- **The trail behind NPC and everything that moves itself** (people, animals, cloth, foliage in the wind, water). The vector is counted only by camera, the story is held back only by pruning in the vicinity. chinite 1b: vectors of movement of objects.
+- **Semi-transparent** (fire, smoke, particles, water, go) into the resolute without a mask. It has no depth, so the vector is taken from the background behind it. chinite 1c: reactivity mask.
+- **Sharpness** — RCAS with one force on the whole frame, without adapting to the movement. MetalFX Temporal his TAAU — 1s.
+- **Shifting the mips** −0,5 it is also under reduced resolution. Sub-apscaling displacement (log2 share of the) permit 1s.
+- **HiZ-cut-off** the on-screen rectangle of the object without displacement, the divergence 0,5 px.  HiZ pyramid is rough, it does not affect visibility.

@@ -1,54 +1,54 @@
-# Прогрев Sol перед ходом NPC: замер 2026-11-01
+# Warming up Sol before NPC: freeze 2026-11-01
 
-**Вопрос.** Ускорит ли ответ Sol (`gpt-6.1-sol`, подписка ChatGPT) заранее отправленный запрос с инструкциями и историей NPC, как у Gemma ([прогрев Gemma](../../../docs/npc-agent.md#реплики-в-бою-быстрая-модель))?
+**Question.** Will the answer speed up Sol (`gpt-6.1-sol`, subscription ChatGPT) pre-sent request with instructions and history NPClike Gemma ([warming Gemma](../../../docs/npc-agent.md#remarks-in-battle-a-fast-model))?
 
-**Итог: не ускорит, не строим.** Шлюз подписки принимает прогрев `generate: false`, но до модели он не доходит: настоящий запрос после него читает промпт заново, и первое слово приходит так же, как без прогрева. 20 пар: медиана 2,01 с без прогрева и 1,93 с с ним. Парная разница — медиана 0,16 с, 95% доверительный интервал −0,45…+0,39 с. Прогрев быстрее в 12 парах из 20, знаковый тест p = 0,50. Время Sol уходит не на чтение промпта: ~0,7 с до модели, ~0,8 с у модели до первого токена, ~0,4 с на доставку.
+**Bottom line: we won't accelerate, we won't build.** The subscription gateway accepts `generate: false` warming up, but it does not reach the model: the real request after it reads the prompt again, and the first word comes in the same way as without warming up. 20 pair: median 2,01 with no warming up and 1,93 with it. The pair difference is the median 0,16 s, 95% confidence interval −0,45…+0,39 s. Warming up faster in 12 pairs from 20, landmark test p = 0,50.  Sol time is not spent on reading the prompt: ~0,7 from to model, ~0,8 from model to first token, ~0,4 from to delivery.
 
-## Что уже было до замера
+## What happened before the measurement
 
-- У каждого NPC свой WebSocket, он открывается заранее (`open_ahead`), рукопожатие 1,3–1,8 с игрок не ждёт. Со второго хода работает кэш промпта ([как устроено](../../../docs/npc-agent.md#ход-разговорной-модели)).
-- По живым трассам 18 и 20 октября (уже с WebSocket) первый шаг хода без кэша — медиана 2,00 с до первого слова (12 ходов, p75 2,48 с), с кэшем 4–6,8 тыс. из 8–10 тыс. токенов — 1,90 с (45 ходов, p75 2,21 с).
-- У WebSocket-режима OpenAI есть прогрев: `response.create` с `generate: false` готовит состояние следующего хода и возвращает id для `previous_response_id` ([документация](https://developers.openai.com/api/docs/guides/websocket-mode)).
+- Each NPC has its own WebSocket, it opens in advance (`open_ahead`), handshake 1,3–1,8 with the player not waiting. From the second move, the prompt cache is running ([how it works](../../../docs/npc-agent.md#the-progress-of-the-conversational-model)).
+- On live 18 and 20 tracks in October (already with WebSocket), the first step of the course without cache is the median 2,00 from the first word (12 moves, etc. p75 2,48 c), with a 4–6,8 thousand cache of 8–10 thousand  1,90 with (45 moves, p75 2,21 s).
+- U WebSocket-Release OpenAI I've got warming up `response.create` with `generate: false` prepare the state of the next move and return id for `previous_response_id` ([documentation](https://developers.openai.com/api/docs/guides/websocket-mode)).
 
-## Как мерили
+## Measurement method
 
-[`probe.py`](probe.py) повторяет первый шаг настоящего хода Кавалорна из трассы 20 октября: инструкции, 15 инструментов, история, обстановка и фраза героя «Ковалорн, дружок.», 8,3 тыс. входных токенов. Трасса лежит вне git (`~/.local/share/gothic-ai/traces/2026-10-20.jsonl`, `t=1792510665.659`).
+[`probe.py`](probe.py) repeats the first step of the Cavalorne’s current move from the 20 route of October: instructions, 15 tools, history, settings and the hero’s phrase "Kovalorn, buddy", 8,3 thousand input tokens. The track is off git (`~/.local/share/gothic-ai/traces/2026-10-20.jsonl`, `t=1792510665.659`).
 
-Каждая попытка открывает своё соединение, как `open_ahead`, и через 2,0 с после открытия (герой говорит, затем распознавание) шлёт настоящий запрос:
-- **cold** — запрос целиком, до него ничего не отправлялось: первый ход с NPC сейчас;
-- **warm** — сразу после открытия соединения прогрев `generate: false` с инструкциями, инструментами и историей; настоящий запрос продолжает его через `previous_response_id` и шлёт только обстановку и фразу.
+Each attempt opens its connection as `open_ahead`, and through 2,0 c after opening (hero speaks, then recognizes) sends a real request:
+- **cold** — request in its entirety, nothing was sent before it: the first move with NPC now;
+- **warm** —  `generate: false` warms up immediately after opening, with instructions, tools and history; the present request continues it through `previous_response_id` and sends only the situation and phrase.
 
-Случайная метка в начале инструкций не даёт попыткам делиться кэшем. Пары чередуют порядок. Кроме времени на клиенте сохраняется разбивка сервера из события `responsesapi.websocket_timing`: ожидание до модели (`pre_inference_ms`), очередь, время до первого токена у модели и сколько токенов промпта она взяла из кэша. Результаты — [`results.jsonl`](results.jsonl).
+Random tag at the beginning of instructions prevents attempts to share cache. Couples alternate order. In addition to the time on the client, the server breakdown from the `responsesapi.websocket_timing` event is stored: waiting for the model (`pre_inference_ms`), queue, time to the first token from the model and how many prompt tokens it took from the cache. Results — [`results.jsonl`](results.jsonl).
 
 ```bash
 cd server
 uv run python ../reports/npc-agent/2026-11-01-sol-prewarm/probe.py run ~/.local/share/gothic-ai/traces/2026-10-20.jsonl --t 1792510665.659 --pairs 20 --out ../reports/npc-agent/2026-11-01-sol-prewarm/results.jsonl
 ```
 
-## Результаты
+## Results
 
-20 пар, 60 запросов (40 настоящих и 20 прогревов), ошибок нет. Время — от отправки настоящего запроса до первого токена текста или аргументов вызова.
+20  60 queries (40 current and 20 heating), no errors. Time – from sending a present request to the first text token or call arguments.
 
 | | cold | warm |
 |---|---|---|
-| первое слово, медиана | 2,011 с | 1,930 с |
-| p25 / p75 | 1,810 / 2,482 с | 1,724 / 2,554 с |
-| минимум / максимум | 1,627 / 4,965 с | 1,554 / 3,943 с |
-| сервер: до модели (`pre_inference_ms`), медиана | 710 мс | 694 мс |
-| сервер: очередь модели, медиана | 199 мс | 169 мс |
-| сервер: модель до первого токена, медиана | 802 мс | 774 мс |
-| токенов промпта из кэша модели, медиана | 128 из 8 703 | 128 из 8 703 |
-| остаток (первое слово − до модели − модель), медиана | 405 мс | 384 мс |
+| first word, median | 2,011 s | 1,930 s |
+| p25 / p75 | 1,810 / 2,482 s | 1,724 / 2,554 s |
+| minimum/maximum | 1,627 / 4,965 s | 1,554 / 3,943 s |
+| server: up to model (`pre_inference_ms`), median | 710 ms | 694 ms |
+| server: model queue, median | 199 ms | 169 ms |
+| server: model up to the first token, median | 802 ms | 774 ms |
+| prompt tokens from the model cache, median | 128 from 8 703 | 128 from 8 703 |
+| the remainder (first word - before the model - model), the median | 405 ms | 384 ms |
 
-**Прогрев не загружает модель.** У прогрева `num_engine_calls = 0`: сервер принимает запрос и возвращает id, но промпт модели не отдаёт. Поэтому настоящий запрос после него читает все ~8,6 тыс. токенов заново, в обоих вариантах из кэша 128. `previous_response_id` от прогрева работает: настоящий запрос шлёт только обстановку и фразу. Время до модели при этом не сокращается: 694 мс против 710.
+**Warming doesn't load the model.**  `num_engine_calls = 0` warm-up: the server receives the request and returns id, but the prompt model does not give. Therefore, the present request reads all ~8,6 thousand tokens again, in both versions from the cache 128. `previous_response_id` from warming up works: the real request sends only the situation and phrase. The time to the model is not reduced: 694 ms vs 710.
 
-**Цена прогрева.** Медиана 0,58 с, максимум 1,93 с, на сервере 0,29 с. Засчитывается 6 367 входных токенов, ответа нет. На подписке это каждый раз квота, а соединение всё это время занято: настоящий запрос ждал бы окончания прогрева.
+**The price of warming up.** Median 0,58 s, maximum 1,93 s, on the 0,29 server with.  6 367 of input tokens is counted, no answer. On the subscription it is a quota every time, and the connection is all this time occupied: the real request would wait for the end of warming up.
 
-**Кэш и без прогрева почти не влияет.** В 7 из 40 запросов модель случайно взяла из кэша 4 224–4 736 токенов: метка в начале инструкций не отрезала общий для попыток кусок с инструментами. Распределились они поровну (3 cold, 4 warm). Первое слово в них не быстрее: медиана 2,60 с против 1,91 с у остальных, модель до первого токена 1 011 мс против 795. Выборка мала, но это согласуется с трассами: 2,00 с без кэша и 1,90 с с ним.
+**Cash and without warming up almost does not affect.** In 7 from 40 queries, the model accidentally took tokens from the 4 224–4 736 cache: the label at the beginning of the instructions did not cut off the common piece with tools for attempts. They were evenly distributed (3 cold, 4 warm). The first word in them is not faster: the median 2,60 vs. 1,91 vs. the rest, the model to the first 1 011 token ms vs 795. The sample is small, but this is consistent with the tracks: 2,00 with no cache and 1,90 with it.
 
-## Что из этого следует
+## What does this mean
 
-- Прогрев по схеме Gemma Sol не ускоряет: у Gemma на 3090 чтение промпта и есть почти вся задержка первого слова, у Sol — небольшая её часть.
-- То, что прогрев мог бы дать, уже есть: соединение открывается заранее (`open_ahead`), продолжения хода идут через `previous_response_id`.
-- Из ~2 с первого слова мы не управляем ни ~0,7 с до модели, ни ~0,4 с доставки. Это шлюз подписки: проверки, модерация, маршрутизация. Время модели до первого токена (~0,8 с) от кэша почти не зависит.
-- Сервер сам присылает разбивку времени в событии `responsesapi.websocket_timing` (`timing_metrics`). Если понадобится разбирать задержки Sol в игре, её можно писать в трассу хода.
+- Warm-up according to the Gemma Sol scheme does not accelerate: Gemma on 3090 has a prompt reading and there is almost all the delay of the first word, Sol has a small part of it.
+- What the warming up could give is already there: the connection opens in advance (`open_ahead`), the continuations of the stroke go through the `previous_response_id`.
+- Isa ~2 from the first word, we do not manage ~0,7 c to the model, neither ~0,4 delivery. This is a subscription gateway: checks, moderation, routing. The model time to the first token (~0,8 s) is almost independent of the cache.
+- The server itself sends a time breakdown in the event `responsesapi.websocket_timing` (`timing_metrics`). If you need to disassemble Sol delays in the game, you can write it in the course of the course.

@@ -1,103 +1,103 @@
-# Перепись Хориниса и обмер выбранной портовой хижины B037
+# Khorinis Census and measurement of selected port hut B037
 
-2026-10-21. Пользователь выбрал **B037**, ориентир `NW_CITY_HABOUR_POOR_AREA_HUT_05_BED_02`. Ниже — обмер, четыре чертежа и **6/6 новых кадров original с обычным FOV**, **exit 0**. Исходная [перепись](census.csv) содержит **69 связных блоков ≥30 м²**; обзорные 12 кадров кандидатов сохранены ниже. Автоматического разделения блоков на отдельные здания нет.
+2026-10-21. User selects **B037**, reference `NW_CITY_HABOUR_POOR_AREA_HUT_05_BED_02`. Below is the measurement, four drawings and **6/6 new original frames with normal FOV**, **exit 0**. The original [census](census.csv) contains **69 connecting blocks ≥30 m²**;  12 of the candidates' profiles are kept below. There is no automatic separation of blocks into separate buildings.
 
-![B037: шесть новых кадров с обычным FOV](hut-original.jpg)
+![B037: six new shots with the usual FOV](hut-original.jpg)
 
-Новый лист — **1920×800**, 3 столбца × 2 строки, панели **640×360** без обрезки, **356 727 байт**, JPEG quality 90. Полные PNG 1280×720, журнал игры и перепись ресурсов — `~/.local/share/gothic-ai/harbour-hut/captures/original/`.
+New sheet - **1920×800**, 3 column × 2 row, **640×360** panels without cropping, **356 727 byte**, JPEG quality 90. Full PNG 1280×720, game log and resource census — `~/.local/share/gothic-ai/harbour-hut/captures/original/`.
 
-## Обмер B037 и ручная рамка HUT_05
+##  B037 measurement and hand frame HUT_05
 
-[`harbour_hut.py`](../../../scripts/content/harbour_hut.py) сохраняет `~/.local/share/gothic-ai/texture-intent/harbour-hut-measurement.json`: **все 1481 треугольник блока** с UV, `origin`, `outward`, `tangent`, `candidate_house_triangles`, локальными координатами и связью с исходной переписью. JSON остаётся вне git. В B037 соединены **три хижины**, а не одна постройка: центры пар чердачных ферм примерно XZ **[36,23; −34,40]**, **[32,04; −25,07]**, **[44,44; −38,30] м**. Выбранная хижина — первая, ближайшая к указанной кровати: waypoint **[3872,602; −66,221; −3529,469] см**.
+[`harbour_hut.py`](../../../scripts/content/harbour_hut.py) retains `~/.local/share/gothic-ai/texture-intent/harbour-hut-measurement.json`: **all 1481 triangles of the block** with UV, `origin`, `outward`, `tangent`, `candidate_house_triangles`, local coordinates and connection with the original census. JSON stay out git.  B037 connects **three-hut**, not one building: the centers of pairs of attic farms are about XZ **[36,23; −34,40]**, **[32,04; −25,07]**, **[44,44; −38,30] m**. The chosen hut is the first one nearest to the specified bed: waypoint **[3872,602; −66,221; −3529,469] cm**.
 
-Для чертежей и фактов выбранная хижина выделена **явной ручной рамкой**, сохранённой в `primary_hut`. Продольная ось A = **[0,96814764; 0; −0,25038000]**, поперечная B = **[0,25038000; 0; 0,96814764]**. Пределы скалярных проекций мировых точек: **A 3800…5000 см, B −2950…−1920 см**; все три вершины остаются внутри, треугольники не режутся. Сохранены только собственные статичные фермы `source 9906/9907`. Горизонтальные направления нормалей стен и вертикальных граней обвязки отклоняются от осей не больше **6,8°**, нормали кровли — от перпендикуляра A не больше **6,9°**: это убирает фрагменты соседней, повёрнутой хижины. Получены **456 треугольников** для чертежей. Полная геометрия блока при этом сохранена в верхнем массиве JSON.
+For drawings and facts, the selected hut is highlighted by **hand-frame**, stored in the `primary_hut`. Longitudinal axis A = **[0,96814764; 0; −0,25038000]**, transverse B = **[0,25038000; 0; 0,96814764]**. Limits of scalar projections of world points: **A 3800…5000 see B −2950…−1920 cm**; all three vertices remain inside, the triangles do not cut. Only static farms are kept `source 9906/9907`. Horizontal directions of normal walls and vertical faces of the bandage deviate from the axes no more than **6,8°**, roof normals - from the perpendicular A no more than **6,9°**: this removes fragments of the neighboring, turned hut. Received **456 triangle** for drawings. The full geometry of the block is preserved in the upper array JSON.
 
-Группы стен строятся по всем треугольникам блока: **25 связных копланарных полей ≥5 м²**, разница нормалей ≤1°, расстояние от плоскости и зазор связности ≤1 см, `abs(normal.y) ≤0,2`. Проверяются все вершины, а не только центры граней. `outward` направлен от ближайшего из трёх центров хижин; исходная нормаль сохранена отдельно. У каждой группы есть `origin`, `outward`, `tangent`, ширина/высота в см, площади текстур и данные каждой треугольной грани: UV min/max/span, см на единицу U/V, мировые векторы U/V и угол U относительно горизонтали стены. Для групп отмечены площадь и доля внутри ручной рамки.
+Wall groups are built on all triangles of the block: **25 coplain collaneous fields ≥5 m²**, the difference in normals ≤1°, the distance from the plane and the connection gap ≤1 cm, `abs(normal.y) ≤0,2`. All vertices are checked, not just the centers of the faces. `outward` from the nearest of the three huts; the original normal is maintained separately. Each group has `origin`, `outward`, `tangent`, width/height in cm, texture area and data of each triangular facet UV min/max/span, cm per unit U/V, world vectors U/V and angle U relative to the horizontal wall. For groups marked area and proportion inside the hand frame.
 
-Размах UV — число занятых периодов координаты, включая дробные и обрезанные части. Он не равен количеству нарисованных окон: пиксели оригинальных текстур не изучались. Масштаб см/UV вычислен из полного аффинного отображения треугольника, с учётом перекоса U/V.
+ UV is the number of occupied coordinate periods, including fractional and cropped parts. It is not equal to the number of painted windows: pixels of the original textures were not studied. Scale of the see/UV calculated from the complete affine mapping of the triangle, taking into account the distortion U/V.
 
-## Чертежи выбранной хижины
+## Drawings of the chosen hut
 
-Ортогональные проекции, цвет обозначает имя текстуры. `WOODBEAM_01` — тёмный графит, `WOODBEAM_02` — тёмно-коричневый; скрытые чердачные фермы показаны пунктиром. В фасадах оставлена ближайшая оболочка в полосе 150 см, чтобы задняя стена не закрывала дверной проём. Кровля и её верхние деревянные элементы сохраняются целиком. Синие границы выделяют поля `HOLZWAND_02` и целые UV-линии. Высоты отсчитаны от уровня выбранной кровати, **Y = −66,221 см**; деформации оригинального меша сохранены.
+Orthogonal projections, color denotes the name of the texture. `WOODBEAM_01` — dark graphite, `WOODBEAM_02` - dark brown; hidden attic farms are shown by dotted. In the facades left the closest shell in the band 150 cm, so that the rear wall does not close the doorway. The roof and its upper wooden elements are preserved entirely. Blue boundaries distinguish `HOLZWAND_02` fields and entire UV lines. The heights are measured from the level of the chosen bed, **Y = −66,221 cm**; deformation of the original mesh retained.
 
-![Длинная сторона с окнами](hut-front-geometry.png)
+![Long side with windows](hut-front-geometry.png)
 
-![Торец с фронтоном; пунктиром скрытые фермы](hut-gable-geometry.png)
+![End with pediment; dotted-farm](hut-gable-geometry.png)
 
-![Задняя сторона](hut-rear-geometry.png)
+![Backside](hut-rear-geometry.png)
 
-![План: контур крыши, кромки у конькового бруса и номинальный контур стен](hut-plan-geometry.png)
+![Plan: roof contour, edges at skate bar and nominal wall contour](hut-plan-geometry.png)
 
-## Факты для концепции
+## Facts for the concept
 
-| Что | Измерение / наблюдение |
+| What | Measurement/observation |
 |---|---|
-| Этажность | Один жилой этаж, выше чердачное пространство с двумя объёмными фермами; второго оконного пояса нет |
-| План по номинальным плоскостям стен | **900,00 × 719,99 см**; рамка кровли и деформированной наружной обвязки на плане примерно **1179 × 917 см** |
-| Низ / верх номинальной стены | Y **−116,221 / 155,377 см**; полная высота поля **271,60 см**, из них **50 см ниже пола**, **221,60 см над полом** |
-| Карниз | Номинальный верх стены **221,60 см** над полом; верх объёмной обвязки **265,43 см**. Минимум деформированной кровли у свеса **208,01 см**; карниз не идеально горизонтален |
-| Конёк | Максимум поверхности кровли **488,74 см** над полом (Y **422,520**); верх деревянного конькового элемента **514,30 см** (Y **448,081**) |
-| Уклон крыши | Грани **26,48…31,55°**, средний с весом по площади **29,83°**; двускатная крыша с прогибами и перекосами |
-| Между двумя передними оконными полями | `HOLZWAND_01`, ширина **337,50 см** в номинальной плоскости |
-| Над окнами | Объёмная верхняя обвязка `WOODBEAM_02`, Y **155,377…199,21 см**, высота **43,83 см**; затем свес крыши |
-| Под окнами | Та же непрерывная плоскость `HOLZWAND_02` до Y **−116,221 см**. Отдельных геометрических подоконника и цоколя под изображением окна нет; окно и ставня заданы материалом |
+| Floor heights | One residential floor, above the attic space with two voluminous farms; no second window belt |
+| Plan for nominal wall planes | **900,00 × 719,99 cm**; roof frame and deformed outer bandage on the plan approximately **1179 × 917 cm** |
+| Below/top of nominal wall | Y **−116,221 / 155,377 cm**; the full height of the **271,60 cm** field, of which **50 below-floor**, **221,60 floor-to-floor** |
+| cornice | Nominal top of **221,60 cm** wall over floor; pendant **265,43 cm**. Minimum deformed roof at the overhang **208,01 cm**; the cornice is not perfectly horizontal |
+| Horse | Maximum surface of the roof **488,74 cm** above the floor (Y **422,520**); skating-top **514,30 cm** (Y **448,081**) |
+| Roof slope |  **26,48…31,55°** edges, medium with weight by area **29,83°**; roof-top flogging |
+| Between the two front window fields | `HOLZWAND_01`, width **337,50 cm** in nominal plane |
+| Over the windows | Volume-to-volume topband `WOODBEAM_02`, Y **155,377…199,21 cm**, height **43,83 cm**; then overhang |
+| Under the windows | The same continuous plane `HOLZWAND_02` to Y **−116,221 cm**. There are no separate geometric window sills and base under the image of the window; window and shutter are given by material |
 
-Номинальные прямоугольные поля с окнами (по два треугольника), а не округлённые эквиваленты площади UV:
+Nominal rectangular fields with windows (two triangles each) rather than rounded equivalents of the area UV:
 
-| Фасад | Число полей `HOLZWAND_02` | Размеры, см | Размах UV U×V | См на единицу U×V |
+| facade | Number of fields `HOLZWAND_02` | Dimensions, see | Spanning UV U×V | Cm per unit U×V |
 |---|---:|---|---|---|
-| Передний, W04 | **2** | **233,57×271,60**; **248,94×271,60** | **0,8942×0,9775**; **0,8391×0,9208** | **261,86×293,75**; **296,77×295,82** |
-| Задний, W08 | **1** | **248,93×271,60** | **0,8117×0,9625** | **307,07×293,64** |
-| Входной торец с `GIEBEL_01` | **0** | Дверной проём, доски и фронтон | — | — |
-| Противоположный торец | **0** | Дощатое поле | — | — |
+| Front, W04 | **2** | **233,57×271,60**; **248,94×271,60** | **0,8942×0,9775**; **0,8391×0,9208** | **261,86×293,75**; **296,77×295,82** |
+| Back, W08 | **1** | **248,93×271,60** | **0,8117×0,9625** | **307,07×293,64** |
+| Entrance end with `GIEBEL_01` | **0** | Doorway, boards and pediment | — | — |
+| opposite end | **0** | Board-field | — | — |
 
-Наружные поля слегка деформированы и имеют дополнительные треугольники. Число выше относится к номинальным связанным прямоугольникам W04/W08; это **2 + 1 окна**, а не число любых фрагментов с этим именем материала в трёх хижинах блока. Их площадь UV эквивалентна **1,5967 / 0,7505** целого модуля соответственно. U передних полей идёт в обратную сторону горизонтали, наклон **0,18° / 3,81°**; у заднего — **2,54°**. Все точные направления относительно собственного `tangent` записаны по граням в JSON.
+The outer fields are slightly deformed and have additional triangles. The number above refers to nominal bound rectangles W04/W08; this is **2 + 1 window-hole**, not the number of any fragments with this name of the material in the three huts of the block. Their UV area is equivalent to the **1,5967 / 0,7505** of the entire module, respectively. U the front fields go in the opposite direction horizontally, the inclination **0,18° / 3,81°**; back — **2,54°**. All the exact directions relative to your own `tangent` border-lined JSON.
 
-| Материал | См на единицу UV выбранной хижины |
+| Materials | See UV unit of the selected hut |
 |---|---|
-| `HOLZWAND_01` | Среднее по площади **U 288,59 / V 293,89**; диапазоны **U 180,21…300,78 / V 250,10…325,73**. Номинальные торцевые доски ≈**300×300**; переднее поле W04 ≈**267,17×293,75…295,82**. Разные и деформированные грани не дают одного универсального масштаба |
-| `GIEBEL_01` | Среднее **U 300,56 / V 301,13**; диапазоны **U 300,00…301,75 / V 300,00…303,79**. U почти горизонтален, отклонение до **0,08°** от собственной горизонтали грани |
+| `HOLZWAND_01` | Average area **U 288,59 / V 293,89**; ranges **U 180,21…300,78 / V 250,10…325,73**. Nominal end boards ≈**300×300**; frontfield W04 ≈**267,17×293,75…295,82**. Different and deformed faces do not give a single universal scale |
+| `GIEBEL_01` | Average **U 300,56 / V 301,13**; ranges **U 300,00…301,75 / V 300,00…303,79**. U almost horizontal, deviation to **0,08°** from its own horizontal edge |
 
-| Объёмная деталь | Материал и сечение, см |
+| Volume detail | Material and cross-section, see |
 |---|---|
-| Четыре угловые стойки | `WOODBEAM_02`, **40×40** |
-| Стойки входного проёма | `WOODBEAM_02`, деформированы, примерно **36×43** |
-| Верхняя обвязка стен | `WOODBEAM_02`, примерно **40×44**; высота **43,83** |
-| Наружные наклонные стропильные/торцевые планки | `WOODBEAM_02`, переменное сечение примерно **29…38 × 24…33**; сохраняется сужение и перекос |
-| Затяжки двух чердачных ферм | `WOODBEAM_01`, **29,91×24,47**, Y **170,98…195,44** |
-| Центральные стойки ферм | `WOODBEAM_01`, **24,13×30,00**, Y **187,66…388,01** |
-| Диагональные подкосы ферм | `WOODBEAM_01`, толщина **19,37**, переменная ширина примерно **19…29** |
+| Four corner racks | `WOODBEAM_02`, **40×40** |
+| Stacks of entrance opening | `WOODBEAM_02`, deformed, approximately **36×43** |
+| Top wall strapping | `WOODBEAM_02`, roughly **40×44**; height **43,83** |
+| Outer sloped truss/end slats | `WOODBEAM_02`, variable-section **29…38 × 24…33**; narrowing and distortion |
+| Puffs of two attic farms | `WOODBEAM_01`, **29,91×24,47**, Y **170,98…195,44** |
+| Central farm racks | `WOODBEAM_01`, **24,13×30,00**, Y **187,66…388,01** |
+| Diagonal slashings of farms | `WOODBEAM_01`,  **19,37** thickness, variable width approximately **19…29** |
 
-`WOODBEAM_01` здесь относится к двум статичным `NW_CITY_BEAMS_01.3DS`, по **136 треугольников / 13,04449 м²**, а не к наружным угловым стойкам или карнизной обвязке. Сечения ферм измерены по их собственным осям, наклонных деталей — поперёк длины, а не по мировой рамке XYZ.
+`WOODBEAM_01` this is the case with two static `NW_CITY_BEAMS_01.3DS`ok **136 triangles / 13,04449 m²**and not to the outer corner racks or cornice strapping. The cross-sections of farms are measured by their own axes, the slanted parts across the length, not the world frame XYZ.
 
-## Повторённые конструкции
+## Repeated designs
 
-Строгая сигнатура — одинаковый набор имён материалов и отклонение площади **каждого** не больше 1%. **Других полных блоков, соответствующих B037, нет.** Центр самого B037, взвешенный площадью: **[37,495; 1,524; −32,432] м**. У B031 и B036 повторяется трёхчастная конструкция, но материал оконных/фронтонных полей распределён иначе:
+Strict signature – the same set of material names and the deviation of the **each** area is no more 1%. **There are no other complete blocks corresponding to B037.** The center of B037 itself, weighted by area: **[37,495; 1,524; −32,432] m**.  B031 and B036 repeat the three-part construction, but the material of the window/fronton fields is distributed differently:
 
-| Блок | Центр XYZ, м | HOLZWAND_01 | ROOF_01 | WOODBEAM_02 | HOLZWAND_02 | WOODBEAM_01 | GIEBEL_01 |
+| Block | Centre XYZ, m | HOLZWAND_01 | ROOF_01 | WOODBEAM_02 | HOLZWAND_02 | WOODBEAM_01 | GIEBEL_01 |
 |---|---|---:|---:|---:|---:|---:|---:|
 | B037 | **37,495; 1,524; −32,432** | 272,034 | 249,402 | 238,484 | 157,497 | 78,267 | 17,094 |
 | B031 | **13,873; 0,827; −52,995** | 271,973 | 249,402 | 238,671 | 141,878 | 78,267 | 32,060 |
 | B036 | **35,931; 0,831; 11,863** | 272,099 | 249,402 | 238,723 | 152,842 | 78,267 | 21,125 |
 
-Площади в м². У B031 `HOLZWAND_02` отличается на **−9,92%**, `GIEBEL_01` на **+87,55%**; у B036 — **−2,96% / +23,58%**. Остальные четыре материала отличаются меньше **0,11%**. Если сложить `HOLZWAND_02 + GIEBEL_01`, расхождение становится меньше **0,374%**. Поэтому это повтор конструкции с заменами полей, но не совпадение заданной сигнатуры отдельных текстур.
+Areas in m². U B031 `HOLZWAND_02` differ **−9,92%**, `GIEBEL_01` on **+87,55%**; at B036 — **−2,96% / +23,58%**. The other four materials are less different **0,11%**. When you add up `HOLZWAND_02 + GIEBEL_01`, the discrepancy becomes smaller **0,374%**. Therefore, it is a repetition of the design with field substitutions, but not a coincidence of the specified signature of individual textures.
 
-В **B035** есть частичный повтор каркаса **900×720 см**, центр номинального стенового объёма **[18,600; −0,558; 3,188] м**. Он содержит такую же пару ферм (`source 9956/9957`) и два передних поля площадью **13,104677 м²** против **13,104702 м²** у HUT_05. Сзади там два поля, у выбранной хижины одно. Весь B035 включает соседнюю застройку, центр блока **[21,138; 1,993; 20,420] м**; строгого совпадения площадей всей оболочки нет.
+ **B035** has a partial repetition of the **900×720 cm** framework, the center of the nominal wall volume **[18,600; −0,558; 3,188] m**. It contains the same pair of farms (`source 9956/9957`) and two front fields of area **13,104677 m²** against **13,104702 m²** at HUT_05. There are two fields in the back, one of the chosen huts. The entire B035 includes neighbouring development, the center of the block **[21,138; 1,993; 20,420] m**; there is no strict overlap of the entire shell area.
 
-## Новые игровые кадры для концепции
+## New game frames for the concept
 
-[`harbour-hut.bench`](../../../scripts/content/harbour-hut.bench), только `original`, полдень; NPC удалены из временной копии мира (`clear 1000000`, **1052 NPC**), эффекты и morph скрыты. Собственная папка Ryzen **`gothic-ai/harbour-hut`**, запуск через `gq quick` с GPU и эксклюзивным окном. Использован прежний неизменённый бинарник из своей папки `harbour-house`. Игра читает обычную общую установку с **`VerticalFOV=67.5`**: съёмка **не меняет эту настройку и не создаёт подмены конфига**. Широкоугольная папка старой переписи не используется.
+[`harbour-hut.bench`](../../../scripts/content/harbour-hut.bench),  `original` only, noon; NPC removed from the temporary copy of the world (`clear 1000000`, **1052 NPC**), effects and morph hidden. Own Ryzen **`gothic-ai/harbour-hut`** folder, run via `gq quick` with GPU and exclusive window. Used the previous unchanged binary from your folder `harbour-house`. The game reads the usual common setup with **`VerticalFOV=67.5`**: shooting **does not change this setting and does not create a config substitution**. The wide-angle folder of the old census is not used.
 
-| Кадр | Расстояние и высота глаза над землёй |
+| Frame | The distance and height of the eye above the ground |
 |---|---|
-| `front` | **6 м / 4 м**: подходы 15–25 м закрыты противоположными постройками, использовано разрешённое приближение и поднятие глаза |
-| `gable` | **5 м / 1,7 м**, входной торец целиком |
-| `three-quarter` | **13 м от центра / 1,7 м**, 45° со стороны переднего фасада и входного торца |
-| `window` | **4 м / 1,7 м**, переднее оконное поле |
-| `planks` | **3 м / 1,7 м**, доски между передними окнами |
-| `gable-close` | **4 м / 1,7 м**, фронтон снизу |
+| `front` | **6 m 4 m**:  15–25 m approaches are closed by opposite buildings, allowed approximation and eye lifting are used |
+| `gable` | **5 m 1,7 m**, front-end |
+| `three-quarter` | **13 m from centre / 1,7 m**, 45° front facade and entrance end |
+| `window` | **4 m 1,7 m**, front-field |
+| `planks` | **3 m 1,7 m**, cross-board front-window |
+| `gable-close` | **4 m 1,7 m**, pediment |
 
-Сохранены естественные заслонения: соседние строения, столбы и бельевая верёвка. Финальный запуск: **exit 0**, **6/6 кадров**, **[bench] done**, **0 подмен**, открыты все три портовых оригинала. Камеры и высоты земли записаны в JSON; сценарий воспроизводится из измеренных опорных точек.
+Natural obstructions are preserved: neighboring buildings, poles and linen rope. Final launch: **exit 0**, **6/6 staff**, **[bench] done**, **0 substitution**, all three port originals open. The cameras and heights of the earth are recorded in JSON; the scenario is reproduced from measured reference points.
 
 ```sh
 uv run --no-project --with numpy --with scipy --with pillow python scripts/content/harbour_hut.py \
@@ -108,39 +108,39 @@ uv run --no-project --with numpy --with scipy --with pillow python scripts/conte
   --draw reports/content/2026-10-harbour-house --captures "$HOME/.local/share/gothic-ai/harbour-hut/captures"
 ```
 
-## Обзорные кадры кандидатов перед выбором
+## Review of candidates before selection
 
-![Шесть блоков: front слева, three-quarter справа](candidates.jpg)
+![Six blocks: front on left, three-quarter on right](candidates.jpg)
 
-Лист — **1280×2544**, шесть строк по две панели **640×360**, **662 104 байта** (JPEG quality 90). Каждый полный игровой кадр 1280×720 уменьшен вдвое без обрезки. Подписи: id блока, ближайший waypoint/freepoint и площади трёх портовых текстур по всему блоку.
+Sheet - **1280×2544**, six lines of two panels **640×360**, **662 104 byte** (JPEG quality 90). Each full 1280×720 game frame is halved without being trimmed. Signatures: id block, nearest waypoint/freepoint and three port textures across the block.
 
-## Как считалась перепись
+## How the census was considered
 
-[`world-textures.cpp`](../../../scripts/content/world-textures.cpp), режим `--triangles`, читает только `Meshes.vdf`, `Meshes_Addon.vdf`, `Worlds.vdf`, `Worlds_Addon.vdf`; аддон перекрывает базу. Меш `NEWWORLD.ZEN` — BSP leaf-треугольники; статичные видимые vob `.3DS` → `.MRM`, `.MRM`, `.MSH` — с мировыми трансформами. NPC, декали, частицы и анимированные визуалы не входят. Записи содержат имя текстуры, visual/source, площадь, центр, ориентированную нормаль, три точки и три UV. Дополнительно выходят геометрия заслонений, направленные вверх грани с именами их материалов и waypoint/freepoint. Пиксели текстур, их превью и листы не открывались; image_gen не использовался.
+[`world-textures.cpp`](../../../scripts/content/world-textures.cpp),  `--triangles` mode, read only `Meshes.vdf`, `Meshes_Addon.vdf`, `Worlds.vdf`, `Worlds_Addon.vdf`; addon covers the base.  `NEWWORLD.ZEN` — BSP leaf Triangles; static visible vob `.3DS` → `.MRM`, `.MRM`, `.MSH` – with world transformations. NPC, decals, particles and animated visuals are not included. The records contain texture name, visual/source, area, center, oriented normal, three dots and three UV. Additionally, the geometry of the obscurations, directed upwards with the names of their materials and waypoint/freepoint. Texture pixels, previews and sheets were not opened; image_gen not used.
 
-Прямоугольник города: X от −180 до 230 м, Z от −240 до 180 м, как область города в `intent_cameras.py`. Включаются целые треугольники, чьи рамки XZ пересекают прямоугольник; геометрия на границе не обрезается. Сырые JSON и метаданные остаются вне git в `~/.local/share/gothic-ai/harbour-house/`.
+City rectangle: X from −180 to 230 m Z from −240 to 180 m as a city area in the `intent_cameras.py`. Entire triangles are included whose XZ frames cross the rectangle; geometry on the border is not cut off. Raw JSON and metadata remain outside git  `~/.local/share/gothic-ai/harbour-house/`.
 
-Отобрана 31 строка [city-materials.csv](../../../data/content/city-materials.csv); 30 текстур встречаются внутри прямоугольника, `NW_CITY_STONEWALL_02.TGA` отсутствует. Вошли классы: `bound_timber_tile`, `framed_masonry_tile`, `masonry_dressed`, `masonry_panel`, `masonry_rubble`, `planks_wall`, `quay_wall_tile`, `roof_shingle`, `roof_tiles`, `stone_strip`, `timber_frame_tile`, `timber_strip`, `window_wall_tile`.
+Selected 31 string [city-materials.csv](../../../data/content/city-materials.csv); 30 textures occur inside a rectangle, `NW_CITY_STONEWALL_02.TGA` is missing. Classes have entered: `bound_timber_tile`, `framed_masonry_tile`, `masonry_dressed`, `masonry_panel`, `masonry_rubble`, `planks_wall`, `quay_wall_tile`, `roof_shingle`, `roof_tiles`, `stone_strip`, `timber_frame_tile`, `timber_strip`, `window_wall_tile`.
 
-Это стены, оконные поля, балки, деревянные обвязки, дощатая обшивка и фронтоны, кровли, кладка, крепостные и подпорные стены с каменными обвязками. Исключены полы, земля, мостовые, пол причала, ступени, внутренняя конструкция крыши, `INSIDEWALL_*`, флаги/плющ и прочая альфа, сети, верёвки и предметы. Каменный бордюр причала `HAFENRANDSTEIN_01` исключён отдельно. У статичных vob сохраняются строительные семейства этой выгрузки `NW_CITY_BEAM*`, `NW_MISC_POOR_HUT_*`; пушки, сети, полки, вывески, корабль и отдельные доски исключены, даже если используют материал балки.
+These are walls, window fields, beams, wooden bandages, boardboard and pediments, roofs, masonry, fortress and retaining walls with stone straps. Excluded are floors, ground, pavements, berth floor, steps, roof interior, `INSIDEWALL_*`, flags/ivy and other alpha, nets, ropes and items.  `HAFENRANDSTEIN_01` stone curb excluded separately. Static vob the building families of this unloading are preserved `NW_CITY_BEAM*`, `NW_MISC_POOR_HUT_*`; cannons, nets, shelves, signage, ship and individual boards are excluded, even if the material of the beams is used.
 
-Выгружены **61 448** треугольников выбранных текстур. После фильтра предметных visual остаются **44 610**. [`building_survey.py census`](../../../scripts/content/building_survey.py) объединяет общие вершины с округлением до 1 см и грани с истинным минимальным расстоянием ≤50 см: вершина–грань, ребро–ребро и пересечения. Получены **244 компоненты**, из них **69 блоков** площадью ≥30 м². Общая стена объединяет соседние постройки в один блок.
+ **61 448** triangles of selected textures are unloaded. After the filter, the visual subject matter remains **44 610**. [`building_survey.py census`](../../../scripts/content/building_survey.py) combines common vertices with rounding to 1 cm and faces with true minimum distance ≤50 cm: top-face, edge-fin and intersections.  **244 components** obtained, of which **69 block** area ≥30 m². The common wall unites neighboring buildings into one block.
 
-Площадь — сумма 3D-площадей оболочки, а не площадь застройки и не площадь отдельного дома. Центр взвешен площадью; размеры — мировая рамка XYZ в метрах; шесть главных текстур — по убыванию площади; ориентир — ближайший waypoint/freepoint по 3D-расстоянию до центра. ID упорядочены по центру X, Z, Y и стабильны при неизменных входах.
+Area – the sum of 3D-shell space, not the building area and not the area of an individual house. Center weighed in square; dimensions - world frame XYZ in meters; six main textures - by decreasing area; guideline waypoint/freepoint by 3D-center distance. ID ordered in the center of X, Z, Y and stable at constant inputs.
 
-## Сверка дома у рынка
+## Reconciliation at home by the market
 
-**Пройдена: B052 содержит 271/271 эталонный треугольник шести текстур, пропусков 0.** Проверяется мультимножество имени текстуры, visual и трёх мировых вершин с точностью 0,001 см; порядок вершин не влияет, повторяющиеся треугольники учитываются по количеству. Дополнительная геометрия блока допустима. Источник — `~/.local/share/gothic-ai/texture-intent/market-house-measurement.json`.
+**Passed: B052 contains a 271/271 reference triangle of six textures, omissions 0.** Multiplicity of texture name, visual and three world tops is checked with 0,001 cm; the order of the vertices is not affected, repeated triangles are counted by the number of vertices. Additional geometry of the block is permissible. Source — `~/.local/share/gothic-ai/texture-intent/market-house-measurement.json`.
 
-Блок B052 рядом с `NW_CITY_MERCHANT_HUT_02_ENTRY`: **865 треугольников**, **1514,855 м²**, рамка **33,246 × 11,331 × 37,347 м**. Он содержит дом у рынка и соседнюю оболочку. Это проверка сохранности геометрии, а не попытка автоматически выделить отдельный дом.
+ B052 block next to `NW_CITY_MERCHANT_HUT_02_ENTRY`: **865 triangle**, **1514,855 m²**, frame **33,246 × 11,331 × 37,347 m**. It contains a house by the market and a neighboring shell. This is a geometry check, not an attempt to automatically separate a house.
 
-## Шесть кандидатов
+## Six candidates
 
-Фильтр: `HAFEN_HOLZWAND_02` ≥10 м² и рамка не больше **40 м по X и Z**. Сортировка — по сумме площадей `HAFEN_HOLZWAND_01`, `HAFEN_HOLZWAND_02`, `HAFEN_GIEBEL_01`, затем ID. B050 исключён из-за рамки **191,127 × 177,477 м** по земле; B035 также исключён: Z = **40,375 м**.
+Filter `HAFEN_HOLZWAND_02` ≥10 m² and frameless **40 m in X and Z**. Sorting by the sum of the areas `HAFEN_HOLZWAND_01`, `HAFEN_HOLZWAND_02`, `HAFEN_GIEBEL_01`, then ID. B050 excluded from **191,127 × 177,477 m** on the ground; B035 also excluded: Z = **40,375 m**.
 
-Площади ниже относятся ко всему блоку; обмер выбранной хижины по ручной рамке приведён выше.
+The areas below refer to the entire block; the measurement of the selected hut by hand frame is given above.
 
-| Блок | Оболочка, м² | HOLZWAND_01, м² | HOLZWAND_02, м² | GIEBEL_01, м² | Рамка X×Y×Z, м | Ориентир |
+| Block | Shell, m² | HOLZWAND_01, m² | HOLZWAND_02, m² | GIEBEL_01, m² | Frame X×Y×Z, m | Landmark |
 |---|---:|---:|---:|---:|---|---|
 | B037 | 1012.778 | 272.034 | 157.497 | 17.094 | 23.62 × 6.03 × 25.02 | `NW_CITY_HABOUR_POOR_AREA_HUT_05_BED_02` |
 | B036 | 1012.458 | 272.099 | 152.842 | 21.125 | 23.44 × 5.67 × 25.12 | `NW_CITY_HABOUR_HUT_05_IN` |
@@ -149,21 +149,21 @@ uv run --no-project --with numpy --with scipy --with pillow python scripts/conte
 | B034 | 1510.885 | 203.139 | 157.459 | 14.966 | 26.58 × 9.08 × 16.79 | `NW_CITY_HABOUR_TAVERN01_STAND_01` |
 | B023 | 521.970 | 113.986 | 92.019 | 28.233 | 19.91 × 19.63 × 16.74 | `NW_LIGHTHOUSE_IN_07` |
 
-## Камеры и съёмка
+## Cameras and footage
 
-[`harbour-house.bench`](../../../scripts/content/harbour-house.bench) порождён из переписи. Основа фасада — крупнейшее связное копланарное поле `HOLZWAND_02`: нормали в пределах 5°, плоскости в пределах 0,5 см, общие вершины ≈1 см. Затем берутся все треугольники оболочки блока, у которых все три вершины лежат в полосе **±50 см** от этой плоскости. Наружная сторона направлена от центра блока; это разворачивает внутренние исходные нормали B031 и B023.
+[`harbour-house.bench`](../../../scripts/content/harbour-house.bench) census-born. The basis of the facade is the largest connected coplanar field `HOLZWAND_02`: normal within 5°, the plane within 0,5 cm, the general vertices ≈1 cm. Then all triangles of the block shell are taken, with all three vertices lying in the **±50 cm** band from this plane. The outer side is directed from the center of the block; this is the internal B031 standard and B023.
 
-Кадр охватывает фасад по высоте от основания до деревянного конька, по горизонтали — с полями **3 м** с каждой стороны. Верх берётся по кровлям `ROOF_01/04` и `HAFEN_GIEBEL_01`, поэтому у B023 учитывается конёк **29,956 м**, а не верх каменной башни **43,724 м**. `front` смотрит прямо на плоскость; `three-quarter` — с той же наружной стороны под **45°**. Позиции могут смещаться вдоль фасада, сохраняя эти углы.
+The frame covers the facade in height from the base to the wooden skate, horizontally - with **3 m** fields on each side. The top is taken on the roofs of `ROOF_01/04` and `HAFEN_GIEBEL_01`, so B023 takes into account the **29,956 m** tip, not the top of the stone tower **43,724 m**. `front` stare planely; `three-quarter` — from the same outside **45°**. Positions can shift along the facade, preserving these angles.
 
-Глаз во всех 12 позициях находится **на 170 см над опорной землёй**. Опора выбирается по материалам улиц, мостовой, почвы и скал; крыши, внутренние полы, деревья, вода и альфа исключены. Видимость выбранного поля проверяется лучами по **904 971** треугольнику мира и видимых статичных vob, включая деревья и предметы. Естественные заслонения в плотной застройке и растительность на кадрах сохраняются.
+The eye in all 12 positions is **at 170 cm above the reference ground**. Support is selected according to the materials of streets, pavement, soil and rocks; roofs, interior floors, trees, water and alpha are excluded. The visibility of the selected field is checked by rays on the **904 971** triangle of the world and visible static vob, including trees and objects. Natural overshadowing in dense buildings and vegetation on the frames are preserved.
 
-В узких переулках использован вертикальный **FOV 125°**. `capture-quality-pilot.sh` создаёт в собственной папке съёмки ссылки на исходную установку и отдельный `SystemPack.ini` с этим FOV; общий конфиг игры не меняется. Проекция при расчёте камеры использует тот же угол, формат 1280×720 и запас 4% от края. Это широкоугольные обзорные кадры для выбора постройки.
+In narrow alleys used vertical **FOV 125°**. `capture-quality-pilot.sh` creates in its own shooting folder links to the original installation and a separate `SystemPack.ini` with this FOV; the overall game configuration does not change. The projection uses the same angle, 1280×720 format and 4% margin from the edge. This is a wide-angle view frames for choosing a building.
 
-Полдень, эффекты и morph скрыты. Штатная команда `clear 1000000` убрала **1052 NPC** только из временного мира этого запуска; это исключает оставшиеся отдельные головы после скрытия Animated. Сохранение берётся копией. Рабочий контент, staging, концепт и текстуры дома у рынка не менялись.
+Noon, Effects and morph Hidden.  `clear 1000000` staff team removed **1052 NPC** from the time world of this launch; this eliminates the remaining individual heads after hiding Animated. The preservation is taken by copy. Work content, staging, concept and textures at home have not changed.
 
-Съёмка — только `original`, через `gq quick` с GPU и эксклюзивным окном на Ryzen, собственная папка `QUALITY_PILOT_TASK=gothic-ai/harbour-house`. Использован ранее собранный в этой папке неизменённый движок. Финальная игра: **exit 0, 12/12 PNG 1280×720, [bench] done, 0 подмен ресурсов**; открыты все три портовых оригинала. Валидатор требует шесть пар `Bxxx-front` / `Bxxx-three-quarter`, пустой индекс и отсутствие ошибок игры. Полные PNG, game.log, exit.txt и census.json лежат в `~/.local/share/gothic-ai/harbour-house/captures/original/`.
+Shooting – only `original`, through `gq quick` with GPU and exclusive window on Ryzen, own folder `QUALITY_PILOT_TASK=gothic-ai/harbour-house`. Used previously assembled in this folder unmodified engine. Final game: **exit 0, 12/12 PNG 1280×720, [bench] done, 0 substitution**; all three original port ports are open. The validator requires six `Bxxx-front` / `Bxxx-three-quarter` pairs, an empty index and no game errors. Complete PNG, game.log, exit.txt and census.json lie in the `~/.local/share/gothic-ai/harbour-house/captures/original/`.
 
-## Воспроизведение
+## Reproduction
 
 ```sh
 work="$HOME/.local/share/gothic-ai/harbour-house"
@@ -195,7 +195,7 @@ rsync -a "ryzen:$remote_task/survey.json" "$work/survey.json"
 rsync -a "ryzen:$remote_task/harbour-house.bench" scripts/content/
 ```
 
-Съёмка и лист (используется собранный в этой папке неизменённый движок):
+Shooting and (sheet uses the unmodified engine assembled in this folder):
 
 ```sh
 QUALITY_PILOT_TASK=gothic-ai/harbour-house scripts/content/capture-quality-pilot.sh \
@@ -204,14 +204,14 @@ uv run --no-project --with numpy --with scipy --with pillow python scripts/conte
   --metadata "$work/survey.json" --captures "$work/captures"
 ```
 
-## Проверки
+## Checks
 
-- `scripts/content-textures.sh --self-test`: **27/27**, exit 0. Выгрузка: **61 448** выбранных треугольников, **36 616** направленных вверх граней с материалами, **904 971** грань заслонений; 2959 waypoint и 2289 freepoint.
-- Синтетика `test_building_survey.py`: **31/31**. Общая стена, порог 50/50,01 см, расстояния и пересечения, отбор классов и предметов, включение эталона с учётом повторов, граница 40 м, фасадная полоса/поля, наружная сторона, высота кровли, земля, смещение камеры, 12 кадров и лист.
-- Контентные тесты, финальная проверка на Mac: **876 passed, 2 deselected за 73,99 с**, exit 0. Из них **9** новых проверок копланарных полей, UV и сигнатуры повторов, **7** проверок шестикадрового режима. Команда ниже исключает оба варианта указанного пользователем `mesh3d/test_run_mesh3d.py::test_restore_records_each_service_readiness_independently`: ранее чужой тест с таймаутом 20 с падал под нагрузкой; его код не менялся.
-- Первый запуск того же набора на Ryzen: **871 passed, 5 failed, 2 deselected за 72,34 с**. Четыре вложенных shell-запуска не нашли `uv` в PATH; пятый — существующий `test_legacy_fields_are_byte_identical_on_stripes_with_alpha`, чей двоичный эталон явно снят Apple clang 21 / arm64 macOS. Эти модули не менялись; финальная проверка выполнена на соответствующей Mac-платформе.
-- `python3 scripts/content/map_textures.py check`: **78 строк**, exit 0.
-- Обзорная съёмка: **12/12**, exit 0, **0** подмен; лист **662 104 байта**. Новая съёмка выбранной хижины: **6/6**, exit 0, **0** подмен; лист **356 727 байт**. Обмер: **1481 UV-треугольник, 25 стеновых полей**, четыре PNG **1800×1180**.
+- `scripts/content-textures.sh --self-test`: **27/27**, exit 0. Unloading: **61 448** of selected triangles, **36 616** of upward facing materials, **904 971** edge of obscurity; 2959 waypoint and 2289 freepoint.
+- Synthetics `test_building_survey.py`: **31/31**. Common wall, threshold 50/50,01 cm, distances and intersections, class and object selection, repetition reference inclusion, 40 m boundary, facade strip/field, exterior, roof height, ground, camera displacement, 12 frames and sheet.
+- Content Tests, Final Testing Mac: **876 passed, 2 deselected  73,99 with**, exit 0. Among them are **9** new coplanar field checks, UV and repeat signature, **7** six-frame mode checks. The command below excludes both variants of the `mesh3d/test_run_mesh3d.py::test_restore_records_each_service_readiness_independently` user specified: previously someone else's 20 timeout test with a fall under load; his code hasn't changed.
+- First launch of the same set of Ryzen: **871 passed, 5 failed, 2 deselected  72,34 with**. Four nested shell launches failed to find `uv` in the PATH; the fifth is the existing `test_legacy_fields_are_byte_identical_on_stripes_with_alpha`, whose binary standard is explicitly removed Apple clang 21 / arm64 macOS. These modules haven't changed; final check performed on the corresponding Mac platform.
+- `python3 scripts/content/map_textures.py check`: **78 line**, exit 0.
+- Survey: **12/12**, exit 0, **0** Substitute; sheet **662 104 byte**. New footage of the selected hut: **6/6**, exit 0, **0** substitution; sheet **356 727 byte**. Measurement: **1481 UV-triangle, 25 wall fields**, four PNG **1800×1180**.
 
 ```sh
 OPENBLAS_NUM_THREADS=1 uv run --no-project --with pytest --with numpy --with pillow --with scipy \

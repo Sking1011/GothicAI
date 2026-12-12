@@ -1,56 +1,56 @@
-# Исследование: Blender Mantaflow FLIP → 6-Way Lighting + Optical Flow Flipbooks для водопадов OpenGothic
+# Research Blender Mantaflow FLIP → 6-Way Lighting + Optical Flow Flipbooks for waterfalls OpenGothic
 
-Дата: 2026-12-02  
-Ветка: `feat/waterfall-flip-6way`  
-База: [отчёт Этапа 1 (v1–v3.1)](README.md), [конвейер огня (`scripts/content/fire/`)](../../../scripts/content/fire/fire_flipbook.py)
-
----
-
-## 1. Цель и эталон с числами
-
-После влития PR #1987 (водопады v3.1) физика траекторий, `rayQuery`-коллизии со скалами и базовый объём работают чисто, но форма отдельных падающих комьев, всплесков и буруна всё ещё рисуется по процедурным картам шума (6 144 частиц, `WaterfallMist = 2,451 мс` на RTX 3080 в 1440p).
-
-**Цель:** заменить процедурную форму частиц на **настоящую офлайн-симуляцию воды Blender Mantaflow FLIP**, запечённую в **6-Way Lighting + Optical Flow (Motion Vector) флипбуки** по стандарту AAA (*God of War*, *Uncharted*, *UE5 Niagara*):
-- **Реалистичная пластика воды:** живые рваные комья, тяжёлые падающие языки, корона всплесков и кипящий бурун из настоящего 3D FLIP-решателя с вторичными частицами `Spray / Foam / Bubbles`.
-- **Настоящий 3D-объём и самозатенение под любым углом солнца и ночью:** 6 ортогональных карт направленного освещения (`+X, +Y, +Z` и `-X, -Y, -Z`) из Cycles path-tracing сквозь объём воды, включая реальный контровой просвет (`-Z` / back-scattering) и верхне-нижний контраст неба и отражения озера (`+Y` vs `-Y`).
-- **Шелковистая анимация без стробоскопа:** 2D Optical Flow (`cv2.DISOpticalFlow`) между соседними кадрами флипбука (`8×8 = 64` кадра `256×256` в `2048×2048`).
-- **Быстрее на GPU:** богатые объёмные 6-way FLIP-кластеры позволяют сократить число частиц с `6 144` до `~2 560–3 072` (цель: `WaterfallMist` в 1440p `< 1,4 мс` вместо `2,45 мс` при ощутимо более киношной картинке).
+Date: 2026-12-02<br>
+Branch: `feat/waterfall-flip-6way`<br>
+Base: [report Stage 1 (v1–v3.1)](README.md), [pipeline (`scripts/content/fire/`)](../../../scripts/content/fire/fire_flipbook.py)
 
 ---
 
-## 2. Как это решают в индустрии и какие есть ловушки
+## 1. Goal and quantitative reference
 
-| Ловушка | Как решаем в OpenGothic |
+After the infusion PR #1987 (waterfalls v3.1) trajectory physics `rayQuery`- collisions with rocks and base volume work cleanly but the shape of individual falling comas, bursts and buroons is still drawn from procedural noise maps (6 144 particles, `WaterfallMist = 2,451 мс` on RTX 3080 in the silk 1440p).
+
+**Goal:** replace the procedural form of the particles with **offline water simulation Blender Mantaflow FLIP** baked in **6-Way Lighting + Optical Flow (Motion Vector) flipbook** according to the standard AAA (*God of War*, *Uncharted*, *UE5 Niagara*):
+- **Realistic plastic water:** live torn comas, heavy falling tongues, crown of bursts and boiling buroon from a real 3D FLIP solver with secondary particles `Spray / Foam / Bubbles`.
+- **Real 3D volume and self-shading at any angle of the sun and at night:** 6 orthogonal directional lighting maps (`+X, +Y, +Z` and `-X, -Y, -Z`) from Cycles path-tracing through the volume of water including the real counter-light (`-Z` / back-scattering) and the upper-lower contrast of the sky and the lake reflections (`+Y` vs `-Y`).
+- **Silky animation without a strobescope:** 2D Optical Flow (`cv2.DISOpticalFlow`) between adjacent frames of the flipbook (`8×8 = 64` frame `256×256` in `2048×2048`).
+- **Hurry up GPU:** voluminous 6-way FLIPClusters allow for a reduction in the number of particles `6 144` up to `~2 560–3 072` (Goal `WaterfallMist` in 1440p `< 1,4 мс` instead `2,45 мс` with a more dramatic picture).
+
+---
+
+## 2. How the industry decides and what are the traps
+
+| Trap | How do we decide in OpenGothic |
 |---|---|
-| Рендерить 6 отдельных источников света на каждый кадр = 6× времени рендера в Cycles | **2-проходный RGB-мультиплекс Cycles:** в Проходе A три чистых монохромных источника `R = +X`, `G = +Y`, `B = +Z` на чисто белом рассеивающем материале воды/пены дают сразу 3 направления + Alpha за 1 рендер; в Проходе B `R = -X`, `G = -Y`, `B = -Z` дают остальные 3 направления + Normal/Spec маску за 1 рендер (ускорение ×3 на Apple Silicon Metal Cycles). |
-| Жёсткий «прыжок» на стыке петли или стробоскоп при медленном воспроизведении | Автоматический поиск наилучшего окна зацикливания с кросс-фейдом (`fade = 12` кадров, как `--search` в `fire_atlas.py`) + расчёт циклического **DIS Optical Flow** (`frame[k] → frame[(k+1)%N]`) в каналах `RG` третьей текстуры. |
-| Обрезка краёв ячейки и артефакты билинейного фильтра на границе тайла `8×8` | В каждой ячейке оставляем безопасное поле `6–8 %` с мягким краевым затуханием к `alpha = 0` и зажимаем UV строго внутри ячейки `[0.5/256 .. 255.5/256]` + генерируем mip-цепочку по ячейкам (в DXT5/RGBA8). |
-| Тяжёлые `.dds` и `.blend` запрещены в git (`scripts/large_files.py`) | Скрипты генерации и упаковки живут в git (`scripts/content/water/`), а готовые DXT5-атласы (6 файлов `2048×2048` по `~2,7 МБ` для `surge` и `boil`) ставятся в `OPENGOTHIC_CONTENT/materials/own-waterfall/` по точному образцу огня (`torch_fire_content.py`). |
-| Запуск игры без `OPENGOTHIC_CONTENT` (CI, `island.sh`, чистая установка) | Движок лениво ищет 6 атласов в `OPENGOTHIC_CONTENT/materials/own-waterfall/`; если их нет или задан `OPENGOTHIC_WATERFALL_FLIPBOOK=0` / `waterfall flipbook off`, мгновенно и без ошибок работает прежний процедурный путь v3.1. |
+| Render 6 of individual light sources per each frame = 6 x render time in Cycles | **2- RGB-multiplex Cycles:** in Passage A, three pure monochrome sources are `R = +X`, `G = +Y`, `B = +Z` on pure white water/foam dispersing material gives 3 direction + Alpha for 1 render; in the B `R = -X`, `G = -Y`, `B = -Z` give 3 directions Normal/Spec mask-by 1 renderer (acceleration x3 on Apple Silicon Metal Cycles). |
+| Hard "jump" at the junction of the loop or strobescope with slow playback | Automatic search for the best looping window with cross-face (`fade = 12` frames as `--search` in `fire_atlas.py`) + calculation of cyclic **DIS Optical Flow** (`frame[k] → frame[(k+1)%N]`) in `RG` channels of the third texture. |
+| Trimming of the edges of the cell and artifacts of a bilinear filter at the boundary of the tile `8×8` | In each cell, leave a safe `6–8 %` field with a soft edge attenuation to `alpha = 0` and clamping UV strictly inside the `[0.5/256 .. 255.5/256]` cell + generate a mip chain by cell in the (cell DXT5/RGBA8). |
+|  `.dds` and `.blend` are prohibited in the git (`scripts/large_files.py`) | Generation and packaging scripts live in git (`scripts/content/water/`), a ready-made DXT5-atlases (6 file `2048×2048` by `~2,7 МБ` for `surge` and `boil`) are set in `OPENGOTHIC_CONTENT/materials/own-waterfall/` from an exact fire pattern (`torch_fire_content.py`). |
+| Starting a game without `OPENGOTHIC_CONTENT` (CI, `island.sh`, clean installation) | Engine lazily looking for 6 atlases in `OPENGOTHIC_CONTENT/materials/own-waterfall/`; if there are no or `OPENGOTHIC_WATERFALL_FLIPBOOK=0` / `waterfall flipbook off`, the previous procedural path works instantly and without errors v3.1. |
 
 ---
 
-## 3. Проверка инструментов и архитектуры движка
+## 3. Checking tools and engine architecture
 
 - **Blender:** `Blender 5.2.0 LTS` (`/opt/homebrew/bin/blender`, Metal Cycles + Mantaflow FLIP).
-- **Python / OpenCV:** `uv run --offline --with numpy --with pillow --with opencv-python-headless` — `OpenCV 5.1.0` с `DISOpticalFlow_create` работает офлайн.
-- **Упаковка DXT5:** готовый быстрый BC3-кодировщик в `scripts/content/test-material.py` (уже используется в `scripts/content/fire/fire_atlas.py`).
-- **Движок (`OpenGothic`):**
-  - `Resources::loadContentImage(relPath)` (по образцу `loadDecalTexture` в `resources_textures.cpp`) загружает `.dds`/`.png` из `OPENGOTHIC_CONTENT/materials/own-waterfall/` в `Tempest::Texture2d` с мип-мапами.
-  - Два набора атласов (по 3 текстуры на набор, `RGBA8` / `DXT5`, `2048×2048`, `8×8 = 64` ячейки):
-    1. **`wf_surge_{pos,neg,mv}.dds`** — падающие тяжёлые комья и рваные струи (`Kind 0` и `Kind 1`).
-    2. **`wf_boil_{pos,neg,mv}.dds`** — кипящий 3D-бурун чаши удара и объёмная дымка (`Kind 2` и `Kind 3`).
-  - В `Renderer::drawWaterfallMist` (`renderer_post.cpp`) подключаем 6 текстур на `binding = 11..16` (при отсутствии — `Resources::fallbackBlack()`), и передаём 16-байтовый push (`uint useFlipbook`, `float mvScale`, `uint gridCols`, `uint gridRows`).
-  - В `waterfall_particles.frag`: при `useFlipbook != 0` выполняем **2-фазный Optical Flow lookup** + **точную 6-Way формулу освещения** от солнца (с VSM-тенью), направленного неба (`+Y`), отражения озера (`-Y`) и контрового SSS (`-Z`), плюс GGX-искры по нормали из `mv.ba`!
-  - Управление: `[INTERNAL] waterfallFlipbook=1|0`, `OPENGOTHIC_WATERFALL_FLIPBOOK=1|0`, команда стенда `waterfall flipbook on|off|default`.
+- **Python / OpenCV:** `uv run --offline --with numpy --with pillow --with opencv-python-headless` — `OpenCV 5.1.0`  `DISOpticalFlow_create` is offline.
+- **Packaging DXT5:** quick BC3 encoder in `scripts/content/test-material.py` (already used in the `scripts/content/fire/fire_atlas.py`).
+- **Engine (`OpenGothic`):**
+  - `Resources::loadContentImage(relPath)` (modeled on `loadDecalTexture` in `resources_textures.cpp`) loads `.dds`/`.png` from `OPENGOTHIC_CONTENT/materials/own-waterfall/` to `Tempest::Texture2d` with Mip Maps.
+  - Two sets of atlases (3 textures per set, `RGBA8` / `DXT5`, `2048×2048`, `8×8 = 64` cells):
+    1. **`wf_surge_{pos,neg,mv}.dds`** — heavy falling comas and ragged jets (`Kind 0` and `Kind 1`).
+    2. **`wf_boil_{pos,neg,mv}.dds`** — boiling 3D-burun of the impact bowl and volumetric haze (`Kind 2` and `Kind 3`).
+  - In `Renderer::drawWaterfallMist` (`renderer_post.cpp`), we connect 6 textures to `binding = 11..16` (in the absence of `Resources::fallbackBlack()`), and we're going to send 16 bytes push (`uint useFlipbook`, `float mvScale`, `uint gridCols`, `uint gridRows`).
+  -  `waterfall_particles.frag`: `useFlipbook != 0` performs **2-phase Optical Flow lookup** + **precise 6-Way lighting-formula** from the sun (with VSM shadow) directional sky (`+Y`), reflection of the lake (`-Y`) and counter SSS (`-Z`), plus GGX-sparks by normal from the `mv.ba`!
+  - Control: `[INTERNAL] waterfallFlipbook=1|0`, `OPENGOTHIC_WATERFALL_FLIPBOOK=1|0`, test bench team `waterfall flipbook on|off|default`.
 
 ---
 
-## 4. Способ приёмки
+## 4. Acceptance procedure
 
-1. **Офлайн-приёмка атласов до интеграции:** визуальная проверка контакт-листов (`pos`, `neg`, `alpha`, `optical flow`) и превью-видео зацикленных 64-кадровых клипов `surge` и `boil` (проверка живой физики воды, чёткого 6-way рельефа и отсутствия шва петли).
-2. **Игровая 1080p A/B приёмка на RTX 3080 (`v3.1 procedural` vs `v4 FLIP 6-Way`):**
-   - Водопад Ксардаса (широкий план, крупный план, чаша удара, ночь `23:00`) + второй водопад `NEWWORLD`.
-   - **Два живых 1080p MP4-клипа** (`xardas_live.mp4`, `second_live.mp4`) для оценки плавности Optical Flow и массы в движении.
-3. **Замер GPU в 2560×1440 (`quiet` exclusive, `OPENGOTHIC_GPU_PASSES=1`):** проверка, что `WaterfallMist` стал **быстрее** v3.1 (`< 1,5 мс`) при заметно более киношном качестве, а вдали (`> 140 м`) остаётся `0,000 мс`.
-4. **Тесты и платформа:** `gothic-taa-test` (CPU-зеркало 6-way весов и Optical Flow UV-зажима, Mac + Linux), `scripts/island.sh` (работа без атласов на fallback), `check.py`, `debt.py`, `engine_layers.py`, `large_files.py`.
+1. **Offline acceptance of atlases before integration:** visual check of contact lists (`pos`, `neg`, `alpha`, `optical flow`) and preview videos of looped 64 frames clip `surge` and `boil` (A test of living water physics, clear water physics 6-way relief and lack of a loop seam).
+2. **Game-playing 1080p A/B acceptance RTX 3080 (`v3.1 procedural` vs `v4 FLIP 6-Way`):**
+   - Xardas Falls (broad plan, close-up, bowl of impact, night `23:00`) + second waterfall `NEWWORLD`.
+   - **Two alive 1080p MP4- clip** (`xardas_live.mp4`, `second_live.mp4`) to assess Optical Flow smoothness and mass in motion.
+3. **Measurement of GPU in 2560×1440 (`quiet` exclusive, `OPENGOTHIC_GPU_PASSES=1`):** check that `WaterfallMist` became **faster** v3.1 (`< 1,5 мс`) at a noticeably more cinematic quality, and in the distance (`> 140 м`) remains `0,000 мс`.
+4. **Tests and platform:** `gothic-taa-test` (CPU-mirror 6-way weights Optical Flow UV-Clamp Mac + Linux), `scripts/island.sh` (work without atlases on the fallback), `check.py`, `debt.py`, `engine_layers.py`, `large_files.py`.

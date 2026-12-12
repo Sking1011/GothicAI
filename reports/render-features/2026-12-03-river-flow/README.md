@@ -1,118 +1,118 @@
-# Этап 2: Реки, горные ручьи и прогрессивный 2.5D-поток вокруг игрока (`RiverFlow`)
+# Stage 2Rivers, mountain streams and progressive 2.5D-flow around the player (`RiverFlow`)
 
-Дата исследования: 2026-12-03.
-Ветка: `feat/river-flow`.
-Связанный план: [docs/graphics-plan.md](../../../docs/graphics-plan.md) («Реки и водопады — Этап 2»).
+Date of study: 2026-12-03.
+Branch: `feat/river-flow`.
+Related Plan: [docs/graphics-plan.md](../../../docs/graphics-plan.md) ("Rivers and Falls - Stage 2").
 
-## 1. Как это выглядит и работает в природе (эталон с числами)
+## 1. How it looks and works in nature standard (with numbers)
 
-1. **Скорость течения и уклон русла:**
-   - Спокойная равнинная река (Монастырская река в Хоринисе): `0.5–1.2 м/с`, мягкая продольная рябь, чёткие отражения неба и берегов, локальные буруны только у опор моста и береговых камней.
-   - Горная река с перекатами (ущелье от второго водопада к долине Онара, уклон `5–35°`): `1.8–4.5 м/с`, продольно вытянутые нити течения, белая кружевная пена порогов на перегибах уклона (`slope > 0.16`) и в сужениях русла.
-   - Каменистый горный ручей (каскад от озера у башни Ксардаса к нижнему водопаду, перепад `~15 м`): тонкий слой быстрой воды `5–25 см` поверх мокрых тёмных камней; камень темнеет и блестит (`roughness 0.08–0.16`), на перепадах (`slope > 0.22`) вода вспенивается в белые прожилки, повторяющие рельеф камней.
-2. **Обтекание препятствий и кильватер актёров:**
-   - Поток, встречая валун или береговой выступ, тормозится на наветренной стороне (образуя приподнятую «подушку» — bow wave и белую пену на стыке) и ускоряется по касательной вдоль боков, оставляя за камнем V-образный след и завихрения пены.
-   - Движущийся в воде человек/существо (ходьба вброд `1.2–2.0 м/с`, бег `3.5–5.5 м/с`, плавание `1.5 м/с`) создаёт физический V-образный кильватер Кельвина (полуугол `~19.5°` на глубокой воде, шире на мелководье), концентрические круги шагов (фазовая скорость гравитационных волн `c ≈ 1.1–1.5 м/с`) и шлейф пузырьков, который **сносится вниз по течению** со скоростью реки `v_flow`.
-3. **Затухание и масштаб волн:**
-   - Гравитационные волны на мелководье с длиной `0.25–1.5 м` затухают за `2–4 с`; на границе окна симуляции волны обязаны поглощаться без обратного отражения (sponge layer), а от реальных берегов и валунов — отражаться (граничное условие Неймана `∂h/∂n = 0`).
+1. **Current speed and channel gradient:**
+   - Calm plain river (Monastic river in Khorinis): `0.5–1.2 м/с`, soft longitudinal ripples, clear reflections of the sky and banks, local storms only at the bridge supports and coastal stones.
+   - Mountain river with rolls (gorge from the second waterfall to the Onara valley, slope `5–35°`): `1.8–4.5 м/с`, longitudinally elongated threads of the current, white lace foam of rapids at inflections of slope (`slope > 0.16`) and in narrowing of the channel.
+   - Rocky mountain stream (cascade from the lake near the tower of Xardas to the lower waterfall, `~15 м` drop): a thin layer of fast water `5–25 см` on top of wet dark stones; stone darkens and shines (`roughness 0.08–0.16`), at drops (`slope > 0.22`) water foams into white streaks, repeating the relief of the stones.
+2. **Flowing obstacles and the kilvater of actors:**
+   - The flow, meeting a boulder or a shore ledge, is slowed down on the windward side (forming a raised "cushion" - bow wave and white foam at the junction) and accelerates along the sides along the tangent, leaving behind the stone a V-shaped trace and foam swirls.
+   - A person/being moving in water walking (for a wagon `1.2–2.0 м/с`jog `3.5–5.5 м/с`,swimming `1.5 м/с`) creates a physical V-kelvin-shaped kilvater (half-angle `~19.5°` deep water wider in shallow waters), concentric circles of steps (phase velocity of gravitational waves `c ≈ 1.1–1.5 м/с`) and a plume of bubbles, which **downstream** with river speed `v_flow`.
+3. **Attenuation and wave scale:**
+   - Gravitational waves in shallow water with a length of `0.25–1.5 м` fade away `2–4 с`; at the boundary of the simulation window, waves must be absorbed without reflex (sponge layer), and from real shores and boulders must be reflected (Neumann boundary condition `∂h/∂n = 0`).
 
-## 2. Как это делают в современных играх и главные ловушки
+## 2. How to do it in modern games and the main traps
 
-По разбору реальных продакшен-систем (*Red Dead Redemption 2*, *God of War Ragnarök*, *Far Cry 5*, *Ghost of Tsushima*, *Uncharted 4*):
+Discussing Real Production Systems (*Red Dead Redemption 2*, *God of War Ragnarök*, *Far Cry 5*, *Ghost of Tsushima*, *Uncharted 4*):
 
-- **Двухфазная flow-карта (Flow Map, LOD 1):** вместо одного скролла UV (эффект «ползущего резинового ковра») поверхность сэмплируется дважды со сдвигом фазы на полцикла (`frac(t)`, `frac(t + 0.5)`) и треугольной интерполяцией `abs(2*phase - 1)`, причём векторы скорости `(vx, vz)` локально огибают берега и камни.
-- **Каскадная 2.5D-симуляция в окне вокруг игрока (LOD 0):** 2D-решатель волнового уравнения с адвекцией по полю течения (`256×256` в окне `32×32 м`, `12.5 см/тексель`) считается за `< 0.10 мс` на GPU и даёт живые отражающиеся волны, буруны у валунов и кильватеры всех актёров в воде. Это оптимальный шаг прогрессивного LOD поверх `mainWater`: на дистанции `> 16 м` работает аналитическая flow-карта LOD 1, внутри `0–16 м` плавно примешивается 2.5D-симуляция LOD 0.
+- **Two-phase flow card (Flow Map, LOD 1):** instead of a single UV scrolling (the "crawling rubber carpet" effect), the surface is sampled twice with a phase shift by half-cycle (`frac(t)`, `frac(t + 0.5)`) and a triangular interpolation of `abs(2*phase - 1)`, with the `(vx, vz)` speed vectors locally bending the shores and stones.
+- **Cascade 2.5DSimulation in the window around the player (LOD 0):** 2D-the solver of the wave equation with advection on the field of flow (`256×256` in the `32×32 м`, `12.5 см/тексель` window) is considered to be `< 0.10 мс` on GPU and gives live reflected waves, boulders and kilvaters of all actors in the water. This is the optimal step of progressive LOD over `mainWater`:  `> 16 м` is an analytical flow card LOD 1, inside `0–16 м` smoothly 2.5D-simulation LOD 0.
 
-**Ловушки, которых нужно избежать сразу:**
-1. **«Ползущий ковёр» и пульсация фаз:** если цикл слишком короткий или скорость не нормирована, текстура заметно «дышит». Решение: цикл `T = 2.4 с` + пространственный сдвиг фазы от шума (flow-jitter) + использование бесшовной curl-карты `waterfallFluidTex` (`1024²`), а не низкочастотного шума.
-2. **Плавающая сетка (clipmap swimming):** если сдвигать окно 2.5D-симуляции на дробную величину камеры, билинейная репроекция каждый кадр размывает волны в кашу. Решение: жёсткая привязка origin окна к целым текселям (`12.5 см`) и целочисленный `texelFetch`-перенос на `(shiftX, shiftZ)` без фильтрации.
-3. **Отражение от края окна симуляции:** без поглощающей зоны волны отскакивают от квадратной границы `32×32 м`. Решение: полоса поглощения `16 px` (`2 м`) у краёв + плавное радиальное затухание веса LOD 0 в диапазоне `11.5–15.0 м`.
-4. **Неустойчивость CFL:** волновое уравнение взрывается при `c * dt / dx > 0.707`. Решение: фиксированные подшаги (`dt_sub <= 0.008 с`, `c = 140 см/с`, `dx = 12.5 см` → число Куранта `0.09`, плюс мягкое ограничение высоты `clamp(h, -18, 18)` и демпфирование).
-5. **Ложные круги от актёров на мосту:** NPC, идущий по мосту над Монастырской рекой, в 2D XZ находится «над водой». Решение: инжектировать импульс актёра только если его высота ног `pos.y` попадает в коридор `[waterY - 190 см, waterY + 35 см]`, вычисленный по реальной высоте водной ячейки.
-6. **Разрыв земли на горном ручье Готики II:** попытка перевести `NW_NATURE_SMALL_STREAM_01` в прозрачный пасс `Material::Water` оставит дыру в небо (подробно ниже).
+**Traps that you need to avoid immediately:**
+1. **"Crawling Carpet" and Pulsing Phase:** if the cycle is too short or the speed is not normalized, the texture noticeably "breathes". Solution: `T = 2.4 с` cycle + space phase shift from noise (flow-jitter) + use of a seamless curl card `waterfallFluidTex` (`1024²`) rather than low-frequency noise.
+2. **Floating net (clipmap swimming):** shifting 2.5D- simulations on fractional size of the camera, bilinear reproduction each frame blurs the waves into porridge. Solution: hard binding of origin window to whole texels (`12.5 см`) and integer `texelFetch` transfer to `(shiftX, shiftZ)` without filtering.
+3. **Reflection from the edge of the simulation window:** without absorbing zone, waves bounce off the square boundary `32×32 м`. Solution: `16 px` (`2 м`) at the edges + smooth radial weight attenuation LOD 0 in the range `11.5–15.0 м`.
+4. **Insecurity CFL:** wave equation explodes when `c * dt / dx > 0.707`. Solution: fixed substeps (`dt_sub <= 0.008 с`, `c = 140 см/с`, `dx = 12.5 см` → `0.09` Courant number, plus soft `clamp(h, -18, 18)` height limit and damping).
+5. **False circles from actors on the bridge:** NPC, going over the bridge over the Monastyrskaya river, 2D XZ is over "the water". Solution: Inject the actor's pulse only if his height of the legs `pos.y` falls into the `[waterY - 190 см, waterY + 35 см]` corridor, calculated from the real height of the water cell.
+6. **The rupture of the earth on the mountain stream of Gothic II:** attempting to translate `NW_NATURE_SMALL_STREAM_01` into a transparent pass `Material::Water` will leave a hole in the (sky details below).
 
-## 3. Аудит данных Готики II и возможностей движка
+## 3. Audit of Gothic II data and engine capabilities
 
-### Инвентаризация рек и ручьёв в `NEWWORLD` (по чанкам базы `~/.cache/gothic-ai/base`)
-- **`NW_MISC_SWAMPWATER_01_SEA_01`** (`MaterialGroup::WATER`, `wave_mode=0`, `ani=[0,0]`): главная текущая горная река в чанках `5_-4`, `6_-4`, `6_-3`, `7_-3` — **`360` наклонных треугольников** (`slope = 0.02..0.71`), спадающих с `Y = 2817` → `2545` → `1397` в долину Онара/Секоба (`6_-2`, `7_-2`, `8_-2`).
-- **`NW_MISC_SWAMPWATER_SEA_01`** (`MaterialGroup::WATER`): внутренние озёра (у башни Ксардаса `4_-4` `Y=3978`, у тролля `7_5..9_5` `Y=6475`) и плоская **Монастырская река** (`6_2..11_2` на `Y=3142`, где поток задаётся связностью и продольным градиентом / берегами).
-- **`NW_WATER_LAKE01__OCEAN_CLOSE_01`** (`MaterialGroup::WATER`, `wave_mode=1`, `wave_max_amplitude=30`): открытое море и гавань Хориниса (`Y ≈ -702..0`) — **должны оставаться спокойным морем** (`riverSpeed = 0`), без ложного речного течения, но с сохранением живых кругов от героя, если игрок плывёт в гавани!
-- **`NW_NATURE_SMALL_STREAM_01`** (`MaterialGroup::EARTH`, `alpha_func=1 Solid`, `texture_anim_map_dir=[0.0001, 0]`): **`981` крутой треугольник** в чанках `4_-4` (`Y=4210..3966`) → `5_-4` (`Y=4144..2645`, перепад `15 м`, `slope=0.43..0.81`) → `6_-4` (`Y=2875..2639`) → `6_-3` (`Y=2733..2473`) → `7_-3` (`Y=2610..2300`).
-  - **Критическая проверка лучом в `6_-3.glb`:** у `0 из 30` случайных треугольников `NW_NATURE_SMALL_STREAM_01` есть непрозрачный грунт снизу. Этот материал **является самой поверхностью ландшафта**.
-  - **Вывод:** оставляем `NW_NATURE_SMALL_STREAM_01` непрозрачным в `GBuffer`, помечая бакет битом `BK2_STREAM_BED` в свободном слоте `Bucket::extraFlags` (бывший `landscapePad1`, размер `Bucket == 160 B` не меняется). В `mainGBuffer` при включённом `VF2_RIVER_FLOW` добавляем двухфазные нисходящие нормали водной плёнки по уклону `-normal.xz`, эффект мокрого тёмного камня, низкую шероховатость (`roughness 0.08..0.16`, что автоматически включает честные RT-отражения в `SurfaceRefl` и искры солнца!) и кружевную пену порогов на крутых ступенях (`slope > 0.20`).
-- **`OLDWORLD` и `ADDONWORLD`:** `OWODWAT_A0` (реки Долины Рудников), `SWAMP_A0` и `NW_WATER_LAKE01_A0` с ненулевым `texAniMapDir=[0.0001, 0]` — автоматически подхватываются экстрактором течения из уклона и `texAniMapDir`.
+### Inventory of rivers and streams in `NEWWORLD` (by base bucks `~/.cache/gothic-ai/base`)
+- **`NW_MISC_SWAMPWATER_01_SEA_01`** (`MaterialGroup::WATER`, `wave_mode=0`, `ani=[0,0]`): the main current mountain river in the `5_-4`, `6_-4`, `6_-3`, `7_-3` — **`360` tilt-triangle** (`slope = 0.02..0.71`),  `Y = 2817` → `2545` → `1397` in the Onara/Sekoba Valley (`6_-2`, `7_-2`, `8_-2`).
+- **`NW_MISC_SWAMPWATER_SEA_01`** (`MaterialGroup::WATER`): inland Lakes (at the `4_-4` `Y=3978`,  `7_5..9_5` `Y=6475`) trolls and flat **monastery** (`6_2..11_2` on `Y=3142`, where the flow is defined by connectivity and longitudinal gradient / shores).
+- **`NW_WATER_LAKE01__OCEAN_CLOSE_01`** (`MaterialGroup::WATER`, `wave_mode=1`, `wave_max_amplitude=30`). The open sea and Khorinis harbor (`Y ≈ -702..0`) **must stay calm** (`riverSpeed = 0`). Avoid spurious river currents while preserving the ripples the player makes when swimming in the harbor.
+- **`NW_NATURE_SMALL_STREAM_01`** (`MaterialGroup::EARTH`, `alpha_func=1 Solid`, `texture_anim_map_dir=[0.0001, 0]`): **`981` triangle**  `4_-4` (`Y=4210..3966`) → `5_-4` (`Y=4144..2645`, difference `15 м`, `slope=0.43..0.81`) → `6_-4` (`Y=2875..2639`) → `6_-3` (`Y=2733..2473`) → `7_-3` (`Y=2610..2300`).
+  - **Critical beam test in `6_-3.glb`:**  `0 из 30` random triangles `NW_NATURE_SMALL_STREAM_01` have opaque ground below. This stuff **is the very surface of the landscape**.
+  - **Conclusion:** we leave `NW_NATURE_SMALL_STREAM_01` opaque in `GBuffer`, tagging the batch with a `BK2_STREAM_BED` bit in the free `Bucket::extraFlags` slot (formerly `landscapePad1`, the size of `Bucket == 160 B` does not change). In `mainGBuffer`, when `VF2_RIVER_FLOW` is turned on, we add two-phase descending normals of the water film on the slope of `-normal.xz`, the effect of wet dark stone low roughness (`roughness 0.08..0.16`, which automatically includes honest RT reflections in `SurfaceRefl` and sparkles of the sun!) and lace foam of rapids on steep steps (`slope > 0.20`).
+- **`OLDWORLD` and `ADDONWORLD`:** `OWODWAT_A0` (rivers of the Rudnikov)Valley, `SWAMP_A0` and `NW_WATER_LAKE01_A0` with nonzero `texAniMapDir=[0.0001, 0]` - are automatically picked up by the extractor of the current from the slope and `texAniMapDir`.
 
-### Архитектура и слоты в движке (чистый слой `platform`, 0 байт ассетов в git)
-- **Переключатели:** `[INTERNAL] riverFlow=1|0` (по умолчанию `1`), `OPENGOTHIC_RIVER_FLOW=0|1`, тестбенч `river on|off|default`.
-- **Свободные слоты:**
+### Architecture and slots in the engine (pure layer `platform`, 0 bytes of assets in the engine git)
+- **Switches:** `[INTERNAL] riverFlow=1|0` (default `1`), `OPENGOTHIC_RIVER_FLOW=0|1`, Testbench `river on|off|default`.
+- **Free slots:**
   - `SceneDesc::viewFlags2`: `VF2_RIVER_FLOW = 0x200`.
-  - `SceneDesc`: `vec4 riverFlow` (`xy: originXZ cm, z: 1/9600, w: active`) и `vec4 riverSim` (`xy: originXZ cm, z: 1/3200, w: active`).
+  - `SceneDesc`: `vec4 riverFlow` (`xy: originXZ cm, z: 1/9600, w: active`) and `vec4 riverSim` (`xy: originXZ cm, z: 1/3200, w: active`).
   - `materials_common.glsl` (`WATER`-only): `L_RiverFlow = 23` (`128×128 RGBA8`), `L_RiverSim = 24` (`256×256 RGBA16F`).
-  - `Bucket`: переименованный `landscapePad1 → extraFlags`, бит `BK2_STREAM_BED = 0x1u` (`sizeof(Bucket)` по-прежнему `160 B`).
-  - Переиспользование уже привязанных на `WATER` процедурных карт `L_WaterfallFluid = 28` и `L_WaterfallFoam = 29` (`1024×1024`).
-- **Модуль `OpenGothic/common/graphics/riverflow.{h,cpp}` (`RiverSystem`):**
-  - Собирает в `addChunk`/`dropChunk`/`addPackedMesh` (рядом с `WaterShore` и `WaterfallSystem`) водные треугольники, потоки ручьёв и пересекающие воду препятствия (валуны, опоры мостов, крутые берега).
-  - Строит **LOD 1 `128×128 RGBA8` (`96×96 м`, `0.75 м/тексель`)** на CPU при сдвиге камеры `>= 9 м` или изменении чанков:
-    - `R, G`: закодированная скорость течения `(vx, vz) ∈ [-6, +6] м/с` (`0.5 + v / 12.0`), извлечённая из уклона треугольников (`-normal.xz`), `texAniMapDir` и диффузии течения в прилегающие пологие участки реки (4 итерации сглаживания + касательное обтекание препятствий). Океан/море (`OCEAN`) имеет нулевое течение.
-    - `B`: интенсивность порогов и бурунов `rapids ∈ [0, 1]` (крутой уклон + наветренные грани валунов/берегов).
-    - `A`: маска открытой воды `openWater ∈ [0, 1]` (`0` на суше и валунах, `1` в глубине русла — задаёт границы отражения для LOD 0 и обтекания).
-  - Хранит на CPU сетку `waterY[128*128]` (64 КиБ) для точной высотной фильтрации актёров (`pos.y ∈ [waterY - 190, waterY + 35]`).
-  - Управляет **LOD 0 `256×256 RGBA16F` (`32×32 м`, `12.5 см/тексель`)** ping-pong `StorageImage` + UBO/SSBO до `16` ближайших актёров (`ActorWake`: `posX, posZ, radius, splash`, `velX, velZ, speed, active`).
-  - **Нулевая цена вдали от воды:** если в окне `40 м` вокруг камеры нет воды (или `riverFlow=0`), `RiverSim` compute-пасс не запускается (`0.000 ms`, `0 B` VRAM под ping-pong буферы).
-- **Compute-шейдер `OpenGothic/shader/water/river_sim.comp`:**
-  - Выполняется в `Renderer::prepareRivers` перед `drawGWater` (1–2 CFL-стабильных подшага).
-  - Каналы `RGBA16F`: `R = height h (cm)`, `G = velocity dh/dt (cm/s)`, `B = advected foam & wake trail [0..1]`, `A = obstacle/bank mask [0..1]`.
-  - Целочисленный перенос при сдвиге origin, адвекция высоты/скорости/пены вдоль `(vx, vz)`, отражение волн от берегов и валунов, наветренный бурун + V-след за камнями, поглощающая рамка `16 px`, живые импульсы и шлейфы от героя и NPC.
-- **Шейдер `OpenGothic/shader/water/river_flow.glsl`:**
-  - Интегрирован в `mainWater` (`main.frag`) и `water_reflection_apply.frag` (`VF2_RIVER_FLOW` включает маску `reflMask` для пены).
-  - Двухфазная flow-адвекция нормалей (`waterfallFluidTex`) и кружевной пены (`waterfallFoamTex`) в текучих реках + бесшовное радиальное примешивание градиентов высоты `riverSimTex.r` и шлейфов пены `riverSimTex.b` в зоне LOD 0 (`0..15 м`).
+  - `Bucket`: renamed `landscapePad1 → extraFlags`, the `BK2_STREAM_BED = 0x1u` (`sizeof(Bucket)` still `160 B`).
+  - Reuse of already-linked `WATER` procedure-card `L_WaterfallFluid = 28` and `L_WaterfallFoam = 29` (`1024×1024`).
+- **Module `OpenGothic/common/graphics/riverflow.{h,cpp}` (`RiverSystem`):**
+  - Collects in `addChunk`/`dropChunk`/`addPackedMesh` (near `WaterShore` and `WaterfallSystem`) water triangles, stream streams and water-crossing obstacles (boulders, bridge supports, steep banks).
+  - Builds **LOD 1 `128×128 RGBA8` (`96×96 м`, `0.75 м/тексель`)** on CPU when the `>= 9 м` camera is shifted or the chunks are changed:
+    - `R, G`: encoded flow rate `(vx, vz) ∈ [-6, +6] м/с` (`0.5 + v / 12.0`) extracted from triangle slope (`-normal.xz`), `texAniMapDir` and flow diffusion to adjacent gently gently stretched rivers (4 iterations of smoothing + tangential flowing of obstacles). The ocean/sea (`OCEAN`) has zero current.
+    - `B`: intensity of `rapids ∈ [0, 1]` (rapids and burrows sharp slope + windward edges of boulders / banks).
+    - `A`:  `openWater ∈ [0, 1]` (`0` on land and boulders, `1` in the depth of the bed - sets the boundaries of reflection for LOD 0 and flowing).
+  - Keep it on CPU net `waterY[128*128]` (64 CB) for accurate high-altitude filtration of actors (`pos.y ∈ [waterY - 190, waterY + 35]`).
+  - Manages **LOD 0 `256×256 RGBA16F` (`32×32 м`, `12.5 см/тексель`)** ping-pong `StorageImage` + UBO/SSBO to `16` of the nearest cast (`ActorWake`: `posX, posZ, radius, splash`, `velX, velZ, speed, active`).
+  - **Zero price away from the water:** if window-wise `40 м` there is no water around the (chamber `riverFlow=0`), `RiverSim` compute Pass is not launched (`0.000 ms`, `0 B` VRAM under ping-pong buffers).
+- **Compute-shader `OpenGothic/shader/water/river_sim.comp`:**
+  - Executed in `Renderer::prepareRivers` before `drawGWater` (1–2 CFL stable substeps).
+  - Channels `RGBA16F`: `R = height h (cm)`, `G = velocity dh/dt (cm/s)`, `B = advected foam & wake trail [0..1]`, `A = obstacle/bank mask [0..1]`.
+  - Integer shift transfer origin, height/speed/foam advection along `(vx, vz)`, wave reflection from shores and boulders, windward storm + V trail behind stones, absorbing `16 px` frame, live pulses and plumes from the hero and NPC.
+- **Shayder `OpenGothic/shader/water/river_flow.glsl`:**
+  - Integrated into `mainWater` (`main.frag`) and `water_reflection_apply.frag` (`VF2_RIVER_FLOW` includes `reflMask` foam mask).
+  - Two-phase flow normal (`waterfallFluidTex`) and lace foam (`waterfallFoamTex`) in flowing rivers + seamless radial mixing of height gradients `riverSimTex.r` and plumes of `riverSimTex.b` foam in the zone LOD 0 (`0..15 м`).
 
-## 4. План приёмки (что проверяем до PR)
+## 4. Acceptance Plan (which we check before PR)
 
-1. **Юнит-тесты (`gothic-taa-test`, группа `riverFlowMath`):**
-   - парсинг переключателей (`ini`, `OPENGOTHIC_RIVER_FLOW`, `bench`);
-   - классификация `isStreamBed` / `isOceanWater`;
-   - извлечение нисходящего вектора течения из наклонного треугольника и нулевая скорость для океана;
-   - целочисленный снаппинг origin для LOD 1 (`100 см`) и LOD 0 (`12.5 см`);
-   - обтекание препятствия в `rasterizeFlowField` и высотная фильтрация актёров (мост vs брод);
-   - проверка числа Куранта (CFL-устойчивость).
-2. **Визуальная приёмка на Ryzen RTX 3080 (1080p A/B `river off` vs `river on` + живые MP4-клипы):**
-   - Горный ручей `NW_NATURE_SMALL_STREAM_01` (`5_-4` / `6_-3`): A/B + живой клип `gorge_stream_live.mp4` (проверяем: нет дыр в землю, видно живое течение плёнки по камням, мокрый блеск и пена на перепадах).
-   - Горная река `NW_MISC_SWAMPWATER_01_SEA_01` (`6_-3` / `7_-3`): A/B + живой клип `mountain_river_live.mp4` (видно направленный поток вниз по уклону, белые пороги, обтекание берегов/камней).
-   - Герой идёт/бежит по воде: живой клип `hero_wade_live.mp4` (видно расходящиеся круги, V-образный кильватер, снос пены течением, отсутствие «плавания» сетки при движении камеры).
-   - Контроль спокойной воды и суши: Монастырская река (`6_2..8_2`) и гавань Хориниса (море остаётся спокойным, на суше ноль артефактов).
-3. **Замер GPU-времени (`2560×1440`, `quiet` на RTX 3080, `OPENGOTHIC_GPU_PASSES=1`):**
-   - Отдельно на горной реке, на герое в воде и на контрольной точке суши/гавани (`RiverSim = 0.000 ms` вдали от воды; целевой бюджет у воды `<= 0.25 ms`).
-4. **Обязательные проверки `platform`-слоя:** `scripts/island.sh`, `engine_layers.py`, `debt.py`, `check.py run --all`, `commit_identity.py`, `large_files.py`, 4/4 CI.
+1. **Unit tests (`gothic-taa-test`, group `riverFlowMath`):**
+   - scraping (`ini`, `OPENGOTHIC_RIVER_FLOW`, `bench`);
+   - classification `isStreamBed` / `isOceanWater`;
+   - extraction of the downward flow vector from the inclined triangle and zero velocity for the ocean;
+   -  origin integer snapping for LOD 1 (`100 см`) and LOD 0 (`12.5 см`);
+   - flowing of obstacles in `rasterizeFlowField` and high-altitude filtration of actors (vs bridge ford);
+   - check the number of the Courant (CFL stability).
+2. **Visual acceptance on Ryzen RTX 3080 (1080p A/B `river off` vs `river on` + live MP4 clips):**
+   -  `NW_NATURE_SMALL_STREAM_01` (`5_-4` / `6_-3`): A/B + live clip `gorge_stream_live.mp4` (check: no holes in the ground, you can see the live flow of the film on the stones, wet shine and foam on the gradients).
+   -  `NW_MISC_SWAMPWATER_01_SEA_01` (`6_-3` / `7_-3`): A/B + live clip `mountain_river_live.mp4` (visibly directed downhill stream, white rapids, streamlined banks/stones).
+   - The hero walks / runs on water: live video `hero_wade_live.mp4` (apparently divergent circles, V-shaped kilvater, foam demolition by the current, the absence of "floating" the grid when the camera moves).
+   - Control of calm water and land: Monastery River (`6_2..8_2`) and Khorinis Harbour (the sea remains calm, on land zero artifacts).
+3. **Measurement of GPU time (`2560×1440`, `quiet`  RTX 3080, `OPENGOTHIC_GPU_PASSES=1`):**
+   - Separately on a mountain river, on a hero in the water and at a land/harbour checkpoint (`RiverSim = 0.000 ms` far from the water; water-budget `<= 0.25 ms`).
+4. **Mandatory `platform` Layer Checks:** `scripts/island.sh`, `engine_layers.py`, `debt.py`, `check.py run --all`, `commit_identity.py`, `large_files.py`, 4/4 CI.
 
-## 5. Итоги реализации и приёмки (2026-12-03)
+## 5. Implementation and acceptance outcomes (2026-12-03)
 
-### Уточнения по итогам визуальных кругов (Round 1–5, 1080p RTX 3080)
-1. **Разрешение поля потока LOD 1 (`0,75 м/тексель`, окно `96×96 м`, пересборка при сдвиге `>= 9 м`):** повышено с `1,0 м/тексель`, а порог выступа препятствий поднят до `+35 см` с защитой узких наклонных русел от самоблокировки нависшими берегами (при полном сохранении блокировки и касательного обтекания изолированных валунов внутри русла — покрыто юнит-тестами в `riverFlowMath`).
-2. **Разделение русла `WATER` и берегов `NW_NATURE_SMALL_STREAM_01`:** береговые треугольники `NW_NATURE_SMALL_STREAM_01` исключены из поля скоростей воды (чтобы встречные нормали V-образных берегов не обнуляли продольное течение) и затеняются прямо в `GBuffer` через `BK2_STREAM_BED` (`applyStreamBedFlow` в `river_flow.glsl`).
-3. **Подавление морского прибоя на текущих реках (`main.frag`):** `shoreFoam` плавно ослабляется на `88 %` при ненулевом `riverFlowMask`, убирая статичные белые Voronoi-пятна `WaterShore` в мелких горных ручьях и уступая место направленному течению и кружевной речной пене.
-4. **Кружевная пена кильватера (`river_flow.glsl` / `river_sim.comp`):** пена следа разбивается двухчастотной `waterfallFoamTex` без сплошной подложки, давая органический шлейф пузырьков и чёткий V-образный кильватер Кельвина с отражением неба и свай.
-5. **Пересборка при переключении `river off -> on`:** `RiverSystem::update` сбрасывает `hasBuilt = false` при отключении, чтобы повторное включение на месте мгновенно перестраивало LOD 1 и LOD 0.
-6. **Аудит широких быстрых рек `OLDWORLD` (`3_1`, `2_0`, `3_2`) и озёр под водопадами (`4_-4`, `6_-5`) (Round 6–8):**
-   - Исправлена распаковка касательной нормали `waterfallFluidTex` в `river_flow.glsl` (`.gb → .ba`: канал `.g` хранил скалярную маску пены и давал перекос нормали / замыливание дна), а формула пены порогов переведена на высококонтрастное кружево (`foamLace.r * streakMod(fluidStr.g)`), убрав молочную заливку на крутых порогах `slope 0,21..0,28` и сохранив `65–80 %` чистой прозрачной воды.
-   - Активные чаши водопадов (`WaterfallSystem::plungeZones/plungeDirs`, до 4 шт.) подключены через `RiverSystem::setPlunges` (`MaxSimSources = 20`) напрямую в 2.5D GPU-солвер `river_sim.comp`: падающая водная масса возбуждает хаотичные разнонаправленные 2.5D-волны и радиальный поток оттока, физически уносящий пузырьковую пену по озеру к берегам; в `water_shore.glsl` убрана плоская матовая заливка чаши удара (`coreEnv = exp(-rW² * 3,8)`).
-7. **Доработка брызг водопада (Round 9, по замечанию пользователя):**
-   - В `waterfall_sim.comp`, `waterfall_particles.vert` и `waterfall_particles.frag` убраны крупные непрозрачные овальные «рисинки» `kind == 1` (ранее 65 % отскоков от воды растягивались до `5×` с `alpha ≤ 0,82`): 68 % отскоков переведены в объёмный 6-way FLIP придонный всплеск (`kind == 2`), а оставшиеся 32 % `kind == 1` переписаны на полупрозрачную россыпь крошечных микрокапель с индивидуальным поворотом УФ и мягкой вуалью спрея (`alpha ≤ 0,42`, растяжение `≤ 1,8×`).
+### Clarifications from the visual circles (Round 1–5, 1080p RTX 3080)
+1. **Flow field resolution LOD 1 (`0,75 м/тексель`, `96×96 м` window, shift reassembly `>= 9 м`):** increased from `1,0 м/тексель` and the threshold of the obstacle protrusion raised to `+35 см` with protection of narrow sloped channels from self-blocking by overhanging banks (with full preservation of the lock and tangent flow of isolated boulders inside the bed - covered with unit tests in the `riverFlowMath`).
+2. **Separation of the `WATER` and coasts `NW_NATURE_SMALL_STREAM_01`:** coastal triangles `NW_NATURE_SMALL_STREAM_01` are excluded from the field of water velocities (so that the counter normals of the V-shaped shores do not zero out the longitudinal current) and shade directly into `GBuffer` via `BK2_STREAM_BED` (`applyStreamBedFlow` in the water `river_flow.glsl`).
+3. **Suppression of sea surf on current rivers (`main.frag`):** `shoreFoam` loosen `88 %` non-zero `riverFlowMask`, removing static whites Voronoi-stains `WaterShore` in shallow mountain streams and giving way to directional flow and lace river foam.
+4. **Kilvater lace foam (`river_flow.glsl` / `river_sim.comp`):** the foam of the trail is broken by a two-frequency `waterfallFoamTex` without a solid substrate, giving an organic plume of bubbles and a clear V-shaped Kelvin kilvater with a reflection of the sky and piles.
+5. **Switching reassembly `river off -> on`:** `RiverSystem::update` resets `hasBuilt = false` when disabled so that re-energizing on-site instantly rebuilds LOD 1 and LOD 0.
+6. **Audit of wide fast rivers `OLDWORLD` (`3_1`, `2_0`, `3_2`) and lakes under waterfalls (`4_-4`, `6_-5`) (Round 6–8):**
+   - Fixed decompression of the tangent normal `waterfallFluidTex` in `river_flow.glsl` (`.gb → .ba`: the `.g` channel stored a scalar foam mask and skewed the normal / bottom washing) a the rapid foam formula is translated into high contrast lace (`foamLace.r * streakMod(fluidStr.g)`), removing milk pouring on steep `slope 0,21..0,28` rapids and preserving `65–80 %` of pure clear water.
+   - Active waterfall bowls (`WaterfallSystem::plungeZones/plungeDirs`, to 4 pcs.) connected via `RiverSystem::setPlunges` (`MaxSimSources = 20`) straight-up 2.5D GPU-solar `river_sim.comp`: the falling water mass excites chaotic multidirectional 2.5Dwaves and radial outflow flow, physically carrying bubble foam along the lake to the shores; in `water_shore.glsl` removed flat matte pouring of the impact bowl (`coreEnv = exp(-rW² * 3,8)`).
+7. **Upgrading the waterfall splash (Round 9, as noted by the user):**
+   -  `waterfall_sim.comp`, `waterfall_particles.vert` and `waterfall_particles.frag` remove large opaque oval "pictures" `kind == 1` (previously 65 % of water bounces were stretched to `5×` with `alpha ≤ 0,82`): 68 % of the rebounds are translated into volumetric 6-way FLIP surge near the bottom (`kind == 2`), the remaining 32 % `kind == 1` is rewritten into a translucent scattering of tiny microdrops with individual UV rotation and a soft spray veil (`alpha ≤ 0,42`, stretching `≤ 1,8×`).
 
-### Замер GPU (`2560×1440`, `quiet` exclusive на Ryzen RTX 3080, `OPENGOTHIC_GPU_PASSES=1`)
+### Measurement of GPU (`2560×1440`, `quiet` exclusive by Ryzen RTX 3080, `OPENGOTHIC_GPU_PASSES=1`)
 
-| Сцена (`275–532` кадров на сегмент) | `RiverSim` (мс) | `GWater` (мс) | `GBuffer` (мс) | `Reflections-apply` (мс) | `TOTAL GPU` p50 (мс) | Δ `TOTAL GPU` |
+| Scene (`275–532` frames per segment) | `RiverSim` (ms) | `GWater` (ms) | `GBuffer` (ms) | `Reflections-apply` (ms) | `TOTAL GPU` p50 (ms) | Δ `TOTAL GPU` |
 |---|---:|---:|---:|---:|---:|---:|
-| Горная река `7_-3` (`river off`) | — | 0,156 | 0,386 | 0,084 | 8,393 (119 FPS) | — |
-| Горная река `7_-3` (`river on`) | **0,011** | 0,183 (+0,027) | 0,392 (+0,006) | 0,095 (+0,011) | 8,334 (120 FPS) | −0,059 мс (прямые проходы **+0,055 мс**) |
-| Плавание героя в гавани (`river off`) | — | 1,906 | 0,184 | 0,176 | 8,913 (112 FPS) | — |
-| Плавание героя в гавани (`river on`) | **0,009** | 2,000 (+0,094) | 0,185 (+0,001) | 0,183 (+0,007) | 9,059 (110 FPS) | **+0,146 мс** |
-| Рынок Хориниса `> 40 м` от воды (`river off`) | — | 0,001 | 0,172 | 0,076 | 5,541 (181 FPS) | — |
-| Рынок Хориниса `> 40 м` от воды (`river on`) | **0,000** | 0,001 (+0,000) | 0,173 (+0,001) | 0,075 (−0,001) | 5,518 (181 FPS) | **−0,023 мс** (шум, `0 Б` VRAM) |
+| Mountain river `7_-3` (`river off`) | — | 0,156 | 0,386 | 0,084 | 8,393 (119 FPS) | — |
+| Mountain river `7_-3` (`river on`) | **0,011** | 0,183 (+0,027) | 0,392 (+0,006) | 0,095 (+0,011) | 8,334 (120 FPS) | −0,059 ms (straight passages **+0,055 ms**) |
+| A hero's harbour swim (`river off`) | — | 1,906 | 0,184 | 0,176 | 8,913 (112 FPS) | — |
+| A hero's harbour swim (`river on`) | **0,009** | 2,000 (+0,094) | 0,185 (+0,001) | 0,183 (+0,007) | 9,059 (110 FPS) | **+0,146 ms** |
+| Khorinis' `> 40 м` Market from Water (`river off`) | — | 0,001 | 0,172 | 0,076 | 5,541 (181 FPS) | — |
+| Khorinis' `> 40 м` Market from Water (`river on`) | **0,000** | 0,001 (+0,000) | 0,173 (+0,001) | 0,075 (−0,001) | 5,518 (181 FPS) | **−0,023 ms** (noise, `0 Б` VRAM) |
 
-### Проверки
-- `gothic-taa-test` (`riverFlowMath`): **13 209** проверок, пройдено (Linux RTX 3080).
-- `scripts/engine_layers.py`: `0` нарушений слоя `platform` (`engine-platform-link: 25/25`).
-- `scripts/debt.py check --base origin/main`: пройдено (0 роста техдолга).
-- `scripts/large_files.py check` и `scripts/check.py run --all`: **40 passed**.
-- `scripts/island.sh`: пройдено (**835 проверок**, `1 495` путей `strace`, `0` запрещённых).
+### Checks
+- `gothic-taa-test` (`riverFlowMath`): **13 209** checks, passed (Linux RTX 3080).
+- `scripts/engine_layers.py`: `0` stratification `platform` (`engine-platform-link: 25/25`).
+- `scripts/debt.py check --base origin/main`: passed (0 growth of tech debt).
+- `scripts/large_files.py check` and `scripts/check.py run --all`: **40 passed**.
+- `scripts/island.sh`: passed (**835 check-up**, `1 495` paths `strace`, `0` prohibited).

@@ -1,33 +1,33 @@
-# D4. Профиль архитектурного барьера D: overhead — нативная привязка, не теневая симуляция
+# D4.  D: overhead – Native Binding, Not Shadow Simulation
 
-Дата: 2026-11-26. Статус: профиль механизма, уточняет [D3](../2026-11-26-society-fix/README.md). Код `main` `1300b74ef`, сборка `aff787d037f0`, город, 3638 кадров, постоянный пилот (69 спящих).
+Date: 2026-11-26. Status: profile of the mechanism, clarifies [D3](../2026-11-26-society-fix/README.md).  `main` `1300b74ef`, `aff787d037f0` build, city, 3638 personnel, permanent pilot (69 sleepers).
 
-## Цель
+## Goal
 
-Преодолеть архитектурный барьер D (по просьбе пользователя): найти и снять фиксированный overhead проекции. Профиль внутренних таймеров `society.csv` (мс/кадр):
+Overcome the D architectural barrier (at the user's request): find and remove fixed overhead projections. Profile of internal `society.csv` (timers MS/frame):
 
-| Компонент | мс/кадр | Что это |
+| Component | ms/frame | Purpose |
 |---|---:|---|
-| advance (теневая симуляция Society) | **0,0004** | rollout sim — пренебрежимо |
-| eligibility (`societyHoldsRoutine`) | 0,031 | ~130 проверок/кадр (blocker + видимость) |
-| bridge сна (`sleep`) | 0,046 | ~0,54 сна/кадр × ~86 мкс (cell bounds, schedule, dispatch) |
-| interest/deadlines (`runDeadlines`+`updateInterest`) | 0,011 | обход клеток спящих |
+| advance (shadow-simulation Society) | **0,0004** | rollout sim — dismissively |
+| eligibility (`societyHoldsRoutine`) | 0,031 | ~130 inspections/frames (blocker + visibility) |
+| bridge sleep (`sleep`) | 0,046 | ~0,54 sleep/frame × ~86 µs (cell bounds, schedule, dispatch) |
+| interest/deadlines (`runDeadlines`+`updateInterest`) | 0,011 | sleep-cage-passing |
 | sample | 0,004 | |
 | wake | 0,0004 | |
-| **Итого измерено** | **0,093** | |
+| **Totally measured** | **0,093** | |
 
-## Вывод
+## Conclusion
 
-1. **Теневая симуляция не является overhead** (0,0004 мс/кадр): события редки, advance дёшев. Гипотеза D3 о «фиксированном overhead теневой симуляции» уточнена — overhead даёт **нативная привязка** (eligibility + bridge сна + interest), а не параллельный sim. Замена sim лёгким планировщиком не сняла бы overhead.
-2. **Экономия в городе мала:** 6043 пропуска / 3638 кадров = 1,66 пропуска/кадр; каждый — дешёвый дальний idle тик (cadence 30 Гц). Оценка экономии ~0,008 мс/кадр — **на порядок меньше overhead 0,093 мс**.
-3. Churn: 1969 пробуждений/засыпаний за прогон (жесты будят и снова усыпляют), bridge сна ~86 мкс каждый. Даже радикальное снижение overhead (в 2 раза → 0,045) не покрывает экономию 0,008.
+1. **The shadow simulation is not overhead** (0,0004 ms/frame:)events are rare, advance is cheap.  D3 hypothesis of "fixed overhead shadow simulation" refined — overhead grant **native-bound** (eligibility + bridge sleep interest) rather than parallel sim. Replacing sim with a lightweight scheduler would not have taken off overhead.
+2. **Savings in the city are small:** 6043 o omission / 3638 frames = 1,66 pass/frame; each is a cheap long-range idle tick (cadence 30 Hz). Estimated savings of ~0,008 ms/frame — **order of magnitude less than overhead 0,093 ms**.
+3. Churn: 1969 waking up/falling asleep for running (gestures wake up and put to sleep again), bridge sleep ~86 μx each. Even a radical decline in overhead (2 times → 0,045) does not cover the savings 0,008.
 
-**Барьер — фундаментальное несоответствие цели, а не устранимая архитектурная ошибка.** D усыпляет только доказанно idle дальних AiFar2 (уже дешёвых: cadence + LOD-поза + hold). CPU города/рынка едят ближние активные Full-tier NPC (~0,55 мс full-тиков), которых D усыпить не может: они в кадре/взаимодействии (видимая деградация, отклонённая пользователем в N4) или активны (поведение, паритет). Увеличить экономию D в городе нельзя без нарушения невидимости/паритета; снизить overhead на порядок — нельзя (это нативные проверки и сон).
+**The barrier is a fundamental mismatch of purpose, not an avoidable architectural error.** D euthanizes only the proven idle long-range AiFar2 (already cheap: cadence + LOD posture + hold). CPU the cities/market eat near active Full-tier NPC (~0,55 ms full-tics) that D cannot put to sleep they are in frame/interaction (visible degradation rejected by the user in N4) or active (behavior, parity). You can’t increase D savings in a city without breaking invisibility/parity; to reduce overhead by an order of magnitude - it is (impossible this is native tests and sleep).
 
-Снятие барьеров D1–D3 (удержание cadence, гейт 6, событийный retain) уменьшило регрессию, но не изменило знак: экономия << overhead. **D не является рычагом для города/рынка ни в одной комбинации.** Единственный положительный случай — герой неподвижен вдали от всех NPC (долина D1: −8,5% тиков), не игровой целевой сценарий.
+Removing the D1–D3 barriers (cadence retention, 6 gate, event retain) reduced regression, but did not change the sign: saving << overhead. **D it is not a city/market leverage in any combination.** The only positive case is that the hero is stationary away from all NPC (valley D1: −8,5% Tics), not a game target scenario.
 
-## Решение
+## Solution
 
-Архитектурный барьер исследован и измерен на уровне механизма; преодоление в рамках D невозможно без нарушения невидимости/паритета или редизайна с отрицательной отдачей. Правки не вливаются (движок = main). Приоритет — **C (параллельный encode, ~1,6–2,0 мс)**: адресует реально присутствующую в каждом кадре величину, не зависит от пула idle и не трогает поведение NPC.
+Architectural barrier is investigated and measured at the level of the mechanism; overcoming D is not possible without violating invisibility/parity or negative-impact redesign. No edits are added (engine = main). Priority: **C (parallel encode, ~1,6–2,0 ms)** addresses the value that is present in each frame, does not depend on the idle pool and does not affect behavior NPC.
 
-Артефакт: `.bench/profile-city-on/society.csv` (таймеры), `frameprofile.csv`.
+Artifact: `.bench/profile-city-on/society.csv` (timers), `frameprofile.csv`.

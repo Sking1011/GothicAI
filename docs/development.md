@@ -1,60 +1,60 @@
-# Сборка и запуск из исходников
+# Building and running from source
 
-Документ для разработчиков: как собрать игру и сервисы, запустить их и проверить. Что проект умеет — в [`README.md`](../README.md), как части связаны между собой — в [карте проекта](README.md). Пути в командах и таблицах даны от корня репозитория.
+This guide explains how to build, run and test the game and services. See the [project overview](../README.md) for capabilities and the [project map](README.md) for component relationships. Paths in commands and tables are relative to the repository root.
 
-## Что где лежит
+## Repository layout
 
-| Путь | Что |
+| Path | What |
 |---|---|
-| `docs/README.md` | Карта проекта: части и машины, путь реплики, модули сервера, подсистемы движка, сервисы, тесты, документы |
-| `docs/MVP.md` | Первая спецификация MVP (исторический) «один живой NPC»: решения, объём работ, вехи |
-| `server/` | ИИ-сервер (Python): соединение с игрой, диалоги, персоны, память, голосовой ввод, адаптер LLM, сценарии |
-| `asr-service/` | Сервис распознавания речи со сменными провайдерами: Voxtral Realtime на GPU-сервере (audio.cpp), подписка ChatGPT, OpenAI-совместимые API. `deploy/voxtral/` — развёртывание Voxtral на GPU-сервере |
-| `tts-service/` | Сервис синтеза речи для голосов NPC со сменными провайдерами: Inworld TTS-2 (по умолчанию), OpenAI-совместимые API по ключу и VoxCPM2 на GPU-сервере (audio.cpp, выключен с 2026-10-27). `deploy/voxcpm/` — развёртывание на GPU-сервере |
-| `libs/chatgpt-auth/` | Вход через ChatGPT (OAuth PKCE) и общее хранилище токенов для сервера и ASR-сервиса |
-| `launcher/core/` | Ядро лаунчера `gothic-launcher`: поднимает сервисы и игру одной командой, хранит настройки и ключи |
-| `launcher/app/` | Окно лаунчера (Tauri, Svelte): мастер, запуск, журнал, настройки, значок в строке меню |
-| `docs/protocol.md` | Протокол игра ↔ сервер |
-| `docs/launcher.md` | План лаунчера: запуск игры и сервисов одной кнопкой, настройки и ключи в окне |
-| `scripts/e2e.sh` | Сквозная проверка: сервер + новая игра, `SCENARIO=<имя>`. Сценарии по областям — в `docs/README.md`, описание каждого — в шапке скрипта |
-| `scripts/make-dev-app.sh` | Обёртка отладочной сборки в `OpenGothic Dev.app` |
-| `scripts/build-engine.sh` | Сборка игры: `OpenGothic/build/opengothic/Gothic2Notr` |
-| `scripts/bench.sh` | Тестовый стенд механик: сценарий в игре → видео с отладочным наложением, метрики и отчёт с подозрительными кадрами, см. `scripts/bench/README.md` |
-| `site/` | Сайт проекта на GitHub Pages (https://kaifaty.github.io/GothicAI/): что уже работает и дневник разработки на английском и русском, RSS; публикуется из `main` (`.github/workflows/pages.yml`), см. `site/README.md` |
-| `reports/` | Итоговые исследования |
-| `research_notes/` | Заметки исследований с источниками |
-| `OpenGothic/` | Движок: OpenGothic (от upstream `Try/OpenGothic`) с ИИ-мостом `ai_bridge/` и IK стоп. Сторонние библиотеки лежат в `lib/` обычными файлами, без подмодулей (`lib/VENDORED.md`) |
+| `docs/README.md` | Project map, component and host relationships, dialogue flow, server modules, engine subsystems, services, tests and documents |
+| `docs/MVP.md` | First MVP specification (historical) "one living NPC": solutions, scope, milestones |
+| `server/` | AI server (Python): connection to the game, dialogues, personas, memory, voice input, LLM adapter, scripts |
+| `asr-service/` | Speech recognition service with interchangeable providers Voxtral Realtime on a GPU server (audio.cpp),  ChatGPT, OpenAI-compatible subscriptions API. `deploy/voxtral/` — deploying Voxtral on a GPU server |
+| `tts-service/` | Speech synthesis service for NPC voices with interchangeable providers: Inworld TTS-2 (default) OpenAI-compatible API key-and VoxCPM2 on GPU-server (audio.cppoff with 2026-10-27). `deploy/voxcpm/` — deployment on a GPU server |
+| `libs/chatgpt-auth/` | Entry via ChatGPT (OAuth PKCE) and shared token storage for server and ASR service |
+| `launcher/core/` |  `gothic-launcher` Launcher Core: Upgrades Services and Game with One Team, Stores Settings and Keys |
+| `launcher/app/` | Launcher window (Tauri, Svelte): wizard, launch, log, settings, icon in the menu bar |
+| `docs/protocol.md` | Protocol game   server |
+| `docs/launcher.md` | Launcher plan: launch of the game and services with a single button, settings and keys in the window |
+| `scripts/e2e.sh` | End-to-end verification: server + new game, `SCENARIO=<имя>`. Scenarios by area - in `docs/README.md`, the description of each - in the script header |
+| `scripts/make-dev-app.sh` | The debugging wrapper in `OpenGothic Dev.app` |
+| `scripts/build-engine.sh` | Gathering a game: `OpenGothic/build/opengothic/Gothic2Notr` |
+| `scripts/bench.sh` | Test test bench mechanic: script in the game → video with debugging, metrics and report with suspicious frames, see. `scripts/bench/README.md` |
+| `site/` | Project site on GitHub Pages (https://kaifaty.github.io/GothicAI/): what is already working and the development diary in English and Russian, RSS; published from `main` (`.github/workflows/pages.yml`), see. `site/README.md` |
+| `reports/` | Final studies |
+| `research_notes/` | Research Notes with Sources |
+| `OpenGothic/` | Engine: OpenGothic (from upstream `Try/OpenGothic`) with AI bridge `ai_bridge/` and IK stop. Third-party libraries are stored in `lib/` in ordinary files, without submodules (`lib/VENDORED.md`) |
 
-Инструмент роликов живёт в приватном репозитории `kaifaty/gothic-shorts`.
+The roller tool lives in a private repository `kaifaty/gothic-shorts`.
 
-## Сборка и запуск на macOS
+## Building and running on macOS
 
-Игра: всё нужное для сборки, включая библиотеки движка, лежит в репозитории.
+Game: Everything you need to build, including the engine libraries, is in the repository.
 
 ```bash
 scripts/build-engine.sh
 ```
 
-`Gothic2Notr` и `gothic-body-runner` используют подготовленную базу проверенной «Ночи Ворона». Игровые цели собираются без интерпретатора Daedalus. Запуск с пользовательским DAT отклоняется. Лаунчер подготавливает штатную базу из оригинальных данных через `content-convert resolve`. Отдельный конвертер для переноса модов запланирован на будущее.
+`Gothic2Notr`  `gothic-body-runner` uses the database of the verified "Crow Night". Gambling goals are collected without an interpreter Daedalus. Start with custom DAT is rejected. The launcher prepares a staff database from the original data through `content-convert resolve`. Separate converter for mod transfer is planned for the future.
 
-Игра принимает сохранения формата v57. Сохранения v56 отклоняются до загрузки мира и остаются на диске. Несовместимые слоты помечены в меню, а «Продолжить» в лаунчере выбирает последний слот текущего формата. На готовой базе v3 `gothic-native-story-contract <абсолютная папка результата>` проверяет ветку Беннета. Для Кавалорна у той же цели есть режим `--cavalorn <абсолютная папка результата>`. `gothic-placed-items-contract` проверяет физику предметов, диалог Лареса и повторную загрузку v57. `OPENGOTHIC_CONTRACT_NO_GAME_DATA=1` запускает автономные случаи физики. Синтетический `gothic-npc-day-contract` использует отдельные тестовые программы и линкует эталонную VM в тестовый бинарник.
+The game accepts format preservation v57.  v56 saves are deflected before the world loads and remain on disk. Incompatible slots are marked in the menu, and the "Continue" in the launcher selects the latest slot of the current format. On the ready base, v3 `gothic-native-story-contract <абсолютная папка результата>` checks Bennett's wicket. For Cavalorne, the same goal has a regime `--cavalorn <абсолютная папка результата>`. `gothic-placed-items-contract` checks the physics of objects, Lares dialogue and reloading v57. `OPENGOTHIC_CONTRACT_NO_GAME_DATA=1` launches autonomous cases of physics. Synthetic `gothic-npc-day-contract` uses separate test programs and links the reference VM into a test binary.
 
-### Контракты после перехода на v3
+### Post-transition contracts v3
 
-- `gothic-placed-items-contract` сохраняет автономную геометрию и кэш расстановки, сравнение байтов помощников стенда, эффекты предметов и анимаций, попадания стрел и их сохранённые позиции. На Хоринисе он выдаёт орнамент через Лареса и загружает новый сейв с тем же предметом под движущимся объектом, глобальной ссылкой на этот предмет, полем режиссёра, записью журнала и случайными значениями жестов.
-- В `gothic-npc-snapshot-contract` остались сравнения импортированных полей NPC, предметов, распорядка и расстановки с исходным исполнением. Сценарии `p18b-base`, `load_rewind` и `programs` проверяют переходы между мирами, повторную загрузку и ИИ-мост в игре. `npc-day-parity` сверяет распорядки и занятия на всём острове. Эти прогоны сравнивают результаты на границе игры, а офлайн-тесты сравнивают входные записи и отдельные вызовы.
-- У `gothic-native-story-contract` четыре дополнительных режима. `--chapter-ship` проверяет ссылки `ITEM` и `SELF`, эффекты смены главы и состав команды Ирдората. `--npc-behavior` проверяет продолжение занятий, реакции на шум и отчёты о преступлениях. `--npc-inventory` проверяет трофеи, торговлю, экипировку и восстановление NPC. `--spells` проверяет фазы, ману, призыв, попадания и статусы. Сценарии проходят на готовой базе v3 и проверяют сохранение v57. [Команда запуска](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md#точечные-контракты-v3)
-- Мутации каждой записи конструктора и полный перебор команд занятий на объектах остаются за рамками этих сценариев. `death_load` отдельно проверяет смерти до и после загрузки. [Прежний драйвер](https://github.com/kaifaty/GothicAI/blob/71e473388/OpenGothic/tests/placed_items_contract.cpp)
+- `gothic-placed-items-contract` retains autonomous geometry and placement cache, comparison of bytes of test bench assistants, effects of objects and animations, hits of arrows and their saved positions. On Khorinis, he issues an ornament through Lares and uploads a new save with the same subject under the moving object, a global reference to the subject, a director's field, a log entry and random gesture values.
+-  `gothic-npc-snapshot-contract` has comparisons of imported NPC fields, objects, routines and placements with the original execution.  `p18b-base`, `load_rewind` and `programs` scripts test world transitions, reboots, and in-game AI bridges. `npc-day-parity` checking the schedules and classes on the island. These runs compare results at the game edge, and offline tests compare input entries and individual calls.
+-  `gothic-native-story-contract` has four additional modes. `--chapter-ship` checks `ITEM` and `SELF` links, chapter change effects and Irdorat team composition. `--npc-behavior` checks for continuing classes, noise reactions and crime reports. `--npc-inventory` checks trophies, trading, equipment and recovery NPC. `--spells` checks phases, manu, call, hits and statuses. Scenarios run on a ready-made v3 base and check the preservation v57. [Launch team](../reports/engine/2026-11-24-native-game-runtime/legacy-cutover-plan.md#point-contracts-v3)
+- Mutations of each designer’s record and a complete search of training commands at the facilities remain outside the scope of these scenarios. `death_load` checks for deaths before and after loading. [The old driver](https://github.com/kaifaty/GothicAI/blob/71e473388/OpenGothic/tests/placed_items_contract.cpp)
 
-Изменения из upstream OpenGothic при необходимости переносятся вручную: движок сильно отличается от оригинала.
+Changes to the upstream OpenGothic are manually carried over if necessary: the engine is very different from the original.
 
-Локальные настройки: адреса GPU-сервера и ключи API. ASR- и TTS-сервисы читают ближайший `.env` выше текущей папки, то есть `.env` в корне репозитория (он в `.gitignore`). Переменные окружения важнее файла.
+Local settings: GPU server addresses and keys API. ASR-  TTS services read the nearest `.env` above the current folder, i.e. `.env` at the root of the (repository `.gitignore`). Environment Variables More Important Than Files.
 
 ```bash
 cp .env.example .env
 ```
 
-Модели на GPU-сервере (Strands Decider, Gemma; по выбору Voxtral для ASR и VoxCPM2 для TTS) ставятся из репозитория по ssh (`GOTHIC_GPU_SSH` в `.env`). Настройки сервера, `~/gothic-ai/gothic-ai.env`, скрипт собирает из того же `.env`: модель слушает адрес и порт из `GOTHIC_VOXTRAL_URL` / `GOTHIC_VOXCPM_URL`, а строки `GPU_<ИМЯ>=…` попадают туда как `<ИМЯ>=…`. Ключи API на сервер не уходят.
+Models on a GPU server (Strands Decider, Gemma;  Voxtral for ASR and VoxCPM2 for TTS) are placed from the repository on ssh (`GOTHIC_GPU_SSH` in `.env`). The server settings, `~/gothic-ai/gothic-ai.env`, script collects from the same `.env`: the model listens to the address and port from `GOTHIC_VOXTRAL_URL` / `GOTHIC_VOXCPM_URL`, and the `GPU_<ИМЯ>=…` strings get there as `<ИМЯ>=…`.  API keys do not leave the server.
 
 ```bash
 scripts/deploy-gpu.sh show            # что уйдёт на сервер
@@ -62,53 +62,53 @@ scripts/deploy-gpu.sh env             # обновить настройки; и�
 scripts/deploy-gpu.sh voxcpm          # установить или обновить модель (или voxtral)
 ```
 
-Чёткие текстуры персонажей (по желанию). У оригинальных текстур лицо 256×128, тело и броня в основном 512×512, на крупных планах они мыльные. Скрипт достаёт из архивов игры текстуры людей и монстров со всеми вариантами лиц и кожи. Потом увеличивает их в 4 раза моделью Real-ESRGAN на GPU-сервере, ужимает до 1024 по большей стороне, сохраняя цвета оригинала, и сжимает в DXT с мип-уровнями, как сжаты текстуры самой игры. В городе это добавляет около 0,1 ГБ памяти, а без сжатия добавило бы гигабайт. Результат ложится в `~/.local/share/gothic-ai/hd-textures/textures`. Лаунчер, стенд и съёмка шортсов передают эту папку игре через `OPENGOTHIC_TEXTURES`, и игра грузит эти текстуры вместо своих. Текстуры сделаны из файлов игры, поэтому в git они не попадают. На сервере нужен `realesrgan-ncnn-vulkan` из релиза Real-ESRGAN, подробности в начале скрипта. Весь прогон занимает около 3 минут.
+Characteristics if (desired). The original textures have 256×128 face, body and armor mainly 512×512, on close-ups they are soapy. The script extracts from the archives of the game textures of people and monsters with all variants of faces and skin. Then it increases them by 4 times with the Real-ESRGAN model on the GPU server, compresses them to 1024 on the larger side, retaining the colors of the original, and compresses them into DXT with mip levels, as the textures of the game itself are compressed. In the city, this adds about 0,1 GB of memory, and without compression would add gigabytes. The result falls in `~/.local/share/gothic-ai/hd-textures/textures`. Launcher, test bench and shorts shoot pass this folder to the game via `OPENGOTHIC_TEXTURES`, and the game loads these textures instead of its own. Textures are made from game files, so they don't get into git. The server needs `realesrgan-ncnn-vulkan` from the Real-ESRGAN release, details at the beginning of the script. The entire run takes about 3 minutes.
 
 ```bash
 CREATURES=1 scripts/hd-textures.sh
 ```
 
-Вход в ChatGPT. Один раз: откроется браузер, токены сохранятся в `~/.config/gothic-ai/chatgpt.json`.
+Entrance ChatGPT. Once: the browser will open, the tokens will be saved in `~/.config/gothic-ai/chatgpt.json`.
 
 ```bash
 cd server && uv run gothic-ai login chatgpt
 ```
 
-Проверить модель и задержку:
+Check the model and the delay:
 
 ```bash
 cd server && uv run gothic-ai llm-test "Кто ты?"
 ```
 
-### Запуск одной командой
+### Starting with one command
 
-Лаунчер поднимает ASR, TTS и ИИ-сервер на свободных портах и ждёт их готовности, потом запускает игру. Сервис, который упал во время игры, лаунчер перезапускает. Когда игра закрывается, всё останавливается. План и устройство описаны в [docs/launcher.md](launcher.md).
+Launcher picks up ASR, TTS and AI server on free ports and waits for their readiness, then launches the game. Service that fell during the game, launcher restarts. When the game closes, everything stops. The plan and the device are described in [docs/launcher.md](launcher.md).
 
-Настройки и ключи лаунчера лежат в `~/.config/gothic-ai/settings.toml` и `secrets.toml` (права 600). При первом запуске туда переносятся значения из `.env`, потом лаунчер `.env` не читает. Логи каждого запуска пишутся в `~/Library/Logs/GothicAI/<время>/`. Игра работает в `~/.local/share/gothic-ai/game/`: там её сохранения, `Gothic.ini` и `log.txt`.
+The launcher settings and keys are in `~/.config/gothic-ai/settings.toml` and `secrets.toml` (rights 600). At the first launch, the values from `.env` are transferred there, then the launcher `.env` does not read. The logs of each launch are written in `~/Library/Logs/GothicAI/<время>/`. The game works `~/.local/share/gothic-ai/game/`There's her preservation `Gothic.ini` and `log.txt`.
 
-Поставить команду `gothic-launcher` (правки кода подхватываются без переустановки):
+Set the `gothic-launcher` (command code corrections are picked up without reinstallation):
 
 ```bash
 uv tool install --editable launcher/core
 ```
 
-Один раз указать папку игры (для первого импорта — русскую или польскую Gothic II с аддоном «Ночь Ворона»):
+Once specify the folder of the game (for the first import - Russian or Polish Gothic II with addon "Crow Night"):
 
 ```bash
 gothic-launcher config set game.dir "/Volumes/DevSSD/Dev/games/Gothic II"
 ```
 
-После импорта `game.dir` может быть каталогом только с настройками `system/*.ini`: лаунчер выбирает готовую базу через непустой `OPENGOTHIC_BASE` или указатель этого канонического каталога в `OPENGOTHIC_BASE_CACHE`. Проверки показывают отпечаток базы и определяют русский язык по её библиотеке OU, не читая `Data` и `OU.BIN` установки. Без готовой базы сохраняются проверки установки; первый запуск соберёт базу. Проверить без запуска игры и запросов к провайдерам: `gothic-launcher check [каталог]`.
+After importation `game.dir` it can be a catalog with only settings `system/*.ini`: Launcher selects ready base through non-empty `OPENGOTHIC_BASE` or the index of this canonical catalogue in `OPENGOTHIC_BASE_CACHE`. The checks show the fingerprint of the database and determine the Russian language from its OU library, without reading the `Data` and `OU.BIN` installation. Without a ready base, installation checks remain; first launch will assemble the base. Check without running the game and requests to providers: `gothic-launcher check [каталог]`.
 
-На Ryzen `scripts/ryzen.sh setup` готовит `~/gothic-ai/game-settings/` только с `system/Gothic.ini` и `system/SystemPack.ini`, переносит готовую базу по отпечатку и сохраняет отпечатки рядом. `game.dir` может указывать на этот каталог; e2e и бенчи передают отпечатки игре и не требуют копии установки. Старый `~/gothic-ai/game` setup не меняет. Если готовой части видео нет, setup предупреждает, что ролики будут пропущены.
+On Ryzen `scripts/ryzen.sh setup` prepares `~/gothic-ai/game-settings/` only with `system/Gothic.ini` and `system/SystemPack.ini`, transfers the ready base from the print and keeps the prints close by. `game.dir` it may indicate this catalogue; e2e benches transmit prints to the game and do not require a copy of the installation. Old `~/gothic-ai/game` setup doesn't change. If there is no finished video, setup warns that the videos will be skipped.
 
-Играть, продолжив последнее сохранение (`--new` — сразу новая игра, `-v` — вывод всех процессов в терминал):
+Play with the last save (`--new` – a new game, `-v` – output of all processes to the terminal):
 
 ```bash
 gothic-launcher up --continue
 ```
 
-Посмотреть и поменять настройки. Ключ без значения лаунчер спросит, чтобы он не остался в истории оболочки:
+See and change the settings. Key without meaning launcher will ask that it does not remain in the history of the shell:
 
 ```bash
 gothic-launcher config show
@@ -118,107 +118,107 @@ gothic-launcher config show
 gothic-launcher config set secrets.inworld_api_key
 ```
 
-Только сервисы, на их обычных портах, а игру запускать вручную:
+Only services, on their usual ports, and the game to run manually:
 
 ```bash
 gothic-launcher up --no-game
 ```
 
-### Окно лаунчера
+### Launcher window
 
-Приложение `Gothic AI` на Tauri: мастер первой настройки, кнопка «Играть», журнал реплик и настройки. Пока идёт игра, окно уходит в строку меню. Ядро и сервисы оно берёт из этого репозитория, поэтому нужны `uv` и `bun`.
+ `Gothic AI` app on Tauri: first setup wizard, Play "button,"line log and settings. While the game is going on, the window goes to the menu bar. It takes the core and services from this repository, so you need `uv` and you need to use it `bun`.
 
-Запустить в режиме разработки:
+Launch in development mode:
 
 ```bash
 cd launcher/app && bun install && bun tauri dev
 ```
 
-Собрать, подписать и поставить в `/Applications`. Подпись берётся из `GOTHIC_SIGNING_IDENTITY` в `.env` (см. `.env.example`): с постоянной подписью macOS спрашивает доступ к микрофону один раз, а не после каждой сборки.
+Collect, sign and put in `/Applications`. The signature is taken from `GOTHIC_SIGNING_IDENTITY` to `.env` (see below. `.env.example`): permanently signed macOS asks for microphone access once, not after each build.
 
 ```bash
 scripts/build-launcher.sh
 ```
 
-Экраны можно править в обычном браузере, без Tauri: `bun run dev` в `launcher/app` и http://localhost:47850. Вместо ядра там отвечает заглушка (`src/lib/mock.ts`), `?scenario=fresh` открывает мастер, `?scenario=failed` — ошибку запуска.
+Screens can be edited in a normal browser, without Tauri: `bun run dev` in `launcher/app` and http://localhost:47850. Instead of the core there is a plug (`src/lib/mock.ts`), `?scenario=fresh` opens wizard, `?scenario=failed` launch error.
 
-ASR-сервис (для голоса) сам моделей не запускает. По умолчанию он распознаёт потоком через Inworld STT (ключ `INWORLD_API_KEY`) с подсказками имён, а если тот недоступен — через подписку ChatGPT (Realtime API, `gpt-realtime-whisper`). Провайдеры меняются флагами `--provider` и `--fallback` или переменными `GOTHIC_ASR_PROVIDER` и `GOTHIC_ASR_FALLBACK` (`inworld`, `voxtral[:url=…]`, `chatgpt`, `openai:base_url=…,model=…,api_key_env=…`). Voxtral Mini 4B Realtime (адрес в `GOTHIC_VOXTRAL_URL`) остаётся по выбору; он работает на GPU-сервере под audio.cpp (Q4_K, ~3,5 ГБ видеопамяти); развёртывание описано в `asr-service/deploy/voxtral/install.sh`. Своего параметра языка у модели нет, поэтому наш патч к audio.cpp (`audiocpp-language.patch`) запрещает для `ru` все токены с нерусскими буквами.
+ASR-the service (for voice) does not run models. By default, it recognizes the stream through Inworld STT ( `INWORLD_API_KEY` key) with name prompts, and if it is not available – through a subscription ChatGPT (Realtime API, `gpt-realtime-whisper`). Providers are changed by `--provider` and `--fallback` flags or by `GOTHIC_ASR_PROVIDER` variables and `GOTHIC_ASR_FALLBACK` (`inworld`, `voxtral[:url=…]`, `chatgpt`, `openai:base_url=…,model=…,api_key_env=…`). Voxtral Mini 4B Realtime (address in `GOTHIC_VOXTRAL_URL`) remains optional; it runs on a GPU server under audio.cpp (Q4_K, ~3,5 GB of video memory); deployment described in `asr-service/deploy/voxtral/install.sh`. The model does not have its own language parameter, so our patch to audio.cpp (`audiocpp-language.patch`) prohibits all tokens with non-Russian letters for `ru`.
 
 ```bash
 cd asr-service && uv run gothic-asr serve
 ```
 
-Сравнить провайдеры на своих записях (16-битный WAV). `--realtime` подаёт звук в темпе речи, как при push-to-talk:
+Compare providers on their records (16-bit WAV). `--realtime` it sounds at the pace of speech, as if push-to-talk:
 
 ```bash
 cd asr-service && uv run gothic-asr transcribe tests/audio/*.wav --provider voxtral --fallback none --realtime
 ```
 
-TTS-сервис (голоса NPC) сам моделей не запускает. По умолчанию голоса даёт Inworld TTS-2 (облако, ключ `INWORLD_API_KEY`), запасного провайдера нет: если Inworld недоступен, NPC говорят только субтитрами (как и при остановленном TTS-сервисе). Запасной включается флагом `--fallback`, например `--fallback voxcpm` для VoxCPM2 на GPU-сервере (адрес в `GOTHIC_VOXCPM_URL`); по решению пользователя от 2026-10-27 VoxCPM2 остановлен, голоса — только Inworld.
+TTS-(NPC) voice service does not run models. By default, Inworld TTS-2 (cloud, `INWORLD_API_KEY` key) gives the voice, there is no backup provider if Inworld is not available, NPC is spoken only by subtitles (as with a TTS service stopped). The spare is switched on by the flag `--fallback`for example `--fallback voxcpm` for VoxCPM2 on GPU-server (address to `GOTHIC_VOXCPM_URL`); by the decision of the user from 2026-10-27 VoxCPM2 stopped, voices only Inworld.
 
-Упавший провайдер пропускается, пока фоновая проверка не увидит, что он снова работает. Проверки идут через 5 с, затем интервал удваивается до 2 минут. Если провайдер ломается посреди реплики, реплика дальше идёт без звука: переключиться на другой голос на полуслове нельзя. Следующая реплика уже озвучивается запасным, если он задан.
+Fallen provider skips until background check sees it's up again. The checks are carried out through 5 s, then the interval is doubled to 2 min. If the provider breaks down in the middle of the line, the line goes on without sound: you can not switch to another voice in the middle of the word. The next line is already voiced by the reserve, if it is set.
 
-Сюжетные NPC в игре говорят клонами своих оригинальных голосов. Голос остальных NPC создаётся один раз по текстовому описанию из персоны. У разных провайдеров голоса разные.
+ NPC storyline in the game speak clones of their original voices. The voice of the remaining NPC is created once from a text description from a persona. Different providers have different voices.
 
-Сервер и TTS (`--game-dir DIR`) получают StoryGraph, реплики и оригинальную речь из готовой базы. Они читают `OPENGOTHIC_BASE` или указатель канонического `DIR` в `OPENGOTHIC_BASE_CACHE` (по умолчанию `~/.cache/gothic-ai/base`). `DIR` может не содержать `Data` и `_work`. Если рядом с игрой есть `content-convert`, лаунчер запускает подготовку базы. Без конвертера он выбирает готовую нативную базу v3 через `OPENGOTHIC_BASE`, `OPENGOTHIC_BASE_FINGERPRINT` или указатель `native_base` и передаёт тот же путь игре и сервисам. Профиль v3 создаёт `content-convert resolve` из архива инструментов. Нативный каталог, StoryGraph и реплики связаны манифестом базы. Лаунчер сверяет версию каталога с `native-catalog-version.txt` рядом с игрой до запуска сервисов.
+The server and TTS (`--game-dir DIR`) receive StoryGraph, lines and original speech from the ready base. They read `OPENGOTHIC_BASE` or the canonical `DIR` index in `OPENGOTHIC_BASE_CACHE` (by default `~/.cache/gothic-ai/base`). `DIR` may not contain `Data` and `_work`. If there is `content-convert` next to the game, the launcher starts base preparation. Without a converter, it selects the ready-made native base of v3 via `OPENGOTHIC_BASE`, `OPENGOTHIC_BASE_FINGERPRINT` or `native_base` pointer and transmits the same path to the game and services.  v3 Profile Creates `content-convert resolve` from Tool Archive. Native catalog, StoryGraph and lines linked to database manifest. Launcher Verifies the Catalog Version with `native-catalog-version.txt` Next to the Game Before Launching Services.
 
-Выпуски Linux и Windows кладут `storygraph-ou` на прежний путь `storygraph`. Он выдаёт `--ou-messages` из готовой базы, включая игровые профили v2 и v3. Индекс и выбранная запись реплик сверяются с манифестом базы. Граф читается из `storygraph/story.json`. В сборке из исходников на этом пути лежит офлайн-инструмент `storygraph`. Путь можно переопределить через `STORYGRAPH_TOOL`. Кэши графа и голосовых образцов привязаны к отпечатку базы.
+ Linux and Windows releases put `storygraph-ou` on track `storygraph`. It outputs `--ou-messages` from the ready-made database, including v2 game profiles and v3. Index and selected line record are checked against the base manifest. The count reads from `storygraph/story.json`. In the assembly of source materials on this path lies an offline tool `storygraph`. The path can be redefine through `STORYGRAPH_TOOL`. Graph cache and voice samples tied to base print.
 
-Синтезированные голоса на 7–10 дБ тише оригинальной озвучки игры. Поэтому сервис выравнивает каждую реплику до −16 LUFS (медиана русской озвучки Gothic II), а пики выше −1 дБ срезает лимитер. Реплики идут потоком, поэтому усиление берётся по прошлым репликам того же голоса; первая реплика нового голоса получает усиление по обычному уровню TTS (−26 LUFS). В игре выровненная реплика звучит так же громко, как оригинальная (Ксардас в одном кадре: −18,0 LUFS оригинал, −17,6…−18,6 TTS). Уровень меняется флагом `--loudness` (`--loudness none` — как отдал провайдер).
+Synthesized voices on 7–10 dB quieter than original voice acting. Therefore, the service aligns each line to −16 LUFS (median of the Russian voiceover Gothic II), and peaks above −1 dB cuts the limiter. Lines flow, so the amplification is taken from past lines of the same voice; the first line of a new voice gets amplification at the usual level TTS (−26 LUFS). In the game, the lined line sounds as loud as the original (Xardas in one shot: −18,0 LUFS original, −17,6…−18,6 TTS). The level is changed by the `--loudness` (`--loudness none` - as given by the provider).
 
 ```bash
 cd tts-service && uv run gothic-tts serve
 ```
 
-Провайдер меняется флагами `--provider` и `--fallback` или переменными `GOTHIC_TTS_PROVIDER` и `GOTHIC_TTS_FALLBACK`. Ключи API и адрес VoxCPM2 сервис берёт из `.env` в корне репозитория (см. `.env.example`).
+The provider changes the `--provider` and `--fallback` flags or the `GOTHIC_TTS_PROVIDER` variables and `GOTHIC_TTS_FALLBACK`.  API keys and VoxCPM2 address are taken from `.env` to the root of the repository see (below. `.env.example`).
 
-- `inworld` — Inworld Realtime TTS-2 по ключу `INWORLD_API_KEY`. Голос NPC один раз создаётся по описанию из персоны (Voice Design), публикуется в библиотеку голосов Inworld с тегом `gothic-ai` и запоминается в `~/.local/share/gothic-ai/inworld-voices.json`. Готовый голос из библиотеки задаётся опцией `voice` (например, `inworld:voice=Dmitry`); описание из персоны тогда управляет подачей. Более быстрая модель без управления подачей — `inworld:model=inworld-tts-2-flash`.
+- `inworld` — Inworld Realtime TTS-2 keywise `INWORLD_API_KEY`. Voice NPC it is created once by a description of a person (Voice Design), published in the library of votes Inworld tagged `gothic-ai` and remembered in `~/.local/share/gothic-ai/inworld-voices.json`. Ready voice from the library is set by option `voice` (for example, `inworld:voice=Dmitry`); the description of the person then manages the filing. Faster model without feed control — `inworld:model=inworld-tts-2-flash`.
 
-Только один провайдер, без запасного:
+Only one provider, no backup:
 
 ```bash
 cd tts-service && uv run gothic-tts serve --provider openai --fallback none
 ```
 
-Послушать и замерить (`--out` сохраняет последнюю реплику в WAV):
+Listen and measure (`--out` keeps the last line in the WAV):
 
 ```bash
 cd tts-service && uv run gothic-tts say "Драконы уже здесь." --voice-id xardas --voice "An old man with a deep calm voice" --out /tmp/x.wav
 ```
 
-ИИ-сервер. Ждёт игру на `ws://127.0.0.1:47817` и принимает команды из консоли: `attach`, `goto`, `come`, `ani`, `talk <текст>`, `memory`, `routine`, … Бэкенд LLM выбирается флагом `--llm chatgpt|openai|local|off`, модель — `--model`. Память NPC хранится в `~/.local/share/gothic-ai/memory.sqlite3` по веткам сохранений; голос пишется с микрофона Mac (`--no-voice` выключает). NPC говорят вслух через TTS-сервис (`--no-tts` оставляет только субтитры).
+AI server. It is waiting for the game on `ws://127.0.0.1:47817` and takes commands from the console: `attach`, `goto`, `come`, `ani`, `talk <текст>`, `memory`, `routine`, Backend LLM is selected by the `--llm chatgpt|openai|local|off` flag, model — `--model`.  NPC memory is stored in `~/.local/share/gothic-ai/memory.sqlite3` over the storage branches; voice is written from the Mac (`--no-voice` turns off). NPC speak aloud through TTS (`--no-tts` leaves only subtitles).
 
 ```bash
 cd server && uv run gothic-ai serve
 ```
 
-Боевая сеть P30 по умолчанию выключена до полного переобучения (решение пользователя 2026-11-03):
-бои ведёт native `FightAlgo`. Для опытов запустите `gothic-ai serve --neural-body`: тогда сеть
-считается в движке (`--body-policy engine`, по умолчанию), до четырёх боёв сразу (`--neural-body-max`).
-Веса движок берёт из `OPENGOTHIC_BODY_NET`, по умолчанию `~/.local/share/gothic-ai/body/nets/p30.bodynet`;
-без файла и запасного `--body-url` бой остаётся родному ИИ. `--neural-body --body-policy service`
-с адресом выбирает сервис для опытов; `--no-neural-body` явно выключает пилот. Подробности — [карта проекта](README.md#два-контура-npc) и
-[план тела](npc-body-control-plan.md#как-работает-сейчас).
+ P30 combat network is disabled by default until full (retraining user decision 2026-11-03):
+battle native `FightAlgo`. Start `gothic-ai serve --neural-body` for experiments: then the network
+is considered in the engine (`--body-policy engine`, default), up to four fights at once (`--neural-body-max`).
+The weight of the engine takes from `OPENGOTHIC_BODY_NET`, by default `~/.local/share/gothic-ai/body/nets/p30.bodynet`;
+without a file and a spare `--body-url`, the fight remains the native AI. `--neural-body --body-policy service`
+address-selecting service for experiments; `--no-neural-body` clearly switches off the pilot. Details - [project map](README.md#the-two-npc-decision-loops) and
+[plan](npc-body-control-plan.md#how-it-works-now).
 
-Каждый ход NPC и каждая реакция его тела пишутся в трассу `~/.local/share/gothic-ai/traces/<дата>.jsonl` (`--no-trace` выключает). Устройство агента NPC — [docs/npc-agent.md](npc-agent.md). Прогнать последний записанный ход заново, например на другой модели или с сегодняшней персоной:
+Every move of NPC and every reaction of its body is written to the `~/.local/share/gothic-ai/traces/<дата>.jsonl` (`--no-trace` turns off). Agent's device NPC — [docs/npc-agent.md](npc-agent.md). Run the last recorded move again, for example on another model or with today's persona:
 
 ```bash
 cd server && uv run gothic-ai replay --persona-now
 ```
 
-Проверить микрофон и распознавание (macOS спросит доступ к микрофону для терминала):
+Check microphone and recognition (macOS will ask for microphone access for terminal):
 
 ```bash
 cd server && uv run gothic-ai voice-test
 ```
 
-Игра в режиме разработчика. Окна чата нет: **удерживайте T где угодно, чтобы сказать фразу голосом**, а короткое нажатие T открывает строку ввода (Enter отправляет, Esc закрывает). Кому сказано, решает сервер: имя во фразе, NPC, на которого смотрит герой, текущий собеседник или ближайший NPC перед героем. Консоль Marvin открывается по F2, там доступны `ai status` и `ai attach <npc>`:
+Developer mode game. No chat window: **hold T anywhere to say a phrase in your voice**, and a short press of T opens the input bar (Enter sends, Esc closes). The server decides who is told, the name in the phrase, NPC, which the hero is looking at, the current interlocutor or the nearest NPC in front of the hero. The Marvin console opens on F2, and `ai status` is available there `ai attach <npc>`:
 
 ```bash
 OpenGothic/build/opengothic/Gothic2Notr -g "/Volumes/DevSSD/Dev/games/Gothic II" -devmode
 ```
 
-Тесты (в каждом проекте свои):
+Tests (in each project their own):
 
 ```bash
 cd server && uv run pytest
@@ -240,7 +240,7 @@ cd libs/chatgpt-auth && uv run pytest
 cd launcher/core && uv run pytest
 ```
 
-Сквозная проверка. Запускает свои сервер и игру на отдельных портах; сохранения и память остаются во временной папке:
+Through-the-road inspection. Runs its own server and game on separate ports; the storage and memory remain in the temporary folder:
 
 ```bash
 SCENARIO=m3 ASR=voxtral scripts/e2e.sh
@@ -248,30 +248,30 @@ SCENARIO=m3 ASR=voxtral scripts/e2e.sh
 
 ## Windows
 
-`scripts/build-engine.ps1` явно собирает `Gothic2Notr` (с `content-convert`), `engine-platform-link`, `engine-island` и отдельный `storygraph`; проверяет наличие всех исполняемых файлов. Остров входит в `ALL` и на MSVC. В выпуске Windows его только собирают; проверка смешанных runtime на MSVC читает журнал `/VERBOSE` через ту же проверку слоёв, что карты Linux и Mac. Обёртка сохраняет вывод непосредственно от `link.exe`, до возможной фильтрации `vs_link_exe`. Для записей `Loaded` она задаёт линкеру `VSLANG=1033`. Встраивание манифеста остаётся за CMake. Захват журнала поддерживается одно-конфигурационными Ninja/Makefiles; путь журнала берётся из `CMAKE_BUILD_TYPE` и одинаков у обёртки и проверки после компоновки. В Visual Studio и других неподдерживаемых генераторах configure выдаёт предупреждение и выключает только проверку карты; обычная конфигурация и компоновка, включая `/MAP` и `/WHOLEARCHIVE`, сохраняются.
+`scripts/build-engine.ps1` explicitly collects `Gothic2Notr` (with `content-convert`), `engine-platform-link`, `engine-island` and a separate `storygraph`; checks for all executable files. The island is included in `ALL` and on MSVC. In Windows, it is only assembled; mixed-check runtime on MSVC journal `/VERBOSE` through the same layer check as the maps Linux and Mac. The wrapper retains the output directly from `link.exe`, until possible filtration `vs_link_exe`. For `Loaded` records, she gives a linker `VSLANG=1033`. The construction of the manifest remains for CMake. The log capture is supported by single-configuration Ninja/Makefiles; the path of the journal is taken from `CMAKE_BUILD_TYPE` and the same at the wrapper and check after layout. In Visual Studio and other unsupported generators, configure issues a warning and only turns off card checks; the usual configuration and layout, including `/MAP` and `/WHOLEARCHIVE`, are retained.
 
-Готовый архив для Windows 10/11 x64 собирает GitHub Actions ([`release.yml`](../.github/workflows/release.yml), job `windows`): движок этого форка с ИИ-мостом и граф сюжета компилируются MSVC, тесты ядра и входа ChatGPT идут на Windows. Запускается только вручную, перед выпуском; на PR сборка Windows не идёт. Выпуск описан в разделе [«Выпуск»](#выпуск). Игроку компилятор не нужен; инструкция — [`START_HERE.ru.md`](../START_HERE.ru.md). Сборка из исходников — `scripts/build-engine.ps1` (Visual Studio 2022 C++, Vulkan SDK, Git), затем `Setup-GothicAI.cmd`. Только при первой настройке `setup` выбирает профиль без своих серверов: ChatGPT — мозг NPC, Inworld — распознавание с запасным ChatGPT и оригинальные голоса; повторный запуск сохраняет выбор игрока. Игра, графика и микрофон на настоящем ПК ещё не проверены.
+Finished archive for Windows 10/11 x64 collects GitHub Actions ([`release.yml`](../.github/workflows/release.yml), job `windows`): the engine of this fork with an AI bridge and the plot graph are compiled by MSVC, the core and input tests of ChatGPT go to Windows. It is only manually launched before release;  PR assembly does not go Windows. The issue is described in the section ["Release"](#release). The player does not need a compiler; instruction — [`START_HERE.ru.md`](../START_HERE.ru.md). Assembling the source code – `scripts/build-engine.ps1` (Visual Studio 2022 C++, Vulkan SDK, Git), then `Setup-GothicAI.cmd`. Only at the first setup, `setup` selects a profile without its servers: ChatGPT - the brain of NPC, Inworld - recognition with a spare ChatGPT and original voices; re-start saves the player's choice. Game, graphics and microphone on the real PC are not yet tested.
 
-## Linux: готовый архив
+## Prebuilt Linux archive
 
-Готовый архив для Linux x64 собирает тот же [`release.yml`](../.github/workflows/release.yml), job `linux` на `ubuntu-22.04`. Цель — glibc 2.35 и новее: Ubuntu 22.04+, Debian 12+, Fedora 36+, SteamOS 3. Игроку нужны только glibc, загрузчик Vulkan драйвера, X11 и звук системы; инструкция — [`START_HERE.linux.ru.md`](../START_HERE.linux.ru.md). Повседневная сборка на Ryzen и Mac (`scripts/build-engine.sh`) от этого не меняется.
+Finished archive for Linux x64 collects [`release.yml`](../.github/workflows/release.yml), job `linux` on `ubuntu-22.04`. Target: glibc 2.35 and newer: Ubuntu 22.04+, Debian 12+, Fedora 36+, SteamOS 3. The player needs only glibc, a Vulkan driver loader, X11 and system sound; instruction — [`START_HERE.linux.ru.md`](../START_HERE.linux.ru.md). Daily build on Ryzen and Mac (`scripts/build-engine.sh`) does not change.
 
-- **Компилятор — `g++-13` из PPA `ubuntu-toolchain-r/test` на Ubuntu 22.04** (`GCC_VERSION` в workflow; шаг подключает PPA, когда в архиве Ubuntu нужного GCC нет). Свой GCC 22.04 (12) не подошёл: при `-O2` он даёт ложное `-Werror=restrict` в `std::string` (`clothvisual.cpp`), libstdc++ 13 это исправила. Сборка идёт на самой 22.04, а libstdc++ и libgcc линкуются статически, поэтому планка glibc остаётся 2.35. Прогон с GCC 12 заодно нашёл в `testbench.cpp` копии в циклах по `range-loop-construct` и настоящее чтение освобождённой памяти: тернарный оператор над двумя `initializer_list`. Оба места поправлены.
-- **Статический libstdc++ и libgcc** задаёт [`scripts/linux/build.sh`](../scripts/linux/build.sh) флагами CMake, а не `CMakeLists.txt` движка: `-static-libstdc++ -static-libgcc` и `-Wl,--exclude-libs,libstdc++.a:libgcc.a:libgcc_eh.a`. Последний флаг нужен из-за `-rdynamic` движка (имена в трассах падений): без него копия libstdc++ попала бы в таблицу экспорта, и драйвер Vulkan, загруженный в процесс, мог бы связаться с ней вместо своей libstdc++.
-- **`Release` с `-O2`, а не `-O3` CMake:** `-O3` GCC даёт ложные `-Werror=stringop-overflow` в движке, так же как на Ryzen (`scripts/ryzen-build.sh`).
-- **Vulkan — Linux SDK LunarG той же версии 1.4.357.0, что Windows:** пакеты 22.04 (1.3.204) старше заголовков, которые нужны Tempest (`VK_EXT_descriptor_heap`, `VK_KHR_maintenance5`). Архив сверяется с SHA-256, закреплённым в workflow, и с опубликованным LunarG (`sdk.lunarg.com/sdk/sha/…`). Из SDK берутся только заголовки, `libvulkan.so` для линковки и `glslangValidator`; в архив игры Vulkan не кладётся.
-- **Звук:** OpenAL Soft собирается с бэкендами ALSA, PulseAudio и PipeWire, как на Ryzen (`libasound2-dev`, `libpulse-dev`, `libpipewire-0.3-dev`); библиотеки он открывает сам при запуске, поэтому в `NEEDED` их нет.
-- **Проверки job:** `bash -n` и `shellcheck` скриптов Linux, импорт сервисов, `content-convert --self-test`, отказ `content-convert resolve` на пустой папке, код 2 у `gothic-launcher setup --check` без «не собран» и «не найден uv», JSON с кодом 1 у `gothic-launcher check` пустой папки. Проверки идут с одноразовыми `HOME`, `XDG_*` и `OPENGOTHIC_BASE_CACHE` в `$RUNNER_TEMP`. Модульные тесты Python на Linux гоняет `tests.yml`.
-- **Проверка Daedalus.** Перед упаковкой Linux-job собирает в том же каталоге `gothic-body-runner` и проверяет оба бинарника через `engine_link_census.py --check-native-v3`. Проверка ищет диспетчер, лифтер StoryGraph и кодеки полных программ и таблиц символов. Любой ненулевой код останавливает job. После проверки runner переносится во временный каталог раннера.
-- **Упаковка — [`scripts/linux/package.sh`](../scripts/linux/package.sh)**, аналог `scripts/windows/package.ps1`. Игровой архив содержит движок, нативный читатель реплик под именем `storygraph`, лаунчер, сервисы, инструкции и `uv`. Отдельный архив с суффиксом `-tools` содержит `content-convert` и офлайн-версию `storygraph` в их обычных путях. На Windows в обоих архивах DLL лежат рядом с соответствующими программами. Оба архива содержат лицензии и ссылку на исходники. Для каждого создаётся манифест, общий `SHA256SUMS` покрывает оба архива и оба манифеста. На Linux манифест указывает SHA-256 файлов и для каждого ELF показывает архитектуру, `NEEDED` и наибольшую `GLIBC_`. Проверка обеих упаковок отклоняет посторонние файлы, несовместимый x86-64 ELF, зависимости за пределами разрешённого списка, glibc новее 2.35 и динамический libstdc++. Тест на синтетическом дереве с подменённым `readelf` — `scripts/tests/test_linux_package.py`.
-- **Локально тот же архив** собирают на Ubuntu 22.04 с теми же пакетами: `CC=gcc-13 CXX=g++-13 VULKAN_SDK=<SDK>/x86_64 LIBRARY_PATH=<SDK>/x86_64/lib/VulkanLoader/lib PATH=<SDK>/x86_64/bin:$PATH scripts/linux/build.sh`, затем `scripts/linux/package.sh --uv-tar … --uv-licenses … --out-dir … --name …`. Сборку на более новой системе `package.sh`, скорее всего, отклонит по версии glibc.
+- **Compiler: `g++-13` from PPA `ubuntu-toolchain-r/test` to Ubuntu 22.04** (`GCC_VERSION` in workflow; step connects PPA when the Ubuntu archive does not have the required GCC). The GCC 22.04 (12) is not suitable for the following  `-O2` gives false `-Werror=restrict` in `std::string` (`clothvisual.cpp`), libstdc++ 13 has fixed this. The assembly is on the 22.04 itself, and libstdc++ and libgcc are linked statically, so the glibc bar remains 2.35. Run with GCC 12 I found it in `testbench.cpp` copy-cycle `range-loop-construct` and the real reading of the liberated memory: the ternary operator over two `initializer_list`. Both seats fixed.
+- **Static libstdc++ and libgcc** target [`scripts/linux/build.sh`](../scripts/linux/build.sh) flag CMakenot `CMakeLists.txt` engine `-static-libstdc++ -static-libgcc` and `-Wl,--exclude-libs,libstdc++.a:libgcc.a:libgcc_eh.a`. The last flag is needed because of the `-rdynamic` engine (names in the crash tracks): without it, a copy of libstdc++ would have hit the export table, and the Vulkan driver loaded into the process could contact it instead of its own libstdc++.
+- **`Release` with `-O2`, not `-O3` CMake:** `-O3` GCC it gives false `-Werror=stringop-overflow` in the engine, as well as in the engine Ryzen (`scripts/ryzen-build.sh`).
+- **Vulkan — Linux SDK LunarG the same version of 1.4.357.0 as Windows:**  22.04 (1.3.204) packets are older than the headers you need Tempest (`VK_EXT_descriptor_heap`, `VK_KHR_maintenance5`). The archive is checked against SHA-256 fixed in workflow and with the published LunarG (`sdk.lunarg.com/sdk/sha/…`).  SDK is used only for headers, `libvulkan.so` for linking and `glslangValidator`;  Vulkan is not available in the game archive.
+- **Sound:** OpenAL Soft it is also available with ALSA, PulseAudio and PipeWire backends Ryzen (`libasound2-dev`, `libpulse-dev`, `libpipewire-0.3-dev`); it opens the library itself when it is launched, so there are no such libraries in `NEEDED`.
+- **Checks job:** `bash -n`  `shellcheck` of Linux scripts, service import, `content-convert --self-test`, `content-convert resolve` failure on an empty folder  2 code in `gothic-launcher setup --check` without "uncollected" and "unfound uv", JSON with 1 code in `gothic-launcher check` empty folder. Checks are carried out with disposable `HOME`, `XDG_*` and `OPENGOTHIC_BASE_CACHE` in `$RUNNER_TEMP`.  Python Modular Tests on Linux Drives `tests.yml`.
+- **Verification Daedalus.** Before packaging, Linux-job collects `gothic-body-runner` in the same directory and checks both binary options through the same catalog `engine_link_census.py --check-native-v3`. Check looks for dispatcher, StoryGraph lifter and codecs of full programs and character tables. Any non-zero code stops job. After verification, runner is transferred to the temporary runner catalog.
+- **Packaging — [`scripts/linux/package.sh`](../scripts/linux/package.sh)**, analogue `scripts/windows/package.ps1`. The game archive contains an engine, a native reader of lines under the name `storygraph`, launcher, services, instructions and `uv`. A separate `-tools` suffix archive contains `content-convert` and an offline version of `storygraph` in their normal ways.  Windows in both DLL archives lie next to the corresponding programs. Both archives contain licenses and a reference to source code. A manifest is created for each, and a common `SHA256SUMS` covers both archives and both manifestos. On Linux manifest SHA-256 files and ELF it shows architecture `NEEDED` largest `GLIBC_`. Checking both packages rejects extraneous files, incompatible x86-64 ELF, dependencies outside the permitted list, glibc newer than 2.35 and dynamic libstdc++. Test on a synthetic tree with a substituted `readelf` — `scripts/tests/test_linux_package.py`.
+- **Locally same archive** assembling on Ubuntu 22.04 with the same packets: `CC=gcc-13 CXX=g++-13 VULKAN_SDK=<SDK>/x86_64 LIBRARY_PATH=<SDK>/x86_64/lib/VulkanLoader/lib PATH=<SDK>/x86_64/bin:$PATH scripts/linux/build.sh`, then `scripts/linux/package.sh --uv-tar … --uv-licenses … --out-dir … --name …`. The assembly on the newer `package.sh` system will most likely be rejected by the version glibc.
 
-## Выпуск
+## Release
 
-Выпуск делает один ручной workflow [`release.yml`](../.github/workflows/release.yml) (`name: Release`): `gh workflow run release.yml -f windows=true -f linux=true -f release=draft`. Входы `windows` и `linux` выбирают платформы, `release` — что сделать с архивами:
+The release makes one manual workflow [`release.yml`](../.github/workflows/release.yml) (`name: Release`): `gh workflow run release.yml -f windows=true -f linux=true -f release=draft`.  `windows` and `linux` inputs select platforms, `release` what to do with archives:
 
-- `none` (по умолчанию) — сборка и проверки, архивы можно скачать из запуска workflow в течение суток;
-- `draft` — черновик prerelease: мейнтейнер проверяет архивы и публикует его сам;
-- `prerelease` — сразу опубликованный prerelease.
+- `none` (default:) build and check, archives can be downloaded from workflow launch during the day;
+- `draft` —  prerelease draft: Maintainer checks archives and publishes it;
+- `prerelease` — poster prerelease.
 
-Job `windows` и `linux` идут параллельно с правами `contents: read` и сохраняют игровой архив, архив инструментов, их манифесты и `SHA256SUMS` артефактом workflow на один день. Job `release` — единственный с `contents: write` — запускается при `release != none`, ждёт обе платформы и проверяет, что ни одна не упала и хотя бы одна прошла (невыбранная платформа не мешает), сверяет переданные файлы с их `SHA256SUMS`, делает общий `SHA256SUMS` по всем архивам и манифестам и создаёт один релиз: тег `r<run_number>.<run_attempt>-<sha7>`, заголовок `Gothic AI r<run_number>, preliminary (<платформы>)`.
+Job `windows` and `linux` they are parallel to the rights `contents: read` and preserve the game archive, instrument archive, their manifestos and `SHA256SUMS` artifact workflow one-day. Job `release` — the only one with `contents: write` – starts at `release != none`, waits for both platforms and checks that neither fell and at least one passed (unselected platform does not interfere) verifies the transferred files with their `SHA256SUMS`, makes a common `SHA256SUMS` across all archives and manifests, and creates one release: `r<run_number>.<run_attempt>-<sha7>` tag, header `Gothic AI r<run_number>, preliminary (<платформы>)`.

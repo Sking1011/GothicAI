@@ -1,52 +1,52 @@
-# Свеча: своё пламя свечей и люстр-пентаграмм
+# Candle: its flame of candles and chandelier-pentagrams
 
-Продолжение раскатки своего огня ([костёр](../campfire/README.md), [жаровня](../brazier/README.md), [очаг](../hearth/README.md)). Замечание пользователя 17.11.2026: «мы вроде как не все источники огня поменяли на новые. Например, свечки в башне Ксардоса остались старыми». Модели остаются оригинальными, меняется только пламя.
+Continuing to roll your fire ([fire](../campfire/README.md), [frill](../brazier/README.md), [hearth](../hearth/README.md)).  17.11.2026"user comment: We don’t seem to have all the fire sources switched to new ones. The candles in Xardos Tower are still old". The models remain original, only the flames change.
 
-**Состояние на 17.11.2026.** Эффекты и слой 154 свечей и 59 чаш собраны (`candle-2`), проходят проверку слоя, сняты на Mac в башне Ксардаса рядом с оригиналом. Клип пар отправлен пользователю; по его слову «Да, включай» (17.11.2026) включено в рабочий контент набором `working-31`. На Ryzen не снято.
+**Status on 17.11.2026.** Effects and a layer of 154 candles and 59 bowls collected (`candle-2`), tested layer, filmed on Mac in Xardas Tower next to the original. Clip steam sent to the user; the word "Yes, Enable" (17.11.2026) is included in the work content set `working-31`.  Ryzen not filmed.
 
-## Перепись
+## Inventory
 
-| Что | Огней | Как горит в оригинале |
+| What | Fires | How it burns in the original |
 |---|---|---|
-| Свеча `NW_CITY_CANDLE_01` (157 моделей, 3 без огня) | 154 | плоская картинка `FIRE_COMPLETE_A0.TGA` 20 × 50 см, 10 кадров в секунду |
-| Люстра-пентаграмма `DT_LIGHTER_PENTAGRAMM` (12 моделей, 2 без огня) | 59 | та же картинка над каждой из пяти чаш, с бликом `ZFLARE6` |
+| Candle `NW_CITY_CANDLE_01` (157 models, 3 without fire) | 154 | flat image `FIRE_COMPLETE_A0.TGA` 20 × 50 cm, 10 frames per second |
+| Chandelier-pentagram `DT_LIGHTER_PENTAGRAMM` (12 models, 2 without fire) | 59 | same picture over each of the five bowls, with a glare `ZFLARE6` |
 
-В башне Ксардаса — 10 свечей и одна люстра. Лампы у свечей и чаш свои (радиус 250–300 см), слой их не трогает.
+In the tower of Xardas - 10 candles and one chandelier. The lamps at candles and bowls are their (radius 250–300 cm), the layer does not touch them.
 
-## Эталон
+## Reference
 
-- **Свеча в жизни.** Пламя ламинарное: капля над фитилём, в тихой комнате почти неподвижна, слегка «дышит» на 1–3 Гц. У обычной свечи — 3–4 см; у толстой, с толстым фитилём, — до 6 см. Снизу синяя чашечка, вокруг фитиля тёмная зона, ядро жёлто-белое, края оранжевые. Дыма и искр у ровно горящей свечи нет.
-- **Чаша с маслом** горит на более толстом фитиле: пламя крупнее, около 10 см, и чуть подвижнее.
-- **Оригинал.** Свеча — столбик 12 см толщиной и около 25 см высотой на блюдце; язык над ней — около 20 см, втрое выше настоящего, и рваный, как у костра.
+- **A candle in life.** Laminar flame: drop above the wick, in a quiet room almost motionless, slightly "breathes" at 1–3 Hz. A normal candle has 3–4 cm; thick, with a thick wick, - up to 6 cm. There's a blue cup at the bottom, there's a dark zone around the wick, there's a yellow-white core, there's orange edges. There is no smoke or spark in a candle that burns.
+- **Butter bowl** burns on a thicker wick: the flame is larger, about 10 cm, and slightly more mobile.
+- **Original.** Candle - a column of 12 cm thick and about 25 cm high on a saucer; the tongue above it is about 20 cm, three times higher than the present, and ragged like a fire.
 
-Источник формы пламени — `scripts/content/fire/candle_flame.py`, сделанный для уличного фонаря ([замысел фонаря](../city-hearth/lamp-design.md)).
+Source of the shape of the flame – `scripts/content/fire/candle_flame.py`, made for a street lamp ([lamp-plan](../city-hearth/lamp-design.md)).
 
-## Способ
+## Approach
 
 `scripts/content/fire/candle_set.py`:
-- **Пламя** — флипбук `candle_flame.py` (32 кадра, петля 2 с), стоит на месте (`steady`). Свеча: ячейка 7,2 × 14,4 см, пламя около 6 см. Чаша: 12 × 24 см, пламя около 10 см.
-- **Место.** Фитиль свечи — на 1 см над верхом столбика (16,1 см над началом модели); у чаши — под её краем, по кадрам.
-- **Мерцание** — медленное и мелкое: 1,3 Гц и 8 % у свечи, 1,8 Гц и 14 % у чаши.
-- **Слой.** Убираются 213 картинок оригинала, добавляются 213 излучателей. Блики `ZFLARE6` у чаш и лампы остаются.
-- **Атлас** — вне git (`candle_flame.py OUT.dds`), в набор попадает как `OWN_CANDLE_FLAME.TGA`.
+- **Flames** — flipbook `candle_flame.py` (32 frame, loop 2 s), standing still (`steady`). Candle: cell 7,2 × 14,4 cm, flame around 6 cm. Bowl: 12 × 24 cm, flames around 10 cm.
+- **Place.** Candle wick - at 1 cm above the top of the column (16,1 cm above the beginning of the model); the cup is under its edge, by personnel.
+- **Twinkle** — slow and fine: 1,3 Hz and 8 % in candle, 1,8 Hz and 14 % in bowl.
+- **Layer.** Removes 213 images of the original, adds 213 emitters.  `ZFLARE6` glare at bowls and lamps remain.
+- **atlas** — outside git (`candle_flame.py OUT.dds`), the set falls as `OWN_CANDLE_FLAME.TGA`.
 
-## Журнал
+## Log
 
-**17.11.2026, два круга до показа.**
-1. Пламя свечи встало на фитиль. Пламя чаш висело в 10 см над ними: низ картинки оригинала у чаши ниже, чем у свечи.
-2. Пламя чаш опущено на 11 см — стоит в чаше. Клип пар отправлен пользователю.
+**17.11.2026, two-lap.**
+1. The flame of the candle stood on the wick. The flame of the bowl hung in 10 cm above them: the bottom of the original picture at the bowl is lower than the candle.
+2. Flame bowl lowered on 11 cm - stands in the bowl. Clip steam sent to the user.
 
-## Приёмка
+## Acceptance
 
-По клипу пары «оригинал | наше» в башне: свеча с 1 и 3 м, вторая свеча, люстра. Глазом пользователя. Ограждения: пламя стоит на фитиле и не висит в воздухе; с 3 м свеча читается горящей.
+According to the clip of the couple "original | our" in the tower: a candle with 1 and 3 m, a second candle, a chandelier. The user's eye. Fences: The flames are on the wick and do not hang in the air;  3 m candle reads burning.
 
-Не проверено: свечи вне башни (дома города, монастырь), блик `ZFLARE6` рядом с малым пламенем чаши, вид с 8–10 м.
+Unchecked: candles outside the tower (city houses, monastery), `ZFLARE6` glare next to the small flame of the bowl, view from 8–10 m.
 
 ## Ryzen (17.11.2026)
 
-Свечи и люстра башни сняты на Ryzen с трассировкой и GI, цена замерена вместе с остальным огнём: место `xardas` в шуме ([числа и условия](../fire-rest/README.md#ryzen-вид-и-цена-17112026)).
+Candles and chandelier of the tower are filmed on Ryzen with trace and GI, the price is measured together with the rest of the fire: `xardas` 's place in the noise ([numbers and conditions](../fire-rest/README.md#ryzen-view-17112026)).
 
-## Как пересобрать
+## How to reassemble
 
 ```sh
 C="uv run --no-project --with numpy python scripts/content/fire/candle_set.py"

@@ -1,108 +1,108 @@
-# Замысел оригинала: Дом у рынка
+# Original Plan: House by the Market
 
-Ассет `market-house`. Первая версия листа написана задним числом, когда пользователь уже принял набор `house-2` (2026-10-21). Её задача была служить эталоном для калибровки рецензента. 2026-10-22 ассет пошёл по конвейеру заново на базе оригинала. Лист дополнен обмером всех семи текстур ассета в родном размере: раньше в нём не было нижнего этажа, `WALL_04` и `WALL_05`.
+Asset `market-house`. The first version of the sheet is written in hindsight when the user has already accepted the set `house-2` (2026-10-21). Its task was to serve as a benchmark for the reviewer’s calibration. 2026-10-22 asset went down the pipeline again on the basis of the original. The sheet is supplemented by a measurement of all seven textures of the asset in its native size: before it had no lower floor, `WALL_04` and the size of the sheet `WALL_05`.
 
-Источники:
-- кадры оригинала `~/.local/share/gothic-ai/market-house/captures/original/` (front, side, facade);
-- геометрия и UV `~/.local/share/gothic-ai/texture-intent/market-house-measurement.json`;
-- оригинальные текстуры в родном размере и вид ×4 (`original_view.py`, только для глаз, вне git);
-- [концепция](../../2026-10-market-house-concept/README.md).
+Sources:
+- frames `~/.local/share/gothic-ai/market-house/captures/original/` (front, side, facade);
+- geometry UV `~/.local/share/gothic-ai/texture-intent/market-house-measurement.json`;
+- original textures in native size and ×4 (`original_view.py`, eye only, outside git);
+- [concept](../../2026-10-market-house-concept/README.md).
 
-Пиксели оригинала генератору не подаются.
+Original pixels are not supplied to the generator.
 
-## Что это за место
+## Setting
 
-- Дом торговца на рыночной площади нижнего города. Внизу каменная лавка, над ней жилой этаж в дубовом каркасе. Дом старый, но за ним ухаживают.
-- Игрок, выйдя на рынок, видит:
-  - тёмный каркас на светлом заполнении;
-  - маленькие закрытые ставни в рамах;
-  - тяжёлый каменный низ.
+- The merchant's house in the market square of the lower city. Downstairs stone shop, above it a residential floor in an oak frame. The house is old, but it's being looked after.
+- When the player enters the market, he sees:
+  - light-fill;
+  - frame-cloth;
+  - rock-bottom.
 
-  Дом приземистый и крепкий, торговый, но не богатый.
-- Тот же фахверк стоит по всему нижнему городу и на краю порта:
-  - `WALL_03` — 3159 м²;
-  - нижний этаж `FACHWERKBASEMENT_EMPTY_01` — 2034 м²;
-  - `WINDOW_03` — 519 м².
+  The house is squat and strong, commercial, but not rich.
+- The same half-timbered tree stands all over the lower town and at the edge of the port:
+  - `WALL_03` — 3159 m²;
+  - lower floor `FACHWERKBASEMENT_EMPTY_01` — 2034 m²;
+  - `WINDOW_03` — 519 m².
 
-  Этот дом задаёт облик всего нижнего города.
+  This house sets the image of the whole lower city.
 
-## Главная деталь
+## Main feature
 
-- Ритм верхнего этажа — пять полей по порядку: окно, стена, окно, стена, окно.
-  - Ширина полей около 2,0 / 2,4 / 1,9 / 2,5 / 1,75 м, высота этажа 2,1 м (обмер).
-- Окно `WINDOW_03` — небольшой закрытый проём в верхней середине поля, в своей раме. Квадрат текстуры 188 × 213 см.
-  - **Ставня.** Две створки из вертикальных досок с коваными петлями. По ширине U 0,26–0,72, это около половины поля. По высоте V 0,24–0,62.
-  - **Косяки.** Отдельные стойки по бокам ставни, U 0,16–0,26 и 0,72–0,81.
-  - **Перемычка.** На всю ширину поля, V 0,11–0,19. Над ней полоса штукатурки и верхняя обвязка (0–0,07).
-  - **Подоконный ригель.** На всю ширину, V 0,63–0,71.
-  - **Под ригелем** два подкоса из нижних углов к ригелю, между ними штукатурка.
+- Rhythm of the upper floor - five fields in order: window, wall, window, wall, window.
+  - The field width is about 2,0 / 2,4 / 1,9 / 2,5 / 1,75 m floor height 2,1 m (measurement).
+-  `WINDOW_03` window – a small closed opening in the upper middle of the field, in its frame. Square texture 188 × 213 cm.
+  - **Shutter.** Two doors of vertical boards with forged loops. The width of U 0,26–0,72 is about half the field. Up high V 0,24–0,62.
+  - **Jambs.** Separate racks on the sides of the shutter, U 0,16–0,26 and 0,72–0,81.
+  - **The jumper.** The whole width of the field, V 0,11–0,19. Above it is a strip of plaster and an upper bandage (0–0,07).
+  - **window-sill-rigel.** Full width, V 0,63–0,71.
+  - **Under the rigel** two slashes from the lower corners to the rigel, between them plaster.
 
-## Силуэт и пропорции
+## Silhouette and proportions
 
-- Каменный низ высотой 2,65 м отступает на 40 см под выносом. Поясная балка 52 см.
-- Верхний этаж: высота 2,1 м, ширина 10,55 м.
-- Фронтон 13,7 × 4 м ещё раз вынесен вперёд. В игре это одна грань, по которой `WALL_03` повторяется ≈ 5,4 раза по ширине и 1,7 по высоте. Ригели и подкосы фронтона получаются из повтора поля стены.
-- Объёмные стойки 45 см. Нарисованные стойки и подкосы тоньше: 14–21 см.
+- Stone bottom height 2,65 m retreats to 40 cm under the takeaway. Belt beam 52 cm.
+- Upper floor: height 2,1 m, width 10,55 m.
+- Fronton 13,7 × 4 m is again brought forward. In the game, it is one facet along which `WALL_03` repeats ≈ 5,4 times in width and 1,7 in height. Rigels and pediment slashes are obtained from the repetition of the wall field.
+- Volume racks 45 cm. Painted struts and slashes are thinner: 14–21 cm.
 
-## Раскладка текстур (родной размер)
+## Texture layout (native size)
 
-| Текстура | Квадрат, см | Что нарисовано |
+| Texture | Square, cm | What's drawn |
 |---|---|---|
-| `WALL_03` | 241 × 215 | Поле стены. Половина стойки на каждом краю (U 0–0,04 и 0,95–1), на стыке выходит одна стойка ≈ 21 см. Верхняя обвязка V 0–0,08 (17 см), нижняя 0,93–1 (15 см). Два подкоса из нижних углов к стойкам на ≈ 35% высоты. Средний цвет штукатурки sRGB 154 154 128, дерева 39 32 18. Дерево — 26% квадрата. |
-| `WALL_04` | — | Поле с одной стойкой чуть левее середины (U 0,43–0,49), обвязки сверху и снизу, без подкосов. Узкие простенки. |
-| `WALL_05` | 512 × 256 px | Верх фронтона: средняя стойка (U 0,47–0,54) и два подкоса треугольником к нижней обвязке (V 0,87–1). |
-| `WINDOW_03` | 188 × 213 | См. «Главная деталь». Дерево — 60% квадрата, ставня темнее каркаса. |
-| `FACHWERKBASEMENT_EMPTY_01` | 300 × 300 | Сверху вниз: ряд плоского камня V 0–0,03; тёмный брус порога 0,03–0,10 (≈ 21 см), под ним крошится раствор; бут 0,10–0,86; ряд тёсаных блоков 0,86–1,0 (≈ 40 см, два ряда по ≈ 17 см). **Бут** — плоские слоистые камни, лежат постелью: ширина 15–45 см, высота 4–10 см, около 15 рядов на метр. Швы глубокие и тёмные, книзу всё темнее и зеленее. **Блоки** — тёмные красно-бурые, 30–40 × 17 см, швы с мхом. Средний sRGB: бут 100 91 68, блоки 72 64 40, брус 36 30 32. |
-| `FACHWERKBASEMENT_WINDOW_01` | 290 × 261 | То же и небольшое квадратное окошко с решёткой в обрамлении светлого тёсаного камня, левее середины в верхней половине. |
-| `FACHWERKBASEMENT_CHAIN_01` | 295 × 262 | То же, узкая вертикальная бойница в светлом обрамлении, кольцо в брусе и две свисающие цепи. |
+| `WALL_03` | 241 × 215 | Field of wall. Half the rack at each edge (U 0–0,04 and 0,95–1), at the junction comes out one rack ≈ 21 cm.  V 0–0,08 (17 cm), lower 0,93–1 (15 cm). Two scaffolds from the lower corners to the racks at ≈ 35% height. The average color of the sRGB 154 154 128 plaster, wood 39 32 18. Tree - 26% square. |
+| `WALL_04` | — | Field with one stand just to the left of the middle (U 0,43–0,49), tying top and bottom, without crotching. Narrow walls. |
+| `WALL_05` | 512 × 256 px | Top of the gable: middle strut (U 0,47–0,54) and two triangular slashes to the bottom strap (V 0,87–1). |
+| `WINDOW_03` | 188 × 213 | See "Main detail". Wood - 60% square, shutter darker than the frame. |
+| `FACHWERKBASEMENT_EMPTY_01` | 300 × 300 | Top-down: row of flat stone V 0–0,03; dark bar of the 0,03–0,10 (≈ 21 cm), the solution crumbles under it; booth 0,10–0,86; a series of hewn blocks 0,86–1,0 (≈ 40 cm, two rows ≈ 17 cm). **Booth** — flat layered stones, lie with a bed: width 15–45 cm, height 4–10 cm, about 15 rows per meter. The seams are deep and dark, darker and greener down below. **Blocks** — dark red-brown, 30–40 × 17 cm, seams with moss. Average sRGB: 100 91 68,  72 64 40 blocks, timber 36 30 32. |
+| `FACHWERKBASEMENT_WINDOW_01` | 290 × 261 | Same thing with a small square window with a grille framed by a light hewn stone, to the left of the middle in the upper half. |
+| `FACHWERKBASEMENT_CHAIN_01` | 295 × 262 | Same, narrow vertical loophole in a light frame, a ring in a bar and two hanging chains. |
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Damn it | Class class | Action |
 |---|---|---|
-| тёмный каркас на светлом заполнении | замысел | сохраняем контраст |
-| пятнистая грязная штукатурка | то и другое | грязь по форме (плесень под ригелями, потёки, сколы до грунта), разброс яркости как у оригинала; чистая побелка — признак верхнего квартала (пользователь, 2026-10-23) |
-| размытые доски ставен | ограничение | рисуем чётко |
-| плоский слоистый бут под тёмным брусом, внизу красно-бурые блоки | замысел | сохраняем размер, форму камня и ряды |
-| нарисованное дерево тоньше объёмного | замысел | сохраняем |
-| объём каркаса нарисован светом прямо в текстуре | ограничение | объём даёт модель: рельеф и затенение без направления ([дефолт 9b](../../../../docs/remaster-defaults.md)) |
+| light-fill | design | keep the contrast |
+| stained-up | plunder | dirt in shape (mold under the rigs, streams, chips to the ground), the spread of brightness as the original; A clean whitewash is a sign of the upper (quarter user, 2026-10-23) |
+| flat-board | restriction | paint clearly |
+| flat-layered butt under a dark bar, at the bottom of the red-brown blocks | design | keeping the size, shape of the stone and rows |
+| the tree is thinner than the tree | design | preserve |
+| the volume of the frame is drawn with light directly in the texture | restriction | volume gives the model: relief and shading without direction ([default 9b](../../../../docs/remaster-defaults.md)) |
 
-## Неоднозначности: здесь деталь наша
+## Ambiguities resolved by our own design
 
-- Как устроена ставня вблизи: доски, петли.
-- Как отходит штукатурка у дерева.
-- Нагели в узлах каркаса.
+- How the shutter is arranged near: boards, hinges.
+- How the plaster departs by the tree.
+- Nagels in the nodes of the frame.
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Торговый, но не богатый: ухоженный, но потрёпанный сыростью.
-- Низ грубый и сырой, верх побелён: дом чинят сверху, а камень не трогают.
+- Trade, but not rich: well-groomed but tattered with dampness.
+- The bottom is rough and damp, the top is whitewashed: the house is repaired from above, and the stone is not touched.
 
-## Правила квартала
+## District rules
 
-- **Н1** (нижний город и рынок; все текстуры ассета). Фахверк: тёмный дубовый каркас на тёплой грязно-белой штукатурке, каменный цоколь. Ритм «окно, стена, окно». Окна — маленькие закрытые ставни в верхней середине поля. Правило сырости порта П1 сюда не относится.
-- **Г1–Г3** (все постройки). Палитра тёмная и тёплая. Всё старое и чинёное. Средний тон — цель оригинала.
-- **Г4** (`WALL_03`). Тёплая штукатурка нижнего города отличается от холодной `RICH_WALL_*` верхнего квартала.
-- **О1** (`WALL_03`, `WINDOW_03`, `FACHWERKBASEMENT_EMPTY_01` — общие с портом и казармами). Делаются по замыслу оригинала сразу для всех мест, мха не больше и не меньше, чем у оригинала.
+- **NN1** (downtown; maxet). Fakhwerk: dark oak frame on warm dirty white plaster, stone base. Rhythm "window, wall, window". Windows - small closed shutters in the upper middle of the field. The dampness rule of port P1 here none.
+- **G1-G3** (building-up). The palette is dark and warm. Everything old and fixed. Medium tone: The purpose of the original.
+- **G4** (`WALL_03`). The warm plaster of the lower city is different from the cold `RICH_WALL_*` of the upper quarter.
+- **Oh1** (`WALL_03`, `WINDOW_03`, `FACHWERKBASEMENT_EMPTY_01` — port-and-barracks). They are made according to the original plan for all places at once, moss is no more and no less than the original.
 
-## Список сохранения
+## Preservation checklist
 
-1. Верхний этаж передней стены на 1 и 2 делится на поля в одном порядке: окно, стена, окно, стена, окно?
-2. Каждое окно на 1 и 2 — небольшой закрытый проём со ставней в верхней середине своего поля, и по бокам и снизу от него видна штукатурка (окно не занимает поле целиком)?
-   2a. Доля ширины поля, которую занимает окно, совпадает на 1 и 2 в пределах ±25%? Назови оба значения.
-3. Нарисованные стойки и подкосы на 1 и 2 заметно тоньше объёмных угловых стоек и поясной балки?
-4. На 1 и 2 каркас темнее заполнения так же отчётливо: тёмное дерево на светлом поле?
-5. Фронтон на 1 и 2 разбит тем же каркасом: стойки, ригели, подкосы?
-6. Низ на 1 и 2 — бут из плоских слоистых камней, лежащих рядами, с тёмными швами? Если камень на одном крупнее или ровнее — на каком.
-7. Над бутом на 1 и 2 одинаково идёт тёмный брус, а у земли — ряд крупных тёсаных блоков темнее бута?
-8. Низ на 1 и 2 одинаково темнее книзу и с зеленью у земли?
+1. The upper floor of the front wall on 1 and 2 is divided into fields in one order: window, wall, window, wall, window?
+2. Each window on 1 and 2 is a small closed opening with a shutter in the upper middle of its field, and plaster is visible on the sides and bottom of it the window (does not occupy the field entirely)?
+   2a. The portion of the field width that the window occupies coincides with 1 and 2 within the limits of the ±25%? Name both meanings.
+3. Painted struts and crotches on 1 and 2 are noticeably thinner than the volume corner racks and the belt beam?
+4. On 1 and 2, the frame is darker than the filling as clearly: a dark tree on a light field?
+5. Fronton on 1 and 2 is broken by the same frame: struts, rigs, tarps?
+6. Below on 1 and 2 - a butt of flat layered stones lying in rows, with dark seams? If the stone is larger or more flat, which one is.
+7. Above the boot on 1 and 2 is a dark bar, and near the ground - a number of large hewn blocks darker than the boot?
+8. The bottom on 1 and 2 is equally darker down and with greenery near the ground?
 
-## Свойства нашего кадра
+## Properties of our frame
 
-P1. Заполнение читается как старая матовая известковая штукатурка, грязная, как у оригинала: побелка пятнами, плесень под ригелями, потёки, — а не как чистая белая стена и не как крапчатый или потрескавшийся узор?
-P2. Каркас и ставни читаются как дерево с объёмом: волокно, кромки, щель у штукатурки, — а не как плоская краска?
-P3. Бут читается как камни с толщиной и глубокими швами, а не как плоская картинка камня?
+P1. The filling reads like an old matte limestone plaster, dirty like the original: whitewash with spots, mold under the rigs, streams - not as a clean white wall and not as a speckled or cracked pattern?
+P2. The frame and shutters read like a tree with a volume: fiber, edges, a gap at the plaster, and not like flat paint?
+P3. Booth reads like stones with thickness and deep seams, not as a flat picture of stone?
 
-## Отступления
+## Deviations
 
-Нет. Чистую побелку пользователь принимал 2026-10-21 и отменил 2026-10-23: «у нас стена не такая грязная как в оригинале. Белые стены у домов в верхнем квартале, это как бы отличает часть города».
+No. The user took 2026-10-21 and canceled 2026-10-23: "We have a wall not as dirty as the original. White walls near the houses in the upper quarter, it kind of distinguishes part of the city".

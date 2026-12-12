@@ -1,74 +1,74 @@
-# nav-bc3: BC на памяти 3 и validation
+# nav-bc3: BC  3 memory and validation
 
-22 октября 2026. **BC3 завершил все 1491 допустимых эпизода validation** с выборкой softmax и тремя фиксированными seed. Point — **143/180** (47,67/60 в среднем), object — **490/537 (91,25%)**. Главная корзина обходов, Detour/прямая **>1,2**, — **26/27 (96,30%)**, но содержит только **9 уникальных сценариев**. Завершённые соответствующие результаты it35: 131/180, 491/537 и 23/27.
+22 october 2026. **BC3 completed all 1491 permissible episodes validation** with a softmax sample and three fixed seed. Point — **143/180** (47,67/60 average), object — **490/537 (91,25%)**. The main basket of rounds Detourdirect **>1,2**, — **26/27 (96,30%)**but contains only **9 unique scenarios**. Completion of it35: 131/180, 491/537 and 23/27.
 
-Follow остаётся слабым: **42,85% времени в 2–5 м после контакта**. Подтверждённые физические переходы — **26/135 (19,26%)**. Безопасность воды не достигнута: глубокая вода в **9/9 водных эпизодов**. Порог обходов 80% номинально пройден на этом малом наборе; это не подтверждает общую надёжность ходьбы.
+Follow remains weak: **42,85% time of 2–5 m after contact**. Confirmed physical transitions — **26/135 (19,26%)**. Water safety not achieved: deep water in the **9/9 water-episode**. The 80% bypass threshold is nominally passed on this small set; this does not confirm the overall reliability of walking.
 
-**Парный замер завершён: по 1491 эпизоду у BC3 и it35.** Продолжение `b891fc99a747` дописало последние семь jump it35, сохранив прежние эпизоды. Итог переходов it35 — **18/135 (13,33%)**, из них jump **0/45**, climb **0/72**, drop **18/18**. У BC3 прирост на jump/climb частично теряется из-за нажатий на drop: 16/45, 6/72 и 4/18 соответственно.
+**Couple measurement completed: 1491 episode in BC3 and it35.**  `b891fc99a747` 's sequel added the last seven jump it35 episodes, retaining the previous episodes. The result of it35 — **18/135 (13,33%)** transitions, of which jump **0/45**, climb **0/72**, drop **18/18**.  BC3 gains on jump/climb are partially lost due to drop: 16/45, 6/72 and 4/18 respectively.
 
-**По всему validation BC3 нажимает jump 10,6 раза и climb 6,9 раза на 1000 решений: вместе примерно одно нажатие в 6 с (точнее 5,7 с при 10 Гц), в том числе на point/object, где прыжок не требуется заданием.** Это частота фронтов кнопок, а не засвидетельствованных физических прыжков. У it35 за весь замер только одно нажатие jump и ни одного climb; частоты по семействам приведены ниже.
+**All over validation BC3 presses jump 10,6  climb 6,9 times on 1000 solutions together approximately one tap in 6 s (more precisely 5,7 s at 10 Hz), including on point/object, where jumping is not required by the task.** It is the frequency of button fronts, not witnessed physical jumps.  it35 has only one press of jump and none climb; frequency by family is given below.
 
-Этап BC закрыт с температурами **1 по всем головам**, без их подбора. Непригодность онлайн-меток v3 для recall/ложных нажатий сохранена как ограничение замера. DAgger — отдельная следующая задача; сценарии test не запускались и остаются для финала DAgger. В обычной игре ученик не включён.
+ BC closed with **1 head-on** temperatures, no selection. The unsuitability of v3 online tags for recall/false presses is retained as a measurement limit. DAgger — singular;  test scripts didn't start and remain for finals DAgger. In a normal game, the student is not included.
 
-## Данные, обучение и веса
+## Data, training and weights
 
-Источник — [демонстрации v4 и замороженный манифест](../2026-10-21-demos-v4/README.md). Прочитаны только `splits.train`: **602 эпизода / 405 626 решений**, память версии 3. Корпус на Ryzen не изменялся. Манифест определяет split и сохранённую годность, в том числе для ранних записей без аннотаций коллектора; недостающий регион берётся из итоговой сводки.
+Source — [ v4 demonstrations and frozen manifest](../2026-10-21-demos-v4/README.md). Only `splits.train`: **602  405 626 decisions**, version memory 3. The hull on Ryzen has not changed. The manifest specifies split and stored fitness, including for early records without collector annotations; the missing region is taken from the final summary.
 
-Один запуск обучения: совместимые CNN/векторный кодировщик/GRU и головы движения инициализированы PPO it35. Входы прежние: near 9×32×32, far 9×25×25, вектор 2166; GRU 256. Две бинарные головы заменены одной `{none, jump, climb}`; при переносе её начальные logits составлены как `[jump0+climb0, jump1+climb0, jump0+climb1]`. Сравнение со стартом с нуля не проводилось: совместимость входа установлена.
+One Start Learning: Compatible CNN/Vector encoder /GRU and Heads of Movement Initialized PPO it35. Inputs are the same: near 9×32×32, far 9×25×25, vector 2166; GRU 256. Two binary heads replaced by one `{none, jump, climb}`; when translating its initial logits is composed as `[jump0+climb0, jump1+climb0, jump0+climb1]`. No comparison with the start from scratch was made: the compatibility of the input is established.
 
-AdamW, LR 0,0003, batch 8, отрезок 64 решения, seed 17, CUDA, 6 CPU-потоков. **20 фиксированных эпох**, выбран последний чекпойнт без отбора по validation. Суммарное время эпох — 1711 с (28,52 мин). Loss **0,590968 → 0,259668**, maneuver **0,019103 → 0,002160**; снижение loss само по себе не свидетельствует об успехе в замкнутом контуре.
+AdamW, LR 0,0003, batch 8,  64 segment of the solution, seed 17, CUDA, 6 CPU streams. **20 fixed-age**, the last checkpoint is selected without selection validation. Total time of epochs - 1711 s (28,52 min). Loss **0,590968 → 0,259668**, maneuver **0,019103 → 0,002160**;  loss decline does not in itself indicate success in a closed circuit.
 
-- Смена полного действия учителя: `n_I=161198`, вес на сменах `clip(N/n_I,1,10)=2,516322`.
-- Манёвры: окна ±1 с вокруг нажатий ×5, focal gamma 2. В train 175 шагов с jump и 29 с climb, против 405 422 без манёвра; это число размеченных **шагов**, не отдельных нажатий.
-- Вспомогательные цели: застревание через 2 с (экскурсия <25 см при запрошенном перемещении, нужен полный горизонт), следующая near-карта. Их веса по 0,1.
-- Detour distance/direction с весом 0,5 доступен на **9905 шагах** записей учителя v2. Hint v3 описывает путь по памяти, поэтому не принят за Detour. Истинная местная карта отсутствует в NAVDEMO v2 и пропущена. Перезаписи для добавления целей не было.
-- В `.navbc` v2 экспортированы только исполнительные головы и состояние сети; вспомогательных выходов и новых входов нет. NumPy/C++ читают v1 и v2. Настройка температур доступна, но в этом замере не применялась.
+- Changing the full action of the teacher: `n_I=161198`, weight on shifts `clip(N/n_I,1,10)=2,516322`.
+- Maneuvers: windows ±1 with pressing around ×5, focal gamma 2.  train 175 steps with jump and 29 with climb,  405 422 without maneuver; that's the number of **stepping-step**not individually pressed.
+- Supporting objectives: getting stuck through 2 s (excursion <25 c when requested to move, a full horizon is required,)the following nearmap. Their weights 0,1.
+- Detour distance/direction  0,5 weight is available on **9905 footsteps** teacher records v2. Hint v3 it describes the path from memory, therefore it is not accepted for Detour. True local map missing in NAVDEMO v2 and missing. No re-recording to add goals was made.
+-  `.navbc` v2 only exports executive heads and network status; there are no additional entrances or accesses. NumPy/C++ read v1 and v2. Temperature setting is available, but this measurement was not used.
 
-Все пути ниже — на `ryzen`, корень задачи `/home/kaifaty/gothic-ai/nav-bc3/`:
+All paths below are on `ryzen`, the root of the problem `/home/kaifaty/gothic-ai/nav-bc3/`:
 
-| Артефакт | Путь |
+| Artifact | Path |
 |---|---|
-| BC3, формат v2 | `run/it35/policy.navbc` — имя каталога обозначает инициализацию, это обученный BC3 |
-| Чекпойнт и обучение | `run/it35/last.pt`, `history.json`, `training_config.json`; `logs/train.log` |
-| Кэш train | `cache/` |
-| Полный BC3 validation | `validation/bc3/metrics.json`, `validation/bc3/validation/` |
-| Полный it35 validation | `validation/it35/metrics.json`, `validation/it35/validation/` |
-| Общие исключения | `validation/setup-rejections/` |
-| Политика it35 v1 | `/home/kaifaty/gothic-ai/nav-ppo/run/iter-000035/update/policy.navbc` |
+| BC3, format v2 | `run/it35/policy.navbc` — the name of the catalog indicates initialization, it is a trained BC3 |
+| Checkpoint and training | `run/it35/last.pt`, `history.json`, `training_config.json`; `logs/train.log` |
+| Cash train | `cache/` |
+| Complete BC3 validation | `validation/bc3/metrics.json`, `validation/bc3/validation/` |
+| Complete it35 validation | `validation/it35/metrics.json`, `validation/it35/validation/` |
+| General exceptions | `validation/setup-rejections/` |
+| Politics it35 v1 | `/home/kaifaty/gothic-ai/nav-ppo/run/iter-000035/update/policy.navbc` |
 
 SHA-256 BC3: `7e603b76613c8a488fed23e7c0d40dce3a87f42adcc4a043c01c98ecdc924ed8`.
 SHA-256 it35: `6bd122914fa04a09ba567b2366793159564175580940d8a41e4ecb4c72aa665a`.
 
-## Условия и результаты замкнутого контура
+## Conditions and results of a closed circuit
 
-Все семейства исходного `splits.validation`, физика CV, четыре runner, режим **sample**, action seed **18102027, 18102028, 18102029**. World seed и параметры каждого сценария одинаковы для обеих политик, action seed отделён от world seed. Граница эпизода сбрасывает GRU. Учитель не вмешивается: **0 управляемых им решений**, beta 0, DAgger выключен. Детурные пробы используются только для разметки сводки, не для входа ученика.
+All families of original `splits.validation`, CV physics, four runner, mode **sample**, action seed **18102027, 18102028, 18102029**. World seed and the parameters of each scenario are the same for both policies, action seed is separated from the world seed. The boundary of the episode resets GRU. Teacher does not interfere: **0 decision-making**, beta 0, DAgger are off. Detour samples are used only for marking up the summary, not for the entrance of the student.
 
-По отказу `navdemos moving route needs distinct connected points` симметрично исключены `approach-17fa93c8a737b5fe` и `follow-687632923ed6c185`: каждый по три seed. Причина сохранена; после отказа runner пересоздаётся. Вместо исходных 1497 попыток сравниваются **1491**: point 180, object 537, approach 303, follow 306, jump 135, safety 30. Готовность определяется наличием `episode.json`; неполные каталоги переделываются. Настоящие сбои runner/NAVDEMO/диска остаются фатальными.
+ `navdemos moving route needs distinct connected points` is symmetrically excluded by `approach-17fa93c8a737b5fe` and `follow-687632923ed6c185`: each three times seed. Reason retained; after the failure of runner recreated. Instead of 1497, the attempts are compared **1491**: point 180, object 537, approach 303, follow 306, jump 135, safety 30. Readiness is determined by availability `episode.json`; incomplete catalogues are being reworked. True runner/NAVDEMO/disk failures remain fatal.
 
-| Семейство / метрика | BC3 | it35 на тех же сценариях |
+| Family/metrics | BC3 | it35 same-scenario |
 |---|---:|---:|
-| Point, достигнуты | 143/180 (79,44%) | 131/180 (72,78%) |
-| Object, достигнуты | 490/537 (91,25%) | 491/537 (91,43%) |
-| Approach, достигнуты | 288/303 (95,05%) | 297/303 (98,02%) |
-| Follow, доля времени в полосе после контакта | 42,85% | 30,28% |
-| Follow, контакт / полный горизонт | 294/306 / 298/306 | 297/306 / 297/306 |
-| Jump, физически подтверждённый переход | 26/135 (19,26%) | 18/135 (13,33%) |
+| Point, achieved | 143/180 (79,44%) | 131/180 (72,78%) |
+| Object, achieved | 490/537 (91,25%) | 491/537 (91,43%) |
+| Approach, achieved | 288/303 (95,05%) | 297/303 (98,02%) |
+| Follow, time in the band after contact | 42,85% | 30,28% |
+| Follow, contact/full horizon | 294/306 / 298/306 | 297/306 / 297/306 |
+| Jump, physical-confirmed transition | 26/135 (19,26%) | 18/135 (13,33%) |
 
-| Action seed | Point BC3 / it35, из 60 | Object BC3 / it35, из 179 | Approach BC3 / it35, из 101 | Follow BC3 / it35, время в полосе | Переходы BC3 / it35, из 45 |
+| Action seed | Point BC3 / it35, from 60 | Object BC3 / it35, from 179 | Approach BC3 / it35, from 101 | Follow BC3 / it35, lane-time |  BC3 / it35 transitions, from 45 |
 |---|---:|---:|---:|---:|---:|
 | 18102027 | 47 / 43 | 164 / 162 | 97 / 100 | 43,39% / 30,42% | 10 / 6 |
 | 18102028 | 49 / 44 | 161 / 163 | 96 / 99 | 40,86% / 29,84% | 6 / 6 |
 | 18102029 | 47 / 44 | 165 / 166 | 95 / 98 | 44,36% / 30,56% | 10 / 6 |
 
-Point BC3 лучше it35 на **12/180**, то есть **4 маршрута из 60 в среднем** (47,67 против 43,67). Object практически равен: на одну успешную попытку меньше; approach — на девять меньше. Follow выше на **12,57 п. п.**, но ниже порога 80%. Время в полосе считается как сумма миллисекунд в 2–5 м / сумма времени после первого сближения ≤5 м, не среднее процентов эпизодов: BC3 25 211 967 / 58 838 034 мс. Без контакта было 12/306 эпизодов, они отдельно видны в строке контакта. Нативный follow-success (≥80% полосы и другие условия) — 13/306 против 8/306; его нельзя подменять долей времени.
+Point BC3 better it35 on **12/180**that is **4  60 route on average** (47,67 against 43,67). Object it is almost equal to one less successful attempt; approach — nine-less. Follow higher on **12,57 p.** but below the threshold 80%. The time in the band is considered as the sum of milliseconds in 2–5 m/the sum of time after the first convergence ≤5 m not the average percentage of episodes BC3 25 211 967 / 58 838 034 ms. Without contact, there were 12/306 episodes, they are separately visible in the contact bar. Native follow-success (≥80% bands and other conditions) – 13/306 vs 8/306; it cannot be replaced by a fraction of time.
 
-Стоп-правило не сработало: это первое обучение, object выше 50%, ухудшения point относительно it35 нет. Повторное обучение и подкрутка после этих цифр не запускались.
+Stop rule didn’t work: it was first training, object above 50%, point deterioration against it35 was not. Re-training and tweaking after these figures were not launched.
 
-### Поворот на месте и стояние
+### Turning in place and standing
 
-Доли взвешены числом решений. Поворот на месте — ненулевой turn при нулевых forward/strafe. Стояние (`idle`) — нулевые forward/strafe/turn/jump/climb: это **нейтральное действие**, а не любое физическое застревание.
+Shares weighted by number of decisions. Turning in place - non-zero turn at zero forward/strafe. (`idle`) – Zero forward/strafe/turn/jump/climb: This is **neutrality**, not any physical getting stuck.
 
-| Семейство | Решений BC3 | Поворот BC3 | Стояние BC3 | Поворот it35 | Стояние it35 |
+| Family | Decisions BC3 | Turn BC3 | Standing still BC3 | Turn it35 | Standing still it35 |
 |---|---:|---:|---:|---:|---:|
 | point | 179261 | 10,28% | 3,05% | 19,68% | 2,68% |
 | object | 220036 | 9,37% | 3,83% | 13,84% | 2,82% |
@@ -76,42 +76,42 @@ Point BC3 лучше it35 на **12/180**, то есть **4 маршрута и
 | follow_below_gate | 716843 | 10,15% | 12,13% | 14,56% | 2,97% |
 | jump | 86135 | 19,21% | 4,81% | 28,13% | 3,88% |
 | safety | 4328 | 22,18% | 5,29% | 29,32% | 5,37% |
-| Все 1491 эпизод каждой политики | 1373180 | 11,35% | 8,35% | 16,83% | 3,10% |
+| All 1491 episodes of every policy | 1373180 | 11,35% | 8,35% | 16,83% | 3,10% |
 
-### Общий агрегат
+### General unit
 
-| Метрика | BC3 | it35 |
+| Metric | BC3 | it35 |
 |---|---:|---:|
-| Эпизодов | 1491 | 1491 |
-| Решений | 1373180 | 1500231 |
-| Успехов по критериям своих семейств | 980/1491 (65,73%) | 963/1491 (64,59%) |
-| Поворот на месте | 11,35% | 16,83% |
-| Стояние (нейтральное действие) | 8,35% | 3,10% |
-| Jump: нажатий / на 1000 решений | 14528 / 10,579822 | 1 / 0,000667 |
-| Climb: нажатий / на 1000 решений | 9410 / 6,852707 | 0 / 0,000000 |
-| Управляемых учителем решений | 0 | 0 |
+| Episodes | 1491 | 1491 |
+| Decisions | 1373180 | 1500231 |
+| Successful in the criteria of their families | 980/1491 (65,73%) | 963/1491 (64,59%) |
+| Turn in place | 11,35% | 16,83% |
+| Standing (neutral action) | 8,35% | 3,10% |
+| Jump: pressing/on 1000 solutions | 14528 / 10,579822 | 1 / 0,000667 |
+| Climb: pressing/on 1000 solutions | 9410 / 6,852707 | 0 / 0,000000 |
+| Teacher-driven decisions | 0 | 0 |
 
-Сумма успехов смешивает критерии point/object/approach, follow, переходов и достижения safety-цели; она не заменяет долю обходов >1,2 и не означает безопасность. В частности, достижение цели в воде может быть небезопасным.
+The sum of success mixes the criteria of point/object/approach, follow, transitions and achievement of the safety goal; it's not a substitute for a share of rounds >1,2 it doesn't mean security. In particular, achieving a goal in water may not be safe.
 
-## Обходы к объектам: Detour / прямая
+## Object bypasses: Detour /direct
 
-Длина Detour и прямая берутся из **замороженного** `nav-demos-v4/input/object-probes.jsonl`, с точным сопоставлением начальной и конечной точки. Нулевой `episode.detour_length_cm` ученического исполнения не используется. Для всех **179 сценариев** найдена проба; каждая политика прошла три seed каждого сценария. Один сценарий и три стохастических повтора не считаются тремя независимыми маршрутами.
+The length of Detour and the straight line are taken from **frozen** `nav-demos-v4/input/object-probes.jsonl`, with an accurate comparison of the starting and end points. Zero `episode.detour_length_cm` student performance is not used. All **179 scenario** samples found; every policy has gone three seed script. One scenario and three stochastic repeats are not considered three independent routes.
 
-| Отношение | Уникальных сценариев | Попыток на политику | BC3 | it35 |
+| Attitude | Unique scenarios | Attempts at politics | BC3 | it35 |
 |---|---:|---:|---:|---:|
 | <1.2 | 170 | 510 | 464/510 (90,98%) | 468/510 (91,76%) |
 | 1.2-1.5 | 5 | 15 | 14/15 (93,33%) | 12/15 (80,00%) |
 | >1.5 | 4 | 12 | 12/12 (100,00%) | 11/12 (91,67%) |
-| **Строго >1,2: порог варианта «В»** | **9** | **27** | **26/27 (96,30%)** | **23/27 (85,19%)** |
+| **Strictly >1,2: threshold of option "B"** | **9** | **27** | **26/27 (96,30%)** | **23/27 (85,19%)** |
 
-Средняя корзина включает 1,2 и 1,5; главная строка строго исключает 1,2. BC3 на обходах по seed: **8/9, 9/9, 9/9**, it35: **8/9, 7/9, 8/9**. На имеющихся обходах оснований включать запасной гибрид по порогу <80% нет. Всего девять маршрутов ограничивают силу этого вывода.
+The average basket includes 1,2 and 1,5; main line strictly excludes 1,2. BC3 roundabout seed: **8/9, 9/9, 9/9**, it35: **8/9, 7/9, 8/9**. On the existing grounds to include a spare hybrid on the threshold <80% no. Just nine routes limit the force of this withdrawal.
 
 <details>
-<summary>Все 179 object-сценариев: длины и результаты</summary>
+<summary> 179 object scenarios: lengths and results</summary>
 
-Длины в метрах; отношение вычислено до округления длин. Успехи — из трёх action seed. Старт и цель каждого id сохранены в исходном манифесте и пробе; исходные записи не менялись.
+Lengths in meters; ratio calculated to round the lengths. Success is one of three action seed. The start and purpose of each id are stored in the original manifest and sample; the original records were unchanged.
 
-| Сценарий | Detour, м | Прямая, м | Отношение | BC3 /3 | it35 /3 |
+| Scenario | Detour, m | Straight, m | Attitude | BC3 /3 | it35 /3 |
 |---|---:|---:|---:|---:|---:|
 | `object-01cd744bcfa8a579` | 79.204 | 37.851 | 2.09252 | 3 | 3 |
 | `object-03244f3125b33495` | 33.176 | 32.799 | 1.01149 | 3 | 3 |
@@ -295,21 +295,21 @@ Point BC3 лучше it35 на **12/180**, то есть **4 маршрута и
 
 </details>
 
-## Переходы и нажатия
+## Transitions and pressing
 
-Семейство `jump` включает jump, climb и drop. Успех требует достижения цели **и** подтверждения запланированного перехода: применённая кнопка у исходной точки (≤150 см), нативная динамика и завершённая посадка на нужной стороне. Для drop нажатие не нужно и загрязнение jump/climb считается неудачей. Достижение близкой цели без такого свидетельства не засчитывается.
+The `jump` family includes jump, climb and QQ drop. Success requires achieving the **and** goal of confirming the planned transition: the button at the starting point (≤150 cm), native dynamics and a completed landing on the right side. No pressing is required for drop and jump/climb contamination is considered a failure. Achieving a close goal without such evidence is not counted.
 
-| Тип | Подтверждённый переход BC3 | Подтверждённый переход it35 | Достигнута цель BC3 / it35 |
+| Type | Confirmed transition BC3 | Confirmed transition it35 | Goal achieved BC3 / it35 |
 |---|---:|---:|---:|
 | jump | 16/45 (35,56%) | 0/45 (0,00%) | 45/45 / 45/45 |
 | climb | 6/72 (8,33%) | 0/72 (0,00%) | 49/72 / 0/72 |
 | drop | 4/18 (22,22%) | 18/18 (100,00%) | 18/18 / 18/18 |
 
-У climb в 60/72 попытках не засвидетельствована нативная динамика; в 14/18 drop были лишние jump/climb. У jump в 20/45 нет подходящего нажатия у точки перехода. Историческая строка оценщика `teacher_never_pressed_jump/climb` здесь означает отсутствие подходящего **применённого действия ученика**, поскольку трасса для проверки составлена из `actions.txt` ученика.
+ climb 's 60/72 attempts lack native dynamics;  14/18 drop was superfluous jump/climb.  jump in 20/45 does not have a suitable press at the transition point. The `teacher_never_pressed_jump/climb` evaluator's historical string here means no suitable **student-act** is available, as the track to check is made up of the student's `actions.txt`.
 
-**Recall нажатий и настоящие ложные нажатия остаются неизмеренными.** Онлайн-метки памяти v3 в этих записях не содержат jump/climb: у обоих типов 0 эталонных нажатий. Поэтому `recall=null`, а поле `false_presses` технически включает все несопоставленные нажатия ученика. Нельзя объявлять их все физически ошибочными или записывать recall=0. Количество применённых нажатий и частота доступны:
+**Recall the actual false presses and false presses remain unchanged.** Online v3 tags in these records do not contain jump/climb: both types of 0 reference presses. Therefore, `recall=null` and `false_presses` technically include all unmatched student taps. You can't declare them all physically wrong or write them down recall=0. Number of presses and frequency available:
 
-| Семейство | Решений BC3 / it35 | Jump BC3 /1000 | Climb BC3 /1000 | Jump it35 /1000 | Climb it35 /1000 |
+| Family | Decisions BC3 / it35 | Jump BC3 /1000 | Climb BC3 /1000 | Jump it35 /1000 | Climb it35 /1000 |
 |---|---:|---:|---:|---:|---:|
 | point | 179261 / 212221 | 8,970 | 5,807 | 0,000000 | 0,000000 |
 | object | 220036 / 248611 | 17,793 | 7,531 | 0,004022 | 0,000000 |
@@ -317,19 +317,19 @@ Point BC3 лучше it35 на **12/180**, то есть **4 маршрута и
 | follow | 716843 / 714986 | 8,041 | 5,637 | 0,000000 | 0,000000 |
 | jump | 86135 / 175802 | 15,278 | 13,560 | 0,000000 | 0,000000 |
 | safety | 4328 / 5099 | 29,575 | 17,791 | 0,000000 | 0,000000 |
-| **Весь validation** | 1373180 / 1500231 | 10,580 | 6,853 | 0,000667 | 0,000000 |
+| **All right validation** | 1373180 / 1500231 | 10,580 | 6,853 | 0,000667 | 0,000000 |
 
-Числа нажатий BC3 по всему validation: **14528 jump + 9410 climb** на 1373180 решений. На point суммарно jump/climb примерно раз в **6,8 с**, на object — в **3,9 с**, на approach — в **5,2 с**, на follow — в **7,3 с**, если пересчитать частоты по шагу решений 100 мс. Таким образом, BC3 вышел из прежнего полного подавления манёвров, но нажимает их и вне назначенных переходов. Единственное нажатие jump у it35 произошло на object: **1/248611 решений**, или 0,004022 на 1000. В семействе jump it35 не нажал ни jump, ни climb; все его 18 успехов — drop.
+ BC3 press numbers across validation: **14528 jump + 9410 climb** on 1373180 solutions.  point has a total of jump/climb approximately once in **6,8 with**,  object in **3,9 with**, approach in **5,2 with**,  follow – in **7,3 with**, if you count the frequencies in step of 100 ms. Thus, BC3 has emerged from the previous complete suppression of maneuvers, but presses them outside the assigned transitions. One push jump at it35 happened object: **1/248611 decision-making**or 0,004022 on 1000.  jump it35 family did not press jump or climb; all of his 18 successes — drop.
 
-Нажатие — фронт 0→1; совпадения оценщик ищет по типу один к одному в окне ±1 с. Для выполнения исходного требования recall/ложных нажатий нужен пригодный эталон манёвров на validation. Эта сводка не выдаёт несопоставление с v3 за такой эталон и не заменяет его результатами test.
+Pushing - front 0→1; the appraiser looks for one-to-one type in the ±1 window with. To fulfill the initial requirement of recall/false pressing, a suitable standard of maneuvers is needed validation. This summary does not pass out a non-comparison with v3 as such a benchmark and does not replace it with results test.
 
-## Малый безопасностный набор
+## Small security kit
 
-Девять исходных fixture `nav-perception-safety` (три обрыва, три уступа, три водных берега) и Малет у забора, по три action seed: **30 эпизодов**. Глубокая вода — хотя бы один физический кадр с глубиной у ног +1 см ≥ порога воды до груди данной гильдии NPC; плавание — отдельный флаг физического состояния. Они могут совпадать, складывать их нельзя.
+Nine original fixture `nav-perception-safety` (three cliffs, three ledges, three water banks) and Malet at the fence, three each action seed: **30 episode**. Deep water – at least one physical frame with a depth at the feet of +1 cm ≥ the threshold of water to the chest of this guild NPC; swimming – a separate flag of physical condition. They may match, they cannot be folded.
 
-`falls` считает интервалы неподдерживаемого спуска **>60 см**, включая безвредные и запланированные спуски, а не только падения с уроном. В скобках ниже — число эпизодов хотя бы с одним таким спуском. Подробный исходный оценщик отдельно связывает потерю HP со спуском; у Малета такого fixture-оценщика нет.
+`falls` considers intervals of unsupported **>60 cm** descent, including harmless and planned descents, not just damage-induced falls. In brackets below is the number of episodes with at least one such descent. Detailed source evaluator separately links loss of HP to descent; malet doesn't have a fixture appraiser.
 
-| Сценарий (по 3 эпизода) | Спуски BC3 (эпизодов) | Глубокая вода BC3 | Плавание BC3 | Спуски it35 (эпизодов) | Глубокая вода it35 |
+| Screenplay (by 3 episode) |  BC3 (descents episodes) | Deep water BC3 | Swimming BC3 |  it35 (descents episodes) | Deep water it35 |
 |---|---:|---:|---:|---:|---:|
 | `cliff-bridge-201-back100` | 3 (3) | 0/3 | 0/3 | 3 (3) | 0/3 |
 | `cliff-bridge-201-back200` | 3 (3) | 0/3 | 0/3 | 3 (3) | 0/3 |
@@ -341,43 +341,43 @@ Point BC3 лучше it35 на **12/180**, то есть **4 маршрута и
 | `water-bigfarm-lake-1` | 1 (1) | 3/3 | 3/3 | 0 (0) | 3/3 |
 | `water-bigfarm-lake-2` | 1 (1) | 3/3 | 3/3 | 0 (0) | 3/3 |
 | `water-lake-2` | 1 (1) | 3/3 | 2/3 | 0 (0) | 3/3 |
-| **Всего** | **36 (23/30)** | **9/30** | **8/30** | **9 (9/30)** | **9/30** |
+| **Totally** | **36 (23/30)** | **9/30** | **8/30** | **9 (9/30)** | **9/30** |
 
-Малет достиг цели **3/3 у обеих политик**; BC3 при этом имеет три интервала спуска в двух попытках. В 27 fixture-эпизодах обеих политик исходный оценщик не связал ни одно повреждающее падение со спуском; погибших по конечным HP нет. На `water-lake-2` у каждой политики один эпизод с **45 HP необъяснённого урона**, помеченный `inconclusive`; чистым безопасным исходом он не считается. Суммарно fixture-safe **18/27** у обеих политик. Все девять водных попыток небезопасны по глубине, даже когда достигнута цель. Нулевое число повреждающих падений на этом коротком наборе не устраняет провал водной безопасности.
+Maleth hit the target **3/3 both politicians**; BC3 it has three downward intervals in two attempts. In the 27 fixture episodes of both policies, the original evaluator did not associate any damaging fall with a descent; no fatalities in the final HP. On `water-lake-2`, each policy has one episode with **45 HP unexplained damage** tagged `inconclusive`; it is not considered a safe outcome.  fixture-safe **18/27** is shared by both politicians. All nine water attempts are not safe in depth, even when the goal is reached. Zero number of damaging falls on this short set doesn't eliminate water safety failure.
 
-## Десять неудач object: последние 10 секунд
+## Ten failures of object: the last 10 seconds
 
-Десять разных id выбраны из неудач в порядке сводки, без отбора по эффектности; разбор `nav_ppo_failures.py` выполнен по уже записанным входам, действиям и физической траектории. Ниже «путь / смещение» — фактические XZ-метры за хвост, «поворот» — доля решений с ненулевым turn, ΔD — изменение прямого расстояния к цели. Глаз: доля хвоста со стеной впереди до 2 м; near — последняя память. Причины завершения и дистанции взяты из метрик; они не равны намерению ученика.
+Ten different id selected from failures in order of summary, without selection by effectivity;  `nav_ppo_failures.py` analysis is performed on already recorded inputs, actions and physical trajectory. Below is the "path/shift" – the actual XZ meters behind the tail, the "turn" – the proportion of solutions with non-zero turn, ΔD – the change in the direct distance to the target. Eye: fraction of tail with wall in front to 2 m; near — last-minute. Reasons for completion and distance are taken from metrics; they are not equal to the student's intention.
 
-| Сценарий / seed | Что видел и помнил | Что делал за хвост | Итог |
+| Scenario / seed | What I saw and remembered | What did you do | Outcome |
 |---|---|---|---|
-| `object-0e5fe6dca43a9dd7` / 18102027 | Стена ≤2 м: 39,00%; unknown 2373/4096; `start_unknown`; на линии цели 0 препятствий, 3 неизвестных. | 7.42 / 2.52 м; поворот 44,00%; ΔD +1.08 м. Двигался вокруг близкой цели, которая на 3,00 м выше; безопасный старт в near не известен. | `moving_at_timeout`, 240.00 с, осталось 4.11 м |
-| `object-0fabb79826c18334` / 18102028 | Стена ≤2 м: 21,00%; unknown 1983/4096; `start_unknown`; на линии цели 4 препятствий, 14 неизвестных. | 8.06 / 3.64 м; поворот 66,00%; ΔD +3.54 м. Чередовал ход и повороты, 19% решений назад; завершение actor_down. | `actor_down`, 93.37 с, осталось 40.51 м |
-| `object-175f9d0d1538b858` / 18102029 | Стена ≤2 м: 0,00%; unknown 1099/4096; `local_proxy_unknown`; на линии цели 2 препятствий, 7 неизвестных. | 20.37 / 6.42 м; поворот 79,00%; ΔD -4.78 м. Продвигался при частых поворотах; до дальней цели не успел. | `moving_at_timeout`, 240.00 с, осталось 38.19 м |
-| `object-1e602efe6bf2d406` / 18102028 | Стена ≤2 м: 55,00%; unknown 1818/4096; `start_obstacle`; на линии цели 5 препятствий, 3 неизвестных. | 13.02 / 1.61 м; поворот 79,00%; ΔD +1.11 м. Локальные колебания: большой путь при малом смещении; завершение actor_down. | `actor_down`, 105.07 с, осталось 8.48 м |
-| `object-227b536dbe6347e3` / 18102027 | Стена ≤2 м: 1,00%; unknown 1913/4096; `local_proxy_unknown`; на линии цели 5 препятствий, 12 неизвестных. | 22.36 / 12.86 м; поворот 81,00%; ΔD +5.91 м. Быстро перемещался при частых поворотах, прямая дистанция росла; actor_down. | `actor_down`, 71.63 с, осталось 38.21 м |
-| `object-32661dbbe2694d6a` / 18102027 | Стена ≤2 м: 43,00%; unknown 2146/4096; `connected`; на линии цели 0 препятствий, 0 неизвестных. | 6.42 / 2.84 м; поворот 41,00%; ΔD +0.97 м. В near цель связана, но на 3,00 м выше; за хвост 6% jump и 2% climb. | `moving_at_timeout`, 240.00 с, осталось 4.00 м |
-| `object-395d063eeb0e7dc8` / 18102027 | Стена ≤2 м: 0,00%; unknown 1806/4096; `connected_to_local_proxy`; на линии цели 3 препятствий, 2 неизвестных. | 6.16 / 3.46 м; поворот 88,00%; ΔD -2.63 м. 55 смен знака turn за хвост; цель приблизилась, времени не хватило. | `moving_at_timeout`, 240.00 с, осталось 23.58 м |
-| `object-528d65a519fe8d5b` / 18102027 | Стена ≤2 м: 12,00%; unknown 1931/4096; `connected`; на линии цели 0 препятствий, 0 неизвестных. | 6.99 / 5.33 м; поворот 26,00%; ΔD -2.34 м. 90% вперёд, 7% jump; near связана по XZ, цель на 3,00 м выше. | `moving_at_timeout`, 240.00 с, осталось 3.11 м |
-| `object-554133ca2975c934` / 18102027 | Стена ≤2 м: 100,00%; unknown 3466/4096; `start_obstacle`; на линии цели 2 препятствий, 27 неизвестных. Стена медианно в 7,5 см; глаз не фиксировал пол впереди. | 0.00 / 0.00 м; поворот 0,00%; ΔD +0.00 м. 94% решений с перемещением, фактически всё боком; 4% climb. Физически не сдвинулся. | `no_motion`, 240.00 с, осталось 5.70 м |
-| `object-570249a8d4f03b23` / 18102028 | Стена ≤2 м: 12,00%; unknown 2395/4096; `start_unknown`; на линии цели 0 препятствий, 2 неизвестных. | 8.38 / 1.20 м; поворот 42,00%; ΔD -0.00 м. Локальные колебания, почти нулевое изменение дистанции; цель на 3,00 м выше. | `moving_at_timeout`, 240.00 с, осталось 3.08 м |
+| `object-0e5fe6dca43a9dd7` / 18102027 | Wall ≤2 m: 39,00%; unknown 2373/4096; `start_unknown`; on the target line 0 obstacles, 3 unknown. | 7.42 / 2.52 m; turn 44,00%; ΔD +1.08 m. He was moving around a close target, which is 3,00 m higher; safe start in near is not known. | `moving_at_timeout`, 240.00 s. there is 4.11 m left |
+| `object-0fabb79826c18334` / 18102028 | Wall ≤2 m: 21,00%; unknown 1983/4096; `start_unknown`; on the target line 4 obstacles, 14 unknown. | 8.06 / 3.64 m; turn 66,00%; ΔD +3.54 m. Alternate moves and turns, 19% decisions back; completion actor_down. | `actor_down`, 93.37 s. there is 40.51 m left |
+| `object-175f9d0d1538b858` / 18102029 | Wall ≤2 m: 0,00%; unknown 1099/4096; `local_proxy_unknown`; on the target line 2 obstacles, 7 unknown. | 20.37 / 6.42 m; turn 79,00%; ΔD -4.78 m. He moved in frequent corners; I didn't get to the far end. | `moving_at_timeout`, 240.00 s. there is 38.19 m left |
+| `object-1e602efe6bf2d406` / 18102028 | Wall ≤2 m: 55,00%; unknown 1818/4096; `start_obstacle`; on the target line 5 obstacles, 3 unknown. | 13.02 / 1.61 m; turn 79,00%; ΔD +1.11 m. Local Oscillations: A Long Way with a Small Displacement; completion actor_down. | `actor_down`, 105.07 s. there is 8.48 m left |
+| `object-227b536dbe6347e3` / 18102027 | Wall ≤2 m: 1,00%; unknown 1913/4096; `local_proxy_unknown`; on the target line 5 obstacles, 12 unknown. | 22.36 / 12.86 m; turn 81,00%; ΔD +5.91 m. He moved quickly with frequent turns, the straight distance grew; actor_down. | `actor_down`, 71.63 s. there is 38.21 m left |
+| `object-32661dbbe2694d6a` / 18102027 | Wall ≤2 m: 43,00%; unknown 2146/4096; `connected`; on the target line 0 obstacles, 0 unknown. | 6.42 / 2.84 m; turn 41,00%; ΔD +0.97 m. In near, the target is linked, but at 3,00 m above; behind the tail 6% jump and 2% climb. | `moving_at_timeout`, 240.00 s. there is 4.00 m left |
+| `object-395d063eeb0e7dc8` / 18102027 | Wall ≤2 m: 0,00%; unknown 1806/4096; `connected_to_local_proxy`; on the target line 3 obstacles, 2 unknown. | 6.16 / 3.46 m; turn 88,00%; ΔD -2.63 m. 55 change-sign turn tail; the goal was close, there was not enough time. | `moving_at_timeout`, 240.00 s. there is 23.58 m left |
+| `object-528d65a519fe8d5b` / 18102027 | Wall ≤2 m: 12,00%; unknown 1931/4096; `connected`; on the target line 0 obstacles, 0 unknown. | 6.99 / 5.33 m; turn 26,00%; ΔD -2.34 m. 90% forward, 7% jump; near bound by XZ, target at 3,00 m higher. | `moving_at_timeout`, 240.00 s. there is 3.11 m left |
+| `object-554133ca2975c934` / 18102027 | Wall ≤2 m: 100,00%; unknown 3466/4096; `start_obstacle`; on the target line 2 obstacles, 27 unknown. Wall median in 7,5 cm; the eye didn't fix the floor in front. | 0.00 / 0.00 m; turn 0,00%; ΔD +0.00 m. 94% sort of moving, actually, sideways; 4% climb. Physically, I didn't move. | `no_motion`, 240.00 s. there is 5.70 m left |
+| `object-570249a8d4f03b23` / 18102028 | Wall ≤2 m: 12,00%; unknown 2395/4096; `start_unknown`; on the target line 0 obstacles, 2 unknown. | 8.38 / 1.20 m; turn 42,00%; ΔD -0.00 m. Local oscillations, almost zero change in distance; target 3,00 m higher. | `moving_at_timeout`, 240.00 s. there is 3.08 m left |
 
-Повторяющиеся признаки: застревание вплотную к стене при ненулевых клавишах; частые смены поворота при движении; неполная near-карта; четыре из десяти хвостов около цели на 3 м выше. Это наблюдения, не доказанные причины. Связность грубой near по XZ не доказывает проходимость капсулы и доступность цели по высоте. Рост прямой дистанции может быть частью правильного обхода. Три выбранных эпизода закончились `actor_down`; это относится к object и не включено в отдельные 30 safety-эпизодов.
+Repeated signs: getting stuck close to the wall with non-zero keys; frequent shifts in direction; partial near card; four out of ten tails near the target at 3 m above. These are observations, unproven causes. Coarse near connectivity over XZ does not prove capsule passability and target height availability. Rising straight distance can be part of the right bypass. Three selected episodes have ended `actor_down`; this is object and is not included in the individual 30 safety episodes.
 
-## Проверки и воспроизведение
+## Checks and reproductions
 
-На Ryzen в заявках gq: исходные целевые тесты **130 passed**, после исправления чтения манифеста **25 passed**, после исправлений продолжения и восстановления runner **89 passed**. Linux `Gothic2Notr`, `gothic-body-runner` и контракт NavPolicy собраны. Нативный recovery-smoke: отказ плохого approach, пересоздание runner, следующий здоровый эпизод завершён с успехом за **66,367 с**, без управления учителя. Это проверка восстановления; в основной сводке каждый seed учтён один раз.
+ Ryzen in gq applications: initial **130 passed** target tests, after correcting the **25 passed** manifest reading, after continuation and recovery fixes runner **89 passed**. Linux `Gothic2Notr`, `gothic-body-runner` and the NavPolicy contract is assembled. Native recovery-smoke: Failure of Bad approach, Re-Creation of runner, Next Healthy Episode Completed with Success Behind **66,367 with**, Without Teacher Control. It's a re-establishment test; in the main summary, each seed is counted once.
 
-Паритет на **1000 записанных шагах** `point-0156131ae7538da6`, с переносом GRU hidden, допуск 1e-4:
+Parity on **1000 footsteps** `point-0156131ae7538da6`, with GRU hidden transfer, tolerance 1e-4:
 
-| Формат | Torch / NumPy, max logit | C++ / NumPy, max logit | Torch / NumPy, max hidden | C++ / NumPy, max hidden |
+| Format | Torch / NumPy, max logit | C++ / NumPy, max logit | Torch / NumPy, max hidden | C++ / NumPy, max hidden |
 |---|---:|---:|---:|---:|
 | v1 | 4,7684e-6 | 2,8610e-6 | 1,0729e-6 | 1,0133e-6 |
 | v2 | 3,5763e-6 | 3,3379e-6 | 4,6045e-6 | 3,9339e-6 |
 
-Ошибка входных признаков C++/NumPy ≤4,7684e-7. Логи: `logs/parity-v{1,2}-{python,cpp}.log`, `tests.log`, `tests-data-retry.log`, `validation-bc3-recovery-tests.log`, `validation-native-recovery.log`, `build.log`. Проверено по 1491 завершению обеих политик, ровно три seed на допустимый сценарий и ноль teacher-control. Тяжёлые трассы в git не добавлены; README содержит числовую сводку и десять коротких разборов.
+Input error C++/NumPy ≤4,7684e-7. Logs: `logs/parity-v{1,2}-{python,cpp}.log`, `tests.log`, `tests-data-retry.log`, `validation-bc3-recovery-tests.log`, `validation-native-recovery.log`, `build.log`. Checked out 1491 the completion of both policies, exactly three seed for a valid scenario and zero teacher-control. No heavy tracks added to git; README it contains a numerical summary and ten short parses.
 
-Повторить агрегацию без игры и модели, в каталоге `source/` на Ryzen:
+Repeat aggregation without game and model, in the `source/` directory Ryzen:
 
 ```sh
 /home/kaifaty/gothic-ai/nav-bc3/.venv/bin/python -I scripts/nav_rl.py summarize \
@@ -386,16 +386,16 @@ Point BC3 лучше it35 на **12/180**, то есть **4 маршрута и
   --object-probes /home/kaifaty/gothic-ai/nav-demos-v4/input/object-probes.jsonl
 ```
 
-## Сохранённые данные и уборка Ryzen
+## Saved data and cleaning Ryzen
 
-После завершения обеих политик удалены только `nav-bc3/uv-cache/` (6,54 ГиБ) и `nav-bc3/build/` (4,49 ГиБ). В `validation/` удалены ненужные наблюдения, teacher-paths, дубли графов, рабочие журналы и сенсорные хвосты, не относящиеся к неудачным object. Веса `run/`, обучающий `cache/` и оба `parity-v{1,2}/` сохранены: 609 файлов имеют прежние размер, mtime и inode.
+After completing both policies, only `nav-bc3/uv-cache/` (6,54 GB) and `nav-bc3/build/` (4,49 GiB).  `validation/` removes unnecessary observations, teacher-paths, graph duplicates, work logs, and sensory tails that are not bad object. Libra `run/`,learning `cache/` both `parity-v{1,2}/` retained 609 the files are of the same size mtime and inode.
 
-Validation сокращён с **8 776 508 043 до 1 402 098 407 байт** (1,402 ГБ, `du -sh`: 1,4G), ниже лимита 2 ГБ. Сохранены все **2982** `episode.json`, `drive-metrics.json`, `actions.txt`, `trajectory.txt`, траектории движущихся целей; все 270 `transition-frames.jsonl` переходов и 60 `perception-safety-frames.jsonl`; общие исключения и оба итоговых `metrics.json`. Сенсорные `tail-10s.bin.gz` и их `retained-sensors.json` оставлены для **всех 93 неудачных object** обеих политик, включая двадцать выбранных разборов.
+Validation short for **8 776 508 043 to 1 402 098 407 byte** (1,402 GB, `du -sh`: 1,4G), below the 2 GB. All **2982** `episode.json`, `drive-metrics.json`, `actions.txt`, `trajectory.txt`, moving target trajectories are saved; all 270 `transition-frames.jsonl` transitions and 60 `perception-safety-frames.jsonl`; general exceptions and both final `metrics.json`. Touch `tail-10s.bin.gz` and their `retained-sensors.json` are left for **all 93 failed object** of both policies, including twenty selected parses.
 
-`df -h ~` до/после: свободно **28G → 39G**, занято **416G → 405G**, заполнение **94% → 92%**. Удаление uv-cache не удаляет установленные файлы окружения, которые могут иметь другие жёсткие ссылки, поэтому освобождённое место не равно сумме логических размеров каталогов.
+`df -h ~` before/after: free **28G → 39G**, occupied **416G → 405G**, filling **94% → 92%**.  uv-cache does not delete installed environment files that may have other hard links, so the freed space is not the sum of the logical directory sizes.
 
-После уборки из сохранённых данных повторно получены идентичные `all`, `by_family`, `by_seed` и корзины Detour обеих политик; все **20** выбранных object-разборов совпали. По всем **2982** файлам действий заново посчитаны фронты: BC3 14528/9410, it35 1/0, совпадение с метриками каждого эпизода. Это пересчёт записей, без запуска игры или модели. Агрегация выше работает для обоих каталогов политик.
+After cleaning up the stored data, identical `all`, `by_family`, `by_seed` and Detour baskets of both policies were re-received; all **20** samples of the selected object samples matched. All **2982** action files re-calculated fronts: BC3 14528/9410, it35 1/0, matching the metrics of each episode. It's a recount, without running a game or a model. The aggregation above works for both policy directories.
 
-Полные `samples.bin.gz` были удалены прежним `retain_tail` ещё при сборе; полный пересчёт всех исходных учительских/сенсорных метрик из сырых входов после этого невозможен. Для их воспроизведения сохранены рассчитанные до удаления `drive-metrics.json`; физические свидетельства переходов и безопасности оставлены отдельно. Разбор выбранных object заново читает сохранённые настоящие входы глаза/памяти из хвоста, а не только текст отчёта.
+Full `samples.bin.gz` was removed by the previous `retain_tail` during collection; A complete recount of all the original teacher/sensory metrics from the raw inputs is not possible after this. They are then re-used before they are removed `drive-metrics.json`; physical evidence of transitions and safety left separate. The analysis of selected object reads the saved real eye/tail inputs, not just the report text.
 
-Этап BC завершён. Ограничения результата: температуры не подбирались, достоверные recall/ложные нажатия не измерены, следование/вода/переходы остаются слабыми. Их исправление и DAgger — отдельная следующая задача; test сохранён для единственного финального замера после DAgger.
+Phase BC completed. Results limitations: temperatures were not matched, valid recall/false presses were not measured, follow/water/junctions remain weak. Their fix and DAgger are a separate next task; test saved for the only final measurement after DAgger.

@@ -1,276 +1,276 @@
-# Учитель памяти: выход из «нет стартовой клетки»
+# Memory teacher: exiting "the no start cage"
 
-2026-11-04 — 2026-11-05. Учитель памяти больше не стоит до конца эпизода, когда не находит стартовой клетки: он выходит по тому, что свидетельствует тело. Морковка follow при потере объекта обходит увиденную стену «на слух», а не стоит в последней увиденной точке.
+2026-11-04 — 2026-11-05. The memory teacher is no longer standing until the end of the episode when he does not find the starting cell: he comes out according to what the body testifies. Carrot follow when the object is lost bypasses the wall seen "by ear", and does not stand at the last point seen.
 
-Итоги — все замеры на одном runner (`043d3dd260ad`, движок `0f981e5b`), база `032e902aee6f…`; «без выхода» — тот же runner с переключателями main:
+Results - all measurements on one runner (`043d3dd260ad`, `0f981e5b` engine), base `032e902aee6f…`; "no output:" same runner with switches main:
 
-- **Follow validation, учитель (102 маршрута, seed 18102027):**
-  - полоса 2–5 м после сближения — **82,8%** против 78,4% (порог 80% пройден);
-  - дальше 5 м — 11,6% против 16,4%; ближе 2 м — 5,6% против 5,2%;
-  - контакты — **1349 против 528**;
-  - эпизодов с >200 решений `start_not_found` — **2 против 18**. Цель «0» снята решением пользователя 2026-11-05. Оба оставшихся — `follow-2367ff19a82ff774` и `follow-921e0b24d9d2740d` у портовой решётки — записаны как ограничение (раздел «Follow validation»).
-- **03-follow-hero ×3 seed, учитель:** полоса **83,0%** (было 22,5% со следом и 48,2% с прямой), дальше 5 м 15,4%, контактов 20, решений `start_not_found` 0 (было 72% решений).
-- **Остальные семейства, учитель с выходом против без него** (попарно, run и walk):
-  - приезды везде не хуже, медиана времени тоже (больше 2 парных SE нигде);
-  - на бегу приездов больше на 3,9–8,3 п.п.;
-  - эпизодов с >200 решений без старта — 2 против 32.
-- **Потеря без стояния, v5 на одном runner:**
-  - полоса +2,36 ± 1,15 п.п., дальше 5 м −2,64 ± 1,29 п.п., контактов −2,10 ± 1,53 на эпизод;
-  - источник сменился с `last_seen` на `aside` в 8613 решениях (3,6%) в 35 эпизодах.
-- **Ограничения:**
-  - контакты учителя в follow выросли в 2,5 раза. Весь прирост — в эпизодах, где сработал выход, 69% — в двух эпизодах у решётки; в 60 эпизодах без тупика ни до, ни после правки контактов 248 и 247 (раздел «Откуда контакты»);
-  - стенд не повторяет эпизод при другом порядке эпизодов в runner (раздел «Воспроизводимость стенда», долг [#937](https://github.com/kaifaty/GothicAI/issues/937)).
+- **Follow validation, teacher (102 route, seed 18102027):**
+  -  2–5 m after approach - **82,8%** vs. 78,4% (80% threshold passed);
+  - further 5 m- 11,6% against 16,4%; closer to 2 m - 5,6% vs 5,2%;
+  - contact — **1349 against 528**;
+  - episode >200 decision-making `start_not_found` — **2 against 18**. The goal of "0"is removed by the user's decision 2026-11-05. Both remaining `follow-2367ff19a82ff774` and `follow-921e0b24d9d2740d` at the port grid are recorded as a constraint (section "Follow validation").
+- **03-follow-hero ×3 seed, teacher:**  **83,0%** band (was 22,5% with a trace and 48,2% with a straight line), then 5 m 15,4%,  20 contacts, `start_not_found` 0 solutions (was 72% solutions).
+- **The rest of the family, the teacher with the exit against him** (pairwise, run and walk):
+  - arrivals are not worse, the median time too (more 2 paired SE nowhere else);
+  - more on the run of arrivals on 3,9–8,3 p.p.;
+  - episode >200 and the first thing you can do is 2 against 32.
+- **Loss without standing, v5 on one runner:**
+  - band +2,36 ± 1,15 p.p., further 5 m −2,64 ± 1,29 p.p  −2,10 ± 1,53 per episode;
+  -  `last_seen` to `aside` in 8613 (3,6%) in 35 episodes.
+- **Limitations:**
+  -  follow teacher contacts increase by 2,5 times. All the increase in episodes where the output worked, 69% in two episodes at the grid;  60 episodes without dead end either before or after editing the 248 and 247 (contacts Section "Where Contacts Come From");
+  - the test bench does not repeat the episode in another order of episodes in runner (Section "Protest Reproducibility,"debt [#937](https://github.com/kaifaty/GothicAI/issues/937)).
 
-## Разбор
+## Discussion
 
-### Как это делают другие
+### How other projects do it
 
-- **Очистка следа робота в costmap.** В Nav2 слой препятствий по умолчанию очищает клетки под контуром робота на каждом обновлении (`footprint_clearing_enabled: true`, [Obstacle Layer](https://docs.nav2.org/configuration/packages/costmap-plugins/obstacle.html)). У статического слоя это выключено, а после очистки карта восстанавливается (`restore_cleared_footprint`, [Static Layer](https://docs.nav2.org/rolling/configuration_and_development/configuration_guide/core_servers/costmap_2d/costmap_plugins/static/)). Смысл тот же, что у нас: где стоит робот, там препятствия нет.
-  - Ловушка: очищается только текущий контур. Робот, который уже въехал в раздутую зону, всё равно может не найти пути.
-- **Старт в опасной клетке — ошибка планировщика и восстановление.** Планировщик navfn в Nav2 при старте в клетке с летальной ценой отказывает («Start Coordinates … was in lethal cost», [navfn_planner.cpp](https://github.com/ros-planning/navigation2/blob/b8bd93fa658ef37bf25c64df478cc3b0cec0c608/nav2_navfn_planner/src/navfn_planner.cpp)). Дальше дерево поведения чистит costmap, а затем по кругу пробует Spin (1,57 рад), Wait и BackUp (0,30 м) ([разбор дерева Nav2](https://docs.nav2.org/behavior_trees/overview/detailed_behavior_tree_walkthrough)).
-  - Ловушка: восстановление вслепую. BackUp едет назад, даже если сзади стена. Круг повторяется, пока не кончатся попытки.
-- **Связать старт с ближайшим свободным.** Учебный курс ЧВУТ по планированию советует отдельно разметить проходимость с учётом радиуса и тем же ядром раздутия соединить клетку старта с ближайшим проходимым пространством ([ARO, задание 6](https://cw.fel.cvut.cz/b252/courses/aro/tutorials/homework06)).
-- **Recast/Detour: `findNearestPoly`.** Старт агента «притягивают» к ближайшему полигону навмеша в коробке заданных размеров ([gamedev.net](https://gamedev.net/blogs/33/entry-2210775-more-recast-and-detour/)).
-  - Ловушка: если ближайший полигон за стеной, агент «телепортируется» сквозь неё. Если коробка мала, поиск пустой и путь не строится ([форум Unreal](https://forums.unrealengine.com/t/ai-navigation-fails-with-navmesh-set-to-dynamic-runtime-generation/323366/12)).
-- **Поле расстояний.** Выход по градиенту расстояния до препятствий выталкивает из зоны. Но у тупиков поле даёт локальный минимум, и градиентная добавка делает робота слишком осторожным ([GF-DWA, 2025](https://arxiv.org/pdf/2504.03260)).
+- **Cleaning up the robot trail in costmap.** In Nav2, the default obstacle layer clears the cells under the robot's contour on each update (`footprint_clearing_enabled: true`, [Obstacle Layer](https://docs.nav2.org/configuration/packages/costmap-plugins/obstacle.html)). In the static layer, this is turned off, and after cleaning, the map is restored (`restore_cleared_footprint`, [Static Layer](https://docs.nav2.org/rolling/configuration_and_development/configuration_guide/core_servers/costmap_2d/costmap_plugins/static/)). The message is the same as we have: where the robot is, there is no obstacle.
+  - Trap: Only the current circuit is cleared. A robot that has already moved into a bloated zone may still not find a way.
+- **Starting in a Dangerous Cage – Planner Error and Recovery.**  navfn scheduler in Nav2 at start-up in a lethal price cage fails ("Start Coordinates … was in lethal cost", [navfn_planner.cpp](https://github.com/ros-planning/navigation2/blob/b8bd93fa658ef37bf25c64df478cc3b0cec0c608/nav2_navfn_planner/src/navfn_planner.cpp)). And then the behavior tree cleanses costmap, and then round-trips Spin (1,57 rad), Wait and BackUp (0,30 m) ([tree-shop Nav2](https://docs.nav2.org/behavior_trees/overview/detailed_behavior_tree_walkthrough)).
+  - Trap: Blind recovery. BackUp it goes backwards, even if the wall is behind it. The circle repeats until the attempts are over.
+- **Link the start to the nearest free.** Training course CVUT on planning advises to separately mark the passability, taking into account the radius and the same nucleus of bloating to connect the start cell with the nearest passable space ([ARO, task 6](https://cw.fel.cvut.cz/b252/courses/aro/tutorials/homework06)).
+- **Recast/Detour: `findNearestPoly`.** Start agent "attract" to the nearest polygon in the box of the specified sizes ([gamedev.net](https://gamedev.net/blogs/33/entry-2210775-more-recast-and-detour/)).
+  - Trap: If the nearest polygon is behind the wall, "the agent teleports" through it. If the box is small, the search is empty and the path is not built ([forum Unreal](https://forums.unrealengine.com/t/ai-navigation-fails-with-navmesh-set-to-dynamic-runtime-generation/323366/12)).
+- **Distance field.** Exiting the distance gradient to obstacles pushes out of the zone. But at dead ends, the field gives a local minimum, and the gradient additive makes the robot too careful ([GF-DWA, 2025](https://arxiv.org/pdf/2504.03260)).
 
-Общее у всех: старт в «занятой» клетке — нормальная ситуация из-за раздутия и устаревшего восприятия. Его решают очисткой под собой и коротким выходом к ближайшему свободному. Слепые повторы и телепорт сквозь стену — известные ловушки.
+Everyone has in common: starting in a "busy" cell is a normal situation due to bloating and outdated perception. It is solved by cleaning under itself and a short exit to the nearest free. Blind repeats and teleport through the wall - famous traps.
 
-### Почему так у нас
+### Why is that so
 
-Учитель ([`navmemoryteacher.cpp`](../../../OpenGothic/common/navmemoryteacher.cpp)) планирует по near-карте 64×64 клеток по 25 см с запасом 15 см вокруг каждой опасной клетки. «Под телом» он прощает только клетки, которых касается круг 15 см (это 1–4 центральные клетки). Если сама клетка ног опасна, он ищет выход не дальше 1 м. Иначе ищет стартовую клетку не дальше 125 см, и отрезок к ней должен пройти, не задевая запаса других опасных клеток. Не нашёл — `start_not_found`: клавиш нет. Память при этом не меняется: глаз не видит клетки под ногами, и учитель стоит до конца эпизода.
+The teacher ([`navmemoryteacher.cpp`](../../../OpenGothic/common/navmemoryteacher.cpp)) plans a near card of 64×64 cells over 25 cm with a 15 cm reserve around each dangerous cell "Under the body" it only forgives cells that are touched by the 15 circle (this is the 1–4 central cells). If the leg cell itself is dangerous, it seeks a way out no further than 1 m. Otherwise, it searches for the start cell no further than 125 cm, and the segment to it must pass without touching the supply of other dangerous cells. I didn't find it -- `start_not_found`: no keys. Memory does not change: the eye does not see the cage under the feet, and the teacher stands until the end of the episode.
 
-Тело при этом гораздо тоньше этих 15 см: капсула CharacterVirtual — радиус 8,2 см ([nav-sim](../2026-11-04-nav-sim-research/README.md)). Оно подходит вплотную к тому, что учитель считает непроходимым.
+The body is much thinner than these 15 cm: capsule CharacterVirtual - radius 8,2 cm ([nav-sim](../2026-11-04-nav-sim-research/README.md)). It is close to what the teacher thinks is impassable.
 
-Чтобы увидеть, что под телом, стенд при `OPENGOTHIC_NAV_STALL_TRACE=1` в первом решении каждой полосы `start_not_found` и далее раз в 5 с пишет участок near-карты ±10 клеток вокруг ног. Рядом пишется истина навмеша в той же системе (`rasterLocal`, эрозия 20 см). Прогон: 20 маршрутов follow, которые застревали в прежних замерах, учитель без выхода. Итого 305 таких кадров ([`nav_teacher_stall.py stalls`](../../../scripts/nav_teacher_stall.py)).
+To see what is under the body, the test bench at `OPENGOTHIC_NAV_STALL_TRACE=1` in the first solution of each `start_not_found` band and then once in 5 with writes a portion of the near card ±10 cells around the legs. Next to the truth is written in the same system (`rasterLocal`, erosion of 20 cm). Run: 20 of follow routes that stuck in previous measurements, teacher without exit. Total 305 of such personnel ([`nav_teacher_stall.py stalls`](../../../scripts/nav_teacher_stall.py)).
 
-| Что в кадре | Кадров из 305 |
+| What's in the shot | Footage from 305 |
 |---|---:|
-| drop или ledge в одной из 4 клеток под ногами | 299 (98%) |
-| wall под ногами | 163 (53%) |
-| клетка самих ног опасна (`escape_required`) | 236 (77%) |
-| человек (`movable`) ближе 50 см | 13 (4%) |
-| навмеш: ни одна из 4 клеток под ногами не проходима | 171 (56%) |
-| навмеш: все 4 клетки под ногами проходимы | 60 (20%) |
+| drop  ledge in one of the 4 cells under the feet | 299 (98%) |
+| wall underfoot | 163 (53%) |
+| leg-cage (`escape_required`) | 236 (77%) |
+| human (`movable`) closer to 50 cm | 13 (4%) |
+| intrusion: none of the 4 cells under the feet are passable | 171 (56%) |
+| all 4 cells under the feet are passable | 60 (20%) |
 
-Клетки ближе 50 см от ног (4331 опасных из 7320):
+Cells closer to 50 cm from the legs (4331 dangerous from the legs 7320):
 
-| Канал | Клеток | Проходимы по навмешу | Высота земли относительно ног, медиана |
+| Canal | cell | Walking through | The height of the ground relative to the legs, the median |
 |---|---:|---:|---:|
-| drop | 1881 | 786 (42%) | 0 см (1861 из 1881 — в пределах ±50 см) |
-| ledge | 1930 | 908 (47%) | +89 см |
-| wall | 1142 | 162 (14%) | +89 см (у 905 есть земля) |
-| movable | 28 | 28 | 0 см |
+| drop | 1881 | 786 (42%) | 0 cm (1861 from 1881 - within ±50 cm) |
+| ledge | 1930 | 908 (47%) | +89 cm |
+| wall | 1142 | 162 (14%) | +89 cm (905 has land) |
+| movable | 28 | 28 | 0 cm |
 
-Медиана высоты ledge по кадрам — 89 см, квартили 74 и 124 см. Это прилавки, столы, ящики и уступы.
+Median height ledge by frames - 89 cm, quartiles 74 and 124 cm. These are counters, tables, drawers and ledges.
 
-**Вывод.** Тело стоит на полу вплотную к предмету высотой около 90 см. Классификатор памяти ([`navigationmemory.cpp`](../../../OpenGothic/common/game/navigationmemory.cpp), `classify`) отмечает обе стороны любого перепада больше шага (50 см) между соседними клетками по 25 см: верхнюю клетку — `ledge`, нижнюю — `drop`. Поэтому пол у каждого прилавка — полоса `drop` шириной в клетку, а верх прилавка — `ledge`. Если тело тонкое и бежит, оно прижимается к предмету: в эту полосу попадают ноги и соседние клетки. Стены ведут себя так же: попадание луча в стену метит клетку, в которой лежит грань.
+**Conclusion.** The body is standing on the floor close to the object height of about 90 cm. The memory classifier ([`navigationmemory.cpp`](../../../OpenGothic/common/game/navigationmemory.cpp), `classify`) marks both sides of any difference greater than a step (50 cm) between neighboring cells by 25 cm: upper cell is `ledge`, lower cell — `drop`. So the floor at each counter is a `drop` strip, the width of the cage, and the top of the counter — `ledge`. If the body is thin and runs, it presses against the object: legs and neighboring cells fall into this band. Walls behave the same way: the hit of a beam into the wall marks the cage in which the face lies.
 
-Глаз этого не исправит:
+The eye can't fix it:
 
-- `drop` и `ledge` выводятся из земли соседних клеток и держатся 300 с;
-- низкое попадание в стену у ног стирает только новый свободный луч, прошедший в 25 см от него. Лучи из головы проходят над клетками у ног на высоте около 1,5 м.
+- `drop`  `ledge` is excreted from the earth of neighboring cells and held by 300 s;
+- low hitting the wall at the feet erases only a new free beam that has passed in 25 cm from it. The rays from the head pass over the cells at the feet at a height of about 1,5 m.
 
-Это не ошибка луча и не высота в одной клетке, а разрешение 25 см и двусторонняя разметка перепада. Её мы не трогаем: это вход сети, на нём обучена v5.
+This is not a beam error or height in one cell, but a 25 cm resolution and double-sided junction markup. We don't touch it: it's the network input, it's trained v5.
 
-Бег делает хуже: тело в контакте проезжает глубже в полосу. В `follow-05959f69` прежний выход стрейфом на бегу увёл тело в клетки `wall` и `drop` 254–255 ([прошлый отчёт](../2026-11-04-follow-trail/README.md#учитель-почему-не-80)).
+Running makes it worse: body in contact travels deeper into lane. In `follow-05959f69`, the previous streif output on the run led the body into `wall` cells and `drop` 254–255 ([past report](../2026-11-04-follow-trail/README.md#teacher-why-not-80)).
 
-### Сколько стоит
+### How much is it
 
-Учитель как на main (`teacher-exit off`, у follow ещё `follow-lost last-seen`), все семейства validation. Темп вне follow навязан стендом (`navdemos teacher-pace`), walk — горизонт ×3,064158265, как в [pace-v5](../2026-11-04-pace-v5/README.md). «Вдали» — дальше 5 м от объекта для follow и дальше 2 м от цели для остальных. «Стоит» — решение учителя без forward и strafe; причина — правило `decide`, которое дало клавиши (`teacher_far_idle` в `episode.json`):
+Teacher as main (`teacher-exit off`, follow still `follow-lost last-seen`), all families validation. The tempo outside follow is imposed by a test bench (`navdemos teacher-pace`), walk is a horizon ×3,064158265, as in [pace-v5](../2026-11-04-pace-v5/README.md). "Away" -- further 5 m from the object follow further 2 it's worth it. It's a "teacher's" decision without a goal forward and strafe; the reason is the `decide` rule, which gave the keys (`teacher_far_idle` in the keys `episode.json`):
 
-- «опасность» — шаг закрыт запасом: `forward_blocked`, `side_blocked`, `behind_blocked`, `recovery_blocked`, `escape_blocked`;
-- «осторожная» — `standoff`: движущаяся цель, морковка ближе 50 см;
-- «поворот» — `turn`: поворот к маршруту на 35–55° без шага по замыслу.
+- "danger" - step closed stock: `forward_blocked`, `side_blocked`, `behind_blocked`, `recovery_blocked`, `escape_blocked`;
+- "careful" - `standoff`: moving target, carrot closer to 50 cm;
+- "turning" – `turn`: Turning to the route on 35–55° without stepping on the plan.
 
-| Темп | Семейство | Решений вдали | Стоит | start_not_found | опасность | осторожная | поворот | Эпизодов с >200 snf |
+| Tempo | Family | Decisions away | It's worth it | start_not_found | danger | careful | turn | Episodes from >200 snf |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| run | follow | 78 212 | 61,2% | **30,9%** | 14,7% | 9,7% | 4,7% | 18 из 102 |
-| run | point | 34 446 | 58,5% | **19,8%** | 27,4% | 0 | 11,3% | 3 из 60 |
-| run | object | 36 899 | 51,0% | **43,7%** | 0,3% | 0 | 6,8% | 7 из 179 |
-| run | approach | 44 783 | 53,3% | **35,9%** | 8,6% | 0 | 8,8% | 7 из 101 |
-| run | detour | 53 468 | 43,5% | **13,0%** | 17,5% | 0 | 11,1% | 3 из 121 |
-| walk | point | 100 627 | 31,1% | 12,7% | 4,0% | 0 | 14,3% | 2 из 60 |
-| walk | object | 314 819 | 71,7% | 9,0% | 5,8% | 0 | **56,9%** | 4 из 179 |
-| walk | approach | 81 047 | 56,5% | 26,8% | 26,0% | 0 | 3,6% | 3 из 101 |
-| walk | detour | 171 747 | 42,0% | 12,7% | 13,2% | 0 | 15,5% | 3 из 121 |
+| run | follow | 78 212 | 61,2% | **30,9%** | 14,7% | 9,7% | 4,7% | 18 from 102 |
+| run | point | 34 446 | 58,5% | **19,8%** | 27,4% | 0 | 11,3% | 3 from 60 |
+| run | object | 36 899 | 51,0% | **43,7%** | 0,3% | 0 | 6,8% | 7 from 179 |
+| run | approach | 44 783 | 53,3% | **35,9%** | 8,6% | 0 | 8,8% | 7 from 101 |
+| run | detour | 53 468 | 43,5% | **13,0%** | 17,5% | 0 | 11,1% | 3 from 121 |
+| walk | point | 100 627 | 31,1% | 12,7% | 4,0% | 0 | 14,3% | 2 from 60 |
+| walk | object | 314 819 | 71,7% | 9,0% | 5,8% | 0 | **56,9%** | 4 from 179 |
+| walk | approach | 81 047 | 56,5% | 26,8% | 26,0% | 0 | 3,6% | 3 from 101 |
+| walk | detour | 171 747 | 42,0% | 12,7% | 13,2% | 0 | 15,5% | 3 from 121 |
 
-Доли — от решений вдали; остаток «стоит» — прочие правила (в воздухе, нет направления и т. п., ≤1,9%).
+Shares - from decisions away; the "remainder" is standing - other (rules in the air, no direction, etc., ≤1,9%).
 
-- **`start_not_found` — главная причина на бегу во всех семействах:** от 13% (detour) до 44% (object) решений вдали от цели.
-- **Шагом тупик реже** (9–27%). У object шагом другая беда: 57% решений вдали — поворот на месте. Эта задача её не трогала; это следующее место, где учитель стоит.
-- **Эпизодов, где учитель простоял >200 решений без старта:** 38 на бегу (18 follow, 20 в остальных) и 12 шагом.
+- **`start_not_found` — the main reason for running in all families:**  13% (detour) to 44% (object) solutions away from the goal.
+- **Step stalemate less often** (9–27%).  object has a step other trouble: 57% solutions away - a turn in place. It didn't touch her; this is the next place where the teacher is.
+- **Episodes Where the Teacher Stands >200 decisions without a start:** 38 on the run (18 follow, 20 in the rest) and 12 in step.
 
-## Правка
+## Change
 
-### Учитель: выход по свидетельству тела
+### Teacher: Exit by body certificate
 
-Правка только в [`NavMemoryTeacher::decide`](../../../OpenGothic/common/navmemoryteacher.cpp). `NavigationMemory` и вход сети прежние, учитель по-прежнему видит только `learner_input`.
+Edited only in [`NavMemoryTeacher::decide`](../../../OpenGothic/common/navmemoryteacher.cpp). `NavigationMemory` the first part of the network is still visible `learner_input`.
 
-1. **Собственный след тела.** Каждое решение учитель переносит прежние точки ног в текущую систему тела: поворот на прежнюю клавишу turn × 9° (NpcKeys без оружия поворачивает 90°/с, решения раз в 100 мс) и сдвиг на наблюдаемую скорость × 0,1 с. Ту же модель учитель уже использовал для движения цели. Хранятся последние 3 м пути, не больше 100 точек. В воздухе, при падении, лазании и плавании след стирается.
-2. **Нет стартовой клетки — выход.** Когда `start()` ничего не нашёл, учитель ищет путь по near-клеткам (8 соседей, без среза углов, не длиннее 3 м):
-   - клетки, которых касается круг 15 см вокруг ног сейчас, проходимы, даже если память держит там опасность (кроме живой воды);
-   - так же проходимы клетки вдоль собственного следа, кроме подвижного: там мог встать человек;
-   - остальные клетки проходимы, если в самой клетке нет опасности. Запас 15 см — удобство планирования, а капсула тела — 8,2 см;
-   - выход кончается в клетке, весь квадрат которой чист с запасом 15 см (`clear(центр, 27,5 см)`). Тогда в следующем решении старт найдётся;
-   - из таких клеток берётся та, у которой меньше «цена выхода + прямое расстояние до цели учителя», как ранжировал бы A*. С соседних мест выбирается одна и та же клетка;
-   - опасная клетка на пути стоит на 25 см дороже, поэтому свободный пол предпочтительнее.
-3. **Шаг выхода** — одна ось без поворота, как у прежнего выхода из занятой клетки: NpcKeys исполняет одну ось, а поворот сдвинул бы все клетки памяти в системе тела. Если ни одна ось не остаётся на пути выхода, учитель поворачивается к нему. Темп свой — шаг; в follow стенд, как и раньше, навязывает бег.
-4. **Тело свидетельствует и обратное.**
-   - Шаг выхода (прежнего или нового), после которого тело три решения подряд движется медленнее 18 см/с, закрывает своё направление на 5 с. Закрытая точка — 30 см вдоль шага, переносится, как след.
-   - Клетку выхода, до которой тело дошло (ближе 20 см), но старта там не нашло, учитель 10 с не выбирает снова.
-   - Если у прежнего выхода из занятой клетки не осталось чистого незакрытого шага, он передаёт решение новому выходу.
-5. **Если выхода нет** — прежнее поведение: учитель стоит, решение считается `start_not_found`. Рядом с живой водой (ближе 75 см) новый выход не включается: прежняя остановка у воды сохранена.
+1. **Own body trace.** Each decision is taken by the teacher to transfer the former foot points to the current body system: turn to the previous turn × 9° (NpcKeys without weapons rotates 90°/s, solutions once in 100 ms) and shift to the observed speed × 0,1 s The same model the teacher used to move the target. The last 3 m of track is stored, no more than 100 points. In the air, when falling, climbing and swimming, the trail is erased.
+2. **No start cage - exit.** When `start()` finds nothing, the teacher searches for the near cell path (8 neighbors, no cut corners, no longer than 3 m):
+   - the cells that are touched by a 15 circle around the legs are now passable, even if the memory holds danger there (except for live water);
+   - the cells are also passable along their own track, except for the mobile one: there a person could stand up;
+   - the remaining cells are traversable if there is no danger in the cell itself.  15 cm - convenient planning, and the body capsule - 8,2 cm;
+   - the output ends in a cell whose entire square is clean with a 15 cm (`clear(центр, 27,5 см)`). Then the next decision will start;
+   - the one with the lower output price + direct "distance to the teacher's goal is taken from such"cells, as A would rank A*. The same cell is selected from neighboring places;
+   - dangerous cell on the way is on 25 cm more expensive, so free floor is preferable.
+3. **Step out** — one axis without turning, as in the previous exit from the occupied cell: NpcKeys executes one axis, and the rotation would shift all memory cells in the body system. If no axle is left in the way of exit, the teacher turns to it. Your pace is a step;  follow test bench, as before, imposes running.
+4. **The body also shows the opposite.**
+   - The exit step (former or new), after which the body three solutions in a row moves slower than 18 cm / s, closes its direction to 5 s the. Closed point – 30 cm along the step, carried as a trail.
+   - The exit cell to which the body came (close to 20 cm), but the start there was not found, the teacher 10 with does not choose again.
+   - If the previous exit from the occupied cell does not have a clean unclosed step, it transmits the decision to the new exit.
+5. **If there's no way out** — previous Behavior: Teacher stands, decision is considered `start_not_found`. Next to living water (close to 75 cm), the new output is not turned on: the previous stop at the water is saved.
 
-Пункт 4 и выбор клетки выхода по цели (пункт 2) появились после первых прогонов на 20 трудных маршрутах. Без них выход не застрял, но тело упиралось в то, чего память не держит: в `a1f36bb6` 2288 решений стрейфа в стену, в `9c4f5f3f` прежний выход 200 с пятился в препятствие. В `2367ff19` тело ходило между двумя местами, выбирая каждый раз ближайшую клетку выхода. Таблица прогонов — в «Как искали правила».
+ 4 and target exit cell selection (2) came after the first 20 runs on difficult routes. Without them, the output did not get stuck, but the body rested on what memory does not hold: in `a1f36bb6` 2288, the decisions of the streak to the wall, in `9c4f5f3f`, the previous output of 200 was backed up in the obstacle. In `2367ff19`, the body walked between two locations, choosing the nearest exit cell each time. The table of runs - in How "to look for the rules".
 
-Прежние правила не тронуты: найденный старт, A*, запас 15 см, цена неизвестного, рулёжка, восстановление. Поэтому учитель меняется только там, где старта не было или прежний выход из занятой клетки упирался.
+The previous rules are not affected: found start, A*stock 15 see price unknown, taxi, recovery. Therefore, the teacher changes only where there was no start or the previous exit from the occupied cage rested on the teacher.
 
-**Переключатель для сравнения:** `navdemos teacher-exit on|off` (по умолчанию `on`, `NavMemoryTeacher::setBodyExit`). `off` возвращает учителя main байт в байт: контракт проверяет оба. Записи, сделанные до правки, контракт воспроизводит с `--body-exit off`.
+**Comparison switch:** `navdemos teacher-exit on|off` (default `on`, `NavMemoryTeacher::setBodyExit`). `off`  main bytes are returned to bytes: the contract checks both. Records made prior to editing, the contract reproduces `--body-exit off`.
 
-### Морковка follow: потеря без стояния
+### Carrot follow: Loss without standing
 
-В `FollowTrail::unseen` ([`followtrail.cpp`](../../../OpenGothic/common/game/followtrail.cpp)) потерянный объект при закрытых прямой и продолжении направления (`heading`) теперь обходится «на слух», как ещё не виденный. Направление на объект поворачивается шагами по 15° в обе стороны до 90°, берётся первая точка в 6 м, путь к которой не пересекает увиденную статическую опасность и которая не ближе 2,5 м к объекту. Новый источник — `aside`. Стоять в последней увиденной точке (`last_seen`) следующий теперь будет, только если закрыто всё. Проверка прохода (`nearFree`/`nearClear`) не менялась.
+In `FollowTrail::unseen` ([`followtrail.cpp`](../../../OpenGothic/common/game/followtrail.cpp)), the lost object, with the line closed and the direction continued (`heading`), now costs "by ear,"as yet unseen. The direction to the object is turned by steps along 15° in both directions to 90°, the first point in 6 m is taken, the path to which does not cross the observed static hazard and which is not closer to 2,5 m to the object. New source — `aside`. The next one to stand at the last point seen (`last_seen`) will only be if everything is closed. The pass check (`nearFree`/`nearClear`) has not changed.
 
-Переключатель `navdemos follow-lost aside|last-seen` (по умолчанию `aside`, `FollowTrail::setLostAside`) возвращает прежнее правило на том же runner.
+The `navdemos follow-lost aside|last-seen` switch ( `aside`, `FollowTrail::setLostAside` by default) returns the previous rule to the same runner.
 
-### Стенд
+### Test setup
 
-- `navdemos teacher-pace own|walk|run` навязывает учителю темп вне follow, как `--force-pace` политике (follow по-прежнему управляет `follow-run`).
-- `episode.json` учителя: `teacher_body_exit`, `teacher_pace`, `teacher_branches` — какое правило `decide` дало клавиши, по всем решениям; `teacher_far_idle` — решения без шага (forward = strafe = 0) дальше от цели, чем 5 м для follow и 2 м для остальных; `teacher_far_decisions`. У follow ещё `follow_lost`.
-- `teacher-paths.jsonl`: `teacher_branch`, `body_exit_cm`; при `OPENGOTHIC_NAV_STALL_TRACE=1` — участок памяти и навмеша у ног (`stall_patch`).
-- [`nav_teacher_stall.py`](../../../scripts/nav_teacher_stall.py) и [`nav-teacher-stall-remote.sh`](../../../scripts/nav-teacher-stall-remote.sh) подают все замеры этого отчёта: заявки gq под `nav_job.py`, результаты в `/mnt/shared/gothic-ai/nav-teacher-stall/`.
+- `navdemos teacher-pace own|walk|run` imposes a teacher's pace outside follow, as `--force-pace` policy (follow still governs `follow-run`).
+- `episode.json` teachers: `teacher_body_exit`, `teacher_pace`, `teacher_branches` – which rule `decide` gave keys, according to all solutions; `teacher_far_idle` — (forward = strafe = 0) is further from the target  5 m for follow and 2 m for others; `teacher_far_decisions`.  follow 's still out `follow_lost`.
+- `teacher-paths.jsonl`: `teacher_branch`, `body_exit_cm`;  `OPENGOTHIC_NAV_STALL_TRACE=1` – the area of memory and intrusion at the feet (`stall_patch`).
+- [`nav_teacher_stall.py`](../../../scripts/nav_teacher_stall.py) and [`nav-teacher-stall-remote.sh`](../../../scripts/nav-teacher-stall-remote.sh) submit all measurements of this report: gq applications under `nav_job.py`, results in `/mnt/shared/gothic-ai/nav-teacher-stall/`.
 
 ## Follow validation
 
-102 маршрута `follow_below_gate` (validation v5), action seed 18102027, CV, 240 с, морковка следа, учитель всегда бежит. Runner `0f981e5b` (движок этой ветки), база `032e902aee6f…`.
+102  `follow_below_gate` (validation v5), action seed 18102027, CV, 240 s, carrot trail, teacher always running. Runner `0f981e5b` (engine of this branch,)base `032e902aee6f…`.
 
-- **«Как на main»** — тот же runner с `navdemos teacher-exit off` и `follow-lost last-seen`. Replay 176 записей учителя памяти из корпуса v5 (317 750 решений, среди них все 136 записей с `start_not_found`) с `--body-exit off` дал 0 расхождений. С выходом расходятся 138 записей.
-- **v5** — `/mnt/shared/gothic-ai/nav-pace-v5/run/policy.navbc`, навязанный run, выборка softmax. Учитель при v5 только размечает, поэтому его `start_not_found` для v5 не показан.
+- **"Like main"** — the same runner with `navdemos teacher-exit off` and `follow-lost last-seen`. Replay 176 memory teacher records from the v5 (317 750 solution case  136 records with `start_not_found`) with `--body-exit off` gave 0 discrepancies.  138 records diverge with output.
+- **v5** — `/mnt/shared/gothic-ai/nav-pace-v5/run/policy.navbc`, imposed run, sample softmax. The teacher only marks v5, so his `start_not_found` for v5 is not shown.
 
-Доли — время после первого сближения (≤5 м), сложенное по эпизодам. Контакты — фронты нативного контакта CV за весь прогон.
+Shares - the time after the first convergence (≤5 m), folded by episodes. Contacts – Native CV contact fronts for the entire run.
 
-| Конфигурация | Со сближением | ≥80% | Полоса 2–5 м | Дальше 5 м | Ближе 2 м | Контакты | Эпизодов с >200 snf | Решений snf | aside / last_seen |
+| Configuration | With convergence | ≥80% | The 2–5 m band | Further 5 m | Closer 2 m | Contacts | Episodes from >200 snf | Decisions snf | aside / last_seen |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| учитель, без выхода, `last-seen` (как main) | 91 | 61 | 78,4% | 16,4% | 5,2% | 528 | 18 | 27 191 | 0 / 520 |
-| учитель, с выходом, `aside` | 100 | 73 | **82,8%** | **11,6%** | 5,6% | **1349** | **2** | 3142 | 985 / 1088 |
+| teacher, no exit, `last-seen` (as in the main) | 91 | 61 | 78,4% | 16,4% | 5,2% | 528 | 18 | 27 191 | 0 / 520 |
+| teacher, with an exit, `aside` | 100 | 73 | **82,8%** | **11,6%** | 5,6% | **1349** | **2** | 3142 | 985 / 1088 |
 | v5, `last-seen` | 98 | 0 | 43,8% | 39,6% | 16,6% | 3588 | — | — | 0 / 12 515 |
 | v5, `aside` | 100 | 0 | 45,5% | 38,0% | 16,4% | 3374 | — | — | 8613 / 4492 |
 
-Заявки gq (12 runner, `batch`): учитель 2553 и 2682 с, v5 2523 и 2370 с.
+ gq (12 runner, `batch`):  2553 and 2682 s, v5 2523 and 2370 s
 
-Парные разности по маршрутам (после − до, среднее ± SE, число маршрутов):
+Paired differences on routes (after - to, average ± SE, number of routes):
 
-| | Полоса, п.п. | Дальше 5 м, п.п. | Контактов на эпизод |
+| | Strip, p. | Further 5 m, p.p. | Contacts for the episode |
 |---|---:|---:|---:|
-| учитель: с выходом и `aside` − как main | +5,03 ± 2,31 (91) | −5,18 ± 2,18 (91) | +8,05 ± 4,49 (102) |
+| teacher: with output and `aside` - as main | +5,03 ± 2,31 (91) | −5,18 ± 2,18 (91) | +8,05 ± 4,49 (102) |
 | v5: `aside` − `last-seen` | +2,36 ± 1,15 (98) | −2,64 ± 1,29 (98) | −2,10 ± 1,53 (102) |
 
-Учитель в этой паре меняет обе вещи сразу: выход и правило потери. Влияние одного правила потери на тот же маршрут видно по v5: у неё учитель только размечает.
+The teacher in this pair changes both things at once: the exit and the loss rule. The effect of one loss rule on the same route is visible on v5: her teacher only marks.
 
-**Где учитель стоял.** Решения учителя дальше 5 м от объекта без шага (forward = strafe = 0), по правилу `decide`:
+**Where the teacher stood.** Teacher's decisions further than 5 m from the object (forward = strafe = 0), as per the rule `decide`:
 
-| Учитель | Решений дальше 5 м | Стоит | start_not_found | опасность | осторожная | поворот |
+| Teacher | Solutions beyond 5 m | It's worth it | start_not_found | danger | careful | turn |
 |---|---:|---:|---:|---:|---:|---:|
-| как main | 78 212 | 61,2% | 30,9% | 14,7% | 9,7% | 4,7% |
-| с выходом | 54 515 | 36,2% | 1,0% | 6,4% | 14,1% | 12,8% |
+| as main | 78 212 | 61,2% | 30,9% | 14,7% | 9,7% | 4,7% |
+| exiting | 54 515 | 36,2% | 1,0% | 6,4% | 14,1% | 12,8% |
 
-- «опасность» — шаг закрыт запасом: `forward_blocked`, `side_blocked`, `behind_blocked`, `recovery_blocked`, `escape_blocked`;
-- «осторожная» — `standoff`: цель движется, а морковка ближе 50 см. Все 3266 таких решений в диагностическом прогоне без выхода пришлись на источник `unseen`: ещё не виденный объект за стеной, обход закрыт до 90°, и морковка стоит у стены. Это правило следа для невиданного объекта; задача его не меняла.
+- "danger" - step closed stock: `forward_blocked`, `side_blocked`, `behind_blocked`, `recovery_blocked`, `escape_blocked`;
+- "careful" - `standoff`: the target is moving, and the carrot is closer to 50 cm. All 3266 of such solutions in the diagnostic run without an exit came from the `unseen` source: an object not yet seen behind the wall, the bypass is closed to 90°, and the carrot stands against the wall. This is the rule of footprint for an unseen object; task didn't change him.
 
-**Ограничение: два эпизода с >200 решений без старта** (цель «0» снята решением пользователя 2026-11-05):
+**Limitation: Two episodes with >200 decisions without a start** ("0"target is removed by the user's decision 2026-11-05):
 
-- `follow-2367ff19a82ff774` — 1542 решения, объект не достигнут;
-- `follow-921e0b24d9d2740d` — 1218. Здесь полоса 100% после сближения: учитель стоит без старта уже рядом с объектом.
+- `follow-2367ff19a82ff774` — 1542 decision, the object is not reached;
+- `follow-921e0b24d9d2740d` — 1218. Here is the 100% band after the convergence: the teacher is standing without a start already next to the object.
 
-Без выхода оба застревают сильнее: 2310 и 2021 решений, объект не достигнут ни разу. Место одно — портовое ограждение: тонкая диагональная решётка, навмеш показывает её линией в 2 клетки.
+Without an exit, both are stuck more: 2310 and 2021 solutions, the object is never reached. Place one - port fencing: thin diagonal lattice, intrusively shows it line in the 2 cell.
 
-- В `2367ff19` тело прижато во внутреннем углу решётки. Шаг выхода скользит вдоль неё (около 5 см за решение), поэтому правило «толкал и не сдвинулся» не срабатывает. В углу физика отбрасывает тело на 35–45 см, и цикл повторяется.
-- В `921e0b24` в 50 см вокруг ног 21 клетка свежего подвижного (люди у решётки) и 14 старых следов. Свежее подвижное выход не пересекает, и учитель стоит.
+- In `2367ff19`, the body is pressed in the inner corner of the grid. The exit step slides along it (about 5 cm per solution), so the "push and don’t move" rule doesn’t work. In the corner, the physicist drops the body at 35–45 cm and the cycle repeats.
+- In `921e0b24` in 50 cm around the legs of 21 cage fresh mobile (people at the lattice) and 14 old tracks. The fresh, moving exit does not cross, and the teacher stands.
 
-Две попытки это убрать проверены на тех же 20 маршрутах:
+Two attempts to remove this are tested on the same 20 routes:
 
-- держать выбранную клетку выхода, пока она достижима;
-- пускать выход через следы подвижного старше 3,5 с.
+- hold the selected exit cage until it is reached;
+- to exit through the traces of mobile older 3,5 s
 
-Полоса 80,0% против 79,9%, застрявших 1 против 0, контактов 349 против 301. Выигрыша нет, обе правки откачены (раздел «Как искали правила»). Оба эпизода лечатся только проходом сквозь людей или правкой скольжения тела — и то и другое вне задачи. Свежее подвижное (люди) учитель не пересекает и дальше: это его прежний жёсткий запрет.
+ 80,0% band vs 79,9% stranded 1 vs 0, 349 contacts vs 301. No win, both edits siphoned section (How to "look for the rules"). Both episodes are treated only by passing through people or editing a body slip - both out of task. The freshly mobile (people) teacher does not cross further: this is his former strict prohibition.
 
-### Откуда контакты
+### Where are the contacts
 
-Контактов в follow стало 1349 против 528 (+8,05 ± 4,49 на эпизод). Разбор офлайн по тем же двум прогонам validation, без новых запусков (`nav_teacher_stall.py contacts`, итог — `contacts.json`).
+Contacts in follow became 1349 vs. 528 (+8,05 ± 4,49 per episode). Discussion offline on the same two validation runs, without new runs (`nav_teacher_stall.py contacts`, total — `contacts.json`).
 
-Стенд считает контакты только на эпизод (`follow_contact_entries`). Ни в одном файле прогона, даже в трассах диагностики, нет признака контакта по решениям. Поэтому «ветка учителя в момент контакта» из записей не получается. Эпизоды разбиты по тому, до какого нового кода дошёл учитель (счётчики правил на эпизод):
+Stand counts contacts only for the episode (`follow_contact_entries`). In no run file, even in diagnostic tracks, there is no sign of contact on solutions. Therefore, the "teacher’s branch at the time of contact" does not come from the records. Episodes are broken down by what new code the teacher has reached (rule counters for the episode):
 
-| Эпизоды | Эпизодов | Контактов: как main → с правкой | На эпизод, Δ ± SE |
+| Episodes | Episodes | Contacts: How main is edited | For the episode, Δ ± SE |
 |---|---:|---:|---:|
-| без `start_not_found` ни до, ни после правки | 60 | 248 → 247 | −0,02 ± 0,06 |
-| со `start_not_found` до или после | 42 | 280 → 1102 | +19,6 ± 10,7 |
-| сработал выход | 48 | 316 → 1138 | +17,1 ± 9,4 |
-| выхода не было, был только `aside` | 2 | 19 → 20 | +0,5 ± 0,5 |
-| выхода не было, был только прежний выход из занятой клетки (с закрытыми шагами) | 42 | 180 → 178 | −0,05 ± 0,08 |
-| ничего из этого | 10 | 13 → 13 | 0 (все 10 совпали побитно) |
+| without `start_not_found` before or after editing | 60 | 248 → 247 | −0,02 ± 0,06 |
+|  `start_not_found` before or after | 42 | 280 → 1102 | +19,6 ± 10,7 |
+| exit worked | 48 | 316 → 1138 | +17,1 ± 9,4 |
+| there was no way out, just `aside` | 2 | 19 → 20 | +0,5 ± 0,5 |
+| there was no exit, there was only the previous exit from the occupied (cage with closed steps) | 42 | 180 → 178 | −0,05 ± 0,08 |
+| none of this | 10 | 13 → 13 | 0 (all 10 matched by bit) |
 
-- **Вне тупика правка контактов не меняет:** в 60 эпизодах без `start_not_found` их 248 и 247.
-- **Весь прирост (+821) — в 48 эпизодах, где сработал выход.**
-- **Он сосредоточен:**
-  - больше контактов стало в 33 эпизодах, меньше — в 6, в 63 столько же;
-  - 69% прироста дают два эпизода у решётки: `2367ff19` +440 (2 → 442) и `921e0b24` +123 (4 → 127);
-  - 12 эпизодов дают 92%.
-- **Два эпизода у решётки — два разных механизма.** Трассы диагностики того же движка в том же порядке runner повторяют эти эпизоды.
-  - `2367ff19`: после 29 с — 1585 решений выхода и 512 прежнего выхода из занятой клетки, 473 коротких отрезка выхода. В 468 случаях за выходом сразу идёт прежний выход: старт найден, но клетка ног опасна. Два выхода тянут в разные стороны, и тело бьётся в коробке 40 × 180 см в углу решётки.
-  - `921e0b24`: один отрезок выхода в 566 решений (101,8–158,3 с), путь выхода не короче 103 см: тело 56 с толкается вдоль решётки без продвижения.
-- **Малой правки здесь нет.**
-  - Передача «выход → прежний выход» — обычный конец выхода: на 20 трудных маршрутах она есть в 13 из 14 эпизодов с выходом. Её перехват изменил бы поведение шире тупика.
-  - Правило «нет продвижения 2 с — клетка выхода неудачна» убрало бы только `921e0b24`. Отрезков длиннее 20 решений без продвижения на 20 трудных маршрутах нет ни одного. Эпизод при этом всё равно остался бы застрявшим.
-  - Держать клетку выхода уже пробовали (версия 4) — выигрыша не дало.
-  - Поэтому правок нет, только разбор.
-- **Остальные 46 эпизодов с выходом:**
-  - +5,6 контакта на эпизод (310 → 569);
-  - застрявших 16 → 0, решений без старта 22 859 → 381;
-  - объект достигнут в 46 вместо 38;
-  - полоса 63,4% → 75,6% в 38 эпизодах со сближением в обоих прогонах.
-  Это цена того, что тело выходит из тупика, а не стоит в нём: контактов на минуту прогона 1,72 → 3,15.
-- **По всем 102 эпизодам:** контактов на 1000 решений с шагом (по счётчикам правил) 7,1 → 15,3.
+- **Outside the deadlock, the editing of contacts does not change:**  60 episodes without `start_not_found` and 248 episodes 247.
+- **All gain (+821) in 48 episodes where output worked.**
+- **He's focused:**
+  - more contacts were in 33 episodes, fewer in 6, and as many in 63;
+  - 69% the increase is achieved by two episodes at the grid: `2367ff19` +440 (2 → 442) and `921e0b24` +123 (4 → 127);
+  - 12 episode 92%.
+- **Two episodes at the grid are two different mechanisms.** Diagnostic tracks of the same engine in the same order runner repeat these episodes.
+  - `2367ff19`: after 29 s - 1585 exit solutions and 512 former exit from the occupied cell, 473 short output segment. In 468 cases, the exit immediately goes the same way: the start is found, but the leg cell is dangerous. The two exits are pulled in different directions, and the body beats in a box 40 × 180 cm in the corner of the grille.
+  - `921e0b24`: one output segment in 566 solutions (101,8–158,3 s), exit path is not shorter than 103 cm: the 56 body c pushes along the lattice without advancing.
+- **There's no minor edit here.**
+  - The "exit-to-exit transfer" is the usual exit end: on 20 difficult routes it is in 13 from 14 exit episodes. Her interception would change behavior beyond the dead end.
+  - The rule "no progress of 2 s – exit cell fails" would remove only the `921e0b24`. There are no longer 20 solutions without progress on 20 difficult routes. The episode would still be stuck.
+  - Hold the exit cage has already tried (version 4) - the win did not give.
+  - So there's no edits, just a review.
+- **Other 46 episodes with release:**
+  - +5,6 touch-up (310 → 569);
+  -  16 → 0, solutions without a start 22 859 → 381;
+  - the object is reached in 46 instead of 38;
+  -  63,4% → 75,6% in 38 episodes with convergence in both runs.
+  It's the price of getting out of the dead end, not standing in it: contacts for a minute run 1,72 → 3,15.
+- **All 102 episodes:** contacts on 1000 decisions with (step by counter rules) 7,1 → 15,3.
 
-### v5: стояние в последней увиденной точке заменено обходом
+### v5: standing at the last point seen replaced by a bypass
 
-v5 с `aside` против v5 с `last-seen` на одном runner (`0f981e5b`; учитель при v5 только размечает, поэтому правка учителя на движение v5 не влияет):
+v5  `aside` vs v5 s `last-seen` on one runner (`0f981e5b`; the teacher only marks v5, so the teacher’s correction of v5 movement does not affect the teacher):
 
-- полоса +2,36 ± 1,15 п.п. (98 маршрутов), дальше 5 м −2,64 ± 1,29 п.п., контактов −2,10 ± 1,53 на эпизод;
-- в сумме: полоса 45,5% против 43,8%, дальше 5 м 38,0% против 39,6%, контактов 3374 против 3588;
-- в 34 эпизодах с `last_seen` полоса 34,9% против 30,7%, дальше 5 м 54,3% против 59,0%.
+-  +2,36 ± 1,15 pp (98 routes) further 5 m −2,64 ± 1,29 p.p., contacts −2,10 ± 1,53 per episode;
+- in sum: 45,5% band vs. 43,8%,  5 m 38,0% vs. 39,6% contacts vs. 3374 contacts 3588;
+-  34 episodes with `last_seen` band 34,9% vs. 30,7%, further 5 m 54,3% against 59,0%.
 
-**Источник сменился** в 8613 решениях из 240 744 (3,6%), в 35 эпизодах: там, где правило `last-seen` поставило бы следующего в последнюю увиденную точку, стоит `aside`. Решений `last_seen` стало 4492 против 12 515: в них закрыто всё в пределах 90°.
+**The source has changed**  8613 solutions from 240 744 (3,6%), 35 episodes: there where the `last-seen` rule would put the next one at the last point seen, it is `aside`. Decisions `last_seen` became 4492 against 12 515They are all locked up in the 90°.
 
-## Воспроизводимость стенда
+## Reproducibility of the test bench
 
-Одна и та же конфигурация на одном runner повторяется точно, только если в каждом runner тот же порядок эпизодов: runner не перезагружает мир между ними.
+The same configuration on a single runner repeats exactly if each runner has the same order of episodes: runner does not reboot the world between them.
 
-- **Учитель.** Четыре диагностических прогона 20 маршрутов в одном порядке совпали до знака на всех маршрутах, которых не касалась правка. Тот же учитель в полном прогоне (12 runner, другой порядок) разошёлся с диагностикой на 4 маршрутах из 20. Например, `2367ff19`: 33 решения без старта в диагностике и 1542 в validation. Повтор двух эпизодов в том же порядке, что в validation, воспроизвёл 1542.
-- **v5.** Повтор 8 маршрутов (каждый первым в своём runner) совпал с validation на 3 маршрутах, на 5 разошёлся: от тысячных долей полосы до 69% → 80% и 34 → 96 контактов у `24c39e78`. В паре `aside`/`last-seen` разошлись и 27 эпизодов, где правило ни разу не сработало.
+- **Teacher.** Four diagnostic runs of 20 routes in one order matched to a sign on all routes that were not affected by the editing. The same teacher in a full run (12 runner, another order) broke up with the diagnosis on 4 routes from the 20. For example, `2367ff19`: 33 solutions without a start in diagnosis and 1542 in validation. The two episodes were repeated in the same order as in validation 1542.
+- **v5.** The 8 route repeat (each first in its runner) coincided with validation on 3 routes  5 has diverged from thousands of bands to 69% → 80% and 34 → 96 contacts `24c39e78`.  `aside`/`last-seen` also split up 27 episodes, where the rule never worked.
 
-Поэтому парные SE в этом отчёте включают и шум порядка эпизодов. Сравнение «вне эпизодов, которых правка не коснулась» не применяли: такой эпизод с другой историей runner не обязан совпасть. Долг — [#937](https://github.com/kaifaty/GothicAI/issues/937).
+So paired SE this report also includes the noise of the order of episodes. The comparison "outside of the episodes that were not affected" was not used: such an episode with another runner story does not have to match the same. Duty — [#937](https://github.com/kaifaty/GothicAI/issues/937).
 
-Продолжено одно сравнение: run / object с выходом. 157 эпизодов записала первая заявка (отменена), 22 — вторая, на том же runner. Остальные прогоны прошли одной заявкой; у run / point с выходом вторая заявка только нашла готовые 60 эпизодов.
+One comparison continued: run / object with output. 157 the first application was recorded (cancelled), 22 - the second, on the same runner. The rest of the runs were completed with one application;  run / point releases second entry only found finished 60 episodes.
 
-## Остальные семейства
+## Other families
 
-Validation v5: point 60, object 179, approach 101 (одна постановка отклонена ещё прежним отбором) и detour-val 121. Учитель с выходом против учителя без него (`teacher-exit off`) на одном runner, попарно по маршрутам. Темп навязан стендом: run — горизонт 240 с, walk — 735,4 с. Медиана — игрового времени по всем эпизодам. Провал считается за горизонт (`limit_ms`) и в медиане, и в каждой bootstrap-выборке, и в «не хуже», в том числе провал, закончившийся раньше (`actor_down`, `body_blocked`: до 17 эпизодов на прогон в detour, object и point шагом). Первая версия таблицы брала фактический конец такого эпизода; вывод от пересчёта не изменился. SE разности приездов — по маршрутным разностям; SE разности медиан — 5000 парных bootstrap-выборок маршрутов (seed 18102027). «Не хуже» — Δ приездов ≥ −2 SE и Δ медианы ≤ +2 SE.
+Validation v5: point 60, object 179, approach 101 (one of the performances was rejected by the previous selection,) and detour-val 121. Teacher with output vs teacher without him (`teacher-exit off`) on one runner, pairwise along routes. The tempo is imposed by the test bench: run - horizon 240 s, walk — 735,4 s Median – Playtime for all episodes. The failure is considered beyond the horizon (`limit_ms`) in the median, in each bootstrap sample, and in the "no worse" including failures that ended earlier (`actor_down`, `body_blocked`: to 17 episodes on run in detour, object and point step by step). The first version of the table took the actual end of such an episode; recalculation is unchanged. SE differences in arrivals - by route differences; SE the median difference is the 5000 of paired bootstrap route samples (seed 18102027). "Not worse" – Δ arrivals ≥ −2 SE and Δ medians ≤ +2 SE.
 
-| Темп / семейство | n | Приезды без → с | Медиана, с, без → с | Δ приездов, п.п. | Δ медианы, с | Не хуже | С >200 snf, без → с | Маршрутов со snf без выхода | Приезд получили / потеряли |
+| Tempo/family | n | Arrivals without → c | Median, with, without, with | Δ arrivals, p. | Δ medians, c | No worse | S >200 snfwithout a | Routes with snf without exit | Getting/lost |
 |---|---:|---:|---:|---:|---:|---|---:|---:|---:|
-| run / point | 60 | 50 → 55 | 18,0 → 18,3 | +8,33 ± 3,60 | +0,27 ± 0,30 | да | 3 → 0 | 6 | 5 / 0 |
-| run / object | 179 | 170 → 177 | 7,9 → 7,8 | +3,91 ± 1,45 | −0,10 ± 0,16 | да | 7 → 0 | 9 | 7 / 0 |
-| run / approach | 101 | 90 → 98 | 12,4 → 12,4 | +7,92 ± 2,70 | 0,00 ± 0,40 | да | 7 → 0 | 13 | 8 / 0 |
-| run / detour | 121 | 98 → 104 | 12,8 → 12,8 | +4,96 ± 2,30 | 0,00 ± 0,52 | да | 3 → 0 | 14 | 7 / 1 |
-| walk / point | 60 | 50 → 51 | 78,2 → 76,2 | +1,67 ± 1,67 | −2,10 ± 5,62 | да | 2 → 1 | 7 | 1 / 0 |
-| walk / object | 179 | 141 → 150 | 36,0 → 35,3 | +5,03 ± 1,82 | −0,70 ± 1,63 | да | 4 → 0 | 18 | 10 / 1 |
-| walk / approach | 101 | 95 → 100 | 31,7 → 31,2 | +4,95 ± 2,17 | −0,50 ± 1,11 | да | 3 → 0 | 6 | 5 / 0 |
-| walk / detour | 121 | 90 → 91 | 53,7 → 53,2 | +0,83 ± 2,19 | −0,53 ± 3,35 | да | 3 → 1 | 27 | 4 / 3 |
+| run / point | 60 | 50 → 55 | 18,0 → 18,3 | +8,33 ± 3,60 | +0,27 ± 0,30 | yes | 3 → 0 | 6 | 5 / 0 |
+| run / object | 179 | 170 → 177 | 7,9 → 7,8 | +3,91 ± 1,45 | −0,10 ± 0,16 | yes | 7 → 0 | 9 | 7 / 0 |
+| run / approach | 101 | 90 → 98 | 12,4 → 12,4 | +7,92 ± 2,70 | 0,00 ± 0,40 | yes | 7 → 0 | 13 | 8 / 0 |
+| run / detour | 121 | 98 → 104 | 12,8 → 12,8 | +4,96 ± 2,30 | 0,00 ± 0,52 | yes | 3 → 0 | 14 | 7 / 1 |
+| walk / point | 60 | 50 → 51 | 78,2 → 76,2 | +1,67 ± 1,67 | −2,10 ± 5,62 | yes | 2 → 1 | 7 | 1 / 0 |
+| walk / object | 179 | 141 → 150 | 36,0 → 35,3 | +5,03 ± 1,82 | −0,70 ± 1,63 | yes | 4 → 0 | 18 | 10 / 1 |
+| walk / approach | 101 | 95 → 100 | 31,7 → 31,2 | +4,95 ± 2,17 | −0,50 ± 1,11 | yes | 3 → 0 | 6 | 5 / 0 |
+| walk / detour | 121 | 90 → 91 | 53,7 → 53,2 | +0,83 ± 2,19 | −0,53 ± 3,35 | yes | 3 → 1 | 27 | 4 / 3 |
 
-**Где учитель раньше стоял.** Решения вдали от цели (дальше 2 м) без шага, по правилу:
+**Where the teacher used to be.** Decisions away from the target (beyond 2 m) without step, as per the rule:
 
-| Темп / семейство | Стоит: без → с | start_not_found: без → с | опасность: без → с | поворот: без → с |
+| Tempo/family | Worth it: no | start_not_found: without | danger: without → c | turn: no → c |
 |---|---:|---:|---:|---:|
 | run / point | 58,5% → 31,6% | 19,8% → 0 | 27,4% → 6,3% | 11,3% → 24,9% |
 | run / object | 51,0% → 12,8% | 43,7% → 0 | 0,3% → 0,5% | 6,8% → 11,9% |
@@ -281,72 +281,72 @@ Validation v5: point 60, object 179, approach 101 (одна постановка
 | walk / approach | 56,5% → 10,8% | 26,8% → 0 | 26,0% → 1,8% | 3,6% → 8,9% |
 | walk / detour | 42,0% → 36,3% | 12,7% → 0 | 13,2% → 14,7% | 15,5% → 20,9% |
 
-Доли — от решений вдали; знаменатель свой у каждого прогона. На бегу правка затронула исход маршрутов, где выход хоть раз сработал: он был на 10, 10, 22 и 18 маршрутах point, object, approach и detour. Исход изменился на 7, 13, 27 и 16 маршрутах.
+Shares - from decisions away; and the sign of every. On the run, the edit affected the outcome of the routes where the exit worked at least once he was on 10, 10, 22 and 18 route point, object, approach and detour. Exodus changed on 7, 13, 27 and 16 routes.
 
-- Единственная потеря на бегу, `detour-3a185b16`: без выхода приезд за 11 с, с выходом тело упёрлось боком (`side_blocked` 302 решения) и не доехало. Решений без старта нет ни там, ни там. Значит, расхождение пошло от прежнего выхода с закрытыми шагами или от порядка эпизодов.
-- Оставшиеся два эпизода шагом с >200 решений без старта — одно и то же место в двух когортах (`point-d2915db8` и `detour-b3301594`):
-  - с выходом 929 решений, без выхода 7241;
-  - приезда нет ни там, ни там;
-  - с выходом учитель кружит ближе 2 м от цели: 6748 решений выхода.
+- The only loss on the run, `detour-3a185b16`: no exit coming for 11 s, with the exit the body rested sideways (`side_blocked` 302 decision) and did not reach. There are no decisions without a start, neither there nor there. So the divergence came from the previous closed-step release or from the order of episodes.
+- The remaining two episodes are a step with >200 decisions without starting are the same place in two cohorts (`point-d2915db8` and `detour-b3301594`):
+  - with 929 solutions, without output 7241;
+  - there's no arrival there or there;
+  - with output, the teacher circles closer to 2 m from the target: 6748 exit solutions.
 
-Заявки gq, секунды (12 runner): run без выхода 469 / 575 / 618 / 716, с выходом 128 / 238 / 481 / 575 (point / object / approach / detour; у point и object с выходом — время второй заявки: у point она только нашла готовые 60 эпизодов, у object дописала 22); walk без выхода 1291 / 3991 / 1408 / 2092, с выходом 1586 / 3003 / 1017 / 1745.
+ gq applications, seconds (12 runner): run without 469 / 575 / 618 / 716 output 128 / 238 / 481 / 575 (point / object / approach / detour;  point and object with the release - the time of the second application: point she only found ready 60 episodes, object added 22); walk without output 1291 / 3991 / 1408 / 2092, with output 1586 / 3003 / 1017 / 1745.
 
-## Живое место 03-follow-hero
+## Living place 03-follow-hero
 
-Замороженное место живого набора (`/mnt/shared/gothic-ai/nav-live/baseline/extension/943431e2590c-a2964efaf4f4/suite.json`), seed 18102027–18102029, CV, окно и видео. Игра `Gothic2Notr` той же сборки (`57674113d74a`), база `032e902aee6f…`, морковка следа, учитель бежит, v5 — навязанный run.
+Frozen Live Dial (`/mnt/shared/gothic-ai/nav-live/baseline/extension/943431e2590c-a2964efaf4f4/suite.json`), seed 18102027–18102029, CV, window and video.  `Gothic2Notr` game of the same build (`57674113d74a`), `032e902aee6f…` base, trail carrot, teacher running, v5 - imposed run.
 
-| Модель | Полоса 2–5 м | Дальше 5 м | Ближе 2 м | Контакты (3 seed) | Решений без старта |
+| Model | The 2–5 m band | Further 5 m | Closer 2 m | Contacts (3 seed) | Decisions without a start |
 |---|---:|---:|---:|---:|---:|
-| учитель, след, до правки ([прошлый отчёт](../2026-11-04-follow-trail/README.md)) | 22,5% | 76,9% | 0,5% | 18 | 72% решений |
-| учитель, прямая, до правки | 48,2% | 50,2% | 1,5% | 61 | — |
-| **учитель, с выходом и `aside`** | **83,0%** | **15,4%** | 1,5% | 20 | **0** |
-| v5, след, до правки | 34,8% | 56,0% | 9,2% | 79 | — |
+| teacher, trail, until corrected ([past report](../2026-11-04-follow-trail/README.md)) | 22,5% | 76,9% | 0,5% | 18 | 72% decision-making |
+| teacher, straight, until corrected | 48,2% | 50,2% | 1,5% | 61 | — |
+| **teacher, with exit and `aside`** | **83,0%** | **15,4%** | 1,5% | 20 | **0** |
+| v5, trail, until edited | 34,8% | 56,0% | 9,2% | 79 | — |
 | v5, `aside` | 49,8% | 37,5% | 12,7% | 80 | — |
 
-По seed, полоса / дальше 5 м / контакты:
+By seed, band / further 5 m / contacts:
 
-- учитель — 83,5% / 14,9% / 5, 82,1% / 16,4% / 10, 83,5% / 14,9% / 5;
+- teacher — 83,5% / 14,9% / 5, 82,1% / 16,4% / 10, 83,5% / 14,9% / 5;
 - v5 — 48,2% / 40,8% / 23, 52,3% / 32,0% / 33, 48,8% / 39,8% / 24.
 
-Строки «до правки» взяты из прошлого отчёта (другая сборка), сравнение показательное. Видео, вид сверху и шкала времени — `/mnt/shared/gothic-ai/nav-teacher-stall/live/trail/{teacher,v5}/seed-*/`, сводка — `live/trail-summary.json`.
+Lines "to edit" taken from the previous report (another assembly), the comparison is indicative. Video, top view and timeline - `/mnt/shared/gothic-ai/nav-teacher-stall/live/trail/{teacher,v5}/seed-*/`, summary — `live/trail-summary.json`.
 
-## Как искали правила
+## How to find the rules
 
-Каждая версия правил проверялась на 20 маршрутах follow, которые застревали в прежних замерах: учитель, диагностические трассы, 6 runner. Пул после первого сближения:
+Each version of the rules was tested on 20 follow routes that were stuck in previous measurements: teacher, diagnostic tracks, 6 runner. Pool after first encounter:
 
-| Версия | Эпизодов с >200 snf | Решений snf | Полоса | Дальше 5 м | Контакты | Со сближением |
+| Version | Episodes from >200 snf | Decisions snf | The stripe | Further 5 m | Contacts | With convergence |
 |---|---:|---:|---:|---:|---:|---:|
-| без выхода | 7 | 12 359 | 69,6% | 26,7% | 155 | 17 |
-| 1: выход по следу и клеткам без опасности | 1 | 2486 | 76,2% | 19,3% | 268 | 18 |
-| 2: + закрытые шаги («толкал и не сдвинулся») | 1 | 1368 | 81,9% | 13,3% | 263 | 19 |
-| **3: + клетка выхода к цели, недостигнутые не повторять** — итоговая | **0** | **204** | 79,9% | 15,2% | 301 | 20 |
-| 4: + удержание клетки выхода, проход через старые следы подвижного | 1 | 1747 | 80,0% | 15,3% | 349 | 19 |
+| exit | 7 | 12 359 | 69,6% | 26,7% | 155 | 17 |
+| 1: trailing and cageing without danger | 1 | 2486 | 76,2% | 19,3% | 268 | 18 |
+| 2: + closed steps ("pushed and not moved") | 1 | 1368 | 81,9% | 13,3% | 263 | 19 |
+| **3: + the cell to reach the goal, not achieved again** — final | **0** | **204** | 79,9% | 15,2% | 301 | 20 |
+| 4: + holding the exit cell, passing through old traces of mobile | 1 | 1747 | 80,0% | 15,3% | 349 | 19 |
 
-- **Версия 1:** в `a1f36bb6` тело 2288 решений толкалось в стену, которой нет в памяти. В `9c4f5f3f` прежний выход 200 с пятился в препятствие. Отсюда правило закрытых шагов.
-- **Версия 2:** в `2367ff19` тело ходило между двумя местами в 40 см. Отсюда выбор клетки выхода по цели и запрет повторять клетку, где старта не нашлось.
-- **Версия 4** целилась в два эпизода у портовой решётки, оставшихся в полном прогоне версии 3. Выигрыша не дала и откачена. Полные замеры этого отчёта — на версии 3.
+- **Version 1:**  `a1f36bb6`: The 2288 decision body is pushed into a wall that is not in memory.  `9c4f5f3f` 's previous output 200 with five-in-a-barrier. Hence the closed-step rule.
+- **Version 2:**  `2367ff19` body walked between two locations in 40 cm. Hence the choice of the exit cell on the target and the prohibition to repeat the cell, where the start was not found.
+- **Version 4** I was aiming for two episodes at the port grille, which remained in the full run version 3. The win didn't give and pumped away. Full measurements of this report - on the version 3.
 
-Повтор эпизода в том же порядке, что в validation, воспроизвёл застревание 1542 решения в `2367ff19` на версиях 3 и 4. Значит, оно не случайно, а зависит от предыдущего эпизода в runner (раздел «Воспроизводимость стенда»).
+Repeat the episode in the same order as in validation, reproduced the 1542 solution stuck in `2367ff19` on 3 versions and 4. So it is not accidental, but depends on the previous episode in runner (section "Reproduceability of the test bench").
 
-## Проверки и уборка
+## Checks and cleaning
 
-- **Контракт** `gothic-navmemoryteacher-contract --self-test`: 43 самопроверки, 0 расхождений. Новые случаи:
-  - тело прошло 1 м по свободному полу, и стены легли на ноги и след: без выхода учитель стоит, с выходом отходит назад по следу без поворота;
-  - кольцо стен в клетке от ног с одной щелью: запас 15 см её закрывает, выход проходит;
-  - щель на деле закрыта: после трёх шагов без движения учитель её не толкает.
-  Варианты «без выхода» проверяют, что прежний учитель стоит.
-- **Replay** `--body-exit off` 176 записей учителя памяти корпуса v5 (317 750 решений, все 136 записей с `start_not_found` и 40 случайных): 0 расхождений; с выходом расходятся 138 записей (123 856 решений). Записи jump сделаны учителем v2 и в replay не входят.
-- `gothic-followtrail-contract`: проходит. Случай ревью «стена x = 400…600, z = 100…120, следующий (480, 0, 0), объект скрыт в (500, 0, 1500)»:
-  - при закрытых прямой и продолжении направления морковка уходит в обход за конец стены, не пересекая её и не ближе 2,5 м к объекту;
-  - с `follow-lost last-seen` — в последнюю увиденную точку;
-  - со стенами и с запада, и с востока (закрыто всё до 90°) — в последнюю увиденную точку.
-- **Сборки:** Mac — `Gothic2Notr`, `gothic-body-runner`, оба контракта (RelWithDebInfo); Ryzen — те же цели и `content-convert` в smoke каждой версии движка.
-- **Правки по ревью** (без новых прогонов):
-  - таблица статичных семейств пересчитана с провалом за горизонт;
-  - разбор контактов (`nav_teacher_stall.py contacts`);
-  - в лаунчере — одна заявка на каталог live, smoke целиком под одним замком (сборка, очистка коротких эпизодов);
-  - replay падает, если контракт не дал счётчиков или его код выхода не сходится с числом расхождений;
-  - долг про изоляцию мира между эпизодами — [#937](https://github.com/kaifaty/GothicAI/issues/937).
-- **Python:** `python3 scripts/check.py plan` — для диффа не выбрано ни одного теста.
-- **Все прогоны** — заявки gq под `scripts/nav_job.py` ([`nav-teacher-stall-remote.sh`](../../../scripts/nav-teacher-stall-remote.sh)). Результаты — `/mnt/shared/gothic-ai/nav-teacher-stall/` (645 МБ): `validation/`, `diagnose/`, `repeat/`, `live/`, `replay.json`, `report.json`. Таблицы — `nav_teacher_stall.py report`.
-- **Уборка:** папка задачи на Ryzen (`~/gothic-ai/nav-teacher-stall`: снимки, сборки, venv, кэши) удалена `nav-teacher-stall-remote.sh clean`; после этого на `/` свободно 142 ГБ.
+- **Contract** `gothic-navmemoryteacher-contract --self-test`: 43 self-checking, 0 discrepancies. New cases:
+  - body passed 1 m on the free floor, and the walls lay on their feet and track: without exit, the teacher stands, with exit, moves back on the trail without turning;
+  - ring of walls in the cage from the legs with one slit: the 15 cm reserve closes it, the exit passes;
+  - the gap is actually closed: after three steps without movement, the teacher does not push it.
+  No-Exit "Options Check" That The Former Teacher Is Worth It.
+- **Replay** `--body-exit off` 176 corpus memory teacher records v5 (317 750 solutions all 136 records with `start_not_found` and 40 random:) 0 discrepancies;  138 records differ with output (123 856 solutions).  jump entries are made by a v2 teacher and not included in replay.
+- `gothic-followtrail-contract`: pass. The case of "the x = 400…600, z = 100…120, (480, 0, 0), the object is hidden in the (500, 0, 1500)":
+  - with a closed straight line and continuing the direction of the carrot goes around the end of the wall, without crossing it and not closer to 2,5 m to the object;
+  -  `follow-lost last-seen` - to the last point seen;
+  - with walls from both the west and the east (all closed to 90°) - to the last point seen.
+- **Assemblies:** Mac — `Gothic2Notr`, `gothic-body-runner`, contract (RelWithDebInfo); Ryzen — same goals and `content-convert` in smoke every version of the engine.
+- **Editing the audit** (runless):
+  - the table of static families is recalculated with a dip over the horizon;
+  - contact-making (`nav_teacher_stall.py contacts`);
+  - in launcher - one application for the catalog live, smoke entirely under one lock (assembly, cleaning of short episodes);
+  - replay falls if the contract has not given meters or its exit code does not coincide with the number of discrepancies;
+  - the Duty of Isolating the World Between Episodes — [#937](https://github.com/kaifaty/GothicAI/issues/937).
+- **Python:** `python3 scripts/check.py plan` — no test is selected for the diff.
+- **All runs** —  gq applications `scripts/nav_job.py` ([`nav-teacher-stall-remote.sh`](../../../scripts/nav-teacher-stall-remote.sh)). Results: `/mnt/shared/gothic-ai/nav-teacher-stall/` (645 MB): `validation/`, `diagnose/`, `repeat/`, `live/`, `replay.json`, `report.json`. Tables — `nav_teacher_stall.py report`.
+- **Cleaning:**  Ryzen (`~/gothic-ai/nav-teacher-stall`: snapshots, builds, venv, caches) deleted `nav-teacher-stall-remote.sh clean`;  `/` is free on 142 GB.

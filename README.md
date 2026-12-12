@@ -34,7 +34,7 @@ The [launcher](docs/launcher.md) starts the game and its local services. The eng
 
 ## Getting started
 
-Gothic AI is experimental. Features vary by build, hardware and configured services. The [feature registry](docs/features.md) covers current behavior, optional features and how to test them. Most internal documentation is in Russian.
+Gothic AI is experimental. Features vary by build, hardware and configured services. The [feature registry](docs/features.md) covers current behavior, optional features and how to test them.
 
 - **Play Gothic II.** You need your own copy of Gothic II Gold with Night of the Raven. The current source supports the Russian and Polish Steam editions. The default voice setup uses external services that may incur charges. For packaged builds, follow the instructions for your [release](https://github.com/kaifaty/GothicAI/releases).
 - **Build from source.** The [build guide](CONTRIBUTING.md#build-and-run-the-game) covers Windows, macOS and Linux, including how to check startup without a model provider account.

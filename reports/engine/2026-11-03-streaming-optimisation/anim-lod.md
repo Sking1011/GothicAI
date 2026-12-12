@@ -1,189 +1,189 @@
-# LOD анимации NPC вне кадра (строка 1, часть 1)
+# LOD  NPC animations outside the frame (1 line, part 1)
 
-Цель — строка 1 таблицы [README](README.md#3-что-делать-нам-по-выгоде): NPC вне frustum камеры не должны каждый кадр тратить ~12–13 мкс CPU на позу, которую никто не видит. По [базе](baseline.md#анимация-npc-run--fly) на Ryzen из ~1053 NPC вне frustum около 505 на кадр (run: Full 260 + Simplified 245). Это примерно половина суммы работников `parallel_animation`. Видимые NPC в этой части не меняются; полный пропуск и пониженная частота для видимых дальних — после пункта 6д.
+ 1 row of [README](README.md#3-what-do-we-do-for-the-best): NPC outside frustum cameras should not each frame spends ~12–13 µs CPU on a pose no one sees.  [base](baseline.md#animation-npc-run--fly) on Ryzen from ~1053 NPC outside frustum around 505 per frame (run: Full 260 + Simplified 245). That's about half the amount of employees `parallel_animation`. Visible NPC that part doesn't change; full pass and reduced frequency for visible long-distance - after the point 6ed.
 
-## Как сделано
+## Implementation
 
-- **Частота.** NPC вне frustum и вне своей тени решает позу раз в `N` кадров, `N` = `OPENGOTHIC_ANIM_LOD_RATE` (по умолчанию 4). Кадр обновления разнесён по NPC стабильной фазой (хэш адреса), поэтому всплеска раз в `N` кадров нет. Пропущенный dt копится в `Npc::animLodPendingDt`, и его забирает следующий `Npc::updateAnimation` любого вызывающего.
-- **Почему время не теряется и не удваивается.** `Pose::update` строит позу по часам мира `tickCount`, а не по dt. sfx/pfx берут интервал `lastUpdate → tickCount`, события и слои — в `Npc::tick` по своему барьеру и от анимации не зависят. Root motion считает логика (`animMoveSpeed`). Накопленный dt получают только фильтры (наклон, foot IK, прицел, взгляд, вздрагивание), скорость кинематического тела и время эффектов — за один шаг на весь интервал.
-- **Видимость.** Консервативная сфера модели (+50 см на позу, отставшую до `N−1` кадров) в текущей логической позиции NPC, а не в позиции отставшего визуала. Если известно солнце, к ней добавляется коробка, протянутая от сферы вдоль света до уровня ног (не дальше 30 м): тень тела за кадром тоже держит NPC в полном режиме. Occlusion не учитывается.
-- **Догон при входе в кадр.** `WorldObjects::catchUpAnimation` идёт в конце `SimulationStep::finishStep`: после тика игровой камеры и после `TestBench::tick`, который двигает камеру стенда, но до захвата и отрисовки. Всех отложенных, кого видит новая камера или кто ближе 10 м к ней, он догоняет параллельно в том же кадре. Быстрый поворот, мгновенное переключение камеры и телепорт так проходят одним путём.
-- **Сохранение.** `World::save` сначала догоняет всех: кости позы входят в сейв, формат не меняется.
-- **Без окна** (`--game-parity`) frustum — камера наблюдателя 640×480 за героем; тени нет (`WorldView` не создаётся). Тот же код работает в сутках `npc-day-parity`.
+- **Frequency.** NPC outside frustum and outside its shadow solves the pose once in `N` frames, `N` = `OPENGOTHIC_ANIM_LOD_RATE` (default 4). Update frame is separated over NPC in a stable phase (hash address), so there is no spike in `N` frames. The missed dt is accumulated in `Npc::animLodPendingDt` and taken by the next `Npc::updateAnimation` of any caller.
+- **Why Time is Not Lost and Doubled.** `Pose::update` he is a posture on the clock of the world `tickCount`, not on the clock dt. sfx/pfx take the `lastUpdate → tickCount` interval, events and layers - in `Npc::tick` on its barrier and animation does not depend on the. Root motion logicizes (`animMoveSpeed`). The accumulated dt is obtained only by filters (tilt, foot IK, sight, look, flinch), kinematic body speed and effect time - in one step over the entire interval.
+- **Visibility.** Conservative model scope (+50 cm per pose lagged behind `N−1` frames) in the current NPC logical position, rather than in the position of the backward visual. If the sun is known, a box is added to it, stretching from a sphere along the light to the level of the legs (no further than 30 m): the shadow of the body behind the frame also keeps NPC in full mode. Occlusion disregarded.
+- **Dogon at the entrance to the frame.** `WorldObjects::catchUpAnimation` it comes at the end of `SimulationStep::finishStep`: after the tick of the game camera and after the `TestBench::tick`, which moves the camera of the test bench, but before the capture and drawing. All the deferred, who sees the new camera or who is closer to 10 m to it, he catches up in parallel in the same frame. Quick turn, instant camera switch and teleport go the same way.
+- **Conservation.** `World::save` first catches up with everyone: the bones of the pose are included in the save, the format does not change.
+- **No window** (`--game-parity`) frustum —  640×480 camera behind the hero; no shadow (`WorldView` is not created). The same code works in the day `npc-day-parity`.
 
-## Читатели позы и как каждый закрыт
+## Readers of the pose and how everyone is closed
 
-Выписаны из кода по `mapHeadBone`, `mapBone`, `mapWeaponBone`, `hitZonesPosed`, `renderedBone`, `pose().bone/transform`, `viewDirection`, `navigationEyePose`, `cameraBone`, `minSkinnedVertex`.
+Extracted from code by `mapHeadBone`, `mapBone`, `mapWeaponBone`, `hitZonesPosed`, `renderedBone`, `pose().bone/transform`, `viewDirection`, `navigationEyePose`, `cameraBone`, `minSkinnedVertex`.
 
-| Читатель | Где | Как закрыт |
+| Reader | Location | How closed |
 |---|---|---|
-| Теневые тела и клинки ближнего боя, контакты | `Npc::updateMeleeShadow`, `updateMeleeBenchBlade`, `resolveMeleeContacts`, `hitZonesPosed` | Каждый кадр: дерущиеся — оружие в руках и цель, анимация атаки или открытое окно клинка; их `target()` и все в 4 м от дерущегося (`pinAnimationLodTargets`). Одно оружие в руках не держит: монстры и в покое в режиме `Fist`, по переписи облёта это закрепляло 54 % невидимых NPC |
-| Живое кинематическое тело (стрелы, реакции) | `living->moveKinematic`, `closestBone` в `queueArrowPhysics` | Каждый кадр, пока у NPC есть `living` (оно есть только в 20–22 м от героя и у бойцов); перед `queueArrowPhysics` — догон |
-| Рэгдолл | `createRagdoll`, `syncRagdoll` | Каждый кадр при `ragdoll`; создание и так делает `updateAnimation(0,true)` |
-| Mobsi | `Interactive::canSeeNpc` (голова), позиции слотов | Каждый кадр, пока `interactive()!=nullptr`; голова при выборе mobsi — догон через `Npc::mapHeadBone` |
-| Восприятие и зрение | `canSenseNpc`/`canSeeNpc`/`canRayHitPoint`/`canSeeItem`/`canSeeSource`/`canSeeNpcOverEdge`, `viewDirection` (кость BIP01); скриптовые `Npc_CanSee*`; `World::findFreePoint` и др. | Восприятия обрабатываются только у `npcNear` (30 м от героя): там политика `AiNormal`, каждый кадр. Дальше — догон перед чтением: голова через `mapHeadBone`, направление через догон в `canRayHitPoint`/`canSeeItem` |
-| Удар и реакция, кровь, оглушение | `hitReaction`, `queueMeleeReaction`, `setBloodHit`, `bloodWound`, `meleeStunLook` | Догон в начале функции |
-| Выпадение предмета и факела из руки | `dropItem`, `dropTorch` (`pose().bone(ZS_*HAND)`) | Догон в начале функции |
-| Заклинания и снаряды из кости | `World::shootSpell`/`World::shootBullet` (`mapBone`, `mapWeaponBone`) | Стреляющий и колдующий держит цель — каждый кадр; кости — через синхронизирующие геттеры |
-| Диалог: камера, звук реплики, губы | `cameraBone`, `addDlgSound(mapHeadBone)`, мост ИИ (`npcobserver`, `aibridge`) | Собеседник героя — в 30 м (`AiNormal`); голова и камера-кость — догон через геттеры |
-| Навигационный глаз, учебные NPC, стенды | `navigationEyePose`, `NavDemos`, `BodyObservations`, `BodyArena`, пробы `Pose/Gaze/Lean/Flinch/Aim/TalkGestures/EyeBlink/LipSync::probeNpc` | Каждый кадр (явный список); `navigationEyePose` — догон |
-| Камера героя | `cameraBone`, `MainWindow::tickCamera` | Герой всегда каждый кадр |
-| Ближний к камере (тень, камера за спиной, отражение рядом) | — | Каждый кадр в 10 м от камеры |
-| Взгляд NPC на другого (`gazeTarget`, `implLookAtNpc`) | внутри `updateAnimation`, параллельно | Только вид: читает голову соседа как и раньше, без догона (внутри параллельного прохода догон запрещён) |
-| Звук шума и окклюзия слушателя | `worldobjects.cpp` (`soundOclusion(mapHeadBone)`) | Догон через `mapHeadBone` |
-| Сохранение | `Pose::save` (кости, `lastUpdate`) | `World::save` догоняет всех |
+| Shadow bodies and close-combat blades, contacts | `Npc::updateMeleeShadow`, `updateMeleeBenchBlade`, `resolveMeleeContacts`, `hitZonesPosed` | Each frame: Fighters – weapons in hand and target, attack animation or open blade window; their `target()` and all in 4 m from the fighting (`pinAnimationLodTargets`). One weapon in his hands does not hold: monsters and at rest in `Fist` mode, according to the overflight census, this fixed 54 % of invisible people NPC |
+| Living kinematic body (arrows, reactions) | `living->moveKinematic`, `closestBone` in `queueArrowPhysics` | Each frame, while NPC has `living` (it is only in 20–22 m from the hero and fighters); before `queueArrowPhysics` - dogon |
+| ragdoll | `createRagdoll`, `syncRagdoll` | Every frame in the picture `ragdoll`; make-up `updateAnimation(0,true)` |
+| Mobsi | `Interactive::canSeeNpc` (head), slot positions | Every shot, bye `interactive()!=nullptr`; head when choosing mobsi - catch up through `Npc::mapHeadBone` |
+| Perception and vision | `canSenseNpc`/`canSeeNpc`/`canRayHitPoint`/`canSeeItem`/`canSeeSource`/`canSeeNpcOverEdge`, `viewDirection` (bone BIP01); scripted `Npc_CanSee*`; `World::findFreePoint` etc. | Perceptions are processed only in `npcNear` (30 m from the hero): there is a `AiNormal` policy, every frame. Next – the catch-up before reading: head through `mapHeadBone`, direction through the dogon in the `canRayHitPoint`/`canSeeItem` |
+| Strike and reaction, blood, stunning | `hitReaction`, `queueMeleeReaction`, `setBloodHit`, `bloodWound`, `meleeStunLook` | Dogon at the beginning of the function |
+| Loss of object and torch from hand | `dropItem`, `dropTorch` (`pose().bone(ZS_*HAND)`) | Dogon at the beginning of the function |
+| Bone spells and projectiles | `World::shootSpell`/`World::shootBullet` (`mapBone`, `mapWeaponBone`) | Shooter and sorcerer holds the target - every frame; bones - through synchronizing getters |
+| Dialogue: camera, sound of lines, lips | `cameraBone`, `addDlgSound(mapHeadBone)`, AI (`npcobserver`, `aibridge`) | Hero's interlocutor - in 30 m (`AiNormal`); head and camera bone - the dogon through the getters |
+| Navigation eye, NPC training, test benchs | `navigationEyePose`, `NavDemos`, `BodyObservations`, `BodyArena`, sample `Pose/Gaze/Lean/Flinch/Aim/TalkGestures/EyeBlink/LipSync::probeNpc` | Each frame (explicit list); `navigationEyePose` — dogon |
+| Hero's camera | `cameraBone`, `MainWindow::tickCamera` | Hero is always every frame |
+| Near the camera (shadow, camera behind, reflection near the camera) | — | Each frame is 10 m from the camera |
+|  NPC 's view of the other (`gazeTarget`, `implLookAtNpc`) | inside `updateAnimation`, parallel | View only: reads the neighbor's head as before, without the Dogon (dogon is forbidden inside the parallel passageway) |
+| Noise and listener occlusion | `worldobjects.cpp` (`soundOclusion(mapHeadBone)`) | Dogon through `mapHeadBone` |
+| Conservation | `Pose::save` (bone, `lastUpdate`) | `World::save` catch up |
 
-Догон (`Npc::syncDeferredAnimation`) работает только на главном потоке и вне параллельных проходов анимации NPC, mobsi и самого догона. Внутри прохода геттеры отдают позу как раньше. Отдельно считаются число отложенных, догнанных при входе в кадр и догнанных при чтении (`npc_anim_deferred`, `npc_anim_catchup`, `npc_anim_sync_on_read` в frame profile).
+Dogon (`Npc::syncDeferredAnimation`) works only on the main stream and outside the parallel animation aisles of NPC, mobsi and the Dogon itself. Inside the passage, the getters give the pose as before. Separately, the number of deferred, caught up at the entrance to the frame and caught up when reading (`npc_anim_deferred`, `npc_anim_catchup`, `npc_anim_sync_on_read` in is considered frame profile).
 
-## Приёмка
+## Acceptance
 
-### Вид: поворот камеры к рынку (Mac)
+### View: Turning the camera to the market (Mac)
 
-Стенд [`anim-lod-look.bench`](../../../scripts/bench/anim-lod-look.bench): герой во дворе кузницы, ~41 м от рынка, так что большая часть толпы за кольцом 30 м. Камера смотрит от рынка. `turn` — игровая камера разворачивается за героем на 180°. `cut` — камера стенда едет за спиной героя, и он мгновенно поворачивается: вид прыгает на рынок за один кадр. Mac M1 Pro, 1280×720, 30 кадров/с, по одному прогону off (`OPENGOTHIC_ANIM_LOD=0`) и on.
+Stand [`anim-lod-look.bench`](../../../scripts/bench/anim-lod-look.bench): Hero in the yard of the forge, ~41 m from the market, so most of the crowd behind the 30 m ring. The camera looks from the market. `turn` — the game camera is turned around by the hero 180°. `cut` — the camera test benchs behind the hero, and he instantly turns: the view jumps to the market in one frame. Mac M1 Pro, 1280×720, 30 s/s, one run off (`OPENGOTHIC_ANIM_LOD=0`) and on.
 
-**Вывод Claude по кадрам: принято.** В `turn` и `cut` кадры off и on в момент поворота, в первом кадре после него и дальше на глаз одинаковы. Поза кузнеца рядом и дальняя толпа у рынка совпадают, рывков и «доезжающих» поз нет. Сравнивались пары кадров 30–36 (`cut`) и 45–65 (`turn`), склейки рядом.
+** Claude conclusion by personnel: accepted.** In `turn` and `cut`, the frames off and on at the moment of turning, in the first frame after it and further to the eye are the same. The position of the blacksmith is close and the distant crowd at the market coincide, there are no jerks and "reaching" poses. The pairs of frames 30–36 (`cut`) and 45–65 (`turn`) were compared, glued together next to each other.
 
-Поскольку дальняя толпа на кадре мелкая, приёмку подкрепляет численная проверка той же съёмки на временной сборке (в PR её нет). Прямо перед захватом кадра она считала видимых NPC, у которых ещё висит отложенное время, то есть тех, кто был бы показан со старой позой:
+Since the distant crowd on the frame is small, the acceptance is supported by a numerical check of the same shot on a temporary assembly (in PR it is not available). Right before the shot was captured, she counted the visibles NPCThose who are still hanging in the time that is postponed, that is, those who would be shown with the old pose:
 
-| Сборка | Отложено NPC перед кадром | Кадров, где видим устаревший | Сумма устаревших видимых |
+| Build |  NPC postponed before the frame | The scenes where we see outdated | Amount of obsolete visible |
 |---|---|---|---|
-| on (с догоном) | 92–236 | **0** | **0** |
-| on без догоняющего прохода (контроль) | 178–236 | 16 | 332; до 37 на повороте `turn`, 28 на `cut`, 146 после телепорта камеры |
+| on (dogon) | 92–236 | **0** | **0** |
+| on without catch-up passage (control) | 178–236 | 16 | 332; to 37 on turn `turn`, 28 on `cut`, 146 after camera teleport |
 
-Без догона старые позы появлялись ровно на поворотах, мгновенных переключениях и телепортах. С догоном их нет ни в одном кадре, включая поворот игровой камеры, переключение камеры стенда и телепорт `goto`. Ради этого контроля догон перенесён в самый конец `finishStep`: камеру стенда двигает `TestBench::tick`, уже после тика игровой камеры.
+Without the Dogon, old poses appeared exactly on turns, instant switches and teleports. With Dogon, they are not in any frame, including turning the game camera, switching the test environment camera and teleport `goto`. For this control, the Dogon is moved to the very end of `finishStep`: the test environment camera moves `TestBench::tick`, after the tick of the game camera.
 
-Клипы (вне git, ~3,4 МБ): `~/.local/share/gothic-ai/anim-lod-look/{off,on}/{turn,cut}.mp4`, журналы диагностики — `~/.local/share/gothic-ai/anim-lod-look/diag/`.
+Clips (outside git, ~3,4 MB): `~/.local/share/gothic-ai/anim-lod-look/{off,on}/{turn,cut}.mp4`, diagnostic journals — `~/.local/share/gothic-ai/anim-lod-look/diag/`.
 
-### Логика: сутки `npc-day-parity` (dev-ubuntu, без окна)
+###  `npc-day-parity` (dev-ubuntu, no window)
 
-`BENCH_HOST=dev-ubuntu scripts/bench.sh npc-day-parity` (без окна, `gothic-body-runner --game-parity`, lockstep 33 мс, `gq batch`): off — `OPENGOTHIC_ANIM_LOD=0`, on — по умолчанию. Сравнение — `scripts/npc_day_parity.py off on --tolerances scripts/bench/npc-day-parity.tolerances-6c.json`, полный отчёт — [anim-lod-parity.md](anim-lod-parity.md).
+`BENCH_HOST=dev-ubuntu scripts/bench.sh npc-day-parity` (windowless, `gothic-body-runner --game-parity`, lockstep 33 ms, `gq batch`): off - `OPENGOTHIC_ANIM_LOD=0`, on - default. Comparison – `scripts/npc_day_parity.py off on --tolerances scripts/bench/npc-day-parity.tolerances-6c.json`, full report — [anim-lod-parity.md](anim-lod-parity.md).
 
-| Сутки | Код | Время по часам, с | ZS / TA / HP / инвентарь | Позиция p50 / p95 / max, м | Допуски 6в |
+| Days | Code | Time by the clock, with | ZS / TA / HP / stock | Position p50 / p95 / max, m | Tolerances 6in |
 |---|---|---|---|---|---|
 | off | `acbce229` | 1164 | — | — | — |
-| on | `acbce229` (закрепление каждого вооружённого, поиск соседей O(n) на каждого) | 1276 | 100 % | 0 / 0 / 0 | 15/15 |
-| on2 | `b0a15f56` (соседи только вокруг дерущихся; оружие в руках ещё закрепляет) | 1177 | 100 % | 0 / 0 / 0 | 15/15 |
-| **on3** | **финальный** (`161d4f43`) | **971** | **100 %** | **0 / 0 / 0** | **15/15** |
+| on | `acbce229` (placing each armed person in the position, searching for O(n) neighbors) | 1276 | 100 % | 0 / 0 / 0 | 15/15 |
+| on2 | `b0a15f56` (neighbours only around; the weapon in the hands still holds) | 1177 | 100 % | 0 / 0 / 0 | 15/15 |
+| **on3** | **final** (`161d4f43`) | **971** | **100 %** | **0 / 0 / 0** | **15/15** |
 
-304 028 выборок, 1052 NPC, 11 568 стартов ZS — все совпали, смерти 8/8.
+304 028  1052 NPC, 11 568 ZS starts all matched, deaths 8/8.
 
-**Что такое frustum без окна.** Камера наблюдателя (`SimulationStep::observerCamera`) идёт за героем с viewport 640×480. Тени нет: без `WorldView` нет солнца. LOD там работает, а не простаивает: короткие сутки (60 игровых минут) на временной диагностической сборке показали в среднем **687–693 из 1053 NPC отложенными** в каждом кадре (журнал `~/.local/share/gothic-ai/anim-lod-look/diag/headless-day60-game.log`). Логика при этом не изменилась ни в одной выборке. Уточнение 2026-11-07: это верно для уровня `auto`, на котором шла сверка; на `full` фаза сдвигает отдельных NPC до 3 кадров ([разбор](../../../docs/world-streaming.md#почему-сутки-перестали-повторяться-фаза-lod-анимации-2026-11-07)). Причина в том, что поза — функция часов мира, события и слои идут в `Npc::tick`, а логические читатели костей догоняют позу перед чтением.
+**What is frustum without a window.** The Observer Camera (`SimulationStep::observerCamera`) follows the hero with the viewport 640×480. No shadow: without `WorldView`, no sun. LOD it works, not idle: short days (60 game minutes) on the temporary diagnostic assembly showed an average **687–693 from 1053 NPC delayed** in each frame (magazine `~/.local/share/gothic-ai/anim-lod-look/diag/headless-day60-game.log`). The logic has not changed in any sample.  2026-11-07: This is true for the `auto` level where the reconciliation was performed;  `full` phase shifts individual NPC frames to 3  ([analysis](../../../docs/world-streaming.md#why-the-day-stopped-repeating-the-lod-animation-phase-2026-11-07)). The reason is that posture is a function of the clock of the world, events and layers go to `Npc::tick`, and logical bone readers catch up with the pose before reading.
 
-Почему on медленнее off в первой версии: правило «оружие в руках» закрепляло монстров (они и в покое в режиме `Fist`), а поиск соседей делал проход O(n) на каждого. Перепись причин на Mac-облёте: из 4,6 млн проверок невидимых NPC 54 % держало оружие, 6,5 % — mobsi, 1,4 % — тень и запас сферы, 1,3 % — 30 м от героя. После сужения правила до дерущихся откладывается вдвое больше NPC, а сутки без окна идут на 17 % быстрее off.
+Why on is slower off in the first version: the rule "gun in hand" fixed monsters (they are at rest in `Fist` mode), and the search for neighbors made a O(n) pass on each of them. Census of causes on Mac-fly: of 4,6 million inspections of invisible NPC 54 % held a weapon 6,5 % — mobsi, 1,4 % - shadow and reserve of the sphere, 1,3 % — 30 m from the hero. After narrowing the rule to fights, twice as much NPC is deposited, and a day without a window goes 17 % faster off.
 
-### Кадр: `streaming-flythrough` на Ryzen
+### Frame: `streaming-flythrough` on Ryzen
 
-#### Mac, предварительно (не зачёт)
+#### Mac, pre-credit ()
 
-Mac M1 Pro, Metal, отдельная сборка `RelWithDebInfo` с `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON` и `APP_CADENCE=ON` (`OpenGothic/build-profile`), `GAME_BIN=… NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-flythrough`. Порядок — off1, on1, off2, on2, off3, on3, на одном бинарнике. LA1 в начале 7,2–10,3 (окна LA1 ≤ 4 на Mac не было). Сводка — `python3 anim_lod_summary.py <прогоны>`, [anim-lod-mac.csv](anim-lod-mac.csv).
+Mac M1 Pro, Metal, separate `RelWithDebInfo` build with `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON` and `APP_CADENCE=ON` (`OpenGothic/build-profile`), `GAME_BIN=… NO_BUILD=1 BENCH_HOST=local scripts/bench.sh streaming-flythrough`. Order - off1, on1, off2, on2, off3, on3, on a single binary. LA1  7,2–10,3 (LA1 ≤ 4 windows on Mac were not available). Summary — `python3 anim_lod_summary.py <прогоны>`, [anim-lod-mac.csv](anim-lod-mac.csv).
 
-| Сегмент | `parallel_animation` mean, мс, off → on (медианы n=3) | p99, мс | NPC обновлено вне frustum на кадр | Отложено на кадр | Догон при входе / при чтении на кадр |
+| Segment | `parallel_animation` mean, MS, off → on (median n=3) | p99, ms | NPC updated outside frustum per frame | Delayed framed | Dogon at the entrance / when reading on frame |
 |---|---|---|---|---|---|
 | run | 3,478 → 3,180 (−0,30; −9 %) [off 3,458–3,479; on 3,115–3,196] | 7,729 → 7,092 | 505 → 163 | 343 | 0,026 / 0,047 |
 | fly | 3,460 → 3,125 (−0,34; −10 %) [off 3,412–3,562; on 3,095–3,138] | 6,517 → 4,813 | 505 → 164 | 342 | 0,095 / 0,050 |
 
-p99 кадра на Mac (`perf_report.py series`, n=3+3): run 24,043 → 24,283 мс (+0,24), fly 23,958 → 23,753 мс (−0,21). Обе пары в пределах 1 мс. Mac упирается в GPU (кадр ~17–24 мс), поэтому выигрыш CPU кадр не меняет. Видимых NPC обновляется столько же (~547 на кадр).
+p99 frames on Mac (`perf_report.py series`, n=3+3): run 24,043 → 24,283 ms (+0,24), fly 23,958 → 23,753 ms (−0,21). Both pairs within 1 ms. Mac it rests on GPU ( ~17–24 ms frame), so the winning CPU frame does not change the frame. Visible NPC the same number of updates (~547 framed).
 
-**Частота N** (по одному прогону на Mac, run): mean `parallel_animation` при N=2 — 3,287 мс (отложено 229), N=4 — 3,115–3,196 (343), N=8 — 3,030 (400). Переход 4 → 8 добавляет 57 отложенных NPC и ~0,1 мс, но вдвое удлиняет отставание позы, на которое опираются фильтры и чтение без догона внутри прохода. Взята **N=4**.
+**Frequency N** (one run at Mac, run): mean `parallel_animation` with N=2 — 3,287 ms (deferred 229), N=4 — 3,115–3,196 (343), N=8 — 3,030 (400).  4 → 8 adds 57 to the delayed NPC and ~0,1 ms, but doubles the posture lag that filters and dogon-free reading rely on inside the aisle. Taken **N=4**.
 
-#### Ryzen, зачёт
+#### Ryzen, score
 
-Ryzen 3950X / RTX 3080, Vulkan, 800×600, сборка с `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`. Команда — `BENCH_HOST=ryzen RYZEN_BENCH_CLASS=quiet scripts/bench.sh streaming-flythrough`, заявки `gq quiet`. Код `161d4f43`, один бинарник: собран перед off-1, в остальных девяти прогонах сборка пропущена (`unchanged`). Порядок off1, on1, off2, on2 … off5, on5, 2026-11-04 09:27–11:43, все 10 exit 0. Off — `OPENGOTHIC_ANIM_LOD=0`, on — по умолчанию (N=4). p99 кадра — `scripts/perf_report.py series --tolerance-ms 1.0`; `parallel_animation` — [`anim_lod_summary.py`](anim_lod_summary.py), строки по прогонам — [anim-lod-ryzen.csv](anim-lod-ryzen.csv). Медиана [минимум–максимум] по n=5 на сторону.
+Ryzen 3950X / RTX 3080, Vulkan, 800×600, build-up `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`. Team - `BENCH_HOST=ryzen RYZEN_BENCH_CLASS=quiet scripts/bench.sh streaming-flythrough`, applications `gq quiet`.  `161d4f43` code, one binary: assembled before off-1, the remaining nine runs misstated (`unchanged`). The order off1, on1, off2, on2 … off5, on5, 2026-11-04 09:27–11:43, all 10 exit 0. Off - `OPENGOTHIC_ANIM_LOD=0`, on - default (N=4). p99 frame — `scripts/perf_report.py series --tolerance-ms 1.0`; `parallel_animation` — [`anim_lod_summary.py`](anim_lod_summary.py), run-line — [anim-lod-ryzen.csv](anim-lod-ryzen.csv). median [minimum] by n=5 sideways.
 
-| Прогон | off1 | off2 | off3 | off4 | off5 | on1 | on2 | on3 | on4 | on5 |
+| Run | off1 | off2 | off3 | off4 | off5 | on1 | on2 | on3 | on4 | on5 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| LA1 в начале | 6.66 | 4.33 | 4.68 | 5.44 | 4.98 | 4.28 | 6.35 | 4.20 | 2.94 | 3.59 |
-| p99 кадра run, мс | 15.789 | 15.519 | 15.114 | 15.492 | 15.092 | 14.070 | 14.369 | 14.079 | 14.373 | 14.627 |
-| p99 кадра fly, мс | 16.912 | 16.106 | 16.124 | 16.615 | 15.851 | 15.076 | 15.485 | 15.542 | 15.211 | 15.885 |
-| `parallel_animation` mean run, мс | 5.213 | 5.186 | 5.130 | 5.107 | 5.135 | 4.653 | 4.773 | 4.631 | 4.605 | 4.617 |
-| `parallel_animation` p99 run, мс | 6.073 | 6.140 | 6.013 | 6.078 | 5.932 | 5.481 | 5.597 | 5.431 | 5.359 | 5.540 |
-| `parallel_animation` mean fly, мс | 5.198 | 5.191 | 5.068 | 5.071 | 5.109 | 4.681 | 4.806 | 4.664 | 4.629 | 4.631 |
-| `parallel_animation` p99 fly, мс | 5.878 | 6.162 | 5.676 | 6.017 | 5.727 | 5.417 | 5.806 | 5.690 | 5.305 | 5.425 |
+| LA1 beginning | 6.66 | 4.33 | 4.68 | 5.44 | 4.98 | 4.28 | 6.35 | 4.20 | 2.94 | 3.59 |
+| p99  run, ms | 15.789 | 15.519 | 15.114 | 15.492 | 15.092 | 14.070 | 14.369 | 14.079 | 14.373 | 14.627 |
+| p99  fly, ms | 16.912 | 16.106 | 16.124 | 16.615 | 15.851 | 15.076 | 15.485 | 15.542 | 15.211 | 15.885 |
+| `parallel_animation` mean run, ms | 5.213 | 5.186 | 5.130 | 5.107 | 5.135 | 4.653 | 4.773 | 4.631 | 4.605 | 4.617 |
+| `parallel_animation` p99 run, ms | 6.073 | 6.140 | 6.013 | 6.078 | 5.932 | 5.481 | 5.597 | 5.431 | 5.359 | 5.540 |
+| `parallel_animation` mean fly, ms | 5.198 | 5.191 | 5.068 | 5.071 | 5.109 | 4.681 | 4.806 | 4.664 | 4.629 | 4.631 |
+| `parallel_animation` p99 fly, ms | 5.878 | 6.162 | 5.676 | 6.017 | 5.727 | 5.417 | 5.806 | 5.690 | 5.305 | 5.425 |
 
-| Метрика | Off | On | Δ | Допуск | Итог |
+| Metric | Off | On | Δ | Admission | Outcome |
 |---|---|---|---|---|---|
-| p99 кадра run, мс | 15.492 [15.092–15.789] | 14.369 [14.070–14.627] | **−1.123** | +1.000 | pass, выигрыш |
-| p99 кадра fly, мс | 16.124 [15.851–16.912] | 15.485 [15.076–15.885] | **−0.639** | +1.060 (разброс off) | pass, выигрыш |
-| `parallel_animation` mean run, мс | 5.135 [5.107–5.213] | 4.631 [4.605–4.773] | **−0.504 (−9.8 %)** | — | — |
-| `parallel_animation` p99 run, мс | 6.073 [5.932–6.140] | 5.481 [5.359–5.597] | **−0.592** | — | — |
-| `parallel_animation` mean fly, мс | 5.109 [5.068–5.198] | 4.664 [4.629–4.806] | **−0.445 (−8.7 %)** | — | — |
-| `parallel_animation` p99 fly, мс | 5.878 [5.676–6.162] | 5.425 [5.305–5.806] | **−0.454** | — | — |
-| Кадров с анимацией на прогон, run | 10020 [9931–10056] | 10846 [10657–10884] | +8 % | — | — |
-| NPC обновлено вне frustum / отложено на кадр | 505 / 0 | 163 / 344 | — | — | — |
-| Догон при входе в кадр / при чтении на кадр, run (fly) | — | 0.015 / 0.029 (0.06 / 0.03) | — | — | — |
+| p99  run, ms | 15.492 [15.092–15.789] | 14.369 [14.070–14.627] | **−1.123** | +1.000 | pass, win |
+| p99  fly, ms | 16.124 [15.851–16.912] | 15.485 [15.076–15.885] | **−0.639** | +1.060 (scattering) | pass, win |
+| `parallel_animation` mean run, ms | 5.135 [5.107–5.213] | 4.631 [4.605–4.773] | **−0.504 (−9.8 %)** | — | — |
+| `parallel_animation` p99 run, ms | 6.073 [5.932–6.140] | 5.481 [5.359–5.597] | **−0.592** | — | — |
+| `parallel_animation` mean fly, ms | 5.109 [5.068–5.198] | 4.664 [4.629–4.806] | **−0.445 (−8.7 %)** | — | — |
+| `parallel_animation` p99 fly, ms | 5.878 [5.676–6.162] | 5.425 [5.305–5.806] | **−0.454** | — | — |
+| Animated footage of the run, run | 10020 [9931–10056] | 10846 [10657–10884] | +8 % | — | — |
+| NPC updated outside frustum /delayed to frame | 505 / 0 | 163 / 344 | — | — | — |
+| Dogon at the entrance to the frame / when reading per frame, run (fly) | — | 0.015 / 0.029 (0.06 / 0.03) | — | — | — |
 
-**Итог: ON не хуже OFF ни в одной точке, выигрыш виден за пределами шума.** Все пять on быстрее всех пяти off по p99 run и по `parallel_animation` mean и p99 run. В on2, при самой высокой LA1 стороны on (6,35), p99 run 14,37 мс всё равно ниже лучшего off (15,09). LA1 в on в среднем ниже (медиана 4,20 против 4,98), но разделение сохраняется и при равной нагрузке: on3 (LA1 4,20) против off2 (4,33) — 14,08 против 15,52 мс. Тот же облёт за то же время даёт на 8 % больше кадров. Выигрыш `parallel_animation` (~0,5 мс) меньше доли работников вне кадра в сумме (около половины, [база](baseline.md#анимация-npc-run--fly)): стенное время зоны включает контакты клинков, mobsi и синхронизацию логического тела, а NPC делятся между потоками.
+**Bottom line: ON is no worse than OFF at any point, the gain is visible beyond the noise.** All five on the fastest of five off on p99 run plough `parallel_animation` mean and p99 run.  on2, with the highest LA1 side on (6,35), p99 run 14,37 ms is still below the best off (15,09). LA1 on average lower (median 4,20 vs. 4,98), but the separation is maintained at equal load on3 (LA1 4,20) vs. off2 (4,33) — 14,08 vs. 15,52 ms. The same flyby over the same time gives 8 % more frames. The gain of `parallel_animation` (~0,5 ms) is less than the share of employees outside the frame in the total (about half, [base](baseline.md#animation-npc-run--fly)): zone wall time includes blade contacts, mobsi and logic body synchronization, and NPC is divided between threads.
 
-### Бои и загрузка: e2e
+### Fighting and loading: e2e
 
-Ryzen был занят (`gq`: заявки `nav-pace-v5` batch по 24 потока, оценка старта quick-заявки ~11 ч). Поэтому по правилам e2e шли на Mac, своя заявка на Ryzen снята.
+Ryzen has been busy (`gq`: `nav-pace-v5` batch requests over 24 stream start assessment of quick ~11 application h).  e2e is now Mac, and its Ryzen application has been withdrawn.
 
-| Сценарий | Хост | Итог |
+| Scenario | host | Outcome |
 |---|---|---|
-| `load_rewind` | Mac | 4 проверки, 0 провалов |
-| `fight_reactions_bandits` (бандиты дерутся с Кавалорном) | Mac | 6 проверок, 0 провалов |
+| `load_rewind` | Mac | 4 check, 0 failures |
+| `fight_reactions_bandits` (thugs fight with Cavalorne) | Mac | 6 checks, 0 failures |
 
-## Ограничения
+## Limitations
 
-- Внутри параллельного прохода взгляд и поворот головы NPC на отложенного соседа читают позу до `N−1` кадров старую. Это только вид, и так было и раньше: сосед мог ещё не обновиться в этом кадре.
-- Без окна тень не учитывается: без `WorldView` нет солнца. Отложенных там чуть больше, чем в игре.
-- `rConservative` описывает коробку модели в позе привязки. Конечность, вынесенная анимацией дальше 50 см за неё, у кромки кадра может опоздать на кадр.
+- Inside the parallel aisle, the look and turn of the NPC head on the delayed neighbor reads the pose to the `N−1` frames old. It's just a view, and it was like that before: the neighbor may not have updated in this frame.
+- Without a window, shadow is not counted: without `WorldView`, there is no sun. There's a little more laid off than in the game.
+- `rConservative` describes the model box in the binding position. The limb, made by the animation further than 50 cm for it, at the edge of the frame may be late for the frame.
 
-## Ближние NPC вне кадра (2026-11-24)
+## Nearby NPC off-frame (2026-11-24)
 
-Ниже результаты эксперимента с пропуском поз внутри ближней зоны. Итоговый допуск сна и ожидания действует за пределами этой зоны.
+Below are the results of the experiment with skipping poses inside the near zone. The total tolerance of sleep and waiting is outside this zone.
 
-Политика `AiNormal` в радиусе 30 м от героя отвечает за восприятие и доступность тела. Для расчёта позы действуют видимость тела или его солнечной тени, радиус 10 м от камеры и явные зависимости боя, диалога и физики. Остальных NPC обслуживает штатный LOD. Он рассчитывает позу раз в четыре кадра и догоняет её перед отрисовкой, если NPC появился в кадре при повороте камеры. Для отсечения за стеной в пределах кадра нужна отдельная проверка перекрытия. Принадлежность к комнате сама по себе её не заменяет.
+ `AiNormal` policy within a 30 m radius from the hero is responsible for the perception and accessibility of the body. For the calculation of the posture, the appearance of the body or its solar shadow, the radius of 10 m from the camera and the obvious dependence of combat, dialogue and physics are used. The rest of NPC is served by a staff member LOD. He calculates the pose once every four frames and catches up with it before drawing if NPC appears in the frame when the camera turns. For cutting off behind the wall within the frame, a separate floor check is needed. Being a member of a room does not replace it.
 
-В игровом контракте на Ryzen ожидающий NPC в 26 м от героя оставался в `AiNormal`. За камерой его поза была отложена, и луч по-прежнему нашёл капсулу. Поворот камеры с места раскрыл NPC и догнал позу в предкадровом проходе, до следующего тика мира. Та же проверка подтвердила возврат тел и поз далёкого спящего и двух ожидающих. Журнал лежит в `/mnt/shared/gothic-ai/npc-near-view-20261124/output/contract.log`.
+In the game contract on Ryzen, the waiting NPC in 26 m from the hero remained in the game `AiNormal`. Behind the camera, his posture was postponed, and the beam still found the capsule. The camera's turn from the spot revealed NPC and caught up with the pose in the pre-frame passage, to the next tick of the world. The same check confirmed the return of the bodies and postures of a distant sleeper and two awaiting men. The magazine is in `/mnt/shared/gothic-ai/npc-near-view-20261124/output/contract.log`.
 
-В оконном `fight_reactions_bandits` на Ryzen прошли 6 проверок из 6. Замер экономии CPU для ближних NPC и проверка скрытия за стенами в этот прогон не входили.
+ `fight_reactions_bandits` windows on Ryzen have been tested by 6  6. Measuring CPU savings for near NPC and checking the concealment behind the walls were not included in this run.
 
-### Цена в лесу и центре Хориниса
+### Price in the forest and the center of Khorinis
 
-На Ryzen сравнили старое правило обязательной позы для `AiNormal` в 30 м от героя и новое правило видимости с игровыми исключениями. Один диагностический бинарник, штатный период LOD в четыре кадра, одинаковая база, два ракурса на рынке `NW_CITY_MERCHANT_TRADE_04` и одна точка в лесу. Две пары в штатном и обратном порядке заняли суммарно 214,7 с игры в очереди `quiet`. На рынке координаты героя совпали, в лесу разброс составил до 1 см. Счётчик прохода поз включает предкадровый догон. Все CPU-зоны NPC включают также тики, выбор уровня, восприятие, подготовку и синхронизацию тел. У шага общей физики нет отдельной зоны NPC.
+ Ryzen compared the old `AiNormal` mandatory posture rule to 30 m from the hero and the new visibility rule to game exceptions. One diagnostic binary, four-frame LOD work period, same base, two `NW_CITY_MERCHANT_TRADE_04` market angles, and one point in the forest. Two pairs in normal and reverse order took a total of 214,7 from the game in line `quiet`. On the market, the coordinates of the hero coincided, in the forest the spread was up to 1 cm. The posture counter includes the preframe dogon. All CPU zones in NPC include tics, level selection, perception, preparation, and synchronization of bodies. The step of general physics does not have a separate zone NPC.
 
-В таблице средние двух значений каждой статистики, рассчитанной по отдельным запускам, в мс на кадр.
+In the table, the average of two values of each statistic calculated for individual launches, in ms per frame.
 
-| Сцена | Позы, среднее | CPU NPC, P50 | CPU NPC, P95 |
+| Scene | Positions, medium | CPU NPC, P50 | CPU NPC, P95 |
 |---|---:|---:|---:|
-| Лес | 0,810 → 0,846 | 3,481 → 3,562 | 4,052 → 4,212 |
-| Центр Хориниса, рынок | 0,927 → 0,902 | 4,201 → 4,056 | 4,941 → 4,716 |
-| Тот же рынок, боковой ракурс | 0,922 → 0,901 | 4,127 → 4,023 | 4,855 → 4,707 |
+| Forest | 0,810 → 0,846 | 3,481 → 3,562 | 4,052 → 4,212 |
+| Khorinis Centre, Market | 0,927 → 0,902 | 4,201 → 4,056 | 4,941 → 4,716 |
+| Same market, side angle | 0,922 → 0,901 | 4,127 → 4,023 | 4,855 → 4,707 |
 
-На рынке все 17 NPC политики `AiNormal` обновляли позу в каждом измеренном кадре обеих версий. В первом ракурсе вне поля камеры оставалось семь из них, во втором — 13. Снижение P95 CPU NPC на рынке на 0,450 мс в первой паре сократилось до 0,001 мс в обратной паре. В боковом ракурсе время прохода поз снизилось примерно на 0,02 мс в каждой паре, при одинаковом количестве обновлений ближних поз. В лесу позы подорожали в обеих парах на 0,043 и 0,029 мс, а P95 CPU NPC вырос на 0,115 и 0,204 мс. В лесном контроле обновлялось две или три ближние позы за кадр, с новой правкой — две. Экономия от пропуска ближних поз на этих точках не подтвердилась.
+In the market, all 17 NPC policies `AiNormal` updated the pose in each measured frame of both versions. In the first angle, seven of them remained outside the camera field, in the second — 13. The decline of P95 CPU NPC on the market on 0,450 ms in the first pair decreased to 0,001 ms in the reverse pair. In the lateral perspective, the passage time of the poses decreased by approximately 0,02 ms in each pair, with the same number of updates of the near poses. In the forest, poses went up in price in both pairs on 0,043 and 0,029 ms  P95 CPU NPC increased by 0,115 and 0,204 ms. In forest control, two or three near poses per frame were updated, with a new edit - two. Savings from skipping near postures at these points were not confirmed.
 
-Профили, сценарий камер, хеш бинарника и измерительный исходник лежат в `/mnt/shared/gothic-ai/npc-near-view-cost-20261124/measurement/` и `/mnt/shared/gothic-ai/npc-near-view-cost-20261124/measurement-repeat/`.
+Profiles, camera script, binary hash and measurement source lie in `/mnt/shared/gothic-ai/npc-near-view-cost-20261124/measurement/` and `/mnt/shared/gothic-ai/npc-near-view-cost-20261124/measurement-repeat/`.
 
-### Операции внутри тика и прохода поз
+### Operations inside the tick and passage of postures
 
-Один тихий прогон на Ryzen занял 62,17 с. Маршрут повторил те же три точки. Профиль собрал 798 кадров в лесу, 907 на рынке и 784 в боковом ракурсе. Времена вложенных операций снимались в каждом восьмом проходе с вычитанием вложенных зон. Таблица основных зон показывает среднее время на кадрах без вложенных таймеров. Время общего шага физики не распределено по NPC.
+One quiet run on Ryzen took 62,17 s The route repeated the same three points. Profile gathered 798 frames in the forest, 907 in the market and 784 in the side angle. The times of nested transactions were removed in every eighth passage with subtraction of nested zones. The main zone table shows the average time on frames without nested timers. The time of the general step of physics is not distributed over the NPC.
 
-| CPU-зона, мс/кадр | Лес | Рынок | Рынок сбоку |
+| CPU-zone, ms/frame | Forest | Market | Side-side market |
 |---|---:|---:|---:|
-| Цикл тиков Full и Simplified | 2,074 | 2,249 | 2,276 |
-| Проход поз и догон перед отрисовкой | 0,873 | 0,891 | 0,927 |
-| Выбор уровня симуляции | 0,346 | 0,342 | 0,339 |
-| Подготовка и синхронизация физических тел | 0,349 | 0,399 | 0,400 |
-| Публикация тел для ближнего боя, контакты и логическое тело | 0,153 | 0,159 | 0,163 |
-| Политики, ближние триггеры и восприятие | 0,045 | 0,076 | 0,077 |
+| tic cycle Full and Simplified | 2,074 | 2,249 | 2,276 |
+| Passing poses and catch up before drawing | 0,873 | 0,891 | 0,927 |
+| Selection of Simulation Level | 0,346 | 0,342 | 0,339 |
+| Preparation and synchronization of physical bodies | 0,349 | 0,399 | 0,400 |
+| Publication of melee bodies, contacts and logical body | 0,153 | 0,159 | 0,163 |
+| Politicians, Near Triggers, and Perceptions | 0,045 | 0,076 | 0,077 |
 
-На кадрах с детализацией цикл тиков занял 2,81 мс в лесу, 3,13 мс на рынке и 3,17 мс сбоку. Из-за стоимости мелких таймеров следующая таблица показывает порядок затрат внутри измерительной сборки. Из этих чисел нельзя напрямую выводить экономию в штатном кадре. `MoveAlgo::tick` вызывается и у NPC с упрощённым движением, где у функции есть ранний выход.
+In the footage, the detail cycle of tics took 2,81 ms in the forest, 3,13 ms on the market and 3,17 ms on the side. Due to the cost of small timers, the following table shows the order of costs inside the measuring assembly. From these numbers, you can not directly derive savings in the staff frame. `MoveAlgo::tick` it is also called in NPC with simplified motion, where the function has an early output.
 
-| Операция внутри тика, мс с таймерами | Лес | Рынок | Рынок сбоку |
+| Surgery inside the tick, ms with timers | Forest | Market | Side-side market |
 |---|---:|---:|---:|
 | `MoveAlgo::tick` | 0,625 | 0,806 | 0,795 |
-| Выбор режима движения, исполнение маршрута и повороты | 0,201 | 0,158 | 0,178 |
-| Колчан, губы, жесты, моргание и эффекты | 0,412 | 0,453 | 0,456 |
-| Боевые проверки, состояние тела и заклинания | 0,359 | 0,425 | 0,427 |
-| Разбор событий и слоёв анимации | 0,139 | 0,144 | 0,152 |
-| Очередь действий и распорядок | 0,107 | 0,138 | 0,152 |
-| Из них вызовы распорядка через `invokeRoutine` | 0,003 | 0,002 | 0,004 |
+| Selection of traffic mode, route execution and turns | 0,201 | 0,158 | 0,178 |
+| Quiver, lips, gestures, blinking and effects | 0,412 | 0,453 | 0,456 |
+| Combat checks, body condition and spells | 0,359 | 0,425 | 0,427 |
+| Discussion of events and animation layers | 0,139 | 0,144 | 0,152 |
+| Line of action and routine | 0,107 | 0,138 | 0,152 |
+| These are the challenges of the schedule through `invokeRoutine` | 0,003 | 0,002 | 0,004 |
 
-На свой код `Npc::tick` вне вложенных зон пришлось 0,64–0,72 мс. Там же осели накладные расходы таймеров. Подготовка логического тела и догон поз внутри тиков заняли около 0,03 мс. Обход NPC, проверка допуска к тикам и оборудование замера вокруг отдельных вызовов заняли 0,25–0,30 мс.
+ `Npc::tick` code outside nested zones had 0,64–0,72 ms. There also settled overhead costs of timers. The preparation of the logical body and the dogon postures inside the tics took about 0,03 ms. Bypassing NPC, checking tolerance to tics and measuring equipment around individual calls took 0,25–0,30 ms.
 
-В параллельном проходе поз `Pose::update` занял 49–51% суммарного времени рабочих потоков внутри `Npc::updateAnimation`. Привязка экипировки и других объектов к костям заняла ещё 15–16%, постановка стоп — 3–5%. Время рабочих потоков не суммируется с длительностью кадра.
+In parallel passage, `Pose::update` positions took 49–51% of the total working flow time inside `Npc::updateAnimation`. The binding of equipment and other objects to bones took another 15–16%, the staging of stops — 3–5%. The time of workflows is not added up with the duration of the frame.
 
-В боковом ракурсе рынка у всех 13 ближних NPC вне поля камеры нашлась конкретная причина обновлять позу. У девяти было кинематическое тело `livingBody`, включая трёх в 10 м от камеры, ещё четверо взаимодействовали с объектами `mobsi`. В основном ракурсе среди семи NPC вне поля камеры у троих была физическая модель тела, у четверых — `mobsi`. Для части одновременно срабатывали проверка тени, запас вокруг границ тела и близость камеры. Бой и диалог в этих точках не удержали ни одной позы вне поля камеры.
+In the side-view of the market, all 13 near NPC outside the camera field had a specific reason to update the pose. Nine had a kinematic `livingBody` body, including three within 10 m of the camera, and four others interacted with objects `mobsi`. Mainly among the seven NPC outside the camera field, three had a physical body model, four had a physical body model — `mobsi`. For the part, the shadow check, the reserve around the boundaries of the body and the proximity of the camera were simultaneously triggered. The fight and dialogue at these points did not keep any postures out of the camera field.
 
-Исходники временных таймеров, пометки причин и профили лежат в `/mnt/shared/gothic-ai/npc-cpu-breakdown-20261124/measurement/`.
+Sources of timers, cause notes and profiles lie in `/mnt/shared/gothic-ai/npc-cpu-breakdown-20261124/measurement/`.

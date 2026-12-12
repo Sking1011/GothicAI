@@ -1,88 +1,88 @@
-# Остановка кадра при попадании (`melee_hitstop`)
+# Stopping the frame when hit (`melee_hitstop`)
 
-2026-10-30. Шаг 1 [переноса боёвки NRFTW](../../Боёвка%20No%20Rest%20for%20the%20Wicked%20на%20рельсах%20Готики.md): удар ощущается тяжелее. Как работает — в [physics.md](../../../docs/physics.md#как-работает-сейчас).
+2026-10-30.  1 [carry-over NRFTW](../../Боёвка%20No%20Rest%20for%20the%20Wicked%20на%20рельсах%20Готики.md) step: the impact feels heavier. How it works, in [physics.md](../../../docs/physics.md#how-it-works-now).
 
-## Вид
+## Type
 
-Стенд [`melee-hitstop.bench`](../../../scripts/bench/melee-hitstop.bench) на Mac: удары героя одноручником и двуручником по стоящему бандиту в поле Онара, сначала OFF, потом ON сбоку, потом ON с игровой камерой.
+ [`melee-hitstop.bench`](../../../scripts/bench/melee-hitstop.bench) test bench on Mac: hits the hero with a one-handed and two-handed gunman on a standing bandit in the Onar field, first OFF, then ON from the side, then ON with a gaming camera.
 
-Правая рука героя относительно корня, см за кадр (30 кадров в секунду), вокруг первого попадания:
+The right hand of the hero relative to the root, cm per frame (30 frames per second), around the first hit:
 
-| | кадр 7 | 8 | 9 | 10 | 11 |
+| | frame 7 | 8 | 9 | 10 | 11 |
 |---|---:|---:|---:|---:|---:|
 | 1H OFF | 47 | 29 | 22 | 18 | 18 |
 | 1H ON | 47 | **1** | **1** | 29 | 21 |
 | 2H ON | **1** | **1** | **1** | **1** | 24 |
 
-Клинок входит в тело, оба бойца держат кадр (1H — 2 кадра, 2H — 4), потом удар доходит до конца с того же места. По кадрам это читается как удар, который вошёл в тело. Попаданий и урона столько же, сколько при OFF: 4 из 4, 19,0 против 19,2 у 1H.
+The blade enters the body, both fighters hold the frame (1H — 2 frame, 2H — 4), then the blow reaches the end from the same place. It reads like a punch that went into the body. The number of hits and damages is the same as in OFF: 4 from 4, 19,0 vs 19,2 y 1H.
 
-Кивок камеры у атакующего героя — 0,5°, это 2–3 пикселя в кадре: по снимкам он почти не виден. Кивок у героя-цели (1,2°) и остановка у блока стендом не сняты.
+The camera nod at the attacking hero is 0,5°, it is 2–3 pixel in the frame: it is almost invisible from the pictures. Nod at hero-target (1,2°) and stop at block by test bench not removed.
 
-## Дуэли
+## duell
 
-`melee-balance-remote.sh`, native, posture ON, по 64 дуэли, seed 100000, Ryzen. Тот же код, `MELEE_HITSTOP=1` против `=0` (запуски `hitstop-on` / `hitstop-off` в `/mnt/shared/gothic-ai/melee-balance/runs/`).
+`melee-balance-remote.sh`, native, posture On, 64 duels, seed 100000, Ryzen. Same code, `MELEE_HITSTOP=1` vs. `=0` ( `hitstop-on` / `hitstop-off` runs in `/mnt/shared/gothic-ai/melee-balance/runs/`).
 
 | | 1H OFF | 1H ON | 2H OFF | 2H ON |
 |---|---:|---:|---:|---:|
-| бой, среднее / медиана, с | 22,7 / 21,2 | 20,3 / 19,0 | 23,6 / 20,5 | 24,0 / 22,7 |
-| нокдаунов на дуэль | 0,69 | 0,47 | 0,75 | 0,64 |
-| замахов на дуэль | 19,4 | 16,4 | 14,9 | 16,0 |
-| доля попаданий | 0,620 | 0,576 | 0,678 | 0,644 |
-| урон в секунду | 18,0 | 17,0 | 16,6 | 15,4 |
+| bout, middle/median, with | 22,7 / 21,2 | 20,3 / 19,0 | 23,6 / 20,5 | 24,0 / 22,7 |
+| knockdown | 0,69 | 0,47 | 0,75 | 0,64 |
+| duel-stroke | 19,4 | 16,4 | 14,9 | 16,0 |
+| hit-rate | 0,620 | 0,576 | 0,678 | 0,644 |
+| per second | 18,0 | 17,0 | 16,6 | 15,4 |
 
-Длина боя почти не изменилась. Нокдаунов стало меньше, это ближе к ориентиру 0,2–0,8. Доля попаданий ниже на 3–4 пункта у обоих видов оружия: бутстреп по дуэлям даёт z −2,4 / −1,9, так что скорее настоящая разница. Причина и исправление — ниже, в «Разборе промахов».
+The length of the battle has hardly changed. There are fewer knockdowns, that’s closer to the benchmark 0,2–0,8. The percentage of hits lower on the 3–4 point for both weapons: the duel bootstrap gives a z −2,4 / −1,9, so it's more like the real difference. Reason and Correction – Below, in "Analysing Mistakes".
 
-## Разбор промахов
+## Discussing the blunders
 
-Данные — `/mnt/shared/gothic-ai/melee-balance/runs/hitstop-*` на хранилище, по 64 дуэли native posture ON на серию. Сравнение по дуэлям (бутстреп по 64 дуэлям, а не по замахам: замахи одной дуэли зависят друг от друга).
+Data - `/mnt/shared/gothic-ai/melee-balance/runs/hitstop-*` on storage, 64 duels native posture ON on series. Comparison of duels (bootstrap on 64 duels, not on strokes: the strokes of one duel depend on each other).
 
-**Подсчёт честный.** Все замахи в журнале — настоящие новые анимации, сдвиг начала слоя остановкой лишних замахов не создаёт. Удары по лежащему ни при чём: без них разница та же.
+**Honest count.** All the swings in the magazine are real new animations, shifting the beginning of the layer by stopping unnecessary swings does not create. The slacks on the lying have nothing to do with it: without them the difference is the same.
 
-**Где теряются попадания.** Не у ударов внутри остановки (их ~50 на матрицу), а у следующего удара. Доля попаданий прямой атаки по времени после попадания по её цели:
+**Where the hits are lost.** Not at the impacts inside the stop (their ~50 per matrix), but at the next hit. Proportion of direct attacks hit by time after hitting its target:
 
-| | без остановки 1H / 2H | остановка 1H / 2H |
+| | stop 1H / 2H | stop 1H / 2H |
 |---|---:|---:|
-| через 0,8–1,5 с | 0,98 / 0,87 | 0,83 / 0,57 |
+| via 0,8–1,5  | 0,98 / 0,87 | 0,83 / 0,57 |
 
-Остальные промежутки почти не меняются.
+The rest of the intervals hardly change.
 
-У 1H цель успевает закрыться блоком (`T_1HPARADE`; в журнале клинка это флаг `jumpback`, им `isJumpBack` называет любое парирование). У 2H клинок проходит в ~10 см над и сбоку от цели, предпросмотр магнита контакта не находит (`no_preview` 76 из 78).
+ 1H ’s goal is closed by the block (`T_1HPARADE`; in the magazine, the blade is the flag `jumpback`, and `isJumpBack` refers to any parry).  2H blade passes in ~10 cm above and side of the target, preview of the contact magnet does not find (`no_preview` 76 from the 78).
 
-**Чья остановка.** Тот же код, держит только один из двоих:
+**Whose stop.** The same code holds only one of the two:
 
-| доля попаданий | 1H | 2H |
+| hit-rate | 1H | 2H |
 |---|---:|---:|
-| без остановки | 0,620 | 0,678 |
-| держат оба | 0,576 | 0,644 |
-| держит только атакующий | 0,583 | 0,641 |
-| держит только цель | 0,602 | 0,697 |
+| stop | 0,620 | 0,678 |
+| hold both | 0,576 | 0,644 |
+| only holds the attacker | 0,583 | 0,641 |
+| hold goal | 0,602 | 0,697 |
 
-**Почему.** ИИ атакующего ждёт конца своей атаки, а остановка её удлиняет. Следующий удар после попадания 1H выходил в медиане через 1433 мс вместо 1200 — дольше самой остановки: ИИ чаще попадал в другую обстановку и шёл через подход и поворот. Спотыкание цели при этом удлинялось только на 66 мс. Сдвиг таймеров ИИ (`faiWaitTime`, `aniWaitTime`) на время остановки не помог: 0,582 / 0,622.
+**Why.** The attacker’s AI waits for the end of its attack, and stopping it lengthens. The next blow after hitting 1H came out in the median through 1433 ms instead of 1200 - longer than the stop itself: AI often got into another environment and went through the approach and turn. The tripping of the target was prolonged only by 66 ms. Shifting AI timers (`faiWaitTime`, `aniWaitTime`) to stop time didn't help: 0,582 / 0,622.
 
-**Исправление.** Остановка — заём (`Pose::endHitStop`). После неё остаток разовой анимации играется быстрее, не более чем в 1,5 раза, и кончается тогда же, когда кончился бы без остановки. Обычно это ~10%; циклы просто возвращают скорость. Стенд: кадр у контакта держится как прежде (1H 2 кадра, 2H 4), доигрыш идёт на 1–2 см за кадр быстрее и кончается в тот же кадр, что без остановки. Попаданий 4 из 4 в каждом отрезке.
+**Correction.** Stop-- loan (`Pose::endHitStop`). After it, the rest of the one-time animation is played faster, no more than 1,5 times, and ends when it would have ended without stopping. Usually ~10%; cycles just bring back speed. Stand: the frame at the contact is held as before (1H 2 frame, 2H 4), the finishing game goes on 1–2 cm per frame faster and ends in the same frame as without stopping.  4 hits from 4 in each segment.
 
-| | без остановки 1H / 2H | остановка (#568) | с возвратом |
+| | stop 1H / 2H | stop (#568) | returnable |
 |---|---:|---:|---:|
-| доля попаданий | 0,620 / 0,678 | 0,576 / 0,644 | 0,591 / 0,684 |
-| удар через 0,8–1,5 с | 0,98 / 0,87 | 0,83 / 0,57 | 0,95 / 0,91 |
-| следующий удар 1H, медиана | 1200 мс | 1433 мс | 1200 мс |
-| попаданий за дуэль | 12,0 / 10,1 | 9,5 / 10,3 | 10,6 / 10,5 |
-| бой, с | 22,7 / 23,6 | 20,3 / 24,0 | 21,7 / 23,5 |
-| нокдаунов на дуэль | 0,69 / 0,75 | 0,47 / 0,64 | 0,56 / 0,88 |
+| hit-rate | 0,620 / 0,678 | 0,576 / 0,644 | 0,591 / 0,684 |
+| punch 0,8–1,5 s | 0,98 / 0,87 | 0,83 / 0,57 | 0,95 / 0,91 |
+| next 1H strike, median | 1200 ms | 1433 ms | 1200 ms |
+| hit duel | 12,0 / 10,1 | 9,5 / 10,3 | 10,6 / 10,5 |
+| fight | 22,7 / 23,6 | 20,3 / 24,0 | 21,7 / 23,5 |
+| knockdown | 0,69 / 0,75 | 0,47 / 0,64 | 0,56 / 0,88 |
 
-**Что осталось.** У 2H разницы нет. У 1H −2,9 пункта и на втором наборе дуэлей (seed 300000: 0,585 → 0,556, z −1,6; на первом z −1,5). Попаданий за дуэль 10,6–10,7 против 11,3–12,0, длина боя та же. Это одна связка ИИ: удар слева попал, через 767 мс прямой удар, который почти всегда уходит в блок, и без остановки тоже (49 из 54). С остановкой она выходит чаще: 76 против 49, 70 против 55. Почему — не разобрано.
+**Remaining work.**  2H doesn't make a difference.  1H −2,9 points and second set of duels (seed 300000: 0,585 → 0,556, z −1,6; first z −1,5).  10,6–10,7 vs 11,3–12,0 duel, same length of fight. It’s one bundle of AI: the impact on the left hit, through a 767 ms direct hit, which almost always goes into the block, and without stopping too (49 from the 54). She stops more often 76 against 49, 70 against 55. Why not, not cleared up.
 
-**Попутные находки.**
-- В сравнении со старой проверкой удара доля «нет оптимального кадра» с остановкой растёт (1H 14% → 48%). Это артефакт журнала: окно клинка закрывается раньше, чем остановленная анимация доходит до оптимального кадра, и старая проверка не успевает записаться. Проверено: исправление времени событий не изменило ни одного числа детерминированной симуляции. На урон не влияет: урон даёт клинок.
-- ИИ в этих дуэлях серий не делает: длина комбо всегда 0, каждый удар — новый замах.
-- Правый боковой удар почти не попадает и без остановки: T_1HATTACKR 4%, T_2HATTACKR 8–11% (225 / 183 замаха на матрицу).
-- Продолжение серии во время остановки ставило слой так, будто его скорость 1: при скорости 0,04 анимация отскакивала к началу. Теперь продолжение выходит из остановки и идёт от конца прошлого удара с собственной скоростью слоя. ИИ серий не делает, это касается героя.
+**Accompanying finds.**
+- Compared to the old strike check, the proportion of "no optimal frame" with a stop is growing (1H 14% → 48%). This is an artifact of the magazine: the blade window closes before the stopped animation reaches the optimal frame, and the old check does not have time to record. Verified: Event time correction did not change any number of deterministic simulations. No damage: damage gives the blade.
+- AI in these duels series does not: the length of the combo is always 0, each stroke is a new swing.
+- The right side impact almost does not fall without stopping T_1HATTACKR 4%, T_2HATTACKR 8–11% (225 / 183 swap to matrix).
+- Continuation of the series during the stop put the layer as if its speed 1: at 0,04 speed, the animation bounced back to the beginning. Now the continuation comes out of the stop and goes from the end of the last impact with its own speed layer. AI series does not do, it concerns the hero.
 
-## Ошибки, найденные по дороге
+## Mistakes found along the way
 
-- Замах опознавался по паре (анимация, начало слоя), а остановка сдвигает начало. В первом прогоне каждый кадр остановки считался новым замахом, бил снова и запускал новую остановку: 18 попаданий за 4 удара. Теперь у слоя есть неизменное `sOrigin`, по нему замах опознают журнал клинка, добивание и учёт слоёв P30 (`bodytrajectory`, `bodycontroller`).
-- `AnimBlend` по той же причине принимал сдвиг начала за смену анимации и продолжал движение по инерции: рука ползла 6–8 см за кадр. Теперь `AnimBlend` тоже получает `sOrigin`. Это убирает и лишний переход, когда ускоряется добивание по лежащему.
-- 36 мс (один кадр из 30) глазом не видно. Длительности подняты до 60 / 90 / 120 мс, множитель удара зажат в 0,8–1,3.
-- Скорость слоя не сохраняется, при загрузке слой получает скорость своей анимации. Сохранение теперь пишет начало слоя под эту скорость, и кадр после загрузки тот же.
+- The swing was identified by the pair (animation, the beginning of the layer), and the stop shifts the beginning. In the first run, each stop frame was considered a new swing, hit again and triggered a new stop: 18 hits per 4 hit. Now the layer has an unchanged `sOrigin`, according to which the swing is identified by the blade log, finishing and accounting of layers P30 (`bodytrajectory`, `bodycontroller`).
+- `AnimBlend` for the same reason, he took the shift of the beginning for the change of animation and continued to move by inertia: the hand crawled 6–8 cm per frame. Now `AnimBlend` is getting it too `sOrigin`. This is a great way to get rid of the slack when it is fast.
+- 36 ms (one frame from 30) is not visible to the eye. Durations raised to 60 / 90 / 120 ms, impact multiplier clamped in 0,8–1,3.
+- The layer speed is not stored, when loading, the layer receives the speed of its animation. Save now writes the beginning of the layer at this speed, and the frame after downloading the same.
 
-Контракты: `check-physics`, `check-ragdoll` (с save), `check-aim`, `check-aimwalk`, `check-bodypolicy` — пройдены.
+Contracts: `check-physics`, `check-ragdoll` (with save), `check-aim`, `check-aimwalk`, `check-bodypolicy` – passed.

@@ -1,53 +1,53 @@
-# Концепция: Лестница от порта к казармам
+# Concept: Stairway from the port to the barracks
 
-Ассет `harbour-stairs-kasern`. Опирается на [лист замысла](intent.md). Способ — первой лестницы порта ([`harbour_stairs.py`](../../../../scripts/content/world/harbour_stairs.py)); правка — [`harbour_stairs_kasern.py`](../../../../scripts/content/world/harbour_stairs_kasern.py), инструмент М1 [`world_edit.py`](../../../../scripts/content/world/world_edit.py). Новой текстуры нет: ступени берут `NW_HARBOUR_STAIRS_01` (в `working-8` — `quay-4`).
+Asset `harbour-stairs-kasern`. Relying on [plan-sheet](intent.md). The first step of the port ladder ([`harbour_stairs.py`](../../../../scripts/content/world/harbour_stairs.py)); editing - [`harbour_stairs_kasern.py`](../../../../scripts/content/world/harbour_stairs_kasern.py), tool M1 [`world_edit.py`](../../../../scripts/content/world/world_edit.py). No new texture: steps take `NW_HARBOUR_STAIRS_01` (in the `working-8` — `quay-4`).
 
-## Как построено
+## How built
 
-| Часть | Как устроена | Размер, см | Объёмное или нарисованное |
+| Part part | Construction | Size, cm | Volume or painted |
 |---|---|---|---|
-| ступени | 8 на марш, внутренние углы на прежней линии пандуса | подступенок 28,1 (у `stairs-3` 26,7); шаг 43,8 (верхний марш), 36,5–44,6 (нижний), видимая проступь 21–29 (у `stairs-3` 33,3) | объём |
-| подступенок | наклонён назад на 25°: верх на 11 см глубже низа; каменная полоса периода | 28,1 | объём |
-| кромка ступени | стёртая фаска | 4 | объём |
-| стороны | по прежним рёбрам марша: у трапеции нижнего марша ступени сужаются книзу | — | объём |
+| stage | 8 on the march, the inner corners on the former ramp line | substep 28,1 (y `stairs-3` 26,7);  43,8 (upper march), 36,5–44,6 (lower), visible protrusion 21–29 (y `stairs-3` 33,3) | volume |
+| step-stair | tilted back to 25°: top on 11 cm deeper than bottom; period-strip | 28,1 | volume |
+| step-line | pellet | 4 | volume |
+| parties | on the former ribs of the march: at the trapezoid of the lower march, the steps narrow down | — | volume |
 
-Отличие от `harbour_stairs.py`: там марш — параллелограмм, здесь нижний марш — трапеция, поэтому каждая ступень ставится на долю пути вдоль каждой из двух сторон, а U — по долям сторон. Квадрат текстуры по склону рисует 6 ступеней, а их 8: каждая ступень берёт один нарисованный период целиком.
+The difference from `harbour_stairs.py`: there the march is parallelograms, here the lower march is a trapezoid, so each stage is put on a share of the path along each of the two sides, and U is on the sides. The square of the texture along the slope draws the 6 of the steps, and their 8: each step takes one painted period as a whole.
 
-## Из чего сделано
+## What's made
 
-Нарисованный период ступени (свёрнутый профиль шести периодов, сверху вниз по пандусу): светлая проступь до 0,42 периода, каменный подступенок со швами до 0,75, тёмная линия у его низа до 0,89, дальше задний край следующей проступи. Каждая ступень берёт свой период:
+Painted stage period (curled profile of six periods, top down the ramp): light step to the 0,42 period, stone step with seams to 0,75, dark line at its bottom to 0,89, further back edge of the next step. Each step takes its own period:
 
-| Грань | Полоса периода | Медиана яркости текселей |
+| Fringe | Period band | Median brightness of texel |
 |---|---|---:|
-| проступь | −0,14 … 0,36 | 57 |
-| фаска | 0,36 … 0,42 | — |
-| подступенок | 0,42 … 0,86 (камень со швами и тёмная линия у низа) | 38 |
-| весь квадрат (пандус) | — | 47 |
+| lapse | −0,14 … 0,36 | 57 |
+| veil | 0,36 … 0,42 | — |
+| step-stair | 0,42 … 0,86 (stitched stone and dark line at the bottom) | 38 |
+| whole square (ramp) | — | 47 |
 
-Первые версии клали на подступенок светлую полосу, как `stairs-3`. В тени стены её штрихи без швов читались тёмным размазанным мрамором, нижний марш выходил темнее и холоднее пандуса.
+The first version put on the step of the light strip, as `stairs-3`. In the shadow of the wall, its strokes without seams were read with dark smeared marble, the lower march came out darker and colder than the ramp.
 
-Свет. Солнце стоит за лестницей, и подступенки нижнего марша, обращённые во двор, лежат в тени ступени над ними. Карта теней от нормали не зависит. Пробы на Ryzen, медиана яркости со двора, нижний и верхний марш (`lightfix-1`: 51,1 и 47,2):
+Light. The sun stands behind the stairs, and the steps of the lower march, facing the courtyard, lie in the shadow of the step above them. The map of shadows does not depend on the normal. Tests for Ryzen, median brightness from the courtyard, lower and upper march (`lightfix-1`: 51,1 and 47,2):
 
-| Проба | Нижний | Верхний |
+| Testing | Lower | Upper |
 |---|---:|---:|
-| вертикальные подступенки, свои нормали граней | 33,9 | 34,8 |
-| вертикальные, нормаль пандуса | 39,3 | 47,9 |
-| вертикальные, нормаль пандуса, подступенок со светлым краем (0,20 … 0,75) | 42,2 | 52,3 |
-| наклон 25°, нормаль пандуса, подступенок 0,25 … 0,75 | 51,4 | 50,3 |
-| **наклон 25°, нормаль пандуса, подступенок 0,42 … 0,86 (выдано)** | **47,0** | **47,7** |
+| vertical steps, their normal facets | 33,9 | 34,8 |
+| vertical, normal ramp | 39,3 | 47,9 |
+| vertical, normal ramp, step with a light edge (0,20 … 0,75) | 42,2 | 52,3 |
+|  25° slope, normal ramp, step 0,25 … 0,75 | 51,4 | 50,3 |
+| ** 25° slope, ramp normal, 0,42 … 0,86 (issued)** | **47,0** | **47,7** |
 
-Поэтому новые грани берут нормаль пандуса (движок освещает их, как освещал пандус), а подступенок наклонён назад на 25° (верх на 11 см глубже низа), как у стёртых старых лестниц: так его видит солнце. Запечённый свет вершин новых ступеней ставит инструмент М1: среднее по четырём ближайшим вершинам базы.
+Therefore, the new faces take the normal ramp (the engine illuminates them, as the ramp illuminated), and the step is tilted back to 25° (top on 11 cm deeper than the bottom), like the old staircases erased: so the sun sees it. The baked light of the tops of the new steps puts the instrument M1: average of the four nearest peaks of the base.
 
-## Цена
+## Cost
 
-| Кусок | До | После | Δ |
+| Piece | Do | After | Δ |
 |---|---:|---:|---:|
 | `NEWWORLD/0_0` | 11 301 | 11 393 | +92 |
 
-## Ходьба
+## Walking
 
-Проверка — [`harbour-stairs-kasern-walk.bench`](../../../../scripts/content/harbour-stairs-kasern-walk.bench): герой идёт шагом со двора на площадку, на верх, и обратно; `pos` пишет, где он остановился. Результат — в [README](README.md).
+ [`harbour-stairs-kasern-walk.bench`](../../../../scripts/content/harbour-stairs-kasern-walk.bench): the hero walks from the courtyard to the courtyard, to the top, and back; `pos` he writes where he's staying. The result is in [README](README.md).
 
-## Концепт
+## Concept
 
-Болванка правки в Blender: [concept.jpg](concept.jpg), рендер Eevee, текстуры оригинала, без света движка.
+Editing bar in Blender: [concept.jpg](concept.jpg), render Eevee, original textures, no engine light.

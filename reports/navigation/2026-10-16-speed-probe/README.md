@@ -1,46 +1,46 @@
-# Проба скорости: сколько мира в секунду даёт runner без окна
+# Speed test: How much world per second does runner give without a window
 
-2026-10-16, этап 0 [навигации](../../../docs/navigation.md). Вопрос: обучение ходьбы займёт часы или недели?
+2026-10-16, stage 0 [navigation](../../../docs/navigation.md). Question: Walking training will take hours or weeks?
 
-## Как мерили
+## Measurement method
 
-- **Машина:** Ryzen 9 3950X (16 ядер, 32 потока, 30 ГБ). Ограничения по ядрам нет, `nice 10`. Свой каталог `~/gothic-ai/nav-probe`, общая блокировка `body-simulation.lock` на время прогонов, сборка Codex не тронута ([machine.txt](machine.txt): sha runner).
-- **Движок:** `gothic-body-runner` (Linux), main `0920afac` и команда стенда `wander`. Режим lockstep: без окна, без звука, без ожидания часов.
-- **Сцена:** рынок Хориниса (`NW_CITY_MERCHANT_PATH_01`), полдень, вокруг свои жители города. `arc BAU_953_BAUER N 1500` ставит N крестьян по кругу в 15 м от героя. `wander 3000` берёт их под управление, как мост берёт тело. Каждый идёт по сети путей к случайной из 68 точек в 30 м, дошёл — к следующей. Все в 30 м от героя, то есть ИИ у всех полный (худший случай).
-- **Длина:** 60 с игрового времени, 1822 такта по 33 мс. Время — `elapsed_wall_ms` из `runner-summary.json`, загрузка (около 3,9 с) в него не входит.
-- Сценарии: [n0](n0.bench), [n20](n20.bench), [n50](n50.bench), [n100](n100.bench); запуск — [run.sh](run.sh).
+- **The machine:** Ryzen 9 3950X (16 cores, 32 stream, 30 GB). There's no kernel restriction, `nice 10`.  `~/gothic-ai/nav-probe` Catalogue, `body-simulation.lock` General Lockdown for Runtime, Codex Assembly Unaffected ([machine.txt](machine.txt): sha runner).
+- **Engine:** `gothic-body-runner` (Linux), main `0920afac` and the test bench team `wander`.  lockstep mode: no window, no sound, no waiting hours.
+- **Scene:** horinis Market (`NW_CITY_MERCHANT_PATH_01`), noon, around its city residents. `arc BAU_953_BAUER N 1500` puts N peasants in a circle in 15 m from the hero. `wander 3000` he takes control of them like a bridge takes over a body. Each one follows a network of paths to a random 68 point in 30 m, and then to the next. Everything is 30 m from the hero, that is, the AI is (complete worst case).
+- **Length:** 60 from game time, 1822 beat on 33 ms. Time – `elapsed_wall_ms` from `runner-summary.json`, download (about 3,9 s) is not included in it.
+- Scripts: [n0](n0.bench), [n20](n20.bench), [n50](n50.bench), [n100](n100.bench); launch — [run.sh](run.sh).
 
-## Один runner
+## One runner
 
-| Идут по сети | Время на 60 с игры | Быстрее реального | Тактов в секунду | Путей пройдено |
+| Going online | Time to 60 from the game | Faster than real | Clocks per second | Paths travelled |
 |---|---:|---:|---:|---:|
-| 0 | 11,0 с | 5,5 | 165 | — |
-| 20 | 12,1 с | 5,0 | 151 | 28 |
-| 50 | 13,7 с | 4,4 | 133 | 77 |
-| 100 | 15,9 с | 3,8 | 114 | 149 |
+| 0 | 11,0 s | 5,5 | 165 | — |
+| 20 | 12,1 s | 5,0 | 151 | 28 |
+| 50 | 13,7 s | 4,4 | 133 | 77 |
+| 100 | 15,9 s | 3,8 | 114 | 149 |
 
-Основная цена — сам мир: город и его жители. Каждый идущий NPC добавляет около 0,05 с на минуту игры. Чем больше NPC в одном мире, тем дешевле каждый: 100 идущих дают 380 секунд хождения NPC в секунду, 50 — 220.
+The price is the world itself: the city and its inhabitants. Each NPC adds about 0,05 per minute of play. The more NPC in one world, the cheaper each one is: 100 walkers give 380 seconds of NPC walking per second, 50 — 220.
 
-## Несколько runner сразу, по 50 идущих
+## A few runner right away 50 moving
 
-| Runner | Каждый быстрее реального | Всего | Время |
+| Runner | Faster than the real | Totally | Time |
 |---:|---:|---:|---:|
-| 1 | 4,4 | 4,4 | 13,7 с |
-| 4 | 2,9 | 11,7 | 25,4 с |
-| 8 | 1,9 | 14,9 | 37,5 с |
-| 16 | 1,0 | 16,2 | 66,1 с |
+| 1 | 4,4 | 4,4 | 13,7 s |
+| 4 | 2,9 | 11,7 | 25,4 s |
+| 8 | 1,9 | 14,9 | 37,5 s |
+| 16 | 1,0 | 16,2 | 66,1 s |
 
-Ryzen упирается в 15–16 реальных времени на всех. Каждый runner и сам занимает несколько ядер: анимации считаются параллельно. Память — около 520 МБ на runner. Все прогоны: [parallel.tsv](parallel.tsv).
+Ryzen it is based on real-time 15–16 on all. Each runner and itself occupies several cores: animations are considered parallel. Memory - about 520 MB on runner. All runs: [parallel.tsv](parallel.tsv).
 
-## Вывод
+## Conclusion
 
-**Часы, а не недели.** 16 миров по 50 обучаемых NPC при 10 решениях в секунду дают около 8 000 решений в секунду, это около 29 млн в час на одном Ryzen. 100 NPC на мир — больше. Обучению ходьбы с действиями игрока обычно нужно от десятков до сотен миллионов шагов, то есть от нескольких часов до суток-двух.
+**Hours, not weeks.** 16 worldly 50 trainee NPC with 10 decisions per second give about 8 000 decisions per second is about 29 million per hour per second Ryzen. 100 NPC world, more. Learning to walk with the player’s actions usually takes tens to hundreds of millions of steps, that is, from a few hours to a day or two.
 
-Узким местом становится не мир, а политика (вывод и обучение GRU) и исполнитель команд движения в мосту (этап 3).
+The bottleneck is not the world, but politics (withdrawal and training GRU) and the executor of the commands of movement in the bridge (stage 3).
 
-## Чего проба не мерила
+## What the test didn't measure
 
-- **Ходьба родная** (поиск пути и `MoveAlgo`), а не политика. С политикой добавятся лучи на каждого NPC и её вывод. Лучи дешёвые, вывод — отдельный вопрос.
-- **Наблюдения тела выключены** (`body_observation.enabled: false`).
-- **Часть крестьян** `arc` поставил на крыши: луч до земли попал в крышу. На скорость это не влияет.
-- **Только Linux**; на Mac runner не собирается.
+- **Native walking** (search for the Way and `MoveAlgo`), Not Politics. With politics, rays will be added to every NPC and its output. Rays are cheap, the conclusion is a separate question.
+- **Body surveillance's off** (`body_observation.enabled: false`).
+- **Part of the peasantry** `arc` I put it on the roof: the ray to the ground hit the roof. It doesn't affect speed.
+- **Only Linux**;  Mac runner is not going to be.

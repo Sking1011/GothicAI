@@ -1,15 +1,15 @@
-# Живая генерация картинки достижения, 2026-10-28
+# Live generation of the image of achievement, 2026-10-28
 
-Проверка модуля [`feat_art.py`](../../../server/src/gothic_ai/feat_art.py) на настоящем `codex exec` (codex-cli 0.164), Mac:
+Checking the [`feat_art.py`](../../../server/src/gothic_ai/feat_art.py) module at present `codex exec` (codex-cli 0.164), Mac:
 
 ```
 GOTHIC_AI_DATA=<папка> uv run python -m gothic_ai.feat_art draw live1 "an empty wolf pelt hanging on a wooden fence post"
 ```
 
-Одна попытка, 57 с от запуска до готовых файлов. Обработка: тушь — 24% площади, акцент — 0,7%, сюжет в исходнике занимал 79% стороны. Проверки границ пройдены.
+One try, 57 from launch to finished files. Processing: mascara - 24% area, accent - 0,7%, the plot in the source was occupied by 79% side. Border checks passed.
 
-- [`engraving.jpg`](engraving.jpg) — гравюра 512 px;
-- [`icon.png`](icon.png) — иконка тоста 128 px в общей рамке;
-- [`prompt.txt`](prompt.txt) — промпт, ушедший в `image_gen`.
+- [`engraving.jpg`](engraving.jpg) — print 512 px;
+- [`icon.png`](icon.png) —  128 px toast icon in general frame;
+- [`prompt.txt`](prompt.txt) — squat `image_gen`.
 
-Что видно: пустая шкура на столбе, а не мёртвый волк, как в первой пробе 2026-10-27 — буквальный `emblem` и запрет крови в блоке стиля работают. Акцент лёг на одну деталь (тряпичная завязка). Вес линии, бумага и рамка совпадают с эмблемами категорий набора v1. В 128 px шкура и столб читаются.
+What you can see: an empty skin on a pole, not a dead wolf, as in the first sample of 2026-10-27 - literal `emblem` and the ban on blood in the style block work. The emphasis lay on one (detail rag cloth). Line weight, paper and frame coincide with emblems of categories of set v1.  128 px: The skin and pillar are read.

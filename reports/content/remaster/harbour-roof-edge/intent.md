@@ -1,70 +1,70 @@
-# Замысел оригинала: Кромка гонтовой кровли хижин порта
+# Original idea: Crop of the shingle roof of the port huts
 
-Ассет `harbour-roof-edge`, шаг М2 [плана проработки мира](../../../../docs/world-detail-plan.md#план-выполнения). Источники:
-- кадры оригинала — сценарий [`harbour-roof-edge.bench`](../../../../scripts/content/harbour-roof-edge.bench) по [камерам](cameras.json);
-- геометрия и UV — куски мира `NEWWORLD/0_-1` (хижины B031, B037) и `NEWWORLD/0_0` (B035, B036), перепись блоков [`census.csv`](../../2026-10-harbour-house/census.csv);
-- раскладка гонтин — наш `roofs-8`: `shingle_bake.py layout --seed 1`, выписка [`roof01-shingles.json`](../../../../data/content/world/roof01-shingles.json).
+Asset `harbour-roof-edge`, step M2 [world-plan](../../../../docs/world-detail-plan.md#implementation-plan). Sources:
+- original frames - [`harbour-roof-edge.bench`](../../../../scripts/content/harbour-roof-edge.bench) script [camera](cameras.json);
+- geometry and UV are chunks of the `NEWWORLD/0_-1` world (B031, B037) and `NEWWORLD/0_0` (B035, B036), block census [`census.csv`](../../2026-10-harbour-house/census.csv);
+- gontin layout – our `roofs-8`: `shingle_bake.py layout --seed 1`, statement [`roof01-shingles.json`](../../../../data/content/world/roof01-shingles.json).
 
-Кадры оригинала генератору не подаются; кусок мира правится как производная (решение пользователя 2026-10-24).
+The original frames are not provided to the generator; the piece of the world is governed as a (derivative the user's decision 2026-10-24).
 
-## Что это за место
+## Setting
 
-- Хижины бедного квартала порта ([арт-библия, порт](../../../../docs/khorinis-art-bible.md#порт-и-бедный-квартал)): рыбаки и подёнщики, дома старые, кровлю латают, но не меняют.
-- Игрок идёт по проулку под самыми свесами: карниз хижины на высоте 2,8–3,3 м над землёй, в двух-трёх метрах от глаз. Скаты видны и сверху, с дороги в верхний город.
+- Huts of the poor quarter of the port ([art bible, port](../../../../docs/khorinis-art-bible.md#port-and-poor-quarter)): fishermen and day laborers, old houses, roof patches, but not changed.
+- The player walks along the alley under the most overhangs: the hut cornice at a height of 2,8–3,3 m above the ground, two or three meters from the eyes. The stingrays are visible from above, from the road to the upper city.
 
-## Главная деталь
+## Main feature
 
-- Гонтовая кровля `NW_CITY_ROOF_01` — крупные гонтины рядами внахлёст, мох, провалы ([лист замысла кровли](../city-roofs/intent.md)). На хижине — 249 м² гонта, у B035 (три хижины) — 739 м².
-- Кромка у оригинала — **плоскость без толщины**: скат — один квадрат текстуры по V (карниз на V 1,013–1,021, конёк на 0,001–0,019), по U — половина квадрата. На карнизе нарисованные гонтины ряда 0 кончаются у кромки, их нарисованный торец (тёмная линия под рядом) стоит на V 1,018, в 1–3 см за кромкой.
-- В мире гонтина на скате хижины — около 74 × 46 см (квадрат текстуры 13,4 × 6,8 м лёг на скат 6,4 × 4,6 м).
+- Ground roof `NW_CITY_ROOF_01` - large gontins in rows overhead, moss, dips ([plan-sheet](../city-roofs/intent.md)). In the hut 249 m² squint B035 (three huts) 739 m².
+- The edge of the original is **plane thick**: a ray is one square of texture on V (cornice on V 1,013–1,021, skating on 0,001–0,019), on U - half square. On the eaves, the painted gontins of the 0 series end at the edge, their drawn end (dark line under the row) stands on V 1,018, in 1–3 cm behind the edge.
+- In the world of gontine on the ray of the hut - about 74 × 46 cm (square texture 13,4 × 6,8 m lay on the slope 6,4 × 4,6 m).
 
-## Силуэт и пропорции
+## Silhouette and proportions
 
-Замер сечений по куску `0_-1`, скат B037 над входом:
-- **карниз:** кромка ската лежит на верхнем углу лобовой доски `WOODBEAM_02`; наружная грань доски идёт от кромки вниз на 30 см и наружу на 5 см. Гонт с доской заподлицо — свеса нет;
-- **фронтон:** вдоль ската лежит ветровая балка `WOODBEAM_02` 32 × 30 см, её верх — в плоскости кровли; гонт обрывается на её внутреннем краю;
-- **конёк:** нарисованная коньковая доска; скаты сходятся без общих вершин.
+Measurement of sections on a piece of `0_-1`, B037 stingray above the entrance:
+- **cornice:** ridge-side top-corner `WOODBEAM_02`; the outer face of the board goes from the edge down to 30 cm and outward to 5 cm. The sleeve is not covered with a sleeve;
+- **fronton:** along the slope lies the wind beam `WOODBEAM_02` 32 × 30 cm, its top is in the plane of the roof; horn breaks off at its inner edge;
+- **skate:** skateboard; stingrays converge without common peaks.
 
-Число кромок по сверке правки: в `0_-1` — 20 карнизов, 16 фронтонов, 32 конька; в `0_0` — 36 карнизов, 28 фронтонов, 24 конька.
+Number of edges by editing reconciliation: in `0_-1` — 20 cornices, 16 pediments, 32 skate;  `0_0` — 36 cornices, 28 gables, 24 skate.
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Damn it | Class class | Action |
 |---|---|---|
-| кромка кровли без толщины | ограничение | у карниза — торцы гонтин ряда 0 по нарисованным швам, толщина по бейку (2,2–3,2 см), под ними стартовый ряд 1,8 см; на фронтоне — торцы рядов пилой над ветровой балкой |
-| гонт с лобовой доской и ветровой балкой заподлицо | ограничение | гонт выходит за лобовую доску на 3–6 см (капельник); ветровая балка остаётся открытой |
-| ряды и швы гонта, мох | замысел | торцы встают ровно на нарисованные швы и линию торцов; цвет торцов — из той же гонтины |
-| конёк — нарисованная доска | замысел | не трогаем |
-| кривизна самостроя (П2) | замысел | кромка идёт по прежнему ребру ската, ничего не выпрямляется; торцы неровные по раскладке бейка |
+| roof-line | restriction | at the cornice - the ends of the gontins of the 0 series on the painted seams, the thickness of the bake (2,2–3,2 cm), under them the starting row 1,8 cm; on the pediment - the ends of rows with a saw over the wind beam |
+| head-shoulder and the wind beam is flushed | restriction | the shingle goes behind the front board on 3–6 cm (drop-drop); windbeam remains open |
+| rows and seams of shingle, moss | design | the ends stand exactly on the painted seams and the line of ends; squirting-colored |
+| skateboard | design | unmoved |
+| self-constructing curvature (P2) | design | the edge is still on the edge of the ramp, nothing straightens; baking-side |
 
-## Неоднозначности: здесь деталь наша
+## Ambiguities resolved by our own design
 
-- Толщина края: у оригинала её нет. Берём толщину гонтин из бейка `roofs-8` (исторические колотые гонтины 2–3 см у торца) и двойной ряд у карниза, как кладут кровельщики. Тонкое читается новым ([дефолт 9a](../../../../docs/remaster-defaults.md)), поэтому не тоньше бейка.
-- На фронтоне торцы рядов поднимаются над нарисованным полем на 4 см вглубь ската и кончаются на внутренней кромке ветровой балки: балка — главная линия фронтона, её не закрываем.
+- The thickness of the edge: the original does not have it. We take the thickness of the gontins from the `roofs-8` bake (historically punctured gontins 2–3 cm at the end) and a double row at the eaves, as the roofers put the roofers. Thin is read new ([default 9a](../../../../docs/remaster-defaults.md)), so no thinner than a baking.
+- On the pediment, the ends of the rows rise above the painted field on 4 cm deep into the ramp and end on the inner edge of the wind beam: the beam is the main line of the pediment, it is not closed.
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Бедная, но жилая: кромка рваная, разной длины, с щелями между гонтинами, но не разваливается. Ровной «новой» планки по краю быть не должно.
+- Poor but residential: the edge is torn, of different lengths, with gaps between the gontins, but does not fall apart. A "new" edge should not be on the edge.
 
-## Правила квартала
+## District rules
 
-- [П1](../../../../docs/khorinis-art-bible.md#правила-кварталов) — постоянная сырость; [П2](../../../../docs/khorinis-art-bible.md#правила-кварталов) — кривизна самостроя. Область: хижины B031, B035–B037.
-- [О1](../../../../docs/khorinis-art-bible.md#общие-материалы): текстура гонта общая, её не трогаем; торцы берут её же цвет.
+- [P1](../../../../docs/khorinis-art-bible.md#rules-of-the-quarters) — humidity; [P2](../../../../docs/khorinis-art-bible.md#rules-of-the-quarters) — crookedness. Area: huts B031, B035–B037.
+- [Oh1](../../../../docs/khorinis-art-bible.md#general-materials): the texture of the shingle is common, we do not touch it; the ends take its color.
 
-## Список сохранения
+## Preservation checklist
 
-1. Силуэт кровли — скаты, конёк, карниз и фронтоны — на 1 и 2 одинаков? Если нет — где отличается.
-2. Ряды гонта на скате на 1 и 2 те же: та же ширина гонтин и то же число рядов (в пределах одного)? Назови оба числа.
-3. Провалы в гонте на 1 и 2 на тех же местах и в том же числе?
-4. Мох и тон гонта на 1 и 2 одинаковы: кровля не светлее и не чище? Если нет — где светлее.
-5. Лобовая доска под карнизом и ветровая балка фронтона на 1 и 2 на тех же местах и той же ширины?
-6. Карниз на 1 и 2 так же неровный, как скат (просадка, кривизна)? Если нет — где ровнее.
+1. The silhouette of the roof - stingrays, skates, cornice and pediments - on 1 and 2 are the same? If not, where is different.
+2. The shingle rows on the ray on 1 and 2 are the same: the same width of the gontes and the same number of (rows within the same range)? Name both numbers.
+3. Failures in the shingle on 1 and 2 in the same places and in the same place?
+4. Moss and shingle tone on 1 and 2 are the same: roofing is neither lighter nor cleaner? If not, where is the lighter.
+5. Frontal board under the eaves and wind beam gable on 1 and 2 in the same places and the same width?
+6. The cornice on 1 and 2 is as uneven as the stingray (drainage, curvature)? If not, where is it more smooth.
 
-## Свойства нашего кадра
+## Properties of our frame
 
-P1. У кромки кровли видна толщина: на карнизе — торцы отдельных гонтин со щелями между ними, на фронтоне — ступени рядов; это не одна гладкая планка по краю.
-P2. Кромка не светлее гонта рядом: светлой новой планки по краю нет. Торцы темнее лица гонтин, как сырое торцевое волокно, но со щелями и разной длины, а не сплошной чёрный контур.
+P1. At the edge of the roof is visible thickness: on the cornice - the ends of individual gontins with gaps between them, on the pediment - the steps of rows; it's not one smooth bar on the edge.
+P2. The edge is not lighter than the shingle next to: there is no bright new bar along the edge. The ends are darker than the face of the gontine, like raw end fiber, but with slits and different lengths, rather than a solid black contour.
 
-## Отступления
+## Deviations
 
-Нет. Толщина кромки — объём там, где оригинал не дал ни объёма, ни рисунка: добавка без смены главной детали (решение пользователя 2026-10-24, [план проработки мира](../../../../docs/world-detail-plan.md#правила)).
+No. Edge thickness is the volume where the original did not give either volume or pattern: add without changing the (main part user decision 2026-10-24, [world-plan](../../../../docs/world-detail-plan.md#rules)).

@@ -1,298 +1,298 @@
-# Ключевые позы ударов в играх: заряженный удар сверху, рипост с жертвой, толчок плечом
+# Key Poses of Shooting in Games: Charged Shot from Above, Repost with the Victim, Shoulder Push
 
-Заметка исследования от 2026-11-01. Что делают аниматоры игр (не биомеханика — она в соседней заметке). Принятые обозначения: герой смотрит на цель (+Z, «вперёд»), меч в правой руке, высоты — от земли в сантиметрах для человека Готики (таз в боевой стойке `S_1HRUN` ≈ 79–84 см, узел головы ≈ 140–143 см). Кадры — при 25 к/с, как у клипов Готики, если не сказано иное. «(оценка)» и «(мнение)» помечают то, что не взято из источника.
+Research note from 2026-11-01. What Game Animators Do (Not Biomechanics – It’s in the Next Note). Accepted designations: the hero looks at the target (+Z, "forward"), the sword in his right hand, heights - from the ground in centimeters for a Gothic man (pelvis in the battle rack `S_1HRUN` ≈ 79–84 cm, head knot ≈ 140–143 cm). Footage - at 25 k / s, as in the clips of Gothic, unless otherwise stated. "(estimate)" and "(opinion)" mark what is not taken from the source.
 
-Замеры Готики сделаны мной по базе игрока: клипы `HUMANS_1HST1-S_1HATTACK`, `HUMANS_1HST2-S_1HATTACK`, `HUMANS-S_1HATTACK`, `HUMANS-T_STUMBLE(B)`, `HUMANS-T_DEAD(B)` и события `HUMANS*.MDS` через [`gothic_anim.py`](../../scripts/content/anim/gothic_anim.py). Это описание стиля словами и числами, а не позы для переноса.
+The Gothic measurements were made by me on the player's base videos `HUMANS_1HST1-S_1HATTACK`, `HUMANS_1HST2-S_1HATTACK`, `HUMANS-S_1HATTACK`, `HUMANS-T_STUMBLE(B)`, `HUMANS-T_DEAD(B)` events `HUMANS*.MDS` via [`gothic_anim.py`](../../scripts/content/anim/gothic_anim.py). It is a description of style in words and numbers, not postures for transference.
 
-## 1. Как строят ключевую позу, которую читают с камеры сзади-сверху
+## 1. How to build a key pose, which is read from the camera from behind and above
 
 ### Takeaway
-Ключевую позу удара делают одной ясной картинкой: быстро приходят в неё, коротко держат, бьют за несколько кадров и снова держат позу после попадания; вес продаёт проводка и пауза, а не длинный замах. Готовых процентов «насколько выше реального» никто не даёт — правило одно: «реальность никогда не выглядит достаточно реальной», и преувеличение должно быть одинаковым во всей игре.
+The key position of the blow is made with one clear picture: quickly come into it, hold it briefly, beat for several frames and again hold the posture after being hit; weight sells wiring and pause, not a long stroke. No one gives the finished percentages "as high as the real" – the rule is one: "reality never looks real enough", and the exaggeration should be the same throughout the game.
 
 ### Cited Findings
-- **Три фазы и приоритет управления.** Удар делят на предвосхищение, вершину (контакт) и откат; у NPC предвосхищение длиннее, чтобы игрок успел среагировать, у героя — коротко, чтобы не отставать от кнопки; «ощущение» героя важнее эстетики анимации — [Game Anim, «Basics: Fast vs Slow», 2005](https://www.gameanim.com/?p=115).
-- **Предвосхищение против отзывчивости (Cooper).** Дизайнеры просят минимум кадров замаха, аниматоры — максимум; слишком короткий замах лишает удар веса, слишком длинный «убирает у игрока ощущение власти»; у NPC замах желательно длиннее для чтения. Конкретных чисел кадров в отрывке нет — [Jonathan Cooper, Game Anim, гл. 3, отрывок на Game Developer, 2019](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
-- **Вес через время (Cooper).** «Чем быстрее движение, тем меньше веса, и наоборот»; удар в 2 кадра ощущается быстрее, чем в 5; меч может стартовать быстро, а вес получить медленной проводкой обратно в стойку; отдача пушки добавляет вес, не замедляя выстрел — [Cooper, Game Developer](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
-- **Преувеличение (Cooper).** «Real life never looks real enough»; удар «продают» подбросом противника, чтобы его читали с далёкой камеры; преувеличение должно быть единым на всю игру, иначе выделяется; дуги после мокапа чистят; голова после удара срывается со своей дуги позже тела — [Cooper, Game Developer](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
-- **Позы держат, а не тянут (Eric Williams).** В позу замаха надо прийти быстро и коротко подержать: «движение не нужно, когда поза уже достигнута»; позу делать «через край»; в контакте — одна лучшая поза, как стоп-кадр; атакующий читается сильным, жертва — раненой; после попадания держать одну ключевую позу и тратить на неё больше кадров, чем на возврат в стойку — [pushing buttons, Attack Animations Part 1, 2009](https://pushing-buttons.blogspot.com/2009/01/attack-animations-part-1.html).
-- **Длинный замах допустим, если в позу «впрыгивают».** Комментаторы того же поста: отзывчивость — это время от нажатия до видимой реакции; длинный замах героя приемлем, если поза достигается сразу и награда велика (тяжёлое оружие Ninja Gaiden, Benkei в Genji, Zangief) — [там же, комментарии](https://pushing-buttons.blogspot.com/2009/01/attack-animations-part-1.html).
-- **Числа кадров у Williams.** Аниматору всегда дают диапазон кадров — общий или по четырём отрезкам: замах, контакт, проводка, откат; кадр попадания сильнее всего задаёт темп игры; ориентиры при 60 к/с: джеб 3D-файтинга попадает на 8–10 кадре, первый удар Кратоса (квадрат) — около 12-го (≈0,2 с) — [Attack Animations Part 2](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-2.html).
-- **Движение корня в ударе (Williams).** Способы перемещения между ударами: «plant» (шаги, верно, но вяло), «slide» (поза, потом скольжение, хорош для дальних), «shuffle» (переступание со скольжением, переносит смещение в удар); заранее решить, идёт ли смещение до попадания, на нём или после; слишком плавная кривая скучна, слишком резкий спад — дёрган — [Part 2](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-2.html).
-- **Числа Dark Souls 3 для врагов.** Сигнал атаки + сама атака — не меньше 340 мс (дольше для первой встречи); активный хитбокс 2–4 кадра; конечная поза — не меньше 170 мс (240 мс, если это приманка); возврат обычно самая длинная фаза; время реакции по модели человека — восприятие ~100 мс, решение ~70 мс, движение ~70 мс; задержка ввода DS3 по замеру автора 60–100 мс; одинаковые открывающие позы с разной длительностью — приём сложности — [Jerry Zhang, Anatomy of an Enemy Attack in Dark Souls 3, 2022](https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3).
-- **Силуэт в третьем лице.** Игрок читает состояние персонажа прежде всего по контуру; атакам нужна самая сильная читаемость; при свободной камере чистый силуэт со всех сторон не гарантирован; проверка — залить позу сплошным цветом — [anim.works, 1st vs 3rd person](https://anim.works/?p=23594); [anim.works, Mastering your silhouette](https://anim.works/?p=28648) (пересказ поиска, страницы не открывал целиком).
-- **Мокап как основа, ключи сверху.** Naughty Dog (Uncharted, GDC 2008): ключи поверх мокапа ради преувеличения, которое актёр не сыграет; мокап нарочно прореживали, иногда до одних ключевых поз; «мокап бедняка» по видео: подчеркнуть позы, добавить «удар» во время, «защёлкнуть» крайние позы, убрать лишние паузы; 40% мокапа и 60% ключей — [Game Anim, Uncharted Animation pipeline](https://www.gameanim.com/?p=192).
-- **God of War 2018.** Мокап ограничен тем, что может сыграть человек, это давало правдоподобие; первый проход показался пресным, и в анимацию вернули стиль старых частей (Bruno Velazquez, GDC 2019) — [GameRevolution, пересказ доклада](https://www.gamerevolution.com/?p=513433); топор в руке Кратоса увеличен примерно на 20%, подмена спрятана в анимации снятия со спины — [GamesRadar](https://www.gamesradar.com/god-of-war-dev-reveals-that-kratos-axe-grows-bigger-when-its-in-his-hand); вход в стойку со щитом — общий бленд всего тела на 3–5 кадров вместо отдельных переходов (оценка Kristjan Zadziuk) — [Game Developer](https://gamedeveloper.com/production/creating-fluid-combat-animations-for-the-new-i-god-of-war-i-).
-- **Удержание позы.** «Moving hold» держит ключевую позу долго и не мёртво: через позу-перелёт (чуть преувеличенный вариант) с долгим мягким входом, плюс дыхание, глаза, мелкие поправки головы; риски — «плавающее» CG-движение или замерший манекен — [Animation Mentor, Shawn Kelly](https://animationmentor.com/blog/why-all-animators-need-to-master-the-moving-hold); проще всего оживить удержание дыханием — [Blender 2.5 Character Animation Cookbook](https://www.oreilly.com/library/view/blender-25-character/9781849513203/ch09s03.html).
-- **Сильные ключи при жёстком лимите кадров.** Mariel Cartwright (Skullgirls, GDC 2014): как передать замах и время, когда дизайнер даёт на удар шесть кадров — [Game Anim](https://www.gameanim.com/?p=10818).
-- **Kimodo «осторожна».** Правило kimodo-practical: ждать недобора амплитуды, генерировать естественный темп и ускорять в игре — пересказ в [отчёте про Kimodo](<../../reports/Kimodo связки моделей и приёмы.md>).
+- **Three phases and management priority.** The strike is divided into anticipation, top (contact) and recoil;  NPC has a longer anticipation for the player to react, the hero has a short one to keep up with the button; "the feeling of" the hero is more important than the aesthetics of animation — [Game Anim, "Basics: Fast vs Slow", 2005](https://www.gameanim.com/?p=115).
+- **Anticipation vs. responsiveness (Cooper).** Designers ask for a minimum of swing shots, animators - maximum; too short a stroke loses weight, too long takes away "the player’s sense of power";  NPC swings are preferably longer to read. There are no specific numbers of frames in the excerpt — [Jonathan Cooper, Game Anim, slur. 3, piece Game Developer, 2019](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
+- **Weight through time (Cooper).** "The faster the movement, the less weight, and vice versa"; the impact in the 2 frame is felt faster than in the 5; the sword can start quickly and the weight can be obtained by slow wiring back into the rack; the recoil of the gun adds weight without slowing down the shot — [Cooper, Game Developer](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
+- **Exaggeration (Cooper).** "Real life never looks real enough"; the strike is "sold" by throwing an enemy to be read from a distant camera; exaggeration must be uniform throughout the game, otherwise it stands out; arcs after mocaps cleaned; head after impact breaks off its arc later than the body — [Cooper, Game Developer](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
+- **Poses hold, not pull (Eric Williams).** In the swing position, you need to come quickly and briefly hold: Movement "is not necessary when the posture has already been achieved."; "crouch"; in contact - one of the best postures, like a stop frame; the attacker is strong, the victim is wounded; after getting hit, hold one key position and spend more shots on it than on returning to the rack — [pushing buttons, Attack Animations Part 1, 2009](https://pushing-buttons.blogspot.com/2009/01/attack-animations-part-1.html).
+- **A long swing is allowed if the pose "jumps in".** Commentators of the same post: responsiveness is the time from clicking to visible reaction; A long swing of the hero is acceptable if the pose is achieved immediately and the reward is great (heavy weapon Ninja Gaiden, Benkei in the game Genji, Zangief) — [ibid., comments](https://pushing-buttons.blogspot.com/2009/01/attack-animations-part-1.html).
+- **Number of personnel at Williams.** The animator is always given a range of frames - general or in four segments: swing, contact, wiring, rollback; the shot is the most powerful set the pace of the game; landmarks at 60 f/s: the 3D-fighting jab falls on the 8–10 frame, the first Kratos strike (square) - about 12-th (≈0,2 s a sq) — [Attack Animations Part 2](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-2.html).
+- **Root movement in impact (Williams).** Modes of moving between strokes: "plant" (steps, right, but sluggish), "slide" (posture, then slip, good for long-distance), "shuffle"(stepping with slip, transfers the displacement to impact); decide beforehand whether the displacement is before, on or after hitting; too smooth curve boring, too sharp decline - turbulent — [Part 2](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-2.html).
+- ** Dark Souls 3 numbers for enemies.** Attack signal + attack itself – not less than 340 ms (longer for the first meeting); hitbox 2–4 frame; final pose – not less than 170 ms (240 ms if it is bait); return is usually the longest phase; human reaction time – perception of ~100 ms, decision ~70 ms, movement ~70 ms; delay in DS3 input by the author's 60–100 ms; the same opening poses with different duration - the reception of complexity — [Jerry Zhang, Anatomy of an Enemy Attack in Dark Souls 3, 2022](https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3).
+- **Silhouette in the third person.** The player reads the state of the character primarily by the outline; attacks need the strongest readability; with a free camera, a clean silhouette on all sides is not guaranteed; check - pour the pose with a solid color — [anim.works, 1st vs 3rd person](https://anim.works/?p=23594); [anim.works, Mastering your silhouette](https://anim.works/?p=28648) (search results, the pages did not open the entire page).
+- **Mocap as a base, keys on top.** Naughty Dog (Uncharted, GDC 2008): keys over the mocap for exaggeration, which the actor will not play; mocaps were deliberately thinned, sometimes to some key poses; "mocap of the poor man" on the video: emphasize the poses, add "hit" at time, "click" extreme poses, remove unnecessary pauses; 40% mocapa and 60% keys — [Game Anim, Uncharted Animation pipeline](https://www.gameanim.com/?p=192).
+- **God of War 2018.** Mocap is limited to what a human can play, it gave credibility; the first passage seemed bland, and the animation returned the style of the old parts (Bruno Velazquez, GDC 2019) — [GameRevolution, retelling](https://www.gamerevolution.com/?p=513433); the axe in Kratos' hand is increased by about 20%, the substitution hidden in the animation of the back-up shoot — [GamesRadar](https://www.gamesradar.com/god-of-war-dev-reveals-that-kratos-axe-grows-bigger-when-its-in-his-hand); entrance to the rack with the shield - a common whole body blend on 3–5 frames instead of individual transitions (assessment Kristjan Zadziuk) — [Game Developer](https://gamedeveloper.com/production/creating-fluid-combat-animations-for-the-new-i-god-of-war-i-).
+- **Holding the posture.** "Moving hold" holds the key pose for a long time and is not dead: through a pose-flight (a slightly exaggerated version) with a long soft entrance, plus breathing, eyes, minor corrections of the head; risks: a "floating" CG movement or a frozen dummy — [Animation Mentor, Shawn Kelly](https://animationmentor.com/blog/why-all-animators-need-to-master-the-moving-hold); it is the easiest way to revive the breath — [Blender 2.5 Character Animation Cookbook](https://www.oreilly.com/library/view/blender-25-character/9781849513203/ch09s03.html).
+- **Strong keys with a strict limit of personnel.** Mariel Cartwright (Skullgirls, GDC 2014): how to convey the swing and the time when the designer gives six frames to the stroke — [Game Anim](https://www.gameanim.com/?p=10818).
+- **Kimodo "cautiously".**  kimodo-practical rule: wait for amplitude shortfall, generate natural pace and accelerate in the game [report Kimodo](<../../reports/Kimodo связки моделей и приёмы.md>).
 
 ### Inferences
-- **Линия действия (мнение).** В каждой ключевой позе одна главная кривая от опорной стопы до кисти или плеча: в вершине замаха — «С» назад (передняя стопа → выгнутая спина → поднятая кисть), в попадании — почти прямая от задней стопы через таз к клинку, в толчке — прямая от задней пятки к ведущему плечу. Если линия ломается в пояснице или в запястье, поза читается слабой.
-- **Камера сзади-сверху (мнение).** Движения строго от камеры и к камере сокращаются в перспективе и не читаются. Поэтому: поднятый клинок держать правее головы (на 5–15 см), а не прямо за ней; укол вести чуть по диагонали, а не точно в экран; толчок плечом ставить боком к направлению хода — спина и левое плечо видны с камеры. Сбоку проверять «С»-дугу замаха и длину выпада, сзади — что кисть, клинок и ведущее плечо не прячутся за головой и корпусом.
-- **Преувеличение (оценка).** Числа никто не даёт. Рабочее правило: крайние позы на 10–20% дальше реальных по выносу кисти, высоте вершины и длине выпада, но не за пределом суставов (биомеханика — в соседней заметке). Kimodo занижает амплитуду, поэтому ключи стоит ставить на верхней границе этого запаса. Стиль держать одним для всех трёх ходов и рядом с оригинальными ударами (раздел 5).
-- **Предвосхищение против отзывчивости (вывод).** У героя первый видимый отклик должен быть в первые 2–3 кадра после нажатия (поза замаха «впрыгивает»), а длину замаха дальше задаёт держание позы. Готика делает именно так (раздел 5). Для NPC — наоборот: держание видно не меньше 0,34 с до попадания (DS3).
-- **Брейкдауны (мнение).** Между ключами нужен хотя бы один промежуточный ключ с «последовательным изломом»: таз уже повернулся, плечи ещё нет, кисть и клинок отстают. Без него интерполяция Kimodo или сплайна даёт одновременный поворот всего тела, который выглядит деревянным.
+- **Line of action (opinion).** In each key pose, there is one main curve from the supporting foot to the hand or shoulder: at the top of the swing, the "C" is backward (front foot → arched back → raised hand) in the hit - almost straight from the back foot through the pelvis to the blade, in the push - straight from the back heel to the leading shoulder. If the line breaks in the lower back or wrist, the posture is read weak.
+- **Camera from behind and above (opinion).** Movements strictly from the camera to the camera are shortened in perspective and not readable. Therefore: hold the raised blade to the right of the head (5–15 cm), and not directly behind it; injection to lead slightly diagonally, not exactly into the screen; push shoulder to put side to the direction of travel - back and left shoulder are visible from the camera. On the side, check the "C" arc of stroke and the length of the drop, on the back - that the brush, blade and driving shoulder do not hide behind the head and body.
+- **Exaggeration (estimation).** No one gives a number. Working rule: extreme poses on 10–20% beyond the real hand, top height and protrusion length, but not beyond the joints (biomechanics - in the next note). Kimodo lowers the amplitude, so the keys should be placed on the upper boundary of this stock. Style to keep one for all three moves and next to the original kicks (section 5).
+- **Anticipation vs. responsiveness (conclusion).** The hero’s first visible response should be in the first 2–3 frame after pressing (the swing pose "jumps in"), and the length of the swing further sets the holding of the pose. Gothic does just that (section 5). For NPC, the opposite is true: the holding is visible at least 0,34 s before hitting (DS3).
+- **Breakdowns (opinion).** Between the keys need at least one intermediate key with a "sequential fracture": the pelvis has already turned, the shoulders are not yet, the hand and blade lag behind. Without it, the interpolation of Kimodo or splice gives a simultaneous rotation of the whole body, which looks wooden.
 
 ### Gaps
-- Не найдено ни одного источника с числами преувеличения поз в процентах или сантиметрах против реального движения — только качественные правила.
-- Книгу Cooper целиком (главы про бой и камеру) не читал: доступен только отрывок гл. 3.
-- Доклады GDC Vault (God of War, For Honor) закрыты: использованы пересказы.
+- No source was found with the numbers of exaggeration of postures in percentages or centimeters against real movement - only qualitative rules.
+- I have not read the entire Cooper book (chapters about combat and camera): only a passage of the book is available. 3.
+-  GDC Vault (God of War, For Honor) Reports Closed: Retelling Used.
 
-## 2. Заряженные тяжёлые удары: держимая поза, петля удержания, время от отпускания до попадания
+## 2. Charged heavy blows: holding posture, retention loop, time from release to hit
 
 ### Takeaway
-У игр заряд — это держание вершины замаха, где читается рост силы (ступени, вспышка, приседание на последней ступени), а время от отпускания до попадания постоянно и короче, чем полный замах. Пересидевший заряд либо слабеет (Monster Hunter), либо удар срывается сам; тяжёлые удары защищены супербронёй только у тяжёлых классов оружия.
+In games, the charge is holding the top of the swing, where the growth of strength is read (steps, flash, squatting on the last step), and the time from letting go to hitting is constant and shorter than a full swing. The overloaded charge either weakens (Monster Hunter), or the impact is derailed by itself; heavy impacts are protected by super armor only for heavy weapons.
 
 ### Cited Findings
-- **Elden Ring: отпускание с постоянным временем.** Заметка в таблице кадров: если держать R2 дольше начального отрезка, время от отпускания до удара всегда одно и то же, пока заряд не полон — [Elden Ring frame data sheet](https://docs.google.com/spreadsheets/d/1j_V6bqG87xOKjMwQLlfOQ2kEsMZyVCBPv0WV6xgciWo) (пересказ поиска, таблица не открылась).
-- **Elden Ring: сколько добавляет заряд (30 к/с).** Muleta: укол на 36 кадре (1,20 с), с зарядом — на 69 (2,30 с) — [eldenring.wiki.gg](https://eldenring.wiki.gg/wiki/Unique_Skill:_Muleta); Shield Crash: без заряда рывок попадает на 33 (1,10 с), таран — на 49 (1,63 с), слабый заряд добавляет удар на 40 и сдвигает таран на 56 (1,87 с) — [eldenring.wiki.gg](https://eldenring.wiki.gg/wiki/Skill:_Shield_Crash); Lightspeed Slash: с зарядом рывок на 52 кадре вместо 30 — [eldenring.wiki.gg](https://eldenring.wiki.gg/wiki/Unique_Skill:_Lightspeed_Slash). Значения кадров вики — при 30 к/с (1 кадр = 0,0333 с).
-- **Elden Ring: супербронь.** Тяжёлые атаки двумя руками дают её у больших мечей, изогнутых больших мечей, больших катан, больших топоров, молотов, больших молотов, больших копий; у колоссального оружия — всегда; булава даёт её и на одноручные тяжёлые и заряженные удары и даже **пока заряд держится**; так же Ghiza's Wheel — [eldenring.wiki.gg, Hyper Armor](https://eldenring.wiki.gg/wiki/Hyperarmor). Прямые мечи (наш класс) в списке не названы.
-- **Monster Hunter World, большой меч.** Три ступени заряда на каждом из трёх заряженных ударов; герой светится ярче на каждой ступени; на третьей делает «быстрое приседание», по которому удобно отпускать; передержка третьей ступени снижает силу до второй; удар по герою, отбрасывание, уклонение или обрыв комбо сбрасывают заряд; плечевой «таран» (tackle) во время заряда сохраняет уровень True Charged Slash и гасит вздрагивание от ударов — [Kiranico, Great Sword guide](https://mhworld.kiranico.com/guide/great-sword). Длительности ступеней на странице нет.
-- **Monster Hunter Wilds.** Отпускать, когда охотник «вспыхивает и светится красным» — [Icy Veins, Great Sword Guide](https://www.icy-veins.com/monster-hunter-wilds/great-sword-guide) (пересказ поиска).
-- **For Honor: метка тяжёлого.** Неблокируемые удары помечены красным следом оружия и значком, их всё равно можно парировать и уклониться — [Ubisoft, Terminology Guide](https://www.ubisoft.com/en-us/game/for-honor/news-updates/6XEM2qUiwcokp753uCzgkz/for-honor-terminology-guide); с патча 6.65.3 (февраль 2026) метка неблокируемого показывается 600 мс вместо 500, атаку замедлили на 100 мс ради читаемости — [патч 6.65.3](https://www.ubisoft.com/es-es/game/for-honor/news-updates/KIIUtpNbntJaWBcnulpun/patch-notes-6653-for-honor); цепной тяжёлый сверху у Conqueror — 800 мс вместо 900 — [патч 2.36.3](https://www.ubisoft.com/en-us/game/for-honor/news-updates/1OBhqnANLD7C5Itm7ObLld/patch-notes-2363-for-honor).
-- **For Honor: заряд толчка Warden.** Полностью заряженный Shoulder Bash получает «неостановимость», большую скорость и дальность рывка и может прибить цель к стене — фан-вики до сезона 7 (пересказ поиска, страница [вики](https://breezewiki.discard.no/forhonor/wiki/Warden) закрыта от ботов); в сезоне 7 заряд можно отменять позже, а следить за целью стал лучше — [Ubisoft, Season 7 Warden](https://www.ubisoft.com/en-us/game/for-honor/news-updates/1TijqKlLaPNoqGWJcPuPdN/season-7-fighter-update-warden).
-- **Mordhau.** Времена ударов в патчах меняют шагами по 25 мс; самый длинный «release» назван 525 мс — [devtrackers, Patch 7 rundown](https://devtrackers.gg/mordhau/p/9dd82f69-patch-7-rundown) (пересказ поиска; полная таблица оружия на вики платная).
-- **No Rest for the Wicked.** Начатый тяжёлый удар доводится до конца, промах наказывают; особые атаки врагов отдельной вспышкой не помечены, их учат по замаху — пересказ источников в [нашем отчёте про боёвку NRFTW](<../../reports/Боёвка No Rest for the Wicked на рельсах Готики.md>); у особых ударов NRFTW хвалят вес и то, как «всё тело реагирует на удар меча о землю» (Arthur Munoz, Maya) — [80.lv](https://80.lv/articles/a-closer-look-at-no-rest-for-the-wicked-s-attack-animations/). Как устроены их заряженные удары, публично не описано.
-- **Задержанные удары как приём.** Одинаковые открывающие позы с разным временем держания, длинная конечная поза как приманка — [DS3 anatomy](https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3).
-- **Наша проба Kimodo.** Заряженный удар из трёх частей прошёл отсев 8 из 8: меч над головой клинком назад, удержание, рубящий вниз — кисть падает на 111–116 см со скоростью 5,6–6,7 м/с — [отчёт «Свои анимации для боя»](<../../reports/Свои анимации для боя.md>).
+- **Elden Ring: let-off steady.** Note in the frame sheet: if you keep R2 longer than the initial period, the time from release to impact is always the same until the charge is full – [Elden Ring frame data sheet](https://docs.google.com/spreadsheets/d/1j_V6bqG87xOKjMwQLlfOQ2kEsMZyVCBPv0WV6xgciWo) (search retelling, the table does not open).
+- **Elden Ring: how much charge is added (30 k/s).** Muleta: injection on the 36 frame (1,20 s), with a charge - on 69 (2,30 s a charge) — [eldenring.wiki.gg](https://eldenring.wiki.gg/wiki/Unique_Skill:_Muleta); Shield Crash: without charge, the jerk hits 33 (1,10 s), the ram - on 49 (1,63 s) the weak charge adds a kick to 40 and shifts the battering ram to 56 (1,87 s a slug) — [eldenring.wiki.gg](https://eldenring.wiki.gg/wiki/Skill:_Shield_Crash); Lightspeed Slash: with a charge of a jerk on a 52 frame instead of 30 — [eldenring.wiki.gg](https://eldenring.wiki.gg/wiki/Unique_Skill:_Lightspeed_Slash). The values of the wiki frames are at 30 k / s (1 frame = 0,0333 s).
+- **Elden Ring: superarmour.** Heavy attacks with two hands give it to large swords, curved large swords, large katanas, large axes, hammers, large hammers, large spears; with a huge weapon, always; the mace gives it to one-handed heavy and charged blows and even **while the charge is held**; equally Ghiza's Wheel — [eldenring.wiki.gg, Hyper Armor](https://eldenring.wiki.gg/wiki/Hyperarmor). Direct Swords (our class) are not listed.
+- **Monster Hunter World, sword.** Three charge stages on each of the three charged impacts; the hero glows brighter on each step; on the third makes a "quick squat", which is convenient to let go; third-stage overexposure reduces force to second; A hit on the hero, throwing away, dodging or breaking a combo drops the charge; the shoulder " ram (tackle) during charge retains True Charged Slash and extinguishes the flinching from the impacts — [Kiranico, Great Sword guide](https://mhworld.kiranico.com/guide/great-sword). There are no steps on the page.
+- **Monster Hunter Wilds.** Let go when the hunter "flares up and glows red" - [Icy Veins, Great Sword Guide](https://www.icy-veins.com/monster-hunter-wilds/great-sword-guide) (search retelling).
+- **For Honor: The heavy mark.** Unblockable strikes are marked with a red trace of weapons and a badge, they can still be parried and evaded — [Ubisoft, Terminology Guide](https://www.ubisoft.com/en-us/game/for-honor/news-updates/6XEM2qUiwcokp753uCzgkz/for-honor-terminology-guide); with the 6.65.3 patch (February 2026) tag unblockable shown by 600 ms instead of 500, the attack slowed down on 100 ms for readability — [patch 6.65.3](https://www.ubisoft.com/es-es/game/for-honor/news-updates/KIIUtpNbntJaWBcnulpun/patch-notes-6653-for-honor); chain heavy on top of Conqueror — 800 ms instead of 900 — [patch 2.36.3](https://www.ubisoft.com/en-us/game/for-honor/news-updates/1OBhqnANLD7C5Itm7ObLld/patch-notes-2363-for-honor).
+- **For Honor: thrust charge Warden.** Fully charged Shoulder Bash gets "unstoppable," greater speed and snatch range and can nail a target to the wall - fan wikis before 7 season (search retelling, [wick](https://breezewiki.discard.no/forhonor/wiki/Warden) page closed from bots);  7 season can be cancelled later, and the goal is better to monitor — [Ubisoft, Season 7 Warden](https://www.ubisoft.com/en-us/game/for-honor/news-updates/1TijqKlLaPNoqGWJcPuPdN/season-7-fighter-update-warden).
+- **Mordhau.** The times of the strokes in the patches are changed by steps on 25 ms; the longest "release"is called 525 ms – [devtrackers, Patch 7 rundown](https://devtrackers.gg/mordhau/p/9dd82f69-patch-7-rundown) (search retelling; full weapons table on wiki paid).
+- **No Rest for the Wicked.** The hard blow started is brought to the end, the blunder is punished; special attacks of enemies with a separate flash are not marked, they are taught by swing - retelling sources in the [our report on the fight NRFTW](<../../reports/Боёвка No Rest for the Wicked на рельсах Готики.md>);  NRFTW special strikes praise weight "and how the whole body reacts to the sword hitting the ground" (Arthur Munoz, Maya) — [80.lv](https://80.lv/articles/a-closer-look-at-no-rest-for-the-wicked-s-attack-animations/). How their charged strikes are arranged is not publicly described.
+- **Delayed strikes as a technique.** The same opening poses with different holding times, long final pose as bait — [DS3 anatomy](https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3).
+- **Our sample Kimodo.** The three-part charged blow passed 8 's weedout from 8: sword overhead with blade back, hold down - brush falls on 111–116 cm at 5,6–6,7 m/s — [report "His animations for combat"](<../../reports/Свои анимации для боя.md>).
 
 ### Inferences
-Предлагаемый ход (оценки, кроме отмеченных чисел Готики). Все концы — в `S_1HRUN` своего уровня таланта.
+Proposed move (estimates other than marked Gothic numbers). All ends in `S_1HRUN` of their talent level.
 
-| Отрезок | Кадры при 25 к/с | Что происходит |
+| Segment |  25 k/s frames | What's going on |
 |---|---|---|
-| Замах | 8–10 (0,32–0,40 с) | у Готики замах в вершину удара сверху — 10 кадров |
-| Удержание (заряд) | петля 25–30 кадров, весь заряд 0,6–1,5 с | ступени заряда — «тик» позы |
-| Отпускание → попадание | 5–6 (0,20–0,24 с), постоянно | у Готики от вершины до попадания 4 кадра |
-| Проводка | 6–10 (0,24–0,40 с) | клинок уходит вниз-влево |
-| Держание после удара | 5–10 (0,2–0,4 с) | по правилу Williams дольше возврата |
-| Возврат | 10–15 (0,4–0,6 с) | окно наказания, отмены нет |
+| Zama | 8–10 (0,32–0,40 s) | gothic swings in top of the impact from above - 10 frames |
+| Retention (charge) |  25–30 frame loop, all charge 0,6–1,5 s | charge-step "  |
+| Release → hit | 5–6 (0,20–0,24 s)continuously | gothic from the top to the hit of 4 frame |
+| Wiring | 6–10 (0,24–0,40 s) | blade goes down-left |
+| Post-impact holding | 5–10 (0,2–0,4 s) |  Williams Rules are longer than the return |
+| Returns | 10–15 (0,4–0,6 s) | punishment window, no cancellation |
 
-**Вершина замаха (держится весь заряд):**
-- **Правая кисть** на 45–55 см выше узла головы (≈185–195 см от земли). У Готики на вершине удара сверху — около 42–45 см. Кисть на 5–15 см правее средней линии.
-- **Локоть** вверх и в сторону, угол 90–110°.
-- **Клинок** за головой, остриё назад и на 15–25° вправо, на 10–30° выше горизонта. Сзади он читается диагональю, а не точкой.
-- **Левая рука** впереди на высоте подбородка или головы, на 30–45 см впереди таза, локоть 100–130°. У Готики на вершине она на 136–140 см и на 30–42 см впереди.
-- **Корпус** прям или отклонён назад на 5–10° (у Готики +3–4°). Плечи повёрнуты правым назад на 30–45° (у Готики 22–25°). Таз довёрнут меньше плеч, на 15–25°: скрутка корпуса — это пружина.
-- **Таз** на 3–6 см ниже стойки.
-- **Ноги** как в стойке Готики: левая впереди, правая на 40–50 см сзади (у Готики 48 см) и на 35–45 см в сторону. Вес на 60–70% на задней ноге, заднее колено 20–30°, переднее 10–20°.
+**Top of swing (holds all charge):**
+- **Right hand**  45–55 cm above the head knot (≈185–195 cm from the ground). Gothic on top of the impact from above - about 42–45 cm. Brush on 5–15 cm to the right of the middle line.
+- **Elbow** up and down, corner 90–110°.
+- **Blade** head, point back and 15–25° to the right, 10–30° above the horizon. It reads diagonally behind, not with a dot.
+- **Left hand** in front at the height of the chin or head, at 30–45 cm in front of the pelvis, elbow 100–130°. Gothic has it on top at 136–140 cm and 30–42 cm ahead.
+- **Corps** directly or backwards on 5–10° (Gothic +3–4°). Shoulders turned right back to 30–45° (Gothic 22–25°). Pelvis twisted less shoulders, on 15–25°: the twist of the body is a spring.
+- **taze** at 3–6 cm below the rack.
+- **Feet** as in the Gothic stand: left in front, right on 40–50 cm behind (Gothic 48 cm) and on 35–45 cm to the side. Weight on 60–70% on the back leg, back knee 20–30°, front knee 10–20°.
 
-**Петля удержания:**
-- дыхание ≈1 цикл в секунду, плечи ±1–1,5 см;
-- медленный рост за время заряда: кисть ещё на 3–6 см выше, корпус ещё на 2–4° назад;
-- на каждой ступени — «тик» на 3–4 кадра: таз приседает на 2–3 см, кисть перехватывает рукоять. Это аналог приседания Monster Hunter на третьей ступени;
-- на полном заряде — мелкая дрожь кисти ±0,5–1 см, 6–10 Гц.
+**The containment loop:**
+- breathing ≈1 cycle per second, shoulders ±1–1,5 cm;
+- slow growth during charge time: brush still on 3–6 cm higher, body still on 2–4° back;
+- at each stage - a "tic" on the 3–4 of the frame: the pelvis squats on 2–3 cm, the hand intercepts the handle. This is the equivalent of the Monster Hunter squat on the third stage;
+- on full charge - fine trembling of the hand ±0,5–1 cm, 6–10 Hz.
 
-После максимума удар либо срывается сам, либо слабеет на ступень — это решение баланса, а не анимации. Звук и вспышка ступени — сигнал и игроку, и врагу: позу держания NPC тоже должен видеть игрок.
+After the maximum, the blow either breaks itself or weakens by a step - this is a decision of balance, not animation. The sound and flash of the stage signal to both the player and the enemy: the NPC position should also be seen by the player.
 
-**Брейкдаун отпускания (кадр 2 из 5–6):**
-- таз уже довернулся вперёд на ≈30°, задняя стопа толкает;
-- плечи ещё сзади, локоть начинает падать, клинок отстаёт от кисти;
-- на кадрах 3–4 правая нога проходит вперёд шагом.
+**Breakdown of release (frame 2 from the 5–6):**
+- the pelvis is already leaning forward at ≈30°, the back foot is pushing;
+- shoulders still behind, elbow begins to fall, blade lags behind the hand;
+- on 3–4, the right foot walks forward in a step.
 
-**Поза попадания:**
-- **Ноги.** Правая стопа впереди левой на 50–65 см (у Готики 59–61 см), переднее колено 40–60° и над щиколоткой. Задняя нога длинная, колено не больше 170–175°.
-- **Таз** на 10–15 см ниже стойки. У Готики при стойке 80–84 см таз опускается до 65–74 см в первом ударе серии и до 70–72 см в проводке удара сверху.
-- **Корпус** наклонён вперёд на 25–35° (у Готики в ударе сверху 27°). Плечи довернулись правым вперёд на 60–80°: от вершины это ≈100° (у Готики от −23° до +70°).
-- **Правая рука** почти прямая (локоть 155–170°), кисть на 110–130 см и на 55–70 см впереди таза. Запястье в линию с предплечьем, клинок на 20–40° ниже горизонта, попадание по ключице цели.
-- **Левая рука** отдёрнута к левому бедру: встречный поворот добавляет силу и открывает силуэт сзади.
-- **Голова** над передним коленом, взгляд на цель.
+**Position of hit:**
+- **Feet.** Right foot ahead of left at 50–65 cm (Gothic 59–61 cm), front knee 40–60° and above ankle. The back leg is long, the knee is no bigger 170–175°.
+- **taze** at 10–15 cm below the rack. In Gothic at the 80–84 rack, the pelvis drops to 65–74 cm in the first stroke of the series and to 70–72 cm in the wiring of the blow from above.
+- **Corps** tilted forward on 25–35° (Gothic in a stroke from above 27°). The shoulders were on the right 60–80°: from the top it's100° (Gothic −23° up to +70°).
+- **Right hand** almost straight (elbow 155–170°), hand on 110–130 cm and on 55–70 cm in front of the pelvis. Wrist in line with forearm, blade on 20–40° below horizon, hit on target collarbone.
+- **Left hand** pulled to the left thigh: the oncoming turn adds strength and opens the silhouette from behind.
+- **Head** over the front knee, a look at the target.
 
-**Проводка и держание.** Клинок продолжает вниз и поперёк, кисть приходит на 60–70 см у левого колена. У Готики первый удар серии кончается кистью на 59–66 см. Корпус складывается до 30–40°, поза держится. Возврат идёт шагом правой ноги назад, в стойку с левой ногой впереди.
+**Wiring and holding.** The blade continues down and across, the brush comes to 60–70 cm at the left knee. Gothic's first punch of the series ends with a brush on 59–66 cm. The body folds to 30–40°, the posture holds. Returns with a right foot step backwards, into the stand with the left foot in front.
 
-**Как устроить сам ход.** Держание у героя — отдельный цикл между двумя клипами (замах и выпуск), отпускание всегда запускает один и тот же выпуск. Так время до попадания постоянно, как в Elden Ring. Супербронь держания — решение баланса; у Elden Ring она есть только у тяжёлого оружия и булавы.
+**How to set the course.** Holding the hero is a separate cycle between two clips (smack and release), letting go always triggers the same release. So the time before hitting is constant, as in Elden Ring. Super Armor Holding – Balance Solutions;  Elden Ring only has heavy weapons and maces.
 
 ### Gaps
-- Не найдены точные секунды ступеней заряда Monster Hunter и время автоматического выпуска заряженного R2 в Elden Ring для прямых мечей и длинных мечей: таблица кадров не открылась (403), вики даёт числа только для навыков.
-- Нет публичных описаний устройства заряженных ударов NRFTW и удара сверху Chivalry 2; таблица времени Mordhau за платной стеной.
-- Числа петли удержания (амплитуда дрожи, частота) — мои оценки; источников по играм нет.
+- No exact seconds of charge stages were found Monster Hunter and the time of automatic release of the charged R2 in Elden Ring for straight swords and long swords: frame table not opened (403), wiki gives numbers for skills only.
+- No public descriptions of the device charged NRFTW and top impact Chivalry 2;  Mordhau time table behind the paywall.
+- Numbers of the retention loop (trembling amplitude, frequency) - my estimates; there's no play source.
 
-## 3. Рипост и другие парные удары: укол, дистанция и выравнивание пары, стадии реакции жертвы
+## 3. Repost and other paired beats: injection, distance and alignment of the pair, the reaction stages of the victim
 
 ### Takeaway
-Игры делают парный удар так: атакующий начинает сольный клип, а пара сцепляется только при выполненных условиях (дальность, обзор, линия хода) в заданный кадр. Корень атакующего подтягивают к цели за окно от начала клипа до контакта, жертву только разворачивают. После сцепки оба неуязвимы. Реакция жертвы начинается сразу с позы боли, без бленда, и длится дольше паузы до следующего удара.
+Games make a double stroke as follows: the attacker starts a solo clip, and the pair clutch only under the conditions performed (range, view, line of stroke) in a given frame. The root of the attacker is pulled to the target outside the window from the beginning of the clip to the contact, the victim is only unfolded. After the coupling, both are invulnerable. The victim’s reaction begins immediately with a pain posture, without a blend, and lasts longer than the pause until the next blow.
 
 ### Cited Findings
-- **Dark Souls 3, удар в спину.** Нажатие в зоне активации запускает сольный клип атакующего; если враг остаётся рядом, в определённый момент появляется невидимый неблокируемый хитбокс и затягивает его в совместную анимацию, переход сглажен блендом; если враг вышел из зоны, клип доигрывается как обычная, более медленная атака; в Demon's Souls и DS1 оба неуязвимы во время совместной анимации; DS3 убрал «тычок» DS2 и мгновенный старт ранних частей — [critpoints, The Majesty of Dark Souls 3's Backstab](https://critpoints.net/2017/06/10/the-majesty-of-dark-souls-3s-backstab/).
-- **Dark Souls 1, рипост.** Рипост — «синхронная анимация», поэтому двух персонажей бывает видно «стянутыми» друг к другу — [видео-эссе «Which Dark Souls Has the Best Parry Animation», субтитры](https://amara.org/subtitles/Dkszke7reRsm/en/1/download/Which%20Dark%20Souls%20Has%20the%20Best%20Parry%20Animation.en.txt) (пересказ поиска).
-- **The Last of Us Part II (Allen Chou, GDC 2021).** Удар ближнего боя содержит клипы атакующего и защищающегося; начинается, только если выполнены условия дальности, обзора и линии хода; в клипах размечены кадры попадания, отрезки слежения за целью и окна неуязвимости; замахи врагов удлинили по сравнению с Uncharted 4 и первой частью — [Game Developer](https://gamedeveloper.com/design/how-naughty-dog-defined-melee-attacks-and-behaviors-in-i-the-last-of-us-part-ii-i-); технике синхронизации анимаций в первой части посвящён доклад Anthony Newman 2014 — [GDC Vault](https://gdcvault.com/play/1020368/Unsynced-The-Last-of-Us).
-- **Motion Warping в Unreal.** Окно деформации корня задаётся в клипе; рекомендация — начинать его около начала и заканчивать в момент удара; отдельно деформируются перенос и поворот (поворот «как у цели» или «лицом к цели»), можно не трогать высоту; Skew Warp приводит положение и поворот к цели к концу окна; точкой выравнивания может быть кость (кисть, стопа) — [Epic, Motion Warping](https://dev.epicgames.com/documentation/en-us/unreal-engine/motion-warping-in-unreal-engine).
-- **Точка синхронизации добивания.** Атакующий подходит к жертве, жертва только поворачивается к нему; эти значения задают точку, с которой оба играют синхронную анимацию без шва — [Game Creator, Melee: Motion](https://docs.gamecreator.io/melee/skills/motion/).
-- **Реакция жертвы (Eric Williams).** Реакцию подбирают к удару: удар сверху валит на колено; начинать реакцию с позы боли, а не со стойки, чтобы первый видимый кадр был сильным; не блендить реакции — бленд делает их мягкими и вялыми; реакция должна быть длиннее паузы до следующего удара комбо, иначе жертва «выпадает» из серии; оружие держать на линии головы противника — [Attack Animations Part 3](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-3.html).
-- **Длина реакции растёт с силой удара.** В Smash Bros. длина вздрагивания связана с хитстаном, а он — с отбрасыванием — [SmashWiki, Flinching](https://www.ssbwiki.com/Flinching).
-- **Цикл падения.** Коммерческие наборы строят нокдаун из частей: падение, лежание, реакция лёжа, подъём, смерть, с вариантами по направлению удара — [Fab, описание набора](https://www.fab.com/listings/17ffa308-76fe-4b5a-918e-32012ad8a580).
-- **Готика (мой замер).** `T_STUMBLE` — 9 кадров (0,36 с) при 25 к/с: первый же кадр — поза удара (корпус отброшен назад на 18°), к кадру 2 таз проседает на 9 см, к кадру 8 — снова стойка; бленд входа и выхода 0,1 с. `T_DEADB` (падение назад): за кадры 4–12 таз опускается с 77 до 4 см, то есть с ног на землю за ≈0,32 с — быстрее свободного падения таза с этой высоты (≈0,39 с); корпус к кадру 12 отклонён на 86°, всего 22 кадра (0,88 с). `T_DEAD` (падение вперёд): ≈2,5 с (26 кадров клипа при 10 к/с; в MDS указан диапазон 1–64), сначала колени (таз 29–37 см около 0,6 с), потом лицом вниз. Добивание лежачего `t_1hSFinish` — 89 кадров (3,56 с).
-- **Наша проба Kimodo.** Рипост с ключом полной позы укола прошёл 8 из 8: выпад, клинок вперёд на уровне пояса, кисть на 52–58 см впереди груди; с одними ключами кисти — 1–2 из 8 (корпус гнётся сильнее 35°); жертва — 7 из 8, «сгибается и падает»; атакующий и жертва генерировались порознь с общим кадром синхронизации — [отчёт «Свои анимации для боя»](<../../reports/Свои анимации для боя.md>); [отчёт про Kimodo](<../../reports/Kimodo связки моделей и приёмы.md>).
-- **Магнит Готики.** Магнит подаёт замах к цели до 120 см — [отчёт про NRFTW](<../../reports/Боёвка No Rest for the Wicked на рельсах Готики.md>).
+- **Dark Souls 3, back-kick.** Pressing in the activation zone triggers the attacker's solo clip; if the enemy remains close, at a certain moment an invisible unblockable hitbox appears and drags it into joint animation, the transition is smoothed out with a blend; if the enemy is out of the zone, the clip is played as a regular, slower attack;  Demon's Souls and DS1 are both invulnerable during co-creation; DS3 removed the "knock" DS2 and the instant start of the early parts — [critpoints, The Majesty of Dark Souls 3's Backstab](https://critpoints.net/2017/06/10/the-majesty-of-dark-souls-3s-backstab/).
+- **Dark Souls 1, ribod.** Reposting is "synchronous animation", so two characters can be seen "stuck" to each other – [video essay "Which Dark Souls Has the Best Parry Animation", subtitles](https://amara.org/subtitles/Dkszke7reRsm/en/1/download/Which%20Dark%20Souls%20Has%20the%20Best%20Parry%20Animation.en.txt) (retelling search).
+- **The Last of Us Part II (Allen Chou, GDC 2021).** The melee strike contains clips of the attacker and defender; begins only if the conditions of range, view and line of travel are met; in the clips marked shots of hit, segments of tracking the target and windows of invulnerability; the swings of the enemies were lengthened compared to the Uncharted 4 and the first part of the game — [Game Developer](https://gamedeveloper.com/design/how-naughty-dog-defined-melee-attacks-and-behaviors-in-i-the-last-of-us-part-ii-i-); the technique of synchronization of animations in the first part is devoted to the report Anthony Newman 2014 — [GDC Vault](https://gdcvault.com/play/1020368/Unsynced-The-Last-of-Us).
+- **Motion Warping in Unreal.** The window of the root deformation is set in the clip; recommended to start at the beginning and finish at the time of impact; separately deformed transfer and rotation (turning "as at the goal" or "face to the goal"), you can not touch the height; Skew Warp turn and turn the target towards the end of the window; the point of alignment can be a bone (hand, foot) — [Epic, Motion Warping](https://dev.epicgames.com/documentation/en-us/unreal-engine/motion-warping-in-unreal-engine).
+- **Point of synchronization of finishing.** The attacker approaches the victim, the victim only turns to him; these values define the point from which both play synchronous animation without seam — [Game Creator, Melee: Motion](https://docs.gamecreator.io/melee/skills/motion/).
+- **Victim's reaction (Eric Williams).** Reaction is selected for the blow: a blow from above falls on the knee; start the reaction from the pain posture, not from the stand, so that the first visible frame is strong; do not bleed reactions - blend makes them soft and lethargic; the reaction must be longer than the pause until the next combo strike, otherwise the victim "falls out" of the series; line the enemy's head — [Attack Animations Part 3](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-3.html).
+- **The length of the reaction increases with the force of the impact.** In Smash Bros. the length of the flinch is associated with the hitstan, and it is associated with the throwback — [SmashWiki, Flinching](https://www.ssbwiki.com/Flinching).
+- **Cycle of fall.** Commercial kits build knockdowns from parts: falling, lying down, lying down, rising, dying, with options in the direction of impact — [Fab, kit-out](https://www.fab.com/listings/17ffa308-76fe-4b5a-918e-32012ad8a580).
+- **Gothic (my freeze).** `T_STUMBLE` — 9 frames (0,36 s) at 25 c / s: the first frame is the impact posture (body thrown back to 18°), to the frame 2 pelvis sags on 9 cm, to the frame 8 - again the rack;  0,1 entry and exit blend with. `T_DEADB` (fall back:)in frames 4–12 pelvis falls from 77 to 4 cm, that is, from feet to the ground for ≈0,32 s - faster than the free fall of the pelvis from this height (≈0,39 s); the case to the frame 12 is rejected on 86°, total 22 frame (0,88 s). `T_DEAD` (drop forward:)≈2,5 s (26 clip frames at 10 k / s;  MDS indicates the 1–64)range, first knees (pelvis 29–37 cm around 0,6 s), then face down. Finishing recumbent `t_1hSFinish` — 89 frames (3,56 s).
+- **Our sample Kimodo.** The repost with the key of the full injection pose passed 8 from 8: a lunge, a blade forward at waist level, a hand on 52–58 cm in front of the chest; with one brush key – 1–2 from 8 (the body bends more strongly 35°);  7 from 8, "bends and falls"; the attacker and victim were generated separately with a common synchronization frame — [report "His animations for combat"](<../../reports/Свои анимации для боя.md>); [report Kimodo](<../../reports/Kimodo связки моделей и приёмы.md>).
+- **Gothic magnet.** The magnet gives a swing to the target to 120 cm — [report NRFTW](<../../reports/Боёвка No Rest for the Wicked на рельсах Готики.md>).
 
 ### Inferences
-Предлагаемый рипост после удачного парирования; жертва оглушена. Кадр 0 — вход клинка, это кадр синхронизации. Всё, кроме чисел Готики и Kimodo, — оценки.
+The proposed repost after a successful parrying; slugger.  0 frame - the blade input, this is a synchronization frame. Everything except Gothic and Kimodo numbers are estimates.
 
-**Атакующий.**
-- **Взвод, кадры −10…−6.** Кисть с мечом уходит к правому бедру, клинок горизонтально, остриё на жертву, локоть назад. Плечи правым назад на 20–30°, левая рука тянется к правому плечу или вороту жертвы. Это главный сигнал хода, его хорошо видно сзади.
-- **Укол-выпад, кадр 0.**
-  - Ноги: правая шагает на 50–70 см вперёд (переход), переднее колено 50–70° и над щиколоткой; задняя нога длинная, колено не больше 170°.
-  - Таз на 10–15 см ниже стойки, корпус вперёд на 10–20°, плечи правым вперёд на 45–70°.
-  - Правая рука почти прямая (локоть 150–165°), кисть на 95–110 см (живот жертвы) и на 55–65 см впереди груди — совпадает с удачными образцами Kimodo.
-  - Клинок горизонтально, остриё на 5–10° вверх (под рёбра), запястье в линию с предплечьем.
-  - Левая рука держит жертву за плечо и тянет на клинок; в сольном варианте она отведена назад для равновесия.
-- **На клинке, 8–15 кадров (0,3–0,6 с).** Клинок приподнимается на 3–5 см, корпус дожимает на 5–10 см.
-- **Выдёргивание и отталкивание, 6–8 кадров.** Правый локоть назад, левая рука отталкивает. Затем возврат в `S_1HRUN` за 10–15 кадров.
-- **Камера сзади.** Чтобы рука не ушла точно в экран, атакующий входит чуть левее линии на жертву, рука идёт по диагонали. Главное чтение даёт жертва: она лицом к камере.
+**Attacking.**
+- **Platoon, footage −10…−6.** The swordbrush goes to the right thigh, the blade horizontally, pointing at the victim, elbow back. Shoulders back on 20–30°, left hand reaches for right shoulder or gate of victim. This is the main move signal, it can be clearly seen from behind.
+- **Prick-prick, shot 0.**
+  - Legs: Right step on 50–70 cm forward (junction), front knee 50–70° and above ankle; back leg long, knee no bigger 170°.
+  - Pelvis on 10–15 cm below the rack, body forward on 10–20°, shoulders forward on the right 45–70°.
+  - Right hand is almost straight (elbow 150–165°), hand on 95–110 cm (belly of the victim) and 55–65 cm in front of the chest - coincides with successful samples Kimodo.
+  - Blade horizontally, point on 5–10° upwards (under the ribs), wrist in line with forearm.
+  - The left hand holds the victim by the shoulder and pulls the blade; in the solo version, it is set back for balance.
+- **On the blade, 8–15 frames (0,3–0,6 s).** The blade rises at 3–5 cm, the body presses at 5–10 cm.
+- **Pulling and repulsion, 6–8 of personnel.** Right elbow back, left hand repels. Then return to `S_1HRUN` for 10–15 frames.
+- **Camera at the back.** To prevent the hand from going exactly into the screen, the attacker enters just to the left of the line on the victim, the hand goes diagonally. The main reading is given by the victim: she faces the camera.
 
-**Жертва (клип в системе координат атакующего):**
-1. **До контакта:** поза оглушения после парирования — раскрыта, рука с оружием отброшена.
-2. **Удар, кадры 0–3:** клип начинается сразу с позы боли, без бленда, как `T_STUMBLE` Готики. Таз отброшен назад на 5–10 см, корпус складывается вперёд над клинком на 20–30°, голова вперёд-вниз, плечи скруглены, обе руки идут к животу или к предплечью атакующего, колени 10–20°.
-3. **Согнувшись на клинке, 8–15 кадров:** корпус 40–60°, колени 30–45°, таз ниже на 15–25 см. Одна рука сжимает клинок или руку атакующего, оружие выпадает.
-4. **Падение, 25–45 кадров:** смертельный вариант — на колени (таз 35–45 см, как фаза колен в `T_DEAD`), потом лицом вниз или на бок; можно отдать физике после колен. Несмертельный — 2–4 шага назад и согнутая поза раны.
+**Victim (clip in the attacker's coordinate system):**
+1. **Before contact:** posture stunned after parrying - open, arm with weapon thrown away.
+2. **Strike, footage 0–3:** the clip begins immediately with a pain posture, without a blend like `T_STUMBLE` Gothic. The pelvis is thrown back on 5–10 cm, the body folds forward over the blade on 20–30°, the head forwards and downs, the shoulders are rounded, both arms go to the stomach or forearm of the attacker, the knees 10–20°.
+3. **Bending on the blade, 8–15 frames:**  40–60° body, 30–45° knees, pelvis lower on 15–25 cm. One hand clutches the blade or the attacker's hand, the weapon falls out.
+4. **Fall, 25–45 frames:** the lethal variant - on the knees (pelvis 35–45 see as the knee phase in `T_DEAD`), then face down or on the side; you can give physics after the knees. Non-fatal – 2–4 step backwards and bent wound posture.
 
-**Выравнивание пары:**
-- **Дистанция между корнями в кадре 0** ≈ вынос кисти + (длина клинка − глубина входа) + полтела жертвы. Для клинка 80–90 см и входа 20–30 см это ≈1,1–1,3 м. Считать по реальной длине меча в руке.
-- **Условия старта:** жертва оглушена, в дальности магнита, впереди в секторе ±30–45°, линия хода свободна (как в TLOU2).
-- **Подтяжка:** окно от начала взвода до кадра 0. Корень атакующего двигается не больше чем на 0,3–0,5 м и поворачивается не больше чем на 30–45°, жертва только разворачивается лицом.
-- **После кадра 0** корень жертвы жёстко привязан к корню атакующего авторским смещением, оба неуязвимы.
-- **Промах:** если жертва ушла из зоны до кадра сцепки, укол доигрывается сольным клипом, как в DS3.
+**Couple alignment:**
+- **Distance between roots in the frame 0** ≈ hand removal + (blade length - depth of entrance) + half-body of the victim. For the 80–90 blade and the input 20–30 see ≈1,1–1,3 m. Count by the actual length of the sword in your hand.
+- **Start conditions:** victim stunned, in the range of the magnet, ahead in the sector ±30–45°, the line of stroke is free (as in the TLOU2).
+- **Lift-up:** pod-window 0. The attacker's root moves no more than 0,3–0,5 m and rotates no more than 30–45°, the victim only turns his face.
+- **After the shot 0** the root of the victim is rigidly tied to the root of the attacker by author bias, both invulnerable.
+- **Failure:** if the victim left the zone before the frame of the coupling, the injection is played with a solo clip, as in the case of the DS3.
 
-**Для Kimodo:** атакующий и жертва генерируются порознь, с общим кадром 0 и ключом полной позы в нём (рецепт пробы). В кадре 0 вход клинка проверяется по числам: острие в теле жертвы, рукоять снаружи.
+**For Kimodo:** the attacker and the victim are generated separately, with the 0 frame shared and the full pose key (in it test recipe). In the 0 frame, the blade's input is checked by numbers: the tip in the victim's body, handle outside.
 
 ### Gaps
-- Нет датамайна дистанций и зон активации рипоста и удара в спину Souls; хореографию рипостов Souls покадрово не разбирал (и не надо — раздел 7).
-- Открытые разборы синхронизации пары в For Honor и God of War не нашёл; доклад Newman 2014 закрыт в GDC Vault.
-- Длины стадий реакции жертвы в играх с источником нашлись только для Готики; остальное — оценки.
+- No datamine distances and zones of activation of repost and back kick Souls; choreography of reposts Souls has not yet disassembled and (do not need to - section 7).
+- Open parsing of pair synchronization in For Honor and God of War was not found;  Newman 2014 report closed in the GDC Vault.
+- The length of the victim’s reaction stages in the game with the source was found only for Gothic; rest - evaluations.
 
-## 4. Толчок плечом в играх: замах, поза контакта, почему читается как удар плечом, откат
+## 4. Shoulder Push in Games: Swing, Contact Pose, Why It Reads Like a Shoulder Blow, Recoil
 
 ### Takeaway
-Толчок плечом в играх — короткий рывок с супербронёй или защитой, который нельзя заблокировать. У тарана щитом в Elden Ring попадание приходит через 0,87–1,07 с, промах наказывается долгим откатом (For Honor — 800 мс). Плечом удар читается, когда корпус встаёт боком, плечо идёт впереди головы, а от задней стопы до плеча тянется прямая линия.
+A shoulder push in games is a short jerk with super armor or protection that can't be blocked. In the ram shield Elden Ring hit comes through 0,87–1,07 s, miss punished by a long rollback (For Honor — 800 ms). The shoulder stroke is read when the body stands sideways, the shoulder goes in front of the head, and from the back foot to the shoulder a straight line stretches.
 
 ### Cited Findings
-- **Elden Ring, Shield Bash (30 к/с).** «Укрыться за щитом и протаранить врагов весом тела, сохраняя защитную стойку»; слабых отталкивает и может ошеломить; малые и средние щиты: защита с кадра 8 (0,27 с), удар на кадре 26 (0,87 с), защита до 46 (1,53 с), всего 47 кадров (1,57 с); большие щиты: 10 / 32 (1,07 с) / 52 / 56 кадров (1,87 с); в защитные кадры его не пробить по выносливости; кто ведёт — правое или левое плечо, — не сказано — [eldenring.wiki.gg, Shield Bash](https://eldenring.wiki.gg/wiki/Shield_Bash).
-- **Elden Ring, Shield Crash.** Заряд удлиняет рывок и добавляет удары перед тараном; без заряда таран на кадре 49 (1,63 с) — [eldenring.wiki.gg](https://eldenring.wiki.gg/wiki/Skill:_Shield_Crash). Навыка с названием «Shoulder Bash» в Elden Ring я не нашёл; ближайшие — Shield Bash и Shield Crash.
-- **For Honor, Shoulder Bash у Warden (патч 1.06, 2017).** Отмену в захват перенесли на 300 мс до конца начальной фазы (было 100); «неостановимость» полностью заряженного толчка сократили на 100 мс; отмена в стойку теперь даёт 200 мс отката без защиты; откат промаха незаряженного толчка — 800 мс вместо 700 — [TrueTrophies, Update 1.06](https://i1.truetrophies.com/n11309/for-honor-update-106-detailed).
-- **For Honor, общие правила.** Толчки нельзя заблокировать или парировать; «неостановимая стойка» — часть анимации, которую нельзя прервать, но от неё можно уклониться или парировать — [Ubisoft, Terminology Guide](https://www.ubisoft.com/en-us/game/for-honor/news-updates/6XEM2qUiwcokp753uCzgkz/for-honor-terminology-guide); в сезоне 7 толчок стал лучше следить за целью: уклонение от быстрого варианта ловится полностью заряженным — [Ubisoft, Season 7 Warden](https://www.ubisoft.com/en-us/game/for-honor/news-updates/1TijqKlLaPNoqGWJcPuPdN/season-7-fighter-update-warden).
-- **Monster Hunter.** Плечевой «таран» большого меча упирается в удары, снижает вздрагивание и урон и сохраняет уровень заряда — [Kiranico](https://mhworld.kiranico.com/guide/great-sword).
-- **Kingdom Come: Deliverance 2.** Отдельного толчка плечом с мечом в руке я не нашёл; есть безоружный «бросок через плечо» (вниз, вниз, вправо) и клинч, а забег на атакующего врага назван частой причиной неудачного клинча — [PCGamesN, combos](https://www.pcgamesn.com/kingdom-come-deliverance-2/combat-combos); [гид по клинчу](https://lootlore-d2ce2.web.app/en/kingdom-come-deliverance-2/mechanics/kcd2-combat-clinch-guide) (пересказ поиска, источник слабый).
-- **Наша проба Kimodo.** Толчок плечом с ключом позы контакта — 31 из 32: разбег, длинный выпад, в кадре контакта плечо на 18–22 см впереди, корпус наклонён на 42–46°; после контакта корпус слишком долго остаётся согнутым. Ключ пробы: ноги выпада, корпус повёрнут на 35° левым плечом вперёд и наклонён на 28° — [отчёт «Свои анимации для боя»](<../../reports/Свои анимации для боя.md>), [`probe2_poses.py`](../../scripts/content/anim/probe2_poses.py).
-- **Перемещение в ударе.** «Slide» — поза, потом скольжение вперёд, хорош для дальних расстояний при подобранных кривых — [Williams, Part 2](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-2.html).
+- **Elden Ring, Shield Bash (30 s/).** "Take cover behind a shield and ram enemies with body weight, while maintaining a protective stance"; the weak repel and can overwhelm; small and medium shields: protection from the frame 8 (0,27 s) impact on the frame 26 (0,87 s) protection up to 46 (1,53 s), total 47 frames (1,57 s); big shields 10 / 32 (1,07 s)/ 52 / 56 frames (1,87 s); the guards will not be able to hold him in the; who is the right or left shoulder, he said — [eldenring.wiki.gg, Shield Bash](https://eldenring.wiki.gg/wiki/Shield_Bash).
+- **Elden Ring, Shield Crash.** The charge lengthens the jerk and adds punches before the battering ram; without charge ram on the frame 49 (1,63 s) — [eldenring.wiki.gg](https://eldenring.wiki.gg/wiki/Skill:_Shield_Crash). I didn’t find a skill called "Shoulder Bash"in Elden Ring; the nearest Shield Bash and Shield Crash.
+- **For Honor, Shoulder Bash and Warden (pattern 1.06, 2017).** The cancellation was postponed to 300 ms until the end of the initial phase was the (first phase 100); "instopping" fully charged thrust reduced by 100 ms; cancellation in the rack now gives 200 ms rollback without protection; rebound of the uncharged push miss - 800 ms instead of 700 — [TrueTrophies, Update 1.06](https://i1.truetrophies.com/n11309/for-honor-update-106-detailed).
+- **For Honor, general rules.** Tremors cannot be blocked or parried; "unstoppable Stand" is a part of animation that cannot be interrupted, but can be evaded or parried — [Ubisoft, Terminology Guide](https://www.ubisoft.com/en-us/game/for-honor/news-updates/6XEM2qUiwcokp753uCzgkz/for-honor-terminology-guide); in the 7 season, the push became better at tracking the target: avoidance of the quick option is caught fully charged — [Ubisoft, Season 7 Warden](https://www.ubisoft.com/en-us/game/for-honor/news-updates/1TijqKlLaPNoqGWJcPuPdN/season-7-fighter-update-warden).
+- **Monster Hunter.** The shoulder "ram" of a large sword rests on the blows, reduces flinching and damage and maintains the level of charge — [Kiranico](https://mhworld.kiranico.com/guide/great-sword).
+- **Kingdom Come: Deliverance 2.** I did not find a separate push with a sword in my hand; there is an unarmed "throw over the shoulder" (down, down, right) and a clinch, and a run on an attacking enemy is called a frequent cause of a failed clinch — [PCGamesN, combos](https://www.pcgamesn.com/kingdom-come-deliverance-2/combat-combos); [clindist](https://lootlore-d2ce2.web.app/en/kingdom-come-deliverance-2/mechanics/kcd2-combat-clinch-guide) (search retelling, source weak).
+- **Our sample Kimodo.** Push shoulder with key of position of contact - 31 from 32: run, long thrust, in the frame of contact shoulder on 18–22 cm in front, body tilted to the front 42–46°; after contact, the body remains bent for too long. Key test: legs of fallout, body turned on 35° left shoulder forward and tilted on 28° — [report "His animations for combat"](<../../reports/Свои анимации для боя.md>), [`probe2_poses.py`](../../scripts/content/anim/probe2_poses.py).
+- **Move in impact.** "Slide" — posture, then sliding forward, good for long distances with selected curves — [Williams, Part 2](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-2.html).
 
 ### Inferences
-Предлагаемый толчок (оценки, кроме чисел Готики и Kimodo). Кадр 0 — контакт.
+Proposed push (estimates other than Gothic numbers and Kimodo).  0 frame - contact.
 
-- **Ведёт левое плечо (вывод).** Левая рука свободна, в стойке Готики левая нога уже впереди, а правое плечо отведено. Меч остаётся справа, вдали от жертвы и от своего тела. Толчок правым плечом заставил бы прятать клинок перед собой.
-- **Взвод, кадры −12…−8 (0,16–0,24 с):**
-  - таз приседает на 8–12 см, корпус встаёт боком — линия плеч под 60–80° к направлению хода, левое плечо вперёд;
-  - подбородок прижат, левый локоть прижат к рёбрам, левое предплечье поперёк живота или кулак у груди;
-  - правая кисть с мечом уходит к правому бедру, клинок назад-вниз, за героя.
-- **Рывок, кадры −8…0 (0,2–0,32 с):** 1,0–1,5 м с профилем пути как у нашего рывка — быстрый старт, пик скорости у контакта. У Готики корень проходит ≈75–80 см за один удар серии.
-- **Поза контакта:**
-  - левая стопа поставлена чуть не доходя до жертвы, таз проходит дальше;
-  - задняя правая нога толкает и почти выпрямлена (колено 160–170°);
-  - линия действия прямая от задней пятки через таз к левому плечу. Наклон корпуса 30–40°; у Kimodo вышло 42–46°, это на верхней границе;
-  - плечо на 15–25 см впереди головы, голова за плечом и чуть ниже, взгляд вперёд поверх плеча;
-  - таз на 10–15 см ниже стойки;
-  - бьющая поверхность — передняя часть левой дельты и плеча, локоть прижат;
-  - правая рука сзади, кисть у бедра;
-  - держание 2–3 кадра плюс остановка кадра при попадании.
-- **Жертва:** клип начинается с позы удара — корпус отброшен назад на 20–30°, руки вскинуты вперёд-вверх. Потом 1–3 шага назад за 0,6–1,2 с; заряженный вариант валит с ног. `T_STUMBLE` Готики (0,36 с) для толчка коротковат.
-- **Откат после попадания, 8–12 кадров (0,32–0,48 с):** корпус выпрямляется за первые 6–10 кадров — исправление того, что видно у Kimodo. **Промах:** 0,6–0,8 с с проваливанием вперёд на шаг — наказание, как 800 мс в For Honor.
-- **Почему читается как плечо:** корпус боком, плечо впереди головы, прямая линия толчка, присед перед рывком и реакция жертвы ровно в точке контакта. С камеры сзади видны спина и левое плечо героя, а жертва — левее него.
+- **Leads the left shoulder (output).** The left hand is free, in the Gothic stand the left leg is already ahead, and the right shoulder is withdrawn. The sword remains on the right, away from the victim and from his body. A right shoulder push would have made you hide the blade in front of you.
+- **Platoon, footage −12…−8 (0,16–0,24 s):**
+  - pelvis squats on 8–12 cm, the body stands sideways - the line of shoulders under 60–80° to the direction of stroke, the left shoulder forward;
+  - chin pressed, left elbow pressed against ribs, left forearm across the abdomen or fist at the chest;
+  - right hand with a sword goes to the right thigh, blade back and down, for the hero.
+- **Snapshot, frames −8…0 (0,2–0,32 s):** 1,0–1,5 m with a path profile like our snatch - fast start, peak speed at the contact. In Gothic, the root passes ≈75–80 cm in one stroke of the series.
+- **Contact posture:**
+  - left foot is placed almost reaching the victim, the pelvis passes further;
+  - the back right leg pushes and is almost straightened (knee 160–170°);
+  - line of action straight from the back heel through the pelvis to the left shoulder. Body tilt 30–40°;  Kimodo has 42–46°, it's on the upper limit;
+  - shoulder at 15–25 cm in front of head, head behind shoulder and slightly lower, look forward on top of shoulder;
+  - pelvis on 10–15 cm below the rack;
+  - shattering surface - the front of the left delta and shoulder, the elbow is pressed;
+  - right hand behind, hand at the thigh;
+  -  2–3 frame retention plus frame stop when hit.
+- **Victim:** the clip begins with a punch posture - the body is thrown back on 20–30°, hands are thrown forward and up. Then 1–3 step back for 0,6–1,2 s; loaded version falls off the feet. `T_STUMBLE` Gothic (0,36 s) for push short.
+- **Recoil after hit, 8–12 frames (0,32–0,48 s):** the body is straightened for the first 6–10 frames - a correction of what is seen in the Kimodo. **Failure:** 0,6–0,8 with a step forward, a penalty like 800 ms in For Honor.
+- **Why it reads like a shoulder:** side, shoulder in front of head, straight push line, squat before jerk and victim's reaction exactly at the point of contact. From the camera behind you can see the back and left shoulder of the hero, and the victim is left of him.
 
 ### Gaps
-- Нет покадровых данных For Honor по стартовым и активным кадрам Shoulder Bash (только изменения в патчах) и описания, каким плечом ведёт Warden.
-- KCD2 толчка плечом с мечом, по найденному, нет; другие примеры (Chivalry 2 — пинок, Mordhau — толчок) не проверял.
+- No frame-by-frame data For Honor on the starting and active frames Shoulder Bash (only changes in patches) and descriptions of which shoulder leads Warden.
+- KCD2 the shoulder with the sword, according to the found, no; other examples (Chivalry 2 - kick, Mordhau - push) did not check.
 
-## 5. Стиль боевых анимаций Готики 1/2 (словами, по замерам базы игрока)
+## 5. Gothic combat animation style 1/2 (in words, according to the player's base measurements)
 
 ### Takeaway
-Готика бьёт резко, а держит долго. Удар занимает 3–5 кадров при 25 к/с от позы готовности до попадания, после него проводка в новую позу готовности, которую держат 0,3–0,65 с; в этой паузе принимается клик следующего удара. Шаги и повороты плеч большие (≈75–80 см вперёд за удар, ≈80–100° поворота линии плеч), а наклоны умеренные. Силу дают скорость и «впрыгивание» в позу, а не крайние формы.
+Gothic beats sharply, and keeps for a long time. The strike takes 3–5 frames at 25 f/s from the position of readiness to hit, after it wiring into a new position of readiness, which is held by 0,3–0,65 s the help of the sensing; in this pause is taken the click of the next blow. Steps and turns of the shoulders are large (≈75–80 cm forward per impact, ≈80–100° rotation of the shoulder line), and the slopes are moderate. Power is given by speed and "jumping" into a pose, not extreme forms.
 
 ### Cited Findings
-- **Происхождение.** Скелет `BIP01` и формат `.ASC` — Biped 3ds Max; мокап у Готики 2 не подтверждён, у Готики 3 часть анимаций снята инерциальным костюмом Animazoo, Risen 2 называют первой игрой студии на мокапе; вероятнее, Готика 2 анимирована вручную — [отчёт «Свои анимации для боя»](<../../reports/Свои анимации для боя.md>). Отдельных материалов сообщества о стиле анимации Готики я не нашёл; в REGoth отмечено, что Piranha Bytes делала отдельные переходы между состояниями — [REGoth, character state machine](https://regoth-project.github.io/REGoth-bs/_sources/case-studies/character-statemachine.rst.txt).
-- **Механика серии (код движка).** В событиях MDS: `OPTIMAL_FRAME` (кадр попадания), `HIT_END` (конец удара), `COMBO_WINDOW` (окно клика) — [`ModelScript.hh`](../../OpenGothic/lib/ZenKit/include/zenkit/ModelScript.hh); при клике внутри окна время клипа переносится на кадр `HIT_END` текущего удара, и следующий удар идёт оттуда — [`pose.cpp`](../../OpenGothic/common/graphics/mesh/pose.cpp) (около строк 1214–1260).
-- **Числа серий (мой замер, `HUMANS*.MDS`):**
+- **Origins.**  `BIP01` skeleton and format `.ASC` — Biped 3ds Max; mocap Gothic 2 is not confirmed, Gothic 3 part of the animations shot inertial suit Animazoo, Risen 2 called the first game of the studio on the mocap; gothic 2 is more likely to be animated manually — [report "His animations for combat"](<../../reports/Свои анимации для боя.md>). I did not find any community materials about the Gothic animation style;  REGoth notes that Piranha Bytes made separate transitions between states — [REGoth, character state machine](https://regoth-project.github.io/REGoth-bs/_sources/case-studies/character-statemachine.rst.txt).
+- **Series mechanics (engine code).** In MDS: `OPTIMAL_FRAME` (hit frame), `HIT_END` (hit end), `COMBO_WINDOW` (click window) — [`ModelScript.hh`](../../OpenGothic/lib/ZenKit/include/zenkit/ModelScript.hh); when you click inside the window, the clip time is transferred to the `HIT_END` frame of the current strike, and the next hit comes from there – [`pose.cpp`](../../OpenGothic/common/graphics/mesh/pose.cpp) (about the lines 1214–1260).
+- **Numbers of series (my measurement, `HUMANS*.MDS`):**
 
-| Набор | Клип | Длина | Кадры попадания | Окна клика |
+| Set | clip | Length | Footage of hits | Click windows |
 |---|---|---|---|---|
-| без таланта | `s_1hAttack` | 40 кадров (1,6 с) | 6, 30 | 12–26 |
-| 1H уровень 1 | `s_1hAttack` | 140 кадров (5,6 с), 4 удара | 4, 37, 74, 110 | 12–36, 47–71, 82–106 |
-| 1H уровень 1 | `t_1hAttackL` | 24 кадра (0,96 с) | 4 | 10–24 |
-| 1H мастер | `s_1hAttack` | 114 кадров (4,56 с), 4 удара | 4, 36, 73, 107 | 10–33, 42–65, 78–97, 110–113 |
-| 1H мастер | `t_1hAttackL` | 19 кадров (0,76 с) | 3 | 8–19 |
+| talentless | `s_1hAttack` | 40 staff (1,6 s) | 6, 30 | 12–26 |
+| 1H level 1 | `s_1hAttack` | 140 frames (5,6 s), 4 impact | 4, 37, 74, 110 | 12–36, 47–71, 82–106 |
+| 1H level 1 | `t_1hAttackL` | 24 frame (0,96 s) | 4 | 10–24 |
+| 1H master | `s_1hAttack` | 114 frames (4,56 s), 4 impact | 4, 36, 73, 107 | 10–33, 42–65, 78–97, 110–113 |
+| 1H master | `t_1hAttackL` | 19 staff (0,76 s) | 3 | 8–19 |
 
-  У ударов бленд входа 0, у боковых бленд выхода 0,2 с, у реакций вход и выход по 0,1 с.
-- **Форма удара (мой замер, `HUMANS_1HST1-S_1HATTACK`):**
-  - **Стойка `S_1HRUN`.** Правая кисть на 92 см, на 13 см впереди и на 35 см правее таза. Левая стопа впереди, правая на 38 см сзади и на 43 см в сторону. Плечи правым назад на ≈27°, корпус вперёд на 8°.
-  - **Первый удар.** Клип начинается уже с поднятой кисти (153 см при стойке 92 см и нулевом бленде) — то есть в замах «впрыгивают». Попадание на кадре 4. Правая нога переходит вперёд на 59 см, плечи разворачиваются правым вперёд до +48…+72°, таз проседает на 10–19 см, корпус наклоняется на 11–16°. Затем кисть держится почти неподвижно около 100 см у левого бока с кадра 14 по 28 (0,56 с, дрейф 2–5 см).
-  - **Удар сверху (третий).** Замах в вершину за 10 кадров (38→48). Вершину держат с кадра 48 по 64 (0,64 с): правая кисть на 184–187 см (≈42–45 см выше узла головы) почти над центром тела, левая на 136–140 см и на 30–42 см впереди. Корпус почти прям (+3–4°), плечи правым назад на 22–25°, левая нога впереди, правая на 48 см сзади. От вершины до попадания 4 кадра: кисть падает на ≈112 см, по высоте в среднем ≈7 м/с. В попадании корпус наклонён на 27°, плечи довернулись до +70°, правая нога на 61 см впереди, корень проходит ≈75 см за 12 кадров.
-  - **Вся серия.** Корень проходит ≈317 см за 4 удара.
-  - **Без таланта.** Видимый замах — 2 кадра (кисть со 108 до 172 см), попадание на 6-м.
-  - **Мастер.** Стойка с опущенной кистью (84 см). В одной из пауз обе кисти подняты на 152–161 см рядом друг с другом: левая у правой, перехват или прикрытие — по числам не различить.
-- **Ориентиры с правилами игр.** Приход в позу «скачком» и короткое держание — правило Williams — [Part 1](https://pushing-buttons.blogspot.com/2009/01/attack-animations-part-1.html); реакция с позы боли без бленда — [Part 3](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-3.html).
+  In the impacts of the input blend 0, at the side blends of the output 0,2 s, in the reactions the input and output of 0,1 s
+- **Impact shape (my freeze, `HUMANS_1HST1-S_1HATTACK`):**
+  - **Stand `S_1HRUN`.** Right hand on 92 cm, on 13 cm ahead and on 35 cm to the right of the pelvis. Left foot in front, right on 38 cm behind and on 43 cm sideways. Shoulders back to ≈27°, body forward to 8°.
+  - **First strike.** The clip begins with a raised brush (153 cm at the stand 92 cm and zero blend) – that is, in strokes "jump in". Getting caught on the shot 4. The right leg moves forward to 59 cm, the shoulders turn forward to +48…+72°, the pelvis sags at 10–19 cm, the body tilts on the right 11–16°. The hand is then held almost motionless near 100 cm at the left side from the 14 frame over 28 (0,56 s, drift 2–5 cm).
+  - **Top impact (third).** Smash to the top for 10 frames (38→48). Top held from the 48 frame by 64 (0,64 s): right hand on 184–187 cm (≈42–45 cm above the head node) almost above the center of the body, left at 136–140 cm and at 30–42 cm in front. Body almost straight (+3–4°), shoulders right back on 22–25°, left foot front, right on 48 cm back. From the top to the hit of the 4 frame: the brush falls at ≈112 cm, in height on average ≈7 m / s. In the hit, the body is tilted to 27°, the shoulders are trusted to +70°, the right leg is on 61 cm in front, the root passes ≈75 cm for 12 frames.
+  - **The whole series.** The root passes ≈317 cm per 4 impact.
+  - **No talent.** Visible swing - 2 frame (brush from 108 to 172 cm), hitting the 6-m.
+  - **Master.** Stand with brush down (84 cm). In one of the pauses, both hands are raised on 152–161 cm next to each other: the left is on the right, interception or cover - you can not distinguish by numbers.
+- **Guidelines with rules of play.** Coming to the pose "leap" and short holding – the rule Williams — [Part 1](https://pushing-buttons.blogspot.com/2009/01/attack-animations-part-1.html); pain-reaction — [Part 3](https://pushing-buttons.blogspot.com/2009/02/attack-animations-part-3.html).
 
 ### Inferences
-- **Ритм Готики (вывод).** «Скачок в позу → 3–5 кадров удара → проводка в позу готовности → держание до 0,65 с → либо новый удар, либо возврат в стойку за 3–4 кадра». Наш заряженный удар ложится в него естественно: держание вершины — это растянутая пауза Готики перед ударом сверху. Выпуск в 5–6 кадров против 4 у оригинала читается тяжелее и не выбивается из стиля (оценка).
-- **Пропорции (вывод).** Формы у Готики умеренные: наклон корпуса в попадании до 27°, присед таза до 19 см, кисть в вершине на ≈42–45 см выше головы. Крупное — шаг (≈60 см перехода ногой, ≈75–80 см пути корня за удар) и поворот плеч (≈80–100°). Наши позы стоит держать в этих пределах с запасом 10–20% на «заряд», а не делать акробатику: глубокий выпад в 1 м или наклон в 45° будет выглядеть чужим рядом с оригинальными ударами (мнение).
-- **Реакции (вывод).** Реакции Готики короткие и начинаются с крайней позы (`T_STUMBLE` 0,36 с), падения резкие — назад быстрее свободного падения. Для рипоста и толчка нужны реакции длиннее оригинальных, но с тем же началом с позы боли.
-- **Концы ходов.** Начало и конец каждого хода — точно в `S_1HRUN` своего уровня таланта: это уже правило проекта ([отчёт](<../../reports/Свои анимации для боя.md>)).
+- **Gothic rhythm (conclusion).** "Pose jump → 3–5 shots → posture → hold to 0,65 s → either a new hit or a return to the stand for 3–4 frame". Our charged kick falls into it naturally: holding the top is Gothic's sprawling pause before being struck from above. The 5–6 frames vs. 4 from the original read harder and does not get out of style (estimate).
+- **Proportions (inference).** The forms of Gothic are moderate: the tilt of the body in hits to 27°, the pelvis squat to 19 cm, the brush in the top at ≈42–45 cm above the head. Large step (≈60 cm foot crossing, ≈75–80 cm root path per impact) and shoulder rotation (≈80–100°). Our postures should be kept within these limits with 10–20% margin on the "charge" rather than doing acrobatics: a deep drop in 1 m or a tilt in 45° will look alien next to the original beats (opinion).
+- **Reactions (conclusion).** Gothic reactions are short and begin with extreme posture (`T_STUMBLE` 0,36 s), falling sharply - back faster than free fall. Reposting and pushing require longer reactions than the original, but with the same beginning with a posture of pain.
+- **End of moves.** The beginning and end of each move is exactly in the `S_1HRUN` of your talent level: this is the rule of the project ([report](<../../reports/Свои анимации для боя.md>)).
 
 ### Gaps
-- Нет найденных материалов сообщества (World of Gothic, форумы) о том, кто и как анимировал бой Готики 1/2; описание стиля держится на моих замерах.
-- Направление клинка в позах по оси слота `ZS_RIGHTHAND` я не проверял на модели меча, поэтому углы клинка Готики здесь не приведены.
-- Готику 1 не замерял: в базе — клипы Готики 2 (Ночь Ворона).
+- No found community materials (World of Gothic, forums) about who and how animated the fight Gothic 1/2; the style description is based on my measurements.
+- The direction of the blade in the poses along the axis of the `ZS_RIGHTHAND` slot I did not check on the model of the sword, so the angles of the Gothic blade are not given here.
+- Gothic 1 did not measure: in the database – clips of Gothic 2 (Night of the Raven).
 
-## 6. Как ставят ключевые позы на риге и какие ошибки поз типичны
+## 6. How to put key poses on the riga and what pose mistakes are typical
 
 ### Takeaway
-Позы блокируют от позы к позе, с IK на кистях и стопах и библиотекой поз, а мокап прореживают до ключей и правят сверху. Типичные ошибки — зеркальные позы (twinning), сломанные запястья и щиколотки, переразогнутые локти и колени, стопы, которые не держат вес, клинок сквозь своё тело. Их ловят списком проверок по числам, а не на глаз.
+Poses block from pose to pose, with IK on the hands and feet and a library of poses, and the mocap is thinned to keys and ruled from above. Typical errors are mirror postures (twinning), broken wrists and ankles, over-opened elbows and knees, feet that do not hold weight, a blade through your body. They're caught by a checklist by numbers, not by eye.
 
 ### Cited Findings
-- **От позы к позе.** Для большинства игровой анимации предпочтителен метод pose-to-pose: дизайн и анимации меняются поздно, поэтому сначала блокируют ключевые позы и как можно дольше держат работу грубой; с мокапом промежуточное движение уже есть, и аниматор добавляет ключевые позы и перестраивает время; «solid drawing» в играх — это понимание механики тела: центр масс, равновесие, цепочки реакции по конечностям и спине — [Cooper, Game Developer](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
-- **Инструменты Naughty Dog (Uncharted).** Библиотека поз iToons — вставка поз тела и кистей и готовых анимаций; FK-риг, которым можно управлять как IK; мокап на 120 к/с, при переносе на риг по умолчанию ключ каждые 3 кадра; инструмент видимой дуги точки с правкой положений; кривая перестройки времени всего клипа — [Game Anim, Uncharted pipeline](https://www.gameanim.com/?p=192).
-- **Курс боевой анимации.** Процесс: референс → ключевые позы → перестройка времени → брейкдауны → дуги — [Gnomon, Combat Animation for Games](https://nua.thegnomonworkshop.com/workshops/combat-animation-for-games) (пересказ поиска).
-- **Twinning.** Зеркальная поза скучна и выдаёт неопытность; лечится сдвигом рук и стоп, например одну стопу развернуть сильнее другой — [Animation Mentor, Feature Geek](https://newsletters.animationmentor.com/newsletter/0307/feature_geek.html).
-- **Сломанные запястья и щиколотки.** Первая в списке тонких ошибок аниматора Pixar Eddy Okba; проверка — может ли кисть или стопа естественно прийти в это положение — [CG Channel, Eddy Okba](https://www.cgchannel.com/?p=134054).
-- **Переразгиб.** Чрезмерно разогнутые колени и локти невозможны для тела — [FAQ по позированию](https://www.hitem3d.ai/ai-faq/what-are-the-common-mistakes-when-pose-armature-3d-models) (слабый источник); в разборе анимации с посохом на Polycount отмечены «переразогнутые и сломанные» запястья и руки — [Polycount](https://polycount.com/discussion/comment/2608297) (пересказ поиска).
-- **Дуги и вес.** Части тела, ломающие дугу, смотрятся неверно, но всё на чистых дугах — «лёгкое и плавающее» — [Cooper](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
-- **Наш опыт.** Полный ключ Kimodo держит только точки суставов, поэтому поворот кисти между ключами ничем не задан — нужен ключ кисти с поворотом; ключ кисти держит направление клинка с ошибкой 1,4°; в перекатах и падениях клинок проходит сквозь пол; отсев образцов по числам в мировых координатах (скольжение опорной стопы быстрее 0,12 м/с, промах по стойке больше 0,22 м) — [отчёт «Свои анимации для боя»](<../../reports/Свои анимации для боя.md>), [отчёт про Kimodo](<../../reports/Kimodo связки моделей и приёмы.md>). Позы пробы собраны скриптом из кадров Готики с IK руки на две кости и поворотами поддеревьев — [`probe2_poses.py`](../../scripts/content/anim/probe2_poses.py).
+- **From posture to posture.** For most game animations, the pose-to-pose method is preferred: the design and animations change late, so first block key poses and keep the work rough for as long as possible; with the mocap, the intermediate movement is already there, and the animator adds key poses and rearranges the time; "solid drawing" in games is an understanding of the mechanics of the body: center of mass, balance, chains of reaction along the limbs and back — [Cooper, Game Developer](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
+- **Tools Naughty Dog (Uncharted).** Library of poses iToons - insertion of body and brush postures and ready-made animations; FK-squatting that can be managed as IK; mocap on 120 f/s, when transferred to the rig by default key every 3 frame; archer corrective-point; time-line of the entire clip — [Game Anim, Uncharted pipeline](https://www.gameanim.com/?p=192).
+- **Combat animation course.** Process: Reference → Key Poses → Time Reconstruction → Breakdowns → Arcs – [Gnomon, Combat Animation for Games](https://nua.thegnomonworkshop.com/workshops/combat-animation-for-games) (search retelling).
+- **Twinning.** Mirror posture is boring and gives inexperience; treated by shifting hands and feet, for example, one foot to turn stronger than the other — [Animation Mentor, Feature Geek](https://newsletters.animationmentor.com/newsletter/0307/feature_geek.html).
+- **Broken wrists and ankles.** First on the list of subtle animator errors Pixar Eddy Okba; check whether the hand or foot can naturally come into this position — [CG Channel, Eddy Okba](https://www.cgchannel.com/?p=134054).
+- **Overexposure.** Excessively unbended knees and elbows are impossible for the body – [FAQ pose](https://www.hitem3d.ai/ai-faq/what-are-the-common-mistakes-when-pose-armature-3d-models) (weak source); in the analysis of animation with a staff on Polycount marked "reopened and broken" wrists and hands - [Polycount](https://polycount.com/discussion/comment/2608297) (retelling search).
+- **Arcs and weights.** The body parts that break the arc look wrong, but everything on the clean arcs "is light and floating." — [Cooper](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
+- **Our experience.** The full Kimodo key holds only the joint points, so turning the hand between the keys is not set – you need a brush key with a turn; hand key holds the direction of the blade with the error 1,4°; in the sliding and falling blades pass through the floor; weeding out samples by numbers in world coordinates (slipping of the support foot faster than 0,12 m / s, miss on the rack more than 0,22 m) — [report "His animations for combat"](<../../reports/Свои анимации для боя.md>), [report Kimodo](<../../reports/Kimodo связки моделей и приёмы.md>). The poses of the sample are collected by a script from Gothic frames with IK hands on two bones and turns of subtrees — [`probe2_poses.py`](../../scripts/content/anim/probe2_poses.py).
 
 ### Inferences
-- **Как ставить наши позы (мнение).** Строить с нуля в Blender или скриптом по таблицам разделов 2–4: таз и стопы ставятся первыми, потому что они держат вес. Затем спина (три звена `BIP01 SPINE…SPINE2`, наклон и скрутка распределяются по звеньям), потом IK рук на две кости к точкам кистей, потом поворот кисти по направлению клинка. Кадры Готики использовать только для сравнения чисел, как в разделе 5, не как основу поз (раздел 7).
-- **Ключи для Kimodo.** На каждую позу — полный ключ тела и отдельный ключ кисти с поворотом. Брейкдауны (раздел 1) — отдельными полными ключами между вершиной и попаданием.
-- **Проверки каждой ключевой позы (оценки):**
-  - локоть и колено не больше 175°, кроме задней ноги толчка: до 170°;
-  - запястье в линию с предплечьем: отклонение не больше 20–25° вбок и 30–40° вверх-вниз (точнее — в заметке про биомеханику);
-  - клинок не ближе 3–5 см к своему телу и бёдрам, кроме ножен; в позах с землёй — не ниже пола;
-  - проекция центра масс внутри опоры в держимых позах (вершина, контакт, держание после удара); в позе контакта толчка — на переднем крае опоры или чуть впереди, это и есть «падение в удар»;
-  - против зеркальности: левая и правая руки, левая и правая ноги отличаются хотя бы на 15° в главных суставах или на 10 см по положению;
-  - стопа на опоре не скользит сверх порогов отсева проекта.
+- **How to put our postures (opinion).** Build from scratch in Blender or script to the 2–4 partition tables: pelvis and feet are put first because they hold weight. Then the back (three links `BIP01 SPINE…SPINE2`, tilt and twist are distributed in the links), then the IK hands on two bones to the points of the hands, then turn the hand in the direction of the blade. Gothic frames are used only for comparison of numbers, as in the 5 section, not as the basis of (poses section 7).
+- **Keys for Kimodo.** For each pose - a full body key and a separate brush key with a turn. Breakdowns (1 section) – separate full keys between top and hit.
+- **Check each key posture (assessments):**
+  - elbow and knee no more than 175°, except for the back leg of the push 170°;
+  - wrist in line with forearm: deviation is not more 20–25° sideways and 30–40° up and down more (precisely - in the note about biomechanics);
+  - the blade is no closer to 3–5 cm to its body and hips, except for sheaths; in the ground, not below the floor;
+  - projection of the center of mass inside the support in the held (positions top, contact, holding after impact); in the position of the push contact - on the front edge of the support or slightly ahead, this is "falling into a blow";
+  - against mirroring: left and right hands, left and right legs differ at least on 15° in the main joints or on 10 cm in position;
+  - the foot on the support does not slide beyond the dropout thresholds of the project.
 
 ### Gaps
-- Не нашёл игровых источников с числовыми пределами суставов для проверки поз — их даст заметка про биомеханику.
-- Как ставят позы Moon Studios (NRFTW) и Santa Monica (God of War), публично не описано.
+- I did not find game sources with numerical limits of joints for checking postures - they will give a note about biomechanics.
+- How to put up Moon Studios (NRFTW) and Santa Monica (God of War), not publicly described.
 
-## 7. Граница авторского права: референс для идей и времени или копирование поз и кадров
+## 7. The Copyright Boundary: A reference for ideas and time or copying poses and frames
 
 ### Takeaway
-Идея хода, его механика и время по фазам (замах, удержание, попадание, откат) в США не охраняются: это идея и процесс. Охраняются конкретное выражение — клип, его данные и узнаваемая хореография. Отдельные позы суд 9-го округа назвал недостаточными для охраны хореографии, но сочетание поз со временем и переходами охраняться может. Безопасно смотреть игры ради идей и чисел и строить позы из функции хода. Копировать кадры, обводить чужие клипы и брать данные анимации нельзя.
+The idea of the move, its mechanics and time by phases (swing, hold, hit, rollback) in the United States are not protected: it is an idea and a process. A specific expression is protected - a clip, its data and recognizable choreography. The 9 District Court called certain poses insufficient for the protection of choreography, but the combination of poses with time and transitions can be protected. It is safe to watch games for ideas and numbers and build poses from the move function. Copy frames, circle other people's clips and take animation data can not be.
 
 ### Cited Findings
-- **Hanagami v. Epic Games (9-й округ, 1 ноября 2023, 85 F.4th 931).** Суд отменил отказ в иске о жесте Fortnite и вернул дело: суд первой инстанции ошибся, сведя хореографию к набору отдельных неохраняемых поз; позы по отдельности «недостаточно динамичны», чтобы передать выражение хореографии; итог по существу не вынесен — [Eric Goldman, Technology & Marketing Law Blog](https://blog.ericgoldman.org/archives/2023/11/ninth-circuit-revives-choreography-copyright-claims-over-fortnite-emotes-hanagami-v-epic.htm).
-- **Bikram's Yoga College v. Evolation Yoga (9-й округ, 2015).** Последовательность из 26 поз — неохраняемая идея и процесс по §102(b) Закона об авторском праве; она не охраняется ни как компиляция, ни как хореография, потому что выбрана ради функции — [Mondaq](https://www.mondaq.com/unitedstates/copyright/448408/ninth-circuit-holds-bikram-yoga-sequence-is-an-idea-and-therefore-not-a-copyrightable-compilation-or-choreographic-work); комментарии сводят это к тому, что базовые движения, простые связки и стандартные приёмы хореографией не охраняются (пересказ поиска, не текст решения).
-- **Правила проекта.** Данные NC/ND, Mixamo и магазинов никогда не попадают в дерево; на каждый клип записывается происхождение; позиции узлов в клипах Готики — длины костей оригинала, их не кладут в поставку; позы пробы взяты из клипов Готики и годятся только для пробы, для поставки нужны свои — [отчёт «Свои анимации для боя»](<../../reports/Свои анимации для боя.md>), [`probe2_poses.py`](../../scripts/content/anim/probe2_poses.py).
+- **Hanagami v. Epic Games (9-district, 1 November 2023, 85 F.4th 931).** The court overturned the refusal in the suit about the gesture Fortnite and returned the case: the court of first instance was mistaken, reducing the choreography to a set of separate unguarded poses; poses are individually "not dynamic enough" to convey the expression of choreography; result not substantially — [Eric Goldman, Technology & Marketing Law Blog](https://blog.ericgoldman.org/archives/2023/11/ninth-circuit-revives-choreography-copyright-claims-over-fortnite-emotes-hanagami-v-epic.htm).
+- **Bikram's Yoga College v. Evolation Yoga (9-district, 2015).**  26 Poses Sequence – Unprotected Idea and Process under §102(b); it is not protected as a compilation or as a choreography, because it is chosen for the sake of the function — [Mondaq](https://www.mondaq.com/unitedstates/copyright/448408/ninth-circuit-holds-bikram-yoga-sequence-is-an-idea-and-therefore-not-a-copyrightable-compilation-or-choreographic-work); comments reduce this to the fact that basic movements, simple ligaments and standard techniques are not protected by choreography retelling of (the search, not the text of the decision).
+- **Rules of draft.**  NC/ND, Mixamo and store data never hits the tree; each clip is recorded with origin; positions of nodes in the clips of Gothic - the length of the original bones, they are not put in the supply; sample poses are taken from Gothic clips and are suitable only for the test, for delivery you need your own — [report "His animations for combat"](<../../reports/Свои анимации для боя.md>), [`probe2_poses.py`](../../scripts/content/anim/probe2_poses.py).
 
 ### Inferences
-- **Безопасно (мнение, не юридическая консультация):**
-  - смотреть клипы игр ради идей и времени фаз — «попадание через 0,87 с», «откат промаха 800 мс», «приседание на третьей ступени»;
-  - строить позу из её функции: где опора, куда идёт сила, что видно с камеры;
-  - писать описания и таблицы, как в этой заметке;
-  - сравнивать свои позы с оригиналом Готики по числам.
-- **Небезопасно:**
-  - обводить кадры чужого видео (ротоскоп) и переносить позы покадрово;
-  - брать данные анимаций из файлов чужих игр, включая Готику, в поставку;
-  - копировать узнаваемую «фирменную» связку конкретной игры поза в позу и в том же времени. Например, конкретный рипост Souls целиком — после Hanagami такой связке может хватить на хореографию.
-- **Практика (мнение):** у каждого ключа в файле происхождения пометка «построен по таблице раздела N», а не «из кадра такой-то игры». Ключи пробы из кадров Готики заменяются построенными с нуля до поставки.
+- **Safe (opinion, not legal advice):**
+  - watch video games for ideas and time phases - "getting through 0,87 with", "rollback miss 800 "MS, "squatting on the third stage";
+  - to build a pose from its function: where the support, where the force goes, what you see from the camera;
+  - write descriptions and tables, as in this note;
+  - compare your poses with the original Gothic by numbers.
+- **Unsafe:**
+  - to circle the frames of someone else's video (rotoscope) and transfer poses frame by frame;
+  - take animation data from other people's game files, including Gothic, in the supply;
+  - copy the recognizable "brand" bundle of a particular game of pose in a pose and at the same time. For example, a specific repost of Souls as a whole - after Hanagami, such a bundle may be enough for choreography.
+- **Practice (opinion):** each key in the origin file has a mark "built according to the N"partition table "rather than from the frame of such and such a game". Gothic frame sample keys replaced by built from scratch to delivery.
 
 ### Gaps
-- Право ЕС (главная аудитория Готики) по охране поз, хореографии и игровых анимаций я не искал: нужен отдельный запрос или юрист.
-- Итог дела Hanagami после возврата неизвестен.
-- Отдельного решения, где покадровый перенос игровой анимации признан нарушением, я не нашёл.
+- I did not look for the EU law (the main audience of Gothic) for the protection of poses, choreography and game animations: I need a separate request or a lawyer.
+-  Hanagami case outcome after return unknown.
+- A separate solution, where the time-lapse transfer of game animation is recognized as a violation, I did not find.

@@ -1,91 +1,91 @@
-# Этап 9.2: почему R3u пропускает удары у стены
+#  9.2 Stage: Why R3u misses the punches against the wall
 
-16 октября 2026 года, dev-ubuntu. Разбор дуэли у стены 90006 из [проверки gate](../2026-10-16-r3u-gate/README.md):
-R3u за 5,9 с потерял 210 HP, не нанеся ни одного удара, после чего бой оборвался по потере
-видимости. BC в той же дуэли выиграл с 160 HP.
+16 october 2026, dev-ubuntu. The duel at the wall of 90006  [checks gate](../2026-10-16-r3u-gate/README.md):
+R3u  5,9 c lost 210 HP without hitting a single shot, after which the fight was broken on loss
+appearance. BC in the same duel won with 160 HP.
 
-**Причина: R3u разучился уходить вбок после пропущенного удара.** Первый размен у обеих моделей
-одинаковый тик в тик: сближение, удар спереди, противник бьёт первым. Дальше BC делает стрейф
-вправо и уходит от препятствия на открытое место, там его удары проходят. R3u блокирует и дважды
-отскакивает назад, прямо к препятствию. Затем снова атакует из того же места и снова получает
-удар. На 64 дуэлях у стены R3u после пропущенного удара уходит в стрейф в 2% случаев, на
-открытой арене — в 42%, BC у стены — в 29%. Раунды self-imitation играли только на открытой
-арене, а демонстрации BC содержали дуэли у стены.
+**Reason: R3u lost track of going sideways after missing a kick.** First exchange for both models
+the same tick in the tick: approach, strike from the front, the enemy hits first. Next BC makes a streak
+he is on the right and away from the obstacle to the open place, where his blows pass. R3u lock-in
+bounces back, straight to the obstacle. Then he attacks again from the same place and gets back
+blow-up. On 64 duels against the wall, R3u after a missed kick goes into a streak in 2% cases, on the other hand, on the other hand, on the other hand
+open Arena: 42%, BC at the Wall 29%.  self-imitation rounds were played only in the open
+ BC demonstrations featured duels against the wall.
 
-## Как снято и проверено
+## How filmed and verified
 
-- Ryzen на время разбора ушёл из сети, поэтому всё сыграно на dev-ubuntu. Коллектор получил
-  `--geometry near_wall`. 64 дуэли у стены (seed 90000–90063, как в realtime-серии) записаны в
-  lockstep для BC и R3u. Итоги совпали с realtime-серией на Ryzen до последнего знака:
-  BC 61/64, HP 260,72, 1285 решений; R3u 63/64, HP 271,88, 1193 решения. Дуэль 90006 —
-  тот же обрыв на 5,9 с при 90 HP.
-- `bodyreplay` проигрывает арену у стены: поля сброса (`geometry`, отступы, стена) берутся из
-  снимка сброса. Оба повтора совпали с записью тик в тик: команды, наблюдения, финал.
-- Видео с двух сторон, BC и R3u рядом, на dev-ubuntu: `~/gothic-ai/body-video/out/wall-90006.mp4`
-  (42 с, ракурсы `two arena 320 140 ±1`).
+- Ryzen I left the network during the discussion, so everything was played on the dev-ubuntu. The collector got it
+  `--geometry near_wall`. 64 the duels against the wall (seed 90000–90063, as in the realtime series) are recorded in the
+  lockstep for BC and R3u. The results coincided with the realtime series on Ryzen until the last sign:
+  BC 61/64, HP 260,72, 1285 decision-making; R3u 63/64, HP 271,88, 1193 decision. duel 90006 —
+  same cliff on 5,9 with 90 HP.
+- `bodyreplay` loses the arena at the wall: the reset fields (`geometry`, indentations, wall) are taken from the
+  drop-off. Both replays coincided with the recording of ticks to ticks: commands, observations, finals.
+- Video from both sides, BC and R3u side by side dev-ubuntu: `~/gothic-ai/body-video/out/wall-90006.mp4`
+  (42 s, angles `two arena 320 140 ±1`).
 
-«Стена» в этой дуэли — стог сена: поиск площадки `near_wall` берёт любое статическое
-препятствие, которое блокирует капсулу. Стог узкий. Отскочив назад, R3u оказывается по другую
-сторону от противника, тот обходит стог, и R3u атакует из-за угла. В конце стог закрывает
-противника, и бой обрывается по видимости.
+"The" wall in this duel is a haystack: the search for the `near_wall` site takes any static
+obstacle that blocks the capsule. Stack narrow. When you bounce back, R3u is on the other side
+side of the enemy, he bypasses the stack, and R3u attacks from around the corner. At the end of the stack, it closes
+the enemy and the battle is apparently broken.
 
-## Ход дуэли
+## Duel course
 
-| Время | BC | R3u |
+| Time | BC | R3u |
 |---:|---|---|
-| 0,0–0,6 с | сближение, удар спереди, прерван ударом противника, −70 | то же тик в тик, −70 |
-| 1,0 с | **стрейф вправо**: смещается на 2,3 м от стога | блок, затем два отскока назад, до стога 1 м |
-| 2,5 с | сближение, удар, прерван, −70 | — |
-| 3,0 с | стрейф, блок, дальше от стога | сближение, удар, прерван, −70 |
-| 4,0 с | — | сближение, удар, прерван, −70 (90 HP) |
-| 4,4–5,4 с | 4,8 с: удар проходит, противник 230 HP | блок, поворот, две атаки отменены (маска сменилась) |
-| 5,9 с | — | противник за стогом: обрыв по видимости |
-| 5,8–16,9 с | связка «сближение — удар» проходит раз за разом, победа, 160 HP | — |
+| 0,0–0,6 s | approach, strike from the front, interrupted by an enemy strike, −70 | tick-tick, −70 |
+| 1,0 s | **straight**: shifted by 2,3 m from the stack | block, then two bounces back, to the stack 1 m |
+| 2,5 s | rapprochement, impact, interrupted, −70 | — |
+| 3,0 s | streak, block, further from the stack | rapprochement, impact, interrupted, −70 |
+| 4,0 s | — | rapprochement, impact, interrupted, −70 (90 HP) |
+| 4,4–5,4 s | 4,8 s: the blow passes, the opponent 230 HP | block, turn, two attacks cancelled (mask changed) |
+| 5,9 s | — | archer: the cliff behind the stack, apparently |
+| 5,8–16,9 s | the "rapprochement – strike" bundle passes over and over again, victory, 160 HP | — |
 
-## На всех 64 дуэлях
+## All 64 duels
 
-Удары модели, прерванные ударом противника:
+Model strikes interrupted by enemy strike:
 
-| | Открытая арена | У стены |
+| | Open arena | The wall |
 |---|---:|---:|
-| BC | 6,6% из 560 | 6,7% из 553 |
-| R3u | **3,6%** из 560 | **6,2%** из 566 |
+| BC | 6,6% from 560 | 6,7% from 553 |
+| R3u | **3,6%** from 560 | **6,2%** from 566 |
 
-Первое решение после пропущенного удара:
+First decision after missed strike:
 
-| | Стрейф | Блок | Удар сразу | Ожидание | Сближение | Отскок |
+| | Strayf | Block | Hit right away | Waiting | Convergence | Rebound |
 |---|---:|---:|---:|---:|---:|---:|
-| BC, открытая арена (108) | 32% | 46% | — | 14% | 2% | 4% |
-| R3u, открытая арена (38) | **42%** | 47% | — | 5% | 5% | — |
-| BC у стены (56) | **29%** | 21% | 20% | 16% | 11% | — |
-| R3u у стены (43) | **2%** | 37% | 23% | 19% | 14% | 5% |
+| BC, open-area (108) | 32% | 46% | — | 14% | 2% | 4% |
+| R3u, open-area (38) | **42%** | 47% | — | 5% | 5% | — |
+| BC wall (56) | **29%** | 21% | 20% | 16% | 11% | — |
+| R3u wall (43) | **2%** | 37% | 23% | 19% | 14% | 5% |
 
-Маска стрейфы не закрывает: после удара у стены оба стрейфа доступны в 100% решений. Почти
-все стрейфы у обеих моделей — вправо, а у стены R3u не выбрал его ни разу (на открытой арене —
-16 раз из 38). Противник у стены атакует не чаще, чем на открытой арене (0,07 атаки в секунду
-против R3u в обоих случаях), так что дело не в нём.
+The strip mask does not close: after a blow against the wall, both stripes are available in 100% solutions. Almost
+all the streaks on both models are on the right, and R3u has never chosen it at the (wall in the open arena —
+16 time 38). The enemy attacks against the wall no more often than in the open arena (0,07 attacks per second
+against R3u in both cases,)so it's not about him.
 
-Итог по силе: у стены преимущество R3u над BC почти исчезает. На открытой арене +49 HP, у
-стены +11 HP (63 победы против 61). Средний урон R3u у стены вырос мало: HP 272 против 275 на
-открытой арене. BC у стены даже лучше, чем на открытой арене (261 против 227).
+The result is strength: the advantage of R3u over BC almost disappears at the wall. In the open arena +49 HP, the
+ +11 HP (63 wall wins 61). Average damage to R3u wall increased little: HP 272 vs. 275 on the wall
+stage. BC the wall is even better than the open arena (261 vs 227).
 
-## Почему так вышло
+## Why is that so
 
-- Раунды self-imitation собирались только на открытой арене: у коллектора не было геометрии.
-  Лучи препятствий там всегда пусты.
-- Отбор лучших побед вытеснил стрейфы: `strafe_right` 9,8% решений у BC против 2,0% у R3u.
-  На открытой арене R3u ещё делает стрейф после пропущенного удара, а на входах с близким
-  препятствием, которых в его данных не было, — уже нет.
-- Единственный оставшийся у него манёвр ухода — отскок назад. У препятствия он упирает модель в
-  стену или ставит препятствие между бойцами.
+-  self-imitation rounds were only assembled in an open arena: the collector had no geometry.
+  The rays of obstacles are always empty.
+- Selection of the best wins supplanted the streifs: `strafe_right` 9,8% decisions in BC vs 2,0% in the world R3u.
+  In the open arena, R3u still makes a streak after a missed kick, and at the entrances with loved ones
+  the problem that was not in the data is no longer there.
+- The only remaining maneuver of his departure is a bounce back. At the obstacle, he puts the model in
+  wall or put an obstacle between the fighters.
 
-## Что дальше
+## Next steps
 
-- Собирать раунды self-imitation на смеси геометрий: `--geometry near_wall` у коллектора теперь
-  есть. Например, половина дуэлей у стены. Оценивать на обеих геометриях.
-- Проверить поведение после пропущенного удара как отдельную метрику: доля стрейфов и повторных
-  прерываний.
-- R3u не продвигать, пока раунд на смешанной геометрии не покажет, что у стены он не уступает BC.
+- Collect self-imitation rounds on a mixture of geometries: `--geometry near_wall` from the collector now
+  eat. For example, half of the duels against the wall. Estimate on both geometries.
+- Check the behavior after a missed stroke as a separate metric: the proportion of streifs and repeats
+  interruption.
+- R3u not to advance until the mixed geometry round shows that it is not inferior to the wall BC.
 
-Данные: dev-ubuntu `~/gothic-ai/body-video/{rec-wall,film-wall,out}`; realtime-серия — Ryzen
+Data: dev-ubuntu `~/gothic-ai/body-video/{rec-wall,film-wall,out}`; realtime-series — Ryzen
 `~/gothic-ai/body/rl/rt-duels-v2/{bc-wall,r3u-wall}`.

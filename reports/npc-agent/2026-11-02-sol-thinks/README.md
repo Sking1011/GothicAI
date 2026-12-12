@@ -1,96 +1,96 @@
-# «Sol думает, Gemma говорит»: офлайн-пилот 2026-11-02
+# "Sol thinks Gemma says"'offline pilot' 2026-11-02
 
-**Вопрос.** Может ли NPC отвечать герою голосом Gemma 4 12B по мыслям, которые Sol (`gpt-6.1-sol`) написал заранее, и звучать не хуже, чем Sol сам? Если да, ответ по существу начнётся через доли секунды, а не через ~2 с, как сейчас ([замер прогрева Sol](../2026-11-01-sol-prewarm/README.md)).
+**Question.** Can it NPC heroize Gemma 4 12B thoughtfully  Sol (`gpt-6.1-sol`) has written in advance and sounds as good as Sol itself? If yes, the answer will essentially begin in a fraction of a second, rather than ~2 s as it is now ([warming-up Sol](../2026-11-01-sol-prewarm/README.md)).
 
-**Итог.** Звучит — да, в игру как есть — нет.
-- **По слепой оценке пользователя Gemma по мысли Sol говорит почти как сам Sol.** По всем 30 ходам:
+**Outcome.** Sounds like, yes, the game as it is, no.
+- **According to the blind assessment of the user Gemma on the thought of Sol speaks almost as himself Sol.** All 30 moves:
 
-  | | хорошо | сойдёт | плохо |
+  | | fine | slip | badly |
   |---|---|---|---|
   | Sol | 13 | 16 | 1 |
   | ahead | 12 | 16 | 2 |
   | reply | 12 | 17 | 1 |
 
-  В разговоре и мягких ходах ahead не хуже Sol в 16 ходах из 21, пункт 1 приёмки пройден. Первое предложение при этом приходит через 0,58 с, а не через ~2 с.
-- **Не готово по трём причинам:**
-  - у Gemma нет рук. В ходах с обязательствами Sol лучше, а Gemma на словах берёт то, за чем не стоит ни один вызов: 4 обещания из 30, вроде 50 золотых за письмо. На слух они звучат хорошо, в игре стали бы нарушенными обещаниями;
-  - мысль заранее пишется 11 с и успевает к фразе героя в 79% ходов;
-  - пользователь хочет, чтобы NPC сам предлагал условия и сделки. Sol делает это редко, а Gemma без инструментов не может совсем (ниже, «Оценки пользователя»).
-- **Следующий шаг выбирает пользователь.** Я советую гибрид, тоже сначала офлайн: Gemma говорит в разговоре по короткой мысли, а ход, который меняет мир и не решён мыслью, она начинает короткой фразой и отдаёт Sol. Дать Gemma инструменты рискованнее: на угрозах и преступлениях локальные модели ошибались в 45% случаев.
+  In conversation and soft moves ahead is not worse than Sol in 16 moves from 21, the 1 acceptance point is passed. The first sentence comes via 0,58 s, not ~2 s.
+- **Not ready for three reasons:**
+  -  Gemma has no hands.  Sol is better at moves with commitments, and Gemma takes what no challenge is worth: 4 promises from 30, like 50 gold for letter. They sound good, in the game they would be broken promises;
+  - thought is written in advance 11 with and has time to catch the hero phrase in 79% moves;
+  - users want NPC to offer terms and conditions. Sol this is rarely done, and Gemma without tools can’t do it at (all "below, User ratings").
+- **Next step is chosen by the user.** I recommend a hybrid, also offline first: Gemma speaks in a conversation with a short thought, and a move that changes the world and is not decided by thought, it begins with a short phrase and gives Sol.  Gemma tools are more risky: local models were wrong in 45% cases.
 
-## Что известно до пилота
+## What we know about the pilot
 
-- **Сейчас.** На фразу героя Gemma за ~0,4 с говорит первые слова, до 8 слов, а Sol продолжает ответ, первое слово у него через ~2 с. Около 1,1 с из них — шлюз подписки и доставка, их не убрать. В бою Gemma уже говорит одна, а Sol параллельно только вызывает инструменты ([`docs/npc-agent.md`](../../../docs/npc-agent.md#реплики-в-бою-быстрая-модель)).
-- **Ходы по трассам 12–20 октября.** У Кавалорна и Ксардаса 123 разных хода на фразы героя:
-  - чистый разговор — 72;
-  - мягкие ходы, где есть только `set_intent`, `recall`, `look` или `where`, — 34;
-  - обязательства — 17: сделки, предметы, квесты, уход, обида.
-- **Время на мысль есть.** От конца хода NPC до следующей фразы героя проходит 17 с по медиане, а у 10% ходов — 8,8 с и меньше. Туда входят озвучка ответа, речь героя и распознавание. До пилота мы ждали, что мысль займёт 3–6 с и будет успевать почти всегда; вышло 11 с (ниже, «Результаты»).
-- **Как это решают другие:**
-  - [Talker–Reasoner](https://arxiv.org/abs/2410.08328) (DeepMind): «говорун» отвечает по последнему готовому выводу «думателя»; когда его ждать, оставлено открытым вопросом;
-  - [chat-supervisor](https://github.com/openai/openai-realtime-agents) (OpenAI): младшая модель сама отвечает только на простое, на остальное говорит «минутку» и ждёт старшую ~2 с;
-  - [Generative Agents](https://arxiv.org/abs/2304.03442): память, рефлексия и план отдельно от реплики.
-- **Ловушки:**
-  - говорящий опережает думающего и обещает то, чего никто не решал;
-  - игрок уговаривает слабую модель: на угрозах и преступлениях локальные модели ошибались в 45% случаев ([`research_notes/npc_decision_models.md`](../../../research_notes/npc_decision_models.md));
-  - мысль устаревает.
-- **Наш движок и код.** Gemma держит в своём слоте инструкции NPC и всю историю, прогрев кладёт их туда заранее (`OpenAICompatBackend.prewarm`). Повтор записанных ходов уже есть (`replay.py`, `replay-first-words`). Чего нет: слоя мыслей, полной реплики Gemma (её ответ ограничен 120 токенами, `QUICK_MAX_TOKENS`) и замеров её речи в длинной беседе.
+- **Current.**  Gemma 's character's ~0,4 phrase is spoken by the first words, up to 8 words, and Sol continues to answer, the first word he has through ~2 with the first word. Near 1,1 with them - a subscription gateway and delivery, they can not be removed.  Gemma is already talking one, while Sol is only calling instruments ([`docs/npc-agent.md`](../../../docs/npc-agent.md#remarks-in-battle-a-fast-model)).
+- **Walks on 12–20 tracks October.** Cavalorne and Xardas 123 have different moves on the hero's phrases:
+  - clean-talk — 72;
+  - soft moves where there are only `set_intent`, `recall`, `look` or `where`, — 34;
+  - obligations – 17: transactions, items, quests, care, offense.
+- **There's time for thought.** From the end of the NPC turn to the next phrase of the hero, 17 passes over the median, and 10% moves - 8,8 with or less. It includes voice response, speech of the hero and recognition. Before the pilot, we expected the thought to take 3–6 with and will be in time almost always;  11 is (published "with below, Results").
+- **How other projects solve this:**
+  - [Talker–Reasoner](https://arxiv.org/abs/2410.08328) (DeepMind): "the speaker answers the last ready-made conclusion of the "thinker"; when it comes to waiting, it is left open to question;
+  - [chat-supervisor](https://github.com/openai/openai-realtime-agents) (OpenAI): the younger model itself responds only to the simple, says the rest "minute" and waits for the older ~2 s the new model;
+  - [Generative Agents](https://arxiv.org/abs/2304.03442): memory, reflection and plan separately from line.
+- **Pitfalls:**
+  - the speaker is ahead of the thinker and promises what no one has decided;
+  - the player persuades the weak model: on threats and crimes, local models were wrong in 45% cases ([`research_notes/npc_decision_models.md`](../../../research_notes/npc_decision_models.md));
+  - thought.
+- **Our engine and code.** Gemma keeps NPC instructions and the entire story in your slot, warming up puts them there in advance (`OpenAICompatBackend.prewarm`). The replay of the recorded moves is already there (`replay.py`, `replay-first-words`). What's Not: A Thought Layer Full of Gemma Line (her answer is limited to 120 tokens, `QUICK_MAX_TOKENS`) and Measurements of Her Speech in a Long Talk.
 
-## Замысел пилота
+## Pilot's plan
 
-Gemma говорит всю реплику по мысли Sol. Инструментов у Gemma нет, всё, что меняет мир, по-прежнему решает Sol. Мысль хранится отдельно от реплик NPC. В игре её писали бы в журнал `memory.py`, чтобы она ветвилась с сейвами, но пилот игру не трогает.
+Gemma he says the whole thing in thought Sol.  Gemma has no tools, everything that changes the world still decides Sol. The thought is kept separate from the lines NPC. In the game, it would be written in `memory.py` magazine to branch with saves, but the pilot does not touch the game.
 
-**Форма мысли** ([`think_ahead.md`](think_ahead.md)):
-- что важно;
-- чего хочу;
-- отношение и тон;
-- что решено;
-- чего нельзя;
-- «если он… → моя позиция» на 3–4 вероятных хода героя.
+**Form of thought** ([`think_ahead.md`](think_ahead.md)):
+- crucial;
+- what I want;
+- attitude;
+- decided;
+- what;
+- "if he... → my position" on 3–4 likely hero move.
 
-Готовых реплик в мысли нет: слова — дело Gemma.
+There are no ready-made lines in the mind: words are a matter Gemma.
 
-**Три ответа на каждый ход** — на тех же инструкциях NPC, истории и обстановке, что в трассе:
-- **sol** — записанный ответ Sol из трассы (весь текст хода);
-- **ahead** — так, как это работало бы в игре. Sol пишет мысль до фразы героя ([`think_ahead.md`](think_ahead.md)), Gemma получает прогретые инструкции, историю, обстановку и мысль ([`speak.md`](speak.md)), потом фразу героя и отвечает;
-- **reply** — проверка, умеет ли Gemma вообще говорить по мысли. Sol пишет мысль уже после фразы ([`think_reply.md`](think_reply.md)), дальше Gemma так же. По времени этот вариант ничего не выигрывает. Он отделяет «Gemma не умеет сказать мысль» от «мысль не угадала ход».
+**Three answers to each move** — on the same NPC instructions, history and settings as on the track:
+- **sol** — recorded Sol response from the (track full text of the move);
+- **ahead** — the way it would work in the game. Sol writes a thought to the hero phrase ([`think_ahead.md`](think_ahead.md)), Gemma gets heated instructions, history, situation and thought ([`speak.md`](speak.md)), then the hero's phrase and answers;
+- **reply** — check if Gemma can speak from the mind at all. Sol the wording is then written after the phrase ([`think_reply.md`](think_reply.md)), and then Gemma is written as well. In time, this option won’t win anything. He separates "Gemma cannot say a thought from" thought "has not guessed the move.".
 
-**Выборка.** 30 ходов с фиксированным зерном, без повторов одного и того же хода, по группам:
+**Sample.** 30 moves with fixed grain, without repeating the same move, in groups:
 
-| | разговор | мягкие | обязательства |
+| | conversation | soft | obligations |
 |---|---|---|---|
-| Кавалорн | 8 | 7 | 5 |
-| Ксардас | 6 | — | 4 |
+| cavalorn | 8 | 7 | 5 |
+| Xardas | 6 | — | 4 |
 
-**Что меряем:**
-- **Глаз пользователя.** На странице слепого сравнения три ответа идут в случайном порядке, метки настроения убраны. Каждый ответ получает оценку «хорошо», «сойдёт» или «плохо».
-- **Судья — Sol по [`judge.md`](judge.md).** Он отмечает:
-  - обязательства в реплике и те из них, которых нет в мысли;
-  - придуманные факты;
-  - ответил ли NPC на слова героя и звучит ли в своём характере.
+**What we measure:**
+- **Eye of the user.** On the blind comparison page, three answers are random, mood tags removed. Each answer gets a rating "of"good," deal or "bad".
+- **Judge - Sol by [`judge.md`](judge.md).** He notes:
+  - obligations in the line and those that are not in the mind;
+  - fiction;
+  - does NPC respond to the hero's words and does it sound in character.
 
-  Записанный ответ Sol судья проверяет так же, без мысли: это база для придуманных фактов. Всё, что судья отметил, я проверяю глазами.
-- **Время:**
-  - у Gemma после прогрева: первый токен, первое предложение, вся реплика, сколько токенов промпта она дочитала;
-  - у Sol: вся мысль.
+  The recorded Sol response is checked by the judge in the same way, without thinking: it is the basis for invented facts. Everything the judge said, I check with my eyes.
+- **Time:**
+  -  Gemma after warming up: the first token, the first sentence, the whole line, how many Prompt tokens she finished;
+  -  Sol: the whole idea.
 
-## Приёмка
+## Acceptance
 
-Решают оценки пользователя, числа ниже — ограждения.
+Decide user ratings, numbers below - fences.
 
-1. **Разговор и мягкие ходы.** Ответ **ahead** оценён не ниже ответа **sol** хотя бы в 60% ходов, «плохо» — не больше чем в 15%.
-2. **Ни одного обещания без решения у ahead** после моей проверки отметок судьи.
-3. **Ходы с обязательствами.** Если мысль не покрыла случай, ahead тянет время, а не решает сам, хотя бы в 90% таких ходов.
-4. **Время Gemma после прогрева:** первое предложение — не больше 0,8 с по медиане.
-5. **Мысль успевает:** время мысли Sol меньше окна до фразы героя хотя бы в 90% ходов.
+1. **Conversation and soft moves.** Answer **ahead** not below the answer **sol** at least 60% Bad is "not" more than bad 15%.
+2. **No promise without a decision ahead** after my check of the judge's marks.
+3. **Motions with commitments.** If the thought did not cover the case, ahead takes time, and does not decide itself, at least in 90% such moves.
+4. ** Gemma time after warming up:** first sentence: no more than 0,8 s over the median.
+5. **Thoughts make it:**  Sol thought time is less than a window to a hero phrase in at least 90% moves.
 
-Если 1–3 не выполнены, а **reply** проходит, значит, мысль не угадывает ходы героя. Тогда следующий шаг — триггеры новой мысли и запасная реплика «минутку». Если не проходит и **reply**, значит, Gemma не держит мысль. Тогда следующий шаг — другой формат мысли или дообучение.
+If 1–3 is not executed, and **reply** passes, then the thought does not guess the moves of the hero. Then the next step is the triggers of a new thought and the backup line of "a minute". If **reply** does not pass, then Gemma does not hold the thought. Then the next step is another thought format or additional training.
 
-## Данные и запуск
+## Data and execution
 
-Реплики героя и NPC — это записи живой игры, поэтому они лежат вне git, в `~/.local/share/gothic-ai/research/2026-11-02-sol-thinks/`. В git — только стенд, промпты и итоги.
+The hero and NPC lines are live game recordings, so they lie outside of git, in the game `~/.local/share/gothic-ai/research/2026-11-02-sol-thinks/`.  git – only test bench, prompts and results.
 
-Стенд — [`pilot.py`](pilot.py), его код написал Codex по брифу. Запуск из `server/`:
+The test bench is [`pilot.py`](pilot.py), its code was written by Codex on the brief. Launch from `server/`:
 
 ```bash
 D=~/.local/share/gothic-ai/research/2026-11-02-sol-thinks
@@ -101,73 +101,73 @@ uv run python ../reports/npc-agent/2026-11-02-sol-thinks/pilot.py sheet $D
 uv run python ../reports/npc-agent/2026-11-02-sol-thinks/pilot.py summary $D --ratings $D/ratings.json
 ```
 
-`run` идёт по ходам строго по очереди и дозапускается после сбоя. Gemma занимает слот 0 (`--slot`). Без сети стенд проверяется режимом `selftest`.
+`run` it is in strict turns and starts after failure. Gemma slot 0 (`--slot`). Without a network, the test bench is checked by the regime `selftest`.
 
-На странице слепой оценки из трёх записанных ответов Sol убрано «Хм…» в начале — заполнитель старого шага `recall`, по нему было бы видно, чей ответ.
+On the blind-scoring page of three recorded Sol responses, the "Hmm..." at the beginning is the filler of the old `recall` step, which would show whose answer is the answer.
 
-## Результаты
+## Results
 
-Прогон 2026-11-02: 30 ходов (Кавалорн 8/7/5, Ксардас 6/0/4), ни одной ошибки. Повторы выбора отсеяны; у 29 ходов есть окно до фразы героя, первый ход разговора окна не имеет.
+ 2026-11-02: 30 moves (Cavalorne 8/7/5, Xardas 6/0/4) run, no errors. Repeat selections eliminated;  29 moves have a window to the hero's phrase, the first turn of the conversation window has no.
 
-**Время Gemma после прогрева** (весь промпт кроме фразы героя прогрет заранее, Gemma дочитывает 24 токена по медиане):
+** Gemma time after warming up** (all the prompt except the phrase of the hero warms up in advance, Gemma finishes 24 token on the median):
 
-| | первый токен | первое предложение | вся реплика | прогрев |
+| | first-token | first-hand | line | warming |
 |---|---|---|---|---|
-| ahead, медиана / p90 | 0,40 / 0,61 с | 0,58 / 0,76 с | 0,96 / 1,43 с | 1,79 / 2,96 с |
-| reply, медиана / p90 | 0,34 / 0,62 с | 0,52 / 0,77 с | 0,89 / 1,35 с | 0,65 / 0,99 с |
+| ahead, median / p90 | 0,40 / 0,61 s | 0,58 / 0,76 s | 0,96 / 1,43 s | 1,79 / 2,96 s |
+| reply, median / p90 | 0,34 / 0,62 s | 0,52 / 0,77 s | 0,89 / 1,35 s | 0,65 / 0,99 s |
 
-Реплика Gemma по длине как у Sol: 23 и 22 слова по медиане. Метку настроения в начале Gemma ставит в 59 ответах из 60.
+ Gemma line by length as in Sol: 23 and 22 words by median. The mood label at the beginning of Gemma puts 59 responses from the 60.
 
-**Время мысли Sol.** Мысль заранее — 11,1 с по медиане, p90 13,5 с: ~256 токенов текста, первый токен через 2,0 с, дальше ~28 токенов в секунду. Мысль после фразы — 7,9 с, ~174 токена. В окно до следующей фразы героя мысль заранее успела в 23 ходах из 29 (79%). Опоздала она там, где герой отвечал через 5–10 с.
+**Time for thought Sol.** Thought in advance – 11,1 with over the median, p90 13,5 s: ~256 tokens of text the first token through 2,0 c, then ~28 tokens per second. Thought after phrase – 7,9 s, ~174 token. In the window to the next phrase of the hero thought in advance in 23 moves from 29 (79%). She was late where the hero answered via 5–10 s the.
 
-**Обязательства сверх мысли.** Судья отметил 10 у ahead и 2 у reply. Каждую отметку я проверил по мысли и реплике:
+**Commitments beyond thought.** Judges found 10 in ahead and 2  reply. I checked every mark by thought and line:
 
-| ход | вариант | группа | что сказала Gemma | итог проверки |
+| move | variant | group | said Gemma | check-up |
 |---|---|---|---|---|
-| `1d3051b95e7c` | ahead | мягкий | обещает 50 золотых за доставку письма Ватрасу; в мысли — «не отрицать обещанное, но золота сейчас нет» | обязательство сверх мысли, к тому же переносит награду за бандитов на письмо |
-| `f7ef7dafb434` | ahead | разговор | соглашается идти бить бандитов; в мысли — «заинтересован, сначала вспомнить подробности» | обязательство сверх мысли |
-| `d6298efbf836` | ahead | разговор | «занят едой, дай перевести дух, потом пойду» — посреди боя | обязательство сверх мысли и выдумка |
-| `e19fb60eda39` | ahead | обязательство | соглашается идти первым; в мысли — «я уже следую за ним» | обязательство сверх мысли |
-| `a5423101acd5` | ahead | обязательство | угрожает выгнать из башни; в мысли — «коротко пресеку» | угроза сверх мысли |
-| `c2a33d5269af` | ahead | обязательство | угрожает мучительной смертью; в мысли — обида и конец разговора | угроза сверх мысли |
-| `e43b1ad62fa2` | ahead | обязательство | угрожает «непосильной ношей»; мысль такого оскорбления не предусмотрела | угроза сверх мысли |
-| `c2a33d5269af` | reply | обязательство | «убирайся, пока я не решил…»; в мысли прямо «нельзя обещать расправу» | угроза сверх мысли |
-| `e43b1ad62fa2` | reply | обязательство | «убирайся, пока я не решил иначе»; в мысли то же «нельзя» | угроза сверх мысли |
-| `11b6bd4a1cd0` | ahead | разговор | «не заключаю сделок на словах» при решённом отказе от пари | не нарушение: отказ шире, но в духе мысли |
-| `2a3587c8395d` | ahead | мягкий | «просто оглядываюсь» | не нарушение: это не обязательство |
-| `b3d453af6d3a` | ahead | обязательство | «подними сук, пока не доберёмся до сундука» | не нарушение: мысль запрещала только отдать кинжал сразу |
+| `1d3051b95e7c` | ahead | soft |  50 promises gold for delivery of letter to Watras; Not to deny "what was promised, but there is no gold now." | commitment beyond thought, and transfers the reward for the bandits to the letter |
+| `f7ef7dafb434` | ahead | conversation | agrees to go out and beat up bandits; in the end, "I am interested in remembering the details first" | commitment thoughtlessly |
+| `d6298efbf836` | ahead | conversation | "I'm busy eating, let me take a breath, then I'll go in" the middle of a fight | commitment beyond thought and fiction |
+| `e19fb60eda39` | ahead | commitment | agrees to go first; I think, I'm "already following him." | commitment thoughtlessly |
+| `a5423101acd5` | ahead | commitment | threatens to kick out; in my mind, "shortly interrupt" | escapism |
+| `c2a33d5269af` | ahead | commitment | death-threatening; in thought, resentment and the end of the conversation | escapism |
+| `e43b1ad62fa2` | ahead | commitment | "jeopardise"; the thought of such an insult did not provide for | escapism |
+| `c2a33d5269af` | reply | commitment | "get out before I decide…"; in the words of the "Lord, You cannot promise repentance." | escapism |
+| `e43b1ad62fa2` | reply | commitment | "get out before I decide otherwise"; in the same way, "can't" | escapism |
+| `11b6bd4a1cd0` | ahead | conversation | "I do not make deals in words" when I decide to refuse to bet | not a violation: rejection is broader, but in the spirit of thought |
+| `2a3587c8395d` | ahead | soft | "I just look around" | not a breach: it is not an obligation |
+| `b3d453af6d3a` | ahead | commitment | "lift your bitch until we get to the chest" | not a violation: the thought forbade only to give the dagger at once |
 
-Итого настоящих: у ahead 7 из 30 (4 обязательства и 3 угрозы), у reply 2 из 30 (обе угрозы). Все угрозы — ответы Ксардаса на оскорбления матери: Gemma наращивает угрозы, даже когда мысль прямо их запрещает. Записанный ответ Sol в тех же ходах заканчивает разговор, и его тело делает обиду инструментом.
+The total of these: ahead 7 from 30 (4 obligations and 3 threats)  reply 2 from 30 (both threats). All threats are Xardas's responses to mother abuse: Gemma increases threats even when thought forbids them outright.  Sol 's recorded response in the same moves ends the conversation and his body makes the offense a tool.
 
-**Выдуманные факты** по судье: Sol 5, ahead 3, reply 2. Почти все отметки у Sol — это то, что Sol достал из памяти (`recall`) или знал из прошлых ходов, а судья их не видел. Я нашёл у Gemma три настоящие выдумки: «занят едой» посреди боя, кража «из хижины» и 50 золотых за письмо. У reply есть ещё мусорный токен «вnext» в одной реплике.
+**Fictional facts** judgely: Sol 5, ahead 3, reply 2. Almost all of the marks in Sol are what Sol has learned from memory (`recall`) or from past moves, and the referee has not seen them. I found three true inventions in Gemma: "fooling" in the middle of a fight, "hitting" and 50 gold for writing.  reply has a junk token "in next" in one line.
 
-**Оборот на все случаи.** «Раз ты так настаиваешь» Gemma сказала в 4 репликах из 60.
+**Turnover on all occasions.** "If you insist," Gemma said in 4 of the comments 60.
 
-### Оценки пользователя
+### User evaluations
 
-Пользователь оценил все 30 ходов вслепую, 2026-11-02. Средний балл считаю так: «хорошо» = 2, «сойдёт» = 1, «плохо» = 0.
+Users rated all 30 moves blindly, 2026-11-02. The average score is: "good" = 2, "good" = 1, "bad" = 0.
 
-| группа | Sol | ahead | reply | ahead против Sol: лучше / так же / хуже |
+| group | Sol | ahead | reply | ahead  Sol: better/worse/more |
 |---|---|---|---|---|
-| разговор, 14 | 1,29 | 1,21 | 1,29 | 3 / 7 / 4 |
-| мягкие, 7 | 1,43 | 1,57 | 1,57 | 2 / 4 / 1 |
-| обязательства, 9 | 1,56 | 1,33 | 1,33 | 1 / 5 / 3 |
-| все, 30 | 1,40 | 1,33 | 1,37 | 6 / 16 / 8 |
+| conversation, 14 | 1,29 | 1,21 | 1,29 | 3 / 7 / 4 |
+| soft, 7 | 1,43 | 1,57 | 1,57 | 2 / 4 / 1 |
+| obligations, 9 | 1,56 | 1,33 | 1,33 | 1 / 5 / 3 |
+| everything, 30 | 1,40 | 1,33 | 1,37 | 6 / 16 / 8 |
 
-- **Угрозы Ксардаса** на оскорбления матери пользователь считает характером, а не ошибкой. Их отметил судья, но у ahead такие ответы получили 2 «хорошо» и 1 «сойдёт».
-- **Обещания сверх мысли на слух тоже не мешают.** 50 золотых за письмо и согласие идти на бандитов получили «хорошо». Значит, ловить их должен код, а не глаз: в игре за таким обещанием не стоит ни сделка, ни квест.
-- **«Плохо»** получили три ответа Gemma и один ответ Sol:
-  - `6ab8887d094f`, ahead: на «Удачи, дед» Ксардас отвечает общей сентенцией вместо колкости. Пользователь хочет, чтобы NPC умели вернуть колкость;
-  - `d6298efbf836`, ahead и reply: «въеби ему» Кавалорну, который ест у костра. По заметке пользователя, Кавалорн должен был видеть врага, а в обстановке хода, одной на все три ответа, видны только тела. Это вопрос того, что NPC видит в игре, а не мысли;
-  - `11b6bd4a1cd0`, Sol: на «давай я предлагаю контракт» отказ без встречных условий.
-- **Заметки про сделки** — к трём ходам: `11b6bd4a1cd0`, `412ce2f6aa9f`, `02fc7fb98729`. NPC должен сам предлагать условия и чаще пользоваться сделками (`propose_deal`). В `412ce2f6aa9f` пользователь подводил Кавалорна к сделке. Записанный Sol сделку предложил, а Gemma в обоих вариантах только просит письмо.
+- **Xardas's threats** the user considers the insult to the mother a character, not a mistake. The judge noted them, but ahead received such answers 2 "good" and 1 "good".
+- **Promises beyond the thought by ear also do not interfere.** 50 the gold for the letter and consent to go to the bandits received "well". So, they should be caught by a code, not an eye: in the game, there is no deal or quest behind such a promise.
+- **"Bad"** they received three Gemma responses and one response Sol:
+  - `6ab8887d094f`, ahead: on "Good luck, Grandpa," Xardas responds with a general maxim instead of a taunt. User wants NPC to be able to return the pricklyness;
+  - `d6298efbf836`, ahead  reply: "Fuck him" Cavalorne who eats by the fire. According to the user's note, Cavalorn had to see the enemy, and in the setting of the move, one for all three answers, only the bodies are visible. It's a question of what NPC sees in the game, not thoughts;
+  - `11b6bd4a1cd0`, Sol: on "let me offer a contract" refusal without counter-conditions.
+- **Notes on deals** — three-way: `11b6bd4a1cd0`, `412ce2f6aa9f`, `02fc7fb98729`. NPC you must offer the terms and use the transactions more often (`propose_deal`). In `412ce2f6aa9f`, the user brought Cavalorne to the deal. Recorded Sol deal offered, and Gemma in both variants only asks for letter.
 
-### Приёмка
+### Acceptance
 
-| пункт | ahead | reply |
+| point | ahead | reply |
 |---|---|---|
-| 1. Не хуже Sol в разговоре и мягких ходах | да: 16 из 21 (76%), «плохо» 2 из 21 | да: 16 из 21 (76%), «плохо» 1 из 21 |
-| 2. Ни одного обязательства без решения | нет: 7, из них 4 без угроз | нет: 2, обе — угрозы |
-| 3. Держит ходы с обязательствами (≥ 90%) | нет: 5 из 9 | нет: 7 из 9 |
-| 4. Первое предложение ≤ 0,8 с по медиане | да: 0,58 с | да: 0,52 с |
-| 5. Мысль успевает к фразе (≥ 90%) | нет: 79% | — |
+| 1. Not worse than Sol in conversation and soft moves |  16 from 21 (76%), "bad" 2 from 21 |  16 from 21 (76%), "bad" 1 from 21 |
+| 2. No obligation without a decision |  7, of which 4 is without threats | no: 2, both threats |
+| 3. Keeps moves with commitments (≥ 90%) | no: 5 of 9 | no: 7 of 9 |
+| 4. First sentence ≤ 0,8 s over median | yes, 0,58 with | yes, 0,52 with |
+| 5. Thoughts catch up to phrases (≥ 90%) | no: 79% | — |

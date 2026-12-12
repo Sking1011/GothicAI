@@ -1,45 +1,45 @@
-# Общий кэш компилятора на Mac
+# The compiler's total cache on Mac
 
-5 ноября 2026, решение пользователя после разбора расхода тестовых ресурсов.
+5 november 2026, the user's decision after analyzing the consumption of test resources.
 
-## Цель и приёмка
+## Goal and acceptance
 
-У каждого worktree своя сборка движка, а кэша компилятора на Mac не было. Новая задача собирала весь движок заново: около 1750 шагов и 30–60 минут процессорного времени, хотя менялось обычно несколько файлов. На момент разбора на Mac лежала 21 такая сборка.
+Each worktree has its own engine build, and the compiler cache on Mac was not. The new task reassembled the entire engine: about 1750 steps and 30–60 minutes of CPU time, although usually several files changed. At the time of parsing on Mac lay 21 such assembly.
 
-Приёмка: второй worktree на том же коммите почти не компилирует, собранный из кэша движок проходит контракт, правка файла пересобирает только его.
+Acceptance: the second worktree on the same commit almost does not compile, the engine assembled from the cache passes the contract, editing the file reassembles only it.
 
-## Что изучили
+## What did you learn
 
-- **ccache.** Ключ кэша включает пути и рабочий каталог. `base_dir` переводит пути внутри каталога в относительные, `hash_dir=false` убирает рабочий каталог из ключа.
-- **`base_dir`.** Значение `/` руководство не советует: относительными станут и системные заголовки, а их путь зависит от глубины worktree. Worktree лежат в разных корнях, поэтому `base_dir` — корень своего checkout.
-- **Компилятор.** `/usr/bin/c++` на macOS — обёртка `xcrun`, её файл не меняется при обновлении Xcode. Поэтому проверка по времени файла не подходит, нужна `compiler_check=%compiler% --version`. Она стоит около 19 мс на вызов.
-- **PCH.** Jolt собирается с предкомпилированным заголовком, а такие компиляции ccache не кэширует без ослабления проверок. На Ryzen это 25 072 некэшируемых вызова из 189 831. На Mac PCH выключен через `CMAKE_DISABLE_PRECOMPILE_HEADERS`: все исходники Jolt включают `Jolt.h` сами.
-- **Ryzen.** Там ccache уже работает через [`scripts/ryzen-build.sh`](../../../scripts/ryzen-build.sh): попаданий 72,7%. Скрипт передаёт launcher явно, пустой при `RYZEN_CCACHE=0`. Модуль работает только на macOS и не трогает заданный launcher.
+- **ccache.** The cache key includes paths and a work directory. `base_dir` translates paths within the directory to relative, `hash_dir=false` removes the working directory from the key.
+- **`base_dir`.** The management does not advise the value of `/`: system headers will also become relative, and their path depends on the depth of the headers worktree. Worktree they are rooted in different roots, so `base_dir` is the root of their roots checkout.
+- **Compiler.** `/usr/bin/c++`  macOS is a `xcrun` wrapper, its file does not change when updated Xcode. The time check of the file is not suitable, it is necessary `compiler_check=%compiler% --version`. She's worth about 19 ms on a call.
+- **PCH.** Jolt is collected with a precompiled header, and such compilations ccache does not cache without weakening checks. On Ryzen is 25 072 non-cache call from 189 831.  Mac PCH is turned off via `CMAKE_DISABLE_PRECOMPILE_HEADERS`: all Jolt source codes include `Jolt.h` itself.
+- **Ryzen.**  ccache is already working through [`scripts/ryzen-build.sh`](../../../scripts/ryzen-build.sh): hits 72,7%. The script transmits launcher explicitly, empty at `RYZEN_CCACHE=0`. The module only works on macOS and does not touch the specified launcher.
 
-## Как сделано
+## Implementation
 
-[`OpenGothic/cmake/CompilerCache.cmake`](../../../OpenGothic/cmake/CompilerCache.cmake) ставит launcher для C, C++, Objective-C и Objective-C++, если найден `ccache`. Настройки передаются в аргументах launcher, поэтому отдельный конфиг на машине не нужен. Кэш лежит в `~/Library/Caches/ccache`, предел 20 ГиБ. Выключатель — `-DOPENGOTHIC_CCACHE=OFF`. Установка: `brew install ccache`.
+[`OpenGothic/cmake/CompilerCache.cmake`](../../../OpenGothic/cmake/CompilerCache.cmake) puts launcher for C, C++, Objective-C and Objective-C++ if found `ccache`. The settings are transmitted in launcher arguments, so a separate config on the machine is not necessary. Cash lies in `~/Library/Caches/ccache`, limit 20 GiB. Disable switch — `-DOPENGOTHIC_CCACHE=OFF`. Installation: `brew install ccache`.
 
-Проверки Codex (`~/.codex/checks/gothic/mac-contract.sh` и `engine-targets.sh`, вне git) собирают в 6 потоков (`CHECK_JOBS`) и с `nice 10`, чтобы не отнимать Mac у пользователя.
+ Codex (`~/.codex/checks/gothic/mac-contract.sh` and `engine-targets.sh`, outside git) collected in 6 streams (`CHECK_JOBS`) and with `nice 10`, not to take Mac away from the user.
 
-## Замер
+## Measurement
 
-Сборка `Gothic2Notr` и `content-convert` плюс тестовая цель, 6 потоков, `nice 10`. Mac был под чужой нагрузкой: средняя загрузка 57–99.
+Build `Gothic2Notr` and `content-convert` plus test target, 6 streams, `nice 10`. Mac it was under a different load: average load 57–99.
 
-| | Вызовы компилятора | Попадания | Время | Процессор (user + sys) |
+| | Compiler calls | Hitting | Time | Processor (user + sys) |
 |---|---|---|---:|---:|
-| Первая сборка, пустой кэш | 876 | 0 | 423 с | 1627 с |
-| Другой worktree в другом корне диска | 876 | 874 (99,8%) | 57 с | 131 с |
+| First build, empty cache | 876 | 0 | 423 s | 1627 s |
+| Another worktree at another disk root | 876 | 874 (99,8%) | 57 s | 131 s |
 
-- Один из двух промахов — `mesh_gltf_test.cpp`: в его `-D` вшит абсолютный путь worktree, такой объект должен быть свой. Всего таких целей шесть. Второй промах не разбирали.
-- Кэш после полной сборки занимает 0,4 ГиБ со сжатием.
-- Движок из кэша прошёл `gothic-vob-layer-test` (3115 проверок) через `mac-contract.sh`, 60 с вместе с запуском.
-- Правка `common/world/world.cpp` дала 1 промах из 1 вызова, откат — 1 попадание из 1.
+- One of the two misses is `mesh_gltf_test.cpp`: the `-D` is embedded in the absolute path of worktree, such an object must be its own. All of these goals are six. The second miss didn't make sense.
+- Cash after full assembly takes 0,4 GB with compression.
+- The engine from the cache passed `gothic-vob-layer-test` (3115 checks) through `mac-contract.sh`, 60 with the launch.
+-  `common/world/world.cpp` edit gave 1 a miss from 1 call, pullback - 1 hit from 1.
 
-Обе сборки остановились на линковке `gothic-mesh-gltf-test`: цели нужен `Tempest::VulkanApi`, которого нет в сборке под Mac. К кэшу это не относится, остальные цели достроились. Живую игру этой сборкой не запускали.
+Both builds stopped at the `gothic-mesh-gltf-test` link: the goal is needed `Tempest::VulkanApi`, which is not in the assembly under the Mac. This does not apply to cache, the other goals have been completed. The game was not played with this assembly.
 
-## Ограничения
+## Limitations
 
-- Кэш не покрывает шаги, которые не идут через компилятор: шейдеры, генерацию `shader.cpp` (19 с), линковку. Они и составляют большую часть оставшихся 131 с.
-- `DW_AT_comp_dir` в отладочной информации называет worktree, который собрал объект первым. Имя файла относительное (`../common/world/world.cpp`), поэтому lldb может открыть исходник чужого worktree или не найти его, если тот удалён. Адрес → файл:строка работает.
-- Уже существующие сборки при первом configure пересоберутся один раз: у всех объектов меняется команда. Новый код при этом попадает в кэш, повторные сборки из него берут готовое.
+- Cache does not cover steps that do not go through the compiler: shaders, `shader.cpp` (19 s), linking. They are the majority of the remaining 131 s
+- `DW_AT_comp_dir` in debugging information, it refers to worktree, which assembled the object first. The file name is relative (`../common/world/world.cpp`), so lldb can open the source of someone else's worktree or not find it if it is deleted. Address → file: the line works.
+- Existing assemblies in the first configure will be reassembled once: all objects change the team. The new code at the same time falls into the cache, repeated assemblies from it take the finished.

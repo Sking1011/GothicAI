@@ -1,70 +1,70 @@
-# Первый набор Хориниса — city-1
+# The first set of Khorinis — city-1
 
-Готовы **36 материалов** для всех строк `include` [таблицы](../../../data/content/city-materials.csv), новый лист и 10 пар «было → стало». Набор остаётся `draft` в `~/.local/share/gothic-ai/content-staging/city-1/`: `materials/materials.json` + 108 DDS. Рабочий каталог `~/.local/share/gothic-ai/content` не менялся; просмотр и включение — за пользователем.
+Ready **36 material** for all `include` [table](../../../data/content/city-materials.csv) strings, new sheet and 10 pairs "was → became". The set remains `draft` in `~/.local/share/gothic-ai/content-staging/city-1/`: `materials/materials.json` + 108 DDS. The `~/.local/share/gothic-ai/content` working directory has not changed; viewing and Including – for the User.
 
-## Материалы
+## Materials
 
-![Лист: повтор 2×2, нормаль, косой свет; подписи — текстура и класс](materials.jpg)
+![Sheet: repeat 2×2, normal, oblique light; signatures - texture and class](materials.jpg)
 
-FLUX.1-schnell, ревизия `741f7c3ce8b383c54771c7003378a50191e9efe9`, Apache-2.0; 1024², 4 шага, guidance 0, NF4, circular padding — как в [сравнении](../2026-10-material-bakeoff/README.md). Вход — только текст из [библии](../../../docs/content-style.md) и таблицы, сид — от имени текстуры и номера попытки. Оригинальные пиксели генератору не передавались.
+FLUX.1-schnell, audit `741f7c3ce8b383c54771c7003378a50191e9efe9`, Apache-2.0; 1024², 4  guidance 0, NF4, circular padding – as in [comparison](../2026-10-material-bakeoff/README.md). Input – only text from [grammar](../../../docs/content-style.md) and tables, the sid – on behalf of texture and attempt number. The original pixels were not transmitted to the generator.
 
-После правок пользователя перегенерированы **11 материалов**: три грунта, все шесть `plaster`, каменный бордюр и дощатая стена гавани. В CSV исправлены пять состояний с указанием положения; классы, масштабы и решения include/exclude сохранены. Остальным **25** применено только ограничение насыщенности albedo; прежние сиды, промпты и остальные карты сохранены.
+After user edits, **11 material** is regenerated: three soils, all six `plaster`, a stone curb and a boardwalk harbour wall.  CSV corrects five states with position;  include/exclude classes, scales and solutions are retained. The rest of **25** is saturation restriction only applied albedo; previous seats, prompts and other maps are saved.
 
-Яркость вне диапазона класса приводится к его середине общим множителем. После этого среднее HSV S по пикселям ограничивается до **0,30**, для `roof_tiles` — **0,40**, общим сдвигом линейного RGB к серому той же яркости. Все 36 выбранных PNG проходят оба ограничения. Карты — свой фильтр, шероховатость в диапазоне класса, металличность 0; масштаб из CSV.
+Brightness outside the class range is brought to its middle by a common multiplier. After that, the average HSV S in pixels is limited to **0,30**,  `roof_tiles` — **0,40**, by a general shift of linear RGB to gray of the same brightness. All right 36 chosen PNG both limitations. Cards - their filter, roughness in the class range, metallicity 0; scale CSV.
 
-Всего **74 попытки**, из них **29 новых**: для девяти материалов использованы все три новые попытки, для двух хватило одной. Все сиды, рецепты, карты и поправки — в [реестре](../../../data/content/registry.jsonl). После лимита оставлены лучшие доступные варианты с пометкой `best_available`:
+ **74 try**, of which **29 new**: for nine materials used all three new attempts, two was enough for one. All the seeds, recipes, maps and amendments - in [register](../../../data/content/registry.jsonl). After the limit left the best available options with a mark `best_available`:
 
-| Материал | Что осталось |
+| Materials | Remaining work |
 |---|---|
-| `NW_CITY_DIRTYGROUND_WEG_03.TGA` | Широкие трещины местами напоминают мощение |
-| `NW_CITY_INSIDEWALL_13.TGA`, `NW_CITY_RICH_WALL_01.TGA` | Крупные пятна штукатурки |
-| `NW_CITY_WALL_03.TGA`, `NW_CITY_WALL_04.TGA`, `NW_CITY_WALL_05.TGA` | Крупные пятна и сколы заметны при повторе |
+| `NW_CITY_DIRTYGROUND_WEG_03.TGA` | The wide cracks in places resemble paving |
+| `NW_CITY_INSIDEWALL_13.TGA`, `NW_CITY_RICH_WALL_01.TGA` | Large plaster spots |
+| `NW_CITY_WALL_03.TGA`, `NW_CITY_WALL_04.TGA`, `NW_CITY_WALL_05.TGA` | Large spots and chips are noticeable when repeated |
 
-Кандидат с нарисованными буквами отклонён. По решению пользователя после лимита оставлены лучшие варианты без остановки работы.
+Candidate with drawn letters rejected. By the decision of the user, the best options are left after the limit without stopping work.
 
-## В игре
+## In game
 
-[Сценарий](../../../scripts/content/city.bench) сохраняет исходную точку «город» из `rf.bench` и добавляет рынок, гавань, верхний квартал и дом Зуриса. Полдень и 23:00, одинаковые камера и сейв; слева оригинал, справа набор. JPG уменьшены до 768×432 на половину пары, цвет не поправлялся.
+[Scenario](../../../scripts/content/city.bench) retains the starting point of the "city" from `rf.bench` and adds the market, harbor, upper quarter and Zuris house. Noon and 23:00, the same camera and save; original on the left, set on the right. JPG reduced to 768×432 by half a pair, the color did not improve.
 
-| Точка | 12:00 | 23:00 |
+| Point | 12:00 | 23:00 |
 |---|---|---|
-| Город, у лестницы в верхний квартал | [Было → стало](city.jpg) | [Было → стало](city_night.jpg) |
-| Рыночная площадь | [Было → стало](market.jpg) | [Было → стало](market_night.jpg) |
-| Гавань | [Было → стало](harbour.jpg) | [Было → стало](harbour_night.jpg) |
-| Верхний квартал | [Было → стало](upper.jpg) | [Было → стало](upper_night.jpg) |
-| Внутри дома | [Было → стало](house.jpg) | [Было → стало](house_night.jpg) |
+| City, by the stairs to the top quarter | [It was](city.jpg) | [It was](city_night.jpg) |
+| Market Square | [It was](market.jpg) | [It was](market_night.jpg) |
+| harbor | [It was](harbour.jpg) | [It was](harbour_night.jpg) |
+| Upper quarter | [It was](upper.jpg) | [It was](upper_night.jpg) |
+| Inside the house | [It was](house.jpg) | [It was](house_night.jpg) |
 
-Ryzen, заявка `gq` **62636d4288f1**: две игры завершились с кодом 0, **15 кадров каждая**, ошибок стенда нет; 128 с без набора и 214 с с набором. Все 10 пар просмотрены, дом снят изнутри. Перепись `OPENGOTHIC_CENSUS`: без набора — **0 подмен / 36 открытых оригиналов**, с набором — **36 подмен / 0 открытых оригиналов**. Проверены также архивные имена `-C.TEX` и пути к DDS набора. Перед игрой используется явный пустой индекс, с набором — `OPENGOTHIC_CONTENT` на его отдельную копию. Локальная сборка пар была продолжена из готовых PNG после правки читавшегося shell-файла; повторных игр на Ryzen не было.
+Ryzen,  `gq` **62636d4288f1**: Two games ended with 0, **15 staff**, no booth errors; 128 c without set and 214 with set. All 10 pairs viewed, house shot from inside. Census `OPENGOTHIC_CENSUS`: without a set - **0 substitution / 36 of Open Originals**, with a set — **36 substitution / 0 of Open Originals**.  `-C.TEX` Archival Names and Ways to DDS Set. Before the game, a clear blank index is used, with a set of `OPENGOTHIC_CONTENT` on its separate copy. Local pair assembly was continued from ready-made PNG after editing the read shell file; there were no repeat Ryzen games.
 
-**Mac, M1 Pro:** свободен при запуске, ожидание слота не потребовалось. Метод исходного замера рендера: 6 с прогрева и 20 с игрового времени между маркерами, FPS = представленные кадры / реальное время; окно 960×540 точек, Retina 1920×1080, RelWithDebInfo с `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`.
+**Mac, M1 Pro:** free at launch, waiting for the slot is not required. Method of initial render measurement: 6 with warm-up and 20 with play time between markers, FPS = presented frames / real time;  960×540 window points, Retina 1920×1080, RelWithDebInfo with `OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`.
 
-| | FPS | Кадров | Реальное окно | Игровое окно |
+| | FPS | Staffing | Real window | Playing window |
 |---|---:|---:|---:|---:|
-| Без набора | **55,74** | 292 | 5,238 с | 19,967 с |
-| С набором | **54,14** | 280 | 5,171 с | 19,967 с |
+| No set | **55,74** | 292 | 5,238 s | 19,967 s |
+| With a set | **54,14** | 280 | 5,171 s | 19,967 s |
 
-Разница **−1,60 FPS (−2,87%)** в одной паре прогонов. Это FPS фиксированного стенда, не живой игры. Перепись Mac: 36 подмен / 0 оригиналов, переполнение профиля 0. Первый запуск без профилировщика повторён; проверка окна исправлена на игровое время. В обоих логах Mac одно сообщение OpenAL о недоступном аудиоустройстве при выключенном звуке, игры завершились с кодом 0.
+Difference in **−1,60 FPS (−2,87%)** in a single pair of runs. It's a FPS fixed test bench, not a live game.  Mac: 36 Substitute/ 0 Originals, Profile Overflow 0. First launch without profiler repeated; window check corrected for playing time. In both Mac logs, one OpenAL message about an unavailable audio device when the sound is turned off, the games ended with the code 0.
 
-Исходные кадры, переписи и профили — вне git, в `~/.local/share/gothic-ai/content-staging/city-1-captures/`.
+Sources, censuses and profiles - outside git, in `~/.local/share/gothic-ai/content-staging/city-1-captures/`.
 
-## Время и проверки
+## Time and checks
 
-Сумма генерации и фильтра всех 74 попыток — **654,537 с**, из них новые 29 — 259,048 с, без загрузки модели и ожидания машин. На dev-ubuntu использовался только `~/gothic-ai/materials/`. Окна остановки `gothic-gemma` 19 октября 2026, UTC, до успешной проверки порта:
+The amount of generation and filter of all 74 attempts is **654,537 with**, of which the new 29 — 259,048 s, without loading the model and waiting for machines.  dev-ubuntu was used only for the `~/gothic-ai/materials/`.  `gothic-gemma` 19 stop windows October 2026, UTC, before successful port check:
 
-| Остановка | Запуск | Порт проверен | Окно |
+| Stopping | Running | Port checked | Window |
 |---|---|---|---:|
-| 08:43:30 | 08:49:32 | 08:49:38 | 368 с |
-| 08:51:50 | 08:53:19 | 08:53:26 | 96 с |
-| 09:02:18 | 09:03:15 | 09:03:21 | 63 с |
-| 09:24:15 | 09:26:27 | 09:26:34 | 139 с |
-| 09:29:39 | 09:32:52 | 09:32:58 | 199 с |
+| 08:43:30 | 08:49:32 | 08:49:38 | 368 s |
+| 08:51:50 | 08:53:19 | 08:53:26 | 96 s |
+| 09:02:18 | 09:03:15 | 09:03:21 | 63 s |
+| 09:24:15 | 09:26:27 | 09:26:34 | 139 s |
+| 09:29:39 | 09:32:52 | 09:32:58 | 199 s |
 
-Всего по city-1 **865 с (14 мин 25 с)**; вместе с прежними окнами материалов — **1498 с**, меньше лимита 3600 с. Перед каждой остановкой проверялась игра на Mac. `gothic-decider`, ASR и TTS не останавливались. После каждого окна сервисы восстановлены и порт проверен; после последнего все четыре юнита активны. Токен передавался только FLUX и не печатался.
+Totally city-1 **865 s (14 min 25 s)**; with the previous windows of materials - **1498 with**, less than the limit of 3600 s Before each stop, the game was checked Mac. `gothic-decider`, ASR and TTS didn't stop. After each window, services are restored and the port is checked; after the last four units are active. The token was only transmitted by FLUX and was not printed.
 
 - `uv run --no-project --with pytest --with numpy --with pillow --with scipy python -m pytest scripts/content/test_*.py -q` — **170 passed**.
-- `registry.py check` — **86 записей**, включая 36 городских `draft`; `map_textures.py check` — **71 строка: 36 include, 35 exclude**, покрытие 72,30% площади.
-- Выбранные **216 PNG 1024²**, **108 DDS + materials.json**; 36 имён и масштабы совпадают с таблицей. Прижим отрицательного Z нормалей: 0 пикселей во всех выбранных материалах.
-- `capture-city.sh --check` прошёл для обеих серий Ryzen; `--check-fps` сверил оба Mac-профиля с реальными кадрами и окнами. `bash -n` обоих раннеров прошёл.
-- Mac-бинарник собран из этого worktree: сначала 1208 шагов, затем 223 шага с включённым профилировщиком, exit 0. Исходники движка, шейдеры и `server/` не менялись.
+- `registry.py check` — **86 record**, including 36 of urban `draft`; `map_textures.py check` — **71 line: 36 include, 35 exclude**,  72,30% coverage.
+- Selected **216 PNG 1024²**, **108 DDS + materials.json**; 36 names and scales match the table. Pressing negative Z normals: 0 pixels in all selected materials.
+- `capture-city.sh --check` passed for both series Ryzen; `--check-fps` verify both Mac profiles with real frames and windows. `bash -n` both runners passed.
+- Mac-the binary is assembled from this worktree: first the 1208 steps, then the 223 step with the profiler enabled, exit 0. The engine, shaders and `server/` source codes have not changed.
 
-Следующие наборы делаются тем же конвейером из CSV и библии: `generate.py prepare`, `run-materials.sh city`, упаковка и съёмка. Команды и правила повторных серий — в [описании системы](../../../docs/own-content.md#как-работает-сейчас).
+The following sets are made by the same pipeline from CSV and the Bible: `generate.py prepare`, `run-materials.sh city`, packaging and shooting. Commands and rules of repeated series - in [description](../../../docs/own-content.md#how-it-works-now).

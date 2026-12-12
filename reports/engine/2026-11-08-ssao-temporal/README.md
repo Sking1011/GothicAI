@@ -1,206 +1,206 @@
-# Накопление SSAO по кадрам: исследование, 2026-11-08
+# Accumulation of SSAO by personnel: a study, 2026-11-08
 
-Шаг 1 «Следующих шагов» [`docs/performance.md`](../../../docs/performance.md#следующие-шаги). Это исследование перед первой попыткой: так в проекте ещё не делали. Общий обзор AO и тумана — в [заметке про AO и туман](../2026-11-08-frame-waits/research/modern_ao_fog.md). Здесь только то, что нужно для накопления: как его делают другие, что умеет наш движок и как принимать результат.
+ 1 "Step: Next Steps" [`docs/performance.md`](../../../docs/performance.md#next-steps). This is a study before the first attempt: it's not like the project has done. A general overview of AO and fog - in [note on AO and fog](../2026-11-08-frame-waits/research/modern_ao_fog.md). Here is only what is needed for accumulation: how others do it, what our engine knows and how to accept the result.
 
-**Итог.** Накопление возможно. Опыт других сводится к четырём правилам: своя история AO в половинном разрешении, около 8 выборок за кадр, узкий зажим истории вокруг текущего AO и никакого раннего выхода по случайной части выборок. По пробе на Mac 8 выборок вместо 32 экономят 0,8 / 2,4 / 1,7 мс (рынок / лес / интерьер, −22 / −38 / −41 %), минус цена прохода истории. В лесу и интерьере цель «на треть» достижима, на рынке — около 20 %: там больше половины цены SSAO дают копия глубины и размытие. Есть два риска: смещение нашей оценки при малом числе выборок и шлейф AO за NPC, потому что векторов движения объектов у нас нет. Первое решено оценкой без сетки направлений (разделы «Шаг 1» и «Оценка без сетки»). С 2026-11-09 история в игре (раздел «История»): вид в покое в пределах 0,004 от `main`, мерцание клипов как у `main`, трассировка на Ryzen дешевле на 33–61 %. Шлейф за NPC судит пользователь по клипу 5.
+**Outcome.** Accumulation is possible. Others’ experience boils down to four rules: their own AO history at half resolution, around 8 samples per frame, narrow history clamping around current AO, and no early random sample yields.  Mac 8 samples are saved instead of 32  0,8 / 2,4 / 1,7 ms (market/forest/interior, etc. −22 / −38 / −41 %,)minus the price of history pass. In the woods and interiors, the "goal of a" third is achievable, in the market - about 20 %: there more than half the price of SSAO give a copy of depth and blurring. There are two risks: a bias in our estimate with a small number of samples and a AO plume with NPC, because we don't have vectors of object motion. The first is decided by evaluating without a grid of directions (sections " 1"Step "and Grid-free Assessment"). With 2026-11-09 story in game (Section "History"): view at rest within 0,004 from `main`, flickering clips like `main`, trace on Ryzen cheaper on 33–61 %. The train for NPC judged by the user on the clip 5.
 
-## Цель и приёмка
+## Goal and acceptance
 
-- **Цель:** SSAO на Mac (копия глубины, трассировка, история, размытие) дешевле нынешних 3,6 / 6,2 / 4,1 мс (рынок / лес / интерьер) на треть в лесу и интерьере и на 15 % на рынке, при том же виде в покое. Рынок ниже из-за пробы: там основную цену дают не выборки.
-- **Вид в покое:**
-  - среднее AO на снимках «только AO» (проба [`ao-view.patch`](../2026-11-08-ssao-deinterleave/probes/ao-view.patch)) после схождения в пределах 0,01 от `main`;
-  - разница, усиленная в 12 раз, — зерно без контуров, блоков и полос.
-- **Вид в движении:** клипы [`ssao-clips.bench`](../../../scripts/bench/ssao-clips.bench). Резкость не меньше 0,98 от `main`. Разница соседних кадров (мерцание) не больше 1,05 от `main` на клипах с неподвижной камерой.
-- **Шлейф:** новый клип, в котором NPC идёт вдоль стены и под навесом, а камера то стоит, то поворачивается. Шлейф контактной тени судит пользователь глазом: надёжной метрики нет.
-- **Вид принимает пользователь по клипу**, числа — только ограждение.
+- **Goal:** SSAO  Mac (copy depth, trace, history, blur) is cheaper than current 3,6 / 6,2 / 4,1 ms (market/forest/interior) by a third in the forest and interior and by 15 % in the market, with the same resting view. The market is lower due to the sample: there the main price is not given by samples.
+- **The view at rest:**
+  -  AO average "in AO"(only [`ao-view.patch`](../2026-11-08-ssao-deinterleave/probes/ao-view.patch) sample) after convergence within 0,01 from `main`;
+  - difference, increased by 12 times, is grain without contours, blocks and stripes.
+- **The view in motion:** clips [`ssao-clips.bench`](../../../scripts/bench/ssao-clips.bench). Sharpness not less than 0,98 of `main`. The difference in neighboring frames (flickering) is no more than 1,05 from `main` on clips with a still camera.
+- **schleife:** A new clip in which NPC goes along the wall and under the canopy, and the camera is standing, then turning. Contact shadow plume judges the user with the eye: there is no reliable metric.
+- **View is taken by the user on the clip**, number, only the fence.
 
-## Как это делают другие
+## How other projects do it
 
-| Кто | История | Выборок за кадр | Репроекция | Отказ от истории | Цена |
+| Whoa | History | Selectives over-the-frame | Reproofing | Rejection of history | Cost |
 |---|---|---|---|---|---|
-| UE 4.26, GTAO | своя, после пространственного фильтра, до апсемпла | 2 угла × 4–20 шагов, узор из 24 кадров | по камере; по скорости, если пиксель её пишет | зажим `AO ± 0,1` вокруг текущего, при сдвиге больше 1 % экрана за кадр история не берётся; доля нового кадра 0,1 | не публикуют |
-| Unity HDRP, GTAO | своя, RGBA8: AO, глубина, длина вектора | 1 направление, 8–32 шага, узор из 24 кадров | по векторам движения; без них накопление выключено | зажим по min/max 3×3 размытого AO, доля истории 0,85–0,95, тест глубины, скорость | ≈1,75 мс у стороннего замера (RTX 3060 ноутбук, 1080p, 64 выборки) |
-| Unity URP, GTAO (превью 2026) | своя, счётчик до 20 кадров | — | по векторам | глубина вне [0,5; 2] или выход за экран — сброс; зажим 3×3 ± 0,05 слабеет, где пиксель выбивается из соседей | не публикуют |
-| SOMA (2014) | своя, половинное разрешение | 16 | **только по камере**, как у нас | вес нового кадра растёт с разницей позиций и **разницей AO**; работает, только если оба AO уже размыты (5×5 до и после) | 1,1 мс всё вместе, 1080p, AMD 5870 |
-| Bitsquid (2015) | своя | 8, Halton | по камере | отношение глубин; «бит движения» в буфере глубины: тапы по движущимся объектам снижают вес истории (идея Rise of the Tomb Raider) | цель 1–1,5 мс на Xbox One |
-| TSSAO (2010) | своя | 32 → 8 по мере накопления | — | расхождение расстояний до тех же выборок | 23 → 45 FPS против SSAO на 32 |
-| XeGTAO, Bevy, классический SSAO UE | нет, шум съедает TAA | 8–18 | — | — | XeGTAO: временную дисперсию приходится держать низкой, иначе TAA принимает шум за деталь |
+| UE 4.26, GTAO | after the spatial filter, up to the apsemple | 2 angle × 4–20 steps, pattern of 24 frames | cell-wise; speed, if the pixel is writing it |  `AO ± 0,1` clip around the current one, with a shift of more than 1 % of the screen per frame, the story is not taken; frame-up 0,1 | drop out |
+| Unity HDRP, GTAO |  RGBA8: AO, depth, length of vector | 1 direction, 8–32 step, pattern of 24 frames | vector-wire; without them, the accumulation is turned off |  min/max 3×3 clamp of blurred AO, share of 0,85–0,95 history, depth test, speed | ≈1,75 ms at third-party measurement (RTX 3060 laptop 1080p, 64 sample) |
+| Unity URP, GTAO (preview 2026) | own, counter to 20 frames | — | vectorly | depth [0,5; 2] or going behind the screen - reset;  3×3 ± 0,05 clamp weakens where the pixel is knocked out of the neighbors | drop out |
+| SOMA (2014) | half-permission | 16 | **camera-only**, like us | the weight of the new frame increases with the difference of positions and **difference AO**; it only works if both of them work AO already blurred (5×5 before and after) | 1,1 miss, all together, 1080p, AMD 5870 |
+| Bitsquid (2015) | own | 8, Halton | cell-wise | depth; "bit of movement" in the depth buffer: taps on moving objects reduce the weight of the story (the idea of Rise of the depth Tomb Raider) | target 1–1,5 ms on Xbox One |
+| TSSAO (2010) | own | 32 → 8 accumulate | — | distances to the same sample | 23 → 45 FPS against SSAO  32 |
+| XeGTAO, Bevy, classical SSAO UE | no, no, no, no noise TAA | 8–18 | — | — | XeGTAO: the time variance must be kept low, otherwise TAA takes noise for a part |
 
-Источники: зеркало исходников UE 4.26 (код под EULA Epic, в репозиторий не переносим, берём только идеи), открытый код HDRP и URP в [Unity-Technologies/Graphics](https://github.com/Unity-Technologies/Graphics), [SOMA](https://frictionalgames.com/?p=1267), [Bitsquid](https://bitsquid.blogspot.com/2015/09/temporal-reprojection-and-sao.html), [обзор Scherzer и др. 2011](https://cse.hkust.edu.hk/~psander/docs/tempco.pdf), [XeGTAO](https://github.com/GameTechDev/XeGTAO), [Bevy](https://github.com/bevyengine/bevy/blob/main/crates/bevy_pbr/src/ssao/ssao.wesl), [Wronski 2014](https://bartwronski.com/2014/04/27/temporal-supersampling-pt-2-ssao-demonstration/).
+Sources: UE 4.26 source mirror (code under EULA Epic, we do not transfer to the repository, we take only)ideas, open source HDRP and URP in the [Unity-Technologies/Graphics](https://github.com/Unity-Technologies/Graphics), [SOMA](https://frictionalgames.com/?p=1267), [Bitsquid](https://bitsquid.blogspot.com/2015/09/temporal-reprojection-and-sao.html), [ Scherzer review. 2011](https://cse.hkust.edu.hk/~psander/docs/tempco.pdf), [XeGTAO](https://github.com/GameTechDev/XeGTAO), [Bevy](https://github.com/bevyengine/bevy/blob/main/crates/bevy_pbr/src/ssao/ssao.wesl), [Wronski 2014](https://bartwronski.com/2014/04/27/temporal-supersampling-pt-2-ssao-demonstration/).
 
-**Ловушки, которые другие называют сами:**
-- **Раскрытие фона.** Глубину держат рядом с AO и сравнивают отношение глубин.
-- **Движущийся заслоняющий объект над неподвижной поверхностью.** Тест глубины его не видит: поверхность не двигалась. Помогают узкий зажим (UE), разница размытого AO (SOMA) или пометка движущихся объектов (Bitsquid, ROTTR).
-- **Мерцание от зажима по шумному сигналу.** Все три открытые реализации зажимают по AO после пространственного фильтра. URP ослабляет зажим там, где пиксель выбивается из соседей.
-- **Смена камеры и телепорт** сбрасывают историю.
-- **Ранний выход вместе с шумом, меняющимся по кадрам**, нигде не описан. У разобранных GTAO раннего выхода нет. Наш провал #897 ([разбор](../../render-features/2026-11-04-lamp-pcss/step-2d-why.md)) объясняет почему: выход по случайной части выборок ошибается в одну сторону, пропущенный заслоняющий объект всегда даёт свет. Это смещение, а не шум, и накопление его не усредняет.
+**The traps that others call themselves:**
+- **Revealing the background.** The depth is held next to AO and the depth ratio is compared.
+- **Moving shielding object over a fixed surface.** The depth test does not see it: the surface did not move. Help narrow clamp (UE), blurred difference AO (SOMA) or marking moving objects (Bitsquid, ROTTR).
+- **Flickering from clamp on noisy signal.** All three open implementations are AO -clamped after a spatial filter. URP it weakens the clamp where the pixel is knocked out of the neighbors.
+- **Camera change and teleport** throw off history.
+- **Early exit with noise changing in staff**, nowhere described.  GTAO has no early exit. Our failure #897 ([analysis](../../render-features/2026-11-04-lamp-pcss/step-2d-why.md)) explains why: the random sample output is one way wrong, the missed block always gives light. It is a noise, not a noise, and it does not average.
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-По коду, без запусков:
+Code, no launches:
 
-- **Оценка нелинейная.** Направления раскладываются по октаэдрической сетке 5×5 в общей памяти. В ячейке хранится максимум веса попаданий, итог — `occlusionAll / (occlusionAll + ячейки только с промахами)` (`shader/ssao/ssao.comp`). Поэтому четыре кадра по 8 выборок — это не то же, что один кадр из 32: среднее по кадрам от оценки с 8 выборками может быть смещено относительно оценки с 32. **Это первое, что надо измерить.**
-- **Выборки уже разбиты на четвёрки.** Итерация k берёт выборки {k, k+8, k+16, k+24} из набора Хаммерсли на 32. Кадр f может считать итерации `2(f mod 4)` и `2(f mod 4)+1`: за 4 кадра пройдёт ровно тот же набор, что сейчас за один.
-- **Поворот на пиксель неподвижен:** `wangHashNoise(fragCoord, 0)`. Номера кадра шейдер SSAO не получает. `taaFrame` в `SceneDesc` заполняется только в опыте с тенями ламп, поэтому номер кадра нужен в push-константах.
-- **Прошлая view-proj есть только на CPU** (`taa.reproject` для `taa_resolve` и `motion_camera`), её надо передать и в новый проход. Векторов движения объектов нет: шаг 1б [плана графики](../../../docs/graphics-plan.md) не сделан.
-- **История:** у TAA своя пара RGBA16F полного размера с ping-pong. Половинной истории с ping-pong в рендерере нет, шаблоны — `usesImage2d` и recycle при смене размера. Сброс истории TAA — на смене камеры, скачке больше 5 м или 30°, смене мира, ресайзе и по команде стенда. Новый проход должен сбрасываться по тем же сигналам.
-- **Где AO в кадре:** SSAO → размытие с апсемплом в полный размер → `ambient_light.frag` умножает на AO только окружающий свет → TAA много позже. Своя история встанет между трассировкой и размытием, в половинном разрешении.
-- **На Mac SSAO по умолчанию выключен:** `zCloudShadowScale` включается только на дискретной видеокарте, а Metal сообщает о встроенной. На стенде его включает `Gothic.ini`. Для игроков на Mac выигрыш появится, только если SSAO станет по умолчанию; это отдельное решение.
+- **Nonlinear assessment.** Directions are laid out on the octahedral grid 5×5 in the total memory. The maximum weight of the hits is stored in the cell, the result — `occlusionAll / (occlusionAll + ячейки только с промахами)` (`shader/ssao/ssao.comp`). Therefore, four frames of 8 A sample is not the same as a single frame from 32: average of the HR assessment from the 8 the sample may be offset from the estimate of 32. **That's the first thing to measure.**
+- **The samples are already divided into fours.** Iteration k sample {k, k+8, k+16, k+24} from the Hammersley set on 32. The f frame can read iterations of `2(f mod 4)` and `2(f mod 4)+1`: the 4 frame will pass exactly the same set that is now in one.
+- **Turning to pixel is still:** `wangHashNoise(fragCoord, 0)`. The SSAO shader does not receive the frame number. `taaFrame`  `SceneDesc` is filled only in the experiment with lamp shadows, so the frame number is needed in push constants.
+- **The past view-proj is only available on CPU** (`taa.reproject`  `taa_resolve` and `motion_camera`), it must be passed to the new pass. No vectors of movement of objects: step 1b [schedule](../../../docs/graphics-plan.md) done.
+- **History:**  TAA has a full-size RGBA16F pair ping-pong. There is no half history with ping-pong in the renderer, templates - `usesImage2d` and recycle when changing the size. Reset the history of TAA – on a camera change, jumping more than 5 m or 30°, changing the world, resize and on the command of the test bench. The new pass must be dropped by the same signals.
+- **Where's AO in the shot:** SSAO → full sized blurring → `ambient_light.frag` multiplies only ambient light by AO → TAA much later. Your story will stand between tracing and blurring, in half resolution.
+- ** Mac SSAO is turned off by default:** `zCloudShadowScale` it is only enabled on a discrete graphics card, and Metal reports on the built-in graphics card. On the test bench, it's on `Gothic.ini`. For players on Mac, the winnings will only appear if SSAO becomes default; it's a separate solution.
 
-## Проба: сколько стоит меньше выборок
+## Sample: How much less sample costs
 
-Mac M1 Pro, 3456×1918, `main` после #1007. Сборки отличаются только числом выборок, раскладка по радиусам та же, ранний выход прежний. Время — `SSAO-depth | SSAO | SSAO-blur`, мс.
+Mac M1 Pro, 3456×1918, `main` after #1007. Assemblies differ only in the number of samples, the layout by radii is the same, the early output is the same. Time - `SSAO-depth | SSAO | SSAO-blur`, ms.
 
-Серия на 8 запусков в порядке A B C D A D C B, по два на сборку, время — среднее двух.
+Series on 8 launches in order A B C D A D C B, two for assembly, the time is the average of two.
 
-| Выборок | Рынок | Лес | Интерьер | Кадр, мс (рынок / лес / интерьер) |
+| Samples | Market | Forest | Interior | Scene, MS (market/forest/interior) |
 |---|---|---|---|---|
 | 32 (`main`) | 3,58 | 6,22 | 4,14 | 14,8 / 18,0 / 14,9 |
 | 16 | 3,17 | 5,11 | 3,34 | 14,3 / 17,3 / 14,3 |
 | 8 | 2,80 (−22 %) | 3,84 (−38 %) | 2,45 (−41 %) | 14,2 / 16,6 / 13,4 |
 | 4 | 2,51 | 3,21 | 2,06 | 13,9 / 16,2 / 13,2 |
 
-Разброс одной сборки между запусками — до 0,15 мс. Что видно:
-- **8 выборок экономят 0,8 / 2,4 / 1,7 мс** на SSAO и почти столько же на кадре. Ранний выход здесь ещё работает. Без него 8 выборок будут стоить чуть дороже, но на 8 он почти ничего и не срезает.
-- **Нижняя граница высокая:** даже 4 выборки стоят 2,1–3,2 мс. Это копия глубины, размытие с апсемплом и сама трассировка 4 выборок. На рынке больше половины цены SSAO — не выборки, поэтому накоплением там треть не взять.
-- Проход истории добавит своё: чтение и запись половинной текстуры, около 0,1–0,3 мс по опыту TAA, это надо замерить.
+The spread of one build between launches - up to 0,15 ms. What do you see:
+- **8 samples save 0,8 / 2,4 / 1,7 ms** on SSAO and almost as much on the frame. The early exit is still working here. Without it, 8 samples will cost a little more, but on 8 it will cut almost nothing.
+- **Lower border high:** even 4 samples cost 2,1–3,2 ms. This is a copy of depth, a blur with an apsemble and the tracing of 4 samples itself. In the market more than half of the price of SSAO is not a sample, so the accumulation there is a third not to take.
+- The passage of history will add its own: reading and writing half the texture, about 0,1–0,3 ms on the experience of TAA, it must be measured.
 
-## Шаг 1: смещение оценки (2026-11-09)
+##  1 Step: Setting the Score (2026-11-09)
 
-Проба без истории и без правки игры: шейдер в одном кадре считает несколько независимых оценок и выводит их среднее. Именно к этому среднему сошлась бы история при неподвижной камере. Генератор вариантов — [`bias/variant.py`](bias/variant.py), снимки «только AO» на Ryzen, `ryzen-shots.bench`, 800×600. Небо и даль (в «только AO» они чёрные) из средних исключены.
+Sample without history and without game editing: the shader in one frame counts several independent estimates and displays their average. It is to this average that history would converge with a still camera. Option generator - [`bias/variant.py`](bias/variant.py), pictures " AO only" on Ryzen, `ryzen-shots.bench`, 800×600. The sky and the distance (in "only AO" they are black) are excluded from the average.
 
-| Вариант | Лес | Гавань | Остров | Рынок | Рынок, телепорт |
+| Variant | Forest | harbor | island | Market | Market, teleport |
 |---|---|---|---|---|---|
-| 0. `main` (32 выборки, ранний выход) | 0,591 | 0,869 | 0,983 | 0,936 | 0,933 |
-| 1. 32 выборки без раннего выхода | −0,014 | −0,008 | −0,001 | −0,005 | −0,005 |
-| 2. среднее 4 оценок по 8 (цикл из 4 кадров) | **+0,016** | +0,001 | −0,001 | −0,002 | −0,002 |
-| 3. то же, 4 поворота × 4 (поворот меняется) | **+0,016** | +0,001 | −0,001 | −0,002 | −0,002 |
-| 4. среднее 2 оценок по 16 (цикл из 2 кадров) | −0,002 | +0,000 | −0,001 | −0,000 | −0,000 |
-| 5. без сетки направлений, 32 выборки | **+0,048** | **+0,030** | **+0,015** | **+0,026** | **+0,027** |
+| 0. `main` (32 sampling, early exit) | 0,591 | 0,869 | 0,983 | 0,936 | 0,933 |
+| 1. 32 pre-exit sampling | −0,014 | −0,008 | −0,001 | −0,005 | −0,005 |
+| 2.  4 average of 8 scores (4 cycle) | **+0,016** | +0,001 | −0,001 | −0,002 | −0,002 |
+| 3.  4 of rotation × 4 (rotation changes) | **+0,016** | +0,001 | −0,001 | −0,002 | −0,002 |
+| 4.  2 average of 16 scores (2 cycle) | −0,002 | +0,000 | −0,001 | −0,000 | −0,000 |
+| 5. without grid directions, 32 sample | **+0,048** | **+0,030** | **+0,015** | **+0,026** | **+0,027** |
 
-Строка 0 — среднее AO (1 — свет без затенения), остальные — разница с ней.
+ 0 is the average AO (1 is light without shading), the rest are the difference with it.
 
-- **Сетка направлений даёт смещение.** На равных условиях (без раннего выхода) 4 × 8 светлее 32 на 0,030 в лесу, 0,009 у гавани и 0,002 на рынке. Больше всего слабеет контактная тень под папоротником ([снимок](bias/forest-ao.jpg): слева вверху `main`, справа вверху 4 × 8, слева внизу 2 × 16, справа внизу без сетки). Смена поворота ничего не меняет (строки 2 и 3), значит это смещение, а не шум. Причина: ячейка с хотя бы одним попаданием считается закрытой целиком, а в 32 выборках в ячейку попадает в среднем 1,3 выборки, в 8 — меньше одной.
-- **Ранний выход `main` тоже осветляет**, на 0,014 в лесу (строка 1), по той же причине, что в #897: пропущенный заслоняющий объект даёт свет.
-- **16 за кадр совпадает с `main`** во всех местах не дальше 0,002. Это совпадение двух смещений: 2 × 16 светлее 32 без выхода на 0,012, а ранний выход осветляет примерно на столько же.
-- **Без сетки оценка линейна** по суммам попаданий и промахов, и накопление сумм по кадрам точно равно одному кадру из 32. Но вид другой: светлее на 0,015–0,048, контактные тени заметно слабее ([гавань](bias/harbour-ao.jpg)).
+- **The grid gives you a shift.** On equal terms (no early output) 4 × 8 is lighter than 32 on 0,030 in the forest 0,009 at the harbor and 0,002 at the market. The contact shadow under the fern weakens the most ([snapshot](bias/forest-ao.jpg): top left `main`, right at the top of 4 × 8, left at the bottom of 2 × 16, right at the bottom without a grid). Turning changes nothing (2 and 3 lines), so it is offset, not noise. Reason: a cell with at least one hit is considered closed whole, and in 32 samples, the average 1,3 of the sample falls into the cell, in 8 - less than one.
+- **The early release of `main` also brightens**, on 0,014 (woodland 1), for the same reason as in #897: Missed obscuring object gives light.
+- **16 framewise `main`** everywhere 0,002. This is a coincidence of two biases: 2 × 16 is lighter than 32 without 0,012 output, and the early output lightens by about the same amount.
+- **Without a grid, the score is linear** by the amount of hits and misses, and the accumulation of amounts by personnel is exactly equal to one frame from 32. But the view is different: lighter on 0,015–0,048, contact shadows are noticeably weaker ([harbor](bias/harbour-ao.jpg)).
 
-**Что из этого следует для способа.** Простое накопление по 8 выборок не проходит приёмку в лесу. Пути, по данным:
+**What does this mean for the way.** Simple 8 sampling does not pass acceptance in the forest. Pathways, according to the data:
 
-1. **16 выборок за кадр, цикл из 2 кадров.** Вид в покое совпадает с `main`. Выигрыш меньше: по пробе цены 16 выборок экономят 0,4 / 1,1 / 0,8 мс (рынок / лес / интерьер), минус проход истории. Цель «на треть» не достигается нигде.
-2. **Новая оценка без сетки**, с весами, подобранными под нынешний вид. Накопление точное, выборка дешевле: нет общей памяти. Но это новый вид, его принимает пользователь по клипу, и он меняет SSAO и без накопления.
-3. **Копить в истории саму сетку**: 25 ячеек по 4 бита и маска промахов — 128 бит на тексель, RGBA32UI половинного размера, около 26 МБ на пару на Mac. Совпадает с `main` точно при неподвижной камере, но окно из 4 кадров требует хранить вклад каждого кадра отдельно или сбрасывать сетку, отчего вид мигает с периодом 4. Сложно и дорого по памяти.
+1. **16 sample per frame, cycle of 2 frames.** The view of rest coincides with `main`. Less gain: on sample price 16 samples save 0,4 / 1,1 / 0,8 ms (market/forest/interior), minus pass history. The "third goal" is not achieved anywhere.
+2. **New assessment without grid**, with weights matched to the current form. Accumulation is accurate, sampling is cheaper: no shared memory. But this is a new look, it is taken by the user on the clip, and it changes SSAO without accumulation.
+3. **To dig into history the grid itself**: 25  4 bit and miss mask cells – 128 bits per texel, RGBA32UI half-size, about 26 MB paired by Mac. Coincides with `main` exactly when the camera is stationary, but the window from the 4 frames requires you to store the contribution of each frame separately or reset the grid, which makes the view blink with a period 4. Difficult and expensive in memory.
 
-Цену вариантов 1 и 5 без раннего выхода на Mac снять не удалось: Mac весь день был загружен другими сессиями (нагрузка выше 170), серия ждала тишины 6 часов. Замер повторить, когда Mac свободен.
+The price of 1 and 5 variants could not be removed without early Mac release Mac was loaded with other sessions all day (load above 170), the series waited for 6 hours to be quiet. Repeat the Mac when it is free.
 
-## Оценка без сетки (2026-11-09)
+## Grade without grid (2026-11-09)
 
-Пользователь выбрал путь 2: оценку без сетки направлений, подобранную под нынешний вид. Без сетки AO — это отношение двух сумм по выборкам: `H` (вес попаданий) и `M` (число промахов). Суммы линейны, поэтому их можно копить в истории по кадрам и брать отношение после накопления. Тогда накопление за 4 кадра по 8 выборок точно равно одному кадру из 32.
+The user chose the 2 path: an evaluation without a grid of directions, selected for the current view. Without a grid, AO is the ratio of two sums across samples: `H` (hit weight) and `M` (missing number). The amounts are linear, so they can be saved in the history of personnel and take the relationship after accumulation. Then the accumulation of 4 frame on 8 samples is exactly equal to one frame from the 32.
 
-**Подбор.** Две сборки-пробы (режимы 6 и 7 [`variant.py`](bias/variant.py)) выводят долю попаданий и средний вес попадания, третья — `main`, все без размытия: кривая нелинейна, применять её надо к каждому текселю до размытия. Выборки у проб и `main` одни и те же, поэтому сравнивать можно тексель с текселем. Подбор по пяти местам Ryzen:
+**Selection.** Two sample assemblies (6 and 7 [`variant.py`](bias/variant.py) modes) display the share of hits and the average weight of the hit, the third - `main`, all without blurring: the curve is nonlinear, it must be applied to each texel before blurring. Samples from samples and `main` are the same, so you can compare Texel with Texel. Five-seat selection Ryzen:
 
-| Кривая | Худшее среднее | Среднеквадратичная разница (окно 5×5) |
+| Curve | Worst average | Mean square difference (window 5×5) |
 |---|---|---|
 | `H / (H + M)` | 0,026–0,048 | 0,044–0,065 |
-| `1,3·H / (1,3·H + M)` — попадание весит в 1,3 раза больше | **0,008** | **0,044–0,053** |
-| два параметра: вес попадания `k` и степень у доли промахов | 0,003 | 0,044–0,070 |
+| `1,3·H / (1,3·H + M)` — hitting weighs in 1,3 times more | **0,008** | **0,044–0,053** |
+| two parameters: the weight of the hit `k` and the degree of the share of misses | 0,003 | 0,044–0,070 |
 
-Двухпараметрическая кривая ближе по среднему, но дальше по текселям. Взята простая, `k = 1,3`. По местам лучший `k` — 1,25 (лес), 1,35 (гавань), 1,55 (рынок). Остров почти не затенён и на выбор не влияет.
+The two-parametric curve is closer along the average, but further along the texels. Take a simple one, `k = 1,3`. The best `k` — 1,25 (forest), 1,35 (harbour), 1,55 (market). The island is almost not shaded and the choice does not affect.
 
-**Проверка с размытием** (режим 8, 32 выборки без раннего выхода — то, к чему сойдётся цикл из 4 кадров по 8). Среднее «только AO» без неба, разница с `main`:
+**Blurr check** (8, 32 sample mode without early output – what the cycle of 4 frames on the sample will converge 8). The average " AO only" without the sky, the difference with the `main`:
 
-| | Лес | Гавань | Остров | Рынок | Рынок, телепорт |
+| | Forest | harbor | island | Market | Market, teleport |
 |---|---|---|---|---|---|
-| без сетки, `k = 1,3` | −0,004 | +0,004 | +0,003 | +0,008 | +0,009 |
+| netless, `k = 1,3` | −0,004 | +0,004 | +0,003 | +0,008 | +0,009 |
 
-Порог 0,01 выдержан везде. Снимки «`main` | без сетки»: [лес](bias/forest-nogrid.jpg), [рынок](bias/market-nogrid.jpg), [гавань](bias/harbour-nogrid.jpg). На глаз:
-- общий тон тот же, зерна меньше: нет скачков от ячейки к ячейке;
-- контактные тени у ножек стола, фонаря и ног NPC на месте, но чуть слабее;
-- тень от листа папоротника, лежащего на земле, заметно слабее: это самое крупное отличие;
-- небо у пробы белое, у `main` чёрное (`0/0`). В кадре это не видно, AO неба не используется; в настоящей правке небо останется как в `main`.
+ 0,01 threshold is held everywhere. Images of "`main` | without grid": [forest](bias/forest-nogrid.jpg), [market](bias/market-nogrid.jpg), [harbor](bias/harbour-nogrid.jpg). Eyes on me:
+- general tone is the same, grains are smaller: there are no jumps from cell to cell;
+- contact shadows at the feet of the table, lantern and legs of the NPC in place, but slightly weaker;
+- shadow from the leaf of the fern lying on the ground, is noticeably weaker: this is the largest difference;
+- the sky is white, the `main` is black (`0/0`). This is not visible in the frame, the AO sky is not used; in this book, the sky will remain as if `main`.
 
-Цену оценки без сетки на Mac ещё предстоит снять: Mac был занят. Ожидание — дешевле `main` на выборку: нет общей памяти и упаковки ячеек.
+The price of the valuation without a grid on Mac has yet to be removed: Mac was busy. Waiting is cheaper than `main` per sample: no shared memory and cell packaging.
 
-## История (2026-11-09)
+## History (2026-11-09)
 
-Пользователь принял вид оценки без сетки в покое и попросил строить историю. Как сделано (`shader/ssao/ssao.comp`, `Renderer::prepareSSAO`):
+The user took the form of a rating without a grid at rest and asked to build a story. Implementation (`shader/ssao/ssao.comp`, `Renderer::prepareSSAO`):
 
-- **Выборки.** Кадр трассирует 8 из 32: итерации `2k` и `2k+1`, где `k` — фаза цикла из 4 кадров. Поворот на тексель прежний и неподвижный, поэтому за цикл тексель проходит те же 32 направления, что и раньше за один кадр. Фаза сдвигается по блоку 2×2: каждый блок в каждом кадре трассирует все четыре четверти набора. Раннего выхода нет, кроме неба.
-- **Оценка.** Суммы кадра — вес попаданий `H` и число промахов `M`, делённые на 8. Выборка за экраном считается нулём, а не выпадает из нормы. AO = `1,3·H / (1,3·H + M)` берётся после накопления.
-- **История.** Две текстуры RGBA16F половинного размера по очереди: `H`, `M`, линейная глубина, число кадров. Доля нового кадра — `1/n` до 8 кадров, потом 1/8.
-- **Перенос.** Матрица `Taa::reprojection` по камере без смещения TAA, с этим кадром на обоих концах, как у TAA. SSAO считает её сам, поэтому история работает и без TAA. Отказ от истории: точка за экраном или глубина отличается больше чем на 10 %.
-- **Зажим.** AO истории держится в диапазоне 3×3 соседей этого кадра ± 0,1. История не сбрасывается, а подтягивается: сумма `1,3·H + M` сохраняется, меняется доля.
-- **Сброс.** Смена камеры, прыжок больше 5 м или 30° (правило TAA), смена мира, команда стенда `resetTemporal`, смена размера, кадр без SSAO.
-- **Push.** Матрица переноса, номер кадра, флаг сброса — 80 байт. Проекцию шейдер берёт из буфера сцены (`scene.project`, с тем же смещением TAA), иначе push вырос бы за 128 байт. 128 байт — предел DX12 и части Vulkan.
+- **Samples.** The frame traces 8 from 32: iterations of `2k` and `2k+1`, where `k` is the cycle phase of 4 frames. The turn on the texel is the same and stationary, so the Texel cycle passes the same 32 direction as before in one frame. The phase shifts along the 2×2 block: each block in each frame traces all four quarters of the set. There is no early exit except the sky.
+- **Evaluation.** Frame sums are the weight of `H` hits and the number of `M` misses divided by 8. The sample behind the screen is considered zero, not out of the norm. AO = `1,3·H / (1,3·H + M)` post-accumulation.
+- **History.** Two textures of RGBA16F half size in turn: `H`, `M`, linear depth, number of frames. The proportion of new frame is `1/n` to 8 frames, then 1/8.
+- **Transfer.**  `Taa::reprojection` matrix over the camera without biasing TAA, with this frame at both ends as the TAA. SSAO he thinks it is his own, so the story works without it TAA. Disclaimer: Point by screen or depth differs more than 10 %.
+- **Clamp.** AO the story is kept in the 3×3 range of the neighbors of this frame ± 0,1. History is not reset, but tightened: the amount of `1,3·H + M` is saved, the share changes.
+- **Reset.** Change of camera, jump more than 5 m or 30° (TAA rule), change of world, command test bench `resetTemporal`, change of size, frame without SSAO.
+- **Push.** Transfer matrix, frame number, reset flag - 80 byte. The shader projection takes from the scene buffer (`scene.project`, with the same displacement TAA), otherwise push would grow beyond 128 bytes. 128 byte - limit of DX12 and parts Vulkan.
 
-**Три ошибки первой версии**, найденные по снимкам и клипам:
+**Three mistakes of the first version**, photo-snapshot:
 
-1. **Пульс всего кадра в интерьере.** Разница соседних кадров на клипе со свечами выросла в 1,49 раза: яркость кадра скакала 19,8 / 19,4 через кадр. Клип пишется с частотой 30 кадров/с при игре около 60, так что это период 4, то есть цикл выборок. У четвертей набора в текселе свои средние, и доля 1/8 не гасит их до конца. Фаза по блоку 2×2 это убрала (1,49 → 1,00).
-2. **Зажим сбрасывал историю.** По восьми шумным выборкам диапазон соседей часто оказывался ниже истории, тексель оставался с одним кадром, а оценка по 8 выборкам светлее. Подтягивание вместо сброса.
-3. **Норма по выборкам на экране.** Кадр, у которого часть выборок ушла за край экрана, весил как полный. Земля внизу лесного кадра выходила светлее на 0,011. Контроль — та же история, но все 32 выборки в каждом кадре (`cycle = 1`) — совпал с пробой, и это указало на разбиение набора.
+1. **Pulse of the whole frame in the interior.** The difference in neighboring frames on the candle clip grew by 1,49 times: the brightness of the frame jumped 19,8 / 19,4 through the frame. The clip is written with a 30 frame/s frequency when playing around 60, so this is the 4 period, that is, the sampling cycle. The fourth set in the texel has its average, and the share of 1/8 does not extinguish them until the end. The 2×2 block phase has removed it (1,49 → 1,00).
+2. **The clamp dropped history.** In eight noisy samples, the range of neighbors was often below history, Texel remained with one frame, and the score on 8 samples was lighter. Pull-up instead of reset.
+3. **Norm for screen sampling.** The frame, which part of the samples went over the edge of the screen, weighed as full. The ground below the forest frame came out brighter on 0,011. Control — the same story, but all 32 samples in each frame (`cycle = 1`) — matched the sample, and this indicated a set breakdown.
 
-**Вид в покое** (среднее «только AO» без неба, разница с `main`; снимки Ryzen после 16 шагов стенда со свежей историей):
+**The view at rest** (the average is " AO only" without the sky, the difference is `main`;  Ryzen images after 16 steps test bench with fresh history):
 
-| | Лес | Гавань | Остров | Рынок | Рынок, первый кадр после телепорта |
+| | Forest | harbor | island | Market | The first shot after the teleport |
 |---|---|---|---|---|---|
-| первая версия | +0,018 | +0,004 | +0,000 | +0,004 | +0,003 |
-| итог | **−0,001** | +0,002 | +0,000 | +0,004 | +0,004 |
+| first-hand | +0,018 | +0,004 | +0,000 | +0,004 | +0,003 |
+| final | **−0,001** | +0,002 | +0,000 | +0,004 | +0,004 |
 
-Порог 0,01 выдержан везде. На рынке после телепорта истории нет: это первый кадр, и AO там — 8 выборок одного кадра. Без TAA разница та же: смещение TAA на вид не влияет. Снимки «`main` | история»: [лес](history/forest-ao.jpg), [рынок](history/market-ao.jpg).
+ 0,01 threshold is held everywhere. There is no history on the market after teleport: this is the first frame, and AO there is 8 samples of one frame. Without TAA, the difference is the same: the shift of TAA does not affect the species. Photos of "`main` | history": [forest](history/forest-ao.jpg), [market](history/market-ao.jpg).
 
-**Клипы** `ssao-clips.bench` на Ryzen, 1920×1080, итог против `main`:
+**Clips** `ssao-clips.bench`  Ryzen, 1920×1080, versus `main`:
 
-| Клип | Резкость | Разница соседних кадров |
+| clip | Sharpness | Difference between neighbouring staff |
 |---|---|---|
-| рынок, камера за героем | 1,00 | 1,00 |
-| поворот у крыш | 1,00 | 1,00 |
-| лесная дорога | 1,02 | 1,00 |
-| дом в гавани ночью | 1,00 | 1,00 |
-| герой у лавки (новый) | 1,00 | 1,00 |
+| market, camera after hero | 1,00 | 1,00 |
+| roof-turn | 1,00 | 1,00 |
+| forest-road | 1,02 | 1,00 |
+| harbor-house | 1,00 | 1,00 |
+| crooked-off-shop () | 1,00 | 1,00 |
 
-Новый клип 5: герой идёт вдоль фасада лавки мимо прилавка, камера сначала стоит, потом поворачивается за ним. Шлейф судит пользователь глазом, по клипу «только AO».
+New video 5: the hero goes along the facade of the bench past the counter, the camera first stands, then turns behind him. The plume judges the user with the eye, according to the "clip only AO".
 
-**Цена.**
+**Cost.**
 
-Ryzen, RTX 3080, Vulkan, таймеры видеокарты (`OPENGOTHIC_GPU_PASSES=1`), четыре прогона h m m h, разброс между прогонами одной сборки ≤ 0,01 мс:
+Ryzen, RTX 3080, Vulkan, graphics card timers (`OPENGOTHIC_GPU_PASSES=1`), four h m m h, spread between runs of one assembly ≤ 0,01 ms:
 
-| мс | Рынок | Лес | Интерьер |
+| ms | Market | Forest | Interior |
 |---|---|---|---|
-| трассировка `main` | 0,12 | 0,19 | 0,18 |
-| трассировка с историей | 0,08 (−33 %) | 0,08 (−58 %) | 0,07 (−61 %) |
-| размытие, копия глубины | без изменений (0,11–0,13) | | |
+| trace `main` | 0,12 | 0,19 | 0,18 |
+| history-tracking | 0,08 (−33 %) | 0,08 (−58 %) | 0,07 (−61 %) |
+| blurring, a copy of depth | changeless (0,11–0,13) | | |
 
-Mac M1 Pro, 3456×1918, серия A B B A, `SSAO-depth | SSAO | SSAO-blur`. Mac весь вечер был загружен другими сессиями (нагрузка 50–230), `main` плавал от 6,9 до 8,9 мс в лесу, поэтому числа — только ориентир:
+Mac M1 Pro, 3456×1918, series A B B A, `SSAO-depth | SSAO | SSAO-blur`. Mac the whole evening was loaded with other sessions (load 50–230), `main` swam from 6,9 to 8,9 ms in the forest, so numbers are only a guide:
 
-| мс | Рынок | Лес | Интерьер |
+| ms | Market | Forest | Interior |
 |---|---|---|---|
-| `main` в этой серии | 3,71 | 7,89 | 5,16 |
-| `main` на тихом Mac (проба 2026-11-08) | 3,58 | 6,22 | 4,14 |
-| история | 3,32 | 4,57 | 3,16 |
+| `main` in this series | 3,71 | 7,89 | 5,16 |
+| `main` quiet Mac (sample 2026-11-08) | 3,58 | 6,22 | 4,14 |
+| history | 3,32 | 4,57 | 3,16 |
 
-Против тихого `main` выигрыш около 0,3 / 1,7 / 1,0 мс, или −7 / −27 / −24 %. Проба 8 выборок с ранним выходом обещала 2,80 / 3,84 / 2,45 мс, то есть история и отказ от раннего выхода стоят ещё около 0,5–0,7 мс. Цель «на треть» по трассировке на Ryzen выполнена в лесу и интерьере. На Mac её надо подтвердить серией на тихой машине. Рынок, как и предсказывала проба, выигрывает мало: там основную цену дают копия глубины и размытие.
+Against Quiet `main`, winning around 0,3 / 1,7 / 1,0 ms, or −7 / −27 / −24 %.  8 samples with early output promised 2,80 / 3,84 / 2,45 ms, that is, the history and rejection of early output are still about 0,5–0,7 ms. The goal of "third" on Ryzen trace is made in the forest and interior. On Mac, it must be confirmed by a series on a quiet machine. The market, as predicted by the test, wins little: there the main price is given by a copy of depth and blurring.
 
-**Выключатель:** `OPENGOTHIC_SSAO_HISTORY=0` — все 32 выборки в каждом кадре, без истории. Вид тот же (это вариант 8 пробы), цена прежняя.
+**Disable switch:** `OPENGOTHIC_SSAO_HISTORY=0` — all 32 samples in each frame, with no history. Same view (this is a variant of 8 test), the price is the same.
 
-## Способ
+## Approach
 
-По шагам, каждый со своей приёмкой:
+Step by step, each with his own acceptance:
 
-1. **Смещение оценки, без правки игры.** Сборка-проба считает AO из 8 выборок с поворотом по номеру кадра и копит его в половинной истории без репроекции. Камера стоит, кадр детерминирован. Снимки «только AO» после 32 кадров сравниваются с `main`. Если среднее AO уходит дальше 0,01, есть два пути. Первый — поправка к оценке: например, при малом числе выборок ячейка без выборок не считается промахом. Второй — вес по числу попавших ячеек. Решать по данным.
-2. **История и репроекция по камере.**
-   - Половинная R16F или RG16F: AO и линейная глубина, ping-pong.
-   - Прошлая view-proj и номер кадра в push-константах.
-   - Отказ от истории: отношение глубин вне [0,9; 1,1], выход за экран, сброс TAA.
-   - Зажим истории: min/max 3×3 текущего AO ± 0,1 (UE). Зажим по сырому шуму 8 выборок может быть слишком широким, тогда — пространственный фильтр 3×3 до временного (SOMA, HDRP).
-   - Доля нового кадра — 0,1–0,25. Цикл узора — 4 кадра (тот же набор из 32) или длиннее, со сдвигом поворота.
-3. **Ранний выход.** На 8 выборках он почти ничего не стоит, поэтому для пути с историей его нет, кроме неба. Если проба покажет, что без выхода дорого, решение о выходе принимается по прошлому кадру (историю мы храним), а не по случайной части текущего.
-4. **Шлейф за NPC.** Сначала только зажим ± 0,1 и вес по разнице AO (SOMA). Если пользователь увидит шлейф на клипе, следующий шаг — пометка движущихся объектов: бит в G-буфере у скиннированных мешей, по нему история не берётся. Это дешевле полноценных векторов движения.
-5. **Замер и вид:** серия A B на Mac, снимки «только AO» и клипы на Ryzen, новый клип с NPC.
+1. **Displacement of the score, without game editing.** The sample assembly counts AO from 8 samples with a rotation by frame number and stores it in half a story without re-projection. Camera standing, frame determined. " AO"-only images after 32 frames are compared to `main`. If the average AO goes beyond 0,01, there are two ways to do it. The first is an amendment to the assessment: for example, with a small number of samples, a cell without samples is not considered a miss. The second is weight by number of cells that fall. Decide on the data.
+2. **History and Reproduction by Camera.**
+   - Half R16F or RG16F: AO and Linear Depth, ping-pong.
+   - Past view-proj and frame number in push constants.
+   - Rejection of history: the relationship of depths beyond [0,9; 1,1], screen-out, reset TAA.
+   - History clamping: min/max 3×3 of the current AO ± 0,1 (UE). The raw noise clamping of the 8 samples may be too wide, then the 3×3 spatial filter is temporarily closed (SOMA, HDRP).
+   - Share of new frame — 0,1–0,25. Pattern cycle – 4 of the frame (same set from 32) or longer, with rotation shift.
+3. **Early exit.** On 8 samples, it costs almost nothing, so there is no such thing as the sky for the path with history. If the sample shows that without an exit is expensive, the decision to exit is made on the past frame (the history we store), and not on the random part of the current one.
+4. **Shock for NPC.** First, only clamp ± 0,1 and weight difference AO (SOMA). If the user sees the plume on the clip, the next step is to mark the moving objects: the bit in the G buffer of the skimmed mesh, the story is not taken on it. It is cheaper than full-fledged vectors of movement.
+5. **Measurement and view:** series B on MacThe pictures "are only AO" and clips on Ryzen- New clip from NPC.
 
-## Пробелы
+## Gaps
 
-- Чисел TSSAO с GPU и разрешением нет: полный текст закрыт.
-- Как вариант «шум съедает TAA» сравнивается со своей историей, не замерял никто из найденных.
-- Замеров накопления AO на Apple GPU нет.
-- Отбрасывает ли SSAO сдвиг TAA в матрице проекции, по коду не проверено. Если нет, AO сам дрожит на полпикселя от кадра к кадру. Для истории это лишний шум, а не ошибка.
-- Есть ли в G-буфере свободный бит под пометку движущихся объектов, не смотрел.
+-  TSSAO numbers with GPU and no resolution: full text closed.
+- How the variant "noise eats TAA" is compared with its history, none of the found.
+- There are no AO accumulation measurements on Apple GPU.
+- Whether SSAO discards the TAA shift in the projection matrix is not verified by code. If not, AO itself trembles half a pixel from frame to frame. For history, it is a noise, not a mistake.
+- Is there a free bit in the G buffer marked with moving objects, did not look at it.

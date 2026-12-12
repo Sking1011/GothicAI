@@ -1,60 +1,60 @@
-# Хижина бедного квартала порта
+# Hut in the poor harbor district
 
-Ассет [конвейера ремастера](../../../../docs/remaster-pipeline.md), блок B037. В этой папке:
-- [лист замысла](intent.md), [концепция](concept.md), [журнал решений](decisions.md);
-- спецификация сборки `build.json`, манифест `asset.json` (исходники с SHA-256 и C2PA, выбор, вердикты, ворота);
-- вердикты рецензента в `reviews/`.
+Asset [pipeline](../../../../docs/remaster-pipeline.md), block B037. In this file:
+- [plan-sheet](intent.md), [concept](concept.md), [decision-making](decisions.md);
+-  `build.json` build specification, `asset.json` manifest (sources with SHA-256 and C2PA, selection, verdicts, gates);
+- reviewer's verdicts in `reviews/`.
 
-![Оригинал, hut-2, hut-3](hut-2-3-vs-original.jpg)
+![Original, hut-2, hut-3](hut-2-3-vs-original.jpg)
 
-## Наборы
+## Sets
 
-| Набор | Что в нём | Итог |
+| Set | What's in it | Outcome |
 |---|---|---|
-| `hut-1` | доски, большое свинцовое окно, нарисованное в текстуре `HOLZWAND_02`, фронтон из досок с корой | Ошибка замысла. Большое окно оригинала — модель `NW_CITY_WINDOW_WOOD_OUT_01`, текстура несёт маленький тёмный проём. В игре вместо бедного проёма вышло второе нарядное окно |
-| `hut-2` | маленький проём, как в оригинальной текстуре, на тех же досках, что `HOLZWAND_01`; фронтон из восьми рядов гладких досок | Рецензент Р3, три кадра, оба порядка: отказ (ниже) |
-| `hut-3` | `hut-2`, рельеф досок и фронтона ×0,35 (`relief` в `build.json`) | Доски перестали читаться корой. Рецензентом не проверен |
-| `hut-4` | все четыре текстуры — модель в Blender ([`hut_bake.py`](../../../../scripts/content/hut_bake.py), балка — `timber_bake.py beam01`) по обмеру оригинала в родном размере; база — оригинал, снят вместе с `roofs-8` и `timber-7` | В игре мха меньше, чем у оригинала (зелёных пикселей после подгонки цвета 4% против 9%), проём окна — чёрная дыра |
-| `hut-5` | `hut-4`, под каждым рядом фронтона ступенька не меньше 8 мм | Промежуточный, снят, не разбирался |
-| `hut-6` | мох полосами вдоль щелей и нахлёстов, зелёных пикселей 11% | Проём ещё темнее оригинала (яркость 16 против 24) |
-| `hut-7` | `hut-6` и ставня в проёме светлее, как у оригинала | Рецензент Р3: три пары спорные. Мха у низа стены меньше, кромка фронтона идёт сквозь стык досок, окно — ровная тёмная заливка |
-| `hut-8` | у низа стены гравий с землёй поверх досок и щелей, мох полосами над ним и пучками на земле; у каждой доски фронтона своя кромка, на стыке уступ; светлая рама окна; по два-три сучка на доску | Пользователь принял и включил (`working-3`). Затем: «доски, они как будто бы плоские»; нижняя доска фронтона над проёмом «стала какой-то другой» |
-| `hut-9` | настоящий рельеф в модели: доски выгнуты на 1 см и скручены, кромки скруглены на 3 см, волокно глубже; нахлёст фронтона 5,5 см. Наклон нормалей 9° у стены и 7,5° у фронтона против 5° у `hut-8` (у принятых досок `WOOD_01` — 8°). Мох фронтона больше не густеет книзу квадрата, тон рядов ровнее (60–82 против 58–77 у оригинала) | На утреннем солнце стена серее и холоднее оригинала |
-| `hut-10` | тени дерева оливково-бурые, как у оригинала (B/R в тени 0,35–0,44 против 0,39–0,42), светлые доски серые (0,77 и 0,77) | Пользователь принял и включил: «да, давай» (`working-4`) |
+| `hut-1` | boards, large lead window painted in the texture of `HOLZWAND_02`, pediment of boards with bark | Design error. The large window of the original is the `NW_CITY_WINDOW_WOOD_OUT_01` model, the texture carries a small dark opening. In the game, instead of a poor opening, a second elegant window came out |
+| `hut-2` | a small opening, as in the original texture, on the same boards as `HOLZWAND_01`; pediment flat-board | Reviewer R3, three frames, both orders: refusal (below) |
+| `hut-3` | `hut-2`, relief of boards and pediment ×0,35 (`relief` in `build.json`) | The boards stopped being read by bark. Reviewer not checked |
+| `hut-4` | all four textures - model in Blender ([`hut_bake.py`](../../../../scripts/content/hut_bake.py), beam - `timber_bake.py beam01`) by measuring the original in the native size; base - original, shot with `roofs-8` and `timber-7` | In the game, the moss is smaller than the original (green pixels after adjusting the color 4% vs. 9%), the window opening is a black hole |
+| `hut-5` | `hut-4`, under each row of the pediment step is not less than 8 mm | Intermediate, undetected, undetected |
+| `hut-6` | moss in stripes along the crevices and overflows, green pixels 11% | The opening is even darker than the original (16 brightness vs 24) |
+| `hut-7` | `hut-6` and the shutter is lighter in the opening, like the original | Reviewer R3: three pairs controversial. Moss at the bottom of the wall is smaller, the edge of the pediment goes through the junction of boards, the window is a smooth dark pouring |
+| `hut-8` | the earth is covered with stains and stains, and the earth is covered with stains and stains; each of the sleeves has its own edge, at the junction of the ledge; window-frame; two or three bitches on the board | The user has accepted and included (`working-3`). Then, "the boards, they seem flat."; the bottom of the fronton over the "opening became some other" |
+| `hut-9` | real relief in the model: boards are curved on 1 cm and twisted, the edges are rounded on 3 cm, fiber deeper; surface of the gable 5,5 cm. The slope of 9° normals at the wall and 7,5° at the gable against 5° at `hut-8` (in accepted boards `WOOD_01` — 8°). The moss of the pediment no longer thickens the bottom of the square, the tone of the rows is smoother (60–82 vs. 58–77 in the original) | In the morning sun, the wall is greyer and colder than the original |
+| `hut-10` | the tree is olive brown, like the original tree (B/R shadowy 0,35–0,44 against 0,39–0,42), light boards gray (0,77 and 0,77) | The user accepted and included: Yes, "come on." (`working-4`) |
 
-Наборы `hut-1`…`hut-3` собраны поверх `house-2`: 58 записей, 4 замены, остальные 54 записи совпадают побайтно. Источники — 18 PNG, все сгенерированы одной моделью: C2PA «ChatGPT gpt-image».
+ `hut-1`…`hut-3` sets are assembled over `house-2`: 58 records 4 replacement, other 54 recordings match by byte.  18 PNG sources, all generated by one model: C2PA "ChatGPT gpt-image".
 
-## Рецензент о hut-2
+## Reviewer hut-2
 
-| Кадр | Вердикт | Что решило |
+| Frame | Verdict | What decided |
 |---|---|---|
-| Длинная сторона | REJECT | Доски ровнее и одной ширины, гвозди ровными рядами. Угловая стойка читается корой и светлее досок (`WOODBEAM_02` из house-2). На крыше втрое меньше мха, нет провалов, у гонта другой масштаб (`ROOF_01`) |
-| Фронтон вблизи | REJECT | Кромки досок почти прямые (rms шва 1,1–2,1 px против 3,2–4,6 у оригинала), доски читаются корой, фронтон светлее. На стыке с ветровой доской светлый пунктир |
-| Стена у окна | REJECT | Доски на 34–40% шире оригинала, повторяется одинаковая накладка, внизу бугристый рельеф. Мха у нас больше, это в нашу пользу (см. ниже) |
+| The long side | REJECT | The boards are flatter and one width, nails are evenly rowed. The corner stand is read by bark and lighter boards (`WOODBEAM_02` from house-2). On the roof is three times less moss, there are no dips, the shingle has a different scale (`ROOF_01`) |
+| fronton | REJECT | The edges of the boards are almost straight (rms seam 1,1–2,1 px vs. 3,2–4,6 in the original), the boards are bark-read, the pediment is lighter. At the junction with the wind board, a light dotted line |
+| The wall by the window | REJECT | Boards on 34–40% wider than the original, the same overlay is repeated, at the bottom of the bumpy relief. We have more moss, it is in our favor (see below) |
 
-Пары в обоих порядках дали одинаковый итог. Окно-проём на месте и нужного размера: пункты 1, 2, 2a и 2b пройдены.
+The pairs in both orders gave the same result. The window-opening is in place and the desired size: points 1, 2, 2a and 2b passed.
 
-## hut-10 утром и в полдень
+## hut-10 morning and noon
 
-![Слева оригинал, справа hut-10: утро (солнце на стене) — длинная сторона, стена с окном, фронтон; полдень — фронтон](hut-10-vs-original.jpg)
+![Original left, hut-10 right: morning (sun on the wall) - long side, wall with window, pediment; noon - pediment](hut-10-vs-original.jpg)
 
-Сняты на Mac (Ryzen был занят обучением навигации): `harbour-hut.bench` и его копии на 8:00 и 18:30 (`harbour-hut-morning.bench`, `harbour-hut-evening.bench`). Утром солнце светит на длинную стену, и карта нормалей видна; в полдень стена в тени.
+Filmed on Mac (Ryzen was busy learning navigation): `harbour-hut.bench` and its copies on 8:00 and 18:30 (`harbour-hut-morning.bench`, `harbour-hut-evening.bench`). In the morning, the sun shines on a long wall, and the map of the normals is visible; at noon, the wall in the shade.
 
-## Рецензент о hut-8
+## Reviewer hut-8
 
-![Оригинал слева, hut-8 справа: длинная сторона, стена с окном, фронтон, три четверти](hut-8-vs-original.jpg)
+![Original left, hut-8 right: long side, wall with window, pediment, three quarters](hut-8-vs-original.jpg)
 
-| Кадр | Итог двух порядков | Что решило |
+| Frame | Two orders of magnitude | What decided |
 |---|---|---|
-| Длинная сторона | PASS / PASS | Все пункты сохранения да; фронтона в кадре нет (пункт 6 не проверен). Замечания: светлая ровная рама маленького окна, стена чуть холоднее |
-| Фронтон вблизи | REJECT / PASS — спорно | Пункты сохранения пройдены в обоих порядках. Отказ — по свойству P1: волокно досок фронтона смазано вдоль доски (перепад вдоль доски 3,1 против 4,1 у оригинала) |
-| Стена с окном | REJECT / PASS — спорно, пункт 5 | Мох: в одном порядке у нас меньше (доля пикселей мха 2,3% против 3,1%), в другом поровну. Окно на месте и того же размера: ширина рамы 0,145 против 0,144 |
+| The long side | PASS / PASS | All save items yes; there is no gable in the frame (6 is not checked). Notes: light flat frame of a small window, the wall is slightly colder |
+| fronton | REJECT / PASS — controversially | Conservation points passed in both orders. Failure - by the property of P1: the fiber boards of the gable are lubricated along the board (the difference along the 3,1 board vs. 4,1 in the original) |
+| Wall with window | REJECT / PASS — point 5 | Moss: We have less moss in one order (2,3% vs 3,1% pixels), and evenly in the other. Window in place and the same size: frame width 0,145 vs 0,144 |
 
-По текстуре после сборки: зелёных пикселей у низа стены 10% против 9% у оригинала, избыток зелёного 6,3 против 7,1, стена чуть синее (B/R 0,68 против 0,62). Остаётся: на досках меньше сучков и гвоздей, чем у оригинала; волокно — ровные вертикальные штрихи.
+Texture after assembly: green pixels at the bottom of the wall 10% vs. 9% in the original green-flow 6,3 against 7,1, the wall is slightly blue (B/R 0,68 against 0,62). There are fewer knots and nails on the boards than the original; fiber-square vertical strokes.
 
-## Что дальше
+## Next steps
 
-1. **Доски стены.** Узкие, около 13 на 3 м, неровной ширины, гвозди не сеткой. Повторяющиеся детали вроде накладок убрать: на повторе текстуры они видны дважды.
-2. **Фронтон.** Волнистая кромка с обзолом, как у попытки 1, но гладкие лица досок, как у попытки 4. Мха больше, с тёмными пятнами, как у оригинала. Рельеф ×0,35.
-3. **Общие текстуры.** Кровля `ROOF_01` и балка `WOODBEAM_02` общие с домом у рынка и половиной города. Пользователь решил делать их как в оригинале, отдельными ассетами `city-roofs` и `city-timber`, и переделать по конвейеру всё сделанное раньше ([очередь](../../../../docs/remaster-pipeline.md#очередь-переделки)). Следующий набор хижины собирается на базе оригинала и снимается вместе с ними. Большое окно — модель, оно уходит в этап 2.
-4. **Конвейер.** Пункт «мха не меньше» должен быть направленным: «нет» засчитывается, только если меньше у нас. Сейчас симметричный пункт ловит и обратное.
+1. **Wall boards.** Narrow, about 13 at 3 m, uneven width, nails not grided. Repeated details like overlays to remove: on the repetition of the texture they are visible twice.
+2. **fronton.** Wavy edge with obsoles like the 1 attempt, but smooth faces of the boards like the attempt 4. Moss is larger, with dark spots like the original. relief ×0,35.
+3. **General textures.**  `ROOF_01` roof and `WOODBEAM_02` beam shared with house by market and half of city. The user decided to make them as in the original, separate assets `city-roofs` and `city-timber`, and remake the pipeline everything done before ([turn](../../../../docs/remaster-pipeline.md#rework-queue)). The next set of huts is assembled on the basis of the original and filmed with them. The big window is a model, it goes into the stage 2.
+4. **pipeline.** The point "moss no less" should be directed: "no" counts only if less is available to us. Now the symmetrical point catches the opposite.

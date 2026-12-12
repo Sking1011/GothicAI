@@ -1,153 +1,153 @@
-# Разрушение как система: исследование
+# Destruction as a system: A study
 
-2026-11-08. Пользователь: «нужно более системно подходить… продумывать корректную с точки зрения визуального восприятия разрушаемость объектов, а не только сейчас чинить конкретные бочки или ящики». Повод — свои бочка и ящик порта ломаются на сплошные глыбы ([заметка о дереве](../../content/2026-11-wood-fracture/README.md)). Эта заметка поднимает тот же вопрос на уровень всех разрушаемых вещей, своих и оригинальных, нынешних и будущих.
+2026-11-08. User: We need to "take a more systematic approach ... to think through the correct destructibility of objects from the point of view of visual perception, and not only now to fix specific barrels or boxes.". The reason - their barrel and port box break into solid blocks ([tree-note](../../content/2026-11-wood-fracture/README.md)). This note raises the same question to the level of all destructible things, their own and original, present and future.
 
-## Цель
+## Goal
 
-Любая разрушаемая вещь ломается так, как она устроена, и глаз читает это сразу:
-- **Устройство.** Кусок — деталь вещи или осколок её материала: доска, клёпка, черепок, кирпич. Не произвольная глыба.
-- **Вид кусков.** Внутренняя поверхность и излом показывают материал изнутри: торцевое волокно, сырую глину, свежий скол.
-- **Движение.** Куски летят по удару, с силой по размеру вещи, и ложатся. Ровного взрыва во все стороны и стоящих стопок нет.
-- **Момент поломки.** Его продают пыль, щепа и звук материала.
-- **После.** Остатки лежат, пока на них смотрят, и исчезают незаметно.
-- **Согласованность.** Похожие вещи ведут себя одинаково: если ломается одна бочка, ломается и такая же рядом.
+Every thing that is destroyed breaks down as it is made, and the eye reads it at once:
+- **Design.** A piece is a detail of a thing or a fragment of its material: board, rivet, shard, brick. Not an arbitrary block.
+- **The look of the pieces.** The inner surface and fracture show the material from the inside: end fibre, raw clay, fresh chipping.
+- **Movement.** Pieces fly on impact, with the force of the size of the thing, and lie down. There is no flat explosion in all directions and no standing stacks.
+- **Moment of breakdown.** It is sold by dust, chips and sound of material.
+- **After.** The remains lie while they are being looked at and disappear unnoticed.
+- **Coherence.** Similar things behave the same way: if one barrel breaks, the same one breaks next to it.
 
-## Что ломается сейчас
+## What's breaking now
 
-Правила — [`destructible-vobs.csv`](../../../OpenGothic/data/destructible-vobs.csv). Число экземпляров взято из [переписи визуалов 2026-10](../../content/2026-10-world-meshes/README.md) по четырём мирам.
+Rules — [`destructible-vobs.csv`](../../../OpenGothic/data/destructible-vobs.csv). Number of instances taken from [visualization 2026-10](../../content/2026-10-world-meshes/README.md) in four worlds.
 
-| Класс | Визуалы (экземпляры) | Резка сейчас |
+| Class class | Visuals (copies) | Cutting now |
 |---|---|---|
-| бочка | `NW_HARBOUR_BARREL_01` 180 (своя), `OC_BARREL_V1` 149, `NW_CITY_WEAPON_BARREL_01` 38, `OC_BARREL_V2` 7 | Вороной по выпуклой оболочке, 12 глыб |
-| ящик | `AW_CRATE_01` 127, `NW_HARBOUR_CRATE_01` 119 (свой) | то же |
-| ограда, перила | `NW_NATURE_FENCE_01` 188, `OW_LOB_FENCE_V1` 106, `_V3` 62, `_V2` 29, `MIN_LOB_HANDRAIL_3` 5 | по доскам, но каждая доска — на глыбы Вороного |
+| barrel | `NW_HARBOUR_BARREL_01` 180 (own), `OC_BARREL_V1` 149, `NW_CITY_WEAPON_BARREL_01` 38, `OC_BARREL_V2` 7 | Crow on convex shell, 12 lump |
+| box | `AW_CRATE_01` 127, `NW_HARBOUR_CRATE_01` 119 (his) | same |
+| fence, railing | `NW_NATURE_FENCE_01` 188, `OW_LOB_FENCE_V1` 106, `_V3` 62, `_V2` 29, `MIN_LOB_HANDRAIL_3` 5 | every single one of them is a snare, and every one of them is a snare |
 
-- **Вывод.** Всё разрушаемое — дерево. Оригиналов около 710 штук, наших двух вещей — около 300: глыбы оригиналов игрок видит в 2,4 раза чаще.
-- **Расхождение.** В [`docs/physics.md`](../../../docs/physics.md) названо 390 разрушаемых mesh-vob. Перепись визуалов даёт около 1000 экземпляров тех же 11 визуалов. Разницу (MOB, группы, подвижность) сверит перепись пункта «Согласованность».
+- **Conclusion.** Everything that is destroyed is a tree. Originals about 710 pieces, our two things - about 300: lumps of originals the player sees in 2,4 times more often.
+- **Disparity.**  [`docs/physics.md`](../../../docs/physics.md) is called 390 Destroyable mesh-vob. Census of visuals gives about 1000 instances of the same 11 visuals. Difference (MOB, Groups, Mobility will) be compared by the census of "the item Consistency".
 
-## Что похоже на разрушаемое, но не ломается
+## Which looks like it's destructible, but doesn't break
 
-Из той же переписи:
-- **Кучи и группы.** Кучи ящиков `NW_HARBOUR_CRATEPILE_01` 164 и `AW_CRATEPILE_01` 31. Группы и ряды бочек `NW_HARBOUR_BARRELGROUP_02` 122, `_01` 61, `OC_BARRELS_REIHE` 20, `OC_BARRELS_STRUBBELIG` 14. Это один меш на много вещей. Ударить по ящику в куче — ничего, по одиночному ящику рядом — он ломается.
-- **Уже сломанные.** `OC_BARREL_V1_DESTROYED` 230 и `NW_HARBOUR_CRATEBROKEN_01` 120 — авторские визуалы Готики, как выглядит разбитая бочка или ящик. Это эталон остатков: днище с обломками клёпок, ящик без стенки.
-- **Подвижная, но не разрушаемая мебель.** Столы (около 180) и шкафы. Полки, этажерки, тележки `NW_CITY_CART_01` 47, подставки под бочки `OC_BARRELHOLDER_V01` 43, мешки `OC_SACK_*` 28, дрова `OC_FIREWOOD_*` 92, доски и балки.
+Same census:
+- **Cooches and groups.** Pile of `NW_HARBOUR_CRATEPILE_01` 164 boxes and `AW_CRATEPILE_01` 31. Groups and rows of barrels `NW_HARBOUR_BARRELGROUP_02` 122, `_01` 61, `OC_BARRELS_REIHE` 20, `OC_BARRELS_STRUBBELIG` 14. It's one mess with a lot of things. Hit a box in a pile - nothing, on a single box next to it - it breaks down.
+- **Already broken.** `OC_BARREL_V1_DESTROYED` 230  `NW_HARBOUR_CRATEBROKEN_01` 120 – author’s visuals of Gothic, what a broken barrel or box looks like. This is the standard of residues: bottom with rivet debris, box without a wall.
+- **Furniture that is mobile but not destructible.** Tables (about 180) and cabinets. Shelves, shelves, `NW_CITY_CART_01` 47 trolleys, `OC_BARRELHOLDER_V01` 43,  `OC_SACK_*` 28 bags, `OC_FIREWOOD_*` 92 firewood, boards and beams.
 
-Горшков, кувшинов, стекла и кирпичных стен среди разрушаемых нет. Если они появятся, им нужны свои рецепты ниже.
+Pots, jugs, glass and brick walls among the destroyed are not. If they do, they need their recipes below.
 
-## Как ломается на деле — по материалам
+## How it really works – according to the materials
 
-- **Дерево из досок** (ящик, ограда, полка): сначала рвутся гвозди, доски отлетают целиком, ударенная колется вдоль волокна. **Бондарное** (бочка, ведро): держат только обручи, клёпки выходят целыми, обручи — кольцами, днища — досками. Подробно и с источниками — [заметка о дереве](../../content/2026-11-wood-fracture/README.md#как-ломается-на-деле).
-- **Хрупкое — глина, стекло, камень.** Размеры осколков идут по степенному закону с показателем около 2: несколько крупных, больше средних, много мелких и пыль ([стекло, PMC8097073](https://pmc.ncbi.nlm.nih.gov/articles/PMC8097073/), [керамика, arXiv 2011.08331](https://arxiv.org/pdf/2011.08331)).
-- **Горшок.** Крупнее всего остаются венчик и дно. Падение с большей высоты разбрасывает черепки дальше ([EXARC](https://exarc.net/issue-2017-3/ea/sherd-shatter-patterns-experiment)). Черепок изогнут и имеет толщину стенки.
-- **Кладка** ломается по швам раствора: целые кирпичи и немного крошки ([Springer](https://link.springer.com/article/10.1007/s12209-008-0070-2)).
-- **Металл** мнётся и гнётся, а не разлетается. В Source металл неразрушаем, его обломки крошечные ([Valve](https://developer.valvesoftware.com/wiki/Func_breakable)).
+- **A plank tree** (box, fence, shelf:)first, nails break, boards fly off whole, percussion pricks along the fiber. **Bondar** (barrel,)bucket: hold only hoops, rivets come out whole, hoops - rings, bottoms - boards. Detailed and with sources — [tree-note](../../content/2026-11-wood-fracture/README.md#how-it-breaks-down-in-practice).
+- **Fragile - clay, glass, stone.** The size of the fragments is power law with an indicator of about 2: several large, more than average, many small and dusty ([glass, PMC8097073](https://pmc.ncbi.nlm.nih.gov/articles/PMC8097073/), [pottery, arXiv 2011.08331](https://arxiv.org/pdf/2011.08331)).
+- **Pot.** The biggest remains the crown and bottom. Falling from a higher height scatters the shards further ([EXARC](https://exarc.net/issue-2017-3/ea/sherd-shatter-patterns-experiment)). The skull is curved and has a wall thickness.
+- **Laying** breaks at the seams of the solution: whole bricks and a little crumbs ([Springer](https://link.springer.com/article/10.1007/s12209-008-0070-2)).
+- **Metal** it's bent and twisted, not flying. In Source, metal is indestructible, its fragments are tiny ([Valve](https://developer.valvesoftware.com/wiki/Func_breakable)).
 
-## Как это решают другие
+## How other projects solve this
 
-- **Материал как запись данных.** В Source вещь получает из записи `base` (`Wooden.*`, `Pottery.*`, `Glass.*`, `Metal` с классом размера) всё сразу: прочность, обломки и их число, таблицу урона, звук, пыль. Обломки чаще рисуют для модели руками ([Prop_Data](https://developer.valvesoftware.com/wiki/Prop_Data)). Рецепт пишется один раз на материал, а не на каждую вещь.
-- **Рецепт резки по материалу.**
-  - Unreal Chaos: равномерный Вороной даёт куски одного объёма — это и есть «сплошные глыбы» ([Uniform](https://dev.epicgames.com/documentation/unreal-engine/node-reference/Dataflow/UniformFracture)). Против этого есть кластеры, радиальная резка от точки удара, срезы, кирпичная кладка и шум на гранях ([руководство](https://dev.epicgames.com/documentation/en-us/unreal-engine/fracturing-geometry-collections-user-guide)).
-  - Houdini RBD Material Fracture: бетон, стекло и дерево по-разному. Сколы углов, шум на кромках, неровная внутренняя поверхность ([SideFX](https://www.sidefx.com/docs/houdini/nodes/sop/rbdmaterialfracture-.html)).
-  - Red Faction Guerrilla ломает заранее нарезанные меши ([GeoMod 2.0](https://www.redfactionwiki.com/wiki/GeoMod_2.0)).
-- **Вторичные эффекты.** Пыль и щепа вылетают из внутренних граней кусков ([SideFX forum](https://www.sidefx.com/forum/post/75204)). Слои — обломки, потом пыль ([80.lv](https://80.lv/articles/the-insights-into-creating-destruction-effects-in-unreal-engine)). Отклик на удар укладывается в первые ~100 мс: звук, частицы, короткая остановка 30–100 мс по силе ([Godot](https://forum.godotengine.org/t/game-feel-checklist-for-godot-4-hit-stop-trauma-shake-coyote-time-and-more/145340)). Это советы сообщества, а не стандарт.
-- **Уборка.** Обломки живут разное время и гаснут за последнюю секунду, засыпают по порогу скорости ([Torque3D](https://torque3d.readthedocs.io/en/latest/script/class/PhysicsDebrisData.html)). У Chaos есть удаление по сну, и время 0 там ломает столкновения ([форум UE](https://forums.unrealengine.com/t/unable-to-interact-with-geometry-collection-after-use-removal-on-break-utilitie/2692833)). Предел активных обломков убирает старые под пылью — это сторонний блог, не проверено.
-- **Порогов восприятия «фальшивого» никто не публикует.** Разрушение везде принимают по клипу, по кадру его не судят.
+- **Material as a record of data.** In Source, a thing is derived from a `base` (`Wooden.*`, `Pottery.*`, `Glass.*`, `Metal` with size class) all at once strength, debris and their number, damage table, sound, dust. Fragments are often painted for the model with hands ([Prop_Data](https://developer.valvesoftware.com/wiki/Prop_Data)). The recipe is written once on the material, not on every thing.
+- **Recipe for cutting material.**
+  - Unreal Chaos: and the squirrels are the ones that are the same size, and they are the ones "that are the same size" ([Uniform](https://dev.epicgames.com/documentation/unreal-engine/node-reference/Dataflow/UniformFracture)). Against this there are clusters, radial cutting from the point of impact, cuts, brickwork and noise on the edges ([leadership](https://dev.epicgames.com/documentation/en-us/unreal-engine/fracturing-geometry-collections-user-guide)).
+  - Houdini RBD Material Fracture: concrete, glass and wood in different ways. Cracked corners, noise at the edges, uneven inner surface ([SideFX](https://www.sidefx.com/docs/houdini/nodes/sop/rbdmaterialfracture-.html)).
+  - Red Faction Guerrilla breaks down pre-cut mesh ([GeoMod 2.0](https://www.redfactionwiki.com/wiki/GeoMod_2.0)).
+- **Secondary effects.** Dust and chips fly out of the inner faces of the pieces ([SideFX forum](https://www.sidefx.com/forum/post/75204)). Layers are debris, then dust ([80.lv](https://80.lv/articles/the-insights-into-creating-destruction-effects-in-unreal-engine)). The response to the impact fits into the first ~100 ms: sound, particles, short stop 30–100 ms on strength ([Godot](https://forum.godotengine.org/t/game-feel-checklist-for-godot-4-hit-stop-trauma-shake-coyote-time-and-more/145340)). It's community advice, not the standard.
+- **Cleaning.** The debris lives for different times and goes out in the last second, falls asleep at the speed threshold ([Torque3D](https://torque3d.readthedocs.io/en/latest/script/class/PhysicsDebrisData.html)).  Chaos has sleep removal, and 0 time there breaks collisions ([forum UE](https://forums.unrealengine.com/t/unable-to-interact-with-geometry-collection-after-use-removal-on-break-utilitie/2692833)). Limit active debris clears old ones under dust - this is a third-party blog, unverified.
+- **No one publishes the thresholds of perception of the "fake".** Destruction everywhere is taken by video, the frame it is not judged.
 
-**Ловушки.**
-- Равные по объёму куски.
-- Плоские срезы без шума: читаются как распил, а не как излом.
-- Ровный толчок во все стороны.
-- Мелочь, которой слишком много.
-- Куски, исчезающие на глазах.
-- Внутренние грани, оставшиеся внутри целых кусков.
+**Pitfalls.**
+- Equal in volume pieces.
+- Flat slices without noise: read as sawed, not as a kink.
+- A steady push in all directions.
+- A little thing that's too much.
+- Pieces disappearing before our eyes.
+- The inner edges that remain inside entire pieces.
 
-## Что у нас: по коду
+## Current implementation in code
 
-- **Правила.** У класса есть прочность, порог удара, урон от стрел и коэффициенты оружия. Материала, рецепта, эффектов и уборки в записи нет.
-- **Обломки.**
-  - Версия 1 у оригиналов, версия 2 у своих GLB. И там и там — Вороной по оболочке, у оград — по доскам.
-  - Версия 3 (PR #974) даёт куску составную форму, свою группу материала для трения и звука и до 64 кусков.
-- **Поломка** (`DynamicWorld::breakMovableVob`).
-  - Звук «дерево или глина» по классу.
-  - Скорость: тела плюс 40 см/с наружу. С версией 3 — по удару.
-  - Пыли, щепы и остановки нет.
-- **Вид.** Куски рисуются одним цветом, без нормалей и шероховатости. Полный материал делает задача в работе.
-- **Уборка** (`cleanupFragments`). Кусок, проспавший 30 игровых минут или оказавшийся дальше 30 м, просто пропадает. Три самых крупных остаются навсегда. Если игрок стоит рядом, куски исчезают у него на глазах.
+- **Rules.** The class has strength, hit threshold, arrow damage and weapon ratios. No material, recipe, effects or cleaning in the record.
+- **The wreckage.**
+  -  1 version of the originals, 2 version of the originals GLB. And there and there, the Crow on the shell, the fences on the boards.
+  - Version 3 (PR #974) gives the piece a composite shape, its group of material for friction and sound and up to 64 piece.
+- **Breakdown** (`DynamicWorld::breakMovableVob`).
+  - The sound of "tree or clay" by class.
+  - Speed: Bodies plus 40 cm/s outwards. With the 3 version, on strike.
+  - Dust, chips and no stop.
+- **Type.** Pieces are drawn in one color, without normality and roughness. The complete material makes the task in the job.
+- **Cleaning** (`cleanupFragments`). A piece that has slept 30 minutes or is beyond 30 m is simply gone. The three biggest ones are forever. If a player stands next to him, pieces disappear in front of his eyes.
 
-## Система
+## System system
 
-### 1. Запись класса
+### 1. Class recording
 
-Таблица классов рядом с `destructible-vobs.csv`: визуал → класс, у класса — одна запись на всё. В записи:
-- материал — группа физики и звука;
-- рецепт обломков (пункт 2);
-- разброс размеров и предел числа кусков;
-- материал изнутри — торцевое волокно, глина, скол;
-- эффекты поломки — щепа, пыль или черепки, звук;
-- правило остатков и уборки.
+Class table next to `destructible-vobs.csv`: visual → class, class – one entry for all. In the record:
+- material - a group of physics and sound;
+- rubbish-recipe (item 2);
+- size-span and chunk-limit;
+- material from the inside - end fiber, clay, chip;
+- effects of breakdown - chips, dust or shards, sound;
+- rule leftover and cleaning.
 
-Прочность и урон остаются как сейчас. Новая вещь получает поведение одной строкой.
+The strength and damage remain as it is now. New thing gets behavior in one line.
 
-### 2. Три источника обломков
+### 2. Three sources of debris
 
-1. **Детали** — свои вещи. Генератор Blender знает устройство и пишет `model.debris.glb`: деталь — кусок (соглашение — в заметке о дереве). Так сейчас строятся наши бочка и ящик.
-2. **Рецепт оболочки** — оригиналы и любые полые вещи. У них есть только поверхность, поэтому стенка утолщается и режется по устройству класса:
-   - **доски** — грани коробки или ограды делятся на доски вдоль рисунка текстуры, потом раскол и излом;
-   - **клёпки** — бочка делится по граням оболочки, днища на доски;
-   - **черепки** — будущие горшки: изогнутые осколки со стенкой, венчик и дно крупнее.
+1. **Details** — stuff.  Blender generator knows the device and writes `model.debris.glb`: detail is a piece (agreement - in the note about the tree). So now we're building our barrel and our box.
+2. **Shell recipe** — originals and any hollow objects. They only have a surface, so the wall thickens and cuts across the class device:
+   - **board** — the edges of the box or fence are divided into boards along the pattern of texture, then a split and a fracture;
+   - **rivet** — barrel divides by the edges of the shell, bottoms on boards;
+   - **shard** — future pots: curved fragments with a wall, a corolla and a bottom larger.
 
-   Текстура наружных граней — та же поверхность. Внутренние грани и изломы — из островов той же детали или материала «изнутри».
-3. **Рецепт сплошного** — брёвна, дрова, камень. Дерево колется вдоль, камень бьётся на куски с разбросом размеров и шумом на гранях.
+   The texture of the outer faces is the same surface. Interior edges and fractures - from islands of the same part or material from "within".
+3. **The recipe is solid** — logs, wood, stone. The tree is pricked along, the stone beats to pieces with a spread of size and noise on the faces.
 
-Для всех трёх:
-- равномерного Вороного больше нет;
-- куски по размеру разные;
-- срезы с шумом или зубцами;
-- оболочки разных кусков не пересекаются больше чем на 2 мм, иначе куски разлетятся взрывом при появлении.
+For all three:
+- the uniform Crow is no longer;
+- chunks vary in size;
+- dentition;
+- shells of different pieces do not intersect more than on 2 mm, otherwise the pieces will explode when they appear.
 
-### 3. Общий слой движка
+### 3. Engine general layer
 
-- **Уже в работе.**
-  - Версия 3: составная форма и материал куска.
-  - Полный материал кусков и крупные партии.
-  - Разлёт по удару, его числа подбираются по клипу без пересборки.
-- **Первые 100 мс поломки.**
-  - Щепа, пыль или черепки из внутренних граней кусков, по записи класса.
-  - Звук материала.
-  - Короткая остановка удара, как у попадания в тело.
-- **Уборка без хлопков.**
-  - Куски гаснут или уходят в землю, пока игрок на них не смотрит или стоит далеко.
-  - Общий предел числа обломков в мире: лишние убираются по старшинству под пылью следующей поломки.
-  - Крупные куски живут дольше.
-- **Остатки.** Кое-что остаётся надолго, как у авторских сломанных визуалов: днище с обломками клёпок, угол ящика. Сейчас это просто «три крупнейших».
+- **Already in the works.**
+  -  3 version: composite shape and piece material.
+  - Full material of pieces and large parties.
+  - Flying on impact, its numbers are selected by the clip without reassembly.
+- **First 100 ms breakdown.**
+  - Splinter, dust or shards from the inner faces of the pieces, according to class entry.
+  - Sound of material.
+  - Short stop of impact, like hitting the body.
+- **Cleaning without cotton.**
+  - Pieces go out or go into the ground until the player looks at them or stands far away.
+  - The total limit of the number of wreckage in the world: the excess are removed by seniority under the dust of the next breakdown.
+  - Big chunks live longer.
+- **Residues.** Something remains for a long time, like the author's broken visuals: the bottom with the fragments of rivets, the corner of the box. Now it's just the "three biggest".
 
-### 4. Согласованность
+### 4. Coherence
 
-- **Перепись.** Отдельная задача сводит, какие разрушаемые и похожие на них вещи стоят в мирах. Она же объясняет разницу 390 / ~1000. По каждой группе похожих вещей — решение пользователя: ломается или нет и почему.
-- **Кучи и группы ящиков и бочек.** Это одна модель на много вещей. Варианты: заменить отдельными разрушаемыми вещами (так устроена своя куча ящиков `rigging-crate-pile`) или честно оставить тяжёлым неподвижным грузом.
-- **Авторские сломанные визуалы.** `OC_BARREL_V1_DESTROYED` и `NW_HARBOUR_CRATEBROKEN_01` остаются декорацией. Они же — эталон остатков для рецептов.
+- **Inventory.** A separate task brings together what destructible and similar things stand in the worlds. She explains the difference 390 / ~1000. For each group of similar things, the user decides whether or not it breaks and why.
+- **Heaps and groups of boxes and barrels.** It's one model for a lot of things. Options: replace individual destructible things (this is how your pile of `rigging-crate-pile` boxes is arranged) or honestly leave a heavy fixed load.
+- **Author's Broken Visuals.** `OC_BARREL_V1_DESTROYED` and `NW_HARBOUR_CRATEBROKEN_01` remains the scenery. They are the standard of residues for recipes.
 
-### 5. Конвейер
+### 5. pipeline
 
-- **Карточка замысла.** В карточке `object-design` новой вещи — строка «как ломается»: устройство, класс, рецепт, что остаётся.
-- **Ремастер.** На этапе 7 [конвейера](../../../docs/remaster-pipeline.md) — шаг обломков. `enable` не включает разрушаемую вещь без свежей версии 3.
-- **Стенд.** У каждого класса свой стенд: камера сбоку и вблизи, кулак, одноручное, двуручное оружие и стрела.
+- **Design card.** In the `object-design` card of the new thing — the line "how breaks": device, class, recipe, what remains.
+- **Remastered.**  7 [pipeline](../../../docs/remaster-pipeline.md) stage - the debris step. `enable` does not include a destructible item without a fresh version 3.
+- **Test setup.** Each class has its own test bench: a camera on the side and close, a fist, a one-handed, two-handed weapon and an arrow.
 
-## Порядок работ
+## Working arrangements
 
-0. **Общий слой** — четыре задачи в работе: формат и физика версии 3 (PR #974), резка версии 3 и обломки ящика, обломки бочки, отрисовка кусков.
-1. **Эталон дерева.** Наши ящик и бочка → клип «было | стало» → ваша приёмка. На них настраиваются разлёт, вид кусков и стенд. **Принят 2026-11-09** вместе со [связями обломков](../2026-11-destruction-bonds/README.md#приёмка): удар рвёт связи рядом, связные части падают одним телом. Набор `working-13` включён в игру. Остался второй шаг связей: повторный удар по остатку и сильный удар о землю рвут его дальше.
-2. **Оригиналы.** Рецепты оболочки «доски» и «клёпки» для оригинальных ящиков, бочек и оград, около 1000 штук → клип → приёмка.
-3. **Поломка и уборка.** Щепа и пыль, звук, остановка удара, уборка без хлопков, остатки → клип.
-4. **Согласованность.** Перепись и ваши решения по кучам, группам и мебели.
-5. **Запись класса и конвейер.** Таблица классов, строка в карточке замысла, стенд класса. Дальше — новые классы по мере появления вещей: горшки, корзины, мешки.
+0. **Common layer** — four tasks in the work: format and physics version 3 (PR #974), cutting the version 3 and the box's debris, the barrel's debris, the drawing of the pieces.
+1. **Standard tree.** Our box and barrel → clip "was | became" → Your acceptance. They are set up by the flight, the view of pieces and test benchs. **Copy that 2026-11-09**  [wreckage](../2026-11-destruction-bonds/README.md#acceptance): the impact breaks the bonds next to each other, the connected parts fall together.  `working-13` set is included in the game. The second step of the ties remains: a second blow to the remainder and a strong blow to the ground tear it further.
+2. **Original.** Recipes shell "board" and "pit" for the original boxes, barrels and fences, about 1000 pieces → clip → acceptance.
+3. **Breakdown and cleaning.** Chips and dust, sound, stop the impact, cleaning without cotton, remnants →.
+4. **Coherence.** Census and your decisions on heaps, groups and furniture.
+5. **Class record and pipeline.** Class table, line in the concept card, class test bench. Next, new classes as things come into being: pots, baskets, bags.
 
-## Приёмка
+## Acceptance
 
-Вид каждого класса принимает пользователь по клипу. Числа — ограждения стенда, общие для всех классов:
-- **Нет глыб.** Ни одного куска крупнее самой большой детали класса. У хрупких классов, которые бьются на осколки (камень, глина), размеры кусков разные: самый крупный хотя бы в 4 раза больше медианы. У дерева куски — детали, их размер задаёт устройство.
-- **Вещь распалась по своему устройству.** Без связей — через 5 с медиана смещения кусков не меньше 30 см, плоские куски лежат плашмя: не стоят ближе 30° к вертикали. Со связями (дерево с 2026-11-09) вещь не обязана рассыпаться: ограждения — [групп больше одной, крупнейшая не меньше 40% объёма, одиночных кусков не больше 12](../2026-11-destruction-bonds/README.md#приёмка), огненный шар рвёт все связи.
-- **Через 15 с все спят.** Проникновение — не больше 1 см. Никто не провалился и не дрожит.
-- **Ничего не пропадает на глазах.** Ни один кусок не исчезает в кадре: стенд стоит рядом 3 игровых часа.
-- **Бюджет.** Пять вещей ломаются разом: физика p95 — не больше 2 мс, рост кадра записан.
-- **Вблизи.** Пара кадров «целая | куски» читается тем же материалом.
+View of each class is taken by the user by video. Numbers - test bench fences common to all classes:
+- **No boulders.** No piece is larger than the largest part of a class. In fragile classes that beat into fragments (stone, clay), the size of the pieces is different: the largest at least 4 times the median. The pieces of wood have details, the size of the pieces is determined by the device.
+- **The thing broke up on its device.** Without links – through 5 with median displacement of pieces not less than 30 cm, flat pieces lie flat: do not stand closer to 30° to the vertical. With bonds (tree with 2026-11-09) the thing does not have to crumble: fences - [groups greater than one, largest not less than 40% volume, single pieces no more 12](../2026-11-destruction-bonds/README.md#acceptance), fireball breaks all ties.
+- **Through 15 with everyone sleeping.** Penetration - no more than 1 cm. No one fails or trembles.
+- **Nothing's missing in front of your eyes.** No piece disappears in the frame: the test environment test benchs next to 3 game hours.
+- **Budget.** Five things break at once: p95 physics is no more than 2 ms, frame growth recorded.
+- **Closer.** A pair of frames of a "whole | piece" read the same material.

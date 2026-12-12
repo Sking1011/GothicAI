@@ -1,48 +1,48 @@
-# MVP: «один живой NPC»
+# One living NPC (MVP)
 
-Статус: **исторический документ.** Первая спецификация, 10–13 октября 2026 года. Вехи M0–M6 пройдены (M5d, дообучение быстрой модели, задумана как постоянный цикл), их системы описаны в своих документах. Как всё работает сейчас — [карта проекта](README.md) и разделы «Как работает сейчас» в документах систем. Текущее поведение ASR и TTS описано ниже; остальные разделы сохраняют историческую спецификацию.
+**Historical specification, October 10–13, 2026.** Milestones M0–M6 are complete. M5d, fine-tuning the fast model, was designed as a continuous cycle. See the [project map](README.md) and each system’s “How it works now” section for current behavior. The ASR and TTS sections below describe the current implementation. The other sections preserve the original specification.
 
-## Как работает сейчас
+## How it works now
 
-### Голос героя (ASR)
+### The voice of the hero (ASR)
 
-Микрофон и WAV-источник сервера дают куски PCM16 моно по 20 мс. Во время PTT они независимо уходят в ASR и в игру как [`ptt_audio` (v64)](protocol.md#живой-голос-игрока-v64). Мост дописывает немую дорожку героя, её время от прихода первого куска с запасом 20 мс читают готовые слои речи. Подсистема включена по умолчанию (`--no-player-face`, у лаунчера `voice.player_face = false`); отпускание, отмена, загрузка и сторож записи прекращают отправку. Внешние модели для этого не нужны. Вид и задержка рта на экране принимаются отдельно от доставки звука.
+Microphone and WAV server source give chunks of PCM16 mono over 20 ms. During PTT, they independently leave for ASR and play as a game [`ptt_audio` (v64)](protocol.md#players-live-voice-v64). The bridge completes the silent track of the hero, her time from the arrival of the first piece with a stock of 20 ms read ready-made layers of speech. Subsystem is enabled by default (`--no-player-face`, at launcher `voice.player_face = false`); release, cancellation, download and watchdog records stop sending. External models are not needed for this. The view and delay of the mouth on the screen are taken separately from the delivery of sound.
 
-`asr-service` распознаёт через Inworld STT, запасной провайдер — подписка ChatGPT. Имена передаются в `start.hints`; при одинаковых языке и очищенных подсказках соединение Inworld сохраняется между репликами. Если текст оказался эхом подсказок (`recognizer._echoes`), запись переслушивается без них, чтобы сохранить слова со смехом. Повтор использует собственное свежее соединение, не затрагивает основное и закрывается в фоне: ответ этого не ждёт. Ошибка или таймаут повтора оставляют пустой текст. Запись по-прежнему подаётся кусками по 0,1 с.
+`asr-service` recognises via Inworld STT, a backup provider – subscription ChatGPT. Names are transmitted to `start.hints`; with the same language and cleared hints, the Inworld connection is stored between lines. If the text is echoed by clues (`recognizer._echoes`), the record is listened to without them to keep the words laughing. The repeat uses its own fresh compound, does not affect the main one and closes in the background: the answer does not wait for this. A repeat error or timeout leaves empty text. The recording is still served in chunks on 0,1 s
 
-Смех определяет HTTP-сервис [`gothic-laughter`](../laughter-service/README.md) на dev-ubuntu (:47838): `zencastr/laughter-detection` (90 млн параметров, MIT), ONNX Runtime на CUDA. Модель закреплена на ревизии `849623f83383`, файл — 362 287 206 байт, путь — `~/.local/share/gothic-ai/laughter/849623f83383/model.onnx`. GPU-сервис скачивает недостающую модель с проверкой размера и SHA-256, загружает и прогревает её в одном рабочем потоке; до готовности `/health` возвращает 503. `--device cpu --threads 4` позволяет считать на CPU. `asr-service` остаётся на машине с игрой и содержит только клиент `RemoteLaughter` с постоянным HTTP-соединением. Адрес выбирается из `--laughter-url`, затем `GOTHIC_LAUGHTER_URL`, иначе `http://127.0.0.1:47838`. Лаунчер передаёт `voice.laughter_url`, а без него — хост `llm.decider_url` с портом 47838, включая IPv6. Детектор включён по умолчанию, `--no-laughter` выключает. `gothic-asr laughter FILES` печатает оценки записей через сервис без STT; `transcribe` печатает `laughing` рядом с текстом.
+Laughter defines HTTP service [`gothic-laughter`](../laughter-service/README.md) on dev-ubuntu (:47838): `zencastr/laughter-detection` (90 million parameters, MIT), ONNX Runtime on CUDA. Model fixed to `849623f83383` revision, file - 362 287 206 byte, path — `~/.local/share/gothic-ai/laughter/849623f83383/model.onnx`. GPU-the service downloads the missing model with size check and SHA-256, loads and warms it up in one workflow; before the `/health` returns to the 503. `--device cpu --threads 4` permitting count CPU. `asr-service` the client stays on the machine with the game and contains only a `RemoteLaughter` client with a permanent HTTP connection. Address is selected from `--laughter-url`, then `GOTHIC_LAUGHTER_URL`, otherwise `http://127.0.0.1:47838`. The launcher transmits `voice.laughter_url`, and without it, a `llm.decider_url` host with a 47838 port, including IPv6. Detector switched on by default, `--no-laughter` turned off. `gothic-asr laughter FILES` prints estimations of records through the service without STT; `transcribe` prints `laughing` next to the text.
 
-`recognizer.py` передаёт детектору окна по 4 с с шагом 2 с по мере записи, в одном последовательном рабочем потоке; последнее окно заканчивается на конце записи. Оставшаяся обработка идёт параллельно с STT. Итоговое сообщение `final` передаёт `laughing`: максимум `clip_prob` всех окон исходной записи, независимо от провайдера и повтора без подсказок. После готового текста детектор ждут не больше 0,15 с. При тишине, отмене, выключении, недоступной модели, ошибке или превышении этого срока оценка — `null`, текст сохраняется; недоступность и ошибки детектора дают один warning на серию отказов, восстановление — info. Таймаут соединения — 0,5 с, запроса — 1 с; после отказа соединения клиент 10 с сразу возвращает отсутствие оценки без запросов. Фоновый `GET /health` при подготовке не задерживает запуск ASR.
+`recognizer.py` transmits the window detector over 4 in increments of 2 c as written, in one serial working stream; the last window ends at the end of the recording. The remaining processing is carried out in parallel with STT. The final `final` message transmits `laughing`: maximum `clip_prob` of all windows of the original record, regardless of the provider and repeat without prompts. After the finished text, the detector is waiting no more than 0,15 s. When silenced, canceled, turned off, unavailable model, error or exceeding this period, the score is `null`, the text is saved; inaccessibility and detector errors give one warning per failure series, recovery — info. Connection timeout – 0,5 s, request – 1 s; after the connection failure, the 10 client with immediately returns the lack of evaluation without requests. Background `GET /health` in preparation does not delay the launch ASR.
 
-Профиль голоса Inworld не используется: его скользящее окно живёт на соединении, `endTurn` его не сбрасывает, короткая фраза может получить чужую оценку. Новое STT-соединение на каждую фразу замедляет распознавание, а второй поток STT ради профиля увеличивает стоимость. Отдельный детектор оценивает только текущую запись и сохраняет постоянное соединение STT ([исследование и выбор](../reports/Смех%20героя%20в%20голосовом%20вводе.md)).
+ Inworld voice profile is not used: its sliding window lives on the connection, `endTurn` does not reset it, a short phrase can get someone else's rating. A new STT connection for each phrase slows down recognition, and a second STT thread for the sake of the profile increases the cost. A single detector only evaluates the current record and maintains a permanent connection STT ([research choice](../reports/Смех%20героя%20в%20голосовом%20вводе.md)).
 
-`voice.py` превращает текст из одного смеха либо пустой текст с `laughing` ≥ 0,9 в `(смеётся)`, а слова с такой оценкой — в `(смеясь) <текст>`. Остальные слова передаются без изменений; пустой текст без уверенного смеха даёт прежнее «Не расслышал. Удерживайте T, пока говорите». Без оценки действует прежнее распознавание смеха по тексту. Журнал сохраняет оценку до 0,01 и исходный `heard`, если реплика изменена. Выключатель всего голосового ввода — `--no-voice`. Проверки — тесты `asr-service/`, `laughter-service/`, `launcher/core/` и `server/tests/test_voice.py`, с поддельной моделью и локальным HTTP-сервером, без живых запросов Inworld. В `laughter-service/` есть проверка настоящей модели, которая пропускается без файла или ORT. E2E запускает ASR с `--no-laughter`.
+`voice.py` it turns a text from a single laugh or an empty text from a single laugh `laughing` ≥ 0,9 in `(смеётся)`and words with such an appreciation in `(смеясь) <текст>`. The remaining words are transmitted without change; A blank text without a confident laugh gives the old I "did not hear it. Keep T while you speak". Without evaluation, the previous recognition of laughter in the text is valid. The journal retains a score of 0,01 and the original `heard` if the line is changed. All-voice switch — `--no-voice`.  `asr-service/`, `laughter-service/`, `launcher/core/` and `server/tests/test_voice.py` tests, with a fake model and a local HTTP server, without live requests Inworld.  `laughter-service/` has a validation of the present model, which is skipped without a file or ORT. E2E launches ASR with `--no-laughter`.
 
-### Голоса NPC (TTS)
+### Voices NPC (TTS)
 
-Метки слов Inworld включены по умолчанию (`WORD`/`ASYNC`), выключаются спецификацией провайдера `--provider inworld:timestamps=false`. Звук идёт сразу бинарным PCM; метки приходят отдельно в JSON `audio` с пустым `data` (при совместной доставке — PCM в base64 и `words`); сервер сопоставляет слова с `say.text.split()` по буквам и цифрам в нижнем регистре, пропуская несовпадения без перестановок. В [протоколе v62](protocol.md#время-слов-v62) `say_audio.words` (для полного звука — `say.words`) содержит `[индекс, начало, конец]` в секундах от начала реплики с точностью до 0,001 с. Поздние слова добавляются к ближайшему `say_audio` той же реплики, хвост после звука — к `say_audio` с пустым `data`; слова сливаются по индексу. Неполная разметка пропускается с warning без остановки звука. Без меток звук работает как прежде; `fake` даёт синтетическую дорожку по доле символов. Проверки — `test_inworld.py` с записанным русским ответом, `test_service.py`, `server/tests/test_tts.py`, `test_protocol.py` и доставка через `test_dialogue.py`; разбор в движке и виземы — отдельные шаги.
+ Inworld word tags are enabled by default (`WORD`/`ASYNC`), turned off by the provider specification `--provider inworld:timestamps=false`. The sound goes straight binary PCM; the tags come separately in JSON `audio` empty `data` (for joint delivery PCM in base64 and `words`); the server matches words with `say.text.split()` by letters and numbers in the lower case, skipping inconsistencies without permutations.  [protocol v62](protocol.md#time-for-words-v62) `say_audio.words` (for full sound – `say.words`) contains `[индекс, начало, конец]` in seconds from the beginning of the line with an accuracy of 0,001 s a s. Late words are added to the nearest `say_audio` of the same line, tail after sound to `say_audio` with empty vocabulary `data`; words merge by index. Incomplete markup is skipped with warning without stopping sound. Without labels, the sound works as before; `fake` it gives a synthetic track by the proportion of symbols. Checks – `test_inworld.py` with recorded Russian response, `test_service.py`, `server/tests/test_tts.py`, `test_protocol.py` and delivery via `test_dialogue.py`; discussion in the engine and vizema - separate steps.
 
-К каждой озвученной реплике NPC, кроме быстрых реакций и реплик оригинала, сервер шлёт дорожку лица по её звуку ([протокол v63](protocol.md#лицо-по-звуку-v63), `face_track.py`): реплика ждёт весь звук, сервис `gothic-a2f` считает веса 52 форм ARKit с эмоцией из `mood`, игра получает `say`, `say_face`, куски с метками слов, `say_end`. Отказ или тайм-аут — реплика без дорожки, как раньше; реплика ждёт дорожку 1,0 с + 0,2 с на секунду звука (9 с → 2,8 с, 30 с → 7 с). Выключатель — `--a2f off` (лаунчер `tts.a2f`), для тестов и e2e — `fake`.
+To each voiced NPC line, except for quick reactions and lines of the original, the server sends the face track by its sound ([protocol v63](protocol.md#face-by-sound-v63), `face_track.py`): the `gothic-a2f` service counts the weights of 52 forms of ARKit with the emotion from `mood`, the game gets `say`, `say_face`, chunks of word tags, `say_end`. Refusal or time-out – a line without a track, as before; the line waits for the 1,0 track with + 0,2 with per second of sound (9 with → 2,8 with 30 s → 7 s). The `--a2f off` (launcher `tts.a2f`) switch is used for testing and e2e — `fake`.
 
-`tts-service` озвучивает игру через Inworld TTS-2; запасного провайдера по умолчанию нет: без Inworld NPC говорят субтитрами (VoxCPM2 остановлен по решению пользователя от 2026-10-27). По решению пользователя от 2026-10-27 оригинальные голоса включены по умолчанию без вопросов: лаунчер передаёт `gothic-tts serve --game-dir DIR` папку Gothic II игрока. Сервис до приёма соединений и ответа `/health` публикует уже готовые клоны, затем готовит снапшоты и недостающие голоса в фоне. Пока клон персонажа не готов, его реплики сразу идут придуманным голосом из персоны; следующий запрос после готовности использует клон. Реплика в игре не запускает клонирование и не ждёт его. Шортсы сохраняют придуманные голоса.
+`tts-service` voice-over Inworld TTS-2; there is no default backup provider: without Inworld NPC, they say subtitles (VoxCPM2 is stopped by the user's decision from the user's office 2026-10-27). By the decision of the user from 2026-10-27, the original voices are turned on by default without questions: the launcher transmits the `gothic-tts serve --game-dir DIR` folder to the Gothic II player. The service before receiving connections and response `/health` publishes ready-made clones, then prepares snapshots and missing voices in the background. While the clone of the character is not ready, his lines immediately go with a invented voice from the persona; next request after readiness uses the clone. The line in the game does not start cloning and does not wait for it. Shorts keep made-up voices alive.
 
-Модуль `gothic_tts.originals` берёт тексты через `storygraph --ou-messages` (`STORYGRAPH_TOOL` или `OpenGothic/ai_bridge/storygraph/build/storygraph`), речь — из записей класса `speech` в `audio/audio.json` выбранной базы. `gothic_tts/base.py` имеет тот же контракт, что серверный помощник: непустой `OPENGOTHIC_BASE`, иначе часть `base` указателя канонического каталога игры в `OPENGOTHIC_BASE_CACHE` (по умолчанию `~/.cache/gothic-ai/base`). Установка не читается и не импортируется. Связь `base.json` с `base-files.json`, размер и SHA прочитанных записей проверяются; отсутствие базы даёт ясную причину. PCM16 и IMA ADPCM декодируются прежним кодом без ffmpeg. Подготовка снапшотов идёт в отдельном потоке и не задерживает event loop, `/health` или первые реплики.
+ `gothic_tts.originals` takes texts via `storygraph --ou-messages` (`STORYGRAPH_TOOL` or `OpenGothic/ai_bridge/storygraph/build/storygraph`), speech – from `speech` class entries to `audio/audio.json` selected base. `gothic_tts/base.py` has the same contract as the server assistant: non-empty `OPENGOTHIC_BASE`, otherwise part of the `base` pointer of the canonical `OPENGOTHIC_BASE_CACHE` (game catalog by default `~/.cache/gothic-ai/base`). The installation is not read or imported.  `base.json` connection to `base-files.json`, size and SHA of read records checked; the lack of a base gives a clear reason. PCM16  IMA ADPCM is decoded with the previous code without the ffmpeg. Snapshots are prepared in a separate stream and do not delay event loop, `/health` or the first lines.
 
-Выбор реплик всех 36 персонажей закреплён в [`original_lines.json`](../tts-service/src/gothic_tts/original_lines.json): только имена из манифеста эталонного прогона со `Speech*.vdf`, в прежнем порядке склейки. Для этих персонажей эвристика выбора не работает; отсутствие или ошибка декодирования указанной реплики явно останавливает её подготовку. Прежняя нормализация громкости сохранена. Для персонажей вне списка действует эвристика: при равном `abs(s - 4.5)` кандидаты упорядочиваются по имени реплики, поэтому порядок индекса не влияет на выбор. Изменение закреплённого набора требует повышения версии алгоритма.
+The selection of lines of all 36 characters is fixed in [`original_lines.json`](../tts-service/src/gothic_tts/original_lines.json): only names from the manifest of the reference run with `Speech*.vdf`, in the same order of gluing. For these characters, the heuristic of choice doesn't work; the absence or error of decoding the specified line clearly stops its preparation. Previous volume normalization maintained. For characters off the list, heuristics work: with an equal `abs(s - 4.5)`, candidates are ordered by the name of the lines, so the order of the index does not affect the choice of the characters. Changing the fixed set requires an upgrade to the algorithm version.
 
-Снапшоты — аудио игры, в архив и репозиторий они не входят. Они создаются у игрока в `~/.local/share/gothic-ai/voices/original/`: `<ID>.wav` и `manifest.json` с персонажами (`id`, `aliases`, `file`), версией алгоритма и отпечатком выбранной базы. Размеры/mtime `Speech*.vdf` больше не участвуют в свежести. `--original-voices-dir DIR` выбирает другую папку. Оставшиеся папки `.snapshots-*` удаляются перед подготовкой. При совпадении отпечатка и версии WAV повторно не режутся, включая ошибки отдельных персонажей; после пересборки набор подхватывается без перезапуска. Без `--game-dir` сервис читает готовый манифест после ручного `clone-originals`. Если нет ни выбранной базы, ни готового набора, warning объясняет причину; ранее опубликованные клоны остаются доступны, остальные персонажи говорят придуманными голосами.
+Snapshots are audio games, they are not included in the archive and repository. They're created by the player in `~/.local/share/gothic-ai/voices/original/`: `<ID>.wav` and `manifest.json` with characters (`id`, `aliases`, `file`), version of the algorithm and the selected base print. /mtime `Speech*.vdf` dimensions no longer involved in freshness. `--original-voices-dir DIR` picks up another folder. The remaining `.snapshots-*` folders are deleted before preparation. When the print and WAV versions match, they will not be cut again, including individual character errors; after reassembly, the set is picked up without restarting. Without `--game-dir`, the service reads the finished manifest after manual `clone-originals`. If there is no selected base or ready-made set, warning explains the reason; previous Clones remain available, other characters speak in invented voices.
 
-Реестр клонов — рабочее пространство Inworld. Клон ищется по точному имени `gothic-ai <CID>@original` и метке `sample-<хеш>`, где хеш — первые 16 символов SHA-1 всего WAV. Новые клоны получают метки `gothic-ai` и `sample-<хеш>`. Все страницы принадлежащих аккаунту голосов с меткой `gothic-ai` читаются один раз за процесс, в порядке `created_at asc`; при дубликатах берётся первое совпадение имени и метки. Ошибка списка даёт warning и прежний путь клонирования; следующий вызов может перечитать список. Найденный голос записывается в локальный `~/.local/share/gothic-ai/inworld-voices.json` в прежнем формате (`voice_id`, `sample`, `description`, `language`). Идентификаторы голосов, имя рабочего пространства и аудио в git не входят.
+The Clone Register - Workspace Inworld. The clone is searched for by the exact name `gothic-ai <CID>@original` and the `sample-<хеш>` tag, where the hash is the first 16 characters of SHA-1 in all WAV. New clones receive `gothic-ai` tags and `sample-<хеш>`. All `gothic-ai` -labeled account-owned voice pages are read once per process, in order `created_at asc`; when duplicates, the first match of the name and label is taken. List error gives warning and the previous cloning path; the next call may re-read the list. The voice found is recorded in local `~/.local/share/gothic-ai/inworld-voices.json` in the same format (`voice_id`, `sample`, `description`, `language`). Voice IDs, workspace name and audio are not included in git.
 
-Придуманные голоса Voice Design используют тот же реестр и прочитанный список: при промахе локального кэша сервис ищет точное имя `gothic-ai <voice.id>` и метку `design-<хеш>`, где хеш — `sha1(f"{language}\n{description}".encode()).hexdigest()[:16]`. При дубликатах берётся самое старое совпадение. Найденный голос сохраняется под прежним ключом `voice.id` в формате `voice_id`, `description`, `language`; повторный вызов использует кэш без сети. Если совпадения нет или список не удалось прочитать, создаётся новый голос с метками `gothic-ai` и `design-<хеш>`. Опубликованный голос добавляется в прочитанный список процесса. Удалённый из облака голос забывается и в локальном кэше, и в списке процесса, поэтому повторный синтез не выбирает его снова. Новая машина с тем же ключом переиспользует опубликованный голос при совпадении имени, описания и языка.
+The invented Voice Design voices use the same registry and read list: when a local cache is missed, the service searches for the exact name `gothic-ai <voice.id>` and the `design-<хеш>` tag, where the hash is located — `sha1(f"{language}\n{description}".encode()).hexdigest()[:16]`. When duplicates are taken the oldest match. The voice found is saved under the same `voice.id` key in the format `voice_id`, `description`, `language`; repeat call uses cache without network. If there is no match or the list cannot be read, a new voice with `gothic-ai` tags is created `design-<хеш>`. The published vote is added to the read list of the process. The voice removed from the cloud is forgotten in both the local cache and the process list, so re-synthesis does not select it again. New machine with the same key reuses published voice when name, description and language match.
 
-Ожидаемые хеши всех 36 снапшотов закреплены в [`original_samples.json`](../tts-service/src/gothic_tts/original_samples.json), в порядке `original_lines.json`. При включённых оригинальных голосах, основном провайдере Inworld и заданном ключе сервис до `/health` проверяет локальный кэш по ожидаемому хешу, затем ищет клон в рабочем пространстве. Для этого не нужны ни WAV, ни готовый манифест: новая установка с тем же ключом использует уже подготовленные голоса с первой реплики. Клон публикуется под CID и всеми алиасами из `originals.CHARACTERS`. Весь ранний шаг ограничен 15 с; при таймауте или ошибке сервис пишет warning и продолжает фоновую подготовку.
+Expected hashes of all 36 snapshots are fixed to [`original_samples.json`](../tts-service/src/gothic_tts/original_samples.json), in order `original_lines.json`. When the original voices are enabled, the main Inworld provider and the specified key service up to `/health` checks the local cache for the expected hash, then searches for a clone in the workspace. This requires neither WAV nor a ready-made manifest: a new installation with the same key uses the already prepared voices from the first line. The clone is published under CID and all aliases of the `originals.CHARACTERS`. The entire early step is limited to 15 s; when timeout or error, the service writes warning and continues background training.
 
-После снапшотов та же фоновая задача для каждого голоса проверяет локальный кэш, затем рабочее пространство по фактическому хешу WAV, и только потом клонирует. Отпечаток базы и манифест свежести в ключ клона не входят. Если фактический хеш отличается от ожидаемого, warning называет персонажа и предлагает обновить `original_samples.json`; ранний клон заменяется голосом по фактическому хешу или снимается, если подготовить его не удалось. Все алиасы используют один ключ. Придуманные голоса остаются под прежними ключами. Клон получает только подачу `style`, без описания придуманного тембра. Если библиотечный клон удалён или недоступен в текущем аккаунте, его запись забывается, все его алиасы переходят на придуманный голос; текущая реплика повторяется этим голосом без отключения Inworld для остальных NPC. Новый клон готовится при следующем запуске сервиса. Ошибка персонажа не останавливает остальных, пустая запись не сохраняется, повторная попытка будет при следующем запуске сервиса. В TTS-журнале лаунчера видны `original voices: snapshots N/36`, `clones N/36`, итог и ошибки персонажей. Явные пресеты и провайдеры без клонирования, включая VoxCPM2 при откате, работают как прежде.
+After snapshots, the same background task for each voice checks the local cache, then the workspace using the actual WAV hash, and only then clones it. Base print and freshness manifest are not included in the clone key. If the actual hash is different from what you expect, warning names the character and suggests an update `original_samples.json`; the early clone is replaced by a voice using the actual hash or removed if it is not possible to prepare it. All Aliases use one key. The invented voices remain under the same keys. The clone receives only `style` feed, without describing the invented timbre. If a library clone is deleted or unavailable in the current account, its entry is forgotten, all its aliases are transferred to the invented voice; the current line is repeated by this voice without disabling Inworld for the rest of the voice NPC. New clone is being prepared at the next launch of the service. Character error does not stop the others, empty recording is not saved, a second attempt will be on the next launch of the service. In the TTS-journal launcher visible `original voices: snapshots N/36`, `clones N/36`, the result and errors of the characters. Explicit presets and non-cloning providers, including VoxCPM2 on rollbacks, are operating as before.
 
-Inworld ограничивает `/voices/v1/voices:clone` двумя голосами в минуту, поэтому первая подготовка всех 36 голосов в новом рабочем пространстве Inworld (с другим ключом) занимает около **18–20 минут**. Новая установка с тем же ключом переиспользует голоса из рабочего пространства. При ответе 429 `clone()` ждёт время из `Retry-After` (секунды или HTTP-дата), иначе из `try again in N seconds` в тексте ответа, иначе 30 с; к задержке добавляется 1 с запаса. На голос приходится не больше шести запросов, затем действует прежняя обработка ошибки. Ожидание через `asyncio.sleep` не задерживает синтез других голосов и event loop; в журнале появляется info `original voices: Inworld rate limit, waiting N s`. Ответ 429 не записывается в кэш. Повторы относятся только к клонированию: синтез, проверка ключа и остальные ошибки работают как прежде.
+Inworld  `/voices/v1/voices:clone` limits to two voices per minute, so the first preparation of all 36 votes in the new Inworld workspace (with a different key) takes about two votes per minute **18–20 minute**. New installation with same key reuses voices from workspace.  429 `clone()` is waiting for a `Retry-After` (second or HTTP date) response  `try again in N seconds` in the answer text, otherwise 30 s;  1 is added to the delay from the stock. No more than six requests are made for voice, then the previous error processing is valid. Waiting through `asyncio.sleep` does not delay the synthesis of other voices and event loop; appearing info `original voices: Inworld rate limit, waiting N s`.  429 response is not recorded in cache. Repeats are only for cloning: synthesis, key check and other errors are working as before.
 
-Для подготовки всех клонов до запуска игры и ручного обслуживания:
+To prepare all clones before the game launch and manual maintenance:
 
 ```bash
 cd tts-service
@@ -52,464 +52,464 @@ uv run gothic-tts clone-originals [--dir DIR] [ID ...]
 uv run gothic-tts tag-voices
 ```
 
-С `--game-dir` команда сначала вызывает ту же `originals.prepare`, что и `serve`; без него читает готовый манифест. Без `ID` готовит все голоса, с `ID` — выбранных персонажей: локальный кэш → рабочее пространство → клонирование с прежним ожиданием 429. Для каждого голоса печатает источник `cache`, `workspace` или `cloned` и сообщает о несовпадении с `original_samples.json`; при ошибках, включая чтение списка или PATCH при миграции меток, возвращает ненулевой код. После подготовки команда запускает общую миграцию меток локального кэша: `sample-<хеш>` для клонов с полем `sample`, `design-<хеш>` для записей без `sample`, но с непустыми `description` и `language`. Остальные метки сохраняются; уже помеченные голоса пропускаются без PATCH, отсутствующий в списке голос даёт warning.
+With `--game-dir`, the command first calls the same `originals.prepare` as the command `serve`; without it, reads the finished manifest. Without `ID`, it prepares all voices, with `ID` – selected characters: local cache → workspace → cloning with the same expectation 429. For each vote, the source of `cache`, `workspace` or `cloned` is printed and reports a mismatch with the source of the vote `original_samples.json`; in case of errors, including reading a list or PATCH when migrating tags, the non-zero code returns. After preparation, the team launches a general migration of local cache tags: `sample-<хеш>` for clones with a `sample`, `design-<хеш>` for records without `sample`, but with non-empty `description` and `language`. The remaining marks are retained; already marked votes are passed without PATCH, absent from the list vote gives warning.
 
-`gothic-tts tag-voices` запускает только эту миграцию, с ключом `INWORLD_API_KEY` из окружения, и печатает числа помеченных, уже помеченных и не найденных голосов. Ошибка чтения списка или PATCH возвращает ненулевой код. Чтобы другая установка находила старые клоны и придуманные голоса, миграцию нужно выполнить на машине с их локальным кэшем. Реальные запросы к Inworld проверяет пользователь через лаунчер; автоматические проверки используют мок-транспорт.
+`gothic-tts tag-voices` it only triggers this migration, with a `INWORLD_API_KEY` key from the environment, and prints numbers of tagged, already tagged, and undetected voices. List Reading Error or PATCH Returns Non-Zero Code. To find old clones and invented voices, the migration must be done by a machine with their local cache. Real Inworld requests are checked by the user through the launcher; automatic checks use wet transport.
 
-Выключатель сервиса — `gothic-tts serve --no-original-voices`, настройка лаунчера — `tts.original_voices = false` (по умолчанию `true`). Пересборку по отпечатку, декодер на синтетическом звуке, поиск и метки рабочего пространства, публикацию до первого запроса без снапшотов, смену хеша, ошибки и ручную команду проверяют тесты `tts-service` на мок-транспорте; передачу папки и выключателя — `launcher/core`.
+Service switch – `gothic-tts serve --no-original-voices`, launcher setting – `tts.original_voices = false` (by default `true`). Reassembly by print, decoder on synthetic sound, search and label workspace, publication before the first request without snapshots, hash change, errors and manual command check `tts-service` tests on mock transport; switch-off — `launcher/core`.
 
-## План и журнал
+## Plan and log
 
-- **2026-11-12:** дорожка лица по звуку, [v63](protocol.md#лицо-по-звуку-v63) (`face_track.py`, шаг 10 плана головы). Добавка к первой фразе с `fake`-TTS на Mac, медианы 40 ответов: без дорожки 18 мс до первого `say`, с `--a2f fake` — 31 мс (+13 мс), с сервисом `gothic-a2f` на dev-ubuntu — 386 мс (+367 мс; ответ сервиса на первую фразу в 1,7 с звука — 318 мс, максимум 684 мс). С Inworld к этому добавится досинтез реплики после первого звука. E2E `tts` на Ryzen с `A2F=fake`: 4/4 реплики с `say_face`, реплика ждала дорожку 1–9 мс, игра v62-моста пропускает сообщение без строк ошибок. Тот же день, после ревью: тайм-аут вместо постоянных 1,5 с зависит от длины звука — 1,0 с + 0,2 с на секунду. Сервис считает около 0,095 с на секунду звука, а с репликой в очереди перед ней — около 0,19 с (README `a2f-service`: 9 с за 0,85 с, второй запрос — 1,75 с). При 1,5 с реплика длиннее ~13 с всегда уходила бы без лица и ставила паузу 30 с для следующих.
+- **2026-11-12:** facial track by sound, [v63](protocol.md#face-by-sound-v63) (`face_track.py`, step 10 of head plan). Addition to the first sentence of the `fake`-TTS on Mac,  40 medians: without a 18 ms track to the first `say`, with `--a2f fake` — 31 ms (+13 ms) with `gothic-a2f` service on dev-ubuntu — 386 ms (+367 ms; response to the first phrase in 1,7 with sound – 318 ms, maximum 684 ms). With Inworld, this will be added to the dosynthesis of the line after the first sound. E2E `tts` on Ryzen with `A2F=fake`: 4/4 lines with `say_face`, line waiting for 1–9 ms track  v62 Bridge game skips message without strings of errors. Same day after the review: timeout instead of constant 1,5 c depends on the sound length - 1,0 s + 0,2 s per second. The service counts about 0,095 with a second of sound, and with a line in line before it is about 0,19 s (README `a2f-service`: 9 s per 0,85 s, second query is 1,75 s). With 1,5, a line longer than ~13 c would always leave without a face and pause 30 for the following.
 
-- **2026-11-10:** доставка слов Inworld переведена в `ASYNC`: медиана первого звука 0,2371 с против 0,2447 с без меток; первое слово приходит через 0,0950 с, вся дорожка — через 0,3951 с после первого звука (медианы, 6 платных запросов). Хвост слов передаётся и после последнего PCM, неполные массивы не обрывают звук.
+- **2026-11-10:**  Inworld word delivery translated into `ASYNC`: median of first 0,2371 sound with versus 0,2447 with no labels; the first word comes via 0,0950 c, the entire track comes via 0,3951 c after the first sound (medians, 6 paid queries). The tail of the words is transmitted after the last PCM, incomplete arrays do not break the sound.
 
-- **2026-11-09:** v62 провёл дорожку слов Inworld и `fake` через TTS-сервис в `say_audio.words`/`say.words`; шесть живых запросов дали 20/20 слов, медиана первого звука 0,5007 с с метками против 0,2568 с без ([шаг 6](../reports/content/2026-11-hero-head/engine-plan.md#6-губы-по-звукам)).
+- **2026-11-09:** v62 I ran the Inworld and `fake` word track through the TTS service `say_audio.words`/`say.words`; six live queries gave 20/20 words, the median of the first 0,5007 sound with labels vs. 0,2568 with no ([step 6](../reports/content/2026-11-hero-head/engine-plan.md#6-lips-by-sounds)).
 
-2026-11-03: по решению пользователя детектор вынесен из Mac в `gothic-laughter` на dev-ubuntu. На загруженном Mac окно 4 с занимало 5–6,5 с: лимит 0,15 с после текста срабатывал всегда, смех терялся. ASR передаёт окна по HTTP, GPU-сервис скачивает, загружает и прогревает модель; предел ожидания, максимум окон и правила сервера сохранены.
+2026-11-03: by user decision the detector is removed from Mac to `gothic-laughter` on dev-ubuntu. On the loaded Mac window 4 with occupied 5–6,5 c: limit 0,15 after the text always worked, the laughter was lost. ASR transmits windows over HTTP, GPU service downloads, loads and warms up the model; the waiting limit, maximum windows and server rules are saved.
 
-2026-11-02: выбран локальный `zencastr/laughter-detection` на CPU внутри `asr-service`, с максимумом `clip_prob` окон 4 с / шаг 2 с и порогом 0,9. Профиль Inworld и смена соединения на каждую фразу убраны: профиль переносит недавний смех между фразами, новые соединения замедляют STT, второй поток STT стоил бы дополнительных запросов. Постоянное соединение с подсказками и отдельный повтор эха сохранены. Детектор включён по умолчанию, модель готовится в фоне; ожидание после текста ограничено 0,15 с, без оценки работает правило смеха по тексту.
+2026-11-02: local `zencastr/laughter-detection` on CPU within `asr-service`, with a `clip_prob` maximum of 4 windows with / step 2 with and threshold 0,9.  Inworld profile and change of connection to each phrase removed: profile carries recent laughter between phrases, new connections slow down STT, second STT stream would cost additional requests. Permanent connection with prompts and separate echo repetition saved. Detector is on by default, the model is prepared in the background; expectation after text is limited to 0,15 s, without grading the laughter rule on the text works.
 
-2026-11-01: придуманные голоса Voice Design синхронизируются через рабочее пространство Inworld по точному имени и метке `design-<SHA-1[:16]>` от языка и описания. Найденный голос сохраняется в прежнем локальном кэше, новый публикуется с меткой; удалённый исключается из списка процесса. Общая миграция ставит метки клонам и придуманным голосам; `gothic-tts tag-voices` запускает её отдельно и печатает счётчики, `clone-originals` вызывает после подготовки. Проверки — мок-транспорт без настоящих запросов к Inworld.
+2026-11-01:  Voice Design voices are synchronized across the Inworld workspace by the exact name and `design-<SHA-1[:16]>` label from the language and description. The voice found is saved in the previous local cache, the new one is published with a tag; remotely removed from the process list. General migration puts labels on clones and invented voices; `gothic-tts tag-voices` it runs it separately and prints the counters, `clone-originals` calls after preparation. Checks - Mock transport without real requests to Inworld.
 
-2026-11-01: `clone-originals` возвращает ненулевой код при ошибке чтения списка или PATCH во время миграции меток; fallback поиска клонов сохранён. Оба отказа проверяются на мок-транспорте.
+2026-11-01: `clone-originals` returns non-zero code when a list reading error or PATCH during tag migration; fallback clone search saved. Both failures are checked on mock transport.
 
-2026-11-01: реестр оригинальных клонов перенесён в рабочее пространство Inworld: точное имя и метка `sample-<SHA-1[:16]>`, первая запись по времени создания. В git закреплены только ожидаемые хеши 36 снапшотов в `original_samples.json`. Сервис публикует готовые голоса до `/health` без локальных WAV, с общим таймаутом 15 с; фоновая подготовка сверяет фактический хеш и заменяет устаревший ранний клон. `clone-originals --game-dir` готовит весь набор заранее и проставляет метки прежним клонам из локального кэша. Проверки используют только мок-транспорт, без настоящих запросов к Inworld.
+2026-11-01: original clones transferred to Inworld workspace: exact name and `sample-<SHA-1[:16]>` label, first time record.  git only hashes of 36 snapshots are fixed in `original_samples.json`. The service publishes ready-made votes before `/health` locally WAV, with a general timeout 15 s; background preparation checks the actual hash and replaces an outdated early clone. `clone-originals --game-dir` prepares the whole set in advance and marks the former clones from the local cache. Checks only use mock transport, without real requests to Inworld.
 
-2026-10-28: решение по П18в проверено после слияния `origin/main` (`def983576`). Закреплены **36 персонажей / 178 имён реплик**; версия алгоритма **3**. Тесты `test_originals.py`, `test_inworld.py`, `test_service.py` на Ryzen — **59 passed**, один запуск. Повторный `no-install.sh` из папки задачи — **код 0**, PCM **36/36** совпадает с VDF-эталоном. При пересборке со старого манифеста установки на отпечаток базы все **36 клонов** переиспользованы по хэшу прежнего WAV, **0 вызовов `clone` / 0 запросов к провайдеру**, фейк без сети. Открытий файлов каталога игры у TTS — **0**. Формат базы и нынешние голоса сохранены; каталог `~/gothic-ai/p18c/` оставлен для супервизора.
+2026-10-28: decision18c verified after merger `origin/main` (`def983576`). Fixed **36 characters / 178 Remarks**; algorithm **3**.  `test_originals.py`, `test_inworld.py`, `test_service.py` tests on Ryzen — **59 passed**, one run. Repeated `no-install.sh` from the task folder - **code 0**, PCM **36/36** coincides with the VDF standard. When reassembling from the old installation manifest on the base print, all **36 clone** reused by the hash of the former WAV, **0  `clone` / 0 requests to the provider**, fake without a net. Opening the game catalog files TTS — **0**. Base format and current votes retained;  `~/gothic-ai/p18c/` directory left for supervisor.
 
-2026-10-28: П18в — `originals.prepare` читает речь из `audio` готовой базы, выбираемой явно или по указателю игры; установка не нужна. Первая приёмка без `Data`/`_work` построила 36 образцов / 0 ошибок, strace дал 0 открытий файлов игры. PCM совпал со старым VDF-путём у 35/36: у Лареса другая реплика из-за исходного порядка кандидатов, не сохранённого в базе. Пользователь решил сохранить все нынешние голоса: в `original_lines.json` закреплены прежние имена реплик и порядок склейки всех 36 персонажей, нормализация сохранена, пропавшая или недекодируемая реплика вызывает явную ошибку. Вне списка ничья эвристики разбивается по имени. Версия алгоритма повышена, формат/импорт базы не менялись. Сервис проверяет кэш клона по прежнему SHA-1 всего WAV перед вызовом `clone`; отпечаток базы в этот ключ не входит. [Приёмка и числа](asset-migration.md#план-и-журнал).
+2026-10-28: P18c `originals.prepare` speech-reader `audio` a ready base, selected explicitly or by the pointer of the game; installation. The first acceptance without `Data`/`_work` built 36 samples/ 0 errors strace gives 0 the game's file openings. PCM it coincided with the old VDF path in 35/36: Larez has a different line because of the initial order of candidates not stored in the database. The user decided to keep all current voices: in `original_lines.json` the former line names and the order of gluing all 36 characters are fixed, normalization is saved, a missing or undecoded line causes a clear error. Off-list, no one's heuristic is broken by name. Algorithm version upgraded, format/import of the base did not change. The service checks the clone cache of still SHA-1 total WAV before calling `clone`; the baseprint is not included in this key. [Acceptance and numbers](asset-migration.md#plan-and-log).
 
-Исходный статус: черновик, 2026-10-10. Основание — [исследование](../reports/Выбор%20базы%20для%20ИИ%20в%20Gothic.md) и разбор кода OpenGothic (HEAD `d2a94b4a`).
+Original status: draft, 2026-10-10. Basis - [research](../reports/Выбор%20базы%20для%20ИИ%20в%20Gothic.md) and code parsing OpenGothic (HEAD `d2a94b4a`).
 
-## Цель
+## Goal
 
-Показать, что в Gothic 2 NotR на OpenGothic можно поговорить с NPC голосом или текстом по-русски, и NPC осмысленно ответит и сделает что-то в мире, а игра при этом не сломается.
+Show that in Gothic 2 NotR on OpenGothic you can talk to NPC voice or text in Russian  NPC will respond and do something in the world, and the game will not break.
 
-## Принятые решения
+## Decisions taken
 
-| Вопрос | Решение |
+| Question | Solution |
 |---|---|
-| Движок | OpenGothic в `OpenGothic/` этого репозитория (git subtree от upstream `Try/OpenGothic`) |
-| Игра и язык | Gothic 2 NotR, русская локализация (текст и шрифты) поверх Steam-версии. Папка игры — `/Volumes/DevSSD/Dev/games/Gothic II` на локальном SSD; до 2026-10-13 игра читалась с NAS (`/Volumes/shared/projects/Gothic II`), и сбои SMB роняли и игру, и сервер. Сначала там была английская Gold Classic, русскую локализацию поставил пользователь. NPC отвечают по-русски, персоны строятся из русских реплик |
-| Как начать ИИ-разговор | Отдельная клавиша при наведении на NPC. Оригинальные диалоги и квесты не затрагиваются |
-| Репозитории | Монорепо `gothic/`: `server/`, `asr-service/`, `docs/`, исследования. Форк `OpenGothic/` остаётся отдельным репозиторием и в монорепо игнорируется |
-| Первый NPC | Ксардас (`NONE_100_XARDAS`, распорядок `RTN_START_100`). Он стоит рядом с игроком в начале новой игры, поэтому удобен для тестов. Но он важен для сюжета, поэтому экспериментируем на отдельных сохранениях, а `detach` должен надёжно возвращать распорядок |
-| Распознавание речи | Отдельный ASR-сервис со сменными провайдерами (локальными и внешними). Провайдер переключается конфигом, Whisper не обязателен |
-| Где живёт ИИ | Отдельный процесс, ИИ-сервер на Python (uv, asyncio, pydantic) |
-| Связь игра ↔ сервер | WebSocket + JSON. В игре используются IXWebSocket и rapidjson |
-| LLM | Собственный тонкий слой-адаптер, без обязательного прокси-сервиса рядом. Первый бэкенд: OpenAI Responses с подпиской через официальный «Sign in with ChatGPT», модель `gpt-6.1-sol` |
-| Ввод игрока | Свободный текст **и** речь (push-to-talk) |
-| Вывод NPC | Текст в родном окне субтитров с камерой диалога и анимацией губ. Голоса в MVP нет |
+| Engine | OpenGothic  `OpenGothic/` of this repository (git subtree of the upstream `Try/OpenGothic`) |
+| Game and language | Gothic 2 NotR, russian localization (text and fonts) over the Steam version. Game folder – `/Volumes/DevSSD/Dev/games/Gothic II` on local SSD; before 2026-10-13, the game was read with NAS (`/Volumes/shared/projects/Gothic II`), and SMB crashes dropped both the game and the server. First there was English Gold Classic, the Russian localization set by the user. NPC they answer in Russian, people are built from Russian lines |
+| How to Start an AI Conversation | Separate key when hovering on NPC. Original dialogues and quests are not affected |
+| Repositories | Monorepo `gothic/`: `server/`, `asr-service/`, `docs/`, studies.  `OpenGothic/` fork remains a separate repository and is ignored in monorepo |
+| First NPC | Xardas (`NONE_100_XARDAS`, schedule `RTN_START_100`). He stands next to the player at the start of a new game, so he is easy to test. But it's important for the plot, so we're experimenting on individual saves, and `detach` has to reliably return the routine |
+| Speech recognition | Separate ASR service with interchangeable (providers local and external). Provider switches config, Whisper is not required |
+| Where does AI live | Separate process, AI server on Python (uv, asyncio, pydantic) |
+| Communication game   server | WebSocket + JSON. The game uses IXWebSocket and rapidjson |
+| LLM | Own thin layer adapter, without mandatory proxy service near. First backend: OpenAI Responses with a subscription via official "Sign in with ChatGPT" `gpt-6.1-sol` |
+| Player input | Free text **and** speech (push-to-talk) |
+| Conclusion NPC | Text in the native subtitles window with a dialogue camera and lip animation. No voice in MVP  |
 
-## Входит в MVP
+## Enters in MVP
 
-1. **Разговор.** Игрок подходит к выбранному NPC и открывает чат.
-   - Пишет текст или говорит, удерживая клавишу push-to-talk.
-   - Распознанная фраза видна в чате.
-   - NPC отвечает в окне субтитров диалога. Ответ приходит по предложениям, чтобы первые слова появлялись быстро.
-2. **Действия.** LLM вызывает инструменты из белого списка:
+1. **Conversation.** The player approaches the selected NPC and opens the chat.
+   - Write text or speak with a key push-to-talk.
+   - Recognised phrase seen in chat.
+   - NPC responds in the dialogue subtitles window. The answer comes by sentences so that the first words come quickly.
+2. **Action.** LLM snatch up tools from the whitelist:
    - `go_to_waypoint`, `go_to_npc`;
    - `follow_player` / `stop_following`;
    - `turn_to`;
-   - `gesture` (анимация из белого списка);
-   - `give_item` (только из инвентаря NPC);
+   - `gesture` (whitelist animation);
+   - `give_item` (stock-only NPC);
    - `return_to_routine`.
-3. **Контекст NPC:**
-   - кто он: персона из данных игры (реплики из `OU.BIN`, гильдия, распорядок);
-   - где он, который час;
-   - во что одет игрок и из какой он гильдии;
-   - кто рядом и последние события (восприятия).
-4. **Память.** NPC помнит разговоры в пределах сохранения, отдельно для каждого слота.
-5. **Надёжность.**
-   - Игра не ждёт сервер.
-   - Если сервер не отвечает или упал, NPC возвращается к распорядку.
-   - То же происходит при сохранении, смене локации, если NPC вырубили и по таймауту.
-6. **Отладка.** Команды Marvin `ai attach <npc>`, `ai detach` и `ai status`, журнал сервера.
+3. **Context NPC:**
+   - who is he: person from the game data (lines from `OU.BIN`, guild, schedule);
+   - where is it, what time is it;
+   - what the player wears and what guild he is from;
+   - who is near and recent events (perceptions).
+4. **Memory.** NPC remembers conversations within the save, separately for each slot.
+5. **Reliability.**
+   - The game is not waiting for the server.
+   - If the server fails to respond or falls, NPC returns to routine.
+   - The same happens when saving, changing the location, if NPC is cut down and timeout.
+6. **Debugging.**  Marvin `ai attach <npc>`, `ai detach` and `ai status` commands, server log.
 
-## Не входит (после MVP)
+## Not coming (in after MVP)
 
-- Голос NPC (TTS): сделан сверх MVP, см. «Вехи». Голоса оригинальных актёров клонируем только для игры (решение пользователя 2026-10-27): снапшоты сюжетных персонажей режет `tts-service/scripts/voice_snapshots.py`, Inworld клонирует голос по снапшоту. Шортсы остаются на придуманных голосах.
-- Несколько ИИ-NPC одновременно, разговоры NPC между собой.
-- Генерация квестов, создание новых NPC и предметов, боевой ИИ.
-- Gothic 1, сборка под Windows, адаптер для Union.
+- Voice NPC (TTS): made over MVP, see "Midstones". The voices of the original actors are cloned only for the game (user decision 2026-10-27): snapshots of the plot characters cut `tts-service/scripts/voice_snapshots.py`, Inworld clones the voice from the snapshot. Shorts remain on fictitious voices.
+- A few AIs-NPC conversing NPC amongst themselves.
+- Generation of quests, creation of new NPC and items, combat AI.
+- Gothic 1, build under Windows, adapter for Union.
 
-## Критерии готовности
+## Preparedness criteria
 
-- 10 минут разговора (текст и голос) без падений и зависаний.
-- От конца фразы до первых слов на экране не больше 3 с, с текстового ввода не больше 2–3 с. Это зависит от модели и бэкенда.
-- NPC правильно выполняет не меньше 5 типов действий и возвращается к распорядку.
-- Память переживает сохранение и загрузку.
-- Если остановить сервер, игра продолжает работать, а NPC в течение нескольких секунд возвращается к распорядку.
+- 10 minutes of conversation (text and voice) without falling or hanging.
+- From the end of the phrase to the first words on the screen is no more than 3 s, from text input no more than 2–3 s It depends on the model and the backend.
+- NPC performs at least 5 types of actions correctly and returns to routine.
+- Memory is experiencing retention and loading.
+- If the server is stopped, the game will continue to work, and NPC will return to routine within a few seconds.
 
-## Архитектура
+## Architecture
 
 ```
-┌──────────── Gothic2Notr (C++, форк) ─────────────┐      ┌──────── ai-server (Python) ────────┐
+┌──────────── Gothic2Notr (C++, fork) ─────────────┐      ┌──────── ai-server (Python) ────────┐
 │ ai_bridge/                                        │      │ ws-gateway  ── sessions / saves    │
-│  ├ IO-поток: WebSocket-клиент, очереди in/out     │ WS   │ npc-brain   ── персона, память     │
-│  ├ dispatcher: разбор команд на главном потоке ◄──┼──────┼► orchestrator (LLM + tools)         │
-│  ├ npc-controller: attach/detach, действия, таймауты │   │ llm-adapter ── API / подписки / local│
-│  ├ snapshot/events: NPC, игрок, мир, восприятия   │      │ voice-in    ── запись с микрофона по PTT│
-│  ├ chat-ui: ввод текста, PTT, UTF-8               │      │ storage     ── SQLite на сохранение │
-│  └ subtitles: реестр сгенерированных реплик       │      └───────────────┬─────────────────────┘
-│ + 30–50 строк точек расширения в апстрим-коде     │                      │ WS: аудио → текст
+│  ├ IO-flow: WebSocket-client, line in/out     │ WS   │ npc-brain   ── persona, memory     │
+│  ├ dispatcher: command-sharing ◄──┼──────┼► orchestrator (LLM + tools)         │
+│  ├ npc-controller: attach/detach, action, timeout │   │ llm-adapter ── API / subscription / local│
+│  ├ snapshot/events: NPC, player, world, perception   │      │ voice-in    ── microphone-recording PTT│
+│  ├ chat-ui: insertion, PTT, UTF-8               │      │ storage     ── SQLite preserve │
+│  └ subtitles: replica-generated       │      └───────────────┬─────────────────────┘
+│ + 30–50 lines of expansion points in the upstream code     │                      │ WS: audio → text
 └───────────────────────────────────────────────────┘      ┌───────────────▼─────────────────────┐
-                                                           │ asr-service (Python, свой процесс)  │
-                                                           │  провайдеры: локальные / внешние    │
+                                                           │ asr-service (Python, process)  │
+                                                           │  provider: local / external    │
                                                            └─────────────────────────────────────┘
 ```
 
-- **Микрофон записывает сервер, а не игра.** Игра шлёт только `ptt_start` и `ptt_stop`. Модуль `voice-in` на сервере пишет звук с микрофона Mac и отправляет его в ASR-сервис. Захват аудио в движок добавлять не нужно.
-- **Точки расширения в апстриме** (подробно в разборе кода):
-  - сигнал на каждый кадр (`gothic.cpp`);
-  - флаг `externalCtrl` и перехват восприятий ([`npc_perception.cpp`](../OpenGothic/common/world/objects/npc_perception.cpp));
-  - реестр сгенерированных реплик в `messageByName`/`messageTime` (`gamescript.cpp:1325`);
-  - перехват начала разговора;
-  - хук для неизвестных команд Marvin;
-  - своя запись в сохранении.
-- **Ключи API и токены подписок живут только на сервере.** Форк публичный.
+- **The microphone is recording the server, not the game.** The game only sends `ptt_start` and `ptt_stop`. The `voice-in` module on the server writes sound from the Mac microphone and sends it to the ASR service. No audio capture is required to be added to the engine.
+- **Expansion points in the upstream** (code-breaking):
+  - flash-off (`gothic.cpp`);
+  -  `externalCtrl` flag and perception interception ([`npc_perception.cpp`](../OpenGothic/common/world/objects/npc_perception.cpp));
+  - register of generated lines in `messageByName`/`messageTime` (`gamescript.cpp:1325`);
+  - jogging;
+  - hook team-mates Marvin;
+  - keep-up.
+- ** API keys and subscription tokens live only on the server.** Fork is public.
 
-## Слой-адаптер LLM
+## Adapter layer LLM
 
-Подробности и источники: [research_notes/llm_adapter_subscriptions.md](../research_notes/llm_adapter_subscriptions.md).
+Details and sources: [research_notes/llm_adapter_subscriptions.md](../research_notes/llm_adapter_subscriptions.md).
 
-**Интерфейс.** Один асинхронный стрим событий: `text_delta`, `tool_call`, `done`, `error`. Строится поверх официальных SDK `openai` и `anthropic`. Оркестратор знает только этот интерфейс.
+**Interface.** One asynchronous stream of events: `text_delta`, `tool_call`, `done`, `error`. It is built on top of the official SDK `openai` and `anthropic`. Orchestras only know this interface.
 
-**Бэкенды:**
+**Backends:**
 
-| Бэкенд | Что даёт | Когда |
+| Beckend | What gives | When |
 |---|---|---|
-| OpenAI Responses | Один код для API-ключа и для токена подписки. Подписка подключается через «Sign in with ChatGPT» (OAuth PKCE, `stream:true` и `store:false` обязательны, свои function tools работают) | MVP, первый |
-| OpenAI-совместимый | Ollama, mlx-lm, llama.cpp, OpenRouter, Gemini по API-ключу | MVP: локальная модель для сравнения задержки |
-| Anthropic Messages | Claude по API-ключу, строгие схемы инструментов | После MVP |
-| Codex app-server | Постоянный процесс, инструменты через экспериментальный `dynamicTools` | Запасной вариант |
+| OpenAI Responses | One code for the API key and for the subscription token. Subscription is connected via "Sign in with ChatGPT" (OAuth PKCE, `stream:true` and `store:false` are mandatory, and function tools is valid) | MVP, first |
+| OpenAI-compatible | Ollama, mlx-lm, llama.cpp, OpenRouter, Gemini  API key | MVP: localization model for delay comparison |
+| Anthropic Messages | Claude  API key, strict tool diagrams | After MVP |
+| Codex app-server | Continuous process, tools through experimental `dynamicTools` | Backup option |
 
-**Задержка.**
-- У `gpt-6.1-sol` рассуждения не отключаются. По замерам Artificial Analysis до первого токена уходит около 3 с даже на `low`, то есть в бюджет 2 с эта модель одна не укладывается.
-- План: в M1 замерить задержку на этом Mac (p50 и p90) для `gpt-6.1-sol`, GPT-6 Luna без рассуждений, локальной модели и Claude Haiku 4.5.
-- Если `gpt-6.1-sol` не укладывается: первую реплику даёт быстрая модель или NPC играет заготовленную фразу-заполнитель с жестом («Хм…»), а `gpt-6.1-sol` ведёт содержательную часть.
+**Delay.**
+-  `gpt-6.1-sol` reasoning is not turned off. According to Artificial Analysis measurements, about 3 goes to the first token with even `low`, that is, the 2 budget does not fit this model alone.
+- Plan: in M1, measure the latency on this Mac (p50 and p90) for `gpt-6.1-sol`, GPT-6 Luna without reasoning, local model and Claude Haiku 4.5.
+- If `gpt-6.1-sol` does not fit: the first line gives a fast model or NPC plays a prepared phrase-placeholder with a gesture ("Hmm."), and `gpt-6.1-sol` leads the substantive part.
 
-**Условия использования.**
-- Официальный «Sign in with ChatGPT» разрешён для личных локальных и open-source приложений. Наш случай подходит, но это мой вывод, подтверждения от OpenAI нет.
-- Неофициальные прокси (CLIProxyAPI, ChatMock, провайдер `chatgpt/` в LiteLLM) используют логин Codex через непубличный эндпоинт. Это серая зона, мы на них не опираемся.
-- Логины подписок Claude.ai и Google в сторонних приложениях запрещены. Для них только API-ключи и API-кредиты, входящие в подписку.
-- Никаких сервисов для общего доступа к аккаунтам.
+**Conditions of use.**
+- Official "Sign in with ChatGPT"is allowed for personal local and open-source applications. Our case is appropriate, but this is my conclusion, there is no confirmation from OpenAI.
+- Informal proxies (CLIProxyAPI, ChatMock, `chatgpt/` provider in LiteLLM) use the Codex login via a non-public endpoint. It's a grey area, we don't rely on them.
+-  Claude.ai and Google subscription logins are prohibited in third-party applications. They only have API keys and API credits included in their subscription.
+- No services for sharing accounts.
 
-## ASR-сервис
+## ASR-service
 
-Отдельный процесс с собственным API. Он ничего не знает ни об игре, ни о микрофоне: на вход аудио, на выход текст. Поэтому позже аудио сможет присылать и сама игра (например, сборка под Windows или удалённый игрок), а API сервиса при этом не изменится.
+A separate process with its own API. He knows nothing about the game or the microphone: the audio entry, the output text. Therefore, later the audio will be able to send and the game itself (for example, build for Windows or remote player), and API service will not change.
 
 - **API.** WebSocket:
-  - клиент отправляет `start{lang, sample_rate, format}`, затем аудиочанки (PCM16), затем `end`;
-  - сервис отвечает событиями `partial{text}`, `final{text, confidence?}`, `error`.
-  - Для провайдеров без потокового распознавания сервис сам копит аудио и отправляет его одним запросом.
-- **Провайдеры.** Подключаются через интерфейс `AsrProvider` со способностями `streaming: bool` и `languages`. Выбираются в конфиге, можно указать запасного на случай ошибки или таймаута.
-- **Кандидаты для оценки в M3.** Нужно сравнить задержку и качество на русском:
-  - локальные: Whisper-семейство на MLX, faster-whisper, Vosk;
-  - внешние: OpenAI transcription, Deepgram, Yandex SpeechKit, Google, ElevenLabs.
-  - Для MVP хватит одного локального и одного внешнего.
-- **Общий паттерн провайдеров.** LLM, ASR, а позже TTS устроены одинаково: интерфейс, реестр провайдеров, конфиг, запасной провайдер, метрики задержки.
+  - the client sends `start{lang, sample_rate, format}`, then audio mesh (PCM16), then `end`;
+  - service responds to events `partial{text}`, `final{text, confidence?}`, `error`.
+  - For providers without stream recognition, the service itself stores audio and sends it in one request.
+- **Providers.** Connect via `AsrProvider` interface with `streaming: bool` capabilities and `languages`. Selected in config, you can specify a spare in case of error or timeout.
+- **Candidates for evaluation in M3.** You need to compare delay and quality in Russian:
+  - local: Whisper family per MLX, faster-whisper, Vosk;
+  - external: OpenAI transcription, Deepgram, Yandex SpeechKit, Google, ElevenLabs.
+  -  MVP will be enough for one local and one external.
+- **Common pattern of providers.** LLM, ASR, and later TTS are arranged the same: interface, registry of providers, config, spare provider, delay metrics.
 
-## Протокол (набросок)
+## Protocol (draft)
 
-- **Игра → сервер:** `hello`, `snapshot`, `event` (perception, dialog_open, player_text, action_done, action_failed, world_changed, saving, loaded), `ptt_start`, `ptt_stop`.
-- **Сервер → игра:** `attach`, `detach`, `action{id,npc,type,params}`, `say{npc,line_id,text}` (по предложению), `transcript{text}`, `status`.
+- **Game → server:** `hello`, `snapshot`, `event` (perception, dialog_open, player_text, action_done, action_failed, world_changed, saving, loaded), `ptt_start`, `ptt_stop`.
+- **Server → game:** `attach`, `detach`, `action{id,npc,type,params}`, `say{npc,line_id,text}` (propose), `transcript{text}`, `status`.
 
-## Объём работ
+## Volume of work
 
-| № | Пакет | Дней |
+| № | Package | Days |
 |---|---|---|
-| 0 | Окружение: файлы игры на Mac, запуск, отладочная сборка | 0,5–1 |
-| 1 | Ядро моста: CMake-цель, IO-поток, WebSocket, протокол, переподключение | 2–3 |
-| 2 | Точки расширения в апстрим-коде (30–50 строк) | 1–2 |
-| 3 | Снимок состояния и поток событий | 1–2 |
-| 4 | Контроллер NPC: attach/detach, выполнение действий, таймауты, граничные случаи | 3–5 |
-| 5 | Диалог в игре: поле ввода, cp1251, субтитры, начало разговора | 3–5 |
-| 6 | Голосовой ввод: PTT в игре, запись микрофона, ASR-сервис с интерфейсом провайдеров, 1 локальный и 1 внешний провайдер | 3–4 |
-| 7 | Сохранение и загрузка | 1 |
-| 8 | Ядро сервера: сессии, память (SQLite), оркестратор, проверка действий | 3–4 |
-| 9 | Слой-адаптер LLM: интерфейс, OpenAI Responses (API-ключ и OAuth «Sign in with ChatGPT»), OpenAI-совместимый бэкенд, замер задержки | 2–4 |
-| 10 | Персоны и лор из данных игры | 1–2 |
-| 11 | Плейтесты, настройка промптов, доводка | 3–5 |
-| | **Итого** | **≈ 24–38 рабочих дней** |
+| 0 | Environment: game files on Mac, launch, debugging build | 0,5–1 |
+| 1 | Core of the bridge: CMake-target, IO-stream, WebSocket, protocol, reconnection | 2–3 |
+| 2 | Expansion points in upstream code (30–50 lines) | 1–2 |
+| 3 | Status and flow of events | 1–2 |
+| 4 |  NPC: attach/detach, Actions, Timeouts, Boundary Cases | 3–5 |
+| 5 | Dialogue in the game: input field, cp1251, subtitles, start of conversation | 3–5 |
+| 6 | Voice input: PTT in-game, microphone recording, ASR service with provider interface, 1 local and 1 external provider | 3–4 |
+| 7 | Conservation and loading | 1 |
+| 8 | Server core: sessions, memory (SQLite), orchestrator, action verification | 3–4 |
+| 9 | The LLM Adapter Layer: Interface OpenAI Responses (API-key and OAuth "Sign in with ChatGPT"), OpenAI-compatible backend, delay measurement | 2–4 |
+| 10 | Persons and Lore from game data | 1–2 |
+| 11 | Playtests, prompt tuning, fine-tuning | 3–5 |
+| | **Totally** | **≈ 24–38 workday** |
 
-## Вехи
+## Plates
 
-- **M0 «Мост»:** ✅ 2026-10-11. Игра подключается к серверу и шлёт снимки. Сервер берёт Ксардаса под управление, водит его по вейпоинтам, поворачивает, проигрывает жест и возвращает к распорядку. Проверка: `scripts/e2e.sh`, протокол описан в [protocol.md](protocol.md).
-- **M1 «Говорит»:** 🟡 2026-10-11, код готов. Сделано:
-  - окно чата в игре (T / Enter / Esc) с вводом кириллицы;
-  - реплики NPC через родной `AI_Output` с анимацией губ и жестами;
-  - адаптер LLM: подписка ChatGPT через «Sign in with ChatGPT», API-ключ OpenAI, локальная модель, фейковая модель;
-  - персона Ксардаса из его 100 оригинальных реплик;
-  - потоковая нарезка ответа на предложения.
+- **M0 "Bridge":** ✅ 2026-10-11. The game connects to the server and sends pictures. The server takes Xardas under control, drives him through vapoins, turns, plays the gesture and returns to routine. Verification: `scripts/e2e.sh`, the protocol described in [protocol.md](protocol.md).
+- **M1 "Says":** 🟡 2026-10-11, code. Done:
+  - chat window in-game (T / Enter / Esc) with input of Cyrillic;
+  -  NPC lines via native `AI_Output` with lip animation and gestures;
+  -  LLM Adapter: ChatGPT Subscription via "Sign in with ChatGPT", API key OpenAI, local model, fake model;
+  - xardas persona from his 100 original lines;
+  - stream-cutting.
   
-  Проверено на игре с фейковой моделью (`SCENARIO=m1 scripts/e2e.sh`). Вход в ChatGPT работает.
+  Checked out at a fake model game (`SCENARIO=m1 scripts/e2e.sh`). Entrance to ChatGPT is working.
   
-  Замер `gpt-6.1-sol` (reasoning `low`, 2026-10-11): первое слово через 2,51 с, весь ответ через 4,14 с. До первой реплики на экране около 2,6–2,8 с, то есть критерий «≤ 3 с» выполнен на грани.
+   `gpt-6.1-sol` (reasoning `low`, 2026-10-11): the first word in 2,51 s, the whole answer in 4,14 s. Before the first line on the screen about 2,6–2,8 s, that is, the criterion "≤ 3 c" is made on the verge of the screen.
   
-  Осталось: ручная проверка окна чата в игре.
-- **M2 «Действует»:** 🟡 2026-10-11, код готов. Сделано:
-  - модель получает инструменты `give_item`, `follow_player`, `stop`, `come_closer`, `gesture`, `end_conversation` и описание обстановки: время, место, экипировка героя, свой инвентарь, кто рядом;
-  - действия выполняются после реплики, их итог записывается в историю ремаркой;
-  - следование не прерывается при закрытии чата и заканчивается само, если герой ушёл дальше 60 м или прошло 10 минут.
+  Remains: Manual check of chat window in game.
+- **M2 "It's working":** 🟡 2026-10-11, code. Done:
+  - the model receives the `give_item`, `follow_player`, `stop`, `come_closer`, `gesture`, `end_conversation` and description of the situation time, place, equipment of the hero, his inventory, who is nearby;
+  - actions are performed after the line, their result is recorded in history by remark;
+  - the following is not interrupted when the chat is closed and ends by itself if the hero has gone beyond 60 m or has passed 10 minutes.
   
-  Проверено:
-  - на игре сценарий `SCENARIO=m2 scripts/e2e.sh`: 11 из 11 проверок;
-  - вызов инструментов через подписку на `gpt-6.1-sol` (`llm-test --tools`): реплика, затем `give_item`.
+  Verified:
+  -  `SCENARIO=m2 scripts/e2e.sh`: 11 from 11 checks;
+  - calling tools via `gpt-6.1-sol` (`llm-test --tools`) subscription: line, then `give_item`.
   
-  Осталось: ручная игра с живой моделью.
-- **M3 «Помнит и слышит»:** 🟡 2026-10-11, код готов. Сделано:
-  - **Память.** Журнал событий в SQLite по веткам сохранений. Каждая новая игра и каждая загрузка начинают новую ветку. Загрузка ответвляется от позиции памяти, записанной в сохранение (своя запись `ai_bridge/session`), поэтому NPC забывает всё, что было после этого сохранения. Старые сообщения сворачиваются в сводку отдельным запросом к LLM, примерно раз в 25 сообщений. Новая встреча отмечается в истории временем игры.
-  - **Сохранение.** NPC больше не отпускаются, чат не закрывается.
-  - **Голос.** Удержание T — push-to-talk, микрофон пишет сервер. Звук идёт потоком во время речи: сервер → ASR-сервис (`asr-service/`, сменные провайдеры) → Inworld STT (`inworld/inworld-stt-1`), запасной — подписка ChatGPT. ASR-сервис принимает необязательные подсказки имён в `start.hints` (в CLI — `--hints "Кавалорн,Ватрас"`); Inworld получает первые 100 допустимых непустых строк без повторов. При одинаковых языке и подсказках соединение переиспользуется между репликами, конец фразы задаётся push-to-talk. Если Inworld читает подсказки обратно («Иннос, Инноса, Инносу…» на смех), запись распознаётся ещё раз без них по отдельному соединению (`recognizer._echoes`); удалённый детектор `laughing` и правила пометок смеха описаны в разделе «Как работает сейчас».
-  - **Вход через ChatGPT** вынесен в общий пакет `libs/chatgpt-auth`. Сервер и ASR-сервис делят токены, обновление токена идёт под файловой блокировкой.
+  Remaining: Hand-play with a live model.
+- **M3 "Hearing and remembering":** 🟡 2026-10-11, code. Done:
+  - **Memory.** Event log in SQLite on save branches. Every new game and every download starts a new branch. The boot is branched off from the memory position written in the save (its `ai_bridge/session` record), so NPC forgets everything that was after this save. Old messages are folded into a summary of a separate LLM request, approximately once in 25 messages. New meeting marked by the time of the game.
+  - **Conservation.** NPC no longer available, chat is not closed.
+  - **Voice.**  T — push-to-talk, microphone writes server. Sound streams during speech: server → ASR service (`asr-service/`, interchangeable providers) → Inworld STT (`inworld/inworld-stt-1`), backup – subscription ChatGPT. ASR-the service accepts optional name prompts in `start.hints` (iv CLI — `--hints "Кавалорн,Ватрас"`); Inworld gets the first 100 of permissible non-empty strings without repeats. With the same language and hints, the connection is reused between lines, the end of the phrase is set push-to-talk. If Inworld reads the hints back ("Innos, Innos, Innos..." to laugh), the record is recognized again without them by a separate connection (`recognizer._echoes`); remote `laughing` detector and rules for laughter markings are described in "the section How it works now".
+  - **Entrance ChatGPT** packaged `libs/chatgpt-auth`. Server and ASR-service share tokens, update token goes under file lock.
 
-  Замеры ASR на 4 русских фразах (голос Milena, 2–3,5 с), время от конца речи до готового текста:
+   ASR measurements on 4 Russian phrases (voice Milena, 2–3,5 s), time from end of speech to finished text:
 
-  | Провайдер | Где | Задержка | Качество |
+  | Provider | Location | Delay | Quality |
   |---|---|---|---|
-  | `voxtral`: Voxtral Mini 4B Realtime, поток во время речи | GPU-сервер, RTX 3090, vLLM 0.31 | **0,32–0,34 с** | все 4 верно, «Ксардас» тоже |
-  | `voxtral`, всё аудио после отпускания клавиши | там же | 0,67–1,10 с | то же |
-  | `chatgpt`: подписка, Realtime API, `gpt-realtime-whisper` | OpenAI | 1,24–1,45 с | то же |
+  | `voxtral`: Voxtral Mini 4B Realtime, speech-flow | GPU-server, RTX 3090, vLLM 0.31 | **0,32–0,34 with** |  4 is correct, "so is" Xardas |
+  | `voxtral`, all audio after the release of the key | there | 0,67–1,10 s | same |
+  | `chatgpt`: subscription, Realtime API, `gpt-realtime-whisper` | OpenAI | 1,24–1,45 s | same |
 
-  - С 2026-10-21 по умолчанию стоит `inworld`, запасной — `chatgpt`. Voxtral остаётся в коде и на dev-ubuntu, выбирается явно через `--provider voxtral`.
-  - Пока клавиша зажата, в чате виден текст, распознанный на лету.
-  - Локальные модели на MacBook не запускаем, это решение 2026-10-11. Parakeet и MLX-Whisper испробованы и убраны.
-  - Voxtral развёрнут на GPU-сервере как пользовательский сервис `gothic-voxtral`, файлы для развёртывания лежат в `asr-service/deploy/voxtral/`.
-    - Сначала он работал на vLLM и занимал около 13 ГБ видеопамяти.
-    - **2026-10-11 переведён на audio.cpp**: квантизация Q4_K, ~3,5 ГБ видеопамяти. Ответ приходит через 0,14 с после конца речи вместо 0,33–0,38 с, качество на 16 фразах то же.
-    - vLLM для ASR удалён. Разбор: [research_notes/voxtral_memory.md](../research_notes/voxtral_memory.md).
-  - Внутренний голосовой эндпоинт Codex (`chatgpt.com/backend-api/codex/realtime`) наш токен не пускает (403). Через подписку работает официальный Realtime API.
-  - Обычный `/v1/audio/transcriptions` подписка не пускает (401), аудио на вход `gpt-6.1-sol` тоже не принимает.
+  - With 2026-10-21, the default is `inworld`, a spare — `chatgpt`. Voxtral remains in the code and on dev-ubuntu, is selected explicitly through `--provider voxtral`.
+  - While the key is pressed, the chat shows the text recognized on the fly.
+  - We do not run local models on MacBook, this is a solution 2026-10-11. Parakeet  MLX-Whisper tested and removed.
+  - Voxtral deployed on a GPU server as a `gothic-voxtral` user service, the files for deployment are located in the `asr-service/deploy/voxtral/`.
+    - It first ran on vLLM and took up about 13 GB of video memory.
+    - **2026-10-11 transferred audio.cpp**: quantization of Q4_K, ~3,5 GB of video memory. The answer comes via 0,14 with after the end of speech instead of 0,33–0,38 s, the quality on 16 phrases is the same.
+    - vLLM for ASR removed. Discussion: [research_notes/voxtral_memory.md](../research_notes/voxtral_memory.md).
+  - The internal voice endpoint Codex (`chatgpt.com/backend-api/codex/realtime`) does not allow our token (403). Officially, through subscription Realtime API.
+  - Normal `/v1/audio/transcriptions` subscription does not allow (401), audio on the input `gpt-6.1-sol` also does not accept.
 
-  Замер 2026-10-21: 14 русских фраз, звук подавался в темпе речи чанками по 100 мс. Inworld без подсказок точно распознал 6/14 фраз, с подсказками имён — 10/14, с падежными формами («Лотара», «Хориниса») — ещё лучше; Voxtral на тех же фразах — 6/14. Задержка Inworld от конца речи до итогового текста — 0,20–0,22 с против 0,15 с у Voxtral. Открытие соединения занимает 0,5–1,4 с; настроенное соединение живёт в простое минимум 5 минут благодаря пингам, простой между фразами не тарифицируется.
+  Measurement of 2026-10-21: 14 Russian phrases, sound was served at the pace of speech by chunks on 100 ms. Inworld without prompts accurately recognized 6/14 phrases, with hints of names - 10/14, with case forms ("Lotar", "Khorinis") - even better; Voxtral same-spoken — 6/14.  Inworld delay from end of speech to final text - 0,20–0,22 versus 0,15 s Voxtral. The opening of the connection takes 0,5–1,4 s; configured connection lives in a simple minimum of 5 minutes thanks to pings, simple between phrases is not charged.
 
-  Проверено на игре:
-  - `SCENARIO=m3 scripts/e2e.sh`, 5 из 5. Сценарий: разговор, сохранение в слот, ещё разговор, загрузка этого слота. После загрузки Ксардас помнит только разговор до сохранения. Фраза из WAV в реальном темпе через Voxtral распознана за 0,33 с после отпускания клавиши (через подписку — 1,54 с), и Ксардас на неё ответил.
-  - Регрессия: m0 7 из 7, m2 11 из 11.
+  Tested at the game:
+  - `SCENARIO=m3 scripts/e2e.sh`, 5 from 5. Scenario: conversation, saving to the slot, more conversation, downloading this slot. After downloading, Xardas remembers only the conversation until saved. The phrase from WAV at real pace through Voxtral is recognized as 0,33 with after releasing the key (via subscription - 1,54 s), and Xardas answered it.
+  - Regression m0 7 from 7, m2 11 from 11.
 
-  Осталось: ручная проверка голоса с микрофона в игре (удержание T).
+  Remaining: Manual voice check from the microphone in the (game holding T).
 
-  **Задержка ответа (после M3):**
-  - Текст ответа идёт в чат сразу, по мере генерации (`chat_text`), не дожидаясь конца предложения.
-  - При голосе первая реплика обрывается на первой запятой (от 12 символов) или примерно на 10-м слове, но не на служебном слове вроде «с» или «и».
-  - Живой замер на игре (`gpt-6.1-sol`, VoxCPM2): первая реплика через 0,47 с после первого токена (раньше 0,5–0,9 с), голос ещё через 0,15 с.
-  - Основная задержка — первый токен `gpt-6.1-sol`: 2,5–4,6 с, зависит от нагрузки. Режима без рассуждений у этой модели нет.
-- **M4 «Плейтест»:** ✅ 2026-10-11, закрыт решением владельца проекта. Отдельно не проверялись: автотест на остановку сервера посреди разговора и 10-минутный прогон без остановки.
-- **Голоса NPC (TTS)** — раньше было в списке «после MVP», сделано 2026-10-11.
-  - **2026-10-27, лимит клонирования:** живой прогон пользователя на настоящем аккаунте завершился `4/36 ready, 32 failed in 183.3s`: Inworld отвечал 429 после двух запросов клонирования в минуту. Добавлено ожидание указанной Inworld задержки с запасом и повтор того же голоса, до шести попыток. Проверка исправления — мок-транспорт с 429 на каждом третьем запросе и подменённым sleep, без новых реальных запросов; оценка первой подготовки 36 голосов — 18–20 минут.
-  - **2026-10-27, повторный старт:** готовые клоны из прежнего набора доступны до проверки источника через `storygraph`; изменившийся набор заменяется после пересборки. Подготовка очищает оставшиеся `.snapshots-*`, в том числе при совпавшем отпечатке.
-  - **2026-10-27, исправления ревью:** удалённый клон возвращает только своего персонажа на придуманный голос без отключения Inworld; инструкция клону содержит только `style`. Ручной `serve` без `--game-dir` снова читает готовый набор, а ошибки отдельных снапшотов не вызывают повторную нарезку неизменившегося источника.
-  - **2026-10-27, автоматическая подготовка:** `serve --game-dir` в фоне режет снапшоты собственным PCM16/IMA ADPCM декодером и последовательно готовит клоны Inworld; до готовности реплики используют придуманный голос. Отпечаток установки и версия алгоритма предотвращают лишнюю нарезку, прогресс попадает в журнал лаунчера. Проверка на настоящей игре: 36/36 снапшотов за 88,1 с, максимальное расхождение длительности 0,09 с; синтетический IMA-эталон — 0 LSB. Одновременные экспорты `storygraph --json` сервера и `--ou-messages` TTS завершились с кодом 0.
-  - **2026-10-27:** подключены оригинальные голоса сюжетных NPC только для игры: снапшоты и алиасы из локального манифеста, отдельный кэш клонов, предварительная команда `clone-originals`, выключатель сервиса и лаунчера. Шортсы сохраняют придуманные голоса; провайдеры без клонирования получают их и при откате. Исправлена задержка готовых голосов при параллельном клонировании: кэш читается до замка, замки клонирования и Voice Design разделены; проверка — мок с задержкой клонирования 2 с и первым чанком готового голоса до окончания клона.
-  - **Как работает.** Провайдер — Inworld TTS-2, запасного по умолчанию нет (до 2026-10-27 им был VoxCPM2 на GPU-сервере; включается `--fallback voxcpm`). В игре сюжетные NPC из манифеста говорят клонами оригинальных голосов по снапшотам (решение пользователя 2026-10-27). Для остальных NPC и в шортсах голос создаётся по текстовому описанию из персоны и кэшируется; при откате на другой провайдер тоже используется придуманный голос.
-  - **Скорость на RTX 3090.** Первый звук через 0,07 с, RTF около 0,5 (синтез вдвое быстрее речи), видеопамять около 7 ГБ.
-  - **Потоковое воспроизведение.** Голос идёт в игру кусками, и движок начинает играть его вместе с репликой. Длина реплики сначала оценивается с запасом и уточняется, когда синтез заканчивается.
-  - Проверено на игре (`SCENARIO=tts TTS=voxcpm`): первый звук через 0,15 с после запроса; первая реплика начала звучать, когда пришло 480 мс звука из 1120. Реплики не наложились, все проиграны целиком. До потока первая реплика ждала полного синтеза, около 0,6 с.
-  - **Проверено:** `SCENARIO=tts TTS=voxcpm scripts/e2e.sh`, все реплики дошли до игры со звуком. Разборчивость проверена обратным распознаванием через Voxtral: все реплики распознаны верно, кроме ударения в «Хоринис».
-  - **Подписка ChatGPT для TTS пока не годится.**
-    - Наш собственный токен: `/v1/audio/speech` отвечает 401. Realtime-сессии открываются, но любая генерация падает с `server_error`.
-    - Голос Codex (провайдер `codex`, экспериментальный). `codex app-server` сам авторизуется через подписку и поднимает realtime-сессию по WebRTC: только этот транспорт работает без ключа API, протокол v3, голоса голосового режима ChatGPT (`spruce`, `cove`, `juniper`…). Наш код учётных данных не видит. Технически всё работает: сессия поднимается за 8 с, первый звук через 1–2 с, реплика приходит в реальном времени.
-    - Но это разговорная модель. `appendSpeech` она получает как результат агента: читает текст и продолжает говорить своё («Я боялся, что лес забрал тебя…»), а с другой инструкцией заменила текст выдуманным. Прервать её нечем, кроме остановки сессии, поэтому следующие реплики смещаются.
-    - Поэтому `codex` в цепочку по умолчанию не входит, он включается только вручную (`--fallback codex`). По API-ключу доступен провайдер `openai`.
-  - **Облачный провайдер `inworld`** (Inworld Realtime TTS-2, ключ `INWORLD_API_KEY` в `.env`), добавлен 2026-10-11. Выбран по [сравнению TTS-провайдеров](../reports/Сравнение%20TTS%20провайдеров%20для%20NPC.md).
-    - Придуманный голос NPC один раз создаётся по описанию из персоны (Voice Design, около 4 с). Затем он публикуется в библиотеку Inworld и запоминается локально. Без публикации синтез отвечает «Unknown voice». Оригинальные голоса сюжетных NPC в игре клонируются по снапшотам отдельно от придуманных.
-    - Пропавший голос (удалён или ключ от другого workspace) создаётся заново.
-    - Опция `voice=Dmitry` берёт готовый голос, а описание персоны тогда задаёт подачу. В библиотеке 21 русский голос; на роль Ксардаса подходят Dmitry и Nikolai.
-    - Замеры с этого Mac: первый звук через 0,2–0,5 с, синтез в 4–5 раз быстрее речи, Flash — 0,2 с. Иногда первый звук приходит позже, до 1,2 с.
-    - Простаивающее соединение держим 2 минуты: с новым TLS-соединением первый звук приходил на ~1 с позже.
-    - Проверено на игре (`SCENARIO=tts TTS=inworld`): 3 реплики из 3 озвучены потоком.
-    - Разборчивость проверена через Voxtral. Числа произносятся и склоняются верно («три свитка и двести пятьдесят золотых»), а имена Иннос, Белиар и Хоринис распознаются с искажениями. Ударения в именах нужно проверить на слух.
-    - Настроение реплики (2026-10-12) задаёт подачу: поле `style` запроса к сервису, английская инструкция («say angrily, with irritation and force») уходит в `instruction` Inworld. Голос тот же, меняется подача. Замер на одной фразе Ксардаса: злая реплика на 7 дБ громче и выше (146 Гц против 108 у спокойной), испуганная медленнее; первый звук не позже, около 0,5 с.
-  - **Цепочка по умолчанию: `inworld` → субтитры** (с 2026-10-27; до этого `inworld` → `voxcpm` → субтитры, ниже — замеры того времени).
-    - Упавший провайдер пропускается, пока фоновая проверка (`warmup`) не увидит его снова рабочим: через 5 с, затем интервал удваивается до 2 минут. Поэтому реплики не ждут его отказа.
-    - Проверка Inworld — реплика несуществующим голосом. Она бесплатна: Inworld отказывает до синтеза, сначала из-за кредитов (402), потом из-за голоса (404). Список голосов для этого не годится: пустой счёт он тоже получает, и после каждой проверки следующая реплика ждала отказа 402 (0,2–0,4 с) перед запасным голосом (2026-10-15).
-    - Если недоступны оба, сервис сразу отвечает ошибкой, а сервер 30 с шлёт реплики субтитрами.
-    - Таймаут подключения 3 с: к Inworld и к VoxCPM2 (через Tailscale выключенный GPU-сервер не отвечает, и подключение висит).
-    - Проверено вживую: всё доступно — говорит Inworld; Inworld недоступен — за 3 с он исключается, и реплики идут через VoxCPM2 (первый звук 0,09 с); недоступны оба — сразу ошибка «no voice».
-    - Подача (`style`): Inworld — `instruction`, VoxCPM2 — управляемое клонирование `(style)текст` с эталоном голоса (злая реплика на 3,6 дБ громче и выше, испуганная на 5 дБ; слабее, чем у Inworld; Voxtral распознаёт только саму фразу, инструкция вслух не звучит), OpenAI — `instructions`. Громкость голоса учится только по репликам без подачи: злая реплика остаётся громче, а следующая спокойная не становится тише.
-  - **VoxCPM2 на audio.cpp** (2026-10-13, решение владельца проекта). PyTorch-сервер заменён на `audiocpp_server` с Q8_0 GGUF. Протокол, адрес и голоса NPC прежние: `server.py` теперь мост между TTS-сервисом и audio.cpp.
-    - Видеопамять 3,1 ГБ вместо 7,8.
-    - Синтез быстрее: RTF 0,26–0,31 на репликах 3–6 с, было 0,54.
-    - Первый звук позже: 0,31 с вместо 0,07 (audio.cpp собирает графы заново на каждый запрос). Примерно как у Inworld.
-    - Разборчивость по Voxtral почти та же: CER 4,8% против 3,2% у bf16, ошибки в тех же именах.
-    - Подробно: [voxcpm_memory.md](../research_notes/voxcpm_memory.md).
-  - **Дальше:** голоса для остальных NPC.
-- **M5 «Агентский цикл»:** две модели в симбиозе — быстро, умно, экономно. Подробно: [npc-agent.md](npc-agent.md).
-  - **Быстрый контур — поведенческая модель** (Strands Decider 2B, 0,03–0,1 с). Основа жизни NPC: тело, реакции на мир, угрозы и бой, потом распорядок и привычки. Реагирует сразу и может параллельно позвать большую модель.
-  - **Медленный контур — разговорная модель** (`gpt-6.1-sol`, 3–5 с). Разговор, слова в инцидентах, стратегия. Телом не управляет: передаёт намерение (цель, на кого рассчитывать, отношение к герою, agenda) и обещания (отдать предмет, закончить разговор).
-  - **Код** проверяет обещания до игры, решает, когда звать большую модель (заметно, кто-то услышит, раз на инцидент, бюджет), отбрасывает её поздние ответы и отпускает избитого NPC к скриптам.
-  - **Там, где быстрая модель слаба, её дообучаем.** Сейчас это угрозы (55% против 100% у `gpt-6.1-sol`) и вопрос «звать ли большую модель».
-- **M5a «Цикл хода»:** ✅ 2026-10-11. Сделано на сервере, работает для NPC под управлением (в чате или идущего за героем).
-  - **Ход до 3 шагов.** Результат вызова возвращается модели в том же ходе. Ответ модели вместе с зашифрованными рассуждениями (`store=False`) уходит в следующий шаг. На токене подписки это проверено (`llm-test --probe-tools`): продолжение не тратит токены на рассуждения. Кэш промпта на подписке не включается.
-  - **Намерения вместо инструментов тела.**
-    - Инструменты: `set_intent`, `give_item`, `end_conversation`, `recall`; `gesture`, `follow_player`, `stop`, `come_closer` убраны.
-    - Проверки по снимку: предмет есть и не надет, цель рядом. Отказ модель получает сразу и поправляется в том же ходе.
-    - Намерение хранится в памяти, а его agenda передаётся планировщику NPC.
-  - **Инциденты.** События складываются в инцидент. Быстрый контур выбирает реакцию тела и жест в паузе, пока думает большая модель. Бегство и драка пока идут в тень (в трассу), потому что их не умеет мост. Код решает, звать ли разговорную модель. Цели инцидента снимаются, когда он кончился. Второй удар за 10 с отпускает NPC к скриптам.
-  - **Бюджет:** 6 вызовов в минуту на NPC и 20 на сервер для вызовов, о которых никто прямо не просил.
-  - **Трасса** каждого хода и каждой реакции в `<data>/traces/`; `gothic-ai replay` прогоняет записанный ход на другой модели.
-  - **Проверено:**
-    - 113 автотестов;
-    - на игре `SAVE=… SCENARIO=m5 scripts/e2e.sh` — 7 из 7, с заглушкой и с живым decider;
-    - регрессия m0 7/7, m2 11/11, m4 10/10;
-    - живой прогон `gpt-6.1-sol` нашёл три ошибки, они исправлены: грубый поиск в `recall`, затирание agenda, неснятые цели инцидента.
-  - **Живой decider на чат-NPC** отвечает за 31–100 мс, но неуверенно (0,2–0,4): реакции не применились. Это материал для M5d.
-- **M5b «Мост и движок»:** ✅ 2026-10-12, протокол v6. Тело NPC получило всё, чем будет управлять быстрый контур:
-  - **Угрозы от других.** `npc_event` сообщает не только о действиях героя:
-    - `monster_near` — NPC чует враждебного монстра;
-    - `monster_attack` — монстр нападает на NPC или на кого-то рядом;
-    - `npc_attack` — другой NPC бьёт этого NPC;
-    - `hero_attacked` — кто-то бьёт героя.
+  **Delayed response (after M3):**
+  - The text of the answer goes to the chat immediately, as the generation (`chat_text`), without waiting for the end of the sentence.
+  - When voiced, the first line is terminated on the first comma (from 12 characters) or approximately on the 10 word, but not on a service word like " c or and ".
+  - Live Measurement on the Game (`gpt-6.1-sol`, VoxCPM2): the first line through 0,47 with after the first token (formerly 0,5–0,9 s), voice through 0,15 s.
+  - Main delay - first token `gpt-6.1-sol`: 2,5–4,6 s, depends on the load. There is no mode without reasoning in this model.
+- **M4 "playtest":** ✅ 2026-10-11, closed by the owner of the project. Not separately checked: autotest to stop the server in the middle of a conversation and 10-minute run without stopping.
+- **Voices NPC (TTS)** — it was previously on the list of "after MVP", it was done 2026-10-11.
+  - **2026-10-27, cloning:** the live run of the user on the real account ended with `4/36 ready, 32 failed in 183.3s`: Inworld answered 429 after two cloning requests per minute. Added waiting for specified Inworld delay with the margin and repeating the same voice, up to six attempts. Fix check – Mok transport with 429 on every third request and sleep replaced, without new real requests; first 36 Vote Preparation – 18–20 Minutes.
+  - **2026-10-27, re-start:** pre-made clones from the previous set are available before checking the source through `storygraph`; the modified set is replaced after reassembly. Preparation clears the remaining `.snapshots-*`, including when the fingerprint is matched.
+  - **2026-10-27, revision:** remote clone returns only its character to the invented voice without turning off Inworld; the Clone instruction contains only `style`. Manual `serve` without `--game-dir` reads the finished set again, and errors in individual snapshots do not cause re-slicing of the unchanged source.
+  - **2026-10-27, training:** `serve --game-dir` in the background, cuts snapshots with its own PCM16/IMA ADPCM decoder and sequentially prepares clones Inworld; before ready, the lines use an invented voice. The installation print and the algorithm version prevent unnecessary slicing, progress gets into the launcher log. Check on the real game: 36/36 snapshots for 88,1 s, the maximum difference in the duration of 0,09 s the; synthetic IMA standard — 0 LSB. Simultaneous Exports of `storygraph --json` Server and `--ou-messages` TTS Ended with Code 0.
+  - **2026-10-27:** original voices of the story NPC are connected only for the game: snapshots and aliases from the local manifest, a separate cache of clones, a preliminary command `clone-originals`, a service switch and a launcher. Shorts keep made-up voices alive; non-cloning providers receive them when rolling back. Fixed delay of ready-made voices in parallel cloning: cache reads to lock, cloning lock and Voice Design separated; checking – Mood with delayed cloning of 2 with and the first chunk of the finished voice before the end of the clone.
+  - **How it works.** Provider - Inworld TTS-2, there is no default spare (before 2026-10-27 they were VoxCPM2 on a GPU server; switch on `--fallback voxcpm`). In the game storytelling NPC from the manifest, they speak clones of original voices on (snapshots user decision 2026-10-27). For the rest of NPC and shorts, the voice is created from the text description of the persona and cached; when you roll back to another provider, you also use a fictional voice.
+  - **Speed on RTX 3090.** First sound via 0,07 s, RTF near 0,5 (synthesis twice as fast as speech), video memory around 7 GB.
+  - **Stream reproduction.** The voice goes into the game in pieces, and the engine starts playing it along with the line. The length of the line is first evaluated with a margin and refined when the synthesis is completed.
+  - Tested on-game (`SCENARIO=tts TTS=voxcpm`): first sound via 0,15 after request; the first line began to sound when 480 ms sound came from 1120. No remark, all lost completely. Before the stream, the first line waited for complete synthesis, about 0,6 s.
+  - **Verified:** `SCENARIO=tts TTS=voxcpm scripts/e2e.sh`, all the lines came to the sound game. Intelligibility verified by reverse recognition via Voxtral: all lines are correctly recognized except for the emphasis "in Khorinis".
+  - ** ChatGPT subscription for TTS is not yet valid.**
+    - Our Own Token: `/v1/audio/speech` responds 401. Realtime-sessions open, but any generation falls from `server_error`.
+    - Voice Codex ( `codex` provider, experimental). `codex app-server` it is logged in via subscription and raises realtime session over WebRTC: only this transport works without the API key, v3 protocol, voice mode ChatGPT (`spruce`, `cove`, `juniper`…). Our credentials code doesn't see. Technically everything works: the session rises beyond 8 s, the first sound through 1–2 s, the line comes in real time.
+    - But it's a conversational model. `appendSpeech` she gets as a result of the agent: reads the text and continues to say his ("I was afraid that the forest took you ..."), and with another instruction replaced the text with a fictional one. There is nothing to interrupt it except to stop the session, so the following lines are shifted.
+    - Therefore, `codex` is not included in the chain by default, it is switched on manually (`--fallback codex`). The API key is available to the provider `openai`.
+  - **Cloud provider `inworld`** (Inworld Realtime TTS-2,  `INWORLD_API_KEY` key in `.env`)added 2026-10-11. Selected by [comparison of TTS providers](../reports/Сравнение%20TTS%20провайдеров%20для%20NPC.md).
+    - The invented voice NPC is once created from the description of the persona (Voice Design, about 4 s a persona). It is then published in the Inworld library and remembered locally. Without publication, the synthesis responds "Unknown voice". Original voices of the story NPC in the game are cloned from snapshots separately from the invented ones.
+    - Missing voice (deleted or key to another workspace) is recreated.
+    -  `voice=Dmitry` option takes the ready voice, and the description of the person then sets the pitch. In the 21 library, the Russian voice; the role of Xardas is suitable for Dmitry and Nikolai.
+    - Measurements from this Mac: first sound through 0,2–0,5 s, synthesis in 4–5 times faster than speech, Flash — 0,2 s Sometimes the first sound comes later to 1,2 s the first sound.
+    - Hold 2 for minutes: With the new TLS connection, the first sound came to ~1 with a later.
+    - Tested on game (`SCENARIO=tts TTS=inworld`): 3 cues from 3 voiced by stream.
+    - The intelligibility is checked through Voxtral. Numbers are pronounced and bent correctly ("three scrolls and two hundred and fifty gold"), and the names Innos, Beliar and Khorinis are recognized with distortions. Stresses in names need to be checked by ear.
+    - Line Mood (2026-10-12) sets the feed: `style` field of the service request ("say angrily, with irritation and force")  `instruction` Inworld. Same voice, same pitch. One sentence of Xardas: an angry remark on 7 dB louder and higher (146 Hz vs. 108 in calm), frightened slower; the first sound is not later than about 0,5 s
+  - **Default chain: `inworld` → subtitles** (with 2026-10-27;  `inworld` → `voxcpm` → subtitles, below – measurements of the time).
+    - The dropped provider skips until background check (`warmup`) sees it working again: after 5 s, then the interval doubles to 2 min. So the lines don't wait for him to say no.
+    -  Inworld Testing – Line with Non-Existing Voice. It's free: Inworld is failing to fusion, first because of credits (402), then because of voice (404). The list of votes is not suitable for this: he also receives an empty score, and after each check, the next line waited for 402 (0,2–0,4 s) to refuse before the reserve vote (2026-10-15).
+    - If both are not available, the service immediately responds with an error, and the 30 server sends lines with subtitles.
+    -  3 connection timeout with: to Inworld and to VoxCPM2 (via Tailscale, the GPU server is not responding and the connection is hanging).
+    - Checked live: everything is available, says Inworld; Inworld unavailable - for 3 c it is excluded and the lines go through VoxCPM2 (first sound 0,09 s); both are not available, but the error is "no voice".
+    - Feeding (`style`): Inworld — `instruction`, VoxCPM2 – controlled cloning of `(style)текст` with reference voices (evil 3,6 dB line louder and higher, frightened at 5 dB; weaker than Inworld; Voxtral it recognizes only the phrase itself, the instruction does not sound out loud), OpenAI — `instructions`. Volume learning only from lines without pitching: the angry line stays louder, and the next calm one doesn’t become quieter.
+  - **VoxCPM2 on audio.cpp** (2026-10-13, decision-making). PyTorch-server replaced by `audiocpp_server` with Q8_0 GGUF. Protocol, address and votes NPC former `server.py` bridge between TTS-service and audio.cpp.
+    - Video memory 3,1 GB instead 7,8.
+    - Synthesis faster: RTF 0,26–0,31 on 3–6 lines with, was 0,54.
+    - First sound later: 0,31 instead of 0,07 (audio.cpp reassembles graphs for each query). It's like the Inworld.
+    -  Voxtral legibility is almost the same: CER 4,8% vs 3,2% in bf16, errors in the same names.
+    - Detailed: [voxcpm_memory.md](../research_notes/voxcpm_memory.md).
+  - **Next steps:** voices NPC.
+- **M5 "Agent cycle":** two models in symbiosis – fast, smart, economical. Detailed: [npc-agent.md](npc-agent.md).
+  - **Fast circuit - a behavioral model** (Strands Decider 2B, 0,03–0,1 s). The basis of life NPC: body, reactions to the world, threats and combat, then routine and habits. It reacts immediately and can call a large model in parallel.
+  - **Slow contour - a conversational model** (`gpt-6.1-sol`, 3–5 s). Conversation, words in incidents, strategy. The body does not control: it transmits intention (goal, whom to count on, attitude to the hero, agenda) and promises (give the object, end the conversation).
+  - **Code** checks the promises before the game, decides when to call the big model (apparently, someone will hear, once the incident, the budget), discards its late answers and releases the beaten NPC to the scripts.
+  - **Where the fast model is weak, we train it.** Now it is a threat (55% vs 100% in `gpt-6.1-sol`) and the question "of whether to call the big model".
+- **M5a "Cycle of stroke":** ✅ 2026-10-11. Made on a server, works for NPC under control (in chat or following a hero).
+  - **Going to 3 steps.** The result of the call is returned to the model in the same course. The model’s response, along with encrypted reasoning (`store=False`) goes into the next step. On the subscription token it is verified (`llm-test --probe-tools`): continuation does not spend tokens on reasoning. Cash Prompt on the subscription is not included.
+  - **Intentions instead of body tools.**
+    - Tools: `set_intent`, `give_item`, `end_conversation`, `recall`; `gesture`, `follow_player`, `stop`, `come_closer` cleaned.
+    - Checks on the picture: the object is and is not wearing, the target is near. The model receives a refusal immediately and recovers in the same process.
+    - Intention is stored in memory and its agenda is passed to the scheduler NPC.
+  - **Incidents.** Events add up to an incident. Fast circuit picks body reaction and gesture in pause while the big model thinks. The fight and the run are still in the shadows (in the track), because the bridge can not do it. The code decides whether to call a conversational model. The objectives of the incident are removed when it is over. Second hit for 10 with releases NPC to scripts.
+  - **Budget:** 6  NPC and 20 calls per minute to the server for calls that no one has asked for.
+  - **Circuit** each step and each reaction in the `<data>/traces/`; `gothic-ai replay` sprints the recorded move on another model.
+  - **Verified:**
+    - 113 test-test;
+    -  `SAVE=… SCENARIO=m5 scripts/e2e.sh` — 7 from 7, with a stub and live decider;
+    - regression m0 7/7, m2 11/11, m4 10/10;
+    -  `gpt-6.1-sol` 's live run found three errors, they were fixed: rough `recall` search, agenda wiping, unshooted incident targets.
+  - **Live decider on chat-NPC**  31–100 ms, but uncertain (0,2–0,4): no reactions. This is material for M5d.
+- **M5b "Bridge and engine":** ✅ 2026-10-12, protocol v6.  NPC 's body has everything that the fast circuit will control:
+  - **Threats from others.** `npc_event` not only does he report the actions of the hero:
+    - `monster_near` — NPC smells a hostile monster;
+    - `monster_attack` — the monster is attacking NPC or someone nearby;
+    - `npc_attack` — another NPC hits that one NPC;
+    - `hero_attacked` — someone hitting a hero.
 
-    У события есть `other` (символ напавшего) и `other_name`.
-  - **Восприятия, как в оригинале.** Движок теперь порождает `PERC_DRAWWEAPON`, когда герой достаёт оружие, и `PERC_ASSESSTHREAT`, когда целится в NPC: стражники и остальные реагируют по своим скриптам. `ASSESSGIVENITEM` не сделан: в игре нечем отдать NPC предмет, кроме торговли.
-  - **Новые действия** для захваченных NPC (`action`) и свободных (`npc_act`):
-    - `fight` и `flee` — родной бой и бегство игры (`ZS_ATTACK` / `ZS_FLEE`). Захваченного NPC мост на время состояния отдаёт скриптам, потом забирает обратно;
+    The event has a `other` (symbol of the attacker) and `other_name`.
+  - **Perceptions as in the original.** The engine now generates `PERC_DRAWWEAPON` when the hero pulls out a weapon, and `PERC_ASSESSTHREAT` when he targets NPC: the guards and others respond to their scripts. `ASSESSGIVENITEM` not made: there is nothing to give NPC except trade.
+  - **New actions** captured NPC (`action`) and free (`npc_act`):
+    - `fight`  `flee` - native fight and flight of the game (`ZS_ATTACK` / `ZS_FLEE`). The bridge captured by NPC gives the scripts for the period of state, then takes it back;
     - `draw_weapon`, `remove_weapon`;
-    - `say_svm` — родная озвученная реплика;
-    - `start_activity` — занятие `ZS_*` у точки на N игровых минут;
-    - `set_routine` — другой вариант распорядка.
+    - `say_svm` — eulogist;
+    - `start_activity` —  `ZS_*` at a point on N game minutes;
+    - `set_routine` — erroneous.
 
-    Цели с общим символом (монстры, `WOLF`) мост берёт ближайшими живыми.
-  - **Распорядок:** запрос `routine` возвращает записи распорядка, варианты распорядка из скриптов и текущее состояние NPC.
-  - **Реплики свободных NPC.** `say` работает и для NPC без захвата. С `overlay` реплика звучит на ходу, мимо очереди ИИ: NPC продолжает бежать или драться. Сервер выдаёт такие реплики по одной; реплики хода по срочному инциденту идут на ходу.
-  - **Быстрый контур.** Варианты «драться», «бежать», «отступить» теперь исполнимы. С 2026-10-13 они применяются по умолчанию; `serve --no-apply-threats` оставляет их в тени, только в трассе.
-  - **Для тестов** (`-devmode`): `debug spawn` создаёт существо между NPC и героем, `debug player_weapon` заставляет героя достать или убрать оружие.
-  - **Проверено на игре, `SAVE=… SCENARIO=m5b scripts/e2e.sh` — 14 из 14:**
-    - Ксардас почувствовал обнажённое оружие героя с 1,7 м;
-    - на призванного волка пришло событие `monster_near`, а когда волк напал на героя — `hero_attacked`;
-    - свободный Ксардас убил волка за 2–3 с;
-    - захваченный: достал и убрал оружие, сказал реплику из SVM, убил волка за 4–10 с («цель повержена»), бежал от другого волка — и всё это время оставался под управлением;
-    - реплика на ходу стартовала через 0,05 с, пока NPC шёл к своей точке, а обычная реплика ждала 5 с;
-    - распорядок прочитан: `ZS_READ_BOOKSTAND` в башне, 5 вариантов. Ксардас сел у костра, `set_routine START` вернул его к книжной стойке.
-  - **Регрессия:** m0 7/7, m2 11/11, m4 10/10, m5 7/7.
-  - **Что выяснилось:**
-    - пока NPC идёт, движок не берёт речь из его очереди, поэтому обычная реплика свободного NPC ждёт его прихода;
-    - бой в дальнем углу может не начаться, если цель недосягаема: тогда действие заканчивается по сроку;
-    - реплика на ходу с потоковым голосом TTS на игре не проверялась, только с субтитрами.
-- **M5c «Быстрый контур ведёт день»:** ✅ 2026-10-12. Свободными NPC — не в чате и не идущими за героем — теперь правит поведенческая модель (g5, дообученная в M5d), а скрипты стали запасным путём. Подробно: [npc-agent.md](npc-agent.md#свободные-npc-m5c).
-  - **Угрозы от других решает быстрая модель, и первой.**
-    - Мост задерживает у скриптов NPC угрожающее восприятие (протокол v6: `threat_control`, `perception_held`, `hold_verdict`): монстр рядом или рычит, монстр или NPC напал.
-    - Модель отвечает в срочной полосе: драться или бежать (родной бой игры), звать на помощь или стражу.
-    - Скрипты не получают угрозу, только если модель уверенно взяла тело на себя (драка, бегство). Иначе — крик, неуверенность, нет ответа за 0,6 с, сервер отключился — скрипты реагируют как обычно.
-    - Преступления самого героя остаются у скриптов: переделка преступлений и репутации — отдельно, позже.
-    - События моста переименованы под сцены, на которых учили g5: «Волк идёт на тебя», «Волк напал на тебя», «Рядом драка: …».
-  - **Слова свободных NPC.**
-    - После срочной реакции или угрозы планировщик спрашивает `escalate` (0–4).
-    - Со среднего уровня 2,5 разговорная модель говорит за NPC на ходу, если герой ближе 20 м или видит NPC, не чаще раза в 30 с, в рамках бюджета.
-    - Модель знает, что случилось и что тело уже сделало. Ей доступны только `set_intent` и `recall`.
-  - **Конец угрозы.**
-    - Мост сообщает `monster_killed`: монстр убит героем, другим NPC или самим NPC. Удары героя по монстру больше не приходят как его нападение, а убитый монстр — как убийство.
-    - Угрозы от этого монстра снимаются, и в состоянии остаётся, чем он был для NPC («Волк, который напал на тебя»).
-    - Если убил герой, NPC может его поблагодарить, отношение к герою спрашивается снова.
-    - События во время боя (оружие в руках) копятся и решаются сразу после него.
-    - Если NPC говорил об угрозе и она кончилась, он получает ещё одну короткую реплику, даже ниже порога `escalate` («а волк-то был не такой уж страшный»). Свою победу скрипты и так заканчивают стандартной фразой, поэтому своей реплики-комментария к ней планировщик не добавляет.
-  - **Слова и тело заодно.**
-    - Зов на помощь забирает тело: NPC кричит на бегу и убегает от угрозы. Скрипты угрозу не получают и в драку его не ведут. К герою он не бежит: рядом с героем игра заводит неотыгранный важный диалог NPC.
-    - Цели разговорной модели для свободного NPC («бежать», «драться», «искать помощи у X») выполняет тело через планировщик. Когда угроз нет, цель снимается.
-    - На игре `SCENARIO=rescue` и `rescue_self` (пастух Малет, волк; его убивает герой или сам Малет):
-      - с живой g7 и gpt-6.1-sol — 8 из 8, по два прогона подряд: крик и бегство, слова на бегу, потом благодарность («ты убил волка — теперь и я, и овцы в безопасности!») или своя победа («сам справился, а уж думал — загрызёт!»);
-      - с живой g5 тело верное (бегство, благодарность), но `escalate` 1,4–2,5, ниже порога, и слов нет.
-  - **День NPC.**
-    - Раз в игровой час (≈4 мин) тихий NPC выбирает занятие на ближайший час: из своего распорядка (запрос `routine`) и привычек персоны.
-    - Другие варианты распорядка не предлагаются: они сюжетные (ритуал, смерть).
-    - Выбор становится `start_activity` на час, дальше распорядок идёт сам.
-  - **Живая g5:**
-    - на угрозах: крестьянин зовёт на помощь, ополченец и Ксардас дерутся с волком (0,93–0,95), наёмник — с орком (0,97); `escalate` 3,2–3,5, когда напали на самого NPC, и около 1, когда монстр только рядом;
-    - на дне: крестьянин работает в 15:00 (0,93), в 19:30 по привычке пьёт пиво у костра (0,88), трактирщик спит в 23:30, Ксардас размышляет о драконах (0,51).
-  - **Проверено на игре:** `SAVE=… SCENARIO=m5c scripts/e2e.sh` — 4 из 4, с заглушкой поведенческой модели. Ксардас сам выбрал занятие из своего дня. Волк: угроза удержана, через 0,1 с тело вступило в бой, вердикт `server`, затем слова на ходу.
-  - **Регрессия с живой моделью:** m0 7/7, m2 11/11, m4 10/10, m5 7/7, m5b 14/14.
-  - **Что выяснилось:**
-    - скрипты реагируют на угрозу в тот же кадр, поэтому без перехвата быстрая модель всегда опаздывала;
-    - на «монстр рядом» g5 часто не уверена, тогда реагируют скрипты, — а на нападение уверена;
-    - у Ксардаса в распорядке одно занятие (книжная стойка), его день разнообразят привычки.
-- **M5d «Дообучение быстрой модели»:** постоянный цикл, первая итерация 2026-10-12: g5 ([decider-service/tuning](../decider-service/tuning/README.md)), реакции 97%, вопрос `escalate`.
-  - Сцены из генератора и из трасс игры; эталон даёт `gpt-6.1-sol` по 10 сцен за вызов.
-  - LoRA по открытому рецепту Strands на GPU-сервере, около 11 ч. На это время сервисы GPU останавливаются, окна согласуем.
-  - Новая версия выкатывается, только если лучше на eval и ни одна категория не просела больше чем на 2 п. п.
-  - После дообучения вопрос «звать ли большую модель» переходит к быстрой модели.
-- **M5e «Живой разговор»:** ✅ 2026-10-12, протокол v7. Окна чата больше нет: разговор — события в мире, а не режим. Подробно: [npc-agent.md](npc-agent.md#живой-разговор-m5e).
-  - **Зачем.** Окно забирало клавиатуру и мышь, поэтому герой стоял. NPC при этом захватывался, его распорядок выключался. Push-to-talk работал только в открытом окне.
-  - **Движок и мост:**
-    - удержание T где угодно — голос; все клавиши, кроме T, идут в игру, герой бежит и дерётся, пока говорит. `ptt_*` несут фокус героя;
-    - короткое T открывает строку ввода внизу; клавиатура занята, только пока она открыта;
-    - фраза героя видна субтитром «Ты -> Имя: …», адресата называет сервер;
-    - `hush` обрывает NPC: голос, невысказанные реплики, субтитр;
-    - снимок по запросу и для свободного NPC; в `npc_roster` — скриптовое состояние NPC и идёт ли он;
-    - для тестов: `debug ptt` и `debug type` — клавиша T и строка ввода путями игрока, `debug player_goto` — перенести героя.
-  - **Сервер** ([talk.py](../server/src/gothic_ai/talk.py)):
-    - **кому сказано, решает код:** имя во фразе в любом падеже → фокус → текущий собеседник ближе 8 м → ближайший NPC перед героем;
-    - **беседа** — мягкое состояние без захвата. Кончается прощанием NPC или когда герой дальше 10 м и 20 с тишины;
-    - **тело в беседе** выбирает быстрый контур (новый вопрос `posture`): слушать, продолжать занятие, идти рядом, уйти. Если модель не уверена, решает код: стоящий слушает, занятый продолжает;
-    - **вид реплики по телу:** слушает — обычная, с жестами; иначе — на ходу;
-    - **захват** — только пока телу есть что делать: слушать, идти рядом, отдать предмет, следовать за героем;
-    - **перебивание:** герой заговорил — реплика обрывается, в память идёт только сказанное и ремарка «перебил»;
-    - **свидетели** ближе 10 м запоминают фразу героя без вызова LLM;
-    - **действия героя посреди беседы** (оружие, удар, ушёл, не дослушав) попадают в память собеседника;
-    - пока NPC в беседе, планировщик не трогает его тело, кроме угроз.
-  - **Не трогаем** квестовые диалоги игры (клавиша действия и варианты ответов): они скриптовые и остаются модальными.
-  - **Проверено:**
-    - 137 автотестов;
-    - на игре `SAVE=… SCENARIO=m5e scripts/e2e.sh` — 7 из 7: строка по фокусу, голос по имени, меч посреди беседы, перебивание (сказано 78 из 315 символов), свидетель, конец беседы на 16 м, идущий NPC ответил на ходу;
-    - регрессия: m0 7/7, m2 11/11, m3 5/5 (голос теперь через новый путь), m4 9/9, m5 7/7, m5b 14/14, m5c 4/4, tts 2/2;
-    - живая g5 на `posture`: 23–87 мс, 6 из 8 сцен как ожидалось; модель тянет к «слушать» — материал для M5d.
-  - **Не проверено на игре:** как выглядят строка ввода и субтитры (игра в фоне), обрыв потокового голоса TTS.
-- **M6 «Знает мир»:** ✅ 2026-10-12. NPC знает мир из оригинальных скриптов, и только в той мере, в какой до этого дошёл сюжет. Подробно: [npc-agent.md](npc-agent.md#знания-о-мире-m6).
-  - **Основа — [граф сюжета](story-graph.md)** (этапы 0–5, из соседней ветки, уже в `main`). Второй разбор скриптов не понадобился, мост и протокол не менялись: хватило `story_state` и `story_eval`.
-  - **Что знает NPC:**
-    - свои диалоги с репликами и вариантами ответа;
-    - квесты, которые эти диалоги двигают или читают;
-    - разговоры своего круга — амбиентные «Что новенького?» по гильдии, голосу и миру, как их раздают скрипты.
-  - **Фильтр по сюжету, а не по ситуации**, трёхзначная логика:
-    - глава, переменные, чужие услышанные диалоги и смерти известны;
-    - предметы, время, расстояния неизвестны и ничего не скрывают;
-    - свои диалоги NPC — ход разговора, но то, что ждёт его будущего диалога, скрыто вместе с ним.
+    Targets with a common symbol (monsters, `WOLF`) the bridge takes the nearest living ones.
+  - **Schedule of arrangements:**  `routine` returns routine records, scripting options, and current status NPC.
+  - **Remarks of free NPC.** `say` it also works for NPC without capture. With `overlay`, a line sounds on the go, past the AI queue: NPC keeps running or fighting. The server gives such lines one by one; the emergency response to the incident is on the move.
+  - **Fast contour.** The options of "fight", "run", "retreat" are now feasible. With 2026-10-13, they are applied by default; `serve --no-apply-threats` they leave them in the shadows, only on the road.
+  - **For tests** (`-devmode`): `debug spawn` creates a creature between NPC and the hero, `debug player_weapon` forces the hero to reach or remove the weapon.
+  - **Checked in the game, `SAVE=… SCENARIO=m5b scripts/e2e.sh` — 14 from 14:**
+    - Xardas felt the hero's naked weapon with 1,7 m;
+    - the event `monster_near` came to the drafted wolf, and when the wolf attacked the hero, the wolf was killed — `hero_attacked`;
+    - free Xardas killed a wolf for 2–3 s a;
+    - captured: Takes out and removes a weapon, says a SVM line, kills a wolf for 4–10 s ("target down"), runs from another wolf - and all the while remains under control;
+    - the line on the move started through 0,05 s.bye NPC he was walking to his place, and the usual line was waiting 5 s;
+    - schedule read: `ZS_READ_BOOKSTAND` in tower, 5 variants. Xardas sat by the fire, `set_routine START` brought him back to the book counter.
+  - **Regression:** m0 7/7, m2 11/11, m4 10/10, m5 7/7.
+  - **What's it that turns out:**
+    - while NPC is running, the engine does not take speech from its turn, so the usual line of free NPC is waiting for it to arrive;
+    - the fight in the far corner may not start if the goal is not reachable: then the action ends on time;
+    - the TTS voice streaming line on the move was not checked on the game, only with subtitles.
+- **M5c "Fast contour leads the day":** ✅ 2026-10-12. Free NPC Not in a chat room or following a hero, but now a behavioral model rules (g5, trained in M5d), and scripts became a backup. Detailed: [npc-agent.md](npc-agent.md#free-npc-m5c).
+  - **Threats from others are solved by a fast model, and the first one is the first.**
+    - The bridge delays the threat perception of NPC scripts (Protocol v6: `threat_control`, `perception_held`, `hold_verdict`): Monster near or growling, monster or NPC attacked.
+    - The model responds in an urgent lane: fight or run (native battle of the game), call for help or guards.
+    - Scripts don’t get threatened only if the model confidently takes over the body (fight, flight). Otherwise – screaming, uncertainty, no response for 0,6 s, server is disconnected – scripts react as usual.
+    - The crimes of the hero remain in the scripts: the reworking of crimes and reputation – separately, later.
+    - The events of the bridge were renamed as scenes in which g5"was taught: The wolf comes"at "you, The wolf attacked"you, "Near the fight: …".
+  - **Free words NPC.**
+    - After an urgent reaction or threat, the planner asks for a response `escalate` (0–4).
+    - From the average 2,5 level, the conversational model speaks for NPC on the go if the hero is closer to 20 m or sees NPC, no more than once in 30 s, within budget.
+    - The model knows what happened and what the body has already done. It is only available in `set_intent` and `recall`.
+  - **The End of the Threat.**
+    - Bridge reports `monster_killed`: Monster killed by hero, other NPC or himself NPC. The hero’s blows to the monster no longer come as his attack, and the murdered monster as murder.
+    - The threats from this monster are removed and in a state of being left behind as it was for NPC ("The Wolf Who Attacked You").
+    - If a hero is killed, NPC can thank him, the attitude to the hero is asked again.
+    - Events during the battle (weapons in hands) accumulate and are resolved immediately after it.
+    - If NPC spoke of a threat and it was over, it gets another short line, even below the `escalate` ("threshold and the wolf wasn't that scary after all"). The scripts and so end their victory with a standard phrase, so the scheduler does not add his comment-commentary to it.
+  - **Words and body together.**
+    - Call for help takes body: NPC screams on run and runs away from threat. Scripts do not receive a threat and do not lead him into a fight. He does not run to the hero: next to the hero, the game starts an important dialogue NPC.
+    - The goals of the conversational model for free NPC ("run", "fight", "seek help from X") are performed by the body through the scheduler. When there are no threats, the target is removed.
+    -  `SCENARIO=rescue` and `rescue_self` (Malet, Wolf, Shepherd; he is killed by a hero or by Malet himself):
+      - with live g7 and gpt-6.1-sol — 8 from 8, two runs in a row: scream and run, words on the run, then gratitude (you"killed the wolf - now I and the sheep are safe!") or your victory ("you coped, and I thought - will eat!");
+      - with a live g5 body faithful (flight, gratitude), but `escalate` 1,4–2,5, below the threshold, and no words.
+  - **Day NPC.**
+    - Once in a game hour (≈4 min), the quiet NPC chooses to take a class for the next hour: from its schedule ( `routine` request) and the habits of the person.
+    - Other options are not offered: they are plot (ritual, death).
+    - The choice becomes `start_activity` for an hour, then the order goes by itself.
+  - **Alive g5:**
+    - threats: peasant calls for help, militiaman and Xardas fight with wolf (0,93–0,95), mercenary - with orc (0,97); `escalate` 3,2–3,5, when the NPC itself was attacked, and around 1, when the monster is only nearby;
+    - at the bottom: a peasant works in 15:00 (0,93), in 19:30 he drinks beer by the fire (0,88), an innkeeper sleeps in 23:30, Xardas thinks about dragons (0,51).
+  - **Tested at the game:** `SAVE=… SCENARIO=m5c scripts/e2e.sh` — 4 from 4, with a stubbed behavioral model. Xardas chose the occupation from his day. Wolf: Threat held, via 0,1 with body engaged, `server` verdict, then words on the move.
+  - **Regression with a live model:** m0 7/7, m2 11/11, m4 10/10, m5 7/7, m5b 14/14.
+  - **What's it that turns out:**
+    - scripts respond to the threat in the same frame, so without interception, the fast model was always late;
+    - " g5 is often unsure of the monster next to and then the scripts react, and I am sure that the attack is not safe;
+    - xardas has one lesson (book stand), his day is diversified habits.
+- **M5d "Advanced training of the fast model":** constant cycle, first iteration of 2026-10-12: g5 ([decider-service/tuning](../decider-service/tuning/README.md)), 97% reactions, question `escalate`.
+  - Scenes from the generator and from the tracks of the game; the standard gives `gpt-6.1-sol` on 10 scenes per call.
+  - LoRA open-source Strands recipe on a GPU server, around 11 h.  GPU services are stopped and windows are matched.
+  - The new version will only roll out if it is better on eval and no category has sunk more than on 2 p.
+  - After further training, the question of "whether to call a large model" goes to the fast model.
+- **M5e "Live conversation":** ✅ 2026-10-12, protocol v7. Chat window no longer: conversation is world events, not mode. Detailed: [npc-agent.md](npc-agent.md#live-conversation-m5e).
+  - **Rationale.** The window took away the keyboard and mouse, so the hero stood there. NPC he was in the process of being shut down, and his schedule was shut down. Push-to-talk it only worked in an open window.
+  - **Engine and bridge:**
+    -  T Holding Anywhere – Voice; all keys except T go into the game, the hero runs and fights while he speaks. `ptt_*` focal;
+    -  T opens the input bar at the bottom; the keyboard is occupied only while it is open;
+    - the phrase of the hero is visible with the subtitle "You -> Name: ...", the addressee calls the server;
+    - `hush` cuts NPC: voice, unspoken lines, subtitles;
+    - photo on request and for free NPC;  `npc_roster` is the script state of NPC and is it;
+    -  `debug ptt` and `debug type` – T key and player path input string, `debug player_goto` – hero transfer.
+  - **Server** ([talk.py](../server/src/gothic_ai/talk.py)):
+    - **who's told, decides the code:** name in phrase in any case → focus → current interlocutor closer to 8 m → the nearest NPC in front of the hero;
+    - **conversation** — softness. Ends with NPC 's farewell or when the hero is further 10 m and 20 from silence;
+    - **chatter-body** chooses a fast circuit (new `posture` question): listen, continue with class, walk next to, leave. If the model is not sure, the code decides: the standing listens, the busy continues;
+    - **lineage:** hearing, normal, gestured; otherwise;
+    - **grab** — only as long as the body has something to do: listen, walk next to, give the object, follow the hero;
+    - **interruption:** the hero spoke - the line is cut off, in memory there is only what was said and the remark "broke down";
+    - **witness**  10 m remember the phrase of the hero without a call LLM;
+    - **the hero's actions in the middle of a conversation** (weapons, strike, left without listening to) them fall into the memory of the interlocutor;
+    - while NPC is in conversation, the planner does not touch his body, except threats.
+  - **Don't touch** quest dialogs of the game (action key and answer options): they are scripted and remain modal.
+  - **Verified:**
+    - 137 test-test;
+    -  `SAVE=… SCENARIO=m5e scripts/e2e.sh` — 7 from 7: line by focus, voice by name, sword in the middle of conversation interrupting (said 78 of 315 characters), witness, end of conversation at 16 m, going NPC answered on the move;
+    - regression: m0 7/7, m2 11/11, m3 5/5 (voice now on a new path), m4 9/9, m5 7/7, m5b 14/14, m5c 4/4, tts 2/2;
+    -  g5 live on `posture`: 23–87 ms, 6 from 8 scenes as expected; the model is drawn to "listen" – the material for M5d.
+  - **Not checked on the game:** what do the input string and subtitles look like (play in the background), the streaming voice break TTS.
+- **M6 "Knows the world":** ✅ 2026-10-12. NPC he knows the world from the original scripts, and only to the extent that the plot has reached this point. Detailed: [npc-agent.md](npc-agent.md#knowledge-of-world-m6).
+  - **Basis — [plot-line](story-graph.md)** (0–5 steps, from the adjacent branch, already in `main`). The second analysis of scripts was not needed, the bridge and protocol did not change: `story_state` and the new protocol were enough `story_eval`.
+  - **He knows NPC:**
+    - dialogues with lines and answers;
+    - the quests that these dialogues move or read;
+    - conversations of their own circle - ambient "What's new?" in the guild, voice and world, as they are distributed by scripts.
+  - **Filter by story, not by situation**, three-valued:
+    - the chapter, variables, others' heard dialogues and deaths are known;
+    - things, time, distances are unknown and nothing is hidden;
+    -  NPC is the course of the conversation, but what awaits its future dialogue is hidden with it.
 
-    Итог: «было» (герой слышал), «можно рассказать», «скрыт» (будущее).
-  - **Модель видит** в каждом ходе блок «Что ты знаешь» (1,5–3 тыс. знаков): глава, что герой уже слышал, о чём можно рассказать, дела с состоянием квеста, слухи круга. Тему целиком отдаёт `recall`, он ищет и в памяти разговоров, и в знаниях. В правилах персоны — «будущего не знаешь». Биография Ксардаса — только личность и прошлое.
-  - **Проверено:**
-    - 219 автотестов, из них 7 на знания, один — на настоящем графе игры;
-    - на игре `SAVE=… SCENARIO=m6 scripts/e2e.sh` — 5 из 5:
-      - Ксардас в главе 1 знает свой разговор о Глазе Инноса и ни одной темы главы 3;
-      - диалог, сыгранный из меню, в следующем ходе стал «герой это слышал»;
-      - при `KAPITEL = 3` открылись «Я вернулся из Долины Рудников» и «Что, черт возьми, произошло здесь?»;
-      - Лобарт у себя на ферме знает работу на поле и что говорят жители окрестностей;
-      - `recall` вернул тему целиком;
-    - регрессия m0–m5e, rescue, graph, lie, repair, vlie, vcheck, rumor, amends, tts — всё зелёное.
-  - **Живая `gpt-6.1-sol`**, пробы со знаниями и без:
-    - **«Что мне теперь делать?»** Ксардас со знаниями ответил по канону: в Хоринис, к паладинам, за Глазом Инноса, и маги не должны о нём знать. Без знаний выдумал «поговори с Ватрасом».
-    - **«Сколько заплатишь за репу?»** Лобарт со знаниями ответил ровно как в игре: «пять золотых или одежда на десять дешевле». Без знаний — «сначала собери, а там посмотрим».
-    - **Будущее** («что будет с Глазом», «кто такие Ищущие», «сколько драконов») не раскрыл ни один вариант.
-    - **Задержка.** API сегодня медленное: 5–7 с до первого слова с блоком и без. Заметной разницы из-за блока нет. Лишний шаг `recall` добавляет около 4 с, и модель зовёт его за подробностями темы.
-    - **Сбои.** Два хода из ~20 оборвались на стороне API: один раз 40 с без ответа, один раз пустой второй шаг после «Хм…». Повторы прошли. После этого у хода появились сроки: 15 с на ответ модели, один повтор шага ([npc-agent.md](npc-agent.md#ход-разговорной-модели)).
-  - **Не сделано:**
-    - книги и письма (`ItWr_*`) — граф их не поднимает;
-    - реплики внутри непрозрачных помощников (обучение, кража);
-    - кто где живёт («где найти Хагена?») — только то, что есть в разговорах круга;
-    - у постоянных «Что нового?» герой мог слышать вариант прошлой главы.
-- **Инструменты NPC, первая волна** ([npc-tools.md](npc-tools.md)): сделки ведёт сессия графа сюжета, протокол v10.
-  - **Восприятие NPC (шаг 4):** ✅ 2026-10-12, протокол v11. NPC видит движковым зрением, знакомых называет по имени, незнакомцев описывает по доспеху. Подробно: [npc-agent.md](npc-agent.md#восприятие-npc).
-  - **Названия мест (шаг 5):** ✅ 2026-10-13. 388 мест острова названы по-русски и по-английски из точек мира и распорядков: «в кузнице Гарада» вместо `NW_CITY_SMITH_FIRE`. Подробно: [npc-agent.md](npc-agent.md#названия-мест-шаг-5).
-  - **Память увиденного (шаг 6):** ✅ 2026-10-13, протокол v12. NPC помнит, где, когда и каким видел героя и знакомых, и по этой памяти уличает ложь «я всё утро был в городе». `check_claim` смотрит движковым зрением, а не по расстоянию. Подробно: [npc-agent.md](npc-agent.md#память-увиденного-шаг-6).
-- **Инструменты NPC, вторая волна** ([план](npc-tools.md#план-второй-волны)): шаги 1, 2, 5–7 ведёт эта сессия, 3–4 (свидетель, встречи) — параллельная.
-  - **Инициатива (шаг 1):** ✅ 2026-10-13. NPC с заботой о герое (долг, раскрытая ложь) сам подходит и заговаривает первым; подойти ли, решает быстрая модель по характеру, код страхует сюжет, важные диалоги скриптов и квоту. Подробно: [npc-tools.md](npc-tools.md#сделано-инициатива).
-  - **Двое при герое (шаг 2):** ✅ 2026-10-13, протокол v15. Слух о лжи героя, переходя от одного NPC к другому рядом с ним, звучит сценой: 2–4 реплики по очереди, своими голосами, друг другу; герой может перебить и спросить. Вдали — как раньше, фактом. Подробно: [npc-tools.md](npc-tools.md#сделано-двое-при-герое).
-  - **Быт от забот (шаг 6):** ✅ 2026-10-13, в тени. Меню часа быстрой модели: занятия своего распорядка с местом и временем и походы по заботам — рассказать новость знакомому (при герое это сцена шага 2), помолиться после увиденной смерти, запить потерю в таверне; каждый поход оставляет факт. Мёртвые варианты убраны, планировщик поправлен. g8b причину похода не замечает, поэтому меню сначала только писалось в трассу. С 2026-10-13 оно применяется по умолчанию, замера дня на дообученной g9e ещё нет; `--no-apply-day` возвращает тень. Подробно: [npc-tools.md](npc-tools.md#сделано-быт).
-- **Таймаут хода:** ✅ 2026-10-12. Модель молчит 15 с — шаг спрашивается снова, один раз за ход.
-- **Реплики в бою:** ✅ 2026-10-13. В бою реплику говорит быстрая локальная модель (Gemma 4 12B на llama.cpp, `gothic-gemma`), а `gpt-6.1-sol` в том же ходе только действует. Её кэш прогревается историей NPC в бою, поэтому первое слово приходит через ~0,4 с вместо 3,7 с. Включена по умолчанию (там же, где decider; `--no-quick` выключает). На игре m5 — 8 из 8. С 2026-10-14 Gemma говорит и первые слова на фразу героя, и отклик на приказ; поведенческой модели оставлено только тело, заготовки звуков удалены. Подробно: [npc-agent.md](npc-agent.md#реплики-в-бою-быстрая-модель).
-- **Дальше:** много NPC, квесты по шаблонам, сюжетные линии — в [исследовании](../reports/Выбор%20базы%20для%20ИИ%20в%20Gothic.md) и в [графе сюжета](story-graph.md) (режиссёр).
+    The "result:" (was the hero)heard, "you can tell,"hidden" the (future).
+  - **Model sees** in each course, the block "What You Know" (1,5–3 thousand characters): the chapter that the hero has already heard, what can be told, the affairs with the state of the quest, the rumors of the circle.  `recall` gives the whole topic, it looks for both conversation memory and knowledge. The rules of the person – "you do not know the future". Biography of Xardas - only the personality and past.
+  - **Verified:**
+    - 219 autotests, including 7 for knowledge, one on the real graph of the game;
+    -  `SAVE=… SCENARIO=m6 scripts/e2e.sh` — 5 from the game 5:
+      - Xardas in 1 chapter knows his conversation about Innos' Eye and no chapter topics 3;
+      - the dialogue played from the menu became the hero heard "it in the next move";
+      -  `KAPITEL = 3` opened with "I'm Back from the Valley of the" "Mines and What the hell happened here.?";
+      - Lobart knows the work on the field and what the inhabitants of the surrounding area say;
+      - `recall` it's a whole new thing;
+    - regression m0–m5e, rescue, graph, lie, repair, vlie, vcheck, rumor, amends, tts – all green.
+  - **Alive `gpt-6.1-sol`**, knowledge-based and non-knowledge-based testing:
+    - **"What do I do now?"** Xardas answered with knowledge according to the canon: to Khorinis, to the paladins, beyond the Eye of Innos, and sorcerers should not know about him. Without knowledge, I "invented talk to Vatras".
+    - **"How much you'll pay for turnips?"** Lobart answered with knowledge exactly as in "the game: Five gold or clothes ten cheaper.". Without knowledge, "Pick it up first, and we’ll see.".
+    - **The future** ("what will happen to"the "Eye, Who are the"Seekers, How many"dragons?) did not reveal any variant.
+    - **Delay.** API today is slow: 5–7 from to the first word with and without a block. There is no noticeable difference due to the block.  `recall` adds around 4 c, and the model calls it for the details of the topic.
+    - **Failures.** Two moves from ~20 ended on the API side: once 40 with no response, once empty second step after "Hmm…". Repeats passed. After that, the turn had a timeline: 15 with the model response, one step repeat ([npc-agent.md](npc-agent.md#the-progress-of-the-conversational-model)).
+  - **Not done:**
+    - books and letters (`ItWr_*`) - the graph does not raise them;
+    - lines inside opaque assistants (training, theft);
+    - who lives where ("Where to find Hagen?") - only what is in the conversations of the circle;
+    - the constant "What’s new?" could have heard a version of the previous chapter.
+- ** NPC tools, first wave** ([npc-tools.md](npc-tools.md)): the transaction is conducted by the session of the plot graph, the protocol v10.
+  - **Perception of NPC (step 4):** ✅ 2026-10-12, protocol v11. NPC sees motor vision, calls friends by name, describes strangers by armor. Detailed: [npc-agent.md](npc-agent.md#perception-npc).
+  - **Place names (step 5):** ✅ 2026-10-13. 388 the islands are named in Russian and English from the points of the world and orders: "in the forge of Garada" instead of `NW_CITY_SMITH_FIRE`. Detailed: [npc-agent.md](npc-agent.md#place-names-step-5).
+  - **Memory of what you saw (step 6):** ✅ 2026-10-13, protocol v12. NPC he remembers where, when and how he saw the hero and friends, and from this memory, the lie is caught "I was in the city all morning.". `check_claim` he looks at the eye, not at the distance. Detailed: [npc-agent.md](npc-agent.md#memory-of-what-you-saw-step-6).
+- ** NPC tools, second wave** ([plan](npc-tools.md#second-wave-plan)):  1, 2, 5–7 leads this session, 3–4 (witness, meeting) leads parallel.
+  - **Initiative (step 1):** ✅ 2026-10-13. NPC he is the first (to speak and to) speak with the first to speak; whether to approach, decides a fast model by nature, the code insures the plot, important script dialogues and quota. Detailed: [npc-tools.md](npc-tools.md#done-initiative).
+  - **Two at the hero (step 2):** ✅ 2026-10-13, protocol v15. The rumor of the hero’s lies, passing from one NPC to another next to him, sounds like a scene: 2–4 lines in turn, with their voices, each other; the hero can interrupt and ask. Away - as before, by fact. Detailed: [npc-tools.md](npc-tools.md#done-two-in-front-of-a-hero).
+  - **Be from care (step 6):** ✅ 2026-10-13, shadowy. Menu of the hour of the fast model: classes of your routine with time and place and hikes on worries - tell the news to a friend (when the hero is a scene of the step 2), pray after the death seen, drink down the loss in the tavern; every trip leaves a fact. Dead options removed, planner corrected. g8b the reason for the trip is not noticed, so the menu was first written in the track. With 2026-10-13, it is applied by default, the measurement of the day on the pre-trained g9e is not yet available; `--no-apply-day` shadow. Detailed: [npc-tools.md](npc-tools.md#done-household).
+- **Timeout of the move:** ✅ 2026-10-12. Model silent 15 s – step is asked again, once in a turn.
+- **Remarks in battle:** ✅ 2026-10-13. In battle, the line is spoken by a fast local model (Gemma 4 12B on llama.cpp, `gothic-gemma`) and `gpt-6.1-sol` only works in the same way. Its cache is heated by NPC history in combat, so the first word comes via ~0,4 with instead of 3,7 with the first word. Included by default (same where decider; `--no-quick` switch off). On the game, m5 — 8 from 8.  2026-10-14 Gemma speaks the first words to the hero's phrase and the response to the order; behavioral model left only body, background sounds removed. Detailed: [npc-agent.md](npc-agent.md#remarks-in-battle-a-fast-model).
+- **Next steps:** a lot of NPC, template quests, storylines - in [study](../reports/Выбор%20базы%20для%20ИИ%20в%20Gothic.md) and [plot](story-graph.md) (director).
 
-## Риски
+## Risks
 
-- **Задержка `gpt-6.1-sol`.** Около 3 с до первого токена. Решение: фраза-заполнитель от поведенческой модели, а в бою реплику говорит быстрая локальная модель, Gemma 4 12B ([npc-agent.md](npc-agent.md#реплики-в-бою-быстрая-модель)).
-- **«Sign in with ChatGPT» ещё в превью.** Протокол и правила могут меняться. Адаптер позволяет быстро переключиться на API-ключ.
-- **Расхождение с апстримом.** Не трогаем `nextAiAction` и формат сохранений, все точки расширения оформлены сигналами.
-- **Распорядок и восприятия.** Сон и `set time` телепортируют NPC. На расстоянии больше 30 м NPC не говорит и не воспринимает.
-- **Кодировка.** Текст речи и субтитров хранится в UTF-8. Шрифт использует запасной глиф для символов за пределами покрытия атласа.
+- **Delay `gpt-6.1-sol`.** About 3 from the first token. Solution: a phrase-placeholder from a behavioral model, and in battle the line says a fast local model, Gemma 4 12B ([npc-agent.md](npc-agent.md#remarks-in-battle-a-fast-model)).
+- **"Sign in with ChatGPT" still in preview.** Protocol and rules may change. The adapter allows you to quickly switch to the API key.
+- **The divergence from upstream.** Do not touch `nextAiAction` and save format, all expansion points are decorated with signals.
+- **Schedule and perceptions.** Sleep and `set time` teleport NPC. More distance 30 m NPC neither speaks nor perceives.
+- **Coding.** The text of the speech and subtitles is stored in UTF-8. Font uses spare glyph for symbols outside the atlas coverage.
 
-## Открытые вопросы
+## Open questions
 
-- Клавиши: голос и строка ввода на одной T (удержание где угодно и короткое нажатие, M5e). Если будет неудобно, голос можно вынести на отдельную клавишу.
-- Какой у вас план ChatGPT (Plus или Pro)? От него зависят лимиты и доступ к Ultrafast.
+- Keys: voice and input string on one T (hold anywhere and short press, M5e). If it is uncomfortable, the voice can be put on a separate key.
+- What is your ChatGPT (Plus plan Pro)? It depends on the limits and access to Ultrafast.

@@ -1,84 +1,84 @@
-# Концепция: кухня и очаг
+# Concept: kitchen and hearth
 
-Ассет `city-hearth`, [лист замысла](intent.md). Свои модели в Blender по концептам `image_gen` и по обмеру оригинала. Оригинальный меш лежит подложкой только для сверки габаритов, узлов и посадки. Работа идёт тремя волнами (лист замысла, «Порядок работы»). Этот файл пока описывает волну 1 — открытый огонь.
+Asset `city-hearth`, [plan-sheet](intent.md). Models in Blender according to `image_gen` concepts and the original measurement. The original mesh lies with a substrate only for reconciliation of dimensions, nodes and landing. The work is in three waves (design list, "Order of work"). This file describes the 1 wave, the open fire.
 
-## Волна 1: открытый огонь
+## Wave 1: Open fire
 
-Шесть визуалов: котёл, кострище, сковорода, тренога, костёр, жаровня. Они стоят у хижин бедного квартала, у рыбаков, у маяка, в канализации и в лагерях за городом — всего в 160 местах острова. Огонь над ними — эффект движка; модель держит угли и место для огня.
+Six visuals: boiler, fire, pan, tripod, fire, brazier. They stand at the huts of a poor quarter, at the fishermen, at the lighthouse, in the sewers and in camps outside the city - just in 160 places on the island. Fire above them - engine effect; the model holds the coals and a place for fire.
 
-### Общее для волны
+### Common to the wave
 
-Один камень, одно железо, одни угли с золой, одно дерево на все шесть предметов.
+One stone, one iron, one coal with ash, one tree for all six objects.
 
-- **Камень** — колотый полевой камень, серо-бурый, угловатый, разной формы. У кострищ внутренняя сторона закопчена до чёрного, наружная — в пыли, мох только на нижних камнях. Средние оригинала: камни кострища `MOSTSTONES02` — `#3F382E` (тёмное `#29241C`, светлое `#575045`); камни костра `NW_NATURE_STEIN_06` — `#524E31`.
-- **Железо** — кованое и литое, почти чёрное, зеленовато-серое, матовое. Копоть снизу, засохшие потёки варева у края, ржавчина только по кромкам и у заклёпок. Металличность 0, как у бочки. Средние оригинала: котёл `MOMESMELT01` — `#292F26` (тёмное `#151814`, светлое `#71695C`); котёл жаровни `MOMEKETTLE01` — `#282620`.
-- **Угли и зола** — угли объёмом, в щелях светятся оранжевым; вокруг серая зола `NCODFLGREY01` (`#3C382E`), обгорелые концы поленьев.
-- **Дерево** — поленья с корой `NW_NATURE_BARK_01` (`#65563C`), жерди и бруски тёмные, `MOWOWOODS01` (`#31241D`), концы у огня обуглены.
-- **Что в посуде** — решение пользователя 2026-11-01 после [исследования](water-research.md): «Похлёбка, холодный — вода». Посуда на огне держит похлёбку, холодная — воду. Котёл стоит на кострище (в городе 2 котла и 2 кострища, за городом 6 и 5), котелок треноги висит над костром, котёл жаровни стоит на углях. Значит, во всех трёх — похлёбка: буро-зелёная, непрозрачная уже на 3–5 см, у стенки светлее, жирные блики, плавающие куски капусты и порея, над котелком на огне пар. Вода с ржавым дном и налётом остаётся для холодной посуды. Широкая лохань без огня во дворе порта — отдельная модель, в набор не входит. Сковорода держит тёмный блестящий жир. Признак жидкости в кадре — блик и рябь, а не цвет ([исследование](water-research.md), раздел 1). Уточнение того же дня: по миру огня под котлами нет — кострище под котлом моб без пламени, пузыри `CAULDRON_BUBBLES.PFX` есть только у котла Эдды, огонь горит у 4 треног из 7. Котёл подменяется по имени визуала, содержимое одно на все. Пользователь: «Похлёбку, огонь Эдде». Во всех котлах похлёбка: горшок стоит на очаге весь день, и после огня в нём остаётся варево. Под котлом Эдды горит огонь с паром над котлом — её пузыри говорят, что котёл кипит, а пламя в 2002 году там не поставили. Пузыри оригинала, висящие над похлёбкой, уходят.
+- **Stone** — cornstone, gray-brown, angular, of different shapes. At fires, the inner side is smoked to black, the outer side is in dust, moss only on the lower stones. Middle originals: stones of the fireplace `MOSTSTONES02` — `#3F382E` (dark `#29241C`, light `#575045`); firestone `NW_NATURE_STEIN_06` — `#524E31`.
+- **Iron** — forged and cast, almost black, greenish-gray, matte. The bottom of the soot, the dried brewing streams at the edge, the rust only on the edges and at the rivets. Metallicity 0, like a barrel. Middle originals: `MOMESMELT01` — `#292F26` (dark `#151814`, light `#71695C`); grill `MOMEKETTLE01` — `#282620`.
+- **Coal and ash** — the stains are full of orange, and the slits are full of orange; around gray ash `NCODFLGREY01` (`#3C382E`), charred ends of logs.
+- **Tree** — logs with `NW_NATURE_BARK_01` (`#65563C`), poles and bars dark, `MOWOWOODS01` (`#31241D`), ends at the fire are charred.
+- **What's in the dishes** —  2026-11-01 user decision after [research](water-research.md): "Soup, cold, water". The dishes on the fire hold the soup, the cold - water. The boiler stands on the fire (in the city of 2 boiler and 2 fire, outside the city of 6 and 5), the tripod pot hangs above the fire, the boiler of brazier stands on the coals. So, in all three - soup: brown-green, opaque already on 3–5 cm, the wall is lighter, greasy highlights, floating pieces of cabbage and leaching, above the pot on fire pairs. Water with rusty bottom and plaque remains for cold dishes. Wide bochan without fire in the yard of the port - a separate model, the set does not include. The pan holds a dark shiny fat. The sign of liquid in the frame is glare and ripples, not color ([research](water-research.md), section 1). Clarification of the same day: there is no fire under the boilers - a fire under the mob boiler without flames, `CAULDRON_BUBBLES.PFX` bubbles are only in Edda's boiler, the fire burns at 4 tripods from the 7. The boiler is replaced by the name of the visual, the contents are one for all. User: "Soup, fire Edde". All pots are soup: the pot stands on the hearth all day, and after the fire there is a brew in it. Under Edda's boiler is a fire with steam over the boiler - her bubbles say that the boiler is boiling, and the flame in 2002 year there was not put. The original bubbles hanging over the soup go away.
 
-### Карточки предметов
+### Item cards
 
-**Котёл (`CAULDRON_OC`).**
-- Роль — моб, у которого NPC варит; знак бедной общей еды. Котёл Эдды кормит бедняков.
-- Место — на земле у стены хижины, в тени, игрок проходит в 3–6 м.
-- Сохранить:
-  - пузатую форму с расширенным воротником;
-  - два клёпаных пояса;
-  - посадку прямо на камнях;
-  - почти чёрный тон;
-  - варево почти до края.
-- Улучшить: круглый вместо десяти граней, толщина кромки, заклёпки объёмом, ровная поверхность варева.
-- Происхождение и конструкция:
-  - кованый котёл из листового железа, клёпаный по поясам; ⌀ 0,86 м, высота 0,80 м, кромка 1,5 см;
-  - пояса — полосы 5 см с заклёпками через 10 см.
+**Cauldron (`CAULDRON_OC`).**
+- The role is a mob whose NPC cooks; poor-sign meal. Edda's cauldron feeds the poor.
+- Place - on the ground against the hut wall, in the shadows, the player passes in 3–6 m.
+- Save:
+  - pellet-shaped;
+  - jog-belt;
+  - rock-landing;
+  - black-tone;
+  - boiling.
+- Improve: round instead of ten faces, edge thickness, rivets in volume, flat surface of the brew.
+- Origin and construction:
+  - squirt-forged iron-sheet cauldron; ⌀ 0,86 m, height 0,80 m, edge 1,5 cm;
+  - belts - 5 cm bands with rivets through 10 cm.
 
-  Пользуются каждый день: копоть снизу до середины, потёки варева у края.
+  Used every day: soot from the bottom to the middle, brew streams at the edge.
 
-**Кострище (`FIREPLACE_GROUND`).**
-- Роль — моб-место огня под котлом.
-- Сохранить: неровное кольцо из 8–9 камней ⌀ 1,1–1,2 м, высоту до 0,16 м, угли в середине.
-- Улучшить: камни колотые и разные, угли и зола объёмом, пара обгорелых поленьев.
+**Fireworks (`FIREPLACE_GROUND`).**
+- The role is a mob place of fire under the boiler.
+- Save: uneven ring of 8–9 stones 1,1–1,2 m, up to 0,16 m, coals in the middle.
+- Improve: stones are crushed and different, coals and ash volume, a couple of charred logs.
 
-**Сковорода (`PAN_OC`).**
-- Роль — моб, у которого жарят рыбу.
-- Сохранить: кострище того же вида, низкую треногу 0,4 м, плоскую сковороду ⌀ 0,5 м с длинной деревянной ручкой.
-- Улучшить:
-  - тренога — три тёмных деревянных бруска, как у оригинала, перевязаны под сковородой, концы у огня обуглены. Железа не добавляем (дефолт 4);
-  - у сковороды бортик и толщина;
-  - ручка — короткий железный хвост с длинной деревянной рукоятью, как у оригинала.
+**Pan (`PAN_OC`).**
+- The role is a mob that fries fish.
+- Save: bonfire of the same kind, low tripod 0,4 m, flat pan   0,5 m with long wooden handle.
+- Improve:
+  - tripod - three dark wooden bars, like the original, are tied under a pan, the ends of the fire are charred. No iron added (default 4);
+  - squirt-and-thickness;
+  - the handle is a short iron tail with a long wooden handle, like the original.
 
-**Тренога (`OC_FIREPLACE_V5`).**
-- Роль — котёл над костром в лагере.
-- Сохранить: три тонкие жерди 3,3 м, сведённые вверху и расставленные на 2 м; котёл на цепи около 1 м над огнём.
-- Улучшить:
-  - жерди — ошкуренные сучковатые стволики ⌀ 5–6 см;
-  - вершина перевязана верёвкой;
-  - цепь из звеньев с крюком;
-  - котёл — тот же, что у жаровни.
+**Tripods (`OC_FIREPLACE_V5`).**
+- The role of the cauldron over the campfire.
+- Save: three thin rods of 3,3 m, reduced at the top and arranged on 2 m; chain about 1 m above the fire.
+- Improve:
+  - the stains are the stained stains 5–6 cm;
+  - rope-tipped;
+  - hook-link;
+  - the boiler is the same as the roaster.
 
-**Костёр (`NW_MISC_FIREPLACE_01`).**
-- Роль — свет и тепло лагеря, 90 мест острова.
-- Сохранить: кольцо из 14–16 крупных серых камней ⌀ 1,9–2,0 м; шалаш из 6–7 поленьев с корой высотой 0,9 м; красные угли во всё кольцо.
-- Улучшить: поленья с корой и обгорелыми концами, угли и зола объёмом, камни колотые.
+**Fire (`NW_MISC_FIREPLACE_01`).**
+- Role: Light and heat of the camp, 90 of the island's locations.
+- Save: ring of 14–16 big-grey stones 1,9–2,0 m; hut of 6–7 logs with bark height 0,9 m; corn-red.
+- Improve: logs with bark and burnt ends, coals and ash volume, stones crushed.
 
-**Жаровня (`DT_FIREPLACE_V1`).**
-- Роль — котёл на углях у хижины.
-- Сохранить: железную чашу с углями на трёх коротких ногах и восьмигранный котёл сверху, который занимает верхние 2/3 высоты.
-- Улучшить:
-  - чаша кованая, с отверстиями для тяги;
-  - ноги — загнутые полосы;
-  - котёл — тот же, что на треноге: восьмигранный, клёпаный по граням.
+**The roast (`DT_FIREPLACE_V1`).**
+- The role is a coal-fired boiler by the hut.
+- Save: an iron bowl with coals on three short legs and an octagonal boiler on top that occupies the upper 2/3 heights.
+- Improve:
+  - squirting-bowl, with thrust holes;
+  - legs - curved stripes;
+  - the sleeve is the same as the sleeve, the sleeve of the sleeve.
 
-### Чего избегать
+### What to avoid
 
-Дефолты 2, 4, 7, 9 и ожидаемые [списка](../../../../docs/remaster-defaults.md):
-- начищенная медь и латунь, глянцевый чёрный чугун;
-- котёл ведьмы с зелёным свечением и пузырями, руны, черепа;
-- новое ровное железо, светлая обводка кромок;
-- одинаковые гладкие камни-голыши, кольцо из одинаковых кирпичей;
-- мультяшный огонь;
-- яркая рыжая древесина.
+Defolts 2, 4, 7, 9 and expected [list](../../../../docs/remaster-defaults.md):
+- squirted copper and brass, glossy black cast iron;
+- witch cauldron with green glow and bubbles, runes, skulls;
+- new flat iron, light edge finishing;
+- identical smooth stones, naked, ring of identical bricks;
+- cartoon-fire;
+- ferment.
 
-## Брифы концептов
+## Concept briefs
 
-Брифы — в `~/.local/share/gothic-ai/remaster/city-hearth/briefs/`, по шаблону [`brief-concept.txt`](../../../../.agents/skills/remaster/templates/brief-concept.txt). Цвета — замеры оригинала, числом.
+Briefs - in `~/.local/share/gothic-ai/remaster/city-hearth/briefs/`, according to the template [`brief-concept.txt`](../../../../.agents/skills/remaster/templates/brief-concept.txt). Colors - measurements of the original, number.

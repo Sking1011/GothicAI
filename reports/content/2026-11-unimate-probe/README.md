@@ -1,74 +1,74 @@
-# Проба UniMate на монстрах Gothic (частная)
+#  UniMate test on Gothic (monsters private)
 
-2026-11-09. Пользователь спросил, годятся ли Kimodo и ARDY для монстров. Ответ был «для зверей нет»: обе модели знают только человеческий скелет. Тогда пользователь предложил посмотреть UniMate и, узнав о лицензии, выбрал частную пробу: «Да, частно».
+2026-11-09. The user asked if Kimodo and ARDY are suitable for monsters. The answer was "no animal": both models know only human skeletons. Then the user offered to watch UniMate and, having learned about the license, chose a private sample: Yes, privately, I'm not sure "if I'm going to use it.".
 
-## Цель
+## Goal
 
-Узнать, умеет ли генератор «для любого скелета» двигать наших монстров по тексту и насколько близко к родным анимациям Gothic. Брать UniMate в игру мы не можем, поэтому проба даёт только знание: готов ли такой подход для монстров и стоит ли ждать похожую модель с лицензией для коммерции.
+Find out if the generator "for any skeleton" can move our monsters through the text and how close to native animations Gothic. We can’t take UniMate into the game, so the test only gives you the knowledge: is this approach ready for monsters and is it worth waiting for a similar model with a license for commerce.
 
-## Лицензия и что из неё следует
+## License and what it means
 
-Код UniMate под MIT, а веса под CC BY-NC 4.0, то есть только для некоммерческого использования ([карточка](https://huggingface.co/Linzhan/UniMate)). Данные обучения тоже не чистые ([репозиторий](https://github.com/Friedrich-M/UniMate)):
-- Mixamo — по условиям Adobe;
-- Objaverse-XL — у каждого объекта своя лицензия, есть некоммерческие;
-- Truebones ZOO — платный набор; про часть его зверей говорят, что они вытащены из коммерческих игр, авторы это не проверяли.
+ UniMate code under MIT and weights under CC BY-NC 4.0, that is, for non-commercial use only ([card](https://huggingface.co/Linzhan/UniMate)). The learning data isn't clean either ([repository](https://github.com/Friedrich-M/UniMate)):
+- Mixamo — conditionally Adobe;
+- Objaverse-XL — each of the objects has its own license, there are non-commercial ones;
+- Truebones ZOO — pay-set; some of his animals are said to have been pulled out of commercial games, but the authors have not verified this.
 
-Авторы не ручаются, что сгенерированное движение свободно от чужих прав. Поэтому, как с [HY-Motion](../2026-11-hy-motion-probe/README.md):
-- ни клипа, ни кадра UniMate нет в git, в роликах, на форумах и в игре;
-- выход лежит только на хранилище и на Mac;
-- на выходе ничего не учим и ничего из него не переносим в свои клипы;
-- в этой заметке — только числа и слова.
+The authors do not guarantee that the generated movement is free from the rights of others. So, like with [HY-Motion](../2026-11-hy-motion-probe/README.md):
+- no video or UniMate frame is available in git, in the video, forums and in the game;
+- the exit is only in the storage and on Mac;
+- we don’t teach anything at the exit and don’t transfer anything from it to our clips;
+- in this note, only numbers and words.
 
-## Модель (по коду)
+## Model (by code)
 
-- Диффузионный трансформер на 74 млн параметров, чекпойнт `unimate_uniml3d_f60_v3` (1,2 ГБ). Текст кодирует flan-t5-base. Статья — SIGGRAPH Asia 2026.
-- Обучен на 13,8 тыс. клипов на 7,4 тыс. разных скелетах: двуногие, четвероногие, птицы, рыбы, насекомые, змеи, механизмы. Под новый скелет не переобучается.
-- На вход — риг в GLB или FBX до 70 суставов и фраза вида «An object …». Каждую кость `rig_preprocess` сводит к общему словарю частей тела (`Bip01 L Thigh` → `Left Thigh`) и задаёт пару суставов, по которой определяется, куда смотрит зверь.
-- На выход — ровно 60 кадров (2 с при 30 кадрах/с): позиции суставов от корня, повороты и скорость корня. Путь корня и скорость задать нельзя, есть только продление клипа и подмена кадров.
-- Контакта с землёй модель не знает, редкие скелеты, по словам авторов, выходят застывшими или дёргаными.
+- Diffusive transformer on 74 million parameters, checkpoint `unimate_uniml3d_f60_v3` (1,2 GB). Text encodes flan-t5-base. Article — SIGGRAPH Asia 2026.
+- Trained on 13,8 thousand clips on 7,4 thousand different skeletons: bipeds, quadrupeds, birds, fish, insects, snakes, mechanisms. No retraining under the new skeleton.
+- Entrance – Rig in GLB or FBX to 70 joints and phrase like "An object …". Every bone `rig_preprocess` reduces to a common vocabulary of body parts (`Bip01 L Thigh` → `Left Thigh`) and sets a pair of joints, which determines where the beast is looking.
+- The output is exactly 60 frames (2 with 30 frames / s): joint positions from the root, turns and root speed. The root path and speed can not be set, there is only the extension of the clip and the substitution of frames.
+- The model does not know contact with the ground, rare skeletons, according to the authors, come out frozen or twitched.
 
-## Способ
+## Approach
 
-- **Звери.** Волк (35 костей) и падальщик (30 костей) из базы игры. Скелеты Gothic собраны на именах Biped, поэтому подписи костей сделали правила UniMate, без внешнего LLM. Я проверил их вручную и поправил одну: `PONYTAIL1` у обоих — нижняя челюсть, она ниже и впереди головы и в атаке поворачивается на 50–65°. Передние лапы волка в словаре остались «руками»: так же подписаны звери на Biped в обучающих данных.
-- **Ходы.** По 8 образцов на ход, зерно 1, CFG 3,0 по умолчанию:
-  - волк: ходьба, бег, бросок с укусом, вой;
-  - падальщик: ходьба, бег, клевок-атака, клевок по земле.
-- **Сравнение.** Каждому ходу сопоставлен родной клип Gothic того же зверя на той же модели: `S_FISTWALKL`, `S_FISTRUNL`, `S_FISTATTACK`, `R_HOWL`, `S_EAT`.
-- **Замеры.** Скорость вдоль взгляда, снос вбок за 2 с, скольжение опорной лапы (лапа ниже 3 см над полом и медленнее 0,6 м/с), высота нижней лапы над полом. Метры получены из канонических единиц по одному масштабу на зверя — по высоте таза.
+- **Beasts.** Wolf (35 bones) and scavenger (30 bones) from the game's base.  Gothic skeletons are assembled on the names Biped, so the signatures of the bones made the UniMate rules, without external LLM. I checked them manually and corrected one: `PONYTAIL1` in both - the lower jaw, it is below and ahead of the head and in the attack turns to the lower jaw 50–65°. The forelegs of the wolf in the dictionary remained "hands": the same signed animals on Biped in the training data.
+- **Moves.**  8 samples on the go, grain 1, CFG 3,0 by default:
+  - wolf: walking, running, throwing with a bite, howling;
+  - scavenger: walking, running, slandering, slandering on the ground.
+- **Comparison.** Each move is matched by the native Gothic clip of the same beast on the same model: `S_FISTWALKL`, `S_FISTRUNL`, `S_FISTATTACK`, `R_HOWL`, `S_EAT`.
+- **Measurements.** Speed along the look, lateral demolition behind 2 s, slipping of the support paw (paw below 3 cm above the floor and slower 0,6 m / s), height of the lower paw above the floor. Meters are obtained from canonical units on one scale per beast - according to the height of the pelvis.
 
-## Приёмка
+## Acceptance
 
-Решает глаз пользователя по ролику. На настоящих моделях Gothic, сбоку и чуть сверху, в каждом ряду три клипа: родной клип Gothic, лучший образец UniMate по одному правилу и типичный (средний по тому же правилу). Числа — только ограждение.
+Decides the user's eye on the roller. On real Gothic models, on the side and slightly on top, there are three clips in each row: the native Gothic clip, the best UniMate sample by one rule and the (typical medium by the same rule). Numbers are just a fence.
 
-## Результат (2026-11-09)
+## Result (2026-11-09)
 
-Медиана и разброс по 8 образцам.
+Median and spread over 8 samples.
 
-| зверь | ход | Gothic, м/с | UniMate, м/с | снос вбок за 2 с, м | скольжение лапы, см/кадр (Gothic / UniMate) | нижняя лапа над полом, p90, см (Gothic / UniMate) |
+| beast | move | Gothic, m/s | UniMate, m/s | lateral demolition by 2 s, m | slip of the paw, cm/frame (Gothic / UniMate) | lower paw above the floor, p90, cm (Gothic / UniMate) |
 |---|---|---|---|---|---|---|
-| волк | ходьба | 0,94 | 0,72 (0,62–0,98) | 0,12 | — / 0,48 | 3,1 / 5,0 |
-| волк | бег | 4,95 | 3,84 (3,23–4,87) | 0,30 | 1,03 / 1,12 | 9,0 / 16,2 |
-| волк | бросок с укусом | 0,88 | 0,27 (0,00–0,92) | 0,02 | 0,11 / 0,38 | 1,6 / 5,2 |
-| волк | вой | 0 | 0,01 | 0,01 | 0,01 / 0,24 | 0,1 / 1,3 |
-| падальщик | ходьба | 0,70 | 0,61 (0,00–0,79) | 0,05 | 0,12 / 0,80 | 0,3 / 5,2 |
-| падальщик | бег | 5,51 | 0,05 (0,02–2,03) | 0,03 | — / 1,04 | — / 6,6 |
-| падальщик | клевок-атака | 1,25 | −0,06 | 0,02 | 0,02 / 0,48 | 0,2 / 2,0 |
-| падальщик | клевок по земле | 0 | 0,00 | 0,00 | 0,02 / 0,35 | 0,0 / 1,3 |
+| wolf | walk | 0,94 | 0,72 (0,62–0,98) | 0,12 | — / 0,48 | 3,1 / 5,0 |
+| wolf | run | 4,95 | 3,84 (3,23–4,87) | 0,30 | 1,03 / 1,12 | 9,0 / 16,2 |
+| wolf | bite-throw | 0,88 | 0,27 (0,00–0,92) | 0,02 | 0,11 / 0,38 | 1,6 / 5,2 |
+| wolf | howl | 0 | 0,01 | 0,01 | 0,01 / 0,24 | 0,1 / 1,3 |
+| scavenger | walk | 0,70 | 0,61 (0,00–0,79) | 0,05 | 0,12 / 0,80 | 0,3 / 5,2 |
+| scavenger | run | 5,51 | 0,05 (0,02–2,03) | 0,03 | — / 1,04 | — / 6,6 |
+| scavenger | slander | 1,25 | −0,06 | 0,02 | 0,02 / 0,48 | 0,2 / 2,0 |
+| scavenger | ground-blank | 0 | 0,00 | 0,00 | 0,02 / 0,35 | 0,0 / 1,3 |
 
-Прочерк у Gothic: в ходьбе волка правило опоры не нашло опорных кадров, а в беге падальщика лапы почти всё время в воздухе, и пол по клипу не определить.
+A dash at Gothic: in the walk of the wolf, the rule of support did not find support frames, and in the run of the scavenger of the paw almost all the time in the air, and the sex on the clip cannot be determined.
 
-- **Волк** получился лучше, чем мы ждали. Ходьба — обычная звериная, чуть медленнее, чем в Gothic: 0,6–1,0 м/с против 0,94. Бег — галоп с фазой полёта, 3,2–4,9 м/с против 5,0 в Gothic, но за 2 секунды волка сносит вбок на 0,1–0,6 м. Бросок половина образцов делает почти на месте, а лучший — по-своему: волк встаёт на задние лапы и падает вперёд, а не стелется низко, как в Gothic. Вой — на месте, как и надо.
-- **Падальщик** — редкий скелет: птица на двух ногах с длинной шеей. С ним модель справляется плохо. Ходьба вперёд вышла у 5 образцов из 8, бег с места двинулся только у 2 из 8, и то на 1,4–2,0 м/с против 5,5 в Gothic. Клевок-атака у всех на месте, тогда как в Gothic падальщик делает выпад вперёд.
-- **Ноги и пол.** Опорные лапы скользят в 3–25 раз сильнее, чем в Gothic. Исключение — бег волка: там скольжение одинаковое, около 1 см/кадр. Лапы чаще висят над полом: на ходьбе нижняя лапа в каждом десятом кадре выше 5 см, у Gothic — выше 0,3–3 см. Об этом и предупреждают авторы: контакта с землёй модель не знает.
-- **Скорость.** 32 образца одного зверя вместе с собственным рендером UniMate заняли около 6 минут на 3090; чистое время генерации не мерили. Модель Gothic на движение UniMate надевается без переноса: тот же скелет.
+- **Wolf** it's better than we expected. Walking is a common animal, slightly slower than in Gothic: 0,6–1,0 m/s vs 0,94. Running is a gallop with a phase of flight, 3,2–4,9 m / s against 5,0 in Gothic, but in 2 seconds the wolf blows sideways at 0,1–0,6 m. Half of the samples are thrown almost in place, and the best one – in its own way: the wolf stands on its hind legs and falls forward, rather than slipping low, as in the case of the wolf Gothic. The howl is in place, as it should be.
+- **Slaveman** — rare skeleton: a bird with two legs with a long neck. He's not a good model. Walking forward came out of 5 samples from 8, the run only moved from the 2 from 8then 1,4–2,0 versus 5,5 in Gothic. Kleep attack in place, while in Gothic the scavenger makes a push forward.
+- **Feet and floor.** The legs slide 3–25 times more than in the Gothic. The exception is the wolf’s running: there the slide is the same, about 1 cm / frame. The legs are more often hanging above the floor: walking the lower leg in every tenth frame above 5 cm, in Gothic - above 0,3–3 cm. This is what the authors warn: the model does not know contact with the earth.
+- **Speed.** 32 A sample of one beast, along with its own render UniMate, took about 6 minutes to complete 3090; net generation time is not measured. Model Gothic on the movement of UniMate wears without transfer: the same skeleton.
 
-**Вывод.**
-1. **Подход «любой скелет по тексту» для монстров работает, но только для частых зверей.** Волк, по-видимому, близок к частым в данных четвероногим и двигается живо. Падальщик — нет. Наши монстры в основном редкие: кротокрыс, луркер, глорх, кровавая муха, мракорис.
-2. **Управления нет.** Нельзя задать путь, скорость, позу начала и конца — а это главное, что делает ход пригодным для игры, как показала [проба ARDY](../2026-11-ardy-probe/README.md). Клип ровно 2 секунды.
-3. **Ноги требуют чистки** даже у удачного волка: в игре это IK лап по земле и сглаживание.
-4. **В игру нельзя ничего.** Путь к своим монстрам остаётся отдельным исследованием: ручная анимация в Blender, процедурная походка с IK лап, физика, или модель с коммерческой лицензией, когда она появится. Код UniMate под MIT, но обучить его заново нам не на чем: нужны свои данные зверей и, по словам авторов, 4–8 видеокарт H100 на 12–54 часа.
+**Conclusion.**
+1. **The "any skeleton by text" approach for monsters works, but only for frequent beasts.** The wolf appears to be close to the frequent tetrapods in the data and moves lively. The scavenger is not. Our monsters are mostly rare: mole rat, harker, glork, blood fly, glorkorys.
+2. **No management.** You can't set the path, the speed, the pose of the beginning and the end, and that's what makes the move playable, as shown by the show [sample ARDY](../2026-11-ardy-probe/README.md). Clip exactly 2 of a second.
+3. **Feet need cleaning** even in a lucky wolf: in the game it is a IK paw on the ground and smoothing.
+4. **There's nothing to play.** The path to its monsters remains a separate exploration: hand-animation in Blender, procedural gait with IK paws, physics, or a model with a commercial license when it comes out.  UniMate code under MIT, but we have nothing to teach it again: we need our own data of animals and, according to the authors, 4–8 H100 graphics cards for 12–54 hours.
 
-## Где лежит
+## Location
 
-- Модель после пробы удалена с `dev-ubuntu` вместе с кодировщиком flan-t5-base: всего около 12 ГБ. Скрипты установки и запуска сохранены рядом с выходом (`gen/`). Blender на хосте для этого не нужен: `gen/blender` запускает скрипты UniMate через модуль `bpy` из его окружения.
-- Выход, числа, ролик и скрипты: на хранилище `anim/2026-11-09-unimate-probe/` и на Mac. Ролик — `render/probe.mp4`, только для своих глаз.
+- Model removed from `dev-ubuntu` with flan-t5-base encoder: only about 12 GB. Installation and launch scripts saved near the exit (`gen/`). Blender you don't need a host for this `gen/blender` script-start UniMate module `bpy` from his entourage.
+- Output, numbers, video and scripts: on the `anim/2026-11-09-unimate-probe/` storage and on Mac. The video is `render/probe.mp4` for your eyes only.

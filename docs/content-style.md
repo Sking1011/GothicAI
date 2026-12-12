@@ -1,79 +1,79 @@
-# Библия стиля своего контента
+# Content style guide
 
-Статус: принята пользователем 2026-10-19. Для чего — [own-content.md](own-content.md): все генераторы берут отсюда промпты, палитру и размеры, чтобы свои ресурсы выглядели одной игрой.
+The user approved this guide on 2026-10-19. All generators use the prompts, palette and dimensions here so the assets look like parts of the same game. See [the content overview](own-content.md).
 
-## Настроение
+## Mood
 
-Бедный портовый город колонии на острове, позднее средневековье. Всё старое, сделано руками и много раз чинено. Сырость моря, дым очагов, грязь под ногами. Не открыточное средневековье и не глянцевое фэнтези.
+The setting is a poor port in an island colony in the late Middle Ages. Everything is old, handmade and repaired many times. Salt damp, hearth smoke and dirt underfoot shape the appearance. Avoid a picturesque medieval town or glossy fantasy look.
 
-## Палитра
+## Palette
 
-- Тёмная и тёплая, насыщенность низкая. Камень серо-коричневый, дерево тёмно-коричневое, на солнце выветренное до серого. Штукатурка грязно-белая или охристая, не чисто-белая. Кровля и земля — самое тёмное.
-- Яркие цвета — только малыми пятнами на ткани и краске; в материалах поверхностей их нет.
-- Целевой средний цвет — три числа `target_oklab_l/a/b`: OKLab от среднего **линейного RGB** оригинала, D65. Учитываются только пиксели mip 0 с alpha ≥128. Пиксели остаются в памяти декодера; наружу идут числа. `material_colour.correct_mean_colour` подбирает три равномерных линейных усиления с учётом клиппинга и повторно измеряет сохранённый 8-битный PNG. Допуск среднего — 0,005 на канал линейного RGB. Целевой цвет имеет приоритет над прежним числом яркости; пространственная раскладка не меняется.
-- Рецепты без целевого цвета сохраняют `target_luminance`: среднюю линейную яркость, у ранних наборов с весом альфы, у city-3 — по видимым пикселям. Общий множитель RGB приводит своё альбедо к этому числу. Диапазон класса ниже — ориентир; выход только отмечается. Ориентир: линейное 0,10 ≈ sRGB 89, 0,20 ≈ 124, 0,35 ≈ 160.
-- Средняя насыщенность HSV S (среднее по пикселям): не больше 0,30 для всех классов, кроме `roof_tiles` — не больше 0,25 **в рецептах без целевого цвета**. После поправки яркости конвейер равномерно сдвигает цвет к серому той же линейной яркости до соблюдения порога, без перерисовки. При `target_oklab` потолок насыщенности не применяется: он исказил бы измеренный средний цвет. Для альфы поправка и контроль среднего учитывают только видимую часть.
+- Dark and warm, saturation low. Stone gray-brown, wood dark brown, in the sun weathered to gray. Plaster dirty white or ochre, not pure white. The roof and the earth are the darkest.
+- Bright colors - only small spots on the fabric and paint; they're not in surface materials.
+- Target middle color: three `target_oklab_l/a/b`: OKLab from the average **linear RGB** of the original, D65. Only mip 0 pixels are counted alpha ≥128. The pixels remain in the memory of the decoder; numbers out. `material_colour.correct_mean_colour` selects three uniform linear amplifications with the clipping in mind and remeasuring the saved 8-bit PNG. Admission of the average 0,005 per linear channel RGB. The target color takes precedence over the previous brightness number; spatial layout does not change.
+- Recipes without a target color retain `target_luminance`: average linear brightness, early sets with alpha weight, city-3 – in visible pixels. The total multiplier RGB brings its albedo to this number. Class Range Below - Guideline; exit only noted. Landmark: linear 0,10 ≈ sRGB 89, 0,20 ≈ 124, 0,35 ≈ 160.
+- Mean HSV saturation S (averaged over pixels) is at most 0,30 for every class except `roof_tiles`, where it is at most 0,25 **for recipes without a target color**. After adjusting brightness, the pipeline shifts colors uniformly toward gray at the same linear luminance until they meet the limit, without repainting. The saturation limit does not apply with `target_oklab` because it would distort the measured average color. For textures with alpha, adjustment and mean checks consider only the visible area.
 
-## Здание прежде текстуры
+## Building before texture
 
-Исполнение — современное: что в оригинале продиктовано железом 2002 года, делаем как в жизни средствами нашего движка ([дух оригинала, современное исполнение](remaster-pipeline.md), пользователь, 2026-11-01).
+Performance - modern: what is dictated by the original 2002 iron of the year, we do as in life by means of our engine ([original spirit, contemporary performance](remaster-pipeline.md), user, 2026-11-01).
 
-**Цель — та же Готика, только лучше сделана** (решение пользователя 2026-10-21). Замысел, пропорции и настроение постройки берём у оригинала:
-- какой это дом и кто в нём живёт;
-- какая у него главная деталь, например окно, и какого она размера относительно стены;
-- насколько дом кривой и сколько на нём мха.
+**The goal is the same Gothic, only better done** (user-generated 2026-10-21). The idea, proportions and mood of the building take from the original:
+- what is the house and who lives in it;
+- what is the main part of the window, and how big is it relative to the wall;
+- how much is the house crooked and how much moss there is on it.
 
-Оригинал для этого смотрим в игре и описываем словами и числами. Рисунок оригинала не пересказываем, и его пиксели генератор не получает. Своё — исполнение: рисунок, материал, детали. Оно должно быть лучше по ремеслу: чётче, правдоподобнее, цельнее. В паре «оригинал | наше» постройка читается тем же местом.
+We look at the original game and describe it in words and numbers. The original drawing is not retold, and its pixel generator does not receive. His own - execution: drawing, material, details. It should be better in craft: clearer, more believable, more whole. In the pair "original | our" the building is read in the same place.
 
-Сами ничего не «улучшаем» и не придумываем. Отступление от замысла оригинала делаем только с согласия пользователя. Пример ошибки: у хижины порта маленькое окно со ставнями вместо большого окна в широкой дощатой обкладке со свинцовой расстекловкой, а сама хижина ровная вместо покосившейся.
+We do not "improve" or invent anything. Derogation from the original design is done only with the consent of the user. An example of an error: the port hut has a small window with shutters instead of a large window in a wide boardboard with lead glazing, and the hut itself is flat instead of rickety.
 
-Порядок работы, ворота пользователя, рецензент и хранение артефактов — [конвейер ремастера](remaster-pipeline.md). Поэтому концепция здания начинается с описания замысла оригинала по игровым кадрам: части постройки, их размеры, главная деталь, настроение квартала. Дальше по нему — концепция здания: кто его построил, как устроен каркас, из чего заполнение и как оно стареет. Затем концепт фасада по размерам геометрии; после принятия текстуры получают как правки этого концепта в том же треде. [Дом у рынка](../reports/content/2026-10-market-house-concept/README.md) — первый такой набор.
+Procedure, user gate, reviewer and storage of artifacts — [pipeline](remaster-pipeline.md). Therefore, the concept of the building begins with a description of the original plan by the game frames: parts of the building, their size, the main detail, the mood of the quarter. Next on it is the concept of the building: who built it, how the frame is arranged, what the filling is from and how it ages. Then the concept of the facade by the size of geometry; after the adoption of the texture is obtained as edits of this concept in the same thread. [The market house](../reports/content/2026-10-market-house-concept/README.md) — first-set.
 
-Нарисованное дерево не дублирует объёмные балки: тяжёлое дерево задаёт геометрия, лёгкие стойки и подкосы — текстура. На краях повторяемого модуля рисуется половина стойки, чтобы стык давал одну целую. Цвет един для каждого материала здания: балка задаёт эталон дуба, камень получает общие линейные усиления, а нарисованный дуб и штукатурка разделяются мягкой маской яркости с одним порогом на панели. Каждая группа имеет свои три общих усиления; дуб во всех текстурах остаётся одного тона. Числа служат ограничителями; подгонка детали не заменяет цельность здания и проверку в игре.
+The painted tree does not duplicate three-dimensional beams: a heavy tree sets the geometry, light struts and scaffolds - texture. At the edges of the repeatable module, half of the rack is drawn so that the joint gives one whole. The color is the same for each building material: the beam sets the standard of oak, the stone receives general linear reinforcements, and the painted oak and plaster are separated by a soft mask of brightness with one threshold on the panel. Each group has its own three common reinforcements; oak in all textures remains one tone. Numbers serve as limiters; fitting a part does not replace the integrity of the building and check in the game.
 
-## Размер деталей и направление
+## Size of details and direction
 
-Пилот замеров хранит только числа оригинала: `target_period_u_uv/v_uv`, их значения в метрах `target_period_u_m/v_m`, `target_direction` (`U`, `V`, `none`) и уверенность 0–1. Период 0 означает отсутствие надёжного спектрального пика; направление — длинная ось досок или полос, а не нормаль к полосе. U идёт вправо, V вниз по картинке. Одну функцию `material_measures::measure` используют декодер оригинала и проверка своей картинки. Спектральный пик описывает повтор рисунка; для составной панели он может описывать крупную структуру, а не отдельный камень.
+The pilot only stores the original number: `target_period_u_uv/v_uv`, their values in meters `target_period_u_m/v_m`, `target_direction` (`U`, `V`, `none`) and confidence 0–1.  0 period means no reliable spectral peak; direction - the long axis of boards or stripes, and not the normal to the strip. U going right, V down the picture. One function of `material_measures::measure` uses the original decoder and check your picture. Spectral peak describes a repeat of the pattern; for a composite panel, it can describe a large structure rather than a single stone.
 
-Новый расчёт `material_scale.py` начинает с плитки класса, затем выбирает целое число деталей на тайл и один `scale`. Если `k=1/target_period_uv`, `n` — число деталей на своём тайле, размер детали после масштабирования равен `uv_m_per_unit_median/(scale*n)`; он должен совпадать с `uv_m_per_unit_median/k` в пределах ±15% по каждой измеренной оси. Модули, панели и полосы сохраняют `scale=1`, `n=k`. Ноль не превращается в выдуманный размер. Для готовой картинки измеряется её период `p`: подходящий масштаб удовлетворяет `p/(target_period_uv*1,15) ≤ scale ≤ p/(target_period_uv*0,85)`. Пустое пересечение по U/V требует нового рисунка; смена направления также не исправляется одним масштабом. После генерации обязательны повторный замер и проверка направления. [Численный план 71 строки и проверка 58 альбедо](../reports/content/2026-10-pilot-measures/README.md); текущие сохранённые наборы этим планом не перепаковываются.
+The new `material_scale.py` calculation starts with a class tile, then selects an integer number of parts per tile and one `scale`. If `k=1/target_period_uv`, `n` is the number of parts on its tile, the size of the part after scaling is equal to `uv_m_per_unit_median/(scale*n)`; it shall be equal to `uv_m_per_unit_median/k` within ±15% for each measured axis. Modules, panels and stripes retain `scale=1`, `n=k`. Zero doesn't turn into a fictional size. For the finished picture, its `p` period is measured: the appropriate scale satisfies the image `p/(target_period_uv*1,15) ≤ scale ≤ p/(target_period_uv*0,85)`. Empty U/V crossing requires new drawing; the change of direction is not corrected by a single scale. After generation, repeated measurement and direction check are required. [ 71 line numerical plan and 58 albedo check](../reports/content/2026-10-pilot-measures/README.md); current saved sets are not repackaged by this plan.
 
-Для `NW_CITY_ROOF_INSIDE_01` физическое отношение U:V — 14,48:6,42. Выбрана будущая сборка трёх перекрывающихся квадратных модулей на холсте **1536×681**, с единой раскладкой балок и досок, затем один ресемпл под квадратное UV-хранение. Пропорция исходного рисунка относительно физической панели отличается менее чем на 0,1%, лимит — 1,25. Приведение готового правильного прямоугольника к квадрату для хранения компенсируется физическими UV панели. Один исходный квадрат, как и 1536×1024, потребовал бы растяжения рисунка больше лимита. В шаге замеров изображения не генерируются.
+For `NW_CITY_ROOF_INSIDE_01`, the physical relationship U:V — 14,48:6,42. The future assembly of three overlapping square modules on the **1536×681** canvas, with a single layout of beams and boards, then one resemble for square UV storage, was selected. The proportion of the original pattern relative to the physical panel differs by less than 0,1%, limit — 1,25. Bringing the finished correct rectangle to the square for storage is offset by the physical UV panel. One original square, like 1536×1024, would require stretching the pattern beyond the limit. In the step of measurements, images are not generated.
 
-## Износ
+## Wearing
 
-Грязь и пыль в швах и щелях. Мох и водоросли внизу стен у воды и в тени. Копоть у очагов и над дверями. Сколы, трещины, неровные швы, разный размер камней и досок. Ничего нового и ровного.
+Dirt and dust in the seams and crevices. Moss and algae at the bottom of the walls by the water and in the shade. A hoard at the hearths and over the doors. Cracks, cracks, uneven seams, different sizes of stones and boards. Nothing new or flat.
 
-## Чего избегаем
+## What we avoid
 
-- Чистое и новое; ровная кладка, как в современном доме; одинаковые камни.
-- Пастель и пёстрые камни.
-- Тени, блики и объём, запечённые в цвет: цвет — только цвет, рельеф даёт карта нормалей.
-- Надписи, логотипы, гербы, символы.
-- Узнаваемые мотивы конкретных текстур Gothic. Описание материала — общее («тёсаная кладка, тёмная, мокрая внизу»), а не пересказ рисунка оригинала.
+- Clean and new; flat-painting, as in a modern house; stone-like.
+- Pastel and colorful stones.
+- Shadows, highlights and volume baked in color: color is only color, relief gives a map of normals.
+- Inscriptions, logos, coats of arms, symbols.
+- Recognisable Motives of Specific Textures Gothic. Description of the material is ("general hewn masonry, dark, wet at the bottom,")not a retelling of the original drawing.
 
-## Классы материалов
+## Material classes
 
-Для однородных материалов ниже плитка — исходный ориентир физического размера тайла в метрах. Сохранённые наборы используют `scale = UV-медиана из переписи / плитка`; новый план уточняет масштаб вместе с числом деталей по правилу выше. Для архитектурных модулей действует `scale = 1` из раздела «Задумка прежде материала». Яркость — диапазон средней линейной яркости альбедо. Шероховатость — ориентир для фильтра.
+For homogeneous materials below the tile is the initial reference point of the physical size of the tiles in meters. The saved sets are used `scale = UV-медиана из переписи / плитка`; the new plan specifies the scale along with the number of details in the rule above. For architectural modules, `scale = 1` is valid from "the section Idea before the material". Brightness - range of average linear brightness of albedo. Roughness - a guide for the filter.
 
-| Класс | Что | Плитка, м | Яркость | Шероховатость | Ядро промпта (англ.) |
+| Class class | What | Tiles, m | Brightness | Roughness | The core of the (prompt.) |
 |---|---|---:|---|---|---|
-| `cobble` | булыжная мостовая, камни 10–20 см | 2 | 0,10–0,20 | 0,75–0,90 | rounded cobblestone street pavement, irregular stones with dirt-filled joints |
-| `flagstone` | плиты набережной и пола, 40–80 см | 3 | 0,12–0,22 | 0,70–0,90 | irregular worn stone flag slabs of different sizes, uneven joints filled with dirt and mud, chipped and sunken edges, not a regular grid |
-| `masonry_dressed` | тёсаная кладка городской и портовой стены, блоки 30–60 см | 3 | 0,12–0,22 | 0,75–0,95 | dressed stone block masonry wall, irregular courses, weathered mortar |
-| `masonry_rubble` | бутовая кладка: подвалы, подземелье, фундаменты | 2 | 0,08–0,18 | 0,80–0,95 | rough rubble stone wall, uneven fieldstones in thick mortar |
-| `plaster` | штукатурка стен домов | 2 | 0,25–0,40 | 0,85–0,95 | old lime plaster wall, off-white to ochre, uniform weathering with small stains and hairline cracks evenly spread, no large stains |
-| `planks_floor` | доски пола, 15–25 см | 2 | 0,06–0,14 | 0,60–0,85 | old wooden floorboards, worn, dark grime between boards |
-| `planks_wall` | дощатая стена, вертикальные доски | 2 | 0,06–0,14 | 0,70–0,90 | vertical weathered wooden plank wall, gaps, nail marks |
-| `timber_beam` | балки и брёвна | 1,5 | 0,05–0,12 | 0,65–0,85 | dark old timber beam wood grain, cracks, adze marks |
-| `roof_shingle` | деревянная дранка | 2 | 0,05–0,12 | 0,80–0,95 | weathered wooden roof shingles, overlapping, moss in places |
-| `roof_tiles` | кровельные плитки; у городской `ROOF_04` — серые каменные пластинки | 2 | 0,08–0,16 | 0,70–0,90 | weathered grey stone roof slates, overlapping courses, dark joints, lichen |
-| `thatch` | солома | 2 | 0,08–0,15 | 0,90–1,00 | old straw thatch roof, grey-brown, compacted |
-| `dirt_path` | утоптанная земля, дороги и дворы | 3 | 0,07–0,15 | 0,85–1,00 | soft packed brown earth road, cart wheel ruts and hoof prints, scattered straw, sparse small pebbles, continuous soil surface |
-| `mud` | грязь у воды и в низинах | 3 | 0,05–0,12 | 0,55–0,85 | wet dark brown mud ground, shallow puddles, hoof prints, scattered straw, continuous soft soil surface |
+| `cobble` | cobblestone pavement, stones 10–20 cm | 2 | 0,10–0,20 | 0,75–0,90 | rounded cobblestone street pavement, irregular stones with dirt-filled joints |
+| `flagstone` | embankment and floor plates, 40–80 cm | 3 | 0,12–0,22 | 0,70–0,90 | irregular worn stone flag slabs of different sizes, uneven joints filled with dirt and mud, chipped and sunken edges, not a regular grid |
+| `masonry_dressed` | hewn masonry of the city and port walls, blocks 30–60 cm | 3 | 0,12–0,22 | 0,75–0,95 | dressed stone block masonry wall, irregular courses, weathered mortar |
+| `masonry_rubble` | buttercup: basements, dungeons, foundations | 2 | 0,08–0,18 | 0,80–0,95 | rough rubble stone wall, uneven fieldstones in thick mortar |
+| `plaster` | plaster | 2 | 0,25–0,40 | 0,85–0,95 | old lime plaster wall, off-white to ochre, uniform weathering with small stains and hairline cracks evenly spread, no large stains |
+| `planks_floor` | floorboard, 15–25 cm | 2 | 0,06–0,14 | 0,60–0,85 | old wooden floorboards, worn, dark grime between boards |
+| `planks_wall` | boardwall, vertical boards | 2 | 0,06–0,14 | 0,70–0,90 | vertical weathered wooden plank wall, gaps, nail marks |
+| `timber_beam` | beams and logs | 1,5 | 0,05–0,12 | 0,65–0,85 | dark old timber beam wood grain, cracks, adze marks |
+| `roof_shingle` | rag-tag | 2 | 0,05–0,12 | 0,80–0,95 | weathered wooden roof shingles, overlapping, moss in places |
+| `roof_tiles` | roofing-tiles; the city's `ROOF_04` has gray stone plates | 2 | 0,08–0,16 | 0,70–0,90 | weathered grey stone roof slates, overlapping courses, dark joints, lichen |
+| `thatch` | straw | 2 | 0,08–0,15 | 0,90–1,00 | old straw thatch roof, grey-brown, compacted |
+| `dirt_path` | trampled earth, roads and courtyards | 3 | 0,07–0,15 | 0,85–1,00 | soft packed brown earth road, cart wheel ruts and hoof prints, scattered straw, sparse small pebbles, continuous soil surface |
+| `mud` | slug lowland | 3 | 0,05–0,12 | 0,55–0,85 | wet dark brown mud ground, shallow puddles, hoof prints, scattered straw, continuous soft soil surface |
 
-Рекомендованные режимы однородных классов при разрешённом антиповторе:
+Recommended regimes of homogeneous classes with permitted antirepeat:
 
-| Класс | Антиповтор |
+| Class class | Anti-repetition |
 |---|---|
 | `cobble` | `rotate` |
 | `flagstone` | `rotate` |
@@ -89,29 +89,29 @@
 | `dirt_path` | `rotate` |
 | `mud` | `rotate` |
 
-Антиповтор задаётся полем `antitile` записи `materials.json`: `rotate` разрешает случайный поворот плитки, `offset` сохраняет направление кладки, досок и кровли. `antitile_cell` — размер ячейки в единицах плитки (по умолчанию 1,0); отсутствие `antitile` или `off` оставляет обычный повтор.
+Antirepeat is set by `antitile` field of `materials.json`: `rotate` allows random tile rotation, `offset` retains the direction of masonry, boards and roofing. `antitile_cell` — cell size in tiles units (by default 1,0);  `antitile` or `off` absence leaves a normal repeat.
 
-Для пилота `city-2` однородные `include` используют режим класса из этой таблицы и `antitile_cell = 1`; остальные решения используют `off`. Это явное решение пилота: прежние значения `anti_repeat` в CSV не меняются. У модулей масштаб всегда 1. Основная таблица материалов сохраняет шесть колонок, которые читает `generate.py`.
+For the pilot `city-2` homogeneous `include` use the class mode from this table and `antitile_cell = 1`; the rest of the solutions are used `off`. This is a clear decision of the pilot: the previous `anti_repeat` values in CSV do not change. Modules are always scaled 1. The main table of materials saves six columns that read `generate.py`.
 
-Металличность у однородных классов этапа 1 — 0. Классы добавляются по мере этапов; классы панелей, полос и модулей перечислены отдельно ниже. В пилот `city-2` входят только шесть дополнительных составных текстур дома у рынка и все 16 `include`, всего 22 уникальные замены.
+Metallicity in homogeneous classes of the stage 1 — 0. Classes are added as the stages progress; classes of panels, stripes and modules are listed separately below. The `city-2` pilot includes only six additional composite textures at home by the market and all 16 `include`, all 22 unique replacements.
 
-## Промпт
+## Prompt
 
-Для однородного материала с решением `include`:
+For homogeneous material with a solution `include`:
 
-`<ядро класса>, <состояние из записи>, late medieval poor harbour town, weathered, damp, grime in the cracks, muted earthy colors, evenly distributed small details, no large isolated features, seamless tileable texture, top-down orthographic view, even overcast light, no shadows, no highlights, no text, no logos`
+`<class core>, <state from record>, late medieval poor harbour town, weathered, damp, grime in the cracks, muted earthy colors, evenly distributed small details, no large isolated features, seamless tileable texture, top-down orthographic view, even overcast light, no shadows, no highlights, no text, no logos`
 
-Для классов грунта (`dirt_path`, `mud`) общий хвост — без `grime in the cracks`.
+For soil classes (`dirt_path`, `mud`) common tail - without `grime in the cracks`.
 
-Для такого материала состояние распределяется равномерно по всей плитке, без указаний положения. Для решений `panel`, `strip` и `module` вместо требования равномерности и общей бесшовности используются роль частей, расположение износа и ограничения соответствующего вида из раздела ниже. Общими остаются палитра, ровный свет и отсутствие теней, бликов, надписей и логотипов. Общий хвост модуля уточняет: architectural material albedo texture, surface fills the entire image, no background — поверхность должна заполнять изображение, без предмета на отдельном фоне.
+For such material, the state is distributed evenly throughout the tile, without specifying the position. For `panel`, `strip` and `module` solutions, the part role, wear location and the corresponding view limitations of the section below are used instead of the uniformity and overall seamlessness requirement. Common are the palette, even light and the absence of shadows, glare, inscriptions and logos. The common tail of the module specifies architectural material albedo texture, surface fills the entire image,  background – the surface must fill the image, without an object on a separate background.
 
-Состояние из записи — несколько слов на текстуру («patchy moss», «soot stains», «salt stains»), чтобы соседние стены не выглядели одной текстурой. Генератор — встроенный `image_gen` Codex, только по тексту; карты — свой фильтр ([сравнение с FLUX](../reports/content/2026-10-imagegen-ab/README.md)). FLUX.1-schnell — запасной путь.
+The state of the record is a few words on the texture ("patchy moss", "soot stains", "salt stains",)so that the adjacent walls don’t look like the same texture. Generator - built-in `image_gen` Codex, text only; maps - your own filter ([comparison FLUX](../reports/content/2026-10-imagegen-ab/README.md)). FLUX.1-schnell — escape.
 
-Во всех промптах — запрет запечённого света: «flat albedo only, no painted shadows, no shading under beams or overhangs, no dark contact lines, no ambient occlusion, no highlights». Тени, затенение у контактов и объём даёт рендер (карта нормалей, AO фильтра, свет игры); нарисованные в цвете, они удваиваются и не двигаются вместе со светом.
+All prompts have a ban on baked light: "flat albedo only, no painted shadows, no shading under beams or overhangs, no dark contact lines, no ambient occlusion, no highlights". Shadows, shading at contacts and volume gives render (normal map, AO filter, game light); they are painted in color, they double and do not move with light.
 
-### Шаблон пилота
+### Pilot pattern
 
-Эксперимент шага 2, **ещё не правило**: станет основным шаблоном только после приёмки пользователем. Для семи материалов `pilot-b` / `pilot-c` используется этот шаблон вместо общего хвоста и длинного списка отрицаний выше. Каждый пункт — короткая подписанная строка; назначение материала и физическая раскладка важнее художественных эпитетов.
+ 2, **not-so-rule**: will become the main template only after acceptance by the user. For seven `pilot-b` / `pilot-c` materials, this pattern is used instead of the common tail and the long list of negatives above. Each item is a short signed line; the purpose of the material and the physical layout is more important than artistic epithets.
 
 ```text
 Asset type: <albedo material for its specific in-game surface; tile or complete architectural module>.
@@ -125,78 +125,78 @@ Layout: <count across U and V from scale-plan.csv, long-axis direction, physical
 Constraints: seamless on <measured repeat axes>, no text, frame, loose objects or perspective.
 ```
 
-Грязь и мох в швах — допустимый пигмент. Свет описывается положительно; список теней под каждой балкой не добавляется. Для `tiled` износ мелкий и распределён по всему тайлу, без крупных одиночных пятен и градиента «внизу больше». У модуля или панели вся грань — один объект, поэтому грязь у рамы допустима. «Frame» в Constraints означает декоративную рамку картинки; конструктивная обвязка из Subject/Layout сохраняется.
+Mud and moss in the seams - permissible pigment. Light is described positively; A list of shadows under each beam is not added. For `tiled`, wear is shallow and distributed throughout the tile, with no large single spots and a bottom "more gradient". A module or panel has a single object, so the frame is mud-free. "Frame" in Constraints stands for decorative frame; the Subject/Layout structural binding is maintained.
 
-Hex — sRGB-кодирование обратного преобразования `target_oklab` в средний линейный RGB, с округлением до 8 бит для текста промпта. После генерации применяется точная поканальная поправка к численной цели, допуск ≤0,005. Название цвета и hex не заменяют этот контроль.
+Hex — sRGB-encoding the reverse conversion of `target_oklab` to the average linear RGB, rounded to 8 bit for the prompt text. After generation, the exact channel correction to the numerical target is applied, the tolerance ≤0,005. The color name and hex do not replace this control.
 
-Layout берёт **обе оси и scale** из [плана шага 1](../reports/content/2026-10-pilot-measures/scale-plan.csv): например, две доски поперёк V, длинные доски идут слева направо; для мощения — 5×5 камней; для ступеней — шесть горизонтальных рядов. Нулевой измеренный период не превращается в обязательное число деталей. Для `ROOF_INSIDE_01` один квадратный исходный модуль стыкуется в три квадратных модуля с перекрытием на холсте **1536×681**; исходная композиция сохраняет пропорции (растяжение 1,0, предел 1,25), затем один ресемпл переводит её в квадратное UV-хранение. Камера, число деталей, направление и результат измерителя проверяются независимо от текста запроса.
+Layout takes **both axes scale** from [step-plan 1](../reports/content/2026-10-pilot-measures/scale-plan.csv): for example, two boards across V, long boards go from left to right; for paving - 5×5 stones; for steps - six horizontal rows. The zero measured period does not become a mandatory number of details. For `ROOF_INSIDE_01`, one square source module is docked into three square modules with overlap on canvas **1536×681**; the original composition retains the proportions (stretching 1,0, limit 1,25), then one re-semble translates it into square UV storage. The camera, number of parts, direction and result of the meter are checked regardless of the text of the request.
 
-Вывод [итерации 2](../reports/content/2026-10-quality-pilot-2/README.md): при scale 1 ведущий задаёт число деталей по виду оригинала, а генератор получает только текст и размеры в сантиметрах по каждой оси; проверяется видимый счёт нашей картинки с допуском ±20%. Спектр остаётся справкой: у внутренней кровли он даёт 10 вместо видимых 19 рядов. Семь материалов проходят счёт и цвет; Marigold только по флагу после цвета, 50/50 в линейном RGB и повторная поправка цвета сохраняют ступени, но не снимают четыре флага. Шаблон выше остаётся экспериментальным.
+ [iteration 2](../reports/content/2026-10-quality-pilot-2/README.md) output: with scale 1, the host sets the number of parts according to the original, and the generator receives only text and dimensions in centimeters on each axis; check the visible score of our picture with tolerance ±20%. The spectrum remains a reference: at the inner roof it gives 10 instead of the visible 19 rows. Seven materials pass counting and color; Marigold only on the flag after the color, 50/50 in linear RGB and re-adjustment of the color retain the steps, but do not remove the four flags. The pattern above remains experimental.
 
-Вывод [итерации 3](../reports/content/2026-10-quality-pilot-3/README.md): строка `Tonal variation:` задаёт различия соседних элементов и распределённую мелкую пигментацию. Смесь 50/50 заменена низкочастотной поправкой IID; затем контраст и три масштаба детали подгоняются к числам оригинала при сохранении среднего цвета. Плечо по max(R,G,B) с общим множителем устранило обрезку у 14/14 пилотных материалов. Счёт и цвет проходят 7/7 у обоих наборов, все четыре текстурные цели одновременно — 2/7 и 4/7. На прежних исходниках 3a новая обработка уже подняла игровую деталь фасада с 0,7444 до 0,9873 и ступеней с 0,8093 до 0,9480; новые исходники 3b дали 0,9951 и 0,9788. Оба набора проходят порог 0,90, но метрика полного кадра и флаг детектора не заменяют просмотр отдельного альбедо. Шаблон остаётся экспериментальным.
+ [iteration 3](../reports/content/2026-10-quality-pilot-3/README.md): `Tonal variation:` string defines the differences between neighboring elements and the distributed fine pigmentation.  50/50 is replaced by a low-frequency correction IID; then the contrast and the three scales of the detail are adjusted to the original numbers while maintaining the middle color. The max(R,G,B) shoulder with a common multiplier eliminated the cropping of 14/14 pilot materials. The score and the color pass 7/7 both sets have all four texture goals at the same time 2/7 and 4/7. On the old source 3a the new treatment has already raised the game detail of the facade from 0,7444 up to 0,9873 and step 0,8093 up to 0,9480; the new 3b source was 0,9951 and 0,9788. Both sets pass the 0,90 threshold, but the full frame metric and detector flag do not replace viewing a separate albedo. The pattern remains experimental.
 
-## Материалы с альфой
+## Alpha materials
 
-В `city-3` три панели с вырезами: `NW_CITY_FLAG_01.TGA`, `NW_CITY_IVY_BORDER_01.TGA` и `NW_CITY_IVY_FULL_01.TGA`. Встроенный `image_gen` получает только текст и `transparent_background=true`: нужен настоящий RGBA с прозрачными промежутками, без нарисованной шахматной подложки. Форма и направление заполнения следуют задумке панели; бесшовность к ним не применяется. Запрет запечённого света сохраняется.
+In `city-3`, there are three panels with cutouts: `NW_CITY_FLAG_01.TGA`, `NW_CITY_IVY_BORDER_01.TGA` and `NW_CITY_IVY_FULL_01.TGA`. Built-in `image_gen` gets only text and `transparent_background=true`: you need a real RGBA with clear gaps, without a drawn chess substrate. The form and direction of filling follow the idea of the panel; seamlessness does not apply to them. The ban on baked lights is maintained.
 
-Видимые пиксели — `alpha >= 0.5`; маска после масштабирования становится жёсткой, 0 или 255. Доля видимых пикселей должна отличаться от скалярного `target_coverage` оригинала не более чем на 10 процентных пунктов. Яркость по `target_luminance` и насыщенность проверяются только на видимой части. Цвет RGB продолжается под прозрачные пиксели от ближайшего видимого края (`RGB dilation`), чтобы фильтрация не создавала тёмную кайму.
+Visible pixels — `alpha >= 0.5`; the mask becomes rigid after scaling, 0 or 255. The proportion of visible pixels must differ from the original scalar `target_coverage` by no more than 10 percentage points. Brightness in `target_luminance` and saturation are checked only on the visible part. The RGB color continues under transparent pixels from the nearest visible edge (`RGB dilation`) so that the filtering does not create a dark border.
 
-Albedo упаковывается в DXT5 только при фактических прозрачных вырезах; полностью непрозрачный RGBA остаётся DXT1. Каждый mip снова получает жёсткую маску; при падении покрытия ниже покрытия mip 0 минус 10 процентных пунктов усиливается альфа, затем RGB снова расширяется под вырезы. На малых mip дискретность может увеличить покрытие. Текущий alpha-проход движка применяет к этим трём материалам только albedo: normal и ORM сохраняются в исходных картах и упаковке, но в этом проходе не участвуют.
+Albedo it is only packaged in DXT5 when the actual clear cutouts are; the completely opaque RGBA remains DXT1. Every mip gets a hard mask again; when the coverage falls below the mip 0 coverage minus 10 percentage points, the alpha is strengthened, then the RGB expands again under the cutouts. Small ones mip discreteness can increase coverage. The current alpha pass is only albedo: normal and ORM are stored in the source cards and packaging, but are not involved in this pass.
 
-## Как принимаем
+## How do we accept
 
-Наборами, а не файлами: лист материалов набора и снимки из игры днём и ночью на точках стенда. Пользователь принимает класс целиком; замечание к одному материалу — правка его записи и новая генерация.
+Sets, not files: a sheet of materials set and pictures from the game day and night at the points of the test bench. The user accepts the entire class; a comment on one material - editing its record and new generation.
 
-## Задумка прежде материала
+## Idea before material
 
-2026-10-19: первый набор потерял назначение фахверковых текстур. Перед генерацией описываем место, роль и раскладку, затем `depicts`, `colour`, `weathering` и `orientation` общими английскими словами. Светлая середина штукатурного заполнения и грязь у балок имеют смысл относительно рамы; их нельзя заменять равномерными крупными пятнами. Если рама нарисована в той же текстуре, она тоже часть конструкции, которую нужно описать. Оригинальные изображения служат только для изучения назначения и не подаются генератору.
+2026-10-19: the first set lost the purpose of half-timbered textures. Before generation, describe the location, role and layout, then `depicts`, `colour`, `weathering` and `orientation` in common English words. The light middle of the plaster filling and the dirt near the beams make sense regarding the frame; they cannot be replaced by uniform large spots. If the frame is painted in the same texture, it is also part of the design that needs to be described. Original images are only for purpose study and are not fed to the generator.
 
-Раскладка и решение таблицы отвечают на разные вопросы. `layout=tiled` означает повтор по поверхности; если внутри повтора несколько архитектурных частей, решение — `module`, а не однородный материал. То же правило действует для составной балки с обвязкой, дорожки с вытоптанной серединой и краями, перехода мощения в грунт. Сохраняем исходный ритм UV: у `module` всегда `scale = 1`, антиповтор `off`. Сдвиг и поворот разрывают совмещение каркаса, окон, поясов, ступеней и границ поверхностей.
+The layout and solution of the table answer different questions. `layout=tiled` means repeating the surface; if there are several architectural parts inside the repeat, the solution is `module`, not a homogeneous material. The same rule applies to a composite beam with a bandage, a track with a trampled middle and edges, the transition of paving into the ground. Keeping the original UV rhythm: `module` always has `scale = 1`, antirepeat `off`. Shift and turn break the combination of the frame, windows, belts, steps and surface boundaries.
 
-Замена модуля сохраняет вид и функции его частей, описанные словами, а не рисунок оригинала. Его пропорции и число повторов на типичной грани берём из UV и геометрии места и записываем в карточку текстуры. Общий физический размер плитки класса к модулю не применяем. Края делаем бесшовными только по направлениям повтора; верх и низ, поперечные границы и расположение износа сохраняют свой смысл. В `city-2` исходная генерация идёт в физических пропорциях модуля из отчёта задумки, затем сжимается в квадратную карту: геометрия игры возвращает ей пропорции. Для `tiled` повторяются обе оси, для `strip` — длина, для `panel` бесшовность не требуется. Промпт составного участка: ядро класса модуля + `depicts` записи + общий хвост палитры и света; требование evenly distributed small details к нему не добавляется.
+Replacement of the module retains the appearance and functions of its parts described by the words, not the drawing of the original. Its proportions and number of repetitions on a typical edge are taken from UV and the geometry of the place and write in a texture card. Total physical size of class tiles to module is not applicable. We make the edges seamless only in the directions of repetition; up and down, cross-borders and wear location retain their meaning. In `city-2`, the original generation is in the physical proportions of the module from the concept report, then compressed into a square map: the geometry of the game returns its proportions to the map. For `tiled`, both axes are repeated, for `strip`, length is repeated, for `panel` seamless is not required. Prompt of the composite section: core of the module class + `depicts` recording + common tail of the palette and light;  evenly distributed small details requirement is not added to it.
 
-У однородного материала тоже может быть направление: волокна досок, нахлёст кровли, ряды обшивки. Для таких `include` в таблице также указан антиповтор `off`; для ненаправленного материала допустим `on`. Цвет и вещество определяются полями конкретной записи: городская `ROOF_04` изображает серую каменную кровлю, поэтому прежнее ядро `roof_tiles` про красную глину исправлено. Это описание для будущих рецептов; существующие наборы не пересчитываются.
+A homogeneous material can also have a direction: board fibers, roof covering, rows of skinning. For such `include`, the table also indicates antirepeat `off`; for non-directional material, allow `on`. Color and substance are determined by the fields of a specific record: the urban `ROOF_04` depicts a gray stone roof, so the former `roof_tiles` core about red clay has been corrected. This is a description for future recipes; existing sets are not recalculated.
 
-Классы модулей (генератор пилота `city-2` использует только выбранные текстуры дома у рынка):
+Module classes ( `city-2` pilot generator uses only selected textures at home in the market):
 
-| Класс | Назначение | Состав словами (англ.) | Масштаб | Антиповтор | Бесшовность | Примеры применения |
+| Class class | Purpose | Composition of words (English.) | Scope | Anti-repetition | Seamlessness | Examples of application |
 |---|---|---|---|---|---|---|
-| `timber_frame_tile` | повторяемая стена фахверка | half-timber wall module: dark timber posts at the sides, rails at the top and bottom, whitewashed plaster infill, dirtier toward the frame | `1` | `off` | по направлениям повтора из UV | `NW_CITY_WALL_03.TGA`, `NW_CITY_WALL_04.TGA`, `NW_CITY_WALL_05.TGA`, `NW_CITY_RICH_WALL_01.TGA`, `NW_CITY_RICH_WALL_HALF_01.TGA` |
-| `framed_masonry_tile` | повторяемый цоколь или внутренняя стена с кладкой в обвязке | masonry wall module: stone infill held by structural framing, a distinct base and upper boundary, damp wear toward the bottom | `1` | `off` | по направлениям повтора из UV | `NW_CITY_FACHWERKBASEMENT_EMPTY_01.TGA`, `NW_CITY_INSIDEWALL_11.TGA` |
-| `framed_boards_tile` | повторяемая дощатая обшивка потолков и стен с обвязкой | boarded interior module: boards within a timber frame, dirt at joints and frame contacts | `1` | `off` | по направлениям повтора из UV | `NW_CITY_INSIDEWALL_12.TGA` |
-| `window_wall_tile` | повторяемая стена с оконными проёмами | window wall module: window openings within a supporting wall, framing around openings, weathering below sills and at joints | `1` | `off` | по направлениям повтора из UV | `NW_CITY_WINDOW_03.TGA`, `NW_CITY_RICH_WINDOW_01.TGA`, `NW_CITY_HAFEN_HOLZWAND_02.TGA` |
-| `quay_wall_tile` | повторяемая стенка набережной с горизонтальным уступом | quay wall module: rough masonry above and below a continuous horizontal stone ledge, darker damp joints, worn exposed ledge | `1` | `off` | вдоль набережной, если это направление повторяется | `NW_CITY_HAFENKAI_MAUER_01.TGA` |
-| `roof_structure_tile` | повторяемая внутренняя обшивка кровли вместе с каркасом | inner roof module: boards supported by timber members, dust at contacts and joints, smoke wear where appropriate | `1` | `off` | по направлениям повтора из UV | `NW_CITY_ROOF_INSIDE_01.TGA` |
-| `stair_tile` | повторяемая группа ступеней с проступями и подступенками | stair module: a sequence of treads and riser fronts, worn projecting nosings and darker recesses, preserve the geometric step rhythm | `1` | `off` | по направлениям повтора из UV, с совмещением частей ступени | `NW_HARBOUR_STAIRS_01.TGA`, `NW_HARBOUR_STAIRS_03.TGA` |
-| `pavement_border_tile` | повторяемая окантовка каменного мощения | pavement border module: a narrow edging course borders fields of small paving stones, darker joints and worn stone tops | `1` | `off` | вдоль границы, если это направление повторяется | `NW_CITY_PFLASTERSTEIN_BORDER_01.TGA` |
-| `bound_timber_tile` | повторяемая балка или деревянная секция с металлической обвязкой | bound timber module: timber grain along the member, crossing iron bindings, wear at contacts and edges | `1` | `off` | вдоль оси балки, поперечные границы закреплены | `NW_CITY_WOODBEAM_01.TGA`, `NW_CITY_WOODBEAM_02.TGA`, `NW_CITY_WOODBEAM_03.TGA`, `NW_HARBOUR_WOOD_IRON_01.TGA` |
-| `banded_metal_tile` | металлическая оболочка с усиливающими поясами | banded metal module: a weathered metal body with reinforcing bands across its axis, worn exposed bands and darker contacts | `1` | `off` | вокруг оболочки по U; положение поясов по V закреплено | `NW_HARBOUR_CANON_01.TGA`: стволы пушек и конструкции светильников |
-| `path_tile` | повторяемая дорожка с вытоптанной серединой и менее затронутыми краями | path module: walked earth centre, grass and debris toward the margins, wear following the route | `1` | `off` | вдоль дорожки, без сдвига поперёк неё | `NW_CITY_DIRTYGROUND_WEG_02.TGA`, `NW_CITY_DIRTYGROUND_WEG_03.TGA` |
-| `paving_transition_tile` | повторяемый переход от каменного мощения к земле | paving transition module: stone paving on one side merging into earth on the other, dirt gathered along the boundary | `1` | `off` | вдоль границы, поперечные стороны сохраняют свои поверхности | `NW_CITY_HAFENKAI_BODEN_TRANS_01.TGA` |
+| `timber_frame_tile` | half-timber | half-timber wall module: dark timber posts at the sides, rails at the top and bottom, whitewashed plaster infill, dirtier toward the frame | `1` | `off` | re-direction UV | `NW_CITY_WALL_03.TGA`, `NW_CITY_WALL_04.TGA`, `NW_CITY_WALL_05.TGA`, `NW_CITY_RICH_WALL_01.TGA`, `NW_CITY_RICH_WALL_HALF_01.TGA` |
+| `framed_masonry_tile` | repeatable squirt-wall | masonry wall module: stone infill held by structural framing, a distinct base and upper boundary, damp wear toward the bottom | `1` | `off` | re-direction UV | `NW_CITY_FACHWERKBASEMENT_EMPTY_01.TGA`, `NW_CITY_INSIDEWALL_11.TGA` |
+| `framed_boards_tile` | floor-board and wall-bound | boarded interior module: boards within a timber frame, dirt at joints and frame contacts | `1` | `off` | re-direction UV | `NW_CITY_INSIDEWALL_12.TGA` |
+| `window_wall_tile` | window-wall | window wall module: window openings within a supporting wall, framing around openings, weathering below sills and at joints | `1` | `off` | re-direction UV | `NW_CITY_WINDOW_03.TGA`, `NW_CITY_RICH_WINDOW_01.TGA`, `NW_CITY_HAFEN_HOLZWAND_02.TGA` |
+| `quay_wall_tile` | promenade horizontally | quay wall module: rough masonry above and below a continuous horizontal stone ledge, darker damp joints, worn exposed ledge | `1` | `off` | along the waterfront, if this direction is repeated | `NW_CITY_HAFENKAI_MAUER_01.TGA` |
+| `roof_structure_tile` | repeatable interior roofing with frame | inner roof module: boards supported by timber members, dust at contacts and joints, smoke wear where appropriate | `1` | `off` | re-direction UV | `NW_CITY_ROOF_INSIDE_01.TGA` |
+| `stair_tile` | step-group crooked and stepping-up | stair module: a sequence of treads and riser fronts, worn projecting nosings and darker recesses, preserve the geometric step rhythm | `1` | `off` | in the directions of repetition from UV, with the combination of parts of the step | `NW_HARBOUR_STAIRS_01.TGA`, `NW_HARBOUR_STAIRS_03.TGA` |
+| `pavement_border_tile` | stone-paving | pavement border module: a narrow edging course borders fields of small paving stones, darker joints and worn stone tops | `1` | `off` | along the border, if this direction is repeated | `NW_CITY_PFLASTERSTEIN_BORDER_01.TGA` |
+| `bound_timber_tile` | repeater wooden metal-bound | bound timber module: timber grain along the member, crossing iron bindings, wear at contacts and edges | `1` | `off` | along the axis of the beams, transverse boundaries fixed | `NW_CITY_WOODBEAM_01.TGA`, `NW_CITY_WOODBEAM_02.TGA`, `NW_CITY_WOODBEAM_03.TGA`, `NW_HARBOUR_WOOD_IRON_01.TGA` |
+| `banded_metal_tile` | metal-shell belt-strengthened | banded metal module: a weathered metal body with reinforcing bands across its axis, worn exposed bands and darker contacts | `1` | `off` | round-shell U; belt position on V is fixed | `NW_HARBOUR_CANON_01.TGA`: gun-barrels and lamp-frame designs |
+| `path_tile` | repeatable track with a trampled middle and less affected edges | path module: walked earth centre, grass and debris toward the margins, wear following the route | `1` | `off` | along the track, without shifting across it | `NW_CITY_DIRTYGROUND_WEG_02.TGA`, `NW_CITY_DIRTYGROUND_WEG_03.TGA` |
+| `paving_transition_tile` | repeat-pass stone-paving | paving transition module: stone paving on one side merging into earth on the other, dirt gathered along the boundary | `1` | `off` | along the border, the transverse sides retain their surfaces | `NW_CITY_HAFENKAI_BODEN_TRANS_01.TGA` |
 
-Остальные предлагаемые классы панелей и полос вне пилота:
+Other proposed classes of panels and strips outside the pilot:
 
-| Класс | Назначение и расположение деталей |
+| Class class | Purpose and location of details |
 |---|---|
-| `plaster_panel` | ограниченное рамой штукатурное заполнение; светлее в середине, грязь у контакта с деревом и у нижнего края |
-| `timber_frame_panel` | целый стеновой модуль с деревянной рамой и заполнением либо оконным проёмом; ориентация и края закреплены |
-| `masonry_panel` | цокольная секция с верхней балкой, кладкой и нижним основанием; сырость внизу |
-| `planks_panel` | ограниченная дощатая секция, дверь или грань ящика; стыки, обвязка и износ относятся к краям секции |
-| `roof_panel` | ограниченный участок конструкции кровли; верх, низ и направление перекрытия заданы местом |
-| `stone_panel` | ограниченное каменное заполнение или ступень; износ относительно кромок и опорной поверхности |
-| `ground_panel` | ограниченный участок грунта, окончание дорожки или переход грунта в мощение; состав поверхностей и положение границы определяются местом |
-| `painted_panel` | ограниченная окрашенная поверхность; без переноса узнаваемого орнамента оригинала |
-| `iron_panel` | ограниченная металлическая деталь или решётка; стыки и коррозия относительно кромок и креплений |
-| `cloth_panel` | целое полотнище; кромки, натяжение, потёртости у креплений и грязь внизу |
-| `foliage_panel` | ограниченная растительная плоскость; форма кроны или пучка определяется местом, без требования бесшовности |
-| `net_panel` | целая секция сети; край и крепления закреплены, износ у натянутых узлов |
-| `rope_panel` | ограниченная укладка или соединение верёвки; концы и изгибы относятся к геометрии участка |
-| `timber_strip` | балка или деревянный наличник; повтор только вдоль волокон |
-| `stone_strip` | бордюр, каменный пояс или ряд ступеней; повтор вдоль ряда, поперечные края закреплены |
-| `roof_ridge_strip` | конёк кровли; повтор вдоль гребня, разные края обращены к двум скатам |
-| `plaster_strip` | узкий архитектурный пояс штукатурного заполнения; износ относительно его границ |
-| `rope_strip` | верёвка вдоль своей оси; переплетение повторяется вдоль, поперечные края сохраняют ширину |
-| `iron_strip` | металлическая полоса или обвязка; повтор вдоль, кромки и коррозия закреплены поперёк |
-| `net_strip` | длинная полоса сети; повтор вдоль пролёта, верхняя и нижняя границы закреплены |
+| `plaster_panel` | frame-bound; lighter in the middle, dirt at contact with the tree and at the lower edge |
+| `timber_frame_panel` | whole wall module with a wooden frame and filling or window opening; orientation and edges fixed |
+| `masonry_panel` | ground section with upper beam, masonry and lower base; dampness |
+| `planks_panel` | bounded board section, door or face of the box; joints, bandage and wear belong to the edges of the section |
+| `roof_panel` | roofing-line; top, bottom and direction of overlap are given by place |
+| `stone_panel` | stone-filling; wear-out relative to the edges and supporting surface |
+| `ground_panel` | limited area of soil, end of a track or transition of soil into paving; surface composition and boundary position are determined by the location |
+| `painted_panel` | limited paint-surface; without transferring the recognizable ornament of the original |
+| `iron_panel` | limited metal part or lattice; joints and corrosion with respect to edges and fasteners |
+| `cloth_panel` | pendant; edges, tension, scuffs at the fasteners and dirt at the bottom |
+| `foliage_panel` | flat-plane; the shape of the crown or beam is determined by the place, without the requirement of seamlessness |
+| `net_panel` | whole-section; the edge and fastenings are fixed, wear at the stretched nodes |
+| `rope_panel` | rope-laying; ends and curves refer to the geometry of the site |
+| `timber_strip` | beam pendant; repeat only along the fibers |
+| `stone_strip` | curb, stone belt or row of steps; repeat along a row, transverse edges fixed |
+| `roof_ridge_strip` | roof-line; repeat along the ridge, different edges facing two stingrays |
+| `plaster_strip` | narrow-minded plaster-belt; wear-out |
+| `rope_strip` | rope his oxide; the interlacing is repeated along, the transverse edges retain the width |
+| `iron_strip` | metal-band; repeat along, the edges and corrosion are fixed across |
+| `net_strip` | long-line; repeat along the span, the upper and lower boundaries are fixed |
 
-Панель генерируется целиком под участок без требования бесшовности; износ привязан к его краям, низу или креплениям по роли. Полоса повторяется только вдоль своей оси и бесшовна в этом направлении; её поперечные края закреплены. Атлас из разных частей исключается из замены материалов и уходит вместе с моделью на этап 2.
+The panel is generated entirely under the site without the requirement of seamlessness; wear is tied to its edges, bottom or fastenings by role. The strip repeats only along its axis and is seamless in this direction; its transverse edges are fixed. Atlases from different parts are excluded from the replacement of materials and go with the model to the stage 2.

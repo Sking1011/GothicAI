@@ -1,352 +1,352 @@
-# GPU Apple M1 (G13) и инструменты Metal: как мерить регистры и занятость кернела и что оптимизировать в шейдерах
+# GPU Apple M1 (G13)  Metal tools: how to measure registers and kernel employment and what to optimize in shaders
 
-Исследование 2026-11-08, Mac M1 Pro (`metal-arch --default` → `applegpu_g13s (Apple M1 Pro)`), macOS 27.0.1, Metal toolchain 32023.921 (MetalToolchain v27.1), xctrace 27.0. Игра не запускалась, трассы не писались, код репозитория не менялся. Все локальные пробы — компиляция одного кернела без dispatch, в scratchpad.
+Study 2026-11-08, Mac M1 Pro (`metal-arch --default` → `applegpu_g13s (Apple M1 Pro)`), macOS 27.0.1, Metal toolchain 32023.921 (MetalToolchain v27.1), xctrace 27.0. The game was not started, the tracks were not written, the code of the repository did not change. All local samples are compilations of one kernel without dispatch, in scratchpad.
 
-Метки достоверности в каждой строке:
-- **[док]** — документация, WWDC или Tech Talk Apple;
-- **[файл Apple]** — файлы, которые Apple поставляет в macOS или Xcode (определения счётчиков, строки в бинарниках), прочитанные мной;
-- **[RE]** — реверс-инжиниринг сторонних авторов (Asahi Linux, Dougall Johnson, Philip Turner);
-- **[замер]** — мой локальный замер компилятором Apple на этом Mac, код пробы приведён в разделе 1;
-- **[код]** — код этого репозитория;
-- **[вывод]** — моё умозаключение, не проверенное замером кадра.
+The reliability labels in each line:
+- **[dock]** — documentation, WWDC or Tech Talk Apple;
+- **[file Apple]** — files that Apple delivers to macOS or Xcode (metric definitions, strings in binary) that I read;
+- **[RE]** — reverse engineering of third-party authors (Asahi Linux, Dougall Johnson, Philip Turner);
+- **[measurement]** — my local Apple compiler measurement on this Mac, sample code is given in the section 1;
+- **[code]** — repository;
+- **[conclusion]** — my conclusion, not checked by the measurement of the frame.
 
-Главный результат. Реальное число регистров любого кернела можно получить за секунды, без Xcode и без игры: приватная опция пайплайна `1<<18` заполняет `MTLComputePipelineReflection.performanceStatistics`. У `ssao.comp` на G13S: **36 временных 32-битных регистров, 59 uniform-регистров, 0 байт спилла, 515 инструкций, 3344 байта threadgroup-памяти**. Гипотеза «SSAO упирается в регистры» в прямом виде неверна. До переноса в регистры потолок занятости ставила threadgroup-память (около 36 SIMD-групп на ядро), регистры дают потолок около 46 (вывод из RE-данных о размере регистрового файла). Вся история замеров проекта укладывается в картину «занятость важна до ~30–36 SIMD на ядро, выше — насыщение». Дальше выигрыш надо искать в цепочке задержек на выборку (чтение → ожидание → чтение-изменение-запись разделяемой памяти → барьеры) и в расходе по итерациям адаптивного цикла, а не в регистрах.
+Main result. The real number of registers of any kernel can be obtained in seconds, without Xcode and without playing: the private option of the `1<<18` piplin fills in the kernel `MTLComputePipelineReflection.performanceStatistics`.  `ssao.comp` on G13S: **36 temporary 32-bit registers, 59 uniform-registers 0 byte spilt, 515 instructions, 3344 byte threadgroup memory**. The hypothesis "SSAO rests on registers" is incorrect. Before transferring to the registers, the employment ceiling was set by threadgroup memory (about 36 SIMD groups per core), the registers give a ceiling around 46 (inference from RE data about the size of the register file). The whole history of the project measurement fits into the picture of "employment is important to ~30–36 SIMD on the core, above saturation". Next, the gain should be sought in the chain of delays per sample (read → wait → read – change – write shared memory → barriers) and in the expense of iterations of the adaptive cycle, not in registers.
 
-## 1. Как получить реальное число регистров, ограничитель занятости и цену по участкам кода этого кернела на этом Mac
+## 1. How to get the real number of registers, employment limiter and price by sections of the code of this kernel on this Mac
 
 ### Takeaway
-Работают три пути. (а) Приватная опция `MTLPipelineOption` бит 18 возвращает словарь статистики компилятора: регистры, спилл, состав инструкций, YAML-ремарки LLVM с числом инструкций по базовым блокам. Это те же данные, что показывает Xcode в Pipeline Statistics. (б) Xcode GPU Frame Capture, Pipeline Statistics: документированный путь, с Xcode 13 показывает регистры по PSO. (в) Счётчики M1 из определений Apple в `AGXMetalStatisticsExternalA14X-derived.js`: Compute Occupancy, лимитеры ALU/IC/текстур/кэша, Kernel Predicated Out ALU %. Дизассемблировать нативный код инструментами Apple нельзя: в `metal-objdump` нет принтера инструкций AGX. Построчная цена в Xcode 15 документирована только для M3/A17 Pro (семейство 9).
+There are three ways. (a) The private option `MTLPipelineOption` bit 18 returns the compiler's statistics dictionary: registers, spilts, instructions YAML-remarks LLVM number of instructions for the basic blocks. This is the same data as the Xcode in Pipeline Statistics. (b) Xcode GPU Frame Capture, Pipeline Statistics: documented path  Xcode 13 shows registers by PSO. (c) M1 counters from Apple definitions to `AGXMetalStatisticsExternalA14X-derived.js`: Compute Occupancy, ALU/IC/texture/cache limiters, Kernel Predicated Out ALU %. Native code cannot be disassembled with Apple tools: there is no instruction printer in `metal-objdump`  AGX. The Xcode 15 price is documented only for M3/A17 Pro (family 9).
 
 ### Cited Findings
 
-**Что есть в тулчейне и что из этого работает**
-- В тулчейне есть `metal-objdump`, `metal-nm`, `metal-readobj`, `metal-lipo`, `metal-source`, `metal-tt`, `metal-nt` (`applegpu-nt` — ссылка на `air-nt`), `metal-binary-perf`, `metal-arch`; `metal-dis` и `gpuarchiver` нет — [замер]
-- `metal-objdump --version` перечисляет цели `agx1`, `agx2`, `agx3`, но `metal-objdump -d` на G13S-бинарнике пишет `no instruction printer for target agx2---macho`. Дизассемблер вырезан из сборки — [замер]
-- Двоичный архив пайплайнов Tempest (`~/.cache/gothic-ai/base/derived/pipelines/metal-01fce0269073bfea.bin`, 5,9 МБ) — толстый файл из двух срезов: `air64_v29` (MetalLib с AIR) и `applegpu_g13s` (`Mach-O 64-bit GPU executable`). В нативном срезе секции `__reflection`, `__vertex` (73 КБ), `__fragment` (247 КБ), `__compute` (480 КБ), `__descriptor`, `__metallib`. Скопировать срез: `metal-lipo -thin applegpu_g13s` — [замер]
-- `metal-source --extract=metal-scripts --flatbuffers=json <архив>` достаёт из архива скрипт пайплайнов `.mtlp-json`: 100 compute и 51 render пайплайн, с полями `max_total_threads_per_threadgroup: 64`, `threadgroup_size_is_multiple_of_thread_execution_width: false` и другими. Описатели всех пайплайнов игры можно получить без её запуска — [замер]
-- `metal-tt -arch applegpu_g13s -macos-version-min 27.0 -o out.metallib lib.metallib script.mtlp-json` собирает нативный G13S-бинарник офлайн. Внутри он вызывает `applegpu-nt ... -N script.mtlp-json` — [замер]; описание стадий — в `man metal-tt` и `man metal-nt` тулчейна — [файл Apple](file:///var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.1.266.1.0asmHp/Metal.xctoolchain/usr/share/man/man1/metal-nt.1)
-- `metal-nt -S` (выдача ассемблера) отказывает: `[AGX] Plugin interface not implemented: AIRNTEmitAssembly` — [замер]
-- В плагине компилятора `libapplegpu-nt.dylib` есть строки комментария `// Function stack metrics: GPR spills=… bytes, other stack=… bytes, instructions=…, basic blocks=…, temp regs=…, flag regs=…, uniform regs=…, coeff regs=…`, статического симулятора AGX3 (`AvgGPRDynPressure … 32-bit GPRs per Thread`, `MeanOccupancyRequirement`) и опции `agx2-set-spill-to-lm-tgt-occupancy-limit` («Occupancy limit in percent over which the shaders are not even considered for spilling to LM») — [файл Apple] (строки бинарника). Компилятор умеет спиллить регистры в локальную (threadgroup) память, а не только в стек
-- Переменные окружения компилятора: `AGC_ENABLE_STATUS_FILE`, `AGC_STATUS_LOG_DIRECTORY`, `AGC_DUMP_MACHO`, `AGC_TEMP_REGS_IN_BYTES`, `AGC_SHARED_REGS_BYTES_COMPUTE`, `AGX_PER_THREAD_LM_SPILL_BYTES` и всего 104 имени — [файл Apple]. `AGC_ENABLE_STATUS_FILE=1` пишет в `$HOME/Library/Logs/AGXCompilerHost/` IR, флаги fast-math и «ключ компиляции» (`maxTotalThreadsPerThreadgroup`, `genCompilerStatistics`, `maxTempRegisters` и др.). Но на этой версии компилятор падает с SIGSEGV (rc=139) сразу после стадии generic IR, до регистров — [замер]. Путь тупиковый
-- В фреймворках Xcode (`GPUToolsCore`, `GPUDebugger.ideplugin`) есть имена `MTLPipelineOptionPrivateCompileTimeStatistics`, `MTLPipelineOptionPrivatePerformanceStatistics`, `processPipelinePerformanceStatistics:…`, тексты «Max theoretical occupancy», «Low Occupancy Due To Resources Pressure», «Reduce registers/threadgroup memory usage to increase your occupancy.», `Bottlenecks_RegisterSpill`, а в `GTMTL4PipelineOptions` — поле `maxNumRegisters` — [файл Apple] (строки бинарников)
-- **Рабочий путь.** `newComputePipelineStateWithDescriptor:options:(1<<18) reflection:` заполняет `reflection.performanceStatistics` словарём с ключами: `Temporary register count`, `Uniform register count`, `Spilled bytes`, `Thread invariant spilled bytes`, `Constant calculation phase present`, `Constant calculation temporary register count`, `Instruction count`, `ALU instruction count`, `FP32/FP16/INT16/INT32 instruction count`, `Branch instruction count`, `Texture reads/writes instruction count`, `Wait instruction count`, `Threadgroup load/store/atomic instruction count`, `Device load/store/atomic instruction count`, `ComputeBufferPrefetch`, `Compilation time in milliseconds`, `Remarks` (YAML ремарок LLVM) — [замер]. Бит 24 в том же переборе обрушил `MTLCompilerService` (`XPC_ERROR_CONNECTION_INTERRUPTED`): перебирать биты не стоит, нужен только 18
-- Xcode 13 в GPU frame debugger показывает число регистров для каждого render, tile и compute PSO — [док, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
+**What is in the tavern and what works**
+- In the toulchain there are `metal-objdump`, `metal-nm`, `metal-readobj`, `metal-lipo`, `metal-source`, `metal-tt`, `metal-nt` (`applegpu-nt`  `air-nt`), `metal-binary-perf`, `metal-arch`; `metal-dis` and `gpuarchiver` is not - [ measured]
+- `metal-objdump --version` lists the goals of `agx1`, `agx2`, `agx3`, but `metal-objdump -d` on the G13S binary `no instruction printer for target agx2---macho`. Disassembler cut out of assembly - [ measurement]
+- The binary archive of piplins Tempest (`~/.cache/gothic-ai/base/derived/pipelines/metal-01fce0269073bfea.bin`, 5,9 MB) is a thick file of two slices: `air64_v29` (MetalLib with AIR) and `applegpu_g13s` (`Mach-O 64-bit GPU executable`). In the native section of `__reflection`, `__vertex` (73 KB) `__fragment` (247 KB), `__compute` (480 KB), `__descriptor`, `__metallib`. Copy the slice: `metal-lipo -thin applegpu_g13s` — [ meter]
+- `metal-source --extract=metal-scripts --flatbuffers=json <архив>` it's got a `.mtlp-json`: 100 compute and 51 render Pipeline with fields `max_total_threads_per_threadgroup: 64`, `threadgroup_size_is_multiple_of_thread_execution_width: false` and others. Describers of all piplins of the game can be obtained without its launch - []
+- `metal-tt -arch applegpu_g13s -macos-version-min 27.0 -o out.metallib lib.metallib script.mtlp-json` builds a native G13S binary offline. Inside it causes `applegpu-nt ... -N script.mtlp-json` — [ to be measured]; description of stages in `man metal-tt` and `man metal-nt` of the toulchain — [file Apple](file:///var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v27.1.266.1.0asmHp/Metal.xctoolchain/usr/share/man/man1/metal-nt.1)
+- `metal-nt -S` (assembly issue) refuses: `[AGX] Plugin interface not implemented: AIRNTEmitAssembly` — [ measurement]
+- The `libapplegpu-nt.dylib` compiler plugin has `// Function stack metrics: GPR spills=… bytes, other stack=… bytes, instructions=…, basic blocks=…, temp regs=…, flag regs=…, uniform regs=…, coeff regs=…` comment lines, a static AGX3 (`AvgGPRDynPressure … 32-bit GPRs per Thread`, `MeanOccupancyRequirement`) and `agx2-set-spill-to-lm-tgt-occupancy-limit` ("Occupancy limit in percent over which the shaders are not even considered for spilling to LM") — [ file Apple] (binary lines). Compiler can spit registers into local (threadgroup) memory, not just stack
+- Compiler environment variables: `AGC_ENABLE_STATUS_FILE`, `AGC_STATUS_LOG_DIRECTORY`, `AGC_DUMP_MACHO`, `AGC_TEMP_REGS_IN_BYTES`, `AGC_SHARED_REGS_BYTES_COMPUTE`, `AGX_PER_THREAD_LM_SPILL_BYTES` and the entire 104 name is [ file Apple]. `AGC_ENABLE_STATUS_FILE=1` writes in `$HOME/Library/Logs/AGXCompilerHost/` IR,  fast-math "flags and compilation" key (`maxTotalThreadsPerThreadgroup`, `genCompilerStatistics`, `maxTempRegisters`, etc.). But on this version, the compiler falls off the SIGSEGV (rc=139) immediately after the generic IR stage, before registers - []. The road is dead end
+- In the framework Xcode (`GPUToolsCore`, `GPUDebugger.ideplugin`) are named `MTLPipelineOptionPrivateCompileTimeStatistics`, `MTLPipelineOptionPrivatePerformanceStatistics`, `processPipelinePerformanceStatistics:…`, the text is "Max theoretical occupancy", "Low Occupancy Due To Resources Pressure", "Reduce registers/threadgroup memory usage to increase your occupancy.", `Bottlenecks_RegisterSpill`,? `GTMTL4PipelineOptions` field `maxNumRegisters` — [file Apple] (binary strings)
+- **The working way.** `newComputePipelineStateWithDescriptor:options:(1<<18) reflection:` fills `reflection.performanceStatistics` with a dictionary with keys: `Temporary register count`, `Uniform register count`, `Spilled bytes`, `Thread invariant spilled bytes`, `Constant calculation phase present`, `Constant calculation temporary register count`, `Instruction count`, `ALU instruction count`, `FP32/FP16/INT16/INT32 instruction count`, `Branch instruction count`, `Texture reads/writes instruction count`, `Wait instruction count`, `Threadgroup load/store/atomic instruction count`, `Device load/store/atomic instruction count`, `ComputeBufferPrefetch`, `Compilation time in milliseconds`, `Remarks` (YAML remark LLVM) — [ measurement].  24 bit in the same brute down `MTLCompilerService` (`XPC_ERROR_CONNECTION_INTERRUPTED`): go through bits is not necessary, you only need to 18
+- Xcode 13  GPU frame debugger shows the number of registers for each render, tile and QQ compute PSO — [dock, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
 
-**Числа SSAO и соседей на G13S** — [замер], MSL взят из кэша Tempest `~/.cache/gothic-ai/base/derived/msl/msl-c8f708e359624f87.bin` (собран 2026-11-07 23:18, версия с упаковкой `hitV` в `packHalf2x16`, 13×64 слов):
+** SSAO and Neighborhood Numbers G13S** — [measured ], MSL is taken from Tempest `~/.cache/gothic-ai/base/derived/msl/msl-c8f708e359624f87.bin` cache (collected by 2026-11-07 23:18,  `hitV` version in `packHalf2x16`, 13×64 words):
 
-| Кернел | temp (32 бит) | uniform | спилл, Б | TG-память, Б | инструкций | FP32 / FP16 / INT16 | чтений текстур / ожиданий | TG load / store / atomic |
+| kernel | temp (32 bit) | uniform | spilt, B | TG-memory, b | instruction | FP32 / FP16 / INT16 | texture readings/expectations | TG load / store / atomic |
 |---|---:|---:|---:|---:|---:|---|---|---|
 | `ssao.comp` | **36** | 59 | 0 | **3344** | 515 | 209 / 80 / 57 | 7 / 4 | 6 / 18 / 3 |
 | `ssao_blur.comp` | 36 | 25 | 0 | 1808 | 302 | 103 / 15 / — | 2 / 2 | — |
 
-У SSAO есть «фаза вычисления констант» на 24 временных регистра и 80 инструкций (`agc.main.constant_program`): это пролог, который считает однородные для всех потоков выражения и кладёт их в uniform-регистры. `ComputeBufferPrefetch = promoted`: push-константы (`proj`, `projInv`) загружены в uniform-регистры и потоковых регистров не занимают. Ключ `Threadgroup memory` в словаре равен 0, а `staticThreadgroupMemoryLength` у PSO — 3344: статическую память словарь не считает. Ремарки регистрового аллокатора: `LoopSpillReloadCopies` (2 копии в цикле), `SpillReloadCopies` (9 копий в функции). Цикл инициализации на 13 итераций развёрнут целиком, цикл на 4 выборки развёрнут частично, в 2 раза — [замер]
+ SSAO has a "constant calculation phase" on the 24 temporal register and 80 instructions (`agc.main.constant_program`): it is a prologue that counts the expression streams uniform for all and puts them in the uniform registers. `ComputeBufferPrefetch = promoted`: push-constants (`proj`, `projInv`) are loaded into uniform registers and stream registers do not occupy the. The `Threadgroup memory` key in the dictionary is equal to 0, and `staticThreadgroupMemoryLength` in PSO — 3344: static memory is not considered by the dictionary. Register allocator remarks: `LoopSpillReloadCopies` (2 copies in a loop), `SpillReloadCopies` (9 copies in function). The initialization cycle on 13 iterations is deployed in its entirety, the cycle on 4 samples is partially deployed, in 2 times - [ frozen]
 
-**Число инструкций по базовым блокам SSAO** (ремарки `asm-printer/InstructionMix`), это замена построчной цены на M1 — [замер]:
+**Number of instructions for basic blocks SSAO** ( `asm-printer/InstructionMix`)is a replacement of the M1 — [ measurement]:
 
-| Участок кода | инструкций |
+| Area of code | instruction |
 |---|---:|
-| пролог констант (`constant_program`) | 80 |
-| `main`: вход (размеры, `depthPix`, центр глубины, `unproject`) | 60 |
-| `if(valid)`: `reconstructNormal` + базис `tangent` | 80 |
-| выборка: Хаммерсли, `sqrt`×2, `sin`/`cos`, `tangent*h`, `project` (`for.body.i`) | 46 |
-| выборка: `readZ` и проверка попадания (`if.end33.i`) | 12 |
-| попадание: `unproject`, расстояние, `addHit` с чтением-записью `hitV` (`if.then37.i`) | 52 |
-| промах: `addMis` (`if.else38.i`) | 22 |
-| вторая выборка развёрнутой пары: подготовка (`cleanup.i`) | 46 |
-| `isSolved` с атомиками и барьерами, на итерацию | ~30 |
+| constant prologue (`constant_program`) | 80 |
+| `main`: entrance (dimensions, `depthPix`, center of depth, `unproject`) | 60 |
+| `if(valid)`: `reconstructNormal` + base `tangent` | 80 |
+| sample: Hammersley, `sqrt`×2, `sin`/`cos`, `tangent*h`, `project` (`for.body.i`) | 46 |
+| sample: `readZ` and hit check (`if.end33.i`) | 12 |
+| hit: `unproject`, distance, `addHit` with read-write `hitV` (`if.then37.i`) | 52 |
+| slip-up: `addMis` (`if.else38.i`) | 22 |
+| second sample of the expanded pair: preparation (`cleanup.i`) | 46 |
+| `isSolved` with atoms and barriers, to iteration | ~30 |
 
-Итого на поток: постоянная часть около 140–220 инструкций, на выборку 80–110, а в расходящейся SIMD-группе, где выполняются обе ветки, до ~132 — [замер + вывод]
+Total flow: constant part about 140–220 instructions, the sample 80–110, and in the divergent SIMD group, where both branches are executed, up to ~132 — [ measurement + output]
 
-**Калибровка единиц и порогов** — [замер]: кернел держит N живых значений через цикл.
+**Calibration of units and thresholds** — []: Kernel holds N living values through a cycle.
 
-| Живых значений | temp float | maxT float | temp half | maxT half |
+| Living values | temp float | maxT float | temp half | maxT half |
 |---:|---:|---:|---:|---:|
 | 16 | 24 | 1024 | 12 | 1024 |
 | 32 | 40 | 1024 | 20 | 1024 |
 | 64 | 72 | 704 | 36 | 1024 |
 | 96 | 104 | 512 | 52 | 1024 |
-| 128 | 128 + спилл 192 Б | 384 | 68 | 768 |
-| 160 | 128 + спилл 416 Б | 384 | 84 | 576 |
-| 256 | 128 + спилл 1024 Б | 384 | 128 + спилл 64 Б | 384 |
+| 128 | 128 + spit 192 B | 384 | 68 | 768 |
+| 160 | 128 + spit 416 B | 384 | 84 | 576 |
+| 256 | 128 + spit 1024 B | 384 | 128 + spit 64 B | 384 |
 
-`Temporary register count` считается в 32-битных регистрах, половинная точность занимает половину. Максимум — 128 регистров (256 половинок), дальше спилл. Ступени `maxTotalThreadsPerThreadgroup` совпадают с таблицей Alyssa Rosenzweig, если её «регистры» считать половинками: ≤104 → 1024, 144 → 704, 192–208 → 512, 240–256 → 384 — [RE, Asahi part III](https://alyssarosenzweig.ca/blog/asahi-gpu-part-3.html)
+`Temporary register count` it is considered in 32-bit registers, half the accuracy is half. Maximum - 128 registers (256 halves), then spilt.  `maxTotalThreadsPerThreadgroup` steps are the same as the Alyssa Rosenzweig table if its "registers" are considered halves: ≤104 → 1024, 144 → 704, 192–208 → 512, 240–256 → 384 — [RE, Asahi part III](https://alyssarosenzweig.ca/blog/asahi-gpu-part-3.html)
 
-**Свод по всем 100 compute-кернелам кэша** — [замер]: 91 кернел держит `maxT=1024` при temp ≤ 48, что совпадает с грубой проверкой в [отчёте 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md). Выше 52 regs — лучевые и RTSM-кернелы (`vbo-ibo-…-topLevelAS`: 112–128 temp, спилл 304–704 Б), кернел `textureSm1-skyLUT-probesLightingPrev-gbufferDiff-gbufferNorm` (68 temp, 9232 Б TG), `rayData-depth-result` (72 temp), `pos-vLights-dbgImage-lightTiles` (84), `pos-morphId-…-rtsm` (84). При малом числе регистров стек используют `push-outImage-depth-gbufNormal` и `nodeData-push-outImage-depth-gbufNormal` (по 304 Б при 48 и 40 temp), `bvhData-…-gbufHit` (176 Б): это стековые массивы, а не давление регистров. Кернел `mip0…mip7` (8×8) делает 32 чтения текстуры при 32 ожиданиях, то есть ни одно чтение не перекрывается с другим
+**Summary of all 100 compute cache kernels** — [measurement]: 91 kernel holds `maxT=1024` with temp ≤ 48This is in line with the rough check in [report 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md). Above 52 regs are radial and RTSM kernels (`vbo-ibo-…-topLevelAS`: 112–128 temp,  304–704)B spilt, `textureSm1-skyLUT-probesLightingPrev-gbufferDiff-gbufferNorm` (68 temp, 9232 B TG), `rayData-depth-result` (72 temp), `pos-vLights-dbgImage-lightTiles` (84), `pos-morphId-…-rtsm` (84). With a small number of registers, stacks are used `push-outImage-depth-gbufNormal` and `nodeData-push-outImage-depth-gbufNormal` (by 304 B at 48 and 40 temp), `bvhData-…-gbufHit` (176 B): These are stack arrays, not register pressures. Kernel `mip0…mip7` (8×8) does 32 reading textures at 32 expectations, meaning no reading overlaps with another
 
-**Счётчики M1 и их формулы.** Файл определений, который Apple кладёт для G13X: `/System/Library/Extensions/AGXMetalG13X.bundle/Contents/Resources/AGXMetalStatisticsExternalA14X-derived.js` — [файл Apple](file:///System/Library/Extensions/AGXMetalG13X.bundle/Contents/Resources/AGXMetalStatisticsExternalA14X-derived.js)
-- Счётчики для compute: `Compute Occupancy`, `ALU Limiter` / `ALU Utilization`, `F32 Utilization`, `F16 Utilization`, `IC Utilization` / `IC Limiter`, `SCIB Utilization`, `Texture Sample Limiter` / `Utilization`, `Texture Cache Limiter`, `Texture Cache Miss Limiter`, `Texture Cache Read Miss Rate`, `Threadgroup/Imageblock Load Limiter`, `Threadgroup/Imageblock Store Limiter`, `Threadgroup Atomic Limiter`, `Kernel Predicated Out ALU Percentage`, `Buffer Read Limiter`, `GPU Last Level Cache Limiter`, `Lossless Compressed Texture Samples %`, `Compression Ratio of Texture Memory Read`, `USC L1 Cache Miss Rate`
-- `ALULimiter = (work_norm + stall_norm)·2/num_cores`, `ALUUtilization = work_norm·2/num_cores`: лимитер — это работа плюс простои
-- `F32Utilization = 32·X·4/(128·num_cores)`, `ICUtilization = 32·X·4/(32·num_cores)`: у конвейера целых и сложных операций (IC) знаменатель в 4 раза меньше, чем у F32
-- `ComputeOccupancy = X_norm/(768·num_cores)`; описание: «how many compute shader simdgroups are concurrently running in the GPU relative to the GPU’s maximum number of concurrently running simdgroups»
+** M1 meters and their formulas.** The definition file that Apple puts to G13X: `/System/Library/Extensions/AGXMetalG13X.bundle/Contents/Resources/AGXMetalStatisticsExternalA14X-derived.js` — [file Apple](file:///System/Library/Extensions/AGXMetalG13X.bundle/Contents/Resources/AGXMetalStatisticsExternalA14X-derived.js)
+- Counters for compute: `Compute Occupancy`, `ALU Limiter` / `ALU Utilization`, `F32 Utilization`, `F16 Utilization`, `IC Utilization` / `IC Limiter`, `SCIB Utilization`, `Texture Sample Limiter` / `Utilization`, `Texture Cache Limiter`, `Texture Cache Miss Limiter`, `Texture Cache Read Miss Rate`, `Threadgroup/Imageblock Load Limiter`, `Threadgroup/Imageblock Store Limiter`, `Threadgroup Atomic Limiter`, `Kernel Predicated Out ALU Percentage`, `Buffer Read Limiter`, `GPU Last Level Cache Limiter`, `Lossless Compressed Texture Samples %`, `Compression Ratio of Texture Memory Read`, `USC L1 Cache Miss Rate`
+- `ALULimiter = (work_norm + stall_norm)·2/num_cores`, `ALUUtilization = work_norm·2/num_cores`: limiter is work plus downtime
+- `F32Utilization = 32·X·4/(128·num_cores)`, `ICUtilization = 32·X·4/(32·num_cores)`: in the pipeline of whole and complex operations (IC), the denominator is 4 times smaller than that of the F32
+- `ComputeOccupancy = X_norm/(768·num_cores)`; description "how many compute shader simdgroups are concurrently running in the GPU relative to the GPU’s maximum number of concurrently running simdgroups"
 - `Kernel Predicated Out ALU Percentage` — «Percentage issued ALU operations predicated out due to divergent control flow in the compute shader»
-- Определения лимитера и утилизации у Apple: «Utilization is the work done… as the percentage of the hardware block's peak… Limiter… includes both work and stalls» — [док, Tech Talk 111374](https://developer.apple.com/videos/play/tech-talks/111374/)
+- Definitions of the limiter and disposal of Apple: "Utilization is the work done… as the percentage of the hardware block's peak… Limiter… includes both work and stalls" — [dock, Tech Talk 111374](https://developer.apple.com/videos/play/tech-talks/111374/)
 
-**Построчная цена**
-- Shader Cost Graph с аннотацией каждой строки, Performance Heat Maps (стоимость, расхождение потоков, число инструкций на поток), Shader Execution History и новые счётчики занятости (`Occupancy Manager Target`, `Shader Launch Limiter`, L1 eviction rate) — инструменты Xcode 15, «available for Apple family 9 GPU», то есть M3 и A17 Pro — [док, Tech Talk 111374](https://developer.apple.com/videos/play/tech-talks/111374/)
+**Line price**
+- Shader Cost Graph with annotation of each line, Performance Heat Maps (cost, flow divergence, number of instructions per thread) Shader Execution History and new employment meters (`Occupancy Manager Target`, `Shader Launch Limiter`, L1 eviction rate) – Xcode 15, "available for Apple family 9 GPU", that is, M3 and A17 Pro — [dock, Tech Talk 111374](https://developer.apple.com/videos/play/tech-talks/111374/)
 
-**Код пробы** — [замер]; собирается `clang -fobjc-arc -framework Foundation -framework Metal`, на вход — MSL-файл из кэша Tempest:
+**Sample code** — [measurement];  `clang -fobjc-arc -framework Foundation -framework Metal` is collected, the MSL file is entered from the cache Tempest:
 
 ```objc
 id<MTLLibrary> lib = [dev newLibraryWithSource:src options:[MTLCompileOptions new] error:&e];
 MTLComputePipelineDescriptor* d = [MTLComputePipelineDescriptor new];
 d.computeFunction = [lib newFunctionWithName:@"main0"];
-d.maxTotalThreadsPerThreadgroup = 64;                 // как в Tempest: localSize
+d.maxTotalThreadsPerThreadgroup = 64;                 // like Tempest: localSize
 MTLAutoreleasedComputePipelineReflection r = nil;
 id<MTLComputePipelineState> p = [dev newComputePipelineStateWithDescriptor:d
-    options:(MTLPipelineOption)(1ull<<18) reflection:&r error:&e];   // приватный бит
+    options:(MTLPipelineOption)(1ull<<18) reflection:&r error:&e];   // private-bit
 NSDictionary* s = [(id)r valueForKey:@"performanceStatistics"];
 // s[@"Temporary register count"], s[@"Spilled bytes"], s[@"Remarks"], p.staticThreadgroupMemoryLength
 ```
 
 ### Inferences
-- **Модель занятости G13.** Ниже — вывод из двух RE-источников и калибровки, не документ Apple. Регистровый файл около 208 КБ на ядро ([Turner](https://github.com/philipturner/metal-benchmarks); Alyssa: «208 KiB»), до 3072 потоков (96 SIMD-групп) на ядро ([Turner](https://github.com/philipturner/metal-benchmarks): «384–3072»; [Alyssa](https://alyssarosenzweig.ca/blog/asahi-gpu-part-3.html): «24576 = 1024 * 24 simultaneous threads» на 8 ядер M1), threadgroup-памяти около 60 КБ на ядро ([Turner](https://github.com/philipturner/metal-benchmarks)). Регистры распределяются по пику всего шейдера ([док, Tech Talk 111375](https://developer.apple.com/videos/play/tech-talks/111375/)). Отсюда потолок по регистрам — ⌊212 992 / (temp·4·32)⌋ SIMD-групп, по threadgroup-памяти — ⌊61 440 / TG⌋ групп × SIMD в группе:
+- **Employment model G13.** Below is the output from two RE sources and calibration, not a document Apple. Register file about 208 KB per kernel ([Turner](https://github.com/philipturner/metal-benchmarks); Alyssa: "208 KiB"), up to 3072 streams (96 SIMD groups) per core ([Turner](https://github.com/philipturner/metal-benchmarks): "384–3072"; [Alyssa](https://alyssarosenzweig.ca/blog/asahi-gpu-part-3.html): "24576 = 1024 * 24 simultaneous threads"  8 cores M1), threadgroup memory around 60 KB per core ([Turner](https://github.com/philipturner/metal-benchmarks)). Registers are distributed at the peak of the entire shader ([dock, Tech Talk 111375](https://developer.apple.com/videos/play/tech-talks/111375/)). From here the ceiling is down registers -212 992 / (temp·4·32)⌋ SIMD-groups by threadgroup-memory — ⌊61 440 / TGgroups × SIMD group:
 
-  | Вариант SSAO | потолок по регистрам, SIMD/ядро | потолок по TG-памяти, SIMD/ядро | итог из 96 |
+  | Variant SSAO | register ceiling, SIMD/core | ceiling on TG memory, SIMD/kernel | result 96 |
   |---|---:|---:|---:|
-  | до упаковки: 6400 Б + 16 | 46 | 9 групп × 2 = 18 | 18 (19 %) |
-  | сейчас: 3328 + 16 = 3344 Б, 36 temp | 46 | 18 × 2 = 36 | **36 (37 %)** |
-  | 8-битная сетка: ~1808 Б, 36 temp | 46 | 33 × 2 = 66 | 46 (48 %) |
-  | «четыре чтения пачкой» (в моём варианте 56 temp) | 29 | 36 | 29 (30 %) |
+  | before packaging: 6400 B + 16 | 46 | 9 group × 2 = 18 | 18 (19 %) |
+  | now: 3328 + 16 = 3344 B, 36 temp | 46 | 18 × 2 = 36 | **36 (37 %)** |
+  | 8-bit grid: ~1808 B, 36 temp | 46 | 33 × 2 = 66 | 46 (48 %) |
+  | "four readings in a" pack (in my version 56 temp) | 29 | 36 | 29 (30 %) |
 
-  История проекта ложится на модель. 18 → 36 SIMD дало −0,33…−0,76 мс, 36 → 46 — ничего, 36 → 29 сделало кадр хуже на 0,4…1,8 мс. Turner отдельно пишет, что загрузка ALU «maxes out at 24 simds/core». Вывод: SSAO упирался в занятость только до ~30–36 SIMD на ядро. Дальнейшее снижение регистров или TG-памяти само по себе почти ничего не даст.
-- **Что значит «28 % занятости».** Константа 768 в формуле похожа на 3072/4, то есть счёт идёт четвёрками потоков; тогда 100 % = 96 SIMD на ядро, а 28 % ≈ 27 SIMD в среднем по старому блоку compute. Это ниже потолка SSAO (36), что ожидаемо: в блоке были однопоточные по сути dispatch Irradiance и Exposure. Вывод: показатель блока нельзя приписывать SSAO.
-- **Грубая цена ALU.** 1,66 млн потоков × ~3–4,5 тыс. инструкций ≈ 5–7·10⁹ поток-инструкций. Ядро выдаёт 4 SIMD-инструкции за такт (4 планировщика, [Turner](https://github.com/philipturner/metal-benchmarks)): 16 ядер × 128 × ~1,3 ГГц ≈ 2,7·10¹² в секунду, то есть ~2–2,6 мс только на выдачу при одной такт-инструкции. Сложные операции идут на конвейере IC с вчетверо меньшей пропускной способностью, а таблица выборок, снявшая часть из них, не дала ничего. Значит, ALU не главный ограничитель, но и не мелочь. Частота ~1,3 ГГц здесь не проверена.
-- **Порядок измерения на этом Mac.**
-  1. Пробой (бит 18) — регистры, спилл и инструкции по блокам каждого варианта до замера кадра. Это секунды и не требует свободного Mac.
-  2. Счётчики, но отдельно для SSAO. После переноса SSAO и blur идут своим compute-энкодером перед картами теней (`renderer.cpp:926`), поэтому в Metal System Trace их можно читать отдельно от остального compute. Для разделения SSAO и blur на время замера можно временно поставить конец энкодера между ними.
-  3. Читать пары лимитер/утилизация: ALU, IC, Texture Cache Miss Limiter, Threadgroup Load/Store/Atomic Limiter, Kernel Predicated Out ALU %, Compute Occupancy.
-  4. Вариант, который поднимает регистры, проверять по таблице потолков выше: при TG = 3344 Б регистры можно поднимать до ~46 temp без потери занятости.
-- **Полезный флаг в Tempest.** `OPENGOTHIC_PSO_STATS=1`: в `MtCompPipeline` и `MtPipeline` при промахе кэша PSO создавать пайплайн с битом 18 и писать в журнал регистры, спилл и TG-память. Это закроет фрагментные шейдеры, которых моя проба не касалась. Только для отладки: опция приватная.
+  The history of the project lies on the model. 18 → 36 SIMD  −0,33…−0,76 ms, 36 → 46 – nothing 36 → 29 made the frame worse on 0,4…1,8 ms. Turner the ALU "maxes out at 24 simds/core". Conclusion: SSAO rested on employment only up to ~30–36 SIMD per core. Further reduction of registers or TG memory will not do much by itself.
+- **What does it mean to have "28 % employment".** The 768 constant in the formula is similar to 3072/4, that is, the count is four streams;  100 % = 96 SIMD per core  28 % ≈ 27 SIMD on average over the old block compute. It's below the ceiling SSAO (36) as expected: the block was essentially single-threaded dispatch Irradiance and Exposure. Conclusion: the block indicator cannot be attributed SSAO.
+- **Rough price ALU.** 1,66 million streams × ~3–4,5 thousand instructions ≈ 5–7·10⁹ flow-instruction. The kernel gives 4 SIMD instructions per clock (4 of the scheduler, [Turner](https://github.com/philipturner/metal-benchmarks)): 16 nuclei 128 × ~1,3 GHz ≈ 2,7·10¹² in a second that is ~2–2,6 ms only for the output at one clock instruction. Complex operations are carried out on the IC pipeline with four times less throughput, and the sample table, which took part of them, gave nothing. So ALU is not the main limiter, but it is not a trifle.  ~1,3 GHz frequency not checked here.
+- **The order of measurement on this Mac.**
+  1. Breakdown (18 bit) – registers, spins and instructions for blocks of each variant before the frame is measured. It's seconds and it doesn't require free time Mac.
+  2. Counters, but separate for SSAO. After transfer, SSAO and blur go with their compute encoder before shadow maps (`renderer.cpp:926`),  Metal System Trace can be read separately from the rest compute. To separate SSAO and blur at the time of measurement, you can temporarily put the end of the encoder between them.
+  3. Limiter/Utilization pairs: ALU, IC, Texture Cache Miss Limiter, Threadgroup Load/Store/Atomic Limiter, Kernel Predicated Out ALU %, Compute Occupancy.
+  4. The variant that raises registers, check by the ceiling table above: with TG = 3344 B, registers can be raised to ~46 temp without loss of employment.
+- **Useful flag in Tempest.** `OPENGOTHIC_PSO_STATS=1`: in `MtCompPipeline` and `MtPipeline`, when a PSO cache misses, create a pipeline with a 18 bit and write registers, spins and TG memory to the journal. It'll close the fragmented shaders that my sample didn't touch. Debugging only: the option is private.
 
 ### Gaps
-- Нативного дизассемблера G13 от Apple нет. Секцию `__compute` можно было бы разобрать дизассемблером [applegpu](https://github.com/dougallj/applegpu) (Python), но я не запускал сторонний код. Неизвестно, хватит ли его разметки, чтобы найти границы функций в Mach-O Apple.
-- Поддерживает ли бит 18 render-пайплайны (`MTLRenderPipelineReflection.performanceStatistics`), не проверено.
-- Есть ли на G13 предел числа одновременных threadgroup на ядро, не нашёл. Если есть, группы 8×8 (2 SIMD) могут упираться в него раньше памяти.
-- Как часто выполняется «фаза констант» (раз на dispatch, раз на группу или иначе), у Apple не описано. В Mesa для AGX есть пролог (preamble), который пишет uniform-регистры ([Mesa MR 20562](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/20562), [MR 272](https://gitlab.freedesktop.org/asahi/mesa/-/merge_requests/272)), но частоту выполнения на AGX явно не нашёл.
-- Работает ли построчный профайлер Xcode (Shader Cost Graph) на M1, Apple не пишет; документировано только семейство 9.
-- Размер текстурного L1 на G13 не нашёл. У Turner есть только 8 КБ L1 данных на ядро.
+- There is no G13 native disassembler from Apple. The `__compute` section could be disassembled by the [applegpu](https://github.com/dougallj/applegpu) (Python) disassembler, but I didn't run third-party code. It is not known whether it will be enough markup to find the boundaries of functions in the Mach-O Apple.
+- Whether the 18 render piplins (`MTLRenderPipelineReflection.performanceStatistics`) is not verified.
+- Is there a limit on G13 to the number of simultaneous threadgroup per kernel, found not. If there is, 8×8 (2 SIMD) groups can rest on it before memory.
+- How often a "constant phase" is performed (once on dispatch, once per group or otherwise), Apple is not described. V Mesa for AGX there's a prologue (preamble) who writes uniform-Registers ([Mesa MR 20562](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/20562), [MR 272](https://gitlab.freedesktop.org/asahi/mesa/-/merge_requests/272)), but the run rate on AGX was not clearly found.
+- Does the Xcode (Shader Cost Graph) line profiler work on M1, Apple doesn't write; only the family is documented 9.
+- The size of L1 texture was not found on G13.  Turner has only 8 KB L1 data per core.
 
-## 2. `maxTotalThreadsPerThreadgroup`, `[[max_total_threads_per_threadgroup]]`, размер группы, SIMD 32 и квадры
+## 2. `maxTotalThreadsPerThreadgroup`, `[[max_total_threads_per_threadgroup]]`, group size, SIMD 32 and quadrants
 
 ### Takeaway
-Объявленный предел влияет на распределение регистров только у тяжёлых шейдеров: компилятор не превышает бюджет, который даёт заказанное число потоков. У SSAO при 36 регистрах значения 32, 64, 128 или 1024 ничего не меняют. `threadGroupSizeIsMultipleOfThreadExecutionWidth` код SSAO не меняет. Размер группы важен не через регистры, а через барьеры (сколько SIMD ждут друг друга), TG-память на группу и форму SIMD (8×4 пикселя у группы 8×8).
+The declared limit affects the distribution of registers only for heavy shaders: the compiler does not exceed the budget, which gives the ordered number of threads.  SSAO with 36 registers has the value of 32, 64, 128, or 1024 don’t change anything. `threadGroupSizeIsMultipleOfThreadExecutionWidth`  SSAO code does not change. Group size is important not through registers, but through barriers how (much is it SIMD waiting for each other) TG- group and form memory SIMD (8×4 pixel 8×8).
 
 ### Cited Findings
-- Tempest задаёт `setMaxTotalThreadsPerThreadgroup(localSize)` и `setThreadGroupSizeIsMultipleOfThreadExecutionWidth(false)` для каждого compute-пайплайна (`mtpipeline.cpp:214–215`) — [код](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtpipeline.cpp)
-- Apple: при 0 Metal сам считает предел «based on the device's capabilities and the compute shader's memory usage»; значение должно совпадать с атрибутом `[[max_total_threads_per_threadgroup]]`; «Metal may lower the thread limit… which can reduce runtime performance». О распределении регистров страница молчит — [док](https://developer.apple.com/documentation/metal/mtlcomputepipelinedescriptor/maxtotalthreadsperthreadgroup)
-- Кернел с 128 живыми float без предела получает 128 temp (со спиллом) и `maxT=384`; с пределом 512 — 104 temp и `maxT=512`; с пределом 256/64/32 — 104–124 temp. Кернел с 96 float: 104 temp без предела и при 512, но 80 при 64 и 32 — [замер]
-- SSAO при пределе 32, 64 и 128 — те же 36 temp; при 32 на 5 инструкций меньше (510 против 515). `threadGroupSizeIsMultipleOfThreadExecutionWidth = YES` не меняет ни регистров, ни числа инструкций SSAO и blur — [замер]
-- В SDK macOS 26 появилось `requiredThreadsPerThreadgroup` у `MTLComputePipelineDescriptor`, `MTLFunction`/`MTLLibrary` и тайловых пайплайнов (`MTLComputePipeline.h:151`, `API_AVAILABLE(macos(26.0))`) — [файл Apple](file:///Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLComputePipeline.h)
-- SIMD-группа — 32 потока; на ядре 4 планировщика, каждый выдаёт за такт одну инструкцию одной SIMD-группы — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
+- Tempest  `setMaxTotalThreadsPerThreadgroup(localSize)` and `setThreadGroupSizeIsMultipleOfThreadExecutionWidth(false)` for each compute Pipeline (`mtpipeline.cpp:214–215`) — [code](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtpipeline.cpp)
+- Apple:  0 Metal is the limit for the "based on the device's capabilities and the compute shader's memory usage"; the value must be the same as the attribute `[[max_total_threads_per_threadgroup]]`; "Metal may lower the thread limit… which can reduce runtime performance". The distribution of registers is silent page — [dock](https://developer.apple.com/documentation/metal/mtlcomputepipelinedescriptor/maxtotalthreadsperthreadgroup)
+- Kernel with 128 live float without limit gets 128 temp (with spilt) and `maxT=384`; with the limit 512 — 104 temp and `maxT=512`; limitlessly 256/64/32 — 104–124 temp. Kernel with 96 float: 104 temp without limit and at 512,  80 at 64 and 32 — []
+- SSAO  32, 64 and 128 are the same 36 temp;  32 on 5 instructions are smaller (510 vs. Q 515). `threadGroupSizeIsMultipleOfThreadExecutionWidth = YES` it does not change the registers or the number of instructions SSAO and blur — [measurement]
+-  SDK macOS 26 has `requiredThreadsPerThreadgroup` in `MTLComputePipelineDescriptor`, `MTLFunction`/`MTLLibrary` and tiled piplins (`MTLComputePipeline.h:151`, `API_AVAILABLE(macos(26.0))`) — [file Apple](file:///Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLComputePipeline.h)
+- SIMD-group 32 flow; on the kernel of the 4 scheduler, each gives one instruction per clock of one SIMD group — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
 
 ### Inferences
-- **Предел.** Для 8×8 Tempest уже передаёт 64. Опускать предел SSAO смысла нет. Поднимать регистры (например, ради чтения на шаг вперёд) можно до ~46 temp, и занятость не упадёт, пока потолок держит TG-память 3344 Б (раздел 1).
-- **8×4 (одна SIMD на группу).** Барьер `threadgroup_barrier` синхронизирует одну SIMD, компилятор срезал 5 инструкций. TG-память группы падает вдвое (1680 Б), а групп на ядре вдвое больше — тот же потолок 36 SIMD. Плюс: не ждём вторую SIMD на каждом из 26 барьеров. Минус: может проявиться неизвестный предел числа групп на ядро. Если барьеры оставляем, это дешёвый опыт.
-- **16×8 или 32×1.** 16×8 — 4 SIMD ждут друг друга на каждом барьере, TG на группу удваивается, потолок прежний: хуже. 32×1 — SIMD становится строкой 32×1, и выборки глубины теряют двумерную локальность: хуже для кэша. Для SSAO оставить 8×8 или перейти на 8×4.
-- **Квадры в compute.** В Metal квадра — 4 последовательных потока SIMD-группы. При группе 8×8 и линейном индексе x + 8y это полоса 4×1 пикселя, а SIMD — блок 8×4. Это вывод из линейной нумерации, в документации я его не проверял.
-- **`requiredThreadsPerThreadgroup`** точнее предела: компилятор знает точный размер. Пользы от него я не замерял, а API доступно только с macOS 26.
+- **Limit.** For 8×8 Tempest is already transmitting 64. There is no point in lowering the SSAO limit. Raise registers (for example, to read a step forward) to ~46 temp, and employment will not fall as long as the ceiling holds TG memory 3344 B (partition 1).
+- **8×4 (one SIMD per group).**  `threadgroup_barrier` Barrier Synchronizes One SIMD, Compiler Cuts 5 Instructions. TG-the group memory falls by half (1680 B), and the groups on the core are twice as many – the same ceiling 36 SIMD. Plus, don’t expect a second SIMD on each of the 26 barriers. Minus: An unknown limit on the number of groups per core may appear. If we leave the barriers, it's a cheap experience.
+- **16×8 or 32×1.** 16×8 — 4 SIMD they wait for each other at each barrier, TG per group doubles, the ceiling is the same: worse. 32×1 — SIMD becomes a 32×1 string, and the depth samples lose two-dimensional locality: worse for the cache. For SSAO, leave 8×8 or switch to 8×4.
+- **Squares in compute.**  Metal Quadrant – 4 sequential streams of SIMD group. With 8×8 group and linear index x + 8y, it is the 4×1 band of the pixel, and SIMD is the block 8×4. This is a conclusion from linear numbering, I did not check it in the documentation.
+- **`requiredThreadsPerThreadgroup`** limits: The compiler knows the exact size. I have not measured the benefits of it, and API is available only with macOS 26.
 
 ### Gaps
-- Почему у кернела с 96 float при пределе 64 регистров стало меньше (80 против 104), а не больше: это эвристика планировщика, документации нет.
-- Есть ли выигрыш от `requiredThreadsPerThreadgroup`, не проверено.
+- Why the 96 float kernel has fewer registers at the 64 limit (80 vs. 104) rather than more: this is the scheduler heuristic, no documentation.
+- Whether there is a gain from `requiredThreadsPerThreadgroup`, not verified.
 
-## 3. 16 бит: `half` и `short` на G13, курсы и конверсии; переводить ли части SSAO в `half`
+## 3. 16  `half` and `short` on G13, courses and conversions; transfer parts of SSAO to `half`
 
 ### Takeaway
-На M1 fp16 и fp32 FMA идут с одной скоростью, выигрыш fp16 — только в регистрах и памяти. Значение `half` занимает ровно половину 32-битного регистра, конверсии между 16 и 32 битами, по RE и Apple, обычно бесплатны. Для SSAO сейчас fp16 почти ничего не даст: регистры не ограничивают (потолок держит TG-память), а компилятор уже держит индексы в 16-битных целых (57 инструкций INT16). fp16 стоит тратить на кернелы и фрагментные шейдеры с temp > 52, если они идут в кадре по умолчанию.
+ M1 fp16 and fp32 FMA are at the same speed, the gain of fp16 – only in registers and memory. The `half` value occupies exactly half of the 32-bit register conversions between 16 and 32 bits, RE and Apple, usually free. For SSAO Current fp16 it will not give you anything: registers do not limit the (ceiling holds the keys TG-memory), and the compiler already holds the indexes in 16-bit wholes (57 instruction INT16). fp16 it is worth spending on kernels and fragmented shaders with temp > 52 if they come in the default frame.
 
 ### Cited Findings
-- M1 и A15: F16 FMA — 256, F32 FMA — 256 операций за такт ядра; F16 add — 128, F32 add — 128. На A14 F32 FMA вдвое медленнее (128) — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
-- Задержки и пропускная способность в тактах: FFMA16/FFMA32 — ~2,2; RECIP32 — 6; RSQRT32 и SQRT32 — 8; SIN32 — 14,28; SIN16 — 13,56; IMUL32 — 4; CONVERT(F→I32) — 4 — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
+- M1 and A15: F16 FMA — 256, F32 FMA — 256 operations per stroke of the core; F16 add — 128, F32 add — 128.  A14 F32 FMA is twice as slow (128) — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
+- Delays and bandwidth in strokes: FFMA16/FFMA32 — ~2,2; RECIP32 — 6; RSQRT32 and SQRT32 — 8; SIN32 — 14,28; SIN16 — 13,56; IMUL32 — 4; CONVERT(F→I32) — 4 — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
 - «Free conversions between 16-bit and 32-bit»; «The optimizer folds size conversion instructions into uses and definitions»; «every thread can access up to 256 half-word registers» — [RE, Alyssa](https://alyssarosenzweig.ca/blog/asahi-gpu-part-3.html)
-- Регистры `r0…r127` с половинками `r0l…r127h`, uniform-регистры `u0…u255` с половинками; у 32-битных результатов денормали сбрасываются в ноль, у 16-битных нет — [RE, Dougall Johnson](https://dougallj.github.io/applegpu/docs.html)
-- «Half and short types also require less energy and might achieve higher peak rates… type conversions are usually free»; `ushort` хватает для позиций в группе и для сетки до 8K–16K — [док, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
-- FP16 «use fewer registers than their FP32 equivalents» и снижает трафик буферов — [док, Tech Talk 111375](https://developer.apple.com/videos/play/tech-talks/111375/)
-- 32 живых `half` — 20 temp, 32 `float` — 40 temp; 96 `half` — 52 temp и `maxT=1024`, 96 `float` — 104 temp и `maxT=512` — [замер]
-- В SSAO уже 80 инструкций FP16 и 57 INT16 из 515, в blur — 15 FP16 — [замер]. Компилятор сам сужает типы там, где может.
-- Проект: TAA в `half` снял −0,33 мс, а моменты `E[c²] − mean²` в `half` ломаются; `mediump` в MSL не доходит, нужен `float16_t` — [отчёт 2026-11-05](../../../../reports/engine/2026-11-05-shader-compile/README.md)
+- Registers `r0…r127` half-hearted `r0l…r127h`, uniform-Registers `u0…u255` half-hearted;  32-bit results have denormals reset to zero, 16-bits do not — [RE, Dougall Johnson](https://dougallj.github.io/applegpu/docs.html)
+- "Half and short types also require less energy and might achieve higher peak rates… type conversions are usually free"; `ushort` enough for positions in the group and for the grid to 8K–16K — [dock, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
+- FP16 "use fewer registers than their FP32 equivalents" and reduces buffer traffic — [dock, Tech Talk 111375](https://developer.apple.com/videos/play/tech-talks/111375/)
+- 32 living `half` — 20 temp, 32 `float` — 40 temp; 96 `half` — 52 temp and `maxT=1024`, 96 `float` — 104 temp and `maxT=512` — [ measurement]
+-  SSAO already has 80 instructions FP16 and 57 INT16 from 515,  blur — 15 FP16 — [ measurement]. The compiler narrows the types where it can.
+- Project: TAA in `half` shot −0,33 ms, and `E[c²] − mean²` moments in `half` break; `mediump`  MSL does not reach, you need `float16_t` — [report 2026-11-05](../../../../reports/engine/2026-11-05-shader-compile/README.md)
 
 ### Inferences
-- **В SSAO в `half` можно перевести** (по точности, вывод): направление `h` из полусферы, веса `distW`, расчёт ячейки `pyramidUV/pyramidId`, накопитель `occlusionAll` (сумма ≤ 25 ячеек по ≤ 2, точность 1/1024 достаточна), `f0`. **Нельзя:** глубину `z`, `at1`, `pos0`, `pos2`, `dp` (разность близких мировых координат), матрицы. Экономия — порядка 4–8 temp. При TG 3344 Б это занятость не поднимает; поднимет, только если TG-память уйдёт ниже ~2,6 КБ (тогда потолок задают регистры). Отдельно не делать.
-- **Где fp16 окупится.** Кернелы с temp > 52 из свода, если они в кадре по умолчанию: пробы освещения (68 temp, 9232 Б TG), `rayData-depth-result` (72), освещение тайлов (84). И особенно фрагментные `light.frag` и `main.frag`, которые пока не измерены. Сначала флаг `OPENGOTHIC_PSO_STATS` или Xcode Pipeline Statistics.
-- **Сами `sin`, `cos`, `sqrt`** стоят 8–14 тактов на конвейере IC, но таблица выборок их уже сняла без выигрыша. Значит, путь выборки упирается не в них.
+- ** SSAO can be translated into `half` ** (accuracy, inference:)direction of `h` from the hemisphere, weight `distW`, calculation of the `pyramidUV/pyramidId`,  `occlusionAll` drive (sum ≤ 25 of cells by ≤ 2, 1/1024 accuracy sufficient), `f0`. **No:** depth `z`, `at1`, `pos0`, `pos2`, `dp` (difference of close world coordinates), matrixes. Savings of the order 4–8 temp.  TG 3344 B does not raise employment; it will only lift if the TG memory goes below ~2,6 KB (then the ceiling is set by registers). Don't do it separately.
+- **Where fp16 will pay off.** Kernels with temp > 52 from the vault, if they are in the default frame lighting samples (68 temp, 9232 B TG), `rayData-depth-result` (72), tile lighting (84). And especially fragmentary `light.frag` and `main.frag`, which are not yet measured. First the flag `OPENGOTHIC_PSO_STATS` or Xcode Pipeline Statistics.
+- **Sam Sam Sammy `sin`, `cos`, `sqrt`**  8–14 clocks are on the IC pipeline, but the sample table has already removed them without winning. So the sampling path doesn't rest on them.
 
 ### Gaps
-- Цены конверсий half↔float в виде таблицы у Turner нет; утверждение «бесплатно» — от Alyssa и Apple, без чисел.
-- О редукциях `simd_*` в fp16 на M1 (что они медленнее fp32) в этот раз первоисточника не нашёл; утверждение есть только в [отчёте проекта](../../../../reports/engine/2026-11-05-shader-compile/README.md).
+- Conversion prices half↔float table-y Turner no; free: "from" Alyssa and Apple, without numbers.
+-  `simd_*` reductions in fp16 to M1 (that they are slower than fp32) were not found this time; the statement is only in the [draft report](../../../../reports/engine/2026-11-05-shader-compile/README.md).
 
-## 4. Что SPIRV-Cross делает с кодом, что из этого вредит и стоит ли писать MSL руками
+## 4. What does SPIRV-Cross do with code, what does it harm, and whether to write MSL with your hands
 
 ### Takeaway
-Для SSAO код SPIRV-Cross не вредит: глобальные `Private`-переменные (`tangent`, `occlusionAll`, `hits`) становятся локальными переменными `main0` со ссылками `thread&` во встроенных функциях и полностью уходят в регистры (0 alloca, 0 спилла). Push-константы попадают в uniform-регистры. Реально теряется одно: подсказки циклов `[[loop]]`, `[[dont_unroll]]` и `[[unroll]]` в MSL не попадают, компилятор Apple решает сам (SSAO: внутренний цикл развёрнут ×2). Писать MSL руками для SSAO смысла мало: нужные приёмы (голосование SIMD, шаффлы) выражаются в GLSL через `GL_KHR_shader_subgroup_*`, и SPIRV-Cross переводит их в `simd_*`/`quad_*`.
+For SSAO code SPIRV-Cross it doesn't hurt: global `Private`-variables (`tangent`, `occlusionAll`, `hits`) become local variables `main0` with `thread&` links in built-in functions and go completely to registers (0 alloca, 0 spilt). Push-the constants are in the uniform registers. One thing is really lost: the `[[loop]]`, `[[dont_unroll]]` and `[[unroll]]` cycles are not being prompted by MSL   Apple compiler decides itself (SSAO: internal cycle deployed ×2). Writing MSL with your hands for SSAO makes little sense: the necessary techniques (SIMD, suffles) are expressed in GLSL via `GL_KHR_shader_subgroup_*`and SPIRV-Cross transfer them into `simd_*`/`quad_*`.
 
 ### Cited Findings
-- Tempest вызывает `CompilerMSL` с платформой macOS, `msl_version` по устройству (≤ 3.1, `mtdevice.mm:40`), argument buffers tier 2 при non-uniform indexing, `readwrite_texture_fences = false` при MSL ≥ 2.0. `newLibrary` вызывается с `MTL::CompileOptions` по умолчанию (`mtshader.cpp:27–50, 244–249`) — [код](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtshader.cpp)
-- MSL каждого шейдера лежит на диске в кэше Tempest (`<OPENGOTHIC_BASE_CACHE>/derived/msl/msl-<хеш>.bin`, текст + привязки) — [отчёт о кэше MSL](../../../../reports/engine/2026-11-03-streaming-optimisation/msl-cache.md); в нём 100 compute-кернелов — [замер]
-- MSL SSAO: массивы обёрнуты в `spvUnsafeArray<T,N>`; `hitV` — `threadgroup spvUnsafeArray<spvUnsafeArray<uint,64>,13>`; глобальные GLSL-переменные объявлены внутри `main0` и передаются как `thread float3x3& tangent` и т. п.; матрица копируется `float4x4 param = _492.proj;`; все функции `always_inline`; `fast::normalize`, `fast::max`; барьеры `threadgroup_barrier(mem_flags::mem_threadgroup)`; атомики `atomic_fetch_max_explicit` и `atomic_fetch_add_explicit` на threadgroup — [замер]
-- Флаги, с которыми AGC компилирует SSAO: «Object fast-math flags: {nonan=1, noinf=1, nosignedzero=1, allowrcp=1, unsafealgebra=1}», «SimplifyGenericIR: 0 alloca's» — [замер, статус-файл AGC]
-- `Uniform register count = 59`, `ComputeBufferPrefetch = promoted`, `Spilled bytes = 0` — [замер]
-- Ни в одном из 100 кернелов кэша нет `#pragma` циклов, есть только `#pragma clang diagnostic`. Макросы `SPIRV_CROSS_UNROLL [[unroll]]` / `SPIRV_CROSS_LOOP [[dont_unroll]]` SPIRV-Cross выводит только в GLSL (`spirv_glsl.cpp:949–950`), в `spirv_msl.cpp` обработки `LoopControl` нет — [замер; код](../../../../OpenGothic/lib/Tempest/Engine/thirdparty/spirv_cross/spirv_glsl.cpp)
-- Ремарки AGC: `loop-unroll PartialUnrolled` ×2 (внутренний цикл SSAO), `FullyUnrolled` 13 итераций (обнуление `hitV`) — [замер]
-- SSAO с запретом развёртки (`#pragma clang loop unroll(disable)`) — 32 temp, 380 инструкций; с полной развёрткой — 32 temp, 778 инструкций, 9 чтений, 6 ожиданий — [замер]
-- SPIRV-Cross переводит subgroup-операции в `simd_is_first`, `simd_all`, `simd_any`, `simd_prefix_inclusive_*`/`exclusive_*` и `quad_broadcast` (`spirv_msl.cpp:15575, 16525–16628`) — [код](../../../../OpenGothic/lib/Tempest/Engine/thirdparty/spirv_cross/spirv_msl.cpp)
-- Опции `CompilerMSL::Options`, которые Tempest не трогает: `fixed_subgroup_size`, `emulate_subgroups`, `force_native_arrays`, `invariant_float_math` (по умолчанию false), `use_framebuffer_fetch_subpasses`, `agx_manual_cube_grad_fixup` (`spirv_msl.hpp:321–517`) — [код](../../../../OpenGothic/lib/Tempest/Engine/thirdparty/spirv_cross/spirv_msl.hpp)
-- Расширения subgroup, `textureGather` или `float16_t` уже встречаются в `scalar_ops.glsl`, `rtsm/*`, `swrt/*`, `taa_resolve.frag`, `shadow_sampling.glsl`, `light.frag`, `probe_ambient.frag`, `probe_lighting.comp`, `surf_lighting.comp` — [код](../../../../OpenGothic/shader)
+- Tempest calls `CompilerMSL` with the macOS, `msl_version` over the device (≤ 3.1, `mtdevice.mm:40`), argument buffers tier 2 at non-uniform indexing, `readwrite_texture_fences = false` at MSL ≥ 2.0. `newLibrary` is called by default with `MTL::CompileOptions`  (`mtshader.cpp:27–50, 244–249`) — [code](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtshader.cpp)
+- MSL each shader is on the disk in the Tempest (`<OPENGOTHIC_BASE_CACHE>/derived/msl/msl-<хеш>.bin`, text + anchors) — [cache-report MSL](../../../../reports/engine/2026-11-03-streaming-optimisation/msl-cache.md);  100 compute kernels - [ measurement]
+- MSL SSAO: scatter-wrapped `spvUnsafeArray<T,N>`; `hitV` — `threadgroup spvUnsafeArray<spvUnsafeArray<uint,64>,13>`; global GLSL variables are declared within `main0` and transmitted as `thread float3x3& tangent`, etc.; matrix is copied `float4x4 param = _492.proj;`; function `always_inline`; `fast::normalize`, `fast::max`; barriers `threadgroup_barrier(mem_flags::mem_threadgroup)`;  `atomic_fetch_max_explicit` and `atomic_fetch_add_explicit` atoms on threadgroup — []
+- The flags that AGC compiles SSAO: "Object fast-math flags: {nonan=1, noinf=1, nosignedzero=1, allowrcp=1, unsafealgebra=1}", "SimplifyGenericIR: 0 alloca's" — [ Metering, Status File AGC]
+- `Uniform register count = 59`, `ComputeBufferPrefetch = promoted`, `Spilled bytes = 0` — [measurement]
+- None of them 100 there's no cache kernels `#pragma` cycles, there's only `#pragma clang diagnostic`. Macros `SPIRV_CROSS_UNROLL [[unroll]]` / `SPIRV_CROSS_LOOP [[dont_unroll]]` SPIRV-Cross lead out only GLSL (`spirv_glsl.cpp:949–950`),  `spirv_msl.cpp` processing is not `LoopControl`  — [measurement; code](../../../../OpenGothic/lib/Tempest/Engine/thirdparty/spirv_cross/spirv_glsl.cpp)
+-  AGC: `loop-unroll PartialUnrolled` ×2 (internal SSAO), `FullyUnrolled` 13 iterations ( `hitV`) — [ measurement]
+- SSAO prohibited Deployment (`#pragma clang loop unroll(disable)`) — 32 temp, 380 instructions; full-span 32 temp, 778 instructions 9 readings, 6 expectations – [ measurement]
+- SPIRV-Cross translates subgroup operations into `simd_is_first`, `simd_all`, `simd_any`, `simd_prefix_inclusive_*`/`exclusive_*` and `quad_broadcast` (`spirv_msl.cpp:15575, 16525–16628`) — [code](../../../../OpenGothic/lib/Tempest/Engine/thirdparty/spirv_cross/spirv_msl.cpp)
+-  `CompilerMSL::Options` options that Tempest does not touch `fixed_subgroup_size`, `emulate_subgroups`, `force_native_arrays`, `invariant_float_math` (default false), `use_framebuffer_fetch_subpasses`, `agx_manual_cube_grad_fixup` (`spirv_msl.hpp:321–517`) — [code](../../../../OpenGothic/lib/Tempest/Engine/thirdparty/spirv_cross/spirv_msl.hpp)
+-  subgroup, `textureGather`, or `float16_t` extensions are already found in the `scalar_ops.glsl`, `rtsm/*`, `swrt/*`, `taa_resolve.frag`, `shadow_sampling.glsl`, `light.frag`, `probe_ambient.frag`, `probe_lighting.comp`, `surf_lighting.comp` — [code](../../../../OpenGothic/shader)
 
 ### Inferences
-- **Потеря подсказок циклов** — единственный системный дефект пути GLSL → MSL. Лечится правкой `CompilerMSL`: в заголовке цикла с `LoopControlDontUnrollMask` выводить `#pragma clang loop unroll(disable)`, с `UnrollMask` — `unroll(full)`. Затрагивает `fog.frag` (`[[dont_unroll]]`) и `ssao.comp` (`[[loop]]`). Сам по себе выигрыш не гарантирован: у SSAO частичная развёртка — это вторая выборка в полёте при +4 регистрах, полезно.
-- **Стековые массивы** — главный источник спилла в наших кернелах: 304 Б при 40–48 temp. В GLSL это массив с динамическим индексом; SPIRV-Cross его не создаёт, а переносит как есть. Проверить, какие из этих кернелов идут в кадре по умолчанию: судя по именам привязок (`push-outImage-depth-gbufNormal`, `nodeData-…`, `bvhData-…`), это трассировка, которая на Mac выключена.
-- **MSL руками для SSAO** не окупится. Для blur — тоже. Выгоды ручного MSL: `texture2d<half>` (выборка сразу в `half`), `ushort2` для координат, точные `#pragma` развёртки, `simd_shuffle` с произвольным номером дорожки. Всё, кроме прагм, есть и в GLSL: `float16_t`, `GL_KHR_shader_subgroup_shuffle`, `GL_EXT_shader_16bit_storage`. Ручная копия шейдера рядом с GLSL — это два источника правды, а у нас Vulkan как контроль.
-- **`invariant_float_math`** выключен — fast-math действует. Риск из [отчёта 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md) остаётся: `nonan=1` может выкинуть проверки `isnan`.
+- **Loss of cycle clues** — single systemic defect in the path GLSL → MSL. Treated by editing `CompilerMSL`: in the cycle header with `LoopControlDontUnrollMask` output `#pragma clang loop unroll(disable)`, with `UnrollMask` — `unroll(full)`. It affects `fog.frag` (`[[dont_unroll]]`) and `ssao.comp` (`[[loop]]`). The win itself is not guaranteed: SSAO partial sweep is the second sample in flight with +4 registers, useful for the first time.
+- **Stack arrays** — the main source of spilt in our kernels: 304 B at 40–48 temp.  GLSL is an array with a dynamic index; SPIRV-Cross he does not create it, but carries it as it is. Check which of these kernels are in the frame by default: Judging by the binding names (`push-outImage-depth-gbufNormal`, `nodeData-…`, `bvhData-…`), this is the tracing that is off on Mac.
+- **MSL hand-to-hand SSAO** pay off. For blur, too. Benefits of manual MSL: `texture2d<half>` (sampling directly in `half`), `ushort2` for coordinates  `#pragma` exact scans, `simd_shuffle` with arbitrary track number. Everything except pragma is in GLSL: `float16_t`, `GL_KHR_shader_subgroup_shuffle`, `GL_EXT_shader_16bit_storage`. The hand-held shader next to GLSL is two sources of truth, and we have Vulkan as control.
+- **`invariant_float_math`** switched off – fast-math is effective.  [report 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md) risk remains: `nonan=1` could throw out checks `isnan`.
 
 ### Gaps
-- Добавлен ли учёт `LoopControl` в MSL в новых версиях SPIRV-Cross upstream, не проверял.
-- Как SPIRV-Cross обходится с `GL_KHR_shader_subgroup_shuffle` и `shuffle_relative` в MSL для macOS (в `simd_shuffle` или эмуляция), по коду не проверял.
+-  `LoopControl` added to MSL in new SPIRV-Cross upstream versions, not checked.
+- How SPIRV-Cross is going with `GL_KHR_shader_subgroup_shuffle` and `shuffle_relative`  MSL for macOS (in `simd_shuffle` or emulation) I didn't check the code.
 
-## 5. Квады и SIMD: общий доступ к соседним данным, голосование без барьеров
+## 5. Quads and SIMD: Sharing Neighboring Data, Barrier-Free Voting
 
 ### Takeaway
-Самый перспективный приём для SSAO — заменить `isSolved` (3 барьера и 2 атомика на итерацию, 26 барьеров на группу) и `shMaxSteps` (атомик + барьер) голосованием внутри SIMD-группы (`subgroupMax` / `subgroupAny` → `simd_max` / `simd_any`). Тогда каждая SIMD выходит из цикла сама, и барьеров в цикле нет. Регистры те же (36), инструкций меньше. Переиспользовать чтения глубины для нормали через шаффлы в нынешней форме нельзя: соседний поток половинного разрешения смотрит на 2 пикселя глубины в сторону, а `reconstructNormal` читает на 1.
+The most promising technique for SSAO is to replace `isSolved` (3 barrier and 2 atoms with iteration 26 barriers per group) and `shMaxSteps` (atomic + barrier) voting within SIMD group (`subgroupMax` / `subgroupAny` → `simd_max` / `simd_any`). Then each SIMD exits the cycle itself, and there are no barriers to the cycle. Registers are the same (36), instructions are smaller. Reuse of depth readings for normal through shuffles in the current form is impossible: the neighboring half resolution stream looks at the 2 of the depth pixel sideways, and `reconstructNormal` reads on the pixel 1.
 
 ### Cited Findings
-- SIMD broadcast/shuffle_rotate 32 бит: пропускная способность 2,04, задержка ~3,7 такта; ballot — 2,02 / 4,27; quad broadcast/shuffle — 2,01 / ~2,8; пропускная способность шаффла внутри SIMD — 256 Б за такт на ядро — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
-- `icmp_ballot`/`fcmp_ballot` строят маску активных потоков с истинным сравнением и рассылают её активным потокам — [RE, Dougall Johnson](https://dougallj.github.io/applegpu/docs.html)
-- Вариант SSAO с `isSolved` через `simd_max` + `simd_any` (без разделяемой памяти и барьеров в цикле): 36 temp, 495 инструкций вместо 515, TG load 3 вместо 6, TG store 16 вместо 18, ветвлений 11 вместо 12 — [замер]. Барьер `shMaxSteps` в этом варианте оставлен.
-- `reconstructNormal`: `uvL/uvR = uv ∓ 2/depthSize` в координатах NDC — это ±1 пиксель глубины в текстурных координатах, а центр соседнего потока половинного разрешения — `2·depthPix` соседа, то есть +2 пикселя глубины (`ssao.comp:186–195, 226–231`) — [код](../../../../OpenGothic/shader/ssao/ssao.comp)
-- `ssao_blur.comp`: группа 8×8, `shared vec2 samples[LANE_SIZE][LANE_SIZE]` и `shared uint sSsaoMax`, 1808 Б, 36 temp — [код](../../../../OpenGothic/shader/ssao/ssao_blur.comp); [замер]
+- SIMD broadcast/shuffle_rotate 32 bit: 2,04 bandwidth, ~3,7 clock delay; ballot — 2,02 / 4,27; quad broadcast/shuffle — 2,01 / ~2,8; suffix capacity inside SIMD — 256 B per beat to core — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
+- `icmp_ballot`/`fcmp_ballot` build a mask of active streams with a true comparison and send it to active streams — [RE, Dougall Johnson](https://dougallj.github.io/applegpu/docs.html)
+-  SSAO with `isSolved` via `simd_max` + `simd_any` (without shared memory and loop barriers) 36 temp, 495 instructions instead of 515, TG load 3 instead of 6, TG store 16 instead of 18,  11 branching instead of 12 — [ measurement]. The `shMaxSteps` barrier is left in this version.
+- `reconstructNormal`: `uvL/uvR = uv ∓ 2/depthSize` in coordinates NDC is ±1 depth pixel in texture coordinates, and the center of the neighboring half resolution stream is `2·depthPix` neighbor, that is, +2 pixel depth (`ssao.comp:186–195, 226–231`) — [code](../../../../OpenGothic/shader/ssao/ssao.comp)
+- `ssao_blur.comp`:  8×8, `shared vec2 samples[LANE_SIZE][LANE_SIZE]` and `shared uint sSsaoMax`, 1808 B, 36 temp — [code](../../../../OpenGothic/shader/ssao/ssao_blur.comp); [measurement]
 
 ### Inferences
-- **Голосование SIMD вместо `isSolved`.**
-  - Что меняется: критерий решения считается по 32 потокам (блок 8×4), а не по 64. При 32 потоках на SIMD это и есть естественная «группа». Правило «меньше 4 нерешённых потоков» превращается в `subgroupBallot` + `bitCount < 4` или `subgroupAny`. Вид надо проверить: шум адаптивности станет блоками 8×4 вместо 8×8.
-  - Что уходит: 24 барьера, ожидание второй SIMD на каждом, 2 атомика на итерацию.
-  - Цикл: условие `i < shMaxSteps` заменяется на `i < subgroupMax(maxSteps)`, барьер в начале не нужен. SIMD-группа целиком из неба (`maxSteps = 0`) выходит сразу.
-  - Это один из немногих приёмов, который режет цепочку ожиданий, а не арифметику.
-- **Нормаль.** Варианты:
-  - (а) читать `gbufNormal` — одно чтение вместо четырёх и ~80 инструкций блока `if(valid)`. Но это шейдинговая нормаль с картами нормалей, а не геометрическая: вид меняется, принимать по паре кадров;
-  - (б) база ±2 пикселя и глубина соседей через `subgroupShuffle` (дорожки ±1 по x, ±8 по y внутри 8×4), с запасным чтением на краю SIMD. Это расхождение ветвей, а экономия только в прологе, который составляет ~5 % инструкций. Не первоочередное.
-- **Blur.** Горизонтальных соседей можно брать шаффлом (дорожки ±1), вертикальных — ±8, но ореол между SIMD-группами и группами всё равно требует разделяемой памяти. Выигрыш — меньше TG-трафика, не больше занятости (1808 Б — потолок 66 SIMD). Blur стоит 0,8–1,6 мс, отдельный опыт.
-- **`textureGather`** в SSAO не подходит: соседи нормали не смежны (±1 пиксель через центр), а выборки полусферы случайны.
+- **Voting SIMD instead `isSolved`.**
+  - What is changing: the decision criterion is considered to be 32 streams (block 8×4) loosely 64. In 32 streams on SIMD, this is the natural "group". The rule "less than 4 of unresolved streams" is converted to `subgroupBallot` + `bitCount < 4` or `subgroupAny`. View to check: adaptability noise will become blocks 8×4 instead 8×8.
+  - What goes away: 24 barrier, waiting for second SIMD on each, 2 atom on iteration.
+  - Cycle: `i < shMaxSteps` is replaced by `i < subgroupMax(maxSteps)`, no barrier is needed at the beginning. SIMD-the whole group from the sky (`maxSteps = 0`) comes out immediately.
+  - It is one of the few techniques that cuts the chain of expectations, not arithmetic.
+- **Normal.** Options:
+  - () a read `gbufNormal`, one reading instead of four, and ~80, the instructions of the block `if(valid)`. But this is a shading normal with normal maps, not geometric: the view changes, take a couple of frames;
+  - () b ±2 pixel base and neighbour depth via `subgroupShuffle` (tracks ±1 over x, ±8 by y inside 8×4), with spare reading at the edge SIMD. This is the branch divergence, and the savings are only in the prologue, which is ~5 % of the instructions. Not a priority.
+- **Blur.** Horizontal neighbors can be shuffled (tracks ±1), vertical ones ±8, but the halo between SIMD groups and groups still requires shared memory. Winnings: Less TG traffic, no more employment (1808 B 66 SIMD). Blur  0,8–1,6 ms, separate experience.
+- **`textureGather`**  SSAO is not suitable: the neighbors are normal not adjacent (±1 pixel through the center), and the samples of the hemisphere are random.
 
 ### Gaps
-- Сколько стоит `threadgroup_barrier` на G13 в тактах, не нашёл ни у Turner, ни у Dougall: семантика барьера в документах applegpu помечена как `TODO()`.
-- Сохраняет ли SPIRV-Cross семантику `subgroupBallot` и `subgroupMax` при неполной SIMD-группе на краю экрана, на нашем коде не проверял.
+- How much `threadgroup_barrier` costs on G13 in clocks, found neither Turner nor Dougall: barrier semantics in applegpu documents are marked as `TODO()`.
+- Whether SPIRV-Cross retains `subgroupBallot` and `subgroupMax` semantics when the incomplete SIMD group is on the edge of the screen, we did not check on our code.
 
-## 6. Память тайла: imageblocks, tile shaders, memoryless; что можно слить в нашем кадре
+## 6. Tail's memory: imageblocks, tile shaders, memoryless; what can be leaked in our frame
 
 ### Takeaway
-Тайловая память живёт только внутри одного render-энкодера; compute-dispatch её не делит. SSAO по природе — случайный доступ с большим радиусом, ему тайл не подходит. Слить с пользой можно только проходы, которые читают тот же пиксель (поэлементные), и только в одном render-энкодере. В Tempest для Metal нет ни memoryless, ни тайловых шейдеров, ни framebuffer fetch.
+Tail memory lives only inside a single render encoder; compute-dispatch it doesn't divide. SSAO by nature - random access with a large radius, it does not fit the tile. Only passages that read the same pixel (elemental) can be usefully merged, and only in one render encoder.  Tempest for Metal has no memoryless, no tiles shaders, no framebuffer fetch.
 
 ### Cited Findings
-- «Tile memory is actually persistent across draw passes within one render command encoder»; compute-dispatch тайловую память не делит; поэлементные фильтры — во фрагментные функции, фильтры с соседями внутри тайла — в tile shading, свёртки и scatter/gather — в compute; memoryless живёт «only within encoder lifetime»; пример Apple: слияние проходов снизило трафик памяти на 62 % (2,16 ГБ → 810 МБ на кадр 4K) — [док, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
-- Сжатие без потерь не работает с `PixelFormatView`, линейными и буферными текстурами; для не-private текстур — `optimizeContentsForGPUAccess` — [док, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
-- В бэкенде Metal Tempest нет ни одного упоминания `Memoryless`, tile- или imageblock-API (поиск по `gapi/metal/`) — [код](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/)
-- Проект уже разбирал: G-buffer в памяти тайла невозможен без перестройки кадра (все буферы читаются позже, между GBuffer и светом стоит SSAO); прозрачное слить нельзя (`Material::Ghost` пишет глубину); слияние энкодеров Sun&Moon/Multiply/отражений/тумана выигрыша не дало — [отчёт 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md)
+- "Tile memory is actually persistent across draw passes within one render command encoder"; compute-dispatch tiles do not divide memory; element filters in fragmentary functions, filters with neighbors inside the tile in tile shading, convolutions and scatter/gather in the compute; memoryless dweller "only within encoder lifetime"; example Apple: Pass merging reduced memory traffic by 62 % (2,16 GB → 810 MB per frame 4K) — [dock, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
+- Lossless compression does not work with `PixelFormatView`, linear and buffer textures; non--private texture — `optimizeContentsForGPUAccess` — [dock, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
+- Backend Metal Tempest there's no mention of it `Memoryless`, tile- or imageblock-API (search `gapi/metal/`) — [code](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/)
+- The project has already been disassembled: G-buffer in the memory of the tile is impossible without rearranging the frame (all buffers are read later, between GBuffer and light is standing SSAO); transparent can not be merged (`Material::Ghost` writes depth); the merging of Sun&Moon/Multiply encoders / reflections / fog did not give a win — [report 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md)
 
 ### Inferences
-- **SSAO в тайле — нет**: радиус выборки в пикселях (до сотен у близкой геометрии) больше любого тайла.
-- **Кандидаты в кадре** (вывод):
-  - туман и отражения поверх `sceneLinear`, если они читают только свой пиксель сцены: framebuffer fetch (`[[color(n)]]`, в SPIRV-Cross — `use_framebuffer_fetch_subpasses` для subpass input) уберёт чтение `sceneLinear` как текстуры. Нужны subpass input в Tempest (Vulkan) и их перевод в Metal — большая работа на 0,5–0,8 мс потолка;
-  - промежуточные буферы, которые живут внутри одного энкодера, как memoryless. Таких после правки «RCAS в тонмаппинге» не осталось.
-- **Imageblocks в обычных compute-кернелах** вне render-прохода, судя по WWDC21, смысла не имеют: тайловые dispatch бывают только внутри render-энкодера.
-- Вывод: тайловая память сейчас даёт меньше всего на единицу работы. Её место — в будущей перестройке кадра (GBuffer + свет в одном энкодере с SSAO на прошлом кадре или на глубине из предпрохода), а не в точечных правках.
+- **SSAO in tiles, no**: the sample radius in pixels (up to hundreds in close geometry) is larger than any tile.
+- **Candidates in the frame** (conclusion):
+  - fog and reflections over `sceneLinear` if they are reading only their pixel scene framebuffer fetch (`[[color(n)]]`,  SPIRV-Cross — `use_framebuffer_fetch_subpasses` for subpass input) will remove reading `sceneLinear` as textures.  subpass input in Tempest (Vulkan) and their translation  Metal – a lot of work on the 0,5–0,8 ms ceiling;
+  - intermediate buffers that live inside a single encoder, such as memoryless. There are no such changes after the editing of "RCAS in" tonmapping.
+- **Imageblocks in conventional compute kernels**  render-pass, judging by WWDC21, do not make sense: tiles dispatch are only inside the render-encoder.
+- Conclusion: tiles memory now gives the least per unit of work. Its place is in the future rearrangement of the frame (GBuffer + light in the same encoder with SSAO in the previous frame or at the depth of the prepass), and not in point edits.
 
 ### Gaps
-- Может ли тайловый dispatch (`dispatchThreadsPerTile`) в нашем кадре заменить отдельный compute-проход, конкретно не разбирал: WWDC21 этого API не показывает, спецификацию MSL по imageblocks в этот раз не читал.
+- Can tile dispatch (`dispatchThreadsPerTile`) in our frame replace a separate compute pass, specifically did not understand WWDC21 of this API does not show, the MSL specification for imageblocks this time did not read.
 
-## 7. Энкодеры и перекрытие: последовательный и параллельный dispatch, отслеживание опасностей, одна или две очереди
+## 7. Encoders and overlap: Sequential and parallel dispatch, hazard tracking, one or two queues
 
 ### Takeaway
-В Tempest для Metal `barrier()` пустой, а синхронизацию обеспечивает автоматическое отслеживание опасностей Metal на уровне ресурсов. Compute-энкодеры создаются последовательными (serial). Перекрытие работает между энкодерами одной очереди — это показал перенос SSAO перед картами теней (−0,4…−0,5 мс). Внутри одного последовательного compute-энкодера dispatch-и не перекрываются никогда, поэтому однопоточные по сути dispatch (Exposure, Irradiance) держат весь GPU. Вторая очередь для перекрытия не нужна.
+ Tempest for Metal `barrier()` is empty, and synchronization provides automatic tracking of Metal hazards at the resource level. Compute-encoders are created by consecutive (serial). The overlap works between encoders of one queue – this was shown by the transfer of SSAO before the shadow maps (−0,4…−0,5 ms). Within one serial compute encoder dispatch-and never overlap, so single-threaded essentially dispatch (Exposure, Irradiance) hold all the GPU. Second line for the closure is not necessary.
 
 ### Cited Findings
-- `MtCommandBuffer::barrier(...) { // nop }` (`mtcommandbuffer.cpp:299–301`); compute-энкодер создаётся `impl->computeCommandEncoder()`, без `MTLDispatchType` (`mtcommandbuffer.cpp:386–390`); новый энкодер — на каждую смену типа (render/compute/blit) — [код](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtcommandbuffer.cpp)
-- Буферы создаются с `MTL::HazardTrackingModeDefault` (`mtbuffer.cpp:23`), текстуры — без явного режима, то есть с отслеживанием по умолчанию; очереди — `queue` и `uploadQueue` (`mtdevice.h:313–314`) — [код](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/)
-- `MTLDispatchType.serial` — «dispatch encoded commands serially during your pass», `.concurrent` — «concurrently» — [док](https://developer.apple.com/documentation/metal/mtldispatchtype)
-- Отслеживаемый ресурс: Metal «automatically delays write operations until previous read operations finish, and prevents subsequent commands from running until write operations complete»; «Hazard tracking provides automatic safety at the cost of some runtime overhead»; с `untracked` синхронизировать надо самим — барьерами, fences, events — [док](https://developer.apple.com/documentation/metal/mtlhazardtrackingmode)
-- Перенос SSAO перед картами теней: −0,5 мс на рынке, −0,4 в лесу, в интерьере (без карт теней) — в шуме; «Irradiance и Exposure — по одной группе на весь GPU» — [отчёт 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md)
-- Мало потоков — отдельная причина низкой занятости: ядра голодают, если работы мало для заполнения GPU — [док, Tech Talk 111374](https://developer.apple.com/videos/play/tech-talks/111374/)
+- `MtCommandBuffer::barrier(...) { // nop }` (`mtcommandbuffer.cpp:299–301`); compute-the encoder is created by `impl->computeCommandEncoder()`, without `MTLDispatchType` (`mtcommandbuffer.cpp:386–390`); new encoder for each type change (render/compute/blit) — [code](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/mtcommandbuffer.cpp)
+- Buffers are created with `MTL::HazardTrackingModeDefault` (`mtbuffer.cpp:23`), textures – without explicit mode, that is, with tracking by default; queues - `queue` and `uploadQueue` (`mtdevice.h:313–314`) — [code](../../../../OpenGothic/lib/Tempest/Engine/gapi/metal/)
+- `MTLDispatchType.serial` — "dispatch encoded commands serially during your pass", `.concurrent` — "concurrently" — [dock](https://developer.apple.com/documentation/metal/mtldispatchtype)
+- Tracked resource Metal "automatically delays write operations until previous read operations finish, and prevents subsequent commands from running until write operations complete"; "Hazard tracking provides automatic safety at the cost of some runtime overhead";  `untracked` should be synchronized with the barriers, fences, events — [dock](https://developer.apple.com/documentation/metal/mtlhazardtrackingmode)
+- Transfer SSAO before shadow maps: −0,5 ms in the market, −0,4 in the forest, in the interior (without shadow maps) - in noise; "Irradiance  Exposure – one group at a time GPU" — [report 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md)
+- Few streams - a separate cause of low employment: cores starve if there is little work to fill GPU — [dock, Tech Talk 111374](https://developer.apple.com/videos/play/tech-talks/111374/)
 
 ### Inferences
-- **Где ещё может помочь перекрытие** (вывод, по одному замеру на каждое):
-  - (а) Exposure и Irradiance — однопоточные по сути dispatch — в своём энкодере, поставленном рядом с вершинной работой (карты теней, VSM, GBuffer) или перед SSAO, чтобы трекер ресурсов разрешил перекрытие. Это то же, что уже сработало с SSAO, без изменений в Tempest;
-  - (б) независимые от карт теней LUT тумана (`fogLut`, `cloudsLUT`, `tLUT`) — тоже перед картами теней, отдельно от затенения тумана, которое от них зависит;
-  - (в) параллельный dispatch (`MTLDispatchTypeConcurrent`) для блока compute, где идут несвязанные кернелы. Нужно реализовать `barrier()` в Tempest как `memoryBarrierWithScope`/`memoryBarrierWithResources` для такого энкодера. Это риск гонок и правка всех мест, где сейчас «работает само». Делать после (а) и (б), если они не исчерпали выигрыш.
-- **Untracked и fences** стоит рассматривать не ради GPU, а там, где трекер ресурсов создаёт ложные зависимости. Например, проходы, которые пишут разные мипы или разные области одной текстуры (HiZ, `mip0…mip7`), трекер на уровне ресурса сериализует. Вывод: документация о зернистости трекера («resource») говорит именно это, но наш кадр по этому признаку я не проверял.
-- **Две очереди не нужны**: перекрытие энкодеров в одном командном буфере уже работает. Вторая очередь добавит только явную синхронизацию через `MTLEvent`.
+- **Where else can the closure help** (output, one measurement for each):
+  - (a) Exposure and Irradiance are essentially dispatch single-threaded in their encoder placed next to the top work (shadow maps VSM, GBuffer) or before SSAO to allow the resource tracker to overlap. It's the same thing that's already worked with SSAOwithout modification in Tempest;
+  - () b the LUT fog shadows (`fogLut`, `cloudsLUT`, `tLUT`) independent of the maps are also in front of the shadow maps, separately from the fog shading that depends on them;
+  - () c parallel dispatch (`MTLDispatchTypeConcurrent`) for a compute block where unbound kernels are. You need to implement `barrier()` in Tempest as `memoryBarrierWithScope`/`memoryBarrierWithResources` for such encoder. This is a risk of racing and editing all the places where "now works itself". Then, after (a) and (b,)they will not be able to do it.
+- **Untracked and fences** it is not for GPU’s sake, but where the resource tracker creates false dependencies. For example, passages that write different mips or different areas of the same texture (HiZ, `mip0…mip7`), a tracker at the resource level serializes the texture. Conclusion: The tracker’s graininess documentation ("resource") says exactly that, but our frame on this trait I didn’t check.
+- **Two lines are not needed**: the locking of encoders in one command buffer is already working. The second phase will only add explicit synchronization through the `MTLEvent`.
 
 ### Gaps
-- Документа Apple о правилах перекрытия render- и compute-энкодеров одной очереди на Apple GPU в этот раз не нашёл; опираюсь на замер проекта.
-- Перекрывает ли Metal последовательные dispatch внутри serial-энкодера при отсутствии зависимостей — по документации нет, но прямого замера в проекте нет.
+-  Apple document on the rules for overlapping render and compute encoders of one queue on Apple GPU this time was not found; I'm based on the project measurement.
+- Whether Metal covers consecutive dispatch inside the serial encoder in the absence of dependencies – according to the documentation, there is no direct measurement in the project.
 
-## 8. Форматы текстур и сжатие: глубина для SSAO, `read` против `sample`, кэш
+## 8. Texture and compression formats: depth for SSAO, `read` vs. `sample`, cache
 
 ### Takeaway
-SSAO читает полноразрешённый `Depth32F` (3456×1918 × 4 Б ≈ 26,5 МБ) в случайных точках полусферы с ближайшей фильтрацией. При этом проверка попадания уже квантует глубину до 1/32768 (15 бит). Значит, копия глубины в половинном разрешении (R32F) или 16-битная (R16Unorm для проверки, R16F линейной глубины для расстояния) сокращает рабочий набор текстурного кэша в 2–8 раз. Это самый вероятный путь к цене SSAO в лесу и интерьере, где она втрое выше. Подтверждать счётчиками `Texture Cache Miss Limiter` и `Texture Cache Read Miss Rate`.
+SSAO reads the full-resolution `Depth32F` (3456×1918 × 4 B ≈ 26,5 MB) at random points in the hemisphere with the closest filtration. In this case, the hit check quantizes the depth to 1/32768 (15 bit). So, a copy of the depth in half resolution (R32F) or 16-bit (R16Unorm for verification, R16F linear depth for distance) reduces the working set of texture cache in 2–8 times. This is the most likely path to SSAO price in the woods and interiors, where it is three times higher. Confirm the `Texture Cache Miss Limiter` counters and `Texture Cache Read Miss Rate`.
 
 ### Cited Findings
-- `zBufferFormat`: первым выбирается `Depth32F`, затем `Depth24x8`, `Depth16` (`renderer.cpp:67–76`); SSAO получает `zbuffer` с `Sampler::nearest`, результат `aoFormat = R8` в разрешении эффекта, blur — в полном (`renderer.cpp:2461–2501`, `renderer.h:239`) — [код](../../../../OpenGothic/common/graphics/renderer.cpp)
-- `readZ` — `depthBuf.sample(sampler, uv, level(0.0))`; проверка попадания — `floor(z*32768.0+0.5) < floor(at1.z*32768.0)`; расстояние — через `unproject(vec3(at1.xy, z))` (`ssao.comp:135–169`) — [код](../../../../OpenGothic/shader/ssao/ssao.comp)
-- «RGBA32F will be slower than FP16 variants when sampling filtered values»; меньшие форматы снижают трафик и занимают меньше кэша — [док, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
-- L1 данных — 8 КБ на ядро, L2 у M1 Pro — 256 КБ, системный кэш M1 Pro — 24 МБ, строка кэша — 128 Б — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
-- Среди счётчиков M1 есть `Texture Cache Read Miss Rate`, `Texture Cache Miss Limiter`, `Lossless Compressed Texture Samples %`, `Compression Ratio of Texture Memory Read` — [файл Apple](file:///System/Library/Extensions/AGXMetalG13X.bundle/Contents/Resources/AGXMetalStatisticsExternalA14X-derived.js)
-- SSAO в лесу и интерьере втрое дороже рынка; гипотеза о промахах кэша у близкой геометрии и рецепт мипов глубины (Scalable Ambient Obscurance) — в [отчёте 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md)
+- `zBufferFormat`: the first is `Depth32F`, then `Depth24x8`, `Depth16` (`renderer.cpp:67–76`); SSAO gets `zbuffer` with `Sampler::nearest`, `aoFormat = R8` results in effect resolution, blur results in full effect resolution (`renderer.cpp:2461–2501`, `renderer.h:239`) — [code](../../../../OpenGothic/common/graphics/renderer.cpp)
+- `readZ` — `depthBuf.sample(sampler, uv, level(0.0))`; hit-check — `floor(z*32768.0+0.5) < floor(at1.z*32768.0)`; distance `unproject(vec3(at1.xy, z))` (`ssao.comp:135–169`) — [code](../../../../OpenGothic/shader/ssao/ssao.comp)
+- "RGBA32F will be slower than FP16 variants when sampling filtered values"; smaller formats reduce traffic and take up less cache — [dock, WWDC21 10153](https://developer.apple.com/videos/play/wwdc2021/10153/)
+- L1 data - 8 KB per core, L2 M1 Pro — 256 KB  M1 Pro — 24 MB, cache string - 128 B — [RE, Turner](https://github.com/philipturner/metal-benchmarks)
+- There are M1 counters `Texture Cache Read Miss Rate`, `Texture Cache Miss Limiter`, `Lossless Compressed Texture Samples %`, `Compression Ratio of Texture Memory Read` — [file Apple](file:///System/Library/Extensions/AGXMetalG13X.bundle/Contents/Resources/AGXMetalStatisticsExternalA14X-derived.js)
+- SSAO in the woods and interiors three times more expensive than the market; cache misses hypothesis at close geometry and the recipe for depth meps (Scalable Ambient Obscurance) [report 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md)
 
 ### Inferences
-- **Копия глубины для SSAO.**
-  - Формат: R32F в половинном разрешении — без потери точности и в 4 раза меньше рабочий набор. R16Unorm — ещё вдвое меньше, проверка попадания сохраняется (16 бит ≥ 15 бит квантования), но `unproject` для веса расстояния потеряет точность вдали, потому что нелинейная глубина у дальней плоскости сжата. Компромисс — R16F линейной глубины вида: относительная точность 1/2048 для расстояния, проверку попадания вести по линейной глубине с допуском.
-  - Цепочка мипов (SAO): дальние выборки читают мелкий мип, и цена перестаёт зависеть от радиуса в пикселях.
-  - Создание копии — один дешёвый полноэкранный проход, а в половинном разрешении её может писать и сам blur прошлого кадра.
-- **`read` против `sample`.** `texture.read(ushort2)` избавляет от нормализации координат и состояния сэмплера; это несколько инструкций на выборку, а не кэш. Вторично: делать вместе с копией глубины, в которой координаты всё равно пересчитываются.
-- **D16 против D32F для половинной копии.** Если копия — цветовая цель (R16/R32F), формат глубины не важен. Делать копию буфером глубины (D16) имеет смысл, только если она нужна как вложение глубины; для SSAO не нужна.
-- **Сжатие.** `gbufNormal` как R32U получает `ShaderAtomic` (`mttexture.cpp:44`) — открытый вопрос проекта, влияет ли это на сжатие. Счётчик `Lossless Compressed Texture Samples %` на проходах освещения ответит на него без документации.
+- **Copy of depth for SSAO.**
+  -  R32F in half resolution - without loss of accuracy and 4 times smaller working set. R16Unorm — half as much, hitting is retained (16 bit ≥ 15 bit quantization), but `unproject` for distance weight will lose accuracy in the distance because the nonlinear depth at the far plane is compressed. Compromise – R16F linear depth of the species: relative accuracy of 1/2048 for distance, check hit lead linear depth with tolerance.
+  - Chain of Mips (SAO): Long-range samples read a small mip, and the price ceases to depend on the radius in pixels.
+  - Creating a copy is one cheap full-screen pass, and in half resolution it can be written by the blur of the previous frame.
+- **`read` against `sample`.** `texture.read(ushort2)` eliminates the normalization of coordinates and the state of the sampler; these are a few sampling instructions, not a cache. Secondary: Do it with a copy of the depth, where the coordinates are still recalculated.
+- **D16 vs. D32F for half copy.** If the copy is a color target (R16/R32F), the depth format is not important. Making a copy with a depth buffer (D16) only makes sense if it is needed as a depth attachment;  SSAO is not required.
+- **Compression.** `gbufNormal` how R32U gets `ShaderAtomic` (`mttexture.cpp:44`) is an open question for the project, whether it affects compression.  `Lossless Compressed Texture Samples %` counter on lighting passes will answer it without documentation.
 
 ### Gaps
-- Размер текстурного кэша и раскладка тайлов текстур на G13 в открытых источниках не нашёл.
-- Сжимается ли `Depth32F`-вложение без потерь и разжимается ли бесплатно при выборке из compute — не документировано; проверять счётчиком.
+- Texture cache size and layout of texture tiles on G13 in open sources did not find.
+- Whether the `Depth32F` attachment is losslessly compressed and free of charge when sampled from compute is not documented; counter-check.
 
-## 9. M3 и новее (семейство 9): dynamic caching — что меняется у игроков с новыми Mac
+## 9. M3 and newer (family 9): dynamic caching What changes players with new ones Mac
 
 ### Takeaway
-На M3, M4 и новее регистры, threadgroup- и tile-память выделяются динамически по фактическому использованию, а не по пику шейдера. Статические потолки занятости из раздела 1 там не действуют: им на смену приходит Occupancy Manager, который ограничивает занятость, чтобы данные не вытеснялись из L1. Правки, которые режут цепочку задержек и число инструкций (барьеры, расход на итерацию, рабочий набор текстур), помогут везде. Правки, которые только сокращают регистры или TG-память, помогут в основном M1 и M2.
+On M3, M4 and later, registers, threadgroup and tile memory are allocated dynamically by actual use, not by peak shader. The static employment ceilings in 1 are not valid there: they are replaced by Occupancy Manager, which restricts employment so that data is not forced out of the data L1. Editing that cuts the delay chain and the number of instructions (barriers, iteration costs, working textures) will help everywhere. edits that only shorten registers or TG- Memory, it'll help mostly M1 and M2.
 
 ### Cited Findings
-- До семейства 9 SIMD-группа резервировала «the maximum register usage at any point in the program» на всё время жизни; в семействе 9 «register memory is now dynamically allocated and deallocated over the lifetime of the shader», регистровый файл стал кэшем; то же для threadgroup и tile memory; «you, the developer, need to optimize occupancy a lot less often than in the past» — [док, Tech Talk 111375](https://developer.apple.com/videos/play/tech-talks/111375/)
-- Ядро семейства 9 исполняет FP16, FP32 и целые параллельно, «up to 2x ALU performance», но для этого нужны инструкции из нескольких SIMD-групп; FP16 рекомендован «wherever possible» — [док, Tech Talk 111375](https://developer.apple.com/videos/play/tech-talks/111375/)
-- Occupancy Manager: «Shader cores can set a target on the maximum occupancy to balance thread utilization and cache thrashing»; диагностика — `Occupancy Manager Target`, L1 eviction rate, L1 residency и bandwidth; профайлер со стоимостью по строкам и тепловыми картами — на семействе 9 — [док, Tech Talk 111374](https://developer.apple.com/videos/play/tech-talks/111374/)
-- По данным проекта, удвоенный темп fp16 появился в M5 (WWDC25) — [отчёт 2026-11-05](../../../../reports/engine/2026-11-05-shader-compile/README.md), первоисточник в этот раз не перепроверял
+- To the family 9 SIMD- The group reserved "the maximum register usage at any point in the program"; family 9 "register memory is now dynamically allocated and deallocated over the lifetime of the shader", register file becomes cache; same for threadgroup and tile memory; "you, the developer, need to optimize occupancy a lot less often than in the past" — [dock, Tech Talk 111375](https://developer.apple.com/videos/play/tech-talks/111375/)
+- The core of the 9 family executes FP16, FP32 and integers in parallel "Up to 2x ALU performance", but requires instructions from multiple SIMD groups; FP16 recommended "wherever possible" — [dock, Tech Talk 111375](https://developer.apple.com/videos/play/tech-talks/111375/)
+- Occupancy Manager: "Shader cores can set a target on the maximum occupancy to balance thread utilization and cache thrashing"; diagnosis - `Occupancy Manager Target`, L1 eviction rate, L1 residency and bandwidth; profiler with cost on lines and heat cards - on the family 9 — [dock, Tech Talk 111374](https://developer.apple.com/videos/play/tech-talks/111374/)
+- According to the project, the doubled rate of fp16 appeared in M5 (WWDC25) — [report 2026-11-05](../../../../reports/engine/2026-11-05-shader-compile/README.md), the original source this time did not recheck
 
 ### Inferences
-- На M3+ SSAO с 3344 Б TG и 36 temp получит занятость по факту, и потолок 36 SIMD исчезнет. Если там SSAO и станет дешевле, то не от наших правок памяти.
-- Для M3+ важнее L1: `hitV` (TG-память) и текстурный рабочий набор делят один кэш. Копия глубины меньшего размера (раздел 8) должна помочь и здесь, по той же причине.
-- Профилировать SSAO на M3+ разумно встроенным в Xcode профайлером со стоимостью по строкам: это единственная платформа, где Apple его документирует. Пролог и путь выборки там видны построчно.
+-  M3+ SSAO with 3344 B TG and 36 temp will be employed as a matter of fact the 36 SIMD ceiling will disappear. If SSAO is cheaper, it won’t be from our memory edits.
+-  M3+ is more important than L1: `hitV` (TG memory) and texture workset is divided by one cache. A smaller copy of the depth (8 section) should help here, too, for the same reason.
+- Profil SSAO on M3+ with a reasonably built-in Xcode profiler with a line value: this is the only platform where Apple documents it. The prologue and the sampling path are visible line by line.
 
 ### Gaps
-- Своих замеров на M3+ у проекта нет; доля игроков на M3+ неизвестна.
+- The project does not have its own measurements on M3+; the percentage of players on M3+ is unknown.
 
-## 10. Сводный список правок для SSAO и пайплайна — по ожидаемой пользе на единицу работы
+## 10. Summary list of edits for SSAO and Pipeline - by expected benefit per unit of work
 
 ### Takeaway
-Сначала инструмент (флаг статистики PSO), затем три правки SSAO, которые бьют по цепочке задержек, а не по регистрам: голосование SIMD вместо барьеров, меньше итераций при тех же 32 выборках, чтение на шаг вперёд в пределах ~44 temp. Затем рабочий набор текстур (копия глубины, мипы) и перекрытие однопоточных dispatch с вершинной работой. Перевод в fp16 и ручной MSL — в конце и только по данным статистики.
+First the tool (PSO statistics flag), then three edits of SSAO that hit the delay chain rather than the registers: voting SIMD instead of barriers, fewer iterations with the same 32 samples, reading a step forward within the limits ~44 temp. Then a working set of textures (copy of depth, mips) and overlapping single-threaded dispatch with top work. Translation to fp16 and manual MSL - at the end and only according to statistics.
 
 ### Cited Findings
-- Регистры, TG-память и инструкции SSAO и вариантов — раздел 1 и [замер] выше: база 36 temp / 515 инструкций, чтения пачкой 56 temp, без развёртки 32 temp / 380, полная развёртка 32 temp / 778, голосование SIMD 36 temp / 495
-- 16 выборок вместо 32 сняли только −0,25 / −1,4 / −1,5 мс из 3,1 / 5,1 / 5,5 мс трассировки — [отчёт 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md). При `numIter = 8` число итераций и барьеров (3 на итерацию) при этом не меняется: меняется только число выборок на шаг, 4 → 2 (`ssao.comp:25–27`) — [код](../../../../OpenGothic/shader/ssao/ssao.comp)
-- Таблица направлений (минус `sin`, `cos`, `sqrt`) не дала ничего: 4,85 → 4,82 мс — [отчёт 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md)
+- Registers, TG memory and SSAO instructions and variants – the 1 and [ section of ] measurement above  36 temp / 515 instructions read the 56 temp pack, without the 32 temp / 380, full 32 temp / 778 scan, voting SIMD 36 temp / 495
+- 16 sample-in 32 they just took it off −0,25 / −1,4 / −1,5 ms from 3,1 / 5,1 / 5,5 ms tracing — [report 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md). In `numIter = 8`, the number of iterations and barriers (3 per iteration) does not change: only the number of samples per step changes, 4 → 2 (`ssao.comp:25–27`) — [code](../../../../OpenGothic/shader/ssao/ssao.comp)
+- The direction table (minus `sin`, `cos`, `sqrt`) gave nothing: 4,85 → 4,82 ms — [report 2026-11-07](../../../../reports/engine/2026-11-07-shader-optimisation/README.md)
 
 ### Inferences
-Порядок и ожидания — мои выводы. Каждый пункт — отдельный вариант с A B B A, как в проекте.
+Order and Expectations - My Conclusions. Each item is a separate version with A B B A, as in the project.
 
-1. **Флаг `OPENGOTHIC_PSO_STATS=1` в Tempest** (бит 18 при создании PSO, журнал: temp, uniform, спилл, TG, инструкции). Только отладка, приватная опция. Закрывает фрагментные шейдеры и даёт проверку каждого варианта до замера. Работы — около часа.
-2. **SSAO: голосование SIMD вместо `isSolved` и `shMaxSteps`** (`subgroupMax`, `subgroupBallot`/`subgroupAny`). Уходят 26 барьеров на группу, SIMD-группы выходят независимо, небо выходит сразу. Вид меняется только в адаптивности (блоки 8×4 вместо 8×8). Самый вероятный выигрыш среди коротких правок.
-3. **SSAO: 4 итерации по 8 выборок вместо 8 по 4** при тех же 32 выборках. Вдвое меньше проверок решения и барьеров, если пункт 2 не сделан; при сделанном пункте 2 — вдвое меньше `resolveOcclusion` и голосований. Адаптивность грубее: проверить, сколько выборок тратится в среднем.
-4. **SSAO: чтение глубины на одну выборку вперёд** (программная конвейеризация на глубину 1). По пробе держать temp ≤ ~44: при TG 3344 Б занятость тогда не упадёт. «Четыре пачкой» (56 temp) не повторять — это уже показало регрессию.
-5. **Копия глубины для SSAO**, затем мипы (SAO): половинное разрешение R32F или 16 бит (раздел 8). Целится в лес и интерьер. Сначала счётчики `Texture Cache Miss Limiter` и `Texture Cache Read Miss Rate` на SSAO отдельно.
-6. **Exposure, Irradiance и независимые LUT тумана — в отдельные энкодеры рядом с вершинной работой** (карты теней, VSM), как уже сработало с SSAO. Без изменений в Tempest. Параллельный dispatch с реальными барьерами — только если этого не хватит.
-7. **SSAO: ячейки `hitV` из разделяемой памяти — в регистры** (25 ячеек × 8 бит = 7 слов, выбор слова цепочкой `select`/сдвигов вместо динамического индекса). Уходят TG-чтение-запись на каждом попадании и почти вся TG-память. Цена — +7 temp и ALU, которое здесь не узкое место. Опыт с проверкой пробой: temp ≤ 44 и 0 спилла.
-8. **SSAO: нормаль из `gbufNormal`** вместо 4 чтений и ~80 инструкций — только если пролог окажется заметным в построчной цене (на M3) или в варианте. Вид меняется, нужна пара кадров.
-9. **Подсказки циклов в SPIRV-Cross для MSL** (`LoopControl` → `#pragma clang loop unroll(...)`): чинит потерю `[[dont_unroll]]` в `fog.frag`; польза — по замеру тумана.
-10. **fp16 и снижение регистров** — только для шейдеров, у которых флаг из пункта 1 покажет temp > 52 и которые идут в кадре по умолчанию (кандидаты — `light.frag`, `main.frag`, пробы освещения).
-11. **Кернелы со стековым спиллом** (304 и 176 Б): проверить, работают ли они на Mac по умолчанию. Если да — убрать динамически индексируемые локальные массивы.
+1. **The flag `OPENGOTHIC_PSO_STATS=1` in Tempest** (18 bit when creating PSO, journal: temp, uniform, spill, TG, instructions). Just debugging, private option. Closes fragmented shaders and checks each variant before measurement. Work is about an hour.
+2. **SSAO: vote SIMD instead `isSolved` and `shMaxSteps`** (`subgroupMax`, `subgroupBallot`/`subgroupAny`).  26 barriers per group go away, SIMD groups go out independently, sky goes out immediately. The view changes only in adaptability (8×4 blocks instead of the adaptability 8×8). The most likely win among short edits.
+3. **SSAO: 4 iteration by 8 samples instead of 8 by 4** same 32 sample. Twice fewer decision checks and barriers if 2 is not done;  2 is less than half the number of `resolveOcclusion` and votes. Adaptability is rougher: check how many samples are spent on average.
+4. **SSAO: depth reading one sample ahead** (pipelineization deep 1). On the sample to keep temp ≤ ~44: with TG 3344 B, employment will not fall Do not repeat the "four pack" (56 temp) – this has already shown the regression.
+5. **Copy of depth for SSAO**, then mips (SAO): half resolution R32F or 16 bit (partition 8). Aiming at the woods and interior. First, `Texture Cache Miss Limiter` and `Texture Cache Read Miss Rate` counters on SSAO separately.
+6. **Exposure, Irradiance and independent LUT fogs - in separate encoders near the top work** (the maps of the shadows, VSM), as it has already worked with the SSAO. Unchanged in Tempest. Parallel dispatch with real barriers – only if it’s not enough.
+7. **SSAO:  `hitV` cells from shared memory to registers** (25 cells 8 bit = 7 word selection by chain `select`/shifts instead of dynamic index).  TG read-write on every hit and almost all TG memory goes away. The price is +7 temp and ALU, which is not a bottleneck here. Experience with the test of the sample: temp ≤ 44 and 0 spilt.
+8. **SSAO: normal `gbufNormal`** instead of 4 readings and ~80 instructions, only if the prologue appears in line price (M3) or variant. The view is changing, we need a couple of shots.
+9. **Cycle tips in SPIRV-Cross for MSL** (`LoopControl` → `#pragma clang loop unroll(...)`): repairs the loss of `[[dont_unroll]]` in `fog.frag`; the benefit of the fog.
+10. **fp16 and lowering registers** — shaders only, whose flag from 1 will show temp > 52 and which are in the frame by default (candidates - `light.frag`, `main.frag`, lighting samples).
+11. **Kernels with stack spilt** (304  176)B: Check if they are working on Mac by default. If yes, remove dynamically indexed local arrays.
 
 ### Gaps
-- Ни одна правка из списка не замерена в кадре; выигрыш в мс не оценён и может быть нулевым. Доказано только, что регистры SSAO и blur сейчас не ограничивают занятость, а «чтения пачкой» поднимают регистры до порога, на котором занятость падает.
+- No edits from the list are measured in the frame; the winnings in MS are not valued and may be zero. It is only proven that SSAO and blur are not currently limiting employment, and "bundle reading" raises registers to the threshold at which employment falls.

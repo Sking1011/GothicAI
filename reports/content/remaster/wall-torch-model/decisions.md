@@ -1,17 +1,17 @@
-# Журнал решений: Настенный факел: модель и жар головки
+# Decision Journal: Wall Torch: Model and Heat of the Head
 
-Ассет `wall-torch-model`. Сюда пишутся решения пользователя на воротах (дословно) и отказы с причинами, по одной записи. Записи добавляет `remaster.py decide`; руками не правятся. Каждый отказ также дописывается в [список отклонённых дефолтов](../../../../docs/remaster-defaults.md).
+Asset `wall-torch-model`. This log contains English translations of user decisions and reasons for rejection. See [the asset manifest](asset.json) for the original wording. Use `remaster.py decide` to append entries. Record each rejection in the [list of rejected defaults](../../../../docs/remaster-defaults.md).
 
-**2026-11-13 — preserve: approved** (user). «Б. Обмотка» ответ на вопрос «Какую горящую часть делать у факела?» по листу трёх концептов; список сохранения принят с отступлением Б по пункту 5a: верхняя треть обмотана паклей в смоле
+**2026-11-13 — preserve: approved** (user). "B. The answer" to the question "What burning part to make the torch? on" the sheet of three concepts; save list accepted with derogation B on 5a: the upper third is wrapped in the resin
 
-**2026-11-14 — enable: approved** (user). «да, включай в игру» ответ на вопрос «Включать новый факел в игру?» по листам и клипам набора torch-model-7; отдельного вердикта по виду (В3) пользователь не давал, итог рецензента Р3 — «отклонено» по свойствам P1 и P5
+**2026-11-14 — enable: approved** (user). "yes, include in the game" answer to the question "Include a new torch in the game?" on the sheets and clips of the set torch-model-7; separate verdict in appearance (B3) the user did not give the result of the reviewer P3 - "rejected" by properties P1 and P5
 
-**2026-11-14 — enable: approved** (user). «Давай включим башник Сардаса и замерим производительность.» о башне Ксардаса: 23 факела первой сцены слоем wall-torch-xardas.json (набор torch-model-8); отдельного вердикта по виду (В3) пользователь не давал
+**2026-11-14 — enable: approved** (user). "Let's turn on the Sardas tower and measure performance." about Xardas' tower: 23 torch first scene layer wall-torch-xardas.json (set torch-model-8); separate verdict in appearance (B3) the user did not
 
-**2026-11-15 — enable: approved** (user). «Да, включай» ответ на вопрос «Включить новые факелы по всему острову в рабочий контент игры?»: 119 факелов слоем wall-torch-khorinis.json (набор torch-model-9); в игре слой не снят и не замерен, отдельного вердикта по виду (В3) пользователь не давал
+**2026-11-15 — enable: approved** (user). "Yes, turn on" the answer to the "question Include new torches around the island in the work content of the game?:" 119 torches layer wall-torch-Khorinis.json (set of torches torch-model-9); in-game layer not removed and no single judgment of the kind (B3) the user did not
 
-**2026-11-16 — enable: approved** (user). «Да, включай» ответ на вопрос «Включить сейчас вариант с неподвижной тенью, пока я делаю мягкое дрожание?»: слои torch-model-10 без дрожания положения лампы; промежуточная мера, мягкое дрожание и темнота под факелом открыты; вердикта по виду (В3) нет
+**2026-11-16 — enable: approved** (user). "Yes, turn on" the answer to the question "Enable now the option with a still shadow while I do a soft shake?": layers of torch-model-10 without trembling lamp position; intermediate measure, mild trembling and darkness under the torch are open; judgment in appearance (B3) no
 
-**2026-11-16 — enable: approved** (user). «Да, включай» мягкое покачивание света факела (torch-model-11, sway_hz 1.5); игра пересобрана из main
+**2026-11-16 — enable: approved** (user). "Yeah, turn on" the soft swaying of the torch light (torch-model-11, sway_hz 1.5); play-off main
 
-**2026-11-16 — enable: approved** (user). «Да, включай» ответ на вопрос «Включить костры и новый дым в игру?»: копоть факела из кадров симуляции (torch-model-12) вместе с кострами (campfire-5), дымом хижин порта (motion-7) и атласами дыма (smoke-1); снято только на Mac, вердикта по виду (В3) нет
+**2026-11-16 — enable: approved** (user). "Yes, turn on" the answer to the "question Include fires and new smoke in the"game?: soot torch from simulation frames (torch-model-12) together with bonfires (campfire-5), smoke port huts (motion-7) and smoke atlases (smoke-1); stripped Mac, verdict in appearance (B3) no

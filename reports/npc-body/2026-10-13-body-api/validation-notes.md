@@ -1,46 +1,46 @@
-# Этап 4: боевой API и арбитр тела
+#  4: Combat API and Body Arbitrator
 
-**Готов.** Полный прогон `stage4-v5` на dev-ubuntu прошёл 13 октября 2026 года. [Независимый отчёт](body-api.md) подтвердил 37/37 сценариев, без пропусков или ошибок; [JSON](body-api.json) содержит результаты и 113 SHA-256 исходных журналов. Код находится в отдельном worktree, ветка `codex/npc-body-api`.
+**Ready.**  `stage4-v5` complete run on dev-ubuntu passes 13 October 2026. [Independent report](body-api.md) confirmed 37/37 scripts, without omissions or errors; [JSON](body-api.json) contains the results and 113 SHA-256 of the source journals. The code is in a separate worktree, branch `codex/npc-body-api`.
 
-## Что реализовано
+## Implemented features
 
-Общий `BodyController` владеет телом NPC через lease. Headless JSONL и обычный bridge вызывают один parser, pure `FightAlgo` resolver и существующий `Npc::implAttack`. Есть 12 примитивов, authoritative masks, версии цели/владения, freshness/TTL, bounded pending command, receipts для повторов и журнал фактического исполнения. [Контракт API](../../../docs/npc-body-api.md) описывает wire и границы версии.
+Total `BodyController` owns the NPC body through a lease. Headless JSONL common bridge cause parser, pure `FightAlgo` resolver existing `Npc::implAttack`. There are 12 primitives, authoritative masks, goal/ownership versions, freshness/TTL, bounded pending command, receipts for repeats and actual performance log. [Contract API](../../../docs/npc-body-api.md) describes wire and version boundaries.
 
-Native routines, soft actions, attach и разговор не выбирают движение одновременно с provider. Сюжетный takeover, timeout и disconnect запрещают следующий внешний выбор; защищённый сегмент заканчивается, затем управление возвращается native AI. Для lockstep потеря provider завершает эпизод как infrastructure failure. Краткая потеря видимости внутри strafe сохраняет начатый сегмент, но скрывает признаки цели и блокирует новые решения.
+Native routines, soft actions, attach and the conversation doesn't pick the movement at the same time provider.  takeover, timeout and disconnect Prohibit Next External Choices; the protected segment ends, then the control returns native AI. For lockstep, the loss of provider ends the episode as infrastructure failure. A brief loss of visibility inside strafe keeps the segment running, but hides the signs of the target and blocks new solutions.
 
-## Измеренные проверки
+## Measured inspections
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| Все 12 примитивов | Принятие/реальный start/completion; `continue` сохраняет execution |
-| Masks и freshness | Pure resolver, repeat purity/RNG/queue invariance, weapon/range/реальная преграда |
-| Команды | Duplicate, out-of-order, stale session/world/generation/disconnect/goal/observation, TTL, invalid target |
-| Жизненный цикл | Смерть, потеря цели, reset, pause/resume, истечение accepted команды до старта |
-| Конфликт владельцев | Реальные soft/attach/dialog guards; второй provider отклонён |
-| Сюжетный takeover | Lock 1121 игровых мс сохранён; native restored на 17661 мс, native choice того же actor на 17761 мс |
-| Цепочка одной lease | `attack_front → wait_300 → attack_right`; HP цели 1000000 → 999930 → 999860 |
-| Realtime watchdog | Обнаружен через 1017 wall мс при timeout 1000 мс, в установленном допуске 100 мс |
-| Realtime disconnect | Native return через 1124 wall мс при оставшемся lock 1121 игровых мс |
-| Lockstep watchdog | Через 1009 wall мс: infrastructure failure, `advance` остановлен; native дуэль не продолжена |
-| Native-off parity | Seeds 17/29/43 совпали: 1077 ordered mechanics и 3198 physics steps; drift позиции/угла — 0 |
+| All 12 primitives | Adoption/actuality start/completion; `continue` retain execution |
+| Masks and freshness | Pure resolver, repeat purity/RNG/queue invariance, weapon/range/barrier |
+| Commands | Duplicate, out-of-order, stale session/world/generation/disconnect/goal/observation, TTL, invalid target |
+| Life cycle | Death, loss of target, reset, pause/resume, accepted team expiration before start |
+| Ownership conflict | Real soft/attach/dialog guards; second provider rejected |
+| Story-driven takeover | Lock 1121 game MS saved; native restored  17661 ms, native choice of the same actor at 17761 ms |
+| A chain of one lease | `attack_front → wait_300 → attack_right`; HP goal 1000000 → 999930 → 999860 |
+| Realtime watchdog | Detected via 1017 wall ms at timeout 1000 ms, at the established tolerance of 100 ms |
+| Realtime disconnect | Native return via 1124 wall ms with lock 1121 remaining in-game MS |
+| Lockstep watchdog |  1009 wall ms: infrastructure failure, `advance` stopped; native duel uncontinued |
+| Native-off parity | Seeds 17/29/43 the following are 1077 ordered mechanics and 3198 physics steps; drift position/angle — 0 |
 
-Parity сравнивает **архив headless этапа 3 до refactor** с текущим headless runner. Новый rendered прогон в этап 4 не входит. `def_par_window` в этих baseline seeds не exercised; отчёт сохраняет это ограничение. Удары scripted provider подтверждены связанными native hit events и настоящим уменьшением HP.
+Parity compare ** headless archive of the 3 stage refactor** current headless runner. New rendered run is not included in the 4 stage. `def_par_window` these baseline seeds not exercised; the report maintains this limitation.  scripted provider strikes confirmed by native hit events bound and present reduction HP.
 
-На dev-ubuntu собраны `gothic-body-runner`, `Gothic2Notr` и CPU test executable. Native тест выполнил [2419 assertions](resolver-tests.json). Прошли 26 тестов parser отчёта и 26 тестов Python body adapter. Последние используют четыре точных native encoder payload из `stage4-v5/wait_300`, включая strict decoding и ordinary bridge cache; fixture содержит source/binary/IPC hashes.
+On dev-ubuntu assembled `gothic-body-runner`, `Gothic2Notr` and CPU test executable. Native test [2419 assertions](resolver-tests.json).  26 tests passed parser report and 26 tests Python body adapter. The latter use four native encoder payload precisions from `stage4-v5/wait_300`, including strict decoding and ordinary bridge cache; fixture contain source/binary/IPC hashes.
 
-## Ресурсы и сохранённые данные
+## Resources and stored data
 
-Полная suite заняла 95,85 с wall и 143,85 с CPU. `/usr/bin/time` записал peak RSS 753764 KiB (736,1 MiB); 397 `/proc` samples одного runner PID показали максимум sampled RSS 648340 KiB (633,1 MiB), 17 threads и 10 FD. Отдельная cgroup-метрика systemd — peak 647M. [Сводка](validation-summary.json), [time output](resources.txt), [manifest](manifest.json).
+Complete suite occupied 95,85 s wall and 143,85 s CPU. `/usr/bin/time` recorded peak RSS 753764 KiB (736,1 MiB); 397 `/proc` samples  runner PID has a maximum of sampled RSS 648340 KiB (633,1 MiB), 17 threads and 10 FD. Separate cgroup metric systemd — peak 647M. [Summary](validation-summary.json), [time output](resources.txt), [manifest](manifest.json).
 
-Manifest фиксирует отсутствие graphics/window/audio device и модели. В samples отсутствуют GPU device/display socket descriptors. Voxtral и VoxCPM остались active/running с теми же PID 3366349 и 630559. Один серверный runner использовал общий simulation lock и transient user unit: CPUQuota 200%, MemoryMax 12G, TasksMax 128. Docker и системные пакеты не изменялись. Runner завершился после проверки.
+Manifest the lack of graphics/window/audio device and model.  samples is missing GPU device/display socket descriptors. Voxtral  VoxCPM remained active/running with the same PID 3366349 and QQQ 630559. One server runner used a common simulation lock and transient user unit: CPUQuota 200%, MemoryMax 12G, TasksMax 128. Docker the system packages have not changed. Runner completed after inspection.
 
-Полный неизменённый run, журналы, source archive и бинарники: `dev-ubuntu:~/gothic-ai/body-api/runs/stage4-v5/`. Base Git HEAD — `979d343354ea7bf711a53fce1331c83b31080a27`; архив включает добавленные исходники, suite и configs. SHA source archive: `beea806afa913716259c3650a0de77cd0054028ca6f17fbf899425cefdfed05f`. Binary SHA: `875b7a970bd29f88025f3b1cfbeb58487f7a7ab70bfad7528cd6a0c1cc7a59a7`; source tree SHA: `63d4776a2de1d368c1a29b933b8739af8ba56c26213aa229482a0cf5301c9e7b`.
+Full unchanged run, magazines, source archive and binary: `dev-ubuntu:~/gothic-ai/body-api/runs/stage4-v5/`. Base Git HEAD — `979d343354ea7bf711a53fce1331c83b31080a27`; the archive includes added source codes, suite and configs. SHA source archive: `beea806afa913716259c3650a0de77cd0054028ca6f17fbf899425cefdfed05f`. Binary SHA: `875b7a970bd29f88025f3b1cfbeb58487f7a7ab70bfad7528cd6a0c1cc7a59a7`; source tree SHA: `63d4776a2de1d368c1a29b933b8739af8ba56c26213aa229482a0cf5301c9e7b`.
 
-После успешной suite финальный report пересчитан из тех же raw данных в `~/gothic-ai/body-api/reports/stage4-v5-final/`: уточнены только labels scope/comparison kind архивного parity. Comparator и readiness gates не менялись; `reporter_sha256` в JSON фиксирует точный текущий reporter. Исходный run и его original report сохранены.
+After successful suite, the final report was recalculated from the same raw data to `~/gothic-ai/body-api/reports/stage4-v5-final/`:  labels scope/comparison kind archived only updated parity. Comparator  readiness gates has not changed; `reporter_sha256`  JSON records the exact current reporter.  run and its original report are saved.
 
-## Воспроизведение и границы
+## Reproduction and boundaries
 
-Из корня репозитория:
+From the root of the repository:
 
 ```sh
 scripts/body-api-remote.sh preflight
@@ -50,6 +50,6 @@ scripts/body-api-remote.sh run stage4-repeat
 scripts/body-api-remote.sh collect stage4-repeat
 ```
 
-Выбирать новое имя для каждого запуска. Большие IPC/observation/mechanics journals остаются на сервере. Smoke проверяет инфраструктуру и не устанавливает готовность.
+Choose a new name for each launch. Large IPC/observation/mechanics journals stay on the server. Smoke checks infrastructure and does not establish readiness.
 
-Проверены один controlled melee NPC и один target. Fixture устанавливает реальные начальные состояния и вводит сбои; анимации, движение, столкновения и урон выполняет движок. API v1 работает с текущей native целью; стратегические goals, выбор другой цели, neural policy, inference latency и обучение ещё не реализованы. Результаты не измеряют качество побед в дуэли, training throughput или нагрузку нескольких controlled NPC. Следующий этап — арена и runner эпизодов.
+Checked one controlled melee NPC single target. Fixture establishes real initial states and introduces failures; animation, movement, collisions and damage performed by the engine. API v1 it is working on the current native target; strategic goals, Selecting Another Target, neural policy, inference latency and Training Not Yet Implemented. Results do not measure the quality of duel wins, training throughput or the load of multiple controlled NPC. Next stage – Arena and runner episodes.

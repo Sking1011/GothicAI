@@ -1,82 +1,82 @@
-# Сервис P30 переехал на dev-ubuntu
+#  P30 service moved to dev-ubuntu
 
-27 октября 2026 года. Пользователь решил: все модели, которые работают во время игры, живут на одной
-машине — там же, где Gemma и Strands. Цель — чтобы игрок с видеокартой от 16 ГБ запускал всё
-на одном компьютере одной кнопкой. Поэтому P30 ушёл с Ryzen, где жил с 18 октября
-([прошлый замер](../2026-10-18-p30-service-load/README.md)).
+27 october 2026. The user decided that all models that work during the game live on one
+the same as the Gemma and Strands. The goal is for a player with a 16 GB graphics card to run everything
+on one computer with one button.  P30 left Ryzen, where he lived with 18 in October
+([past-measuring](../2026-10-18-p30-service-load/README.md)).
 
-**Итог: сервис на dev-ubuntu держит бюджет этапа 10, и сборка CI ему больше не мешает.** На самой машине
-p95 около 5 мс и p99 12–19 мс, с CI и без него. Опоздавших ответов — сотые доли процента, таймаутов нет.
-С Mac хвост больше, его добавляют сеть и загруженный Mac.
+**The result: service on dev-ubuntu keeps the budget of the 10 stage, and the build of CI it no longer interferes with.** On the machine itself
+p95  5 ms and p99 12–19 ms, with and without CI. Late answers - hundredths of a percent, no timeouts.
+With Mac, the tail is larger, it is added to the network and loaded Mac.
 
-## Что сделано
+## Work completed
 
 - **dev-ubuntu.**
-  - Юнит `gothic-body` включён.
-  - Drop-in [`live-cores.conf`](../../../body-service/deploy/live-cores.conf) отдаёт ему ядра 0–1 из 12:
+  - Unit `gothic-body` on.
+  - Drop-in [`live-cores.conf`](../../../body-service/deploy/live-cores.conf) gives it the 0–1 cores from 12:
     `CPUAffinity=0 1`, `CPUWeight=1000`, `MemoryLow=512M`.
-  - `gothic-gemma` и `gothic-decider` привязаны к ядрам 2–11 через
+  - `gothic-gemma`  `gothic-decider` is bound to 2–11 cores via
     [`off-live-cores.conf`](../../../body-service/deploy/off-live-cores.conf).
-  - Оба файла ставит `install.sh --live-cores`.
-- **CI убран с ядер 0–1.** Forgejo CI (`forgejo-runner` и два `forgejo-trigger-*`) работает в
-  system.slice, пользовательские юниты его привязку не меняют. По просьбе пользователя на него
-  поставлено `sudo systemctl set-property <unit> AllowedCPUs=2-11`. Сборки раннера идут прямо в его
-  юните (исполнитель `host`), поэтому все их процессы работают на ядрах 2–11. Docker-сборки триггеров
-  идут через `docker.service`, он не привязан.
+  - Both files put up `install.sh --live-cores`.
+- **CI nucleated 0–1.** Forgejo CI (`forgejo-runner` two `forgejo-trigger-*`) works in
+  system.slice, user units do not change their binding. At the request of the user
+  delivered `sudo systemctl set-property <unit> AllowedCPUs=2-11`. The runner's assemblies go straight into his
+  unite ( `host` performer), so all their processes run on cores 2–11. Docker-trigger-assemblies
+  they go through `docker.service`, they're not tied.
 - **Ryzen.**
-  - Юнит `gothic-body` остановлен и выключен.
-  - `body_url` в настройках лаунчера на Mac и на Ryzen теперь указывает на dev-ubuntu. Резервные
-    копии: `settings.toml.bak-20261027-body`.
+  -  `gothic-body` unit stopped and turned off.
+  - `body_url` in the launcher settings on Mac and Ryzen now indicates dev-ubuntu. Standby
+    copy: `settings.toml.bak-20261027-body`.
 
-## Как мерили
+## Measurement method
 
-Те же 12 записанных боёв P30, что и 18 октября: 4 потока, у каждого свой TCP, `valid_for_ms` = 100.
-Скрипт — `scripts/body_policy_net_check.py load`.
+Same ones 12 battle-fighting P30which 18 october 4 flow, each has its own TCP, `valid_for_ms` = 100.
+Script — `scripts/body_policy_net_check.py load`.
 
-| Прогон | Шагов | p50 | p95 | p99 | p99.9 | max | устаревших (>100 мс) | таймаутов |
+| Run | Steps | p50 | p95 | p99 | p99.9 | max | obsolete (>100 ms) | timeout |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| с Mac, 10 мин | 43 211 | 7,7 | 28,8 | 52,2 | 152 | 802 | 489 (1,13 %) | 16 |
-| на dev-ubuntu, 3 мин | 13 170 | 2,3 | 5,0 | 19,0 | 61 | 91 | 2 (0,02 %) | 0 |
+| with Mac, 10 min | 43 211 | 7,7 | 28,8 | 52,2 | 152 | 802 | 489 (1,13 %) | 16 |
+| on dev-ubuntu, 3 min | 13 170 | 2,3 | 5,0 | 19,0 | 61 | 91 | 2 (0,02 %) | 0 |
 
-Миллисекунды. Полные сводки лежат рядом: `mac-10min.json` и `local-3min.json`.
+Milliseconds. The full report is next to: `mac-10min.json` and `local-3min.json`.
 
-- **Условия.**
-  - Во время прогонов CI на dev-ubuntu молчал: load average 0,2–0,4.
-  - Load average Mac был 26–67 из-за чужих сессий.
-- **Сеть.** Ping с Mac до dev-ubuntu шёл в среднем за 5,9 мс, худший пакет — 30 мс. До Ryzen —
-  в среднем 3,1 мс, худший 11,6 мс.
-- **Клиент на dev-ubuntu.** Во втором прогоне клиент работал на самой машине, на ядрах 2–11.
-  Так виден сам сервис, без сети и без Mac.
+- **Conditions.**
+  -  CI on dev-ubuntu was silent during the run: load average 0,2–0,4.
+  - Load average Mac  26–67 was due to other people's sessions.
+- **Network.** Ping  Mac to dev-ubuntu was on average for 5,9 ms, the worst package is 30 ms. Do Ryzen —
+  average 3,1 ms, worst 11,6 ms.
+- **Client dev-ubuntu.** In the second run, the client was working on the machine itself, on the cores 2–11.
+  This is how the service itself is seen, without the network and without it Mac.
 
-## Что это значит
+## What does it mean
 
-- **Сервис укладывается в бюджет.** Бюджет этапа 10 «наблюдение → действие» — 20 мс по p95.
-  На самой машине p95 5 мс.
-- **Хвост с Mac делают сеть и сам Mac.**
-  - 18 октября dev-ubuntu без нагрузки давал с Mac p99 23 мс, сегодня 52 мс.
-  - Сервис за это время не изменился, а Mac сейчас загружен в 2–4 раза сильнее, чем во втором
-    прогоне 18 октября.
-  - Когда игра и модели стоят на одном компьютере, как задумано для игрока, сети нет совсем.
+- **Service is budgeted.** Budget phase 10 "observation → action" - 20 ms p95.
+  On the machine itself p95 5 ms.
+- **Tail with Mac make the network and itself Mac.**
+  - 18  dev-ubuntu was given without load with Mac p99 23 ms in October, today 52 ms.
+  - The service has not changed since then, and Mac is now loaded in 2–4 times more than in the second
+     18 run in October.
+  - When the game and the models are on the same computer, as intended for the player, the network is not at all.
 
-## Под сборкой CI
+## Under assembly CI
 
-После привязки CI к ядрам 2–11 наблюдатель на dev-ubuntu ждал сборку CI. Когда CI занял от двух ядер,
-он запустил тот же 10-минутный прогон с самой машины. Сборка шла дольше, и сразу за первым прогоном
-пошёл второй. Шла настоящая сборка CI другого проекта: сначала Java, потом rustc. Каждые 10 с писалось,
-сколько ядер занимает CI.
+After binding CI to 2–11 cores, the dev-ubuntu observer waited for assembly CI. When CI took from two cores,
+he ran the same 10-minute run from the machine itself. The assembly took longer, and just after the first run
+went second. It was a real assembly CI another project: first Javathen rustc. Every 10 with was written,
+how many nuclei it takes CI.
 
-| Прогон | CI занят | пик CI | Шагов | p50 | p95 | p99 | p99.9 | max | устаревших | таймаутов |
+| Run | CI busy | peak CI | Steps | p50 | p95 | p99 | p99.9 | max | obsolete | timeout |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | последние ~2,5 мин | 9,9 ядра | 43 821 | 2,3 | 4,7 | 12,4 | 53 | 106 | 4 (0,01 %) | 0 |
-| 2 | первые ~3 мин | 8,7 ядра | 43 820 | 2,6 | 4,7 | 19,5 | 59 | 113 | 16 (0,04 %) | 0 |
+| 1 | last ~2,5 min | 9,9 nucleus | 43 821 | 2,3 | 4,7 | 12,4 | 53 | 106 | 4 (0,01 %) | 0 |
+| 2 | first ~3 min | 8,7 nucleus | 43 820 | 2,6 | 4,7 | 19,5 | 59 | 113 | 16 (0,04 %) | 0 |
 
-Сводки с поминутным p99 и загрузкой CI: `ci-run1.json` и `ci-run2.json` (поле `ci_cores_per_10s`).
+Moments with minute-by-minute p99 and CI: `ci-run1.json` and `ci-run2.json` (field `ci_cores_per_10s`).
 
-- **CI больше не задевает сервис.**
-  - В минуты, когда CI занимал все десять своих ядер, p99 по минутам был 7–20 мс.
-  - В тихие минуты тех же прогонов — до 32 мс.
-  - Хвосты в десятки миллисекунд с CI не связаны. Скорее их даёт планировщик виртуальной машины.
-- **Для сравнения.** 18 октября CI без привязки ядер поднимал p99 сервиса до 134 мс, и 6 % ответов
-  опаздывали.
-- **Что не проверено.** Docker-сборки триггеров идут через непривязанный `docker.service`. За эти
-  прогоны их не было.
+- **CI no longer touching the service.**
+  - At the time CI occupied all ten of its cores, p99 was 7–20 ms.
+  - In quiet minutes of the same runs - to 32 ms.
+  - Tens of milliseconds of tails are not related to CI. Rather, they are given by the virtual machine planner.
+- **For comparison.** 18 in October, CI without core binding raised p99 service to 134 ms, and 6 % of responses
+  late.
+- **What's not verified.** Docker-assemblies of triggers go through unattached `docker.service`. For
+  they didn't run away.

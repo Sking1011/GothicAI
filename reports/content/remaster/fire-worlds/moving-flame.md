@@ -1,143 +1,143 @@
-# Пламя в движении и на ветру: исследование
+# Flames in motion and in the wind: a study
 
-Слово пользователя 17.11.2026 о факеле в руке: «Нет, в движении огонь сейчас выглядит плохо. Кроме того, он плохо привязан к самому факелу, который держит персонаж. Давай сделаем ресерч, как сделать движущийся огонь, на который влияет ветер. Как сделать, чтобы пламя видно было, чтобы оно двигалось от инерции объекта, на котором оно находится».
+ 17.11.2026 user's word about the "torch in his hand: No, in motion the fire now looks bad. Also, he is poorly attached to the torch itself that the character holds. Let's do a recercis, how to make a moving fire that's influenced by the wind. How to make the flame visible, so that it moves from the inertia of the object on which it is located".
 
-Это заметка исследования. Шаги 1–5 и дым из пламени сделаны (разделы «Сделано» ниже) и включены в рабочий контент набором `working-34` 18.11.2026.
+This is a study note.  1–5 steps and smoke from the flames are made (the "Made" sections below) and included in the work content set `working-34` 18.11.2026.
 
-## Цель
+## Goal
 
-Пламя на предмете, который движется, и пламя на ветру ведут себя как одно явление: воздух идёт мимо огня. Пламя:
+The flame on an object that is moving and the flame in the wind behave as one phenomenon: the air passes the fire. Flames:
 
-- остаётся цельным и ярким на любой скорости, без разрывов;
-- основанием сидит на фитиле в каждом кадре;
-- наклоняется против движения и по ветру, тем сильнее, чем быстрее воздух;
-- отвечает на рывок и остановку с короткой задержкой, а не мгновенно и не шлейфом в несколько метров.
+- it is solid and bright at any speed, without tears;
+- he sits on the wick in every frame;
+- tilts against the movement and in the wind, the stronger the faster the air;
+- responds to a jerk and stop with a short delay, not instantaneously and not a train of several meters.
 
-## Что не так сейчас
+## What's wrong now
 
-Разбор по кадрам съёмки 17.11.2026 (ночь, рынок, бег, вид сбоку).
+Analysis of the frames of the shooting 17.11.2026 (night, market, running, side view).
 
-| Что видно | Причина в данных и коде |
+| What do you see | The reason is data and code |
 |---|---|
-| Пламя на бегу стоит свечой, как в комнате | Тело пламени — три постоянные карточки флипбука (`steady`). Они переносятся за эмиттером целиком и всегда вертикальны: ни наклона, ни изгиба (`pfxbucket.cpp`, `pfx.vert`) |
-| За героем висит цепочка отдельных огоньков длиной до 2 м | Язычки `OWN_TORCH_LICKS` рождаются в мире 30 раз в секунду и живут 0,42 с. На беге около 5 м/с между соседними 17 см при ширине 13 см: разрыв. Все частицы кадра рождаются в одной точке — текущем месте эмиттера (`tickEmit`) |
-| Пламя кажется оторванным от факела | Три возможные причины, ни одна не измерена: карточка привязана серединой в 18 см над фитилём, а не основанием; огонь может отставать от кости на кадр (8 см при 60 кадрах/с и 5 м/с); сам факел ночью тёмный, и пламя висит над невидимой палкой |
-| У оригинала пламя тянется назад сплошной лентой | Его клубы крупные (перекрываются) и живут в мире: наклон от движения получается сам. Лента длиной 1,5–2 м — длиннее, чем в жизни |
+| The flames on the run stand as a candle in a room | The Body of the Flame – Three Permanent Flipbook Cards (`steady`). They are carried behind the emitter entirely and are always vertical: no inclination, no bending (`pfxbucket.cpp`, `pfx.vert`) |
+| Behind the hero hangs a chain of individual lights up to 2 m long |  `OWN_TORCH_LICKS` languages are born in the 30 world once per second and live with 0,42. On the run about 5 m/s between neighboring 17 cm with a width of 13 cm: gap. All the particles are born at one point, the current location of the emitter (`tickEmit`) |
+| The flame appears to be torn off the torch | Three possible causes, none measured: the card is tied in the middle in 18 cm above the wick, not the base; fire may lag behind bone per frame (8 cm at 60 frames / s and 5 m / s); the torch itself is dark at night, and the flame hangs over an invisible stick |
+| The original flame is pulled back solid tape | His clubs are large (overlapping) and live in world: the slope from the movement is obtained by itself. The tape length 1,5–2 m - longer than in life |
 
-Кадры: `.bench/oldworld-fire/run-strip-own.jpg`, `run-strip-original.jpg`, `run-zoom-own.jpg` (вне git).
+Footage: `.bench/oldworld-fire/run-strip-own.jpg`, `run-strip-original.jpg`, `run-zoom-own.jpg` (outside git).
 
-## Как это в жизни
+## Like it's in life
 
-Числа ниже — оценки по известным зависимостям пожарной науки (высота пламени Хескестада, скорость газа Маккафри, частота пульсаций Четегена, наклон по числу Фруда). Сеть при поиске рвалась, и коэффициенты по первоисточникам не сверены; найденные обзоры подтверждают вид зависимостей и разброс коэффициента наклона 1,2–1,9. Для нашей задачи нужен порядок величин.
+Numbers below - estimates on known dependencies of fire science (height of the Heskestad flame, speed of McCaffrey gas, frequency of pulsations of Chetegen, slope by Frood number). The network was broken when searching, and the coefficients for the primary sources were not checked; the surveys found confirm the type of dependencies and the spread of the inclination coefficient 1,2–1,9. For our task, we need an order of magnitude.
 
-- **Факел.** Мощность 2–5 кВт, пламя 25–40 см, газ в нём поднимается со скоростью 1–2,5 м/с. Частица газа живёт в пламени 0,15–0,3 с. Пульсации — 5–6 раз в секунду при головке 6–8 см.
-- **У пламени нет своей массы.** «Инерция» — это след горячего газа: пламя есть линия из порций газа, вышедших из фитиля за последние 0,15–0,3 с. Поэтому движение факела и ветер — одно и то же: значим только воздух относительно фитиля.
-- **Наклон.** Тангенс угла от вертикали примерно равен отношению скорости воздуха к скорости подъёма газа; по числу Фруда `tan θ ≈ k·U/√(g·H)`, `k` от 1,2 до 1,9. Одиночные малые пламена наклоняются на 50–70 % слабее, чем по формулам для больших очагов.
+- **Torch.** Power 2–5 kW, flame 25–40 cm, gas rises at a speed of 1–2,5 m / s. A particle of gas lives in a 0,15–0,3 flame. Pulsations – 5–6 once per second at the 6–8 cm.
+- **The flame has no mass of its own.** "Inertia" is a trace of hot gas: a flame is a line of portions of gas released from the wick during the last 0,15–0,3 s Therefore, the motion of the torch and the wind are the same: only the air is significant relative to the wick.
+- **Slope.** The tangent of the angle from the vertical is approximately equal to the ratio of the air velocity to the velocity of the gas rise; froud number `tan θ ≈ k·U/√(g·H)`, `k` from 1,2 to 1,9. Single small flames are tilted at 50–70 % weaker than the formulas for large foci.
 
-| Случай | Воздух мимо фитиля | Наклон от вертикали |
+| Chance | Air past wick | Vertical inclination |
 |---|---|---|
-| Стоит, штиль | 0 | 0°, только дрожь |
-| Шаг | 1,5 м/с | 35–45° |
-| Бег | около 5 м/с | 65–75°, пламя почти лежит |
-| Ветер мира (`WorldWind::sample`) | 2,2 м/с, порывы до 5,65 м/с | 50–75° на открытом месте |
+| It's cool | 0 | 0°, only shiver |
+| Step | 1,5 m/s | 35–45° |
+| Run | about 5 m/s | 65–75°, flame almost lies |
+| The wind of the world (`WorldWind::sample`) | 2,2 m/s, gusts to 5,65 m/s | 50–75° open-air |
 
-- **Длина.** На ветру пламя не вытягивается в метры: лучшее смешение сжигает газ быстрее. Видимая длина остаётся около высоты в штиле, до полутора раз. Оно становится уже, ярче у основания и рванее к хвосту.
-- **Отклик.** На рывок пламя ложится назад за 0,1–0,3 с. На остановке хвост доходит вперёд и пламя коротко качается за вертикаль, потом встаёт.
-- **Искры и копоть** остаются в воздухе: за бегущим тянутся назад, по ветру уносятся.
+- **Length.** In the wind, the flame does not stretch in meters: the best mixing burns gas faster. The visible length remains near the height in the calm, up to one and a half times. It becomes narrower, brighter at the base and ripper to the tail.
+- **Response.** The flames fall back behind 0,1–0,3 s At the stop, the tail comes forward and the flame briefly swings behind the vertical, then stands up.
+- **Sparks and soot** they are in the air, and they are in the wind, and they are in the wind.
 
-## Как это делают другие
+## How other projects do it
 
-- **Тело пламени — в пространстве предмета, хвост — в мире.** Обычное решение в Unity и Unreal: пламя факела считают в локальном пространстве, чтобы оно не отставало, а искры и дым — в мировом ([обсуждение Unity](https://discussions.unity.com/t/smoke-on-a-moving-object/783541)). Ловушка: локальное пространство поворачивает пламя вместе с рукой; лечат привязкой только положения, без поворота ([форум Unreal](https://forums.unrealengine.com/t/how-to-maintain-particle-direction-when-the-parent-object-is-rotated/13865)). У нас это уже сделано: `up_cm` и перенос постоянных карточек.
-- **Наклон и изгиб карточки в шейдере.** Вершины пламени сдвигают по маске высоты: основание стоит, кончик уходит дальше всего ([форум Unreal, сдвиг по раскраске вершин](https://forums.unrealengine.com/t/vertex-painting-and-world-position-offset-problem/344687), [шейдер пламени Godot](https://godotshaders.com/shader/stylized-botw-fire/)).
-- **История скорости.** Кончик пламени берёт более старую скорость, чем основание: получается дуга и запаздывание ([форум Unreal, «смаз» меша](https://forums.unrealengine.com/t/world-offset-bend-in-material-mesh-smear/1286699)).
-- **Скорость частицы = подъём + ветер + своя.** Так устроена и академическая модель огня частицами ([Fuller и др., I3D 2007](https://www.cs.ucdavis.edu/~hamann/FullerKrishnanMahrousHamannJoyFirePaperFor_I3D2007AsSubmitted11012006.pdf)).
-- **Ловушки.** Наследование скорости в локальном пространстве считает движение дважды. Частицы, рождённые раз в кадр в одной точке, на скорости дают бусы. Привязка к кости, обновлённая после частиц, даёт отставание на кадр. Точка привязки карточки в середине, а не в основании, отрывает пламя при наклоне.
-- **Объёмный огонь лучами** (симуляция в реальном времени) — другой порядок цены; для факела не нужен.
+- **The body of flame is in the space of the object, the tail is in the world.** The usual solution in Unity and Unreal: the flame of the torch is counted in the local space, so that it does not lag behind, and sparks and smoke in the world ([discussion Unity](https://discussions.unity.com/t/smoke-on-a-moving-object/783541)). Trap: Local space turns flame with hand; only be treated with a binding position, without turning ([forum Unreal](https://forums.unrealengine.com/t/how-to-maintain-particle-direction-when-the-parent-object-is-rotated/13865)). We have already done this: `up_cm` and the transfer of permanent cards.
+- **Slop and bending of the card in the shader.** The tops of the flame are shifted along the mask of height: the base is standing, the tip goes farthest ([ Unreal forum, shift on top coloring](https://forums.unrealengine.com/t/vertex-painting-and-world-position-offset-problem/344687), [flame-shader Godot](https://godotshaders.com/shader/stylized-botw-fire/)).
+- **History of speed.** The tip of the flame takes an older speed than the base: an arc and a delay are obtained ([ Unreal forum, "grease" mesh](https://forums.unrealengine.com/t/world-offset-bend-in-material-mesh-smear/1286699)).
+- **The speed of the = particle is lift + wind + its own.** This is how the academic model of fire particles is arranged ([Fuller etc., I3D 2007](https://www.cs.ucdavis.edu/~hamann/FullerKrishnanMahrousHamannJoyFirePaperFor_I3D2007AsSubmitted11012006.pdf)).
+- **Pitfalls.** Inheritance of speed in local space counts motion twice. Particles born once per frame at one point give beads at speed. Bones, updated after particles, give a backlog per frame. The card's anchor point in the middle, not the base, breaks off the flame when tilted.
+- **Volumetric light with rays** (real-time simulations – a) different order of price; no need for torch.
 
-## Что умеет движок
+## Engine capabilities
 
-Есть:
+There is:
 
-- постоянные карточки флипбука, идущие за эмиттером (`steady`, `ImplEmitter::steadyAt`);
-- вертикальный сдвиг записи дерева `up_cm`: огонь не наклоняется с рукой;
-- вихрь и сопротивление воздуха частиц (`curl`, `drag`, `pfxmotion.*`). В коде прямо записано: скорость гаснет к нулю, «в мире нет ветра»;
-- один ветер мира `WorldWind::sample` (`physics/worldwind.h`): им уже качаются ткань и растительность;
-- мерцание пламени и лампы от одного сигнала (`flicker`, `flicker_from`).
+- flipbook permanent cards following the emitter (`steady`, `ImplEmitter::steadyAt`);
+- vertical shift of the `up_cm` tree record: fire does not tilt with the hand;
+- vortex particle-fence (`curl`, `drag`, `pfxmotion.*`). The code says: speed goes out to zero, there is no "wind in the world";
+- one wind of the world `WorldWind::sample` (`physics/worldwind.h`): it already swings the fabric and vegetation;
+- flashing of a flame and a lamp from a single signal (`flicker`, `flicker_from`).
 
-Нет:
+No:
 
-- ветра в движении частиц;
-- скорости эмиттера: корзина частиц знает только его положение;
-- наклона и изгиба карточки: она всегда вертикальна;
-- рождения частиц вдоль пути эмиттера внутри кадра;
-- признака «под крышей» у огня: ветер в доме дуть не должен.
+- wind-movement;
+- the emitter's speed: the basket of particles only knows its position;
+- the tilt and curve of the card: it is always vertical;
+- particle birth along the emitter path inside the frame;
+- signs of "under the roof" by the fire: the wind in the house should not blow.
 
-## Способ
+## Approach
 
-Одна величина на эмиттер — **воздух мимо фитиля**: ветер мира с коэффициентом укрытия минус скорость эмиттера, сглаженные пружиной с временем около 0,15 с и небольшим перелётом. Из неё выходит всё остальное.
+One value per emitter is **air-breath past**: the wind of the world with a shelter coefficient minus the emitter speed, smoothed by a spring with time around 0,15 with a small flight. It's all coming out of it.
 
-1. **Привязка.** Замерить отрыв: отладочная метка в точке фитиля, съёмка 60 кадров/с, шаг по кадрам. Если огонь отстаёт от кости — поправить порядок кадра. Точку привязки карточки перенести в основание пламени.
-2. **Тело пламени наклоняется и гнётся.** Постоянная карточка получает вектор сдвига: основание стоит на фитиле, кончик уходит по воздуху, по высоте — дуга. Угол по таблице выше с пределом около 70°; на сильном воздухе карточка немного короче и ярче у основания. Сдвиг считается в шейдере (`pfx.vert`), вектор идёт в свободном поле частицы.
-3. **Хвост без разрывов и не длиннее пламени.** Язычки рождаются вдоль пути эмиттера за кадр, а их число растёт со скоростью так, чтобы соседние перекрывались. Часть движения эмиттера они наследуют: хвост на бегу держится в пределах 40–60 см, а не двух метров.
-4. **Искры, копоть, марево** — в мире, со сносом по ветру: `drag` тянет скорость к ветру, а не к нулю.
-5. **Ветер на стоящем огне.** Тот же наклон у костров, жаровен, факелов на стенах. Коэффициент укрытия в слое: в помещении 0, на улице города меньше, чем в поле. Сила ветра для огня — отдельное число: при полном ветре мира уличный факел лежал бы под 60°.
-6. **Свет.** Лампа идёт за серединой наклонённого пламени; на сильном воздухе мерцание чаще и глубже.
+1. **Tethering.** Measure the gap: debugging tag at the point of the wick, shooting 60 frames / s, step by frame. If the fire is behind the bone, correct the order of the frame. Move the card binding point to the base of the flame.
+2. **The body of the flame bends and bends.** The permanent card receives a shift vector: the base is on the wick, the tip goes through the air, the height is the arc. The angle above with the limit about 70°; in high air, the card is slightly shorter and brighter at the base. Shift is considered in shader (`pfx.vert`), the vector is in the free field of the particle.
+3. **Tail without tears and no longer than a flame.** Languages are born along the emitter's path per frame, and their number grows at a speed so that neighboring overlaps. Part of the emitter's movement they inherit: the tail on the run is kept within 40–60 cm, not two meters.
+4. **Sparks, soot, marsh** — in a world with wind demolition: `drag` pulls speed to wind, not zero.
+5. **Wind on standing fire.** Same slope at fires, roasts, torches on walls. Coefficient of shelter in the layer: in the room 0, on the street of the city less than in the field. The wind power for fire is a separate number: with the full wind of the world, the street torch would lie under the 60°.
+6. **Light.** The lamp goes behind the middle of the tilted flame; in high air, flickering more often and deeper.
 
-Порядок работы: шаги 1–3 на факеле в руке (на нём беда видна лучше всего), затем 4, затем 5–6 на огне миров. Файлы частиц относятся к слою `platform`: перед мержем — прогон острова.
+The order of work: steps 1–3 on the torch in the hand (he sees the trouble best), then 4, then 5–6 on the fire of the worlds. The particle files belong to the `platform` layer: before the merge - the run of the island.
 
-Цена: одна пружина на эмиттер на процессоре и несколько операций в шейдере вершин; новых проходов и текстур нет. Замерить на Ryzen парой «было | стало» на сцене с многими огнями.
+Price: one spring per emitter on the processor and several operations in the shader of the tops; no new passages or textures. Measure on Ryzen the pair "was | became" on stage with many lights.
 
-## Приёмка
+## Acceptance
 
-Движение принимают по клипу, не по стоп-кадру. Пары «оригинал | наш», ночь и день:
+Movement is taken by clip, not by stop frame. Couples "Original | Ours," Night and Day:
 
-- вид сбоку: стоит → шаг → бег → резкая остановка;
-- поворот на месте и взмах (факел достают и убирают);
-- вид со спины, как у игрока;
-- стоящий огонь на ветру с порывом: факел на стене, костёр, жаровня; тот же огонь в доме — без ветра.
+- side view: worth → step → run → sharp stop;
+- turning and flapping (torch pulling and removing);
+- back-view;
+- standing fire in the wind with a gust: torch on the wall, fire, brazier; the same fire in the house, without wind.
 
-Замеры по кадрам:
+Staff measurements:
 
-- основание пламени не дальше 3 см от головки факела в каждом кадре;
-- наклон на шаге и на беге — по таблице, ±10°;
-- между соседними элементами хвоста нет просвета ни в одном кадре бега;
-- время отклика на рывок и остановку 0,1–0,3 с;
-- длина пламени на бегу не больше полутора высот в штиле.
+- base of flame no further than 3 cm from the torch head in each frame;
+- tilt on the step and on the run - according to the table, ±10°;
+- between the adjacent elements of the tail there is no clearance in any frame of running;
+- response time to the snatch and stop 0,1–0,3 s;
+- fire-length on the run is not more than one and a half heights in the calm.
 
-Окончательно вид принимает пользователь по клипу.
+Finally, the view is taken by the user on the clip.
 
-## Сделано: шаги 1–3 на факеле в руке
+## Doing: 1–3 steps on torch in hand
 
-17.11.2026, по слову пользователя «Да, начинай». Набор `fire-worlds-7`, в рабочий контент не включён.
+17.11.2026, as the user says, "Yes, start.".  `fire-worlds-7` set, not included in working content.
 
-- **Движок.** У записи `particles.d` два новых поля ([формат](../../../../docs/asset-migration.md#данные-мира)). `lean` наклоняет постоянную карточку пламени по воздуху мимо эмиттера: воздух — минус движение эмиттера через пружину. `inherit` даёт живой частице долю пути эмиттера.
-- **Контент.** Эффекты факела в руке `OWN_HAND_FLAME`, `OWN_HAND_FLAME_SIDE` (`lean`: подъём 1,8 м/с, предел 70°, отклик 0,12 с) и `OWN_HAND_LICKS` (`inherit` 0,75) — наследники эффектов настенного факела (`world_fire_set.py`). Огонь на месте не изменён.
-- **Привязка.** Карточка теперь стоит на нижнем крае, а не привязана серединой. На кадрах шага, бега и стояния основание пламени сидит на головке факела; отставания на кадр по кадрам не видно. Меткой в точке фитиля отрыв не измерялся.
-- **Вид по парам на Mac** (ночь, рынок): на шаге пламя наклонено назад, на бегу лежит под пределом угла, на остановке встаёт; цепочки отдельных огоньков за героем нет. Со спины пламя видно, но оно заметно меньше оригинального, а земля под ним темнее и рыжее — это размер пламени и цвет лампы, они не менялись.
-- **Не сделано:** углы и время отклика по кадрам не измерены; ветер мира, снос искр и копоти, свет за наклонённым пламенем (шаги 4–6); цена на Ryzen; день, первое лицо, факел у NPC.
+- **Engine.**  `particles.d` records have two new fields ([format](../../../../docs/asset-migration.md#world-data)). `lean` tilts a permanent flame card through the air past the emitter: air minus the emitter's motion through the spring. `inherit` gives a living particle a fraction of the emitter's path.
+- **Content.** Effects of a torch in the hand `OWN_HAND_FLAME`, `OWN_HAND_FLAME_SIDE` (`lean`: rise 1,8 m/s, limit 70°,  0,12 s) and `OWN_HAND_LICKS` (`inherit` 0,75) are the heirs of the wall torch effects (`world_fire_set.py`). Fire on site unchanged.
+- **Tethering.** The card now stands on the bottom edge, not tied in the middle. In footage of step, running and standing, the base of the flame sits on the torch head; there is no visible backlog of personnel. The mark at the point of the wick was not measured.
+- **Pair view of the Mac** (night, market:)at the step the flame is tilted back, on the run lies under the corner limit, at the stop stands up; there is no chain of individual lights behind the hero. From the back the flame is visible, but it is noticeably smaller than the original, and the ground below it is darker and redder - this is the size of the flame and the color of the lamp, they did not change.
+- **Not done:** response time and angles are not measured; the wind of world, the demolition of sparks and soot, the light behind the inclined flame (steps 4–6); price Ryzen; day, first person, torch at NPC.
 
-## Сделано: шаги 4–5, ветер
+## Done: steps 4–5, wind
 
-17.11.2026, по выбору пользователя «Ветер и искры». В рабочий контент не включено; части не пересобраны.
+17.11.2026, by the user's choice "Wind and sparks". Work content is not included; parts not reassembled.
 
-- **Движок.** Поле `wind` записи `particles.d` — доля ветра мира. Карточка с `lean` наклоняется по ветру, частицу с `drag` он несёт. Под крышей (луч вверх на 30 м) ветра нет, за стеной в 6 м с наветренной стороны остаётся 0,35.
-- **Контент.** `scripts/content/fire/fire_wind.py` даёт ветер эффектам костра, жаровни, очага и факела: пламя — `lean` и доля 0,5; язычки — сопротивление 2 1/с с тягой вверх, доля 0,5; искры 0,6; дым и копоть 1; марево 0,5. Скорость подъёма газа: факел 1,8, жаровня 2,2, очаг 2,5, костёр 2,8 м/с — чем выше пламя, тем меньше оно ложится. Свечи ветра не чувствуют.
-- **Вид по парам на Mac** (ночь, порт, камера поперёк ветра): костёр наклоняется и качается с порывом, жаровня в порыв ложится примерно наполовину, дым сносит; очаг в доме стоит ровно, как без ветра. Настенный факел под свесом крыши ветра не получил — так и задумано зондом.
-- **Доля 0,5 — моё число.** При 0,33 наклон костра в среднем был около 16° и на кадрах не читался.
-- **Шаг 6 не делался:** лампа сдвинулась бы на 15 см при дальности в метры — не видно.
-- **Не сделано:** углы по кадрам не измерены; цена на Ryzen; день; открытый настенный факел и уличный фонарь не сняты; факел в руке на ветру не снят.
+- **Engine.**  `wind` field `particles.d` records - the share of the wind in the world. The `lean` card tilts in the wind, the `drag` particle it carries. There is no wind under the roof (beam up at 30 m), behind the wall in 6 m on the windward side remains 0,35.
+- **Content.** `scripts/content/fire/fire_wind.py` gives wind to the effects of fire, brazier, hearth and torch: flame - `lean` and fraction 0,5; tongues - resistance 2 1 / s with upward thrust, fraction 0,5; spark 0,6; smoke 1; marevo 0,5. Gas Rate: 1,8 Torch, 2,2 Breathe, 2,5 Fire, 2,8 Fire m/s – the higher the flame, the less it lies down. Candles of wind can't feel.
+- **Pair view of the Mac** (night, port, camera across the)wind: the fire leans and swings with a gust, the brazier lies in a gust about half, the smoke blows away; the house is as flat as without wind. The wall torch under the roof overhang of the wind did not receive - so conceived by the probe.
+- **The proportion of 0,5 is my number.** At 0,33, the tilt of the fire was on average around 16° and was not readable on the frames.
+- **Step 6 was not taken:** the lamp would have moved to 15 cm at a range of meters - not visible.
+- **Not done:** focal points not measured; price Ryzen; day-day; open wall torch and street lamp not removed; torch in hand in the wind not removed.
 
-## Сделано: дым из наклонённого пламени
+## Done: smoke from tilted flame
 
-18.11.2026, по слову пользователя: «нужно доработать дым, чтобы он лучше следовал за пламенем, потому что сейчас он не до конца корректно исходит из огня».
+18.11.2026, according to the user: "We need to refine the smoke to better follow the flame, because now it is not fully correctly emanating from the fire.".
 
-- **Причина.** Эмиттеры дыма, искр и марева стоят над огнём по вертикали. На ветру пламя наклонено, а дым рождался в стороне от его кончика и первые секунды шёл вверх: сопротивление набирало ветер только за 3 с.
-- **Движок.** Поле `plume`: частица рождается на том же расстоянии вдоль наклонённого пламени и со скоростью его ветра.
-- **Контент** (`fire_wind.py`): `plume` у дыма, искр и марева костра, жаровни и факела с их высотами над основанием. Всё над огнём берёт долю ветра пламени 0,5 (раньше искры 0,6, дым 1): с полным ветром дым срывало с пламени и растягивало до невидимости. Дым уличных огней плотнее в 1,7 раза при рождении: он больше не копится облаком над огнём.
-- **Вид на Mac** (ночь, порт): дым костра и жаровни выходит из кончика пламени и идёт по ветру под тем же углом.
-- **Не сделано:** день, факел в руке и настенный факел с новым дымом не сняты; облако дыма над костром в штиль (в доме, под крышей) осталось прежним.
+- **Reason.** Smoke emitters, sparks and haze stand vertically above the fire. In the wind, the flame is tilted, and the smoke was born away from its tip and the first seconds went up: the resistance was gaining wind only for 3 s the air.
+- **Engine.**  `plume` field: The particle is born at the same distance along the tilted flame and at the speed of its wind.
+- **Content** (`fire_wind.py`): `plume` the fire, the fire, the fire, the fire, and the torch, with their heights above the base. Everything above the fire takes a share of the wind of the 0,5 flame (formerly 0,6 sparks, 1 smoke): with full wind, the smoke was ripped from the flames and stretched to invisibility. Street lights smoke is 1,7 times denser at birth: it is no longer stored by clouds above fire.
+- **View Mac** (night, port:)smoke of fire and brazier comes out of the tip of the flame and goes in the wind at the same angle.
+- **Not done:** day, torch in hand and wall torch with new smoke not removed; the cloud of smoke over the fire in calm (in the house, under the roof) remained the same.
 
-## Что решает пользователь
+## What the user decides
 
-- Насколько сильно ветер кладёт стоящий огонь в городе и в поле (шаг 5): по жизни — сильно, для вида игры, возможно, стоит взять треть.
-- Нужен ли короткий хвост, как в жизни, или длинная лента оригинала.
+- How much the wind puts a standing fire in the city and in the field (step 5): in life - strongly, for the kind of game, it may be worth taking a third.
+- Do you need a short tail, like in life, or a long ribbon of the original.

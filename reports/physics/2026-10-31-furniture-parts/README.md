@@ -1,34 +1,34 @@
-# Выпуклые части мебели: этап 8, шаг 3
+# Convex parts of furniture: step 8 3
 
-**Диагностика завершена, приёмка пройдена с PR #599.** Яблоко уходило через треугольник пола с ребром 14,045 м: без коллизии стола его пошаговая трасса полностью совпадает с ON. Временный merge `origin/codex/item-fixes` (`4299420a1f2fa70e77532f55ae0fda455534e0d3`) устраняет провал; на нём выполнены OFF/ON и 3+3 загрузки. Merge отменён, код #599 в эту ветку не включён и не пушился. Для интеграции #594 нужен #599.
+**Diagnosis complete, acceptance passed with PR #599.** The apple went through the triangle of the floor with the edge of 14,045 m: without a collision of the table, its step-by-step route completely coincides with ON.  merge `origin/codex/item-fixes` (`4299420a1f2fa70e77532f55ae0fda455534e0d3`) eliminates the failure; on fulfilled OFF/ON and 3+3 load. Merge code canceled #599 it's not on or off this branch. For integration #594 need #599.
 
-Кэш и правила качества приняты пользователем и не менялись. Снимков, рендеров и оценки вида нет. Все игровые числа ниже получены только на Mac M1 Pro, 32 GiB; Ryzen не использовался.
+Cash and quality rules are accepted by the user and have not changed. No pictures, renders and assessment of the species. All the numbers below are only available for Mac M1 Pro, 32 GiB; Ryzen not used.
 
-## Как работает сейчас
+## How it works now
 
-Офлайн `scripts/convex-parts.sh all|verify` читает выбранную базу через штатный resolver; `content <каталог> [--verify]` обрабатывает собственные индексированные GLB. Классы `table` и `cupboard` разбиваются. `barrel`, `crate`, `candle`, `books` и статичный `fence` сохраняют одну оболочку независимо от кэша; порога 15% нет.
+Offline `scripts/convex-parts.sh all|verify` reads the selected database through a staffing resolver; `content <каталог> [--verify]` it handles its own indexed GLB.  `table` and `cupboard` classes are broken down. `barrel`, `crate`, `candle`, `books` and static `fence` retains one shell regardless of cache; there is no 15% threshold.
 
-Эталон — поверхностные воксели и внутренние клетки, не достигнутые шестисвязной заливкой снаружи. Для обычных мешей используется фактическая воксельная модель V-HACD после того же сваривания входа, с `FLOOD_FILL`; для размера меньше 32 см — тот же upstream triangle/box predicate и явная заливка, чтобы не нарушить минимальный шаг 1 см. На исходных 30 визуалах шаг 1,004383–2,209216 см, самая длинная ось — 253 клетки (лимит 256).
+Reference: surface voxels and internal cells not reached by a six-linked pouring outside. For conventional interstitials, the actual voxel model V-HACD is used after the same welding of the input, with the `FLOOD_FILL`; for a size less than 32 cm - the same upstream triangle/box predicate and explicit pouring, so as not to violate the minimum pitch of 1 cm. In the original 30 visuals, the step 1,004383–2,209216 cm, the longest axis is the 253 cell (limit 256).
 
-Главные ворота: не больше 16 частей, каждая исходная вершина не дальше 2 см от объединения частей, сфера радиуса 10 см под столешницей и на каждой открытой полке. Проём, куда сфера не входит даже в исходном меше, считается закрытым и в ворота не идёт (с 2026-11-05, #940: так у шкафа Omni щель 6,4 см и ниша 11 см). Неудача этих ворот сохраняет одну оболочку и причину. Превышение суммы объёмов частей над 1,25× воксельным эталоном — только предупреждение, если главные ворота пройдены.
+Main gate: no more than 16 parts, each reference vertex no further than 2 cm from the uniting of parts, the sphere of radius 10 cm under the countertop and on each open shelf. A hole where the sphere does not enter even in the initial mesh it is considered closed and does not go through the gate (with 2026-11-05, #940So closet Omni slot 6,4 cm and niche 11 cm). The failure of these gates preserves one shell and cause. Exceeding the sum of the volumes of parts over the 1,25× voxel standard is only a warning if the main gate is passed.
 
-Runtime загружает готовые выпуклые части и строит Jolt StaticCompoundShape. Разбиения во время игры нет. Прежняя оболочка остаётся источником массы и формы плавучести; масса задаётся явно, центр масс и инерция берутся из составной формы. Смещение центра масс формы плавучести согласовано с составной формой. Fracture и его баланс не меняются.
+Runtime loads the finished convex parts and builds Jolt StaticCompoundShape. There is no shattering during the game. The former shell remains the source of mass and form of buoyancy; mass is defined explicitly, the center of mass and inertia are taken from the composite form. The shift of the center of mass of the buoyancy form is coordinated with the composite form. Fracture and his balance doesn't change.
 
-`[GAME] furniture_parts=1` включён по умолчанию. `=0`, Marvin `toggle furniture_parts` и `FURNITURE_PARTS=0` выбирают прежнюю оболочку; переключение сохраняет позу, скорости и сон целого тела. Без допустимого кэша — оболочка и одно сообщение на визуал. Лаунчер, `bench.sh` и `ryzen.sh` передают `OPENGOTHIC_CONVEX_PARTS`.
+`[GAME] furniture_parts=1` default. `=0`, Marvin `toggle furniture_parts`  `FURNITURE_PARTS=0` selects the former shell; switching saves posture, speed and sleep of the whole body. Without a valid cache – shell and one message per visual. Launcher, `bench.sh` and `ryzen.sh` transmit `OPENGOTHIC_CONVEX_PARTS`.
 
-Каталог по умолчанию — `~/.local/share/gothic-ai/convex-parts/`. В нём 30 файлов `<VISUAL>.convex-parts` и `report.json`; кэш и геометрия не входят в git. Собственные GLB используют соседний `.convex-parts`, проверяемый по размеру и CRC32 реально загруженных байтов. Для своей мебели рабочего контента его строит `scripts/convex-parts.sh content <staging-набор>` до `building_set.py enable`; без свежего кэша у стола или шкафа `enable` отказывает.
+Default directory — `~/.local/share/gothic-ai/convex-parts/`. It contains 30 files `<VISUAL>.convex-parts` and `report.json`; cache and geometry are not included in the git. Own GLB squat `.convex-parts`, size-testable and CRC32 real-loaded bytes. For its furniture, working content is built by `scripts/convex-parts.sh content <staging-набор>` to `building_set.py enable`; without fresh cache at the table or closet `enable` refuses.
 
-## Качество кэша
+## Cache quality
 
-[Все 30 визуалов: части, воксельный эталон, объёмы, покрытие и решение](visuals.csv). Результат: **15 составных форм по 16 частей, 7 возвратов к оболочке по пустоте, 8 оболочек по классу**. Кэш есть для всех 20 столов и обоих шкафов, включая разрешённые однокомпонентные результаты. Ошибка покрытия всех исходных вершин — 0 см.
+[All 30 visuals: parts, voxel standard, volumes, coverage and solution](visuals.csv). Result: **15 composite forms of 16 parts, 7 returns to shells by void, 8 shells by class**. Cache is available for all 20 tables and both cabinets, including allowed single-component results. Error of covering all the initial vertices - 0 cm.
 
-V-HACD 4.1 оставлен по этим результатам: 15 визуалов проходят главные критерии, остальные семь столов получают разрешённую пользователем оболочку с причиной. CoACD не запускался. Заголовок закреплён на `f900e42361491f525262d4825e758845e4969897`, SHA-256 `c2b750a41bc6044457c79dc51d196b7bbe5e24bfaec72d409a065434d9651ff2`; реальная лицензия upstream — BSD-3-Clause, сохранённая в заголовке. [Исходник](https://github.com/kmammou/v-hacd/blob/f900e42361491f525262d4825e758845e4969897/include/VHACD.h).
+V-HACD 4.1 the 15 visuals pass the main criteria, the other seven tables receive a user-approved shell with the cause. CoACD never-start. The title is fixed to `f900e42361491f525262d4825e758845e4969897`, SHA-256 `c2b750a41bc6044457c79dc51d196b7bbe5e24bfaec72d409a065434d9651ff2`; the real upstream — BSD-3-Clause, stored in the title. [Source](https://github.com/kmammou/v-hacd/blob/f900e42361491f525262d4825e758845e4969897/include/VHACD.h).
 
-Генерация 30 визуалов: exit 0, сумма времени обработки 226,868 с. Финальная проверка без повторного разбиения: exit 0, 30/30, 19,082 с. V-HACD выполняется последовательно с `async=false`; разрешение определяется физическим шагом вокселей, целевая ошибка — 0,1%, глубина — 12. Исходные GLB занимают 421 888 байт; база `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`.
+ 30 visual generation: exit 0, the sum of 226,868 processing time with. Final test without re-partitioning: exit 0, 30/30, 19,082 s V-HACD is performed sequentially with `async=false`; resolution is determined by the physical step of the voxels, the target error is 0,1%, depth — 12.  GLB source takes up 421 888 bytes; base `ea8c24940fb0ddcaf787e842f96babea96a5d639086fda0b69ceb4f765f77220`.
 
-Возврат к оболочке: у каждой попытки покрытие 0 см, но зазор до частей меньше требуемого радиуса 10 см. Отрицательное значение означает центр внутри части.
+Return to the shell: each attempt has a 0 cm coating, but the gap to parts is less than the required radius of 10 cm. Negative value means the center within the part.
 
-| Визуал | Частей в попытке | Зазор центра сферы, см | Сохранено частей |
+| Visually | Parts in an attempt | The gap of the centre of the sphere, see | Parts retained |
 |---|---:|---:|---:|
 | DT_TABLE_01 | 16 | 3.558 | 1 |
 | NW_CITY_TABLE_PEASANT_01 | 16 | -6.010 | 1 |
@@ -38,9 +38,9 @@ V-HACD 4.1 оставлен по этим результатам: 15 визуа�
 | OC_MOB_TABLE_NORMAL_DEFECT | 16 | 5.608 | 1 |
 | OC_TABLE_V1 | 16 | 5.214 | 1 |
 
-Составные формы с разрешённым предупреждением объёма:
+Compound forms with authorized volume warning:
 
-| Визуал | Превышение суммы объёмов над воксельным эталоном |
+| Visually | Exceeding the sum of volumes over the voxel standard |
 |---|---:|
 | DT_TABLE_V2 | +28.038% |
 | DT_TABLE_V3 | +28.038% |
@@ -49,131 +49,131 @@ V-HACD 4.1 оставлен по этим результатам: 15 визуа�
 | OC_TABLE_V3 | +30.405% |
 | PC_LOB_TABLE1 | +37.513% |
 
-Внутренние секции обоих исходных шкафов закрыты: внутри поперечного сечения корпуса проверены 184 точки шкафа 01 и 118 шкафа 02, горизонтальные направления перекрыты исходными поверхностями. Наружная кромка основания исключается по поперечному сечению, независимо от радиуса сферы. У шкафа 01 отдельно проверена доступная верхняя наружная полка: центр `[0; 57,497288; −27,5]` см, зазор исходной поверхности 15,001 см, составной формы — 14,819 см. Стенд использует этот столбец X/Z наружной полки.
+The internal sections of both source cabinets are closed: inside the cross-section of the case, 184 points of the 01 and 118 cabinets of 02 are checked, horizontal directions are blocked by the original surfaces. The outer edge of the base is excluded by cross-section, regardless of the radius of the sphere. The 01 cabinet has separately checked the available upper outer shelf: the center of `[0; 57,497288; −27,5]` cm, the gap of the original surface of 15,001 cm, the composite shape - 14,819 cm. The test bench uses this column of X/Z of the outer shelf.
 
-## Диагностика провала яблока
+## Diagnostics of apple failure
 
-### Кадр геометрии
+### Geometry frame
 
-Проверен реальный стол портовой таверны `21150`, `NW_CITY_TABLE_NORMAL_01.3DS`, с его ZEN-матрицей. Нативный probe строит оболочку из фактического `PhysicVbo::appendVertices(part.local)` и загружает готовый кэш. У модели один attach и один узел с единичной матрицей. Максимальная ошибка совпадения исходных точек и `appendVertices` — **0,000007689 см**.
+Checked the real table port tavern `21150`, `NW_CITY_TABLE_NORMAL_01.3DS`, with its ZEN-matrix. Native probe builds a shell out of actual `PhysicVbo::appendVertices(part.local)` and loads the finished cache. The model has one attach and one node with a single matrix. The maximum error of the initial points and `appendVertices` — **0,000007689 cm**.
 
-| Нативная величина | Оболочка | Составная форма |
+| Native value | Shell | Composite form |
 |---|---|---|
-| Мировой AABB min, см | 1996.08350; −187.34285; −742.232239 | 1995.77271; −187.84790; −742.630127 |
-| Мировой AABB max, см | 2213.77710; −97.3428574; −510.750671 | 2214.64526; −97.3428497; −509.917358 |
-| Локальный COM, см | 0.00100014; 1.70819056; 0.00100055 | 1.58208966; 28.1364956; 0.574926674 |
-| Масса probe, кг | 55.2719917 | 55.2719917 |
+| World AABB min, see | 1996.08350; −187.34285; −742.232239 | 1995.77271; −187.84790; −742.630127 |
+| World AABB max, see | 2213.77710; −97.3428574; −510.750671 | 2214.64526; −97.3428497; −509.917358 |
+| Local COM, cm | 0.00100014; 1.70819056; 0.00100055 | 1.58208966; 28.1364956; 0.574926674 |
+| Weight probe, kg | 55.2719917 | 55.2719917 |
 
-Максимальное расхождение граней AABB **0,868164 см**, меньше 2 см. Эти нативные AABB уже учитывают COM: сдвига формы на разницу центров масс нет. Ошибок кадра `extract.cpp` / `part.local` / масштаба vob не обнаружено.
+Maximum difference of AABB **0,868164 cm** faces, less than 2 cm. These are native AABB already counted COM: there is no change in shape by difference in centers of mass. No `extract.cpp` / `part.local` / vob frame errors detected.
 
-**Строгого вложения частей в старую оболочку нет:** 12 из 221 точек выходят за её плоскости более чем на 0,01 см, максимум **0,977415 см**. Худшая точка — child 14, point 0, `[-93.433342; −45.5040512; −53.4333534]` см у нижнего края ножки. Это небольшое расширение аппроксимации, а не перенос кадра. Кэш сохранён по прямому указанию пользователя. Probe завершается кодом 1 именно на строгом вложении; проверка AABB проходит. Исходник и вывод: `.bench/furniture-parts-checks/geometry-probe.cpp`, `geometry-probe.log`.
+**There is no strict attachment of parts to the old shell:** 12 from 221 points extend beyond its plane more than 0,01 cm, maximum **0,977415 cm**. Worst point: child 14, point 0, `[-93.433342; −45.5040512; −53.4333534]` cm at the lower edge of the leg. It's a small extension of the approximation, not a frame transfer. Cash saved by direct instruction of the user. Probe the 1 code ends with a strict attachment;  AABB check is in progress. Source and conclusion: `.bench/furniture-parts-checks/geometry-probe.cpp`, `geometry-probe.log`.
 
-### Трасса и контроль без мебели
+### Road and control without furniture
 
-[Все нативные состояния яблока и контакты](apple-trace.csv): позиция, COM, скорость, AABB, активно/спит, тело контакта, категория, глубина, нормаль и точки. Это геометрические narrow-phase контакты штатной формы с запасом поиска 2 см, снятые до/после обычного тика; solver callbacks не заменялись. Диагностический `slowmo 3` уменьшает пакетирование кадров, сохраняя нативный шаг 1/60 с. Пропусков нативных шагов нет: максимальный разрыв 1.
+[All native apple states and contacts](apple-trace.csv): position, COM, speed, AABB, active/sleeping, contact body, category, depth, normal and points. These are geometric narrow-phase contacts of the standard form with a 2 search reserve cm, shot before / after a regular tick; solver callbacks not replaced. Diagnostic `slowmo 3` reduces frame packing while maintaining the native 1/60 step with. No Native Steps Missing: Maximum Gap 1.
 
-Бросок не подбирался: seed `73013`, скорость 200 см/с, те же точки выпуска, что в полном стенде. Начальная позиция нативного яблока `[2017.75610; −152.090485; −669.218994]` см, скорость `[157.60228; 0; 123.132233]` см/с; начальных контактов нет.
+The throw was not selected: seed `73013`, 200 speed cm / s, the same release points as in the full test bench. The initial position of the native apple `[2017.75610; −152.090485; −669.218994]` cm, speed `[157.60228; 0; 123.132233]` cm / s; no initial contact.
 
-В контрольном OFF после выпуска предметов, до первого шага, стол перенесён на 100 000 см вниз; пол и бросок сохранены. ON со столом и OFF без его коллизии дали **побайтно одинаковые JSONL**: 1083 записи, 362 состояния после шагов, SHA-256 `e473fb4172bf8be58f7436605ad9ffe58ffba392d8e1dabf9aab0680ac4dcf5f`. На шаге 360 повторилась прежняя точная позиция отказа `[2342.07886; −14688.7393; −458.194336]` см.
+In the control OFF, after the release of items, before the first step, the table is moved to 100 000 cm down; floor and throw saved. ON with a table and OFF without its collision gave **bit-like JSONL**: 1083 recording, 362 state after steps, SHA-256 `e473fb4172bf8be58f7436605ad9ffe58ffba392d8e1dabf9aab0680ac4dcf5f`. At step 360 repeated the previous exact position of failure `[2342.07886; −14688.7393; −458.194336]` cm.
 
-До провала в трассе 19 нативных шагов с контактами только `landscape`, body `8388608`, category `2`; максимум проникновения **0,101394 см**, нормаль примерно `[-0.0000388; 1; 0]`. Контактов с частями стола нет. Контроль без мебели исключает выброс вниз от стола независимо от снимков контактов.
+Before the failure of the 19 Native steps with contacts only `landscape`, body `8388608`, category `2`; maximum **0,101394 cm** penetration, normal approximately `[-0.0000388; 1; 0]`. No contact with the parts of the table. Control without furniture eliminates throwing down from the table regardless of contact shots.
 
-Между шагами 33 и 34 COM пересекает пол около **0,548415 с**, в `[2078.73014; −185.772918; −625.497999]` см. Точка и скорость линейно интерполированы между двумя нативными состояниями. Скорость в пересечении `[48.6769; −1.6944; 30.9457]` см/с, модуль **57,706 см/с**. До/после шага вертикальная скорость `+8,77682 / −2,79516` см/с: быстрого броска вниз нет.
+Between the steps of 33 and 34 COM crosses the floor near **0,548415 with**, in `[2078.73014; −185.772918; −625.497999]` cm. The point and velocity are linearly interpolated between two native states. Speed at `[48.6769; −1.6944; 30.9457]` intersection cm/s, module **57,706 sm**. Before/after step vertical speed `+8,77682 / −2,79516` cm/s: no quick down throw.
 
-Треугольник нативного экспорта `289343`:
+The Native Export Triangle `289343`:
 
-- `[1484.30823; −185.795975; −1398.15674]` см;
-- `[1484.30823; −185.795975; −1066.45581]` см;
-- `[2359.58057; −185.762024; −299.768066]` см.
+- `[1484.30823; −185.795975; −1398.15674]` cm;
+- `[1484.30823; −185.795975; −1066.45581]` cm;
+- `[2359.58057; −185.762024; −299.768066]` cm.
 
-Максимальное ребро **1404,47827 см**. Провал относится к полу и PR #599; его код здесь не исправлялся.
+Maximum rib **1404,47827 cm**. The failure is about gender and PR #599; his code hasn't been fixed here.
 
-### Проверка с item-fixes
+### Checking with item-fixes
 
-Временный merge #599 проверен тем же броском. В прежней точке пересечения ребро нативного треугольника теперь **351,118164 см**, максимум в экспортированной окрестности — 379,852509 см. Яблоко остаётся под столом в `[2077.38013; −179.785904; −599.921631]` см и засыпает через 4,333 с; зазор физической формы до пола `+0,000320 см`. Сообщений `item recovered` нет: предмет удерживается полом без возврата.
+Temporary merge #599 same-shot. At the former intersection of the edge of the native triangle is now **351,118164 cm**, the maximum in the exported neighborhood is 379,852509 cm. The apple stays under the table in `[2077.38013; −179.785904; −599.921631]` cm and falls asleep through 4,333 cm; floor-gap `+0,000320 см`. No `item recovered` messages: the item is held by the floor without return.
 
-Оригинальные трассы: `.bench/furniture-parts-diagnosis/on/`, `off-empty/`, `item-fixes-on/`; в каждом каталоге `furniture-parts-apple-trace.jsonl`, `furniture-parts-floor.csv`, `events.jsonl`. Для повторения диагностики в сценарии используются `furniture-parts setup`, `trace`, `slowmo 3`, `table-items`, `wait 6000`, `trace-report`; контроль добавляет `remove-table` сразу после выпуска.
+Original tracks: `.bench/furniture-parts-diagnosis/on/`, `off-empty/`, `item-fixes-on/`; catalogue `furniture-parts-apple-trace.jsonl`, `furniture-parts-floor.csv`, `events.jsonl`. To repeat the diagnosis in the scenario used `furniture-parts setup`, `trace`, `slowmo 3`, `table-items`, `wait 6000`, `trace-report`; control adds `remove-table` immediately after release.
 
-## Приёмка NEWWORLD на Mac с #599
+## Acceptance of NEWWORLD on Mac with #599
 
-Стол `21150`; наружная полка авторского шкафа `24003`, `NW_CITY_CUPBOARD_POOR_01`. Кандидат `25787` штатно статичен с причиной census `floor`, поэтому не используется. Таблица подвижности и census не изменялись. Предметы выпускаются снаружи в 35 см перед столом со скоростью 200 см/с. Позиции, импульсы, кэш и формы Item после диагностики не менялись.
+Tablet `21150`; door-shelf `24003`, `NW_CITY_CUPBOARD_POOR_01`.  `25787` candidate is static with census `floor` cause, so not used. Mobility table and census unchanged. Items are released outside in 35 cm in front of the table at a speed of 200 cm / s. Positions, pulses, cache and Item forms remained unchanged after diagnosis.
 
-Все шесть измеренных запусков — exit 0, результаты механики повторяются во всех трёх запусках каждой стороны:
+All six measured launches are exit 0, and the results of the mechanics are repeated in all three launches on each side:
 
-| Проверка | OFF | ON |
+| Verification | OFF | ON |
 |---|---|---|
-| Яблоко под стол | вытолкнуто, вне проекции | лежит на полу внутри проекции, зазор +0,000320 см |
-| Бутылка под стол | вытолкнута, вне проекции | лежит на полу внутри проекции, зазор −1,143173 см |
-| Предмет на столешнице | поддерживается, зазор −0,004715 см | поддерживается, зазор −0,030495 см |
-| Предмет на наружной полке | вне проекции, ниже полки | поддерживается, внутри проекции, зазор +0,006439 см |
-| Тело NPC | 0 из 24 частей под столешницей | 2 из 24, центр до 2,872780 см внутри края |
-| NPC: время прохода | 4533 мс | 4533 мс, Δ 0% |
-| Герой: время прохода | 1267 мс | 1267 мс, Δ 0% |
+| Apple under the table | push out, out of projection | lies on the floor inside the projection, the gap +0,000320 cm |
+| Bottle under the table | pushed out, out of projection | lies on the floor inside the projection, the gap −1,143173 cm |
+| Item on the countertop | supported, gap −0,004715 cm | supported, gap −0,030495 cm |
+| Item on the outside shelf | out-of-projection, below the shelf | supported, inside the projection, the gap +0,006439 cm |
+| Body NPC | 0  24 parts under the countertop | 2 from 24, center to 2,872780 cm inside edge |
+| NPC: passtime | 4533 ms | 4533 ms, Δ 0% |
+| Hero: time of passage | 1267 ms | 1267 ms, Δ 0% |
 
-Зазоры — от штатной физической формы до текущей исходной опоры; допуск поддержки 3 см. У осевшего NPC контактов со столом 0, проникновение 0. Прежний дополнительный отступ детектора тела на 5 см отвергал реальные центры стоп внутри проекции; его убрали, положение NPC и импульс 35 Ns сохранили. Для прохода NPC используется штатный `aiGoToPoint`, для героя — штатный ввод; один маршрут 400 см, время в игровых миллисекундах до точки за 25 см перед концом. Максимальное поперечное отклонение 3,479 см, вертикальный скачок 0,0091 см; застреваний нет. `CharacterVirtual` героя включён. Масса стола в обеих версиях **55,2720871 кг**.
+Gaps - from the regular physical form to the current initial support;  3 cm. The NPC contacts with the 0 table have penetration 0. Previous extra indentation of the body detector on 5 cm rejected the real centers of the feet inside the projection; it was removed, the position of NPC and the momentum of 35 Ns were retained. For the passage NPC is used standard `aiGoToPoint`, for the hero - standard input; one route 400 cm, time in game milliseconds to a point beyond 25 cm before the end. Maximum transverse deviation 3,479 cm, vertical jump 0,0091 cm; no stuckness. `CharacterVirtual` hero included. The weight of the table in both versions **55,2720871 kg**.
 
-### Цена полного нативного шага
+### The price of a full native step
 
-На площадке `NW_CITY_HABOUR_POOR_AREA_PATH_04` десять копий той же модели; вся сцена NEWWORLD загружена. Источник — штатный `DynamicWorld::physicsStats`, включая все нативные тела, контакты, CharacterVirtual и физические callbacks. Прогрев 2 с, запись 10 с. В каждом из шести запусков **601 выборка, 601 нативный шаг, все десять копий активны**; по одному шагу на выборку. Всего 3606 выборок, без фильтрации. [Все шаги](physics-mac.csv).
+On the `NW_CITY_HABOUR_POOR_AREA_PATH_04` site ten copies of the same model; whole NEWWORLD scene loaded. Source: `DynamicWorld::physicsStats`, including all native bodies, contacts, CharacterVirtual and physical callbacks. Warming up 2 s, writing 10 s. In each of the six launches **601  601 native step, all ten copies active**; one-step. Total 3606 samples, no filtering. [Steps](physics-mac.csv).
 
-| p95, мс | OFF | ON |
+| p95, ms | OFF | ON |
 |---|---:|---:|
-| Запуск 1 | 0.691500 | 0.752668 |
-| Запуск 2 | 0.675916 | 0.694583 |
-| Запуск 3 | 0.725792 | 0.705459 |
-| Объединённые 1803 шага | **0.697917** | **0.721332** |
+| Running 1 | 0.691500 | 0.752668 |
+| Running 2 | 0.675916 | 0.694583 |
+| Running 3 | 0.725792 | 0.705459 |
+| Combined 1803 steps | **0.697917** | **0.721332** |
 
-**Δ ON−OFF = +0,023415 мс**, меньше +0,2 мс; общий p95 обеих сторон меньше 2 мс. p95 — ближайший ранг `ceil(0.95*N)`. Диапазон общего числа нативных тел: OFF 8001–8049, ON 7992–8040; десять дополнительных активных копий присутствуют на обеих сторонах, составные — 0/10 соответственно.
+**Δ ON−OFF = +0,023415 ms**, less than +0,2 ms; the total p95 of both sides is less than 2 ms. p95 — rank-in `ceil(0.95*N)`. Range of total number of native bodies: OFF 8001–8049, ON 7992–8040; ten additional active copies are present on both sides, composite copies are 0/10, respectively.
 
-У движка порог сна 0,8 м/с в течение 2 с, поэтому ограниченное малое движение само по себе не удерживает тела активными. Стенд раз в секунду штатным `restorePhysics` сбрасывает таймер сна только десяти копий, сохраняя позу и обе скорости; дополнительно остаётся горизонтальный привод ±0,2 м/с с переменой направления каждые 500 мс. За запуск 110 сбросов. Максимальная ошибка позы по восьми углам — **0,000546 см**, скорости **9,56e−7 см/с**, угловой скорости 0. Пороги сна и вертикальная физика не менялись. Прежние записи с 599/601 активными выборками не принимаются как замер бюджета.
+The engine has a sleep threshold of 0,8 m/s during 2 s, so limited small movement alone does not keep the bodies active. The test bench once a second with a regular `restorePhysics` resets a sleep timer of only ten copies, maintaining a pose and both speeds; additionally remains horizontal drive ±0,2 m / s with a change of direction every 500 ms. For launching 110 resets. Maximum error of the pose at eight corners - **0,000546 cm**, speed **9,56e−7 sm**, angular speed 0. Sleep Thresholds and Vertical Physics Haven't Changed. Previous 599/601 active sample records are not accepted as budget measurements.
 
-### Три загрузки на сторону и память
+### Three loads of side and memory
 
-Первый полный запуск каждого флага исключён: `.bench/furniture-parts-final-mac-v3-{off,on}-cold/`. Ниже только три последующие измеренные загрузки каждой стороны. `world_load_ms` — конструктор NEWWORLD, полная загрузка — `LoadProbe session_begin → session_end`; RSS и footprint сняты при `session_end`. MiB = 1048576 байт, footprint на Mac учитывает Metal.
+First full launch of each flag is ruled out: `.bench/furniture-parts-final-mac-v3-{off,on}-cold/`. Below are only the three subsequent measured downloads of each side. `world_load_ms` —  NEWWORLD constructor, full load — `LoadProbe session_begin → session_end`; RSS and footprint removed at `session_end`. MiB = 1048576  footprint on Mac takes into account bytes Metal.
 
-| Метрика | OFF: три значения → медиана | ON: три значения → медиана | Δ медиан ON−OFF |
+| Metric | OFF: Three meanings, median | ON: three meanings → median | Δ median ON-OFF |
 |---|---|---|---:|
-| NEWWORLD, мс | 3422.564; 3199.261; 3273.962 → **3273.962** | 3158.567; 3192.255; 3145.405 → **3158.567** | −115.395 мс |
-| Полный сеанс, мс | 5975.6; 5909.5; 5803.6 → **5909.5** | 5381.2; 5493.5; 5401.0 → **5401.0** | −508.5 мс |
+| NEWWORLD, ms | 3422.564; 3199.261; 3273.962 → **3273.962** | 3158.567; 3192.255; 3145.405 → **3158.567** | −115.395 ms |
+| Full session, MS | 5975.6; 5909.5; 5803.6 → **5909.5** | 5381.2; 5493.5; 5401.0 → **5401.0** | −508.5 ms |
 | RSS, MiB | 935.7; 922.5; 885.8 → **922.5** | 922.0; 846.5; 905.8 → **905.8** | −16.7 MiB |
 | Footprint, MiB | 930.1; 928.5; 884.8 → **928.5** | 910.5; 850.2; 900.9 → **900.9** | −27.6 MiB |
 
-Медиана начального peak RSS: OFF 967 409 664 байт, ON 949 829 632 байта. Это измерения всего процесса при n=3, не выделенная память коллизии. [Шесть загрузок, память, шаги и механика](measurements-mac.csv).
+The median of the initial peak RSS: OFF 967 409 664 byte ON 949 829 632 byte. This is the measurement of the whole process n=3, not allocated collision memory. [Six boots, memory, steps and mechanics](measurements-mac.csv).
 
-Принятые выходы: `.bench/furniture-parts-final-mac-v4-off-warm1/` и `.bench/furniture-parts-final-mac-v6-{on-warm1,off-warm2,on-warm2,off-warm3,on-warm3}/`. Мониторинг процессов начат до подготовки каждого запуска: **159 проверок активной игры, 0 пересечений с другой игрой или сборкой Gothic**. Перед каждым запуском выполнено `LC_ALL=C pgrep -fl '[G]othic2Notr' || echo absent`; после `base-ensure` добавлена повторная проверка непосредственно перед процессом игры. Для серии v6 дополнительно требовалась минута непрерывного простоя.
+Adopted outputs: `.bench/furniture-parts-final-mac-v4-off-warm1/` and `.bench/furniture-parts-final-mac-v6-{on-warm1,off-warm2,on-warm2,off-warm3,on-warm3}/`. Process monitoring started before each launch is prepared: **159 checks of active play, 0 intersections with another game or build Gothic**. Before each launch, completed `LC_ALL=C pgrep -fl '[G]othic2Notr' || echo absent`;  `base-ensure` is followed by a recheck immediately before the game. The v6 series required a minute of continuous downtime.
 
-Целиком исключены четыре попытки: `v3-off-warm1` (начало загрузки не покрыто монитором), `v3-on-warm1` (гонка запуска, остановлена только наша игра), `v4-on-warm1` и `v5-on-warm1` (чужая сборка во время замера). Их данные сохранены в `.bench/`; отдельных физических выборок из принятых запусков не удаляли. Мониторы и сводка: `.bench/furniture-parts-checks/final-mac-{v4,v6}-process-overlap.jsonl`, `final-mac-summary.json`.
+Four attempts are completely excluded: `v3-off-warm1` (the start of the download is not covered by the monitor), `v3-on-warm1` (the launch race, only our game is stopped), `v4-on-warm1` and `v5-on-warm1` (an alien build during the measurement). Their data is stored in `.bench/`; separate physical samples from the received launches were not removed. Monitors and summary: `.bench/furniture-parts-checks/final-mac-{v4,v6}-process-overlap.jsonl`, `final-mac-summary.json`.
 
-Измеренный бинарник стека SHA-256 `78dd94ba0a017327d7ac450021edd0dbc59e8ccf3858aa92d0f3671c8fc44d54`, сценарий `dd42c28003a1981259862c7eac737398ea686f7041247ff4be410240464ffe68`. Окружение одинаковое, отличается только `FURNITURE_PARTS=0|1`: `BENCH_HOST=local NO_BUILD=1 WORLD=NEWWORLD.ZEN OPENGOTHIC_LOADPROBE=1 GOTHIC_AI=0 TEMPEST_WINDOW_SIZE=640x360`, пустые `OPENGOTHIC_CONTENT`, `OPENGOTHIC_TEXTURES`, `OPENGOTHIC_FRACTURE`, стандартный `OPENGOTHIC_CONVEX_PARTS`. `RYZEN_CLEAN_IDLE_HOURS=0` сохранён. Команда: `scripts/bench.sh furniture-parts <абсолютный каталог>`.
+Measured SHA-256 `78dd94ba0a017327d7ac450021edd0dbc59e8ccf3858aa92d0f3671c8fc44d54` stack binary, script `dd42c28003a1981259862c7eac737398ea686f7041247ff4be410240464ffe68`. The environment is the same, differs only `FURNITURE_PARTS=0|1`: `BENCH_HOST=local NO_BUILD=1 WORLD=NEWWORLD.ZEN OPENGOTHIC_LOADPROBE=1 GOTHIC_AI=0 TEMPEST_WINDOW_SIZE=640x360`, empty `OPENGOTHIC_CONTENT`, `OPENGOTHIC_TEXTURES`, `OPENGOTHIC_FRACTURE`, standard `OPENGOTHIC_CONVEX_PARTS`. `RYZEN_CLEAN_IDLE_HOURS=0` preserved. Team team: `scripts/bench.sh furniture-parts <абсолютный каталог>`.
 
-## Контракты и границы PR
+## Contracts and boundaries PR
 
-Mac-сборка игры и четырёх целей прошла и с временным #599, и после его отмены. `gothic-physics-contract`, `gothic-ragdoll-contract`, `gothic-ragdoll-save-contract`, `gothic-furniture-parts-contract` — **4/4 exit 0 в обоих состояниях**. Логи самостоятельной ветки: `.bench/furniture-parts-checks/final-pure-build.log`, `*-final-pure.log`. Внешний fracture-кэш отсутствует: соответствующий внешний участок старого physics-contract пропускается, итог exit 0.
+Mac-the game and four goals were completed with a temporary #599and after its cancellation. `gothic-physics-contract`, `gothic-ragdoll-contract`, `gothic-ragdoll-save-contract`, `gothic-furniture-parts-contract` — **4/4 exit 0 both-state**. Logs of a self-branch: `.bench/furniture-parts-checks/final-pure-build.log`, `*-final-pure.log`. External fracture cache missing: corresponding outer portion of old physics-contract skipped, result exit 0.
 
-Новый контракт использует синтетический стол из дискового кэша (столешница и четыре ножки): нижний предмет при ON остаётся под ним, при OFF выталкивается; верхний поддерживается в обоих режимах. Масса 45,780003 кг. Проверены переключение с сохранением позы, скоростей и сна, старый save schema 1 и текущий schema 2, отклонение несовпавших size/CRC32, сохранение одной оболочки у barrel даже с пятичастным кэшем. Форма в save не записывается.
+The new contract uses a synthetic table made of disk cache (table and four legs): the bottom object with ON remains under it, with OFF is pushed out; the upper is supported in both modes. Weight 45,780003 kg. Checked switching with posture, speed and sleep, old save schema 1 and current schema 2, deviation of non-matched size/CRC32, preservation of one shell in barrel even with a five-part cache. Forms in save are not recorded.
 
-Launcher-проверки этой ветки ранее 38/38 exit 0; shell syntax и diff check — exit 0. Кэш и правила качества, `docs/physics.md`, таблица подвижности, Interactive, формы Item, fracture, `physicvbo.*`, `collisionworld.*`, P30, навигация и боёвка здесь не изменялись. Временный merge #599 отменён; собственные изменения стенда восстановлены отдельно, совпадение их полей и функций до/после отмены проверено по SHA-256. #599 следует интегрировать перед #594: без исправления пола остаётся воспроизводимый независимый провал Item.
+Launcher-check this branch earlier 38/38 exit 0; shell syntax and diff check — exit 0. Cache and quality rules, `docs/physics.md`, mobility table, Interactive, Item, fracture, `physicvbo.*`, `collisionworld.*`, P30, navigation and combat are unchanged. Temporary merge #599 cancelled; own changes of the test bench are restored separately, the coincidence of their fields and functions before / after cancellation is checked by SHA-256. #599 integration should be done before #594: without gender correction, there is a reproducible independent failure Item.
 
-## Своя мебель `working-11` (2026-11-05, #940)
+## My furniture `working-11` (2026-11-05, #940)
 
-Кэш построен `scripts/convex-parts.sh content` для набора `working-11` (столы и шкаф Omni, бочка и ящик порта):
+Cash built by `scripts/convex-parts.sh content` for `working-11` set (Omni tables and cabinet, port barrel and box):
 
-| Визуал | Частей | Отклонение вершин, см | Пустота |
+| Visually | Parts | Deflection of the summits, see | The void |
 |---|---:|---:|---|
-| NW_CITY_TABLE_NORMAL_01 | 16 | 0 | сфера под столешницей, зазор 26,8 см |
-| NW_CITY_TABLE_RICH_02 | 16 | 0 | сфера под столешницей, зазор 34,1 см |
-| NW_CITY_CUPBOARD_POOR_01 | 16 | 0 | `closed-cupboard`; щель 6,4 см и ниша 11 см с зазором в исходнике 1,6 и 3,0 см — закрытые проёмы |
-| NW_HARBOUR_BARREL_01, NW_HARBOUR_CRATE_01 | 1 | 0 | одна оболочка по классу |
+| NW_CITY_TABLE_NORMAL_01 | 16 | 0 | sphere under the countertop, gap 26,8 cm |
+| NW_CITY_TABLE_RICH_02 | 16 | 0 | sphere under the countertop, gap 34,1 cm |
+| NW_CITY_CUPBOARD_POOR_01 | 16 | 0 | `closed-cupboard`;  6,4 cm gap and 11 cm niche with a gap in the source 1,6 and 3,0 cm - closed openings |
+| NW_HARBOUR_BARREL_01, NW_HARBOUR_CRATE_01 | 1 | 0 | class-shell |
 
-До уточнения правила шкаф откатывался на оболочку. Сфера не входила в эти проёмы даже в исходнике, и прежняя строка `passed = … and source_clearance >= 10` валила ворота при любом разбиении. Перепрогон 30 оригиналов с новым правилом в отдельный каталог дал те же решения и то же число частей, все 30 кэшей совпали побайтно.
+Before the rule was clarified, the cabinet rolled back on the shell. The sphere was not included in these openings even in the source, and the previous `passed = … and source_clearance >= 10` line fell the gate on any break. Rerun 30 originals with the new rule in a separate catalog gave the same solutions and the same number of parts, all 30 caches matched by byte.
 
-Стенд на Mac с рабочим контентом, `FURNITURE_PARTS=1`. Стол 21150 и шкаф 24003 получили по 16 частей. Проходят:
-- яблоко и бутылка под столом (зазор опоры −0,82 см);
-- яблоко на столешнице (+1,09 см);
-- проходы NPC и героя (4533 и 1267 мс, как у оригинала);
-- бутылка на прилавке шкафа (+1,66 см, опора `[0; 1,73; −27,5]`);
-- производительность (p95 1,42 мс, 601 шаг, 10 активных).
+ Mac booth with working content, `FURNITURE_PARTS=1`.  21150 table and 24003 cabinet received 16 parts. Passing:
+- apple and bottle under the table (gap of support −0,82 cm);
+- apple on a tabletop (+1,09 cm);
+-  NPC and Hero passes (4533 and 1267 ms, like the original);
+- bottle on the cabinet counter (+1,66 cm, support `[0; 1,73; −27,5]`);
+- performance (p95 1,42 ms, 601 step, 10 active).
 
-Шаг `ragdoll` не проходит: 0 частей под столешницей в двух прогонах, ступни в 2,8–11,7 см до края. Оригинальный стол на той же машине в двух прогонах одинаков: 2 части, ступни на 2,37 см внутри.
+Step `ragdoll` does not pass: 0 parts under the countertop in two runs, feet in 2,8–11,7 cm to the edge. The original table on the same machine in two runs is the same: 2 part, feet on 2,37 cm inside.
 
-Причина — клин. Часть 0 стола Omni охватывает торцевую царгу (низ y≈14) и край столешницы (низ y≈32,5) на торце −x. Под свесом части опускаются ниже меша: при x=−89 до y=14 вместо 32,7, при x=−93 до 18–21, при x=−97 до 27–29. Ворота такое не ловят: покрытие проверяет только вершины, сфера стоит в центре. Опыт: та же часть разрезана на столешницу и царгу, 16 частей, отклонение 0, сфера 26,8 см. С таким кэшем тело ложится под стол: 3 части, ступни на 12,5 см внутри. Починка разбиения записана долгом.
+The reason is the wedge. The 0 portion of the Omni table covers the end tsarga (bottom y≈14) and the edge of the countertop (bottom y≈32,5) at the end −x. Under the overhang, parts fall below the mesh with x=−89 up to y=14 instead 32,7, with x=−93 up to 18–21, with x=−97 up to 27–29. The gates do not catch this: the coating checks only the tops, the sphere stands in the center. Experience: the same part is cut into a tabletop and tsarga, 16 parts, deviation 0, sphere 26,8 cm. With this cache, the body lies under the table: 3 parts, feet on 12,5 cm inside. Repairing the breakup is recorded as debt.

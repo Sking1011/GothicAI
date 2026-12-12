@@ -1,1178 +1,1178 @@
-# Преступления и репутация
+# Crime and reputation
 
-Статус: слои 1–3, 4а, 4б и 5 сделаны. Этап «Преступления и репутация» закрыт; дальнейшие расширения перечислены в «Не входит» и «Открытые вопросы». [План и журнал](#план-и-журнал).
+Status: layers 1–3, 4ah 4b 5 done. Crime "and Reputation phase" closed; further extensions are listed in "Not included" "and Open Questions". [Plan and log](#plan-and-log).
 
-## Как работает сейчас
+## How it works now
 
-При включённой пощаде (`--no-mercy` выключает её) убийство человека со свежей сдачей получает `murder.surrendered=true` до конца следующего игрового дня, в том числе в первые 20 с ожидания ответа героя. Оно не получает `lawful_fight`; прошлый бой и защита группы героя не дают свидетелю или слушателю оправдание `fought`/`companion`. Остальные самостоятельные основания стороны свидетеля сохраняются. В ремарке свидетеля явно сказано, что он убил того, кто сдался. Закон добавляет 250 золотых к обычной тяжести убийства (одиночное дело: 800 вместо 550, общий предел 1000). Обычные убийства и истёкшая сдача классифицируются по прежним правилам. Сдача хранится в `Chronicle` текущей ветки сохранения; модульные проверки — `test_crimes.py`, `test_mercy.py`, e2e сдачи — `mercy`.
+When the mercy is turned on (`--no-mercy` turns it off), killing a person with fresh change gets `murder.surrendered=true` until the end of the next game day, including in the first 20 with waiting for the hero to respond. It doesn't get it `lawful_fight`; the past fight and the defense of the hero's group do not give the witness or listener an excuse `fought`/`companion`. The remaining independent grounds of the witness's party shall be retained. The witness's remark clearly states that he killed the one who surrendered. The law adds 250 gold to the usual severity of murder (single case: 800 instead of 550, total limit 1000). Ordinary murders and surrenders are classified according to the same rules. The change is stored in `Chronicle` of the current saving branch; modular checks – `test_crimes.py`, `test_mercy.py`, e2e delivery — `mercy`.
 
-Сдача героя — в той же фиче пощады. Законник может принять `accept_surrender` с `fine`: с героя уходит точная сумма известного неоплаченного долга общины настоящим золотом, затем `CrimeLaw.absolve` погашает эти дела. Без долга, у не-законника или при нехватке золота — отказ. Удар по отпустившему NPC в первые 60 с после сдачи отмечается `yield_broken` в Chronicle и в деле `attack`: свидетели знают, что герой сдался и затем ударил. Предыдущий бой не исключает это нападение из учёта; тяжесть обычная, без надбавки за убийство сдавшегося. `--no-mercy` выключает и эти правила; тесты `test_mercy.py`, `test_crimes.py`, e2e `hero_yield`.
+The surrendering of the hero - in the same feature of mercy. The lawyer can accept `accept_surrender` with `fine`: the hero leaves the exact amount of the known unpaid community debt with real gold, then `CrimeLaw.absolve` repays these cases. Without debt, the non-lawyer, or the lack of gold, the refusal. The blow to the released NPC in the first 60 with the surrender is noted `yield_broken` in Chronicle and in `attack`: witnesses know that the hero surrendered and then struck. Previous fight doesn't rule out this attack from the count; usual severity, without a surcharge for the murder of a surrendered. `--no-mercy` turns off those rules, too; test `test_mercy.py`, `test_crimes.py`, e2e `hero_yield`.
 
-- [crimes.py](../server/src/gothic_ai/crimes.py) записывает кражи, нападения, убийства людей и чужих овец, владельцев и настоящих свидетелей из `hero_deed`. Дела хранятся в хронике ветки сохранения.
-- Вещь с явным владельцем-монстром — добыча, а не кража. То же верно для вещи мёртвого, если у героя нет дела о его убийстве без пометки `lawful_fight`, и для вещи врага после законного боя с героем или его спутником за последние 10 минут, если против владельца нет дела героя о нападении и нет дела об убийстве без этой пометки. Убийство врага остаётся делом `murder`, но получает `lawful_fight: True`, если жертва была врагом героя, начала бой, была крепким парнем или относилась к гильдиям `TOUGH_GUILDS`; одного `victim_in_fight` недостаточно. Пометка влияет только на добычу; остальные последствия убийства сохраняются. Старые факты без пометки сохраняют прежнее действие. Сундук и дом мёртвого хозяина по-прежнему защищены: взятие вещи по владельцу сундука или комнаты считается кражей. Отказ принять поручение или выдать непроверенную награду называет настоящие причины недоверия: ложь, несдержанное слово и известные дела героя, в этом порядке; преступление само по себе не называется ложью.
-- NPC различает увиденное, услышанное и подозрение. [sightings.py](../server/src/gothic_ai/sightings.py) хранит личные улики; слухи и показания передают знание другим, сделки позволяют простить дело, обещать молчание или прикрытие `cover`. Прикрытие и страх скрывают сведения в показании, сохраняя правду в хронике; раскрытие записывает `exposed` без слухов и доверия к свидетелю ([слой 1](npc-wave3.md#как-работает-сейчас)).
-- Найденное тело (протокол v58, движок `[GAME] body_traces=1`) — след `body`. Его первое наблюдение NPC — находка ([found_traces.py](../server/src/gothic_ai/found_traces.py)): один стимул `trace_found` планировщику на пару NPC—след, заметный и не срочный, и знание «здесь кого-то убили» в строке следа «Следы, которые ты видел». Подозрение — только по правилу сундука: нашедший вспоминает, кого видел в том же месте книги мест в пределах ±30 игровых минут от смерти (`view.time − age`). На героя пишется `crime_suspected`, на людей — `npc_crime_suspected`, оба с `crime: "murder"`, `body`, `trace`, `died`, `place` и записью увиденного; повтор той же пары не пишется. Не подозреваются мёртвый, сам нашедший, другие тела, следы и звери. Без времени смерти (`age: null`), без места в книге, когда нашедший сам видел это убийство (`crime_seen` дела `murder` этой жертвы) или был там при смерти (видел жертву живой в том же месте не раньше чем за 5 игровых минут до смерти: у убийства NPC NPC нет деяния, и убийца не должен подозревать других; в строке — «ты был здесь, когда он умер») подозрения нет. Стимул приходит сразу, а подозрение решается на первом виде нашедшего из более поздней игровой минуты, чем вид находки; виды по запросу тоже считаются, реальное время не участвует (порядок описан ниже). Решение отмечает факт `trace_judged{npc, trace, kind, suspects}`; находка, сохранённая до решения, решается после загрузки, дважды — никогда. У такого подозрения нет id дела: `Crimes.known`, закон, заботы и отношение его не видят; модель видит его только в строке следа: «Около того времени ты сам видел здесь: герой — это подозрение, не доказательство» или «кто это сделал — не знаешь». Кто убил — правда движка, на сервер она не уходит. Выключение — `--no-found-traces`: тело остаётся обычным следом. Тесты [test_found_traces.py](../server/tests/test_found_traces.py), e2e `body_found` (группа 1).
-- Найденная кровь (протокол v60, движок `[GAME] blood=1`) — след `blood`: пятна в 2 м друг от друга — один след. Первое наблюдение — та же находка: стимул `trace_found` со своими словами («здесь кого-то ранили») и строка следа «кровь; …; пролита примерно за N мин до того». Подозрение — по правилу сундука около появления самого свежего пятна (`view.time − age`, ±30 игровых минут, то же место книги мест): герой — `crime_suspected`, люди — `npc_crime_suspected`, оба с `crime: "attack"`, `trace`, `bled`, `place`; не подозреваются сам нашедший и следы, звери. Без `age`, без места или когда нашедший сам видел там нападение или убийство (`crime_seen`/`npc_crime_seen` дела `attack` или `murder` в том же месте в пределах ±30 минут) подозрения нет; никого не видел — только «здесь кого-то ранили, кто и кого — не знаешь». Кровь под телом, которое ещё лежит в мире, движок следом не отдаёт: находка одна — тело. Решение, `trace_judged` и сейв — как у тела. Тесты [test_found_blood.py](../server/tests/test_found_blood.py), e2e `blood_found` (группа 1).
-- Порядок решения для тела и крови: каждый пассивный и запрошенный вид получает игровую минуту из `world.time()` в общем [writeView](../OpenGothic/ai_bridge/npcview.cpp#L338). [Gothic::tick](../OpenGothic/common/gothic.cpp#L674) вызывает `onTick(dt)` перед `game->tick(dt)`, поэтому виды одного такта несут одну минуту. В начале обновления мира [WorldObjects::tick](../OpenGothic/common/world/worldobjects.cpp#L418) забирает `auto passive=std::move(sndPerc)`; удар после этого создаёт след и кладёт деяние в новую `sndPerc`. Оно отправится в [конце следующего обновления](../OpenGothic/common/world/worldobjects.cpp#L590), `Gothic::inst().onHeroDeed(*r.deed)`: после первого возможного вида следа, но до вида из более поздней игровой минуты. `GameLink` сохраняет порядок потока, `Crimes` синхронно пишет `crime` и все `crime_seen`. Поэтому первый вид с `time` больше минуты находки уже учитывает деяние; виды той же минуты не решают, сколько бы ни прошло реального времени. Виды по запросу (`npc_view` → `result`) считаются наравне с пассивными: далёкий от героя нашедший получает только их. Если у вида находки или последующего вида нет `time`, решает следующий вид после находки. После загрузки сохранённая находка без решения решается на первом виде, в том числе по запросу; `trace_judged` исключает повтор. Проверки для обоих следов, запросов, отсутствующего времени и загрузки — в `test_found_traces.py`.
-- В одном ходе `catch_lie` может принять разные опровержения одной фразы: личный свежий след (`В…`) и показание о деле (`С…`). Факт `caught` по показанию содержит id дела и слова свидетеля; факт по обломкам не содержит `crime`. Возраст следа не доказывает авторство кражи и не превращает услышанное дело в увиденное. [trust.py](../server/src/gothic_ai/trust.py) учитывает ложь и каждое доказанное дело один раз.
-- [crime_law.py](../server/src/gothic_ai/crime_law.py) ведёт закон города, фермы, монастыря и старого лагеря: страж сообщает сразу, остальные свидетели своей общины — по игровому сроку. Молчание или прощение могут остановить ещё не дошедшую весть.
-- [crime_react.py](../server/src/gothic_ai/crime_react.py) правилами выбирает реакцию свободного свидетеля на удержанные кражу, нападение на другого, убийство человека или чужой овцы. Роль берётся из правды дела, характер — из карточки. Модель их не решает. Свидетель записывается до удержания; вердикт `server` законен и без действия, когда свидетель молчит или не вмешивается. Если `Crimes` уже признал дело непреступным (например, взята ничейная вещь), удержание сразу отдаётся скриптам с причиной `noncrime`.
-- [crime_meet.py](../server/src/gothic_ai/crime_meet.py) решает встречи на `player_near` и `enter_room` по знанию ветки и характеру. Для пострадавшего со смелостью от 3 запускает подход к существующему важному разговору `Amends`; модель пишет требование и оплату, само решение требовать принимает правило. Страж своей общины нападает на известного закону убийцу, даже если сам ничего не видел. Из остальных нападает только смелый (от 4) из общины убитого; трус бежит, остальные отворачиваются и отказывают говорить.
-- При отказе говорить `talk` пишет в лог NPC, id дела, вид, жертву, роль и реакцию (`refuse`/`flee`), а игроку показывает русское уведомление с именами из реестра людей или карточек. `CrimeMeet.refusal` отдаёт причину, `refuses` сохраняет прежний булевый интерфейс для голоса и родного TALK.
-- [crime_sides.py](../server/src/gothic_ai/crime_sides.py) до `crime_seen` синхронно определяет сторону свидетеля убийства и сохраняет `crime_side{npc, crime, why}`. Дело `crime` и личное свидетельство остаются правдой. Свидетель — `ally`, если он дрался с жертвой или она нападала/угрожала ему; если он следует за героем (приказ `follow`, намерение `follow_hero` или `NPCTYPE_FRIEND=2` в деянии), а жертва нападала/угрожала герою или спутнику либо была врагом героя; если гильдия свидетеля враждебна гильдии жертвы; либо свидетель выдал открытое поручение режиссёра с целью `kill` этой жертвы. Эти же основания проверяются для слушателя до записи `rumor` или `testimony`: он получает собственный `crime_side`, независимо от версии рассказчика. Гильдии слушателя и жертвы берутся из `crimes.people`, для жертвы предпочтителен сохранённый `victim_guild` дела; неизвестная гильдия жертвы не доказывает вражду. Направленные пары боя хранятся 10 минут, переживают сброс намерения в `none` и очищаются на `Loading`/`Session`. Таблица отношений гильдий читается один раз на мир через `story_eval`; при загрузке прежняя таблица сохраняется до успешной замены. Окно без матрицы остаётся только до первого успешного чтения в процессе. Реакции повторяют неудачное чтение матрицы не чаще раза в 5 секунд, не перечитывая готовых людей; `Rumors.tick` тоже готовит матрицу, а ошибка чтения пишется в лог и не останавливает слухи. Сторона хранится в хронике и сохраняется с веткой.
-- Роль `ally` проверяется после `owner`, до `guard`: союзный страж тоже не судит героя. На месте удержание получает `server`/`ignore` без действия, последующая встреча — без реакции. Для NPC с записанной стороной дело не меняет `crime_attitude`, не подрывает доверие, не становится вестью закону и не проецируется как вина в родную память. Оно не порождает заботу о плате за молчание и страх героя; другие известные случаи насилия по-прежнему могут пугать. Контекст модели сохраняет степень знания и поясняет: «Жертва была твоим врагом: ты не винишь героя». Правило для посторонних очевидцев не меняется: их знание `seen` само по себе не оправдывается чужим рассказом.
-- Оправдание союзника идёт со слухом об убийстве по всей цепочке до прежнего предела в четыре пересказа. Факт `rumor` хранит `excuse` (`fought` / `companion` / `hostile` / `quest`), `excuse_by` и `excuse_by_name`: сначала берётся собственная сторона рассказчика, иначе его первая услышанная версия с оправданием, с тем же первоисточником. Показание свидетеля со стороной даёт ту же причину слушателю. Знание складывается: для `heard` оправдание побеждает обычную версию независимо от порядка, а `seen` остаётся правилом свидетеля. Повторный пересказ оправданной версии уже знающему дело разрешён только постороннему со знанием `heard` и подтверждённой базовой ролью `stranger`; без `CrimeReact` повтор не разрешается. Очевидцы, члены общины жертвы и стражи не расходуют повторный пересказ и не запускают живую сцену. Посторонний слушатель с оправданием становится `ally`: не отказывает говорить, не бежит, не начинает встречу, не боится героя из-за этого дела и не получает вину в родной памяти. Даже уже начатые отказ или бег прекращаются, когда он услышит оправдание. Владелец/жертва, член общины жертвы и страж без собственной стороны сохраняют прежние последствия: реакцию, закон, страх, родную память и отношение. Память слуха, обстановка `Crimes.situation` и живая сплетня называют причину и первоисточник; оправданному постороннему обстановка поясняет, что он не винит героя. Само убийство остаётся в хронике.
-- [crime_memory.py](../server/src/gothic_ai/crime_memory.py) проецирует личное знание в память ванили. Убийство в боевой проекции ограничено уровнем кражи: ваниль не начинает бесконтрольный смертельный бой, а родные новости получают истинный вид дела. В частном доме изгнание остаётся у `ZS_ClearRoom`. Для публичного портала собственного дома (Лобарт) `crime_meet` удерживает вход, предупреждает `GETOUTOFHERE` и после 5 секунд за отказ уйти начинает несмертельный `AR_CLEARROOM`. Дом доказывается картой мест, распорядком и настоящей общей комнатой; владение порталом не меняется. При подходе к `Amends` проекция приостанавливается в родной дальности диалога или после завершения ходьбы: ненулевая вина мешает ванили начинать важные диалоги.
-- [Патчи диалогов](../server/src/gothic_ai/crime_law_graph.py) и [их синхронизация](../server/src/gothic_ai/crime_law_runtime.py) сохраняют родные реплики и оплату штрафа, но закон читает наши известные неоплаченные дела. У городских ворот и верхнего квартала закон проецируется перед родными программами; при чистом законе `FIRSTWARN` продолжает останавливать героя. Известное неоплаченное нападение, кража или убийство закрывает проход, включая взятку, сюжетные пропуски и [разрешение голосом](gates.md). Оплата законнику снимает запрет и реакцию стражи; личное требование пострадавшего остаётся до прощения или возмещения.
-- [Режиссёр](../server/src/gothic_ai/showrunner.py) получает дела как поводы; [chains.py](../server/src/gothic_ai/chains.py) строит поручения вернуть украденное. Можно принести собственную добычу и соврать; завершение поручения само по себе не прощает преступление.
-- [Заботы](../server/src/gothic_ai/concerns.py) дают свидетелю повод подойти и предложить молчание за плату. [amends.py](../server/src/gothic_ai/amends.py) позволяет пострадавшему от кражи или нападения потребовать возмещение, если он знает виновника; подозрения недостаточно.
+- [crimes.py](../server/src/gothic_ai/crimes.py) records thefts, assaults, killings of people and alien sheep, owners and real witnesses from the `hero_deed`. Cases are kept in the chronicle of the save branch.
+- The thing with the obvious owner-monster is prey, not theft. The same is true of the dead's thing if the hero has no case of his murder without `lawful_fight`, and of the enemy's thing after a legitimate battle with the hero or his companion in the last 10 minutes, unless there is a hero's assault case against the owner and no murder case without that marking. Killing an enemy remains a `murder` affair, but gets a `lawful_fight: True` if the victim was the hero's enemy, started a fight, was a tough guy or belonged to the guild `TOUGH_GUILDS`;  `victim_in_fight` is not enough. The mark only affects the extraction; the remaining consequences of the murder remain. Old facts without marking retain their former effect. The chest and the house of the dead owner are still protected: taking things on the owner of the chest or room is considered theft. Refusal to accept an assignment or to give an unverified reward names the real reasons for distrust: lies, unconstrained words and known deeds of the hero, in this order; the crime itself is not called a lie.
+- NPC distinguish what is seen, heard and suspected. [sightings.py](../server/src/gothic_ai/sightings.py) keep personal evidence; rumors and testimony pass knowledge to others, deals allow you to forgive a case, promise silence or cover up `cover`. Cover and fear hide the information in the testimony, keeping the truth in the chronicle; disclosure records `exposed` without rumors or trust in witness ([layer 1](npc-wave3.md#how-it-works-now)).
+- Found body (protocol v58, engine `[GAME] body_traces=1`) - trace `body`. His first observation of NPC is a find ([found_traces.py](../server/src/gothic_ai/found_traces.py)): one stimulus `trace_found` scheduler on a pair of NPC-footprint, noticeable and not urgent, and "knowledge of here" someone killed in the "track line Traces you saw". Suspicion is only by the box rule: the finder remembers who he saw in the same place in the book of places within ±30 game minutes from death (`view.time − age`). Hero is `crime_suspected`, people are `npc_crime_suspected`, both with `crime: "murder"`, `body`, `trace`, `died`, `place` and the recording of what you see; repeating the same pair is not written. Unsuspected dead, found, other bodies, footprints and animals. No time of death (`age: null`), no place in the book when the finder saw the murder himself (`crime_seen` of this victim's `murder` case or) was there at death (saw it the victim is alive in the same place no earlier than 5 game minutes before death: the NPC NPC killing has no act and the killer should not suspect others; You were "here when he died is") not a suspect. The stimulus comes immediately, and suspicion is solved on the first view of the finder from a later game minute than the sight of the find; the types on request are also considered, real time is not involved the (order is described below). The decision marks a fact `trace_judged{npc, trace, kind, suspects}`; the find saved before the solution is solved after downloading, twice - never. Such suspicion has no id case: `Crimes.known`, law, cares and attitudes do not see it; the model sees it only in the line of the "track: About that time you saw here yourself: the hero is a suspicion, not a proof" or "Who did it - you do not know.". Who killed - the engine, it does not go to the server. Shutdown – `--no-found-traces`: the body remains the usual trail.  [test_found_traces.py](../server/tests/test_found_traces.py), e2e `body_found` (group 1).
+- Blood found (v60 protocol, `[GAME] blood=1` engine) – `blood` trace: spots in 2 m from each other – one trace. The first observation is the same finding: a `trace_found` stimulus with its own ("words someone got hurt here") and a string of blood "traces; …; shed about N min before". Suspicion - according to the coffer rule near the appearance of the freshest spot (`view.time − age`, ±30 game minutes, the same place book of places): the hero - `crime_suspected`, people - `npc_crime_suspected`, both with the help of the stain `crime: "attack"`, `trace`, `bled`, `place`; the finder himself and the traces, the animals, are not suspected. Without `age`, without a place, or when the finder saw an attack or murder there (`crime_seen`/`npc_crime_seen` `attack` or `murder` in the same location within ±30 minutes) no suspicion; I didn’t see anyone, just "someone was injured here, you don’t know who or who.". Blood under the body, which still lies in the world, the engine does not give away after: the find is one - the body. Solution, `trace_judged` and save - like the body.  [test_found_blood.py](../server/tests/test_found_blood.py), e2e `blood_found` (group 1).
+- Body and Blood Solution Order: Each Passive and Requested Species Gets a Game Minute from `world.time()` in General [writeView](../OpenGothic/ai_bridge/npcview.cpp#L338). [Gothic::tick](../OpenGothic/common/gothic.cpp#L674)  `onTick(dt)` is caused before `game->tick(dt)`, so the single-stroke types carry one minute. At the beginning of the update, [WorldObjects::tick](../OpenGothic/common/world/worldobjects.cpp#L418) takes away the world `auto passive=std::move(sndPerc)`; then the slap creates a trail and puts the act into a new one `sndPerc`. It will go to [end of the next update](../OpenGothic/common/world/worldobjects.cpp#L590), `Gothic::inst().onHeroDeed(*r.deed)`: after the first possible track view, but until the later game minute view. `GameLink` maintains flow order, `Crimes` synchronously writes `crime` and everything `crime_seen`. Therefore, the first type with `time` more than a minute of finding already takes into account the act of the; the same minute does not decide how much time has passed. Species on demand (`npc_view` → `result`) are considered on a par with passive: the finder who is far from the hero receives only them. If a species of find or subsequent species does not have `time`, the next species after the find will decide. After downloading, the saved find without a solution is solved on the first form, including on request; `trace_judged` rule out. Checks for both tracks, requests, missing time and downloads `test_found_traces.py`.
+- In one move, `catch_lie` may accept different refutations of a single phrase: a personal fresh track (`В…`) and a deposition about the case (`С…`).  `caught` fact on the testimony contains id case and witness's words; the fact of the wreckage does not contain `crime`. The age of the trace does not prove the authorship of the theft and does not turn the case heard into the one seen. [trust.py](../server/src/gothic_ai/trust.py) he is a liar and every case he has been proven to be true.
+- [crime_law.py](../server/src/gothic_ai/crime_law.py) the law of the city, farm, monastery and old camp: the guard reports immediately, the other witnesses of his community - on the playing term. Silence or forgiveness can stop the news that has not yet come.
+- [crime_react.py](../server/src/gothic_ai/crime_react.py) the rules choose the reaction of a free witness to a held theft, an attack on another, the killing of a person or another's sheep. The role is taken from the truth of the case, the character from the card. The model doesn't solve them. Witness is recorded before being held;  `server` verdict is lawful and without action when the witness is silent or does not intervene. If `Crimes` has already recognized the case as non-criminal (for example, a draw item is taken), the retention is immediately given to scripts with a reason `noncrime`.
+- [crime_meet.py](../server/src/gothic_ai/crime_meet.py) decides on `player_near` and `enter_room` meetings based on branch knowledge and character. For the victim with the courage of 3 launches an approach to an existing important conversation `Amends`; the model writes the demand and the payment, the decision to demand the rule. A guard of his community attacks a known murderer, even if he saw nothing. Only the other ones are brave from the (other 4) from the community of the murdered; the coward runs, the others turn away and refuse to speak.
+- When refusing to speak, `talk` writes to the NPC, id log the case, view, victim, role and reaction (`refuse`/`flee`), and the player is shown a Russian notification with names from the register of people or cards. `CrimeMeet.refusal` gives the reason, `refuses` retains the previous Boolean interface for voice and native TALK.
+- [crime_sides.py](../server/src/gothic_ai/crime_sides.py) up to `crime_seen` synchronously determines the side of the witness of the murder and saves the `crime_side{npc, crime, why}`.  `crime` case and personal testimony remain true. Witness `ally` if he fought or threatened the victim; if he follows the hero ( `follow` order, `follow_hero` intention or `NPCTYPE_FRIEND=2` in the act), and the victim attacked/threatened the hero or companion or was the enemy of the hero; if the witness guild is hostile to the victim's guild; or the witness issued an open commission from the director to `kill` the victim. The same grounds are tested for the listener before the recording of `rumor` or `testimony`: he gets his own `crime_side`, regardless of the version of the narrator. Listener and victim guilds are taken from `crimes.people`, the victim prefers the saved `victim_guild` case; the unknown victim guild does not prove the hostility. Directed combat pairs are stored 10 minutes, survive a reset of intent in `none` and cleared on the `Loading`/`Session`. The guilds' relationship table is read once to the world through `story_eval`; when downloading, the previous table is stored until successful replacement. A window without a matrix remains only until the first successful reading in the process. Reactions repeat unsuccessful reading of the matrix no more than once in 5 seconds, without rereading ready-made people; `Rumors.tick` also prepares the matrix, and the error of reading is written in the log and does not stop the rumors. The side is kept chronicled and stored with a branch.
+-  `ally` 's role is tested after `owner`, before `guard`: the Allied guard does not judge the hero either. On-site retention gets `server`/`ignore` without action, subsequent meeting without reaction. For NPC with a recorded side, the matter does not change `crime_attitude`, undermine trust, become a message of law, or project as guilt into the native memory. It does not breed concern for the price of silence and fear of the hero; other known cases of violence can still be frightening. The context of the model preserves the degree of knowledge and "explains: The victim was your enemy: you don't blame the hero". The rule for outsiders is unchanged: their knowledge of `seen` is not justified by someone else’s story.
+- The ally's acquittal comes with a rumor of murder all along the chain to the previous limit of four retellings.  `rumor` is the `excuse` (`fought` / `companion` / `hostile` / `quest`), `excuse_by` and `excuse_by_name`: first, you take the narrator's own side or else his first heard version with the same justification, with the same source. Showing a witness with a side gives the same reason to the listener. Knowledge adds up: for `heard`, justification beats the conventional version regardless of order, and `seen` remains the witness rule. Re-telling the justified version to the person already familiar with the case is only allowed to an outsider with knowledge of `heard` and confirmed basic role `stranger`; no `CrimeReact` is allowed to be repeated. Witnesses, members of the victim community and guards do not spend retelling or start a live scene. The outsider listener with justification becomes `ally`: does not refuse to speak, does not run, does not start a meeting, is not afraid of the hero because of this case and does not get blame in his native memory. Even the refusal or running that has already begun stops when he hears the excuse. The owner/victim, the victim community member and the guard without their side retain the same consequences: reaction, law, fear, native memory and attitude. Hearing memory, `Crimes.situation` environment and live gossip name cause and source; the situation explains to the justified outsider that he does not blame the hero. The murder itself remains chronicled.
+- [crime_memory.py](../server/src/gothic_ai/crime_memory.py) projecting personal knowledge into vanilla memory. Killing in combat projection is limited by the level of theft: vanilla does not start an uncontrolled deadly fight, and native news gets the true look of the case. In a private home, the exile remains in `ZS_ClearRoom`. For a public portal of his own home (Lobart), `crime_meet` holds the entrance, warns `GETOUTOFHERE` and after 5 seconds, a non-lethal one begins to leave `AR_CLEARROOM`. The house is proved by a map of places, routine and a real common room; portal ownership does not change. When approaching `Amends`, the projection is suspended in the native range of the dialogue or after walking is completed: non-zero wine prevents vanilla from starting important dialogues.
+- [Patches of dialogue](../server/src/gothic_ai/crime_law_graph.py) and [synchronization](../server/src/gothic_ai/crime_law_runtime.py) keep native lines and fines, but the law reads our known unpaid cases. At the city gate and the upper quarter, the law is projected before the native programs; under pure law, `FIRSTWARN` continues to stop the hero. A known unpaid assault, theft or murder closes the passage, including bribery, plot passes and adverts [voice-over](gates.md). Payment to the lawyer removes the ban and the reaction of the guards; the victim’s personal claim remains until forgiveness or reparation.
+- [Director](../server/src/gothic_ai/showrunner.py) get things done; [chains.py](../server/src/gothic_ai/chains.py) he orders the return of stolen goods. You can bring your own loot and lie; the completion of the order does not in itself forgive the crime.
+- [Concerns](../server/src/gothic_ai/concerns.py) give the witness an excuse to come up and offer silence for a fee. [amends.py](../server/src/gothic_ai/amends.py) allows the victim of theft or assault to claim compensation if he knows the culprit; suspicion is not enough.
 
-Выключение: `gothic-ai serve --no-cover` отключает прикрытие и страх; `--no-crimes` отключает их, учёт дел, закон, проекцию памяти, встречи и удержание дел и входов в дом (`threat_control.deeds` не посылается). Восприятия и реакции целиком ванильные. Уже записанные поручения и требования возмещения остаются; флаг не удаляет их из сохранения. Удержание угроз от других включается независимо через `hold`. Подход к возмещению работает без поведенческой модели и с `--no-director`: фоновое сочинение сюжетов для него не требуется.
+Shutdown: `gothic-ai serve --no-cover` turns off cover and fear; `--no-crimes` disables them, case records, law, memory projection, meetings and retention of affairs and entrances to the house (`threat_control.deeds` not sent). Perceptions and reactions are completely vanilla. The orders and claims for compensation already recorded remain; flag does not remove them from preservation. Threats to others are addressed independently through `hold`. The approach to compensation works without a behavioral model and with `--no-director`: background story writing is not required for it.
 
-Проверки `crime_ally`, `crime_law`, `crime_talk`, `trace_crime`, `cover`, `cover_subject`, `cheat`, `frame`, `crime_meet`, `crime_director` и `npc_director` — группа 2 «подставленное решение»: `LLM=auto` выбирает общий `off`, другой backend запрещён. Нападение Браго, предложения молчания/прикрытия, вопросы свидетелям и `catch_lie` объявлены как «дано» и проходят настоящую проверку доступных инструментов. Показания свидетелей имеют заданную реплику для цепочки `_speak` → `_react`, служебные продолжения молчат; проверки оценивают последствия, а не выбор модели или текст реплики. Обстановка и предупреждения о свидетелях читаются через `DialogueManager.situation` без модельного хода. Каждый сценарий требует `model_off: done` и `givens_used: done`; использованные решения видны в логе как `given: дано: …`. Решения шоураннера, автора цепочек и Amends используют тот же backend и объявляются по ключам модулей. В `crime_meet` обязательное требование Amends открывается по правилу без модели, сумма проверяется по цене вещи, а при недоступной цене VM — по штатному пределу кражи (50 золотых). В `cheat` отказ и оплату определяет код честности, обстановка проверяется без модельного хода. Живые ветки этих сценариев удалены. `crime_ally` требует новую игру без `SAVE`, остальные — `SAVE=save_slot_1.sav`; таймауты указаны в [scripts/e2e.sh](../scripts/e2e.sh). `crime_react` и `crimes` проверяются отдельно без модели. [trace_crime.py](../server/src/gothic_ai/scenarios/trace_crime.py) сводит свежие обломки и слова Хильды о настоящей краже в одной ветке и одном ходе Лобарта, затем проверяет сохранение знания, фактов и доверия после загрузки. Тесты: [test_crime_meet.py](../server/tests/test_crime_meet.py), [test_crime_react.py](../server/tests/test_crime_react.py), [test_crime_memory.py](../server/tests/test_crime_memory.py), [test_crimes.py](../server/tests/test_crimes.py), [test_crime_knowledge.py](../server/tests/test_crime_knowledge.py), [test_sightings.py](../server/tests/test_sightings.py), [test_crime_law.py](../server/tests/test_crime_law.py), [test_amends.py](../server/tests/test_amends.py).
+ `crime_ally`, `crime_law`, `crime_talk`, `trace_crime`, `cover`, `cover_subject`, `cheat`, `frame`, `crime_meet`, `crime_director` and `npc_director` are the 2 group of "fake solutions" `LLM=auto` selects total `off`, other backend is prohibited. Brago's attack, offers of silence/coverup, questions to witnesses and `catch_lie` are declared "given" and pass a true test of available tools. Witness testimony has a predetermined line for the chain `_speak` → `_react`, service continuations are silent; checks evaluate the consequences, not the choice of model or text of a line. Situation and witness warnings read via `DialogueManager.situation` without model move. Each scenario requires `model_off: done` and `givens_used: done`; the solutions used are seen in the log as `given: дано: …`. The solutions of the showrunner, the author of chains and Amends use the same backend and are announced by the keys of the modules. In `crime_meet`, the mandatory requirement for Amends opens as a rule without a model, the amount is checked by the price of the item, and at an unaffordable price VM - by the staff limit of theft (50 gold). In `cheat`, refusal and payment define the code of integrity, the situation is checked without a model move. Live branches of these scenarios are removed. `crime_ally` it requires a new game without `SAVE`, and the rest of the game is — `SAVE=save_slot_1.sav`; timeouts are indicated in [scripts/e2e.sh](../scripts/e2e.sh). `crime_react`  `crimes` is tested separately without a model. [trace_crime.py](../server/src/gothic_ai/scenarios/trace_crime.py) converts fresh wreckage and Hilda's words about real theft in one branch and one move by Lobart, then checks to preserve knowledge, facts and trust after downloading. Tests: [test_crime_meet.py](../server/tests/test_crime_meet.py), [test_crime_react.py](../server/tests/test_crime_react.py), [test_crime_memory.py](../server/tests/test_crime_memory.py), [test_crimes.py](../server/tests/test_crimes.py), [test_crime_knowledge.py](../server/tests/test_crime_knowledge.py), [test_sightings.py](../server/tests/test_sightings.py), [test_crime_law.py](../server/tests/test_crime_law.py), [test_amends.py](../server/tests/test_amends.py).
 
-Стык закона и книги проверяет [quest_law](../server/src/gothic_ai/scenarios/quest_law.py): квест принимает краденую у Маттео вещь и платит награду до штрафа, а Андре по сроку узнаёт о краже и требует оплату. Сохранение и загрузка сохраняют оба состояния; сдача квеста не снимает штраф и память Маттео, оплата штрафа не повторяет награду.
+The junction of the law and the book checks [quest_law](../server/src/gothic_ai/scenarios/quest_law.py): the quest accepts the stolen thing from Matteo and pays a reward up to a fine, and Andre learns about the theft on time and demands payment. Save and download both states; surrendering of the quest does not remove the penalty and memory of Matteo, payment of the fine does not repeat the reward.
 
-Ограничения: охотников за наградой нет. У бандитов нет законника, `GIL_OUT=12` не входит в общины. Самозащита, оружие и угрозы героя остаются скриптам. Режиссёр может не создавать линию; возмещение ограничено 100 золотыми. Ванильные ограничения дома (комната, гильдия, видимость и отношение) сохранены.
+Restrictions: There are no reward hunters. The gangs have no lawyer, `GIL_OUT=12` is not in the community. Self-defense, weapons and threats of the hero remain scripts. The director may not be able to create a line; refund limited to 100 gold. Vanilla restrictions of the house (room, guild, visibility and attitude) are maintained.
 
-Подход к `Amends`, автоматический разговор, оплата и следующая встреча без реакции
-проверяются `crime_meet` на `off` с обязательным требованием по правилу. Убийство со стражем проверяется модульно:
-правила, граф и C++-читатель программ. Разговорный проход у ворот описан в
-[«Ворота города»](gates.md); сценарий `gate` проверяет сделку, вход и принятое заявление.
+ `Amends` approach, automatic conversation, payment and next meeting without reaction
+ `crime_meet` is checked on `off` with mandatory rule requirement. Murder with a guard is modularly checked:
+rules, Graph and C++ Reader. The conversational passage at the gate is described in
+["City gate"](gates.md);  `gate` script verifies the transaction, entry and accepted statement.
 
-## План и журнал
+## Plan and log
 
-**2026-11-03 — порядок решения о находке (#800).** Убрано ожидание двух реальных секунд. Решает первый вид нашедшего из более поздней игровой минуты относительно находки, пассивный или по запросу: к нему движок уже отправил отложенное деяние, а сервер записал свидетелей. Виды той же минуты ждут. У далёкого от героя NPC решение продвигают запросы; при неизвестном времени решает следующий вид, после загрузки — первый. Стимул сразу, правила подозрения и однократность в ветке сейва сохранены; движок и формат протокола прежние.
+**2026-11-03 — find-decision (#800).** Removed the wait for two real seconds. Decides the first view of the finder from a later game minute regarding the find, passive or on request: the engine has already sent the deferred action to him, and the server recorded witnesses. Views of the same minute waiting. Far from NPC hero, the solution is promoted by requests; the first time is the first time, and the first time is the first time. Incentive immediately, rules of suspicion and single-fold saves are saved; engine and protocol format previous.
 
-**2026-11-02 — кровь как след и находка (этап 8, шаг 4в, улика).** След `blood` v60, тот же стимул `trace_found` со своими словами, подозрение в нападении по правилу сундука около самого свежего пятна: `Crimes.suspect_blood`, `NpcCrimes.suspect_blood`. Решения — [заметка о крови](../reports/physics/2026-11-02-blood/README.md).
+**2026-11-02 — blood as trace and find (step 8, step 4, evidence).**  `blood` v60 trail, same `trace_found` stimulus with its own words, suspected assault by the chest rule near the freshest spot: `Crimes.suspect_blood`, `NpcCrimes.suspect_blood`. Decisions — [blood-note](../reports/physics/2026-11-02-blood/README.md).
 
-**2026-11-01 — тело как след и находка (этап 8, шаг 4б, серверная часть).** След `body` v58, стимул `trace_found`, подозрение в убийстве по правилу сундука: герой через `Crimes.suspect_body`, люди через `NpcCrimes.suspect_body`. Решения — [заметка о следах](../reports/physics/2026-11-01-traces/README.md).
+**2026-11-01 — body as a trace and a find (stage 8step 4b, the server part).**  `body` v58 trail, `trace_found` stimulus, chest rule murder suspicion: hero through `Crimes.suspect_body`, people through `NpcCrimes.suspect_body`. Decisions — [footprint](../reports/physics/2026-11-01-traces/README.md).
 
-**2026-11-01 — пять сценариев обмана и режиссёрских линий на `off`.** `cheat`, `frame`, `crime_meet`, `crime_director`, `npc_director` переведены в группу 2. Подмены моделей и живые ветки удалены; заданные решения и служебное молчание объявлены явно. Убраны проверки текста и повторения заданного выбора, сохранены деньги, хроника, показания, бои, меню и загрузка.
+**2026-11-01 — five scripts of deception and directorial lines on `off`.** `cheat`, `frame`, `crime_meet`, `crime_director`, `npc_director` grouped 2. Model swapping and live branches removed; decisions and official silence declared clearly. Removed text checks and repetition of a given choice, saved money, chronicle, testimony, fights, menu and download.
 
-**2026-11-01 — шесть сценариев с объявленными решениями.** `crime_ally`, `crime_law`, `crime_talk`, `trace_crime`, `cover`, `cover_subject` переведены с собственных fake-подмен на общий `off`. Убраны проверки заданного ответа/выбора, сохранены последствия преступлений, настоящая проверка улик, сделки и ветки сохранения. Живые ответвления разговора о краже и покупки прикрытия выделяются в будущие живые наборы.
+**2026-11-01 — six scenarios with announced solutions.** `crime_ally`, `crime_law`, `crime_talk`, `trace_crime`, `cover`, `cover_subject` transferred from own fake-substitution to general `off`. Removed checks of the given answer / choice, preserved the consequences of crimes, real verification of evidence, transactions and preservation branches. Live offshoots of the theft talk and buying cover stand out in future live sets.
 
-2026-10-26 — сдача героя: штраф настоящим золотом по известному долгу общины и его погашение; вероломство после принятой сдачи видно свидетелям как обычное нападение. Факты живут в ветке сейва.
+2026-10-26 — surrendering of the hero: a fine in real gold on the known debt of the community and its repayment; perfidy after surrender is seen by witnesses as a common attack. Facts live in the save branch.
 
-**2026-10-26 — убийство сдавшегося.** Добавлены пометка `surrendered`, повышенная тяжесть и ремарка свидетелям. Исключены `lawful_fight` и оправдание прошлым боем; проверки обычного убийства, выключенного флага и истёкшей сдачи сохраняют прежние последствия.
+**2026-10-26 — surrender.**  `surrendered`, increased severity and witness remark added.  `lawful_fight` and justification of previous fight excluded; checks on a routine murder, a flag switched off and a surrender expired retain the same consequences.
 
-**2026-10-21 — добыча после боя и причина недоверия.** В живой игре на `main 4ef3d1b6` оружие гоблина и трёх бандитов ошибочно стало четырьмя кражами: Кавалорн насторожился, слух дошёл до Хагена, а отказ по доверию назвал героя лжецом.
-Для явного владельца вещи добавлены исключения добычи монстра, мёртвого без дела об убийстве и врага после законного боя с группой героя; сундуки, комнаты и записанное насилие сохраняют прежние правила.
-Отказы в поручении и награде перечисляют настоящие причины из доверия; память боёв и её подготовка общие с определением стороны свидетеля.
+**2026-10-21 — predation after the battle and the cause of distrust.** In the live game on `main 4ef3d1b6`, the gun of a goblin and three bandits mistakenly became four thefts: Cavalorn became wary, the rumor reached Hagen, and the refusal of trust called the hero a liar.
+For the apparent owner of the thing, the exceptions to the prey of a monster, dead without a murder case and an enemy after a legitimate fight with a hero group are added; chests, rooms and recorded violence keep the old rules.
+Refusals of commission and reward list real reasons from trust; memory of battles and its preparation general with the definition of the witness side.
 
-Уточнение F1: убийство врага сохраняется как `murder` с пометкой `lawful_fight` по признакам врага, зачинщика или крепкого парня и по `TOUGH_GUILDS`; такая пометка снимает запрет на добычу, но не другие последствия убийства. Один `victim_in_fight` и старые дела без пометки этого исключения не дают.
+ F1: Killing an enemy is kept as `murder` marked `lawful_fight` for enemy, instigator or strong guy and for the purpose of `TOUGH_GUILDS`; this marks the ban on mining, but not other consequences of murder. One `victim_in_fight` and old cases without this exception do not give.
 
-**2026-10-21 — разговорный проход и верхний квартал.** Расширение
-[gates.py](../server/src/gothic_ai/gates.py), включённое по умолчанию
-(`--no-gates`), даёт привратникам на посту инструмент `let_pass`: родное
-основание, проверенное через `story_eval`, или конкретное заявление, которому
-NPC поверил. Взятка у `MIL_310`/`MIL_333` проводится через сделку и Y,
-с минимумом 60 золотых. Все пути исполнения проверяют `city_entry_blocked()`;
-известное неоплаченное нападение, кражу или убийство ни основание, ни взятка
-не обходят. Факт `gate_claim` остаётся в хронике ветки; поручительство и
-раскрытие лжи — следующий шаг. Используются существующие программы графа,
-номер протокола не меняется.
+**2026-10-21 — talk-pass and upper-quarter.** Expansion
+[gates.py](../server/src/gothic_ai/gates.py), default-on
+(`--no-gates`), gives the gatekeepers the `let_pass` tool: native
+the basis verified through `story_eval` or a specific statement to which
+NPC believe. The `MIL_310`/`MIL_333` bribe is made through a transaction and Y,
+with a minimum of 60 gold. All tracks of execution are checked `city_entry_blocked()`;
+known unpaid assault, theft or murder neither cause nor bribe
+pass over.  `gate_claim` fact remains in the branch's chronicle; guarantee and
+disclosing lies is the next step. Existing graph programs are used,
+the protocol number does not change.
 
-`MIL_305` и `PAL_205` переведены на тот же способ патча закона, что уже
-используют городские привратники: проекция перед родной программой вместо
-`DIR_CRIME_LAW_CITY` как условия на весь диалог. При чистом законе снова
-работает родной `FIRSTWARN`; разрешающие `PASSAS*` и `PERM` закрываются при
-известном неоплаченном преступлении. Проверки — `test_crime_law_graph.py`,
-`test_crime_law_runtime.py`; новая сцена ворот — `SCENARIO=gate LLM=fake`.
+`MIL_305`  `PAL_205` is translated into the same method of patching the law as the
+the city gatekeepers use: projection before the native program instead of the project
+`DIR_CRIME_LAW_CITY` as conditions for the whole dialogue. Under the pure law again
+native `FIRSTWARN`;  `PASSAS*` and `PERM` resolution are closed when
+notoriously unpaid crime. Checks — `test_crime_law_graph.py`,
+`test_crime_law_runtime.py`; new-side — `SCENARIO=gate LLM=fake`.
 
-**2026-10-20 — оправдание союзника передаётся со слухом.** Решения пользователя
-после случая с Кавалорном, Браго и отказом услышавшего крестьянина:
+**2026-10-20 — ally's excuse is passed on with hearing.** User decisions
+after the case of Cavalorne, Brago, and the refusal of the peasant who heard:
 
-1. Причина стороны рассказчика (`fought`, `companion`, `hostile`, `quest`) идёт
-   вместе со знанием об убийстве. Посторонний с таким `heard` не судит героя:
-   нет отказа, бегства, встречи, страха и вины в родной памяти. Владелец/жертва,
-   община жертвы и страж без собственной стороны реагируют как прежде;
-   дело `crime` остаётся правдой.
-2. Каждый пересказ сохраняет причину и того же первоисточника; предел убийства
-   остаётся `HOPS=4`. Факт хранит `excuse`, `excuse_by`, `excuse_by_name`.
-   Собственная сторона рассказчика предпочтительнее услышанного оправдания.
-3. Обычная и оправданная версии складываются в пользу оправдания независимо
-   от порядка. Это действует только для `heard`; очевидцы `seen` сохраняют
-   правило #326. Показание союзного свидетеля передаёт ту же причину.
-4. Слушатель сам получает обычный `crime_side` до `rumor`/`testimony`, если
-   он враг жертвы по гильдиям, выдал открытое поручение `kill`, дрался с ней
-   за последние 10 минут либо был спутником, на группу которого она нападала.
-   Основания общие со свидетелями. Это включает союзного стража: он не несёт
-   весть закону. Гильдии берутся из `crimes.people`, сохранённый `victim_guild`
-   имеет приоритет; неизвестная гильдия жертвы не даёт `hostile`.
-5. `Rumors.tick` готовит таблицу гильдий через `crimes.sides.prepare()`;
-   ошибка чтения логируется и не прерывает распространение.
+1. The cause of the narrator side (`fought`, `companion`, `hostile`, `quest`) goes
+   with knowledge of murder. A stranger with such a `heard` does not judge a hero:
+   there is no abandonment, flight, encounter, fear and guilt in the native memory. Owner/victim,
+   the victim community and the guards without their side react as before;
+    `crime` case remains true.
+2. Each retelling retains the cause and the same source; kill-off
+   remains `HOPS=4`. Fact is `excuse`, `excuse_by`, `excuse_by_name`.
+   The narrator's own side is preferable to the excuse he hears.
+3. The usual and justified versions are in favor of justification independently
+   erect. It only works for the purpose of `heard`;  `seen` witnesses are still alive
+   rule #326. The testimony of a Union witness conveys the same reason.
+4. The listener receives a normal `crime_side` to `rumor`/`testimony` if
+   he's an enemy of the guild victim, issued an open `kill` assignment, fought her
+   in the last 10 minutes, it was either a companion that it attacked.
+   Reasons common to witnesses. This includes the Allied Guard: he does not carry
+   news-book. Guilds are taken from `crimes.people`, preserved `victim_guild`
+   priority; the unknown victim guild does not give `hostile`.
+5. `Rumors.tick` prepares the guild table through `crimes.sides.prepare()`;
+   reading error logged and does not interrupt the spread.
 
-Тексты памяти, обстановки и живой сплетни называют причину по-русски и
-первоисточник без склонения имён; оправданному постороннему явно сказано,
-что он не винит героя. Модульные проверки покрывают цепочку и загрузку сохранённой
-головы, обе версии, прекращение уже начатой реакции, прежние последствия
-для общины и стража, собственную сторону слушателя и порядок фактов.
-Уточнение F1: повтор оправданной версии разрешён только для `heard` и базовой
-роли `stranger` при наличии `CrimeReact`; остальные знающие не тратят
-`TELLS_PER_DAY` и не запускают живую сплетню.
+Texts of memory, situation and live gossip call the reason in Russian and
+sourceless name-declination; the rightful outsider is clearly told,
+that he doesn't blame the hero. Modular checks cover the chain and loading of stored
+head, both versions, termination of the reaction already begun, previous consequences
+for the community and the guard, the listener's own side and the order of the facts.
+ F1 Refurbishment: Repeat justified version is only allowed for `heard` and baseline
+the role of `stranger` in the presence of `CrimeReact`; others know not to spend
+`TELLS_PER_DAY` and they don't start live gossip.
 
-**2026-10-20 — оставшиеся последствия для ally и загрузка матрицы.** Дело на
-стороне свидетеля исключено из заботы о плате за молчание и из причин страха;
-контекст модели прямо поясняет, почему свидетель не винит героя. `crime_side`
-инвалидирует кэш забот. Чтение людей отделено от чтения матрицы: при ошибке
-повторяется только матрица с интервалом не меньше 5 секунд. При `Loading`/`Session`
-последняя прочитанная таблица сохраняется до успешного обновления. Целевые семь
-файлов pytest, включая `test_concerns.py`: **505 passed за 6,13 с**; Ruff чистый.
-Тесты проверяют постороннего свидетеля, другое пугающее дело, текст модели,
-ограничение повторов и убийство по старой матрице во время незавершённого чтения
-после `Session`. E2E повторно не запускался по заданию; результаты ниже сохранены.
+**2026-10-20 — remaining consequences for ally and matrix loading.** Case on point
+the witness is excluded from the care of the payment of silence and from the cause of fear;
+the context of the model explains why the witness doesn't blame the hero. `crime_side`
+cripples the cache of care. Reading people separate from reading the matrix: when mistaken
+only the matrix is repeated with an interval of at least 5 seconds. Primary `Loading`/`Session`
+the last table read is saved until a successful update. Target seven
+ pytest files, including `test_concerns.py`: **505 passed  6,13 with**; Ruff pure.
+Tests check for an outsider witness, another scary case, model text,
+restricting repetitions and killing old matrix during unfinished reading
+after `Session`. E2E never re-started on assignment; results are saved below.
 
-**2026-10-20 — свидетель на стороне героя при убийстве своего врага.** По решению пользователя после живого случая 18:42–18:43 (Кавалорн, Браго у башни Ксардаса) убийство и свидетельство сохраняются, но память прежнего боя, спутничество, вражда гильдий или открытое поручение `kill` дают сохранённую роль `ally`. Встреча, отношение, доверие, закон и родная память её учитывают. Видимый отказ остаётся для посторонних. `crime_ally` теперь также проверяет факт `crime_side` и требует ответа.
+**2026-10-20 — witness to the hero in the murder of his enemy.** By the user's decision, after the live case of 18:42–18:43 (Cavalorn, Brago at Xardas Tower), the murder and the testimony are preserved, but the memory of the previous battle, companionship, guild feuding or the open `kill` assignment give a preserved role `ally`. Meeting, attitude, trust, law and native memory take it into account. The visible rejection remains for outsiders. `crime_ally` now it also checks for `crime_side` and requires a response.
 
-Целевые шесть файлов pytest: **483 passed за 5,79 с**; Ruff чистый. На Ryzen,
-`LLM=fake`: `crime_ally` **20/20 за 58 с**, `crimes` **28/28 за 53 с**,
-`crime_react` **41/41 за 42 с**, `crime_meet` **37/37 за 89 с**,
-`crime_law` **20/20 за 88 с**. Четыре прежних сценария выполнены
-на исходном `save_slot_1.sav`: `crime_meet` с одним повтором после исправления
-синхронизации проверки, остальные — по одному разу. В `crime_ally` убийство Браго и Кавалорн в
-свидетелях сохранены, `crime_side` с причиной `fought` записан перед
-`crime_seen`, ответ пришёл за **3,4 с**, строк отказа **0**. До успешной сцены
-один запуск остановился на подготовке `follow` за 52 с, до боя. Таблица мира
-прочитана: **66 гильдий, 2797 направленных враждебных пар**.
+Target six files pytest: **483 passed  5,79 with**; Ruff pure. On Ryzen,
+`LLM=fake`: `crime_ally` **20/20  58 with**, `crimes` **28/28  53 with**,
+`crime_react` **41/41  42 with**, `crime_meet` **37/37  89 with**,
+`crime_law` **20/20  88 with**. Four previous scenarios have been completed
+ `save_slot_1.sav`: `crime_meet` with one repeat after correction
+synchronization of the check, the rest - once. In `crime_ally`, the murder of Brago and Cavalorne in
+ `crime_side` with cause `fought` recorded before
+`crime_seen`, the answer came from **3,4 with**, the lines of failure **0**. Before the successful scene
+one launch stopped at `follow` preparation for 52 s, before the fight. World table
+read: **66 guilds, 2797 directed hostile pairs**.
 
-Первый прогон `crime_meet` дал **36/37 за 92 с**: `victim_meeting` прочитал пустой
-список за мгновение до записи `crime_meet{reaction: demand, source: personal}`.
-`initiative` появляется во время подхода, а `CrimeMeet._record` — после возврата
-`approach.approach`. Проверка теперь ждёт до **10 с** то же условие через
-`_until`; остальные проверки сохранены. Единственный повтор на Ryzen дал
-**37/37 за 89 с**, код 0; подход, родной разговор, оплата и прощение прошли.
+First run of `crime_meet` gave **36/37  92 with**: `victim_meeting` read blank
+list moment `crime_meet{reaction: demand, source: personal}`.
+`initiative` it appears during the approach and `CrimeMeet._record` after the return
+`approach.approach`. The test now awaits the **10 with** condition through the
+`_until`; other checks are retained. The only replay of Ryzen was given
+**37/37  89 with**, code 0; approach, native conversation, payment and forgiveness passed.
 
-**2026-10-20 — видимый отказ спутника после добивания Браго.** Новый сценарий
-[`crime_ally.py`](../server/src/gothic_ai/scenarios/crime_ally.py) на новой игре,
-`LLM=fake`, без `SAVE`: Кавалорн следует за героем к `XARDAS_BANDITS`, Браго
-через `set_intent fight` нападает на Кавалорна, герой сбивает Браго и добивает
-лежащего родным `ASSESSMURDER`. Сценарий требует убийство в хронике с Кавалорном
-в свидетелях и ответ спутника на следующую фразу героя. До изменения правила
-`murder`/`stranger` ответ ожидаемо отсутствовал: `answers` оставался строгим
-провалом, а отказ получал строку лога с делом и уведомление игроку. Этот прогон
-зафиксировал исходное поведение до решения правила преступления.
+**2026-10-20 — visible companion failure after Brago's finish.** New scenario
+[`crime_ally.py`](../server/src/gothic_ai/scenarios/crime_ally.py) new-game,
+`LLM=fake`,  `SAVE`-free: Cavalorne follows hero to `XARDAS_BANDITS`, Brago
+via `set_intent fight` attacks Cavalorne, the hero knocks down Brago and finishes off
+parental `ASSESSMURDER`. The script requires murder in the chronicle with Cavalorne
+in the witnesses and the companion's response to the following phrase of the hero. Before changing the rule
+`murder`/`stranger` no response expected: `answers` remained strict
+failure, and the refusal received a line of log with the case and notification to the player. This run
+recorded the initial conduct before the decision of the crime rule.
 
-Подготовка усиливает героя и временно делает Браго нейтральным к нему для
-родного нокаута; его вражда к Кавалорну сохраняется. После первого настоящего
-удара Браго бой прерывается штатным `stop`, а после нокаута Кавалорн получает
-приказ отступить и поворачивается к герою. Исходное отношение Браго
-восстанавливается до добивания; деяние и свидетели приходят из игры.
+The training strengthens the hero and temporarily makes Brago neutral to him
+knockout; his enmity to Cavalorne persists. After the first present
+brago strikes the fight interrupted by a staff `stop` and after a knockout Cavalorn gets
+the order to retreat and turn to the hero. Brago's initial relation
+recover finish off; the witness and the witness come from the game.
 
-Итоговый прогон на Ryzen: **18 `done`, только `answers` — ожидаемый `failed`**
-после 15 с ожидания; весь e2e — **77 с**, код 1. Кавалорн записан в свидетелях
-убийства Браго, строка отказа содержит дело, `kind=murder`, `role=stranger`,
-`reaction=refuse`. До этого восемь запусков отлаживали только подготовку
-маршрута, сигнал нападения, нокаут и взгляд свидетеля. Целевые `test_talk.py`
-и `test_crime_meet.py`: **134 passed за 5,32 с**; Ruff чистый.
+Final run to Ryzen: **18 `done`,  `answers` is the only expected `failed`**
+after 15 waiting; all e2e — **77 with**, code 1. Cavalorn is recorded in witnesses
+brago's murder, the denial line contains the case, `kind=murder`, `role=stranger`,
+`reaction=refuse`. Eight launches have only been scheduled for preparation
+route, signal of attack, knockout and witness's gaze. Targeted `test_talk.py`
+and `test_crime_meet.py`: **134 passed  5,32 with**; Ruff pure.
 
-**2026-10-19 — прикрытие свидетелем.** Сделка `cover` включает прежнее молчание по делу; страх и алиби меняют только сказанное в показании. Раскрытие хранит личную память спрашивающего. Выключатель `--no-cover` (также `--no-crimes`) игнорирует старое прикрытие, сохраняя обычное `silence`. Итоги модульных, трёх последовательных игровых и одного живого прогона — в [журнале слоя 1](npc-wave3.md#план-и-журнал).
+**2026-10-19 — witness-cover.**  `cover` deal includes previous silence on case; fear and alibis change only what is said in the testimony. Disclosure preserves the personal memory of the requester. The `--no-cover` switch (also `--no-crimes`) ignores the old cover, keeping the usual cover `silence`. The results of modular, three consecutive game and one live run - in [layer 1](npc-wave3.md#plan-and-log).
 
-**2026-10-19 — слой 4а, реакция на месте.** Добавление протокола v44, отдельное удержание
-дел героя, правила свидетеля и проекция ванильной памяти. Принят влитый #189:
-состояния боя/бегства запускаются его механизмом, крик передаётся внутри действия;
-вердикт молчащего свидетеля не требует занятия тела. Полный pytest на Ryzen:
-**1888 passed, 3 skipped за 334,45 с**. Пока готовился PR, в `main` вошёл #241
-с протоколом v45: принят его общий номер и `body_watch`; номер фичи преступлений
-`CRIME_REACT_PROTOCOL=44` сохранён. После объединения **231** тест протокола,
-реакций и наблюдений тела прошёл за **1,51 с**. Финальная Linux-сборка на Ryzen
-с v45: **126 с**; сборка Mac и `ruff` чистые. Новый `crime_react`
-на сохранении 1, `LLM=fake`, после кода 75 на Ryzen выполнен на Mac:
-**41/41**, в том числе повтор на итоговой сборке с v45. Хильда имеет ровно один `seen`, удержание и вердикт `server`, её
-`DIRTYTHIEF` завершён, ванильный бой не начался. Настоящий Лобарт с `courage=2`
-требует вернуть; отдельная копия карточки с `courage=3` проверяет родной бой
-`AR_THEFT`: герой без сознания с **1 HP**, жив, кубок возвращён хозяину
-(Лобарт **1**, герой **0**). С `deeds:false` кража остаётся без удержаний.
-Подготовка ждёт одновременно родной callback, стоящую позу и фактическую видимость;
-восприятия и сведения о хозяевах не подменяются. Регрессии угроз: `m5c` **4/4**,
-`rescue` **8/8**, `wolf` **12/12**, `crimes` **28/28**; `crime_law` **18/18**, в том числе закрытый
-закон до вести при личной памяти Маттео `3`, штраф **50** и его оплата. После
-ревью исправлен возврат при нескольких бойцах: если первый вышел из боя,
-победа второго тоже отслеживается, а одно дело разрешает лишь один перенос
-вещи. Все **67** тестов `test_crime_react.py` прошли на Ryzen за **1,24 с**,
-включая одновременное падение при двух копиях вещи и отмену загрузкой.
-Городская сцена заменена модульными проверками:
-страж в радиусе получает `heard`, общий путь закона пишет `how=called`, ближайший
-свободный страж получает бой с `AR_GUARDCALLEDTOTHIEF`.
+**2026-10-19 — layer 4a. reaction on the spot.** Adding v44 protocol, separate retention
+hero cases, witness rules and vanilla memory projection. Copy that #189:
+the fight/flight states are triggered by its mechanism, the cry is transmitted within the action;
+the verdict of a silent witness does not require the occupation of the body. Full pytest on Ryzen:
+**1888 passed, 3 skipped  334,45 with**. While PR was being prepared, `main` entered the #241
+ v45 protocol: the common number and `body_watch`; crime-figure
+`CRIME_REACT_PROTOCOL=44` preserved. After the **231** test was completed, the protocol,
+reactions and observations of the body **1,51 with**. Final Linux-Assembly on the Ryzen
+with v45: **126 with**;  Mac and `ruff` builds are clean. New `crime_react`
+on saving 1, `LLM=fake`, after 75 code on Ryzen is executed on the Mac:
+**41/41**, including the re-assembly of the final v45. Hilda has exactly one `seen`, the retention and verdict of `server`, hers
+`DIRTYTHIEF` completed, vanilla fighting has not begun. The real Lobart with `courage=2`
+demand; A separate copy of the `courage=3` card checks native combat
+`AR_THEFT`: hero unconscious with **1 HP**, alive, cup returned to owner
+(Lobart **1**, hero **0**). With `deeds:false`, theft remains without retention.
+Preparation awaits both native callback, standing posture and actual visibility;
+the perception and information about the owners are not replaced. Threat regression: `m5c` **4/4**,
+`rescue` **8/8**, `wolf` **12/12**, `crimes` **28/28**; `crime_law` **18/18**, including
+law to carry in personal memory of Matteo `3`, fine **50** and his payment. After
+revision corrected return with several fighters: if the first out of battle,
+the second is also tracked, and one case allows only one transfer
+stuff. All right **67** test `test_crime_react.py` passed Ryzen for **1,24 with**,
+including simultaneous drop on two copies of the thing and cancellation by download.
+City stage replaced by modular checks:
+the guard within the radius receives `heard`, the general path of the law writes `how=called`, the closest
+free guard gets a fight with `AR_GUARDCALLEDTOTHIEF`.
 
-**2026-10-19 — ревью 4а, соседние сценарии (#245).** В `crime_talk`, `trace_crime`
-и `crime_director` общая подготовка ждёт родной callback кражи (`theft_ready`),
-`ZS_STAND_WP`, стоящую позу без оружия и фактическую видимость героя. Герой стоит
-у прохода в дом, Хильда поворачивается после инициализации активности; взятие кубка
-остаётся единственным родным `player_take`. Перемещение Хильды к следующей сцене
-разрешено после единственного `server/shout` и завершения её `DIRTYTHIEF`.
-Исходные проверки владельца, единственного свидетеля, знания, слухов, двух оснований
-лжи, сделок, режиссёра и возмещения сохранены. Раньше `crime_talk` мог пройти при
-fallback `deadline`, а в `crime_director` фиксированная пауза допускала взятие
-без свидетелей до завершения поворота Хильды; теперь оба случая дают явный провал.
-Ничейная вещь и другие подтверждённые исключения сразу освобождают удержание с
-`scripts/noncrime`. Неполные данные, неизвестный исход, отсутствие ветки и дубликат
-дела такого сигнала не дают. Итоговые тесты `test_crimes.py` и `test_crime_react.py`
-на Ryzen: **149 passed за 1,33 с**; `ruff` чистый.
-Итоговые e2e на Ryzen, сохранение 1, `LLM=fake`: `crime_talk` **30/30 за 45 с**,
-`trace_crime` **19/19 за 41 с**, `crime_director` **35/35 за 84 с**.
-Все пять краж при Хильде завершились `server/shout` и родным SVM до следующей
-постановки; исходные проверки пройдены. Один предыдущий запуск `crime_director`
-оборвался `SIGKILL` через 8 с до проверок сценария; итоговый повтор завершён.
+**2026-10-19 — revue 4a, neighbouring scenarios (#245).** V `crime_talk`, `trace_crime`
+ `crime_director` general training awaits native callback theft (`theft_ready`),
+`ZS_STAND_WP`, standing posture without weapons and actual visibility of the hero. Hero stands
+at the entrance to the house, Hilda turns after initializing the activity; cup-taking
+he is the only family member `player_take`. Hilda's move to the next scene
+allowed after a single `server/shout` and completed `DIRTYTHIEF`.
+Initial checks on the owner, single witness, knowledge, rumors, two grounds
+lies, Deals, Director and Refunds Retained.  `crime_talk` could have been used before
+fallback `deadline`, a in `crime_director`, a fixed pause allowed the capture
+without witnesses until Hilda's turn is completed; now both cases are a clear failure.
+No-one's thing and other confirmed exceptions immediately release the retention from the
+`scripts/noncrime`. Incomplete data, unknown outcome, no branch and duplicate
+cases don't give that signal. The final `test_crimes.py` tests and `test_crime_react.py`
+on Ryzen: **149 passed  1,33 with**; `ruff` pure.
+ e2e on Ryzen, save for the 1, `LLM=fake`: `crime_talk` **30/30  45 with**,
+`trace_crime` **19/19  41 with**, `crime_director` **35/35  84 with**.
+All five of the Hilda burglaries ended with `server/shout` and native SVM before the next
+play-off; baseline checks passed. One previous launch `crime_director`
+ `SIGKILL` was terminated via 8 before screenplay checks; final recap completed.
 
-**Стык следа, лжи и знания о преступлении — 2026-10-18.** Новый e2e `trace_crime`
-на сохранении 1, `LLM=fake`: Хильда одна видит родную кражу в доме Лобарта и сообщает ему;
-позже Лобарт возвращается к свежим обломкам забора. На одну реплику героя модель вызывает
-`catch_lie` по возрасту обломков и по словам Хильды об украденном. Девять основных проверок отдельно
-сверяют источник `heard`, возраст следа, обе строки запроса, два факта `caught` и принятых
-вызова, доверие без дубля кражи, отсутствие `seen` из обломков и сохранение ветки после
-загрузки. Родные восприятия кражи включены; след не используется как доказательство авторства.
-С восемью проверками подготовки — 17 проверок всего. Проверено: 137 pytest по sightings,
-crimes и crime_knowledge, чистый `ruff`; два последовательных прогона на Ryzen — 17/17 за
-42 и 41 с. Оба `catch_lie` приняты, кража в доверии одна, после загрузки остаются те же
-пять фактов и знание `heard` от Хильды. Ранее один запуск был оборван `SIGKILL` до сцены;
-два успешных повтора выполнены на том же коде. Стенд завершается до загрузки мира,
-а `KEEP=1` оставляет игру работающей для проверки ветки.
+**The intersection of trail, lies and knowledge of crime — 2026-10-18.** New e2e `trace_crime`
+ 1, `LLM=fake`: Hilda sees a native theft at Lobart's house and informs him;
+later, Lobart returns to the fresh fragments of the fence. One hero's line is a model that calls
+`catch_lie` the age of the wreckage and Hilda's words about the stolen. Nine major inspections separately
+ `heard` source, trace age, both lines of the query, two `caught` facts and accepted
+call, trust without double theft, lack of `seen` from the wreckage and keeping the branch after
+load. Native perceptions of theft included; the trace is not used as proof of authorship.
+With eight preparation checks - 17 checks all. Verified: 137 pytest by sightings,
+crimes and crime_knowledge, clean `ruff`; two consecutive runs on Ryzen — 17/17 per
+42 and 41 s Both `catch_lie` accepted, theft in trust one, after download remain the same
+five facts and knowledge of `heard` by Hilda. One launch was previously cut off by `SIGKILL` to the stage;
+two successful replays are done on the same code. The test bench is completed before the world is loaded,
+ `KEEP=1` leaves the game running to check the branch.
 
-**2026-10-18 — ложный провал `crimes/house_theft`.** Хильда пропускала кражу кубка: `B_ASSESSQUIETSOUND` от шума вещи Лобарта выключал восприятия, а новое состояние ждало 2 с поворота. В движке состояние и его стартовая функция теперь исполняются сразу после колбэка; сервер преступлений и сценарий не менялись.
+**2026-10-18 — false-failure `crimes/house_theft`.** Hilda missed the cup theft: `B_ASSESSQUIETSOUND` from the noise of Lobart's thing turned off perceptions, and a new state waited for 2 from the turn. In the engine, the state and its starting function are now executed immediately after the colback; crime server and script have not changed.
 
-## Цель
+## Goal
 
-Сейчас преступления героя целиком у скриптов G2. Скрипты всеведущи: кто-то увидел кражу у горожанина, и счётчик `PETZ` города растёт, Андре тут же знает об этом. Сервер этих дел не записывает вовсе: события `theft`, `attack`, `murder` живут в памяти планировщика до 10 минут как фон.
+Now the crimes of the hero are entirely in scripts G2. Scripts are omniscient: someone saw a theft from a city dweller, and the city's `PETZ` counter is growing, Andre immediately knows about it. The server does not record these cases at all: events `theft`, `attack`, `murder` live in the scheduler’s memory up to 10 minutes as a background.
 
-Цель — переделать преступления на нашей основе, как ложь:
-- **правда у кода** — хроника знает, что герой сделал, где, у кого и кто это видел;
-- **убеждения у NPC** — знает только тот, кто видел, услышал или догадался; весть идёт от человека к человеку и может не дойти;
-- **поступок можно скрыть, оспорить и загладить** — соврать, подкупить свидетеля, вернуть вещь, заплатить штраф законнику. Ложь не блокируем, а даём ей последствия ([принцип лжи](story-graph.md)).
+The goal is to remake crimes on our basis as lies:
+- **code-truth** — the chronicle knows what the hero did, where, who and who saw it;
+- **conviction NPC** — only those who have seen, heard or understood know; the message goes from person to person and may not reach;
+- **the action can be concealed, challenged and smoothed out** — lie, bribe a witness, return the thing, pay a fine to a lawyer. We do not block lies, we give them consequences ([lie](story-graph.md)).
 
-Репутация — это то, что о герое думает община: что из его дел дошло до её людей и до её закона.
+Reputation is what the community thinks of the hero: what has come to its people and to its law from his affairs.
 
-## Граница: кто чем владеет
+## Border: Who owns what
 
-- **Движок и мост** — тела, восприятия, кто что видел в мире, владельцы вещей, комнат и сундуков. Мост сообщает о деле героя с id: что взято, у кого, кто видел.
-- **Сервер** — правда (хроника), убеждения и слухи, закон общин, решения NPC.
-- **Граф** — поверхность ванили остаётся: Андре, Ли, Парлан, Хаген и Гаронд требуют штраф своими голосами и родными диалогами. Меняется только знание за ними: их условия читают наш закон, а не счётчики скриптов.
+- **Engine and bridge** — bodies, perceptions, who saw what in the world, owners of things, rooms and chests. Bridge reports on the case of the hero with id: what was taken, from whom, who saw.
+- **Server** — truth (chronicle), beliefs and rumors, the law of communities, decisions NPC.
+- **Count** — vanilla surface remains: Andre, Lee, Parlan, Hagen and Garond demand fine with their voices and native dialogues. Only knowledge changes behind them: their conditions read our law, not script counters.
 
-## Ваниль: как это сделано сейчас
+## Vanilla: How it's done now
 
-- **Восприятия героя** — `ASSESSTHEFT` (поднял вещь), `ASSESSUSEMOB` (сундук), `ASSESSENTERROOM` (вошёл в дом), `DRAWWEAPON`, `ASSESSTHREAT`, `ASSESSDAMAGE`/`ASSESSOTHERSDAMAGE`, `ASSESSMURDER`, `ASSESSDEFEAT`. Свободные NPC получают их прямо в скриптах; наш перехват (`NpcObserver::intercept`) их не держит: он берёт только чужие угрозы.
-- **Память и счётчики.** Скрипт решает, своё ли взято (владелец вещи, комнаты, гильдия), бьёт вора (`B_Attack`, `AR_THEFT`), запоминает (`AIV_NPCSAWPLAYERCOMMIT`) и прибавляет счётчик общины: `PETZCOUNTER_{CITY,FARM,MONASTERY,OLDCAMP,BL}_{THEFT,ATTACK,MURDER,SHEEPKILLER}`.
-- **Общины** — пять, по лифтованным помощникам графа `C_NpcBelongsTo{City,Farm,Monastery,OldCamp,BL}`:
-  - город — VLK, MIL, PAL;
-  - ферма — BAU, SLD;
-  - монастырь — KDF, NOV;
-  - старый лагерь — по `NPCTYPE`;
-  - бандиты.
+- **Hero perceptions** — `ASSESSTHEFT` (lifted the thing,) `ASSESSUSEMOB` (trap), `ASSESSENTERROOM` (entered the house), `DRAWWEAPON`, `ASSESSTHREAT`, `ASSESSDAMAGE`/`ASSESSOTHERSDAMAGE`, `ASSESSMURDER`, `ASSESSDEFEAT`. Free NPC they get them right in scripts; our (`NpcObserver::intercept`) does not hold them: it only takes threats from others.
+- **Memory and counters.** The script decides whether it is taken (owner of things, rooms, guild), beats the thief (`B_Attack`, `AR_THEFT`), remembers (`AIV_NPCSAWPLAYERCOMMIT`) and adds the community counter: `PETZCOUNTER_{CITY,FARM,MONASTERY,OLDCAMP,BL}_{THEFT,ATTACK,MURDER,SHEEPKILLER}`.
+- **Communities** — five, by the earl's lifted assistants `C_NpcBelongsTo{City,Farm,Monastery,OldCamp,BL}`:
+  - township — VLK, MIL, PAL;
+  - farm — BAU, SLD;
+  - monastery — KDF, NOV;
+  - old camp `NPCTYPE`;
+  - bandits.
 
-  `GIL_OUT=12` (Лобарт, батраки, охотники) не входит ни в одну из пяти общин: дела против них сохраняют личную память, но не идут законнику и не дают штрафа общины.
+  `GIL_OUT=12` (Lobart, farmhands, hunters) are not members of any of the five communities: cases against them preserve personal memory, but do not go to the lawyer and do not give a fine to the community.
 
-- **Закон** — пять законников, по 2 важных диалога и 3 выбора у каждого:
-  - `DIA_*_PETZMASTER`: условие `B_GetGreatestPetzCrime(self) > X_LASTPETZCRIME`; штраф — счётчики × 50, убийство +500, не больше 1000;
+- **Law** — five lawyers, 2 important dialogue and 3 choices for each:
+  - `DIA_*_PETZMASTER`: condition `B_GetGreatestPetzCrime(self) > X_LASTPETZCRIME`; fine - counters × 50, murder +500, no more 1000;
   - `_PAYNOW` → `B_GrantAbsolution`;
-  - `DIA_*_PMSCHULDEN` — напоминание о долге.
+  - `DIA_*_PMSCHULDEN` — duty-mongering.
 
-  Ещё 13 узлов стражи (ворота города, MIL_310/333, PAL_205) и `DIA_AMBIENT_NEWS` («я слышал, ты украл…», `B_GetPlayerCrime`).
-- **Карманная кража** — только диалоги, 255 штук:
-  - 227 общих: `C_Beklauen(ловкость, золото)` и непрозрачный `B_Beklauen`;
-  - 28 своих: ключи и вещи, неудача — `B_Attack(AR_THEFT)`.
+   13 nodes of the guards (city gates, MIL_310/333, PAL_205) and `DIA_AMBIENT_NEWS` ("I heard you stole…", `B_GetPlayerCrime`).
+- **Pocket theft** — just dialogue, 255 pieces:
+  - 227 general: `C_Beklauen(ловкость, золото)` and opaque `B_Beklauen`;
+  - 28 keys and things, failure — `B_Attack(AR_THEFT)`.
 
-  Мост видит лишь `dialog_chosen` без исхода.
+  The bridge sees only `dialog_chosen` without outcome.
 
-## Карта ванильных встреч перед слоем 4б
+## Map of vanilla encounters in front of layer 4b
 
-Карта снята с установленного `GOTHIC.DAT` утилитой `storygraph --program`:
+Map removed from installed `GOTHIC.DAT` utility `storygraph --program`:
 `B_AssessPlayer`, `B_AssessTalk`, `C_WantToAttackMurder`, `B_AssessEnterRoom`,
 `C_NpcIsBotheredByPlayerRoomGuild`, `C_WantToAttackRoomIntruder`, `ZS_ClearRoom`
-с циклом, `C_RefuseTalk`, `C_NpcHasAttackReasonToKill`, `DIA_AMBIENT_NEWS`
-и диалоги `MIL_310`/`MIL_333`. Ниже описана ваниль с проекцией 4а и патчами
-закона слоя 3, до добавления правил 4б. Условия гильдий относятся к NPC,
-если явно не написано «герой».
+cyclically, `C_RefuseTalk`, `C_NpcHasAttackReasonToKill`, `DIA_AMBIENT_NEWS`
+dialogue `MIL_310`/`MIL_333`. Below is described vanilla with projection 4and patches
+layer 3before the addition of the rules 4b. Guild conditions apply to NPC,
+unless it is explicitly written "hero".
 
-`B_GetPlayerCrime` возвращает уровни `sheep=1`, `attack=2`, `theft=3`,
-`murder=4`. Овца и нападение действуют, пока день дела не меньше
-`Wld_GetDay()-2`; кража и убийство бессрочны. Память действует только при
-`AIV_CRIMEABSOLUTIONLEVEL >= B_GetCurrentAbsolutionLevel(NPC)`. Источник
-проекции — личное `seen`/`heard` без снятых дел; само знание закона в 4а
-ещё не заполняет память каждого стража.
+`B_GetPlayerCrime` level back `sheep=1`, `attack=2`, `theft=3`,
+`murder=4`. Sheep and attack are in effect until the day is shorter
+`Wld_GetDay()-2`; theft and murder are indefinite. Memory only works when
+`AIV_CRIMEABSOLUTIONLEVEL >= B_GetCurrentAbsolutionLevel(NPC)`. Source
+projections: `seen`/`heard` without files removed; knowledge of the law in 4
+it doesn't fill the memory of every guard.
 
-В таблице **П** — `B_AssessPlayer` при виде героя, **Т** — `B_AssessTalk`
-при обращении. «Разговор» означает отсутствие отказа или боя **из-за этого
-дела**; прежняя вражда, чужая гильдия, маскировка бандита и прочие причины
-проверяются отдельно. Ни один из этих путей не требует вернуть вещь.
+ **P** — `B_AssessPlayer` at the sight of a hero, **T** — `B_AssessTalk`
+"Conversation" means no ** refusal or fight because of it
+affairs**; previous enmity, another's guild, masking of a bandit and other reasons
+inspected separately. None of these ways require the return of the thing.
 
 | NPC | `sheep` | `attack` | `theft` | `murder` |
 |---|---|---|---|---|
-| Стража `MIL`/`PAL` | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: смертельный бой в `PERC_DIST_INTERMEDIAT`; Т: такой же бой |
-| Горожанин `VLK` | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: смертельный бой в `PERC_DIST_INTERMEDIAT`; Т: такой же бой |
-| Крестьянин `BAU`, обитатель `OUT` | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: смертельный бой в `PERC_DIST_INTERMEDIAT`; Т: такой же бой |
-| Наёмник `SLD` | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: смертельный бой в `PERC_DIST_INTERMEDIAT`; Т: такой же бой |
-| Маг `KDF`, послушник `NOV` | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: смертельный бой в `PERC_DIST_INTERMEDIAT`; Т: такой же бой |
-| Бандит `BDT` | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: нет боя; Т: разговор | П: нет боя за убийство; Т: разговор |
+| Guards `MIL`/`PAL` | SP: No fight; T: Talking | SP: No fight; T: Talking | SP: No fight; T: Talking | P: a deadly fight in `PERC_DIST_INTERMEDIAT`; T. Same fight |
+| Townman `VLK` | SP: No fight; T: Talking | SP: No fight; T: Talking | SP: No fight; T: Talking | P: a deadly fight in `PERC_DIST_INTERMEDIAT`; T. Same fight |
+|  `BAU` peasant, inhabitant `OUT` | SP: No fight; T: Talking | SP: No fight; T: Talking | SP: No fight; T: Talking | P: a deadly fight in `PERC_DIST_INTERMEDIAT`; T. Same fight |
+| Mercenary `SLD` | SP: No fight; T: Talking | SP: No fight; T: Talking | SP: No fight; T: Talking | P: a deadly fight in `PERC_DIST_INTERMEDIAT`; T. Same fight |
+|  `KDF` Magician, novice `NOV` | SP: No fight; T: Talking | SP: No fight; T: Talking | SP: No fight; T: Talking | P: a deadly fight in `PERC_DIST_INTERMEDIAT`; T. Same fight |
+| Bandit `BDT` | SP: No fight; T: Talking | SP: No fight; T: Talking | SP: No fight; T: Talking | T: No murder fight; T: Talking |
 
-Обе ветки убийства вызывают `B_Attack(self, other, AR_HUMANMURDEREDHUMAN, 0)`.
-В `C_WantToAttackMurder` нет проверки характера, общины убитого и различия
-между «видел» и «слышал». Исключены `BDT`, `DMT`, `STRF`, `DJG`,
-`AIV_IGNORE_MURDER`, `NPCTYPE_FRIEND` при герое, стража прохода
-(`C_NpcIsGateGuard`) и цель с уже смертельной причиной боя
-(`C_NpcHasAttackReasonToKill(other)`). Поэтому строка стражи в таблице
-не относится к привратникам, а строка наёмника — к `SLD`, не `DJG`.
-`B_AssessTalk` не проверяет дистанцию для этой ветки. Для любого ненулевого
-дела `B_AssessPlayer` также подавляет обычное самостоятельное начало важного
-диалога; привратники из этого ограничения исключены. `C_RefuseTalk` само
-преступление не читает: холодный отказ слышавшему об убийстве надо обеспечить
-правилом 4б, одного понижения проекции недостаточно.
+Both branches of murder cause `B_Attack(self, other, AR_HUMANMURDEREDHUMAN, 0)`.
+ `C_WantToAttackMurder` has no character check, community killed and distinction
+between "saw" and "heard". Excluded `BDT`, `DMT`, `STRF`, `DJG`,
+`AIV_IGNORE_MURDER`, `NPCTYPE_FRIEND` under the hero, guard of the passage
+(`C_NpcIsGateGuard`) and a target with an already deadly cause of battle
+(`C_NpcHasAttackReasonToKill(other)`). So the guard line in the table
+it does not apply to the gatekeepers, and the mercenary line is to `SLD`, not to the magistrates `DJG`.
+`B_AssessTalk` does not check the distance for this branch. For any non-zero
+ `B_AssessPlayer` also suppresses the usual independent beginning of important
+dialogue; the gatekeepers are excluded from this restriction. `C_RefuseTalk` self-indulgently
+the crime does not read: cold refusal to hear about the murder must be ensured
+rule 4b. a single lowering of the projection is not enough.
 
-Дом — отдельная проверка после убийства в `B_AssessPlayer` и собственное
-восприятие `ASSESSENTERROOM`. `B_AssessEnterRoom` требует героя не дальше
-1000, NPC в комнате героя либо с отрицательной portal guild, отсутствие
-`ZS_Attack`, `NPCTYPE_FRIEND`, дружеского отношения к герою и роли привратника.
-Для стоящего или крадущегося героя требуется видимость, кроме уже идущего
-`ZS_ObservePlayer`. `GIL_NONE` исключён; спящий NPC вне комнаты не реагирует.
-В публичной комнате начинается наблюдение, а не изгнание. Для частной комнаты
-`C_NpcIsBotheredByPlayerRoomGuild` требует положительную гильдию портала,
-совпадающую с гильдией NPC либо дружественную ей. Проверяется гильдия комнаты,
-а не точный id хозяина украденной вещи.
+Home – a separate check after the murder in `B_AssessPlayer` and its own
+perception `ASSESSENTERROOM`. `B_AssessEnterRoom` he's not gonna want to be a hero anymore
+1000, NPC in the hero room or with negative portal guild, no
+`ZS_Attack`, `NPCTYPE_FRIEND`, friendly attitude to the hero and the role of the gatekeeper.
+For a standing or stealing hero, visibility is required, except for the one already going
+`ZS_ObservePlayer`. `GIL_NONE` excluded; sleeping NPC outside the room does not respond.
+In a public room, surveillance begins, not expulsion. For a private room
+`C_NpcIsBotheredByPlayerRoomGuild` requires a positive portal guild,
+co-existing with or friendly to the NPC Guild. Room guild checked,
+not the exact id of the owner of the stolen item.
 
-| NPC в подходящем частном доме | Без дела | `sheep` | `attack` | `theft` | `murder` |
+| NPC privately | No business | `sheep` | `attack` | `theft` | `murder` |
 |---|---|---|---|---|---|
-| Стража `MIL`/`PAL`, наёмник `SLD` (также `DJG`) | `GETOUTOFHERE`, затем бой | То же | То же | То же | То же, если раньше не начался бой за убийство |
-| Горожанин `VLK` | `WHYAREYOUINHERE`, без боя за ожидание | `GETOUTOFHERE`, затем бой | То же | То же | То же, если раньше не начался бой за убийство |
-| Крестьянин `BAU`/`OUT` | `WHYAREYOUINHERE`, без боя за ожидание | `GETOUTOFHERE`, затем бой | То же | То же | То же, если раньше не начался бой за убийство |
-| Маг `KDF`/`NOV` | `WHYAREYOUINHERE`, без боя за ожидание | `GETOUTOFHERE`, затем бой | То же | То же | То же, если раньше не начался бой за убийство |
-| Бандит `BDT` | `WHYAREYOUINHERE`, без боя за ожидание | `GETOUTOFHERE`, затем бой | То же | То же | То же |
+| Guards `MIL`/`PAL`,a hired man `SLD` (also `DJG`) | `GETOUTOFHERE`, fight | Same thing | Same thing | Same thing | Same thing if the murder fight didn't start before |
+| Townman `VLK` | `WHYAREYOUINHERE`, wait-and-see | `GETOUTOFHERE`, fight | Same thing | Same thing | Same thing if the murder fight didn't start before |
+| peasant `BAU`/`OUT` | `WHYAREYOUINHERE`, wait-and-see | `GETOUTOFHERE`, fight | Same thing | Same thing | Same thing if the murder fight didn't start before |
+| Maggie `KDF`/`NOV` | `WHYAREYOUINHERE`, wait-and-see | `GETOUTOFHERE`, fight | Same thing | Same thing | Same thing if the murder fight didn't start before |
+| Bandit `BDT` | `WHYAREYOUINHERE`, wait-and-see | `GETOUTOFHERE`, fight | Same thing | Same thing | Same thing |
 
-`ZS_ClearRoom` подходит к ближайшей точке пути героя, поворачивается и выбирает
-оружие перед `GETOUTOFHERE`. Если гильдия комнаты по-прежнему мешает NPC,
-через **более 5 секунд** после предупреждения вызывает
-`B_Attack(..., AR_CLEARROOM, 0)`. `AR_CLEARROOM` отсутствует в списке причин
-убивать: это бой до падения. Выход героя из подходящей комнаты или переход
-в публичную завершает состояние, даёт `YESGOOUTOFHERE` и возвращает распорядок.
-Обращение к NPC внутри `ZS_ClearRoom` повторяет предупреждение. В подходящем
-частном доме путь с `theft` даёт нужное изгнание; его сохраняем.
-Но `INIT_SUB_NEWWORLD_PART_FARM_01` явно назначает `farm01`, `farm02`, `farm03`
-гильдии `GIL_PUBLIC` (для `farm03` после продажи одежды — `GIL_NONE`). Поэтому
-дом Лобарта не проходит частную ветку даже при известной краже: одной проекции
-здесь недостаточно. Слой 4б удерживает вход и выгоняет по знанию домочадца и
-настоящему дому из распорядка, не меняя гильдию портала. Само нахождение в частном доме по ванильным
-правилам остаётся самостоятельным поводом: незнающие NPC из первой строки
-умеют выгонять и без преступления.
+`ZS_ClearRoom` he approaches the nearest point of the hero’s path, turns and chooses
+weapon `GETOUTOFHERE`. If the guild of the room still interferes NPC,
+ ** 5 seconds** after warning, causes
+`B_Attack(..., AR_CLEARROOM, 0)`. `AR_CLEARROOM` missing from the list of reasons
+killing: This is a fight before falling. The hero’s exit from the appropriate room or transition
+c Publicly completes the state, gives `YESGOOUTOFHERE` and returns the schedule.
+ NPC appeal within `ZS_ClearRoom` repeats warning. In a suitable
+the way with `theft` gives the desired expulsion; we keep it.
+But `INIT_SUB_NEWWORLD_PART_FARM_01` clearly does `farm01`, `farm02`, `farm03`
+ `GIL_PUBLIC` Guild (for `farm03` after clothing sales — `GIL_NONE`). Therefore
+lobart's house doesn't pass a private branch even in a known theft: one projection
+here isn't enough. Layer 4b He holds the door and drives out the householder according to knowledge; and
+the real house from the routine, without changing the portal guild. The very presence in a private house on vanilla
+the rules remain an independent reason: the ignorant of NPC from the first line
+they can kick out without a crime.
 
-Новости не зависят от смелости. `DIA_AMBIENT_NEWS` доступен в `ZS_Talk`
-при ненулевом деле: `sheep` → `SHEEPKILLER_CRIME`, `attack` → `ATTACK_CRIME`,
-`theft` → `THEFT_CRIME`; отдельного `MURDER_CRIME` нет. Далее говорит о своём
-законе, если у законника ещё нет долга, и завершает обработку диалогов:
+News is not about courage. `DIA_AMBIENT_NEWS` available `ZS_Talk`
+non-zero: `sheep` → `SHEEPKILLER_CRIME`, `attack` → `ATTACK_CRIME`,
+`theft` → `THEFT_CRIME`; there is no separate `MURDER_CRIME`. He goes on to say his own
+law, if the lawyer does not have a debt, and completes the processing of dialogues:
 
-| NPC | Реплика о законе после реплики дела |
+| NPC | Remarks on the law after the case's remark |
 |---|---|
-| `MIL`/`PAL`, `VLK` | `PAL_CITY_CRIME` для героя-паладина без долга Хагену; иначе `MIL_CITY_CRIME` для героя-милиционера без долга Андре; иначе `CITY_CRIME` без долга Андре |
-| `BAU`, `SLD` | `FARM_CRIME`, если `LEE_SCHULDEN <= 0` |
-| `KDF`, `NOV` | `MONA_CRIME`, если `PARLAN_SCHULDEN <= 0` |
-| `OUT`, `BDT` | Нет подходящей реплики закона; остаётся реплика дела, если она есть |
+| `MIL`/`PAL`, `VLK` | `PAL_CITY_CRIME` for a paladin hero without debt to Hagen;  `MIL_CITY_CRIME` for a hero-policeman without debt Andre;  `CITY_CRIME` without debt Andre |
+| `BAU`, `SLD` | `FARM_CRIME`, if `LEE_SCHULDEN <= 0` |
+| `KDF`, `NOV` | `MONA_CRIME`, if `PARLAN_SCHULDEN <= 0` |
+| `OUT`, `BDT` | There's no proper line of the law; there is a line of the case, if there is one |
 
-Члены старого лагеря дополнительно используют `OC_CRIME` при отсутствии
-долга Гаронду. Слой 3 уже заменяет источник уровня в условии и программе
-новостей на личное знание говорящего, сохраняя SVM и прочие условия. Этот путь
-надо оставить, не выдавая услышателю чужое знание закона и не превращая
-подозрение в новость.
+The old camp members are also using the `OC_CRIME` absent
+debt. The 3 layer is already replacing the level source in the condition and program
+information on the personal knowledge of the speaker, maintaining SVM and other conditions. This way
+it is necessary to leave without giving to the hearer another’s knowledge of the law and without transforming the
+news-suspection.
 
-### Ворота города после слоя 3
+### City gate after the layer 3
 
-У `MIL_310` и `MIL_333` родной `FIRSTWARN` сбрасывает `AIV_PASSGATE`, если
-`B_GetGreatestPetzCrime >= CRIME_ATTACK` и текущий уровень отпущения совпадает
-с личным уровнем привратника. Порог включает нападение, кражу и убийство,
-но не овцу. При уже разрешённом прежде входе и несовпадении уровней снова
-разрешает проход. `MIL_310` опрашивает героя снаружи дальше 700 от
-`NW_CITY_ENTRANCE_MAIN`, `MIL_333` — дальше 1000 от
-`NW_CITY_MERCHANT_PATH_29`; ближе ставится отказ говорить на 5 секунд.
-Сам страж должен быть на своём посту, `GP_NONE`, без отказа говорить.
-Важная реплика кражи — «Мы не потерпим здесь грязных воров!»; дальше оба
-предупреждают при следующем шаге на 50 единиц внутрь и нападают при ещё одном
-таком шаге. Родной `AR_GUARDSTOPSINTRUDER` входит в список причин убивать,
-поэтому его нельзя использовать как новую реакцию просто на встречу с вором.
+ `MIL_310` and `MIL_333` have native `FIRSTWARN` resetting `AIV_PASSGATE` if
+`B_GetGreatestPetzCrime >= CRIME_ATTACK` and the current level of release is the same
+personal-level gatekeeper. Threshold includes assault, theft and murder,
+but not a sheep. If the previously allowed entry and non-match levels again
+permit passageway. `MIL_310` he is questioned from the outside beyond 700
+`NW_CITY_ENTRANCE_MAIN`, `MIL_333` — further 1000
+`NW_CITY_MERCHANT_PATH_29`; failure to speak in 5 seconds is more likely.
+The guard must be at his post, `GP_NONE`, without refusing to speak.
+The theft is a very important "line: We will not tolerate dirty thieves here.!"; further
+warn at the next step on the 50 units inwards and attack at another
+step.  `AR_GUARDSTOPSINTRUDER` is on the list of reasons to kill,
+so it can't be used as a new reaction just to meet a thief.
 
-Текущее исполнение ворот после исправлений слоя 4б и разговорного шага 1
-от 2026-10-21:
+Current execution of the gate after layer corrections 4b and the speaking step 1
+from 2026-10-21:
 
-| Путь ворот | Как работает сейчас |
+| Gateway | How it works now |
 |---|---|
-| `MIL_310/333_FIRSTWARN` | PETZ проецируются перед родной программой без условия `DIR_CRIME_LAW_CITY` на весь диалог. Пустой закон сохраняет обычную остановку; известное неоплаченное преступление отзывает прежний `PASSGATE` и исключение от взятки |
-| `MIL_310_PASSIERSCHEIN` | Родной пропуск и первый вход доступны по исходному условию после оплаты; перед условием и исполнением проверяется `city_entry_blocked()` |
-| `MIL_310/333_BRIBE` | Родные 100 золотых ставят `PASSGATE` обоим и личный уровень говорящего — текущий плюс 1. Разговорная сделка с `let_pass: true` начинает со 100, допускает торг до 60 и исполняется по Y. Оба пути закрыты при известном неоплаченном преступлении; `absolved` не пишут |
-| `MIL_310_ZUMSCHMIED`, `DIA_ADDON_MIL_310_STADTWACHE_CONSTANTINO` | Разрешающая ветка родного узла проверяется через `story_eval`, при исполнении действует тот же закон. Травы и журнал проходят также через `accept_quest`: `_bridge` переводит `AIV_PASSGATE` и `B_CHECKLOG` во внутренние эффекты |
-| `MIL_310/333_PERM` | Родные `ZS_Talk` и `PASSGATE=true` сохраняются; дополнительная проверка закона действует и после старой взятки |
-| `MIL_305`, `PAL_205`: `FIRSTWARN`, `PASSAS*`, `PERM` | Программа проецирует закон перед родной логикой вместо условия наличия дела на весь диалог. При чистом законе `FIRSTWARN` снова доступен, известное неоплаченное преступление закрывает разрешающие узлы. Разговорный `let_pass` есть у `305`, взяток он не берёт |
-| `let_pass{basis: "claim"}` | Страж на посту разрешает вход после реплики и пишет принятое заявление `gate_claim` с текстом, ссылкой на NPC и игровым временем. Преступление закрывает и этот путь; раскрытие лжи — следующий PR |
+| `MIL_310/333_FIRSTWARN` | PETZ projected before the native program without the condition `DIR_CRIME_LAW_CITY` for the entire dialogue. Empty law keeps the usual stoppage; known unpaid crime revokes former `PASSGATE` and bribe exemption |
+| `MIL_310_PASSIERSCHEIN` | Native Pass and first entry are available on the initial condition after payment; before the condition and execution is checked `city_entry_blocked()` |
+| `MIL_310/333_BRIBE` |  100 Gold natives put `PASSGATE` on both and the speaker's personal level is a current plus 1. A conversational deal with `let_pass: true` start 100, allows for trading before 60 and performed Y. Both tracks closed in known unpaid crime; `absolved` write |
+| `MIL_310_ZUMSCHMIED`, `DIA_ADDON_MIL_310_STADTWACHE_CONSTANTINO` | The permission branch of the native node is checked through `story_eval`, the same law applies when executed. Herbs and journals also pass through `accept_quest`: `_bridge` translates `AIV_PASSGATE` and `B_CHECKLOG` into internal effects |
+| `MIL_310/333_PERM` |  `ZS_Talk` and `PASSGATE=true` are still in existence; additional checks of the law are valid after the old bribe |
+| `MIL_305`, `PAL_205`: `FIRSTWARN`, `PASSAS*`, `PERM` | The program projects the law before the native logic instead of the condition of having a case on the whole dialogue. Under Pure Law `FIRSTWARN` is Once Again Available, a Known Unpaid Crime Closes Permissive Nodes. Conversational `let_pass` eat `305`He's not taking bribes |
+| `let_pass{basis: "claim"}` | The guard at the post allows entry after the line and writes the accepted `gate_claim` statement with text, a reference to NPC and game time. Crime closes this path too; the revelation of lies is the following PR |
 
-Полное описание расширения, выключателя и сценария — [«Ворота города»](gates.md).
+Full description of the expansion, switch and scenario — ["City gate"](gates.md).
 
-Решение слоя 4б сохраняет несмертельное изгнание из дома и родные новости,
-а самостоятельное требование пострадавшего направляет в существующий `Amends`.
-Небоевым слышавшим не оставляется ванильный уровень `murder`; смелого из общины
-и стража известного закону убийцы выбирает наше правило. Исправленный патч
-слоя 3 сохраняет обычный вход после оплаты и закрывает обходы через разрешающие
-диалоги; разговорный шаг 1 использует ту же проверку закона.
+Solutions of the layer 4b maintain non-fatal exile from home and native news,
+a the victim's claim shall be directed to the existing `Amends`.
+Noncombat hearing does not leave vanilla level `murder`; community-minded
+and the guard of a known murderer chooses our rule. Corrected patch
+ 3 layer retains normal entry after payment and closes bypasses through permitting
+dialogue;  1 's conversational step uses the same law check.
 
-## Что уже есть у нас — образец лжи
+## What we already have is a pattern of lies
 
-Всё, что нужно преступлениям, уже сделано для лжи. Это шаблон, его обобщаем:
-- **что NPC видел** — `Sighting` у каждого NPC, в `memory.sqlite3` по веткам сохранений (sightings.py). Но там место и вид героя, а не его дела;
-- **поимка** — `catch_lie` (строки «видел» и «со слов»), `ask_witness` → факт `testimony`;
-- **слухи** — `Rumors` (social.py): связи по распорядку и квестам, разбойники только между собой, свежесть 2 дня, число переходов по видам. Сейчас ходят только ложь, нарушенный долг, пропущенная встреча;
-- **доверие** — `Trust.of` из фактов хроники, без чисел, в сводке разговора;
-- **отношение** — `Intent.attitude` (hostile…devoted); враждебный бой — `B_Attack`;
-- **заботы** — `concerns.py`: NPC сам подходит к герою по делу;
-- **последствия и искупление**:
-  - `LieConsequences` переписывает свои диалоги жертвы патчами графа;
-  - `Amends` — сюжетка «загладь»: штраф, отказ в услугах до оплаты;
-  - сделки `forgive` и `silence` — прощение и плата за молчание;
-- **сундуки** — владелец знает содержимое и замечает пропажу («кто-то в нём рылся»), но без факта и подозреваемого;
-- **следы** — физика пишет обломки и шум (v36–v40); `catch_lie` умеет опираться на следы.
+Everything that crime needs is done for lying. It's a pattern, generalizing it:
+- ** NPC saw** — `Sighting` each NPC, in `memory.sqlite3` on the save branches (sightings.py). But there is the place and the look of the hero, not his deeds;
+- **catch** — `catch_lie` (the lines "seen" and "from"words,) `ask_witness` → `testimony`;
+- **rumor** — `Rumors` (social.py): communication by routine and quests, robbers only among themselves, freshness of 2 day, number of transitions by type. Now there are only lies, broken duty, missed meeting;
+- **trust** — `Trust.of` from the facts of the chronicle, without numbers, in the summary of the conversation;
+- **attitude** — `Intent.attitude` (hostile…devoted); battle-fight — `B_Attack`;
+- **care** — `concerns.py`: NPC he's approaching the hero on the case;
+- **consequences**:
+  - `LieConsequences` rewrites his victim dialogues with count patches;
+  - `Amends` — plot "sweep": fine, denial of services before payment;
+  -  `forgive` and `silence` deals – forgiveness and payment for silence;
+- **chest** — the owner knows the contents and notices the missing ("someone was rummaging through it"), but without the fact and the suspect;
+- **traces** — physics writes debris and noise (v36–v40); `catch_lie` traceable.
 
-Чего нет:
-- записи дел героя;
-- свидетелей дел;
-- общин и закона;
-- своих реакций на поступок героя.
+What's not:
+- file-book;
+- witness;
+- community and law;
+- your reaction to the hero's actions.
 
-## Устройство
+## Design
 
-**Дело** (`crime`) — факт хроники, правда:
-- вид — по шкале ванили:
-  - `sheep` — убил чужую овцу;
-  - `attack` — ударил человека;
-  - `theft` — взял чужое, обчистил сундук или карман;
-  - `murder` — убил человека;
-- кто пострадал: человек или община;
-- что взято и сколько;
-- где и когда;
-- свидетели — кто его воспринял. Свидетель — NPC, до которого дошло восприятие движка, то есть кто был в его дальности и видел.
+**Case** (`crime`) — factually, really:
+- vanilla:
+  - `sheep` — slay;
+  - `attack` — kick human;
+  - `theft` — I took someone else's, cleaned my chest or pocket;
+  - `murder` — killed;
+- who is affected: person or community;
+- what's taken and how much;
+- where and when;
+- witnesses, who have taken him away. The witness is NPC, who has reached the perception of the engine, that is, who was in its range and saw it.
 
-Вход в чужой дом и обнажённое оружие — поводы для реакции слоя 4, а не виды преступлений.
+Entering someone else’s house and nude weapons are the reasons for the reaction of the 4 layer, not the types of crimes.
 
-У дела без свидетелей правда есть, а знающих нет.
+There are truths in a case without witnesses, but there are no witnesses.
 
-Община определяется строго ванильными помощниками: у `GIL_OUT=12` (Лобарт, батраки, охотники) `community: null`, законника нет; остаются личная память, слухи и возможность загладить вину перед пострадавшим.
+The community is defined strictly by vanilla assistants: `GIL_OUT=12` (Lobart, farmhands, hunters) has `community: null`, no lawyer; there are personal memories, rumors and the opportunity to make amends to the victim.
 
-**Знание** — у каждого NPC своё, три степени:
-- **видел** — свидетель, уверен;
-- **слышал** — слух, со слов такого-то, по связям `Rumors`; число переходов по тяжести дела;
-- **подозревает** — догадка по следам: хозяин заметил пропажу в сундуке или доме и вспоминает, кого видел рядом в то время (`Sighting`). Подозрение — не знание: NPC спрашивает, герой может соврать.
+**Knowledge** — each NPC has its own three degrees:
+- **saw** — witness, I'm sure;
+- **heard** — rumour, from what so-and-so, on the connections `Rumors`; number of transitions by severity;
+- **suspect** — the owner noticed a missing person in a chest or house and remembers who he saw next to him at that time (`Sighting`). Suspicion is not knowledge: NPC asks, hero can lie.
 
-**Закон** — у города, фермы, монастыря и старого лагеря свои законники: петцмастер и стража. У бандитов законника нет. Закон знает о деле, когда весть дошла до одного из законников.
-- **Весть идёт сама.** Свидетель из общины несёт её своему закону. Задержка зависит от тяжести и расстояния до законника: для кражи — игровые сутки, для убийства — часы. Свидетель-стражник сам и есть закон.
-- **Весть можно остановить**, пока она не дошла:
-  - договориться со свидетелем (`silence`);
-  - загладить вину перед пострадавшим (`forgive`, вернуть вещь);
-  - убить свидетеля — это новое дело со своими свидетелями.
-- **Знание закона** — наши переменные сюжета по общинам: тяжелейшее известное дело и штраф. Условия ванильных законников переписаны патчем графа на эти переменные. Счётчики скриптов больше никто не читает.
-- **Штраф уплачен** (`_PAYNOW`) — факт `absolved`. Закон общины прощает, но пострадавший помнит и доверяет меньше, пока сам не простит.
+**Law** — the city, farm, monastery and old camp have its own lawyers: the petsmaster and the guard. The gangsters don't have a lawyer. The law knows about the case when the news reached one of the lawyers.
+- **The news is coming.** A witness from the community carries it to his law. The delay depends on the severity and distance to the lawyer: for theft – game day, for murder – hours. The witness guard is the law itself.
+- **News can be stopped**, until she got there:
+  - witness (`silence`);
+  - make amends to the victim (`forgive`, return the item);
+  - killing a witness is a new matter for your witnesses.
+- **Knowledge of the law** — our variable plots by community: the hardest known case and the fine. The terms of vanilla lawyers are rewritten by a graph patch on these variables. No one reads script counters anymore.
+- **Fine paid** (`_PAYNOW`) — fact `absolved`. The law of the community forgives, but the victim remembers and trusts less until he forgives himself.
 
-**Репутация общины** — то, что знают её люди. Её видит сводка разговора человека этой общины:
-- «в городе говорят, что ты…» — для дел, которые слышал этот NPC;
-- «стража ищет вора» — если знает закон.
+**Community reputation** — what her people know. It's seen by a summary of a conversation from a person in this community:
+- "they say you are a man," for those who have heard this NPC;
+- "the guard is looking for" a thief, if he knows the law.
 
-Торговцы и заказчики общины решают по ней сами, характером: отказать, поднять цену, следить за вором.
+The merchants and customers of the community decide on it themselves, the character: refuse, raise the price, watch the thief.
 
-**Реакция на месте** — что делает свидетель в момент дела. Это последний слой, самый рискованный: мост держит восприятие героя, сервер решает, а при молчании за 0,6 с восприятие уходит скриптам, как с угрозами сейчас. Меню свидетеля:
-- крикнуть;
-- потребовать вернуть;
-- избить вора и забрать своё (`AR_THEFT`: бой до падения, не до смерти);
-- позвать стражу;
-- убежать;
-- промолчать и запомнить;
-- не заметить. Разбойнику кража у чужих безразлична.
+**Reactions on the ground** — what does a witness do at the time of the case. This is the last layer, the most risky: the bridge holds the perception of the hero, the server decides, and with silence for 0,6, the perception goes to scripts, as with threats now. Witness menu:
+- shout;
+- demand;
+- beat the thief and take yours (`AR_THEFT`: fight before falling, not to death);
+- call out;
+- run away;
+- silence;
+- overlook. The robber doesn't care about stealing from strangers.
 
-## Пример, на котором проверяем
+## The example we're checking on
 
-Сохранение 1, ферма Лобарта, глава 1:
-1. Герой берёт вещь в доме Лобарта при Хильде.
-2. Хильда видела и говорит Лобарту.
-3. Лобарт в разговоре знает о краже. Герой отпирается — Хильда видела, ложь поймана.
-4. Если купить молчание Хильды до её рассказа, Лобарт не узнает. Если он уже знает, можно вернуть вещь и загладить вину перед ним.
+ 1 Preservation, Lobart Farm, Head 1:
+1. Hero takes the thing at Lobart's house under Hilda.
+2. Hilda saw and says to Lobart.
+3. Lobart in conversation knows about the theft. Hero unlocks - Hilda saw, lies caught.
+4. If you buy Hilda's silence before she tells you, Lobart won't know. If he already knows, you can return the thing and make amends with him.
 
-Лобарт и Хильда — `GIL_OUT`: у этого дела нет общины и законника. Проверяем личную память, ложь и молчание свидетеля.
+Lobart and Hilda - `GIL_OUT`: This case has no community and no lawyer. Checking the witness’s personal memory, lies and silence.
 
-Второй пример — кража без свидетелей:
-1. Герой обчищает сундук Лобарта, когда рядом никого нет.
-2. Лобарт открывает сундук, замечает пропажу и вспоминает, что видел героя у дома днём.
-3. Он спрашивает. Герой может соврать — и Лобарт поверит или нет по характеру.
+The second example is theft without witnesses:
+1. Hero clears Lobart's chest when no one is around.
+2. Lobart opens the chest, notices the missing person and remembers seeing the hero outside his house during the day.
+3. He's asking. A hero can lie, and Lobart will believe it or not.
 
-Закон проверяем отдельно, на краже у горожанина:
+We check the law separately, on theft from the citizen:
 
-1. Герой берёт чужую вещь горожанина при свидетеле; община дела — город.
-2. Через игровые сутки свидетель доносит весть Андре. Андре родным диалогом требует штраф.
-3. Герой платит Андре — закон прощает, но пострадавший помнит, пока сам не простит.
-4. Если до передачи вести договориться с единственным свидетелем о молчании, Андре не узнает.
+1. The hero takes someone else's property in front of a witness; community.
+2. Through the game day, the witness delivers the news to Andre. Andre's native dialogue demands fine.
+3. The hero pays Andre – the law forgives, but the victim remembers until he forgives.
+4. If you negotiate with the only witness about silence before the transfer, Andre will not know.
 
-## Слои
+## Layers
 
-Каждый слой — свой PR и свой e2e на сохранении 1. Всё включено по умолчанию, `--no-crimes` выключает.
+Each layer has its PR and its e2e on the save 1. Everything is on by default, `--no-crimes` turns off.
 
-**Слой 1. Дело и свидетели (мост и протокол, сервер).** Ведёт сервер, реакции пока у скриптов.
-- Мост сообщает о деле героя с id: `hero_deed`.
-  - Вид, что взято: вещь и число.
-  - Чьё это: владелец вещи, комнаты (`Wld_GetPlayerPortalOwner/Guild`), сундука; гильдия.
-  - Кто воспринял — список NPC в дальности восприятия.
-  - Источники:
-    - подобрал вещь (`ASSESSTHEFT`);
-    - открыл чужой сундук (`ASSESSUSEMOB`);
-    - ударил или убил человека, убил овцу.
+**Layer 1. Case and witnesses (bridge and protocol, server).** Maintains the server, the reactions are still in scripts.
+- Bridge reports on hero case with id: `hero_deed`.
+  - View that is taken: thing and number.
+  - Whose is it: owner of the thing, room (`Wld_GetPlayerPortalOwner/Guild`), chest; guild.
+  - Who has received the list of NPC in the range of perception.
+  - Sources:
+    - pick up (`ASSESSTHEFT`);
+    - opened up (`ASSESSUSEMOB`);
+    - killed or killed a man, killed a sheep.
 
-    Сейчас `theft` приходит без вещи и хозяина, а `attack`/`murder` — с именем жертвы вместо id.
-- Карманная кража: исход `_DOIT` (успех или неудача) по золоту и вещам героя до и после и по `AIV_PLAYERHASPICKEDMYPOCKET`. Неудача — дело со свидетелем-жертвой, успех — без свидетелей.
-- Сервер, `crimes.py`, класс `Crimes`: решает, было ли дело преступлением, по правилам ванили. Чужое — владелец есть и это не герой; своя комната — не кража. Пишет `crime{…}` и для каждого свидетеля `crime_seen{npc, crime}`.
-- Общины по помощникам графа `C_NpcBelongsTo*`, законники — пять петцмастеров и стража общины.
-- Консоль `crimes`: дела ветки, свидетели, общины.
-- Проверка: кража у Лобарта при Хильде; сундук без свидетелей; удар по человеку; убийство овцы. Скрипты реагируют как раньше.
+     `theft` now comes without a thing and a host, and `attack`/`murder` comes with a victim name instead of a host id.
+- Pocket theft: `_DOIT` (Success or Failure) on the gold and the hero's belongings before and after `AIV_PLAYERHASPICKEDMYPOCKET`. Failure is a victim witness, success is without witnesses.
+-  `crimes.py` Server, `Crimes` Class: Decides whether a case was a crime, according to vanilla rules. The alien is the owner and it is not a hero; your room is not theft. Write `crime{…}` and for each witness `crime_seen{npc, crime}`.
+- Communities for assistants to the count `C_NpcBelongsTo*`, lawyers - five petzmasters and the guardian of the community.
+-  `crimes`: Branch cases, witnesses, communities.
+- Check: Theft from Lobart under Hilda; chest witnessless; punch; sheep-killing. Scripts react as before.
 
-**Слой 1 сделан ✅ 2026-10-18** (протокол v42, [protocol.md](protocol.md#дела-героя-v42)).
+**The 1 layer is made ✅ 2026-10-18** (protocol v42, [protocol.md](protocol.md#hero-affairs-v42)).
 
-- Мост v42 передаёт исходные `hero_deed`, владельцев и настоящих получателей восприятия.
-  Предмет фиксируется до объединения с инвентарём, состояние жертвы — до реакции на урон.
-  `npc_event`, `NpcObserver::intercept`, доставка скриптам и счётчики PETZ не изменены.
-- [crimes.py](../server/src/gothic_ai/crimes.py) пишет `crime` и `crime_seen` в ветку хроники;
-  `--no-crimes` отключает запись, консоль `crimes` показывает дела, свидетелей и общины.
-  Община и петцмастеры берутся из помощников и узлов графа.
-- Карманная кража определяется по полному инвентарю героя и флагам жертвы до/после
-  родного выбора. Покрыты 255 вариантов, включая `DIA_CASSIA_PICKME_DOIT`.
-  Прирост вещей подтверждает успех даже при старом `AR_Theft`; свидетелей успеха нет.
-- Открытие сундука — исходное действие без `crime`; кража записывается при переносе вещи.
-  У овцы ваниль не хранит NPC-хозяина: своя героя имеет `AIV_ToughGuy`, чужая — нет;
-  община определяется по реальному свидетелю. Без данных община остаётся неизвестной.
+- The v42 Bridge transmits the original `hero_deed`, owners and real receivers of perception.
+  The item is fixed before the combination with the inventory, the victim's condition - before the reaction to damage.
+  `npc_event`, `NpcObserver::intercept`, delivery to scripts and PETZ counters unchanged.
+- [crimes.py](../server/src/gothic_ai/crimes.py) writes `crime` and `crime_seen` in the Chronicle Branch;
+  `--no-crimes` disables recording, `crimes` console shows cases, witnesses and communities.
+  The community and petzmasters are taken from the assistants and nodes of the count.
+- Pocket theft is determined by the hero’s complete inventory and the victim’s before/after flags
+  choice.  255 options are covered, including `DIA_CASSIA_PICKME_DOIT`.
+  The growth of things confirms success even in the old `AR_Theft`; no witnesses of success.
+- Opening the chest - the initial action without `crime`; theft is recorded when carrying the item.
+  Vanilla does not store a NPC-host: its hero has `AIV_ToughGuy`, someone else does not;
+  the community is determined by a real witness. Without data, the community remains unknown.
 
-**В игре:** `SCENARIO=crimes`, сохранение 1, `LLM=fake` — **27 проверок, 0 ошибок**:
+**In game:** `SCENARIO=crimes`, preservation 1, `LLM=fake` — **27 checks 0 mistake**:
 
-- Вещь, выброшенная Лобартом родным путём и поднятая героем в доме: `theft`,
-  `owner: BAU_950_LOBART`, свидетели — Лобарт и Хильда. `GIL_OUT=12` остаётся вне общин:
-  `community: null`, законника нет. Личную память ванили сохраняем.
-- Дом Маттео `NW_CITY_BED_MATTEO`: кража внутри, настоящий владелец — Маттео,
-  община — `city`, законник — Андре; восприятие получили `MIL_325_MILIZ` и `VLK_458_RUPERT`.
-  Мост передал и владельца комнаты с его данными. Классификация только по комнате покрыта
-  модульными тестами: игровой кубок имел NPC-владельца, отдельно эту ветку в e2e не проверяли.
-- `CHEST_LOBART` без свидетелей: `theft`, настоящий владелец — `BAU_950_LOBART`,
-  `witnesses: []`. Гильдия сундука — 8, NPC-владельца — 12: община дела остаётся `null`.
-- Ничье яблоко в поле не стало преступлением. Удар по Лобарту записан как `attack`
-  с id жертвы и свидетелями; смерть овцы — `sheep`, без выдуманного хозяина или общины.
-- Родной `C_Beklauen(65, 80)`: при ловкости 100 герой получил 80 золотых, свидетелей нет;
-  при ловкости 55 золото не прибавилось, свидетель неудачной попытки — жертва.
-- Сохранение и загрузка сохранили **2 из 2** фактов `crime`/`crime_seen`;
-  загрузка чистой ветки вернула **0 дел, 0 свидетельств**.
+- The thing Lobart threw away in his native way and raised by a hero in the house: `theft`,
+  `owner: BAU_950_LOBART`, witnesses, Lobart and Hilda. `GIL_OUT=12` stay out of the community:
+  `community: null`, no lawyer. Personal memory of vanilla is preserved.
+- Matteo's `NW_CITY_BED_MATTEO` House: Theft Inside, Real Owner - Matteo,
+  community - `city`, lawyer - Andre; perception was obtained by `MIL_325_MILIZ` and `VLK_458_RUPERT`.
+  The bridge passed and the owner of the room with his data. Classification by room only covered
+  modular tests: the game cup had a NPC-owner, separately this branch in e2e was not checked.
+- `CHEST_LOBART` without witnesses: `theft`, the real owner — `BAU_950_LOBART`,
+  `witnesses: []`. Chest Guild – 8, NPC – 12: community of cause remains `null`.
+- No one's apple in the field was a crime. Lobart's hit is recorded as `attack`
+   id victim and witnesses;  `sheep`, without a fictional host or community.
+-  `C_Beklauen(65, 80)`: with the agility of 100, the hero received 80 gold, no witnesses;
+  with the agility of 55, gold did not increase, the witness of the unsuccessful attempt was the victim.
+- Save and Download Save **2 from 2** Facts `crime`/`crime_seen`;
+  loading a clean branch returned **0  0 evidence, case studies**.
 
-**Проверки:** целевые тесты — **121 прошёл** (69 преступлений, 33 протокола, 19 CLI).
-Полный `pytest` на Ryzen — **1416 прошли, 4 пропущены**, 292,55 с. `ruff check` сервера чистый.
-После последних изменений сценария и документации полный прогон не повторялся.
-Игровые проверки выполнены на Mac после кода 75 («Ryzen занят»), со свежей сборкой,
-ожиданием свободного окна, отдельными портами и каталогами логов; все модели отключены.
-`rescue` — **8 проверок, 0 ошибок**; `m5c` — **4 проверки, 0 ошибок**.
-В `m5c` только тестовому планировщику дан вариант позы, отличный от текущей;
-рабочий планировщик не менялся.
+**Checks:**  **121 passed** (69 crimes, 33 protocol, 19 CLI).
+ `pytest` on Ryzen — **1416 passed, 4 missed**, 292,55 s `ruff check` server-clean.
+After the last changes in the script and documentation, the full run was not repeated.
+Game checks are performed on Mac after the 75 ("Ryzen is busy"), with fresh build,
+waiting for a free window, individual ports and log catalogs; all models are offline.
+`rescue` — **8 checks 0 mistake**; `m5c` — **4 checks, 0 errors**.
+In `m5c`, only the test planner is given a different posture than the current one;
+workplanner hasn't changed.
 
-**Слой 2. Знание, слухи и разговор (сервер) — сделан ✅ 2026-10-18.**
-- `crime_seen` — знание свидетеля:
-  - строка «видел» для `catch_lie`;
-  - ответ на `ask_witness`.
-- Слухи о делах по связям `Rumors`. Новые виды:
-  - `theft`, `attack`, `murder` и прочие;
-  - переходы по тяжести;
-  - `silence` останавливает рассказчика.
-- Подозрение: хозяин заметил пропажу в сундуке → кого он видел рядом в то время (`Sighting`) → забота спросить героя (`concerns`). Пропажа из дома и удачная карманная кража — позже.
-- Сводка разговора: что этот NPC знает о делах героя и с чьих слов. Отношение и доверие меняются, как после пойманной лжи.
-- Сделки: `forgive` — простить дело, `silence` — молчать, `repay` — вернуть вещь или стоимость.
-- Модель — только разговорная, в разговоре, без новых вызовов.
-- Проверка: Лобарт знает со слов Хильды; ложь героя поймана; сделка молчания со свидетелем останавливает слух; подозрение по сундуку.
+**Layer 2. Knowledge, Rumors and Conversation (Server) – done ✅ 2026-10-18.**
+- `crime_seen` — witness:
+  - line "saw" for `catch_lie`;
+  - reply `ask_witness`.
+- Rumors of communications cases `Rumors`. New species:
+  - `theft`, `attack`, `murder` others;
+  - weight-transition;
+  - `silence` stops the narrator.
+- Suspicion: the owner noticed the missing in the chest → who he saw next to at the time (`Sighting`) → concern to ask the hero (`concerns`). Loss of home and successful pickpocketing - later.
+- Summary of conversation: what this NPC knows about the hero's affairs and from whose words. Attitudes and trust change, as if they were caught lying.
+-  `forgive` – to forgive the case, `silence` – to keep silent, `repay` – to return the thing or value.
+- Model – only conversational, in conversation, without new challenges.
+- Check: Lobart knows from Hilda's words; hero lie; A silent plea with a witness stops hearing; chest-suspecting.
 
-Реализация слоя 2:
+Implementation of the layer 2:
 
-- Единая точка чтения — `Crimes.known(npc)`: `crime_seen` даёт «видел», `rumor` или
-  `testimony.crime_told` — «слышал» с рассказчиком и числом переходов, `crime_suspected` —
-  «подозреваешь». Все убеждения и сделки читаются из текущей ветки хроники. Пострадавший
-  без собственного наблюдения не получает знания автоматически. Сводка показывает только его дела.
-- Собственные дела — строки `Д1…` для существующего `catch_lie`; свидетельские — отдельные
-  строки `С1…` рядом с обычными показаниями о местонахождении. `ask_witness` сообщает только
-  настоящие `crime_seen` свидетеля за сутки до проверяемых слов, учитывает обещание молчать.
-  Проверка `heard`, факт `caught`, память, доверие и слух используют общий путь лжи;
-  у факта дополнительно есть `crime`. Квестовое убеждение для обычных слов не создаётся.
-- Первый рассказ идёт от настоящего свидетеля через связи `Social`, затем через того,
-  кто услышал. Отдельных вызовов модели для знания и передачи нет. Автоматический рассказ
-  и явная передача по поручению соблюдают тяжесть, свежесть и границу разбойников.
+-  `Crimes.known(npc)`: `crime_seen` gives "seen," `rumor` or
+  `testimony.crime_told` — "heard" with the narrator and the number of transitions, `crime_suspected` —
+  "suspect". All beliefs and transactions are read from the current branch of the chronicle. The victim
+  without observation, knowledge is not automatically acquired. The report only shows his actions.
+- Own business - `Д1…` lines for existing `catch_lie`; witness--individuals
+   `С1…` next to the usual location indications. `ask_witness` only
+  the real `crime_seen` of the witness the day before the verified words, takes into account the promise to keep silent.
+   `heard`, `caught`, memory, trust, and hearing use a common lie path;
+  fact is additionally `crime`. Quest persuasion is not created for ordinary words.
+- The first story comes from a real witness through `Social` connections, then through the,
+  heard. There are no separate challenges to the model for knowledge and transfer. Automatic storytelling
+  and explicit transmission on behalf of respect the heaviness, freshness and border of the robbers.
 
-| Вид | Переходов от свидетеля | Свежесть после получения |
+| Type | Witness-by-witness transitions | Freshness after receipt |
 | --- | ---: | ---: |
-| `theft` | 2 | 2 игровых дня |
-| `sheep` | 2 | 2 игровых дня |
-| `attack` | 3 | 2 игровых дня |
-| `murder` | 4 | 4 игровых дня |
+| `theft` | 2 | 2 playday |
+| `sheep` | 2 | 2 playday |
+| `attack` | 3 | 2 playday |
+| `murder` | 4 | 4 playday |
 
-Дело остаётся в памяти после прекращения пересказов. Несколько свидетелей — источники одного
-слуха. Полученное по `ask_witness` знание тоже можно передать дальше.
+The case remains in memory after the cessation of retellings. Several witnesses - sources of one
+hearing. The knowledge gained by `ask_witness` can also be transferred to the.
 
-| Знание NPC о непрощённом деле | Отношение | Доверие на слово |
+|  NPC knowledge of unforgivable case | Attitude | Trust in words |
 | --- | --- | --- |
-| Видел сам; либо пострадавший узнал слухом/свидетельством | `wary` | Подорвано: зачёт требует доказательства |
-| Знает об убийстве человека своей общины | `hostile` | Подорвано |
-| Слышал о деле против другого, убийство не своей общины | Без принудительной смены | Модель учитывает слух; формального запрета нет |
-| Только подозревает | Без принудительной смены | Герой может соврать |
-| Простил дело | Больше не ухудшается из-за этого дела | Это дело больше не подрывает доверие |
+| I saw it; or the person who has been exposed to the hearing or testimony | `wary` | Undercut: credit requires proof |
+| Knows about the murder of a man in his community | `hostile` | Blown |
+| Heard a case against another, killing not his community | No forced shifts | Model takes into account hearing; no formal ban |
+| Only suspects | No forced shifts | A hero can lie |
+| Forgive the case | It's not getting worse because of this case anymore | This case is no longer undermining trust |
 
-Убийство своей общины имеет приоритет; уже враждебного NPC не успокаиваем до `wary`.
-Это однократная начальная реакция при `crime_seen`, `rumor` или `testimony` о данном деле.
-Факт `crime_attitude{npc, crime, attitude}` сохраняет её применение в ветке, в том числе
-когда NPC уже был насторожен или враждебен. Дальше отношение решает разговорная модель:
-последующие ходы, повторные сведения и загрузка сохранения не отменяют её `friendly`.
-`prepare` уточняет `GUILD`/`NPCTYPE` и может один раз применить отложенную вражду за убийство
-своей общины, даже если до уточнения уже применилось `wary`; затем она тоже считается учтённой.
-Смена отношения передаётся без команды телу: восприятия, нападения и PETZ остаются у скриптов.
-Прощение не стирает другие обиды и отдельно пойманную ложь. Общину говорящего уточняем через
-существующий `story_eval` (`GUILD`, `NPCTYPE`), без изменения протокола.
+Killing your community takes priority; we do not calm down the already hostile NPC until `wary`.
+This is a single initial reaction in `crime_seen`, `rumor` or `testimony` about the case.
+ `crime_attitude{npc, crime, attitude}` keeps its use in the branch, including
+ NPC was already wary or hostile. Next, the relationship is decided by the conversational model:
+subsequent moves, re-information and downloading saves do not cancel it `friendly`.
+`prepare`  `GUILD`/`NPCTYPE` and can apply a delayed feud for murder once
+of the community, even if it has already been used before `wary`; then it's also considered counted.
+The change of attitude is transmitted without a command to the body: perceptions, attacks and PETZ remain in scripts.
+Forgiveness does not erase other offenses and separately caught lies. The community of the speaker is specified through
+existing `story_eval` (`GUILD`, `NPCTYPE`) without changing the protocol.
 
-- Подозрение появляется после `ChestDesk.looked`: пропавшая вещь сопоставляется с реальным
-  `crime` именно этого сундука и владельца. Вспоминаются люди в том же месте из книги мест
-  за ±30 игровых минут от кражи. `crime_suspected` хранит подозреваемого и исходный `Sighting`.
-  Герой даёт одноразовую заботу спросить; другие подозреваемые пока только записываются.
-  Никого не видел или место неизвестно — подозреваемого нет. Само дело подозрение не доказывает.
-- `CrimeRef` с ключом `crime:<id>` расширяет существующие сделки. Пострадавший может простить
-  известное дело; настоящий свидетель — обещать молчать. `repay` возвращает полное украденное
-  количество или оговорённую положительную сумму золота через `hero_gives`, без второй передачи.
-  `forgiven`/`silenced` пишутся только после успешного принятия и передачи. В сводке остаётся
-  «простил»/«обещал молчать»; от этого NPC дальше не идут ни дело, ни слух о лжи по нему.
-  Закон и донос пока не реализованы.
+- Suspicion appears after `ChestDesk.looked`: missing item is matched to real thing
+  `crime` this is the owner and the owner. People in the same place are remembered from the book of places
+  ±30 of minutes from theft. `crime_suspected` keep the suspect and the original `Sighting`.
+  The hero gives a one-time concern to ask; other suspects are still being recorded.
+  No one was seen or the location is unknown - no suspect. The case itself doesn't prove suspicion.
+- `CrimeRef`  `crime:<id>` expands existing transactions. The victim can forgive
+  famous; the real witness is to promise to keep quiet. `repay` returns the full stolen
+  A quantity or agreed positive amount of gold through `hero_gives`, without a second transfer.
+  `forgiven`/`silenced` only after successful acceptance and transmission. It's still in the report
+  "forgiveness/Pledge"to be silent"; there is no further NPC than the case or the rumor of lying about it.
+  The law and the denunciation have not yet been implemented.
 
-Сценарий `crime_talk` использует родную кражу серебряного кубка в доме Лобарта. Остальные
-фермеры стоят вдали; Хильда свободна и получает настоящее восприятие. После записи дела
-`start_activity` завершает её ванильную драку, герой имеет запас HP. Это подготовка разговора,
-а не перехват реакции. Встреча Хильды с Лобартом выбрана через gate слухов: случайность
-первого перехода убрана, проверки знания, молчания, свежести и переходов сохранены.
-Между сценами загружается чистое сохранение. В живом режиме идёт только первая сцена,
-реплики и вызов `catch_lie` остаются решением модели.
-Для открытия сундука Лобарт ставится на пол перед ним, а герой — в другом месте дома:
-точка кровати `BED_02` не подходит для начала взаимодействия. Лобарт родным действием
-достаёт одну монету, а `looked` учитывает это отдельно от монеты, украденной героем.
+ `crime_talk` script uses native silver cup theft at Lobart's home. Others
+farmers stand far away; Hilda is free and gets real perception. After the record
+`start_activity` he ends her vanilla fight, the hero has a reserve HP. It's a conversation preparation,
+not interception. Hilda's meeting with Lobart selected via gate rumors: randomness
+first transition removed, checks of knowledge, silence, freshness and transitions preserved.
+Between scenes, clean preservation loads. Only the first scene is in live mode,
+ `catch_lie` lines and call remain the solution to the model.
+To open the chest, Lobart is put on the floor in front of him, and the hero is placed elsewhere in the house:
+ `BED_02` bed point is not suitable for starting interactions. Lobart's native action
+the player takes out one coin, and `looked` takes this into account separately from the coin stolen by the hero.
 
-Проверки 2026-10-18:
+Checks 2026-10-18:
 
-- После правки однократного отношения: `test_crimes.py` + `test_crime_knowledge.py` на Ryzen —
-  **116 прошли**, включая сохранение решения модели после хода и загрузки и отложенную вражду.
-  Повторный `crime_talk`, `LLM=fake`, Ryzen — **26 проверок, 0 ошибок**. Ruff чистый;
-  полный pytest и живой прогон после этой правки не повторялись.
-- Новый e2e `crime_talk`, `LLM=fake`, сохранение 1, Ryzen: **26 проверок, 0 ошибок**.
-  Хильда — единственный настоящий свидетель; Лобарт узнаёт слухом и ловит отрицание по её
-  свидетельству. Принятая сделка молчания останавливает первый рассказ. В третьей сцене
-  настоящая кража из `CHEST_LOBART` без свидетелей, родное открытие владельцем, пропажа,
-  `crime_suspected` и забота спросить героя. Подготовка отлажена на позициях и ожиданиях;
-  код механики под игровой результат не подменялся.
-- Полный `scripts/ryzen.sh pytest`: **1556 прошли, 3 пропущены**, 309,51 с. До него целевые
-  модули: **213 прошли**. Последние уточнения общины и сброса забот проверены отдельно:
-  `test_crime_knowledge.py` + `test_concerns.py` — **47 прошли** на Mac, 6,11 с.
-- Существующий e2e `witness`, `LLM=fake`, сохранение 1, Ryzen: **9 проверок, 0 ошибок**.
-  Ложь о местонахождении по-прежнему ловится по свидетельству, отношение `wary`, доверие подорвано.
-- Один живой `crime_talk`, `LLM=chatgpt`, сохранение 1, Mac после свежей сборки:
-  **11 проверок, 0 ошибок**. В запросе Лобарта — кража кубка «со слов: Хильда».
-  Ответ: «А Хильда говорит, что ты взял мой серебряный кубок. Сам я этого не видел,
-  но одному твоему слову не поверю. Куда делся кубок?» Модель **не вызвала `catch_lie`**
-  и не запросила свидетельство; подсказку ради этого не меняли, повторного живого прогона не было.
-- `ruff check src tests` — чисто. Протокол остаётся **v42**, движок и PETZ не изменены;
-  закон, донос и перехват восприятий остаются следующим слоям.
+- After editing the single ratio: `test_crimes.py` + `test_crime_knowledge.py`  Ryzen —
+  **116 passed**, including saving the model solution after the move and load and delayed feud.
+  Repeated `crime_talk`, `LLM=fake`, Ryzen — **26 checks 0 mistake**. Ruff pure;
+  full pytest and live run after this edit was not repeated.
+- New e2e `crime_talk`, `LLM=fake`, preservation 1, Ryzen: **26 checks 0 mistake**.
+  Hilda is the only real witness; Lobart recognizes the hearing and catches the denial by her
+  testimony. The accepted deal of silence stops the first story. Third scene
+  real theft from `CHEST_LOBART` without witnesses, native discovery by owner, missing,
+  `crime_suspected` and the care of asking the hero. Preparation is based on positions and expectations;
+  mechanics code for the game result was not replaced.
+- Total `scripts/ryzen.sh pytest`: **1556 passed, 3 missed**, 309,51 s Prior to him, target
+  modules: **213 passed**. The latest community clarifications and resetting cares are checked separately:
+  `test_crime_knowledge.py` + `test_concerns.py` — **47 passed** on Mac, 6,11 s
+- Existing e2e `witness`, `LLM=fake`, preservation 1, Ryzen: **9 checks 0 mistake**.
+  Location lies still caught on evidence, `wary` attitude, trust eroded.
+- One live `crime_talk`, `LLM=chatgpt`, 1, Mac after fresh assembly:
+  **11 checks 0 mistake**. In Lobart's request - the theft of the cup "from the words: Hilda".
+  A: "And Hilda says you took my silver cup. I didn't see it myself,
+  but I won't believe a word you say. Where did the cup" go? Model **didn't call `catch_lie`**
+  and didn't ask for a certificate; the clue for this was not changed, there was no re-live run for this.
+- `ruff check src tests` — purely. The protocol remains **v42**, the engine and PETZ are unchanged;
+  law, denunciation and interception of perceptions remain the following layers.
 
-**Слой 3. Закон общин (сервер, патчи графа) — сделано, 18 октября 2026.**
+**Layer 3. Commons Law (server, graph patches) - done, 18 October 2026.**
 
-Закон считает только дела из хроники текущей ветки (`crime_law.py`), которыми владеет община
-с законником. У `community: null` и бандитов закона и штрафа общины нет. Свидетель-законник
-или страж сообщает сразу; другой свидетель **общины дела** — по таймеру. Слух или свидетельство
-из слоя 2, дошедшие до законника либо стража этой общины, сообщают сразу. Чужой горожанин
-не докладывает за ферму. Физического пути к законнику пока нет.
+The law only counts cases from the Current Branch Chronicle (`crime_law.py`) owned by the community
+law-abiding.  `community: null` and gangsters have no law and community penalty. The law-breaker witness
+or the guard reports immediately; another witness **community** - by timer. Hearing or testimony
+from the 2 layer, those who reached the lawyer or the guardian of this community, immediately report. Stranger townie
+he doesn't report back to the farm. There is no physical path to the lawyer yet.
 
-Страж определяется по настоящим `GUILD` и `NPCTYPE`, с теми же помощниками общин, что у слоя 1:
+The Guardian is determined by real `GUILD` and `NPCTYPE`, with the same community assistants as the layer 1:
 
-| Община | Законники | Страж |
+| Community | The lawmakers | Guard |
 | --- | --- | --- |
-| город | Андре, Хаген | MIL и PAL, кроме принадлежащих старому лагерю |
-| ферма | Ли | SLD; крестьяне BAU несут весть с задержкой |
-| монастырь | Парлан | маги KDF; послушники NOV несут с задержкой |
-| старый лагерь | Гаронд | MIL и PAL с лагерным NPCTYPE 3/4 |
-| бандиты | нет | закона нет |
+| township | Andre, Hagen | MIL  PAL, except those belonging to the old camp |
+| farm | Lee | SLD;  BAU farmers carry the news with delay |
+| monastery | parlan | magician KDF;  NOV novices carry with delay |
+| camp | garond | MIL and PAL with camp NPCTYPE 3/4 |
+| bandits | no | law |
 
-Законники всегда считаются представителями своего закона. Метаданные очевидца сохраняются
-в `crime_seen`, чтобы загрузка не зависела от кэша людей в сервере. Для старых фактов и
-получателей слуха сервер читает два существующих поля через `story_eval`.
+Lawyers are always considered to be the representatives of their law. Eyewitness metadata is preserved
+ `crime_seen` so that the download does not depend on the cache of people in the server. For the old facts and
+the server reads two existing fields through the `story_eval`.
 
-Первые значения задержек — константа `REPORT_DELAYS`, в игровых минутах:
+The first values of delays are the `REPORT_DELAYS` constant, in game minutes:
 
-| Дело | Задержка |
+| Case | Delay |
 | --- | --- |
-| кража, чужая овца | 1440 минут, сутки |
-| нападение | 720 минут, полсуток |
-| убийство | 120 минут, 2 часа |
+| stealing, stranger sheep | 1440 minute, day |
+| assault | 720 minutes, half a day |
+| murder | 120 minutes, 2 hours |
 
-Дедлайн считается от игровых часов дела. До него весть останавливают смерть этого свидетеля,
-его `silenced` по делу, `forgiven` пострадавшего и возврат через `repay` (`forgiven.paid`).
-Несколько свидетелей — несколько путей: молчание одного не закрывает другой. После доставки
-знание закона не отменяется задним числом. Приход записывается один раз:
-`crime_known{community, crime, how: guard|witness|rumor, via, at}`. Сделки и слухи теперь сохраняют
-точные игровые часы. Для фактов без часов, например смерти, первый опрос сохраняет
-`crime_law_time{event, at}`; повторная загрузка не назначает им новое время. Опрос идёт раз
-в секунду реального времени и просыпается на событиях. После загрузки сроки и остановки
-восстанавливаются из фактов загруженной ветки.
+Deadline counts from the game clock of the case. He's been stopped by the death of this witness,
+ `silenced` in the case, `forgiven` of the victim and return through `repay` (`forgiven.paid`).
+Several witnesses, several ways: one's silence does not close the other. After delivery
+knowledge of the law is not abolished retroactively. The arrival is recorded once:
+`crime_known{community, crime, how: guard|witness|rumor, via, at}`. Deals and rumors are now preserved
+play-clock. For facts without hours, such as death, the first survey
+`crime_law_time{event, at}`; reloading does not set them a new time. The poll is one-time
+in a second of real time, you wake up in the middle of a day. After loading, deadlines and stops
+recover from the facts of the loaded branch.
 
-`crime_law_graph.py` добавляет `DIR_CRIME_LAW_<COMMUNITY>` к условиям всех **24 настоящих узлов**:
-10 законников, 13 стражи и `DIA_PARLAN_DONTDISTURB` (город 17, ферма 2, монастырь 3, лагерь 2).
-Родное условие остаётся целиком. Замок открыт, только пока есть известные закону неоплаченные
-дела. Перед открытием сервер записывает четыре `PETZCOUNTER_<LOC>_*` поверх скриптовых:
-одно известное дело — одно прибавление, независимо от количества вещей. У бандитов ничего
-не переписывается.
+`crime_law_graph.py`  `DIR_CRIME_LAW_<COMMUNITY>` is added to all conditions **24 real-node**:
+10 lawmakers, 13 Guards and `DIA_PARLAN_DONTDISTURB` (city 17, 2 Farm, 3 Monastery, camp 2).
+The native condition remains entirely. The castle is open only as long as there are known unpaid
+affairs. Before opening, the server records four `PETZCOUNTER_<LOC>_*` scripted:
+one known thing is one addition, regardless of the number of things. The bandits have nothing
+non-recordable.
 
-Одного серверного опроса недостаточно: скрипты могут накрутить счётчик нового дела, пока замок
-уже открыт по старому. Поэтому перед родной программой каждого из 24 условий и перед
-`PETZMASTER` стоят присваивания счётчиков из `DIR_CRIME_PETZ_*`, только при открытом замке.
-Родная программа после них сохраняется без изменений. При закрытом замке скриптовые
-счётчики могут расти, но диалоги закона закрыты. Обычный валидатор проверяет эти программы
-с узким разрешением только на перечисленные узлы закона у сюжетных NPC; его общие
-правила для режиссёра не меняются.
+One server survey is not enough: scripts can wind up the counter of a new case while the lock is not enough
+it's open now. Therefore, before the native program of each 24 condition and before the
+`PETZMASTER` the `DIR_CRIME_PETZ_*` counters are assigned only when the lock is open.
+The program after them is maintained unchanged. With the lock closed, scripting
+counters may grow, but the law's dialogues are closed. A regular validator checks these programs
+with a narrow resolution only on the listed nodes of the law in the plot NPC; common
+the rules for the director don't change.
 
-Реплики, голоса, выборы, передача золота и `B_GrantAbsolution` остаются родными. Настоящий граф
-считает: одна кража — **50**, обычно число дел × 50, при убийстве ещё 500, потолок 1000.
-Если тяжелейшее дело — овца, штраф **ровно 100**, а не надбавка 100. `LASTPETZ*` сбрасываются
-при первом открытии без уже выставленного долга; существующий долг `_PAYLATER` и напоминание
-`PMSCHULDEN` живут родным путём.
+Lines, votes, elections, gold transfers and `B_GrantAbsolution` remain native. The real earl
+counts: one theft is **50**, usually number of cases × 50, while killing another 500, ceiling 1000.
+If the hardest thing is a sheep, the fine is **flatly 100**, not a surcharge 100. `LASTPETZ*` drop off
+first open without debt already issued; existing `_PAYLATER` debt and reminder
+`PMSCHULDEN` natively.
 
-Успешный родной `_PAYNOW` записывает `absolved{community, crimes}` с точным списком оплаченных
-дел. В существующем мосте `dialog_chosen.made` означает **добавленный сервером диалог**;
-у родного выбора это `false`, а не признак успеха. Сервер проверяет сброс родного `SCHULDEN`.
-Сразу после родного вызова `B_GrantAbsolution` программа закрывает наш замок и обнуляет
-проекцию, чтобы следующий опрос условия не восстановил оплаченные счётчики. Позднее
-дошедшее новое дело остаётся новым долгом. Память пострадавшего из слоя 2 не стирается.
+Successful native `_PAYNOW` records `absolved{community, crimes}` with an accurate payroll list
+affairs. In the existing bridge, `dialog_chosen.made` means **server-added dialogue**;
+this is `false`, not a sign of success. The server checks the reset of native `SCHULDEN`.
+Immediately after the native `B_GrantAbsolution` call, the program closes our lock and resets the system
+projection so that the next survey conditions do not restore paid counters. Later
+the new business remains a new duty. The memory of the victim from the 2 layer is not erased.
 
-Другие родные пути:
+Other Native Traits:
 
-- `DIA_PARLAN_WELCOME` → `B_GrantAbsolution(LOC_ALL=6)` записывает `absolved` всех общин
-  по уже существующим делам, включая ещё идущие вести. Старое дело после этого не воскресает.
-- `B_THORBEN_DELETEPETZCRIMEGRITTA`, три выбора `DIA_THORBEN_GRITTAHATTEGOLD_*`, **оставлен
-  ванили**: снимает сюжетное обвинение Гритты без id наблюдённого дела. Нельзя произвольно
-  списывать за него реальную кражу другого пострадавшего; наши неоплаченные дела сохраняются.
-- `DIA_HILDA_PFANNETOOLATE` → `B_MemorizePlayerCrime` **оставлен ванили**: скриптовый штраф
-  за просроченный квест о сковороде, а не воспринятая движком кража. Родные квестовые эффекты
-  выполняются; отдельное дело закона и свидетель для них не выдумываются. Счётчик не открывает
-  наш замок. При `--no-crimes` оба помощника снова целиком определяют ванильный закон.
+- `DIA_PARLAN_WELCOME` → `B_GrantAbsolution(LOC_ALL=6)`  `absolved` of all communities
+  on existing cases, including those still pending. The old case does not come back after this.
+- `B_THORBEN_DELETEPETZCRIMEGRITTA`, three choices `DIA_THORBEN_GRITTAHATTEGOLD_*`, ** left
+  vanilla **: removes Gritta's plot charge without id overseen case. You can't do it arbitrarily
+  to write off the actual theft of another victim for him; our unpaid cases are retained.
+- `DIA_HILDA_PFANNETOOLATE` → `B_MemorizePlayerCrime` **vanilla**: script-penalty
+  for an expired quest about a pan, not an engine-received theft. Native quest effects
+  carry out; the law is not a witness and the witness is not a witness. The meter won't open
+  castle. In `--no-crimes`, both assistants define the vanilla law again.
 
-В `DIA_AMBIENT_NEWS` заменяется только источник `B_GetPlayerCrime(self)` в условии и программе:
-родная ветка о преступлении получает тяжелейшее дело, которое **этот NPC** видел или слышал
-через `Crimes.known`; подозрения не становятся новостью. Остальные ветки и родные SVM-голоса
-сохранены. Перед программой идут обычные шаги: `set DIR_NEWS_CRIME = 0`, затем для каждого
-знающего NPC `if HLP_GETINSTANCEID(SELF) == sym NPC` записывает его уровень; родная программа
-читает `DIR_NEWS_CRIME`. Такое же вступление получает условие, если оно читает преступление.
-Сброс в начале каждого вызова не даёт знанию предыдущего говорящего перейти следующему.
-Выражение `cases` движок внутри программ не принимает; поиск выражением не используется.
-При новой вести и загрузке сервер пересобирает вступление из знания загруженной ветки.
+ `DIA_AMBIENT_NEWS` replaces only the `B_GetPlayerCrime(self)` source in the condition and program:
+home crime branch gets the hardest case **this NPC** has seen or heard
+via `Crimes.known`; suspicions do not become news. Other branches and native SVM voices
+preserved. The usual steps are followed by `set DIR_NEWS_CRIME = 0` for each program
+ NPC `if HLP_GETINSTANCEID(SELF) == sym NPC` is a recorder of his level; home-program
+read `DIR_NEWS_CRIME`. The same entry is conditional if it reads a crime.
+Resetting at the beginning of each call does not allow the knowledge of the previous speaker to pass to the next one.
+The expression `cases` engine within the programs does not accept; search expression not used.
+With new lead and boot, the server reassembles the introduction from the knowledge of the loaded branch.
 
-`crimes` показывает правду и законников, затем известные закону дела, неоплаченный долг,
-пути вести с игровым сроком, остановленные вести и причины. Патчи закона — только текущие
-статические проекции: они не пишутся в журнал патчей ветки. С `--no-crimes` сервис закона
-не создаётся, ни замков, ни замен программ, ни записей счётчиков нет. Движок и протокол v42
-не менялись; восприятия и телесные реакции остаются слою 4.
+`crimes` the truth and the law, then the law-known cases, the unpaid debt,
+the paths to play with the deadline, the news stopped and the reasons. Patches of the law - only current
+static projections: they are not written in the log of the patches of the branch. With `--no-crimes` service law
+no locks, no replacement programs, no counter records. Engine and protocol v42
+unchanged; perceptions and bodily reactions remain a layer 4.
 
-Проверки слоя 3:
+Layer checks 3:
 
-- `crime_law`, `LLM=fake`, сохранение 1, Ryzen — **18 проверок, 0 ошибок**, 44 с.
-  Маттео — единственный свидетель кражи; сразу после неё родной счётчик краж уже 1,
-  а замок города 0 и `PETZMASTER` отсутствует. Через игровые сутки приходит `crime_known`,
-  у Андре появляется родной диалог со штрафом 50. `_PAYNOW` уменьшает золото **100 → 50**,
-  пишет `absolved`, закрывает замок и оставляет знание Маттео. После загрузки чистой ветки
-  вторая кража и принятая сделка `silence` не дают вести даже после срока.
-  Движок принял все 24 замка и 37 замен программ без отклонений; перед загрузкой —
-  208 выполнений программ, 0 ошибок, 0 расхождений условий с проверяемым графом.
-- `vlie`, `LLM=fake`, сохранение 1, Ryzen — **14 проверок, 0 ошибок**, 28 с.
-  Лобарт узнаёт о лжи, теряет доверие, переписанные родные диалоги убирают скидку,
-  повторное выполнение не платит второй раз, после него скидка возвращается.
-  Подготовка использует существующего Йору на waypoint Лобарта: поиск места для
-  spawn-дубликата возле стены фермы не проходил проверку видимости.
-- Полный `scripts/ryzen.sh pytest`, один раз перед PR — **1691 прошёл, 3 пропущены**,
-  319,75 с. Три пропуска — проверки исходных ZenGin-сейвов, которых нет на Ryzen.
-  Включены **64 новых теста**: 44 закона, 10 патчей (с настоящим экспортом графа),
-  10 синхронизации сервера. Проверены страж, сроки, слух, четыре причины остановки,
-  `community: null`, счётчики до замка, оплаты и `LOC_ALL`, загрузки до и после вести,
-  отсутствие переноса знания между говорящими и недоступный свидетель другого мира.
-- Ruff по всем изменённым Python-файлам — чисто. Живую модель и полную регрессию e2e
-  не запускали.
+- `crime_law`, `LLM=fake`,  1, Ryzen — **18 checks 0 mistake**, 44.
+  Matteo is the only witness to the theft; and then immediately after that, the theft counter is home 1,
+   0 and `PETZMASTER` Castle are missing. Through the game day comes `crime_known`,
+  andre has a native dialogue with a fine 50. `_PAYNOW` reduce **100 → 50**,
+   `absolved`, closes the lock and leaves Matteo's knowledge behind. After loading a clean branch
+  the second theft and the accepted transaction `silence` do not allow to conduct even after the deadline.
+  The engine accepted all 24 lock and 37 replacement programs without deviations; before loading —
+  208 program executions, 0 errors, 0 discrepancies between conditions and the graph being checked.
+- `vlie`, `LLM=fake`,  1, Ryzen — **14 checks 0 mistake**, 28.
+  Lobart learns about lies, loses trust, rewritten native dialogues remove discounts,
+  repeated performance does not pay a second time, after it the discount is returned.
+  Preparation uses existing Yora on Lobart's waypoint: Finding a place to
+  spawn-the duplicate near the farm wall failed to pass visibility checks.
+- Full `scripts/ryzen.sh pytest`, once before PR — **1691 passed, 3 missed**,
+  319,75 s Three passes – checks of the original ZenGin saves, which are not on the Ryzen.
+   **64 new-test**: 44 Law, 10 Patches (with real graph export included),
+  10 server synchronization. Guards checked, deadlines, hearing, four reasons for stopping,
+  `community: null`, counters before locking, payment and `LOC_ALL`, download before and after,
+  lack of transference of knowledge between speakers and inaccessible witness to another world.
+- Ruff all modified Python files are clean. The Living Model and Total Regression e2e
+  never-start.
 
-**Слой 4а. Реакция свидетеля на месте — сделан ✅ 2026-10-19 (мост v44 и серверные правила).**
+**The 4 layer. Witness reaction to place - done 2026-10-19 (bridge v44 and server rules).**
 
-Мост удерживает `ASSESSTHEFT`, `ASSESSOTHERSDAMAGE` от героя и `ASSESSMURDER`
-человека или чужой овцы только у живого свободного человека вне разговора и боя,
-без `owner`. `ASSESSDAMAGE` оставлен скриптам для самозащиты. `DRAWWEAPON` и
-`ASSESSTHREAT` тоже оставлены им: предупреждения, дистанция и эскалация уже связаны
-со скриптовой самозащитой, а проверенные правила слоя 4а описывают именно совершённые дела.
-Вход в комнату и карманная кража не удерживаются.
+The bridge holds `ASSESSTHEFT`, `ASSESSOTHERSDAMAGE` from the hero and the `ASSESSMURDER`
+A man or a foreign sheep is only in the possession of a living free man, outside of conversation and combat,
+without `owner`. `ASSESSDAMAGE` left to scripts for self-defense. `DRAWWEAPON` and
+`ASSESSTHREAT` they are also left behind: warnings, distance and escalation are already linked
+with script self-defense, and the tested rules of the 4 layer describe exactly the deeds performed.
+Entrance to the room and pickpocketing are not held back.
 
-`HeroDeed` получает id до доставки восприятий. Свидетель добавляется до перехвата,
-один раз; поздняя `releaseHeld` не добавляет его снова и восстанавливает `ITEM`
-удержанной кражи. `perception_held.deed` и последующее `hero_deed.id` совпадают.
-Сервер ждёт факт и принятие действий не дольше 0,5 с; ещё 0,1 с оставлено на
-доставку вердикта до родного тайм-аута 0,6 с. Явный отрицательный результат
-классификации `Crimes` сразу даёт `scripts` с причиной `noncrime`, даже если
-`hero_deed` пришёл после удержания. Дубликат уже записанного дела и отсутствие
-ветки сохранения не считаются отрицательным результатом; неизвестное дело по-прежнему
-ждёт факт до срока. Кеш отрицательных результатов сбрасывается при смене игровой сессии.
-Нет дела, роли, свободного тела или
-подтверждения действия — один вердикт `scripts`. Уверенное молчание — `server`
-без телесного действия; знание `seen` сохраняется для слоя 5.
+`HeroDeed` get id before receiving perceptions. Witness added before interception,
+once; late `releaseHeld` does not add it again and restores it `ITEM`
+held-back. `perception_held.deed` and the subsequent `hero_deed.id` match.
+The server waits for the fact and takes action no longer than 0,5;  0,1 left on the
+delivery of the verdict to the native 0,6 timeout. Clear negative result
+ `Crimes` immediately gives `scripts` with a cause of `noncrime`, even if
+`hero_deed` came after the hold. Duplicate of the already recorded case and absence
+save branches are not considered a negative result; still-unknown
+wait beforehand. Cache of negative results is reset when changing the game session.
+No business, role, free body or
+confirmation of action - one verdict `scripts`. Confident silence — `server`
+non-corporeal;  `seen` knowledge is retained for the layer 5.
 
-Роли: хозяин вещи, комнаты или сундука; страж/законник общины дела; свой той же
-общины; чужой. Бандиты не защищают чужую общину. У дела без общины (Лобарт,
-`GIL_OUT`) свой имеет ту же гильдию и тот же дом по настоящему распорядку сна
-`ZS_GOTOBED`/`ZS_SLEEP`: известный дом `kind:house` из `PlaceBook` либо родную
-комнату `story_people.home_room`. У обеих кроватей Лобарта portal-сектор пуст;
-существующая карта относит их к одному дому `FARM1_INHOUSE`. Новых догадок по
-префиксам точек нет. Неизвестный дом оставляет роль неопределённой — `scripts`.
-Нет карточки характера — `courage=honesty=3`.
+Roles: Owner of a thing, room or chest; court-guard; same
+community; stranger. Bandits don't protect a foreign community. Business without community. (- Lobart,
+`GIL_OUT`) the same guild and the same house according to the real schedule of sleep
+`ZS_GOTOBED`/`ZS_SLEEP`: famous home `kind:house` from `PlaceBook` or native
+room `story_people.home_room`. Both Lobart beds have a portal sector empty;
+the existing map refers them to the same house `FARM1_INHOUSE`. New insights on
+no prefixes. Unknown house leaves the role of uncertain — `scripts`.
+No character card — `courage=honesty=3`.
 
-У настоящего Лобарта `courage=2`: без стражи рядом он требует вернуть вещь.
-Сценарий сначала проверяет эту карточку, затем временно ставит только в своей
-копии `courage=3`, чтобы проверить бой хозяина. Производственная карточка не меняется.
+The real Lobart `courage=2`: Without guards nearby, he demands the item back.
+The script first checks this card, then temporarily puts only in his own
+copies of `courage=3` to check host combat. The production card does not change.
 
-Первая таблица — константы в `crime_react.py`; трус — `courage≤2`:
+The first table is the constants in `crime_react.py`; coward — `courage≤2`:
 
-| Дело | Хозяин | Страж | Свой | Чужой |
+| Case | Master | Guard | Yours | Alien |
 |---|---|---|---|---|
-| Кража | `courage≥3`: крик и бой до падения; иначе зов ближайшей стражи или требование вернуть | Бой до падения | `honesty≥4`: зов стражи или крик; `honesty≤2`: молчит; иначе крик | Не вмешивается |
-| Нападение на другого | Жертва защищается скриптами | Бой до падения | `courage≥4`: помощь жертве; иначе крик, трус бежит | Смотрит |
-| Убийство | — | Ванильный смертельный бой с убийцей | `courage≥4`: бой; иначе крик и бегство | Трус бежит, остальные молчат |
-| Чужая овца | Бой до падения | Ванильный `AR_SHEEPKILLER` | Крик | Не вмешивается |
+| Theft | `courage≥3`: screaming and fighting before falling; call of the nearest guard or demand to return | Fight before the fall | `honesty≥4`: caller; `honesty≤2`: silently; shout | Don't interfere |
+| Attacking another | Victim defends himself with scripts | Fight before the fall | `courage≥4`: victim-assistance; or else scream, coward runs | Looking |
+| Murder | — | Vanilla death fight with killer | `courage≥4`: fight; squirming | Coward runs, the rest of us are silent |
+| Alien sheep | Fight before the fall | vanilla `AR_SHEEPKILLER` | Screaming | Don't interfere |
 
-Зов слышен в радиусе 2500 см от свидетеля: стражи общины получают `heard`
-от позвавшего, общий путь `CrimeLaw` сразу пишет `crime_known how=called`.
-Ближайший свободный страж начинает бой до падения. Сведения не получают стражи
-других общин или за пределами крика.
+Call heard within 2500 cm radius from witness: community guards receive `heard`
+the general path `CrimeLaw` immediately writes from the caller `crime_known how=called`.
+The nearest free guard begins the battle before the fall. The guards are not getting the information
+other communities or outside of the screaming.
 
-Родные SVM, проверенные по `GOTHIC.DAT` и `OU.BIN`: `DIRTYTHIEF` — кража/возмущение,
-`HANDSOFF` — предупреждение хозяина при требовании вернуть,
-`GUARDS` — зов стражи, `HELP` — нападение, убийство и крик о чужой овце.
-Без боя их исполняет `say_svm`; при `fight`/`flee` крик передаётся в `args.svm`
-механизма #189 после немедленного запуска состояния, чтобы очистка старой очереди
-не стёрла реплику. Всегда используются голос и озвучка самого NPC, без TTS и разговорной модели.
-У SVM нет буквальной реплики «верни»: `HANDSOFF` — родное требование убрать руки;
-новый диалог о возврате относится к 4б. Причины боя — `AR_THEFT`,
-`AR_GUARDSTOPSFIGHT` при помощи жертве, `AR_GUARDCALLEDTOTHIEF` при зове на вора,
-`AR_SHEEPKILLER` и `AR_HUMANMURDEREDHUMAN`. Мост ставит боевые AIV как `B_Attack`, но не вызывает
-`B_MemorizePlayerCrime`, чтобы не писать преступление второй раз.
+ SVM relatives tested for `GOTHIC.DAT` and `OU.BIN`: `DIRTYTHIEF` – Theft/Indignation,
+`HANDSOFF` — warning of the owner when requesting to return,
+`GUARDS` —  `HELP` – Assault, Murder and Screaming for a Stranger Sheep.
+They're not fighting `say_svm`;  `fight`/`flee` is a cry that is transmitted to `args.svm`
+mechanism #189 after immediately starting the state to clean the old queue
+I didn't erase the line. The voice and voice of NPC are always used, without the TTS or the spoken model.
+ SVM doesn't have a literal "take back" line: `HANDSOFF` is a native requirement to remove your hands;
+the new dialogue on returns is 4b. Reasons for combat — `AR_THEFT`,
+`AR_GUARDSTOPSFIGHT` with the help of the victim, `AR_GUARDCALLEDTOTHIEF` when calling for a thief,
+`AR_SHEEPKILLER` and `AR_HUMANMURDEREDHUMAN`. Bridge puts combat AIV as `B_Attack` but does not cause
+`B_MemorizePlayerCrime`, not to write a crime a second time.
 
-Проверка ванили уточнила прежний план возврата: `ZS_RansackBody_End` забирает
-золото и отдельные квестовые вещи, произвольный кубок не возвращает. Поэтому
-после нашего боя за кражу сервер отдельно подтверждает `ZS_UNCONSCIOUS` живого
-героя и возвращает хозяину взятое по этому делу, только из наличного инвентаря.
-Каждый участвующий боец отслеживается отдельно; общее право на возврат берётся
-до отправки переноса, поэтому несколько победителей не заберут лишнюю копию.
-Загрузка мира отменяет ожидание. Вещь не создаётся заново.
+Vanilla checks clarify previous return plan: `ZS_RansackBody_End` takes away
+gold and individual quest items, an arbitrary cup does not return. Therefore
+after our fight for theft, the server separately confirms `ZS_UNCONSCIOUS` live
+hero and returns to the owner taken in this case, only from cash inventory.
+Each participating fighter is tracked separately; general right of return is taken
+before sending the transfer, so several winners will not take the extra copy.
+Loading the world cancels waiting. Things don't come back together.
 
-Консоль `crimes` выводит `crime_reaction` по каждому делу: свидетель, роль,
-выбранная реакция, hold, вердикт и причина fallback; удержания без найденного дела
-тоже видны.
+ `crimes` displays `crime_reaction` in each case: witness, role,
+selected reaction, hold, verdict and cause fallback; holding off
+visible.
 
-Ванильная память до 4б:
+Vanilla memory up to 4b:
 
-- `crime_memory.py` проецирует только `seen`/`heard` о герое из `Crimes.known`.
-  Подозрения, личные `silence`/`forgive`, оплаченные `absolved` и мёртвые NPC
-  исключены. Берётся самое тяжёлое оставшееся дело, при равенстве — более поздний день.
-- Эффект `crime_memory` пишет `AIV_NPCSAWPLAYERCOMMIT` (индекс 1),
-  `AIV_NPCSAWPLAYERCOMMITDAY` (2; фактическое имя без подчёркивания перед DAY),
-  `AIV_CRIMEABSOLUTIONLEVEL` (46). Последнее — текущий
-  `B_GetCurrentAbsolutionLevel`, чтобы новое дело после оплаты не исчезало.
-- Прямой читатель этих трёх полей — `B_GetPlayerCrime`. Через него проекцию читают
+- `crime_memory.py` it only projects `seen`/`heard` on the hero `Crimes.known`.
+  Suspicions, personal `silence`/`forgive`, paid `absolved` and dead NPC
+  excluded. The hardest thing left is taken, and the next day is equal.
+-  `crime_memory` Effect Writes `AIV_NPCSAWPLAYERCOMMIT` (Index 1),
+  `AIV_NPCSAWPLAYERCOMMITDAY` (2; name without emphasis before DAY),
+  `AIV_CRIMEABSOLUTIONLEVEL` (46). The last one is current
+  `B_GetCurrentAbsolutionLevel`, so that the new case does not disappear after payment.
+- A direct reader of these three fields — `B_GetPlayerCrime`. It's the projection that's read through it
   `B_AssessPlayer`, `B_AssessTalk`, `C_WantToAttackRoomIntruder`,
   `C_NpcHasAmbientNews`, `DIA_AMBIENT_NEWS_CONDITION/INFO`,
-  `B_MemorizePlayerCrime`, `B_DeletePetzCrime`. Для патченных новостей слоя 3
-  используется та же проекция. Намеренно оставленных без памяти читателей нет.
-- Ваниль сама забывает овцу и нападение, если день дела меньше текущего дня минус 2;
-  кража и убийство бессрочны. Эти сроки сохранены.
-- При известной краже `B_AssessPlayer`/`B_AssessTalk` не начинают бой за само дело;
-  убийство может начать его. Но `C_WantToAttackRoomIntruder` считает любую
-  известную вину основанием для ванильного `ZS_ClearRoom`: герой в чужом доме
-  может получить предупреждение, затем бой за отказ уйти. Это отдельное
-  восприятие комнаты и сохранённая реакция при встрече до 4б, а не поздняя
-  доставка удержанной кражи.
-- Второй прямой читатель индекса 1 — `SPELL_LOGIC_CHARM` (тест Игнаца `CHARM_TEST`).
-  Он читает проекцию и может очистить её локально. Неизменные значения не пишутся
-  повторно, поэтому эффект сохраняется до смены проекции или загрузки. Заклинание
-  не стирает объективные факты и наше знание; после загрузки неурегулированное дело
-  снова проецируется. Писатели `B_MemorizePlayerCrime` и `ZS_Dead` остаются ванильными;
-  её PETZ-записи не являются источником закона слоя 3.
+  `B_MemorizePlayerCrime`, `B_DeletePetzCrime`. For patchy layer news 3
+  same projection. There are no readers who are deliberately left without memory.
+- Vanilla forgets the sheep and the attack, if the day of the case is less than the current day minus 2;
+  theft and murder are indefinite. These deadlines have been maintained.
+- When a known theft `B_AssessPlayer`/`B_AssessTalk` does not start the fight for the cause;
+  killing him could start him. But `C_WantToAttackRoomIntruder` counts anything
+  famous guilt base for vanilla `ZS_ClearRoom`: a hero in someone else's house
+  you may get a warning, then fight for refusing to leave. It's separate
+  perception of the room and saved reaction when meeting before 4b, not late
+  delivery.
+- Second direct reader of 1 — `SPELL_LOGIC_CHARM` (Ignaz test `CHARM_TEST`).
+  He reads the projection and can clean it locally. No fixed values are written
+  repeat, so the effect is maintained until the projection or loading changes. The spell
+  it does not erase objective facts and our knowledge; postloading
+  projected again. Writers `B_MemorizePlayerCrime` and `ZS_Dead` remain vanilla;
+   PETZ records are not the source of the law layer 3.
 
-**Слой 4б. Реакция при встрече — сделан ✅ 2026-10-19 (сервер и мост v46).**
+**Layer 4b. Reaction at the meeting - done 2026-10-19 (server and bridge v46).**
 
-Источник решения — активное знание ветки: `Crimes.known`, только `seen`/`heard`
-о герое, без `forgiven`, `silenced` и умерших. У стражи к нему добавляются
-`crime_known` её закона без соответствующего `absolved`. Личное молчание или
-прощение выключает реакцию конкретного NPC; чужое знание закона не стирается.
-Подозревающий остаётся в разговорном слое 2.
+The solution source is active knowledge of the branch: `Crimes.known`, only `seen`/`heard`
+no `forgiven`, `silenced`, or the Dead. The guards are adding to it
+`crime_known` its law without the appropriate `absolved`. Personal silence or
+forgiveness turns off the response of a specific NPC; knowledge of the law is not erased.
+Suspect remains in the conversational layer 2.
 
-| Дело и роль | Характер | При встрече |
+| Case and role | Characteristics | At the meeting |
 |---|---|---|
-| Кража/нападение, знающий пострадавший | `courage >= 3` | Подходит через `initiative.ImportantApproach` к важному `Amends`, требует возмещения; оплата пишет `forgiven{paid}` |
-| То же | `courage < 3` | Сам не подходит; холодное отношение и недоверие в разговоре слоя 2 |
-| Кража, хозяин или домочадец в своём доме | Любой | Частный портал: родной `ZS_ClearRoom`. Публичный портал своего дома: удержание `ASSESSENTERROOM`, родной `GETOUTOFHERE`, 5 с уйти, затем несмертельный `AR_CLEARROOM` |
-| Кража/нападение, страж | Любой | Встреча сама по себе не даёт боя; штраф и законник слоя 3 |
-| Убийство, страж своей общины, закон знает | Любой | Бой `AR_HUMANMURDEREDHUMAN`, без требования личного свидетельства |
-| Убийство, знающий из общины убитого | `courage >= 4` | Тот же бой |
-| Убийство, остальные знающие | `courage <= 2` | Родное бегство |
-| Убийство, остальные знающие | `courage > 2` | Отказ говорить и поворот от героя, без нападения |
-| Овца, прохожий; неизвестное дело; подозрение | Любой | Без новой боевой реакции; прежние новости/разговор |
+| Theft/assault knowing the victim | `courage >= 3` | Approaches `initiative.ImportantApproach` to an important `Amends`, requires refund; pay-off `forgiven{paid}` |
+| Same thing | `courage < 3` | It doesn't fit; cold attitude and distrust in the conversation layer 2 |
+| Theft, owner or household member in their home | Anybody | Private portal: native `ZS_ClearRoom`. Public Portal of Your Home: Keeping `ASSESSENTERROOM`, Native `GETOUTOFHERE`, 5 with Going, Then Non-Lethal `AR_CLEARROOM` |
+| Theft/assault, guard | Anybody | The meeting itself does not give a fight; fine lawman 3 |
+| Murder, the guardian of his community, the law knows | Anybody |  `AR_HUMANMURDEREDHUMAN` combat, without requiring a personal certificate |
+| Murder, knowing from the community of the murdered | `courage >= 4` | Same fight |
+| Murder, the rest of the people who know | `courage <= 2` | Native flight |
+| Murder, the rest of the people who know | `courage > 2` | Refusing to speak and turning the hero, without attack |
+| Sheep, passerby; mystery; suspicion | Anybody | Without a new battle response; past news/conversation |
 
-Пороги — `3` для требования пострадавшего, `4` для помощи общине,
-`2` для труса. Опрос снятия — раз в секунду и пробуждение по факту.
-`player_near` приходит при входе в 500 см, после выхода за 700 см;
-мост ограничивает повтор одним событием за 30 секунд. Новая модель реакции
-не вызывается: `Amends` лишь пишет разговор по уже принятому решению.
-Его `none` не отменяет правило: проверяемый запасной разговор проходит тот же
-строитель, валидатор, важный диалог и платёж.
+Thresholds - `3` for claim of victim, `4` for community assistance,
+`2` cowardly. Removal survey – once per second and waking up on the fact.
+`player_near` comes at the entrance to 500 cm, after exiting 700 cm;
+the bridge limits repetition to one event per 30 seconds. New model of reaction
+ `Amends` is just writing a conversation about a decision already made.
+His `none` doesn't override the rule: the checked backup conversation goes through the same thing
+builder, validator, important dialogue and payment.
 
-Все убийства в фактической памяти ванили ограничены уровнем `theft=3`,
-чтобы `C_WantToAttackMurder` не начинал бой независимо от характера.
-Смертельный бой запускает правило встречи; исходное знание и новости
-сохраняют `murder=4`. Страж читает закон напрямую: это охватывает и
-привратников, которых ваниль исключает из своей реакции на убийство.
-При подходе к `Amends` боевая проекция приостанавливается, как только NPC
-в пределах родного `PERC_DIST_DIALOG` или ходьба закончилась: при ненулевой
-вине `B_AssessPlayer` не начинает важные диалоги. Дальность читается из скрипта,
-ближняя боевая дистанция `AI_GotoNpc` не задерживает разговор. Ожидание восприятия —
-12 с; начавшемуся родному `TALK` даётся до 60 с закончить реплики. После разговора,
-его прерывания или отмены подхода проекция заново вычисляется из текущего знания.
+All murders in actual vanilla memory are limited to the level of the `theft=3`,
+ `C_WantToAttackMurder` does not start a fight, regardless of character.
+Death Fight Launches the Rule of Meeting; background knowledge and news
+retain `murder=4`. The Guardian reads the law directly: it covers and
+the gatekeepers that vanilla excludes from its response to the murder.
+When approaching `Amends`, the combat projection is suspended as soon as the NPC
+within the native `PERC_DIST_DIALOG` or walking ended: when non-zero
+ `B_AssessPlayer` does not start important dialogues. The range is read from the script,
+ `AI_GotoNpc` 's short range doesn't delay conversation. Expectation of perception —
+12 s; started native `TALK` is given to 60 with finish lines. After the conversation,
+interruption or cancellation of the approach, the projection is recalculated from current knowledge.
 
-`silence`, `forgive`, `forgiven{paid}` и смерть снимают соответствующую реакцию
-в том же опросе; `absolved` снимает преследование стражи. Уже посланные наши
-подходы, отказы и бои отменяются с проверкой, что тело не занято другим действием.
-Личный ущерб не становится возмещённым от оплаты законнику. Загрузка очищает
-действия старого мира и строит встречи по хронике загруженной ветки.
-Консоль `crimes` выводит `crime_meet`: NPC, дело, источник знания, событие и реакцию.
+`silence`, `forgive`, `forgiven{paid}` and death removes the corresponding reaction
+same-survey; `absolved` drop off. Ours already sent
+approaches, failures, and fights are canceled to check that the body is not engaged in another activity.
+Personal damage is not compensated from payment to the lawyer. Download cleans up
+old World activities and builds meetings on the chronicle of a loaded branch.
+ `crimes` Console Outputs `crime_meet`: NPC, Business, Knowledge Source, Event, and Reaction.
 
-Мост v46 расширяет существующий `threat_control.deeds` на `ASSESSENTERROOM`:
-`perception_held{kind:enter_room}` без нового дела. Свободный знающий домочадец
-публичного дома предупреждает родной SVM и даёт 5 секунд после окончания реплики уйти; для этого вердикт
-`server` законен без захвата тела. Повторные восприятия не повторяют предупреждение.
-Опрос проверяет настоящую общую комнату и крышу, а не только расстояние до NPC.
-Срок начинается по `npc_idle done` предупреждения; его ошибка или замена другим
-действием не дают боя. Перед эскалацией общая комната и дистанция проверяются снова.
-Неизвестный дом, подозрение, незнающий или занятый NPC возвращают восприятие ванили;
-частный портал сохраняет её правильный `ZS_ClearRoom`. Уход, сделка, смерть и загрузка
-отменяют наше ожидание/бой. Планировщик получает контекст входа, а решение модели
-при включённых преступлениях не вызывает. Отказ слышавшего об убийстве действует
-также на голосовую и текстовую беседу через `TalkDesk.refuses`.
+Bridge v46 extending `threat_control.deeds` on `ASSESSENTERROOM`:
+`perception_held{kind:enter_room}` fresh-faced. Free, knowledgeable householder
+the brothel warns the native SVM and gives 5 seconds after the line is finished to leave; for this verdict
+`server` legal without body capture. Repeated perceptions do not repeat the warning.
+Survey checks real shared room and roof, not just distance to NPC.
+Term begins with `npc_idle done` warning; mistake or substitution
+play-off. Before escalation, the common room and distance are checked again.
+Unknown house, suspicion, unaware or occupied NPC return perception of vanilla;
+the private portal keeps the correct `ZS_ClearRoom`. Care, deal, death and download
+cancel our wait/fight. The planner gets the context of the input and the solution of the model
+in the case of the crimes involved, it does not cause. The refusal of the hearing about the murder is effective
+also in a voice and text conversation through `TalkDesk.refuses`.
 
-Ворота исправлены внутри патча закона слоя 3: смешанный `FIRSTWARN` больше
-не закрыт целиком при пустом законе; его собственные уголовные ветки читают
-наш PETZ. Известное неоплаченное дело от `attack` до `murder` отзывает старый
-проход и закрывает взятку, пропуск и сюжетные альтернативы. Родная оплата
-снимает запрет сразу внутри `B_GrantAbsolution`. Голоса, обычная взятка
-для непреступника и остальные условия ворот сохранены.
+Gate fixed inside 3 layer law patch: mixed `FIRSTWARN` more
+not completely closed under an empty law; his own criminal branches read
+ours PETZ. Famous unpaid `attack` to `murder` case recalls old
+pass and closes the bribe, pass and plot alternatives. Native pay
+lifts the ban right inside `B_GrantAbsolution`. Votes, a routine bribe
+for non-criminals and other gate conditions are retained.
 
-**2026-10-19 — проверка 4б и остановка на подходе к Amends.**
+**2026-10-19 — check-up 4b and stop on the way to Amends.**
 
-- Сборки v46 прошли на Mac (`scripts/build-engine.sh`) и Ryzen через `gq`.
-  На Ryzen инкрементальная сборка двух изменённых файлов заняла 18 с, 4 потока, 8 ГБ.
-- После исправлений: `test_crime_meet.py` — **103 passed**, `test_amends.py` —
-  **31 passed**; ruff всего `server/src` и `server/tests` чистый.
-  Проверены отмена предупреждения, 5 секунд после его завершения, настоящая
-  общая комната перед боем и отсутствие записи старых callbacks Amends в новую ветку.
-- Финальный полный `pytest` на Ryzen — **2101 passed, 3 skipped**, **377,18 с**.
-- Регрессии на Ryzen: `crime_react` **41/41**, `crimes` **28/28**,
+- Assemblies v46 passed Mac (`scripts/build-engine.sh`) and Ryzen via `gq`.
+  On Ryzen, the incremental build of two modified files took 18 s, 4 stream, 8 GB.
+- After corrections: `test_crime_meet.py` — **103 passed**, `test_amends.py` —
+  **31 passed**; ruff  `server/src` and `server/tests` are pure.
+  Checked cancellation warning, 5 seconds after its completion, present
+  common room before the fight and no record of old callbacks Amends new-line.
+- Final full `pytest` on Ryzen — **2101 passed, 3 skipped**, **377,18 with**.
+- Regression on Ryzen: `crime_react` **41/41**, `crimes` **28/28**,
   `crime_law` **18/18**, `crime_talk` **30/30**, `trace_crime` **19/19**;
-  всего **136/136**. `crime_director` не проверен: первая заявка вернула 75,
-  повтор после 247 с ожидания получил окно, но игра была `Killed` через 12 с
-  до начала сценария. Причина по журналам не установлена; новых запусков не было.
-- `crime_meet`, сохранение 1, `LLM=fake`, Mac после кода 75 от Ryzen:
-  **26/27**, остановка на `victim_initiative`. Дом прошёл полностью:
-  `GETOUTOFHERE` → 5 секунд → `AR_CLEARROOM` → герой без сознания, жив, **1 HP**.
-  Подготовка использует `prepare_theft_witness` и `WitnessReaction`;
-  восприятия включены. Перед сценой герой переносится на ферму; перед проверяемым
-  входом родной `turn_to` завершён, затем герой выходит и входит вновь.
-- Короткий живой прогон сцены 2 на Mac, `LLM=chatgpt`: **13/14**.
-  Модель создала важное требование на **50 золотых**, но за 120 с не появился
-  `initiative`. Скриптовый повтор за 30 с тоже не завершил подход:
-  `go_to_npc` принят, расстояние **228 см**, `body:walk`, `npc_idle` отсутствует.
-  Это два провала самой механики; дальнейшие исправления и новые прогоны остановлены.
-- Убийство и страж без личного свидетельства, `absolved`, а также ворота
-  `MIL_310`/`MIL_333` проверены модульно по правилам, настоящему графу и C++-читателю
-  программ. Игровые сцены убийства и ворот не запускались.
+  everything **136/136**. `crime_director` not checked: the first application was returned 75,
+  replay after 247 with waiting received a window, but the game was `Killed` via 12 with a scoring
+  pre-script. Reason for journals not established; there were no new launches.
+- `crime_meet`, saving 1, `LLM=fake`, Mac after the 75 code from Ryzen:
+  **26/27**, stop `victim_initiative`. The house passed completely:
+  `GETOUTOFHERE` → 5  `AR_CLEARROOM`: Hero Unconscious, Alive, **1 HP**.
+  The training uses `prepare_theft_witness` and `WitnessReaction`;
+  perceptions included. Before the scene, the hero is transferred to the farm; before-test
+  the native `turn_to` is completed, then the hero comes out and enters again.
+- Short live run of the 2 scene on Mac, `LLM=chatgpt`: **13/14**.
+  The model created an important requirement for **50 gold**, but the 120 did not appear
+  `initiative`. Script repetition for 30 C also did not complete the approach:
+  `go_to_npc` received, distance **228 cm**, `body:walk`, `npc_idle` missing.
+  These are two failures of the mechanics themselves; further corrections and new runs are stopped.
+- Murder and guard without personal evidence, `absolved`, and gates
+  `MIL_310`/`MIL_333` checked modularly according to the rules, this graph and C++-reader
+  programme. The murder and gate scenes were not played.
 
-**2026-10-19 — продолжение после ревью `victim_initiative`, приёмка 4б.**
+**2026-10-19 — follow-up `victim_initiative`,reception 4b.**
 
-- Временная трассировка очереди Лобарта показала: `AI_GotoNpc` принят и извлечён
-  из очереди, цель — герой, впереди остаётся `AI_TurnToNpc`. Повторного `AI_GotoPoint`
-  нет; цикл `ZS_STAND_WP` движение не перезаписывает. На расстоянии около **230 см**
-  нативное движение регистрирует столкновение с рельефом (`land=1`, `vob=0`,
-  `other=-1`), но ждёт боевую дальность **170 см**. Поэтому `npc_idle` не приходит.
-  Одинаковое имя waypoint в карточках не означает одинаковую физическую позицию:
-  помощник встречи ставит героя в 490 см от NPC.
-- В обычном `initiative` другая постановка: герой на 900–1500 см впереди;
-  приближение проверяется по дистанции, а ненулевая проекция преступления не
-  запирает важный диалог. Исправлен только `ImportantApproach`: проекция снимается
-  в `PERC_DIST_DIALOG` или по завершению ходьбы — что раньше. Родной `TALK` может
-  начаться до первого шага. Прерванный разговор сразу возвращает проекцию.
-  Обычный `InitiativeDesk`, распорядки и механика движения не менялись.
-  Временная трассировка удалена; чистая сборка `scripts/build-engine.sh` прошла.
-- Целевые `test_initiative.py`, `test_crime_meet.py`, `test_crime_memory.py` —
-  **163 passed за 10,59 с**. После добавления граничных случаев и отмены разговора
-  итоговый `test_initiative.py` — **38 passed за 7,81 с**; ruff изменённых файлов чистый.
-  Проверены граница родной дальности без `npc_idle`, герой уже рядом, сохранение
-  проекции снятой во время реплик и её возврат при отмене до требования.
-  Полный pytest повторно не запускался: предыдущий итог — **2101 passed, 3 skipped**.
-- `crime_meet`, сохранение 1, `LLM=fake`, Ryzen — **37/37 за 88 с**.
-  Дом снова прошёл предупреждение и несмертельный бой. Во второй сцене Лобарт
-  подошёл примерно на **207 см**, сам начал важный разговор, получил 1 золотой;
-  записан `forgiven{paid}`, следующая встреча без реакции.
-- Затем короткий живой `crime_meet`, `LLM=chatgpt`, Mac, свой порт 47983,
-  свежая чистая сборка — **24/24 за 58 с**. Требование Лобарта:
-  «Я видел, как ты взял серебряный кубок в моём доме. Думал, не замечу?
-  Пятьдесят золотых. И пока не заплатишь, о работе можешь не спрашивать.
-  Ворам я не наниматель». Родной разговор начался после принятого `go_to_npc`,
-  до заметного перемещения; оплата **50 золотых** записала `forgiven{paid}`,
-  следующий `player_near` не вызвал реакции.
-- `crime_director` запущен на Ryzen и дошёл до сценария: сначала **21/22 за 101 с**,
-  тайм-аут `witness_initiative` у Хильды. Диагностический повтор на том же коде и
-  почти тех же координатах — **35/35 за 85 с**, платное молчание и Amends прошли.
-  В журнале застреваний Хильды записей нет; причина первого тайм-аута не установлена.
-  Код сценария и механика обычной инициативы не менялись. Остальные пять регрессий
-  уже пройдены выше (**136/136**); новых запусков полной регрессии не было.
+- Lobart's temporary queue tracing revealed: `AI_GotoNpc` received and extracted
+  the goal is the hero, the front is the front `AI_TurnToNpc`. Repeated `AI_GotoPoint`
+  no;  `ZS_STAND_WP` cycle does not overwrite. About a distance **230 cm**
+  native movement registers collision with the relief (`land=1`, `vob=0`,
+  `other=-1`), but waiting for range **170 cm**. So `npc_idle` doesn't come.
+  The same waypoint name on the cards does not mean the same physical position:
+  the assistant of the meeting puts the hero 490 cm from NPC.
+- In the usual `initiative` another production: the hero on 900–1500 cm ahead;
+  the approach is checked by distance, and the non-zero projection of the crime is not
+  locks up important dialogue.  `ImportantApproach` only corrected: projection removed
+   `PERC_DIST_DIALOG` or at the end of walking – what was the first. Native `TALK` can
+  begin first-step. Interrupted conversation immediately returns projection.
+  Normal `InitiativeDesk`, routines and motion mechanics did not change.
+  Temporary tracing removed; clean assembly of `scripts/build-engine.sh` passed.
+- Targeted `test_initiative.py`, `test_crime_meet.py`, `test_crime_memory.py` —
+  **163 passed  10,59 with**. After adding borderline cases and cancelling the conversation
+  final `test_initiative.py` — **38 passed  7,81 with**; ruff modified files are clean.
+  Checked the boundary of the native range without `npc_idle`, the hero is already near, preservation
+  projection taken during the lines and its return when canceled before the request.
+   pytest has not been re-started: previous results — **2101 passed, 3 skipped**.
+- `crime_meet`, preservation 1, `LLM=fake`, Ryzen — **37/37  88 with**.
+  The house again passed the warning and non-lethal fight. In the second scene, Lobart
+  he went about **207 cm**, started an important conversation, got a 1 gold;
+  recorded `forgiven{paid}`, the next meeting without reaction.
+- Then short live `crime_meet`, `LLM=chatgpt`, Mac, your port 47983,
+  fresh-up — **24/24  58 with**. Lobart's demand:
+  "I saw you take a silver cup in my house. I thought I wouldn't notice?
+  Fifty gold. And until you pay, you don't have to ask about work.
+  Thieves, I'm not an employer». The conversation started after the adoption `go_to_npc`,
+  shiftingly;  **50 gold** 's payment recorded `forgiven{paid}`,
+  next `player_near` didn't react.
+- `crime_director` launched on Ryzen and came to the script: first **21/22  101 with**,
+   `witness_initiative` timeout at Hilda. Diagnostic repetition on the same code and
+  the same coordinates – **35/35  85 with**, paid silence and Amends – were passed.
+  There's no record in Hilda's logbook of stuckness; the reason for the first timeout is not established.
+  The script code and mechanics of the usual initiative did not change. The remaining five regressions
+  already passed higher (**136/136**); there were no new launches of full regression.
 
-**2026-10-19 — нестабильность `crime_director`: сравнение с `main`.**
+**2026-10-19 — instability of `crime_director`: Comparison with `main`.**
 
-На Ryzen выполнены по пять запусков без правок поведения: ветка `7ffa3a58`
-и чистый `origin/main` `69e7e8cf` без 4б. Везде `LLM=fake`, `TTS=fake`,
-одно сохранение 1 (SHA-256 `c2852f4c009f23225e1c9c70f564ca36b4c12e8220736d1c72a1dbfce8d3372f`).
-Время ниже — время e2e без ожидания очереди и подготовки.
+On Ryzen performed five runs without behavioral edits: branch `7ffa3a58`
+clean `origin/main` `69e7e8cf` without 4b. Everywhere `LLM=fake`, `TTS=fake`,
+preservation 1 (SHA-256 `c2852f4c009f23225e1c9c70f564ca36b4c12e8220736d1c72a1dbfce8d3372f`).
+Time is lower – e2e time without waiting for queue and preparation.
 
-| Запуск | Ветка 4б | `main` без 4б |
+| Running | Branch 4b | `main` without 4b |
 |---|---|---|
-| 01 | 35/35, 85 с | 35/35, 84 с |
-| 02 | 35/35, 90 с | 35/35, 84 с |
-| 03 | 21/22, 105 с: `witness_initiative` | 35/35, 85 с |
-| 04 | 21/22, 101 с: `witness_initiative` | 35/35, 87 с |
-| 05 | 35/35, 85 с | 21/22, 100 с: `witness_initiative` |
+| 01 | 35/35, 85 s | 35/35, 84 s |
+| 02 | 35/35, 90 s | 35/35, 84 s |
+| 03 | 21/22, 105 s: `witness_initiative` | 35/35, 85 s |
+| 04 | 21/22, 101 s: `witness_initiative` | 35/35, 87 s |
+| 05 | 35/35, 85 s | 21/22, 100 s: `witness_initiative` |
 
-Итого **2 падения из 5 на ветке, 1 из 5 на `main`**. Во всех трёх падениях
-одна проверка: `witness_initiative failed ([])`, причина обычной инициативы —
-`missed: timeout, 7 м` у Хильды. Провал существует без 4б; эта выборка
-не устанавливает равенство частот. `OPENGOTHIC_STUCK_LOG` был включён только
-для `branch-01..03` и `main-01..02`; падения есть и с ним, и без него.
+Totally **2 fall from 5 on the branch, 1 from 5 on the `main`**. In all three falls
+one test: `witness_initiative failed ([])`, the reason for the usual initiative —
+`missed: timeout, 7 м` at Hilda's. Failure exists without 4b; sample
+does not establish frequency equality. `OPENGOTHIC_STUCK_LOG` was only on
+for `branch-01..03` and `main-01..02`; there is a fall with him and without him.
 
-Серверный и игровой журналы каждого запуска сохранены отдельно, вне удаляемых
-папок раннера: `/home/kaifaty/gothic-ai/crime-meet-stability-logs/branch-01..05/`
-и `/home/kaifaty/gothic-ai/crime-meet-stability-logs/main-01..05/`.
-В каждой папке — `server.log`, `game.log`, launcher, настройки, hash исходников
-и результат. Локальные копии — `.ryzen/director-stability/` этого worktree.
+The server and game logs of each launch are saved separately, outside the deleted ones
+runner: `/home/kaifaty/gothic-ai/crime-meet-stability-logs/branch-01..05/`
+and `/home/kaifaty/gothic-ai/crime-meet-stability-logs/main-01..05/`.
+In each folder – `server.log`, `game.log`, launcher, settings, hash source
+result. Local copies - `.ryzen/director-stability/` of this worktree.
 
-Пассивная диагностика повторила тот же тайм-аут. После принятого `go_to_npc`
-сервер не посылал Хильде других действий или очистки очереди; все 22 события
-сохранены. Нативная цель оставалась героем, `ZS_STAND_WP` её не заменял:
-впереди только `AI_TurnToNpc`, ожидания истекли. Хильда застыла в
-`(14197.821, 1710.995, -15829.413)`, в **733 см** от героя при пороге **170 см**.
-Проекция — обычная кража `3`, `Npc_RefuseTalk=0`, отказ `TalkDesk` выключен;
-серверного прерывания 4б в этом воспроизведении нет.
+Passive diagnosis repeated the same timeout. After the adoption `go_to_npc`
+the server did not send Hilda any other actions or clear the queue; all 22 events
+preserved. The native goal remained a hero, `ZS_STAND_WP` did not replace it:
+ `AI_TurnToNpc` is the only one ahead, expectations have expired. Hilda's frozen in
+`(14197.821, 1710.995, -15829.413)`,  **733 cm** from the hero at the threshold **170 cm**.
+Projection – common theft of `3`, `Npc_RefuseTalk=0`, `TalkDesk` failure turned off;
+server-interrupt 4b there is no such thing as a re-reproduction.
 
-Хрупкой оказалась постановка сцены: `PATH_01` и `ENTRANCE_03` соединяются через
-`OUT_01`, тогда как `AI_GotoNpc` идёт прямо и не строит маршрут waynet.
-Кроме того, старая проверка читала устаревшую дистанцию **556 см** из roster
-при фактических примерно **958 см**. Конкретный физический контакт при остановке
-трассировка `onMoveFailed` не зарегистрировала; тип препятствия не установлен,
-физика движения не менялась.
+The stage was fragile, with `PATH_01` and `ENTRANCE_03` connecting through the
+`OUT_01`,  `AI_GotoNpc` is straight and does not build a route waynet.
+In addition, the old check read the outdated **556 cm** distance from the roster
+roughly **958 cm**. Specific physical contact during a stop
+ `onMoveFailed` tracing has not been registered; type of obstacle not identified,
+motion physics hasn't changed.
 
-Исправлен только `crime_director`: герой на соседней `PATH_02`, наличие прямого
-ребра проверяется; сцена ждёт родные `start_activity: arrived` и `turn_to: done`,
-проверяет `ZS_STAND_WP`/`stand` свежим `npc_view`, расстояние 500–1500 см и перепад
-высоты до 200 см — свежим snapshot. Обычная инициатива и 4б не менялись.
-Все временные трассы из `movealgo.cpp`, `npc.cpp` и сценария удалены.
+ `crime_director` Fixed: Hero on neighboring `PATH_02`, presence of direct
+rib-tested; the scene is waiting for the native `start_activity: arrived` and `turn_to: done`,
+ `ZS_STAND_WP`/`stand` checks fresh `npc_view`, distance 500–1500 cm and difference
+height to 200 cm - fresh snapshot. The usual initiative and 4b not changed.
+All time tracks from `movealgo.cpp`, `npc.cpp` and script removed.
 
-Дополнительные диагностические запуски до исправления: серверная запись событий —
-**35/35 за 85 с**, затем **21/22 за 101 с**; нативная трассировка —
-**21/22 за 105 с**, затем **35/35 за 87 с**. Оба падения снова только
-`witness_initiative` / `missed: timeout, 7 м`. Их журналы сохранены в
-`diagnostic-branch-01..02` локально (`diag01..02` на Ryzen) и
-`native-diagnostic-01..02` локально (`native-diag01..02` на Ryzen).
-Ещё один запуск был `Killed` до сценария (**11 с**), следующий отменён
-при прерывании сеанса (**код 143**, до сцены инициативы); это не результаты
-проверки механики. Сохранены отдельно как `native-diag03..04`.
+Additional diagnostic launches before fix: server record of events —
+**35/35  85 with**, later **21/22  101 with**; native-tracing —
+**21/22  105 with**, later **35/35  87 with**. Both falls are just again
+`witness_initiative` / `missed: timeout, 7 м`. Their journals are preserved in
+`diagnostic-branch-01..02` locally (`diag01..02` on Ryzen) and
+`native-diagnostic-01..02` locally (`native-diag01..02` on Ryzen).
+Another launch was `Killed` before the script (**11 with**), the next one was canceled
+interrupting the session (**code 143**, prior to the initiative scene); it's not the results
+mechanical-check. Save separately as `native-diag03..04`.
 
-Приёмка после исправления, Ryzen, тот же save 1, `LLM=fake`, `TTS=fake`:
-`crime_director` **5/5 подряд, 175/175 проверок**, по **35/35** за
-**80, 83, 78, 79 и 79 с**. Во всех пяти завершены подход Хильды, предложение
-платного молчания, оплата и снятие знания; `skipped`/`missed` нет.
-В первом свежем снимке дистанция **753 см**; `arrived`, `turn_to: done`,
-`ZS_STAND_WP`/`stand` и прямое ребро подтверждены перед запуском инициативы.
+Acceptance after correction, Ryzen, same save 1, `LLM=fake`, `TTS=fake`:
+`crime_director` **5/5 consecutive 175/175 checks**,  **35/35** per
+**80, 83, 78, 79 and 79 with**. In all five, Hilda's approach, proposal, completed
+paid silence, payment and withdrawal of knowledge; `skipped`/`missed` no.
+In the first fresh shot, the distance **753 cm**; `arrived`, `turn_to: done`,
+`ZS_STAND_WP`/`stand` and the straight edge confirmed before the launch of the initiative.
 
-Все пять запусков использовали один исходник сценария
+All five launches used a single script source
 (SHA-256 `adde244e4b0b2af514f3fed260c161034639c8b235464df2f568efb52a542d25`)
-и чистый движок **`74cf597f1c85`**. В окружении реальных игровых процессов
-нет `OPENGOTHIC_CRIME_MEET_TRACE`/`OPENGOTHIC_STUCK_LOG`, в игровых журналах нет
-временных трасс. Журналы — в том же абсолютном каталоге Ryzen,
-`final-01..05/`; локально — `.ryzen/director-stability/final-01..05/`.
-Отдельно сохранены `final-01-infra-startup` (`Killed` за **10 с**, до проверок)
-и `final-04-infra-cancelled` (**143**, до допуска игры при обрыве сеанса).
-Они не подменяют результаты пяти завершённых сценариев.
+clean-engine **`74cf597f1c85`**. Surrounded by real-world gameplay
+no `OPENGOTHIC_CRIME_MEET_TRACE`/`OPENGOTHIC_STUCK_LOG`, no game magazines
+time-track. Journals in the same absolute catalog Ryzen,
+`final-01..05/`; locally — `.ryzen/director-stability/final-01..05/`.
+ `final-01-infra-startup` (`Killed` per **10 with**, prior to inspection)
+ `final-04-infra-cancelled` (**143**, prior to session interruption).
+They do not replace the results of the five completed scenarios.
 
-Затем полный `crime_meet` — **37/37 за 86 с**, без ограничителя сцены:
-предупреждение в доме → `AR_CLEARROOM` → несмертельное падение, подход
-пострадавшего → оплата → `forgiven{paid}` → следующая встреча без реакции.
-Журналы сохранены рядом, `final-crime-meet/`.
+Then the full `crime_meet` — **37/37  86 with**, without a scene limiter:
+home Warning → `AR_CLEARROOM` → Non-fatal Fall, Approach
+related: `forgiven{paid}` → Next meeting without reaction.
+Journals kept close by, `final-crime-meet/`.
 
-Ruff всего `server/src` и `server/tests` чистый. Полный pytest не повторялся:
-эта правка затрагивает только сцену; предыдущий итог ветки — **2101 passed,
+Ruff  `server/src` and `server/tests` are pure. Complete pytest did not repeat itself:
+this edit only affects the scene; line-up — **2101 passed,
 3 skipped**.
 
-**Слой 5. Режиссёр и преступления (сервер, модель) — сделан ✅ 2026-10-18.**
-- `crime` даёт повод `deed` с id дела. Убийство не даёт второй повод через `died`:
-  смерть ждёт одну выборку, чтобы принять следующее за ней сообщение о деле.
-- Шоураннер видит правду, знание пострадавшего и свидетелей через `Crimes.known`,
-  а также существующее состояние закона: весть в пути, известно, оплачено.
-  Люди знают только своё. У линии есть `crime`, а её заказчик знает о деле либо
-  пострадал от кражи и может заметить пропажу. Остальных отклоняет канон.
-- Пострадавший может попросить вернуть вещь или найти вора, не зная, что вор — герой.
-  Строитель получает контекст дела; именно взятую вещь можно использовать в целях
-  связанной линии сверх `ITEMS`. Герой может принести свою добычу: это завершает
-  поручение, но не прощает преступление. Ложь остаётся возможной.
-- Свидетелю, который видел дело, не пострадал и не является стражем, даётся забота:
-  рассказать, промолчать или предложить платный `silence`. Подход к герою выбирает
-  модель по характеру, один раз на дело и свидетеля. После сделки молчания или
-  доставки вести пострадавшему либо закону забота уходит. Отдельная линия не нужна.
-- Общий путь `Amends` работает для лжи и дел. Пострадавший от кражи или нападения
-  должен знать виновника (`seen`/`heard`, не `suspects`). Он получает важный диалог
-  и оплату; предел — стоимость взятого, не выше 100 золотых, либо тяжесть дела
-  (без доступной цены: до 50 за кражу, до 100 за нападение). Оплата записывает
-  `forgiven{crime, paid}`. Лимит — не больше двух сюжеток на дело.
-- Включено по умолчанию; `--no-crimes` не создаёт поводов, забот и новых сюжеток
-  о преступлениях. Уже записанные в сохранение поручения и сюжетки можно закончить;
-  их оплата сохраняет привязку к делу. Бюджеты режиссёра и закон общин не изменены.
-- `none` с причиной — обычный исход. Линию на каждое дело не навязываем.
+**Layer 5. Director and Crime (Server, Model) – Made ✅ 2026-10-18.**
+- `crime`  `deed` is a id case. Murder doesn't give a second reason through `died`:
+  death waits for one sample to receive the following case report.
+- Showrunner sees the truth, the knowledge of the victim and witnesses through `Crimes.known`,
+  and the existing state of the law: the message on the way, known, paid.
+  People only know their own. The line has `crime` and the customer knows about the case
+  he was injured by theft and may be missing. The rest reject the canon.
+- The victim may ask to return the item or find the thief, not knowing that the thief is a hero.
+  The builder gets the context of the case; this is the thing that can be used for the purpose of
+  lineage `ITEMS`. The hero can bring his prey: it ends
+  commission, but does not forgive the crime. Lies remain possible.
+- The witness who saw the case is not injured and is not a guard, is given care:
+  tell, keep silent or offer paid `silence`. Approaching the hero chooses
+  model by character, once-on-case and witness. After the transaction of silence or
+  delivery to the victim or the law cares. No separate line is needed.
+- The Common `Amends` Way Works for Lies and Actions. Victim of theft or assault
+  the culprit must know (`seen`/`heard`, not the culprit `suspects`). He's getting an important dialogue
+  pay; limit - the value of the taken, not higher than 100 gold, or the severity of the case
+  (no available price: up to 50 per theft, up to 100 per assault). Payment records
+  `forgiven{crime, paid}`. Limit - no more than two stories per case.
+- Included by default; `--no-crimes` does not create reasons, worries and new stories
+  crime-fighting. Preserved instructions and stories can be completed;
+  their payment keeps the case tied. Director's budgets and community law unchanged.
+- `none` cause-of-the-moment. We do not impose a line on every case.
 
-Проверки слоя 5:
+Layer checks 5:
 
-- `SCENARIO=crime_director`, `LLM=fake`, сохранение 1, Ryzen — **31 проверка, 0 ошибок**.
-  Герой взял сыр из `CHEST_LOBART` без свидетелей; Лобарт открыл сундук и заметил
-  пропажу, получил линию с `crime`, принял тот самый сыр, поручение завершилось без
-  `forgiven`. Вторая сцена: Хильда сама подошла с заботой, сделка `silence` за 25
-  золотых сняла её. Третья: Лобарт услышал от Хильды, получил `Amends`, принял
-  1 золотой, записан `forgiven{crime, paid: true}`.
-  Первый запуск: **19 проверок, 1 ошибка** подготовки подхода — произвольная точка
-  в поле приводила к тайм-ауту. Заменена открытыми точками пути с проверкой позиции;
-  пороги и механика движения не менялись.
-- Скриптовый `showrunner` на Ryzen — **16 проверок, 0 ошибок**;
-  `occasions` — **6 проверок, 0 ошибок**, в том числе один повод за убийство.
-- Один живой `SCENARIO=crime_director`, `LLM=chatgpt`, Mac, свежая сборка —
-  **9 проверок, 0 ошибок**. Кража кубка Лобарта при Хильде дала настоящий повод
-  шоураннеру. Обычная подсказка и бюджеты сохранены; результат — `line_none`.
-  Причина модели: «Единственный доступный заказчик — свидетель кражи. Хильда может
-  потребовать объяснений или решить, говорить ли Лобарту, в обычном разговоре;
-  отдельная линия ради этого не нужна. Лобарт пока о пропаже не знает и среди
-  кандидатов отсутствует».
-- Целевые `test_concerns.py` и `test_crime_knowledge.py` на Ryzen — **63 прошли**.
-  Прежний отказ платного `silence` был ошибкой подготовки теста: имени золота
-  недостаточно, нужен `fake.symbols[ITMI_GOLD] = "item"`. Каталог и запас золота
-  задаются до предложения сделки; рабочий код не менялся.
-- Полный `scripts/ryzen.sh pytest`, один раз перед завершением PR — **1735 прошли,
-  3 пропущены**, 316,70 с. Пропуски — проверки исходных ZenGin-сейвов, которых нет
-  на Ryzen. Ruff сервера и тестов — чисто. Успешные e2e и живой прогон не повторялись;
-  полная регрессия e2e не запускалась.
+- `SCENARIO=crime_director`, `LLM=fake`, preservation 1, Ryzen — **31 check, 0 errors**.
+  Hero takes `CHEST_LOBART` cheese without witnesses; Lobart opened the chest and noticed
+  I lost, got a line with `crime`, took the same cheese, the errand ended without a query
+  `forgiven`. Scene Two: Hilda came up with care herself, deal `silence` for 25
+  I took it off gold. Three: Lobart heard from Hilda, got `Amends`, accepted
+  1 gold, recorded `forgiven{crime, paid: true}`.
+  First run: **19  1 error** approach preparation - arbitrary point
+  field-time-out. Replaced with open path points with position check;
+  the speed and mechanics of the movement did not change.
+- Script `showrunner` on Ryzen — **16 checks 0 mistake**;
+  `occasions` — **6 checks 0 mistake**, including one count of murder.
+- One live `SCENARIO=crime_director`, `LLM=chatgpt`, Mac, fresh build —
+  **9 checks 0 mistake**. Lobart Cup theft at Hilda gave a real reason
+  showrunner. The usual tip and budgets are saved; result — `line_none`.
+  Reason: The only "customer available is a witness to the theft. Hilda can
+  ask for an explanation or decide whether to speak to Lobart in a normal conversation;
+  you don't need a separate line for that. Lobart doesn't know about the missing person yet
+  candidates are absent».
+- Target `test_concerns.py` and `test_crime_knowledge.py` on Ryzen — **63 passed**.
+  Previous Failure of paid `silence` was a mistake in preparing the test: the name of gold
+  not enough, you need `fake.symbols[ITMI_GOLD] = "item"`. Catalogue and gold reserve
+  pre-submission; the working code hasn't changed.
+- Complete `scripts/ryzen.sh pytest`once before completion PR — **1735 passed,
+  3 omitted **, 316,70 s Passes – checks of the original ZenGin saves that do not exist
+  on Ryzen. Ruff servers and tests - pure. Successful e2e and live run were not repeated;
+   e2e regression has not been fully triggered.
 
-## Не входит
+## Not coming in
 
-- Дело на общину и охотник за наградой, который ищет героя, — позже.
-- Вред NPC друг другу, сговор, обман NPC в сделках — третья волна, [npc-wave3.md](npc-wave3.md).
-- Слава добрых дел: слухи о помощи и подвигах. Механизм тот же; когда понадобится.
-- Тюрьма, арест с уводом, награды за голову от скриптов.
-- Правка самой карманной кражи: бросок ловкости остаётся ванильным.
+- The case for the community and the reward hunter who is looking for a hero, later.
+-  NPC Harming Each Other, Collusion, Deception NPC in Trades - Third Wave, [npc-wave3.md](npc-wave3.md).
+- Glory to good deeds: rumors of help and exploits. Same mechanism; whenever necessary.
+- Prison, arrest with a lead, head rewards from scripts.
+- Editing the pickpocket itself: the throw of agility remains vanilla.
 
-## Открытые вопросы
+## Open questions
 
-- **Задержка вести.** Сутки на кражу, часы на убийство — первая прикидка. Уточнить в игре.
-- **Забывание заклинанием.** `Charm` очищает ванильную проекцию локально, но не наше знание. Сохранение этого решения в `Crimes.known` — отдельная задача.
+- **Delay in driving.** A day to steal, a hour to kill, the first estimate. Check in the game.
+- **Forgetting by spell.** `Charm` it cleans vanilla projection locally, but not our knowledge. Keeping this solution in `Crimes.known` is a separate task.

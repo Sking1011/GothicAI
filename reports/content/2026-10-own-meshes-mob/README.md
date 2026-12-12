@@ -1,93 +1,93 @@
-# Подмена модели MOB: лавка и штатная посадка NPC
+# Substitution of the MOB model: shop and regular landing NPC
 
-2026-10-20. Два финальных прогона на Ryzen через `scripts/bench.sh` / `gq quick`,
-по одной игре за раз: GLB и оригинал, оба exit 0. Лавка сохранила место и направление;
-NPC сел на сиденье и встал в обоих прогонах. Разница позы сидящего — **0 см / 0°**.
+2026-10-20. The two final runs on Ryzen through `scripts/bench.sh` / `gq quick`,
+one game at a time: GLB and the original, both exit 0. The shop has retained its place and direction;
+NPC he sat down in the seat and stood in both runs. Difference in sitting posture — **0 cm / 0°**.
 
-#20649 в обходе prop-survey = ZEN id 23479
+#20649 roundabout prop-survey = ZEN id 23479
 
-## Условия и идентичность объекта
+## Conditions and identity of the object
 
-Стенд — [`own-mesh-mob.bench`](../../../scripts/bench/own-mesh-mob.bench), свежий
+Stand - [`own-mesh-mob.bench`](../../../scripts/bench/own-mesh-mob.bench), fresh
 `NEWWORLD.ZEN`, 12:00, seed 73013, `MOVABLE_VOBS=0`, `NPC_CHARACTER_VIRTUAL=1`,
-`GOTHIC_AI=0`, без HD-текстур и кэша осколков. Обе игры использовали один бинарник
-из engine-cache, хэш исходников `02ba9d155525706ae8202d31e789ddd4f3ccfd5e9626d25ec507e0b6c1c78180`.
+`GOTHIC_AI=0`, without HD textures and cache of fragments. Both games used a single binary
+from engine-cache, source hash `02ba9d155525706ae8202d31e789ddd4f3ccfd5e9626d25ec507e0b6c1c78180`.
 
-Прямое чтение исходного ZEN связало №20649 с `BENCH_NW_CITY_01.ASC`, ZEN id 23479
-и позицией `(2981.984375, −120.9642639, −5630.73584)` см. Ближайшая точка —
-`NW_CITY_HABOUR_BENCH_01`, расстояние 203,2793506 см; это единственный BENCH,
-которому назначается эта ближайшая точка. В обоих `npc_character_seat_setup`
-поле `mob_cm` совпало с исходной позицией с ошибкой менее 0,001 см.
-Неизменённое поле `mob_id=801` — внутренний индекс MOB движка.
+Direct reading of the original ZEN knitted20649 s `BENCH_NW_CITY_01.ASC`, ZEN id 23479
+and position `(2981.984375, −120.9642639, −5630.73584)` cm. Nearest point —
+`NW_CITY_HABOUR_BENCH_01`, distance 203,2793506 cm; it's the only one BENCH,
+to whom this nearest point is assigned. Both `npc_character_seat_setup`
+ `mob_cm` field coincides with the initial position with an error less than 0,001 cm.
+Unchanged `mob_id=801` field – internal MOB index of the engine.
 
-GLB взят из неизменённого `content-staging/mesh3d-bench-atlas/`: 552 треугольника
-и DDS-атлас из `materials.json`. Прямое чтение JSON-части GLB показало один материал
-`OWN_BENCH_CITY_WOOD`; три записи `OWN_BENCH_CITY_{WOOD,STONE,IRON}.TGA` есть
-в индексе материалов, но GLB использует только WOOD. Камень и железо видны как
-области атласа. У оригинала 64 треугольника и два материала. SHA-256 всех шести файлов staging
-до и после проверки совпали; рабочий каталог контента не менялся.
+GLB it is taken from the unchanged `content-staging/mesh3d-bench-atlas/`: 552 triangle
+and the DDS atlas from `materials.json`. A direct reading of JSON's GLB part revealed one material
+`OWN_BENCH_CITY_WOOD`; three `OWN_BENCH_CITY_{WOOD,STONE,IRON}.TGA` records are available
+in the index of materials, but GLB uses only WOOD. Stone and iron are seen as
+atlas. The original 64 triangle and two materials. SHA-256 six files staging
+before and after the check matched; the content directory has not changed.
 
-## Числа двух прогонов
+## Numbers of two runs
 
-| Параметр | GLB | Оригинал |
+| Parameter | GLB | Original |
 |---|---|---|
-| Каталог результата в `.bench/own-mesh-mob/` | `glb-2` | `original-1` |
+| Catalogue of results in `.bench/own-mesh-mob/` | `glb-2` | `original-1` |
 | Run ID launcher | `20261020T184357Z-95288` | `20261020T184453Z-96539` |
-| Код выхода | 0 | 0 |
-| `mob_id` / исходный ZEN id | 801 / 23479 | 801 / 23479 |
-| `mob_cm`, см | (2981.98438, −120.964264, −5630.73584) | (2981.98438, −120.964264, −5630.73584) |
-| Сокет `socket_cm`, см | (2943.49268, −23.5642624, −5542.74512) | (2943.49268, −23.5642624, −5542.74512) |
-| Готовность подхода `ready` | true | true |
+| Exit code | 0 | 0 |
+| `mob_id` / starting-point ZEN id | 801 / 23479 | 801 / 23479 |
+| `mob_cm`, cm | (2981.98438, −120.964264, −5630.73584) | (2981.98438, −120.964264, −5630.73584) |
+| Socket `socket_cm`, see | (2943.49268, −23.5642624, −5542.74512) | (2943.49268, −23.5642624, −5542.74512) |
+| Readiness of approach `ready` | true | true |
 | NPC / `npc_id` | `BAU_904_BAUER` / 195 | `BAU_904_BAUER` / 195 |
-| Сидя: `root_cm` и `visual_root_cm`, см | (3002.80615, −116.514709, −5582.64062) | (3002.80615, −116.514709, −5582.64062) |
-| Сидя: `yaw_deg` | −35.0092087° | −35.0092087° |
-| Анимация сидения | `S_BENCH_S1` | `S_BENCH_S1` |
-| Достигнуто `stateId≥1` выбранного MOB (`sat`) | true | true |
-| Встал после выхода (`standing`) / успех маршрута | true / true | true / true |
-| После выхода: `root_cm`, см | (2943.1936, −116.515038, −5543.03857) | (2943.1936, −116.515038, −5543.03857) |
-| Время до завершённого вставания от начала подхода | 7234 мс | 7234 мс |
-| Открытий оригинального `BENCH_NW_CITY_01.MDL` | 1 | 1 |
-| `replaced` этого `.MDL`, вид `mesh` | 1 | 0 |
-| Ошибок загрузки / подмены этой лавки в логе | 0 | 0 |
+| Sitting: `root_cm` and `visual_root_cm`, cm | (3002.80615, −116.514709, −5582.64062) | (3002.80615, −116.514709, −5582.64062) |
+| Sitting: `yaw_deg` | −35.0092087° | −35.0092087° |
+| Seat animation | `S_BENCH_S1` | `S_BENCH_S1` |
+| Achieved `stateId≥1` of the selected MOB (`sat`) | true | true |
+| Rise after exit (`standing`) / route success | true / true | true / true |
+| After release: `root_cm`, cm | (2943.1936, −116.515038, −5543.03857) | (2943.1936, −116.515038, −5543.03857) |
+| Time to complete standing from the beginning of the approach | 7234 ms | 7234 ms |
+| Discoveries of the original `BENCH_NW_CITY_01.MDL` | 1 | 1 |
+| `replaced` this is a `.MDL` look `mesh` | 1 | 0 |
+| Loading errors / substitution of this store in the log | 0 | 0 |
 
-Позиция и поворот взяты из последнего `npc_character_motion_trace` перед
-`npc_character_snapshot` с меткой `seated`; позиция также совпадает со snapshot.
-Разница корней по X/Y/Z — `(0, 0, 0)` см, длина разницы — 0 см; угловая разница
-с учётом оборота — 0°. Оба допуска (1 см и 1°) соблюдены.
+Position and turn taken from the last `npc_character_motion_trace` before
+`npc_character_snapshot` tagged `seated`; position also coincides with snapshot.
+Difference of roots in X/Y/Z — `(0, 0, 0)` cm, length of difference - 0 cm; angle difference
+turnover-adjusted — 0°. Both tolerances (1 cm and 1°) are met.
 
-Посадка выполняется штатными `AI_GoToPoint` → `AI_UseMob("BENCH", 1)`, выход —
-`AI_UseMob("BENCH", -1)`. Стенд устанавливает `sat` только при
-`npc->interactive()==route.seat && route.seat->stateId()>=1` и прерывает проверку,
-если NPC выбрал другой MOB. `standing` требует выхода из интерактива и
-`isStanding()`. В обоих финальных `npc_character_route_end` все три флага
-`success`, `sat`, `standing` равны `true`.
+Landing is performed by regular `AI_GoToPoint` → `AI_UseMob("BENCH", 1)`, output —
+`AI_UseMob("BENCH", -1)`. The test bench only sets `sat` when
+`npc->interactive()==route.seat && route.seat->stateId()>=1` and interrupt the check,
+if NPC chose another MOB. `standing` requires withdrawal from the interactive and
+`isStanding()`. In both final `npc_character_route_end` all three flags
+`success`, `sat`, `standing` equal `true`.
 
-Перепись GLB содержит:
+The GLB Census contains:
 
 ```json
 {"name":"BENCH_NW_CITY_01.MDL","kind":"mesh","replacement":"meshes/mesh3d-bench-atlas/model.glb","opens":1}
 ```
 
-В контроле этой подмены нет. Оригинальный `.MDL` остаётся в разделе `files`
-как `model`, источник `Anims.vdf`, одно открытие в каждой игре: из него берётся
-иерархия. Старт, подход, сокет и начальная камера из события setup также совпали.
+There's no control over this substitution. The original `.MDL` remains in the section `files`
+ `model`, the source of `Anims.vdf`, one discovery in each game
+hierarchy. Start, approach, socket and start camera from setup event also matched.
 
-## Снимки
+## Pictures
 
-Одинаковые камеры и освещение внутри каждой пары. JPG 640×480, только уменьшение
-и JPEG-кодирование исходных снимков игры. На пустом кадре героя нет. У GLB видны
-две доски, каменные столбы и железные скобы; направление и место относительно
-деревянной стены совпадают с оригиналом. NPC сидит на верхней плоскости сиденья,
-без заметного провала или зазора.
+The same cameras and lighting inside each pair. JPG 640×480, reduction
+ JPEG encoding of the original game images. There's no hero in the empty frame.  GLB 's visible
+two boards, stone pillars and iron brackets; direction and place
+the wooden wall is the same as the original. NPC situate seat-plane,
+spotless failure gap.
 
-| GLB | Оригинал |
+| GLB | Original |
 |---|---|
-| ![Своя лавка](glb-empty.jpg) | ![Оригинальная лавка](original-empty.jpg) |
-| ![NPC сидит на своей лавке](glb-seated.jpg) | ![NPC сидит на оригинальной лавке](original-seated.jpg) |
+| ![My own shop](glb-empty.jpg) | ![The original shop](original-empty.jpg) |
+| ![NPC sits on his bench](glb-seated.jpg) | ![NPC sits on the original shop](original-seated.jpg) |
 
-## Повторение и проверки
+## Repeat and check
 
-Из корня worktree; launcher сам копирует входной контент на Ryzen:
+From the root worktree; launcher it copies the input content on Ryzen:
 
 ```bash
 OUT="$(pwd)/.bench/own-mesh-mob/glb-2"
@@ -105,11 +105,11 @@ env -u GOTHIC_AI_URL BENCH_HOST=ryzen RYZEN_WORKTREE=mob-glb \
   scripts/bench.sh own-mesh-mob "$OUT"
 ```
 
-`check.sh` после ребейса: 14 Python-тестов, 4371 проверка мешей и 133 проверки
-материалов, exit 0. Для игрового этапа код движка не менялся. Первый GLB-прогон
-был подготовительным: посадка прошла, затем добавлены паузы после отложенного
-`shot` и крупная камера. Сравнение выше использует два финальных прогона одного
-сценария; механических отказов посадки — 0 из 3 игровых запусков.
+`check.sh` after rebatch: 14 Python tests, 4371 interference checks and 133 checks
+material, exit 0. For the game stage, the engine code has not changed. First GLB run
+the landing was completed, and then pauses were added after the delay
+`shot` and large-camera. The comparison above uses two final runs of one
+scripture; mechanical landing failures – 0 from 3 game launches.
 
-Вне задачи: оба лога одинаково сообщают о `INVISIBLE_VOBBOX.3DS`, двух звуках
-окружения и двух исходных spawnpoint стражников; ошибок про лавку нет.
+Outside of the task: both logos report `INVISIBLE_VOBBOX.3DS`, two sounds, in the same way
+entourage and two original spawnpoint guards; no mistakes about the shop.

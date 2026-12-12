@@ -1,66 +1,66 @@
-# Жаровня: своё пламя на оригинальной модели
+# The Fire: The Fire on the Original Model
 
-Второй шаг раскатки пламени факела на остальной огонь мира, после [костра](../campfire/README.md). Решения пользователя 16.11.2026: «давай раскатим технологию пламени на все предметы в игре», о моделях — «Только пламя», о следующем шаге — «Да, жаровни». Модель жаровни остаётся оригинальной, меняются огонь, искры, дым и свет.
+The second step is to roll the flame of the torch onto the rest of the world's fire, after which [fire](../campfire/README.md).  16.11.2026"user decisions: Let’s roll flame technology on all items in the"game, about models "– Flame only,"about the next step – "Yes, braziers". The brazier model remains original, fire, sparks, smoke and light change.
 
-**Состояние на 16.11.2026.** Эффекты и слой 42 жаровен основного мира собраны, проходят проверку слоя и сняты на Mac рядом с оригиналом (`brazier-3`). Включены в рабочий контент игры набором `working-25` по слову пользователя «Да, включай» (16.11.2026) после клипа пар; отдельных замечаний по виду не было. На Ryzen не снято.
+**Status on 16.11.2026.** The effects and the 42 layer of the main world roasters are collected, tested, and filmed on Mac next to the original (`brazier-3`). Included in the game’s work content by the `working-25` set by the user’s word "Yes, turn on" (16.11.2026) after the clip of pairs; there were no separate comments in the form.  Ryzen not filmed.
 
-## Перепись
+## Inventory
 
-Жаровня — `OC_LOB_LIGHTER_HUGE3`, 43 штуки в основном мире (в [переписи огня](../campfire/README.md#перепись-огня) было 42: одна стоит без огня).
+Roasting – `OC_LOB_LIGHTER_HUGE3`, 43 things in the main world ( [fire-record](../campfire/README.md#census-of-fire) was 42: one stands without fire).
 
-| Место | Штук | Что стоит в оригинале |
+| Place | Stubble | What's in the original |
 |---|---|---|
-| Город: порт, ворота, рынок | 13 | `FIRE_MEDIUM`, дым `FIRE_SMOKE`, своя лампа (у одной лампы нет) |
-| Город, часть P02 | 5 | `FIRE_MEDIUM`, дым, без лампы |
-| Двор большого крестьянина и пастбища | 12 | `FIRE_MEDIUM`, дым, своя лампа |
-| Храм в землях троллей | 10 | `FIRE_MEDIUM`, искры, блик-спрайт `ZFLARE6`, статичная лампа |
-| Лес | 2 | одна с огнём, одна холодная (18210: только дым и лампа) |
+| City: Port, gate, market | 13 | `FIRE_MEDIUM`,  `FIRE_SMOKE` smoke, its own lamp (one lamp does not have a lamp) |
+| Town, part P02 | 5 | `FIRE_MEDIUM`, smoke, no lamp |
+| The courtyard of a large peasant and pasture | 12 | `FIRE_MEDIUM`, smoke, your lamp |
+| Temple in the Troll Lands | 10 | `FIRE_MEDIUM`, sparks, spark-sprite `ZFLARE6`, static lamp |
+| Forest | 2 | one with fire, one cold (18210: smoke and lamp only) |
 
-## Цель
+## Goal
 
-Огонь в корзине на шесте: невысокое живое пламя из углей, языки отрываются и гаснут, редкие искры, тонкая нить дыма, тёплый свет, который мерцает. Та же семья, что факел и костёр.
+Fire in the basket on the pole: a low living flame of coals, tongues break off and go out, rare sparks, a thin thread of smoke, a warm light that flickers. Same family as the torch and the fire.
 
-## Эталон
+## Reference
 
-- **Модель оригинала** (замер меша): шест от 60 см, корзина шириной 46 см, нижний обод на 317 см от основания, верхний на 335 см, верхнее кольцо на 340 см. Огонь оригинала стоит на оси на высоте 324–330 см. Многие жаровни наклонены до 16°.
-- **Высота пламени.** Угли шириной 0,4 м дают пламя около полуметра; пыхтение `1,5 / √D` — около 2,4 Гц. Это оценка по формуле, не замер.
-- **Вид.** Пламя оригинала — около 45 см шириной и 60 см высотой, дым бурый, клубами. В храме у огня плоский блик-спрайт: в игре он рисуется цветными кольцами.
+- **Model of the original** (measurement of)the mesh: pole from 60 cm, basket width 46 cm, lower rim on 317 cm from the base, upper on 335 cm, upper ring on 340 cm. The original fire is on the axis at a height of 324–330 cm. Many braziers are tilted to 16°.
+- **Height of flame.** Coal width 0,4 m give a flame of about half a meter; puffing of `1,5 / √D` - around 2,4 Hz. It's a formula score, not a meter.
+- **Type.** The flame of the original - about 45 cm wide and 60 cm high, brown smoke, clubs. In the temple near the fire flat flash sprite: in the game he is drawn with colored rings.
 
-## Способ
+## Approach
 
-`scripts/content/fire/brazier_set.py`, общие части — из `campfire_set.py`:
-- **Три пламени** из атласа факела: среднее 44 × 68 см, два рядом по 30 × 47 см, со своей скоростью каждое (44 и 52 ячейки в секунду).
-- **Языки-частицы** по кругу 13 см, **искры** (вдвое реже костра), **дым** — тот же тонкий клуб симуляции, втрое меньше костра; только там, где дым был в оригинале (в храме под крышей его нет).
-- **Свет.** Своя лампа жаровни получает цвет пламени, мерцание от среднего пламени и качание 1,2 см при 1,3 Гц; стоит в 30 см над углями. Жаровне без своей динамической лампы лампа добавляется (16 штук: 10 в храме со статичной лампой и 6 без лампы).
-- **Наклон.** Угли стоят в корзине наклонённой модели, пламя — вертикально.
-- **Слой.** У жаровни убираются `FIRE_MEDIUM`, искры, дым и блик-спрайт: 92 объекта. Звук огня остаётся.
+`scripts/content/fire/brazier_set.py`, commons `campfire_set.py`:
+- **Three flames** from the torch atlas: average 44 × 68 cm, two next to 30 × 47 cm each at its own speed (44 and 52 cells per second).
+- **Particle languages**  13 cm, **spark** (twice as rare as a fire), **smoke** - the same thin club of simulation, three times less than a fire; the smoke is in the original place there is no (smoke in the temple under the roof).
+- **Light.** Its roasting lamp gets the color of the flame, flickering from the medium flame and swinging 1,2 cm at 1,3 Hz; stands in 30 cm above coals. A roast without its dynamic lamp lamp is added (16 pieces: 10 in a temple with a static lamp and 6 without a lamp).
+- **Slope.** The coals are in the basket of the inclined model, the flames are vertical.
+- **Layer.** The brazier removes `FIRE_MEDIUM`, sparks, smoke and sparkle sprites: 92 object. The sound of fire remains.
 
-## Журнал
+## Log
 
-**16.11.2026, три круга до показа.**
-1. Среднее пламя 38 × 59 см. Село в корзину, но уже и ниже оригинального. Блик-кольца в храме ушли вместе со спрайтом.
-2. Пламя увеличено до чисел «Способа», съёмка ближе: четыре вида парой с оригиналом. По размеру пламя сравнялось с оригинальным.
-3. В храме под крышей пошёл дым, которого в оригинале нет: дым оставлен только жаровням, у которых он был. Новый набор переснят, клип пар отправлен пользователю.
+**16.11.2026, three-lap.**
+1. Average flame 38 × 59 cm. The village is in the basket, but already below the original. The Blik Rings in the Temple went with the sprit.
+2. Flame increased to the numbers "Way", shooting closer: four views paired with the original. The size of the fire was equal to the original.
+3. In the temple under the roof went smoke, which in the original is not: smoke left only to the braziers, which had it. New set reshooted, clip of couples sent to the user.
 
-Кадры и клипы — на Mac (без трассировки и GI).
+Footage and clips - on Mac (without tracing and GI).
 
-**16.11.2026, дым.** Дым первого круга (3 белые частицы в секунду) рядом с костром читался ватными комками — замечание пользователя. Переведён на вид дыма костра: серый, альфа 38, 9 частиц в секунду, старт у верхушки пламени (`brazier-4`, в рабочем контенте как `working-28` с 17.11.2026).
+**16.11.2026, smoke.** First circle smoke (3 white particles per second) next to the fire was read in cotton balls – user comment. Translated to a fire smoke view: gray, alpha 38, 9 particles per second, start at the top of the flame (`brazier-4`, in working content as `working-28` with 17.11.2026).
 
-## Приёмка
+## Acceptance
 
-По клипам пары «оригинал | наше» ночью и днём с 4 м: глазом пользователя. Ограждения: пламя не шире корзины больше чем на ладонь, свет на земле не слабее оригинала, цена в кадре — в шуме.
+The clips of the couple "original | is ours" at night and day with 4 m: the eye of the user. Fences: the flame is no wider than the basket is larger than the palm of your hand, the light on the ground is no weaker than the original, the price in the frame is in noise.
 
-Не проверено: цена, вид на Ryzen, свет в храме рядом со статичной лампой оригинала.
+Unchecked: price, Ryzen view, light in the temple next to the original static lamp.
 
-## Ryzen: вид и цена (17.11.2026)
+## Ryzen: view (17.11.2026)
 
-Снято на Ryzen с трассировкой и GI, цена замерена вместе с костром и остальным огнём: [числа и условия](../campfire/README.md#ryzen-вид-и-цена-17112026).
+Filmed on Ryzen traced and GI, price measured with fire and other fire: [numbers and conditions](../campfire/README.md#ryzen-view-17112026).
 
-## Марево (17.11.2026)
+## marev (17.11.2026)
 
-У жаровни своё марево `OWN_BRAZIER_HAZE` (набор `brazier-5`): [способ и замер](../../../render-features/2026-11-16-heat-haze/README.md). Снято на Mac; включено в рабочий контент набором `working-30` по слову пользователя «Да, включай» (17.11.2026).
+The roaster has its own mare `OWN_BRAZIER_HAZE` (set `brazier-5`): [method](../../../render-features/2026-11-16-heat-haze/README.md). Cut on Mac; included in the working content by the `working-30` set by the user's word "Yes, turn on" (17.11.2026).
 
-## Как пересобрать
+## How to reassemble
 
 ```sh
 Z="uv run --no-project --with numpy python scripts/content/fire/brazier_set.py"
@@ -69,4 +69,4 @@ $Z layer --base ~/.cache/gothic-ai/base/<отпечаток>
 $Z pack --set brazier-4
 ```
 
-Набору нужны атлас факела (`torch-model-*`) и часть дыма `smoke-*` из рабочего набора.
+The kit needs a torch atlas (`torch-model-*`) and some `smoke-*` smoke from the work kit.

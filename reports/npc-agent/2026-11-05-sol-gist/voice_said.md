@@ -1,2 +1,2 @@
 
-Ты уже сказал вслух: «{said}». Не повторяй это — продолжи. Если сказанное расходится с сутью, держись сути.
+You already said it out loud: "{said}". Don't say it again, keep going. If what you say is not the point, stick to the point.

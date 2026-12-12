@@ -1,58 +1,58 @@
-# Замысел оригинала: Настоящие провалы в кровле хижин порта
+# Original Plan: Real Dips in the Roof of the Port Huts
 
-Ассет `harbour-roof-holes`. Источники: кадры оригинала — `scripts/content/roof-holes.bench` (хижина B037 спереди, большой провал с улицы и вблизи, вид изнутри); геометрия и UV — кусок мира `NEWWORLD/0_-1`, провалы — `data/content/world/roof01-holes.json` (снято с нашей текстуры `roofs-8`, `scripts/content/world/roof_holes_layout.py`). Кадры оригинала генератору не подаются; кусок мира правится как производная (решение пользователя 2026-10-24).
+Asset `harbour-roof-holes`. Sources: original `scripts/content/roof-holes.bench` (B037 cabin front, big dip from the street and up close, inside view); geometry and UV – a piece of the `NEWWORLD/0_-1` world, dips – `data/content/world/roof01-holes.json` (taken from our texture `roofs-8`, `scripts/content/world/roof_holes_layout.py`). The original frames are not provided to the generator; the piece of the world is governed as a (derivative the user's decision 2026-10-24).
 
-## Что это за место
+## Setting
 
-- Хижины бедного квартала порта (блок B037: три хижины, сектора `HAFEN04`–`06`). Живут рыбаки и подёнщики; дома старые, чинить кровлю некому и не на что. Сырость порта на всём ([арт-библия, порт](../../../../docs/khorinis-art-bible.md#порт-и-бедный-квартал)).
-- Игрок идёт по улице порта и видит просевшие гонтовые крыши с провалами: бедность без запустения, в домах живут.
+- Huts of the port's poor quarter (B037 block: three huts, sectors `HAFEN04`–`06`). Fishers and day-dreamers live; old houses, no one to repair the roof and nothing to do. The dampness of the port on everything ([art bible, port](../../../../docs/khorinis-art-bible.md#port-and-poor-quarter)).
+- The player walks along the street of the port and sees shrivelled shingle roofs with dips: poverty without desolation, in houses live.
 
-## Главная деталь
+## Main feature
 
-- Провалы на месте выпавших гонтин на кровле `NW_CITY_ROOF_01`: пять на квадрат текстуры 13,4 × 6,8 м ([лист замысла кровли](../city-roofs/intent.md)). На хижине B037 — 25 провалов на 27 треугольниках кровли. Самый большой — около 1,5 × 1,6 м, остальные — 20–50 см шириной и 45–150 см по скату (замер `roof_holes.py`).
-- В провале темнота и видна обрешётка: рейка поперёк ската, в большом — ещё и стропило вдоль ската.
-- С улицы провалы читаются тёмными пятнами на светлом гонте.
+- Failures at the site of fallen gontins on the roof `NW_CITY_ROOF_01`: five per square texture 13,4 × 6,8 m ([plan-sheet](../city-roofs/intent.md)).  B037 — 25 dips on the 27 triangles of the roof. The largest is about 1,5 × 1,6 m, the rest are 20–50 cm wide and 45–150 cm ray (measured `roof_holes.py`).
+- In the failure of darkness and visible crate: the Reika across the ramp, in the large - also rafter along the ramp.
+- From the street, the dips are read by dark spots on a light shingle.
 
-## Силуэт и пропорции
+## Silhouette and proportions
 
-- Не меняются: кровля, конёк и карниз — прежние вершины, правка только внутри треугольников кровли.
-- Толщина кровли в игре — расстояние между гонтом и внутренней обшивкой `*_ROOF_INSIDE_01`: 15–55 см (замер `roof_holes.py`).
+- Do not change: the roof, the skate and the cornice are the former tops, editing only inside the triangles of the roof.
+- Roof thickness in the game - the distance between the shingle and the inner skin `*_ROOF_INSIDE_01`: 15–55 cm (freezing `roof_holes.py`).
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Damn it | Class class | Action |
 |---|---|---|
-| провал нарисован на плоскости, сквозь него ничего не видно | ограничение | режем настоящий провал сквозь обе обшивки, по нарисованному контуру |
-| темнота в провале | то и другое | с улицы провал приглушён: вуаль на дне пропускает 18 % света изнутри (нутро в HDR ярче единицы, тонмаппинг сжимает его, поэтому столько); изнутри видно небо |
-| рейка и стропило в провале | замысел | ставим настоящие: рейка 10 × 4 см, стропило 16 × 20 см |
-| места и размеры провалов | замысел | те же: контур взят с текстуры |
+| the failure is drawn on the plane, through it nothing can be seen | restriction | we cut the actual gap through both skins, along the outline drawn |
+| hollowness | plunder | the veil on the bottom lets 18 % of light through from the inside (the inside in HDR is brighter than one, tonmapping compresses it, so much); skylight |
+| slack and rafter in failure | design | we put the real: slat 10 × 4 cm, rafter 16 × 20 cm |
+| dip-point | design | same: the outline is taken from the texture |
 
-## Неоднозначности: здесь деталь наша
+## Ambiguities resolved by our own design
 
-- Что видно сквозь провал с улицы: в оригинале — ничего (чернота). У нас — освещённое нутро хижины, приглушённое (пользователь, 2026-10-26: «Нужно немножко приглушить, да, но совсем темноты там … не будет, если внутри горит свет»).
+- What you see through the failure from the street: in the original - nothing (blackness). We have a hut's lighted gut, subdued (user, 2026-10-26: "We'll have to dim it a little bit, yes, but it's not going to be dark at all... if there's light inside.").
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Бедная, но жилая: провалы есть, но кровля держится; дыр не больше, чем нарисовано.
+- Poor, but living: there are failures, but the roof holds; no more holes than painted.
 
-## Правила квартала
+## District rules
 
-- Для всех построек порта: постоянная сырость, мох (пользователь, 2026-10-21; [арт-библия](../../../../docs/khorinis-art-bible.md#порт-и-бедный-квартал)). Гонт вокруг провалов — прежняя текстура `roofs-8`.
+- For all the buildings of the port: constant dampness, (moss user, 2026-10-21; [art-bible](../../../../docs/khorinis-art-bible.md#port-and-poor-quarter)). Gaunt around the failures - the former texture `roofs-8`.
 
-## Список сохранения
+## Preservation checklist
 
-1. На 1 и 2 провалы на кровле стоят на тех же местах и одного размера (в пределах ±20 %)? Если нет — какие отличаются.
-2. Число провалов на видимом скате на 1 и 2 одинаково? Назови оба числа.
-3. В провалах на 1 и 2 видна обрешётка: рейка поперёк ската, в большом провале — ещё и стропило вдоль ската?
-4. Провал на 1 и 2 заметно темнее гонта вокруг? Если нет — где он светлее гонта.
-5. Гонт вокруг провалов — ряды, мох, цвет, — на 1 и 2 одинаков?
-6. Силуэт кровли, конёк и карниз на 1 и 2 одинаковы?
+1. On 1 and 2, roof lapses are in the same places and size within the limits of (the same size ±20 %)? If not, which ones are different.
+2. The number of dips on the visible slope on 1 and 2 is the same? Name both numbers.
+3. In the dips on 1 and 2, a crate is visible: the rake is across the ramp, in a large dip - also rafted along the ramp?
+4. The failure on 1 and 2 is noticeably darker than the shingle around? If not, where is it lighter than the shingle.
+5. Gaunt around dips - rows, moss, color - on 1 and 2 are the same?
+6. The roof silhouette, skating and cornice on 1 and 2 are the same?
 
-## Свойства нашего кадра
+## Properties of our frame
 
-P1. Провал читается как настоящая дыра: видна толщина кровли и глубина, рейка и стропило — объёмные балки, а не нарисованное пятно?
-P2. Провал не светится ярче гонта и не бросается в глаза сильнее остальной кровли?
+P1. The failure reads like a real hole: you can see the thickness of the roof and the depth, the rake and the rafters - three-dimensional beams, not a painted spot?
+P2. The failure does not glow brighter than the shingle and does not catch the eye stronger than the rest of the roof?
 
-## Отступления
+## Deviations
 
-Сквозь провал видно приглушённое нутро хижины, а не черноту: настоящая дыра вместо нарисованной (пользователь, 2026-10-26: выбрал пилот настоящих провалов на хижине и «немножко приглушить»).
+Through the dip, the hut's muted gut is visible, not the blackness: the real hole instead of the painted one (user, 2026-10-26: chose the pilot to actually dip the hut and "muffle down a little bit").

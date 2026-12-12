@@ -57,7 +57,7 @@ From [site/](site/README.md), run `bun install --frozen-lockfile` and `bun run t
 | Messages between the game and server | [Bridge](OpenGothic/ai_bridge/), [bridge conventions](OpenGothic/ai_bridge/AGENTS.md), [protocol](docs/protocol.md) |
 | Mods and standalone games | [Mod conventions](mods/AGENTS.md), [SDK reference](sdk/v1/api-v1.md), [mod CLI](scripts/gothic_mod.py) |
 
-The [project map](docs/README.md) links the internal guides, most of which are in Russian. If you use a coding agent, read [AGENTS.md](AGENTS.md) and the instructions for the affected directory. Use your own Git identity. The maintainer's machine names, shared test queue and commit identity are specific to the project setup.
+The [project map](docs/README.md) links the internal guides. If you use a coding agent, read [AGENTS.md](AGENTS.md) and the instructions for the affected directory. Use your own Git identity. The maintainer's machine names, shared test queue and commit identity are specific to the project setup.
 
 ## Build and run the game
 
@@ -120,9 +120,9 @@ git diff --check
 The selector compares your branch and working tree with the common ancestor of `upstream/main`. If you cloned the project directly, the default base is `origin/main`. On Windows, use `py -3.12` in place of `python3` if needed. For documentation changes, check Markdown links and preview the rendered document even when the selector reports “No Python tests selected.”
 
 - **Gameplay changes** need a relevant [end-to-end scenario](docs/e2e.md). For example, on macOS the bridge check is `GOTHIC_DIR="/path/to/Gothic II" SCENARIO=m0 scripts/e2e.sh`. Live model scenarios can consume paid quota.
-- **Platform layer changes** also need the [standalone island check](docs/e2e.md#самостоятельный-остров). If you lack the game, hardware or access to a project test machine, list the missing check in your PR and ask a maintainer to run it.
+- **Platform layer changes** also need the [standalone island check](docs/e2e.md#standalone-island). If you lack the game, hardware or access to a project test machine, list the missing check in your PR and ask a maintainer to run it.
 - **Visual changes** benefit from matching before and after views. For motion, include two frames or a short clip. For performance work, report the scene, hardware, resolution, settings and number of runs.
-- **Protocol changes** require a [version reservation](docs/protocol.md#бронь-номера) in a small separate PR first. Keep the bridge, Python schema and protocol document in sync.
+- **Protocol changes** require a [version reservation](docs/protocol.md#reserving-a-number) in a small separate PR first. Keep the bridge, Python schema and protocol document in sync.
 
 ## Submit a pull request
 

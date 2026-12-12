@@ -1,114 +1,114 @@
-# Зависание видеокарты с лучами после третьей огненной стрелы
+# Hanging video card with rays after the third fire arrow
 
-Разбор и правка, 2026-11-20. На RTX 3080 (Vulkan, лучи и GI-пробы по умолчанию) игра теряла устройство
-(`DeviceLostException`) сразу после того, как в землю втыкалась третья огненная стрела. В журнале ядра в ту же
-секунду появлялось `NVRM: Xid 109 … CTX SWITCH TIMEOUT` от процесса игры.
+Discussion and editing, 2026-11-20. On RTX 3080 (Vulkan, rays and GI samples by default), the game lost its device
+(`DeviceLostException`) after the third fire arrow hit the ground. In the journal kernels in the same
+ `NVRM: Xid 109 … CTX SWITCH TIMEOUT` was created from the game.
 
-## Итог
+## Outcome
 
-**Причина — неверное дерево ламп у GI-проб.** Пробы ищут лампы у точки попадания по дереву рамок ламп. Это дерево
-каждый кадр строят на видеокарте три шейдера: `lights_morton.comp`, `lights_topology.comp` и `lights_bvh.comp`
-(`Renderer::prepareLightsBvh`, `common/graphics/renderer_gi.cpp`). Топология строится по алгоритму Карраса (2012) по
-кодам Мортона: 1024 клетки на ось по рамке всех ламп мира. Лампы мира разбросаны на сотни метров, так что клетка —
-десятки сантиметров и больше. Три стрелы воткнулись в пределах 15 см друг от друга, и у их ламп оказался один код.
+**The reason is the wrong lamp tree in GI samples.** Samples look for lamps at the point of hitting the tree frame lamps. This tree
+each frame is built on the graphics card three shaders: `lights_morton.comp`, `lights_topology.comp` and `lights_bvh.comp`
+(`Renderer::prepareLightsBvh`, `common/graphics/renderer_gi.cpp`). The topology is based on the Carras algorithm (2012)
+morton code: 1024 cells on the axis of all lamps in the world. The lamps of the world are scattered for hundreds of meters, so that the cage —
+centimeters or more. Three arrows stuck within 15 cm of each other, and their lamps were the same code.
 
-Равные коды функция `delta` в
-[`lights_topology.comp`](../../../OpenGothic/shader/lighting/lightstree/lights_topology.comp) различала по номерам
-ламп (`morton[i].id`). Но битонная сортировка в `lights_morton.comp` упорядочивает только коды, а лампы с одним кодом
-оставляет в любом порядке номеров. Алгоритм Карраса требует, чтобы ключ рос вместе с порядком сортировки. При двух
-равных кодах порядок неважен. С тремя и больше, если номера идут не по порядку, у узла бывает два родителя, лампа
-выпадает из дерева, а дерево может замкнуться в цикл. Обход дерева в `localLight` из
-[`probe_lighting.comp`](../../../OpenGothic/shader/lighting/rt/probe_lighting.comp) (`while(true)` без счётчика)
-у проб рядом со стрелами ходит по этому циклу без конца. Видеокарта перестаёт отвечать, драйвер снимает контекст по
-таймауту (Xid 109), и игра получает `DeviceLostException`.
+Equal codes of `delta` function in
+[`lights_topology.comp`](../../../OpenGothic/shader/lighting/lightstree/lights_topology.comp) numbered
+lamp (`morton[i].id`). But biton sorting in `lights_morton.comp` only organizes codes, and lamps with one code
+leaves numbers in any order. Carras' algorithm requires the key to grow along with the order of sorting. Two
+equal codes order is irrelevant. With three or more, if the numbers are not in order, the node has two parents, a lamp
+falls out of the tree and the tree can be closed in a cycle. Tree bypass in `localLight` from
+[`probe_lighting.comp`](../../../OpenGothic/shader/lighting/rt/probe_lighting.comp) (`while(true)` counterless)
+the test beside the arrows goes through this cycle without end. Video card stops responding, driver takes context
+timeout (Xid 109) and the game gets `DeviceLostException`.
 
-**Почему нужны ракурсы 1–3.** Испортится ли дерево, решают номера ламп стрел и соседние лампы в сортировке, а не места
-стрел. Свободный номер лампы `LightGroup::alloc` берёт из `freeList`: последний освобождённый номер выдаётся первым
-([`lightgroup.cpp`](../../../OpenGothic/common/graphics/lightgroup.cpp)). На ракурсах 1–3 эффекты предметов
-заводят и отдают лампы, поэтому к ракурсу 4 лампы стрел получают номера не по порядку. Короткий сценарий из одного
-ракурса 4 воткнул стрелы в те же точки, но с другой историей номеров, и прошёл.
+**Why we need angles 1–3.** Whether the tree will deteriorate, decide the numbers of arrow lamps and neighboring lamps in sorting, not the place
+strap.  `LightGroup::alloc` takes the free lamp number from `freeList`: the last number released is issued first
+([`lightgroup.cpp`](../../../OpenGothic/common/graphics/lightgroup.cpp)).  1–3 perspectives effects of objects
+start and give the lamps, so to the angle of 4 arrow lamps receive numbers not in order. A short script from one
+ 4 stuck arrows at the same points, but with a different history of numbers, and passed through the.
 
-**Второй дефект там же — лишние потоки топологии.** Потоков на узлы-рамки должно быть n−1, где n — число ламп с
-дальностью. Проверка `i > numActiveLights` пускала ещё два. Поток `i = n−1` брал весь диапазон, как корень, и
-записывал себя родителем детей корня поверх корня. Тогда сборка рамок снизу вверх (`lights_bvh.comp`) уходила через
-узел-лампу, рамки корня оставались от прошлых кадров, а биты `parentbits`, которые между кадрами не обнуляются,
-сбивались и на следующие кадры. Зависания этот дефект не даёт, но портит то же дерево, поэтому исправлен вместе с
-первым.
+**The second defect is the excess flows of topology.** The streams on the nodes-frames should be n−1where n number of lamps with
+range.  `i > numActiveLights` testing allowed two more.  `i = n−1` stream took the entire range as the root, and
+he wrote himself as the parent of the children of the root over the root. Then the assembly of the frames from the bottom up (`lights_bvh.comp`) went through
+node-lamp, the root frames remained from past frames, and the `parentbits` bits that do not zero out between frames,
+they also went down to the next staff. This defect does not give hanging, but it spoils the same tree, so it is corrected along with the
+first.
 
-## Доказательства
+## Evidence
 
-Прогоны на Ryzen: RTX 3080, окно 1728 × 1117, `RYZEN_DISPLAY_EXCLUSIVE=1`, набор контента `fb-view-45`, сценарий
-`itemfx-rt-hang.bench`. Пять запусков игры из бюджета 12.
+ Ryzen: RTX 3080, 1728 × 1117, `RYZEN_DISPLAY_EXCLUSIVE=1`, `fb-view-45` content set, script
+`itemfx-rt-hang.bench`. Five game launches from budget 12.
 
-| Прогон | Шейдер топологии | Режим | Итог |
+| Run | Scheider topology | Mode | Outcome |
 |---|---|---|---|
-| 1 | `main` | по умолчанию: `ray query = 1`, `gi = 1` | `DeviceLostException` на 47-й секунде, сразу после `arrow stuck world` третьей стрелы; Xid 109 `CTX SWITCH TIMEOUT` от процесса игры в журнале ядра |
-| 2 | `main` | `OPENGOTHIC_GI=0`: `ray query = 1`, `gi = 0` | сценарий дошёл до `done`, 4 стрелы |
-| 3–5 | с правкой | по умолчанию: `ray query = 1`, `gi = 1` | 3 из 3 дошли до `done`, по 4 стрелы, новых Xid нет |
+| 1 | `main` | default: `ray query = 1`, `gi = 1` | `DeviceLostException`  47 second, immediately after `arrow stuck world` third arrow; Xid 109 `CTX SWITCH TIMEOUT` kernel-journal |
+| 2 | `main` | `OPENGOTHIC_GI=0`: `ray query = 1`, `gi = 0` | the script reached `done`, 4 arrows |
+| 3–5 | edited | default: `ray query = 1`, `gi = 1` | 3  3 reached `done`, 4 arrow, no new Xid  |
 
-Стрелы во всех пяти прогонах встали в одни точки: x = 43498,93 / 43493,53 / 43486,43 (четвёртая — 43493,99). Прогон 2
-выключил GI целиком, а не одно дерево ламп. Что виновато именно дерево, показывает тест ниже.
+The arrows in all five runs were all in the same spot: x = 43498,93 / 43493,53 / 43486,43 (fourth — 43493,99). Run 2
+turns off the entire GI, not just one tree of lamps. What is the fault of the tree, shows the test below.
 
-**Тест на шейдерах движка.** `lightsBvhRecords` в `gothic-material-texture-test`
-([`tests/lights_bvh_test.h`](../../../OpenGothic/tests/lights_bvh_test.h)) запускает три шейдера дерева в том порядке и
-с теми привязками, что `Renderer::prepareLightsBvh`. Ламп 12:
-- пять ламп мира;
-- огонь лука у героя;
-- три лампы стрел в одной клетке, в слотах 0, 1 и 4 — сортировка оставляет их в порядке 0, 4, 1;
-- малая лампа в соседней клетке, код на 1 больше, чем у стрел: разбиение рядом с ней решают места стрел в сортировке;
-- два освобождённых слота с дальностью 0.
+**Test on the shaders of the engine.** `lightsBvhRecords` in `gothic-material-texture-test`
+([`tests/lights_bvh_test.h`](../../../OpenGothic/tests/lights_bvh_test.h)) it runs three shaders of the tree in that order and
+with those attachments that `Renderer::prepareLightsBvh`. lamp 12:
+- five lamps;
+- bow-fire;
+- three arrow lamps in one cage, in 0, 1 and 4 slots - sorting leaves them in order 0, 4, 1;
+- a small lamp in a neighboring cell, the code for 1 is larger than that of arrows: the shattering next to it is decided by the places of arrows in the sorting;
+- two freed slots with range 0.
 
-Дерево и родители узлов читаются обратно, и обход на CPU проверяет:
-- каждый узел-рамка достигается от корня один раз, каждая лампа — один раз;
-- рамка узла равна рамкам дальностей ламп её детей;
-- оба ребёнка узла-рамки называют его своим родителем;
-- сборка не пишет родителей за узлами ламп: так пишет лишний поток старой проверки, и правильные потоки туда не пишут
-  никогда. Сверка родителей сама по себе ловит лишний поток не всегда: он гоняется с правильным за одни записи, и
-  победитель зависит от видеокарты;
-- после сборки все биты узлов снова 0, два кадра подряд на одних битах.
+The tree and parents of the nodes read back, and the bypass on CPU checks:
+- each frame is reached from the root once, each lamp once;
+- the frame of the node is equal to the ranges of the lamps of her children;
+- both of the children of the node frame call him their parent;
+- the assembly does not write parents behind the nodes of lamps: so writes the extra stream of the old check, and the correct flows there are not written
+  never. The parental reconciliation itself catches an extra flow not always: it chases with the right one for one record, and
+  the winner depends on the video card;
+- after assembly, all bits of nodes are again 0, two frames in a row on the same bits.
 
-Сборки цели на Ryzen с разными шейдерами топологии:
+Build targets on Ryzen with different shaders of topology:
 
-| Шейдер | Итог теста |
+| Shayder | Test result |
 |---|---|
-| `main` | падает: «a box node is reached twice — a cycle or two parents» |
-| правка | проходит: exit 0, 2 546 749 проверок цели |
-| правка без 32 у равных кодов (`31 − findMSB(i ^ j)`) | падает: «a box node is reached twice» |
-| правка со старой проверкой потоков `i > numActiveLights` | падает: «none past them writes a parent past the lamps' nodes»; сверка родителей на RTX 3080 прошла |
+| `main` | " box node is reached twice - a cycle or two parents" |
+| editing | passes exit 0, 2 546 749 target checks |
+| editing without 32 at equal codes (`31 − findMSB(i ^ j)`) | falls: "a box node is reached twice" |
+| editing arch-test `i > numActiveLights` | falls "none past them writes a parent past the lamps' nodes"; parental reconciliation on RTX 3080 passed |
 
-**Модель на CPU** — та же сортировка и топология на Python, во время разбора; в репозитории её нет.
-- 3000 случайных наборов ламп с повторами кодов: с разбиением по номерам — 326 циклов; с разбиением по местам в
-  сортировке — 0 неверных деревьев.
-- 2346 случайных наборов, где равных кодов не больше двух: 0 неверных деревьев и при разбиении по номерам. Поэтому
-  дерево портит именно третья лампа в клетке — третья стрела.
-- Набор теста без лампы соседней клетки (её добавили после ревью), все 1320 раскладок трёх ламп стрел по 12 слотам: 168 раскладок дают неверное дерево, с правкой — ни
-  одной.
-- В раскладке теста без лампы соседней клетки у дерева `main` цикл 5 → 1 → 2 → 3 → 4 → 5 через узлы стрел и лампы лука, а одна лампа стрелы в
-  дерево не попадает.
+**Model for CPU** — same sorting and topology on Python, during parsing; it's not in the repository.
+- 3000 random sets of lamps with repeat codes: with a number breakdown - 326 cycles; spot-by-place
+   0 of the Infidel Trees.
+- 2346 random sets, where equal codes are not more than two: 0 incorrect trees and when divided by numbers. Therefore
+  the third lamp in the cage is the third arrow that spoils the tree.
+- A test set without a lamp of the neighboring cell (it was added after the review), all 1320 layouts of three arrow lamps on 12 slots: 168 layouts give the wrong tree, with editing - neither
+  single-handed.
+- In the layout of the dough without a lamp of the neighboring cell in the tree `main` cycle 5 → 1 → 2 → 3 → 4 → 5 through arrow knots and bow lamps, and one arrow lamp in the
+  tree doesn't get.
 
-**Слой проверки Vulkan** не запускали. Бесконечный цикл в верном по API шейдере слой не ловит, GPU-AV — тоже.
-Поэтому доказательство — прогон с выключенной частью и тест.
+**Verification layer Vulkan** never-start. The infinite cycle in the API shader correct layer does not catch, GPU-AV - also.
+So the proof is a run with the part off and a test.
 
-## Правка
+## Change
 
 [`lights_topology.comp`](../../../OpenGothic/shader/lighting/lightstree/lights_topology.comp):
-- `delta` различает равные коды по местам ламп в сортировке: `32 + 31 − findMSB(i ^ j)`, как в статье Карраса. Места
-  уникальны и растут вместе с порядком, поэтому ключ «код, место» строго возрастает при любом порядке номеров;
-- поток работает только на n−1 узлов-рамок: `if(i + 1 >= numActiveLights) return`.
+- `delta` distinguishes equal codes by lamp locations in sorting: `32 + 31 − findMSB(i ^ j)`, as in Carras' article. Places
+  they are unique and grow with order, so the key "code, place" strictly increases in any order of numbers;
+- flow only works n−1 frame-piece: `if(i + 1 >= numActiveLights) return`.
 
-Эффекты предметов, их свет и лучи остаются включены по умолчанию. Вид частиц, наборы контента и правило лучей не
-тронуты. Обход `localLight` счётчика не получил: на верном дереве он посещает каждый узел один раз и конечен. Та же
-топология строит стохастическое дерево трассировщика путей (`lights_tree.comp`, `toggle pathtrace`) и дерево сурфелей
-`-gi 2`, так что правка лечит и их. Отдельно в игре они не прогонялись.
+The effects of objects, their light and rays remain on by default. Particle view, content sets, and the rule of rays
+touched. Bypass `localLight` counter did not receive: on the right tree he visits each node once and is finite. Same one
+topology builds a stochastic track tracer tree (`lights_tree.comp`, `toggle pathtrace`) and a surf tree
+`-gi 2`, so the editing cures them, too. Separately, they did not run in the game.
 
-## Как повторить
+## How to reproduce
 
-- Тест: `MAC_BUILD=0 ~/.codex/checks/gothic/engine-targets.sh . gothic-material-texture-test` (сборка и запуск на Ryzen).
-- Сценарий: `BENCH_HOST=ryzen WORLD=NEWWORLD.ZEN RYZEN_BENCH_WINDOW=1 RYZEN_DISPLAY_EXCLUSIVE=1 TEMPEST_WINDOW_SIZE=1728x1117 TIMEOUT=300 OPENGOTHIC_CONTENT=$HOME/.local/share/gothic-ai/content-staging/fb-view-45 scripts/bench.sh <сценарий> <пустая папка>`.
-  Сценарий — копия `scripts/bench/perf-itemfx.bench` без замера; лежит вне репозитория, у ведущего.
-  `RYZEN_DISPLAY_EXCLUSIVE=1` нужен, чтобы зависание не задело чужие игры.
+- Test: `MAC_BUILD=0 ~/.codex/checks/gothic/engine-targets.sh . gothic-material-texture-test` (Assembly and Launch on the Ryzen).
+- Scenario: `BENCH_HOST=ryzen WORLD=NEWWORLD.ZEN RYZEN_BENCH_WINDOW=1 RYZEN_DISPLAY_EXCLUSIVE=1 TEMPEST_WINDOW_SIZE=1728x1117 TIMEOUT=300 OPENGOTHIC_CONTENT=$HOME/.local/share/gothic-ai/content-staging/fb-view-45 scripts/bench.sh <сценарий> <пустая папка>`.
+  Script: A copy of `scripts/bench/perf-itemfx.bench` without measurement; it is outside the repository, the host.
+  `RYZEN_DISPLAY_EXCLUSIVE=1` it is necessary that the hanging does not affect other people's games.
 
-## Что не сошлось
+## What didn't fit
 
-- Зависание 17.11 на той же машине в чужом запуске, вероятно, того же рода, но его журнал не разбирали.
-- Цена не мерилась: правка не меняет число проходов и операций построения.
+-  17.11 hovering on the same machine in someone else's launch is probably of the same kind, but his log was not taken apart.
+- Price did not measure: editing does not change the number of passes and construction operations.

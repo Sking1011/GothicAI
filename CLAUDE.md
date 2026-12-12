@@ -1,3 +1,3 @@
-Правила для агентов — общие для Claude и Codex — лежат в `AGENTS.md`:
+Claude and Codex share the agent instructions in `AGENTS.md`.
 
 @AGENTS.md

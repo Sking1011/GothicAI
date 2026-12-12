@@ -1,8 +1,8 @@
-# Вкладка «Летопись» в дневнике, 2026-11-01
+# The "Chronicle" tab in the diary, 2026-11-01
 
-Проверка вида вкладки ([achievements.md](../../../docs/achievements.md#как-работает-сейчас), протокол v55) на Mac, кадрами окна игры.
+Check tab type ([achievements.md](../../../docs/achievements.md#how-it-works-now), v55 protocol) on Mac, game window frames.
 
-Как снято: [`chronicle_probe.py`](chronicle_probe.py) — подставной ИИ-сервер, отвечает на `chronicle_get` образцом: три достижения судьбы (одно с показанным эпилогом) и две развилки других судеб. Картинки — две настоящие гравюры из `~/.local/share/gothic-ai/feats/`, остальные — эмблемы категорий. [`shot.sh`](shot.sh) запускает игру со стендом, который командой `diary chronicle <N> [open]` открывает дневник на вкладке. Игра в дневнике на паузе вместе со стендом, поэтому кадр окна снимается снаружи (`screencapture -l`, номер окна — [`winid.swift`](winid.swift)). Окно 1600×1200, новая игра.
+ [`chronicle_probe.py`](chronicle_probe.py) – a front AI server, responds to `chronicle_get` with a sample: three achievements of fate (one with the epilogue shown) and two forks of other destinies. The images are two real `~/.local/share/gothic-ai/feats/` prints, the rest are category emblems. [`shot.sh`](shot.sh) launches a game with a test bench, which the `diary chronicle <N> [open]` team opens the diary on the tab. Playing in the diary on pause with the test bench, so the window frame is taken from the outside (`screencapture -l`, window number — [`winid.swift`](winid.swift)).  1600×1200 window, new game.
 
 ```
 uv run --with websockets python chronicle_probe.py 47899 server/src/gothic_ai/assets/feats/categories ~/.local/share/gothic-ai/feats
@@ -11,10 +11,10 @@ GOTHIC_DIR=<Gothic II> ./shot.sh list "chronicle 4"
 GOTHIC_DIR=<Gothic II> ./shot.sh open0 "chronicle 0 open"
 ```
 
-- [`list.jpg`](list.jpg) — список: судьба, «Другие судьбы», развилки «Глава 2, день 5» и «Глава 1, день 1»; выбрано «Пощадил вора» (ярче остальных). Вкладка «Летопись» — пятой под «Общей информацией», с рамкой; дата и время ниже неё.
-- [`open0.jpg`](open0.jpg) — запись своей судьбы: гравюра, название в две строки, строка и показанный эпилог («Позже Лотар сам увидел живых волков…»).
-- [`open3.jpg`](open3.jpg) — запись другой судьбы с настоящей гравюрой: «Другая судьба: глава 2, день 5».
+- [`list.jpg`](list.jpg) — list: Fate, "Other Destinies,"Forks, "Chapter 2, Day 5"and "Chapter 1, Day 1"; selected "Spared the Thief" (brightest of the others). The tab "Chronicle" - the fifth under the "General information", with a frame; date and time below.
+- [`open0.jpg`](open0.jpg) — record of his fate: engraving, title in two lines, line and shown epilogue ("Later Lothar saw live wolves himself…").
+- [`open3.jpg`](open3.jpg) — recording of another fate with real engraving: "Another fate: chapter 2, day 5".
 
-Что поправлено по первым кадрам: вкладка наезжала на дату и время (их теперь сдвигает на шаг вниз); у вкладки не было рамки (рамки — часть фона дневника, полоса с линией копируется на шаг ниже, только в левой колонке); длинное название и строка «Другая судьба…» обрезались до одной строки.
+What was corrected for the first frames: the tab ran over the date and time (they are now shifted by a step down); the tab had no frame frame is (part of the background of the diary, the strip with the line is copied a step lower, only in the left column); the long title and the line "Another Fate..." were cut to one line.
 
-Имя NPC в фокусе («Ксардас») просвечивает сквозь дневник — так в оригинальном дневнике OpenGothic, вкладка тут ни при чём.
+The name NPC in focus ("Xardas") shines through the diary - so in the original OpenGothic diary, the tab here has nothing to do with it.

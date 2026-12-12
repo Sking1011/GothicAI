@@ -1,20 +1,20 @@
-# Нагрузка Gate-v8: сохранённые измерения
+# Load Gate-v8: stored measurements
 
-Полный нагрузочный gate остаётся **FAIL / incomplete**: закрыто 5 из 12 эпизодов, следующий GRU-эпизод остановился с `unexpected realtime decision refusal: masked`. У GRU записано лишь 5 из 20 измерений на сервис. Этот документ анализирует четыре завершённых native-окна и не заменяет итоговый gate.
+Full loading gate remains **FAIL / incomplete**:closed 5 from 12 episodes, next GRU- The episode stopped with `unexpected realtime decision refusal: masked`.  GRU only recorded 5 from 20 measurements to service. This paper analyzes the four completed nativewindows and does not replace the final gate.
 
-[Исходные числа и SHA 30 файлов](protected-service-load-bottleneck.json) привязаны к `/home/kaifat/gothic-ai/body/data/stage8-final-gate-v8`. Для документа читались только сохранённые данные. Новых моделей, симуляций, тестов и запросов сервисов не запускали.
+[Source numbers and SHA 30 files](protected-service-load-bottleneck.json) tied `/home/kaifat/gothic-ai/body/data/stage8-final-gate-v8`. Only the stored data were read for the document. No new models, simulations, tests and service requests were launched.
 
-Каждое native-окно длилось 20 секунд; все сервисные запросы завершились внутри здорового окна. В каждом окне выполнено 3736–3765 запросов наблюдений и 3734–3763 запросов событий. Из пакетов наблюдений **86,88–86,99% пустые**. Сумма нативного таймера `packet_transport.total_observer_wall_us` составляет 0,984–1,006 секунды на окно; это время сборки/отправки пакетов, а не отдельный CPU-профиль. Runner расходовал в среднем **1,039–1,058 CPU-ядра** и не открывал GPU-устройства.
+Each native window lasts 20 seconds; all service requests are completed inside a healthy window. Each window contains 3736–3765 observation requests and 3734–3763 event requests. From the observation packages **86,88–86,99% idle**. The sum of the native `packet_transport.total_observer_wall_us` timer is 0,984–1,006 of a second per window; this is the time of packet assembly/sending, not a separate CPU profile. Runner expends an average **1,039–1,058 CPU-nucleus** and does not open a GPU device.
 
-Baseline и native содержат все 20 измерений на сервис, четыре серии по пять запросов и два прогрева только перед первой. Порог ухудшения p95 остаётся 10%.
+Baseline  native contains all 20 measurements per service, four series of five requests and two warm-ups just before the first one. The p95 deterioration threshold remains 10%.
 
-| Сервис | Клиентский p95 baseline → native, мс | Изменение | Порог |
+| Service |  p95 baseline → native, MS | Change of change | Threshold |
 |---|---:|---:|---|
-| ASR | 821,685 → 813,694 | −0,973% | выполнен |
-| TTS | 438,123 → 482,050 | +10,026% | не выполнен |
-| Decider | 56,865 → 70,653 | +24,248% | не выполнен |
-| Gemma | 112,014 → 169,236 | +51,085% | не выполнен |
+| ASR | 821,685 → 813,694 | −0,973% | done |
+| TTS | 438,123 → 482,050 | +10,026% | failed |
+| Decider | 56,865 → 70,653 | +24,248% | failed |
+| Gemma | 112,014 → 169,236 | +51,085% | failed |
 
-Замедление присутствует и в серверных таймерах: TTS `first_chunk_s` даёт p95 437 → 481 мс; Decider `queue_ms + infer_ms` — 56,2 → 70,0 мс; Gemma `prompt_ms` — 107,007 → 163,920 мс. Их исходное округление и определения сохранены. Разница между клиентским и серверным таймерами не является отдельно измеренной сетевой задержкой и **не вычитается** из результатов gate.
+Slowdown is also present in server timers: TTS `first_chunk_s` gives p95 437 → 481 ms; Decider `queue_ms + infer_ms` — 56,2 → 70,0 ms; Gemma `prompt_ms` — 107,007 → 163,920 ms. Reference rounding and definitions retained. The difference between client and server timers is not a separately measured network latency and **deductible** from the results gate.
 
-Эти данные обосновывают опциональное ожидание нативного deadline перед пустыми запросами. Оно должно сохранять физику 30 Гц, периодические наблюдения 20 Гц и все реальные model forwards. **Улучшение после этой правки ещё не измерено.** Непрерывных GPU-метрик, временной шкалы cgroup throttling и CPU-профиля компонентов нет; конкретную причину замедления защищённых моделей эти данные не устанавливают.
+This data justifies the optional expectation of native deadline before empty queries. It should preserve the 30 Hz physics, periodic observations of 20 Hz, and all real-world observations model forwards. **Improvement after this edit has not yet been measured.** There are no continuous GPU metrics, cgroup throttling timeline and CPU component profiles; the specific reason for the slowdown of protected models is not established by this data.

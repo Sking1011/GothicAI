@@ -1,213 +1,213 @@
-# Уровни детализации дерева
+# Levels of tree detailing
 
-Дата: 2026-11-18. Движок поддерживает четыре грубых уровня. Четвёртый уровень ели добавлен в [шаге 2а плана деревьев](../../../docs/trees-plan.md#план). Исходный опыт с тремя уровнями описан в разделах 3–5. Это шаг 4 [порядка мер](tree-optimization.md#3-порядок-мер) и задача 5 [плана движка](engine-plan.md).
+Date: 2026-11-18. The engine supports four rough levels. The fourth level of spruce added to [step 2 of the tree plan](../../../docs/trees-plan.md#plan). The initial experience with three levels is described in sections 3–5. This is the 4 [measure](tree-optimization.md#3-procedures) step and the task 5 [engine-plan](engine-plan.md).
 
-Зачем: [проба цены](tree-cost.md) показала, что ель в 50 пикселей стоит столько же треугольников, сколько ель во весь экран. Лес из 1 024 елей стоил 17–29 мс кадра против 7,4 мс без елей, из них 8–12 мс — `GBuffer`. Та же проба нашла, где упрощённую ель не отличить от полной: 1/2 — до 200 пикселей высоты, 1/4 — до 100, 1/8 — на 50.
+Why: [price-test](tree-cost.md) showed that a spruce in 50 pixels costs as much triangles as a spruce in the full screen. A forest of 1 024 fir trees cost a 17–29 ms frame against 7,4 ms without fir trees, of which 8–12 ms — `GBuffer`. The same sample found where a simplified spruce can not be distinguished from a full: 1/2 - up to 200 pixels height, 1/4 - up to 100, 1/8 - on the top of the top 50.
 
-## Коротко
+## Summary
 
-- **Свой меш объявляет до четырёх более грубых уровней.** Движок раз в кадр выбирает уровень по высоте предмета на экране главного вида. Предмет рисует только этот уровень — в основном проходе, тенях и заслонах. В пробе со случайными уровнями ель А ниже 50 пикселей переходила с 5 639 на 1 408 треугольников.
-- **В исходном замере с тремя уровнями цена леса из 1 024 елей упала на 4,1–6,0 мс кадра** (RTX 3080, 2560×1440, по одному прогону):
+- **Your mesh announces up to four rougher levels.** The engine once per frame selects the level by the height of the object on the main view screen. The subject draws only this level - in the main passage, shadows and screens. In the sample with random levels, spruce A below 50 pixels switched from 5 639 to 1 408 triangles.
+- **In the initial measurement with three levels, the price of the forest from 1 024 fir fell by 4,1–6,0 ms of the frame** (RTX 3080, 2560×1440, one-run):
 
-  | Вид | было | стало |
+  | Type | was | became |
   |---|---|---|
-  | изнутри | 25,1 | 20,2 |
-  | с 30 м | 19,4 | 15,3 |
-  | со 100 м | 20,2 | 14,8 |
-  | с 300 м | 17,5 | 11,5 |
-  | проход | 27,0 | 22,3 |
+  | inside | 25,1 | 20,2 |
+  | with 30 m | 19,4 | 15,3 |
+  |  100 m | 20,2 | 14,8 |
+  | with 300 m | 17,5 | 11,5 |
+  | passageway | 27,0 | 22,3 |
 
-  `GBuffer` леса без контроля со 100 и 300 м — 2,6 и 2,0 мс против 8,8 и 7,0. Это близко к расчёту пробы: 2,6 и 1,6 мс. Лучи по грубому уровню вдвое удешевили `GI-Lighting` изнутри и в проходе: 4,6 → 2,4 мс.
-- **Щелчок на клипе.** Порог 400 пикселей (полная → 1/2) замер находит: разность соседних кадров в рамке ели — 2,66 против 1,8–2,2 у соседних кадров и 2,10 в том же кадре без уровней. На глаз по паре кадров меняется мелкий рисунок кроны, силуэт тот же. Пороги 200 и 100 пикселей замер от шума не отличает, на кадрах смены не видно.
-- **Тон.** Рамка ели на уровнях 2 и 3 темнее на 1,6–1,7 % средней яркости, на уровне 1 — на 0,5 %. Разница двух прогонов на полном меше — 0,1 %. Плотность и силуэт кроны на глаз не меняются.
-- **Тень на смене не прыгает.**
-- **Свет под кроной изнутри леса** с лучами по уровню 1/8 почти тот же: средняя яркость кадра +1,0 %, нижняя половина +0,7 %. На глаз разницы нет.
-- **Неожиданное — тени.** `VSM-rendering` с уровнями вырос на 0,4–0,7 мс на трёх видах. На кадрах без уровней видны чёрные страницы теней (пруд со 100 м, холм с 300 м), с уровнями их нет. Это [моргание теней](shadow-flicker.md) при переполнении предела пар «мешлет — страница»: его починили в `main` после этих прогонов. Тень рисует уровень предмета, пар на ель меньше, и предел переполняется реже. Счётчик пар в этих прогонах не снят — это вывод по кадрам.
+  `GBuffer` forest without control 100 and 300 m- 2,6 and 2,0 opportunistic 8,8 and 7,0. This is close to the calculation of the sample: 2,6 and 1,6 ms. Radiation rays on the rough level twice cheaper `GI-Lighting` inside and in the aisle: 4,6 → 2,4 ms.
+- **Click on the clip.** The 400 pixel threshold (full → 1/2) metering finds: the difference between neighboring frames in the spruce frame is 2,66 vs. 1,8–2,2 in neighboring frames and 2,10 in the same frame without levels. On the eye a couple of frames changes a small picture of the crown, the silhouette of the same. Thresholds 200 and 100 pixels measured from noise does not distinguish, on the frames of the shift is not visible.
+- **Tone.** The frame ate at levels 2 and 3 darkened 1,6–1,7 % of the average brightness, at the level 1 - on 0,5 %. The difference between two runs on a full snag — 0,1 %. The density and silhouette of the crown on the eye do not change.
+- **Shadow on shift doesn't jump.**
+- **Light under the crown from inside the forest** with 1/8 rays is almost the same: average brightness of the frame +1,0 %, lower half +0,7 %. There's no eye difference.
+- **The unexpected - shadows.** `VSM-rendering` with levels grew by 0,4–0,7 ms on three types. On the frames without levels, black pages of shadows are visible (pond with 100 m, hill with 300 m), with levels they are not. This is [shadow-blinking](shadow-flicker.md) when the mashlet-page limit "is overflowing:"it was fixed in `main` after these runs. The shadow draws the level of the subject, the pair per spruce is less, and the limit is overflowed less often. The pair counter in these runs is not removed - this is the conclusion on the frames.
 
-## 1. Проект
+## 1. Project
 
-Решения ведущего и как они исполнены.
+The decisions of the leader and how they are executed.
 
-1. **Объявление.** Запись `meshes/meshes.json` получает необязательное поле `"levels"`: список до четырёх `{"glb": "<путь>", "px": <число>}` по убыванию `px`. Уровень вступает, когда предмет на экране главного вида ниже `px` пикселей. Запись без поля работает как раньше. Неверное поле отклоняется с причиной в журнале, меш грузится без уровней — всех, а не только плохого. Неверным считается:
-   - не список, больше четырёх уровней, запись уровня не объект или без `glb` и `px`;
-   - путь не к `.glb`, абсолютный или с `..`; файла нет;
-   - `px` не положительное число или не меньше предыдущего;
-   - GLB не читается;
-   - другой набор материалов или материал без треугольников;
-   - `COLOR_0` у уровня есть, а у основного нет, или наоборот.
+1. **Announcement.** Recording `meshes/meshes.json` receives an optional field `"levels"`: list to four `{"glb": "<путь>", "px": <число>}` descendingly `px`. The level enters when the object on the main view screen is below the `px` pixels. Recording without a field works as before. The wrong field deviates with the cause in the journal, the mesh loads without levels - all, not just the bad. The infidel is considered:
+   - no list, more than four levels, not an object or without `glb`, and `px`;
+   - the path is not to `.glb`, absolute or `..`; no file;
+   - `px` not a positive number or less than the previous;
+   - GLB readless;
+   - other material or material without triangles;
+   - `COLOR_0` the level is, but the main one is not, or vice versa.
 
-   Последний пункт добавлен сверх брифа: без него уровень ели качался бы правилом вершин без разметки ветра.
-2. **Уровни — те же материалы.** Уровень рисуется корзинами основного меша: материал, ветер, свет кроны и двусторонность — те же. Своё у уровня — только вершины, их `COLOR_0` и UV. Высота дерева для ветра (`foliageReach`) берётся по коробке основного меша.
-3. **Выбор — на процессоре, раз в кадр, по главному виду** (`VisualObjects::preFrameUpdateLevels`).
-   - **Высота на экране:** высота коробки основного меша × масштаб предмета по оси Y × `0,5·H·|P[1][1]|` / расстояние до середины коробки, как размер хода в затухании ветра.
-   - **Гистерезис 10 %.** Уровень k вступает ниже `px[k−1]` и уступает более подробному от `1,1·px[k−1]`. Прыжок через несколько порогов идёт за один кадр.
-   - **Смена уровня** — это новый диапазон мешлетов кластера предмета. Его читают все проходы: основной, заслоны и тени. `visibility_pass.comp` и код VSM не менялись.
-   - **Предмет с деформацией** (ткань) держит основной меш.
-4. **Смена жёсткая,** без растворения.
-5. **Лучи.** BLAS каждого подмеша строится один раз из самого грубого уровня; его же треугольники читает альфа-проверка. Смены по расстоянию в лучах нет.
-6. **Коллизия, точки попадания, оболочка предмета и осколки** берут основной меш: уровни отрезаются от упакованного меша до постройки формы (`PackedMesh::dropLevels`). Отпечаток высот путей их не учитывает: на коллизию уровни не влияют.
-7. **Выключатель** — `OPENGOTHIC_MESH_LEVELS=0` или `[INTERNAL] meshLevels=0`. Выключено — уровни не грузятся вовсе, меш рисуется и трассируется как без поля.
+   The last item added over the brief: without it, the level of spruce would swing the rule of the tops without wind markings.
+2. **Levels - same materials.** The level is drawn by baskets of the main mix: material, wind, crown light and bilaterality are the same. They are only at the tops, their `COLOR_0` and UV. The height of the tree for wind (`foliageReach`) is taken on the box of the main mesh.
+3. **The choice is on the processor, once per frame, according to the main view** (`VisualObjects::preFrameUpdateLevels`).
+   - **Height on the screen:** the height of the box of the main mesh × the scale of the object along the axis Y × `0,5·H·|P[1][1]|` / the distance to the middle of the box, as the stroke size in wind attenuation.
+   - **hysteresis 10 %.** Level k step in `px[k−1]` and is more detailed in the `1,1·px[k−1]`. Jumping through several rapids goes in one frame.
+   - **Level change** — this is a new range of blocklets of the cluster of the subject. It is read by all passages: the main, the walls and the shadows. `visibility_pass.comp` and the VSM code hasn't changed.
+   - **Deformed object** (cloth) holds the main smack.
+4. **Shift is hard,** non-dissolving.
+5. **Rays.** BLAS each mix is built once from the roughest level; his triangles read the alpha test. There is no change in distance in the rays.
+6. **Collision, points of impact, shell of the object and fragments** take the main bag: levels are cut off from the packaged bag before building the mold (`PackedMesh::dropLevels`). The footprint of the track heights does not take them into account: the collision levels do not affect.
+7. **Disable switch** — `OPENGOTHIC_MESH_LEVELS=0` or `[INTERNAL] meshLevels=0`. Off – levels do not load at all, the mesh is drawn and traced as without a field.
 
-**Отсечение берёт коробку всех уровней** (`StaticMesh::drawn`): сфера кластера и коробка корзины держат и уровни. Карточки упрощённой ели крупнее и выходят за коробку полной на десятки сантиметров. Своя коробка меша (`bbox`) осталась основной.
+**Cut-off takes box of all levels** (`StaticMesh::drawn`): cluster sphere and basket box hold and levels. The cards of simplified spruce are larger and go beyond the box full by tens of centimeters. The box of the mesh (`bbox`) remained the main one.
 
-**Уровни только у статичных визуалов** (путь `.3DS`/`.MRM`). Модели MOB, эмиттеры и ткань поле не читают.
+**Levels only for static visuals** (path `.3DS`/`.MRM`).  MOB models, emitters and fabric field not read.
 
-## 2. Что построено
+## 2. What was built
 
-| Файл | Что |
+| File | What |
 |---|---|
-| `OpenGothic/common/graphics/meshlevels.h` | выключатель, высота на экране, выбор уровня с гистерезисом |
-| `OpenGothic/common/resources_base.cpp` | разбор поля `levels` в индексе мешей |
-| `OpenGothic/common/resources.{h,cpp}` | `implLoadMeshLevels`: чтение GLB уровней, сверка материалов и `COLOR_0`, порядок подмешей как у основного |
-| `OpenGothic/common/graphics/mesh/submesh/packedmesh.*` | `addLevel` — уровень в те же буферы после меша, `dropLevels` — меш без уровней |
-| `OpenGothic/common/graphics/mesh/submesh/staticmesh.*` | уровни, коробка отсечения `drawn`, BLAS по самому грубому уровню, `rtSlice`, мешлеты уровня `levelMeshlets` |
-| `OpenGothic/common/graphics/mesh/protomesh.cpp` | форма, оболочка и точки попадания — без уровней |
-| `OpenGothic/common/graphics/visualobjects.*` | `preFrameUpdateLevels`, диапазон кластера, срез лучей |
-| `OpenGothic/common/graphics/drawclusters.cpp`, `drawbuckets.cpp` | сфера и коробка отсечения по `drawn` |
-| `OpenGothic/common/frameprofile.*` | счётчики `mesh_level0`…`mesh_level4` |
-| `OpenGothic/common/testbench_camera.cpp` | команда стенда `cam fly` |
+| `OpenGothic/common/graphics/meshlevels.h` | switch, height on the screen, level selection with hysteresis |
+| `OpenGothic/common/resources_base.cpp` | parsing of the `levels` field in the index of disturbances |
+| `OpenGothic/common/resources.{h,cpp}` | `implLoadMeshLevels`: reading GLB levels, matching materials and `COLOR_0`, the order of mixing as the main |
+| `OpenGothic/common/graphics/mesh/submesh/packedmesh.*` | `addLevel` — level in the same buffers after the interference, `dropLevels` - a mix without levels |
+| `OpenGothic/common/graphics/mesh/submesh/staticmesh.*` | levels, cut-off box `drawn`, BLAS at the roughest level, `rtSlice`, level bars `levelMeshlets` |
+| `OpenGothic/common/graphics/mesh/protomesh.cpp` | shape, shell and points of contact - no levels |
+| `OpenGothic/common/graphics/visualobjects.*` | `preFrameUpdateLevels`, cluster-range, ray-slice |
+| `OpenGothic/common/graphics/drawclusters.cpp`, `drawbuckets.cpp` | sphere cut-off `drawn` |
+| `OpenGothic/common/frameprofile.*` | counter `mesh_level0`…`mesh_level4` |
+| `OpenGothic/common/testbench_camera.cpp` | stand-up `cam fly` |
 | `OpenGothic/tests/mesh_gltf_test.cpp` | `levelCases` |
-| `scripts/content/fir_set.py` | `--levels` для `probe` и `forest` |
-| `scripts/bench/fir-lod.bench` | пролёт камеры через четыре порога |
-| [`tree-lod/run.sh`](tree-lod/run.sh), [`tree-lod/tables.py`](tree-lod/tables.py) | исходная заявка цены трёх уровней и её таблица |
+| `scripts/content/fir_set.py` | `--levels` for `probe` and `forest` |
+| `scripts/bench/fir-lod.bench` | camera-flying through four rapids |
+| [`tree-lod/run.sh`](tree-lod/run.sh), [`tree-lod/tables.py`](tree-lod/tables.py) | initial bid price of three levels and its table |
 
-**Счётчики профиля** `mesh_level0`…`mesh_level4` считают предметы с уровнями на каждом уровне за кадр. Предмет считается один раз, по первому подмешу; в отчёте `perf_report.py` это `per_frame`. В кадр ничего не пишется. Загрузка пишет в журнал строку на меш, например `meshes: "OWN_TREE_FIR_A_4" levels of detail: 22570 triangles under 400 px, 11262 …, 5639 …, 1408 triangles under 50 px`.
+**Profile counters** `mesh_level0`…`mesh_level4` counting objects with levels at each level per frame. The item is considered once, according to the first mixing; in the `perf_report.py` report, this is `per_frame`. Nothing is written in the frame. The download writes a line to the journal on the mesh, for example `meshes: "OWN_TREE_FIR_A_4" levels of detail: 22570 triangles under 400 px, 11262 …, 5639 …, 1408 triangles under 50 px`.
 
-**Тесты** — `gothic-mesh-gltf-test`, `levelCases`:
-- выключатель — в своём процессе теста, потому что он читается один раз: и `OPENGOTHIC_MESH_LEVELS=0`, и `[INTERNAL] meshLevels=0` дают основной меш в рисовании и в лучах;
-- высота на экране;
-- выбор уровня по четырём порогам в обе стороны, включая гистерезис 50–55 пикселей;
-- поле с четырьмя уровнями: срезы после меша, мешлеты кластера на каждом уровне (`StaticMesh::levelMeshlets`), лучи берут самый грубый уровень, коробка отсечения шире, коллизия и оболочка без вершин уровней;
-- 18 неверных полей оставляют только основной меш, в том числе список из пяти записей с причиной `5 levels, at most 4`.
+**Tests** — `gothic-mesh-gltf-test`, `levelCases`:
+- switch - in its test process because it is read once: both `OPENGOTHIC_MESH_LEVELS=0` and `[INTERNAL] meshLevels=0` give the main impediment in drawing and in the rays;
+- height;
+- selecting the level on four thresholds in both directions, including hysteresis 50–55 pixels;
+- a field with four levels: the cuts after the mesh, the cluster mellets at each level (`StaticMesh::levelMeshlets`), the rays take the roughest level, the cutoff box is wider, the collision and the shell without the tops of the levels;
+- 18 the incorrect fields leave only the main obstacle, including a list of five records with the cause `5 levels, at most 4`.
 
-`scripts/content/test_fir_set.py` проверяет поле, которое пишет генератор.
+`scripts/content/test_fir_set.py` checks the field that the generator writes.
 
-**Генератор.** `fir_set.py probe|forest … --levels` пишет рядом с каждой елью `<VISUAL>_L1…L4.glb` с порогами 400, 200, 100 и 50 пикселей. Построитель отбирает открытые карточки по проекциям, укрупняет их по гроздьям, лапам и ярусам и сохраняет `COLOR_0` исходных карточек. `--random-levels` воспроизводит `thin()` с долями 1/2, 1/4, 1/8 и 1/32 для сравнения. Без флагов сборщик пишет полную ель. [Методика и числа](../../content/2026-11-trees/fir/README.md#уровни-детализации).
+**Generator.** `fir_set.py probe|forest … --levels` writes next to each spruce `<VISUAL>_L1…L4.glb` with 400, 200, 100 and 50 pixel thresholds. The builder selects open cards by projections, enlarges them by clusters, paws and tiers and saves the `COLOR_0` of the original cards. `--random-levels` reproduces `thin()` with 1/2, 1/4, 1/8 and 1/32 shares for comparison. Without flags, the collector writes a full spruce. [Methodology and numbers](../../content/2026-11-trees/fir/README.md#levels-of-detail).
 
-**Наборы** (вне git, `~/.local/share/gothic-ai/remaster/trees-fir/`):
-- **`lod4/fir-probe-4`** — `fir-probe-4` с четырьмя уровнями. Основные GLB, первые три уровня, слой, материалы и DDS совпадают с `fir-probe-4-lod` побайтно.
-- **`fir-probe-4-lod`** — `fir-probe-4` с уровнями. Основные GLB, слой и материалы совпадают байт в байт;
-- **`tree-lod-1024`** — `tree-cost-1024` с уровнями на той же базе `95b3827d…`. Основные GLB и слой совпадают. Двоичные части уровней совпадают с елями наборов 1/2, 1/4 и 1/8 пробы цены;
-- на Ryzen лес лежит в `~/gothic-ai/tree-lod/content/`.
+**Sets** (outside git, `~/.local/share/gothic-ai/remaster/trees-fir/`):
+- **`lod4/fir-probe-4`** — `fir-probe-4` four-level. The basic GLB, the first three levels, the layer, materials and DDS are all aligned with `fir-probe-4-lod` by byte.
+- **`fir-probe-4-lod`** — `fir-probe-4` leveled. Basic GLB, layer and materials match bytes to bytes;
+- **`tree-lod-1024`** — `tree-cost-1024` leveled `95b3827d…`. The basic GLB and layer are the same. The binary parts of the levels coincide with the firs of the 1/2, 1/4 and 1/8 sets of price samples;
+- on Ryzen the forest lies in `~/gothic-ai/tree-lod/content/`.
 
-| Ель А в пробе `thin()` | Порог, пикс. | Треугольников |
+| Spruce A in the sample `thin()` | Threshold, pix. | Triangles |
 |---|---:|---:|
-| полная | — | 45 167 |
-| уровень 1 (1/2) | 400 | 22 570 |
-| уровень 2 (1/4) | 200 | 11 262 |
-| уровень 3 (1/8) | 100 | 5 639 |
-| уровень 4 (1/32) | 50 | 1 408 |
+| full-fledged | — | 45 167 |
+| level 1 (1/2) | 400 | 22 570 |
+| level 2 (1/4) | 200 | 11 262 |
+| level 3 (1/8) | 100 | 5 639 |
+| level 4 (1/32) | 50 | 1 408 |
 
-**Шаг 4 плана деревьев.** Для новых уровней А на тех же порогах получились 15 052, 5 645,
-2 257 и 1 406 треугольников. После исправления CI оба численных допуска выполнены
-на 400, 100 и 50 пикселях. Ведущий принял уровень на 200 пикселях как приближение
-с отклонением просвета 1,05 п. п. и тоном −0,65 %. По сравнению со случайным уровнем
-отклонение просвета сократилось с 1,41 п. п., а число треугольников снизилось с 11 262 до 5 645.
-[Таблица сравнения](../../content/2026-11-trees/fir/README.md#уровни-детализации).
+**Step 4 of tree plan.** For the new levels A, the same thresholds were obtained 15 052, 5 645,
+2 257 and 1 406 triangles. After CI correction, both numerical tolerances are met
+on 400, 100 and 50 pixels. The host took the level on 200 pixels as an approximation
+with deviation of the lumen 1,05 p. p. and tone −0,65 %. Compared to the random level
+lumen deviation decreased from 1,41 p.p., and the number of triangles decreased from 11 262 to 5 645.
+[Comparison table](../../content/2026-11-trees/fir/README.md#levels-of-detail).
 
-## Клип шага 2а
+## Clip of the 2 step
 
-Один прогон `fir-lod.bench` на Ryzen, 1920×1080, `lod4/fir-probe-4`, `OPENGOTHIC_MESH_LEVELS=1`. Камера отлетает с 25 до 400 м от середины коробки ели А. В конце её расчётная высота — 37,3 пикселя. Клип `~/.local/share/gothic-ai/remaster/trees-fir/lod4/lod-fly.mp4` содержит 1 440 кадров за 48 секунд. В `game.log` для всех пяти елей загружены четыре уровня.
+One run of `fir-lod.bench` on Ryzen, 1920×1080, `lod4/fir-probe-4`, `OPENGOTHIC_MESH_LEVELS=1`. The camera flies from 25 to 400 m from the middle of the box of spruce A. At the end of the design height is 37,3 pixel.  `~/.local/share/gothic-ai/remaster/trees-fir/lod4/lod-fly.mp4` clip contains 1 440 frames in 48 seconds. In `game.log`, four levels are loaded for all five firs.
 
-Расчёт по прямым отрезкам `cam fly` и коробке полного GLB высотой 18,474 м. Вертикальный угол камеры — 67,5°, высота кадра — 1080 пикселей, первый отрезок начинается с 1,0 с клипа. Индексы кадров отсчитываются с нуля при 30 кадрах/с.
+Calculation by straight `cam fly` segments and a box of full GLB height 18,474 m. Vertical angle of the camera - 67,5°, frame height - 1080 pixels, the first segment begins with 1,0 with a clip. Human resources indices are counted from scratch at 30 frames / s.
 
-| Переход | Порог, пикс. | Расстояние, м | Время, с | Первый кадр ниже порога, расчёт |
+| Transition | Threshold, pix. | Distance, m | Time, with | First frame below the threshold, calculation |
 |---|---:|---:|---:|---:|
 | 0 → 1 | 400 | 37,32 | 5,327 | 160 |
 | 1 → 2 | 200 | 74,65 | 12,885 | 387 |
 | 2 → 3 | 100 | 149,30 | 24,967 | 750 |
 | 3 → 4 | 50 | 298,59 | 39,385 | 1182 |
 
-Кадры лежат рядом с клипом в `frames/`: `frame-0160.png`, `frame-0387.png`, `frame-0750.png`, `frame-1182.png`.
+Footage lies next to the clip in `frames/`: `frame-0160.png`, `frame-0387.png`, `frame-0750.png`, `frame-1182.png`.
 
-## 3. Клип: пролёт через три порога
+## 3. Video: Fly through three rapids
 
-**Исходный стенд.** `fir-lod.bench`: Ryzen, 1920×1080, полдень, набор `fir-probe-4-lod`, два прогона — с `OPENGOTHIC_MESH_LEVELS=0` и без. Камера летит 30 с по линии взгляда `fir-wind-fade.bench` от 25 до 187 м до середины ели А, командой `cam fly` без сброса TAA.
+**Original test bench.** `fir-lod.bench`: Ryzen, 1920×1080, noon, `fir-probe-4-lod` set, two runs - with and without `OPENGOTHIC_MESH_LEVELS=0`. The camera flies 30 from the line of sight `fir-wind-fade.bench` from 25 to 187 m to the middle of spruce A, the `cam fly` team without resetting TAA.
 
-**Пороги.** Ель А высотой 18,5 м становится ниже 400, 200 и 100 пикселей в 37, 75 и 149 м. По пути камеры это кадры 159, 386 и 749 (5,3, 12,9 и 25,0 с) — расчёт по пути и проекции.
+**Thresholds.** A spruce with a height of 18,5 m becomes below 400, 200 and 100 pixels in 37, 75 and 149 m. Along the way, the camera is frames of 159, 386 and 749 (5,3, 12,9 and 25,0 s) – path and projection calculation.
 
-**Файлы.**
-- Склейка «выключено | включено» 1920×540 — `~/.local/share/gothic-ai/remaster/trees-fir/lod/fir-lod-off-on.mp4`, исходные клипы — в `lod/runs/{off,on}/`.
-- Лист — [`shots/tree-lod-fly.jpg`](shots/tree-lod-fly.jpg): на каждом пороге за два кадра до смены и через два кадра после, без уровней и с ними. Вырезка вокруг ели, на 200 и 100 пикселях увеличена без сглаживания.
+**Files.**
+- Slug "off | on" 1920×540 — `~/.local/share/gothic-ai/remaster/trees-fir/lod/fir-lod-off-on.mp4`, original clips - in `lod/runs/{off,on}/`.
+- List - [`shots/tree-lod-fly.jpg`](shots/tree-lod-fly.jpg): on each doorstep two frames before the shift and two frames after, without levels and with them. The cutout around the spruce, on 200 and 100 pixels increased without smoothing.
 
-**Замер щелчка.** Средняя разность соседних кадров в рамке ели, из 255:
+**Clicking.** The average difference of neighboring frames in the frame of spruce, from 255:
 
-| Порог | Кадр смены, с уровнями | Тот же кадр без уровней | Соседние кадры с уровнями |
+| Threshold | Shift frame, with levels | Same frame without levels | Neighboring personnel with levels |
 |---|---|---|---|
-| 400 пикс., 0 → 1 | 2,66 | 2,10 | 1,82–2,24 |
-| 200 пикс., 1 → 2 | 0,98 | 0,75 | 0,68–1,03 |
-| 100 пикс., 2 → 3 | 2,92 | 2,99 | 0,39–0,65 |
+| 400 px., 0 → 1 | 2,66 | 2,10 | 1,82–2,24 |
+| 200 px., 1 → 2 | 0,98 | 0,75 | 0,68–1,03 |
+| 100 px., 2 → 3 | 2,92 | 2,99 | 0,39–0,65 |
 
-На кадре 749 оба клипа дают одинаковый скачок: перед ним в обоих записан повтор кадра (разность 0,13), это сбой записи, а не смена уровня. Разность за кадр в полосе земли под елью на сменах — в пределах шума травы и движения: 8,25 против 8,55 без уровней и 7,8–8,6 рядом.
+On the frame 749, both clips give the same jump: in front of him in both recorded repeat frame (0,13 difference), it is a recording failure, not a change in level. The difference per frame in the strip of land under spruce on shifts - within the noise of grass and movement: 8,25 vs. 8,55 without levels and 7,8–8,6 near.
 
-**Тон.** Средняя яркость рамки ели, с уровнями минус без, по отрезкам клипа:
+**Tone.** Average brightness of the frame spruce, with levels minus without, on clip segments:
 
-| Уровень у ели с уровнями | Кадры | Высота, пикс. | Разница тона | Средняя разность кадров двух прогонов |
+| Level y of fir with levels | Footage | Height, pix. | Difference in tone | Average difference between the two runs |
 |---|---|---|---|---|
 | 0 | 0–158 | 593–401 | −0,1 % | 2,50 |
 | 1 | 159–385 | 400–200 | −0,5 % | 3,76 |
 | 2 | 386–748 | 200–100 | −1,7 % | 3,94 |
 | 3 | 749–959 | 100–80 | −1,6 % | 4,13 |
 
-**Что видно.** Смотрел пары кадров у каждого порога в полном размере и с увеличением, клип в реальном времени не смотрел.
-- **400 пикселей.** Щелчок есть, слабый: замер его находит, на паре кадров меняется мелкий рисунок кроны — карточки крупнее, край мягче. Силуэт, высота и ширина кроны те же.
-- **200 и 100 пикселей.** Смены на кадрах не вижу, замер не отличает её от шума.
-- **Тон.** Крона на уровнях 2–3 темнее на 1,6–1,7 % по рамке. На листе это не заметно. Просвет силуэта у этих уровней по пробе цены — 11,4–11,6 % против 10,6 % у полной, то есть крона не реже. Темнее, вероятно, сами крупные карточки; причина не разобрана.
-- **Тень.** Не прыгает ни на одном пороге: замер полосы земли и пары кадров. Тень рисует тот же уровень, что и картинка.
-- **Растворение** при смене по этим клипам не нужно. Если на 400 пикселях щелчок заметят в живой игре, сначала стоит поднять порог уровня 1 до 600–800 пикселей: по пробе 1/2 отличима только рядом.
+**What do you see.** Watched a couple of frames at each doorstep in full size and with magnification, the clip in real time did not watch.
+- **400 pixel.** There is a click, weak: the meter finds it, a small picture of the crown changes on a couple of frames - the cards are larger, the edge is softer. The silhouette, height and width of the crown are the same.
+- **200 and 100 pixels.** I don't see any changes in the footage, the measurement doesn't distinguish it from the noise.
+- **Tone.** Crohn at 2–3 levels is darker at 1,6–1,7 % on the frame. It's not visible on the sheet. The light of the silhouette at these levels on the sample price - 11,4–11,6 % against 10,6 % at full, that is, the crown is not less often. Darker, probably the big cards themselves; reason not cleared.
+- **Shadow.** Does not jump on any threshold: measuring the strip of land and a couple of frames. The shadow paints the same level as the picture.
+- **Dissolution** no need to change these clips. If on 400 pixels click is noticed in a live game, first it is necessary to raise the threshold of the 1 level to 600–800 pixels: on the sample 1/2 is distinguishable only by a nearby.
 
-## 4. Цена
+## 4. Cost
 
-**Стенд.** Лес 1 024 (стоят 1 007) с уровнями, `perf-trees.bench`, Ryzen, RTX 3080, 2560×1440, трассировка по умолчанию, `OPENGOTHIC_GPU_PASSES=1`. Одна заявка `gq quiet`, два прогона: `L-off` (`OPENGOTHIC_MESH_LEVELS=0`) и `L-on`. Движок — ветка на `65a0ef89c`: `main` на `2e99469ef` с шагами 1 и 3, ещё без [починки моргания теней](shadow-flicker.md) (#1557 влита позже). Прогоны лежат на хранилище: `/mnt/shared/gothic-ai/tree-lod/runs/tree-lod-20261118T150336Z`.
+**Test setup.**  1 024 forest (cost 1 007) with levels, `perf-trees.bench`, Ryzen, RTX 3080, 2560×1440, default tracing, `OPENGOTHIC_GPU_PASSES=1`. One `gq quiet` application, two runs: `L-off` (`OPENGOTHIC_MESH_LEVELS=0`) and `L-on`. Engine – branch on `65a0ef89c`: `main` on `2e99469ef` with steps 1 and 3, yet [shadow-blinking](shadow-flicker.md) (#1557 poured in). Runs are in storage: `/mnt/shared/gothic-ai/tree-lod/runs/tree-lod-20261118T150336Z`.
 
-**Время видеокарты, мс,** без уровней → с ними; треугольники за кадр во всех проходах; ели на уровнях 0/1/2/3 (вместе с одиночной елью А на холме):
+**Video card time, MS,** levelless; triangles per frame in all passages; eating at 0/1/2/3 (levels along with single spruce A on the hill):
 
-| Вид | кадр | `GBuffer` | `VSM-rendering` | `GI-Lighting` | треуг., млн | елей на уровнях 0/1/2/3 |
+| Type | frame | `GBuffer` | `VSM-rendering` | `GI-Lighting` | three, million | squirrel 0/1/2/3 |
 |---|---|---|---|---|---|---|
-| внутри | 25,08 → 20,24 | 10,46 → 6,96 | 4,63 → 5,07 | 4,57 → 2,42 | 59,2 → 39,3 | 136/244/528/100 |
-| 30 м | 19,40 → 15,33 | 9,40 → 4,53 | 4,60 → 5,22 | 0,93 → 0,90 | 57,6 → 34,6 | 3/162/580/263 |
-| 100 м | 20,19 → 14,78 | 9,51 → 3,29 | 4,85 → 5,57 | 1,16 → 1,16 | 64,8 → 33,1 | 0/17/431/560 |
-| 300 м | 17,48 → 11,49 | 7,91 → 2,90 | 4,89 → 4,33 | 0,53 → 0,42 | 70,4 → 25,5 | 0/0/0/1008 |
-| проход | 26,98 → 22,30 | 9,65 → 7,68 | 5,06 → 5,21 | 4,89 → 2,43 | 43,5 → 34,3 | 120/194/522/172 |
+| inside | 25,08 → 20,24 | 10,46 → 6,96 | 4,63 → 5,07 | 4,57 → 2,42 | 59,2 → 39,3 | 136/244/528/100 |
+| 30 m | 19,40 → 15,33 | 9,40 → 4,53 | 4,60 → 5,22 | 0,93 → 0,90 | 57,6 → 34,6 | 3/162/580/263 |
+| 100 m | 20,19 → 14,78 | 9,51 → 3,29 | 4,85 → 5,57 | 1,16 → 1,16 | 64,8 → 33,1 | 0/17/431/560 |
+| 300 m | 17,48 → 11,49 | 7,91 → 2,90 | 4,89 → 4,33 | 0,53 → 0,42 | 70,4 → 25,5 | 0/0/0/1008 |
+| passageway | 26,98 → 22,30 | 9,65 → 7,68 | 5,06 → 5,21 | 4,89 → 2,43 | 43,5 → 34,3 | 120/194/522/172 |
 
-**Лес минус контроль.** Контроль без елей — из [пробы цены](tree-cost.md#время-видеокарты): кадр 4,90 / 4,88 / 5,15 / 4,80 / 6,93 мс. `GBuffer` контроля — 1,16 / 0,85 / 0,69 / 0,94 мс на видах 1–4 (серия 1 пробы, два круга).
+**Forest minus control.** Control without oils - from [price-test](tree-cost.md#video-card-time):  4,90 / 4,88 / 5,15 / 4,80 / 6,93 ms. `GBuffer`  1,16 / 0,85 / 0,69 / 0,94 ms  1–4 (1 series, two circles).
 
-| Вид | кадр без уровней | кадр с уровнями | `GBuffer` без уровней | `GBuffer` с уровнями | расчёт пробы для `GBuffer` |
+| Type | level-frame | level-frame | `GBuffer` levelless | `GBuffer` leveled | sample-work `GBuffer` |
 |---|---|---|---|---|---|
-| внутри | 20,2 | 15,3 | 9,3 | 5,8 | — |
-| 30 м | 14,5 | 10,5 | 8,6 | 3,7 | 3,2 |
-| 100 м | 15,0 | 9,6 | 8,8 | 2,6 | 2,6 |
-| 300 м | 12,7 | 6,7 | 7,0 | 2,0 | 1,6 |
-| проход | 20,1 | 15,4 | — | — | — |
+| inside | 20,2 | 15,3 | 9,3 | 5,8 | — |
+| 30 m | 14,5 | 10,5 | 8,6 | 3,7 | 3,2 |
+| 100 m | 15,0 | 9,6 | 8,8 | 2,6 | 2,6 |
+| 300 m | 12,7 | 6,7 | 7,0 | 2,0 | 1,6 |
+| passageway | 20,1 | 15,4 | — | — | — |
 
-**Шум.** По пробе цены разброс двух прогонов одного кода — 0,03–1,2 мс по кадру на видах с 30–300 м, до 2,9 мс изнутри; по `GBuffer` — 0,02–0,2 мс. Все разности выше, кроме `GI-Lighting` на видах 2–4.
+**Noise.** On the sample price, the spread of two runs of one code - 0,03–1,2 ms on the frame on views with 30–300 m, up to 2,9 ms from the inside;  `GBuffer` — 0,02–0,2 ms. All differences are higher except `GI-Lighting` on species 2–4.
 
-**Сверка с общим замером.** [Общий замер шагов 1 и 3](tree-optimization.md#общий-замер-шагов-1-и-3) дал 28,60 / 21,25 / 20,56 / 17,19 / 27,59 мс. `L-off` сходится с ним со 100 м, с 300 м и в проходе. Изнутри и с 30 м `L-off` дешевле на 3,5 и 1,9 мс — больше шума пробы. Без уровней код ветки рисует то же, что `main`; причина разницы не разобрана, поэтому выигрыш уровней считаю только внутри этой заявки.
+**Common measurement reconciliation.** [The total measurement of 1 steps and 3](tree-optimization.md#the-total-measurement-of-1-steps-and-3) gave 28,60 / 21,25 / 20,56 / 17,19 / 27,59 ms. `L-off` it converges with 100 m, with 300 m and in the aisle. Inside and with 30 m `L-off` cheaper on 3,5 and 1,9 ms – more noise sample. Without levels, the branch code draws the same thing as `main`; the reason for the difference is not cleared, so I consider the winning levels only within this application.
 
-**Что из этого следует.**
-- **Треугольники.** `GBuffer` и треугольники падают так, как предсказывала проба. С 300 м все ели на уровне 3, и кадр — 11,5 мс, ниже упрощённого леса 1/8 из пробы (12,21 мс без шагов 1 и 3).
-- **Остаток с 300 м** — 6,7 мс леса: 3,7 мс `VSM-rendering` сверх контроля (0,64 мс), 2,0 мс `GBuffer`, около 1 мс прочих проходов. Дальше его снижают свой уровень для теней и импостер.
-- **Лучи.** `GI-Lighting` изнутри и в проходе упал на 2,2–2,5 мс: зонды трассируют ель 1/8 вместо полной. С 30–300 м разница в пределах 0,1 мс: там лучи зондов до леса почти не доходят.
-- **Тени.** `VSM-rendering` вырос на 0,44–0,72 мс на видах 1–3 и упал на 0,56 мс с 300 м. Тень рисует тот же уровень, что и картинка, поэтому пар «мешлет — страница» на ель меньше. Лист [`shots/tree-lod-views.jpg`](shots/tree-lod-views.jpg): без уровней со 100 м пруд под елями оригинала залит чёрной тенью, с 300 м холм с одиночной елью тёмный, с прямоугольным краем страницы; с уровнями оба освещены. Это [моргание теней](shadow-flicker.md) при переполнении предела пар: чужие пары прошлого кадра заливали страницы. В `main` его починили после этих прогонов, пары сверх предела теперь просто не рисуются. С уровнями тень рисует уровень предмета, пар на ель меньше, предел переполняется реже, и страниц рисуется больше — отсюда, вероятно, и рост `VSM-rendering`. Счётчик пар (`OPENGOTHIC_VSM_STATS=1`) в этих прогонах не снят, поэтому это вывод по одному кадру на вид, а не замер. Цену теней с уровнями надо снимать заново на `main` с починкой.
+**What does this mean.**
+- **Triangles.** `GBuffer` and the triangles fall as the test predicted. With 300 m, everyone ate at 3, and the frame is 11,5 ms below the simplified 1/8 forest from the sample (12,21 ms without 1 steps and 3).
+- **Residue with 300 m** — 6,7 ms Forest: 3,7 ms `VSM-rendering` over control (0,64 ms) 2,0 ms `GBuffer`, about 1 ms other passes. Then it lowers its level for shadows and imposter.
+- **Rays.** `GI-Lighting` from the inside and in the aisle fell to 2,2–2,5 ms: the probes trace the spruce 1/8 instead of the full. With 30–300 m, the difference is within 0,1 ms: there the probe rays reach the forest almost not.
+- **Shadows.** `VSM-rendering` grew at 0,44–0,72 ms on 1–3 species and fell at 0,56 ms with 300 m. The shadow draws the same level as the picture, so the pair "meshlet – page" on spruce is less.  [`shots/tree-lod-views.jpg`](shots/tree-lod-views.jpg) sheet: without levels with 100 m, the pond under the fir trees of the original is covered with black shadow, with 300 m the hill with single spruce is dark, with a rectangular edge of the page; level-lighted. This is [shadow-blinking](shadow-flicker.md) when the pair limit is overflowing: alien pairs of the past frame flooded the pages.  `main` fixed it after these runs, pairs above the limit are now just not drawn. With levels, the shadow draws the level of the subject, the pair per spruce is less, the limit is overflowed less often, and more pages are drawn - hence, probably, the growth `VSM-rendering`. The pair counter (`OPENGOTHIC_VSM_STATS=1`) in these runs is not removed, so this is the output of one frame in view, not the measurement. The price of shadows with levels must be removed again on `main` with repair.
 
-## 5. Лучи и свет под кроной
+## 5. Rays and light under the crown
 
-Кадр `inside` из прогонов цены — [`shots/tree-lod-views.jpg`](shots/tree-lod-views.jpg), верхний ряд. Изнутри блока 64 ели стоят на уровнях 0–3, в лучах — уровень 3 (1/8) у всех. Средняя яркость кадра с уровнями +1,0 %, нижней половины +0,7 %; средняя разность кадров 1,46 из 255. На глаз свет под кроной и на стволах тот же. Карточки уровня 1/8 закрывают ту же площадь, что и полная крона: просвет силуэта по пробе — 11,4 % против 10,6 %. Поэтому зонды видят почти тот же полог. Кадр один на вариант: разницу в 1 % от ветра и TAA не отделить.
+ `inside` frame from price runs - [`shots/tree-lod-views.jpg`](shots/tree-lod-views.jpg), top row. Inside the 64 block, spruces stand at 0–3 levels, in the rays - the 3 (1/8) level in all. Average brightness of the frame with +1,0 %, lower half levels +0,7 %; average difference of 1,46 frames from 255. The light under the crown and on the trunks is the same.  1/8 cards cover the same area as the full crown: the lumen of the silhouette on the sample - 11,4 % vs 10,6 %. So the probes see almost the same canopy. One frame per variant: the difference in 1 % from wind and TAA cannot be separated.
 
-## 6. Ограничения
+## 6. Limitations
 
-- **Прогонов по одному.** Клип — по одному на вариант, цена — по одному прогону, по правилу «замеры по бюджету». Шум и контроль взяты из пробы цены.
-- **Счётчик пар VSM не снят.** Цена теней с уровнями остаётся неизвестной до починки моргания (`tree-shadow-flicker`).
-- **Клип в реальном времени не просмотрен.** Вывод о щелчке — по парам кадров и замеру разности кадров. Склейка лежит для просмотра.
-- **Пороги рассчитаны на 1080p и 1440p.** На меньшем разрешении те же пиксели наступают ближе: это заложено в пикселях, а не в метрах.
-- **Уровни — стенд `thin()`.** Их вид не подбирался и не принят. Тон уровней 2–3 на 1,6–1,7 % темнее.
-- **Свой уровень для теней, растворение, отсечение по размеру, деление дерева на части и импостер** — следующие задачи. Сейчас тень рисует тот же уровень, что и основной проход; свой, более грубый уровень теней записан в [долг #1556](https://github.com/kaifaty/GothicAI/issues/1556) и остаётся открытым.
-- **Mac не мерялся.** Без мешлет-шейдеров предмет рисуется тем же кластером, выбор уровня тот же; цена там своя.
-- **Коллизия и осколки** — основной меш, как раньше. Лучи всегда видят самый грубый уровень: зонды GI и лучевая тень солнца там, где она включена.
+- **One-way runs.** Clip - one per option, price - one run, according to the rule measurements "on the budget". Noise and control taken from price sample.
+- ** VSM pair counter not removed.** The price of shadows with levels remains unknown until the blinking is repaired (`tree-shadow-flicker`).
+- **The video in real time is not viewed.** Conclusion about clicking - by pairs of frames and measuring the difference in frames. The slug is lying down for viewing.
+- **Thresholds are designed for 1080p and 1440p.** At a lower resolution, the same pixels come closer: it is embedded in pixels, not meters.
+- **Levels - test bench `thin()`.** Their kind was not selected or accepted.  2–3 levels are 1,6–1,7 % darker.
+- **Your level for shadows, dissolution, cut-off by size, division of the tree into parts and imposter** — tasks. Now the shadow paints the same level as the main passageway; the rougher shadow level is recorded in [debt #1556](https://github.com/kaifaty/GothicAI/issues/1556) and remains open.
+- **Mac flat-out.** Without the mesh shaders, the subject is drawn by the same cluster, the level selection is the same; price.
+- **Collision and fragmentation** — main nuisance as before. The rays always see the grossest level: the GI probes and the sun's ray shadow where it's turned on.
 
-## Как повторить
+## How to reproduce
 
-Клип шага 2а использует DDS из `fir-probe-4/materials/trees_fir`. В каталоге текстур нужен `textures.json` с содержимым поля `textures` из `fir-probe-4/fir-probe.json`.
+The 2 step clip uses DDS from the `fir-probe-4/materials/trees_fir`. In the texture directory, you need `textures.json` with the contents of the `textures` field from `fir-probe-4/fir-probe.json`.
 
 ```sh
 S=~/.local/share/gothic-ai/remaster/trees-fir
@@ -217,12 +217,12 @@ WORLD=NEWWORLD.ZEN OPENGOTHIC_CONTENT="$S/lod4/fir-probe-4" OPENGOTHIC_MESH_LEVE
   TEMPEST_WINDOW_SIZE=1920x1080 BENCH_HOST=ryzen scripts/bench.sh fir-lod "$S/lod4"
 ```
 
-Исходные прогоны трёх уровней используют версию сборщика и стенда из `c4afcb1dc`.
+The initial runs of the three levels use the assembler version and the test bench from `c4afcb1dc`.
 
 ```sh
 U="uv run --no-project --with numpy --with pillow --with scipy python"
 T=~/.local/share/gothic-ai/remaster/trees-fir/fir-probe-4/materials/trees_fir
-# textures.json рядом с DDS нужен probe: его копия лежит в fir-probe-4/fir-probe.json, поле textures
+# textures.json near DDS need probe: its copy lies in fir-probe-4/fir-probe.jsonfield textures
 $U scripts/content/fir_set.py probe fir-probe-4-lod --textures <папка DDS и textures.json> --from working-28 --levels
 $U scripts/content/fir_set.py forest tree-lod-1024 --textures $T --from working-34 --count 1024 --levels \
   --base ~/.cache/gothic-ai/base/95b3827d5c2d6e588b2398018d7a749cfd242df8eebf76a2c8c455f9113c03d2

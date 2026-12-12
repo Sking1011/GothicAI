@@ -1,92 +1,92 @@
-# Этап 2: настоящий headless runner
+# Stage 2: the present headless runner
 
-Статус: **подтверждён**.
+Status: **confirmed**.
 
-[Протокол/runtime](../../../docs/npc-body-headless-runner.md), [план](../../../docs/npc-body-control-plan.md), [контракт](../../../docs/npc-body-combat-contract.md). Локальный путь исходных данных — `data/npc-body/headless/stage2-v3/` (`suite.json`, `manifest.json`); этот ignored-пакет не входит в репозиторий.
+[Protocol/runtime](../../../docs/npc-body-headless-runner.md), [plan](../../../docs/npc-body-control-plan.md), [contract](../../../docs/npc-body-combat-contract.md). Local path of the source data — `data/npc-body/headless/stage2-v3/` (`suite.json`, `manifest.json`); this ignored packet is not included in the repository.
 
-| Критерий | Результат | Проверенная граница |
+| Criterion | Result | Verified border |
 |---|---|---|
-| Полная серия | пройден | suite=passed, full_stage2_evidence=True, required_gate_failures=[], manifest=passed |
-| Без graphics/audio device | пройден | Проверены явные flags отсутствия device/window/playback и renderer=none |
-| rendered vs lockstep | пройден | status=matched, profile=full, comparison=rendered_vs_headless |
-| rendered vs lockstep-delayed | пройден | status=matched, profile=full, comparison=rendered_vs_headless |
-| rendered vs realtime | пройден | status=matched, profile=full, comparison=rendered_vs_headless |
-| lockstep vs lockstep-delayed | пройден | status=matched, profile=full, comparison=headless_schedule_invariance |
-| lockstep vs realtime | пройден | status=matched, profile=full, comparison=headless_schedule_invariance |
-| historical vs branch replay | пройден | status=matched, profile=archived_reference, comparison=rendered_vs_headless |
-| Полнота архивного replay | пройден | Complete trace: seeds 17/29/43, actor setup и terminal события |
-| Replay: 17 веток ровно один раз | пройден | entries=17, accepted_blocks=17, consumed=17 |
-| Зрение/преграды/звук | пройден | Оба case: настоящие world rays, native sight и завершение звука по metadata duration |
-| 100 последовательных resets | пройден | count=100, status=passed, issues=[] |
-| JSONL IPC | пройден | Freeze, stop на native decision, partial line в realtime, pipeline и clean close |
-| lockstep: runtime evidence | пройден | Completed, device attestation, /proc samples и complete melee trace всех трёх seeds |
-| lockstep: native perceptions | пройден | native callback dispatches=30 |
-| lockstep-delayed: runtime evidence | пройден | Completed, device attestation, /proc samples и complete melee trace всех трёх seeds |
-| lockstep-delayed: native perceptions | пройден | native callback dispatches=30 |
-| realtime: runtime evidence | пройден | Completed, device attestation, /proc samples и complete melee trace всех трёх seeds |
-| realtime: native perceptions | пройден | native callback dispatches=30 |
-| Историческая диагностика: lockstep | пройден | Записан diverged; legacy shared RNG не является isolated RNG |
-| Историческая диагностика: lockstep-delayed | пройден | Записан diverged; legacy shared RNG не является isolated RNG |
-| Историческая диагностика: realtime | пройден | Записан diverged; legacy shared RNG не является isolated RNG |
-| IPC на проверенном build | пройден | IPC фиксирует тот же runner/save/scenario/settings и SHA-256 использованной engine library |
-| Provenance | пройден | Хеши исходников/бинарника/save/config/assets и связь fixture с неизменным archive trace |
+| Full series | passed | suite=passed, full_stage2_evidence=True, required_gate_failures=[], manifest=passed |
+| No graphics/audio device | passed |  flags is clearly device/window/playback non-existent and renderer=none |
+| rendered vs lockstep | passed | status=matched, profile=full, comparison=rendered_vs_headless |
+| rendered vs lockstep-delayed | passed | status=matched, profile=full, comparison=rendered_vs_headless |
+| rendered vs realtime | passed | status=matched, profile=full, comparison=rendered_vs_headless |
+| lockstep vs lockstep-delayed | passed | status=matched, profile=full, comparison=headless_schedule_invariance |
+| lockstep vs realtime | passed | status=matched, profile=full, comparison=headless_schedule_invariance |
+| historical vs branch replay | passed | status=matched, profile=archived_reference, comparison=rendered_vs_headless |
+| Completeness of archives replay | passed | Complete trace: seeds 17/29/43, actor setup  terminal events |
+| Replay: 17 branch-off | passed | entries=17, accepted_blocks=17, consumed=17 |
+| Vision/obstacles/sound | passed | Both case:real world rays, native sight and finishing the sound metadata duration |
+| 100 successive resets | passed | count=100, status=passed, issues=[] |
+| JSONL IPC | passed | Freeze, stop on native decision, partial line in realtime, pipeline and clean close |
+| lockstep: runtime evidence | passed | Completed, device attestation, /proc samples  complete melee trace of all three seeds |
+| lockstep: native perceptions | passed | native callback dispatches=30 |
+| lockstep-delayed: runtime evidence | passed | Completed, device attestation, /proc samples  complete melee trace of all three seeds |
+| lockstep-delayed: native perceptions | passed | native callback dispatches=30 |
+| realtime: runtime evidence | passed | Completed, device attestation, /proc samples  complete melee trace of all three seeds |
+| realtime: native perceptions | passed | native callback dispatches=30 |
+| Historical diagnosis: lockstep | passed | Recorded diverged; legacy shared RNG is not isolated RNG |
+| Historical diagnosis: lockstep-delayed | passed | Recorded diverged; legacy shared RNG is not isolated RNG |
+| Historical diagnosis: realtime | passed | Recorded diverged; legacy shared RNG is not isolated RNG |
+| IPC tested build | passed | IPC it also captures the same runner/save/scenario/settings and SHA-256 used engine library |
+| Provenance | passed | /save/config/assets source/binary hashes and fixture bond with unchanged archive trace |
 
-## Механика и RNG
+## Mechanics and RNG
 
-Основное сравнение использует одну версию настоящего движка: rendered probe под CPU lavapipe/Xvfb и runner без graphics/audio device. На обоих путях выбран `isolated` RNG вариантов block-анимации. Сравнение охватывает native очереди/consume, animation tags, урон/HP, root motion, collision flags и исход дуэлей в допусках зафиксированной конфигурации.
+The main comparison uses one version of the engine: rendered probe under CPU lavapipe/Xvfb and runner without graphics/audio device. On both paths, `isolated` RNG variants of block animation are selected. The comparison covers native of the /consume, animation tags, damage /HP, root motion, collision flags and the outcome of duels in the tolerances of the fixed configuration.
 
-Исторический reference этапа 1 использовал общий `std::rand`; потребление RNG звуком зависело от wall clock. Его обычное сравнение с isolated запуском сохранено как диагностика. Отдельный архивный replay воспроизводит только записанные варианты block-клипов: 17 веток, каждая ровно один раз. Native AI самостоятельно выбирает действия; HP, урон, движение и исходы не подставляются из записи.
+Historical reference stage 1 common `std::rand`; the RNG sound consumption was dependent on wall clock. Its usual comparison to isolated run is saved as a diagnostic. A separate archived replay reproduces only recorded versions of block clips: 17 branches, each exactly once. Native AI chooses actions independently; HP, damage, movement and outcomes are not substituted from the record.
 
-| Seed | Isolated: мс / исход / HP actor–target | Архивный branch replay: мс / исход / HP actor–target |
+| Seed | Isolated: ms/exodus / HP actor–target | Archive branch replay: ms/exodus / HP actor–target |
 |---|---|---|
 | 17 | 14133 / actor_down / 0–300 | 14133 / actor_down / 0–300 |
 | 29 | 15600 / target_down / 224–0 | 17234 / target_down / 300–0 |
 | 43 | 23567 / actor_down / 0–288 | 9800 / target_down / 300–0 |
 
-`actor` — Bandit, `target` — Paladin. Эти три seeds проверяют механику; статистическое качество будущего контроллера ими не оценено.
+`actor` — Bandit, `target` — Paladin. These three seeds check out mechanics; the statistical quality of the future controller is not evaluated by them.
 
-| Историческая диагностика | Статус | Число ordered расхождений по seeds |
+| Historical diagnosis | Status | Number of ordered discrepancies in seeds |
 |---|---|---|
 | lockstep | diverged | 17: 2150, 29: 6955, 43: 6959 |
 | lockstep-delayed | diverged | 17: 2150, 29: 6955, 43: 6959 |
 | realtime | diverged | 17: 2150, 29: 6955, 43: 6959 |
 
-## Скорость и ресурсы
+## Speed and resources
 
-Wall время и sim/wall ratio ниже начинаются после cold reset; намеренная IPC задержка учитывается в elapsed wall. Processing throughput lockstep исключает введённый sleep. Realtime paced ожидание не объявляется processing throughput. CPU/RSS измерены по `/proc` на протяжении процесса, включая загрузку; RSS peak — максимум наблюдаемого VmHWM.
+Wall  sim/wall ratio below starts after cold reset;  IPC delay is considered in the elapsed wall. Processing throughput lockstep exclude sleep. Realtime paced wait-out processing throughput. CPU/RSS measured by `/proc` during the process, including the loading; RSS peak — maximum VmHWM.
 
-| Режим | Sim / wall после reset, с | Sim/wall | Substeps / processing с | Native choices / processing с | Peak RSS, MiB | CPU user+sys, с | Threads / FD max |
+| Mode | Sim / wall after reset, with | Sim/wall | Substeps / processing with | Native choices / processing with | Peak RSS, MiB | CPU user+sys, with | Threads / FD max |
 |---|---:|---:|---:|---:|---:|---:|---|
 | lockstep | 53.83 / 25.20 | 2.14 | 64.61 | 6.40 | 562.60 | 51.73 | 17 / 7 |
 | lockstep-delayed | 53.83 / 29.32 | 1.84 | 68.08 | 6.75 | 562.60 | 51.48 | 17 / 7 |
-| realtime | 53.83 / 53.81 | 1.00 | нет данных | нет данных | 562.56 | 55.11 | 17 / 7 |
+| realtime | 53.83 / 53.81 | 1.00 | no data | no data | 562.56 | 55.11 | 17 / 7 |
 
-Realtime: максимальное отставание 46 мс; native choices 2.97/wall с. Native choice — событие родного AI для бойцов, а не policy observation/action или RL transition. Скорость GRU не измерялась.
+Realtime: maximum backlog of 46 ms; native choices 2.97/wall with. Native choice —  AI native event for fighters, not policy observation/action or RL transition. The GRU speed was not measured.
 
-Rendered диагностический прогон: wall с загрузкой 634.81 с, peak RSS 2010.12 MiB; renderer GPU VRAM 0 MiB (CPU lavapipe).
+Rendered diagnostic run: wall with 634.81 download, peak RSS 2010.12 MiB; renderer GPU VRAM 0 MiB (CPU lavapipe).
 
-## Reset и IPC
+## Reset and IPC
 
-Проверено 100 resets: latency p95 910.14 мс. Warmed RSS 629.05 → 629.48 MiB, дельта 0.43 MiB; span FD 0, threads 0. Проверены поколения и одинаковое экспонированное начальное actor/animation state. Это не равенство всей памяти или будущего policy hidden state.
+ 100 resets: latency p95 910.14 ms. Warmed RSS 629.05 → 629.48 MiB, delta 0.43 MiB; span FD 0, threads 0. The same generation and the same initial actor/animation state. It is not the equality of all memory or the future policy hidden state.
 
-IPC проверяет остановку lockstep без команды, `advance(until_decision)`, продолжение realtime при неполной JSONL строке, две команды в одном write и чистое закрытие. Это transport scheduling; внешний боевой API остаётся следующим этапом.
+IPC checks lockstep stop without a command, `advance(until_decision)`, realtime continuation with an incomplete JSONL string, two commands in one write and net closure. It's transport scheduling; external API remains the next phase.
 
-## Общий сервер
+## Shared server
 
-| Сервис | До | После |
+| Service | Do | After |
 |---|---|---|
 | gothic-voxtral | active/running | active/running |
 | gothic-voxcpm | active/running | active/running |
 
-Shared GPU snapshot до: `16105 MiB, 8019 MiB, 96 %`; после: `16249 MiB, 7875 MiB, 95 %`. Эти показатели относятся ко всему хосту. ASR/TTS/Strands latency не измеряли: `service_latency_measurement=null`; состояние units не доказывает отсутствие влияния на задержки.
+Shared GPU snapshot up to: `16105 MiB, 8019 MiB, 96 %`; after: `16249 MiB, 7875 MiB, 95 %`. These indicators apply to the entire host. ASR/TTS/Strands latency nonmeasured: `service_latency_measurement=null`;  units status does not prove no effect on delays.
 
-## Provenance и границы
+## Provenance border
 
-Хост `dev-ubuntu`, Gothic II Night of the Raven (explicit -g2), fixed 30 Hz. Хешировано 3106 source files и 308 asset files; private assets/save в отчёт не копируются.
+Host `dev-ubuntu`, Gothic II Night of the Raven (explicit -g2), fixed 30 Hz. hashed 3106 source files and 308 asset files; private assets/save report is not copied.
 
-Серверный evidence: `/home/kaifat/gothic-ai/body-headless/runs/stage2-v3`; исходный archive: `/home/kaifat/gothic-ai/body-baseline/runs/melee-reference-stage1-v4`. Manifest/raw журналы сохраняют полную конфигурацию; компактный JSON хранит идентифицирующие хеши.
+Server-side evidence: `/home/kaifat/gothic-ai/body-headless/runs/stage2-v3`; starting-point archive: `/home/kaifat/gothic-ai/body-baseline/runs/melee-reference-stage1-v4`. Manifest/raw the journals retain the full configuration; compact JSON stores identifying hashes.
 
-| Объект | SHA-256 |
+| Object | SHA-256 |
 |---|---|
 | source_sha256 | `92c16db854ff2148a8f53ae8bba89a29152fcf028407d247139a87c464b8bded` |
 | binary_sha256 | `25fd4ee2ade0401316b0b247ff8db6726d7cf29b22b0b3fce66a00d473fa1beb` |
@@ -94,4 +94,4 @@ Shared GPU snapshot до: `16105 MiB, 8019 MiB, 96 %`; после: `16249 MiB, 7
 | reference_trace_sha256 | `9179ca4b2e779913247453f72ead4e30549002e9c414b32190681e2a19060ae4` |
 | animation_fixture_sha256 | `d7b10e2ad0e9c4739e31cfcd9865cd43a0643cfe765dfa862d281de0e0210bc7` |
 
-Gate относится к native human 1H melee-v1 и отдельным sight/sound probes. PFX/spells, CPU morph rendering, archery, весь остров и навигационные задачи этим набором не подтверждены. GRU, action ownership/masks, обучающий recorder, BC/PPO и несколько параллельных арен остаются следующими этапами.
+Gate pertaining native human 1H melee-v1 separate sight/sound probes. PFX/spells, CPU morph rendering, archery, the entire island and navigational tasks are not confirmed by this set. GRU, action ownership/masks,  recorder, BC/PPO and several parallel arenas remain the next stages.

@@ -1,437 +1,437 @@
-# Формы мимики: из чего их взять
+# Forms of facial expressions: from what to take them
 
-2026-11-09. Вопрос пользователя: можно ли поднять качество мимики, оставив MPFB. Сетка, форма Безымянного и развёртка головы остаются от MPFB. Формы мимики — это сдвиги вершин. Их можно взять с другого лица и перенести на нашу сетку, а `FaceRig` читает формы по именам ARKit и замены не заметит.
+2026-11-09. User question: can you improve the quality of facial expressions, leaving MPFB. The net, the shape of the Nameless and the head sweep remain from MPFB. The forms of facial expressions are shifts of peaks. They can be taken from another person and transferred to our grid, and `FaceRig` reads the forms by the names ARKit and the replacement will not notice.
 
-## Цель
+## Goal
 
-Лицо по звуку (Audio2Face v3.0, [шаг 10 плана](engine-plan.md#10-лицо-целиком-по-звуку-после-шага-7)) на голове героя без провала губ, а рот, щёки и брови живее, чем сейчас. Сравниваются три набора форм на одной сетке и одних весах:
-- **MPFB `faceunits01`** — сейчас в игре;
-- **ICT-FaceKit** (USC ICT, MIT) — 53 формы с именами ARKit на лице из сканов, 26 719 вершин ([репозиторий](https://github.com/ICT-VGL/ICT-FaceKit));
-- **Mark** из Audio2Face v3.0 (NVIDIA Open Model License) — 52 формы ARKit на 24 002 вершинах. По ним решатель Audio2Face и переводит движение лица в веса.
+The face (Audio2Face v3.0, [step 10 plan](engine-plan.md#10-face-in-full-sound-after-step-7)) on the hero’s head without lip failure, and the mouth, cheeks and eyebrows are aliveer than they are now. Three sets of forms are compared on one grid and one scale:
+- **MPFB `faceunits01`** — play-in;
+- **ICT-FaceKit** (USC ICT, MIT) — 53 shapes with the names ARKit on the face from scans, 26 719 vertices ([repository](https://github.com/ICT-VGL/ICT-FaceKit));
+- **Mark** from Audio2Face v3.0 (NVIDIA Open Model License) — 52 shape ARKit on 24 002 vertices. According to them, the Audio2Face solver translates the movement of the face into weight.
 
-## Как бывает
+## Like it is
 
-- На «м», «п», «б» губы смыкаются целиком, без щели и без заворота внутрь. Нижняя губа подворачивается только на «ф» и «в».
-- На «у» и «о» губы вытягиваются трубкой вперёд, уголки сходятся.
-- При улыбке поднимаются щёки, углубляются носогубные складки, нижние веки чуть поднимаются.
-- Челюсть открывается поворотом: подбородок уходит вниз и назад, а не прямо вниз.
+- On "m", "p", "b" the lips close completely, without a slit and without a turn inwards. The lower lip is turned only on the "f" and "b".
+- On the "y" and "o" lips stretch forward, the corners converge.
+- When smiling, cheeks rise, nasolabial folds deepen, lower eyelids slightly rise.
+- The jaw opens with a turn: the chin goes down and back, not straight down.
 
-## Как делают другие
+## How other projects handle this
 
-- **Перенос деформации** (Sumner, Popović 2004): соответствие двух сеток, затем каждая форма переносится на целевую сетку. Так делают студийные инструменты: R3DS Wrap, Faceit, Polywink. Они генерируют 52 формы ARKit для любой головы.
-- **Ловушки**:
-  - губы и веки: вершина верхней губы может найти соответствие на нижней, и тогда рот рвётся;
-  - глаз: перенесённое веко уходит сквозь яблоко;
-  - масштаб: сдвиги чужой головы другого размера.
+- **Deformation transfer** (Sumner, Popović 2004): The matching of two grids, then each shape is transferred to the target grid. That's what studio instruments do: R3DS Wrap, Faceit, Polywink. They generate 52 shape ARKit for any head.
+- **Pitfalls**:
+  - lips and eyelids: the top of the upper lip can find a match on the lower, and then the mouth tears;
+  - eye: The transferred eyelid goes through the apple;
+  - scale: shifts of another person's head of another size.
 
-  Поэтому соответствие во рту и у век ищут отдельно для верха и низа, а веки после переноса проверяют по яблоку.
+  Therefore, the correspondence in the mouth and eyelids are searched separately for the top and bottom, and the eyelids after transfer are checked by apple.
 
-## Что есть у нас
+## Current implementation
 
-- **Голова героя** — `characters/hero/head.glb` в контенте `hero-head-1`: в лице 4 151 вершина и 67 форм, отдельно брови, ресницы, зубы и язык со своими формами.
-- **Натяжка по Амбергу** уже написана ([`fit/reg/reg_solve.py`](fit/reg/reg_solve.py)). В окружении `~/.local/share/gothic-ai/mpfb/venv` есть numpy, scipy и trimesh 5.2 с `registration.nricp_amberg`.
-- **Mark**: в поставке модели только вершины (нейтраль и 52 формы), треугольников нет. Соответствие ищется по ближайшим точкам, 24 002 точки на лице достаточно плотны.
-- **ICT**: OBJ с гранями, формы — отдельными OBJ.
-- **Веса**: прогоны Audio2Face v3.0 по шести русским репликам ([проверка](audio2face.md#проверка-на-русской-речи-2026-11-05)) лежат вне git в `~/.local/share/gothic-ai/remaster/hero-head/a2f-check-1/weights/` — без поправки (`*.v3.csv`) и с поправкой губ (`*.v3fix.csv`). Рендер — [`a2f/render_a2f.py`](a2f/render_a2f.py).
+- **Hero's head** — `characters/hero/head.glb`  `hero-head-1` content: 4 151 top and 67 shapes, individual eyebrows, eyelashes, teeth and tongue with their own shapes.
+- **The Amberg stretch** already written ([`fit/reg/reg_solve.py`](fit/reg/reg_solve.py)). In the `~/.local/share/gothic-ai/mpfb/venv` environment, there are numpy, scipy and trimesh 5.2 s `registration.nricp_amberg`.
+- **Mark**: in the supply of the model only the vertices (neutral and 52 shape), no triangles. Match is searched for the nearest points, 24 002 points on the face are quite dense.
+- **ICT**: OBJ faceted, shaped, separate OBJ.
+- **Libra**:  Audio2Face v3.0 runs on six Russian lines ([check-up](audio2face.md#testing-on-russian-speech-2026-11-05)) outside git in `~/.local/share/gothic-ai/remaster/hero-head/a2f-check-1/weights/` - without amendment (art`*.v3.csv`) and with lip correction (`*.v3fix.csv`). Rendering — [`a2f/render_a2f.py`](a2f/render_a2f.py).
 
-## Способ
+## Approach
 
-1. **Подобие.** Опорные точки на обоих лицах: уголки глаз и рта, кончик носа, подбородок. Источник подгоняется к нашей голове поворотом, сдвигом и масштабом.
-2. **Натяжка.** Кожа нашего лица натягивается на кожу источника по Амбергу, с опорными точками. Так у каждой нашей вершины появляется место на лице источника.
-3. **Соответствие.** Для каждой вершины берутся ближайшие точки источника. Во рту и у век поиск идёт только в своей половине, верхней или нижней. Половины задаёт сама форма: что уходит вниз на `jawOpen` — низ.
-4. **Перенос.** Сдвиг каждой формы источника умножается на масштаб подобия и ложится на нашу вершину.
-   - Моргание и взгляд (`eyeBlink*`, `eyeLook*`) остаются нашими: веса Audio2Face для них и так отбрасываются. Прищур и широко открытые глаза (`eyeSquint*`, `eyeWide*`) тоже наши, а у яблока перенесённый сдвиг плавно переходит в наш: веки строились вокруг нашего яблока.
-   - Брови и ресницы строятся по своей привязке к треугольнику кожи, как при выгрузке.
-   - Нижние зубы и язык идут за подбородком в формах челюсти.
-5. **Ролик.** Шесть реплик, четыре колонки:
-   1. MPFB с поправкой губ — как сейчас в плане;
-   2. MPFB без поправки;
-   3. ICT без поправки;
-   4. Mark без поправки.
+1. **Likeness.** Support points on both faces: corners of the eyes and mouth, tip of the nose, chin. The source is being fitted to our head by twist, shift and scale.
+2. **Stretching.** The skin of our face is stretched on the skin of the source along the Amberg, with reference points. So at each of our tops there is a place on the face of the source.
+3. **Conformity.** For each peak, the nearest source points are taken. In the mouth and eyelids, the search is only in its half, upper or lower. The shape itself sets the half: what goes down to `jawOpen` is down.
+4. **Transfer.** The shift of each source shape is multiplied by the scale of similarity and falls on our top.
+   - The molding and the gaze (`eyeBlink*`, `eyeLook*`) remain ours: the Audio2Face weights are already discarded. The squint and wide-open eyes (`eyeSquint*`, `eyeWide*`) are also ours, and the apple’s shift is smoothly transferred to ours: eyelids were built around our apple.
+   - Eyebrows and eyelashes are built on their binding to the triangle of the skin, as when unloading.
+   - Lower teeth and tongue go behind the chin in jaw shapes.
+5. **Roller.** Six lines, four columns:
+   1. MPFB lip correction, as it is now in the plan;
+   2. MPFB amendable;
+   3. ICT amendable;
+   4. Mark amendable.
 
-## Приёмка
+## Acceptance
 
-Принимает пользователь — на глаз, по ролику со звуком. Ограничители:
-- провал губы: доля кадров, где нижняя губа уходит за верхнюю при почти закрытой челюсти;
-- кожа века снаружи яблока во всех кадрах;
-- нет разрывов и вывернутых треугольников, которых нет в покое.
+The user receives - by eye, by roller with sound. Restrictions:
+- lip failure: the proportion of frames where the lower lip goes beyond the upper lip with almost closed jaw;
+- the skin of the eyelid outside the apple in all frames;
+- there are no breaks and twisted triangles that are not at rest.
 
-Если выигрывает Mark, остаётся вопрос лицензии: формы, перенесённые с данных модели NVIDIA, — производная от неё, а NVIDIA Open Model License требует уведомления при распространении. Это решает пользователь до выгрузки в игру. Данные ICT и Mark в git не кладём, они лежат в `~/.local/share/gothic-ai/face-sources/`.
+If Mark wins, the license issue remains: the forms transferred from the NVIDIA,  NVIDIA Open Model License requires notification when distributed. This is decided by the user before unloading into the game. We do not put ICT and Mark data in git, they are in the `~/.local/share/gothic-ai/face-sources/`.
 
-## Итог (2026-11-09)
+## Outcome (2026-11-09)
 
-Скрипты — [`shapes/`](shapes/):
-- `dump_glb.py` — выгрузка головы в `npz`;
-- `transfer.py` — перенос;
-- `apply_shapes.py` — новая `head.glb`;
-- `render_shapes.py` и `sheet.py` — листы форм;
-- `compare.sh` и `label.py` — ролик;
-- `lip_gap.py` — ограничитель губ.
+Scripts — [`shapes/`](shapes/):
+- `dump_glb.py` — head-off `npz`;
+- `transfer.py` — transfer;
+- `apply_shapes.py` — new `head.glb`;
+- `render_shapes.py` and `sheet.py` - form sheets;
+- `compare.sh` and `label.py` -- roller;
+- `lip_gap.py` — lip-limiter.
 
-Данные и головы лежат вне git, в `~/.local/share/gothic-ai/mpfb/work/shapes/`.
+Data and heads are outside git, in the `~/.local/share/gothic-ai/mpfb/work/shapes/`.
 
-**Что пришлось поменять в способе:**
-- **Опорные точки ищутся по самим формам**, одинаково на всех трёх лицах:
-  - середина края верхнего века — по морганию;
-  - уголки рта — по улыбке;
-  - середины губ — по «трубочке»;
-  - кончик носа — по выступу над линией «веки — губа»;
-  - подбородок.
+**What had to change in the way:**
+- **The reference points are found by the forms themselves**, same on all three faces:
+  - mid-end of the upper century - by blinking;
+  - corners of the mouth - by smile;
+  - middle of the lips "- by tube";
+  - tip of the nose - on a ledge above the "line lids - lip";
+  - chin.
 
-  Крылья носа по `noseSneer` отброшены: у MPFB эта форма морщит переносицу, а у ICT — крылья. Глазницы героя глубокие, плоскость «глаза — рот» у него наклонена вперёд, поэтому кончик носа ищется не по ней.
-- **Mark и ICT для натяжки — облака точек.** Mark хранит только вершины. Ближайшая точка на треугольниках ICT требует `rtree`, а его нет в окружении.
-- **Половины рта** (верх и низ) задаёт доля движения подбородка в `jawOpen`: больше 40 % — низ. Край верхней губы MPFB при открытии рта сдвигается на несколько миллиметров и при пороге «12 % от максимума» уходил вниз вместе с челюстью.
-- **Полость рта** (мешок, преддверие, внутренние стороны губ) берёт своё движение MPFB плюс поправку от наружных вершин, которые двигались в MPFB так же. Простое «за ближайшей наружной вершиной» отрывало изнанку верхней губы вниз.
+  The wings of the nose on `noseSneer` are discarded: in MPFB this shape wrinkles the nose, and in ICT – wings. The eyes of the hero are deep, the plane of the "eyes – mouth" is tilted forward, so the tip of the nose is not searched for it.
+- **Mark  ICT for stretching – point clouds.** Mark only keeps the tops. The closest point on the ICT triangles requires `rtree`, but it is not in the surroundings.
+- **Half of the mouth** (top and bottom) sets the proportion of chin movement in `jawOpen`: more 40 % - lower. The edge of the upper lip MPFB when opening the mouth shifts by several millimeters and at the threshold of "12 % of maximum" went down with the jaw.
+- **Oral cavity** (bag, vestibule, inside of the lips) takes its MPFB motion plus a correction from the outer vertices that moved in MPFB as well. Simple "behind the nearest outer top" tore the inside of the upper lip down.
 
-**Натяжка.** Кожа лица в среднем в 1,9 мм от кожи источника, 95 % — до 5–5,4 мм. Масштаб подобия: Mark 0,0125, ICT 0,0124 (сантиметры в метры, наша голова в 1,16 раза больше жизни).
+**Stretching.** Face skin averages 1,9 mm from source skin, 95 % to 5–5,4 mm. Similarity scale: Mark 0,0125, ICT 0,0124 (centimeters per meter, our head is 1,16 times the size of life).
 
-**Главная находка: `mouthClose` значит разное.** Форма должна смыкать губы поверх открытой челюсти, но рисуют её по-разному:
+**The main finding: `mouthClose` means different.** The shape should close the lips over the open jaw, but draw it in different ways:
 
-| Форма, сдвиг точки, мм | MPFB | ICT | Mark |
+| Shape, shift point, mm | MPFB | ICT | Mark |
 |---|---|---|---|
-| `jawOpen`: подбородок / нижняя губа | 43,6 / 44,6 | 51,2 / 49,8 | 30,7 / 22,0 |
-| `mouthClose`: подбородок / нижняя губа | 7,2 / 36,7 | 8,1 / 51,5 | 2,6 / 1,3 |
-| `mouthRollLower`: нижняя губа | 6,9 | 15,5 | 2,9 |
+| `jawOpen`: chin/lower lip | 43,6 / 44,6 | 51,2 / 49,8 | 30,7 / 22,0 |
+| `mouthClose`: chin/lower lip | 7,2 / 36,7 | 8,1 / 51,5 | 2,6 / 1,3 |
+| `mouthRollLower`: lower lip | 6,9 | 15,5 | 2,9 |
 
-У MPFB и ICT `mouthClose` поднимает нижнюю губу почти на всю высоту открытого рта. У Mark — на 1,3 мм, и под Mark Audio2Face считает веса. Поэтому на `mouthClose` 0,3 при почти закрытой челюсти губа MPFB проходит сквозь верхнюю на сантиметр: это и есть «ломка губы» из [проверки на русской речи](audio2face.md#проверка-на-русской-речи-2026-11-05). Правило `mouthClose ≤ jawOpen` прикрывало именно это. Значит, дело не в «глубине» форм MPFB, а в смысле одной формы. ICT устроен как MPFB, поэтому в ролике он идёт с той же поправкой весов.
+ MPFB and ICT `mouthClose` raises the lower lip to almost the entire height of the open mouth.  Mark is at 1,3 mm and Mark Audio2Face counts weights. Therefore, on `mouthClose` 0,3 with a nearly closed jaw, the MPFB lip passes through the upper one by a centimeter: this is the "breaking of the lip" from the lip [test-up](audio2face.md#testing-on-russian-speech-2026-11-05). The `mouthClose ≤ jawOpen` rule was just that. So it's not the "depth" of MPFB forms, but the sense of one form. ICT it is designed as MPFB, so in the video it comes with the same weight correction.
 
-**Ограничитель губ** (`lip_gap.py`): веса шести реплик проигрываются на точках смыкания по средней линии. Считается доля кадров с почти закрытой челюстью (`jawOpen` < 0,15), где нижняя губа заходит за верхнюю больше чем на 2 мм.
+**Lip limiter** (`lip_gap.py`): the weight of the six lines is played at the points of closure along the middle line. The proportion of frames with a nearly closed jaw (`jawOpen` < 0,15) is considered, where the lower lip goes beyond the upper one more than 2 mm.
 
-| Набор и веса | Доля кадров | Худший кадр |
+| Weight gain and weight gain | Percentage of staff | Worst shot |
 |---|---|---|
-| MPFB, с поправкой (сейчас) | 9,6 % | 4,5 мм |
-| MPFB, без поправки | 35,3 % | 35,6 мм |
-| ICT, с поправкой | 17,1 % | 6,9 мм |
-| ICT, без поправки | 39,4 % | 45,6 мм |
-| **Mark, без поправки** | **3,1 %** | 4,8 мм |
+| MPFB, corrected (now) | 9,6 % | 4,5 mm |
+| MPFB, amendable | 35,3 % | 35,6 mm |
+| ICT, corrected | 17,1 % | 6,9 mm |
+| ICT, amendable | 39,4 % | 45,6 mm |
+| **Mark, amendable** | **3,1 %** | 4,8 mm |
 
-Часть этих кадров — законный подворот нижней губы на «ф» и «в», поэтому это ограничитель, а не оценка.
+Part of this frame is a legitimate lower lip tilt into "f" and "c," so it's a limiter, not an estimate.
 
-![Формы на трёх наборах, анфас: покой, челюсть, челюсть с смыканием, улыбка, трубочка, воронка, подворот, брови вверх, брови вниз](face-shapes-sheet.jpg)
+![Forms on three sets, full face: peace, jaw, jaw with closing, smile, tube, funnel, turnip, eyebrows up, eyebrows down](face-shapes-sheet.jpg)
 
-![Рот крупно: челюсть 0,7, улыбка, воронка с челюстью 0,3, смыкание с подворотом](face-shapes-mouth.jpg)
+![Mouth large: jaw 0,7, smile, crater with jaw 0,3, close with the doorway](face-shapes-mouth.jpg)
 
-Что видно на листах:
-- **Воронка**: у MPFB рот сводится острой галочкой, у ICT и Mark — круглая «о».
-- **Смыкание с подворотом**: MPFB даёт волну и складку, у Mark губы лишь чуть приоткрыты.
-- **Улыбка**: MPFB тянет рот широко и ровно. ICT улыбается мягче, у Mark поднимаются щёки.
-- **Челюсть**: на одном весе Mark открывает рот меньше, это его масштаб. Audio2Face под него и считает.
-- **Брови вверх**: у всех трёх на верхнем веке появляется складка, у ICT и Mark она резче — там, где их сдвиг переходит в наш.
-- **Огрех самой головы**: вершина под носом проваливается в покое и во всех формах, у всех трёх наборов. Это не перенос.
+What you see on the sheets:
+- **Cranberry**:  MPFB mouth is reduced by a sharp tick, ICT and Mark - round ".
+- **Closing the gate**: MPFB gives a wave and a fold, Mark lips are only slightly open.
+- **Smile**: MPFB pulls his mouth wide and smoothly. ICT smiles softer, Mark cheeks rise.
+- **Jaw**:  Mark opens its mouth smaller at one weight, that's its scale. Audio2Face under him.
+- **Eyebrows up**: all three have a fold in the upper eyelid, ICT and Mark have a sharper fold, where their shift shift into our own.
+- **The snuff of the head itself**: the top under the nose falls in rest and in all forms, in all three sets. It's not a transfer.
 
-**Ролик** — вне git, `~/.local/share/gothic-ai/remaster/hero-head/face-shapes-1/face-shapes.mp4`. В нём шесть реплик и четыре колонки: MPFB с поправкой, MPFB без поправки, ICT с поправкой, Mark без поправки. Принимает пользователь.
+**Roller** — outside git, `~/.local/share/gothic-ai/remaster/hero-head/face-shapes-1/face-shapes.mp4`. It has six lines and four columns: MPFB amended, MPFB uncorrected, ICT amended, Mark uncorrected. Accepted by the user.
 
-**Не проверено:**
-- язык (`tongueOut` и 16 весов языка Audio2Face не используются);
-- шов шеи;
-- вид при свете игры — листы и ролик сняты в Workbench.
+**Not checked:**
+- (`tongueOut` and 16 Audio2Face scales are not used);
+- neck-stitch;
+- view in the light of the game - sheets and videos are filmed in Workbench.
 
-Число вершин лица прежнее (4 151), чтобы сравнивались только формы.
+The number of face vertices is the same (4 151) so that only shapes are compared.
 
-## Решатель под наши формы (2026-11-09)
+## The solver fits our forms (2026-11-09)
 
-**Мысль.** Сеть Audio2Face выдаёт движение точек лица Mark. Решатель подбирает к нему смесь форм из файла `bs_skin_Mark.npz`. Поэтому веса всегда говорят на языке форм Mark, и любой другой набор играет их как чужие: отсюда и «ломка губы». Если положить в этот файл наши формы, перенесённые на сетку Mark, решатель подберёт смесь сразу под нашу голову. Тогда поправка весов не нужна, а в игру не идёт ничего от Mark.
+**Thought.**  Audio2Face Network gives the movement of facial points Mark. The solver selects a mixture of forms from the file to it `bs_skin_Mark.npz`. Therefore, weights always speak the language of Mark forms, and any other set plays them like strangers: hence the breaking "of the lip". If you put our forms in this file, which were transferred to the Mark grid, the solver will pick up the mixture right under our head. Then the weights are not needed, and nothing goes into the game Mark.
 
-**Как сделано.**
-- Обратный перенос — шаг 6 в [`shapes/transfer.py`](shapes/transfer.py): `python transfer.py mark <work dir> mpfb,ict,mark`. Каждая точка Mark берёт сдвиг ближайших точек натянутой кожи героя, во рту и у век — только из своей половины. Затем сдвиг поворачивается обратно в систему Mark и переводится в сантиметры.
-- На `dev-ubuntu` — копия модели v3.0 в `~/gothic-ai/a2f/solver-probe/v3-<набор>/`: всё ссылками на `gen/v3`, кроме `bs_skin_Mark.npz`. Служба и `gen/v3` не тронуты. Лицо — Mark (номер 2, им же считалась проверка на русской речи; повторный прогон дал те же веса до последнего знака).
-- **Контроль**: формы Mark, перенесённые на героя и обратно. Решатель на них дал почти прежние веса — в среднем на 0,008 по весу. Значит, решатель читает наш файл, а обратный перенос сохраняет формы.
-- Скорость прежняя: 0,8–1,1 с на реплику 9 с.
+**Implementation.**
+- Reverse transfer – step 6 in [`shapes/transfer.py`](shapes/transfer.py): `python transfer.py mark <work dir> mpfb,ict,mark`. Each Mark point takes the shift of the nearest points of the hero’s strained skin, in the mouth and eyelids – only from its half. The shift is then turned back into the Mark system and translated into centimeters.
+- On `dev-ubuntu` - copy of the model v3.0 in `~/gothic-ai/a2f/solver-probe/v3-<набор>/`: all references to `gen/v3`except `bs_skin_Mark.npz`. Service and `gen/v3` untouched. Face - Mark (2 number, it was considered to be a test on Russian speech; the second run gave the same weights to the last sign).
+- **Controlling**:  Mark forms transferred to the hero and back. The solver gave them almost the same weights - on average, 0,008 by weight. So the solver reads our file, and the reverse transfer saves the forms.
+- Speed: 0,8–1,1 with on the line 9 s
 
-**Губы.** [`lip_gap.py`](shapes/lip_gap.py) получил вторую мерку. Эталон — то, что нарисовала сама сеть: формы Mark на нашей голове с его весами. Где у эталона губы сомкнуты (щель меньше 1 мм), набор тоже должен их сомкнуть. Набор, который никогда не заводит губу за верхнюю, может просто никогда не смыкать рот.
+**Lips.** [`lip_gap.py`](shapes/lip_gap.py) second-rate. The benchmark is what the network has drawn: the shapes of Mark on our heads with its weights. Where the lip is closed (the gap is less than 1 mm), the set should also close them. A set that never turns the lip over the top may just never close the mouth.
 
-| Набор и веса | Губа за верхней > 2 мм, доля почти закрытых кадров | Худший кадр | Открыт > 3 мм, где Mark сомкнул | Средняя разница щели с Mark |
+| Weight gain and weight gain | Lip behind the top > 2 mm, proportion of almost closed frames | Worst shot |  > 3 mm open where Mark closed | Average gap difference with Mark |
 |---|---|---|---|---|
-| MPFB, с поправкой (сейчас) | 9,6 % | 4,5 мм | 0 % | 4,5 мм |
-| ICT, с поправкой | 17,1 % | 6,9 мм | 0 % | 4,7 мм |
-| **Mark, без поправки** (эталон) | 3,1 % | 4,8 мм | — | — |
-| MPFB, решатель под MPFB | 0 % | 0,8 мм | 27,6 % | 2,6 мм |
-| ICT, решатель под ICT | 11,2 % | 5,6 мм | 0 % | 1,8 мм |
+| MPFB, corrected (now) | 9,6 % | 4,5 mm | 0 % | 4,5 mm |
+| ICT, corrected | 17,1 % | 6,9 mm | 0 % | 4,7 mm |
+| **Mark, amendable** (standard) | 3,1 % | 4,8 mm | — | — |
+| MPFB, solver MPFB | 0 % | 0,8 mm | 27,6 % | 2,6 mm |
+| ICT, solver ICT | 11,2 % | 5,6 mm | 0 % | 1,8 mm |
 
-**Хватает ли форм.** Решатель упирается в предел веса, когда наших форм не хватает, чтобы повторить движение сети. Доля кадров, где хоть один вес дошёл до 1,0:
-- веса Mark: 1 %;
+**Is there enough shapes.** The solver hits the weight limit when our shapes are not enough to replicate the network's movement. The percentage of personnel where at least one weight has reached 1,0:
+- weight Mark: 1 %;
 - ICT: 2,4 %;
-- MPFB: 44 %, из них `mouthLowerDown` — 41 %.
+- MPFB: 44 %, among `mouthLowerDown` — 41 %.
 
-Сеть часто приоткрывает рот так, как челюсть MPFB не умеет: у Mark нижняя губа при открытии отстаёт от подбородка, у MPFB идёт вровень. Решатель добирает это `mouthLowerDown` и `jawForward`, а `mouthClose` MPFB не берёт ни разу. Брови MPFB вдвое слабее бровей Mark (`browInnerUp` 6 мм против 14), поэтому их вес в среднем 0,46 против 0,17 у Mark и тоже доходит до 1,0.
+The network often opens the mouth in a way that MPFB can not: Mark lower lip when opened lags behind the chin, MPFB goes level. The solver takes this `mouthLowerDown` and `jawForward`, and `mouthClose` MPFB never takes it.  MPFB eyebrows are twice as weak as Mark (`browInnerUp` 6 mm vs. 14), that’s why their weight is 0,46 versus 0,17 in Mark, and it’s also as high as their weight 1,0.
 
-![Рот при сомкнутых губах Mark: четыре колонки, шесть реплик](face-shapes-solver-mouth.jpg)
+![Mouth with closed lips Mark: four columns, six lines](face-shapes-solver-mouth.jpg)
 
-![Рот в речи, где у Mark сильный mouthClose: четыре колонки, шесть реплик](face-shapes-solver-open.jpg)
+![Mouth in Speech, where Mark has strong mouthClose: four columns, six lines](face-shapes-solver-open.jpg)
 
-**Что видно в ролике и на листах.**
-- **MPFB под своим решателем**: на «м», «п», «б» губы смыкаются, сквозь верхнюю губу нижняя не проходит. Но в речи нижняя губа оттянута, и видны нижние зубы — герой будто скалится. Это `mouthLowerDown` на пределе.
-- **ICT под своим решателем**: рот ближе всех к рисунку сети (1,8 мм в среднем), смыкается там же, где Mark. Но провал под носом, огрех самой головы, на его весах разрастается в заметный острый гребень.
-- **Mark** остаётся впереди по губе за верхней: 3,1 % против 11,2 % у ICT.
+**What you see in the video and on the sheets.**
+- **MPFB under-decider**: on "m", "p", "b" lips close, through the upper lip the lower does not pass. But in speech the lower lip is pulled, and the lower teeth are visible - the hero seems to be grinning. That's `mouthLowerDown` at the limit.
+- **ICT under-decider**: the mouth is closest to the network pattern (1,8 mm on average), closes where Mark. But the failure under the nose, the sin of the head itself, on its scales grows into a noticeable sharp comb.
+- **Mark** remains ahead of the lip behind the top: 3,1 % vs. 11,2 % ICT.
 
-**Натяжка у рта.** Теперь `transfer.py` печатает, где опорные точки героя оказались после натяжки относительно тех же точек Mark:
+**A stretch at the mouth.** Now `transfer.py` prints where the hero's reference points ended up after a stretch relative to the same points Mark:
 
-| Точка | Кончик носа | Уголки рта | Веки | Губы | Подбородок |
+| Point | The tip of the nose | Corners of the mouth | Centuries | Lips | Chin |
 |---|---|---|---|---|---|
-| Расхождение, мм | 5 | 2 и 10 | 9 и 14 | 16–21 | 16 |
+| The discrepancy, mm | 5 | 2 and 10 | 9 and 14 | 16–21 | 16 |
 
-До кожи Mark в среднем около 2 мм, значит, сетка героя скользит вдоль лица. По профилю средней линии нижняя часть лица у героя короче, чем у Mark, и подбородок встаёт выше подбородка Mark. Часть расхождения у губ может давать разный выбор «середины губы» на двух лицах; это не разобрано. Неточность одна и та же для всех наборов, перенесённых с Mark или на Mark, включая прежний перенос форм Mark. Поэтому сравнение она не перекашивает, но точность у рта ограничивает. Натяжку с опорой на губы и подбородок стоит доделать, прежде чем выбранный набор пойдёт в игру.
+To the skin of Mark on average about 2 mm, so the grid of the hero slides along the face. In the middle line profile, the lower part of the hero’s face is shorter than that of Mark, and the chin rises above the chin Mark. Part of the lip discrepancy can give different choices of "middle lip" on two faces; it's not sorted out. The inaccuracy is the same for all sets transferred from Mark or to Mark, including the previous form transfer Mark. Therefore, it does not sway the comparison, but the accuracy of the mouth limits. A stretch with support on the lips and chin should be completed before the selected set goes into the game.
 
-**Итог.**
-- Для MPFB решатель не спасает: формы MPFB не умеют двигаться так, как рисует сеть.
-- Для ICT это способ взять его формы без поправки весов. Он лучше ICT с поправкой, но уступает формам Mark по губе за верхней и даёт гребень под носом.
-- Выбор набора — за пользователем по ролику. Если брать ICT, нужна служба Audio2Face с файлом форм ICT вместо `bs_skin_Mark.npz` и починка провала под носом.
+**Outcome.**
+-  MPFB is not a solver: MPFB forms do not know how to move the way the network draws.
+- For ICT, it's a way to take its shapes without adjusting the weights. It is better than ICT corrected, but inferior to the Mark forms lip-by-lip and gives a comb under the nose.
+- Selection of a set - for the user by roller. If you take ICT, you need a Audio2Face service with a ICT form file instead of `bs_skin_Mark.npz` and fix the blunder under your nose.
 
-**Ролик** — вне git, `~/.local/share/gothic-ai/remaster/hero-head/face-shapes-2/face-shapes-solver.mp4`: шесть реплик, четыре колонки — MPFB с поправкой, Mark без поправки, MPFB под своим решателем, ICT под своим решателем. Веса всех вариантов — там же, в `weights/`. Ролик собирает [`shapes/compare.sh`](shapes/compare.sh) с `COLS="mpfb v3fix,mark v3,mpfb smpfb,ict sict"`.
+**Roller** — outside git, `~/.local/share/gothic-ai/remaster/hero-head/face-shapes-2/face-shapes-solver.mp4`: six lines, four columns - MPFB corrected Mark without correction, MPFB under its solver, ICT under its solver. The weight of all options - in the same place, in `weights/`. The video collects [`shapes/compare.sh`](shapes/compare.sh) with `COLS="mpfb v3fix,mark v3,mpfb smpfb,ict sict"`.
 
-## Решение (2026-11-09)
+## Solution (2026-11-09)
 
-Дальше работа идёт на формах Mark. Пользователь попросил добавить к ним глаза и брови. [Эмоции Audio2Face](audio2face.md#эмоции-на-входе-2026-11-09) и [мимические жесты](face-cues.md#проба-без-движка-2026-11-09) сняты на голове с этими формами и приняты: «для нашей игры уже вполне юзабельно».
+And then the work goes on forms Mark. The user asked to add eyes and eyebrows to them. [Emotions Audio2Face](audio2face.md#emotions-at-the-entrance-2026-11-09) and [facial expressions](face-cues.md#test-without-engine-2026-11-09) are filmed on the head with these shapes and "adopted: for our game is quite usable.".
 
-До выгрузки в игру:
-- **Натяжка у рта.** Губы и подбородок героя после натяжки расходятся с точками Mark на 16–21 мм.
-- **Огрехи у век.** Складка на верхнем веке при поднятых бровях и надрывы в уголках век: прищур и широко открытые глаза взяты от MPFB, брови — от Mark.
-- **Лицензия — решено пользователем 2026-11-13: раздаём с уведомлением.** Формы — производная от данных модели NVIDIA (`bs_skin_Mark.npz`). [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) разрешает коммерческое использование и раздачу производных без запроса и регистрации. Условие одно: пакет или сборка, где лежит голова с этими формами, несёт копию текста лицензии и файл `NOTICE` со строкой «Licensed by NVIDIA Corporation under the NVIDIA Open Model License». Имя и знаки NVIDIA — только чтобы указать, откуда формы. Дорожки весов Audio2Face — вывод модели, а не производная, на них условие не распространяется. В публичный git формы и головы с ними не кладём: там только скрипты, профиль и документы.
+Before offloading into play:
+- **A stretch at the mouth.** Lips and chin of the hero after stretching diverge from Mark points at 16–21 mm.
+- **Sins by the eyelids.** Folding on the upper eyelid with raised eyebrows and tears in the corners of the eyelids: squint and wide-open eyes are taken from MPFB, eyebrows - from Mark.
+- **License – decided by 2026-11-13 user: distributed with notification.** Forms are derived from model data NVIDIA (`bs_skin_Mark.npz`). [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) allows commercial use and distribution of derivatives without request and registration. The condition is one: the package or assembly containing the head with these forms carries a copy of the license text and a `NOTICE` file with the line "Licensed by NVIDIA Corporation under the NVIDIA Open Model License".  NVIDIA name and signs – only to indicate where the forms come from.  Audio2Face scales are the output of the model, not the derivative, they are not subject to the condition. Public git forms and heads with them are not put: there are only scripts, profile and documents.
 
 
-## Формы Mark в игре (2026-11-13)
+##  Mark shapes in play (2026-11-13)
 
-Пользователь подтвердил формы Mark 2026-11-13. Задача — поставить их на голову героя (`hero-3a`) и тестовую голову Вино (`hero-head-2`) без провала губы, а остальная мимика должна быть не хуже, чем сейчас.
+User confirms the forms Mark 2026-11-13. The task is to put them on the head of the hero (`hero-3a`) and the test head of Wine (`hero-head-2`) without lip failure, and the rest of the facial expressions should be no worse than now.
 
-### Что было не так с натяжкой
+### What was wrong with the stretch
 
-- **«Середина губы» на двух лицах была разной.** Опорная точка губы — вершина, которая больше всего движется в «трубочке». У Mark это внутренняя сторона губ: модель хранит полость рта, и точка лежала на 17 мм глубже передней поверхности. У героя — линия смыкания.
-- **Подбородок** брался как самая передняя точка полосы под ртом. И у героя, и у Mark подбородок спереди плоский на 15–20 мм, поэтому точка гуляла по высоте.
-- **Веки героя не были кожей.** Натяжка `reg_solve.py` с `eye_block` держит неподвижным всё ядро вокруг яблока и пишет его в `interior`. Перенос двигал это ядро как полость рта: своё движение MPFB плюс поправка соседей. Отсюда складка на верхнем веке при поднятых бровях. 456 вершин век головы 3a оказались «выстилкой».
-- **Опорные точки век** брались по максимуму сдвига в моргании. У героя это наружный угол века, у Mark — середина края.
+- **"The middle of the" lip on the two faces was different.** The lip reference point is the top that moves most in "the pipe".  Mark has the inside of the lips: the model stores the mouth, and the dot lay on the 17 mm deeper than the front surface. The hero has a line of closure.
+- **Chin** it was taken as the most forward point of the strip under the mouth. Both the hero and the Mark chin in front is flat at 15–20 mm, so the dot walked in height.
+- **The hero's eyelids weren't skin.**  `reg_solve.py` stretch with `eye_block` keeps the entire core around the apple still and writes it in a smog `interior`. Transfer moved this nucleus like a mouth cavity: its motion MPFB plus correction of neighbors. Hence the fold on the upper eyelid with raised eyebrows. 456 the tops of the headlids 3a was "lining".
+- **Reference points of the century** they were taking the maximum shift in blinking. The hero has the outer corner of the century, Mark has the middle of the edge.
 
-### Как сделано
+### Implementation
 
-[`shapes/transfer.py`](shapes/transfer.py), [`shapes/head_shapes.py`](shapes/head_shapes.py), запись GLB без Blender — [`shapes/head_glb.py`](shapes/head_glb.py).
+[`shapes/transfer.py`](shapes/transfer.py), [`shapes/head_shapes.py`](shapes/head_shapes.py), record GLB without Blender — [`shapes/head_glb.py`](shapes/head_glb.py).
 
-- **Опорные точки одинаково на обоих лицах, 14 штук.**
-  - На наружном профиле средней линии, в осях героя: кончик носа, подносовая точка, самые выступающие точки верхней и нижней губы, нижняя точка верхней губы и верхняя точка нижней (смыкание), борозда над подбородком, подбородок. Профиль — самая передняя точка в каждой 1/90 высоты «глаза — рот». Выступы и впадины ищутся от хорды между соседними точками, а не по одной оси.
-  - Уголки рта — где больше всего движется улыбка.
-  - Край верхнего века — нижний ряд того, что опускается в моргании, посередине глаза. У героя — кожа, лежащая на яблоке над серединой радужки. Край нижнего века — место, куда приходит закрытое верхнее.
+- **The reference points are the same on both faces, 14 pieces.**
+  - On the outer profile of the middle line, in the axes of the hero: the tip of the nose, the tray point, the most protruding points of the upper and lower lip, the lower point of the upper lip and the upper point of the lower (luctations), the groove above the chin, the chin. Profile is the most advanced point in each 1/90 eye-to-mouth "height". The protrusions and troughs are sought from the chord between adjacent points, and not on one axis.
+  - The corners of the mouth – where the smile moves most.
+  - The edge of the upper eyelid is the lower row of what drops in blinking, in the middle of the eye. The hero has skin lying on an apple above the middle of the iris. The edge of the lower eyelid is the place where the closed upper comes.
 
-  Оси Mark — оси героя, перенесённые подобием. Лица по-разному наклонены к плоскости «глаза — уголки рта», и выступ подбородка виден только сбоку в одних осях.
-- **Натяжка.**
-  1. Подобие по опорным точкам.
-  2. Тонкая пластина переводит опорные точки героя в точки Mark.
-  3. Амберг с удержанием точек до конца: вес 3, ещё три шага малой жёсткости.
-  4. Локальная гладкая поправка (Wendland, радиус четверть расстояния между глазами) закрывает остаток у точек.
-- **Веки и брови — из одного источника, Mark.** Прищур и широкие глаза тоже от Mark; моргание и взгляд остаются нашими, они строились вокруг наших яблок.
-  - Сдвиг сглажен по сетке у век: до 10 мм от яблока целиком, к 20 мм — на нет. Иначе соседние вершины края века находят у Mark то край, то его заднюю сторону и рвут веко. Края век (`lid_margins()`) сглаживаются только вдоль себя и держатся, остальное у глаза усредняется к ним, а кроме рёбер сетки соединены и вершины ближе 2,5 мм друг к другу (второй круг, ниже).
-  - Веко, лежащее на яблоке, скользит по нему (`slide_on_balls()`): кожа до 1,5 мм от яблока в покое сохраняет расстояние до него в каждой форме, к 4 мм — на нет.
-  - Выстилка глазницы (вершины у яблока, глядящие на него) идёт за ближайшей кожей, за краем века.
-  - Ограничитель `lid_guard()` — страховка: кожу, которая подошла бы к яблоку ближе 0,3 мм (или ближе, чем в покое), он выводит по лучу от центра. На обеих головах он не сдвигает ни одной вершины.
-  - Брови и ресницы — свой сдвиг MPFB плюс изменение кожи под ними, без поворота. Привязка к одному треугольнику поворачивала ресницы при подъёме века.
-- **Изнанка губ** у рта (внутренние стороны губ, преддверие, до четверти–трети расстояния между глазами от центра рта) — своё движение MPFB плюс поправка ближайшей наружной кожи своей губы, по положению; половины «верх/низ» — по движению с челюстью у MPFB. Свободный край губ (в разметке натяжки он полость, но смотрит вперёд) — по прежнему правилу. Третий круг, ниже.
-- **Половины век** делит линия посередине щели между краями, а не моргание. Складка над веком героя в моргании тоже движется и попадала в «верх», а соседи — нет.
+   Mark axes - hero axes carried by likeness. Faces are differently inclined to the plane of the "eyes - corners of the mouth", and the protrusion of the chin is visible only from the side in some axes.
+- **Stretching.**
+  1. Similarity in reference points.
+  2. A thin plate translates the hero's reference points into points Mark.
+  3. Amberg with dot retention to the end: weight 3, three more steps of low stiffness.
+  4. Local smooth correction (Wendland, radius of a quarter of the distance between the eyes) closes the remainder at the points.
+- **Eyelids and eyebrows - from one source, Mark.** The squint and wide eyes also from Mark; the blink and the look remain ours, they were built around our apples.
+  - Shift smoothed over the grid at the eyelids: up to 10 mm from the whole apple, to 20 mm - no. Otherwise, the neighboring peaks of the edge of the century are found at Mark then the edge, then its back side and tear the eyelid. The edges of the eyelids (`lid_margins()`) are smoothed only along themselves and hold, the rest of the eye is averaged to them, and in addition to the ribs of the grid are connected and the tops are closer to 2,5 mm to each other (second circle, below).
+  - The eyelid on the apple slides over it (`slide_on_balls()`): the skin to 1,5 mm from the apple at rest keeps the distance to it in each shape, to 4 mm – at nought.
+  - The lining of the eye socket (the tops of the apple looking at it) goes behind the nearest skin, at the edge of the century.
+  -  `lid_guard()` limiter – insurance: skin that would approach the apple closer to 0,3 mm (or closer than at rest), it removes along the beam from the center. He does not move any tops on either head.
+  - Eyebrows and eyelashes - their MPFB shift plus the skin change underneath, without turning. The binding to one triangle turned the eyelashes at the rise of the eyelid.
+- **The lip-side down** at the mouth (internal sides of the lips, the vestibule, up to a quarter to a third of the distance between the eyes from the center of the mouth) - its movement MPFB plus correction of the nearest outer skin of the lip, according to the position; half of "the" upper/lower movement with the jaw MPFB. Free edge of the lips (in the markup of the stretch it is cavity, but looks forward) - as before the rule. Third circle, below.
+- **Half a century** divides the line in the middle of the gap between the edges, not blinking. The fold over the century of the hero in blinking also moves and fell into the "top", and the neighbors – no.
 
-### Натяжка у рта: до и после
+### Traction at the mouth: before and after
 
-Расхождение опорной точки героя после натяжки с той же точкой Mark, мм.
+The discrepancy of the reference point of the hero after a stretch with the same point Mark, mm.
 
-| Точка | Прежний перенос, прежние точки (3a) | Прежний перенос, новые точки (3a) | 3a: подобие → Амберг → итог | Вино: подобие → Амберг → итог |
+| Point | Previous transfer, former points (3a) | Previous transfer, new points (3a) | 3a: like the Ambert, the result | Wine: similarity → Amberg → the result |
 |---|---|---|---|---|
-| Кончик носа | 3,6 | 3,3 | 8,6 → 0,8 → 0 | 7,1 → 2,0 → 0 |
-| Подносовая точка | — | 3,8 | 7,7 → 0,4 → 0 | 5,3 → 1,9 → 0 |
-| Губа верхняя / нижняя | 9,3 / 15,3 | 4,6 / 5,7 | 3,1 / 1,4 → 0,8 / 0,5 → 0 | 5,3 / 7,2 → 1,3 / 1,0 → 0 |
-| Смыкание верх / низ | — | 5,3 / 5,7 | 2,5 / 3,2 → 1,1 / 0,4 → 0 | 8,2 / 7,1 → 1,6 / 1,1 → 0 |
-| Уголки рта | 6,4 / 3,1 | 6,0 / 3,2 | 14,6 / 8,1 → 1,2 / 2,1 → 0 | 14,9 / 1,5 → 2,2 / 2,7 → 0 |
-| Борозда / подбородок | — / 17,1 | 16,3 / 15,7 | 8,8 / 10,2 → 0,6 / 0,3 → 0 | 11,6 / 15,7 → 1,0 / 0,5 → 0 |
-| Край верхнего века | 21,1 / 20,8 | не натягивался (ядро у яблока) | 3,9 / 9,6 → 2,4 / 1,9 → 0 | 8,8 / 12,0 → 3,5 / 1,4 → 0 |
-| Край нижнего века | — | не натягивался | 13,5 / 11,8 → 1,6 / 1,6 → 0 | 12,3 / 11,4 → 2,7 / 1,8 → 0 |
-| Кожа лица до кожи Mark, медиана / 95 % | 1,7 / 4,1 | — | 0,95 / 2,4 | 1,21 / 2,7 |
+| The tip of the nose | 3,6 | 3,3 | 8,6 → 0,8 → 0 | 7,1 → 2,0 → 0 |
+| The tray-point | — | 3,8 | 7,7 → 0,4 → 0 | 5,3 → 1,9 → 0 |
+| Upper/lower lip | 9,3 / 15,3 | 4,6 / 5,7 | 3,1 / 1,4 → 0,8 / 0,5 → 0 | 5,3 / 7,2 → 1,3 / 1,0 → 0 |
+| Closing up/down | — | 5,3 / 5,7 | 2,5 / 3,2 → 1,1 / 0,4 → 0 | 8,2 / 7,1 → 1,6 / 1,1 → 0 |
+| Corners of the mouth | 6,4 / 3,1 | 6,0 / 3,2 | 14,6 / 8,1 → 1,2 / 2,1 → 0 | 14,9 / 1,5 → 2,2 / 2,7 → 0 |
+| Stripe/chin | — / 17,1 | 16,3 / 15,7 | 8,8 / 10,2 → 0,6 / 0,3 → 0 | 11,6 / 15,7 → 1,0 / 0,5 → 0 |
+| Upper century edge | 21,1 / 20,8 | it was not stretched (the kernel at the apple) | 3,9 / 9,6 → 2,4 / 1,9 → 0 | 8,8 / 12,0 → 3,5 / 1,4 → 0 |
+| The edge of the lower century | — | loose-knit | 13,5 / 11,8 → 1,6 / 1,6 → 0 | 12,3 / 11,4 → 2,7 / 1,8 → 0 |
+| Face skin to skin Mark, median / 95 % | 1,7 / 4,1 | — | 0,95 / 2,4 | 1,21 / 2,7 |
 
-Подобие оставляет 8–15 мм: у героя рот шире, а подбородок ближе ко рту, чем у Mark. Это пропорции, а не ошибка выбора точек.
+The similarity leaves 8–15 mm: the hero has a wider mouth, and the chin is closer to the mouth than the one in the chin Mark. It is proportions, not a point-selection error.
 
-### Второй круг (2026-11-13)
+### Second round (2026-11-13)
 
-Ревью нашло ошибку ограничителя век, а на листах — зубцы на воронке и слишком слабое «широко». Пересчитано всё, что от них зависело.
+The review found an error of the eyelid limiter, and on the sheets - teeth on the funnel and too "weak wide". Everything that depended on them was recalculated.
 
-- **Ограничитель был перевёрнут.** `np.minimum(-gap, d0)` вместо `np.maximum`: кожа в пределах 2 см от яблока не могла к нему приблизиться ни в одной форме, край века выталкивался наружу даже в `jawOpen`, а проверка век давала 0,00 мм тривиально.
-  - Без ограничителя прежний перенос заводил кожу в яблоко до 0,25 мм в `eyeWide` и до 1,5 мм в смеси «широко + брови вверх + взгляд вниз».
-  - Теперь веко держит сам перенос: скольжение по яблоку. С ним кожа не входит в яблоко ни в одной форме и ни на одном пределе даже без ограничителя (0,00 мм). Ограничитель исправлен и оставлен страховкой: на 3a и Вино он не сдвигает ни одной вершины.
-- **«Широко» почти не открывал глаз из-за сглаживания у век, не из-за самой формы.** Щель между краями век раскрывается:
+- **The limiter was flipped.** `np.minimum(-gap, d0)` instead of `np.maximum`: the skin within 2 cm of the apple could not approach it in any form, the edge of the century pushed out even in `jawOpen`, and the eyelid test gave 0,00 mm trivially.
+  - Without a limiter, the previous transfer turned the skin into an apple up to 0,25 mm in `eyeWide` and up to 1,5 mm in a "mixture of wide + eyebrows up + look down".
+  - Now the eyelid holds the transfer itself: a slide on the apple. With it, the skin does not enter the apple in any form and at any limit, even without a limiter (0,00 mm). The limiter is corrected and left by insurance: on 3a and Wine it does not move any tops.
+- **"Widely" almost did not open his eyes because of the smoothing of the eyelids, not because of the shape itself.** The gap between the edges of the eyelids is revealed:
 
-  | | 3a, лево / право | Вино, лево / право |
+  | | 3a, left/right | Wine, left/right |
   |---|---|---|
-  | у самой Mark (в масштабе головы) | 2,0 / 2,9 мм | |
-  | у MPFB | 3,5 / 4,3 мм | 4,4 / 4,4 мм |
-  | первый круг, сглаживание | 1,2 / 1,5 мм | |
-  | без сглаживания | 2,4 / 3,4 мм | |
-  | теперь | 2,5 / 2,7 мм | 2,8 / 3,2 мм |
+  |  Mark (head scale) | 2,0 / 2,9 mm | |
+  | at MPFB | 3,5 / 4,3 mm | 4,4 / 4,4 mm |
+  | first round, smoothing | 1,2 / 1,5 mm | |
+  | smooth-out | 2,4 / 3,4 mm | |
+  | now | 2,5 / 2,7 mm | 2,8 / 3,2 mm |
 
-  Сглаживание усредняло край века с кожей над ним. Теперь края век держатся.
+  The smoothing averaged the edge of the century with the skin above it. Now the edges of the century hold on.
 
-  Прищур закрывает щель на 3,2 мм на 3a и на 4,8 мм на Вино. У Mark — 4,1 мм, у MPFB — 1,9 и 3,9 мм.
-- **Складка над веком.** У головы 3a складка над верхним веком — отдельный слой сетки, соединённый с веком под ней только в глубине. Если держать всё у яблока, при поднятых бровях складка поднималась, а слой под ней — нет, и под складкой раскрывалась щель. Поэтому держатся только края век, а сглаживание у глаз соединяет и вершины ближе 2,5 мм. Узкая тёмная щель под складкой видна и в покое, и у MPFB при поднятых бровях — это устройство сетки 3a.
-- **Воронка.** Изнанка губ брала своё движение MPFB плюс поправку соседей. У MPFB воронка — острая «галочка», и изнанка не сходилась с наружной губой от Mark: внутренний край шёл зубцами. Во втором круге изнанку сглаживал `fill_lips()` — край стал гладким, но сглаживание сломало челюсть (третий круг, ниже).
-  - Полная гармоническая заливка от наружной губы к глубине рта делала изнанку нижней губы плоским лоскутом перед зубами — поэтому 15 шагов, а не до конца.
-  - У самой Mark зубцов нет. У неё нет треугольников, но её точки — гладкая поверхность, а у нас зубцы давала изнанка MPFB.
-- **Растянутых больше чем в 1,8 раза рёбер** длиннее 0,5 мм у век в десяти формах глаз и бровей: 0 на 3a (у MPFB 7) и 6 на Вино (у MPFB 2). Повёрнутых больше чем на 78° треугольников у век 7 и 1 (у MPFB 57 и 24).
+  The squint closes the gap at 3,2 mm on 3a and at 4,8 mm on Wine.  Mark — 4,1 mm, MPFB — 1,9 and 3,9 mm.
+- **Folding over the eyelid.** The head 3a fold over the upper eyelid is a separate layer of the grid, connected to the eyelid below it only in depth. If you keep everything at the apple, with raised eyebrows, the fold rose, and the layer under it did not, and under the fold a gap opened. Therefore, only the edges of the eyelids are held, and smoothing at the eyes connects the vertices closer to 2,5 mm. The narrow dark slit under the fold is visible at rest, and MPFB with raised eyebrows is a grid device 3a.
+- **Cranberry.** The inside of the lips took its MPFB movement plus the neighbors' correction.  MPFB funnel - sharp "tick", and the inside did not converge with the outer lip from Mark: the inner edge was teethed. In the second round, `fill_lips()` smoothed the inside out - the edge became smooth, but the smoothing broke (the jaw third circle, below).
+  - The complete harmonic pouring from the outer lip to the depth of the mouth made the inside of the lower lip a flat flap in front of the teeth - so 15 steps rather than the end.
+  -  Mark itself has no teeth. It doesn't have triangles, but its dots are smooth, and we have a little bit of a denture MPFB.
+- **Stretching more than 1,8 times the ribs** longer than 0,5 mm in the eyelids in ten shapes of eyes and eyebrows 0 on 3a (MPFB 7) and 6 on Wine (Wine MPFB 2). More than turned on 78° eyelid triangle 7 and 1 (ooh MPFB 57 and 24).
 
-### Третий круг (2026-11-13)
+### Third circle (2026-11-13)
 
-На листе второго круга (`mark-shapes-2`, «челюсть» и «челюсть+смык») изнанка нижней губы поднималась выше её наружного края и закрывала нижние резцы. Это выглядело как вторая губа или лоскут перед зубами. На улыбке по шву губ шла двойная линия. В речи челюсть открывается до 0,73 (p99 0,55–0,59), рот открыт и в `S_FRIGHTENED`, `T_HURT`, еде и прорыве боли.
+On the sheet of the second circle (`mark-shapes-2`, "jaw" and "jaw + smack"), the inside of the lower lip rose above its outer edge and closed the lower incisors. It looked like a second lip or a flap in front of your teeth. On the smile at the seam of the lips was a double line. In speech, the jaw opens to 0,73 (p99 0,55–0,59), the mouth opens and in `S_FRIGHTENED`, `T_HURT`, eating and breaking through pain.
 
-**Причина.** `fill_lips()` второго круга сглаживал сдвиг изнанки по сетке. Изнанка нижней губы лежит между наружным краем губы (в `jawOpen` он опускается на 25,7 мм) и глубиной преддверия той же нижней половины (21,6 мм: ближе к оси поворота челюсти). Усреднение сплющило этот законный перепад: изнанка опускалась на 0,75 от своей губы (худшая вершина — на 0,66), у MPFB и без сглаживания — 0,96–0,98. Двойная линия на улыбке — та же причина.
+**Reason.** `fill_lips()` the second round smoothed the shift of the inside out on the grid. The lower lip lies between the outer edge of the lip (in `jawOpen` it drops by 25,7 mm) and the depth of the vestibule of the same lower half (21,6 mm: closer to the jaw rotation axis). Averaging flattened this legal drop: the inside down to 0,75 from its lip (the worst peak is on 0,66), in MPFB and without smoothing — 0,96–0,98. Double line on a smile is the same reason.
 
-**Что отпало.**
-- **Гипотеза «смешение через шов с верхней губой и мешком рта».** Сглаживание только внутри своей половины ничего не изменило — 0,75. Перепад лежит внутри нижней половины.
-- **Сглаживание не сдвига, а поправки к движению MPFB.** Челюсть исправилась (1,04–1,17), но сломалось смыкание. `mouthClose` MPFB поднимает нижнюю губу на 37 мм, Mark — на 1,3 мм. Поправка изнанки разбавлялась поправкой глубины рта, и изнанка оставалась над губой на 4,4–8,6 мм.
+**What's gone.**
+- **Hypothesis "mixing through the seam with the upper lip and bag of mouth".** The smearing of the inside of the house has not changed anything — 0,75. The gradient lies inside the lower half.
+- **Smoothing not shift, but motion correction MPFB.** Jaw corrected (1,04–1,17), but the close was broken. `mouthClose` MPFB lifts the lower lip at 37 mm, Mark at 1,3 mm. The correction of the inside was diluted by correction of the depth of the mouth, and the inside remained above the lip at 4,4–8,6 mm.
 
-**Правка.** Изнанка каждой губы — своё движение MPFB плюс поправка ближайшей наружной кожи своей губы, по положению, без сглаживания. Зубцы воронки давала поправка, взятая по похожему движению MPFB (разные вершины у соседей), а не отсутствие сглаживания. Свободный край губ, смотрящий вперёд, остаётся по прежнему правилу: так смыкание губ вне игры на 3a не хуже первого круга.
+**Change.** The inside of each lip is its MPFB movement plus correction of the nearest outer skin of its lip, in position, without smoothing. The teeth of the funnel were corrected by a similar movement of MPFB (different vertices in neighbors), and not the lack of smoothing. The free edge of the lips, looking forward, remains the same rule: so closing the lips outside the game on 3a is no worse than the first round.
 
-**Замер** — [`shapes/lip_inside.py`](shapes/lip_inside.py), его итог пишет и `head_shapes.py`.
-- Губа делится по нормалям в покое: наружная — что смотрит вперёд, изнанка — что смотрит в рот (в пределах 8 мм от наружной).
-- Край губы в анфас — огибающая наружных вершин: верхние нижней губы и нижние верхней в окне ±3 мм, между ними — линейно.
-- Изнанка считается тем, насколько она поднялась над краем нижней губы (или опустилась под край верхней) сверх покоя, в средних 60 % ширины рта.
-- Формы: `jawOpen` 0 / 0,3 / 0,5 / 0,7 / 1, отдельно и с воронкой, трубочкой, `mouthClose` 0,5, улыбкой и подворотом — 29 случаев.
+**Measurement** — [`shapes/lip_inside.py`](shapes/lip_inside.py), it's written down `head_shapes.py`.
+- Lip is divided by normal at rest: external - that looks forward, inside - that looks into the mouth (within 8 mm from the outside).
+- The edge of the lip in the face - envelope of the outer tops: the upper lower lips and the lower upper ones in the window ± 3 mm, between them - linearly.
+- The inside is considered to be how much it has risen above the edge of the lower lip (or fallen below the edge of the upper) beyond rest, in an average 60 % of the width of the mouth.
+- Forms `jawOpen` 0 / 0,3 / 0,5 / 0,7 / 1, separately and with the funnel with a straw, `mouthClose` 0,5, smile and turn-around - 29 cases.
 
-**Порог 0,5 мм не выдерживает и MPFB:** в 17 случаях из 29 на обеих головах, до 4,1 мм на 3a и 5,4 мм на Вино. Изнанка нижней губы MPFB при растяжении губы перекатывается через край: на челюсти 1 — на 1,6 мм, на воронке — на 4,1 мм. Поэтому рядом стоит сравнение с MPFB: сколько случаев хуже его больше чем на 0,5 мм.
+**The 0,5 mm threshold does not stand and MPFB:**  17 cases from 29 on both heads, to 4,1 mm on 3a and 5,4 mm on Wine. The inside of the lower lip MPFB when stretching the lip rolls over the edge: on the jaw 1 - on 1,6 mm, on the funnel - on 4,1 mm. So, there is a comparison with MPFB: how many cases are worse than 0,5 mm.
 
-| Голова | Набор | Хуже MPFB > 0,5 мм: низ / верх, случаев из 29 | Худшее превышение над краем: низ / верх, мм | Челюсть 0,5 / 0,7 / 1 без смеси: низ, мм |
+| Head | Set | Worse MPFB > 0,5 mm: bottom/top, cases from 29 | Worst excess over edge: bottom/top, mm | Jaw 0,5 / 0,7 / 1 without mixture: bottom, mm |
 |---|---|---|---|---|
 | 3a | MPFB | — | 4,1 / 3,6 | 0,8 / 1,1 / 1,6 |
 | 3a | MARK1 | 12 / 1 | 7,3 / 2,7 | 0,5 / 0,8 / 1,1 |
 | 3a | MARK2 | 27 / 17 | 16,0 / 5,3 | 4,4 / 6,2 / 8,8 |
 | 3a | **MARK3** | **3 / 1** | **2,1 / 2,2** | **0,5 / 0,8 / 1,1** |
-| Вино | MPFB | — | 5,4 / 3,6 | 0,7 / 1,0 / 1,4 |
-| Вино | MARK1 | 9 / 0 | 6,2 / 1,9 | |
-| Вино | MARK2 | 25 / 8 | 12,6 / 4,0 | |
-| Вино | **MARK3** | **1 / 0** | **3,4 / 1,1** | **0,5 / 0,8 / 1,1** |
+| Wine | MPFB | — | 5,4 / 3,6 | 0,7 / 1,0 / 1,4 |
+| Wine | MARK1 | 9 / 0 | 6,2 / 1,9 | |
+| Wine | MARK2 | 25 / 8 | 12,6 / 4,0 | |
+| Wine | **MARK3** | **1 / 0** | **3,4 / 1,1** | **0,5 / 0,8 / 1,1** |
 
-Оставшиеся случаи хуже MPFB — не больше чем на 0,6 мм, кроме одного: Вино, `mouthClose` 0,5 без челюсти, +1,8 мм. Там губы MARK3 сомкнуты, и изнанка у линии смыкания закрыта; у MPFB в этой форме нижняя губа наезжает на верхнюю. Подробно по случаям — `mark-shapes-3/shapes/lip_inside.txt`.
+The remaining cases are worse than MPFB - no more than 0,6 mm, except for one: Wine, `mouthClose` 0,5 without jaw, +1,8 mm. There, the lips of MARK3 are closed, and the inside at the line of closure is closed;  MPFB in this form, the lower lip runs into the upper lip. Detailed cases — `mark-shapes-3/shapes/lip_inside.txt`.
 
-**Улыбка.** Двойной линии нет. Между губами видна полоска зубов: собственное лицо Mark размыкает губы в улыбке на 2,4 мм, MARK3 — на 1,9 мм (MARK1 — на 1,4 мм).
+**Smile.** There's no double line. There's a strip of teeth between the lips  Mark 's own face opens his lips in a smile at 2,4 mm MARK3 - on 1,9 mm (MARK1 - on 1,4 mm).
 
-**Профиль** не поменялся: наружные точки губ те же. Профиль Вино совпал до значения, у 3a три веса прорыва отличаются на 0,001 — шум подбора. Поэтому жесты глаз и бровей отдельно не переснимались; прогон `face-cues.bench` снят целиком.
+**Profile** the outside of the lips is the same. Wine profile matched to value, 3a has three breakout weights different to 0,001 - selection noise. Therefore, the gestures of the eyes and eyebrows were not removed separately;  `face-cues.bench` run shot entirely.
 
-Листы, `lip_gap.py`, профиль и съёмка в игре ниже — по формам третьего круга. Вне git — `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-3/`; второй круг — `mark-shapes-2/`, первый — `mark-shapes-1/`.
+Lists, `lip_gap.py`, profile and shooting in the game below - according to the forms of the third circle. Out git — `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-3/`; second round: `mark-shapes-2/`, first round — `mark-shapes-1/`.
 
-### Листы
+### Leafs
 
-Голова 3a, три строки: MPFB (сейчас), Mark первого круга (`mark-shapes-1`), Mark исправленный. Workbench, без карточек бровей и ресниц: он рисует их альфа-карточки сплошными, и они выглядят осколками над глазом. Листы лица целиком, анфас и три четверти — вне git, `mark-shapes-2/shapes/`.
+Head 3a, three lines: MPFB (now), Mark first circle (`mark-shapes-1`), Mark corrected. Workbench, without eyebrow or eyelash cards: He draws their alpha cards solid, and they look like shards above the eye. Full face, full face and three-quarters out git, `mark-shapes-2/shapes/`.
 
-![Глаза: покой, брови вверх и вниз, прищур, широко, моргание, взгляд вверх 25°, вниз 30°, в сторону 35°](face-shapes-mark-eyes.jpg)
+![Eyes: peace, eyebrows up and down, squint, wide, blink, look up 25°, down 30°, sideways 35°](face-shapes-mark-eyes.jpg)
 
-![Рот, строки MARK1, MARK2, MARK3: покой, челюсть 0,5, 0,7 и 1, челюсть со смыканием, улыбка, трубочка, воронка, подворот](face-shapes-mark-mouth.jpg)
+![Mouth, MARK1, MARK2, MARK3: rest, jaw 0,5, 0,7 and 1, jaw-closing, smile, tube, funnel, turn-up](face-shapes-mark-mouth.jpg)
 
-- **Брови вверх.** Веко поднимается одним листом, без ступеньки и надрыва. Под складкой над веком — та же узкая щель, что у MPFB (сетка 3a, «Второй круг»).
-- **Прищур и широко.** Веки от Mark, без надрывов в уголках. «Широко» раскрывает глаз почти как сама Mark.
-- **Рот.** Улыбка поднимает уголки, трубочка вытягивает губы вперёд.
-  - Воронка открывает зубы, внутренний край губ гладкий; у Mark первого круга он шёл зубцами.
-  - На челюсти нижние зубы открыты, край нижней губы чистый — как у MARK1. У MARK2 изнанка нижней губы стояла лоскутом перед зубами.
-  - Лист рта — три строки: MARK1, MARK2, MARK3 (`mark-shapes-3/shapes/`). Листы глаз и лица — по формам второго круга, веки третий круг не менял.
-- **Огрехи самой головы**, есть и у MPFB: тёмный зубец во внутреннем углу правого (по листу) глаза при моргании и взгляде вниз.
+- **Eyebrows up.** The eyelid rises in one leaf, without a step and tear. Under the fold above the eyelid is the same narrow slit as that of MPFB (3a"grid, Second Circle").
+- **Squint and wide.** Eyelids from Mark, no tears in the corners. "Wide" opens the eye almost like itself Mark.
+- **Roth.** Smile lifts corners, tube pulls lips forward.
+  - Funnel opens teeth, inner edge of lips smooth;  Mark first lap he was walking with teeth.
+  - On the jaw, the lower teeth are open, the edge of the lower lip is clean - like that of the MARK1.  MARK2 had a lower lip inside that was flap in front of its teeth.
+  - Mouth leaf - three lines: MARK1, MARK2, MARK3 (`mark-shapes-3/shapes/`). The leaves of the eyes and faces - according to the forms of the second circle, the third circle did not change the shape of the eyes.
+- **The sins of the head**,  MPFB has a dark tooth in the inner corner of the right (on the leaf) eye when blinking and looking down.
 
-**Веки и яблоко.** Проверка `head_shapes.py` берёт кожу у яблока и выпуклую оболочку яблока. Яблоко поворачивается на пределы `limits_deg` профиля (вверх 25°, вниз 30°, внутрь и наружу 35°) вместе с формами век этого направления из `eyes.lids`.
+**Eyelids and apples.**  `head_shapes.py` test takes skin from an apple and convex shell of an apple. The apple rotates to the limits of the `limits_deg` profile (up 25°, down 30°, inward and outward 35°) along with the shapes of the eyelids of this direction `eyes.lids`.
 
-Проверяется каждая форма с весом 1, отдельно и вместе с выражениями, которые сильнее всего двигают веки: прищур с бровями вниз, широко с бровями вверх, моргание с прищуром, щёки с улыбкой.
+Each shape with a weight of 1 is tested separately and together with the expressions that move the eyelids most strongly: squint with eyebrows down, wide with eyebrows up, blinking with squint, cheeks with a smile.
 
-Результат на 3a и Вино — кожа нигде не входит в яблоко, 0,00 мм. У MPFB было до 0,11 и 0,19 мм. Это без помощи ограничителя: он не сдвинул ни одной вершины (`lid_guard_moved` в `info-*.json`).
+Results on 3a and Wine - skin nowhere goes into apple, 0,00 mm.  MPFB was up to 0,11 and 0,19 mm. This is without the help of a limiter: it has not moved a single vertex (`lid_guard_moved` in the vertex `info-*.json`).
 
-### Губы вне игры
+### Lips off-limits
 
-[`shapes/lip_gap.py`](shapes/lip_gap.py), шесть реплик пробы ([веса](audio2face.md#проверка-на-русской-речи-2026-11-05)). Эталон смыкания — собственное лицо Mark с теми же весами, щель от покоя в масштабе головы.
+[`shapes/lip_gap.py`](shapes/lip_gap.py), six-piece ([weight](audio2face.md#testing-on-russian-speech-2026-11-05)). The standard of closure is the own face of Mark with the same weights, the gap from rest on the scale of the head.
 
-| Голова | Набор и веса | Губа за верхней > 2 мм, доля почти закрытых кадров | Худший кадр, мм | Открыт > 1 мм, где Mark сомкнут | Средняя разница щели с Mark, мм |
+| Head | Weight gain and weight gain | Lip behind the top > 2 mm, proportion of almost closed frames | Worst shot, mm |  > 1 mm open, where Mark closes | Average gap difference with Mark, mm |
 |---|---|---|---|---|---|
-| Вино | MPFB с поправкой (сейчас) | 9,6 % | −4,5 | 5,1 % | 4,5 |
-| Вино | Mark первого круга | 1,8 % | −4,4 | 4,2 % | 0,5 |
-| Вино | Mark второго круга | 1,5 % | −4,5 | 1,2 % | 0,9 |
-| Вино | **Mark третьего круга** | **1,8 %** | −4,4 | **4,2 %** | 0,5 |
-| Вино | Mark третьего круга, `mouthClose` ×1,4 | 1,9 % | −4,7 | 2,7 % | 0,6 |
-| 3a | MPFB с поправкой (сейчас) | 2,1 % | −3,4 | 5,3 % | 3,7 |
-| 3a | Mark первого круга | 1,5 % | −4,0 | 0,2 % | 0,8 |
-| 3a | Mark второго круга | 1,2 % | −3,8 | 0,0 % | 0,8 |
-| 3a | **Mark третьего круга** | **1,5 %** | −4,0 | **0,2 %** | 0,8 |
-| 3a | Mark третьего круга, `mouthClose` ×1,4 | 1,7 % | −4,4 | 0,0 % | 0,9 |
+| Wine | MPFB corrected (now) | 9,6 % | −4,5 | 5,1 % | 4,5 |
+| Wine | Mark first-round | 1,8 % | −4,4 | 4,2 % | 0,5 |
+| Wine | Mark second-round | 1,5 % | −4,5 | 1,2 % | 0,9 |
+| Wine | **Mark third-round** | **1,8 %** | −4,4 | **4,2 %** | 0,5 |
+| Wine | Mark third-round, `mouthClose` ×1,4 | 1,9 % | −4,7 | 2,7 % | 0,6 |
+| 3a | MPFB corrected (now) | 2,1 % | −3,4 | 5,3 % | 3,7 |
+| 3a | Mark first-round | 1,5 % | −4,0 | 0,2 % | 0,8 |
+| 3a | Mark second-round | 1,2 % | −3,8 | 0,0 % | 0,8 |
+| 3a | **Mark third-round** | **1,5 %** | −4,0 | **0,2 %** | 0,8 |
+| 3a | Mark third-round, `mouthClose` ×1,4 | 1,7 % | −4,4 | 0,0 % | 0,9 |
 
-Третий круг смыкает губы ровно как первый: точки смыкания идут по тому же правилу. Второй круг смыкал лучше за счёт той же поломки — сглаживание тянуло край нижней губы вверх.
+The third circle closes the lips exactly like the first: the points of closure follow the same rule. The second circle closed better due to the same breakdown - smoothing pulled the edge of the lower lip up.
 
-Больше 3 мм не открыт ни один набор Mark. Прежний перенос Mark давал на старой голове 3,1 % губы за верхней.
+No more 3 mm is open Mark. Previous Mark transfer gave the old head 3,1 % of the lip behind the upper head.
 
-### Профиль Mark
+### Profile Mark
 
-[`shapes/mark_profile.py`](shapes/mark_profile.py), итог для героя 3a — [`mpfb/mark.face.json`](mpfb/mark.face.json). Шаблон MPFB [`test-head.face.json`](mpfb/test-head.face.json) не тронут.
+[`shapes/mark_profile.py`](shapes/mark_profile.py), hero-shot 3a — [`mpfb/mark.face.json`](mpfb/mark.face.json).  MPFB [`test-head.face.json`](mpfb/test-head.face.json) is not affected.
 
-**Что пересчитано.** Веса выражений `anims` (кроме `VISEME`: визем у головы Mark прежние, MPFB), жестов `cues`, прорыва `leaks` и бровей речи `speech_brows`.
+**What's recalculated.**  `anims` weights (except `VISEME`: Mark head visagems are former MPFB), `cues` gestures, `leaks` breakthrough and speech eyebrows `speech_brows`.
 
-Мера — средний сдвиг точек зоны: брови (внутри, середина, снаружи), края век, щёки, крылья и кончик носа, рот (уголки, губы, смыкание), подбородок.
+Measure - the average shift of points of the zone: eyebrows (inside, middle, outside), edges of the eyelids, cheeks, wings and tip of the nose, mouth (corners, lips, closing), chin.
 
-**Как подбираются веса.**
-1. Множитель на форму, один на обе стороны. Он берётся в зоне, где форму двигают и MPFB, и Mark.
-2. Подбор набора по всем зонам сразу, наименьшими квадратами относительных отклонений размаха:
-   - один множитель на пару «левая/правая», соотношение сторон шаблона сохраняется;
-   - главная зона набора весит в 25 раз больше, соседние — 1, почти неподвижные у MPFB — ¼;
-   - главной считается зона, которую MPFB двигает сильнее всего и до которой формы Mark набора дотягиваются хотя бы наполовину;
-   - вес остаётся в 0..1.
+**How weights are picked.**
+1. Multiplier per shape, one on both sides. It is taken in the zone where the shape is moved and MPFB, and Mark.
+2. Selection of a set for all zones at once, with the smallest squares of relative deviations of the scale:
+   - one multiplier per pair "left / right", the aspect ratio of the template is maintained;
+   - the main zone of the set weighs in 25 times more, the neighboring ones - 1, almost stationary at the same time MPFB — ¼;
+   - the main area is the zone that MPFB moves the most and to which the Mark forms of the set reach at least half the distance;
+   - weight 0.1.
 
-**Не пересчитывались** моргание, взгляд и `eyes.lids`: это наши формы, одни на обеих головах.
+**No counts** blinking, Looking and `eyes.lids`: These Are Our Shapes, Alone on Both Heads.
 
-**`speech_face`** без `cap`, с одним правилом `mouthClose` ×1,4 по замеру в игре (ниже).
+**`speech_face`** without `cap`, with one `mouthClose` ×1,4 rule for in-game measurement (below).
 
-**Свой профиль у каждой головы.** Размах MPFB у 3a и Вино разный, поэтому сборщик считает профиль для каждой головы из её собственного (`--face` у `head_shapes.py`) и пишет таблицу размаха рядом.
+**Each head has its own profile.**  MPFB is different in 3a and Wine, so the collector counts the profile for each head from its own (`--face` in `head_shapes.py`) and writes a spreadsheet next to it.
 
-**Что было не так в первом круге.**
-- Множитель брался в зоне, где форму сильнее всего двигает MPFB. У прищура это щека, которую Mark прищуром не двигает (0,0 мм на собственном лице Mark). Множитель упирался в 4, и веко в `frown`, `S_ANGRY`, `S_HOSTILE` получало +70…+260 %.
-- Объяснение «`browDown` Mark опускает веко» было неверным: на лице Mark `browDown` веко не двигает.
+**What was wrong in the first round.**
+- The multiplier was taken in the zone where the form moves most strongly MPFB. The squint is the cheek that the Mark squint does not move (0,0 mm on its own face Mark). The multiplier rested on 4, and the century in `frown`, `S_ANGRY`, `S_HOSTILE` received +70…+260 %.
+- The explanation for "`browDown` Mark lowers the eyelid" was wrong: the Mark `browDown` ’s face does not move the eyelid.
 
-**Размах, голова 3a** (MPFB → Mark, мм; полная таблица — `mark-shapes-2/shapes/reach-3a.md`).
+**Smash, head 3a** (MPFB → Mark, mm; full-sheet — `mark-shapes-2/shapes/reach-3a.md`).
 
-Главная зона набора — в пределах ±20 %, кроме ухмылки (рот −21 %). Брови в `S_ANGRY` −16 %, улыбка в `S_FRIENDLY` −18 %; веки, брови, прорыв и брови речи — 0…±10 %.
+Main area of the set - within ±20 %, except for a grin (mouth −21 %). Eyebrows in `S_ANGRY` −16 %, smile in `S_FRIENDLY` −18 %; eyelids, eyebrows, breakthrough and eyebrows of speech — 0…±10 %.
 
-Отклонения в соседних зонах — это то, что формы Mark двигают иначе. Каждое проверено на собственном лице Mark с теми же весами: размах там тот же, что на нашей голове.
+Deviations in neighboring zones are what shapes of Mark move differently. Each is tested on its own face Mark with the same weights: the sweep is the same as on our head.
 
-| Зона и наборы | MPFB → наша голова → лицо Mark, мм | Почему |
+| Zone and kits | MPFB → our head is Mark, mm | Why |
 |---|---|---|
-| Подбородок: `press`, `S_HOSTILE`, ухмылка | 3,9 → 8,2 → 8,2; 1,8 → 4,3 → 4,3; 2,9 → 4,2 → 4,2 | `mouthShrugLower` и `mouthPress` Mark поднимают подбородок (подбородочная мышца): `mouthShrugLower` у Mark двигает подбородок на 9,2 мм, у MPFB — на 3,7 мм |
-| Щёки: `squint`, `doubt`, верхний прорыв, `T_HURT` | 1,6 → 0,1 → 0,0; 2,2 → 1,5 → 1,6 | `eyeSquint` Mark не поднимает щёку (0,0 мм против 0,7 у MPFB) |
-| Нос: `S_FRIENDLY`, ухмылка, `T_HURT`, еда | 0,4 → 1,1 → 1,1 | улыбка Mark двигает крылья носа на 1,3 мм, у MPFB — на 0,7 |
-| Веки: `S_ANGRY` | 1,0 → 1,4 → 1,8 | прищур Mark сильнее закрывает щель при тех же бровях |
-| Рот: `chin`, `S_ANGRY`, `T_EAT` | 2,8 → 2,0 → 1,7; 1,9 → 1,3 → 1,5; 2,6 → 3,3 → 2,8 | у Mark поджатие подбородка меньше тянет губы; `mouthClose` Mark почти не поднимает губу (1,3 мм против 37 у MPFB), поэтому в еде губы приоткрываются |
+| Chin: `press`, `S_HOSTILE`, grin | 3,9 → 8,2 → 8,2; 1,8 → 4,3 → 4,3; 2,9 → 4,2 → 4,2 | `mouthShrugLower`  `mouthPress` Mark lifts the chin (porticular muscle) `mouthShrugLower` at Mark chin-shift 9,2 mm, y MPFB - on 3,7 mm |
+| Cheeks: `squint`, `doubt`, upper breakout, `T_HURT` | 1,6 → 0,1 → 0,0; 2,2 → 1,5 → 1,6 | `eyeSquint` Mark does not raise the cheek (0,0 mm vs. 0,7 y MPFB) |
+| Nose: `S_FRIENDLY`, grin, `T_HURT`, food | 0,4 → 1,1 → 1,1 | smile Mark squirts 1,3 mm, y MPFB - on 0,7 |
+| Centuries: `S_ANGRY` | 1,0 → 1,4 → 1,8 |  Mark squint more closes the gap with the same eyebrows |
+| Roth: `chin`, `S_ANGRY`, `T_EAT` | 2,8 → 2,0 → 1,7; 1,9 → 1,3 → 1,5; 2,6 → 3,3 → 2,8 |  Mark has less chin tightening of the lips; `mouthClose` Mark it hardly lifts the lip (1,3 mm vs 37 in MPFB), so the lips are slightly opened when eating |
 
-### Клип в игре
+### Clip in play
 
-Стенд [`speech-face-clip.bench`](../../../scripts/bench/README.md#speech-face-clip), Ryzen. Голова Вино с исправленными формами Mark и её профилем, те же четыре реплики и дорожки, что в `speech-face-1`: прогон нейтрально, прогон `anger:0.8` и прогон «было» (`OPENGOTHIC_SPEECH_FACE=0`).
+Test setup [`speech-face-clip.bench`](../../../scripts/bench/README.md#speech-face-clip), Ryzen. Wine with corrected Mark forms and profile, the same four lines and tracks as in `speech-face-1`: run neutral, run `anger:0.8` and run "was" (`OPENGOTHIC_SPEECH_FACE=0`).
 
-Выражения, жесты, моргание и взгляд сняты на голове героя 3a стендами [`hero-head.bench`](../../../scripts/bench/hero-head.bench) и [`face-cues.bench`](../../../scripts/bench/face-cues.bench). Прогоны MPFB — из `mark-shapes-1`. Ролик и лист собирает [`shapes/mark_clip.py`](shapes/mark_clip.py).
+Expressions, gestures, blinking and gaze are filmed on the head of the 3a hero by [`hero-head.bench`](../../../scripts/bench/hero-head.bench) test benchs and [`face-cues.bench`](../../../scripts/bench/face-cues.bench).  MPFB runs - from `mark-shapes-1`. Roller and leaf collects [`shapes/mark_clip.py`](shapes/mark_clip.py).
 
-Губы — [`a2f/lip_gap_game.py`](a2f/lip_gap_game.py) по `face.csv`. Новые ключи скрипта:
-- `--contact` — линия смыкания ищется по голове MPFB той же сетки;
-- `--mark` — вторая мерка по собственному лицу Mark, с весами дорожки до правил.
+Lips - [`a2f/lip_gap_game.py`](a2f/lip_gap_game.py) by `face.csv`. New script keys:
+- `--contact` — the line of closure is searched over the head of the MPFB of the same grid;
+- `--mark` — second measure on Mark's own face, with track weights to rules.
 
-| Прогон | Губа за верхней > 2 мм, доля почти закрытых кадров | Худший кадр | Где Mark сомкнул: открыт > 1 мм | Худшая щель там |
+| Run | Lip behind the top > 2 mm, proportion of almost closed frames | Worst shot | Where Mark closed: > 1 mm | Worst crack there |
 |---|---|---|---|---|
-| MPFB с поправкой, нейтрально (`speech-face-1`) | 11,7 % из 515 | −4,7 мм | 0 % (губа проходит сквозь верхнюю) | |
-| MPFB с поправкой, `anger:0.8` | 7,6 % из 722 | −4,7 мм | 0 % | |
-| Mark, первый круг, нейтрально / злость | 1,6 / 1,0 % | −3,7 мм | 1,3 / 5,2 % | 1,21 мм |
-| Mark, второй круг, нейтрально / злость | 1,6 / 1,0 % | −3,6 мм | 0 из 77 / 0 из 77 | 0,98 мм |
-| **Mark, третий круг, нейтрально** | **1,6 %** | −3,7 мм | **2 из 77** | **1,09 мм** |
-| **Mark, третий круг, `anger:0.8`** | **1,0 %** | −3,7 мм | **4 из 77** | **1,21 мм** |
+| MPFB corrected, neutrally (`speech-face-1`) | 11,7 % from 515 | −4,7 mm | 0 % (lip pass upper-facing) | |
+| MPFB corrected, `anger:0.8` | 7,6 % from 722 | −4,7 mm | 0 % | |
+| Mark, first round, neutral/angry | 1,6 / 1,0 % | −3,7 mm | 1,3 / 5,2 % | 1,21 mm |
+| Mark, second round, neutral/angry | 1,6 / 1,0 % | −3,6 mm | 0 from 77 / 0 from 77 | 0,98 mm |
+| **Mark, third circle, neutral** | **1,6 %** | −3,7 mm | **2 from 77** | **1,09 mm** |
+| **Mark, third-round, `anger:0.8`** | **1,0 %** | −3,7 mm | **4 from 77** | **1,21 mm** |
 
-**Пункт «щель < 1 мм там, где Mark сомкнул» в третьем круге выполнен не полностью:** выше порога 6 кадров из 154, на 1,06–1,21 мм. Медиана −0,07 и −0,19 мм, больше 3 мм — ни одного. Это уровень первого круга: 5 кадров из 155 на 1,09–1,21 мм.
+**The point "gap < 1 mm where Mark closed" in the third round is not fully executed:** above the 6 threshold of 154 frames, at 1,06–1,21 mm. Median −0,07 and −0,19 mm, more than 3 mm – not a single. This is the level of the first circle: 5 frames from 155 to 1,09–1,21 mm.
 
-Второй круг давал 0 из 154, но за счёт той же поломки, что и лоскут: сглаживание тянуло изнанку и край нижней губы вверх. Убрав поломку, я вернул и эти полмиллиметра. Подбор под порог не начинал: третий круг правок одного места, сначала нужен разбор с пользователем.
+The second circle gave 0 from 154, but due to the same breakdown as the flap: smoothing pulled the inside out and the edge of the lower lip up. After cleaning up the problem, I returned the half-millimeter. Selection under the threshold did not begin: the third round of edits of one place, first you need to analyze with the user.
 
-**Правило `mouthClose` ×1,4** оставлено. На формах третьего круга вне игры оно снижает долю открытых кадров на Вино с 4,2 до 2,7 %, на 3a — с 0,2 до 0 %; губа за верхней почти не меняется: 1,8 → 1,9 % и 1,5 → 1,7 %.
+**Rule `mouthClose` ×1,4** left. On forms of the third round outside the game, it reduces the share of open shots on Wine with the game 4,2 up to 2,7 %, on 3a c 0,2 up to 0 %; lip behind the top is almost unchanged: 1,8 → 1,9 % and 1,5 → 1,7 %.
 
-Вне git — `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-3/` (второй круг — `mark-shapes-2/`, там же прогоны с несимметричным профилем в `run-asym/`):
-- `clip.mp4` — «MPFB | Mark» бок о бок, лицо крупно, звук прогона Mark; каждая реплика от начала голоса;
-- `sheet.jpg` — 44 пары «MPFB | Mark»:
-  - моменты дорожек: «м/п/б», «у», пик бровей вверх и, со злостью, вниз;
-  - выражения героя `S_ANGRY`, `S_HOSTILE`, `S_FRIGHTENED`, `S_FRIENDLY`, `T_HURT`, покой, взгляд вниз и вверх;
-  - пик каждого жеста;
-- `key.txt` — откуда каждый отрезок и кадр, замеры губ в игре и вне игры;
-- `mark/` — ролик Mark «стало | было» (`speech_clip.py`);
-- `shapes/` — листы рта, `info-*.json` натяжки, проверки век и изнанки губ, `lip_inside.txt`, `lip_gap.txt`;
-- `run/` — журналы прогонов.
+Outside git — `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-3/` (second circle - `mark-shapes-2/`, there are runs with an asymmetrical profile in the same area `run-asym/`):
+- `clip.mp4` — "MPFB | Mark" side by side, face large, sound of running Mark; line voicing;
+- `sheet.jpg` — 44 pair "MPFB | Mark":
+  - moments of the tracks: "m / p / b", "y", the peak of the eyebrows up and, with anger, down;
+  - expressions of the hero `S_ANGRY`, `S_HOSTILE`, `S_FRIGHTENED`, `S_FRIENDLY`, `T_HURT`, peace, look down and up;
+  - peak gesture;
+- `key.txt` — where each segment and frame, lip measurements in and out of the game;
+- `mark/` — the Mark "video became | " (`speech_clip.py`);
+- `shapes/` — mouth sheets, `info-*.json` stretches, eyelid checks and lingerie lips, `lip_inside.txt`, `lip_gap.txt`;
+- `run/` — run-book.
 
-Что видно на листе:
-- **На «м/п/б»** губы Mark сомкнуты, без заворота сквозь верхнюю.
-- **На «у»** губы Mark округлее и выдвинуты вперёд, у MPFB — сжаты.
-- **Выражения героя** на Mark симметричные и того же размаха.
-  - В `S_FRIGHTENED` и `T_HURT` чуть сильнее подняты внутренние концы бровей.
-  - Прищур и «поморщился» — без подъёма щёк.
-- **Веки на взгляде** вверх и вниз — без складки и без яблока сквозь веко.
+What you see on the sheet:
+- **On "m/p/b"**  Mark lips are closed, without turning through the upper.
+- **"On"**  Mark lips are rounder and forward, MPFB lips are compressed.
+- **Hero expressions**  Mark symmetrical and of the same size.
+  -  `S_FRIGHTENED` and `T_HURT` have slightly higher eyebrows.
+  - He was squinting "and curled" without lifting his cheeks.
+- **Eyelids on the look** up and down, without a fold and without an apple through the eyelid.
 
-**Принято пользователем 2026-11-13** по ролику `mark-shapes-3` («Принимаю»). Шесть кадров из 154 со щелью 1,06–1,21 мм там, где Mark смыкает губы, приняты как есть: в ролике их не видно.
+**Accepted by the user 2026-11-13** by the `mark-shapes-3` ("Accept video"). Six frames from 154 with a slit 1,06–1,21 mm where Mark closes the lips, taken as is: in the video they are not visible.

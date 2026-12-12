@@ -1,13 +1,13 @@
-# Перепись геометрии мира
+# Census of the geometry of the world
 
-Скрипты, которыми сняты числа [заметки](../README.md#1-эталон-и-наш-мир-в-числах). Только читают базу; результаты пишут в текущую папку, поэтому запускать из рабочей папки вне репозитория. Нужен `numpy`. База берётся из `OPENGOTHIC_BASE` или самая свежая в `~/.cache/gothic-ai/base`.
+The scripts that remove numbers [note-book](../README.md#1-the-standard-and-our-world-in-numbers). Just reading the database; the results are written to the current folder, so run from the working folder outside the repository. Needed `numpy`. The base is taken from `OPENGOTHIC_BASE` or the latest in the `~/.cache/gothic-ai/base`.
 
 ```
-python3 <repo>/reports/engine/2026-11-12-world-detail/census/load.py NEWWORLD      # куски -> NEWWORLD.npz
-python3 <repo>/reports/engine/2026-11-12-world-detail/census/census.py NEWWORLD 1  # классы, плотность, уклоны, слои на сетке 1 м
-python3 <repo>/reports/engine/2026-11-12-world-detail/census/vobs.py NEWWORLD      # объекты по классам
+python3 <repo>/reports/engine/2026-11-12-world-detail/census/load.py NEWWORLD      # piece -> NEWWORLD.npz
+python3 <repo>/reports/engine/2026-11-12-world-detail/census/census.py NEWWORLD 1  # classes, density, slopes, layers on the grid 1 m
+python3 <repo>/reports/engine/2026-11-12-world-detail/census/vobs.py NEWWORLD      # class-class
 ```
 
-`classify.py` — правила классов материалов по именам; это приближение, сверяйте по таблице 40 крупнейших материалов в отчёте. На Mac весь прогон `NEWWORLD` занимает меньше минуты на одном ядре.
+`classify.py` — rules of class of materials by name; this is an approximation, check the 40 table of the largest materials in the report. On Mac, the entire run of `NEWWORLD` takes less than a minute on a single core.
 
-Эти скрипты заменил инструмент [`scripts/content/world/world_census.py`](../../../../scripts/content/world/world_census.py) (шаг Д1 [плана ландшафта](../../../../docs/landscape-plan.md)): те же определения одной командой, по области и с контентом; скрипты остаются записью исследования.
+These scripts were replaced by the [`scripts/content/world/world_census.py`](../../../../scripts/content/world/world_census.py) tool (1 [landscape-plan](../../../../docs/landscape-plan.md) step): the same definitions by single command, by area and with content; scripts remain a study record.

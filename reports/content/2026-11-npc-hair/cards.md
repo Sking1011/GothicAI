@@ -1,76 +1,76 @@
-# Первая причёска на карточках (шаг 2)
+# First hairstyle on the cards (step 2)
 
-2026-11-10. Шаг 2 [заметки волос](README.md#шаги): причёска героя 3a на карточках, пока с обычным светом. Требования к контенту — в разделе [«Что нужно от контента»](README.md#что-нужно-от-контента-для-первой-пробы); пряди — своим скриптом в Blender, решение пользователя. Голова — из [сквозного прохода конвейера NPC](../2026-11-npc-pipeline/README.md), брови — [волоски в карте кожи](brows.md).
+2026-11-10.  2 [hair-mark](README.md#steps) step: 3a hero hairstyle on cards, while with normal light. Content requirements - in the section ["What you need from the content"](README.md#what-you-need-from-the-content-for-the-first-trial); strands - with its script in Blender, the user's decision. Head - from [pipeline-pass NPC](../2026-11-npc-pipeline/README.md), eyebrows — [hair-paper](brows.md).
 
-## Как сделано
+## Implementation
 
-Два инструмента в [`scripts/content/npc/hair/`](../../../scripts/content/npc/hair/).
+Two instruments in [`scripts/content/npc/hair/`](../../../scripts/content/npc/hair/).
 
-**Атлас прядей** — [`strand_atlas.py`](../../../scripts/content/npc/hair/strand_atlas.py), Blender. Восемь пучков 256×2048 px рядом, пряди вдоль `v`, корень сверху. Каждая прядь — линия от корня вниз: где начинается, докуда доходит, как волнится и к каким соседям липнет. Пряди строятся тонкими лентами и рендерятся сверху: ближняя закрывает дальнюю, край пряди — доля пикселя.
+**Atlas of strands** — [`strand_atlas.py`](../../../scripts/content/npc/hair/strand_atlas.py), Blender. Eight 256×2048 px bundles near, strands along `v`, root on top. Each strand is a line from the root down: where it begins, where it comes, how it worries and to which neighbors it sticks. The strands are built with thin tapes and rendered from above: the near closes the far, the edge of the strand is the fraction of the pixel.
 
-![Атлас: цвет с покрытием и карта волос](cards-atlas.jpg)
+![Atlas: coated color and hair map](cards-atlas.jpg)
 
-| Пучки | Что | Слой |
+| Bundles | What | Layer |
 |---|---|---|
-| 0–2 | широкие, прямые, густые | основа |
-| 3–5 | локоны из 5–7 прядей | объём |
-| 6 | узкие слипшиеся локоны | верх |
-| 7 | отдельные волоски; внизу образец кожи для шнурка | край |
+| 0–2 | wide, straight, thick | foundation |
+| 3–5 |  5–7 locks | volume |
+| 6 | squishy | top |
+| 7 | hair-piece; bottom-size skin for lace | edge |
 
-Карты: `hair_albedo.png` (цвет и покрытие) и `hair_map.png` (R — затенение корня и глубоких прядей, G — номер пряди, B — глубина пряди в пучке) для шагов 4–5. Цвета — три числа с волос концепта: тень 55/40/28, волос 80/59/42, блик 120/89/69; каждая седьмая прядь светлее.
+Maps: `hair_albedo.png` (color and coating) and `hair_map.png` (R - shading of the root and deep strands, G - number of the strand, B - depth of the strand in the bundle) for steps 4–5. Colors – three numbers from the hair of the concept: shadow 55/40/28, hair 80/59/42, glare 120/89/69; one-seventh strand lighter.
 
-**Раскладка** — [`hair_cards.py`](../../../scripts/content/npc/hair/hair_cards.py). Поверхность причёски уже измерена на модели генератора: `hair_cut.py` пишет её сеткой радиусов вокруг центра черепа и осью хвоста (`cap.npz`). Зализанные волосы идут по этой поверхности к узлу, где хвост отходит от головы. Карточка — полоса вдоль такой линии.
+**Layout** — [`hair_cards.py`](../../../scripts/content/npc/hair/hair_cards.py). The hairstyle has already been measured on a generator model: `hair_cut.py` writes it with a grid of radii around the center of the skull and axis of the tail (`cap.npz`). Slicked hair goes along this surface to the node where the tail departs from the head. A card is a strip along such a line.
 
-- **Основа** — полосы от линии волос до узла, бок о бок, как меридианы: вся поверхность закрыта прядями, которые идут в нужную сторону.
-- **Поверх** — локоны, узкие слипшиеся локоны и ряд локонов, которые начинаются под краем: линия волос — это волосы, а не кромка оболочки. Отдельные волоски по краю выключены, пока прозрачность режется порогом.
-- **Под карточками** — грубая оболочка на 7 мм глубже, одного тёмного цвета: щель между карточками не открывает череп.
-- **Хвост** — два кольца карточек вокруг оси и кожаный шнурок на узле.
-- **Нормали** карточки — нормали поверхности причёски, а не её плоскости.
-- Верхние слои и хвост двусторонние, нижние — только наружная грань.
+- **Basis** — stripes from the hairline to the node, side by side, like meridians: the entire surface is covered with strands that go in the right direction.
+- **On top** — curls, narrow clumped curls and a series of curls that begin under the edge: a hairline is hair, not the edge of the shell. Individual hairs at the edge are off while transparency is cut by the threshold.
+- **Under the cards** — coarse shell at 7 mm deeper, one dark color: the gap between the cards does not open the skull.
+- **Tail** — two rings of cards around the axis and a leather lace on the node.
+- **Normal** cards - normal surface hairstyle, not its plane.
+- The upper layers and tail are bilateral, the lower ones are only the outer edge.
 
-Выгрузка: `export_test_head.py --hair` несёт нормали карточек и ставит материалу волос `MASK`.
+Unloading: `export_test_head.py --hair` carries normal cards and puts the hair material `MASK`.
 
-## Что нашлось
+## Findings
 
-- **Отдельный волосок альфа-тест режет на штрихи.** Волосок 0,09 мм в атласе — меньше половины пикселя игры, его покрытие ниже порога 0,5. Прядь в атласе теперь 0,3 мм — несколько слипшихся волосков.
-- **Линия к узлу упирается в ухо.** У линии волос есть вырез под ухо, и прямая дорога к узлу выходит за границу волос: половина полос основы обрывалась. Линия теперь огибает вырез.
-- **Короткая карточка с частью пучка кончается тупым срезом.** Каждая карточка берёт пучок целиком, тогда она кончается кончиками прядей.
-- **Отдельные волоски по краю в игре выглядят проволокой**: утолщённые под альфа-тест, они торчат тёмными прутьями на фоне света. Слой выключен до хешированной альфы.
-- **Серая рубаха попадала в хвост**: его кончик мерился по точкам рубахи за ним и выходил на 16 мм длиннее.
+- **A separate hair alpha test cuts into strokes.**  0,09 mm hair in satin – less than half the pixel of the game, its coating below the threshold 0,5. The strand in the satin is now 0,3 mm - a few sticky hairs.
+- **Line to node rests in ear.** The hairline has a neckline under the ear, and a direct road to the knot goes beyond the boundary of the hair: half of the strips of the base have broken off. The line now bends the cutout.
+- **A short card with a part of the beam ends in a blunt cut.** Each card takes the whole beam, then it ends with the tips of strands.
+- **The individual hairs at the edge of the game look like wire**: thickened under the alpha test, they stick out with dark bars against the background of light. Layer off to hashed alpha.
+- **The gray shirt got in the tail**: his tip measured on the points of the shirt behind him and came out on 16 mm longer.
 
-## Проба 1
+## Testing 1
 
-![Концепт, модель генератора, наша голова](cards-3a-likeness.jpg)
+![Concept, generator model, our head](cards-3a-likeness.jpg)
 
-![Анфас, три четверти, профиль, со спины](cards-3a-views.jpg)
+![Anfas, three-quarters, profile, back](cards-3a-views.jpg)
 
-320 карточек (132 полосы основы, 78 и 54 локона, 37 у линии волос, 19 в хвосте), 9 258 треугольников вместе с оболочкой (1 764), 9 349 вершин. Прежняя шапка — 18 220 треугольников.
+320 cards (132 base band, 78 and 54 lock, 37 at the hairline, 19 at the tail) 9 258 triangles with a shell (1 764), 9 349 tops of top. Previous Cap: 18 220 triangles.
 
-Что видно в Blender:
-- читаются пряди, зачёс назад и хвост со шнурком; со спины и сбоку причёска похожа на концепт;
-- спереди верх причёски ниже и неряшливее концепта: карточки над лбом видны с торца;
-- цвет ровнее и рыжее концепта, блика нет — это шаги 3–5.
+What do you see in Blender:
+- I read the strands, the comb back and the tail with the lace; the back and side hairstyle is similar to the concept;
+- front top hairstyle lower and sloppy concept: cards above the forehead are visible from the end;
+- color is smoother and redrhan concept, there is no glare – these are steps 3–5.
 
-## В игре
+## In game
 
-Стенд [`hair-cards.bench`](../../../scripts/bench/hair-cards.bench): рынок Хориниса в полдень, голова целиком в кадре с пяти сторон, потом бег со спины. Движок — ветка шага 1 ([PR #1165](https://github.com/kaifaty/GothicAI/pull/1165), черновик), прогоны с `OPENGOTHIC_HASHED_ALPHA=0` и `=1` на Ryzen, 1920×1080. Клипы вне git: `~/.local/share/gothic-ai/remaster/npc-hair/step2/`, сравнения — `compare/run-0.5-vs-hash.mp4` и `compare/back-quarter-0.5-vs-hash.mp4`. В журнале игры: `loaded head for PC_HERO: 9 parts`.
+ [`hair-cards.bench`](../../../scripts/bench/hair-cards.bench) test bench: Khorinis Market at noon, head full in frame on five sides, then running from the back. Engine - branch of step 1 ([PR #1165](https://github.com/kaifaty/GothicAI/pull/1165), draft), runs with `OPENGOTHIC_HASHED_ALPHA=0` and `=1` on Ryzen, 1920×1080. Clips outside git: `~/.local/share/gothic-ai/remaster/npc-hair/step2/`, comparisons - `compare/run-0.5-vs-hash.mp4` and `compare/back-quarter-0.5-vs-hash.mp4`. In the game log: `loaded head for PC_HERO: 9 parts`.
 
-![Сверху порог 0,5, снизу хеш: анфас, три четверти, профиль, из-за плеча, со спины](cards-3a-ingame.jpg)
+![Top threshold 0,5, bottom hash: full face, three-quarters, profile, over the shoulder, back](cards-3a-ingame.jpg)
 
-Что видно:
-- причёска читается волосами: пряди, зачёс к узлу, хвост; на беге со спины силуэт головы и хвоста держится;
-- с порогом 0,5 пряди жёстче и между ними видны тёмные щели, с хешем затылок мягче и плотнее;
-- место съёмки оказалось в тени, блика на волосах нет — свет волос будет на шагах 4–5;
-- мерцание на беге не мерилось, клипы смотрит пользователь.
+What do you see:
+- hairstyle reads hair: strands, combing to the knot, tail; on the run from the back the silhouette of the head and tail is kept;
+- with the threshold 0,5 strands are tougher and between them you can see dark slits, with a hash of the back of the head softer and denser;
+- the place of shooting was in the shade, there is no glare on the hair - the light of the hair will be on the steps 4–5;
+- the flash on the run did not measure, the clips are watched by the user.
 
-## Что не сделано
+## Outstanding work
 
-- Треугольников больше меры заметки (4–6 тысяч): основа идёт шагом 1 см по всей длине.
-- Хвост не отдельная часть: движок принимает у головы только часть `hair`. Понадобится на шаге 8, с костями.
-- Борода — прежняя оболочка, не карточки (шаг 6).
-- Сохранения покрытия по мипам нет; нужно ли оно, покажут клипы.
+- Triangles are larger than the note measure (4–6 thousand): the base is in step 1 cm along the entire length.
+- The tail is not a separate part: the engine takes only a part of the head `hair`. You will need to step 8, with bones.
+- Beard - the old shell, not cards (step 6).
+- There is no maintenance of the coverage on mipas; if it is necessary, the clips will show.
 
-## Команды
+## Commands
 
 ```
 W=~/.local/share/gothic-ai/mpfb/work; H=reports/content/2026-11-hero-head; S=scripts/content/npc/hair; O=$W/hairc3a

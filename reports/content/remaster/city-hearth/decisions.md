@@ -1,7 +1,7 @@
-# Журнал решений: Кухня и очаг: котёл, сковорода, кострища, плита, камины, уличный светильник
+# Journal of solutions: Kitchen and hearth: boiler, pan, fireplaces, stove, fireplaces, street lamp
 
-Ассет `city-hearth`. Сюда пишутся решения пользователя на воротах (дословно) и отказы с причинами, по одной записи. Записи добавляет `remaster.py decide`; руками не правятся. Каждый отказ также дописывается в [список отклонённых дефолтов](../../../../docs/remaster-defaults.md).
+Asset `city-hearth`. This log contains English translations of user decisions and reasons for rejection. See [the asset manifest](asset.json) for the original wording. Use `remaster.py decide` to append entries. Record each rejection in the [list of rejected defaults](../../../../docs/remaster-defaults.md).
 
-**2026-10-31 — preserve: approved** (user). «Принимаю»
+**2026-10-31 — preserve: approved** (user). "I accept"
 
-**2026-10-31 — concept: approved** (user). «Строить по мешу» Волна 1. Три попытки Р1 без PASS (тон, уровень варева, высота треноги, ровное кольцо ломались по очереди). Пользователь выбрал: концепты — образец материала и характера (котёл attempt-6, сковорода attempt-8, тренога attempt-6, жаровня attempt-9), а размеры, профили, уровень варева, высоты и неровность кольца модель берёт из меша оригинала; тон — атлас по замерам кадра. Проверка — Р3 в игре.
+**2026-10-31 — concept: approved** (user). "Building in the Mistchairs" Wave 1. Three tries, R1 without PASS (tone, level of brew, height of tripod, even ring broke in turn). The user chose: the concepts are a sample of material and character (Kool attempt-6, pan attempt-8, tripod attempt-6, brazier attempt-9), and the dimensions, profiles, level of brewing, height and unevenness of the ring model takes from the mix of the original; tone-atlas of the frame measurement. Verification -- R3 play.

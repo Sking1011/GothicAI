@@ -38,7 +38,7 @@ A Gothic LLM-NPC project would therefore be greenfield. All architecture lessons
 
 **Community discussion**
 - A German worldofplayers.de thread, "Gothic Mod mit KI gesteuerten NPCs? Und was würdet ihr tun?", discusses feeding per-NPC lore to an AI. According to the search snippet, it notes that LLMs "don't really understand dynamic events" and that truly intelligent NPCs have not been achieved this way. The page itself was behind Anubis bot protection, so I could not read it. — [WoP thread](https://forum.worldofplayers.de/forum/threads/1619315-Gothic-Mod-mit-KI-gesteuerten-NPCs-Und-was-w%C3%BCrdet-ihr-tun) **[snippet]**
-- Russian-language searches (worldofplayers.ru, rpgrussia) found no LLM-NPC Gothic project. They did surface a Union co-op plugin thread ("НБ — Плагин для игры в кооперативе"). That suggests Union plugins already do networking, but I only saw the title. — [worldofplayers.ru thread](https://worldofplayers.ru/threads/43172/) **[title only]**
+- Russian-language searches (worldofplayers.ru, rpgrussia) found no LLM-NPC Gothic project. They did surface a Union co-op plugin thread (NB"- Plugin for playing in a cooperative"). That suggests Union plugins already do networking, but I only saw the title. — [worldofplayers.ru thread](https://worldofplayers.ru/threads/43172/) **[title only]**
 
 **Voice: AI voices for Gothic**
 - **GameTTS** (lexkoro) is a VITS-based TTS GUI with a ~155 MB model, released for non-commercial use under CC BY-NC 4.0. The repo was created in 2021 and last pushed in October 2023. — [GitHub](https://github.com/lexkoro/GameTTS) **[verified README]**

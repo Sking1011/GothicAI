@@ -1,67 +1,67 @@
-# Замысел тела героя
+# Hero's body plan
 
-Карточка по скиллу [`object-design`](../../../.agents/skills/object-design/SKILL.md), до концепта. Голова — [отдельная работа](../2026-11-hero-head/README.md), её концепт 2b принят пользователем. Цель концепта в полный рост — попробовать героя целиком в Tripo. По правилам проекта генератор пока разрешён только как эталон формы головы; что делать с телом из Tripo, решает пользователь.
+Card on the [`object-design`](../../../.agents/skills/object-design/SKILL.md) skill, before the concept. Head – [single-work](../2026-11-hero-head/README.md), its 2b concept adopted by the user. The goal of the concept in full growth is to try the whole hero in the Tripo. According to the project rules, the generator is allowed only as a standard head shape; what to do with the Tripo body, the user decides.
 
-![Оригинал: анфас, три четверти, профиль, сзади](original-outfit.jpg)
+![Original: full face, three quarters, profile, back](original-outfit.jpg)
 
-Снято из импортированной базы: `ARMOR_PRISONER.MDM` с телом `HUM_BODY_NAKED_V8_C0`. Это одежда каторжника, предмет `ITAR_PRISONER`. В новой игре герой начинает в другом визуале, это выяснилось 2026-11-08 на стенде ([ingame.md](ingame.md)). Без головы и в позе привязки.
+Removed from imported base: `ARMOR_PRISONER.MDM` with body `HUM_BODY_NAKED_V8_C0`. It's a convict's robe, an object `ITAR_PRISONER`. In the new game, the hero starts in another visual, it was revealed by 2026-11-08 in the test environment ([ingame.md](ingame.md)). Headless and in a tethered position.
 
-## Роль в игре
+## Role in play
 
-Безымянный — лицо игрока. Почти всю игру его видят со спины с 3–4 м, поэтому читаются силуэт и цветовые пятна: тёмный верх, голые руки, хаки на ногах. Одежда говорит: каторжник, вышедший из колонии, бедный, но не нищий. Это остатки рабочей одежды рудника, а не доспех.
+Unnamed - the face of the player. Almost the whole game is seen from the back with 3–4 m, so the silhouette and color spots are read: a dark top, bare hands, khaki on the legs. The clothes say: the convict, who came out of the colony, is poor, but not beggar. These are the remains of the mine's work clothes, not armor.
 
-## Сохранить
+## Save
 
-Сверху вниз:
-- безрукавка из грубой тёмно-серой ткани, V-вырез со шнуровкой, рукава оторваны, край рваный;
-- голые руки, широкие плечи, сильные предплечья;
-- широкий кожаный ремень с пряжкой и кожаный клапан спереди до середины бедра;
-- широкие штаны хаки в пятнах грязи;
-- кожаные наколенники;
-- тёмные щитки на голени с рядом клёпок, сзади ремень с квадратной пряжкой;
-- сапоги с коричневыми отворотами;
-- наручи с рядами шипов-клёпок и светлой окантовкой.
+Top down:
+- sleeveless of rough dark gray fabric, V-neck with lace, sleeves torn, edge torn;
+- bare hands, broad shoulders, strong forearms;
+- wide leather belt with buckle and leather valve from front to mid-thigh;
+- khaki pants in mud patches;
+- knee-pad;
+- dark shields on the lower leg with a row of rivets, behind a belt with a square buckle;
+- brown-leaf;
+- sleeves with rows of spikes and light edges.
 
-## Улучшить
+## Improve
 
-Всё это нарисовано на 183 + около 170 вершинах: складок, толщины ткани и кожи нет. Нужны настоящая ткань и кожа, швы, ремни с креплением, износ по месту: колени, край ремня, носки сапог.
+All this is drawn on 183 + near 170 vertices: folds, thickness of tissue and skin no. We need real fabric and leather, seams, belts with fastening, wear on the place: knees, the edge of the belt, socks boots.
 
-## Происхождение
+## Origins
 
-Вещи сделаны в лагере из того, что было: куски старой упряжи, железо рудничных тележек, клёпки вручную. Ничего не парное и не новое. Кожа сухая, вытертая, ткань в рудничной пыли. Герой вылез из руин после Барьера едва живым, поэтому одежда потрёпана сильнее, чем у обитателей колонии.
+Things are made in the camp from what was: pieces of old harness, iron mine trolleys, hand riveting. Nothing paired or new. Skin dry, grated, fabric in mine dust. The hero climbed out of the ruins after the Barrier barely alive, so the clothes are tattered more than those of the inhabitants of the colony.
 
-## Цвет
+## Colour
 
-Средние цвета кадра оригинала — ограничители, не цель. Генератор светлит и теплит, поэтому они идут в промпт числами.
+The average color of the original frame is limiting, not the goal. The generator is light and warm, so they go to the prompt numbers.
 
-| Что | Цвет |
+| What | Colour |
 |---|---|
-| безрукавка | `#2d2c2d` |
-| ремень | `#27231f` |
-| клапан | `#332e29` |
-| штаны, светлые места | `#42402f` |
-| штаны, тёмные места | `#292b23` |
-| щитки голени | `#1d1c1a` |
-| отвороты сапог | `#3c2f23` |
-| сапоги | `#2a2620` |
-| наручи | `#323131` |
+| sleeveless | `#2d2c2d` |
+| belt | `#27231f` |
+| valve | `#332e29` |
+| pants, light seats | `#42402f` |
+| pants, dark places | `#292b23` |
+| leg-plate | `#1d1c1a` |
+| slack | `#3c2f23` |
+| boots | `#2a2620` |
+| handcuff | `#323131` |
 
-Кожа — как на голове: лоб `#c09679`, щека `#b28767`.
+Skin - like on the head: forehead `#c09679`, cheek `#b28767`.
 
-## Поза
+## Position
 
-A-поза, руки на 40° от корпуса, ступни на ширине плеч. Tripo сам советует такую стойку для двуногих, а руки не слипнутся с телом и штанами. Виды строго ортогональные: спереди, слева, сзади.
+A-pose, arms on 40° from the body, feet on the width of the shoulders. Tripo he advises such a stand for bipeds, and the hands will not stick with the body and pants. Species are strictly orthogonal: front, left, rear.
 
-## Чего избегать
+## What to avoid
 
-- рыцарский или «геройский» доспех, плащ, капюшон, кольчуга;
-- оружие, сумки, лишние ремни через грудь, украшения;
-- культурист с рельефом;
-- чистая новая одежда, симметричный износ;
-- рыжий и золотой сдвиг цвета.
+- knightly or "hero" armor, cloak, hood, mail;
+- weapons, bags, extra belts through the chest, jewelry;
+- bodybuilder;
+- clean new clothes, symmetrical wear;
+- red-and-gold shift.
 
-## Варианты круга 1
+## Options for a circle 1
 
-- **A** — ближе всего к оригиналу: те же части, пропорции и цвета.
-- **B** — через несколько недель после руин: похудевший, одежда висит, грубые починки.
-- **C** — рабочая одежда рудника: те же части, но видно, что их собрали вручную из лома и старой упряжи.
+- **A** — closest to the original: same parts, proportions and colors.
+- **B** — weeks after the ruins: Weighted, clothes hanging, rough fixing.
+- **C** — mine work clothes: same parts, but they are clearly hand-assembled from scrap and old harness.

@@ -1,136 +1,136 @@
-# Кластерный рендер деревьев. Этап 2
+# Cluster tree rendering. Stage 2
 
-Эталон — исправленная ель А с зерном 7 из `crown-fix`. Паспорт ассета и четыре направления сравнения взяты из проверки просветов средней кроны. Этап заканчивается просмотром двух синхронных клипов пользователем. [Правка кроны](tree-crown-fix.md#офлайн-приёмка-2026-11-25) · [План](../../../docs/trees-nanite-plan.md).
+Reference - corrected spruce A with grain 7 from `crown-fix`. Passport Asset and four directions of comparison are taken from the examination of the lumens of the middle crown. The stage ends with the viewing of two synchronous clips by the user. [Crown editing](tree-crown-fix.md#offline-acceptance-2026-11-25) · [Plan](../../../docs/trees-nanite-plan.md).
 
-## Ассет и ветер
+## Asset and wind
 
-Генератор проверяет совпадение координат, UV, цвета вершин и индексов исходной ели с принятым GLB. Ствол и ветви берутся из него. Для каждой карточки геометрия хвои строится по контуру покрытия исходного DDS в ячейке атласа и раскладывается по согнутым граням побега. Тонкий непрозрачный стебель соединяет сетку с исходной точкой крепления. Шаг построения контура — 20 текселей для 1 032 свисающих побегов средней кроны +Y и 24 для остальных 6 143. Непрозрачная хвоя сохраняет UV и карты материала. Коэффициент линейного альбедо хвои `1,021` компенсирует сдвиг тона, измеренный на первом варианте.
+The generator checks the coincidence of coordinates, UV, color of the vertices and indices of the original spruce with the accepted GLB. The trunk and branches are taken from it. For each card, the geometry of the needles is built along the outline of the coverage of the original DDS in the atlas cell and is laid out along the bent faces of the escape. A thin opaque stem connects the mesh to the initial attachment point. Contour building step – 20 Texels for 1 032 hanging shoots of the middle crown +Y and 24 for the rest 6 143. Opaque needles retain UV and maps of material. The linear albedo coefficient of needles `1,021` compensates for the tone shift measured in the first variant.
 
-У обеих моделей один риг из топологии ели. Всего 274 кости, включая неподвижный корень, четыре кости ствола, 34 кости мутовок и 235 костей ветвей с побегами. Индексы суставов хранятся как `uint16`, веса как `UNORM8` с суммой 255. Сборщик сохраняет веса закреплённых корней и общих краёв, переносит их при расширении свободных краёв хвои и проверяет связность срезов. Границы мешлетов и групп включают огибающую отклонений под ветром. [Дизайн ветра и DAG](tree-nanite-design.md#4-костяной-ветер).
+Both models have one rig from the topology of spruce. Total 274 bones, including fixed root, four trunk bones, 34 tuft bones and 235 branch bones with shoots. Joint indexes are stored as `uint16`, weights as `UNORM8` with sum 255. The collector retains the weights of the fixed roots and common edges, transfers them when expanding the free edges of the needles and checks the coherence of the sections. The boundaries of meslets and groups include the envelope of deviations under the wind. [Wind design and DAG](tree-nanite-design.md#4-bone-wind).
 
-TNDG v2 добавляет риг и веса к геометрии и группам переходов. Принятый GLB карточек и новые непрозрачные побеги используют один офлайн-сборщик. Формат v1 по-прежнему читается стендом этапа 1. В отдельном Vulkan-стенде поза вычисляется один раз для каждого тика, а растр и восстановление атрибутов используют её в буфере видимости. Первый маршрут использовал упрощённую геометрию DAG вдали. Повторный использует адаптивные контуры и штатный импостер в терминале. Тень стенда строится из полного 3D-среза под тем же солнцем и с той же палитрой поз. Карту глубины и освещение в сцене использует пилот. Интеграция VSM относится к этапу 4.
+TNDG v2 adds rig and weights to geometry and junction groups. Accepted GLB cards and new opaque shoots use one offline collector.  v1 format is still read by the stage test bench 1. In a separate Vulkan test bench, the posture is calculated once for each tick, and the raster and attribute recovery use it in the visibility buffer. The first route used simplified DAG geometry in the distance. Repeat uses adaptive circuits and a staff imposter in the terminal. The shadow of the test bench is built from a full 3D slice under the same sun and with the same palette of poses. The depth map and lighting in the scene is used by the pilot.  VSM integration is a step in the process 4.
 
-Сборщик проверил 240 переходов, у 32 из них расширил свободные границы. Максимальный сдвиг на свободной границе 0,8245 см. Общие границы срезов сохраняют положение в исходной позе, индексы суставов и байт веса. В результате 126 терминальных групп. Основная причина остановки упрощения — проверка общей границы (98 групп, 195 165 треугольников). У 19 групп причиной стала топология контура, у восьми — предел компенсации площади. Кора и ветви во всех срезах представлены исходными 6 422 треугольниками, которые деформирует общий риг.
+The collector checked 240 transitions, 32 of them expanded the free limits. Maximum shift at the free boundary of 0,8245 cm. The general boundaries of the sections retain the position in the initial position, joint indices and bytes of weight. As a result of 126 terminal groups. The main reason for stopping simplification is to check the common boundary (98 groups, 195 165 triangles).  19 groups were caused by the topology of the contour, eight - the limit of compensation of the area. The bark and branches in all sections are represented by the original 6 422 triangles, which deform the common rig.
 
-На RTX 3080 прочитаны палитры исходной позы и семи фаз ветра при полном давлении с противоположных направлений. У геометрии максимальное движение вершины 84,751 см, отклонение исходной позы 0,0001233 см. Сдвинутые вершины остались внутри всех проверенных коробок мешлетов и сфер переходов. Карточечный контроль прошёл ту же проверку.
+ RTX 3080 reads the palettes of the initial posture and seven wind phases at full pressure from opposite directions. Geometry has the maximum motion of the vertex 84,751 cm, deviation of the original posture 0,0001233 cm. Shifted tops remained inside all checked boxes of meslets and transition spheres. Card control passed the same check.
 
-## Офлайн-сверка
+## Offline reconciliation
 
-Кадр и масштаб каждого вида общие. На четырёх видах кроны сверяются просвет и распределение окон по ярусам, тон и пересечение силуэтов. На сетке `crown-fix` используется один образец на пиксель и ожидаемое альфа-покрытие эталона. Для соседних срезов на пяти видах используется 3×3 луча на пиксель, как в проверке штатных уровней. Допуски составляют 1 п.п. просвета и 0,5 % линейного тона.
+The scope and scale of each type are common. On four types of crowns, the lumen and distribution of windows on tiers, tone and intersection of silhouettes are compared. The `crown-fix` grid uses one sample per pixel and the expected alpha coating of the standard. For adjacent slices on five types, 3×3 beams per pixel are used, as in checking the standard levels. Tolerances are 1 pp lumen and 0,5 % linear tone.
 
-| Азимут / высота | Макс. отклонение просвета, п.п. | Изменение тона | IoU силуэта | Крупнейшее окно +Y, px² |
+| Azimuth/height | Max. Deflection of the lumen, p. | Change of tone | IoU silhouette | The biggest window +Y, px² |
 |---|---:|---:|---:|---:|
 | 0° / 950 px | 0,475 | −0,381 % | 0,98971 | 1 008 → 965 |
 | 0° / 633 px | 0,356 | −0,251 % | 0,99181 | 467 → 632 |
 | 180° / 950 px | 0,445 | −0,324 % | 0,99093 | 718 → 968 |
 | 180° / 633 px | 0,308 | −0,229 % | 0,99299 | 444 → 420 |
 
-Отклонение в отдельном ярусе и половине кроны достигает 3,47 п.п. На листах заметны более жёсткие края у геометрии. Вариант с шагом 20 текселей на всех побегах дал 622 853 треугольника и крупнейшее окно 963 px² на виде 180° / 950 px. Локальное повышение детали даёт 968 px² на том же виде при 480 289 треугольниках.
+The deviation in a separate tier and half of the crown reaches 3,47 p. On the sheets, you can see the more rigid edges of geometry. Step-by-step option 20 he gave the teksels on all the shoots 622 853 triangle and largest window 963 px² shaped 180° / 950 px. Locally increasing the detail gives 968 px² thereon sympathetically 480 289 triangle.
 
-При экранном пороге ошибки 11 px все 20 пар соседних срезов уложились в допуски. Последняя ступень выводит все терминальные группы. Диапазон в таблице — по четырём азимутам и верхнему виду 30°. Объём — посещаемые записи геометрии TNDG, включая веса, в десятичных МБ.
+At the 11 px error threshold, all 20 pairs of adjacent slices met tolerances. The last step displays all terminal groups. Range in the table - by four azimuths and the upper view 30°. Volume – visited entries of TNDG geometry, including weights, in decimal MB.
 
-| Срез / высота | Треугольники | Кости | Геометрия, МБ | Макс. изменение просвета, п.п. | Макс. изменение тона, % |
+| Slice/height | Triangles | Bones | Geometry, MB | Max. change of lumen, p. | Max. Change of tone, % |
 |---|---:|---:|---:|---:|---:|
-| Полный | 480 289 | 274 | 24,800 | — | — |
+| Complete | 480 289 | 274 | 24,800 | — | — |
 | 400 px | 447 288–453 663 | 274 | 23,017–23,360 | 0,076 | 0,073 |
 | 200 px | 338 604–339 885 | 274 | 17,140–17,216 | 0,203 | 0,264 |
 | 100 px | 265 276–266 412 | 274 | 13,589–13,640 | 0,140 | 0,108 |
 | 50 px | 249 926 | 274 | 12,881 | 0,579 | 0,197 |
 
-Полный TNDG занимает 27 816 836 Б, включая все уровни, риг 8 768 Б и поток весов 3 867 376 Б. Две матричные палитры одной ели занимают 26 304 Б. Терминальный срез сокращает число треугольников на 47,96 %. Сравнение вдали с авторскими карточечными уровнями и импостером приведено в разделе повторной проверки. [Офлайн-метрики и листы](#артефакты-и-воспроизведение).
+Total TNDG occupies 27 816 836 B, including all levels  8 768 B and 3 867 376 B weight flow. Two matrix palettes of one spruce occupy 26 304 B. The terminal cut reduces the number of triangles by 47,96 %. A comparison of the far-off with author's card levels and imposter is given in the recheck section. [Offline metrics and sheets](#artifacts-and-reproduction).
 
-## Маршрут
+## Route
 
-Каждое плечо даёт 384 кадра, 1280×720, 24 кадра/с. Движение камеры и свет берутся из одного `frames.tsv`. В маршрут входят порыв (0–3 с), проход вблизи кроны (3–6 с), верхний вид (6–8 с), отход через срезы DAG (8–13 с) и проход при высоте солнца 8° (13–16 с). Карточки держат эталонный L0 с порогом альфы 0,5. Оба плеча идут с общим ригом в собственном Vulkan-стенде с освещением сцены и картой тени от геометрии. Для окна каждого плеча заложено до 120 секунд. Архивация обеих записей входит в общий лимит 5 минут.
+Each shoulder gives a 384 frame, 1280×720, 24 frame/s. Camera movement and light are taken from one `frames.tsv`. The route includes a gust (0–3 c), a passage near the crown (3–6 c), an upper view (6–8 c) exit through the cuts DAG (8–13 s) and passage at the height of the sun 8° (13–16 s). Cards hold reference L0 with alpha threshold 0,5. Both shoulders go with a shared rig in their own Vulkan test bench with stage lighting and a shadow map from geometry. Each shoulder window is set to 120 seconds. Both records are included in the total 5 minutes.
 
-Мера скачков — средняя абсолютная разность соседних кадров в прямоугольнике общей кроны при масштабе 1/8. Из разности считается отношение к локальной медиане. Рядом со сменой среза отмечаются пики от 1,5 медианы при превышении окружающего окна. Пары кадров вокруг крупнейших изменений среза и входа в дальний уровень читаются из тех же клипов. [Методика прежнего маршрута](../../../scripts/content/fir_bough_pops.py).
+The measure of jumps is the average absolute difference of adjacent frames in the rectangle of the total crown at the scale 1/8. The difference is considered to be the relation to the local median. Next to the change of the cut, peaks from the 1,5 median are noted when the surrounding window is exceeded. The pairs of frames around the biggest cut-off and far-level entry changes are read from the same clips. [Methodology of the previous route](../../../scripts/content/fir_bough_pops.py).
 
-Запись на RTX 3080 заняла 66,46 с для карточек и 75,77 с для геометрии. Одна заявка `quiet` заняла **143,68 с с архивацией**. Обе записи проверены по SHA-256 после копирования. Геометрический срез за маршрут менялся от 477 874 до 249 926 треугольников. Стенд выделил 139 515 456 Б памяти устройства для карточек и 169 437 872 Б для геометрии. В это число входят распакованные мипы, буферы и изображения стенда.
+ RTX 3080 takes 66,46 with for cards and 75,77 with for geometry. One `quiet` application took **143,68 archival**. Both records were verified by SHA-256 after copying. The geometry cut-off for the route varied from 477 874 to 249 926 triangles. The test bench allocated 139 515 456 B memory of the device  169 437 872 B for geometry. This number includes unpacked mips, buffers and test bench images.
 
-Среди 80 смен среза в пределах эпизодов, включая 71 на отходе, максимальный пик составил 1,280 медианы. Порог 1,5 не пересекался. На кадре 291 (счёт от нуля, 12,125 с) выбран полный терминальный срез, 250 862 → 249 926 треугольников, пик 1,180 медианы. Крупнейший шаг на кадре 252 дал 285 077 → 275 687 треугольников и пик 1,068 медианы. Пользователь принял порыв, близкий проход и верхний вид. Дальний вид отправлен на правку. Замер полного игрового кадра предусмотрен этапом 3.
+Among 80 cut-off changes within episodes, including 71 on the waste, the maximum peak was the 1,280 median. The 1,5 threshold did not cross. On the frame 291 (count from zero, 12,125 s) the full terminal slice is selected 250 862 → 249 926 triangles, peak 1,180 median. The biggest step on the frame 252 gave 285 077 → 275 687 triangles and peak 1,068 median. The user took a gust, close pass and upper view. The far view is sent for editing. Measurement of the full game frame is provided by the stage 3.
 
-## Повторная проверка дальнего вида
+## Re-testing of long-range view
 
-Эталон взят из `meshes/meshes.json` принятого набора `crown-fix`. Это L1–L4 на 400, 200, 100 и 50 px и запечённый импостер на 49 px. Проверены суммы SHA-256 четырёх GLB. Камеры, свет и фазы ветра совпадают с первой записью на всех 384 кадрах. Кадры 0–191 служат контролем принятого вида. На отходе и при низком солнце сравнивается авторская карточечная лестница, включая совместные полосы перехода с импостером.
+The standard is taken from the `meshes/meshes.json` of the accepted set `crown-fix`. This is L1–L4 on 400, 200, 100 and 50 px and baked imposter on 49 px. The SHA-256 sums of four were verified GLB. Cameras, light and wind phases match the first entry on all 384 frames.  0–191 frames are used to control the accepted form. On the retreat and at low sun, the author's card ladder is compared, including joint transition lanes with an imposter.
 
-Офлайн-замер использует исходные мипы DDS и порог альфы 0,5 первого пилота. Тон — линейное альбедо видимых участков в исходной позе. В таблице максимальное отклонение просвета берётся по всей кроне и двум половинам её средней части.
+Offline measurement uses the initial DDS mipes and the alpha threshold 0,5 of the first pilot. Tone - linear albedo of visible areas in the initial pose. In the table, the maximum deviation of the lumen is taken over the entire crown and two halves of its middle part.
 
-| Вид | Высота | Эталон | Прежний срез, п.п. / тон | Статический геометрический контур, п.п. / тон |
+| Type | Height | Reference | Previous cut, p.p./tone | Static geometrical contour, p.p./tone |
 |---|---:|---|---:|---:|
-| Кадр 240, отход | 160,6 px | L2 | 17,713 / +1,146 % | 1,502 / −0,476 % |
-| Кадр 348, низкое солнце | 262,2 px | L1 | 8,052 / +1,888 % | 1,022 / −0,067 % |
-| Кадр 291, отход | 66,5 px | L3 | 13,860 / −2,163 % | 9,587 / −3,777 % |
-| Кадр 304, вход в полосу импостера | 53,1 px | L3 65,1 %, L4 14,3 %, импостер 20,6 % | 21,209 / −4,794 % | 14,290 / −4,524 % |
-| Кадр 311, конец отхода | 47,0 px | импостер 97,2 %, L4 2,8 % | 5,026 / −0,048 % | 0,098 / −0,025 % |
+|  240 frame, receding | 160,6 px | L2 | 17,713 / +1,146 % | 1,502 / −0,476 % |
+|  348 frame, low sun | 262,2 px | L1 | 8,052 / +1,888 % | 1,022 / −0,067 % |
+|  291 frame, receding | 66,5 px | L3 | 13,860 / −2,163 % | 9,587 / −3,777 % |
+|  304 frame, entrance to the imposter band | 53,1 px | L3 65,1 %, L4 14,3 %, imposter 20,6 % | 21,209 / −4,794 % | 14,290 / −4,524 % |
+|  311 frame, end of departure | 47,0 px | imposter 97,2 %, L4 2,8 % | 5,026 / −0,048 % | 0,098 / −0,025 % |
 
-На прежнем DAG при сравнении с чистыми карточечными ступенями на пяти видах максимумы составляли 5,063 п.п. / 0,751 % на 200 px, 3,728 п.п. / 4,122 % на 100 px и 41,759 п.п. / 12,817 % на 50 px. Это проверка нанесённого материала при пороге 0,5. Для полос перехода используется отдельная сверка соответствующих смесей.
+On the previous DAG, when compared with pure card steps on five types, the maximums were 5,063 pp / 0,751 % on 200 px, 3,728 p.p / 4,122 % on 100 px and 41,759 p.p. / 12,817 % on 50 px. This is a test of the material applied at the threshold 0,5. A separate reconciliation of the respective mixtures shall be used for the transition lanes.
 
-| Высота | Статический контур против карточечной смеси, макс. просвет | Макс. изменение тона | Допуск |
+| Height | Static circuit against card mixture, max. lumen | Max. Change of tone | Admission |
 |---|---:|---:|---|
-| 200 px | 2,354 п.п. | 0,244 % | превышен просвет |
-| 100 px | 3,094 п.п. | 2,066 % | превышены просвет и тон |
-| 50 px | 4,178 п.п. | 1,930 % | превышены просвет и тон |
-| 48 px | 0,916 п.п. | 0,320 % | 5 из 5 видов в допуске |
+| 200 px | 2,354 p. | 0,244 % | swelling |
+| 100 px | 3,094 p. | 2,066 % | pitched |
+| 50 px | 4,178 p. | 1,930 % | pitched |
+| 48 px | 0,916 p. | 0,320 % | 5  5 species in tolerance |
 
-В контрольном опыте сетка, вид и область замера были фиксированы. Менялся только экранный отпечаток, по которому выбирается mip. Первичная оценка дала до 4,58 / 6,45 / 7,82 п.п. внутри карточечного пути. При общей фиксированной области замера просвет на L2 при 200 → 160 px изменился до 4,587 п.п., на L3 при 100 → 75 px до 6,447 п.п., на L4 при 52 → 47 px до 7,762 п.п. На кадре 304 в левых половинах мутовок W18, W26 и W11 просвет уменьшается на 36,75, 34,58 и 25,37 п.п. соответственно. В этой полосе ещё преобладает L3. По мере роста доли общего импостера отличие уменьшается.
+In the control experiment, the grid, view and measurement area were fixed. Only the screen print that is selected has changed mip. The initial estimate yielded up to 4,58 / 6,45 / 7,82 pp inside the card path. With a total fixed area of measurement, the lumen at L2 at 200 → 160 px changed to 4,587 pp on L3 at 100 → 75 px to 6,447 p.p  L4 at 52 → 47 px to 7,762 p. On the 304 frame in the left halves of the W18, W26 and W11 lumen decrease by 36,75, 34,58 and 25,37 p.p., respectively. This lane is still predominant L3. As the share of the total imposter increases, the difference decreases.
 
-Диагностический пересчёт непрозрачного контура отдельно для каждой грани по её экранному mip на L4 / 50 px дал максимум 0,170 п.п. просвета и 0,086 % тона на пяти видах при 5 667–10 128 треугольниках. Это офлайн-доказательство для выбранных ракурсов. Статический контур выбранной гранулярности остаётся вне допуска на большей части отхода. Архивы диагностики на Mac находятся в `~/.local/share/gothic-ai/tree-nanite-step2/round2-initial/`, `round2-fit1-offline/` и `round2-diagnosis/`.
+Diagnostic recalculation of the opaque circuit separately for each facet on its mip screen on L4 / 50 px gave a maximum 0,170 p.p  0,086 % tone on five types with 5 667–10 128 triangles. This is offline proof for selected angles. The static circuit of the selected granularity remains out of tolerance for most of the waste. Diagnostic archives Mac are `~/.local/share/gothic-ai/tree-nanite-step2/round2-initial/`, `round2-fit1-offline/` and `round2-diagnosis/`.
 
-Решение пользователя 2026-11-26 — использовать адаптивный непрозрачный контур, который повторяет mip-потерю карточек по экранному отпечатку UV. Первые три принятых эпизода сохраняют исходный геометрический DAG. Полоса дальнего вида приходит к общему штатному импостеру. Повторная сборка принятых TNDG совпала побайтно. Сборщик снова проверил 240 переходов и 32 расширения свободных краёв. Перед второй записью остаток окна по журналу `gq` составляет 156,32 секунды.
+The 2026-11-26 user decision is to use an adaptive opaque circuit that replicates mip card loss from the screen print UV. The first three episodes are still the original geometrical DAG. A long-range strip comes to a common staff imposter. Reassembly of accepted TNDG coincided by byte. The collector again tested 240 transitions and 32 free edge expansion. Before the second entry, the remaining window on the `gq` magazine is 156,32 of a second.
 
-Сборщик контуров берёт грани принятых L1–L4 и для каждого UV-чарта строит область, где интерполированная альфа mip достигает 0,5. Дискретизация mip — 1/32 в диапазоне 3–11, шаг контура — 1/8 текселя этого mip. Мешлеты хранят пару `UNORM16` барицентрических координат и локальные индексы. `FCTL v1` занимает 44 963 292 Б. Из 22 718 исходных граней и 67 591 сочетания чарта с mip получились 129 371 шаблон мешлета и 3 533 103 треугольника в общем кэше. Проверены ориентация, границы мешлетов 64/64 и суммы весов. [Генератор кэша](../../../scripts/content/mesh3d/blender/fir_nanite_contours.py).
+The contours collector takes the edges of accepted L1–L4 and for each UVThe chart builds an area where the interpolated alpha mip reach 0,5. Discretion of mip — 1/32 in the 3–11 range, the loop pitch is 1/8 of this texel mip. Meshlets store a pair of `UNORM16` barycentric coordinates and local indices. `FCTL v1`  44 963 292 B is occupied by. From 22 718 initial faces and 67 591 chart combination with mip turned out 129 371 template throttle and 3 533 103 triangle in common cache. The orientation, boundaries of 64/64 membranes and the sum of weights are checked. [Cache generator](../../../scripts/content/mesh3d/blender/fir_nanite_contours.py).
 
-В пилоте градиент UV берётся в центре проекции деформированной грани после вычисления общей палитры. В буфер видимости пишутся непрозрачные микротреугольники. Resolve вычисляет цвет, нормаль и движение от полной исходной грани. На отходе и при низком солнце оба плеча используют один исходный 3D-отбрасыватель на 45 167 треугольников. Полосы L1–L4 и импостера делят экранные образцы между представлениями. Чистый импостер при 46 px дал одинаковое CPU-изображение на пяти видах. На последнем кадре маршрута, 47,0 px, его доля 97,2 %.
+In the pilot, the UV gradient is taken in the center of the projection of the deformed face after calculating the total palette. In the visibility buffer are written opaque microtriangles. Resolve calculates color, normal and movement from the full initial edge. On the retreat and in low sun, both shoulders use the same original 3D castor on the 45 167 triangles.  L1–L4 bands and imposters divide screen samples between views. Clean 46 px imposter gives same CPU image on five different types. On the last frame of the route, 47,0 px, its share 97,2 %.
 
-### Допуск адаптивного контура
+### Adaptive circuit tolerance
 
-С финальным FCTL прошли четыре сравнения кроны и 20 сравнений исходных соседних срезов. Первые 192 кадра сохраняют те же команды отрисовки и параметры ветра, что в первой записи. Все 192 исправленных кадра перспективного CPU-прогона уложились в 1 п.п. просвета и 0,5 % тона. Худший просвет 0,526 п.п. на кадре 295 (62,1 px), изменение тона 0,125 % на кадре 293 (64,3 px). На отходе в кадре 240 получено 0,054 п.п. / +0,007 %, в кадре 304 на входе в полосу импостера — 0,109 п.п. / +0,038 %, а в низком солнце на кадре 348 — 0,055 п.п. / −0,007 %. Это измерения по линейному альбедо в исходной позе.
+With the final FCTL, four comparisons of the crown and 20 of the initial adjacent sections were made. The first 192 frames retain the same drawing commands and wind parameters as the first recording. All 192 corrected frames of the prospective CPU run were within 1 pp lumen and 0,5 % tone. Worst clearance 0,526 p.p. on the frame 295 (62,1 px), change of tone 0,125 % on the frame 293 (64,3 px). On the departure in the frame 240 obtained 0,054 p.p. / +0,007 %, in the frame 304 at the entrance to the imposter band - 0,109 p.p / +0,038 %, and in low sun on the frame 348 — 0,055 p. / −0,007 %. These are linear albedo measurements in the original posture.
 
-| Высота | Макс. просвет против карточечного пути, п.п. | Макс. изменение тона, % | Виды в допуске |
+| Height | Max. the lumen against the card path, p. | Max. Change of tone, % | Species in tolerance |
 |---|---:|---:|---:|
 | 200 px | 0,0722 | 0,0182 | 5/5 |
 | 100 px | 0,0531 | 0,0454 | 5/5 |
 | 50 px | 0,1660 | 0,0178 | 5/5 |
 | 48 px | 0,0539 | 0,0094 | 5/5 |
-| 46 px, чистый импостер | 0 | 0 | 5/5 |
+| 46 px, clean-imposer | 0 | 0 | 5/5 |
 
-В отдельных срезах на тех же пяти видах адаптивные L1–L4 содержат 371 234–383 652 треугольника при 400 px, 72 858–78 587 при 200 px, 23 591–30 123 при 100 px и 4 417–7 037 при 50 px. Карточечные L1–L4 содержат 15 053, 5 642, 2 257 и 1 406 треугольников соответственно. В терминале используется штатный квад из двух треугольников. Геометрические уровни используют общий риг из 274 костей.
+In separate sections on the same five types of adaptive L1–L4 contains 371 234–383 652 triangle at 400 px, 72 858–78 587 at 200 px, 23 591–30 123 at 100 px and 4 417–7 037  50 px.  L1–L4 cards contain 15 053, 5 642, 2 257 and 1 406 triangles respectively. The terminal uses a standard quad of two triangles. Geometric levels use a common rig of 274 bones.
 
-### Повторная запись
+### Re-recording
 
-После офлайн-допуска вторая заявка `quiet` на RTX 3080 заняла **143,67 с с архивацией**. Карточки записались целиком за 66,97 с. Заявленный предел времени на запись обоих плеч был занижен. По таймауту геометрическое плечо сохранило 337 из 384 кадров (14,042 с из 16), включая весь отход и первые 25 кадров низкого солнца. Две заявки заняли **287,35 с** из 300, остаток составил **12,65 с**.
+After offline admission, `quiet` 's second RTX 3080 application took over **143,67 archival**. The cards were written entirely for 66,97 s. The stated time limit for recording both shoulders was understated. By timeout, the geometric arm retained 337 from 384 frames (14,042 from 16), including all the outflow and the first 25 low sun frames. Two applications took **287,35 with** from 300, the remainder was **12,65 with**.
 
-2026-11-26 пользователь согласовал одну дополнительную заявку до 25 с с архивацией. Пилот доснял только геометрические кадры 337–383 с теми же камерами, светом, фазами ветра и ассетами. Заявка `2192f82f5af2` заняла **22,74 с с архивацией**. Всего этап использовал **310,08 с**, в том числе 10,08 с сверх исходного окна. Собранный без перекодирования геометрический клип содержит 384 кадра и длится ровно 16 с при 24 кадрах/с. Хеши всех декодированных кадров совпали с исходными отрезками. Карточечное плечо побайтно совпало с записью второй заявки.
+2026-11-26 user has agreed one additional application to 25 with the archiving. The pilot captured only the geometrical 337–383 footage with the same cameras, light, wind phases and assets.  `2192f82f5af2` 's bid took **22,74 archival**. The entire phase used **310,08 with**, including 10,08 from above the original window. The geometric clip collected without transcoding contains 384 of the frame and lasts exactly 16 with 24 frames / s. Hashes of all decoded frames coincided with the original segments. Card shoulder coincided with the recording of the second application.
 
-На записанных кадрах 0–311 проверены 127 смен среза внутри эпизодов. Максимум — **1,421 медианы** при пороге 1,5. Импостер появляется в смеси на кадре 301 (1,307 медианы) и получает наибольшую долю на кадре 306 (1,320 медианы). В точке 240 геометрический срез отправил 48 238 треугольников, карточечный L2 — 5 642. На кадре 304 геометрический срез отправил 12 286 треугольников при доле импостера 20,6 %, на кадре 311 — 9 266 при доле 97,2 %. На записанном кадре 324 в низком солнце основной геометрический вид подал 164 634 треугольника. Общая для двух плеч тень подала 45 167 треугольников отдельно. Стенд выделил 179 374 288 Б памяти устройства для карточек и 259 134 224 Б для геометрии.
+On recorded 0–311 footage checked 127 slice change inside episodes. Maximum **1,421 median** at the threshold 1,5. The imposter appears in the mix on the 301 (1,307 median) and receives the largest share on the 306 (1,320 median). At 240, the geometric cut sent 48 238 triangles, card-to-card L2 — 5 642. On the 304 frame, the geometric slice sent 12 286 triangles with the share of the imposter 20,6 %, on the frame 311 — 9 266 with the share 97,2 %. On the recorded 324 frame in the low sun, the main geometric view was given by the 164 634 triangle. The total shadow of the two shoulders was given by the 45 167 triangles separately. The test bench allocated 179 374 288 B memory of the device  259 134 224 B for geometry.
 
-На всей трёхсекундной сцене низкого солнца максимум покадровой меры изменения — 1,237 медианы, на стыке записи в кадре 337 — 1,038. На контрольном кадре 348 основной геометрический вид подал 166 290 треугольников. Покадровая статистика среза отсутствует для 12 кадров 325–336 из-за таймаута исходной записи. Видеокадры этого интервала сохранены и входят в проверку меры изменения. Авторская лестница держит L1 во всём эпизоде.
+On the entire three-second low sun scene, the maximum frame-by-frame measure of change is 1,237 median, at the junction of the recording in the frame 337 — 1,038. On the 348 control frame, the main geometric view was given by 166 290 triangles. Scale-by-frame statistics are not available for 12 frames 325–336 due to the timeout of the original recording. Video frames of this interval are saved and included in the check of the change measure. The author's ladder holds L1 throughout the episode.
 
-В первых 192 кадрах 182 декодированных кадра в каждом плече совпали с записью первого круга побайтно. У остальных минимальный PSNR к записи первого круга составил 55,91 дБ у карточек и 57,32 дБ у геометрии после кодирования. Попарную приёмку дальнего вида проводит пользователь.
+First 192 staffing 182 the decoded frames in each shoulder matched the recording of the first circle byte. The rest have a minimum PSNR to write the first round was 55,91 dB for cards and 57,32 dB for geometry after encoding. The long-range pair reception is carried out by the user.
 
-## Артефакты и воспроизведение
+## Artifacts and reproduction
 
-Архив Ryzen `/mnt/shared/gothic-ai/tree-nanite-step2/` содержит `cook-geomixjoin/` с обоими TNDG и статистикой и следующие результаты. Копии каталогов с клипами, кадрами и метриками лежат на Mac под `~/.local/share/gothic-ai/tree-nanite-step2/`.
+ Ryzen `/mnt/shared/gothic-ai/tree-nanite-step2/` archive contains `cook-geomixjoin/` with both TNDG and stats and the following results. Copies of directories with clips, frames and metrics lie on Mac under `~/.local/share/gothic-ai/tree-nanite-step2/`.
 
-| Результат | Путь внутри архива и копии |
+| Result | The path inside the archive and the copy |
 |---|---|
-| Карточечная ель | `clips-stage2/cards/route.mp4` |
-| Геометрическая ель | `clips-stage2/opaque/route.mp4` |
-| Таймлайн, SHA-256 и журналы GPU | `clips-stage2/frames.tsv`, `clips-stage2/clips.sha256`, `clips-stage2/{cards,opaque}/pilot.log` |
-| Кадры у порогов, включая 290 и 291 | `frames-stage2/`, файлы `lod-*` и `terminal_*` |
-| Покадровая мера скачков | `frames-stage2/pops.json` |
-| Сравнение кроны и соседних срезов | `offline-geomixjoin/metrics.json` и листы рядом |
-| Сборка адаптивных контуров и привязки к исходным LOD | `cook-adaptive-r2/`, включая `contours.bin`, `contours-validation.json` и `assets.sha256` |
-| Сверка адаптивных контуров, включая 192 исправленных кадра | `offline-adaptive-final-r2/metrics.json` и листы рядом |
-| Полный повторный карточечный маршрут | `clips-stage2-r2-complete/cards/route.mp4` |
-| Полный повторный геометрический маршрут | `clips-stage2-r2-complete/opaque/route.mp4` |
-| Повторный таймлайн, контрольные суммы и логи | `clips-stage2-r2-complete/frames.tsv`, `clips-stage2-r2-complete/clips.sha256`, `clips-stage2-r2-complete/{cards,opaque,continuation}/pilot.log` |
-| Исходные геометрические отрезки, 337 и 47 кадров | `clips-stage2-r2/opaque/route.mp4` и `clips-stage2-r2-complete/continuation/route.mp4` |
-| Повторная сверка скачков и парные кадры на порогах, отходе и начале низкого солнца | `frames-stage2-r2-partial/`, включая `pops.json`, `withdrawal-240-*`, `impostor_*` и `low-sun-324-*` |
+| Card spruce | `clips-stage2/cards/route.mp4` |
+| Geometric spruce | `clips-stage2/opaque/route.mp4` |
+| Timeline, SHA-256 and magazines GPU | `clips-stage2/frames.tsv`, `clips-stage2/clips.sha256`, `clips-stage2/{cards,opaque}/pilot.log` |
+| Thresholds, including 290 and 291 | `frames-stage2/`,  `lod-*` files and `terminal_*` |
+| Time-by-time measure of jumps | `frames-stage2/pops.json` |
+| Comparison of crown and adjacent sections | `offline-geomixjoin/metrics.json` leaflets |
+| Build adaptive circuits and anchor to the original LOD | `cook-adaptive-r2/`, including `contours.bin`, `contours-validation.json` and `assets.sha256` |
+| Reconciliation of adaptive circuits, including 192 of corrected frame | `offline-adaptive-final-r2/metrics.json` leaflets |
+| Full re-card route | `clips-stage2-r2-complete/cards/route.mp4` |
+| Complete repeat geometric route | `clips-stage2-r2-complete/opaque/route.mp4` |
+| Repeated timeline, checksums and logs | `clips-stage2-r2-complete/frames.tsv`, `clips-stage2-r2-complete/clips.sha256`, `clips-stage2-r2-complete/{cards,opaque,continuation}/pilot.log` |
+| Initial geometric segments, 337 and 47 frames | `clips-stage2-r2/opaque/route.mp4` and `clips-stage2-r2-complete/continuation/route.mp4` |
+| Reconciling the jumps and paired shots on the thresholds, departure and beginning of low sun | `frames-stage2-r2-partial/`, including `pops.json`, `withdrawal-240-*`, `impostor_*`, and `low-sun-324-*` |
 
-Покадровая сверка полной сцены низкого солнца и кадры 336, 337, 348 и 383 лежат на Mac в `~/.local/share/gothic-ai/tree-nanite-step2/frames-stage2-r2-complete/` рядом с `completion.json`.
+Time-by-time verification of the full low sun scene and 336, 337, 348 and 383 lie down Mac in `~/.local/share/gothic-ai/tree-nanite-step2/frames-stage2-r2-complete/` near `completion.json`.
 
-`scripts/check.py plan/run` выбрал 21 тест генератора, все прошли. `gothic-cluster-lod-test` проверил упрощение, крепления и сохранение весов при расширении края. Семь SPIR-V нового маршрута прошли `spirv-val`. Девять вариантов пилота этапа 1 и семь штатных вариантов объектов, кроны, HiZ и раскрытия ветвей побайтно совпали с базой. Прогон острова на Ryzen прошёл 835 проверок контракта и 60 секунд маршрута с четырьмя переходами, 14 загрузками и пятью выгрузками. `strace` проверил 1 487 путей без запрещённых обращений. Архив острова в `/mnt/shared/gothic-ai/e2e/tree-nanite-step2/island/run-20261125T224842-32050/output/`.
+`scripts/check.py plan/run` selected the 21 generator test, all passed. `gothic-cluster-lod-test` checked the simplification, fastening and preservation of weights when expanding the edge. Seven SPIR-V new route has passed `spirv-val`. Nine variants of the pilot of the 1 stage and seven regular variants of objects, crowns, HiZ and branch openings coincided with the base. The island's run on Ryzen passed 835 contract checks and 60 route seconds with four crossings, 14 downloads and five unloadings. `strace`  1 487 tracks without prohibited calls. Archives of the island `/mnt/shared/gothic-ai/e2e/tree-nanite-step2/island/run-20261125T224842-32050/output/`.
 
 ```bash
 uv run --no-project --with numpy --with pillow --with scipy --with contourpy --with 'shapely>=2.1' \
@@ -141,7 +141,7 @@ uv run --no-project --with numpy --with pillow --with scipy python scripts/tree_
   "$fir_glb" "$out/opaque.tndg" "$dds" "$out/offline"
 ```
 
-Сборка пилота использует команду [этапа 1](tree-nanite-step1.md#воспроизведение). Для маршрута `tree_nanite_raster.mesh` компилируется как `tree_nanite_route.mesh.spv` с `-DTREE_WIND`, `tree_nanite_visibility.frag` — в `tree_nanite_route_visibility.frag.spv` и `tree_nanite_route_shadow.frag.spv` с `-DTREE_WIND`, для тени также с `-DTREE_SHADOW`. `tree_nanite_resolve.frag` даёт `tree_nanite_route_resolve.frag.spv` с `-DTREE_WIND`. `tree_nanite_pose.comp`, `tree_nanite_route.frag` и `tree_nanite_resolve.vert` компилируются с исходными именами и суффиксом `.spv`. Целевое окружение всех семи шейдеров — `vulkan1.2`.
+Pilot assembly uses crew [stage 1](tree-nanite-step1.md#reproduction). For the route, `tree_nanite_raster.mesh` compiles as `tree_nanite_route.mesh.spv` with `-DTREE_WIND`, `tree_nanite_visibility.frag` – in `tree_nanite_route_visibility.frag.spv` and `tree_nanite_route_shadow.frag.spv` with `-DTREE_WIND`, for shade also with `-DTREE_SHADOW`. `tree_nanite_resolve.frag` gives `tree_nanite_route_resolve.frag.spv` with `-DTREE_WIND`. `tree_nanite_pose.comp`, `tree_nanite_route.frag`  `tree_nanite_resolve.vert` compiles with original names and suffix `.spv`. Targeted entourage of all seven shaders — `vulkan1.2`.
 
 ```bash
 route=(uv run --no-project --with numpy --with pillow --with scipy python scripts/content/tree_nanite_step2_route.py)
@@ -151,7 +151,7 @@ route=(uv run --no-project --with numpy --with pillow --with scipy python script
 "${route[@]}" report "$out/route" "$out/cards" "$out/opaque" "$out/frames" --height-cm "$fir_height_cm"
 ```
 
-Для второй пары `prepare` получает `--card-set "$card_set"`. Сгенерируй привязки исходных LOD флагами `--card-level` команды `fir_nanite.py`, затем собери `cards-l1.tndg` … `cards-l4.tndg` из соответствующих GLB и привязок. Помести их вместе с исходным `cards-l0.tndg` в папку маршрута. Кэш и его офлайн-сверка строятся следующими командами.
+For the second pair, `prepare` receives `--card-set "$card_set"`. Generate the bindings of the original LOD flags `--card-level` command `fir_nanite.py`, then assemble `cards-l1.tndg` … `cards-l4.tndg` from the corresponding GLB and bindings. Place them with the original `cards-l0.tndg` in the route folder. Cash and its offline reconciliation are built by the following teams.
 
 ```bash
 uv run --no-project --with numpy --with pillow --with scipy --with contourpy --with 'shapely>=2.1' \
@@ -161,4 +161,4 @@ uv run --no-project --with numpy --with pillow --with scipy python scripts/tree_
   --card-set "$card_set" --far-geometry "$out/route" --route "$out/route/frames.tsv"
 ```
 
-Файл `frames-stage2-r2-partial/pops.json` использует первые четыре эпизода. Возьми по 312 первых строк из `frames.tsv` и обоих `route.jsonl`, обрежь копии обоих MP4 до 312 кадров с `ffmpeg -frames:v 312 -pix_fmt yuv420p -c:v libx264 -preset ultrafast -crf 0` и вызови `report` модуля `tree_nanite_step2_route` с `SHOTS[:-1]` и `height_cm=1807.3584`. Кадр 324 в низком солнце извлечён отдельно из каждого исходного MP4.
+ `frames-stage2-r2-partial/pops.json` file uses the first four episodes. Take it 312 first-line `frames.tsv` both `route.jsonl`, trim copy MP4 up to 312 staff with `ffmpeg -frames:v 312 -pix_fmt yuv420p -c:v libx264 -preset ultrafast -crf 0` and call `report` module `tree_nanite_step2_route` with `SHOTS[:-1]` and `height_cm=1807.3584`.  324 in the low sun is extracted separately from each source MP4.

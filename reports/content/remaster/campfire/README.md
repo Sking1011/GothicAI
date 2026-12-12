@@ -1,78 +1,78 @@
-# Костёр: своё пламя на оригинальной модели
+# Fire: its flames on the original model
 
-Первый шаг раскатки пламени факела на остальной огонь мира. Решения пользователя 16.11.2026: «давай раскатим технологию пламени на все предметы в игре» и на вопрос, менять ли модели костров, жаровен и фонарей, — «Только пламя». Модель костра остаётся оригинальной, меняются огонь, искры, дым и свет.
+The first step of rolling the flame of the torch on the rest of the fire of the world.  16.11.2026"user decisions: Let’s roll flame technology on all items in the game" and the question of whether to change the models of fires, roasters and lights "– Only flames". The model of the fire remains original, fire, sparks, smoke and light change.
 
-**Состояние на 16.11.2026.** Эффекты и слой 45 костров основного мира собраны, проходят проверку слоя и сняты на Mac рядом с оригиналом (`campfire-5`; дым из симуляции, его атлас — в части `smoke-1`). Включены в рабочий контент игры набором `working-24` по слову пользователя «Да, включай» (16.11.2026). Клип пар отправлен пользователю, отдельного вердикта по виду нет. На Ryzen не снято: связь рвалась на загрузке набора.
+**Status on 16.11.2026.** The effects and the 45 layer of the ground-world fires are collected, tested, and filmed on Mac next to the original (`campfire-5`; the smoke from the simulation, its atlas - in part `smoke-1`). Included in the game’s work content by the `working-24` set by the user’s word "Yes, turn on" (16.11.2026). Clip of pairs sent to the user, there is no separate verdict in appearance.  Ryzen not removed: communication broke on the loading of the set.
 
-## Перепись огня
+## Census of fire
 
-Огонь четырёх миров по базе (`vobs.json`), кроме настенных факелов:
+Fire of the Four Worlds on the Base (`vobs.json`), except for wall torches:
 
-| Вид | Чем сделан в оригинале | NEWWORLD | ADDONWORLD | OLDWORLD | DRAGONISLAND |
+| Type | What's made in the original | NEWWORLD | ADDONWORLD | OLDWORLD | DRAGONISLAND |
 |---|---|---|---|---|---|
-| Настенный факел (не заменён) | `FIRE_MEDIUM` на `OW_MISC_WALL_TORCH_01` | 2 | 169 | 21 | 81 |
-| Костёр | `FIRE_HOT` на `NW_MISC_FIREPLACE_01` | 45 | 22 | 7 | 8 |
-| Жаровня | `FIRE_MEDIUM` на `OC_LOB_LIGHTER_HUGE3` | 42 | 19 | 2 (MOB) | — |
-| Уличный фонарь | MOB `FIREPLACE_NW_LAMP_01`, огонь — дерево `FIRETREE_LAMP` | 43 | — | — | — |
-| Огонь очагов и печей | `FIRE`, `FIRE_MEDIUM` под лампой или частью мира | около 60 | 3 | около 20 | — |
-| Держатели факела, чаши Старого лагеря | MOB с деревом `FIRETREE_LARGE`, `FIRETREE_MEDIUM` | — | — | около 90 | 2 |
-| Орочьи светильники и костры | `FIRE`, `FIRE_MEDIUM` на `ORC_*` | — | — | 12 | 29 |
+| Wall torch not (replaced) | `FIRE_MEDIUM` on `OW_MISC_WALL_TORCH_01` | 2 | 169 | 21 | 81 |
+| Fire | `FIRE_HOT` on `NW_MISC_FIREPLACE_01` | 45 | 22 | 7 | 8 |
+| The roast | `FIRE_MEDIUM` on `OC_LOB_LIGHTER_HUGE3` | 42 | 19 | 2 (MOB) | — |
+| Street lamp | MOB `FIREPLACE_NW_LAMP_01`, fire `FIRETREE_LAMP` | 43 | — | — | — |
+| Fire of fires and stoves | `FIRE`, `FIRE_MEDIUM` lamp-light | near 60 | 3 | near 20 | — |
+| The torch-holders, the bowls of the Old Camp | MOB tree-lined `FIRETREE_LARGE`, `FIRETREE_MEDIUM` | — | — | near 90 | 2 |
+| Oroch lamps and fires | `FIRE`, `FIRE_MEDIUM` on `ORC_*` | — | — | 12 | 29 |
 
-Огонь MOB (`oCMobFire`) игра создаёт сама из дерева `FIRETREE_*`, когда MOB зажжён (`fireplace.cpp`). Слой объектов его не достаёт: нужна правка движка.
+ MOB (`oCMobFire`) fire is created by the `FIRETREE_*` tree itself when MOB is lit (`fireplace.cpp`). The layer of objects it does not get: you need to edit the engine.
 
-## Цель
+## Goal
 
-Костёр читается живым огнём на дровах, а не столбом спрайтов: несколько языков разной высоты, которые отрываются и гаснут, искры, тонкий дым, тёплый свет, который мерцает и медленно ходит. Тот же огонь, что на факеле, — одна семья по цвету и движению.
+The fire is read by living fire on wood, not by a pillar of sprites: several languages of different heights that break off and go out, sparks, thin smoke, warm light that flickers and walks slowly. The same fire as the torch is one family in color and movement.
 
-## Эталон
+## Reference
 
-- **Модель оригинала** (замер меша): кольцо камней шириной около 1,8 м, зола на 4 см выше центра, шалаш поленьев до 45 см над центром, его подножие шириной около 0,9 м. Земля — около 45 см под центром. Пламя оригинала — около 1,2 м.
-- **Высота пламени.** По формуле Хескестада `L = 0,235·Q^0,4 − 1,02·D` костёр шириной 0,9 м даёт среднюю высоту около 0,7–1,1 м при 100–200 кВт; кончики взлетают раза в полтора выше. Это оценка по формуле, не замер.
-- **Пыхтение.** Частота `1,5 / √D`: при 0,9 м — около 1,6 Гц, почти втрое медленнее головки факела.
-- **Вид.** Пламя не сплошное: языки между поленьями, у основания шире, выше рвутся. Искры летят вверх и гаснут за 1–2 с. Дым сухих дров тонкий и серый.
+- **Model of the original** (measuring of)the mesh: a ring of stones about 1,8 m wide, ash on 4 cm above the center, a hut of logs up to 45 cm above the center, its foot width is about 0,9 m. Earth - about 45 cm under the center. The flame of the original - about 1,2 m.
+- **Height of flame.** According to Heskestad's `L = 0,235·Q^0,4 − 1,02·D` formula, a fire with a width of 0,9 m gives an average height of about 0,7–1,1 m at 100–200 kW; the tips fly up to one and a half times higher. It's a formula score, not a meter.
+- **Puffing.**  `1,5 / √D` frequency: at 0,9 m, about 1,6 Hz, almost three times slower than the torch head.
+- **Type.** The flames are not continuous: the tongues between the deer, at the base are wider, higher tear. The sparks fly up and out beyond 1–2 s The smoke of dry wood is thin and grey.
 
-## Способ
+## Approach
 
 `scripts/content/fire/campfire_set.py`:
-- **Шесть пламён** из атласа факела (`OWN_TORCH_FLAME.TGA`, SmallFlame01, [заметка](../wall-torch/flame-sim.md)): среднее 80 × 124 см, два рядом по 62 × 96 см, три между поленьями по 42 × 65 см. Каждое играет со своей скоростью, 34–46 ячеек в секунду, поэтому вместе они не повторяются. Тексель у среднего — около 6 мм.
-- **Языки-частицы** того же атласа рождаются по кругу 40 см, поднимаются и гаснут.
-- **Искры** — эффект факела с другими числами. **Дым** — кадры симуляции, [заметка о дыме](../smoke/README.md); в первых трёх кругах был клуб дыма хижин порта.
-- **Свет.** Своя лампа костра получает цвет пламени факела, мерцание от широкого пламени и качание 2 см при 1 Гц; стоит в 55 см над центром. Костру без лампы лампа добавляется.
-- **Марево** (16.11.2026, `campfire-7`; с новым дымом — `campfire-8`): спрайты без цвета над пламенем сдвигают кадр за собой, [заметка](../../../render-features/2026-11-16-heat-haze/README.md).
-- **Слой.** У костра убираются `FIRE_HOT`, `FIRE_SPARKS` и дым оригинала `FIRE_SMOKE` под `FIRE_HOT` — каждый своим номером: слой, убирая объект, оставляет его дочерние на месте. Один костёр базы без огня (24716) не трогается.
+- **Six flames** from the torch atlas (`OWN_TORCH_FLAME.TGA`, SmallFlame01, [note](../wall-torch/flame-sim.md)): the average 80 × 124 cm two side by side on 62 × 96 cm, three between poles on 42 × 65 cm. Each plays at its own speed, 34–46 cells per second, so together they don't repeat. Tex at medium - about 6 mm.
+- **Particle languages** the same atlas is born in a circle 40 cm, rise and fade.
+- **Sparks** — torch-effect. **Smoke** — simulation, [smoke-note](../smoke/README.md); the first three laps had a smoke club of port huts.
+- **Light.** Its fire lamp gets the color of the flame of the torch, flickering from a wide flame and swinging 2 cm at 1 Hz; it is 55 cm above the center. A fire without a lamp lamp is added.
+- **marev** (16.11.2026, `campfire-7`; new smoke – `campfire-8`): Sprites without color over flames shift frame behind them, [note](../../../render-features/2026-11-16-heat-haze/README.md).
+- **Layer.** At the fire, `FIRE_HOT`, `FIRE_SPARKS` and the original `FIRE_SMOKE` smoke are removed under `FIRE_HOT` - each with its own number: the layer, removing the object, leaves its daughters in place. One base fire without fire (24716) is not touched.
 
-## Журнал
+## Log
 
-**16.11.2026, три круга до показа.**
-1. Широкое пламя Flame03 (карточка 56 × 104 см). Пламя вышло ниже поленьев: в ячейке Flame03 огонь занимает треть высоты. При размере костра его тексель был бы больше сантиметра, атлас отложен.
-2. Всё из атласа факела, среднее пламя 46 × 71 см. Снова мало: размер огня считался от костра шириной 0,5 м, а подножие шалаша — 0,9 м, и пламя оригинала около 1,2 м.
-3. Огонь увеличен в 1,75 раза (числа «Способа»). На кадрах шести видов пламя по высоте близко к оригиналу, языки чётче, поленья видны сквозь огонь. Дым уменьшен и разрежен: в первом круге он шёл бурыми клубами.
+**16.11.2026, three-lap.**
+1. Wide flame Flame03 (56 × 104 cm). The flames came out below the logs: in the Flame03 cell, the fire occupies a third of the height. If the fire was larger than a centimeter, the atlas would have been postponed.
+2. All from the torch atlas, average flame 46 × 71 cm. Again not enough: the size of the fire was considered from the fire width 0,5 m, and the foot of the hut - 0,9 m, and the flame of the original about 1,2 m.
+3. Fire increased by 1,75 times (number "Method"). In the frames of six types of flames in height close to the original, the languages are clearer, logs are visible through the fire. Smoke is reduced and rarefied: in the first round he went brown clubs.
 
-Кадры и клипы — на Mac (без трассировки и GI): `.bench/campfire/`.
+Footage and clips - on Mac (without tracing and GI): `.bench/campfire/`.
 
-**16.11.2026 — под костром оставался дым оригинала.** Замечание пользователя по клипам нового дыма: «есть два дыма. Одновременно и новый нормальный, и старый хреновый», затем обведённый столб над костром: «у основного очага ты еще не убрал плохой кусок дыма». Проверка: костёр снят набором без единого своего дыма — столб бурых клубов остался. Причина: `FIRE_SMOKE` оригинала — дочерний объект `FIRE_HOT`, а слой, убирая объект, поднимает его дочерние на его место (`removeLayerVob`); я считал, что они уходят вместе с ним. Так было у 42 костров во всех наборах с `campfire-1` по `campfire-8`, включая включённые в игру. В `campfire-9` дым оригинала убирается своим номером (88 удалений вместо 46). Включено в рабочий контент набором `working-28` по слову пользователя «Да, включай» (17.11.2026). Перепись дочерних у удалённых объектов по всем слоям: у факелов, жаровен и очагов такого нет; у очагов остаётся один огонь оригинала под полом дома (21766), он не трогается.
+**16.11.2026 — the smoke of the original was left behind.** User's comment on new smoke clips: There "are two smokes. At the same time, the new normal and the old shitty,"then a circled pole over the fire: You have "not yet removed a bad piece of smoke from the main hearth". Check: the fire was removed by a set without a single smoke - a column of brown clubs remained. The reason: the original `FIRE_SMOKE` is a daughter object of `FIRE_HOT`, and the layer, removing the object, raises its daughters in its place (`removeLayerVob`); I thought they were leaving with him. This was the case with 42 fires in all sets from `campfire-1` to `campfire-8`, including those included in the game. In `campfire-9`, the original smoke is removed by its own number (88 removals instead of the original smoke 46). Included in the working content by the `working-28` set by the user's word "Yes, turn on" (17.11.2026). Census of daughters at remote objects on all layers: torches, roasters and foci there is no such thing; the fires have one fire of the original under the floor of the house (21766), it does not move.
 
-## Приёмка
+## Acceptance
 
-По клипам пары «оригинал | наше» ночью и днём, с 4 и 9 м: глазом пользователя. Ограждения: пламя не выше 1 м над золой, не закрывает поленья сплошным пятном, цена в кадре — в шуме.
+The clips of the pair "original | ours" night and day, with 4 and 9 m: the eye of the user. Fences: the flame is not higher than 1 m above the ash, does not cover the logs with a solid stain, the price in the frame is in noise.
 
-## Ryzen: вид и цена (17.11.2026)
+## Ryzen: view (17.11.2026)
 
-По слову пользователя «Давай на Ryzen и замер». RTX 3080, Vulkan, трассировка и GI включены.
+According to the user, "Let's go to Ryzen and measure.". RTX 3080, Vulkan, tracing and GI included.
 
-- **Вид.** Костёр, три жаровни и три камина сняты набором `working-28` (1600 × 1200); костёр и камины — ещё и контрольным набором `fire-control-1` (тот же набор без `campfire-9`, `brazier-4`, `hearth-3`). Пламя, искры, дым и марево работают, поломок кадра нет. Кадры — `.bench/fire-ryzen/`.
-- **Цена.** `scripts/perf-content.sh fire-control-1 working-28 fires harbour-night`, окно 1728 × 1117, A B B A:
+- **Type.** Fire, three braziers and three fireplaces removed by set `working-28` (1600 × 1200); fire and fireplaces - also a `fire-control-1` control set (the same set without the `campfire-9`, `brazier-4`, `hearth-3`). Flames, sparks, smoke and haze work, there is no breakage of the frame. Footage — `.bench/fire-ryzen/`.
+- **Cost.** `scripts/perf-content.sh fire-control-1 working-28 fires harbour-night`,  1728 × 1117, A B B A:
 
-| Место | p50 A → B, мс | Δ p50 | p95 A → B, мс | Δ p95 | Вердикт стенда |
+| Place | p50 A → B, ms | Δ p50 | p95 A → B, ms | Δ p95 | The verdict of the test bench |
 |---|---|---|---|---|---|
-| `fires` (костёр ночью и днём, жаровня, широкий камин) | 7,26 → 7,45 | +2,6 % | 8,33 → 8,66 | +4,0 % | в пороге |
-| `harbour-night` (ночной порт) | 7,63 → 7,64 | +0,2 % | 9,17 → 9,20 | +0,3 % | в шуме |
+| `fires` (fire by night and day, roasting, wide fireplace) | 7,26 → 7,45 | +2,6 % | 8,33 → 8,66 | +4,0 % | doorstep |
+| `harbour-night` (nightport) | 7,63 → 7,64 | +0,2 % | 9,17 → 9,20 | +0,3 % | noiselessly |
 
-  По видам (p50, один повтор A и два B): костёр с маревом — в пределах разброса повторов (±0,15 мс), жаровня и камин с пятью огнями — около +0,2 мс. Отдельного вклада прохода марева на этих видах не видно.
+  By type (p50, one repeat A and two B): fire with marsh - within the repetition spread (±0,15 ms), brazier and fireplace with five lights - about +0,2 ms. Separate contribution of the passage of the hare on these species is not visible.
 
-Дым костра днём на Ryzen едва виден, как и на Mac; плотность не подбиралась.
+The smoke of the fire during the day on Ryzen is barely visible, as on the Mac; density not matched.
 
-## Как пересобрать
+## How to reassemble
 
 ```sh
 C="uv run --no-project --with numpy python scripts/content/fire/campfire_set.py"
@@ -81,4 +81,4 @@ $C layer --base ~/.cache/gothic-ai/base/<отпечаток>
 $C pack --set campfire-6
 ```
 
-Набор для съёмки — `building_set.py compose campfire-view-6 <рабочий набор> campfire-6`: части нужны атлас факела и часть дыма `smoke-*` из рабочего набора.
+Set for shooting – `building_set.py compose campfire-view-6 <рабочий набор> campfire-6`: parts need a torch atlas and some `smoke-*` smoke from the working set.

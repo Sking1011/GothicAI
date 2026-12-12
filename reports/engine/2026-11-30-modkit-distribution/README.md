@@ -1,47 +1,47 @@
-# Дистрибуция модов (`.gmod`, SHA-256, HTTPS-установка, экспорт, каталог) и пересборка лаунчера
+# Mod distribution (`.gmod`, SHA-256, HTTPS installation, export, catalog) and reassembly of the launcher
 
-Дата: 2026-11-30
-Область: `launcher/core`, `launcher/app`, `scripts/gothic_mod.py`
+Date: 2026-11-30
+The Domain: `launcher/core`, `launcher/app`, `scripts/gothic_mod.py`
 
-## 1. Цель и эталон с числами
+## 1. Goal and quantitative reference
 
-После появления менеджера модов в лаунчере (`ModsPanel.svelte`), Mod-UI v1.2 и встроенного In-Game Mod Hub (`PR #1901`, `F11` / `Alt+M`) не хватает замкнутого цикла распространения модов между автором и игроком:
-- автор может упаковать один мод командой `gothic-mod pack`, но нет проверки `.gmod` перед публикацией, нет массовой сборки релиза (`catalog.json` + `.gmod`) и нет экспорта мода из лаунчера;
-- игрок может поставить локальный `.gmod`, но не может вставить HTTPS-ссылку на релиз (например, GitHub Releases) с проверкой SHA-256;
-- нужно подтвердить чистую пересборку бандла лаунчера (`svelte-check`, `vite build`, `scripts/build-launcher.sh --no-install` с проверкой `codesign` и entitlement микрофона).
+After the appearance of the mod manager in the launcher (`ModsPanel.svelte`), Mod-UI v1.2 and built-in In-Game Mod Hub (`PR #1901`, `F11` / `Alt+M`) lacks a closed cycle of mod distribution between author and player:
+- the author can pack one mod with the `gothic-mod pack` command, but there is no `.gmod` check before publication, no mass release assembly (`catalog.json` + `.gmod`) and no export mod from the launcher;
+- the player can put a local `.gmod`, but cannot insert a HTTPS link to the release (e.g. GitHub Releases) with verification SHA-256;
+- you need to confirm a clean reassembly of the launcher bundle (`svelte-check`, `vite build`, `scripts/build-launcher.sh --no-install` with `codesign` and entitlement microphone check).
 
-**Эталонные числа и лимиты:**
-- Формат архива: детерминированный ZIP (`.gmod`), фиксированное время записей `(2026, 1, 1, 0, 0, 0)`, сортировка путей, права `0o644 << 16`, корневая папка `<mod_id>/` с `mod.json`. Повторная упаковка той же папки даёт побайтно одинаковый `sha256`.
-- Безопасность установки: только `https://` для удалённых ссылок (запрет `http://`, `file://`, `ftp://`), потоковая загрузка чанками `64 КиБ`, жёсткий лимит загрузки `256 МиБ` (`MAX_ARCHIVE_DOWNLOAD_BYTES`), таймаут `30 с`, лимит распакованного размера `512 МиБ` (`MAX_ARCHIVE_UNCOMPRESSED_BYTES`), запрет zip-slip (`..`, абсолютные пути, `\`), запрет симлинков, запрет исходников и оригинальных форматов Gothic (`FORBIDDEN_PACK_EXTS`).
-- Проверка целостности: опциональный `expected_sha256` (строго 64 hex-символа) сверяется **до** распаковки в `mods_dir`.
-- Каталог релиза (`catalog.json`, `schema_version = 1`): список модов с `id`, `version`, `sdk_api`, `title`, `description`, `dependencies`, `load_after`, `conflicts`, `file`, `url`, `sha256`, `size_bytes`.
+**Reference numbers and limits:**
+- Archive format: deterministic ZIP (`.gmod`), fixed `(2026, 1, 1, 0, 0, 0)` write time, path sorting, `0o644 << 16` rights, `<mod_id>/` root folder with `mod.json`. Repackaging the same folder gives the same byte `sha256`.
+- Installation security: `https://` only for remote links ( `http://`, `file://`, `ftp://`), streaming with `64 КиБ` bunks, hard download limit of `256 МиБ` (`MAX_ARCHIVE_DOWNLOAD_BYTES`),  `30 с` timeout, `512 МиБ` (`MAX_ARCHIVE_UNCOMPRESSED_BYTES`) unpacked size limit, zip-slip (`..`, absolute paths, `\`), banning simlinks, source and original formats Gothic (`FORBIDDEN_PACK_EXTS`).
+- Integrity Check: Optional `expected_sha256` (strictly 64 hex character) is verified by **up to** unpacking in `mods_dir`.
+- Release catalogue (`catalog.json`, `schema_version = 1`): list of mods with `id`, `version`, `sdk_api`, `title`, `description`, `dependencies`, `load_after`, `conflicts`, `file`, `url`, `sha256`, `size_bytes`.
 
-## 2. Как это решают другие и их ловушки
+## 2. How Others Solve It and Their Traps
 
-| Система | Подход | Ловушка | Наше решение |
+| System system | Approach | Trap | Our solution |
 |---|---|---|---|
-| **Factorio Mod Portal / Thunderstore** | ZIP-архив с `info.json` + JSON-каталог с SHA-1/SHA-256 | Недетерминированные ZIP-архивы (mtime) ломают повторяемость хэшей при пересборке | Детерминированный ZIP (`DETERMINISTIC_ZIP_TIME`, сортировка, `0o644`) в обоих местах (`gothic_mod.py` и `launcher/core/mods.py`) |
-| **Загрузка модов по URL в лаунчерах** | `urlopen(url).read()` целиком в память | OOM / забитый диск на битом или враждебном сервере, SSRF через `file://` | Строгий запрет не-HTTPS схем, проверка `Content-Length` + потоковая запись чанками `64 КиБ` во временный файл с жёстким лимитом `256 МиБ` и гарантированной очисткой в `finally` |
-| **Сборка настольного лаунчера** | Правка Svelte без прогона Tauri-сборки | Регрессия TypeScript/Vite или потеря `com.apple.security.device.audio-input` при подписи | Проверяем `bun run check`, `bun run build` и `scripts/build-launcher.sh --no-install` (проверяет `codesign --verify --strict` и entitlement микрофона) |
+| **Factorio Mod Portal / Thunderstore** | ZIP-archive with `info.json` + JSON directory SHA-1/SHA-256 | Undetermined ZIP Archives (mtime) break hash repeatability when reassembled | deterministic ZIP (`DETERMINISTIC_ZIP_TIME`, sorting `0o644`) in both places (`gothic_mod.py` and `launcher/core/mods.py`) |
+| **Downloading modes by URL in launchers** | `urlopen(url).read()` memory | OOM / clogged disk on a bit or hostile server, SSRF via `file://` | Strict ban is not-HTTPS check-up `Content-Length` + streaming by chunks `64 КиБ` a time file with a fixed limit `256 МиБ` and guaranteed cleaning in `finally` |
+| **Desktop launcher assembly** |  Svelte editing without running Tauri build |  TypeScript/Vite Regression or `com.apple.security.device.audio-input` Loss on Signature | Check `bun run check`, `bun run build` and `scripts/build-launcher.sh --no-install` (checks the `codesign --verify --strict` and entitlement microphone) |
 
-## 3. Возможности и пробелы текущего кода
+## 3. Opportunities and gaps of current code
 
-- **Уже есть:** `install_archive`, `remove_mod`, `inspect_mods`, `toggle_mod` в `launcher/core/src/gothic_launcher/mods.py`; RPC `mods.list|toggle|install|remove|ensure_dir` в `control.py`; CLI `gothic-launcher mods ...`; `ModsPanel.svelte` с локальной установкой `.gmod`; `scripts/gothic_mod.py pack`.
-- **Пробелы, которые закрываем:**
-  1. `launcher/core/src/gothic_launcher/mods.py`: `verify_archive`, `expected_sha256` в `install_archive`, `install_from_url` (HTTPS + лимит + SHA-256), `export_mod` (детерминированный `.gmod` с `sha256`).
-  2. `launcher/core/src/gothic_launcher/control.py` и `cli.py`: RPC `mods.install_url` и `mods.export`; CLI `gothic-launcher mods install <path|https-url> [--sha256 <hex>]` и `gothic-launcher mods export <mod_id> <out.gmod>`.
-  3. `scripts/gothic_mod.py`: команды `verify <archive.gmod> [--sha256 <hex>]` и `pack-catalog <mods_dir> <out_dir> [--base-url <url>]`.
-  4. `launcher/app/src/`: кнопка «Установить по URL…» (HTTPS + опциональный SHA-256), кнопка «Экспорт .gmod» на карточке каждого мода через нативный диалог `save()` и подсказка про `F11 / Alt+M` в игре.
+- **Already:** `install_archive`, `remove_mod`, `inspect_mods`, `toggle_mod` in `launcher/core/src/gothic_launcher/mods.py`; RPC `mods.list|toggle|install|remove|ensure_dir` in `control.py`; CLI `gothic-launcher mods ...`; `ModsPanel.svelte` locally installed `.gmod`; `scripts/gothic_mod.py pack`.
+- **The gaps that we close:**
+  1. `launcher/core/src/gothic_launcher/mods.py`: `verify_archive`, `expected_sha256`  `install_archive`, `install_from_url` (HTTPS + limit + SHA-256), `export_mod` (deterministic `.gmod` with `sha256`).
+  2. `launcher/core/src/gothic_launcher/control.py` and `cli.py`: RPC `mods.install_url` and `mods.export`; CLI `gothic-launcher mods install <path|https-url> [--sha256 <hex>]` and `gothic-launcher mods export <mod_id> <out.gmod>`.
+  3. `scripts/gothic_mod.py`:  `verify <archive.gmod> [--sha256 <hex>]` teams and `pack-catalog <mods_dir> <out_dir> [--base-url <url>]`.
+  4. `launcher/app/src/`: the button "Install by URL…" (HTTPS + optional SHA-256), "export .gmod"button on each mode card via native `save()` dialogue and `F11 / Alt+M` hint in the game.
 
-## 4. Критерии приёмки
+## 4. Acceptance criteria
 
-1. **Python-тесты (`launcher/core/tests/test_mods.py`, `scripts/tests/test_gothic_mod.py`):**
-   - `verify_archive` и `install_archive(..., expected_sha256=...)` (успех и отказ при несовпадении SHA-256).
-   - `install_from_url` (HTTPS + SHA-256, отказ для `http://`/`file://`, несовпадение SHA-256, превышение лимита байт с удалением временного файла).
-   - `export_mod` (побайтная детерминированность и совпадение с `gothic_mod.py pack`, round-trip экспорт → проверка → установка).
-   - `Control` RPC (`mods.install_url`, `mods.export`) и CLI (`gothic-launcher mods install --sha256`, `export`, `gothic-mod verify`, `pack-catalog`).
-2. **Сборка лаунчера:**
-   - `bun run check` (`svelte-check`) — 0 ошибок и предупреждений.
-   - `bun run build` (`vite build`) — успешно.
-   - `scripts/build-launcher.sh --no-install` — собран и подписан `Gothic AI.app` с проверенным entitlement микрофона (рабочий `/Applications/Gothic AI.app` не перезаписывается).
-3. **Проверки репозитория:** `python3 scripts/check.py run`, `engine_layers.py`, `debt.py` и зелёный `CI/tests`.
+1. **Python-test (`launcher/core/tests/test_mods.py`, `scripts/tests/test_gothic_mod.py`):**
+   - `verify_archive`  `install_archive(..., expected_sha256=...)` (Success and Failure in Discordance SHA-256).
+   - `install_from_url` (HTTPS + SHA-256, failure for `http://`/`file://`, SHA-256 mismatch, byte limit exceeding with deletion of temporary file).
+   - `export_mod` (byte-byte determination and matching with `gothic_mod.py pack`, round-trip export → verification → installation).
+   - `Control` RPC (`mods.install_url`, `mods.export`) and CLI (`gothic-launcher mods install --sha256`, `export`, `gothic-mod verify`, `pack-catalog`).
+2. **Launcher assembly:**
+   - `bun run check` (`svelte-check`) — 0 errors and warnings.
+   - `bun run build` (`vite build`) — successfully.
+   - `scripts/build-launcher.sh --no-install` — assembled and signed `Gothic AI.app` with a verified entitlement microphone (working `/Applications/Gothic AI.app` is not overwritten).
+3. **Repository checks:** `python3 scripts/check.py run`, `engine_layers.py`, `debt.py` green `CI/tests`.

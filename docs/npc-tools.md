@@ -1,38 +1,38 @@
-# Инструменты NPC: живой мир
+# NPC tools for a living world
 
-Статус: Сделки, восприятие, карточки, общая беседа, проводник, встречи, поручения и сундуки работают; развитие — в [плане и журнале](#план-и-журнал).
+Status: Deals, perceptions, cards, general conversation, guide, meetings, errands and chests work; development [plan](#plan-and-log).
 
-## Как работает сейчас
+## How it works now
 
-Модель получает условия сделки, цены, сведения о доверии и преступлениях, поручения и результаты квестовых инструментов на английском. Окно сделки и уведомления игроку используют язык игры. Сервер формирует обе версии из одних условий, сохраняя ID, количество и срок. Для предметов в контексте сделки используется английское название по ID, если оно есть в справочнике. Имена из установки и цитаты сохраняются.
+Model receives the terms of the transaction, prices, information about trust and crimes, orders and results of quest instruments in English. The deal window and player notifications use the language of the game. The server generates both versions from the same conditions, saving ID, quantity and term. For items in the context of the transaction, the English name for ID is used, if it is in the reference book. Names from the installation and quotes are saved.
 
 The model receives English instructions for appraising, proposing and withdrawing deals, including the guide and meeting hints. A cover story supplied in `cover.vouch` is speech and uses the game language.
 
-Для внутреннего контекста разговора сервер берёт английские описания из `characters.json`, `lore.json` и `places.json`. Например, Кавалорн получает один и тот же факт о пещере бандитов и в русском, и в польском сеансе. В старых наборах мира у факта может быть только исходный текст. В этом случае он остаётся доступен NPC. Оригинальные цитаты и реплики игрока сохраняют свой язык.
+For the internal context of the conversation, the server takes English descriptions from `characters.json`, `lore.json` and `places.json`. For example, Cavalorn gets the same fact about the bandits’ cave in both the Russian and Polish séances. In the old sets of the world, a fact can only have source text. In this case, it remains available NPC. Original quotes and lines of the player keep their language.
 
-Язык произносимых реплик задаёт сеанс игры (`game.language` / `GAME_LANG`, иначе язык установленного издания). Обычный разговор, быстрый ответ, сплетни и генерируемые квестовые диалоги получают это требование до вызова модели. Текст ответа отправляется в субтитры и синтез речи. Основной блок обстановки описывает на английском время, инвентарь, намерение и текущую реакцию тела. Имена предметов и персонажей берутся из игры. Восприятие и память описывают увиденное на английском. Время, место и источник отделяют личное наблюдение от показания свидетеля. Имена, слова героя и идентификаторы улик сохраняются при передаче модели. Перенос остальных служебных шаблонов на английский отслеживается в [#2076](https://github.com/kaifaty/GothicAI/issues/2076).
+The spoken language is defined by the game session (`game.language` / `GAME_LANG`, otherwise the language of the established edition). Ordinary conversation, quick response, gossip, and generated quest dialogues get this requirement before the model is called. Text of the answer is sent to subtitles and speech synthesis. The basic setting unit describes in English the time, inventory, intention and current body response. Item and Character Names are taken from the Game. Perception and memory describe what they see in English. Time, place and source separate personal observation from witness testimony. Names, hero words and evidence identifiers are saved when the model is transferred. Transfer of other service templates to English is tracked in [#2076](https://github.com/kaifaty/GothicAI/issues/2076).
 
-- [npc_tools.py](../server/src/gothic_ai/npc_tools.py) даёт модели намерения, передачу и подбор вещей; [executor.py](../server/src/gothic_ai/executor.py) проверяет намерения и передачу.
-- Предметы в строке «На земле» и проверка `take_item` берутся из одного снимка зрения хода. При переходе от краткой обстановки к полной динамический список инструментов обновляется по новому снимку; явно заданный список сохраняется. Новый обзор или истечение его срока во время ответа модели не меняют список предметов. Подбор в мире исполняется после реплики и может не удаться, если предмет уже исчез; радиусы не менялись.
-- NPC предлагает сделку с учётом игровых цен и может оценить вещи героя через `appraise_deal`. Герой принимает условия клавишей `Y` или отклоняет клавишей `N`. Доступны долги, прощение, возмещение краж, плата за молчание и прикрытие (`--no-cover` или `--no-crimes`). Поручения, опыт и обучение ведёт [contracts.py](../server/src/gothic_ai/contracts.py). [Сделки](#сделки)
-- [purse.py](../server/src/gothic_ai/purse.py) держит в `propose_deal` пределы `purse` из `gamedata/stash.json`: Ксардас даёт деньги только по просьбе в текущей встрече, до 50 даром за ветку и до 200 неоплаченного долга; награды поручений не ограничены, удаление записи NPC снимает пределы.
-- Только бандит может включить в `propose_deal` условие `truce{hours}` на 1–24 игровых часа. Откуп — золото или вещи героя за это условие. Для `truce` игровое время должно быть известно до обмена. После `Y` обмен исполняется, факт перемирия пишется в хронику, ультиматум снимается; начатые и отложенные нападения шайки прекращаются сразу, без ожидания конца реплики. Уговор защищает от нападения этого NPC и его шайки (бандиты в разговоре или в том же месте при сделке); в обстановке виден срок. Новое оружие наголо, удар, кража или убийство своего разрывают уговор; прежние претензии его не отменяют. Повод от разрыва действует только до срока последнего уговора; новое перемирие перекрывает старый разрыв. [parley.py](../server/src/gothic_ai/parley.py) также даёт бандитам `ultimatum{demand, seconds}` (10–60 с). `--no-parley` выключает эти условия и возвращает прежнюю драку по намерению модели.
-- Условие `secret: client_name|client_place` в `propose_deal` продаёт известную бандиту тайну об охоте на героя: имя Декстера или место его логова. Минимальная плата золотом — 10 у `BDT_1013`, 150 у Браго; меньшую цену код отклоняет до обмена. После принятия сделки NPC раскрывает её через `tell_secret{secret}`. Без оплаты инструмент требует победы героя с последующим `calm` либо ванильной дружбы `BDT13_FRIEND` у `1013`; простая просьба или угроза не служит рычагом. Факт раскрытия, ванильные последствия и отдельный слух создаёт [bounty.py](../server/src/gothic_ai/bounty.py), повторный вызов их не дублирует. Подробно — [ступени знания](npc-agent.md#как-работает-сейчас).
-- [witnesses.py](../server/src/gothic_ai/witnesses.py) применяет прикрытие героя сделкой и страх: слова алиби не служат уликой, а другой источник правды раскрывает солгавшего свидетеля. `ask_witness{about}` спрашивает и о другом NPC: правдивое показание считает код. В подсказке свидетелю нет «без доспеха», если герой был без доспеха всё время: иначе модель произносит это вслух; надетый доспех свидетель называет. Ошибка одного дальнего вопроса не задерживает остальные; после трёх неудачных попыток вопрос снимается с записью в лог и `inquiry_lapsed`. Ответ `None` без смены ветки тоже снимает вопрос. `blame{who, crime}` даёт пострадавшему решить, кого винить; правда кода проверяется возвратом вещи ([третья волна](npc-wave3.md#как-работает-сейчас)). Ответ свидетеля спрашивающий слышит в своём ходе `witness`: тот ждёт, пока кончится начатый ход, и первым шагом требует вызова (`event_turn(act=True)`, `tool_choice="required"`) — `catch_lie` или `set_intent`, так что «соврал» без поимки не остаётся. Если герой в своей фразе называет знакомого из списка («спроси Ватраса»), обстановка говорит об этом и напоминает, что спрашивает только вызов `ask_witness`.
-- [perception.py](../server/src/gothic_ai/perception.py) даёт обеим моделям видимое NPC, знакомые имена и `look`; [characters.py](../server/src/gothic_ai/characters.py) — карточки характера для слов и решений. При загрузке сейва таймер `npc_views` сбрасывается; откат игровых часов не задерживает следующие сообщения.
-- [group.py](../server/src/gothic_ai/group.py) ведёт общую беседу: соседи слышат реплики, говорят по очереди, могут окликать друг друга. Окликнутый отвечает в ходе `answer` (только `set_intent`); его не получают тот, кто ждёт ответа свидетеля, спрашивающий на показание свидетеля (ход `testimony`) и свидетель, которого окликнули вопросом `ask_witness`: он говорит только по своей подсказке показания. [interject.py](../server/src/gothic_ai/interject.py) выбирает вмешательство через быструю модель; свидетеля, пока его спрашивают, она не спрашивает.
-- [guide.py](../server/src/gothic_ai/guide.py) ведёт героя, [meetings.py](../server/src/gothic_ai/meetings.py) назначает встречи через сделку; [errands.py](../server/src/gothic_ai/errands.py) исполняет поручения «рассказать» и «отнести»: рядом телом, вдали итоговым фактом.
-- [chests.py](../server/src/gothic_ai/chests.py): NPC ходит к своему сундуку и помнит содержимое; незаметную пропажу обнаруживает при открытии.
+- [npc_tools.py](../server/src/gothic_ai/npc_tools.py) gives models of intention, transfer and selection of things; [executor.py](../server/src/gothic_ai/executor.py) checks intent and transmission.
+- Items in the "On the Ground" line and `take_item` check are taken from a single shot of the course view. When moving from a brief setting to a full dynamic list of tools is updated with a new image; clearly defined list is retained. A new review or its expiration date during the model response does not change the list of items. Selection in the world is performed after a line and may not succeed if the object has already disappeared; radiations didn't change.
+- NPC offers a deal taking into account the game prices and can evaluate the things of the hero through `appraise_deal`. The hero accepts the `Y` key conditions or rejects the keys `N`. Debts, forgiveness, reimbursement of thefts, silence and cover fees (`--no-cover` or are available `--no-crimes`). Instructions, experience and training lead [contracts.py](../server/src/gothic_ai/contracts.py). [Deals](#deals)
+- [purse.py](../server/src/gothic_ai/purse.py)  `propose_deal` keeps `purse` limits from `gamedata/stash.json`: Xardas gives money only on request in the current meeting, up to 50 free per branch and up to 200 unpaid debt; rewards of orders are unlimited, deleting NPC records removes limits.
+- Only a bandit can include in `propose_deal` condition `truce{hours}` on 1–24 game-hour. Gold or the hero's belongings for this condition. For `truce`, the playing time must be known before the exchange. After `Y`, the exchange is executed, the fact of the truce is written in the chronicle, the ultimatum is removed; the gangs’ attacks started and delayed cease immediately, without waiting for the end of the line. The agreement protects against attack by this NPC and its gangs (thugs in conversation or in the same place in a transaction); timeline. New weapons head, hit, steal or kill their own break the agreement; the previous claims are not cancelled. The reason for the break is valid only until the last agreement is made; new truce closes old gap. [parley.py](../server/src/gothic_ai/parley.py) it also gives bandits `ultimatum{demand, seconds}` (10–60 s QQ). `--no-parley` turns off these conditions and returns the previous fight at the model's intention.
+-  `secret: client_name|client_place` 's `propose_deal` condition sells a notorious bandit a secret about the hero hunt: Dexter's name or the location of his lair. Minimum gold payment – 10 for `BDT_1013`, 150 for Brago; lower price code rejects prior to exchange. After the transaction is accepted, NPC discloses through the `tell_secret{secret}`. Without payment, the instrument requires a hero’s victory followed by `calm` or a vanilla `BDT13_FRIEND` friendship `1013`; A simple request or threat is not a lever. The fact of disclosure, vanilla consequences and individual hearing creates [bounty.py](../server/src/gothic_ai/bounty.py), re-calling them does not duplicate. Detailed — [knowledge](npc-agent.md#how-it-works-now).
+- [witnesses.py](../server/src/gothic_ai/witnesses.py) he uses cover for a deal and fear: the words of an alibi do not serve as evidence, and another source of truth reveals the lying witness. `ask_witness{about}`  NPC: A true testimony counts the code. In the hint to the witness there is no "without armor" if the hero was without armor all the time: otherwise the model says it out loud; the witness's armour is called. The error of one long-term question does not delay the rest; after three unsuccessful attempts, the question is removed with an entry in the log and `inquiry_lapsed`.  `None` 's answer without changing the branch also removes the question. `blame{who, crime}` it lets the victim decide who to blame; the truth of the code is checked by returning the thing ([third-wave](npc-wave3.md#how-it-works-now)). The questioner hears the witness’ answer in his course `witness`: he waits until the turn started, and the first step requires a call (`event_turn(act=True)`, `tool_choice="required"`) — `catch_lie` or `set_intent`, so that "liar" without catching does not remain. If the hero in his phrase calls a friend from the list ("ask Vatras"), the situation says this and reminds that he asks only a call `ask_witness`.
+- [perception.py](../server/src/gothic_ai/perception.py) gives both models visible NPC, familiar names and `look`; [characters.py](../server/src/gothic_ai/characters.py) — character cards for words and decisions. When you load a save, the `npc_views` timer is reset; the rollback of the game clock does not delay the following messages.
+- [group.py](../server/src/gothic_ai/group.py) conducts a general conversation: neighbors hear lines, speak in turn, can call each other. The Occultated responds in `answer` (only `set_intent`); it is not received by the one who is waiting for the answer of the witness, the questioning of the witness ( `testimony` move) and the witness who is called `ask_witness`: he speaks only on his own prompt of the testimony. [interject.py](../server/src/gothic_ai/interject.py) intervention through a rapid model; when the witness is asked, she does not ask.
+- [guide.py](../server/src/gothic_ai/guide.py)  [meetings.py](../server/src/gothic_ai/meetings.py) makes appointments through a deal; [errands.py](../server/src/gothic_ai/errands.py) executes the instructions "to tell" and "take": near the body, far away the final fact.
+- [chests.py](../server/src/gothic_ai/chests.py): NPC he goes to his chest and remembers the contents; discovery of the missing when opened.
 
-Факт принятой сделки записывается сразу после обмена, до следующих запросов к игре: оплаченная тайна уже доступна, пока окно сделки закрывается. Общие ванильные последствия `tell_secret` не повторяются для разных тайн или бандитов; ошибки игры возвращаются как отказ инструмента, а повтор после таймаута сверяется с родной переменной раскрытия.
+The fact of the accepted transaction is recorded immediately after the exchange, before the following requests for the game: the paid secret is already available while the transaction window closes. Common vanilla effects of `tell_secret` do not repeat for different mysteries or bandits; game errors return as a tool failure, and the repeat after a timeout is checked against the native disclosure variable.
 
-Выключить в `gothic-ai serve`: `--no-chests`, `--no-lead`, `--no-meet`, `--no-errands`, `--no-interject`, `--no-bounty` (тайны охоты и условие `secret`). Без проводника встречи и поручения тоже отключены. У сделок, карточек, восприятия и общей беседы отдельных выключателей нет; `GOTHIC_AI=0` выключает весь мост игры. Новые условия сделок по преступлениям недоступны с `--no-crimes`.
+Turn off in `gothic-ai serve`: `--no-chests`, `--no-lead`, `--no-meet`, `--no-errands`, `--no-interject`, `--no-bounty` (Hunting Mysteries and Conditions `secret`). Without a guide, meetings and errands are also disabled. Transactions, cards, perceptions and general conversations have no individual switches; `GOTHIC_AI=0` shut off the entire bridge of the game. New terms of transactions for crimes are not available from `--no-crimes`.
 
-Проверки: сценарии `deal`, `contract`, `group`, `lead`, `meet`, `errand`, `chests`, `bandit_bounty` в [scripts/e2e.sh](../scripts/e2e.sh) и [scenarios/](../server/src/gothic_ai/scenarios/); [test_npc_tools.py](../server/tests/test_npc_tools.py), [test_deals.py](../server/tests/test_deals.py), [test_bounty.py](../server/tests/test_bounty.py), [test_guide.py](../server/tests/test_guide.py); бенч [deal.bench](../scripts/bench/deal.bench).
+Tests: `deal`, `contract`, `group`, `lead`, `meet`, `errand`, `chests`, `bandit_bounty` in [scripts/e2e.sh](../scripts/e2e.sh), and [scenarios/](../server/src/gothic_ai/scenarios/); [test_npc_tools.py](../server/tests/test_npc_tools.py), [test_deals.py](../server/tests/test_deals.py), [test_bounty.py](../server/tests/test_bounty.py), [test_guide.py](../server/tests/test_guide.py); bench [deal.bench](../scripts/bench/deal.bench).
 
-Ограничения: вмешательства требуют быстрого контура; на фразу героя — до трёх голосов. Проводник и поручения запрещены сюжетно защищённым NPC; квестовые вещи не передаются поручением. Замену отсутствующего адресата слуха выбирает код. Преступление прощает только пострадавший, молчание обещает только очевидец; подозрения недостаточно.
+Limitations: Interventions require a fast contour; to the hero's phrase, up to three votes. Guide and instructions are prohibited plot protected NPC; quest items are not handed over by order. Replacement of missing hearing recipient selects code. Only the victim forgives the crime, only the witness promises silence; suspicion is not enough.
 
-Уведомления об отсутствии собеседника и об отказе NPC говорить берутся из `talk_text.py`. Для русского и польского это целые фразы с именами из игры. Имя жертвы следует после отдельной подписи, поэтому его можно оставить в именительном падеже. Действия героя во время разговора и завершение встречи попадают в память NPC по-английски.
+Notifications about the absence of the interlocutor and the refusal of NPC to speak are taken from the `talk_text.py`. For Polish and Russian, these are phrases with names from the game. The name of the victim follows after a separate signature, so it can be left in the nominative case. The actions of the hero during the conversation and the end of the meeting fall into the memory of NPC in English.
 
 ### English chest descriptions
 
@@ -47,7 +47,7 @@ content-convert npc-snapshot "$WORK/base" "$WORK/snapshot"
 
 Copy `$WORK/snapshot/items.json` to the reference path on the machine running the AI server. The snapshot carries the English program fingerprint and covers 896 of 897 vanilla item constructors. The broken Eye of Innos uses game state and retains its in-game name. Keep the generated files outside git. Russian and Polish sessions use the same reference. The usual session language continues to govern NPC speech and subtitles.
 
-## План и журнал
+## Plan and log
 
 2026-12-07. #2076. Added Russian and Polish deal windows and notices. Moved deal results, trust, deeds, errands and quest dialogue context to English.
 
@@ -55,204 +55,204 @@ Copy `$WORK/snapshot/items.json` to the reference path on the machine running th
 
 2026-12-07. #2076. Chest descriptions, tool instructions and inspection notes use English. A private reference from the English edition supplies item labels by script ID.
 
-2026-12-06. В #2076 перенесены на английский описание видимого, результат `look`, строки наблюдений и инструкции свидетелю и собеседнику. Старые записи наблюдений читаются из существующих сохранений.
+2026-12-06. V #2076 translated into English description of the visible, the result `look`, lines of observations and instructions to the witness and the interlocutor. Old records of observations are read from existing save.
 
-2026-12-06. Основной и короткий боевой ход получают английский блок обстановки. Тест разговора с Кавалорном проверяет язык инструкции, текст субтитров и вход синтезатора для русского и польского сеансов.
+2026-12-06. The main and short combat move receive the English block situation. The Cavalorne Conversation Test checks the instruction language, subtitles and synthesizer input for Russian and Polish sessions.
 
-2026-12-06. Первый модуль #2076 — уведомления `TalkDesk` и его записи о событиях. Тест отказа свидетеля проверяет поле `chat_status.detail` в польском сеансе и при настройках по умолчанию.
+2026-12-06. First module #2076 - notices `TalkDesk` and his record of events. Witness refusal test checks `chat_status.detail` field in Polish session and in default settings.
 
-2026-12-06. Описания мира для разговорной модели берутся из общего английского справочника. Язык речи проверяется на двух сеансах Кавалорна в `test_dialogue.py`, доступ к лору по сюжету — в игровом сценарии `knows`.
+2026-12-06. World descriptions for the spoken model are taken from the general English reference book. Speech language is tested in two sessions of Cavalorne in `test_dialogue.py`, access to lore in the plot - in the game scenario `knows`.
 
-2026-11-30. Голосовой торг получает базовые цены из нативного каталога предметов (и мод-предметов). Раньше модель видела только названия и количество. [Протокол v67](protocol.md#сделки-v10)
+2026-11-30. Voice trading gets base prices from the native catalog of items (and mod items). Previously, the model only saw the names and number of. [Protocol v67](protocol.md#deals-v10)
 
-2026-10-31: живой Лобарт, вызывая `ask_witness`, говорил вслух «Хильда, ты видела его утром?». Реплика называла Хильду по имени, и общая беседа давала ей обычный ход `answer` раньше, чем приходила подсказка показания: Хильда выдумывала («Утром его здесь не было… Он всё честно говорит»), а через 10 с поправлялась «я прежде ошиблась». Так было в 2 дублях из 4. Теперь `Witnesses.called` отмечает свидетеля, пока вопрос идёт: `group.py` не даёт ему хода `answer`, `interject.py` не спрашивает его о вмешательстве. Проверки: `test_witnesses.py`, `test_interject.py`, `test_group.py`.
+2026-10-31: lobart, calling `ask_witness`, said aloud, "Hilda, you saw him this morning.?". The remark called Hilda by name, and the general conversation gave her the usual `answer` move before the testimony came up promptly Hilda invented ("He wasn't here in the morning... He's honest"), and through 10 she corrected I "was wrong before.". That was the case in 2 take of 4.  `Witnesses.called` now marks the witness while the question goes: `group.py` doesn't give him `answer`, `interject.py` doesn't ask him about the intervention. Checks: `test_witnesses.py`, `test_interject.py`, `test_group.py`.
 
-2026-10-31: живая Хильда в показании говорила «он был без какого-либо доспеха»: подсказка свидетелю передавала отсутствие доспеха. Теперь `Sightings.words(bare=False)` его опускает, если доспеха не было ни в одном наблюдении; обстановка самого NPC и маскировка не меняются.
+2026-10-31: live Hilda in the testimony said "he was without any armor": the clue to the witness conveyed the lack of armor. Now `Sightings.words(bare=False)` lowers it if there was no armor in any sightings; the environment of NPC and the disguise do not change.
 
-2026-10-29: живой Лобарт ловил ложь на словах после показания Хильды, но не вызывал `catch_lie`, и `Trust.lied` оставался пуст. Причины: Хильда обращалась к нему по имени, и общая беседа давала ему ход `answer` только с `set_intent`; ремарка ответа приходила во время этого хода и уходила в `pending` без своих инструментов. Когда ход `witness` всё же случался, модель говорила «врёшь» и ничего не вызывала (в дублях шортсов — 1 вызов из 4). Теперь показание идёт ходом `testimony` к спрашивающему, ход `answer` ему не даётся, пока он ждёт ответа, реакция ждёт конца начатого хода и первым шагом требует вызова. Проверки: `test_witnesses.py`, `test_group.py`, `test_dialogue.py`, `test_llm_items.py`; `witness` с `LLM=fake` — 13/13; живой `witness` — `caught` и `trust` пройдены («Значит, про «всё утро в городе» ты соврал!» с `catch_lie` С1). Не пройден `far_asked`: на «спроси Ватраса» Лобарт сказал «Встречу Ватраса — спрошу», но `ask_witness` не вызвал.
+2026-10-29: lobart caught lying in words after Hilda's testimony, but did not call `catch_lie`, and `Trust.lied` remained empty. Reasons: Hilda addressed him by name, and the general conversation gave him the `answer` move only with the help of the QuoQ `set_intent`; the response remark came during this turn and went to `pending` without its tools. When the `witness` move did happen, the model said "lie" and did not cause anything (in shorts take-ups – 1 call from the model 4). Now the indication goes `testimony` to the questioner, the `answer` move is not given to him while he waits for the answer, the reaction waits for the end of the move started and the first step requires a call. Checks: `test_witnesses.py`, `test_group.py`, `test_dialogue.py`, `test_llm_items.py`; `witness` with `LLM=fake` — 13/13;  `witness` — `caught` and `trust` passed ("So you lied about "all morning in town"!" with `catch_lie` C1).  `far_asked` not passed: on "ask Vatras" Lobart said "Meet Vatras - ask" but `ask_witness` did not call.
 
-2026-10-29: закрыт и `far_asked`. Обстановка называет знакомых, которых герой предлагает расспросить: слово с заглавной буквы во фразе героя начинается с корня имени («Ватраса», «Малета»; напиток «вино» — не Вино), уже спрошенных не называет. Описание `ask_witness` говорит, что «спрошу» без вызова ничего не делает. Живой `witness` — 12/12: на «спроси Ватрас» Лобарт вызвал `ask_witness` («Спрошу Ватраса при встрече…»), ответ пришёл фактом; `LLM=fake` — 13/13.
+2026-10-29: closed `far_asked`. The situation calls friends, whom the hero proposes to ask: the word with a capital letter in the phrase of the hero begins with the root of the ("name Vatras,"Maletta"; the drink "wine" - not)wine, already asked not to name.  `ask_witness` says that "I’ll ask" without a call does nothing.  `witness` — 12/12: "Lobart" called `ask_witness` ("to Ask Watras I’ll ask")Watras when I meet...; `LLM=fake` — 13/13.
 
-2026-10-22: полный обзор обновляет динамический список инструментов после быстрой реплики и при переходе к ответу разговорной модели: показанная трава доступна для `take_item`. Явное ограничение инструментов сохраняется.
+2026-10-22: the full review updates the dynamic list of tools after a quick line and when moving to the conversational model response: the grass shown is available for the use of the silk `take_item`. The apparent limitation of the instruments remains.
 
-2026-10-22: исправлено расхождение обстановки и `take_item` из хода `9115efd2152a`: проверка использует сохранённый снимок обстановки вместо повторного чтения зрения после ответа модели. Тесты закрепляют истечение снимка за 4,122 с и его замену новым обзором: показанная трава находится, непоказанный гриб отклоняется.
+2026-10-22: corrected the discrepancy between the situation and `take_item` from the course of `9115efd2152a`: the check uses the saved picture of the situation instead of re-reading the vision after the model response. Tests fix the expiration of the image behind 4,122 with and its replacement with a new review: the grass shown is located, the unseen mushroom is deflected.
 
-2026-10-21: таймер `npc_views` сбрасывается при загрузке и защищён от отката игровых часов; сценарий `load_rewind` проверяет поступление сообщения в первые 2 с после загрузки раннего сейва.
+2026-10-21:  `npc_views` timer resets when booting and is protected from rollback of game hours;  `load_rewind` screenplay checks the message to the first 2 after downloading the early save.
 
-2026-10-21: дальние вопросы свидетелям обрабатывают ошибки по отдельности, ограничивают повторы тремя попытками и снимают запрос после `None`, если ветка не изменилась. Проверки: `test_witnesses.py`, `test_gate_rules.py`, `test_gates.py`.
+2026-10-21: long-range questions to witnesses handle errors individually, limit repetitions to three attempts, and remove a request after `None` if the branch has not changed. Checks: `test_witnesses.py`, `test_gate_rules.py`, `test_gates.py`.
 
-2026-10-21: факт оплаты перенесён перед первым запросом после обмена; раскрытие защищено от повторных ванильных эффектов и возвращает отказ при ошибке игры.
+2026-10-21: the payment was postponed before the first request after the exchange; disclosure is protected from repeated vanilla effects and returns failure if a game error occurs.
 
-2026-10-21: `secret` стал условием честного обмена за известную тайну охоты; `tell_secret` проверяет оплату, поражение с `calm` или дружбу `1013`. Браго может вести к `CASTLEMINE_HUT` через `lead`, сохраняя остальные ограничения проводника. Перемирие после успешного обмена и снятие ультиматума выполняются сразу, до остальных запросов к игре.
+2026-10-21: `secret` it was a condition of fair exchange for a known secret of hunting; `tell_secret` checks for payment, loss with `calm` or friendship `1013`. Brago can lead to `CASTLEMINE_HUT` via `lead`, while retaining the remaining conductor constraints. The truce after a successful exchange and the withdrawal of the ultimatum are executed immediately, until the rest of the requests for the game.
 
-2026-10-21: условие `truce` совмещено с условием прохода у ворот и их выключателями; отсутствие часов явно проверяется до обмена.
+2026-10-21:  `truce` condition is combined with gate pass condition and switches; the absence of hours is clearly checked before the exchange.
 
-2026-10-21: повод от разрыва перемирия ограничен сроком последнего уговора; повторный откуп перекрывает прежний разрыв.
+2026-10-21: the reason for the break of the truce is limited to the term of the last agreement; re-sales cover the previous gap.
 
-2026-10-21: добавлены ультиматум бандита и условие сделки `truce`; откуп подтверждается клавишей `Y` и действует на шайку до срока либо нового повода. Проверки: `test_parley.py`, `test_deals.py`, e2e `bandit_parley`.
+2026-10-21: added ultimatum bandit and the terms of the transaction `truce`; the purchase is confirmed by the `Y` key and acts on the gang until the deadline or a new reason. Checks: `test_parley.py`, `test_deals.py`, e2e `bandit_parley`.
 
-Статус: 2026-10-13. Набор обсуждён с автором; первая волна — сделки и восприятие NPC — сделана целиком. Шаги 1–3 (ядро сделки, сделка в сюжете, карточки характера) — [ниже](#сделано-ядро-сделки); шаги 4 (восприятие, протокол v11), 5 (названия мест) и 6 (память увиденного, протокол v12) — [npc-agent.md](npc-agent.md#восприятие-npc). Вторая волна начата, [план](#план-второй-волны). Третья волна — сговор, обман в сделках, вред NPC друг другу — [npc-wave3.md](npc-wave3.md).
+Status: 2026-10-13. Set discussed with author; the first wave – deals and perception of NPC – is made entirely.  1–3 (steps core of the deal, deal in the plot, character cards) — [below](#done-core-of-the-deal); steps 4 (perception, v11), 5 (place names) and 6 (memory of what you saw, protocol v12) — [npc-agent.md](npc-agent.md#perception-npc). Second wave has begun, [plan](#second-wave-plan). Third Wave: Collusion, Deception, and NPC Harming Each Other — [npc-wave3.md](npc-wave3.md).
 
-Связано:
-- [агент NPC](npc-agent.md): быстрый и медленный контуры;
-- [планировщик NPC](npc-scheduler.md);
-- [граф сюжета](story-graph.md): ложь, слухи, расплата за ложь;
-- знания NPC из скриптов, M6 ([knowledge.py](../server/src/gothic_ai/knowledge.py)).
+Linked:
+- [agent NPC](npc-agent.md): fast-and-slow-contours;
+- [planner NPC](npc-scheduler.md);
+- [plot-line](story-graph.md): lies, rumors, payback for lies;
+-  NPC knowledge from scripts, M6 ([knowledge.py](../server/src/gothic_ai/knowledge.py)).
 
-## Задача
+## Task
 
-Мир кажется живым, когда NPC действуют друг на друга и во времени и игрок это видит:
-- двое у ворот обсуждают его ложь;
-- хозяин сам напоминает о долге;
-- пастух на рассвете ждёт там, где договорились.
+The world seems alive when NPC they are in time and they are in time and the player sees it:
+- two at the gates discuss his lies;
+- the owner himself reminds of the duty;
+- the shepherd waits at dawn where agreed.
 
-Сейчас почти всё, что NPC умеют через ИИ, обращено к герою. Нужен набор действий и способ их давать, при котором:
-- действие видно и исполняется средствами самой игры;
-- у него есть последствия, о которых узнают другие;
-- квоту модели тратят только там, где игрок видит и слышит.
+Now almost everything that NPC can through AI, addressed to the hero. You need a set of actions and a way to give them, in which:
+- the action is seen and executed by the means of the game itself;
+- he has consequences that others will know;
+- the player only spends the quota where the player sees and hears.
 
-## Что есть сейчас (2026-10-12)
+## What's up now (2026-10-12)
 
-**Разговорная модель** ([npc_tools.py](../server/src/gothic_ai/npc_tools.py) и расширения хода):
+**The conversational model** ([npc_tools.py](../server/src/gothic_ai/npc_tools.py) and extend):
 - `set_intent`, `give_item`, `recall`, `end_conversation`;
-- квестовые инструменты:
+- quest-tools:
   - `accept_quest`, `check_claim`, `expose_lie` ([vanilla.py](../server/src/gothic_ai/vanilla.py));
   - `pay_reward` ([quests.py](../server/src/gothic_ai/quests.py));
-- знания из скриптов по главе ([knowledge.py](../server/src/gothic_ai/knowledge.py)).
+- knowledge of scripts by head ([knowledge.py](../server/src/gothic_ai/knowledge.py)).
 
-Свободному NPC в событии доступны только `set_intent` и `recall`.
+Free NPC is only available in `set_intent` and `recall`.
 
-**Быстрая модель** ([brain/](../server/src/gothic_ai/brain/)):
+**Fast model** ([brain/](../server/src/gothic_ai/brain/)):
 - `react`:
-  - 6 общих вариантов: продолжать, посмотреть, поздороваться, подойти, отпустить реплику, отойти;
-  - варианты по событию: поблагодарить, выгнать, звать на помощь, драться, бежать;
-- `plan`: свой распорядок, другое занятие из него или привычка персоны;
-- `do` (в тени, шаг 6 второй волны): то же с местом и длительностью, плюс походы по бытовым заботам;
-- в беседе:
-  - `posture`: поза;
-  - `gesture`: жест;
-- `escalate`: звать ли разговорную модель;
-- `attitude`: оценка отношения к герою, только пишется в трассу.
+  - 6 general options: continue, look, say hello, come, let go of the line, step away;
+  - options for the event: thank, kick out, call for help, fight, run;
+- `plan`: your schedule, another occupation from it or the habit of the person;
+- `do` (in the shadows, step 6 second wave:)the same with the place and duration, plus hikes on household chores;
+- chatteringly:
+  - `posture`: pose;
+  - `gesture`: gesture;
+- `escalate`: call out;
+- `attitude`: the assessment of the attitude to the hero, only written on the track.
 
-**Мёртвые варианты** убраны в шаге 6 второй волны:
-- `give_back` и `pick_up`: игра не присылает ни брошенных, ни отданных предметов;
-- `rest` и `socialize`: без распорядка вопроса о часе больше нет;
-- старые `follow_player`, `stop`, `come_closer` и `gesture` в `npc_tools.execute`;
-- цель `change_plans`.
+**Dead options** removed in step 6 of the second wave:
+- `give_back`  `pick_up`: The game does not send any abandoned or given items;
+- `rest`  `socialize`: no longer the question of the hour;
+- old `follow_player`, `stop`, `come_closer` and `gesture`  `npc_tools.execute`;
+- goal `change_plans`.
 
-**Обстановка:**
-- **разговорная модель** получает `render_situation`:
-  - время;
-  - имя точки (`NW_FARM1_…`);
-  - у героя: расстояние, гильдия, доспех, оружие, здоровье;
-  - свой инвентарь;
-  - соседи с расстоянием. Видны ли они и что делают, не проверяется;
-- **быстрая модель** получает:
-  - кто NPC и время;
-  - расстояние до героя;
-  - события;
-  - желание и пару воспоминаний.
+**Situation:**
+- **conversational** receiver `render_situation`:
+  - time;
+  - point (`NW_FARM1_…`);
+  - hero: distance, guild, armor, weapons, health;
+  - stock;
+  - distance-distance. They see what they do and they do not know what they do;
+- **fast-model** receiver:
+  - who is NPC and time;
+  - heroism;
+  - events;
+  - desire and a few memories.
 
-  Других людей и места в её состоянии нет.
+  There is no other people or place in her condition.
 
-**Мост умеет, но ИИ этим не пользуется:**
-- у свободных NPC: `turn_to`, `draw_weapon`, `remove_weapon`, `set_routine`;
+**The bridge can, but AI doesn’t use it:**
+- free-rider NPC: `turn_to`, `draw_weapon`, `remove_weapon`, `set_routine`;
 - `story_spawn`;
-- операция графа `condition`.
+- count-action `condition`.
 
-**Нет совсем:**
-- действий NPC друг с другом. Слухи ходят, но невидимо;
-- инициативы: подойти и заговорить первым;
-- обещаний со сроком;
-- характера у всех, кроме Ксардаса. Остальные — «житель острова» с образцами реплик.
+**Not at all:**
+-  NPC activities with each other. Rumors go around, but invisible;
+- initiatives: Approach and speak first;
+- term-promise;
+- character of all except Xardas. The rest are an "islander" with line samples.
 
-## Принципы
+## Principles
 
-1. **Одно действие — три источника решений.** Действие описано один раз, а решают о нём:
-   - разговорная модель: цель, смысл и слова;
-   - быстрая модель: тело сейчас и выбор на развилках;
-   - код и режиссёр: NPC вне экрана.
-2. **Цель → шаги.**
-   - Разговорная модель ставит цель: «завтра утром сходить к Андре и рассказать про репу».
-   - Код строит возможные следующие шаги из мира: где Андре по распорядку, какой путь, кто рядом.
-   - Быстрая модель выбирает, только когда выбор настоящий. Например, Андре нет в казарме: спросить стражника, ждать, прийти вечером или бросить.
-   - В тупике вопрос с обстановкой уходит обратно к разговорной модели.
-   - Быструю модель учим как сейчас: большая модель размечает трудные развилки.
-3. **Только средствами игры.** В скриптах около 50 занятий `TA_*` и около 75 команд `AI_*`. Среди занятий: еда, сон, кузня, молитва, лютня, беседа двоих, проводник. Чего игрок не может увидеть, то не действие, а знание.
-4. **Каждое действие оставляет факт:** кто, что, кому, где и кто видел. Из фактов растут память свидетелей, слухи и доверие.
-5. **Детализация по расстоянию:**
-   - рядом с героем действие идёт с анимацией и словами;
-   - поодаль — только с анимацией;
-   - далеко — сразу итогом в виде факта.
+1. **One Action: Three Sources of Decision.** The action is described once, and they decide about it:
+   - the conversational model: purpose, meaning and words;
+   - fast Model: The Body Now and Choice at Forks;
+   - code and Director: NPC Off-Screen.
+2. **Purpose: Steps.**
+   - The conversational model sets the goal: "Tomorrow in the morning to go to Andre and tell about turnips.".
+   - The code builds possible next steps from the world: where Andre is on schedule, which way, who is next to you.
+   - The fast model only chooses when the choice is real. For example, Andre is not in the barracks: ask the guard, wait, come in the evening or leave.
+   - In a dead end, the situation issue goes back to the conversational model.
+   - Fast model is taught as it is now: the big model marks difficult forks.
+3. **Only by means of play.** In scripts around 50 `TA_*` classes and around 75 commands `AI_*`. Among the classes: food, sleep, blacksmith, prayer, lute, conversation of two, guide. What the player cannot see is not action, but knowledge.
+4. **Every action leaves a fact:** who, what, who, where, and who saw. From facts grow the memory of witnesses, rumors and trust.
+5. **Distance detailing:**
+   - next to the hero, the action is with animation and words;
+   - away, with animation only;
+   - far away, immediately as a result of fact.
 
-   Уровни те же, что у планировщика (T1–T3).
-6. **Условия проверяет код.** Отказ уходит модели с причиной, как сейчас у `give_item`.
-7. **Характер решает, код страхует.** Как часто NPC пристаёт, торгуется ли он, врёт ли — всё это из характера. Код ловит только ошибки (петли: стражник однажды подошёл 9 раз за 30 с) и следит за квотой.
-8. **Набор по ситуации.**
-   - Разговорная модель видит 6–8 инструментов за ход, их подбирают расширения хода.
-   - Меню быстрой модели собирается по роли, месту, времени и заботам.
-9. **Сюжет защищён проверкой режиссёра** ([validator.py](../server/src/gothic_ai/validator.py)): сюжетные NPC и узлы. Урок Radiant AI в Oblivion: свободные NPC с потребностями ломали квесты.
+   The levels are the same as the planner (T1–T3).
+6. **Conditions check the code.** Refusal to leave models with a reason, as now `give_item`.
+7. **Character decides, code insures.** How often NPC pesters, whether he trades, whether he lies - all this is out of character. The code only catches errors (loops: the guard once approached 9 times for 30 s) and monitors the quota.
+8. **Situational recruitment.**
+   - The conversational model sees 6–8 tools per move, they are selected by the expansion of the course.
+   - Menu of fast model is collected by role, place, time and cares.
+9. **The plot is protected by the director's check** ([validator.py](../server/src/gothic_ai/validator.py)): story-driven NPC and nodes. Lesson Radiant AI in Oblivionfree NPC needily-busted quests.
 
-## Решения
+## Decisions
 
-Обсуждено с автором 2026-10-12:
-- **Заботы вместо потребностей.** Еда, сон и работа уже стоят в распорядках по часам. Отклонения от распорядка идут от забот, которые выводятся из хроники.
-- **Назойливость задаёт характер**, а не правило кода.
-- **Картинку глазами NPC не делаем.** Код и так знает мир, поэтому зрение — это состояние, доступное конкретному NPC.
-- **Сделка — единственный путь**, которым деньги, вещи, услуги и прощение переходят из рук в руки с согласия героя.
-- **Сговор**, когда свидетель прикрывает героя, — после основы.
-- **Вред NPC друг другу** по своей воле — вместе с преступлениями и репутацией.
+Discussed with the author 2026-10-12:
+- **Cares instead of needs.** Food, sleep and work are already in the schedules by the clock. Deviations from the routine come from worries that are derived from the chronicle.
+- **Intrusiveness sets character**, not a code rule.
+- **We do not make a picture with the eyes of NPC .** The code already knows the world, so vision is a state accessible to a particular person NPC.
+- **The deal is the only way**, money, things, services and forgiveness change hands with the consent of the hero.
+- **Collusion**, when the witness is a witness, the witness is a witness.
+- **Harm NPC each other** of their own free will, along with their crimes and reputations.
 
-Позже в тот же день, по готовому окну:
-- **Отказ нужен:** клавиша `N`. Торг словами остаётся, но отказаться можно и одной клавишей. NPC узнаёт об отказе и может предложить иначе.
-- **Окно — свой предмет мира, а не ещё одна плашка диалога:** договор на пергаменте писем игры.
+Later that day, through the finished window:
+- **Abandonment:** keyboard `N`. The trade in words remains, but you can refuse and one key. NPC he knows about the rejection and may offer otherwise.
+- **The window is the object of the world, not another plaque of dialogue:** parchment.
 
-## Набор действий
+## Set of action
 
-| Группа | Действия | Кто решает | Волна |
+| Group | Action | Who decides | Wave |
 |---|---|---|---|
-| Сделки | `propose_deal`, `withdraw_deal` | разговорная модель | 1 |
-| Восприятие | обстановка NPC, `look{на кого}` | код; читают обе модели | 1 |
-| Друг с другом | `talk_to{кто, о чём}`, `call{кто}`, `give{кто, что}` | быстрая выбирает; что передаётся, решает код; слова при герое пишет разговорная | 2 |
-| С героем | `start_talk`, `meet{где, когда}`, `lead{куда}` | разговорная | 2 |
-| Время | `plan{когда, где, что}`, разбор цели на шаги | разговорная ставит; ведут код и быстрая | 2 |
-| Быт | `do{занятие, где, сколько}`, меню от забот | быстрая | 2 |
-| Ум | `ask_witness{кто, о чём}` | разговорная | 2 |
-| Сговор | свидетель соглашается подтвердить ложь героя | разговорная (у свидетеля) | 3 |
-| Вред | украсть, ударить | — | с преступлениями |
+| Deals | `propose_deal`, `withdraw_deal` | conversational | 1 |
+| Perception | situation NPC, `look{на кого}` | code; read both models | 1 |
+| One another | `talk_to{кто, о чём}`, `call{кто}`, `give{кто, что}` | quick-choice; what's passed, the code decides; the words of the hero are written by a conversational | 2 |
+| With a hero | `start_talk`, `meet{где, когда}`, `lead{куда}` | spoken | 2 |
+| Time | `plan{когда, где, что}`, step-by-step | talk-show; code and fast | 2 |
+| G-d | `do{занятие, где, сколько}`, care-mess | fast | 2 |
+| Um | `ask_witness{кто, о чём}` | spoken | 2 |
+| Collusion | the witness agrees to confirm the hero's lie | conversational (with a witness) | 3 |
+| Harm | steal, strike | — | criminally |
 
-## Восприятие NPC
+## Perception NPC
 
-Это состояние окружения, доступное конкретному NPC в данный момент. Собирает его код, а обе модели читают одно и то же в двух записях.
+This is the environment state available to a particular NPC at the moment. Collects the code, and both models read the same thing in two records.
 
-**Что входит:**
-- **Место** — человеческим названием («двор фермы Лобарта, у сарая»): под крышей или нет, чей дом.
-- **Время и свет:** утро, день, вечер, ночь.
-- **Сам NPC:** чем занят, здоровье, что в руках.
-- **Люди в поле зрения:**
-  - кто они и где;
-  - что делают: спят, работают, дерутся, говорят с кем-то;
-  - есть ли у них оружие в руках;
-  - кто с кем идёт.
-- **Герой:** доспех, оружие наготове, ранен ли, что в руках.
-- **Что слышно:** фразы рядом, шум драки, крики о помощи.
-- **Предметы:** вещи на земле, тела, кровать или стул, занятые чужими.
-- **Недавние события**, которые NPC видел сам.
+**What's in:**
+- **Place** — the name of the house is Lobart ("Farm Courtyard, by the barn: under")the roof or not, whose house is located.
+- **Time and light:** morning, day, evening, night.
+- **Same as himself NPC:** what is busy, health in your hands.
+- **People in sight:**
+  - who they are and where;
+  - what they do: sleep, work, fight, talk to someone;
+  - do they have a gun in their hands;
+  - who's walking.
+- **Hero:** armour, weapons ready, wounded, in hand.
+- **What do you hear:** comments, noise, cries for help.
+- **Objects:** things on the ground, bodies, bed or chair occupied by strangers.
+- **Recent developments**, which NPC has seen himself.
 
-**Только доступное этому NPC:**
-- **Видимость:** поле зрения, расстояние и прямая видимость. Её проверяет движок функцией `Npc::canSeeNpc`, которой пользуются и скрипты.
-- **Слух:** свой радиус.
-- **Детальность.** У того, на кого NPC смотрит, видно, что у него в руках. Про дальнего известен только общий вид: «кто-то в доспехе ополчения».
-- **Имена — только знакомых.** Знакомый — тот, с кем NPC встречался или говорил, кого знает по распорядку ([social.py](../server/src/gothic_ai/social.py)) или о ком слышал.
-  - Незнакомец описывается по виду: «незнакомец в тёмной одежде у ворот».
-  - Чужой доспех обманывает незнакомых: в доспехе ополчения герой для них ополченец. В скриптах на это есть реакция `ZS_COMMENTFAKEGUILD`.
-- **Предметы на земле** (v22, 2026-10-14): что NPC видит, с id, и где это от героя («На земле: Запечатанное послание (ITWR_…; 1 м, у ног героя)»). Поднять — `take_item`. Подробности — [protocol.md](protocol.md#предметы-на-земле-v22).
-- **Что не видно:**
-  - кошелёк и сумка героя;
-  - что за стеной;
-  - что было, пока NPC спал.
+**Only available to it NPC:**
+- **Visibility:** field of view, distance and direct visibility. It is checked by the engine function `Npc::canSeeNpc`, which is used by scripts.
+- **Rumor:** radius.
+- **Details.** The person NPC is looking at can see what he is holding. About the far known only the general appearance: "someone in the armor of the militia".
+- **Names are familiar only.** A friend is someone NPC has met or spoken to, knows by routine ([social.py](../server/src/gothic_ai/social.py)) or heard of.
+  - The stranger is described as a "stranger in dark clothes at the gate".
+  - Alien armor deceives strangers: in the armor of the militia, a hero for them is a militiaman. There's a reaction in scripts to this `ZS_COMMENTFAKEGUILD`.
+- **Objects on the ground** (v22, 2026-10-14): what NPC sees, with id, and where it is from ("the hero On Earth: Sealed Message (ITWR_…; 1 uh, at the hero's feet)"). Lift up — `take_item`. Details — [protocol.md](protocol.md#objects-on-the-ground-v22).
+- **What's not clear:**
+  - hero's purse;
+  - behind the wall;
+  - what happened while NPC was asleep.
 
-**Две записи.** Для разговорной модели — по-русски, вместо нынешних строк `render_situation`:
+**Two records.** For the conversational model - in Russian, instead of the current lines `render_situation`:
 
 ```
 [Что ты видишь и слышишь — день 2, 18:40, вечереет]
@@ -263,973 +263,973 @@ Copy `$WORK/snapshot/items.json` to the reference path on the machine running th
 Минуту назад герой убил волка у поля.
 ```
 
-Для быстрой модели — по-английски, только 3–5 самых важных пунктов. Длина описания прямо определяет её скорость и нагрузку видеокарты.
+For fast model - in English, only 3–5 most important items. The length of the description directly determines its speed and load of the video card.
 
-**Подробности по запросу.** Разговорная модель всегда получает короткую сводку, а детали спрашивает инструментом `look{на кого}`. Он отвечает, только если цель видна.
+**Details on request.** The conversational model always gets a short summary, and the details ask the tool `look{на кого}`. He only responds if the target is visible.
 
-**События — это изменения восприятия.** «Вино достал оружие» или «герой вошёл в дом» — разница двух соседних снимков восприятия. Поводы для решений быстрой модели берутся из этого же слоя, вместе с восприятиями игры.
+**Events are changes in perception.** "Wine got a weapon" or "hero entered the house" - the difference between two neighboring images of perception. The reason for the fast model decisions is taken from the same layer, along with the perceptions of the game.
 
-**Память увиденного.**
-- Заметное становится фактом с пометкой «видел сам».
-- Для каждого знакомого NPC помнит, где и каким видел его последний раз: «героя — вчера вечером у таверны, в доспехе ополчения». Так ложь «я вчера был в городе» ловится без похода на проверку.
-- `check_claim` считает цель увиденной, только если она действительно видна.
+**Memory of what you saw.**
+- The obvious becomes a fact marked seen "by myself".
+- For everyone, NPC remembers where and how he last saw him: the hero "– last night at the tavern, in the armor of the militia.". So the lie "I was in the city yesterday" caught without going to check.
+- `check_claim` it only looks like the target is seen if it is actually visible.
 
-**Кто что считает:**
-- **Движок** собирает видимое для NPC около героя (T0–T2, до 30 м): по запросу сервера, а для ближних — раз в секунду. Это около 15 NPC по 10 проверок видимости, то есть пустяк. Дальним NPC зрение не нужно, их мир — факты.
-- **Сервер** собирает смысл: кто кому знаком, названия мест, память и обе записи.
+**Who thinks:**
+- **Engine** collects visible for NPC near the hero (T0–T2, up to 30 m): at the request of the server, and for the near - once per second. This is about 15 NPC on 10 visibility checks, meaning nothing. Far NPC vision is not necessary, their world - facts.
+- **Server** who knows who, places, memories and both records.
 
-**Названия мест.** В игре есть только точки вида `NW_FARM1_…`. Справочник мест собираем один раз:
-- источники: группы точек, распорядки (кто где спит и работает, из `story_people`), владельцы комнат;
-- большая модель предлагает русские названия;
-- мы просматриваем их и храним файлом.
+**Place names.** The game has only points of view `NW_FARM1_…`. We collect the directory of places once:
+- sources: groups of points, routines (who sleeps and works, from `story_people`), room owners;
+- the model offers Russian names;
+- we look at them and we store them with a file.
 
-**Набросок протокола.** Запрос `npc_view{npcs}`. По каждому NPC ответ содержит:
-- место: точку, под крышей или нет, владельца комнаты;
-- видимых: `id`, вид (человек, монстр, тело, предмет), расстояние, занятие, оружие, доспех, что в руках, ранен ли, с кем идёт, с кем говорит.
+**Draft protocol.** Request `npc_view{npcs}`. For each NPC, the answer is:
+- place: a point, under the roof or not, of the room owner;
+- visible: `id`, species (man, monster, body, object), distance, occupation, weapon, armor, what is in the hands, whether is injured, with whom he goes, with whom he speaks.
 
-Услышанное приходит событиями, как сейчас `player_speech` и восприятия.
+What is heard comes with events like `player_speech` and perceptions.
 
-## Сделки
+## Deals
 
-Поручения с наградой, опыт, обучение и тайник NPC — в [contracts.md](contracts.md) (протокол v17).
+Award-winning assignments, experience, training and a NPC stash in [contracts.md](contracts.md) (protocol v17).
 
-Сделка — договор с героем. Модель предлагает условия, игрок принимает одной клавишей, код исполняет всё разом.
+The deal is a deal with a hero. Model offers conditions, the player accepts one key, the code executes everything at once.
 
-NPC видит стоимость за штуку в своём инвентаре. Перед торгом `appraise_deal` позволяет оценить названные вещи с обеих сторон, даже если их ни у кого нет. Описание открытого предложения также показывает NPC цены и суммы обмена. Скидку или подарок NPC может обосновать в разговоре.
+NPC sees the cost per piece in your inventory. Before trading, `appraise_deal` allows you to evaluate the named things on both sides, even if no one has them. The description of the open offer also shows NPC prices and exchange amounts. A NPC discount or gift can be justified in a conversation.
 
-**Окно:**
-- Разговорная модель вызывает `propose_deal{условия}`, и сбоку появляется окно.
-- Новый вызов в той же беседе меняет условия в этом же окне. Изменённое подсвечено.
-- `N` — отказаться: окно уходит, NPC узнаёт об отказе и может предложить иначе. Ещё окно исчезает, когда кончилась беседа или NPC вызвал `withdraw_deal`.
-- Окно не забирает управление: герой ходит, говорит голосом, дерётся.
+**Window:**
+- The conversational model calls `propose_deal{условия}`, and a window appears on the side.
+- A new call in the same conversation changes the conditions in the same window. Altered lights up.
+- `N` — refuse: window leaves, NPC learns of refusal and may suggest otherwise. Another window disappears when the conversation ends or NPC calls `withdraw_deal`.
+- The window does not take control: the hero walks, speaks with his voice, fights.
 
 ```
-┌──────────────── Сделка ────────────────┐
-│ Лобарт даёт          │ Ты даёшь        │
-│ Луговая ягода        │ 30 золотых      │
+┌──────────────── Deal ────────────────┐
+│ Lobart gives          │ You give        │
+│ Meadow berry        │ 30 gold      │
 │                      │                 │
-│ [Y] Принять          │ [N] Отказаться  │
+│ [Y] Accept          │ [N] Refuse to  │
 └────────────────────────────────────────┘
 ```
 
-**Принятие:**
-- **Только клавишей `Y`.** В раскладке по умолчанию она свободна, а мышь занята камерой. Голосом принять нельзя: согласие должно быть явным действием игрока, а не тем, что модель якобы расслышала.
-- **Версия.** Принятие несёт номер версии, и сервер исполняет только ту, которую игрок видел. После изменения условий кнопка на секунду неактивна.
-- **Нехватка.** Если чего-то не хватает, например 20 золотых, кнопка неактивна, а окно пишет, чего нет. NPC об этом не узнаёт: кошелёк героя он не видит.
-- **Вещь героя по догадке.** Вещи героя NPC просит по идентификаторам скриптов, а их он может только угадать. 2026-10-14 Кавалорн дважды попросил своё письмо как `ITWR_CAVALORNLETTER`, сделку отклонили («нет таких предметов»), и окно так и не открылось. Теперь:
-  - если такого предмета нет, код ищет в вещах из дел NPC: в его диалогах и в диалогах всех, кто двигает или читает его квесты (`StoryGraph.things_of`; письмо Кавалорна названо только в диалоге Ватраса);
-  - если у героя с собой ровно одна вещь того же вида (`ITWR_` — письма и книги, `ITMI_` — прочее), в сделку вписывается она, и NPC об этом говорят;
-  - иначе NPC слышит, какие вещи есть в его делах, — без того, что из них у героя. Так ложь «твоё письмо у меня» по-прежнему не выдаёт себя раньше окна.
+**Adoption:**
+- **Just the keys `Y`.** In the default layout, it is free, and the mouse is occupied by the camera. You can’t take it by voice: consent should be a clear action of the player, not something that the model allegedly heard.
+- **Version.** Acceptance carries the version number and the server only executes the version the player has seen. After changing the conditions, the button is inactive for a second.
+- **Shortage.** If something is missing, such as 20 gold, the button is inactive and the window writes what is not. NPC he doesn’t know it: He doesn’t see the hero’s wallet.
+- **The hero's thing by guess.**  NPC asks for script IDs, and he can only guess them. 2026-10-14 Cavalorne twice asked for his letter as `ITWR_CAVALORNLETTER`, the deal was rejected ("no such items") and the window never opened. Now:
+  - if there is no such object, the code searches for things in NPC’s cases: in its dialogues and in the dialogues of everyone who moves or reads its quests (`StoryGraph.things_of`; cavalorne's letter is named only in the Watras dialogue);
+  - if the hero has exactly one thing of the same kind (`ITWR_` – letters and books, `ITMI_` – other), it fits into the deal, and NPC is said to say so;
+  -  NPC hears what is in his affairs, without the hero having any of them. So the lie "your letter is with me" still doesn't show up before the window.
 
-**Условия — только из словаря, который код умеет исполнить и проверить:**
+**Conditions – only from a dictionary that code can execute and verify:**
 
-| Условие | Исполнение | Проверка |
+| Conditions | Enforcement | Verification |
 |---|---|---|
-| деньги и вещи, в обе стороны | `story_effect give` | есть у того, кто отдаёт |
-| простить ложь | факт `amends`: ложь больше не ломает слово героя у этого NPC ([trust.py](../server/src/gothic_ai/trust.py)) | NPC знает об этой лжи |
-| промолчать | NPC больше не пересказывает эту ложь ([social.py](../server/src/gothic_ai/social.py)). Кому уже рассказал, тем рассказанного не вернёшь | NPC знает об этой лжи |
-| открыть закрытое | `graph_patch enable` диалога, закрытого режиссёром: обучение, вступление, торговля | диалог закрыт нашей правкой |
-| долг героя со сроком | запись в учёте обещаний; срок прошёл — нарушенное слово | срок в игровых днях |
+| money and things, both ways | `story_effect give` | he who gives has |
+| forgive |  `amends`: Lies no longer break the hero's word NPC ([trust.py](../server/src/gothic_ai/trust.py)) | NPC knows about this lie |
+| keep quiet | NPC he doesn't tell that lie anymore ([social.py](../server/src/gothic_ai/social.py)). Whomever you tell, you will not return what you have told | NPC knows about this lie |
+| open closed | `graph_patch enable` dialogue closed by the director: training, entry, trade | the dialogue is closed by our editing |
+| term-duty | promise-taking; the term has passed - the broken word | play-day |
 
-Непроверяемое условие возвращается модели с отказом, как сейчас несуществующий предмет.
+Untestable condition returns model with failure, as now non-existent subject.
 
-**После принятия:**
-- Всё исполняется разом или ничего.
-- Каждое условие записывается фактом в хронику. NPC получает ремарку «[Герой принял сделку: …]» и отзывается.
-- Нарушенный долг бьёт по доверию («он не сдержал слово») и уходит в слухи, как раскрытая ложь.
-- Немедленный обмен по `Y` всегда честный. Отложенное слово NPC (`silence`, `cover`, плата за поручение, `npc_later`, `meet`) может нарушить по правилу характера и страха; проводник `lead` честный. Намерение скрыто от героя и восстанавливается из хроники. `npc_later{items, day}` показывает «отдаст потом: …, с дня N» и исполняется при первом разговоре с этого дня. Подробно — [третья волна, слой 3](npc-wave3.md#как-работает-сейчас); выключатели — `--no-npc-cheat` и `--no-crimes`.
+**After adoption:**
+- Everything is done at once or nothing.
+- Each condition is recorded by fact in the chronicle. NPC receives the remark "[ Hero accepted the deal: ...]" and responds.
+- A broken debt beats trust ("he didn’t keep his word") and goes into rumors like a revealed lie.
+-  `Y` exchange is always honest. The delayed word NPC (`silence`, `cover`, commission fee, `npc_later`, `meet`) can violate the rule of character and fear;  `lead` conductor. Intention is hidden from the hero and restored from the chronicle. `npc_later{items, day}` it shows "gives back later: ..., from N day" and is performed at the first conversation from that day on. Detailed — [third wave, layer 3](npc-wave3.md#how-it-works-now); switches - `--no-npc-cheat` and `--no-crimes`.
 
-**Торг** целиком на модели и характере NPC. Модель видит условия открытого предложения и стоимость вещей, которые переходят из рук в руки сейчас.
+**Trading** wholeheartedly model and character NPC. The model sees the terms of an open supply and the value of things that change hands now.
 
-**Что сделка заменит.**
-- Узел оплаты в расплате за ложь (`amends.py`) станет сделкой в разговоре. Сам узел останется запасным путём через меню диалога.
-- Позже на сделки можно перевести `pay_reward` и `give_item`.
+**What deal will replace.**
+- A pay-in-false (`amends.py`) node will be a bargain in conversation. The node itself will remain a backup through the dialogue menu.
+- Later, the transaction can be transferred to `pay_reward` and `give_item`.
 
-**Набросок протокола (v10):**
-- к игре: `deal_show{deal, version, npc, hero_gives, npc_gives, later, missing}` и `deal_hide{deal}`;
-- от игры: `deal_accept{deal, version}`.
+**Draft protocol (v10):**
+- to play: `deal_show{deal, version, npc, hero_gives, npc_gives, later, missing}` and `deal_hide{deal}`;
+- play-off: `deal_accept{deal, version}`.
 
-## Карточки характера
+## Character cards
 
-Сейчас характер есть только у Ксардаса (`BIOGRAPHIES` и `TRAITS` в [persona.py](../server/src/gothic_ai/persona.py)). Остальные NPC — «житель острова» с образцами реплик.
+Now the character is only Xardas (`BIOGRAPHIES` and `TRAITS` in the [persona.py](../server/src/gothic_ai/persona.py)). The rest of NPC is "an islander" with line samples.
 
-Для торга, инициативы и будущих забот нужна карточка у каждого NPC с диалогами. В ней:
-- нрав;
-- разговорчивость и назойливость;
-- жадность;
-- честность;
-- смелость;
-- отношение к чужакам.
+For bargaining, initiative and future worries, each NPC card with dialogues is needed. In her:
+- manner;
+- talkativeness;
+- greed;
+- honesty;
+- courage;
+- strangerism.
 
-Как её получить и использовать:
-- **Сборка.** Один раз собираем большой моделью из оригинальных реплик NPC и диалогов графа. Сюжета в карточке нет, по правилу M6 «без будущего».
-- **Хранение.** Карточки просматриваем и храним файлом.
-- **Где читается.** Из карточки получаются строка в персоне разговорной модели и `traits` для быстрой. Поле `traits` в `NpcContext` уже есть.
+How to get and use it:
+- **Build.** Once assembled by a large model from the original NPC lines and graph dialogues. No story in the card, according to the M6 "rule without a future".
+- **Storage.** We view the cards and store them with a file.
+- **Where to read.** From the card you get a line in the person of the conversational model and `traits` for fast.  `traits` field in `NpcContext` is already available.
 
-## План первой волны
+## First wave plan
 
-1. **Сделка: ядро.**
-   - Словарь условий и исполнение разом, новый модуль `deals.py`.
-   - Инструменты `propose_deal` и `withdraw_deal`. Открытое предложение видно в обстановке, после принятия — ремарка.
-   - Протокол v10: `deal_show`, `deal_hide`, `deal_accept`.
-   - Окно в [chatoverlay.cpp](../OpenGothic/ai_bridge/chatoverlay.cpp): клавиша `Y`, подсветка изменений, пауза после изменения.
+1. **Deal: core.**
+   - Dictionary of conditions and execution at once, new module `deals.py`.
+   -  `propose_deal` tools and `withdraw_deal`. Open offer is visible in the environment, after adoption - remark.
+   - Protocol v10: `deal_show`, `deal_hide`, `deal_accept`.
+   -  [chatoverlay.cpp](../OpenGothic/ai_bridge/chatoverlay.cpp) window: `Y` key, highlighting changes, pause after change.
 
-   Готово, когда:
-   - тесты на фейковой игре: торг в три версии, принятие старой версии отклонено, нехватка золота, всё или ничего;
-   - e2e `SCENARIO=deal` с фейковой моделью;
-   - кадр окна со стенда.
-2. **Сделка в сюжете.**
-   - Расплата за ложь через сделку.
-   - «Промолчать» в слухах.
-   - Долг героя со сроком; нарушенное слово — в доверии и слухах.
+   Ready when:
+   - tests on the fake game: trading in three versions, acceptance of the old version rejected, lack of gold, all or nothing;
+   - e2e `SCENARIO=deal` fake-model;
+   - window-shot.
+2. **The deal in the story.**
+   - Paying the price for lying through a deal.
+   - "Silence" in the rumors.
+   - A hero's duty with a deadline; the broken word is in trust and rumor.
 
-   Готово, когда:
-   - e2e `amends` проходит через сделку;
-   - есть e2e на нарушенный долг;
-   - живой прогон с `gpt-6.1-sol`: торг за прощение.
-3. **Карточки характера** для NPC с диалогами: строка в персоне и `traits`. Можно делать параллельно с шагами 1–2. ✅ 2026-10-13, [ниже](#сделано-карточки-характера).
+   Ready when:
+   - e2e `amends` pass through;
+   -  e2e on the debt breached;
+   -  `gpt-6.1-sol` live run: bargaining for forgiveness.
+3. **Character cards**  NPC with dialogues: a line in person and `traits`. You can do it in parallel with the steps 1–2. ✅ 2026-10-13, [below](#done-character-cards).
 
-   Готово, когда:
-   - карточки для NPC Хориниса и ферм просмотрены;
-   - в живом торге жадный и честный NPC торгуются по-разному.
-4. **Восприятие: движок и сервер.** ✅ 2026-10-12, протокол v11, подробно — [npc-agent.md](npc-agent.md#восприятие-npc).
-   - `npc_view` в мосте: видимость через `canSeeNpc`, занятие, оружие, доспех, что в руках.
-   - `perception.py`: знакомые и незнакомцы, две записи, `look`.
-   - Разговорная модель уходит с `render_situation`, быстрая получает людей и место.
+   Ready when:
+   - cards for NPC Khorinis and farms viewed;
+   - in live trading, greedy and honest NPC are traded differently.
+4. **Perception: engine and server.** ✅ 2026-10-12,  v11 protocol, in detail — [npc-agent.md](npc-agent.md#perception-npc).
+   - `npc_view` in the bridge: visibility through `canSeeNpc`, occupation, weapons, armor that is in hand.
+   - `perception.py`: acquaintances and strangers, two records, `look`.
+   - Conversational model leaves `render_situation`, fast gets people and place.
 
-   Готово, когда:
-   - тесты;
-   - e2e `SCENARIO=see`: NPC за стеной не виден, незнакомец назван по виду, герой в чужом доспехе описан как ополченец;
-   - замер длины состояния быстрой модели и её задержки на стенде decider.
+   Ready when:
+   - test;
+   - e2e `SCENARIO=see`: NPC no one is seen behind the wall, a stranger is named after him, a hero in someone else's armor is described as a militiaman;
+   - measurement of the length of the fast model and its delays in the test environment decider.
 
-   **Сделано:**
-   - `npc_view` и раз в секунду `npc_views` ([npcview.cpp](../OpenGothic/ai_bridge/npcview.cpp)), [perception.py](../server/src/gothic_ai/perception.py), `look`;
-   - `SCENARIO=see` — 7 из 7;
-   - быстрая модель: состояние +55 знаков, та же задержка 36 мс, с незнакомцами осторожнее в 4 сценах из 6.
+   **Done:**
+   - `npc_view` once-in-a-second `npc_views` ([npcview.cpp](../OpenGothic/ai_bridge/npcview.cpp)), [perception.py](../server/src/gothic_ai/perception.py), `look`;
+   - `SCENARIO=see` — 7 from 7;
+   - fast model: state +55 characters, same 36 ms delay, with strangers more cautious in 4 scenes from the 6.
 
-   Не вошло: «кто с кем идёт», предметы на земле, владелец комнаты (движок знает только её гильдию).
-5. **Названия мест:** выгрузка точек мира, группы, разметка моделью, просмотр, файл. ✅ 2026-10-13.
+   It didn't "include: Who's going"with whom, objects on the ground, the owner of (the room the engine only knows her guild).
+5. **Place names:** unloading points of the world, group, markup model, viewing, file. ✅ 2026-10-13.
 
-   Готово, когда место названо по-человечески у NPC ферм Лобарта и Онара, в городе и у башни Ксардаса.
+   Ready when the place is named humanly at NPC farms of Lobart and Onar, in the city and at the Xardas Tower.
 
-   **Сделано** ([places.py](../server/src/gothic_ai/places.py), справочник — [gamedata/places.json](../server/src/gothic_ai/gamedata/places.json)):
-   - 5 248 точек мира и распорядки 370 жителей → 388 мест → названия от `gpt-6.1-sol`, 16 вызовов;
-   - в `SCENARIO=see`: «в башне Ксардаса», «на пастбище у входа на ферму Лобарта», «в покоях Онара и Марии», «в кузнице Гарада».
-6. **Память увиденного.** ✅ 2026-10-13, протокол v12.
-   - Где и каким NPC последний раз видел знакомых.
-   - Заметное — факты «видел сам».
-   - `check_claim` на настоящей видимости.
-   - Ложь о том, где был герой, ловится по памяти.
+   **Done** ([places.py](../server/src/gothic_ai/places.py), reference — [gamedata/places.json](../server/src/gothic_ai/gamedata/places.json)):
+   - 5 248  370 places and places of the world → 388 places → names from `gpt-6.1-sol`, 16 calls;
+   -  `SCENARIO=see`: "in the tower of Xardas,"in "the pasture at the entrance to the farm of Lobart,"in the chambers of Onar and"Maria, "in the forge of Garad".
+6. **Memory of what you saw.** ✅ 2026-10-13, protocol v12.
+   - Where and what was the last time NPC met someone.
+   - Notable - the facts "saw for myself".
+   - `check_claim` apparently.
+   - The lie about where the hero was is caught from memory.
 
-   Готово, когда в e2e герой говорит Лобарту, что был в городе, а Лобарт час назад видел его на ферме.
+   Ready when in e2e the hero tells Lobart he was in town and Lobart saw him on the farm an hour ago.
 
-   **Сделано** ([sightings.py](../server/src/gothic_ai/sightings.py), подробно — [npc-agent.md](npc-agent.md#память-увиденного-шаг-6)):
-   - встречи NPC с героем и знакомыми — когда, где, в чём, что заметного — в памяти ветки сохранения; в обстановке — «Что ты видел сам»;
-   - `catch_lie{said, seen}`: уличить по своей встрече в словах, которые герой правда сказал;
-   - `story_state` и `story_world` говорят, видит ли NPC цель (зрение движка): правила лжи и `check_claim` больше не видят сквозь стены;
-   - `SCENARIO=seen` — 10 из 10; живая модель поймала ложь «всё утро был в городе» сама.
+   **Done** ([sightings.py](../server/src/gothic_ai/sightings.py), detail — [npc-agent.md](npc-agent.md#memory-of-what-you-saw-step-6)):
+   -  NPC meetings with the hero and friends - when, where, what, what is noticeable - in the memory of the branch of preservation; in the environment, "What did you see yourself?";
+   - `catch_lie{said, seen}`: to catch on his meeting in the words that the hero really said;
+   - `story_state`  `story_world` says if NPC sees the goal (engine vision): Lies rules and `check_claim` no longer sees through walls;
+   - `SCENARIO=seen` — 10 from 10; the model caught the lie "all morning was in the city".
 
-На каждом шаге регрессия по всем сценариям e2e: `m5e`, `rescue`, `graph`, `lie`, `repair`, `vlie`, `vcheck`, `rumor`, `amends`, `m6`.
+At every step, regression is done in all scenarios e2e: `m5e`, `rescue`, `graph`, `lie`, `repair`, `vlie`, `vcheck`, `rumor`, `amends`, `m6`.
 
-## Сделано: ядро сделки
+## Done: core of the deal
 
-2026-10-12, протокол v10 ([protocol.md](protocol.md#сделки-v10)). Код: [deals.py](../server/src/gothic_ai/deals.py), окно в [chatoverlay.cpp](../OpenGothic/ai_bridge/chatoverlay.cpp), проверка «всё или ничего» в `story_effect` ([storyworld.cpp](../OpenGothic/ai_bridge/storyworld.cpp)).
+2026-10-12, protocol v10 ([protocol.md](protocol.md#deals-v10)). Code: [deals.py](../server/src/gothic_ai/deals.py), [chatoverlay.cpp](../OpenGothic/ai_bridge/chatoverlay.cpp) window, "all-or-nothing check"  `story_effect` ([storyworld.cpp](../OpenGothic/ai_bridge/storyworld.cpp)).
 
-- **Инструменты** `propose_deal{npc_gives, hero_gives}` и `withdraw_deal` — у каждого NPC в беседе. Условия: золото и предметы в обе стороны. Свою сторону NPC проверяет по своему инвентарю, предметы героя — по скриптам (`story_state`), сколько их у героя, не знает. Открытое предложение видно в обстановке модели.
-- **Окно** — договор на пергаменте писем игры (`LETTERS.TGA`), их чернилами (`FONT_20_BOOK`, `FONT_10_BOOK`), справа поверх игры. Две колонки: что даёт NPC, что даёт герой. Изменённое в новой версии отмечено золотистым маркером, он гаснет за 4 с; чего герою не хватает — красным фоном и пометкой «не хватает». Клавиши `Y` и `N` нарисованы штрихами в рамках: шрифты игры рисуют латинскую Y как кириллическую У. «Принять» бледное первую секунду после изменения и пока чего-то не хватает.
-- **Отказ** — `N` (пока окно открыто, `N` не открывает дневник; дневник остаётся на `L`). Окно уходит сразу, NPC получает ремарку и ход, в котором может предложить иначе (`propose_deal` — новая сделка).
-- **Принятие** несёт версию. Сервер исполняет только показанную, одним `story_effect` с `check`. Потом факт `deal` в хронике, ремарка NPC и короткий ход разговорной модели: NPC отзывается.
-- **Конец беседы** (любой: прощание, ушёл, заговорил с другим) убирает окно, NPC помнит, что герой не принял предложение (`TalkDesk.on_talk_end`).
-- **Стенд снимает интерфейс:** команда `ui on` (кадр как его видит игрок), сцена `scripts/bench/deal.bench` со сценарием сервера `deal_demo`.
+- **Tools** `propose_deal{npc_gives, hero_gives}`  `withdraw_deal`: Each NPC has a conversation. Conditions: Gold and items on both sides.  NPC checks its side on its inventory, the hero’s items on scripts (`story_state`), how many of them the hero has, does not know. Open offer is visible in the model setting.
+- **Window** — contract on the parchment of the game letters (`LETTERS.TGA`), their ink (`FONT_20_BOOK`, `FONT_10_BOOK`), on the right over the game. Two columns: what gives NPC, what gives the hero. The modified version is marked with a golden marker, it goes out for 4 s a; what the hero lacks - a red background and a mark "not enough".  `Y` and `N` keys are drawn with strokes within the framework: the game fonts draw Latin Y as a Cyrillic U. "Accept" a pale first second after the change and while something is missing.
+- **Refusal** — `N` (when the window is open, `N` does not open the diary; journal `L`). The window goes away immediately, NPC gets a remark and a move in which it can offer otherwise (`propose_deal` is a new deal).
+- **Adoption** carry-on. The server executes only the one shown by `story_effect` with `check`. Then the fact of `deal` in the chronicle, the NPC remark and the short stroke of the conversational model: NPC responds.
+- **End of conversation** (any: goodbye, left, spoke to another) removes the window, NPC remembers that the hero did not accept the offer (`TalkDesk.on_talk_end`).
+- **The test bench takes the interface off:**  `ui on` command (frame as the player sees it), `scripts/bench/deal.bench` scene with server script `deal_demo`.
 
-Проверено:
-- 7 автотестов: торг в две версии, принятие старой версии не исполняется, нехватка золота, всё или ничего, отказ и новое предложение, NPC уже не имеет обещанного, любой конец беседы, что нельзя предложить;
-- `SAVE=… SCENARIO=deal scripts/e2e.sh` — 10 из 10: Лобарт предлагает луговую ягоду за 50 золотых; у героя 10 — Y ждёт, окно отмечает золото; герой отказывается (N) — окно уходит, Лобарт предлагает за 40, это новая сделка; герой торгуется до 30 — та же сделка, версия 2, Y сразу после изменения ждёт; через секунду — сделка: 30 золотых и ягода перешли из рук в руки, окно ушло, Лобарт ответил;
-- `scripts/bench.sh deal` с `serve --scenario deal_demo`: окно в кадре, красное золото в первой версии, жёлтая новая цена во второй.
+Verified:
+- 7 autotests: bidding in two versions, acceptance of the old version is not executed, lack of gold, all or nothing, rejection and new offer, NPC no longer has the promised, any end of the conversation that can not be offered;
+- `SAVE=… SCENARIO=deal scripts/e2e.sh` — 10 from 10: Lobart offers meadow berry for 50 gold; hero 10 — Y waiting, the window marks gold; hero refuses (N) - window leaves, Lobart offers for 40, it's a new deal; hero trades to 30 - the same trade, 2, Y immediately after the change is waiting for; after a second - trade: 30 gold and berry changed hands, window gone, Lobart replied;
+- `scripts/bench.sh deal`  `serve --scenario deal_demo`: window in the frame, red gold in the first version, yellow new price in the second.
 
-## Сделано: сделка в сюжете
+## Done: The deal in the story
 
-2026-10-13. Код: [deals.py](../server/src/gothic_ai/deals.py), [amends.py](../server/src/gothic_ai/amends.py), [trust.py](../server/src/gothic_ai/trust.py), [social.py](../server/src/gothic_ai/social.py). Протокол не менялся: условие, которое не вещь сейчас, приходит в окно строкой с пустым `item`, и игра не проверяет его по сумке героя.
+2026-10-13. Code: [deals.py](../server/src/gothic_ai/deals.py), [amends.py](../server/src/gothic_ai/amends.py), [trust.py](../server/src/gothic_ai/trust.py), [social.py](../server/src/gothic_ai/social.py). The protocol hasn’t changed: a condition that’s not a thing now comes out the window with a line of empty `item`, and the game doesn’t check it against the hero’s bag.
 
-В `propose_deal` появились новые условия (все списки обязательны, ненужные — пустые):
-- **`forgive`** — простить ложь героя, о которой NPC знает. Таких два вида: солгал ему самому (`caught`, `found_out`) или NPC слышал о ней слух. Обстановка перечисляет такую ложь по id (`caught:BAU_950_LOBART:MIS_LOBART_RUEBEN`) с тем, что герой сделал. Последствия:
-  - доверие засчитывает её как заглаженную: «он загладил вину за ложь… — заплатил 30 золотых»;
-  - расплата, которую этот NPC требовал или которая должна была быть у него (`amends.py`), закрывается: закрытые диалоги открываются, разговор и расплата режиссёра уходят из меню. Пункт меню расплаты остаётся запасным путём.
-- **`silence`** — пообещать о ней молчать: NPC больше не пересказывает этот слух. Кому уже рассказал, тот знает и рассказывает дальше.
-- **`hero_later`** — долг героя: отдаст позже, через 1–10 игровых дней, к концу дня. В окне — «Позже: 25 золотых — до конца дня 3». После сделки долг — факт `debt`, NPC видит его в обстановке по id.
-- **`repay`** — вернуть долг по id: в окне «Долг: 25 золотых», вещи проверяются как обычно.
+ `propose_deal` has new conditions all (lists are mandatory, unnecessary – empty):
+- **`forgive`** — forgive the hero's lies that NPC knows about. There are two kinds of lies: (`caught`, `found_out`), or NPC, which is a rumor. The setting lists such a lie on id (`caught:BAU_950_LOBART:MIS_LOBART_RUEBEN`) with what the hero did. Effects of consequences:
+  - trust counts it as smoothed: he made "amends for the lie ... - paid 30 gold";
+  - the payback that NPC demanded or should have had (`amends.py`) is closed: closed dialogues are opened, the director’s conversation and payback are off the menu. The payment menu item remains a backup route.
+- **`silence`** —  NPC says it will no longer be told the rumor. Whom he has told, he knows and tells.
+- **`hero_later`** — hero duty: will give later, through 1–10 game days, by the end of the day. In the window - "Later: 25 gold - for the rest of the day 3". After the transaction, debt is a fact of `debt`, NPC sees it as a situation in which the debt is not id.
+- **`repay`** —  id repayment: in the "Duty: 25 Gold" window, things are checked as usual.
 
-Долг, не возвращённый к концу своего дня, — **нарушенное слово** (факт `broken`):
-- доверие: «он не сдержал слово: обещал вернуть 25 золотых до конца дня 3, а не вернул», и NPC больше не верит герою на слово, как после лжи;
-- память NPC;
-- слух вида `broken` (2 пересказа): «герой задолжал человеку по имени Лобарт и не вернул в срок».
+Debt not paid by the end of the day is **broken-word** (fact `broken`):
+- trust: "He didn’t keep his word: he promised to return 25 gold by the end of the day 3, not returned" and NPC no longer takes the hero at his word, as after lying;
+- memory NPC;
+-  `broken` (2 retelling:)"The hero owed a man named Lobart and didn't pay back on time".
 
-Вернуть долг можно и после срока, но слово остаётся нарушенным.
+You can pay back the debt after the deadline, but the word remains broken.
 
-Проверено:
-- автотесты: прощение и молчание (что нельзя простить дважды, окно, доверие), долг со сроком, нарушенное слово и возврат после срока, загрузка долгов; расплата режиссёра через сделку; слух молчит у пообещавшего; слух о долге расходится. Всего 248;
-- `SAVE=… SCENARIO=amends_deal scripts/e2e.sh` — 8 из 8: Андре требует штраф и закрывает вступление в ополчение; герой в разговоре просит простить; Андре предлагает сделку «прощаю за 50 золотых»; Y — расплата закрыта, ополчение открыто, разговор и расплата режиссёра ушли из меню;
-- `SCENARIO=debt` — 6 из 6: Лобарт одалживает 20 золотых, вернуть 25 к концу следующего дня; часы на два дня вперёд — слово нарушено, Лобарт не верит на слово; к полудню слух у Хильды и двух крестьян; герой возвращает долг с опозданием, слово остаётся нарушенным;
-- живой прогон `LLM=chatgpt SCENARIO=amends_deal` — 8 из 8. Режиссёр (`gpt-6.1-sol`) сам решил, что расплаты требует Лобарт: признания, без денег, и закрыл три его диалога; Хильде хватает того же признания. В разговоре Лобарт: «Хорошо, что признался. За враньё прощаю, но плату за репу получишь, только когда принесёшь все двадцать штук. Денег за извинение я не требую» — и сделка «прощаю, герой — ничего». Одно признание закрыло обе расплаты.
+Verified:
+- autotests: forgiveness and silence (which can not be forgiven twice, window, trust), debt with a deadline, broken word and return after term, loading debts; filmmaker's payback deal; the promiser's ears are silent; debt-hearing. Totally 248;
+- `SAVE=… SCENARIO=amends_deal scripts/e2e.sh` — 8  8: Andre demands fine and closes entry into militia; the hero in conversation asks for forgiveness; Andre offers deal "'forgive for 50 gold'"; Y — payment is closed, the militia is open, the conversation and the payoff of the director are off the menu;
+- `SCENARIO=debt` — 6  6: Lobart lends 20 gold, returns 25 by end of next day; two days ahead, word broken, Lobart doesn't believe word; by noon, Hilda and two peasants heard; the hero pays back the debt late, the word remains broken;
+- live run `LLM=chatgpt SCENARIO=amends_deal` — 8 from 8. The director (`gpt-6.1-sol`) himself decided that Lobart demanded a confession, without money, and closed three of his dialogues; Hilde is missing the same recognition. In the conversation, "Lobart: It's good to admit. I forgive you for lying, but you'll only get the turnips when you get all twenty grand. I don’t demand money for an apology and the deal is "I forgive you, hero, nothing.". One confession closed both of the payoffs.
 
-## Сделано: карточки характера
+## Done: Character cards
 
-2026-10-13. Код: [characters.py](../server/src/gothic_ai/characters.py), карточки — [gamedata/characters.json](../server/src/gothic_ai/gamedata/characters.json).
+2026-10-13. Code: [characters.py](../server/src/gothic_ai/characters.py), cards — [gamedata/characters.json](../server/src/gothic_ai/gamedata/characters.json).
 
-**Карточка.** У каждого NPC с собственными репликами в графе сюжета есть карточка, всего их 183:
-- `ru` — 2–4 предложения от второго лица: «Ты — Лобарт, хозяин фермы…», нрав и манера речи;
-- `en` — одна строка для быстрой модели;
-- шесть шкал от 1 до 5: жадность, честность, смелость, разговорчивость, назойливость, отношение к чужакам.
+**Card.** Each NPC with its own lines in the plot graph has a card, all of them are 183:
+- `ru` — 2–4 second-person sentences: "You are Lobart, the farmer...", temper and manner of speech;
+- `en` — one-line;
+- six scales from 1 to 5: greed, honesty, courage, talkativeness, annoyance, attitude towards strangers.
 
-Код поведение NPC не ограничивает, карточка только описывает характер.
+The NPC code does not limit the behavior, the card only describes the character.
 
-**Сборка.** Карточки писал `gpt-6.1-sol`, по 8 NPC за вызов:
-- на входе — до 30 собственных реплик NPC из графа (`SELF`), имя и гильдия, распорядок дня из `story_people` и что NPC делает для героя (торгует, учит, даёт работу, принимает в гильдию);
-- в инструкции — только характер, без сюжета: ни событий квестов, ни того, что NPC узнает потом (правило M6), потому что карточку читают в любой главе;
-- шкалы ставятся по репликам, а не по профессии; если реплики молчат, ставится 3.
+**Build.** Cards written by `gpt-6.1-sol`, 8 NPC per call:
+- at the entrance - up to 30 own NPC lines from the graph (`SELF`), name and guild, daily routine from `story_people` and what NPC does for the hero (trade, teach, give work, take to the guild);
+- in the instructions, only character, no plot: no quest events, no what NPC learns later (M6 rule), because the card is read in any chapter;
+- scales are based on lines, not by profession; if the lines are silent, it is 3.
 
-Команда сборки — `cd server && uv run gothic-ai cards`, нужна подключённая игра вместо `serve` и живая модель (по умолчанию ChatGPT). Готовые карточки пропускаются, `--only VLK_468_CANTHAR,…` пишет заново только указанных. Файл сохраняется после каждой пачки.
+Build command – `cd server && uv run gothic-ai cards`, you need a connected game instead of `serve` and a live model (by default ChatGPT). Ready-made cards are skipped, `--only VLK_468_CANTHAR,…` writes only the specified ones again. The file is saved after each pack.
 
-**Просмотр.**
-- Текст карточек проверен на сюжет. Нашлась одна пограничная: Кассия названа «предводительницей воров». Это то, кто она есть с первой встречи, поэтому оставлено.
-- Распределения шкал разумные. Жадность 1…5: 5, 20, 113, 31, 14. Честность: 9, 27, 67, 60, 20. К чужакам: 40, 45, 52, 40, 6.
+**Viewing.**
+- The text of the cards checked for the plot. There was one border guard: Kassia called "the leader of thieves". That's who she is from the first meeting, so left behind.
+- Scale distributions are reasonable. Greed 1…5: 5, 20, 113, 31, 14. Honesty: 9, 27, 67, 60, 20. To the strangers: 40, 45, 52, 40, 6.
 
-**Где читается.**
-- Персона разговорной модели: `ru` и шкалы словами («Твой характер: жадность — очень высокая; честность — очень низкая…»). Это заменяет «житель острова Хоринис». Написанная вручную биография (Ксардас) идёт первой.
-- Быстрая модель: `en` в `traits` (`SituationBuilder` у планировщика).
+**Where to read.**
+- Speaking Model Persona: `ru` and Word Scales ("Your Character: Greed is Very High; honesty is very low…"). It replaces the "resident of the island of Khorinis". Handwritten biography (Xardas) comes first.
+- Fast model: `en` in `traits` (`SituationBuilder` in the scheduler).
 
-**Правило сделки.** В правилах персоны появилась строка «купить, продать, взять плату, простить за плату, дать в долг — это сделка». Причина — живые прогоны: Маттео сначала требовал показать кубок, а сделку не предлагал. Строка говорит, что осматривать товар заранее не нужно: если у героя его нет, сделка просто не состоится. То же сказано в описании `propose_deal`.
+**Rule of the transaction.** The rules of the person appeared the "line to buy, sell, take a fee, forgive for a fee, lend – this is a deal". The reason is live runs: Matteo first demanded to show the cup, and the deal did not offer. Line says that to inspect the goods in advance is not necessary: if the hero does not have it, the deal simply will not take place. Same thing in the description `propose_deal`.
 
-**Живой торг**, `LLM=chatgpt SCENARIO=haggle`: герой предлагает один и тот же серебряный кубок двум скупщикам и просит накинуть.
+**Live bargaining**, `LLM=chatgpt SCENARIO=haggle`: the hero offers the same silver cup to two buyers and asks to throw a slap on the slap.
 
-| | Карточка | Первая цена | После «накинь» |
+| | Card | First price | After "dump" |
 |---|---|---|---|
-| Кантар | жадность 5, честность 1 | 10 золотых: «Не рассчитывай на цену городского ювелира — мне ещё нужно заработать на перепродаже» | 12: «и ни монетой больше» |
-| Лютеро | жадность 3, честность 4 | 20 золотых: «Обычная посуда — не диковина» | держит: «Двадцать золотых — моя цена» |
+| cantard |  5 greed, honesty 1 | 10 don’t "count on the price of the city jeweler – I still have to make money on resale" | 12: "and no more" |
+| lutero |  3 greed, honesty 4 | 20 quote: "Ordinary dishes are not a curiosity" | he said, "Twenty gold is my price" |
 
-Жадный занижает и уступает понемногу. Честный сразу называет цену и стоит на ней. Когда герой отказался от уже согласованной сделки (N), Кантар бросил: «Сам согласился, а теперь отказываешься?»
+Greedy lowers and yields a little bit. The honest one immediately calls the price and stands on it. When the hero refused the already agreed deal (N), Kantar threw: "You agreed, and now you refuse.?"
 
-Наблюдения:
-- Обе модели сначала называют цену словами и спрашивают «Согласен?»; сделку предлагают после согласия героя. Сценарий соглашается, как игрок.
-- Боспер на «купишь кубок?» отказал: это не его товар (он скорняк). Поэтому пара для сравнения — двое скупщиков.
+Observations:
+- Both models first call the price in words and ask, "I agree.?"; the deal is offered after the consent of the hero. The script agrees as a player.
+- Bosper "refused to buy a" cup?: it is not his product he (is a furrier). So a couple, by comparison, are two buyers.
 
-Проверено:
-- автотесты: что модель получает о NPC, разбор и проверка её ответа, карточка в персоне, файл. Всего 251;
-- `LLM=chatgpt SCENARIO=haggle` — 3 из 3: оба предложили сделку, жадный по карточке дал меньше.
+Verified:
+- autotests: what the model gets about NPC, parsing and checking its response, card in person, file. Totally 251;
+- `LLM=chatgpt SCENARIO=haggle` — 3  3: Both offered a deal, card greed gave less.
 
-## План второй волны
+## Second wave plan
 
-Собран 2026-10-13: восемь читателей кода, три плана с разных углов (сначала видимое, сначала основа, сначала риск и квота), три судьи и синтез. Шаги 1, 2, 5–7 ведёт эта сессия, 3–4 — параллельная.
+ 2026-10-13: eight code readers, three plans from different angles (first visible, first basic, first risk and quota), three judges and synthesis.  1, 2, 5–7 is the second session, 3–4 is the parallel session.
 
-Порядок — от того, что игрок видит и слышит. Каждый шаг кончается сценой в игре, а основа, которая нужна этой сцене, строится в том же шаге. Новые вопросы быстрой модели сначала работают в тени: ответ пишется в трассу, а решает код. Так продолжается, пока замер не покажет, что модель справляется. Каждое новое действие оставляет факт: кто, что, кому, где и кто видел (по зрению движка).
+Order: What the player sees and hears. Every step ends with a scene in the game, and the foundation that the scene needs is built in the same step. New questions of the fast model first work in the shadow: the answer is written in the track, and the code solves it. This continues until the measurement shows that the model copes with the. Every new action leaves a fact: who, what, to whom, where and who saw by the (vision of the engine).
 
-1. **Инициатива: NPC сам подходит к герою и заговаривает по своей заботе** (`start_talk`). Протокол не меняется. ✅ 2026-10-13, [ниже](#сделано-инициатива).
-   - Заботы живут в новом модуле `concerns.py` и берутся только из хроники. Их два вида: долг герою, срок которого вышел или выходит сегодня, и ложь герою, раскрытая и не прощённая. Главная забота становится желанием NPC для быстрой модели («What you want: …»), если разговорная модель своего желания не задала.
-   - Подойти или нет, решает быстрая модель. Вариант `approach_talk` уже есть в её меню и обучен, характер она берёт из строки карточки. Код только страхует: остаётся прежняя пауза 120 с, и по одному поводу NPC заговаривает не чаще раза в игровой час. Быстрая модель при этом видит строку «ты уже говорил с ним об этом в 10:20».
-   - Страж сюжета `storyguard.py` работает и без режиссёра. Сюжетные NPC и стражи прохода (ворота, корабль, Таламон: их диалоги проверяют, у какой точки они стоят) с места не уходят. Первыми они заговаривают, только если герой уже стоит в 5 м. На месте остаётся и тот, кто сейчас по скриптам ведёт героя или идёт за ним.
-   - NPC не подходит, пока его ждёт собственный важный диалог скриптов: тогда первой заговорит игра. Проверка — та же функция игры, которой скрипты решают, заговорить ли с героем (`Npc_CheckInfo`). Не подходит NPC и во время диалога или ролика.
-   - Подход ведёт `initiative.py`. Тело идёт к герою, и код ждёт, пока оно дойдёт (исход действия по его id даёт маленький `bodies.py`). Дошедший NPC становится собеседником героя: следующая фраза героя без имени уходит ему. Разговорная модель пишет первые слова по поводу, с инструментами беседы, сделка тоже среди них.
-   - Квота: один вызов на подход, и только если герой слышит и есть бюджет. Без бюджета NPC никуда не идёт.
-   - Факт `initiative`: кто, по какому поводу, где, кто видел.
-   - Решения планировщика пишутся в трассу вместе с текстами вариантов. Это данные для дообучения.
+1. ** NPC approaches the hero himself and speaks out of his concern** (`start_talk`). The protocol doesn't change. ✅ 2026-10-13, [below](#done-initiative).
+   - The worries live in the new `concerns.py` module and are taken only from the chronicle. There are two kinds of debt: a debt to the hero, whose term is out or out today, and a lie to the hero, revealed and not forgiven. The main concern becomes the desire for NPC for a fast model ("What you want: ..."), if the conversational model of its desire does not set.
+   - Whether or not to go, the fast model decides. The `approach_talk` variant is already on her menu and is trained, she takes the character from the line of the card. The code only insures: the previous pause of 120 s remains, and on one occasion NPC speaks no more than once in the game hour. The fast model sees the line you’ve already "talked to him about it in this case 10:20".
+   -  `storyguard.py` ’s story guard works without a director.  NPC story and the guards of the passage (gate, ship, Talamon: their dialogue checks where they stand) do not leave the place. They are the first to speak only if the hero is already in 5 m. In place remains the one who is now scripting the hero or following him.
+   - NPC it doesn’t work while it has its own important script dialogue: then the game will be the first to talk. Checking is the same function of the game that scripts decide whether to talk to a hero (`Npc_CheckInfo`).  NPC is not suitable during dialogue or video.
+   - Approach leads `initiative.py`. The body goes to the hero, and the code waits for it to come (the outcome of the action on his id gives a small number of characters `bodies.py`).  NPC becomes the hero’s interlocutor: the next phrase of the hero without a name goes to him. The conversational model writes the first words about, with the tools of conversation, the deal is also among them.
+   - Quotas: One challenge to approach, and only if the hero hears and has a budget. Without a budget, NPC is not going anywhere.
+   -  `initiative` fact: who, for what reason, where, who saw.
+   - Planner decisions are written on the track along with the text of the options. This is the data for further education.
 
-   Готово, когда:
-   - тесты на фейковой игре: подход и первые слова; нет бюджета; ждёт важный диалог; герой в диалоге или говорит с другим; сюжетный NPC далеко и рядом; страж прохода; тело не дошло; герой заговорил первым, пока NPC шёл; повтор по тому же поводу; ответ героя без имени уходит подошедшему;
-   - e2e `SCENARIO=initiative`: Лобарту должны 25 золотых, срок вышел вчера. Герой молча стоит во дворе фермы в 12 м от него. Лобарт сам подходит и первым говорит о долге. Герой отвечает без имени, ответ уходит Лобарту, и тот предлагает сделку «Долг: 25 золотых». Герой жмёт Y, долг закрыт, повод исчез. Хильда с несыгранным приветствием не подходит: её первой заговорит игра;
-   - замер g7 на стенде decider: насколько чаще подходят назойливые по карточке (Бронко, Кантар, Хильда), чем Лобарт и Онар. Если строка карточки разницы не даёт, фразу о назойливости из шкал добавляем отдельным изменением и только при условии, что eval не проседает;
-   - живой прогон с `gpt-6.1-sol` и g7.
+   Ready when:
+   - tests on the fake game: approach and first words; no budget; dialog; heroes in dialogue or talking to others;  NPC storyline far and near; gatekeeper; body didn't get; he was the first to speak while NPC was on the move; repeat similarly; the hero's answer without a name goes to the one who came;
+   - e2e `SCENARIO=initiative`: Lobart owes 25 gold, deadline expired yesterday. The hero stands silently in the yard of the farm in 12 m from him. Lobart comes up and talks about debt first. The hero answers without a name, the answer goes to Lobart, and he offers a deal "Duty: 25 gold". Hero hits Y, debt is closed, reason is gone. Hilda with an unplayed greeting is not suitable: her first to speak the game;
+   -  g7 measurement at decider test bench: how often do annoying card users (Bronco, Kantar, Hilda) fit than Lobart and Onar. If the line of the card does not make a difference, the phrase about annoyance from the scales is added by a separate change and only on condition that eval does not sag;
+   - live run with `gpt-6.1-sol` and g7.
 
-2. **Двое при герое обсуждают его ложь** (`talk_to`), своими голосами. ✅ 2026-10-13, протокол v15, [ниже](#сделано-двое-при-герое).
-   - Сначала мост, одним изменением протокола — следующей свободной версией (v13 занял ответ некроманта, v14 — реплики-заполнители `say.filler`). В него входят:
-     - адресат реплики `say.to`: говорящие смотрят друг на друга, а не на героя;
-     - `npc_act give` от NPC к NPC;
-     - `start_activity` сообщает, что NPC дошёл до места (`arrived`);
-     - отладочная `npc_goto`, которая не замораживает NPC.
-   - Там же пробы движка на стенде, ответы записываем в этот документ:
-     - сходятся ли двое в `ZS_SMALLTALK` и не перебивают ли наши реплики их собственную болтовню;
-     - ведёт ли `ZS_GUIDE_PLAYER` обычного NPC;
-     - ходят ли NPC, которые дальше 60 м от героя;
-     - начинает ли NPC, подошедший к герою, диалог скриптов.
-   - Что передаётся, решает код, как сейчас у слухов. Если `Rumors.spread` передаёт слух, а оба NPC в слышимости героя, передача становится сценой. Сначала пишется факт `rumor` (`how: talked`). Схема у него та же, поэтому доверие, сделки и расплата работают без изменений. Потом звучат слова.
-   - Второй повод: двое знакомых видят друг друга рядом с героем, и у одного есть свежая новость, которой нет у другого. Рассказать или промолчать, решает новый вопрос быстрой модели `talk_to`. Пока замер на новых сценах не пройден, её ответ идёт в трассу, а решает прежний жребий слухов.
-   - Один вызов разговорной модели пишет 2–4 реплики инструментом `lines`, как у расплаты. На входе обе карточки, новость, где стоит герой и видят ли его. Сплетничать при нём или понизить голос, решает их характер. Код проверяет говорящих, число реплик и текст.
-   - Реплики двоих идут по очереди, из одной общей очереди. Голос героя (клавиша или строка) обрывает обоих. Если герой обратился к одному из них, тот становится собеседником.
-   - Поодаль, где видно, но не слышно, — только повороты друг к другу и родные реплики болтовни игры, без вызова модели. Далеко — только факт, как сейчас.
-   - Свидетели в 10 м получают запись в память, но лишнего пересказа слуха не происходит.
-   - Голоса. Сначала свои описания голоса у NPC из сцен: у Хильды женский. Потом поле голоса во всех 183 карточках.
-   - Сопутствующее:
-     - `Social` хранит занятие из распорядка: место `ZS_SMALLTALK` — их место для болтовни;
-     - пересказ слуха больше не теряет `said`;
-     - бюджет берётся на двоих сразу;
-     - у хроники появляется кэш фактов.
+2. **Two men in the hero's room discuss his lies** (`talk_to`), by their voices.   2026-10-13, protocol v15, [below](#done-two-in-front-of-a-hero).
+   - First the bridge, one change to the protocol, the next free version (v13 took the necromancer's answer, v14 - line placeholders `say.filler`). He's in:
+     -  `say.to`: Speakers look at each other, not the hero;
+     - `npc_act give`  NPC  NPC;
+     - `start_activity` reports that NPC has reached the site (`arrived`);
+     -  `npc_goto` debugging that does not freeze NPC.
+   - There are also samples of the engine in the test environment, the answers are recorded in this document:
+     - do two people get together in `ZS_SMALLTALK` and don’t our lines interrupt their own chatter;
+     - lead `ZS_GUIDE_PLAYER` routine NPC;
+     - walk NPCwho are 60 m hero;
+     - does NPC, approaching the hero, start a script dialogue.
+   - What's being passed on decides the code, like the rumors now. If `Rumors.spread` hearing, and both of them NPC in the ear of the hero, the show becomes the scene. First, you write a fact `rumor` (`how: talked`). The scheme is the same, so trust, transactions and payback work unchanged. Then the words come out.
+   - Two people see each other next to the hero, and one has fresh news that the other does not have. To say or to say nothing solves the new problem of fast model `talk_to`. While the freeze on the new scenes is not passed, her answer goes on the track, and decides the previous lot of rumors.
+   - One call to a conversational model writes 2–4 lines with a `lines` tool, like a payback. At the entrance, both cards, news where the hero stands and whether they see him. Gossip in front of him or lower his voice, decides their character. Code checks speakers, number of lines and text.
+   - The lines of two go in turns, from one common queue. The voice of the hero (key or string) cuts off both. If a hero turns to one of them, he becomes a conversationalist.
+   - Away, where you can see, but not hear, - only turns to each other and native lines of the game chatter, without calling the model. Far away, just a fact, like now.
+   - Witnesses in 10 m receive a memory record, but no unnecessary retelling of hearing occurs.
+   - Voices. First, her description of the voice in NPC from the scenes: Hilda female. Then the voice field in all 183 cards.
+   - Concomitant:
+     - `Social` keeps the class from schedule: the place `ZS_SMALLTALK` is their place for chatter;
+     - the hearing loss is no longer `said`;
+     - budget is taken for two at once;
+     - the Chronicle has a cache of facts.
 
-   Готово, когда:
-   - тесты: сцена вместо тихой передачи, один факт на передачу, обрыв, бюджет на двоих, вдали без вызова модели;
-   - e2e `SCENARIO=gossip`: Лобарт уличил героя во лжи, Хильда была в доме и не слышала (до сцены сценарий держит жребий слухов закрытым). Через час они стоят во дворе в 4 м друг от друга, герой в 10 м от них. Лобарт поворачивается к Хильде, звучат три реплики по очереди: у каждой адресат — собеседник, и строки не накладываются. У Хильды ровно один факт `rumor` от Лобарта (`how: talked`). Клавиша героя на второй реплике обрывает обоих, третья не звучит. Герой спрашивает «Хильда, о чём вы шептались?», она отвечает, слух у неё в обстановке. Когда герой в 40 м, передаётся только факт, без вызова модели;
-   - живой прогон: реплики в характере, голос Хильды женский и не похож на голос Лобарта;
-   - кадр стенда: оба смотрят друг на друга;
-   - ответы проб движка записаны.
+   Ready when:
+   - tests: scene instead of silent transmission, one fact on transfer, cliff, budget for two, away without calling the model;
+   - e2e `SCENARIO=gossip`: Lobart caught the hero in a lie, Hilda was in the house and did not hear (before the scene, the script keeps the lot of rumors closed). An hour later, they are standing in the yard 4 m from each other, the hero in 10 m from them. Lobart turns to Hilda, three lines are heard in turn: each addressee has a interlocutor, and lines are not superimposed. Hilda has exactly one `rumor` fact from Lobart (`how: talked`). The hero key on the second line cuts off both, the third does not sound. The hero asks, "Hilda, what did you whisper?" she replies, hearing in the environment. When the hero is in 40 m, only the fact is transmitted, without the model being called;
+   - live run: lines in character, Hilda's voice is female and does not look like Lobart's voice;
+   - shooting: Both are looking at each other;
+   - engine sample responses recorded.
 
-3. **Свидетель: проверка слов героя** (`ask_witness{кто, о чём}`, `call{кто}`). Ведёт параллельная сессия (лживость и доверие — её линия). ✅ 2026-10-13, [ниже](#сделано-свидетель).
-   - Это инструмент разговорной модели. Он предлагается, только если герой сказал что-то проверяемое и у NPC есть знакомый, который видел героя.
-   - Ответ свидетеля считает код. Свидетель честен и знает только то, что видел сам: ни правды кода, ни слухов. В записях встреч появляются id мест.
-   - Как NPC добирается до свидетеля:
-     - свидетель рядом — NPC зовёт его жестом «иди сюда», и тот подходит. Если NPC держит беседу с героем, он зовёт действием контроллера;
-     - свидетель дальше — NPC сходит к нему и вернётся, как в `check_claim`;
-     - свидетель совсем далеко — ответ придёт при их следующей встрече по распорядку, фактом и памятью, без вызова модели. Героя NPC уличит при следующей встрече (забота шага 1).
-   - Ответ приходит NPC с id (С1…). Уличить по нему можно тем же `catch_lie`, с прежней проверкой, что герой правда это сказал. Противоречие даёт `caught` «со слов Хильды…». Подтверждение записывается как правда в `claim`. «Не видел» — ложь работает дальше.
-   - Сюжетных NPC и стоящих на посту не зовут и не уводят с места.
+3. **Witness: Testing the hero's words** (`ask_witness{кто, о чём}`, `call{кто}`). Conducts a parallel session (lie and trust - its line). ✅ 2026-10-13, [below](#done-witness).
+   - It's a conversational model tool. It is only offered if the hero said something verifiable and NPC has an acquaintance who has seen the hero.
+   - The witness's response is code. The witness is honest and knows only what he has seen: no code truth, no rumors. Meeting records appear id places.
+   - How NPC Gets to a Witness:
+     - the witness is nearby — NPC calls him by the "come here" gesture, and he comes up. If NPC is talking to a hero, it calls the controller;
+     - the witness goes on, NPC comes down to him and returns as in `check_claim`;
+     - the witness is far away - the answer will come at their next meeting on routine, fact and memory, without calling the model.  NPC 's hero will be caught at the next meeting (care of step 1).
+   - The answer comes NPC with id (C1…). You can catch him by the same `catch_lie`, with the previous check that the hero really said it. Contradiction gives `caught` ", according to Hilda…". Confirmation is recorded as true in `claim`. "Didn't see" - lie runs further.
+   -  NPC story and the people standing on the post are not called or taken away from their places.
 
-   Готово, когда:
-   - e2e `SCENARIO=witness`: в 8:00 герой проходит мимо Хильды у сарая, Лобарт его не видит. В 9:30 герой говорит Лобарту «всё утро был в городе». Лобарт зовёт Хильду, она подходит, звучат две реплики, и Лобарт уличает героя «со слов Хильды». Вариант: Хильда героя не видела, отвечает «не видела», и ложь стоит. Вариант: свидетель в городе, ответ приходит к вечеру фактом, без вызова модели, а потом Лобарт сам подходит к герою.
+   Ready when:
+   - e2e `SCENARIO=witness`: in 8:00, the hero walks past Hilda by the shed, Lobart doesn't see him.  9:30: Hero tells Lobart he "was in town all morning". Lobart calls Hilda, she comes up, two lines are heard, and Lobart catches the hero according "to Hilda's words.". Hilda didn’t see the hero, says "I didn’t see" and the lie is worth it. Option: a witness in the city, the answer comes to the evening by fact, without calling the model, and then Lobart himself approaches the hero.
 
-4. **Встречи и проводник** (`meet{где, когда}`, `lead{куда}`). ✅ 2026-10-16. Проводник — протокол v38, [guide.py](../server/src/gothic_ai/guide.py), итоги [ниже](#сделано-проводник). Встречи — тоже v38 (`start_activity.place`), [meetings.py](../server/src/gothic_ai/meetings.py), итоги [ниже](#сделано-встречи). Модуль встреч (место словами → точка, ожидание к часу) станет основой `plan` в шаге 5.
-   - Справочник мест, версия 2. У каждого места есть опорная точка (обычная, не точка занятия) и обратный индекс. Место ищется по словам среди мест, которые NPC знает.
-   - Время задаётся полями (день, час), без свободного текста.
-   - Встречу ведёт сервер. В нужный час он даёт `start_activity` на опорной точке, а если занятие прервали или игру загрузили, даёт его снова. `routine_add` и `set_routine` не используем: они остаются в сохранении.
-   - Решения автора (2026-10-13):
-     - встреча — условие сделки: герой даёт слово клавишей Y в окне («Встреча: у мельницы фермы Лобарта, день 3, 06:00–08:00»), и встреча записывается в дневник игры. Голосом слово не даётся, как и в сделках;
-     - неявка героя — нарушенное слово, как неотданный долг: `broken{promise: meet}`, NPC больше не верит ему на слово, слух о неявке. Простить можно сделкой;
-     - проводы (`lead`) — тоже условие сделки: жадный берёт плату, добрый ведёт даром, но всё равно через Y.
-   - Пришёл герой — NPC заговаривает первым, путём шага 1. Не пришёл — нарушенное слово, память и забота: в следующий раз NPC сам подойдёт с упрёком.
-   - Проводник — `ZS_GUIDE_PLAYER` к опорной точке, если проба шага 2 это подтвердила. Иначе NPC ведёт отрезками, удерживая тело, и ждёт отставшего героя. Вести можно только в общественные места и в места самого NPC.
-   - Эти инструменты не предлагаются сюжетным NPC, стражам и тем, у кого распорядок уже сменили скрипты. Последнее видно по занятиям в распорядке: `ZS_GUIDE…`, `ZS_FOLLOW…`. Широкий список NPC, привязанных к месту, просмотрен вручную.
+4. **Meetings and conductor** (`meet{где, когда}`, `lead{куда}`). ✅ 2026-10-16. Conductor – v38, [guide.py](../server/src/gothic_ai/guide.py) protocol, results [below](#done-conductor). Meetings – also v38 (`start_activity.place`), [meetings.py](../server/src/gothic_ai/meetings.py), results [below](#done-meetings). The meeting module (place → point, wait by the hour) will be the basis of `plan` in step 5.
+   - Places directory, version 2. Each place has a reference point (normal, not a point of occupation) and an inverse index. Place searched for according to words among places NPC knows.
+   - Time is given by fields (day, hour), without free text.
+   - The meeting is led by the server. At the right time, it gives `start_activity` at the reference point, and if the lesson is interrupted or the game is downloaded, it gives it again. `routine_add` we do not use `set_routine`; they remain in storage.
+   - The author's decisions (2026-10-13):
+     - the meeting is a condition of the deal: the hero gives the word with the Y keys in the window ("Meeting: at the Lobart Farm Mill, 3, 06:00–08:00 Day"), and the meeting is recorded in the game diary. No voice is given, just like in transactions;
+     - the hero’s absence is a broken word, like an ungiven duty: `broken{promise: meet}`, NPC no longer takes his word for it, rumors of no-show. You can forgive the deal;
+     - wires (`lead`) - also a condition of the transaction: greedy takes a fee, good leads for free, but still through the Y.
+   - A hero has come - NPC speaks first, by step 1. Not come - broken word, memory and care: next time NPC will come with a reproach.
+   - Conductor – `ZS_GUIDE_PLAYER` to reference point if 2 step test confirms this. Otherwise, NPC leads in segments, holding the body and waiting for the straggler hero. You can only drive to public places and places NPC.
+   - These tools are not offered to the story NPC, the guards and those who have already changed the scripts. The last one is visible in the classes in the routine: `ZS_GUIDE…`, `ZS_FOLLOW…`. Broad list NPCPlaced, viewed manually.
 
-   Готово, когда:
-   - e2e `SCENARIO=meet`: в 19:00 герой договаривается с Малетом встретиться на рассвете у поля перед городскими воротами. Часы переводятся на 4:50, и к 5:35 Малет стоит там. Герой приходит в 5:40, Малет заговаривает первым, записан факт `meet_kept`. Вариант: герой не пришёл — Малет вернулся к распорядку, слово героя нарушено (`broken{promise: meet}`), а при встрече Малет упрекает героя;
-   - вариант `lead`: «отведи меня к мельнице» — Малет ведёт, ждёт отставшего героя, у мельницы говорит «Пришли»;
-   - Ларесу `meet` и `lead` не предлагаются;
-   - кадр стенда с проводником.
+   Ready when:
+   - e2e `SCENARIO=meet`: in 19:00, the hero arranges with Malet to meet at dawn at the field in front of the city gate. The watch is translated to 4:50, and to 5:35 Malet stands there. Hero comes to 5:40, Malet speaks first, recorded fact `meet_kept`. Option: the hero did not come - Malet returned to routine, the word of the hero is broken (`broken{promise: meet}`), and at the meeting Malet reproaches the hero;
+   -  `lead`: "Take me to the mill -" Malet leads, waits for the straggler hero, at the mill says Come "here.";
+   -  `meet` and `lead` are not offered to Larez;
+   - conductor-frame.
 
-5. **Поручения: цель → шаги, `plan{когда, где, что}`, `give{кто, что}`.** ✅ 2026-10-16, протокол v39, [errands.py](../server/src/gothic_ai/errands.py), итоги [ниже](#сделано-поручения). `give` вошёл в `plan` как `do: give`.
-   - Разговорная модель ставит цель: «завтра утром сходить к Андре и рассказать про репу». Код строит шаги из мира: где Андре в это время по распорядку, дойти, найти, рассказать или отдать, вернуться.
-   - Рядом с героем тело идёт по-настоящему, а слова при нём звучат сценой шага 2. Вдали шаг сразу становится фактом-итогом.
-   - Быструю модель спрашивают только на развилке. Например, Андре нет на месте: спросить знакомого, подождать, прийти к следующему месту по распорядку или бросить. Пока новый вопрос не прошёл замер, решает код по умолчанию, а ответ модели идёт в трассу.
-   - Тупик даёт заметку и заботу. Разговорную модель зовут, только если герой рядом.
-   - `give` между NPC: рядом — действием моста из шага 2, вдали — через `story_effect`. Никогда не передаются:
-     - предметы миссий;
-     - предметы, которые граф сюжета проверяет у конкретного NPC (письмо Сары и т. п.);
-     - вещи сюжетных NPC.
+5. **Instructions: Goal → Steps, `plan{когда, где, что}`, `give{кто, что}`.** ✅ 2026-10-16,  v39, [errands.py](../server/src/gothic_ai/errands.py) protocol, results [below](#done-errands). `give` I entered `plan` as `do: give`.
+   - The conversational model sets the goal: "Tomorrow in the morning to go to Andre and tell about turnips.". The code builds steps from the world: where Andre is at this time according to the routine, walk, find, tell or give, return.
+   - Next to the hero, the body is really walking, and the words in front of him sound like a step scene 2. A step away immediately becomes a fact-final.
+   - A fast model is only asked at a fork. For example, Andre is not in place: ask a friend, wait, come to the next place according to the schedule or throw. Until the new question has been measured, the default code solves, and the model’s answer goes to the track.
+   - Deadlock gives note and care. A conversational model is called only if the hero is nearby.
+   - `give` between NPC: near by the action of the bridge from the step 2, far - across `story_effect`. Never passed on:
+     - mission;
+     - items that the plot graph checks for a specific NPC (Sarah's letter, etc.);
+     - story-telling NPC.
 
-     Факт `gave`: кто, кому, что, где, кто видел.
-   - Цели и шаги — факты хроники. После загрузки они восстанавливаются.
+      `gave` fact: who, to whom, what, where, who saw.
+   - Goals and Steps – Facts of the Chronicle. After loading, they are restored.
 
-   Готово, когда:
-   - e2e `SCENARIO=errand`: Лобарт, уличив героя, ставит цель «завтра в 7:00 рассказать Андре». Герой ждёт у казармы. Лобарт приходит, находит Андре и рассказывает при герое; записаны факт `rumor` (`how: told`) и `goal_done`. Вариант: Андре нет, развилка, Лобарт рассказывает другому ополченцу. Вариант: герой далеко, тот же факт появляется к 7:40, тело Лобарта не уходит с распорядка, модель не вызывается;
-   - Хильда относит Лобарту 25 золотых: у неё −25, у него +25, факт `gave`. Попытка передать письмо Кантара отклоняется с причиной.
+   Ready when:
+   - e2e `SCENARIO=errand`: Lobart, catching the hero, sets the goal "Tomorrow in 7:00 to tell Andre". The hero waits at the barracks. Lobart comes, finds Andre and tells the story of the hero; the fact of `rumor` (`how: told`) is recorded and `goal_done`. Option: Andre No, fork, Lobart tells another militiaman. Option: the hero is far away, the same fact appears to 7:40, Lobart's body does not go out of order, the model is not called;
+   - Hilda claims Lobart has 25 gold: she has −25, he has +25, fact `gave`. Attempt to transmit Kantar's letter is rejected with reason.
 
-6. **Быт от забот:** меню `do{занятие, где, сколько}`, мёртвые варианты. ✅ 2026-10-13, протокол прежний (v15), [ниже](#сделано-быт). Замер на g8b не пройден, меню `do` было в тени; с 2026-10-13 оно применяется по умолчанию (`--no-apply-day` — тень).
-   - Меню часа строится из распорядка, забот, роли и времени: занятие с названием места и длительностью. Заботы берутся из хроники:
-     - свежая новость — сходить поболтать к знакомому (это ведёт к шагу 2);
-     - увиденная смерть — молитва;
-     - убыток — таверна.
-   - Вопрос `plan` на этих меню для быстрой модели новый. Пока замер не пройден, меню работает в тени, а применяется прежнее.
-   - Убрать мёртвое:
-     - `pick_up` и `give_back`: игра не присылает ни брошенных, ни отданных предметов;
-     - общие `rest` и `socialize`: их место заняли занятия меню;
-     - старые случаи в `npc_tools.execute`;
-     - цель `change_plans`: её заменил `plan`.
-   - Поправить планировщик:
-     - желание NPC больше не отменяет план дня;
-     - неудачный запрос распорядка не повторяется каждую секунду;
-     - распорядки сбрасываются при загрузке.
+6. **Living from worries:** menu `do{занятие, где, сколько}`dead options 2026-10-13, the previous protocol (v15), [below](#done-household). Measurement on g8b not passed, the `do` menu was in the shadows;  2026-10-13 is the default (`--no-apply-day` is shadow).
+   - The menu of the hour is built from the schedule, cares, role and time: an occupation with the name of the place and duration. The worries come from the chronicle:
+     - the latest news is to go chat with a friend this (leads to a step 2);
+     - death seen - prayer;
+     - loss-tavern.
+   -  `plan` Question on These Fast Model Menus. Until the measurement is passed, the menu works in the shadow, and the previous one is applied.
+   - Get rid of the dead:
+     - `pick_up`  `give_back`: The game does not send any abandoned or given items;
+     -  `rest` and `socialize`: menu classes took their place;
+     - past-time `npc_tools.execute`;
+     -  `change_plans`'s target has been replaced `plan`.
+   - Fix the planner:
+     -  NPC no longer cancels the day plan;
+     - failed schedule request does not repeat every second;
+     - the rules are reset when loading.
 
-   Готово, когда:
-   - e2e `SCENARIO=day`: Вино слышит о лжи вдали от героя, и в меню его часа появляется «сходить поболтать с Малетом на пастбище (около часа)». Вариант выбран, Вино идёт. Если герой рядом, звучит сцена шага 2; без героя Малет узнаёт фактом;
-   - в меню нигде нет `pick_up`, `give_back`, `rest` и `socialize`, тесты обновлены;
-   - замер точности быстрой модели на новых меню и длины состояния, как в шаге 4 первой волны.
+   Ready when:
+   - e2e `SCENARIO=day`: Wine hears about lies away from the hero, and on the menu of his hour "appears to go chat with Malet on the pasture (about an hour.)". Option chosen, wine coming. If the hero is near, the step scene sounds 2; without a hero, Malet learns the fact;
+   - no `pick_up`, `give_back`, `rest`, and `socialize` menus, tests updated;
+   - measure the accuracy of the fast model on the new menu and the state length, as in the 4 step of the first wave.
 
-7. **Дообучение быстрой модели — только если нужно.** С 2026-10-13 на dev-ubuntu работает g8b (соседняя сессия дообучила g7 на вопросе `voice`), так что следующая — g9, и учить её надо вместе с `voice`. Замер шага 6 показал, что нужно: новость и смерть в меню часа g8b не замечает. Обучены g9–g9d (2026-10-13, [tuning README](../decider-service/tuning/README.md#занятие-на-следующий-час-вопрос-do-g9g9d-2026-10-13)). Лучший — g9d, дообучение g8b с ней самой как учителем на строках Готики: меню дня читает (P(chat) новость − без причины +0,49, `do` верно 88%), голос и карточки на уровне g8b; на 76 сценах итог при 0,5 — 91% против 96% (4 сцены, три из них у g8b на грани). В сервисе с 2026-10-13 — g9e, тот же рецепт плюс новые строки голоса. Замер дня на ней ещё не снят; меню часа с 2026-10-13 всё равно применяется по умолчанию (`--no-apply-day` — тень). Сцены берутся из трасс шагов 1–6 и из синтетики. Разметка в два прохода и судья, обучение на dev-ubuntu в согласованное окно.
+7. **Extra training of a fast model - only if necessary.** S 2026-10-13 on dev-ubuntu work g8b (Next session completed g7 questioningly `voice`), so the next one is g9, and you have to learn it with you `voice`.  6 step measurement showed what you need: news and death in the menu of the hour g8b does not notice. Trained g9–g9d (2026-10-13, [tuning README](../decider-service/tuning/README.md#next-hour-class-question-do-g9g9d-2026-10-13)). Best is g9d, g8b training with her as a teacher on the lines of Gothic menu of the day reads (P(chat) news - without cause +0,49, `do` is true 88%), voice and cards at the level g8b; on 76 summation 0,5 — 91% against 96% (4 scenes three of them are on the verge of g8b).  2026-10-13 — g9e, same recipe plus new lines of voice. The day's still on it; the 2026-10-13 menu is still used by default (`--no-apply-day` is shadow). Scenes are taken from 1–6 step tracks and synthetics. Two-pass markup and referee, learning on dev-ubuntu in agreed window.
 
-   Готово, когда выполнено одно из двух:
-   - есть таблица g8b и g9 по категориям; ни одна категория не просела больше чем на 2 п. п.; сценарии волны с `DECIDER_URL` проходят; меню вышли из тени;
-   - или записано «g8b хватает» с цифрами.
+   It is done when one of the two is completed:
+   - there is a g8b and g9 table by category; no category has been more than 2 p.; wave scenarios with `DECIDER_URL` pass; menu out of the shadows;
+   - or written "g8b is enough" with numbers.
 
-На каждом шаге регрессия по всем сценариям e2e: `m5e`, `rescue`, `graph`, `lie`, `repair`, `vlie`, `vcheck`, `rumor`, `amends`, `m6`, `see`, `seen`, `deal`, `debt`, `amends_deal` и сценариям второй волны из прошлых шагов.
+At each step, regression is performed in all e2e: `m5e`, `rescue`, `graph`, `lie`, `repair`, `vlie`, `vcheck`, `rumor`, `amends`, `m6`, `see`, `seen`, `deal`, `debt`, `amends_deal` and Second Wave Scenarios from Past Steps.
 
-## Сделано: инициатива
+## Done: initiative
 
-2026-10-13, шаг 1 второй волны. Протокол прежний, v12; мост только стал считать в `story_eval` и `Npc_CheckInfo`. Код: [concerns.py](../server/src/gothic_ai/concerns.py), [initiative.py](../server/src/gothic_ai/initiative.py), [bodies.py](../server/src/gothic_ai/bodies.py), [storyguard.py](../server/src/gothic_ai/storyguard.py), ловушки в [планировщике](../server/src/gothic_ai/brain/planner.py).
+2026-10-13,  1 second wave. Protocol old, v12; the bridge was only counted in `story_eval` and `Npc_CheckInfo`. Code: [concerns.py](../server/src/gothic_ai/concerns.py), [initiative.py](../server/src/gothic_ai/initiative.py), [bodies.py](../server/src/gothic_ai/bodies.py), [storyguard.py](../server/src/gothic_ai/storyguard.py), traps in [planner](../server/src/gothic_ai/brain/planner.py).
 
-- **Заботы — только из хроники:** долг герою вышел или выходит сегодня, ложь раскрыта и не прощена. Главная забота — желание NPC для быстрой модели («What you want: …»), если разговорная модель своего не задала. Желание, которое ставится за ложь, кончается вместе с ней: после прощения NPC за неё не подходит.
-- **Подойти или нет, решает быстрая модель** (`approach_talk`): по карточке характера и желанию. Код только страхует:
-  - не во время диалога или ролика, не когда герой говорит с другим, не во сне, не вне слышимости, не двое сразу;
-  - сюжетные NPC и стражи прохода (14 по графу: ворота, корабль, Таламон, Ларес…) с места не уходят; первыми заговаривают, только если герой уже в 5 м;
-  - ждёт важный диалог скриптов — первой говорит игра (`Npc_CheckInfo`, с диалогами режиссёра);
-  - по одному поводу — не чаще раза в игровой час; быстрая модель видит «You already spoke to the hero about it today at 10:03» и дальше решает характер.
-- **Подход.** Тело идёт к герою, код ждёт конца действия по его id ([bodies.py](../server/src/gothic_ai/bodies.py)). Дошедший NPC становится собеседником: фраза героя без имени уходит ему. Разговорная модель пишет первые слова по поводу — один вызов из бюджета, с инструментами беседы, сделка среди них. Если герой заговорил первым, пока NPC шёл, вызова нет: NPC просто знает, зачем шёл.
-- **Факт `initiative`:** кто, по какому поводу, где, кто видел.
-- **Решения планировщика** пишутся в трассу с текстами вариантов (`type: brain`): данные для дообучения.
-- **После сделки** NPC может снять исполненное желание (`set_intent`), иначе пришёл бы требовать уже отданное.
+- **The worries are only from the chronicle:** the debt of the hero came out or goes out today, lies are revealed and not forgiven. The main concern is the desire for NPC for a fast model ("What you want:")... if the spoken model does not set its own. The desire that is put for a lie ends with it: after forgiveness, NPC does not fit for it.
+- **Whether or not to go, the fast model decides** (`approach_talk`): character-card. Code only insures:
+  - not in dialogue or video, not when the hero talks to another, not in a dream, not out of ear, not two at once;
+  - story NPC and the guards of the passage (14 in the graph: gate, ship, Talamon, Lares...) do not leave the place; the first to speak is only if the hero is already in 5 m;
+  - the game is the first to speak (`Npc_CheckInfo`, with director's dialogues);
+  - on one occasion, no more than once in a game hour; the fast model sees "You already spoke to the hero about it today at 10:03"is a new character.
+- **Approach.** The body goes to the hero, the code awaits the end of the action id ([bodies.py](../server/src/gothic_ai/bodies.py)). Previous NPC becomes the interlocutor: the phrase of the hero without a name goes to him. The conversational model writes the first words about - one challenge from the budget, with conversation tools, a deal among them. If the hero spoke first while NPC was walking, there is no call: NPC just knows why it was going.
+- **Fact fact `initiative`:** who, what, where, who saw.
+- **Planner decisions** written in the track with texts of variants (`type: brain`): data for further training.
+- **After the deal** NPC he can withdraw the wish he has granted (`set_intent`), otherwise he would come to demand the already given wish.
 
-**Замер g7** ([initiative_probe.py](../evals/npc-decisions/initiative_probe.py), P(`approach_talk`), среднее по 8 состояниям):
+**Measurement g7** ([initiative_probe.py](../evals/npc-decisions/initiative_probe.py), P(`approach_talk`),  8 average):
 
-| NPC | назойливость | без повода | долг просрочен |
+| NPC | bothersomeness | for no reason | debt |
 |---|---|---|---|
-| Бронко | 5 | 0,08 | 0,72 |
-| Кантар | 5 | 0,77 | 0,95 |
-| Хильда | 4 | 0,19 | 0,97 |
-| Малет | 3 | 0,11 | 0,90 |
-| Лобарт | 2 | 0,02 | 0,87 |
-| Онар | 2 | 0,13 | 0,95 |
+| Bronco | 5 | 0,08 | 0,72 |
+| cantard | 5 | 0,77 | 0,95 |
+| Hilda | 4 | 0,19 | 0,97 |
+| mallet | 3 | 0,11 | 0,90 |
+| Lobart | 2 | 0,02 | 0,87 |
+| nahar | 2 | 0,13 | 0,95 |
 
-С просроченным долгом подходят все: за своими деньгами подойдёт и угрюмый Лобарт. Без повода характер виден: Кантар, который сам затевает сделки, подходит, остальные — редко. Назойливость скажется на повторах и словах; отдельную фразу для быстрой модели не добавляем.
+With overdue debt, everyone is suitable: for their money, a sullen Lobart will also suit. For no reason, the character is visible: Kantar, who himself starts deals, fits, the rest are rarely. Intrusiveness will affect repetitions and words; no separate phrase for a fast model.
 
-Проверено:
-- 290 автотестов, из них 17 на инициативу;
-- `SCENARIO=initiative` — 8 из 8, и так же с живыми g7 и `gpt-6.1-sol`. Лобарт подошёл сам через 13 с: «Ты обещал вернуть мои 25 золотых ещё вчера. Срок прошёл, а денег я не увидел. Давай возвращай — новые обещания мне не нужны.» Потом сделка «Долг: 25 золотых», а после неё: «Вот и рассчитались. В следующий раз возвращай вовремя — я свои монеты считать умею.» Желание снято. Хильда с несыгранным приветствием не подходит: первой говорит игра;
-- уроки первого живого прогона: модель добавила долг в `hero_gives` ещё раз, и герой платил бы 50. Теперь описание `repay` это запрещает, а исход сделки называет итоговую сумму.
-- регрессия — все 25 сценариев e2e, в том числе `seen`, `deal`, `debt`, `amends_deal`, `rescue` и `rescue_self`.
+Verified:
+- 290 auto tests, including 17 on the initiative;
+- `SCENARIO=initiative` — 8 from 8, and also with live g7 and `gpt-6.1-sol`. Lobart came up with 13 himself "with: You promised to return my 25 gold yesterday. The time has passed and I haven't seen the money. Let's return - I don't need new promises." Then the deal "Debt: 25 gold", and after it: "Here's the settlement. Next time, return on time – I can count" my coins. Hilda with an unplayed greeting is not suitable: the first says the game;
+- the first live run: model added debt to `hero_gives` again, and the hero would pay 50. Now the description of `repay` it is forbidden, and the outcome of the transaction calls the total amount.
+- regression: all 25 e2e, including `seen`, `deal`, `debt`, `amends_deal`, `rescue` and `rescue_self`.
 
-Как делали: 8 читателей кода, 3 плана, 3 судьи и синтез; 5 частей писались параллельно, у каждой своё ревью. Три ревьюера всего шага нашли 13 замечаний, все исправлены. Главные: мост не пускал `Npc_CheckInfo` в `story_eval`; постоянные важные диалоги (аренда, штрафы) не учитывались; желание за ложь переживало прощение; подход ломался, когда герой заговаривал первым.
+How to do: 8 of code readers, 3 of plan, 3 judges and synthesis; 5 the parts were written in parallel, each has its own review. Three full-step reviewers found 13 comments, all corrected. The bridge did not allow `Npc_CheckInfo` to enter the `story_eval`; permanent important dialogues (lease, fines) are not taken into account; the desire for lies is forgiven; the approach broke when the hero spoke first.
 
-## Сделано: двое при герое
+## Done: Two in front of a hero
 
-2026-10-13, шаг 2 второй волны, протокол v15 (поверх v14 реплик-заполнителей). Код: [gossip.py](../server/src/gothic_ai/gossip.py), проигрыватель сцены в [dialogue.py](../server/src/gothic_ai/dialogue.py), проход слуха в [social.py](../server/src/gothic_ai/social.py). Мост: `say.to`, `hush.line`, `npc_act give` от NPC к NPC, `start_activity` с сообщением о приходе, отладочная `npc_goto` ([protocol.md](protocol.md)).
+2026-10-13, second wave 2 step, v15 protocol (above v14 line placeholders). Code: [gossip.py](../server/src/gothic_ai/gossip.py), scene player in [dialogue.py](../server/src/gothic_ai/dialogue.py), hearing passage in [social.py](../server/src/gothic_ai/social.py). Bridge: `say.to`, `hush.line`, `npc_act give` from NPC to NPC, `start_activity` with a message of arrival, debugging `npc_goto` ([protocol.md](protocol.md)).
 
-- **Что передаётся, решает код, как и раньше** (`Rumors.spread`): кто кому и по какому жребию. Сцена — только то, как это выглядит, по тому, что слышит герой:
-  - **слова** — оба в 15 м от героя: один вызов `gpt-6.1-sol` пишет 2–4 реплики (инструмент `lines`), они звучат по очереди, каждая обращена к собеседнику, своими голосами;
-  - **видно, но не слышно** — повороты друг к другу и родные реплики болтовни игры, без модели;
-  - **далеко** — только факт, как раньше.
-- **Сначала факт** `rumor` (`how: talked`), потом слова. Доверие, сделки и расплата читают его как прежде.
-- **Ждать.** Если тела заняты (герой говорит с одним из них, кто-то из них говорит или идёт к герою, идёт диалог игры), живой проход ждёт, пока длится их встреча, но не дольше игрового часа; потом остаётся фактом.
-- **Говорящих держат на время сцены.** Иначе распорядок разворачивает их к своим точкам, а их собственная болтовня перебивает наши реплики (пробы 1 и 5). Стражей на посту и проводников не держат. Сюжетные NPC говорят, но не ходят.
-- **Герой перебивает — замолкают оба**; его следующая фраза без имени уходит одному из них. Свидетели в 10 м запоминают, что слышали.
-- **Бюджет — на двоих сразу**, берётся прямо перед записью сцены.
-- **Второй повод:** двое знакомых видят друг друга рядом с героем. Новый вопрос быстрой модели `talk_to` задаётся в тени (только трасса), решает жребий слухов.
-- **Голоса.** У пятерых NPC сцен свои описания голоса; женщинам по номеру актёра в игре (16, 17) — женский голос по умолчанию. Высота голоса на VoxCPM: Лобарт 84 Гц, Хильда 159, Вино 135, Малет 111, Андре 132.
-- **Попутно:**
-  - кэш фактов хроники (раньше вся ветка разбиралась на каждом ходе);
-  - реплика, не начавшаяся за 20 с, больше не держит NPC «говорящим»: вдали от героя игра реплик не начинает.
+- **What is transmitted decides the code, as before** (`Rumors.spread`): who and by what lot. The scene is only how it looks, by what the hero hears:
+  - **word-word** — both in 15 m from the hero: one call `gpt-6.1-sol` writes 2–4 lines ( `lines` tool), they sound in turn, each addressed to the interlocutor, with their own voices;
+  - **see, but not hear** — turns to each other and native lines of the game chatter, without a model;
+  - **farther** — just a fact, as before.
+- **First, the fact** `rumor` (`how: talked`), word-word. Trust, deals and payback read it as before.
+- **Wait.** If the bodies are busy (the hero is talking to one of them, someone is talking or going to the hero, there is a dialogue of the game), the live passage waits for the duration of their meeting, but not longer than the game hour; then remains a fact.
+- **Speakers held for stage time.** Otherwise, the routine turns them to their points, and their own chatter interrupts our lines (tests 1 and 5). Guards are not kept on duty and guides are not kept.  NPC storylines talk, but don't walk.
+- **The hero interrupts, both of them fall silent**; his next sentence without a name goes to one of them. Witnesses in 10 m remember what they heard.
+- **Budget for two at once**, taken right before the scene is recorded.
+- **Second reason:** two friends see each other next to a hero. New `talk_to` fast model question is set in the shadows (track only), decides the lot of rumors.
+- **Voices.** Five NPC scenes have their own voice descriptions; female voices by actor number (16, 17). Voice height on VoxCPM: Lobart 84 Hz, Hilda 159, Wine 135, Malet 111, Andre 132.
+- **Along the way:**
+  - cache of facts chronicle (previously the whole branch was dealt with at each turn);
+  - A line that didn’t start with 20 s no longer keeps NPC "talking": away from the hero, the game doesn’t start line.
 
-**Пробы движка на стенде** ([scripts/bench/probe-*.bench](../scripts/bench)):
-1. **Пара в `ZS_SMALLTALK`** стоит лицом друг к другу и говорит по очереди, примерно раз в 4 с. Свободных их болтовня перебивает нашу реплику в 5 случаях из 5, захваченных — нет.
-2. **`ZS_GUIDE_PLAYER`** не проверен: Малет сразу начал свой важный диалог с героем. Для проводника нужен `skip_important` (шаг 4).
-3. **NPC дальше 60 м от героя ходят:** Вино прошёл 45 м за 50 с и пришёл.
-4. **Подошедший NPC:** Лобарт диалог скриптов не начал; Хильда от плиты не дошла — не проверено.
-5. **`say.to`:** говорящий сам поворачивается к собеседнику, оба смотрят друг на друга. Свободный Лобарт через секунду после реплики отворачивается к своей точке, захваченный — нет.
-6. **Хильда у плиты:** свободная не поворачивается, но смотрит; захват поднимает её от плиты, после чего она поворачивается.
-7. **Болтовня издалека** до конца не проверена; голос и так слышен только до 20 м.
+**engine test in the test environment** ([scripts/bench/probe-*.bench](../scripts/bench)):
+1. **Pair in `ZS_SMALLTALK`** stands facing each other and speaks in turn about once in 4 s a s. Free their chatter interrupts our cue in 5 cases from 5 captured - no.
+2. **`ZS_GUIDE_PLAYER`** unchecked: Malet immediately began his important dialogue with the hero. The conductor needs `skip_important` (step 4).
+3. **NPC  60 m from the hero walk:** The wine passed 45 m for 50 c and came.
+4. **Approached NPC:** Lobart hasn't started the scripting dialogue; Hilda from the stove did not reach - not checked.
+5. **`say.to`:** the speaker turns to the other person, and both look at each other. Free Lobart a second after the line turns away to his point, captured - no.
+6. **Hilda by the stove:** the free one does not turn, but looks; then he pulls it up from the slab, and then he turns.
+7. **chatter from afar** not fully tested; the voice is only heard up to 20 m.
 
-Проверено:
-- 379 автотестов, из них 27 на сцену;
-- `SCENARIO=gossip` — 27 из 27, и с живыми `gpt-6.1-sol` и VoxCPM — 27 из 27. Лобарт: «Этот чужак уверял, что убрал поле репы. Сегодня сам его уличил: ни одной репы из двадцати, а работа якобы сделана!» Хильда: «Ну и нахал! Другие работают, а он нас за дураков держит.» Лобарт: «Больше на слово ему не поверю.» На вопрос героя «о чём шептались» Хильда: «О твоей лжи! Лобарт говорит, ты уверял его, будто убрал репу, а сам ничего не собрал. Пока не повинишься перед ним, никаких дел я тебе не доверю.»;
-- кадр стенда (`scripts/bench.sh gossip` с `serve --scenario gossip_demo`): ошибка взгляда Хильды на Лобарта — 5°;
-- регрессия — все 26 сценариев e2e.
+Verified:
+- 379 autotests, including 27 on stage;
+- `SCENARIO=gossip` — 27 from 27, and with live `gpt-6.1-sol` and VoxCPM — 27 from 27. Lobart: This "stranger claimed to have removed the turnip field. Today he caught him: not a turnip out of twenty, and the work" is supposedly "done! Others work, and he makes us fools." Lobart: "I won't believe him anymore." To the hero's question "what was whispered about" Hilda: "On your lies! Lobart says you assured him you took the turnips out, and you didn't pick anything up. Until you obey him, I'm not going to trust you with anything.";
+- test bench frame (`scripts/bench.sh gossip` with `serve --scenario gossip_demo`): Hilda's gaze on Lobart — 5°;
+- regression – all 26 scenarios e2e.
 
-Не вошло (отдельным шагом 2b): голоса во всех 183 карточках — поле `voice` и около 183 голосов VoxCPM.
+Not included (in a separate 2b step): votes in all 183 cards are `voice` field and around 183 votes VoxCPM.
 
-## Сделано: свидетель
+## Done: witness
 
-2026-10-13, шаг 3 второй волны. Протокол прежний. Код: [witnesses.py](../server/src/gothic_ai/witnesses.py); строки С в `catch_lie` — [sightings.py](../server/src/gothic_ai/sightings.py).
+2026-10-13,  3 second wave. Protocol old. Code: [witnesses.py](../server/src/gothic_ai/witnesses.py); line-c `catch_lie` — [sightings.py](../server/src/gothic_ai/sightings.py).
 
-**Инструмент `ask_witness{who, said, about?}`** у разговорной модели. `said` — слова героя, которые NPC проверяет; код сверяет, что герой их правда сказал. Кого можно спросить, видно в обстановке:
+**Tool `ask_witness{who, said, about?}`** talk-model. `said` — the words of the hero that NPC checks; the code confirms what the hero said. Who can I ask, I can see in the scenery:
 
-> Кого из знакомых можно расспросить о герое (ask_witness):
-> - Вино — рядом, в 9 м: окликнешь
-> - Малет — в 35 м: дойдёшь и спросишь
-> - Ватрас — далеко: спросишь при встрече (сегодня около 16:00)
+> Whomever you know can be asked about the hero (ask_witness):
+> - Wine is near, in 9 m: you will call out
+> - Malet in 35 m: you will come and ask
+> - You will be asked about it when (you meet today 16:00)
 
-Знакомые — те, с кем NPC встречается по распорядку или ведёт дела, и люди его ордена; живые. Кто видел героя, NPC не знает: в списке нет ни намёка. Как спрашивает, зависит от расстояния:
-- **рядом (до 15 м)** — NPC машет «иди сюда», свидетель подходит и отвечает вслух своим голосом, если герой его слышит и есть бюджет. Потом спрашивающий отзывается. Всего два вызова модели;
-- **поодаль (до 60 м)** — NPC сходит к свидетелю и вернётся, как в `check_claim`. Если путь не нашёлся, но они в пределах оклика, всё равно спросит;
-- **далеко** — спросит при их следующей встрече по распорядку (не той, что идёт сейчас). Ответ — факт и память, без вызова модели. Если свидетель видел героя, это забота спрашивающего на 12 игровых часов: он может сам подойти к герою (шаг 1). Один раз — после разговора о ней забота уходит.
+Familiars: those with whom NPC meets or does business, and people of his order; live. Who saw the hero, NPC does not know: there is no hint in the list. As you say, it depends on the distance:
+- **(near 15 m)** — NPC waves "come here", the witness comes up and answers aloud with his voice, if the hero hears him and has a budget. Then the questioner answers. Just two model calls;
+- **distance (up to 60 m)** — NPC he comes to the witness and returns as if in `check_claim`. If they don't find a way, but they're within the range of the call, they'll still ask;
+- **farther** — they will ask you about their next meeting not the one (they are currently meeting). The answer is fact and memory, without a model challenge. If the witness saw the hero, it is the concern of the questioner on 12 game hours: he can approach the hero himself (step 1). Once, after talking to her, care goes away.
 
-Сюжетных NPC, стоящих на посту и тех, кого мы уже держим (идёт за героем, занят делом), не зовут и не уводят. Спящий, дерущийся или говорящий свидетель отвечает отказом с причиной. Тот же вопрос тому же свидетелю в течение часа даёт прежний ответ без новых вызовов.
+ NPC storylines, who are in office and those we already hold (follows the hero, is busy), are not called or taken away. A sleeping, fighting or speaking witness refuses with a reason. The same question to the same witness within an hour gives the same answer without new challenges.
 
-**Ответ считает код.** Без прикрытия свидетель рассказывает только то, что видел сам (память увиденного, шаг 6 первой волны), за сутки до слов героя, и ничего после них. Ни правды хроники, ни слухов. Не видел — так и говорит, и ложь стоит.
+**The answer is code.** Without cover, the witness tells only what he saw (memory of what he saw, step 6 of the first wave), a day before the words of the hero, and nothing after them. No truth, no rumours. I have not seen it, and it is worth lying.
 
-Слой 6а третьей волны добавляет `about`: имя другого NPC из обстановки, кроме героя. Параметр необязателен по смыслу; строгая схема требует поле со строкой или `null` для прежнего вопроса о герое, старые вызовы без поля также принимаются. Свидетель рассказывает об увиденных им `npc_crime` этого виновника и собственных `Sightings` названного человека в окне ±1 игровой час вокруг обсуждаемого дела, не позже слов героя; если дела нет — за сутки до слов героя. Предмет сохраняется в `testimony.about` и строке «С»: «Хильда видела Малака у твоего сундука утром». О NPC свидетель говорит правду; прикрытие и страх слоя 1 относятся только к герою. Прежние `--no-npc-crimes` и `--no-crimes` убирают `about`. Проверка чужой вины и подставы — [слой 6а](npc-wave3.md#как-работает-сейчас), сценарий `frame`: три финальных прогона подряд по **43/43**. Соседний `witness` прошёл **13/13**; полный pytest на Ryzen — **2981 passed, 14 skipped**.
+The third wave 6 layer adds `about`: the name of another NPC from the setting, other than the hero. The parameter is optional in meaning; strict circuit requires a field with a string or `null` for the former question about the hero, old calls without a field are also accepted. The witness describes the `npc_crime` of the culprit and the named man’s own `Sightings` in the ±1 game hour window around the case under discussion, no later than the hero’s words; if not, one day before the words of the hero. The item is saved in `testimony.about` and line "C:"Hilda saw Malak by your chest this morning".  NPC witness tells the truth; the cover and fear of the 1 layer are only for the hero. Previous `--no-npc-crimes` and `--no-crimes` are removed `about`. Testing of someone else’s guilt and setup – [layer 6](npc-wave3.md#how-it-works-now), `frame` scenario: three final runs in a row **43/43**. Neighboring `witness` passed **13/13**; full pytest  Ryzen — **2981 passed, 14 skipped**.
 
-Ответ — факт `testimony`: кто спросил, кто ответил, слова героя и когда он их сказал, что свидетель видел (`saw`) и что рассказал (`told`). Прикрытие сделкой `cover` или страх сохраняют правду в `saw`/`crime_saw`, но скрывают её в `told`/`crime_told`; слова алиби идут отдельной строкой «С» без улики. Поимка тех же слов героя другим путём записывает `exposed` и личную память о солгавшем свидетеле ([слой 1](npc-wave3.md#как-работает-сейчас)). У спрашивающего ответ становится строкой С1… в «Что тебе рассказали о герое другие (с их слов, сам ты этого не видел)».
+ `testimony`: Who asked, who answered, what the hero said, and when he said it, what the witness saw (`saw`) and what he said (`told`). Covering up the deal `cover` or fear keeps the truth in the `saw`/`crime_saw`but hiding it in `told`/`crime_told`; the alibis are a separate line "C" without evidence. Catching the same words in another way records `exposed` and personal memory of a lying witness ([layer 1](npc-wave3.md#how-it-works-now)). The answer becomes a line C1What "other people told you about the hero from (their words, you yourself did not see it)".
 
-**Уличить** можно тем же `catch_lie`, номером С1, с прежней проверкой, что герой это сказал. Слова, о которых спрашивали дальнего свидетеля, засчитываются и тогда, когда ушли из последних реплик героя. Решение автора: со слов свидетеля — так же тяжело, как своими глазами. Это полный `caught` «узнал со слов: Вино…» с полями `witness` и `testimony`, дальше прежняя цепочка: доверие, настороженность, слух, расплата. Если свидетель героя не видел, `catch_lie` отклоняется: «уличить нечем».
+**Catch** could `catch_lie`number C1I have to admit that the hero said that. Words that were asked by a distant witness count even when they left the last lines of the hero. Author's decision: according to the witness - as difficult as with his own eyes. This is a full `caught` "learned from the words: Wine ..." with fields `witness` and `testimony`, then the old chain: trust, alertness, hearing, repayment. If the witness of the hero did not see, `catch_lie` deflects: "nothing to catch".
 
-Попутно:
-- в записях встреч появились id мест (`place_ids`);
-- одну и ту же ложь нельзя поймать дважды и после загрузки;
-- ложь словами в сделке и заботах звучит «сказал «…», а это неправда» — так же, как в ветке шага 2;
-- пока NPC ходит к свидетелю (или проверять слова в `check_claim`), разговор с героем не кончается как «герой ушёл».
+Along the way:
+-  id places appeared in the meetings records (`place_ids`);
+- the same lie cannot be caught twice and after downloading;
+- the lie in words in the transaction and cares "sounds said "... and this is not" true – just as in the step branch 2;
+- while NPC goes to the witness (or checks the words in `check_claim`), the conversation with the hero does not end as "the hero is gone".
 
-Проверено:
-- 10 автотестов: свидетель рядом уличает; не видевший не уличает; отказы; дальний вопрос, загрузка, забота и её конец по времени и по поимке; пустой бюджет; пешком туда и обратно; свидетеля перебил герой; встреча, которая идёт сейчас, — не та;
-- `SCENARIO=witness` — 10 из 10. В 8:00 Вино в поле видит героя, Лобарт нет. Полтора часа спустя герой подходит к Лобарту и врёт. Лобарт: «Вино! Поди-ка сюда. Ты его утром видел?» — Вино подходит на 1,8 м: «Утром он тут был, на ферме». Лобарт уличает «со слов», настороже, доверие. Ватраса, который далеко, Лобарт спрашивает при встрече в 16:00: ответ приходит фактом, без вызова модели. Ватрас героя не видел, и ложь стоит;
-- живой `gpt-6.1-sol`, три прогона:
-  - когда герой долго стоял перед Лобартом, тот ловил ложь своими глазами: «Я вижу тебя здесь уже добрых десять минут». Сцену исправили: герой подходит только сказать;
-  - ложь без ставки («я всё утро был в городе») Лобарту безразлична: «Мне от твоих прогулок по городу никакого проку». Но на «спроси Ватраса» он сам задал дальний вопрос;
-  - алиби со ставкой («это не я утром топтал твою репу — я всё утро был в городе»). Сначала: «Сам я не видел, кто топтал репу, так что обвинять тебя не стану». На «спроси у Вино» сходил к нему, вернулся: «Вино видел тебя на моих полях и в восемь утра, и позже. Так что про «всё утро в городе» ты соврал! Репу ты топтал или нет — не знаю, но врать мне не смей.» — `caught` со слов Вино. 8 из 8.
+Verified:
+- 10 auto Tests: A Witness Is Being Indicted Nearby; seeless; refusal; long-term question, loading, care and its end in time and capture; budget; foot and back; witness interrupted by hero; the meeting that is going on now is not the same;
+- `SCENARIO=witness` — 10 from 10. In 8:00 Wine in the Field Sees Hero, Lobart No. An hour and a half later, the hero approaches Lobart and lies. Lobart: "Wine! Come here. Did you see him this" morning? - The wine fits in at 1,8 m: He "was here in the morning, on the farm.". Lobart catches "with words," alert, trust. Wattress, which is far away, Lobart asks when meeting in 16:00: the answer comes by fact, without calling the model. I haven't seen the hero's wattress, and the lie is worth it;
+- live `gpt-6.1-sol`, three runs:
+  - when Lobart stood in front of him for a long time, he caught the lie with his "own eyes: I have seen you here for ten minutes". The scene was corrected: the hero is only fit to say;
+  - lobart is indifferent ("to lying without a"bet) I was in town all morning: "I don’t care about your walks around the city". But on "Ask Watras," he himself asked a distant question;
+  - A bet alibi I wasn't ("the one who stomped your turnips this morning - I was in town all morning"). I didn’t "see who was stomping on the turnip myself, so I won’t blame you". He "went to him" and returned to him: Wine "saw you in my fields at eight in the morning and later. So you lied about "all morning in town"! Whether you have trampled or not, I don’t know, but don’t lie to" me `caught` as Wine says. 8 from 8.
 
-Как делали: 3 читателя кода, по 2 наброска на фичу, критик. Потом состязательное ревью кода: 4 угла, каждую находку перепроверял скептик. 25 подтверждённых замечаний, все исправлены. Главные:
-- ответ свидетеля, перебитый героем, обрывал всю задачу;
-- флаг «в разговоре» снимался со свидетеля, с которым уже говорит герой;
-- окно показаний дальнего свидетеля считалось от встречи, а не от слов героя;
-- забота о дальнем ответе не истекала;
-- разговор кончался, пока NPC ходил к свидетелю.
+How did they do: 3 reader code, 2 sketch on feature, critic. Then adversarial code review: 4 angle, each find rechecked by a skeptic. 25 confirmed comments, all corrected. Main ones:
+- the witness's answer, interrupted by the hero, ended the whole task;
+- the "flag was removed" from a witness with whom the hero is already speaking;
+- the window of testimony of a distant witness was considered from the meeting, not from the words of the hero;
+- the long-distance response has not expired;
+- the conversation ended while NPC went to the witness.
 
-Не вошло:
-- подтверждение слов героя как правда в `claim`: у лжи словами нет заявки, которую можно засчитать;
-- «видел, как он убил» (события `monster_killed` и `murder`): отдельным шагом, вместе с преступлениями;
-- прикрытие сделкой и ложь из страха сделаны в [слое 1 третьей волны](npc-wave3.md#как-работает-сейчас);
-- `call{кто}` как действие быстрой модели: пока оклик — часть `ask_witness`.
+Not in:
+- confirmation of the hero’s words as true in `claim`: Lies with words have no bid to count;
+- "seeing him" (kill `monster_killed` and `murder`): a separate step, along with the crimes;
+- the lie and the lie are made out of fear [third-wave 1 layer](npc-wave3.md#how-it-works-now);
+- `call{кто}` as the action of a fast model: while the occultation is part `ask_witness`.
 
-Наблюдение: из дома во двор мост не находит пути за 60 с (Хильда у плиты, Лобарт во дворе). Свидетель тогда отвечает с места, если в пределах оклика.
+Observation: from house to yard bridge finds no way beyond 60 s (Hilda by the stove, Lobart in the yard). The witness shall then answer from the place, if within the call-out.
 
-## Сделано: быт
+## Done: household
 
-2026-10-13, шаг 6 второй волны. Протокол прежний, v15. Код: [daylife.py](../server/src/gothic_ai/daylife.py), меню часа в [brain/day.py](../server/src/gothic_ai/brain/day.py), вопрос `do` в [планировщике](../server/src/gothic_ai/brain/planner.py), конец вытесненного действия в [bodies.py](../server/src/gothic_ai/bodies.py).
+2026-10-13,  6 second wave. Protocol old, v15. Code [daylife.py](../server/src/gothic_ai/daylife.py)menu of the hour [brain/day.py](../server/src/gothic_ai/brain/day.py)question `do` in [planner](../server/src/gothic_ai/brain/planner.py)The end of the repressed action in [bodies.py](../server/src/gothic_ai/bodies.py).
 
-- **Меню часа `do`:** «как обычно», походы по заботам (не больше двух), другие занятия своего распорядка и привычки — не больше 8 вариантов. У каждого варианта место по книге мест и длительность («about an hour»). Модель читает короткие ключи (`keep_routine`, `a1`, `h2`, `chat`, `pray`, `tavern`), в трассу идут стабильные id (`routine:ZS_SIT_BENCH@…`, `chat:BAU_954_MALETH`).
-- **Бытовые заботы** берутся из хроники и живут только в меню, не в желании NPC: к герою о молитве никто не подходит.
-  - **Свежая новость** — сходить рассказать знакомому, если жребий встречи пропустил бы её сегодня, тот не спит, в досягаемости (120 м) и их распорядки не сведут их и так в ближайший час.
-  - **Увиденная смерть** знакомого (новый факт `death_seen` по зрению NPC) — помолиться Инносу в ближайшем свободном месте молитвы.
-  - **Убыток** (герой выманил награду или не вернул долг) — запить в таверне.
-- **Код страхует:**
-  - на посту, в сопровождении и во сне вопроса нет;
-  - сюжетный NPC остаётся на месте: только «как обычно», привычка там же, другое занятие у той же точки;
-  - не предлагаются сон, пост, речи, болтовня без собеседника, практика с мечом и то занятие, в котором NPC уже есть;
-  - место свободно, если людей по распорядку там сейчас и походов туда меньше, чем оно вмещает;
-  - походы только с 06:00 до 21:00, разбойники не молятся и не пьют в тавернах.
-- **Поход.** Выбранный поход ведёт `DayDesk`: держит место, ведёт тело (`start_activity` с `arrive`) и не даёт планировщику других действий над ним. Новость на месте проходит жребием кода (`how: visited`); при герое это сцена шага 2. Каждый дошедший поход оставляет факт `day`: кто, что, кому, зачем, где, сколько, чем кончилось, кто видел. Недошедший — только запись в журнале, забота вернётся в следующем часе. Драка или бегство по дороге вытесняет поход сразу, а не через 240 с.
-- **Тень.** С 2026-10-13 `--apply-day` включён по умолчанию: применяется только `do`. С `--no-apply-day` планировщик шлёт один запрос с двумя вопросами: старый `plan` применяется, `do` только пишется в трассу (`why: shadow`, с тем, что сделал `plan`).
-- **Планировщик:** желание NPC больше не отменяет план дня; неудачный запрос распорядка повторяется с паузами 10, 30, 120, 300 с, а не каждую секунду; распорядки сбрасываются при загрузке и обновляются раз в 10 минут.
+- **Menu of the hour `do`:** "as usual", hiking for cares (no more than two), other activities of your routine and habits - no more 8 options. Each option has a place on the book of places and duration ("about an hour"). The model reads short keys (`keep_routine`, `a1`, `h2`, `chat`, `pray`, `tavern`), stable tracks id (`routine:ZS_SIT_BENCH@…`, `chat:BAU_954_MALETH`).
+- **Domestic care** they are taken from the chronicle and live only in the menu, not in the desire for NPC: no one approaches the hero about prayer.
+  - **Fresh news** — if the date of the meeting was missed today, he is not asleep, within reach (120 m) and their schedules will not bring them together and so on in the next hour.
+  - **Death seen** A friend (new `death_seen` fact in NPC) is to pray to Innos at the nearest free place of prayer.
+  - **Loss** (the hero lured the reward or did not return the) debt – drink in the tavern.
+- **Code insures:**
+  - on post, accompanied and in a dream there is no question;
+  -  NPC remains in place: only "as usual", the habit is the same, another occupation at the same point;
+  - no sleep, fasting, speeches, chatter without a companion, practice with a sword and the occupation in which NPC already has;
+  - the place is free if there are fewer people in the routine there now and there are fewer trips there than it accommodates;
+  -  06:00 to 21:00 only, robbers don't pray or drink in taverns.
+- **Hiking.** The chosen hike leads to `DayDesk`: holds the place, leads the body (`start_activity` with `arrive`) and does not give the planner other actions on it. The news on the spot passes by the lot of code (`how: visited`); when a hero is a step scene 2. Each trip leaves the fact of `day`: who, what, to whom, why, where, how much, what ended, who saw. The missing one is just a log entry, care will return in the next hour. Fighting or running on the road displaces the hike immediately, not through 240 s the.
+- **Shadow.**  2026-10-13 `--apply-day` is enabled by default: only applicable `do`. With `--no-apply-day`, the scheduler sends one request with two questions: the old `plan` applies, `do` is only written to the track (`why: shadow`, with what has been done `plan`).
+- **Planner:**  NPC no longer cancels the day plan; the unsuccessful schedule request is repeated with pauses of 10, 30, 120, 300 s, rather than every second; the schedules are reset when downloaded and updated once in 10 minutes.
 
-**Замер на g8b** ([day_probe.py](../evals/npc-decisions/day_probe.py), правило прохода записано до прогона в [README](../evals/npc-decisions/README.md#быт-меню-часа-wave-2-шаг-6), отчёт — [preds/day-g8b.md](../evals/npc-decisions/preds/day-g8b.md)). 31 NPC, 249 строк, 169 с вопросом; эталон — `gpt-6.1-sol` в два прохода (меню прямо и обращены), согласие 90%.
+**Freeze on g8b** ([day_probe.py](../evals/npc-decisions/day_probe.py), pass rule written before run in [README](../evals/npc-decisions/README.md#read-menu-of-the-hour-wave-2-step-6), report — [preds/day-g8b.md](../evals/npc-decisions/preds/day-g8b.md)). 31 NPC, 249  169 with a question;  `gpt-6.1-sol` in two passes (the menu is straight and turned), consent 90%.
 
-| правило | итог | значение |
+| rule | final | significance |
 |---|---|---|
-| 1. меню без нарушений | да | 100% |
-| 2. вопрос `do` p95 ≤ 700 знаков | да | 440 знаков; 99 / 166 / 201 токен (p50 / p95 / max), у старого `plan` 86 / 143 / 143 |
-| 3. два вопроса не дольше одного + 15 мс | да | +4 мс (27 против 23 мс, p50) |
-| 4. P(chat): новость − без причины ≥ 0.15 | нет | −0.01 (0.29 и 0.29) |
-| 5. точность `do` ≥ 75% | нет | 52%; без заботы 82%, новость 6%, смерть 26%, убыток 44% |
-| 5. `do` не хуже `plan` − 2 п. п. | нет | −20 п. п. (61% против 81% на общих строках) |
-| 6. тот же выбор при обращённом меню ≥ 85% | да | 92% |
+| 1. menu faultless | yes | 100% |
+| 2.  `do` p95 ≤ 700 characters | yes | 440 sign; 99 / 166 / 201 token (p50 / p95 / max) in the old `plan` 86 / 143 / 143 |
+| 3. two questions no longer than one + 15 ms | yes | +4 ms (27 vs. 23 ms, p50) |
+| 4. P(chat): news - for no reason ≥ 0.15 | no | −0.01 (0.29 and 0.29) |
+| 5. precision `do` ≥ 75% | no | 52%;  82%, 6% news, 26% death, loss 44% |
+| 5. `do` not worse than `plan` − 2 p. | no | −20 pp. (61% vs. 81% on general lines) |
+| 6. same choice with the reversed menu ≥ 85% | yes | 92% |
 
-Вывод: меню остаются в тени, `--apply-day` не включаем.
-- Причину в тексте варианта g8b не читает: «go to Малет … to tell the news» она выбирает так же редко, как тот же поход без причины. Молитву после смерти знакомого почти не выбирает (P 0.21).
-- Таверну после убытка выбирает (P 0.79, 19 из 23), но в этих строках в состоянии стоит и забота о лжи героя.
-- Вопрос `plan` g8b до сих пор не видела ни в обучении, ни в замерах. Строки замера и теневые трассы из игры — материал шага 7; NPC замера в обучение не берём.
+Menus remain in the shadows, `--apply-day` not included.
+- The reason in the text of the g8b variant is not read: "go to Malet ... to tell the news" she chooses as rarely as the same hike without a reason. Prayer after the death of a friend almost does not choose (P 0.21).
+- The tavern is chosen after the loss (P 0.79, 19 from 23), but in these lines it is possible to take care of the hero’s lies.
+-  `plan` g8b has not been measured or studied. Measurement lines and shadow tracks from the game - step material 7; NPC we don't take measurements in training.
 
-**e2e `SCENARIO=day`** — 25 из 25, с живой g8b 27 из 27. Решение Вино в сценарии закреплено, а собственный ответ g8b пишется: «как обычно», P(chat) 0.33 и 0.34.
-- Лобарт уличает героя, Вино слышит об этом вдали от него.
-- В меню часа Вино ровно два варианта: «как обычно» и «go to Малет on the road from Lobart's farm to Khorinis to tell the news: the hero lied to Лобарт (about an hour)», 61 минута.
-- **Рядом с героем.** Вино идёт 56 м к Малету (72 с), они говорят сценой шага 2 в три реплики, друг другу и вслух. У Малета появляется факт `how: talked`, а у похода — факт `day`, который видел герой.
-- **Вдали от героя.** После загрузки тот же поход кончается фактом `how: visited`, без реплик и без вызова модели.
-- Распорядки после загрузки спрашиваются заново; за прогон не больше трёх запросов распорядка на NPC.
+**e2e `SCENARIO=day`** — 25 from 25, with live g8b 27 from 27. Wine's decision in the script is fixed, and its own answer is fixed g8b it says, "as usual," P(chat) 0.33 and 0.34.
+- Lobart catches the hero, Wine hears it away from him.
+- The menu of the hour is exactly two options: "As usual" and "go to Malet on the road from Lobart's farm to Khorinis to tell the news: the hero lied to Lobart (about an hour)", 61 minute.
+- **Next to the hero.** The wine goes 56 m to Malet (72 s), they speak with the scene of the 2 step in three lines, each other and aloud. Malet has the fact of `how: talked`, and the campaign – the fact of `day`, which the hero saw.
+- **Far from the hero.** After downloading the same hike ends with the fact of `how: visited`, without lines and without calling the model.
+- Post-loading procedures are asked again; for no more than three requests for a NPC.
 
-## Сделано: проводник
+## Done: conductor
 
-2026-10-16, шаг 4 второй волны, половина `lead`. Протокол v38: темп в `go_to_waypoint` ([protocol.md](protocol.md#действия)). Код: [guide.py](../server/src/gothic_ai/guide.py), условие сделки — [deals.py](../server/src/gothic_ai/deals.py).
+2026-10-16,  4 step of the second wave, half `lead`.  v38 protocol: tempo in `go_to_waypoint` ([protocol.md](protocol.md#action)). Code: [guide.py](../server/src/gothic_ai/guide.py), Terms of the Transaction — [deals.py](../server/src/gothic_ai/deals.py).
 
-- **Проводы — условие сделки** `lead`: id места из `where` или его название. Жадный берёт плату, добрый ведёт даром, но герой всё равно соглашается клавишей Y. В окне: «Проводит: мельница фермы Лобарта».
-- **Куда можно вести:**
-  - в общие места;
-  - в свои места — те, что есть в распорядке NPC;
-  - в чужой дом — только до входа (вход и сторону снаружи знает карта мест М3): «дом Лобарта, до входа»;
-  - не дальше 800 м; вести туда, где они уже стоят, нельзя.
-- **Кто не ведёт:** сюжетные NPC (Ларес, Ксардас), стражи на посту, тот, кого скрипты уже ведут или кто сопровождает героя (`ZS_GUIDE…`, `ZS_FOLLOW…` в распорядке или сейчас), спутник — тот идёт первым по `go_to`. Отказ приходит с причиной. Кто может вести, тому обстановка говорит: «Можешь отвести героя к месту… Где место и как туда пройти — where».
-- **Путь.** Тело держится, пока длятся проводы (talk.py, как поручение: разговор их ждёт). NPC идёт по сети путей в темпе героя (`pace: hero`): бежит, пока бежит он. Отвечает герою на ходу, жесты беседы путь не сбивают.
-- **Отставший герой.** Если герой дальше 12 м позади (и дальше от места, чем NPC), проводник останавливается, поворачивается и зовёт его. Зовёт не больше двух раз за дорогу, ждёт до минуты. Подошёл — ведёт дальше. Не пришёл — возвращается к своим делам и помнит это.
-- **Пришли.** NPC ждёт героя на месте, поворачивается и говорит: «Вот и мельница Лобарта, пришли». Если разговор идёт, NPC стоит рядом, пока он не кончится. Факт хроники `led`: кто, куда, по какой сделке, чем кончилось (`arrived`, `lost`, `failed`, `taken`), когда.
-- **Застрял.** Шесть секунд без движения: возвращается на ближайшую точку сети и строит путь заново. После двух таких раз говорит, что дороги нет.
-- **Попутно — свободные точки.** Идти к свободной точке места (`FP_…`) нельзя: её нет в сети путей, и движок идёт к ней напрямик. Так Малет упёрся в забор пастбища, хотя по дороге до мельницы 110 м. Теперь и проводник, и `go_to` спутника идут только к точкам сети (`Place.waynet`). У 74 мест есть только свободные точки, к ним мост ведёт до ближайшей точки сети.
+- **Wires are a condition of the deal** `lead`: id  `where` or its name. Greedy takes the fee, good leads for free, but the hero still agrees with the keys Y. In the window: "Holds: Lobart farm mill".
+- **Where to go:**
+  - commonplace;
+  - and in their place, they are in the order NPC;
+  - into another’s house – only before the (entrance entrance and side outside knows the map of places M3): "Lobart's house, to the entrance";
+  - not further than 800 m; you can’t lead where they are already.
+- **Who's not leading:** story NPC (Larez, Xardas), guards on the post, the one who is already being scripted or who is accompanying the hero (`ZS_GUIDE…`, `ZS_FOLLOW…` in routine or now), the companion - he goes first in the field `go_to`. Refusal comes with a reason. Whoever can lead, the situation says: You can take "the hero to the place ... Where is the place and how to go there. — where".
+- **Path.** The body holds as long as the wires last (talk.py, as an errand: a conversation awaits them). NPC he walks the network of paths at the pace of the hero (`pace: hero`): runs while he runs. Answers the hero on the move, gestures of conversation do not knock the way.
+- **A retarded hero.** If the hero is further 12 m behind (and further away from the place than NPC), the conductor stops, turns and calls him. Calls no more than twice for the road, waits for a minute. He's coming, he's going. He doesn’t come back, he goes back to his business and remembers it.
+- **Come here.** NPC he waits for the hero to come, turns around and says, "Here's Lobart's mill, here we go.". If the conversation is ongoing, NPC stands by until it is over. The fact of the `led` chronicle: who, where, on what transaction, what ended (`arrived`, `lost`, `failed`, `taken`), when.
+- **Stuck.** Six seconds without moving: Returns to the nearest point of the network and builds a path again. After two times like that, he says there's no road.
+- **Along the way, free points.** Go to the free point of place (`FP_…`) is impossible: it is not in the network of paths, and the engine goes to it straight. So Malet rested on the fence of the pasture, although on the way to the mill 110 m. Now both the conductor and the companion's `go_to` go only to the network points (`Place.waynet`).  74 places have only free points, the bridge leads to them to the nearest point of the network.
 
-Проверено:
-- 7 тестов в `test_guide.py`, тест v38 в `test_protocol.py`;
-- e2e `SCENARIO=lead` — 5 из 5 с моделью по сценарию и 5 из 5 с живой `gpt-6.1-sol`. Живой Малет: «К мельнице? Дай вспомнить…» — `where` — «Ладно, отведу тебя к мельнице Лобарта. Только не отставай: мне ещё к овцам возвращаться.» Предложил сделку, после Y повёл. Отставшего героя звал: «Эй, ты куда запропастился? Иди на мой голос, я жду тебя здесь!». У мельницы: «Вот и мельница Лобарта, пришли. А мне пора обратно — за овцами присматривать.» В темпе героя бежит около 2,9 м/с, шагом шёл 0,85 м/с.
+Verified:
+- 7  `test_guide.py` test, v38 test in `test_protocol.py`;
+- e2e `SCENARIO=lead` — 5 from 5 scripted 5 from 5 lively `gpt-6.1-sol`. Live Malet: "To the mill? " `where` - "All right, I'll take you to Lobart's Mill. I have to go back to the sheep. - I have to" go back to the sheep Y lead. The hero was called: "Hey, where are you going?? Come to my voice, I'm waiting for you here!". At the mill: "Here comes Lobart's mill, come. And I have to go back to look after the sheep. At" the pace of the hero runs about 2,9 m / s, step went 0,85 m / s.
 
-Не вошло: встречи (`meet`) — следующим шагом; кадр стенда с проводником.
+Not included: meetings (`meet`) - the next step; conductor-frame.
 
-## Сделано: встречи
+## Done: meetings
 
-2026-10-16, шаг 4 второй волны, половина `meet`. Протокол v38: `start_activity.place` ([protocol.md](protocol.md#действия)). Код: [meetings.py](../server/src/gothic_ai/meetings.py), условие сделки — [deals.py](../server/src/gothic_ai/deals.py).
+2026-10-16,  4 step of the second wave, half `meet`. Protocol v38: `start_activity.place` ([protocol.md](protocol.md#action)). Code: [meetings.py](../server/src/gothic_ai/meetings.py), Terms of the Transaction — [deals.py](../server/src/gothic_ai/deals.py).
 
-- **Встреча — условие сделки** `meet`: где (место, как у проводника), день и час полями (день — как в обстановке, «Время: день N»), сколько часов NPC ждёт (1–4). Герой даёт слово клавишей Y. В окне: «Встреча: у поля перед городскими воротами, день 2, 06:00–07:00». В дневнике игры заводится тема «Встреча: Малет, день 2»: пришёл — успех, не пришёл — провал.
-- **Кто и куда** — как у проводника: сюжетные, стражи, сопровождающие и спутники встреч не назначают; чужой дом — у входа; не дальше 800 м. Время — не раньше чем через 10 игровых минут и не дальше трёх дней; две встречи одного NPC не пересекаются.
-- **Встречу ведёт сервер, не сохранение.** Заранее, с запасом на дорогу (путь по сети путей примерно в полтора раза длиннее прямой, плюс 15 минут), он даёт NPC `start_activity` на опорной точке места: NPC идёт туда и стоит, скрестив руки, до конца срока. Прервали (разговор, бой, загрузка) — даёт снова, до трёх раз. Отказ «занят разговором» попыткой не считается. Планировщик тела такому NPC других дел не даёт. `routine_add` и `set_routine` не используются.
-- **Опорная точка.** У каждого места книги теперь есть опорная точка — ближайшая к его середине точка сети путей: своя, а у 76 мест, где одни свободные точки, — ближайшая в мире ([places.py](../server/src/gothic_ai/places.py), поле `anchor`). У поля перед городскими воротами это `NW_FARM1_PATH_CITY_05_B`, в метре от середины.
-- **Пришёл** — герой в 8 м от ждущего NPC, не раньше чем за полчаса: факт `meet_kept`, и NPC заговаривает первым, как по своей инициативе (шаг 1).
-- **Не пришёл** — к концу срока: нарушенное слово, как неотданный долг. Факт `broken` с `promise: meet`, NPC больше не верит ему на слово («обещал прийти на встречу …, а не пришёл»), слух о неявке идёт дальше. Забота `meet_missed` — повод подойти к герою с упрёком. Один раз: как только NPC сказал ему об этом, она уходит. Распорядок идёт дальше.
-- **Не дошёл сам NPC** — слово героя не нарушено, факт `meet_failed`.
-- **Сон героя.** Когда часы прыгают вперёд (герой спит, `Wld_SetTime`), движок сразу ставит всех NPC на точки их распорядка (`World::setDayTime`), и NPC встречи тоже. Сервер замечает прыжок: игровые часы ушли дальше, чем позволяет прошедшее реальное время (больше чем на 45 игровых минут). Мир за это время жил, поэтому:
-  - если NPC к этому часу уже вышел бы на встречу, он сразу стоит на месте (`start_activity` с `place`), без дороги;
-  - если встреча за время сна кончилась, NPC её прождал, а герой проспал: его слово нарушено.
-- **После загрузки** встречи читаются из хроники заново.
+- **Meeting - condition of the deal** `meet`: where (place, as in the conductor), day and hour in fields (day - as in the environment, "Time: N day"), how many hours NPC waits (1–4). Hero gives keyboards a word Y. In the window: "Meeting: at the field in front of the city gate, day 2, 06:00–07:00". The game diary begins the theme "Meeting: Malet, 2 day": came - success, did not come - failure.
+- **Who and where** — as a guide: plot, guards, accompanying and companions of meetings are not appointed; door-house; not further than 800 m. Time - no earlier than after 10 game minutes and no longer than three days; two meetings of the same NPC do not overlap.
+- **Meeting is run by a server, not saved.** In advance, with a margin for the road (the path along the network of tracks is about one and a half times longer than the straight line, plus 15 minutes), it gives a NPC `start_activity` at the reference point of the place: NPC goes there and stands cross-armed until the end of the term. Interrupted (conversation, fight, download) - gives again, up to three times. Refusing to "conversate" an attempt is not considered. The body planner does not give such NPC other things. `routine_add`  `set_routine` is not used.
+- **Point of reference.** Each place in the book now has a reference point - the point of the network of paths closest to its middle: its own, and in 76 places where there are only free points - the nearest in the world ([places.py](../server/src/gothic_ai/places.py), field `anchor`). The field in front of the city gate is `NW_FARM1_PATH_CITY_05_B`, a meter from the middle.
+- **I came** —  8 m from waiting NPC, not earlier than half an hour: the fact of `meet_kept`, and NPC speaks first, as on its own initiative (step 1).
+- **Didn't come** — by the end of the term: broken word as unpaid debt.  `broken` with `promise: meet`, NPC no longer takes his word for it ("promised to come to the meeting ... rather than come"), rumor of no-show goes on.  `meet_missed` care - an excuse to approach the hero with a reproach. Once: Once NPC told him about it, she leaves. The way things go is by now.
+- **I didn't get it myself NPC** — the hero's word is unbroken, the fact `meet_failed`.
+- **A hero's dream.** When the clock jumps forward (the hero is asleep, `Wld_SetTime`), the engine immediately puts all NPC on their order points (`World::setDayTime`), and the NPC meeting points too. The server notices the jump: the game clock has gone farther than the past real time allows (more than on 45 game minutes). The world has lived in this time, so:
+  - if NPC is already in place by this hour, it is immediately in place (`start_activity` with `place`), without a path;
+  - if the meeting ended during sleep, NPC waited for it, and the hero overslept: his word is broken.
+- **After loading** the meetings are read from the chronicle again.
 
-Проверено:
-- 8 тестов в `test_meetings.py` (два — сон героя), опорные точки в `test_places.py`;
-- e2e `SCENARIO=meet` — часы прыгают за выход Малета, за 25 минут до часа, как во сне, и он сразу стоит на месте (на Ryzen: в 04:40, в метре от точки); 5 из 5 с моделью по сценарию. Живые прогоны с `gpt-6.1-sol` — 5 из 5, ещё до сна, когда Малет шёл сам. Живой Малет сначала спросил, о чём речь: «Ради пустой болтовни я овец на рассвете не оставлю». Узнав про бандитов, согласился: «Ладно, встретимся завтра в шесть утра у поля перед городскими воротами. Подожду час, потом вернусь к овцам.» На встрече заговорил первым: «Ты пришёл, как обещал. Только сперва с волками разберёмся — сейчас не до разговоров!»;
-- e2e `SCENARIO=meet_missed` — часы чуть раньше выхода, Малет идёт на место сам; 6 из 6 с моделью по сценарию и 6 из 6 с живой `gpt-6.1-sol`. Живой Малет, когда герой подошёл после неявки: «Я тебя целый час у поля прождал. Сам просил встретиться без лишних ушей, а прийти не удосужился! Ну, чего тебе теперь?»
+Verified:
+- 8  `test_meetings.py` tests (two are the hero’s dream), reference points in the `test_places.py`;
+- e2e `SCENARIO=meet` — the clock jumps beyond Malet's output, 25 minutes to an hour, as in a dream, and he immediately stands still (on Ryzen: in 04:40, a meter from the point); 5 from 5 with a scripted model. Live runs with `gpt-6.1-sol` — 5 from 5, before going to sleep, when Malet walked by himself. The living Malet first asked what it was about: "For the sake of empty chatter, I will not leave sheep at dawn". When he heard about the bandits, he agreed: "OK, I’ll meet you tomorrow at six in the morning at the field in front of the city gate. I will wait an hour, then I will return to the" sheep the first one to say, "You came as promised. We'll just deal with wolves first, we're not talking about them now!";
+- e2e `SCENARIO=meet_missed` — hours before the exit, Malet goes to the place himself; 6 from 6 scripted 6 from 6 lively `gpt-6.1-sol`. Live Malet, when the hero came after the absence: I "waited for you for an hour at the field. He asked me to meet without any ears, but I didn’t bother to come! What do you want now?"
 
-Не вошло: простить неявку сделкой (как ложь, `forgive`) — следующим шагом; кадр стенда с проводником.
+Not included: Forgive the non-appearance of a deal (like a lie, `forgive`) - the next step; conductor-frame.
 
-## Сделано: поручения
+## Done: errands
 
-2026-10-16, шаг 5 второй волны. Протокол v39: флаг `mission` у предмета в инвентаре, отказ `npc_act give` для предмета миссии, эффект `give` от NPC к NPC ([protocol.md](protocol.md)). Код: [errands.py](../server/src/gothic_ai/errands.py), передача слуха — `Rumors.tell` в [social.py](../server/src/gothic_ai/social.py).
+2026-10-16,  5 second wave.  v39 protocol: `mission` flag on item in inventory, `npc_act give` failure on mission item, `give` effect on NPC to NPC ([protocol.md](protocol.md)). Code: [errands.py](../server/src/gothic_ai/errands.py), hearing transmission - `Rumors.tell` to [social.py](../server/src/gothic_ai/social.py).
 
-- **Инструмент `plan`** разговорной модели: `do` — `tell` (рассказать о герое то, чего тот не знает) или `give` (отнести вещь из инвентаря), `who` — к кому (имя или id, сперва среди знакомых), когда выйти — день и час, как у встречи, или день 0 — сейчас. Одно открытое поручение на NPC. Сюжетные NPC, стражи на посту, сопровождающие и спутники поручений не берут (та же проверка, что у проводника).
-- **Шаги строит код.** Куда идти — точка распорядка адресата в момент прихода (`Social.spot`), свободная точка заменяется опорной точкой места. Время пути — как у встречи: прямая × 1,5, 3 м в игровую минуту.
-- **Рядом с героем тело идёт по-настоящему.** «Рядом» — герой в 60 м от NPC в момент выхода или от места, куда он идёт. NPC идёт туда (`start_activity` с `arrive`), ищет адресата в 15 м (`story_nearby`) и рассказывает: слух с `how: told`; если оба на виду у героя — сцена двух голосов, как у слухов (шаг 2). Вещь отдаёт `npc_act give`: подходит, поворачивается, отдаёт. Планировщик тела NPC в пути не трогает.
-- **Вдали — сразу факт.** Тело не уходит с распорядка, модель не вызывается. В минуту, когда NPC был бы на месте, пишется слух или передача (`story_effect give` к NPC, `check` — у него всё есть). Прыжок часов (сон) ведёт туда же: мир за это время жил.
-- **Развилка решается кодом.** Адресата нет на месте: рассказ слышит другой из его гильдии в 15 м (вдали — по распорядкам, и он не спит). Никого — NPC ждёт до 20 игровых минут и бросает: заметка в памяти. Если не отнёс вещь, это забота `errand_failed` до конца дня: NPC может сказать герою, что не вышло. Вопрос быстрой модели на развилке пока не задаётся.
-- **Чего не отдают:** предмет миссии (мост ставит флаг, v39, и сам отказывает); то, что граф сюжета проверяет у конкретного NPC (`Npc_HasItems` на NPC, не на герое), кроме золота — его проверяют 74 диалога; вещи сюжетных NPC (они поручений не берут).
-- **Факты:** `goal`, `goal_done` (`to`, `how`: near/far/knew, `instead_of`), `goal_failed` (`why`), `gave` (кто, кому, что, где, `seen_by`). После загрузки поручения читаются из хроники.
+- **Tool `plan`** the conversational model `do` — `tell` (to tell the story of a hero that he does not know) `give` (take the item from the inventory) `who` – to whom (name or id, first among acquaintances), when to leave – day and hour, like a meeting, or day 0 – now. One open commission for NPC.  NPC story, guards on post, escorts and companions do not take orders (the same check as the conductor).
+- **Steps build code.** Where to go – the addressee’s point of order at the time of arrival (`Social.spot`), the free point is replaced by the reference point of the place. Travel time - like a meeting: straight × 1,5, 3 m per game minute.
+- **Next to the hero, the body really goes.** "Nearby:" A hero in 60 m from NPC at the time of exit or from where he is going. NPC goes there (`start_activity` with `arrive`), searches for a destination in 15 m (`story_nearby`) and tells `how: told`; if both are in sight of the hero - a scene of two voices, as in rumors (step 2). The thing gives `npc_act give`: it comes, it turns, it gives. The NPC Body Planner is not touched on the way.
+- **Away, a fact.** The body does not go out of order, the model is not called. The minute NPC is in place, it's written a hearing or transmission (`story_effect give` to NPC, `check` - it has everything). The leap of the clock (sleep) leads there: the world lived during this time.
+- **Fork is solved by code.** The addressee is not in place: the story hears another of his guild in 15 m in (the distance - according to the schedules, and he does not sleep).  NPC waits until 20 game minutes and throws: note in memory. If you don't carry it, it's `errand_failed` 's concern for the rest of the day: NPC can tell the hero that it didn't work out. The question of a fast model at the fork is not yet asked.
+- **What you don't give:** mission subject (bridge flies flag, v39, and fails itself); what the plot graph checks for a specific NPC (`Npc_HasItems` on NPC, not the hero) except gold – it is checked by 74 dialogue;  NPC (stories they don't take orders).
+- **The facts:** `goal`, `goal_done` (`to`, `how`: near/far/knew, `instead_of`), `goal_failed` (`why`), `gave` (who, who, what, where, `seen_by`). After loading, orders are read from the chronicle.
 
-Проверено:
-- 10 тестов в `test_errands.py`, тест v39 в `test_protocol.py`;
-- e2e на Ryzen с моделью по сценарию:
-  - `errand` — 6 из 6: Лобарт, уличив героя, на «ты кому-нибудь расскажешь?» ставит себе «завтра в 7:00 рассказать Андре». Ночь проходит прыжком часов, герой ждёт у казармы. Лобарт сам идёт от фермы, около 6 минут реального времени, встаёт в метре от точки Андре и рассказывает при герое. Слух с `how: told`, `goal_done`, сцена двух голосов: «Андре, слушай. Этот бродяга мне про репу наврал…» — «Вот как? Запомню». Сцену услышал и Вульфгар рядом;
-  - `errand_fork` — 6 из 6: Андре уведён до прихода Лобарта, рассказ слышит Вульфгар (`instead_of`);
-  - `errand_far` — 6 из 6: герой у башни; в 7:00 никто не идёт, тело Лобарта остаётся в метре от точки распорядка. В 08:55, когда он дошёл бы (от фермы почти два часа пешком), появляется слух. Модель не вызывается;
-  - `errand_give` — 4 из 4: Хильда сама вышла к Лобарту и отдала 25 золотых (у неё −25, у него +25, факт `gave`); письмо Кантара отклонено: «Письмо — вещь для задания: такие не отдают».
-- Полный pytest на Ryzen: 891 прошли, 3 пропущены.
+Verified:
+- 10  `test_errands.py` test, v39 test in `test_protocol.py`;
+- e2e on Ryzen with a scripted model:
+  - `errand` — 6 from 6Lobart, having caught the hero, "puts himself tomorrow in the morning" to will you tell "someone? 7:00 tell Andre". The night passes by a leap of hours, the hero waits at the barracks. Lobart himself walks from the farm, about 6 minutes of real time, stands a meter from Andre's point and tells when the hero is in the room.  `how: told`, `goal_done`, two-voice scene: "Andre, listen. This man lied to me about" his "turnip? I remember". Wulfgar heard the scene next to him;
+  - `errand_fork` — 6  6: Andre is led away before Lobart arrives, story heard by Wolfgar (`instead_of`);
+  - `errand_far` — 6  6: Hero at the Tower; no one goes to 7:00, Lobart's body stays a meter away from the routine. In 08:55, when he would have walked (from the farm almost two hours walk), there is a rumor. Model's not called;
+  - `errand_give` — 4  4: Hilda went out to Lobart herself and gave her 25 gold (she has −25, he has +25, fact `gave`); kantar's letter rejected: "A letter is a thing for a task: such do not give".
+- Complete pytest on Ryzen: 891 passed 3 missed.
 
-Не вошло: вопрос быстрой модели на развилке.
+Not included: the question of a fast model at the fork.
 
-### Живая проверка второй волны
+### Live Testing of the Second Wave
 
-2026-10-16, Mac, `LLM=chatgpt` (`gpt-6.1-sol`), реплики модели свои:
-- `lead` — 5 из 5. На «Малет, отведи меня к мельнице» он отвечает: «К мельнице? Дай вспомнить, где она. Она тут недалеко, во дворе фермы Лобарта. Могу проводить, если пойдёшь за мной», — и предлагает сделку с путём. Отставшего героя зовёт: «Эй, ты к мельнице идёшь или нет? Я здесь, подойди поближе — и двинемся дальше». У мельницы: «Вот и пришли, это мельница Лобарта. А мне пора обратно к овцам». Скорость 3,4 м/с, герой бежит.
-  - Найдено и исправлено: живая реплика «Иди за мной…» звучит секунды, а игра начинает ход после неё. Сторож проводника считал это стояние застреванием, и Малет не останавливался ждать отставшего героя. Теперь, пока слышна реплика, часы сторожа стоят.
-- `meet` — 5 из 5.
-  - Сначала, по характеру, отказ: «На рассвете мне за овцами смотреть надо, а идти к городским воротам ради чужих тайн я не собираюсь».
-  - На «я знаю, где прячутся бандиты» соглашается: «Если дело о бандитах, приду: они и нашим овцам покоя не дают. Предлагаю встретиться завтра в шесть утра у поля перед городскими воротами; час подожду, потом вернусь к стаду».
-  - На встрече: «Пришёл, как обещал. Ну, рассказывай: где прячутся эти мерзавцы и сколько их там?»
-  - В одном прогоне модель сперва уточнила час («В шесть часов подойдёт?»), а сделку предложила только после ответа героя. Сценарий в живом режиме теперь отвечает.
-- `errand`: на «ты кому-нибудь расскажешь?» Лобарт по характеру никуда не идёт: «Пока не собираюсь, но покрывать тебя не обещаю. Принеси все двадцать реп». Инструмент `plan` у него был. Сценарий с живой моделью больше не решает за Лобарта: кому и когда рассказать, он решает сам, а сценарий идёт за его поручением.
+2026-10-16, Mac, `LLM=chatgpt` (`gpt-6.1-sol`), lines of their models:
+- `lead` — 5 from 5. To "Malet, take me to the mill," he replies, To "the mill.? Let me remember where she is. She's not far from Lobart Farm. I can do it if you follow me,"and offers a deal with the way. The hero calls out, Hey, "you're going to the mill or not? I'm here, come closer, and let's move on". At the mill: "Here we go, this is Lobart's mill. I gotta get back to the sheep". Speed 3,4 m/s, the hero runs.
+  - Found and corrected: a live remark "Follow me..." sounds seconds, and the game begins to move after it. The guide’s guard considered this standing a stuck place, and Malet did not stop waiting for the straggled hero. Now, while the line is heard, the watchman's watch is standing.
+- `meet` — 5 from 5.
+  - At dawn I must watch for the "sheep, and I am not going to go to the city gates for the sake of other people's secrets".
+  - To "I know where the bandits hide" agrees: If it’s "about bandits, I will come: they do not give our sheep rest. I suggest we meet tomorrow at six in the morning at the field in front of the city gate; I'll wait an hour, then I'll go back to the herd".
+  - At the meeting: "I came as promised. Tell me where these bastards are hiding and how many are there?"
+  - In one run, the model first specified the hour ("Six o’clock will do?"), and the deal offered only after the hero’s response. The script in live mode now responds.
+- `errand`: "lobart's character is not" going anywhere: I'm not going "to, but I don't promise to cover for you. Bring all twenty raps". He had a `plan` instrument. The script with a live model no longer decides for Lobart: whom and when to tell, he decides himself, and the script goes for his instruction.
 
-## План: беседа нескольких и картина мира
+## Plan: A Conversation of Several and a Picture of the World
 
-Собран 2026-10-13 после игры автора с Кавалорном и бандитами у башни Ксардаса. Спутник уже держит шаг героя, дерётся за него без приказа и ходит первым (`go_to`): [npc-agent.md](npc-agent.md#спутник-в-бою-и-иди-туда). Из той же игры видны две большие дыры.
+Collected 2026-10-13 after the author's game with Cavalorne and bandits at the Xardas Tower. The companion already holds the hero's step, fights for him without orders and walks first (`go_to`): [npc-agent.md](npc-agent.md#companions-in-combat-and-the-go-there-command). Two big holes are visible from the same game.
 
-**Что не так сейчас**
-- **Говорят все сразу.** Фраза героя уходит одному адресату, остальным в 10 м пишется заметка «Ты слышал, как герой сказал…». Но у свободного NPC есть ещё быстрый контур: фраза рядом для него — событие `player_speech`. Если его оценка ≥ 2,5, разговорная модель говорит и за него, параллельно с адресатом. В 20:57:43 на «Пацаны, слушайте…» отвечал Бандит, и тут же поверх Браго крикнул «Это он, точно! Держи его!».
-- **NPC не слышат друг друга.** В память присутствующих попадают слова героя, но не реплики других NPC (кроме сцен слухов). Браго не знал, что ответил его напарник.
-- **Модель не видит мир.**
-  - Список «Видишь: …» идёт без id, направления и враждебности.
-  - Цели для `set_intent` берутся из снимка движка: все в 15 м, видны они или нет.
-  - Памяти об увиденном нет ни о ком, кроме героя и знакомых.
-  - Карта — только названия мест вокруг, без типа и связей.
-  - Внутри пещеры Кавалорн «никого не видел» в 7–9 м от бандитов.
-  - Модель «дралась» с точкой `NW_XARDAS_BANDITS_01` и не понимала «там», «вперёд», «вон тот».
+**What's wrong now**
+- **They say it all at once.** The phrase of the hero goes to one addressee, the rest in 10 m is written a "note You heard the hero say…". But the free NPC has a quick contour: the phrase next to it is an event `player_speech`. If his score is ≥ 2,5, the conversational model speaks for him, in parallel with the addressee. In 20:57:43, the "Bandit replied to Boys," listen... and immediately overhead Brago shouted, That's "him, that's right.! Hold him!".
+- **NPC they don't hear each other.** The words of the hero are in the memory of those present, but not the lines of other NPC (except for rumor scenes). Brago didn't know what his partner had answered.
+- **Model doesn't see the world.**
+  - The "See:..." list goes without id, direction, or hostility.
+  -  `set_intent` targets are taken from the engine snapshot: everything is in 15 m, visible or not.
+  - There is no memory of what you saw except the hero and friends.
+  - Map – only names of places around, without type and connections.
+  - Inside Cavalorn Cave "'saw no one'" in 7–9 m from the bandits.
+  - The model "was fighting" with the `NW_XARDAS_BANDITS_01` point and did not "understand"there,"forward, there".
 
-**Решения автора (2026-10-13)**
-- Вклиниться в разговор может любой присутствующий — по характеру, не только тот, кого назвали или задели.
-- Не больше 3 голосов на одну фразу героя: адресат и ещё двое.
-- Групповой ответ одним вызовом модели (мини-сцена, как у слухов) пока не делаем, даже для толпы.
-- Картину мира собирает код, без картинок. Её читают обе модели.
+**The author's decisions (2026-10-13)**
+- Anyone present can wedge into the conversation - by nature, not only the one who was named or touched.
+- No more 3 votes per phrase of the hero: the addressee and two more.
+- Group response with one model call (mini-scene, as rumors) is not yet done, even for the crowd.
+- The world picture collects code, no pictures. It's read by both models.
 
-### Беседа нескольких
+### A few conversations
 
-Б1. **Общая стенограмма.** Протокол не меняется. ✅ 2026-10-14, [group.py](../server/src/gothic_ai/group.py).
-   - Реплика любого NPC пишется в память всех, кто стоит в 15 м от него (`story_nearby`), так же, как слова героя: «Ты слышал, как Бандит говорит герою: «…»», «…говорит вслух: …». Слышно только сказанное: оборванный героем ответ — до места обрыва. Без вызова модели.
-   - **Беседа становится групповой.** Участники — к кому обращался герой и кто в ней говорил, пока они в 15 м от героя. Беседа кончается после 60 с, в которые никто ничего не сказал. В обстановке у участника строка «В разговоре с героем ещё: Браго, Кавалорн. Сейчас говорит: Браго.». Себя NPC в ней не видит, и она есть, только если участников двое и больше.
-   - Свидетели по-прежнему помнят, что слышали. Опора «обман» не меняется: соврал при троих — знают все трое.
+B1. **General transcript.** The protocol doesn't change. ✅ 2026-10-14, [group.py](../server/src/gothic_ai/group.py).
+   - A line from anyone NPC it is written in memory of all who stand in 15 m from him (`story_nearby`), as well as the words of "the hero: You heard the Bandit "say"to "the hero: …". You can hear only what is said: the hero’s severed answer is to the place of the cliff. No model challenge.
+   - **The conversation becomes a group.** Participants – who the hero addressed and who spoke in it while they are 15 m from the hero. The conversation ends after 60 s no one said anything. In the atmosphere of the participant, the "line In conversation with the hero more: Brago, Cavalorne. Now he says Brago.".  NPC does not see itself in it, and it exists only if there are two or more participants.
+   - Witnesses still remember what they heard. The support of the "deception" does not change: he lied at three – all three know.
 
-   Готово, когда тесты: реплика адресата у присутствующих в памяти; участники в обстановке; ушедший дальше слышимости выпадает из беседы. Сделано: 3 теста в `test_group.py`.
+   Ready when tests: the addressee's line in memory; setting; smacking away from the conversation. Done: 3 test in `test_group.py`.
 
-Б2. **Одно слово за раз.** Протокол не меняется. ✅ 2026-10-14, [group.py](../server/src/gothic_ai/group.py), итоги [ниже](#сделано-б2-одно-слово-за-раз).
-   - У беседы одна очередь. Первым на фразу героя отвечает адресат. Ход вклинившегося начинается, как только готов текст предыдущего (не его звук), а звучит после. Так каждый следующий голос добавляет не 3–5 с, а 1–2.
-   - Срочные реплики быстрого контура участников (эскалация `player_speech` свободного NPC, как «Держи его!») не звучат поверх, а встают в ту же очередь. Короткий звук-реакция («Хм», «Что?!») идёт сразу, как и сейчас.
-   - **Обращение к нескольким** («пацаны», «ребята», «вы», «все», «эй, вы двое») — это фраза всей беседе. Первым отвечает тот, на кого смотрит герой, иначе главный по карточке (Браго — вожак), иначе ближайший.
-   - Предел — 3 голоса на фразу героя. Голос героя обрывает всех, как сейчас. Бюджет квоты берётся на каждый голос.
+B2. **One word at a time.** The protocol is unchanged 2026-10-14, [group.py](../server/src/gothic_ai/group.py),outcomes [below](#done-b2one-word-at-a-time).
+   - We're talking one time. The first to the phrase of the hero answers the addressee. The course of the wedged begins as soon as the text of the previous one is ready (not its sound), and sounds after it. So each subsequent vote adds not 3–5 s but 1–2.
+   - The participants’ urgent quick-circuit cues (the `player_speech` escalation of free NPC, like "Keep it!") don’t sound overhead, but stand in the same queue. The short sound-reaction ("Hmm", "What?!") is as it is now.
+   - **Addressing several** ("Boys,"you "guys, all"of "you,"hey,"you "two is the"phrase) of the whole conversation. The first responds to the one who is looking at the hero, otherwise the main card (Brago is the leader), otherwise the closest one is to the hero.
+   - Limit – 3 voices for the hero phrase. The hero's voice cuts off everyone, as it is now. The quota budget is taken for every vote.
 
-   Готово, когда:
-   - тесты: двое не говорят одновременно; срочная реплика ждёт очереди; «пацаны» уходят группе; четвёртого голоса нет; голос героя обрывает очередь;
-   - e2e `SCENARIO=group`: герой, Кавалорн и двое бандитов, модели по сценарию. Строки не накладываются, второй отвечает уже с репликой первого в истории.
+   Ready when:
+   - tests: Two people don’t speak at the same time; queue-waiting; "the boys" are leaving the group; no fourth vote; hero's voice cuts the line;
+   - e2e `SCENARIO=group`: hero, Cavalorne and two bandits, model on the script. The lines are not superimposed, the second responds with a line of the first in history.
 
-Б3. **Кто вклинится — по характеру.** ✅ 2026-10-14, [interject.py](../server/src/gothic_ai/interject.py), итоги [ниже](#сделано-б3-кто-вклинится-по-характеру).
-   - Новый вопрос быстрой модели `interject`: на вход карточка, отношение к герою и к говорившему, что сейчас сказано; ответ — промолчать, сказать слово или вмешаться всерьёз.
-   - Спрашиваем каждого участника, кроме адресата, когда готов текст адресата. Слово получают одна-две самых уверенных.
-   - Код только страхует: предел голосов, бюджет, никто не вклинивается дважды подряд.
-   - Включено сразу (всё новое — по умолчанию). Ответы пишутся в трассу; если замер на стенде покажет, что модель не различает характеры, — дообучение (учитель `gpt-6.1-sol`, как у шага 7 второй волны).
+B3. **Who will wedge - by character.** ✅ 2026-10-14, [interject.py](../server/src/gothic_ai/interject.py), result [below](#done-b3who-will-wedge-on-character).
+   - A new question of the fast `interject` model: the entrance card, attitude to the hero and to the speaker, what is said now; the answer is to be silent, say a word, or intervene seriously.
+   - We ask each participant, except the addressee, when the text of the addressee is ready. One or two of the most confident people get the word.
+   - Code only insures: voting limit, budget, no one wedges twice in a row.
+   - All new all new (is included by default). Answers are written on the track; if the measurement in the test environment shows that the model does not distinguish characters, - additional training (teacher `gpt-6.1-sol`, as in the step 7 of the second wave).
 
-   Готово, когда:
-   - тесты на фейковом decider: вклинивается уверенный, не больше двух;
-   - замер: Браго (резкий вожак) вклинивается чаще, чем пугливый Бандит;
-   - живой прогон сцены с бандитами: не базар, у каждого свой характер.
+   Ready when:
+   - fake decider tests: confident, no more than two;
+   - brago (sharp leader) wedged more often than the shy Bandit;
+   - live run of the scene with bandits: not a bazaar, each has its own character.
 
-Б4. **NPC обращаются друг к другу внутри беседы.** ✅ 2026-10-14, протокол v27, [group.py](../server/src/gothic_ai/group.py), итоги [ниже](#сделано-б4-npc-обращаются-друг-к-другу).
-   - Реплика, обращённая к участнику по имени («Только троньте его, Браго»), уходит ему с адресатом (`say.to`, есть с v15). Говорящие смотрят друг на друга.
-   - Тот, к кому обратились, получает право ответить первым после текущего. Это тоже голос, и он считается в пределе 3.
-   - Спутник может первым одёрнуть чужих, защищая героя, бандиты — ответить спутнику.
+B4. **NPC they talk to each other in conversation.** ✅ 2026-10-14,  v27, [group.py](../server/src/gothic_ai/group.py) protocol, results [below](#done-b4-npc-turn-to-each-other).
+   - A line addressed to the participant by name ("Only touch him, Brago") is sent to him with the addressee (`say.to`, is with the person who is the recipient of the message v15). Talking people look at each other.
+   - The one who is called upon to answer the question is the first to answer. It's also a voice, and it's considered to be at the limit 3.
+   - Companion can be the first to pull out strangers, protecting the hero, bandits - to answer the companion.
 
-   Готово, когда e2e `group`: Кавалорн обращается к Браго, тот отвечает ему, а не герою; оба смотрят друг на друга.
+   When e2e `group`: Cavalorn addresses Brago, he responds to him, not the hero; they both look at each other.
 
-### Картина мира
+### The worldview
 
-Продолжение [восприятия NPC](#восприятие-npc) первой волны. Четыре слоя, одна структура для обеих моделей. В обстановку идёт короткая сводка, подробности — инструментами по запросу, изменения — событиями.
+Continuation of [perception NPC](#perception-npc) of the first wave. Four layers, one structure for both models. In the situation there is a short summary, details - tools on request, changes - events.
 
-М1. **Вижу сейчас.** Протокол v18. ✅ 2026-10-14: [perception.py](../server/src/gothic_ai/perception.py), [npcview.cpp](../OpenGothic/ai_bridge/npcview.cpp), итоги [ниже](#сделано-м1-вижу-сейчас).
-   - Мост добавляет в `npc_view`:
-     - у каждого видимого — его позицию и отношение (`Npc_GetAttitude`) к этому NPC и к герою;
-     - куда смотрит герой и кто у него в фокусе.
-   - Сервер пишет «Видишь» с id для целей и направлением от взгляда героя («впереди героя», «слева от тебя», «за спиной героя»). Пишет и место, где видимый стоит («у входа в пещеру бандитов»), и метку «враждебен».
-   - **Цели `set_intent` — только видимые и недавно виденные**, вместо всех в 15 м по снимку.
-   - Разобрать на стенде, почему в пещере Кавалорн «никого не видел» в 7–9 м: поле зрения головы, луч, свет.
-   - Быстрая модель получает 3–5 главных пунктов по-английски.
+M1. **I see it now.** Protocol v18. ✅ 2026-10-14: [perception.py](../server/src/gothic_ai/perception.py), [npcview.cpp](../OpenGothic/ai_bridge/npcview.cpp),outcomes [below](#done-m1i-see-now).
+   - The bridge adds to `npc_view`:
+     - each person is seen with his or her attitude and attitude (`Npc_GetAttitude`) toward this NPC and the hero;
+     - where the hero looks and who is in focus.
+   - The server writes "See" with id for purposes and direction from the hero’s gaze ("ahead of the"hero, "left of you,"behind "the hero’s back"). Writes the place where the visible stands ("at the entrance to the cave of")bandits, and the "label hostile".
+   - ** `set_intent` goals are only visible and recently seen**, instead of all in 15 m in the picture.
+   - Discover in the test environment why in the cave Cavalorn "saw no one" in 7–9 m: field of view of the head, beam, light.
+   - Fast model gets 3–5 top points in English.
 
-   Готово, когда:
-   - тесты рендера;
-   - стенд: Кавалорн в пещере видит обоих бандитов;
-   - e2e: «вон тот бандит» уходит в цель того, на кого смотрит герой; «там» разрешается по взгляду героя.
+   Ready when:
+   - rendering;
+   - test bench: Cavalorn in cave sees both bandits;
+   - e2e: "that bandit goes" to the target of the man the hero is looking at; "There" is allowed according to the view of the hero.
 
-М2. **Видел недавно.** ✅ 2026-10-14, [sightings.py](../server/src/gothic_ai/sightings.py), итоги [ниже](#сделано-м2-видел-недавно).
-   - Память увиденного (`sightings.py`) расширяется с героя и знакомых на всё заметное: вооружённых, враждебных, монстров, тела. Для каждого хранится, где, когда и что делал.
-   - В обстановке: «Недавно видел: Браго и бандит — в пещере бандитов, 2 мин назад, сидели у костра». Память гаснет со временем.
-   - Недавно виденные — тоже цели: «иди и разберись с ними» превращается в `go_to` их места и бой.
+M2. **I saw it.** ✅ 2026-10-14, [sightings.py](../server/src/gothic_ai/sightings.py), result [below](#done-m2i-saw-it-recently).
+   - The memory of what you see (`sightings.py`) expands from the hero and acquaintances to everything noticeable: armed, hostile, monsters, bodies. For each person, it is stored where, when and what he did.
+   - In the situation: "Recently I saw: Brago and the bandit - in the cave of bandits, 2 minutes ago, sitting by the fire". Memory fades with time.
+   - Recently seen goals: "go and deal with them" turns into `go_to` of their places and fight.
 
-   Готово, когда:
-   - тесты;
-   - e2e: Кавалорн видел бандитов в пещере, вышел, герой говорит «там бандиты, разберись» — он идёт туда и бьёт их.
+   Ready when:
+   - test;
+   - e2e: Cavalorn saw the bandits in the cave, came out, the hero says "the bandits, figure it out" – he goes there and beats them.
 
-М3. **Карта мест.** ✅ 2026-10-15, протокол v32, [places.py](../server/src/gothic_ai/places.py), [whereabouts.py](../server/src/gothic_ai/whereabouts.py), итоги [ниже](#сделано-м3-карта-мест). Опирается на справочник мест версии 2 из шага 4 второй волны (опорные точки), если он к тому времени будет; иначе строим его здесь.
-   - Выгрузка точек (`waypoints`, -devmode) отдаёт и связи сети путей движка.
-   - Из связей, точек «под крышей» и названий собираются:
-     - тип места (пещера, дом, двор, дорога, лагерь, поле, лес);
-     - соседи;
-     - входы — точки на границе «под крышей / снаружи».
-   - Тип подтверждает большая модель при разметке, мы просматриваем.
-   - «Места рядом» с типом и направлением от героя. Инструмент `where{место или кто}`: что NPC о нём знает и видел.
+M3. **Place map.** ✅ 2026-10-15,  v32, [places.py](../server/src/gothic_ai/places.py), [whereabouts.py](../server/src/gothic_ai/whereabouts.py) protocol, results [below](#done-m3-map). Relyses on the 2 version of the 4 step of the second wave (backpoints) if it is by then; otherwise, we'll build it here.
+   - Point unloading (`waypoints`, -devmode) gives and communication of the engine path network.
+   - From connections, dots "under the roof" and names are collected:
+     - type of place (cave, house, courtyard, road, camp, field, forest);
+     - neighbourhood;
+     - entrances - points on the border "under the roof / outside".
+   - Type confirms the large model when marking up, we are viewing.
+   - "Places near" with type and direction from the hero.  `where{место или кто}`: What NPC Knows and Sees.
 
-   Готово, когда:
-   - тесты сборки и рендера;
-   - книга заново размечена: пещера бандитов — «пещера», вход у лестницы;
-   - e2e «зайди в пещеру» без имени места.
+   Ready when:
+   - build-and-render;
+   - book re-marked: the cave of bandits - "cave", the entrance to the stairs;
+   - e2e "go into the cave" without a name of place.
 
-М4. **Знаю.** ✅ 2026-10-15, протокол не менялся, [lore.py](../server/src/gothic_ai/lore.py), итоги [ниже](#сделано-м4-знаю).
-   - Знания NPC из сюжета ([knowledge.py](../server/src/gothic_ai/knowledge.py)) привязываются к местам и людям. Разовый офлайн-проход большой модели по темам каждого NPC выделяет «кто — где — что». Например, Кавалорн из своих диалогов знает, что бандиты Браго засели в пещере у лестницы.
-   - В обстановку попадают знания о местах рядом и о тех, кто виден.
+M4. **I know.** ✅ 2026-10-15, the protocol has not changed, [lore.py](../server/src/gothic_ai/lore.py), results [below](#done-m4i-know).
+   -  NPC from the story ([knowledge.py](../server/src/gothic_ai/knowledge.py)) is tied to places and people. A one-time offline passage of a large model on the topics of each NPC highlights "who – where – what". For example, Cavalorn knows from his dialogues that Brago's bandits are in a cave by the stairs.
+   - In the situation get knowledge about the places nearby and about those who are visible.
 
-   Готово, когда тесты и проверка вручную на десятке NPC; Кавалорн без подсказки героя знает про бандитов в пещере.
+   Ready when tests and manual checks on the top ten NPC; Cavalorne without a hint of the hero knows about the bandits in the cave.
 
-### Сделано: М1, вижу сейчас
+### Done: M1I see now
 
-2026-10-14, протокол v18.
-- **Что видит — с id, где и чей враг.** «Видишь: незнакомец (id BDT_1014_BANDIT_L; 10 м, справа от героя, сбоку или у тебя за спиной), враг тебе, стоит, скрестив руки.» Направление — от того, куда повёрнут герой; левое и правое сверены с камерой, как на экране. Враг — по отношению скриптов (`Npc_GetAttitude`): «враг тебе», «злится на тебя», «враждует с героем». Быстрой модели то же по-английски: «…10 m away, left of the hero, hostile to you».
-- **Взгляд героя.** «Герой смотрит на: незнакомец, по виду бандит (id BDT_1013_BANDIT_L).» Тот, на кого он смотрит, — цель, даже если NPC его не видит: герой на него указывает.
-- **Цели намерения — только видимые, только что виденные (60 с) и тот, на кого смотрит герой**, а не все в 15 м по снимку, стена не стена. Точка больше не цель для драки.
-- **Замечает рядом и вне поля зрения:** ближе 15 м, если между ними ничего нет.
-- **Почему в пещере Кавалорн «никого не видел»:** не зрение. Дальность чувств у него 20 м, бандиты в 10–12 м. Но из середины пещеры (`NW_XARDAS_BANDITS_03`) их закрывает изгиб: луч не проходит даже без учёта поля зрения (проверено скриптовыми `NPC_CANSEENPC` и `NPC_CANSEENPCFREELOS`). Поэтому:
-  - `go_to` теперь «зайди и осмотрись»: дойдя до середины места, спутник обходит до четырёх его точек, пока кого-нибудь не увидит, и только потом говорит, что там;
-  - пришедший не поворачивается к герою: стоит лицом в место;
-  - мост ведёт следующего в обход: если он идёт к герою напрямик, но 2 с почти не сдвинулся (упёрся в изгиб или стену), он идёт по сети путей к ближайшей точке, которую видно от героя, а потом снова напрямик. Так Кавалорн выходит из глубины пещеры на «за мной».
-- **Проверено:** 3 новых теста восприятия и тест «осмотрись». e2e `SCENARIO=companion` — 11 из 11: Кавалорн, осмотревшись в пещере, видит Браго с его id; бандит, на которого смотрит герой, — его фокус и цель. `SCENARIO=orders` — 7 из 8: «ко мне» у башни, как и с мостом из main.
+2026-10-14, protocol v18.
+- **What does he see with id, where and whose enemy.** "See, a stranger (id BDT_1014_BANDIT_L; 10 to the right of the hero, on the)side or behind you, the enemy" is you, standing, crossed hands; left and right are checked with the camera, as on the screen. Enemy - in relation to scripts (`Npc_GetAttitude`): "enemy to"you, "angry at you,"enemy with the hero". The fast model is the same in English "…10 m away, left of the hero, hostile to you".
+- **The hero's look.** "The hero looks at: a stranger, in appearance a bandit (id BDT_1013_BANDIT_L)" .The one he looks at is the target, even if NPC does not see him: the hero points at him.
+- **The goals of intention are only visible, just seen (60 s) and the one the hero is looking at**, not all in 15 m in the picture, the wall is not a wall. The point is no longer a target for a fight.
+- **Notices near and out of sight:** closer to 15 m if there is nothing between them.
+- **Why I didn’t see anyone "in Cavalorn Cave":** sight. He has a range of 20 m, bandits in 10–12 m. But from the middle of the cave (`NW_XARDAS_BANDITS_03`) they are covered by a bend: the beam does not pass even without taking into account the field of view (checked by script `NPC_CANSEENPC` and the rays are not visible `NPC_CANSEENPCFREELOS`). Therefore:
+  - `go_to` now, "go in and look around": when it gets to the middle of the place, the companion goes around to four points until it sees someone, and only then says that there is a companion;
+  - the person who comes does not turn to the hero: he stands face to face in place;
+  - the bridge leads the next bypass: if he goes straight to the hero, but 2 with almost no shift (rested on a bend or wall), he goes along the network of paths to the nearest point, which is visible from the hero, and then again straight. So Cavalorn comes out of the cave to "follow me.".
+- **Verified:** 3 new perception test and look "at test". e2e `SCENARIO=companion` — 11  11: Cavalorne, looking in the cave, sees Brago from his id; the bandit the hero looks at is his focus and goal. `SCENARIO=orders` — 7  8: "To me" by the tower, as with the bridge from the main.
 
-### Сделано: Б2, одно слово за раз
+### Done: B2one word at a time
 
-2026-10-14, протокол не менялся.
-- **Одна очередь** ([group.py](../server/src/gothic_ai/group.py), `Floor` в [dialogue.py](../server/src/gothic_ai/dialogue.py)). Фраза героя открывает раунд, адресат в нём первый. Любой другой ход NPC в 15 м от героя (эскалация быстрого контура, событие, подошедший) берёт следующее место.
-  - Думать он начинает, когда у тех, кто перед ним, готов текст. Их реплики уже у него в памяти: участникам беседы они пишутся сразу, а не через `story_nearby`.
-  - Каждая его строка ждёт, пока прежних не будет слышно. Длина строки берётся по настоящему звуку TTS, а не по оценке из текста.
-  - NPC дальше 15 м от героя в очередь не встаёт.
-- **3 голоса на фразу героя.** Четвёртый ход не вызывает модель вовсе. Раунд кончается следующей фразой героя или 5 с тишины: крики в долгой драке не упираются в предел.
-- **Голос героя обрывает всех.** Нажал T или отправил строку: говорящие замолкают, ждущие молчат. Ходы, попросившие слова, пока он говорит, ждут его фразы (до 15 с, после отпускания клавиши — до 3 с), и её адресат всё равно первый.
-- **Обращение к нескольким** — правило адресата 1а ([npc-agent.md](npc-agent.md)): «пацаны», «ребята», «всем», «вы все», «эй, вы двое». Первым отвечает тот, на кого смотрит герой, иначе главный по карточке (смелость + назойливость: у Браго 8, у остальных бандитов по 6), иначе ближайший. Спутник — только если кроме спутников никого нет. В драке правило не работает: «Стой, пацаны!» — по-прежнему слова нападающему, а не приказ «стой» Кавалорну.
-- **Приказ спутникам** места в очереди не держит: на него не отвечают ходом модели.
-- **Адресат рядом со спутником** (2026-10-18): «бей/убей/атакуй/мочи/руби …» получает спутник, зверю фраза не передаётся и тон не оценивается. Цель — прицел, иначе ближайший к герою зверь названного вида из свежего зрения спутника («волков», «муху»); без вида — зверь, которого выбрал бы `beasts.py`. Без прицела, имени и текущего разговора спутник слышит обычную речь в пределах 10 м; более близкий человек перед героем сохраняет приоритет. «Псы», «пацаны», «ребята», «мужики», «все» при людях рядом уходят беседе нескольких, даже если герой уже говорил со спутником. Если герой позвал NPC с собой и тот явно согласился идти, забытый `set_intent follow_hero` восстанавливается по обеим репликам; отказ, условие, обещание на потом и разговор о деле без приглашения этого не делают.
-- **Проверено:**
-  - тесты: двое не говорят одновременно, второй думает с репликой первого; срочный крик ждёт; четвёртого голоса нет, а дальний NPC не ждёт; голос героя снимает очередь; «пацаны» уходят главному; обращение к нескольким в драке и вежливое «вы»;
-  - e2e `SCENARIO=group` — 4 из 4 (дважды), с озвучкой (TTS=fake). У лестницы к башне — герой, Кавалорн за ним, Браго и двое бандитов. «Пацаны, здорово!» ни на кого не глядя: первым отвечает Браго. Трое просят слова сразу: звучат Бандит, затем Кавалорн, каждый после конца предыдущего голоса. Бандит отвечает, уже зная слова Браго. Четвёртый молчит. Три голоса за ~5 с при «думании» модели по 0,5 с;
-  - `companion` 11 из 11, `calm` 5 из 5.
+2026-10-14, protocol unchanged.
+- **One turn** ([group.py](../server/src/gothic_ai/group.py), `Floor` in [dialogue.py](../server/src/gothic_ai/dialogue.py)). The hero's phrase opens the round, the addressee in it is the first. Any other move of NPC in 15 m from the hero (escalation of the fast circuit, event that came) takes the next place.
+  - He begins to think when those in front of him have a text. They are written in their hearts, and they are not written in their hearts `story_nearby`.
+  - Each line of the book waits until the former are heard. Line length is taken from real TTS sound, not from text.
+  - NPC  15 m from the hero in line does not stand up.
+- **3 heroic.** The fourth move does not cause the model at all. The round ends with the following phrase of the hero or 5 from silence: shouting in a long fight does not rest on the limit.
+- **The hero's voice cuts off everyone.** Press T or send a line: Speakers shut up, those who wait silent. The moves that ask for words while he speaks are waiting for his phrases (up to 15 s, after releasing the key - up to 3 s), and its addressee is still the first one.
+- **Addressing several** — addressee 1a ([npc-agent.md](npc-agent.md)): "boys,"boys, "everyone, "you "all,"hey, "you two". The first responds the one who is looking at the hero, otherwise the main card (courage + annoyance: Brago 8, the rest of the bandits on 6), otherwise the closest. Companion - only if there is no one else besides companions. In a fight, the rule doesn't work: "Stop, guys!" - still the words to the attacker, not the order "Stop" Cavalorn.
+- **Orders to companions** places in the queue does not hold: it does not respond to the course of the model.
+- **Address next to the companion** (2026-10-18): "beat/kill/attack/urine/rubi..." receives a companion, the phrase is not transmitted to the beast and the tone is not evaluated. The target is a sight, otherwise the animal of the named kind closest to the hero from the fresh vision of the ("companion"wolves, "fly"); without a look, the beast that you would choose `beasts.py`. Without sight, name or current conversation, the companion hears normal speech within 10 m; the closest person to the hero retains priority. "Dogs", "boys", "boys", "men", "all" in front of people nearby leave the conversation of several, even if the hero has already spoken to the companion. If the hero calls NPC with him and he clearly agreed to go, the forgotten `set_intent follow_hero` is restored by both lines; A refusal, a condition, a promise for later and a conversation about a case without an invitation do not do this.
+- **Verified:**
+  - tests: two do not speak at the same time, the second thinks with the line of the first; screaming; there is no fourth voice, and long-range NPC is not waiting for the; hero's voice takes off queue; "the boys" are leaving the main; addressing a few in a fight and politely "you";
+  - e2e `SCENARIO=group` — 4 from 4 (twice), with voiceover (TTS=fake). At the staircase to the tower, there's a hero, Cavalorne behind him, Brago and two bandits. "Boys, great!" without looking at anyone: Brago answers first. Three people ask for a word at once: the Bandit sounds, then the Cavalorne, each after the end of the previous voice. The bandit answers, already knowing Brago's words. The fourth is silent. Three votes for ~5 with "thinking" model on 0,5 s;
+  - `companion` 11 from 11, `calm` 5 from 5.
 
-### Сделано: Б3, кто вклинится по характеру
+### Done: B3who will wedge on character
 
-2026-10-14, протокол не менялся.
-- **Вопрос `interject` быстрой модели** ([brain/reflex.py](../server/src/gothic_ai/brain/reflex.py)). Варианты: промолчать, вставить слово, вмешаться всерьёз.
-  - Его задают, как только адресат ответил герою.
-  - Спрашивают до 4 ближайших в 15 м от героя: кроме ответившего, кроме дерущихся и уже говорящих.
-  - На входе строка характера из карточки, что NPC видит (враждебность, знакомые), его намерение и что сказано: фраза героя и ответ.
-- **Кто говорит** ([interject.py](../server/src/gothic_ai/interject.py)). P(заговорить) = P(слово) + P(вмешаться), от 0,75 — говорит (2026-10-18: оценка 0,79 из живой игры прежде отсекалась порогом 0,8). Слово получают один-два самых охотных, сколько осталось голосов до трёх. «Слово» — короткая реплика без инструментов, «вмешаться» — полный ход с `set_intent`.
-- **Код только страхует:** предел голосов (очередь Б2), бюджет, никто не вклинивается два раунда подряд, после новой фразы героя старых не спрашивают.
-- **Одна дорога к голосу.** Свободный NPC рядом с беседой больше не заговаривает сам из-за одной только фразы героя (эскалация `player_speech`): это теперь вопрос беседы. Опасность, волк, драка — по-прежнему его быстрый контур.
-- **Включено по умолчанию**, `--no-interject` выключает. Ответы — в трассе (`question: interject`, с вероятностями всех вариантов).
-- **Формулировка вопроса решает.** На «Others are talking right next to you. Do you join in?» модель g9e давала заговорить почти всем (P 0,90–0,98). Помогло прямо сказать, что разговор не с ним и что обычно молчат: «The hero is talking with someone else, not with you. Most people let others talk. Do you cut in?». Для фразы «всем вам» — свой вопрос: «…another answered him first… Do you add anything of your own?».
-- **Замер** ([interject_probe.py](../evals/npc-decisions/interject_probe.py), [итог](../evals/npc-decisions/preds/interject-g9e.md)): 8 сцен у лестницы, модель g9e.
+2026-10-14, protocol unchanged.
+- ** `interject` Question of the Fast Model** ([brain/reflex.py](../server/src/gothic_ai/brain/reflex.py)). Options: keep silent, insert a word, intervene seriously.
+  - It is asked as soon as the addressee answered the hero.
+  - Ask the 4 of the nearest 15 m from the hero: except for the answerer, except for those who fight and already speak.
+  - At the entrance is a character line from the card, what NPC sees (hostility, acquaintances), his intention and what is said: the hero's phrase and the answer.
+- **Who's talking** ([interject.py](../server/src/gothic_ai/interject.py)). P() = P (word) + P (intervene), from 0,75 - says (2026-10-18:  0,79 score from live game previously cut off by threshold 0,8). The word is given to one or two of the most willing, as many as three votes remain. "Word" is a short line without tools, "intervene" is a full swing from the top of the line `set_intent`.
+- **Code only insures:** limit of votes (queue B2), budget, no one wedges in two rounds in a row, after a new phrase the hero of the old is not asked.
+- **One Way to the Voice.** Free NPC no longer speaks itself next to the conversation because of the hero’s phrase alone ( `player_speech` escalation): it is now a matter of conversation. Danger, wolf, fight - still its fast contour.
+- **Included by default**, `--no-interject` switch off. Answers - on the track (`question: interject`, with probabilities of all variants).
+- **The wording of the question decides.** On "Others are talking right next to you. Do you join " g9e model allowed almost everyone to talk (P 0,90–0,98). It helped to say bluntly that the conversation was not with him and that they usually remain "silent hero is talking with someone else, not with you. Most people let others talk. Do you cut in?". For the phrase "all of you" - my question "…another answered him first… Do you add anything of your own?".
+- **Measurement** ([interject_probe.py](../evals/npc-decisions/interject_probe.py), [final](../evals/npc-decisions/preds/interject-g9e.md)): 8 staircase scenes, model g9e.
 
-  | | P(заговорить), фраза другому | заговорил бы | P, фраза всем |
+  | | P(to speak, a)phrase to another | would have spoken | P, phrase |
   |---|---|---|---|
-  | Браго (резкий вожак) | 0,86 | 4 из 4 | 0,93 |
-  | Бандит из пещеры (подозрительный) | 0,74 | 0 из 3 | 0,88 |
-  | Кавалорн | 0,64 | 0 из 4 | 0,94 |
-  | Бандит у лестницы (пугливый) | 0,55 | 0 из 4 | 0,88 |
+  | Brago (sharp leader) | 0,86 | 4 from 4 | 0,93 |
+  | Cave Bandit (Suspicious) | 0,74 | 0 from 3 | 0,88 |
+  | cavalorn | 0,64 | 0 from 4 | 0,94 |
+  | Bandit by the stairs (fearful) | 0,55 | 0 from 4 | 0,88 |
 
-  Браго вклинивается заметно чаще пугливого (+0,31). Как вмешаться, модель тоже различает: Браго чаще берёт разговор на себя, остальные вставляют слово. Дообучение пока не нужно.
-- **Адресат: оклик важнее упоминания.** В живом прогоне «Браго, я ищу того, кто ограбил Кавалорна.» ушло Кавалорну: оба имени расслышаны точно, и побеждал ближайший. Теперь имя, которым окликают (отдельным словом между запятыми), идёт раньше имени внутри фразы, а «Пацаны, …» — раньше упомянутого имени.
-- **Проверено:**
-  - тесты на фейковом decider: вклиниваются самые охотные, не больше двух; тихие молчат; дважды подряд никто; без бюджета — без слов; эскалация свободного NPC на одну фразу героя молчит, а на волка кричит; оклик важнее упоминания;
-  - живой прогон `SCENARIO=interject` (chatgpt + g9e). «Пацаны, здорово! Как жизнь?»:
-    - Браго: «Ты чего сюда припёрся? Тебе нужны проблемы?»;
-    - Кавалорн (0,92): «Попридержи язык, Браго — он не один, я с ним.»;
-    - пугливый бандит у лестницы (0,83): «Браго, я бы с таким не задирался — ты на его доспехи погляди!»;
-    - бандит из пещеры (0,74) промолчал.
+  Brago is wedged much more often than shy (+0,31). How to intervene, the model also distinguishes: Brago often takes the conversation on himself, the rest insert the word. No further training is needed yet.
+- **Address: A call is more important than a mention.** In the live run "Brago, I am looking for the one who robbed Cavalorne." went Cavalorna: both names are heard accurately, and the closest one won. Now the name that is called (in a separate word between commas) goes before the name inside the phrase, and "Boys, ..." – before the mentioned name.
+- **Verified:**
+  - fake decider tests: the most willing, no more than two, are wedged; silent; twice; budget-free, no words; the escalation of free NPC to one phrase of the hero is silent, and the wolf screams; A call is more important than a mention;
+  - live run of `SCENARIO=interject` (chatgpt + g9e)"! How life is?":
+    - Brago: "Why are you coming here? You need trouble?";
+    - Cavalorne (0,92): "Keep your tongue, Brago - he's not alone, I'm with him.";
+    - (0,83): "Brago, I wouldn't have to pick on that one - look at his armor!";
+    - cave Bandit (0,74) Has Been Silent.
 
-    На фразы одному отвечал адресат, остальные молчали. Голосов 3, 1, 1, ни один не наложился. В одном из прогонов Браго узнал Кавалорна и сам бросился на него — тоже по карточке;
-  - `group` 4 из 4.
+    One person answered the sentence, the others were silent.  3, 1, 1, none overlapped. In one of the runs Brago recognized Cavalorne and himself rushed at him - also on the card;
+  - `group` 4 from 4.
 
-### Сделано: М2, видел недавно
+### Done: M2I saw it recently
 
-2026-10-14, протокол не менялся.
-- **Что запоминается** ([sightings.py](../server/src/gothic_ai/sightings.py)). Раньше память увиденного хранила только героя и знакомых по имени. Теперь в ней и заметные чужие:
-  - тела;
-  - враждебные к NPC или к герою;
-  - люди с оружием наголо;
-  - зверь, который на кого-то нападает.
+2026-10-14, protocol unchanged.
+- **What's remembered** ([sightings.py](../server/src/gothic_ai/sightings.py)). Previously, the memory of the seen was kept only by the hero and friends by name. Now she's got some noticeable strangers in her:
+  - body;
+  - hostile to NPC or hero;
+  - gun-wielding;
+  - beast that attacks someone.
 
-  Овцы на пастбище и прохожие не в счёт. Для каждого хранится, где (по книге мест), когда, как выглядел, что делал («сидит у костра») и враг ли он NPC. Запись идёт в память ветки сохранения, как и прежде: загрузка возвращает ровно то, что NPC видел до сохранения.
-- **В обстановке:** «Недавно видел, сейчас не видишь: — незнакомец (id BDT_1014_BANDIT_L) — сегодня 08:19, 5 минут назад — в пещере бандитов под лестницей к башне Ксардаса; враг тебе; стоит, скрестив руки.» Гаснет через 3 игровых часа (~12 минут), в строке не больше 5. Recall находит их и по виду: «где бандиты?».
-- **Недавно виденные — цели намерения** ([perception.py](../server/src/gothic_ai/perception.py)), кроме мёртвых.
-- **«Там бандиты, разберись».** Спутник, которого натравили на того, кого он сейчас не видит, идёт туда, где видел его в последний раз ([orders.py](../server/src/gothic_ai/orders.py)). Он обходит точки места, пока не увидит цель, и только тогда нападает.
-- **`go_to` — любое место в 80 м**, а не только шесть ближайших из списка. У лестницы пещера бандитов оказалась седьмой, и «иди в пещеру первым» отклонялось.
-- **Проверено:**
-  - тесты: запоминается враждебный чужак, а не овца и не прохожий; строка в обстановке; цель и место; recall по виду; переживает загрузку и гаснет; спутник идёт туда, где видел, и нападает; `go_to` к седьмому месту;
-  - e2e `SCENARIO=remembers` — 4 из 4. Кавалорн заходит в пещеру первым и видит Браго, выходит к герою. Там он Браго не видит, но помнит его с id. На «Кавалорн, там в пещере бандиты, разберись с ними.» (модель по сценарию) он идёт в пещеру, обходит её, находит Браго и убивает;
-  - `companion` 11 из 11.
+  Sheep on pasture and passers-by do not count. Each of them is a book of (what they have)done, and when they have done ("it, and when they") have done it NPC. The recording is stored in the memory of the save branch, as before: the download returns exactly what NPC saw before saving.
+- **In the environment:** "Recently seen, now you can not see: - stranger (id BDT_1014_BANDIT_L) - today 08:19, 5 minutes ago - in a gangster cave under the stairs to the tower of Xardas; foe; gasnet" through 3 game hours (~12 minutes), in the line no more 5. Recall and they say, Where are "the bandits??".
+- **Recently Seen - Purposes of Intent** ([perception.py](../server/src/gothic_ai/perception.py)), dead.
+- **"There's bandits, figure it out".** A companion that was set on someone he can't see now goes where he last saw it ([orders.py](../server/src/gothic_ai/orders.py)). He walks around the spot until he sees the target, and only then does he attack.
+- **`go_to` — any place in 80 m**, not just the six closest ones on the list. At the stairs, the bandits’ cave was the seventh, and "go to the cave first" was deviated.
+- **Verified:**
+  - tests: remembering a hostile stranger, not a sheep or passer-by; line situationally; destination; recall look-alike; loads and goes out; the companion goes where it saw and attacks; `go_to` seventh-place;
+  - e2e `SCENARIO=remembers` — 4 from 4. Cavalorne enters the cave first and sees Brago, goes to the hero. He doesn’t see Brago there, but he remembers him id. On "Cavalorn, there's a gangster cave, deal with them." (screenplay model) he goes into the cave, goes around it, finds Brago and kills Brago;
+  - `companion` 11 from 11.
 
-### Сделано: М3, карта мест
+### Done: M3, map
 
-2026-10-15, протокол v32.
-- **Что даёт движок** (выгрузка `waypoints`, [protocol.md](protocol.md#карта-мест-v32)): связи сети путей у каждой точки и сектор движка под ней.
-  - Секторы есть у пещер и помещений: точка в секторе — под крышей. Пещера бандитов — сектор `S:BANCAVE01_…`.
-  - Лучи вверх тоже выгружаются, но для крыши не годятся: у костра Кавалорна над головой деревья, и все пять лучей упираются.
-- **Справочник версии 2** ([places.py](../server/src/gothic_ai/places.py)). Названия 388 мест прежние: их уже просматривали, и `--names` берёт их из старой книги. Новое:
-  - **внутри** — место, где больше половины точек в секторе;
-  - **входы** — где сеть путей идёт из точки в секторе в точку снаружи. Вход принадлежит месту внутри, а если сектор заходит на точки соседнего места — тому, у кого этого сектора больше всего. Сторона входа — место снаружи; если там ещё своё место, сеть путей проходится дальше, до 8 шагов. Пещера бандитов: «вход — на ступенях на дороге от башни Ксардаса». Входы нашлись у 68 мест «внутри» из 100. У остальных сеть путей внутрь не заходит, там только свободные точки;
-  - **соседи** — места, которые связывает сеть путей;
-  - **род** — пещера, дом, двор, улица, дорога, лагерь, поле, лес, берег или местность. Код угадывает его по секторам и именам точек, `gpt-6.1-sol` подтверждает: 10 вызовов, исправлено около 150 догадок. Кузница Гарада — дом, костёр Кавалорна — лагерь, канализация — пещера, лес вдоль троп — лес. Выдуманный моделью род не берётся, остаётся догадка;
-  - **обломки пещер сливаются.** Маленькое место целиком в секторе пещеры, где никто не живёт и которое по именам точек не пещера, становится частью этой пещеры. `WP_XXX_ADD_*` — проход в пещере бандитов, а раньше был «площадкой у дороги под лестницей к башне». Так слились 4 места: мест теперь 384.
-- **«Места рядом» у спутника** ([orders.py](../server/src/gothic_ai/orders.py)): род, расстояние, сторона от героя и вход. «XARDAS_BANDITS — пещера бандитов под лестницей к башне Ксардаса: пещера, 16 м, за спиной героя; вход — на ступенях на дороге от башни Ксардаса».
-  - Сторона считается по `player.ahead` и `right` из снимка (v32): так же, как у видимых людей в М1, с поправкой на камеру. До места внутри она считается от его входа.
-  - Расстояние — до ближайшего входа или до середины места.
-  - Кроме шести ближайших мест, в список попадает ближайшее место каждого другого рода. У костра Кавалорна пещера бандитов теперь видна (44 м), хотя ближе неё шесть мест.
-- **`where{что}`** ([whereabouts.py](../server/src/gothic_ai/whereabouts.py)) — у всех NPC, если есть книга. Что NPC знает о месте или человеке.
-  - Место ищется по id, по названию («пещера у водопада») или по роду («пещеру» — ближайшая пещера в 200 м). Ответ: род, сколько до него и в какой стороне от героя, где вход, какие места рядом, кого NPC там видел.
-  - Человек — на виду или где NPC видел его последний раз (память увиденного), и это место.
-- **Проверено:**
-  - тесты сборки (сектор, вход и его сторона, соседи, слияние, роды от модели) и рендера (ближайший каждого рода, стороны, строка места, `where` по роду, названию, id и человеку); книга: пещера бандитов — пещера с входом на ступенях, костёр Кавалорна — лагерь вне сектора;
-  - e2e `SCENARIO=cave`, модель по сценарию — 4 из 4. Кавалорн идёт с героем к ступеням; в его «Местах рядом» пещера бандитов с родом, стороной и входом; `where{пещера}` находит её; на «зайди в пещеру» он входит в неё;
-  - он же с живой моделью (`LLM=chatgpt`) — 4 из 4. Название места никто не подсказывает. На «Кавалорн, зайди в пещеру.» `gpt-6.1-sol` сама вызвала `go_to XARDAS_BANDITS`: «Зайду. Если там прячется ещё кто-нибудь из этих мерзавцев, пусть пеняет на себя.» Кавалорн вошёл через ступени.
+2026-10-15, protocol v32.
+- **What the engine gives** ( `waypoints`, [protocol.md](protocol.md#place-map-v32))unloading: the network connections at each point and the engine sector below it.
+  - Sectors are near caves and premises: a point in the sector is under the roof. Bandit cave - sector `S:BANCAVE01_…`.
+  - Rays upwards are also unloaded, but they are not suitable for the roof: there are trees above the Cavalorne fire, and all five rays rest against the roof.
+- **Reference book 2** ([places.py](../server/src/gothic_ai/places.py)).  388 places are the same names: they have been viewed before, and `--names` takes them from an old book. New:
+  - **inside** — place where more than half of the points in the sector;
+  - **entrances** — where the network of paths goes from a point in a sector to a point in the outside. The entrance belongs to the place inside, and if the sector comes to the points of the neighboring place – to the one who has this sector most. Side of entrance - place outside; if it still has its place, the network of paths goes further, to 8 steps. Cave of bandits: the "entrance is on the steps on the road from the tower of Xardas". The entrances were found at 68 places "inside" from the 100. The rest of the network of paths does not go inside, there are only free points;
+  - **neighbourhood** — places that connect the network of paths;
+  - **species** — cave, house, courtyard, street, road, camp, field, forest, shore or terrain. Code guesses it by sector and point names, `gpt-6.1-sol` confirms: 10 calls, fixed around 150 guesses. Garada forge - house, Cavalorna fire - camp, sewerage - cave, forest along the paths - forest. The invented model of the genus is not taken, there is a guess;
+  - **cave-busting.** A small place entirely in a sector of a cave, where no one lives and which is not a cave by the names of the dots, becomes part of this cave. `WP_XXX_ADD_*` — passage in the cave of bandits, and used to be a "platform by the road under the stairs to the tower". So merged 4 places: places now 384.
+- **"Companion" locations** ([orders.py](../server/src/gothic_ai/orders.py)): genus, distance, side from the hero and entrance. "XARDAS_BANDITS – the cave of bandits under the stairs to the tower of Xardas: cave, 16 m, behind the hero’s back; entrance - on the steps on the road from the tower of Xardas".
+  - The party is considered to be `player.ahead` and `right` from the photo (v32): as in the visible people in M1, corrected for camera. To the place inside it is counted from its entrance.
+  - Distance: to the nearest entrance or to the middle of the place.
+  - In addition to the six nearest places, the list includes the nearest place of each other kind. At the campfire of Cavalorne, the bandits’ cave is now visible (44 m), although it is closer to six places.
+- **`where{что}`** ([whereabouts.py](../server/src/gothic_ai/whereabouts.py)) — all NPCif there is a book. What NPC knows about a place or person.
+  - The location is searched by id, by name ("cave by the waterfall") or by genus ("cave" - the nearest cave in 200 m). Answer: the genus, how much is before it and in which direction from the hero, where is the entrance, what places are nearby, who NPC saw there.
+  - A person is in sight or where NPC last saw him (memory of what he saw), and this is the place.
+- **Verified:**
+  - build tests (sector, input and side thereof, neighbors, merger, birth from model) and render tests (nearest of each kind, sides, location string, `where` by genus, name, id and person); book: the cave of bandits - a cave with an entrance on the steps, the fire of Cavalorne - a camp outside the sector;
+  - e2e `SCENARIO=cave`, the model of the script - 4 from 4. Cavalorn walks with a hero to the steps; in his "Places near" the cave of bandits with a family, side and entrance; `where{пещера}` finds her; "Go into the cave" he enters it;
+  - it is also a live model (`LLM=chatgpt`) — 4 from the 4. No one tells the name of the place. On "Cavalorne, go into the cave." `gpt-6.1-sol` itself called `go_to XARDAS_BANDITS`: "I'll go in. If there is any other of these scoundrels hiding there," let him blame himself.
 
-### Сделано: М4, знаю
+### Done: M4I know
 
-2026-10-15, протокол не менялся.
-- **Книга фактов** ([lore.py](../server/src/gothic_ai/lore.py), [gamedata/lore.json](../server/src/gothic_ai/gamedata/lore.json)) собрана один раз, офлайн: `gothic-ai lore <выгрузка мира>`.
-  - `gpt-6.1-sol` читает диалоги каждого NPC Хориниса. Ответы героя идут внутри своего диалога.
-  - Ещё модель получает справочник: места вокруг дома NPC в 150 м и места, которые называют его слова. Слово, которое подходит больше чем к пяти местам («дорога»), место не называет.
-  - Людей тоже берёт справочник: кто живёт рядом и кого называют по имени. Общие имена («Бандит», «Крестьянин») никого не называют.
-  - Модель выписывает до шести фактов «кто — где — что» от лица NPC, к месту и людям по их id. Код оставляет только факты из своих диалогов NPC, с местами и людьми из справочника.
-  - Итог: 193 NPC, 496 фактов, у 464 есть место. 4 вызова одновременно, около 6 минут. Прерванный прогон продолжается с места остановки; `--who` пересчитывает отдельных NPC.
-  - Пример, Кавалорн: «Бандиты, которые тебя ограбили, прячутся в пещере под лестницей к башне Ксардаса — вниз по дороге от твоего костра.» (XARDAS_BANDITS, Браго и бандит). В диалоге было только «Вниз по этой дороге располагается одна из тех грязных дыр, где прячутся бандиты».
-- **Знает, пока знает свой диалог.** Факт виден NPC, если его диалог он уже рассказал герою, или если сюжет точно позволяет его рассказать (вид знаний [knowledge.py](../server/src/gothic_ai/knowledge.py), `told` и `open` с `sure`). Не видны:
-  - диалог, который ждёт, что герой что-то принесёт;
-  - диалог будущей главы;
-  - диалог, условие которого сюжет закрыл: Кавалорн не знает про орнамент у паладинов, пока герой не забрал его у Хагена.
+2026-10-15, protocol unchanged.
+- **Book of Facts** ([lore.py](../server/src/gothic_ai/lore.py), [gamedata/lore.json](../server/src/gothic_ai/gamedata/lore.json)) once assembled, offline: `gothic-ai lore <выгрузка мира>`.
+  - `gpt-6.1-sol` read the dialogues of each NPC Khorinis. The answers of the hero are inside the dialogue.
+  - The model also receives a reference: the places around the house NPC in 150 m and the places that call it the words. A word that fits more than five places ("road") does not name a place.
+  - People also take a directory: who lives next to and who is called by name. Common names ("Bandit", "Peasant") do not name anyone.
+  - The model writes up to six facts of "who – where – what" from the NPC, to the place and people by their name id. The code leaves only facts from its NPC dialogues, with places and people from the directory.
+  - Bottom line: 193 NPC, 496 facts, 464 has a place. 4 call simultaneously, about 6 minutes. Interrupted run continues from the stoppage; `--who` counting NPC.
+  - Example, Cavalorn: "The bandits who robbed you are hiding in a cave under the stairs to the tower of Xardas - down the road from your" fire. (XARDAS_BANDITSBrago and the bandit). Down this road "is one of those dirty holes where bandits hide".
+- **He knows, as long as he knows his dialogue.** A fact is visible to NPC if it has already told the character the dialogue, or if the plot accurately allows it to be told (the kind of knowledge [knowledge.py](../server/src/gothic_ai/knowledge.py), `told` and `open` with the help of the character `sure`). Not visible:
+  - A dialogue that expects the hero to bring something;
+  - dialogue of the future chapter;
+  - dialogue, the condition of which the plot closed: Cavalorn does not know about the ornament of the Paladins, until the hero took it from Hagen.
 
-  `knowledge.py` не меняется, его вид только читается. NPC без фактов (свои NPC режиссёра, другие миры) ничего не знают.
-- **В обстановке** — «Что ты знаешь о местах и людях вокруг:»: до пяти фактов о местах в 100 м и о тех, кого NPC видит. Видимые идут первыми.
-- **`recall`** находит факты по словам вопроса и названию места.
+  `knowledge.py` it doesn’t change, its appearance is just read. NPC without facts (the director’s NPC, other worlds) know nothing.
+- **In the environment** — "What You Know About Places and People: Up"to Five Facts About Places in 100 m and What NPC Sees. The visible come first.
+- **`recall`** finds facts by the question and the name of the place.
 - **`where`** ([whereabouts.py](../server/src/gothic_ai/whereabouts.py)):
-  - к месту добавляет «Ты знаешь: …»;
-  - о человеке, которого NPC не видел, говорит то, что знает: «где Ватрас?» — «Сам ты его недавно не видел, но знаешь: …», и его место.
-- **Проверено:**
-  - тесты: что читает модель, справочник мест и людей, отбор фактов, ответ модели и повтор при сломанном ответе; NPC знает только факты диалогов, которые позволяет сюжет; обстановка, recall и `where`;
-  - вручную на 26 NPC: Лобарт, Хильда, Кавалорн, Ватрас, Ксардас, Гарад, Боспер, Маттео, Онар, Лестер, Кантар, Андре, Корагон, Беннет, Бодо, Фения, Нагур, Пирокар, Ли, Константино, Ходжес, Мартин, Бенгар, Хакон, Гаан, Браго (у него фактов нет: в диалогах одни угрозы). Факты по делу и на своих местах; у некоторых — дела будущих глав, они откроются вместе со своим диалогом;
-  - e2e `SCENARIO=knows`, модель по сценарию — 3 из 3. У Кавалорна у костра есть факт о пещере бандитов. Он попадает в обстановку его хода, хотя герой о бандитах не говорил, и `where{пещера}` его называет;
-  - он же с живой моделью — 4 из 4. На «Кавалорн, что тут поблизости опасного?» Кавалорн ответил: «Вниз по дороге, в пещере под лестницей к башне Ксардаса, засели бандиты. Эти свиньи меня ограбили — так что не советую соваться туда без оружия.»
+  - and then he adds, You "know, you know.: …";
+  - the man NPC has not seen is said to know, "Where is Vatras?" "You haven't seen him recently, but you know...," and his place.
+- **Verified:**
+  - tests: what the model reads, a directory of places and people, fact-finding, model response, and repeating when the answer is broken; NPC know only the facts of the dialogues that the plot allows; environment, recall and `where`;
+  - manually on 26 NPC: Lobart, Hilda, Cavalorn, Watras, Xardas, Garad, Bosper, Matteo, Onar, Leicester, Kantar, Andre, Coragon, Bennett Bodo, Fenia, Nagur, Pirocar, Li, Constantino, Hodges, Martin, Bengar, Hakon, Gaan, Brago (he has no facts: in dialogues only threats). Facts in the case and in their places; some of them will have future leaders’ affairs, they will open with their dialogue;
+  - e2e `SCENARIO=knows`, the model of the script - 3 from 3. Cavalorne has a fact about the cave of bandits. He gets into the situation of his move, although the hero did not talk about the bandits, and `where{пещера}` calls him;
+  - it is a live model, 4 from the 4. To "Cavalorn, what's dangerous around here?" Cavalorn replied, Down "the road, in a cave under the stairs to the Xardas Tower, bandits settled in. These pigs robbed me, so I don't recommend going in there without a gun."
 
-### Сделано: Б4, NPC обращаются друг к другу
+### Done: B4, NPC turn to each other
 
-2026-10-14, протокол v27 (только для проверки взгляда).
-- **Кому сказано.** Строка реплики, которая окликает по имени кого-то рядом с героем («Браго, …», «…, Браго!», «Попридержи язык, Браго — он со мной»), уходит ему (`say.to`, есть с v15), и остаток хода — тоже. Оклик ищется тем же правилом, что у героя (`talk.calls`): имя отдельным словом между знаками препинания. Упоминание («скажи бандиту…») — не оклик. Из двух с одним именем («Бандит») выбирается тот, кто последним был в беседе.
-- **Модели сказано, как обращаться.** В строке участников: «Говоришь не герою, а кому-то из них — назови его по имени.».
-- **Право ответить.** Окликнутый отвечает первым после говорящего, впереди тех, кто ещё ждёт: его место ставится сразу за местом говорящего. Это голос из трёх. Если голосов нет, свой отдаёт последний из ждущих, а если ждущих нет — окликнутый молчит, но слышал. Ход окликнутого начинается с «[Кавалорн обращается к тебе. Ответь тому, кто к тебе обращается, а не герою — коротко, как сказал бы ты.]», с `set_intent`. Его строки идут тому, кто к нему обратился, если он сам не окликнет другого.
-- **Кто что слышал.** Окликнутому: «Ты слышал, как Кавалорн говорит тебе: «…»», остальным: «…говорит собеседнику (Браго): «…»».
-- **Смотрят друг на друга.** Это делает движок по `say.to`: реплика через очередь (`AI_Output`) и реплика на ходу ставят собеседника обоим. Проверить это можно новым полем снимка `npc.gaze` (v27, на кого NPC смотрит).
-- **Две ошибки очереди Б2**, которые вскрыл обмен «Кавалорн → Браго → Кавалорн»:
-  - строка ждала своей очереди по *последнему* месту NPC в раунде. Пока «Браго, верни…» ждала озвучки, у Кавалорна появилось место позади Браго, и строка ждала ответа на саму себя. Теперь строка помнит место хода, который её сказал;
-  - «слышно ли место» считалось по всем строкам NPC: ответ Браго ждал следующий ход Кавалорна, а тот ждал Браго. Оба стояли, пока строки Браго не посчитались потерянными (20 с). Теперь — только строки этого места. Недозвучавшие строки прошлого хода больше не пропадают, когда начинается следующий.
-- **Проверено:**
-  - тесты: оклик по имени уходит окликнутому, он отвечает следующим и ему; окликнутый берёт голос последнего ждущего; кого окликает строка (два одноимённых, упоминание, сам себя, далеко от героя); строка ждёт по месту своего хода; место ждёт строки предыдущих, а не их следующих ходов;
-  - e2e `SCENARIO=group` (модели по сценарию) — 7 из 7. Кавалорн: «Они самые… Браго, верни то, что у меня забрал!» — к Браго. Браго отвечает ему: «Кавалорн, ты бы язык прикусил, пока цел.». Кавалорн окликнут — третий голос: «Посмотрим ещё, кто тут что прикусит.». Строки идут по очереди, без наложений и пауз. Во время каждой реплики `gaze` Кавалорна — Браго, а Браго — Кавалорн;
-  - живой прогон `SCENARIO=interject` (chatgpt + g9e) — 3 из 3, обращения сами: на «Пацаны, здорово! Как жизнь?»
-    - Браго: «Ты кто такой? Говори, чего надо, и проваливай.»;
-    - Кавалорн (0,93): «Браго, придержи язык — он со мной.»;
-    - Браго ему: «Кавалорн, ты мне не указ. Забирай своего приятеля и убирайтесь оба!»;
-    - Кавалорна Браго тоже окликнул, но голосов больше нет — он промолчал.
+2026-10-14,  v27 (protocol for gaze check only).
+- **Who's told.** The line of the line that calls out someone’s name next to the hero ("Brago, ...", "..., Brago!", "Keep your tongue, Brago – he’s with me") goes to him (`say.to`, there’s v15), and the rest of the move – too. Occlix is searched for by the same rule as the hero (`talk.calls`): a name by a separate word between punctuation marks. The mention ("tell the bandit...") is not a call. The two of ("them") are the last to be named.
+- **Models told how to handle.** In the line of participants: "You don't speak to a hero, but to one of them - call him by his name.".
+- **Right to answer.** The clapper answers first after the speaker, ahead of those who are still waiting: his place is put just behind the speaker's place. It's a voice of three. If there is no vote, the last of those who wait gives his own, and if there is no waiting, the one who shouts is silent, but he has heard. The course of the caller begins with "[ Cavalorn addresses you. Answer the person who addresses you, not the hero, in short, as you would say]", with `set_intent`. His lines go to the one who appeals to him, unless he calls out another.
+- **Who heard what.** To the one who "was cast: You heard Cavalorn say to you: ... and "to"the others: ... "says to the other person (Bragaux.): "…".
+- **Looking at each other.** This makes the engine on `say.to`: the line through the queue (`AI_Output`) and the line on the move put the interlocutor to both. This can be checked with the new `npc.gaze` (v27, which NPC is looking at).
+- **Two mistakes in line B2**, the one who opened the "exchange Cavalorne - Brago - Cavalorne":
+  - the line waited its *last* place NPC in the round. While "Brago, Give Back..." waited for the voiceover, Cavalorne had a place behind Brago, and the line waited for an answer to itself. Now the line remembers the place of the move that said it;
+  - "Are you hearing a" place was considered on all lines of NPC: Brago’s answer was waiting for Cavalorne’s next move, and he was waiting for Brago. Both stood until Brago's lines were considered lost (20 s the Quotes). Now, just the lines of this place. The missing lines of the last move are no longer lost when the next one begins.
+- **Verified:**
+  - tests: the caller by name goes to the caller, he answers the following and to him; the voice of the last one who waits; who is called by the line (two names of the same name, mentioning himself, far from the hero); line waiting at its place of turn; the place waits for the lines of the previous moves, not their next ones;
+  - e2e `SCENARIO=group` (model of the scenario) - 7 from 7. Cavalorn: "They are the most... Brago, give back what you took from me!". Brago replies, Cavalorne, "you would bite your tongue while you're still alive.". Cavalorne will shout out - third voice: "Let's see who else will bite here what.". Lines go in turn, without overlays and pauses. During each `gaze` line, Cavalorne is Brago and Brago is Cavalorne;
+  -  `SCENARIO=interject` (chatgpt + g9e) — 3 from 3, referrals themselves: "Guys, great! How life is?"
+    - Brago: "Who are you? Tell me what you need and get out of here.";
+    - Cavalorne (0,93): "Brago, hold your tongue - he's with me.";
+    - Brago: "Cavalorne, you are not my order. Take your buddy and get out both of you!";
+    - Cavalorna Brago also called, but there are no more votes - he was silent.
 
-### Порядок
+### Procedure
 
-Б1 → М1 → Б2 → Б3 → М2 → Б4 → М3 → М4.
+B1 M1 B2 B3 M2 B4 M3 M4.
 
-- Б1 — малый и сразу снимает слепоту NPC друг к другу.
-- Б2 и Б3 опираются на М1: участникам беседы нужно видеть, кто рядом и как к ним относится.
-- М3 и М4 — самые большие и офлайновые, их можно вести параллельно остальному.
-- Каждый шаг кончается сценой в игре. Новые вопросы быстрой модели включены сразу, их ответы идут в трассу для дообучения.
+- B1 Small and immediately relieves blindness NPC each other.
+- B2 b3 lean on1: Participants need to see who is next to them and how they treat them.
+- M3 and4 The largest and most offline, they can be conducted parallel to the rest.
+- Every step ends with a scene in the game. New fast model questions are included immediately, their answers go on track for further training.
 
-## Сундуки
+## Chests
 
-✅ 2026-10-14, протокол v28, [chests.py](../server/src/gothic_ai/chests.py), [npcchests.cpp](../OpenGothic/ai_bridge/npcchests.cpp). Просьба автора: «Браго должен помнить, что лежит у него в сундуке, и, если нужно, подойти взять».
+✅ 2026-10-14, protocol v28, [chests.py](../server/src/gothic_ai/chests.py), [npcchests.cpp](../OpenGothic/ai_bridge/npcchests.cpp). The author's request: "Brago must remember what is in his chest, and if necessary, come and take it".
 
-**Чей сундук.** В данных мира хозяин-NPC записан у трёх сундуков из 159: Лобарт, Ли, Рухар. Ещё у шести хозяином указана гильдия. Поэтому мост решает так:
-- `owner` — NPC записан хозяином;
-- `key` — у NPC с собой ключ от сундука. У Браго в инвентаре «Ключ от сундука» (`ItKe_Bandit`) от сундука в пещере;
-- `home` — хозяина нет, а сундук стоит в 15 м от точки распорядка NPC.
+**Whose chest.** In the world data, the -NPC host is recorded from three chests from 159: Lobart, Lee, Ruhar. Six more owners have a guild. So the bridge decides that:
+- `owner` — NPC master-written;
+- `key` —  NPC has the key to the chest with it. Brago has a "chest key" (`ItKe_Bandit`) in his inventory from a chest in a cave;
+- `home` — there is no owner, and the chest is in 15 m from the point of order NPC.
 
-**Правда и вера** (опора «обман»: правду знает код, у NPC — представления).
-- Что лежит в сундуке на самом деле, знает игра (`npc_chests`).
-- NPC знает, что лежало там, когда он заглядывал последний раз. Это записи памяти ветки сохранения (вид `chest`), так что загрузка их возвращает.
-- Впервые NPC знает свой сундук таким, каким его наполнил мир (`start`: содержимое из ZEN, мир при каждой загрузке читается заново). Если герой обчистил сундук ещё до разговора, хозяин заметит пропажу, когда откроет его.
+**Truth and faith** (the basis of "deception": the truth knows the code, NPC – representations).
+- What is in the chest, the game knows (`npc_chests`).
+- NPC he knows what was there the last time he looked. These are the memory records of the save branch ( `chest` form), so downloading them returns them.
+- For the first time, NPC knows its chest as the world filled it (`start`: content from ZEN, the world is read anew every time it is downloaded). If the hero cleaned the chest before the conversation, the owner will notice the loss when he opens it.
 
-**В ходе модели.**
-- В обстановке: «Сундук, ключ от которого у тебя — в пещере бандитов под лестницей к башне Ксардаса, в 4 м отсюда, заперт. В нём, насколько ты знаешь: Короткий лук (ITRW_BOW_L_01), Золото (ITMI_GOLD) ×29, Стрела (ITRW_ARROW) ×15.».
-- Инструмент `chest{take, put, chest}`: достать или положить. Взять можно только то, что NPC там помнит.
-- После реплики тело идёт к сундуку (`use_chest`):
-  - подходит по сети путей и открывает сундук, как `AI_UseMob`;
-  - перекладывает вещи и закрывает его;
-  - замок хозяину не мешает, для героя сундук остаётся запертым.
-- Если NPC ушёл от героя, он возвращается к нему: сперва по сети путей до ближайшей к герою точки, потом к нему самому. Пока NPC ходит, разговор не кончается — это поручение, как проверка слов.
-- Потом NPC продолжает разговор сам: «[Ты вернулся от сундука…]», со всеми инструментами — например, предлагает сделку на то, что принёс.
-- Заметка в истории: «Ты сходил к своему сундуку и открыл его; достал: Короткий лук. Из сундука пропало: Золото ×29 — кто-то в нём рылся.».
-- Сделка на то, что лежит в сундуке, отклоняется с подсказкой: «…лежит у тебя в сундуке: сначала достань (инструмент chest), потом предлагай.».
+**During the model.**
+- The chest, the "key to which you have - in the cave of bandits under the stairs to the tower of Xardas, 4 m from here, locked. In it, as far as you know: Short bow (ITRW_BOW_L_01), Gold (ITMI_GOLD) ×29, Arrow (ITRW_ARROW) ×15.".
+-  `chest{take, put, chest}` Tool: Take Out or Put Down. You can only take what NPC remembers there.
+- After the line, the body goes to the chest (`use_chest`):
+  - he walks through the network of paths and opens the chest as `AI_UseMob`;
+  - he moves things around and closes it;
+  - the lock does not interfere with the owner, for the hero the chest remains locked.
+- If NPC has left the hero, he returns to him: first, through the network of paths to the point closest to the hero, then to him himself. While NPC is walking, the conversation is not over - it's an errand, like checking words.
+-  NPC then continues the conversation itself: "[ You’re back from the chest...]," with all the tools—for example, offering a deal on what you brought.
+- A note in history: "You went to your chest and opened it; I got it: Short onion. Gold × 29 - someone was rummaging through it.".
+- The deal for what is in the chest is rejected with the hint: "... lying in your chest: first get out (the chest tool), then offer.".
 
-**Проверено:**
-- тесты: знает с начала; без сундука нет инструмента; сходил и достал; украденное без него замечает, когда откроет; чего нет — не достать; знание переживает перезапуск сервера; сделка указывает на сундук;
-- e2e `SCENARIO=chests` (модель по сценарию) — 5 из 5. Браго в пещере; герой незаметно забирает 29 золотых. Браго просят лук: он идёт к сундуку, достаёт лук, замечает пропажу и продолжает разговор;
-- e2e `SCENARIO=chests_lobart` — 5 из 5 и с моделью по сценарию, и живой (chatgpt + g9e). Сундук Лобарта в доме, в 18 м; туда и обратно — около полутора минут. Живой Лобарт:
-  - «Восемьдесят золотых — и одежда твоя.» Сделку отклонили: одежда в сундуке;
-  - «Одежда у меня в сундуке в доме. Сперва достану её, потом рассчитаемся.»;
-  - на «Да, беру, по рукам» — «Схожу за одеждой в дом.», `chest`;
-  - вернувшись: «Кто-то лазил в моём сундуке — двух золотых не хватает. Вот одежда, как договорились: восемьдесят золотых.».
+**Verified:**
+- tests: Knows from the beginning; without a chest, there is no tool; went and got; the stolen without it notices when it opens; what's not is not; knowledge is experiencing a server restart; deal points to a chest;
+- e2e `SCENARIO=chests` (model from the script) - 5 from 5. Brago in the cave; the hero steals 29 gold invisibly. Brago is asked for a bow: he goes to the chest, takes out the bow, notices the loss and continues the conversation;
+- e2e `SCENARIO=chests_lobart` — 5 from 5 and with a scripted model, and live (chatgpt + g9e). Lobart's chest in the house, in 18 m; back and forth, about a minute and a half. Living Lobart:
+  - "Eighty gold and your clothes.The deal" was rejected: clothes in a chest;
+  - "Clothes in my trunk in my house. I'll get it first, then we'll settle it.";
+  - "I'll go to the" house "and get clothes.", `chest`;
+  - I came back and "said, Someone was climbing in my chest, two gold ones are missing. Here are the clothes as agreed: eighty gold.".
 
-  В том прогоне он отдал одежду даром (`give_item`): ход «вернулся от сундука» шёл как событие, а событию даются только свои инструменты диалога, без `propose_deal`. Теперь в этом ходе все инструменты, как в ответе герою, и подсказка: «Ходил за вещью для сделки — предложи сделку сейчас». Следующий живой прогон: «Вот одежда. Как договорились: с тебя 80 золотых.» — и окно сделки «Одежда фермера за 80 золотых».
-- Живой Браго лук не продал: «Не торговать сюда пришёл. Эй, держи его, не дай уйти!». Он бандит, так что это характер, а не ошибка.
+  In that run, he gave away his clothes for nothing (`give_item`): the move "returned from the chest" was an event, and the event is given only its own tools of dialogue, without the need for a dialogue `propose_deal`. Now in this course, all the tools are as in the hero's response, and a "hint: Got for the thing for the deal - offer a deal now.". Next live run: Here are "the clothes. As agreed: you will be 80 gold. – and" the window of the deal "Farmer’s Clothes for 80 gold".
+- Brago did not sell live onions: "I came here not to sell here. Hey, hold him, don't let him go!". He's a thug, so it's character, not a mistake.
 
-**Потом:** хозяин, застав героя у своего сундука, реагирует (в оригинале так только у сундуков с записанным хозяином); подозрение на того, кого видел рядом, когда заметил пропажу; чужие сундуки — знать, что они есть, но не что в них.
+**Then:** the owner, having found the hero at his chest, reacts (in the original so only in chests with a recorded owner); suspicion of someone you saw when you noticed missing; others' chests - to know what they are, but not what is in them.
 
-## Потом
+## Then
 
-**Вторая волна** — NPC друг с другом и во времени ([план](#план-второй-волны)):
-- **разговоры NPC между собой** (`talk_to`):
-  - двое встречаются в `TA_SMALLTALK`, тема — факт из хроники;
-  - при герое один вызов разговорной модели пишет весь обмен из 2–4 реплик на ходу;
-  - вдали передаётся только факт, как слухи сейчас;
-- **инициатива:** `start_talk` — подойти и заговорить первым, по поводу и по характеру;
-- **встречи и проводник:** `meet{где, когда}`, `lead{куда}` (`TA_GUIDE_PLAYER`);
-- **разбор цели на шаги** (принцип 2) и `plan{когда, где, что}`;
-- **заботы и быт:**
-  - меню `do{занятие, где, сколько}` из забот, роли и времени;
-  - мёртвые варианты оживить или убрать;
-- **`ask_witness`:** проверка слов героя расспросом свидетеля.
+**Second wave** — NPC each other and in time ([plan](#second-wave-plan)):
+- ** NPC conversations with each other** (`talk_to`):
+  - two meet in `TA_SMALLTALK`, theme is a fact from the chronicle;
+  - when a hero calls a conversational model writes the entire exchange of 2–4 lines on the go;
+  - the only thing that is being passed on is the rumors now;
+- **initiative:** `start_talk` — to come and speak first, about and about the character;
+- **meeting-man:** `meet{где, когда}`, `lead{куда}` (`TA_GUIDE_PLAYER`);
+- **step-by-step** (the 2) principle and `plan{когда, где, что}`;
+- **care and life:**
+  -  `do{занятие, где, сколько}` menu of cares, roles and time;
+  - dead options to revive or remove;
+- **`ask_witness`:** testing the words of a hero by questioning a witness.
 
-**Третья волна** — после преступлений и репутации, [план](npc-wave3.md):
-- сговор;
-- NPC, которые обманывают в сделках;
-- вред NPC друг другу.
+**Third wave** — after-crime, [plan](npc-wave3.md):
+- collusion;
+- NPC, cheater bargaining;
+- harming one another's NPC.
 
-## Риски
+## Risks
 
-- **Квота.** Слова тратят квоту, поэтому они звучат только при герое и с бюджетом ([budget.py](../server/src/gothic_ai/budget.py)). Всё остальное делают быстрая модель и код.
-- **Сюжет.** Новые действия проходят проверку режиссёра; сюжетных NPC и предметы не трогаем.
-- **Точность быстрой модели** на новых состояниях и меню. Нужны замер на eval и дообучение (M5d).
-- **Окно сделки в бою и во время чужого разговора.** Проверить, что оно не мешает и не принимается случайно.
-- **Длина состояния.** Восприятие легко раздуть. У быстрой модели жёсткий лимит токенов, у разговорной — короткая сводка и `look` для подробностей.
+- **Quota.** Words spend quotas, so they only sound when the hero and with a budget ([budget.py](../server/src/gothic_ai/budget.py)). Everything else is done by fast model and code.
+- **Plot.** New actions are being checked by the director;  NPC and objects are not touched.
+- **Accuracy of the fast model** on new states and menus. We need to measure on eval and further training (M5d).
+- **Window of a deal in battle and during someone else's conversation.** Check that it does not interfere with or take by accident.
+- **Length of condition.** Perception is easy to inflate. The fast model has a rigid limit of tokens, the conversational model has a short summary and `look` for details.

@@ -1,85 +1,85 @@
-# Общая морковка ученика и учителя — 2026-10-18
+# Shared carrot of student and teacher — 2026-10-18
 
-**Согласованность прошла все три порога. Доходимость не прошла:** 143/204, а на общих с v1 парах — 135/191 против 156/191, потеря 21 успеха при допустимых 10. После второй отрицательной проверки механики работа остановлена по правилу задачи. Обучение и езда ученика не запускались.
+**Consistency has passed all three thresholds. The yield failed:** 143/204, a on the pairs common with v1 - 135/191 vs. 156/191, loss of 21 success at permissible 10. After the second negative test of mechanics, the work is stopped according to the rule of the problem. The student’s training and driving were not started.
 
-## Устройство
+## Design
 
-[KnownRoads::updateGuidance](../../../OpenGothic/common/game/knownroads.cpp) хранит грубый знакомый путь и прогресс внутри эпизода. Полилиния состоит из знакомых узлов, без искусственного отрезка от стартовой позы к первому узлу. NPC проецируется на неё в 3D; прогресс — максимум прежнего и новой проекции. Морковка лежит на **L = 600 см** дальше по длине полилинии, а не на расстоянии L от тела по прямой. Сетка в расчёте не участвует.
+[KnownRoads::updateGuidance](../../../OpenGothic/common/game/knownroads.cpp) keeps the rough familiar path and progress inside the episode. Polyline consists of familiar nodes, without an artificial segment from the starting posture to the first node. NPC projected into 3D; progress: Maximum of the previous and new projection. The carrot lies on **L = 600 cm** further along the length of the polyline, rather than at a distance of L from the body in a straight line. The grid doesn't count.
 
-Путь удерживается до ухода от полилинии **дальше 800 см**; тогда строится заново от текущей позы. Ровно 800 см перестройку не вызывает. Когда `progress + L` достигает конца знакомого пути, морковка становится самой целью, `beyond_known=1`; дальнейшее движение к цели не вызывает перестроек из-за удаления от последнего знакомого узла. Новая цель или эпизод сбрасывают состояние. Пустой путь сразу передаёт ведение к цели.
+The path is held until the exit from the polyline **further 800 cm**; then build again from the current posture.  800 does not cause any restructuring. When `progress + L` reaches the end of a familiar path, the carrot becomes the target, `beyond_known=1`; further movement to the goal does not cause rearrangements due to the removal from the last familiar node. New goal or episode resets state. The empty path immediately conveys the lead to the goal.
 
-[Учитель v2](../../../OpenGothic/common/navkeyteacher.cpp) рулит к этой же морковке. `NavMesh::straightWalkable` проверяет наземный отрезок: при свободном отрезке цель руления — морковка, иначе используется короткий Detour-путь до неё. За знакомым путём Detour ведёт к конечной цели. Переходы выполняет прежний учитель. На земле v2 использует deadband `max(10°, turnSpeed × 0,05 с)`; прежний допуск движения вперёд — 28°. Действие вычисляется из текущего состояния, морковки и локального пути, без таймера спасения или истории действий. Учитель v1 и команда `start` сохранены; v2 выбирается `start-v2` / `--teacher-version 2`.
+[Teacher v2](../../../OpenGothic/common/navkeyteacher.cpp) steers to the same carrot. `NavMesh::straightWalkable` checks the ground segment: with a free segment, the purpose of steering is a carrot, otherwise a short Detour path to it is used. In the familiar way, Detour leads to the ultimate goal. Transitions are performed by the former teacher. On the ground, v2 is used deadband `max(10°, turnSpeed × 0,05 с)`; forward-leading — 28°. Action is calculated from the current state, carrot and local path, without a rescue timer or action history.  v1 teacher and `start` team saved; v2 get out `start-v2` / `--teacher-version 2`.
 
-V2 вычисляет вход дороги и состояние учителя от одной физической позиции ног NPC. В запись попадает **фактический** `Decision::hint.nextCorner`, по которому выбраны клавиши, без повторного запроса пути для подсказки.
+V2 calculates the entrance of the road and the condition of the teacher from one physical position of the legs NPC. The entry gets **factual** `Decision::hint.nextCorner`, which selected the keys, without again requesting the path for the hint.
 
 ## NAVDEMO v2
 
-[Загрузчик](../../../scripts/nav_demos.py) выбирает схему по версии заголовка и читает v1 и v2. Размер записи прежний — **173 838 байт**, заголовка — 32 байта. В `learner_input()` для v2 блок `roads` содержит:
+[Loader](../../../scripts/nav_demos.py) selects the diagram according to the title version and reads v1 and v2. The previous record size is **173 838 byte**, the header is 32 byte.  `learner_input()` for v2 contains a `roads` block:
 
-- `carrot_direction`, `carrot_distance_cm` — единичное направление на морковку в системе тела и расстояние до неё;
-- `remaining_known_cm` — остаток длины знакомой полилинии от проекции;
-- `goal_direction`, `goal_distance_cm` — направление и расстояние до конечной цели;
-- `beyond_known` — флаг передачи ведения к цели.
+- `carrot_direction`, `carrot_distance_cm` — single direction of carrots in the body system and distance to it;
+- `remaining_known_cm` — remnant of the familiar polyline length from the projection;
+- `goal_direction`, `goal_distance_cm` — direction and distance to the final target;
+- `beyond_known` — flag goal-seeking.
 
-Оси тела: X вправо, Y вверх, Z вперёд. Мировая поза и подсказка учителя остаются диагностикой, в `learner_input()` не входят. Глаз, память, клавиши, `NavPolicy` и код обучения не менялись.
+Body axes: X to the right, Y up, Z forward. World posture and teacher tip remain diagnostic, `learner_input()` does not include. Eye, memory, keys, `NavPolicy` and learning code did not change.
 
-## 1. Согласованность новых записей
+## 1. Consistency of new records
 
-[Числа и метод](guidance-v2.json), [скрипт](../../../scripts/nav_guidance.py). Все **228 606 решений из 204 эпизодов**, включая неуспехи, без отбора удачных трасс. Формулы те же, что в [исходном разборе](../2026-10-18-guidance/README.md): угол к фактической цели руления и правило поворота с порогом 10°. Соседними считаются только решения одного эпизода с интервалом 100 мс.
+[Numbers and method](guidance-v2.json), [script](../../../scripts/nav_guidance.py). All right **228 606 decisions from 204 episodes**, including failures, without selecting successful tracks. The formulas are the same as in [background](../2026-10-18-guidance/README.md): angle to the actual steering goal and the rule of turning with a threshold 10°. Only solutions of one episode with 100 ms.
 
-| Метрика | V2 | Требование |
+| Metric | V2 | Requirement |
 |---|---:|---:|
-| Медиана 3D-угла морковка → цель руления | 0,000031° | ≤15° — пройдено |
-| Совпадение правила с `turn`, все метки | 174 368 / 228 606 = **76,2745%** | ≥75% — пройдено |
-| Совпадение среди ненулевых поворотов | 13 951 / 16 357 = **85,2907%** | дополнительный срез |
-| Скачки направления >90° между решениями | 29 / 228 402 = **0,012697%** | <0,5% — пройдено |
+| Median 3D angle of carrot → steering goal | 0,000031° | ≤15° — passed |
+| Rule match with `turn`, all tags | 174 368 / 228 606 = **76,2745%** | ≥75% — passed |
+| Coincidence among non-zero corners | 13 951 / 16 357 = **85,2907%** | cut-off |
+| Leaps of direction >90° solution-to-decision | 29 / 228 402 = **0,012697%** | <0,5% — passed |
 
-Число скачков одинаково в 3D, горизонтальной проекции и мировом направлении; ни один не находится в последних 5 м до цели. Согласованность не абсолютная: угол >45° остаётся на 14,3645% решений, >90° — на 8,0173%. Это измеренный остаток расхождения, а не доказательство, что локальный обход уже выучится по глазу. Старые 79,12° / 28,31% получены на обучающем срезе прежнего корпуса; здесь выборка шире, но формулы сохранены.
+The number of jumps is the same in 3D, horizontal projection and world direction; none of them are in the last 5 m to the target. Consistency is not absolute: angle >45° stays 14,3645% decisions >90° - on 8,0173%. This is a measured discrepancy residue, not proof that the local bypass will already learn from the eye. Old 79,12° / 28,31% obtained on the training section of the former housing; the sample is wider, but the formulas are retained.
 
-## 2. Доходимость
+## 2. Reachability
 
-Те же [204 пары](../2026-10-16-navmesh/raw/pairs.jsonl), Малет, seed 7, ходьба, свежий мир для каждой пары, лимит **240 с**. Использован тот же снимок сохранения, что у старых примеров: SHA-256 `c2852f4c009f23225e1c9c70f564ca36b4c12e8220736d1c72a1dbfce8d3372f`. Старые записи не перезаписывались; v1 ниже — исторические метаданные, повторного прогона v1 не было.
+Same [204 pair](../2026-10-16-navmesh/raw/pairs.jsonl), Malet, seed 7, walking, fresh world for each couple, limit **240 with**. Used the same save picture as the old examples: SHA-256 `c2852f4c009f23225e1c9c70f564ca36b4c12e8220736d1c72a1dbfce8d3372f`. Old records were not re-recorded; v1 below is historical metadata, no v1 rerun was recorded.
 
-Время — **медиана всех исходов**, включая завершившиеся по лимиту. [Полные результаты](summary.json) содержат также медианы успешных заездов и каждую пару.
+Time – **median of all outcomes**, including those that have ended. [Full results](summary.json) they also contain medians of successful races and each pair.
 
-| Место | V1, успехи | V1, с | V2, успехи | V2, с |
+| Place | V1, succession | V1, with | V2, succession | V2, with |
 |---|---:|---:|---:|---:|
-| Рынок | 27/34 | 79,317 | 20/34 | 177,883 |
-| Гавань | 28/34 | 73,734 | 30/34 | 78,583 |
-| Онар | 29/34 | 48,133 | 29/34 | 45,334 |
-| Лобарт | 30/34 | 44,117 | 29/34 | 48,784 |
-| Улицы порта | 29/34 | 69,167 | 18/34 | 99,767 |
-| Верхний квартал | 13/21 | 198,933 | 17/34 | 191,617 |
-| Все имеющиеся записи | **156/191** | **64,867** | **143/204** | **69,817** |
-| Только общие 191 пары | **156/191** | **64,867** | **135/191** | **68,967** |
+| Market | 27/34 | 79,317 | 20/34 | 177,883 |
+| harbor | 28/34 | 73,734 | 30/34 | 78,583 |
+| nahar | 29/34 | 48,133 | 29/34 | 45,334 |
+| Lobart | 30/34 | 44,117 | 29/34 | 48,784 |
+| Port streets | 29/34 | 69,167 | 18/34 | 99,767 |
+| Upper quarter | 13/21 | 198,933 | 17/34 | 191,617 |
+| All available records | **156/191** | **64,867** | **143/204** | **69,817** |
+| Only Total 191 pairs | **156/191** | **64,867** | **135/191** | **68,967** |
 
-На общих парах Верхнего квартала v2 имеет **9/21**, медиану 240 с; дополнительные 13 пар дали 8 успехов. Даже без выравнивания выборки 143 успеха меньше допустимых 146. Медиана времени только успешных общих заездов: v1 51,617 с, v2 49,033 с; для всех успехов v2 — 48,867 с.
+On the common pairs of the Upper Quarter, v2 has **9/21**, the median of 240 s;  13 pairs have been successful in 8. Even without the sample alignment, 143 success is less than acceptable 146. Median time of successful general runs only: v1 51,617 s, v2 49,033 s; all successes of v2 — 48,867 s
 
-61 неуспех: 51 `body_blocked`, 3 `no_path:disconnected`, 5 `path_timeout`, 2 `actor_down`. Это диагностические исходы стенда, не установленная причина каждой остановки.
+61 failure: 51 `body_blocked`, 3 `no_path:disconnected`, 5 `path_timeout`, 2 `actor_down`. These are the diagnostic outcomes of the test bench, the undetermined cause of each stop.
 
-После полного отрицательного прогона проверена одна правка обычного наземного управления: штатная точность поворота 4,5°/9° и движение вперёд только в пределах 10°, с сохранением воздушных действий и переходов. Пары **1, 8, 136, 139**: у v1 **4/4**, у первого v2 **0/4**, после правки снова **0/4**, каждая по 240 с. №1 закончилась `path_timeout`, остальные — `body_blocked`. Правка не восстановила эти проходы и отменена. Второй отрицательный результат остановил дальнейшие изменения механики; финальный код соответствует полному корпусу выше. Сырые контрольные записи оставлены в `~/gothic-ai/nav-carrot/precision-probe/`.
+After a complete negative run, one edit of conventional ground control was checked: standard rotation accuracy 4,5°/9and moving forward only within 10°with the preservation of air operations and transitions.  **1, 8, 136, 139** pairs: v1 **4/4**, first v2 **0/4**, after editing again **0/4**, each 240 c1 finished `path_timeout`others — `body_blocked`. The correction did not restore these passages and was canceled. The second negative result stopped further changes in mechanics; the final code corresponds to the full hull above. Raw control records left in the `~/gothic-ai/nav-carrot/precision-probe/`.
 
-## Четыре пары сверху
+## Four pairs above
 
-Зелёный пунктир — знакомые пути, включая перестройки, оранжевые точки — морковка раз в секунду, синий — фактическая траектория учителя. Масштаб X/Z одинаковый. Пары **3, 34, 102, 138** автоматически выбраны из полных движущихся эпизодов с минимум тремя знакомыми узлами, по возможности из разных мест. Это иллюстрации устройства, не выборка для метрик.
+Green dotted: familiar paths, including rearrangements, orange dots, once per second, blue, teacher's actual trajectory. The scale of X/Z is the same.  **3, 34, 102, 138** pairs are automatically selected from full moving episodes with at least three familiar nodes, if possible from different locations. These are illustrations of the device, not a sample for metrics.
 
-![Знакомый путь, морковки и путь учителя на четырёх парах](trajectories.png)
+![The Familiar Path, Carrots and the Teacher's Path in Four Pairs](trajectories.png)
 
-## Данные и проверки
+## Data and verification
 
-Корпус на Ryzen: **`/home/kaifaty/gothic-ai/nav-demos-v2/`**. [Результат `check`](dataset-check.json): NAVDEMO v2, **204 эпизода, 228 606 решений, validated=true**, неполных эпизодов 0. Файлы эпизодов — **3 894 519 358 байт (3,895 ГБ)**, из них `samples.bin.gz` — 3 790 377 839 байт; распакованные записи — 39 740 416 356 байт. Весь каталог с рабочими файлами сборщика — 3 916 565 458 байт. Все 212 967 решений с движением вперёд — ходьба; бега, живых меток jump/climb в корпусе нет.
+Body on Ryzen: **`/home/kaifaty/gothic-ai/nav-demos-v2/`**. [Result `check`](dataset-check.json): NAVDEMO v2, **204 episode, 228 606 decisions, validated=true**, half-episode 0. Episode files - **3 894 519 358 byte (3,895 GB)**, among `samples.bin.gz` — 3 790 377 839 byte; unpacked records – 39 740 416 356 byte. The entire directory with the assembler’s working files is 3 916 565 458 byte. All 212 967 solutions with forward movement – walking; there are no live jump/climb tags in the body.
 
-На Ryzen через `gq`:
+On Ryzen through `gq`:
 
-- собраны **Gothic2Notr и gothic-body-runner**;
-- прошли **check-navigation-roads, check-navkeyteacher, check-navmesh**; контракт без ассетов покрывает монотонную проекцию, передачу цели, уход >8 м, точную границу 8 м, старт вне дороги, пустой путь и разные этажи;
-- **32 теста** `scripts/tests/test_nav_demos.py` и `scripts/tests/test_nav_guidance.py` прошли за 0,42 с;
-- `nav_demos.py check` всего корпуса — exit 0, 67,431 с; `nav_guidance.py` — exit 0, 57,262 с, RSS 79,461 МиБ;
-- сбор — класс `batch`, по четыре пары, 2 потока / 3 ГБ на заявку; анализ — `quick`. Перед сбором проверялся диск.
+- assembled **Gothic2Notr and gothic-body-runner**;
+- passed **check-navigation-roads, check-navkeyteacher, check-navmesh**; A contract without assets covers monotonous projection, target transfer, care >8 m, the exact boundary 8 m, start off the road, empty path and different floors;
+- **32 test** `scripts/tests/test_nav_demos.py`  `scripts/tests/test_nav_guidance.py` passed 0,42 s;
+- `nav_demos.py check` the entire body - exit 0, 67,431 s; `nav_guidance.py` — exit 0, 57,262 s, RSS 79,461 MiB;
+- fee - `batch` class, four pairs, 2 stream / 3 GB; analysis — `quick`. The disc was checked before collection.
 
-На Mac в конце выполнена **только компиляция Gothic2Notr**, exit 0. Полный pytest, e2e, обучение и езда ученика не запускались. Своя Ryzen-папка `nav-carrot/build/` удалена после работы, данные оставлены. Старый `nav-demos/` не изменялся.
+On Mac at the end completed **compilation Gothic2Notr**, exit 0. Full pytest, e2e, training and riding of the student did not start. Own Ryzen-daddy `nav-carrot/build/` deleted after work, data left behind. The old `nav-demos/` hasn't changed.
 
-Сборщик: `scripts/nav-demos-batch.sh collect --teacher-version 2 --batch-size 4 --limit-ms 240000` с абсолютными `--runner`, `--assets`, `--save`, `--cache`, `--output`. Анализ внутри разрешённого `gq quick`:
+Collector: `scripts/nav-demos-batch.sh collect --teacher-version 2 --batch-size 4 --limit-ms 240000` with absolute `--runner`, `--assets`, `--save`, `--cache`, `--output`. Analysis within the permitted `gq quick`:
 
 ```sh
 python3 -I scripts/nav_demos.py check /home/kaifaty/gothic-ai/nav-demos-v2
@@ -87,4 +87,4 @@ python3 -I scripts/nav_guidance.py --source /home/kaifaty/gothic-ai/nav-demos-v2
 python3 -I scripts/nav_carrot_report.py --source /home/kaifaty/gothic-ai/nav-demos-v2 --output /home/kaifaty/gothic-ai/nav-carrot/report --baseline /home/kaifaty/gothic-ai/nav-demos/episodes
 ```
 
-Этап 5 остаётся открытым по доходимости. Общий видимый ориентир реализован и измерен; порог потери не больше десяти пар не достигнут.
+ 5 is still open in terms of availability. The overall visible landmark is implemented and measured; the threshold of loss of no more than ten pairs is reached.

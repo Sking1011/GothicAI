@@ -1,310 +1,310 @@
-# План движка: новые головы и мимика
+# Engine Plan: New Heads and Mimics
 
-2026-11-05. Что доработать в движке, чтобы новая голова героя на основе MPFB 2 жила в игре: моргала, смотрела глазами, говорила губами по звукам и меняла выражение лица. Голова и её замысел описаны в [README](README.md) и [intent.md](intent.md). Код сверен с `main` на `9b3c8d1f`.
+2026-11-05. What to improve in the engine to the new head of the hero based on MPFB 2 lived in the game: blinked, looked with eyes, spoke lips to sounds and changed facial expression. The head and its design are described in [README](README.md) and [intent.md](intent.md). Code verified from `main` to `9b3c8d1f`.
 
-## Что нужно от движка
+## What you need from the engine
 
-Голова MPFB приходит из Blender набором мешей: лицо, брови, ресницы, борода, глаза, зубы, язык, волосы и хвост. В лице около 80 форм: 54 формы мимики ARKit, 15 форм рта по звукам и свои.
+The MPFB head comes from Blender with a set of mixes: face, eyebrows, eyelashes, beard, eyes, teeth, tongue, hair and tail. In the face of about 80 forms: 54 facial expressions ARKit, 15 mouth shapes by sounds and their own.
 
-Живое лицо держится на трёх вещах:
-- **десятки форм смешиваются одновременно**: прищур, бровь, угол рта, моргание и звук речи в одном кадре;
-- **глаза двигаются сами** и ведут веки за собой;
-- **рот следует звукам речи**, а не только громкости.
+A living face is held on three things:
+- **dozens of shapes are mixed at the same time**: squint, eyebrow, corner of the mouth, blinking and the sound of speech in one frame;
+- **eyes move themselves** and lead the eyelids;
+- **mouth speech-sound**, not just the volume.
 
-Старые имена при этом должны работать: скрипты, мост ИИ и наши системы зовут `S_ANGRY`, `R_EYESBLINK`, `VISEME` и другие.
+Old names must work: scripts, AI bridges and our systems are called `S_ANGRY`, `R_EYESBLINK`, `VISEME` and others.
 
-## Что есть сейчас
+## What's up now
 
-| Что | Где | Как работает | Чего не хватает |
+| What | Location | How it works | What's missing |
 |---|---|---|---|
-| Морфы оригинала | `VisualObjects::preFrameUpdateMorph`, `shader/materials/vertex_process.glsl` (`morphOffset`) | Голова `.MMB` — меш `T_MORPH`. У объекта 4 слота анимаций (`MAX_MORPH_LAYERS`). Шейдер для каждой вершины складывает сдвиги из 4 слотов, интерполируя два кадра. Так по-прежнему работают все головы оригинала | Слоты — это анимации, а не веса форм: 4 одновременно вместо десятков. Сдвигаются только позиции, нормали — от нейтрального лица |
-| Мимика своей головы | `FaceRig` (`graphics/mesh/facerig.*`), профиль `face` в `characters.json` | Старые имена (`S_*`, `R_EYESBLINK`, `VISEME`, `T_HURT`, `T_EAT`) через профиль дают веса форм с временем `.MMB`: слоты по слоям, вход и выход, кадры. Веса складываются, речь приглушает рот других слоёв. Раздел `cues` профиля — мимические жесты поверх всего, их время по словам реплики ставит `SpeechCues` ([жесты](face-cues.md)). Позиции и нормали считаются на CPU только по сдвинутым вершинам и уходят в `setDeformation`, каждому подмешу — только свои изменившиеся вершины. С разделом `eyes` профиля яблоки поворачиваются в той же деформации, веки идут за ними (шаг 5) | Смешивание на CPU: для многих голов нужен вычислительный проход. Рот — по громкости |
-| Деформация меша | `VisualObjects::Item::setDeformation` | Ткань и лицо пишут на каждую вершину позицию и нормаль в `instanceMem`. Шейдер берёт их во **всех** проходах: G-буфер, тени, VSM, Metal. Объект может взять только свой диапазон упакованных вершин и обновить только изменившиеся | — |
-| Свой меш | `common/gltfmesh.*`, `Resources::loadVisualMesh`, `Resources::replaceModelMesh`, `Resources::loadCharacterHead` | glTF 2.0: статичные меши и жёсткие вложения моделей по имени файла; голова с морф-целями — по экземплярам из `characters.json`: герой и перечисленные NPC | Кожа пока отклоняется. `replaceModelMesh` по-прежнему отказывает моделям с мягкой кожей |
-| Нормали в шейдере | `main.frag`, `mappedNormal` | Касательные считаются в пикселе по производным UV | Хранить касательные не нужно: при деформации хватит позиций и нормалей |
-| Голова на скелете | `MdlVisual::head`, `setVisualBody`, `headMesh()` | Своя голова героя или NPC из `characters/characters.json` или оригинальная `.MMB` целиком сидит на `BIP01 HEAD`. Данные частей и целей доступны через `headMesh()`, формы смешивает `FaceRig`. Глаза — без костей: части `eye_L`, `eye_R` поворачиваются вершинами | Узлов хвоста нет |
-| Моргание | `EyeBlink`, `MdlVisual::updateBlink` | Решает, когда моргнуть: по речи, паузе, смене взгляда (у своей головы и по скачку глаз от 20°), настроению. Показывает `R_EYESBLINK`: у своей головы — через профиль (`eyeBlinkLeft/Right`) | — |
-| Губы | `LipSync`, `MdlVisual::updateMouth` | Громкость голоса каждые 10 мс выбирает кадр `VISEME` по силе раскрытия. Работает и для потокового TTS. У своей головы кадры `VISEME` из профиля, сила кадра — средний сдвиг его вершин | Звуков речи нет: рот открывается, но не делает «у», «м», «ф» |
-| Настроение | `aibridge.cpp`, `moodFace` | Настроение реплики (`friendly`, `angry`, `hostile`, `afraid`, `pain`) ставит `S_*` на время реплики и ещё на 2 с | Пять выражений целиком. Лицо слушающего не меняется |
-| Взгляд | `Gaze`, `Eyes` (`graphics/mesh/eyes.*`) | `Gaze` поворачивает голову, грудь и пояс к собеседнику и считает смены взгляда, ими пользуется `EyeBlink`. У своей головы с `eyes` глаза идут к той же цели раньше головы, откатываются при её повороте, делают саккады по лицу собеседника; «думает» уводит в основном глаза, голова берёт 30%. Голову такой головы `Gaze` наводит от середины глаз, а не от кости | У голов оригинала глаза не двигаются, «глаза в сторону» — поворот головы, `Gaze` целит от кости головы |
-| Освещение | отложенное: `outDiffuse`, `outNormal`, `outOrm`, биты подсказок в `outDiffuse.a` | Свои материалы — GGX. Из битов подсказок заняты три: плоская поверхность, альфа-тест, вода | Рассеяния под кожей, шейдеров глаз и волос нет. Касательной волоса в G-буфере нет. Свободные биты подсказок есть |
-| Проверка | `Gaze::subjectProbe`, `EyeBlink::subjectProbe`, `LipSync::subjectProbe`, `FaceRig::subjectProbe`, `Eyes::subjectProbe` в тестовом стенде | Числа взгляда, морганий и рта; у своей головы — активные анимации и их сила, цели с весом, время смешивания и загрузки (колонки `rig_*`, раздел «Faces» в `report.md`, строка `FACE`); углы глаз, ошибка до точки фиксации, вид точки, саккады (колонки `ey_*`, раздел «Eyes») | — |
+| Original morphs | `VisualObjects::preFrameUpdateMorph`, `shader/materials/vertex_process.glsl` (`morphOffset`) | Head `.MMB` - a mesh `T_MORPH`.  4 object has an animation slot (`MAX_MORPH_LAYERS`). The shader for each top folds shifts from the 4 slots, interpolating two frames. That's how all the original heads still work | Slots are animations, not shape weights: 4 instead of tens at once. Only positions move, normals move from a neutral person |
+| Facilitating your head | `FaceRig` (`graphics/mesh/facerig.*`), profile `face`  `characters.json` | Old names (`S_*`, `R_EYESBLINK`, `VISEME`, `T_HURT`, `T_EAT`) through the profile give shape weights with time `.MMB`: slots by layers, entrance and exit, frames. The weights add up, speech mutes the mouth of other layers.  `cues` section of the profile - facial gestures on top of everything, their time, according to the line puts `SpeechCues` ([gesture](face-cues.md)). The positions and normals are counted on CPU only on shifted vertices and go to `setDeformation`, each mix is only its changed vertices. With the `eyes` section of the profile, apples rotate in the same deformation, eyelids follow them (step 5) | Mixing on CPU: Many heads need a computational pass. Mouth - louder |
+| Immissage deformation | `VisualObjects::Item::setDeformation` | The fabric and face write at each top the position and normal in the `instanceMem`. Shader takes them in **everyone** passes: G buffer, shadows, VSM, Metal. An object can only take its range of packed tops and update only the changed ones | — |
+| Your smudge | `common/gltfmesh.*`, `Resources::loadVisualMesh`, `Resources::replaceModelMesh`, `Resources::loadCharacterHead` | glTF 2.0: static messes and rigid attachments of models named file; head with morph-goals - from copies from `characters.json`: hero and listed NPC | Skin is still deflecting. `replaceModelMesh` it still refuses models with soft skin |
+| Normalie in the shader | `main.frag`, `mappedNormal` | The tangents are considered in pixel by derivatives UV | To store tangents do not need: with deformation, there will be enough positions and normals |
+| Head on the skeleton | `MdlVisual::head`, `setVisualBody`, `headMesh()` | Your hero head or NPC from `characters/characters.json` or the original `.MMB` sits entirely on the head `BIP01 HEAD`. Parts and purposes data are available via `headMesh()`, forms mix `FaceRig`. Eyes without bones: parts of `eye_L`, `eye_R` turn to the tops | No tail knots |
+| morgania | `EyeBlink`, `MdlVisual::updateBlink` | Decides when to blink: speech, pause, change of gaze (at his head and by eye jump from 20°), mood.  `R_EYESBLINK`: In your head, through your profile (`eyeBlinkLeft/Right`) | — |
+| Lips | `LipSync`, `MdlVisual::updateMouth` | Voice volume every 10 ms selects a `VISEME` frame by strength of disclosure. It works for streaming, too TTS. In his head, `VISEME` frames from the profile, the strength of the frame is the average shift of its tops | No speech sounds: the mouth opens, but does not "make "y,"m, "f" |
+| Mood | `aibridge.cpp`, `moodFace` | Mood of the line (`friendly`, `angry`, `hostile`, `afraid`, `pain`) puts `S_*` on line time and 2 on cue time | Five expressions in their entirety. The face of the listener does not change |
+| Looking | `Gaze`, `Eyes` (`graphics/mesh/eyes.*`) | `Gaze` he turns his head, chest and belt to the interlocutor and considers changes in his eyes, uses them `EyeBlink`. In his head with `eyes`, the eyes go to the same goal before the head, roll back when it is turned, make saccades on the face of the interlocutor; "thinks," takes away mostly eyes, head takes away. 30%. The head of such a head `Gaze` points from the middle of the eyes, not from the bone | The original heads do not move, "eyes to the side" - turn the head, `Gaze` aims from the bone of the head |
+| Lighting | delayed: `outDiffuse`, `outNormal`, `outOrm`, bits of hints in `outDiffuse.a` | Their materials — GGX. Three of the bits of clues are occupied: flat surface, alpha test, water | Scattering under the skin, shaders of eyes and hair no. There is no tangent hair in the G buffer. There are free bits of clues |
+| Verification | `Gaze::subjectProbe`, `EyeBlink::subjectProbe`, `LipSync::subjectProbe`, `FaceRig::subjectProbe`, `Eyes::subjectProbe` test-bed | Numbers of eyes, blinks and mouth; at the head - active animations and their strength, weight goals, mixing and loading time ( `rig_*` columns, "Faces"section in `report.md`, line `FACE`); eye angles, error to the fixation point, view of the point, saccades (columns `ey_*`, section "Eyes") | — |
 
-## Как делают другие
+## How other projects handle this
 
-- **Морф-цели на GPU.** Unreal и Unity хранят только вершины, которые сдвигаются, со сдвигом позиции и нормали. До рисования отдельный проход смешивает цели с весами в буфер вершин, и дальше его берут все проходы. glTF хранит морф-цели так же: `POSITION`, `NORMAL` и `TANGENT` у каждой цели, веса — у меша.
-- **MetaHuman**: 669 форм и 713 костей ведёт RigLogic. Морщины — карты нормалей, которые проявляются от весов форм. Для одной головы это лишнее, но морщины от весов — дешёвый приём, его берём позже.
-- **Губы по звукам.**
-  - Сам Inworld TTS умеет отдавать метки времени: слова, фонемы и символ визема на каждую фонему, вместе с аудио в каждом куске потока ([документация](https://docs.inworld.ai/tts/capabilities/timestamps)). Документация предупреждает, что метки могут прибавить задержку. В v62 TTS-сервис запрашивает слова (`WORD`, `timestampTransportStrategy: "ASYNC"`) по умолчанию: звук идёт сразу, поздние метки сервер передаёт в `say_audio.words`, в том числе с пустым `data` после последнего звука. Фонемы и виземы пока не передаются.
-  - NVIDIA выложила Audio2Face-3D ([статья](https://arxiv.org/abs/2508.16401v1), [модель](https://huggingface.co/nvidia/Audio2Face-3D-v2.3-Mark/blob/main/README.md)): по звуку она считает веса ARKit для всего лица, не только рта. SDK под MIT, веса — под NVIDIA Open Model License. Это вариант для озвучки оригинала и голоса игрока, отдельным сервисом на `dev-ubuntu`. Сколько она стоит и как её проверить — [заметка](audio2face.md): видеопамяти 1,5–4,5 ГБ, счёт — доли секунды на реплику, главный риск — русская речь.
+- **Morph targets on GPU.** Unreal  Unity only stores the tops that are shifting, with shifting position and normals. Before drawing a separate passage mixes the goals with the scales in the peak buffer, and then it takes all the passes. glTF morph targets are stored in the same way: `POSITION`, `NORMAL` and `TANGENT` for each target, weight for the mesh.
+- **MetaHuman**: 669 shapes and 713 of bones leads RigLogic. Wrinkles - maps of normals, which are manifested from the weights of forms. It's superfluous for one head, but wrinkles from the scales are a cheap trick, we take it later.
+- **Lips by sounds.**
+  - The Inworld TTS itself can give time stamps: words, phonemes and a vizem symbol to each phoneme, along with audio in each piece of stream ([documentation](https://docs.inworld.ai/tts/capabilities/timestamps)). Documentation warns that tags may add latency. In v62 TTS asks for words (`WORD`, `timestampTransportStrategy: "ASYNC"`) by default: sound comes immediately late tags are transmitted to `say_audio.words`, including those with an empty `data` after the last sound. Phonemes and visemes are not yet transmitted.
+  - NVIDIA she posted Audio2Face-3D ([article](https://arxiv.org/abs/2508.16401v1), [model](https://huggingface.co/nvidia/Audio2Face-3D-v2.3-Mark/blob/main/README.md)): by sound, she counts the weight of ARKit for the entire face, not only the mouth. SDK under MIT, weights under NVIDIA Open Model License. This is an option for voice acting of the original and the player's voice, a separate service on the `dev-ubuntu`. How much it costs and how to check it – [note](audio2face.md): video memory 1,5–4,5 GB, the bill – fractions of a second per line, the main risk – Russian speech.
 
-## Как устроить
+## How to arrange
 
-Главное решение: **у головы — один вектор весов форм, и он ведёт все её меши**. Брови, ресницы, борода, зубы и язык несут те же формы, что и лицо: в Blender формы переносятся на них с лица. Тогда улыбка двигает усы, а «челюсть вниз» опускает нижние зубы.
+The main decision: **the head has one vector of shape scales, and it leads all its meddlings**. Eyebrows, eyelashes, beard, teeth and tongue carry the same shapes as the face: in Blender, the shapes are transferred to them from the face. Then the smile moves the mustache, and the "jaw down" lowers the lower teeth.
 
-Модуль `FaceRig` собирает этот вектор каждый кадр из нескольких источников:
+ `FaceRig` collects this vector from multiple sources:
 
-| Источник | Что даёт | Откуда сейчас |
+| Source | What gives | Where's that from |
 |---|---|---|
-| выражение | предустановка весов с силой и плавным входом и выходом | `S_*`, `T_HURT`, `T_EAT` от скриптов и моста ИИ |
-| моргание | `eyeBlink_L/R`, с небольшой разницей по сторонам | `EyeBlink` |
-| взгляд | углы глазных яблок и `eyeLook*` для век | `Gaze` |
-| речь | формы рта по звукам и раскрытие челюсти | `LipSync` |
-| мелкие движения | брови на вопросе, прищур при недоверии, микросаккады | жесты `say.cues` по словам реплики (`SpeechCues`, раздел `cues` профиля, [жесты](face-cues.md)); микросаккады — новое |
+| expression | presetting scales with strength and smooth entry and exit | `S_*`, `T_HURT`, `T_EAT` from scripts and AI bridge |
+| blink | `eyeBlink_L/R`, small sideways | `EyeBlink` |
+| look-out | eyeball angles and `eyeLook*` for the eyelids | `Gaze` |
+| speech | mouth shapes by sounds and jaw opening | `LipSync` |
+| squabbling | eyebrows on the question, squint with distrust, microsaccades |  `say.cues` gestures according to line words (`SpeechCues`, section `cues` profile, [gesture](face-cues.md)); microsaccades - the new |
 
-Источники складываются по зонам лица. Пока звучит речь, рот слушается речи, а от выражения берёт только часть. Брови и глаза остаются за выражением и взглядом.
+Sources are folded by the areas of the face. While speaking, the mouth listens to speech, and from the expression takes only a part. Eyebrows and eyes remain behind expression and look.
 
-**Деформация.** Сначала на CPU через путь ткани `setDeformation`. Веса меняются → смешиваются только сдвинувшиеся вершины активных форм, позиции и нормали уходят в `instanceMem`. Путь уже работает во всех проходах и на Metal. Для одной головы на 10–15 тыс. вершин это десятки тысяч сложений и около 0,5 МБ загрузки за кадр, только пока лицо движется и видно вблизи. Вычислительный проход на GPU нужен, когда новые головы получат многие NPC.
+**Deformation.** First on CPU through the tissue pathway `setDeformation`. Weights change → only shifted peaks of active forms are mixed, positions and normals go into the mix `instanceMem`. The path is already working in all the passages and on Metal. For a single head on a 10–15 thousand vertices, that’s tens of thousands of additions and about 0,5 MB of per-frame loading only while the face is moving and visible up close. Computational pass on GPU is needed when new heads will get many NPC.
 
-**Старые имена.** У головы есть файл профиля (JSON рядом с glTF). В нём для каждого старого имени — веса форм: `S_ANGRY` → брови вниз, прищур, сжатые губы. Через профиль `startFaceAnim`, `startMMAnim` и `setMMShape` уходят в `FaceRig`, если у головы он есть. Головы оригинала остаются на `.MMB` и четырёх слотах: их путь не меняется.
+**Old names.** The head has a profile file (JSON next to the head glTF). In it for each old name - weights of shapes: `S_ANGRY` → eyebrows down, squint, clenched lips.  `startFaceAnim`, `startMMAnim` and `setMMShape` are transferred to `FaceRig` if the head has one. The original heads stay on `.MMB` and four slots: their path remains unchanged.
 
-## Шаги
+## Steps
 
-Порядок — по зависимости. Первый видимый результат появляется после шага 4: голова героя в игре моргает и меняет выражения через новый путь.
+Order - depending on the order. The first visible result appears after the 4 step: the hero's head blinks and changes expressions through a new path.
 
-### 0. Тестовая голова и базовые клипы
+### 0. Test head and base clips
 
-- Голова пробы MPFB в glTF: все меши, около 80 форм с нормалями, профиль старых имён. С ней движок делается, пока лепится Безымянный.
-- Клипы оригинала с камер пилота (шаг 0 [README](README.md#пилот)): крупный план в диалоге и бег со спины.
-- Проверить, двигаются ли губы героя, когда говорит игрок.
+-  MPFB head in glTF: all meds, around 80 forms with normals, profile of old names. It's a machine that's made while the nameless one is made.
+- Videos of the original from the pilot’s cameras (step 0 [README](README.md#pilot)): close-up in dialogue and running from the back.
+- Check if the player’s lips are moving when the player is speaking.
 
-Делает Claude (модель и съёмка — визуальная работа).
+Does Claude (model and shooting - visual work).
 
-### 1. Загрузчик glTF: морф-цели (реализовано 2026-11-05)
+### 1.  glTF bootloader: morph (goals implemented 2026-11-05)
 
-- Морф-цели: `POSITION` и `NORMAL` у каждой цели, имена из `mesh.extras.targetNames` — так их пишет экспорт Blender. Хранятся разреженно: только сдвинутые вершины.
-- Скининг шеи головы (обновлено 2026-12-07): для голов разрешён один опциональный glTF-скин (`skins` + `JOINTS_0`/`WEIGHTS_0`) с именованными костями (`Chest`/`Neck1`/`Neck2`/`Head` и др.), который считается на CPU в `HeadSkin` (`FaceRig`, после мимики и поворота глаз) с режимом DQS на `RenderRig` и LBS на ванильном теле; для статичных пропов `skins` по-прежнему отклоняются, как и более одного скина или непарные `JOINTS_0`/`WEIGHTS_0`. Головы без `skins` жёстко следуют кости головы.
-- Голова — многомешевый ассет: узлы `face`, `brows`, `lashes`, `beard`, `eye_L`, `eye_R`, `teeth`, `tongue`, `hair`; незнакомые имена узлов с мешем отклоняются.
-- Ошибки — как у нынешнего загрузчика: отказ с причиной, игра идёт со старой головой.
+- Morph goals: `POSITION` and `NORMAL` for each target, names from `mesh.extras.targetNames` - so they write export Blender. They are stored in thin air: only shifted tops.
+- Head neck skinning (updated by 2026-12-07): one optional head skinning is allowed glTF skin (`skins` + `JOINTS_0`/`WEIGHTS_0`) with the following names bones (`Chest`/`Neck1`/`Neck2`/`Head`, etc.) which is considered to be CPU in `HeadSkin` (`FaceRig`, after facial expressions and eye turns) with DQS mode on `RenderRig` and LBS on the vanilla body; for static props, `skins` is still rejected, as are more than one skin or unpaired skins `JOINTS_0`/`WEIGHTS_0`. Heads without `skins` follow scalp rigidly.
+- The head is a multi-message asset: knots `face`, `brows`, `lashes`, `beard`, `eye_L`, `eye_R`, `teeth`, `tongue`, `hair`; unknown names of nodes with a mix are rejected.
+- Mistakes are like the current downloader: failure with a cause, the game goes with an old head.
 
-`loadGltfHeadMesh` собирает один меш с подмешами по материалам. `GltfHeadMesh` хранит диапазоны частей и цели в индексах исходных вершин; `renderVertexIds` сопоставляет им вершины после дублирования/перестановки meshlet-упаковщика (`UINT32_MAX` — padding). Для шага 3: смешать исходные позиции/нормали, нормализовать нормали, развернуть через эту карту в пары `Vec4` для `setDeformation`. Приёмка — синтетические GLB в `tests/mesh_gltf_test.cpp`: части, общие цели, плотные/разреженные аксессоры и отказы с причиной.
+`loadGltfHeadMesh` collects one mix of materials. `GltfHeadMesh` stores part ranges and goals in indexes of source vertices; `renderVertexIds` matching them with the tops after dubbing / rearranging the meshlet packer (`UINT32_MAX` — padding). For the 3 step: mix the starting positions / normals, normalize the normals, deploy through this card in pairs `Vec4` for the `setDeformation`. Acceptance – synthetic GLB in `tests/mesh_gltf_test.cpp`: parts, common targets, dense/sparse accessories and cause failures.
 
-### 2. Своя голова героя (реализовано 2026-11-05)
+### 2. His hero's head (realized 2026-11-05)
 
-- Подмена по персонажу, а не по имени меша: `characters/characters.json` в том же корне контента, что `meshes/meshes.json`, содержит `{"PC_HERO": {"head": "hero/head.glb"}}`. Ключ без учёта регистра, относительный `.glb` без `..` и абсолютных путей. Профиль старых имён — шаг 4. Остальные NPC с `HUM_HEAD_PONY` не меняются.
-- Голова сохраняется при смене доспеха (тот снова зовёт `setVisualBody`), при загрузке сохранения и в окне инвентаря.
-- Голова с портретным сходством — производная от оригинала. Поэтому она едет в пакете GothicMOD ([доставка контента](../../../docs/content-delivery.md)), а движок читает её оттуда.
-- Включено по умолчанию, выключается флагом `--no-hero-head`. Строка в [`docs/features.md`](../../../docs/features.md).
+- Character-based, not-mess-name: `characters/characters.json` in the same content root as `meshes/meshes.json` contains `{"PC_HERO": {"head": "hero/head.glb"}}`. Key without register, relative `.glb` without `..` and absolute paths. Old name profile - step 4.  NPC with `HUM_HEAD_PONY` is not changed.
+- The head is saved when changing the armor (the one again calls `setVisualBody`), when loading the save and in the inventory window.
+- Head with portrait resemblance - derived from the original. So it's in a GothicMOD ([content-delivery](../../../docs/content-delivery.md)) package, and the engine reads it from there.
+- On by default, turned off by flag `--no-hero-head`. Line in [`docs/features.md`](../../../docs/features.md).
 
-Приёмка — игровой контракт в `gothic-mesh-gltf-test` с `GOTHIC_DIR` и `OPENGOTHIC_BASE`: синтетическая голова, кость `BIP01 HEAD`, доспех и повторный `setVisualBody`, save/load, оригинальный NPC и `--no-hero-head`. Повторяемая команда на Ryzen: `bash ~/.codex/checks/gothic/engine-targets.sh . gothic-mesh-gltf-test`. Проба шага 3 — `MdlVisual::headMesh()`, список `targets` с именами и числами вершин. До шага 4 старые имена лица молча ничего не делают.
+Acceptance - a game contract in `gothic-mesh-gltf-test` with `GOTHIC_DIR` and `OPENGOTHIC_BASE`: synthetic head  `BIP01 HEAD` bone, armor and repeat `setVisualBody`, save/load, original NPC and `--no-hero-head`. Repeated command on Ryzen: `bash ~/.codex/checks/gothic/engine-targets.sh . gothic-mesh-gltf-test`.  3 — `MdlVisual::headMesh()`, list of `targets` with names and vertices. Before the 4 step, old facial names silently do nothing.
 
-Проверено 2026-11-05: контракт прошёл на Ryzen (8 935 проверок), а [`hero-head.bench`](../../../scripts/bench/hero-head.bench) с [тестовой головой](test-head.md) показал её на шее тела. В журнале — `7 parts, 10536 vertices, 67 targets`, голова поворачивается вместе со скелетом. Глаза тестовой головы тёмные: роговица MPFB пока непрозрачна, глаза разберёт шаг 7.
+ 2026-11-05 tested: the contract passed Ryzen (8 935 checks)  [`hero-head.bench`](../../../scripts/bench/hero-head.bench) with [test-head](test-head.md) showed it on the neck of the body. In `7 parts, 10536 vertices, 67 targets`, the head rotates with the skeleton. Eyes of the test head are dark: the MPFB cornea is not yet transparent, the eyes will take a step apart 7.
 
-### 3. `FaceRig`: вектор весов и деформация (реализовано 2026-11-05)
+### 3. `FaceRig`: weight vector and deformation (implemented 2026-11-05)
 
-- Вектор весов на голову, смешивание на CPU, `setDeformation` для каждого меша головы: позиции и нормали.
-- Работает только вблизи (`processPolicy` ≤ `AiNormal`, как моргание) и только пока веса меняются.
-- Проба `FaceRig::subjectProbe`: активные формы и их веса, время смешивания.
-- Замер `perf.sh` на Mac и Ryzen: цена кадра с говорящим героем в диалоге. Ограничитель — 0,3 мс CPU на голову. Если дороже — вычислительный проход на GPU.
+- Head weight vector, mixing on CPU, `setDeformation` for each head mesh: positions and normals.
+- Works only close (`processPolicy` ≤ `AiNormal`, as blinking) and only while weights change.
+-  `FaceRig::subjectProbe` test: active forms and their weights, mixing time.
+-  `perf.sh` measurement on Mac and Ryzen: the price of a frame with a talking hero in a dialogue. Limiter - 0,3 ms CPU on the head. If more expensive, the computational passage to GPU.
 
-Делает Claude Opus: это анимация лица (решение пользователя о визуальной работе). Можно задачей `codex-worker --executor claude` на Opus с ревью Claude.
+ Claude Opus: This is a face (animation a user decision about visual work).  `codex-worker --executor claude` on Opus with a rev Claude.
 
-Сделано 2026-11-05 — `FaceRig` (`common/graphics/mesh/facerig.*`), устройство — в [«Как работает сейчас» своей игры](../../../docs/own-content.md#как-работает-сейчас).
-- Смешиваются только сдвинутые вершины. Сдвиги целей меньше 1 мкм и 1e-3 нормали отброшены: экспорт тестовой головы несёт шум нормалей почти на всех вершинах каждой цели (357 тыс. сдвигов нормалей, из них 104 тыс. больше 1e-3).
-- Каждый подмеш головы получает только свои упакованные вершины, при смене весов — только изменившиеся. Для этого `VisualObjects::Item::setDeformation` принимает диапазон, шейдеры не менялись.
-- Цена на Ryzen по пробе [`hero-head.bench`](../../../scripts/bench/hero-head.bench), 213 смешиваний: смешивание — медиана 236 мкс, максимум 516 мкс; загрузка в голову — медиана 118–276 мкс по сегментам. Ryzen в этом прогоне делил процессор с другой заявкой: прошлый прогон того же смешивания дал медиану 203 мкс. Первая версия (весь меш и весь буфер каждому из шести подмешей) стоила 309 мкс и 1,1–1,7 мс.
-- Вместе это 0,3–0,5 мс на кадр, пока лицо меняется, — около ограничителя 0,3 мс. Замер `perf.sh` не делался. Дальнейшее ускорение — вычислительный проход на GPU (шаг 9) или раскладка вершин лица по зонам.
+Made 2026-11-05 — `FaceRig` (`common/graphics/mesh/facerig.*`), the device - in ["How it works now'" of the game](../../../docs/own-content.md#how-it-works-now).
+- Only the shifted tops are mixed. Target shifts less than 1 μm and 1e-3 normals are discarded: export of the test head carries the noise of the normals at almost all the tops of each goal (357 thousand shifts of normals, of which 104 thousand more 1e-3).
+- Each head mix gets only its packed tops, when changing the scales - only changed ones. To do this, `VisualObjects::Item::setDeformation` takes the range, shaders did not change.
+- Price of Ryzen on [`hero-head.bench`](../../../scripts/bench/hero-head.bench), 213 mixing: mixing - median 236 μs, maximum 516 µs; head loading – median 118–276 μx by segment. Ryzen in this run shared the processor with another application: the previous run of the same mixing gave the median 203 µs. The first version (the entire mesh and the entire buffer for each of the six mixers) cost 309 μs and 1,1–1,7 ms.
+- Together, this is 0,3–0,5 ms per frame while the face changes, near the 0,3 ms.  `perf.sh` measurement was not performed. Further acceleration – computational passage on GPU (9 step) or layout of the face tops by zones.
 
-### 4. Старые имена через профиль (реализовано 2026-11-05)
+### 4. Old names through profile (implemented 2026-11-05)
 
-- `S_NEUTRAL`, `S_FRIENDLY`, `S_ANGRY`, `S_HOSTILE`, `S_FRIGHTENED`, `S_EYESCLOSED`, `T_HURT`, `T_EAT` — предустановки весов. Скорость входа и выхода — как у морфов оригинала (`blendIn`, `blendOut`).
-- `R_EYESBLINK` — `eyeBlink_L/R` с тем же временем. `EyeBlink` не меняется.
-- `VISEME` и петля речи без голоса — раскрытие челюсти и формы рта по силе. Так `LipSync` работает на новой голове уже с громкостью.
-- `faceWeight` (им пользуются моргание и стенд) читает веса из `FaceRig`.
+- `S_NEUTRAL`, `S_FRIENDLY`, `S_ANGRY`, `S_HOSTILE`, `S_FRIGHTENED`, `S_EYESCLOSED`, `T_HURT`, `T_EAT` — weight-setting. The speed of entry and exit is like the original morphs (`blendIn`, `blendOut`).
+- `R_EYESBLINK` — `eyeBlink_L/R` equally. `EyeBlink` change.
+- `VISEME` speech loop without voice - opening the jaw and shape of the mouth by strength.  `LipSync` is working on a new head with volume.
+- `faceWeight` (it is used by blinking and test bench,) reads weights from `FaceRig`.
 
-Приёмка: клип крупного плана — разговор с NPC, все пять настроений моста, моргание. Делает Claude Opus.
+Acceptance: Close-up clip - conversation with NPC, all five bridge moods, blinking. It does Claude Opus.
 
-Сделано 2026-11-05: профиль `face` в `characters.json`, формат — [`test-head.face.json`](mpfb/test-head.face.json). `startFaceAnim`, `startMMAnim` головы, `updateBlink`, `startSpeech` и `updateMouth` при профиле идут в `FaceRig`, `faceWeight` читает из него. На стенде с тестовой головой `face_*` героя доходят до 1,00 в своих сегментах настроений, моргание идёт через профиль. В журнале нет ошибок профиля. Клипы — вне git, на машине, где шёл стенд. Сегмент `speak` стенда и у оригинальной головы не даёт героя с речью (`lip_on` = 0 и в базовой съёмке), поэтому губы на клипе не проверены; `VISEME` проверен тестом `gothic-facerig-test`.
+Made 2026-11-05: `face` profile in `characters.json`, format — [`test-head.face.json`](mpfb/test-head.face.json). `startFaceAnim`, `startMMAnim` heads, `updateBlink`, `startSpeech` and `updateMouth` go to `FaceRig`, `faceWeight` reads from it. On the test head test bench, `face_*` heroes reach 1,00 in their sentiment segments, blinking through the profile. There are no profile errors in the journal. Clips - outside git, on the machine where the test bench was going. The `speak` segment test benchs and the original head does not give a hero with speech (`lip_on` = 0 and in the base shot), so the lips on the clip are not checked; `VISEME` test-tested `gothic-facerig-test`.
 
-### 5. Глаза и верх лица
+### 5. Eyes and top of face
 
-Исследование — [eyes.md](eyes.md): движения глаз в разговоре, веки, а с 2026-11-09 и верх лица под речь.
+Study – [eyes.md](eyes.md): Eye movements in conversation, eyelids, and with 2026-11-09 and upper face under speech.
 
-- Глазные яблоки вращаются вокруг своего центра: `FaceRig` жёстко поворачивает вершины частей `eye_L` и `eye_R`, костей для этого не нужно ([eyes.md](eyes.md#что-есть-у-нас-по-коду)).
-- Цель — та же, что у `Gaze`. Глаза идут к цели первыми, голова догоняет через 150–250 мс. Пределы — около 35° в стороны, 25° вверх и 30° вниз; дальше доворачивает голова.
-- На близкой цели глаза сводятся.
-- Веки идут за взглядом: углы глаз дают веса `eyeLookUp/Down/In/Out` каждого глаза. Взгляд вниз опускает верхнее веко.
-- Пока персонаж слушает или думает, глаза делают саккады: короткие перескоки по лицу собеседника и в сторону. «Глаза в сторону» становится движением глаз, а не головы.
-- Большая смена взгляда даёт моргание: `EyeBlink` уже это умеет по `shiftCount`.
-- **Верх лица под речь** ([eyes.md](eyes.md#верх-лица-под-речь-2026-11-09)):
-  - брови без дорожки Audio2Face — по тону звука реплики, чуть раньше слога; вопрос поднимает брови к концу фразы;
-  - прищур при улыбке — `cheekSquint` и `eyeSquint` долей от веса улыбки;
-  - лицо слушающего — вспышки бровей и полуулыбка в такт кивкам `TalkGestures`, редко;
-  - выход глаз Audio2Face (выученные движения и таблица саккад) — проба после шага 10, вместо наших «говорящих» саккад, а не вместе с ними.
-- Проба: углы глаз, ошибка до цели, число саккад, вспышки бровей.
+- The eyeballs rotate around their center: `FaceRig` rigidly rotates the tops of the `eye_L` and `eye_R` parts, bones are not needed for this ([eyes.md](eyes.md#what-we-have-by-code)).
+- The goal is the same as the one `Gaze`. Eyes go to the target first, head catches up through 150–250 ms. Limits: about 35° sideways, 25° up and 30° down; squirts his head further.
+- At close range, eyes are reduced.
+- Eyelids follow the eye: the corners of the eyes give the weight of each eye's `eyeLookUp/Down/In/Out`. Looking down lowers the upper eyelid.
+- As the character listens or thinks, the eyes make saccades: short jumps across the face and sideways. Eyes "aside becomes" the movement of the eyes, not the head.
+- A big change of sight gives a blink: `EyeBlink` already knows how to do it `shiftCount`.
+- **Upside down** ([eyes.md](eyes.md#upside-down-2026-11-09)):
+  - brows without a track Audio2Face - by the tone of the sound of the line, a little earlier than the syllable; the question raises eyebrows to the end of the sentence;
+  - squinting at a smile – `cheekSquint` and `eyeSquint` share of smile weight;
+  - face of the listener - flashes of eyebrows and a half-smile in the stroke of nods `TalkGestures`, rarely;
+  -  Audio2Face (learned movements and saccad table) - the test after the 10 step, instead of our "talking" saccads, rather than with them.
+- Sample: corners of the eyes, error to the target, number of saccades, flashes of eyebrows.
 
-Приёмка — клипы:
-- «слушает собеседника» и «собеседник обходит его кругом»;
-- «говорит длинную реплику», с дорожкой и без неё;
-- «слушает игрока»;
-- «улыбается».
+Acceptance -- clips:
+- "he listens to the interlocutor" "and the interlocutor walks around him";
+- "he speaks a long line,"with or without a track;
+- "listener";
+- "smile".
 
-Делает Claude Opus.
+It does Claude Opus.
 
-Глаза сделаны 2026-11-05 (PR #970), перенесены на разрезанный `main` 2026-11-10 — `Eyes` (`common/graphics/mesh/eyes.*`) по разделу `eyes` профиля ([`test-head.face.json`](mpfb/test-head.face.json)), устройство — в [«Как работает сейчас» своей игры](../../../docs/own-content.md#как-работает-сейчас).
-- **Поворот.** Яблоко — жёсткий поворот вершин своей части, позиций и нормалей, вокруг центра сферы, подогнанной по её вершинам: на тестовой голове 276 вершин, радиус 1,76 см. Сначала наклон, потом поворот, в системе кости головы. Костей и правки шейдеров нет. Если изменились только углы, а веса нет, пишутся одни вершины яблок, без смешивания.
-- **Цель.** Та же, что у `Gaze`: `updateGaze` её запоминает. Каждый глаз наводится из своего центра в системе кости головы, какой она нарисована в этом кадре. Поэтому лицо и глаза считаются после позы кадра: вызов `updateFace` перенесён из `Npc::tick` в главный поток после прохода анимации (`WorldObjects::updateAnimation`), там же идёт загрузка деформации. За пределом профиля глаз стоит на пределе. Цель дальше 160° от лица не берётся. Если `Gaze` смотрит на голову NPC (собеседник, скрипт, фокус, внимание), глаза идут к его глазам: `Npc::mapEyes` даёт центры глаз своей головы, а у головы оригинала — точку в 11 см над костью головы вдоль её оси «вверх» с учётом поворота. Кость головы Gothic сидит на шее: прежняя цель `Gaze` (кость + 6 см по вертикали) лежала на 5,5 см ниже глаз собеседника, и глаза героя смотрели вниз на 6° (медиана в глазнице), веки были полуопущены. Цель `Gaze` не изменилась.
-- **Движение.** Ошибка больше 1° — саккада 21 мс + 2,2 мс/° с профилем минимального рывка: колокол скорости, без перелёта. Саккада летит туда, где точка была при её начале. Остаток после посадки закрывает слежение до 30°/с. Догоняющая саккада идёт не раньше чем через 150 мс после прошлой, скачок самой цели — сразу. Скачок от 20° засчитывается `EyeBlink` как смена взгляда.
-- **Разговор.** Точки фиксации: глаза собеседника (±3 см), рот (7 см ниже), отвод на 4–12° в сторону и чуть вниз.
-  - «Слушает» (и всякий разговор без своей речи): глаза 62%, рот 18%, отвод 20%; фиксации 300–800, 250–600 и 500–1200 мс.
-  - «Говорит сам»: 45%, 5% и 50%; отвод на 600–1500 мс в начале реплики; последние 0,8 с реплики — глаза.
-  - «Думает»: с весом отвода `eyesAside` от 0,5 глаза идут на весь отвод, голова у головы с глазами берёт 30%.
-  - Без собеседника — скачки на 2–8° раз в 0,5–2 с вокруг цели `Gaze` или точки в 5 м впереди. Такая точка закреплена в мире, глаза откатываются при повороте головы; дальше 15° в глазнице берётся новая.
-  - Случайность — с зерном от символа NPC.
-- **Веки.** Веса по таблице `lids` из углов каждого глаза складываются с остальными весами до ограничения 0..1.
-- **Стенд.** В [`hero-head.bench`](../../../scripts/bench/hero-head.bench) добавлены сегменты `listen`, `think`, `circle` (Xardas под 0°, ±40°, ±80°, 0°), `lookdown` и `lookup` (точка на 20° ниже и 18° выше глаз героя, в метре от них, в пределах глаз). Новые команды стенда: `place <dist> <angle> <npc>`, `hear player`, `think player`, `gazeat` (от глаз). Метка `# @timeout 600`: съёмка теперь длиннее 300 с. Проба — колонки `ey_*`, раздел «Eyes» в `report.md`; `ey_dy`, `ey_down` и `ey_hp` — точка фиксации над глазами героя (см), её угол ниже уровня глаз и наклон головы вверх (градусы, в мире).
-- **Числа Ryzen, первый прогон** (`~/.local/share/gothic-ai/bench-runs/hero-eyes-run1` на Mac; машину делило обучение на 22 потока). За пределы глазниц — 0,00°. В `listen` 1,69 саккады/с, на лице 87% кадров. Медиана ошибки после посадки 0,00° (в `lookdown` 3,15°: цель недостижима). Смешивание: медиана 191 мкс по 1418 смешиваниям, в сегментах настроений 273 мкс против прежних 236. Прогон упёрся в старый предел 300 с до `lookup` и `behind`, отсюда метка `# @timeout 600`.
-- **Числа Ryzen, второй прогон** — глаза к глазам собеседника, полный стенд (`~/.local/share/gothic-ai/bench-runs/hero-eyes-run2` на Mac, все 13 сегментов, игра 281 с, exit 0). За пределы глазниц — 0,00°. В `listen` 1,69 саккады/с; до точки «eyes» медиана 0,5° ниже уровня глаз героя (точка на 1,0 см ниже), голова поднята `Gaze` на 2,9°, глаз в глазнице −3,5° (было −6,1°); в `circle` — 0,6° и 1,0 см. Медиана ошибки после посадки 0,00° во всех сегментах. Смешивание — медиана 96 мкс по всем сегментам; в сегментах настроений 460 мкс: первые 158 с из 282 с игры рядом шла чужая заявка `gq` на 12 потоков (журнал очереди), цели и их число те же, что в первом прогоне. В `game.log` ошибок профиля и деформации нет.
-- **`lookdown`, `lookup`.** В кадре оба глаза и веки. Голову доворачивает `Gaze`: на −12° и +21°. Он целится от кости головы, а она на 11 см ниже глаз, поэтому для точки на 18° выше глаз голова встаёт на 21° и перелетает. Глаза в глазнице: в `lookdown` −8…−9°, в `lookup` −9°. Веки в `lookup` идут за глазом в глазнице, то есть вниз.
-- **Перенос на `main` и перелёт головы (2026-11-10).** С 2026-11-05 `main` разрезал стенд, `Npc` и `MdlVisual` по файлам, а `FaceRig` получил жесты и прорыв лжи. Глаза перенесены на новые места: веса век складываются с жестами и прорывом, `updateFace` (жесты по словам, прорыв, моргания лжеца, глаза) идёт после позы кадра. Перелёт решён так (решение пользователя): у своей головы с разделом `eyes` `Gaze` наводит голову от середины между глазами — центры из `FaceRig`, их место берётся из позы прошлого кадра, поэтому наклон головы сходится за кадр-два. Головы оригинала и их `Gaze` целят от кости, как раньше. Проба `ey_dy` и `ey_down` меряет точку, куда смотрит `Gaze`, без собственных скачков глаз вокруг неё; в разделе «Eyes» добавлены медиана наклона глаза в глазнице и разница «голова минус точка».
-- **Числа Ryzen, прогон после переноса** (`~/.local/share/gothic-ai/bench-runs/hero-eyes-run4` на Mac: `report.md`, `sheets/`, клипы; все 13 сегментов, игра 149 с, exit 0). За пределы глазниц — 0,00°. Ошибка после посадки — медиана 0,00°. В `listen` 1,69 саккады/с, на глазах собеседника 70% кадров. `lookdown`: точка на 18,7° ниже глаз, голова −18,6°, глаз в глазнице −0,8° (было −12,1° и −7,6°). `lookup`: точка на 14,6° выше глаз, голова +14,6°, глаз в глазнице −3,0° (было +21,1° и −9,3°); на листе голова поднята, веки открыты. Смешивание — медиана 100 мкс по всем сегментам, в сегментах настроений 166–278 мкс. В разговоре голова опущена на 2,8° к цели `Gaze` (кость головы Xardas + 6 см), глаз в глазнице +2,7° (во втором прогоне +2,9° и −3,5°). В `game.log` ошибок профиля и деформации нет; профиль — 10 анимаций, 9 жестов, 10 прорывов.
-- **Ограничения.** Головы оригинала и их `Gaze` не изменились. `Gaze` ведёт голову к цели целиком. Цель — кость головы собеседника + 6 см, на 5 см ниже его глаз: у своей головы, которая целит от глаз, при собеседнике того же роста голова опущена на 2,8°, и глаза в глазнице смотрят вверх на те же 3°. Глаза ведут только на время поворота головы, потом стоят около середины глазницы. Жесты `glance` и `roll` — отдельная задача.
+Eyes are made 2026-11-05 (PR #970), transferred to cut `main` 2026-11-10 — `Eyes` (`common/graphics/mesh/eyes.*`) in the `eyes` section of the profile ([`test-head.face.json`](mpfb/test-head.face.json)), the device – in the ["How it works now'" of the game](../../../docs/own-content.md#how-it-works-now).
+- **Turn.** Apple - a hard turn of the vertices of its part, positions and normals, around the center of the sphere, adjusted at its tops: on the test head 276 vertices, the radius of 1,76 cm. First tilt, then turn, in the scalp system. No bones or shader edits. If only the angles have changed, and there is no weight, one apple top is written, without mixing.
+- **Goal.** The same as `Gaze`: `updateGaze` remembers it. Each eye is directed from its center in the scalp bone system as it is drawn in this frame. Therefore, the face and eyes are counted after the frame pose: the `updateFace` call is transferred from `Npc::tick` to the main stream after the animation passes (`WorldObjects::updateAnimation`), there is also a load of the strain. Beyond the profile of the eyes is at the limit. The target beyond 160° from the face is not taken. If `Gaze` looks at the head of NPC (interviewer, script, focus, attention), the eyes go to its eyes: `Npc::mapEyes` gives the centers of the eyes of its head, and the head of the original – a point in 11 cm above the head bone along its axis "up" with regard to rotation. The head bone of Gothic sits on the neck: the former `Gaze` target (bone + 6 cm vertically) lay on 5,5 cm below the eyes of the interlocutor, and the hero's eyes looked down on 6° (median in the socket), the eyelids were half-lowered. The `Gaze` target has not changed.
+- **Movement.** Error greater than 1° - saccad 21 ms + 2,2 ms / ° with a profile of the minimum jerk: speed bell, without flight. Saccada flies to where the point was at its beginning. The residue after landing closes the tracking to 30° / s. The catching saccada does not go earlier than through 150 ms after the last one, the jump of the goal itself is immediately. The leap from 20° counts as `EyeBlink` as a change of mind.
+- **Conversation.** Fixation points: the interlocutor's eyes (±3 cm), mouth (7 cm below), withdrawal to 4–12° sideways and slightly down.
+  - "Listening" (and any conversation without)speech: 62% eyes, mouth 18%, retraction 20%; fixation of 300–800, 250–600 and 500–1200 ms.
+  - "Speaks by himself:" 45%, 5% and 50%;  600–1500 ms at the beginning of the line; the last 0,8 from lines are eyes.
+  - "Thinks:"With the weight of `eyesAside` 's withdrawal from 0,5, the eyes go all the way, the head with the eyes takes the head 30%.
+  - Unchallenged – jumping to 2–8° once in 0,5–2 with around the `Gaze` target or point in 5 m ahead. This point is fixed in the world, eyes roll back when turning the head;  15° in the eye socket is taken a new.
+  - Accident - with a grain of the symbol NPC.
+- **Centuries.** The weights on the `lids` table from the corners of each eye add up with the rest of the weights until the limit is reached 0.1.
+- **Test setup.**  [`hero-head.bench`](../../../scripts/bench/hero-head.bench) has added `listen`, `think`, `circle` (Xardas under 0°, ±40°, ±80°, 0°), `lookdown` and `lookup` (point on 20° below and 18° above the hero's eyes, a meter away, within the eyes). New booth commands: `place <dist> <angle> <npc>`, `hear player`, `think player`, `gazeat` (from the eyes).  `# @timeout 600`: Shooting is now longer than 300.  `ey_*` columns, section "Eyes" in `report.md`; `ey_dy`, `ey_down`  `ey_hp` - the point of fixation above the eyes of the (hero)cm, its angle below eye level and the tilt of the head upwards (degrees, in the world).
+- ** Ryzen numbers, first run** (`~/.local/share/gothic-ai/bench-runs/hero-eyes-run1` on Mac; the machine divides learning by 22 flow). Beyond the eye sockets — 0,00°.  `listen` 1,69 saccades/s on the face of 87% frames. Median error after landing 0,00° ( `lookdown` 3,15°: goal unattainable). Mixing: median 191 μs by 1418 mixing, in 273 μs sentiment segments vs. previous 236. The run ran into the old 300 limit with up to `lookup` and `behind`, hence the label `# @timeout 600`.
+- ** Ryzen numbers, second run** — eyes to the eyes of the interlocutor, full test bench see below (`~/.local/share/gothic-ai/bench-runs/hero-eyes-run2` on Macall 13 segments, play 281 s, exit 0). Beyond the eye sockets — 0,00°. In `listen` 1,69 saccades/secs; to the "eyes"point of the median 0,5° below the level of the hero’s eyes (the point on 1,0 see below) head raised `Gaze` on 2,9°, eye in −3,5° (socket was −6,1°);  `circle` — 0,6° and 1,0 cm. Median error after landing 0,00° in all segments. Mixing – median 96 μx across all segments; mood-segment 460 max: first 158 sil 282 there was a bid from the game next to someone else `gq` on 12 the number of streams (queue log), the goals and their number are the same as in the first run.  `game.log` has no profile errors or deformation.
+- **`lookdown`, `lookup`.** In the frame, both eyes and eyelids. The head is completed by `Gaze`: on −12° and +21°. He is aiming at the head bone, and it is 11 cm below the eyes, so for a point on 18° above the eye, the head stands on 21° and flies over. Eyes in the socket: in `lookdown` −8…−9°, in `lookup` −9°. The eyelids in `lookup` follow the eye in the socket, that is, downwards.
+- **Transfer to `main` and head flight (2026-11-10).** With 2026-11-05 `main` cut test bench, `Npc` and `MdlVisual` into files, and `FaceRig` got gestures and a lie break. Eyes are transferred to new places: the weights of the eyelids are added with gestures and a breakthrough, `updateFace` (gestures according to words, a breakthrough, a liar's blink, eyes) comes after the frame pose. The flight is solved as follows (user decision): at his head with a `eyes` `Gaze` head from the middle between the eyes - centers from `FaceRig`, their place is taken from the posture of the previous frame, so the tilt of the head converges for a frame or two. Original head and `Gaze` are bone-stripped like before.  `ey_dy` and `ey_down` measure the point where `Gaze` is looking without its own eye-jumps around it; in the section "Eyes"added the median tilt of the eye in the socket and the difference "head minus point".
+- ** Ryzen numbers, run after transfer** (`~/.local/share/gothic-ai/bench-runs/hero-eyes-run4` on Mac: `report.md`, `sheets/`, clips; all 13 segments, game 149 s, exit 0). Beyond the eye sockets — 0,00°. Error after landing - median 0,00°.  `listen` 1,69 saccades / s, in front of the interlocutor 70% frames. `lookdown`: a point on 18,7° below the eyes, head −18,6°, eye in the socket −0,8° (was −12,1° and the −7,6°). `lookup`: a point on 14,6° above the eye, head +14,6°, eye in the socket −3,0° (was +21,1° and the −9,3°); head raised on the leaf, eyelids open. Mixing – median 100 μs across all segments, in 166–278 µs. In conversation, the head is lowered on 2,8° to the `Gaze` target (head bone Xardas + 6 cm) eye in the socket +2,7° (in the second run +2,9° and −3,5°).  `game.log` has no profile errors or deformation; profile – 10 animations, 9 gestures, 10 breakthroughs.
+- **Limitations.** The original head and their `Gaze` have not changed. `Gaze` head-on. The target is the head bone of the interlocutor + 6 cm, on 5 cm below his eyes: his head, which aims from the eyes, with the interlocutor of the same height, the head is lowered on 2,8°, and the eyes in the socket look up at the same 3°. The eyes lead only during the turn of the head, then stand near the middle of the eye socket.  `glance` and `roll` gestures are a separate task.
 
-**Вердикт пользователя (2026-11-10):** глаза приняты по клипам `hero-eyes-run4` — «слушает», «собеседник обходит кругом», «думает», «смотрит выше глаз» (PR #1133). Первый пункт приёмки шага 5 закрыт. Остаются верх лица под речь (брови по тону, прищур при улыбке, лицо слушающего) и его клипы. Жесты `glance` и `roll` приняты 2026-11-11 (PR #1199, [face-cues.md](face-cues.md#жесты-глаз-2026-11-11)).
+**User's verdict (2026-11-10):** eyes received by clips `hero-eyes-run4` - "listens,"the interlocutor goes around,"thinks,"looks above the eye" (PR #1133). The first acceptance point of the 5 step is closed. Remain the top of the face under the speech (brows in tone, squint when smiling, the face of the listener) and his clips.  `glance` and `roll` gestures accepted 2026-11-11 (PR #1199, [face-cues.md](face-cues.md#eye-gestures-2026-11-11)).
 
-**Брови по тону голоса (2026-11-11)** — пункты 1 и 2 [плана в eyes.md](eyes.md#план-брови-по-тону-и-лицо-слушающего-2026-11-11); устройство — [описание персонажей](../../../docs/own-content-characters.md).
-- **Тон.** `LipSync::Track` считает его рядом с громкостью, шагом 10 мс, по мере прихода звука: всё выше 1 кГц срезано, прореживание до 8 кГц, YIN на окне 30 мс, 60–400 Гц, порог 0,15, парабола. Шаг известен через 25 мс звука после него. Цена на Mac — 0,6–0,9 мс счёта на секунду звука при 24 и 44,1 кГц. Лобовой YIN стоил ~13 мс/с; внешний цикл по окну и внутренний по лагам векторизуется. На 42 образцах голосов (оригинал, Inworld, VoxCPM): медианы 83–217 Гц, озвучено 45–70 % громких шагов. Ошибки октавы — 1 % соседних шагов, все в 11–13 и 18–20 пт.
-- **Акценты.** `SpeechBrows` ищет слоги по правилу `LipSync`, но по шагам дорожки впереди воспроизведения. Акцент — подъём тона от 3 пт за 200 мс в первые 150 мс слога при громкости от 0,5. Порог «ошибки октавы» сначала стоял на 9 пт. В клипе он съел подъём вопроса «Ты его в**и**дел вчера?» (9,0–10,4 пт): ИК-3 поднимается почти на октаву. Порог поднят до 10,5 пт: между 8 и 11 пт скачков YIN нет. Пауза 1 с и вероятность 0,7 дают одно движение на 2,4 с на тех же образцах.
-- **Клип** — вне git, `~/.local/share/gothic-ai/remaster/hero-head/brows-1/`: `clip.mp4`, `clip-off.mp4` (тот же клип с `OPENGOTHIC_SPEECH_BROWS=0`), `key.txt`, `sheet.jpg`, журналы в `run/`. Голова и профиль — как в `cues-ingame-2`, плюс раздел `speech_brows` из [`test-head.face.json`](mpfb/test-head.face.json). Сцена — [`face-brows-clip.bench`](../../../scripts/bench/face-brows-clip.bench) со сценарием `face_brows_demo`, снята на Mac (Ryzen был занят замерами `quiet`), скорость 99 %.
-  - Три реплики Inworld: вопрос, утверждение, злая. Затем две реплики голосом оригинала: `DIA_Vino_HALLO_05_02`, `DIA_Vino_PERM_05_04`.
-  - Вопрос дал подъём бровей на «видел». В утверждении 3 акцента и 2 подъёма. В злой реплике 4 акцента и 2 опускания: у `S_ANGRY` брови уже почти внизу, ударение видно по прищуру. В репликах оригинала 6 и 12 акцентов, 2 и 5 подъёмов.
-- **Запросы Inworld — 6.** Первый дубль снят ещё с порогом 9 пт, на нём и нашлась ошибка. Во втором дубле временная обёртка провайдера (вне git, `run/replay_tts.py`) записала звук и время слов. Дубль без слоя повторил тот же звук без запросов, поэтому `clip-off.mp4` звучит так же.
-- **Ограничения.** На крупном плане 40 см подъём читается по складкам лба, а не по линии бровей: вес 0,5/0,35 — ограничитель, вид принимает пользователь. Герой бровей под свою речь не получает. Лицо слушающего — следующая задача (пункт 3 плана).
-- **Вердикт пользователя (2026-11-11):** брови по тону приняты по клипу `brows-1` (PR #1214). Остаётся лицо слушающего (пункт 3 плана) и его клип «слушает».
+**Eyebrows tone of voice (2026-11-11)** — paragraphs 1 and 2 [plan eyes.md](eyes.md#plan-eyebrows-in-tone-and-face-of-the-listener-2026-11-11); device — [characterization](../../../docs/own-content-characters.md).
+- **Tone.** `LipSync::Track` it thinks it's near the volume, the pitch of 10 ms, as the sound comes in: everything above 1 kHz is cut off thinning to 8 kHz, YIN on the 30 ms window, 60–400 Hz, 0,15 threshold, parabola. The step is known through 25 ms of sound after it.  Mac — 0,6–0,9 ms count per second of sound at 24 and 44,1 kHz. The frontal YIN cost ~13 ms/s; the external cycle through the window and the internal lags is vectored.  42 voice samples (original, Inworld, VoxCPM): medians 83–217 Hz, voiced 45–70 % of loud steps. Octave errors – 1 % of neighboring steps, all in 11–13 and 18–20 pt.
+- **Accents.** `SpeechBrows` searches for syllables according to the `LipSync` rule, but in steps the track is ahead of playback. Accent – raising the tone from 3 pt per 200 ms in the first 150 ms of the syllable at volume from 0,5. The threshold of the "octave error" first stood at 9 pt. In the video he ate the rise of the question "You are in it**and**what was yesterday" (9,0–10,4)pt: IR-3 nearly octave. Threshold raised to 10,5 pt 8 and 11 pt leap YIN no. The pause of 1 c and the probability of 0,7 give one motion on 2,4 with the same samples.
+- **clip** — outside git, `~/.local/share/gothic-ai/remaster/hero-head/brows-1/`: `clip.mp4`, `clip-off.mp4` (same clip with `OPENGOTHIC_SPEECH_BROWS=0`), `key.txt`, `sheet.jpg`, journals in `run/`. Head and profile – as in `cues-ingame-2`, plus a `speech_brows` section from [`test-head.face.json`](mpfb/test-head.face.json). Scene - [`face-brows-clip.bench`](../../../scripts/bench/face-brows-clip.bench) with `face_brows_demo` script, shot on Mac (Ryzen was occupied by `quiet` measurements), speed 99 %.
+  - Three Inworld Remarks: Question, Statement, Evil. Then two lines in the original voice: `DIA_Vino_HALLO_05_02`, `DIA_Vino_PERM_05_04`.
+  - The question raised eyebrows to "saw it.". In the statement of 3 accent and 2 lift. In the evil 4 accent and 2 lowering: `S_ANGRY` eyebrows are already almost at the bottom, the stress is visible on the squint. In lines of the original 6 and 12 accents, 2 and 5 lifts.
+- **Requests Inworld — 6.** The first take was shot with the threshold 9 pt, and there was an error on it. In the second take, the provider’s time wrapper (outside git, `run/replay_tts.py`) recorded the sound and time of the words. Dubbing without layer repeated the same sound without queries, so `clip-off.mp4` sounds the same.
+- **Limitations.** In the close-up 40 cm lift reads on the folds of the forehead, not along the line of the eyebrows: the weight of 0,5/0,35 is a limiter, the view is taken by the user. The hero of the eyebrows under his speech does not receive. The listener's face is the next task (Paragraph 3).
+- **User's verdict (2026-11-11):** eyebrows tone taken by clip `brows-1` (PR #1214). The listener's face (point 3 of the) plan and his clip "listen remain".
 
-**Лицо слушающего (2026-11-12)** — пункт 3 [плана в eyes.md](eyes.md#план-брови-по-тону-и-лицо-слушающего-2026-11-11); устройство — [описание персонажей](../../../docs/own-content-characters.md).
-- **Повод и решение.** `ListenFace` решает на каждом начатом кивке слушающего `TalkGestures` (и на втором кивке двойного): пауза 4 с от прошлого ответа, вероятность 0,45 по зерну NPC. Настроение — своей реплики моста, пока держится (время реплики и `MoodHoldMs`), иначе отношение к говорящему по игре (`personAttitude`). `friendly` — полуулыбка (0,5 `S_FRIENDLY`, 400 / 700 / 600 мс) с вероятностью 0,6, к ней вспышка с 0,3, иначе вспышка; `angry`/`hostile` — нахмуривание 0,6 веса и 0,45 времени `frown`; остальные — вспышка 0,6 веса и 0,8 времени `flash`. Лицо занято своим жестом, прорывом, голосом и выражением сильнее 0,5 — ответа нет.
-- **Кивки адресата реплики NPC.** Мост (`tickAddressed`) даёт адресату `heard` на каждом акценте голоса говорящего, до которого дошло воспроизведение. Акценты — `SpeechBrows` говорящего, а если у его головы нет `speech_brows` (все головы оригинала) — отдельный `SpeechBrows` на его голосе по правилу слушающего. Иначе Вино не кивал бы Лобарту: у того голова оригинала.
-- **Клип** — вне git, `~/.local/share/gothic-ai/remaster/hero-head/listen-1/`: `clip.mp4`, `clip-off.mp4` (`OPENGOTHIC_LISTEN_FACE=0`), `key.txt`, `sheet.jpg`, журналы и записанный звук в `run/`. Профиль — как в `brows-1` плюс `listen_face` из [`test-head.face.json`](mpfb/test-head.face.json). Сцена — [`face-listen-clip.bench`](../../../scripts/bench/face-listen-clip.bench) со сценарием `face_listen_demo`, снята на Ryzen, скорость 99 %.
-  - Лобарт говорит Вино две реплики голосом Inworld: 14 акцентов услышано, 4 кивка, на первом — полуулыбка (Вино к Лобарту `friendly` по гильдии).
-  - Герой дружелюбно (`hear … friendly`): 9 кивков, вспышка и полуулыбка. Герой зло (`hear … angry`): 5 кивков, два нахмуривания, ни улыбки, ни вспышки.
-- **Запросы Inworld — 2.** Обёртка `run/replay_tts.py` записала звук; дубль без слоя повторил его без запросов (те же 14 акцентов, кивки есть, лиц нет).
-- **Ограничения.** На плане 40 см ответы сдержанные: полуулыбка — `mouthSmile*` около 0,2, вспышка — подъём `browOuterUp*` около 0,4; доли — ограничители, вид принимает пользователь. Герой лицом не слушает. NPC с головой оригинала, которому говорит NPC с головой оригинала, на акцентах не кивает: правила `speech_brows` нет ни у кого.
-- **Вердикт пользователя (2026-11-12):** лицо слушающего принято по клипу `listen-1` (PR #1227). Шаг 5 закрыт: глаза, жесты глаз, брови по тону и лицо слушающего приняты; прищур как доля улыбки ушёл в шаг 10, выход глаз Audio2Face — проба после шага 10.
+**The face of the hearer (2026-11-12)** — point 3 [plan eyes.md](eyes.md#plan-eyebrows-in-tone-and-face-of-the-listener-2026-11-11); device — [characterization](../../../docs/own-content-characters.md).
+- **Reason and decision.** `ListenFace` decides on each nod started by the listener `TalkGestures` (and on the second nod of the double): pause 4 from the previous answer, probability 0,45 on the grain NPC. Mood - his line of the bridge, while it lasts (replication time and `MoodHoldMs`), otherwise the attitude to the speaker of the game (`personAttitude`). `friendly` — half-smile (0,5 `S_FRIENDLY`, 400 / 700 / 600 ms) with a probability of 0,6, it has a 0,3 flash, or a flash; `angry`/`hostile` —  0,6 weight and 0,45 time frowning `frown`; others: 0,6 weight and 0,8 time flash `flash`. Face busy with gesture, breakthrough, voice and expression stronger than 0,5 - no answer.
+- **Recipient's nods NPC.** The bridge (`tickAddressed`) gives the `heard` addressee on each accent of the speaker's voice, which has reached the reproduction. Accents – `SpeechBrows` of the speaker, and if his head does not have `speech_brows` (all the head of the original) – a separate `SpeechBrows` on his voice according to the rule of the listener. Otherwise, Wine would not nod to Lobart: he has the head of the original.
+- **clip** — outside git, `~/.local/share/gothic-ai/remaster/hero-head/listen-1/`: `clip.mp4`, `clip-off.mp4` (`OPENGOTHIC_LISTEN_FACE=0`), `key.txt`, `sheet.jpg`, logs and recorded sound in `run/`. Profile - as in `brows-1` plus `listen_face` from [`test-head.face.json`](mpfb/test-head.face.json). Scene - [`face-listen-clip.bench`](../../../scripts/bench/face-listen-clip.bench) with `face_listen_demo` script, shot on Ryzen, speed 99 %.
+  - Lobart says Wine two lines in Inworld: 14 accents heard, 4 nod, first half smile (Wine to Lobart `friendly` by Guild).
+  - Hero friendly (`hear … friendly`): 9 nods, flash and half smile. Hero Evil (`hear … angry`): 5 nods, two frowns, no smile, no flash.
+- **Requests Inworld — 2.**  `run/replay_tts.py` wrapper recorded the sound; take without layer repeated it without requests (the same 14 accents, nods are, faces no).
+- **Limitations.** On the 40 plan, the answers are restrained: half smile - `mouthSmile*` about 0,2, flash - `browOuterUp*` rise about 0,4; share - limiters, the view is taken by the user. The hero doesn't listen to his face. NPC the head of the original, which says NPC with the head of the original, does not nod on the accents: the `speech_brows` rule is not anyone.
+- **User's verdict (2026-11-12):** listener clip-on `listen-1` (PR #1227).  5 closed: eyes, eye gestures, eyebrows in tone and face of listener accepted; squint as a share of a smile went to the step 10, the exit of the eyes Audio2Face - a test after a step 10.
 
-### 6. Губы по звукам
+### 6. Lips by sounds
 
-- **Голоса NPC (Inworld TTS-2).** Сервер просит метки фонем и визем у TTS и передаёт их в реплике. Это новая версия протокола: номер сначала бронируется в [`docs/protocol.md`](../../../docs/protocol.md#бронь-номера).
-- **`LipSync` получает дорожку звуков.** Каждый визем включается чуть раньше звука, на 60–80 мс, и перетекает в соседний. Раскрытие челюсти остаётся за громкостью, тогда крик и шёпот различаются.
-- **Без меток — громкость, как сейчас.** Это озвучка оригинала.
-- **Голос игрока** ([исследование](player-voice-face.md)). Сейчас губы героя под него не двигаются: микрофон пишет сервер, а движок получает только нажатие клавиши разговора ([шаг 0](test-head.md#губы-героя-когда-говорит-игрок)). Сервер присылает громкость голоса игрока, рот героя идёт по ней.
-- **Сначала проверить:**
-  - отдаёт ли Inworld фонемы для русской речи;
-  - насколько метки увеличивают задержку первой фразы;
-  - **Повторный замер слов, 2026-11-10 (v62, `ASYNC`):** те же три русские реплики одним голосом, ровно 6 платных запросов; соединение заранее открыто бесплатным запросом, порядок с/без чередовался. Совпало 6/6, 7/7 и 7/7 слов (20/20). Первый звук с метками: 0,2361 / 0,2596 / 0,2371 с, медиана **0,2371 с**; без: 0,2447 / 0,5241 / 0,2365 с, медиана **0,2447 с** (разница −0,0076 с, ниже порога +0,05 с). Первое слово пришло через 0,1614 / 0,0950 / 0,0004 с после первого звука (медиана **0,0950 с**), все слова — через 0,3951 / 0,5240 / 0,3268 с (медиана **0,3951 с**). Времена слов абсолютные; хвост меток бывает после последнего PCM. Метки остаются включёнными по умолчанию; выключение — `inworld:timestamps=false`. Фонемы и виземы этим замером не проверялись. Прежний `SYNC`: медианы 0,5007 / 0,2568 с, +0,2439 с — заменён асинхронной доставкой.
+- **Voices NPC (Inworld TTS-2).** The server asks for phoneme and visa tags from TTS and transmits them in a line. This is a new version of the protocol: the number is first booked in the [`docs/protocol.md`](../../../docs/protocol.md#reserving-a-number).
+- **`LipSync` receiver soundtrack.** Each vizem is turned on slightly earlier than the sound, at 60–80 ms, and flows into the neighboring one. The opening of the jaw remains behind the volume, then the scream and whisper differ.
+- **No labels, volume, like this.** It's a voiceover of the original.
+- **Player's voice** ([research](player-voice-face.md)). Now the hero’s lips do not move under him: the microphone writes the server, and the engine receives only the press of the conversation key ([step 0](test-head.md#the-heros-lips-when-the-player-speaks)). The server sends the volume of the player's voice, the hero's mouth goes through it.
+- **First, check it out:**
+  - does Inworld give phonemes to Russian speech;
+  - how much does the tag increase the delay of the first phrase;
+  - **Measuring words again, 2026-11-10 (v62, `ASYNC`):** the same three Russian lines in one voice, exactly 6 paid requests; connection is opened in advance by free request, the order with / without alternated.  6/6, 7/7 and 7/7 words matched (20/20). First sound labeled: 0,2361 / 0,2596 / 0,2371 c, median **0,2371 with**; without 0,2447 / 0,5241 / 0,2365 c median **0,2447 with** (difference −0,0076 c, below the threshold +0,05 c). The first word came via 0,1614 / 0,0950 / 0,0004 after the first sound ( **0,0950 with**), all words - via 0,3951 / 0,5240 / 0,3268 with (median **0,3951 with**). Word times are absolute; the tail of the marks occurs after the last PCM. Tags remain on by default; shutdown — `inworld:timestamps=false`. The phonomes and visemes were not checked by this measurement. Former `SYNC`: medians 0,5007 / 0,2568 c, +0,2439 c – replaced by asynchronous delivery.
 
-  Если русских фонем нет — запасной путь: визем по буквам текста реплики, разложенный по меткам слов.
-- **Лицо целиком по звуку** — [шаг 10](#10-лицо-целиком-по-звуку-после-шага-7): Audio2Face-3D, запасной путь — LAM. Метки Inworld из этого шага остаются последним запасным путём для рта.
+  If there are no Russian phonemes, there is a spare way: a visaem by the letters of the line text, decomposed by the word marks.
+- **Face is all sound** — [step 10](#10-face-in-full-sound-after-step-7): Audio2Face-3D, escape — LAM.  Inworld tags from this step remain the last backup for the mouth.
 
-Приёмка: клип реплики с губными «м», «п», «б» и «у» в кадре. Сервер и протокол — исполнитель по `agent-router`, движение рта — Claude Opus.
+Acceptance: clip of the line with lip "m", "p", "b" and "y" in the frame. Server and protocol – performer on `agent-router`, mouth movement — Claude Opus.
 
-### 7. Шейдеры кожи, глаз и волос
+### 7. Shaders of skin, eyes and hair
 
-Работа Claude: шейдеры — визуальная часть.
+ Claude work: shaders - visual part.
 
-- **Кожа.** Бит «кожа» в подсказках G-буфера. Рассеяние — разделяемое размытие освещённого диффуза по экрану внутри маски кожи, с профилем: красный дальше синего. Просвет ушей и ноздрей против света.
+- **Skin.** Bit "skin" in G buffer hints. Dispersion is the shared blurring of illuminated diffuse across the screen inside the skin mask, with profile: red further than blue. Light of the ears and nostrils against the light.
 
-  Ловушка — восковая кожа: принимаем по клипу у факела и днём. Сначала исследование: где в нашем отложенном освещении разделить диффуз и блик.
-- **Глаза.** Роговица с бликом, радужка с параллаксом, влажная кромка века, теневая оболочка у век: без неё глаз светится.
-  Исследование и способ — [eye-shader.md](eye-shader.md) (2026-11-12): всё в отложенном пути по образцу волос, тень века считает `FaceRig` по краю век, без оболочки. Глаза ведёт поток головы, кожу и волосы — поток [конвейера NPC](../../../docs/npc-pipeline.md) (решение пользователя 2026-11-12).
-  Задача 1 (2026-11-12, [итог](eye-shader.md#итог-задачи-1-2026-11-12)): признак `eye` материала, мокрый блик (F0 0,021, шероховатость из ORM глаза), тень века по краю век из сетки кожи (`LidShade` в `FaceRig`, раздел профиля `eyes.lid_shade`), тёплая склера и тёмный лимб (`scripts/content/npc/eye_material.py`); выключатель `OPENGOTHIC_EYE_SHADER=0`. Белки больше не светятся у факела и свечи, под верхним веком яблоко темнее. Под полуденным солнцем отчётливого блика нет: солнце над бровью, а плоский диск радужки отражает небо у горизонта — блик неба придёт с куполом роговицы (задача 2). Принята пользователем 2026-11-12 по листу и клипам `eye-shader-1` (#1244); следующая — задача 2: радужка в глубине и влажный шов.
-  Задача 2 (2026-11-12, [итог](eye-shader.md#итог-задачи-2-2026-11-12)): радужка поднята на сферу белка, купол роговицы (0,646 радиуса яблока) — в нормалях и в глубине радужки в ORM глаза (до 2,95 мм), `main.frag` сдвигает UV альбедо по преломлённому лучу (`scripts/content/npc/eye_cornea.py`, экспорт `--cornea`). Полоска блика на краю диска у факела ушла, радужка сдвигается под куполом по ожиданию. Принято: купол не в геометрии (веки лежат на сфере белка), блика неба в полдень нет (роговица смотрит на горизонт). Влажный шов отложен по решению пользователя: полоска читалась своим светом, а не бликом. Принята пользователем 2026-11-12 по листу и клипам `eye-shader-2` без полоски (#1252). Глаза шага 7 закрыты; влажный шов — позже, сглаживанием нормали и шероховатости у века.
-- **Волосы.** Карточки с хешированной альфой под TAA. Анизотропный блик требует направления пряди, а в G-буфере ему нет места. Исследование выбирает между упаковкой направления и отдельным проходом для волос.
-- **Морщины от весов.** Позже: лоб от `browInnerUp`, «гусиные лапки» от `eyeSquint`, носогубные складки от улыбки. Для этого веса должны дойти до пиксельного шейдера.
+  Trap - wax skin: take the clip at the torch and in the day. First study: where in our delayed lighting to separate diffuse and glare.
+- **Eyes.** Cornea with glare, iris with parallax, wet edge of the century, shadow membrane at the eyelids: without it, the eye glows.
+  Study and method - [eye-shader.md](eye-shader.md) (2026-11-12): all in a delayed path patterned on hair, shadow of the eyelid counts `FaceRig` at the edge of the eyelids, without shell. Eyes lead to head, skin and hair flow – [pipeline NPC](../../../docs/npc-pipeline.md) (stream user decision 2026-11-12).
+   1 (2026-11-12, [final](eye-shader.md#outcome-of-the-task-1-2026-11-12)): a feature of the `eye` material wet glare (F0 0,021, roughness from the ORM eye) shadow of the eyelids on the edge of the skin mesh (`LidShade` in `FaceRig`, `eyes.lid_shade` profile section), warm sclera and dark limb (`scripts/content/npc/eye_material.py`); switcher `OPENGOTHIC_EYE_SHADER=0`. Squirrels no longer glow at the torch and candle, under the upper eyelid the apple is darker. Under the midday sun there is no clear glare: the sun above the eyebrow, and the flat iris disc reflects the sky at the horizon - the glare of the sky will come with a corneal (dome task 2). Accepted by 2026-11-12 user on sheet and clips `eye-shader-1` (#1244); next is the 2 problem: the iris in the depth and the wet seam.
+   2 (2026-11-12, [final](eye-shader.md#outcome-of-the-task-2-2026-11-12)): iris raised on the protein sphere, corneal dome (0,646 apple radius) - in normal and in the depth of the iris in the ORM of the eye (up to 2,95 mm), `main.frag` shifts the UV albedo along the refracted beam (`scripts/content/npc/eye_cornea.py`, export `--cornea`). The flare on the edge of the torch disk is gone, the iris moves under the dome as it waits. Accepted: the dome is not in geometry (the eyelids lie on the sphere of)protein, there is no glare of the sky at (noon the cornea looks at the horizon). The wet seam was postponed by the user's decision: the strip was read with its light, not with glare. Accepted by 2026-11-12 user on sheet and clips of `eye-shader-2` without strip (#1252). Eyes of 7 step closed; wet seam - later, smoothing the normal and roughness of the century.
+- **Hair.** Hashed alpha cards under TAA. Anisotropic glare requires the direction of the strand, and in the G buffer it has no place. Study chooses between direction packaging and separate hair passage.
+- **Wrinkles from the scales.** Later: forehead from `browInnerUp`, "crow's feet" from `eyeSquint`, nasolabial folds from a smile. For this, the weight must reach the pixel shader.
 
-Приёмка: клипы при трёх светах из [intent.md](intent.md#место) и замер `perf.sh`.
+Acceptance: clips at three lights from [intent.md](intent.md#place) and measurement `perf.sh`.
 
-### 8. Хвост и шлемы
+### 8. Tail and helmets
 
-- Кожа glTF: `JOINTS_0`/`WEIGHTS_0`, сопоставление с `HUMANS.MDH` по именам и виртуальные кости для дополнительных узлов. Перенесено из шага 1; до этого skin отклоняется. Кожа также понадобится новым телам и доспехам.
+-  glTF: `JOINTS_0`/`WEIGHTS_0`, matching to `HUMANS.MDH` by name and virtual bones for additional nodes. Moved out of step 1; before that skin is rejected. Skin will also need new bodies and armor.
 
-- Хвост — 2–3 виртуальные кости с пружиной на Jolt, столкновения с шеей и плечами.
-- Доспехи со шлемом в меше (`ARMOR_PAL_H`, `ARMOR_DJG_H`) прячут волосы и хвост головы. Признак шлема ставится в манифесте доспеха.
+- Tail – 2–3 virtual bones with spring on Jolt, collisions with neck and shoulders.
+- Helmet-in-the-mix armor (`ARMOR_PAL_H`, `ARMOR_DJG_H`) hides hair and head tail. The helmet sign is placed in the armor manifest.
 
-Приёмка: клип бега и поворотов со спины, клип в шлеме. Делает Claude Opus.
+Acceptance: clip of running and turning from the back, clip in the helmet. It does Claude Opus.
 
-### 9. Позже: новые головы NPC
+### 9. Later: New heads NPC
 
-Своя голова и профиль у NPC уже грузятся тем же путём, что у героя, — по записи экземпляра в `characters.json` (2026-11-10, ради жестов лица). Этот шаг — о многих таких головах. Если новые головы получат многие NPC:
-- смешивание переходит в вычислительный проход на GPU;
-- нужны уровни детализации;
-- формы делятся между головами одной топологии MPFB;
-- у каждого NPC свой профиль.
+ NPC ’s head and profile are loaded in the same way as the hero’s – by recording an instance in `characters.json` (2026-11-10, for the sake of facial gestures). This step is about many of those heads. If the new heads are many, many will be NPC:
+- mixing goes into the computational passage GPU;
+- levels of detail are needed;
+- the shapes are divided between the heads of a topology MPFB;
+- each NPC has its own profile.
 
-Решение — после пилота героя.
+The solution - after the pilot of the hero.
 
-### 10. Лицо целиком по звуку (после шага 7)
+### 10. Face in full sound (after step 7)
 
-Решение пользователя 2026-11-05: лицо по звуку считает Audio2Face-3D v3.0, запасной путь — LAM Audio2Expression. Обе модели проверены на русской речи, замеры и ролики — в [audio2face.md](audio2face.md).
+ 2026-11-05 user decision: Face by sound counts Audio2Face-3D v3.0, spare path — LAM Audio2Expression. Both models are tested on Russian speech, measurements and rollers - in the [audio2face.md](audio2face.md).
 
-- **Сервис `gothic-a2f` на `dev-ubuntu` — работает с 2026-11-12** ([README](../../../a2f-service/README.md), `scripts/deploy-gpu.sh a2f`, `GOTHIC_A2F_URL`, порт 47839). Внутри SDK Audio2Face с TensorRT 10.13, сборка с двумя правками под CUDA 13 и gcc 15 (в заметке). Сервер зовёт его для каждой озвученной реплики (#1263), движок ведёт по дорожке лицо (#1264).
-  - Модель v3.0, лицо Mark. Модель грузится один раз, холодный старт 1,5 с; реплики идут по очереди.
-  - Решатель форм на CPU, как в `a2f-weights`: веса совпадают с ним до полбайта. Решатель SDK на GPU — другой метод (ADMM, 4 итерации), он отличается в среднем на 0,028, поэтому выключен. Реплика 9 с считается за 0,85 с, 3 с — за 0,3 с.
-  - На выход 30 кадров в секунду, каждый второй из 60.
-  - Метка эмоции — из `mood` реплики, по таблице из [пробы эмоций](audio2face.md#эмоции-на-входе-2026-11-09): `friendly` → радость, `angry` → злость, `hostile` → злость с отвращением, `afraid` → страх, `pain` → боль. С меткой сеть сама двигает брови, веки, щёки и углы рта под речь.
-  - Юнит пользовательский, ядра 2–11, как у остальных моделей. Видеопамяти — пик 1,66 ГБ.
-- **Сервер.** Звук реплики Inworld сначала идёт в сервис, потом в игру вместе с дорожкой весов. Сначала ждём всю реплику: Inworld присылает звук быстрее реального времени, и задержка вырастает на 0,1–0,3 с. Подачу кусками с окном около 0,75 с делаем, только если задержка заметна. Голос игрока с микрофона даёт лицо героя: это закрывает пункт шага 6 о губах героя под голос игрока. Новое сообщение протокола — с бронью номера в [`docs/protocol.md`](../../../docs/protocol.md#бронь-номера).
-  - Сделано 2026-11-12 (сервер): протокол [v63 `say_face`](../../../docs/protocol.md#лицо-по-звуку-v63), модуль `server/src/gothic_ai/face_track.py`, выбор `--a2f service|fake|off` (по умолчанию `service`, адрес — хост decider и порт 47839), эмоция из `mood` по таблице настроек, ожидание дорожки 1,0 с + 0,2 с на секунду звука, пауза 30 с после недоступности. Без дорожки — быстрые реакции и реплики `DIA_*`. Добавка к первой фразе (TTS `fake`, Mac, медианы 40 ответов): `fake` +13 мс, сервис +367 мс, ответ сервиса на 1,7 с звука — 318 мс. Подачу кусками отложили до замера с Inworld и клипа. Голос игрока — отдельно.
-  - Голос игрока — [исследование 2026-11-13](player-voice-face.md): поток Audio2Face отстаёт на 0,3–0,75 с при пороге заметности 45–90 мс, поэтому лицо героя под живой голос идёт по звуку игрока в движке (рот по громкости, брови по тону, готовыми слоями), а форму губ позже может дать маленькая причинная сеть, обученная на дорожках Audio2Face.
-  - Доставка голоса игрока — 2026-11-13: v64 `ptt_audio`, PCM16 моно по 20 мс из микрофона/WAV параллельно ASR; `--no-player-face` выключает. Мост создаёт немую живую `LipSync::Track` героя, время от первого куска с запасом 20 мс ограничено дописанным звуком; готовые `VISEME` и `SpeechBrows` читают `playedMs`. Остановка/отмена/загрузка закрывают дорожку, журнал игры считает куски, длительность и доставку median/p95. Проверки: `test_voice.py`, `test_protocol.py`, `gothic-facerig-test`, e2e `m5e` (`scenarios/basics.py:m5e_talk`) — 7 проверок, 0 провалов (Ryzen, TTS/ASR/A2F `fake`). Доставка сервер → дорожка: 174 куска / 3461 мс — медиана 16,74 мс, p95 31,49 мс; отменённая фраза 25 кусков / 500 мс — 15,54 / 28,91 мс; неизвестных `ptt_audio` — 0. Вид лица, подстройка и клип остаются отдельной задачей.
-  - Лицо героя под голос игрока — 2026-11-13, [итог шага 1](player-voice-face.md#итог-шага-1-2026-11-13). У живой дорожки своя опора уровня (−16 дБ): дыхание до первого слова не открывает рот. Рот быстрее (15 / 40 мс), часы идут по самому раннему куску с запасом 10 мс. Голос NPC рядом глушит микрофон на 18 дБ, ударение бровей ищется по 80 мс слога. Стенд `player-voice-clip.bench` с головой 3a на формах Mark: отставание рта от звука в микрофоне сервера — 29–31 мс по четырём фразам; паузы от 150 мс закрыты (`lip_open` ≤ 0,012); голос Ксардаса в микрофоне на 12 дБ тише героя открывал рот до 0,62, с приглушением — 0. Размах рта тот же, что под записанный голос героя, профиль Mark не правили. Клип вне git — `player-voice-1/`, ждёт приёмки пользователем.
-  - Кивок головы при речи — 2026-11-13, [разбор](player-voice-face.md#кивок-головы-2026-11-13): толчок пружины (4,3° за кадр, кивок на каждом слоге) заменён плавным кивком — минимальный рывок, вниз за 150 мс (у живого голоса за 120), назад за 320, на слоге громче среднего на 1 дБ, не чаще раза в 800 мс; так же кивок слушающего. На четырёх фразах кивков 7 вместо 13, шаг за кадр до 1,6° вместо 4,3°; клип `player-voice-2/`.
-  - Кивок говорящего выключен — 2026-11-13, выбор пользователя по клипу четырёх вариантов `player-voice-3/` ([итог](player-voice-face.md#кивок-головы-2026-11-13)): `Nod` 0, покачивание остаётся, кивок слушающего прежний. Рывки от жестов рук на записанном голосе — отдельная задача.
-  - Сквозная проверка с настоящим сервисом, 2026-11-13: `SCENARIO=tts A2F=service scripts/ryzen.sh e2e` (TTS `fake`, игра и сервер на Ryzen, `gothic-a2f` на `dev-ubuntu`) — 2 проверки, 0 провалов; все 4 реплики Ксардаса ушли с `say_face` (13–85 кадров, `joy:0.6` и `anger:0.8`), счёт дорожки 0,07–0,26 с, реплика уходила через 0,07–0,26 с после первого звука; мост принял все дорожки. Ловушка: на Ryzen адрес сервиса не берётся из `.env` сам — без `GOTHIC_A2F_URL` в окружении (и без `DECIDER_URL`) режим `service` выключается, сервер пишет `npc faces from voice: off`, а e2e проходит без дорожек. Перед прогоном: `export GOTHIC_A2F_URL=…` из `.env`.
-- **`FaceRig`.** Новый слой «лицо по звуку» с дорожкой весов, выровненной по воспроизведению звука.
-  - Правила перевода весов: `mouthClose` не больше `jawOpen`, `mouthRoll*` ×0,5.
-    Причина ломки губы — смысл `mouthClose`: у MPFB он поднимает нижнюю губу на 37 мм, у Mark, под которого считает Audio2Face, — на 1,3 мм. С формами Mark, перенесёнными на нашу голову, правило не нужно ([формы мимики](face-shapes.md)).
-  - `eyeLook*` из дорожки отбрасываются: взгляд остаётся за шагом 5.
-  - `eyeBlink*` из дорожки — не моргания, а уровень век: с эмоцией он держится на 0,14–0,24 (злость, грусть, отвращение). Он остаётся как уровень, а моргания `EyeBlink` ложатся сверху, сумма не больше 1.
-  - Мимические жесты (сомнение, ухмылка, поджатые губы) и утечка чувства при лжи — отдельный слой поверх дорожки: [исследование](face-cues.md).
-  - Настроение (`S_*`) ложится поверх, только когда в дорожке нет эмоции: иначе выражение удвоится. После реплики `S_*` держит лицо ещё 2 с, как сейчас. Без дорожки работает путь шага 6.
-- **Запасной путь — LAM на CPU.** Для игрока без видеокарты NVIDIA и на случай, когда сервис недоступен. Реплика в 9 с считается за 0,3 с на четырёх потоках.
-  - Даёт рот и челюсть. Брови, взгляд и моргание дают наши слои.
-  - Случайные моргания LAM срезаются.
-  - Звук разбирает английская `wav2vec2`, поэтому губы на русских звуках принимаются по клипу.
-  - Где работает: в ИИ-сервере, рядом с игрой. На Mac тоже: пользователь разрешил 2026-11-05, исключение записано в [`AGENTS.md`](../../../AGENTS.md#где-считаются-модели). Если и LAM недоступна, рот берёт метки Inworld (шаг 6).
-- **Озвучка оригинала.** Её звук лежит в установке игрока, сервер его не видит. Дорожки весов можно посчитать заранее при импорте базы, тем же сервисом. Это отдельное решение, после реплик Inworld.
+- ** `gothic-a2f` on `dev-ubuntu` – works with 2026-11-12** ([README](../../../a2f-service/README.md), `scripts/deploy-gpu.sh a2f`, `GOTHIC_A2F_URL`, port 47839). Inside SDK Audio2Face with TensorRT 10.13, two-edited CUDA 13 and gcc 15 (build note). The server calls it for each voiced line (#1263), the engine leads the face along the track (#1264).
+  - Model v3.0, face Mark. The model loads once, cold start 1,5 s; lines take turns.
+  -  CPU form solver, like `a2f-weights`: the weights match it to half a byte.  SDK solver on GPU is another method (ADMM, 4 iteration), it differs on average by 0,028, so switched off.  9 c is considered as 0,85 c, 3 c is considered as 0,3 c.
+  -  30 frames per second are output, each second 60.
+  - The emotion tag is from `mood` line, from the table from [emotion-test](audio2face.md#emotions-at-the-entrance-2026-11-09): `friendly` → joy `angry` → Anger, `hostile` → Anger with Disgust, `afraid` → Fear, `pain` → Pain. Labeled, the net moves its eyebrows, eyelids, cheeks and corners of the mouth under speech.
+  - Unit user, 2–11 cores, as in other models. Video Memory - 1,66 GB.
+- **Server.** The Inworld line sound first goes into service, then into the game along with the scale track. We'll wait for the whole line first Inworld it sends sound faster than real time and the delay increases 0,1–0,3 s. Submission of pieces with a window near 0,75 c is done only if the delay is noticeable. The player's voice from the microphone gives the hero's face: this closes the 6 step point about the hero's lips under the player's voice. New report of the protocol - with reservation of the number in [`docs/protocol.md`](../../../docs/protocol.md#reserving-a-number).
+  - Made 2026-11-12 (server): [v63 `say_face`](../../../docs/protocol.md#face-by-sound-v63) protocol, `server/src/gothic_ai/face_track.py`,  `--a2f service|fake|off` ( `service` default address: decider host and 47839), emotion from `mood` on the settings table, waiting for the 1,0 track with + 0,2 with per second of sound, pause 30 with after unavailability. Without a track – quick reactions and lines `DIA_*`. Addition to the first phrase (TTS `fake`, Mac, medians 40 responses) `fake` +13 ms, +367 ms service, service response to 1,7 with sound - 318 ms. The feed in pieces was postponed to measurement with Inworld and clip. Player's voice separately.
+  - The player's voice is [research 2026-11-13](player-voice-face.md): the Audio2Face stream lags behind 0,3–0,75 with the threshold of visibility 45–90 ms, so the hero's face under a live voice goes along the sound of the player in the engine (mouth on volume eyebrows in tone, ready-made layers), and the shape of the lips can later give a small causal network trained on the tracks Audio2Face.
+  - Player Voice Delivery – 2026-11-13: v64 `ptt_audio`, PCM16 mono over 20 ms from the /WAV microphone parallel ASR; `--no-player-face` switch off. The bridge creates a silent live `LipSync::Track` hero, the time from the first piece with a 20 ms reserve is limited to the added sound; ready-made `VISEME` and `SpeechBrows` read `playedMs`. Stop/Cancel/Boot closes the track, game log counts chunks, duration and delivery median/p95. Checks: `test_voice.py`, `test_protocol.py`, `gothic-facerig-test`, e2e `m5e` (`scenarios/basics.py:m5e_talk`) — 7 checks, 0 failures (Ryzen, TTS/ASR/A2F `fake`). Delivery server → track: 174 piece / 3461 ms – median 16,74 ms, p95 31,49 ms; cancelled phrase 25 pieces / 500 ms – 15,54 / 28,91 ms; unknown `ptt_audio` — 0. Face view, adjustment and clip remain a separate task.
+  - The hero's face to the player's voice — 2026-11-13, [step-up 1](player-voice-face.md#outcome-of-step-1-2026-11-13). The living track has its own level support (−16 dB): breathing to the first word does not open the mouth. Mouth faster (15 / 40 ms), clock goes down the earliest piece with 10 ms. Voice NPC next muffling microphone on 18 dB, eyebrow stress is searched for 80 ms syllable.  `player-voice-clip.bench` test bench with a head 3a on Mark forms: mouth lag behind sound in the server microphone - 29–31 ms in four phrases; pauses from 150 ms closed (`lip_open` ≤ 0,012); xardas' voice in the microphone on 12 dB quieter than the hero opened his mouth to 0,62, with a muted — 0. The mouthspan is the same as the recorded voice of the hero, the profile Mark did not rule. Clip outside git — `player-voice-1/`, waiting for user acceptance.
+  - Head nod at speech - 2026-11-13, [analysis](player-voice-face.md#nod-of-the-head-2026-11-13): spring push (4,3° per frame, nod on each syllable) replaced by a smooth nod - minimal jerk down for 150 ms (in live voice for 120), back for 320, on a syllable louder than average at 1 dB, no more times in 800 ms; nod of the listener. On four phrases nods 7 instead 13step-by-step 1,6° instead 4,3°; clip `player-voice-2/`.
+  - Speaker's nod off - 2026-11-13, user selection by clip of four `player-voice-3/` ([final](player-voice-face.md#nod-of-the-head-2026-11-13)): `Nod` 0, swaying remains, nod of the listener former. Punching from hand gestures on a recorded voice is a separate task.
+  - End-to-end verification with this service, 2026-11-13: `SCENARIO=tts A2F=service scripts/ryzen.sh e2e` (TTS `fake`,  Ryzen, `gothic-a2f` on `dev-ubuntu`) — 2 checks, 0 failures; all 4 lines left with `say_face` (13–85 frames, `joy:0.6` and `anger:0.8`), the 0,07–0,26 c track was recorded, the line left via 0,07–0,26 with the first sound; bridge took all the tracks. Trap: on Ryzen, the service address is not taken from `.env` itself - without `GOTHIC_A2F_URL` in the environment (and without `DECIDER_URL`) `service` is turned off, the server writes `npc faces from voice: off`, and e2e passes without tracks. Before the run: `export GOTHIC_A2F_URL=…` from `.env`.
+- **`FaceRig`.** New layer of "face by sound" with a scale track aligned to playback of sound.
+  - Rules for weight transfer: `mouthClose` no more `jawOpen`, `mouthRoll*` ×0,5.
+    The reason for breaking the lip is the meaning of `mouthClose`: in MPFB, it raises the lower lip by 37 mm  Mark, which is considered Audio2Face - on 1,3 mm. With Mark forms transferred to our head, the rule is not necessary ([facial expressions](face-shapes.md)).
+  - `eyeLook*` they are thrown out of the path: the look remains behind the step 5.
+  - `eyeBlink*` from the track - not blinking, but the level of the eyelids: with emotion it is held on 0,14–0,24 (anger, sadness, disgust). It remains as a level, and the blinks of `EyeBlink` lie on top, the sum is no more 1.
+  - Facial gestures (doubt, grin, squeezed lips) and leaking feelings when lying - a separate layer on top of the track: [research](face-cues.md).
+  - Mood (`S_*`) only falls on top of the track when there is no emotion in the track; otherwise the expression will double. After the line, `S_*` keeps its face still 2 s, as it is now. Without a track, the step path works 6.
+- **Emergency path - LAM on CPU.** For players without a NVIDIA graphics card and in case the service is not available. The line in 9 c is counted as 0,3 c on four threads.
+  - Gives mouth and jaw. Eyebrows, gaze and blink give our layers.
+  - Random blinks of LAM cut off.
+  - The sound is disassembled by English `wav2vec2`, so the lips on Russian sounds are taken by the clip.
+  - Where it works: in the AI server, next to the game.  Mac also: the user allowed 2026-11-05, the exception is recorded in the [`AGENTS.md`](../../../AGENTS.md#where-models-run). If LAM is not available, the mouth will take the Inworld (tag step 6).
+- **Voiceover of the original.** The sound is in the player's installation, the server can't see it. Weight tracks can be calculated in advance when importing the base, the same service. It's a separate solution, after the lines Inworld.
 
-Приёмка — клип крупного плана в игре:
-- реплика Inworld с губными «м», «п», «б» и «у», брови в такт речи, без провала губ;
-- то же с голосом игрока на лице героя;
-- замер задержки первой фразы и видеопамяти `dev-ubuntu`.
+Acceptance - a close-up clip in the game:
+-  Inworld line with lip "m", "p", "b" and "y", eyebrows in the stroke of speech, without lip failure;
+- the same with the player's voice on the hero's face;
+- measurement of delay of the first phrase and video memory `dev-ubuntu`.
 
-Кто делает: сервис, сервер и протокол — исполнитель по `agent-router`; слой `FaceRig` и правила перевода — Claude Opus.
+Who does: service, server and protocol - performer `agent-router`;  `FaceRig` layer and translation rules — Claude Opus.
 
-**Слой `FaceRig` — сделано 2026-11-12, клип `speech-face-1` принят пользователем 2026-11-13** («в целом нормально»; провал губы на формах MPFB остаётся до форм Mark — с ними снят 2026-11-13, ниже). Устройство и ограничения — в [описании персонажей](../../../docs/own-content-characters.md), раздел о лице по звуку.
-- **Движок.** `SpeechFace` (`graphics/mesh/speechface.*`) играет дорожку по времени воспроизведения голоса, между кадрами линейно, с входом 80 мс и уходом 250 мс. Мост принимает `say_face` (v63, `ProtocolVersion` 63) и отдаёт дорожку говорящему по id реплики, в любом порядке с голосом. Голос оригинала берёт `<звук>.face.json` рядом с головой или из `OPENGOTHIC_FACE_TRACKS`. Под дорожкой молчат `VISEME` и брови `speech_brows`, у дорожки с эмоцией — `S_*` и `T_HURT` из `mood_faces`. Правила перевода — раздел `speech_face` профиля. Выключатель — `OPENGOTHIC_SPEECH_FACE=0`.
-- **Дорожки клипа.** Четыре реплики оригинала Вино из VDF игры ([`a2f/face_track.py`](a2f/face_track.py) `wav`), `a2f-weights` v3.0 на `dev-ubuntu`, лицо Mark: нейтрально — `DIA_Vino_SEEKWORK_05_04` и `DIA_Vino_PERM45UND6_05_03` (губные «м», «п», «б» и «у»), `DIA_Vino_HALLO_05_02`, `DIA_Vino_PERM_05_04`; две последние ещё и с `anger=0.8`. Счёт — 0,7–1,2 с на реплику 6,5–10,8 с.
-- **Клип** — вне git, `~/.local/share/gothic-ai/remaster/hero-head/speech-face-1/`: `clip.mp4` (стало, 64 с), `clip-off.mp4` (было, `OPENGOTHIC_SPEECH_FACE=0`, 42 с), `sheet.jpg`, `key.txt`, журналы и `face.csv` в `run/`, дорожки в `tracks/`, веса в `weights/`. Сцена — [`speech-face-clip.bench`](../../../scripts/bench/speech-face-clip.bench) без сервера, Ryzen, 1280×720, скорость 99 %; голова `hero-head-2` у Вино с разделом `speech_face` из [`test-head.face.json`](mpfb/test-head.face.json). Сборка — [`a2f/speech_clip.py`](a2f/speech_clip.py).
-- **Что видно.** На «м/п/б» губы сомкнуты, в «было» в тех же местах открыт рот с зубами. На «у» губы вытянуты. Брови ходят с речью (`browInnerUp` до 0,26–0,28 на пиках нейтральных реплик). С `anger:0.8` брови опущены (`browDown` до 0,8), лицо злое; `S_ANGRY`, поставленный стендом на эти реплики, под дорожкой гаснет до 0,00 и возвращается после неё. С нейтральной дорожкой `S_ANGRY` держится 1,00 поверх неё. Моргания идут: 4–5 на реплику.
-- **Провал губы** ([`a2f/lip_gap_game.py`](a2f/lip_gap_game.py), веса кадров игры из `face.csv`, кадры с полным слоем, челюсть почти закрыта — `jawOpen` < 0,15): нейтрально — 11,7 % из 515 кадров, со злостью — 7,6 % из 722, худший — −4,7 мм. Те же реплики вне игры на той же голове: без правил — 28–48 %, с правилами — 4–22 %. С 9,6 % из [форм мимики](face-shapes.md) (другие реплики) — тот же порядок. До −35…−40 мм, как без правил, губа не уходит.
-- **Цена на CPU** (Ryzen, `rig_us`, медиана кадров речи): смешивание `FaceRig` — 263 мкс с дорожкой (31 цель с весом) против 213 мкс прежнего пути (16 целей); выборка кадра дорожки — 0,05 мкс (`gothic-facerig-test`).
-- **Проверка** — `gothic-facerig-test` (1675 проверок); 23 поломки кода дали красный тест, каждая — свою проверку.
-- **Постановка стенда.** В 15 см ближняя плоскость `view clean` срезала лоб Вино, который стоит выше героя и наклоняет к нему голову. Теперь плоскость в 30 см перед ртом, камера чуть ниже рта, Вино слева от героя — солнце на лице.
-- **Формы Mark — 2026-11-13** ([разбор](face-shapes.md#формы-mark-в-игре-2026-11-13)). Голова Вино с формами Mark и пересчитанным профилем на том же клипе: губа за верхней — 1,6 % почти закрытых кадров нейтрально и 1,0 % со злостью (было 11,7 и 7,6 %). Где Mark смыкает губы, голова сомкнута, кроме 5 кадров из 155 с щелью 1,09–1,21 мм. Правила `speech_face` пересмотрены по замеру: `cap` и `mouthRoll*` ×0,5 сняты, добавлено `mouthClose` ×1,4. Формы ставит шаг `shapes` сборщика (`"shapes": "mark"` в `npc.json`). Ролик «MPFB | Mark» — вне git, `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-1/`.
-- **Формы Mark, второй круг — 2026-11-13** ([разбор](face-shapes.md#второй-круг-2026-11-13)). Ограничитель век был перевёрнут и держал кожу у яблока на месте. Теперь веко скользит по яблоку, а ограничитель не сдвигает ни одной вершины. «Широко» раскрывает глаз как Mark, у воронки гладкий внутренний край губ, профиль симметричный и подобран по всем зонам. В игре на голове Вино: губа за верхней — 1,6 % нейтрально и 1,0 % со злостью; где Mark смыкает губы, голова сомкнута во всех 154 кадрах, худшая щель 0,98 мм. Ролик — `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-2/`.
-- **Формы Mark, третий круг — 2026-11-13** ([разбор](face-shapes.md#третий-круг-2026-11-13)). Во втором круге сглаживание изнанки губ сплющило перепад движения челюсти от губы к преддверию, и изнанка нижней губы стояла лоскутом перед зубами. Теперь изнанка каждой губы идёт за ближайшей наружной кожей своей губы, нижние зубы на челюсти открыты; замер — `shapes/lip_inside.py`. В игре на Вино губа за верхней — 1,6 и 1,0 %; там, где Mark смыкает губы, 6 кадров из 154 приоткрыты на 1,06–1,21 мм, как в первом круге (0 во втором было следствием той же поломки). Ролик — `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-3/`. **Ролик принят пользователем 2026-11-13**, шесть кадров сверх порога приняты как есть.
+** `FaceRig` Layer – made by 2026-11-12, clip by `speech-face-1` accepted by user 2026-11-13** ("generally"; lip failure on MPFB forms remains to the Mark forms - with them removed 2026-11-13, below). Device and limitations - in [characterization](../../../docs/own-content-characters.md), section on face by sound.
+- **Engine.** `SpeechFace` (`graphics/mesh/speechface.*`) plays a track by voice playback time, between frames linearly, with input 80 ms and departure 250 ms. The bridge takes `say_face` (v63, `ProtocolVersion` 63) and gives the track to the id speaker, in any order with the voice. The original voice takes a `<звук>.face.json` near or from the head `OPENGOTHIC_FACE_TRACKS`. Under the track silence `VISEME` and eyebrows `speech_brows`, the path with emotion – `S_*` and `T_HURT` from the `mood_faces`. Translation Rules – `speech_face` section of the profile. Disable switch — `OPENGOTHIC_SPEECH_FACE=0`.
+- **Video tracks.** Four lines of the original Wine from VDF ([`a2f/face_track.py`](a2f/face_track.py) `wav`), `a2f-weights` v3.0 on `dev-ubuntu`,  Mark face: neutral - `DIA_Vino_SEEKWORK_05_04` and `DIA_Vino_PERM45UND6_05_03` (lipial "m, "p,"b" and "y"), `DIA_Vino_HALLO_05_02`, `DIA_Vino_PERM_05_04`; two last ones `anger=0.8`. Account - 0,7–1,2 with line 6,5–10,8 s.
+- **clip** — outside git, `~/.local/share/gothic-ai/remaster/hero-head/speech-face-1/`: `clip.mp4` (became 64 s), `clip-off.mp4` (was, `OPENGOTHIC_SPEECH_FACE=0`, 42 s) `sheet.jpg`, `key.txt`, magazines and `face.csv` in `run/`,the paths in `tracks/`weights `weights/`. Scene - [`speech-face-clip.bench`](../../../scripts/bench/speech-face-clip.bench) without server, Ryzen, 1280×720, speed 99 %;  `hero-head-2` head in Wine with `speech_face` section from [`test-head.face.json`](mpfb/test-head.face.json). Build — [`a2f/speech_clip.py`](a2f/speech_clip.py).
+- **What do you see.** On "m / p / b" lips are closed, in "was" in the same places the mouth with teeth is open. On the "y" lips are stretched out. Eyebrows walk with speech (`browInnerUp` to 0,26–0,28 at peaks of neutral lines). With `anger:0.8` eyebrows lowered (`browDown` to 0,8), face angry; `S_ANGRY`, set by the test bench on these lines, under the track goes out to 0,00 and returns after it. With a neutral track, `S_ANGRY` holds 1,00 on top of it. Morgania go: 4–5 on line.
+- **Failure of the lip** ([`a2f/lip_gap_game.py`](a2f/lip_gap_game.py),  `face.csv` frame weight, full-layer shots, jaw almost closed – `jawOpen` < 0,15): neutral – 11,7 % of 515 frames, with anger – 7,6 % of 722, worst – −4,7 mm. Same lines outside the game on the same head: no rules - 28–48 %, with rules — 4–22 %.  9,6 % of [mimicry](face-shapes.md) (other lines) – same order. To −35…−40 mm, as without rules, the lip does not go away.
+- **Price for CPU** (Ryzen, `rig_us`, median Speech)Frames: Mixing `FaceRig` — 263 μs with track (31 target with weight) vs. 213 μs of previous path (16 goals); track frame sampling - 0,05 µs (`gothic-facerig-test`).
+- **Verification** — `gothic-facerig-test` (1675 check-up); 23 code breakdowns gave a red test, each a different check.
+- **Staging the test bench.** In 15 cm, the near plane of `view clean` cut off the forehead of Wine, which test benchs above the hero and tilts its head towards it. Now the plane in 30 cm in front of the mouth, the camera just below the mouth, Wine to the left of the hero - the sun on the face.
+- **Forms Mark — 2026-11-13** ([analysis](face-shapes.md#mark-shapes-in-play-2026-11-13)). Head Wine with shapes Mark and then the profile on the same clip is recalculated: lip by top 1,6 The percentage of the staff is neutral and 1,0 % with anger (was 11,7 and 7,6 %). Where Mark closes the lips, the head is closed, except for 5 frames from 155 with a 1,09–1,21 mm.  `speech_face` rules revised by measurement: `cap` and `mouthRoll*` ×0,5 removed, added `mouthClose` ×1,4. The form is put by the step `shapes` of the collector (`"shapes": "mark"` in the form `npc.json`). The video for "MPFB | Mark"is out git, `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-1/`.
+- ** Mark forms, second circle — 2026-11-13** ([analysis](face-shapes.md#second-round-2026-11-13)). The eyelid limiter was upside down and held the skin of the apple in place. Now the eyelid slides across the apple, and the limiter doesn't move any of the tops. "Wide" opens the eye as Mark, the funnel has a smooth inner edge of the lips, the profile is symmetrical and matched across all zones. Wine: lip by top - 1,6 % neutral and 1,0 % with anger; where Mark closes lips, head is closed in all 154 frames, worst slit 0,98 mm. Roller — `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-2/`.
+- ** Mark forms, third circle — 2026-11-13** ([analysis](face-shapes.md#third-circle-2026-11-13)). In the second round, smoothing the inside of the lips flattened the change in movement of the jaw from the lip to the vestibule, and the inside of the lower lip stood flap in front of the teeth. Now the inside of each lip goes behind the nearest outer skin of its lip, the lower teeth on the jaw are open; measurement — `shapes/lip_inside.py`. In the game of Wine, the lip behind the top is 1,6 and 1,0 %; where Mark closes the lips, 6 frames from 154 are ajared at 1,06–1,21 mm, as in the first round (0 in the second was the result of the same breakdown). Roller — `~/.local/share/gothic-ai/remaster/hero-head/mark-shapes-3/`. **Video accepted by the user 2026-11-13**, six frames above the threshold are accepted as is.
 
-## Кто делает и что когда видно
+## Who does and what is seen
 
-| Шаг | Исполнитель | Что видно после |
+| Step | Executive | What do you see after |
 |---|---|---|
-| 0 | Claude | тестовая голова в Blender, клипы оригинала |
-| 1–2 | исполнитель по `agent-router` | своя голова героя в игре, неподвижная |
-| 3–4 | Claude Opus | герой моргает и меняет выражение, рот открывается по громкости |
-| 5 | Claude Opus | глаза смотрят на собеседника |
-| 6 | сервер — по `agent-router`, рот — Claude Opus | губы по звукам у голосов Inworld |
-| 7 | Claude | кожа, глаза и волосы без «пластика» |
-| 8 | Claude Opus | хвост на беге, шлемы |
-| 10 | сервис и сервер — по `agent-router`, слой лица — Claude Opus | лицо целиком по звуку у голосов Inworld и игрока |
+| 0 | Claude | test head in Blender, clips of the original |
+| 1–2 | performer `agent-router` | the hero's head in the game, still |
+| 3–4 | Claude Opus | the hero blinks and changes expression, the mouth opens at volume |
+| 5 | Claude Opus | eyes look at the interlocutor |
+| 6 | server - by `agent-router`, mouth — Claude Opus | lipstick Inworld |
+| 7 | Claude | skin, eyes and hair without "plastic" |
+| 8 | Claude Opus | tail on the run, helmets |
+| 10 | service and server - by `agent-router`, face layer — Claude Opus | the face is entirely sounded by Inworld voices and the player |
 
-Шаги 1 и 2 не зависят от вида головы и могут идти, пока лепится Безымянный. Шаги 3–5 начинаются на тестовой голове шага 0.
+The steps 1 and 2 are independent of the head and can be taken while the Nameless is sculpted.  3–5 steps start on the test head of the step 0.
 
-## Риски
+## Risks
 
-- **Два пути морфов в движке**: старый для `.MMB` и `FaceRig`. Это не долг: головы оригинала остаются, пока их не заменят. Общий у них только вход по именам.
-- **Формы после натяжки на форму Безымянного** нужно проверить на сильно изменённых местах: надбровьях и скулах. Проверка — рендер всех предустановок профиля до экспорта.
-- **Цена CPU-смешивания** растёт с числом говорящих голов. Пока голова новая только у героя, это одна голова.
-- **Лицензия форм Mark.** Пакет контента или сборка с головой на формах Mark несёт текст NVIDIA Open Model License и `NOTICE` (решение пользователя 2026-11-13, [формы мимики](face-shapes.md#решение-2026-11-09)). Без этого такую голову не раздаём.
-- **Видеопамять.** Audio2Face добавляет 1,66 ГБ к моделям на `dev-ubuntu`, которые уже занимают около 16 ГБ. Цель «всё на одном ПК от 16 ГБ» от этого отдаляется. LAM занимает около 1,1 ГБ на GPU или считается на CPU.
-- **Задержка меток Inworld.** Если она заметна, метки идут асинхронно, а первые слоги рот берёт по громкости.
+- **Two paths of morphs in the engine**: old for `.MMB` and `FaceRig`. It's not a duty: the original heads stay until they're replaced. They only have a single entrance by name.
+- **Forms after stretching on the form of the Nameless** you need to check on heavily changed places: eyebrows and cheekbones. Verification – rendering of all presets of the profile before export.
+- **The price of CPU blending** it grows with the number of talking heads. While the head is new only in the hero, it is one head.
+- **License of forms Mark.** Content Package or Build with Head on Mark carries the text NVIDIA Open Model License and `NOTICE` (user decision 2026-11-13, [facial expressions](face-shapes.md#solution-2026-11-09)). Without this, you don't give such a head away.
+- **Video memory.** Audio2Face adds 1,66 GB to `dev-ubuntu` models that already occupy around 16 GB. The goal of "all on one PC from 16 GB" is moving away from this. LAM it is about 1,1 GB in GPU or is considered to be CPU.
+- **Label delay Inworld.** If it is noticeable, the labels go asynchronously, and the first syllables of the mouth are taken by volume.

@@ -1,50 +1,50 @@
-# Популяционный стенд навигации — 2026-10-18
+# Population navigation test bench — 2026-10-18
 
-Сбор для PPO реализован; **PPO не запускался**. Финальный замер — **2464 решения/с на 8 runner × 100 NPC** (2302 с reset и начальной подготовкой сценариев). На одинаковой физике популяция N=1 точно повторяет `drive` на десяти парах рядом и десяти далеко: совпали исходы, времена и все записанные позиции. Новый независимый замер ученика раунда 2 — **33/60 (55%)**.
+Collection for PPO implemented; **PPO never-start**. Final measurement: **2464 decision/s 8 runner × 100 NPC** (2302 s reset and initial scripting). In the same physics, the population N=1 repeat `drive` ten pairs next to and ten far away: the outcomes, times and all the recorded positions coincided. New independent student measurement round 2 — **33/60 (55%)**.
 
-Два ограничения оставлены явно: одна пара теряет успех при переносе героя при разных наблюдениях NPC; на короткой паре 16,39 м остаток до цели при успехе даёт 6,03–6,09% вместо буквального допуска 5%. Определение награды и критерий успеха не менялись.
+Two limitations are left out: one pair loses success in transferring the hero under different observations NPC; the short 16,39 m balance to the target when successful gives 6,03–6,09% instead of a literal tolerance 5%. The definition of the award and the criterion of success have not changed.
 
-## Устройство
+## Design
 
-[`NavDemos`](../../../OpenGothic/common/navdemos.cpp) использует общий с `drive` путь `observe` / `decide` / `tickEpisode`. Каждый слот владеет своим NPC, GRU, глазом из 238 лучей, памятью, знакомыми дорогами, морковкой, клавишами и RNG. Неизменяемые веса `NavPolicy` общие. Вход — прежний C++ `encode()` v2 / Python `learner_input()` v2: сетка, мировая поза и ответ учителя во вход не добавляются. Глаз, память, клавиши, дороги, морковка, учитель и `NavPolicy` не изменялись.
+[`NavDemos`](../../../OpenGothic/common/navdemos.cpp) uses a common `drive` path `observe` / `decide` / `tickEpisode`. Each slot has its own NPC, GRU, 238 eye, memory, familiar roads, carrots, keys and other keys RNG. Unchangeable weights `NavPolicy` total. Entry - former C++ `encode()` v2 / Python `learner_input()` v2: netting world posture and teacher response are not added to the entrance. Eye, memory, keys, roads, carrots, teacher and `NavPolicy` were unchanged.
 
-Шесть голов независимо выбираются из softmax; сохраняются 15 logits, шесть индексов, шесть log-prob и их сумма. RNG слота задаётся seed и номером NPC, продолжается между эпизодами и не расходует RNG мира. Для замеров остаётся `argmax`.
+Six goals are independently selected from softmax;  15 logits, six indexes, six log-prob and their sum are stored. RNG the slot is given seed and NPC number, continues between episodes and does not consume the RNG of the world. It's still there for measurements `argmax`.
 
-По успеху, потере сознания/смерти или лимиту слот закрывает запись и получает следующую пару из файла. Мир и остальные NPC продолжают жить. GRU, глаз, память и морковка создаются заново; дороги инициализируются у исходного дома актёра перед переносом на старт, как в `drive`. Тела переиспользуются: `World::removeNpc()` сохраняет удалённые NPC до выгрузки мира и на миллионах эпизодов накапливал бы память.
+By success, loss of consciousness/death or limit, the slot closes the record and receives the next pair from the file. The world and the rest of NPC live on. GRU, eye, memory and carrots are re-created; roads are initialized at the original home of the actor before transferring to the start, as in the `drive`. Bodies are reused `World::removeNpc()` retain NPC before the world was unloaded and on millions of episodes would accumulate memory.
 
-Минимальная точка доступа `Npc::resetNavigationEpisode()` доступна только участникам стенда. Она восстанавливает HP, очищает AI-состояние, ragdoll, физическую позу и импульсы. Между тактами пересоздаётся содержащийся `MoveAlgo`: это очищает также таймер отскока, кэши поверхности, множитель скорости и состояние CV. Алгоритм ходьбы не менялся. `body*`, `bodyrunner`, `simulationstep`, `fightalgo`, мост и серверный Python не правились.
+The `Npc::resetNavigationEpisode()` Minimum Access Point is only available to test bench participants. It restores HP, cleanses AI state, ragdoll, physical posture and impulses. Between the bars, the `MoveAlgo` contained is recreated: this also clears the rebound timer, surface caches, speed multiplier and state CV. The walking algorithm hasn't changed. `body*`, `bodyrunner`, `simulationstep`, `fightalgo`, the bridge and server Python were not corrected.
 
-### Одна физика
+### One physics
 
-`navdemos physics cv` закрепляет CharacterVirtual за NPC активного навигационного эпизода: популяцией, `drive`, `drive-current`, учеником и учителем. Минимальный вызов `NavDemos::forceCharacterVirtual()` в `MoveAlgo::useCharacterVirtual()` обходит радиус для живого управляемого человека. Вставки через `fullSimulation()` в `worldobjects.cpp` и `Npc::prepareLivingBody()` оставляют `AiNormal`, анимацию и контактный скелет независимо от расстояния. Внешнее управление приостанавливает родные распорядки одинаково рядом и далеко; физика и анимации продолжаются.
+`navdemos physics cv`  CharacterVirtual is assigned to the NPC of the active navigation episode: population, `drive`, `drive-current`, student and teacher. Minimum call `NavDemos::forceCharacterVirtual()` in `MoveAlgo::useCharacterVirtual()` bypasses the radius for a living controlled person. Inserts via `fullSimulation()` into `worldobjects.cpp` and `Npc::prepareLivingBody()` leave `AiNormal`, animation and contact skeleton behind regardless of distance. External control suspends native routines equally near and far away; physics and animation continue.
 
-`nav_rl.py` включает CV по умолчанию; `--physics native` оставлен для воспроизведения истории. Прежние самостоятельные скрипты `nav_drive.py` и `collect_nav_demos.py` сохраняют native по умолчанию и принимают явный `--physics cv`. Настройки стенда сбрасываются при загрузке мира. **В обычной игре переключение CV ↔ legacy на 20/22 м осталось.**
+`nav_rl.py` includes CV by default; `--physics native` left history-play. The former `nav_drive.py` and `collect_nav_demos.py` standalone scripts keep native by default and take explicit `--physics cv`. Stand settings are reset when the world is loaded. **In a normal game, switching CV ↔ legacy to 20/22 m is left.**
 
-`navdemos hero near|keep` позволяет оставить героя на удалённой точке при `drive`; `drive-current` сохраняет своё прежнее размещение героя. `navdemos kill-slot SLOT AFTER_MS` — однократная проверка смерти популяции: штатные `setRagdollDown(true)` / `prepareRagdoll()`, снятие внешнего управления и полный такт мира для `ZS_Dead` перед закрытием и сбросом.
+`navdemos hero near|keep` it allows you to leave the hero at a remote point in the `drive`; `drive-current` retains its former heroic positioning. `navdemos kill-slot SLOT AFTER_MS` — single check of population death: full-time `setRagdollDown(true)` / `prepareRagdoll()`, de-external controls and full world bar for `ZS_Dead` before closing and resetting.
 
-**Исторические записи учителя и прежние замеры ученика были на смешанной физике.** У старта NPC шёл на CV, после удаления от героя — на legacy. В старой контрольной поездке смена произошла на 85,6 с, первая разница позы с постоянным CV — на 85,7 с. Первые сравнения проверяли разные контроллеры, а не поломку популяции. [Исторические числа](counterexample.json) сохранены; ниже все новые поездки учителя и ученика выполнены с принудительным CV. Старое число 19/27 нельзя напрямую сравнивать с новым 33/60: изменились и пары, и физика.
+**The teacher’s historical records and the student’s previous measurements were on mixed physics.**  NPC started on CV, after moving away from the hero legacy. In the old test trip, the change occurred on the 85,6 s. the first difference of the posture with a constant CV - on 85,7 s The first comparisons were tested by different controllers, not by population breakdowns. [Historical numbers](counterexample.json) preserved; all new trips of the teacher and student are made with compulsory CV. The old 19/27 number cannot be directly compared to the new 33/60: both pairs and physics have changed.
 
-### Запись и пары
+### Record and couples
 
-`episodes/<номер>/samples.bin.gz` — NAVDEMO v2, включая ответ учителя. Рядом `samples.jsonl` описывает применённое действие и награду за следующий интервал `[time_ms, next_time_ms]`, в том числе последний:
+`episodes/<номер>/samples.bin.gz` — NAVDEMO v2, including the teacher's response.  `samples.jsonl` describes the action and reward for the next `[time_ms, next_time_ms]` interval, including the last one:
 
-- `progress_cm` — предыдущая длина Detour от физических ног до цели минус текущая;
-- `arrived`, `blocked`, `fall_damage` (убыль HP в интервале падения), `death`;
-- `jump`, `climb` — выбранные клавиши для штрафа за попытки;
-- `time_ms` — фактическая длительность интервала;
-- длины пути, валидность обеих границ, `terminated` / `truncated`, logits и log-prob.
+- `progress_cm` — previous length of Detour from physical legs to target minus current;
+- `arrived`, `blocked`, `fall_damage` (HP decrease in the fall interval), `death`;
+- `jump`, `climb` — selected keys for penalty for attempts;
+- `time_ms` — factual interval;
+- the length of the path, the validity of both boundaries, `terminated` / `truncated`, logits and log-prob.
 
-При невалидном Detour последнее расстояние удерживается, а оба затронутых интервала получают `path_valid=false`: их нужно маскировать при обучении. В новых проверенных записях таких интервалов **0**. Веса наград не задавались. Есть также `actions.txt`, `trajectory.txt`, `known-paths.jsonl`, метаданные эпизода и популяции. `RECORD=0` выключает потоки шагов, сохраняя итоги и профиль.
+In invalid Detour, the last distance is held, and both affected intervals receive `path_valid=false`: they must be masked during training. In new verified records of such intervals **0**. No weights of awards were given. There are also `actions.txt`, `trajectory.txt`, `known-paths.jsonl`, episode metadata, and population. `RECORD=0` turns off the steps streams, keeping the results and profile.
 
-[`scripts/nav_rl.py`](../../../scripts/nav_rl.py) генерирует именованные пары по шести районам с seed, проверяет полный путь Detour и исключает прошлые пары в обоих направлениях. Новые 60 обучающих/пробных пар и 300 кандидатов теста не пересекаются с **206** прежними неориентированными парами; кандидаты теста также не пересекаются с этими 60 пробными. Список фиксируется файлом. Для следующей генерации обучения нужно включать в `--exclude` весь `reports/navigation` (там уже лежит замороженный тест), старые списки BC и `cv-test/holdout.jsonl`.
+[`scripts/nav_rl.py`](../../../scripts/nav_rl.py) generates named pairs across six seed districts, checks the full Detour path and eliminates past pairs in both directions. New 60 training/test pairs and 300 test candidates do not overlap with **206** previous unoriented pairs; test candidates also do not overlap with these 60 trial. The list is fixed by file. For the next generation of training, you need to include `--exclude` whole `reports/navigation` (The test is frozen), the old lists BC and `cv-test/holdout.jsonl`.
 
-## 1. Скорость
+## 1. Speed
 
-Все NPC — под политикой раунда 2, с глазом и памятью, `sample`, без записи шагов. Мир — 30 Гц, решения — каждые 100 мс, окно — 20 с игры. «Сбор» исключает создание актёров и первые N решений. «Сценарий» включает reset сохранения и создание актёров, исключая первоначальную загрузку runner и сетки. При нескольких runner используется параллельное окно, не сумма времён.
+All right NPC - under the policy of the round 2With an eye and a memory `sample`without a footstep record. The world is 30 Hz, the solutions are every 100 ms, the window is 20 from the game. "Collect" excludes the creation of actors and the first N decisions "The script" includes reset saving and cast creation, excluding the initial runner download and grid. several times runner A parallel window is used, not the sum of time.
 
-Первые четыре строки — ранее выполненная матрица **с принудительным CV**, то есть с принятой физикой. По указанию пользователя повторена только последняя точка на финальном коде. [Исходная матрица и профили](speed-cv-probe.json), [финальные 8×100](speed-cv-final.json).
+The first four lines are the previously executed **forced CV** matrix, that is, with accepted physics. At the user's instruction, only the last point on the final code is repeated. [Initial matrix and profiles](speed-cv-probe.json), [final 8×100](speed-cv-final.json).
 
-| NPC в runner | Runner | Решений | Сбор, решений/с | Сценарий, решений/с |
+| NPC in runner | Runner | Decisions | Collection, decisions/s | Scenario, decisions/c |
 |---:|---:|---:|---:|---:|
 | 20 | 1 | 4 000 | 306,09 | 238,49 |
 | 50 | 1 | 10 001 | 389,98 | 339,21 |
@@ -52,15 +52,15 @@
 | 100 | 4 | 80 010 | 1637,46 | 1503,12 |
 | **100** | **8** | **160 021** | **2463,61** | **2302,28** |
 
-Лучший N — 100. Даже весь вызов с первоначальной загрузкой занял 76,168 с: **2100,90 решений/с**. Порог 1000 пройден. Финальная заявка `0087e4d8f897`: `gq batch`, 28 потоков, `MemoryMax=12G`, без GPU, на общей машине. На восьми runner одновременно живут 800 NPC; 60 пробных пар используются циклически, поэтому часть стартов повторяется. У всех слотов независимые состояния.
+Best N — 100. Even the entire call with the initial download took 76,168 s the: **2100,90 decisions**.  1000 threshold passed. Final `0087e4d8f897`: `gq batch`, 28 streams, `MemoryMax=12G`, without GPU, on a shared machine. Eight runner live together 800 NPC; 60 test pairs are used cyclically, so some starts are repeated. All slots have independent states.
 
-## 2. Эквивалентность и удаление от героя
+## 2. Equivalence and removal from the hero
 
-Заранее взяты первые десять пар [пробного файла](train-pairs.jsonl), без отбора по результатам: это район рынка. Каждая исполнена четырьмя отдельными поездками после reset того же сохранения с seed **18102026**, теми же весами и лимитом **240 с**. Рядом герой стоит в 500 см по Z от старта; далеко — в `NW_FARM1_ENTRANCE_01`. Минимальное расстояние до дальнего героя на всех поездках — **139,15 м**, требовалось ≥100 м.
+The first ten [trial-file](train-pairs.jsonl) pairs were taken in advance, without selection based on the results: this is the market area. Each is executed by four separate rides after reset of the same save with seed **18102026**, the same weights and limit **240 with**. Next, the hero stands in 500 cm on Z from the start; far `NW_FARM1_ENTRANCE_01`. The minimum distance to the far hero on all trips is **139,15 m**, required ≥100 m.
 
-В каждой ячейке ниже `drive` и популяция N=1 дали **одинаковый** результат и время. Максимальная ошибка времени — **0%**, максимальная разница всех записанных позиций — **0 см**. Знак × означает тайм-аут.
+In each cell below `drive` and population N=1 gave **equal** timing. Maximum time error: **0%**, the maximum difference of all recorded positions — **0 cm**. The × sign means timeout.
 
-| Индекс пары | Рядом: drive = N=1, с | Далеко: drive = N=1, с |
+| pair index | Nearby drive = N=1s | Far drive = N=1s |
 |---:|---:|---:|
 | 0 | × 240.000 | ✓ 187.133 |
 | 1 | × 240.000 | × 240.000 |
@@ -73,81 +73,81 @@
 | 8 | × 240.000 | × 240.000 |
 | 9 | ✓ 33.133 | ✓ 33.533 |
 
-Доходимость рядом и далеко — **5/10**. Для четырёх общих успехов дальний вариант не медленнее более чем на 5%. Есть одна потеря успеха (пара 5) и один дополнительный успех (пара 0); это одинаково воспроизводится в `drive` и популяции. Буквальный критерий «каждая near-пара без потери успеха» имеет **одно исключение**. Разрешённый пользователем допуск одной-двух расходящихся пар сохранён; улучшения дальнего варианта не считаются регрессиями. Строгое симметричное сравнение сохранено отдельно и **не выдано за пройденное**: [все результаты и траектории](equivalence-cv.json).
+The yield is near and far — **5/10**. For four general successes, the long-range version is no slower than 5%. There is one loss of success (5) pair and one additional success (couple 0); it is reproduced equally in `drive` and population. The literal criterion "each near pair without losing success" is **exception**. User-authorized tolerance of one or two divergent pairs is saved; long-range improvements are not considered regressions. The symmetrical comparison is maintained separately and **pass-by**: [all results and trajectories](equivalence-cv.json).
 
-Удалённые NPC обновлялись в 30 Гц: у обоих режимов рядом 51 442 кадра / 1 714 733 мс, далеко 51 921 / 1 730 700 мс. Счётчик активного CV — соответственно 51 357 и 51 839 кадров; при одинаковом положении героя оба режима совпали по этим счётчикам.
+Remote NPC updated to 30 Hz: both modes near 51 442 frame / 1 714 733 ms  51 921 / 1 730 700 ms. Active CV Counter – 51 357 and 51 839 frames, respectively; in the same position of the hero, both regimes coincided on these meters.
 
-Три заметных различия near/far начинаются с **разных наблюдений NPC**. Вход `learner_input()` сравнен без мировой позы и подсказок учителя; глаз и память расходятся до первого различия действий и траектории. Это не доказательство урезанного тика или смены физики. Идентификатор увиденного NPC в запись глаза не входит, поэтому конкретный объект по этим данным не назначается причиной.
+The three notable differences in near/far begin with **differential NPC**.  `learner_input()` entrance compared without world posture and teacher tips; eye and memory diverge until the first difference in action and trajectory. This is not proof of a stripped-down tic or a change in physics. The ID of the NPC seen in the eye record is not included, so a specific object is not assigned to the cause.
 
-| Пара | Первая разница входа, с | NPC-лучей рядом / далеко в этот момент | Первое различие действий, с | Первая разница позы >0,1 см, с |
+| Pair | First entry difference, with | NPC-rays near/far away at this moment | The first difference in action, with | First position difference >0,1 sm |
 |---:|---:|---:|---:|---:|
 | 0 | 0,1 | 2 / 0 | 1,3 | 1,4 |
 | 2 | 3,0 | 1 / 0 | 20,2 | 20,3 |
 | 5 | 5,5 | 1 / 0 | 132,5 | 132,6 |
 
-[Различия входов](input-divergence-cv.json). Для пары 5: `NW_CITY_MERCHANT_PATH_12` → `FP_ROAM_CITY_SHEEP_02`; рядом успех за 157,267 с, далеко тайм-аут. При первом разъезде на 132,6 с разница позы 0,514 см; на 133,5 с — 27,879 см. Дополнительные изменения глаза или ходьбы не вносились.
+[Differences in entrances](input-divergence-cv.json). For a couple 5: `NW_CITY_MERCHANT_PATH_12` → `FP_ROAM_CITY_SHEEP_02`; near success over 157,267 s, far away timeout. When you first travel to 132,6 with a difference in position 0,514 cm; on 133,5 s - 27,879 cm. No additional changes in the eye or walking were made.
 
-## 3. Награды, выборка и сброс
+## 3. Awards, sampling and resetting
 
-| Проверка | Результат |
+| Verification | Result |
 |---|---|
-| NAVDEMO v2 ↔ действия ↔ награды | **20 эпизодов, 34 458 решений**; совпали числа записей, времена, применённые клавиши и последние интервалы |
-| Log-prob C++ ↔ NumPy | max **7,76919×10⁻⁹**, допуск 10⁻⁴ |
-| Продвижение равно Dначала − Dконца | все 20 эпизодов; max расхождение **0,000044 см** после JSON-округления |
-| Сумма продвижения равна Dначала ±5% на успехах | **8/10 успехов**; две записи одной короткой пары дают **6,030% / 6,086%**, буквальный порог не выполнен |
-| Невалидный Detour в проверенных интервалах | **0** |
-| Реальная смерть и следующий эпизод того же слота | смерть на 400 мс, закрытие на 433 мс; выполнен `ZS_Dead`, настоящий ragdoll, HP=0; затем HP **280/280**, поза на старте с ошибкой **0 см**, нет down/ragdoll/inAir/climb, GRU/память/морковка/глаз/клавиши чистые |
-| Выборка и награда в прогоне смерти | **15 решений**, награда смерти ровно **1**, ошибка log-prob ≤3,86×10⁻⁹ |
+| NAVDEMO v2 ↔ action ↔ reward | **20 episodes, 34 458 decisions**; the number of records, times, applied keys and last intervals coincided |
+| Log-prob C++ ↔ NumPy | max **7,76919×10⁻⁹**, admission 10⁻⁴ |
+| The progression is equal to D of the beginning - D of the end | all 20 episodes; max  **0,000044 cm** divergence after JSON rounding |
+| The amount of promotion is equal to D at the beginning ± 5% on successes | **8/10 succession**; two entries of one short pair give **6,030% / 6,086%**, the literal threshold is not met |
+| Unable Detour in verified intervals | **0** |
+| Real Death and the Next Episode of the Same Slot | death at 400 ms, closing at 433 ms; performed by `ZS_Dead`, the present ragdoll, HP=0;  HP **280/280**, starting position with **0 cm** error, no down/ragdoll/inAir/climb, GRU/memory/carrot/eye/keyboard clean |
+| Selection and reward in the death chase | **15 decision-making**, death reward is exactly **1**, error log-prob ≤3,86×10⁻⁹ |
 
-[Полная проверка записей](recording-checks-cv.json), [смерть и сброс](death-reset.json). Состояние GRU до смерти было ненулевым, в новом эпизоде — пустое/нулевое перед первым `step()`. Дополнительно сохранён ранний сбор 20 NPC / 60 эпизодов / 600 действий: [проверка](reset-check.json).
+[Full background checks on records](recording-checks-cv.json), [death](death-reset.json).  GRU before death was non-zero, in the new episode - empty/zero before the first `step()`. Additional saved early collection of 20 NPC / 60 episodes/ 600 actions: [check-up](reset-check.json).
 
-Короткая пара 3: `NW_CITY_MERCHANT_SHOP03_FRONT_02` → `FP_SMALLTALK_BEER_02`, стартовая длина **1638,925 см**. Остаток **98,827 / 99,748 см** допустим для успеха `drive` (<100 см), но составляет более 5% короткого маршрута. Награда точно телескопируется до фактической конечной позы; остаток не добавлялся искусственно и радиус успеха не уменьшался. Команда `check` с обычным строгим допуском 5% эти две записи отвергает; для полной проверки арифметики/формата порог суммарного прогресса был отделён и все реальные ошибки сохранены в JSON. Это открытая граница заданного критерия, а не пройденный тест ±5%.
+Short pair 3: `NW_CITY_MERCHANT_SHOP03_FRONT_02` → `FP_SMALLTALK_BEER_02`, starting length **1638,925 cm**. Remainder **98,827 / 99,748 cm** let's do it `drive` (<100)cm, but more than 5% short-route. The reward is accurately telescoped to the actual final pose; the rest was not added artificially and the radius of success was not reduced.  `check` team with the usual strict 5% tolerance rejects these two records; for a complete arithmetic/format check, the threshold of total progress was separated and all real errors were saved in the JSON. It is an open boundary of a given criterion, not a passed test ±5%.
 
-## 4. Независимый набор и ученик раунда 2
+## 4. Independent recruitment and student round 2
 
-[Замороженные 60 пар](holdout-cv.jsonl): **по 10 на каждый район**. Генератор: seed **18102027**, 300 кандидатов, по 50 на район, исключены старые пары и пробный набор. Учитель **v2, CV**, лимит 240 с: первые десять успехов в исходном порядке района. Его команда — `navdemos start-v2`, общий с `drive` исполнитель; действия детерминированно задаёт учитель, выборки из softmax у него нет. Потребовалась **81 попытка**, недобора нет. Параллельность отбора не меняет порядок внутри района. [Итог отбора](qualification-cv.json), [все попытки](teacher-attempts-cv.json).
+[Frozen 60 pairs](holdout-cv.jsonl): ** 10 for each district**. Generator: seed **18102027**, 300 candidates, by 50 per district, excluded old pairs and trial set.  **v2, CV** teacher, 240 limit with: first ten successes in the initial order of the district. His team is `navdemos start-v2`, a common performer with `drive`; the teacher determines the actions, the samples from softmax he does not have.  **81 try** required, no shortage required. Parallel selection does not change the order within the district. [Selection](qualification-cv.json), [try](teacher-attempts-cv.json).
 
-Сначала завершён отбор всех районов и записан неизменяемый `holdout.jsonl`, затем запущен ученик. Веса не использовались при квалификации; пары после результатов ученика не менялись. Этот набор и его успешные записи учителя дальше предназначены **только для финальных замеров**, не для обучения, настройки наград или выбора весов.
+First, the selection of all districts is completed and the immutable `holdout.jsonl` is recorded, then the student is launched. Weights were not used in qualifying; the couples did not change after the student’s results. This set and its successful teacher records are further intended to be **final measurements only**, not for teaching, tuning awards or weight selection.
 
-Ученик: `/home/kaifaty/gothic-ai/nav-bc2/round2/run/policy.navbc`, SHA-256 `2c6623d9adfe3930737d4a6fda59c7f75c781c1556d4a652f7d22b5ecf23132a` (до и после замера одинаков). **Нынешний `drive`, один NPC на runner, argmax, CV, 240 с**, без DAgger: beta=0, решений под учителем **0**. Восемь независимых runner; перед каждой парой reset сохранения.
+Student: `/home/kaifaty/gothic-ai/nav-bc2/round2/run/policy.navbc`, SHA-256 `2c6623d9adfe3930737d4a6fda59c7f75c781c1556d4a652f7d22b5ecf23132a` (before and after measurement the same). **Current `drive`, one NPC per runner, argmax, CV, 240 with**, without DAgger: beta=0, teacher-based decisions **0**. Eight independents runner; before each reset pair of preservation.
 
-Время — медиана успешных / всех поездок. `blocked` — прежняя метрика езды: в окне 3 с поступал поступательный ввод ≥1,5 с, а горизонтальное смещение <50 см. «Поворот» — доля решений с поворотом без forward/strafe. Последний столбец — число эпизодов с хотя бы одним окном 3 с со смещением ≤25 см, включая поворот и простой; это не подмена `blocked`.
+Time – median of successful/all trips. `blocked` — previous driving metric: in the window 3 c the incremental input ≥1,5 c, and horizontal displacement <50 see "Turn" – the proportion of decisions with a turn without forward/strafe. The last column is the number of episodes with at least one 3 window with a displacement of ≤25 cm, including a rotation and a simple; it's not a substitute `blocked`.
 
-| Район | Учитель: успехи / попытки | Ученик: дошёл | Время успеш./все, с | blocked, с | Эпизодов blocked | Поворот, % решений | Малое смещение ≥3 с, эп. |
+| District | Teacher: Successes/Attempts | Apprentice: Got it | Time's up | blocked, with | Episodes blocked | Turn, percent of decisions | Small displacement ≥3 s, ep. |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Порт | 10/12 | 3/10 | 43.500 / 240.000 | 361.8 | 3 | 48.26 | 7 |
-| Лобарт | 10/14 | 8/10 | 50.666 / 53.333 | 222.1 | 3 | 28.55 | 4 |
-| Рынок | 10/13 | 3/10 | 21.867 / 240.000 | 641.5 | 4 | 31.51 | 7 |
-| Онар | 10/13 | 6/10 | 38.367 / 43.150 | 532.6 | 5 | 6.62 | 5 |
-| Портовые улицы | 10/11 | 7/10 | 38.767 / 60.883 | 193.6 | 3 | 13.57 | 6 |
-| Верхний квартал | 10/18 | 6/10 | 92.034 / 216.517 | 3.2 | 1 | 44.34 | 5 |
-| **Всего** | **60/81** | **33/60 (55%)** | **38.767 / 154.284** | **1954.8** | **19** | **31.70** | **34** |
+| Port port | 10/12 | 3/10 | 43.500 / 240.000 | 361.8 | 3 | 48.26 | 7 |
+| Lobart | 10/14 | 8/10 | 50.666 / 53.333 | 222.1 | 3 | 28.55 | 4 |
+| Market | 10/13 | 3/10 | 21.867 / 240.000 | 641.5 | 4 | 31.51 | 7 |
+| nahar | 10/13 | 6/10 | 38.367 / 43.150 | 532.6 | 5 | 6.62 | 5 |
+| Port streets | 10/11 | 7/10 | 38.767 / 60.883 | 193.6 | 3 | 13.57 | 6 |
+| Upper quarter | 10/18 | 6/10 | 92.034 / 216.517 | 3.2 | 1 | 44.34 | 5 |
+| **Totally** | **60/81** | **33/60 (55%)** | **38.767 / 154.284** | **1954.8** | **19** | **31.70** | **34** |
 
-[Все метрики и 60 эпизодов](learner-metrics-cv.json). Зафиксированы **46** интервалов blocked, максимальный — **230 с**; 84 серии окон малого смещения в 34 эпизодах. Все 27 неудач завершились лимитом: по последним 10 с **25** — `no_motion`, **1** — `local_motion`, **1** — `moving_at_timeout`. Определения и исходные значения сохранены в данных; эпизоды не исключались.
+[All metrics and 60 episodes](learner-metrics-cv.json).  **46** of blocked intervals, maximum — **230 with**; 84 small-shift windows in 34 episodes. All 27 failures ended in the limit: on the latest 10 s the **25** — `no_motion`, **1** — `local_motion`, **1** — `moving_at_timeout`. Definitions and reference values are stored in the data; episodes were not excluded.
 
-## Проверки и данные на Ryzen
+## Checks and data on Ryzen
 
-- Linux, `gq batch`: собраны `Gothic2Notr` и `gothic-body-runner`; финальные CV-скорость, 40 сравнительных поездок, реальная смерть со сбросом, квалификация 81 пары и замер ученика на всех 60.
-- `scripts/tests/test_nav_demos.py`, `test_nav_drive.py`, `test_nav_rl.py`: **75 passed за 1,19 с**. Проверены исключения и порядок пар, softmax, порча записей, часы/клавиши, физика при resume, раздельные выходы runner, четыре режима сравнения и обнаружение загрязнённого сброса.
-- Mac: финальная **компиляция** обоих targets завершилась с кодом 0. Игра и модели не запускались. Полный pytest и e2e не запускались.
+- Linux, `gq batch`: collected by `Gothic2Notr` and `gothic-body-runner`; final CV speed, 40 comparative trips, real-life reset death, 81 pair qualification and student measurement at all 60.
+- `scripts/tests/test_nav_demos.py`, `test_nav_drive.py`, `test_nav_rl.py`: **75 passed  1,19 with**. Exclusions and pair order, softmax, record corruption, clock/keyboard, resume physics, separate runner outputs, four comparison modes and polluted reset detection.
+- Mac: final **compilation** both targets finished with code 0. The game and the models didn't start.  pytest and e2e are not fully operational.
 
-Все пути ниже относительно **`/home/kaifaty/gothic-ai/nav-rl/`**, пути runner передавались абсолютными:
+All paths are lower relative to **`/home/kaifaty/gothic-ai/nav-rl/`**, the runner paths are transmitted by absolutes:
 
-| Путь | Содержимое |
+| Path | Contents |
 |---|---|
-| `source/`, `build.sh` | исходники и повторяемая сборка |
-| `train-pairs/pairs.jsonl` | 60 пар для популяции и сравнений |
-| `speed-n{20,50,100}-r1/`, `speed-n100-r4/` | исходная матрица на CV |
-| `cv-speed-n100-r8/` | повтор 8×100 на финальном коде, профили |
-| `cv-death-reset/death-population/episodes/` | смерть слота и следующий чистый эпизод, NAVDEMO и награды |
-| `cv-equivalence/{drive-near,pop-near,drive-far,pop-far}/` | все 40 поездок; пары в `selected-pairs.jsonl`, итоги/проверки/различия входов рядом |
-| `test-pool/pairs.jsonl` | 300 кандидатов с Detour; не финальный тест |
-| `cv-test/holdout.jsonl`, `cv-test/teacher/` | замороженные 60 пар и все 81 новая CV-попытка учителя |
-| `cv-test-drive/drive-workers/w*/dagger/validation/` | все 60 записей ученика; имя `dagger` унаследовано от `drive`, DAgger выключен |
-| `cv-test-metrics/metrics.json` | итоговые и порайонные метрики ученика |
-| `cv-*.sh`, `cv-*.log`, `nav-rl-cv-mac-{configure,build}.log` | команды и журналы сборок, проверок, прогонов |
-| `equivalence-attempt1/`, `equivalence/`, `test/teacher/` | сохранённая история сравнений и отбора на старой/смешанной физике; для новых результатов не использовалась |
+| `source/`, `build.sh` | source and repeatable assembly |
+| `train-pairs/pairs.jsonl` | 60 steam population and comparison |
+| `speed-n{20,50,100}-r1/`, `speed-n100-r4/` | baseline CV |
+| `cv-speed-n100-r8/` | repeat 8×100 on the final code, profiles |
+| `cv-death-reset/death-population/episodes/` | slot death and next clean episode, NAVDEMO and awards |
+| `cv-equivalence/{drive-near,pop-near,drive-far,pop-far}/` | all 40 trips; pairs in `selected-pairs.jsonl`, results/checks/input differences near |
+| `test-pool/pairs.jsonl` | 300 candidate Detour; non-final |
+| `cv-test/holdout.jsonl`, `cv-test/teacher/` | frozen 60 pairs and all 81 new CV teacher attempt |
+| `cv-test-drive/drive-workers/w*/dagger/validation/` | all 60 student records;  `dagger` is inherited from `drive`, DAgger is turned off |
+| `cv-test-metrics/metrics.json` | final and district metrics of the student |
+| `cv-*.sh`, `cv-*.log`, `nav-rl-cv-mac-{configure,build}.log` | teams and logs of assemblies, inspections, runs |
+| `equivalence-attempt1/`, `equivalence/`, `test/teacher/` | preserved history of comparisons and selection in old/mixed physics; new results are not used |
 
-Финальные заявки: сборка и смерть `7c468e7ce292` (6 потоков/8G), скорость `0087e4d8f897` (28/12G), учитель `c06c522742af` (20/8G), 40 поездок `7db796125191` (8/4G), проверка записей и окончательная агрегация `61aec791dd2d` (8/4G), ученик `d54dccbdc4d4` (28/12G). Агрегация повторена по готовым записям без повторных поездок: улучшения far отделены от регрессий; все симметричные отклонения сохранены. Одновременно собственным заявкам выделялось не более **12G**. Перед прогонами выполнялся `df -h ~`; чужие папки и обучение боевого тела не менялись.
+Final bids: Assembly and death `7c468e7ce292` (6 flow/8G), speed `0087e4d8f897` (28/12G), teacher `c06c522742af` (20/8G), 40 trip `7db796125191` (8/4G), checking records and final aggregation `61aec791dd2d` (8/4G)pupil `d54dccbdc4d4` (28/12G). Aggregation repeated from finished records without repeated trips: far improvements separated from regressions; all symmetrical deviations are preserved. At the same time, no more applications were made **12G**. Before the run was carried out `df -h ~`; other people's folders and training of the combat body did not change.
 
-После завершения удалены собственные `build/` на Mac и Ryzen, исходники и данные оставлены. Для воспроизведения сначала выполнить `build.sh` через `gq batch`. Скрипты `cv-qualify.sh`, `cv-equivalence.sh`, `cv-speed.sh`, `cv-drive-test.sh`, `cv-check.sh` сохраняют точные команды с абсолютными путями; их также запускать отдельными заявками `gq batch`, суммарно ≤12G. Для нового замера теста нужен новый каталог вывода `drive` с прежним `holdout.jsonl`; квалификация и подбор пар после оценки не повторяются.
+After completion, their own `build/` on Mac and RyzenSources and data are left behind. To play back, first perform `build.sh` through `gq batch`.  `cv-qualify.sh`, `cv-equivalence.sh`, `cv-speed.sh`, `cv-drive-test.sh`, `cv-check.sh` scripts keep accurate commands with absolute paths; they are also run by individual `gq batch` applications, in total ≤12G. For a new test measurement, a new `drive` output directory with the previous one is needed `holdout.jsonl`; qualifications and matching after evaluation are not repeated.

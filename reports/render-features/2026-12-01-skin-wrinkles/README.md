@@ -1,64 +1,64 @@
-# Динамические карты морщин кожи (Wrinkle Maps) в скин-шейдере
+# Dynamic maps of skin wrinkles (Wrinkle Maps) in the skin shader
 
-2026-12-01. Фаза R5, шаг 4 [плана RPG-движка](../../engine/2026-11-30-standalone-rpg-engine/README.md#7-принятые-решения-2026-11-30-уточнены-2026-12-01), завершение подхода 2 лицевой анимации (ARKit 52 + Combo Correctives + Dynamic Wrinkle Maps) поверх [Separable Skin SSS](../2026-12-01-skin-sss/README.md) и `FaceRig::wrinkleWeights()`.
-
----
-
-## 1. Цель
-
-Оживить микрорельеф кожи лица во время мимики (нахмуривание, удивление, прищур, улыбка) на уровне современных RPG без увеличения числа костей, вершин или проходов рендера:
-- до **4 независимых анатомических зон морщин** на одного персонажа (`wrinkle_zones` в `*.face.json`, например лоб, межбровье, «гусиные лапки» у глаз, носогубные складки);
-- интенсивность каждой зоны управляется весами `FaceRig::wrinkleWeights()` (`Tempest::Vec4`, `[0..1]⁴`) индивидуально для каждого NPC в кадре;
-- при нейтральном лице (`wrinkles == 0`) результат побайтно совпадает с базовым PBR-материалом кожи;
-- поры и базовый микрорельеф кожи не «замыливаются» при появлении морщин, а сами морщины проходят через уже работающее сглаживание бликов (`specularAaScreen`) и Separable SSS.
+2026-12-01.  R5 phase, 4 [ RPG engine](../../engine/2026-11-30-standalone-rpg-engine/README.md#7-decisions-taken-2026-11-30-updated-2026-12-01) step, 2 approach completion animation (ARKit 52 + Combo Correctives + Dynamic Wrinkle Maps) over [Separable Skin SSS](../2026-12-01-skin-sss/README.md) and `FaceRig::wrinkleWeights()`.
 
 ---
 
-## 2. Эталон с числами и чужие решения
+## 1. Goal
 
-### Как делают в индустрии
-- **Christopher Oat (SIGGRAPH 2007, «Animated Wrinkle Maps») и UE5 MetaHuman (`MF_WrinkleMap`):**
-  - Вместо 4 отдельных карт нормалей (4× VRAM и 4 выборки) используются **2 обязательные текстуры** в развёртке лица:
-    1. **RGBA-маска зон (`mask`)** — 4 пространственно непересекающиеся зоны лица в каналах `R` (лоб), `G` (межбровье), `B` (периорбитальная зона), `A` (носогубная зона). Линейный UNORM.
-    2. **Карта нормалей морщин (`normal`)** — касательная карта складок в стандартном формате DXT5nm (`ag`).
-    3. **Опциональная карта ORM/полостей морщин (`orm`)** — `R = AO` внутри складок, `G = roughness` сжатой кожи; без неё микровпадина оценивается по крутизне самой нормали морщины `|wn.xy| · w`.
-  - Эффективный вес пикселя: `w = clamp(dot(mask, weights) * strength, 0.0, 1.0)`.
-- **Смешивание нормалей (Barré-Brisebois & Hill 2012, «Blending in Detail»):**
-  - **Ловушка 1 — линейный `mix(N0, Nw, w)`:** при `w → 1` стирает поры базовой карты нормалей, а на дельта-картах сплющивает склон.
-  - **Ловушка 2 — наивное сложение XY (UDN):** на глубоких складках (`45–65°`, межбровье, лоб) теряет кривизну.
-  - **Решение — Reoriented Normal Mapping (RNM):**
+Revive the facial skin microrelief during facial expressions (frowling, surprise, squint, smile) at the level of modern RPG without increasing the number of bones, peaks or render passes:
+- up to **4 independent anatomical zones of wrinkles** per character (`wrinkle_zones` in `*.face.json`, e.g. forehead, eyebrow, "crow's feet at" the eyes, nasolabial folds);
+- the intensity of each zone is controlled by `FaceRig::wrinkleWeights()` (`Tempest::Vec4`, `[0..1]⁴`) weights individually for each NPC in the frame;
+- with neutral face (`wrinkles == 0`), the result coincides with the basic PBR skin material;
+- pores and basic skin microrelief are not "washed" when wrinkles appear, and the wrinkles themselves pass through the already working glare smoothing (`specularAaScreen`) and Separable SSS.
+
+---
+
+## 2. Standard with numbers and other people's decisions
+
+### How they do in the industry
+- **Christopher Oat (SIGGRAPH 2007, "Animated Wrinkle Maps") and UE5 MetaHuman (`MF_WrinkleMap`):**
+  - Instead of 4 of individual normal maps (4× VRAM and 4 samples), **2 textures** is used in the face scan:
+    1. **RGBA-zone-mask (`mask`)** — 4 spatially non-intersecting areas of the face in the channels `R` (forehead), `G` (interbrow), `B` (periorbital zone), `A` (nonono-abial zone). Linear UNORM.
+    2. **Map of wrinkles normal (`normal`)** — tangential map of folds in standard format DXT5nm (`ag`).
+    3. **Optional ORM/Wrinkle Cavities Card (`orm`)** — `R = AO` inside the folds, `G = roughness` compressed skin; without it, the microtrench is estimated by the steepness of the normal wrinkle itself `|wn.xy| · w`.
+  - Effective pixel weight: `w = clamp(dot(mask, weights) * strength, 0.0, 1.0)`.
+- **Mixing of normals (Barré-Brisebois & Hill 2012, "Blending in Detail"):**
+  - **The 1 Trap is linear `mix(N0, Nw, w)`:**  `w → 1` erases the pores of the base normal map, and on delta cards flattens the slope.
+  - **The 2 Trap is a Naive Addition XY (UDN):** deep folds (`45–65°`, eyebrow, forehead) lose curvature.
+  - **Solution — Reoriented Normal Mapping (RNM):**
     - `detailN = normalize(vec3(wn.xy * w, mix(1.0, wn.z, w)))`
     - `t = baseN + vec3(0, 0, 1)`, `u = detailN * vec3(-1, -1, 1)`, `res = normalize(t * dot(t, u) - u * t.z)`.
-    - Точное тождество `RNM(baseN, (0,0,1)) == baseN` при `w = 0` и `RNM((0,0,1), detailN) == detailN` при отсутствии базовой карты нормалей; поворачивает базовые поры вдоль склона динамической складки за 5 FMA.
-- **Микрозатенение складок (cavity):**
-  - В глубине динамической складки свет рассеивается слабее (эффект полости): при отсутствии `wrinkle.orm` крутизна `crease = clamp(length(wn.xy) * w, 0, 1)` деликатно понижает `outOrm.r *= 1 - cavity * crease` (по умолчанию `cavity = 0.15`, диапазон `[0..0.5]`) и `outDiffuse.rgb *= 1 - 0.5 * cavity * crease` (до `~7.5 %` строго внутри складки, `0 %` на гладкой коже). С `wrinkle.orm` используется реальный `wOrm.r` (AO) и `wOrm.g` (roughness).
-- **Ловушка 3 — мерцание бликов на складках под TAA:**
-  - Смешивание морщин должно выполняться **до** `specularAaScreen` в `main.frag`, чтобы Kaplanyan–Tokuyoshi автоматически гасил субпиксельный блеск складок при разговоре и движении головы.
+    -  `RNM(baseN, (0,0,1)) == baseN` Identity in `w = 0` and `RNM((0,0,1), detailN) == detailN` without a Basic Normal Map; rotates the base pores along the slope of the dynamic fold 5 FMA.
+- **Microsatting of folds (cavity):**
+  - In the depth of the dynamic fold, light is scattered weaker (cavity effect): in the absence of `wrinkle.orm`, the steepness of `crease = clamp(length(wn.xy) * w, 0, 1)` delicately lowers `outOrm.r *= 1 - cavity * crease` (by default `cavity = 0.15`,  `[0..0.5]` range) and `outDiffuse.rgb *= 1 - 0.5 * cavity * crease` (up to `~7.5 %` strictly inside the fold, `0 %` on smooth skin).  `wrinkle.orm` uses real `wOrm.r` (AO) and `wOrm.g` (roughness).
+- **The 3 trap - flickering of glare in the folds under TAA:**
+  - Wrinkle mixing must be performed by **up to** `specularAaScreen` in `main.frag` so that Kaplanyan–Tokuyoshi automatically extinguishes the subpixel luster of the folds when talking and moving the head.
 
 ---
 
-## 3. Возможности и ограничения нашего движка
+## 3. The capabilities and limitations of our engine
 
-Аудит `OpenGothic/common/graphics/` и `OpenGothic/shader/materials/`:
-1. **Слоты текстур (`DrawBuckets::fringeMaps` и `BucketGpu`, 144 байта):**
-   - `DrawBuckets` уже хранит тройки `(tex, normal, orm)` в `fringeMaps` с единым bindless-индексом `BucketGpu::fringeTex` и не-bindless биндингами `L_FringeMain` / `L_FringeNormal` / `L_FringeOrm` (`fringeTexture(0|1|2, ...)`).
-   - На материале кожи (`BK_SSS`) поля `fringeTex`, `fringeScale`, `fringeTop0`, `fringeTop1` свободны (кожа никогда не использует `BK_FRINGE` / `BK_GROUND` / `BK_VERGE` / `BK_TRACK`).
-   - Выделяется один новый бит флагов ведра **`BK_WRINKLE = 0x20000000`** (бит 29; `sizeof(BucketGpu) == 144` и дескрипторные привязки не меняются).
-   - Укладка: `fringeTex → {mask, normal, orm ? orm : fallback}`, `fringeScale = strength`, `fringeTop0 = cavity`, `fringeTop1 = orm ? 1.0 : 0.0`.
-   - Текстуры `wrinkle.{mask,normal,orm}` включаются в `Resources::implTextureDemand`, чтобы стриминг мипов подгружал их вместе с картами лица.
-2. **Поэкземплярные веса морщин (`FaceRig::wrinkleWeights()` → `main.frag`):**
-   - `InstanceDesc` занимает ровно 64 байта (`pos[4][3]`, `fatness`, `animPtr`, `deformPtr`, `deformCount`).
-   - **Ловушка в `visibility_pass.comp:307` и `main.vert:459,465`:** на `T_OBJ` старшие биты `animPtr` — `BoughJointTag` (бит 31, `0x80000000`) и `CanopyVertexNormal` (бит 30, `0x40000000`) — читаются без проверки типа материала.
-   - **Решение — упаковка 4 × 7 бит в младшие 28 бит (`0..27`)**:
-     - квантование `0..127` (шаг `1/127 ≈ 0.0079`, макс. ошибка `< 0.4 %`), старшие 4 бита (`28..31`) **всегда 0** — коллизия с `BoughJointTag` и `CanopyVertexNormal` исключена математически, `visibility_pass.comp` не затрагивается;
-     - для `T_OBJ` (`GltfHeadMesh` + `FaceRig`) слово хранится в `InstanceDesc::animPtr`; для `T_SKINING` (будущие цельные скиннинговые персонажи) — в неиспользуемом `InstanceDesc::deformPtr` (при `deformCount == 0`);
-     - обновление стоит **4 байта** в `instanceMem` только в те кадры, когда упакованные веса реально изменились;
-     - в `main.vert` (и `meshShader`) при `defined(GBUFFER_MOTION) && defined(MATERIAL_MAPS) && !defined(TREE_BOUGH_CARDS)` (`MAT_WRINKLE`) передаётся один `layout(location = 6) flat uint wrinkleOut → wrinkleIn` в `main.frag` (локация 6 свободна во всех G-buffer вариантах объектов, до `boughFadeIn` на локации 7).
-3. **Выключатель:** `OPENGOTHIC_WRINKLE_MAPS=0` (по умолчанию включено; программный сеттер `SkinWrinkle::setEnabled` для тестов). При `0` флаг `BK_WRINKLE` не ставится и `setWrinkles` не пишет в инстанс.
+ `OpenGothic/common/graphics/` audit and `OpenGothic/shader/materials/`:
+1. **Texture Slots (`DrawBuckets::fringeMaps` and `BucketGpu`, 144 bytes):**
+   - `DrawBuckets` already keeps threes `(tex, normal, orm)` in `fringeMaps` single-handed bindless-indexed `BucketGpu::fringeTex` neither-bindless brining `L_FringeMain` / `L_FringeNormal` / `L_FringeOrm` (`fringeTexture(0|1|2, ...)`).
+   - On the skin material (`BK_SSS`), the fields `fringeTex`, `fringeScale`, `fringeTop0`, `fringeTop1` are free skin (never uses any of the other fields `BK_FRINGE` / `BK_GROUND` / `BK_VERGE` / `BK_TRACK`).
+   - One new bit of the **`BK_WRINKLE = 0x20000000`** (bucket flags bit is highlighted 29; `sizeof(BucketGpu) == 144` and the descriptor bindings don't change).
+   - Laying: `fringeTex → {mask, normal, orm ? orm : fallback}`, `fringeScale = strength`, `fringeTop0 = cavity`, `fringeTop1 = orm ? 1.0 : 0.0`.
+   -  `wrinkle.{mask,normal,orm}` textures are incorporated into `Resources::implTextureDemand` to be loaded with face maps by streaming meeps.
+2. **Exemplary weights of wrinkles (`FaceRig::wrinkleWeights()` → `main.frag`):**
+   - `InstanceDesc` it takes up exactly 64 byte (`pos[4][3]`, `fatness`, `animPtr`, `deformPtr`, `deformCount`).
+   - **The trap in `visibility_pass.comp:307` and `main.vert:459,465`:**  `T_OBJ` is the highest bit `animPtr` — `BoughJointTag` (31, `0x80000000`) and `CanopyVertexNormal` (30, `0x40000000`) – read without checking material type.
+   - **Solution: Packing 4 × 7 bits into lower 28 bits (`0..27`)**:
+     - quantization of `0..127` ( `1/127 ≈ 0.0079` step, max. error `< 0.4 %`),  4 bit (`28..31`) **always 0** - collision with `BoughJointTag` and `CanopyVertexNormal` excluded mathematically, `visibility_pass.comp` not affected;
+     - for `T_OBJ` (`GltfHeadMesh` + `FaceRig`) the word is stored in `InstanceDesc::animPtr`;  `T_SKINING` (future whole skinning characters) – in unused `InstanceDesc::deformPtr` (when `deformCount == 0`);
+     - refreshment **4 byte** in `instanceMem` only in those shots when the packaged weights really changed;
+     -  `main.vert` (and `meshShader`) at `defined(GBUFFER_MOTION) && defined(MATERIAL_MAPS) && !defined(TREE_BOUGH_CARDS)` (`MAT_WRINKLE`) one `layout(location = 6) flat uint wrinkleOut → wrinkleIn` is transmitted to `main.frag` (location 6 is free in all G-buffer variants of objects, up to `boughFadeIn` at the location 7).
+3. **Disable switch:** `OPENGOTHIC_WRINKLE_MAPS=0` (default-on;  `SkinWrinkle::setEnabled` software setter for tests).  `0` does not include a `BK_WRINKLE` flag and `setWrinkles` does not send an instance.
 
 ---
 
-## 4. Формат в `materials.json`
+## 4. Format in `materials.json`
 
 ```json
 "HERO_HEAD_SKIN": {
@@ -76,38 +76,38 @@
 }
 ```
 
-Строгий разбор (как у `fringe` / `eye` / `skin`):
-- `mask` и `normal` — обязательные относительные пути `.dds` без `..`;
-- `orm` — опциональный путь `.dds`;
-- `strength` ∈ `(0, 2]` (по умолчанию `1.0`), `cavity` ∈ `[0, 0.5]` (по умолчанию `0.15`);
-- запрещены конфликты с `hair`, `strand`, `eye`, `projection`, `grass`, `verge`, `track` и явным `"skin": false`; при отсутствии поля `"skin"` материал с `"wrinkle"` автоматически помечается как кожа (`skin = true`).
+Strictly parsing (as in the case of `fringe` / `eye` / `skin`):
+- `mask`  `normal` is the mandatory relative path of `.dds` without `..`;
+- `orm` — optional `.dds`;
+- `strength` ∈ `(0, 2]` ( `1.0`), `cavity` ∈ `[0, 0.5]` (default `0.15`);
+- conflicts with `hair`, `strand`, `eye`, `projection`, `grass`, `verge`, `track` and explicit `"skin": false`; if there is no `"skin"` field, the `"wrinkle"` material is automatically labeled as skin (`skin = true`).
 
 ---
 
-## 5. Критерии приёмки
+## 5. Acceptance criteria
 
-1. **CPU-тесты (`gothic-facerig-test`):** упаковка/распаковка 4×7 бит (`(bits & 0xF0000000u) == 0`, точные `0` и `1`, clamp, точность `< 0.005`), математика `blendNormalRnm` (тождество при `w=0`, чистая дельта при отсутствии базовой нормали, единичная длина, монотонность, cavity), строгий парсер `"wrinkle"` в `materials.json` (валидные записи и отказы).
-2. **Живой GPU-контракт без файлов Готики (`gothic-skin-wrinkle-test`, Metal на Mac + Vulkan на Ryzen):** рендер освещённого квадрата кожи с синтетическими DDS `mask` + `normal` + `orm` через настоящий `WorldView` + `Renderer`:
-   - `wrinkles = (0,0,0,0)` совпадает с `OPENGOTHIC_WRINKLE_MAPS=0` (нулевой сдвиг в покое);
-   - `wrinkles = (1,0,0,0)` меняет освещение **только** в зоне `R` маски, зоны `G/B/A` неизменны;
-   - `wrinkles = (0,1,0,0)` меняет освещение **только** в зоне `G` маски, зона `R` неизменна;
-   - визуальная проверка сравнительной склейки кадров (neutral vs zone0 vs zone1 vs off).
-3. **Регрессия и слои:** `engine-platform-link`, `engine-rpg-link`, `scripts/island.sh` на Ryzen (слой `platform` затронут!), `check_ashvale_visual.py` (9/9), e2e `SCENARIO=load_rewind`, `engine_layers.py`, `debt.py`, `large_files.py`, зелёный CI.
+1. **CPU-test (`gothic-facerig-test`):**  4×7 bit packaging/unpacking (`(bits & 0xF0000000u) == 0`, exact `0` and `1`, clampprecision `< 0.005`), mathematics `blendNormalRnm` (identity in `w=0`, net delta in the absence of a baseline normal, unit length, monotony, cavity), strict `"wrinkle"` parser in `materials.json` (valid records and failures).
+2. **Live GPU contract without Gothic files (`gothic-skin-wrinkle-test`, Metal on Mac + Vulkan on the Internet Ryzen):** render of illuminated squared skin with synthetic DDS `mask` + `normal` + `orm` through the real `WorldView` + `Renderer`:
+   - `wrinkles = (0,0,0,0)` it is the same as `OPENGOTHIC_WRINKLE_MAPS=0` (zero shift at rest);
+   - `wrinkles = (1,0,0,0)` changes the **only** lighting in the `R` mask area, the `G/B/A` zones are unchanged;
+   - `wrinkles = (0,1,0,0)` changes the **only** lighting in the `G` mask area, the `R` zone is unchanged;
+   - visualization staff (neutral vs zone0 vs zone1 vs off).
+3. **Regression and layers:** `engine-platform-link`, `engine-rpg-link`, `scripts/island.sh`  Ryzen ( `platform` layer affected!), `check_ashvale_visual.py` (9/9), e2e `SCENARIO=load_rewind`, `engine_layers.py`, `debt.py`, `large_files.py`, green CI.
 
 ---
 
-## 6. Итоги реализации и проверок (2026-12-01)
+## 6. Results of implementation and audits (2026-12-01)
 
 - **macOS (Clang + Apple M1 Pro Metal, vertex shader path `meshlets = 0`):**
-  - `engine-platform-link` (25/25), `engine-rpg-link` (26/26), `Gothic2Notr` — 0 предупреждений/ошибок.
-  - `gothic-facerig-test`: **1 793** проверки пройдены (включая 4×7-бит упаковку, инвариант `(bits & 0xF0000000u) == 0`, RNM, cavity и строгий разбор `materials.json`).
-  - `gothic-taa-test`: **12 761** проверка пройдена (совместимость с `SkinSss` подтверждена).
-  - `gothic-gltf-skin-test` и `gothic-platform-draw-test` (22 проверки) — пройдены.
-  - `gothic-skin-wrinkle-test`: **50/50** проверок пройдены (`zone0(R) Δluma = 115,5`, `zone1(G) Δluma = 117,0`, `zone3(A) Δluma = 116,7`; все неактивные зоны `≤ 0,11`; `OPENGOTHIC_WRINKLE_MAPS=0` — `≤ 0,04`; визуально проверена склейка 5 кадров `.bench-out/skin-wrinkle-mac/skin_wrinkle_strip.png`).
-  - `scripts/check_ashvale_visual.py`: **9/9** кадров 2560×1440 `ALL PASSED`.
-  - Живой e2e Gothic II `SCENARIO=load_rewind scripts/e2e.sh`: **4/4 `done`**, кэш базы не изменился.
+  - `engine-platform-link` (25/25), `engine-rpg-link` (26/26), `Gothic2Notr` — 0 warnings/errors.
+  - `gothic-facerig-test`: **1 793** checks passed (including 4×7-bit packaging, `(bits & 0xF0000000u) == 0`, RNM, cavity and strict parsing `materials.json`).
+  - `gothic-taa-test`: **12 761** check passed (compatibility with `SkinSss` confirmed).
+  - `gothic-gltf-skin-test`  `gothic-platform-draw-test` (22) tests are completed.
+  - `gothic-skin-wrinkle-test`: **50/50** check-ups passed (`zone0(R) Δluma = 115,5`, `zone1(G) Δluma = 117,0`, `zone3(A) Δluma = 116,7`; quiescent `≤ 0,11`; `OPENGOTHIC_WRINKLE_MAPS=0` — `≤ 0,04`; visually checked the gluing of 5 frames `.bench-out/skin-wrinkle-mac/skin_wrinkle_strip.png`).
+  - `scripts/check_ashvale_visual.py`: **9/9** staff 2560×1440 `ALL PASSED`.
+  - Alive e2e Gothic II `SCENARIO=load_rewind scripts/e2e.sh`: **4/4 `done`**The base cache hasn't changed.
 - **Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, mesh shader path `meshlets = 1`, `ray query = 1`, `gi = 1`, `vsm = 1`, `skin sss = on`):**
-  - `scripts/island.sh`: **`passed: true`, 835 проверок, 1 488 путей под `strace`, `forbidden_paths: []`**.
-  - `engine-platform-link`, `engine-rpg-link`, `gothic-facerig-test`, `gothic-taa-test`, `gothic-platform-draw-test` (22) — все пройдены.
-  - `gothic-skin-wrinkle-test`: **50/50** проверок пройдены (`zone0(R) Δluma = 122,3`, `zone1(G) Δluma = 118,8`, `zone3(A) Δluma = 111,2`; неактивные зоны `≤ 0,10`; `OPENGOTHIC_WRINKLE_MAPS=0` — **точный `diff = 0`** по всем 4 квадрантам).
-- **Python и гарды:** `scripts/check.py run` (30/30 passed), `engine_layers.py check` (0 новых нарушений), `large_files.py check` (0 нарушений), `debt.py check` (0 роста).
+  - `scripts/island.sh`: **`passed: true`, 835  1 488 tracks under the `strace`, `forbidden_paths: []`**.
+  - `engine-platform-link`, `engine-rpg-link`, `gothic-facerig-test`, `gothic-taa-test`, `gothic-platform-draw-test` (22) — pass.
+  - `gothic-skin-wrinkle-test`: **50/50** check-ups passed (`zone0(R) Δluma = 122,3`, `zone1(G) Δluma = 118,8`, `zone3(A) Δluma = 111,2`; idle-zone `≤ 0,10`; `OPENGOTHIC_WRINKLE_MAPS=0` — **precise `diff = 0`** all 4 quadrants).
+- **Python and guards:** `scripts/check.py run` (30/30 passed), `engine_layers.py check` (0 new violations) `large_files.py check` (0 violations) `debt.py check` (0 growth).

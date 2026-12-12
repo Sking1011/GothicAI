@@ -1,87 +1,87 @@
-# Поле Лобарта в жатву: карточка замысла
+# Lobart's field to harvest: a design card
 
-Пилот [посевов на пашнях](README.md). Образ выбран пользователем 2026-11-19: «Жатва полосами». Карточка написана до концепта, по скиллу `object-design`.
+Pilot [crop-plant](README.md). Image selected by 2026-11-19"user: Stripe harvesting". The card is written before the concept, according to the skill `object-design`.
 
-## Роль в игре
+## Role in play
 
-- **Что это.** Главное поле первой фермы на пути героя в город: 1 200 м², 40 × 54 м, уклон 10°, обнесено изгородью. Рядом малое поле с репой квеста Лобарта.
-- **Что говорит игроку.** Здесь работают руками и кормят город. Лобарт небогат: поле маленькое, жнут серпами, каждый сноп на счету.
-- **Игровые ограничения.** 14 точек работы крестьян `FP_PICK` и 25 реп квеста остаются на открытых полосах. Герой в хлебах виден по плечи. Обычный взгляд — с дороги вдоль изгороди на 5–40 м и со склона над фермой на 60–100 м.
+- **Purpose.** The main field of the first farm on the hero's way to the city 1 200 m², 40 × 54 er, slant 10°fenced. Nearby is a small field with a Lobart quest repa.
+- **What the player says.** They work with their hands and feed the city. Lobart is not rich: the field is small, reaped with sickles, every sheaf counts.
+- **Gambling restrictions.** 14  `FP_PICK` and 25 RP Quest work points remain open lanes. The hero in the bread is seen on the shoulders. The usual view is from the road along the fence at 5–40 m and from the slope above the farm at 60–100 m.
 
-## Место
+## Place
 
-Снято на месте в игре, полдень ([лист](shots/today.jpg)). Средние цвета областей:
+Shot on location in the game, noon ([sheet](shots/today.jpg)). Average colors of areas:
 
-| Область | Средний | Светлые места | Тёмные места |
+| The Domain | Medium | Light spots | Dark places |
 |---|---|---|---|
-| колосья оригинала с края поля | `#46311c` | `#866134` | `#1e1710` |
-| земля пашни между купами | `#55442b` | `#907d51` | `#221a12` |
-| поле с 15 м сверху | `#313328` | `#68633e` | `#0f141b` |
-| луг вокруг поля сверху | `#4c482a` | `#7b763f` | `#1a1d1c` |
-| кроны деревьев | `#1c2329` | `#3c4d58` | `#0f1420` |
-| небо | `#39587f` | `#48688c` | `#2f4c74` |
+| corn-ears | `#46311c` | `#866134` | `#1e1710` |
+| ploughland | `#55442b` | `#907d51` | `#221a12` |
+| field with 15 m above | `#313328` | `#68633e` | `#0f141b` |
+| grassland | `#4c482a` | `#7b763f` | `#1a1d1c` |
+| tree-crowd | `#1c2329` | `#3c4d58` | `#0f1420` |
+| sky-light | `#39587f` | `#48688c` | `#2f4c74` |
 
-Соседи: оливково-жёлтый луг, тёмные дубы и ели, серый фахверковый дом с соломенной крышей, жерди изгороди, светлая скала с маяком на горизонте. Свет жёсткий полуденный, тени густые и холодные.
+Neighbors: olive-yellow meadow, dark oaks and fir trees, gray half-timbered house with thatched roof, fence poles, light rock with a lighthouse on the horizon. Light hard noon, shadows thick and cold.
 
-## Сохранить и улучшить
+## Preserve and improve
 
-**Сохранить:**
-- рыже-золотой цвет колоса, приглушённый, без жёлтого;
-- высокие стебли выше пояса и колос с остями;
-- изгородь из жердей и место поля;
-- копны соломы как знак жатвы;
-- тёмную бурую землю пашни.
+**Save:**
+- red-gold color of the spike, muffled, without yellow;
+- high stems above the belt and spikes with bones;
+- pole-fence;
+- straw-tip;
+- plough-land.
 
-**Улучшить:**
-- редкие купы на голой земле → плотная стена хлебов с ровным верхом;
-- сверху бурая дымка → лоскуты разных тонов;
-- плоская земля → гряды и борозды, стерня на сжатых полосах;
-- одна картинка → стоячие хлеба, стерня, суслоны, вспаханная полоса.
+**Improve:**
+- rare coupes on bare ground → a dense wall of bread with a flat top;
+- from above, brown haze → flaps of different tones;
+- the earth is full of stains and stains, and the earth is full of stains;
+- one picture → standing bread, stubble, mustards, plowed stripe.
 
-## Происхождение и конструкция
+## Origin and construction
 
-Поле пашут волом вдоль склона, сеют вразброс, жнут серпами. Жатва идёт с нижнего края: сжатая полоса растёт день за днём.
+The field is plowed with ox along the slope, sowed scattered, reaped with sickles. Harvest comes from the bottom edge: a compressed stripe grows day after day.
 
-| Часть | Размеры | Как устроена |
+| Part part | Sizes | Construction |
 |---|---|---|
-| Полосы | шириной 7–9 м, вдоль борозд, по всей длине поля | на поле 40 м шириной их пять: хлеба, стерня, хлеба, пашня, стерня |
-| Стоячие хлеба | высота 130–150 см, ровный верх, 200–300 стеблей на м² | рожь с остистым колосом 10–12 см, колос клонится; у края полосы стена стеблей с тёмной глубиной; редкие сорняки и поникшие стебли |
-| Стерня | 20–30 см, срез неровный | бледные соломины рядами по ходу жнеца, между ними земля и обронённые колосья |
-| Суслон | 6–8 снопов шалашом, высота 110–130 см, основание 90 см | сноп перевязан жгутом из соломы; стоят неровным рядом через 6–8 м |
-| Вспаханная полоса | гряды через 30–40 см, высота 8–12 см | тёмная влажная земля оригинала, комья, редкая зелень |
-| Репа (малое поле) | ряды через 50 см, ботва 25–35 см | розетка зелёных листьев, верх корня над землёй |
+| Stripes | width 7–9 m, along the furrows, along the entire length of the field | in the field 40 m wide of five: bread, stubble, bread, arable land, stubble |
+| Standing bread | height 130–150 cm, flat top, 200–300 stems per m² | rye splint-pillar 10–12 see, the spike is tilting; at the edge of the strip is a wall of stems with dark depth; weed-weed and drooping stems |
+| Stubble | 20–30 see, uneven slice | the earth is in the midst of the earth, and the earth is in the midst of the earth |
+| suslon | 6–8 hut sheaves, height 110–130 cm, base 90 cm | straw-lined; standing unevenly side by side through 6–8 m |
+| Plowed strip | ridges through 30–40 cm, height 8–12 cm | dark moist earth of the original, coma, rare greens |
+| Turnip (small field) | rows via 50 cm, top 25–35 cm | green leaf socket root-up |
 
-## Материал и износ
+## Material and wear
 
-Солома матовая, сухая, без блеска. Стебли внизу бледнее и серее, колос темнее и рыжее. Стерня выгорает до серо-бежевого. Земля у изгороди утоптана. Снопы сверху светлее, внизу сырые и тёмные.
+Straw matte, dry, without shine. The stems below are paler and grayer, the spike is darker and redder. Stubble burns to gray-beige. The ground by the hedge is trampled. Sheaves on top are lighter, below are damp and dark.
 
-## Цвет относительно соседей
+## Color relative to neighbors
 
-- **Стоячие хлеба** теплее и светлее луга, но темнее его светлых мест: средний около `#6b5330`, верх на солнце до `#9a7a45`, глубина у земли `#2a2016`. Рыжина колоса оригинала остаётся в верхней трети.
-- **Стерня** светлее и серее хлебов: около `#7a6e4c`.
-- **Пашня** — земля оригинала, `#55442b` и темнее.
-- **Ботва репы** — зелень луга, не ярче `#4c5a2a`.
-- Ни один тон не ярче светлых мест луга `#7b763f` больше чем на треть.
+- **Standing bread** warmer and lighter meadows, but darker than its bright places: average about `#6b5330`, top in the sun to `#9a7a45`, depth near the ground `#2a2016`. The original's redhead stick remains in the top third.
+- **Stubble** lighter and grayer bread: about `#7a6e4c`.
+- **plough** — original land, `#55442b` and darker.
+- **Turnips** — grassland, not brighter `#4c5a2a`.
+- No tone is brighter than the bright places of the meadow `#7b763f` more than a third.
 
-Числа оригинала здесь ограничитель. Хлеба светлее колосьев оригинала (`#46311c`): там в среднее попала тень между редкими купами, а плотное поле на солнце светлее.
+The original number is the limiter here. Bread is lighter than the ears of the original (`#46311c`): there in the middle fell the shadow between rare coupes, and a dense field in the sun is lighter.
 
-## Чего избегать
+## What to avoid
 
-- золотое сияющее поле с открытки, жёлтая пшеница под закатом;
-- ровные машинные ряды, колеи комбайна, круглые рулоны и тюки;
-- одинаковые суслоны по линейке;
-- сочная изумрудная зелень вокруг;
-- современная низкая пшеница по колено;
-- красные маки и васильки ковром.
+- A golden shining field from a postcard, yellow wheat at sunset;
+- flat machine rows, combine tracks, round rolls and bales;
+- fermentation linearly;
+- juicy emerald greens around;
+- modern low-knee wheat;
+- cornflower.
 
-## Концепты
+## Concepts
 
-Три кадра `image_gen` по одному промпту с разными камерами, первый круг. Пиксели оригинала в генератор не шли, цвет задан числами со сцены.
+Three `image_gen` frames one by one with different cameras, first circle. The original pixels in the generator did not go, the color is set by numbers from the scene.
 
-| Вид | Файл | Что видно |
+| Type | File | What do you see |
 |---|---|---|
-| с края поля, высота глаз | [lobart-eye-1.jpg](concepts/lobart-eye-1.jpg) | стена хлебов у изгороди, суслоны на стерне, тёмная вспаханная полоса; полосы уже замысла, 4–5 м |
-| со склона, 15 м над полем | [lobart-over-1.jpg](concepts/lobart-over-1.jpg) | пять полос читаются лоскутами: рыжие хлеба, бледная стерня, тёмная пашня |
-| крупно, граница хлебов и стерни | [lobart-close-1.jpg](concepts/lobart-close-1.jpg) | остистый колос клонится, стебли бледнее внизу, стерня неровная с землёй между соломинами |
+| from the edge of the field, eye height | [lobart-eye-1.jpg](concepts/lobart-eye-1.jpg) | corn-wall by the hedge, corn-stooled, dark plowed strip; strips already in design, 4–5 m |
+| slope, 15 m above the field | [lobart-over-1.jpg](concepts/lobart-over-1.jpg) | five stripes are read in flaps: red bread, pale stubble, dark arable land |
+| large, bread-stub-line | [lobart-close-1.jpg](concepts/lobart-close-1.jpg) | the spiny spike is leaning, the stems are paler below, the stubble is uneven with the ground between the straws |
 
-Сверка с кадром игры: средний тон концептов `#3e372e`–`#443e38`, кадры поля в игре — `#313328`–`#46311c`. Концепты не ярче и не рыжее сцены. Штампов из списка нет; суслоны на виде сверху стоят ровнее, чем нужно, — при расстановке ряд сбить.
+Reconciliation with the frame of the game: the average tone of the `#3e372e`–`#443e38` concepts, frames of the field in the game — `#313328`–`#46311c`. Concepts are not brighter or redder scenes. No stamps on the list; the squirrels are more squirm than they should be, and the squirts are more squirming.

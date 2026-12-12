@@ -1,89 +1,88 @@
-# Native ИИ: парад под замах и удар по оглушённому
+# Native AI: parade under swing and hit on the stunned
 
-2026-10-31. Шаг 3 симметрии боёвки NRFTW, `[GAME] melee_parry_ai=1` по умолчанию, только при `melee_parry=1`. Люди с 1H, 2H и кулаками; герой и P30 не затронуты.
+2026-10-31.  3 step symmetry of NRFTW, `[GAME] melee_parry_ai=1` by default, only when `melee_parry=1`. People with 1H, 2H and fists; hero and P30 are not affected.
 
-`MV_BLOCK` предсказывает ближайший будущий `OPTIMAL_FRAME` текущего сегмента атаки цели с учётом скорости слоя и возврата после остановки кадра. Старт — контакт − окно/2 − lead + нормальная ошибка, σ = 150 − 1,1 × талант мс. Ошибка использует RNG FAI; при смене слоя или `sOrigin` выбирается заново. NPC сначала держит ход, стойку и поворот до 600 мс в ожидании замаха, затем ждёт рассчитанного старта; общий предел хода — 1000 мс. У оглушённого — подход, поворот, удар с прежними воротами выносливости и `faiWait`.
+`MV_BLOCK` predicts the nearest future `OPTIMAL_FRAME` of the current target attack segment, taking into account the speed of the layer and the return after the frame stops. Start - contact - window /2 − lead + normal error, σ = 150 − 1,1 × talent MS. Mistake uses RNG FAI; when changing the layer or `sOrigin` is selected again. NPC first holds the move, stand and turn to 600 ms in anticipation of a swing, then waits for the calculated start; total speed limit - 1000 ms. The stunned one has an approach, a turn, a blow with the former endurance gates and `faiWait`.
 
-## Первоначальный Mac-смоук ON/OFF
+## Initial Mac Smoke ON/OFF
 
-Сценарий [`melee-parry-ai.bench`](../../../scripts/bench/melee-parry-ai.bench): seed 73013, новый `NEWWORLD.ZEN`, герой 1H с `cheat god` и `still player on`, бессмертный `BDT_1013_BANDIT_L`, начальная дистанция 160 см, native `fight BDT_1013_BANDIT_L player`, 50 запросов атаки через 1400 мс. Штатный талант бандита — 10: окно 133 мс, σ 139 мс, aim 66,5 мс. Lead — 0. Мост отключён (`GOTHIC_AI=0`), ИИ-сервисы не используются.
+ [`melee-parry-ai.bench`](../../../scripts/bench/melee-parry-ai.bench): seed 73013, new `NEWWORLD.ZEN`,  1H hero with `cheat god` and `still player on`, immortal `BDT_1013_BANDIT_L`, initial distance 160 cm, native `fight BDT_1013_BANDIT_L player`, 50 attack requests via 1400 ms. Talent of the bandit - 10: window 133 ms, σ 139 ms, aim 66,5 ms. Lead — 0. Bridge is off (`GOTHIC_AI=0`), AI services are not used.
 
-Для каждого прогона: `BENCH_HOST=local WORLD=NEWWORLD.ZEN NO_BUILD=1 OPENGOTHIC_BODY_TRACE=1 MELEE_PARRY=1`, готовая база выбрана через `OPENGOTHIC_BASE_FINGERPRINT`; затем:
+For each run: `BENCH_HOST=local WORLD=NEWWORLD.ZEN NO_BUILD=1 OPENGOTHIC_BODY_TRACE=1 MELEE_PARRY=1`, ready base selected through `OPENGOTHIC_BASE_FINGERPRINT`; later:
 
 ```sh
 MELEE_PARRY_AI=1 scripts/bench.sh melee-parry-ai "$PWD/.bench/melee-parry-ai-on"
 MELEE_PARRY_AI=0 scripts/bench.sh melee-parry-ai "$PWD/.bench/melee-parry-ai-off"
 ```
 
-Оба запуска завершились кодом 0 и `done` в `bench.log`; сценарий занял 74 433 мс игрового времени. Сырые журналы — `.bench/melee-parry-ai-{on,off}/events.jsonl` в этом worktree.
+Both launches ended with 0 and `done` codes `bench.log`; the script took 74 433 ms of game time. Raw magazines - `.bench/melee-parry-ai-{on,off}/events.jsonl` in this worktree.
 
-| Счётчик | ON | OFF |
+| Counter | ON | OFF |
 |---|---:|---:|
-| Событий всего | 13 507 | 10 826 |
-| `hit_attempt` героя | 11 | 3 |
-| `hit_attempt` бандита | 31 | 33 |
-| `parade_timed` бандита | 1 | 0 |
-| `parade_skipped` бандита | 2 (`no_swing`) | 0 |
-| Парирования бандита | 1 | 1 |
-| Поздняя защита бандита | 0 | 0 |
-| Медиана `parade_ms` всех отбитых контактов бандита | 100 мс | 100 мс |
+| Events of everything | 13 507 | 10 826 |
+| `hit_attempt` hero | 11 | 3 |
+| `hit_attempt` bandit | 31 | 33 |
+| `parade_timed` bandit | 1 | 0 |
+| `parade_skipped` bandit | 2 (`no_swing`) | 0 |
+| Parrying bandit | 1 | 1 |
+| Late defense of the bandit | 0 | 0 |
+| Median `parade_ms` of all the bandit's recaptured contacts | 100 ms | 100 ms |
 | `stunned_target`: move / turn / attack | 0 / 1 / 1 | 0 / 0 / 0 |
-| Новых фаз во всём журнале | 5 | 0 |
+| New phases in the entire journal | 5 | 0 |
 
-ON: `parade_timed` предсказал контакт через 100 мс, ошибка −166,529663 мс дала `wait_ms=0`. На 4601 мс бандит парировал, герой получил `stun_start(reason=parried)`; на 5134 мс бандит принял удар по нему (`stunned_target(action=attack)`), за 467 мс до конца оглушения на 5601 мс. Медиана 100 мс внутри окна 133 мс. OFF сохраняет обычное парирование, новых фаз нет.
+ `parade_timed` predicted contact via 100 ms, −166,529663 ms error gave `wait_ms=0`. At 4601 ms, the bandit parried, the hero received `stun_start(reason=parried)`; on 5134 ms the bandit took a hit on him (`stunned_target(action=attack)`), for 467 ms until the end of the stunning on 5601 ms. Median 100 ms inside the 133 ms. OFF retains normal paring, no new phases.
 
-Это смоук механики: по одному отбитому контакту, выводов о балансе и доле парирований нет. Отложенный старт, смена замаха и таймаут отдельно в живом бою не измерялись. Матрица дуэлей на Ryzen не запускалась.
+This is a mechanical smock: one broken contact, conclusions about the balance and the share of parations are not. Postponed start, swing change and timeout separately in live combat were not measured. The Ryzen duel matrix was not launched.
 
-Подготовка: в первом варианте сценария герой нажимал `action` только один раз; после первого парирования штатный `PlayerControl::clearInput` оставлял следующие запросы без action. Получилось только 2 `hit_attempt` героя; при этом уже были парирование на 100 мс и удар по оглушённому. Сценарий исправлен: отпускать и снова нажимать action перед каждым замахом. Это настройка ввода стенда, движок не менялся. До запуска игры также остановлена одна подготовка базы (код 143), чтобы отключить мост и выбрать уже готовую базу.
+Preparation: In the first scenario, the hero pressed `action` only once; after the first parry, the staff `PlayerControl::clearInput` left the following requests without any further request action. It was only 2 `hit_attempt` hero; and there was a parrying on 100 ms and a blow to the stunned. Scenario corrected: release and press action again before each swing. This is the setting of the test environment input, the engine hasn't changed. Before the game launch, one base preparation (code 143) is also stopped to disable the bridge and select the ready base.
 
-## Проверки
+## Checks
 
-- Запрошенный `MAC_BUILD=0 ~/.codex/checks/gothic/engine-targets.sh . gothic-meleeparry-contract gothic-meleestamina-contract gothic-physics-contract`: своя заявка `gq` снята до запуска тестов, позиция 8 → 5, оценка ожидания до 13 200 с; выход 143. По правилу репозитория те же три контракта перенесены на Mac.
-- `cmake --build OpenGothic/build --target gothic-meleeparry-contract gothic-meleestamina-contract gothic-physics-contract` и запуск трёх бинарников из `OpenGothic/build/opengothic/`: все 3 прошли с кодом 0 с первого запуска. Контракт парирования проверяет σ 150/84/40, середину окна при нулевой ошибке, прошлый старт → сейчас, error/lead и подход/поворот/удар у оглушённого.
-- `cmake --build OpenGothic/build --target check-bodypolicy`: код 0, 1280 шагов, 4 эпизода, 0 расхождений; max logits error 9,313225746e−9, max hidden error 5,960464478e−8.
-- `scripts/build-engine.sh`: код 0, первая полная сборка Mac прошла; финальный запуск после контрактов — `ninja: no work to do`.
-- `bash -n` для трёх изменённых shell-скриптов, AST-разбор `body_sim_bench.py`, `git diff --check`: код 0.
+-  `MAC_BUILD=0 ~/.codex/checks/gothic/engine-targets.sh . gothic-meleeparry-contract gothic-meleestamina-contract gothic-physics-contract` Requested: `gq` ’s Application Withdrawed Before Tests Launch  8 → 5 – Expectation to 13 200 s; exit 143. Under the repository rule, the same three contracts were transferred to the Mac.
+- `cmake --build OpenGothic/build --target gothic-meleeparry-contract gothic-meleestamina-contract gothic-physics-contract` and launch three binarys from `OpenGothic/build/opengothic/`:all 3 coded 0 first-launch. The paring contract checks σ 150/84/40, mid-window at zero error, past start → now, error/lead and approach/turn/hit at stunned.
+- `cmake --build OpenGothic/build --target check-bodypolicy`:  0, 1280 steps, 4 episode, 0 discrepancies; max logits error 9,313225746e−9, max hidden error 5,960464478e−8.
+- `scripts/build-engine.sh`:  0 code, first complete Mac build completed; final launch after contracts — `ninja: no work to do`.
+- `bash -n` for three modified shell scripts, AST parsing `body_sim_bench.py`, `git diff --check`: code 0.
 
 
-## Исправление после матрицы native
+## Post-matrix correction native
 
-По предоставленным пользователем прогонам `parryai-off1` / `parryai-on1` (64 дуэли native, `MELEE_BALANCE_TASK=gothic-ai/melee-balance-stamina`) у 1H блоков стало 0,11 вместо 2,45 на дуэль, доля попаданий выросла с 0,710 до 0,834. Из 381 PARRY пропущены 372 с `no_swing`; у 2H — 299 из 316. Это показало, что ход часто выбран до начала атаки цели. Матрица в этом исправлении не запускалась.
+According to the user-provided `parryai-off1` / `parryai-on1` (64 duels native, `MELEE_BALANCE_TASK=gothic-ai/melee-balance-stamina`) oo 1H became 0,11 instead 2,45 the duel, the share of hits increased with 0,710 up to 0,834.  381 PARRY missed 372 s `no_swing`;  2H — 299 from 316. This showed that the move was often chosen before the target was attacked. The matrix in this correction was not started.
 
-Теперь `MV_BLOCK` начинает отсчёт при исполнении хода и без замаха ждёт до 600 мс в той же стойке и с поворотом к цели. Появившийся замах запускает обычный расчёт с новой ошибкой; `parade_timed.held_ms` показывает возраст удержанного хода до расчёта. Без замаха к 600 мс — `no_swing` без парада и штрафа. Общий предел 1000 мс и `swing_gone` сохранены. Контракт проверяет 0/599 мс → ждать, 600 мс без замаха → сдаться, появившийся замах → считать старт.
+Now `MV_BLOCK` starts counting down when performing a move and without swinging waits to 600 ms in the same rack and with a turn to the goal. The swing that appears starts the usual calculation with a new error; `parade_timed.held_ms` it shows the age of the held stroke before calculation.  600 ms – `no_swing` without parade and penalty. Total limit of 1000 ms and `swing_gone` retained. Contract checks 0/599 ms → wait, 600 ms without swing → give up, the swing appeared → consider the start.
 
-В `melee_balance_report.py` доступность счётчиков парирования и оглушения определяется по серии: если события есть хотя бы в одном эпизоде, эпизоды без них дают нули. Суммы и значения на дуэль учитывают все эпизоды. Серия целиком без событий остаётся недоступной; прочие пропуски данных не обнуляются.
+In `melee_balance_report.py`, the availability of counters of parrying and stunning is determined by series: if there are events in at least one episode, episodes without them give zeros. The duel amounts and values take into account all episodes. The entire series without events remains unavailable; other data gaps are not reset.
 
-Перед проверками в ветку влит `origin/main`, merge-коммит `cb1ffcad2`. Конфликты в списках настроек разрешены с сохранением `melee_parry_ai` и `placed_items`.
+Before checks, `origin/main`, merge-committee is poured into the branch `cb1ffcad2`. Conflicts in the settings lists are resolved with `melee_parry_ai` saved and `placed_items`.
 
-Проверки после слияния:
+Post-merger checks:
 
-- `uv run --with pytest pytest scripts/tests/test_melee_balance_report.py -q`: **7 passed**, код 0, включая смешанную серию и серию без событий.
-- `gothic-meleeparry-contract`, `gothic-meleestamina-contract`, `gothic-physics-contract`: **3/3**, код 0 с первого запуска; сборка Mac прошла.
-- `check-bodypolicy`: 1280 шагов, 4 эпизода, **0 расхождений**, код 0.
-- Mac-смоук `melee-parry-ai`, `MELEE_PARRY_AI=1`: код 0, `done`, 9078 событий, 44 433 мс игрового времени. У бандита **2 `parade_timed`, `held_ms` = 200 и 100 мс**, оба больше нуля. Ожидание старта — 240 и 411 мс, предсказанный контакт — через 287 мс; талант 10, aim 66,5 мс, ошибки 19,044571 и 190,496170 мс. У героя 9 `hit_attempt`, у бандита 18; `parry`, `guard` и `parade_skipped` — 0. Этот смоук проверяет удержание хода; выводов о балансе нет.
+- `uv run --with pytest pytest scripts/tests/test_melee_balance_report.py -q`: **7 passed**,  0 code, including mixed and eventless series.
+- `gothic-meleeparry-contract`, `gothic-meleestamina-contract`, `gothic-physics-contract`: **3/3**,  0 code from the first run;  Mac assembly passed.
+- `check-bodypolicy`: 1280 steps, 4 episode, **0 divergence**, code 0.
+- Mac-smook `melee-parry-ai`, `MELEE_PARRY_AI=1`: code 0, `done`, 9078 events, 44 433 ms game time. The thug **2 `parade_timed`, `held_ms` = 200 and 100 ms**, both are bigger than zero. Expectation of start – 240 and 411 ms, predicted contact – via 287 ms;  10, aim 66,5 ms, 19,044571 and 190,496170 ms. The hero 9 `hit_attempt`, the bandit 18; `parry`, `guard` and `parade_skipped` — 0. This Smook checks for hold; no balance sheet conclusions.
 
-Для этого смоука сценарий поворачивает героя к движущемуся бандиту перед каждым из 50 запросов атаки, интервал — 800 мс. Равновесие отключено только в проверке (`MELEE_POSTURE=0`), чтобы нокдауны не обрывали ввод; выносливость, парирование и оглушение включены. Команда использовала `GOTHIC_AI=0`, `BENCH_HOST=local`, `WORLD=NEWWORLD.ZEN`, `NO_BUILD=1`, `OPENGOTHIC_BODY_TRACE=1`, `MELEE_PARRY=1`, `MELEE_PARRY_AI=1` и готовую базу через `OPENGOTHIC_BASE_FINGERPRINT`. Журнал — `.bench/melee-parry-ai-wait-on/events.jsonl`.
+For this Smoak, the script turns the hero to a moving bandit before each of the 50 attack requests, the interval is 800 ms. Equilibrium is disabled only in (`MELEE_POSTURE=0`)so that knockdowns do not break the input; endurance, parrying and stunning included. The team used `GOTHIC_AI=0`, `BENCH_HOST=local`, `WORLD=NEWWORLD.ZEN`, `NO_BUILD=1`, `OPENGOTHIC_BODY_TRACE=1`, `MELEE_PARRY=1`, `MELEE_PARRY_AI=1` and ready base via `OPENGOTHIC_BASE_FINGERPRINT`. Log — `.bench/melee-parry-ai-wait-on/events.jsonl`.
 
-Подготовка после main: прежняя база была отклонена до запуска сценария из-за смены формата импортёра. Новая импортирована за 121 773 мс, затем выбрана из локального кэша; подготовительный процесс остановлен до игры (код 143). Два предварительных боевых прогона не дали случая ожидания замаха: исходный сценарий выбрал единственный PARRY с `held_ms=0`, а вариант с поворотом/интервалом 800 мс не выбрал PARRY и дал 2 нокдауна героя. После исключения нокдаунов получены два положительных `held_ms`; C++ после зелёных контрактов не менялся.
+Preparation after main: the previous base was rejected before the script was launched due to the change in the format of the importer. New imported for 121 773 ms, then selected from local cache; preparation process stopped before the game (code 143). Two preliminary combat runs did not give a case of waiting for a swing: the original scenario chose the only PARRY with `held_ms=0`, and the option with a turn / interval 800 ms did not choose PARRY and gave 2 a knockdown of the hero. After the exclusion of knockdowns received two positive `held_ms`; C++ the green contracts have not changed.
 
-## Матрица после ожидания замаха
+## Matrix after waiting for a swing
 
-64 дуэли native, с выносливостью, парированием, остановкой кадра и равновесием, одна сборка `1af1c4acd`; прогоны `parryai-off3` (`MELEE_PARRY_AI=0`) и `parryai-on3` (`=1`) в `/mnt/shared/gothic-ai/melee-balance-stamina/runs/`.
+64  native duels, with stamina, parrying, frame stop and balance, one build `1af1c4acd`;  `parryai-off3` (`MELEE_PARRY_AI=0`) and `parryai-on3` (`=1`) runs in `/mnt/shared/gothic-ai/melee-balance-stamina/runs/`.
 
 | | 1H OFF | 1H ON | 2H OFF | 2H ON |
 |---|---:|---:|---:|---:|
-| блоков на дуэль | 2,44 | 1,97 | 0,23 | 0,16 |
-| из них парирований | 6% | 100% | 100% | 100% |
-| оглушений на дуэль | 0,16 | 1,97 | 0,23 | 0,16 |
-| доля времени боя в оглушении | 0,9% | 10,8% | 1,4% | 1,0% |
-| пустых парадов на дуэль | 3,45 | 0,25 | 4,58 | 0 |
-| доля попаданий | 0,720 | 0,709 | 0,857 | 0,875 |
-| урон в секунду | 22,4 | 24,5 | 23,6 | 24,4 |
-| нокдаунов на дуэль | 0,73 | 0,47 | 1,02 | 0,81 |
-| бой, с | 17,1 | 17,8 | 16,7 | 16,1 |
-| победы основного бойца | 40/24 | 32/32 | 33/31 | 39/25 |
+| duel-block | 2,44 | 1,97 | 0,23 | 0,16 |
+| parry | 6% | 100% | 100% | 100% |
+| slurring | 0,16 | 1,97 | 0,23 | 0,16 |
+| battle-time | 0,9% | 10,8% | 1,4% | 1,0% |
+| duel-parade | 3,45 | 0,25 | 4,58 | 0 |
+| hit-rate | 0,720 | 0,709 | 0,857 | 0,875 |
+| per second | 22,4 | 24,5 | 23,6 | 24,4 |
+| knockdown | 0,73 | 0,47 | 1,02 | 0,81 |
+| fight | 17,1 | 17,8 | 16,7 | 16,1 |
+| victory of the main fighter | 40/24 | 32/32 | 33/31 | 39/25 |
 
-`parade_ms` отбитых контактов у 1H — медиана 100 мс (было 434), все внутри окна. У 1H 157 рассчитанных парадов дали 126 парирований (80%), 124 из 126 оглушённых получили удар за секунду оглушения; 285 ходов PARRY сдались без замаха. У 2H замах появляется редко: 11 рассчитанных парадов, 10 парирований, все с ответным ударом, 305 сдач. Защиты (поздней части окна) нет: замах замечается, когда до контакта 100–200 мс, и ранняя ошибка просто ставит парад сразу, отчего контакт всё равно падает в окно парирования. Истощений нет.
+`parade_ms`  1H median 100 ms (was 434), all inside the window.  1H 157 calculated parades were given 126 parations (80%), 124 from 126 stunned hit in second of stunning; 285  PARRY moves surrendered without a swing.  2H swings are rare: 11 calculated parades, 10 parrying, all with retaliatory strike, 305 surrenders. There is no protection (the late part of the window): a swing is noticed when before the 100–200 ms contact, and an early error simply puts the parade at once, causing the contact to still fall into the paring window. No exhaustion.
 
-Итог: у 1H защита из платного блока стала парированием с почти верным ответным ударом, оглушения заняли десятую часть боя, урон в секунду вырос на 9%, бой почти той же длины. У 2H изменилось мало.
-
+Bottom line: 1H ’s pay block defense became a parry with almost a sure return, stunning took a tenth of the fight, damage per second increased on 9%, a fight of almost the same length.  2H has changed little.

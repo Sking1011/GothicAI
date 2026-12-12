@@ -1,46 +1,46 @@
-# Правила для агентов
+# Instructions for agents
 
-Начни с [карты проекта](docs/README.md) и открой раздел по задаче. Перед работой в [server/](server/AGENTS.md), [OpenGothic/ai_bridge/](OpenGothic/ai_bridge/AGENTS.md) или [mods/](mods/AGENTS.md) прочитай правила каждого затронутого каталога. Навыки Codex и Claude Code общие. Открывай `SKILL.md` нужного [навыка](.agents/skills/).
+Start with the [project map](docs/README.md) and open the section that covers your task. Before working in [server/](server/AGENTS.md), [OpenGothic/ai_bridge/](OpenGothic/ai_bridge/AGENTS.md) or [mods/](mods/AGENTS.md), read the rules for each directory you touch. Codex and Claude Code share the same skills. Open the relevant [skill](.agents/skills/) and read its `SKILL.md`.
 
-## Тесты
+## Tests
 
-- После правки запусти из корня `python3 scripts/check.py plan`, затем `python3 scripts/check.py run`. Скрипт выбирает тесты по изменениям от `origin/main`, включая рабочую копию. Полный уровень проверяет CI. Ручной запуск `tests.yml` и регрессии e2e — по запросу пользователя.
-- Изменилось игровое поведение — пройди один подходящий [сценарий](docs/e2e.md) на доступном стенде. Для слоя `platform` дополнительно пройди [самостоятельный остров](docs/e2e.md#самостоятельный-остров).
-- В плане замеров укажи число запусков и время в очереди, если её используешь. Выход за бюджет согласуй заранее.
-- Сверь результат с задачей. Если проверка недоступна, выполни независимые проверки и укажи, что осталось неподтверждённым и почему. Если нужен другой результат, сначала согласуй его с пользователем.
+- After editing, run `python3 scripts/check.py plan` and then `python3 scripts/check.py run` from the repository root. The script selects tests based on changes since `origin/main`, including the working tree. CI runs the full tier. Trigger `tests.yml` or the e2e regression suite manually only at the user's request.
+- If game behavior changed, run one relevant [scenario](docs/e2e.md) on an available test machine. For the `platform` layer, also run the [standalone island](docs/e2e.md#standalone-island).
+- Include the number of runs in your measurement plan and the queue time if you use a queue. Get approval before exceeding the budget.
+- Check the result against the task. If a check is unavailable, run the independent checks and explain what remains unverified and why. Agree on any change to the intended result with the user first.
 
-## Pull request'ы и `main`
+## Pull requests and `main`
 
-- В защищённый `main` изменения идут через PR. Перед коммитом проверь `git status`, добавь файлы по именам. Коммиты подписывай `Kaifat <11953142+kaifaty@users.noreply.github.com>`.
-- Для работы с PR открой [gothic-pr-review](.agents/skills/gothic-pr-review/SKILL.md). Если просят только посмотреть PR, ограничься выводами в чате.
-- При открытии PR и после каждого пуша жди Code Review текущего SHA через `python3 scripts/wait_codex_review.py <номер-PR>`. Разбери замечания. При подтверждённом исчерпании квоты приложи ссылку скрипта к своему ревью. При таймауте или сбое оставь PR открытым.
-- Мержи свой PR только в рамках порученной доставки в `main`, после собственного ревью, проверок и зелёного `tests` на том же SHA (`--match-head-commit`). Для мержа чужого PR нужно явное поручение. При смене SHA повтори проверку. Черновик, просьба подождать, спорная находка или нарушение совместимости требуют решения пользователя.
-- Репозиторий публичный. Адреса и настройки сервисов, оригинальные и переконвертированные ассеты игры храни вне git. Лимит файла — 3 МБ. В документах допустимы сжатые JPEG/PNG и короткий клип, если без него теряется смысл.
-- Полные кадры, ролики проверок, склейки, GLB, DDS, `.blend`, веса, датасеты и записи храни в `.bench-out/` или `~/.local/share/gothic-ai/<задача>/`, тяжёлые данные — на хранилище. В заметке укажи путь.
+- All changes to protected `main` go through a PR. Before committing, check `git status` and stage files by name. Use the commit identity `Kaifat <11953142+kaifaty@users.noreply.github.com>`.
+- For PR work, open [gothic-pr-review](.agents/skills/gothic-pr-review/SKILL.md). If asked only to review a PR, report your findings in chat and stop there.
+- When opening a PR and after each push, wait for Code Review on the current SHA with `python3 scripts/wait_codex_review.py <PR-number>`. Assess the findings. If the script confirms that the quota is exhausted, include its link in your own review. Leave the PR open on timeout or failure.
+- Merge your own PR only when the task includes delivery to `main`. First review the change, run the checks and confirm that `tests` is green on the same SHA. Use `--match-head-commit`. Merging someone else's PR requires explicit instructions. Repeat verification if the SHA changes. Ask the user to decide if the PR is a draft, the user asked you to wait, a finding is disputed or compatibility would break.
+- This repository is public. Keep service addresses, service settings and both original and converted game assets out of git. The file size limit is 3 MB. Documentation may include compressed JPEG or PNG files and a short clip when essential to the explanation.
+- Store full frames, test videos, montages, GLB, DDS, `.blend` files, weights, datasets and recordings in `.bench-out/` or `~/.local/share/gothic-ai/<task>/`. Use bulk storage for large data. Record the path in your notes.
 
-## Ryzen — общая машина для тяжёлых прогонов
+## Ryzen is shared for heavy workloads
 
-Указания для Ryzen, `dev-ubuntu` и MacBook относятся к общему стенду. Перед работой с GPU или `dev-ubuntu` прочитай `~/.config/gothic-ai/AGENTS.local.md`, если он есть. На Ryzen сборки Linux, игровые прогоны, тесты с данными, симуляции и обучение запускай через [scripts/gq](docs/compute.md#очередь-gq) в `~/gothic-ai/<задача>/`. Свою заявку останавливай через `scripts/gq cancel <id>`. Чужие каталоги и процессы не трогай. Системные настройки, драйвер, `sudo`, apt и перезагрузка — в ведении пользователя.
+The instructions for Ryzen, `dev-ubuntu` and the MacBook apply to the shared test setup. Before using the GPU or `dev-ubuntu`, read `~/.config/gothic-ai/AGENTS.local.md` if it exists. On Ryzen, run Linux builds, game sessions, tests with game data, simulations and training through [scripts/gq](docs/compute.md#queue-gq) in `~/gothic-ai/<task>/`. Cancel your own job with `scripts/gq cancel <id>`. Leave other people's directories and processes alone. The user manages system settings, drivers, `sudo`, apt and reboots.
 
-## Где считаются модели
+## Where models run
 
-[Сервисы игровых моделей](docs/compute.md) работают на `dev-ubuntu`. На MacBook допустимы игра, ИИ-сервер, лёгкие клиенты и малые сети движка. Большие модели там не запускай даже для замеров. Единственное исключение для лица — [LAM Audio2Expression](reports/content/2026-11-hero-head/engine-plan.md#10-лицо-целиком-по-звуку-после-шага-7) на CPU в ИИ-сервере при недоступном Audio2Face. Малые сети (P30, навигация) обучаются на Ryzen и исполняются на CPU в движке, веса обновляются отдельно.
+[Game model services](docs/compute.md) run on `dev-ubuntu`. The MacBook may run the game, AI server, lightweight clients and small engine networks. Do not run large models there, even for benchmarks. The only exception for facial animation is [LAM Audio2Expression](reports/content/2026-11-hero-head/engine-plan.md#10-face-in-full-sound-after-step-7) on the AI server CPU when Audio2Face is unavailable. Small networks (P30 and navigation) train on Ryzen and run on the engine CPU. Update weights separately.
 
-## Разработка и контент
+## Development and content
 
-- Цель архитектуры — миллион индивидуальных NPC при 120 FPS, 8,33 мс на полный кадр. При оптимизации сохраняй видимое качество кадра и анимации. Бюджеты подсистем и пороги бенчей указывай отдельно.
-- Если в проекте впервые делают предмет, эффект, материал, систему, инструмент или приём и рецепта в `docs/` нет, начни с короткого исследования. Найди эталон с числами, изучи решения и ловушки, проверь возможности движка по коду. Рядом с работой запиши цель, способ и критерий приёмки. В брифе укажи цель и ссылку. После двух непринятых итераций покажи разбор причины до следующей правки.
-- Движение проверяй по паре кадров или клипу. Для персонажа проверь опору и перенос веса между позами. Выбор скелета и слоя — в [архитектуре движения](docs/movement-architecture.md), визуальная оценка — [move-principles](.agents/skills/move-principles/SKILL.md), доводка клипов Kimodo на BIP01 — [own-animations](.agents/skills/own-animations/SKILL.md).
-- В ремастере сохраняй дух, концепцию и гамму Gothic средствами современной графики. Постройки и наборы — [remaster](.agents/skills/remaster/SKILL.md), замысел предмета — [object-design](.agents/skills/object-design/SKILL.md), модель по концепту — [blender-3d](.agents/skills/blender-3d/SKILL.md). Инструмент роликов — в приватном `kaifaty/gothic-shorts`.
-- 3D-генераторы разрешены только для [городской мебели](reports/content/remaster/city-furniture/decisions.md), [эталона формы головы для ICT-FaceKit](reports/content/2026-11-hero-head/README.md), [эталона формы и 4K PBR тел/одежды для SOMA-X](reports/content/2026-12-07-body-pipeline-research/README.md) и [ботанических исходников для запекания ближнего ковра луга](reports/engine/2026-12-07-grass-carpet/README.md#пайплайн-и-модели-tripo-h35).
-- При сдаче, замене, снятии или приёмке ассета применяй [asset-manifest](.agents/skills/asset-manifest/SKILL.md). Изменение рабочей установки и решение пользователя по установленной версии отражай в манифесте в той же задаче.
+- The architecture targets one million individual NPCs at 120 FPS, with 8.33 ms for the entire frame. Preserve visible frame and animation quality when optimizing. Report subsystem budgets and benchmark thresholds separately.
+- When introducing an item, effect, material, system, tool or technique for the first time without a recipe in `docs/`, start with a short investigation. Find a measurable reference, study existing solutions and pitfalls, and check engine capabilities in the code. Document the goal, method and acceptance criteria alongside the work. Include the goal and a link in the brief. After two rejected iterations, explain the cause before trying another revision.
+- Check movement using a pair of frames or a clip. For a character, check support and weight transfer between poses. See [movement architecture](docs/movement-architecture.md) for skeleton and layer selection, [move-principles](.agents/skills/move-principles/SKILL.md) for visual evaluation and [own-animations](.agents/skills/own-animations/SKILL.md) for refining Kimodo clips on BIP01.
+- Preserve the spirit, concept and palette of Gothic with modern graphics. Use [remaster](.agents/skills/remaster/SKILL.md) for buildings and sets, [object-design](.agents/skills/object-design/SKILL.md) for item design and [blender-3d](.agents/skills/blender-3d/SKILL.md) to model a concept. The video tool lives in the private `kaifaty/gothic-shorts` repository.
+- 3D generators are allowed only for [city furniture](reports/content/remaster/city-furniture/decisions.md), [head shape references for ICT-FaceKit](reports/content/2026-11-hero-head/README.md), [shape and 4K PBR references for SOMA-X bodies and clothing](reports/content/2026-12-07-body-pipeline-research/README.md) and [botanical source models for baking close-up meadow ground cover](reports/engine/2026-12-07-grass-carpet/README.md#pipeline-and-models-tripo-h35).
+- When delivering, replacing, removing or accepting an asset, use [asset-manifest](.agents/skills/asset-manifest/SKILL.md). Record changes to the working installation and the user's decision on the installed version in the manifest as part of the same task.
 
-## Документация
+## Documentation
 
-- Изменил поведение системы — обнови «Как работает сейчас» (назначение, модули, выключатель, проверки, ограничения) и допиши историю в «План и журнал».
-- Добавил или убрал модуль, сервис, флаг, сценарий e2e или документ — поправь строку в [карте](docs/map/). Новую фичу или флаг внеси в [реестр по области](docs/features.md).
-- Новый номер протокола сначала [забронируй](docs/protocol.md#бронь-номера) отдельным маленьким PR в `main`.
+- When system behavior changes, update “How it works now” with the purpose, modules, disable switch, checks and limitations. Append the history to “Plan and log”.
+- When adding or removing a module, service, flag, e2e scenario or document, update the relevant row in the [map](docs/map/). Register new features and flags in the [feature registry](docs/features.md) by area.
+- First [reserve a new protocol number](docs/protocol.md#reserving-a-number) in a separate small PR to `main`.
 
-## Техдолг
+## Technical debt
 
-Сознательно принятый обход, временный режим или пропущенную проверку оформи в том же PR как issue с меткой `долг` и ссылкой в описании. Укажи место, причину, «процент» долга (чему и как часто он мешает), способ погашения и критерий готовности. Рамки фичи запиши в её «Ограничениях». Ручной долг закрывай через `Closes #N`. Новый код выноси из горячего файла, подробности из разросшегося раздела «Как работает сейчас» — в профильный документ или журнал. Пороги роста, дубли и закрытие автоматических issues описаны в [учёте техдолга](docs/tech-debt.md).
+For a deliberate workaround, temporary mode or skipped check, file an issue with the `долг` label and link it in the same PR description. Include the location, reason, cost of the debt (what it disrupts and how often), remedy and completion criteria. Document feature scope under “Limitations”. Close manually filed debt with `Closes #N`. Keep new code out of frequently changed files and move details from oversized “How it works now” sections into a dedicated document or log. See [technical debt tracking](docs/tech-debt.md) for growth thresholds, duplicates and automatic issue closure.

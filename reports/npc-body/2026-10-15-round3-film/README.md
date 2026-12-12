@@ -1,68 +1,68 @@
-# Этап 9.2: третий раунд и видео боёв
+# Stage 9.2: third round and video fights
 
-15 октября 2026 года, Ryzen 9 3950X (обучение и оценка), dev-ubuntu (видео). Третий раунд
-self-imitation без весов классов и оценка на 2048 свежих дуэлях. **Обе модели self-imitation
-сильнее BC по победам, и это значимо:** BC проиграл 40 дуэлей из 2048, R2u — 11, R3u — 3
-(McNemar p < 0,0001). R3u сильнее R2u (10 против 2, p = 0,039), но прирост уже меньше:
-+13 HP после +40 у R2u. В realtime R3u выиграл 64 дуэли из 64, тик в тик с lockstep.
+15 october 2026 of the year Ryzen 9 3950X (training and evaluation) dev-ubuntu (video). Third round
+self-imitation class-free weights and 2048 scores of fresh duels. **Both models self-imitation
+stronger BC and that's the big thing about winning** BC lost 40 duels 2048, R2u — 11, R3u — 3
+(McNemar p < 0,0001). R3u stronger than R2u (10 vs. 2, p = 0,039), but the gain is already smaller:
++13 HP after +40  R2u.  realtime R3u wins 64 duels from 64, ticks in tick with lockstep.
 
-Бои сняты в игре с рендером: записанные в lockstep дуэли проигрываются командой стенда
-`bodyreplay` и совпадают с записью тик в тик. Видео — [ниже](#видео). Стиль однообразный: обе
-модели побеждают одной связкой «шаг к противнику — удар спереди». Self-imitation делает её
-чище и убирает осторожные манёвры. Долгие бои и поражения начинаются с серий ожиданий на месте.
+Fights filmed in a render game: duels recorded in lockstep are played by the test bench team
+`bodyreplay` and match the tick-to-tick recording. Video — [below](#video). Style uniform: both
+models win with one bundle step to "the enemy - a blow from the front". Self-imitation makes
+cleaner and removes careful maneuvers. Long battles and defeats begin with a series of expectations on the ground.
 
-## Протокол раунда 3
+## Protocol of the round 3
 
-Как у [R2u](../2026-10-15-self-imitation-v2/README.md), без весов классов на собственных строках:
+Like [R2u](../2026-10-15-self-imitation-v2/README.md), without class weights on its own rows:
 
-- сбор: R2u при T=1, 2016 дуэлей на seed 50000+ (сэмплирование seed 4), 1994 победы;
-- отбор: лучшие 25% побед по счёту, 504 дуэли (счёт от 1,46), 3163 чанка;
-- дообучение от R2u: пополам с BC-чанками, 4 эпохи, AdamW 1e-4, 8 минут на CPU в 16 потоков.
+- collection R2u with T=1, 2016 duels on seed 50000+ (seed 4), 1994 win;
+- selection: Best 25% wins, 504 duels (1,46), 3163 chank;
+-  R2u training: in half with BC-chanks 4 era, AdamW 1e-4, 8 minute CPU in 16 flow.
 
-Веса R3u: `23758d61…`. Оценка: жадно (T=0) на 2048 дуэлях с seed 100000–102047. Эти seed не
-пересекаются ни с обучением раундов (30000+, 40000+, 50000+), ни с прежней отложенной
-выборкой (90000+). Каждая модель прошла 2048 дуэлей примерно за минуту.
+Libra R3u: `23758d61…`. Evaluation: greedy (T=0) on 2048 duels seed 100000–102047. These are seed not
+intersect neither with the training rounds (30000+, 40000+, 50000+), nor with the previous postponed
+sampling (90000+). Each model completed a 2048 duel in about a minute.
 
-## 2048 дуэлей
+## 2048 duel
 
-| Модель | Победы | Поражения | HP из 300 | Без урона | Длительность побед | Самая долгая | Решений на дуэль | Счёт |
+| Model | Victories | Defeat | HP from 300 | No damage | Duration of victories | Longest one | Dueling decisions | Account |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| BC | 2008 | 40 | 218,2 | 78 | 15,3 с | 47,2 с | 28,3 | 1,270 |
-| R2u (`5b3e8c37…`) | 2037 | 11 | 257,7 | 838 | 12,3 с | 34,7 с | 22,6 | 1,377 |
-| **R3u** (`23758d61…`) | **2045** | **3** | **270,8** | **1132** | **11,5 с** | 30,4 с | 21,7 | **1,410** |
+| BC | 2008 | 40 | 218,2 | 78 | 15,3 s | 47,2 s | 28,3 | 1,270 |
+| R2u (`5b3e8c37…`) | 2037 | 11 | 257,7 | 838 | 12,3 s | 34,7 s | 22,6 | 1,377 |
+| **R3u** (`23758d61…`) | **2045** | **3** | **270,8** | **1132** | **11,5 with** | 30,4 s | 21,7 | **1,410** |
 
-«Без урона» — дуэли, где модель не потеряла ни одного HP.
+"No damage" – duels, where the model did not lose any HP.
 
-Парно, на одних и тех же дуэлях (95% интервалы):
+Pairs, on the same duels (95% intervals):
 
-| A → B | Только A / только B | McNemar p | ΔHP | Δсчёта |
+| A → B | Only A/only B | McNemar p | ΔHP | Δ accounts |
 |---|---:|---:|---:|---:|
 | BC → R2u | 9 / 38 | < 0,0001 | +39,5 ± 3,6 | +0,106 ± 0,018 |
 | BC → R3u | 2 / 39 | < 0,0001 | +52,7 ± 3,5 | +0,139 ± 0,017 |
 | R2u → R3u | 2 / 10 | 0,039 | +13,2 ± 2,1 | +0,033 ± 0,009 |
 
-Короткие задачи R3u (336, seed 95000+): дистанция 112/112, атака 112/112, нейтральный блок
-0/112, как у BC и R2u.
+ R3u (336, seed 95000+):  112/112 distance, 112/112 attack, neutral block
+0/112, like BC and R2u.
 
 ## Realtime
 
-Те же 64 отложенные дуэли (seed 90000–90063) драйвером gate в живом мире с изолированным
-генератором:
+The same 64 delayed duels (seed 90000–90063) driver gate in the living world with isolated
+generator:
 
 | | BC | R2u | R3u |
 |---|---:|---:|---:|
-| Победы | 63/64 | 64/64 | **64/64** |
-| HP из 300 | 226,6 | 266,4 | **275,3** |
-| Длительность побед | 14,6 с | 12,1 с | **11,6 с** |
+| Victories | 63/64 | 64/64 | **64/64** |
+| HP from 300 | 226,6 | 266,4 | **275,3** |
+| Duration of victories | 14,6 s | 12,1 s | **11,6 with** |
 | Fallback / neural control | 0 / 1,0 | 0 / 1,0 | 0 / 1,0 |
 
-Lockstep-коллектор на тех же дуэлях совпал с realtime R3u тик в тик в 64 из 64.
+Lockstep-the collector on the same duels coincided with the realtime R3u tick in the 64 from the 64.
 
-## Стиль в числах
+## Style in numbers
 
-Доля решений на 2048 дуэлях:
+Share of decisions in 2048 duels:
 
-| Действие | BC | R2u | R3u |
+| Action | BC | R2u | R3u |
 |---|---:|---:|---:|
 | `approach` | 29,2% | 37,5% | 38,7% |
 | `attack_front` | 28,1% | 34,2% | 33,3% |
@@ -75,95 +75,95 @@ Lockstep-коллектор на тех же дуэлях совпал с realti
 | `jump_back` | 2,2% | 1,4% | 1,3% |
 | `wait_300` | 1,1% | 0,1% | 0,0% |
 
-Каждый раунд делает политику прямолинейнее: больше сближений и ударов, меньше стрейфов, блоков
-и отскоков. Чаще стали только боковые удары справа и короткие ожидания. Против родного ИИ это
-выигрывает. Будет ли такой стиль работать против других противников, эта оценка не проверяет.
+Each round makes politics more straightforward: more convergences and strikes, fewer streifs, blocks
+and rebound. More often, only side kicks on the right and short expectations became. Against native AI, it's
+win. Whether this style will work against other adversaries, this assessment does not test.
 
-## Видео
+## Video
 
-Четыре дуэли из отложенных (seed 90000–90063), BC слева, R2u справа. Жёлтая точка — над
-участником под управлением модели, противник — родной ИИ. Подпись внизу — исход, HP модели и
-длительность боя.
+Four duels from the Deferred (seed 90000–90063), BC on the left, R2u on the right. The yellow dot is over
+participant under the control of the model, the opponent is the native AI. The signature below is the outcome, HP model and
+battle-length.
 
-| Дуэль | BC | R2u | Зачем снята |
+| duel | BC | R2u | Why is it taken off |
 |---|---|---|---|
-| 90000 | победа, 230 HP, 12,7 с | победа, 300 HP, 11,3 с | обычная дуэль |
-| 90014 | **поражение**, 0 HP, 18,7 с | победа, 230 HP, 16,1 с | BC проигрывает |
-| 90049 | победа, 66 HP, 31,0 с | победа, 300 HP, 12,7 с | BC еле выигрывает |
-| 90058 | победа, 294 HP, 9,0 с | победа, 218 HP, 19,6 с | R2u хуже BC |
+| 90000 | winning, 230 HP, 12,7 s | winning, 300 HP, 11,3 s | duel |
+| 90014 | **defeat**, 0 HP, 18,7 s | winning, 230 HP, 16,1 s | BC lose |
+| 90049 | winning, 66 HP, 31,0 s | winning, 300 HP, 12,7 s | BC barely wins |
+| 90058 | winning, 294 HP, 9,0 s | winning, 218 HP, 19,6 s | R2u worse BC |
 
-Последовательности решений (A — сближение, F/L/R — удар спереди, слева, справа, B — блок,
-w/W — ожидание 200/300 мс, < > — стрейф, t — поворот, J — отскок):
+Decision sequences (A - convergence, F/L/R - front, left, right, B - block,
+w/W —  200/300 ms expectation, < > - streif, t - turn, J - rebound):
 
-| Дуэль | BC | R2u |
+| duel | BC | R2u |
 |---|---|---|
 | 90000 | `>BAFAFAFAFAFAFAFAFAF` | `ARAwFAFAFAFAFAFAFAF` |
 | 90014 | `AwR<>>>AwwwRBF<wBJJWWwwwwwwwwwwt>B>BAF` | `AwwR<>>><AwBBtAFAFAFAFAFAFAF` |
 | 90049 | `>>BtAFAFAF>AR>wBJJWWwww<<BAFtFtFtAFtFBJJAw>>w>wBtAFAFAFAFAFAF` | `AFAFAFAFAFAFAFAFAFAF` |
 | 90058 | `>BtAFAFAFAFAFAF` | `AR>>A>>>wRwwwwwwwwwww>>>BtAFAFAFAFAFAF` |
 
-Что видно:
+What do you see:
 
-- **Побеждает одна и та же связка: шаг к противнику и удар спереди (`AF`), повторённые до
-  его падения.** Против родного ИИ это работает у обеих моделей. Боковые удары, блоки и
-  отскоки — эпизоды, а не стиль.
-- BC обычно начинает с осторожности: стрейф, блок, поворот, потом связка. R2u чаще сразу идёт
-  в связку (90049: двадцать решений `AF` подряд, бой без урона за 12,7 с).
-- Проигрыши и долгие бои растут из пауз. В 90014 BC после стрейфов и двух отскоков стоит на
-  месте 12 ожиданий подряд под ударами и падает. В 90058 так же 11 ожиданий подряд у R2u, и
-  бой втрое дольше, чем у BC. Обучение такие паузы сократило, но не убрало: доля `wait_200` у
-  R3u снова 12,7%.
-- На вид бой однообразный: два бандита сходятся и рубят спереди. «Готический» он в том смысле,
-  что это та же тактика, которой игрок обычно бьёт родной ИИ. Разнообразия (обходы, удары с
-  боков, защита) self-imitation не добавляет, а убирает.
+- **The same bundle wins: a step to the opponent and a strike from the front (`AF`), repeated before the attack
+  ** Against native AI, this works in both models. Side impacts, blocks and
+  rebounds are episodes, not style.
+- BC usually starts with caution: streak, block, turn, then bundle. R2u more often
+  (90049: twenty `AF` solutions in a row, damageless 12,7 fight with).
+- Loss and long fights grow from pauses.  90014 BC after streaks and two rebounds is on
+   12 expectations in a row under impact and falls.  90058 also has 11 expectations in a row for R2u
+  three times longer than the BC. Training such pauses reduced, but not removed: the share of `wait_200` in the
+  R3u again 12,7%.
+- It looks like a monotonous fight, with two bandits coming "together and" cutting in front,
+  that's the same tactic that a player usually uses to beat their native AI. Diversity (circumventions, impacts with
+  ) self-imitation does not add, but removes.
 
-Видео (1920×540, 30 кадров/с, 94 с на все четыре пары) лежат на dev-ubuntu в
-`~/gothic-ai/body-video/out`: `bc-vs-r2u-<seed>.mp4` и общий `bc-vs-r2u-all-small.mp4`.
+Videos (1920×540, 30 personnel/s 94 c all four pairs) are in the dev-ubuntu in
+`~/gothic-ai/body-video/out`: `bc-vs-r2u-<seed>.mp4` common `bc-vs-r2u-all-small.mp4`.
 
-### Как снято
+### How it's taken
 
-Runner без рендера, поэтому снимается повтор записи
+Runner without rendering, so the re-recording is removed
 ([`scripts/body_replay_film.py`](../../../scripts/body_replay_film.py)):
 
-1. Коллектор записывает дуэль в lockstep на dev-ubuntu (`--keep-journals`, T=0).
-2. `prepare` достаёт из журналов настройки сброса арены и принятые команды основного участника.
-   Время каждой команды — число шагов от первого снимка после сброса.
-3. Игра с рендером (`Gothic2Notr`, Xvfb, lavapipe) проигрывает начало того же сценария стенда.
-   Вместо `bodyarena` выполняется `bodyreplay` (`OpenGothic/common/game/bodyreplay.cpp`): та же
-   арена из той же строки, затем всё, что делают runner и драйвер между шагами — подписка на
-   наблюдения, снимок, захват тела, старт, heartbeat и команды на тех же шагах. Команды идут
-   обычным путём через `BodyController`. Камера `cam two arena` держит обоих участников.
-4. Повтор пишет те же журналы, что runner. `body_schedule_equivalence.py` сравнивает их с записью.
+1. Collector records duel in lockstep on dev-ubuntu (`--keep-journals`, T=0).
+2. `prepare` pulls out of the logs arena reset settings and received commands of the main participant.
+   Time of each team - the number of steps from the first shot after the reset.
+3. Render game (`Gothic2Notr`, Xvfb, lavapipe) plays the beginning of the same booth scenario.
+    `bodyarena` is replaced by `bodyreplay` (`OpenGothic/common/game/bodyreplay.cpp`): the same
+   arena from the same line, then everything that runner and driver do between steps – subscription to the new arena
+   observations, snapshot, body capture, start, heartbeat and commands on the same steps. Teams are coming
+   conventionally `BodyController`.  `cam two arena` camera holds both participants.
+4. He writes the same journals as runner. `body_schedule_equivalence.py` compares them to the record.
 
-Проверка: команды, все строки наблюдений и финальный снимок арены совпали с headless-записью
-во всех 8 повторах (4 дуэли × BC и R2u): 45–178 строк команд и 413–1405 строк наблюдений на
-дуэль. Записи на dev-ubuntu совпали и с Ryzen: BC 63/64 с HP 226,56 и R2u 64/64 с HP
-266,41 на тех же 64 дуэлях, как в realtime на Ryzen, и тот же исход каждой снятой дуэли.
+Check: commands, all lines of observations and the final shot of the arena matched the headless recording
+in all 8 repetitions (4 duels × BC and R2u): 45–178 command lines and 413–1405 observation lines
+duel. The dev-ubuntu entries also matched the Ryzen: BC 63/64 s HP 226,56 and R2u 64/64 s HP
+266,41 the same 64 duels as realtime duels on Ryzen, and the same outcome for each duel shot.
 
-### Чёрно-белая картинка на lavapipe
+### Black and white picture on lavapipe
 
-Первый кадр был двухцветным: белое небо и освещённые места, остальное чёрное. На программном
-рендере (lavapipe, Mesa 26) в небесные LUT попадают NaN. Через яркость неба они делают
-экспозицию около 10⁷, а через `skyIrradiance` обнуляют рассеянный свет. Какой именно LUT
-источник, не выяснено. Помогло обнуление NaN/Inf на выходе всех небесных LUT: функция
-`finiteOrZero` в `shader/common.glsl` вызывается в шести шейдерах. На GPU конечные значения
-она не меняет. Прежние прогоны с рендером на lavapipe (stage 2) проверяли совпадение
-симуляции, а не картинку.
+The first frame was two-colored: white sky and illuminated places, the rest black. On the software
+renderers (lavapipe, Mesa 26) in celestial LUT fall NaN. Through the brightness of the sky they do
+near-exposure 10⁷, through `skyIrradiance` numb out. Which one LUT
+source, undetermined. Helped zero NaN/Inf output of all celestial LUT: function
+`finiteOrZero`  `shader/common.glsl` is called in six shaders. On GPU, the end values
+she doesn't change. Previous lavapipe (stage 2) have checked for matching
+simulations, not pictures.
 
-## Ограничения
+## Limitations
 
-- Противник один: родной ИИ один на один на открытой арене. `near_wall` в оценку не входил.
-- Пороги gate (задержки, нагрузка 4 NPC) для R2u и R3u не мерили.
-- Разнообразие действий сужается с каждым раундом (выше).
-- `bodyreplay` проигрывает только `native_duel`, где тело ведёт одна сторона.
+- Opponent One: Native AI is one-on-one in an open arena. `near_wall` not included in the assessment.
+-  gate (Delays, 4 NPC load) thresholds for R2u and R3u were not measured.
+- The variety of activities narrows with each round (above).
+- `bodyreplay` it loses only `native_duel`, where the body is guided by one side.
 
-## Что дальше
+## Next steps
 
-- Полная процедура gate для R3u, включая `near_wall` и нагрузку 4 NPC, перед продвижением весов.
-- Четвёртый раунд, вероятно, даст ещё меньше: поражений уже 3 на 2048. Дальше нужны противники
-  сильнее родного ИИ (9.3: пул прошлых версий, self-play).
+- Complete gate procedure for R3u, including `near_wall` and 4 NPC load, before moving the scales.
+- The fourth round will probably give even less: defeats already 3 on the third round 2048. Next, we need opponents
+  stronger than native AI (9.3: pool of past versions, self-play).
 
-Данные на Ryzen (`~/gothic-ai/body/rl`): `v2-r3u-collect`, `v2-r3u-train`, оценки
-`v2-big-{bc,r2u,r3u}`, `v2-tasks-r3u`, realtime `rt-duels-v2/r3u` и
-`compare-{bc,r2u}-r3u.json`, проверка `v2-r3u-rtcheck`. Видео на dev-ubuntu:
+Data on Ryzen (`~/gothic-ai/body/rl`): `v2-r3u-collect`, `v2-r3u-train`, scores
+`v2-big-{bc,r2u,r3u}`, `v2-tasks-r3u`, realtime `rt-duels-v2/r3u` and
+`compare-{bc,r2u}-r3u.json`, check-up `v2-r3u-rtcheck`. Video on dev-ubuntu:
 `~/gothic-ai/body-video/{rec,film}`.

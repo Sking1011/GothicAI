@@ -1,75 +1,75 @@
-# Огненный шар
+# Fireball
 
-Второй шаг [порядка работ](README.md): шары — та же сборка, что у принятой [огненной стрелы](firebolt-design.md),
-крупнее, и настоящий взрыв. Здесь — обычный огненный шар (`INSTANTFIREBALL`, руна `ItRu_InstantFireball`).
+Second step [work-work](README.md): balls are the same build as the adopted [fire-arrow](firebolt-design.md),
+bigger, and a real explosion. Here is a common fireball (`INSTANTFIREBALL`, rune `ItRu_InstantFireball`).
 
-## Оригинал
+## Original
 
-Снят тем же стендом, что и наш: в руке и в полёте — светящийся ком из одинаковых кругляшей; взрыв
-(`MFX_FIREBALL_COLLIDE1`) — десяток жёлтых шаров с лучами-лентами, которые разлетаются и гаснут за секунду.
-Света от взрыва почти нет (пресет `FIRESMALL`, точка 1 м). Эталон из жизни — в [README](README.md), строка
-«Взрыв огненного шара»: вспышка короче 0,1 с, шар огня раздувается за 0,1–0,3 с, клубится и поднимается,
-искры по дуге 1–2 с, дым остаётся.
+They are the same as ours: in the hand and in flight - a luminous lump of the same round-eyed; blast
+(`MFX_FIREBALL_COLLIDE1`) — a dozen yellow balls with rays-tapes that fly and go out in a second.
+There is almost no light from the explosion (preset `FIRESMALL`, point 1 m). The standard of life - in [README](README.md), line
+"Fireball explosion:"flash shorter than 0,1 s, fireball inflates beyond 0,1–0,3 s, clubs and rises,
+sparks along the 1–2 arc c, the smoke remains.
 
-## Круг 1 (2026-11-18)
+## Circle 1 (2026-11-18)
 
-Замены по имени в `scripts/content/fire/magic_fire_set.py`, функция `fireball()`:
+Name substitutions in `scripts/content/fire/magic_fire_set.py`, function `fireball()`:
 
-- **В руке** (`MFX_FIREBALL_INIT`): пламя вдвое крупнее стрелы, внутри круглое белое ядро и венец язычков,
-  чтобы читался шар, а не свеча.
-- **Полёт** (`MFX_IFB_PFXTRAIL`): одно тело на одной оси, как у стрелы, вдвое толще; голова — ядро и ком язычков,
-  за ней угли и дрожание воздуха. Второй шлейф игры (`MFX_IFB_CAST`, облака огня к цели) стал редкой россыпью
-  углей: два разных шлейфа рядом пользователь у стрелы отклонил.
-- **Взрыв** (`MFX_FIREBALL_COLLIDE1`), один выброс: вспышка, 150 языков, которые воздух останавливает в метре,
-  второй медленный клуб, который поднимается, 180 искр по дуге, дым на три секунды, жар и свой свет на 8 м,
-  гаснущий за секунду (поле `light`).
+- **In my hand** (`MFX_FIREBALL_INIT`): the flame is twice as large as the arrow, inside a round white core and a crown of vernaculars,
+  so that the ball is read, not the candle.
+- **Flight** (`MFX_IFB_PFXTRAIL`): one body on one axis, like an arrow, is twice as thick; head-nucleus and numb of tongues,
+  ignition. The second plume of the game (`MFX_IFB_CAST`, clouds of fire to the target) became a rare placer
+  coal: two different plumes next to the user at the arrow rejected.
+- **Explosion** (`MFX_FIREBALL_COLLIDE1`), one outburst: flash, 150 languages that air stops in a meter,
+  second slow club that rises, 180 sparks arc, smoke for three seconds, heat and its light at 8 m,
+  fade-off ( `light`).
 
-Сценарии: `scripts/bench/magic-fireball.bench` (рука и полёт, ночь, рынок), `magic-fireball-hit.bench` (стена
-таверны). Сняты на Mac. Пользователь круг ещё не смотрел.
+Scenarios: `scripts/bench/magic-fireball.bench` (hand and flight, night, market), `magic-fireball-hit.bench` (wall
+taverns). Shot on Mac. The user hasn't looked at the circle yet.
 
-## Круг 2: атлас взрыва (2026-11-18)
+## Circle 2: Atlas of the explosion (2026-11-18)
 
-Пользователь на вопрос о наборе Unity Labs: «Да, скачай». Скачаны атласы взрывов и огненных шаров с
-[страницы набора](https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks); лицензия там же:
-«Here are some image sequences we want to share with you under CC0 license». Архивы лежат вне git, в
-`~/.local/share/gothic-ai/content-sources/unity-labs-vfx/`; на хранилище не скопированы.
+Users asked about Unity Labs: "Yes, download". Atlases of explosions and fireballs from
+[page-page](https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks); license:
+"Here are some image sequences we want to share with you under CC0 license". The archives are outside git, in
+`~/.local/share/gothic-ai/content-sources/unity-labs-vfx/`; not copied to the vault.
 
-| Архив | SHA-256 |
+| Archives | SHA-256 |
 |---|---|
 | `Explosion02HD-flipbooks.zip` | `e50413b9b7adaf2b85ee81c25fcf8e6ee9365e9912f2fa6b35875e25d5ddf3e6` |
 | `FireBall01-flipbooks.zip` | `f60de3f2ce56f941d6f089ea4ea93e3ae51c63fac84c1aa0d6615022f8647010` |
 
-Скачаны также `Explosion00`, `Explosion01`, `FireBall02`–`04`; в дело не пошли.
+Downloaded too `Explosion00`, `Explosion01`, `FireBall02`–`04`; we're out of business.
 
-- **Взрыв** — `Explosion02HD`, 25 кадров одного взрыва: белый шар рвётся в огонь и кончается тёмным клубом.
-  `scripts/content/fire/explosion_atlas.py` делит его на два атласа 8 × 4 по 256 px: огонь (складывается со сценой,
-  `OWN_EXPLOSION_FIRE.TGA`) и дым (смешивается и освещается, `OWN_EXPLOSION_SMOKE.TGA`). Их играют две частицы
-  в одной точке, один раз за 1,5 с. Язычков осталось 60 вместо 150, второй клуб из язычков убран.
-- **Шар в полёте** — зацикленный `FireBall01` (64 кадра, `OWN_FIREBALL.TGA`) комом вокруг ядра.
-- Атласы входят в часть набора: `magic_fire_set.py pack --atlases <папка>` кладёт их в `materials/`.
+- **Explosion** — `Explosion02HD`, 25 one explosion: a white ball bursts into a fire and ends in a dark club.
+  `scripts/content/fire/explosion_atlas.py` divide it into two atlases 8 × 4 over 256 px: fire (folded with the stage,
+  `OWN_EXPLOSION_FIRE.TGA`) and (smoke mixed and illuminated, `OWN_EXPLOSION_SMOKE.TGA`). They're played by two particles
+  at one point, once for 1,5 s  60 instead of 150, second club of reeds removed.
+- **Ball in flight** — looped `FireBall01` (64 frame, `OWN_FIREBALL.TGA`) coma around the core.
+- Atlases are part of the set: `magic_fire_set.py pack --atlases <папка>` puts them in the `materials/`.
 
-Что видно в дублях: взрыв читается одним клубом огня, а не россыпью свечей. Дым тонкий и бурый, в светлой таверне
-едва заметен. Первые два кадра взрыва — белый диск: такова симуляция, плюс вспышка. Пользователь посмотрел клипы взрыва и полёта и принял: «Принимаю, дальше» (2026-11-18).
+What is seen in the takes: the explosion is read by one club of fire, not by scattering candles. Smoke thin and brown, in a light tavern
+barely visible. The first two frames of the explosion are white discs: this is a simulation, plus a flash. The user watched the clips of the explosion and flight and said: I "accept, furthermore." (2026-11-18).
 
-## Большой шар с зарядом (2026-11-18)
+## Big ball with charge (2026-11-18)
 
-`CHARGEFIREBALL`, руна `ItRu_ChargeFireball`. В оригинале — цепочка жёлтых кругляшей в полёте и маленькая вспышка.
-Игра показывает один и тот же эффект в руках, пока растёт заряд, и в полёте (`MFX_CHARGEFB_CAST` и `_L2`…`_L5`),
-поэтому у большого шара нет стоячей карточки пламени: ядро, ком зацикленного огня, язычки, которые остаются
-хвостом (а в неподвижных руках поднимаются пламенем), угли и жар. Размер по уровням: 0,8 · 1 · 1,25 · 1,5 · 1,8
-от обычного шара. Взрывы — тот же взрыв из атласа, крупнее: `MFX_CHARGEFB_COLLIDE` ×1, `MFX_FIREBALL_COLLIDE2`
-×1,3, `…3` ×1,6, `…4` ×2. Набор уровня — короткая вспышка с искрами (`MFX_CHARGEFB_INVESTBLAST`). В наборе
-это функции `charge_ball()`, `blast()` и `charged_fireball()`; взрыв обычного шара собирается той же `blast()`.
+`CHARGEFIREBALL`, rune `ItRu_ChargeFireball`. In the original - a chain of yellow round in flight and a small flash.
+The game shows the same effect in the hands while the charge is rising, and in flight (`MFX_CHARGEFB_CAST` and `_L2`…`_L5`),
+so the big ball doesn't have a standing flame card: the core, the lump of looped fire, the tongues that remain
+the fire (is in the fire, the fire is in the fire, and the fire)is in the fire. Size by level: 0,8 · 1 · 1,25 · 1,5 · 1,8
+ball-ball. Explosions - same explosion from satin, bigger: `MFX_CHARGEFB_COLLIDE` ×1, `MFX_FIREBALL_COLLIDE2`
+×1,3, `…3` ×1,6, `…4` ×2. Level set – short flash with sparks (`MFX_CHARGEFB_INVESTBLAST`). In the set
+these are functions of `charge_ball()`, `blast()`, and `charged_fireball()`; the explosion of a normal ball is going to be the same `blast()`.
 
-Сценарий `scripts/bench/magic-chargeball.bench`: заряд 4,5 с в руках, затем тот же выстрел со стороны стены.
-Что видно: шар растёт в руках и читается шаром; в светлой таверне его середина выбелена. Взрыв полного заряда
-в дубле не крупнее обычного: какой из взрывов игра ставит на каком уровне, не разобрано, и движок при каждом
-выстреле (и с эффектами оригинала тоже) пишет «invalid particle system: MFX_FIREBALL_COLLIDE».
+ `scripts/bench/magic-chargeball.bench` scenario: 4,5 charge with hand, then same shot from the side of the wall.
+What you can see: the ball grows in the hands and reads the ball; in the light tavern, its middle is whitewashed. Full-charge explosion
+in the double is not larger than usual: which of the explosions the game puts on what level, not disassembled, and the engine at each
+the original (and the original) is also a "invalid particle system: MFX_FIREBALL_COLLIDE".
 
-Слово пользователя по клипам заряда, выстрела и оригинала (2026-11-18): «нормально, продолжаем». Круг 1 принят, дальше — буря.
+User's word on the video of the charge, shot and original (2026-11-18): "normal, continue". Circle 1 accepted, then the storm.
 
-## Не сделано
+## Not done
 
-- Следа гари на стене нет.
-- Буря, пирокинез и шары смерти не тронуты: шары смерти в игре ставят те же `MFX_FIREBALL_INIT` и `MFX_IFB_PFXTRAIL` и теперь тоже показаны новым огнём.
-- Попадание в человека, день в полёте, ночной взрыв под открытым небом и цена не сняты.
+- There's no burn mark on the wall.
+- Storm, pyrokinesis and death balls are untouched: the death balls in the game put the same `MFX_FIREBALL_INIT` and `MFX_IFB_PFXTRAIL` and now also shown by the new fire.
+- Human hit, day in flight, night explosion in the open air and price not removed.

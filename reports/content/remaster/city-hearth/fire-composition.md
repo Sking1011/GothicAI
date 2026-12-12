@@ -1,92 +1,92 @@
-# Очаг Эдды как одна вещь: котёл, камни, дрова, угли, огонь
+# The Edda hearth is one thing: boiler, stones, firewood, coals, fire
 
-Пользователь, 2026-11-01, после второго отказа огня:
-- «Просто из разных точек струйки огня, поочередно меняющиеся… видно, что огонь не настоящий»;
-- «лежат абсолютно нетронутые пламенем полежки, не обугленные»;
-- «композиционно полностью рассматривать, не улучшать отдельно каждый элемент, а сначала продумать композицию, а потом подумать, как её правильно реализовать».
+User, 2026-11-01, after second fire failure:
+- "Just from different points of the stream of fire, alternately changing ... it is clear that the fire is not real";
+- "they are completely uncharred, uncharred, and uncharred";
+- "to consider compositionally completely, not to improve each element separately, but first to think about the composition, and then to think about how to implement it correctly".
 
-## Почему огонь читается ненастоящим
+## Why fire doesn't read real
 
-Ошибка в замысле, а не в настройках.
+Mistake in design, not settings.
 
-1. **Не та модель огня.** Каждая карточка `OWN_POT_FIRE_FB` — целый маленький костёр из трёх поленьев со своим плоским основанием. Шесть–четырнадцать таких костров стоят по кольцу вокруг котла и по очереди рождаются и гаснут: отсюда «струйки из разных точек». Под котлом горит один очаг. Пламя растёт из углей и концов дров, бьётся в дно котла и выходит наружу там, где есть щель.
-2. **Огонь не связан с топливом.** Языки висят над чистыми поленьями и камнями. Нет углей, жара в трещинах, обугленных концов, золы.
-3. **Огонь не связан с котлом.** Пламя не стелется по дну и не облизывает бока снизу. На котле нет копоти.
+1. **Wrong fire model.** Each `OWN_POT_FIRE_FB` card is a whole small fire of three logs with its own flat base. Six to fourteen of these fires are ringed around the boiler and in turn are born and extinguished: hence "jeeps from different points". There's a fireplace under the boiler. The flame grows from the coals and ends of the firewood, beats at the bottom of the boiler and goes out where there is a gap.
+2. **Fire is not fuel-related.** Tongues hang over pure logs and stones. No coals, heat in cracks, charred ends, ash.
+3. **Fire is not related to boiler.** The flames do not lick the bottom or lick the sides from below. There's no soot on the boiler.
 
-## Как это устроено в жизни
+## How it works in life
 
-Котёл на кострище — тот же очаг, что у оригинала: неровное кольцо из 8–9 камней ⌀ 1,1–1,2 м и высотой до 0,16 м. Котёл стоит прямо на камнях ([лист замысла](intent.md)). Под ним пустота высотой с камни, а в ней огонь.
+The boiler on the fire is the same hearth as the original: an uneven ring of 8–9 stones 1,1–1,2 high 0,16 m. The boiler stands right on the rocks ([plan-sheet](intent.md)). There is a hole below it, the height of stones, and there is fire in it.
 
-Числа — ограничители, приёмка — глазом по клипу.
+Numbers - limiters, acceptance - by eye on the clip.
 
-- **Дрова.** 3–4 полена ⌀ 5–8 см, длиной 0,6–0,9 м. Их суют под котёл через промежутки между камнями, «звездой», и подвигают по мере сгорания. Каждое полено по длине:
-  - внутренний конец под котлом горит: 10–20 см угля с оранжевым жаром в трещинах, кольцами;
-  - дальше 10–20 см обугленного чёрного дерева;
-  - снаружи кольца — целое полено с корой.
-- **Угли и зола.** Под котлом лежит куча углей ⌀ около 0,4 м: светится оранжево-красным, ярче в середине, жар медленно пульсирует. Вокруг и в промежутках — серо-белая зола, у камней пепел.
-- **Пламя.** Под котлом оно почти не видно: его закрывают камни и сам котёл. Видны языки в промежутках, где входят поленья. Они вырываются наружу, загибаются вверх и ползут по стенке котла на 20–40 см, до середины пуза. Внизу языки жёлто-оранжевые, к кончикам оранжево-красные. Над кромкой воздух дрожит от жара.
-- **Свет.** Снизу освещено пузо котла, внутренние стороны камней и земля в промежутках. Свет мерцает с частотой языков, 2–10 Гц: это видно на всём окружении.
-- **Котёл.** Дно и пузо до половины в саже, бархатно-чёрные, без блеска. Выше — ржаво-серая окалина, у кромки — металл. Пар идёт от варева, дым — по бокам котла снаружи.
-- **Камни.** Внутренние стороны закопчены до чёрного, наружные в пыли, это уже в концепции набора.
+- **Woodwood.** 3–4 log   5–8 cm, length 0,6–0,9 m. They are stuck under the cauldron through the gaps between the stones, the "star", and moved as they burn. Each log is lengthy:
+  - inner end under the boiler burns: 10–20 cm coal with orange heat in cracks, rings;
+  -  10–20 cm of charred black wood;
+  - outside the ring is a whole log with bark.
+- **Coal and ash.** Under the boiler lies a pile of coals   about 0,4 m: glows orange-red, brighter in the middle, the heat slowly pulsates. Around and in between - gray-white ash, the stones ashes.
+- **Flames.** Under the boiler it is almost not visible: it is covered by stones and the boiler itself. You can see the languages in the gaps where the logs enter. They break out, bend up and crawl along the wall of the boiler on 20–40 cm, to the middle of the belly. Downstairs, yellow-orange, orange-red at the tips. The air is shaking above the edge with heat.
+- **Light.** Below is illuminated the belly of the boiler, the inner sides of the stones and the ground in the gaps. Light flickers with tongue frequency, 2–10 Hz: it is visible throughout the environment.
+- **Cauldron.** Bottom and belly up to half in soot, velvet-black, without shine. Above is a rusty-gray scale, at the edge - metal. Steam comes from the brew, smoke - on the sides of the boiler outside.
+- **Stones.** The insides are smoky black, the outers are dusty, it's already in the concept of the set.
 
-Оригинал Gothic здесь даёт котёл без огня на кольце камней. Пламя Эдде добавлено по решению пользователя. Форма котла и кольца, место и бедный двор остаются как у оригинала. Новое только то, что делает огонь настоящим: дрова, угли, пламя, сажа, свет.
+The original Gothic here gives a fireless boiler on a ring of stones. Edde flame added by user decision. The shape of the boiler and the ring, the place and the poor yard remain as the original. The only thing new is what makes fire real: firewood, coals, flames, soot, light.
 
-## Как это делают в играх
+## Like they do in games
 
-- Огонь костра собирают из нескольких слоёв: пламя по флипбуку, угли, дым, искры, дрожание воздуха, мерцающий свет. Отдельный шейдер нужен горящему дереву: тёмная кора, светящиеся трещины, пульсирующая маска жара ([кострище в UE4, 80.lv](https://80.lv/articles/creating-a-campfire-vfx-in-ue4)).
-- Языки привязаны к топливу. Эмиттеры рождают пламя в местах горящего дерева, а не по кругу ([разбор кострища на Realtime VFX](https://realtimevfx.com/t/bruno-afonseca-sketch-48/19028)). В одном из разборов пламя — вовсе не частицы, а неподвижные меши с флипбуком и вершинной анимацией: язык растёт из своего места и никуда не уходит.
-- Жар углей — излучающая маска: оранжево-красная, ярче в трещинах, гаснет и разгорается медленным шумом во времени ([про излучающие карты жара](https://aitextured.com/articles/mastering-seamless-pbr-fire-textures-realistic-3d-fire-effects.html)).
-- Пламя, которое обтекает предмет, симулируют вместе с ним: котёл — препятствие (effector) в Mantaflow ([про препятствия в Mantaflow](https://packtpub.com/en-ec/product/learn-blender-simulations-the-right-way-9781803234151/chapter/chapter-1-an-introduction-to-mantaflow-2/section/what-you-need-to-create-a-simulation-ch02lvl1sec06)).
+- Fire fire is collected from several layers: flames on flipbook, coals, smoke, sparks, air trembling, flickering light. A separate shader is needed for a burning tree: dark bark, glowing cracks, a pulsating mask of heat ([fire-blast UE4, 80.lv](https://80.lv/articles/creating-a-campfire-vfx-in-ue4)).
+- Languages tied to fuel. Emitters produce flames in places of burning trees, not in circles ([fire-blow Realtime VFX](https://realtimevfx.com/t/bruno-afonseca-sketch-48/19028)). In one of the analyses, flames are not particles at all, but motionless meddlings with a flipbook and top animation: the language grows out of its place and does not go anywhere.
+- The heat of coals is a radiating mask: orange-red, brighter in cracks, fades and flares up with a slow noise in time ([heat-mapping](https://aitextured.com/articles/mastering-seamless-pbr-fire-textures-realistic-3d-fire-effects.html)).
+- The flame that flows around the object is simulated with it: the boiler is an obstacle (effector) in the Mantaflow ([of obstacles to Mantaflow](https://packtpub.com/en-ec/product/learn-blender-simulations-the-right-way-9781803234151/chapter/chapter-1-an-introduction-to-mantaflow-2/section/what-you-need-to-create-a-simulation-ch02lvl1sec06)).
 
-## Что есть у нас
+## Current implementation
 
-- **Флипбук** в частицах `particles.d`: атлас до 8 × 8, свой кадр у каждой частицы, вертикальные карточки (`yaw`), смешивание кадров. Проверено в игре на котле Эдды и тестом `gothic-vob-layer-test`.
-- **Mantaflow и Cycles** на Ryzen: прогон симуляции с рендером занимает около 10 минут.
-- **Мягкие частицы, HDR, bloom, свет огня на дыме и паре** — сделано ([исследование огня](../../../engine/2026-11-01-fire-rendering.md)).
-- **Излучающих карт у мешей нет.** `materials.json` знает `albedo`, `normal`, `orm`, у воды — `turbidity`. Жар в трещинах сейчас нарисовать нечем: нужна правка движка — карта `emissive` и медленный шум во времени.
-- **Частица, которая не рождается и не гаснет,** — нужно проверить: эмиттер с одной долгоживущей частицей на месте без смены. Иначе язык будет мигать при каждой смене частицы.
-- **Мерцание точечного света** слоем предметов — нужно проверить, умеет ли свет слоя анимацию цвета.
+- **flipbook** in `particles.d` particles: atlas to 8 × 8, each particle has its own frame, vertical cards (`yaw`), mixing frames. Tested in Edda's boiler game and dough `gothic-vob-layer-test`.
+- **Mantaflow and Cycles**  Ryzen: Run the simulation with render takes about 10 minutes.
+- **Soft particles, HDR, bloom, fire light on smoke and steam** — done ([fire-fighting](../../../engine/2026-11-01-fire-rendering.md)).
+- **There are no radiating maps in the mix.** `materials.json` knows `albedo`, `normal`, `orm` near water — `turbidity`. The heat in the cracks now nothing to draw: you need to edit the engine – a `emissive` card and slow noise in time.
+- **A particle that is not born or extinguished,** — you need to check: the emitter with one long-lived particle in place without changing. Otherwise, the tongue will flash with each particle change.
+- **Spotlight flickering** layer of objects - you need to check whether the light layer can animation color.
 
-## Как сделать
+## How do you do it
 
-Очаг делается одной сценой в Blender: кольцо камней, котёл, поленья «звездой», угли, зола. Из этой сцены выходят модель, атлас и симуляция пламени. Порядок:
+The focus is made by one scene in Blender: a ring of stones, a cauldron, logs "star", coals, ash. From this scene come the model, the atlas and the flame simulation. Procedure:
 
-1. **Концепт очага в сцене** (`image_gen`, промпт по этой заметке): котёл Эдды на кольце камней у стены, три полена в промежутках, языки из промежутков по стенке котла, сажа на пузе, угли, зола, вечер. Покажу пользователю до модели.
-2. **Модель очага.** Поленья с переходом кора → уголь → жар по длине, куча углей, зола. Котёл получает сажу снизу в атласе. Камни кольца — внутренняя сторона закопчена.
-3. **Движок, жар.** Карта `emissive` у материала меша и медленная пульсация по шуму. Угли и концы поленьев светятся сами, без частиц.
-4. **Пламя из этой же сцены.** Mantaflow: котёл и камни — препятствия, топливо — внутренние концы поленьев. Рендер языков, которые выходят из промежутков, со стороны каждого промежутка, на чёрном с котлом и камнями как маской. На каждый промежуток в игре — свой постоянный язык, без рождения и гибели, на своём месте у полена.
-5. **Свет.** Тёплый низкий точечный свет под котлом с мерцанием в такт языкам, дрожание воздуха — потом, отдельным шагом.
-6. **Приёмка.** Клипы 10 с с 3 м и 2 м, день и полночь, замедление ×4 рядом с оригиналом. Смотрим:
-   - откуда растёт огонь, видно, что из дров;
-   - языки не мигают и не перескакивают;
-   - дрова горят только там, где огонь;
-   - котёл закопчён.
+1. **The concept of a hearth in a scene** (`image_gen`, edda's cauldron on a ring)of stones against the wall, three logs in the gaps, tongues from the gaps on the wall of the boiler, soot on the belly, coals, ash, evening. I'll show the user before the model.
+2. **The model of the hearth.** Loads with a transition of the bark → coal → heat along the length, a lot of coals, ash. The boiler gets soot from the bottom in the satin. The ring stones - the inside of the smoked.
+3. **Engine, heat.**  `emissive` map of the mesh material and slow pulsation by noise. The coals and ends of the logs glow themselves, without particles.
+4. **Flames from the same scene.** Mantaflow: boiler and stones - obstacles, fuel - the inner ends of logs. Render of languages that come out of the gaps, on the side of each gap, on black with a cauldron and stones as a mask. For each interval in the game - its permanent language, without birth and death, in its place at the log.
+5. **Light.** Warm low point light under the boiler with flickering in time to the tongues, air trembling - then, in a separate step.
+6. **Acceptance.** Clips 10 with 3 m and 2 m, day and midnight, slowing down ×4 next to the original. Look:
+   - from where the fire grows, you can see that the wood;
+   - tongues don't blink or jump;
+   - firewood only burns where fire is burning;
+   - boiler.
 
-Пункты 3 и 4 — работа движка и контента с неизвестными. После согласия на замысел — короткая проверка двух неизвестных: постоянная частица и свет с анимацией.
+ 3 and 4 – Engine and Content with Unknown. After consenting to the design – a short check of two unknowns: a permanent particle and light with animation.
 
-## Журнал
+## Log
 
-**2026-11-02.** Пользователь выбрал концепт 3 («Take 3»): `city-hearth/concept-attempt-3.png`, ключ `edda-hearth-fire` в `asset.json`. Камни и сажа — по обмеру и этой заметке, не по картинке.
+**2026-11-02.** Users chose the concept 3 ("Take 3"): `city-hearth/concept-attempt-3.png`key `edda-hearth-fire` in `asset.json`. Rocks and soot - by measurement and this note, not by picture.
 
-Обе неизвестные закрыты кодом движка:
-- **Постоянная частица** — `flipbook.steady` в `particles.d`. Эмиттер один раз ставит `ppsValue` частиц, они не стареют, не гаснут и не двигаются, кадр атласа идёт по часам эмиттера. Режим декали (`ppsValue<0`) не подошёл: её буфер на GPU обновляется только при сбросе, кадр и свет на ней стоят.
-- **Мерцание света** — у света слоя предметов поля `color_ani`, `range_ani` и `ani_fps`, как у света оригинала (`colorAniList`, `rangeAniScale`). Ключи плавно смешиваются.
+Both unknowns are closed by the engine code:
+- **A constant particle** — `flipbook.steady` in `particles.d`. The emitter once puts `ppsValue` particles, they do not age, do not fade or move, the frame of the atlas goes on the emitter's clock. Decal mode (`ppsValue<0`) is not suitable: its buffer on GPU is updated only when reset, the frame and light on it are standing.
+- **Light flickering** — light of the `color_ani`, `range_ani` and `ani_fps` field objects layer, as in the light of the original (`colorAniList`, `rangeAniScale`). Keys blend seamlessly.
 
-Жар без новой текстуры: `materials.json` `"emissive"` (0..1). Маска свечения — альфа ORM (DXT5), цвет — альбедо. `main.frag` умножает маску на медленное дыхание: шум по месту и времени, 0,55–1, пятнами 20–40 см. Код кладётся в `orm.a` G-буфера ниже бита «свой материал»: `1 − 0,49·доля`. Под жаром альбедо темнеет на долю свечения: светящийся уголь чёрный, и лампа огня не должна красить его в оранжевое дерево. Проход окружающего света добавляет цвет жара по доле, от тускло-красного (около 700 °C) до оранжевого в трещине (около 1000 °C), `· доля · 0,6` с тем же усилением под экспозицию, что у пламени частиц.
+A heat without new texture: `materials.json` `"emissive"` (0.1). Mask of glowing - alpha ORM (DXT5), color - albedo. `main.frag` multiply the mask by slow breathing: noise in place and time, 0,55–1, spots 20–40 cm. The code is placed in the `orm.a` G buffer below the "bit its material": `1 − 0,49·доля`. Under the heat, the albedo darkens to a fraction of the glow: the glowing coal is black, and the lamp of the fire should not paint it in an orange tree. The passage of ambient light adds a heat color along the lobe, from dim red (about 700 °C) to orange in the crack (about 1000 °C), `· доля · 0,6` with the same exposure amplification as the flame particles.
 
-Модель: 9 камней, у трёх промежутков ширина ×1,7. Через них звездой заходят три полена ⌀ 6–7 см: кора → 10–16 см `CHAR` → 9–13 см `GLOW` → тупой конец. На куче углей ⌀ 0,5 м лежат два прогоревших обломка. Плитки `own_hearth_glow` и `own_hearth_char` (`fire_tiles.py`) — обугленное дерево блоками 1,5–2,5 см: длинные трещины вдоль волокна, короткие поперёк. У `GLOW` в трещинах жар, на части блоков тонкий пепел.
+Model: 9 stones, three gaps wide ×1,7. Three stars are being sent to the star 6–7 see: bark 10–16 cm `CHAR` → 9–13 cm `GLOW` → slug-hole. On the pile coal 0,5 I'm two burnt-out pieces.  `own_hearth_glow` and `own_hearth_char` (`fire_tiles.py`) tiles – charred wood with 1,5–2,5 blocks see: long cracks along the fiber, short across.  `GLOW` has a fever in cracks, thin ash on parts of blocks.
 
-Пламя: `fire_tongue.py` — одна симуляция всего очага. Котёл и камни — препятствия, топливо — угли и концы поленьев. Каждый промежуток снимается своей камерой снаружи, котёл и камни вырезаны (holdout). Получается три атласа и по одному постоянному языку на промежуток.
+Fire: `fire_tongue.py` - one simulation of the entire focus. Cauldron and stones - obstacles, fuel - coals and ends of logs. Each gap is filmed with its camera outside, the cauldron and stones are carved out (holdout). It turns out three atlases and one permanent language per interval.
 
-**2026-11-02, съёмки r1–r6** (`ingame/fire-glow-r*`, бенч `city-hearth-fire-fb.bench`):
-- r1: карточки языков стояли на r 0,32 м, внутри котла, и не были видны. Перенесены на r 0,48 м, в промежутки.
-- r2: по бокам языков легли плоские «крылья» — газ, который в симуляции утёк между котлом и камнями. `fire_atlas.py --cone "0.07 0.42"` оставляет от кадра только конус, расширяющийся вверх. Горящие концы были спрятаны под котлом, поэтому зона жара удлинена до 0,32–0,36 м.
-- r3–r5: жар трижды не читался:
-  - r3: при пике 4 трещины ушли в белый;
-  - r4: при пике 0,5 вышла бежевая полоса: трещины в мм с 2 м меньше пикселя, а цвет давал пепел под лампой;
-  - r5: при пике 1,5 вышла розовая крашеная полоса.
+**2026-11-02, filming r1–r6** (`ingame/fire-glow-r*`, bench `city-hearth-fire-fb.bench`):
+- r1: language cards were on r 0,32 m, inside the boiler, and were not visible. Moved to r 0,48 m, in between.
+- r2: flat "wings" - gas, which in the simulation leaked between the boiler and the stones. `fire_atlas.py --cone "0.07 0.42"` leaves only a cone from the frame, expanding upwards. The burning ends were hidden under the boiler, so the heat zone is extended to 0,32–0,36 m.
+- r3–r5: scorching three times:
+  - r3: at peak 4, the cracks went white;
+  - r4: at the peak of 0,5, a beige strip came out: cracks in mm with 2 m less than a pixel, and the color gave ash under the lamp;
+  - r5: at the peak of 1,5 came out pink colored stripe.
 
-  Причина в замысле шейдера, а не в числах: цветом свечения было альбедо, и лампа огня в 10–20 см освещала его как оранжевую краску. С r6 альбедо под жаром темнеет на долю свечения (уголь чёрный), а цвет свечения идёт по температуре (`emberColour`). Плитка `own_hearth_glow`: трещины краснее, пепел на пятой части блоков, тлеют больше половины.
-- r6: концы поленьев читаются раскалённым углём, языки стоят на своих поленьях и не мигают.
+  The reason for the shader's design, not the numbers: the color of the glow was albedo, and the lamp of fire in 10–20 cm illuminated it as orange paint. With r6, the albedo darkens under the heat by a fraction of the glow (coal is black), and the color of the glow goes by temperature (`emberColour`).  `own_hearth_glow` tile: cracks redder, ash on a fifth of blocks, smolder more than half.
+- r6: the ends of the logs are read with red-hot coal, the tongues stand on their logs and do not blink.
 
-Пользователь, 2026-11-02, по клипам r6: «Принято». Открытым остаётся следующее: языки 20–25 см не поднимаются по стенке котла, пузо снизу освещено слабо, дрожания воздуха нет.
+User, 2026-11-02, via r6"clips: Admitted". The following remains open: 20–25 languages do not rise on the wall of the boiler, the belly is poorly lit from the bottom, there is no air trembling.

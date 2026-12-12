@@ -1,207 +1,207 @@
-# Набор рынка Хориниса: первый цельный набор этапа 2
+# Chorinis Market Set: The First Integrated Set of Stage 2
 
-20 октября 2026 года. Первый набор этапа 2 [плана своего контента](../../../docs/own-content.md#этап-2-предметы-и-постройки): 21 визуал, которые закрывают 80% предметов района рынка `NW_CITY_MERCHANT`. Это 136 из 170 vob района по [переписи мешей](../2026-10-world-meshes/README.md). Сначала перепись предложила район канала, но это канализация под городом; пользователь заменил его рынком (#328).
+20 october 2026. The first set of 2 [content-plan](../../../docs/own-content.md#stage-2-objects-and-construction): 21 visuals that close the 80% market area items `NW_CITY_MERCHANT`. This is 136 from 170 vob district by [comb-record](../2026-10-world-meshes/README.md). The census first suggested a canal area, but it's a sewerage system under the city; the user replaced the market (#328).
 
-Все модели построены по скиллу [`blender-3d`](../../../.agents/skills/blender-3d/SKILL.md):
-- оригинал → задумка словами и числами;
-- концепт `image_gen` только по тексту, в отдельном треде Codex;
-- модель по частям в Blender;
-- свой атлас из плиток этапа 1 в цвете замеров оригинала;
-- проверка в игре.
+All models are built according to skill [`blender-3d`](../../../.agents/skills/blender-3d/SKILL.md):
+- original → Idea with Words and Numbers;
+-  `image_gen` concept in text only, in a separate thread Codex;
+- piecewise Blender;
+- atlas of 1 tiles in the color of the original measurements;
+- play-test.
 
-Нейросети-генераторы 3D не использовались. Пиксели и вершины оригинала не попадали ни в `image_gen`, ни в Blender. Из оригинала брались только числа: bbox, происхождение, число треугольников, средний цвет текстур и отдельные габариты частей. Ещё смотрели на снимки в игре.
+ 3D neural networks were not used. The pixels and tops of the original did not fall into the `image_gen`neither Blender. From the original, only numbers were taken: bbox, origin, number of triangles, average color of textures and individual dimensions of parts. I also watched the pictures in the game.
 
-Набор лежит вне рабочей папки контента и по умолчанию не включён. Включение решает пользователь.
+The set is outside the content work folder and is not enabled by default. Including is decided by the user.
 
-![Концепт и модель со своим атласом для 19 предметов](models.jpg)
+![Concept and model with its own atlas for 19 subjects](models.jpg)
 
-Слева — концепт `image_gen`, справа — модель со своим атласом. У группы бочек и кучи ящиков своего концепта нет: это облегчённые бочки и ящики, построенные своим кодом (`barrel_group.py`, `crate_pile.py`) по образцу бочки и ящика пилота.
+On the left is the `image_gen` concept, on the right is the model with its atlas. The group of barrels and a bunch of boxes of their own concept is not: these are lightweight barrels and boxes built by their code (`barrel_group.py`, `crate_pile.py`) on the model of the barrel and the pilot’s box.
 
-![Было и стало: оружейная бочка, указатель, лампа, группа бочек, канаты, свеча](market-1.jpg)
+![It was and has become: a gun barrel, a pointer, a lamp, a group of barrels, ropes, a candle](market-1.jpg)
 
-## Кто что строил
+## Who built what
 
-- **Ведущая сессия** («Этап 2: свои статичные меши в glTF»), 13 предметов: тележка, группа бочек, куча ящиков, ковёр, канаты, поленница, свеча, лампа, щит со скрещёнными мечами, мешки, бочка с оружием, связка клинков, голова волка.
-- **Сессия «Рынок: мебель и окна в Blender»**, 6 предметов: шкаф, прилавок, окно с улицы, окно изнутри со шторами, указатель, навес прилавка. Её заметки по каждому предмету — в общей папке сессий `market-set/<item>.md`.
-- **Бочка `NW_HARBOUR_BARREL_01` и ящик `NW_HARBOUR_CRATE_01`** — пилот ([бочка](../2026-10-barrel-from-concept/README.md), [ящик](../2026-10-crate-from-concept/README.md)). Бочка входит в набор пакетом `pilot-barrel` без изменений. Ящик и куча ящиков 21 октября [построены заново по замыслу](../2026-10-crates-redesign/README.md), у них свои пакеты `crate` и `crate-pile`.
+- **Hosting session** ("Stage 2: their static mixes in glTF"), 13 items: trolley, group of barrels, pile of boxes, carpet, ropes, log, candle, lamp, shield with crossed swords, bags, barrel with weapons, bundle of blades, wolf head.
+- **Session "Market: furniture and windows in the market Blender"**, 6 objects: cabinet, counter, window from the street, window from the inside with curtains, sign, shed counter. Her notes on each subject are in the general session folder `market-set/<item>.md`.
+- ** `NW_HARBOUR_BARREL_01` barrel and box `NW_HARBOUR_CRATE_01`** — pilot ([barrel](../2026-10-barrel-from-concept/README.md), [box](../2026-10-crate-from-concept/README.md)). The barrel is included in the `pilot-barrel` package without changes. Box and a bunch of 21 boxes October [rebuilt as planned](../2026-10-crates-redesign/README.md), they have their own `crate` packages and `crate-pile`.
 
-## Предметы
+## Objects
 
-`NW` — экземпляры в Хоринисе, `рынок` — в районе. Треугольники — у оригинала и у нас (бюджет из цели).
+`NW` — copies in Khorinis, `рынок` - in the area. Triangles – the original and us budget (from the goal).
 
-| Предмет | Визуал | NW / рынок | Треуг. оригинал → наш (бюджет) | Атлас, покрытие | Что лучше оригинала |
+| Subject matter | Visually | NW / market | The original version of (our budget) | Atlas, cover | What's better than the original |
 |---|---|---:|---|---|---|
-| тележка | `NW_CITY_CART_01` | 40 / 2 | 760 → 1528 (3000) | 2048, 26% | дощатое дно со щелями, перила на стойках, колёса со спицами, ступицей и шиной, оглобли на земле, железные уголки |
-| группа бочек | `NW_HARBOUR_BARRELGROUP_01` | 55 / 6 | 660 → 5760 (6000) | 2048, 22% | пирамида 5-4-3 лежащих бочек: клёпки отдельными частями, четыре обруча, утопленные днища, клинья |
-| куча ящиков | `NW_HARBOUR_CRATEPILE_01` | 132 / 5 | 135 → 3772 (6000) | 2048, 29% | 21 октября [переделана по замыслу](../2026-10-crates-redesign/README.md): восемь ящиков порта со стойками на торцах и верёвочными ручками, сдвинутая крышка, сломанная доска |
-| ковёр | `NW_CITY_CARPET_03` | 32 / 2 | 50 → 480 (600) | 2048, 76% | свой рисунок (вид сверху своего концепта), бахрома, загнутый угол |
-| канаты | `NW_HARBOUR_ROPE_01` | 47 / 6 | 177 → 3928 (4000) | 2048, 14% | две бухты каната по спирали, вторая лежит на первой, концы |
-| поленница | `OC_FIREWOOD_V3` | 12 / 3 | 438 → 1968 (3000) | 2048, 28% | 90 поленьев (кругляк, половинки, четвертинки), кора, торцы с кольцами вокруг сердцевины |
-| свеча | `NW_CITY_CANDLE_01` | 157 / 5 | 124 → 2532 (2700) | 1024, 30% | железная плошка на ножках с кольцом, толстая свеча, восемь потёков с каплями, лужица воска |
-| лампа | `NW_CITY_OILLAMP_01` | 223 / 9 | 138 → 970 (1000) | 1024, 59% | дощечка, кованый кронштейн с завитком, латунный резервуар, крупное стекло-«груша» |
-| щит со скрещёнными мечами | `NW_CITY_DECO_SHIELD_01` | 46 / 4 | 326 → 408 (1500) | 1024, 72% | щит из четырёх досок, окрашенный в две половины без герба, обод и умбон, мечи за щитом |
-| мешки | `OC_SAECKE_01` | 98 / 3 | 252 → 2268 (2500) | 2048, 47% | семь мешков с перевязанными горловинами |
-| бочка с оружием | `NW_CITY_WEAPON_BARREL_01` | 36 / 15 | 1048 → 1002 (3000) | 1024, 52% | открытая бочка с ободом; три меча и короткий меч с навершиями и длинными гардами, топор с широким лезвием, копьё с листовидным наконечником |
-| связка клинков | `NW_CITY_WEAPON_BAG_01` | 27 / 5 | 366 → 552 (1500) | 1024, 44% | кожаная обёртка, четыре клинка, ремни с пряжками |
-| голова волка | `NW_CITY_DECO_WOLFHEAD_01` | 31 / 3 | 174 → 696 (2500) | 1024, 60% | щит-табличка из трёх досок, голова с открытой пастью, клыки, уши, грива, глаза и чёрный нос |
-| шкаф | `NW_CITY_CUPBOARD_POOR_02` | 89 / 3 | 112 → 924 (2000) | 2048, 41% | см. заметку сессии |
-| прилавок | `NW_CITY_COUNTER_01` | 10 / 2 | 199 → 1384 (2500) | 2048, 22% | каркас с досками, полки со стороны продавца, откидная крышка |
-| окно с улицы | `NW_CITY_WINDOW_WOOD_OUT_01` | 43 / 4 | 70 → 404 (1200) | 2048, 64% | рама, две створки с ромбовидным переплётом |
-| окно изнутри | `NW_CITY_WINDOW_WOOD_IN_01` | 63 / 4 | 176 → 1740 (2000) | 2048, 36% | рама, переплёт, штанга и две шторы со складками |
-| указатель | `NW_MISC_SIGN_01` | 54 / 11 | 36 → 82 (1000) | 1024, 20% | доска-указатель на столбе |
-| навес | `NW_CITY_MARKETSTALL_ROOF_01` | 7 / 3 | 278 → 2040 (2500) | 2048, 62% | провисшее полотно с фестонами на консолях, столбы с подкосами |
+| sledge | `NW_CITY_CART_01` | 40 / 2 | 760 → 1528 (3000) | 2048, 26% | boardwalk with cracks, railings on racks, wheels with spokes, hub and tire, bellowed on the ground, iron corners |
+| barrel-group | `NW_HARBOUR_BARRELGROUP_01` | 55 / 6 | 660 → 5760 (6000) | 2048, 22% | pyramid 5-4-3 of lying barrels: rivets in separate parts, four hoops, drowned bottoms, wedges |
+| pile | `NW_HARBOUR_CRATEPILE_01` | 132 / 5 | 135 → 3772 (6000) | 2048, 29% | 21 october [designed](../2026-10-crates-redesign/README.md): eight port boxes with ends and rope handles, lid shifted, broken board |
+| carpet | `NW_CITY_CARPET_03` | 32 / 2 | 50 → 480 (600) | 2048, 76% | your drawing (view from above your concept), fringe, curved corner |
+| rope | `NW_HARBOUR_ROPE_01` | 47 / 6 | 177 → 3928 (4000) | 2048, 14% | two coves of rope in a spiral, the second lies on the first, the ends |
+| pollen | `OC_FIREWOOD_V3` | 12 / 3 | 438 → 1968 (3000) | 2048, 28% | 90 logs (round, halves, quarters), bark, ends with rings around the core |
+| candle | `NW_CITY_CANDLE_01` | 157 / 5 | 124 → 2532 (2700) | 1024, 30% | iron plate with a ring, thick candle, eight streams with drops, puddle of wax |
+| lamp | `NW_CITY_OILLAMP_01` | 223 / 9 | 138 → 970 (1000) | 1024, 59% | board, forged bracket with a curl, brass tank, large glass-pear" |
+| sword-shield | `NW_CITY_DECO_SHIELD_01` | 46 / 4 | 326 → 408 (1500) | 1024, 72% | a shield of four boards, painted in two halves without coat of arms, rim and umbon, swords behind the shield |
+| bags | `OC_SAECKE_01` | 98 / 3 | 252 → 2268 (2500) | 2048, 47% | seven bags with bandaged throats |
+| gun-barrel | `NW_CITY_WEAPON_BARREL_01` | 36 / 15 | 1048 → 1002 (3000) | 1024, 52% | rim-barrel; three swords and a short sword with tops and long guards, an axe with a wide blade, a spear with a leaf-shaped tip |
+| blade-bundle | `NW_CITY_WEAPON_BAG_01` | 27 / 5 | 366 → 552 (1500) | 1024, 44% | leather wrapper, four blades, belts with buckles |
+| wolfhead | `NW_CITY_DECO_WOLFHEAD_01` | 31 / 3 | 174 → 696 (2500) | 1024, 60% | three-board shield, head with open mouth, fangs, ears, mane, eyes and black nose |
+| cabinet | `NW_CITY_CUPBOARD_POOR_02` | 89 / 3 | 112 → 924 (2000) | 2048, 41% | see note of the session |
+| counter | `NW_CITY_COUNTER_01` | 10 / 2 | 199 → 1384 (2500) | 2048, 22% | frame with boards, shelves from the seller's side, folding cover |
+| street-window | `NW_CITY_WINDOW_WOOD_OUT_01` | 43 / 4 | 70 → 404 (1200) | 2048, 64% | frame, two diamond-bound doors |
+| window | `NW_CITY_WINDOW_WOOD_IN_01` | 63 / 4 | 176 → 1740 (2000) | 2048, 36% | frame, binding, barbell and two curtains with folds |
+| pointer | `NW_MISC_SIGN_01` | 54 / 11 | 36 → 82 (1000) | 1024, 20% | pole-pointer |
+| canopy | `NW_CITY_MARKETSTALL_ROOF_01` | 7 / 3 | 278 → 2040 (2500) | 2048, 62% | squat festony consoles, poles with tarps |
 
-На 95 экземплярах этих 19 визуалов в районе рынка треугольников стало около 158 тыс. вместо 34 тыс.
+On 95, the 19 visuals in the triangle market area were about 158 thousand instead of 34 thousand.
 
-![Было и стало: связка клинков, ящики, щит, окна, шкаф](market-2.jpg)
+![Was and is: a bunch of blades, drawers, shield, windows, wardrobe](market-2.jpg)
 
-## Как сделано
+## Implementation
 
-- **Цели.** `scripts/content/mesh3d/market_targets.py` → `data/content/mesh3d-market.json`: bbox в метрах glTF, начало координат, треугольники и копии оригинала, бюджет, зоны материалов. Тот же декодер и та же запись, что у пилота (`measure_targets.py`).
-- **Снимки оригиналов** сделаны на Ryzen сценарием с камерой у каждой копии в районе. Для этого `scripts/meshes/world-meshes.cpp` дописали в рабочей копии так, чтобы он выводил позиции; в репозиторий эта правка не вошла.
-- **Концепты.** 41 изображение `image_gen`, 17 предметов. Брифы — только текст: части, их число, размеры в метрах и общий абзац стиля. Каждый предмет — отдельный тред Codex в пустой папке. Регистрация — `market_concepts.py` (записи `mesh3d-market-<item>-v1-<вид>`), исходники сверены с копией на dev-ubuntu.
-- **Плитки** (`market_tiles.py`, спецификации `market-tiles-*.json`):
-  - восемь новых плиток своим `image_gen` по тексту: мешковина, парусина, канат, мех, кора, торец полена, кожа, замшелая доска кучи ящиков (записи `mesh3d-market-tile-*`);
-  - процедурные воск, стекло и кость без `image_gen`;
-  - дерево и железо — копии плиток пилота;
-  - панель ковра — прямоугольник, вырезанный из нашего же концепта.
+- **Goals.** `scripts/content/mesh3d/market_targets.py` → `data/content/mesh3d-market.json`: bbox  glTF meters, origin of coordinates, triangles and copies of the original, budget, materials zones. Same decoder and same record as the pilot (`measure_targets.py`).
+- **Original photographs** made on Ryzen with a camera script for each copy in the area. To do this, `scripts/meshes/world-meshes.cpp` was added in a working copy so that it outputs positions; this edit was not included in the repository.
+- **Concepts.** 41  `image_gen`, 17 objects. Briefs - text only: parts, their number, dimensions in meters and a common style paragraph. Each item is a separate Codex thread in an empty folder. Registration – `market_concepts.py` ( `mesh3d-market-<item>-v1-<вид>` records), source codes are verified with a copy of the dev-ubuntu.
+- **Tiles** (`market_tiles.py`, specification `market-tiles-*.json`):
+  - eight new tiles of their `image_gen` in text: bag, sail, rope, fur, bark, end of log, leather, moistened board of a pile of drawers (records `mesh3d-market-tile-*`);
+  - procedure wax, glass and bone without `image_gen`;
+  - wood and iron - copies of the pilot's tiles;
+  - carpet panel is a rectangle cut from our own concept.
 
-  Плитка задаёт рисунок и рельеф. Цвет каждой зоны атлас приводит к замеренному среднему цвету оригинала.
-- **Модели** — `scripts/content/mesh3d/blender/<item>.py` с настройками `<item>.json` на общем `parts.py`.
-- **Атлас** — общий `bake_atlas.py` с `<item>-atlas.json`. После исправления #334 у каждой грани свой материал, звук и физика, а нижние грани получают усиление своей зоны. Весь набор перепечён на Ryzen в очереди `gq batch`.
-- **Сторона.** У настенных предметов (лампа, щит, голова волка, окна, шкаф, прилавок) лицо смотрит в +Y Blender (glTF −Z), стена — с −Y. Щит сначала был построен зеркально и в игре утонул в стене. Теперь он отражается в конце сборки.
-- **Пакет** — `pack_prop.py` для каждого предмета, `market_pack.py` сводит пакеты в один корень `OPENGOTHIC_CONTENT`: `~/.local/share/gothic-ai/content-staging/market-set/content`, 21 меш.
+  The tile sets the pattern and the relief. The color of each atlas zone results in the measured average color of the original.
+- **Models** — `scripts/content/mesh3d/blender/<item>.py` with `<item>.json` settings on the general `parts.py`.
+- **atlas** — total `bake_atlas.py`  `<item>-atlas.json`. After correction #334 each face has its own material, sound and physics, and the lower faces receive a strengthening of their zone. The whole set is overcooked on Ryzen in line `gq batch`.
+- **Party.** Wall objects (lamp, shield, wolf head, windows, cabinet, counter) face looks at +Y Blender (glTF −Z), wall - with a wall −Y. The shield was first built mirror and in the game drowned in the wall. It now reflects at the end of the assembly.
+- **Package** — `pack_prop.py` for each item, `market_pack.py` brings packets to one root `OPENGOTHIC_CONTENT`: `~/.local/share/gothic-ai/content-staging/market-set/content`, 21 mesh.
 
-## Проверка в игре
+## In-game verification
 
-Сценарий [`own-mesh-market.bench`](../../../scripts/bench/own-mesh-market.bench) на Ryzen (3950X / RTX 3080, 800×600):
-- по кадру на визуал с копией в районе;
-- перепись;
-- кадр рынка сверху;
-- 30 секунд обычного темпа кадров.
+The [`own-mesh-market.bench`](../../../scripts/bench/own-mesh-market.bench) scenario on Ryzen (3950X / RTX 3080, 800×600):
+- by the image with a copy in the area;
+- census;
+- top-down;
+- 30 frame-rate.
 
-Два прогона на одной сборке — `OPENGOTHIC_CONTENT=` (оригинал) и с корнем набора.
+Two runs on the same assembly - `OPENGOTHIC_CONTENT=` (original) and with the root of the set.
 
-- **Перепись.** С набором заменены все 21 меш, и ни один из этих 21 оригинальных `.MRM` не открыт. Без набора открыты все 21 оригинал, замен нет.
-- **FPS** на Ryzen не изменился. В тихом классе `gq` (`RYZEN_BENCH_CLASS=quiet`) без набора 148,2, с набором 148,0, по 30 с. Прогоны в обычном классе разбросаны от 100 до 153 из-за соседних задач на машине. Замер на Mac (M1 Pro) — отдельная задача.
+- **Inventory.** With the kit replaced all 21 mesh, and none of these 21 original `.MRM` is open. Without the set, all 21 originals are open, no replacements are available.
+- **FPS**  Ryzen unchanged. In a quiet classroom `gq` (`RYZEN_BENCH_CLASS=quiet`) without set 148,2, with a set 148,0ok 30 s Normal class runs are scattered from 100 to 153 due to nearby tasks on the machine. Measurement on Mac (M1 Pro) – a separate task.
 
-![Было и стало: голова волка, навес, поленница, мешки, ковёр, тележка](market-3.jpg)
+![It was and is: wolf head, canopy, wood, bags, carpet, cart](market-3.jpg)
 
-![Было и стало: прилавок, бочка и ящик пилота, рынок сверху](market-4.jpg)
+![It was and is: counter, barrel and pilot's box, the market from above](market-4.jpg)
 
-## Доработка пяти слабых предметов
+## Finishing five weak items
 
-21 октября пользователь попросил до решения о включении набора доработать пять слабых предметов: оружие в бочке, лампу, свечу, голову волка и кучу ящиков. Новых концептов не было, менялись модели и настройки атласа.
+21 in October, the user asked to finalize five weak items before the decision to include the set: a weapon in a barrel, a lamp, a candle, a wolf's head and a bunch of boxes. There were no new concepts, the models and settings of the atlas changed.
 
-- **Бочка с оружием.** Рукояти крупнее: восьмигранное навершие 5 см вместо 3,5, рукоять 14 см, гарда 24 см вместо 20. Клинки шире: 5,8 см вместо 4,8. У топора теперь лезвие-пластина 22 × 18 см с выгнутой кромкой. У копья — листовидный наконечник 32 × 8,5 см с железной втулкой. Модель — 1002 треугольника вместо 784.
-- **Лампа.** Стекло-«груша» крупнее: 9,8 × 22,5 см вместо 6,2 × 20. Резервуар 8,5 × 9 см вместо 6,5 × 8. Лампа отодвинута от стены на 28 см, кронштейн загибается ниже. Треугольников по-прежнему 970.
-- **Свеча.** Потёки теперь — восемь отдельных наплывов на боках свечи. Каждый — стержень, наполовину утопленный в свечу; книзу он толще и кончается каплей. Прежний способ (вздутия поверхности свечи) дважды давал ступеньки. Модель — 2660 треугольников, поэтому бюджет свечи поднят с 1600 до 2700.
-  Снимок в игре показал старую ошибку: тело свечи было чёрным. Оно было открыто снизу, и общий пересчёт нормалей в `parts.py` вывернул его внутрь. Blender рисует обе стороны грани, поэтому на рендерах этого не было видно. Теперь у тела есть скрытое донце под лужицей.
-- **Голова волка.** Голова крупнее: сечения ×1,1–1,25, челюсть ×1,15. Уши больше. Появились янтарные глаза — своя зона `OWN_PROP_EYE` на копии плитки стекла. Появился чёрный нос — зона `OWN_PROP_NOSE` на копии кожи. Мех теперь серый, как на концепте, а не замеренного коричневатого цвета тела волка из оригинала. Пятна тона на морде убраны: `tone_spread` 0,05, выгорание отключено.
-- **Куча ящиков.** Выгорание верхов снято: оно и давало серо-белый вид. Дерево темнее и зеленее. Первый проход (цель зоны ×0,68 от замера, мох до 60 см) в игре всё ещё был светлее оригинала. Второй проход:
-  - цель зоны 0,024 / 0,020 / 0,011 вместо замеренных 0,059 / 0,048 / 0,024;
-  - мох и сырость плавно идут по всей высоте кучи (`wet_height` 3 м);
-  - светлые кромки ослаблены (`edge_wear` 0,2 вместо 0,7).
+- **A barrel with a gun.** The handles are larger: octagonal top 5 cm instead of 3,5, handle 14 cm, guard 24 cm instead 20. Blades wider: 5,8 cm instead 4,8. The axe now has a blade-plate 22 × 18 cm with a curved edge. The spear has a leaf-shaped tip 32 × 8,5 cm with an iron sleeve. Model 1002 triangle 784.
+- **lamp.** Glass-pear" is larger: 9,8 × 22,5 cm instead of 6,2 × 20. Reservoir 8,5 × 9 instead 6,5 × 8. The lamp is pushed away from the wall at 28 cm, the bracket bends below. Triangles still exist 970.
+- **Candle.** The streams now - eight separate floods on the sides of the candle. Each is a rod, half sunk in a candle; it is thicker and ends with a drop. The previous method (blowning the surface of the candle) twice gave the steps. Model - 2660 triangles, so the candle budget is raised from 1600 to 2700.
+  The picture in the game showed an old mistake: the body of the candle was black. It was opened from below, and the total normal count in `parts.py` turned it inward. Blender it draws both sides of the edge, so it was not visible on renders. Now the body has a hidden donkey under the puddle.
+- **Wolf's head.** Head is larger: cross section ×1,1–1,25, jaw ×1,15. Ears are bigger. Amber eyes appeared - its own `OWN_PROP_EYE` zone on a copy of glass tile. A black nose appears – a `OWN_PROP_NOSE` zone on a copy of the skin. The fur is now gray, as on the concept, rather than the measured brownish body color of the wolf from the original. Tone spots removed: `tone_spread` 0,05, burnout disabled.
+- **Lots of boxes.** The fire was removed: it gave a gray-white appearance. The tree is darker and greener. The first pass (the goal of the zone × 0,68 from measurement, moss to 60 cm) in the game was still lighter than the original. Second pass:
+  -  0,024 / 0,020 / 0,011 target instead of measured 0,059 / 0,048 / 0,024;
+  - moss and dampness go smoothly along the entire height of the heap (`wet_height` 3 m);
+  - light edges weakened (`edge_wear` 0,2 instead 0,7).
 
-  Средний цвет теперь намного ниже, чем у оригинала. Наши ящики движок освещает ярче оригинальных при том же альбедо, а у оригинала грязь и мох нарисованы в самой текстуре.
+  The average color is now much lower than the original. Our boxes engine lights brighter than the original at the same albedo, and the original mud and moss are painted in the texture itself.
 
-Все пять атласов запечены на Ryzen (`gq batch`) уже с ослабленным рельефом плиток: дерево ×0,25, ткань ×0,12. Это правка `bake_atlas.py` сессии мебели из #344, [её отчёт](../2026-10-prop-relief/README.md).
+All five atlases are baked on Ryzen (`gq batch`) already with weakened tiles relief: ×0,25 tree, fabric ×0,12. This is an edit of `bake_atlas.py` session furniture from #344, [report](../2026-10-prop-relief/README.md).
 
-![Концепт, модель до доработки и после](rework-models.jpg)
+![Concept, model before and after revision](rework-models.jpg)
 
-Проверка в игре — тот же `own-mesh-market` на Ryzen с пересобранным корнем набора: заменены все 21 меш, ни один оригинал не открыт, используются 42 своих ключа.
+In-game check is the same `own-mesh-market` on Ryzen with reassembled root of the set: all 21 mesh replaced, no original is open, 42 of its key is used.
 
-![В игре: оригинал, до доработки, после](rework-game.jpg)
+![In the game: the original, before the revision, after](rework-game.jpg)
 
-## Замшелая плитка для кучи ящиков
+## Suede tile for a pile of drawers
 
-21 октября. После двух проходов настроек куча ящиков оставалась чище оригинала: мох был пятнами шума атласа поверх чистой плитки дерева. Теперь мох и грязь нарисованы в самой плитке.
+21 october. After two passes of settings, the pile of boxes remained cleaner than the original: moss was patches of satin noise on top of a clean wood tiles. Now the moss and dirt are painted in the tiles themselves.
 
-- **Плитка.** Свой `image_gen` по тексту в отдельном треде Codex в пустой папке, как у остальных плиток рынка. Бриф: лицевая сторона старой доски ящика из мягкой древесины, 38 × 38 см, волокно вертикально, без стыков (доски даёт геометрия, тёмные швы — запекание). Тёмное мокрое дерево с почти чёрными потёками вдоль волокна, оливковая плёнка водорослей и плоский мох примерно на половине поверхности, чёрные точки плесени, ровный свет без теней. Из двух вариантов взят первый. В масштабе игры, около 30 пикселей на плитку, у него остаются тёмные и оливковые пятна: разброс log-яркости 0,99. Второй сливается в ровный зелёный (0,88). Запись реестра — `mesh3d-market-tile-wood-mossy`, исходник сохранён и скопирован на dev-ubuntu. Шероховатость 0,97: мох матовый.
-- **Зоны.** Доски — `OWN_PROP_WOOD_MOSSY`, рамки — `OWN_PROP_WOOD_MOSSY_BRACE`: копия той же плитки со своей целью. Шум водорослей при запекании выключен (`algae` 0). Растяжка контраста снята (1,3 → 1,0): разброс log-яркости у новой плитки и так в 1,6 раза больше, чем у прежней (0,99 против 0,63). Сырость снизу и слабые светлые кромки остались.
+- **Tile.** Your `image_gen` in text in a separate Codex thread in an empty folder, like the rest of the market tiles. Brief: front side of the old board of the soft wood box, 38 × 38 cm, fiber vertically, without joints (boards give geometry, dark seams - baking). Dark wet tree with almost black streams along the fiber, olive film of algae and flat moss about half the surface, black dots of mold, even light without shadows. Of the two, the first is taken from the first. On the game scale, around 30 pixels per tile, it is left with dark and olive spots: a spread of log brightness 0,99. The second one merges into a flat green (0,88). Registry record – `mesh3d-market-tile-wood-mossy`, source saved and copied to dev-ubuntu. Coarseness 0,97: moss matte.
+- **Zones.** Boards - `OWN_PROP_WOOD_MOSSY`, frames - `OWN_PROP_WOOD_MOSSY_BRACE`: a copy of the same tiles for its purpose. Algae noise when baking is off (`algae` 0). Stretching of contrast removed (1,3 → 1,0): scattering log- brightness of the new tile and so on in 1,6 a more than the former a (0,99 against 0,63). The dampness from below and the weak light edges remained.
 
-![Плитка: два варианта image_gen, плитка после швов, модель с атласом](mossy-tile.jpg)
+![Tile: two variants of image_gen, tile after seams, model with satin](mossy-tile.jpg)
 
-На рендере Blender под ярким солнцем доски желтее, чем в игре: цель зоны занижает синий под отражение неба в движке (ниже).
+On the Blender render under the bright sun, the boards are yellower than in the game: the goal of the zone understates the blue under the reflection of the sky in the engine (below).
 
-**Почему куча была серой.** У наших материалов есть ORM, и движок освещает их по PBR-пути (`shader/lighting/ambient_light.frag`): поверх рассеянного света добавляется отражение неба `reflectedSky × materialEnvBrdf` с F0 = 0,04. У оригинальных материалов этого отражения нет. При альбедо около 0,02 оно сравнимо с рассеянным светом и голубое: серит дерево и высветляет верхние грани. Поэтому затемнение альбедо в прошлых проходах почти не помогало. Шероховатость 0,97 вместо прежних 0,82 его уменьшает — верхние грани 0,082 → 0,060, — но не убирает.
+**Why the pile was gray.** Our materials have ORM, and the engine illuminates them along the PBR path (`shader/lighting/ambient_light.frag`): on top of the scattered light, a reflection of the `reflectedSky × materialEnvBrdf` sky is added with a light F0 = 0,04. The original materials do not have this reflection. With albedo around 0,02, it is comparable to scattered light and blue: it grays wood and highlights the upper edges. Therefore, dimming the albedo in past passes almost did not help. The roughness of 0,97 instead of the previous 0,82 reduces it – the upper edges of 0,082 → 0,060 – but does not remove it.
 
-**Цель зоны** подобрана по виду в игре, а не по среднему текстуры. Грани ящиков оригинала на кадре стенда (линейный RGB): медиана яркости 0,025, G/R 0,80, B/R 0,43, зелёных пикселей (G > R) меньше 1%. Мшистым оригинал выглядит за счёт оливково-бурого цвета и тёмных потёков, а не зелени.
-- Попытка 1: оттенок цели (1; 0,80; 0,41), яркость 0,018 у досок и 0,013 у рамок. Яркость совпала, но B/R 0,49: отражение неба добавило синего, и мох читался серым.
-- Попытка 2: B/R цели 0,34, ниже на измеренный сдвиг 0,07. Цель досок — 0,0222 / 0,0178 / 0,0076, рамок — 0,0161 / 0,0129 / 0,0055.
+**Target of the zone** it is based on the game’s appearance, not the average texture. The edges of the original boxes in the test environment frame (linear RGB): the median brightness of 0,025, G/R 0,80, B/R 0,43, green pixels (G > R) are smaller 1%. The original looks mossy due to the olive-brown color and dark streams, not greenery.
+- Attempt 1: The shade of the goal (1; 0,80; 0,41), brightness of 0,018 at boards and 0,013 at frames. The brightness matched, but B/R 0,49: the reflection of the sky added blue, and the moss read gray.
+-  2: B/R 0,34 target, lower by measured shift 0,07. The purpose of the boards is 0,0222 / 0,0178 / 0,0076, frames — 0,0161 / 0,0129 / 0,0055.
 
-| Грани ящиков в игре, линейный RGB | оригинал | проход 2 | попытка 1 | попытка 2 |
+| The edges of the boxes in the game, linear RGB | original | passageway 2 | try 1 | try 2 |
 |---|---:|---:|---:|---:|
-| медиана яркости | 0,025 | 0,043 | 0,028 | 0,028 |
-| G/R, медиана | 0,80 | 0,82 | 0,80 | 0,80 |
-| B/R, медиана | 0,43 | 0,46 | 0,49 | 0,44 |
-| передняя грань | 0,031 | 0,035 | 0,028 | 0,028 |
-| боковая грань | 0,033 | 0,040 | 0,031 | 0,031 |
-| верх (у оригинала другой ящик) | 0,031 | 0,082 | 0,060 | 0,059 |
+| median | 0,025 | 0,043 | 0,028 | 0,028 |
+| G/R, median | 0,80 | 0,82 | 0,80 | 0,80 |
+| B/R, median | 0,43 | 0,46 | 0,49 | 0,44 |
+| front-face | 0,031 | 0,035 | 0,028 | 0,028 |
+| side-face | 0,033 | 0,040 | 0,031 | 0,031 |
+| top (the original has another box) | 0,031 | 0,082 | 0,060 | 0,059 |
 
-Атлас запечён на Ryzen (`gq batch`), стенд `own-mesh-market` на Ryzen с пересобранным корнем набора: заменены все 21 меш, ни один оригинал не открыт, используются 42 своих ключа.
+Atlas baked on Ryzen (`gq batch`), `own-mesh-market` booth on Ryzen with reassembled root set all 21 mesh replaced, no original is opened, using 42 of their key.
 
-![В игре: оригинал, проход 2, две попытки с замшелой плиткой](mossy-game.jpg)
+![In-game: original, 2 pass, two attempts with suede tiles](mossy-game.jpg)
 
-## Изнанка граней
+## The underside of the facets
 
-21 октября все предметы набора и пилота проверены на вывернутые грани: `compare.py` с `"backfaces": true` заливает пурпуром изнанку граней, которую видит камера. Шесть видов каждого предмета сняты на Ryzen. Изнанка нашлась у семи предметов:
-- группа бочек — целые клёпки;
-- ковёр — все кисти бахромы;
-- щит — подложка между досками;
-- лампа — шляпка гвоздя;
-- голова волка — ухо и треугольник доски таблички;
-- свеча и канаты — открытые концы наплывов и каната.
+21 in October, all the items of the set and the pilot are checked for twisted edges: `compare.py` with `"backfaces": true` pours purple on the inside of the faces that the camera sees. Six types of each item are taken into account Ryzen. The inside out was found in seven objects:
+- clump-claps, whole rivets;
+- carpet, all fringe brushes;
+- shield substrate;
+- lamp-cap;
+- wolf's head - ear and triangle board tablet;
+- candle and ropes - open ends of the waves and rope.
 
-Модели исправлены в своих скриптах, их атласы перепечены, корень набора пересобран. Подробности — в [журнале](../../../docs/own-content.md) и в [`blender/README.md`](../../../scripts/content/mesh3d/blender/README.md#вывернутые-грани).
+Models are corrected in their scripts, their atlases are overbaked, the root of the set is reassembled. Details in [journal](../../../docs/own-content.md) and in [`blender/README.md`](../../../scripts/content/mesh3d/blender/README.md#folded-edges).
 
-![Пурпур — изнанка грани: сверху до исправления, снизу после](backfaces-renders.jpg)
+![Purple - the underside of the boundary: from above to correction, from below after](backfaces-renders.jpg)
 
-В игре разница заметнее всего у ковра: кисти бахромы смотрели вниз, и движок их не рисовал. Остальные исправления на стенде `own-mesh-backfaces` почти не видны: детали мелкие, а группа бочек и голова волка стоят в тени. Ни один предмет не сломался. `own-mesh-market` с новым корнем: заменены все 21 меш, оригиналы не открываются.
+In the game, the difference is most noticeable in the carpet: the fringes looked down, and the engine did not draw them. The rest of the fixes on the `own-mesh-backfaces` test bench are almost invisible: details are small, and a group of barrels and a wolf's head are in the shadows. Not a single item broke. `own-mesh-market` with new root: all 21 mesh replaced, originals not opened.
 
-![В игре: старый корень и новый](backfaces-game.jpg)
+![In the game: the old root and the new](backfaces-game.jpg)
 
-## Совпадающие грани
+## Concrete boundaries
 
-21 октября все предметы набора и пилота проверены на грани разных деталей, которые лежат в одной плоскости и перекрываются. В игре такое место мерцает (z-fighting), Cycles рисует там чёрный клин. Проверял `coplanar.py` ([как читать](../../../scripts/content/mesh3d/blender/README.md#совпадающие-грани)) на GLB сборщиков, собранных заново из `main`. Видимые пары нашлись у пяти предметов набора и у лавки пилота:
-- **тележка** — стойки того же сечения, что продольные брусья, и проходят сквозь них. Бока, задники и низы стоек совпадали с брусьями, с кромками и торцами крайних досок пола;
-- **прилавок** — железная накладка на переднем крае столешницы лицом и торцом в одной плоскости с доской;
-- **щит** — два сегмента обода, которые сходятся в нижнем углу, зеркальны, и их лица совпадали в стыке;
-- **навес** — верёвочная обмотка шириной со стойку заходит на её верх, бока совпадали;
-- **окно изнутри** — крюк кронштейна карниза той же ширины, что его плечо;
-- **лавка** — скоба и её загнутые концы в одном изгибе: верх, торец и бока.
+21 in October, all the items of the set and the pilot are checked on the edge of different parts, which lie in the same plane and overlap. In the game, this place flickers (z-fighting), Cycles draws a black wedge there. Tested `coplanar.py` ([how to read](../../../scripts/content/mesh3d/blender/README.md#concrete-boundaries)) on GLB collectors reassembled from the `main`. Visible pairs were found at five items of the set and at the pilot's shop:
+- **sledge** — they are the same as the stains and pass through them. The sides, backs and bottoms of the pillars coincided with the bars, with the edges and ends of the extreme floor boards;
+- **counter** — iron lining on the front edge of the countertop face and end in the same plane with the board;
+- **shield** — the two segments of the rim that converge in the lower corner are mirrored, and their faces coincided at the junction;
+- **canopy** — the rope coil wide from the rack comes to its top, the sides coincided;
+- **window** — cornice hook the same width as his shoulder;
+- **shop** — brace and its curved ends in one bend: top, end and sides.
 
-Исправлено сдвигом одной детали на 1–2 мм, треугольники и bbox не изменились. Стойки тележки на 2 мм с каждой стороны тоньше своего места, низ поднят на 2 мм внутрь бруса. Доски столешницы прилавка кончаются за 2 мм до переднего края, накладка — за 2 мм до угла. Каждый второй сегмент обода щита на 1 мм тоньше спереди. Обмотка навеса уже стойки на 2 мм с каждой стороны, крюк карниза — на 1 мм. Концы скобы лавки на 1 мм уже и ниже её верха.
+Corrected by shifting one part to 1–2 mm, triangles and bbox unchanged. The trolley stands on 2 mm on each side are thinner than their place, the bottom is raised by 2 mm inside the bar. The countertop boards end at 2 mm to the front edge, the lining - at 2 mm to the corner. Each second segment of the shield rim at 1 mm thinner in front. The winding of the canopy is already on the 2 mm on each side, the hook of the cornice is on the 1 mm. The ends of the bench brace on 1 mm are already and below its top.
 
-![Чёрный клин — совпадающие грани: сверху до исправления, снизу после](coplanar-renders.jpg)
+![Black wedge - matching faces: from top to correction, from bottom after](coplanar-renders.jpg)
 
-Оставлены пары, которых игрок не видит:
-- дно на земле;
-- концы досок внутри стоек и обода;
-- низ шва крышки сундука: и у открытой на 35° крышки он смотрит вниз;
-- щели ящиков в куче: полоски 2–6 мм от досок, выступающих на 2 мм, и наклона в 0,6°. Они в углах за боковыми досками и на дне верхних ящиков в полуметре над землёй;
-- верх бруса и перегородки прилавка под столешницей, виден только сверху в щель 5 мм;
-- обод щита сзади, у стены;
-- полоски 0,1 мм у наклонённой перемычки обоих окон и уголки 0,6 мм² у скоб стола.
+There are two pairs that the player can’t see:
+- bottom;
+- board-ends;
+- the bottom of the chest lid seam: and at the lid open on 35°, it looks down;
+- crevices in the heap: strips 2–6 mm from boards protruding at 2 mm, and inclination in 0,6°. They're in corners behind the side boards and at the bottom of the top drawers half a meter above the ground;
+- top of the bar and partition counter under the countertop, visible only from above into the gap 5 mm;
+- shield-rim at the back, against the wall;
+- stripes 0,1 mm at the sloping lintel of both windows and corners 0,6 mm² at table-staple.
 
-У бочки, группы бочек, свечи, ковра, шкафа, дров, лампы, канатов, мешков, указателя, мешка и бочки с оружием, окна с улицы, головы волка и одиночного ящика видимых пар нет.
+The barrel, group of barrels, candles, carpet, wardrobe, firewood, lamp, ropes, bags, sign, bag and barrel with weapons, windows from the street, wolf head and single box of visible pairs.
 
-Атласы пяти предметов и лавки перепечены на Ryzen (`gq batch`), пакеты и корень набора пересобраны. `own-mesh-market` с новым корнем и пакетом лавки: заменены все 21 меш набора и лавка, оригиналы набора не открываются. На кадрах стенда сдвиги в 1–2 мм не различить, ни один предмет не сломался.
+Five-piece atlases and shops baked into Ryzen (`gq batch`), packages and set root reassembled. `own-mesh-market` with a new root and a package of shops: replaced all 21 mesh set and shop, the original set does not open. On the frames of the test bench, shifts in 1–2 mm cannot be distinguished, no object has broken.
 
-## Что осталось слабым
+## What's left is weak
 
-- **Бочка с оружием.** Рукояти одного тёмного цвета, у оригинала они пёстрые.
-- **Свеча** — самый тяжёлый предмет на экземпляр: 2532 треугольника. В мире 157 свечей, это около 400 тыс. треугольников против 19 тыс. у оригинала.
-- **Голова волка** на стенде висит в тёмном углу: глаза и нос видны только на рендере.
-- **Канаты.** Сечение пятигранное, на атласе около 2 пикселей на сантиметр: пряди с близи размыты. Бухты ниже bbox оригинала на 11 см.
-- **Куча ящиков.** Сначала замшелая плитка ([#347](https://github.com/kaifaty/GothicAI/pull/347)) сделала её тёмной и оливковой, но форма осталась прежней, «коробки из Counter-Strike». Затем кучу вместе с одиночным ящиком [переделали по замыслу](../2026-10-crates-redesign/README.md); что у неё осталось слабым — там. Наблюдение #347 верно и для новых ящиков: верхние грани наших материалов светлее оригинала при том же цвете, потому что движок добавляет отражение неба только нашим материалам.
-- **Мешки** короче bbox оригинала в глубину на 40 см.
-- **Окно с улицы:** стекло тёмное, как у замера оригинала, и переплёт издали не читается.
-- Кадры **указателя и прилавка** на стенде мало что показывают: копии стоят у фонарного столба и в тёмной лавке.
+- **A barrel with a gun.** The hands are one dark color, the original they are colorful.
+- **Candle** — heaviest object per instance: 2532 triangle. In the world of 157 candles, it is about 400 thousand triangles versus 19 thousand in the original.
+- **Wolf's head** hangs in a dark corner: eyes and nose are visible only on the render.
+- **Ropes.** Section five-sided, on the satin about 2 pixels per centimeter: strands with close blurred. Coves below the bbox of the original on 11 cm.
+- **Lots of boxes.** At first, the moistened tile ([#347](https://github.com/kaifaty/GothicAI/pull/347)) made it dark and olive, but the shape remained the same, the boxes of the tiles "made of olives Counter-Strike". Then a pile of them with a single box [designed](../2026-10-crates-redesign/README.md); what she's left weak is there. Observation #347 and that's true for new boxes: the top edges of our materials are lighter than the original at the same color, because the engine adds the reflection of the sky only to our materials.
+- **Bags** shorter than the original bbox in depth at 40 cm.
+- **Street window:** the glass is dark, like the original measurement, and the binding from a distance is not readable.
+- The **signer** footage in the test environment shows little: copies are standing at the lamppost and in a dark shop.
 
-## Как повторить
+## How to reproduce
 
-Шаги для одного предмета `<item>`:
+Steps for a single subject `<item>`:
 
 ```sh
 BL=/Applications/Blender.app/Contents/MacOS/Blender
@@ -212,15 +212,15 @@ uv run --offline --no-project --with numpy --with pillow python scripts/content/
 python3 scripts/content/mesh3d/market_pack.py --output $ST/content $ST/packs/*
 ```
 
-Проверка в игре:
+In-game verification:
 
 ```sh
 BENCH_HOST=ryzen WORLD=NEWWORLD.ZEN OPENGOTHIC_CONTENT=$ST/content OPENGOTHIC_CENSUS=<abs out>/census.json scripts/bench.sh own-mesh-market <abs out>
 ```
 
-Плитки перед запеканием:
+Tiles before baking:
 1. `market_tiles.py --spec scripts/content/mesh3d/blender/market-tiles-base.json`;
-2. `market-tiles-imagegen.json` — новые плитки и панель ковра из сохранённых исходников `content-sources/mesh3d-market/tile-*.png` (при первом импорте был `--import-sources`);
+2. `market-tiles-imagegen.json` — new tiles and carpet panel from preserved `content-sources/mesh3d-market/tile-*.png` source materials (at the first import was `--import-sources`);
 3. `market-tiles-procedural.json`;
 4. `market-tiles-derived.json`;
-5. `crate-tiles.json` — плитки ящика и кучи ящиков: дерево `own_prop_wood_crate`, верёвка, железо гвоздей.
+5. `crate-tiles.json` — box tiles and piles of boxes: `own_prop_wood_crate` tree, rope, iron of nails.

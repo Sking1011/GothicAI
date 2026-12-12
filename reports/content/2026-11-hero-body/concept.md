@@ -1,59 +1,59 @@
-# Концепт героя в полный рост, круг 1
+# Full-length concept hero, circle 1
 
-2026-11-07. Три варианта `image_gen`, каждый в свежем треде Codex. Образцы: `man.png` — ортогональный концепт головы `ortho-2b`, `outfit.png` — рендер оригинальной одежды `ARMOR_PRISONER`. Промпт — [`concept/prompt-common.txt`](concept/prompt-common.txt) и строка варианта (`prompt-A/B/C.txt`). Замысел — [intent.md](intent.md). Исходники PNG с JSON (промпт, тред, SHA-256, входы) лежат в `~/.local/share/gothic-ai/content-sources/hero-body/`.
+2026-11-07. Three `image_gen` variants, each in a fresh thread Codex.  `man.png` – orthogonal concept of the head `ortho-2b`, `outfit.png` – render of original clothing `ARMOR_PRISONER`. Prompt – [`concept/prompt-common.txt`](concept/prompt-common.txt) and option string (`prompt-A/B/C.txt`). Design intent — [intent.md](intent.md).  PNG source with JSON (prompt, thread, SHA-256, inputs) lie in `~/.local/share/gothic-ai/content-sources/hero-body/`.
 
-![Сверху вниз: оригинал, A, B, C. В каждом ряду спереди, слева, сзади](concepts-1.jpg)
+![Top down: original, A, B, C. In each row, front, left, back](concepts-1.jpg)
 
-Сверху вниз: оригинал, A, B, C.
+Top down: original, A, B, C.
 
-## Сверка с карточкой
+## Card reconciliation
 
-| Сохранить | A | B | C |
+| Save | A | B | C |
 |---|---|---|---|
-| безрукавка со шнуровкой, рваные плечи | да | да, рванее | да |
-| ремень с пряжкой, кожаный клапан спереди | да | да, край клапана рваный | да, с заплатой |
-| штаны хаки в пятнах | да | да, больше грязи снизу | да, с заплатами |
-| наколенники, щитки с клёпками, пряжка сзади | да | да | да, клёпки неровные |
-| отвороты и тяжёлые сапоги | да | да, в грязи | да |
-| наручи с клёпками и светлой окантовкой | да | да | да |
-| лицо и волосы 2b | да | да, худее | да |
+| sleeveless lace, ragged shoulders | yes | yeah, more slick | yes |
+| buckle-belt, leather valve in front | yes | yeah, the valve edge is ripped | yeah, with a patch |
+| khaki pants in spots | yes | yeah, more dirt down there | yeah, with patches |
+| knee pads, pads, buckle in the back | yes | yes | yeah, the rivets are uneven |
+| lapels and heavy boots | yes | yeah, in the mud | yes |
+| slack-and-bright-sided | yes | yes | yes |
+| face 2b | yes | yeah, thinner | yes |
 
-| Чего избегать | A | B | C |
+| What to avoid | A | B | C |
 |---|---|---|---|
-| культурист | ближе всех: руки тяжёлые, как у оригинала | нет | руки тяжёлые |
-| чистая новая одежда | чище остальных | нет | нет |
-| симметричный износ | слабо заметен | нет | нет |
-| штамп | — | швы на рубахе похожи на хирургические | заплаты с крупным стежком, как у пугала |
-| рыжий сдвиг | волосы светлее концепта головы | волосы светлее концепта головы | волосы и рубаха теплее остальных |
+| bodybuilder | the closest: the hands are heavy like the original | no | heavy-handed |
+| fresh-clothes | purer | no | no |
+| symmetrical wear | subtle | no | no |
+| stamp | — | the stitches on the shirt look like surgical | squirts with a big stitch like a bogeyman |
+| redshift | hair lighter than the concept of the head | hair lighter than the concept of the head | hair and shirt are warmer than the rest |
 
-Цвета близки к числам карточки, только у B и C сапоги и щитки светлее из-за грязи, а рубаха C теплее. Поза у всех A-поза, руки не касаются тела.
+Colors are close to card numbers, only B and C have boots and shields lighter due to dirt, and the C shirt is warmer. All A-Pose, hands not touching the body.
 
-Голова на этих листах занимает около 130 пикселей. Для Tripo этого мало: на выбранном варианте нужны отдельные виды крупнее, иначе лицо выйдет мылом.
+The head on these sheets is about 130 pixels. For Tripo this is not enough: on the selected option, you need some larger species, otherwise the face will come out with soap.
 
-## Мой выбор
+## My choice
 
-**B без хирургических швов.** Худое тело лучше всего сходится с лицом 2b и историей героя, а грязь и рванина снизу выглядят настоящими. На голове пользователь тоже предпочёл живой и худой вариант. A — запасной: он ближе к оригиналу, но руки тяжелее нужного и одежда чище.
+**B surgically-stitched.** The thin body best fits 2b 's face and hero story, while the dirt and moat from below look real. On the head, the user also preferred a live and thin option. A – spare: it is closer to the original, but hands are heavier and clothes are cleaner.
 
-**Решение пользователя (2026-11-07): принят B.** Хирургические швы на рубахе убираются. Голова на листе мелкая, поэтому следом делаются отдельные виды крупнее: сначала спереди, по нему слева и сзади.
+**User decision (2026-11-07): accepted B.** Surgical stitches on shirt are removed. The head on the leaf is small, so some species are made larger next: first in front, on the left and behind.
 
-## Круг 3
+## Circle 3
 
-2026-11-08. Тело B в игре оказалось мало похоже на оригинал ([разбор](references.md)). Поэтому основа круга 3 — A, он ближе всего к оригиналу. Голова исправлена так же, как в круге 3 головы ([концепт головы](../2026-11-hero-head/concept.md#круг-3)): гладкие волосы назад, спокойное лицо, без царапин. Кроме того: тело сильное, но не культурист, одежда грязная, но без заплат и швов. Образец — лист A (`sheet.png`). Промпт — [`concept/prompt3-common.txt`](concept/prompt3-common.txt).
+2026-11-08. The B body in the game was not very similar to the original ([analysis](references.md)). The basis of 3 is A, which is the closest to the original. Head fixed in the same way as in the 3 head circle ([head-piece](../2026-11-hero-head/concept.md#circle-3)): smooth hair back, calm face, no scratches. In addition: the body is strong, but not a bodybuilder, clothes are dirty, but without patches and stitches. Sample - sheet A (`sheet.png`). Prompt — [`concept/prompt3-common.txt`](concept/prompt3-common.txt).
 
-![Сверху вниз: оригинал, B, 3](concepts-3.jpg)
+![Top down: original, B, 3](concepts-3.jpg)
 
-| Сохранить | 3 |
+| Save | 3 |
 |---|---|
-| безрукавка со шнуровкой, рваные плечи | да |
-| ремень с пряжкой, клапан спереди | да |
-| штаны, наколенники, щитки с клёпками, пряжка сзади | да |
-| отвороты и сапоги | да |
-| наручи с клёпками и светлой окантовкой | да |
-| широкие плечи, тяжёлые руки | да; руки всё ещё крупнее нужного, хотя вены и рельеф убраны |
-| голова круга 3 | да, в мелком масштабе |
+| sleeveless lace, ragged shoulders | yes |
+| buckle-belt, front valve | yes |
+| pants, knee pads, pads, buckle back | yes |
+| slats and boots | yes |
+| slack-and-bright-sided | yes |
+| broad shoulders, heavy arms | yes; the hands are still bigger than they need, although the veins and relief are removed |
+| head-on 3 | yes, on a small scale |
 
-Средние цвета: рубаха `#282523` (в карточке `#2d2c2d`), штаны `#3b352a` (в карточке `#42402f` на светлых местах). Штаны чуть коричневее и темнее, зелени хаки у них меньше, чем у оригинала. Цвет при текстурах берётся из оригинала.
+Middle colors: `#282523` shirt ( `#2d2c2d` card), `#3b352a` pants ( `#42402f` card in light places). The pants are slightly browner and darker, the green khakis are less than the original. Color in textures is taken from the original.
 
-Мой выбор — **3**. По силуэту он ближе всего к оригиналу: широкие плечи, тяжёлые руки, гладкая голова с хвостом. Для Tripo из него, как и в круге 1, нужны отдельные крупные виды спереди, слева и сзади с головой 3a.
+My choice — **3**. In silhouette it is closest to the original: broad shoulders, heavy arms, smooth head with tail. For Tripo from it, as in the 1 circle, you need separate large views from the front, left and rear with a head 3a.
 
-**Голова 3a принята (2026-11-08).** Виды тела для Tripo отложены. Пользователь хочет, чтобы одежда надевалась на голое тело отдельными моделями, а Tripo сливает тело и одежду в одну оболочку. Как делать одежду отдельно — [исследование](../2026-11-clothing/README.md). Концепт 3 остаётся образцом одетого героя.
+** 3a head accepted (2026-11-08).** Body Views for Tripo Delayed. The user wants clothes to be worn on the naked body in separate models, and Tripo merges the body and clothes into one shell. How to make clothes separately — [research](../2026-11-clothing/README.md).  3 Concept is a model of a dressed hero.

@@ -1,36 +1,36 @@
-# Импульс стрелы и активное тело — этап 3, пункт 3
+# Arrow pulse and active body - step 3, point 3
 
-2026-10-15. **PASS.** Сборка, `check-physics`, `check-ragdoll`, игровой стенд и e2e `m5b` (14/14) прошли.
+2026-10-15. **PASS.** Build, `check-physics`, `check-ragdoll`, game booth and e2e `m5b` (14/14) passed.
 
-Стрела передаёт импульс в кость уже выбранного попадания. Для живого NPC поражённая цепочка руки или ноги становится динамической; настоящие моторы Jolt возвращают её к анимации. Таз остаётся кинематическим, обычная капсула и игровое движение NPC сохраняются. После затухания реакции части снова кинематические. При KO или смерти от этого попадания отложенный импульс получает лежащее тело ровно один раз.
+The arrow transmits the impulse to the bone of the already selected hit. For a living NPC, the affected arm or leg chain becomes dynamic; the real Jolt motors bring it back to animation. The pelvis remains kinematic, the normal capsule and the game movement of NPC are preserved. After the reaction is attenuated, the parts are again kinematic. In KO or death from this hit, the delayed impulse is received by the lying body exactly once.
 
-Включено по умолчанию: `[GAME] arrow_physics=1`; отключение — `arrow_physics=0` или Marvin `toggle arrow_physics`. Живая реакция работает в радиусе тел `living_bodies` — 20 м. При выключении остаётся прежний flinch. Отображаемая физическая поза хранится отдельно от обычной анимационной позы, по которой работают прицеливание и игровые лучи.
+Included by default: `[GAME] arrow_physics=1`; shutdown - `arrow_physics=0` or Marvin `toggle arrow_physics`. Live reaction operates in the radius of the bodies `living_bodies` — 20 m. When you turn off, you have to keep the old one flinch. The displayed physical posture is stored separately from the usual animated pose, which is used by aiming and game rays.
 
-[Стенд](../../../scripts/bench/arrow-reaction.bench): **7 случаев, 8 настоящих попаданий**. Проверены выключенный режим, слабая и сильная стрела в плечо, нога, повторные попадания, KO и смерть. Импульс рассчитывается как масса снаряда 80 г × фактическая скорость: слабый/полный натяг дали около 2,81/4,01 Н·с и пиковый вес **0,351/0,501**.
+[Test setup](../../../scripts/bench/arrow-reaction.bench): **7 in the case of 8, the actual hits**. Checked off mode, weak and strong arrow in the shoulder, leg, repeated hits, KO and death. The pulse is calculated as the mass of the projectile 80 g × actual velocity: weak/full tension was given about 2,81/4,01 N·s and peak weight **0,351/0,501**.
 
-| Цепочка | Пиковое локальное отклонение физического тела → последнее активное значение |
+| Chain | Peak local deviation of the physical body → the last active value |
 |---|---:|
-| Плечо, слабый удар | 52,31° → 10,78° |
-| Плечо, полный натяг | 40,48° → 11,21° |
-| Нога | 52,78° → 17,82° |
+| Shoulder, weak punch | 52,31° → 10,78° |
+| Shoulder, full of tension | 40,48° → 11,21° |
+| Leg | 52,78° → 17,82° |
 
-Углы измерены относительно обычной анимации. Восстановление моторами проверено **до** финального перехода в кинематику; затем отклонение исчезает. NPC остаётся живым и восстанавливает равновесие обычной анимацией пошатывания. Максимальный шаг корня — 12,49 см, без телепортации. Число частей — 24, число тел мира при живом NPC постоянно: 7168. Оба удаления возвращают его к 7144. В KO и смерть доставлен по одному импульсу, дублей нет. KO для этой проверки принудительно включается стендом после настоящего попадания до физического перехода; смертельный выстрел обычный.
+Angles measured relative to conventional animation. Recovery by motors tested by **up to** final transition to kinematics; then the deviation disappears. NPC stays alive and restores balance with the usual wobbling animation. Maximum step of the root - 12,49 cm, without teleportation. Number of parts - 24, the number of bodies of the world in living NPC is constant: 7168. Both removals return it to the 7144.  KO and death delivered on one pulse, no take. KO for this check is forced to be switched on by the test bench after this hit before the physical transition; lethality.
 
-Бенч полного шага `CollisionWorld::tick`, среднее / p95 / максимум: **ON 0,320 / 0,684 / 1,986 мс**, OFF 0,210 / 0,258 / 0,403 мс. Измерены положительные игровые шаги того же стенда; отдельная серия FPS не запускалась.
+Bench full pitch `CollisionWorld::tick`, average / p95 / maximum **ON 0,320 / 0,684 / 1,986 ms**, OFF 0,210 / 0,258 / 0,403 ms. Positive steps of the same booth are measured; A separate FPS series has not been launched.
 
-Исходные `aim.bench` и `manual-aim.bench` сняты старым бинарником, затем повторены новой сборкой. **Все 47 исходов и зон совпали** (4 + 43), без допуска по числу попаданий. Непрерывные числа анимации и времени в этот критерий не входят. Полная регрессия не запускалась.
+ `aim.bench` and `manual-aim.bench` are removed by an old binary, then repeated with a new build. **All 47 outcomes and zones matched** (4 + 43), squat-free. Continuous animation and time numbers are not included in this criterion. Complete regression has not started.
 
-[Видео, 18 с](arrow-reactions.mp4): выключенный режим, слабый/полный натяг в плечо, нога. Сырые кадры, матрицы, CSV и логи остались в `data/physics/stage3/arrow-reaction/`, в коммит не входят.
+[Video, 18 s](arrow-reactions.mp4): off mode, weak / full tension in the shoulder, leg. Raw frames, matrices, CSV and logs remain in `data/physics/stage3/arrow-reaction/`, not included in the commit.
 
 
-### PR #67, замечание 7: попадание в грудь
+### PR #67,  7 remark: chest hit
 
-Добавлен восьмой случай `chest`: настоящая стрела выбирает SPINE2 обычным primary hit. Первый прогон без production-правки обнаружил провисание верхней части тела: максимум 52.337° / 78.104 см, перед reset оставалось 13.014° / 10.803 см. Одного относительного критерия восстановления оказалось недостаточно.
+Added eighth `chest` case: Real arrow picks SPINE2 conventional primary hit. The first run without production-correcting found sagging of the upper body  52.337° / 78.104 maximum cm reset left 13.014° / 10.803 cm. Relative recovery criteria alone were not enough.
 
-Исправление ограничивает динамическую реакцию груди выбранной ветвью SPINE; голову и руки ведёт обычная анимация. Сустав включён только для динамического дочернего тела, поэтому кинематические плечи/шея не закрепляют SPINE в нескольких точках. Прямые попадания в голову, руку и ногу сохраняют прежние цепочки. Сила, torque, частота motors, первичные queries и движение корня не изменены.
+Correction limits dynamic breast response to selected branch SPINE; the head and hands are performed by ordinary animation. The joint is only on for the dynamic daughter body, so the kinematic shoulders/neck do not anchor SPINE at multiple points. Direct hits to the head, arm and leg retain the previous chains. Force, torque, motors frequency, primary queries and root movement unchanged.
 
-Второй, последний прогон восьми случаев — PASS. При том же импульсе 4.01098 Ns ответ SPINE2 составил 13.165° → 0.1608° до reset; сырое смещение активной кости 12.210 → 0.00884 см. Голова и обе руки оставались кинематическими: максимальная ошибка WORLD-позы относительно последней завершённой анимации 0.004151 см / 0.000789°. Сравнение с завершённой позой учитывает штатную передачу анимационной цели на следующий physics step; родительский basis не скрывает провисание. Native body count 7168 стабилен, частей рига 24; максимальный шаг корня 12.243 см, путь 43.790 см; возврат в purekin подтверждён. OFF, weak/strong shoulder, leg, repeated, KO и death также PASS.
+Second, final run of eight cases — PASS. At the same pulse 4.01098 Ns, the SPINE2 response was 13.165° → 0.1608° to reset; wet displacement of active bone 12.210 → 0.00884 cm. Head and both hands remained kinematic: maximum error WORLDPoses regarding the last completed animation 0.004151 cm / 0.000789°. Comparison with completed pose takes into account the regular transfer of the animation target to the following physics step; parental basis does not hide sagging. Native body count 7168 stable, parts of the riga 24; maximum step of the root 12.243 cm, the path 43.790 cm;  purekin return confirmed. OFF, weak/strong shoulder, leg, repeated, KO and death also PASS.
 
-`Gothic2Notr`, `check-physics`, `check-ragdoll` — PASS. Native chest-контракт с прежними 3 Ns измеряет поворот самой SPINE: 0.15826° → 0° до reset; голова, руки, pelvis и ноги сохраняют точную мировую анимационную позу. У constrained pivot смещение начала кости не является корректным измерением поворота; observability проверяется в градусах (>0.1°), исходный recovery-критерий 0.65*peak+0.05 сохранён. Общий guard 50 см не применяется к active parts, native80см/control0 и обычный2см push проходят.
+`Gothic2Notr`, `check-physics`, `check-ragdoll` — PASS. Native chest-contract 3 Ns measure the turn SPINE: 0.15826° → 0° up to reset; head, arms, pelvis and legs retain the exact world animated pose.  constrained pivot, the bone beginning displacement is not a correct measurement of the rotation; observability checked in degrees (>0.1°), starting-point recovery-criterion 0.65*peak+0.05 preserved. Total guard 50 cm does not apply to active parts, native80cm/control0 common2cm push pass.
 
-Raw runs: `.bench/review67-chest-before`, `.bench/review67-chest-after`. Воспроизведение: `scripts/bench.sh arrow-reaction`, затем `scripts/arrow_reaction_compare.py functional`. Новых aim/FPS/full-regression серий не запускали.
+Raw runs: `.bench/review67-chest-before`, `.bench/review67-chest-after`. Reproduction: `scripts/bench.sh arrow-reaction`, then `scripts/arrow_reaction_compare.py functional`. No new aim/FPS/full-regression series has been launched.

@@ -1,312 +1,312 @@
-# Э2: занятия на свободных точках по событиям — исследование и план
+# Eh2: classes at free points on events - research and plan
 
-Заметка к шагу Э2 плана [d4-event-executor.md](d4-event-executor.md). Решение пользователя 2026-11-20: «Да, начинай Э2». Исследование 2026-11-20: байткод и код движка читал разведчик Codex, шум мерила пересчитан на архивных журналах без новых прогонов.
+Note to step E2 plan [d4-event-executor.md](d4-event-executor.md).  2026-11-20 user "solution: Yes, start E2".  2026-11-20 study: bytecode and engine code read by Codex scout, noise measured recalculated on archival journals without new runs.
 
-**Э2.3 перевела на события костёр, скрещённые руки, стойку на маршрутной точке и PEE.** Вместе с караулом и семью занятиями у объектов по событиям работают 12 из 55 занятий людей. За повторные сутки четыре новых занятия перешли с 322 924 вызовов скриптового Loop на 0 и прошли по 12/12 с обоими эталонами VM. [Проверенные сборки и результаты](#повторная-проверка-э23-после-ревью) · [Три окна корабельного часового](#решение-по-караулу).
+**Eh2.3 I have a fire, crossed arms, a stand at the route point and PEE.** Together with the guard and seven classes at the objects of events, 12 from 55 people's classes work. Four new classes switched from 322 924 script Loop calls to 0 and passed through 12/12 with both standards VM. [Verified builds and results](#retesting-e23-after-review) · [Three windows of the ship's watch-room](#decision-on-the-guard).
 
-**Готовность Э2.1, решение ведущего 2026-11-22 (PR #1700):** подготовка принята для строгой приёмки Э2.2 на том же seed **73106**. Профиль требует **0 потерянных смен и 0 застрявших NPC** при каждом запуске. В контрольных сутках Э2.1 запись караула импортировалась, а фазы исполняла VM. Межзёрновая сверка оригинала — наблюдение **10/12**: 31585 отметок, 341 приход контроля, p95/max 0/5 минут, три окна PAL_227 на SHIP_DECK_29 / один NPC по мерилу. Это не допуск 3 и не доказательство фактического зависания между отметками. Оба самосравнения проходят 12/12 (341/342 прихода). Производные и генератор неопределённостей сохранены; [решение, результаты и ограничения](e2-tolerance.md). Новых игровых запусков не было.
+**Readiness E2.1decision of the lead 2026-11-22 (PR #1700):** preparation is accepted for strict acceptance of E2.2 same seed **73106**. Profile requires **0 lost shifts and 0 stuck NPC** at each run. In the control days, E2.1 the guard was imported and the phases were executed VM. Intergrain reconciliation of the original - observation **10/12**: 31585 marks, 341 coming control p95/max 0/5 minutes, three PAL_227 windows on SHIP_DECK_29 /one NPC by yardstick. This is not a 3 tolerance or proof of actual hovering between marks. Both self-comparisons pass 12/12 (341/342 parish). Derivatives and uncertainty generators are retained; [decision, results and limitations](e2-tolerance.md). There were no new game launches.
 
-## Коротко
+## Summary
 
-- Первый пилот — **караул** (`ZS_STAND_GUARDING`): самое дорогое занятие людей (9,3 млн инструкций из ≈58 млн за сутки, 1398 строк распорядка) и самая полная механика: занятая точка, запасная стойка, жест по таймеру.
-- Потом — **костёр** (`ZS_SIT_CAMPFIRE`, 6,6 млн) и **руки скрещены** (`ZS_STAND_ARMSCROSSED`, 6,6 млн). Втроём — около 39 % инструкций людей.
-- При захвате караул проверяет занятость `FpLock`. Освобождение поста последним владельцем будит ожидающего.
-- Формат базы меняется: один переимпорт на машину.
+- First pilot – **guard** (`ZS_STAND_GUARDING`): the most expensive occupation of people (9,3 million instructions from ≈58 million per day, 1398 routines) and the most complete mechanics: occupied point, spare rack, gesture on the timer.
+- Then **fire** (`ZS_SIT_CAMPFIRE`, 6,6 million) and **cross-handed** (`ZS_STAND_ARMSCROSSED`, 6,6 million). Three people – about 39 % of people’s instructions.
+- When the guard is captured, checks employment `FpLock`. The release of the post by the last owner wakes the waiting one up.
+- The format of the base changes: one re-import per machine.
 
-## Как устроены занятия в оригинале
+## How to organize classes in the original
 
-Проверены 42 фазы 14 занятий, секция инструкций сверена с установленным `GOTHIC.DAT`.
+ 42 phase 14 classes tested, instruction section verified with installed `GOTHIC.DAT`.
 
-**Караул, скрещённые руки и `PEE`.** Init зовёт `Perception_Set_Normal` и `B_ResetAll`, ставит шаг и `AI_GotoWP(self.wp)`, если до точки распорядка дальше 500. В начале Loop эти три формы выбирают точку так:
+**Guard, crossed arms and `PEE`.** Init calls `Perception_Set_Normal` and `B_ResetAll`, puts a step and `AI_GotoWP(self.wp)`, if the ordering point is further away 500. At the beginning of Loop, these three forms choose a point like this:
 
-1. NPC уже на свободной точке с нужным именем → `AI_AlignToFP`;
-2. иначе точка доступна → `AI_GotoFP`, `AI_StandUp`, `AI_AlignToFP`;
-3. иначе → `AI_AlignToWP`: стойка на точке распорядка, пока место не освободится.
+1. NPC it's already on a free-to-play point with the right name → `AI_AlignToFP`;
+2. otherwise available → `AI_GotoFP`, `AI_StandUp`, `AI_AlignToFP`;
+3.  `AI_AlignToWP`: Stand at the point of order until the place is vacant.
 
-Поле `self.aivar[19]` (`AIV_TAPOSITION`) ведёт стадию: 2 — идёт, 1 — пришёл или места нет, 0 — принял позу. Таймер жеста — целые секунды `Npc_GetStateTime`, после жеста сбрасывается.
+ `self.aivar[19]` (`AIV_TAPOSITION`) field leads the stage: 2 - comes, 1 - has come or no place, 0 - has taken the pose. Gesture timer – whole seconds `Npc_GetStateTime`, reset after gesture.
 
-| Занятие | Сверх общей части | Укладывается в шаблон |
+| Class | Over and above the general part | It fits in a pattern |
 |---|---|---|
-| `ZS_STAND_GUARDING` | Точка `STAND`, вход `T_STAND_2_HGUARD`. При t>5 с бросок из 10, на 0 — `T_HGUARD_LOOKAROUND`; таймер сбрасывается при любом исходе | да, пилот |
-| `ZS_STAND_ARMSCROSSED` | Точка `STAND`, вход в `LGUARD`. В позе при t>5 с бросок из 7 на жест, затем из 200 на сюжетное условие ниже | да, плюс сюжетный вызов |
-| `ZS_SIT_CAMPFIRE` | Точка `CAMPFIRE`, посадка `T_STAND_2_SIT` с состоянием тела `BS_SIT`. Бросков нет, `[19]` не пишется | да, форма без жестов |
-| `ZS_STAND_WP` | Без свободной точки: стойка на точке распорядка, три жеста | да, без выбора точки |
-| `ZS_PEE` | Точка `PEE`, вход только с точки, таймера нет | да, форма без жестов |
-| `ZS_STAND_DRINKING`, `_EATING`, `ZS_SMOKE_JOINT` | Вещь в руке (`AI_UseItemToState`), создание предмета в Init | нет: вещи в руках |
-| `ZS_RAKE_FP`, `ZS_SWEEP_FP`, `ZS_STAND_SWEEPING` | Инструмент в руке, таймеров нет | нет: вещи в руках |
-| `ZS_PICK_FP` | Бросок каждый Loop, переход на следующую точку | нет: своя логика |
-| `ZS_PRAY_INNOS_FP` | Жест каждый Loop без броска | нет: своя логика |
-| `ZS_PRACTICE_SWORD` | Оружие, удар и возврат каждый Loop | нет: своя логика |
+| `ZS_STAND_GUARDING` | Point `STAND`, entrance `T_STAND_2_HGUARD`. Primary t>5 throw-out 10on 0 — `T_HGUARD_LOOKAROUND`; timer is reset at any outcome | yes, pilot |
+| `ZS_STAND_ARMSCROSSED` | Point `STAND`, entrance to `LGUARD`. In the pose t>5 throw-out 7 by gesture, then from 200 on the plot condition below | yeah, plus a story challenge |
+| `ZS_SIT_CAMPFIRE` |  `CAMPFIRE` point, `T_STAND_2_SIT` landing with body condition `BS_SIT`. No throws, no `[19]` spelling | yeah, no-show uniform |
+| `ZS_STAND_WP` | Without a free point: stand at the point of order, three gestures | yeah, no point picking |
+| `ZS_PEE` |  `PEE` point, entry from point only, no timer | yeah, no-show uniform |
+| `ZS_STAND_DRINKING`, `_EATING`, `ZS_SMOKE_JOINT` | The thing in the hand (`AI_UseItemToState`), creating the object in the hand Init | no, things are in hand |
+| `ZS_RAKE_FP`, `ZS_SWEEP_FP`, `ZS_STAND_SWEEPING` | Tool in hand, no timers | no, things are in hand |
+| `ZS_PICK_FP` | Throw each Loop, move to the next point | no, it's logical |
+| `ZS_PRAY_INNOS_FP` | Gesture every Loop without throw | no, it's logical |
+| `ZS_PRACTICE_SWORD` | Weapons, strikes and returns each Loop | no, it's logical |
 
-**Шаблон «занятие на точке»** параметризуется: способ подхода, имя точки (или «без точки»), поведение при занятой точке, входная и выходная анимации с состоянием тела, порог таймера, таблица жестов с весами.
+**The "pattern of dot-dot work"** parameterized: approach method, point name (or "without a point"), behavior at a occupied point, input and output animation with the state of the body, timer threshold, gesture table with weights.
 
-## Записи Э2.3
+## The E notes2.3
 
-Файл `definitions/<SHA программы>/activities.json`, версия 3. Символ записи обозначает Init, суффиксы `_LOOP` и `_END` — остальные фазы. Тип [PointActivity](../../../OpenGothic/common/asset/activitydefinitions.h) и поле `parameters.form` задают порядок ниже. Строки анимаций и имена точек — байты программы. Импорт извлекает аргументы и проверяет вопросы, команды, обращения к стадии, сюжетные чтения и результат Loop исполнением DAT. Несовпадение сохраняет причину в `uncaptured`. [Распознаватель и запись](../../../OpenGothic/common/import/activitydefinitions.cpp) · [Читатель сеанса](../../../OpenGothic/common/activitydefinitions.cpp).
+ `definitions/<SHA программы>/activities.json` file, version 3. The recording symbol represents Init, `_LOOP` and `_END` suffixes, the remaining phases.  [PointActivity](../../../OpenGothic/common/asset/activitydefinitions.h) and `parameters.form` field are given order below. Animation lines and dot names - bytes of the program. Import extracts arguments and checks questions, commands, stage appeals, story readings and Loop performance result DAT. The discrepancy preserves the cause in `uncaptured`. [Recognition and recording](../../../OpenGothic/common/import/activitydefinitions.cpp) · [Session reader](../../../OpenGothic/common/activitydefinitions.cpp).
 
-В установленной «Ночи Ворона» все четыре Init начинают с `perceptions=PERCEPTION_SET_NORMAL` в VM, проверки цели взгляда, `AI_StopLookAt` при валидной цели и `AI_RemoveWeapon`. Все Loop возвращают `loop_result=0`. End всегда ставит выходную анимацию, в том числе после ожидания места.
+In the established "Night of the Raven" all four Init start `perceptions=PERCEPTION_SET_NORMAL` in VM, check the purpose of the gaze `AI_StopLookAt` with a valid purpose and `AI_RemoveWeapon`. All right Loop return `loop_result=0`. End always puts an output animation, including after waiting for a place.
 
-| Форма | Init | Loop | End |
+| Form | Init | Loop | End |
 |---|---|---|---|
-| `campfire` | Только вне `BS_SIT` ставит WALK и идёт к `self.wp` при расстоянии >500 см. Записей стадии нет. | Читает тело, затем `IsOnFP(CAMPFIRE)`. Стоящий на своей FP выполняет AlignToFP → PlayAniBS(`T_STAND_2_SIT`, `BS_SIT`). Иначе повторно читает тело и спрашивает доступность. Только стоящий со свободной точкой получает GotoFP → StandUp → AlignToFP. При занятости или сидя очередь пуста. | PlayAniBS(`T_SIT_2_STAND`, `BS_STAND`) |
-| `arms_crossed` | WALK, при >500 см GotoWP, стадия 1. | Выбор FP `STAND` как у караула. В стадии 1, включая ожидание у WP, StandUp → `T_STAND_2_LGUARD` → стадия 0. Затем таймер, жест и сюжет ниже. | `T_LGUARD_2_STAND` |
-| `waypoint` | WALK → GotoWP(`self.wp`) → AlignToWP → стадия 1 при любой дистанции. | В стадии 1 играет `T_STAND_2_LGUARD`, пишет 0. Затем таймер и жест. Обращений к FP нет. | `T_LGUARD_2_STAND` |
-| `pee` | WALK, при >500 см GotoWP, стадия 1. | Выбор FP `PEE` как у караула. Повторный IsOnFP → чтение стадии. Только на FP в стадии 1 выполняет AlignToFP → StandUp → `T_STAND_2_PEE` → стадия 0. Таймера нет. | `T_PEE_2_STAND` |
+| `campfire` | Outside `BS_SIT` stake WALK and goes `self.wp` distance >500 cm. No stage records. | Reads the body, then `IsOnFP(CAMPFIRE)`. Standing on his FP performs AlignToFP → PlayAniBS(`T_STAND_2_SIT`, `BS_SIT`). Re-reading the body and asking for availability. Only standing with a free point receives GotoFP → StandUp → AlignToFP. When busy or sitting, the queue is empty. | PlayAniBS(`T_SIT_2_STAND`, `BS_STAND`) |
+| `arms_crossed` | WALK, with >500 cm GotoWPstage 1. | Choosing FP `STAND` as a guard. In stage 1, including waiting in WP, StandUp → `T_STAND_2_LGUARD`  0. Then the timer, gesture and plot below. | `T_LGUARD_2_STAND` |
+| `waypoint` | WALK → GotoWP(`self.wp`) → AlignToWP →  1 at any distance. |  1 is playing `T_STAND_2_LGUARD`, according to the report 0. Then a timer and gesture. No appeals to FP. | `T_LGUARD_2_STAND` |
+| `pee` | WALK, with >500 cm GotoWPstage 1. | Choosing FP `PEE` as a guard. Repeated IsOnFP → Reading the Stage.  FP only in 1 performs AlignToFP → StandUp → `T_STAND_2_PEE` stage 0. Timer's gone. | `T_PEE_2_STAND` |
 
-`approach=distance` несёт `approach_distance`, `point` и `occupied` (`wait` у костра, `align_waypoint` у остальных FP). У стойки `approach=goto_align_waypoint`. В `aivar_19` записаны `initial` и `pose`. Для стадийных FP `walking=2` пишется после GotoFP → StandUp → AlignToFP, `arrived=1` — из стадии 2 после AlignToFP на месте либо AlignToWP при занятости. Костёр вместо блока стадий хранит `enter_body_state=65547` и `leave_body_state=98304` из DAT. Проверка сидения использует маску оригинального `C_BodyStateContains`. `enter_animation` и `leave_animation` — аргументы команд в таблице.
+`approach=distance` carries `approach_distance`, `point` and `occupied` (`wait` at the campfire, `align_waypoint` at the rest FP). At the counter `approach=goto_align_waypoint`.  `aivar_19` is recorded with `initial` and `pose`. For stage FP `walking=2` is written after GotoFP → StandUp → AlignToFP, `arrived=1` – 2 after AlignToFP on site or AlignToWP on employment. The fire instead of the block of stages stores `enter_body_state=65547` and `leave_body_state=98304` from the DAT. The seat check uses the original mask `C_BodyStateContains`. `enter_animation`  `leave_animation` – arguments of commands in the table.
 
-У обеих стоек после проверки стадии VM запрашивает целые секунды даже вне позы. В стадии 0 при времени строго больше `timer_seconds=5` бросок из `roll_range` выбирает элемент `gestures` по индексу. Исходы 0/1/2 играют `T_LGUARD_SCRATCH`, `T_LGUARD_STRETCH`, `T_LGUARD_CHANGELEG`. До конца диапазона анимация пуста. У WP диапазон 10, у рук 7. В NotR у рук вслед за жестом даже на занятой FP идёт второй бросок. VM читает `self.guild`, `RAVENISDEAD`, `CURRENTLEVEL` в этом порядке. `portal_event` задаёт бросок `roll_range=200`, `trigger_roll=1`, мир `world=4` (`ADDONWORLD_ZEN`), значение `raven_dead=0` и исключённую гильдию `excluded_guild=13` (`GIL_PIR`). При совпадении вызывается `function=B_EVENT_PORTAL_EARTHQUAKE` в VM. Эффект на герое, вложенный бросок из 4 и звуки принадлежат этому помощнику. После всей ветви каждый исход с `reset_timer=true` вызывает SetStateTime(0). В DAT у рук `MOVI` на смещении 318 от начала Loop пишет результат жеста в `RANDOM` в обеих версиях. В NotR `MOVI` на 437 пишет второй бросок в `EVENTRANDY` до чтений условий. Импорт сравнивает имя, значение и порядок этих записей со свежей VM. Исполнитель обновляет эти же локалы, и `GameScript::saveVar` хранит их как именованные целые. У стойки на WP импорт тоже сверяет запись результата жеста в `RANDOM` перед выбором анимации. [Запись локалов в исполнении Э2.3](https://github.com/kaifaty/GothicAI/blob/68f542018ae11f96cae5a83ebbbb87e00fdabc56/OpenGothic/common/game/gamescript_activities.cpp).
+In both racks, after the stage check, VM asks for whole seconds even outside the pose. In the 0 stage, at a time strictly greater than `timer_seconds=5`, a throw from `roll_range` selects the `gestures` element by index.  0/1/2 outcomes play `T_LGUARD_SCRATCH`, `T_LGUARD_STRETCH`, `T_LGUARD_CHANGELEG`. Until the end of the range, animation is empty.  WP has 10 range at the hands 7. In NotR, the hand is followed by a gesture, even on a busy FP, a second throw is taken. VM read `self.guild`, `RAVENISDEAD`, `CURRENTLEVEL` in this order. `portal_event` sets the `roll_range=200`, `trigger_roll=1`, `world=4` (`ADDONWORLD_ZEN`) world, `raven_dead=0` value and excluded guild `excluded_guild=13` (`GIL_PIR`). When the match is called `function=B_EVENT_PORTAL_EARTHQUAKE` in VM. The effect on the hero, the nested throw from 4 and the sounds belong to this assistant. After the entire branch, each `reset_timer=true` outcome causes SetStateTime(0). In DAT at the hands of `MOVI` on the shift of 318 from the beginning of Loop writes the result of the gesture in `RANDOM` in both versions.  NotR `MOVI` on 437 writes second toss in `EVENTRANDY` before reading terms. Imports compare the name, meaning and order of these records to fresh ones VM. The performer updates the same locales and `GameScript::saveVar` stores them as named integers. At the WP rack, import also checks the recording of the gesture result in `RANDOM` before selecting animation. [Recording of locales performed by E2.3](https://github.com/kaifaty/GothicAI/blob/68f542018ae11f96cae5a83ebbbb87e00fdabc56/OpenGothic/common/game/gamescript_activities.cpp).
 
-В проверенной русской G2 Classic вход, работа со свободной точкой и выход у рук совпадают с NotR. В Loop после чтения стадии и времени стоит `AND` (смещения 280–298 от начала функции). Только в стадии 0 при времени >5 выполняется `Hlp_Random(7)` (308), затем жест 0/1/2 или пустой исход 3–6. Все семь путей сходятся на `Npc_SetStateTime(self,0)` (432), за ним возврат `LOOP_CONTINUE` (437–442). Прежний отказ `portal draw` возникал на этом переходе к сбросу. В программе Classic отсутствуют и `B_EVENT_PORTAL_EARTHQUAKE`, и `RAVENISDEAD`. Импорт проверяет это перед допуском формы с одним броском и сверяет порядок всех трёх фаз с VM.
+In the tested Russian G2 Classic, the entrance, free-point operation and the output at the hands coincide with the NotR.  Loop after reading the stage and time is `AND` (shifts of 280–298 from the beginning of the function). Only in the stage 0 timelessly >5 run `Hlp_Random(7)` (308), then a 0/1/2 gesture or an empty outcome 3–6. All seven paths converge on `Npc_SetStateTime(self,0)` (432), followed by a return `LOOP_CONTINUE` (437–442). Previous `portal draw` failure occurred on this transition to reset. The Classic program does not have `B_EVENT_PORTAL_EARTHQUAKE`, and `RAVENISDEAD`. Import checks this before allowing a single-throw shape and checks the order of all three phases with the VM.
 
-**Исполнителю.** Поле `parameters.portal_event` обязательно у `arms_crossed`. Значение `null` у Classic означает переход от жеста к сбросу таймера. Расход RNG за такой такт — ровно один бросок. Объект у NotR требует второго броска и чтения трёх условий до сброса, включая такты с пустым жестом. Выбор берётся из записи конкретной программы.
+**Performer.** The `parameters.portal_event` field is required to `arms_crossed`.  `null` in Classic means switching from gesture to timer reset. The RNG consumption per such stroke is exactly one throw.  NotR requires a second toss and reading three conditions before reset, including bars with a blank gesture. The selection is taken from the recording of a specific program.
 
-В этой установке обычный запрос `GOTHIC.DAT` во всех девяти вариантах языка (−1…7) выбирает один источник из `_work/Data/Scripts/_compiled` с DAT NotR. В индексе восемь программ, среди них отсутствует SHA Classic. Её отдельный DAT взят из `Data/ModVDF/g2_classic_ru.mod`. Штатный выбор базы исключает MOD из списка архивов без выбранного мода. Для проверки Classic использованы только эта программа и её распорядки. [Выбор программы сеансом](../../../OpenGothic/common/game/definitions/baseprogram.cpp) · [Монтаж архивов базы](../../../OpenGothic/common/resources_base.cpp).
+This installation is a regular request `GOTHIC.DAT` in all nine variants of the language (−1…7) select one source from `_work/Data/Scripts/_compiled` with DAT NotR. The index includes eight programs, among which there are no SHA Classic. Her separate DAT is taken from `Data/ModVDF/g2_classic_ru.mod`. Staff selection of the database excludes MOD from the list of archives without a selected mod. Only this program and its schedules are used to check Classic. [Selection of the program by session](../../../OpenGothic/common/game/definitions/baseprogram.cpp) · [Installation of the database archives](../../../OpenGothic/common/resources_base.cpp).
 
-При смене отпечатка `content-convert resolve-base` выбирает совместимую базу либо переимпортирует установку. Читатель поддерживает секцию v2 с караулом. В игре семи объектным занятиям и пяти проверенным формам на точках доступны события. Секция v2 содержит только запись караула. Выключатель `OPENGOTHIC_ACTIVITY_EVENTS=0` возвращает точечным занятиям скриптовые фазы. [Выбор базы](../../../OpenGothic/common/basestore.cpp) · [Выбор фаз игры](../../../OpenGothic/common/game/activitydefinitionruntime.cpp) · [Контракт](../../../OpenGothic/tests/npc_snapshot_contract.cpp).
+When changing the print, `content-convert resolve-base` selects a compatible base or reimports the installation. Reader supports v2 section with guard. In the game, seven object classes and five verified forms at the points are available events.  v2 section contains only the guard record.  `OPENGOTHIC_ACTIVITY_EVENTS=0` switch returns script phases to point-based classes. [Selection of the base](../../../OpenGothic/common/basestore.cpp) · [Selection of game phases](../../../OpenGothic/common/game/activitydefinitionruntime.cpp) · [Contract](../../../OpenGothic/tests/npc_snapshot_contract.cpp).
 
-### Проверка записей на Ryzen
+### Checking records Ryzen
 
-На коде `6816f208635e92eeb2d9ecf1aea37b7f38d1a2c6` собраны `Gothic2Notr`, `gothic-body-runner`, `content-convert` и `gothic-npc-snapshot-contract`. Один запуск контракта через `gq` (`d3838ad445d8`, 193 с, выход 0) выполнил 58 579 утверждений с настоящей базой Э2.2 и распорядками Classic.
+The `6816f208635e92eeb2d9ecf1aea37b7f38d1a2c6` code contains `Gothic2Notr`, `gothic-body-runner`, `content-convert` and QQ `gothic-npc-snapshot-contract`. One contract run via `gq` (`d3838ad445d8`, 193 s exit 0) has completed 58 579 statements with this database E2.2 routinely Classic.
 
-Штатный `content-convert resolve-base` подготовил базу NotR с `activities.json` v3 за 551 с. Её fingerprint — `d0108a58763a6bfd14e85052571910906ba7ea2a6adcd1d35cede7b8cce66336`, `format_sha256` — `1b849228d166b8e8ab8c1bf8bb57eea5f79f2bdc3030b59045ae236791ebaf3b`. У контейнера `base.json` версия 2 и SHA-256 `4c106d1aa249019a25f91eadae1d40124252c16ed7fed803dae0d17e879080ce`.
+Staffed `content-convert resolve-base` prepare NotR with `activities.json` v3 for 551 s Her fingerprint — `d0108a58763a6bfd14e85052571910906ba7ea2a6adcd1d35cede7b8cce66336`, `format_sha256` — `1b849228d166b8e8ab8c1bf8bb57eea5f79f2bdc3030b59045ae236791ebaf3b`. The `base.json` container has a 2 version and SHA-256 `4c106d1aa249019a25f91eadae1d40124252c16ed7fed803dae0d17e879080ce`.
 
-Первый игровой прогон #1721 использовал эту опубликованную базу.
+First game run #1721 used this published database.
 
 ```sh
 export OPENGOTHIC_BASE=/mnt/shared/gothic-ai/npc-events-e23-records/store/base/d0108a58763a6bfd14e85052571910906ba7ea2a6adcd1d35cede7b8cce66336
 ```
 
-Селектор открыл этот путь. Файл `definitions/a1918ecb7239b6f48cb98dda5e6ff7eb7ab8099085b3d7adec603c1431de641c/activities.json` (22 668 байт) побайтно совпал в кэше Ryzen и на хранилище. Его SHA-256 совпал с результатом свежего импорта в C++ контракте. Явный выбор принятой базы Э2.2 с прежним отпечатком даёт `base importer format differs`. Штатное чтение её секции v2 проверено отдельно в том же C++ контракте.
+Selector opened the way.  `definitions/a1918ecb7239b6f48cb98dda5e6ff7eb7ab8099085b3d7adec603c1431de641c/activities.json` (22 668 byte) file matched in Ryzen cache and storage. His SHA-256 matched the result of fresh imports in a C++ contract. The clear choice of the accepted base E2.2 printlessly `base importer format differs`. The standard reading of its v2 section is verified separately in the same C++ contract.
 
-| Секция | Точечные | Объектные | VM | Ситуации сверки v3 | SHA-256 файла `activities.json` |
+| Section | Point-point | Objective | VM | Reconciliation situations v3 | SHA-256 file `activities.json` |
 |---|---:|---:|---:|---:|---|
 | NotR v3 | 5 | 8 | 42 | 6078 | `e001cf892eb93e67a04c8deefe96a339e536018725d5773ffa08ea0cbfb981c9` |
 | G2 Classic v3 | 5 | 8 | 33 | 4552 | `5db3c4e62124acb72d4502b073b474f55e9ecce30f14d1a3a74ce45b0c9e9579` |
-| NotR v2, чтение принятой базы | 1 | 8 | 46 | — | `849be31ccb904f17ff89a2315ac076b9afcf04168403bbf1f8c7e577278c9596` |
+| NotR v2, base-reading | 1 | 8 | 46 | — | `849be31ccb904f17ff89a2315ac076b9afcf04168403bbf1f8c7e577278c9596` |
 
-В NotR все 55 состояний получили запись, в том числе `ZS_WASH_FP` с причиной `uses FP WASH`. В 46 состояниях распорядков Classic стирки нет. Импорт NotR на исходном HEAD PR `575e867bc` дал тот же файл v3. Читатель сеанса на реальной v2 сохранил караул и все восемь объектных записей, а для четырёх новых занятий вернул прежние причины исполнения в VM.
+In NotR, all 55 states received a record, including `ZS_WASH_FP` with cause `uses FP WASH`. V 46 routine Classic no laundry.  NotR Import on Original HEAD PR `575e867bc` Gave Same File v3. The reader of the session on real v2 kept the guard and all eight object records, and for four new classes returned the former reasons for execution to the guard VM.
 
-Подмены выполнены в четырёх копиях программы NotR с пересчитанной идентичностью. Замена `AND` на `OR` у костра и `PEE`, удаление AlignToWP у стойки и замена равенства мира на `>=` у рук дали четыре отказа. При мире `INT_MAX`, гильдии 0, живом Вороне и втором броске 1 VM вызвала сюжет перед сбросом таймера. Для исходного условия вызов положен при мире 4. Удаление одного вызова и пропуск всей сюжетной ветви дали ещё два отказа. При замене успешного исхода броска с 1 на 3 импорт записал `trigger_roll=3` и сверил оба исхода со свежей VM.
+Substitutions were made in four copies of the NotR program with a recalculated identity. Replacing `AND` with `OR` at the campfire and `PEE`, removing AlignToWP at the rack and replacing the equality of the world with `>=` at the hands gave four failures. With the world of `INT_MAX`, 0 guild, live Crow and second-throw 1 VM sparked the plot before resetting the timer. The initial condition is challenged in world 4. Removing one call and skipping the entire story branch gave two more failures. When replacing the successful outcome of the throw from 1 to 3, the import recorded `trigger_roll=3` and compared both outcomes with fresh VM.
 
-У NotR SHA-256 исходного DAT `b6cd55ed7e9963ba24251f8484a510d39a1b36e3883af978f1ea2917a14d530b`, SHA программы `a1918ecb7239b6f48cb98dda5e6ff7eb7ab8099085b3d7adec603c1431de641c`. У Classic они равны `c8ba548e7e9e14a610abe935cc92d80c8222a1d8fad2034c46af3295c88fb7ec` и `3645a9dc9265c37aa036d851cf078f238d6b81c6647ff84b6a9955abf745d691`. Логи сборки, разборы фаз и результаты лежат в `/mnt/shared/gothic-ai/npc-events-e23-records/6816f2086/`. Файл `contract/classic-activities.json` содержит отдельную секцию Classic. Для повторной проверки контракт принимает каталог программы и распорядков Classic на Ryzen единственным позиционным аргументом — `~/gothic-ai/npc-events-e23-records/classic-base`. SHA-256 лога `contract/snapshot.log` равен `d5a51f96d744743d5414ff798f470c6298ac4d12699f27e42f51253c7a4f18c5`, лога `import/resolve-base.log` — `c0ba968d10d4b519373384c5da82b4dcb4e50131e0a4d9671d6633683abb6907`.
+ NotR SHA-256 has the original DAT `b6cd55ed7e9963ba24251f8484a510d39a1b36e3883af978f1ea2917a14d530b`, SHA program `a1918ecb7239b6f48cb98dda5e6ff7eb7ab8099085b3d7adec603c1431de641c`.  Classic is equal to `c8ba548e7e9e14a610abe935cc92d80c8222a1d8fad2034c46af3295c88fb7ec` and `3645a9dc9265c37aa036d851cf078f238d6b81c6647ff84b6a9955abf745d691`. Logs of assembly, phase analysis and results lie in `/mnt/shared/gothic-ai/npc-events-e23-records/6816f2086/`. The `contract/classic-activities.json` file contains a separate section Classic. For re-checking, the contract accepts the Classic program and routine directory on Ryzen with a single positional argument — `~/gothic-ai/npc-events-e23-records/classic-base`. SHA-256  `contract/snapshot.log` is equal to `d5a51f96d744743d5414ff798f470c6298ac4d12699f27e42f51253c7a4f18c5`, the log `import/resolve-base.log` — `c0ba968d10d4b519373384c5da82b4dcb4e50131e0a4d9671d6633683abb6907`.
 
-#### Проверка после F1–F3
+#### Check after F1–F3
 
-На коде `189eafcd7940540bad3d60e9b6358803b945a7ac` заявка Ryzen `d4806666ecb7` собрала `content-convert` и `gothic-npc-snapshot-contract`. Один snapshot-контракт на тех же DAT прошёл 58 586 утверждений за 156 с. Для v2 множество записанных символов полностью совпало с реальным распорядком — 55, из них 8 объектных, 1 караул и 46 отказов. NotR и Classic дали 6204 и 4552 сценария сверки с VM.
+On the `189eafcd7940540bad3d60e9b6358803b945a7ac` code, Ryzen `d4806666ecb7` collected `content-convert` and `gothic-npc-snapshot-contract`. One snapshot- same contract DAT passed 58 586 claim 156 s For v2, many of the recorded characters completely coincided with the real order - 55, including 8 object, 1 guard and 46 failures. NotR  Classic gave 6204 and 4552 matching scenarios VM.
 
-В NotR при стадии 0, времени 6 с, гильдии 0, `RAVENISDEAD=0` и втором броске 1 оригинал вызывает сюжет в мире 4. В мирах 1 (`NEWWORLD_ZEN`), 2 (`OLDWORLD_ZEN`) и 3 (`DRAGONISLAND_ZEN`) VM сразу сбрасывает таймер. Подмена логики равенства на допуск миров 1–4 сохранила исходы в 0, 4 и `INT_MAX`. Импорт отклонил подмену на лишнем вызове в мире 1.
+ NotR at stage 0, time 6 s, guild 0, `RAVENISDEAD=0` and second cast of 1 original sparks story in the world 4. In the 1 (`NEWWORLD_ZEN`), 2 (`OLDWORLD_ZEN`) and 3 (`DRAGONISLAND_ZEN`) VM immediately reset the timer. Substituting the logic of equality for the admission of worlds 1–4 kept the outcome in 0, 4 and `INT_MAX`. Imports rejected substitution on extra challenge in the world 1.
 
-Подмена индексов `RANDOM` и `EVENTRANDY` в чтениях и записях NotR оставила ветвления прежними. VM записала `EVENTRANDY=0` после броска из 7, где ожидалось `RANDOM=0`. В Classic перенос записей и чтений жеста в другой локал сохранил выбор анимации. VM поставила жест в очередь без ожидаемой записи `RANDOM=0`. Обе подмены остались в VM.
+Substitution of `RANDOM` and `EVENTRANDY` in NotR readings and recordings left the branches the same. VM recorded `EVENTRANDY=0` after a throw from 7, where expected `RANDOM=0`. In Classic, transferring recordings and readings of gestures to another locale retained animation choices. VM I put a gesture in line without the expected recording `RANDOM=0`. Both substitutions remained in VM.
 
-Один полный `resolve-base` занял 519 с. Его отпечаток — `ffd35b623f95731df9eb2073071a6d5ef7151a49834e43bb9173ca1de500d62a`. Хеш формата `5fb023c8aad708924f07de50623cd47b7ee271e84ce8cdd8f1a8211a614e4123` включает уточнённую сверку импорта. Версия секции — 3. SHA-256 нового `base.json` — `02e7d56937f260eb4ca17dc8d827c57f31f8c602b9821c82851530663698c1b0`.
+One full `resolve-base` took 519 s a. His print — `ffd35b623f95731df9eb2073071a6d5ef7151a49834e43bb9173ca1de500d62a`.  `5fb023c8aad708924f07de50623cd47b7ee271e84ce8cdd8f1a8211a614e4123` hash includes updated import reconciliation. Section version — 3. SHA-256 new `base.json` — `02e7d56937f260eb4ca17dc8d827c57f31f8c602b9821c82851530663698c1b0`.
 
-На Ryzen селектор открыл опубликованную базу по пути `/mnt/shared/gothic-ai/npc-events-e23-records/store/base/ffd35b623f95731df9eb2073071a6d5ef7151a49834e43bb9173ca1de500d62a`. Публикация заняла 173 с. В заявке `d4806666ecb7` сравнили обе секции v3 и манифест с артефактами `6816f2086`. Для NotR и манифеста использовали опубликованную базу `d0108a…` и отдельно сверили её с локальной базой по `import/selected-base.txt`. Для Classic использовали `contract/classic-activities.json`. Обе секции совпали с SHA в таблице, включая причины всех 42 отказов NotR и 33 Classic. Манифест `base-files.json` совпал для всех 37 354 файлов, SHA-256 `004789af4bc53d2eb47599c0ce732b7bace54cca51e3b8837ab2f8f3034cb087`.
+On Ryzen, the selector opened a published database along the way `/mnt/shared/gothic-ai/npc-events-e23-records/store/base/ffd35b623f95731df9eb2073071a6d5ef7151a49834e43bb9173ca1de500d62a`. Publication took 173 s  `d4806666ecb7` ’s application compared both v3 sections and manifest to artifacts `6816f2086`. For NotR and manifest, the published `d0108a…` database was used and separately compared with the local database `import/selected-base.txt`. For Classic, they used `contract/classic-activities.json`. Both sections coincided with SHA in the table, including the reasons for all 42 rejection NotR and 33 Classic.  `base-files.json` Manifest is the same for all 37 354 files, SHA-256 `004789af4bc53d2eb47599c0ce732b7bace54cca51e3b8837ab2f8f3034cb087`.
 
-Логи и обе итоговые секции лежат в `/mnt/shared/gothic-ai/npc-events-e23-records/189eafcd7/`. SHA-256 лога `snapshot.log` — `17c45694ec0fd61ae731d0af7bfbbdae5ae82c859e617878a95445cad709e7c3`. Сопоставление путей и хешей в `comparison.txt` с SHA-256 `72b23eb78412cbad2f135043f1fa733f714482500421aa0feb6a5030b35e7e7b`. Заявка завершилась кодом 0 за 887 с. Игровых суток, оконных e2e и клипов в этой заявке — 0.
+The logs and both final sections are in `/mnt/shared/gothic-ai/npc-events-e23-records/189eafcd7/`. SHA-256 den `snapshot.log` — `17c45694ec0fd61ae731d0af7bfbbdae5ae82c859e617878a95445cad709e7c3`. Comparison of paths and hashes in `comparison.txt` with SHA-256 `72b23eb78412cbad2f135043f1fa733f714482500421aa0feb6a5030b35e7e7b`. The application ended with the code 0 for 887 s Game days, e2e windows and clips in this application — 0.
 
-На `1522621f6` обе исходные программы сохранили те же секции v3. Переименование `ZS_STAND_WP_LOOP.RANDOM` в каждой копии DAT сохранило жест и изменило записываемый локал. Импорт оставил обе изменённые стойки в VM. Контракт прошёл 58 592 утверждения.
+On `1522621f6`, both source programs kept the same sections v3. Renaming `ZS_STAND_WP_LOOP.RANDOM` in each copy of DAT saved the gesture and changed the recorded locale. The import left both modified racks in VM. Contract passes 58 592 approval.
 
-Полный импорт и выбор базы из хранилища прошли в заявке `8e6cafb50135`. Итоговая база для игры лежит в `/mnt/shared/gothic-ai/npc-events-e23-records/store/base/3062f50e990739f2365f1c905662b75da24c5aa8279ec97c011c4aeccca2b6ee`. Хеш формата — `575db2c507c91fcbe56c78750feda003ce3ea8d5f0e62a2fd5b429323b76184d`. Секции NotR и Classic совпали с приведёнными выше SHA-256, манифест всех 37 354 файлов побайтно совпал с первым импортом. Сравнение и журналы сохранены в `/mnt/shared/gothic-ai/npc-events-e23-records/1522621f6/`.
+Full import and selection of the base from the storage were in the application `8e6cafb50135`. The final basis for the game is in `/mnt/shared/gothic-ai/npc-events-e23-records/store/base/3062f50e990739f2365f1c905662b75da24c5aa8279ec97c011c4aeccca2b6ee`. Hash format — `575db2c507c91fcbe56c78750feda003ce3ea8d5f0e62a2fd5b429323b76184d`.  NotR and Classic sections matched the above SHA-256, and the manifest of all 37 354 files coincided with the first import. Comparison and journals are saved in `/mnt/shared/gothic-ai/npc-events-e23-records/1522621f6/`.
 
-Для архивной v2 проверка на `0dbba34ea` сверила всю секцию, включая тексты 46 причин возврата в VM, с её записью в исходном манифесте. В заявке `f6a7c064d7e7` итоговый контракт прошёл 58 594 утверждения. Журнал — `/mnt/shared/gothic-ai/npc-events-e23-records/0dbba34ea/snapshot.log`.
+For v2, `0dbba34ea` checked the entire section, including 46 reasons for returning to VM, against its entry in the original manifest.  `f6a7c064d7e7` ’s final contract passes 58 594 approval. Log — `/mnt/shared/gothic-ai/npc-events-e23-records/0dbba34ea/snapshot.log`.
 
-Проверка от 2026-11-23 требует манифест при сверке архивной секции v2. На той же запечатанной базе и DAT обеих редакций контракт прошёл 58 595 утверждений, включая SHA всей секции v2. Журнал — `/mnt/shared/gothic-ai/npc-events-e23-records/manifest-b0eb0c42a87d/snapshot.log`.
+ 2026-11-23 Verification Requires a Manifest for Archival Section Verification v2. On the same sealed base and DAT of both editions, the contract passed 58 595 statements, including SHA of the entire section v2. Log — `/mnt/shared/gothic-ai/npc-events-e23-records/manifest-b0eb0c42a87d/snapshot.log`.
 
-## Как движок вёл свободные точки до Э2.2
+## How the engine drove free dots to E2.2
 
-- **Поиск:** `findFreePoint` возвращает свою подходящую точку, иначе ближайшую видимую незапертую по подстроке имени в радиусе 800 (`world.cpp:1964`, `waymatrix.cpp:314`).
-- **Замок:** `AI_GotoFP` выбирает точку при постановке команды, а `FpLock` берётся позже, при исполнении хода (`npc_aiqueue.cpp:115`, `npc_movement.cpp:738`, `fplock.cpp:14`). **Между выбором и захватом двое могут выбрать одну точку.**
-- **Освобождение** никого не будит: следующий узнаёт о свободной точке на своём Loop.
-- **Сохранение:** очередь, ход, текущая точка и замок по имени, `aivar`, `aiState` с `sTime`. При загрузке замок берётся заново. Для одноимённых точек ближайшая к сохранённой позиции выбирается только при упрощённом движении (`npc_save.cpp:46`, `serialize.cpp:31`).
+- **Search:** `findFreePoint` returns its suitable point, otherwise the nearest visible unlocked name in radius 800 (`world.cpp:1964`, `waymatrix.cpp:314`).
+- **Castle:** `AI_GotoFP` selects a point when setting a command, and `FpLock` is taken later, when performing a move (`npc_aiqueue.cpp:115`, `npc_movement.cpp:738`, `fplock.cpp:14`). **Between picking and grabbing, two can choose one point.**
+- **Liberation** no one wakes up: the next one learns about the free point on his own Loop.
+- **Conservation:** queue, move, current point and lock by name, `aivar`, `aiState` with `sTime`. When loading, the lock is taken again. For the points of the same name, the nearest to the saved position is selected only with simplified movement (`npc_save.cpp:46`, `serialize.cpp:31`).
 
-## Замысел
+## Design intent
 
-1. **Замок точки остаётся `FpLock`.** Добавляем повторную проверку при захвате (проиграл — событие «не удалось») и пробуждение ждущих той же точки, когда её отпускает последний владелец. `MobReservations` на точки не распространяем: он привязан к объектам, а у точек свой счётчик.
-2. **Автомат:** подход → выбор точки → ход и захват → поза → держит. Запасная ветка: стойка на точке распорядка и ожидание события «точка освободилась».
-3. **Таймер жеста — причина пробуждения «пора жест»** со сроком `sTime + 6000 мс` на часах тиков (не мирового времени: оно идёт в 14,5 раза быстрее). Между сроками — сравнение числа, без Loop и без вопросов о точке. Броски идут внутри события в порядке оригинала; общий порядок бросков относительно других NPC изменится, как и в Э1.
-4. **Загрузка — проверкой, без угадывания по очереди** (урок Э1). Автомат ждёт, пока кончатся сохранённые очередь и ход, затем проверяет имя и близость точки так же, как `Npc_IsOnFP`, и позу по `[19]`. Срок жеста восстанавливается из `sTime`, нового броска нет. Новых полей в сохранении нет.
-5. **Импорт:** отдельный тип записи и новая версия секции. Распознаватель сверяет порядок команд и изменения `[19]` на ветках «на месте / доступна / занята», на границе таймера и на каждом исходе броска. Что не распознано — остаётся VM. Отпечаток базы меняется.
-6. **Сюжетный вызов «рук скрещены»** остаётся вызовом функции скрипта из автомата: это событие мира, а не занятие.
+1. **The lock of the point remains `FpLock`.** Add a recheck at the capture (lost – event "failed") and awakening waiting for the same point when it is released by the last owner. `MobReservations` we do not extend it to points: it is tied to objects, and the points have their counter.
+2. **Automatic:** the approach → the choice of point → move and capture → the pose holds. Spare branch: stand at the point of order and waiting for the "event point freed".
+3. **Timer gesture - the reason for waking up "time gesture"**  `sTime + 6000 мс` on tick clocks (not world time: it goes 14,5 times faster). Between the timeframes – a number comparison, without Loop and without questioning the point. Throws go inside the event in order of the original; generality of throws relative to others NPC it's gonna change, like in A1.
+4. **Loading - check, without guessing in turn** (lesson1). The machine waits until the saved turn and stroke run out, then checks the name and proximity of the point in the same way as `Npc_IsOnFP` and the pose `[19]`. Gesture time restored from `sTime`, no new throw. No new fields in save.
+5. **Imports:** separate recording type and new section version. The recognizer checks the order of commands and changes in `[19]` on the branches "on-site / available / occupied", at the timer boundary and at each throw outcome. What is not recognized remains VM. The base print is changing.
+6. **The story challenge "Hands crossed"** it is a challenge to the function of the script from the machine: it is an event of the world, not an occupation.
 
-## Мерило — исходные пробелы 2026-11-20
+## Merilo - initial gaps 2026-11-20
 
-Пересчёт шума на архивах (seed 73106 против 73107):
+Recalculation of noise in archives (seed 73106 vs 73107):
 
-| Занятия | Та же точка пути | Метрики объекта | Застрявшие |
+| Classes | Same point of the way | Metrics of the object | Stuck |
 |---|---:|---|---:|
-| `ZS_STAND_GUARDING` | 98,69 % (порог 99 % не проходит) | пусты | 0 |
-| `ZS_STAND_ARMSCROSSED` | 99,80 % | пусты | 0 |
-| `ZS_SIT_CAMPFIRE` | 99,76 % | пусты | 0 |
-| остальные 11 кандидатов вместе | 99,24 % | пусты | 0 |
+| `ZS_STAND_GUARDING` | 98,69 % (99 % threshold does not pass) | empty | 0 |
+| `ZS_STAND_ARMSCROSSED` | 99,80 % | empty | 0 |
+| `ZS_SIT_CAMPFIRE` | 99,76 % | empty | 0 |
+| the other 11 candidates are together | 99,24 % | empty | 0 |
 
-Чего не хватает:
+What's missing:
 
-- метрики времени у объекта и опоздания для занятий без объекта не определены и роняют профиль;
-- «застрявших 0» получается и при полной потере занятия;
-- «та же точка пути» сравнивает ближайшую точку по координатам, а не удерживаемую свободную точку.
+- time metrics at the object and lateness for classes without the object are not defined and drop the profile;
+- "stuck 0"is obtained and with complete loss of occupation;
+- "the same point" of the path compares the nearest point in coordinates, not the free point held.
 
-Что добавить: в журнал суток — удерживаемую свободную точку с координатами, признак «пришёл» и позу; в сверку — время в позе, первый приход, пропущенные отрезки, двое на одной точке, частоту жестов. Законную стойку на запасной точке считать отдельно, не ошибкой. Порог «та же точка» для караула — по измеренному шуму, не общий 99 %.
+What to add: in the log of the day - a free point with coordinates, the sign "came" and the pose; c reconciliation - time in pose, first arrival, missed segments, two on one point, frequency of gestures. Legal stand at the spare point to count separately, not a mistake. The threshold "same point" for the guard - according to the measured noise, not common 99 %.
 
-Новые поля журнала требовали новый контрольный прогон суток. В Э2.1 сняты два полных журнала; их производные с исправленной целью TA повторно приняты 2026-11-22 без дополнительных суток. Текущие метрики и ограничения — в [калибровке](e2-tolerance.md).
+New fields of the journal required a new control run of the day. In A2.1 two full journals taken; their derivatives with the corrected TA target are re-adopted by 2026-11-22 without additional days. Current metrics and limitations in the [calibration](e2-tolerance.md).
 
-## Разбиение
+## Breaking
 
-| Шаг | Что | Готово, когда | Прогоны |
+| Step | What | Ready when | Runs |
 |---|---|---|---|
-| Э2.1 — подготовка принята ведущим | Запись и распознавание караула в импорте; новые поля журнала и метрики сверки. Поведение игры не меняется | Контракт и подмены проверены; контроль 73106 готов для строгой приёмки Э2.2 на том же seed, потерь смен и застрявших 0 без исключений. Пара разных зёрен — наблюдение 10/12 | Выполнены 2 полных суток; новых запусков в оформлении решения 0 |
-| Э2.2 — принята пользователем | Караул по событиям: пробуждение ждущих у `FpLock`, автомат, таймер жеста, загрузка проверкой | Двое делят одну точку; ждущий замечает освобождение; загрузка в пути и в позе; жест на нужном такте без Loop; выключатель возвращает опрос | Сутки, 1 e2e и пара клипов на `79e2aee7e`. Одни повторные сутки на исправленном коде |
-| Э2.3 — четыре формы по событиям | Костёр, скрещённые руки, стойка на WP и PEE | Посадка и освобождение места, обе ветви сюжета, выключатель и восстановление очереди | Два прогона суток, одна пара клипов на первом. Оконная загрузка на первом прогоне и после финальных правок. [Результаты](#повторная-проверка-э23-после-ревью) |
+| Eh2.1 - preparation accepted by the leader | Recording and recognition of the guard in imports; new journal fields and reconciliation metrics. The game's behavior hasn't changed | Contract and substitutions vetted; control 73106 ready for strict E2.2 same seed, shift losses and stuck 0 without exception. A pair of different grains - observation 10/12 | Completed 2 full day; new launches in the design of the decision 0 |
+| Eh2.2 - Accepted by the user | Event guard: awakening of those waiting at `FpLock`, automatic, gesture timer, loading with verification | Two share the same point; waiting notices; loading; gesture Loop; switchback | Day, 1 e2e and a couple of clips on `79e2aee7e`. One day of re-repeated code on the corrected code |
+| Eh2.3 Four forms of events | Fire, crossed arms, stand on WP and PEE | Landing and vacating the seat, both plot branches, switch and queue restoration | Two days, one pair of clips on the first. Window loading on the first run and after the final edits. [Results](#retesting-e23-after-review) |
 
-Первоначальный бюджет Э2 включал 4 прогона суток (~68 минут очереди Ryzen), 2 e2e, 2 пары клипов. Больше — только после вопроса пользователю.
+Initial budget E2 included 4 day-drive (~68 minutes queue Ryzen), 2 e2e, 2 pair clips. More than that, only after a question to the user.
 
-Занятия с вещами в руках и со своей логикой (9 штук) в Э2 не входят: им нужен другой шаблон.
+With things in hand and with logic (9) in E2 they don’t get in; they need a different template.
 
-## Проверка кандидата Э2.2, 2026-11-22
+## Testing of candidate E2.2, 2026-11-22
 
-Ветка включает Э2.1 из `main` (`cf93c5b6f`). При слиянии `30e0a0139` все 31 файла Э2.2 в OpenGothic совпали с `2101d98eb`. Контракт этой версии на NEWWORLD и OLDWORLD прошёл с кодом 0. Семь занятий Э1 дали 1428 событий, совпадающих с VM. Журнал сохранён в `/mnt/shared/gothic-ai/npc-events-e22/contract-2101d98/`.
+The branch includes E2.1 from `main` (`cf93c5b6f`). In mergers `30e0a0139` everything 31 file2.2 in OpenGothic coincident `2101d98eb`. The contract for this version on NEWWORLD and OLDWORLD was passed with the code 0. Seven sessions1 gave 1428 events concurrent with VM. The journal is saved in `/mnt/shared/gothic-ai/npc-events-e22/contract-2101d98/`.
 
-Ревью обнаружило потерю внешней `AI_GotoWP` при загрузке старой очереди. Исправление игрового кода — `6f8979c7e7548141370f0294697f31f241261f86`. Первый контракт потребовал, чтобы следующей командой сразу после загрузки был взгляд, и завершился кодом 1. Упрощённый ход вправе оставить свою команду в голове очереди. На `79e2aee7ed94f9b9c0c02c31fef262ca08aa386e` контракт проверяет место исполнения взгляда. В двух сохранениях, до и после начала хода к `FP_STAND_CITY_10`, NPC исполнил взгляд на целевой точке. После возврата к строке у прежнего владельца остался один замок. Полный контракт прошёл на двух картах с кодом 0, включая 1428 совпадающих событий Э1. Оба журнала сохранены в `/mnt/shared/gothic-ai/npc-events-e22/contract-6f8979c7e/` и `contract-79e2aee7e/`.
+Review finds loss of external `AI_GotoWP` when loading old queue. Game code correction — `6f8979c7e7548141370f0294697f31f241261f86`. The first contract required the next team to have a look immediately after downloading, and ended with a code 1. Simplified move is entitled to leave your team in the head of the queue. On `79e2aee7ed94f9b9c0c02c31fef262ca08aa386e`, the contract checks the place of the gaze. In two saves, before and after the start of the `FP_STAND_CITY_10`, NPC performed a look at the target point. After returning to the line, the former owner remained one lock. The full contract was held on two cards with the code 0, including 1428 matching events1. Both journals are stored in `/mnt/shared/gothic-ai/npc-events-e22/contract-6f8979c7e/` and `contract-79e2aee7e/`.
 
-База кандидата на хранилище — `/mnt/shared/gothic-ai/npc-events-e22/store/base/e6e117cbf9a561464b41d87720b2693ad08795aaab3944a977ca0a437be5dc46`. После слияния изменился отпечаток импортёра. С базой `2101d98eb` совпали 21 исходный архив, 257 отдельных исходных файлов и SHA-256 ведомости всех 37 354 файлов результата. В `activities.json` v2 у караула подтверждена запись `point` с именем точки `STAND`.
+Candidate's vault database — `/mnt/shared/gothic-ai/npc-events-e22/store/base/e6e117cbf9a561464b41d87720b2693ad08795aaab3944a977ca0a437be5dc46`. After the merger, the importer’s imprint changed.  `2101d98eb` 's base matched the 21 original archive 257 individual source files and SHA-256 statements all 37 354 result files.  `activities.json` v2 at the guard confirmed `point` recording with the name of the dot `STAND`.
 
-Для приёмки использована сборка `79e2aee7ed94f9b9c0c02c31fef262ca08aa386e`. SHA-256 работающего `gothic-body-runner` — `7c662da8cb728922c3ba406bebc3678632e9a884531fe38a347e536f567f1ca3`, работающей игры — `adfd25f2d043c2dd7c94c4d76f910a181b308d1707126170c19b04d87d813f18`. Оба совпали с бинарями из архива полного контракта.
+The assembly was used to receive the `79e2aee7ed94f9b9c0c02c31fef262ca08aa386e`. SHA-256  `gothic-body-runner` — `7c662da8cb728922c3ba406bebc3678632e9a884531fe38a347e536f567f1ca3` – working games — `adfd25f2d043c2dd7c94c4d76f910a181b308d1707126170c19b04d87d813f18`. Both matched binaries from the full contract archive.
 
-`load_rewind` на `79e2aee7e` прошёл на Ryzen с первого запуска, gq `57788b1f57ef`, `LLM=off`, `TTS=fake`, `ASR=fake`. За 48 с прошли 4 проверки из 4 — откат времени на 30,335 с, представления NPC, сюжетный мир и смерть NPC. Код выхода 0. Журналы и `result.json` сохранены в `/mnt/shared/gothic-ai/npc-events-e22/load_rewind/`.
+`load_rewind`  `79e2aee7e` has been on Ryzen since its first launch, gq `57788b1f57ef`, `LLM=off`, `TTS=fake`, `ASR=fake`. Za 48 passed 4 check-up 4 - rollback 30,335 c. presentations NPC, the story world and death NPC. Exit code 0. Journals and `result.json` are saved in `/mnt/shared/gothic-ai/npc-events-e22/load_rewind/`.
 
-### Канонические сутки 73106
+### Canonical day 73106
 
-Один безэкранный запуск на Ryzen, gq `a5a736f73fe6`. У кандидата B события и записи включены по умолчанию. Контроль A — принятая производная Э2.1 с исправленной целью `on_routine_wp` и `OPENGOTHIC_ACTIVITY_EVENTS=0`. Обе стороны начали в свежем `NEWWORLD.ZEN` с `auto` и streaming. Команды кандидата — `seed 73106`, `cheat god`, `world-check NEWWORLD.ZEN`, `goto NW_XARDAS_TOWER_VALLEY_091`, `npcday 1440 5 shared probe`. У контроля та же последовательность без `probe`.
+One screenless launch on Ryzen, gq `a5a736f73fe6`.  B candidate has events and records turned on by default. Control A - the accepted derivative E2.1 corrected `on_routine_wp` and `OPENGOTHIC_ACTIVITY_EVENTS=0`. Both sides started in fresh `NEWWORLD.ZEN` with `auto` and streaming. Candidate teams — `seed 73106`, `cheat god`, `world-check NEWWORLD.ZEN`, `goto NW_XARDAS_TOWER_VALLEY_091`, `npcday 1440 5 shared probe`. The control has the same sequence without `probe`.
 
-Оба журнала завершились на 1440,003 игровой минуты. В каждом 289 выборок, 304317 строк и 1053 NPC с героем. Для сверки есть 304028 общих отметок без героя, односторонних отметок и отсутствующих в конце NPC — 0. У кандидата 12264 события за 1049,723 с, вставок, удалений и смертей — 0. Утилита `npc_day_parity.py` и её тесты совпали с `bd34d1ef438e56304a5f753743495792cbceb89d`, все 12 порогов профиля `points` совпали по значениям.
+Both magazines ended at 1440,003 game minutes. In each 289 sample, 304317 strings and 1053 NPC with hero. For reconciliation, there are 304028 common marks without hero, one-way marks and missing at the end NPC — 0.  12264 candidate has events per 1049,723 s, insertions, deletions and deaths — 0.  `npc_day_parity.py` and its tests matched `bd34d1ef438e56304a5f753743495792cbceb89d`, all 12 thresholds of `points` profile matched in value.
 
-| Измерение | Только `ZS_STAND_GUARDING` | Все пять форм |
+| Measurement | Only `ZS_STAND_GUARDING` | All five forms |
 |---|---:|---:|
-| Отметки распорядка A | 15421 | 31585 |
-| Та же удерживаемая FP по координатам | 9130 / 9142 (99,868738 %) | 20393 / 20406 (99,936293 %) |
-| На цели A / B | 9127 / 9122 | 22320 / 22322 |
-| В позе A / B, включая законные ожидания | 14169 / 14160 | 29887 / 29886 |
-| Сопоставимые позы B / A | 9116 / 9125 (99,901370 %) | 22279 / 22280 (99,995512 %) |
-| Законные ожидания A / B | 5084 / 5087 | 7657 / 7660 |
-| Сопоставленные физические приходы / эталонные | 177 / 178 | 340 / 341 |
-| Задержка прихода p95 / max, игровых минут | 0 / 0 | 0 / 5 |
-| Пропущенные отрезки / застрявшие NPC по мерилу / двойные занятия | **15 / 3 / 0** | **15 / 3 / 0** |
-| Прошло порогов | **10 / 12** | **10 / 12** |
+| Regular markings A | 15421 | 31585 |
+| The same FP held by coordinates | 9130 / 9142 (99,868738 %) | 20393 / 20406 (99,936293 %) |
+| For purposes A / B | 9127 / 9122 | 22320 / 22322 |
+| In A/ B position, including legitimate expectations | 14169 / 14160 | 29887 / 29886 |
+| Comparable poses B /A | 9116 / 9125 (99,901370 %) | 22279 / 22280 (99,995512 %) |
+| Legitimate expectations A / B | 5084 / 5087 | 7657 / 7660 |
+| Comparison of physical parishes / reference parishes | 177 / 178 | 340 / 341 |
+| Delayed arrival of p95 / max, game minutes | 0 / 0 | 0 / 5 |
+| Missed segments / stuck NPC by meter / double classes | **15 / 3 / 0** | **15 / 3 / 0** |
+| Thresholds passed | **10 / 12** | **10 / 12** |
 
-Оба отказа — `max_point_missed_segments` и `max_activity_stuck`, по каждому требуется 0. У четырёх остальных форм по 12/12. Для сравнения, на двух разных контрольных зёрнах у караула совпадало 99,945307 % постов, было 5084 / 5080 законных ожиданий. Все три пропущенных отрезка архивной пары относились к PAL_227 на `SHIP_DECK_29`. [Измерение Э2.1](e2-tolerance.md).
+Both `max_point_missed_segments` and `max_activity_stuck` are required 0. The other four forms are 12/12. For comparison, on two different control grains, the guards matched 99,945307 % of posts, had 5084 / 5080 legitimate expectations. All three missing segments of the archive pair were PAL_227  `SHIP_DECK_29`. [Measurement of E2.1](e2-tolerance.md).
 
-| NPC и цель | Пропущенные отрезки, минуты от начала | Что видно на одинаковом seed |
+| NPC goal | Missed segments, minutes from the beginning | What you see on the same seed |
 |---|---|---|
-| `PAL_227_SCHIFFSWACHE#0`, `SHIP_DECK_29` | 50–55, 110–115 | В первом окне B ещё проходит `SHIP_DECK_08` и `SHIP_DECK_16`. На 110-й минуте B держит `FP_STAND_SHIP_01` у прежней `SHIP_DECK_20`, на 115-й ещё идёт. A в обоих окнах успел занять запасную стойку. Эти два отрезка совпали с межзёрновыми. В третьем архивном окне 170–175 B занял законную стойку к 175-й минуте. |
-| `PAL_228_SCHIFFSWACHE#0`, `SHIP_DECK_03` | 90–95, 170–175, 230–235, 290–295, 350–355, 410–415, 470–475, 590–595, 650–655, 710–715, 770–775, 1430–1435 | Во всех 12 окнах A заканчивает в законной стойке на `SHIP_DECK_03`. В B нет ни захвата поста, ни законной стойки. В семи окнах B уже на первой отметке находится в пределах 500 см от цели с `body=1`. На второй отметке всех 12 окон он ещё в движении. Все 12 отрезков новые. |
-| `KDW_1404_ADDON_RIORDIAN_NW#0`, `NW_TROLLAREA_PORTALTEMPEL_34` | 1440–1440 | На последней отметке координаты тела в A и B совпадают. A держит `FP_STAND_RIO`. В B при `zs_end` пост уже освобождён, `fp_available=1`, `on_routine_wp=0`. Это один новый пропуск физического прихода на границе журнала. |
+| `PAL_227_SCHIFFSWACHE#0`, `SHIP_DECK_29` | 50–55, 110–115 |  B is still `SHIP_DECK_08` in the first window and `SHIP_DECK_16`. On 110-One minute B hold `FP_STAND_SHIP_01` formerly `SHIP_DECK_20`on 115- Still coming. In both windows, I managed to take a spare stand. These two lines coincide with the intergrain. In the third archive window, 170–175 B took the right stance for the 175 minute. |
+| `PAL_228_SCHIFFSWACHE#0`, `SHIP_DECK_03` | 90–95, 170–175, 230–235, 290–295, 350–355, 410–415, 470–475, 590–595, 650–655, 710–715, 770–775, 1430–1435 | In all 12 windows, A ends in the legal rack on `SHIP_DECK_03`.  B has no post grab, no legal rack. In seven windows, B is already at the first mark within 500 cm of the target `body=1`. At the second mark of all 12 windows, it is still in motion. All 12 segments are new. |
+| `KDW_1404_ADDON_RIORDIAN_NW#0`, `NW_TROLLAREA_PORTALTEMPEL_34` | 1440–1440 | At the last mark, the coordinates of the body in A and B coincide. A holds `FP_STAND_RIO`.  B at `zs_end` has already released the post, `fp_available=1`, `on_routine_wp=0`. This is one new physical parish pass on the magazine's edge. |
 
-В 14 из 15 пропущенных отрезков A выполнил условие прихода запасной стойкой. На корабле расходятся моменты запуска состояний при одинаковом времени смены TA. Например, у PAL_227 цель переключилась на `SHIP_DECK_29` в t=49,9929. В B состояние началось в t=48,2367 на предыдущей строке, в A — в t=50,5163 уже на новой. У PAL_228 цель переключилась на `SHIP_DECK_03` в t=89,9967, между стартом B в t=88,6675 и стартом A в t=90,7538. Итог по `zs_start` — 83 / 84 у PAL_227 и 84 / 90 у PAL_228 в A / B.
+In 14 of the 15 missed segments A fulfilled the condition of arrival of the spare rack. On the ship, the moments of starting states differ at the same change time TA. For example, PAL_227 ’s target switched to `SHIP_DECK_29`  t=49,9929. V B condition beginning t=48,2367 on the previous line in- t=50,5163 already new. U PAL_228 target `SHIP_DECK_03` in t=89,9967, between-start B in t=88,6675 and start A in t=90,7538. Results for `zs_start` — 83 / 84  PAL_227 and 84 / 90 in PAL_228 in A / B.
 
-На `79e2aee7e` исходный Loop мог поставить действие перед End, а событийный `Npc::tickRoutine` завершал строку до `tickActivityEvents`. У Риордиана наблюдение ограничено последней отметкой суток. Длительность простоя после неё неизвестна.
+On `79e2aee7e` starting-point Loop could have done something before End, and eventual `Npc::tickRoutine` finish-up `tickActivityEvents`. Riordian's observation is limited to the last mark of the day. The duration of the downtime after it is unknown.
 
-У `VLK_413_BOSPER#0` в обоих профилях 0 пропусков. На t=0–955 обе стороны дали 192 законных ожидания и 191 позу, на t=1260–1440 — 36 ожиданий и 36 поз. Варианты доступности для четырёх спорных отметок скрещённых рук пересчитаны по архиву. Во всех 16 сочетаниях у караула и пяти форм тот же отказ 15 / 3. Для всех форм число ожиданий A менялось от 7657 до 7661 при 7660 у B.
+ `VLK_413_BOSPER#0` has both 0 pass profiles. On t=0–955 both sides 192 legitimate expectations and 191 pose on t=1260–1440 — 36 expectations 36 pose. Availability options for four controversial cross-arm markings recalculated from archive. In all 16 combinations, the guard and the five forms have the same refusal 15 / 3. For all forms, the number of expectations A varied from 7657 to 7661 at 7660 at y B.
 
-В `npc-day-script.json` у караула 1398 строк распорядка. Вызовов Init / Loop / End — **466 / 0 / 470**, из записи исполнено 466 Init и 470 End. Архивный ориентир Д4 со shared-потоком — **459 / 287811 / 463**. В `npc-day.json` у караула 572 шага выбора поста, 466 входов, 551 пробуждение по окончании очереди, 3 по освобождению, 470 окончаний строки, 49153 срока броска жеста и 18 повторных проверок видимости. Причины `loaded`, `attached`, `attach_failed`, `detached`, `interrupted`, `watchdog` дали по 0. Общие счётчики сторожа, истекших броней, броней без живого владельца и двойного занятия также равны 0. [Профилирование Д4](d4-baseline.md).
+ `npc-day-script.json` at the 1398 Guard.  Init / Loop / End — **466 / 0 / 470**, from the recording performed 466 Init and 470 End. Archival landmark D4 scoot shared-flowing — **459 / 287811 / 463**.  `npc-day.json` at the guard 572 step of post selection, 466 entrances, 551 wake up at the end of the queue 3 on release, 470 on line endings, 49153 on gesture casting time and 18 on visibility rechecks. Causes of `loaded`, `attached`, `attach_failed`, `detached`, `interrupted`, `watchdog` slack 0. The total counters of the watchman, expired with armor, armor without a living owner and double occupation are also equal 0. [Profiling D4](d4-baseline.md).
 
-Семь объектных занятий Э1 прошли профиль `tolerances-activity` **15/15**. Из 3837 отметок в 3796 обе стороны удерживали тот же объект, расхождений объекта 0, время на объекте B/A = 1. Для 386 приходов p95/max равны 0/0 минут, застрявших 0.
+Seven object classes E1 profile `tolerances-activity` **15/15**. Of the 3837 marks in 3796, both sides held the same object, discrepancies of the 0 object, time on the object B/A = 1.  386 parishes p95/max equal 0/0 minutes stuck 0.
 
-Первичные журналы лежат в `/mnt/shared/gothic-ai/npc-events-e22/seed-73106/`. Рядом в `analysis-73106/` сохранены `guard.json`, `points.json`, `e1.json`, их Markdown и коды выхода 1 / 1 / 0, `candidate-16.json` и SHA-256 входов. В `npc-details-73106/npc-differences.json` лежат парные отметки и события каждого пропуска. Локальная копия этих каталогов и `load_rewind/` — `.bench-out/e22/acceptance-79e2aee7e/`. Контроль использован из `/mnt/shared/gothic-ai/npc-events-e2/accepted-calibration/seed-73106/`.
+Primary journals are in the `/mnt/shared/gothic-ai/npc-events-e22/seed-73106/`. Near `analysis-73106/` are stored `guard.json`, `points.json`, `e1.json`, their Markdown and 1 / 1 / 0, `candidate-16.json` and SHA-256 inputs.  `npc-details-73106/npc-differences.json` contains the paired marks and events of each pass. A local copy of these catalogues and `load_rewind/` — `.bench-out/e22/acceptance-79e2aee7e/`. Control used from `/mnt/shared/gothic-ai/npc-events-e2/accepted-calibration/seed-73106/`.
 
-Для `79e2aee7e` подготовлена пара Пабло. Файлы `/mnt/shared/gothic-ai/npc-events-e22-replay/pablo-guard-events-off.mp4` и `/mnt/shared/gothic-ai/npc-events-e22-replay/pablo-guard-events-default.mp4` содержат по 40 с и 1200 кадров.
+Pablo pair prepared for `79e2aee7e`.  `/mnt/shared/gothic-ai/npc-events-e22-replay/pablo-guard-events-off.mp4` and `/mnt/shared/gothic-ai/npc-events-e22-replay/pablo-guard-events-default.mp4` files contain 40 with and 1200 frames.
 
-### Очередь в конце строки и передача поста
+### Line at the end of the line and post transfer
 
-В журналах того же seed медиана от `zs_end` до следующего `zs_start` у обеих корабельных страж равна 0,4672 игровой минуты в VM и 0,2175 на `79e2aee7e`. Для PAL_227 перед t=50 пауза составила 1,0551 / 0,2175 минуты (VM / кандидат), для PAL_228 перед t=90 — 0,4671 / 0,2175. Следующий Init берёт строку, действующую после очереди. Из 12 пропусков PAL_228 один охватывает строку, которую он целиком пропустил. В шести случаях он выбрал нужную строку через 7,91–8,15 минуты после её начала, в пяти — через 0,14–0,29 минуты, ещё находясь у предыдущего поста.
+In journals of the same seed median from `zs_end` to the next `zs_start` y both ship guards are equal to 0,4672 minutes in VM and 0,2175 on the ship `79e2aee7e`. For PAL_227 beforehand t=50 paused 1,0551 / 0,2175 minutes (VM /candidate) for PAL_228 before t=90 — 0,4671 / 0,2175.  Init takes the line that is acting after the queue. Of the 12 passes, PAL_228 's one covers a string it completely missed. In six cases, he selected the desired string after 7,91–8,15 minutes after it began, in five - after 0,14–0,29 minutes, while still at the previous post.
 
-В `guardActivityWorld` на `SHIP_DECK_29` и `SHIP_DECK_03` охранник находится в радиусе подхода, его предыдущая обычная WP отличается от цели, а посты заняты. VM ставит `AlignToWp → T_STAND_2_HGUARD`. Если в этот такт истекает строка, следом идёт `T_HGUARD_2_STAND`. На коде `79e2aee7e` обе стражи в первом случае получали лишний `GoToPoint`, во втором — только выход. В исправлении `e3c1d4cd353ad7c06a4259f3bb0f3c098633070a` обычное ожидание и последний шаг ставят команды в порядке VM. Возврат после внешнего переноса и освобождение предыдущего места у костра проверяются отдельно. Суточный архив содержит отметки и события ZS, но не персональную трассу команд и бросков. По этому архиву нельзя установить, какой вклад эти команды внесли в каждое из 14 корабельных окон.
+In `guardActivityWorld` on `SHIP_DECK_29` and `SHIP_DECK_03`, the guard is within approach radius, his previous conventional WP is different from the target, and the posts are occupied. VM stake `AlignToWp → T_STAND_2_HGUARD`. If a line expires in this bar, then it follows `T_HGUARD_2_STAND`. On the `79e2aee7e` code, both guards received an extra `GoToPoint` in the first case, in the second - only an output. In `e3c1d4cd353ad7c06a4259f3bb0f3c098633070a` fix, the usual wait and final step put teams in order VM. Return after external transfer and release of the previous place at the campfire are checked separately. The daily archive contains ZS marks and events, but not a personal track of teams and throws. It is not possible to determine from this archive what contributions these teams made to each of the 14 ship windows.
 
-У Риордиана строки 20:00–08:00 и 08:00–20:00 задают тот же караул на `NW_TROLLAREA_PORTALTEMPEL_34`. End ставит анимацию выхода. На границе t=1440 старый кандидат отпускал `FP_STAND_RIO` при тех же координатах тела, что в VM. Исправление удерживает пост до Init следующей строки, в том числе при загрузке последней очереди. Новый Init по-прежнему проверяет расстояние до WP. Настоящий ход от поста или переход к диалогу освобождает замок. После настоящего прерывания внешний ход получает обычный замок. Загрузчик различает эти случаи по отметке действующего караула в неиспользуемых до Init часах следующего Loop. Состав полей сейва прежний.
+Riordian's 20:00–08:00 and 08:00–20:00 set the same guard on the line `NW_TROLLAREA_PORTALTEMPEL_34`. End puts out animation. On the border t=1440 old-timer `FP_STAND_RIO` at the same coordinates of the body as in VM. The fix holds the post to Init of the next line, including when the last queue loads. The new Init is still checking the distance to the WP. A real move from a post or a transition to dialogue frees the lock. After this interruption, the external stroke receives a regular lock. The downloader distinguishes these cases by marking the current guard in the hours not used before Init next Loop. The composition of the save fields is the former.
 
-Красное воспроизведение на прежнем игровом коде — `shift-rows-before/contract.log` (gq `5a46aca97bc5`, код 1). Первая проверка исправленной очереди прошла на обеих картах (`c164db9b5ac8`, код 0). Расширенная проверка требовала держать пост вплоть до повторной стойки (`d0ca77708111`, код 1). Стек в `shift-lock-release/trace.log` показывает, что замок снял начатый `GoToPoint`. В `720900ee0167e09c1f3edfb93e3e612f184442bc` контракт отдельно проверяет передачу между строками и ход нового Init. Игровой код совпадает с `e3c1d4cd3`.
+Red playback on the former game code - `shift-rows-before/contract.log` (gq `5a46aca97bc5`, code 1). The first check of the corrected queue was held on both cards (`c164db9b5ac8`, code 0). Extended verification required to hold the post up to the re-rack (`d0ca77708111`, code 1). Stack in `shift-lock-release/trace.log` shows lock removed started `GoToPoint`. In `720900ee0167e09c1f3edfb93e3e612f184442bc`, the contract separately checks the transfer between the lines and the progress of the new contract Init. The game code matches the `e3c1d4cd3`.
 
-На `720900ee0` контракт `gothic-placed-items-contract` прошёл NEWWORLD и OLDWORLD (gq `382285d300fd`, код 0). В `guardActivityWorld` один замок сохранился до следующего Init. Расстояние от поста до точки новой строки составило 509 см при пороге подхода 500 см. Новый Init начал ход и освободил пост. Журнал лежит в `/mnt/shared/gothic-ai/npc-events-e22/contract-720900ee0/contract.log`, игра и раннер для Linux — в `/mnt/shared/gothic-ai/npc-events-e22/build-e3c1d4cd3/`. Суточный результат выше относится к `79e2aee7e`.
+ `720900ee0` contract passes through `gothic-placed-items-contract`  NEWWORLD and OLDWORLD (gq `382285d300fd`, code 0). In `guardActivityWorld`, one lock is preserved until the next Init. The distance from the post to the point of the new line was 509 cm at the threshold of the approach 500 cm. New Init starts and releases post. The magazine is in `/mnt/shared/gothic-ai/npc-events-e22/contract-720900ee0/contract.log`, play and runner for Linux - `/mnt/shared/gothic-ai/npc-events-e22/build-e3c1d4cd3/`. The daily result above relates to `79e2aee7e`.
 
-### Повтор после исправления на seed 73106
+### Repeat after correction seed 73106
 
-**Строгий результат — 3 пропущенных отрезка у одного NPC при допуске 0 по обоим показателям.** Из 15 прежних пропусков исчезли 13, сохранились два и добавился один. Караул отдельно и все пять форм прошли по 10 из 12 проверок. Превышены пороги `max_point_missed_segments` и `max_activity_stuck`. В счётчик застрявших каждый NPC с пропущенным отрезком попадает один раз.
+**Strict result: 3 missed segment in one NPC with a 0 tolerance for both indicators.**  15 has disappeared from the previous 13 passes, two have survived and one has been added. Guards separately and all five forms passed 10 from 12 checks.  `max_point_missed_segments` thresholds are exceeded and `max_activity_stuck`. Each NPC with a missed segment gets into the counter once.
 
-В прямой диагностической сверке караула `recheck-720900ee0` (seed 73106) с оригиналом 73107 прошли 12/12 проверок при нуле пропусков, застрявших NPC и коллизий, максимальной задержке прихода 0 минут и совпадении удерживаемой FP в 99,945325 % случаев (`/mnt/shared/gothic-ai/npc-events-e22/recheck-original-73107/guard-vs-original-73107.{json,md}`).
+In direct diagnostic check of the `recheck-720900ee0` (seed 73106) guard with the original 73107 passed 12/12 checks at zero passes stuck NPC and collisions, maximum delay in 0 minutes and matching FP held in 99,945325 % of cases (`/mnt/shared/gothic-ai/npc-events-e22/recheck-original-73107/guard-vs-original-73107.{json,md}`).
 
-Единственный разрешённый повтор прошёл в gq `78f81714bc34` на Ryzen с кодом 0. HEAD на момент запуска — `35f081b10c4c163afae326fb943effa550cd3b08`, игровой код — `e3c1d4cd353ad7c06a4259f3bb0f3c098633070a`, сборка контракта — `720900ee0167e09c1f3edfb93e3e612f184442bc`. SHA-256 игры — `f723a9db135a58fb40e4e0ccca3c633d7ea882c434ac6ee54e06cf149471449b`, работающего headless-раннера (PID 711785) — `6f593ef2264b64d581fe8bf13c2719f09caaab6ddc0eda2fae5623ab14d822d1`. Обе суммы совпали с архивом контракта.
+The only allowed repeat was in gq `78f81714bc34` on Ryzen with the code 0. HEAD at launch time – `35f081b10c4c163afae326fb943effa550cd3b08`, game code – `e3c1d4cd353ad7c06a4259f3bb0f3c098633070a`, contract assembly — `720900ee0167e09c1f3edfb93e3e612f184442bc`. SHA-256  `f723a9db135a58fb40e4e0ccca3c633d7ea882c434ac6ee54e06cf149471449b`, working headless runner (PID 711785) — `6f593ef2264b64d581fe8bf13c2719f09caaab6ddc0eda2fae5623ab14d822d1`. Both amounts matched the contract archive.
 
-Контроль A — та же принятая производная 73106. У кандидата B база v2 `e6e117cbf9a561464b41d87720b2693ad08795aaab3944a977ca0a437be5dc46` с записью `point/STAND`, события и записи по умолчанию. Файл сценария совпал побайтно с первым кандидатом. В свежем `NEWWORLD.ZEN` при `auto` и streaming выполнены `seed 73106`, `cheat god`, `world-check NEWWORLD.ZEN`, `goto NW_XARDAS_TOWER_VALLEY_091`, `npcday 1440 5 shared probe`. У B за 988,410 с прошли 1440,003 игровой минуты, записаны 289 выборок, 304317 строк, 1053 NPC с героем и 12242 события. Односторонних отметок, отсутствующих в конце NPC, вставок, удалений и смертей — по 0. Сопоставлены 304028 отметок без героя.
+Control A - the same accepted derivative 73106.  B candidate has v2 `e6e117cbf9a561464b41d87720b2693ad08795aaab3944a977ca0a437be5dc46` database with `point/STAND` record, events and default records. The script file matched the first candidate.  `NEWWORLD.ZEN` in `auto` and streaming are performed `seed 73106`, `cheat god`, `world-check NEWWORLD.ZEN`, `goto NW_XARDAS_TOWER_VALLEY_091`, `npcday 1440 5 shared probe`.  B has 988,410 with 1440,003 minutes of game minutes, recorded 289 samples 304317 lines, 1053 NPC with hero and 12242 events. Unilateral markings missing at the end of NPC, insertions, deletions and deaths 0.  304028 scores without a hero.
 
-| Мерило | Караул | Пять форм |
+| Merillo | guardool | Five forms |
 |---|---:|---:|
-| Отметки распорядка A | 15421 | 31585 |
-| Та же удерживаемая FP | 9136 / 9142 (99,934369 %) | 20396 / 20406 (99,950995 %) |
-| На цели A / B | 9127 / 9126 | 22320 / 22324 |
-| В позе A / B, включая законные ожидания | 14169 / 14165 | 29887 / 29891 |
-| Сопоставимые позы B / A | 9112 / 9116 (99,956121 %) | 22275 / 22271 (100,017961 %) |
-| Законные ожидания A / B | 5084 / 5082 | 7657 / 7655 |
-| Сопоставленные физические приходы / эталонные | 178 / 178 | 341 / 341 |
-| Задержка прихода p95 / max, игровых минут | 0 / 0 | 0 / 5 |
-| Пропущенные отрезки / застрявшие NPC по мерилу / двойные занятия | **3 / 1 / 0** | **3 / 1 / 0** |
+| Regular markings A | 15421 | 31585 |
+| Same held FP | 9136 / 9142 (99,934369 %) | 20396 / 20406 (99,950995 %) |
+| For purposes A / B | 9127 / 9126 | 22320 / 22324 |
+| In A/ B position, including legitimate expectations | 14169 / 14165 | 29887 / 29891 |
+| Comparable poses B /A | 9112 / 9116 (99,956121 %) | 22275 / 22271 (100,017961 %) |
+| Legitimate expectations A / B | 5084 / 5082 | 7657 / 7655 |
+| Comparison of physical parishes / reference parishes | 178 / 178 | 341 / 341 |
+| Delayed arrival of p95 / max, game minutes | 0 / 0 | 0 / 5 |
+| Missed segments / stuck NPC by meter / double classes | **3 / 1 / 0** | **3 / 1 / 0** |
 
-| NPC | Пропуски на первом кандидате → на повторе | Что показал журнал повтора |
+| NPC | Passes on the first candidate on repeat | What the repeat log showed |
 |---|---:|---|
-| `PAL_227_SCHIFFSWACHE#0`, `SHIP_DECK_29` | 2 → 3 | Сохранились 50–55 и 110–115. Добавился 170–175. На t=55, 115 и 175 контроль стоит у цели, а B ещё идёт. Ближайшие WP у B в эти три момента — `SHIP_DECK_22`, `SHIP_CREW_CAPTAIN`, `SHIP_DECK_12`. На t=170 B ещё держит `FP_STAND_SHIP_01` у прежней `SHIP_DECK_20`. |
-| `PAL_228_SCHIFFSWACHE#0`, `SHIP_DECK_03` | 12 → 0 | Во всех 12 прежних окнах с началом на t=90, 170, 230, 290, 350, 410, 470, 590, 650, 710, 770 и 1430 вторая отметка показывает законную стойку на `SHIP_DECK_03` при `fp_available=0`. |
-| `KDW_1404_ADDON_RIORDIAN_NW#0`, `NW_TROLLAREA_PORTALTEMPEL_34` | 1 → 0 | На правой границе t=1440 у A и B совпали координаты NPC и удерживаемый `FP_STAND_RIO`. |
+| `PAL_227_SCHIFFSWACHE#0`, `SHIP_DECK_29` | 2 → 3 |  50–55 has survived and 110–115. Added 170–175. On t=55, 115 and 175 control is at the goal  B is still coming. Nearby WP at B these three moments — `SHIP_DECK_22`, `SHIP_CREW_CAPTAIN`, `SHIP_DECK_12`. On t=170 B still holds `FP_STAND_SHIP_01` formerly `SHIP_DECK_20`. |
+| `PAL_228_SCHIFFSWACHE#0`, `SHIP_DECK_03` | 12 → 0 | All of them 12 the former windows with a beginning on t=90, 170, 230, 290, 350, 410, 470, 590, 650, 710, 770 and 1430 second mark shows legal rack on `SHIP_DECK_03`  `fp_available=0`. |
+| `KDW_1404_ADDON_RIORDIAN_NW#0`, `NW_TROLLAREA_PORTALTEMPEL_34` | 1 → 0 | On the right border t=1440 A and B matching coordinates NPC and retained `FP_STAND_RIO`. |
 
-Три окна PAL_227 совпадают с межзёрновым наблюдением оригинала 73106 → 73107. На одинаковом seed все три считаются пропусками. У обеих корабельных страж медиана интервала от End до следующего Init вернулась с 0,2175 игровой минуты к эталонным 0,4672. У PAL_227 строка на `SHIP_DECK_29` в первом окне началась у B на t=58,8379, у A — на t=50,5163. В третьем окне B начал её на t=170,3267, раньше A (171,7122), и к t=175 ещё шёл от предыдущего поста. Журнал устанавливает расхождение маршрута и фазы на отметках. Для определения первой разошедшейся команды нужны персональная очередь и броски между отметками.
+Three PAL_227 windows match the original grain-interview 73106 → 73107. On the same seed, all three are considered passes. Both ship guards have a median interval from End to the next Init returned from 0,2175 game minute to benchmark 0,4672.  PAL_227 has a `SHIP_DECK_29` string in the first window began B on t=58,8379A has a t=50,5163. In the third window B started on t=170,3267before A (171,7122), ce t=175 still from the previous post. The journal establishes the divergence of route and phase on the marks. To determine the first team to disperse, you need a personal queue and throws between marks.
 
-Все 16 сочетаний четырёх спорных отметок доступности дают 3 пропуска у одного NPC в карауле и в пяти формах. По всей пятёрке число законных ожиданий A меняется от 7657 до 7661, у B оно равно 7655. Четыре остальные формы по отдельности проходят 12/12 во всех сочетаниях. У Боспера в обоих профилях 0 пропусков. В обеих выборках на t=0–955 зафиксированы 192 законных ожидания и 191 отметка в позе, на t=1260–1440 — 36 ожиданий и 36 отметок в позе.
+All 16 combinations of the four controversial availability marks give 3 a pass for one NPC on guard and in five forms. Across the five, the number of legitimate expectations A varies from 7657 to 7661, while B has the same number 7655. The other four forms are individually 12/12 in all combinations. Bosper has 0 passes in both profiles. In both samples on t=0–955 recorded 192 legitimate expectations and 191 mark in pose on t=1260–1440 — 36 expectations 36 posture.
 
-В `npc-day-script.json` у караула 1398 строк распорядка. Init / Loop / End — **460 / 0 / 464**, из записи выполнено 460 Init и 464 End. Исторический ориентир Д4 со shared-потоком — 459 / 287811 / 463. Автомат выполнил 992 шага выбора поста. В журнале 460 входов, 659 пробуждений после очереди, 1 при освобождении, 464 окончания строки, 49284 срока жеста и 18 повторных проверок видимости. У `loaded`, `attached`, `attach_failed`, `detached`, `interrupted` и `watchdog` по 0. Общие счётчики сторожа, истекших броней, броней без живого владельца и двойного занятия равны 0.
+ `npc-day-script.json` at the 1398 Guard. Init / Loop / End — **460 / 0 / 464**, from the recording is made 460 Init and 464 End. Historical landmark D4 scoot shared-flowing — 459 / 287811 / 463. The machine performed the 992 step of post selection. In the journal 460 entries, 659 awakenings after queue, 1 upon release 464 end-of-line, 49284 gesture deadline and 18 revisited visibility checks.  `loaded`, `attached`, `attach_failed`, `detached`, `interrupted` and `watchdog`  0. The common counters of the watchman, expired with armor, armor without a living owner and double occupation are equal 0.
 
-Семь занятий Э1 прошли **15/15**. На 3837 отметках в 3796 случаях A и B держали тот же объект. Расхождений объекта и застрявших NPC — 0, время на объекте B/A = 1. Сопоставлены 386 приходов, p95/max = 0/0 игровых минут. На повтор израсходован один игровой день, оконных e2e и новых записей видео — 0. `load_rewind` и оба 40-секундных клипа Пабло выше относятся к `79e2aee7e`.
+Seven sessions1 passed **15/15**. On 3837, 3796 scores in cases A and B held the same object. Distinctions between object and stuck NPC — 0, time on object B/A = 1. Compared 386 parishes, p95/max = 0/0 game minutes. One game day, e2e windows and new video recordings were spent on repeating — 0. `load_rewind` and both of Pablo's 40-second clips above are related to `79e2aee7e`.
 
-Исходные журналы и проверенные хеши бинарей лежат в `/mnt/shared/gothic-ai/npc-events-e22/recheck-720900ee0/`. Рядом в `recheck-analysis-720900ee0/` сохранены `guard.json`, `points.json`, `e1.json` с кодами выхода 1/1/0, `candidate-16.json`, `npc-differences.json` с отметками и событиями, `segment-changes.json` с разницей двух кандидатов, команды расчёта и SHA-256. Локальная копия — `.bench-out/e22/recheck-720900ee0/{day,analysis}/`. На хранилище сверены 5 входов кандидата, 3 входа контроля и 17 файлов расчёта.
+Source logs and verified binary hashes lie in `/mnt/shared/gothic-ai/npc-events-e22/recheck-720900ee0/`.  `recheck-analysis-720900ee0/` is stored near `guard.json`, `points.json`, `e1.json` with 1/1/0, `candidate-16.json`, `npc-differences.json` with marks and events, `segment-changes.json` with a difference of two candidates, calculation team and SHA-256. Local copy — `.bench-out/e22/recheck-720900ee0/{day,analysis}/`. The 5 of candidate inputs, 3 of control input and 17 calculation files are checked on the storage.
 
-### Решение по караулу
+### Decision on the guard
 
-Решение пользователя от 2026-11-22 — «Принять только эти три окна как разброс оригинала и влить после проверок». Оно относится к `PAL_227_SCHIFFSWACHE#0` на `SHIP_DECK_29` в интервалы **50–55, 110–115 и 170–175** минут от начала суток. Иной NPC, цель, границы отрезка или отказ другого порога — основание отклонить результат. Строгий профиль на 73106 по-прежнему выдаёт **10/12** для караула и для пяти форм (3 пропуска, 1 NPC). Прямое сравнение того же караула с оригиналом 73107 даёт **12/12**, семь занятий Э1 — **15/15**.
+ 2026-11-22 user "solution – Accept only these three windows as a scatter of the original and pour after checks". It refers to `PAL_227_SCHIFFSWACHE#0` on `SHIP_DECK_29` in **50–55, 110–115 and 170–175** minutes from the beginning of the day. Another NPC, goal, line boundary or other threshold failure - reason to reject the result. The strict profile on 73106 still gives **10/12** for the guard and for five forms (3 pass, 1 NPC). A direct comparison of the same guard with the original 73107 gives **12/12**, seven E-classes1 — **15/15**.
 
-Машинная сверка подтвердила точное совпадение всех трёх записей в `recheck-analysis-720900ee0/{guard,points}.json` и в калибровке оригинала 73106 → 73107 (`npc-events-e2/review-f1-f4/noise.json`). У оригинальной пары строки распорядка совпали на всех 304028 отметках, поэтому уточнение Э2.1 о привязке к целевой WP сохраняет этот список. Во всех 16 вариантах доступности у караула и пяти форм те же два отказа, у четырёх остальных форм по отдельности — 12/12. На хранилище результат со списками окон и хешами исходных JSON записан в `/mnt/shared/gothic-ai/npc-events-e22/acceptance-720900ee0/verified.json`. Его воспроизводит соседний `verify.py` командой `python3 verify.py /mnt/shared/gothic-ai`.
+Machine reconciliation confirmed the exact match of all three entries in `recheck-analysis-720900ee0/{guard,points}.json` and in the calibration of the original 73106 → 73107 (`npc-events-e2/review-f1-f4/noise.json`). The original couple had the same routine for everyone 304028 the following is the case, so the clarification of E2.1 target-linkage WP keeps this list. In all 16 accessibility variants, the guard and five forms have the same two failures, the other four forms separately — 12/12. The result with the lists of windows and hashes of the original JSON is recorded in the storage `/mnt/shared/gothic-ai/npc-events-e22/acceptance-720900ee0/verified.json`. It is played by the neighboring `verify.py` team `python3 verify.py /mnt/shared/gothic-ai`.
 
-## Инженерная проверка Э2.3
+## Engineering inspection E2.3
 
-Секция команд установленного `GOTHIC.DAT` (SHA-256 `b6cd55ed7e9963ba24251f8484a510d39a1b36e3883af978f1ea2917a14d530b`) совпала с архивом Э2 по всем 2 248 339 байтам. В обычной игре пять согласованных записей `point` вместе с семью занятиями Э1 дают 12 из 55. Для суточной приёмки действуют контроль 73106 и прежнее решение по трём окнам караула.
+Instructions section of the established `GOTHIC.DAT` (SHA-256 `b6cd55ed7e9963ba24251f8484a510d39a1b36e3883af978f1ea2917a14d530b`) matched the E archive2 everywhere 2 248 339 bytes. In a normal game, five consistent records are recorded `point` with seven classes of E1 give 12 from 55. For daily reception, 73106 control and the previous decision on three windows of the guard are in effect.
 
-Мерило теперь сверяет занятие распорядка у стойки `ZS_STAND_WP`. Для `ZS_PEE` поза засчитывается только на своей физической точке. На архивных парах 73106 → 73107, 73106 → Э2.2 и 73107 → Э2.2 четыре формы по отдельности прошли 12/12. Сопоставлено 51 прибытие к костру, 88 на скрещённые руки, 22 на стойку на WP и 2 на PEE в каждой паре. У первых двух пар прежние 10/12 по всем пяти формам и те же три окна `PAL_227` на `SHIP_DECK_29`. У третьей пары 12/12. Профиль и пороги сохранены.
+Merillo now checks the routine at the counter `ZS_STAND_WP`. For `ZS_PEE`, the posture is counted only on its physical point. On the archive pairs 73106 → 73107, 73106 Eh2.2 and 73107 Eh2.2 four forms were separately completed 12/12.  51 matched arrival to the fire, 88 matched to crossed arms 22 on the rack on WP and 2 on PEE in each pair. The first two pairs have the same 10/12 in all five forms and the same three `PAL_227` windows on the top of the top `SHIP_DECK_29`. Third couple 12/12. Profile and thresholds maintained.
 
-### База и сборка для первого прогона
+### Base and assembly for the first run
 
-Короткий контракт, `load_rewind` и обе технические записи используют общую базу NotR с `activities.json` v3 и отпечатком `d0108a58763a6bfd14e85052571910906ba7ea2a6adcd1d35cede7b8cce66336`. Во всех девяти вариантах языка игра выбрала программу `a1918ecb7239b6f48cb98dda5e6ff7eb7ab8099085b3d7adec603c1431de641c`. Её секция v3 содержит точечные записи `ZS_SIT_CAMPFIRE`, `ZS_STAND_ARMSCROSSED`, `ZS_STAND_WP`, `ZS_PEE` и `ZS_STAND_GUARDING`. SHA-256 описания программы — `37f8a07f776628aefb86fb0e1200813db9450f2fd28ba0e791cef164b91b89c1`, её двоичного файла — `e8b24e3b2eab1dd8661ca0a68241204286a9e2cceed6a440340dc94e0467e412`. [Каталог базы, хеши секций и C++-проверка](#проверка-записей-на-ryzen).
+The short contract, `load_rewind` and both technical records share a common NotR base with `activities.json` v3 and a print `d0108a58763a6bfd14e85052571910906ba7ea2a6adcd1d35cede7b8cce66336`. In all nine language variants, the game chose the program `a1918ecb7239b6f48cb98dda5e6ff7eb7ab8099085b3d7adec603c1431de641c`. Its v3 section contains point records `ZS_SIT_CAMPFIRE`, `ZS_STAND_ARMSCROSSED`, `ZS_STAND_WP`, `ZS_PEE` and `ZS_STAND_GUARDING`. SHA-256 description of the program - `37f8a07f776628aefb86fb0e1200813db9450f2fd28ba0e791cef164b91b89c1`, its binary file — `e8b24e3b2eab1dd8661ca0a68241204286a9e2cceed6a440340dc94e0467e412`. [Base Catalog, Section Hashes and C++ Verification](#checking-records-ryzen).
 
-Отпечаток формата зависит от всех байтов `activitydefinitions.h`, включая комментарии. На `64e410d3a4d178dbda22ca490d200a89476b0bfc` заголовок совпал с импортёром. Игровой код остался от `68f542018ae11f96cae5a83ebbbb87e00fdabc56`. Игра, раннер, журнал сборки и `contract.log` лежат в `/mnt/shared/gothic-ai/npc-events-e23/contract-927d87452/`.
+The format fingerprint depends on all `activitydefinitions.h` bytes, including comments. On `64e410d3a4d178dbda22ca490d200a89476b0bfc`, the headline matched the importer. The game code is left out `68f542018ae11f96cae5a83ebbbb87e00fdabc56`. The game, runner, build log and `contract.log` lie in `/mnt/shared/gothic-ai/npc-events-e23/contract-927d87452/`.
 
-| Программа Linux | SHA-256 |
+| Programme Linux | SHA-256 |
 |---|---|
 | `Gothic2Notr` | `5fecfe89fc44b7dd1aa01994a4335a90799c2beff057691a933a7e43a9536932` |
 | `gothic-body-runner` | `4531e477b6fb7186712689ccf4f8029bc23da1ee3c0ff63ae0c1fd3065446368` |
-| `gothic-placed-items-contract` с проверками из `b6d7c6625` и `927d87452` | `45f76b1975cfc5bb1bc3b6a54961b0bc2b66194206e096d4fb5acdd3f547aee3` |
+| `gothic-placed-items-contract` with `b6d7c6625` checks and `927d87452` | `45f76b1975cfc5bb1bc3b6a54961b0bc2b66194206e096d4fb5acdd3f547aee3` |
 
-Короткий игровой контракт на Ryzen прошёл за 357 с (gq `934d6c3f1db3`, код 0, NEWWORLD и OLDWORLD). Число вызовов Loop совпало с числом входов в VM. В порядке «костёр, скрещённые руки, стойка на WP, PEE» при `OPENGOTHIC_ACTIVITY_EVENTS=0` получено **8 / 10 / 6 / 4**, при включённых событиях — **0 / 0 / 0 / 0**. У трёх форм с FP освобождение разбудило ждущего по одному разу, у стойки на WP — 0. В обоих режимах исходный сюжетный помощник рук вызвал одно землетрясение.
+The short Ryzen game contract passed 357 s (gq `934d6c3f1db3`, code 0, NEWWORLD and OLDWORLD). The number of Loop calls coincided with the number of inputs to the VM. In order "bonfire, crossed arms, stand on WP, PEE" with `OPENGOTHIC_ACTIVITY_EVENTS=0` obtained **8 / 10 / 6 / 4**, with events included — **0 / 0 / 0 / 0**. In three forms with FP, release awakened the waiter once, at the stand on the back of the sack WP — 0. In both modes, the original story assistant caused one earthquake.
 
-Обычная оконная игра прошла `load_rewind` в одном запуске (gq `85d6050241e8`, 4/4, код 0). Загрузка вернула время с 30 345 до 101 мс, на 30,244 с назад. Восстановились представления NPC, сюжетный мир и смерть NPC. У процесса игры проверены SHA-256, база, ключ `-window`, `LLM=off`, `ASR=fake` и `TTS=fake`. Журнал сценария и снимок процесса — `/mnt/shared/gothic-ai/npc-events-e23/load-rewind-64e410d3a/{e2e.log,process.txt}`.
+A typical window game was completed by `load_rewind` in one run (gq `85d6050241e8`, 4/4, code 0). Downloaded time back from 30 345 to 101 ms, to 30,244 from back. Restored performances NPC, story world and death NPC. The game process is checked SHA-256, base, key `-window`, `LLM=off`, `ASR=fake` and `TTS=fake`. Script log and process shot — `/mnt/shared/gothic-ai/npc-events-e23/load-rewind-64e410d3a/{e2e.log,process.txt}`.
 
-Сводка двух технических записей `bauer965-campfire` фиксирует по 1200 кадров за 40 с. NPC в поле зрения на всех 1200 кадрах каждой записи, `occl=0`. На 25-й секунде и до последнего кадра зафиксирована поза сидя у костра. Хеши игры и метаданных базы в обоих запусках совпали с короткой проверкой.
+Summary of two technical records `bauer965-campfire` captures 1200 frames for 40 s NPC in view of all 1200 frames of each recording, `occl=0`. At 25 second and until the last frame, a sitting position at the campfire is recorded. The game hashes and base metadata in both launches matched with a short check.
 
-| Режим | Заявка gq | Файл на хранилище | SHA-256 MP4 |
+| Mode | Application gq | File in storage | SHA-256 MP4 |
 |---|---|---|---|
 | `OPENGOTHIC_ACTIVITY_EVENTS=0` | `5f206c396b27` | `/mnt/shared/gothic-ai/npc-events-e23-replay/off/bauer965-campfire.mp4` | `ec4be94ac9e1c5c41b2811e61d8e65703bd59c2d6050d101dc3bd848c46e74a2` |
-| События по умолчанию | `43eb3e803907` | `/mnt/shared/gothic-ai/npc-events-e23-replay/default/bauer965-campfire.mp4` | `fff3c698d687bc738b2e2ed1b7c329303b75db097baab50add931c2f7f984724` |
+| Default events | `43eb3e803907` | `/mnt/shared/gothic-ai/npc-events-e23-replay/default/bauer965-campfire.mp4` | `fff3c698d687bc738b2e2ed1b7c329303b75db097baab50add931c2f7f984724` |
 
-### Суточная сверка Э2.3
+### Daily reconciliation E2.3
 
-Первый прогон до исправлений по ревью. Один запуск B на Ryzen (gq `4d8121fda7b6`, код 0) прошёл 1440,003 игровой минуты за 1020,371 с. Записаны 289 выборок, 304 317 строк, 1053 NPC с героем и 12 241 событие. Вставок, удалений и смертей — по 0. В свежем NEWWORLD с seed 73106, `auto` и streaming отработал сценарий `npcday 1440 5 shared probe`. Его файл побайтно совпал с `recheck-720900ee0`. SHA-256 процесса раннера (PID 857192) совпал с архивным бинарником. Путь к программам в журнале игры содержит тот же отпечаток базы, что и оконный запуск (PID 857307). Исходные журналы, включая `npc-day-script.json`, файлы запуска и `process.txt`, лежат в `/mnt/shared/gothic-ai/npc-events-e23/day-64e410d3a/`.
+First run before revision corrections. One B run on Ryzen (gq `4d8121fda7b6`,  0) passed 1440,003 game minute for 1020,371 s  289 samples are recorded, 304 317 strings are recorded 1053 NPC with hero and 12 241 event. Inserts, removals and deaths - by 0. In the fresh NEWWORLD with seed 73106, `auto` and streaming worked out the script `npcday 1440 5 shared probe`. His file matched by a bit with `recheck-720900ee0`. SHA-256 the runner process (PID 857192) coincided with the archival binary. The path to programs in the game log contains the same baseprint as the window launch (PID 857307). Source logs, including `npc-day-script.json`, launch files, and `process.txt`, are found in the `/mnt/shared/gothic-ai/npc-events-e23/day-64e410d3a/`.
 
-В таблице у Loop указаны вызовы движком и инструкции VM из `npc-day-script.json`. В предыдущих сутках Э2.2 четыре новые формы ещё работали в VM. В B записи исполнили каждый вызов Init и End. Вложенные вызовы Init сохранились. У семи занятий Э1 из записей прошли все 374 Init и 377 End, вызовов и инструкций Loop — 0. Сторожевых пробуждений, истекших броней, броней без живого владельца и двойных занятий у B по 0.
+The Loop table shows the engine calls and VM instructions from `npc-day-script.json`. In the previous day, E2.2 four new forms were still in operation VM. In B, the recordings executed each Init call and End. The Init Challenges Remained. Seven sessions of E1 from the records 374 Init and 377 End, calls and instructions Loop — 0. Watchdog awakenings, expired armor, armor without a living owner and double B classes 0.
 
-| Форма | Loop Э2.2, вызовы / инструкции | Loop B, вызовы / инструкции | Init / End в B | Шаги выбора места / сроки жеста в B |
+| Form | Loop Eh2.2, calls/instructions | Loop B, call/instructions | Init / End in B | Steps of location selection / timing of gesture in B |
 |---|---:|---:|---:|---:|
 | `ZS_SIT_CAMPFIRE` | 100 660 / 6 642 591 | 0 / 0 | 37 / 28 | 157 / 0 |
 | `ZS_STAND_ARMSCROSSED` | 178 686 / 6 551 964 | 0 / 0 | 64 / 69 | 256 / 30 930 |
@@ -314,76 +314,76 @@ export OPENGOTHIC_BASE=/mnt/shared/gothic-ai/npc-events-e23-records/store/base/d
 | `ZS_PEE` | 4736 / 109 008 | 0 / 0 | 4 / 3 | 10 / 0 |
 | `ZS_STAND_GUARDING` | 0 / 0 | 0 / 0 | 460 / 464 | 992 / 49 276 |
 
-У костра в B на один End больше, чем у обоих контролей VM и в Э2.2. До последнего тика во всех четырёх журналах совпадает число входов и выходов каждого NPC из `ZS_SIT_CAMPFIRE`. На t=1440,003 у `BAU_969_BAUER#0` начинается строка `ZS_PICK_FP NW_FARM3_FIELD_01`. В B уже записан End костра, тело ещё сидит (`BS_SIT`), замок снят. В Э2.2 на этой границе сохраняется `FP_CAMPFIRE_NW_FARM3_REST_08`.
+The fire in B has one End more than both VM and E controls2.2. Up to the last tick, all four journals have the same number of inputs and outputs for each NPC from the `ZS_SIT_CAMPFIRE`. On t=1440,003 at `BAU_969_BAUER#0` line-up `ZS_PICK_FP NW_FARM3_FIELD_01`.  B already has End fire, body still sitting (`BS_SIT`), lock removed. In A2.2 this border is maintained `FP_CAMPFIRE_NW_FARM3_REST_08`.
 
-#### Точки, позы и пропущенные отрезки
+#### Points, poses and missed segments
 
-С каждым из архивов VM сопоставлены все 304 028 отметок без героя. Критерий приёмки задаёт контроль VM 73106 и прежний список трёх окон караула. VM 73107 служит для диагностики различий между зёрнами. В таблице FP и сопоставимые позы даны для основного контроля A. «Та же FP» означает совпадение координат удерживаемой физической точки. Стойка на WP свободную точку не занимает.
+Each VM archive has all 304 028 scores matched without a hero. The acceptance criteria is given by VM 73106 control and the previous list of three guard windows. VM 73107 it is used to diagnose the differences between the grains. In the FP table, comparable poses are given for the main control of A. "Same FP" means the coordinates of the physical point being held match. The WP stand does not occupy a free point.
 
-| Форма | Отметки A | Та же FP | Позы A / B | Приходы | Задержка p95 / макс., мин | Проверки с VM 73106 | Проверки с VM 73107 |
+| Form | Mark A | Same one FP | Postures A / B | Parishes |  p95 delay/max., min | Checks with VM 73106 | Checks with VM 73107 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Костёр | 4939 | 4757 / 4850 | 4844 / 4844 | 51 | 0 / 0 | 12/12 | **11/12** |
-| Скрещённые руки | 9188 | 6335 / 6401 | 6377 / 6386 | 88 | 0 / 0 | 12/12 | 12/12 |
-| Стойка на WP | 2021 | — | 1921 / 1921 | 22 | 0 / 0 | 12/12 | 12/12 |
+| Fire | 4939 | 4757 / 4850 | 4844 / 4844 | 51 | 0 / 0 | 12/12 | **11/12** |
+| Crossed arms | 9188 | 6335 / 6401 | 6377 / 6386 | 88 | 0 / 0 | 12/12 | 12/12 |
+| Stand on WP | 2021 | — | 1921 / 1921 | 22 | 0 / 0 | 12/12 | 12/12 |
 | PEE | 16 | 13 / 13 | 13 / 13 | 2 | 0 / 0 | 12/12 | 12/12 |
-| Караул | 15 421 | 9132 / 9142 | 9113 / 9110 | 178 | 0 / 5 | **10/12** | 12/12 |
-| Пять форм | 31 585 | 20 237 / 20 406 | 22 268 / 22 274 | 341 | 0 / 5 | **10/12** | 12/12 |
+| guardool | 15 421 | 9132 / 9142 | 9113 / 9110 | 178 | 0 / 5 | **10/12** | 12/12 |
+| Five forms | 31 585 | 20 237 / 20 406 | 22 268 / 22 274 | 341 | 0 / 5 | **10/12** | 12/12 |
 
-У караула и пяти форм с 73106 превышены только два нулевых порога по числу пропущенных отрезков (2) и числу застрявших NPC по мерилу (1). Это `PAL_227_SCHIFFSWACHE#0` на `SHIP_DECK_29`, **110–115 и 170–175**. На t=115 и 175 контроль стоит у цели при занятой FP, ближайшие WP кандидата — `SHIP_DECK_16` и `SHIP_DECK_11`. Окно 50–55 прошло благодаря законному ожиданию на t=50, когда B оказался на целевой WP при недоступной FP. Во всех **16/16** сочетаниях четырёх неопределённых признаков видимости состав пропусков и результаты профилей совпали. На пяти формах у A от 7657 до 7661 отметки законного ожидания, у B — 7656. Двойных занятий — 0. С контролем 73107 сопоставлены 342 прихода пяти форм, пропусков — 0.
+The guard and the five forms of the 73106 only two zero thresholds in terms of the number of missed segments are exceeded (2) and the number of people stuck NPC yardstick (1). It's `PAL_227_SCHIFFSWACHE#0` on `SHIP_DECK_29`, **110–115 and 170–175**. On t=115 and 175 control is at the target when employed FP, the nearest WP candidate is `SHIP_DECK_16` and `SHIP_DECK_11`. Window 50–55 it was due to a legitimate expectation of t=50, when B was on target WP when it was not available FP. In all **16/16** combinations of four undefined visibility features, the omissions and profile results matched. On five forms, A from 7657 to 7661 has the legal expectation mark B — 7656. Double-tasking — 0.  73107 control matched 342 arrivals of five forms, passes — 0.
 
-Э1 прошла **15/15 с каждым контролем**. С 73106 сопоставлено 386 приходов, p95 и максимальная задержка равны 0, застрявших NPC — 0. На 3795 из 3796 занятых отметок сохранён тот же объект. Единственное расхождение принадлежит `VLK_404_LUTERO#0`. На t=735 контроль держит пюпитр `BOOK`, B берёт его к отметке t=740. С 73107 сопоставлены 383 прихода и 3792 из 3793 занятых отметок.
+Eh1 passed **15/15 every-watch**. With 73106 matched 386 parishes, p95 and maximum latency equal to 0 stuck NPC — 0.  3795 of 3796 occupied marks saves the same object. The only difference is the `VLK_404_LUTERO#0`. On t=735 control holds the puppeteer `BOOK`, B picks him up t=740. With 73107 matched 383 parish and 3792 from 3793 occupied marks.
 
-#### Различие у костра с VM 73107
+#### Difference between fire and VM 73107
 
-С VM 73106 у костра совпали **4757 из 4850 FP (98,08 %)** и время всех 51 приходов. С VM 73107 совпали **4524 из 4849 FP (93,30 %)** при пороге **94 %**. Из 51 пар приходов 50 совпали по времени, а `BAU_934_BABERA#0` прибыла к `NW_FARM4_REST_02` у кандидата на пять игровых минут раньше. В обеих сверках 0 пропусков и двойных занятий. Из 325 несовпадений 232 приходятся на `BAU_967_BAUER#0` и `BAU_968_BAUER#0`. В VM 73107 они поменялись местами `FARM3_REST_06` и `FARM3_REST_09` у одного костра (объект 12683), по 116 отметок у каждого. На t=870 у `BAU_938_BAUER#0` оба контроля уже записали `FP_CAMPFIRE_FARM4_01`. У B поле ещё пустое. NPC во всех трёх записях идёт, на t=875 он сидит на этой FP. Та же разница видна в Э2.2, где с VM 73107 совпадали 4616 из 4849 мест (95,1949 %).
+ VM 73106 coincided with **4757 from 4850 FP (98,08 %)** and all 51 parishes.  VM 73107 matched **4524 from 4849 FP (93,30 %)** at threshold **94 %**. Of 51, 50 parish pairs matched in time, and `BAU_934_BABERA#0` arrived at `NW_FARM4_REST_02` from the candidate five game minutes earlier. In both 0 checks, passes and double classes.  325 inconsistencies in 232 are in `BAU_967_BAUER#0` and `BAU_968_BAUER#0`. In VM 73107, they swapped `FARM3_REST_06` and `FARM3_REST_09` at the same campfire (12683),  116 scores for each. On t=870 at `BAU_938_BAUER#0` both controls have been recorded `FP_CAMPFIRE_FARM4_01`.  B 's field is still empty. NPC in all three records, it goes t=875 he's sitting on this one FP. The same difference is seen in E2.2where VM 73107 coincident 4616 from 4849 place (95,1949 %).
 
-Остальные **92 отметки** принадлежат `BAU_943_BAUER#0` на `NW_FARM2_OUT_09`, t=800–1255. Оба контроля и Э2.2 выбирают `FP_CAMPFIRE_NW_FARM2_REST_03`, B выбирает `FP_CAMPFIRE_NW_FARM2_REST_01`. Оба места у костра 15657. На всех 92 отметках NPC сидит на выбранной точке в `BS_SIT` с пустой очередью. Во всех четырёх записях Init начался на t=772,0929. До t=795 включительно координаты NPC и маршрут совпадают. На этой отметке доступна FP, сам NPC ещё идёт, `BAU_944_EHNIM#0` занимает соседнее место `REST_02`. На t=800 обе версии уже усадили фермера. И VM, и автомат выбирают ближайшую свободную видимую точку из положения NPC через `World::findFreePoint`. Различие локализовано между окончанием подхода и выбором места на t=795–800. Пятиминутный журнал даёт границы интервала запроса.
+Others **92 mark** belong `BAU_943_BAUER#0` on `NW_FARM2_OUT_09`, t=800–1255. Both controls and E2.2 choose `FP_CAMPFIRE_NW_FARM2_REST_03`, B choose `FP_CAMPFIRE_NW_FARM2_REST_01`. Both places by the fire 15657. On all 92 marks, NPC sits at a selected point in `BS_SIT` with an empty queue. In all four entries, Init began with the t=772,0929. Do t=795 inclusively NPC and the route matches.  FP is available at this mark, NPC itself is still coming, `BAU_944_EHNIM#0` is next door `REST_02`. On t=800 both versions have already landed the farmer. Both VM and the machine select the nearest free visible point from the position NPC through the `World::findFreePoint`. The difference is localized between the end of the approach and the choice of place to t=795–800. Five-minute logs give the query interval limits.
 
-Профили, варианты видимости, именные пропуски с соседними отметками, фазы и хеши входов лежат в `/mnt/shared/gothic-ai/npc-events-e23/analysis-64e410d3a/`. Рядом сохранены разбор всех 325 несовпадений с координатами в `diagnosis-campfire-64e410d3a/campfire-fp.json` и ход к костру на четырёх архивах в `diagnosis-farm2-64e410d3a/farm2-approach.csv`. Сверка с 73107 сохраняет диагностический отказ по тому же порогу 94 %.
+Profiles, visibility options, name passes with neighboring marks, phases and hashes of inputs lie in the `/mnt/shared/gothic-ai/npc-events-e23/analysis-64e410d3a/`. Nearby, an analysis of all 325 inconsistencies with coordinates in `diagnosis-campfire-64e410d3a/campfire-fp.json` and the march to the fire on four archives in the `diagnosis-farm2-64e410d3a/farm2-approach.csv`.  73107 Reconciliation Keeps Diagnostic Failure at Same Threshold 94 %.
 
-### Повторная проверка Э2.3 после ревью
+### Retesting E2.3 after-review
 
-У NPC со скрещёнными руками и в стойке на WP жест разыгрывается на первом такте восприятия, когда с начала или сброса таймера прошло не меньше 6 секунд. Встающий от костра NPC сохраняет своё место до ухода. После отмены подхода четыре занятия продолжают очередь из текущего положения. Перемещённый второй раз NPC, у которого уже сброшена ссылка на точку, снова ищет доступное место рядом с собой.
+In NPC with crossed arms and in the stand on WP, the gesture is played out on the first stroke of perception, when at least 6 seconds have passed since the beginning or reset of the timer. The NPC rising from the fire retains its place until it leaves. After the cancellation of the approach, four classes continue from the current situation. A second-time shifted NPC, which has already reset the link to the dot, is again looking for an available place next to it.
 
-В повторных сутках использована сборка `96edfff5d3ce180f5e5e230af4c35cf815def1c7`. На Ryzen она открыла базу `3062f50e990739f2365f1c905662b75da24c5aa8279ec97c011c4aeccca2b6ee`. В NEWWORLD и OLDWORLD игровой контракт прошёл за 392,938 с (gq `99462860a800`). Для костра, скрещённых рук, стойки на WP и PEE в исходном режиме было 12 / 12 / 8 / 5 входов в скриптовый Loop. В событийном режиме у каждого занятия их было 0. Исходный сюжетный помощник отработал по одному разу в обоих режимах. На настоящем игровом такте проверены граница таймера и порядок бросков, передача сиденья после вставания, продолжение прерванного подхода и возвращение ждущего NPC к свободной точке. Стойка на WP поставила в очередь ход к своей путевой точке и выравнивание.
+In the repeated day used assembly `96edfff5d3ce180f5e5e230af4c35cf815def1c7`. On Ryzen, she opened a base `3062f50e990739f2365f1c905662b75da24c5aa8279ec97c011c4aeccca2b6ee`.  NEWWORLD and OLDWORLD game contract passed over 392,938  (gq `99462860a800`). For fire, crossed arms, stand on WP and PEE in the original the mode was 12 / 12 / 8 / 5 inputs to the scripting Loop. In the event mode, each class had them 0. The original story assistant worked once in both modes. On the real game tact, the timer boundary and order of throws are checked, the transfer of the seat after getting up, the continuation of the interrupted approach and the return of the waiting NPC to the free point. Stand on WP queued up move to its waypoint and alignment.
 
-Игра, раннер и журнал контракта лежат в `/mnt/shared/gothic-ai/npc-events-e23/qualified-96edfff5d3ce/`. SHA-256 игры — `d468df620e74e4ac6f007741139546a0fc8207b9fea8ae7eadb9e2bdf3bfe5fa`, раннера — `ffdfee2b7e54c6744a85abee9f7c6dbc827152fe4a543480dbd105d37dc3b8c6`, контракта — `da88f4f03be4c5d1d9d76053b308841d5b36175c363f84c5ce8dd13db8a407b0`. В `process.json` записаны путь к загруженной базе и хеш исполняемого файла процесса.
+The game, runner and contract journal lie in `/mnt/shared/gothic-ai/npc-events-e23/qualified-96edfff5d3ce/`. SHA-256 games - `d468df620e74e4ac6f007741139546a0fc8207b9fea8ae7eadb9e2bdf3bfe5fa`, runner - `ffdfee2b7e54c6744a85abee9f7c6dbc827152fe4a543480dbd105d37dc3b8c6`, contract — `da88f4f03be4c5d1d9d76053b308841d5b36175c363f84c5ce8dd13db8a407b0`.  `process.json` records the path to the downloaded database and the hash of the executable process file.
 
-Разрешённый повтор на seed 73106 (gq `4092d3361d63`) записал 1440,003 игровой минуты за 1175,665 с. В 289 выборках 304 317 строк, 1053 персонажа с героем, 12 249 событий, 0 вставок, удалений и смертей. Все четыре счётчика исправности равны 0, включая двойное занятие места и срабатывание сторожевого срока. В сценарии `npcday 1440 5 shared probe` использованы NEWWORLD, автоматический выбор детализации и streaming. Первичные журналы и хеш работавшего процесса лежат в `/mnt/shared/gothic-ai/npc-events-e23/day-96edfff5d3ce/`.
+Permitted repeat on seed 73106 (gq `4092d3361d63`)  1440,003 minutes of gameplay for 1175,665 s In 289 304 317 samples, the 1053 character with the hero 12 249 events, 0 insertions, deletions and deaths. All four service meters are equal to 0, including double seating and watch period activation. In the `npcday 1440 5 shared probe` scenario, NEWWORLD is used, and the automatic selection of detail is used streaming. The primary journals and hash of the process that worked are in `/mnt/shared/gothic-ai/npc-events-e23/day-96edfff5d3ce/`.
 
-| Занятие | Вызовы Loop в Э2.2 | Вызовы Loop / инструкции VM в повторе | Init / End из записей | Проверки места | Сроки жеста |
+| Class |  Loop challenges in E2.2 |  Loop calls/ VM instructions in repeat | Init / End note-book | Place checks | Timeline of the gesture |
 |---|---:|---:|---:|---:|---:|
-| Костёр | 100 660 | 0 / 0 | 37 / 27 | 156 | 0 |
-| Скрещённые руки | 178 686 | 0 / 0 | 64 / 70 | 257 | 30 570 |
-| Стойка на WP | 38 842 | 0 / 0 | 10 / 12 | 29 | 6580 |
+| Fire | 100 660 | 0 / 0 | 37 / 27 | 156 | 0 |
+| Crossed arms | 178 686 | 0 / 0 | 64 / 70 | 257 | 30 570 |
+| Stand on WP | 38 842 | 0 / 0 | 10 / 12 | 29 | 6580 |
 | PEE | 4736 | 0 / 0 | 4 / 3 | 10 | 0 |
 
-В предыдущих сутках Э2.2 у скрещённых рук было 30 491 сброса таймера, у стойки на WP — 6584. В первом прогоне Э2.3 было 30 930 и 6638. Короткий контракт отдельно проверяет точный такт первого розыгрыша в одной и той же позе. В конце повторных суток `BAU_969_BAUER#0` сохранил `FP_CAMPFIRE_NW_FARM3_REST_08` с телом в `BS_SIT`, как в Э2.2.
+In the previous day, E2.2 the cross-handed 30 491 timer reset, at the rack on WP — 6584. In the first run of the A2.3 was 30 930 and 6638. A short contract separately checks the exact stroke of the first draw in the same pose. At the end of the repeat day, `BAU_969_BAUER#0` kept `FP_CAMPFIRE_NW_FARM3_REST_08` with a body in `BS_SIT` as in E2.2.
 
-Оба эталона VM сопоставлены с повтором по всем 304 028 отметкам без героя. Для каждой из новых форм пройдены все 12 критериев с каждым эталоном. Стойка на WP занимает маршрутную точку и не участвует в подсчёте FP.
+Both VM benchmarks are matched to repeat across all 304 028 marks without a hero. For each of the new forms, all 12 criteria with each standard are passed. The WP rack occupies the route point and does not participate in the calculation FP.
 
-| Занятие | Приходы с VM 73106 / 73107 | Та же FP с VM 73106 | Та же FP с VM 73107 | Задержка p95 / макс. с VM 73106, мин |
+| Class | Coming from VM 73106 / 73107 | Same FP with the same VM 73106 | Same FP with the same VM 73107 |  p95 /max delay with VM 73106, min |
 |---|---:|---:|---:|---:|
-| Костёр | 51 / 51 | 4849 / 4850 | 4616 / 4849 | 0 / 0 |
-| Скрещённые руки | 88 / 89 | 6397 / 6401 | 6405 / 6408 | 0 / 5 |
-| Стойка на WP | 22 / 22 | — | — | 0 / 0 |
+| Fire | 51 / 51 | 4849 / 4850 | 4616 / 4849 | 0 / 0 |
+| Crossed arms | 88 / 89 | 6397 / 6401 | 6405 / 6408 | 0 / 5 |
+| Stand on WP | 22 / 22 | — | — | 0 / 0 |
 | PEE | 2 / 2 | 13 / 13 | 13 / 13 | 0 / 0 |
 
-На основном эталоне 73106 у караула и общей выборки по 10/12. Оба отказа приходятся на три ранее согласованных окна одного `PAL_227_SCHIFFSWACHE#0` на `SHIP_DECK_29` в 50–55, 110–115 и 170–175 минут. С VM 73107 у караула и общей выборки по 12/12. Семь объектных занятий Э1 прошли 15/15 с каждой VM. У костра совпадение мест составило 99,98 % с основным эталоном и 95,19 % со вторым при неизменном пороге 94 %.
+On the main standard 73106 at the guard and the general sample on the 10/12. Both failures occur in three previously agreed windows of one `PAL_227_SCHIFFSWACHE#0` on `SHIP_DECK_29` in 50–55, 110–115 and 170–175 minutes.  VM 73107 at the guard and the total sample at the guard 12/12. Seven object classes E1 passed 15/15 each VM. At the fire, the coincidence of places was 99,98 % with the main standard and 95,19 % with the second at the same threshold 94 %.
 
-Во всех 16 вариантах видимости четыре новые формы прошли 12/12, а у караула повторились ровно три принятых окна. В обоих сравнениях NPC пришли к тому же огню во всех случаях (51 из 51). С VM 73106 совпало и время каждого прихода. С VM 73107 совпали по времени 50 приходов, один NPC пришёл на пять игровых минут раньше. Прежние 92 различия мест у фермера `BAU_943_BAUER#0` исчезли. На основном эталоне различается только одна отметка `BAU_938_BAUER#0`. С другим seed двое фермеров поменялись соседними сиденьями у одного огня. Обе сводки, 16 сочетаний видимости, расхождения по NPC и соответствие костров объектам мира лежат в `/mnt/shared/gothic-ai/npc-events-e23/analysis-96edfff5d3ce/`.
+In all 16 visibility variants, four new forms passed 12/12, and the guard repeated exactly three accepted windows. In both comparisons, NPC came to the same fire in all cases (51 of the study 51).  VM 73106 coincides with the time of each arrival. With VM 73107 matching 50 arrivals, one NPC came five game minutes early. Previous 92 place differences from `BAU_943_BAUER#0` farmer disappear. On the main standard, only one mark differs `BAU_938_BAUER#0`. With another seed, two farmers swapped adjacent seats by the same fire. Both reports, 16 combinations of visibility, differences in NPC and the correspondence of fires to objects of the world lie in the `/mnt/shared/gothic-ai/npc-events-e23/analysis-96edfff5d3ce/`.
 
-**Последние исправления.** Сборка `b0eb0c42a87de7f69404279289c15d8a71aa3e23` удерживает занятую FP, даже когда в одном такте запланированы посадка и вставание. При прерывании стоек точка остаётся занятой до ухода. В NEWWORLD проверен переход ожидающего NPC на 135 см между `FP_STAND_SPIELPLATZ_05` и `_06`. С новой позиции NPC находит открывшееся место у костра. После поворота на физический шум стойка со скрещёнными руками снова выравнивается по своему посту. Контракт воспроизводит эти случаи в обоих режимах. Для четырёх новых занятий с VM было 14 / 13 / 8 / 5 входов в Loop, с событиями — 0 / 0 / 0 / 0.
+**Recent corrections.**  `b0eb0c42a87de7f69404279289c15d8a71aa3e23` build keeps FP busy even when boarding and standing are scheduled in one stroke. When the racks are interrupted, the point remains occupied until the exit. V NEWWORLD check-out NPC on 135 between `FP_STAND_SPIELPLATZ_05` and `_06`. From a new position, NPC finds a spot at the fire. After turning to physical noise, the arm-crossed rack is aligned again at its post. The contract reproduces these cases in both regimes. For four new VM classes, it was 14 / 13 / 8 / 5 inputs to Loop, with events — 0 / 0 / 0 / 0.
 
-Контракт с NEWWORLD и OLDWORLD на этой сборке прошёл за 423,349 с (gq `9ba490698e07`). Исполняемый файл игры имеет SHA-256 `220f291c98c796571fa8123165885559908335be125b47f763264e5d0ae5ad04`. Проверенные исходники, база, хеши процесса и журнал сохранены в `/mnt/shared/gothic-ai/npc-events-e23/qualified-b0eb0c42a87d/`.
+The contract with NEWWORLD and OLDWORLD on this assembly passed 423,349 s the (gq `9ba490698e07`). The executable game file has SHA-256 `220f291c98c796571fa8123165885559908335be125b47f763264e5d0ae5ad04`. Verified source, base, process hashes and log are saved in `/mnt/shared/gothic-ai/npc-events-e23/qualified-b0eb0c42a87d/`.
 
-Обычная оконная игра на `b0eb0c42a87d` прошла `load_rewind` (gq `7b0673fb45a3`, 4/4). Загрузка вернула время с 30 115 на 101 мс. Проверены снимок NPC, состояние сюжетного мира и событие гибели. В `/mnt/shared/gothic-ai/npc-events-e23/rewind-b0eb0c42a87d/` лежат `e2e.log`, хеш запущенной игры и отпечаток фактически открытой базы. Сводку по двум сборкам воспроизводит `verify-results.py` в `/mnt/shared/gothic-ai/npc-events-e23/acceptance-96edfff5d3ce-b0eb0c42a87d/`.
+A normal `b0eb0c42a87d` window game has been played `load_rewind` (gq `7b0673fb45a3`, 4/4). Downloading brings back time from 30 115 to 101 ms. Checked the picture NPC, the state of the story world and the event of death.  `/mnt/shared/gothic-ai/npc-events-e23/rewind-b0eb0c42a87d/` contains `e2e.log`, the hash of the game and the print of the actually open base. The summary of the two builds reproduces `verify-results.py` in `/mnt/shared/gothic-ai/npc-events-e23/acceptance-96edfff5d3ce-b0eb0c42a87d/`.
 
-Решение пользователя от 2026-11-23 — принять суточную сверку сборки `96edfff5d3ce` вместе с игровой проверкой последних исправлений на `b0eb0c42a87d` и влить после обычной загрузки и CI. Полный день измерен на первой из этих двух сборок.
+The user’s solution from 2026-11-23 is to accept the daily `96edfff5d3ce` build reconciliation along with the game check of the latest `b0eb0c42a87d` fixes and pour after the normal download and CI. Full day measured on the first of these two assemblies.
 
-## Риски исходного плана
+## Risks of the original plan
 
-- **Гонка за точку.** Сейчас она скрыта опросом: проигравший на следующем Loop просто выбирает заново. В событийной схеме проигравший обязан получить событие, иначе стоит до сторожевого срока.
-- **Одноимённые точки при загрузке.** Замок восстанавливается по имени; при обычном движении может взяться не та из двух одноимённых. Проверка близости после загрузки это ловит, но сам замок может оказаться на соседней точке. Проверить в Э2.2 до кода.
-- **Шум ближайшей WP** караула (98,7 %) разобран в Э2.1: главным образом разные фазы движения между постами на пятиминутной сетке, а не разные удерживаемые FP. Имена и 201 отметка приведены в [отчёте](e2-tolerance.md); порог под это число не подбирался.
-- **Порядок бросков** общего генератора сдвинется сильнее, чем в Э1: караульных много, и каждый бросает раз в 6 секунд.
+- **Race for a point.** Now it is hidden by poll: the loser on the next Loop just chooses again. In the event scheme, the loser is obliged to receive the event, otherwise it is up to the watchdog period.
+- **Same-name points when loading.** The castle is being restored by name; in normal motion, the wrong one may take the same two names. Checking proximity after loading catches it, but the lock itself may be at a nearby point. Check in with the A2.2 code-to-code.
+- **Nearest noise WP** guard (98,7) Percent disassembled in E2.1: mainly different phases of movement between posts on a five-minute grid, rather than different held FP. Names and 201 mark are given in [report](e2-tolerance.md); the threshold was not met by this number.
+- **Throwing order** the generator will move more than in the1There are many guards, and each throws once in a while 6 seconds.

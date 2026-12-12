@@ -1,76 +1,76 @@
-# Разделяемые glTF-анимации, ретаргетинг по `BoneRole` и базовый пакет `engine-core`
+# Shared glTF animations, `BoneRole` retargeting and basic package `engine-core`
 
-Дата: 2026-12-01  
-Слой: `platform` (`OpenGothic/common/graphics/mesh/animretarget.{h,cpp}`, `gltfskin.{h,cpp}`, `skeletonprofile.{h,cpp}`, `resources*.cpp`), пакет `assets/engine-core/animations/humanoid_base.json`, генераторы `scripts/build_engine_core_assets.py` и `scripts/build_ashvale_world.py`.  
-Связанные документы: [Архитектурный план RPG-движка](../2026-11-30-standalone-rpg-engine/README.md#7-принятые-решения-2026-11-30-уточнены-2026-12-01), [Исследование скелетов](../2026-11-modern-skeleton/README.md), [Свои персонажи](../../../docs/own-content-characters.md).
-
----
-
-## 1. Цель
-
-Завершить персонажный стек Phase R5:
-1. Дать движку нативный **ретаргетинг анимаций между разными скелетами по `BoneRole`**, чтобы любой скиннинговый гуманоидный `.glb` (UE/MPFB, Mixamo, VRM/Godot, Blender, Quaternius — с любыми именами костей, локальными осями, ростом и числом костей позвоночника) мог играть общие клипы из внешней библиотеки (`.glb` или компактного `.json`) без дублирования дорожек в каждой модели.
-2. Поставить в открытый системный пакет [`assets/engine-core/animations/humanoid_base.json`](../../../assets/engine-core/animations/humanoid_base.json) (CC0 1.0, без бинарных `.glb` в git) **базовый гуманоидный набор Action-RPG анимаций** (покой, шаг, бег, прыжок/падение, 1H-комбо и боковые удары с боевыми событиями `DEF_OPT_FRAME`/`DEF_HIT_END`/`DEF_WINDOW`, парирование `T_1HPARADE_0`, отскок/уклонения `T_1HJUMPB`/`T_1HDASH{B,L,R,F}`, получение урона `T_STUMBLE*`, смерть `T_DEAD`/`S_DEAD`, речевые жесты `T_DIALOGGESTURE_01`/`02` на слое 2).
-3. Перевести гуманоидов `ashvale_demo` на общую библиотеку `engine-core` (0 дублированных встроенных клипов в 6 моделях людей; четвероногий волк `ash_wolf.glb` сохраняет собственные клипы и не получает гуманоидных).
+Date: 2026-12-01<br>
+Layer: `platform` (`OpenGothic/common/graphics/mesh/animretarget.{h,cpp}`, `gltfskin.{h,cpp}`, `skeletonprofile.{h,cpp}`, `resources*.cpp`),  `assets/engine-core/animations/humanoid_base.json` package, `scripts/build_engine_core_assets.py` generators and `scripts/build_ashvale_world.py`.<br>
+Related documents: [Architectural plan of RPG engine](../2026-11-30-standalone-rpg-engine/README.md#7-decisions-taken-2026-11-30-updated-2026-12-01), [Skeletal investigation](../2026-11-modern-skeleton/README.md), [Their characters](../../../docs/own-content-characters.md).
 
 ---
 
-## 2. Эталон с числами и чужие решения
+## 1. Goal
 
-| Система | Как решает ретаргетинг | Главные числа / формулы | Ловушки |
+Complete the character stack Phase R5:
+1. Give the engine native **retargeting animations between different skeletons `BoneRole`** to any skinning humanoid `.glb` (UE/MPFB, Mixamo, VRM/Godot, Blender, Quaternius – with any bone names, local axes, and the height and number of spinal bones of) the spine could play common clips from the external library (`.glb` or compact `.json`) without duplication of tracks in each model.
+2. Put in an open system package [`assets/engine-core/animations/humanoid_base.json`](../../../assets/engine-core/animations/humanoid_base.json) (CC0 1.0, without binary `.glb` in git) **basic humanoid set of Action-RPG animations** (quiet step, run, jump/fall, 1H combo and side impacts with `DEF_OPT_FRAME`/`DEF_HIT_END`/`DEF_WINDOW`,  `T_1HPARADE_0` parrying, `T_1HJUMPB`/`T_1HDASH{B,L,R,F}` rebound/evasion, `T_STUMBLE*`,  `T_DEAD`/`S_DEAD` death, `T_DIALOGGESTURE_01`/`02` speech gestures on the layer 2).
+3. Translate humanoids `ashvale_demo` to the general library `engine-core` (0 duplicate embedded clips in 6 models of people;  `ash_wolf.glb` four-legged wolf keeps his own clips and doesn't get humanoids).
+
+---
+
+## 2. Standard with numbers and other people's decisions
+
+| System system | How retargeting decides | Principal numbers/formulas | Pitfalls |
 |---|---|---|---|
-| **Godot 4** (`SkeletonProfileHumanoid` + `RetargetModifier3D`) | Нормализует исходную и целевую позы к общей семантической таблице ролей; переносит вращение через глобальную дельту от rest-позы (`global_rest`) | Точность совпадения ориентации костей при идентичном риге `< 1e-4`; масштаб перемещения таза `target_hip_h / source_hip_h` | Без выравнивания rest-позы (`T-pose` vs `A-pose`, угол плеч `35–45°`) руки либо торчат в стороны, либо проваливаются в грудную клетку |
-| **VRM 1.0 (`VRMA`)** | Каноническая T-поза с мировыми осями (`+Y` вверх, `+Z` вперёд), перенос вращений в пространстве персонажа + масштабированный вектор `hips` | 15 обязательных + до 40 опциональных костей; 0 копирования raw-трансляций конечностей | Копирование локальных трансляций не-тазовых костей ломает пропорции (растягивает руки/ноги) |
-| **UE5 IK Retargeter** | Перенос FK-цепочек в пространстве персонажа + масштабирование root motion и таза по высоте ноги | Порог длины кости для выравнивания направления `> 1 см`, ограничение коэффициента роста `[0.4, 2.5]` | Пропущенные промежуточные кости (`clavicle`, `spine_02`, `twist`) ломают дочерний локальный поворот, если не вычислять локальную матрицу от уже отретаргеченной мировой матрицы целевого родителя |
+| **Godot 4** (`SkeletonProfileHumanoid` + `RetargetModifier3D`) | Normalizes the initial and target postures to the overall semantic table of roles; transfers rotation through the global delta from the rest posture (`global_rest`) | Accuracy of matching bone orientation in identical rig `< 1e-4`; pelvic displacement `target_hip_h / source_hip_h` | Without alignment of the rest posture (`T-pose` vs `A-pose`, shoulder angle `35–45°`), the arms either stick out to the sides or fall into the chest |
+| **VRM 1.0 (`VRMA`)** | Canonical T-position with world axes (`+Y` up, `+Z` forward), rotation transfer in character space + scaled vector `hips` | 15 mandatory + up to 40 optional bones; 0 copying raw translations of limbs | Copying local translations of non-pelvic bones breaks proportions (stretching arms/legs) |
+| **UE5 IK Retargeter** | Transfer FK chains in character space + scaling root motion and pelvis by foot height | Bone length threshold for alignment of `> 1 см` direction, growth coefficient limitation `[0.4, 2.5]` | Missed intermediate bones (`clavicle`, `spine_02`, `twist`) break the child local rotation, if not to calculate the local matrix from the already retargeted world matrix of the target parent |
 
-### Выбранная математика (в левосторонней сантиметровой системе OpenGothic)
+### Selected mathematics (in left-hand centimeter system OpenGothic)
 
-Все расчёты выполняются в уже приведённом пространстве `asset::ModelHierarchy` (левосторонняя система, сантиметры; конверсия `mkMatrix` учитывает сопряжение `asset::Quat(w, -x, -y, -z)`):
+All calculations are performed in the already given space `asset::ModelHierarchy` (left-sided system, centimeters;  `mkMatrix` conversion takes into account conjugation `asset::Quat(w, -x, -y, -z)`):
 
-1. **Выравнивание rest-позы конечностей (`T-pose` ↔ `A-pose`):**  
-   Для канонических сегментов с известным потомком (`Left/RightUpperArm → LowerArm → Hand`, `Left/RightThigh → Calf → Foot`) вычисляются единичные мировые векторы кости в bind-позе:
+1. **Alignment of rest posture of the limbs (`T-pose` ↔ `A-pose`):**<br>
+   For canonical segments with known offspring (`Left/RightUpperArm → LowerArm → Hand`, `Left/RightThigh → Calf → Foot`), single world bone vectors in bind position are calculated:
    $$\hat{d}_S[b] = \operatorname{norm}(p_S^{\text{bind}}[\text{child}] - p_S^{\text{bind}}[b]), \qquad \hat{d}_T[b] = \operatorname{norm}(p_T^{\text{bind}}[\text{child}] - p_T^{\text{bind}}[b])$$
-   При невырожденной длине (`> 1 см`) и угле `< 95°` (`dot > -0.1`) строится кратчайший мировой поворот $A[b] = \operatorname{shortestArc}(\hat{d}_T[b] \to \hat{d}_S[b])$. При совпадающей rest-позе $A[b] = I$.
-2. **Мировая дельта вращения источника:**
+   At non-degenerate length (`> 1 см`) and coal `< 95°` (`dot > -0.1`) the shortest world-wide turn $A[b] = \operatorname{shortestArc}(\hat{d}_T[b] \to \hat{d}_S[b])$. When matching rest- Pose $A[b] = I$.
+2. **The world's delta of source rotation:**
    $$\Delta R_W[b](t) = G_S^{\text{anim}}[b](t) \cdot \left(G_S^{\text{bind}}[b]\right)^{-1}$$
-3. **Топологический обход целевого скелета (родитель раньше потомка):**
-   - Для сопоставленной по `BoneRole` кости: $G_T^{\text{anim}}[b](t) = \Delta R_W[b](t) \cdot A[b] \cdot G_T^{\text{bind}}[b]$, затем локальное вращение относительно **уже вычисленного** родителя:
+3. **Topological bypass of the target skeleton (parent before offspring):**
+   - For `BoneRole` matched bone $G_T^{\text{anim}}[b](t) = \Delta R_W[b](t) \cdot A[b] \cdot G_T^{\text{bind}}[b]$, local rotation relative to the parent's **calculated**:
      $$L_T^{\text{anim}}[b](t) = \left(G_T^{\text{anim}}[\text{parent}_T(b)](t)\right)^{-1} \cdot G_T^{\text{anim}}[b](t)$$
-   - Для несопоставленной промежуточной кости (`clavicle`, `twist`, доп. позвонок): $L_T^{\text{anim}}[u] = L_T^{\text{bind}}[u]$, а мировая матрица накапливается $G_T^{\text{anim}}[u] = G_T^{\text{anim}}[\text{parent}_T(u)] \cdot L_T^{\text{bind}}[u]$, поэтому её потомок автоматически компенсирует пропущенный сегмент.
-4. **Масштабирование трансляций (`Root` и `Pelvis`):**
-   - Коэффициент пропорций $s_{\text{leg}} = \operatorname{clamp}(h_T^{\text{pelvis}} / h_S^{\text{pelvis}}, 0.4, 2.5)$ (при $h_S^{\text{pelvis}} < 5\text{ см}$ берётся $1.0$).
-   - Кости кроме `Root` и `Pelvis` **всегда сохраняют целевую локальную bind-трансляцию** $t_T^{\text{bind}}[b]$ (никакого растяжения конечностей).
-   - Для `Root` масштабируется перемещение от bind-позиции (сохраняет root motion шага/бега/уклонения пропорционально длине ног).
-   - Для `Pelvis` масштабируется мировая дельта относительно bind-позы и переводится в локальное пространство родителя `Pelvis` (корректно переносит присед, дыхание и падение при смерти `T_DEAD` на пол для персонажа любого роста).
+   - For unmatched intermediate bone (`clavicle`, `twist`, additional vertebra) $L_T^{\text{anim}}[u] = L_T^{\text{bind}}[u]$, and the world matrix is accumulating $G_T^{\text{anim}}[u] = G_T^{\text{anim}}[\text{parent}_T(u)] \cdot L_T^{\text{bind}}[u]$, so her descendant automatically compensates for the missing segment.
+4. **Translational scale (`Root` and `Pelvis`):**
+   - Coefficient of proportions $s_{\text{leg}} = \operatorname{clamp}(h_T^{\text{pelvis}} / h_S^{\text{pelvis}}, 0.4, 2.5)$ (at $h_S^{\text{pelvis}} < 5\text{ cm}$ take $1.0$).
+   - Bones other than `Root` and `Pelvis` **always keep the target local bind broadcast** $t_T^{\text{bind}}[b]$ (no stretching of limbs).
+   - For `Root` scaling up bind-positions (retains root motion step/run/avoidance proportional to leg length).
+   - For `Pelvis`, the world delta is scaled relative to the bind posture and translated into the local space of the parent `Pelvis` (correctly transfers squat, breath and fall at the death of `T_DEAD` to the floor for a character of any height).
 
 ---
 
-## 3. Аудит движка и пробелы
+## 3. Engine audit and gaps
 
-Проверено по текущему коду `origin/main`:
-- **`SkeletonProfile` (`OpenGothic/common/graphics/mesh/skeletonprofile.{h,cpp}`):** уже распознаёт 46 ролей (BIP01, UE/MPFB, Mixamo, VRM/Godot, четвероногие), но **ловушка**: `hasHumanoidLegs()` возвращает `true` и для волка `ash_wolf.glb` (его задние лапы ложатся на `Left/RightThigh..Foot`). Нужен явный предикат `SkeletonProfile::isHumanoid()` (`Pelvis + Head + hasHumanoidLegs() + Left/RightUpperArm + Left/RightLowerArm`), чтобы четвероногие никогда не подхватывали гуманоидный пакет.
-- **`gltfskin.{h,cpp}`:** сейчас умеет читать только `.glb` со `skin` и мешем (`loadGltfSkinnedModel`), и вшивать алиасы для 4 базовых состояний (`S_RUN`, `S_WALKL`, `S_RUNL`, `T_1HATTACK`). Нет загрузки animation-only `.glb` (без меша/скина), нет загрузки компактного JSON-пакета анимаций и нет ретаргетинга между скелетами.
+Checked against current code `origin/main`:
+- **`SkeletonProfile` (`OpenGothic/common/graphics/mesh/skeletonprofile.{h,cpp}`):** already recognizes 46 roles (BIP01, UE/MPFB, Mixamo, VRM/Godot, quadrupeds,)but **trap**: `hasHumanoidLegs()` returns `true` and for the `ash_wolf.glb` (wolf his hind legs fall on the back of the wolf `Left/RightThigh..Foot`). A clear predicate of `SkeletonProfile::isHumanoid()` (`Pelvis + Head + hasHumanoidLegs() + Left/RightUpperArm + Left/RightLowerArm`) is needed to ensure that quadrupeds never pick up a humanoid packet.
+- **`gltfskin.{h,cpp}`:** now can only read `.glb` with `skin` and mesh (`loadGltfSkinnedModel`), and sew aliases for 4 base states (`S_RUN`, `S_WALKL`, `S_RUNL`, `T_1HATTACK`). No animation-only `.glb` download (no smudge/skin), no download of a compact JSON animation package, and no retargeting between skeletons.
 - **`AnimationSolver` + `MeleeDodge` + `TalkGestures`:**
-  - ближний бой ищет `S_1HATTACK` / `T_1HATTACK` / `T_1HATTACKL` / `T_1HATTACKR` (с событиями `OPTIMAL_FRAME`, `HIT_END`, `COMBO_WINDOW`), парирование — `T_1HPARADE_0` (с `COMBO_WINDOW` = `defWindow`), отскок/уклонение — `T_1HJUMPB`, `T_1HDASH{B,L,R,F}`, пошатывание — `T_STUMBLE`/`T_STUMBLEB`, смерть — `T_DEAD` → `S_DEAD`, речь — `T_DIALOGGESTURE_01`, `T_DIALOGGESTURE_02` (слой 2, чтобы ноги оставались в стойке).
-- **Правило git (`scripts/large_files.py`):** файлы `.glb` запрещены в git. Поэтому базовый пакет в `assets/engine-core/animations/humanoid_base.json` хранится в детерминированном читаемом JSON (`format: 1`, `< 100 КиБ`, CC0 1.0, собирается `scripts/build_engine_core_assets.py`), а сам движок поддерживает **оба формата** — `.json` и внешние `.glb` (для модов, Blender, Quaternius, Mixamo).
-- **Выключатель и кэш:**
-  - `OPENGOTHIC_ANIM_RETARGET=0` (`AnimRetarget::setEnabled`) полностью отключает подмешивание и ретаргетинг общих библиотек (возврат к встроенным клипам `.glb`).
-  - В `meshes.json` добавляется необязательное поле `"animations"`: строка (путь к `.glb`/`.json`), массив путей, или `false` (отказ от дефолтной библиотеки `engine-core`).
-  - Библиотеки кэшируются в `Resources::animLibCache` — один разбор с диска на всех NPC.
+  - close combat searches for `S_1HATTACK` / `T_1HATTACK` / `T_1HATTACKL` / `T_1HATTACKR` (with `OPTIMAL_FRAME`, `HIT_END`, `COMBO_WINDOW`), paring – `T_1HPARADE_0` (with `COMBO_WINDOW` = `defWindow`), rebound/evasion - `T_1HJUMPB`, `T_1HDASH{B,L,R,F}`, shaking - `T_STUMBLE`/`T_STUMBLEB`, death - `T_DEAD` → `S_DEAD`,  `T_DIALOGGESTURE_01`, `T_DIALOGGESTURE_02` (the 2 layer to keep your feet in the rack).
+- **Rule git (`scripts/large_files.py`):**  `.glb` files are prohibited in git. The basic package in `assets/engine-core/animations/humanoid_base.json` is stored in the deterministically readable JSON (`format: 1`, `< 100 КиБ`, CC0 1.0,  `scripts/build_engine_core_assets.py`)is going to be built, and the engine itself supports **both-format** — `.json` and external `.glb` (for mods, Blender, Quaternius, Mixamo).
+- **Switch and cache:**
+  - `OPENGOTHIC_ANIM_RETARGET=0` (`AnimRetarget::setEnabled`) completely disables mixing and retargeting of shared libraries (return to embedded clips `.glb`).
+  -  `meshes.json` adds an optional `"animations"` field: a string (path to `.glb`/`.json`), a path array, or `false` (rejection of a default library `engine-core`).
+  - Libraries are cached in `Resources::animLibCache` – one parsing from disk on all NPC.
 
 ---
 
-## 4. Критерии приёмки
+## 4. Acceptance criteria
 
-1. **Математические и кросс-скелетные контракты (`gothic-gltf-skin-test`):**
-   - Идентичный скелет: ретаргетинг воспроизводит оригинальные матрицы `mkMatrix(sample)` с погрешностью `< 1e-4`.
-   - Кросс-скелет (Mixamo с повёрнутыми осями и 2 позвонками ↔ UE/MPFB 24 кости с ключицами и 3 позвонками): `Head`, `LeftUpperArm`, `RightUpperArm`, `LeftThigh` достигают целевых мировых ориентаций с погрешностью `< 1e-3`, длины костей не растягиваются.
-   - `T-pose` ↔ `A-pose`: выравнивание рук переводит T-позу в естественную стойку и не заворачивает руки в грудь.
-   - Масштабирование роста (`1.80 м` → `1.44 м`, $s = 0.80$): `Pelvis` и `Root` масштабируются ровно в `0.80×`, локальные трансляции остальных костей сохраняют bind-длину целевого скелета.
-   - Загрузка обоих форматов библиотеки: animation-only `.glb` (без меша/скина) и реального `assets/engine-core/animations/humanoid_base.json`.
-   - Выключатель `OPENGOTHIC_ANIM_RETARGET=0`, отказ на битых файлах, `SkeletonProfile::isHumanoid()` (`true` для BIP01/UE/Mixamo/VRM, `false` для волка).
-2. **Живая standalone-игра (`gothic-ashvale-demo-contract` + `scripts/check_ashvale_visual.py`):**
-   - Все 6 гуманоидов `ashvale_demo` собираются без встроенных клипов и автоматически получают полный репертуар (`S_RUN`, `S_WALKL`, `S_RUNL`, `S_1HATTACK`, `T_1HATTACK`, `T_1HATTACKL`, `T_1HATTACKR`, `T_1HPARADE_0`, `T_1HJUMPB`, `T_1HDASHB/L/R/F`, `T_STUMBLE`, `T_DEAD`, `S_DEAD`, `T_DIALOGGESTURE_01/02`) из `assets/engine-core/animations/humanoid_base.json`, с активными боевыми окнами (`isAttackAnim()`, `isDefWindow()`).
-   - Волк `ash_wolf.glb` сохраняет свои 2 клипа и не получает гуманоидных (`T_1HPARADE_0 == nullptr`).
-   - Прогон под `strace` на Ryzen (`0` обращений к файлам Gothic II) + `scripts/island.sh` (обязателен для правок `platform`) + `scripts/check_ashvale_visual.py` (9/9 кадров с визуальной проверкой поз) + `SCENARIO=load_rewind` (0 регрессий Gothic II).
-3. **Гарды CI:** `large_files.py check` (0 `.glb` в git), `debt.py check` (0 роста), `engine_layers.py check` (0 нарушений), `scripts/check.py run`, зелёные `tests`.
+1. **Mathematical and Cross-Skeleton Contracts (`gothic-gltf-skin-test`):**
+   - Identical skeleton: retargeting reproduces original `mkMatrix(sample)` matrices with error `< 1e-4`.
+   - Cross skeleton (Mixamo rotated and 2 vertebrae UE/MPFB 24 collarbone 3 vertebrae) `Head`, `LeftUpperArm`, `RightUpperArm`, `LeftThigh` reach the world’s target orientations with a `< 1e-3` error, bone lengths are not stretched.
+   - `T-pose` ↔ `A-pose`: arm alignment translates T posture into a natural stand and does not wrap your hands in your chest.
+   - Growth scale (`1.80 м` → `1.44 м`, $s = 0.80$): `Pelvis` and `Root` scale exactly in `0.80×`, local translations of the remaining bones preserve the bind length of the target skeleton.
+   - Download both library formats: animation-only `.glb` (without mess/skin) and real-world `assets/engine-core/animations/humanoid_base.json`.
+   -  `OPENGOTHIC_ANIM_RETARGET=0` switch, Failure on Broken Files, `SkeletonProfile::isHumanoid()` (`true` for BIP01/UE/Mixamo/VRM, `false` for Wolf).
+2. **Live standalone game (`gothic-ashvale-demo-contract` + `scripts/check_ashvale_visual.py`):**
+   - All 6 humanoids `ashvale_demo` are collected without built-in clips and automatically receive a full repertoire (`S_RUN`, `S_WALKL`, `S_RUNL`, `S_1HATTACK`, `T_1HATTACK`, `T_1HATTACKL`, `T_1HATTACKR`, `T_1HPARADE_0`, `T_1HJUMPB`, `T_1HDASHB/L/R/F`, `T_STUMBLE`, `T_DEAD`, `S_DEAD`, `T_DIALOGGESTURE_01/02`) from `assets/engine-core/animations/humanoid_base.json`, with active combat windows (`isAttackAnim()`, `isDefWindow()`).
+   -  `ash_wolf.glb` wolf retains its 2 clip and doesn't get humanoids (`T_1HPARADE_0 == nullptr`).
+   -  `strace` run on Ryzen (`0` calls to the  Gothic II) + `scripts/island.sh` (required for use  `platform`) + `scripts/check_ashvale_visual.py` (9/9 frames with visual posture check) + `SCENARIO=load_rewind` (0 regressions Gothic II).
+3. **garda CI:** `large_files.py check` (0 `.glb`  git), `debt.py check` (0 growth) `engine_layers.py check` (0 violations), `scripts/check.py run`, green `tests`.

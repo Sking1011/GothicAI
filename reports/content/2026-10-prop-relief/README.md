@@ -1,78 +1,78 @@
-# Рельеф плиток в атласах предметов
+# Relief of tiles in atlases of objects
 
-21 октября 2026 года, этап 2 [плана своего контента](../../../docs/own-content.md#как-работает-сейчас).
+21 october 2026, stage 2 [content-plan](../../../docs/own-content.md#how-it-works-now).
 
-## Что было не так
+## What was wrong
 
-Пользователь посмотрел наши предметы в игре — сундук, бочку, набор рынка. Дерево у них «совсем не дерево»: слишком рельефное, и рельеф не похож на волокно, как будто имитация. А навес рынка читался твёрдой поверхностью, хотя у оригинала видно, что это натянутая и провисшая ткань.
+The user looked at our items in the game - chest, barrel, set of the market. The tree is not "a tree at all: it is"too embossed, and the relief does not look like a fiber, as if it were an imitation. And the canopy of the market was read by a hard surface, although the original shows that it is a stretched and sagging fabric.
 
-Причина нашлась в числах. Плитки этапа 1 получают карту нормалей из яркости своей картинки: это `bakeoff.filtered_maps`, полоса частот яркости. Фильтр нормирует её так, что рельеф любой плитки растягивается на полный диапазон. В итоге каждая тёмная прожилка становится канавкой, а светлая — гребнем. `bake_atlas.py` запекал эту карту в атлас с силой 1.
+The reason was in numbers. The 1 stage tiles receive a normal map from the brightness of their picture: this is `bakeoff.filtered_maps`, the brightness bandwidth. The filter normalizes it so that the relief of any tile stretches to the full range. As a result, each dark streak becomes a groove, and the light one becomes a crest. `bake_atlas.py` I baked this map into an atlas with force 1.
 
-Средний наклон нормали плиток, которые используют атласы предметов:
+Average slope of normal tiles that use atlases of objects:
 
-| плитка | средний наклон | 90-й процентиль |
+| tile | mid-tilt | 90-percentile |
 |---|---:|---:|
-| дерево (доска, рама, клёпка; копии пилота) | 37,7° | 62,2° |
-| холст `own_prop_canvas` | 63,6° | 76,6° |
-| ткань `own_prop_cloth` | 53,8° | 70,5° |
-| железо, латунь, сталь | 54,4° | 71,5° |
-| кожа | 54,8° | 72,5° |
-| кора | 46,7° | 66,7° |
-| камень лавки | 45,5° | 66,6° |
-| мех | 42,7° | 64,7° |
-| верёвка | 39,3° | 60,6° |
-| ковёр | 29,0° | 67,1° |
-| свои процедурные: стекло, воск, кость | 2–4° | 5–15° |
+| tree (board, frame, rivet; pilot-copy) | 37,7° | 62,2° |
+| canvas `own_prop_canvas` | 63,6° | 76,6° |
+| fabric `own_prop_cloth` | 53,8° | 70,5° |
+| iron, brass, steel | 54,4° | 71,5° |
+| skin | 54,8° | 72,5° |
+| bark | 46,7° | 66,7° |
+| shop-stone | 45,5° | 66,6° |
+| fur | 42,7° | 64,7° |
+| rope | 39,3° | 60,6° |
+| carpet | 29,0° | 67,1° |
+| their procedural: glass, wax, bone | 2–4° | 5–15° |
 
-У волокна дерева и плетения ткани наклон должен быть в пределах нескольких градусов. Таким рельефом поверхность в игре искрит, как наждак.
+In the fiber of wood and weaving fabric, the inclination should be within a few degrees. This surface in the game sparkles like sandpaper.
 
-## Выбор силы
+## Choice of power
 
-На Ryzen сняты одни и те же крупные планы тележки, указателя и навеса при трёх силах рельефа: ×1, ×0,25 и ×0,1 для дерева, у ткани — ×0,12 и ×0,06 соответственно. При ×1 дерево зернистое и блестит точками. При ×0,25 читаются волокно и доски. При ×0,1 поверхность гладкая. Ткань при ×0,12 выглядит тканью. Пользователь выбрал: дерево ×0,25, ткань ×0,12, без светлых кромок у ткани.
+On Ryzen, the same close-ups of the trolley, pointer and canopy are filmed at three relief forces ×1, ×0,25 and ×0,1 for wood, for fabrics ×0,12 and ×0,06, respectively. At ×1, the tree is granular and shiny with dots. At ×0,25, fiber and boards are read. At ×0,1, the surface is smooth. The fabric at ×0,12 looks like fabric. The user selected: wood ×0,25, fabric ×0,12, without light edges at the fabric.
 
-![Три силы рельефа: тележка и навес; навес оригинала, прежний и новый](strengths.jpg)
+![Three relief forces: a cart and a canopy; original canopy, former and new](strengths.jpg)
 
-Навес отдельно переделан по форме, PR #338. Полотно лежит на трёх консолях и провисает между ними до 24 см, как у оригинала, без жёстких жердей. Подзор висит с провисшего края.
+The canopy is separately redesigned in shape, PR #338. The canvas lies on three consoles and sags between them to 24 cm, like the original, without rigid poles. The gaze hangs from the sagging edge.
 
-## Что изменено
+## What's changed
 
-`scripts/content/mesh3d/blender/bake_atlas.py` запекает карту нормалей плитки с силой по материалу зоны:
-- ткань, холст, мешковина и ковёр — ×0,12;
-- свои процедурные плитки стекла, воска и кости — ×1: их рельеф и так слабый и настоящий, у стекла это свинцовые переплёты;
-- всё остальное — дерево, кора, железо, камень, кожа, мех, верёвка — ×0,25.
+`scripts/content/mesh3d/blender/bake_atlas.py` bakes a map of normal tiles with force on the material of the zone:
+- fabric, canvas, bag and carpet — ×0,12;
+- their procedural glass tiles, wax and bones - ×1: their relief is already weak and real, glass is lead bindings;
+- everything else - wood, bark, iron, stone, leather, fur, rope — ×0,25.
 
-`tile_normal` в настройках атласа задаёт силу для зоны. Светлых стёртых кромок нет у ткани, верёвки и меха (`edge_wear`, по умолчанию 0,7 маски кромок). Обе величины пишутся по зонам в `metrics.json`. Ни одна настройка атласа менять не пришлось.
+`tile_normal` in the atlas settings, the force for the zone is set. Light erased edges do not have fabric, rope and fur (`edge_wear`, default 0,7 edge masks). Both are written by zone in `metrics.json`. No atlas settings had to be changed.
 
-Пользователь назвал дерево и ткань. Железо, камень, кожа, мех и верёвка получили ×0,25 по той же причине: их плитки вышли из того же фильтра с тем же растянутым рельефом.
+Users named wood and fabric. Iron, stone, leather, fur and rope received ×0,25 for the same reason: their tiles came out of the same filter with the same stretched relief.
 
-## Перепекание
+## Coking up
 
-Все 24 атласа перепечены на Ryzen одной заявкой `gq batch` (24 потока, по 4 Blender параллельно, 15 минут): 21 предмет рынка вместе с бочкой и ящиком пилота, стол, лавка и сундук. Входы скопированы в отдельную папку Ryzen. `pack_prop.py` переупаковал пакеты; корни `market-set/content`, `mesh3d-props-atlas`, `mesh3d-chest-atlas` и `market-set/packs/pilot-barrel-crate` пересобраны `market_pack.py`. Пять предметов рынка с новой геометрией ведущая сессия перепекает тем же кодом сама.
+All right 24 satin overbaked Ryzen single-application `gq batch` (24 stream on 4 Blender in parallel 15 minutes:) 21 market item along with barrel and pilot's drawer, table, bench and chest. The inputs are copied to a separate folder Ryzen. `pack_prop.py` packed;  `market-set/content`, `mesh3d-props-atlas`, `mesh3d-chest-atlas` and `market-set/packs/pilot-barrel-crate` roots reassembled `market_pack.py`. Five items of the market with new geometry the leading session bakes the same code itself.
 
-Медиана наклона нормали в атласе навеса — 40,7° → 3,9°. У тележки — около 9°: остались скруглённые кромки от Bevel, они задуманы.
+Median slope normal in canopy atlas — 40,7° → 3,9°. The cart has about 9°: the rounded edges of Bevel are left, they are conceived.
 
-## Проверка в игре
+## In-game verification
 
-Ryzen был занят игрой пользователя, поэтому сравнение «было/стало» снято на Mac, сценарий [`own-mesh-relief.bench`](../../../scripts/bench/own-mesh-relief.bench). 16 крупных планов: бочка, ящик, стол, лавка, сундук, тележка, указатель, навес, окно изнутри, шкаф. Два корня контента: прежнее запекание и новое. Движок — сборка 21 октября 00:15 из соседнего worktree: в ней есть загрузчик GLB и перепись. Своей сборки движка на Mac у этой ветки нет.
+Ryzen was busy playing the user, so the "was/became" comparison was shot in Mac, the script [`own-mesh-relief.bench`](../../../scripts/bench/own-mesh-relief.bench). 16 close-ups: barrel, box, table, bench, chest, trolley, sign, canopy, window from the inside, closet. Two Roots of Content: The Old Baking and the New. Engine – build 21 October 00:15 from neighboring worktree: it has a GLB bootloader and census. The engine on Mac does not have its assembly line.
 
-![Было и стало: сундук, бочка, лавка, навес](before-after.jpg)
+![It was and was: chest, barrel, shop, shed](before-after.jpg)
 
-Результаты:
-- Перепись: все 10 предметов взяты из наших GLB в обоих корнях. Наборы открытых файлов двух прогонов совпали полностью: 4064 файла и 366 подмен. У лавки и сундука движок по-прежнему читает оригинальные `.MDL`, `.MDH`, `.MSB` и анимации: так устроена подмена MOB — меш наш, иерархия и анимации остаются движка.
-- Кадры рынка `own-mesh-market` (без замера FPS: в этой сборке нет cadence) с новым корнем: 24 из 24 мешей заменены, ни одного открытия оригинального меша.
-- Дерево стало ровнее, на нём видно волокно, а точечные блики пропали. Обручи бочки и полосы сундука чище, камни лавки без «накипи». Ткань навеса и штор мягкая.
+Results:
+- Census: All 10 items are taken from our GLB at both roots. The open file sets of the two runs coincided completely: 4064 file and 366 sub-substitute. The store and the chest engine still reads the original `.MDL`, `.MDH`, `.MSB` and animation: so arranged the substitution of MOB – our mesh, the hierarchy and animation remain the engine.
+-  `own-mesh-market` market footage (without FPS measurement: no cadence in this build) with new root: 24 from 24 mesh replaced, no discovery of the original mesh.
+- The tree became smoother, it shows the fiber, and the spot highlights disappeared. Barrel hoops and chest strips are cleaner, stones of the bench "without scale". The canopy fabric and curtains are soft.
 
-Ограничение: на этой сборке отдельные vob от прогона к прогону иногда не попадают в кадр: шкаф, канаты у тележки, фонарный столб. Это видно и со старым корнем, и с новым, переписи совпадают. С перепеканием это не связано. Причина — отсечение по Hi-Z на Metal, починено 21 октября ([отчёт](../../engine/2026-10-21-hiz-culling/README.md)). После починки `own-mesh-relief` с новым корнем дал все 16 кадров со всеми предметами.
+Restriction: on this assembly, individual vob from run to run sometimes do not fall into the frame: the cabinet, ropes at the trolley, lamppost. This is seen with the old root and with the new one, the censuses coincide. It's not about overbaking.  Hi-Z cutoff on Metal, repaired by 21 October ([report](../../engine/2026-10-21-hiz-culling/README.md)). After repairing the `own-mesh-relief` with the new root gave all 16 frames with all items.
 
-## Повтор
+## Repeat
 
 ```sh
-# запекание одного предмета (Mac или Ryzen), затем пакет
+# bake one item (Mac or Ryzen), then packet
 $B -b --factory-startup -P scripts/content/mesh3d/blender/bake_atlas.py -- \
   scripts/content/mesh3d/blender/<item>-atlas.json <content-staging>/market-set/build/<item>/atlas
 uv run --no-project --with numpy --with pillow python scripts/content/mesh3d/pack_prop.py \
   --bake <bake dir> --visual <VISUAL> --name market-<item> --output <content-staging>/market-set/packs/<item>
-# сравнение в игре
+# play-off
 BENCH_HOST=ryzen WORLD=NEWWORLD.ZEN GOTHIC_AI=0 MOVABLE_VOBS=0 TIMEOUT=900 \
   OPENGOTHIC_CONTENT=<root> OPENGOTHIC_CENSUS=<absolute out>/census.json scripts/bench.sh own-mesh-relief <absolute out>
 ```

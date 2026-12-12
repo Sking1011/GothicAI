@@ -1,144 +1,144 @@
-# Настенный факел: своя модель с обмоткой и жаром
+# Wall Torch: its own model with winding and heat
 
-Ассет `wall-torch-model`. Слова пользователя 13.11.2026: «огонь выглядит классно, но вот сам факел выглядит плохо, потому что это все еще факел 2002 года». [Исследование](research.md), [замысел оригинала](intent.md), [концепция](concept.md), [решения](decisions.md). Огонь, свет и копоть — [заметка огня](../wall-torch/README.md).
+Asset `wall-torch-model`.  13.11.2026 user: "The fire looks cool, but the torch itself looks bad because it’s still the 2002 torch of the year.". [Study](research.md), [originalism](intent.md), [concept](concept.md), [decision](decisions.md). Fire, light and soot — [note-up](../wall-torch/README.md).
 
-**Состояние на 16.11.2026.** Модель стоит на 143 из 145 настенных факелов основного мира — у «Красного фонаря», в башне Ксардаса и на 119 факелах остального острова — и включена в рабочий контент игры набором `working-24` (`working-20`, где место `torch-model-8` заняла `torch-model-12`: остров, свет с мягким покачиванием и копоть из кадров симуляции). Включения — по слову пользователя: «да, включай в игру» о пробе, «Давай включим башник Сардаса и замерим производительность» о башне, «Да, включай» об острове «Да, включай» о неподвижной лампе ещё раз «Да, включай» о мягком покачивании и «Да, включай» о кострах и новом дыме (16.11.2026). Отдельного вердикта по виду (ворота В3) пользователь не давал. Слой острова включён без съёмки и замера: в игре его никто не видел. [Цена](#цена) замерена в башне: на Mac разницы нет в пределах разброса, на RTX 3080 — около +0,14 мс на кадр в 8,2 мс.
+**Status on 16.11.2026.** The model stands on 143 of 145 main world wall torches - at the Red "Lantern, at the"Xardas Tower and on the 119 torches of the rest of the island - and included in the game's work content with the `working-24` (`working-20`, where `torch-model-8` took the place of `torch-model-12`: island, light with soft swaying and soot from simulation frames). Inclusions - by the user: "Yes, turn it on" about the sample, "Let's turn on the Sardas tower and measure the performance" about the tower, "Yes turn on" the island of "Yes, turn" on the stationary lamp again "Yes, turn on" about soft swaying and Yes, "turn on" about fires and new smoke (16.11.2026). Separate verdict in appearance (gate B3) the user did not. The layer of the island is included without shooting and measuring: in the game no one saw it. [Cost](#cost) measured in the tower: on Mac the difference is not within the range, on RTX 3080 - about +0,14 ms per frame in 8,2 ms.
 
-![День: оригинал, сейчас в игре, новая модель](pairs-day.jpg)
+![Day: Original, now in play, new model](pairs-day.jpg)
 
-![Ночь: оригинал, сейчас в игре, новая модель](pairs-night.jpg)
+![Night: Original, now in play, new model](pairs-night.jpg)
 
-## Что сделано
+## Work completed
 
-- **Выбор пользователя** — вариант Б из трёх концептов: «Б. Обмотка». Это отступление от оригинала по пункту 5a списка сохранения, записано в [листе замысла](intent.md#отступления).
-- **Модель** — `scripts/content/mesh3d/blender/wall_torch.py`, 2676 треугольников из 3000 (у оригинала 134), 40 замкнутых частей:
-  - тёсаная сосновая дубинка 80 см, 7 см у комля и 12 см у верха, с гранями от топора и лёгкой кривизной;
-  - два кованых кольца с зубцами по нижнему краю, каждое заодно со своим штырём; у штыря уступ и костыль, уходящий в стену;
-  - обмотка: комковатый ком 14 см в поперечнике на верхних 28 см, рваный нижний край, купол сверху;
-  - три неровных витка проволоки с закрутками, семь застывших натёков смолы.
+- **User choice** — option B of three concepts: "B. Winding". This departure from the original on the 5a save list, recorded in [plan-sheet](intent.md#deviations).
+- **Model** — `scripts/content/mesh3d/blender/wall_torch.py`, 2676 triangles of 3000 (original 134), 40 closed parts:
+  - hewn pine baton 80 cm, 7 cm at the koml and 12 cm at the top, with axe edges and light curvature;
+  - two forged rings with teeth on the lower edge, each with its own pin; a crutch and a crutch that goes into the wall;
+  - winding: clumpy coma 14 cm across on top 28 cm, torn lower edge, dome on top;
+  - three uneven twists of wire with twists, seven frozen resin sludges.
 
-  Длина, толщины, наклон 24,4°, места поясов и штырей — из обмера меша оригинала, не с концепта.
-- **Материал** — свой атлас 1024² на три материала (`OWN_WALL_TORCH_WOOD`, `_IRON`, `_FIRE`):
-  - поверхности дерева и обмотки — две плитки `image_gen`, железо и смола — процедурные;
-  - средние цвета дерева и железа — из замера текстур оригинала через его же развёртку;
-  - жар — маска в альфе ORM: складки верхней части обмотки (`torch_tiles.py`, зона `OWN_TORCH_TOW_HOT`), `"emissive": 0.5`.
-- **Пламя на головке** — эффекты и слой в [content/](content/):
-  - основная карточка пламени шире (34 × 44 см) и начинается на 8 см ниже верха обмотки;
-  - два боковых пламени на кромке верха и малые языки, рождающиеся кольцом вокруг обмотки (`OWN_TORCH_FLAME_SIDE`, `OWN_TORCH_LICKS`);
-  - пульс 4,5 Гц вместо 6: головка толще;
-  - искры, капли и копоть переставлены под обмотку.
-- **Движок** — две добавки к слою предметов ([формат](../../../../docs/asset-migration.md#данные-мира)):
-  - правка `visual`: предмет базы показывает модель из контента на своём месте. Лампа факела — дочерний объект его меша, поэтому убрать меш слой не даёт;
-  - поле `offset_cm` правки `light`: свет лампы базы стоит в стороне от неё. Базовая лампа оказалась внутри новой обмотки, а двигать лампы слой не может.
+  Length, thickness, tilt of 24,4°, belts and pins - from the measurement of the original, not from the concept.
+- **Materials** — satin 1024² on three-piece (`OWN_WALL_TORCH_WOOD`, `_IRON`, `_FIRE`):
+  - surfaces of wood and windings - two `image_gen` tiles, iron and resin - procedural;
+  - middle colors of wood and iron - from the measurement of the textures of the original through its scan;
+  - heat - mask in alpha ORM: folds of the upper part of the winding (`torch_tiles.py`, zone `OWN_TORCH_TOW_HOT`), `"emissive": 0.5`.
+- **Flame on the head** — effluents [content/](content/):
+  - the main flame card is wider (34 × 44 cm) and starts at 8 cm below the top of the winding;
+  - two side flames on the edge of the top and small tongues born in a ring around the winding (`OWN_TORCH_FLAME_SIDE`, `OWN_TORCH_LICKS`);
+  -  4,5 Hz pulse instead of 6: head thicker;
+  - sparks, drops and soot are rearranged under the winding.
+- **Engine** — two-layer ([format](../../../../docs/asset-migration.md#world-data)):
+  -  `visual` editing: Base item shows a model of content in its place. The torch lamp is the daughter object of its mesh, so the layer does not allow to remove the mesh;
+  -  `offset_cm` editing field `light`: the light of the base lamp is away from it. The base lamp was inside the new winding, and the layer cannot move the lamps.
 
-  Обе правки не меняют ID, место и дерево предмета, сохранения подходят.
-- **Места** — `wall_torch_set.py places --base <база>` пишет слой места по `vobs.json` базы, один файл на место. Первое место — башня Ксардаса, 23 факела, `wall-torch-xardas.json`. У каждого факела:
-  - модель меняется на месте, пламя, искры и ореол оригинала уходят (`FIRE_MEDIUM`, `FIRE_SPARKS`, `ZFLARE6`);
-  - семь эмиттеров своего огня встают по позе факела; у каждого пламени свой сид, факелы не мигают в такт;
-  - своя лампа факела (не статичная) переезжает в пламя и идёт за его сигналом: цвет (230, 84, 15), предел вблизи 8, дальность остаётся от базы; лампа мерцает яркостью и медленно качается. В башне таких 20: у 16 лампа стояла в 79 см перед стеной, у 4 — у пламени;
-  - факелу без своей лампы в пламя добавляется свет дальностью 200, общей дальностью ламп башни. В башне таких 3: у двух только статичная подсветка базы, у одного ламп нет. Статичные лампы-подсветки базы не трогаются;
-  - второе место — остальной остров, `wall-torch-khorinis.json` (15.11.2026): все факелы `NEWWORLD`, не занятые пробой и башней, 119 штук. У 51 своя лампа `FIRESMALL` (дальность 250–500). У 48 факелов храма в землях троллей единственный свет — статичная лампа `FIRE_STAT` дальностью 700–900: она считается лампой факела и тоже переезжает в пламя с его цветом и сигналом, дальность остаётся. 20 факелов без ламп получают свет дальностью 250.
-- **Набор** — `scripts/content/mesh3d/wall_torch_set.py`: плитки, модель, запекание, слои, упаковка части `torch-model-N`. Часть заменяет `torch-fire-1`: рабочий набор собирается из набора до неё (`working-15`) и новой части.
+  Both edits do not change ID, the location and tree of the subject, saves are suitable.
+- **Places** — `wall_torch_set.py places --base <база>` writes a place layer on a `vobs.json` base, one file per place. First place - Xardas Tower, 23 torch, `wall-torch-xardas.json`. Every torch has:
+  - the model changes in place, the flames, sparks and halo of the original go away (`FIRE_MEDIUM`, `FIRE_SPARKS`, `ZFLARE6`);
+  - seven emitters of their fire stand in the torch position; each flame has its own seat, the torches do not blink in time;
+  - the torch lamp (not static) moves into the flame and follows its signal: color (230, 84, 15), limit near 8, range remains from the base; lamp flickers brightly and sways slowly. In the tower of such 20: 16 lamp stood in 79 cm in front of the wall, 4 - at the flames;
+  - the torch without its lamp is added to the flame by light of 200 range, the total range of the tower lamps. In the tower of such 3: two have only static illumination base, one lamp does not have. Static lamps-lighting base not touched;
+  - second place - the rest of the island, `wall-torch-khorinis.json` (15.11.2026): all `NEWWORLD` torches not occupied by break and tower, 119 pieces.  51 has its own `FIRESMALL` (lamp range 250–500).  48 temple torches in the lands of the trolls only light – static lamp `FIRE_STAT` range 700–900: it is considered to be a lamp of the torch and also moves into the flame with its color and signal, the range remains. 20 lamps without lamps receive light at range 250.
+- **Set** — `scripts/content/mesh3d/wall_torch_set.py`: tiles, model, baking, layers, packaging part `torch-model-N`. Part replaces `torch-fire-1`: the workset is assembled from the set before it (`working-15`) and the new part.
 
-## Что показала игра
+## What the game showed
 
-Mac, окно 1728 × 1117, рендер 75 %, набор `torch-model-view-7` (`working-15` + `torch-model-7`), бинарник ветки.
+Mac, window 1728 × 1117, render 75 %,  `torch-model-view-7` (`working-15` + `torch-model-7`) set, branch binary.
 
-- **Слой применился:** `added=7 removed=2 lit=1 visual=1`, пропущенных файлов нет. Офлайн-проверки `check-particles` (8 эффектов) и `check-vob-layer` трёх слоёв прошли.
-- **Свет на стене тот же:** средняя яркость пятна штукатурки 158,5 против 158,7 у `working-16`, размах ±3,4 % против ±3,2 %.
-- **Пламя шире:** размах яркости в рамке пламени спереди 87 против 73.
-- **Жар** виден ночью нитями в складках верхней трети; днём — отдельными тёмно-оранжевыми штрихами.
+- **The layer applied:** `added=7 removed=2 lit=1 visual=1`, no missing files. Offline `check-particles` (8 effects) and `check-vob-layer` tests of three layers.
+- **The light on the wall is the same:** average brightness of 158,5 plaster spot against 158,7 in `working-16`, range ±3,4 % vs ±3,2 %.
+- **The flames are wider:** brightness in the flame frame from the front 87 vs 73.
+- **Heat** visible at night by threads in the folds of the upper third; day - separate dark orange strokes.
 
-**В рабочем контенте (14.11.2026).** `building_set.py compose working-17 working-15 torch-model-7`, затем `enable working-17`; набор совпадает со снятым `torch-model-view-7` байт в байт, кроме имени в `composition.json`. Игра на Mac с контентом по умолчанию и бинарником `main` (`9717d2c3b`):
-- новая игра: слой факела `added=7 removed=2 lit=1 visual=1`; размах яркости в рамке пламени спереди 86,7, с 3 м 80,3 — как у пробы;
-- старое сохранение загрузилось, слой применился так же; размах 84,7 и 82,4.
+**In working content (14.11.2026).** `building_set.py compose working-17 working-15 torch-model-7`, later `enable working-17`; the set coincides with the removed `torch-model-view-7` bytes in byte, except for the name in `composition.json`. Game on Mac with default content and binary `main` (`9717d2c3b`):
+- new game: layer of torch `added=7 removed=2 lit=1 visual=1`; the brightness range in the flame frame in front of 86,7, with 3 m 80,3 - as in the sample;
+- the old preservation was loaded, the layer was applied as well;  84,7 range and 82,4.
 
-Файлы — `wall-torch/model/working-17/` на хранилище: клипы и кадры двух прогонов, лист `check.png`.
+Files - `wall-torch/model/working-17/` on storage: clips and frames of two runs, sheet `check.png`.
 
-**Башня Ксардаса (14.11.2026).** Часть `torch-model-8` — та же `torch-model-7` и слой башни; `working-18` отличается от `working-17` одним файлом слоя.
-- Офлайн: `check-vob-layer` слоя башни — 164 добавлено (161 эмиттер и 3 света), 69 убрано.
-- Игра на Mac с контентом по умолчанию и бинарником `main`: слой башни `added=164 removed=69 lit=20 visual=23`, пропущенных файлов нет; так же со старым сохранением, оно загрузилось.
-- Кадры и клипы «было | стало» четырёх мест — `wall-torch/model/working-18/pairs/` на хранилище: стартовая комната, проход у входа, нижний зал, верх башни.
+**Xardas Tower (14.11.2026).** Part `torch-model-8` - same `torch-model-7` and tower layer; `working-18` differs from `working-17` by a single layer file.
+- Offline: `check-vob-layer` tower layer – 164 added (161 emitter and 3 light), 69 removed.
+- Game on Mac with default content and binary `main`: layer of tower `added=164 removed=69 lit=20 visual=23`, missing files; and with the old storage, it's loaded.
+- Footage and clips of "Was | Became" four places - `wall-torch/model/working-18/pairs/` on the vault: the launch room, the entrance passage, the lower hall, the top of the tower.
 
-![Башня Ксардаса ночью: слева факелы оригинала, справа свои](pairs-tower.jpg)
+![Tower of Xardas at night: torches of the original on the left, to the right](pairs-tower.jpg)
 
-Что видно на кадрах: ореол оригинала ушёл, пламя меньше его пятна. Свет идёт из пламени, а не из точки в 79 см перед стеной, и несёт цвет лампы пробы (230, 84, 15) вместо жёлто-оранжевого (211, 127, 60) оригинала. По замеру кадров область стены вокруг факела стала рыжее и темнее: на 6–12 % в стартовой комнате и нижнем зале, на 33 % у ближнего факела прохода (в кадре оригинала в эту область входит яркий диск ореола). Пол не изменился (в пределах 1 %).
+What you can see in the footage: the halo of the original has gone, the flame is smaller than its spot. The light comes from the flame, not from a point in 79 cm in front of the wall, and carries the color of the sample lamp (230, 84, 15) instead of the original yellow-orange (211, 127, 60). By measuring the frames, the wall area around the torch became redder and darker: at 6–12 % in the starting room and lower hall, at 33 % at the near torch of the passage (in the frame of the original, this area includes a bright halo disk). Gender unchanged (within 1 %).
 
-**Цвет света решён пользователем (14.11.2026).** На вопрос «Оставить в башне рыжий свет пробы или вернуть жёлто-оранжевый цвет оригинала?» по листу и клипам башни он ответил: «Оставить рыжий». Цвет (230, 84, 15) остаётся у ламп башни. Скрипт набора ставит тот же цвет и в следующих местах; отдельного решения по ним нет. Это решение о цвете света, не приёмка вида факела.
+**Color of light decided by the user (14.11.2026).** When asked "Leave the red light of the sample in the tower or return the yellow-orange color of the original? on the sheet" and clips of the tower, he replied: Leave the red "light of the original.". The color (230, 84, 15) remains at the tower lamps. The script sets the same color in the following places; there is no separate decision on them. It's a decision about the color of light, not a decision about the torch.
 
-Круги своей настройки по кадрам игры (ни один не показывался пользователю как готовый):
+Circles of its settings by game (frames none was shown to the user as ready-made):
 
-| Круг | Что было не так | Что изменил |
+| Circle | What was wrong | Changed |
 |---|---|---|
-| 1 | жар занимал треть обмотки и читался пятнистой шкурой; пламя тонкое на толстой головке | маска жара: 16 % плитки вместо 30 %, только верхняя зона, `emissive` 0,5; обмотка вдвое светлее; пламя шире, боковые пламена и языки; пояс толще |
-| 2 | головка — ровный цилиндр с плоским верхом | купол сверху, комья крупнее |
-| 3 | пояс тёмный и теряется, у оригинала он светлый | железо светлее, сильнее стёртые кромки |
-| 4 | слепые рецензенты Р3 (набор `torch-model-5`): железо в пятнистой корке с рыжими крапинами читается головешкой и вчетверо темнее оригинала; головка 15,5 см при 14 на концепте; днём издалека огня по бокам обмотки не видно | плитка железа крупнее и ровнее, слабее рельеф, доля металла 0,3, цель цвета светлее; обмотка 14 см; языков по обмотке больше и они крупнее |
-| 5 | второй прогон Р3 (набор `torch-model-6`): штырь обрывается перед стеной; рыжие крапины на железе и дереве | костыль 20 см; железо — своя ровная кованая плитка; тон дерева холоднее |
+| 1 | heat occupied a third of the coil and was read with a spotted skin; flame-thin | heat mask: 16 % tile instead of 30 %, only upper zone, `emissive` 0,5; winding; flames wider, side flames and tongues; thickness |
+| 2 | head-line flat-top | top dome, bigger coma |
+| 3 | the belt is dark and lost, the original light | iron is lighter, more erased edges |
+| 4 | blind reviewers R3 (set `torch-model-5`): iron in a spotted crust with red specks is readable with a head and four times darker than the original;  15,5 cm head with 14 on concept; during the day, no fire can be seen on the sides of the winding | iron tile is larger and smoother, weaker relief, the proportion of metal 0,3, the purpose of the color is lighter; winding 14 cm; the languages are larger and larger |
+| 5 | second-run R3 (set `torch-model-6`): the probe breaks in front of the wall; squirt iron | crutches 20 cm; iron is its own flat wrought-iron tile; tree-toned |
 
-## Цена
+## Cost
 
-Башня Ксардаса в полночь, место `xardas` [стенда](../../../../docs/performance.md): четыре вида по 8 с. A — `working-17`, в башне факелы оригинала; B — тот же набор со слоем башни. Порядок A B B A на одном бинарнике, анимированные модели скрыты на обеих сторонах.
+Xardas Tower at midnight, `xardas` [test bench](../../../../docs/performance.md): four views of 8 s A - `working-17`, in the tower of the original torch; B — same-layer. Order A B B A on one binary, animated models hidden on both sides.
 
-| Вид | Что в кадре |
+| Type | What's in the shot |
 |---|---|
-| 1 | стартовая комната, два факела в 5 м |
-| 2 | проход у входа, три факела |
-| 3 | нижний зал, один факел |
-| 4 | факел лестницы в 1,3 м, пламя крупно |
+| 1 | starting room, two torches in 5 m |
+| 2 | entrance, three torches |
+| 3 | lower room, one torch |
+| 4 | staircase torch in 1,3 m, flame large |
 
-**Mac M1 Pro, Metal, окно 1728 × 1117, рендер 75 % (как у игрока):**
+**Mac M1 Pro, Metal,  1728 × 1117 window, render 75 % (like a player's):**
 
-| Вид | Кадр p50, мс: A | B | Δ | Кадр p95, мс: A | B | GPU, мс: A | B | Δ |
+| Type | Screenshot p50, ms: A | B | Δ | Screenshot p95, ms: A | B | GPU, MS: A | B | Δ |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 11,78 | 11,72 | −0,06 | 14,29 | 14,07 | 16,11 | 15,88 | −0,23 |
 | 2 | 10,18 | 10,20 | +0,02 | 13,52 | 13,43 | 13,34 | 13,04 | −0,30 |
 | 3 | 10,53 | 10,61 | +0,08 | 13,91 | 13,71 | 14,31 | 14,12 | −0,19 |
 | 4 | 10,74 | 10,95 | +0,22 | 14,21 | 14,21 | 14,36 | 14,61 | +0,25 |
 
-GPU — среднее время command buffer кадра; оно больше интервала кадров, потому что кадры на GPU перекрываются. Медианы двух прогонов одной стороны расходятся на 0,05 мс в видах 1–3 и на 0,22 мс в виде 4: разница сторон из этого разброса не выходит. Вызовов отрисовки на кадр — 62 вместо 58. Ограждение [заметки огня](../wall-torch/README.md#приёмка) «башня — не больше ≈1,5 мс GPU сверх оригинала» выполнено.
+GPU — average command buffer frame time; it is larger than the frame interval because the frames on GPU overlap. Medians of two runs on one side diverge on 0,05 ms in the types 1–3 and 0,22 ms in the form of 4: the difference of the sides from this scatter does not come out. Calls to the picture frame - 62 instead 58.  [note-mark](../wall-torch/README.md#acceptance) enclosure "tower - no more than ≈1,5 ms GPU beyond the original" completed.
 
-**Ryzen, RTX 3080, Vulkan, 1728 × 1117, рендер 100 %** (`scripts/perf-content.sh working-17 torch-model-view-8 xardas`):
+**Ryzen, RTX 3080, Vulkan, 1728 × 1117, rendering 100 %** (`scripts/perf-content.sh working-17 torch-model-view-8 xardas`):
 
 | | A | B | Δ |
 |---|---|---|---|
-| Кадр p50, мс | 8,20 | 8,34 | +0,14 (+1,7 %) |
-| Кадр p95, мс | 9,35 | 9,47 | +0,12 (+1,3 %) |
-| Треугольников на кадр, все проходы | 535 тыс. | 619 тыс. | +84 тыс. |
-| Вызовов отрисовки на кадр | 65 | 69 | +4 |
+| Frame p50, ms | 8,20 | 8,34 | +0,14 (+1,7 %) |
+| Frame p95, ms | 9,35 | 9,47 | +0,12 (+1,3 %) |
+| Triangles on frame, all passages | 535 thousand. | 619 thousand. | +84 thousand. |
+| Calls to the frame | 65 | 69 | +4 |
 
-Вердикт стенда по p95 — «в шуме» (порог шума 2 %). Знак при этом один во всех видах и в обеих парах прогонов: медиана кадра B выше на 0,22 мс в виде 1, на 0,19 в виде 2, на 0,12 в виде 3 и на 0,04 в виде 4, при разбросе прогонов одной стороны 0,09–0,14 мс. То есть цена на 3080 есть, около 0,1–0,2 мс на кадр в 8 мс (122 → 120 кадров в секунду). Ожидание заметки огня для 3080 — 0,3–0,6 мс.
+ p95 test bench "verdict –" in (noise noise threshold 2 %). The sign is the same in all forms and in both pairs of runs: the median of the B frame is higher at 0,22 ms in the form of 1, on 0,19 as 2,  0,12 as 3 and 0,04 as 4, when running one side of the 0,09–0,14 ms. That is, the price of 3080 is, about 0,1–0,2 ms per frame in 8 ms (122 → 120 frames per second). Waiting for a fire note for 3080 — 0,3–0,6 ms.
 
-Не замерено: храм в землях троллей (около 50 факелов), разбивка GPU по проходам, рендер 100 % на Mac. Данные — `wall-torch/model/working-18/{perf-mac,perf-ryzen}/` на хранилище, CSV попыток Ryzen — `perf-content-worktrees/runs/perf-content-20261114T105753Z-21500/` там же.
+Not measured: temple in troll lands (near 50 torches), breakdown of GPU by aisles, render 100 % by Mac. Data - `wall-torch/model/working-18/{perf-mac,perf-ryzen}/` on storage, CSV attempts Ryzen — `perf-content-worktrees/runs/perf-content-20261114T105753Z-21500/`.
 
-**Храм в землях троллей (15.11.2026).** Место `temple` стенда: зал через 13 м, факел в 3 м, факел у стены с двумя за проёмом, факел на резном фризе. A — `working-20`, B — `working-21`, порядок A B B A, Ryzen с RTX 3080: медиана кадра 7,87 → 7,94 мс (+0,8 %), p95 9,27 → 9,24 мс, вердикт стенда «в шуме»; +78 тыс. треугольников и +6 draw calls на кадр.
+**Temple in the Troll Lands (15.11.2026).** Place `temple` test bench: hall through 13 m, torch in 3 m, torch at the wall with two behind the opening, torch on carved frieze. A — `working-20`, B — `working-21`, order A B B A, Ryzen with RTX 3080: median of the frame 7,87 → 7,94 ms (+0,8 %), p95 9,27 → 9,24 ms, the verdict of the test bench in "the noise"; +78 thousand triangles and +6 draw calls per frame.
 
-## Что не сделано и не проверено
+## What's not done and not verified
 
-- **Приёмки вида (ворота В3) нет.** Решён только цвет света: «Оставить рыжий». Проба включена в игру его словами «да, включай в игру» после итоговых листов и клипов, башня — словами «Давай включим башник Сардаса и замерим производительность»; ворота В3 не записаны, раскатка на остальные места ждёт приёмки.
-- **Башня не проходила рецензента:** кадры «было | стало» смотрел только я.
-- **Рецензент Р3, первый прогон** (`reviews/r3-side`, `r3-far`, набор `torch-model-5`, по два порядка): два пропуска и два отказа. Отказы — толщина головки (пункт 1a) и вопрос 5a, который в слепой паре указывал на оригинал. Замечания к железу, толщине головки и огню по бокам исправлены в `torch-model-6`; пункты 1a и 5a в списке сохранения переписаны так, чтобы их можно было мерить в слепой паре.
-- **Рецензент Р3, второй прогон** (`reviews/r3b-side`, `r3b-far`, набор `torch-model-6`): по списку сохранения все четыре рецензента поставили «да» на каждый видимый пункт; силуэт, главная деталь, износ, тон, материал и цельность — лучше оригинала. Итог по правилу конвейера всё равно «отклонено»: у нашего кадра не выполнены свойства:
-  - P5 — днём с 3 м огня на боках обмотки не видно, пламя читается столбом над торцом (ночью языки по бокам видны). Отмечено в обоих прогонах; после второго подбор прекращён;
-  - P1 — с 3 м дубинка читается ровной пятнистой трубкой: волокно плитки слишком мелкое для этой дистанции. Отмечено в обоих прогонах, подбор прекращён;
-  - P3 — конец штыря обрывался перед стеной: у «Красного фонаря» стена дальше, чем конец штыря оригинала. В `torch-model-7` костыль удлинён с 9 до 20 см;
-  - рыжие крапины на железе и дереве читались углями на холодных частях. В `torch-model-7` железо — ровная кованая плитка без ржавчины, тон дерева холоднее.
+- **Acceptances of (view gate B3) no.** The color of the light is chosen: "Leave the red one.". The sample is included in the game with "his words yes, turn it" into a game after the final sheets and clips, the tower "with the words Let's turn on the Sardas tower and measure performance."; gateway3 not recorded, rolling to other places waiting for acceptance.
+- **The tower didn't pass the reviewer:** footage "was | I was" just watching.
+- **Reviewer R3first run** (`reviews/r3-side`, `r3-far`,  `torch-model-5` set, two orders of)magnitude: two passes and two failures. Failures – the thickness of the head (1a) and the 5a question, which in a blind pair pointed to the original. Notes on iron, head thickness and fire on the sides are corrected in `torch-model-6`;  1a and 5a in the save list are rewritten so that they can be measured in a blind pair.
+- **Reviewer R3second run** (`reviews/r3b-side`, `r3b-far`,  `torch-model-6`)set: on the save list, all four reviewers put a "yes" on each item they saw; silhouette, main detail, wear, tone, material and integrity - better than the original. The result according to the pipeline rule is still "rejected": our frame has not fulfilled the properties:
+  - P5 — day with 3 m fire on the sides of the winding is not visible, the flame is read by a pole above the end at (night the tongues on the sides are visible). Marked in both runs; after the second selection is terminated;
+  - P1 — with 3 m the baton is read with a flat spotty tube: the tiles fiber is too small for this distance. Notes in both runs, selection terminated;
+  - P3 — the end of the pin broke in front of the wall: the "Red Lantern" wall is further than the end of the pin of the original. In `torch-model-7`, the crutch is elongated from 9 to 20 cm;
+  - red crotches on iron and wood were read by coals on cold parts. In `torch-model-7`, iron is a flat wrought-iron tiles without rust, the tone of the tree is colder.
 
-  После правок `torch-model-7` рецензент не перезапускался.
-- **Пункты 1a, 3b, 4 и 7** на кадре сбоку не проверяются: комель за краем кадра. Нижний штырь закрыт дубинкой на всех кадрах.
-- **Обмотка читается скорее корой**, чем паклей и тряпьём: волокон, торчащих из неё, у модели нет.
-- **Рецензент Р1 отклонил лист видов** за наклон 17° вместо 24°, светлый тон и вынос; в модели эти величины взяты из обмера ([концепция](concept.md#лист-видов-обмотки-и-рецензент)).
-- **Тень под факелом — замечание пользователя 15.11.2026, не закрыто:** «тень под факелом дергается и дергается очень неестественно»; «в реальности тень должна дрожать, но не так… слишком резко дрожит. И под факелом как-то сильно темно». Причина дрожи: лампа стояла в 10 см над обмоткой и дрожала на ±1,5 см 12 раз в секунду, дубинка заслоняет её почти вплотную, и край тени в метре ниже ходил на 10–15 см. В слоях с 15.11.2026 (`torch-model-10`) лампа стоит неподвижно и только мерцает яркостью: шаг центра тени между кадрами клипа упал с 0,53 до 0,07 пикселя (кадр 400 пикселей). Это промежуточная мера; в рабочем контенте она стояла 16.11.2026 (`working-22`), пока её не сменило мягкое покачивание.
-  - **Мягкое дрожание (16.11.2026, `torch-model-11`, в рабочем контенте как `working-23`).** Лампе слоя добавлено поле `sway_hz` — своя частота дрожания положения ([форматы](../../../../docs/asset-migration.md)). Лампа факела качается на 0,6 см при 1,5 Гц и стоит в 22 см над головкой. На клипе храма центр тени ходит плавно: разброс 0,39 пикселя при шаге между кадрами 0,07, как у неподвижной лампы (у дрожащей на 12 Гц — 0,67 и 0,53). Набору нужен бинарник с этим полем: старый слой не прочитает.
-  - **Темнота под факелом — не решена, убирать тень не нужно.** Пользователь 16.11.2026: «у меня нет самоцели сделать отсутствие тени. Тень выглядит, в принципе, вроде как неплохо». Кадры Ryzen сняты с трассировкой и GI, и тень под факелом там всё равно темнее стены рядом примерно в 5–20 раз (грубый замер); на Mac трассировки и GI нет, отражённого света от стены нет вовсе. Открыт вопрос силы тени на Mac — задача света движка, не факела. Подъём света с 10 до 22 см её не убрал: доля тёмных пикселей в нижней половине кадров прежняя (5,4 → 6,1 %, 28,2 → 31,0 %, 40,3 → 40,1 %). Причина: головка стоит между светом и стеной под факелом при любой высоте точки. У настоящего факела пламя высотой около 30 см охватывает головку и светит на стену и пол с боков; тень под ним — только мягкая тень древка. Один точечный свет над головкой так не может. Подбор положения остановлен; способ — головка и дубинка не заслоняют свою лампу (правка прохода теней ламп в движке) либо доля света в тени этой лампы. На Metal тень ламп по умолчанию жёсткая, поэтому мягкий край тени (`source_cm`) там не поможет.
-- **Остров в игре (Ryzen, 15.11.2026).** Девять видов старым и новым набором, по кадру и клипу: три в храме, зал храма, два подземелья, пещера, таверна, пещера с лампой 500 (хранилище `wall-torch/model/working-21`). Слой применился: 119 моделей, 99 ламп. Кадры храма стали темнее на 18–57 % и рыжее (R/G 2,1–2,4 → 2,6–3,8): ушёл ореол, а предел света вблизи гасит стену у факела. В светлых местах (таверна) пламя читается слабо — то же замечание рецензента P5. Рецензент остров не смотрел.
-- **Два факела острова остаются оригиналом:** 3047 (36663, 5346, 29601) и 7860 (49034, 5148, 17802). Под их огнём в базе висят чужие объекты — две бочки под искрами и лампа под пламенем, — и слой не может убрать такой огонь. Нужна операция слоя «спрятать визуал на месте».
-- **Копоть — из кадров симуляции (16.11.2026, `torch-model-12`, не включено).** Эффект `OWN_TORCH_SOOT` играет тонкий клуб `OWN_SMOKE_WISPY.TGA` части `smoke-*` вместо спрайта дыма порта; цвет и плотность пересчитаны под серый атлас ([заметка о дыме](../smoke/README.md)). Набору нужна часть `smoke-*`.
-- **Жар дышит медленно** (`emberBreath`), в такт пламени не мигает. Если прочитается неживым — доработка движка.
-- **Обтрёпанных волокон нет:** на концепте из обмотки торчит пакля, у модели край рваный только геометрией.
-- **Другие миры** — в `ADDONWORLD` 170 настенных факелов, в `DRAGONISLAND` 88, в `OLDWORLD` 21: слои пишутся только для `NEWWORLD`.
+  After `torch-model-7` edits, the reviewer did not restart.
+- **Items 1a, 3b, 4 and 7** on the frame side not checked: the comet behind the edge of the frame. The bottom pin is closed with a baton on all frames.
+- **The winding is more like bark**, than fudges and rags: the fibers sticking out of it, the model does not have.
+- **Reviewer R1 rejected leaflet**  17° tilt instead of 24°, light tone and takeaway; in the model, these values are taken from measurement ([concept](concept.md#types-of-winding-sheet-and-reviewer)).
+- **Shadow under the torch – 15.11.2026 user’s comment, not closed:** "the shadow under the torch twitches and twitches very unnaturally"; "in reality, the shadow should be shaking, but not so... too sharply shakes. And it's kind of dark under the torch". The reason for the shaking: the lamp stood in 10 cm above the winding and shook at ±1,5 cm 12 once per second, the baton obscures it almost closely, and the edge of the shadow a meter below went to 10–15 cm. In layers with 15.11.2026 (`torch-model-10`), the lamp stands still and only flickers brightness: the pitch of the center of the shadow between the frames of the clip fell from 0,53 to 0,07 pixel (frame 400 pixels). It's an intermediate measure; in the working content, it stood 16.11.2026 (`working-22`) until it was replaced by a soft swaying.
+  - **Mild shake (16.11.2026, `torch-model-11`, in working content as `working-23`).** Layer lamp added `sway_hz` field - its own frequency of trembling position ([formats](../../../../docs/asset-migration.md)). The torch lamp swings at 0,6 cm at 1,5 Hz and stands in 22 cm above the head. On the temple clip, the center of the shadow walks smoothly: scatter 0,39 pixel-step 0,07Like a fixed lamp a (shaking lamp 12 Hz 0,67 and 0,53). The set needs a binary with this field: the old layer will not read.
+  - **Darkness under the torch – not solved, no need to remove the shadow.**  16.11.2026"user: I don't have a goal in itself to make no shadows. The shadow looks, in principle, like a good thing". The Ryzen frames are traced and GI, and the shadow under the torch is still darker than the wall next to it by about a 5–20 time (rough measurement);  Mac tracing and GI no reflected light from the wall. The question of shadow strength on Mac is open - the task of the light engine, not the torch. Light lifting from 10 to 22 cm did not remove it: the proportion of dark pixels in the lower half of frames is the same (5,4 → 6,1 %, 28,2 → 31,0 %, 40,3 → 40,1 %). Reason: The head stands between the light and the wall under the torch at any height of the point. In a real torch, a flame about 30 cm high covers the head and shines on the wall and floor from the sides; the shadow beneath it is only the soft shadow of the shaft. A single point light above the head cannot do this. Selection of position stopped; method - the head and baton do not obscure their lamp (correction of the passage of the lamp shadows in the engine) or a fraction of light in the shadow of this lamp. On Metal, the lamp shadow is hard by default, so a soft edge of shadow (`source_cm`) won't help there.
+- **Island in play (Ryzen, 15.11.2026).** Nine species old and new set, frame and clip: three in the temple, the temple hall, two dungeons, cave, tavern, cave with a lamp 500 (storage `wall-torch/model/working-21`). Layer applied: 119 models, 99 lamps. The temple’s frames became darker at 18–57 % and red (R/G 2,1–2,4 → 2,6–3,8): the halo has gone, and the limit of light near extinguishes the wall near the torch. In bright places (tavern) flames are poorly read - the same remark of the reviewer P5. The reviewer didn't look at the island.
+- **Two torches of the island remain original:** 3047 (36663, 5346, 29601) and 7860 (49034, 5148, 17802). Under their fire, there are other objects in the database — two barrels under sparks and a lamp under a flame — and the layer cannot remove such a fire. You need a layer operation "to hide the visual in place".
+- **Copy – from simulation frames (16.11.2026, `torch-model-12`, not included).**  `OWN_TORCH_SOOT` effect plays `OWN_SMOKE_WISPY.TGA` thin club of `smoke-*` part instead of port smoke sprit; color and density recalculated under gray atlas ([smoke-note](../smoke/README.md)). The set needs a piece `smoke-*`.
+- **The heat breathes slowly** (`emberBreath`), flashing. If it is not read live - the engine is modified.
+- **No ragged fibers:** on the concept from the winding sticks out the pile, the model edge is torn only by geometry.
+- **Other worlds** —  `ADDONWORLD` 170 wall torches, `DRAGONISLAND` 88,  `OLDWORLD` 21: The layers are written only for the `NEWWORLD`.
 
-## Как пересобрать
+## How to reassemble
 
 ```sh
 W="uv run --no-project --with numpy --with pillow --with scipy python scripts/content/mesh3d/wall_torch_set.py"
@@ -149,11 +149,11 @@ uv run --no-project --with numpy --with pillow --with scipy python scripts/conte
   compose torch-model-view-13 working-15 torch-model-13
 ```
 
-Игра читает набор по `OPENGOTHIC_CONTENT=~/.local/share/gothic-ai/content-staging/torch-model-view-13`; нужен бинарник с правками слоя `visual` и `offset_cm` (`main` от 14.11.2026). Включение в рабочий контент — решение пользователя: `compose working-<n> working-15 torch-model-13`, затем `enable working-<n>`. Цена — `scripts/perf-content.sh <набор без места> <набор с ним> xardas`.
+The game reads the set `OPENGOTHIC_CONTENT=~/.local/share/gothic-ai/content-staging/torch-model-view-13`; you need a binary with edits of the `visual` and `offset_cm` (`main` from the 14.11.2026). Including in the working content – the user’s decision: `compose working-<n> working-15 torch-model-13`, then `enable working-<n>`. Cost — `scripts/perf-content.sh <набор без места> <набор с ним> xardas`.
 
-## Где что лежит
+## Wherever there is
 
-- Исходники `image_gen` — `~/.local/share/gothic-ai/content-sources/wall-torch-model/`: концепты 1–8, плитки `OWN_TORCH_WOOD`, `OWN_TORCH_TOW`.
-- Сборка — `~/.local/share/gothic-ai/content-staging/wall-torch-model/{tiles,build/torch}`, части `torch-model-1…11`.
-- Кадры и клипы — хранилище, `wall-torch/model/`.
-- Запись модели — `data/content/prop-models.jsonl`, `wall-torch-model`.
+-  `image_gen` — `~/.local/share/gothic-ai/content-sources/wall-torch-model/`: 1–8 concepts, tiles `OWN_TORCH_WOOD`, `OWN_TORCH_TOW`.
+- Assembly - `~/.local/share/gothic-ai/content-staging/wall-torch-model/{tiles,build/torch}`, parts `torch-model-1…11`.
+- Footage and clips - storage, `wall-torch/model/`.
+- Recording of the model — `data/content/prop-models.jsonl`, `wall-torch-model`.

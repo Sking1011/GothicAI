@@ -1,235 +1,235 @@
-# Подшаг 1в: маска реактивности TAA (10.11.2026)
+# Stepping 1c: reactivity mask TAA (10.11.2026)
 
-Подшаг 1в [плана графики](../../../docs/graphics-plan.md), по [замыслу](README.md). Маска собрана; **пользователь принял вид 2026-11-10** по клипам 1, 2, 3 и 5 «без маски | с маской», с этого дня она включена по умолчанию. Цена на Mac была выше цели (+0,44…0,71 мс при +0,2 мс); пользователь принял её 2026-11-10, поиск причины записан долгом [#1163](https://github.com/kaifaty/GothicAI/issues/1163). 11.11 причина найдена и исправлена: по мерке долга цена теперь +0,17…0,18 мс ([`mac-cost.md`](mac-cost.md)).
+Step 1 in [schedule](../../../docs/graphics-plan.md), by [design](README.md). Mask assembled; **user look 2026-11-10** in the video clips 1, 2, 3 and 5 "without a mask | mask", from this day it is turned on by default.  Mac price was above target (+0,44…0,71 ms at +0,2 ms); user has accepted her 2026-11-10, the search for the cause is recorded by duty [#1163](https://github.com/kaifaty/GothicAI/issues/1163). 11.11 the reason was found and corrected: by the measure of debt, the price is now +0,17…0,18 ms ([`mac-cost.md`](mac-cost.md)).
 
-## Что сделано
+## Work completed
 
-- **Маска.** `taa.reactive` — R8 во внутреннем разрешении, очистка нулём, второе вложение прохода полупрозрачного (`Renderer::draw`). Варианты шейдеров пишут в неё под тем же смешиванием, что и цвет (`main.frag`):
+- **Mask.** `taa.reactive` — R8 in internal resolution, zero cleaning, second insert of the semitransparent passageway (`Renderer::draw`). Shader variants are written in it under the same mixing as the color (`main.frag`):
 
-  | Вариант | Выход в маску | Смешивание |
+  | Variant | Mask-wearing | Mixing |
   |---|---|---|
-  | `_f`, прозрачное | `vec4(w, 0, 0, a)` | SrcAlpha, 1 − SrcAlpha |
-  | `_e`, добавленный свет | `vec4(w·e, 0, 0, a)`, где `e = saturate(яркость / Lref)` | SrcAlpha, One |
-  | `_x`, призраки | 0 | без смешивания |
+  | `_f`, transparent | `vec4(w, 0, 0, a)` | SrcAlpha, 1 − SrcAlpha |
+  | `_e`, light-up | `vec4(w·e, 0, 0, a)`, where `e = saturate(яркость / Lref)` | SrcAlpha, One |
+  | `_x`, ghosts | 0 | mixless |
 
-  Новых вариантов шейдеров нет. Вложение создаётся и без TAA, потому что конвейеры всегда пишут два выхода. Отладочные проходы GI после полупрозрачного ставят свой проход с одним вложением.
-- **Вес материала `w`.**
-  - Меши: `Material::taaReactive` даёт 1 только при анимации текстуры (кадры или прокрутка UV), иначе 0. Вес лежит в поле `reactive` данных корзины, на месте `padding2`.
-  - Частицы: `ParticleFx::taaReactive` даёт 1. Передаётся 4 байтами push-данных `main_pfx_f`/`_e`.
-  - Дождь и снег: 0, по имени эффекта — `SNOW` или `RAIN` без `FIRE`.
-  - Спрайты и декали вобов: по правилу меша.
-  - `1/Lref` лежит в данных сцены.
-- **Резолв** (`taa_resolve.frag`).
-  - `k = max(r, rPrev)`, где `r = min(маска, потолок)`, а `rPrev` — альфа истории в точке `histUv`.
-  - Доля нового кадра — `mix(0,1, 1, k)`; вес по обратной яркости ослаблен множителем `(1 − k)`.
-  - В альфу истории пишется маска этого кадра, в том числе при сбросе и выходе за экран.
-  - Те же веса повторяет `Taa::resolveWeights`. При маске 0 они совпадают с прежними.
-- **Выключатель и отладка.**
-  - `[INTERNAL] taaReactive=0` выключает маску; `OPENGOTHIC_TAA_REACTIVE=0|1` сильнее настройки. В журнале строка `render: taa reactive = 0|1, max, lref`.
-  - Вид маски `OPENGOTHIC_TAA_REACTIVE_VIEW=1`: чёрное — ровно 0, красное до белого — от 0 до 1.
-  - Для стенда: потолок `OPENGOTHIC_TAA_REACTIVE_MAX` (0,9) и `OPENGOTHIC_TAA_REACTIVE_LREF` (0,25).
-- **Стенд.**
-  - `scripts/bench/taa-reactive-stills.bench` — кадры вида маски.
-  - `scripts/bench/taa-reactive-clips.bench` — клипы.
-  - Замер — [`metrics.py`](metrics.py).
-  - Команда `stats` получила `mana` и `circle`.
-- **Отступления от замысла** — в [заметке](README.md#отступления-при-сборке).
+  No new shader options. An attachment is made without TAA, because pipelines always write two outputs.  GI debugging passes after translucent put their pass with one attachment.
+- **Weight of material `w`.**
+  - Meshes: `Material::taaReactive` only gives 1 when texture animations (frames or scrolling UV) are performed, otherwise 0. The weight lies in the `reactive` field of the data basket, in place `padding2`.
+  - Particles: `ParticleFx::taaReactive` gives 1. Transmitted by 4 bytes of push data `main_pfx_f`/`_e`.
+  - Rain and snow: 0, for effect - `SNOW` or `RAIN` without `FIRE`.
+  - Sprites and decals of wobs: according to the rule of the mesh.
+  - `1/Lref` lie-in.
+- **Resolution** (`taa_resolve.frag`).
+  - `k = max(r, rPrev)`, where `r = min(маска, потолок)` and `rPrev` are the alpha history at the point `histUv`.
+  - Share of new frame — `mix(0,1, 1, k)`; reverse brightness weight is weakened by multiplier `(1 − k)`.
+  - In the alpha of history, the mask of this frame is written, including when resetting and going behind the screen.
+  - Same weights repeat `Taa::resolveWeights`. With the 0 mask, they are the same as before.
+- **Switch and debug.**
+  - `[INTERNAL] taaReactive=0` mask off; `OPENGOTHIC_TAA_REACTIVE=0|1` more-tune. In the magazine line `render: taa reactive = 0|1, max, lref`.
+  -  `OPENGOTHIC_TAA_REACTIVE_VIEW=1` mask: black – exactly 0, red to white – from 0 to 1.
+  - For the test bench: ceiling `OPENGOTHIC_TAA_REACTIVE_MAX` (0,9) and `OPENGOTHIC_TAA_REACTIVE_LREF` (0,25).
+- **Test setup.**
+  - `scripts/bench/taa-reactive-stills.bench` — mask-frame.
+  - `scripts/bench/taa-reactive-clips.bench` — clips.
+  - Measurement — [`metrics.py`](metrics.py).
+  - The `stats` team received `mana` and `circle`.
+- **Deviation from design** — in [note](README.md#assembly-departures).
 
-## Проверки (ход 1)
+## Checks (progress 1)
 
-- **`gothic-taa-test`** проходит, 11 430 проверок.
-  - При маске 0 веса равны прежним на 20 парах яркостей.
-  - Искра яркости 5 на фоне 0,2 при маске 0,9 сохраняет 0,87 своего света над фоном; без маски — 0,02.
-- **Вид маски, Ryzen 1920×1080** (кадры `shots/view-3/`, обычные — `shots/frame-3/`):
-  - ночной факел — 23 462 пикселя маски, стена 0;
-  - жаровни гавани ночью — 69 256 пикселей: пламя до 1, дым частично по непрозрачности;
-  - костёр днём — 23 176 пикселей;
-  - водопад под башней Ксардаса — брызги и пена помечены, непрозрачные струи с прокруткой UV — нет (вне 1в);
-  - вода на берегу — 0.
-- **Неподвижное полупрозрачное = 0.**
-  - Корона факела, неподвижный спрайт, в маске 0.
-  - Проба «вес всех мешей и спрайтов 1» добавляет на этом кадре 51 642 пикселя (`shots/probe-mesh-ryzen/`).
-- **Дождь не проверен картинкой.**
-  - Погоды в движке нет.
-  - Руна грозы срабатывает (`T_MAGRUN_2_STMSHOOT`), но капель OpenGothic не рисует: кадра нет.
-  - Вес 0 для `MFX_THUNDERSTORM_RAIN` и `SNOW` задан правилом по имени эффекта; картинкой это правило не проверено.
-- **SrcAlpha второго вложения берётся из альфы его же выхода.** Проверено пробой, где выход маски у прозрачного получал альфу 1:
-  - Metal: дым стал сплошными белыми квадратами, значений ≥ 0,5 — 26 731 пиксель против 1 380 (`shots/probe-mac/`);
-  - Vulkan: 84 692 пикселя против 4 867 (`shots/probe-ryzen/`).
-  - Кадр вида маски на Metal — `shots/mac-view-1/`.
-- **Без маски кадр как у `main`** (`streaming-shots`, Ryzen, 800×600): 5 прогонов `main` (`915a429e8`) против 4 прогонов с маской 0.
-  - Рынок, гавань и остров дают 0 изменённых пикселей хотя бы в одной паре.
-  - Лес — не меньше 1 пикселя (на 1 уровень). Пары `main`–`main` в лесу тоже ни разу не дали 0: 0 из 10, лучшие — 1–2 пикселя на 1 уровень. Значит, 1 пиксель — шум стенда.
-- **С маской кадр без частиц не меняется.** Маска 1 против маски 0: рынок 0 и гавань 0. В лесу и на острове есть частицы (светлячки, дальний огонь), отличия только на них: в лесу 1 198 пикселей, до 117 уровней.
-- **1920×1080 не повторяется на самом `main`.** Два прогона `main` расходятся в гавани на 401 775 пикселей, в лесу на 771 352. Починка стенда — отдельная задача.
-- **Vulkan validation с синхронизацией** (кадры факела и гавани, 1920×1080).
-  - С маской: 115 сообщений, все — RAW в `vkCmdDispatch` (compute), плюс одна ошибка раскладки при отправке.
-  - У `main` 287 сообщений тех же двух видов.
-  - К проходу полупрозрачного и резолву сообщений нет.
+- **`gothic-taa-test`** passes 11 430 inspections.
+  - With a 0 mask, the weights are equal to the same on 20 pairs of brightnesses.
+  - The spark of 5 brightness against the background of 0,2 with the 0,9 mask keeps the 0,87 of its light above the background; maskless — 0,02.
+- **Mask-like, Ryzen 1920×1080** ( `shots/view-3/` footage, routine — `shots/frame-3/`):
+  - night torch – 23 462 mask pixel, wall 0;
+  - harbour braziers at night - 69 256 pixels: flames up to 1, smoke partly due to opacity;
+  - fire during the day - 23 176 pixels;
+  - waterfall under Xardas tower - splashes and foam tagged, opaque scrolling jets UV - No (outside 1in);
+  - beach-water — 0.
+- **A fixed, translucent = 0.**
+  - Crown of the torch, motionless sprite, masked 0.
+  - The "weight of all 1 intersections and sprites" sample adds a 51 642 pixel to this frame (`shots/probe-mesh-ryzen/`).
+- **Rain not checked by picture.**
+  - Weather's not in the engine.
+  - Thunderstorm rune works (`T_MAGRUN_2_STMSHOOT`), but OpenGothic drop doesn't draw: no frame.
+  -  0 weight for `MFX_THUNDERSTORM_RAIN` and `SNOW` is given by the rule name of the effect; this rule is not checked by the picture.
+- **SrcAlpha the second investment is taken from the alpha of its own output.** Checked by a breakdown where the mask output from the transparent received alpha 1:
+  - Metal: the smoke became solid white squares, values ≥ 0,5 — 26 731 pixel vs 1 380 (`shots/probe-mac/`);
+  - Vulkan: 84 692 pixel-op 4 867 (`shots/probe-ryzen/`).
+  - The mask's image Metal — `shots/mac-view-1/`.
+- **Without a mask, the frame is like `main`** (`streaming-shots`, Ryzen, 800×600): 5  `main` (`915a429e8`) runs against 4 mask runs 0.
+  - The market, harbor and island give 0 altered pixels in at least one pair.
+  - Forest - not less than 1 pixel (1 level).  `main`–`main` pairs in the forest have never given 0: 0 from 10, the best 1–2 pixels to 1 level. So, 1 pixel is the noise of the test bench.
+- **The mask frame without particles does not change.**  1 mask vs 0 mask: 0 market and harbor 0. In the forest and on the island there are particles (fireflies, long-range fire), the only differences are on them: in the forest 1 198 pixels, up to 117 levels.
+- **1920×1080 never repeat itself `main`.** Two `main` runs diverge in the harbor on 401 775 pixels, in the forest on the harbour 771 352. Repairing the test bench is a separate task.
+- **Vulkan validation synchronized** (harbour and torch-frame, 1920×1080).
+  - Mask: 115 messages, all RAW in `vkCmdDispatch` (compute), plus one layout error when sending.
+  -  `main` 287 messages are of the same two kinds.
+  - There are no messages to the semi-transparent passage and the resolution.
 
-## Клипы
+## Clips
 
-Ryzen, Vulkan, 1920×1080, сценарий `scripts/bench/taa-reactive-clips.bench` со слоем искр факела (`OPENGOTHIC_CONTENT=reports/content/remaster/wall-torch/particles/content`; на Ryzen слой подхватился: `vob layer … applied added=2`). Четыре прогона:
+Ryzen, Vulkan, 1920×1080,  `scripts/bench/taa-reactive-clips.bench` script with a layer of sparks of torch (`OPENGOTHIC_CONTENT=reports/content/remaster/wall-torch/particles/content`; the Ryzen layer caught up: `vob layer … applied added=2`). Four runs:
 - `OPENGOTHIC_TAA_REACTIVE=0`;
 - `OPENGOTHIC_TAA_REACTIVE=1`;
-- `=1` с видом маски;
-- `OPENGOTHIC_TAA=0` для замера.
+- `=1` masked;
+- `OPENGOTHIC_TAA=0` measurement.
 
-Склейки «без маски | с маской» (3840×1080, слева без маски) и клипы вида маски лежат в `shots/clips-joined/` (в git не идут):
+Slugs "without a mask | with a mask" (3840×1080, left without a mask) and clips of the mask type lie in `shots/clips-joined/` (in git do not go):
 
-| Клип | Файл склейки | Файл вида маски |
+| clip | Plug file | Mask-view file |
 |---|---|---|
-| 1. Ночь, факел с искрами в 2 м, камера стоит | `rv-1-torch-off-on.mp4`; крупный план искр — `rv-1-torch-zoom-off-on.mp4` (зона 220×330 над пламенем, ×3 без сглаживания, слева без маски); потолок — `rv-1-torch-max090-max095.mp4` | `rv-1-torch-view.mp4` |
-| 2. Тот же факел, камера проходит мимо | `rv-2-torch-pass-off-on.mp4` | `rv-2-torch-pass-view.mp4` |
-| 3. Жаровни гавани днём: огонь и дым на фоне неба, слева вода; камера стоит | `rv-3-smoke-day-off-on.mp4` | `rv-3-smoke-day-view.mp4` |
-| 4. Огненный шар ночью на мостовой рынка: камера за правым плечом героя, овца в 12 м; шар пролетает через кадр, вспышка попадания остаётся в кадре | `rv-4-fireball-off-on.mp4` | `rv-4-fireball-view.mp4` |
-| 5. Водопад под башней Ксардаса днём | `rv-5-waterfall-off-on.mp4` | `rv-5-waterfall-view.mp4` |
+| 1. Night, torch with sparks in 2 m, camera standing | `rv-1-torch-off-on.mp4`; close-up of sparks - `rv-1-torch-zoom-off-on.mp4` (zone 220×330 above the flame, ×3 without smoothing, left without mask); ceiling — `rv-1-torch-max090-max095.mp4` | `rv-1-torch-view.mp4` |
+| 2. Same torch, camera goes by | `rv-2-torch-pass-off-on.mp4` | `rv-2-torch-pass-view.mp4` |
+| 3. Fire the harbor during the day: fire and smoke against the sky, on the left water; camera | `rv-3-smoke-day-off-on.mp4` | `rv-3-smoke-day-view.mp4` |
+| 4. Fireball at night at the bridge market: camera behind the right shoulder of the hero, a sheep in 12 m; the ball flies through the frame, the flash hit remains in the frame | `rv-4-fireball-off-on.mp4` | `rv-4-fireball-view.mp4` |
+| 5. Waterfall under Xardas Tower during the day | `rv-5-waterfall-off-on.mp4` | `rv-5-waterfall-view.mp4` |
 
-- Контроль «берег с водой» снят в клипе 3: тот же кадр, вода слева.
-- Дождя нет: движок его не рисует, клип пропущен.
-- Исходные клипы прогонов — `shots/clips-off/`, `clips-on/`, `clips-view/`, `clips-taa0/`. Клип 4 переснят дважды, итоговый — `shots/c4b-off/`, `c4b-on/`, `c4b-view/`: первые два (сумерки на дороге у фермы) снимались сквозь траву у камеры, шар выходил мелким на втором плане.
+- Control "shore with water" shot in the clip 3: the same frame, water on the left.
+- No rain: the engine does not draw it, the clip is missed.
+- Original clips of runs — `shots/clips-off/`, `clips-on/`, `clips-view/`, `clips-taa0/`. The video 4 reshot twice, the final — `shots/c4b-off/`, `c4b-on/`, `c4b-view/`: the first two (twilight on the road at the farm) were shot through the grass at the camera, the ball came out small in the background.
 
-**Что видно** (оценка Claude, кадры и вырезки по клипам):
+**What do you see** (Claude score, footage and clippings):
 
-1. **Факел.** Главное отличие шага. Без маски искры над пламенем — тусклые тёмно-красные точки. С маской они яркие и такие же, как без TAA (вырезка 200×330 над пламенем, кадры 30/60/90/150). Язык пламени с маской резче, ближе к кадру без TAA. Стена и корона не изменились. Следа за пламенем нет.
-2. **Проход камеры.** Пламя и фон стены одинаково чёткие в обеих половинах; шлейфа за пламенем при сдвиге камеры не видно ни с маской, ни без. Отличия мелкие и тонут в бликах короны.
-3. **Дым днём.**
-   - Дым с маской движется резче, клубы не тянутся. Карта межкадровой разницы у дыма похожа на кадр без TAA.
-   - Цена — немного больше мерцания у веток дерева, видимых сквозь правый столб дыма. Это та ловушка замысла: фон за редким дымом теряет часть сглаживания.
-   - Следа нет. Мерцание держится на уровне кадра без TAA (замер ниже), поэтому круг настройки веса дыма не делал.
-   - Вода и всё неподвижное не изменились.
-4. **Огненный шар.** Ночь, мостовая рынка, камера за правым плечом.
-   - Без маски за шаром тянется красный хвост истории, клубы размыты.
-   - С маской клубы шара и вспышки жёлто-белые и резкие, хвост короче, огонь ярче.
-   - Вспышка у фонаря в 12 м видна в обеих половинах; с маской её клубы не размазываются при угасании.
-   - Мостовая и дома не изменились.
-5. **Водопад.** Брызги и пена помечены (анимированный полупрозрачный меш), поэтому с маской они чуть резче и зернистее. Непрозрачные струи не изменились.
+1. **Torch.** The main difference of the step. Without a mask sparks over the flames – dim dark red dots. With a mask, they are bright and the same as without TAA (200×330 clipping over the flame, footage 30/60/90/150). Flame tongue with mask sharper, closer to the frame without TAA. The wall and crown haven't changed. There's no trail of flames.
+2. **Camera pass.** The flames and background of the walls are equally clear in both halves; the plume after the flame when the camera shifts is not visible with a mask or without. The differences are small and drown in the glare of the crown.
+3. **Smoke during the day.**
+   - The masked smoke moves sharper, the clubs don't stretch. Map of the interframe difference in smoke is similar to a frame without TAA.
+   - Price: A little more flickering at the tree branches visible through the right column of smoke. This is the design trap: the background behind the rare smoke loses some of the smoothing.
+   - No sign. The flicker is kept at the frame level without TAA (measurement below), so the smoke weight setting circle did not make the smoke.
+   - Water and everything that is still have not changed.
+4. **Fireball.** Night, the bridge market, the camera behind the right shoulder.
+   - Without a mask, the red tail of history stretches behind the ball, the clubs are blurred.
+   - With a mask, ball clubs and flashes are yellow-white and sharp, tail shorter, fire brighter.
+   - Flash at the lantern in 12 m is visible in both halves; with a mask, her clubs don't smear when they fade.
+   - Bridge and houses haven't changed.
+5. **Waterfall.** Sprays and foam are marked (animated translucent pouch), so with a mask they are slightly sharper and grainier. The opaque jets haven't changed.
 
-## Ограничители
+## Restrictions
 
-Замер — `metrics.py` по клипам (H.264, 1920×1080).
-- **Свет искр:** в зоне 160×300 над пламенем избыток красного каждого пикселя над его медианой по клипу — то, что проходит мимо неподвижной стены и неба.
-  - «Сумма» — избыток выше 10 уровней, сложенный за кадр и усреднённый по кадрам.
-  - «Пик» — наибольший избыток в кадрах 30/60/120/150, как в замере факела.
-- **Мерцание:** средняя `|F(k) − F(k−1)|` яркости там, где вид маски у дыма от 0,03 до 0,5 (без пламени).
+Measuring - `metrics.py` on clips (H.264, 1920×1080).
+- **Light sparks:** in the 160×300 zone above the flames of the excess red of each pixel above its median in the clip - something that passes by the fixed wall and sky.
+  - "Amount" - excess above 10 levels, folded per frame and averaged by personnel.
+  - "Peak" - the largest excess in 30/60/120/150 frames, as in the measurement of the torch.
+- **Twinkle:** average `|F(k) − F(k−1)|` brightness where the mask is seen in smoke from 0,03 to 0,5 (without flame).
 
-| Ограничитель | Цель | Без TAA | Маска 0 | Маска 1 | Итог |
+| Limiter | Goal | No TAA | Mask 0 | Mask 1 | Outcome |
 |---|---|---|---|---|---|
-| Свет искр, пик, доля от кадра без TAA | ≥ 0,8 | 1 (167) | 0,30 (50) | **0,81** (135) | выполнено |
-| Свет искр, сумма, доля от кадра без TAA | ≥ 0,8 | 1 | 0,21 | **0,66** | не дотягивает (см. ниже) |
-| Мерцание за дымом, уровни на кадр | рядом с уровнем без маски | 1,10 | 0,98 | 1,13 | +15 % к маске 0, на уровне кадра без TAA |
-| Потолок 0,95 (`OPENGOTHIC_TAA_REACTIVE_MAX=0.95`): пик / сумма света искр / мерцание за дымом | для выбора | 1 / 1 / 1,10 | 0,30 / 0,21 / 0,98 | **0,81 / 0,66 / 1,13** | не отличается от 0,9 (0,81 / 0,66 / 1,13) |
-| То же на воде (контроль, маска 0) | без изменений | 2,54 | 1,25 | 1,25 | без изменений |
-| То же на неподвижном остальном | без изменений | 0,186 | 0,185 | 0,185 | без изменений |
-| Цена GPU кадра, Ryzen 1080p, против `main` | ≤ +0,1 мс | — | +0,03 / +0,01 / −0,02 | +0,03 / +0,01 / +0,01 | выполнено |
-| Цена тронутых проходов на Mac, против `main` | ≤ +0,2 мс | — | +0,54 / +0,63 (вложение при маске 0) | до правки +0,44 (гавань) / +0,71 (рынок); после правки 11.11 **+0,18 / +0,17** (`span` Translucent + TAA против сборки без маски в том же прогоне) | **выполнено после правки 11.11** ([`mac-cost.md`](mac-cost.md)); кадр остаётся дороже сборки без маски на 0,31–0,34 мс — резолв, долг [#1163](https://github.com/kaifaty/GothicAI/issues/1163) |
+| Light sparks, peak, fraction of the frame without TAA | ≥ 0,8 | 1 (167) | 0,30 (50) | **0,81** (135) | accomplished |
+| Light sparks, amount, fraction of the frame without TAA | ≥ 0,8 | 1 | 0,21 | **0,66** | it is not enough (see below) |
+| Flicker by smoke, levels per frame | near-level | 1,10 | 0,98 | 1,13 | +15 % to the mask 0, at frame level without TAA |
+| Ceiling 0,95 (`OPENGOTHIC_TAA_REACTIVE_MAX=0.95`): peak/sum of light sparks/shimmering behind smoke | choice | 1 / 1 / 1,10 | 0,30 / 0,21 / 0,98 | **0,81 / 0,66 / 1,13** | no different 0,9 (0,81 / 0,66 / 1,13) |
+| Same thing on the (water control, mask 0) | changeless | 2,54 | 1,25 | 1,25 | changeless |
+| Same thing on the rest of the stationary | changeless | 0,186 | 0,185 | 0,185 | changeless |
+| Cost GPU frame Ryzen 1080pagainst `main` | ≤ +0,1 ms | — | +0,03 / +0,01 / −0,02 | +0,03 / +0,01 / +0,01 | accomplished |
+| Price of touched passes on Mac, against `main` | ≤ +0,2 ms | — | +0,54 / +0,63 (mask-lay 0) | before editing +0,44 (harbour) / +0,71 (market); after editing 11.11 **+0,18 / +0,17** (`span` Translucent + TAA vs. maskless assembly in the same run) | **post-edited 11.11** ([`mac-cost.md`](mac-cost.md)); frame remains more expensive than the assembly without a mask on 0,31–0,34 ms – resolution, debt [#1163](https://github.com/kaifaty/GothicAI/issues/1163) |
 
-**Почему сумма света — 0,66, а не 0,8.** Потолок маски 0,9 оставляет истории 9 % веса. Искра, которая в следующем кадре уже в другом пикселе, теряет часть света на первом кадре и весь — на обрезке истории следующего. Пик держится, а слабые края искр и дальние искры тянут сумму вниз. Подгонку потолка и `Lref` не делал: в клипах нет следа, а сумма — не цель замысла, цель — пик по методике факела. Прогон с потолком 0,95 это подтвердил: числа не сдвинулись (пик 0,809 против 0,806, сумма 0,659 против 0,661, мерцание 1,13 против 1,13).
-- **Почему потолок не помогает.** Искры его не достигают: по клипу вида маски наибольшая маска в зоне искр — медиана 0,67 по кадрам, ни один пиксель не доходит до 0,9.
-- **Что ограничивает.** Вес мелкой искры `e·a`: её добавленный свет с прозрачностью частицы меньше `Lref`.
-- **Где рычаг.** Если пользователь сочтёт искры тусклыми, крутить нужно `Lref` или вес частиц, а не потолок. Это за рамками хода, умолчания не трогал.
+**Why is the sum of light 0,66not 0,8.**  0,9 mask ceiling leaves 9 history % weight. The spark, which in the next frame is already in another pixel, loses some of the light in the first frame and all of it on the clipping of the story of the next one. The peak holds, and weak edges sparks and distant sparks pull the sum down. Fitting the ceiling and `Lref` did not: in the clips there is no trace, and the amount is not the purpose of the plan, the goal is the peak according to the torch method. Ceiling run 0,95 this is confirmed: the numbers have not moved (peak 0,809 against 0,806, sum 0,659 against 0,661,shimmering 1,13 against 1,13).
+- **Why the ceiling doesn't help.** Sparks do not reach it: according to the video of the mask type, the largest mask in the spark zone is the median 0,67 by frames, no pixel reaches the maximum 0,9.
+- **What limits.** Weight of `e·a` small spark: its added light with particle transparency is less `Lref`.
+- **Where's the lever.** If the user finds the sparks to be dull, the spin should be `Lref` or particle weight, not the ceiling. It's off the line, I didn't touch the silence.
 
-Пара для выбора — `shots/clips-joined/rv-1-torch-max090-max095.mp4`: факел, слева 0,9, справа 0,95, прогоны `clips-on/` и `clips-on-max095/`. Глазом половины не различаются.
+Pair to choose from - `shots/clips-joined/rv-1-torch-max090-max095.mp4`: torch, left 0,9, right 0,95, `clips-on/` runs and `clips-on-max095/`. The eyes of the half are different.
 
-## Цена
+## Cost
 
-**Разбор и правка цены на Mac (11.11.2026) — [`mac-cost.md`](mac-cost.md).**
-- **Что было.** На кадре маска стоила +0,55…0,80 мс. Почти вся надбавка Translucent шла от очистки маски в самом проходе: из-за неё GPU Apple обходил все тайлы экрана.
-- **Правка** (коммит `95036ab47`): маску очищает свой пустой проход перед полупрозрачным, а проход берёт её с загрузкой и сохранением.
-- **Цена после правки** на Mac (M1 Pro, против сборки без маски в том же прогоне, гавань / рынок):
-  - `span` Translucent + TAA **+0,18 / +0,17 мс** (было +0,57 / +0,62) — цель +0,2 выполнена;
-  - фрагменты +0,16 / +0,14 мс;
-  - кадр +0,34 / +0,31 мс; против `main` кадр дешевле на 0,21 / 0,29 мс.
-- **Что осталось** — код маски в резолве TAA: +0,14…0,16 мс фрагментов, причина не разобрана, долг #1163.
-- **Ryzen.** Проход очистки стоит 0,007–0,010 мс; разность кадра (+0,002…+0,026 мс) в пределах шума ±0,03.
-- **Вид не изменился.** На Metal стоп-кадры совпадают байт в байт; на Vulkan вид маски совпадает байт в байт; числа клипов 1 и 3 в пределах разброса повтора.
+**Analysis and adjustment of prices Mac (11.11.2026) — [`mac-cost.md`](mac-cost.md).**
+- **Previous state.** The mask cost +0,55…0,80 ms. Almost all of the Translucent premium came from cleaning the mask in the aisle itself: because of it, the GPU Apple bypassed all screen tiles.
+- **Change** ( `95036ab47`)committ: The mask cleans its empty passageway in front of the translucent one, and the passage takes it with loading and saving.
+- **Price after editing**  Mac (M1 Pro, vs. maskless assembly in the same run, harbor/market):
+  - `span` Translucent + TAA **+0,18 / +0,17 ms** ( +0,57 / +0,62) – the goal of +0,2 is fulfilled;
+  -  +0,16 / +0,14 ms;
+  - frame +0,34 / +0,31 ms;  `main` frame is cheaper on 0,21 / 0,29 ms.
+- **Remaining work** — mask code in TAA: +0,14…0,16 ms fragments, the reason is not disassembled, the debt #1163.
+- **Ryzen.** Cleaning passes cost 0,007–0,010 ms; frame difference (+0,002…+0,026 ms) within noise ±0,03.
+- **The view hasn't changed.** On Metal, stop frames match bytes to bytes;  Vulkan mask matching byte to byte; number of 1 and 3 clips within the repeat spread.
 
-`scripts/perf.sh harbour-night market forest` с `OPENGOTHIC_GPU_PASSES=1`, по два повтора. Среднее GPU, мс.
+`scripts/perf.sh harbour-night market forest`  `OPENGOTHIC_GPU_PASSES=1`, two repetitions each. Average GPU, ms.
 
-**Ryzen**, RTX 3080, Vulkan, 1920×1080, `main` (`915a429e8`) / маска 0 / маска 1:
+**Ryzen**, RTX 3080, Vulkan, 1920×1080, `main` (`915a429e8`) /  0 mask/mask 1:
 
-| | гавань ночью | рынок | лес |
+| | harbor | market | forest |
 |---|---|---|---|
-| кадр | 2,299 / 2,333 / 2,327 | 2,531 / 2,540 / 2,542 | 2,392 / 2,375 / 2,400 |
+| frame | 2,299 / 2,333 / 2,327 | 2,531 / 2,540 / 2,542 | 2,392 / 2,375 / 2,400 |
 | Translucent | 0,006 / 0,010 / 0,009 | 0,006 / 0,008 / 0,008 | 0,008 / 0,011 / 0,011 |
 | TAA | 0,144 / 0,150 / 0,152 | 0,121 / 0,128 / 0,129 | 0,119 / 0,123 / 0,127 |
 
-- Маска 1 против `main`: кадр +0,03 / +0,01 / +0,01 мс; проходы Translucent и TAA вместе +0,011 / +0,010 / +0,011 мс. Цель +0,1 мс выдержана.
-- Маска 1 против маски 0 — чтение маски в резолве: +0,001…0,004 мс на TAA.
-- Вложение оплачивается и при выключенной маске: +0,003 мс на Translucent и +0,004…0,007 мс на TAA.
+-  1 Mask vs. `main`: +0,03 / +0,01 / +0,01 ms;  Translucent and TAA passes together with +0,011 / +0,010 / +0,011 ms. Target +0,1 ms sustained.
+-  1 mask against 0 mask – reading the mask in a resolution: +0,001…0,004 ms TAA.
+- The investment is paid when the mask is turned off: +0,003 ms on Translucent and +0,004…0,007 ms on TAA.
 
-**Mac** (M1 Pro, Metal, Mac-сборка `build-perf`, окно 1728×1117).
+**Mac** (M1 Pro, Metal, Mac- `build-perf` assembly, window 1728×1117).
 
-### Круг экономии (после приёмки вида)
+### Circle of savings (after acceptance of the type)
 
-**Правка резолва.** Альфа истории — маска прошлого кадра — теперь берётся из центрального отсчёта Catmull-Rom (`tc12`), который резолв уже читает. Отдельная выборка `textureLod(history, histUv, 0).a` убрана, веса не менялись.
+**Editing the resolution.** The history alpha, a mask of the past frame, is now taken from the central countdown of Catmull-Rom (`tc12`), which the answer already reads. Separate `textureLod(history, histUv, 0).a` sample removed, weights unchanged.
 
-**Вид не изменился.** Клипы 1 и 3 с маской сняты после правки (`shots/cost-pass/clips-on-centertap/`). Для сравнения тот же код без правки снят на той же сборке `main` (`shots/cost-pass/clips-on-pre/`); повтор после правки (`clips-on-centertap-2/`) дал те же числа.
+**The view hasn't changed.**  1 and 3 mask clips removed after editing (`shots/cost-pass/clips-on-centertap/`). For comparison, the same code without edits was shot on the same assembly `main` (`shots/cost-pass/clips-on-pre/`); repeat after editing (`clips-on-centertap-2/`) gave the same number.
 
-| | пик света искр | сумма света искр | мерцание за дымом |
+| | sparkle | spark-sum | glimmer |
 |---|---|---|---|
-| до правки | 0,828 | 0,677 | 1,16 |
-| после правки | 0,828 | 0,677 | 1,16 |
+| edited | 0,828 | 0,677 | 1,16 |
+| post-edit | 0,828 | 0,677 | 1,16 |
 
-Прежние 0,81 / 0,66 / 1,13 сдвинулись от влитого `main` (35 файлов рендера, в том числе `scene.glsl`), а не от правки: до и после неё числа одинаковы до тысячных.
+Former 0,81 / 0,66 / 1,13 slipped `main` (35 render files including `scene.glsl`)and not the number of the thousand before and after the.
 
-**Серия.** Режимы: A — `main` на точке слияния (`a545f43a4`), O — маска 0, N — маска 1 с правкой; `harbour-night` и `market`. Правило то же: перед прогоном загрузка GPU < 30 % и чужой игры нет, после прогона < 30 %, иначе прогон не считается; не больше шести попыток.
-- Первый прогон серии (W0) не считался: он прогревает GPU.
-- Порядок A1 O1 N1 A2 O2 N2. Второй прогон O не прошёл ни за шесть попыток: после каждой загрузка была 32–85 %, чужие сессии грузили GPU.
-- N2 прошёл по правилу (25 % → 14 %), но лёг на 0,3–0,5 мс выше N1 по обоим проходам. Это след той же нагрузки, в счёт он не взят.
-- В счёт взяты чистые прогоны A1, A2, O1, N1.
+**Series.** Modes: A – `main` at the merging point (`a545f43a4`), O – 0, N – 1 mask with editing; `harbour-night` and `market`. The rule is the same: before running, download GPU < 30 % and no other game, after running < 30 %, otherwise the run is not considered; no more than six attempts.
+- The first run of the series (W0) was not considered: it warms up GPU.
+- Procedure A1 O1 N1 A2 O2 N2. The second run of O did not pass in six attempts: after each download was 32–85 %, other sessions were loaded GPU.
+- N2 passed the rule (25 % → 14 %), but lay down on 0,3–0,5 ms above N1 on both passes. It's a trace of the same load, it's not counted.
+- It's a net run A1, A2, O1, N1.
 
-Среднее GPU, мс (A1 / A2 / O1 / N1):
+Average GPU, ms (A1 / A2 / O1 / N1):
 
-| | гавань ночью | рынок |
+| | harbor | market |
 |---|---|---|
-| кадр | 17,81 / 17,49 / 18,09 / 17,98 | 21,62 / 21,34 / 22,42 / 23,03 |
+| frame | 17,81 / 17,49 / 18,09 / 17,98 | 21,62 / 21,34 / 22,42 / 23,03 |
 | Translucent | 3,33 / 3,28 / 3,53 / 3,47 | 4,27 / 4,26 / 4,54 / 4,56 |
 | TAA | 5,11 / 5,03 / 5,40 / 5,35 | 6,04 / 6,02 / 6,39 / 6,45 |
 
-**Цена по частям** (Translucent + TAA, мс; A — среднее двух прогонов):
+**Price by parts** (Translucent + TAA, ms; A = average of two runs):
 
-| Часть | гавань ночью | рынок |
+| Part part | harbor | market |
 |---|---|---|
-| само вложение и код маски, маска выключена (O − A) | +0,54 (+0,22 и +0,32) | +0,63 (+0,27 и +0,36) |
-| чтение маски в резолве (N − O) | −0,10 (шум) | +0,08 |
-| **всего, маска 1 против `main` (N − A)** | **+0,44** (+0,16 и +0,28) | **+0,71** (+0,29 и +0,42) |
+| the attachment and mask code, the mask is off (O - A) | +0,54 (+0,22 and +0,32) | +0,63 (+0,27 and +0,36) |
+| slap-dressing (N − O) | −0,10 (noise) | +0,08 |
+| ** 1 mask versus `main` (N − A)** | **+0,44** (+0,16 and +0,28) | **+0,71** (+0,29 and +0,42) |
 
-**Итог против цели: +0,44…0,71 мс при цели +0,2 мс — не выполнено.** С прошлым ходом (+0,60…0,62 против старого `main`) это сходится в пределах шума серии (±0,1 мс). Правка резолва заметной экономии не дала.
+**Outcome vs. goal: +0,44…0,71 ms at +0,2 ms target - not met.** With the previous move (+0,60…0,62 vs old `main`), this converges within the noise of the series (±0,1 ms). The correction of the resolution did not give significant savings.
 
-**Из чего цена (Translucent, +0,22…0,27 мс уже при выключенной маске).**
-- **Запись выхода маски у каждого фрагмента — не она.** Проверка — временная проба, которая выключала запись во вложение маской записи цвета (`setColorWriteMask(1, 0)` у конвейеров полупрозрачного; в ветку не вошла). Та же сборка, серия вперемешку с маской 1, четыре прогона: Translucent с пробой и без неё разошёлся на 0,01 мс в гавани и на 0,02 мс на рынке.
-- **Чтение маски в резолве — тоже не она:** N − O укладывается в шум.
-- **Почти вся цена — само присутствие вложения**, ещё до первой записи. Запись R8 в конце прохода — около 4 МБ на кадр; по пропускной способности M1 Pro это сотые доли миллисекунды, а не две десятых. Вероятное объяснение, не проверенное замером: на тайловом GPU Apple лишнее вложение увеличивает тайловую память на пиксель, тайлы мельчают, и проход с тысячами частиц платит за каждый тайл. Проверить это может захват GPU в Xcode (размер тайла, загрузка), это следующий круг.
+**What is the price (Translucent, +0,22…0,27 ms already with the mask off).**
+- **The mask of each fragment is not.** Check - a temporary test that turned off the record in the attachment mask recording color (`setColorWriteMask(1, 0)` pipelines translucent; branchless). Same build, series mixed with the mask 1, four runs: Translucent with and without a breakdown sold to 0,01 ms in the harbor and 0,02 ms in the market.
+- **Reading a mask in a resolution is not her either:** N − O clutter.
+- **Almost the entire price is the very presence of the investment**, before the first record. Recording R8 at the end of the aisle – about 4 MB per frame;  M1 Pro is a hundredth of a millisecond, not two-tenths of a second. A likely explanation not tested by measurement: on a GPU Apple tiles, extra attachment increases tiles memory per pixel, tiles are tinier, and a passage with thousands of particles pays for each tile. Check this can capture GPU in Xcode (tile size, download), this is the next round.
 
-**Из чего цена (TAA, +0,32…0,36 мс уже при выключенной маске).** Резолв на Mac собран в FP16 и упирается в память. Код маски в нём есть и при выключенной маске: ветка по push-данным, лишняя привязка R8 и выборка `texelFetch(reactive)`, которую компилятор может вычислять до выбора. Вероятная причина — регистры и занятость GPU (occupancy), а не байты: одна выборка R8 на пиксель — это 4 МБ.
+**What is the price (TAA, +0,32…0,36 ms already with the mask off).**  Mac resolution is collected in FP16 and rests on memory. The mask code is also in it when the mask is turned off: a branch on push data, an extra binding of R8 and a `texelFetch(reactive)` sample, which the compiler can calculate before selecting the data. The likely cause is GPU (occupancy), not bytes: one R8 sample per pixel is 4 MB.
 
-**Рычага, который не меняет замысел, в этом круге нет.**
-- Формат уже наименьший (R8).
-- Сохранять вложение нужно: его читает резолв.
-- Убрать запись выхода у фрагментов — ничего не даёт (проба).
-- Перенести маску в альфу кадра нельзя: `sceneLinear` — R11G11B10 без альфы, а переход на RGBA16F удвоит его трафик.
+**A lever that doesn't change the plan is not in this circle.**
+- The format is already the smallest (R8).
+- You need to save the attachment: it reads the resolution.
+- Remove the entry of the output from the fragments - does not give anything (sample).
+- Transfer the mask to the alpha frame is impossible: `sceneLinear` — R11G11B10 without alpha, and the transition to RGBA16F will double its traffic.
 
-**Варианты для решения пользователя:**
-1. **Принять цену** +0,4…0,7 мс на Mac. На 3080 маска стоит +0,01…0,03 мс.
-2. **Выключить маску на Metal.** Это почти ничего не даст, пока вложение и код маски остаются в проходе и резолве: выигрыш — только N − O, около 0,1 мс. Чтобы маска 0 стоила 0, нужны проход без второго вложения и вариант резолва без маски. Это новые варианты шейдеров (против замысла), их надо собрать и проверить на Metal: можно ли выход без вложения.
-3. **Разобрать захватом GPU в Xcode** размер тайлов прохода полупрозрачного и занятость резолва. Если подтвердится занятость, резолву с маской и без нужны отдельные варианты; если тайлы — маску стоит писать в отдельном лёгком проходе только для частиц. Это меняет порядок проходов и даёт свою цену (повторная растеризация частиц).
+**Options for a user decision:**
+1. **Accept the price** +0,4…0,7 pr Mac. On the 3080 mask is +0,01…0,03 ms.
+2. **Turn off the mask Metal.** This will give almost nothing, while the attachment and mask code remain in the aisle and the resolution: the gain is only N − O, about 0,1 ms. To make the 0 mask cost 0, you need a pass without a second attachment and a resolute option without a mask. These are new shaders (against the plan), they must be collected and checked on Metal: is it possible to exit without attachment.
+3. **Disassemble by capturing GPU in Xcode** size of tiles of the passage of the translucent and the employment of the resolution. If employment is confirmed, a resolution with a mask and without needing separate options; if tiles – the mask should be written in a separate light passage only for particles. This changes the order of passages and gives its (price re-rasterization of particles).
 
-**Решение пользователя 2026-11-10: принять цену и влить.** Вариант 3 (захват GPU и правка по найденной причине) записан долгом [#1163](https://github.com/kaifaty/GothicAI/issues/1163).
+** 2026-11-10 user decision: accept the price and pour.**  3 (GPU capture and editing for a reason) is recorded by debt [#1163](https://github.com/kaifaty/GothicAI/issues/1163).
 
-Ранние серии того же дня: A B A B на старом `main` (`915a429e8`) дала +0,60 / +0,62 мс. Ещё две серии без выбора тихого окна сорвала чужая нагрузка 87–92 %, их числа не используются.
+Early series of the same day A B A B on the old `main` (`915a429e8`) gave +0,60 / +0,62 ms. Two more series without a quiet window was torn off by someone else's load 87–92 %, their numbers are not used.
 
-## Ограничения
+## Limitations
 
-- **Маска только у прохода полупрозрачного.** Непрозрачное с анимацией текстуры (струи водопада) не помечено.
-- **Дождь** не проверен картинкой: в движке его нет.
-- **Спрайты-вобы** (короны, блики) получают 0, если их текстура не анимирована.
-- **MetalFX Temporal** маску не берёт (1г).
-- **Фон за редким дымом** с маской мерцает на уровне кадра без TAA (+15 % к маске 0).
-- **Сумма света искр** — 0,66 от кадра без TAA. Потолок 0,95 её не меняет: маска искр не доходит и до 0,9.
-- **Цена на Mac** после правки 11.11 — +0,17…0,18 мс на проходы Translucent и TAA (цель +0,2), но кадр дороже сборки без маски на 0,31–0,34 мс: код маски в резолве. Долг [#1163](https://github.com/kaifaty/GothicAI/issues/1163), [`mac-cost.md`](mac-cost.md).
+- **Mask only at the aisle of the translucent.** Opaque with animated texture (waterfall jets) not tagged.
+- **Rain** not checked by the image: it is not in the engine.
+- **Sprite-wob** (crowns, highlights) get 0 if their texture is not animated.
+- **MetalFX Temporal** he doesn't take a mask (1s).
+- **Background behind rare smoke** mask flickering at frame level without TAA (+15 % to mask 0).
+- **Sum of light sparks** — 0,66 frameless TAA. The ceiling 0,95 does not change it: the mask sparks do not reach 0,9.
+- **Price for Mac** after editing 11.11 — +0,17…0,18 ms  Translucent and TAA passes ( +0,2), but the frame is more expensive than the assembly without a mask on 0,31–0,34 ms: the mask code in the resolution. Duty [#1163](https://github.com/kaifaty/GothicAI/issues/1163), [`mac-cost.md`](mac-cost.md).
 
-## Что не проверено
+## What's not verified
 
-- Клип 3 снят без прохода героя: в кадре жаровен гавани камера стоит в 60 м от героя.
-- Второй чистый прогон маски 0 и маски 1 на Mac не снят: повторы сорвала чужая нагрузка на GPU. Цена на Mac стоит на одном чистом прогоне каждого из этих режимов.
+- Clip 3 shot without a hero: in the frame of the roast harbor camera is in 60 m from the hero.
+- Second clean run of the mask 0 masks 1 on Mac not removed: the repetitions tore off someone else's load on GPU. The price of Mac is on one net run of each of these modes.

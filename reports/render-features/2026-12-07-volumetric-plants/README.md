@@ -1,122 +1,122 @@
-# Исследование и план: объёмные 3D-растения и 3D V-сечение травинок (`GrassField`)
+# Research and Plan: Volumetric 3D Plants and 3D V Cross-section of Grass Grass (`GrassField`)
 
-Дата: 2026-12-07
-Ветка: `feat/grass-volumetric-plants`
-
----
-
-## 1. Как это выглядит сейчас — аудит плоских элементов
-
-По 4K-кадрам (`meadow_macro_close.png`, `meadow_topdown.png`, `east_forest_low.png`) и коду `OpenGothic/common/graphics/grass/`:
-
-1. **Луговые цветы и разнотравье (`KindFlower`, 8 видов):** в ближнем поясе (`0–14 м`) рисуются как **3 скрещённые вертикальные карточки** (`Flora3DNearLink = 5`, 18 вершин / 12 треугольников) с 2D-атласом. Сверху (`meadow_topdown.png`) и под углом 30–60° читается плоская «звёздочка из открыток» (`*`), у цветков нет горизонтальных 3D-чашечек, смотрящих в небо, и раскинутых 3D-листьев розетки. Кроме того, без локального `.dds`-атласа они откатываются на одиночную плоскую SDF-карточку.
-2. **Лесные папоротники (`KindFern`) и болотный рогоз (`KindCattail`):** рисуются **одной плоской карточкой** (`grassFernCard`, `grassCattailCard`) с `discard`. В `east_forest_low.png` на переднем плане слева плоская карточка папоротника сразу выдаёт картонность.
-3. **Ближние травинки (`GRASS_PLAIN`):** даже при 14 сегментах в длину остаются **плоской лентой шириной 2 вершины** — сбоку схлопываются в лист бумаги, без физического V-жёлоба.
+Date: 2026-12-07
+Branch: `feat/grass-volumetric-plants`
 
 ---
 
-## 2. Как решают в AAA и какие ловушки
+## 1. What it looks like now - auditing flat elements
 
-- **Гибрид 3D-меши вблизи + карточки вдали** (*Horizon Forbidden West*, *UE5*, *KCD2*):
-  - В ближнем поясе (`0–12 м`) цветов, папоротников и рогоза всего **`~300–800` экземпляров в кадре** (2–4% от травы).
-  - Настоящие 3D-меши (`140–216` треугольников на кустик) дают:
-    - честный 3D-силуэт с любого ракурса (включая вид сверху `90°` и макро `0.3 м`),
-    - **0 `discard`** (сплошные 3D-лепестки, стебли, вайи и листья работают с аппаратным `early_fragment_tests`, снижая pixel overdraw по сравнению с альфа-карточками!).
-  - **Ловушка внешних ассетов:** хранение мешей только в локальном кэше контента ломает автономность сборок и CI при синхронизации контента. Встроенная процедурная 3D-библиотека ботанических мешей (`Grass::buildFloraMeshLib()`, `< 180 КБ` VRAM, как `Grass::buildBladeAtlas()`) работает детерминированно на любой машине без внешних зависимостей.
-- **3D V-сечение травинки (3 вершины по ширине)** (*Ghost of Tsushima*, AMD GPUOpen):
-  - Левый край — углублённый центральный киль — правый край (`3*s + 1` вершин, `4*s - 2` треугольников).
-  - Даёт реальный 3D-объём при взгляде сбоку и раздельное освещение левой и правой полуграни при `0` `discard`.
-  - При ограничении на макро-квадрат (`lodDist < 60 см` → `0–2.6 м`, ~900 записей) добавляет всего ~`+50k` треугольников (`+2.8%`).
+By 4K frames (`meadow_macro_close.png`, `meadow_topdown.png`, `east_forest_low.png`) and code `OpenGothic/common/graphics/grass/`:
+
+1. **Meadow flowers and grasses (`KindFlower`, 8 species):** in the near belt (`0–14 м`) is drawn as **3 cross-card** (`Flora3DNearLink = 5`, 18 vertices / 12 triangles) with 2D atlas. On top (`meadow_topdown.png`) and at the angle of 30–60°, a flat "postcard star" (`*`) is read, the flowers do not have horizontal 3D cups looking up to the sky, and spread out 3D socket leaves. In addition, without a local `.dds` atlas, they roll back to a single flat SDF card.
+2. **Forest ferns (`KindFern`) and marsh horn (`KindCattail`):** are drawn **flat-card** (`grassFernCard`, `grassCattailCard`) with `discard`. In `east_forest_low.png` in the foreground on the left, a flat fern card immediately gives cardboardity.
+3. **Near grass (`GRASS_PLAIN`):** even in 14 segments, **flat-ribboned 2 vertex** remains in length – the side is collapsed into a sheet of paper, without a physical V trough.
 
 ---
 
-## 3. Архитектура в OpenGothic
+## 2. How to solve in AAA and what traps
 
-### Часть C — Физическое 3D V-сечение ближних травинок (`OPENGOTHIC_GRASS_VBLADE=0`)
-- В `grasspack.h` добавляется `appendVStrip(first, segs)` (`3*s + 1` вершин, `4*s - 2` треугольников).
-- `Clump3MacroLink = 12` (`< 60 см` квадрата → `0–2.6 м` луга): `3 × 12`-сегм 3D V-травинок (`111` вершин, `138` треуг.).
-- `Clump2MacroLink = 13` (`< 60 см` квадрата → `0–2.6 м` леса): `2 × 12`-сегм 3D V-травинок (`74` вершин, `92` треуг.).
-- В `grass.vert`: центральная жилка (`side == 0`) утоплена вдоль `-faceN` на `0.30 * across * sin(t * pi) * (1 - 0.30 * t)` (плавно сходит в ноль у корня и кончика), левый/правый края получают раздельную гранёную нормаль, проективный UV трапеции сохраняется на обеих полугранях, `offPrev` учитывает V-сдвиг для точных motion vectors.
-
-### Части A + B — 10-видовая библиотека настоящих 3D-растений (`OPENGOTHIC_GRASS_FLORA_MESH=0`)
-- Новый модуль `OpenGothic/common/graphics/grass/grassfloramesh.{h,cpp}` генерирует при инициализации `GrassField` единый статический GPU SSBO (`~160 КБ` VRAM) с **10 ботаническими 3D-мешами** (до `216` треугольников / `648` вершин на вид, **0 `discard`**):
-  0. **Ромашка (`Oxeye Daisy`)**: 3 изогнутых 3D-стебля, розетка прикорневых листьев, 3 наклонные 3D-чашечки по 10 объёмных лепестков + выпуклая золотистая сердцевина.
-  1. **Лютик (`Buttercup`)**: ветвящиеся 3D-стебли, пальчатые прикорневые 3D-листья, 3–4 глубоких глянцевых 3D-чаши по 5 вогнутых лепестков + тычинки.
-  2. **Красный клевер (`Red Clover`)**: 5 раскинутых 3D-трилистников с бледной V-отметкой + 2–3 объёмные шаровидно-овальные розово-пурпурные 3D-головки с чашелистиками.
-  3. **Василёк (`Cornflower`)**: 3D-стебли с узкими листьями + 3 объёмные чаши-корзинки с зелёной чешуйчатой обёрткой и воронкой синих 3D-лепестков.
-  4. **Полевой мак (`Red Poppy`)**: 3D-стебли + 2–3 крупные вогнутые рубиновые 3D-чаши из 4 широких перекрывающихся шелковистых лепестков с тёмным центром и семенной коробочкой.
-  5. **Подорожник и клевер (`Broadleaf Rosette`)**: низкая пышная 3D-розетка из 7 широких ложкообразных V-сложенных листьев + 3D-трилистники + зелёные колоски.
-  6. **Тысячелистник (`Yarrow Umbel`)**: 3D-стебли, перистые прикорневые листья + выпуклый 3D-зонтик из 9–11 объёмных кремово-белых соцветий-щитков.
-  7. **Метёлка дикого злака (`Wild Grass Panicle`)**: 2–3 высоких изогнутых 3D-стебля с поникающей объёмной кроной из 14–16 3D-колосков.
-  8. **Лесной и болотный папоротник (`KindFern`, `3D Fern Bush`)**: объёмная 3D-воронка из 6 выгнутых 3D-вай (внутренние молодые + внешние раскинутые), каждая с V-складкой и парами объёмных долей-перьев.
-  9. **Болотный рогоз (`KindCattail`, `3D Cattail Clump`)**: 3D-стебель, объёмный 6-гранный бархатный коричневый 3D-початок с верхушечным шипом + 4 длинных мечевидных 3D-листа с V-сечением.
-- Новый режим в `packIndices`: `FloraMeshLink = 14` (`216` треугольников = `648` последовательных индексов на растение; `64 × 648 = 41 472 ≤ 65 535` — совместим со всеми `PackSizes`, `drawIndexedIndirect` и `GRASS_GPU_CULL`).
-- Новые шейдеры `OpenGothic/shader/grass/grass_mesh.{vert,frag}` (`layout(early_fragment_tests) in;`, `0` `discard`):
-  - Читают те же `blade[bladeIndex]` + `span[]`/`compact[]` (нулевой расход CPU, `placementKept` не меняется).
-  - Привязывают 3D-куст к нормали склона `gn`, поворачивают по `facing`, гнут по ветру `bladeTilt` и от ног героя `GrassBend` пропорционально `windFlex`, плавно масштабируют перед переходом в дальние карточки (`10.5–12 м` для цветов, `14–16 м` для папоротников/рогоза).
-  - Гармонизируют зелёные стебли/листья с тоном местной земли (`harmonyWeight`), сохраняя чистые природные цвета лепестков и соцветий, с полным PBR (ORM, SSS-просвет, specular AA, `EnvField` огонь/иней, точные motion vectors).
+- **Hybrid 3D meshes near + cards away** (*Horizon Forbidden West*, *UE5*, *KCD2*):
+  - In the near belt (`0–12 м`) of flowers, ferns and horns all **`~300–800` frame-shot** (2–4% from grass).
+  - Real 3D meshes (`140–216` triangles per bush) give:
+    - honest 3D silhouette from any angle (including top view `90°` and macro `0.3 м`),
+    - **0 `discard`** (solid 3D petals, stems, wai and leaves work with `early_fragment_tests` hardware, reducing pixel overdraw compared to alpha cards!).
+  - **The trap of outsiders:** storing messes only in the local content cache breaks the autonomy of builds and CI when synchronizing content. The built-in procedural 3D library of botanical mixes (`Grass::buildFloraMeshLib()`, `< 180 КБ` VRAM, like `Grass::buildBladeAtlas()`) works deterministically on any machine without external dependencies.
+- **3D V-grass-section (3 vertices in width)** (*Ghost of Tsushima*, AMD GPUOpen):
+  - Left edge – deep central keel – right edge (`3*s + 1` vertices, `4*s - 2` triangles).
+  - Gives a real 3D volume when viewed from the side and separate lighting of the left and right half-face when `0` `discard`.
+  - When limited to macro-square (`lodDist < 60 см` → `0–2.6 м`, ~900 adds) all the notes ~`+50k` triangle (`+2.8%`).
 
 ---
 
-## 4. Критерий приёмки и результаты (`volumetric_v1` → `v2`)
+## 3. Architecture in OpenGothic
 
-- **Итерация `v1` → `v2`:** после визуального ревью `v1` доработаны:
-  - `buildGrassPanicle` (вид 7): отвязанные зёрна заменены на 14 изящных прикреплённых к стеблю 3D-колосков;
-  - `buildFern3D` (вид 8): 5 изящных вай с 9 парами узких перьев (`pW = 0.022`) в глубоком лесном оливковом тоне (`harmony = 0.96`);
-  - `wideCup` (лютик, мак): округлые 6-вершинные чашечки лепестков + деликатный размер лютиков + бесшовная процедурная микро-фактура и прожилки в `grass_mesh.frag`;
-  - радиусы 3D-мешей сжаты до `9 м` (цветы) / `11 м` (папоротники) / `14 м` (рогоз).
-- **Числа и проверки (`v2`):**
-  - `gothic-grass-test`: **23 197 880** проверок (`floraMeshLib`, `packIndices` 1..14, `placementKept`, дефолты выключателей) — пройдено; `engine-platform-link`, `engine-rpg-link`, `engine_layers.py check`, `debt.py check`, `check.py run --all` (`test_engine_link_census.py`, 6/6) — зелёные.
-  - `meadow_dense`: `2 181 375` треугольников (`206` draw calls — всего +1 draw относительно `v5`, **`0 Б` доп. RAM буферов травы**, `< 200 КБ` общий SSBO 10 видов, **`0 мс` CPU**, `0` `discard`).
-  - `east_forest_low`: `1 633 755` треугольников (`317` draw calls — без роста draw calls).
-  - На 4K `meadow_topdown`, `meadow_macro_close`, `meadow_dense`, `meadow_eve_backlit`, `east_forest_low` и `lobart_road` растения выглядят полноценно объёмными с любого ракурса (включая вид сверху и 2× макро-кроп 3D V-травинок).
+### Part C – Physical 3D V cross section of near grass grass (`OPENGOTHIC_GRASS_VBLADE=0`)
+-  `grasspack.h` adds `appendVStrip(first, segs)` (`3*s + 1` vertices, `4*s - 2` triangles).
+- `Clump3MacroLink = 12` (`< 60 см` square → `0–2.6 м` meadows) `3 × 12`-segm 3D V grasses (`111` vertices, `138` triug.).
+- `Clump2MacroLink = 13` (`< 60 см` square → `0–2.6 м` forest) `2 × 12`-segm 3D V grasses (`74` vertices, `92` triug.).
+-  `grass.vert`: Central vein (`side == 0`) recessed along `-faceN` on `0.30 * across * sin(t * pi) * (1 - 0.30 * t)` (smoothly goes to zero at the root and tip) left/right edges receive a separate faceted normal, projective UV trapezoids are stored on both sides, `offPrev` takes into account the V shift for accurate motion vectors.
+
+### Parts A + B — 10-specific library of true 3D plants (`OPENGOTHIC_GRASS_FLORA_MESH=0`)
+- New module `OpenGothic/common/graphics/grass/grassfloramesh.{h,cpp}` generates upon initialization `GrassField` static GPU SSBO (`~160 КБ` VRAM) with **10 botanical 3D Messages** (up to `216` triangles / `648` vertices in appearance, **0 `discard`**):
+  0. **Chamomile (`Oxeye Daisy`)**: 3 curved 3D stem, rosette root leaves, 3 inclined 3D cups on 10 volume petals + convex golden core.
+  1. **buttercup (`Buttercup`)**: branching 3D stems, fingered root 3D leaves, 3–4 deep glossy 3D bowls over 5 concave petals + stamens.
+  2. **Red clover (`Red Clover`)**: 5 sprawled 3D shamrocks with pale V mark + 2–3 voluminous spherical oval pink-purple 3D heads with sepals.
+  3. **Vasilek (`Cornflower`)**: 3D-stems with narrow leaves + 3 bulk basket bowls with green scaly wrapping and funnel of blue 3D petals.
+  4. **Field poppy (`Red Poppy`)**: 3D-stems + 2–3 large concave ruby 3D bowls from 4 wide overlapping silky petals with dark center and seed box.
+  5. **Plantain and clover (`Broadleaf Rosette`)**: low lush 3D socket made of 7 wide spoon-shaped V-folded leaves + 3D-shafts + green spikelets.
+  6. **Millennium-leaf (`Yarrow Umbel`)**: 3D-stems, cirrus root leaves + convex 3D umbrella of 9–11 bulk cream-white inflorescence-shields.
+  7. **A broomstick of wild cereal (`Wild Grass Panicle`)**: 2–3 high curved 3D stem with a snorting bulk crown of 14–16 3D spikelets.
+  8. **Forest and marsh fern (`KindFern`, `3D Fern Bush`)**: a 3D-volume funnel of 6 curved 3D-wai (internal young + external spread), each with a V-fold and pairs of volumetric share-feathers.
+  9. **Swamp horn (`KindCattail`, `3D Cattail Clump`)**: 3D-stem, volume 6-faceted velvet brown 3D-cob with apex spike + 4 long sleeve 3D-sheet with V-section.
+- New mode in `packIndices`: `FloraMeshLink = 14` (`216` triangles = `648` consecutive indices per plant; `64 × 648 = 41 472 ≤ 65 535` — compatible with all `PackSizes`, `drawIndexedIndirect` and `GRASS_GPU_CULL`).
+- New shaders `OpenGothic/shader/grass/grass_mesh.{vert,frag}` (`layout(early_fragment_tests) in;`, `0` `discard`):
+  -  `blade[bladeIndex]` + `span[]`/`compact[]` (zero flow CPU, `placementKept` does not change).
+  - Bind the 3D bush to the normal slope `gn`, turn on `facing`, bending in the wind `bladeTilt` and from the feet of the hero `GrassBend` proportional to `windFlex`, scale smoothly before moving to long-range cards (`10.5–12 м` for flowers, `14–16 м` for ferns / rogoz).
+  - Harmonize green stems/leaves with the tone of the local land (`harmonyWeight`), while maintaining the pure natural environment petals and inflorescences, with full PBR (ORM, SSS light, specular AA, `EnvField` fire/fluor, accurate motion vectors).
 
 ---
 
-## 5. Итерация `pbr_v1` → `pbr_v2`: 10 видов из TRELLIS.2 (`1024_cascade`) + 3-уровневый PBR LOD
+## 4. Acceptance criteria and results (`volumetric_v1` → `v2`)
 
-По решению пользователя процедурные низкополигональные цветки оставлены как автономный запасной путь (fallback для сборок без внешнего контента и CI), а для основного визуала собран 10-видовой фотореалистичный 2-LOD 4K PBR-пак на `dev-ubuntu` (RTX 3090) через **TRELLIS.2-4B** (`1024_cascade`, O-Voxels, MIT).
+- **Iteration `v1` → `v2`:** after visual review `v1` improved:
+  - `buildGrassPanicle` (7): untied grains replaced by 14 graceful, stem-attached 3D spikelets;
+  - `buildFern3D` (8): 5 graceful wai with 9 pairs of narrow feathers (`pW = 0.022`) in deep forest olive tone (`harmony = 0.96`);
+  - `wideCup` (buttercup,)poppy: rounded 6 top cups of petals + delicate buttercup size + seamless procedural micro-infection and veins in `grass_mesh.frag`;
+  - radii of 3D mesh compressed to `9 м` (flowers) / `11 м` (ferns) / `14 м` (hornose).
+- **Numbers and checks (`v2`):**
+  - `gothic-grass-test`: **23 197 880** checks (`floraMeshLib`, `packIndices` 1.14, `placementKept`, circuit breaker defaults) – passed; `engine-platform-link`, `engine-rpg-link`, `engine_layers.py check`, `debt.py check`, `check.py run --all` (`test_engine_link_census.py`, 6/6) — green.
+  - `meadow_dense`: `2 181 375` triangles (`206` draw calls —  +1 draw relative to `v5`, **`0 Б` supplement. RAM grass-buffer**, `< 200 КБ`, total SSBO 10 species, **`0 мс` CPU**, `0` `discard`).
+  - `east_forest_low`: `1 633 755` triangles (`317` draw calls without growth draw calls).
+  - On 4K `meadow_topdown`, `meadow_macro_close`, `meadow_dense`, `meadow_eve_backlit`, `east_forest_low` and `lobart_road` plants look full-bodied from any angle (including top view and 2 x macro-crop 3D V grasshoppers).
 
-### Ресерч локальных 3D+PBR генераторов (RTX 3090 24 ГБ)
-- **TRELLIS.2-4B (MIT, O-Voxels):** лучший локальный выбор для тонкой открытой ботаники (лепестки, стебли, вайи папоротника) с нативным PBR (`albedo`, `roughness`, `metallic`), ~4–8.7 ГБ VRAM.
-- **Pixal3D (TRELLIS.2 + DINOv3):** протестирован на ромашке в пилоте — лепестки тоньше/шумнее при упрощении + завал оси под угол камеры референса.
-- **Hunyuan3D 2.1 / TripoSG / UltraShape 1.0:** SDF-генераторы ориентированы на замкнутые твёрдые тела (склеивают просветы между лепестками/листьями) либо не дают нативный PBR.
+---
 
-### Конвейер упрощения и запечки (`scripts/content/grass/build_flora_mesh_pack.py`)
-1. **Ловушка SDF-ремеша и параллельного GPU QEM (решена двухэтапно):**
-   - `cumesh_clean.py` (`remesh_narrow_band_dc`) растворяет бумажно-тонкие лепестки.
-   - Прямой `CuMesh.simplify(5400)` за один шаг `5M → 5.4k` схлопывает гладкие цилиндры (початки рогоза) и тонкие стебли (тысячелистник, метёлка).
-   - **Рабочий двухэтапный рецепт:** GPU `CuMesh.simplify(40000)` + `remove_duplicate_faces()` + `repair_non_manifold_edges()` → последовательный Garland-Heckbert QEM (`Blender Decimate COLLAPSE`, `0.18 с`/меш) в `LOD0` (`5 400` tris) и `LOD1` (`2 200` tris). Початки рогоза и все стебли остаются 100% целыми.
-2. **GPU-развёртка и запечка без `nvdiffrast` (100% MIT CuMesh):**
-   - `CuMesh.uv_unwrap()` (Xatlas) без `unify_face_orientations()` (чтобы не выворачивать открытые двухсторонние соцветия).
-   - `cuBVH.unsigned_distance(P, return_uvw=True)` — точный ближайший треугольник на сыром 5M-меше (`0%` чёрных промахов на тонких лепестках).
-   - Двухполусферный 16-лучевой `cuBVH.ray_trace` AO (исключает тёмные точки внутри чашечек) + производные каналы ботанического `SSS` и маски зелёной гармонизации (`harmony`).
-   - Единый 4K power-of-two атлас (`4096×4096`): ячейки `0..9` (`1024×1024` для `LOD0`) + ячейки `10..12` по 2×2 (`512×512` для `LOD1`), дилатация `16 px` на плитку, DXT1 (`albedo.dds`, `normal.dds`) и 4-канальный DXT5 (`orm.dds`) через `character_tool.body.dds.write_dds`.
-3. **Формат пака и интеграция в движок (`materials/grass_flora_mesh/`):**
-   - `meshes.bin` (магик `"GFLM"` v1, `10.74 MiB`, `161 662` вершин, `LOD0 = 5 400` tris, `LOD1 = 2 246` tris) + 4K `albedo.dds` (11 MB), `normal.dds` (11 MB), `orm.dds` (21 MB).
-   - Выделенный 32-битный `Tempest::IndexBuffer<uint32_t>` (`floraMeshIbo`, `Grass::floraMeshIboIndices`) снимает ограничение `uint16_t` для высокополигональных `LOD0`/`LOD1` при любом `OPENGOTHIC_GRASS_PACK=1|4|16|64`, `INDIRECT` и `GPU_CULL`.
-   - Прогрессивный 3-уровневый LOD по расстоянию 2 м квадрата (`grassdraw.cpp`):
-     - `LOD0` (`FloraMeshLod0Link = 14`, `~5.4k` tris + `1K` PBR): `0–3.2 м` (цветы), `0–4.2 м` (папоротники), `0–5.0 м` (рогоз);
-     - `LOD1` (`FloraMeshLod1Link = 15`, `~2.2k` tris + `512` PBR): `3.2–9.5 м` (цветы), `4.2–12 м` (папоротники), `5.0–15 м` (рогоз);
-     - `LOD2` (`Flora3DNearLink`/`Flora3DFarLink`/карточки): далее до `35 м`.
-   - `grass_mesh.frag` (привязки `11–13`, `early_fragment_tests`, `0 discard`): `sRGB→Linear`, тангентная нормаль TBN с двухсторонним отражением, деликатная гармонизация только зелёных листьев с тоном местной земли (`texO.a`) при сохранении натуральных цветов лепестков.
+## 5. Iteration of `pbr_v1` → `pbr_v2`: 10 species from TRELLIS.2 (`1024_cascade`) + 3 level PBR LOD
 
-### Проверки `volumetric_pbr_v2` → `v3`
-- **Доработка `v3` по визуальному ревью `east_forest_low.png`:**
-  - Для двух самых ажурных видов (`7: panicle` и `8: fern`), где одноракурсный TRELLIS.2 либо сплющивал овсяные колоски в оторванные ромбики, либо склеивал ~300 перьев папоротника в сплошной лист, добавлен генератор [`scripts/content/grass/build_lacy_species.py`](../../../scripts/content/grass/build_lacy_species.py) (`--override-dir` в `build_flora_mesh_pack.py`):
-    - **`fern` (вид 8):** настоящая 3D-воронка из 8 вай (`LOD0 = 5 401` tris, `LOD1 = 1 774` tris, `0 discard`) — 3D-рахис + ~320 раздельных V-сложенных 3D-пёрышек с реальным воздухом между каждым пером + 3 свёрнутых коричневых ростка в центре.
-    - **`panicle` (вид 7):** 100% цельные объёмные 3D-колосья на крепких 3D-стеблях (`LOD0 = 2 798` tris, `LOD1 = 1 124` tris, 24 V-травинки розетки + 5 колосьев с объёмными чешуйками-зёрнами, ноль висящих осколков).
-  - Усилен объём в тени (`grass_mesh.{vert,frag}` + `build_flora_mesh_pack.py`): добавлен per-vertex канал глубокого AO (`outVertAo`, `matInfo.z`), опущен пол запечённого AO (`0.16..1.0` вместо `0.38..1.0`), усилена тангентная нормаль (`texN.xy × 1.25–1.32`) и убран завал нормали вверх (`+0.04 Y` вместо `+0.14 Y`).
-- `gothic-grass-test`: **23 142 815** проверок (включая `floraMeshIboIndices` и round-trip тест `loadFloraMeshPack`), `engine_layers.py check`, `debt.py check`, `check.py run --all` (`6/6`) — все зелёные.
-- 4K-прогон `volumetric_pbr_v3` (Mac, 6 ракурсов, `60 с`): подтверждена загрузка `pack_v3` (`138 840` вершин, `LOD0 = 5 401` tris, `LOD1 = 2 246` tris). На `east_forest_low` и `meadow_eve_backlit` полностью исчезли плоские осколки и «сплошные листья» папоротника: каждый колосок и каждое пёрышко папоротника имеют честный 3D-объём и глубокое затенение.
+By user decision, procedural low-poly flowers are left as an autonomous backup path (fallback for assemblies without external content and CI), a for the main visual collected 10-species photorealistic 2-LOD 4K PBR pack on `dev-ubuntu` (RTX 3090) via **TRELLIS.2-4B** (`1024_cascade`, O-Voxels, MIT).
 
-### Доработка `v4` → `v5`: фотосканы Megascans-уровня для `fern` и `panicle` + просвет обратной стороны листа
-- **Причина доработки:** по визуальному ревью `v3` геометрия `fern` и `panicle` исправлена, но процедурные `sin()`-текстуры давали слишком чистый, кислотно-зелёный и «пластиковый» вид по сравнению с оригинальным лесным папоротником Готики (`NW_NATURE_FERN_01`, приглушённый землисто-оливковый тон с тёмными прожилками и 3× микроконтрастом).
-- **Фототекстуры в [`scripts/content/grass/build_lacy_species.py`](../../../scripts/content/grass/build_lacy_species.py) (`--scans-dir`):**
-  - Вместо процедурной заливки извлекаются 4 отдельных реально сфотографированных полосы перьев папоротника (`fern_scan.jpg`, выделение крупнейшей связной компоненты + построчная ректификация без серого фона, с тёмными центральными прожилками, зазубринами долей и бурыми пятнами спор) + волокнистый бурый рахис + каштановые ростки.
-  - Для `panicle` (`glume_scan.jpg`) вырезаются 2 полосы ребристых оливковых листьев, 1 полоса сухого соломенного стебля и 4 полосы золотисто-соломенных и оливковых чешуек-колосков с естественной пятнистостью; форма чешуек сделана тоньше и изящнее (`LOD0 = 2 854` tris).
-  - Многомасштабный Sobel normal map, микро-AO прожилок и микро-шероховатость вычисляются напрямую из фотосканов (`_photo_to_pbr`).
-- **Калибровка PBR-альбедо и просвета (`v4` → `v5`):**
-  - В `v4` тёмный фотоскан + низкий `ao_floor = 0.42` + жёсткий вертексный AO делали `fern` слишком тёмным в лесной тени под елями; в `v5` альбедо откалибровано под физический незатенённый PBR-диффуз (`~0.48 sRGB`, сохраняя тёмные прожилки и без ухода в кислотный зелёный, `harmony = 0.34`, `ao_floor = 0.62`, вертексный AO `0.50..1.0`).
-  - В [`OpenGothic/shader/grass/grass_mesh.frag`](../../../OpenGothic/shader/grass/grass_mesh.frag) добавлена мягкая передача небесного света через тонкие полупрозрачные листья при взгляде снизу (`backFace && through > 0.25`), убирающая чёрный провал на нижней стороне поникающих вай папоротника.
-- **Проверка `volumetric_pbr_v5_dds`:** `pack_v5` (`meshes.bin` `9.35 MiB`, `138 877` вершин, `LOD0 = 5 401` tris, `LOD1 = 2 246` tris + 4K DXT1/DXT5 `albedo.dds`, `normal.dds`, `orm.dds`) — на `east_forest_low` и `meadow_eve_backlit` новый 3D-папоротник попадает в землисто-оливковую гамму оригинального папоротника Готики, превосходя его по 3D-объёму, прожилкам и деталям; дикие злаки `panicle` выглядят естественно как в лесу, так и на вечернем лугу.
+### Local 3D+PBR generators (RTX 3090 24 GB)
+- **TRELLIS.2-4B (MIT, O-Voxels):** best local choice for thin open botany (petals, stems, wai fern) with native PBR (`albedo`, `roughness`, `metallic`), ~4–8.7 GB VRAM.
+- **Pixal3D (TRELLIS.2 + DINOv3):** tested on chamomile in the pilot - petals are thinner / noisier with simplification + axis blockage under the angle of the reference camera.
+- **Hunyuan3D 2.1 / TripoSG / UltraShape 1.0:** SDF-generators are focused on closed solids (glue the gaps between the petals / leaves) or do not give native PBR.
+
+### Simplification and baked goods pipeline (`scripts/content/grass/build_flora_mesh_pack.py`)
+1. **Trap SDF-resh and parallel GPU QEM (solved two-step):**
+   - `cumesh_clean.py` (`remesh_narrow_band_dc`) dissolve paper-fine.
+   - Direct `CuMesh.simplify(5400)` in one step `5M → 5.4k` collapses smooth cylinders (corneal cobs) and thin stems (thousand-leaf, broomstick).
+   - **Working two-step recipe:** GPU `CuMesh.simplify(40000)` + `remove_duplicate_faces()` + `repair_non_manifold_edges()` →  Garland-Heckbert QEM (`Blender Decimate COLLAPSE`, `0.18 с`/mix) in `LOD0` (`5 400` tris) and `LOD1` (`2 200` tris). The cobs of the horn and all the stems remain 100% intact.
+2. **GPU-scatter-and-busher `nvdiffrast` (100% MIT CuMesh):**
+   - `CuMesh.uv_unwrap()` (Xatlas) without `unify_face_orientations()` (so as not to twist open bifacial inflorescences).
+   - `cuBVH.unsigned_distance(P, return_uvw=True)` — the exact nearest triangle on a raw 5M mesh (`0%` black misses on thin petals).
+   - Dual-hemispheric 16 `cuBVH.ray_trace` AO (excludes dark dots inside cups) + derivative channels of botanical `SSS` and green harmonisation masks (`harmony`).
+   -  4K power-of-two Atlas (`4096×4096`):  `0..9` (`1024×1024` for `LOD0`) +  `10..12` cells by 2×2 (`512×512` for `LOD1`), dilatation of `16 px` per tile, DXT1 (`albedo.dds`, `normal.dds`) and 4 channel DXT5 (`orm.dds`) via `character_tool.body.dds.write_dds`.
+3. **Pack format and engine integration (`materials/grass_flora_mesh/`):**
+   - `meshes.bin` ( `"GFLM"` v1, `10.74 MiB`, `161 662` vertices, `LOD0 = 5 400` tris, `LOD1 = 2 246` tris) + 4K `albedo.dds` (11 MB), `normal.dds` (11 MB), `orm.dds` (21 MB).
+   - Dedicated 32-bit `Tempest::IndexBuffer<uint32_t>` (`floraMeshIbo`, `Grass::floraMeshIboIndices`) removes the `uint16_t` restriction for highly polygon `LOD0`/`LOD1` for any `OPENGOTHIC_GRASS_PACK=1|4|16|64`, `INDIRECT`, and `GPU_CULL`.
+   - Progressive 3-level LOD over distance 2 m square (`grassdraw.cpp`):
+     - `LOD0` (`FloraMeshLod0Link = 14`, `~5.4k` tris + `1K` PBR): `0–3.2 м` (flowers,) `0–4.2 м` (ferns), `0–5.0 м` (hornoses);
+     - `LOD1` (`FloraMeshLod1Link = 15`, `~2.2k` tris + `512` PBR): `3.2–9.5 м` (flowers,) `4.2–12 м` (ferns), `5.0–15 м` (hornoses);
+     - `LOD2` (`Flora3DNearLink`/`Flora3DFarLink`/cards:)further to `35 м`.
+   - `grass_mesh.frag` (bindings `11–13`, `early_fragment_tests`, `0 discard`): `sRGB→Linear`, the tangent normal of TBN with double-sided reflection delicate harmonization of only green leaves with the tone of the local land (`texO.a`) while preserving the natural colors of the petals.
+
+### Checks `volumetric_pbr_v2` → `v3`
+- ** `v3` revision for visual review `east_forest_low.png`:**
+  - For the two most openwork species (`7: panicle` and `8: fern`), where the single-angle TRELLIS.2 either flattened oatmeal spikelets into ripped diamonds or glued ~300 fern feathers into a solid sheet, added a [`scripts/content/grass/build_lacy_species.py`](../../../scripts/content/grass/build_lacy_species.py) (`--override-dir` in the silk `build_flora_mesh_pack.py`):
+    - **`fern` (look 8):** a real 3D funnel from 8 wai (`LOD0 = 5 401` tris, `LOD1 = 1 774` tris, `0 discard`) — 3D rachis + ~320 of separate V folded 3D feathers with real air between each feather + 3 curled brown sprouts in the center.
+    - **`panicle` (look 7):** 100% solid volume 3D-ears on strong 3D stems (`LOD0 = 2 798` tris, `LOD1 = 1 124` tris, 24 V-grass socket + 5 ears with bulk grain scales, zero hanging fragments).
+  - Increased volume in the shadow (`grass_mesh.{vert,frag}` + `build_flora_mesh_pack.py`):  per-vertex deep AO (`outVertAo`, `matInfo.z`), squirted AO (`0.16..1.0` instead `0.38..1.0`), tangent normal increased (`texN.xy × 1.25–1.32`) and the normal upward block removed (`+0.04 Y` instead `+0.14 Y`).
+- `gothic-grass-test`: **23 142 815** ( `floraMeshIboIndices` and round-trip tests `loadFloraMeshPack`), `engine_layers.py check`, `debt.py check`, `check.py run --all` (`6/6`) – all green.
+- 4K- `volumetric_pbr_v3` (Mac, 6, `60 с`): confirmed download of `pack_v3` (`138 840` vertices, `LOD0 = 5 401` tris, `LOD1 = 2 246` tris). On `east_forest_low` and `meadow_eve_backlit`, flat fragments and "solid leaves" of the fern completely disappeared: every spikelet and every feather of the fern have an honest 3D volume and deep shading.
+
+###  `v4` → `v5`: Megascans-level photoscans for `fern` and `panicle` + the back of the sheet
+- **Reason for the refinement:**  `v3` visual review corrects `fern` and `panicle` geometry, but procedural `sin()` textures were too clean, acid-green and "plastic" view compared to the original Gothic forest fern (`NW_NATURE_FERN_01`, muted earth-olive tone with dark veins and 3× microcontrast).
+- **Phototextures in [`scripts/content/grass/build_lacy_species.py`](../../../scripts/content/grass/build_lacy_species.py) (`--scans-dir`):**
+  - Instead of the procedural casting, the 4 of individual actually photographed strips of fern feathers are extracted (`fern_scan.jpg`, the isolation of the largest bonding component + line-line rectification without gray background, with dark central veins, serrated lobes and brown spores) + fibrous brown ruschis + chestnut sprouts.
+  - For `panicle` (`glume_scan.jpg`) cut 2 strips of ribbed olive leaves, 1 stripes of dry straw stem and 4 stripes of golden straw and olive spikelet scales with natural spotting; scalp-shaped (`LOD0 = 2 854` tris).
+  - Multi-scale Sobel normal mapmicro-AO veins and micro-roughness are calculated directly from the photoscans (`_photo_to_pbr`).
+- **Calibration of PBR albedo and lumen (`v4` → `v5`):**
+  - In `v4`, dark photoscan + low `ao_floor = 0.42` + hard vertex AO made `fern` too dark in the forest shadow under the spruces; in `v5` albedo calibrated for physical unshadowed PBR diffuse (`~0.48 sRGB`, preserving dark veins and without leaving for acid green, `harmony = 0.34`, `ao_floor = 0.62`, vertex AO `0.50..1.0`).
+  -  [`OpenGothic/shader/grass/grass_mesh.frag`](../../../OpenGothic/shader/grass/grass_mesh.frag) adds soft transmission of celestial light through thin, translucent leaves when viewed from below (`backFace && through > 0.25`), removing the black dip on the underside of the drooping wai fern.
+- **Verification `volumetric_pbr_v5_dds`:** `pack_v5` (`meshes.bin` `9.35 MiB`, `138 877` tops, `LOD0 = 5 401` tris, `LOD1 = 2 246` tris + 4K DXT1/DXT5 `albedo.dds`, `normal.dds`, `orm.dds`) - on `east_forest_low` and `meadow_eve_backlit` new 3D- fern gets in earth-olive range of the original Gothic fern, surpassing it in 3D volume, veins and details; wild `panicle` cereals look natural in the forest and in the evening meadow.

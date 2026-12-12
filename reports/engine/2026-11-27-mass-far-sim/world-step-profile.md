@@ -1,95 +1,95 @@
-# Профиль и оптимизация CPU-шага мира вне `Npc::tick`
+# Profile and Optimization of the CPU Step of the World Outside `Npc::tick`
 
-## Исходный профиль (`OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`, Mac, lockstep 33 мс)
+## Source profile (`OPENGOTHIC_ENABLE_FRAME_PROFILE=ON`, Mac, lockstep 33 ms)
 
-После включения `OPENGOTHIC_FAR_IDLE` и `OPENGOTHIC_FAR_MONSTER` по умолчанию снят полный профиль CPU-зон на `NEWWORLD.ZEN` (151 установившийся кадр после 90 кадров прогрева):
+After enabling `OPENGOTHIC_FAR_IDLE` and `OPENGOTHIC_FAR_MONSTER`, the full profile is removed by default CPU zone on `NEWWORLD.ZEN` (151 fixed frame after 90 frames warm-up):
 
-| Зона CPU | `city` (1 053 NPC) | `tower` (1 053 NPC) | `city_scale` (2 553 NPC) | Причина |
+| Zone CPU | `city` (1 053 NPC) | `tower` (1 053 NPC) | `city_scale` (2 553 NPC) | Reason |
 |---|---:|---:|---:|---|
-| **Весь кадр (mean / p50)** | **5,445 / 5,351 мс** | **3,682 / 3,495 мс** | **16,760 / 16,203 мс** | — |
-| `world_logic` (`Npc::tick` + остальное) | 2,200 мс | 1,586 мс | 8,646 мс | `Full` 0,813 + `Simplified` 0,905 + `interactive_tick` 0,271 |
-| `parallel_animation` | 1,407 мс | 0,894 мс | 3,313 мс | `animation_npc_pass` 0,981 + `interactive_anim` 0,195 + `melee_shadow` 0,193 |
-| `physics` | 1,083 мс | 0,522 мс | 2,378 мс | **`prepare` 0,484** + `cloth` 0,341 + `destruction` 0,105 + `water` 0,063 |
+| **All shots (mean / p50)** | **5,445 / 5,351 ms** | **3,682 / 3,495 ms** | **16,760 / 16,203 ms** | — |
+| `world_logic` (`Npc::tick` + rest) | 2,200 ms | 1,586 ms | 8,646 ms | `Full` 0,813 + `Simplified` 0,905 + `interactive_tick` 0,271 |
+| `parallel_animation` | 1,407 ms | 0,894 ms | 3,313 ms | `animation_npc_pass` 0,981 + `interactive_anim` 0,195 + `melee_shadow` 0,193 |
+| `physics` | 1,083 ms | 0,522 ms | 2,378 ms | **`prepare` 0,484** + `cloth` 0,341 + `destruction` 0,105 + `water` 0,063 |
 
-### Топ-3 конкретных узких места вне `Npc::tick`
+### Top-3 specific bottlenecks outside `Npc::tick`
 
-1. **`physics -> prepare` (`WorldObjects::prepareRagdolls`): `0,484 мс` (`city`), `0,431 мс` (`tower`), `1,911 мс` (`city_scale`)** — 45–80% всей физики!
-   - Цикл обходит всех NPC включая 500–600 спящих (`societySleeping`) и всех `Simplified`-NPC с не-графовым движением (`usesSimplifiedMovement() == false`, например монстры и мобси-клоны).
-   - `Npc::updateRagdollQuestAnchor()` каждые 250 мс пускает **два луча Jolt (`landRay` + `waterRay`)** даже под неподвижными стоящими NPC.
-   - `Npc::prepareRagdoll()` вызывает `physic.setEnable(true)` (внутри `resumeBody()`) на каждом кадре у каждого живого NPC, даже когда тело уже включено.
+1. **`physics -> prepare` (`WorldObjects::prepareRagdolls`): `0,484 мс` (`city`), `0,431 мс` (`tower`), `1,911 мс` (`city_scale`)** — 45–80% physics!
+   - The cycle beats everyone NPC including 500–600 sleeping (`societySleeping`) and all `Simplified`-NPC non-graphic motion (`usesSimplifiedMovement() == false`, such as monsters and mobsy clones).
+   - `Npc::updateRagdollQuestAnchor()` every 250 ms lets **two-ray Jolt (`landRay` + `waterRay`)** even under stationary standing NPC.
+   - `Npc::prepareRagdoll()` causes `physic.setEnable(true)` (within `resumeBody()`) on every frame in every living NPC, even when the body is already on.
 
-2. **`melee_shadow` (`Npc::wantsMeleeShadowBody`): `0,193 мс` (`city`, `536,6` NPC/кадр), `0,597 мс` (`city_scale`, `1 337,6` NPC/кадр) + рабочие потоки `prepareMeleeShadowBody`**
-   - При включённом `meleePhysicsHits` каждый мирный безоружный NPC в `AiFar2` (> 60 м), рядом с которым нет ни одного бойца, на каждом обновлении позы собирает 6-капсульное теневое тело и публикует его в Jolt.
-   - `WorldObjects::pinAnimationLodTargets()` уже находит всех бойцов с оружием и помечает их цели и соседей в `BladeReach` (4 м) флагом `animLodTargeted`. Дополнительно включим в `fighters` игрока с обнажённым оружием и всех NPC с открытым `hasMeleeWindow()`.
+2. **`melee_shadow` (`Npc::wantsMeleeShadowBody`): `0,193 мс` (`city`, `536,6` NPC/frame), `0,597 мс` (`city_scale`, `1 337,6` NPC/frame) + workflows `prepareMeleeShadowBody`**
+   - With `meleePhysicsHits` on, each peaceful unarmed NPC in `AiFar2` (> 60 m) with no combatants in sight at each posture update, a 6-capsule shadow body is collected and published in the posture Jolt.
+   - `WorldObjects::pinAnimationLodTargets()` already finds all fighters with weapons and flags their targets and neighbors in `BladeReach` (4 m) with a flag `animLodTargeted`. In addition, we will include in `fighters` a player with a naked gun and all NPC with an open gun `hasMeleeWindow()`.
 
-3. **`interactive_tick` (`0,271 мс`) + `interactive_animation` (`0,195 мс`) = `0,466 мс/кадр` (8,6% кадра `city`)**
-   - `Interactive::tick` парковал только объекты в `state == -1` (`632,5` из ~1 100), оставляя ~470 спокойных объектов без пользователя (`state >= 0`: открытые двери, сундуки, костры, жаровни без `rewind`/`Quit`) крутить проверку каждый кадр.
-   - `Interactive::updateAnimation` вызывался на всех ~1 100 объектах включая все запаркованные статичные (`type != M_Mdl` или 1-кадровая idle-поза без эффектов/звуков).
+3. **`interactive_tick` (`0,271 мс`) + `interactive_animation` (`0,195 мс`) = `0,466 мс/кадр` (8,6% frame `city`)**
+   - `Interactive::tick` parked only objects in `state == -1` (`632,5` from ~1 100), leaving ~470 quiet objects without the user (`state >= 0`: open doors, chests, fires, braziers without `rewind`/`Quit`) to twist the check every frame.
+   - `Interactive::updateAnimation` summoned ~1 100 all parked objects including static (`type != M_Mdl` or 1-framework idle-no effects/sounds posture).
 
-## Критерии приёмки
+## Acceptance criteria
 
-1. **100,00% побитовый паритет:** `npc-day-parity` (Mac 30 мин и `dev-ubuntu` 24 ч, сравнение с `main`), `society-walk-handoff`, `far-fight` (`melee` контакты и теневые тела бойцов не меняются), `gothic-physics-contract`.
-2. **Измеренное снижение CPU по `FrameProfile`:** падение `prepare`, `melee_shadow`, `interactive_tick`, `interactive_animation` и суммарного времени кадра в `city`, `tower` и `city_scale`.
-3. **Оконные Vulkan-бенчи на Ryzen (Linux GCC):** `society-walk-handoff`, `far-fight` и `melee-far` без регрессий (`Worst events: none`).
+1. **100,00% bit-parity:** `npc-day-parity` (Mac 30 mine `dev-ubuntu` 24 h. comparison `main`), `society-walk-handoff`, `far-fight` (`melee` - The shadow bodies and contacts of the fighters are unchanged), `gothic-physics-contract`.
+2. **Measured decrease in CPU by `FrameProfile`:** fall of `prepare`, `melee_shadow`, `interactive_tick`, `interactive_animation` and total frame time in `city`, `tower` and `city_scale`.
+3. **Window Vulkan benches on Ryzen (Linux GCC):** `society-walk-handoff`, `far-fight` and `melee-far` without regression (`Worst events: none`).
 
-## Что реализовано
+## Implemented features
 
-1. **`prepareRagdolls` + кэш якоря (`worldobjects.cpp`, `npc.h`, `npc_ragdoll.cpp`)**
-   - `WorldObjects::prepareRagdolls()` пропускает спящих `npc->societySleeping` (вместе с `farOpponent`).
-   - `Npc::prepareRagdoll()` и `Npc::prepareLivingBody()` сразу выходят для `NpcSimTier::Simplified` без активного рэгдолла/падения/возврата/летящих стрел/живого тела; `physic.setEnable(true)` вызывается только когда `!physic.isEnabled()`.
-   - `Npc::updateRagdollQuestAnchor()` кэширует последнюю проверенную точку (`ragdollQuestSamplePos`) и пропускает оба луча Jolt (`landRay` + `waterRay`), если NPC не сдвинулся на ≥ 1 см (включая ранее отклонённые поверхности, с троттлингом 250 мс).
+1. **`prepareRagdolls` + anchorage (`worldobjects.cpp`, `npc.h`, `npc_ragdoll.cpp`)**
+   - `WorldObjects::prepareRagdolls()` omits the sleeping `npc->societySleeping` (together with the `farOpponent`).
+   - `Npc::prepareRagdoll()`  `Npc::prepareLivingBody()` is immediately available for `NpcSimTier::Simplified` without active ragdoll/fall/return/flying arrows/living body; `physic.setEnable(true)` it is only called when `!physic.isEnabled()`.
+   - `Npc::updateRagdollQuestAnchor()` caches the last verified point (`ragdollQuestSamplePos`) and passes both Jolt (`landRay` + `waterRay`), if NPC has not moved by ≥ 1 cm (including previously deflected surfaces, with 250 ms).
 
-2. **`melee_shadow` для мирных `AiFar2` (`npc_melee_shadow.cpp`, `worldobjects.cpp`)**
-   - `Npc::wantsMeleeShadowBody()` возвращает `false` для `AiFar2` NPC без `currentTarget`, без пометки `animLodTargeted`, без оружия (или мирного монстра вне анимации атаки), когда выключены трассировка и `NpcMeleeShadow::checking()`.
-   - `WorldObjects::updateAnimation()` всегда вызывает `pinAnimationLodTargets()` при включённых `meleeBladeShadow` / `meleePhysicsHits`, а `pinAnimationLodTargets()` включает в `fighters` и бойцов с активным `hasMeleeWindow()`.
+2. **`melee_shadow` peacefully `AiFar2` (`npc_melee_shadow.cpp`, `worldobjects.cpp`)**
+   - `Npc::wantsMeleeShadowBody()` returns `false` to `AiFar2` NPC without `currentTarget`, without `animLodTargeted`, without weapons (or peaceful monster outside of the attack animation) when the tracing and the tracing are turned off `NpcMeleeShadow::checking()`.
+   - `WorldObjects::updateAnimation()`  `pinAnimationLodTargets()` is always invoked when `meleeBladeShadow` / `meleePhysicsHits` is turned on, and `pinAnimationLodTargets()` includes `fighters` and active fighters `hasMeleeWindow()`.
 
-3. **`Interactive` парковка + `Pose` 1-кадровых idle + `FirePlace::setState` (`interactive.*`, `objvisual.*`, `mdlvisual.*`, `pose.*`, `animationsolver.h`, `worldobjects_animtail.cpp`)**
-   - `ObjVisual::isAnimIdle()` проверяет отсутствие переходов (`!pose.hasLayerTransitions()`) вместо человеческого флага `AnimationFlags::IDLE`, которого нет у большинства `S_S0`/`S_S1` циклов сундуков/дверей/факелов/костров.
-   - `Interactive::tick()` паркует любой объект без пользователя (`p == nullptr`) при `!pendingRewind && !loopState && tickCount >= waitAnim && visual.isAnimIdle()` (включая `state >= 0`).
-   - `Interactive::setState()` выходит сразу при `st == state`, устраняя пересоздание `FirePlace::fireVobtree` (`VobBundle`) каждый кадр у занятых костров/плит.
-   - `Pose::update()` сбрасывает `needToUpdate` после первого кадра 1-кадровой анимации (`numFrames == 1`), чтобы пропуск `if (numFrames == 1 && !needToUpdate) continue;` реально работал.
-   - Запаркованные объекты с осевшим статичным визуалом (`ObjVisual::isStaticIdle()`) выставляют `animStatic` и пропускают `updateAnimation(dt)`, а `WorldObjects::updateAnimationTail()` обходит оставшиеся ~75 активных интерактивов без накладных расходов `parallelFor`.
+3. **`Interactive` parking + `Pose` 1-frame idle + `FirePlace::setState` (`interactive.*`, `objvisual.*`, `mdlvisual.*`, `pose.*`, `animationsolver.h`, `worldobjects_animtail.cpp`)**
+   - `ObjVisual::isAnimIdle()` checks for the absence of transitions (`!pose.hasLayerTransitions()`) instead of the human flag `AnimationFlags::IDLE`, which most `S_S0`/`S_S1` cycles do not have chests/doors/torches/bonfires.
+   - `Interactive::tick()` parks any object without a user (`p == nullptr`) in `!pendingRewind && !loopState && tickCount >= waitAnim && visual.isAnimIdle()` (including `state >= 0`).
+   - `Interactive::setState()` it comes out immediately at `st == state`, eliminating the re-creation of `FirePlace::fireVobtree` (`VobBundle`) every frame of occupied fires/stoves.
+   - `Pose::update()` resets `needToUpdate` after the first 1 frame animation (`numFrames == 1`) to make the `if (numFrames == 1 && !needToUpdate) continue;` pass work.
+   - Parked objects with settled static visual (`ObjVisual::isStaticIdle()`) expose `animStatic` and skip `updateAnimation(dt)`, and `WorldObjects::updateAnimationTail()` bypasses the remaining ~75 active interactives without overhead `parallelFor`.
 
-## Результаты замеров
+## Measurement results
 
-### 1. `FrameProfile` на Mac (`NEWWORLD.ZEN`, lockstep 33 мс, 151 установившийся кадр после 90 кадров прогрева)
+### 1. `FrameProfile` at Mac (`NEWWORLD.ZEN`, lockstep 33 ms 151 fixed frame after 90 frame warm-up)
 
-Спокойный прогон (`after_final` против `baseline` на `8ed1fb7e4`):
+Calm run (`after_final` vs. `baseline` on `8ed1fb7e4`):
 
-| Сценарий / зона CPU | До (`8ed1fb7e4`) | После | Дельта | % |
+| Scenario/zone CPU | Do (`8ed1fb7e4`) | After | Delta | % |
 |---|---:|---:|---:|---:|
-| **`city` (1 053 NPC) — `world_step` mean / p50** | **5,241 / 5,153 мс** | **3,367 / 3,335 мс** | **−1,873 / −1,818 мс** | **−35,7% / −35,3%** |
-| `city` — wall (241 шаг) | 1 770 мс | 1 258 мс | −512 мс | −28,9% |
-| `city` — `prepare` | 0,484 мс | 0,138 мс | −0,346 мс | −71,6% |
-| `city` — `melee_shadow` (`npc_tail_shadow`) | 0,193 мс (536,6) | 0,017 мс (40,2) | −0,176 мс (−496,4) | −91,4% |
-| `city` — `interactive_tick` (`interactive_parked`) | 0,271 мс (632,5) | 0,026 мс (924,5) | −0,245 мс (+292,0) | −90,4% |
-| `city` — `interactive_animation` | 0,195 мс | 0,040 мс | −0,155 мс | −79,5% |
-| **`tower` (1 053 NPC) — `world_step` mean / p50** | **3,508 / 3,342 мс** | **2,277 / 2,174 мс** | **−1,231 / −1,167 мс** | **−35,1% / −34,9%** |
-| `tower` — wall (241 шаг) | 1 454 мс | 943 мс | −511 мс | −35,1% |
-| `tower` — `prepare` | 0,431 мс | 0,101 мс | −0,330 мс | −76,5% |
-| `tower` — `melee_shadow` (`npc_tail_shadow`) | 0,082 мс (239,0) | 0,009 мс (24,9) | −0,073 мс (−214,2) | −88,6% |
-| `tower` — `interactive_tick` (`interactive_parked`) | 0,244 мс (632,5) | 0,023 мс (924,5) | −0,221 мс (+292,0) | −90,8% |
-| `tower` — `interactive_animation` | 0,160 мс | 0,032 мс | −0,128 мс | −80,1% |
-| **`city_scale` (2 553 NPC) — `world_step` mean / p50** | **16,426 / 15,917 мс** | **13,345 / 12,749 мс** | **−3,081 / −3,168 мс** | **−18,8% / −19,9%** |
-| `city_scale` — wall (241 шаг) | 5 499 мс | 4 205 мс | −1 294 мс | −23,5% |
-| `city_scale` — `prepare` | 1,911 мс | 0,765 мс | −1,146 мс | −60,0% |
-| `city_scale` — `melee_shadow` (`npc_tail_shadow`) | 0,597 мс (1 337,6) | 0,027 мс (40,2) | −0,570 мс (−1 297,4) | −95,4% |
-| `city_scale` — `interactive_tick` (`interactive_parked`) | 0,270 мс (632,5) | 0,044 мс (924,5) | −0,226 мс (+292,0) | −83,7% |
-| `city_scale` — `interactive_animation` | 0,192 мс | 0,063 мс | −0,129 мс | −67,2% |
+| **`city` (1 053 NPC) — `world_step` mean / p50** | **5,241 / 5,153 ms** | **3,367 / 3,335 ms** | **−1,873 / −1,818 ms** | **−35,7% / −35,3%** |
+| `city` — wall (241 step) | 1 770 ms | 1 258 ms | −512 ms | −28,9% |
+| `city` — `prepare` | 0,484 ms | 0,138 ms | −0,346 ms | −71,6% |
+| `city` — `melee_shadow` (`npc_tail_shadow`) | 0,193 ms (536,6) | 0,017 ms (40,2) | −0,176 ms (−496,4) | −91,4% |
+| `city` — `interactive_tick` (`interactive_parked`) | 0,271 ms (632,5) | 0,026 ms (924,5) | −0,245 ms (+292,0) | −90,4% |
+| `city` — `interactive_animation` | 0,195 ms | 0,040 ms | −0,155 ms | −79,5% |
+| **`tower` (1 053 NPC) — `world_step` mean / p50** | **3,508 / 3,342 ms** | **2,277 / 2,174 ms** | **−1,231 / −1,167 ms** | **−35,1% / −34,9%** |
+| `tower` — wall (241 step) | 1 454 ms | 943 ms | −511 ms | −35,1% |
+| `tower` — `prepare` | 0,431 ms | 0,101 ms | −0,330 ms | −76,5% |
+| `tower` — `melee_shadow` (`npc_tail_shadow`) | 0,082 ms (239,0) | 0,009 ms (24,9) | −0,073 ms (−214,2) | −88,6% |
+| `tower` — `interactive_tick` (`interactive_parked`) | 0,244 ms (632,5) | 0,023 ms (924,5) | −0,221 ms (+292,0) | −90,8% |
+| `tower` — `interactive_animation` | 0,160 ms | 0,032 ms | −0,128 ms | −80,1% |
+| **`city_scale` (2 553 NPC) — `world_step` mean / p50** | **16,426 / 15,917 ms** | **13,345 / 12,749 ms** | **−3,081 / −3,168 ms** | **−18,8% / −19,9%** |
+| `city_scale` — wall (241 step) | 5 499 ms | 4 205 ms | −1 294 ms | −23,5% |
+| `city_scale` — `prepare` | 1,911 ms | 0,765 ms | −1,146 ms | −60,0% |
+| `city_scale` — `melee_shadow` (`npc_tail_shadow`) | 0,597 ms (1 337,6) | 0,027 ms (40,2) | −0,570 ms (−1 297,4) | −95,4% |
+| `city_scale` — `interactive_tick` (`interactive_parked`) | 0,270 ms (632,5) | 0,044 ms (924,5) | −0,226 ms (+292,0) | −83,7% |
+| `city_scale` — `interactive_animation` | 0,192 ms | 0,063 ms | −0,129 ms | −67,2% |
 
-*(В промежуточном прогоне `after3` при идентичном `Npc::tick` в пределах 1% структурное падение составило: `world_step` −14,3%..−16,9%, `prepare` −59%..−70%, `melee_shadow` −85%..−90%, `interactive_tick` −85%..−87%, `interactive_animation` −50% до снятия `parallelFor` и −67%..−80% после.)*
+*(In the intermediate run of `after3` with identical `Npc::tick` within 1%, the structural drop was `world_step` −14,3%.−16,9%, `prepare` −59%.−70%, `melee_shadow` −85%.−90%, `interactive_tick` −85%.−87%, `interactive_animation` −50% before `parallelFor` and −67%.−80% after removal.)*
 
-### 2. Паритет и удалённые стенды (`dev-ubuntu` + `ryzen`)
+### 2. Parity and remote test benchs (`dev-ubuntu` + `ryzen`)
 
-- **24 ч `npc-day-parity` на `dev-ubuntu` (`.bench/npc-day-parity-20261130-210905` vs база `8ed1fb7e4` `.bench/npc-day-parity-20261130-194054`):**
-  - `npc-day.csv`: **100,00% побитовое совпадение** (`0` расхождений за 24 игровых часа, все люди и монстры).
-  - `npc-day-events.csv`: **100,00% побитовое совпадение**.
+- **24  `npc-day-parity` on `dev-ubuntu` (`.bench/npc-day-parity-20261130-210905` vs base `8ed1fb7e4` `.bench/npc-day-parity-20261130-194054`):**
+  - `npc-day.csv`: **100,00% bit-matching** (`0`  24 game hours, all humans and monsters).
+  - `npc-day-events.csv`: **100,00% bit-matching**.
   - `Worst events`: `none`.
-  - Нормализованное отношение времени вне `Npc::tick` к времени `Npc::tick` (`(wall - npc_tick) / npc_tick`): **`2,366 → 1,802` (−23,8%)** (доля вне `Npc::tick` снизилась с `70,3%` до `64,3%`; абсолютный wall 546,7 с шёл при фоновой CPU-нагрузке на `dev-ubuntu`).
-- **Mac `day30` (30 игровых минут, детерминизм и `OPENGOTHIC_INTERACTIVE_LOD=0`):**
-  - Два последовательных прогона побитово идентичны; `OPENGOTHIC_INTERACTIVE_LOD=0` побитово идентичен дефолту.
-- **Linux GCC бенчи на `ryzen` (`WORLD=NEWWORLD.ZEN`):**
-  - `society-walk-handoff` — `exit 0`, `Worst events: none` (11 с).
-  - `far-fight` — `exit 0`, `Worst events: none` (10 с).
-  - `melee-far` — `exit 0` (177 с, все дальние бои 12/25/40 м отработали штатно).
-- **Прогон платформы (`scripts/island.sh` на Ryzen):** `exit 0`, `"passed": true`, 835 проверок, 0 запрещённых путей (`strace`), 0 отказов (требуется из-за правок в слое `platform`: `pose.*`, `animationsolver.h`).
+  - The normalized ratio of time outside `Npc::tick` to time `Npc::tick` (`(wall - npc_tick) / npc_tick`): **`2,366 → 1,802` (−23,8%)** (share outside `Npc::tick` downgraded `70,3%` up to `64,3%`; absolute wall 546,7 with was in background CPU load on `dev-ubuntu`).
+- **Mac `day30` (30 game minutes, determinism and `OPENGOTHIC_INTERACTIVE_LOD=0`):**
+  - Two consecutive runs are bit-identical; `OPENGOTHIC_INTERACTIVE_LOD=0` bit-identical.
+- **Linux GCC benches `ryzen` (`WORLD=NEWWORLD.ZEN`):**
+  - `society-walk-handoff` — `exit 0`, `Worst events: none` (11 s).
+  - `far-fight` — `exit 0`, `Worst events: none` (10 s).
+  - `melee-far` — `exit 0` (177 s, all long-range 12/25/40 m battles worked normally).
+- **Platform run (`scripts/island.sh` on Ryzen):** `exit 0`, `"passed": true`, 835  0 of Prohibited Ways (`strace`), 0 Failures (required due to edits in the layer `platform`: `pose.*`, `animationsolver.h`).

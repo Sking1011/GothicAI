@@ -1,32 +1,32 @@
-# Концепция: {title}
+# Concept: {title}
 
-Ассет `{asset}`. Опирается на [лист замысла](intent.md) и библию города. Форма, главная деталь и настроение — из листа замысла. Здесь решается исполнение: как построено, из чего, как стареет.
+Asset `{asset}`. Use the [design intent sheet](intent.md) and city style guide. Take the shape, main feature and mood from the intent sheet. Describe the construction, materials and aging here.
 
-## Что это за дом
+## Building history
 
-Кто построил, когда, для чего. Как живут сейчас, как за домом ухаживают.
+Who built the house, when and why? How do the occupants live now and how do they maintain the building?
 
-## Как построен
+## Construction
 
-| Часть | Как устроена | Размер, см | Объёмное или нарисованное |
+| Part | Construction | Size in cm | Modeled or painted |
 |---|---|---|---|
 | | | | |
 
-Главное правило: где геометрия уже даёт балку, текстура её не рисует. На краю повторяемого модуля — половина стойки или обычная доска, смотря по обмеру.
+Where geometry already forms a beam, leave it out of the texture. Use half a post or a plain board at the edge of a repeating module according to the measurements.
 
-## Из чего сделано и как стареет
+## Materials and weathering
 
-- **Материал 1.** Порода, обработка, цвет относительно соседей, старение по месту: вода, дым, ноги, соль.
-- **Материал 2.** …
+- **Material 1.** Species, treatment, color relative to neighboring materials and local wear from water, smoke, foot traffic and salt.
+- **Material 2.** …
 
-Средние цвета — по целям оригинала (`city-materials.csv`), это ограничители.
+Use the original mean color targets in `city-materials.csv` as limits.
 
-## Текстуры
+## Textures
 
-| Текстура | Что изображает | Раскладка (UV, см на единицу, оси стыков) | Позиционные черты, которые повторятся |
+| Texture | Depiction | Layout (UV, cm per unit, seam axes) | Location-specific details that will repeat |
 |---|---|---|---|
 | | | | |
 
-## Концепт
+## Concept
 
-Сюда ставится картинка принятого концепта и ссылка на бриф. Ниже — что концепт задаёт для текстур и чего игра так не покажет.
+Insert the approved concept image and a link to the brief. Explain which details guide the textures and which the game cannot display as drawn.

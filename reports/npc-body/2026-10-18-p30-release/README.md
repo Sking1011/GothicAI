@@ -1,100 +1,100 @@
-# P30 в живой игре: release-отчёт первой версии
+# P30 in the live game: release-report of the first version
 
-18 октября 2026 года. Это шаг 4 этапа 10 [плана тела](../../../docs/npc-body-control-plan.md): все доказательства, что
-боевую модель P30 можно держать включённой в обычной игре, плюс то, чего она пока не умеет.
+18 october 2026. This is the 4 step of 10 [plan](../../../docs/npc-body-control-plan.md): all evidence that
+the P30 combat model can be kept on in a regular game, plus what it doesn't yet know.
 
-**Итог.** P30 включён по умолчанию и ведёт ближний бой людей с одноручным оружием против героя и
-его спутников. Модель прошла gate и 2048 дуэлей, решения в realtime совпадают с lockstep, сервис
-на Ryzen держит задержку под нагрузкой. Пользователь сыграл два живых боя, во втором P30 вёл
-бандитов сам. Отзыв: «бой в целом выглядит живым и интересным». Найденные в живой игре сбои
-исправлены: цель-спутник ([#186](https://github.com/kaifaty/GothicAI/pull/186)) и подвисания
-игры ([#231](https://github.com/kaifaty/GothicAI/pull/231)). Любой сбой отдаёт бой родному ИИ
-игры.
+**Outcome.** P30 is turned on by default and leads a close battle of people with one-handed weapons against the hero and
+companion. Model passed gate and 2048 duels, solutions in realtime coincide with lockstep, service
+ Ryzen keeps the delay under load. The user played two live fights in the second P30 led to the
+thug. Review: "The fight as a whole looks alive and interesting". Found in live game glitches
+corrected: Companion Target ([#186](https://github.com/kaifaty/GothicAI/pull/186)) and Hanging
+game ([#231](https://github.com/kaifaty/GothicAI/pull/231)). Any failure gives battle to native AI
+game.
 
-## Модель
+## Model
 
-- **P30** (`edcb77c3…`) — 30-я итерация первого прогона PPO с self-play, начатого от R3m
-  ([отчёт](../2026-10-16-ppo/README.md)).
-  - Сеть: GRU-256, 184 признака на входе, 12 боевых примитивов на выходе, около 477 тыс. параметров.
-  - Время одного шага на CPU: ~1,2 мс.
-  - Рабочая модель с 17 октября: `~/gothic-ai/body/models/working` → `p30` на Ryzen и dev-ubuntu.
-- **Сила, lockstep, 2048 свежих дуэлей против родного ИИ:**
-  - открытая арена: 2048 побед из 2048, в среднем 294,5 HP из 300;
-  - у стены: 2048 из 2048, 281,4 HP;
-  - против R3m и R3u — 2047 из 2048 на каждом месте.
-  - BC-модель gate v16 на тех же сидах проигрывала 40 дуэлей из 2048.
+- **P30** (`edcb77c3…`) — 30-I am an iteration of the first PPO run with self-play started from R3m
+  ([report](../2026-10-16-ppo/README.md)).
+  - Network: GRU-256, 184 sign at input, 12 combat primitives at output, about 477 thousand parameters.
+  - One-step time on CPU: ~1,2 ms.
+  - The working model with 17 october `~/gothic-ai/body/models/working` → `p30` on Ryzen and dev-ubuntu.
+- **Force, lockstep, 2048 fresh duels against native AI:**
+  - open arena 2048 victory 2048average 294,5 HP from 300;
+  - on the wall: 2048 of 2048, 281,4 HP;
+  -  R3m and R3u — 2047 from 2048 in every place.
+  - BC-the gate v16 model lost 40 duels on the same sids 2048.
 
-## Gate и realtime
+## Gate and realtime
 
-| Проверка | Итог | Отчёт |
+| Verification | Outcome | Report |
 |---|---|---|
-| Gate v16, прогон v4 (до слияния с Jolt) | все пороги; screening 20/20, HP 280 (BC — 232) | [gate R3m и P30](../2026-10-16-gate-r3m-p30/README.md) |
-| 64 + 64 отложенные дуэли в realtime | 64/64 открытых (294 HP), 64/64 у стены (282 HP); lockstep = realtime в 127/128 | там же |
-| Движок после слияния с Jolt, lockstep | 2048/2048 открытых (294,7 HP), 2048/2048 у стены (284,1 HP) | план, раздел 9.3 |
-| Перепроверка на новом движке | решения realtime = lockstep, исходы 128/128; но шаг runner +4,6 мс | [перепроверка](../2026-10-17-merged-engine-recheck/README.md) |
-| Gate v5 (новый движок) | все пороги, кроме нагрузки 4 NPC: 0,918 при пороге 0,95 | там же |
-| Jolt под x86-64-v3, gate v6 | **все пороги**, нагрузка 4 NPC — 0,985; отказов команд 2 из 2188 | [профиль шага](../2026-10-18-runner-step-jolt/README.md) |
+| Gate v16,  v4 run (before merging with the Jolt) | doorstep; screening 20/20, HP 280 (BC — 232) | [gate R3m and P30](../2026-10-16-gate-r3m-p30/README.md) |
+| 64 + 64 duels realtime | 64/64 open (294 HP), 64/64 at the wall (282 HP); lockstep = realtime in 127/128 | there |
+| Post-merger engine Jolt, lockstep | 2048/2048 open (294,7 HP), 2048/2048 at the wall (284,1 HP) | plan, section 9.3 |
+| Rechecking on the new engine |  realtime = lockstep solutions, outcomes 128/128; but step runner +4,6 ms | [check-up](../2026-10-17-merged-engine-recheck/README.md) |
+| Gate v5 (new-engine) | all thresholds except 4 NPC: 0,918 load at threshold 0,95 | there |
+| Jolt bottom x86-64-v3, gate v6 | **doorstep**, load 4 NPC — 0,985;  2 teams' failures 2188 | [step-figure](../2026-10-18-runner-step-jolt/README.md) |
 
-## Сервис и путь до игры
+## Service and the way to play
 
-- **Сервис.** `gothic-body serve-net` на Ryzen, ядра 0–1 (`CPUAffinity=0 1 16 17`), linger
-  включён. dev-ubuntu — ручной резерв.
-  - Сервер на Mac только пересылает наблюдения движка и решения модели.
-  - Адрес — `body_url` в лаунчере.
-- **Нагрузочный прогон, 10 минут, 4 потока с Mac** ([отчёт](../2026-10-18-p30-service-load/README.md)).
-  - Ryzen под полным lockstep-сбором: p50/p95/p99 — 4,2/9,1/17,3 мс, ни одного ответа старше 100 мс.
-  - dev-ubuntu под настоящим CI: p99 134 мс. Поэтому основной хост — Ryzen.
-- **Одиночный бой:** p95 сервиса 3,3–5,8 мс.
+- **Service.** `gothic-body serve-net` on Ryzen, cores 0–1 (`CPUAffinity=0 1 16 17`), linger
+  enabled. dev-ubuntu — hand-back.
+  - The server to Mac only forwards engine observations and model solutions.
+  - Address - `body_url` in launcher.
+- **Load run, 10 minutes, 4 stream with Mac** ([report](../2026-10-18-p30-service-load/README.md)).
+  - Ryzen  lockstep full collection: p50/p95/p99 — 4,2/9,1/17,3 ms, no response older than 100 ms.
+  - dev-ubuntu under real CI: p99 134 ms. So the main host — Ryzen.
+- **Single fight:** p95  3,3–5,8 ms.
 
-## E2e на Ryzen
+## E2e on Ryzen
 
-| Сценарий | Прогоны | Решения | fallback | Исход |
+| Scenario | Runs | Decisions | fallback | Outcome |
 |---|---|---|---|---|
-| `neural` — бандит против героя ([#170](https://github.com/kaifaty/GothicAI/pull/170)) | 3 подряд зелёные, затем зелёные после каждой правки | 17–256 | 0 | `hero_down`, тело возвращено за 0,4–1,2 с |
-| `neural-companion` — бандит против спутника-мечника ([#186](https://github.com/kaifaty/GothicAI/pull/186)) | 3 подряд зелёные, затем после правок | 16–74 | 0 | `target_down`, тело возвращено |
-| оба после правки подвисаний ([#231](https://github.com/kaifaty/GothicAI/pull/231)) | по одному | 65 и 63 | 0 | штатные |
+| `neural` — opportunist ([#170](https://github.com/kaifaty/GothicAI/pull/170)) | 3 green, then green after each edit | 17–256 | 0 | `hero_down`, body returned for 0,4–1,2 s |
+| `neural-companion` — sword-shooter ([#186](https://github.com/kaifaty/GothicAI/pull/186)) | 3 green, then after the green, then after the | 16–74 | 0 | `target_down`, body |
+| both after the slugs ([#231](https://github.com/kaifaty/GothicAI/pull/231)) | one-on-one | 65 and 63 | 0 | staffed |
 
-## Живая игра на Mac
+## Live game on Mac
 
-**Бой 1, у хижины Кавалорна, утро.**
-- Бандиты дрались с Кавалорном, а не с героем. Тогдашний пилот брал только бой с героем:
-  70 отказов `target_not_hero`.
-- P30 принял одно решение, остальное вёл родной ИИ.
-- Пользователь хвалил бой, но это была в основном не P30. Урок: перед выводами смотреть лог
-  пилота (`~/Library/Logs/GothicAI/<сессия>/server.log`, строки `neural-body end`).
-- Исправление: [#186](https://github.com/kaifaty/GothicAI/pull/186) — целью может быть и спутник
-  героя.
+** 1 fight, at Cavalorne's hut, morning.**
+- The bandits fought Cavalorne, not a hero. The pilot took only a fight with the hero:
+  70 rejection `target_not_hero`.
+- P30 he made one decision, the rest was led by his native AI.
+- The user praised the fight, but it was mostly not P30. Lesson: Before the conclusions look log
+  pilot (`~/Library/Logs/GothicAI/<сессия>/server.log`, lines `neural-body end`).
+- Correction: [#186](https://github.com/kaifaty/GothicAI/pull/186) – companion may be the target
+  hero.
 
-**Бой 2, там же, вечер.**
-- P30 трижды брал бандита, который дрался с героем: 15 решений, около 18 с под управлением модели.
-- Два захвата оборвались через 3–7 с с причиной `observation_too_old`. Load average Mac во время
-  игры был 265–338 из-за чужих задач. Игра подвисала, после рывка кадра приходила пачка строк,
-  и старшая была старше 100 мс игрового времени. Пилот обрывал бой на первой такой строке.
-- Отзыв пользователя: бой выглядит живым и интересным.
-- Исправление: [#231](https://github.com/kaifaty/GothicAI/pull/231). Строки пачки идут в P30 только
-  в память, действует свежая. Одиночная старая строка бой не обрывает.
+** 2 fight, ibid., evening.**
+- P30 three times took the bandit who fought with the hero: 15 decisions, about 18 with the control of the model.
+- Two seizures broke through 3–7 with cause `observation_too_old`. Load average Mac time
+  the game was 265–338 because of other people's tasks. The game hung, after the jerk of the frame came a pack of lines,
+  and the older one was older than 100 ms game time. The pilot broke off the fight on the first line of this.
+- User review: the fight looks lively and interesting.
+- Correction: [#231](https://github.com/kaifaty/GothicAI/pull/231). The lines of the pack go to P30 only
+  in memory, fresh acting. The old solitary line fights never stop.
 
-## Известные ограничения
+## Known limitations
 
-- **Кого ведёт P30.** Только людей с одноручным оружием в родном бою (`ZS_ATTACK`) против героя
-  или его спутника. Двуручное оружие, луки, маги, монстры и сами спутники — родной ИИ.
-- **Один NPC за раз.** Остальные нападающие в той же схватке дерутся по скриптам. Четыре
-  одновременно — шаг 5.
-- **Смена цели.** Пилот отпускает тело и через 2 с может взять его снова, с чистой памятью. В эти
-  секунды бой ведёт родной ИИ.
-- **Узкий стиль.** P30 выигрывает одной петлёй «подойти → атака спереди». Финты, отходы и
-  обходы почти не встречаются. После PPO пропал отскок вбок у стены, зато P30 реже получает удары.
-- **Сеть.** Без Ryzen, при недоступном адресе или сбое сервиса бой остаётся родным: пилот не
-  стартует или возвращает тело на безопасной границе.
-- **Нагрузка Mac.** При load average в сотни игра подвисает. После #231 пилот это переживает, но
-  во время подвисаний команды P30 не идут.
-- **Release gate на 100 сидов не сделан.** Общий release gate плана (100 парных сидов на
-  сценарий, 95 % интервалы) заменён 2048 дуэлями двух геометрий и gate v6. Новые сценарии
-  (несколько противников, препятствия) — следующие этапы.
+- **Leading P30.** Only People with Single-Handed Weapons in Home Combat (`ZS_ATTACK`) vs. Hero
+  or his companion. Two-handed weapons, bows, magicians, monsters and companions themselves are the native AI.
+- **One NPC at a time.** The other attackers in the same fight fight on scripts. Four
+  step-by-step 5.
+- **Change of purpose.** The pilot releases the body and 2 c can take it back, with a clear memory. In this
+  seconds fight is native AI.
+- **Narrow style.** P30 wins one loop Come up "→ attack from the front". Finks, waste and
+  circumvention hardly ever occurs. After PPO lost the bounce sideways against the wall, but P30 less likely to get hits.
+- **Network.** Without Ryzen, with an unavailable address or a service failure, the fight remains native: the pilot does not have a pilot
+  start or return the body at a safe border.
+- **The load Mac.**  load average in hundreds of games hangs. After #231 the pilot's going through it, but
+  during the suspension, P30 commands do not go.
+- **Release gate no 100 -based seats made.** Total release gate plan (100 paired per per
+   95 % intervals are) replaced by 2048 duels of two geometries and gate v6. New scenarios
+  (several opponents, obstacles, the) following stages.
 
-## Дальше
+## Next steps
 
-Шаг 5 этапа 10:
-- до четырёх NPC сразу;
-- переходы «разговор → угроза → бой → возврат»;
-- получасовой прогон полного мира на Ryzen под нагрузкой.
+Step 5 stage 10:
+- four NPC immediately;
+- the Talk "→ Threat → Fight → Return";
+- half-hour run of the full world on Ryzen under load.

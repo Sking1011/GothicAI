@@ -1,36 +1,36 @@
-# Подвижные vob — этап 4, пункт 1
+# Mobility vob – step 4, point 1
 
-2026-10-16, Apple M1 Pro. Сборка `Gothic2Notr`, `check-physics`, `check-ragdoll` — **PASS**. [Стенд у Корагона](../../../scripts/bench/movable-vobs.bench): **18 вещей, 60 с, максимальный дрейф 0 см**; исключений из-за толчков NPC — **0**. NPC прошёл **313,09 см**, толкнул кружку на **32,54 см**; стол перекрывает путь одинаково ON/OFF. Настоящий огненный шар сдвинул **9 вещей более чем на 20 см**, включая стол **25,66 см** и бочку **60,69 см**; посуда — до **537,07 см**, все 18 тел спят через **15 с**. Первый выстрел перехватил Корагон; после проверки свободной траектории второй прогон прошёл. Одна пара обычных 30-секундных замеров: **ON 80,45 FPS / p95 физики 0,360 мс**, **OFF 77,42 FPS / 0,292 мс**; ухудшения FPS нет. Загрузка мира **ON 2,51 с / OFF 4,58 с** (конструктор мира, без десериализации `GameSession`; файловый кэш не сбрасывался). Полный сейв **9 750 883 байта** загружен новым процессом, продолжение **1000 мс** без ошибок; исходный старый сейв также грузится. Упорядоченные исходы прицеливания и часы записей совпали **47/47**: `aim` **4/4**, `manual-aim` **43/43**. `m5b` и полная регрессия не запускались.
+2026-10-16, Apple M1 Pro. Build `Gothic2Notr`, `check-physics`, `check-ragdoll` — **PASS**. [Stand at Coragona](../../../scripts/bench/movable-vobs.bench): **18  60 s, maximum drift 0 cm**; jolt-out NPC — **0**. NPC I went **313,09 cm**, pushed the mug to **32,54 cm**; table covers the path equally ON/OFF. A real fireball moved **9 more than a 20 cm**, including the **25,66 cm** table and barrel **60,69 cm**; utensils up to **537,07 cm**, all 18 bodies sleep through **15 with**. First shot intercepted Coragon; after checking the free trajectory, the second run passed. One pair of ordinary 30-second measurements: **ON 80,45 FPS / p95 physics 0,360 ms**, **OFF 77,42 FPS / 0,292 ms**; no deterioration in FPS. World download **ON 2,51 s / OFF 4,58 with** (World Designer, without Deserialization `GameSession`; file cache not reset).  **9 750 883 byte** full save loaded with new process, **1000 ms** sequel error-free; the original old save is also loaded. Ordered targeting outcomes and hours of recordings coincided **47/47**: `aim` **4/4**, `manual-aim` **43/43**. `m5b` and the full regression didn't start.
 
-Масса: объём оболочки × `materialDensity` × множитель из [таблицы визуалов](../../../OpenGothic/data/movable-vobs.csv); масштаб объекта учитывается объёмно.
+Mass: volume of the shell × `materialDensity` × multiplier of [visual-sheet](../../../OpenGothic/data/movable-vobs.csv); the scale of the object is taken into account volumetrically.
 
-| Класс | Пример визуала | кг |
+| Class class | Visual example | kg |
 |---|---|---:|
-| Утварь стенда | `ITFO_BEER.3DS` (временная тестовая кружка) | 0,91 |
-| Бочки | `NW_HARBOUR_BARREL_01.3DS` | 27,09 |
-| Ящики | `NW_HARBOUR_CRATE_01.3DS` | 33,60 |
-| Столы | `NW_CITY_TABLE_PEASANT_01.3DS` | 51,82 |
-| Шкафы/стеллажи | `NW_CITY_CUPBOARD_POOR_01.3DS` | 95,72 |
-| Табуреты | Подходящего штатного mesh-визуала не найдено; пустые правила удалены | не измерено |
+| Stand utensils | `ITFO_BEER.3DS` (test-circle) | 0,91 |
+| Barrels | `NW_HARBOUR_BARREL_01.3DS` | 27,09 |
+| Boxes | `NW_HARBOUR_CRATE_01.3DS` | 33,60 |
+| Tables | `NW_CITY_TABLE_PEASANT_01.3DS` | 51,82 |
+| Closets/shells | `NW_CITY_CUPBOARD_POOR_01.3DS` | 95,72 |
+| Stools | No suitable mesh-visual was found; blank rules removed | measured |
 
-Ограничения одной оболочки: у `NW_CITY_TABLE_PEASANT_01.3DS` и `DT_TABLE_01.3DS` заполняется подстолье; у `ITFO_BEER.3DS` закрываются полость и отверстие ручки. Исходный меш сохранён для ходьбы и игровых лучей только у объектов с исходным `cd_dynamic=1`. Дополнительные 7 кружек стенда временные и не входят в архив карты; мебель карты после загрузки возвращается на исходные места, как разрешено для пункта 1. Сырые данные — `.bench/movable-functional-2/`, `.bench/movable-performance/`, `.bench/movable-reload/`, `.bench/movable-aim/`.
+Limitations of one shell: `NW_CITY_TABLE_PEASANT_01.3DS` and `DT_TABLE_01.3DS` fill the pillow;  `ITFO_BEER.3DS` closes the cavity and hole of the handle. The initial mesh is saved for walking and game rays only at objects with the original `cd_dynamic=1`. Additional 7 mugs of the test bench are temporary and not included in the map archive; card furniture after loading is returned to the original places, as allowed for the item 1. Raw data — `.bench/movable-functional-2/`, `.bench/movable-performance/`, `.bench/movable-reload/`, `.bench/movable-aim/`.
 
-Ревью PR #88, 2026-10-16: тела для игровых запросов теперь создаются **только при `legacyCollision`**. В NEWWORLD **13** подвижных mesh-vob с `cd_dynamic=0`: **бочки 8, столы 1, шкафы 4; ящики, утварь и табуреты 0**; подсчёт ZEN совпал со снимком загруженного мира. У них остаётся динамическая оболочка, невидимая игровым лучам и ходьбе. `check-physics` проверяет оба флага столкновений для крупной мебели и утвари при OFF/ON/OFF/ON (**16 состояний**) через настоящие API лучей, стрел, `landRay`, sweep и ходьбы; отдельно проверены контакты двух оболочек без тел для запросов. В четырёх штатных мирах проверены все шаблоны: из прежних **56 удалены 44 без совпадений**, добавлены два точных визуала свободно стоящих шкафов; осталось **14 правил**, комментарий о модах удалён. Выпуклая оболочка `NW_CITY_CUPBOARD_POOR_01/02.3DS` закрывает открытые полки. **Сборка, `check-physics`, `movable-vobs` — PASS**: 18 вещей (11 с карты + 7 временных кружек), дрейф **0 см за 60 с**, исключений NPC **0**; ходьба **313,09 см**, ровно как до правки, кружка сдвинулась на **31,33 см**; огненный шар сдвинул **9** вещей более чем на 20 см (стол **25,14 см**, бочка **57,70 см**), все спят через **15 с**. Однократный `aim` — **4/4**, исходы и часы совпали. `manual-aim` и FPS повторно не измерялись.
+Review PR #88, 2026-10-16Bodies for gaming queries are now being created **only `legacyCollision`**.  NEWWORLD **13** Motile mesh-vob with `cd_dynamic=0`: ** 8 barrels, 1 tables, cabinets 4; boxes, utensils and stools 0**;  ZEN matched the image of the loaded world. They have a dynamic shell that is invisible to the game rays and walking. `check-physics` checks both collision flags for large furniture and utensils at OFF/ON/OFF/ON (**16 condition**) through true API rays, arrows, `landRay`, sweep and walking; separately checked contacts of two shells without bodies for queries. In four standard worlds, all the templates are checked: from the previous **56 removed 44 without matching**, two accurate visuals of free-standing cabinets are added;  **14 rules** is still available, comment on mods deleted.  `NW_CITY_CUPBOARD_POOR_01/02.3DS` convex shell covers open shelves. **Build, `check-physics`, `movable-vobs` — PASS**: 18 things (11 from card + 7 time mugs), drift **0 cm for 60 with**, exceptions NPC **0**;  **313,09 cm** walking, just like before the edit, the mug moved to **31,33 cm**; fireball shifted **9** of things by more than 20 cm (table **25,14 cm**, barrel **57,70 cm**), all sleeping through **15 with**.  `aim` — **4/4**, outcomes and clock matched. `manual-aim`  FPS was not measured again.
 
-Подсчёт вещей с карты выполнен одинаково в сферах радиусом **10 м** вокруг штатных точек ниже; это не цилиндр стенда Корагона, в котором 11 вещей. У Корагона и Кардифа в этих сферах нет ни отдельной посуды mesh-vob, ни записанных в ZEN предметов `oCItem`. У Орлана посуда — **9 `oCItem`** (`ITFO_BEER` ×3, `ITFO_BOOZE`, `ITFO_FISHSOUP`, `ITFO_STEW`, `ITFO_WATER`, `ITFO_WINE`, `ITMI_FLASK` ×1); их визуалы сверены со штатным `GOTHIC.DAT`, физика предметов уже существует. Семь кружек стенда создаются только стендом, для них больше нет производственного правила в CSV.
+The counting of things from the card is performed equally in the spheres with a radius of **10 m** around the state points below; it's not a Coragon booth cylinder, where 11 things are. Coragon and Cardiff have no mesh-vob dishes or ZEN items in these areas `oCItem`. Orlan has dishes — **9 `oCItem`** (`ITFO_BEER` ×3, `ITFO_BOOZE`, `ITFO_FISHSOUP`, `ITFO_STEW`, `ITFO_WATER`, `ITFO_WINE`, `ITMI_FLASK` ×1); their visuals are checked with the standard `GOTHIC.DAT`, the physics of objects already exists. The seven mugs of the test bench are created only by the test bench, for them there is no longer a production rule in the field CSV.
 
-| Таверна / центр сферы | Подвижных с карты было → стало | Состав после правки |
+| Tavern/centre of the sphere | The map was moving from the map to the | Composition after editing |
 |---|---:|---|
-| Корагон / `NW_CITY_MERCHANT_TAVERN01_IN` | 12 → 12 | 4 стола, 8 бочек |
-| Кардиф / `NW_CITY_HABOUR_TAVERN01_01` | 4 → 5 | 2 стола, 2 бочки, 1 шкаф |
-| Орлан / `NW_TAVERNE_IN_01` | 7 → 9 | 2 стола, 5 бочек, 2 шкафа |
+| Coragon / `NW_CITY_MERCHANT_TAVERN01_IN` | 12 → 12 | 4 table, 8 barrels |
+| cardifer / `NW_CITY_HABOUR_TAVERN01_01` | 4 → 5 | 2 table, 2 barrels, 1 cabinet |
+| orlan / `NW_TAVERNE_IN_01` | 7 → 9 | 2 table, 5 barrels, 2 cabinet |
 
 <details>
-<summary>Все визуалы обычных mesh-vob вне прежней таблицы в этих сферах</summary>
+<summary>All visuals of conventional mesh-vob are outside the previous table in these areas</summary>
 
-Числа — экземпляры; «+» отмечает два добавленных визуала. Остальное оставлено статичным: части зданий и обстановки, декор, светильники (в том числе с дочерними светом/PFX), составные группы, растения и прочее вне классов этого этапа.
+Numbers - copies; "+" notes two added visuals. The rest is left static: parts of buildings and furnishings, decor, fixtures (including those with daughter lights /PFX), compound groups, plants, and so on outside the classes of this stage.
 
-| Визуал | Корагон | Кардиф | Орлан |
+| Visually | Coragon | cardifer | orlan |
 |---|---:|---:|---:|
 | `DT_LIGHTER_PENTAGRAMM.3DS` | 0 | 0 | 1 |
 | `DT_SKELETON_V01_HEAD.3DS` | 0 | 0 | 2 |
@@ -71,8 +71,8 @@
 
 </details>
 
-Данные повторной проверки: `.bench/review88-world-data.json`, `.bench/review88-movable/`, `.bench/review88-aim/`.
+Data from the re-check: `.bench/review88-world-data.json`, `.bench/review88-movable/`, `.bench/review88-aim/`.
 
-## Сейв
+## Save
 
-**PASS, пункт 2 закрыт.** Сборка, `check-physics`, `check-ragdoll` — PASS; контракты проверили позу, сон, **30,6 с без дрейфа**, несовпавшие записи и необязательность новых записей. Продолжен тот же архив **9 761 814 байт**: из **566** vob сдвинуты **3**, из них **2** спят; скорость третьей бочки **20954** — **0,000000426 см/с**, что проходит уточнённое условие «сон либо скорость менее **0,1 см/с**». Новый процесс восстановил мебель с ошибкой до **0,002 см / 0,000011°**; за **30 000 мс** дрейф до **0,0242 см**, включая первый шаг. Сохранены **1 стрела в NPC и 2 в мире**, кость и локальные крепления совпали; ошибка положения стрел до **0,00097 см**. Толчок после загрузки сдвинул стол на **19,420 см**, ошибка крепления стрелы **0,000038 см**. Старый сейв от 11 октября: **566** вещей, отклонение от ZEN до **0,0079 см**; оба флага `0` на новом архиве: **566** вещей точно в ZEN, **0** стрел, продолжение **1033 мс**, без ошибок. В стенде внешнее управление NPC восстанавливается до первого шага, без изменения состояния трупа: это устранило отличие условий при загрузке. Данные: `.bench/physics-save/source-2/`, `reload-2/`, `old/`, `off/` внутри `.bench/physics-save/`.
+**PASS,  2 closed.** Build, `check-physics`, `check-ragdoll` — PASS; contracts checked posture, sleep, **30,6 driftless**, mismatched records and optional new records. The same archive continued **9 761 814 byte**from **566** vob shifted **3**of them **2** sleep; the speed of the third barrel **20954** — **0,000000426 sm**, which passes the specified condition sleep or speed "less than the speed of the second barrel **0,1 sm**". The new process has restored furniture to an error **0,002 cm / 0,000011°**;  **30 000 ms** drift to **0,0242 cm**, including first step.  **1  NPC and 2 arrows in the world** saved, bone and local mounts matched; erection **0,00097 cm**. Push after boot moved table to **19,420 cm**, arrow mounting error **0,000038 cm**. Old save from 11 October: **566** things, deviation from ZEN to **0,0079 cm**; both `0` flags on the new archive: **566** things exactly in ZEN, **0** arrows, continuation of **1033 ms**, error-free. In the test bench, external control of NPC is restored to the first step, without changing the condition of the corpse: this eliminated the difference in loading conditions. Data: `.bench/physics-save/source-2/`, `reload-2/`, `old/`, `off/` inside `.bench/physics-save/`.

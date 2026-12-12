@@ -1,95 +1,95 @@
-# Gothic II без Daedalus — как это работает и что дальше
+# Gothic II  Daedalus -free: How it works and what’s next
 
-Дневник разработки Gothic AI, около 6 минут. Таймкоды ориентировочные. Текст в цитатах — озвучка.
+ Gothic AI development diary, about 6 minutes. Timecodes indicative. Text in citations - voiceover.
 
-**Монтаж в Gothic Shorts.** Семь глав собраны в 20 сценах штатной композиции Remotion `Explainer`, формат `wide` (1920 × 1080, 30 кадров/с). Первые две цифры в имени сцены — номер главы. План хранится в приватном репозитории Gothic Shorts в `videos/daedalus/plan.json`. В рабочей папке `~/.local/share/gothic-ai/explain/daedalus/` лежат текст для студии и лист опорных кадров `render/storyboard.jpg`. Все схемы, числа и подписи рисует композиция. [Правила монтажа и горизонтального формата](https://github.com/kaifaty/gothic-shorts/blob/main/explain/README.md)
+**Installation in Gothic Shorts.** Seven chapters are collected in 20 scenes of Remotion `Explainer`,  `wide` (1920 × 1080, 30 frames/s). The first two digits in the name of the scene are the chapter number. The plan is stored in a private repository Gothic Shorts in the `videos/daedalus/plan.json`. In the `~/.local/share/gothic-ai/explain/daedalus/` work folder are the text for the studio and a sheet of reference frames `render/storyboard.jpg`. All diagrams, numbers and signatures are drawn by the composition. [Rules of installation and horizontal format](https://github.com/kaifaty/gothic-shorts/blob/main/explain/README.md)
 
-**Ритм и звук.** Раскадровка и запись идут по глобальному навыку `explainer`, ритм и склейки — по `beat-sync-editing`. Пока голос не записан, времена глав и смены кадров служат ориентиром. При монтаже совмещаем изменение в схеме со словом, которое его объясняет. Между главами — прямая склейка. В сценах с ценой и наградой держим прежнюю композицию, чтобы глаз сразу нашёл новое значение. Для записи в Gothic Shorts Studio подготовлен текст по фразам. После записи отмечаем слова в выбранных дублях и по ним выставляем склейки и субтитры. Под голосом — одна музыкальная тема игры. Акценты бумаги и дерева берём из библиотеки канала. Финальный звук проходит обычную проверку Gothic Shorts на громкость, пики и щелчки.
+**Rhythm and sound.** Storyboarding and recording are based on the global skill `explainer`, rhythm and gluing are `beat-sync-editing`. Until the voice is recorded, the times of chapters and staff changes serve as a reference point. When editing, combine the change in the scheme with the word that explains it. Between the chapters is a straight glue. In the scenes with the price and the reward, we keep the same composition so that the eye immediately finds a new meaning.  Gothic Shorts Studio has a text for the phrases. After recording, we mark the words in the selected takes and put gluings and subtitles on them. Under the voice - one musical theme of the game. Accents of paper and wood from the library of the channel. The final sound passes the usual Gothic Shorts volume, peaks and clicks check.
 
-## 0:00–0:36 · Интро, главная новость и полная картина
+## 0:00–0:36 · Intro, the main news and the full picture
 
-**Монтаж · 01a–b.** Открываем живым пролётом Хориниса с приветствием и заголовком выпуска, затем показываем итог — штатная «Ночь Ворона» работает без интерпретатора Daedalus, открывает старое сохранение и проходит четыре мира — и короткую карту выпуска.
+**Installation · 01a–b.** Open with a live flyby of Khorinis with a greeting and release title, then show the result - the regular "Night of the Raven" works without a Daedalus interpreter, opens the old save and passes four worlds - and a short release map.
 
-> Привет! Это дневник разработки Gothic AI — проекта, где мы оживляем мир «Готики» с помощью ИИ и современного движка.
+> Hey! This is a diary of the development of Gothic AI, a project where we bring the world of "Gothic to" life with the help of AI and a modern engine.
 >
-> Мы убрали из «Готики 2: Ночь Ворона» интерпретатор скриптов Daedalus. Игра запускается, открывает старое сохранение и проходит все четыре мира без программ оригинала. И сделали мы это не ради красивого рефакторинга. Нам нужно было вытащить правила игры из закрытого кода в открытый формат, который понимает и движок, и ИИ. Пока логика «Готики» заперта внутри старых скриптов, мир не может по-настоящему реагировать на игрока — а три части серии так и остаются тремя отдельными играми.
+> We removed from "Gothic 2: Night of the" Crow script interpreter Daedalus. The game starts, opens the old save and passes all four worlds without the original programs. And we didn't do it for the sake of beautiful refactoring. We needed to take the rules of the game from closed code to an open format that both the engine and the AI understand. As long as "Gothic" logic is locked inside old scripts, the world cannot truly respond to the player – and the three parts of the series remain three separate games.
 >
-> Сейчас покажу всю картину целиком: на чём держалась «Готика» раньше и на что мы заменили Daedalus. Что это меняет на практике уже сегодня. И как общий формат правил ведёт к одной сквозной кампании от Барьера до материка.
+> Now let me show you the whole picture: what was the "Gothic" before and what we replaced with Daedalus. What it is changing in practice today. And how the common rule format leads to one end-to-end campaign from the Barrier to the mainland.
 
-[Итоги переноса и проверки сборки](README.md#реализация-и-проверки) · [Переход на сборку без интерпретатора](https://github.com/kaifaty/GothicAI/pull/1773)
+[Results of transfer and inspection of assembly](README.md#implementation-and-verification) · [Transition to assembly without an interpreter](https://github.com/kaifaty/GothicAI/pull/1773)
 
-## 0:36–1:26 · Как «Готика» работала раньше и во что всё упёрлось
+## 0:36–1:26 · How "Gothic" worked before and what it all came up with
 
-**Монтаж · 02a–c.** Распорядок, торговля, диалог — по строке на каждое правило. Затем рабочий цикл моддера от файла `.d` до проверки в игре и инструменты сообщества (Ikarus, LeGo, Union, VS Code). На фразе про предел для живого мира с ИИ акцентируем разрозненность логики по файлам.
+**Installation · 02a–c.** Schedule, trade, dialogue - on the line for each rule. Then the modder work cycle from the `.d` file to the in-game validation and community tools (Ikarus, LeGo, Union, VS Code). On the phrase about the limit for the living world with AI, we emphasize the fragmentation of logic by files.
 
-> Daedalus — язык, который Piranha Bytes придумала для «Готики». На нём держалась вся та самая живая «Готика»: когда утром кузнец идёт к наковальне, а вечером к костру, когда стражник не пускает оборванца в город, чем торгуют лавки, о чём говорят жители — и даже выдача трофеев, музыка и главное меню. Во время игры эти скрипты выполнял встроенный интерпретатор.
+> Daedalus —  Piranha Bytes invented the language "for Gothic". And it was the whole living Gothic thing: "when the"blacksmith goes to the anvil in the morning and to the fire in the evening when the guard does not let the ragman into the city, what the shops sell, what the residents talk about - and even the issuance of trophies, music and the main menu. During the game, these scripts were executed by a built-in interpreter.
 >
-> Так моддеры годами добавляли в «Готику» персонажей и квесты. Открываешь файл, меняешь условие, собираешь скрипты, запускаешь игру и проверяешь.
+> So modders for years added to the "Gothic" characters and quests. Open the file, change the condition, collect scripts, run the game and check.
 >
-> А когда возможностей Daedalus не хватало, сообщество построило целую экосистему. Библиотека Ikarus научила скрипты заглядывать прямо в память движка, LeGo собрала поверх неё готовые модули для интерфейса и механик, а Union позволил писать полноценные плагины к движку на C++. Для классических модов этого хватало. Но для живого мира с ИИ тут есть предел. В скриптах логика разбросана по тысячам отдельных файлов и проверок. Игра просто исполняет код строчка за строчкой, но сама не видит свой сюжет как единую карту связей.
+> When Daedalus was not available, the community built an ecosystem. The Ikarus library taught scripts to look directly into the memory of the engine, LeGo assembled ready-made modules for the interface and mechanic on top of it, and Union allowed you to write full-fledged plugins to the engine on the computer C++. For the classic mods, that was enough. But for the living world with AI, there's a limit here. In scripts, logic is scattered across thousands of individual files and checks. The game just executes the code line by line, but does not see its plot as a single map of connections.
 
-[Описание языка от разработчиков](https://mdk.gothicarchive.org/docs/skripte/gothic_skriptsprache.htm) · [Рабочий цикл в оригинальном Gothic MDK](https://mdk.gothicarchive.org/docs/mod/gothic_mod.htm) · [Ikarus](https://github.com/Lehona/Ikarus) · [LeGo](https://github.com/Lehona/LeGo) · [Union](https://union-framework.gitlab.io/docs/gothic-api/concept/) · [Расширение для VS Code](https://github.com/kirides/vscode-daedalus)
+[Language description from developers](https://mdk.gothicarchive.org/docs/skripte/gothic_skriptsprache.htm) · [The work cycle in the original Gothic MDK](https://mdk.gothicarchive.org/docs/mod/gothic_mod.htm) · [Ikarus](https://github.com/Lehona/Ikarus) · [LeGo](https://github.com/Lehona/LeGo) · [Union](https://union-framework.gitlab.io/docs/gothic-api/concept/) · [Extension to VS Code](https://github.com/kirides/vscode-daedalus)
 
-## 1:26–2:32 · Новая схема: граф, таблицы и движок
+## 1:26–2:32 · New scheme: graph, tables and engine
 
-**Монтаж · 03a–c.** Три слоя открываются по очереди под голос: StoryGraph, готовые таблицы, движок. Следом — схема однократного импорта правил при подготовке базы. Завершаем временной шкалой за шесть недель (12 октября → 24 ноября) и разделением двух шагов: сначала перенос правил, затем удаление самого интерпретатора.
+**Installation · 03a–c.** Three layers open in turn under the voice: StoryGraph, ready-made tables, engine. Next – a scheme of single import rules in the preparation of the base. Finish with a six-week timeline (12 October → 24 November) and split two steps: first transfer the rules, then delete the interpreter itself.
 
-> Поэтому мы разложили правила «Готики» на три понятных слоя. Первый — StoryGraph. В нём все диалоги, их условия и действия записаны в виде единого графа. Теперь программа видит, какие разговоры зависят от одного и того же задания или события. Второй слой — готовые таблицы правил. Торговлю, трофеи, смену глав, обновление журнала, музыку и главное меню мы заранее извлекаем из скриптов. Третий слой — сам движок. Когда граф или таблица говорит передать предмет, проверить инвентарь или обновить журнал, движок делает это напрямую и сохраняет состояние в том же формате сейвов.
+> So we've broken down the Gothic "rules" into three clear layers. First — StoryGraph. In it all dialogues, their conditions and actions are recorded in the form of a single graph. Now the program can see which conversations depend on the same task or event. The second layer is the ready-made rule tables. Trading, trophies, changing chapters, updating the magazine, music and the main menu we extract in advance from the scripts. The third layer is the engine itself. When a graph or table tells you to hand over an item, check inventory, or update a log, the engine does so directly and saves the state in the same save format.
 >
-> Все эти правила и граф готовятся один раз при импорте базы. Во время самой игры движок уже не разбирает скрипты — он читает готовый граф и таблицы.
+> All these rules and graph are prepared once when importing the base. During the game itself, the engine no longer disassembles scripts - it reads the finished graph and tables.
 >
-> Весь путь от первого графа диалогов до сборки без интерпретатора занял чуть больше шести недель. Сначала мы вынесли в граф и таблицы сами правила — и уже на этом этапе игра перестала быть чёрным ящиком, её поведение можно было менять и проверять. А потом убрали сам интерпретатор. Для «Ночи Ворона» он стал просто не нужен, а без него мы на сто процентов уверены, что игра нигде втихую не зовёт старые скрипты.
+> The journey from the first graph of dialogues to assembly without an interpreter took a little more than six weeks. First, we put the rules in the graph and tables, and at this stage the game was no longer a black box, its behavior could be changed and checked. And then they took down the interpreter. For "Night of the Raven" it became simply not necessary, and without it we are one hundred percent sure that the game is nowhere quietly calls old scripts.
 
-[Первый граф диалогов](https://github.com/kaifaty/GothicAI/commit/8ee760c50c4fc6cecf39818d0ed8440b612cc079) · [Перенос исполнения штатных диалогов](https://github.com/kaifaty/GothicAI/pull/1772) · [Как движок обновляет журнал](../../../OpenGothic/common/game/gamescript_rules.cpp)
+[First graph of dialogues](https://github.com/kaifaty/GothicAI/commit/8ee760c50c4fc6cecf39818d0ed8440b612cc079) · [Deferral of staff dialogues](https://github.com/kaifaty/GothicAI/pull/1772) · [How the engine updates the magazine](../../../OpenGothic/common/game/gamescript_rules.cpp)
 
-## 2:32–3:34 · Масштаб и как мы проверяли, что ничего не сломали
+## 2:32–3:34 · Scale and how we checked that nothing was broken
 
-**Монтаж · 04a–d.** Открываем 199 квестов, 4 139 тем диалога и 50 торговцев. Затем короткая сцена с Ларесом: на слове «орнамент» появляется передача предмета герою. На вопросе «А как убедиться?» переходим к сверке исполнителей, число 54 955 появляется на словах «таких пар». Завершаем итоговой проверкой штатной базы с нулём исполняемых программ Daedalus.
+**Installation · 04a–d.** Open 199 Quests, 4 139 Dialogue Tags and 50 Merchants. Then a short scene with Larez: on the word "ornament" appears the transfer of the subject to the hero. On the question "How to make sure?" we move on to the reconciliation of performers, the number 54 955 appears on the words "such pairs". We conclude with the final check of the staff base with zero executable programs Daedalus.
 
-> Только в «Ночи Ворона» пришлось перенести сто девяносто девять квестов, больше четырёх тысяч тем диалога и пятьдесят торговцев.
+> Only in "the Night of the" Crow had to move one hundred and ninety-nine quests, more than four thousand themes of dialogue and fifty traders.
 >
-> Сначала граф только подсказывал игре, какие реплики показать. Потом мы перенесли и сами действия. Помните, как Ларес в порту отдаёт герою часть орнамента? Раньше за этим стоял скрипт. Теперь граф сам запускает передачу, а движок кладёт орнамент в инвентарь — без единой инструкции Daedalus.
+> At first, the count only suggested to the game what lines to show. Then we moved on to the action itself. Remember how Larez in the port gives the hero part of the ornament? It used to be a script. Now the count runs the transfer himself, and the engine puts the ornament in the inventory - without a single instruction Daedalus.
 >
-> А как убедиться, что в четырёх тысячах диалогов ничего не сломалось? Мы давали старому интерпретатору и новому графу одни и те же исходные данные. Смотрели, что у героя в инвентаре, что игра запомнила и какие команды получил движок. Сравнили почти пятьдесят пять тысяч таких пар. Результаты совпали в каждой.
+> How to make sure that in four thousand dialogues nothing is broken? We gave the old interpreter and the new graph the same data. We watched what the hero had in his inventory, what the game remembered and what commands the engine received. We compared nearly fifty-five thousand of these pairs. The results were consistent in each.
 >
-> После этого мы проверили саму игру целиком. Сборка без интерпретатора открыла старое сохранение и в отдельном прогоне прошла все четыре мира — уже без программ Daedalus в базе.
+> After that, we checked the whole game. The assembly without an interpreter opened the old preservation and in a separate run passed all four worlds - without Daedalus programs in the database.
 
-[Объём графа и 54 955 пар исполнений](../../../docs/story-graph.md#план-и-журнал) · [Прогоны со старым сохранением и по четырём мирам](README.md#реализация-и-проверки)
+[Volume of graph and 54 955 pairs of executions](../../../docs/story-graph.md#plan-and-log) · [The old-preservation and four-world runs](README.md#implementation-and-verification)
 
-## 3:34–4:14 · Что это даёт на практике — короткий пример с Лобартом
+## 3:34–4:14 · What this gives us in practice is a short example with Lobart
 
-**Монтаж · 05a–c.** Короткий пример в три сцены: Лобарт на поле (`lobart-farm.jpg`), затем схема StoryGraph, где одно правило для обманутого персонажа находит сразу и покупку одежды, и вопрос о работе, и таблица проверки `vlie` (80 → 70 золотых, без второй выплаты).
+**Installation · 05a–c.** A short example of three scenes: Lobart on the field (`lobart-farm.jpg`), then the StoryGraph scheme, where one rule for a defrauded character finds immediately both the purchase of clothes and the question of work, and the `vlie` (80 → 70 gold, without a second payout).
 
-> Вот короткий пример, что даёт перенос правил в граф. В ранней версии Gothic AI мы обманули Лобарта с его репой — он поверил, игра засчитала работу, а наутро он раскрыл обман. Но старые скрипты всё равно давали скидку на одежду и считали поле убранным, потому что просто смотрели на старую отметку.
+> Here's a quick example of how to move the rules to the graph. In the early Gothic AI version, we tricked Lobart into believing, the game counted, and the next morning he uncovered the deception. But the old scripts still gave a discount on clothes and considered the field cleaned up, because they just looked at the old mark.
 >
-> В Daedalus пришлось бы вручную искать и править каждый такой диалог. В StoryGraph мы один раз задали общее правило для обманутого персонажа, и программа сама нашла все разговоры Лобарта с проверкой этого задания.
+>  Daedalus would have to manually search and edit each such dialogue. In StoryGraph, we once set a general rule for a defrauded character, and the program found all of Lobart's conversations with a check on that task.
 >
-> После разоблачения скидка пропала — одежда стала стоить восемьдесят золотых вместо семидесяти. А когда мы помирились и сдали настоящую репу, скидка вернулась без повторной оплаты. Эту ветку мы проверили ещё до удаления интерпретатора — здесь сработал именно граф.
+> After exposure, the discount disappeared - clothes began to cost eighty gold instead of seventy. And when we reconciled and handed over the real turnip, the discount returned without repayment. We checked this branch before we removed the interpreter, and it was the graph that worked here.
 
-[Условия и действия диалога в C_INFO](https://mdk.gothicarchive.org/docs/skripte/classes/c_info) · [Как правило находит и меняет диалоги](../../../server/src/gothic_ai/consequences.py) · [Результаты проверки на Лобарте](../../../docs/story-graph.md#последствия-раскрытой-лжи-в-ванильных-диалогах--2026-10-14)
+[Conditions and activities of the dialogue C_INFO](https://mdk.gothicarchive.org/docs/skripte/classes/c_info) · [They usually find and change dialogues](../../../server/src/gothic_ai/consequences.py) · [Test results for Lobart](../../../docs/story-graph.md#consequences-of-disclosed-lies-in-vanilla-dialogues--2026-10-14)
 
-## 4:14–5:08 · Два способа играть и свои сюжеты
+## 4:14–5:08 · Two ways to play and your stories
 
-**Монтаж · 06a–c.** Разводим два режима наглядной парой. Первый — готовый, заранее написанный сюжет (основная игра или мод без ИИ во время прохождения, граф «Ночи Ворона» уже работает без модели). Следом — как такой сюжет можно написать самому со своим агентом, проверить развилки и передать друзьям (плюс уже проверенная цепочка квестов и валидатор). Третий кадр — второй режим: живая история во время игры под управлением ИИ-режиссёра, включая уже работающий пересмотр условий квеста.
+**Installation · 06a–c.** We are diluting two modes with a visual pair. The first is a ready-made, pre-written plot the (main game or mod without AI during the passage, the column "Crow Nights" already works without a model). Next – how to write such a story yourself with your agent, check the forklifts and pass on to friends (plus the already proven quest chain and validator). Third frame – second mode: a live story during the game under the control of the AI director, including an already working revision of the conditions of the quest.
 
-> На этой основе появляются два способа играть. Первый — готовый, заранее написанный сюжет: основная игра или мод, без всякого ИИ во время прохождения. Уже сегодня можно выключить модель и разговаривать с жителями «Ночи Ворона» — их реплики и правила игра берёт прямо из графа.
+> There are two ways to play this game. The first is a pre-made, pre-written plot: the main game or mod, without any AI during the passage. Today you can turn off the model and talk to the residents of the "Crow Night" – their lines and rules of the game takes directly from the graph.
 >
-> Кстати, мы хотим дать простую возможность каждому — без каких-либо технических знаний — сделать свой сюжет с помощью агента. А при желании — поделиться готовой историей, и тем, кто будет в неё играть, модель уже не понадобится. Первую проверку мы уже сделали: модель придумала цепочку из двух квестов, и мы прошли её в игре ещё с интерпретатором. Часть ошибок вроде предмета, который негде взять, проверка ловит ещё до запуска, а на той же основе можно тестировать ветки на сохранениях и сделать редактор условий.
+> By the way, we want to give a simple opportunity for anyone – without any technical knowledge – to make their story with the help of an agent. And if you want to share a ready-made story, and those who will play it, the model will no longer need to be used. We have already done the first test: the model came up with a chain of two quests, and we passed it in the game with the interpreter. Some errors like an item that has nowhere to take, the check catches before starting, and on the same basis you can test branches on saves and make a condition editor.
 >
-> Второй способ — живая история, которая рождается прямо во время игры под управлением ИИ-режиссёра. Тут сюжет не зашит намертво: даже если ключевой персонаж погиб, режиссёр умеет перестроить задание, чтобы ветка не оборвалась. А ещё уже сейчас можно просто передоговориться с тем, кто дал тебе поручение, и снять часть его условий прямо в разговоре — он запомнит новый уговор и дальше потребует только оставшееся.
+> The second way is a live story that is born right during the game under the control of an AI director. Here the plot will not sew it up: even if the key character is dead, the director knows how to rebuild the task so that the branch does not break off. And even now you can just renegotiate with the one who gave you the order, and remove some of his conditions right in the conversation - he will remember the new agreement and then demand only the remaining.
 
-[Цепочка квестов в игровом прогоне](../../../docs/director.md#3-события-и-цепочки) · [Как агент описывает роли и задания](../../../server/src/gothic_ai/chains.py) · [Проверки описаний, участников и порядка квестов](../../../server/tests/test_chains.py) · [Исполнение графа с выключенным ИИ и изменение условий квеста](../../../docs/story-graph.md#как-работает-сейчас)
+[Chain of quests in the game run](../../../docs/director.md#3-events-and-chains) · [How an agent describes roles and tasks](../../../server/src/gothic_ai/chains.py) · [Check descriptions, participants and order of quests](../../../server/tests/test_chains.py) · [Execution of a graph with the AI turned off and changing the conditions of the quest](../../../docs/story-graph.md#how-it-works-now)
 
-## 5:08–5:56 · Одна кампания от Gothic I до Gothic III
+## 5:08–5:56 · One campaign from Gothic I to Gothic III
 
-**Монтаж · 07a–b.** Карта трилогии с пометкой «Замысел кампании»: у второй части отмечена проверенная «Ночь Ворона», у первой и третьей — что миры и сюжет ещё предстоит перенести. Далее одно сохранение проходит через три части на примере Торуса: ветка «разошлись миром» (Старый лагерь → Яркендар → Трелис) и ветка «убит в Старом лагере» (его нет ни в Яркендаре, ни в Трелисе, у ворот другой человек). Завершаем фирменной отбивкой с письмом.
+**Installation · 07a–b.** Map of the trilogy marked "Campaign Plan": the second part marked the proven "Night of the Raven", the first and third - that the worlds and the plot have yet to move. Further, one preservation passes through three parts on the example of Torus: the branch "divided in peace" (Old camp → Yarkendar → Trelis) and the branch "killed in the Old camp" (it is not in Yarkendar, nor in Trelis, at the gate another person). We close with a letter with a letter.
 
-> Пока всё это работает внутри одной игры — второй «Готики». А главная цель — чтобы все три «Готики» жили в одном движке и проходились как единая кампания. Сегодня мы проверили «Ночь Ворона» целиком. Ещё предстоит перенести миры, объединить скрипты первой части и задания третьей и связать знакомых персонажей.
+> So far, all this is working inside one game - the second "Gothic". The main goal is that all three "Gothic" live in the same engine and run as a single campaign. Today we checked out the entire "Crow Night". It is still necessary to transfer worlds, combine scripts of the first part and tasks of the third and connect familiar characters.
 >
-> Представьте: ещё в первой части вы стояли перед Торусом у ворот Старого лагеря. Если вы разошлись с ним миром, во второй части он снова встретит вас в Яркендаре. А на материке, в занятом орками Трелисе, узнает старого знакомого и поможет изнутри. Но ведь в первой части вы могли вообще убить его ещё в Старом лагере. Тогда ни в Яркендаре, ни в Трелисе Торуса уже не будет. Его место у ворот займёт другой человек, и вся ветка пойдёт иначе.
+> Imagine: in the first part you stood in front of Torus at the gate of the Old Camp. If you parted with him in peace, in the second part he will meet you again in Yarkendar. And on the mainland, in the occupied by orcs Trelis, he recognizes an old friend and helps from the inside. But in the first part, you could have killed him in the Old Camp. Then neither in Yarkendar nor in Trelis Torus will be no more. Another man will take his place at the gate, and the whole branch will go differently.
 >
-> Мы хотим сохранять все решения героя от первой игры до третьей. Чтобы в третьей части мир действительно помнил, что вы сделали в первых двух — и отказ от Daedalus был первым большим шагом к этому.
+> We want to keep all the hero's decisions from the first game to the third. So that in Part Three the world really remembers what you did in the first two – and giving up Daedalus was the first big step to that.
 >
-> Проект открытый, и мы будем рады всем, кто любит «Готику» — заходите на наш GitHub с идеями, найденными багами или кодом. Ссылка — в описании. Увидимся!
+> The project is open and we would welcome anyone who "loves" Gothic – come to our GitHub with ideas found by bugs or code. Reference - in the description. See you!
 
-[Замысел сквозной кампании и различия данных персонажей](../2026-11-14-rpg-records/README.md#коротко) · [Различия первой и второй частей](../../../docs/gothic1-differences.md) · [Скрипты Gothic I](https://mdk.gothicarchive.org/docs/skripte/gothic_skriptsprache.htm) · [Форматы диалогов и квестов Gothic III в руководстве Genome Lite Edition](https://www.piranhabytesitalia.it/wp-content/uploads/2013/06/guida-al-genome-lite-edition-di-g3.pdf)
+[The idea of the end-to-end campaign and the differences between these characters](../2026-11-14-rpg-records/README.md#summary) · [Differences between the first and second parts](../../../docs/gothic1-differences.md) · [Scripts Gothic I](https://mdk.gothicarchive.org/docs/skripte/gothic_skriptsprache.htm) · [ Gothic III dialogue and quest formats in the guide Genome Lite Edition](https://www.piranhabytesitalia.it/wp-content/uploads/2013/06/guida-al-genome-lite-edition-di-g3.pdf)

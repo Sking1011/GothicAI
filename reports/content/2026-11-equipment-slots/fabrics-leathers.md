@@ -1,222 +1,222 @@
-# Ткани и кожи для конструктора: исследование
+# Tissues and skin for the designer: a study
 
-2026-11-08. Продолжение [заметки о слотах и конструкторе](README.md), раздел 4.3. Пользователь: «тканей как будто бы совсем нет… для разнообразия нужно будет подумать насчёт тканей. Кожи там или ещё чего-то такого. Кожаные доспехи, например, кожа из чего можно сдирать, из каких животных». Кода нет. Итог — что есть в жизни, в других играх и в Gothic, набросок и вопросы пользователю.
+2026-11-08. Continuation [notebooks](README.md), section 4.3. User: There's "no fabric at all... for a change, you'll have to think about the fabrics. Skins in there or something. Leather armor, for example, what skin can be peeled from, from which animals". No code. The bottom line – what is in life, in other games and in Gothic, sketches and questions to the user.
 
-Метки: **[вывод]** — моё заключение; **не подтверждено** — проверяемого источника нет.
+Tags: **[conclusion]** is my conclusion; **unconfirmed** — verifiable source is not.
 
-## Цель
+## Goal
 
-Мягкие материалы должны дать конструктору разнообразие, а не ещё одну лестницу «хуже стали». Нужно понять:
-- какие ткани и кожи шли в одежду и доспехи и чем они отличались;
-- с каких зверей мира Gothic снимать кожу и что из неё выходит;
-- кто в мире их делает и сколько шагов у выделки;
-- как это ложится на числа брони Gothic.
+Soft materials should give the designer variety, not another staircase of "worse steel". We need to understand:
+- what fabrics and skins went into clothes and armor and how they differed;
+- what animals in the world Gothic to remove skin and what comes out of it;
+- who is the one who makes them and how many steps are taken;
+- how does that fit into the armor numbers Gothic.
 
-## 1. Как в жизни
+## 1. Like life
 
-### Стёганка
+### Steganka
 
-Гамбезон, акетон, стёганая куртка — несколько слоёв льна или шерсти, иногда с набивкой из лоскута или конского волоса. Отдельной бронёй его носили с конца X века, массово — с XIII века, под кольчугой — с середины XII века ([Wikipedia](https://en.wikipedia.org/wiki/Gambeson)). Ассиза об оружии 1181 года требовала гамбезон, железную шапку и копьё от горожан и свободных, а кольчугу — от тех, кто побогаче ([Assize of Arms](https://en.wikipedia.org/wiki/Assize_of_Arms_of_1181)). Самостоятельная куртка — 18–30 слоёв, под кольчугу — 10–12 (там же; число по ордонансу Людовика XI — **не подтверждено** по первоисточнику).
+Gambeson, aketon, quilted jacket - several layers of linen or wool, sometimes with padding of flap or horse hair. Separate armor it was worn from the end of the X century, massively - from the XIII century, under mail - from the middle of the XII century ([Wikipedia](https://en.wikipedia.org/wiki/Gambeson)). The 1181 Assise demanded a gambeson, an iron cap and a spear from the townspeople and free, and mail from those who are richer ([Assize of Arms](https://en.wikipedia.org/wiki/Assize_of_Arms_of_1181)). Self-made jacket - 18–30 layers, under mail - 10–12 (ibid.; louis XI — **unconfirmed** by original source).
 
-Сколько держит, по Уильямсу (2003, в пересказе [Devereaux](https://acoup.blog/2019/06/21/collections-punching-through-some-armor-myths/)):
+How much she holds, according to Williams (2003, retelling [Devereaux](https://acoup.blog/2019/06/21/collections-punching-through-some-armor-myths/)):
 
-| Защита | Против клинка | Против укола |
+| Protection | Against the blade | Against the shot |
 |---|---|---|
-| 16 слоёв льна | ≈80 Дж | ≈50 Дж |
-| 26 слоёв льна (стёганая куртка) | ≈200 Дж | — |
-| кожа 5 мм | 50 Дж | — |
-| буйволовая (масляная) кожа | 70 Дж | — |
-| варёная кожа | 90 Дж | сдаётся при ≈30 Дж (копьё) |
+| 16 linen | ≈80 J | ≈50 J |
+| 26 flax layers (quilted jacket) | ≈200 J | — |
+| skin 5 mm | 50 J | — |
+| (buffalo)  | 70 J | — |
+| boiled-leather | 90 J | surrender at ≈30 J (spear) |
 
-Удар меча или топора — около 60–130 Дж, стрела и болт — 80–200 Дж (там же). Значит, стёганка хорошо держит рубящий удар и плохо — укол и стрелу.
+Strike of a sword or axe - about 60–130 J, arrow and bolt - 80–200 J (ibid.). So, the quilt holds the chopping blow well and bad - the prick and the arrow.
 
-Стрелы против кольчуги со льном (лук около 37 Дж, бодкин, 9 м, [EXARC](https://exarc.net/ark:/88735/10624)): средняя глубина проникновения 45 мм при 3 слоях, 25 мм при 8, 5,6 мм при 24. Лён весит 0,44 кг/м² на слой, 24 слоя — около 10,5 кг/м², тяжелее кольчуги (6–8 кг/м²). Лён сработал лучше кожи, тканого хлопка и шерстяного войлока; вощение льна ухудшило результат.
+Arrows against chain mail with flax (bow near 37 J, Bodkin, 9 m, [EXARC](https://exarc.net/ark:/88735/10624)): average depth of penetration of 45 mm at 3 layers, 25 mm at 8, 5,6 mm at 24. Flane weighs 0,44 kg/m² on the layer 24 layer 10,5 kg/m², heavier mail (6–8 kilome²). Flax worked better than leather, woven cotton and wool felt; the flaxing worsened the result.
 
-Мокрая стёганка тяжелеет и не сохнет за ночь — это рассказы реконструкторов, замеров нет (**не подтверждено**).
+Wet quilt becomes heavier and does not dry overnight - these are the stories of reenactors, there are no measurements (**unconfirmed**).
 
-### Ткани
+### Tissues
 
-| Ткань | Защита | Огонь | Прочее |
+| Fabric | Protection | Fire | Others |
 |---|---|---|---|
-| лён | лучшая из тканей против стрел (EXARC) | горит, как хлопок ([Springer](https://link.springer.com/content/pdf/10.1007/s42452-019-1705-8.pdf), **[вывод]** для льна) | прочный, основа стёганки |
-| шерсть, сукно | войлок хуже льна против стрел | самозатухает: LOI 25 %, воспламенение 570–600 °C ([CSIRO через Woolmark](https://www.woolmark.com/globalassets/_06-new-woolmark/_industry/research/factsheets/gd2405-wool-is-fire-resistant.pdf)) | тёплая и влажной; самая дешёвая масса одежды |
-| хлопок | тканый хуже льна, ватой хорош | горит: LOI 18 %, воспламенение ≈255 °C (там же) | на севере Европы дорог и редок |
-| шёлк | данных нет (**не подтверждено**) | горит | дорогой привоз, статус **[вывод]** |
+| flax | best-film (EXARC) | it burns like cotton ([Springer](https://link.springer.com/content/pdf/10.1007/s42452-019-1705-8.pdf), **[conclusion]** for flax) | solid, quilted base |
+| wool, cloth | felt-tooth | self-extinguishing: LOI 25 %, igniting 570–600 °C ([CSIRO via Woolmark](https://www.woolmark.com/globalassets/_06-new-woolmark/_industry/research/factsheets/gd2405-wool-is-fire-resistant.pdf)) | warm and humid; cheapest |
+| cotton | woven is worse than linen, cotton is good | burning: LOI 18 %, ignition ≈255 °C (ibid.) | in northern Europe roads and rare |
+| silk | data (**unconfirmed**) | burn | expensive delivery, status **[conclusion]** |
 
-Путь шерсти: стрижка → чесание → прядение → ткачество → валка у сукновала. Путь льна: мочка стеблей неделями → трепание → чесание → прядение → ткачество. Это общеизвестно, источник в поиске не найден.
+The path of wool: haircut → scratching → spinning → weaving → roller at the cloth. The way of flax: lobe of stems for weeks → twitching → scratching → spinning → weaving. It is well known, the source in the search was not found.
 
-### Кожи
+### Skin
 
-| Выделка | Как и сколько | Что из неё |
+| Making | How much | What's her |
 |---|---|---|
-| растительная, дубовой корой | 6–8 месяцев, подошва до 18–24 ([leather-dictionary](https://www.leather-dictionary.com/index.php/Vegetable-tanned_leather), [Britannica 1797](https://jimclifford.ca/early_encyclopedia_britannica/articles/1797/eb_3rd_1797_018987.html)) | ремни, сапоги, основа для варёной кожи |
-| квасцовая, белая | около недели подготовки и 1–2 дня квасцов; воды не выносит ([OpenEdition](https://books.openedition.org/pcjb/608)) | перчатки, переплёты |
-| масляная (буйволовая, buff) | дни–недели (**не подтверждено**) | buff coat XVII века: 1,5–5,6 мм, куртка 1,9–3,4 кг; держит сабельный удар, дорогая ([Wikipedia](https://en.wikipedia.org/wiki/Buff_coat), [V&A](https://collections.vam.ac.uk/item/O78845/coat-unknown/)) |
-| варёная (cuir bouilli) | дублёную кожу размачивают, формуют и сушат твёрдой, иногда с воском или смолой ([Wikipedia](https://en.wikipedia.org/wiki/Boiled_leather)) | шлемы, наручи, поножи, щиты, ножны; дешевле и легче металла, но заметно хуже |
+| vegetative | 6–8 months, sole 18–24 ([leather-dictionary](https://www.leather-dictionary.com/index.php/Vegetable-tanned_leather), [Britannica 1797](https://jimclifford.ca/early_encyclopedia_britannica/articles/1797/eb_3rd_1797_018987.html)) | belts, boots, base for boiled leather |
+| alumina | about a week of preparation and 1–2 of alum day; water-defying ([OpenEdition](https://books.openedition.org/pcjb/608)) | gloves, bindings |
+| oily (buffalo, buff) | day-week (**unconfirmed**) | buff coat XVII century: 1,5–5,6 mm, jacket 1,9–3,4 kg; he's holding a saber kick, darling ([Wikipedia](https://en.wikipedia.org/wiki/Buff_coat), [V&A](https://collections.vam.ac.uk/item/O78845/coat-unknown/)) |
+| cooked (cuir bouilli) | tanned skin is soaked, molded and dried with hard, sometimes waxed or resin ([Wikipedia](https://en.wikipedia.org/wiki/Boiled_leather)) | helmets, armours, stabbings, shields, sheaths; cheaper and lighter than metal, but much worse |
 
-Мех — шкура с шерстью, выделанная мягкой, для тепла; кожа — шкура без шерсти. Волк, лиса, медведь шли на плащи, воротники и опушку, а не в броню (общеизвестно, **не подтверждено** источником).
+Fur is a skin with wool, made soft, for heat; skin furless. Wolf, fox, bear went on capes, collars and edges, and not in armor (commonly known, **unconfirmed** source).
 
-**Толщина кожи по зверю** ([leffler](https://www.leffler.com.au/leather-advice/), [leather-dictionary](https://www.leather-dictionary.com/index.php/Thickness_of_leather)): бык и корова — 3–6 мм, самая прочная; овца — 0,5–1,2; коза — 0,5–1; свинья — 0,5–0,9; олень и лошадь (замша) — около 0,8–1,2. Для кабана, волка и буйвола надёжных чисел нет.
+**Skin thickness by beast** ([leffler](https://www.leffler.com.au/leather-advice/), [leather-dictionary](https://www.leather-dictionary.com/index.php/Thickness_of_leather)): bull and cow - 3–6 mm, the most durable; sheep — 0,5–1,2; goat — 0,5–1; pig — 0,5–0,9; the horse and the deer (sweet) are about 0,8–1,2. There are no reliable numbers for a boar, wolf and buffalo.
 
-**Рептилии и рыбы.** Кожа ската и акулы с зубчиками (шагрень) шла на рукояти мечей против скольжения ([langantiques](https://www.langantiques.com/university/shagreen/)). Боевая броня из крокодила описывается как церемониальная; систематически брони из рептилий не было (**[вывод]**, подтверждения нет).
+**Reptiles and fish.** The skin of the ray and shark with teeth (shagrens) went on the handle of the swords against slipping ([langantiques](https://www.langantiques.com/university/shagreen/)). The crocodile armor is described as ceremonial; there was no systematic armour from reptiles (**[conclusion]**, no confirmation).
 
-**Цена.** Прямых цен не нашёл. Косвенно: кольчуга — до 40 000 клёпаных колец ручной работы, гамбезон — минимум горожанина по ассизе. Порядок **[вывод]**: простая кожа и стёганка много дешевле кольчуги, buff coat — дорогая вещь.
+**Cost.** I didn't find any direct prices. Indirectly: mail - up to 40 000 riveted handmade rings, gambeson - minimum citizen in assisi.  **[conclusion]** Order: Simple leather and quilt much cheaper than mail, buff coat is expensive.
 
-### Что важно для игры
+### What's important to play
 
-- стёганка держит рубящий удар и плохо — укол и стрелу; лучше всего — под металлом;
-- шерсть стойка к огню, лён горит;
-- простая кожа 5 мм слабее 16 слоёв льна: это лёгкая защита — перчатки, сапоги, ремни, а не кираса;
-- варёная кожа держит клинок, но слаба на укол;
-- мех — тепло, вид и статус, а не броня;
-- выделка — месяцы в жизни; в игре это долгий заказ, а не мгновенный крафт.
+- quilt holds a chopping blow and bad - an injection and an arrow; best of all, under metal;
+- fire-stick, flax-burning;
+- simple skin 5 mm weaker than 16 layers of flax: it is easy protection - gloves, boots, belts, not cuirass;
+- boiled skin holds the blade, but weak on the injection;
+- fur - warmth, appearance and status, not armor;
+- squashing; in the game, it is a long order, not an instant crafting.
 
-## 2. Как у других
+## 2. Like others
 
-Часть страниц (fandom, UESP, вики Valheim и Kenshi) не открылась, поэтому числа Skyrim, Valheim и Kenshi взяты из поисковых выдержек и гайдов. Bannerlord, Outward, Elex, Gothic 3 и Risen не проверены, отзывов игроков мало.
+Some pages (fandom, UESP, Valheim and Kenshi) have not opened  Skyrim, Valheim and Kenshi numbers are taken from search engine excerpts and guides. Bannerlord, Outward, Elex, Gothic 3  Risen is not verified, player reviews are few.
 
-| Игра | Мягкое рядом с металлом | Выделка |
+| Game | Soft next to metal | Making |
 |---|---|---|
-| **«Проклятые земли»** ([gipat](https://allods.gipat.ru/index.php?p=eiitmat)) | кожа: вес 2, броня 3,5–4,2, уязвима к колющему; ткань: вес 1, броня 3,3, уязвима к колющему и кислоте; шкуры троллей и драконов — колющее плюс одна стихия по виду зверя | нет, материал готовый |
-| **KCD 2** ([gamerguides](https://www.gamerguides.com/kingdom-come-deliverance-ii/database/armour/body), [method.gg](https://www.method.gg/kcd2/armor-explained-best-early-game-builds)) | гамбезон: колющее 13, рубящее 38, дробящее 35, шум 30, вес 12,5; кольчужная рубаха: 38 / 79 / 64, шум 100, вес 26; кожаный фартук 2 / 2 / 3 — одежда, а не броня. Стёганка под кольчугой лучше кольчуги одной | нет: вещи у портных и в добыче; чинят набором |
-| **Vintage Story** ([вики](https://wiki.vintagestory.at/Leather_working)) | гамбезон 70 % при −2 % скорости, кожаная броня 60 %, бригантина 78 % при −5 %, латы 90–97 % при −14 %. Кожаная куртка — ещё и основа металлических доспехов | 5 шагов, около 8,5 игровых дней: танин, известь 20 ч, скобление, 3 дня слабого и 4,5 дня крепкого танина; огромная шкура — 5 кож |
-| **Valheim** ([gamepressure](https://www.gamepressure.com/valheim/all-armors/z2e2e6)) | у каждой мягкой ступени своё свойство: тролль — +25 % скрытности в полном наборе, волк — стойкость к холоду. Стёганый лён (26 на предмет) сильнее всех, и игроки называют это странным | нет: шкура сразу в предмет; оленья шкура и обрезки кожи — разные ресурсы, отсюда узкое место |
-| **Skyrim** ([UESP](https://en.uesp.net/wiki/Skyrim:Tanning)) | кожаная броня лучше шкурной, но остаётся низшим лёгким классом | 2 шага на стойке: шкура → кожа → 4 ремня, секунды |
-| **Mortal Online 2** ([гайд](https://www.mortalonlinemap.info/guides/8), не официальная вики) | шёлк лёгкий и держит рубящее и колющее; шерсть держит дробящее; мех универсален, но тяжелее; кожи держат средне, но очень тяжёлые | не проверено |
-| **Kenshi** ([fandom](https://kenshi.fandom.com/wiki/Armour)) | вес к латам: кольчуга 0,9, кожа 0,25, ткань 0,1 (**не подтверждено**); охват частей тела — отдельная ось от материала | свои верстаки на одежду и кожу |
+| **"Damn lands"** ([gipat](https://allods.gipat.ru/index.php?p=eiitmat)) | skin: 2 weight, 3,5–4,2 armor, vulnerable to stabbing; tissue: 1 weight, 3,3 armor, vulnerable to stabbing and acid; skins of trolls and dragons - stabbing plus one element in the form of a beast | no, the material is ready |
+| **KCD 2** ([gamerguides](https://www.gamerguides.com/kingdom-come-deliverance-ii/database/armour/body), [method.gg](https://www.method.gg/kcd2/armor-explained-best-early-game-builds)) | gambeson: stabbing 13, cutting 38, crushing 35, 30 noise, weight 12,5; mail shirt: 38 / 79 / 64, 100 noise, weight 26;  2 / 2 / 3 leather apron – clothing, not armor. A quilt under mail is better than a chain of mail one | no: things at tailors and in the booty; fix kit |
+| **Vintage Story** ([wick](https://wiki.vintagestory.at/Leather_working)) | gambeson 70 % at −2 % speed, leather armor 60 %, brigantine 78 % at −5 %, lats 90–97 % at −14 %. Leather jacket is also the basis of metal armor | 5 footsteps 8,5 playdays: tannin, lime 20 h, scraping 3 weak-day 4,5 tannin; huge skin - 5 skin |
+| **Valheim** ([gamepressure](https://www.gamepressure.com/valheim/all-armors/z2e2e6)) | each soft stage has its own property: troll - +25 % stealth in the full set, wolf - resistance to cold. The quilted linen (26 per subject) is the strongest of all, and players call it strange | no: skin straight into the subject; deer skin and skin pruning are different resources, hence the bottleneck |
+| **Skyrim** ([UESP](https://en.uesp.net/wiki/Skyrim:Tanning)) | leather armor is better than leather armor, but remains the lowest light class | 2 step on the rack: skin → skin → 4 belt, seconds |
+| **Mortal Online 2** ([guide](https://www.mortalonlinemap.info/guides/8), non-official wiki) | lightweight and holds the cutting and stabbing; wool holds crushing; fur is versatile but heavier; the skin is medium but very heavy | untested |
+| **Kenshi** ([fandom](https://kenshi.fandom.com/wiki/Armour)) | weight to lats: 0,9 chain mail, 0,25 leather, fabric 0,1 (**unconfirmed**); coverage of body parts - a separate axis from the material | slacks on your clothes and skin |
 
-**Ловушки:**
-- **мягкое — просто «слабее металла»**, и его бросают (KCD 1, Skyrim, Kenshi по отзывам). Мягкое живёт, только если у него есть своя польза: скрытность, ловкость, холод, магия;
-- **один материал сильнее всех** — стёганый лён Valheim;
-- **длинная цепочка без отдачи** — Vintage Story: пять шагов и восемь дней ради кожи; годится для игры о выживании, не для RPG;
-- **«шкура», «обрезки» и «кожа» — разные ресурсы** с одного зверя (Valheim): путают и создают узкое место;
-- **одинаковые материалы с разной ценой** — четыре ткани «Проклятых земель» ничем, кроме цены, не отличаются;
-- **материал против одного врага** выпадает из выбора («Проклятые земли»).
+**Pitfalls:**
+- **soft - just "weaker than metal"**, and it is thrown (KCD 1, Skyrim, Kenshi according to reviews). The soft lives only if it has its own benefits: stealth, dexterity, cold, magic;
+- **one material is stronger than the other** — linen Valheim;
+- **long-chain** — Vintage Story: five steps and eight days for skin; it's a survival game, not a survival game RPG;
+- **"skin,"pruning and" skin "–" different resources** one Beast (Valheim): Confusing and creating a bottleneck;
+- **same materials at different prices** — the four fabrics "of the Cursed" Lands are no different than the price;
+- **material** it is a choice ("Cursed Lands").
 
-**Что берём:**
-- три семейства — ткани, кожи, кожи рептилий — с разными свойствами, а не одной лестницей множителя;
-- у каждого материала своё свойство и слабость; разную цену внутри семейства — только при разном свойстве;
-- стёганка — то, что носят и под металлом (KCD, Vintage Story); в варианте Б — позже, вторым слоем торса;
-- выделка в один шаг, и время идёт у мастера, а не у героя;
-- материал с одного зверя один: шкура волка даёт волчью кожу, без «обрезков».
+**What we take:**
+- three families—tissues, skin, and reptilian skin—with different properties, not one multiplier staircase;
+- each material has its own property and weakness; different price within the family, only with different properties;
+- the quilt is what you wear under metal (KCD, Vintage Story); in variant B - later, the second layer of the torso;
+- the time goes by the master, not the hero;
+- material from one beast one: the skin of a wolf gives wolf skin, without "cuttings".
 
-## 3. Что есть у нас
+## 3. Current implementation
 
-### 3.1 Мир Gothic 2
+### 3.1 Peace Gothic 2
 
-**Шкуры в оригинале** (`IT_AnimalTrophy.d`, MDK): овца, волк, варг, кабан (аддон), мракорис, тролль, чёрный тролль — с мехом; луркер и болотная акула — кожи рептилий. Снимать учит талант `TROPHY_Fur` для меха и `TROPHY_ReptileSkin` для кож. Других мягких материалов нет: ни ткани, ни выделанной кожи, ни шерсти.
+**The skins in the original** (`IT_AnimalTrophy.d`, MDK): sheep, wolf, warg, boar (addon), mracoris, troll, black troll - with fur; urker and swamp shark - reptilian skin. Shoot Talent for `TROPHY_Fur` for Fur and `TROPHY_ReptileSkin` for Skin. There are no other soft materials: no fabric, no made leather, no wool.
 
-**Неофициальное обновление** добавило кожи снеппера, Razor, драконьего снеппера, варана, огненного варана, аллигатора и мех ледяного волка — со своими моделями. Моды мы не используем, но идею можно взять: эти звери в мире есть, а свежевать их в оригинале нельзя.
+**Informal update** added skin of a snapper, Razor, dragon snapper, lizard, fire lizard, alligator and ice wolf fur - with their own models. Fashion we do not use, but the idea can take: these animals in the world are, and freshen them in the original can not be.
 
-**Шкуры — только товар.** Боспер в нижнем городе — лучник, учит снимать шкуры и «платит за шкуры очень хорошо». Его квест — шесть волчьих шкур. Выделывать их некому: шкура в оригинале нужна только на продажу.
+**The skins are just the goods.** Bosper in the lower city is an archer, teaches skinning "and pays for skins very well.". His quest is six wolf skins. No one needs to make them: the skin in the original is only for sale.
 
-**Овцы.** Пепе пасёт овец на большой ферме Онара, Ополос — в монастыре. Убить овцу — преступление (`CRIME_SHEEPKILLER`), и Боспер, получив овечью шкуру, подозревает героя: «ты не зарезал фермерскую овцу на пастбище?» Значит, у шерсти и овчины в мире уже есть законный и незаконный путь.
+**Sheep.** Pepe herds sheep on the large Onara farm, Opolis - in the monastery. To kill a sheep is a crime (`CRIME_SHEEPKILLER`), and Bosper, having received sheep's skin, suspects the hero: "Did you not slaughter a farm sheep in pasture?".
 
-**Портной в мире упоминается, но его нет.** Ян, кузнец охотников на драконов, отвечает магу: «Маг, которому нужен доспех? Забудь — иди к портному». В Хоринисе портного, кожевника и ткача нет.
+**The tailor is mentioned in the world, but it is not.** Jan, a blacksmith of dragon hunters, replies to the magician: "A magician who needs armor.? Forget it, go to the tailor". There is no tailor, tanner or weaver in Khorinis.
 
-**Второй родной заказ из материала.** Ян делает доспех из 20 драконьих чешуек «к завтрашнему дню» и продаёт за 12 000. Вместе с доспехом Волка из пластин ползуна это два образца заказа у мастера.
+**Second native order of material.** Ian makes 20 armour from dragon "scales for tomorrow" and sells for 12 000. Together with the Wolf armor from the plates of the slider, this is two samples of the order from the master.
 
-**Кожаный доспех оригинала — уже варёная кожа снеппера.** Маттео продаёт его так: «дважды закалённый доспех из кожи снеппера, ещё не ношенный» (`DIA_Matteo_SellWhat`). Значит, и кожа снеппера, и закалка кожи в мире Gothic уже есть — в словах, но не в предметах.
+**The leather armor of the original is already boiled skin of a snapper.** Matteo sells it as: "Twice-hardened armor made of snepper skin, not yet worn." (`DIA_Matteo_SellWhat`). So, the skin of the snapper, and the hardening of the skin in the world of Gothic already exist – in words, but not in objects.
 
-**Одежда и доспехи оригинала** — все с `material = MAT_LEATHER`, даже мантии. Защита (клинок/дробящее, стрелы, огонь, магия):
+**Clothing and armor of the original** — all with `material = MAT_LEATHER`, even the mantles. Protection (blade/crushing, arrows, fire, magic):
 
-| Предмет | Защита | Цена |
+| Subject matter | Protection | Cost |
 |---|---|---|
-| одежда горожанина, судьи, трактирщика | 10, 10, 0, 0 | 120 |
-| одежда крестьянина, кузнеца | 15, 15, 0 (кузнец 5), 0 | 80 |
-| одежда каторжника | 20, 20, 0, 0 | 10 |
-| кожаный доспех `ITAR_Leather_L` | 25, 20, 5, 0 | 250 |
-| роба послушника | 25, 25, 0, 10 | 280 |
-| лёгкий доспех наёмника, Диего | 30, 30, 0, 0 | — / 450 |
-| средний доспех бандита | 35, 35, 0, 0 | 550 |
-| мантия мага огня | 40, 40, 20, 20 | 500 |
-| одежда пирата / доспех пирата | 40 / 55, 0, 0 | 1100 / 1300 |
-| тяжёлый доспех бандита | 50, 50, 0, 0 | 2100 |
-| тяжёлая мантия огня, мантия мага воды, Ксардаса | 100, 100, 50, 50 | — |
+| clothes of the city dweller, judge, innkeeper | 10, 10, 0, 0 | 120 |
+| peasantry-clothing | 15, 15, 0 (blacksmith 5), 0 | 80 |
+| penitentiary | 20, 20, 0, 0 | 10 |
+| leather-armour `ITAR_Leather_L` | 25, 20, 5, 0 | 250 |
+| novice | 25, 25, 0, 10 | 280 |
+| light armour of a mercenary, Diego | 30, 30, 0, 0 | — / 450 |
+| bandit | 35, 35, 0, 0 | 550 |
+| fire-bender | 40, 40, 20, 20 | 500 |
+| pirate's clothing/armour | 40 / 55, 0, 0 | 1100 / 1300 |
+| bandit | 50, 50, 0, 0 | 2100 |
+| heavy mantle of fire, mantle of water magician, Xardas | 100, 100, 50, 50 | — |
 
-Мантии магов защищают как рыцарский доспех (`ItAr_PAL_M` — 100). Ткань сама так не держит; **[вывод]** их защита — магия, а не материал.
+The robes of magicians are protected as a knight's armor (`ItAr_PAL_M` — 100). The fabric doesn't hold it that way; **[conclusion]** their defense is magic, not material.
 
-### 3.2 Движок
+### 3.2 Engine
 
-- Материал предмета — `ItemMaterial` (`common/game/constants.h`): дерево, камень, металл, кожа, глина, стекло. Ткани нет. По материалу выбирается звук удара (тег `LE` у кожи, `world.cpp`), а физика считает кожу деревом (`item.cpp`).
-- Вид ткани ([исследование тюфяка](../remaster/city-furniture/mattress-fabric.md), по коду): отклика sheen для ворса нет, у материала одна карта цвета. Ворс передаётся только альбедо и рельефом. Покрывало приняли только из симуляции ткани в Blender; шерсть не должна читаться мешковиной.
+- Material of the object - `ItemMaterial` (`common/game/constants.h`): wood, stone, metal, leather, clay, glass. No tissue. The material selects the sound of the impact (tag `LE` in the skin, `world.cpp`), and physics considers the skin a tree (`item.cpp`).
+- Type of fabric ([pythalmology](../remaster/city-furniture/mattress-fabric.md), by code): no response sheen for the pile, the material has one color map. Worth is transmitted only by albedo and relief. The cover was taken only from a tissue simulation in Blender; wool should not be read by bagging.
 
-Сервер: незнакомый NPC судит о герое по одежде (`server/src/gothic_ai/perception.py`, по скриптовой таблице `C_PlayerHasFakeGuild`) — в доспехе ополчения он для чужого ополченец.
+Server: unknown NPC judges the hero by his clothes (`server/src/gothic_ai/perception.py`, by the `C_PlayerHasFakeGuild` scripting table) - in the armor of the militia he is for an alien militiaman.
 
-## 4. Набросок
+## 4. Sketch of the paper
 
-### 4.1 Зачем мягкое в Gothic
+### 4.1 Why soft in Gothic
 
-В Gothic нет веса снаряжения, шума и холода, а именно это у других держит мягкую броню в игре. Своя польза здесь может быть такой:
-- **ловкость.** Рывок, перекат, порог оглушения и толчок плечом зависят от класса доспеха: лёгкий, средний, тяжёлый (раздел 3.2 главной заметки). Кожа и ткань держат героя в лёгком классе — как «тихо и ходко» в KCD;
-- **магия.** Ткани берут магические добавки не хуже рудной стали, шёлк — лучше всех, а простая сталь к магии уязвима (главная таблица материалов). Тогда мантии магов защищают магией, а не тканью — так объясняются их 100 при ткани под ними;
-- **огонь.** Шерсть стойка к огню, лён горит;
-- **вид и положение.** Одежда в Gothic уже говорит, кто ты: маскировка в лагере бандитов, проверки квестов, взгляд незнакомого NPC. Шёлк — для верхнего квартала, роба — для своих у бандитов;
-- **цена.** Стёганка и кожа — то, что по карману в начале игры, как гамбезон горожанина по ассизе 1181 года.
+ Gothic has no weight, noise and cold, which is what keeps others soft armor in the game. The benefits here might be like this:
+- **dexterity.** The jerk, roll, threshold of stunning and shoulder push depend on the class of armor: light, medium, heavy (section 3.2 of the main note). The skin and fabric keep the hero in an easy class - as "quiet and walkable" in the classroom KCD;
+- **magic.** Fabrics take magical additives as good as ore steel, silk is the best, and simple steel is vulnerable to (magic main table of materials). Then the robes of magicians are protected by magic, not by fabric – this is how their 100 is explained when the fabric under them is protected;
+- **fire.** Wool is resistant to fire, linen is burning;
+- **manner.** Clothing in Gothic already tells you who you are: camouflage in a gangster camp, quest checks, the look of a stranger NPC. Silk for the upper quarter, robe for his bandits;
+- **price.** The quilt and leather are something you can afford at the start of the game, like a burgher's gamboston on 1181 Assise of the Year.
 
-Позже, если появятся: шум металла для таланта «Красться», промокшая стёганка, холод.
+Later, if there are: the noise of metal for the talent of "Steal", the drenched quilt, the cold.
 
-### 4.2 Материалы (черновик)
+### 4.2 Materials (draft)
 
-Чертежи и формула — из главной заметки (раздел 4.3): `защита = база чертежа × коэффициент × уязвимость 0,8 или стойкость 1,2`, сталь = 1. Базы чертежей подбираются так, чтобы родной материал дал вещь оригинала: одежда горожанина из сукна — 10, кожаный доспех из варёной кожи снеппера — 25 / 20 / 5.
+Drawings and formula - from the main note (section 4.3): `защита = база чертежа × коэффициент × уязвимость 0,8 или стойкость 1,2`, steel = 1. The databases of drawings are selected so that the native material gives the thing of the original: clothes of a citizen made of cloth - 10, leather armor from boiled skin of a snapper — 25 / 20 / 5.
 
-Ниже — замена мягких строк главной таблицы. Числа для обсуждения, а не баланс.
+Below is a replacement of soft lines of the main table. Numbers to discuss, not balance.
 
-| Материал | Откуда | Коэфф. | Уязвимость ×0,8 | Стойкость ×1,2 | Ёмкость | Роль |
+| Materials | Wherefore | Coeff. | Vulnerability ×0,8 | Resilience ×1,2 | Capacity | Role of the role |
 |---|---|---|---|---|---|---|
-| сукно (шерсть) | овцы ферм Онара и монастыря | 0,3 | стрелы | огонь | 3 | одежда, мантии, плащи |
-| лён | привоз через порт **(вопрос 3)** | 0,35 | огонь | клинок | 2 | рубахи, стёганка |
-| шёлк | привоз, дорого | 0,3 | огонь | — | 4 | одежда знати, мантии высоких магов |
-| мягкая кожа: овца, кабан, волк | выделка шкур | 0,5 | стрелы | — | 1 | перчатки, сапоги, ремни, лёгкие куртки |
-| толстая кожа: варг, тролль, чёрный тролль | выделка шкур | 0,7 / 1,0 / 1,1 | стрелы | дробящее | 1 | кожаные доспехи охотников и бандитов |
-| кожа мракориса | выделка шкур | 0,9 | стрелы | магия | 2 | редкая, против магии |
-| варёная кожа | закалка толстой кожи или кожи снеппера | 0,8 | стрелы | клинок | 0 | кирасы, наручи, поножи, шлемы |
-| кожа рептилий: луркер, болотная акула | оригинал | 0,8 | дробящее | — | 1 | чешуйчатые куртки |
-| кожа рептилий: варан, снеппер, драконий снеппер, Razor, аллигатор **(вопрос 2)** | новое свежевание | 0,7–1,1 | дробящее | огненный варан — огонь | 1 | то же, от болот до Яркендара |
+| (wool) | sheep-farms of Onara and the monastery | 0,3 | archer | fire | 3 | clothes, robes, cloaks |
+| flax | portage **(question 3)** | 0,35 | fire | blade | 2 | shirts, quilts |
+| silk | delivery, expensive | 0,3 | fire | — | 4 | garments of nobles, robes of high magicians |
+| soft skin: sheep, boar, wolf | skinning | 0,5 | archer | — | 1 | gloves, boots, belts, light jackets |
+| thick skin: warg, troll, black troll | skinning | 0,7 / 1,0 / 1,1 | archer | crushing | 1 | leather-armour |
+| squirrel | skinning | 0,9 | archer | magic | 2 | rare, against magic |
+| boiled-leather | hardening of thick skin or snapper skin | 0,8 | archer | blade | 0 | cuirasses, handcuffs, knives, helmets |
+| reptilian skin: urker, swamp shark | original | 0,8 | crushing | — | 1 | scaly jackets |
+| reptilian skin: lizard, snapper, dragon snapper, Razor, alligator **(question 2)** | freshen | 0,7–1,1 | crushing | fire-fighter | 1 | same from the swamps to Yarkendar |
 
-Мех остаётся видом, а не отдельным материалом: шкура даёт кожу этого зверя, а ворс снаружи — вариант вида кожи (вопрос 1).
+The fur remains a species, not a separate material: the skin gives the skin of this beast, and the pile outside is a variant of the skin type (question 1).
 
-Проверка на ловушки: у каждой ткани своё свойство (сукно — огонь, лён — клинок, шёлк — ёмкость), у каждой кожи — своя стойкость, и ни одна мягкая вещь не догоняет сталь того же чертежа.
+Trap testing: each fabric has its own property (cloth - fire, linen - blade, silk - container), each skin - its own resistance, and no soft thing catches up with steel of the same drawing.
 
-### 4.3 Выделка и мастера
+### 4.3 Making and craftsmanship
 
-**Один шаг у мастера.** Шкура → кожа у кожевника, шерсть → сукно у ткача, кожа → варёная кожа у кожевника. Каждый шаг — заказ к дню N, как доспех Волка и Яна. Выделку в жизни мерят месяцами, в игре это один–три дня ожидания. Свежевание остаётся родным: таланты `TROPHY_Fur` и `TROPHY_ReptileSkin`; новые рептилии снимаются вторым.
+**One step at the master's.** Skin → skin at the tanner, wool → cloth at the weaver, skin → boiled skin at the tanner. Every step is an order for N day, like Wolf and Jan's armor. The workout in life is measured for months, in the game it is one or three days of waiting. Freshing remains native: talents `TROPHY_Fur` and `TROPHY_ReptileSkin`; new reptiles are being shot second.
 
-**Без промежуточных вещей.** Нет «обрезков», «ремней», «нитей» и «пряжи». У каждого материала — один предмет: «кожа волка», «сукно», «варёная кожа».
+**No intermediates.** No "trimmings,"belts,"threads" and "buckles". Each material has one object: "wolf skin,"cloth,"boiled skin".
 
-**Шерсть законно и незаконно.** Шерсть и сукно продают фермеры и монастырь. Овчина с убитой овцы — преступление, как уже в оригинале. Это та же механика обмана и слухов, что у кузнеца на заказ.
+**Wool is legal and illegal.** Wool and cloth are sold by farmers and a monastery. Sheepskin from a killed sheep is a crime, as in the original. It's the same mechanics of deception and rumors that a custom blacksmith has.
 
-**Кто делает** (вопрос 4):
-- **кожевник** — Боспер: он уже скупает шкуры и учит их снимать. Можно и нового мастера у ворот, у воды: кожевни ставили на окраине из-за вони;
-- **портной** — новый мастер в городе. Мир его уже упоминает: Ян посылает мага «к портному»;
-- **ткач** — сукно у фермеров Онара и в монастыре, без нового NPC;
-- **мантии** — только маги и монастырь: ткань плюс освящение. Так у гильдий остаются их вещи.
+**Who's doing it** (question 4):
+- **leather-color** — Bosper: He's already buying skins and teaching them to take off. You can also have a new master at the gate, by the water: leather tanners were put on the outskirts because of the stench;
+- **tailor** — new master. The world already mentions it: Ian sends a magician "to the tailor";
+- **weaver** — cloth at the farmers of Onara and in the monastery, without a new one NPC;
+- **robes** — only magicians and a monastery: fabric plus consecration. So the guilds have their things.
 
-Сам герой шьёт и выделывает или нет — вопрос 5. Мой выбор: пока нет, только мастера на заказ. Так цепочка коротка, а у ИИ-NPC есть работа.
+The hero himself sews and makes or not – the question 5. My choice: not yet, only the custom-made craftsman. So the chain is short, and the AI-NPC job.
 
-### 4.4 Вид
+### 4.4 Type
 
-Это работа Claude: части одежды — в Blender по концепту `image_gen`, материалы — плиточные наборы PBR по маске чертежа (главная заметка, раздел 4.4). Для мягкого:
-- **ткань** без отклика sheen читается плоско. Шерсть должна читаться шерстью, а не мешковиной, складки — из симуляции ткани (урок полога и покрывала). Нужен отклик ворса в шейдере — пробел движка;
-- **кожа** — блик по шероховатости, затёртые края, швы и строчка;
-- **мех** — опушка и ворот карточками с альфой, как листва **[вывод]**; вид проверить на одном предмете до набора.
+This is the work of Claude: parts of clothing - in Blender on the concept of `image_gen`, materials - PBR tile sets on the mask of (the drawing main note, section 4.4). For the soft:
+- **fabric**  sheen is read flat without response. Wool should be read with wool, not bag, folds - from a simulation of fabric lesson (of canopy and bedspread). Need a pile response in the shader - engine space;
+- **skin** — glare on roughness, rubbed edges, seams and stitches;
+- **fur** — head and gate with alpha cards like foliage **[conclusion]**; check on one subject before recruitment.
 
-### 4.5 Что нужно движку и серверу
+### 4.5 What the engine and server need
 
-1. Материалы этой таблицы — данными конструктора (шаг 4 главной заметки), без новых видов предметов.
-2. Свежевание новых рептилий: их трофеи и модели трофеев.
-3. Звук удара по ткани: тег своей ткани или прежний `LE` кожи; решить по слуху.
-4. Отклик ворса в шейдере ткани (шаг 5 главной заметки).
-5. Сервер: кожевник и портной как мастера на заказ — тот же путь, что у кузнеца (`npc_later{items, day}`, правда о материале у кода).
+1. Materials of this table - the data of the designer (step 4 of the main note), without new types of objects.
+2. Freshing of new reptiles: their trophies and trophies.
+3. Tissue impact sound: Tag your tissue or your skin's previous `LE`; hear out.
+4. Pile response in the shader of the fabric (step 5 of the main note).
+5. Server: tanner and tailor as a custom craftsman - the same path as a blacksmith (`npc_later{items, day}`, the truth about the material in the code).
 
-## 5. Вопросы пользователю
+## 5. User questions
 
-Первым в каждом вопросе стоит мой выбор.
+The first thing I do is make my choice.
 
-1. **Мех:** шкура даёт кожу своего зверя, мех — только вид / мех — отдельный материал, тёплый и слабый.
-2. **Новые кожи рептилий** — варан, огненный варан, снеппер, драконий снеппер, Razor, аллигатор (идея неофициального обновления, без его файлов): да / только луркер и болотная акула, как в оригинале.
-3. **Лён и шёлк:** привоз через порт у торговцев / своё поле льна у Онара / без них, только сукно.
-4. **Кто делает:** Боспер — кожевник, новый портной в городе, сукно у фермеров и монастыря, мантии у магов / новые мастера на всё / только существующие NPC.
-5. **Герой сам выделывает и шьёт:** пока нет, только мастера / да, у своих станков, как ковка.
-6. **Мантии магов** — ткань плюс освящение, только у магов: да / нет, мантия — обычная вещь конструктора.
-7. **Стёганка вторым слоем под кольчугу:** позже, вместе со вторым слоем торса / сейчас.
+1. **Fur:** the skin gives the skin of its beast, the fur - only the species / fur - a separate material, warm and weak.
+2. **New reptilian skins** — lizard, fire-boar, snapper, dragon snapper, Razor, alligator (the idea of an unofficial update, without its files): yes/only harker and swamp shark, as in the original.
+3. **Flax and silk:** importation through the port from the merchants / his field of flax at Onar / without them, only cloth.
+4. **Who's doing it:** Bosper – tanner, new tailor in the city, cloth from farmers and a monastery, robes from magicians / new masters of everything / only existing ones NPC.
+5. **The hero makes and sews himself:** not yet, just the master / yes, their machines like forging.
+6. **The robes of magicians** — cloth plus consecration, only for magicians: yes / no, the robe is a common thing of a designer.
+7. **The second layer of quilt under the mail:** later, with the second layer of the torso / now.

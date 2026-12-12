@@ -1,14 +1,14 @@
-# Сырые заметки исследования
+# Raw research notes
 
-Рабочие заметки веток исследования от 2026-11-12, на английском, как их оставили исполнители. Итог и курс — в [заметке](../README.md). Утверждения, которые ветка не подтвердила по первоисточнику, помечены в тексте (`unverified`, `[S]`, `[M]`). Там, где краткий вывод в начале раздела звучит увереннее, чем пометка в его теле, верна пометка. Часть ссылок ведёт на зеркала и прокси, которые нашёл поиск; первоисточник ищите по названию работы.
+Working notes of the branches of study from 2026-11-12, in English as left by the performers. Outcome and course [note](../README.md). Allegations that the branch did not confirm from the original source are marked in the text (`unverified`, `[S]`, `[M]`). Where the brief conclusion at the beginning of the section sounds more confident than the mark in his body, the mark is correct. Some of the links lead to mirrors and proxy that the search found; seek the source by the title of the work.
 
-| Файл | О чём |
+| File | Topic |
 |---|---|
-| [terrain_representations.md](terrain_representations.md) | карта высот, воксели и SDF, гибриды в вышедших играх |
-| [mesh_to_sdf_pipeline.md](mesh_to_sdf_pipeline.md) | путь «меш → SDF → меши кусков», библиотеки, альтернативы |
-| [virtual_geometry_displacement.md](virtual_geometry_displacement.md) | иерархия кластеров, Nanite, смещение, трассировка |
-| [vegetation_scatter.md](vegetation_scatter.md) | расстановка, трава, деревья, ветер, числа настоящего леса |
-| [terrain_materials.md](terrain_materials.md) | слои, повторы, обрывы, стыки, виртуальная текстура |
-| [remaster_precedents_workflows.md](remaster_precedents_workflows.md) | ремастеры, инструменты эрозии, лицензии, проверка |
-| [engine_audit.md](engine_audit.md) | аудит движка по коду: что есть и чего нет |
-| [world_census.md](world_census.md) | перепись `NEWWORLD`, `OLDWORLD`, `ADDONWORLD` |
+| [terrain_representations.md](terrain_representations.md) | altitude map, voxels and SDF, hybrids in the released games |
+| [mesh_to_sdf_pipeline.md](mesh_to_sdf_pipeline.md) | "mesh → SDF → Mixing the"Pieces, Libraries, Alternatives |
+| [virtual_geometry_displacement.md](virtual_geometry_displacement.md) | hierarchy of clusters, Nanite, displacement, tracing |
+| [vegetation_scatter.md](vegetation_scatter.md) | arrangement, grass, trees, wind, numbers of the real forest |
+| [terrain_materials.md](terrain_materials.md) | layers, repetitions, cliffs, joints, virtual texture |
+| [remaster_precedents_workflows.md](remaster_precedents_workflows.md) | remasters, erosion tools, licenses, inspection |
+| [engine_audit.md](engine_audit.md) | code Engine Auditing: What Is and What Is Not |
+| [world_census.md](world_census.md) | census `NEWWORLD`, `OLDWORLD`, `ADDONWORLD` |

@@ -1,36 +1,36 @@
-# Живой летописец в игре, 2026-10-29
+# The live chronicler in play, 2026-10-29
 
-Первая проверка достижений на настоящей модели (`--llm chatgpt`) и с настоящим художником (`codex exec` `image_gen`). Игра на Mac, новая игра, кадры сняты самим движком стендом [`live.bench`](live.bench) (`ui on`, кадр каждые 3 с).
+First test of achievement with the real model (`--llm chatgpt`) and with the real artist (`codex exec` `image_gen`). Game on Mac, new game, frames shot by the engine itself test bench [`live.bench`](live.bench) (`ui on`, frame every 3 s a snippet of the game).
 
-Сервер запускался так: `gothic-ai serve --llm chatgpt --no-tts --no-voice --no-quick --no-brain --no-showrunner --no-director`. Консоль сервера читала команды из fifo. Поступки героя вызывались командой `debug kill instance=<npc> by=PLAYER`, игра — с `GOTHIC_AI_URL`, `OPENGOTHIC_BENCH` и `-window -devmode -nomenu -nointro`.
+The server started like this: `gothic-ai serve --llm chatgpt --no-tts --no-voice --no-quick --no-brain --no-showrunner --no-director`. The server console reads commands from fifo. The actions of the hero were caused by the team `debug kill instance=<npc> by=PLAYER`play-- `GOTHIC_AI_URL`, `OPENGOTHIC_BENCH` and `-window -devmode -nomenu -nointro`.
 
-## Прогоны
+## Runs
 
-| # | Поступки | Что решил летописец | Картинка и тост |
+| # | Acts of action | What the chronicler decided | Picture and toast |
 |---|---|---|---|
-| 1 | Браго (бандит), затем Лобарт | Браго — отказ: «обычная схватка с одним бандитом». Убийство Лобарта код до летописца не допустил: это уже второе убийство в ветке | — |
-| 2 | Лобарт первым, новая игра | «Убийство Лобарта» — «Убил Лобарта в башне. Тот больше не встанет.», кровь; `emblem` «Stone tower interior» | 56 с, одна попытка; тост через 84 с после убийства — [кадр](toast-tower.jpg), [гравюра](engraving-tower.jpg) |
-| 3 | Браго, затем Лобарт; правки 1 и 2 | Браго — отказ; Лобарт допущен, но летописец отказал: нет «видимого предмета без выдумки» | — |
-| 4 | Браго, затем Лобарт; правка 2 смягчена | Браго — отказ; «Смерть Лобарта» — «Убил Лобарта.», кровь; `emblem` «A plain extinguished candle» | 50 с, одна попытка; тост через 73 с — [кадр](toast-candle.jpg), [гравюра](engraving-candle.jpg) |
+| 1 | Brago (bandit), then Lobart | Brago – Refusal: "Ordinary fight with one bandit". The murder of Lobart code to the chronicler did not allow: this is the second murder in the branch | — |
+| 2 | Lobart first, new game | "The Murder of Lobart" – "Killed Lobart in the Tower. He's not gonna get up"again, blood; `emblem` "Stone tower interior" | 56 c. one attempt; toasting through 84 with after murder — [frame](toast-tower.jpg), [print](engraving-tower.jpg) |
+| 3 | Brago, then Lobart;  1 edits and 2 | Brago - rejection; Lobart admitted, but the chronicler refused: there "is no visible object without fiction" | — |
+| 4 | Brago, then Lobart;  2 editing softened | Brago - rejection; "Death of Lobart" – "Killed Lobart,"Blood; `emblem` "A plain extinguished candle" | 50 s. one attempt; toasting through 73 s — [frame](toast-candle.jpg), [print](engraving-candle.jpg) |
 
-«В башне» в прогоне 2 — не выдумка: `debug kill` ставит дело туда, где стоит герой, а он стоял в башне Ксардаса.
+"In the" tower in the run 2 is not fiction: `debug kill` puts the case where the hero stands, and he stood in the tower of Xardas.
 
-## Что исправлено
+## What's fixed
 
-1. **Отбор без модели.** У кражи и убийства образец задавался только видом (`murder`). Поэтому убийство бандита в дозволенном бою делало первое убийство мирного жителя «повтором». Теперь в образец входит и `lawful_fight`.
-2. **Сюжет картинки.** Летописец предложил «интерьер башни» — общий вид. В 96 px на нём едва читается лестница. Подсказка `emblem` теперь просит один предмет-символ поступка: орудие, брошенную вещь, добычу, знак сделки, но не место. Первая редакция требовала предмет, «в котором виден поступок», и модель стала отказывать, если в фактах нет такого предмета (прогон 3). Во второй редакции предмет может быть условным, лишь бы не добавлял событий. Свеча из прогона 4 читается в иконке с первого взгляда.
+1. **Selection without model.** Theft and murder were only a sample of the type (`murder`). Therefore, the murder of a bandit in a permitted battle made the first murder of a civilian "a second". Now the sample is in and `lawful_fight`.
+2. **Picture plot.** The chronicler proposed the "interior of the tower" – a general view.  96 px has a staircase that can barely be read.  `emblem` 's hint now asks for one object-symbol of the act: the gun, the abandoned thing, the booty, the sign of the deal, but not the place. The first edition demanded an object in "which the action is seen,"and the model began to refuse if there is no such object in the facts (run-through 3). In the second edition, the subject can be conditional, so as not to add events. Candle from 4 run reads in icon at first sight.
 
-## Что осталось
+## Remaining work
 
-- **Строка бедная** (исправлено 2026-10-30, см. ниже). «Убил Лобарта.» — честно, но плоско: в окне летописца у смерти есть только имя, ни рода занятий жертвы, ни места. Летописец не знает, что Лобарт — мирный фермер, хотя герой это видит. Нужен следующий шаг: дать в виде героя, кто был жертва (гильдия словом) и где это случилось.
-- **Отказ на рядовом убийстве бандита** — верное поведение, оно повторилось во всех четырёх прогонах.
+- **Poor line** (corrected 2026-10-30Killed)Lobart. "- Frankly," but flatly: in the chronicler's window, death has only a name, no occupation of the victim, no place. The chronicler does not know that Lobart is a peaceful farmer, although the hero sees it. The next step is to give in the form of a hero who (the victim was) and where it happened.
+- **Refusal to rank-and-file murder of bandit** — the correct behavior, it was repeated in all four runs.
 
-## Повтор на Ryzen, 2026-10-30
+## Repeat Ryzen, 2026-10-30
 
-После правки «кто и где» (летописец видит гильдию жертвы и место словами) — живой режим сценария: `SCENARIO=feats LLM=chatgpt scripts/ryzen.sh e2e`, 14/14 `done`, 106 с.
+After editing "who and where" (the chronicler sees the victim's guild and the place with words) - live script mode: `SCENARIO=feats LLM=chatgpt scripts/ryzen.sh e2e`, 14/14 `done`, 106 s the following.
 
-- Браго — отказ: «Обычная схватка с бандитом: факты не дают повода для отдельной записи.»
-- Лобарт — «Убийство Лобарта»: «Убил Лобарта, жителя окрестностей, в башне Ксардаса.», кровь, `emblem` «An extinguished candle», доказательства — дело и смерть.
-- Картинка нарисована, тост через 31 с после записи достижения; после загрузки сейва нет ни `feat`, ни `feat_image`, файлы остались.
+- Brago – refusal: "Usual fight with a bandit: facts do not give reason for a separate record."
+- Lobart – "Murder of Lobart:"Killed "Lobart, a resident of the neighborhood, in the tower of Xardas.,"Blood, `emblem` "An extinguished candle", evidence - case and death.
+- Picture drawn, toasted via 31 with after recording achievement; after downloading the save, there is no `feat` or `feat_image`, the files remain.
 
-Строка теперь говорит, кем был убитый и где. «Житель окрестностей» — так скрипты зовут гильдию Лобарта (`GIL_OUT`), а не «крестьянин».
+The line now says who was killed and where. "Neighborhood resident" is the script's name for Lobart's guild (`GIL_OUT`)rather "than peasanter.".

@@ -1,73 +1,73 @@
-# Замысел оригинала: Лестница от порта к казармам
+# Original Plan: Stairway from the port to the barracks
 
-Ассет `harbour-stairs-kasern`, шаг М2 [плана проработки мира](../../../../docs/world-detail-plan.md#план-выполнения), пункт «лестница к казармам (`HARBOUR_STAIRS_01`, кусок 0_0)».
+Asset `harbour-stairs-kasern`step M2 [world-plan](../../../../docs/world-detail-plan.md#implementation-plan), Stairway "to the barracks (`HARBOUR_STAIRS_01`piece 0_0)".
 
-Источники:
-- кадры оригинала — сценарий [`harbour-stairs-kasern.bench`](../../../../scripts/content/harbour-stairs-kasern.bench) по [камерам](cameras.json); ходьба — [`harbour-stairs-kasern-walk.bench`](../../../../scripts/content/harbour-stairs-kasern-walk.bench);
-- геометрия и UV — кусок мира `NEWWORLD/0_0`;
-- образец — первая лестница порта ([отчёт](../../2026-10-harbour-stairs/README.md), [`harbour_stairs.py`](../../../../scripts/content/world/harbour_stairs.py)).
+Sources:
+- original frames - [`harbour-stairs-kasern.bench`](../../../../scripts/content/harbour-stairs-kasern.bench) script [camera](cameras.json); walk — [`harbour-stairs-kasern-walk.bench`](../../../../scripts/content/harbour-stairs-kasern-walk.bench);
+- geometry and UV: A Piece of the World `NEWWORLD/0_0`;
+- the first staircase of the port ([report](../../2026-10-harbour-stairs/README.md), [`harbour_stairs.py`](../../../../scripts/content/world/harbour_stairs.py)).
 
-Кадры оригинала генератору не подаются; кусок мира правится как производная (решение пользователя 2026-10-24).
+The original frames are not provided to the generator; the piece of the world is governed as a (derivative the user's decision 2026-10-24).
 
-## Почему эта лестница
+## Why is this ladder
 
-План называл вторую лестницу `HARBOUR_STAIRS_03`. По переписи кусков этот материал стоит только у портала храма в землях троллей — пять маленьких лестниц `S:TROLLPORTADDON01…07` (куски `12_3`, `13_3`), вне квартала. Ведущая сессия (2026-10-30): имя в плане — ошибка, делать пандус `HARBOUR_STAIRS_01` у `NW_CITY_HABOUR_KASERN_07`, кусок `0_0`, тем же способом, что `stairs-3`, с той же высотой и глубиной ступеней.
+The plan called the second staircase `HARBOUR_STAIRS_03`. According to the census of pieces, this material is only at the temple portal in the lands of the trolls - five small stairs `S:TROLLPORTADDON01…07` (pieces `12_3`, `13_3`), outside the quarter. Main session (2026-10-30): name in plan is a mistake, make ramp `HARBOUR_STAIRS_01` in `NW_CITY_HABOUR_KASERN_07`, piece `0_0`, in the same way as `stairs-3`, with the same height and depth of steps.
 
-Другие пандусы `HARBOUR_STAIRS_01` без ступеней в порту и у его края (перепись кусков, не сделаны):
-- кусок `0_0`, x 5715–6097, z 3883–4422 — второй подъём к казармам, у `NW_CITY_HABOUR_KASERN_19`, 13 м²;
-- кусок `1_0`, x 6398–6880, z 4326–4718 — там же, у `NW_CITY_HABOUR_KASERN_20`, 13 м²;
-- кусок `0_-1`, x 5221–5432, z −778…−545 — сектор кузницы `S:SCHMIED`, у `NW_CITY_SMITH_01_03`, 3 м².
+Other `HARBOUR_STAIRS_01` ramps without steps in and near the port (edge census of pieces, not made):
+- A piece of `0_0`, x 5715–6097, z 3883–4422 - second climb to the barracks, at `NW_CITY_HABOUR_KASERN_19`, 13 m²;
+- A piece of `1_0`, x 6398–6880, z 4326–4718 - ibid., `NW_CITY_HABOUR_KASERN_20`, 13 m²;
+- A piece of `0_-1`, x 5221–5432, z −778…−545 is the `S:SCHMIED`,  `NW_CITY_SMITH_01_03`, 3 m².
 
-За краем порта: пандусы у храмовой площади (`1_-1` у `NW_CITY_MERCHANT_TEMPLE_FRONT`, `1_0` у `NW_CITY_MERCHANT_REMPLE_PLACE_03`), в верхнем квартале (`2_-1`), у маяка (`-1_2`), в канализации и в отеле (сектора `CTYTHIEV`, `HOTEL`).
+Beyond the port: ramps at the temple square (`1_-1` at `NW_CITY_MERCHANT_TEMPLE_FRONT`, `1_0` at `NW_CITY_MERCHANT_REMPLE_PLACE_03`), upper Quarter (`2_-1`), Lighthouse (`-1_2`), Sewerage and Hotel (Sector `CTYTHIEV`, `HOTEL`).
 
-## Что это за место
+## Setting
 
-- Проход из двора у порта наверх, к казармам: каменная лестница между высокими бутовыми стенами, над ней фахверковый дом. Ходят стражники и жители порта.
-- Игрок видит её снизу, со двора, и поднимается по ней.
+- Passage from the yard at the port to the barracks: a stone staircase between high mud walls, above it a half-timbered house. Guards and port residents walk.
+- The player sees it from the bottom, from the courtyard, and climbs it.
 
-## Главная деталь
+## Main feature
 
-- Два марша `NW_HARBOUR_STAIRS_01` с площадкой между ними, по 6 нарисованных ступеней на марш (один квадрат текстуры по склону): светлая проступь — 42 % периода, тёмный подступенок — 58 %.
-- Обмер (сверка правки): каждый марш поднимается на 2,25 м; нарисованная ступень — 37,5 см. Верхний марш — 4,00 м шириной, 3,50 м по горизонтали. Нижний — трапеция: у подножия 2,45 м (его косо срезает двор), наверху 4,50 м; по сторонам 2,92 и 3,57 м по горизонтали.
+- Two `NW_HARBOUR_STAIRS_01` marches with a platform between them, along the 6 drawn steps on the march (one square of texture on the slope): light foot - 42 % of the period, dark step — 58 %.
+- Measurement (correction reconciliation): each march rises by 2,25 m; drawing stage - 37,5 cm. Upper march - 4,00 m wide, 3,50 m horizontally. Lower - trapezoid: at the foot of 2,45 m (its obliquely cuts the yard), at the top 4,50 m; on the sides of 2,92 and 3,57 m horizontally.
 
-## Силуэт и пропорции
+## Silhouette and proportions
 
-- Пандусы входят в боковые стены и в площадку без щелей; края маршей — прежние вершины.
+- The ramps enter the side walls and into the platform without gaps; the edges of the marches - the former peaks.
 
-## Черты оригинала: замысел, ограничение или то и другое
+## Original features by intent and constraints
 
-| Черта | Класс | Что делаем |
+| Damn it | Class class | Action |
 |---|---|---|
-| ступени нарисованы на пандусе | ограничение | настоящие ступени: 6 на марш, как нарисовано |
-| нарисовано 6 ступеней по 37,5 см на марш | ограничение | 8 ступеней по 28,1 см — высота первой лестницы (`stairs-3`, 26,7 см) при прежнем подъёме марша; каждая ступень берёт один нарисованный период текстуры |
-| тёмная полоса подступенка | ограничение (нарисованная тень) | на настоящем подступенке — светлая полоса камня, тень даёт движок (урок первой лестницы) |
-| косой срез нижнего марша | замысел | сохраняем: стороны ступеней идут по прежним рёбрам марша |
-| стёртая кромка ступени | то и другое | фаска 4 см на каждой кромке, как у первой лестницы |
+| steps drawn on a ramp | restriction | real steps: 6 on the march as drawn |
+| drawn 6 steps on 37,5 cm on march | restriction | 8 steps on 28,1 cm - the height of the first ladder (`stairs-3`, 26,7 cm) with the previous rise of the march; each step takes one painted texture period |
+| step-back | limitation (drawn shadow) | on the real stepping stone - a light strip of stone, the shadow gives the engine (lesson of the first staircase) |
+| slant-cut | design | we keep: the sides of the steps go along the former ribs of the march |
+| rung-line | plunder |  4 cm on each edge, like the first staircase |
 
-## Неоднозначности: здесь деталь наша
+## Ambiguities resolved by our own design
 
-- Профиль кромки ступени: фаска 4 см, как у принятой первой лестницы.
+- Profile of the edge of the step: 4 chamfer cm, as in the accepted first ladder.
 
-## Напряжения, которые нельзя «чинить»
+## Contrasts to preserve
 
-- Старая каменная лестница: ступени со стёртой кромкой, как у первой лестницы, не новая ровная кладка.
+- Old stone staircase: steps with an erased edge, like the first staircase, not a new flat masonry.
 
-## Правила квартала
+## District rules
 
-- Набережная и порт ([арт-библия](../../../../docs/khorinis-art-bible.md#порт-и-бедный-квартал)). Текстура ступеней общая с набережной (`quay-4`), её не трогаем.
+- Embankment and port ([art-bible](../../../../docs/khorinis-art-bible.md#port-and-poor-quarter)). Texture of the steps is common with the embankment (`quay-4`), it is not touched.
 
-## Список сохранения
+## Preservation checklist
 
-1. Лестница на 1 и 2 в том же месте, той же ширины и с тем же числом маршей и площадкой?
-2. Нижний марш на 1 и 2 так же косо срезан у подножия?
-3. Тон камня ступеней на 1 и 2 одинаков: ступени не светлее и не новее? Если нет — где светлее.
-4. Стены по сторонам, площадка и двор на 1 и 2 одинаковы?
+1. Staircase on 1 and 2 in the same place, the same width and with the same number of marches and platform?
+2. The lower march on 1 and 2 is also obliquely cut at the foot of the bridge?
+3. The tone of the 1 and 2 steps is the same: the steps are neither lighter nor newer? If not, where is the lighter.
+4. Walls on the sides, courtyard and courtyard on 1 and 2 are the same?
 
-## Свойства нашего кадра
+## Properties of our frame
 
-P1. Ступени объёмные: видны подступенки и проступи, а не рисунок на наклонной плоскости.
-P2. Ступени не темнее камня вокруг и не светятся: на подступенке нет двойной тени.
+P1. The steps are three-dimensional: the steps are visible and stepping, and not the pattern on the inclined plane.
+P2. The steps are not darker than the stone around and do not glow: there is no double shadow on the stepping stone.
 
-## Отступления
+## Deviations
 
-Число ступеней: 8 на марш вместо 6 нарисованных — высота ступени как у первой лестницы. Решение ведущей сессии 2026-10-30: «Высоту и глубину ступеней бери такие же, как у `stairs-3`; по ним должно ходиться». Глубина при этом другая (36–45 см против 33,3): подъём и вынос марша — оригинала. Первая лестница принята пользователем 2026-10-25.
+Number of steps: 8 per march instead of 6 drawn - step height as the first staircase. The decision of the leading session 2026-10-30: "Height and depth of the steps are the same as the `stairs-3`; they should be walking". The depth is different (36–45 cm vs. 33,3): the rise and take-out of the march – the original. The first ladder accepted by the user 2026-10-25.

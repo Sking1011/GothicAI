@@ -1,183 +1,183 @@
-# Первая езда обученной GRU клавишами
+# First ride with GRU -trained keys
 
-2026-10-17, этап 5 [навигации](../../../docs/navigation.md).
+2026-10-17, stage 5 [navigation](../../../docs/navigation.md).
 
-**Ученик дошёл в 0 из 31 отложенной пары против 31/31 у учителя.** На отдельных 30 обучающих парах — **0/30**, у учителя 30/30. Контроль Малета у забора — **дошёл за 107,4 с**. Веса не менялись по результатам езды.
+**Student made 0 from 31 delayed pair vs 31/31 from teacher.** On individual 30 learning pairs – **0/30**, the teacher 30/30. Malet's control at the fence — **got to 107,4 with**. Weights did not change on the results of the ride.
 
-Прямой проход C++ совпал с `NumpyPolicy` на **1000 последовательных записанных шагах**: максимальная ошибка логитов **2,03×10⁻⁶**, GRU — **2,00×10⁻⁶**, допуск **10⁻⁴**. Все **62 поездки / 147 474 решения** проверены как NAVDEMO и сохранены на Ryzen для DAgger.
+The direct pass of C++ coincided with `NumpyPolicy` on **1000 step-by-step**: maximum error of **2,03×10⁻⁶**, GRU — **2,00×10⁻⁶** logins, tolerance **10⁻⁴**. All right **62 travel / 147 474 solution** tested NAVDEMO and kept on Ryzen for DAgger.
 
-## Исполнение и вход
+## Performance and entry
 
-[NavPolicy](../../../OpenGothic/common/navpolicy.cpp) читает `.navbc` и выполняет две свёрточные ветви, линейные слои и GRU обычными циклами C++ float32. Новых библиотек нет; JSON разбирается уже имеющимся rapidjson. У каждого исполнителя своё состояние GRU, в начале эпизода оно нулевое. Действие — argmax каждой из шести голов на 10 Гц через существующий `NpcKeys`; взгляд NPC направлен прямо.
+[NavPolicy](../../../OpenGothic/common/navpolicy.cpp) reads `.navbc` and executes two convolutional branches, linear layers and GRU in normal cycles C++ float32. No new libraries; JSON squander rapidjson. Each artist has a GRU state, and at the beginning of the episode it is zero. Action – argmax of each of the six goals on 10 Hz through the existing `NpcKeys`;  NPC 's view is straight forward.
 
-Вход берётся из того же `NavDemoWriter::Snapshot`, который тут же записывается. Сначала повторяется байтовое квантование вероятностей памяти, затем `encode_features`: уменьшение карт, относительная высота, нормировки, one-hot, дороги, тело и прошлые фактические клавиши. Политика не читает мировую позу, поворот тела в мире, позу памяти и подсказки учителя. Контракт меняет эти поля и проверяет неизменность входа и результата.
+The input is taken from the same `NavDemoWriter::Snapshot`, which is recorded immediately. First, byte quantization of memory probabilities is repeated, then `encode_features`: map reduction, relative height, rationing, one-hot, roads, body, and past actual keys. Politics does not read world posture, body turn in the world, memory posture and teacher tips. The contract changes these fields and checks the invariability of the input and the result.
 
-[NavDemos](../../../OpenGothic/common/navdemos.cpp) добавляет только режимы стенда `drive`, `drive-current`, `speed` и метрики. Глаз, память, знакомые дороги, клавиши, учитель и писатель записей не менялись. Новые точки доступа не понадобились. `npc.cpp`, `testbench.cpp`, файлы тела/симуляции, мост, игра и серверный Python не менялись.
+[NavDemos](../../../OpenGothic/common/navdemos.cpp) adds only test bench modes `drive`, `drive-current`, `speed` and metrics. Eye, memory, familiar roads, keys, teacher and writer of records did not change. No new access points were needed. `npc.cpp`, `testbench.cpp`, body/Simulation files, bridge, game and server Python files are unchanged.
 
-## Пары и условия
+## Pairs and conditions
 
-Все отложенные пары (31) взяты из сохранённого `nav-bc/cache/index.json`. Из обучающей части выбрано по 5 разных пар из каждого из 6 мест, стандартным `random.Random(17)` по отсортированным спискам. Разбиение не менялось; все исходные эпизоды учителя успешны. [Полный список и исходы](pairs.csv), [метрики каждого эпизода](metrics.json). Учитель в сравнении — сохранённая исходная поездка с той же парой и seed, без нового прогона.
+All deferred pairs (31) are taken from the stored pair `nav-bc/cache/index.json`. The training part is selected by 5 different pairs of each 6 places, standard `random.Random(17)` by sorted list. The breakdown hasn't changed; all the original episodes of the teacher are successful. [Full list and outcomes](pairs.csv), [metrics of each episode](metrics.json). The teacher in comparison is a saved original trip with the same pair and seed, without a new run.
 
-Каждая поездка: свежий reset сохранённого мира, seed 7, 10:00, `BAU_954_MALETH`, лимит 240 000 мс симуляции. Успех: расстояние до `goal.groundPos` в 3D <100 см, без полёта и подъёма. По умолчанию шаг, без изменения скорости. `roads on` включается до переноса NPC, поэтому его знакомство с дорогами остаётся прежним. В поездках с заданным стартом герой стоит в 5 м по +Z от старта; условия контроля описаны отдельно ниже. `movable_vobs=0`, штатное переключение CharacterVirtual по расстоянию. Общий замок Ryzen брался по 2 пары и отпускался между пачками.
+Every trip: fresh reset of the world saved seed 7, 10:00, `BAU_954_MALETH`,  240 000 limit for ms simulation. Success: distance to `goal.groundPos` in 3D <100 see, no flight or lift. Default step without changing speed. `roads on` it is switched on before the NPC transfer, so its familiarity with the roads remains the same. On trips with a given start, the hero stands in 5 m at +Z from the start; the control conditions are described separately below. `movable_vobs=0`, standard switching of CharacterVirtual distance. The Ryzen common lock was taken on the 2 pair and released between packs.
 
-Езда и сверка C++ выполнены на `e219ebe2`; веса: `ryzen:~/gothic-ai/nav-drive/policy.navbc`, копия исходных `nav-bc/run/policy.navbc`, SHA-256 `ace13a86c73564f5ab4682bc77237ca0c5e8321cee67c4e83339b90b9fef4038`.
+The ride and reconciliation of C++ are performed on `e219ebe2`; weight: `ryzen:~/gothic-ai/nav-drive/policy.navbc`, copy of the original `nav-bc/run/policy.navbc`, SHA-256 `ace13a86c73564f5ab4682bc77237ca0c5e8321cee67c4e83339b90b9fef4038`.
 
-## Доходимость, время и застревания
+## Profitability, time and stuckness
 
-Время ученика — медиана всех поездок / медиана успешных; время учителя — медиана всех пар соответствующей строки. Каждый неуспешный ход ученика завершился у лимита 240 с. Полное время каждого хода есть в CSV.
+Student time is the median of all trips/median of successful trips; teacher time is the median of all pairs of the corresponding line. Each unsuccessful move of the student ended at the 240 limit with the. The full time of each move is in CSV.
 
-| Выборка / место | Ученик | Учитель | Ученик, все / успехи, с | Учитель, с | Застреваний | Ходов с остановкой ≥3 с |
+| Sample/place | Apprentice | Teacher | Student, all/success, with | Teacher, with | Stucks | Moves stopping ≥3 s |
 |---|---:|---:|---:|---:|---:|---:|
-| Отложенные: все | 0/31 | 31/31 | 240,00 / — | 40,17 | 30 | 31 |
-| Отложенные: Рынок | 0/5 | 5/5 | 240,00 / — | 40,17 | 2 | 5 |
-| Отложенные: Гавань | 0/6 | 6/6 | 240,00 / — | 58,28 | 7 | 6 |
-| Отложенные: Ферма Онара | 0/6 | 6/6 | 240,00 / — | 35,70 | 7 | 6 |
-| Отложенные: Ферма Лобарта | 0/6 | 6/6 | 240,00 / — | 39,35 | 4 | 6 |
-| Отложенные: Улицы порта | 0/6 | 6/6 | 240,00 / — | 57,37 | 0 | 6 |
-| Отложенные: Верхний квартал | 0/2 | 2/2 | 240,00 / — | 111,00 | 10 | 2 |
-| Обучающие: все | 0/30 | 30/30 | 240,00 / — | 44,53 | 14 | 30 |
-| Обучающие: Рынок | 0/5 | 5/5 | 240,00 / — | 91,73 | 2 | 5 |
-| Обучающие: Гавань | 0/5 | 5/5 | 240,00 / — | 57,13 | 2 | 5 |
-| Обучающие: Ферма Онара | 0/5 | 5/5 | 240,00 / — | 35,63 | 5 | 5 |
-| Обучающие: Ферма Лобарта | 0/5 | 5/5 | 240,00 / — | 39,43 | 2 | 5 |
-| Обучающие: Улицы порта | 0/5 | 5/5 | 240,00 / — | 60,77 | 3 | 5 |
-| Обучающие: Верхний квартал | 0/5 | 5/5 | 240,00 / — | 102,37 | 0 | 5 |
+| Deferred: All | 0/31 | 31/31 | 240,00 / — | 40,17 | 30 | 31 |
+| Deferred: Market | 0/5 | 5/5 | 240,00 / — | 40,17 | 2 | 5 |
+| Deferred: Harbour | 0/6 | 6/6 | 240,00 / — | 58,28 | 7 | 6 |
+| Deferred: Onara Farm | 0/6 | 6/6 | 240,00 / — | 35,70 | 7 | 6 |
+| Deferred: Lobart Farm | 0/6 | 6/6 | 240,00 / — | 39,35 | 4 | 6 |
+| Deferred: Port streets | 0/6 | 6/6 | 240,00 / — | 57,37 | 0 | 6 |
+| Deferred: Upper quarter | 0/2 | 2/2 | 240,00 / — | 111,00 | 10 | 2 |
+| Educators: all | 0/30 | 30/30 | 240,00 / — | 44,53 | 14 | 30 |
+| Educators: The Market | 0/5 | 5/5 | 240,00 / — | 91,73 | 2 | 5 |
+| Teachers: Harbour | 0/5 | 5/5 | 240,00 / — | 57,13 | 2 | 5 |
+| Educators: Onara Farm | 0/5 | 5/5 | 240,00 / — | 35,63 | 5 | 5 |
+| Teachers: Lobart Farm | 0/5 | 5/5 | 240,00 / — | 39,43 | 2 | 5 |
+| Trainers: Port streets | 0/5 | 5/5 | 240,00 / — | 60,77 | 3 | 5 |
+| Teaching: Upper quarter | 0/5 | 5/5 | 240,00 / — | 102,37 | 0 | 5 |
 
-Застревание клавишами: за скользящие 3 с смещение в XZ <50 см и поступательное действие запрошено не меньше 1,5 с окна. Перекрывающиеся окна объединяются в эпизоды. Это отдельный счётчик стенда: штатному детектору `goTo` нужна цель нативного хода, которой у клавиш нет. Остановка ≥3 с в таблице также видит поворот на месте и нейтральные клавиши: 3D-смещение между концами 3-секундного окна ≤25 см.
+The keys are stuck: behind the slides 3 shift-in XZ <50 cm and the progressive action requested at least 1,5 window. Covering windows are combined into episodes. This is a separate counter test bench: the standard `goTo` detector needs a target native stroke, which does not have the keys. The stop ≥3 s in the table also sees the turn in place and the neutral keys: 3D offset between the ends of the 3-second window ≤25 cm.
 
-У отложенных пар суммарно 2725,90 с застревания клавишами, максимум одного эпизода 225,90 с; у обучающих — 1168,90 и 213,50 с.
+In deferred pairs, the total 2725,90 with keys stuck, a maximum of one episode of 225,90 s; in the training, 1168,90 and 213,50 s
 
-## Причины неуспехов
+## Causes of failure
 
-Как в отчёте учителя: диагноз определяется фактической 3D-траекторией за последние ≤10 с. Сначала выделяется отсутствие пути, затем досрочное окончание `isDown()`, затем неподвижность, локальное движение и движение у лимита. Строка `body_blocked` сама по себе диагнозом не считается. Конкретный предмет-помеха и причина поражения по этим данным не установлены.
+As in the teacher's report: the diagnosis is determined by the actual 3D trajectory over the last ≤10 s First, there is no path, then early termination of `isDown()`, then immobility, local movement and movement at the limit.  `body_blocked` is not considered a diagnosis by itself. The specific object-interference and cause of damage according to these data are not established.
 
-| Наблюдение | Отложенные | Обучающие | Контроль |
+| Observation | Deferred | Teaching | Controlling |
 |---|---:|---:|---:|
-| Нет полного пути | 0 | 0 | 0 |
-| NPC выведен из строя | 0 | 0 | 0 |
-| Путь за последние ≤10 с ≤0,5 м | 30 | 28 | 0 |
-| Путь >0,5 м, смещение ≤0,5 м | 0 | 0 | 0 |
-| Двигался у лимита | 1 | 2 | 0 |
+| There's no way to go | 0 | 0 | 0 |
+| NPC knocked out | 0 | 0 | 0 |
+| Path over the last ≤10 s ≤0,5 m | 30 | 28 | 0 |
+| Path >0,5 m, displacement ≤0,5 m | 0 | 0 | 0 |
+| Moved near the limit | 1 | 2 | 0 |
 
-| Пара | Наблюдение | До цели, м | Последние ≤10 с: путь / смещение, м |
+| Pair | Observation | To the target, m | Last ≤10 s: path/shift, m |
 |---|---|---:|---:|
-| train 000 | Путь за последние ≤10 с ≤0,5 м | 22,84 | 0,00 / 0,00 |
-| train 001 | Путь за последние ≤10 с ≤0,5 м | 39,84 | 0,00 / 0,00 |
-| train 002 | Путь за последние ≤10 с ≤0,5 м | 9,01 | 0,00 / 0,00 |
-| train 003 | Путь за последние ≤10 с ≤0,5 м | 12,86 | 0,00 / 0,00 |
-| train 004 | Путь за последние ≤10 с ≤0,5 м | 16,78 | 0,01 / 0,00 |
-| train 005 | Путь за последние ≤10 с ≤0,5 м | 137,12 | 0,00 / 0,00 |
-| train 006 | Путь за последние ≤10 с ≤0,5 м | 33,81 | 0,00 / 0,00 |
-| train 007 | Путь за последние ≤10 с ≤0,5 м | 29,34 | 0,00 / 0,00 |
-| train 008 | Путь за последние ≤10 с ≤0,5 м | 19,70 | 0,00 / 0,00 |
-| train 009 | Путь за последние ≤10 с ≤0,5 м | 37,29 | 0,00 / 0,00 |
-| train 010 | Путь за последние ≤10 с ≤0,5 м | 11,79 | 0,00 / 0,00 |
-| train 011 | Путь за последние ≤10 с ≤0,5 м | 69,63 | 0,00 / 0,00 |
-| train 012 | Путь за последние ≤10 с ≤0,5 м | 23,48 | 0,00 / 0,00 |
-| train 013 | Двигался у лимита | 4,93 | 6,92 / 6,88 |
-| train 014 | Двигался у лимита | 27,10 | 8,98 / 8,34 |
-| train 015 | Путь за последние ≤10 с ≤0,5 м | 31,36 | 0,00 / 0,00 |
-| train 016 | Путь за последние ≤10 с ≤0,5 м | 41,92 | 0,00 / 0,00 |
-| train 017 | Путь за последние ≤10 с ≤0,5 м | 6,27 | 0,00 / 0,00 |
-| train 018 | Путь за последние ≤10 с ≤0,5 м | 125,88 | 0,00 / 0,00 |
-| train 019 | Путь за последние ≤10 с ≤0,5 м | 14,85 | 0,30 / 0,26 |
-| train 020 | Путь за последние ≤10 с ≤0,5 м | 39,87 | 0,00 / 0,00 |
-| train 021 | Путь за последние ≤10 с ≤0,5 м | 26,89 | 0,00 / 0,00 |
-| train 022 | Путь за последние ≤10 с ≤0,5 м | 22,39 | 0,00 / 0,00 |
-| train 023 | Путь за последние ≤10 с ≤0,5 м | 12,91 | 0,00 / 0,00 |
-| train 024 | Путь за последние ≤10 с ≤0,5 м | 27,97 | 0,00 / 0,00 |
-| train 025 | Путь за последние ≤10 с ≤0,5 м | 25,29 | 0,00 / 0,00 |
-| train 026 | Путь за последние ≤10 с ≤0,5 м | 33,55 | 0,00 / 0,00 |
-| train 027 | Путь за последние ≤10 с ≤0,5 м | 35,13 | 0,00 / 0,00 |
-| train 028 | Путь за последние ≤10 с ≤0,5 м | 28,95 | 0,00 / 0,00 |
-| train 029 | Путь за последние ≤10 с ≤0,5 м | 21,64 | 0,00 / 0,00 |
-| validation 000 | Путь за последние ≤10 с ≤0,5 м | 9,40 | 0,00 / 0,00 |
-| validation 001 | Путь за последние ≤10 с ≤0,5 м | 34,01 | 0,00 / 0,00 |
-| validation 002 | Путь за последние ≤10 с ≤0,5 м | 30,11 | 0,00 / 0,00 |
-| validation 003 | Путь за последние ≤10 с ≤0,5 м | 22,27 | 0,00 / 0,00 |
-| validation 004 | Путь за последние ≤10 с ≤0,5 м | 40,42 | 0,00 / 0,00 |
-| validation 005 | Путь за последние ≤10 с ≤0,5 м | 19,17 | 0,00 / 0,00 |
-| validation 006 | Путь за последние ≤10 с ≤0,5 м | 21,41 | 0,00 / 0,00 |
-| validation 007 | Путь за последние ≤10 с ≤0,5 м | 23,06 | 0,00 / 0,00 |
-| validation 008 | Путь за последние ≤10 с ≤0,5 м | 66,81 | 0,00 / 0,00 |
-| validation 009 | Путь за последние ≤10 с ≤0,5 м | 56,47 | 0,00 / 0,00 |
-| validation 010 | Путь за последние ≤10 с ≤0,5 м | 18,06 | 0,00 / 0,00 |
-| validation 011 | Путь за последние ≤10 с ≤0,5 м | 15,51 | 0,00 / 0,00 |
-| validation 012 | Путь за последние ≤10 с ≤0,5 м | 25,73 | 0,50 / 0,48 |
-| validation 013 | Путь за последние ≤10 с ≤0,5 м | 12,04 | 0,00 / 0,00 |
-| validation 014 | Путь за последние ≤10 с ≤0,5 м | 26,20 | 0,00 / 0,00 |
-| validation 015 | Путь за последние ≤10 с ≤0,5 м | 24,54 | 0,00 / 0,00 |
-| validation 016 | Путь за последние ≤10 с ≤0,5 м | 14,25 | 0,00 / 0,00 |
-| validation 017 | Путь за последние ≤10 с ≤0,5 м | 29,36 | 0,00 / 0,00 |
-| validation 018 | Путь за последние ≤10 с ≤0,5 м | 35,99 | 0,01 / 0,00 |
-| validation 019 | Путь за последние ≤10 с ≤0,5 м | 36,31 | 0,00 / 0,00 |
-| validation 020 | Двигался у лимита | 154,06 | 8,63 / 8,48 |
-| validation 021 | Путь за последние ≤10 с ≤0,5 м | 19,15 | 0,00 / 0,00 |
-| validation 022 | Путь за последние ≤10 с ≤0,5 м | 12,04 | 0,00 / 0,00 |
-| validation 023 | Путь за последние ≤10 с ≤0,5 м | 39,53 | 0,00 / 0,00 |
-| validation 024 | Путь за последние ≤10 с ≤0,5 м | 33,58 | 0,00 / 0,00 |
-| validation 025 | Путь за последние ≤10 с ≤0,5 м | 27,93 | 0,00 / 0,00 |
-| validation 026 | Путь за последние ≤10 с ≤0,5 м | 37,60 | 0,00 / 0,00 |
-| validation 027 | Путь за последние ≤10 с ≤0,5 м | 36,43 | 0,00 / 0,00 |
-| validation 028 | Путь за последние ≤10 с ≤0,5 м | 10,13 | 0,00 / 0,00 |
-| validation 029 | Путь за последние ≤10 с ≤0,5 м | 36,72 | 0,00 / 0,00 |
-| validation 030 | Путь за последние ≤10 с ≤0,5 м | 10,14 | 0,00 / 0,00 |
+| train 000 | Path over the last ≤10 s ≤0,5 m | 22,84 | 0,00 / 0,00 |
+| train 001 | Path over the last ≤10 s ≤0,5 m | 39,84 | 0,00 / 0,00 |
+| train 002 | Path over the last ≤10 s ≤0,5 m | 9,01 | 0,00 / 0,00 |
+| train 003 | Path over the last ≤10 s ≤0,5 m | 12,86 | 0,00 / 0,00 |
+| train 004 | Path over the last ≤10 s ≤0,5 m | 16,78 | 0,01 / 0,00 |
+| train 005 | Path over the last ≤10 s ≤0,5 m | 137,12 | 0,00 / 0,00 |
+| train 006 | Path over the last ≤10 s ≤0,5 m | 33,81 | 0,00 / 0,00 |
+| train 007 | Path over the last ≤10 s ≤0,5 m | 29,34 | 0,00 / 0,00 |
+| train 008 | Path over the last ≤10 s ≤0,5 m | 19,70 | 0,00 / 0,00 |
+| train 009 | Path over the last ≤10 s ≤0,5 m | 37,29 | 0,00 / 0,00 |
+| train 010 | Path over the last ≤10 s ≤0,5 m | 11,79 | 0,00 / 0,00 |
+| train 011 | Path over the last ≤10 s ≤0,5 m | 69,63 | 0,00 / 0,00 |
+| train 012 | Path over the last ≤10 s ≤0,5 m | 23,48 | 0,00 / 0,00 |
+| train 013 | Moved near the limit | 4,93 | 6,92 / 6,88 |
+| train 014 | Moved near the limit | 27,10 | 8,98 / 8,34 |
+| train 015 | Path over the last ≤10 s ≤0,5 m | 31,36 | 0,00 / 0,00 |
+| train 016 | Path over the last ≤10 s ≤0,5 m | 41,92 | 0,00 / 0,00 |
+| train 017 | Path over the last ≤10 s ≤0,5 m | 6,27 | 0,00 / 0,00 |
+| train 018 | Path over the last ≤10 s ≤0,5 m | 125,88 | 0,00 / 0,00 |
+| train 019 | Path over the last ≤10 s ≤0,5 m | 14,85 | 0,30 / 0,26 |
+| train 020 | Path over the last ≤10 s ≤0,5 m | 39,87 | 0,00 / 0,00 |
+| train 021 | Path over the last ≤10 s ≤0,5 m | 26,89 | 0,00 / 0,00 |
+| train 022 | Path over the last ≤10 s ≤0,5 m | 22,39 | 0,00 / 0,00 |
+| train 023 | Path over the last ≤10 s ≤0,5 m | 12,91 | 0,00 / 0,00 |
+| train 024 | Path over the last ≤10 s ≤0,5 m | 27,97 | 0,00 / 0,00 |
+| train 025 | Path over the last ≤10 s ≤0,5 m | 25,29 | 0,00 / 0,00 |
+| train 026 | Path over the last ≤10 s ≤0,5 m | 33,55 | 0,00 / 0,00 |
+| train 027 | Path over the last ≤10 s ≤0,5 m | 35,13 | 0,00 / 0,00 |
+| train 028 | Path over the last ≤10 s ≤0,5 m | 28,95 | 0,00 / 0,00 |
+| train 029 | Path over the last ≤10 s ≤0,5 m | 21,64 | 0,00 / 0,00 |
+| validation 000 | Path over the last ≤10 s ≤0,5 m | 9,40 | 0,00 / 0,00 |
+| validation 001 | Path over the last ≤10 s ≤0,5 m | 34,01 | 0,00 / 0,00 |
+| validation 002 | Path over the last ≤10 s ≤0,5 m | 30,11 | 0,00 / 0,00 |
+| validation 003 | Path over the last ≤10 s ≤0,5 m | 22,27 | 0,00 / 0,00 |
+| validation 004 | Path over the last ≤10 s ≤0,5 m | 40,42 | 0,00 / 0,00 |
+| validation 005 | Path over the last ≤10 s ≤0,5 m | 19,17 | 0,00 / 0,00 |
+| validation 006 | Path over the last ≤10 s ≤0,5 m | 21,41 | 0,00 / 0,00 |
+| validation 007 | Path over the last ≤10 s ≤0,5 m | 23,06 | 0,00 / 0,00 |
+| validation 008 | Path over the last ≤10 s ≤0,5 m | 66,81 | 0,00 / 0,00 |
+| validation 009 | Path over the last ≤10 s ≤0,5 m | 56,47 | 0,00 / 0,00 |
+| validation 010 | Path over the last ≤10 s ≤0,5 m | 18,06 | 0,00 / 0,00 |
+| validation 011 | Path over the last ≤10 s ≤0,5 m | 15,51 | 0,00 / 0,00 |
+| validation 012 | Path over the last ≤10 s ≤0,5 m | 25,73 | 0,50 / 0,48 |
+| validation 013 | Path over the last ≤10 s ≤0,5 m | 12,04 | 0,00 / 0,00 |
+| validation 014 | Path over the last ≤10 s ≤0,5 m | 26,20 | 0,00 / 0,00 |
+| validation 015 | Path over the last ≤10 s ≤0,5 m | 24,54 | 0,00 / 0,00 |
+| validation 016 | Path over the last ≤10 s ≤0,5 m | 14,25 | 0,00 / 0,00 |
+| validation 017 | Path over the last ≤10 s ≤0,5 m | 29,36 | 0,00 / 0,00 |
+| validation 018 | Path over the last ≤10 s ≤0,5 m | 35,99 | 0,01 / 0,00 |
+| validation 019 | Path over the last ≤10 s ≤0,5 m | 36,31 | 0,00 / 0,00 |
+| validation 020 | Moved near the limit | 154,06 | 8,63 / 8,48 |
+| validation 021 | Path over the last ≤10 s ≤0,5 m | 19,15 | 0,00 / 0,00 |
+| validation 022 | Path over the last ≤10 s ≤0,5 m | 12,04 | 0,00 / 0,00 |
+| validation 023 | Path over the last ≤10 s ≤0,5 m | 39,53 | 0,00 / 0,00 |
+| validation 024 | Path over the last ≤10 s ≤0,5 m | 33,58 | 0,00 / 0,00 |
+| validation 025 | Path over the last ≤10 s ≤0,5 m | 27,93 | 0,00 / 0,00 |
+| validation 026 | Path over the last ≤10 s ≤0,5 m | 37,60 | 0,00 / 0,00 |
+| validation 027 | Path over the last ≤10 s ≤0,5 m | 36,43 | 0,00 / 0,00 |
+| validation 028 | Path over the last ≤10 s ≤0,5 m | 10,13 | 0,00 / 0,00 |
+| validation 029 | Path over the last ≤10 s ≤0,5 m | 36,72 | 0,00 / 0,00 |
+| validation 030 | Path over the last ≤10 s ≤0,5 m | 10,14 | 0,00 / 0,00 |
 
-Контроль подготовлен как [intentional.bench](../2026-10-16-stuck/intentional.bench): герой в `NW_FARM1_ENTRANCE_03`, Малет смещён `(0,0,-1400)`, герой перемещён в `NW_FARM1_ENTRANCE_01`, ожидание 1000 мс. Затем ученик ведёт из текущей позы к `FP_ROAM_FARM1_SHEEP_09`. Итог — **107,40 с, до цели 98,67 см, 0 застреваний поступательных клавиш**; одна остановка ≥3 с. Лимит ученика 240 с; исторический прямой нативный ход в исходном контроле длился 40 с и дал застревание 28,867 с. Это сравнение разных исполнителей.
+Control prepared as [intentional.bench](../2026-10-16-stuck/intentional.bench): hero in `NW_FARM1_ENTRANCE_03`, Malet displaced by `(0,0,-1400)`, hero moved to `NW_FARM1_ENTRANCE_01`, waiting for 1000 ms. Then the student leads the current posture to `FP_ROAM_FARM1_SHEEP_09`. Outcome — **107,40 c, to the goal 98,67 see, 0 translation keys**; one stop ≥3 s. Student limit 240 s; the historical direct native move in the initial control lasted 40 with and gave a 28,867 stuck with the. It's a comparison of different performers.
 
-## Траектории сверху
+## Trajectories from above
 
-![Шесть пар: сохранённый путь учителя и живая езда ученика](trajectories.png)
+![Six pairs: the teacher’s saved path and the student’s live ride](trajectories.png)
 
-На каждой строке одинаковый масштаб двух панелей; круг — старт, квадрат — финиш, звезда — цель. Показаны неуспешные пары из всех шести мест: вторая строка — обучающая пара Лобарта, остальные — отложенные. Координаты в метрах; это отладочная визуализация, эти координаты не поступают политике.
+On each row, the same scale of the two panels; circle - start, square - finish, star - goal. Unsuccessful couples from all six places are shown: the second line is Lobart's training pair, the rest are postponed. Coordinates in metres; this is debugging visualization, these coordinates don't come to politics.
 
 ## DAgger
 
-Все записи лежат в `ryzen:~/gothic-ai/nav-drive/dagger/{validation,train,control}/`. `keys` — решение неизменённого учителя из текущего состояния ученика; `previous_keys` — фактическое действие ученика на предыдущем решении. `actions.txt` сохраняет фактические клавиши ученика и нейтральную терминальную строку. Формат `NAVDEMO` версии 1 и `learner_input()` не менялись.
+All the records are in `ryzen:~/gothic-ai/nav-drive/dagger/{validation,train,control}/`. `keys` — the decision of the unaltered teacher from the current state of the student; `previous_keys` — actual action of the student on the previous decision. `actions.txt` maintains the actual student keys and neutral terminal string. Format `NAVDEMO` version 1 and `learner_input()` unchanged.
 
-Минимально расширена проверка [nav_demos.py](../../../scripts/nav_demos.py): при `episode.json.drive=true` прошлые клавиши сверяются с `actions.txt`, а метки остаются учительскими. Обычные демонстрации по-прежнему требуют совпадения действий и меток. Проверены расхождения внутри и между блоками чтения, включая испорченную запись.
+Minimally extended [nav_demos.py](../../../scripts/nav_demos.py) verification: with `episode.json.drive=true`, the past keys are checked against `actions.txt`, and the tags remain teacher’s. Regular demonstrations still require matching actions and labels. Discrepancies within and between reading blocks, including corrupted recordings, checked.
 
-`python3 -I scripts/nav_demos.py check` прошёл на **62 эпизодах / 147 474 решениях**, `validated=true`; сжатые записи — **2 005 810 214 байт (1,868 GiB)**. [Результат проверки](dagger-check.json).
+`python3 -I scripts/nav_demos.py check` passed **62  147 474 decisions**, `validated=true`; compressed — **2 005 810 214 byte (1,868 GiB)**. [Results of the verification](dagger-check.json).
 
-Доля решений с несовпадением argmax ученика и ответа учителя в посещённом учеником состоянии:
+Proportion of decisions with the mismatch of the student’s argmax and the teacher’s response in the student’s state visited:
 
-| Голова | Отложенные | Обучающие | Контроль | Все 62 |
+| Head | Deferred | Teaching | Controlling | All right 62 |
 |---|---:|---:|---:|---:|
-| Вперёд / назад | 54,55% | 39,59% | 48,42% | 47,20% |
-| Вбок | 0,00% | 0,00% | 0,00% | 0,00% |
-| Поворот | 73,92% | 65,14% | 73,93% | 69,64% |
-| Шаг / бег | 0,00% | 0,00% | 0,00% | 0,00% |
-| Прыжок | 0,00% | 0,00% | 0,00% | 0,00% |
-| Залезть | 0,00% | 0,00% | 0,00% | 0,00% |
-| Любая голова | 77,74% | 70,13% | 76,91% | 74,02% |
+| Go/back | 54,55% | 39,59% | 48,42% | 47,20% |
+| sideways | 0,00% | 0,00% | 0,00% | 0,00% |
+| Turn | 73,92% | 65,14% | 73,93% | 69,64% |
+| Step/run | 0,00% | 0,00% | 0,00% | 0,00% |
+| Jump | 0,00% | 0,00% | 0,00% | 0,00% |
+| Get in | 0,00% | 0,00% | 0,00% | 0,00% |
+| Any head | 77,74% | 70,13% | 76,91% | 74,02% |
 
-Неуспехи ученика сохранены полностью. Переобучение не выполнялось; `scripts/nav_bc_*` оставлены без изменений. Текущий `prepare` фильтрует `success=false`, поэтому следующий DAgger-раунд должен включить и неуспешные поездки ученика: их ответы учителя остаются валидной разметкой.
+Student failures preserved completely. Retraining was not carried out; `scripts/nav_bc_*` left unchanged. The current `prepare` filters `success=false`, so the next DAgger round should include the student’s unsuccessful trips: their teacher’s responses remain valid markup.
 
-## Цена C++
+## Cost C++
 
-Ryzen 3950X, один поток, сборка RelWithDebInfo, без fast-math и внешней математики. Каждые 100 мс одно живое наблюдение кодируется один раз и проходит через 20/50 отдельных состояний GRU. Это измерение цены прямого прохода для числа исполнителей; физика 20/50 разных тел не измеряется. Первые 30 решений — прогрев, следующие 100 тактов измерены. Загрузка весов, сбор датчиков, учитель и запись исключены из времени прохода.
+Ryzen 3950X, one thread, RelWithDebInfo build, without fast-math and external mathematics. Each 100 ms, one live observation is encoded once and passes through the 20/50 of individual states GRU. This is a measurement of the direct pass price for the number of performers;  20/50 physics of different bodies is not measured. First 30 decisions – warming up, next 100 clocks measured. Libra loading, sensor collection, teacher and recording excluded from pass time.
 
-| Состояний NPC | Измерено проходов | Проход, медиана / p95, мкс | Кодирование входа, мкс | Весь такт популяции, мс |
+| Conditions NPC | Measured passageways | Passage, median/ p95, μx | Entry coding, μx | The whole population tact, MS |
 |---:|---:|---:|---:|---:|
 | 20 | 2000 | 237,20 / 288,12 | 355,99 / 373,19 | 5,18 / 5,37 |
 | 50 | 5000 | 232,94 / 259,07 | 352,98 / 369,64 | 12,11 / 12,53 |
 
-Последний столбец включает одно общее кодирование входа; при разных живых NPC каждому требуется свой вход. [Точные числа](performance.json).
+The last column includes one common input coding; living NPC everyone needs entry. [Exact numbers](performance.json).
 
-MacBook Apple M1 Pro, один поток, те же 13 с и 20 состояний: проход **263,33 / 296,59 мкс**, кодирование **138,98 / 152,42 мкс**, весь такт **5,48 / 5,78 мс**. Перед стартом `LC_ALL=C pgrep -f '^[^ ]*Gothic2Notr -g'` вернул пустой результат; guard сборщика проверил это повторно. [Числа Mac](performance-mac.json).
+MacBook Apple M1 Pro, one thread, the same 13 with and 20 states: **263,33 / 296,59 µs** pass, **138,98 / 152,42 µs** encoding, whole clock **5,48 / 5,78 ms**. Before the start, `LC_ALL=C pgrep -f '^[^ ]*Gothic2Notr -g'` returned an empty result; guard the collector checked it out again. [Figures Mac](performance-mac.json).
 
-## Проверки
+## Checks
 
-- На Ryzen собраны `Gothic2Notr` и `gothic-body-runner`; `check-navpolicy` прошёл на маленьких синтетических весах и 1000 шагах, ошибка логитов 1,86265×10⁻⁹.
-- Реальная сверка: первые 1000 последовательных решений `nav-demos/episodes/000`, исходные обученные веса, один непрерывный GRU без сброса. Ошибка признаков 9.53674e-07, логитов 2.02656e-06, состояния 1.99676e-06. [Числа](parity.json). Fixtures остаются в `~/gothic-ai/nav-drive/parity-real/` и `build/navpolicy-fixture/`.
-- Шесть точечных Python-тестов DAgger прошли за 0,57 с, включая сохранение дробных осей в прежних демонстрациях.
-- На Mac собраны движок и runner, только компиляция, parallel=2; заключительная проверка актуальности сборки прошла.
-- Короткий замер 20 состояний на Mac выполнен после завершения ранее запущенной игры и двух пустых проверок pgrep. Другие локальные вычисления моделей не запускались.
-- Полный pytest, e2e и живые языковые модели не запускались. Веса и записи в git не добавлены.
+-  Ryzen is collected by `Gothic2Notr` and `gothic-body-runner`; `check-navpolicy` passed on small synthetic scales and 1000 steps, logit error 1,86265×10⁻⁹.
+- Real reconciliation: first 1000 consecutive `nav-demos/episodes/000` solutions, initial trained weights, one continuous GRU without reset. Sign error 9.53674e-07logit 2.02656e-06condition 1.99676e-06. [Figures](parity.json). Fixtures remain in `~/gothic-ai/nav-drive/parity-real/` and `build/navpolicy-fixture/`.
+- Six spots Python-tests DAgger passed 0,57 s including the preservation of fractional axes in previous demonstrations.
+-  Mac has an engine and runner, compilation only, parallel=2; final check of the relevance of the assembly passed.
+-  20 states are measured in Mac after the game was completed and two empty checks were completed pgrep. Other local model calculations were not started.
+- Full pytest, e2e and live language models not running. Weights and entries in git not added.
 
-## Повторение
+## Repeat
 
-[Сборщик и анализ](../../../scripts/nav_drive.py), [пачки с общим замком](../../../scripts/nav-drive-batch.sh), [генератор контракта](../../../scripts/check_nav_policy.py). Все команды выполняются на Ryzen; новая езда требует нового output или `--resume` для продолжения существующего набора.
+[Collector and analysis](../../../scripts/nav_drive.py), [lock-pack](../../../scripts/nav-drive-batch.sh), [contractor](../../../scripts/check_nav_policy.py). All teams are executed on Ryzen; new riding requires a new output or `--resume` to continue the existing set.
 
 ```bash
 task=/home/kaifaty/gothic-ai/nav-drive

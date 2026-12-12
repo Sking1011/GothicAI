@@ -1,313 +1,313 @@
-# Морковка знакомых дорог по памяти NPC
+# Carrots of familiar roads from memory NPC
 
-2026-11-05. Продолжение [окна проекции](../2026-11-04-roads-carrot/README.md) (#865). Морковка переходит на более поздний участок маршрута, только если NPC видел прямой проход к нему свободным. Перестроенный маршрут начинается с ближайшего знакомого узла, к которому память не закрыла проход. Если память закрыла все, маршрут начинается там, где NPC ушёл с прежнего.
+2026-11-05. Continuation [projection-window](../2026-11-04-roads-carrot/README.md) (#865). A carrot moves to a later section of the route only if NPC saw a direct passage to it free. The rebuilt route begins with the nearest familiar node to which the memory has not closed the passage. If memory is closed, the route begins where NPC has left the previous one.
 
-**Итог.** Правило сделано и проверено; после ревью добавлен отказ от начальной проекции за увиденной стеной (раздел «Отказ от начальной проекции»):
-- **С отказом от проекции против ветки прошлого хода, на одном стенде:**
-  - 60 point — 52/60 → 53/60; от правки выиграны 200ffb1a и ca319fd7, проигран f4770074, остальные смены исхода — разброс;
-  - учитель — 51/60 → 51/60 без смены исходов;
-  - 05-wall-pocket — 3/3, траектории побитно те же;
-  - живой набор — v5 24/27, учитель 10/11, исходы те же.
-- **Ветка прошлого хода против main** (числа ниже, до отказа от проекции):
-- **05-wall-pocket ×3:** 3/3 (main 1/3, локальные минимумы 2/3). У seed 18102029 старт на 2,4 с больше не за стеной.
-- **60 point, v5:** 51/60 против 50/60 у main. Второй прогон того же main дал 52/60, а 4 из 60 маршрутов сменили исход. Разница 50 → 51 лежит внутри разброса прогонов. На обоих прогонах main повторяются только 4 различия ветки: выиграны 6789b2f9 и f4770074, проиграны 965c6345 и 200ffb1a.
-- **Учитель на 60 point:** 51/60 до и после, ни один маршрут не сменил исход. Время в паре −1,78 с при парной SE 3,01 с — не хуже.
-- **Живой набор целиком:** v5 24/27 против 22/27 у pace-v5. Весь прирост — 05-wall-pocket (1/3 → 3/3); проигранных мест нет. Учитель доехал в 10 из 11 мест, как в pace-v5.
-- **965c6345 и f4770074** по этому правилу не догоняются. Поздний участок там за настоящей стеной, а не за срезом петли (раздел «Где прежние скачки помогали»). Требование «оба доезжают» снято решением по итогам первого хода (раздел «Решения»).
+**Outcome.** Rule made and tested; after the review, the refusal of the initial projection behind the wall was added (section "Refusal of the initial projection"):
+- **With the refusal of projection against the branch of the last move, on one test bench:**
+  - 60 point — 52/60 → 53/60; edited 200ffb1a and ca319fd7, lost f4770074The rest of the change in outcome is the spread;
+  -  51/60 → 51/60 without changing outcomes;
+  - 05-wall-pocket — 3/3, trajectories are bitwise;
+  -  v5 24/27, 10/11 teacher, outcomes same.
+- **The wicket of the last move against main** (the number below, until the projection is abandoned):
+- **05-wall-pocket ×3:** 3/3 (main 1/3, locality 2/3).  seed 18102029 starts on 2,4 with no longer behind the wall.
+- **60 point, v5:** 51/60 against 50/60  main. The second run of the same main gave 52/60, and 4 from 60 routes changed the outcome. The difference between 50 → 51 lies within the spread of runs. On both runs of main, only the 4 branch differences are repeated won 6789b2f9 and f4770074lost 965c6345 and 200ffb1a.
+- **Teacher on the 60 point:** 51/60 before and after, no route changed. Time in a pair of −1,78 with a pair SE 3,01 with - no worse.
+- **Live kit whole:** v5 24/27 against 22/27  pace-v5. All the gains — 05-wall-pocket (1/3 → 3/3); no lost seats. The teacher drove to 10 from 11 places as in pace-v5.
+- **965c6345 and f4770074** that's the rule you don't catch up with. The late section is there behind the real wall, not behind the loop cut (section "Where the previous races helped"). The requirement "both reach was" removed by the decision on the results of the first (move section "Decisions").
 
-## Правка
+## Change
 
-- **[`KnownRoads`](../../../OpenGothic/common/game/knownroads.h)** без геометрии. Вызывающий передаёт `PassageCheck`: вердикт памяти о прямом проходе — `Free` (весь проход видели свободным), `Closed` (видели статичную опасность), `Unknown`.
-  - **Догоняние.** После правила окна берётся ближайшая точка всей ломаной. Прогресс переходит на неё, если она дальше по маршруту, ближе к NPC (запас 1 см) и проход к ней `Free`. То же — сразу после перестройки. Диагностика — `Guidance::caughtUp`.
-  - **Старт перестройки.** Из 32 ближайших знакомых узлов берётся первый, проход к которому не `Closed`. Если закрыты все, старт — узел прежнего маршрута, который прогресс уже прошёл (там NPC ушёл с маршрута). Для первого маршрута эпизода — ближайший узел, как раньше. Диагностика — `Path::startSkipped`, `startFallback`, `startDeparture`.
-  - **Начальная проекция после перестройки.** Если проход от NPC к точке проекции на новый маршрут `Closed`, прогресс остаётся на стартовом узле (ревью, F8). Диагностика — `Guidance::projectionRejected`.
-  - **Асимметрия намеренная.** Догоняние пропускает кусок дороги и требует положительного свидетельства (`Free`). Старт и начальная проекция отвергаются только по свидетельству опасности (`Closed`): неувиденная земля — не стена, а в начале эпизода память почти пуста.
-  - Без проверки (пустой предикат) правило прежнее. Офлайн-повтор это подтверждает: морковка совпала во всех 356 934 решениях.
-- **[`NavigationPassage`](../../../OpenGothic/common/game/navigationpassage.h)** — проверка прохода по памяти, вынесенная из `followtrail.cpp`.
-  - `near()` — прежняя проверка near-карты. `FollowTrail::nearFree`/`nearClear` вызывают её, сигнатура и поведение прежние (`gothic-followtrail-contract` проходит).
-  - `check()` за краем near-карты читает far-карту (2 м). Клетка far закрывает проход, только если в ней опасность и нет свободной земли; свободна — только без опасности. Знакомые клетки (`familiar`) — априорное знание, как у учителя, и не решают.
-- **[`navdemos`](../../../OpenGothic/common/navdemos.cpp)** перед дорожным ведением point читает вид памяти NPC и передаёт проверку. Каждое решение пишется в `roads-guidance.txt` (прогресс, перестройка, догоняние, сдвиг старта, запасной вариант, морковка, отказ от проекции, ломаная после перестройки). В `episode.json` добавлены счётчики `roads_*`. Только для диагностики `OPENGOTHIC_NAV_ROADS_CLOSED_TRACE=N` пишет `roads-closed.jsonl`: на каждой перестройке все вердикты прохода и клетку памяти, закрывшую проход (канал, расстояние от NPC, под телом ли), не больше N строк на эпизод. Вход сети, учитель и `NavigationMemory` не менялись.
-- Контракт [`gothic-navigation-roads-contract`](../../../OpenGothic/tests/navigation_roads_contract.cpp), случай `guidanceMemory`:
-  - срез шпильки, увиденный свободным, догоняется;
-  - участок за увиденной стеной и участок за неувиденной землёй — нет;
-  - перестройка пропускает узел за увиденной стеной;
-  - если закрыты все узлы, первый маршрут стартует с ближайшего, следующий — с места ухода с прежнего;
-  - начальная проекция за увиденной стеной отвергается: проход к точке прогресса и к морковке после перестройки не `Closed`.
+- **[`KnownRoads`](../../../OpenGothic/common/game/knownroads.h)** geometryless. Caller transmits `PassageCheck`: verdict of memory of the direct passage - `Free` (all passage was seen free), `Closed` (seen static danger), `Unknown`.
+  - **Catch-up.** After the rule of the window, the nearest point of the whole broken is taken. Progress passes to it if it is further along the route, closer to NPC (1 cm stock) and pass to it `Free`. The same thing, immediately after the restructuring. Diagnostics — `Guidance::caughtUp`.
+  - **Start of restructuring.** From 32 the nearest familiar nodes are taken the first, the passage to which is not `Closed`. If everyone is closed, the start is a node of the previous route, which has already passed (where NPC left the route). For the first route of the episode, the nearest node, as before. Diagnostics — `Path::startSkipped`, `startFallback`, `startDeparture`.
+  - **Initial projection after restructuring.** If the passage from NPC to the projection point on the new `Closed` route, progress remains at the start (node, F8). Diagnostics — `Guidance::projectionRejected`.
+  - **Asymmetry of intention.** Catch-up misses a piece of road and requires positive evidence (`Free`). The start and initial projection are rejected only on evidence of danger (`Closed`): the unseen ground is not a wall, and at the beginning of the episode, memory is almost empty.
+  - Without verification (empty predicate) the rule is the same. Offline re-confirms this: carrots matched all 356 934 solutions.
+- **[`NavigationPassage`](../../../OpenGothic/common/game/navigationpassage.h)** — memory check-up `followtrail.cpp`.
+  - `near()` — previous near card check. `FollowTrail::nearFree`/`nearClear` it is caused by the signature and behavior (`gothic-followtrail-contract` passes).
+  - `check()` the near card reads the far card (2 m).  far cells only close the passageway if there is no free land or danger; free, but without danger. Familiar cells (`familiar`) – a priori knowledge, like a teacher, and do not decide.
+- **[`navdemos`](../../../OpenGothic/common/navdemos.cpp)** before driving, point reads the NPC memory view and passes the check. Each decision is written in `roads-guidance.txt` (progress, rebuilding, catching up, shift start, backup, carrot, abandonment of projection, broken after restructuring). Counters added to `episode.json`  `roads_*`.  `OPENGOTHIC_NAV_ROADS_CLOSED_TRACE=N` writes `roads-closed.jsonl` for diagnosis only: on each restructuring, all the verdicts of the passage and the memory cell that closed the passage (channel, distance from NPC, under the body of a li) do not exceed N lines per episode. Network input, teacher and `NavigationMemory` have not changed.
+- Contract [`gothic-navigation-roads-contract`](../../../OpenGothic/tests/navigation_roads_contract.cpp), case `guidanceMemory`:
+  - the hairpin cut, seen free, catches up;
+  - the area behind the wall and the area behind the unseen land - no;
+  - restructuring misses the knot behind the wall seen;
+  - if all nodes are closed, the first route starts from the nearest one, the next from the place of departure from the previous one;
+  - the initial projection behind the wall is rejected: the passage to the point of progress and to the carrot after restructuring is not `Closed`.
 
-## Офлайн-повтор
+## Offline again
 
-[`nav_roads_carrot.py`](../../../scripts/nav_roads_carrot.py) с [`nav_roads_carrot.cpp`](../../../scripts/nav_roads_carrot.cpp) прогоняет те же 7 наборов #865 (298 эпизодов, 356 934 решения) и прогоны #865.
+[`nav_roads_carrot.py`](../../../scripts/nav_roads_carrot.py) with [`nav_roads_carrot.cpp`](../../../scripts/nav_roads_carrot.cpp) run away 7 kit #865 (298 episodes 356 934 solutions) and runs #865.
 
-**Что повтор проверяет, а что нет.** Память в записях не сохраняется, поэтому повтор старых наборов не проверяет настоящую память NPC. Он показывает две вещи. Первое: без памяти ветка — прежнее правило. Второе: как правило ведёт себя, когда память видит всё (`--passage oracle`, оракул навмеша вместо памяти). Настоящая память проверяется только замкнутыми прогонами на Ryzen; повтор их записей (`--recorded`) считает по навмешу, что сделала морковка, но не перепроверяет саму память.
+**What the replay checks and what doesn't.** Memory is not stored in the records, so repeating old sets does not check the real memory NPC. He shows two things. First, without memory, the branch is the old rule. Second, it tends to behave when memory sees everything (`--passage oracle`, oracle in place of memory). Real memory is checked only by closed runs on the Ryzen; repeating their records (`--recorded`) considers in conjunction what the carrot did, but does not double-check the memory itself.
 
-- **Оракул замера** — навмеш стенда (`newworld_zen-98a29c4354ebdaa3.navmesh`), только офлайн. Отрезок «за стеной», если луч Detour упирается в край проходимой поверхности раньше 50 см до конца, а обход по навмешу длиннее прямой больше чем на 1 м. Без условия обхода луч «упирался» в вершину полигона там, где путь равен прямой (05-wall-pocket, старт → WERFT: 3,88 м и 3,88 м). Рядом с каждым числом «за стеной» — сырое число попаданий луча без условия обхода («луч»).
-- **«Продвижение»** — скачок, догоняние за окно или дальняя первичная проекция.
-- **«Событие старта»** — перестройка, первый узел которой отличается от предыдущей.
+- **Measuring oracle** — I will add a test bench (`newworld_zen-98a29c4354ebdaa3.navmesh`), only offline. The segment "behind the wall", if the Detour beam rests on the edge of the passable surface before 50 cm to the end, and the circumference is intermingled longer than the straight line is greater than on 1 m. Without the condition of bypass, the beam "rested at the" top of the polygon where the path is equal to a straight line the path is the same (05-wall-pocket- Go ahead WERFT: 3,88 m 3,88 m). Next to each number behind "the wall -" the raw number of beam hits without the circumvention condition ("rays").
+- **"Progress"** — jump, catch up out the window or distant primary projection.
+- **"Start event"** — a redesign whose first node is different from the previous.
 
-| 7 наборов | Скачков | Дальних первичных | Наползание | Отставание | Догоняний | Продвижений за стену (луч) | Событий старта, за стеной (луч) | Перестроек | Морковка как у main, чистые эпизоды |
+| 7 kit | Skipper | Far-off primary | Crawl | Lag behind | Catch-up | Advances beyond the wall (ray) | Start event, behind the wall (beam) | Reconstruction | Carrots like main, clean episodes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main (окно, `063bded3`) | 0 | 0 | 0 | 1 572 | — | 0 (0) | 515, 270 (313) | 16 108 | — |
-| вся ломаная (`d61ca9cb`) | 28 | 57 | 204 | 0 | — | 38 (46) из 85 | 514, 270 (313) | 16 107 | 336 486 / 356 934 |
-| ветка без памяти | 0 | 0 | 0 | 1 572 | 0 | 0 (0) | 515, 270 (313) | 16 108 | 356 934 / 356 934 |
-| ветка, оракул как память | 0 | 0 | 0 | 814 | 43 | 0 (6) из 43 | 786, 58 (549) | 56 550 | 275 252 / 356 934 |
+| main (window, `063bded3`) | 0 | 0 | 0 | 1 572 | — | 0 (0) | 515, 270 (313) | 16 108 | — |
+| broken (`d61ca9cb`) | 28 | 57 | 204 | 0 | — | 38 (46) from 85 | 514, 270 (313) | 16 107 | 336 486 / 356 934 |
+| branch | 0 | 0 | 0 | 1 572 | 0 | 0 (0) | 515, 270 (313) | 16 108 | 356 934 / 356 934 |
+| branch, oracle as memory | 0 | 0 | 0 | 814 | 43 | 0 (6) from 43 | 786, 58 (549) | 56 550 | 275 252 / 356 934 |
 
-Строка «ветка» — нынешний код, с отказом от начальной проекции за увиденной стеной (раздел «Отказ от начальной проекции»). Без него было: догоняний 42, событий старта 812 (75 за стеной), перестроек 56 493, морковка как у main 287 577.
+Line branch "-" the current code, with the refusal of the initial projection behind the wall seen (section "Refusal of the initial projection"). Without it there were: catch-up 42, start events 812 (75 behind the wall), rearrangements 56 493, carrots like the one in the carrot main 287 577.
 
-- **Ветка без памяти** совпадает с main побитно.
-- **Ветка с оракулом.** Догоняний 43, ни одного за стену по определению оракула; луч задел край в 6 из них, путь при этом не длиннее прямой больше чем на 1 м. Отставание 1 572 → 814.
-- **Оракул строже настоящей памяти.** Он закрывает узкие проходы, через которые NPC проходит сам: 05-wall-pocket, seed 18102029, NPC прошёл из (15,00; 12,00) в (19,37; 11,39) через «стену» навмеша у x = 17,3. Кроме того, он закрывает любой край проходимой поверхности. Поэтому с ним:
-  - старт сдвигается в 35 174 перестройках, в запасной вариант уходит в 18 699;
-  - начальная проекция отвергнута в 3 834 перестройках;
-  - перестройки идут каждое решение (16 108 → 56 550): выбранный узел дальше 8 м, и NPC снова далеко от маршрута.
+- **Branch without memory** it is similar to main bitwise.
+- **oracle branch.** Catch up 43, none beyond the wall by oracle definition; the beam touched the edge in 6 of them, the path is not longer than a straight line than at 1 m. Lag behind 1 572 → 814.
+- **An oracle is stricter than a real memory.** It closes the narrow passages through which NPC passes itself 05-wall-pocket, seed 18102029, NPC passed (15,00; 12,00) in (19,37; 11,39) through "the wall," interfering with x = 17,3. It also covers any edge of the surface. That's why he's with him:
+  - start shifts in 35 174 rearrangements, in the backup version goes to 18 699;
+  - initial projection rejected in 3 834 rearrangements;
+  - every solution is redesigned (16 108 → 56 550): the selected node is further than 8 m, and NPC is again far from the route.
 
-  Настоящая память закрыла все узлы реже: в кармане 2 перестройки из 35, на 60 point — 5 067 из 7 879, из них около 4 900 — в трёх эпизодах, где NPC застрял в обеих ревизиях (ниже).
-- Отличия морковки в чистых эпизодах у оракула — от сдвинутых стартов и отвергнутых проекций. Морковка ветки ни разу не разошлась с main раньше первого действия памяти: `differs_before_memory` = 0 во всех наборах.
+  Real memory closed all nodes less often in the 2 pocket of the rearrangement from 35, on 60 point — 5 067 from 7 879, the 4 900 series is a three-episode series where NPC is stuck in both revisions ().
+- Differences in pure episodes in the oracle - from shifted starts and rejected projections. The branch carrot never parted with main before the first memory action: `differs_before_memory` = 0 in all sets.
 
-Сводка — [`roads-memory.json`](roads-memory.json); полный вывод на NAS: `/mnt/shared/gothic-ai/nav-roads-memory/replay-recorded-sets.json`.
+Summary — [`roads-memory.json`](roads-memory.json); full-length NAS: `/mnt/shared/gothic-ai/nav-roads-memory/replay-recorded-sets.json`.
 
-## Где прежние скачки помогали: 965c6345 и f4770074
+## Where the old horse racing helped 965c6345 and f4770074
 
-Бриф считал оба случая законным срезом петли. По навмешу и по поведению самого NPC это не так: поздний участок за стеной в 0,4–0,9 м от NPC.
+The Brief considered both cases a legitimate loop slice. By the way, and by the behavior of NPC itself, this is not the case: the late section behind the wall is 0,4–0,9 m from the NPC.
 
-| Маршрут, решение | NPC, м | Точка скачка, м | Прямая, м | Путь по навмешу, м | Стена от NPC | Что сделал NPC после скачка в прогоне main |
+| Route, decision | NPC, m | Leap point, m | Straight, m | I'll get you in the way, m | The wall from NPC | What did NPC do after the race run main |
 |---|---|---|---:|---:|---|---|
-| `965c6345…`, 204 | (31,88; 10,42) | (25,17; 10,63) | 6,71 | 16,39 | 0,44 м, нормаль +x | упёрся в x 31,2–31,4 на ≈3 с, ушёл на восток, доехал за 202,4 с |
-| `f4770074…`, 1603 | (11,91; −8,92) | (4,87; −8,81) | 7,04 | 10,72 | 0,90 м, нормаль +x | дошёл до x 11,3, ушёл на восток, доехал за 203,5 с |
+| `965c6345…`, 204 | (31,88; 10,42) | (25,17; 10,63) | 6,71 | 16,39 | 0,44 uh, normal +x | I ran into x 31,2–31,4 at ≈3 s, went east, got to 202,4 s the |
+| `f4770074…`, 1603 | (11,91; −8,92) | (4,87; −8,81) | 7,04 | 10,72 | 0,90 uh, normal +x | reached x 11,3, went east, went to 203,5 s the |
 
-Обход прежних скачков (вся ломаная) по навмешу — путь к точке скачка и прямая:
+The path to the first (scorched) path is the path to the scorched path:
 
-| Случай | Путь / прямая, м | Отношение |
+| Chance | Path/straight, m | Attitude |
 |---|---|---:|
-| настоящие срезы: `703e252f` 204, `c5b31dcd` 34, `f38b6265` 35 | 6,35/6,35; 2,17/2,17; 4,19/4,19 | 1,0 |
-| `9330472d` 94–172 (дальние первичные) | 10,29–10,99 / 9,37–10,00 | 1,1 |
+| slice-out: `703e252f` 204, `c5b31dcd` 34, `f38b6265` 35 | 6,35/6,35; 2,17/2,17; 4,19/4,19 | 1,0 |
+| `9330472d` 94–172 (far-primary) | 10,29–10,99 / 9,37–10,00 | 1,1 |
 | `f4770074` 1603, 6856 | 10,72/7,04; 9,57/7,90 | 1,2–1,5 |
 | `965c6345` 204, 860, 1366 | 16,39/6,71; 18,61/7,74; 15,10/6,38 | 2,4 |
 | `7fcd8e0e`, `6789b2f9` | 9,18–27,89 / 4,74–10,19 | 1,1–5,9 |
-| 05-wall-pocket, v5: решения 28, 33, 545 | 47,41/6,02; 54,78/5,29; 30,85/6,83 | 4,5–10,4 |
+| 05-wall-pocket, v5: decision 28, 33, 545 | 47,41/6,02; 54,78/5,29; 30,85/6,83 | 4,5–10,4 |
 
-Правило «прямой проход свободен» принимает только срезы с отношением 1,0. Скачки, которые выручали main в 965c6345 и f4770074, вели к участку с обходом в 3,7–9,7 м. Вредные скачки 05-wall-pocket — к участку с обходом в 24–49 м. Требование брифа «оба проигранных маршрута доезжают» с этим правилом не совместимо и снято (раздел «Решения»).
+The rule "straight passage is free" accepts only slices with a ratio 1,0. The horse races that helped main in 965c6345 and f4770074led to the site bypassing in 3,7–9,7 m. Bad horse racing 05-wall-pocket - to the section bypassed in 24–49 m. The requirement of "the brief both lost routes reach" with this rule is incompatible and removed (section "Decisions").
 
 ## 05-wall-pocket
 
-Замкнутый прогон на Ryzen, v5, run, тот же набор, входы и seed, что в pace-v5. Учитель перед моделью — 48,767 с, как в pace-v5.
+Closed run on Ryzen, v5, run, same set, inputs and seed as in pace-v5. The teacher before the model - 48,767 s, as in pace-v5.
 
-| seed | main (записи pace-v5) | локальные минимумы (#865) | ветка, запасной старт — ближайший узел | ветка, запасной старт — место ухода |
+| seed | main (record pace-v5) | locality (#865) | branch, spare start - the nearest node | branch, back-up start - place of departure |
 |---|---|---|---|---|
-| 18102027 | приезд 38,867 с | приезд 32,200 с | приезд 26,167 с | приезд 26,167 с; путь ×1,235 к учителю |
-| 18102028 | провал 90 с | провал 90 с | приезд 35,967 с | приезд 35,967 с; ×1,435 |
-| 18102029 | провал 90 с | приезд 82,400 с | провал 90 с | приезд 36,767 с; ×1,596 |
-| доехали | 1/3 | 2/3 | 2/3 | **3/3** |
+| 18102027 | arrival 38,867  | arrival 32,200  | arrival 26,167  | arrival 26,167; ×1,235 path to teacher |
+| 18102028 | failure of 90  | failure of 90  | arrival 35,967  | arrival 35,967; ×1,435 |
+| 18102029 | failure of 90  | arrival 82,400  | failure of 90  | arrival 36,767; ×1,596 |
+| drive on | 1/3 | 2/3 | 2/3 | **3/3** |
 
-- **seed 18102027.** На 3,0 с память сдвинула старт перестройки; старт main здесь за стеной.
-- **seed 18102028.** На 2,8 с старт сдвинут и держится сдвинутым 17 перестроек подряд.
-- **seed 18102029, 2,4–2,9 с.** NPC в (19,37; 11,39). Память закрыла 5–8 ближних узлов за увиденными стенами, старт — WERFT (11,16; 11,47), выход из кармана на запад. Перескока за стену на 2,4 с нет.
-- **seed 18102029, 3,0 с — выбор запасного варианта.** Память закрыла все 32 ближних узла.
-  - С ближайшим узлом старт встал за восточной стеной в (25,25; 13,32), морковка — (24,47; 19,23). NPC простоял у стены в (22,3; 17,4) до 90 с.
-  - С местом ухода маршрут снова начался с WERFT, и NPC доехал за 36,767 с.
-- Учёт ведения по записям (`--recorded`): событий старта 4, за стеной 0. Правило main на тех же траекториях дало бы 11 и 4. Догоняний, скачков и наползания нет. Записанная морковка (`live-decisions.jsonl`) совпадает с `roads-guidance.txt` (0,0 см).
+- **seed 18102027.** On 3,0 with memory shifted the start of the restructuring;  main kickoff here behind the wall.
+- **seed 18102028.** On 2,8 with start shifted and kept shifted 17 rearrangements in a row.
+- **seed 18102029, 2,4–2,9 s.** NPC in (19,37; 11,39). Memory closed 5–8 near nodes behind the walls seen, start — WERFT (11,16; 11,47), westbound. Jump over the wall on 2,4 with no.
+- **seed 18102029, 3,0 s - choice of a backup option.** Memory shuts down all 32 of the near nodes.
+  - The nearest node was the start behind the eastern wall in (25,25; 13,32), carrot — (24,47; 19,23). NPC stood against the wall (22,3; 17,4) up to 90.
+  - The route to the exit started again with WERFTand NPC I got there 36,767 s
+- Recording by Record (`--recorded`): 4 start events, behind the wall 0. The main rule on the same trajectories would give 11 and 4. There's no catch-up, no jumps and no crawling. Recorded carrot (`live-decisions.jsonl`) matches `roads-guidance.txt` (0,0 cm).
 
 ## 60 point
 
-Замкнутый прогон на Ryzen: v5, run, validation v5, sample, seed 18102027, 240 с, lean, одна база `032e902a…b14b`.
+Closed run on Ryzen: v5, run, validation v5, sample, seed 18102027, 240 s, lean, one base `032e902a…b14b`.
 - runner main — `063bded3`, SHA `93e742d4…`;
-- runner ветки — `4970f6e0`, SHA `97a7512b…`;
-- заявка `09eb5eb9851e`.
+- runner branch — `4970f6e0`, SHA `97a7512b…`;
+- request `09eb5eb9851e`.
 
-| | main | main, повтор | ветка |
+| | main | main, repeat | branch |
 |---|---|---|---|
-| доехали | 50/60 | 52/60 | 51/60 |
-| медиана, все эпизоды, с | 27,267 | 23,517 | 25,217 |
-| медиана доехавших, с | 21,884 | 22,200 | 21,567 |
+| drive on | 50/60 | 52/60 | 51/60 |
+| median, all episodes, with | 27,267 | 23,517 | 25,217 |
+| the median of the dead | 21,884 | 22,200 | 21,567 |
 
-**Разброс прогонов.** Повтор main — тот же коммит `063bded3`, runner собран заново (SHA `69d27bbe…`), заявка `299577816cfb`.
-- Траектории двух прогонов main совпали побитно в 46 из 60 маршрутов. 14 разошлись, с решений 2–195.
-- 4 маршрута сменили исход: `2ceb61fe` провал → 30,3 с, `7e352266` 135,8 с → провал, `ca319fd7` провал → 79,8 с, `d2915db8` провал → 178,0 с.
-- Ветка отличается исходом от первого прогона main в 5 маршрутах, от второго — в 7. Это одного порядка с 4 маршрутами между двумя main.
-- `d2915db8` ветка проходит за те же 178,0 с, что второй прогон main, а `7e352266` — за те же 135,8 с, что первый. Эти различия — разброс, а не правило.
-- Против обоих прогонов main повторяются 4 различия: `6789b2f9` и `f4770074` выиграны, `965c6345` и `200ffb1a` проиграны.
+**Spread of runs.**  main repeat – same `063bded3`, runner reassembled (SHA `69d27bbe…`), application `299577816cfb`.
+- The trajectories of the two main runs coincided in bitwise in 46 from 60 routes. 14 split up, with decisions 2–195.
+- 4 the route changed the outcome: `2ceb61fe` failure → 30,3 s `7e352266` 135,8 s → failure `ca319fd7` Failure → 79,8 s, `d2915db8` Failure → 178,0 s.
+- The line differs in outcome from the first run main in 5 from the second route to the second route 7. This is the same order as the 4 route between the two main.
+- `d2915db8` the branch passes for the same 178,0 s as the second run main, and `7e352266` passes for the same 135,8 s as the first run. These differences are a scattering, not a rule.
+- The main runs are followed by 4  `6789b2f9` and `f4770074` win, `965c6345` and `200ffb1a` lose.
 
-Ветка против первого прогона main: исходы и времена совпали на 40 маршрутах. Различия:
+Branch vs. first run of main: outcomes and times coincide on 40 routes. Differences:
 
-| Маршрут | main | ветка | Первое действие памяти | Первое расхождение траекторий |
+| Route | main | branch | The first action of memory | First divergence of trajectories |
 |---|---|---|---|---|
-| `6789b2f9…` | провал | приезд 81,533 с | 54,7 с | 55,3 с |
-| `d2915db8…` | провал | приезд 178,000 с | 0 с | 1,6 с |
-| `f4770074…` | провал | приезд 235,167 с | 3,3 с | 3,5 с |
-| `965c6345…` | приезд 102,533 с | провал | 185,1 с | **40,4 с** |
-| `200ffb1a…` | приезд 51,933 с | провал | 0 с | 0,4 с |
-| ещё 15 маршрутов | приезд | приезд, другое время | — | — |
+| `6789b2f9…` | failure | arrival 81,533  | 54,7 s | 55,3 s |
+| `d2915db8…` | failure | arrival 178,000  | 0 s | 1,6 s |
+| `f4770074…` | failure | arrival 235,167  | 3,3 s | 3,5 s |
+| `965c6345…` | arrival 102,533  | failure | 185,1 s | **40,4 with** |
+| `200ffb1a…` | arrival 51,933  | failure | 0 s | 0,4 s |
+|  15 routes | arrival | arrival, other time | — | — |
 
-- **200ffb1a.** На первом решении память закрыла проход к ближайшему узлу. Маршрут начался с узла (96,6; 40,4) в 8,2 м, и NPC простоял у препятствия в (90,1; 31,8) с 10 с до конца. Main начал с ближайшего узла и доехал. Принято как цена правила (решение ниже).
-  - Диагностика. NPC в (89,46; 36,28), закрытый узел — (96,49; 34,34), 7,31 м. По навмешу путь к нему почти прямой: 7,76 м против 7,29 (×1,06). Край навмеша — в 1,19 м от NPC (нормаль −x), обход вокруг него 0,47 м. Земля между ними ровная и плавно поднимается с 2,74 до 3,03 м.
-  - Канал установлен повтором эпизода с выводом клеток (ревью F4): прогон F8 на 60 point, тот же seed, `OPENGOTHIC_NAV_ROADS_CLOSED_TRACE=64`, `roads-closed.jsonl`.
-    - Первое решение совпало с прежним прогоном: та же поза, ближайший узел закрыт, старт — тот же узел (96,60; 40,37). Морковка на первом решении другая: правка F8 отвергла начальную проекцию (4,23 м → 0). Траектории расходятся с решения 5.
-    - Проход закрыла клетка near-карты с каналом **wall** (255; в той же клетке и свободная земля, 255), центр (90,96; 36,17), в **1,51 м** от NPC, на 1,375 м вдоль прямой. **Не под телом.**
-    - Это не класс ложных меток у тела, который исследует nav-teacher-stall. Это узкое препятствие, которое видит и навмеш: край в 1,19 м, обход 0,47 м.
-- **Догоняние одно:** `7fcd8e0e…`, 41,9 с, прогресс 2,38 → 14,39 м. Маршрут доехал за 82,5 с (main — 81,3 с). Принято как цена правила.
-  - Диагностика. NPC в (10,72; −8,23), прижат к краю причала: навмеш под ним на 0,28 м восточнее, на высоте −1,76 м. Профиль навмеша по прямой к точке участка:
-    - 0–0,25 м — причал, −1,76 м;
-    - 0,5–0,75 м — разрыв без проходимой поверхности;
-    - 1,0–2,5 м — приподнятая полоса шириной около 1,5 м на 0,49 м выше (−1,27 м);
-    - с 2,75 м — снова −1,76 м.
-  - Память увидела эти 6 м свободными: ни стены, ни уступа в коридоре 20 см. Обход по навмешу — 12,17 м вместо 6,13 (×1,99). После догоняния NPC ушёл на восток, в обход. Это единственное продвижение за край навмеша в замкнутых прогонах.
-- **Перестройки** (настоящая память, записи ветки): перестроек 7 879 (правило main на тех же траекториях — 5 435). Старт сдвинут в 2 637, запасной старт — место ухода — в 5 063. 4 936 из этих 5 063 — в трёх эпизодах, где NPC застрял и в main, и в ветке (`a5ee330e`, `bce9d29b`, `ca319fd7`): маршрут перестраивается каждое из 2400 решений.
-- **Событий старта** 1 037, по навмешу за краем 918; у правила main на тех же траекториях — 251 и 197. Оракул навмеша здесь строже памяти (раздел «Офлайн-повтор»): край навмеша — это и стены, и уступы, и узкие проходы.
-- **Сопоставимость прогонов.**
-  - Траектории main и ветки совпали побитно в 34 из 60 эпизодов. В 10 они разошлись раньше первого действия памяти; в 4 из них (`5f1d196b` с 0,3 с, `0fd3f112`, `77bac6e6`, `965c6345` с 40,4 с) в своём runner-процессе не было действий памяти и раньше.
-  - Main сегодня против прогона локальных минимумов #865 (то же правило) совпал в 28 из 60.
-  - Значит, траектории расходятся и без правки (разброс выше). У 965c6345 траектории разошлись на 40,4 с, а память впервые действует на 185,1 с, так что этот проигрыш правилом не объясняется, хотя на обоих прогонах main маршрут доезжает за 102,5 с.
+- **200ffb1a.** In the first decision, the memory closed the passage to the nearest node. The route started at the node (96,6; 40,4)  8,2 m and NPC stood at the obstacle in the (90,1; 31,8)  10 from end to end. Main I started at the nearest node and got there. Accepted as the price rule (decision below).
+  - Diagnostics. NPC in (89,46; 36,28), gate-knot — (96,49; 34,34), 7,31 m. And the path to it is almost straight: 7,76  7,29 (×1,06). Edge in between - in 1,19 m from NPC (normal −x), bypassing around it 0,47 m. The land between them is flat and smoothly rises from 2,74 to 3,03 m.
+  - Channel set by repeating the episode with output of cells (F4 review): run F8 on 60 point, the same seed, `OPENGOTHIC_NAV_ROADS_CLOSED_TRACE=64`, `roads-closed.jsonl`.
+    - The first decision coincided with the previous run: the same posture, the nearest node is closed, the start is the same node (96,60; 40,37). The carrot on the first solution is different: the F8 edit rejected the initial projection (4,23 m → 0). Trajectories diverge from decision 5.
+    - Passage closed the near card cage with the channel **wall** (255; in the same cage and free earth, 255), center (90,96; 36,17),  **1,51 m** from NPC, at 1,375 m along a straight line. **Not under the body.**
+    - It is not a class of false marks in the body that examines the nav-teacher-stall. It is a narrow obstacle that sees and intervenes: edge in 1,19 m, bypass 0,47 m.
+- **Catch-up one:** `7fcd8e0e…`, 41,9 s, progress 2,38 → 14,39 m. The route reached 82,5 s (main — 81,3 s). Accepted as the price of the rule.
+  - Diagnostics. NPC in (10,72; −8,23), pressed to the edge of the pier: I will intersect under it on 0,28 m east, at an altitude of −1,76 m. Profile in a straight line to the point of the plot:
+    - 0–0,25 m - berth, −1,76 m;
+    - 0,5–0,75 m = break without passable surface;
+    - 1,0–2,5 m = elevated bandwidth of about 1,5 m at 0,49 m above (−1,27 m);
+    -  2,75 m - again −1,76 m.
+  - Memory saw these 6 meters free: no walls, no ledge in the 20 cm. Bypass in conjunction - 12,17 m instead of 6,13 (×1,99). After catching up, NPC went east, bypassing. It's the only advance over the edge in the closed runs.
+- **Redesignation** (real memory, branch)records: 7 879 permutations (main rule on the same trajectories — 5 435). Start shifted to 2 637, back-up start - departure point - in 5 063. 4 936 these 5 063 - in three episodes, where NPC stuck in main, and in the branch (`a5ee330e`, `bce9d29b`, `ca319fd7`): the route is rebuilt by each of the 2400 solutions.
+- **Start events** 1 037, round the edge 918;  main on the same trajectories, 251, and 197. The oracle has interfered here more strictly than memory (section "Offline-repeat"): the edge in between is walls, and ledges, and narrow passages.
+- **Comparability of runs.**
+  -  main and branch paths matched bitwise in 34 from 60 episodes. In 10, they split before the first memory action;  4 of these (`5f1d196b` with 0,3 s, `0fd3f112`, `77bac6e6`, `965c6345` with 40,4 s) has no memory action in its runner process before.
+  - Main today against the running of local minimums #865 (same rule) coincided in 28 from 60.
+  - So, the trajectories diverge without editing (the spread above). U 965c6345 trajectories diverged 40,4 s. and the memory is first used in 185,1 s this loss is not explained by the rule, although on both runs main trail 102,5 s
 
-## Учитель на 60 point
+## Teacher on the 60 point
 
-Тот же runner main (`063bded3`, SHA `f0222dc2…`) и ветки (SHA `f2e70d32…`), учитель памяти (`navdemos start-v3`) со своим темпом, те же маршруты validation v5, CV, 240 с. Заявка `337be40eb7eb`.
+Same runner main (`063bded3`, SHA `f0222dc2…`) and branches (SHA `f2e70d32…`), memory teacher (`navdemos start-v3`) with its own pace, the same routes validation v5, CV, 240 s Application `337be40eb7eb`.
 
-| | main | ветка | разность в паре (ветка − main), парная SE |
+| | main | branch | difference in pair (branch - main), pair SE |
 |---|---|---|---|
-| доехали | 51/60 | 51/60 | 0, SE 0 — ни один маршрут не сменил исход |
-| среднее время, с | 90,888 | 89,109 | −1,779, SE 3,010 |
-| медиана, с | 59,234 | 55,684 | — |
+| drive on | 51/60 | 51/60 | 0, SE 0 — no route has changed the outcome |
+| average time, with | 90,888 | 89,109 | −1,779, SE 3,010 |
+| median | 59,234 | 55,684 | — |
 
-- Траектории совпали побитно в 49 маршрутах, в 8 различается только время.
-- По записям ветки (`--recorded`): догоняний 0, скачков и наползания 0. Старт перестройки сдвинут в 4 428 перестройках, запасной старт — место ухода — в 3 046.
-- Событий старта 761, по навмешу за краем 681; у правила main на тех же траекториях — 141 и 95.
-- Морковка не расходится с правилом main раньше первого действия памяти ни в одном эпизоде.
-- Учитель не хуже: исходы те же на всех 60 маршрутах, время в паре −1,78 с при SE 3,01 с.
+- Trajectories coincided bitwise in 49 routes, in 8 only time differs.
+- Branch records (`--recorded`): catching up with 0, jumps and crawls 0. Start of the restructuring shifted in 4 428 restructuring, spare start - the place of departure - in the 3 046.
+- Starting events 761, by the edge 681;  main on the same trajectories, 141, and 95.
+- Carrots do not diverge from the main rule before the first memory action in any episode.
+- Teacher is not worse: the results are the same for everyone 60 routes, time paired −1,78 with with SE 3,01 s
 
-## События старта за краем навмеша
+## Start events behind the edge in-between
 
-Классификация ревью F3: записанные прогоны ветки до отказа от проекции (point v5 — runner `97a7512b…`, учитель — `f2e70d32…`), офлайн, без новых прогонов. «Событие старта за краем» — по оракулу (обход больше 1 м), в скобках сырое число попаданий луча. Отношение — путь по навмешу к стартовому узлу, делённый на прямую. Правило main прогнано по тем же траекториям.
+Classification of F3 revision: recorded branch runs to failure from projection (point v5 — runner `97a7512b…`, teacher - `f2e70d32…`), offline "Start over the edge" - oracle (bypass more than 1 m), in brackets the raw number of beam hits. The relationship is a path in conjunction with the starting node, divided into a straight line.  main Rule is run on the same paths.
 
-| Прогон, правило | Событий | За краем (луч) | ≤1,2 | 1,2–2,5 | >2,5 |
+| Run, rule | Events | Over the edge (ray) | ≤1,2 | 1,2–2,5 | >2,5 |
 |---|---:|---:|---:|---:|---:|
 | point v5, main | 251 | 197 (210) | 3 | 82 | 112 |
-| point v5, ветка: ближайший не закрытый узел | 65 | 19 | 0 | 8 | 11 |
-| point v5, ветка: старт сдвинут памятью | 826 | 760 | 10 | 93 | 657 |
-| point v5, ветка: место ухода | 142 | 135 | 9 | 9 | 117 |
-| point v5, ветка: ближайший узел по запасному правилу | 4 | 4 | 0 | 4 | 0 |
-| point v5, ветка всего | 1 037 | 918 (964) | 19 | 114 | 785 |
-| учитель, main | 141 | 95 (100) | 0 | 48 | 47 |
-| учитель, ветка: ближайший не закрытый узел | 74 | 24 | 0 | 20 | 4 |
-| учитель, ветка: старт сдвинут памятью | 585 | 556 | 6 | 70 | 480 |
-| учитель, ветка: место ухода | 98 | 97 | 0 | 1 | 96 |
-| учитель, ветка: ближайший узел по запасному правилу | 4 | 4 | 0 | 4 | 0 |
-| учитель, ветка всего | 761 | 681 (696) | 6 | 95 | 580 |
+| point v5, branch: nearest not closed node | 65 | 19 | 0 | 8 | 11 |
+| point v5, branch: start shifted by memory | 826 | 760 | 10 | 93 | 657 |
+| point v5, branch | 142 | 135 | 9 | 9 | 117 |
+| point v5, branch: nearest node by reserve rule | 4 | 4 | 0 | 4 | 0 |
+| point v5, branch | 1 037 | 918 (964) | 19 | 114 | 785 |
+| teacher, main | 141 | 95 (100) | 0 | 48 | 47 |
+| teacher, branch: nearest not closed node | 74 | 24 | 0 | 20 | 4 |
+| teacher, branch: the start shifted memory | 585 | 556 | 6 | 70 | 480 |
+| teacher, branch: place of care | 98 | 97 | 0 | 1 | 96 |
+| teacher, branch: nearest node by reserve rule | 4 | 4 | 0 | 4 | 0 |
+| teacher, branch of everything | 761 | 681 (696) | 6 | 95 | 580 |
 
-Стартов без пути по навмешу нет. В кармане (`live`) у ветки 4 события, ни одного за краем (у правила main — 11 и 4). В живом наборе — 52 и 14 (у main — 51 и 14).
+There's no starting without a path to join. In my pocket (`live`) by the branch 4 no one is in the middle of the day (the rule is not main — 11 and 4). In a live set 52 and 14 (ooh main — 51 and 14).
 
-**Стартов с обходом больше 2,5 у ветки больше, чем у main:** 785 против 112 на point, 580 против 47 у учителя.
-- **Три застрявших эпизода.** 735 из 785 и 573 из 580 приходятся на `a5ee330e` (340 / 228), `ca319fd7` (206 / 219) и `bce9d29b` (189 / 126). Там NPC застрял и в main, и в ветке, маршрут перестраивается каждое из 2400 решений. Память перебирает узлы вокруг, каждая смена узла — новое событие. У main в тех же эпизодах 88 и 44 таких события.
-- **Вне них:** у ветки 50 на point против 24 у main. Из них 45 — `9330472d` (41 сдвиг памятью, 4 места ухода), маршрут доехал и в main, и в ветке. У учителя 7 против 3.
-- **Места ухода с обходом больше 2,5** (117 и 96) — по построению за увиденной опасностью: запасной старт берётся, когда память закрыла все 32 ближайших узла.
-- **Что их закрыло бы.** Трасса `roads-closed.jsonl` прогона F8 (первые 64 вердикта на эпизод) показывает вердикт памяти о выбранном старте.
-  - Из 214 записанных выборов старта 154 сделаны по `Unknown`, 60 по `Free`; медиана расстояния до узла — 13,2 м, то есть за краем near-карты.
-  - Из 11 записанных стартов с обходом больше 2,5 все сделаны по `Unknown`, 9 из них — за краем near-карты.
-  - Их закрыло бы только увиденное препятствие на прямой. Требование `Free` для старта отклонено (решение по F1): в начале эпизода и для узлов за near-картой оно уводило бы старт к дальним узлам или в запасной вариант.
-- **С отказом от начальной проекции** (F8, прогон того же маршрутного набора) событий старта 454, за краем 366 (луч 388), с обходом больше 2,5 — 244 (у правила main на тех же траекториях — 74). 221 из 244 — в двух эпизодах, застрявших и в этом прогоне (`bce9d29b`, `a5ee330e`); вне них 23 против 33 у main. Места ухода — 2 события вместо 142.
+**Starts with a circumvention of more 2,5 in the branch is more than in main:** 785  112 on point, 580 vs. 47 on the teacher.
+- **Three stuck episodes.** 735  785 and 573 are from 580  on `a5ee330e` (340 / 228), `ca319fd7` (206 / 219) and `bce9d29b` (189 / 126). There, NPC is stuck in both main and the branch, the route is rebuilt by each of the 2400 solutions. Memory moves around nodes, each node change is a new event.  main in the same 88 and 44 episodes.
+- **Outside them:**  50 on point vs. 24  main. Of these, 45 — `9330472d` (41 memory shift, 4 care place), the route reached both main and the branch. Teacher 7 vs 3.
+- **Care spots with more roundabouts 2,5** (117  96) – by building behind the danger seen: a backup start is taken when memory has closed all 32 of the nearest nodes.
+- **That they would be closed.**  `roads-closed.jsonl` runway F8 (first 64 verdict per episode) shows memory verdict of selected start.
+  -  214 recorded start selections 154 made on `Unknown`, 60 on `Free`; median distance to the node – 13,2 m, that is, beyond the edge of the near card.
+  - Of the 11 recorded starts with a circumvention of more than 2,5, all are made by `Unknown`, 9 of them is beyond the edge of the near card.
+  - They only saw the signs of the righteousness.  `Free` requirement for start rejected (F1 decision): at the beginning of the episode and for nodes behind the near card, it would take the start to distant nodes or in a backup option.
+- **With the abandonment of initial projection** (F8, run the same route set) of 454 start events, beyond the edge of 366 (388),  2,5 — 244 (main rule on the same trajectories — 74). 221 from 244 - in two episodes stuck in this run (`bce9d29b`, `a5ee330e`); outside 23 against 33 at main. Places of departure - 2 events instead 142.
 
-## Живой набор
+## Live kit
 
-`liveset`: те же 11 мест, входы, seed и темп мест, что в живом наборе pace-v5, игра ветки (SHA `99a352a5…`), заявка `51fbbd28cd44`. Свежий учитель на каждое место, потом v5 на всех seed. HD заново не гонялся. Сравнение — с записями pace-v5 (`/mnt/shared/gothic-ai/nav-pace-v5/live/`), а их игра старше и не содержит других правок main после pace-v5.
+`liveset`: the same 11 places, inputs, seed and pace places as in the live pace-v5 set, play wicket (SHA `99a352a5…`), bid `51fbbd28cd44`. Fresh teacher for every place, then v5 for everyone seed. HD never raced again. Comparison with pace-v5 (`/mnt/shared/gothic-ai/nav-pace-v5/live/`) records, and their game is older and does not contain other edits to main after the game pace-v5.
 
-| Место | v5 pace-v5: доехали; среднее, с; путь к учителю | v5 ветка | Учитель pace-v5 → ветка, с |
+| Place | v5 pace-v5: drive on; medium; teacher-way | v5 branch | Teacher pace-v5 → branch, with |
 |---|---|---|---|
 | 01-maleth-fence | 3/3; 7,844; 1,091 | 3/3; 7,844; 1,091 | 26,733 → 26,733 |
 | 02-routine-return-forest-tree | 1/1; 27,400; 1,027 | 1/1; 24,167; 0,935 | 18,533 → 19,833 |
 | 02-routine-return-farm-edge | 1/1; 95,733; 0,982 | 1/1; 103,200; 1,091 | 86,167 → 81,100 |
 | 02-routine-return-forest-pine | 1/1; 67,667; 1,849 | 1/1; 67,667; 1,864 | 20,267 → 20,033 |
-| 03-follow-hero | 0/3; 180; 1,226 | 0/3; 180; 4,567 | провал → провал |
+| 03-follow-hero | 0/3; 180; 1,226 | 0/3; 180; 4,567 | failure |
 | 05-wall-pocket | 1/3; 72,956; 2,262 | **3/3; 32,967; 1,422** | 48,767 → 48,767 |
 | 06-harbour-water | 3/3; 24,289; 1,652 | 3/3; 24,289; 1,652 | 35,267 → 35,267 |
 | 07-cliff-trail | 3/3; 2,634; 0,786 | 3/3; 2,734; 0,784 | 10,500 → 10,500 |
 | 08-market-crowd | 3/3; 32,500; 1,071 | 3/3; 32,500; 1,071 | 84,167 → 84,167 |
 | 09-door-stairs-door | 3/3; 1,855; 1,030 | 3/3; 1,855; 1,030 | 5,233 → 5,233 |
 | 10-local-stranger | 3/3; 18,556; 1,185 | 3/3; 18,556; 1,185 | 42,700 → 42,700 |
-| **всего v5** | **22/27** | **24/27** | учитель 10/11 → 10/11 |
+| **everything v5** | **22/27** | **24/27** | teacher 10/11 → 10/11 |
 
-- **Без изменений.** Пять мест совпали до тысячной секунды: 01, 06, 08, 09, 10.
-- **Медленнее:** 02-farm-edge — на 7,5 с (95,7 → 103,2 с; путь к учителю 0,98 → 1,09). Там 28 догоняний на первых решениях, ни одного за край навмеша, у учителя то же место быстрее на 5,1 с. Ещё 07-cliff-trail — на 0,3 с на одном seed.
-- **Быстрее:** 02-forest-tree — на 3,2 с.
-- **03-follow-hero** дороги не использует. Длинный путь там — от морковки follow по следу (#878), которой в pace-v5 не было.
-- **Ведение по записям**, 34 эпизода point (v5 и учитель):
-  - догоняний 28 (02-routine-return-farm-edge, v5 и учитель), за край навмеша 0;
-  - старт сдвинут в 59 перестройках, место ухода — 2 раза (05-wall-pocket, seed 18102029);
-  - событий старта 52, за краем 14 (правило main на тех же траекториях — 51 и 14);
-  - скачков и наползания 0, записанная морковка совпадает с `roads-guidance.txt` (0,0 см);
-  - потерь от отставания не видно: все места с дорогами доехали.
+- **No change.** Five places coincided to a thousandth of a second: 01, 06, 08, 09, 10.
+- **Slower:** 02-farm-edge —  7,5 s (95,7 → 103,2 s; teacher-way 0,98 → 1,09). There 28 catch-ups on the first decisions, none over the edge in between, the teacher has the same place faster on 5,1 with the first decision. More 07-cliff-trail - on 0,3 single-handed seed.
+- **Hurry up:** 02-forest-tree —  3,2 s
+- **03-follow-hero** no-road. The long way there is from the carrots follow on the trail (#878)which, in pace-v5 no.
+- **Record management**, 34  point (v5 and teacher):
+  - catch-up 28 (02-routine-return-farm-edge, v5 and the)teacher, over the edge 0;
+  - start shifted in 59 rearrangements, place of departure - 2 times (05-wall-pocket, seed 18102029);
+  - kick-off 52, over the edge 14 (rule main and on the same trajectory 51 and 14);
+  - jumps and crawls 0, recorded carrot matches `roads-guidance.txt` (0,0 cm);
+  - no losses from the backlog: all the places with roads have reached.
 
-## Отказ от начальной проекции (ревью F8)
+## Refusal of initial projection (review F8)
 
-**Правило.** После перестройки начальная проекция на новый маршрут (`windowProgress` на `[0, startOffset + 6,5 м]`) могла лечь на участок за увиденной стеной, хотя старт выбран правильно. Если проход от NPC к точке проекции `Closed`, прогресс остаётся на стартовом узле. Контракт: в сценарии кармана проход к точке прогресса и к морковке после перестройки не `Closed`.
+**Rule.** After the reconstruction, the initial projection on the new route (`windowProgress` on `[0, startOffset + 6,5 м]`) could lie on the site behind the wall, although the start was chosen correctly. If the passage from NPC to the `Closed` projection point, progress remains at the start node. Contract: in the pocket scenario, the passage to the point of progress and to the carrot after restructuring is not `Closed`.
 
-**Замер.** Ветка с правкой против ветки прошлого хода (`603c33b7`, тот же код движка, что мерился раньше), на одном стенде.
-- point и учитель — в одной заявке: «до» собран из `603c33b7`, «после» — из ветки с правкой. Заявки `2a6ef18b80dd` и `e73b4278b933`.
-- 05-wall-pocket и живой набор — против записей прошлого хода. Заявки `c553560b64c1` и `8bf2ad56ee26`.
-- Отказы сосчитаны по перестройкам в `roads-guidance.txt`. Флаг в этих прогонах не сбрасывался до следующей перестройки, и счётчик `roads_projections_rejected` в их `episode.json` завышен. Флаг исправлен (`53638ec0`), поведение он не меняет.
+**Measurement.** Branch edited against the branch of the previous move (`603c33b7`, the same engine code as measured before), on one test bench.
+- point and the teacher in one application: "before" is collected from `603c33b7`, "after" - from a branch with editing.  `2a6ef18b80dd` applications and `e73b4278b933`.
+- 05-wall-pocket and live set against the records of the past move.  `c553560b64c1` applications and `8bf2ad56ee26`.
+- Refusals are calculated on the restructuring of the `roads-guidance.txt`. The flag in these runs was not reset until the next rearrangement, and the `roads_projections_rejected` counter in their `episode.json` is overstated. Flag corrected (`53638ec0`) and does not change behavior.
 
-| Прогон | Ветка прошлого хода | Ветка с отказом | Отказов (перестроек; эпизодов) | Сменили исход |
+| Run | Branch of last move | The branch with a refusal | Refusal (reconstruction; episode) | Changed the outcome |
 |---|---|---|---|---|
-| 60 point, v5 | 52/60; медиана 25,483 с | 53/60; 23,517 с; время в паре −9,03 с, SE 8,05 | 3 262 (из 5 097; 11) | см. ниже |
-| учитель, 60 point | 51/60; 55,684 с | 51/60; 55,684 с; +0,04 с, SE 0,06 | 2 636 (из 8 087; 8) | нет |
-| 05-wall-pocket ×3, v5 | 3/3 | 3/3, траектории побитно те же | 0 | нет |
-| живой набор | v5 24/27, учитель 10/11 | v5 24/27, учитель 10/11 | 4 (07-cliff-trail seed 18102029 — 1, учитель 02-forest-pine — 3) | нет |
+| 60 point, v5 | 52/60; median 25,483 s | 53/60; 23,517 s; pair-time −9,03 s, SE 8,05 | 3 262 (from 5 097; 11) | see below |
+| teacher, 60 point | 51/60; 55,684 s | 51/60; 55,684 s; +0,04 s, SE 0,06 | 2 636 (from 8 087; 8) | no |
+| 05-wall-pocket ×3, v5 | 3/3 | 3/3, trajectories are bitwise | 0 | no |
+| kit | v5 24/27, teacher 10/11 | v5 24/27, teacher 10/11 | 4 (07-cliff-trail seed 18102029 — 1, teacher 02-forest-pine — 3) | no |
 
-**60 point, сменили исход.** Первое расхождение траекторий сравнено с первым отказом в том же маршруте:
-- `200ffb1a…`: провал → приезд 30,0 с. Отказ на решении 0, расхождение с 5 — от правки. Это тот маршрут, где старт уходил от закрытого ближайшего узла (раздел «60 point»).
-- `ca319fd7…`: провал → приезд 24,0 с. Отказ на 0, расхождение с 1 — от правки.
-- `f4770074…`: приезд 235,2 с → провал. Отказ на 33, расхождение с 34 — от правки.
-- `7fcd8e0e…` (82,5 с → провал) и `bce9d29b…` (123,9 с → провал): траектории разошлись раньше первого отказа (решения 14 и 7 против 198 и 23) — разброс.
-- `2ceb61fe…` и `d2915db8…` (провал → приезд): отказов нет — разброс.
+**60 point, changeover.** The first divergence of trajectories is compared to the first failure in the same route:
+- `200ffb1a…`: failure to arrive 30,0 s Refusal to 0, divergence from 5 – from editing. This is the route where the start left the closed nearest node (section "60 point").
+- `ca319fd7…`: failure to arrive 24,0 s  0 rejection, divergence from 1 – from editing.
+- `f4770074…`:  235,2 arrival with failure.  33 rejection, divergence from 34 – from editing.
+- `7fcd8e0e…` (82,5) `bce9d29b…` (123,9 s → failure): trajectories diverged earlier first Failure (14 and 7 vs. 198 and 23) – Scatter.
+- `2ceb61fe…`  `d2915db8…` (failure → arrival): no failures - scatter.
 
-От правки: +2 −1. Ещё 13 траекторий разошлись без единого отказа. Прогон «до» — тот же код, что дал 51/60 в прошлом ходу, — теперь дал 52/60.
+From editing: +2 −1.  13 trajectories diverged without a single failure. The run " before, the same code that gave 51/60 the last move, now gave it a run 52/60.
 
-**Живой набор.** 33 из 38 траекторий совпали с прошлым ходом побитно.
-- С отказом: 07-cliff-trail seed 18102029 (2,267 → 2,133 с) и учитель 02-forest-pine (20,033 → 19,733 с).
-- Без отказа: 01-maleth-fence seed 18102029 (9,8 → 9,867 с), 07-cliff-trail seed 18102027 (2,767 → 2,867 с) и 03-follow-hero seed 18102029 (дороги не использует; провал в обоих). Живая игра тоже не полностью повторяется.
+**Live kit.** 33  38 trajectories coincided with the previous move by bit.
+- With no response 07-cliff-trail seed 18102029 (2,267 → 2,133 s) teacher 02-forest-pine (20,033 → 19,733 s).
+- No refusal 01-maleth-fence seed 18102029 (9,8 → 9,867 s) 07-cliff-trail seed 18102027 (2,767 → 2,867 s) and 03-follow-hero seed 18102029 (roads not used; flop). The live game is not completely repeated either.
 
-У учителя траектории совпали в 52 из 60 маршрутов; 2 разошлись без отказа. Больше половины отказов (2 514 из 2 636) — в трёх застрявших эпизодах (`a5ee330e`, `bce9d29b`, `ca319fd7`), где маршрут перестраивается каждое решение.
+The teacher's trajectories matched in 52 from 60 routes; 2 they broke up without a refusal. More than half of the rejections (2 514 from 2 636) - in three stuck episodes (`a5ee330e`, `bce9d29b`, `ca319fd7`), where the route is rebuilt by each solution.
 
-## Решения
+## Decisions
 
-Приняты по итогам первого хода (2026-11-05).
+Adopted on the basis of the first move (2026-11-05).
 
-1. **965c6345 и f4770074.** Правило «прямой проход свободен по памяти» остаётся, порога по длине обхода нет. Требование «оба проигранных маршрута доезжают» снято: поздний участок там за настоящей стеной, а это и есть перескок за стену, который правило запрещает. В main NPC доезжал, потому что сеть сама обходила стену после скачка. Порог «обход ×2,5 / +10 м» подобран по двум маршрутам и трём seed кармана. Кроме того, память, считающая неизвестные клетки свободными, дала бы в кармане обход короче, чем навмеш. К порогу вернуться, только если живой набор покажет потери от отставания. Живой набор таких потерь не показал (раздел «Живой набор»).
-2. **200ffb1a и 7fcd8e0e** — цена правила. Особого случая для первого маршрута эпизода нет.
+1. **965c6345 and f4770074.** The rule "direct passage is free from memory" remains, there is no threshold for the length of the circumvention. The requirement "both lost routes reach" is removed: the late section is there behind the real wall, and this is the jump for the wall, which the rule prohibits.  main NPC reached because the network bypassed the wall after the jump. The threshold of "circumvent ×2,5 / +10 m" is selected along two routes and three seed pockets. In addition, a memory that considers unknown cells to be free would give a shorter traversal in the pocket than it would interfere with. To the threshold to return only if live set shows losses from backlog. The live set of such losses did not (show "section Live set").
+2. **200ffb1a and 7fcd8e0e** — price. There is no special case for the first route of the episode.
 
-По ревью того же хода:
+Same move revisited:
 
-3. **F1 — отклонено.** Старт — ближайший узел, проход к которому не `Closed`; требовать `Free` не нужно. Неувиденная земля — не свидетельство стены, а в начале эпизода память почти пуста, и старт уходил бы к дальним узлам или в запасной вариант. Асимметрия с догонянием (оно требует `Free`) записана в `knownroads.h`.
-4. **F8 — принято:** начальная проекция за увиденной стеной отвергается.
+3. **F1 — flatly.** The start is the nearest node, the passage to which is not `Closed`; no `Free` requirement required. Unseen Earth is not evidence of a wall, and at the beginning of the episode, the memory is almost empty, and the start would go to distant nodes or in a backup version. Asymmetry with catch-up (it requires `Free`) is recorded in `knownroads.h`.
+4. **F8 — accepted:** the initial projection behind the wall is rejected.
 
-## Проверки
+## Checks
 
-- `cmake --build OpenGothic/build --target check-navigation-roads check-followtrail` на Mac: оба контракта пройдены.
-- `cmake --build OpenGothic/build --target Gothic2Notr gothic-body-runner` на Mac: собрано.
-- `python3 scripts/check.py plan`: Python-тестов не выбрано.
-- Ryzen, через gq под `nav_job.py` ([`nav-roads-carrot-remote.sh`](../../../scripts/nav-roads-carrot-remote.sh) с `NAV_ROADS_TASK=nav-roads-memory`):
-  - 05-wall-pocket, запасной старт — ближайший узел: заявка `8a0f473f985b`, игра `49ecf85c…`;
-  - 05-wall-pocket, запасной старт — место ухода: заявка `011dc50cc95c`, игра `d726d33b…`;
-  - 60 point: заявка `09eb5eb9851e`; повтор main: `299577816cfb`;
-  - учитель на 60 point: `337be40eb7eb`;
-  - живой набор: `51fbbd28cd44`;
-  - после ревью (отказ от проекции против ветки прошлого хода): point `2a6ef18b80dd`, учитель `e73b4278b933`, 05-wall-pocket `c553560b64c1`, живой набор `8bf2ad56ee26`.
-- `bash -n scripts/nav-roads-carrot-remote.sh`: синтаксис верен. Лаунчер берёт неизменяемую базу `/mnt/shared/gothic-ai/base/<отпечаток>` без ссылки в папке задачи. Каждая стадия держит `flock` от сборки до уборки, общий venv заполняется под отдельным замком. При продолжении эпизод с нечитаемым `episode.json` или без итога пересоздаётся (ревью F5–F7).
+- `cmake --build OpenGothic/build --target check-navigation-roads check-followtrail`  Mac: both contracts are completed.
+- `cmake --build OpenGothic/build --target Gothic2Notr gothic-body-runner` on Mac: assembled.
+- `python3 scripts/check.py plan`: Python-tests not selected.
+- Ryzen, via gq under `nav_job.py` ([`nav-roads-carrot-remote.sh`](../../../scripts/nav-roads-carrot-remote.sh) with `NAV_ROADS_TASK=nav-roads-memory`):
+  - 05-wall-pocket, reserve start - nearest node: `8a0f473f985b` application, game `49ecf85c…`;
+  - 05-wall-pocket, reserve start - place of departure: `011dc50cc95c` application, game `d726d33b…`;
+  - 60 point: request `09eb5eb9851e`; repeat main: `299577816cfb`;
+  - teacher 60 point: `337be40eb7eb`;
+  - kit: `51fbbd28cd44`;
+  - after the review (rejection against the branch of the previous move) point `2a6ef18b80dd`, teacher `e73b4278b933`, 05-wall-pocket `c553560b64c1`live set `8bf2ad56ee26`.
+- `bash -n scripts/nav-roads-carrot-remote.sh`: syntax is correct. Launcher takes an immutable `/mnt/shared/gothic-ai/base/<отпечаток>` base without a link in the task folder. Each stage holds `flock` from assembly to cleaning, the total venv is filled under a separate lock. If you continue the episode with unreadable `episode.json` or without the result is recreated (review F5–F7).
 
-  У seed 18102027 и 18102028 траектории двух сборок кармана совпали побитно: запасной вариант там не срабатывал.
-- Офлайн-повтор шёл на Mac по копиям `episode.json`, `trajectory.txt`, `roads-events.jsonl`, `live-decisions.jsonl` и `roads-guidance.txt` с NAS.
+   seed 18102027 and 18102028 trajectories of two pocket assemblies coincided in a bit: the spare version did not work there.
+- Offline replay went to Mac on copies of `episode.json`, `trajectory.txt`, `roads-events.jsonl`, `live-decisions.jsonl` and `roads-guidance.txt` with NAS.
 
-## Где лежит
+## Location
 
 `/mnt/shared/gothic-ai/nav-roads-memory/`:
-- `point-{before,after}-<SHA runner>/`, `repeat-before-<SHA>/`, `teacher-{before,after}-<SHA>/`, `live-<SHA игры>/`, `liveset-<SHA игры>/`. После ревью: «before» — ветка прошлого хода (point `ef96b9f6…`, учитель `2d8454a9…`), «after» — с отказом от проекции (point `63c3d267…` с `roads-closed.jsonl`, учитель `7e5ecb48…`), карман `live-065717d2811e/`, живой набор `liveset-249328f74f15/`;
-- `replay-recorded-sets.json` — 7 наборов и прогоны #865;
-- `replay-point-memory.json`, `replay-live-memory.json`, `replay-teacher-memory.json`, `replay-liveset-memory.json` — записи ветки;
-- `replay-branch.json` — события старта прошлого хода по видам и обходу, `replay-f8-point.json` — point с отказом от проекции;
-- журналы заявок — `logs/`.
+- `point-{before,after}-<SHA runner>/`, `repeat-before-<SHA>/`, `teacher-{before,after}-<SHA>/`, `live-<SHA игры>/`, `liveset-<SHA игры>/`. After the review: "before" - a branch of the previous move (point `ef96b9f6…`, teacher `2d8454a9…`), "after": with no projection (point `63c3d267…` with `roads-closed.jsonl`,  `7e5ecb48…`)teacher, `live-065717d2811e/` pocket, live set `liveset-249328f74f15/`;
+- `replay-recorded-sets.json` — 7 set-up #865;
+- `replay-point-memory.json`, `replay-live-memory.json`, `replay-teacher-memory.json`, `replay-liveset-memory.json` — branch-recording;
+- `replay-branch.json` — start event of the last turn by type and bypass, `replay-f8-point.json` — point with refusal of projection;
+- filing-book — `logs/`.
 
-## Ограничения
+## Limitations
 
-- В прогонах после ревью флаг отказа от проекции не сбрасывался до следующей перестройки, поэтому `roads_projections_rejected` в их `episode.json` завышен. Отказы в отчёте сосчитаны по строкам перестроек в `roads-guidance.txt`. Флаг исправлен (`53638ec0`).
+- In the run-ups after the revue, the projection-rejection flag was not reset until the next rearrangement, so the `roads_projections_rejected` in their `episode.json` is overstated. The failures in the report are calculated by the lines of the rearrangements in `roads-guidance.txt`. Flag corrected (`53638ec0`).
 
-- Морковка не догоняет участок за увиденной стеной, даже если обход короткий (`965c6345`: обход 9,7 м, `f4770074`: 3,7 м).
-- Память не сохраняется в записях, поэтому старые наборы прогоняются только с оракулом вместо памяти. Оракул навмеша закрывает и узкие проходы, через которые NPC проходит, и любые уступы. Для числа «за стеной» это верхняя оценка.
-- Прогоны стенда расходятся и без правки: два прогона одного коммита main совпали побитно в 46 из 60 маршрутов, 4 сменили исход. Отличие ветки от main на 60 point в 1–2 маршрута этим разбросом не отличить от правила.
-- Перестройка со стартом дальше 8 м повторяется каждое решение, пока NPC не подойдёт к маршруту. Так было и раньше у застрявших NPC; запасной старт — место ухода — делает это чаще.
+- Carrots do not catch up with the area behind the wall, even if the bypass is short (`965c6345`: bypassing 9,7 m, `f4770074`: 3,7 m).
+- Memory is not stored in records, so old sets are run only with an oracle instead of memory. The oracle intersects both the narrow passages through which NPC passes and any ledges. For the number "behind the wall" is the upper estimate.
+- The runs of the test bench differ without editing: two runs of one main commit coincided beatically in 46 from 60 routes, 4 changed the outcome. The difference between the branch and main on 60 point in the 1–2 route is not distinguished from the rule.
+- Reconstruction with a start beyond 8 m repeats each decision until NPC approaches the route. It's been like this before with stuck people NPC; A backup start - a place of departure - does it more often.

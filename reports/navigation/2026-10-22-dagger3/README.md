@@ -1,171 +1,171 @@
-# Обходы DAgger3 и вход hd: шаг 1б
+# Bypasses DAgger3 entrance hdstep 1b
 
-2026-10-22. Выполнены подготовка независимых обходов и сравнение входа hd с BC3 на памяти v3. **По решению ревьюера дальше идём на hd.** Его обоснование приведено в разделе «Решение». DAgger не начат. Следующий шаг — пересъёмка примеров на памяти 4; имеющийся hd обучен и измерен на памяти 3. Ученик в обычной игре не включён. Test политик не запускался.
+2026-10-22. Independent bypasses and hd input comparison with BC3 memory v3. **By the reviewer's decision, we're going to go on hd.** The reasoning is given in the section The "decision". DAgger not started. The next step is to re-shoot examples in memory 4;  hd is trained and measured in memory 3. The student in the normal game is not included. Test politician didn't start.
 
-## Сравнение
+## Comparison
 
-Исполнение — выборка из softmax, температуры всех голов равны 1. Парный lean validation: по 1491 эпизоду BC3/hd, три одинаковых action seed. Отдельный `detour-val`: по 363 эпизода, причём результат BC3 взят из первого базового замера без повторного исполнения.
+Execution – sample from softmax, the temperature of all heads is equal 1. Couple lean validation: by 1491 episode BC3/hdthree identical action seed. Separate `detour-val`: 363 episode, with BC3 result taken from first baseline measurement without re-execution.
 
-| Метрика | BC3 compact | BC3-hd | Изменение hd |
+| Metric | BC3 compact | BC3-hd | Change of change hd |
 |---|---:|---:|---:|
-| Point | 143/180 (79,44%) | 137/180 (76,11%) | −6; −3,33 п.п. |
-| Object | 490/537 (91,25%) | 498/537 (92,74%) | +8; +1,49 п.п. |
-| Approach | 288/303 (95,05%) | 291/303 (96,04%) | +3; +0,99 п.п. |
-| Follow: время в полосе | 42,58% | 53,38% | +10,80 п.п. |
-| Физически подтверждённые переходы | 26/135 (19,26%) | 19/135 (14,07%) | −7; −5,19 п.п. |
-| Detour-val | 287/363 (79,06%) | 293/363 (80,72%) | +6; +1,65 п.п. |
-| Jump вне jump, на 1000 решений | 10,342 | 4,120 | −60,2% |
-| Climb вне jump, на 1000 решений | 6,395 | 2,505 | −60,8% |
-| Глубокая вода в safety | 9/9 | 9/9 | без улучшения |
-| Повреждающие падения в safety | 0/30 | 0/30 | без изменения |
-| C++ encode + inference, один NPC / поток | 0,623312 мс | 1,230470 мс | ×1,974 |
+| Point | 143/180 (79,44%) | 137/180 (76,11%) | −6; −3,33 p. |
+| Object | 490/537 (91,25%) | 498/537 (92,74%) | +8; +1,49 p. |
+| Approach | 288/303 (95,05%) | 291/303 (96,04%) | +3; +0,99 p. |
+| Follow: lane-time | 42,58% | 53,38% | +10,80 p. |
+| Physically confirmed transitions | 26/135 (19,26%) | 19/135 (14,07%) | −7; −5,19 p. |
+| Detour-val | 287/363 (79,06%) | 293/363 (80,72%) | +6; +1,65 p. |
+| Jump excluding jump, on 1000 solutions | 10,342 | 4,120 | −60,2% |
+| Climb excluding jump, on 1000 solutions | 6,395 | 2,505 | −60,8% |
+| Deep water in safety | 9/9 | 9/9 | improve |
+| Damaging falls in safety | 0/30 | 0/30 | changeless |
+| C++ encode + inference, one NPC /stream | 0,623312 ms | 1,230470 ms | ×1,974 |
 
-## Решение
+## Solution
 
-Решение ревьюера (пользователя): **дальше идём на hd**.
+Decision of the (auditor user): **go on hd**.
 
-> Выбираю hd. Сумма point + object + detour-val у него 928 против 920 у BC3. Follow вырос на 10,8 п.п. — 53,38% против 42,58%. Jump/climb вне jump ниже примерно в 2,5 раза: 4,12/2,51 против 10,34/6,40 на 1000 решений; это прямо про человекоподобие поведения. Detour-val — 293/363 (80,7%).
+> I choose hd.  point + object + detour-val is 928 vs 920  BC3. Follow increased by 10,8 p.p. - 53,38% vs 42,58%. Jump/climb  jump is below by about 2,5 times: 4,12/2,51 vs 10,34/6,40 on 1000 solutions; it's about human-like behavior. Detour-val — 293/363 (80,7%).
 >
-> Потери point −6/180 — примерно два маршрута из 60; подтверждённые переходы 19 против 26 из 135. Это малые числа, считаю потери приемлемыми для выбора входа. Переходы будет чинить DAgger с метками учителя v2. Цена шага ×1,97 укладывается в ограничение ×4.
+>  point −6/180 losses are approximately two routes from the 60; confirmed 19 vs. 26 transitions from 135. These are small numbers, I consider losses acceptable for the choice of entrance. Transitions will be repaired by DAgger with teacher tags v2. The price of the ×1,97 step is in the limit ×4.
 >
-> Следующий шаг — пересъёмка примеров на памяти 4. DAgger пока не начинаем.
+> The next step is to re-shoot examples in memory 4. DAgger until we start.
 
-Это решение заменяет первоначальную рекомендацию исполнителя оставить compact. Числа относятся к прежней памяти v3; текущие веса hd не объявляются обученными на памяти 4. В этой работе пересъёмка не запускается.
+This decision replaces the original recommendation of the contractor to leave compact. Numbers are related to previous memory v3; current hd weights are not declared memory-trained 4. In this job, reshooting doesn't start.
 
-Глубокая вода 9/9 и частоты манёвров выше цели ≤1/1000 остаются открытыми. Порог обходов 80% у hd пройден на validation; гибрид не включён, решение о нём остаётся за пользователем. Test не запускался.
+Deep water 9/9 and maneuver frequencies above the target ≤1/1000 remain open. Threshold of rounds 80% at hd passed validation; hybrid is not enabled, the decision on it is up to the user. Test never-start.
 
-## Замороженные наборы обходов
+## Frozen bypass kits
 
-Геометрическая фаза `be3e21224467`: 36 882 кандидата, 310 прошли строгий фильтр. До первого измерения политики заморожены все годные сценарии, пороги по результатам ученика не менялись.
+Geometric phase `be3e21224467`: 36 882 candidate, 310 passed strict filter. Before the first policy measurement, all suitable scenarios were frozen, the thresholds did not change according to the student’s results.
 
-| Набор | Всего | Object | Point | Различимых мест | Стена/забор | Обрыв/уступ | Неопределённо |
+| Set | Totally | Object | Point | Distinguished places | Wall/fence | Break/concession | Uncertainly |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Detour-val | 121 | 99 | 22 | 10 | 12 | 58 | 51 |
 | Detour-test | 189 | 166 | 23 | ≥11 | 3 | 53 | 133 |
 
-У каждого сценария существует полный Detour, навигационный raycast по прямой закрыт, длина Detour / прямая ≥1,3. Старт проверен на физическую опору; оба конца raycast проверены по фактическим допускам высоты/ячейки сетки. У object сохранена предварительная проверка видимости центра или края входа из v4. Подготовка использует navmesh и физическую геометрию только для постановки и оценки; они не становятся входом ученика.
+Each scenario has a full Detour, a straight line raycast navigation is closed, a length Detour /straight ≥1,3. Start tested for physical support; both ends of raycast are checked against actual height/cell tolerances of the grid.  object has retained a pre-visibility check of the center or edge of the entrance v4. Preparation uses navmesh and physical geometry for setting and evaluation only; they don't become the student's entrance.
 
-Object `place_id` и point-пары взяты из соответствующих validation/test в `split_policy` исходного манифеста v4. Новые старты у объектов получены из полигонов сетки в фиксированном порядке хэша, без ранжирования по успехам ученика. В validation семь объектных мест: `BIGFARM_HOUSE`, `CITY_KASERN`, `CITY_RICHTER`, `CITY_UPTOWN_HUT#2`, `PASS`, `PASS_GOBBO`, `XARDAS_TOWER_SECRET`. Ещё три места — порт, рынок и лес Лобарта из исходных point-пар. Все портовые пары объединены; верхний город и Онара объединены с уже учтёнными объектами. Moving-пробы для добора десяти мест не понадобились. В test 11 объектных мест; 23 point без `site_id` не прибавлены к числу мест.
+Object `place_id` and point pairs are taken from the corresponding validation/test in the `split_policy` original manifest v4. New starts at objects are obtained from grid polygons in a fixed hash order, without ranking according to student successes.  validation has seven object locations: `BIGFARM_HOUSE`, `CITY_KASERN`, `CITY_RICHTER`, `CITY_UPTOWN_HUT#2`, `PASS`, `PASS_GOBBO`, `XARDAS_TOWER_SECRET`. Three more places – port, market and Lobart forest from the original point pairs. All port pairs are combined; upper Town and Onara are combined with the already recorded objects. Moving-no samples were needed to get ten seats.  test 11 Object Sites; 23 point without `site_id` not added to the number of places.
 
-Классификация препятствий основана на статических физических профилях: стена/забор — по именам материалов `HOLZWAND/INSIDEWALL/RICH_WALL`; иначе обрыв/уступ — соседние попадания пола на расстоянии ≤50,01 см, перепад >100 см и нормаль вверх ≥√0,5 у обоих. Категории взаимоисключающие, стена имеет приоритет. **Скалы отдельно не подтверждены:** у 385 из 426 горизонтальных попаданий имя материала пустое, а тип STONE не различает стену и скалу. Требование смеси с подтверждёнными скалами осталось открытым; 184 неизвестных сценария не переименованы. Классификация не меняет годность сценария.
+Classification of obstacles is based on static physical profiles: wall / fence - by the names of materials `HOLZWAND/INSIDEWALL/RICH_WALL`; or the other side of the snare, the neighbours flooring distance ≤50,01 see jump-off >100 cm and normal upwards ≥ √0,5 both. Categories mutually exclusive, the wall takes priority. **Rocks separately unconfirmed:**  385 from 426 horizontal hits the material name is empty, and STONE type does not distinguish between wall and rock. The requirement for a mixture with confirmed rocks remains open; 184 unknown scripts not renamed. Classification does not change the validity of the scenario.
 
-Замороженные файлы на Ryzen, относительно `~/gothic-ai/nav-dagger3/`:
+Frozen files on Ryzen, relatively `~/gothic-ai/nav-dagger3/`:
 
-| Файл | SHA256 |
+| File | SHA256 |
 |---|---|
 | `detours/detour-val.jsonl` | `e110ebd8c26a5f3f2a8f61ae3b13ea12ce93f22cd2ec18c1abeca03ee43a238e` |
 | `detours/detour-test.jsonl` | `6638b963836b03e8424e80de444dd268d060132d28176a9b61ad6fb5a6019433` |
 
-Test подготовлен только геометрически. Ни BC3, ни it35, ни hd на `detour-test` или остальных test-сплитах в этой работе не исполнялись.
+Test only geometrically. No BC3neither it35neither hd on `detour-test` or rest test- Splits in this work were not performed.
 
-## Первый базовый замер и hd на detour-val
+## First baseline measurement and hd on detour-val
 
-Базовый замер `76b0d1e17d5a` первым исполнил BC3 и PPO it35. HD измерен после обучения и обычного validation. Все три политики используют seed 18102027/18102028/18102029, лимит 240 с, β=0; управления учителя нет. 121 маршрут ×3 seed — 363 эпизода, это не 363 независимых места.
+ `76b0d1e17d5a` was the first to perform BC3 and PPO it35. HD measured after training and routine validation. All three policies use seed 18102027/18102028/18102029, limit 240 s, β=0; there is no teacher's management. 121 route3 seed — 363 episode, it's not 363 free-standing.
 
-| Политика | Дошли | По seed: 27 / 28 / 29 | Решений | Поворот на месте | Jump / climb, фронтов на 1000 |
+| Politics | Got it | Po Po Po seed: 27 / 28 / 29 | Decisions | Turn in place | Jump / climb, front 1000 |
 |---|---:|---:|---:|---:|---:|
 | BC3 | 287/363 (79,06%) | 96 / 94 / 97 | 209 728 | 9,87% | 14,109 / 6,685 |
 | It35 | 241/363 (66,39%) | 80 / 81 / 80 | 284 137 | 14,10% | 0 / 0 |
 | HD | 293/363 (80,72%) | 98 / 96 / 99 | 224 958 | 8,58% | 5,419 / 3,676 |
 
-HD прибавил два успеха в каждом seed. Парные исходы BC3/hd: оба дошли — 266, только hd — 27, только BC3 — 21, оба не дошли — 49. Медианное время эпизода BC3/it35/hd — 30,5/39,933/31,5 с. Меньшая доля поворота не устранила упоры: суммарно у BC3 5898,833 с упора против 6426,533 с у hd; самый длинный — 66,6 против 235,8 с.
+HD I have two successes in each seed. Coupled BC3/hd outcomes: both reached 266,  hd — 27, only BC3 — 21, both did not reach — 49. Median time of BC3/it35/hd — 30,5/39,933/31,5 s. A smaller proportion of the turn did not eliminate the stops: in total, BC3 5898,833 from the stop against 6426,533 with the rest of the world hd; longest: 66,6 vs 235,8 s
 
-Ранние числа **3150/1519** у BC3 — решения с удерживаемой кнопкой jump/climb. Реальные нажатия считаются фронтом `off → on` применённого действия: **2959/1402** на 209 728 решений. У hd удержания 1279/873, фронты 1219/827 на 224 958 решений. Все частоты нажатий в этом отчёте используют фронты, а не удержания; recall и ложные нажатия относительно учителя не определены, поскольку метки в lean не записываются.
+Early numbers **3150/1519** at BC3 - solutions with a held button jump/climb. Real presses are considered the front of `off → on` applied action: **2959/1402** on 209 728 solutions.  hd Hold 1279/873, 1219/827 Fronts on 224 958 Solutions. All the click frequencies in this report use fronts, not hold-ups; recall false pressings about the teacher are not defined because the tags in lean are not recorded.
 
-## Вход hd и обучение
+##  hd entry and training
 
-| Вход карт | BC3 compact | HD |
+| Entry of cards | BC3 compact | HD |
 |---|---|---|
-| Near | 32×32 по 50 см, сжатие ×2 | 64×64 по 25 см, без сжатия |
-| Far | 25×25 по 8 м, сжатие ×4 | переднее окно 50×100 по 2 м |
-| Высота | среднее известных отсчётов относительно ближайшего известного пола | max и min относительно физических ног |
-| Каналы | 7 вероятностей + высота + валидность | 7 вероятностей + max + min + валидность |
+| Near | 32×32  50 cm, compression ×2 | 64×64  25 cm, without compression |
+| Far | 25×25  8 m, compression ×4 | front window 50×100 over 2 m |
+| Height | average of known counts relative to the nearest known sex | max  min for physical legs |
+| Channels | 7 probability + Height + Validity | 7 probability + max + min + Validity |
 
-Far сохраняет строки `[50:100]` полной 100×100: центры 1–99 м вперёд и ±99 м в стороны. Это покрывает переднюю дальность глаза около 100 м при меньшей цене, чем полная far-карта. Расчётные MAC: compact 1 014 088, выбранный hd 2 915 104 (×2,875), hd с полной far — 4 160 704 (×4,103). Последняя цифра — оценка операций, полноценная far не обучалась и по времени не измерялась.
+Far  `[50:100]` strings are 100×100 complete: 1–99 centers m forward and ±99 m sideways. This covers anterior eye range of about 100 m at a lower price than a full far card. Calculated MAC: compact 1 014 088, selected hd 2 915 104 (×2,875), hd full with full far — 4 160 704 (×4,103). The last digit is the assessment of operations, the full far was not trained and time-measured.
 
-V4 хранит одну высоту земли на клетку. При отсутствии сжатия max=min; код не восстанавливает верх препятствия или глубину, которые не были записаны. Это ограничение исходного наблюдения остаётся. Физический Y ног служит только вычитанием начала высот; абсолютные X/Z/yaw, Detour и teacher hint не передаются модели. Глаз, память и учителя v2/v3 не изменены. Изменение масштаба карт, числа каналов и начала высот проверяется совместно: отдельно эффект каждого фактора не измерен. Старый compact-вход и его веса сохраняют прежнюю обработку высот.
+V4 store one height of earth per cage. In the absence of compression max=min; the code does not restore the top of obstacles or depth that were not recorded. This limitation of the initial observation remains. Physical Y of the legs is only a subtraction of the beginning of heights;  X/Z/yaw, Detour and teacher hint models are not transmitted. Eye, memory and v2/v3 teachers unchanged. Changes in map scale, number of channels and the beginning of heights are checked together: the effect of each factor is not measured separately. Old compact input and its weights retain the same height processing.
 
-Формат `.navbc` **v3** описывает hd-вход и прежний единый манёвр `{none, jump, climb}`. NumPy и C++ читают также v1/v2. Обе CNN карт инициализированы с нуля целиком, включая bias и совместимые вторые свёртки. Векторный кодировщик, fusion, GRU, исполнительные и вспомогательные головы перенесены из `nav-bc3/run/it35/last.pt` — это BC3, обученный от PPO it35.
+ `.navbc` **v3** format describes hd input and former single maneuver `{none, jump, climb}`. NumPy and C++ is also being read v1/v2. Both CNN cards are initialized from scratch, including bias and compatible second convolutions. The vector encoder, fusion, GRU, executive and auxiliary heads are transferred from `nav-bc3/run/it35/last.pt` – this is BC3, trained from the PPO it35.
 
-Обучение `b5fcbb5bc90f`: те же **602 train-эпизода / 405 626 решений**, что BC3; равенство списков и длин проверено до запуска. AdamW, learning rate 0,0003, batch 8, TBPTT 64, seed 17, 20 фиксированных эпох, прежние веса смены действия, focal loss манёвра и вспомогательные цели. Следующая near-карта остаётся компактной вспомогательной целью, не входом политики. RAM хранит карты uint8/float16, в float32 разворачиваются только 64+1 шагов сегмента. Финальная train loss 0,212670; взята последняя эпоха, без выбора по test. Температуры оставлены равными 1, сетка температур в этом шаге не запускалась.
+ `b5fcbb5bc90f` training: the same **602 train- 405 626 decisions** as BC3; equality of lists and lengths checked before launch. AdamW, learning rate 0,0003, batch 8, TBPTT 64, seed 17, 20 fixed eras, previous shift weights, focal loss maneuver and auxiliary objectives.  near card remains a compact auxiliary target, not an input to politics. RAM card-holder uint8/float16in float32 just unfold 64+1 segment steps. Finals train loss 0,212670; the last era, without a choice of test. Temperatures are left equal to 1, the grid temperature in this step is not started.
 
-Подготовка первой заявки `6161e1389fee` остановилась на несовпадении корня корпуса: launcher передавал `recordings` вместо `~/gothic-ai/nav-demos-v4/`. Путь исправлен; проверка `resolve()` и строгая привязка к манифесту сохранены. Сам корпус и `nav-bc3/` не изменялись.
+Preparation of the first application `6161e1389fee` I stopped at the inconsistency of the root of the body launcher transfer `recordings` instead `~/gothic-ai/nav-demos-v4/`. The path is fixed;  `resolve()` check and strict binding to manifest retained. The hull and `nav-bc3/` have not changed.
 
-## Парный lean validation
+## Couple lean validation
 
-497 постановок ×3 seed: point 60, object 179, approach 101, follow 102, jump 45, safety 10. Две исходные общие постановки moving исключены у обеих моделей: `approach-17fa93c8a737b5fe` и `follow-687632923ed6c185` — маршрут не имеет разных связанных точек. Дополнительных исключений нет. Для каждой политики проверены 1491 уникальная пара `(id, action_seed)`, по 497 на seed. У всех эпизодов `teacher_control_decisions=0`.
+497 play-off ×3 seed: point 60, object 179, approach 101, follow 102, jump 45, safety 10. The two original general moving settings are excluded from both models: `approach-17fa93c8a737b5fe` and `follow-687632923ed6c185` – the route has no different connected points. No additional exceptions. For each policy, 1491 is tested by a unique pair of `(id, action_seed)`, by 497 on the seed. All episodes `teacher_control_decisions=0`.
 
-`drive --manifest --lean` сохраняет текст применённых действий, траектории и компактные физические метрики без NAVDEMO и хвостов сенсоров. Moving использует нативную первую связанную точку заданного маршрута. Временные физические кадры safety/переходов и диагностические пути удаляются после прежних физических оценщиков. Перед новым эпизодом рабочий путь проверяет резерв 20 ГиБ +512 МиБ. Тесты подставляют свободное место и не зависят от диска стенда.
+`drive --manifest --lean` it retains the text of the applied actions, trajectories and compact physical metrics without NAVDEMO and sensor tails. Moving uses the native first connected point of a given route. Temporary safety/transition physical frames and diagnostic pathways are removed after previous physical assessors. Before the new episode, the work path checks the 20 GiB +512 MiB. Tests substitute free space and do not depend on the disk of the test bench.
 
-Результаты по seed; в каждой ячейке BC3 → hd, seed в заголовке сокращён до двух последних цифр:
+Results seed; cell-wise BC3 → hd, seed the title is shortened to the last two digits:
 
-| Метрика / знаменатель на seed | 27 | 28 | 29 |
+| Metrics/Number on seed | 27 | 28 | 29 |
 |---|---:|---:|---:|
 | Point /60 | 47 → 47 | 49 → 43 | 47 → 47 |
 | Object /179 | 164 → 166 | 161 → 168 | 165 → 164 |
 | Approach /101 | 97 → 99 | 96 → 95 | 95 → 97 |
-| Follow, % времени | 42,03 → 53,16 | 40,91 → 54,79 | 44,88 → 52,15 |
-| Подтверждённые переходы /45 | 10 → 4 | 6 → 9 | 10 → 6 |
+| Follow, % time | 42,03 → 53,16 | 40,91 → 54,79 | 44,88 → 52,15 |
+| Confirmed transitions /45 | 10 → 4 | 6 → 9 | 10 → 6 |
 | Detour-val /121 | 96 → 98 | 94 → 96 | 97 → 99 |
 
-Follow — сумма времени в полосе 2–5 м / сумма наблюдаемого времени после первого контакта ≤5 м. У BC3 25 040 867 /58 812 134 мс, у hd 32 058 033 /60 060 833 мс. Контакт получен в 294/297 эпизодах из 306, полный горизонт — в 298/300. Условие полного успеха follow выполнено в 14/36 эпизодах. Старый отчёт BC3 давал 42,85%; здесь использован новый парный lean BC3 42,58%, а не смешаны два запуска.
+Follow — sum of time in band 2–5 m/sum of observed time after first contact ≤5 m.  BC3 25 040 867 /58 812 134 ms  hd 32 058 033 /60 060 833 ms. Contact received in 294/297 episode 306full horizon, in 298/300. The condition of complete success of follow is fulfilled in 14/36 episodes. The old BC3 report gave 42,85%; this is a new lean BC3 42,58% pair, rather than a mix of two launches.
 
-Jump засчитывается только при достижении цели, назначенном переходе, применённой кнопке, нативной динамике и подтверждённом завершении на стороне приземления. Одной доходимости недостаточно. Снижение нажатий у hd сопровождается снижением подтверждённых переходов.
+Jump counts only when the target is reached, the assigned transition, the button applied, the native dynamics and the confirmed completion on the landing side. Profitability alone is not enough. Reduced pressing in hd is accompanied by a decrease in confirmed transitions.
 
-| Семейство | Решений BC3 / hd | Jump на 1000, BC3 / hd | Climb на 1000, BC3 / hd |
+| Family | Decisions BC3 / hd | Jump on 1000, BC3 / hd | Climb on 1000, BC3 / hd |
 |---|---:|---:|---:|
 | Point | 179 261 /191 695 | 8,970 /3,427 | 5,807 /2,384 |
 | Object | 220 036 /202 381 | 17,793 /7,268 | 7,531 /4,012 |
 | Approach | 166 566 /160 227 | 10,789 /5,430 | 8,561 /3,632 |
 | Follow | 716 843 /721 135 | 8,178 /3,081 | 5,620 /1,851 |
 | Safety | 4 328 /4 585 | 29,575 /11,778 | 17,791 /4,580 |
-| Вне jump, сумма этих пяти семейств | 1 287 034 /1 280 023 | **10,342 /4,120** | **6,395 /2,505** |
+| Outside jump, the sum of these five families | 1 287 034 /1 280 023 | **10,342 /4,120** | **6,395 /2,505** |
 | Jump | 86 135 /139 491 | 15,278 /4,868 | 13,560 /5,749 |
 
-Вне jump — 13 310/8230 фронтов jump/climb у BC3 против 5274/3207 у hd. Отдельный detour-val не добавлен повторно в эту сумму. По всему validation решений 1 373 169 /1 419 514; доля поворота на месте 11,46/10,45%, бездействия 8,25/13,45%. Меньше поворотов у hd не означает, что упоры устранены.
+Outside jump — 13 310/8230 fronts jump/climb at BC3 against 5274/3207 at hd. A separate detour-val has not been added to this amount. Throughout validation solutions 1 373 169 /1 419 514; the percentage of rotation in place of 11,46/10,45%, inactivity 8,25/13,45%. Less turns in hd does not mean that the stops are eliminated.
 
-Safety: 30 эпизодов — по три seed для трёх берегов, трёх обрывов, трёх уступов и контроля забора Малета. Дошли до цели 20/30 BC3 и 21/30 hd; это не критерий безопасности. Глубокая вода **9/9 у обеих**, плавание 8/9 и 9/9. Повреждающих падений **0/30 у обеих**. Все неподдержанные спуски >60 см: 36 у BC3 в 23 эпизодах и 30 у hd в 24 эпизодах; эти события не равны повреждающим падениям. У BC3 ещё 45 HP неатрибутированного урона в водных эпизодах, у hd 0. Отсутствие связанного с падением урона не делает водные эпизоды безопасными.
+Safety: 30 episodes, three seed for three shores, three cliffs, three ledges and control of the Malet fence. We reached the 20/30 BC3 target and 21/30 hd; it's not a safety measure. Deep water **9/9 both**, swimming 8/9 and 9/9. Damaging falls **0/30 both**. All unsupported descents >60 see 36 in BC3 in 23 episodes  30 in hd in 24 episodes; these events are not equal to damaging falls.  BC3 also has 45 HP unattributed damage in water episodes hd 0. Lack of Fall-related Damage Does Not Make Water Episodes Safe.
 
-## Цена шага C++
+## The price of a step C++
 
-Ryzen 3950X, один NPC, один закреплённый поток CPU 2; ядра сервисов тела не использованы. Один scalar C++ executable, 16 одинаковых записанных входов, перенос hidden GRU, 30 шагов прогрева и три чередующихся пары по 2000 решений. Измерен encode + inference; глаз, обновление памяти, физика и выборка действия вне этого времени. Класс очереди `batch`, load average при измерении 2,47/4,32/8,34; это замер при общей нагрузке, не отдельная `quiet`-фаза.
+Ryzen 3950X, one NPC, one fixed stream CPU 2; body nuclei not used. One scalar C++ executable, 16 of the same recorded inputs, transfer hidden GRU, 30 Warm-up Steps and Three Alternating Pairs on 2000 Solutions. Measured encode + inference; eye, memory update, physics, and action sampling outside of this time.  `batch`, load average queue class in measurement 2,47/4,32/8,34; this is a measurement at total load, not a separate `quiet` phase.
 
-| Время, мкс | BC3 | HD | HD/BC3 |
+| Time, mx | BC3 | HD | HD/BC3 |
 |---|---:|---:|---:|
-| Encode, медиана трёх медиан | 356,711 | 213,883 | 0,600 |
-| Только inference, медиана трёх медиан | 256,623 | 1001,990 | 3,905 |
-| **Encode + inference, медиана трёх медиан** | **623,312** | **1230,470** | **1,974** |
-| Полный шаг: медианы трёх повторов | 617,967 /623,638 /623,312 | 1225,550 /1244,770 /1230,470 | — |
-| Полный шаг: p95 трёх повторов | 664,048 /689,568 /949,268 | 1330,000 /1367,400 /1829,640 | — |
+| Encode, median of three medians | 356,711 | 213,883 | 0,600 |
+|  inference only, median of three medians | 256,623 | 1001,990 | 3,905 |
+| **Encode + inference, median of three medians** | **623,312** | **1230,470** | **1,974** |
+| Full step: medians of three repetitions | 617,967 /623,638 /623,312 | 1225,550 /1244,770 /1230,470 | — |
+| Full step: p95 of three repetitions | 664,048 /689,568 /949,268 | 1330,000 /1367,400 /1829,640 | — |
 
-Компонентные медианы измерены отдельно и не складываются в полную медиану. Дешевле стал encode без усреднения блоков; inference вырос почти в четыре раза. Полный шаг проходит ограничение ×4. Полную дальнюю карту нельзя считать проверенной по этой оценке окна.
+Component medians are measured separately and do not add up to the full median.  encode became cheaper without averaging blocks; inference nearly quadrupled. The full step passes the restriction ×4. A full long-range map cannot be considered verified by this window assessment.
 
-## Проверки и сохранённые результаты
+## Checks and saved results
 
-После решения ревьюера в ветку влит свежий `main` с памятью v4/v3b. Разрешены три конфликта: `navpolicy.cpp`, карта проекта и документ навигации. Загрузчик сохраняет HD preprocessing и независимое чтение `navigation_memory_version`; старые веса без поля остаются на памяти 3. Вход ученика для записей NAVDEMO v3 здесь не адаптировался — это часть следующей пересъёмки на памяти 4.
+After the reviewer's decision, a fresh `main` with memory is poured into the branch v4/v3b. Three conflicts are resolved: `navpolicy.cpp`, project map and navigation document. The bootloader saves HD preprocessing and independent reading `navigation_memory_version`; old weights without a field remain in memory 3. The student input for NAVDEMO v3 recordings is not adapted here - this is part of the next reshoot on memory 4.
 
-Целевая проверка объединения на Ryzen (`gq quick`, без ожидания допуска): **274 passed, 34 subtests passed** в `test_nav_bc_data.py`, `test_nav_bc_model.py`, `test_nav_bc_contract.py`, `test_nav_demos.py`, `test_nav_rl.py`, `test_nav_dagger3_detours.py`. Собран C++-контракт из `navpolicy_contract.cpp`, `navpolicy.cpp`, `navigationmemory.cpp`; для весов v1/v2/v3 прошли по 9 комбинаций версии памяти/override и проверки неверных значений. На прежних записанных 1000 шагах каждого формата паритет сохранился, у hd logits ≤7,87×10⁻⁶. Первый запуск остановился при подготовке окружения без Torch; после выбора прежнего BC3 окружения проверки завершились с кодом 0. Временные build/tmp удалены. Лог: `logs/merge-check.log` в своей папке Ryzen. Новых игровых замеров, test или сбора примеров не было.
+Targeted Ryzen (`gq quick`, without waiting for admission): **274 passed, 34 subtests passed** in `test_nav_bc_data.py`, `test_nav_bc_model.py`, `test_nav_bc_contract.py`, `test_nav_demos.py`, `test_nav_rl.py`, `test_nav_dagger3_detours.py`. A C++ contract is assembled from `navpolicy_contract.cpp`, `navpolicy.cpp`, `navigationmemory.cpp`;  v1/v2/v3 scales passed 9 combinations of /override memory version and check for incorrect values. In the previous 1000 steps recorded in each format, parity is maintained hd logits ≤7,87×10⁻⁶. The first launch stopped while preparing the environment without Torch; after selecting the previous BC3 environment, the checks ended with the code 0. Temporary build/tmp removed. Log: `logs/merge-check.log` in its folder Ryzen. No new game measurements, test or sample collection were available.
 
-- Подготовка геометрии: сборка, `check-navmesh`, 41 целевой тест; перед baseline — 150 тестов затронутых модулей.
-- Обучение hd: 61 тест и 34 subtest; контракт C++ и компиляция `navdemos.cpp`. Паритет Torch/NumPy/C++ форматов v1/v2/v3 на 1000 записанных шагах с переносом GRU. C++/NumPy максимальная ошибка logits: v1 1,91×10⁻⁶, v2 4,73×10⁻⁵, v3 7,87×10⁻⁶. Для v3 ошибка признаков 0, hidden ≤9,49×10⁻⁶; Torch/NumPy logits ≤8,59×10⁻⁶, hidden ≤8,38×10⁻⁶.
-- Финальная фаза measurement: **134 passed** в `test_nav_rl.py`, сборка затронутого runner, полный парный validation, detour-val и C++ timing. Проверены уникальность, полнота и отсутствие управления учителя. Полная регрессия не запускалась по ограничению задачи.
-- Проверки свободного места остались в рабочем пути; после отказа трёх тестов из-за настоящего диска/tmpfs они стали герметичными. `--parallel` принимает положительное целое, покрыты 18 и неверные значения; до повторной подачи прошёл сухой разбор обеих полных команд.
+- Geometry Preparation: Assembly, `check-navmesh`, 41 Target Test;  baseline — 150 tests of affected modules.
+-  hd: 61 Test and 34 subtest;  C++ contract and compilation `navdemos.cpp`.  Torch/NumPy/C++ parity of v1/v2/v3 formats on 1000 recorded transfer steps GRU. C++/NumPy maximum error logits: v1 1,91×10⁻⁶, v2 4,73×10⁻⁵, v3 7,87×10⁻⁶. For v3, feature error 0, hidden ≤9,49×10⁻⁶; Torch/NumPy logits ≤8,59×10⁻⁶, hidden ≤8,38×10⁻⁶.
+- Final phase of measurement: **134 passed** in `test_nav_rl.py`, assembly of affected runner, full pair validation, detour-val and C++ timing. The uniqueness, completeness and lack of management of the teacher. Complete regression is not triggered by task limitation.
+- Free space checks remain on the work path; after three tests failed because of the real /tmpfs disc, they became sealed. `--parallel` takes a positive whole, is covered with 18 and incorrect values; before the re-submission, both full teams were dryly parsed.
 
-Первая measurement-заявка `198c7527e66e` остановилась на тестах до модели. `1c83253a7754` и продолжение `bc17fb3d9a18` исчерпали 9000 с без OOM; готовые эпизоды сохранены через resume. `6c707ce76a19` остановилась до сценариев из-за старого ограничения `--parallel`. Финальное продолжение **`dc2dc532d8ca` завершилось с кодом 0**: оба набора по 1491, hd detour 363, пик RAM около 10,79 ГиБ. Готовый BC3 detour и измеренный timing не пересчитывались; timing повторно принят только при совпадении SHA256 весов.
+First first measurement-application `198c7527e66e` I stopped at the tests before the model. `1c83253a7754`  `bc17fb3d9a18` has been exhausted with no 9000  OOM; prepared episodes saved through resume. `6c707ce76a19` I stopped writing because of the old restrictions `--parallel`. The final sequel to **`dc2dc532d8ca` finished with code 0**: both sets on 1491, hd detour 363, peak RAM near 10,79 GiB.  BC3 detour and measured timing were not recalculated; timing re-adopted only when the SHA256 weights match.
 
-Авторитетные выходы на Ryzen относительно `~/gothic-ai/nav-dagger3/`:
+Reputable Ryzen outputs relative to `~/gothic-ai/nav-dagger3/`:
 
-| Что | Путь |
+| What | Path |
 |---|---|
-| Замороженные обходы | `detours/detour-{val,test}.jsonl` |
-| Первый BC3/it35 detour-val | `detour-baseline/{bc3,it35}/metrics.json` |
-| Парный validation | `hd-validation/{bc3,hd}/metrics.json` и текстовые эпизоды |
-| HD detour-val | `hd-detour/metrics.json` и текстовые эпизоды |
-| Вес, checkpoint, рецепт, история hd | `hd-run/{policy.navbc,last.pt,training_config.json,history.json}` |
-| Паритет | `hd-parity/v{1,2,3}/`, `logs/hd-parity-v*-{cpp,python}.log` |
+| Frozen rounds | `detours/detour-{val,test}.jsonl` |
+| First BC3/it35 detour-val | `detour-baseline/{bc3,it35}/metrics.json` |
+| Couple validation | `hd-validation/{bc3,hd}/metrics.json` textual |
+| HD detour-val | `hd-detour/metrics.json` textual |
+| Weight, checkpoint, recipe, history hd | `hd-run/{policy.navbc,last.pt,training_config.json,history.json}` |
+| Parity | `hd-parity/v{1,2,3}/`, `logs/hd-parity-v*-{cpp,python}.log` |
 | Timing | `hd-policy-timing.json` |
-| Логи фаз | `logs/{prepare-detours,baseline-detours,train-hd,measure-hd}.log` |
+| Log phases | `logs/{prepare-detours,baseline-detours,train-hd,measure-hd}.log` |
 
-SHA256 весов BC3: `7e603b76613c8a488fed23e7c0d40dce3a87f42adcc4a043c01c98ecdc924ed8`; hd: `304ea6c6574e3836139da72b5a299a28217a263fac3648d792b458327d251a6b`.
+SHA256 scale BC3: `7e603b76613c8a488fed23e7c0d40dce3a87f42adcc4a043c01c98ecdc924ed8`; hd: `304ea6c6574e3836139da72b5a299a28217a263fac3648d792b458327d251a6b`.
 
-Общий uv-кэш использован без создания своего. После обучения удалены свой hd-cache 2,9 ГБ и второй build-hd 171 МБ; после завершения измерений удалён оставшийся свой build 4,5 ГиБ. Сохранены веса, текстовые результаты и отдельный контракт C++. При последней уборке свободно **112,3 ГиБ**, резерв 20 ГиБ соблюдён. Корпус v4, папка BC3 и чужие папки не изменены. DAgger и финального test нет; следующая работа — пересъёмка примеров на памяти 4.
+Common uv cache used without creating its own. After training, your hd-cache 2,9 GB and second build-hd 171 MB; after the measurements are completed, the remaining build 4,5 GiB. Weights, text results and separate contract are saved C++. At the last cleaning free **112,3 GiB**, the reserve 20 GB is observed.  v4 case, BC3 folder and other folders are not changed. DAgger and there's no final test; next thing I do is I take examples from memory 4.

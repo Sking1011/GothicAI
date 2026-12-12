@@ -1,129 +1,129 @@
-# Колея через луг: свой материал дороги, одна земля с обочиной
+# Rut through the meadow: your material is road, one land with a roadside
 
-Сборка сделана: что вышло, с числами, кадрами и тем, что не сошлось, — в разделе [«Что вышло»](#что-вышло). Ниже
-него — заметка-замысел первого хода: исследование (жизнь, чужие решения, наш движок по коду), замысел, оценка
-цены, приёмка по целям и вопросы ведущему, на которые он ответил перед сборкой.
+The assembly is made: what came out, with numbers, frames and what did not agree - in the section ["Outcome"](#outcome). Below
+it is a note-concept of the first move: research (life, other people's decisions, our engine code), design, evaluation
+prices, acceptance of goals and questions to the host, which he answered before assembly.
 
-Предыдущая работа — [земля луга](../2026-11-14-meadow-ground/README.md): луг принят, дорога осталась нарисованной.
-Её [«что не так», пункт 4](../2026-11-14-meadow-ground/README.md#что-не-так): обочина — ровная серо-бурая полоса
-темнее светлой дороги.
+Previous work [grassland](../2026-11-14-meadow-ground/README.md)The meadow was accepted, the road remained painted.
+Her ["what's wrong,"paragraph 4](../2026-11-14-meadow-ground/README.md#whats-wrong): the curb is a flat gray-brown stripe
+darker.
 
-## Что вышло
+## Outcome
 
-### Коротко
+### Summary
 
-**Вид принят пользователем 2026-11-17** по клипам прохода и обочины и полосам «было | серое | проба | стало» («Принимаю»). Принят как приближение: развилка, тропа `PATH_05`, конец ленты и рельеф колей при низком солнце остаются как есть (раздел «Что не так»), третьего круга правки не будет. Цена с трассировкой после слияния с `main` — долг #1480.
+**View accepted by user 2026-11-17** the sleeves and the sleeves "were | grey | sample | I" have ("become"). Accepted as an approximation: fork, trail `PATH_05`, end of the ribbon and the relief of the ruts at low sun remain as is (section "What is wrong"), the third round of editing will not be. Price with trace after merger with `main` - debt #1480.
 
-- **Дорога — свой материал.** Пять дорожных текстур пилота получили поле `track`: корка и рыхлая земля лежат по
-  миру (сканы CC0, 2048 px, повторы 4 и 3 м), а колеи, середина и плечи приходят из трёх карт 512 px в развёртке
-  ленты. Вблизи это резкая сухая земля с трещинами и камешками; колеи блуждают, гаснут и рвутся по краям.
-- **Дорога и обочина — одна земля.** На полосе и в зарубках луга у границы лежит рыхлый слой дороги
-  (`ground.border`). Линии и нарисованной травы у луга нет.
-- **Цвет — палитра нарисованной дороги.** После правки ведущего: оттенок маски дороги в OKLab в пределах
-  −1,3…+4,0° от «было», хрома 0,91–1,02, яркость 0,94–1,06 на `track-along`, `far` и `game-verge-across`
-  ([числа](#цвет-рядом-с-было)). По телу дороги лежат пятна тона по миру.
-- **Луг не сдвинулся.** Тон 0,997–1,021 к «было», пестрота 0,998–1,008; дальше 0,5 м от дороги пиксели луга
-  совпадают с «было» до 0,00–0,05 из 255 там, где фаза прогонов совпала.
-- **Цена на своём основании держится, после слияния с `main` — нет.** Против `main` на `cde546f6a` трава, земля
-  луга и дорога вместе стоят не больше 1,40 мс в среднем на всех пяти видах в обоих режимах (худший прогон 1,42).
-  После слияния с `main` от 2026-11-16 (`51fd97f49`) с трассировкой — 1,82 и 1,88 мс на проходе и стоя на колее;
-  без трассировки — 1,01–1,22. По одной паре прогонов прибавку даёт короткое затенение света зондов из `main`
-  ([«Цена»](#цена-что-вышло)). Это вопрос ведущему.
-- **Не сошлось:** развилка у ближней ветки светлее «было» на 13 % и без колей; тропа `PATH_05` темнее на 28 % и
-  краснее соломенной; колеи при низком солнце не читаются рельефом; вне луга, в тени, дорога беднее нарисованной
-  ([«Что не так»](#что-не-так)).
+- **The road is its material.** Five road textures of the pilot received the `track` field: crust and loose ground lie on the ground
+  world (CC0, 2048 px, 4 and 3 m repeats), and tracks the middle and shoulders come from three 512 px cards in the sweep
+  ribbon. Nearby is a sharp dry land with cracks and pebbles; the ruts wander, fade and tear at the edges.
+- **Road and roadside is one land.** On the strip and in the notches of the meadow near the border lies a loose layer of road
+  (`ground.border`). There is no line and painted grass in the meadow.
+- **Color - palette of the painted road.** After editing the presenter: the shade of the road mask in OKLab within the limits
+  −1,3…+4,0° from "was", chromium 0,91–1,02, brightness 0,94–1,06 on `track-along`, `far` and `game-verge-across`
+  ([number](#the-color-next-to-was)). On the body of the road lie spots of tone around the world.
+- **Meadow didn't move.** Tone 0,997–1,021 to "was," variegated 0,998–1,008; further 0,5 m from the meadow pixel road
+  the same as "was" to 0,00–0,05 from 255 where the run phase coincided.
+- **Price on its basis held, after the merger with `main` - no.** Against `main` on `cde546f6a` grass, ground
+  meadows and road together cost no more than 1,40 ms on average on all five species in both (modes worst run 1,42).
+  After merging with `main` from 2026-11-16 (`51fd97f49`) with trace - 1,82 and 1,88 ms on the aisle and standing on the track;
+  traceless — 1,01–1,22. For one pair of runs, the increase gives a short shading of the light of the probes from the `main`
+  (["Cost"](#cost-and-results)). It's a leading question.
+- **It didn't fit:** the fork at the near branch was "lighter" by 13 % and without ruts;  `PATH_05` trail is darker by 28 % and
+  straw-red; the sun is not a low-light light, but the sun is not a low-light; outside the meadow, in the shade, the road is poorer than the painted
+  (["What's wrong"](#whats-wrong)).
 
-Кадры и таблицы сняты до слияния с `main`: «было» — `main` на `cde546f6a` с набором `meadow-ground-1`, «стало» —
-ветка на `e93aad4c1` с `meadow-road-1`. После слияния (`6262f4275`) код собран, тесты и остров прошли, цена
-перемерена; вид заново не снимался. Перед публикацией ветка слита с `main` ещё раз (`9e9b383f8`: марево над
-огнём, деревья — луга и дороги не касаются): шейдеры, оба теста и остров прошли снова, цена и вид после второго
-слияния не снимались.
+Footage and tables removed before the merger with `main`: "was" – `main` on `cde546f6a` with a set of `meadow-ground-1`, "became" —
+branch `e93aad4c1` with `meadow-road-1`. After the merger (`6262f4275`), the code is collected, the tests and the island pass, the price is
+measure; never again. Before publication, the branch merged with `main` once again (`9e9b383f8`: marsh over the
+fire, trees - meadows and roads do not touch:)shaders, both tests and the island passed again, price and view after the second
+mergers not removed.
 
-### В рабочем контенте
+### In working content
 
-С 2026-11-17 дорога в игре: набор `working-29` (`compose working-29 working-28 meadow-road-part-1 --without meadow-ground-part-1`, [журнал конвейера](../../../docs/remaster-pipeline.md)). Пользователь включил её при цене выше ограждения с тем, что оптимизация идёт следом (долг #1480). На Mac (Metal) `landscape-meadow-road.bench` с включённым набором рисует материал колеи так же, как на Ryzen; ошибок карт в журнале игры нет:
+With 2026-11-17, the road in play: set `working-29` (`compose working-29 working-28 meadow-road-part-1 --without meadow-ground-part-1`, [pipeline-book](../../../docs/remaster-pipeline.md)). The user has enabled it at a price above the fence with the fact that optimization follows (debt #1480). On Mac (Metal) `landscape-meadow-road.bench` with the set on draws the track material in the same way as on the set Ryzen; there are no errors in the game logs:
 
-![Дорога с камеры игры, Metal](shots/metal-track-along.jpg)
-![Колея вблизи, Metal](shots/metal-track-low.jpg)
+![The road from the game's camera, Metal](shots/metal-track-along.jpg)
+![Rut near, Metal](shots/metal-track-low.jpg)
 
-### Что построено
+### What was built
 
-- **Запись.** Поле `track` у текстуры дороги и необязательное `border` в `ground` у луга — как в
-  [разделе 4.5](#45-запись). К замыслу добавились три числа `track`: `wander` (0–30 см, блуждание рисунка ленты),
-  `fade` (0–1, сколько глубины и тона колея теряет там, где гаснет) и `ragged` (0–2, шум мира на износе). В наборе
-  — 14, 0,7 и 1,3. Числа идут в шейдер одним числом ведра (`Bucket::foliageReach`, `Grass::pack`), флаг ведра —
+- **Recording.**  `track` field near the road texture and optional `border` in `ground` near the meadow - as in the
+  [section 4.5](#45-recording). Three `track`: `wander` (0–30 cm, wandering of the ribbon pattern),
+  `fade` (0–1, how much depth and tone the track loses where it goes out) and `ragged` (0–2, the noise of the world on wear and tear). In the set
+  — 14, 0,7 and 1,3. Numbers go to the shader with one bucket number (`Bucket::foliageReach`, `Grass::pack`), the bucket flag —
   `BK_TRACK = 0x100000`.
-- **Движок.** Разбор — `common/graphics/grass/grasstrack.h`; чтение девяти карт — `resources_textures.cpp`;
-  ведро — `drawbuckets.cpp`; материал — `shader/grass/grass_track.glsl` (`grassTrack`, `grassOwnGround`),
-  вызывается из `shader/materials/main.frag`; рыхлый слой в зарубках луга — `grass_layers.glsl`.
-- **Как выбирается слой.** Вблизи пиксель — корка или рыхлая земля: решают износ карты ленты, шум мира и высоты
-  слоёв (синий канал их ORM). С 12–15 м слои смешиваются по износу, ORM — константа.
-- **Что добавлено против замысла, чтобы колея не была линейкой:**
-  - рисунок ленты блуждает по шуму мира (`wander`), у края плитки стоит на месте;
-  - колеи гаснут по шуму 6 м и 2,2 м — одна из двух может погаснуть отдельно;
-  - корка, оставшаяся в колее, берёт только 0,6 тёмного тона карты `tint`;
-  - с 12–15 м карты ленты читаются стопой 34 см: узкое тёмное дно колеи издали становится широкой мягкой полосой;
-  - зерно издали заменено затенением 0,86 (`GrassTrackFarShade`): нормали и затенение зерна вблизи снимают со
-    света столько же.
-- **Цвет.** Корка тонирована в оттенок нарисованной земли (30°, насыщенность 0,64). По телу дороги лежат пятна по
-  шуму мира 2,6 м и 0,7 м — темнее и краснее (`GrassTrackStain = 0,78; 0,58; 0,58`). Пятен нет у края ленты, на
-  полосе обочины и в непогасшей колее. Плечи в карте `tint` зеленее.
-- **Набор** `meadow-road-1` — копия `meadow-ground-1`, два слоя, пять троек карт ленты, поля в шести записях.
-  Собирает `scripts/content/landscape_meadow_road.py`; на диске 141 МБ. Существующие наборы и источники не
-  тронуты, в рабочее содержимое ничего не перенесено.
-- **Стенд.** `scripts/bench/landscape-meadow-road.bench` — виды дороги, краска покрытия и те же виды с битом
-  `grass parts 16384` (дорога как с одним `verge`). `perf-meadow.bench` получил пятый отрезок — стоя на колее — и
-  замеры `view-1-noroad`, `view-3-noroad`, `view-5-noroad` под тем же битом. Таблицы считает `road_look.py` рядом
-  с заметкой: `tone`, `colour`, `bands`, `guards`, `away`, `same`.
-- **Как выключается** — как в [разделе 4.5](#45-запись): `OPENGOTHIC_GRASS=0`, запись без `track`, без bindless.
+- **Engine.** Discussion — `common/graphics/grass/grasstrack.h`; nine-card — `resources_textures.cpp`;
+  bucket — `drawbuckets.cpp`; material — `shader/grass/grass_track.glsl` (`grassTrack`, `grassOwnGround`),
+  espoused `shader/materials/main.frag`; loose-layer grass-hole — `grass_layers.glsl`.
+- **How the layer is drawn.** Near the pixel - crust or loose earth: decide the wear of the map tape, the noise of the world and height
+  layers (blue channel of theirs ORM). With 12–15 m, the layers are mixed in wear, ORM is a constant.
+- **What is added against the design so that the track is not a ruler:**
+  - the picture of the tape wanders through the noise of the world (`wander`), at the edge of the tiles stands still;
+  - the tracks are extinguished by the noise of 6 m and 2,2 m - one of the two can go out separately;
+  - the crust remaining in the track takes only the 0,6 dark tone of the map `tint`;
+  - with 12–15 m tape maps read the stop 34 cm: narrow dark track bottom from a distance becomes a wide soft band;
+  - grain from a distance replaced by shading 0,86 (`GrassTrackFarShade`): normal and shading grains near removed from the
+    light.
+- **Colour.** The crust is tinted in the shade of the painted earth (30°, saturation 0,64). There are spots on the road
+   2,6 m and 0,7 m are darker and redder (`GrassTrackStain = 0,78; 0,58; 0,58`). No spots at the edge of the ribbon, on
+  kerb-side. Shoulders in `tint` map greener.
+- **Set** `meadow-road-1` — copy of `meadow-ground-1`, two layers, five triples of tape cards, fields in six records.
+  Gathers `scripts/content/landscape_meadow_road.py`; on a 141 MB. Existing sources and collections are not
+  touched, nothing moved to the working contents.
+- **Test setup.** `scripts/bench/landscape-meadow-road.bench` — types of road, paint coating and the same types with bit
+  `grass parts 16384` (roadway `verge`). `perf-meadow.bench` and then the fifth line, standing on a track, and
+   `view-1-noroad`, `view-3-noroad`, `view-5-noroad` measurements under the same bit. Tables count `road_look.py` near
+  note-note: `tone`, `colour`, `bands`, `guards`, `away`, `same`.
+- **How it's off** — like [section 4.5](#45-recording): `OPENGOTHIC_GRASS=0`recording `track`without bindless.
 
-### Пробы и две правки
+### Samples and two edits
 
-**Проба до съёмки** — четыре набора на `track-along`, `far`, `game-verge-across`, `track-low`:
+**Pre-screening sample** — four-set `track-along`, `far`, `game-verge-across`, `track-low`:
 [`probe-track-along.jpg`](shots/probe-track-along.jpg), [`probe-far.jpg`](shots/probe-far.jpg),
 [`probe-game-verge-across.jpg`](shots/probe-game-verge-across.jpg), [`probe-track-low.jpg`](shots/probe-track-low.jpg),
-[`probe-track-along-crop.jpg`](shots/probe-track-along-crop.jpg) («было | A | B | C | D»).
+[`probe-track-along-crop.jpg`](shots/probe-track-along-crop.jpg) ("was | A | B | C | D").
 
-| Проба | Что в ней | Что видно |
+| Testing | What's in it | What do you see |
 |---|---|---|
-| A | первая сборка: колеи прямые вдоль `v`, тёмная линия в широком мягком ложе | две линейки вдоль дороги |
-| B | широкая мягкая колея: полуширина дна 4,5 см, глубина 4,5 см; `wander` 16, `fade` 0,7, `ragged` 1,3 | линейки ушли, колея расплылась в пятно |
-| C | узкая глубокая колея: 3 см и 6 см; `wander` 10, `fade` 0,45, `ragged` 1,0 | колея читается, но ровная по всей длине |
-| D, выбрана | узкая глубокая колея пробы C с блужданием и угасанием пробы B (14; 0,7; 1,3); корка в колее держит часть своего тона | колея читается, гаснет и рвётся |
+| A | first assembly: straight tracks along `v`, dark line in wide soft bed | two-line |
+| B | wide soft gauge: half-width of the bottom of 4,5 cm, depth 4,5 cm; `wander` 16, `fade` 0,7, `ragged` 1,3 | the lines are gone, the tracks are blurred into a spot |
+| C | narrow deep gauge: 3 cm and 6 cm; `wander` 10, `fade` 0,45, `ragged` 1,0 | track is readable, but smooth throughout the length |
+| D, chosen | narrow deep gauge C sample with wandering and fading of the sample B (14; 0,7; 1,3); squirting in a rut holds part of its tone | rut reads, goes out and breaks |
 
-Цена дороги снята тогда же, до съёмки: с трассировкой в среднем 1,38 / 1,47 / 1,41 / 1,32 / 1,31 мс на пяти
-видах, один прогон вида 2 — 1,56.
+The price of the road is taken at the same time, before the shooting: with a tracing average of 1,38 / 1,47 / 1,41 / 1,32 / 1,31 ms on five ms
+species, one run of the species 2 — 1,56.
 
-**Первая правка — линейки издали.** Первая съёмка показала линейки с 15 м: колея на большей части длины стояла в
-полном тоне, тело было без пятен. Проба E (угасание по всей длине: `wander` 14, `fade` 0,8, `ragged` 1,6) сняла
-колеи и с ближнего вида и высветлила дорогу на 7–18 % — отвергнута. Взамен карты ленты издали читаются стопой
-34 см. Полосы: [`correction-track-along.jpg`](shots/correction-track-along.jpg),
-[`correction-far.jpg`](shots/correction-far.jpg) («было | съёмка 1 | проба E | съёмка 2 (серая)»).
+**First edit - the rulers issued.** The first shot showed a ruler with 15 m: the track for most of the length stood in the
+full tone, body was spotless.  E (extinction over full length `wander` 14, `fade` 0,8, `ragged` 1,6) filmed
+the tracks and the near-sight and brightened the road to 7–18 % - rejected. Instead of maps, tapes from a distance are read in a stop
+34 cm. Stripes: [`correction-track-along.jpg`](shots/correction-track-along.jpg),
+[`correction-far.jpg`](shots/correction-far.jpg) ("was a | shooting 1 | sample E | shooting 2 (gray)").
 
-**Вторая правка — цвет** (замечание ведущего: дорога стала бледной холодной серо-бежевой, издали — светло-серая
-лента). Причина по частям:
+**Second edit: color** (the remarks of the presenter: the road became pale cold gray-beige, from a distance - light gray
+ribbon). Reason in parts:
 
-| Часть | Виновата? | Что нашлось |
+| Part part | My fault? | Findings |
 |---|---|---|
-| Собственный цвет сканов | нет | сканы серые, но сборщик их тонирует; тон и был выбран неверно — см. следующую строку |
-| Тон корки и карта `tint` | **да, главная причина** | корка была тонирована в оттенок нарисованной *середины* (32°, яркость 0,100, подняты так, чтобы соломенная тропа была её оттенком) — самой светлой и жёлтой десятой части рисунка, а не земли от плеча до плеча (30°; 0,64; 0,140). Красное `tint` несла только в узких днах колей, и его дальше резали угасание и доля 0,6 на корке. Пятен на теле и зелёных плеч не было |
-| Затенение издали 0,9 | нет | это скаляр: яркость меняет, оттенок — нет |
-| Высветление 7–18 % | нет | оно было у отвергнутой пробы E, в съёмку не попало |
-| Шум тона в шейдере | вторая причина | шум менял только яркость: тело было одного оттенка |
+| The scans' own color | no | the scans are gray, but the collector tones them; the tone was chosen incorrectly – see the next line |
+| Crust tone and map `tint` | **yeah, the main reason** | the crust was tinted with a shade of the painted *mid-point* (32°, the brightness of 0,100, raised so that the straw trail was its shade) - the lightest and yellowest tenth of the drawing, not the ground from shoulder to shoulder (30°; 0,64; 0,140). The red `tint` carried only in the narrow bottoms of the ruts, and it was further cut by the fading and the share of 0,6 on the crust. There were no spots on the body and no green shoulders |
+| Shading from afar 0,9 | no | this is a scalar: brightness changes, shade does not |
+| Illumination 7–18 % | no | it was on the rejected E sample, and it didn't get into the shooting |
+| The tone noise in the shader | second-rate | the noise changed only the brightness: the body was one shade |
 
-В OKLab серая съёмка потеряла только красное: `a` упало до 0,68–0,75 от «было», `b` осталось; оттенок ушёл на
-7–9° к жёлтому, хрома — 0,83–0,92. Правка: корка в оттенке нарисованной земли, серый множитель тела 0,86, пятна
-по миру, плечи зеленее, затенение издали 0,86. Три пробы, одна пересъёмка. Одна из проб дала винные полосы вдоль
-дороги (пятно, помноженное на тёмный тон колеи) — поэтому в непогасшей колее пятен нет. Полосы:
+In OKLab, the grey shot lost only red: `a` dropped to 0,68–0,75 from "was", `b` remained; stained
+7–9° yellow, chrome — 0,83–0,92. Edit: crust in the shade of the painted earth, gray body multiplier 0,86, spots
+around the world, shoulders greener, shading from afar 0,86. Three tests, one reshoot. One of the samples gave wine strips along the
+roads (spot multiplied by the dark tone of the track) - therefore, there are no spots in the unextinguished track. Stripes:
 [`colour-track-along.jpg`](shots/colour-track-along.jpg), [`colour-far.jpg`](shots/colour-far.jpg),
-[`colour-game-verge-across.jpg`](shots/colour-game-verge-across.jpg) («было | серое | проба: пятна в колеях |
-стало»).
+[`colour-game-verge-across.jpg`](shots/colour-game-verge-across.jpg) ("was | grey | sample: spots in ruts |
+became»).
 
-### Цвет рядом с «было»
+### The color next "to was"
 
-Средний цвет пикселей дороги по одной маске (краска покрытия), OKLab; `a` и `b` — в тысячных.
+Average color of the pixels of the road on one mask (paint of the coating), OKLab; `a` and `b` in the thousands.
 
-| Вид («было» → серое → «стало») | Красное `a` | Жёлтое `b` | Оттенок | Хрома | Разброс светлоты |
+| The ("view" was → gray → "became") | Red `a` | Yellow `b` | The shade | Chroma | Scattering of lightness |
 |---|---|---|---|---|---|
 | `track-along` | 18,4 → 13,0 → 15,8 | 31,3 → 30,9 → 31,6 | 59,5° → 67,2° → 63,5° | 38,3 → 34,2 → 36,2 | 0,095 → 0,086 → 0,095 |
 | `game-verge-across` | 19,3 → 13,2 → 21,5 | 35,2 → 36,4 → 37,1 | 61,2° → 70,1° → 59,9° | 43,5 → 40,0 → 44,5 | 0,109 → 0,097 → 0,103 |
@@ -131,21 +131,21 @@
 | `meadow-2` | 15,1 → 13,0 → 16,4 | 33,7 → 30,3 → 30,9 | 65,9° → 66,8° → 62,0° | 39,0 → 33,7 → 35,9 | 0,092 → 0,097 → 0,107 |
 | `far` | 15,1 → 11,3 → 14,3 | 18,9 → 18,2 → 18,5 | 51,4° → 58,1° → 52,3° | 29,2 → 24,3 → 26,7 | 0,088 → 0,065 → 0,073 |
 
-«Стало» к «было» на трёх видах правки:
+"It was" subject "to" three different types of edits:
 
-| Вид | Оттенок | Хрома | Красное `a` | Яркость |
+| Type | The shade | Chroma | Red `a` | Brightness |
 |---|---|---|---|---|
-| `track-along` | +4,0° (к жёлтому) | 0,945 | 0,86 | 0,941 |
+| `track-along` | +4,0° (yellowish) | 0,945 | 0,86 | 0,941 |
 | `far` | +0,9° | 0,914 | 0,95 | 1,047 |
 | `game-verge-across` | −1,3° | 1,023 | 1,11 | 1,057 |
 
-Вывод: издали и поперёк оттенок и насыщенность вернулись. Вдоль колеи с игровой камеры дорога осталась на 4°
-желтее и на 5 % бледнее «было» — в пределах ±5° и 0,85–1,15 замысла, но красного меньше, чем у нарисованной.
-Разброс светлоты на `far` — 0,073 против 0,088: издали дорога ровнее нарисованной.
+Conclusion: far and far, the shade and saturation returned. Along the track from the game camera, the road remained on 4°
+yellower and 5 % paler "was" - within ±5° and 0,85–1,15 of the design, but less red than the painted one.
+Lightness scatter on `far` — 0,073 vs. 0,088: the road was straighter than the one painted.
 
-### Тон и пестрота дороги
+### Tone and motley road
 
-| Вид | Дорога в кадре, % | Яркость «было» | «стало» | Отношение | К тому же прогону с `grass parts 16384` | Оттенок (HSV) | Насыщенность, отношение |
+| Type | The road in the frame, % | The brightness "was" | "became" | Attitude | Besides, I'm running with `grass parts 16384` | The shade (HSV) | Saturation, attitude |
 |---|---|---|---|---|---|---|---|
 | `track-along` | 8,6 | 0,0651 | 0,0613 | 0,941 | 0,940 | 28,1° → 30,1° | 1,04 |
 | `game-verge-across` | 2,3 | 0,1352 | 0,1429 | 1,057 | 1,055 | 29,0° → 27,9° | 1,04 |
@@ -153,9 +153,9 @@
 | `meadow-2` | 15,7 | 0,0640 | 0,0618 | 0,965 | 0,958 | 31,2° → 29,7° | 1,00 |
 | `far` | 2,1 | 0,0730 | 0,0764 | 1,047 | 1,048 | 24,5° → 24,2° | 0,94 |
 
-Цель В по яркости (0,90–1,10 на `far`, `meadow-2` и вдоль колеи) выполнена: 1,047, 0,965 и 0,941.
+Target B brightness (0,90–1,10 on `far`, `meadow-2` and along the track) is achieved: 1,047, 0,965 and 0,941.
 
-| Вид | Рыхлая к корке, «было» | «стало» | Пестрота крупного (блоки 64 px), «стало» к «было» | Пиксели: яркость | Пиксели: оттенок |
+| Type | Fragile to crust, "was" | "became" | The diversity of the large (64 px)"blocks," became "to was" | Pixels: brightness | Pixels: hue |
 |---|---|---|---|---|---|
 | `track-along` | 0,82 | 0,34 | 0,89 | 0,88 | 0,39 |
 | `game-verge-across` | 0,83 | 0,53 | 0,96 | 0,87 | 0,84 |
@@ -163,30 +163,30 @@
 | `meadow-2` | 0,92 | 0,32 | 0,88 | 1,18 | 0,60 |
 | `far` | 0,86 | 0,50 | 1,10 | 0,51 | 0,64 |
 
-- **Колеи темнее замысла.** Рыхлая земля к корке — 0,32–0,53 при цели 0,5–0,7: вблизи колея контрастнее, чем
-  хотели.
-- **Пестрота не везде «не ниже было».** Крупная — 0,68–1,10; оттенок по пикселям — 0,39–0,84: у нарисованной
-  дороги мелкая малиновая рябь, у новой оттенок меняется пятнами в метры. По яркости вблизи новая дорога пестрее
-  (`track-low` 1,84), издали — ровнее (`far` 0,51). Это ограждение, а не судья; суждение по кадрам — ниже.
+- **The ruts are darker than the design.** Fluid earth to crust - 0,32–0,53 at 0,5–0,7 target: near the track contrasts more than
+  wanted.
+- **Not everywhere, not "lower than it was.".** Big one — 0,68–1,10; pixel tint – 0,39–0,84: the painted
+  roads small raspberry ripples, the new shade changes spots in meters. In brightness near the new road is petrey
+  (`track-low` 1,84), flatter (`far` 0,51). It's a fence, not a judge; judgement on personnel - below.
 
-**Полосы у края** (земля полосы обочины, дорога 0–50 см от края, дорога 50–150 см; средняя яркость):
+**Stripes at the edge** (land of the roadside, road 0–50 cm from the edge, road 50–150 cm; meanness):
 
-| Вид | | Полоса к краю | Край к глубине |
+| Type | | Strip to the edge | Edge to depth |
 |---|---|---|---|
-| `track-along` | «было» | 0,84 | 1,39 |
-| `track-along` | «стало» | 0,70 | 1,82 |
-| `game-verge-across` | «было» | 1,04 | 1,26 |
-| `game-verge-across` | «стало» | 0,94 | 1,20 |
-| `track-low` | «было» | 1,10 | 1,02 |
-| `track-low` | «стало» | 0,81 | 1,14 |
+| `track-along` | "was" | 0,84 | 1,39 |
+| `track-along` | "became" | 0,70 | 1,82 |
+| `game-verge-across` | "was" | 1,04 | 1,26 |
+| `game-verge-across` | "became" | 0,94 | 1,20 |
+| `track-low` | "was" | 1,10 | 1,02 |
+| `track-low` | "became" | 0,81 | 1,14 |
 
-Число замысла «соседние полосы расходятся не больше чем на 10 %» не выполнено на `track-along` и `track-low`:
-полоса «глубже» попадает на тёмную колею, а край — на светлое плечо. Линии по кадрам и клипу нет: граница идёт
-языками дернины по одной земле.
+The number of designs "neighboring bands diverge by no more than 10 %" is not executed on `track-along` and `track-low`:
+the strip "deeper" falls on a dark track, and the edge - on the light shoulder. There is no line on the frames and clip: the border is on
+turf-tongues.
 
-### Луг: ограждения
+### Meadow: fences
 
-| Вид | Маска луга, % кадра | Тон «стало» к «было» | Пестрота, второй прогон «было» | «стало» |
+| Type | Meadow mask, % frame | The "tone" became "to was" | The second round, the second round, "was" | "became" |
 |---|---|---|---|---|
 | `meadow-1` | 27,6 | 1,012 | 1,001 | 1,003 |
 | `meadow-2` | 31,8 | 0,999 | — | — |
@@ -196,9 +196,9 @@
 | `game-verge-along` | — | — | 1,001 | 1,002 |
 | `walk-mid` | — | — | 1,000 | 1,008 |
 
-**Луг в стороне от колеи** — разница кадров по кольцам от дороги, из 255:
+**Meadow off the rut** — the difference between the rings from the road, from 255:
 
-| Вид | 0–0,5 м | от 0,5 м | от 1 м | от 1,5 м | от 2 м | от 4 м | Два прогона «было» |
+| Type | 0–0,5 m |  0,5 m |  1 m |  1,5 m |  2 m |  4 m | Two runs "was" |
 |---|---|---|---|---|---|---|---|
 | `meadow-3` | 1,06 | 0,04 | 0,00 | 0,00 | 0,00 | 0,00 | 0,98–1,24 |
 | `meadow-1` | 0,89 | 0,05 | 0,02 | 0,01 | 0,00 | 0,00 | 1,01–1,22 |
@@ -206,18 +206,18 @@
 | `game-verge-along` | 1,59 | 1,42 | 1,36 | 1,57 | 1,45 | 1,38 | 0,51–0,66 |
 | `far` | 0,62 | 1,34 | 1,34 | 1,47 | 1,43 | 1,23 | 0,08–0,25 |
 
-- На `meadow-3` и `meadow-1` меняется только кольцо до 0,5 м — зарубки луга с рыхлым слоем дороги (они доходят
-  до 55 см от ребра). В кольце 0,5–1 м луг совпадает с «было» до 0,04–0,05, дальше 1 м — до 0,00–0,02. Отдельного
-  кольца на 0,8 м в замере нет.
-- На `game-verge-along` и `far` разница 1,2–1,6 одинакова вблизи дороги и вдали от неё, а яркость та же
-  (0,998–0,999). Это не дорога, а фаза стенда: пара прогонов либо совпадает (0,007–0,015 из 255), либо расходится
-  на 0,9–1,0 с одним и тем же рисунком (99-й перцентиль около 8, больше в рядах травы). Так расходятся и два
-  прогона `main` между собой (`meadow-1`: 0,99).
-- Верх кадра без привыкания глаза — 0,999–1,000 на всех пяти видах.
+- On `meadow-3` and `meadow-1` only the ring to 0,5 m changes - the meadow's notches with a loose layer of road (they reach the
+  to 55 cm from rib). In the ring 0,5–1 m meadow coincides with the "was" to 0,04–0,05, then 1 m - to 0,00–0,02. Separate
+  no ring at 0,8 m in measurement.
+- On `game-verge-along` and `far`, the difference in 1,2–1,6 is the same near and far from the road, and the brightness is the same
+  (0,998–0,999). This is not the road, but the test bench phase: a pair of runs either coincide (0,007–0,015 from 255) or diverge
+  on 0,9–1,0 with the same pattern (99 percentile near 8, more in grass rows). So separate and two
+  run-through `main` amongst themselves (`meadow-1`: 0,99).
+- Top frame without the eye addictive - 0,999–1,000 on all five types.
 
-**Наборы без новых полей** — ветка с `meadow-ground-1` против `main` с ним же, из 255:
+**Sets without new fields** —  `meadow-ground-1` vs. `main` with the same, from 255:
 
-| Вид | Два прогона `main` | Ветка с `meadow-ground-1` к `main` | Ветка с `meadow-road-1` к `main` |
+| Type | Two runs `main` | Branch with `meadow-ground-1` to `main` | Branch with `meadow-road-1` to `main` |
 |---|---|---|---|
 | `meadow-1` | 0,99 | 0,01 | 3,37 |
 | `meadow-2` | 0,85 | 0,01 | 6,49 |
@@ -230,556 +230,556 @@
 | `game-turn` | 11,48 | 11,52 | 11,90 |
 | `night-2` | 0,45 | 2,62 | 1,69 |
 
-Число: 0,007–0,01 из 255 на четырёх видах, где фаза совпала; на остальных — шум двух прогонов. `night-2` — 2,62
-при шуме двух прогонов `main` 0,45: по парам все шесть ночных прогонов расходятся на 1,6–3,1, кроме двух пар
-одной стороны (0,45 и 0,36), средний уровень кадра — 11,85–11,87 из 255 у трёх прогонов без дороги. Причину
-ночной фазы не разбирал. Ветка с `OPENGOTHIC_GRASS=0` против `main` с ним же на десяти видах дороги — 0,29–0,75.
+ 0,007–0,01 from 255 on four species where the phase coincided; the rest of the noise is the noise of two runs. `night-2` — 2,62
+at noise of two runs `main` 0,45: pairs of all six night runs diverge on 1,6–3,1, except for two pairs
+one side (0,45 and 0,36), the average frame level is 11,85–11,87 from 255 for three runs without a road. Reason
+I didn't understand the night phase. The `OPENGOTHIC_GRASS=0` vs. `main` branch with him on ten types of road — 0,29–0,75.
 
-### Кадры
+### Footage
 
-Ryzen, 2560×1440, полдень, тройки «выключено | было | стало»; пары — «было | стало». Сначала игровая камера.
+Ryzen, 2560×1440, noon, threes " | turned off was | became"; couples: "It was | became". First, the game camera.
 
-| Кадр | Что видно против «было» |
+| Frame | What is seen against "was" |
 |---|---|
-| [`track-along`](shots/track-along.jpg) | Тёплая бурая земляная колея с тёмными красно-бурыми колеями: они рвутся по краям и гаснут. Дальше по дороге — пятна краснее. Ближняя земля резкая. Спокойнее нарисованной: малиновой ряби меньше. Линеек нет. **Лучше.** |
-| [`game-verge-across`](shots/game-verge-across.jpg) | Тёплая бурая полоса, оттенок и насыщенность как у «было». Линии у обочины нет. **Лучше.** |
-| [`game-verge-along`](shots/game-verge-along.jpg) | Бурая дорога с двумя колеями; ни полосы, ни линии, нарисованной травы нет. **Лучше.** |
-| [`far`](shots/far.jpg) | Бурая дорога с мягкими тёмными колеями, серой ленты больше нет. Чуть светлее (1,05) и ровнее нарисованной, тёмные и светлые участки чередуются; тонких линий рисунка меньше. **Не хуже.** |
-| [`meadow-1`](shots/meadow-1.jpg), [`meadow-3`](shots/meadow-3.jpg) | Луг тот же. Дорога — тёмно-бурые колеи и серо-бурое каменистое тело. **Лучше.** |
-| [`meadow-2`](shots/meadow-2.jpg), [`meadow-4`](shots/meadow-4.jpg) | Луг тот же. Ближние колеи темнее и ровнее по тону, чем нарисованная светлая середина с лиловыми колеями. Зелень плеч слабая. **Не хуже, местами беднее по тону.** |
-| [`bare-low`](shots/bare-low.jpg) | Бурая дорога с двумя колеями за лысиной луга; полосы и нарисованной травы нет. **Лучше.** |
-| [`track-low`](shots/track-low.jpg) | Растрескавшаяся сухая земля, камешки, тёмное рваное дно колеи. **Заметно богаче нарисованной.** |
-| [`track-cross`](shots/track-cross.jpg) | Левая ветка — с красно-бурыми пятнами. Правая, у героя, — светлое бежевое ложе без колей, на 13 % светлее «было»; колеи обрываются. Читается как утоптанный двор. **Бледнее «было».** |
-| [`track-cross-2`](shots/track-cross-2.jpg) | Сверху колеи идут через развилку тёмно-красными полосами. **Не хуже.** |
-| [`track-end`](shots/track-end.jpg) | Растрескавшаяся земля до двери сарая, одна колея вместо двух; нарисованного мха нет. **Не хуже, колея одна.** |
-| [`track-path05`](shots/track-path05.jpg) | Тропа — та же буро-серая земля, а не соломенная: яркость 0,72 от «было», оттенок 90° → 81°. **Другой тон, чем у нарисованной.** |
-| [`track-rock`](shots/track-rock.jpg), [`track-sweet`](shots/track-sweet.jpg) | Вне луга, в тени: дорога тёмная и гладкая, две мягкие колеи. Площе и беднее нарисованных камней. Край ленты остаётся нарисованным. **Беднее.** |
-| [`track-along-eve`](shots/track-along-eve.jpg), [`track-down-eve`](shots/track-down-eve.jpg), [`track-low-eve`](shots/track-low-eve.jpg) | 19:30. Колеи — тёмные ложа с рваным краем и светом по нормалям на кромке. Тени на дне нет, глубины нет. **Рельефом колеи при низком солнце не читаются** — как и было сказано в замысле; это отдельная задача (параллакс, контактные тени). |
-| [`night-2`](shots/night-2.jpg) | Дорога темнее и площе нарисованной; луг тот же (средний уровень +1,7 %). **Не хуже.** |
+| [`track-along`](shots/track-along.jpg) | Warm brown earth track with dark red-brown ruts: they break around the edges and go out. Further down the road, the spots are redder. Near ground is sharp. Calmly drawn: raspberry ripples are less. No lineages. **Better.** |
+| [`game-verge-across`](shots/game-verge-across.jpg) | The warm brown stripe, hue and saturation as "was". There's no line by the curb. **Better.** |
+| [`game-verge-along`](shots/game-verge-along.jpg) | A two-track brown road; no stripe, no line, no grass drawn. **Better.** |
+| [`far`](shots/far.jpg) | A brown road with soft dark ruts, the gray ribbon is no longer. Slightly lighter (1,05) and evener painted, dark and light areas alternate; slender lines of drawing. **No worse.** |
+| [`meadow-1`](shots/meadow-1.jpg), [`meadow-3`](shots/meadow-3.jpg) | Same meadow. The road - dark brown tracks and gray-brown rocky body. **Better.** |
+| [`meadow-2`](shots/meadow-2.jpg), [`meadow-4`](shots/meadow-4.jpg) | Same meadow. Near ruts are darker and smoother in tone than the painted light middle with purple ruts. Green shoulders are weak. **No worse, poorer in tone in some places.** |
+| [`bare-low`](shots/bare-low.jpg) | A two-tracked road behind a bald meadow; stripe and no painted grass. **Better.** |
+| [`track-low`](shots/track-low.jpg) | Cracked dry ground, pebbles, dark torn bottom of rut. **Notably richer than the painted.** |
+| [`track-cross`](shots/track-cross.jpg) | Left branch - with red-brown spots. The right, the hero, - a light beige bed without ruts, 13 % lighter "was"; rutting off. Reads like a trampled yard. **Paler "was".** |
+| [`track-cross-2`](shots/track-cross-2.jpg) | From above, the tracks go through the fork in dark red stripes. **No worse.** |
+| [`track-end`](shots/track-end.jpg) | The cracked earth to the door of the barn, one track instead of two; no painted moss. **No worse, the rut alone.** |
+| [`track-path05`](shots/track-path05.jpg) | The trail is the same brown-gray ground, not thatched: the brightness of 0,72 from "was", hue 90° → 81°. **Different tone than the one painted.** |
+| [`track-rock`](shots/track-rock.jpg), [`track-sweet`](shots/track-sweet.jpg) | Outside the meadow, in the shade: the road is dark and smooth, two soft ruts. Square and poorer than painted stones. The edge of the ribbon remains drawn. **Poorer.** |
+| [`track-along-eve`](shots/track-along-eve.jpg), [`track-down-eve`](shots/track-down-eve.jpg), [`track-low-eve`](shots/track-low-eve.jpg) | 19:30. Ruts are dark beds with a torn edge and light according to normals on the edge. There's no shadow at the bottom, no depth. **The sun is not a light light, and the sun is not a light** — as it was said in the plan; this is a separate task (parallax, contact shadows). |
+| [`night-2`](shots/night-2.jpg) | The road is darker and squarer than painted; same meadow (medium level +1,7 %). **No worse.** |
 
-### Клипы
+### Clips
 
-`~/.local/share/gothic-ai/remaster/landscape-meadow-road/`, «было | стало» бок о бок, 3840×1080, 30 кадров/с.
+`~/.local/share/gothic-ai/remaster/landscape-meadow-road/`, " | became" side by side, 3840×1080, 30 frames/s.
 
-| Клип | Размер | Что видно | Мерцание, «было» → «стало» |
+| clip | Size | What do you see | The shimmering, " was → "became" |
 |---|---|---|---|
-| `meadow-walk.mp4` | 19,4 МиБ, 12,0 с | проход по колее: повтора вдоль не видно, шва на 12–15 м нет, колеи не выскакивают | 13,27 → 12,87; низ кадра 26,07 → 24,06 |
-| `meadow-verge.mp4` | 17,2 МиБ, 10,5 с | вдоль обочины: линии нет и в движении; под камерой едет резкое зерно земли, ровно, без ряби | 18,53 → 19,43; низ кадра 28,64 → 33,45 |
-| `meadow-turn.mp4` | 19,0 МиБ, 12,3 с | поворот: рисунок ленты поворачивает с сеткой, слои по миру стоят | 24,68 → 24,08 |
+| `meadow-walk.mp4` | 19,4 MIB, 12,0 s | track passage: no repetition along the line is visible, no seam at 12–15 m, no ruts pop out | 13,27 → 12,87; bottom-frame 26,07 → 24,06 |
+| `meadow-verge.mp4` | 17,2 MIB, 10,5 s | along the side of the road: no line in motion; under the camera is a sharp grain of earth, smoothly, without ripples | 18,53 → 19,43; bottom-frame 28,64 → 33,45 |
+| `meadow-turn.mp4` | 19,0 MIB, 12,3 s | turn: the picture of the tape turns with the grid, the layers around the world stand | 24,68 → 24,08 |
 
-Мерцание — средняя разница соседних кадров, из 255. На `meadow-verge` низ кадра вырос на 17 %: это движение
-резкой текстуры под камерой, а не рябь.
+The average difference between the next two frames 255. On `meadow-verge`, the bottom frame grew by 17 %: this is a movement
+sharp texture under the camera, not ripples.
 
-<a id="цена-что-вышло"></a>
+<a id="cost-and-results"></a>
 
-### Цена
+### Cost
 
-`BENCH_HOST=ryzen PERF_WINDOW=2560x1440 scripts/perf.sh meadow`, медиана времени видеокарты, мс. Разница — ветка с
-`meadow-road-1` минус `main` с `meadow-ground-1` и `OPENGOTHIC_GRASS=0`, прогоны вперемежку. Виды: 1 — самый
-густой, 2 — `stone`, 3 — `far`, 4 — проход, 5 — стоя на колее (новый). Ограждение — 1,5 мс по среднему.
+`BENCH_HOST=ryzen PERF_WINDOW=2560x1440 scripts/perf.sh meadow`, time median of the graphics card, MS. The difference is the branch with
+`meadow-road-1` minus `main` with `meadow-ground-1` and `OPENGOTHIC_GRASS=0`, runs interspersed. Types: 1 - the most
+ 2 — `stone`, 3 — `far`, 4 - aisle, 5 - standing on a (track new). Fence - 1,5 ms on average.
 
-**До слияния** (`main` на `cde546f6a`, итоговый код ветки) — ограждение держится:
+**Before the merger** (`main`  `cde546f6a`, the final code of the branch) - the fence is held:
 
-| | Вид 1 | Вид 2 | Вид 3, `far` | Вид 4 | Вид 5 |
+| | Type 1 | Type 2 | Type 3, `far` | Type 4 | Type 5 |
 |---|---|---|---|---|---|
-| С трассировкой, среднее двух | 1,365 | 1,397 | 1,337 | 1,271 | 1,257 |
-| прогоны | 1,345; 1,384 | 1,421; 1,372 | 1,344; 1,330 | 1,247; 1,294 | 1,239; 1,275 |
-| `OPENGOTHIC_RT=0`, среднее двух | 1,358 | 1,364 | 1,243 | 1,202 | 1,150 |
-| прогоны | 1,327; 1,389 | 1,329; 1,399 | 1,286; 1,200 | 1,299; 1,104 | 1,195; 1,104 |
+| With trace, the average of two | 1,365 | 1,397 | 1,337 | 1,271 | 1,257 |
+| run-off | 1,345; 1,384 | 1,421; 1,372 | 1,344; 1,330 | 1,247; 1,294 | 1,239; 1,275 |
+| `OPENGOTHIC_RT=0`, midpoint | 1,358 | 1,364 | 1,243 | 1,202 | 1,150 |
+| run-off | 1,327; 1,389 | 1,329; 1,399 | 1,286; 1,200 | 1,299; 1,104 | 1,195; 1,104 |
 
-**После слияния** (`main` на `51fd97f49`: солнечный луч травы, короткое затенение света зондов, луч ламп) — с
-трассировкой ограждение превышено на видах 4 и 5:
+**After the merger** (`main`  `51fd97f49`: sun beam of grass, short shading of light probes, beam of lamps) - with
+the tracing of the fence is exceeded on the types 4 and 5:
 
-| | Вид 1 | Вид 2 | Вид 3, `far` | Вид 4 | Вид 5 |
+| | Type 1 | Type 2 | Type 3, `far` | Type 4 | Type 5 |
 |---|---|---|---|---|---|
-| С трассировкой, среднее четырёх | 1,320 | **1,518** | 1,387 | **1,822** | **1,877** |
-| прогоны | 1,318; 1,344; 1,129; 1,490 | 1,440; 1,519; 1,587; 1,524 | 1,475; 1,257; 1,383; 1,430 | 1,815; 1,637; 1,675; 2,160 | 1,933; 1,766; 1,663; 2,145 |
-| `main` с травой и землёй луга, без дороги (два прогона) | 1,320 | 1,498 | 1,338 | 1,485 | 1,256 |
-| прогоны | 1,064; 1,577 | 1,379; 1,617 | 1,292; 1,383 | 1,246; 1,723 | 1,096; 1,416 |
-| ветка без солнечного луча травы (`OPENGOTHIC_GRASS_CONTACT=0`, два прогона) | 1,198 | 1,308 | 1,357 | 1,704 | 1,581 |
-| обе стороны без затенения зондов (`OPENGOTHIC_GI_CONTACT_AO=0`, одна пара) | 1,349 | 1,597 | 1,453 | 1,488 | 1,440 |
-| `OPENGOTHIC_RT=0`, одна пара | 1,204 | 1,132 | 1,013 | 1,162 | 1,220 |
+| With trace, the average of four | 1,320 | **1,518** | 1,387 | **1,822** | **1,877** |
+| run-off | 1,318; 1,344; 1,129; 1,490 | 1,440; 1,519; 1,587; 1,524 | 1,475; 1,257; 1,383; 1,430 | 1,815; 1,637; 1,675; 2,160 | 1,933; 1,766; 1,663; 2,145 |
+| `main` with grass and land, without a (road two runs) | 1,320 | 1,498 | 1,338 | 1,485 | 1,256 |
+| run-off | 1,064; 1,577 | 1,379; 1,617 | 1,292; 1,383 | 1,246; 1,723 | 1,096; 1,416 |
+| branch without sun beam of grass (`OPENGOTHIC_GRASS_CONTACT=0`, two runs) | 1,198 | 1,308 | 1,357 | 1,704 | 1,581 |
+| both sides without shading probes (`OPENGOTHIC_GI_CONTACT_AO=0`, one pair) | 1,349 | 1,597 | 1,453 | 1,488 | 1,440 |
+| `OPENGOTHIC_RT=0`, pair | 1,204 | 1,132 | 1,013 | 1,162 | 1,220 |
 
-**Поправка 2026-11-17.** Замер по проходам ([заметка о цене луга](../2026-11-17-grass-cost/README.md)) довод о коротком затенении зондов не подтвердил: его выключатель гасит проходы `SSAO` целиком, а основная цена луга — травинки в `GBuffer`.
+**Amendment 2026-11-17.** Measurement along the passages ([grass-mark](../2026-11-17-grass-cost/README.md)) the argument about short shading of the probes did not confirm: its switch extinguishes the passages of `SSAO` entirely, and the main price of the meadow is grass in the air `GBuffer`.
 
-Что из этого следует и чего не следует:
+What follows and what does not follow:
 
-- **Без трассировки ограждение держится и после слияния** (1,01–1,22). Солнечный луч травы работает и там,
-  значит, главная прибавка не его.
-- **С трассировкой `main` сам, без дороги, стоит на пороге:** 1,498 на виде 2 и 1,485 на виде 4, худшие прогоны
-  1,62 и 1,72.
-- **Дорога добавляет к этому** около 0,07 мс на `far` и 0,2–0,6 на виде 5 (следующая таблица).
-- **По одной паре без короткого затенения зондов** виды 4 и 5 возвращаются к 1,49 и 1,44, а цена самой дороги на
-  виде 5 — к прежним 0,23. Это довод, а не доказательство: пара одна, и вид 2 в ней — 1,60.
-- **Стенд после слияния шумнее:** разброс разницы между прогонами — до 0,5 мс на видах 4 и 5 против 0,1–0,2 до
-  слияния. Вторая пара без трассировки не снята: очередь Ryzen заняла чужая фоновая заявка.
-- Разбивки кадра по проходам стенд не даёт, поэтому точного ответа, какой проход подорожал на пикселях травы и
-  дороги, у меня нет.
+- **Without tracing, the fence is maintained even after the merger** (1,01–1,22). The sun beam of grass is working there too,
+  so the biggest increase isn't his.
+- **With `main` trace itself, without a road, stands on the doorstep:** 1,498  2 and 1,485 in the form of 4, the worst runs
+  1,62 and 1,72.
+- **The road adds to that** about 0,07 ms on `far` and 0,2–0,6 on the form of 5 (following table).
+- **One pair without short shading of probes**  4 and 5 return to 1,49 and 1,44, and the price of the road is higher
+   5 - the former form of 0,23. This is an argument, not a proof: the pair is one and the 2 is in it — 1,60.
+- **Post-merger test bench is noisier:** the difference between runs - up to 0,5 ms on the types 4 and 5 vs 0,1–0,2 before
+  merger. The second pair without tracing is not removed: the Ryzen queue was taken by someone else’s background application.
+- The frame breakup along the aisles of the test bench does not give, therefore, an exact answer, which passage has risen in price on the pixels of grass and
+  I don't have any.
 
-**Сама дорога** — вид минус тот же вид с `grass parts 16384` в том же прогоне:
+**The road** — view minus the same view as `grass parts 16384` in the same run:
 
-| | Вид 1 | Вид 3, `far` | Вид 5 |
+| | Type 1 | Type 3, `far` | Type 5 |
 |---|---|---|---|
-| До слияния, с трассировкой | −0,062; −0,006 | +0,113; +0,093 | +0,223; +0,212 |
-| До слияния, `OPENGOTHIC_RT=0` | +0,034; +0,002 | +0,049; +0,068 | +0,212; +0,189 |
-| После слияния, с трассировкой | +0,019; +0,025; +0,018; −0,040 | +0,066; +0,073; +0,068; +0,069 | +0,373; +0,458; +0,220; +0,679 |
-| После слияния, без затенения зондов | +0,036 | +0,064 | +0,226 |
-| После слияния, `OPENGOTHIC_RT=0` | +0,019 | +0,033 | +0,163 |
+| Before the merger, with traces | −0,062; −0,006 | +0,113; +0,093 | +0,223; +0,212 |
+| Before the merger, `OPENGOTHIC_RT=0` | +0,034; +0,002 | +0,049; +0,068 | +0,212; +0,189 |
+| After the merger, with traces | +0,019; +0,025; +0,018; −0,040 | +0,066; +0,073; +0,068; +0,069 | +0,373; +0,458; +0,220; +0,679 |
+| After the merger, no probe shading | +0,036 | +0,064 | +0,226 |
+| After the merger, `OPENGOTHIC_RT=0` | +0,019 | +0,033 | +0,163 |
 
-Та же разница на `main`, где бит ничего не делает, после слияния гуляет от −0,13 до +0,26 на виде 5 — это шум
-замера.
+The same difference on `main`, where the bit does nothing, after the merger, goes from −0,13 to +0,26 in the form of 5 - it's noise
+measurement.
 
-**Рывки.** Наибольший кадр на проходе (вид 4) — 40–42 мс в большинстве прогонов и `main`, и ветки (после слияния:
-`main` 41,8; 41,0; 40,8; ветка 40,4; 41,0 и два прогона 15,5 и 12,0). Он есть и без дороги; 99-й перцентиль кадра
-— 8–10 мс на обеих сторонах. Дорога рывка не добавляет.
+**Snapshots.** The largest frame on the aisle (4) — 40–42 ms in most runs of both `main` and branch (after merging:
+`main` 41,8; 41,0; 40,8; branch 40,4; 41,0 and two runs of 15,5 and 12,0). He's out of the way; 99-I percentile of the frame
+— 8–10 pr both sides. The road's a jerk doesn't add.
 
-**Память текстур:** +24,7 МиБ (два слоя `road_crust` 4 м и `road_loose` 3 м в `2048 px` со всеми мипами — **21,33 МиБ** / 22,37 МБ; пять троек карт ленты `512 px` — 3,33 МиБ). Для сравнения по двум слоям дороги: `1024 px` — **5,33 МиБ** (5,59 МБ), `2048 px` — **21,33 МиБ** (22,37 МБ), `4096 px` — **85,33 МиБ** (89,48 МБ).
+**Texture memory:** +24,7 MiB (two layers `road_crust` 4 m and `road_loose` 3 m  `2048 px` with all mips – **21,33 MiB** / 22,37 MB; five card trips of the tape `512 px` — 3,33 MiB). For comparison, two layers of the road: `1024 px` — **5,33 MiB** (5,59 MB) `2048 px` — **21,33 MiB** (22,37 MB) `4096 px` — **85,33 MiB** (89,48 MB).
 
-**Проверка размера слоёв 1024 / 2048 / 4096 px (2026-11-30, [#1410](https://github.com/kaifaty/GothicAI/issues/1410) закрыт).**
-Снято тем же заходом, что и земля луга (Ryzen, RTX 3080, 2560×1440, `cloth wind calm`, сборка `main` `19211d913`), кропы 1:1 (`720×540` px):
+**Layer size check 1024 / 2048 / 4096 px (2026-11-30, [#1410](https://github.com/kaifaty/GothicAI/issues/1410) closed closed).**
+The land is the same as the land of the meadow (Ryzen, RTX 3080, 2560×1440, `cloth wind calm`, assembly `main` `19211d913`), crops 1:1 (`720×540` px):
 
-| Вид (кроп 1:1) | 1024 ↔ 2048 (ср. / >10) | 2048 ↔ 4096 (ср. / >10) | Резкость (Laplacian RMS): 1k / 2k / 4k | Вывод |
+| Species (Crop 1:1) | 1024 ↔ 2048 (pp. / >10) | 2048 ↔ 4096 (pp. / >10) | Sharpness (Laplacian RMS): 1k / 2k / 4k | Conclusion |
 |---|---|---|---|---|
-| `track-low` (70 см над колеёй) | 10,20 / 36,7 % | 8,14 / 25,8 % | 13,70 / 23,11 / 32,92 | `1024` мылится и даёт грубую границу перехода корки и рыхлой земли; `2048` чётко держит корку и камни; `4096` на 70 см ещё добавляет мелкие трещины |
-| `track-along` (игровая камера) | 4,41 / 8,3 % | 3,70 / 4,7 % | 40,52 / 41,15 / 39,69 | `1024` чуть мягче у сапог; `2048` и `4096` с игровой камеры неразличимы |
+| `track-low` (70 cm over-rout) | 10,20 / 36,7 % | 8,14 / 25,8 % | 13,70 / 23,11 / 32,92 | `1024` washing and gives a rough border of the transition of crust and loose earth; `2048` clearly holds the crust and stones; `4096`  70 cm adds small cracks |
+| `track-along` (play-camera) | 4,41 / 8,3 % | 3,70 / 4,7 % | 40,52 / 41,15 / 39,69 | `1024` softer on the boots; `2048`  `4096` from the game camera is indistinguishable |
 
-Выбор **`2048 px` подтверждён для игры**: `1024 px` портит крупный план колеи и шов смешения слоёв, а `4096 px` виден только на сверхнизкой камере `track-low` (70 см) и не даёт выигрыша на игровой камере `track-along` при цене **+64 МиБ** сверх `2048 px`.
+Choice **`2048 px` play-confirmed**: `1024 px` spoils the close-up of the track and seam of the layer mixing? `4096 px` it is only visible on an ultra-low camera `track-low` (70 cm) and does not give a win on the game camera `track-along` price **+64 MiB** beyond `2048 px`.
 
-![кроп 1:1 track-low: 1024, 2048 и 4096 px](shots/sizes-track-low.jpg)
-![кроп 1:1 track-along: 1024, 2048 и 4096 px](shots/sizes-track-along.jpg)
+![ 1:1 track-low: 1024, 2048 and QQ 4096 px](shots/sizes-track-low.jpg)
+![ 1:1 track-along: 1024, 2048 and QQ 4096 px](shots/sizes-track-along.jpg)
 
-### Что не так
+### What's wrong
 
-1. **Ограждение цены после слияния с `main`** — 1,82 и 1,88 мс с трассировкой на видах 4 и 5. См. выше; нужно
-   решение ведущего. Долг [#1480](https://github.com/kaifaty/GothicAI/issues/1480).
-2. **Развилка.** Ближняя ветка `PATH_06_TCROSS` на `track-cross` — светлое ложе без колей, 1,13 от «было» по
-   яркости (оттенок и хрома те же: 62,5° → 62,4°, 46,3 → 46,9). Колеи обрываются у стыка.
-3. **Тропа `PATH_05`.** Яркость 0,72 от «было», оттенок 90,3° → 80,7°, хрома 50,9 → 43,0: тропа стала землёй
-   колеи, а не соломенной. Корку пришлось увести от соломенного тона к земле дороги ради цвета колеи; тон тропы
-   теперь держит одна карта `tint`, и её не хватает.
-4. **Конец `PATH_06_END`** — одна колея вместо двух.
-   По правилу ведущего (пункты 2–4) такие куски оставляют с одним `verge`, если они не сходятся с одной правки
-   карты. Я их не переключал: единственная пересъёмка ушла на цвет. Нужен ответ — оставить как есть или вернуть
-   этим трём текстурам краску.
-5. **Колеи при низком солнце не читаются рельефом:** тени на дне нет. Параллакс и контактные тени — отдельная
-   задача, как договорено.
-6. **Вне луга, в тени** (`track-rock`, `track-sweet`) дорога площе и беднее нарисованной.
-7. **Колеи вблизи темнее замысла** (рыхлая к корке 0,32–0,53 при цели 0,5–0,7), **вдоль колеи дорога на 4° желтее
-   и на 5 % бледнее** «было», зелень плеч слабая.
-8. **Кадры и таблицы сняты до слияния с `main`.** Солнечный луч травы и короткое затенение зондов из `main`
-   меняют и «было», и «стало»; пара после слияния не снята.
-9. **Ночная фаза стенда** (`night-2`, 1,6–3,1 из 255 между прогонами) не разобрана.
+1. **Price protection after merger with `main`** — 1,82 and 1,88 ms with traceability on the types 4 and 5. See above; needle
+   decision leading. Duty [#1480](https://github.com/kaifaty/GothicAI/issues/1480).
+2. **Fork.** The near branch `PATH_06_TCROSS` on `track-cross` - light bed without ruts, 1,13 from "was" on the
+   brightness (color and chromium are the same: 62,5° → 62,4°, 46,3 → 46,9). The ruts break at the junction.
+3. **Pathway `PATH_05`.** Brightness 0,72 from "was", shade 90,3° → 80,7°, chromium 50,9 → 43,0: the trail became the ground
+   ruts, not straw. Cork had to be led away from the straw tone to the ground for the color of the track; trail-tongue
+   now one `tint` card is holding and it is missing.
+4. **The End `PATH_06_END`** — one-track.
+   According to the master rule (2–4 points), such pieces are left with one `verge`, if they do not converge with one edit
+   map. I didn't switch them: the only reshoot went to color. The answer is to leave it as it is or return it
+   these three textures paint.
+5. **The ruts at low sun are not read by relief:** no shadow at the bottom. Parallax and Contact Shadows – Separate
+   task as agreed.
+6. **Outside the meadow, in the shadows** (`track-rock`, `track-sweet`) road is squarer and poorer than painted.
+7. **Ruts nearer than the design** (loose to the crust of 0,32–0,53 at the target of 0,5–0,7), ** along the track the road on 4° is yellower
+    5 % paler than ** "was,"green shoulders are weaker.
+8. **Tables and tables taken before the merger with `main`.** Sun beam of grass and short shading of probes from `main`
+   they change "was"and "became."; pair not removed after merger.
+9. **Night phase of the test bench** (`night-2`, 1,6–3,1  255 between runs) not disassembled.
 
-### Проверки
+### Checks
 
-- `gothic-material-texture-test` — 821 653 проверки (после второго слияния — 821 629): разбор `track` (три части, все карты, `tile_m`, `wander`,
-  `fade`, `ragged`, их отказы), `ground.border`, запреты сочетаний, упаковка ведра. `gothic-grass-test` —
-  21 324 509. Оба на коде после каждого из двух слияний, с первого запуска, сборка и запуск на Ryzen
+- `gothic-material-texture-test` — 821 653 (821 629)after second merger: `track` (parsing three parts, all cards, `tile_m`, `wander`,
+  `fade`, `ragged`, their failures), `ground.border`, bans on combinations, bucket packaging. `gothic-grass-test` —
+  21 324 509. Both are on code after each of the two mergers, with the first run, build and run on Ryzen
   (`MAC_BUILD=0`).
-- `glslangValidator` — шесть вариантов `materials/main.frag` (обычный, `SIMPLE_MAT`, `ATEST`; с `BINDLESS` и
-  без), ошибок нет.
-- `scripts/island.sh` — код 0 после каждого из двух слияний: 900 кадров, 1481 путь, запретных нет. Запущен, потому что ветка правит файлы слоя
+- `glslangValidator` — six variants of `materials/main.frag` (ordinary, `SIMPLE_MAT`, `ATEST`; with `BINDLESS` and
+  )without, no errors.
+- `scripts/island.sh` —  0 code after each of two mergers: 900 frames, 1481 path, no prohibited. Launched because the branch edits the layer files
   `platform` (`drawbuckets`, `material`, `resources_textures`, `grasstrack.h`).
-- `scripts/check.py run` выбрал `scripts/tests/test_perf_report.py` (правка `perf_report.py`: пятый вид и
-  повторный замер вида `view-N-<метка>`) — 32 теста прошли, один из них новый, на разбор имени отрезка.
-- `scripts/debt.py check`, `scripts/engine_layers.py check`, `scripts/commit_identity.py check` — чисто.
-- Съёмки: проба A–D; первая съёмка; проба E; вторая съёмка; три пробы цвета; итоговая съёмка стенда дороги и
-  стенда луга на обеих сторонах, прогоны без привыкания глаза, ветка на старом наборе. `perf.sh meadow`: до
-  съёмки, четыре пары на итоговом коде до слияния, после слияния — четыре пары с трассировкой, по два прогона
-  `main` с травой и ветки без солнечного луча, пара без затенения зондов и пара без трассировки.
-- Стенд: простаивающее соединение SSH с Ryzen рвётся через 60 с; свои вызовы шли через обёртку с
-  `ServerAliveInterval`. Один прогон цены и одна пара не дождались очереди и были повторены или пропущены.
+- `scripts/check.py run` selected `scripts/tests/test_perf_report.py` ( `perf_report.py`: fifth type and
+   `view-N-<метка>`) — 32 test passed, one of them new, to parse the name of the segment.
+- `scripts/debt.py check`, `scripts/engine_layers.py check`, `scripts/commit_identity.py check` — purely.
+- Shooting: A sample–D; first-shot; sample E; second-shot; three-colour; the final image of the road and
+  test bench of a meadow on both sides, runs of an unaddicted eye, a branch on an old set. `perf.sh meadow`: up to
+  shooting, four pairs on the final code before the merger, after the merger - four pairs with trace, two runs each
+  `main` with grass and branches without a sunbeam, a pair without shading probes and a pair without tracing.
+- Stand: SSH idle connection to Ryzen breaks through 60 s; they were calling through the wrapper with
+  `ServerAliveInterval`. One run price and one pair did not wait for the queue and were repeated or missed.
 
-### Ограничения
+### Limitations
 
-- **Только bindless и только с травой:** без bindless и с `OPENGOTHIC_GRASS=0` дорога нарисованная. На Metal в
-  игре не проверялось ([#1479](https://github.com/kaifaty/GothicAI/issues/1479)).
-- **Край ленты вне луга остаётся нарисованным** — там, где сосед не назван в `verge.of`. Принято ведущим для
-  черновика; виды — `track-rock`, `track-sweet`. Фильтра по месту нет: запись действует всюду, где лежит текстура.
-- **Колея без глубины:** ни параллакса, ни контактных теней; рельеф — нормали и затенение.
-- **Нет:** луж, следов, декалей, травы на середине, камней предметами.
-- **`track` не сочетается** с `projection`, `foliage`, `grass`, `window` и `antitile`; `ground.border` требует
+- ** bindless only and grass only:** without bindless and with `OPENGOTHIC_GRASS=0` road drawn. On Metal in
+  game untested ([#1479](https://github.com/kaifaty/GothicAI/issues/1479)).
+- **The edge of the ribbon outside the meadow remains painted** — where the neighbor is not named in `verge.of`. Accepted by the presenter
+  draft; species — `track-rock`, `track-sweet`. No filter in place: the record is valid wherever the texture is.
+- **A rut without depth:** no parallax, no contact shadows; relief - normal and shading.
+- **No:** puddles, footprints, decals, grass in the middle, stones with objects.
+- **`track` non-combinable**  `projection`, `foliage`, `grass`, `window`, and `antitile`; `ground.border` demand
   `ground`.
-- **Числа материала записаны дважды:** константы `grass_track.glsl` повторены в сборщике руками
-  ([#1478](https://github.com/kaifaty/GothicAI/issues/1478)). Размер слоёв `2048 px` проверен тройкой кадров
-  1024/2048/4096 px 2026-11-30 ([#1410](https://github.com/kaifaty/GothicAI/issues/1410) закрыт; для сверхкрупного плана с 70 см запас в 4k-сканах есть, ценой +64 МиБ).
-- **Набор `meadow-road-1` — черновик** в `~/.local/share/gothic-ai/content-staging/` на Mac, в рабочем
-  содержимом его нет. Исходные кадры съёмок, по которым считаны таблицы, — в `runs/` рядом с клипами.
+- **Numbers of material recorded twice:**  `grass_track.glsl` constants repeated in the assembler by hand
+  ([#1478](https://github.com/kaifaty/GothicAI/issues/1478)). The size of the `2048 px` layers is checked by three frames
+  1024/2048/4096 px 2026-11-30 ([#1410](https://github.com/kaifaty/GothicAI/issues/1410) closed; for a super-close-up plan with 70 cm stock in 4k scans is, at a price of +64 MiB).
+- ** `meadow-road-1` set - draft**  `~/.local/share/gothic-ai/content-staging/` on Mac, in working
+  contents are not. The original frames of the shooting, which read the tables, in `runs/` next to the clips.
 
-Ниже — заметка-замысел первого хода, как она была принята. Где сборка от неё отошла, сказано в этом разделе.
+Below is a note-concept of the first move, as it was accepted. Where the assembly left it, it is said in this section.
 
-## Что лечим
+## What we treat
 
-Дорога через луг — текстура 512 px на ленте шириной около 3,9 м: 134 пикселя на метр, плоская, колеи нарисованы.
-Рядом лежит земля луга: 512 пикселей на метр, с рельефом. Между ними — полоса обочины из земли луга, которая у
-своего конца упирается в краску. Цели задачи:
+Road through the meadow - texture 512 px on a ribbon about 3,9 m wide: 134 pixel per meter, flat, tracks drawn.
+Nearby lies the meadow land: 512 pixels per meter, with relief. Between them is a strip of land of the meadow, which
+it's the end of the paint. Objectives of the task:
 
-- **А.** Колея — настоящая: сухая светлая корка с трещинами и камешками, две колеи, натоптанная середина, рыхлая
-  земля у краёв; рельеф виден в полдень и при низком солнце; цвет — семья сегодняшней дороги.
-- **Б.** Дорога и обочина — одна земля: ни полосы, ни линии; дернина редеет в землю самой колеи.
-- **В.** Издали — та же дорога: яркость 0,90–1,10 от сегодняшней, та же семья цвета, без видимого повтора вдоль.
-- **Г.** Не беднее, чем было.
-- **Д.** Луг в стороне от колеи не меняется, его четыре ограждения держатся.
+- **And.** The track is real: a dry light crust with cracks and pebbles, two tracks, a trampled middle, loose
+  edgeland; the sky is visible at noon and in low sun; color: The Family of Today's Road.
+- **B.** Road and roadside are one land: no stripes, no lines; turf thins into the ground.
+- **V.** From a distance, the same road: the brightness of 0,90–1,10 from today's, the same family of colors, without any visible repetition along the way.
+- **G.** Not poorer than before.
+- **D.** The meadow is not changing, its four fences are kept.
 
-## Главное
+## Mainstream
 
-1. **Что идёт за лентой, а что лежит по миру.** У дорожного треугольника есть то, чего нет у луга: развёртка
-   ленты, `u` поперёк, `v` вдоль. Всё, у чего есть направление, — колеи, середина, плечи, край — берётся из
-   маленькой карты в развёртке ленты. Всё, у чего направления нет, — корка, трещины, камешки, рыхлая земля —
-   лежит по мировым x и z, как слои луга. Поэтому на повороте и на развилке спорить нечему: слои по миру не знают
-   о направлении, а карта ленты поворачивает вместе с сеткой.
-2. **Два слоя по миру из двух сканов, которые уже лежат на диске:** корка (`dry_ground_rocks`) и рыхлая земля
-   (`dry_mud_field_001`). Где какой — говорит карта ленты, а границу между ними двигают высоты слоёв и шум по
-   миру, как у дернины и земли луга.
-3. **Одна земля с обочиной — это рыхлый слой дороги.** На полосе у луга земля луга уступает ему место; языки
-   дернины лежат уже на нём. Со стороны луга, в зарубках до полуметра от границы, земля тоже становится этим
-   слоем: он лежит по миру, поэтому через ребро сетки переходит пиксель в пиксель. Земля лысин луга остаётся
-   своей.
-4. **Вне луга край ленты остаётся нарисованным.** Запись действует всюду, где лежит текстура. Где сосед — земля
-   без своей записи (скала, лесной переход, поле), новая земля до самого ребра дала бы прямую линию — ту же
-   ошибку, что лечила земля луга. Поэтому у края ленты материал уходит в свою нарисованную кромку, а полоса у
-   луга эту кромку закрывает.
-5. **Цена дороги мала там, где дороги в кадре мало.** На `far` это 3–5 % кадра — оценка +0,01…0,03 мс при запасе
-   без трассировки 0,16 мс в среднем и 0,06 в худшем прогоне. Худший для дороги вид — стоя на колее вдоль неё; в замере цены его сегодня нет,
-   предлагаю добавить.
-6. **На диске всё нужное есть.** Чего нет и что можно было бы добавить — [раздел 8](#8-чего-нет-на-диске).
+1. **What goes behind the tape and what lies around the world.** A road triangle has something a meadow doesn't: a sweep
+   tapes, `u` across, `v` along. Everything that has a direction - ruts, middle, shoulders, edge - is taken from the
+   scatter-card. Everything that has no direction is crust, cracks, pebbles, loose earth —
+   it lies along the world's x and z, like layers of meadow. Therefore, at the turn and at the fork, there is nothing to argue: the layers of the world do not know
+   about the direction, and the map of the tape rotates with the grid.
+2. **Two layers around the world of two scans that are already on the disk:** crust (`dry_ground_rocks`) and loose earth
+   (`dry_mud_field_001`). Where is which, says the map of the tape, and the boundary between them is moved by the heights of the layers and the noise on the
+   the world as of the turf and the land of the meadow.
+3. **One land with a roadside is a loose layer of road.** In the land of the land of the meadow gives way to it; language
+   the turf is already on it. From the meadow side, in the notches up to half a meter from the border, the land becomes this too
+   layer: it lies around the world, so through the edge of the grid passes the pixel into the pixel. The land of the bald meadow remains
+   his.
+4. **Outside the meadow, the edge of the ribbon remains painted.** The texture is everywhere where the texture is. Where the neighbor is the land
+   without its record (rock, forest crossing, field), the new land to the edge would give a straight line - the same
+   the mistake that the meadow land cured. Therefore, at the edge of the tape, the material goes into its drawn edge, and the stripe
+   the meadow closes this edge.
+5. **The price of the road is small where the roads in the frame are few.** On `far`, this is 3–5 % of the frame – +0,01…0,03 ms rating with stock
+   without 0,16 ms tracing average and 0,06 worst run. The worst view for the road is standing on a rut along it; it's not in the price measurement today,
+   suggest add.
+6. **There's everything on the disk.** What is not and what could be added — [section 8](#8-whats-not-on-the-disc).
 
-## 1. Как это выглядит в жизни
+## 1. Real-world appearance
 
-Числа — по памяти, сверить в сети нельзя (сеть в задаче закрыта). Числа обочины уже были в
-[заметке земли луга](../2026-11-14-meadow-ground/README.md#1-как-это-выглядит-в-жизни), здесь — сама колея.
+Numbers – from memory, you can not verify in the network (network in the task is closed). The numbers of the roadside were already in
+[grassland](../2026-11-14-meadow-ground/README.md#1-real-world-appearance), here, the rut itself.
 
-| Что | Эталон |
+| What | Reference |
 |---|---|
-| Колея телеги, от середины до середины колёс | 1,3–1,5 м |
-| Ширина одной колеи | обод 5–8 см, но колесо гуляет: наезженная колея 20–40 см |
-| Глубина на сухой плотной земле | 3–10 см; в мягких местах до 15–20 см |
-| Сечение колеи | плоское дно, стенки 30–60°, по внешнему краю валик выдавленной земли 2–4 см |
-| Середина | 60–90 см, выше дна колей на 3–10 см; посередине тропа тяглового животного 30–40 см, чуть ниже и глаже |
-| Плечи | по 30–60 см: рыхлая земля, скатившиеся камни, редкая низкая трава |
-| Вся полоса | 2,2–3 м |
-| На дне колеи | мелкая пыль и крошка слоем 0,5–2 см, вдавленный мелкий гравий 0,5–2 см, продольные бороздки; там, где высохла лужа, — многоугольники 5–15 см с трещинами 2–8 мм |
-| Корка на середине и плечах | многоугольники 3–10 см, трещины 1–5 мм; камешки 1–4 см — 20–60 на м²; камни 5–10 см — 1–3 на м², у краёв чаще |
-| Трава у края | кочки 5–20 см заходят на 20–50 см, край волнуется с шагом 0,5–3 м, к колее трава ниже и реже и нависает над краем на 5–15 см |
-| Цвет | сухая почва 0,10–0,25 линейной яркости; дно колеи отличается от корки на 20–40 % |
+| Cart track, mid-to-mid-wheels | 1,3–1,5 m |
+| One-gauge width | rim 5–8 cm, but the wheel walks: worn-out track 20–40 cm |
+| Depth on dry, dense earth | 3–10 cm; in soft places up to 15–20 cm |
+| Cross-section of the track | flat bottom, walls 30–60°, on the outer edge of the roller of the extruded earth 2–4 cm |
+| Mid-point | 60–90 cm, above the bottom of the tracks at 3–10 cm; in the middle of the trail of the draft animal 30–40 cm, slightly lower and smoother |
+| Shoulders |  30–60 see: loose earth, rolled stones, rare low grass |
+| The whole lane | 2,2–3 m |
+| At the bottom of the rut | fine dust and crumb layer 0,5–2 cm, indented fine gravel 0,5–2 cm, longitudinal grooves; where the puddle has dried up, - polygons 5–15 cm with cracks 2–8 mm |
+| Cork on the middle and shoulders | polygons 3–10 cm, cracks 1–5 mm; stones 1–4 cm - 20–60 per m²; stone-stone 5–10 sm 1–3 on m² edges more often |
+| Grass by the edge |  5–20 cm bumps come on 20–50 cm, the edge is worried with a step of 0,5–3 m, to the track the grass is lower and less frequent and hangs over the edge on 5–15 cm |
+| Colour | dry soil 0,10–0,25 linear brightness; the bottom of the track is different from the crust on 20–40 % |
 
-Две оговорки, которые важны для замысла:
+Two clauses that are important to the design:
 
-- **В жизни сухая пыль в колее часто светлее корки.** У игры наоборот: колеи тёмные, красно-бурые, середина
-  светлая. Берём семью игры — так задано целью А.
-- **Рельеф при низком солнце в жизни читается тенями.** Стенка 5 см при солнце в 10° над горизонтом бросает тень
-  28 см, то есть колея целиком в тени. Карта нормалей тень не бросает: у нас освещённая стенка будет светлой,
-  отвернувшаяся — тёмной, а дно останется на свету. Это предел задачи, см. [«Что оставлено»](#что-оставлено).
+- **In life, dry dust in a rut is often lighter crusts.** The game is the opposite: ruts are dark, red-brown, middle
+  bright. We take the game family, that's how goal A is set.
+- **The relief at low sun in life is read by shadows.** The wall of 5 cm in the sun in 10° over the horizon casts a shadow
+  28 see, that is, the rut is entirely in the shadow. The map of normals does not cast a shadow: we have a illuminated wall will be light,
+  the dark side is dark, and the bottom is left in the light. That's the limit of the task, see. ["What's left"](#whats-left).
 
-**С 30 метров.** Пиксель кадра 2560×1440 при угле зрения около 60° по вертикали — 0,7 мрад. Камень 3 см на 30 м —
-1 мрад, а вдоль взгляда с высоты глаз земля ещё и сжата раз в 18: камни и трещины исчезают. Остаётся то, что
-крупнее 20–30 см: две тёмные полосы колей (по 10–18 пикселей шириной), светлая середина между ними, сходящиеся
-линии, пятна тона по 2–6 м и неровный край травы. Значит, дальний вид держат карта ленты и тон, а не слои.
+** 30 meters.** Pixel of the frame 2560×1440 at the angle of vision near 60° vertically - 0,7 mrad.  3 stone cm at 30 m —
+1 MRAD, and along the look from the height of the eyes the earth is also compressed once in 18: stones and cracks disappear. What remains is that
+larger than 20–30 cm: two dark track bands (by 10–18 pixels width), the light middle between them, converging
+lines, tone spots on 2–6 m and uneven edge of grass. So the far view is held by the map tape and tone, not the layers.
 
-## 2. Как это делают другие и где ловушки
+## 2. How others do it and where are the traps
 
-Всё по памяти. Проверить не удалось ничего: ни названия инструментов, ни то, что именно стоит в каких играх.
-Часть про смешивание по высоте и дальний повтор уже есть в
-[исследовании материалов ландшафта](../2026-11-12-world-detail/research/terrain_materials.md).
+All in memory. We couldn’t check anything: neither the names of the instruments, nor what exactly is worth in which games.
+Part about mixing in height and long-distance repetition is already in
+[landscape-studio](../2026-11-12-world-detail/research/terrain_materials.md).
 
-| Приём | Как устроен | Ловушки |
+| Reception | How it works | Pitfalls |
 |---|---|---|
-| Лента по сплайну (сплайны ландшафта в Unreal, дорожные инструменты CryEngine, плагины дорог Unity) | полоса сетки вдоль кривой, `u` поперёк, `v` по длине; текстура повторяется по `v`; край гасят прозрачностью вершин или маской по `u` | на внутренней стороне поворота `v` сжимается; повтор вдоль виден как ритм; без гашения края — прямая линия; развилка требует своей детали |
-| Слой ландшафта, закрашенный вдоль сплайна | дорога — один из слоёв земли по позиции мира, вес падает от оси | направления у слоя нет: колеи за дорогой не пойдут, их кладут отдельно |
-| Декали и сетки-декали колей | альбедо и нормаль поверх земли, смешиваются в G-буфере | своя система, порядок, цена; свет декали и земли расходится; у нас такой системы для земли нет |
-| Смешивание слоёв по высоте | вес плюс высота слоя, берётся тот, что выше, в узкой полосе — смесь | высоты слоёв должны быть сравнимы (ранг или нормировка); узкая полоса вдали мерцает — там переходят к обычной смеси |
-| Направление | касательная сплайна в вершинах, карта потока или развёртка ленты | у проекции по миру направления нет; всё, что вытянуто вдоль, должно жить в пространстве ленты |
-| Повтор вдоль ленты | второй слой другого масштаба; шум тона по миру до ±15 %; детали по миру, а не по ленте; маска с шумом; камни и кочки предметами; поворот ячеек, шестиугольная укладка | шестиугольная укладка стоит трёх выборок и съедает контраст; у слоя, который видно издали, не должно быть крупных примет |
-| Переход дорога — земля | спад веса у края с шумом и высотой; плотность травы от расстояния до дороги | порог без шума — вторая прямая линия; нарисованная трава рядом с настоящей |
-| Дальний вид | вдали — крупный повтор или запечённая «макро»-текстура; кэш виртуальной текстуры ради цены | у нас кэша нет; дальний слой дернины уже сделан вторым повтором |
+| Spline tape (landscape splines in Unreal, road tools CryEngine, road plug-ins Unity) | grid band along the curve, `u` across, `v` along the length; texture is repeated `v`; smeared with a clear face or a mask `u` | on the inside of the corner, `v` is compressed; repeating; without quenching the edge - straight line; fork requires its own detail |
+| Layer of landscape painted along the spline | the road is one of the layers of the earth in the position of the world, the weight falls from the axis | there is no direction in the layer: the tracks will not go behind the road, they are placed separately |
+| Decals and nets decals of ruts | albedo and normal on top of the ground, mixed in G buffer | system, order, price; light of the decal and the earth; we don't have a system like this for the land |
+| Mixing layers by height | weight plus layer height, the one above is taken, in a narrow band - a mixture | the height of the layers should be comparable (ranking or rationing); narrow strip in the distance flickering - there they go to the usual mixture |
+| Direction | tangential splice at the tops, flow map or sweep tape | there's no direction in the world; everything that is stretched along must live in the space of the tape |
+| Repeat along the ribbon | second-layer; world-wide ±15 %; world, not tape; noise-mask; stones and stones; cell turn, hexagonal stacking | hexagonal stacking costs three samples and eats contrast; the layer that can be seen from afar should not have large signs |
+| The road-land transition | weight loss at the edge with noise and height; grass density from distance to road | noiseless threshold - second straight line; sculpted grass next to the real |
+| Distant view | away - a large repetition or baked "macro" texture; cache virtual texture for price | we don't have cache; the turf has already been re-made by the second |
 
-Что из этого берём: ленту (она уже есть в сетке мира), слои по миру со смешиванием по высоте (уже есть у луга),
-шум тона по миру, детали по миру вместо ленты. Чего не берём: декали (нет системы, не в этой задаче), сплайны и
-правку сетки (форматы кусков не трогаем), шестиугольную укладку (цена).
+What we take from this: the ribbon (it is already in the grid of the world) the world is full of stains, and the earth (is full of stains),
+noise of tone around the world, details around the world instead of tape. What we do not take: decals (no system, not in this task), splices and
+editing the grid (do not touch the formats)of pieces, hexagonal styling (price).
 
-## 3. Что умеет движок сейчас
+## 3. What the engine can do now
 
-Перепись дорог — скрипт [`road_census.py`](road_census.py) рядом с заметкой: читает куски мира и пять текстур из
-базы, ничего не пишет. Числа кода — по файлам ветки на `cde546f6a`.
+Census of roads – [`road_census.py`](road_census.py) script next to note: reads chunks of the world and five textures from
+I don't write anything. Numbers of code - by file branches on `cde546f6a`.
 
-### Пять текстур — это две разные дороги
+### Five textures are two different roads
 
-| Текстура | Что нарисовано | Остров: треугольников, м² | Пилот: треугольников, м² |
+| Texture | What's drawn | Island: triangles, m² | Pilot: triangles, m² |
 |---|---|---|---|
-| `NW_NATURE_PATH_06` | две тёмные красно-бурые колеи вдоль `v`, между ними и по бокам светлая растрескавшаяся корка, по краям трава | 1633, 9453 | 401, 3018 |
-| `NW_NATURE_PATH_06_TCROSS` | то же, от колей ответвление к стороне `u`=1 | 65, 354 | 22, 175 |
-| `NW_NATURE_PATH_06_END` | колеи к `v`=1 гаснут в траву | 34, 183 | 12, 30 |
-| `NW_NATURE_PATH_05` | **не колея, а тропа:** без колей, соломенная, с серыми камнями, зелёные края шире | 299, 2362 | 67, 421 |
-| `NW_NATURE_PATH_05_TO_06` | переход: сверху тропа, снизу колея | 4, 21 | 2, 7 |
+| `NW_NATURE_PATH_06` | two dark red-brown tracks along `v`, between them and on the sides of a light cracked crust, at the edges of the grass | 1633, 9453 | 401, 3018 |
+| `NW_NATURE_PATH_06_TCROSS` | the same, from the ruts branch to the side `u`=1 | 65, 354 | 22, 175 |
+| `NW_NATURE_PATH_06_END` | rutting `v`=1 grass-fed | 34, 183 | 12, 30 |
+| `NW_NATURE_PATH_05` | **not a track, but a path:** without ruts, straw, with gray stones, green edges wider | 299, 2362 | 67, 421 |
+| `NW_NATURE_PATH_05_TO_06` | transition: top trail, bottom track | 4, 21 | 2, 7 |
 
-Цель А описывает `PATH_06`. `PATH_05` колей не имеет и в оригинале: что с ней делать — в
-[«Материале»](#41-материал) и в [вопросах](#9-вопросы-ведущему).
+Purpose A describes `PATH_06`. `PATH_05` the ruts do not have in the original: what to do with it - in
+["Material"](#41-materials) ot [matters](#9-questions-to-the-moderator).
 
-### Как лента размечена
+### Like the tape is marked
 
-| Замер, взвешен по площади | `PATH_06`, пилот | `PATH_06`, остров | `PATH_05`, пилот | `TCROSS`, пилот |
+| Measured, weighed by square | `PATH_06`, pilot | `PATH_06`, island | `PATH_05`, pilot | `TCROSS`, pilot |
 |---|---|---|---|---|
-| Метров на единицу `u` (поперёк): 5 % / медиана / 95 % | 2,91 / 3,86 / 5,66 | 2,73 / 4,00 / 6,34 | 2,66 / 3,31 / 5,70 | 3,03 / 4,84 / 6,12 |
-| Метров на единицу `v` (вдоль): 5 % / медиана / 95 % | 2,74 / 5,38 / 8,42 | 2,72 / 4,83 / 8,14 | 3,31 / 4,32 / 6,29 | 4,00 / 4,25 / 8,12 |
-| Скос осей, \|cos\|: медиана / 90 % | 0,13 / 0,40 | 0,13 / 0,41 | 0,41 / 0,67 | 0,11 / 0,17 |
-| Доля зеркальной развёртки | 0,99 | 0,89 | 1,00 | 0,77 |
-| `u` в вершинах | −0,09…1,08 | −1,08…1,24 | −0,01…1,04 | 0…1 |
-| Уклон: медиана / наибольший | 8,6° / 39,5° | 7,2° / 48,1° | 6,0° / 18,0° | 2,9° / 11,6° |
+| Meters per unit `u` (cross): 5 % / median / 95 % | 2,91 / 3,86 / 5,66 | 2,73 / 4,00 / 6,34 | 2,66 / 3,31 / 5,70 | 3,03 / 4,84 / 6,12 |
+| Meters per unit `v` (along): 5 % / median / 95 % | 2,74 / 5,38 / 8,42 | 2,72 / 4,83 / 8,14 | 3,31 / 4,32 / 6,29 | 4,00 / 4,25 / 8,12 |
+| Bevel axes \|cos\|median / 90 % | 0,13 / 0,40 | 0,13 / 0,41 | 0,41 / 0,67 | 0,11 / 0,17 |
+| Share of mirror scanning | 0,99 | 0,89 | 1,00 | 0,77 |
+| `u` top-to-top | −0,09…1,08 | −1,08…1,24 | −0,01…1,04 | 0…1 |
+| Slope: median/highest | 8,6° / 39,5° | 7,2° / 48,1° | 6,0° / 18,0° | 2,9° / 11,6° |
 
-Что из этого следует:
+What does this mean:
 
-- **Поперёк лента растянута вдвое, вдоль — втрое.** Один повтор вдоль — от 2,7 до 8,4 м. Всё, что нарисовано в
-  развёртке ленты и имеет рисунок вдоль `v`, тянется втрое, а на внутренней стороне поворота сжимается. Значит, в
-  карте ленты вдоль `v` может лежать только плавное: колея, которая слегка гуляет, но не камни и не трещины.
-- **Ширина колеи в сантиметрах гуляет вместе с шириной ленты** — как и у нарисованной сегодня. Колея в 0,36 `u`
-  — это 1,05 м на узкой ленте и 2,04 м на широкой. Лечить это нечем, кроме правки сетки; принимаем.
-- **`u` бывает вне 0…1** (на острове до −1,08 и 1,24, в пилоте до −0,09 и 1,08): там текстура заворачивается.
-  Карта ленты читается с тем же повтором, что и сама текстура, поэтому ведёт себя так же.
-- **Развилка лежит в обеих ориентациях** (зеркальных 77 %), у `PATH_06` на острове зеркальных 89 %. Стык двух
-  кусков может прийтись зеркально. Симметричный относительно `u`=0,5 профиль колеи снимает вопрос.
-- **Четверть вершин `PATH_06` в пилоте лежит внутри ширины ленты** (313 из 1203 углов с `u` от 0,02 до 0,98):
-  лента — не одна пара треугольников на шаг. На замысел это не влияет: `u` интерполируется.
+- **The ribbon is stretched twice across, along - three times.** One repeat along the way from 2,7 to 8,4 m. Everything that's drawn in
+  the strip and has a pattern along `v`, stretches three times, and on the inside of the turn is compressed. So, in
+  the map of the tape along the `v` can only lie smooth: a track that walks slightly, but not stones and cracks.
+- **The width of the track in centimeters walks along with the width of the ribbon** — like the one painted today. Rout in 0,36 `u`
+  — this is 1,05 m on narrow tape and 2,04 m on wide. There is nothing to cure except the grid; accept.
+- **`u` out-of-body 0…1** (on the island to −1,08 and 1,24, in the pilot to −0,09 and 1,08): there the texture wraps.
+  The map of the tape reads with the same repetition as the texture itself, so behaves the same way.
+- **The fork lies in both orientations** (77 %)mirror, `PATH_06` on the island of mirror 89 %. The junction of two
+  the pieces may be mirrored. symmetrical relative `u`=0,5 track profile removes question.
+- **A quarter of the tops of the `PATH_06` in the pilot lie inside the width of the ribbon** (313 from 1203 angles with `u` from 0,02 to 0,98):
+  A ribbon is not one pair of triangles per step. This does not affect the design: `u` is interpolated.
 
-Нарисованная `PATH_06` по полосам `u` (линейный цвет; 3,86 м на единицу `u`):
+Drawn by `PATH_06` by `u` (bands linear color; 3,86 m per unit `u`):
 
-| Полоса | `u` | Яркость | Оттенок | Насыщенность |
+| The stripe | `u` | Brightness | The shade | Saturation |
 |---|---|---|---|---|
-| Вся текстура | 0…1 | 0,0784 | — | — |
-| Земля без травяных краёв | 0,14–0,86 | 0,0727 | 27,9° | 0,64 |
-| Середина | 0,47–0,56 | 0,0994 | 31,9° | 0,66 |
-| Левая колея | 0,28–0,44 | 0,0553 | 24,1° | 0,63 |
-| Правая колея | 0,59–0,72 | 0,0499 | 19,8° | 0,61 |
-| Плечи | 0,09–0,22 и 0,81–0,91 | 0,097 и 0,104 | 39° и 35° | 0,71 и 0,67 |
-| Нарисованная трава | до 0,06 и от 0,94 | 0,0764 | 50,4° | 0,83 |
+| All texture | 0…1 | 0,0784 | — | — |
+| A land without grassy edges | 0,14–0,86 | 0,0727 | 27,9° | 0,64 |
+| Mid-point | 0,47–0,56 | 0,0994 | 31,9° | 0,66 |
+| Left rut | 0,28–0,44 | 0,0553 | 24,1° | 0,63 |
+| Right track | 0,59–0,72 | 0,0499 | 19,8° | 0,61 |
+| Shoulders | 0,09–0,22 and 0,81–0,91 | 0,097 and 0,104 | 39° and 35° | 0,71 and 0,67 |
+| Painted grass | to 0,06 and from 0,94 | 0,0764 | 50,4° | 0,83 |
 
-Колеи стоят на `u` ≈ 0,36 и 0,68 — 1,22 м между серединами на средней ленте; каждая шириной 0,5–0,6 м. Нарисованная
-трава переходит в землю к `u` ≈ 0,125 (0,48 м). Яркость рядов вдоль `v` — от 0,05 до 0,087: крупных примет вдоль
-у текстуры почти нет. У `PATH_05` земля (`u` 0,22–0,78) — 0,1075, оттенок 42,3°, насыщенность 0,71: светлее и
-желтее; зелёные края — до `u` ≈ 0,19 (0,63 м).
+The tracks are on `u` ≈ 0,36 and 0,68 — 1,22 m between the middle on the middle tape; each with a width of 0,5–0,6 m. Painted
+grass passes into the ground to `u` ≈ 0,125 (0,48 m). Brightness of rows along `v` from 0,05 up to 0,087: major signs along
+texture is almost non-existent.  `PATH_05` has a land (`u` 0,22–0,78) — 0,1075,  42,3°, 0,71 saturation: lighter and lighter
+yellowish; green edges - up to `u` ≈ 0,19 (0,63 m).
 
-### Что лежит рядом с дорогой
+### What lies next to the road
 
-По длине общих рёбер, метры:
+The length of the common ribs, meters:
 
-| Дорога | Пилот | Остров |
+| Road | Pilot | island |
 |---|---|---|
-| `PATH_06` | всего 1741: луг `WALDBODEN_03` 1331 (76 %), развилка 103, `SWEETGRASS_01` 66, `WALDBODEN_TRANS_01` 53, скала `STEIN_02…04` 96, `PATH_07` 27, поле `ACKER_02` 16 | всего 5826: луг 4116 (71 %), `SWEETGRASS_01` 507, развилка 232, поля `ACKER_01…04` 262, скала `STEIN_*` 306, `WALDBODEN_TRANS_01` 99 |
-| `PATH_05` | всего 307: луг 149, `WALDBODEN_TRANS_01` 94, скала 63 | всего 1553: луг 1119 (72 %), `WALDBODEN_TRANS_01` 181, скала 206 |
-| `TCROSS` | всего 151: `PATH_06` 103, луг 37, `END` 7, поле 5 | всего 319: `PATH_06` 232, луг 69 |
-| `END` | всего 31: луг 9, `PATH_07` 9, развилка 7, доски и балки города 6 | всего 184: луг 90, `PATH_06` 38, `SWEETGRASS_01` 13 |
+| `PATH_06` |  1741: `WALDBODEN_03` 1331 (76 %) meadow, 103, `SWEETGRASS_01` 66, `WALDBODEN_TRANS_01` 53,  `STEIN_02…04` 96, `PATH_07` 27, field `ACKER_02` 16 |  5826: 4116 (71 %), `SWEETGRASS_01` 507,  232 fork, `ACKER_01…04` 262 field, rock `STEIN_*` 306, `WALDBODEN_TRANS_01` 99 |
+| `PATH_05` |  307: 149, `WALDBODEN_TRANS_01` 94, rock 63 |  1553: 1119 (72 %), `WALDBODEN_TRANS_01` 181, rock 206 |
+| `TCROSS` |  151: `PATH_06` 103,  37, `END` 7, field 5 | total 319: `PATH_06` 232, meadow 69 |
+| `END` |  31: 9, `PATH_07` 9, 7 fork, city boards and beams 6 | all 184: meadow 90, `PATH_06` 38, `SWEETGRASS_01` 13 |
 
-Запись луга действует на `WALDBODEN_03` по всему острову, поэтому три четверти края дороги всюду — граница с
-землёй, у которой есть трава и слои. Остальное — земля без записи: в пилоте около 260 м края `PATH_06` (15 %).
+The meadow record operates on `WALDBODEN_03` throughout the island, so three-quarters of the road's edge is everywhere - the border with the island
+land that has grass and layers. The rest is land without record: in the pilot about 260 m edge `PATH_06` (15 %).
 
-Куски пилота, координаты игры в сантиметрах (x у GLB с обратным знаком): развилка — 11 треугольников у
-`36923 3779 −2593` и 7 у `39757 3800 −3088`; конец — 8 треугольников у `36973 3794 −3133` и 4 у `38597 3821 −2220`;
-переход `05_TO_06` — у `37779 3440 1191`; `PATH_05` — у `37939 3323 2801` и выше по склону. `PATH_06` у скалы
-`STEIN_04` — у `30288 3298 6056`, у `SWEETGRASS_01` — у `41326 3106 −10954`: оба места внутри прямоугольника пилота,
-но вне луга.
+Pilot pieces, game coordinates in centimeters (x in GLB with reverse sign): fork - 11 triangles at
+`36923 3779 −2593` and 7 at `39757 3800 −3088`; end - 8 triangles in `36973 3794 −3133` and 4  `38597 3821 −2220`;
+ `05_TO_06` transition - y `37779 3440 1191`; `PATH_05` — at `37939 3323 2801` downhill. `PATH_06` rockside
+`STEIN_04` —  `30288 3298 6056`, `SWEETGRASS_01`, `41326 3106 −10954`: both seats inside the pilot's rectangle,
+but outside.
 
-### Что запись и шейдер уже знают на дорожном треугольнике
+### What the recording and shader already know on the road triangle
 
-- **Пиксель дороги** в проходе G-буфера ландшафта (`shader/materials/main.frag`) имеет развёртку сетки
-  (`shInp.uv`), позицию мира, нормаль и производные позиции по экрану. Нормаль карты кладёт `mappedNormal`:
-  касательные строятся из производных, зеркальная развёртка учитывается, касательных в вершинах нет.
-- **`verge`** (сегодня единственное поле пяти дорожных записей: `{"of": луг, "reach": 90, "margin": 50}`). На
-  дорожном треугольнике `grassLayers` (`shader/grass/grass_layers.glsl`) ищет ближайший отрезок границы в пределах
-  180 см (`grass_border.glsl`, буфер `L_GrassBorder`, собран при загрузке из треугольников куска). Дальше
-  `max(reach+55, margin)` пиксель не трогается. Ближе: правило покрытия (`grass_cover.glsl`, те же целые числа,
-  что у расстановки травинок) говорит, дернина это или земля; дернина — слой дернины луга; земля — слой земли
-  луга до `margin` ± 10 см с шумом, оттуда за 30 см с учётом высоты слоя уходит в нарисованную дорогу.
-- **Со стороны луга** та же функция ищет границу в пределах 80 см (`GrassCoverInside`): линия покрытия ходит от
-  −20 см (зарубка в луг) до +`reach` (язык на дорогу), рябь ±15 см, мягкость 40 см. В зарубках видна земля луга
-  без «сухой» правки лысин: её тон подогнан сборщиком к земле дороги.
-- **`ground`** — два слоя луга по миру (дернина 4 м, земля 2 м, по три карты 2048 px, высота в синем ORM) и
-  дальний повтор дернины. Только на текстуре с `grass`.
-- **`projection`** — карты материала по позиции мира тремя плоскостями (скалы); **`fringe`** — слой травы поверх
-  проекции там, где это говорит `v` сетки. Оба — для крутых поверхностей и для записей с проекцией; с `ground` и
-  `verge` не совмещаются. Дороге не подходят: ей нужна одна плоскость (сверху) и развёртка ленты, а не доли `v`.
-- **Склон:** где нормаль круче `y` = 0,50–0,65, слои уступают нарисованной текстуре. У дорог пилота уклон до
-  39,5° (`y` = 0,77) — правило их не задевает.
-- **Дальше 30 м** слои луга не берут карту нормалей; с 15 до 40 м дернина переходит на дальний повтор.
+- **pixel road** in the passage of the G landscape buffer (`shader/materials/main.frag`) has a grid sweep
+  (`shInp.uv`), world position, normal and derivative positions on the screen. Normal cards are on `mappedNormal`:
+  tangents are built from derivatives, mirror scan is taken into account, there are no tangents in the vertices.
+- **`verge`** (today is the only field of five road records: `{"of": луг, "reach": 90, "margin": 50}`). Nana
+  the `grassLayers` (`shader/grass/grass_layers.glsl`) road triangle is looking for the nearest boundary line within the
+  180 cm (`grass_border.glsl`, `L_GrassBorder` buffer, assembled when loading from the triangles of the piece). Next steps
+  `max(reach+55, margin)` pixel intact. Closer: rule of coverage (`grass_cover.glsl`, same integers,
+  what does the grass-grass) arrangement say, is it turf or earth; turf grass-layer; earth-layer
+  meadows up to `margin` ± 10 cm with noise, from there beyond 30 cm, taking into account the height of the layer, goes into the painted road.
+- **From the meadow side** the same function searches for the boundary within 80 cm (`GrassCoverInside`): the coverage line runs from
+  −20 cm (notch in the meadow) to +`reach` (language on the road), ripples ±15 cm, softness 40 cm. The ground of the meadow is visible in the notches
+  without "dry" editing bald spots: its tone is adjusted by the collector to the ground of the road.
+- **`ground`** — two layers of meadow around the world (dernyn 4 m, land 2 m, three cards 2048 px, height in blue ORM) and
+  long-drum. Only on the texture of the `grass`.
+- **`projection`** — maps of material by world position by three planes (rocks); **`fringe`** — grass-layer
+  projection where it says `v` grid. Both are for steep surfaces and for projection recordings; with `ground` and
+  `verge` not matched. The road is not suitable: it needs one plane (top) and a sweep of the tape, not a share `v`.
+- **Slope:** where normal is steeper than `y` = 0,50–0,65, the layers are inferior to the drawn texture. Pilot's roads are downhill
+  39,5° (`y` = 0,77) — rule doesn't hurt them.
+- **Further 30 m** the meadow layers don't take the map of the normals; from 15 to 40 m turf switches to long-distance repetition.
 
-### Что свободно в числах ведра
+### What's free in bucket numbers
 
-`BucketGpu` — 128 байт, запаса нет: поля переиспользуются по флагам (`common/graphics/drawbuckets.h`). Флаги
-заняты до `BK_VERGE = 0x80000`; следующий свободный бит — `0x100000`. После того как свечение окон заняло
-`0x20000`, окно и полоса делят поле `foliage`, поэтому `verge` с `window` в одной записи отвергается.
+`BucketGpu` — 128 bytes, no stock: fields are reused by flags (`common/graphics/drawbuckets.h`). Flags
+busy `BK_VERGE = 0x80000`; free-bit — `0x100000`. After the windows were lit up
+`0x20000`, the window and band divide the `foliage` field, so `verge` with `window` is rejected in one record.
 
-На ведре с `BK_GROUND` или `BK_VERGE` заняты `fringeTex` (номер карт дернины; земля — следующий), `fringeScale`
-и `fringeTop0` (повторы на сантиметр), `fringeTop1` (дальний повтор), у полосы ещё `foliage` (числа травы).
-**Свободны `fringeBottom0`, `fringeBottom1` и `foliageReach`**; `uvScale` — масштаб развёртки самой дороги. Карты
-слоёв лежат в общем списке `fringeMaps` тройками подряд (альбедо, нормаль, ORM) и доступны без привязки
-(bindless) функцией `fringeTexture`.
+On a bucket with `BK_GROUND` or `BK_VERGE`, `fringeTex` (the turf card number is occupied; land next), `fringeScale`
+ `fringeTop0` (repeat per centimeter), `fringeTop1` (distant repeat), the band has `foliage` (grass number).
+**Free `fringeBottom0`, `fringeBottom1` and `foliageReach`**; `uvScale` — scale of the road. Maps
+layers are in the general list of `fringeMaps` triples in a row (albedo, normal, ORM) and are available without binding
+(bindless) function `fringeTexture`.
 
-### Пробелы
+### Gaps
 
-- **Дорожному пикселю негде взять свой материал:** записи `verge` дают ему только слои луга на полосе.
-- **Маски по ленте нет.** Единственное, что знает о колеях, — сама нарисованная текстура.
-- **Теней от рельефа нет:** ни параллакса, ни контактных теней от карты высот. Колея глубиной 5 см останется
-  плоской по силуэту и без тени на дне.
-- **Фильтра по месту у записи нет:** она действует всюду, где лежит текстура.
-- **Как ORM.r (затенение) входит в свет, я по коду не проверял.** Земля лысин с той же картой затенения принята по
-  кадрам полудня, поэтому считаю, что работает так же; проверю первой пробой.
-- **Без bindless** слоёв нет — дорога остаётся нарисованной (решение задачи).
+- **The road pixel has nowhere to get its material:**  `verge` records give it only layers of meadow on the strip.
+- **No tape masks.** The only thing he knows about the tracks is the texture he painted.
+- **No shadows from the relief:** no parallax, no contact shadows from the elevation map. The track depth 5 cm will remain
+  flat-silhouetteed and without shadow at the bottom.
+- **There's no filter on the location of the tape:** it works wherever the texture is.
+- **How ORM.r (shading) enters the light, I did not check the code.** The land is bald with the same shading map accepted by
+  I think it’s noon, so I think it works the same way; I'll check first.
+- **No bindless** no layers – the road remains drawn solution (of the problem).
 
-## 4. Замысел
+## 4. Design intent
 
-### 4.1. Материал
+### 4.1. Materials
 
-**Два слоя по мировым x и z** — как слои луга, по три карты 2048 px, высота в синем ORM:
+**Two layers of the world's x and z** — as layers of meadow, three 2048 px cards, height in blue ORM:
 
-| Слой | Что это | Источник | Повтор | Тон в наборе |
+| Layer | Purpose | Source | Repeat | Tone in set |
 |---|---|---|---|---|
-| Корка (`crust`) | светлая сухая корка: многоугольники трещин, бледные камешки 1–4 см | скан `dry_ground_rocks` (4 м; яркость 0,214, оттенок 25,9°, насыщенность 0,72) | 4 м, тексель 2 мм | к плечам и середине сегодняшней дороги: яркость около 0,10, оттенок 33–36° |
-| Рыхлая земля (`loose`) | серо-бурая натоптанная земля в мелкой гальке и комках 1–5 см | скан `dry_mud_field_001` (3 м; яркость 0,110, оттенок 32,8°, насыщенность 0,53) | 3 м, тексель 1,5 мм | к колеям: яркость около 0,052, оттенок 22°, насыщенность 0,62 |
+| corca (`crust`) | light dry crust: polygons of cracks, pale stones 1–4 cm | scan `dry_ground_rocks` (4 m; brightness 0,214, shade 25,9°, saturation 0,72) | 4 m, tex 2 mm | shoulders and middle of today's road: brightness around 0,10, hue 33–36° |
+| Flush earth (`loose`) | gray-brown ground in fine pebbles and lumps 1–5 cm | scan `dry_mud_field_001` (3 m; brightness 0,110, shade 32,8°, saturation 0,53) | 3 m, tex 1,5 mm | to the tracks: brightness around 0,052, shade 22°, saturation 0,62 |
 
-Обоим сканам до цели нужен множитель яркости около 0,47; корке — сдвиг оттенка на 7–10° к жёлтому, рыхлой земле
-— на 11° к красному. Ни один пиксель оригинала в карты не идёт: его текстуры читаются только ради средних цветов
-полос, как в сборщике земли луга.
+Both scans need a brightness multiplier to reach the target 0,47; crust - shift of hue on 7–10° to yellow, loose earth
+— on 11° to red. No pixel of the original is in the cards: its textures are read only for the sake of middle colors
+stripes, like in a meadow-earth collector.
 
-Обработка сканов в сборщике (numpy, без Blender):
+Processing scans in the collector (numpy, without Blender):
 
-- **Убрать крупные приметы.** У `dry_ground_rocks` блоки в 1/8 повтора расходятся по яркости от 0,74 до 1,23 от
-  средней (отклонение 10,7 %), есть тёмное пятно: на ленте оно повторялось бы каждые 4 м. Всё, что длиннее 0,7 м,
-  выравнивается; у `dry_mud_field_001` отклонение 4,3 %, ему хватит того же фильтра. Крупные пятна тона вернёт
-  шум по миру, без периода.
-- **Высота** — из `disp`, ранг по уровням детализации, как пишет `landscape_fringe.write_orm`.
-- **Нормаль** — из `nor_gl`, в DXT5nm; затенение и шероховатость — из `arm`.
+- **Remove big omens.** U `dry_ground_rocks` block-in 1/8 the replays differ in brightness from 0,74 up to 1,23 from
+  medium (10,7 % deviation), there is a dark spot: on the tape it would repeat every 4 m. Anything longer than 0,7 m,
+  level out;  `dry_mud_field_001` has a deviation of 4,3 %, it will suffice the same filter. Big tone spots will bring back
+  world-wide noise, without period.
+- **Height** —  `disp`, rank by level of detail, as it says `landscape_fringe.write_orm`.
+- **Normal** — from `nor_gl`, in DXT5nm; staining and staining, from the `arm`.
 
-**Карта ленты** — три маленькие карты на каждую из пяти текстур, в развёртке сетки, 512 px:
+**Ribbon map** — three small maps for each of the five textures, in a grid sweep, 512 px:
 
-| Карта | Канал | Что несёт |
+| Map | Canal | What's on the phone |
 |---|---|---|
-| `mask` (как ORM) | R | затенение крупного рельефа: дно и стенки колеи темнее |
-| | G | износ: 0 — корка, 1 — рыхлая земля |
-| | B | своё: 1 — материал дороги, 0 — нарисованная кромка у края ленты |
-| `normal` (DXT5nm) | | уклоны крупного рельефа: стенки колей, валик, пологая середина |
-| `tint` (альбедо) | RGB | множитель цвета, 1 и ниже: красноватое дно колеи, желтоватые плечи, соломенный тон тропы |
+| `mask` (as ORM) | R | shading of large relief: the bottom and walls of the track are darker |
+| | G | wear: 0 - crust, 1 - loose earth |
+| | B |  1 - road material, 0 - painted edge at the edge of the ribbon |
+| `normal` (DXT5nm) | | slopes of large relief: the walls of the tracks, roller, gentle middle |
+| `tint` (albedo) | RGB | color multiplier, 1 and below: reddish track bottom, yellowish shoulders, straw tone of trail |
 
-Карты ленты рисует генератор (numpy) из кривых и профиля, а не из пикселей оригинала. От оригинала берётся только
-раскладка: где колеи пересекают край текстуры, куда уходит ответвление развилки, где гаснет конец — иначе куски не
-состыкуются друг с другом по рёбрам сетки. Вдоль `v` в картах только плавное: колея гуляет на ±0,02 `u` с периодом
-в один повтор, карта замкнута по `v`.
+The tape map draws a generator (numpy) from curves and profiles, not from the pixels of the original. It is only taken from the original
+layout: where the ruts cross the edge of the texture, where the fork leaves, where the end goes out - otherwise the pieces do not
+they are sliding into each other on the edges of the net. Along the `v` in the cards only smooth: the track walks on ±0,02 `u` with a period
+in one repetition, the map is closed by `v`.
 
-Профиль `PATH_06` поперёк, симметричный относительно `u` = 0,5; сантиметры — для средней ленты (3,86 м на `u`):
+ `PATH_06` profile is cross-sectional, symmetrical with respect to `u` = 0,5; centimeters for medium tape (3,86 m per `u`):
 
-| Полоса | `u` | Ширина | Что лежит |
+| The stripe | `u` | Width | What lies |
 |---|---|---|---|
-| Кромка | 0–0,02 | 8 см | нарисованная текстура |
-| Край | 0,02–0,06 | 15 см | переход к своему материалу, волнистый |
-| Плечо | 0,06–0,2675 | 80 см | рыхлая земля у края, к колее — корка; у колеи валик 2–3 см |
-| Колея | 0,2675–0,3725 | 40 см | стенки по 8 см, дно 25 см: рыхлая земля, глубина 5 см |
-| Середина | 0,3725–0,6275 | 98 см | корка; посередине тропа 45 см чуть ниже и глаже |
-| Колея, плечо, край, кромка | зеркально | | |
+| Crom | 0–0,02 | 8 cm | texture |
+| Edge | 0,02–0,06 | 15 cm | transition to its material, wavy |
+| Shoulder | 0,06–0,2675 | 80 cm | squatting the ground, and the squashing; roller-side 2–3 cm |
+| rut | 0,2675–0,3725 | 40 cm | walls on 8 cm, bottom 25 cm: loose earth, depth 5 cm |
+| Mid-point | 0,3725–0,6275 | 98 cm | corn; in the middle of the trail 45 cm slightly lower and smoother |
+| Ring, shoulder, edge, edge | mirror-like | | |
 
-Между серединами колей 0,36 `u` — 1,39 м на средней ленте (сегодня 0,32 `u`, 1,22 м, и стоят они не по середине:
-на 0,36 и 0,68). Левая колея сдвигается на 0,04 `u` (15 см), правая остаётся на месте: издали этого не видно, а
-профиль становится симметричным и шире — ближе к жизни.
+Between the middle of the 0,36 `u` — 1,39 m on the middle tape (today 0,32 `u`, 1,22 m and they are not in the middle:
+on 0,36 and 0,68). The left track is shifted to 0,04 `u` (15 cm), the right one remains in place: it is not visible from a distance, and
+the profile becomes symmetrical and wider - closer to life.
 
-**Как пиксель дороги собирается:**
+**How the pixel of the road is assembled:**
 
 ```
 своё   = mask.B; у границы с лугом — не меньше доли полосы (как сегодня: до margin ± шум, спад 30 см)
 если своё·256 + (высота слоя − ½)·140 ≤ 128 → пиксель остаётся нарисованным
 износ  = mask.G·256 + шум по миру 2,4 м ·90 + шум по миру 35 см ·40
-рыхлая = износ + (высота рыхлой − высота корки)·140 > 128        # один слой или другой, как у луга
+loose = wear + (loose height − crust height)·140 > 128        # one layer or another, like a meadow
 цвет   = альбедо слоя · tint · (1 ± 8 % шума по миру 6–10 м)
 нормаль = нормаль слоя, наклонённая уклоном карты ленты
 затенение = затенение слоя · mask.R
 ```
 
-Пиксель вблизи — один слой или другой: тогда камешки корки торчат из рыхлой земли, а не растворяются в ней. Дальше
-12–15 м, где пиксель экрана шире полосы перехода, выбор заменяется обычной смесью — иначе граница мерцает. Дальше
-30 м карты нормалей слоёв не берутся, как у луга. Шум — те же целочисленные `grassValueNoise`, без текстур.
+A pixel near is one layer or another: then pebbles of crust stick out of the loose earth, rather than dissolve in it. Next steps
+12–15 m where the screen pixel is wider than the transition band, the choice is replaced by a conventional mixture - otherwise the boundary flickers. Next steps
+30 m Normal layer maps are not taken as from a meadow. Noise – the same integer `grassValueNoise`, without textures.
 
-Решётки слоёв повёрнуты относительно осей мира (корка на 32°, рыхлая земля на −21°, числа в шейдере): на прямой
-вдоль ленты один и тот же камень тогда приходит не через 4 м по оси дороги, а через 4 м со сдвигом вбок на
-полтора-два метра — в колею, под другой слой или за край.
+Lattices of layers are rotated relative to the axes of the world (crust on 32°, loose earth on −21°, numbers in shader): on a straight line
+along the belt, the same stone then comes not through 4 m along the axis of the road, but through 4 m with a lateral shift on the road
+one and a half to two meters - in a track, under another layer or over the edge.
 
-**Что идёт за лентой, а что по миру, и как они сходятся:**
+**What goes behind the tape, and what around the world, and how they converge:**
 
-| | За лентой (карта в развёртке) | По миру |
+| | Behind the (tape map in sweep) | Peace |
 |---|---|---|
-| Что | колеи, середина, плечи, валик, край, крупные уклоны, тон полос | корка, трещины, камешки, галька, комки, пятна тона |
-| На повороте | поворачивает с сеткой; вдоль `v` рисунка нет — тянуться нечему | направления нет — поворота не замечает |
-| На развилке | своя карта с ответвлением; на рёбрах стыка профиль тот же, что у `PATH_06` | лежит сплошь, шва нет |
-| На стыке кусков | профиль симметричен: зеркальный стык совпадает | — |
+| What | ruts, middle, shoulders, roller, edge, large slopes, tone of stripes | crust, cracks, pebbles, lumps, tone spots |
+| At the turn | net-turn; there is no drawing along `v` - there is nothing to stretch | no direction - no turning, no turning |
+| Fork in the road | branch-card; the profile on the ribs is the same as the `PATH_06` | it's all there is, no seam |
+| At the junction of the pieces | profile is symmetrical: mirror joint coincides | — |
 
-Стыки проверяет сборщик числом: по каждому общему ребру двух дорожных текстур в пилоте (103 м `PATH_06` —
-развилка, 7 м развилка — конец, по 3 м у перехода) карты обеих сторон читаются в точках ребра, расхождение износа
-и тона печатается. Если раскладка развилки по сетке окажется нерегулярной и стыки не сойдутся с одной попытки
-правки, развилка, конец и переход остаются с одним `verge` (нарисованными) и уходят в отдельную задачу.
+The joints are checked by the assembler by number: for each common edge of two road textures in the pilot (103 m `PATH_06` —
+fork, 7 m fork - end, 3 m at the transition) cards of both sides are read at the edge points, the difference in wear
+and tone is printed. If the layout of the fork on the grid is irregular and the joints do not converge with one attempt
+editing, fork, end and transition remain with one `verge` (drawn) and go into a separate task.
 
-**`PATH_05` — тропа, а не колея.** Она получает те же два слоя и свою карту ленты без колей: натоптанная полоса
-`u` 0,30–0,70 (1,3 м на её ленте) с пологой ложбиной 2–3 см, рыхлая земля в ней пятнами, корка по бокам; `tint`
-ведёт тон к её соломенной земле (яркость 0,1075, оттенок 42°). `PATH_05_TO_06` — карта, в которой по `v` тропа
-переходит в колею. Колеи на тропе не рисую: их нет и в оригинале, а на стыке с `PATH_06_END` они бы обрывались.
+**`PATH_05` — path, not track.** She gets the same two layers and her tape map without ruts: a trampled stripe
+`u` 0,30–0,70 (1,3 m with a) gently hollow 2–3 cm, loose earth in it with spots, crust on the sides; `tint`
+leads to its thatched earth (0,1075 brightness, hue 42°). `PATH_05_TO_06` — map showing the `v` trail
+rutting. I do not draw ruts on the trail: they are not in the original, and at the junction with `PATH_06_END` they would break off.
 
-### 4.2. Переход к лугу
+### 4.2. Transition to the meadow
 
-Сегодня на дорожной полосе лежит земля луга и упирается в краску. Предлагаю:
+Today, on the road lane lies the land of a meadow and rests on the paint. I suggest:
 
-- **На полосе земля луга уступает рыхлому слою дороги.** Правило покрытия, языки дернины до `reach`, травинки на
-  них — без изменений (это принято). Меняется то, на чём дернина лежит и во что редеет: высота дернины
-  сравнивается с высотой рыхлого слоя, земля под языками — рыхлый слой. Плечо в карте ленты и так рыхлое, поэтому
-  у конца полосы нет ничего, во что ей упираться: за ней та же земля, дальше она по износу переходит в корку.
-  `margin` теперь значит другое: на эту ширину полоса закрывает нарисованную кромку ленты.
-- **Со стороны луга, у границы, земля — тоже рыхлый слой дороги.** В зарубках (до 55 см в луг: 20 см зарубки,
-  15 ряби, 20 мягкости) сегодня видна земля луга. Если на дорожной стороне ребра будет другой слой, по ребру
-  сетки пройдёт смена зерна — прямой отрезок до 4,85 м. Поэтому запись луга получает необязательное поле
-  `ground.border` — землю, которая лежит у границы с дорогой; в наборе это те же файлы, что `loose`. Слой лежит по
-  миру с одним повтором и поворотом по обе стороны ребра, значит, переходит через него пиксель в пиксель. Новых
-  выборок на лугу нет: рыхлый слой читается вместо земли луга, а не вместе с ней.
-- **Лысина луга остаётся со своей землёй.** Шейдер уже различает землю лысины и землю границы (вес «сухой» правки
-  `spot`). Там, где лысина подходит к колее ближе 80 см, пиксель выбирает между землёй луга и рыхлым слоем по
-  этому весу и высотам слоёв — та же схема, что у дернины с землёй, без линии.
-- **Нарисованная трава у луга не остаётся:** кромка и край ленты занимают до 0,06 `u` — 23 см на средней ленте и
-  34 см на самой широкой в пилоте, а полоса закрывает 40–60 см от границы.
+- **In the strip, the meadow land yields to the loose layer of the road.** Rule of coverage, turf languages to `reach`, grass on
+  they will not change (it their way). The change is what the turf is on and what it thins into: the height of the turf
+  the earth is compared to the height of the loose layer, the ground under the tongues is a loose layer. The shoulder in the tape card is so loose, so
+  there is nothing at the end of the strip that it rests on: behind it is the same land, then it wears out into the crust.
+  `margin` now it means something else: this width the strip covers the drawn edge of the tape.
+- **From the meadow, near the border, the land is also a loose layer of road.** In the notches (up to 55 cm in the meadow: 20 cm notches,
+  15 rifles, 20 softness) today visible land meadow. If there is another layer on the road side of the rib
+  the grid will undergo a grain change - a straight segment up to 4,85 m. Therefore, the meadow record receives an optional field
+  `ground.border` — land that lies at the border with the road; in the set, these are the same files as `loose`. The layer lies down
+  the world with one repetition and rotation on both sides of the edge, therefore, passes through it a pixel into a pixel. New
+  there are no samples in the meadow: a loose layer is read instead of the meadow land, and not with it.
+- **The bald meadow stays with its land.** Shader already distinguishes the land of the bald and the land of the border (the weight "of the" dry editing
+  `spot`). Where the baldness approaches the track closer to 80 cm, the pixel chooses between the land of the meadow and the loose layer along the way
+  and the weight and the height of the layers is the same pattern as the turf with the ground, without a line.
+- **The painted grass at the meadow does not remain:** the edge and edge of the tape occupy up to 0,06 `u` — 23 cm on the middle tape and
+  34 cm on the widest in the pilot, and the lane closes 40–60 cm from the border.
 
-Итог по вопросу задачи: на полосе земля луга уступает земле дороги; у самой границы, по обе стороны, земля одна —
-дорожная; в лысинах луга земля остаётся принятой.
+The result on the issue of the task: on the strip the land of the meadow is inferior to the ground of the road; the land is on both sides, the land is one —
+roadway; the land is still in the bald meadows.
 
-Что меняется на лугу: только пиксели земли в зарубках у границы с дорогой (до 55 см от ребра) — вместо комков земли
-луга там мелкая галька рыхлого слоя. Дернина, травинки, лысины, числа записи и правило покрытия — те же. Правило
-покрытия в `grasscover.h` и его копия в GLSL не меняются, новое правило (износ, своё) живёт только в шейдере и
-двойника на процессоре не требует: травинки стоят по старому правилу. Долг #1411 не расширяется.
+What changes to a meadow: only pixels of earth in the notches near the border with the road (up to 55 cm from the edge) - instead of clumps of earth
+squirting. Dorny, blades of grass, bald spots, record numbers and the rule of coverage - the same. Rule
+ `grasscover.h` coatings and its copy in GLSL do not change, the new rule (wear and tear, its own) lives only in the shader and the stain
+the double on the processor does not require: grasses are the old rule. Duty #1411 non-expand.
 
-### 4.3. Дорога вне луга
+### 4.3. The road outside the meadow
 
-Запись действует всюду, где лежит текстура: у скал, в лесу, у таверны, у полей.
+The recording works everywhere where the texture lies: near the rocks, in the forest, at the tavern, near the fields.
 
-- **Середина ленты всюду становится новой:** корка, колеи, середина. Это та же дорога острова, тон подогнан к
-  сегодняшней, так что на общих планах она не выпадает.
-- **Край ленты остаётся нарисованным**, где сосед — не луг: кромка `u` < 0,02 целиком, до 0,06 — переход с шумом и
-  высотой. Нарисованная трава кромки встречается с нарисованной землёй соседа так же мягко, как сегодня. Узкая
-  полоса краски (8–23 см) рядом с новой землёй — слабое место вида вне луга: это тот же стык «новая земля — старая
-  краска», что был у обочины, только уже и с переходом по высоте.
-- **Что удержано, и как.** Удержание — правилом, а не местом: полоса с дерниной и рыхлой землёй до ребра
-  появляется только у границы с землёй, названной в `verge.of`. Фильтр по прямоугольнику в движок не добавляю:
-  итоговому содержимому он не нужен, а набор — черновик и в рабочее содержимое не идёт. Пилот — рамка суда, а не
-  рамка действия, как и у записи луга.
-- **Чтобы край стал своим и вне луга,** соседней земле нужна своя запись (`SWEETGRASS_01`, `WALDBODEN_TRANS_01`,
-  поля) — это следующие задачи земли, не эта.
+- **The middle of the tape is becoming new everywhere:** crust, ruts, middle. It's the same road on the island, the tone is adjusted to
+  today, so it doesn’t fall on the general plans.
+- **The edge of the ribbon remains drawn**, where the neighbor is not a meadow: the edge of `u` < 0,02 as a whole, to 0,06 - transition with noise and
+  height. The painted edge grass meets the neighbor's painted ground as gently as it does today. Narrow
+  the paint strip (8–23 cm) next to the new land is a weak point of the species outside the meadow: it is the same "junction new land - old land
+  the paint"that was at the side of the road, only with the transition in height.
+- **What's held, and how.** Holding - the rule, not the place: a strip with sod and loose ground to the rib
+  it is only at the border with the land named in `verge.of`. I don’t add a rectangle filter to the engine:
+  the final content it is not needed, and the set is a draft and does not go into the working contents. Pilot is a courtroom, not a courtroom
+  frame of action, like the meadow record.
+- **To make the land his own and outside the meadow,** the neighboring land needs its own record (`SWEETGRASS_01`, `WALDBODEN_TRANS_01`,
+  fields) are the next tasks of the earth, not this.
 
-Вне луга снимаю два вида для сведения: `PATH_06` у скалы `STEIN_04` и у `SWEETGRASS_01` (координаты в разделе 3).
+Outside the meadow, I shoot two types for information: `PATH_06` at `STEIN_04` rock and `SWEETGRASS_01` (coordinates in section 3).
 
-### 4.4. Дальний вид и повтор
+### 4.4. Long view and repeat
 
-- **Яркость и семья цвета издали** держатся тоном слоёв и картой `tint`: с 30 м слои усредняются до своих средних,
-  а рисунок «две тёмные полосы и светлая середина» даёт выбор слоя по карте ленты. Средние подгоняются в сборщике
-  к полосам сегодняшней текстуры (таблица раздела 3), с поправкой на свет рельефа — она снимется первой пробой, как
-  `EARTH_SCREEN` у земли луга.
-- **Повтор вдоль ленты.** Периодов три, и они несоизмеримы: корка 4 м и рыхлая земля 3 м по миру (общий период
-  12 м, решётки повёрнуты), карта ленты — один повтор на 2,7–8,4 м длины, и в ней вдоль нет рисунка. Поверх —
-  шум тона и шум износа по миру без периода. Крупные приметы из сканов убраны фильтром.
-- **Мерцание.** Вдали выбор слоя заменён смесью; бледные камешки корки на 10–25 м усредняют уровни детализации.
-  Судить по клипу прохода.
-- **Дальний повтор, как у дернины, дороге не нужен:** лента узкая, с 15–40 м её слои уже усреднены.
+- **Brightness and family of colours from afar** keep the tone of the layers and the map `tint`: with 30 m, the layers are averaged to their averages,
+  a the figure "two dark stripes and a light middle" gives the choice of a layer on the map of the tape. Averages fit in the picker
+  to the bands of today's texture (3 section table), adjusted for relief light - it will be removed with the first break, as
+  `EARTH_SCREEN` grassland.
+- **Repeat along the ribbon.** Periods are three, and they are incommensurable: crust 4 m and loose earth 3 m around the (world total period
+  12 m, the lattice is turned,)the map of the tape is one repetition per 2,7–8,4 m of length, and there is no pattern along it. On top —
+  noise and noise of wear around the world without a period. Large signs from scans removed by filter.
+- **Twinkle.** Afar, the choice of layer replaced by a mixture; pale pebbles of crust at 10–25 m average levels of detail.
+  Judging by the pass clip.
+- **Long-distance repetition, like a turf, the road is not needed:** the tape is narrow, with 15–40 m its layers are already averaged.
 
-### 4.5. Запись
+### 4.5. Recording
 
-Новое поле `track` у текстуры дороги и необязательное `border` в `ground` у луга:
+New `track` field near road texture and optional `border` in `ground` near meadow:
 
 ```json
 "NW_NATURE_PATH_06.TGA": {
@@ -797,161 +797,161 @@ Ryzen, 2560×1440, полдень, тройки «выключено | было 
 }
 ```
 
-| Поле | Значение | По умолчанию |
+| Field | Value | Default |
 |---|---|---|
-| `track.crust`, `track.loose` | три карты и `tile_m` 0,25–64 м | `tile_m` 4 и 3; карты обязательны |
-| `track.ribbon` | три карты в развёртке сетки | обязательны |
-| `ground.border` | три карты и `tile_m` | поля нет — у границы лежит земля луга, как сегодня |
+| `track.crust`, `track.loose` | three cards and `tile_m` 0,25–64 m | `tile_m` 4 and 3; map mandatory |
+| `track.ribbon` | three cards in the grid | mandatory |
+| `ground.border` | three cards `tile_m` | there is no field at the border is a meadow land, as today |
 
-Правила разбора: `track` требует всех трёх частей со всеми картами; не совмещается с `projection`, `foliage`,
-`grass`, `window` и разбивкой повтора (`antitile`); с `verge` и без него допустим (без `verge` — дорога без полосы,
-край нарисованный). `ground.border` требует `ground`. Неверная запись отвергается целиком с сообщением в журнале,
-как сегодня.
+ `track` requires all three parts with all maps; non-compatible `projection`, `foliage`,
+`grass`, `window` and break down (`antitile`); with and without `verge` (without `verge`,
+edging). `ground.border` demand `ground`. The incorrect entry is rejected entirely with a report in the journal,
+today.
 
-- **Сегодняшние записи (один `verge`)** дают ровно сегодняшнее: земля луга на полосе, дальше нарисованная дорога.
-  Набор `meadow-ground-1` на ветке должен давать те же кадры, что на `main`, — это проверяется.
-- **Набор.** `meadow-road-1` — копия `meadow-ground-1` плюс два слоя, пять троек карт ленты и поля в шести записях.
-  Собирает новый `scripts/content/landscape_meadow_road.py`; существующие наборы и источники не правятся.
-- **В ведре:** новый флаг `BK_TRACK = 0x100000`; карты идут в `fringeMaps` подряд за дерниной и землёй (корка,
-  рыхлая, лента), повторы на сантиметр — в свободных `fringeBottom0` и `fringeBottom1`. У ведра луга `border` —
-  третья тройка за дерниной и землёй, её повтор — в `fringeBottom0`. `foliageReach` остаётся свободным. Размер
-  ведра, G-буфер, формат вершин, буфер границ и куски мира не меняются.
-- **Новый код — в новых файлах** (`shader/grass/grass_track.glsl`, разбор рядом с `grassground.h`): храповик долга
-  следит за ростом горячих файлов.
+- **Today's recordings (one `verge`)** and they give exactly what is today: the land of the meadow on the strip, then the painted road.
+  The `meadow-ground-1` set on the branch should give the same frames as on `main` - this is checked.
+- **Set.** `meadow-road-1` — copy of `meadow-ground-1` plus two layers, five threes of tape cards and fields in six records.
+  Gathering a new one `scripts/content/landscape_meadow_road.py`; existing sources and sources are not correct.
+- **In the bucket:** flag `BK_TRACK = 0x100000`; cards go to `fringeMaps` in a row for sod and ground (cork,
+  loose, tape,)repeats per centimeter - in free `fringeBottom0` and `fringeBottom1`. A bucket of grassland `border` —
+  the third three behind the sod and the ground, its repetition - in `fringeBottom0`. `foliageReach` remain free. Size
+  buckets, G buffer, vertices format, border buffer and chunks of the world do not change.
+- **New code in new files** (`shader/grass/grass_track.glsl`, next to `grassground.h`): Debt ratchet
+  monitor the growth of hot files.
 
-**Как выключается:**
+**How it's off:**
 
-- `OPENGOTHIC_GRASS=0` — вместе с землёй луга: дорога нарисованная. Своего выключателя дороге не нужно: её полоса
-  живёт на правиле покрытия и буфере границ луга, а без луга новая дорога упиралась бы в его нарисованную землю
-  прямой линией.
-- Убрать `track` из записи — сегодняшняя полоса.
-- Без bindless — дорога нарисованная.
-- Для стенда — бит `grass parts 16384`: дорога с `track` рисуется как с одним `verge`; краска покрытия (бит 256)
-  дополняется цветом пикселей материала дороги — по ней считается маска дороги в замерах.
+- `OPENGOTHIC_GRASS=0` — the land is a land of scent, and the land is a land of scent. The road does not need its switch: its lane
+  he lives on the rule of covering and the buffer of the meadow's boundaries, and without the meadow, the new road would rest on his painted land
+  straight-line.
+- Remove `track` from the recording - today's strip.
+- Without bindless, the road is drawn.
+- For the test bench - a bit of `grass parts 16384`: the road with `track` is drawn as one with one `verge`; paint coating (bit 256)
+  supplemented by the color of the pixels of the road material - it is considered to be the road mask in measurements.
 
-## 5. Цена
+## 5. Cost
 
-Ограждение: трава, земля луга и дорога вместе — не больше 1,5 мс видеокарты на каждом виде, 2560×1440, против
-`main` с `OPENGOTHIC_GRASS=0`. Сегодня (ветка земли луга, [итоговый замер](../2026-11-14-meadow-ground/README.md#цена-четвёртого-круга)):
+Fencing: grass, meadow land and road together - no more than a 1,5 ms graphics card on each view, 2560×1440, vs
+`main` with `OPENGOTHIC_GRASS=0`. Today (meadow-land branch, [finalization](../2026-11-14-meadow-ground/README.md#the-price-of-the-fourth-round)):
 
-| Вид | С трассировкой | Без трассировки | Запас без трассировки |
+| Type | Traceable | No traces | Stock without trace |
 |---|---|---|---|
-| 1, самый густой | +1,14 | +0,89 | 0,61 |
+| 1, thickest | +1,14 | +0,89 | 0,61 |
 | 2, `stone` | +1,12 | +1,10 | 0,40 |
-| 3, `far` | +1,02 | +1,34 (худший прогон +1,44) | 0,16 (0,06) |
-| 4, проход по колее | +1,02 | +1,16 | 0,34 |
+| 3, `far` | +1,02 | +1,34 (run-off +1,44) | 0,16 (0,06) |
+| 4, trackway | +1,02 | +1,16 | 0,34 |
 
-**Что стоит пиксель дороги.** Сегодня — одна выборка (краска), на полосе — три–четыре. Станет: три карты ленты
-(512 px, почти всегда в кэше), три карты выбранного слоя, в полосе перехода — ORM второго слоя; два-три шума.
-Вблизи 6–7 выборок, дальше 30 м — 4. Пиксель дернины луга стоит примерно столько же.
+**What's the pixel of the road worth.** Today, one sample (paint), on the strip – three or four. Will: three cards of tape
+(512 px, almost always in cache), three cards of the selected layer, in the transition lane - ORM of the second layer; two-three.
+Near 6–7 samples, further 30 m — 4. A pixel of grassland turf costs about the same.
 
-**Оценка.** Точного замера «столько-то за выборку» у нас нет. Опора одна: проекция на скале — 6 выборок, +0,05…0,065
-мс в 1920×1080 при неизвестной доле скалы в кадре. Если скала занимала там 20–30 % кадра, то кадр 2560×1440,
-целиком закрытый такими пикселями, — 0,3–0,6 мс. Это допущение, а не замер; первая проба его заменит. По доле
-дороги в кадре (доли — на глаз по кадрам земли луга, кроме 5,7 % на `meadow-3`):
+**Evaluation.** We do not have an accurate measurement of "so much per sample". Support one: projection on the rock - 6 samples, +0,05…0,065
+MS in 1920×1080 with unknown proportion of rock in the frame. If the rock occupied 20–30 % of the frame, then the frame 2560×1440,
+completely closed by such pixels – 0,3–0,6 ms. It's an assumption, not a freeze; first sample will replace it. By share
+roads in frame (share - by eye on the frames of the meadow land, except 5,7 % on the `meadow-3`):
 
-| Вид | Доля дороги | Оценка прибавки | Итог без трассировки |
+| Type | Share of the road | Estimation of the increase | The result without trace |
 |---|---|---|---|
-| 1, самый густой | 1–3 % | до +0,02 | 0,91 |
+| 1, thickest | 1–3 % | up to +0,02 | 0,91 |
 | 2, `stone` | 0 | 0 | 1,10 |
-| 3, `far` | 3–5 % | +0,01…0,03 | 1,35–1,37; худший прогон до 1,47 |
-| 4, проход по колее | 15–25 % | +0,05…0,15 | 1,21–1,31 |
-| новый: стоя на колее, вдоль | 30–40 % | +0,10…0,24 | мерить |
-| крупный план колеи с 70 см | 70–90 % | +0,2…0,5 | не вид цены: травы в кадре мало |
+| 3, `far` | 3–5 % | +0,01…0,03 | 1,35–1,37; run-through 1,47 |
+| 4, trackway | 15–25 % | +0,05…0,15 | 1,21–1,31 |
+| new: standing on a rut, along | 30–40 % | +0,10…0,24 | measure |
+| close-up track with 70 cm | 70–90 % | +0,2…0,5 | not a kind of price: grass in the frame is little |
 
-- **На `far` дорога сама стоит +0,01…0,03 мс.** Ограждение там держится, но на грани и без дороги: разброс между
-  прогонами (до 0,1 мс) больше её цены. Как судить такой вид — [вопрос 4](#9-вопросы-ведущему).
-- **Со стороны луга цены нет:** у границы рыхлый слой читается вместо земли луга.
-- **Сама по себе дорога меряется** одним бинарником ветки с двумя наборами: `meadow-ground-1` против
-  `meadow-road-1`, два прогона вперемежку. Отдельно от этого — пара ограждения: `main` с выключенной травой против
-  ветки с новым набором, с трассировкой и с `OPENGOTHIC_RT=0`.
-- **Предлагаю пятый отрезок в `perf-meadow.bench`:** стоя на колее, игровая камера вдоль. Это худший вид для
-  дороги, а в четырёх нынешних его нет. Отрезок добавляется в конец, первые четыре остаются сравнимыми.
-- **Чем платить, если не уложится:** дальше 40 м пиксель дороги не читает слои вовсе (средний цвет слоя по износу
-  × `tint`, остаются две выборки карты ленты); карта `tint` сворачивается в множители слоёв (минус выборка).
-  Траву и землю луга ради дороги не трогаю.
+- **On the `far` road itself costs +0,01…0,03 ms.** The fence is there, but on the edge and without a road: the scatter between
+  run (up to 0,1 ms) more than its price. How to judge a species — [question 4](#9-questions-to-the-moderator).
+- **There's no price on the meadow side:** the boundary is a loose layer read instead of the meadow ground.
+- **The road itself is measured** one binary branch with two sets: `meadow-ground-1` vs
+  `meadow-road-1`, double-run. Separate from this is a pair of fencing: `main` with the grass off vs
+  with a new set, with a trace and with `OPENGOTHIC_RT=0`.
+- **I'm proposing a fifth stint in `perf-meadow.bench`:** standing on a rut, the game camera is along. It's the worst kind for
+  the road is not on the four of them now. The length is added to the end, the first four remain comparable.
+- **What to pay if you don't meet the bill:** further 40 m road pixel does not read the layers at all average color (of the layer according to wear and tear
+  × `tint`, there are two samples of the tape map);  `tint` map is folded into layer multipliers (minus sample).
+  I do not touch grass and meadow for the sake of the road.
 
-**Память.** Два слоя по три карты 2048 px со всеми уровнями — 22,4 МБ, как два слоя луга (счёт размера — тот же
-долг #1410). Пять троек карт ленты по 512 px — около 0,7 МБ каждая, 3,5 МБ. Всего около 26 МБ текстур; набор на
-диске вырастет со 113 МБ примерно до 140. Новых буферов нет, загрузка мира не меняется, работы процессору в кадре
-не добавляется.
+**Memory.** Two layers of three 2048 px cards with all levels – 22,4 MB, as two layers of meadow (size count – the same level
+debt #1410). Five threes of tape cards on 512 px – about 0,7 MB each, 3,5 MB. Totally about 26 MB of texture; set
+the disk will grow from 113 MB to approximately 140. No new buffers, the loading of the world does not change, the work of the processor in the frame
+no-add.
 
-## 6. Приёмка по целям
+## 6. Target acceptance
 
-Кадры — Ryzen, 2560×1440, полдень, тройки «выключено | было | стало»: слева `main` с `OPENGOTHIC_GRASS=0`, в
-середине `main` на `cde546f6a` с набором `meadow-ground-1`, справа ветка с `meadow-road-1`. Все три — одним и тем
-же сценарием. Новые виды встают в `landscape-meadow.bench` на землю, которую я сначала обмеряю: `track-along` (стоя
-на колее, игровая камера вдоль), `track-low` (60–80 см над колеёй, колея и камни), `track-cross` (развилка или
-конец, координаты в разделе 3), `track-rock` (та же текстура у скалы, вне луга).
+Footage - Ryzen, 2560×1440, noon threes "off | was | became": left `main` with `OPENGOTHIC_GRASS=0`, in
+middle `main` on `cde546f6a` with `meadow-ground-1` set, right branch with `meadow-road-1`. All three are the same
+same script. New species stand in `landscape-meadow.bench` on the ground I first measure: `track-along` (standing
+on the track, the game camera along,) `track-low` (60–80 cm above the track, track and stones), `track-cross` (fork or
+end, coordinates in section 3), `track-rock` (same texture by the rock, outside the meadow).
 
-| Цель | По чему судят | Числа |
+| Goal | What's on trial | Figures |
 |---|---|---|
-| **А.** Настоящая колея | `track-along`, `game-verge-across`, `track-low` в полдень; пара `track-along` при низком солнце (19:30) — рельеф принимают по паре, а не по одному кадру | яркость колей к середине на `track-along` 0,5–0,7 (сегодня 0,50–0,55 по текстуре); оттенок маски дороги в пределах ±5° от «было» |
-| **Б.** Одна земля | `game-verge-across`, `game-verge-along`, `meadow-3`, `track-low`; клип `meadow-verge` — линию ищут в движении | по краске покрытия три полосы: земля под дерниной на полосе, дорога 0–50 см от края, дорога 50–150 см — соседние расходятся по средней яркости не больше чем на 10 %, и то же по светлым 60 % пикселей (сегодня 0,94 по средней, 0,80 по светлым); нарисованной травы у луга нет — доля пикселей краски в полосе у границы 0 |
-| **В.** Издали та же | `far`, `meadow-2`, `track-along`; клип `meadow-walk` — повтор ищут на ходу | яркость освещённой дороги по одной маске 0,90–1,10 от «было» на `far`, `meadow-2` и вдоль; оттенок ±5°, насыщенность 0,85–1,15; повтор — число сборщика: автокорреляция яркости собранной полосы 40 м на сдвигах 3, 4 и 12 м не выше 0,2 |
-| **Г.** Не беднее | те же кадры | `grass_look.py variety` со столбцом пикселей дороги: не ниже «было». Это ограждение, а не судья |
-| **Д.** Луг как принят | `meadow-1..4`, `far`, `bare-low`, `game-turn`, `night-2` | разница «было» — «стало» по маске луга дальше 2 м от дороги — в пределах шума двух прогонов (0,64–1,29 из 255); ограждения земли луга: тон 0,90–1,10 на `meadow-1..3` и `far`, пестрота, цена 1,5 мс, без рывков на проходе |
-| Ничего не сломано | набор `meadow-ground-1` на ветке против `main`; `OPENGOTHIC_GRASS=0` на ветке против `main` | в пределах того же шума |
+| **And.** Real rut | `track-along`, `game-verge-across`, `track-low` noon;  `track-along` pair at low sun (19:30) – relief is taken in pairs, not one frame | the luminance of the tracks to the middle on `track-along` 0,5–0,7 (today 0,50–0,55 in texture); the road mask is within ±5° of "the" |
+| **B.** One land | `game-verge-across`, `game-verge-along`, `meadow-3`, `track-low`;  `meadow-verge` – Line searched in motion | three stripes on the paint of the coating: the ground under the sod on the strip, the road 0–50 cm from the edge, the road 50–150 cm - the neighboring diverge at average brightness no more than 10 %, and the same for light 60 % pixels (today 0,94 on average, 0,80 on light); there is no painted grass in the meadow - the fraction of pixels of paint in the strip near the border 0 |
+| **V.** The same thing | `far`, `meadow-2`, `track-along`; video `meadow-walk` - re-search on the go | the brightness of the illuminated road on one mask 0,90–1,10 from "was" on `far`, `meadow-2` and along; hue ±5°, saturation 0,85–1,15; repeat – the number of collector: autocorrelation of brightness of the collected band 40 m on shifts 3, 4 and 12 m is not higher 0,2 |
+| **G.** Not poorer | same-frame | `grass_look.py variety` the pixel column of the road: not lower "than". It's a fence, not a judge |
+| **D.** Meadow as accepted | `meadow-1..4`, `far`, `bare-low`, `game-turn`, `night-2` | the difference between "was" and "became" on the mask of the meadow further than 2 m from the road – within the noise of two runs (0,64–1,29 from the 255); fences of the meadow land: tone 0,90–1,10 on `meadow-1..3` and `far`, variegation, price 1,5 ms, without jerks on the aisle |
+| Nothing's broken | setup `meadow-ground-1` crochet `main`; `OPENGOTHIC_GRASS=0` crochet `main` | within the same noise |
 
-Клипы `meadow-walk`, `meadow-verge`, `meadow-turn` — «было | стало» бок о бок, в
-`~/.local/share/gothic-ai/remaster/landscape-meadow-road/`, не больше 25 МиБ каждый. Тесты: случаи разбора `track`
-и `ground.border` и упаковки ведра в `gothic-material-texture-test`; `gothic-grass-test` — без новых случаев, пока
-правило покрытия и буфер границ не тронуты; варианты шейдера — через `glslangValidator`. Загрузка мира не
-затрагивается, поэтому прогон острова нужен, только если `engine_layers.py` покажет правку слоя `platform`.
+Clips `meadow-walk`, `meadow-verge`, `meadow-turn` - "was | became" side by side, in the
+`~/.local/share/gothic-ai/remaster/landscape-meadow-road/`, no more than 25 MMB each. Tests: cases of parsing `track`
+and `ground.border` and the packing of the bucket in `gothic-material-texture-test`; `gothic-grass-test` — no new cases yet
+boundary buffer and cover rule untouched; the Shader Options - Through `glslangValidator`. Loading the world not
+the island is affected, so the run is only needed if `engine_layers.py` shows layer editing `platform`.
 
-## 7. Порядок работы
+## 7. Workflow
 
-1. **Сборщик и набор.** `landscape_meadow_road.py`: два слоя из сканов, генератор карт ленты для пяти текстур,
-   записи. Числа до движка: средние цвета полос против целей, сверка стыков, автокорреляция, лист-превью (полоса
-   40 м сверху).
-2. **Движок.** Разбор полей и тесты; флаг и числа ведра; `grass_track.glsl`; `border` на стороне луга; бит стенда
-   и краска маски дороги.
-3. **Проба** — три набора на трёх видах (`track-low`, `game-verge-across`, `far`): по числам заметки; колея глубже
-   и темнее при более светлой корке; зерно крупнее (повторы 3 и 2 м). Заодно — поправка тона на свет рельефа и
-   первый замер цены дороги. Выбирает ведущий.
-4. **Съёмка, клипы, таблицы, цена, документы, долги** — по брифу. Один круг правки.
+1. **Assembler and set.** `landscape_meadow_road.py`: two layers of scans, tape map generator for five textures,
+   record. Numbers to the engine: average colors of stripes against targets, reconciliation of joints, autocorrelation, preview (sheet bands
+   40 m above).
+2. **Engine.** Field analysis and tests; flag bucket; `grass_track.glsl`; `border` grass-side; stand-up
+   and paint the roadmask.
+3. **Testing** — three sets on three types (`track-low`, `game-verge-across`, `far`): by note numbers; track deeper
+   and darker with a lighter crust; grain larger (repeats 3 and 2 m). At the same time, the tone correction to the light of the relief and
+   first-price. Choosing a lead.
+4. **Shooting, clips, tables, price, documents, debts** — briefed. One round of editing.
 
-### Что оставлено
+### What's left
 
-- **Тени в колее и глубина по силуэту** (параллакс, контактные тени): при низком солнце дно колеи не в тени.
-- **Следы декалями** — копыта, одиночные колеи поперёк; **лужи и сырость**; **трава на середине**.
-- **Камни 5–12 см предметами** вдоль краёв.
-- **Край дороги вне луга:** остаётся нарисованным, пока у соседней земли нет записи.
-- **Дальняя половина `PATH_06_END`:** в текстуре конца колеи гаснут в нарисованную траву шире полосы. Конец
-  получает наибольшие `reach` и `margin` (120 и 100 см), остальная нарисованная трава остаётся (30 м² в пилоте,
-  183 м² на острове).
-- **Ширина колеи вместе с шириной ленты** (1,05–2,04 м между колеями на 5 % и 95 % ширины) — как сегодня.
-- **Проверка на Metal** (#1409), долги #1410 и #1411 — не здесь.
+- **Shadows in the rut and depth in the silhouette** (parallax, contact shadows: in)low sun, the bottom of the track is not in shadow.
+- **Traces of decals** — hooves, single tracks across; **puddles and dampness**; **grass**.
+- ** 5–12 stones cm objects** edgeways.
+- **The edge of the road outside the meadow:** it remains painted until the neighboring land has a record.
+- **The far half `PATH_06_END`:** in the texture of the end of the track extinguished in the painted grass wider stripes. The End
+  get the most `reach` and `margin` (120 and 100 c)the remaining painted grass remains see below (30 m² pilot,
+  183 m² island).
+- **The width of the track together with the width of the tape** (1,05–2,04 m between the tracks at 5 % and 95 % width) – as it is today.
+- **Checking for Metal** (#1409), debt #1410 and #1411 - Not here.
 
-## 8. Чего нет на диске
+## 8. What's not on the disc
 
-Для замысла хватает того, что есть: у обоих сканов все четыре карты 4096 px (`diff`, `arm`, `disp`, `nor_gl`),
-Blender, ffmpeg и numpy на месте, база мира в кэше. Запекать в Blender ничего не нужно: слои делаются из сканов, а
-карты ленты — генератором.
+The design is enough of what is: both scans have all four cards 4096 px (`diff`, `arm`, `disp`, `nor_gl`),
+Blender, ffmpeg and numpy in place, the world base in cache. Nothing is needed to bake in Blender: layers are made from scans, and
+tape-card generator.
 
-Чего нет, и что это значит:
+What's not and what does it mean:
 
-- **Скана дна колеи** — укатанной колесом земли с продольными бороздками. Дно делаю из `dry_mud_field_001` и
-  рельефа карты ленты; бороздок вдоль не будет. Если по пробе колея читается плохо, бороздки дорисую в нормали
-  карты ленты (вдоль `v` она это держит).
-- **Скана с камнями 5–12 см** для краёв: у `dry_ground_rocks` камешки до 4 см. Крупные камни оставлены предметам.
-- **Земли лесной дороги и дороги у скал** — не нужна, пока вне луга тон тот же.
+- **Scandal** — crooked-wheeled. I make the bottom out of `dry_mud_field_001` and
+  ribbon-line; there's no grooves. If the gauge reads poorly, I finish the grooves in normal
+  the card tape (along `v` she holds it).
+- **Scan with stones 5–12 cm** for edges: `dry_ground_rocks` pebbles up to 4 cm. Large stones left to objects.
+- **Lands of forest roads and roads by rocks** — not needed until the tone is the same outside the meadow.
 
-Докачивать ничего не прошу. Если ведущий захочет усилить края или дно колеи — нужен один скан сухой грунтовой
-дороги с колеями или каменистой тропы (Poly Haven, CC0); названий по памяти не привожу, проверить их нечем.
+I'm not asking you to finish anything. If the leader wants to strengthen the edges or bottom of the track - you need one scan of dry ground
+trackway or rocky (Poly Haven, CC0); I don’t remember names, I don’t have anything to check them out.
 
-## 9. Вопросы ведущему
+## 9. Questions to the moderator
 
-1. **Поле `ground.border` у записи луга.** Земля в зарубках луга у дороги (до 55 см от ребра) станет рыхлым слоем
-   дороги — иначе по ребру сетки пройдёт смена зерна. Числа луга, дернина, травинки и лысины не меняются.
-   Подтвердить? Запасной путь без правки записи луга — только тон в тон; шов зерна на крупном плане возможен.
-2. **`PATH_05` — тропа без колей.** Делаю ей ту же землю без колей (натоптанная полоса, соломенный тон по карте
-   `tint`). Или оставить её в этой задаче нарисованной, с одним `verge`?
-3. **Вне луга край ленты остаётся нарисованным** (15 % края `PATH_06` в пилоте), фильтра по месту нет. Принимается
-   ли это для черновика, или дорогу вне луга нужно удержать целиком — тогда это новый механизм, и я опишу его
-   отдельно?
-4. **Ограждение на `far` без трассировки.** Сегодня +1,34 мс в среднем и +1,44 в худшем прогоне; дорога добавит
-   +0,01…0,03. Судить по среднему двух прогонов вперемежку? И добавлять ли пятый отрезок цены — стоя на колее
-   вдоль, — с тем же ограждением 1,5 мс?
-5. **Тени в колее не будет** (нет параллакса и контактных теней). Рельеф при низком солнце — только нормали и
-   затенение. Если по паре кадров этого мало — это отдельная задача, а не круг правки этой. Согласны?
+1. **Field `ground.border` at meadow record.** The ground in the notches of the meadow near the road (up to 55 cm from the edge) will become a loose layer
+   roads - otherwise the rib of the grid will be a change of grain. The numbers of the meadow, sod, blades of grass and bald spots do not change.
+   Confirm? A backup path without editing the meadow record is only tone in tone; corn-seater is possible.
+2. **`PATH_05` — rutless.** I make her the same land without (ruts trampled stripe, straw tone on the map
+   `tint`). Or leave it in this task drawn, with one `verge`?
+3. **Outside the meadow, the edge of the ribbon remains painted** (15 %  `PATH_06` edge in)the pilot, no filter in place. Admitted
+   whether it's for a draft, or if you have to keep the road outside the meadow, it's a new mechanism, and I'll describe it
+   separately?
+4. **Fence on `far` without trace.** Today +1,34 ms averages and +1,44 in worst run; road
+   +0,01…0,03. Judging by the average of two runs interspersed? And whether to add a fifth segment of the price - standing on a rut
+   along, with the same 1,5 ms?
+5. **There will be no shadows in the rut** (no parallax and no contact shadows). The sun is low, and the sun is normal
+   shading. If a couple of frames this is not enough - it is a separate task, not a circle of editing this. Agreed?

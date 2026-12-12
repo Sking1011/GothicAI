@@ -1,102 +1,101 @@
-# Смешивание материалов ландшафта по высоте и бипланарная проекция скал (`LandscapeBlend`)
+# Mixing of landscape materials by height and biplanar projection of rocks (`LandscapeBlend`)
 
-Заметка исследования и проектирования к шагу В3 ([план ландшафта](../../../docs/landscape-plan.md), пункт 5 [порядка по отдаче](../../../docs/graphics-plan.md#порядок-по-отдаче)).
+Research and Design Note to Step B3 ([landscape-plan](../../../docs/landscape-plan.md)paragraph 5 [kickback](../../../docs/graphics-plan.md#procedure-for-impact)).
 
-## Цель
+## Goal
 
-Убрать три главных визуальных артефакта природного ландшафта Хориниса (и других миров) **автоматически по всему миру** — как на оригинальных/HD-текстурах (`!doMaterialMaps`), так и поверх своих PBR-материалов (`materials.json`), не ломая ни один существующий механизм (`BK_PROJECTION`, `BK_FRINGE`, `BK_GROUND`, `BK_VERGE`, `BK_TRACK`, `BK_GRASS`, `BK_PARALLAX`, `WetSurfaces`, `WorldDecals`, `VSM`, `RT/GI`) и не трогая рукотворную архитектуру города, мостов, домов и интерьеров:
+Remove the three main visual artifacts of the natural landscape of Khorinis (and other worlds) **automatically around the world** – both on the original /HD textures (`!doMaterialMaps`) and on top of its PBR materials (`materials.json`), without breaking any existing mechanism (`BK_PROJECTION`, `BK_FRINGE`, `BK_GROUND`, `BK_VERGE`, `BK_TRACK`, `BK_GRASS`, `BK_PARALLAX`, `WetSurfaces`, `WorldDecals`, `VSM`, `RT/GI`) and unaffected by man-made architecture of the city, bridges, houses and interiors:
 
-1. **Жёсткие полигональные стыки** между природными материалами земли (дорога ↔ трава, трава ↔ лесная подстилка, земля ↔ скала, песок ↔ трава — черты 13 и 15 [пилота ландшафта](../../content/2026-11-landscape-pilot/README.md)) → органичное **смешивание по высоте** (*Height-Based Blending*) в 3D-полосе вдоль шва без размытия колей дороги.
-2. **Растянутые, перекошенные и разорванные развёрткой скалы и крутые склоны** (черта 12) → **бипланарная мировая проекция** (Quilez) с горизонтальными пластами (`v = -pos.y`), ограничением нормали выбора в пределах 20° от грани и явными экранными градиентами `textureGrad`.
-3. **Заметный повтор плитки** на крупных скалах и лугах вдали (черта 14 и задача 3 [заметки В3](../../content/2026-11-landscape-pilot/b3-rock-material.md#способ)) → непрерывная **макро-вариация оттенка** в мировых координатах (26 м + 8,5 м, без разрыва пластов) и **дальний масштаб ×4 (*Vista UVs*)** с 18–55 м.
+1. **Rigid polygonal joints** fertilize land (road grass the grass is the forest floor, the earth is the rock sand grass 13 and 15 [landscaper](../../content/2026-11-landscape-pilot/README.md)) → organic **heighting** (*Height-Based Blending*) in a 3D lane along the seam without blurring the tracks.
+2. **Scattered, skewed and torn rocks and steep slopes** (12) → **biplanar** (Quilez) with horizontal layers (`v = -pos.y`), normal selection limit within 20° from edge and explicit screen gradients `textureGrad`.
+3. **Notable tile repetition** on large cliffs and meadows in the distance (14 line and 3 [note-B3](../../content/2026-11-landscape-pilot/b3-rock-material.md#approach) problem) → **macro-variation of hue** in world coordinates (26 m + 8,5 m, without rupture of layers) and **long-range ×4 (*Vista UVs*)** with 18–55 m.
 
-## 1. Эталон и числа
+## 1. Standard and numbers
 
-Источники: [обзор материалов ландшафта](../../engine/2026-11-12-world-detail/research/terrain_materials.md) (ATVI / Call of Duty SIGGRAPH Advances 2023, Witcher 3 GDC 2014, Frostbite SIGGRAPH 2007, Quilez Biplanar), [пилот скал В3](../../content/2026-11-landscape-pilot/b3-rock-material.md), [пилот ландшафта](../../content/2026-11-landscape-pilot/README.md).
+Source: [landscape-view](../../engine/2026-11-12-world-detail/research/terrain_materials.md) (ATVI / Call of Duty SIGGRAPH Advances 2023, Witcher 3 GDC 2014, Frostbite SIGGRAPH 2007, Quilez Biplanar), [rock-pilot3](../../content/2026-11-landscape-pilot/b3-rock-material.md), [landscaper](../../content/2026-11-landscape-pilot/README.md).
 
-| Параметр | Эталон / индустрия | Наше значение |
+| Parameter | Standard/Industry | Our importance |
 |---|---|---|
-| Полоса стыка дорога ↔ трава | 0,2–1,0 м рваной кромки, не затрагивая колеи | `72 см` × шум `[0,60..1,35]` (`43–97 см` внутрь обочины дороги; колеи в центре нетронуты) |
-| Полоса стыка земля ↔ земля / скала | 0,8–1,5 м, рваная граница без прямых линий > 1 м | `105 см` × шум `[0,55..1,45]` (`58–152 см` с обеих сторон шва, симметрично `w = 0,5` на ребре) |
-| Смешивание по высоте | DICE/Frostbite/UE5 HeightLerp, контраст `0,08–0,20` | `blend = smoothstep(0.5 - c, 0.5 + c, w + k·(hB - hA)·4w(1-w))`, `k = 0,42`, `c = 0,14` (вдали 25–65 м мягче до `0,34`) |
-| Бипланарная проекция скал | Quilez 2 плоскости, 20°-ограничение нормали, явные `dFdx/dFdy` | 1 выборка вне полосы 37–53° от оси, 2 в полосе; пласты строго горизонтальны (`v = -pos.y`) |
-| Плотность плитки | по плотности исходного материала (`SubMesh::texel`) | `Ground` 2,5–6,5 м (умолч. 4,0 м), `Rock` 3,5–8,5 м (умолч. 5,2 м), дальние горы `STEIN_07` 12,0 м |
-| Переход склона земли | Witcher 3 / UE5 ~30–50° (`abs(n.y) ≈ 0,64..0,85`) | `Ground`: плоская XZ при `|n.y| ≥ 0,72`, плавный переход в бипланарную проекцию на крутых откосах |
-| Макро-вариация оттенка | ±8–15 % на 10–30 м (CoD colour map) | 2 октавы мирового value noise (26 м и 8,5 м), ±12 % яркости + ±2,5 % тепло/холод, нулевое среднее |
-| Дальний масштаб (*Vista UVs*) | CoD ATVI 2023 + задача 3 В3 (×4 на 20–60 м) | плавное подмешивание масштаба ×4 (`0,25×` частоты) от `18 м` до `52 м` (доля до `0,45` на скалах, `0,35` на земле) |
+| The junction strip grass-road | 0,2–1,0 m the snatched edge without affecting the tracks | `72 см` ×  `[0,60..1,35]` (`43–97 см` noise inside the roadside; ruts in the center intact) |
+| The junction strip land / rock | 0,8–1,5 m, torn border without straight lines > 1 m | `105 см` ×  `[0,55..1,45]` (`58–152 см` on both sides of the seam, symmetrical to `w = 0,5` on the edge) |
+| Mixing by height | DICE/Frostbite/UE5 HeightLerp, contrast `0,08–0,20` | `blend = smoothstep(0.5 - c, 0.5 + c, w + k·(hB - hA)·4w(1-w))`, `k = 0,42`, `c = 0,14` (far 25–65 m softer to `0,34`) |
+| biplanar projection of rocks | Quilez 2  20°-limitation of normal, explicit `dFdx/dFdy` | 1 sample outside the 37–53° band from the axis, 2 in the band; strata are strictly horizontal (`v = -pos.y`) |
+| Tile density | raw material density (`SubMesh::texel`) | `Ground` 2,5–6,5 m (silence. 4,0 m), `Rock` 3,5–8,5 m (silent. 5,2 m), distant mountains `STEIN_07` 12,0 m |
+| Crossing the slope of the earth | Witcher 3 / UE5 ~30–50° (`abs(n.y) ≈ 0,64..0,85`) | `Ground`: flat XZ at `|n.y| ≥ 0,72`, smooth transition to biplanar projection on steep slopes |
+| Macro variation of hue | ±8–15 %  10–30 m (CoD colour map) | 2 octaves of the world value noise (26 m and 8,5 m) ±12 % brightness + ±2,5 % heat/cold, zero mean |
+| Long-range scale (*Vista UVs*) | CoD ATVI 2023 + task 3 V3 (×4 on 20–60 m) | smooth mixing of scale ×4 (`0,25×` frequency)  `18 м` to `52 м` (share to `0,45` on rocks, `0,35` on land) |
 
-## 2. Ловушки чужих решений и как их обходим
+## 2. The Traps of Other People’s Decisions and How to Avoid Them
 
-1. **Ошибка концов классической формулы `max(hA+wA, hB+wB) - depth`:** при `wB = 0`, если `hA = 0` и `hB = 1`, формула даёт `blend = 0,5` — появляется резкий срез на границе полосы смешивания.
-   - *Решение:* множитель `4·w·(1-w)` зануляет вклад высоты при `w = 0` и `w = 1` и сохраняет точную симметрию `blend(B, A, 1-w) = 1 - blend(A, B, w)` при всех `w`, `hA`, `hB`.
-2. **Узкие дороги в 1 квад шириной (2,5 м):** если хранить вес шва в вершине, на дороге шириной в 1 треугольник все три вершины касаются травы, и вся дорога затягивается травой вместе с колеями.
-   - *Решение:* геометрическая **пространственная сетка 3D-отрезков швов** (`LandscapeSeamField`, 256×256 ячеек по 400 см, как `grass_border.glsl`, но 3D `dist3D(pos, A, B)`). В центре дороги `dist3D > 90 см`, колеи остаются на 100 % чёткими; 3D-расстояние также изолирует мосты, пещеры и уступы на разной высоте Y.
-3. **Полосы с нарисованной травой (`NW_NATURE_STEIN_02`, `STEIN_04`) и направленные дороги/пашни (`NW_NATURE_PATH_*`, `ACKER`, `STRAND`):** бипланарная проекция полосы `STEIN_02` повторила бы зелёную полосу по всей высоте скалы, а мировая XZ-проекция дороги/пашни развернула бы колеи и борозды.
-   - *Решение:* явная классификация на 5 классов (`None`, `Ground`, `Path`, `Rock`, `RockStrip`). `Path` и `RockStrip` сохраняют свою `mesh UV`; на шве с `Ground`/`Rock` сосед проецируется в мировых координатах и втекает на обочину `Path`/`RockStrip` с весом `1 → 0` (при `dist3D = 0` вес `1.0`, поэтому стык с соседним треугольником **математически бесшовный**!).
-4. **Захват архитектуры города и интерьеров:** смешивание или проекция стен города, брусчатки, домов, крыш, мостов и лестниц разрушили бы архитектуру.
-   - *Решение:* классификатор повторяет проверенные на 473 502 треугольниках `NEWWORLD` правила `scripts/content/world/world_classes.py`, применяется **только** в `Landscape::init` (никогда на vob'ах/NPC/предметах) и отсеивает все рукотворные, водные, растительные и не-`Solid` материалы.
-5. **Скачки мипов в динамических ветках и мерцание под TAA/TAAU:** `texture()` внутри `if (seamHit)` даёт 2×2-артефакты квадов.
-   - *Решение:* `dFdx/dFdy` позиции и UV считаются безусловно до всех веток; все выборки идут через `textureGrad(..., dx * scene.mipGradScale, dy * scene.mipGradScale)`; шумы чисто пространственные от `shInp.pos` без зависимости от времени; контраст высоты смягчается с 25 до 65 м.
-6. **Горячие файлы (`debt.py`) и слои движка (`engine_layers.py`):**
-   - *Решение:* весь новый код живёт в новых модулях слоя `platform` (`common/graphics/landscapeblend.h`, `common/graphics/landscapeseamfield.{h,cpp}`, `shader/materials/landscape_blend.glsl`), правки существующих файлов минимальны.
+1. **The Error of the Ends of the Classical Formula `max(hA+wA, hB+wB) - depth`:** in `wB = 0`, if `hA = 0` and `hB = 1`, the formula gives `blend = 0,5` - a sharp cut appears at the border of the mixing band.
+   - *Solution:*  `4·w·(1-w)` multiplier nullifies the height contribution at `w = 0` and `w = 1` and maintains the exact symmetry of `blend(B, A, 1-w) = 1 - blend(A, B, w)` for all `w`, `hA`, `hB`.
+2. **Narrow roads in 1 Quad width (2,5 m):** if you store the weight of the seam at the top, on a road wide in 1, the triangle all three vertices touch the grass, and the whole road is pulled by the grass along with the tracks.
+   - *Solution:* geometric **spatial net 3D-sewages** (`LandscapeSeamField`, 256×256 cells over 400 see as `grass_border.glsl`, but 3D `dist3D(pos, A, B)`). In the centre of the `dist3D > 90 см` road, the tracks remain 100 % clear; 3D-distance also isolates bridges, caves and ledges at different heights Y.
+3. **Grass-drawn strips (`NW_NATURE_STEIN_02`, `STEIN_04`) and directional roads/roughlands (`NW_NATURE_PATH_*`, `ACKER`, `STRAND`):** A biplanar projection of the `STEIN_02` strip would repeat the green stripe along the entire height of the cliff, and the world's XZ road/arrow projection would deploy ruts and grooves.
+   - *Solution:* explicit classification on 5 classes (`None`, `Ground`, `Path`, `Rock`, `RockStrip`). `Path` and `RockStrip` retains its `mesh UV`; on the seam with `Ground`/`Rock`, the neighbor is projected in world coordinates and flows to the side of the road `Path`/`RockStrip` with `1 → 0` weight ( `dist3D = 0` weight `1.0`, therefore junction with the adjacent triangle **mathematically seamless**!).
+4. **Capture of City Architecture and Interiors:** mixing or projecting city walls, paving stones, houses, roofs, bridges and stairs would destroy the architecture.
+   - *Solution:* the classifier repeats the checked 473 502 triangle `NEWWORLD` rules `scripts/content/world/world_classes.py`,  **only** is applied to `Landscape::init` (never on vob's /NPC/objects) and filters out all man-made, aquatic, plant and non-`Solid` materials.
+5. **Races of mips in dynamic branches and flickering under TAA/TAAU:** `texture()`  `if (seamHit)` gives 2×2 artifacts of quads.
+   - *Solution:* `dFdx/dFdy` positions and UV are considered unconditionally up to all branches; all the samples go through `textureGrad(..., dx * scene.mipGradScale, dy * scene.mipGradScale)`; noises are purely spatial from `shInp.pos` without time dependence; height contrast softens from 25 to 65 m.
+6. **Hot files (`debt.py`) and engine layers (`engine_layers.py`):**
+   - *Solution:* all new code lives in new `platform` (`common/graphics/landscapeblend.h`, `common/graphics/landscapeseamfield.{h,cpp}`, `shader/materials/landscape_blend.glsl`), editing existing files is minimal.
 
-## 3. Что уже умеет движок и чего не хватает
+## 3. What the engine already does and what is missing
 
-- **Уже есть:**
-  - `material_projection.glsl` (`BK_PROJECTION`, `BK_FRINGE`) — бипланарная проекция и трава кромки, но только для явных записей `materials.json` (`doMaterialMaps`) и без задачи 3 (макро-вариация + ×4 дальний масштаб).
-  - `grass_layers.glsl` / `grass_border.glsl` / `grass_track.glsl` (`BK_GROUND`, `BK_VERGE`, `BK_TRACK`) — смешивание слоёв луга и дороги пилота, но только для ручного набора `materials.json`.
-  - В `main.frag` для ландшафта (`FLAT_NORMAL`) мировая позиция `shInp.pos`, нормаль `shInp.normal`, `bucket[bucketId]` и bindless-массивы `textureMain[]` доступны **всегда**, в том числе при `!doMaterialMaps` (оригинальные/HD-текстуры).
-- **Чего не хватало:**
-  - Автоматической классификации природных материалов ландшафта и 3D-карты швов между ними (`LandscapeSeamField`, привязка `L_LandscapeSeam = 27`) для обоих режимов (стриминг кусков и цельный мир) и обоих путей (`!doMaterialMaps` и `doMaterialMaps`).
-  - Автоматической бипланарной проекции скал, макро-вариации и ×4 дальнего масштаба как в `landscape_blend.glsl`, так и в `material_projection.glsl` (задача 3 В3).
+- **Already:**
+  - `material_projection.glsl` (`BK_PROJECTION`, `BK_FRINGE`) — biplanar projection and grass edges, but only for explicit `materials.json` (`doMaterialMaps`) records and without 3 task (macro variation + ×4 long-range scale).
+  - `grass_layers.glsl` / `grass_border.glsl` / `grass_track.glsl` (`BK_GROUND`, `BK_VERGE`, `BK_TRACK`) — mixing of the meadow and the pilot's road, but only for manual recruitment `materials.json`.
+  -  `main.frag` for Landscape (`FLAT_NORMAL`) World position `shInp.pos`, normal `shInp.normal`, `bucket[bucketId]` and bindless-massives `textureMain[]` accessible **always**, including `!doMaterialMaps` (original /HD textures).
+- **What was missing:**
+  - Automatic classification of natural landscape materials and 3D-map of the seams between them (`LandscapeSeamField`, binding `L_LandscapeSeam = 27`) for both modes (piece streaming and whole world) and both modes (`!doMaterialMaps` and `doMaterialMaps`).
+  - Automatic biplanar projection of rocks, macro-variations and long-scale ×4 in both `landscape_blend.glsl` and `material_projection.glsl` (3 B problem3).
 
-## Переключатели
+## Switches
 
-- `[INTERNAL] landscapeBlend=1` (`0` / `off` — выкл, `1` / `on` — всё включено по умолчанию, `cliff` — только проекция и антитайлинг скал, `seam` — только смешивание швов и земли).
-- `OPENGOTHIC_LANDSCAPE_BLEND=0|1|off|on|cliff|seam` — переопределение из окружения.
-- Команда стенда: `landscapeblend on|off|cliff|seam|default` — живое переключение без перезапуска игры для точных A/B-снимков.
-- Флаги в `SceneGlobals::ViewFlag2` / `scene.glsl`: `VF2_LANDSCAPE_BLEND = 0x8`, `VF2_LANDSCAPE_CLIFF = 0x10`.
+- `[INTERNAL] landscapeBlend=1` (`0` / `off` — off, `1` / `on` – all enabled by default, `cliff` – only projection and anti-tiling of rocks, `seam` – only mixing seams and earth).
+- `OPENGOTHIC_LANDSCAPE_BLEND=0|1|off|on|cliff|seam` — redefinition.
+- Stand Team: `landscapeblend on|off|cliff|seam|default` – Live Switching Without Restarting the Game for Accurate A/B Snapshots.
+- Flags in `SceneGlobals::ViewFlag2` / `scene.glsl`: `VF2_LANDSCAPE_BLEND = 0x8`, `VF2_LANDSCAPE_CLIFF = 0x10`.
 
-## Критерии приёмки
+## Acceptance criteria
 
-1. **CPU-тесты (`gothic-taa-test`):**
-   - Классификация материалов (город/стены/дома/мосты/брусчатка/вода/деревья → `None`; `STEIN_03`/`FELS`/`CAVEWALL` → `Rock`; `STEIN_02`/`STEIN_04` → `RockStrip`; `PATH_06`/`ACKER` → `Path`; `WALDBODEN`/`GRASS`/`DARKWOOD_BODEN`/`SAND` → `Ground`).
-   - Точная симметрия и сохранение концов `heightBlendWeight` (`w=0 → 0`, `w=1 → 1`, `blend(A,B,w) + blend(B,A,1-w) == 1`).
-   - Экстракция 3D-швов из треугольников (внутренние швы, межчанковые швы, игнорирование вырожденных и не-природных рёбер) и точный поиск `nearestSeam` по 256×256 сетке.
-2. **Визуальные A/B-пары и 2× кропы в `newworld.zen` (`2560×1440` TAAU):**
-   - `cliff-road` (скала + дорога + трава): перекошенные полосы на скале выровнены горизонтально; жёсткая зигзаг-линия между дорогой, травой и скалой заменена рваным переходом по высоте; обе колеи дороги полностью сохранены.
-   - `road-3` / `bridge` / `onar-road`: на крупных скалах вдали нет повторяющейся «обойной» сетки; подножие скал мягко срастается с землёй.
-   - `forest` / `meadow`: нет прямых стыков между лугом и лесной подстилкой; полотно земли имеет живую макро-вариацию.
-   - **Контроль архитектуры (город Хоринис / гавань):** стены, дома, мостовая, причал и каменный мост не задеты (разница `OFF vs ON` на архитектуре `0`).
-   - **Клип в движении (`rec`):** при ходьбе по дороге и вдоль скалы нет мерцания, «плавания» текстур и мип-швов под TAAU.
-3. **Платформа, e2e и CI:** `scripts/island.sh` на Ryzen (`forbidden_paths: []`), `SCENARIO=load_rewind`, `debt.py check`, `engine_layers.py check`, зелёный `tests`.
+1. **CPU-test (`gothic-taa-test`):**
+   - Classification of materials (city/walls/houses/bridges/paving stones/water/trees → `None`; `STEIN_03`/`FELS`/`CAVEWALL` → `Rock`; `STEIN_02`/`STEIN_04` → `RockStrip`; `PATH_06`/`ACKER` → `Path`; `WALDBODEN`/`GRASS`/`DARKWOOD_BODEN`/`SAND` → `Ground`).
+   - Precise symmetry and preservation of ends `heightBlendWeight` (`w=0 → 0`, `w=1 → 1`, `blend(A,B,w) + blend(B,A,1-w) == 1`).
+   - Extraction of 3D seams from triangles (internal seams, interchannel seams, ignoring degenerate and non-natural ribs) and accurate `nearestSeam` search over the 256×256 grid.
+2. **Visual A/B pairs and 2× crops in `newworld.zen` (`2560×1440` TAAU):**
+   - `cliff-road` (cliff + road + grass:)skewed stripes on the rock are aligned horizontally; hard zigzag line between road, grass and rock replaced by a ragged passage in height; both tracks are fully preserved.
+   - `road-3` / `bridge` / `onar-road`: on large rocks in the distance there is no repetitive " wallpaper net; foot of the rocks gently fuses with the ground.
+   - `forest` / `meadow`: there are no direct joints between the meadow and the forest floor; the Earth has a living macro-variation.
+   - **Control of architecture (city of Khorinis/harbour):** walls, houses, pavement, pier and stone bridge are not affected (the difference `OFF vs ON` on architecture `0`).
+   - **Clip in motion (`rec`):** when walking along the road and along the cliff there is no flickering, "floating" textures and mip-sews under TAAU.
+3. **Platform, e2e and CI:** `scripts/island.sh`  Ryzen (`forbidden_paths: []`), `SCENARIO=load_rewind`, `debt.py check`, `engine_layers.py check`, green `tests`.
 
-## Что вышло
+## Outcome
 
-Реализовано в слое `platform` (`OpenGothic/common/graphics/landscapeblend.h`, `landscapeseamfield.{h,cpp}`, `OpenGothic/shader/materials/landscape_blend.glsl`, плюс задача 3 В3 в `material_projection.glsl`).
+Implemented in the `platform` (`OpenGothic/common/graphics/landscapeblend.h`, `landscapeseamfield.{h,cpp}`, `OpenGothic/shader/materials/landscape_blend.glsl`plus the task 3 V3 in `material_projection.glsl`).
 
-### Круги проверки и правки
-1. **Круг 1:** HD-текстуры ландшафта (`RGBA8`/`DXT5`, не `DXT1`) классифицируются в `Material::loadAlphaFunc` как `Material::AlphaTest` (хотя полностью непрозрачные). Переход на `material.isSolid() && !material.isAlphaTestRequired()` и снятие `!defined(ATEST)` с `LANDSCAPE_BLEND_PASS` / `L_LandscapeSeam` (при сохранении строгого отсева растительности и декалей классификатором) включил проекцию и швы на всех HD- и ванильных материалах ландшафта.
-2. **Круг 2:** `NW_NATURE_STEIN_02` и `STEIN_04` (основные стены вдоль дорог Хориниса) с нарисованной травой по кромке оставляли растянутую развёртку на теле скалы, а материалы с `BK_GROUND`/`BK_VERGE`/`BK_TRACK` (`WALDBODEN_03`, `PATH_06`) не смешивали свои швы с соседними скалами `STEIN_02`/`STEIN_03`. Добавлена свёртка вертикальной координаты бипланарной проекции в чистую каменную полосу (`[0,41..0,97]` для `STEIN_02`, `[0,36..0,70]` для `STEIN_04`, соотношение текселей `1:1`) с сохранением нарисованной травяной кромки через height-blend, а также хук `applyLandscapeBlendAfterGrass` после `grassOwnGround` (смешивает только стыки с чужими материалами, не трогая уже настроенную границу луг–дорога).
-3. **Круг 3 (принят):** проверено в `newworld.zen` (`2560×1440` TAAU на Metal, `failures=0`, 6 A/B-сцен + клип ходьбы `walk_seam` 264 кадра):
+### Circles of inspection and correction
+1. **Circle 1:** HD-landscape textures (`RGBA8`/`DXT5`, not `DXT1`) are classified in `Material::loadAlphaFunc` as `Material::AlphaTest` (although completely opaque). The transition to `material.isSolid() && !material.isAlphaTestRequired()` and the removal of `!defined(ATEST)` from `LANDSCAPE_BLEND_PASS` / `L_LandscapeSeam` (while maintaining strict weeding of vegetation and decals by the classifier) included projection and seams on all HD- and vanilla landscape materials.
+2. **Circle 2:** `NW_NATURE_STEIN_02` and `STEIN_04` (the main walls along the roads of Khorinis) with the painted grass on the edge left a stretched sweep on the body of the rock  `BK_GROUND`/`BK_VERGE`/`BK_TRACK` (`WALDBODEN_03`, `PATH_06`) materials did not mix their seams with adjacent rocks `STEIN_02`/`STEIN_03`. A convolution of the vertical coordinate of the biplanar projection was added to a clean stone strip (`[0,41..0,97]` for `STEIN_02`, `[0,36..0,70]` for `STEIN_04`, the ratio of `1:1` texels) with the preservation of the painted grass edge via height-blend, as well as the hook `applyLandscapeBlendAfterGrass` after `grassOwnGround` (mixes only joints with other materials, without touching the already configured meadow-road border).
+3. **Circle 3 (adopted):** tested in `newworld.zen` (`2560×1440` TAAU on Metal, `failures=0`, 6 A/B scene + `walk_seam` 264 walking clip):
 
-| Сцена | MAE (OFF vs ON) | Пикселей `> 15` | Наблюдение |
+| Scene | MAE (OFF vs ON) | pixels `> 15` | Observation |
 |---|---:|---:|---|
-| `road_rock` | `9,19` | `19,2 %` | Левый валун (`STEIN_03`) и правая скальная стена (`STEIN_02`) получили чёткие горизонтальные пласты при сохранённой траве сверху; жёсткая линия стыка дороги и скалы у ног героя полностью растворена height-blend'ом с лёгким затенением расщелин |
-| `onar_road` | `4,21` | `8,0 %` | Нависающая скала и левый каменный уступ выровнены по горизонтальным слоям без растяжения и повторов |
-| `meadow` | `2,27` | `2,7 %` | Дальние скалы и переходы луга/дороги естественные, колеи полностью сохранены |
-| `cliff_road` / `cliff_wall` | `1,62` / `1,70` | `2,8 %` / `3,1 %` | Скальные стены выровнены, стыки травы/дороги со скалой мягкие |
-| `city_arch` (контроль) | `0,77` | `0,5 %` | Архитектура города, стены, крыши и брусчатка полностью нетронуты (дельта 0,5 % — движение облаков/теней) |
-| `walk_seam` (264 кадра) | — | — | Стабильно под TAAU: без мерцания, плавания текстур и скачков мипов |
+| `road_rock` | `9,19` | `19,2 %` | The left boulder (`STEIN_03`) and the right rock wall (`STEIN_02`) received clear horizontal layers with the grass saved on top; hard line of road and rock at the feet of the hero completely dissolved height-blend with light shade of crevices |
+| `onar_road` | `4,21` | `8,0 %` | Overhanging rock and left stone ledge are aligned in horizontal layers without stretching and repetitions |
+| `meadow` | `2,27` | `2,7 %` | Distant rocks and meadow/road crossings are natural, the tracks are fully preserved |
+| `cliff_road` / `cliff_wall` | `1,62` / `1,70` | `2,8 %` / `3,1 %` | Rock walls are aligned, grass/road joints with rock are soft |
+| `city_arch` (control) | `0,77` | `0,5 %` | The architecture of the city, walls, roofs and pavers are completely intact (delta 0,5 % – movement of clouds / shadows) |
+| `walk_seam` (264 frame) | — | — | Stable under TAAU: no flickering, floating textures and jumping meeps |
 
-![Стык дорога–скала и бипланарная проекция на road_rock](road_rock_ab.jpg)
-![Крупный план стыка road_rock](road_rock_crop.jpg)
-![Скалы на дороге к ферме Онара (onar_road)](onar_road_ab.jpg)
-![Контроль городской архитектуры (city_arch)](city_arch_ab.jpg)
+![The road-rock junction and biplanar projection on road_rock](road_rock_ab.jpg)
+![Close-up plan for the joint road_rock](road_rock_crop.jpg)
+![Rocks on the road to Onara Farm (onar_road)](onar_road_ab.jpg)
+![Control of urban architecture (city_arch)](city_arch_ab.jpg)
 
-Полные кадры PNG и клип `walk_seam.mp4` лежат вне git в `.bench-out/landscape-blend-check/out3/`.
+Full PNG footage and `walk_seam.mp4` clip lie outside git in `.bench-out/landscape-blend-check/out3/`.
 
-### Проверки
-- `gothic-taa-test`: `13 140 / 13 140` проверок (`landscapeBlendMath`: классификация, режимы, симметрия и концы height-blend, 3D-сетка швов с Y-изоляцией, отрицательными координатами и тройным стыком).
-- `engine-platform-link` (`25/25 platform`), `engine-rpg-link` (`26/26 platform|rpg`), `Engine layer guard` (`0` нарушений).
-
+### Checks
+- `gothic-taa-test`: `13 140 / 13 140` (`landscapeBlendMath`: classification, modes, symmetry and ends of height-blend, 3D-network of seams with Y isolation, negative coordinates and triple joint).
+- `engine-platform-link` (`25/25 platform`), `engine-rpg-link` (`26/26 platform|rpg`), `Engine layer guard` (`0` breach).

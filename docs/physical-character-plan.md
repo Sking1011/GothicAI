@@ -1,262 +1,262 @@
-# Физический персонаж: падение, врезание, руки, паркур
+# Character physics for falls, collisions, hands and parkour
 
-Статус: план принят пользователем 2026-11-14; шаг 1 в работе, его вид на ровном, на склоне и у стены принят 2026-11-15; у шага 2 сделаны сигнал и ответ корпуса, но вид пользователь не принял (2026-11-15): ответ почти не виден; у шага 3 сделан первый круг — руки к стене, стойка упёршегося и стоп у стены, вид принят пользователем 2026-11-15. Повод — вопрос пользователя об Active Ragdoll.
+Status: Plan accepted by the user 2026-11-14; step 1 in work, its view on the level, on the slope and at the wall accepted 2026-11-15;  2 step has a signal and a body response, but the user did not take the view (2026-11-15): the answer is almost invisible; at the step 3 made the first circle - hands to the wall, the stand of the resistant and feet against the wall, the view is accepted by the user 2026-11-15. Reason - a user's question about Active Ragdoll.
 
-План о том, как тело героя и NPC отвечает на мир: падает, защищаясь руками, отвечает на столкновение на бегу, ставит ладонь на препятствие, проходит забор и уступ без остановки. Тела и моторы описаны в [физических телах](physics-ragdoll.md), удары — в [ближнем бою](physics-melee.md), движение — в [CharacterVirtual](physics-character.md). Почему тело не стоит на физических ногах — [отчёт о физической боёвке](<../reports/Физическая боёвка и персонаж.md>). Полный архитектурный пересмотр Active Ragdoll, `Reach`, `Wall-Stop`, `Brace` и подъёма — [спека Active Ragdoll v2](../reports/physics/2026-12-02-active-ragdoll-v2/README.md).
+Plan on how the hero’s body and NPC respond to the world: falls, defending with his hands, responds to a collision on the run, puts his palm on the obstacle, passes a fence and ledge without stopping. Bodies and motors are described in [physical](physics-ragdoll.md), blows in [close-fight](physics-melee.md)movement, in [CharacterVirtual](physics-character.md). Why the body does not stand on its physical legs — [battle-report](<../reports/Физическая боёвка и персонаж.md>). Complete architectural revision of Active Ragdoll, `Reach`, `Wall-Stop`, `Brace` and lift — [smack Active Ragdoll v2](../reports/physics/2026-12-02-active-ragdoll-v2/README.md).
 
-## Три слоя
+## Three layers
 
-Игрок видит одно «живое тело», а в движке это три слоя. Каждый шаг плана говорит, какой слой за что отвечает.
+The player sees one "living body, and"in the engine there are three layers. Each step of the plan tells you which layer is responsible for what.
 
-1. **Анимация** задаёт намерение и тайминг: бег, прыжок, удар, перемах. Клипы записаны заранее.
-2. **Процедурный слой** подгоняет позу под геометрию: IK ног и рук, наклон, взгляд, подгонка клипа к уступу.
-3. **Моторы** отвечают на силы и забирают тело целиком, когда оно потеряло опору.
+1. **Animation** sets the intention and timing: running, jumping, hitting, swinging. Clips recorded in advance.
+2. **Procedural layer** adjusts the pose to the geometry: IK of the legs and hands, tilt, look, fitting the clip to the ledge.
+3. **Motors** they respond to the forces and take the whole body when it has lost support.
 
-Корень стоящего тела всегда ведёт `CharacterVirtual`. Моторы трогают только цепочки выше таза, пока тело на ногах.
+The root of the standing body always leads `CharacterVirtual`. Motors only touch chains above the pelvis while the body is on its feet.
 
-## Как работает сейчас
+## How it works now
 
-Шаг 1 сделан в движке, и вид на ровном принят пользователем 2026-11-15: сбитый с ног человек падает с защитой. Склон и стена приняты в тот же день, лестница не снята. Шаг 2 сделан в движке: сигнал из итога хода и ответ корпуса; вид не принят — наклон корпуса под циклом бега почти не виден. Первый круг шага 3 сделан в движке: руки к стене, стойка вместо бега на месте и стоп у стены; вид принят пользователем 2026-11-15. Шаг 4 не начат.
+The 1 step is made in the engine, and the view on the flat is taken by the 2026-11-15 user: the knocked-down man falls with protection. The slope and wall were taken the same day, the stairs were not removed. Step 2 made in the engine: signal from the result of the move and the response of the body; view not accepted - the inclination of the body under the running cycle is almost not visible. The first round of the 3 step is made in the engine: hands to the wall, a stand instead of running in place and stops at the wall; user-accepted 2026-11-15. Step 4 not started.
 
-**Моторы.**
+**Motors.**
 
-- У живых людей в 20 м от героя (выход за 22 м) есть кинематический каркас из 24 капсул, который следует за итоговой позой.
-- Попадание стрелы, клинка или кулака делает задетую цепочку динамической, и моторы тянут её обратно к анимации: `Ragdoll::queueHit` ([ragdoll.h](../OpenGothic/common/physics/ragdoll.h)). Физическая поза рисуется отдельно от позы, по которой считаются попадания.
-- Нокдаун — `Npc::knockDownMelee` ([npc_damage.cpp:199](../OpenGothic/common/world/objects/npc_damage.cpp)) и `Ragdoll::knockOff`. Он действует и на героя.
-- При рождении рэгдолла моторы держат углы суставов последнего живого кадра (`fadeTargets`, [ragdoll.cpp:896](../OpenGothic/common/physics/ragdoll.cpp)) и гаснут по частям (`fadeTiming`).
-- Человек в сознании, сбитый нокдауном, ведёт тело в `S_BRACE_*`, после касания руки или торса — в `S_BRACELAND_*` того же направления, если запись есть. Пружины руки после её касания жёстче (25 Гц вместо 6), предел момента уступает; шея уступает после касания торса. Без второй записи при прежнем профиле и `armsStiff=6` падение побитно прежнее (`[GAME] ragdoll_brace`, [тела](physics-ragdoll.md), [`ragdoll_brace.h`](../OpenGothic/common/physics/ragdoll_brace.h)).
-- Подъём — `Npc::recoverRagdoll` ([npc_ragdoll.cpp:159](../OpenGothic/common/world/objects/npc_ragdoll.cpp)): `S_WOUNDED` или `S_WOUNDEDB` по тому, на спине ли тело.
-- Полное тело на моторах есть только как опыт стенда: `Ragdoll::configureBench`, режимы `Full` и `Chain`, таз кинематический или динамический.
+- Living people in 20 m from the hero (exit beyond 22 m) have a kinematic framework of 24 capsules that follows the final pose.
+- The hit of an arrow, blade or fist makes the affected chain dynamic, and the motors pull it back to the animation: `Ragdoll::queueHit` ([ragdoll.h](../OpenGothic/common/physics/ragdoll.h)). Physical posture is drawn separately from the posture in which hits are considered.
+- Knockdown – `Npc::knockDownMelee` ([npc_damage.cpp:199](../OpenGothic/common/world/objects/npc_damage.cpp)) and `Ragdoll::knockOff`. He's acting on a hero.
+- At Ragdoll birth, motors hold the corners of the joints of the last live frame (`fadeTargets`, [ragdoll.cpp:896](../OpenGothic/common/physics/ragdoll.cpp)) and go out in parts (`fadeTiming`).
+- A conscious person knocked down leads the body to `S_BRACE_*`, after touching the arm or torso, to `S_BRACELAND_*` in the same direction if the record is recorded. The springs of the hand are harder after touching it (25 Hz instead of 6), the limit of the moment is inferior; neck yields after touching the torso. Without the second entry with the previous profile and `armsStiff=6`, the fall is beaten the previous one (`[GAME] ragdoll_brace`, [body](physics-ragdoll.md), [`ragdoll_brace.h`](../OpenGothic/common/physics/ragdoll_brace.h)).
+- Lift – `Npc::recoverRagdoll` ([npc_ragdoll.cpp:159](../OpenGothic/common/world/objects/npc_ragdoll.cpp)): `S_WOUNDED` or `S_WOUNDEDB` by whether the body is on its back.
+- Full body on motors is only as a test bench experience: `Ragdoll::configureBench`, `Full` and `Chain` modes, pelvis kinematic or dynamic.
 
-**Контакты на бегу.**
+**Contacts on the run.**
 
-`MoveAlgo::tickCharacterVirtual` передаёт итог хода в чистый `game/bumpsignal.*`: препятствие и потеря не менее 25 % хода дают начало контакта. Скорость удара `u` — средняя принятая скорость вперёд за предыдущие 300 мс × косинус угла к минус-нормали; сила `clamp((u−200)/200,0,1)`, скорости в см/с. Реакция только при начале контакта, с паузой 500 мс, у человека на земле вне атаки, блока, уклонения, переката, `meleeStep`, лежания, рэгдолла и интерактивного предмета. Лучи на 90/130/165 см различают `wall` и `waist`, `clipNpc` даёт `person`; другой человек получает `pushed` ×0,8. `Npc::bumpReaction` отдаёт толчок в пружины врезания прохода `Flinch` (`Flinch::bump`, свои жёсткости): от стены и человека корпус отбрасывает, над препятствием по пояс он складывается вперёд, голова отстаёт; у людей с живым каркасом толчок идёт ещё и на моторы; звук — `M_FALL_SMALL`. Формы — `Flinch::BumpForm`, на стенде `bump-form`. `[GAME] bump_reactions=0` (Marvin `toggle bump_reactions`, стенд `BUMP_REACTIONS=0`) выключает сигнал и журнал `bump`; состояние временное, корень, ИИ и сейвы прежние. Контракт — `gothic-bump-contract`, сравнение движения — сценарий шага и `npc-day-parity`. У героя живого каркаса по-прежнему нет.
+`MoveAlgo::tickCharacterVirtual` transfers the result of the move to pure `game/bumpsignal.*`: the obstacle and loss of at least 25 % of the move give rise to contact.  `u` impact rate - average accepted forward speed over previous 300 ms × cosine angle to minus normal; force `clamp((u−200)/200,0,1)`, speeds cm/s. Reaction only at the beginning of contact, with pause 500 ms, in a person on the ground outside attack, block, evasion, roll, `meleeStep`, lying down, ragdoll and interactive subject.  90/130/165 cm rays distinguish between `wall` and `waist`, `clipNpc` gives `person`; another person gets `pushed` ×0,8. `Npc::bumpReaction` gives a push to the springs of the cut of the passage `Flinch` (`Flinch::bump`, its rigidities): the wall and the person body throws, over the obstacle to the waist it folds forward, the head lags behind; people with a living frame push also goes to the motors; sound — `M_FALL_SMALL`. Forms - `Flinch::BumpForm`, in the test environment `bump-form`. `[GAME] bump_reactions=0` (Marvin `toggle bump_reactions`,  `BUMP_REACTIONS=0` booth) switches off signal and log `bump`; state temporary, root, AI and saves former. Contract – `gothic-bump-contract`, motion comparison – step scenario and `npc-day-parity`. The hero still doesn't have a living frame.
 
-**Руки к стене и стойка упёршегося** (шаг 3). Рядом с сигналом врезания считается чистый `game/reachsignal.*`. «Сейчас ударится»: пока средняя скорость вперёд от 200 см/с, два луча по ходу на 130 и 90 см дают время до удара; при 0,25 с и скорости сближения от 200 см/с свободные руки выходят к препятствию. «Упёрся»: тело просит ход, а проходит меньше 15–45 % его в любую сторону; вес идёт за 150 мс. Проход позы `Reach` (последний в `Pose`) ищет поверхность лучами от плеч, ставит ладонь на точку и держит её в мире, пока тело стоит или подбегает; локоть складывается вниз и наружу, сгиб запястья не больше 75°. Руку занимают оружие, факел, предмет и разговор. По весу «упёрся» поза смешивается с клипом стойки (`Pose::setHalt`): анимация бега под ней идёт дальше и просит ход, корень, ввод и ИИ прежние, шаги не звучат. С ладонями на стене удар шага 2 идёт по форме `braced` — грудь к рукам, а не от стены. У нового тела героя ладонь раскрывается (`RenderRig::Hands::openLeft/openRight`); тело Gothic упирается кулаками. Человека и крышку стола руки не берут: там только стойка. `[GAME] wall_reach=0` (Marvin `toggle wall_reach`, стенд `WALL_REACH=0`) выключает всё; контракт — `gothic-reach-contract`. **Стоп у стены** (`[GAME] wall_stop`, по умолчанию 1, только герой): контроллер ведёт тело, упёршееся не строго в лоб, вдоль стены — 75 см/с при 13°. Если стена ровная на 45 см в обе стороны от тела, а герой идёт к ней не дальше 25° от перпендикуляра (отпускает на 30°), его ход просит только путь в стену, и он стоит. Дальше 25°, у двери, угла дома, столба и ниши он скользит, как раньше. Это единственная часть шага, которая меняет движение героя, а не только вид; выключатель — `wall_stop=0`, Marvin `toggle wall_stop`, стенд `WALL_STOP=0`.
+**Hands to the wall and the test bench of the resistant** (step 3). Next to the incision signal is considered pure `game/reachsignal.*`. "Now hit": while the average forward speed from 200 cm / s, two beams on the way on 130 and 90 cm give time to impact; at 0,25 s and the speed of approach from 200 cm/s, free hands go to the obstacle. "Stick": the body asks for a move, and less than 15–45 % of it goes either way; weight goes beyond 150 ms. The `Reach` posture (the last in `Pose`) is a posture that seeks the surface with the rays from the shoulders, puts the palm on a point and holds it in world while the body test benchs or runs up; the elbow folds down and out, the fold of the wrist is no more 75°. The hand is occupied by a weapon, torch, object and conversation. By weight, the "resist" pose is mixed with the clip of the rack (`Pose::setHalt`): the animation of the run under it goes further and asks for the move, root, input and AI the same steps do not sound. With palms on the wall, the 2 pitch kick comes in the shape of a `braced` - chest to hand, not from the wall. The new body of the hero opens his palm (`RenderRig::Hands::openLeft/openRight`);  Gothic body rests on fists. No man and no man can test bench on the table, but only the table. `[GAME] wall_reach=0` (Marvin `toggle wall_reach`,  `WALL_REACH=0` booth) shuts everything down; contract — `gothic-reach-contract`. **Stop by the wall** (`[GAME] wall_stop`, default 1, only hero: the)controller leads the body, resting not strictly on the forehead, along the wall - 75 cm / s with 13°. If the wall is flat on 45 cm in both directions from the body, and the hero goes to it no further than 25° from the perpendicular (releases on 30°), his move asks only for a path into the wall, and he test benchs. Further 25°, at the door, corner of the house, pole and niche, it slides as before. It is the only part of the step that changes the movement of the hero, not just the look; switch - `wall_stop=0`, Marvin `toggle wall_stop`, test bench `WALL_STOP=0`.
 
-**Процедурный слой** ([`graphics/mesh/`](../OpenGothic/common/graphics/mesh)).
+**Procedural layer** ([`graphics/mesh/`](../OpenGothic/common/graphics/mesh)).
 
-- `FootIk` ставит ноги людей и четвероногих на неровную землю.
-- `Lean` и `LeanAccel` наклоняют тело в повороте, на склоне, при разгоне и торможении.
-- `Flinch` отбрасывает верх тела от удара, `Gaze` поворачивает голову к собеседнику.
-- IK руки есть в двух местах: `QuiverHand` (рука к колчану поверх анимации) и руки рендер-рига героя. Решатель — `twoBone` в [ikmath.h](../OpenGothic/common/graphics/mesh/ikmath.h).
-- `Reach` ставит ладони на препятствие, `Pose::setHalt` показывает стойку вместо бега на месте (шаг 3).
+- `FootIk` puts the feet of men and four-leggeds on uneven ground.
+- `Lean` and `LeanAccel` tilt the body in a turn, on a slope, during acceleration and braking.
+- `Flinch` throws the top of the body from the impact, `Gaze` turns its head to the interlocutor.
+- IK the hands are in two places: `QuiverHand` (hand to quiver over animation) and the hero's render-rig hands. The solver - `twoBone` in [ikmath.h](../OpenGothic/common/graphics/mesh/ikmath.h).
+- `Reach` puts your palms on an obstacle, `Pose::setHalt` shows a stand instead of running in place (step 3).
 
-**Лазание и падение.**
+**Climbing and falling.**
 
-- `Npc::tryJump` ([npc_motion.cpp:405](../OpenGothic/common/world/objects/npc_motion.cpp)) смотрит на 55 см вперёд, лучом находит высоту уступа и проверяет путь. Высоты берутся из таблиц гильдии `jumplow_height`, `jumpmid_height`, `jumpup_height`.
-- Ходы — клипы Gothic: низкий и средний уступ, прыжок с повисанием и подтягиванием. Все они начинаются с места по клавише прыжка. Перемаха через препятствие и залезания с разбега нет.
-- Живое тело в глубоком падении играет клипы `S_FALLDN`, `S_FALL`, `S_FALLEN` и получает урон `takeFallDamage`. Рэгдолла в этом пути нет.
+- `Npc::tryJump` ([npc_motion.cpp:405](../OpenGothic/common/world/objects/npc_motion.cpp)) looks at 55 cm forward, the beam finds the height of the ledge and checks the path. Heights are taken from the guild tables `jumplow_height`, `jumpmid_height`, `jumpup_height`.
+- Modes – clips Gothic: low and medium ledge, jump with hanging and pull-up. They all start from a place on the jump key. There is no jumping over the obstacle and climbing from the run.
+- Living body in deep fall plays clips `S_FALLDN`, `S_FALL`, `S_FALLEN` and gets damaged `takeFallDamage`. Ragdoll's not in this way.
 
-**Бюджет** ([замер этапа 0](../reports/melee-physics/2026-10-23-stage0/validation-notes.md)).
+**Budget** ([stage-measurement 0](../reports/melee-physics/2026-10-23-stage0/validation-notes.md)).
 
-| Что на моторах | p95 шага физики | Потеря FPS | Вывод |
+| What's on the engines | p95 step | Loss of loss FPS | Conclusion |
 |---|---|---|---|
-| 10 цепочек, 60 Гц | 0,706 мс | 0,63 % | помещается |
-| 2 полных тела, таз кинематический, 2 подшага | 0,722 мс | 2,60 % | помещается |
-| 10 полных тел, 60 Гц | 1,313 мс | 5,84 % | не помещается |
+| 10 chain, 60 Hz | 0,706 ms | 0,63 % | fit |
+| 2 full body, pelvis kinematic, 2 step | 0,722 ms | 2,60 % | fit |
+| 10 full-body, 60 Hz | 1,313 ms | 5,84 % | fitless |
 
-Пороги: p95 шага не больше 2 мс, потеря FPS не больше 5 %.
+Thresholds: p95 step no greater than 2 ms, loss of FPS no greater 5 %.
 
-**Скелет.**
+**Skeleton.**
 
-- Новый скелет MPFB пока только рендерный: на нём рисуется тело героя, а его поза каждый кадр считается из итоговой позы Gothic ([план скелета](../reports/engine/2026-11-modern-skeleton/README.md), шаги 1–3 сделаны для героя).
-- Анимация, IK, зоны попадания и рэгдолл с моторами живут на скелете Gothic — у героя и у всех NPC.
-- Физическая поза подмешивается в итоговую позу Gothic (`renderedPose`, [mdlvisual.cpp:220](../OpenGothic/common/graphics/mdlvisual.cpp)), и риг героя берёт её оттуда. Поэтому реакции моторов видны на новом теле без отдельной работы.
-- Запроса кости по роли в движке нет: рэгдолл ищет кости по подстроке имени Gothic, таких проверок в `ragdoll.cpp` около 70. Их перенос — шаг 4 плана скелета, он нужен при любом раскладе.
+- The new skeleton MPFB is only rendered: it draws the body of the hero, and his posture each frame is counted from the final pose Gothic ([skeleton](../reports/engine/2026-11-modern-skeleton/README.md), steps 1–3 made for the hero).
+- Animation, IK, hit zones and ragdoll with motors live on the skeleton of Gothic - the hero and everyone else NPC.
+- The physical pose is mixed into the final Gothic (`renderedPose`, [mdlvisual.cpp:220](../OpenGothic/common/graphics/mdlvisual.cpp)) position, and the hero's rig takes it from there. Therefore, the motor reactions are visible on the new body without separate work.
+- There is no query for bone for a role in the engine: Ragdoll looks for bones by substringing the name Gothic, such checks in `ragdoll.cpp` are about 70. Their transfer is a step 4 of the skeleton plan, it is necessary in any case.
 
-**Звери** живут на общей таблице суставов, реакция на клинок есть только у людей. Это пункт 5 [плана физики](physics.md) и в этот план не входит.
+**Beasts** live on the common joint table, only people have a reaction to the blade. This is 5 [physics](physics.md) and is not included in this plan.
 
-## Как это делают другие
+## How other projects do it
 
-Короткий обзор; у каждого шага будет своя заметка с числами.
+Brief overview; each step will have its own note with numbers.
 
-- **Euphoria** (GTA IV, RDR2) — слой поведений поверх обычного физического движка. Rockstar называет её только частью системы анимации, которая усиливает физические реакции ([интервью](https://wccftech.com/rockstar-euphoria-evolved-rdr2/)). По вторичному источнику, в GTA число тел под Euphoria ограничили тремя ([gta.wiki](https://gta.wiki/w/Euphoria)). Это сходится с нашим замером: два полных тела помещаются, десять нет.
-- **Физическая анимация в Unreal**, ловушки с форумов:
-  - моторы не ставят на таз ([обсуждение](https://forums.unrealengine.com/t/how-to-play-physical-hit-reactions-on-whole-mesh-including-the-pelvis-legs-arms/1941139));
-  - реакция на удар спорит с рэгдоллом смерти ([обсуждение](https://forums.unrealengine.com/t/hit-reaction-ragdoll-conflict/394832));
-  - большие силы раскачивают тело ([обсуждение](https://forums.unrealengine.com/t/physical-animation-component-hit-reaction-troubleshooting/115634)).
-- **Руки к стене** делают лучами и IK двух костей. Ловушки: дрожь в точке касания и ладонь, которая скользит по стене, а не стоит на ней ([раз](https://forums.unrealengine.com/t/character-limb-placed-against-environment/148815), [два](https://forums.unrealengine.com/t/character-arms-touch-obstacles/380863)).
-- **Паркур** в Game Animation Sample от Epic и в плагинах: препятствие меряют лучами, клип выбирают по высоте и скорости, движение корня подгоняют к точкам уступа ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/game-animation-sample-project-in-unreal-engine), [FAQ плагина](https://coda.io/@aurora-devs/documentation-replicated-traversal-system/faq-14)). Ловушка: после переноса клипа на другой скелет точка уступа уезжает, и тело проходит сквозь край ([обсуждение](https://forums.unrealengine.com/t/game-animation-sample-traversal-animation-retargeting-problem/2495687)).
-- **Как падает человек.** В опытах с падением вперёд трицепс включается примерно за 119 мс до касания, бицепс — за 98 мс, локоть в момент касания согнут (около 129° разгибания) ([статья](https://www.aminer.org/pub/640474f690e50fcafdc09c70/the-timing-and-amplitude-of-the-muscular-activity-of-the-arms-preceding)). По сводке поиска, ладони касаются земли во всех падениях вперёд и почти одновременно с тазом; первоисточник этого числа сверит заметка шага 1.
+- **Euphoria** (GTA IV, RDR2) — behavior layer over a conventional physical engine. Rockstar it's only part of an animation system that enhances physical reactions ([interview](https://wccftech.com/rockstar-euphoria-evolved-rdr2/)). According to the secondary source, in GTA the number of bodies under Euphoria was limited to three ([gta.wiki](https://gta.wiki/w/Euphoria)). This fits with our measurement: two complete bodies fit, ten no.
+- **Physical animation in Unreal**, forum-trap:
+  - motors don't fit in the pelvis ([discussion](https://forums.unrealengine.com/t/how-to-play-physical-hit-reactions-on-whole-mesh-including-the-pelvis-legs-arms/1941139));
+  - reaction to a blow argues with ragdoll death ([discussion](https://forums.unrealengine.com/t/hit-reaction-ragdoll-conflict/394832));
+  - brute force ([discussion](https://forums.unrealengine.com/t/physical-animation-component-hit-reaction-troubleshooting/115634)).
+- **Hands to wall** make rays and IK of two bones. Traps: Trembling at the touch point and palm that slides on the wall rather than standing on it ([once](https://forums.unrealengine.com/t/character-limb-placed-against-environment/148815), [two-way](https://forums.unrealengine.com/t/character-arms-touch-obstacles/380863)).
+- **parkour**  Game Animation Sample from Epic and in plugins: obstacle measured with rays, clip selected by height and speed, the movement of the root is adjusted to the ledge points ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/game-animation-sample-project-in-unreal-engine), [FAQ plug-in](https://coda.io/@aurora-devs/documentation-replicated-traversal-system/faq-14)). Trap: After transferring the clip to another skeleton, the ledge point moves away and the body passes through the edge ([discussion](https://forums.unrealengine.com/t/game-animation-sample-traversal-animation-retargeting-problem/2495687)).
+- **How a man falls.** In experiments with a forward drop, the triceps are turned on approximately 119 ms before touching, the biceps - for 98 ms, the elbow at the time of touch is bent (about 129° extension) ([article](https://www.aminer.org/pub/640474f690e50fcafdc09c70/the-timing-and-amplitude-of-the-muscular-activity-of-the-arms-preceding)). According to the search summary, the palms touch the ground in all falls forward and almost simultaneously with the pelvis; the source of this number will compare the step note 1.
 
-## Рамки
+## Frames
 
-В план не входят:
+Not included in the plan:
 
-- **равновесие на физических ногах** и обученная политика ходьбы: это другая игра и не помещается в бюджет;
-- **лазание на физических руках**;
-- **порождение анимаций в кадре**: все клипы записаны заранее, поверх них работает IK (решение пользователя 2026-11-09);
-- **нейросети для риггинга**: к физическому телу они не относятся.
+- **physical-foot** trained Walking Policy: This is a different game and does not fit into the budget;
+- **climbing**;
+- **frame-making**: all clips are recorded in advance, on top of them works IK (user decision 2026-11-09);
+- **rigging-network**: they are not physical bodies.
 
-## Правила для всех шагов
+## Rules for all steps
 
-- **Включено по умолчанию**, выключатель у каждого шага свой: `[GAME] <флаг>=0`, Marvin `toggle`, переменная стенда.
-- **Герой не теряет управление.** Пока он на ногах, реакция занимает только верх тела и длится не дольше 300 мс. Время от нажатия до движения не меняется; это меряется.
-- **Движение NPC не меняется.** Реакции стоящего тела — только вид: корень, навигация и наблюдения политик остаются прежними. Стенд `npc-day-parity` обязан сойтись.
-- **Бюджет:** пороги из таблицы выше, число одновременных реакций ограничено, ближние к камере — первыми.
-- **Кость по роли.** Новый код спрашивает кость по роли (таз, грудь, плечо, локоть, кисть), а не по имени Gothic. Так он переживёт переход людей на новый скелет. Старые проверки по имени этот план не переписывает.
-- **Сначала исследование.** Каждый шаг начинается с заметки в `reports/physics/`: эталон с числами, чужие решения, пробелы движка, способ приёмки.
-- **Приёмка — по клипам «было | стало» глазом пользователя**, не по стоп-кадру.
-- **Кто делает.** Позы, клипы, проходы IK, съёмку и их ревью делает Claude. Связки движка, флаги, контракты и стенды без оценки вида идут исполнителям по обычным маршрутам.
+- **Included by default**, switch at each step is different: `[GAME] <флаг>=0`, Marvin `toggle`, variable test bench.
+- **The hero doesn't lose control.** While he is on his feet, the reaction takes only the upper body and lasts no longer than 300 ms. The time from press to move does not change; it's measured.
+- ** NPC movement does not change.** Standing body reactions are just a species: root, navigation, and policy observations remain the same. The `npc-day-parity` test bench must converge.
+- **Budget:** thresholds from the table above, the number of simultaneous reactions is limited, close to the camera - the first.
+- **Bone by role.** The new code asks for bone by role (pelvis, chest, shoulder, elbow, hand) rather than name Gothic. This is how he survives the transition of people to a new skeleton. Old checks by name this plan doesn't rewrite.
+- **First, study.** Each step begins with a note in `reports/physics/`: a reference with numbers, other people's solutions, engine spaces, method of acceptance.
+- **Acceptance – "Was | Became" by the user’s eye**, off-frame.
+- **Who's doing it.** Poses, clips, IK passes, shooting and their revue makes Claude. Engine bundles, flags, contracts and test benchs without an assessment of the type go to performers on the usual routes.
 
-## Решения
+## Decisions
 
-Пользователь, 2026-11-14 («Принимаю»): все шесть предложений Claude приняты.
+User, 2026-11-14 ("Accept"): All six Claude offers accepted.
 
-1. **Рамка.** Три слоя; равновесия на физических ногах и физического лазания нет.
-2. **Падение героя с высоты.** Шаг 1 делает только нокдаун. Оставить клипы Gothic или переводить в рэгдолл с защитой выше порога — решается после клипов шага 1.
-3. **Врезание.** Только вид: без урона, без шкалы равновесия и без потери управления; первым — герой, потом люди рядом с ним. Столкновение с NPC не считается атакой: толчок плечом из боя уже убран как чужой Готике.
-4. **Ходы паркура.** Залезание с разбега на те же высоты, что Gothic разрешает с места, и перемах через низкую ограду. Новых высот, бега по стенам и новых достижимых мест нет: что закрыто в оригинале, остаётся закрытым. Только герой.
-5. **Порядок.** 1 → 2 → 3 → 4, по росту цены.
-6. **Скелет.** Перевода всех NPC на новый скелет не ждём, оба дела идут рядом.
-   - Шаги 1 и 2 делаются на скелете Gothic и сразу работают у героя и у всех людей.
-   - В шаге 3 поиск цели для ладони общий, а руку сгибают два решателя: руки рига у героя и кости Gothic у NPC.
-   - Шаг 4 — только герой. Исходные движения Kimodo хранятся, перенос на скелет автоматический, поэтому при смене скелета клипы пересобираются.
-   - При переходе людей на новый скелет от этого плана переносятся защитные позы (три-четыре, данными) и выбор цепочки; решатель для костей Gothic уходит.
+1. **The frame.** Three layers; balance on physical legs and physical climbing is not.
+2. **Fall of a hero from a height.**  1 only makes a knockdown. Leave clips Gothic or transfer to ragdoll with protection above the threshold - decided after clips of the step 1.
+3. **Hitting.** Only the species: no damage, no balance scale and no loss of control; first is the hero, then the people next to him. The collision with NPC is not considered an attack: the push shoulder from the fight has already been removed as someone else's Gothic.
+4. **Parkour moves.** Climbing from the run to the same heights that Gothic allows from the spot, and jumping through the low fence. There are no new heights, running on walls and new achievable places: what is closed in the original, remains closed. Only a hero.
+5. **Procedure.** 1 → 2 → 3 → 4, price-up.
+6. **Skeleton.** We do not expect to transfer all NPC to a new skeleton, both cases are going side by side.
+   - The 1 and 2 steps are taken on the skeleton of Gothic and work immediately in the hero and in all people.
+   - In step 3 search for the target for the palm is common, and the hand is bent by two solvers: the rigg hands of the hero and the Gothic bone at the hand NPC.
+   - Step 4 is only a hero. The initial movements of Kimodo are stored, the transfer to the skeleton is automatic, so when changing the skeleton, the clips are reassembled.
+   - When people move to a new skeleton, protective postures (three to four, data) and chain selection are transferred from this plan;  Gothic bone solver is leaving.
 
-## План и журнал
+## Plan and log
 
-| Шаг | Что | Слой | Размер | Состояние |
+| Step | What | Layer | Size | State |
 |---|---|---|---|---|
-| 1 | Падение с защитой | моторы | малый | [заметка-исследование](../reports/physics/2026-11-14-fall-bracing/README.md) готова 2026-11-14; позы (задача 1) и движок (задача 3) сделаны 2026-11-14; числа подобраны по клипам; ролики на ровном, на склоне и у стены приняты 2026-11-15; лестница не снята |
-| 2 | Врезание на бегу | процедурный слой и моторы | малый | [заметка-исследование](../reports/physics/2026-11-15-run-bumps/README.md) готова 2026-11-15; сигнал и ответ корпуса сделаны и остаются основой; вид не принят 2026-11-15: ответ почти не виден, руки и остановка бега ушли в шаг 3 |
-| 3 | Руки к препятствию и остановка бега | IK и подмена позы | средний | [заметка-исследование](../reports/physics/2026-11-15-reach-wall/README.md) готова 2026-11-15; первый круг сделан 2026-11-15: руки к стене, стойка вместо бега, раскрытая ладонь у нового тела героя, стоп у стены; вид принят 2026-11-15; остались стол, человек, боевая стойка у стены |
-| 4 | Паркур | анимация и подгонка | большой | [заметка-исследование и спецификация](../reports/physics/2026-12-02-traversal-and-falls/README.md) готова 2026-12-02 (вместе с хвостами шага 3 и падением с высоты в `RagdollFall`) |
+| 1 | Fall with protection | motors | small | [note-book](../reports/physics/2026-11-14-fall-bracing/README.md) ready 2026-11-14; poses (1 task) and engine (3 task) are done 2026-11-14; numbers selected by clips; rollers on a flat, on a slope and at the wall accepted 2026-11-15; ladder not removed |
+| 2 | Running-mashing | process layer and motors | small | [note-book](../reports/physics/2026-11-15-run-bumps/README.md) ready 2026-11-15; the signal and response of the body are made and remain the basis;  2026-11-15: the answer is almost not visible, hands and running stops are gone 3 |
+| 3 | Hands to obstruction and stop running | IK posture | middle-class | [note-book](../reports/physics/2026-11-15-reach-wall/README.md) ready 2026-11-15; the first circle is made by 2026-11-15: hands to the wall, a stand instead of running, an open palm at the new body of the hero, a stop against the wall; view 2026-11-15; there was a table, a man, a battle stand against the wall |
+| 4 | parkour | animation | big-time | [study note and specification](../reports/physics/2026-12-02-traversal-and-falls/README.md) ready 2026-12-02 (together with the tails of the 3 step and the drop from a height in the `RagdollFall`) |
 
-15 ноября 2026, шаг 1: добавлены `armsStiff` и команда `brace-profile arms stiff <число>`. Рука тянется на 6 Гц, после своего касания напрягается на 25 Гц. По подбору по клипам предел момента почти не использовался: за 80 мс от кистей до корпуса пружина 6 Гц не успевала набрать силу. С жёсткостью удар головы вперёд снизился с 3,3–3,9 до 1,8–2,6 м/с (без защиты 5,1 м/с). Значения по умолчанию: `armsDrop=0.25`, `armsLevel=0.70`, `armsRest=0.25`, `armsTorque=90`, `armsStiff=25`, `legsFront=1`, `landHold=0.12`, `landYield=0.30`, `landTorque=10`; остальные прежние. Контракт проверяет обе пружины моторов и сохраняет старые хеши одной позы на явно заданном прежнем профиле с `armsStiff=6`.
+15  2026, 1 step: `armsStiff` and command added `brace-profile arms stiff <число>`. The hand reaches at 6 Hz, after its touch tenses at 25 Hz. By selection by clips, the limit of the moment was almost not used: for 80 ms from the brushes to the body of the spring 6 Hz did not have time to gain strength. With stiffness, the head strike forward decreased from 3,3–3,9 to 1,8–2,6 m / s (without protection 5,1 m / s). Default values: `armsDrop=0.25`, `armsLevel=0.70`, `armsRest=0.25`, `armsTorque=90`, `armsStiff=25`, `legsFront=1`, `landHold=0.12`, `landYield=0.30`, `landTorque=10`; former. The contract checks both engine springs and saves the old hashes of one pose on a clearly defined previous profile with the engine `armsStiff=6`.
 
-### Шаг 1. Падение с защитой
+### Step 1. Fall with protection
 
-**Цель.** Сбитый с ног падает как человек, который защищается: руки идут к земле, локти согнуты, голова прижата. После касания тело расслабляется.
+**Goal.** The knocked down falls like a man who defends himself: hands go to the ground, elbows bent, head pressed. After touching, the body relaxes.
 
-**Как.**
+**How.**
 
-- При нокдауне моторы ведут тело не к углам последнего кадра, а к защитной позе. Позу выбирает направление падения: вперёд, назад, вбок.
-- Позы — три-четыре авторские, сделаны в Blender на скелете Gothic и лежат файлом данных.
-- Руки выходят в позу за 0,25–0,3 с и стоят на месте не позже чем за 0,1 с до касания. После касания ладоней или торса моторы гаснут.
-- Рукам нужен свой профиль моторов: нынешний предел момента даёт поворот на 90° только за 0,4 с ([заметка шага](../reports/physics/2026-11-14-fall-bracing/README.md#что-умеет-движок)).
-- Мёртвый и оглушённый без сознания не защищаются: их путь остаётся прежним.
+- When knocking down, the motors lead the body not to the corners of the last frame, but to the protective posture. Pose chooses the direction of falling: forward, backward, sideways.
+- Poses – three or four author’s, made in Blender on the skeleton of Gothic and lie in a data file.
+- The hands come out in the pose for 0,25–0,3 s and stand still no later than 0,1 s before touching. After touching the palms or torso, the motors go out.
+- Hands need their own motor profile: the current torque limit gives a turn to 90° only for 0,4 s a new engine ([step-note](../reports/physics/2026-11-14-fall-bracing/README.md#engine-capabilities)).
+- The dead and the stunned unconscious do not defend themselves; their path remains the same.
 
-**Пробелы движка.** Вход целевой позы в `Ragdoll`; своя таблица силы для рук; признак касания ладоней.
+**Engine gaps.** Entrance of target posture `Ragdoll`; hand-bench; palm-touch.
 
-**Выключатель.** `[GAME] ragdoll_brace`.
+**Disable switch.** `[GAME] ragdoll_brace`.
 
-**Проверки.** Новые случаи в `gothic-ragdoll-contract` (цели конечны, моторы сняты после затухания, сейв без мышц). Стенд `ragdoll-brace`: падения вперёд, назад и вбок на ровном, на склоне, у стены и на лестнице.
+**Checks.** New cases in `gothic-ragdoll-contract` (goals are finite, motors are removed after fading, save without muscles). Stand `ragdoll-brace`: falling forward, backward and sideways on a flat, on a slope, against a wall and on stairs.
 
-**Готово, когда.** Клипы четырёх направлений приняты; руки не проходят сквозь землю; тело не падает «доской»; бюджет держится при двух падающих телах.
+**Ready when.** Clips of four directions accepted; your hands don't pass through the ground; body doesn't fall "board"; the budget is held with two falling bodies.
 
-**Риски.** Жёсткие моторы дают «зомби»; поза не под то направление; спор с защитой рождения рэгдолла.
+**Risks.** Hard motors give you "zombies"; misdirection; ragdoll birth defense.
 
-### Шаг 2. Врезание на бегу
+### Step 2. Running-mashing
 
-**Цель.** Тело, которое на бегу встретило стену, мебель или другое тело, отвечает плечом и грудью. Сила ответа зависит от скорости.
+**Goal.** The body that runs into a wall, furniture, or other body responds with its shoulder and chest. The strength of the response depends on the speed.
 
-**Как** ([заметка шага](../reports/physics/2026-11-15-run-bumps/README.md)).
+**How** ([step-note](../reports/physics/2026-11-15-run-bumps/README.md)).
 
-- Сигнал считается из итога хода контроллера в `MoveAlgo`: ход потерял скорость вперёд, и есть контакт не с полом или человек, который это объясняет.
-- Скорость удара — средняя скорость вперёд за 0,3 с, умноженная на косинус угла между ходом и нормалью. Сила ответа непрерывна: ноль до 200 см/с, единица от 400 см/с. Шаг (до 196 см/с) ответа не даёт.
-- Высоту препятствия дают лучи на уровне бедра, груди и головы: стена или препятствие по пояс.
-- Герой и все люди отвечают процедурным проходом по талии, груди и голове: от стены корпус отскакивает, над столом складывается вперёд. У людей с живым каркасом к этому добавляется цепочка на моторах (`queueHit`), как от удара клинка.
-- Ответ один на начало контакта, следующий — не раньше чем через 500 мс. Звук — глухой удар.
+- The signal is counted from the total of the controller's move in `MoveAlgo`: the move lost forward speed, and there is contact with the non-gender or the person who explains it.
+- Impact speed - the average forward speed for 0,3 s multiplied by the cosine of the angle between stroke and normal. Response strength is continuous: zero to 200 cm/s, one from 400 cm/s. Step (up to 196 cm/s) does not give an answer.
+- The height of the obstacle is given by the rays at the level of the thigh, chest and head: a wall or an obstacle in the waist.
+- The hero and all people respond with a procedural passage along the waist, chest and head: from the wall the body bounces, above the table folds forward. In people with a living frame, a chain on motors (`queueHit`) is added to this, as from a blade strike.
+- One response to the start of contact, the next one is no sooner than via 500 ms. Sound is a thump.
 
-**Вид не принят** (пользователь, 2026-11-15): разница на клипах «было | стало» почти не видна. Он ждал рук перед стеной, упора в неё и остановки бега; это шаг 3. Сигнал и ответ корпуса остаются его основой.
+**View not accepted** (user, 2026-11-15): the difference in the "clips was | became" is almost invisible. He waited for his hands in front of the wall, and he stood in front of it and he stopped running; step 3. The signal and response of the body remain its basis.
 
-**Сделано.** Нормаль препятствия, функция сигнала, журнал `bump`; ответ корпуса — пружины врезания в проходе `Flinch` со своими жёсткостями, толчок на моторы у людей с живым каркасом, звук. **Осталось.** Звук на слух не проверен; длинной лестницы на стенде нет: ложных ответов нет на коротких маршрутах (по 14 кадров бега на лестнице).
+**Done.** Normal obstacle, signal function, log `bump`; response of the body - the springs of cutting in the passage `Flinch` with their rigidities, the push on the motors in people with a living frame, the sound. **It's left.** Audience sound unchecked; there is no long staircase in the test environment: there are no false answers on short routes (by 14 frames running on the stairs).
 
-**Выключатель.** `[GAME] bump_reactions=0`, Marvin `toggle bump_reactions`, стенд `BUMP_REACTIONS=0|1`; по умолчанию 1.
+**Disable switch.** `[GAME] bump_reactions=0`, Marvin `toggle bump_reactions`, test bench `BUMP_REACTIONS=0|1`; default 1.
 
-**Проверки.** Контракт сигнала: скорость, угол и состояние тела дают силу ответа или ноль. Стенд `bump`: герой в стену под 90° и 45°, шагом, вдоль стены, в стол, в человека, по лестнице бегом, в дверь. `npc-day-parity` сходится.
+**Checks.** Signal Contract: Speed, angle, and body state give response strength or zero. Stand `bump`: hero in the wall under 90° and 45°, step, along the wall, in the table, in the person, on the stairs running, in the door. `npc-day-parity` fit.
 
-**Готово, когда.** Клипы приняты; путь корня героя с флагом и без него совпадает; на лестницах, в дверях и узких проходах ложных ответов нет.
+**Ready when.** Clips accepted; the path of the hero’s root with and without the flag coincides; there are no false answers on the stairs, in the doors and narrow passages.
 
-**Риски.** Ответ на каждой ступени и в каждой двери; дрожь при беге вдоль стены. Цикл бега на месте у упёршегося героя шаг 2 не убирает.
+**Risks.** Answers at every step and door; quivering run wall. The cycle of running in place at the stubborn hero step 2 does not remove.
 
-### Шаг 3. Руки к препятствию и остановка бега
+### Step 3. Hands to obstruction and stop running
 
-**Цель.** Бегущий выставляет свободные руки перед стеной, ладони встают на неё, локти сгибаются под телом, ноги останавливаются. Пока клавиша нажата, он стоит, упёршись, а не бежит на месте.
+**Goal.** The runner puts his free hands in front of the wall, his palms stand on it, his elbows bend under his body, his legs stop. While the key is pressed, it stands, resting, and does not run in place.
 
-**Как** ([заметка шага](../reports/physics/2026-11-15-reach-wall/README.md)).
+**How** ([step-note](../reports/physics/2026-11-15-reach-wall/README.md)).
 
-- Два сигнала рядом с сигналом шага 2. «Сейчас ударится»: лучи по ходу на высоте груди и бедра дают время до удара; руки начинают подниматься за 250 мс. «Упёрся»: запрошенный ход потерян на 85 % и больше.
-- Остановка бега — только вид. Анимация бега остаётся логикой и просит ход, а показывается клип стойки: поза смешивается по весу «упёрся» за 150 мс. Звук шагов на это время глушится.
-- Новый проход позы `Reach` ищет поверхность лучами от плеча: прямо, потом вниз под 30° и 55°.
-- До касания кисть вынесена не дальше 90 % длины руки (локоть 129°). После касания точка держится в мире: ладонь стоит, локоть сгибается. Вход 150–200 мс, выход 200 мс.
-- Кисть разворачивается ладонью к поверхности, сгиб запястья не больше 75°.
-- Работает только свободная рука: оружие, факел, предмет и разговор её занимают.
-- Решатель один, на костях Gothic. У героя запястья рендер-рига идут за запястьями Gothic (`RenderRig::Hands::world`).
-- Не входит в первый круг: ладонь на человека; касание стены на ходу — после клипов первого круга, при частом срабатывании оно выглядит механически.
+- Two signals next to the 2 step signal. "Now it hits": beams along the way at the height of the chest and thigh give time to hit; hands begin to rise beyond 250 ms. "Resisted": the requested move is lost by 85 % or more.
+- Stopping a run is just a sight. The animation of the run remains logic and asks for a move, and the clip of the stand is shown: the pose is mixed by weight "resisted" for 150 ms. The sound of steps is being silenced at this time.
+- The new `Reach` posture passes looking for the surface with the rays from the shoulder: straight, then down under 30° and 55°.
+- Before touching, the hand is removed no further than 90 % of the length of the (arm elbow 129°). After touching the point is held in the world: palm standing, elbow bent.  150–200 ms input, 200 ms.
+- The hand turns palm to the surface, the fold of the wrist is no more 75°.
+- Only the free hand works: the weapon, the torch, the object and the conversation occupy it.
+- Decisor one, on the bones Gothic. The hero's wrists render rig go behind his wrists Gothic (`RenderRig::Hands::world`).
+- Not in the first circle: palm per person; touching the wall on the go - after the clips of the first circle, with frequent operation, it looks mechanical.
 
-**Сделано** (первый круг, 2026-11-15). Оба сигнала с контрактом, стойка вместо бега и глушение шагов, проход `Reach`, раскрытая ладонь в риге героя, форма корпуса `braced`, сценарий и числа. Стоп у стены включён по решению пользователя 2026-11-15. Вид первого круга принят пользователем 2026-11-15 («Принимаю») по клипам «было | стало». **Осталось.** Ладонь на крышку стола (нужен наклон корпуса); боевая стойка у стены; касание стены на ходу; длинная лестница на стенде.
+**Done** (first-round, 2026-11-15). Both signals with a contract, test bench instead of running and step jamming, `Reach` pass, palm open in hero's rig, `braced` body shape, script and numbers. Stop at the wall is enabled by the user's decision 2026-11-15. View of the first circle accepted by user 2026-11-15 ("Accept") on the clips "was | became". **It's left.** Hand on the table lid needs (the tilt of the body); battle-test bench; touching; longstair.
 
-**Выключатель.** `[GAME] wall_reach=0`, Marvin `toggle wall_reach`, стенд `WALL_REACH=0|1`; по умолчанию 1. Стоп у стены: `[GAME] wall_stop=0`, Marvin `toggle wall_stop`, стенд `WALL_STOP=0|1`; по умолчанию 1.
+**Disable switch.** `[GAME] wall_reach=0`, Marvin `toggle wall_reach`, test bench `WALL_REACH=0|1`; default 1. Stop against the wall: `[GAME] wall_stop=0`, Marvin `toggle wall_stop`, test bench `WALL_STOP=0|1`; default 1.
 
-**Проверки.** Контракт сигналов; сценарий шага со съёмкой сбоку и из-за спины; числа из заметки (зазор ладони, сдвиг после касания, локоть, запястье, путь корня); `npc-day-parity`.
+**Checks.** Signal contract; side-by-side and back-by-side scenario; number from the (note paper gap, shift after touch, elbow, wrist, root path); `npc-day-parity`.
 
-**Готово, когда.** Клипы приняты; ладонь не дрожит и не скользит; занятые руки не тянутся; путь корня с флагом и без совпадает; на лестницах, в дверях и вдоль стены руки не поднимаются.
+**Ready when.** Clips accepted; palm doesn't quiver or slip; jolly-handed; root path with and without flag; on stairs, in the doors and along the wall, hands do not rise.
 
-**Риски.** Коллизия грубее видимого меша, и ладонь повисает в воздухе или тонет; дрожь на краях и тонких предметах; руки, закрытые телом от камеры игрока; дрожь стойки у подвижного предмета.
+**Risks.** Collision is coarser than the visible mesh, and the palm hangs in the air or sinks; quiver fine-piece; hands closed from the player's camera; quiver movable.
 
-### Шаг 4. Паркур
+### Step 4. parkour
 
-**Цель.** Препятствия, которые Gothic даёт пройти через остановку и прыжок, проходятся с разбега. Достижимых мест не прибавляется.
+**Goal.** The obstacles that Gothic allows to pass through the stop and jump, pass from the run. No more achievable places added.
 
-**Как.**
+**How.**
 
-- Замер препятствия расширяет `tryJump`: высота, толщина, высота земли за ним.
-- Ход выбирает таблица по высоте, толщине и скорости. Нет места или приземления — остаётся прежний прыжок.
-- Клипы — свои, из Kimodo, по скиллу `own-animations`.
-- Клип подгоняется к препятствию: путь корня растягивается так, чтобы ладони пришли на край, а руки доводит IK из шага 3.
-- Список ходов — решение 4.
+- Measuring the obstacle extends `tryJump`: height, thickness, height of the ground behind it.
+- The course selects the table by height, thickness and speed. No place or landing - the previous jump remains.
+- Clips - their own, from Kimodo, according to skill `own-animations`.
+- The clip is adjusted to the obstacle: the root path is stretched so that the palms come to the edge, and the hands bring IK out of step 3.
+- Motion list - decision 4.
 
-**Пробелы движка.** Замер толщины и земли за препятствием; подгонка пути корня; состояния `MoveAlgo` для новых ходов.
+**Engine gaps.** Measurement of thickness and ground behind the obstacle; root-fitting;  `MoveAlgo` state for new moves.
 
-**Выключатель.** `[GAME] traversal`.
+**Disable switch.** `[GAME] traversal`.
 
-**Проверки.** Контракт замера и выбора хода. Стенд `traversal`: ограды 0,8 и 1,1 м, уступы трёх высот. Сверка достижимости: на списке контрольных уступов новый путь проходит там же, где прежний, и нигде больше.
+**Checks.** Measurement and move selection contract.  `traversal` test bench: fences 0,8 and 1,1 m, ledges of three heights. Achievability reconciliation: on the checkpoint list, the new path passes where it was and nowhere else.
 
-**Готово, когда.** Клипы каждого хода приняты; сверка достижимости сошлась; камера не дёргается.
+**Ready when.** Clips of each move accepted; matching; camera.
 
-**Риски.** Точка уступа уезжает после переноса клипа на скелет; ломается порядок прохождения мест; клипы под нынешний скелет временные, поэтому заметка шага решает, под какой скелет их делать.
+**Risks.** Leg point leaves after transferring clip to skeleton; circuit breaks down; clips under the current skeleton are temporary, so the step note decides what skeleton to make them.
 
-### Журнал
+### Log
 
-- **2026-11-14.** План предложен: три слоя, четыре шага, шесть решений ждут пользователя. Шестое — о скелете — добавлено по вопросу пользователя в тот же день.
-- **2026-11-14.** Пользователь принял план и все шесть предложений. Следующее — заметка-исследование шага 1.
-- **2026-11-14.** [Заметка шага 1](../reports/physics/2026-11-14-fall-bracing/README.md): эталон падения с числами, чужие решения, пять пробелов движка, способ и приёмка. Поправка к шагу 1: выход рук в позу — 0,25–0,3 с, а не 100–150 мс; моторам рук нужен свой предел момента.
-- **2026-11-14.** Движок шага 1 (задача 3). Сделаны:
-  - вход позы `Ragdoll::brace` и выбор позы по броску;
-  - фазы рук и шеи с уступом по касанию;
-  - одна таблица чисел `RagdollBrace::Profile` и команда стенда `brace-profile`;
-  - флаг `[GAME] ragdoll_brace`, поле `brace` у `knockdown` и событие `brace` с мерами падения.
+- **2026-11-14.** Plan proposed: three layers, four steps, six solutions waiting for the user. Sixth, about the skeleton, added on the same day.
+- **2026-11-14.** The user accepted the plan and all six proposals. Next – a step study note 1.
+- **2026-11-14.** [Step note 1](../reports/physics/2026-11-14-fall-bracing/README.md): standard of falling with numbers, other people's decisions, five engine spaces, method and acceptance. Correction to step 1: hand out in pose - 0,25–0,3 s, not 100–150 ms; the motors of the hands need their own limit of moment.
+- **2026-11-14.** The 1 (step engine task 3). Done:
+  - entry of the `Ragdoll::brace` pose and choice of the throwing position;
+  - arm and neck with a touch ledge;
+  - one table of `RagdollBrace::Profile` numbers and a test bench command `brace-profile`;
+  -  `[GAME] ragdoll_brace` flag, `brace` field in `knockdown` and `brace` event with drop measures.
 
-  Числа:
-  - Контракт на синтетическом человеке: без гравитации плечи и локти входят в 15° от позы к 0,283 с, к 0,3 с ошибка 7–8°. Бросок вперёд на ровную землю: с позой кисти касаются за 683 мс, торс за 733 мс; без позы торс за 733 мс, кисти за 783 мс. Четыре настоящие позы прижаты к пределам суставов не больше чем на 0,004°.
-  - Стенд `knockdown-launch` при `RAGDOLL_BRACE=1`: все 60 нокдаунов — `S_BRACE_B` (удар спереди). Медианы: кисти 367 и 483 мс, торс 417 мс, удар головы 1,88 м/с, локти 49° и 21°, кисть под опорой 0,42 см. Массы плеча, предплечья и кисти — 1,64, 1,08 и 0,37 кг. Подъёмов в этом сценарии нет: сцена очищается через 900 мс, поэтому `wait_ms` здесь не меряется. При `=0` — 60 нокдаунов с `brace=none`, событий `brace` нет.
-  - Подъём — один нокдаун `melee-posture-npc`: при `=1` поза `S_BRACE_B`, `wait_ms` 2133, при `=0` — 2533, оба не принудительные.
-  - `npc-day-parity` побайтно равен базе слияния; падение без позы в контракте равно отпечатку `main` на Mac и Linux.
-- **2026-11-14.** Ревью движка шага 1. Упреждающий контакт Jolt (поверхности ещё разделены) больше не считается касанием, если зазор не смыкается за шаг: рука в сантиметре от стола не уступала бы зря. Медианы `knockdown-launch` от этого не сдвинулись. Контракт теперь видит оба мотора сустава, цели на каждом шаге входа в позу и касание торса; угол меряется через `atan2`, а не `acos`, поэтому прижатие поз — 0,004°, а не шум 0,04–0,06°.
-- **2026-11-14.** База без защиты: стендовая переменная `OPENGOTHIC_BRACE_MEASURE=1` при `ragdoll_brace=0` пишет те же меры с `"pose":"none"`. Стенд `ragdoll-brace-look`, `WORLD=NEWWORLD.ZEN`, 12 дублей: 4 стороны × 3 вида.
-  - `=1`: 12 событий `brace`, позы `S_BRACE_B`, `F`, `R`, `L` по три. Медианы: удар головы 1,11 м/с, торс 600 мс, кисти Л/П 858/550 мс, `wait_ms` 2067; принудительный подъём — 1 из 12.
-  - `=0` с переменной: 12 событий с `none`. Медианы: голова 3,41 м/с, торс 617 мс, кисти 583/567 мс, `wait_ms` 1850; принудительных подъёмов нет.
-  - Удар головы без защиты → с защитой, по сторонам: назад 3,66 → 1,23 м/с, вперёд 5,14 → 3,76, вправо 2,55 → 0,66, влево 3,40 → 0,62.
-  - Кисть раньше торса: без защиты — 12 из 12, с защитой — 6 из 12. Назад кисти и торс касаются вместе (417 мс). Вперёд кисти раньше торса на 70–80 мс. При падении влево обе кисти приходят после торса: 1,15–1,63 с против 0,6 с. Вправо дальняя кисть приходит через 1,5–2,8 с. Числа профиля под вид не подбирались.
-- **2026-11-14.** Вторая фаза защиты: первый кадр `S_BRACELAND_*` того же направления принимается вместе с первой позой. Касание предплечья, кисти, пальцев любой руки либо торса запускает переход текущих целей за 0,18 с; без касания — в 0,7 с от рождения. Руки держат 35 % ещё 0,2 с перед уступом; ноги во второй фазе ведутся при любом направлении с пределом не ниже «масса × 14» на 0,25 с и уступом за 0,45 с. До касания ноги выбираются `legs front|back|side` (0/1/1). Новые числа не действуют без второй записи; смерть снимает обе фазы, формат сейва и поле `brace` у `knockdown` прежние. Событие `brace` получает `land_ms` и `land_pose`; подробности — [тела](physics-ragdoll.md), ключи профиля — [стенд](../scripts/bench/README.md). Подбор чисел и приёмка вида остаются за пользователем.
-- **2026-11-15.** Пользователь принял ролики шага 1 на ровном («было | одна поза | две позы», четыре направления). Позы поставлены в рабочий контент игры на Mac. После приёмки ([заметка](../reports/physics/2026-11-14-fall-bracing/README.md#приёмка-круга-2-и-что-после-неё-2026-11-15)):
-  - Урон от удара о землю в нокдауне на ровном равен нулю и с защитой, и без: самый быстрый контакт 5,15 м/с — это высота 1,35 м, ниже порога гильдии.
-  - Долгий подъём с бока разобран. Моторы дальней руки работают до 1,6 с, потом тело докатывается ещё 0,4–1,1 с. С `armsRest` 0,1 с и `armsYield` 0,2 с на ровном ожидание подъёма возвращается к прежнему (1884 мс против 1850 без защиты), принудительных подъёмов нет (0 из 12 против 1 из 12). Числа по умолчанию не менялись: ждут глаза пользователя на ролике «принято | руки отпускают раньше».
-  - Склон и стена сняты сценарием `ragdoll-brace-places`. На склоне удар головы падает в полтора–пять раз. Вперёд в стену защита ничего не даёт: вторая поза сделана под землю, удар головы тот же, 2,4 м/с. На склоне тело с защитой ждёт подъёма дольше (вверх по склону 1,6 → 2,2–2,8 с), раннее отпускание рук это не лечит. Лестница не снята: поиск мест даёт лестницы внутри домов, городские ступени на вид — травяной откос.
-- **2026-11-15.** Пользователь принял раннее отпускание рук («Да, меняй») по ролику «принято | руки отпускают раньше». Числа по умолчанию: `armsRest` 0,25 → 0,1 с, `armsYield` 0,4 → 0,2 с. На ровном принудительных подъёмов нет (0 из 12 против 1 из 12), ожидание подъёма 1884 мс против 1850 без защиты; на склоне выигрыша нет.
-- **2026-11-15.** Пользователь принял ролики склона и стены. Шаг физики при двух одновременно падающих телах: p95 1,62 мс с защитой и 1,73 мс без неё при пороге 2 мс (замер на занятой машине). Открыто по шагу 1: лестница, падение вперёд в стену, поздний подъём на склоне, долг [#1382](https://github.com/kaifaty/GothicAI/issues/1382). Решение 2 — падение героя с высоты — теперь за пользователем.
-- **2026-11-15.** [Заметка шага 2](../reports/physics/2026-11-15-run-bumps/README.md): эталон врезания с числами, чужие решения, что умеет движок, замер «как сейчас», способ и приёмка. Скорости героя: бег 332 см/с (263–435), шаг 140 см/с (до 196). Сейчас корень останавливается за один-два кадра, цикл бега играет на месте, корпус наклоняется назад на 2,5–4° через 130–270 мс. Поправки к шагу 2:
-  - сигнал берётся из итога хода контроллера, а не из слушателя контактов: тот не видит ни стен мира, ни людей;
-  - герой отвечает процедурным проходом, а не `queueHit`: у героя нет живого каркаса;
-  - сила ответа непрерывна, порог по углу заменён косинусом в скорости удара;
-  - высота препятствия берётся лучами: точка контакта у вертикальной стены лежит в 8 см от стоп.
-- **2026-11-15.** Движковая часть шага 2: итог хода несёт отдельную горизонтальную нормаль препятствия и признак подвижного тела, включая ступени и человека из `clipNpc`; `steepContact` прежний. `game/bumpsignal.*` хранит принятые скорости за 300 мс, начало контакта и паузу 500 мс, выдаёт `u`, угол, потерю и силу. `Npc::bumpReaction` получает `wall`, `waist`, `person` или встречный `pushed` и вызывает `flinch` с заданными числами заглушки. Добавлены `[GAME] bump_reactions` (по умолчанию 1), Marvin, `BUMP_REACTIONS` и событие `bump` рядом с `brace`; контракт — `gothic-bump-contract`. Корень, ИИ, протокол и сейвы не меняются. Вид, звук и его приёмка остаются отдельной задачей Claude.
-- **2026-11-15.** Вид шага 2: заглушка заменена ответом корпуса. В проходе `Flinch` появились отдельные пружины врезания (`Flinch::bump`, формы `Flinch::BumpForm`): пик через 55–80 мс, к 300 мс остаток меньше 2°; числа `Flinch` для ударов клинка не тронуты. По первому сравнению на кадрах формы усилены в полтора раза: при силе 0,5 корпус уходит на 12° от стены. Толкаемый человек отвечает по ходу бегущего; у людей с живым каркасом толчок идёт и на моторы. Путь корня героя с флагом и без него совпал до 0,00 см в девяти дублях у стены, человека и подвижной стойки; дубли стола в конце длинного сценария расходятся, те же дубли в свежей игре совпадают — причина в состоянии от прежних дублей, не выяснена. На коротких маршрутах стенда (лестница вверх и вниз, дверь, таверна) событий `bump` нет. Попутно: кольцо скоростей сигнала 300 → 64 записи, в контракте точные границы паузы и порога потери. [Числа и сценарий](../reports/physics/2026-11-15-run-bumps/README.md#вид-ответа).
-- **2026-11-15.** Вид шага 2 пользователь не принял: «визуально сложно различить разницу»; он ждал, что герой выставит руки перед стеной, упрётся в неё и не будет бежать на месте. PR шага 2 влит как основа. Решение пользователя: делать руки и остановку бега одной работой — это шаг 3. [Заметка шага 3](../reports/physics/2026-11-15-reach-wall/README.md): времени у рук 150–250 мс, кисть до касания на 90 % длины руки; остановка бега возможна только видом, потому что ход героя ведёт сама анимация; о стене заранее говорят лучи по ходу; решатель руки один, на костях Gothic, у героя запястья рига идут за ним. Поправки к шагу 3: в него вошла остановка бега; выключатель — флаг игры `wall_reach`, а не `OPENGOTHIC_REACH`; ответ корпуса у стены может сменить знак, когда руки на стене.
-- **2026-11-15.** Первый круг шага 3. Сигналы `game/reachsignal.*` (контракт `gothic-reach-contract`), проход рук `graphics/mesh/reach.*`, стойка вместо бега `Pose::setHalt`, раскрытая ладонь в риге героя, форма корпуса `braced`. Замер на новом теле героя, бег в стену в лоб: предупреждение за 233–267 мс до остановки корня, ладони на стене за 122–167 мс, зазор и сдвиг ладони 0,0 см, запястье до 59°, стойка полностью через 100–144 мс; путь корня с флагом и без совпал до 0,00 см в 15 дублях. Ложных подъёмов рук нет на маршрутах стенда (лестница вверх и вниз, дверь, таверна) и на беге вдоль стены в 70 см от неё. Находки: «упёрся» надо считать по всему пройденному ходу, а не по потере вперёд — иначе скользящий вдоль стены герой показывался стоящим; радиус капсулы человека 8 см, корень встаёт в 23,5 см от стены, поэтому локти в стойке согнуты до 57–64°; кисть тела Gothic — кулак, ладонь раскрывается только у нового тела героя; точка стенда шага 2 была неровной (столб и ниша окна), стена повёрнута на 13°. Не сделано: ладонь на стол и на человека, боевая стойка у стены. Открытое решение: при ударе не строго в лоб контроллер ведёт героя вдоль стены (75 см/с при 13°), видом это не лечится; проба `[GAME] wall_stop` (выключена) останавливает героя у ровной стены при угле до 25° — это меняет движение, нужно согласие пользователя. [Числа и сценарий](../reports/physics/2026-11-15-reach-wall/README.md#что-сделано).
-- **2026-11-15.** Стоп у стены включён по решению пользователя (долг #1430 закрыт). Правило вынесено в чистый `ReachSignal::flatWall`/`stops` с контрактом; стена проверяется четырьмя взглядами — по бокам тела и в 45 см в обе стороны, чтобы дверь и угол дома в шаге от героя оставляли прежнее скольжение. Добавлены Marvin `toggle wall_stop`, событие `wall_stop`, колонка `rc_stop`. Замер `WALL_STOP=1` против `0`: под 13° и 20° герой стоит (без стопа съезжает на 82–119 см за дубль), под 35° и 45° и у угла дома путь совпал до 0,00 см, в лоб отличается на 0,15 см, на маршрутах стенда стоп не сработал ни разу. Заодно руки, стойка и стоп перестали зависеть от флага `bump_reactions`. Не снят дверной косяк снаружи. [Таблица](../reports/physics/2026-11-15-reach-wall/README.md#что-сделано).
-- **2026-11-15.** Пользователь принял вид первого круга шага 3 («Принимаю») по клипам «было | стало»: руки к стене, стойка вместо бега на месте, стоп у стены. Вне первого круга остаются ладонь на крышку стола и на человека, боевая стойка с одноручным оружием у стены, касание стены на ходу, кулаки у NPC и старого тела Gothic, дверной косяк снаружи и длинная лестница на стенде.
-- **2026-12-02.** Завершён [Active Ragdoll v2](../reports/physics/2026-12-02-active-ragdoll-v2/README.md) (PR #1966–#1991, включён по умолчанию). Подготовлена [заметка-исследование и спецификация этапов 1–5](../reports/physics/2026-12-02-traversal-and-falls/README.md) для закрытия плана: (1) хвосты шага 3 (ладони на поясные препятствия/столы и боевая стойка у стены), (2) падение с высоты >5 м в `RagdollFall` для всех людей с точным `damageFall` и камерой без `markCut()`, (3) движковый фундамент паркура (`TraversalSignal` 3-точечный зонд `FrontLedge`/`BackLedge`/`BackFloor`, `150 мс` буфер клавиши прыжка, `Motion Warping` корня без телепорта, внешние цели `Reach v2`, `[GAME] traversal`), (4) полный набор новых Kimodo-клипов (`T_VAULT_L/R`, `T_MANTLE_LOW`, `T_MANTLE_MID`) по `own-animations`, (5) стенд `traversal` и сверка достижимости Хориниса. Решения пользователя приняты 2026-12-02.
+  Figures:
+  - Synthetic human contract: without gravity, shoulders and elbows enter 15° from pose to 0,283 s, to 0,3 with error 7–8°. Throwing forward on flat ground: with a pose, the brush touches for 683 ms, the torso for 733 ms; without torso posture for 733 ms, brushes for 783 ms. Four real postures are pressed to the limits of the joints no more than on the 0,004°.
+  -  `knockdown-launch` booth at `RAGDOLL_BRACE=1`: all 60 knockdowns – `S_BRACE_B` (front impact). Medians: brushes 367 and 483 ms, torso 417 ms, head impact 1,88 m / s  49° and 21° elbows, brush under the support of 0,42 cm. Shoulder, forearm and hand weights – 1,64, 1,08 and 0,37 kg. There are no ups in this scenario: the scene is cleared through 900 ms, so `wait_ms` is not measured here.  `=0` — 60 knockdowns with `brace=none`, no `brace` events.
+  - Lift - one knockdown `melee-posture-npc`: at `=1`, the posture of `S_BRACE_B`, `wait_ms` 2133, with `=0` — 2533, both are not forced.
+  - `npc-day-parity` merging-base; A drop without a posture in the contract is equal to a `main` print on Mac and Linux.
+- **2026-11-14.** Step engine review 1. Pre-emptive contact Jolt (the surfaces are still separated) is no longer considered a touch if the gap does not close for a step: the hand in a centimeter from the table would not give way in vain. The `knockdown-launch` median didn't move from that. The contract now sees both joint motors, targets at each step of entering pose and touching the torso; the angle is measured through `atan2`, not `acos`, so the position is pressed by 0,004°, not noise 0,04–0,06°.
+- **2026-11-14.** Base without protection: the `OPENGOTHIC_BRACE_MEASURE=1` bench variable at `ragdoll_brace=0` writes the same measures with `"pose":"none"`. Stand `ragdoll-brace-look`, `WORLD=NEWWORLD.ZEN`, 12 doubles: 4 side × 3 view.
+  - `=1`: 12  `brace`, `S_BRACE_B`, `F`, `R`, `L`, three. Medians: head hit 1,11 m/s, torso 600 ms, brushes L/P 858/550 ms, `wait_ms` 2067; forced lifting - 1 from 12.
+  - `=0` with variable: 12 of events with `none`. Median: head 3,41 m/s, torso 617 ms, brush 583/567 ms, `wait_ms` 1850; no forced upswings.
+  - Head impact without protection with protection, on the sides back 3,66 → 1,23 m/s, forward 5,14 → 3,76, right 2,55 → 0,66, left 3,40 → 0,62.
+  - Brush before torso: without protection - 12 from 12, with protection - 6 from 12. Hands and torso touch together (417 ms). Go hand before torso on 70–80 ms. When falling to the left, both hands come after the torso: 1,15–1,63 vs. 0,6 c. The far hand comes to the right via 1,5–2,8 s. No profile numbers were selected under the form.
+- **2026-11-14.** Second phase of protection: the first frame of `S_BRACELAND_*` of the same direction is taken along with the first pose. Touching the forearm, hand, fingers of any hand or torso triggers the transition of current goals for 0,18 with the help of the scalp; without touch - in 0,7 from birth. Hands hold 35 % still 0,2 with the ledge; legs in the second phase are conducted in any direction with a limit not lower than "mass × 14" on 0,25 with and a ledge behind 0,45 s. Before the foot is touched, select `legs front|back|side` (0/1/1). New numbers do not work without a second record; death removes both phases, save format and `brace` field from `knockdown`.  `brace` event gets `land_ms` and `land_pose`; details - [body](physics-ragdoll.md), Profile Keys — [test bench](../scripts/bench/README.md). Selection of numbers and acceptance of the type remain with the user.
+- **2026-11-15.** The user took the 1 step rollers on a flat ("was | one | pose two"poses, four directions). Positions put in the working content of the game Mac. After the reception ([note](../reports/physics/2026-11-14-fall-bracing/README.md#acceptance-of-the-2-circle-and-what-after-it-2026-11-15)):
+  - Damage from impact to the ground in a knockdown on an even level is zero and with protection, and without: the fastest contact 5,15 m / s is the height of 1,35 m, below the threshold of the guild.
+  - Long side climb broken down. The long-range motors run to 1,6 s, then the body rolls another 0,4–1,1 s. With `armsRest` 0,1 c and `armsYield` 0,2 with even waiting for lift returns to the previous (1884 opportunistic 1850 without)protection, there are no forced uplifts (0 from 12 against 1 from 12). The default numbers did not change: waiting for the user's eyes on the video "accepted | hands let go earlier".
+  - Slope and wall filmed by script `ragdoll-brace-places`. On the slope, the head blow falls in one and a half to five times. Forward to the wall, the defense does not give anything: the second pose is made underground, the head hit is the same, 2,4 m / s. On the slope, the body with protection waits longer (up the slope of 1,6 → 2,2–2,8 s), early let go of hands is not a cure. Stairs not removed: the search for places gives stairs inside houses, the city steps look like a grassy slope.
+- **2026-11-15.** User accepted early release of hands ("Yes, change") on the video "accepted | hands let go earlier". Default numbers `armsRest` 0,25 → 0,1 s `armsYield` 0,4 → 0,2 s No forced rises on the level (0 from 12 vs 1 from 12), expecting 1884 ms to rise against 1850 without protection; no-lose.
+- **2026-11-15.** The user took rollers of the slope and walls. Physics step with two simultaneously falling bodies: p95 1,62 ms with protection and 1,73 ms without it at the threshold of 2 ms (measurement on a busy machine). Open step 1: staircase, falling forward into the wall, late climb on the slope, debt [#1382](https://github.com/kaifaty/GothicAI/issues/1382).  2 solution – the fall of the hero from a height – now for the user.
+- **2026-11-15.** [Step note 2](../reports/physics/2026-11-15-run-bumps/README.md): standard of cutting with numbers, other people's decisions, what the engine knows, measuring "as now", method and acceptance. Hero speeds: 332 cm/s (263–435), step 140 cm/s up (to 196). Now the root stops in one or two frames, the running cycle plays in place, the body tilts back to 2,5–4° via 130–270 ms. Amendments to the step 2:
+  - the signal is taken from the result of the controller’s movement, not from the listener of contacts: he does not see the walls of the world or people;
+  - the hero responds with a procedural passage, not `queueHit`: the hero does not have a living frame;
+  - the response force is continuous, the threshold at the angle is replaced by a cosine in the impact velocity;
+  - height of the obstacle is taken by rays: the point of contact at the vertical wall lies in 8 cm from the stops.
+- **2026-11-15.** The engine part of the 2 step: the result of the stroke carries a separate horizontal normal of the obstacle and a sign of a mobile body, including the steps and the person from the `clipNpc`; `steepContact` former. `game/bumpsignal.*` stores the received speeds for 300 ms, the beginning of contact and pause 500 ms, gives `u`, angle, loss and strength. `Npc::bumpReaction` receives `wall`, `waist`, `person` or oncoming `pushed` and causes `flinch` with predetermined stub numbers.  `[GAME] bump_reactions` (default 1), Marvin, `BUMP_REACTIONS` and `bump` event near the `brace`; contract — `gothic-bump-contract`. Root, AI, protocol, and saves don’t change. View, sound and reception remain a separate task Claude.
+- **2026-11-15.**  2 step view: stub replaced by body response. In the `Flinch` passage, separate cutting springs (`Flinch::bump`, `Flinch::BumpForm` forms) appeared: peak through 55–80 ms, to 300 ms the remainder is less 2°;  `Flinch` numbers for blade strikes are not touched. In the first comparison on frames, the forms are reinforced one and a half times: with the force of 0,5, the body goes to 12° from the wall. The man who is being pushed responds as he runs; people with a living frame push and motors. The path of the hero’s root with and without the flag coincided to 0,00 cm in nine takes against the wall, a man and a movable rack; doubles of the table at the end of a long script diverge, the same doubles in a fresh game coincide - the reason is in the state of previous doubles, not clarified. On shorter routes, the test bench (stairs up and down, door, tavern) has no `bump` events. In passing: signal speed ring 300 → 64 recording, in the contract the exact limits of the pause and the threshold of loss. [Numbers and scenario](../reports/physics/2026-11-15-run-bumps/README.md#type-of-response).
+- **2026-11-15.** The user did not accept the 2 step: It is visually "difficult to distinguish the difference."; he expected the hero to put his hands in front of the wall, to lean into it and not to run in place. PR  2 step is infused as the basis. User's solution: Doing hands and stopping running with one job is a step 3. [Step note 3](../reports/physics/2026-11-15-reach-wall/README.md): hand 150–250 ms, hand before touching at 90 % arm length; stopping the run is possible only by the view, because the hero’s course is the animation itself; the wall is spoken of in advance by the rays; hand solver one, on the bones of Gothic, the hero of the wrist rig go after him. Amendments to the 3 step: it included a running stop; the switch is the flag of the `wall_reach` game, not the switch `OPENGOTHIC_REACH`; the answer of the body against the wall can change the sign when the hands on the wall.
+- **2026-11-15.** First round of step 3.  `game/reachsignal.*` signals ( `gothic-reach-contract` contract), `graphics/mesh/reach.*` hand pass, test bench instead of `Pose::setHalt` run, open palm in hero's rig, body shape `braced`. Measured on the new body of the hero, running into the wall in the forehead: warning for 233–267 ms to stop the root, palms on the wall for 122–167 ms, gap and palm shift 0,0 cm, wrist to 59°, rack completely through 100–144 ms; root path with and without flag coincided to 0,00 cm in 15 doubles. There are no false lifts of hands in the test environments (stairs up and down, door, tavern) and on the run along the wall in 70 cm from it. Findings: "Resisted" should be counted along the entire passed move, and not on the loss of forward - otherwise the hero sliding along the wall seemed standing; the radius of the human capsule 8 cm, the root rises in 23,5 cm from the wall, so the elbows in the rack are bent to the wall 57–64°;  Gothic body hand – fist, palm opens only at the new body of the hero; the 2 step test bench point was uneven (the pillar and the window niche), the wall turned on the side of the wall 13°. Not done: palm on the table and on the person, the battle test bench against the wall. Open solution: when hitting the forehead, the controller leads the hero along the wall (75 cm / s with 13°), this is not treated with the form;  `[GAME] wall_stop` (off) stops the hero at a flat wall at an angle to 25° - this changes the movement, you need user consent. [Numbers and scenario](../reports/physics/2026-11-15-reach-wall/README.md#work-completed).
+- **2026-11-15.** Stop at the wall is enabled by the user's decision (debt #1430 closed). Rule made in net `ReachSignal::flatWall`/`stops` with contract; the wall is checked by four glances - on the sides of the body and in 45 cm in both directions, so that the door and corner of the house in step from the hero leave the same slip.  Marvin `toggle wall_stop`, `wall_stop` event, column added `rc_stop`. Measurement of `WALL_STOP=1` vs. `0`: under 13° and 20° the hero test benchs (without a stop moves to 82–119 cm per take) under 35° and 45° and at the corner of the house the path coincided to 0,00 cm, the forehead differs by 0,15 cm, on the routes the test bench stop did not work once. The hands, the test bench and the stop are no longer dependent on the flag `bump_reactions`. Door joint not removed outside. [Table](../reports/physics/2026-11-15-reach-wall/README.md#work-completed).
+- **2026-11-15.** The user took the form of the first round of the step 3 ("I Accept") on the clips "was | became": hands to the wall, a test bench instead of running on the spot, stop against the wall. Outside the first circle, there is a palm on the table lid and on the person, a combat rack with a one-handed weapon against the wall, touching the wall on the move, fists at NPC and the old body Gothic, a door joint outside and a long staircase in the test environment.
+- **2026-12-02.** Completed [Active Ragdoll v2](../reports/physics/2026-12-02-active-ragdoll-v2/README.md) (PR #1966–#1991, default). Prepared [note-research and specification of stages 1–5](../reports/physics/2026-12-02-traversal-and-falls/README.md) to close the plan: (1) tails of the 3 step (hands on the belt obstacles/tables and a battle rack against the wall) (2) fall from height >5 m `RagdollFall` for all  `damageFall` precision and camera without `markCut()`, (3) engine foundation parkour (`TraversalSignal` 3-point probe `FrontLedge`/`BackLedge`/`BackFloor`, `150 мс` jump key buffer, `Motion Warping` root without teleport, external `Reach v2`, `[GAME] traversal`), (4) a complete set of new Kimodo clips (`T_VAULT_L/R`, `T_MANTLE_LOW`, `T_MANTLE_MID`) on `own-animations`, (5) `traversal` booth and Khorinis Achievability Verification. User decisions adopted 2026-12-02.

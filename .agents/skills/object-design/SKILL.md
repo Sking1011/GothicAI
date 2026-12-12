@@ -1,53 +1,53 @@
 ---
 name: object-design
-description: Разработка замысла предмета или набора GothicAI до моделирования. Используй для карточки замысла, концепта и разбора, почему предмет не вписывается в сцену.
+description: Design a GothicAI item or set before modeling. Use for design briefs, concept work and diagnosing why an object looks out of place.
 ---
 
-# Проектирование предмета по замыслу
+# Designing the object by design
 
-По кадру с обычной позиции игрока должно быть понятно, что это за вещь, кому она принадлежит и почему стоит именно здесь. Например, у рыночного ящика характер задают оливково-бурое дерево, тёмные стыки и мох в цвет двора. Ровная серая доска с одинаковыми железными уголками теряет этот характер даже при совпадении среднего цвета.
+From the frame from the usual position of the player it should be clear what this thing is, who it belongs to and why it is here. For example, in a market box, the character is set by an olive-brown tree, dark joints and moss in the color of the yard. A flat gray board with identical iron corners loses this character even when the average color coincides.
 
-Для нового предмета сначала составь карточку замысла. Для разбора готового предмета начни со сравнения в сцене (шаг 8) и проверь спорное решение по карточке. К [модели в Blender](../blender-3d/SKILL.md) переходи после выбора концепта, если моделирование входит в задачу.
+For a new subject, first draw up a plan card. To parse the finished item, start with a comparison in the scene (8 step) and check the controversial decision by card. Go to [model Blender](../blender-3d/SKILL.md) after choosing a concept if the simulation is the task.
 
-## Замысел и проверка
+## Design and verification
 
-1. **Мир и роль в игре.** Мир описан в `docs/content-style.md`: «Настроение», «Палитра», «Износ». Для предмета ответь:
-   - какая у него роль: декор, ориентир, укрытие, контейнер, свет, предмет квеста или MOB с действием;
-   - что он говорит игроку о месте и владельце: бедность, торговля, запустение, достаток;
-   - какие у него игровые ограничения: bbox и коллизия, действие MOB, обычная дистанция взгляда.
-2. **Место.** Найди, где стоят копии (перепись мешей, `positions.csv` набора), и посмотри, что вокруг:
-   - материалы и цвет соседей;
-   - свет: солнце, тень, свеча в доме;
-   - обычная дистанция и ракурс игрока.
+1. **Peace and role in play.** The world is described in `docs/content-style.md`: "Mood,"Palette, "Wear"and "tear". Answer for subject:
+   - what role does it have: decor, landmark, shelter, container, light, quest item or MOB with action;
+   - what he tells the player about the place and the owner: poverty, trade, desolation, prosperity;
+   - what are the game limitations: bbox and collision, MOB action, normal gaze distance.
+2. **Place.** Find where the copies are (the census of the mixes, `positions.csv` set), and look around:
+   - materials and colours of neighbours;
+   - light: Sun, shadow, candle in the house;
+   - regular distance and angle of the player.
 
-   Смотри снимки оригинала в игре на его месте. Предмет должен принадлежать этой сцене: то же семейство цвета, тот же износ и та же мера детали, что у соседей.
-3. **Чем оригинал читается.** Посмотри на оригинал в игре сам. Что игрок понимает за секунду: силуэт, цветовое пятно, контраст, износ. Запиши два списка:
-   - «сохранить» — то, чем оригинал свой в сцене. У Gothic это часто цвет и нарисованный износ при грубой форме;
-   - «улучшить» — например, грубые кубы вместо ящиков, плоские детали, нехватка частей.
-4. **Происхождение.** Кто сделал предмет и из чего: местный плотник из грубо пиленых досок, кузнец или купец, который привёз редкий товар с материка. Сколько предмету лет, следят ли за ним, как им пользуются, где он стирается, гниёт и темнеет. Отсюда берётся конструкция: доски разной ширины, поперечные планки, гвозди, верёвка, кованая полоса. Это ремесло позднего средневековья, не промышленная вещь.
-5. **Антиархетипы.** Укажи, какой штамп испортит именно эту вещь. Для рыночных ящиков это одинаковые размеры и тон всей кучи, лишний металл, чистое серое дерево в тёплой сцене. Для старого сундука — глянец и светлая обводка кромок. Если штамп появился на концепте, добавь конкретный запрет в бриф перед повтором.
-6. **Карточка замысла.** Одна запись на предмет до концепта, в отчёте набора, раздел «Замысел». Пользователь видит её вместе с концептами.
-   - роль в игре и что предмет говорит игроку;
-   - место: соседи, свет, дистанция;
-   - сохранить и улучшить;
-   - происхождение, конструкция по частям с размерами в сантиметрах, крепёж;
-   - материал и как он стареет;
-   - цвет словами относительно соседей («темнее стены, теплее брусчатки, мох как в швах»), а рядом числа оригинала как ограничитель;
-   - чего избегать: антиархетипы этого предмета.
+   Watch the original in the game in its place. The object must belong to this scene: the same family of colour, the same wear and measure of detail as the neighbours.
+3. **What the original reads.** Look at the original in the game for yourself. What the player understands in a second: silhouette, color spot, contrast, wear and tear. Write down two lists:
+   - "Save –" what the original is in the scene.  Gothic is often color and painted wear in rough shape;
+   - "improve" - for example, rough cubes instead of boxes, flat details, lack of parts.
+4. **Origins.** Who made the object and what of: a local carpenter from roughly sawn planks, a blacksmith or a merchant who brought a rare product from the mainland. How old is the object, is it being watched, how it is used, where it is washed, rotted and darkened. From here the design is taken: boards of different widths, transverse slats, nails, rope, forged strip. It is a craft of the late Middle Ages, not an industrial thing.
+5. **Anti-archetypes.** Tell me which stamp will ruin this particular thing. For the market boxes, it's the same size and tone of the whole pile, extra metal, pure gray wood in a warm scene. For an old chest - glossy and light edge finishing. If the stamp appears on the concept, add a specific ban to the brief before repeating.
+6. **Design card.** One entry per subject before the concept, in the report of the set, section "Design". The user sees it with the concepts.
+   - role in the game and what the subject tells the player;
+   - place: Neighbors, Light, Distance;
+   - preserve;
+   - origin, construction in parts with dimensions in centimeters, fasteners;
+   - material and how it ages;
+   - color in words relative to neighbors ("darker walls, warmer paving stones, moss as in the seams"), and next to the number of the original as a limiter;
+   - what to Avoid: The Anti-Archetypes of This Subject.
 
-   Для набора добавь общую часть: одно дерево, одно железо, одна грязь и один мох на все предметы места. Плитки набора выводятся из неё, а не берутся у пилота по умолчанию.
-7. **Концепт в сцене.** Для нового вида предмета покажи пользователю 2–3 варианта на выбор. В свежем контексте передай `image_gen` текст карточки с числом частей, размерами в метрах, пропорциями и запретами. Добавь стиль из [content-style.md](../../../docs/content-style.md). С игрового кадра измерь средние цвета предмета, его светлых и тёмных областей, стены, земли и мха. Для палитры укажи hex и опиши цвет относительно соседей. Снимки, текстуры и вершины оригинала в генератор концепта не передавай.
+   For the set, add the common part: one tree, one iron, one dirt and one moss on all items of the place. The tiles of the set are derived from it, and not taken from the pilot by default.
+7. **Concept in the scene.** For a new type of item, show the 2–3 user the option to choose from. In a fresh context, transfer `image_gen` the text of the card with the number of parts, dimensions in meters, proportions and prohibitions. Add style from [content-style.md](../../../docs/content-style.md). From the game frame measure the average colors of the object, its light and dark areas, walls, earth and moss. For palette, specify hex and describe the color relative to the neighbors. Pictures, textures and tops of the original in the generator concept do not pass.
 
-   Нужны вид 3/4 чуть сверху, лист спереди, сбоку и сверху на прозрачном фоне (правка первого изображения) и предмет на своём месте в сцене. Сравни концепт с игровым кадром рядом. Если генератор увёл палитру в рыжий или поднял яркость, уточни бриф и повтори. Сохрани PNG в `~/.local/share/gothic-ai/content-sources/`, а в реестре — запись `kind: concept` с промптом.
-8. **Проверка в сцене.** Сними кадр в игре рядом с оригиналом с той же камеры, на обычной дистанции, а не только крупно. Ответь на вопросы:
-   - понятно ли за секунду, что это;
-   - свой ли он в сцене: палитра, износ, мера детали;
-   - принял бы его игрок Готики?
+   You need a 3/4 view slightly from above, a sheet in front, side and top on a transparent background (editing the first image) and the subject in its place in the scene. Compare the concept with the game frame next to. If the generator has led the palette into red or raised the brightness, check the brief and repeat. Save PNG in `~/.local/share/gothic-ai/content-sources/` and the registry has a `kind: concept` record with a prompt.
+8. **Testing in the scene.** Take a shot in the game next to the original from the same camera, at a normal distance, not just a big one. Answer the questions:
+   - do you know in a second that this is;
+   - is it in the scene: palette, wear, measure of detail;
+   - would have been taken by a Gothic player?
 
-   Если предмет чужой, возвращайся к карточке, а не к ползункам атласа. Если одно и то же дважды не исправилось настройками, остановись, пересмотри замысел и покажи пользователю.
+   If it's a foreign object, go back to the card, not the satin sliders. If the same thing has not been fixed twice by settings, stop, review the plan and show the user.
 
-## Числа
+## Figures
 
-Bbox, точка привязки, бюджет треугольников и зоны — жёсткие: на них держатся коллизия и игра. Средний цвет и контраст оригинала — только ограничитель. Отходи от них, когда этого требует сцена, и записывай в карточку почему. Совпавшее среднее не доказывает, что цвет верный: гармонию дают тёплые доски, тёмные стыки и пятна мха, а не одно число.
+Bbox, the anchor point, the budget of triangles and zones are hard: they are held by collision and play. The middle color and contrast of the original is only a limiter. Get away from them when the scene demands it, and write down why on a card. The matching average does not prove that the color is correct: warm boards, dark joints and moss spots give harmony, rather than a single number.
 
-Числа оригинала ограничивают замысел, а не физику. Вода, огонь, свет, отражения и износ сверяются с тем, как они выглядят в жизни: что в оригинале сделано так из-за железа 2002 года, не копируется ([дух оригинала, современное исполнение](../../../docs/remaster-pipeline.md), пользователь, 2026-11-01).
+Original numbers limit design, not physics. Water, fire, light, reflections and wear are checked against how they look in life: what is made so in the original because of the 2002 iron of the year is not copied ([original spirit, contemporary performance](../../../docs/remaster-pipeline.md), user, 2026-11-01).

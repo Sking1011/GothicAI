@@ -1,56 +1,56 @@
-# P30: приёмочный получасовой прогон
+# P30: half-hour
 
-**Итог — `done`, 19 октября 2026 года.** Прогон `soak5-p30` на Ryzen,
-`edc32749` после merge `main` с #279, #280, #286, #287 и #288. Все 10 проверок прошли.
-Длительность **1823,6 с**: обычный мир новой игры, `LLM=fake`, 30 FPS, герой и спутник-мечник.
-Волны 3–4 бандитов чередовались у Кавалорна и под башней; мир не замораживался.
+**The result is `done`, 19 October 2026 .** Run `soak5-p30` on Ryzen,
+`edc32749` after merge `main` with #279, #280, #286, #287 and #288. All 10 checks have been completed.
+Duration **1823,6 with**: the usual world of the new game, `LLM=fake`, 30 FPS, hero and swordsman companion.
+Waves of 3–4 bandits alternated at Cavalorne and under the tower; world is not frozen.
 
-Всего 21 волна и 71 бой с lease, до четырёх одновременно. Герой погиб 15 раз;
-17 загрузок — 15 после смерти и две плановые посреди боя. Три волны закончились
-обычным уходом после 75 с. Короткая 21-я волна проверила свежий lease/reset после
-последней загрузки; поэтому измерение длиннее 30 минут. Спутник не погибал.
+Total 21 Wave and 71 fight with lease, up to four at once. Hero killed 15 times;
+17  15 after death and two scheduled in the middle of battle. Three waves are over
+normal care after 75 s Short 21 wave tested fresh lease/reset after
+last-minute; this is why the measurement is longer than 30 minutes. Companion didn't die.
 
-[Результат сценария, gzip](full-result.json.gz), [полный JSONL, gzip](full.jsonl.gz),
-[71 бой: команды, отказы, цели, задержки и застои](fights.csv).
-Номера строк относятся к распакованному JSONL; итог — **1011**.
+[Outcome of the script, gzip](full-result.json.gz), [full-fledged JSONL, gzip](full.jsonl.gz),
+[71 combat: Teams, rejections, goals, delays and stagnation](fights.csv).
+The lines are numbered in the unpacked JSONL; final — **1011**.
 
-## Пороги
+## Thresholds
 
-| Проверка | Порог | Получилось | Итог |
+| Verification | Threshold | It worked | Outcome |
 |---|---|---|---|
-| Сбои, fallback, таймауты политики, сироты release | 0 | Все 0 | done |
-| Захват подходящих нападающих при свободном месте | ≥95% | **71/73 = 97,26%** | done |
-| Принятые команды / решения | ≥95% | **6800/6909 = 98,42%** | done |
-| Release после конца боя | ≤2 с; без lease и `body` без lease | **71/71**, максимум **0,506 с**, остаточных владельцев 0 | done |
-| RSS игры на загрузку за последние 20 минут | Контроль 182,8 + 10% = **201,08 МиБ** | **26,55 МиБ/загрузку** | done |
-| RSS сервера за последние 20 минут | Рост ≤5% | **+1,74%** | done |
-| Сервис p95 / p99 | Оба ≤20 мс | **5,08 / 6,06 мс**, 58 828 вызовов `step` | done |
-| Серверный лог | 0 трассировок и ошибок моста | 0 | done |
-| Загрузки, свежий lease и reset | Все проверки | **17/17**, свежие проверки **67/67** | done |
-| Разговоры между волнами | Ответ получен | **21/21** | done |
+| Failures, fallback, politics timeouts, orphans release | 0 | All right 0 | done |
+| Capture suitable attackers in a free place | ≥95% | **71/73 = 97,26%** | done |
+| Accepted teams/decisions | ≥95% | **6800/6909 = 98,42%** | done |
+| Release post-fight | ≤2 s; without lease and `body` without lease | **71/71**, maximum **0,506 with**, residual owners 0 | done |
+| RSS playing games in the last 20 minutes | Controlling 182,8 + 10% = **201,08 MiB** | **26,55 MiB/loading** | done |
+| RSS servers in the last 20 minutes | Growth ≤5% | **+1,74%** | done |
+| Service p95 / p99 | Both ≤20 ms | **5,08 / 6,06 ms**, 58 828 challenge `step` | done |
+| Server log | 0 tracing and bridge errors | 0 | done |
+| Downloads, fresh lease and reset | All checks | **17/17**, fresh-check **67/67** | done |
+| Talking between waves | Response received | **21/21** | done |
 
-Восемь одиночных таймаутов опроса были терпимыми; `accept_wait_timeouts` и
-`setup_timeouts` — 0. `finish_deadline`, поздних release и `release_orphan_timeout` — 0.
+Eight single poll timeouts were tolerable; `accept_wait_timeouts` and
+`setup_timeouts` — 0. `finish_deadline`, late release and `release_orphan_timeout` — 0.
 
-## Память и активные бои
+## Memory and active fights
 
-![RSS игры и сервера за весь прогон](rss.png)
+![RSS games and servers for the entire run](rss.png)
 
-![Активные бои и lease за весь прогон](active.png)
+![Active combat and lease for the entire run](active.png)
 
-Серые линии — загрузки, зелёный фон — окно RSS **625,360–1823,529 с**
-(строки **353 → 1010**). Игра: **1307,73 → 1573,20 МиБ**, +20,30%; прирост
-265,47 МиБ / 10 загрузок = **26,55 МиБ/загрузку**. Сервер: **242,02 → 246,22 МиБ**.
-Графики используют 229 отсчётов до записи результата; `active_count` включает наблюдение
-и ожидающий захват. Максимум lease — 4.
+Gray lines - downloads, green background - window RSS **625,360–1823,529 with**
+(line **353 → 1010**). Game: **1307,73 → 1573,20 MiB**, +20,30%; growth
+265,47 MIB/ 10 downloads = **26,55 MiB/loading**. Server: **242,02 → 246,22 MiB**.
+Graphs use 229 counts before recording the result; `active_count` observation
+and awaiting capture. Maximum lease — 4.
 
-Контроль **182,8 МиБ/загрузку** взят из `soak2-control` без P30, **до #280**.
-Это историческая база, оставленная решением пользователя от 19 октября с допуском 10%.
-Прежний порог игры «≤5% за 20 минут» снят; для сервера он сохранён.
+Controlling **182,8 MiB/loading** taken `soak2-control` without P30, **up to #280**.
+This is a historical database left by the 19 user decision of October with the security clearance 10%.
+Previous Threshold "of 5% in 20 Minutes" Removed; it's saved for the server.
 
-## Концы боёв и захват
+## End of battle and capture
 
-| Причина конца | С lease | Без lease: наблюдение и заявки |
+| The endgame | S lease | Without lease: Observation and Applications |
 |---|---:|---:|
 | `loading` | 40 | 3 |
 | `hero_down` | 13 | 0 |
@@ -60,73 +60,73 @@
 | `npc_down` | 1 | 0 |
 | `acquire_exhausted` | 0 | 18 |
 | `attached` | 0 | 17 |
-| **Всего** | **71** | **63** |
+| **Totally** | **71** | **63** |
 
-Два пропуска остались в знаменателе 73. Оба — в короткой 21-й волне,
-окно подходящего состояния **0,631 с**, затем герой ушёл за пределы доступности.
+Two passes remained in the denominator 73. Both are in the short 21 wave,
+A window of the appropriate **0,631 with** state, then the hero went beyond the reach of the.
 
-| NPC | Причина пропуска | Строка JSONL |
+| NPC | Reason for the omission | Line JSONL |
 |---|---|---:|
-| `BANDIT_1` | `body acquire cancelled: target_invalid`; ещё один `target_invalid` | 1003 |
+| `BANDIT_1` | `body acquire cancelled: target_invalid`; yet another `target_invalid` | 1003 |
 | `BANDIT_3` | `native_queue_busy` | 1005 |
 
-`BANDIT_N` сокращено от `DIR_NPC_SOAK_BANDIT_N`. Ещё 10 кандидатов — Кавалорн,
-нападавший на постороннего: все исключены как `target_not_allowed`, в знаменатель не входят
-(строки 49, 152, 247, 349, 445, 540, 638, 741, 835, 932).
+`BANDIT_N` shortened `DIR_NPC_SOAK_BANDIT_N`. More 10 candidates - Cavalorne,
+assaulting an outsider: all excluded as `target_not_allowed`, not included in the denominator
+(line 49, 152, 247, 349, 445, 540, 638, 741, 835, 932).
 
-Отказы команд: `masked` 31, `target_invalid` 30, `locked` 28, `not_owned` 2,
-`TimeoutError` 1. Для ещё 17 решений отдельной причины нет в сводке;
-все 109 непринятых решений сохранены в знаменателе 6909.
+Team rejections: `masked` 31, `target_invalid` 30, `locked` 28, `not_owned` 2,
+`TimeoutError` 1. For 17 solutions there is no separate reason in the summary;
+all 109 unaccepted decisions are saved in the denominator 6909.
 
-## Застои и исходы
+## Stagnation and outcomes
 
-`stall_broken` — **19**, по одному в 19 боях: герой ударил после **15,01–15,21 с**
-без урона цели. Всего 28 интервалов без урона: **16,01–56,00 с**, сумма **741,38 с**.
-У 52 боёв интервалов 0, у 10 — один, у 9 — два. `wait_200` — **5162/6909 = 74,71%** решений.
-Подробности каждого боя — в CSV.
+`stall_broken` — **19**, one in 19 battles: the hero hit after **15,01–15,21 with**
+no-goal. Total 28 intervals without damage: **16,01–56,00 with**, sum **741,38 with**.
+ 52 has 0, 10 has one, and 9 has two. `wait_200` — **5162/6909 = 74,71%** decision-making.
+The details of each fight are in CSV.
 
-Больше 60 с длились 19 боёв; **13 без падения цели**:
+More 60 with 19 fights lasting; **13 drop off**:
 
-| Волна / цель | Боёв | Длительность, с |
+| Wave/target | Fighting | Duration, with |
 |---|---:|---:|
-| 2 / спутник | 1 | 63,50 |
-| 10 / спутник | 1 | 69,15 |
-| 12 / герой и спутник | 4 | 73,79–74,71 |
-| 16 / герой | 3 | 74,61–75,24 |
-| 18 / герой и спутник | 4 | 73,79–74,71 |
+| 2 / companion | 1 | 63,50 |
+| 10 / companion | 1 | 69,15 |
+| 12 / hero | 4 | 73,79–74,71 |
+| 16 / hero | 3 | 74,61–75,24 |
+| 18 / hero | 4 | 73,79–74,71 |
 
-Падение одной цели учитывается по всем её боям в том же мире и волне: отдельный бой
-мог завершиться загрузкой, не успев записать падение. В CSV сохранены оба признака.
-Исход считается один раз на цель, по пику одновременных lease:
+The fall of one target is counted for all its battles in the same world and wave: a separate fight
+could have ended up loading without having time to record the fall. Both features are retained in CSV.
+The outcome is counted once per target, at the peak of simultaneous lease:
 
-| Нападающих на цель | Цель | Встреч | Цель упала | Остальные исходы волны |
+| Target attackers | Goal | Meeting | Target fell | The rest of the wave outcomes |
 |---|---|---:|---:|---|
-| 3 | Герой | 20 | 15 | 2 плановые загрузки, 3 ухода |
-| 1 | Спутник | 10 | 0 | 7 загрузок, 3 ухода |
-| 1 | Герой, короткая проверка | 1 | 0 | Уход по длительности |
+| 3 | Hero | 20 | 15 | 2 scheduled downloads, 3 care |
+| 1 | Companion | 10 | 0 | 7 downloads, 3 care |
+| 1 | Hero, short check | 1 | 0 | Duration of care |
 
-Цели разные: герой пассивен, спутник бьёт сам; на исходы влияет живой мир.
-[Видео первой волны](wave.mp4) — фрагмент **25 с**, 480×270, H.264, **389 217 байт**.
-Штатная запись бенча без звука, обрезана и сжата из `soak5-p30/soak-wave.mp4`.
+The goals are different: the hero is passive, the companion hits itself; outcomes are influenced by the living world.
+[Video of the first wave](wave.mp4) — fragment **25 with**, 480×270, H.264, **389 217 byte**.
+Staff bench recording without sound, cropped and compressed from `soak5-p30/soak-wave.mp4`.
 
-## Что нашли по дороге
+## What they found on the way
 
-- Возврат тела и остановка движения: [#253](https://github.com/kaifaty/GothicAI/pull/253);
-  возврат далёкого NPC после ухода героя: [#279](https://github.com/kaifaty/GothicAI/pull/279).
-- Одиночный таймаут опроса больше не завершает бой: [#259](https://github.com/kaifaty/GothicAI/pull/259).
-- RSS росла и без P30: glibc удерживала свободную память после загрузки мира.
+- Return of the body and stop of movement: [#253](https://github.com/kaifaty/GothicAI/pull/253);
+  return of NPC after the hero's departure: [#279](https://github.com/kaifaty/GothicAI/pull/279).
+- Single poll timeout no longer completes fight: [#259](https://github.com/kaifaty/GothicAI/pull/259).
+- RSS  P30: glibc held free memory after the world loaded.
   `malloc_trim` — [#280](https://github.com/kaifaty/GothicAI/pull/280),
-  подтверждение плато на 24 загрузках — [#288](https://github.com/kaifaty/GothicAI/pull/288).
-- Медленная инициализация и неопределённый захват: обработка и восстановление в
+  plateau confirmation on 24 downloads — [#288](https://github.com/kaifaty/GothicAI/pull/288).
+- Slow initialization and indefinite capture: processing and recovery in
   [#286](https://github.com/kaifaty/GothicAI/pull/286).
-- `stale_observation` при 30 FPS: порядок отправки/принятия команды исправлен в
+- `stale_observation`  30 FPS: the order of sending/receiving the command is corrected in
   [#287](https://github.com/kaifaty/GothicAI/pull/287).
-- В самом сценарии исправлены смерть спутника, смена оружия без сброса общей подписки,
-  гонки проверки загрузки, учёт захвата по завершённой сводке и исключение неподходящих целей.
-- После ревью терминальный `acceptance_timeout` добавлен в порог сбоев (также через
-  `end_trigger`), запись видео сохранена при попадании в общий кэш Ryzen без локальной сборки.
-  В приёмочном архиве таких концов и `accept_wait_timeouts` нет; исходные данные не менялись.
+- In the scenario corrected the death of the companion, the change of weapons without resetting the common subscription,
+  load check race, capture accounting by completed summary and exclusion of inappropriate goals.
+- After the review, terminal `acceptance_timeout` was added to the failure threshold (also through the
+  `end_trigger`), video recording saved when hitting the common Ryzen cache without local build.
+  In the reception archive of such ends and `accept_wait_timeouts` is not; the original data did not change.
 
-Прежние короткие и полные попытки использовались для этих исправлений; приёмочные данные
-выше взяты только из `soak5-p30`. В этом ходе новых прогонов не было.
-Шаг 5 принят. Живой бой у Кавалорна (шаг 6) остаётся открытым.
+Previous short and complete attempts have been used to correct these problems; reception
+above are taken only from `soak5-p30`. There were no new runs in this process.
+Step 5 accepted. Live battle at Cavalorne (6 step) remains open.

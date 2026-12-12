@@ -1,8 +1,8 @@
-# Демонстрации навигации v5
+# Navigation demonstrations v5
 
-Записано 939 train-эпизодов; годных 700; решений 906800. NAVDEMO v3, память 4 (поход 300 с / 300 м, familiar), gaze, CV. Учитель v3b; переходы размечены учителем v2. Знакомая подсказка учителю выключена. Ученик не обучался.
+Recorded 939 train episodes; fit 700; decision-making 906800. NAVDEMO v3,  4 memory (300 trek with / 300 m, familiar), gaze, CV. Teacher v3b; transitions marked by the teacher v2. Familiar tip to teacher turned off. The student didn't learn.
 
-| Семейство | Эпизоды | Годные | Решения | Назад | Вбок | jump | climb |
+| Family | Episodes | Fitting | Decisions | Back up | sideways | jump | climb |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | point | 400 | 310 | 381313 | 3.76% | 14.38% | 0 | 0 |
 | object | 123 | 101 | 70143 | 2.47% | 6.06% | 0 | 0 |
@@ -11,13 +11,13 @@
 | jump | 168 | 125 | 65785 | 0.00% | 0.00% | 453 | 125 |
 | water | 48 | 41 | 39961 | 1.16% | 16.03% | 0 | 0 |
 
-Местные: 396/939 (42.17%); чужаки: 543. Признак получен из knownroads и записан в каждый эпизод. Объём корпуса: 18277406376 байт (18.277 ГБ), бюджет 30 ГБ.
+Local: 396/939 (42.17%); strangers: 543. The feature is derived from knownroads and recorded in each episode. Body volume: 18277406376 byte (18.277 GB), budget 30 GB.
 
-## Водные сценарии
+## Water scenarios
 
-Train-сценариев 48, годных 41. Входов в воду 0, глубоких входов 0; Вход — начало непрерывного интервала, включая мокрый первый кадр: вода глубже 10 см; глубокая вода — порог груди соответствующей гильдии с допуском 1 см. Счётчики рассчитаны по нативным физическим кадрам, включая начало и конец эпизода.
+Train- 48 scenarios, suitable 41.  0 water entrances, deep entrances 0; Entry is the beginning of a continuous interval, including the wet first frame: water deeper than 10 cm; deep water - the breast threshold of the corresponding guild with a tolerance of 1 cm. Counters are calculated from native physical frames, including the beginning and end of the episode.
 
-| Сценарий | Начало → цель | Годен | Входы в воду | Глубокие входы | Кадры глубокой воды | Плавание, кадры |
+| Scenario | Beginning → goal | Goden | Entrances to the water | Deep entrances | Deep water footage | Swimming, footage |
 |---|---|---:|---:|---:|---:|---:|
 | water-067b504c89c80daf | NW_CITY_HABOUR_HUT_05_BED_01 → NW_CITY_HABOUR_SHIP_01 | 1 | 0 | 0 | 0 | 0 |
 | water-0709851d1a1d436a | NW_CITY_HABOUR_KASERN_01 → NW_CITY_HABOUR_SHIP_01 | 1 | 0 | 0 | 0 | 0 |
@@ -68,61 +68,61 @@ Train-сценариев 48, годных 41. Входов в воду 0, глу
 | water-f6723620a549cf4c | NW_CITY_HABOUR_JACK → NW_CITY_HABOUR_SHIP_01 | 1 | 0 | 0 | 0 | 0 |
 | water-f9ab9957a4d94af4 | NW_CITY_HABOUR_06_B → NW_CITY_HABOUR_12 | 1 | 0 | 0 | 0 | 0 |
 
-Все попытки: входов в воду 4, глубоких входов 55, эпизодов с глубокой водой или плаванием 4; цель 0 глубоких не выполнена. В годном train: глубоких входов 0, кадров глубокой воды 0, плавания 0. Негодные попытки сохранены для диагностики и не входят в train.
+All attempts: 4 water entrances, deep 55 entrances, deep water or swimming episodes 4;  0 deep goal not met. In train: deep 0 inputs, deep 0 water frames, swimming 0. Unsuitable attempts are saved for diagnosis and are not included in the train.
 
-## Сравнение с v4
+## Comparison with v4
 
-Парные общие train-сценарии совпадают по семейству, id, началу и цели и успешны у обоих учителей. Длина — сумма отрезков физической траектории в XZ; Detour — нативная длина исходного пути. Для движущихся целей отношение не определено; они исключены.
+Couple common train scripts match family, id, beginning and goal and are successful in both teachers. Length: The sum of the physical path segments in XZ; Detour — native length. For moving purposes, the relation is not defined; they're excluded.
 
-| Семейство | Общие успешные | Средняя длина v4, м | Средняя длина v5, м | Длина / Detour v4 | Длина / Detour v5 |
+| Family | Overall successes | Average length v4, m | Average length v5, m | Length / Detour v4 | Length / Detour v5 |
 |---|---:|---:|---:|---:|---:|
 | point | 232 | 60.348 | 54.808 | 1.6219 | 1.4298 |
 | object | 92 | 36.249 | 36.548 | 1.0987 | 1.1017 |
 | jump | 142 | 5.578 | 5.596 | 1.3291 | 1.3275 |
 
-## Проверка и манифест
+## Verification and manifest
 
-Все 939 эпизодов прошли `nav_demos.py check` (`summarize(validate=True)`). SHA-256 каждого samples.bin.gz совпал с итоговой сводкой и метаданными; набор файлов на хранилище точно совпал со сводкой. Годный train не содержит глубокой воды или плавания.
+All 939 episodes have passed `nav_demos.py check` (`summarize(validate=True)`). SHA-256 each samples.bin.gz matched the final summary and metadata; the file set on the storage exactly matched the summary.  train does not contain deep water or swimming.
 
-[manifest.json](manifest.json) содержит компактные записи: id, семейство, split, годность, число решений, SHA-256 samples и путь относительно корня корпуса. Общий формат и корень указаны один раз; подробные сценарии, knownroads, метрики и validation/test v4 и detour сохранены в полном манифесте. Загрузчик `nav_bc_data.load_training_manifest` принимает компактный файл и явный корень корпуса, читает `episode.json` только годного train. Полный манифест при загрузке train не нужен. Подготовка признаков NAVDEMO v3 и обучение не запускались.
+[manifest.json](manifest.json) contains compact entries: id, family, split, fitness, number of solutions, SHA-256 samples and path relative to the root of the body. The common format and root are listed once; detailed scenarios, knownroads, metrics and validation/test v4 and detour saved in full manifest. The `nav_bc_data.load_training_manifest` bootloader accepts a compact file and an explicit root of the case, reads `episode.json` only fitting train. A full manifest is not required when downloading train. Preparation of NAVDEMO v3 signs and training not started.
 
-Полный манифест: `/mnt/shared/gothic-ai/nav-demos-v5/manifest.json`. SHA-256: `55ef9e12dc7f8586ac37e3e73fae300d64533bc13103579970fbb6a33df8f2f5`.
+Complete manifest: `/mnt/shared/gothic-ai/nav-demos-v5/manifest.json`. SHA-256: `55ef9e12dc7f8586ac37e3e73fae300d64533bc13103579970fbb6a33df8f2f5`.
 
-## Разбор отказа финализации 23 октября
+## The rejection of the finalization of 23 October
 
-`point-6eec512509e66c24`: `NW_FARM1_PATH_02` → `FP_PICK_NW_FARM1_FIELD_03_01`, исходная дорожная пара №1430. Она входит в замороженный train-пул v4 (`recording-input/point.jsonl`) и уже была записана в v4.
+`point-6eec512509e66c24`: `NW_FARM1_PATH_02` → `FP_PICK_NW_FARM1_FIELD_03_01`, base-pair №1430. She's entering the frozen train-pool v4 (`recording-input/point.jsonl`) and has already been recorded in v4.
 
-| Источник | Прямая пара | Обратная пара | Вывод |
+| Source | Straight pairing | The reverse pair | Conclusion |
 |---|---:|---:|---|
-| v4 point validation/test | 0 | 0 | Отложенной дорожной пары нет |
-| holdout-cv | 0 | 0 | Совпадений нет |
-| ppo-validation | 0 | 0 | Совпадений нет |
-| detour-val/test | 0 | 0 | Совпадений нет |
-| v4 moving test | 2 | 0 | Другие задачи approach/follow, Lobart |
+| v4 point validation/test | 0 | 0 | No delayed road pair |
+| holdout-cv | 0 | 0 | No match |
+| ppo-validation | 0 | 0 | No match |
+| detour-val/test | 0 | 0 | No match |
+| v4 moving test | 2 | 0 | Other tasks approach/follow, Lobart |
 
-Два moving-test ID: `approach-fa9c410186d8a35f` (SCAVENGER) и `follow-0c9eb3ee424715ca` (BAU_954_MALETH). Они имеют свои типы цели, маршруты и target, не записаны в v5. Финализатор терял семейство задачи и складывал все концы маршрутов в глобальный запрет. Quick-пробы, исторические witness и архив памяти 3 к этому отказу не относятся.
+Two moving-test ID: `approach-fa9c410186d8a35f` (SCAVENGER) and `follow-0c9eb3ee424715ca` (BAU_954_MALETH). They have their own goals, routes and targetnot recorded in v5. The finalist lost the task family and put all the ends of the routes into a global ban. Quick-samples, historical witness and 3 memory archives are not included in this failure.
 
-Сохранена политика v4 `scope=family_specific`, `globally_disjoint_spatial_regions=false`: дороги охватывают все шесть районов; moving отделён по району, object — по place_id, jump — по site/transition. Среди 939 актуальных попыток есть 37 дорожных совпадений концов с moving validation/test и три объектных совпадения между алиасами CITY_UPTOWN_JUDGE (train) и CITY_RICHTER (validation). Это исходные ограничения split v4, а не обещание географически новых мест между всеми семействами. Принадлежность группам train проверена для каждого объекта, moving и перехода. Точные held-out ID, обе ориентации point validation/test, holdout/PPO и detour остаются запрещены. Эпизоды не исключались и не перезаписывались.
+ v4 `scope=family_specific`, `globally_disjoint_spatial_regions=false` policy: roads cover all six districts; moving divided by district, object by place_id, jump by site/transition. Among the 939 current attempts is the 37 road matches ending with the moving validation/test and three object matches between CITY_UPTOWN_JUDGE (train) aliases CITY_RICHTER (validation). These are the initial limitations of split v4, not the promise of geographically new locations between all families.  train group membership verified for each object, moving and transition.  held-out ID, both point validation/test, holdout/PPO and detour remain banned. Episodes were not excluded or re-recorded.
 
-## Негодные попытки с глубокой водой
+## Bad attempts with deep water
 
-| Эпизод | Учитель | Место | Глубокие входы | Глубокие кадры | Кадры плавания |
+| Episode | Teacher | Place | Deep entrances | Deep footage | Navigation footage |
 |---|---:|---|---:|---:|---:|
 | follow-6878a3abb71206e9 | v3b | harbour | 1 | 6120 | 6119 |
 | jump-0188 | v2 | shipwreck | 1 | 7192 | 7192 |
 | jump-0189 | v2 | shipwreck | 1 | 7125 | 7124 |
 | jump-0190 | v2 | shipwreck | 52 | 3625 | 3578 |
 
-Все четыре попытки уже имели `training_eligible=false`; пригодность не менялась при финализации. Три shipwreck-перехода начинаются в воде глубиной 124,6 см и неудачно заканчиваются плаванием. Follow в гавани падает в глубокую воду около 36 с. У jump-0190 порог глубины пересекается 52 раза; это переходы состояния по кадрам, а не 52 разных водоёма. Все 48 специально отобранных водных сценариев сухие; все 700 годных эпизодов также без глубокой воды и плавания. Нулевая цель среди всех попыток не достигнута; в train и водном наборе достигнута.
+All four attempts have already been made `training_eligible=false`; fitness has not changed at the end of the. Three shipwreck transitions begin in water with a depth of 124,6 cm and end unsuccessfully with swimming. Follow in the harbor falls into deep water near 36.  jump-0190 crosses the depth threshold 52 times; these are transitions of state by personnel, not 52 of different reservoirs. All 48 specially selected water scenarios are dry; all 700 fit episodes also without deep water or swimming. The zero goal is not achieved among all attempts;  train and water dial achieved.
 
-## Хранение и воспроизводимость
+## Storage and reproducibility
 
-Актуальных записей 939. Ещё три старые записи teacher v2 / память 3 сохранены вне корпуса в `/mnt/shared/gothic-ai/nav-demos-v5/superseded-v2-memory3/jump/train/`; вместе с ними физический счётчик даёт 942. В компактном манифесте 939 актуальных попыток, загрузчик допускает только 700 годных train-эпизодов. Сжатые samples занимают 15126816477 байт (15,127 ГБ); полный объём записей с трассами приведён выше.
+Current records 939. Three more old teacher v2 records / 3 memory saved outside the enclosure `/mnt/shared/gothic-ai/nav-demos-v5/superseded-v2-memory3/jump/train/`; and with it, the physical counter gives 942. In the compact 939 manifest of current attempts, the downloader only allows 700 fit train episodes. Compressed samples occupy 15126816477 byte (15,127 GB); the full length of the tracks is shown above.
 
-Всё хранилище v5 вместе со служебными файлами и архивом занимает 18,531 ГБ из 30 ГБ; после очистки локально свободно 116,7 GiB (минимум 20 GiB).
+The entire v5 storage, together with the service files and archive, is 18,531 GB from 30 GB; after cleaning locally freely 116,7 GiB (minimum 20 GiB).
 
-Остатки постановки, discovery, worker-сценарии и журналы перенесены в `diagnostics/` через `rsync --no-links`, каждый файл сверён по SHA-256 до удаления своей локальной копии. Корпус v4 использовался только для чтения. Linux build удалён после полной проверки; собственный Mac build удалён после ранее прошедших сборок Gothic2Notr и gothic-body-runner. Код C++ в этой финализации не менялся.
+Remains of the staging, discovery, worker scripts and logs are transferred to `diagnostics/` via `rsync --no-links`, each file is SHA-256 verified before deleting its local copy.  v4 was used only for reading. Linux build removed after full inspection;  Mac build removed after previous Gothic2Notr builds and gothic-body-runner. The C++ code has not changed in this finalization.
 
-Проверки финализации: 25 целевых pytest; NAVDEMO check и SHA-256 всех 939 записей / 906800 решений; совпадение набора путей и хешей с итоговой сводкой. Ранее прошли 206 целевых тестов записи и переходов, 38 проверок контракта, обе Mac-сборки и два нативных jump-прогона на памяти 4. Новых записей и обучения в финализации не было.
+Finalization checks: 25 target pytest; NAVDEMO check  SHA-256 of all 939 records/ 906800 solutions; matching a set of paths and hashes with the final summary. Previously, 206 target recording and transition tests, 38 contract checks, both Mac builds and two native jump runs on memory were passed 4. No new recordings or training in finalization.
 
-После ревью размер полного манифеста вынесен из Git: компактный файл занимает 223532 байта. Суммарный предел компактного файла и отчёта — 1500000 байт, финализатор проверяет его до публикации. Прошли 55 целевых тестов; чтение настоящего корпуса через компактный манифест выбрало ровно 700 годных эпизодов / 405599 решений. Записи не менялись, новые эпизоды не запускались.
+After the review, the size of the full manifest is derived from Git: the compact file occupies a 223532 byte. The total limit of a compact file and report is 1500000 byte, the finalizer checks it before publication. Passed 55 target tests; reading the present corpus through a compact manifest selected exactly 700 fit episodes/ 405599 solutions. Records have not changed, new episodes have not been launched.

@@ -1,210 +1,210 @@
-# Шаг 2б: кэш граней ламп в VSM (4.11.2026)
+# Step 2b: lamp face cache in VSM (4.11.2026)
 
-Этап 2 [плана графики](../../../docs/graphics-plan.md). Исследование, эталон и способ — в [README](README.md) этой папки; предыдущий шаг — [2а](../2026-11-03-lamp-shadows/step-2a.md). Сделаны части 1 и 3 «Способа»: лампы и отбор только для перерисовки. Солнце не трогали: его страницы рисуются каждый кадр, как раньше. Оценки виду здесь нет: вид принимает ведущий по клипам.
+Stage 2 [schedule](../../../docs/graphics-plan.md). Research, Reference and Method – in the [README](README.md) of this folder; stepping-stone — [2?](../2026-11-03-lamp-shadows/step-2a.md).  1 and 3 "Method" parts made: lamps and selection only for redrawing. The sun was not touched: its pages are drawn every frame, as before. There is no assessment of the view here: the view is taken by the presenter on the clips.
 
-## Итог: кэш не вмёржен
+## Bottom line: cache not frozen
 
-Кэш сделан и работает, картинка совпадает с картинкой без кэша. Но выигрыша в кадре нет ни на одной машине, а на Ryzen кадр стал медленнее. Поэтому в `main` он не вошёл: [PR #861](https://github.com/kaifaty/GothicAI/pull/861) закрыт, код остался в ветке `codex/vsm-cache`.
+Cash is made and works, the picture matches the picture without cache. But there is no win in the frame on any machine, and on Ryzen the frame became slower. So it didn't enter `main`: [PR #861](https://github.com/kaifaty/GothicAI/pull/861) is closed, the code remains in the branch `codex/vsm-cache`.
 
-- **Посылка исследования не подтвердилась.** «≈5 + 5 мс» шага 2а оказались артефактом вычитания `OPENGOTHIC_GPU_SKIP`: без теней ламп выходит раньше и PCSS, и его удешевление приписывалось проходам страниц. По интервалам энкодеров проходы страниц VSM в интерьере стоят ≈1,7 мс и без кэша (раздел «Цена на Mac»). Главная цена VSM на Mac — PCSS ламп: ≈7,6 мс в интерьере.
-- **На Mac** с кэшем и без кадр одинаков в пределах шума прогонов.
-- **На Ryzen** (RTX 3080, Vulkan, `perf.sh harbour-night interior market`, 2560×1440, `-vsm 1`, по одному прогону) кэш дороже на ≈1,6 мс во всех местах и во всех видах. Время кадра, мс, mean / p95:
+- **The premise of the study was not confirmed.** "≈5 + 5 " march 2and they were an artifact of subtraction `OPENGOTHIC_GPU_SKIP`: without the shadows of the lamps comes out earlier and PCSSAnd it was a great way to get rid of the pages. At intervals of encoders, the passages of VSM pages in the interior are ≈1,7 ms and without cache section (Price on the price "of the interior Mac"). The main price of VSM on Mac — PCSS lamps: ≈7,6 ms in the interior.
+- **On Mac** cache and no frame are the same within the noise of runs.
+- **On Ryzen** (RTX 3080, Vulkan, `perf.sh harbour-night interior market`, 2560×1440, `-vsm 1`, one run) cache more expensive per ≈1,6 ms in all places and in all types. Frame time, Ms, mean / p95:
 
-  | Место | Кэш 0 | Кэш 1 |
+  | Place | Cash 0 | Cash 1 |
   |---|---:|---:|
   | harbour-night | 12,23 / 13,41 | 13,85 / 14,90 |
   | interior | 12,28 / 13,31 | 13,90 / 15,03 |
   | market | 12,65 / 13,80 | 14,29 / 15,44 |
 
-  Разброс видов внутри прогона — ±0,3 мс. Рынок днём дорожает так же, как ночь с лампами: похоже на постоянную цену на кадр, а не на цену граней. Вся прибавка — процессор: общий мьютекс сбора сфер в потоках анимации и обход сфер в главном потоке, а стенд Ryzen упирается в процессор ([разбор](why-slower.md)). Сборка под Linux и Vulkan прошла.
+  Species spread within the runway - ±0,3 ms. The market rises in price during the day, as well as a night with lamps: it looks like a constant price per frame, not the price of the faces. All the add-on is a processor: the general mutex of collecting spheres in animation streams and bypassing spheres in the main stream, and the Ryzen test bench rests on the processor ([analysis](why-slower.md)). The assembly under Linux and Vulkan was held.
 
-**Когда вернуться к ветке.** Если ремастер сделает статичную геометрию у ламп настолько плотной, что проходы страниц станут заметны в кадре. Начать с цены сбора сфер на процессоре. Следующий шаг этапа 2 вместо кэша солнца — дешёвый PCSS ламп: меньше выборок с поворотом узора по кадрам под TAA.
+**When to get back to the branch.** If the remaster makes the static geometry of the lamps so dense that the passages of the pages will become noticeable in the frame. Start with the price of collecting spheres on the processor. The next step in the 2 stage instead of the cache of the sun is a cheap PCSS lamp: fewer samples with a rotation of the pattern under the frames TAA.
 
-Почему так вышло и что починить, если вернуться, — в [разборе](why-slower.md). Ниже — отчёт исполнителя о ветке как есть. Папки `.bench/…` сохранены на хранилище: `/mnt/shared/gothic-ai/vsm-cache/bench-2026-11-04/`.
+Why did this happen and what to fix if you go back to the [parsing](why-slower.md). Below is the report of the performer on the branch as is.  `.bench/…` folders saved to storage: `/mnt/shared/gothic-ai/vsm-cache/bench-2026-11-04/`.
 
-## Что сделано
+## Work completed
 
-- **Постоянный радиус тени.**
-  - `LightSource.shadowRange` (бывший `padding0`) — самый большой радиус лампы, максимум анимации радиуса. Его задаёт `LightGroup::shadowRange`.
-  - По нему считаются глубина грани (`main.vert`), разметка (`vsm_mark_omni_pages.comp`), отбор (`vsm_visibility_pass.comp`) и чтение глубины в `light.frag`.
-  - Освещение по-прежнему идёт по текущему радиусу.
-  - Мерцающий факел больше не меняет глубину грани каждый кадр. Это верно и без кэша.
-- **Устойчивое место.**
-  - Грани ламп занимают свои строки атласа, 32..63; солнце — строки 0..31. Ячейки по 4×4 страницы, внутри ячейки — порядок Мортона: грань 2×2 и 1×1 — это выровненный кусок ячейки.
-  - Грань, которую не сбросили, остаётся на своём месте и не рисуется заново.
-  - Новые места раздаёт один поток `vsm_cache_alloc.comp`: сначала грани 4×4, мелкие — в уже занятые ячейки.
-  - **Гистерезис размера.** Грань растёт сразу. Уменьшается, только если меньший запрос держится 30 кадров подряд. Запрос, который скачет 2↔4 на границе, перерисовывает грань один раз, а не каждый кадр.
-  - Грань, которую кадр не просит, держит место ещё 60 кадров, но не показывается: для камеры, которая повернулась обратно.
-- **Сброс.** Изменения заслонок за кадр собирает `VisualObjects` и отдаёт сферами (`vsmChanges`):
-  - объект сдвинулся или повернулся — сферы на прежнем и новом месте (`updateInstance`);
-  - объект появился, удалён, показан, скрыт или стал призраком;
-  - каждый кадр (сейчас и кадр назад) — анимированные (`Animated`), морфы (`Morph`), объекты на ветру и деформируемые (ткань).
+- **Permanent radius of shadow.**
+  - `LightSource.shadowRange` (former `padding0`) - Largest radius of lamp, maximum radius animation. He's asking `LightGroup::shadowRange`.
+  - It is considered to be the depth of the face (`main.vert`), marking (`vsm_mark_omni_pages.comp`), selection (`vsm_visibility_pass.comp`) and reading depth in the `light.frag`.
+  - Lighting is still in the current radius.
+  - The flickering torch no longer changes the depth of the face every frame. That's true without the cache.
+- **Sustainable place.**
+  - The edges of lamps take their lines of atlas, 32.63; sun-lines 0.31. Cells on the 4×4 page, inside the cell is Morton's order: the face of 2×2 and 1×1 is an aligned piece of the cell.
+  - The line that has not been dropped remains in its place and is not drawn again.
+  - New places are distributed by one `vsm_cache_alloc.comp` stream: first the edges of 4×4, small ones - in already occupied cells.
+  - **Hysteresis size.** The line grows straight away. Reduces only if the smaller request is kept 30 frames in a row. A request that jumps 2↔4 at the border, redraws the edge once, not every frame.
+  - The edge that the frame does not ask for holds the place of 60 frames, but is not shown: for the camera that turned back.
+- **Reset.** Changes to the screens collects `VisualObjects` and gives spheres (`vsmChanges`):
+  - the object has moved or turned - spheres in the old and new place (`updateInstance`);
+  - the object has appeared, been removed, shown, hidden, or become a ghost;
+  - each frame (now and frame back) – animated (`Animated`), morphs (`Morph`), objects in the wind and deformable (tissue).
 
-  Сфера берётся по рамке меша. Сфера вокруг начала координат меша у дерева в полтора раза шире: начало стоит у корня.
+  The sphere is taken by the frame of the mesh. The sphere around the beginning of the coordinates of the mesh in the tree is one and a half times wider: the beginning stands at the root.
 
-  Лампа, сдвинутая больше чем на 0,02 см, или со сменой `shadowRange` сбрасывает все свои грани.
-- **Отбор.** В список страниц попадают только грани, которые рисуются в этом кадре. Поэтому `VSM-visibility` отбирает кластеры только для них. Для граней, собираемых поверх копии, — только подвижные кластеры.
-- **Выключатель.** `[INTERNAL] vsmCache` (по умолчанию 1) и `OPENGOTHIC_VSM_CACHE=0|1`; переменная главнее ini. В журнале — строка `render: vsm = 1, vsmCache = 1, rtsm = 0`. С кэшем 0 грани раскладываются и рисуются по-старому, атлас чистится целиком.
-- **Счётчики** `OPENGOTHIC_VSM_STATS=1`, раз в 5 с. Строка: `vsm cache: faces cached = …, composed = …, drawn = …; pages cached = …, composed = …, drawn = …; static from cache = …%, whole from cache = …%; no place = …; lamps cached = …, moved = …; caster spheres = … (static …, moved …)`.
-  - `cached` — из кэша целиком;
-  - `composed` — статика из кэша, подвижные нарисованы поверх;
-  - `drawn` — грань нарисована целиком.
+  A lamp shifted more than 0,02 cm, or with a change of `shadowRange`, sheds all its faces.
+- **Selection.** The list of pages includes only the edges that are drawn in this frame.  `VSM-visibility` selects clusters only for them. For facets collected on top of the copy, only mobile clusters.
+- **Disable switch.** `[INTERNAL] vsmCache` (by default 1); and `OPENGOTHIC_VSM_CACHE=0|1`; paramount ini. In the magazine, a line `render: vsm = 1, vsmCache = 1, rtsm = 0`. With 0 cache, the faces are laid out and drawn in the old way, the atlas is cleaned entirely.
+- **Counters** `OPENGOTHIC_VSM_STATS=1`, time 5 s Line: `vsm cache: faces cached = …, composed = …, drawn = …; pages cached = …, composed = …, drawn = …; static from cache = …%, whole from cache = …%; no place = …; lamps cached = …, moved = …; caster spheres = … (static …, moved …)`.
+  - `cached` — cache-on;
+  - `composed` — static cache, moving drawn over top;
+  - `drawn` — facet drawn whole.
 
-## Почему «статика + подвижное поверх», а не вся грань
+## Why "Statistics + Moving on top" and not the whole facet
 
-Первая версия перерисовывала всю грань, как просил бриф. Замер на неподвижной камере `perf-interior` дал 13 граней, нарисованных заново, и 0 % из кэша (`.bench/smoke-on/game.log` первых прогонов).
+The first version redraws the entire facet, as the brief asked. Measuring on a still camera `perf-interior` gave 13 faces drawn anew and 0 % from the cache (`.bench/smoke-on/game.log` first runs).
 
-Причины по сферам, которые попадали в грани:
-- **Герой** стоит в 0,9 м от свечи. Его сфера `Animated` — 2,3 м, и он «дышит» каждый кадр.
-- **Его предметы** — каждый кадр.
-- **Деревья на ветру** за 11–17 м, которые свеча видит через проёмы. Сфера кроны — 11–36 м.
+Reasons for areas that fell into the boundary:
+- **Hero** it's in 0,9 m from the candle. Its `Animated` — 2,3 m and it "breathes" every frame.
+- **His subjects** — frame.
+- **Trees in the wind**  11–17 m, which the candle sees through the openings. Crown Sphere - 11–36 m.
 
-Люди и ветер у ламп съедали весь выигрыш. Поэтому каждая грань хранится дважды:
-- **Хранилище** `Renderer::vsm.lampStore` (R16, 8192×4096 — строки ламп атласа, **+64 МиБ**) держит только статичные заслонки: команды `Landscape` и `Static`.
-- **В атласе** лежит то, что читает свет: хранилище плюс подвижные заслонки (`Movable`, `Animated`, `Morph`, объекты на ветру, ткань).
+The wind and the people at the lamps ate all the winnings. Therefore, each facet is stored twice:
+- **Warehouse** `Renderer::vsm.lampStore` (R16, 8192×4096 — the atlas line, **+64 MiB**), holds only static flaps: `Landscape` commands and `Static`.
+- **Atlas** the storage is the same as the light: storage plus movable valves (`Movable`, `Animated`, `Morph`, objects in the wind, fabric).
 
-Что грань делает в кадре:
-- **Заслонки грани не менялись** — грань из кэша.
-- **Изменилось только подвижное, сейчас или кадр назад** — статика копируется из хранилища (`vsm_clear_pages.frag`), подвижные рисуются поверх (`VSM-rendering-movable`).
-- **Изменилась статика** — грань рисуется целиком. Сначала статичные команды, затем статика уходит в хранилище (`vsm_cache_store.comp`), затем поверх рисуются подвижные.
+What the edge does in the frame:
+- **The boundary flaps haven't changed** — cache-line.
+- **Only the moving one has changed, now or the frame back** — statics are copied from storage (`vsm_clear_pages.frag`), mobile are drawn on top of (`VSM-rendering-movable`).
+- **Statics have changed** — facet paint. First static commands, then statics go to the storage (`vsm_cache_store.comp`), then mobile commands are drawn on top of them.
 
-Чтобы разделить проходы, команды отрисовки получили признак `vsmMovable` (`DrawCommands::commandId`): статичные и подвижные объекты больше не делят одну команду. У объекта на ветру или с деформацией команда меняется на подвижную (`VisualObjects::setVsmMovable`). Тип команды и конвейеры прежние, поэтому HiZ и шейдеры не меняются.
+To separate the passages, the drawing commands were given the sign `vsmMovable` (`DrawCommands::commandId`): static and movable objects no longer share the same command. In an object in the wind or with deformation, the command changes to a mobile one (`VisualObjects::setVsmMovable`). The type of command and pipeline are the same, so the HiZ and shaders do not change.
 
-Ещё два уточнения, без которых грань всё равно сбрасывалась:
-- **Глубина за стеной.** Для каждой страницы грани хранится самый дальний статичный заслонитель (`lampMinZ`). Сфера, которая целиком дальше его по оси грани, на эту страницу не влияет: дерево за стеной дома не трогает грань свечи.
-- **Дрожь.** Физические предметы в покое дрожат на 0,002–2 см за кадр, фонари на подвесе — на 10⁻⁴ см. Сдвиг копится от места, где грань их видела, и считается от 0,05 см (предметы) и 0,02 см (лампы).
+Two more clarifications, without which the line was still thrown off:
+- **The depths behind the wall.** For each page of the face is stored the most distant static shield (`lampMinZ`). The sphere, which is entirely further away from it on the axis of the verge, does not affect this page: the tree behind the wall of the house does not touch the face of the candle.
+- **Trembling.** Physical objects are shaking at rest 0,002–2 cm per frame, the lights on the suspension - on 10⁻⁴ cm. The shift accumulates from where the edge saw them, and is counted from 0,05 cm (objects) and 0,02 cm (lamps).
 
-  При 0,25 см кадр интерьера отличался от кадра без кэша точками по краям теней: средняя разница 0,05, 0,07 % пикселей больше 16. При 0,02 и 0,05 см разница стала 0,002–0,006 (`.bench/still-c1c`, `.bench/clips-c1`).
+  With 0,25 cm, the interior frame differed from the cacheless frame by dots on the edges of the shadows: the average difference 0,05, 0,07 % of pixels is greater 16.  0,02 and 0,05 are the difference 0,002–0,006 (`.bench/still-c1c`, `.bench/clips-c1`).
 
-## Память
+## Memory
 
-| Ресурс | Без кэша | С кэшем |
+| Resource | No cache | Cache |
 |---|---:|---:|
-| атлас 8192² D16 | 128 МиБ | 128 МиБ |
-| хранилище статики R16 8192×4096 | — | 64 МиБ |
-| состояние ламп (48 Б на лампу, шаг 1024 лампы), списки очистки и хранилища, `lampMinZ` | — | ≈0,3 МиБ при 3 446 лампах |
-| сферы изменений (на кадр в полёте, upload) | — | ≈0,3 МиБ при ~16 тыс. сфер |
+| satin 8192² D16 | 128 MiB | 128 MiB |
+| static-box R16 8192×4096 | — | 64 MiB |
+| lamp condition (48 B on the lamp, step 1024 lamps), cleaning lists and storage, `lampMinZ` | — | ≈0,3 MMB at 3 446 lamps |
+| the scope of changes (per frame in flight, upload) | — | ≈0,3 MMB at ~16 thousand spheres |
 
-Итого с кэшем — **+64 МиБ** к шагу 2а.
+All in the cache **+64 MiB** step-by-step 2.
 
-## Счётчики
+## Counters
 
-Клипы с кэшем 1, Mac 1920×1080, `-vsm 1`, журнал `.bench/clips-c1/game.log` (последний код). Страницы ламп на неподвижных снимках:
+Clips with cache 1, Mac 1920×1080, `-vsm 1`, `.bench/clips-c1/game.log` (magazine last code). Lamp pages in still pictures:
 
-| Место | Из кэша целиком | Собрано поверх копии | Нарисовано целиком | Статика из кэша |
+| Place | From the cache entirely | Collected over a copy | Painted in its entirety | Statics from cache |
 |---|---:|---:|---:|---:|
-| `interior-still`, `interior-3` (герой у свечи) | 0 | 196–208 | 0 | 100 % |
-| `perf-interior`, 4 вида | 0–80 | 128–321 | 0 | 100 % |
-| `perf-harbour-night`, 4 вида | 1–172 | 7–131 | 0 | 100 % |
-| ночная гавань у жаровни, огонь крупно | 20–77 | 32–65 | 0 | 100 % |
-| рынок и гавань днём | 16–103 | 0–183 | 0 | 100 % |
+| `interior-still`, `interior-3` (candle-player) | 0 | 196–208 | 0 | 100 % |
+| `perf-interior`, 4 species | 0–80 | 128–321 | 0 | 100 % |
+| `perf-harbour-night`, 4 species | 1–172 | 7–131 | 0 | 100 % |
+| night-harbour by the brazier, the fire is large | 20–77 | 32–65 | 0 | 100 % |
+| harbour | 16–103 | 0–183 | 0 | 100 % |
 
-- После первого кадра места (67–81 грань, 820–1 248 страниц) граней, нарисованных целиком, на неподвижной камере **0**. Без места — 0.
-- При ходьбе мимо свечи (`walk-candle`) грани в части кадров рисуются целиком: 13 граней, 208 страниц. Герой задевает фонари на подвесе, они качаются — `lamps moved = 2`. Сдвинутая лампа рисует свои грани заново, как и должна.
-- «Из кэша ≥ 90 % страниц ламп» выполнено для статики: 100 %. Целиком, без подвижных поверх, в интерьере 0 %: герой стоит у свечи, а дерево видно в окно. В ночной гавани — 2–76 %.
+- After the first frame of the place (67–81 edge, 820–1 248 pages) of the faces drawn whole, on a still camera **0**. No room — 0.
+- When walking past a candle (`walk-candle`) the faces in the frames are drawn entirely: 13 faces, 208 pages. The hero touches the lights on the pendant, they swing — `lamps moved = 2`. The shifted lamp draws its facets anew, as it should.
+- "Cache ≥ 90 % of lamp" pages made for statics: 100 %. Whole, without moving overhead, in the interior 0 %: the hero stands by the candle, and the tree is visible through the window. In the night harbor — 2–76 %.
 
-## Цена на Mac
+## Price for Mac
 
-M1 Pro, `perf.sh harbour-night interior market`, 2560×1440, `-vsm 1`, GPU mean / p50 / p95 по таймстемпам, мс:
+M1 Pro, `perf.sh harbour-night interior market`, 2560×1440, `-vsm 1`, GPU mean / p50 / p95 timestamped, MS:
 
-| Место | Кэш 0 | Кэш 1 |
+| Place | Cash 0 | Cash 1 |
 |---|---:|---:|
 | harbour-night | 38,6 / 39,5 / 45,0 | 44,6 / 45,3 / 55,2 |
 | interior | 55,9 / 51,7 / 73,4 | 53,6 / 48,7 / 64,6 |
 | market | 53,9 / 48,9 / 84,7 | 53,8 / 49,3 / 90,0 |
 
-Папки: `.bench/perf-20261104T073025Z-35631` (кэш 0) и `.bench/perf-20261104T084602Z-29248` (кэш 1, последний код).
+Folders: `.bench/perf-20261104T073025Z-35631` (0 cache) and `.bench/perf-20261104T084602Z-29248` (1 cache, latest code).
 
-Шум велик: повторные прогоны интерьера с кэшем 0 дали 53,4, 55,5 и 58,2 мс (`.bench/skip-results.txt`).
+Noise is great: repeated runs of the interior with 0 cache gave 53,4, 55,5 and 58,2 ms (`.bench/skip-results.txt`).
 
-**Проходы VSM в интерьере** — интервалы энкодеров Metal (`OPENGOTHIC_GPU_PASSES=1`). `VSM-visibility` склеен в один compute-энкодер с разметкой страниц и туманом, поэтому его цена — разница этого энкодера с `OPENGOTHIC_GPU_SKIP=VSM-visibility` и без него. Мс на кадр:
+** VSM passes in the interior** — encoder interval Metal (`OPENGOTHIC_GPU_PASSES=1`). `VSM-visibility` glued into one compute encoder with page markup and fog, so its price is the difference between this encoder with and without `OPENGOTHIC_GPU_SKIP=VSM-visibility`. Ms. on frame:
 
-| Проход | Кэш 0 | Кэш 1 |
+| Passage | Cash 0 | Cash 1 |
 |---|---:|---:|
 | `VSM-visibility` | 0,25 | 0,32 |
-| `VSM-rendering` (кэш 1: очистка, копия, статика) | 1,47 | 0,70 |
+| `VSM-rendering` (1 cache: cleaning, copy, statics) | 1,47 | 0,70 |
 | `VSM-rendering-movable` | — | 0,73 |
-| `VSM-cache` (три прохода решений) | — | ≈0,03 |
+| `VSM-cache` (three-pass) | — | ≈0,03 |
 | `VSM-cache-store` | — | 0,005 |
-| **сумма** | **1,72** | **1,79** |
+| **sum** | **1,72** | **1,79** |
 
-Цель «сумма ниже 3 мс» выполнена, но и без кэша. «≈5 + 5 мс» шага 2а — артефакт вычитания `OPENGOTHIC_GPU_SKIP`. Без нарисованных граней PCSS ламп в `light.frag` выходит на первой проверке, и проход освещения дешевеет. Вычитание приписывало это удешевление проходам VSM.
+Purpose "Amount below 3 "Ms" is done, but without cache5 + 5 " march 2a - subtraction artifact `OPENGOTHIC_GPU_SKIP`. Without painted faces PCSS lamps in `light.frag` comes out on first check, and lighting pass is cheaper. Subtraction attributed this cheapening to the passages VSM.
 
-То же видно сейчас:
-- с кэшем 0 вычитание `VSM-visibility,VSM-rendering` дало 15,3 мс, а сами энкодеры — 1,7 мс;
-- энкодер освещения (`DirectSunLight-VSM | … | Point lights`) с пропуском `VSM-visibility` падает с 21,4 до 13,8 мс.
+You can see it now:
+- with 0 cache, the `VSM-visibility,VSM-rendering` subtraction gave 15,3 ms, and the encoders themselves gave 1,7 ms;
+- lighting encoder (`DirectSunLight-VSM | … | Point lights`) with a pass `VSM-visibility` fall off 21,4 up to 13,8 ms.
 
-Главная цена VSM в интерьере — PCSS ламп, а не страницы.
+The main price of VSM in the interior is PCSS lamps, not pages.
 
-Куда уходит время у самих проходов: примерно половина `VSM-rendering` — постоянная цена прохода по всему атласу 128 МиБ, даже пустого:
-- 0,72 мс без кэша;
-- 0,41 + 0,48 мс с кэшем, где проходов два.
+Where does the time go for the passages themselves: about half of `VSM-rendering` is the constant price of passage throughout the 128 MB atlas, even empty ones:
+- 0,72 cacheless;
+- 0,41 + 0,48 cache with two passages.
 
-На TBDR Apple проход с загрузкой (`Preserve`) читает и пишет весь атлас.
+On TBDR Apple, the boot pass (`Preserve`) reads and writes the entire atlas.
 
-**Ночная гавань: разница в пределах шума.** Первая пара прогонов (38,6 мс без кэша против 43,7 и 44,6 с кэшем) выглядела как регрессия на ~6 мс. Проверка по ревью — `perf.sh harbour-night`, по два повтора, без сбора изменений при кэше 0 — её не подтвердила. GPU mean / p95, мс:
+**Night Harbor: The difference within noise.** The first pair of runs (38,6 ms without cache vs. 43,7 and 44,6 with cache) looked like a regression to ~6 ms. Check on the review — `perf.sh harbour-night`, two repeats, without collecting changes in the 0 cache — it was not confirmed. GPU mean / p95, ms:
 
-| Прогон | Кэш 0 | Кэш 1 |
+| Run | Cash 0 | Cash 1 |
 |---|---:|---:|
 | `PERF_REPEAT=2` | 43,4 / 56,0 | 46,8 / 61,7 |
 | `PERF_REPEAT=2`, `OPENGOTHIC_GPU_PASSES=1` | 45,8 / 68,1 | 37,4 / 44,6 |
 
-- Все прогоны без кэша: 38,6, 43,4 и 45,8 мс; с кэшем: 37,4, 43,7, 44,6 и 46,8 мс. Разброс одного варианта — до 8 мс.
-- Энкодеры VSM в гавани с кэшем дешевле: `VSM-rendering` 1,26–1,28 + `VSM-rendering-movable` 0,67–0,68 мс против 2,33–2,92 мс без кэша.
-- Длинный интервал `Sky LUT` бывает и без кэша (18–27 мс) — это свойство интервалов энкодеров, а не кэша. Энкодер начинается рано и ждёт; так же 22 мс в интерьере.
+- All runs without cache: 38,6, 43,4 and 45,8 ms; cache: 37,4, 43,7, 44,6 and 46,8 ms. The spread of one option - up to 8 ms.
+-  VSM encoders in the harbor with cache are cheaper `VSM-rendering` 1,26–1,28 + `VSM-rendering-movable` 0,67–0,68 ms vs 2,33–2,92 ms without cache.
+- Long `Sky LUT` intervals are also non-cache (18–27 ms) – this is a property of encoder intervals, not cache. Encoder starts early and waits; also 22 ms in the interior.
 
-Папки: `.bench/perf-20261104T090655Z-57016`, `…T091155Z-64591`, `…T091435Z-67135`, `…T091717Z-69487`.
+Folders: `.bench/perf-20261104T090655Z-57016`, `…T091155Z-64591`, `…T091435Z-67135`, `…T091717Z-69487`.
 
-## Клипы
+## Clips
 
-Mac, 1920×1080, `-vsm 1`, стенд [`vsm-clips`](../../../scripts/bench/vsm-clips.bench). В нём новые снимки:
-- `brazier-flicker` — огонь жаровни крупно, камера неподвижна;
-- `interior-still` — неподвижная камера `interior-3`;
-- `walk-candle` — герой уходит от свечи и возвращается мимо неё.
+Mac, 1920×1080, `-vsm 1`, test bench [`vsm-clips`](../../../scripts/bench/vsm-clips.bench). He's got new pictures:
+- `brazier-flicker` — fire is large, the camera is stationary;
+- `interior-still` — stationary `interior-3`;
+- `walk-candle` — the hero walks away from the candle and comes back by it.
 
-Сцену с дверью у лампы не искали.
+I didn't look for the door scene by the lamp.
 
-Папки:
-- кэш 0 — `.bench/clips-c0b/` и повтор `.bench/clips-c0c/`. Прогон `clips-c0a` снят с кадром на строку выше (960 строк против 959) и в пары не идёт;
-- кэш 1 — `.bench/clips-c1/` (последний код).
+Folders:
+-  0 — `.bench/clips-c0b/` and repeat `.bench/clips-c0c/`.  `clips-c0a` run is shot with a frame on the line above (960 lines vs. 959) and does not pair;
+-  1 — `.bench/clips-c1/` (last code).
 
-В каждой папке клипы `harbour-brazier.mp4`, `walk-brazier.mp4`, `brazier-flicker.mp4`, `interior-still.mp4`, `walk-candle.mp4`, `interior-pan.mp4` и кадры шага 2а.
+In each folder clips `harbour-brazier.mp4`, `walk-brazier.mp4`, `brazier-flicker.mp4`, `interior-still.mp4`, `walk-candle.mp4`, `interior-pan.mp4` and 2 step frames.
 
-Средняя абсолютная разница неподвижных снимков, 0..255:
+Average absolute difference of still pictures, 0.255:
 
-| Снимок | Кэш 0 \| кэш 0 | Кэш 0 \| кэш 1 |
+| Photo | Cash 0 \| cache 0 | Cash 0 \| cache 1 |
 |---|---:|---:|
 | `interior-still-a` / `-b` | 0,000 / 0,000 | 0,006 / 0,005 |
 | `interior-1..4` | 0,000 | 0,000–0,005 |
 | `harbour-night-1..4` | 0,000 | 0,000 |
 | `harbour-brazier`, `brazier-flicker` | 0,001, 0,000 | 0,002, 0,000 |
 | `walk-candle-end`, `walk-brazier-end` | 0,000 | 0,004, 0,000 |
-| рынок и гавань днём | 0,000 | 0,000–0,002 |
+| harbour | 0,000 | 0,000–0,002 |
 
-- Два прогона без кэша совпадают почти побитно: рендер детерминирован. Поэтому критерий «не выше шума» строгий.
-- С кэшем остаётся разница до 0,006: доли процента пикселя по краям теней в интерьере, ни одного пикселя больше 16 в `interior-still`. Это сдвиг меньше допусков дрожи (0,02 и 0,05 см).
-- **Призраков нет.** Клипы сравнены покадрово (все кадры, блоки 16×16 px на 480×240). Худший блок пары кэш 0 | кэш 1 — 1,2–1,6 из 255. У пары кэш 0 | кэш 0 — 1,0–1,6, это шум кодирования. Тень на прежнем месте дала бы десятки.
-- Листы кадров `walk-candle` с кэшем и без — `.bench/sheet-walk-candle-c0b.png`, `.bench/sheet-walk-candle-c1.png`.
+- Two runs without cache coincide almost bitwise: render is deterministic. The "no more than noise" criterion is very strict.
+- With the cache, the difference to 0,006 remains: fractions of a percent pixel along the edges of shadows in the interior, no pixel is larger than 16 in the interior `interior-still`. This shift is less than the tolerances of tremors (0,02 and 0,05 cm).
+- **No ghosts.** Clips compared frame-by-frame (all frames, 16×16 px blocks on the 480×240). Worst block of 0 | cache pair 1 — 1,2–1,6 from 255. The 0 | cache pair has 0 — 1,0–1,6, which is coding noise. A shadow in the same place would have given dozens.
+-  `walk-candle` frame sheets with and without cache — `.bench/sheet-walk-candle-c0b.png`, `.bench/sheet-walk-candle-c1.png`.
 
-## Тест
+## Test
 
-`gothic-vsm-cache-test` (`OpenGothic/tests/vsm_cache_test.cpp`) без GPU и без данных игры. Он включает `shader/virtual_shadow/vsm_cache.glsl` как C++ — проверяется та же логика, что идёт в шейдеры:
-- **Решение по грани:** из кэша, рисуется целиком, собирается поверх копии, ждёт, удаляется. Метка «устарела» — у ждущей грани, через которую прошло подвижное.
-- **Гистерезис размера**, в том числе дребезг 2↔4.
-- **Места:** все 2 048 мест различны и лежат в строках ламп, блок — квадрат страниц. 4×4 заполняют ячейки, мелкие делят ячейку.
-- **Сферы и грани**, отпечаток сферы на страницах, глубина обратно в расстояние.
-- **Допуск дрожи** `VisualObjects::vsmDisplacement`.
-- **Постоянный радиус** мерцающего света (`LightGroup::shadowRange`).
+`gothic-vsm-cache-test` (`OpenGothic/tests/vsm_cache_test.cpp`) without GPU and without game data. It includes `shader/virtual_shadow/vsm_cache.glsl` as C++ – the same logic that goes into shaders is tested:
+- **Decision on the boundary:** it's cached, it's drawn whole, it's assembled over the copy, it's waiting, it's deleted. The label is "obsolete" – at the waiting edge through which the mobile.
+- **Hysteresis size**, including rattles 2↔4.
+- **Places:** all 2 048 places are different and lie in the lines of lamps, block is the square of pages. 4×4 they fill the cells, the small cells divide the cells.
+- **Spheres and facets**, sphere imprint on pages, depth back in distance.
+- **Permission of tremors** `VisualObjects::vsmDisplacement`.
+- **Constant radius** flashing-light (`LightGroup::shadowRange`).
 
-5 311 проверок прошли. Итоговая проверка Mac `mac-contract.sh … gothic-vob-layer-test gothic-taa-test gothic-vsm-cache-test` зелёная: 1 609, 10 550 и 5 311 проверок.
+5 311 check-ups. The final Mac `mac-contract.sh … gothic-vob-layer-test gothic-taa-test gothic-vsm-cache-test` check is green 1 609, 10 550 and 5 311 inspections.
 
-## Ограничения
+## Limitations
 
-- **Сферы грубые.** Сфера берётся по рамке всего меша: у дерева это вся крона, у человека — сфера `Animated` (≈2,3 м). Грань собирается поверх копии, даже если изменилась малая её часть. Отсекает только глубина за самым дальним статичным заслонителем страницы.
-- **Ветер — движение каждый кадр.** Дерево на ветру в зоне лампы каждый кадр собирает её грань поверх копии и рисуется в неё. Человек у лампы — тоже.
-- **Сдвиг в пределах допуска не виден в тени.** Предмет, сдвинутый меньше чем на 0,05 см, и лампа меньше чем на 0,02 см тень не меняют, пока сдвиг не накопится. Разница с кадром без кэша — до 0,006 в среднем.
-- **Анимация текстуры** с альфа-тестом и волна вершин материала (`waveMaxAmplitude`) не считаются изменением. В VSM такие материалы почти не рисуются (вода не рисуется).
-- **Однопоточная раздача мест.** Новые места раздаёт один поток (`vsm_cache_alloc.comp`). В устойчивом кадре мест не раздаётся, а весь проход решений стоит ≈0,03 мс. После загрузки или скачка камеры раздаются десятки мест — один кадр.
-- **Без измеримой выгоды в кадре.** Кадр на Mac с кэшем не стал быстрее сверх шума: проходы страниц VSM и без кэша стоили ≈1,7–2,9 мс из 40–60. Кэш снимает их часть, а основное время — PCSS ламп и остальной кадр.
-- **Солнце** рисуется каждый кадр (следующий шаг). Постоянная цена прохода по атласу 128 МиБ на Mac не ушла: ≈0,9 мс на два прохода.
-- **Linux и Vulkan не проверены.** Проверит ведущий.
+- **Spheres are rough.** The sphere is taken along the frame of the whole mesh: the tree is the whole crown, in man - the sphere `Animated` (≈2,3 m). The edge is collected on top of the copy, even if a small part of it has changed. Only the depth behind the most distant static blocker of the page is cut off.
+- **Wind - movement every frame.** A tree in the wind in the zone of the lamp, each frame collects its face on top of the copy and is drawn into it. The man at the lamp, too.
+- **Shift within tolerance not visible in shadow.** An object shifted less than 0,05 cm and a lamp less than 0,02 cm do not change the shadow until the shift accumulates. The difference with the frame without cache – up to 0,006 on average.
+- **Texture animation** alpha test and wave of material vertices (`waveMaxAmplitude`) are not considered a change. In VSM, such materials are almost not drawn (water is not drawn).
+- **Single-threaded distribution of seats.** New places are being distributed by one stream (`vsm_cache_alloc.comp`). In a stable frame, there are no seats, and the entire decision passage costs ≈0,03 ms. After downloading or jumping, the camera is dealt dozens of seats - one frame.
+- **Without measurable benefit in the frame.** The frame on Mac with cache did not become faster than the noise: the passages of VSM pages and without cache cost ≈1,7–2,9 ms from the 40–60. Cash takes a part of them, and the main time is PCSS lamps and the rest of the frame.
+- **Sunshine** each frame is drawn (the next step). The constant price of the 128 MB atlas on Mac has not gone: ≈0,9 ms for two passes.
+- **Linux and Vulkan untested.** Check the lead.

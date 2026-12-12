@@ -1,84 +1,84 @@
-# Спецификация: волосы нового поколения (уровень GTA 6, максимум оптимизаций)
+# Specification: Hair of the new generation (GTA 6 level, maximum optimizations)
 
-Дата: 2026-12-01 (база: `origin/main` `f82360cf5`, включая `#1948` `feat/skin-wrinkle-maps`).
-Статус: **Фаза H0 реализована и проверена на Mac (Metal) и Ryzen (Linux Vulkan + `island.sh`); далее Фаза H1**.
+Date 2026-12-01 (base `origin/main` `f82360cf5`including `#1948` `feat/skin-wrinkle-maps`).
+Status: ** H0 is implemented and tested on Mac (Metal) and Ryzen (Linux Vulkan + `island.sh`); further H1**.
 
-Связанные документы:
-- [Архитектурный план RPG-движка (стандарты скелета 255 костей, `BoneRole`, подход 2 лица)](../../engine/2026-11-30-standalone-rpg-engine/README.md#7-принятые-решения-2026-11-30-уточнены-2026-12-01)
-- [Separable Skin SSS и Skin BRDF](../2026-12-01-skin-sss/README.md)
-- [Rain Wetness, RT Shelter и POM](../2026-12-01-wet-pom/README.md)
-- Динамические карты морщин кожи (`feat/skin-wrinkle-maps`: `reports/render-features/2026-12-01-skin-wrinkles/README.md`)
-- [Пряди в игре лентами](../../content/2026-11-npc-hair/strands.md), [цена прядей](../../content/2026-11-npc-hair/cost.md), [уровни детализации](../../content/2026-11-npc-hair/lod.md), [обзор технологий](../../content/2026-11-npc-hair/quality.md)
-- [Свои персонажи: голова, мимика и рендер-скелет](../../../docs/own-content-characters.md)
+Related documents:
+- [Architectural plan of the RPG engine (255 bone skeleton standards, `BoneRole`, face 2 approach)](../../engine/2026-11-30-standalone-rpg-engine/README.md#7-decisions-taken-2026-11-30-updated-2026-12-01)
+- [Separable Skin SSS and Skin BRDF](../2026-12-01-skin-sss/README.md)
+- [Rain Wetness, RT Shelter and POM](../2026-12-01-wet-pom/README.md)
+- Dynamic maps of skin wrinkles (`feat/skin-wrinkle-maps`: `reports/render-features/2026-12-01-skin-wrinkles/README.md`)
+- [Ribbon in the game](../../content/2026-11-npc-hair/strands.md), [strand-price](../../content/2026-11-npc-hair/cost.md), [level of detail](../../content/2026-11-npc-hair/lod.md), [technology](../../content/2026-11-npc-hair/quality.md)
+- [Characters: head, facial expressions and render skeleton](../../../docs/own-content-characters.md)
 
 ---
 
-## 1. Цель и целевые бюджеты
+## 1. Objective and target budgets
 
-Поднять уже работающий в движке рендер волос прядями ([`groommesh.cpp`](../../../OpenGothic/common/graphics/mesh/groommesh.cpp), [`hair_brdf.glsl`](../../../OpenGothic/shader/lighting/hair_brdf.glsl)) до уровня **GTA 6 (RAGE 9) / UE5 Groom / Frostbite Strand Hair** — с живой физикой, мимической привязкой бороды, намоканием под дождём и чистым сглаживанием — и одновременно **срезать память и цену рендера в 4–8×**, чтобы система работала:
-- не только на герое, но и на **толпе NPC** (в Gothic II и в standalone-играх через Modkit SDK v2.0, таких как `ashvale_demo`);
-- одинаково на **Vulkan (RTX 3080)** и **Metal (Apple M1 Pro)**;
-- полностью в рамках новых стандартов движка: чистый слой `platform` + `rpg` (0 зависимостей от `gothic`/`daedalus`), `SkeletonProfile`/`BoneRole` (0 хардкода `BIP01`), 0 костей из палитры 255 костей скелета тела, совместимость с `FaceRig` (ARKit 52 + `correctives` + `wrinkle_zones` + Audio2Face/LAM), `Skin SSS` и `Wetness + RT shelter`.
+Raise the already working in the engine hair render with strands ([`groommesh.cpp`](../../../OpenGothic/common/graphics/mesh/groommesh.cpp), [`hair_brdf.glsl`](../../../OpenGothic/shader/lighting/hair_brdf.glsl)) to the level of **GTA 6 (RAGE 9) / UE5 Groom / Frostbite Strand Hair** - with live physics, facial binding of the beard, getting wet in the rain and clean smoothing - and at the same time **cut down the memory and price of the render in 4–8×** to make the system work:
+- not just the hero but also on **crowd NPC** (Gothic II and Q standalone games via Modkit SDK v2.0, like-minded `ashvale_demo`);
+- similarly on **Vulkan (RTX 3080)** and **Metal (Apple M1 Pro)**;
+- fully within the new engine standards the net layer of `platform` + `rpg` (0 dependencies on `gothic`/`daedalus`), `SkeletonProfile`/`BoneRole` (0 of hard code `BIP01`), 0 bones from the 255 palette of the bones of the body compatibility with `FaceRig` (ARKit 52 + `correctives` + `wrinkle_zones` + Audio2Face/LAM), `Skin SSS` and `Wetness + RT shelter`.
 
-### Целевые бюджеты (критерии приёмки по цифрам)
+### Target budgets (reception criteria by numbers)
 
-| Метрика | Было (`GRM1`, `lod.md` / `cost.md`) | Цель (`GRM2` + GPU-физика) |
+| Metric | It was (`GRM1`, `lod.md` / `cost.md`) | Purpose (`GRM2` + GPU Physics) |
 |---|---|---|
-| VRAM на 1 уникальную причёску (~60 тыс. прядей) | **78 МБ** (54 VBO + 24 IBO) | **≤ 14 МБ** (сжатие **5,5–6,5×**) |
-| VRAM на доп. NPC с той же причёской из библиотеки | 78 МБ (копия целиком) | **≤ 0,3 МБ** (только state буфер направляющих + палитра цвета) |
-| RTX 3080, 1440p — 1 герой крупно (`0,4 м`, рендер + тени + физика) | 0,55–0,75 мс (1080p, без физики) | **≤ 0,65 мс** (1440p, с физикой и честными motion vectors) |
-| RTX 3080, 1440p — 1 NPC в диалоге (`1,2–3 м`) | 0,08–0,20 мс (1080p, без физики) | **≤ 0,15 мс** (с физикой) |
-| RTX 3080, 1440p — толпа 25–30 NPC на рынке | не проверялось (оценка 2–4+ мс) | **≤ 1,8 мс GPU** и **≤ 0,15 мс CPU** суммарно |
-| Mac M1 Pro (Metal, 75 % MetalFX) — 1 герой крупно | ~15 мс (целиком) / ~3,6 мс (доля 0,25) | **≤ 1,5 мс GPU** (держит 60+ FPS на рынке) |
-| Физика 1 ближнего героя (`Tier 0`, GPU compute) | нет (статика) | **≤ 0,05 мс GPU**, **0,00 мс CPU** на солвер |
-| Привязка бороды/усов к мимике `FaceRig` | нет (борода отстаёт от челюсти) | **≤ 0,015 мс**, точное следование губам и `correctives` |
+| VRAM  1 unique hairstyle (~60 thousand strands) | **78 MB** (54 VBO + 24 IBO) | **≤ 14 MB** (compression **5,5–6,5×**) |
+| VRAM supplemental. NPC same hairstyle from the library | 78 MB (copy in whole) | **≤ 0,3 MB** (state guide buffer + color palette) |
+| RTX 3080, 1440p — 1 hero Large (`0,4 м`, render + shadows + physics) | 0,55–0,75 ms (1080pwithout physics) | **≤ 0,65 ms** (1440p, physics-wise motion vectors) |
+| RTX 3080, 1440p — 1 NPC dialogue (`1,2–3 м`) | 0,08–0,20 ms (1080pwithout physics) | **≤ 0,15 ms** (physics-wise) |
+| RTX 3080, 1440p —  25–30 NPC crowd in the market | not checked (2–4+ MS score) | **≤ 1,8 ms GPU** and **≤ 0,15 ms CPU** total |
+| Mac M1 Pro (Metal, 75 % MetalFX) — 1 hero | ~15 ms (whole) / ~3,6 ms (share 0,25) | **≤ 1,5 ms GPU** (60+ FPS is on the market) |
+|  1 physics of the near hero (`Tier 0`, GPU compute) | no (static) | **≤ 0,05 ms GPU**, **0,00 ms CPU** soluble |
+| Beard/mustache binding to facial expressions `FaceRig` | no (beard lags behind jaw) | **≤ 0,015 ms**, lip-following `correctives` |
 
 ---
 
-## 2. Эталоны с числами, чужие решения и их ловушки
+## 2. Standards with numbers, other people's decisions and their traps
 
-| Эталон | Архитектура волос и физики | Числа | Главные ловушки | Как снимаем в OpenGothic |
+| Reference | Hair Architecture and Physics | Figures | The main traps | How to film in OpenGothic |
 |---|---|---|---|---|
-| **GTA 6 (RAGE 9)** | Strand-based hair у героев и толпы; динамическая физика инерции, ветра и воды (слипание и потемнение мокрых прядей); честный свет с RTGI и агрессивный LOD | 30 FPS на консолях из-за суммы strand-толпы + физики + RTGI | Цена рендера прядей в толпе и перерасход на дальних NPC | 2D-LOD (пряди × сегменты) + автоматическая **шапка-меш (Cap Mesh)** дальше 8–12 м + инстансинг библиотеки причёсок |
-| **UE5 Groom + MetaHuman** | Единый источник кривых; 4× MSAA / visibility buffer; физика Niagara XPBD/Cosserat на 5–10 % guide strands; LOD: пряди → карточки → шапка; привязка к сетке скальпа (`RBF`/треугольники) | 50k / 25k прядей вблизи, 10k / 5k борода; на Mac Epic пряди **выключает** (только карточки) | Требует MSAA/отдельный проход, тяжёлая память и отказ от прядей на Metal | Компактный SSBO + vertex pulling + сегментный LOD `16→8→4` позволяют оставить настоящие пряди даже на M1 Pro (с профилем плотности Metal) |
-| **Frostbite (Dragon Age: Veilguard)** | Compute-растеризатор + буфер видимости; GPU XPBD по guide strands; fallback на карточки на слабых GPU | 50k прядей/герой, 8 причёсок за 3 мс при 60 FPS; **128 МБ + 300–600 МБ** памяти | Свой compute-растеризатор — месяцы разработки и сотни МБ памяти, не ложится на текущий G-буфер | Сохраняем общий G-буфер, VSM и `hair_brdf.glsl`; убираем «косичку» честными motion vectors, LOD-фильтрацией `HairRoughness` и фазой хеша |
-| **idTech (Indiana Jones, SIGGRAPH 2025)** | До 65k прядей, перемешанный список для LOD, **запечённое трассировкой самозатенение в вершинах**, глобальный бюджет ≤ 2 млн сегментов в кадре | 1,6–2,4 мс на консолях | Статическое запечённое самозатенение темнеет/светлеет с ошибкой при сильном раскрытии длинного хвоста | Сохраняем запечённый `vis` (уже работает в `groom_export.py`), для подвижных зон модулируем его сжатием/раскрытием пучка вокруг guide strand |
-| **XPBD + FTL (Müller 2020, Macklin 2016)** | Extended Position Based Dynamics + Follow-the-Leader (FTL) проход от корня к кончику для жёсткой длины + локальный *shape constraint* | 1 compute-поток = 1 направляющая в регистрах, 2–4 субстепа | 1) Взрыв при телепорте / лаге кадра / резком развороте камеры; 2) «спагетти» без возврата к форме причёски; 3) пробивание плеч и наплечников | 1) Симуляция в локальном пространстве `BoneRole::Head` с заклампленной инерцией (`40–70 %`) и авто-сбросом при скачке `> 150 см` / `> 90°`; 2) убывающий `local shape constraint`; 3) 6 аналитических капсул по `BoneRole` с профилем доспеха |
+| **GTA 6 (RAGE 9)** | Strand-based hair heroism; dynamic physics of inertia, wind and water (clumping and darkening of wet strands); honest light with RTGI and aggressive light LOD | 30 FPS on consoles due to the sum of strand crowd + physics + RTGI | The price of a render of strands in a crowd and overspending on long-distance NPC | 2D-LOD (strands × segments) + automatic **sack-cap (Cap Mesh)** further 8–12 m + instantiation of hairstyle library |
+| **UE5 Groom + MetaHuman** | Single source of curves; 4× MSAA / visibility buffer;  Niagara XPBD/Cosserat physics on the 5–10 % guide strands; LOD: slats of cards of caps; scalp grid binding (`RBF`/triangles) | 50k / 25k strands near 10k / 5k beard;  Mac Epic strands **switch off** (cards only) | Requires MSAA/separate pass, heavy memory and abandonment of strands on Metal | Compact SSBO + vertex pulling + segmental LOD `16→8→4` permit leave the real strands even on M1 Pro (with density profile Metal) |
+| **Frostbite (Dragon Age: Veilguard)** | Compute-rasterizer + visibility buffer; GPU XPBD by guide strands; fallback slack-card GPU | 50k strain/Hero, 8 hairstyle for 3 ms at 60 FPS; **128 MB + 300–600 MB** memory | Its compute rasterizer – months of development and hundreds of MB of memory, does not fall on the current G buffer | We store a common G buffer, VSM and `hair_brdf.glsl`; we remove the "shoot" with honesty motion vectors, LOD-filtration `HairRoughness` hash-phase |
+| **idTech (Indiana Jones, SIGGRAPH 2025)** | Do 65k strands, mixed list for LOD, **tracing-baked self-shade at the tops**, global budget ≤ 2 million segments in frame | 1,6–2,4 console | Static baked self-shading darkens / lightens with error when the long tail is strongly opened | We save baked `vis` (already works in `groom_export.py`), modulate it by compressing / opening the beam around for mobile zones guide strand |
+| **XPBD + FTL (Müller 2020, Macklin 2016)** | Extended Position Based Dynamics + Follow-the-Leader (FTL) root-to-tip passage for hard length + local *shape constraint* | 1 compute- = 1 guide in registers, 2–4 substep | 1) Explosion at teleport/frame lag/camera sharp reversal; 2) "spaghetti" without returning to hairstyle; 3) shoulder-piercing | 1) Simulation in local space `BoneRole::Head` with clamped inertia (`40–70 %`) and auto-reset during the jump `> 150 см` / `> 90°`; 2) diminishing `local shape constraint`; 3) 6  `BoneRole` analytical capsules with armor profile |
 
-### Ключевые ловушки из собственных замеров (`cost.md`, `lod.md`, `strands.md`)
-1. **Дублирование вершин лент и IBO (`groommesh.cpp`):** сейчас каждая точка превращается в 2 полные `Vertex` + 24 МБ индексов (78 МБ на 1 голову). Для толпы это неприемлемо.
-2. **Фиксированные 16 точек/прядь на любой дистанции:** на 3–7 м рисуется в 4× больше треугольников, чем нужно, что сильнее всего бьёт по Apple M1 Pro.
-3. **Общая доля LOD для разных толщин:** щетина (`0,08 мм`) и борода (`0,10 мм`) редеют раньше волос (`0,16 мм`), но щетина с 1,5 м уже вообще не нужна (она есть в карте кожи).
-4. **Пересвет широких LOD-прядей и рябь «косичкой» на 3 м (`lod.md:58,66`):** когда лента становится шире пикселя, фиксированный `HairRoughness = 0.40` собирает блик в яркий штрих, а отсутствие честных motion vectors и экранная сетка хеша усиливают мерцание под TAA.
-5. **Оторванная борода (`strands.md:90`):** без привязки к логическим треугольникам `GltfHeadMesh` борода и усы не двигаются при речи `SpeechFace` (Audio2Face) и `correctives`.
+### Key Traps from Your Own Measurement (`cost.md`, `lod.md`, `strands.md`)
+1. **Duplication of ribbon tops and IBO (`groommesh.cpp`):** now each point is converted into 2 complete `Vertex` + 24 MB indexes (78 MB on 1 head). It's not acceptable to the crowd.
+2. **Fixed 16 points/straight at any distance:**  3–7 m is drawn in 4× more triangles than necessary, which hits the hardest on the surface Apple M1 Pro.
+3. **Total proportion of LOD for different thicknesses:** the bristles (`0,08 мм`) and beard (`0,10 мм`) thin out before the hair (`0,16 мм`), but the bristles with 1,5 m are no longer needed at (all it is in the skin map).
+4. **Overlight wide LOD-rows and ripples "boattail" on 3 m (`lod.md:58,66`):** when the tape becomes wider than the pixel, the fixed `HairRoughness = 0.40` collects a glare in a bright stroke, and the lack of honest motion vectors and the screen hash grid increase the flicker under the pixel TAA.
+5. **A torn beard (`strands.md:90`):** without binding to the `GltfHeadMesh` logical triangles, the beard and mustache do not move during `SpeechFace` (Audio2Face) speech, and `correctives`.
 
 ---
 
-## 3. Стыковка с новыми стандартами движка (аудит `origin/main` + `feat/skin-wrinkle-maps`)
+## 3. Docking with new engine standards (audit `origin/main` + `feat/skin-wrinkle-maps`)
 
-| Подсистема / стандарт | Текущее состояние в коде | Контракт нашей системы волос |
+| Subsystem/standard | Current status in the code | Contracting our hair system |
 |---|---|---|
-| **Слои `platform` / `rpg`** (`scripts/engine_layers.py`, `engine-platform-link`, `engine-rpg-link`) | `platform` и `rpg` имеют 0 связей с `gothic`/`daedalus`; обязателен прогон `scripts/island.sh` | Всё ядро `GRM2`, SSBO-рендер, `HairSim` (GPU compute) и `HairSkinAttach` живут в **`platform`** (`common/graphics/hair/*`, `shader/hair/*`). Привязка к NPC, шлемам, погоде и `data/npcs.json` — в **`rpg`** (`MdlVisual`, `ModGameRules`). **0 зависимостей от `gothic`**. |
-| **Скелет `SkeletonProfile` / `BoneRole`** (`common/graphics/mesh/skeletonprofile.h`, лимит `255` костей) | `Skeleton::findRole(BoneRole)` абстрагирует `BIP01`, UE/MPFB `game_engine`, Mixamo, VRM/Godot | Крепление причёски — через `BoneRole::Head` (вместо хардкода `"BIP01 HEAD"` в `mdlvisual.cpp:425`). 6 коллизионных капсул — строго через `BoneRole::{Head, Neck, Chest, UpperChest, LeftClavicle, RightClavicle, LeftUpperArm, RightUpperArm}`. **0 костей** из палитры 255 костей скелета. |
-| **Голова и лицо (подход 2)** (`GltfHeadMesh`, `FaceRig`: ARKit 52 + `correctives` + `wrinkle_zones` + Audio2Face/LAM) | `FaceRig` смешивает логические вершины `GltfHeadMesh::mesh` и шлёт `wrinkleWeights()` в `InstanceDesc::animPtr` (младшие 28 бит, старшие 4 бита всегда 0) | Борода, усы, бакенбарды и линия волос привязываются к логическим треугольникам `GltfHeadMesh::mesh` (до упаковки мешлетов) и получают уже смешанные позиции **после** ARKit 52 + `correctives` + `SpeechFace`. `InstanceDesc` остаётся **64 байта**, без коллизии с `BoughJointTag` (бит 31), `CanopyVertexNormal` (бит 30) и 4×7-бит морщинами. |
-| **G-буфер, `Skin SSS`, `Eye`, `Wrinkle Maps`** (`shader/common.glsl`, `scene.glsl`, `main.frag`) | `GBufHairBit = 1 << 4`, `GBufEyeBit = 1 << 5`, `GBufSkinBits = GBufHairBit \| GBufEyeBit`. `BucketGpu` = 144 байта. На `origin/main` заняты `BK_*` биты `0..28`, бит `29` (`0x20000000`) уходит под `BK_WRINKLE` после ребейза `feat/skin-wrinkle-maps` | Новые G-buffer hint-биты **не нужны** (`GBufHairBit` уже изолирован от `Skin SSS` и `Eye`). В `outOrm` для волос: `r = hairShade`, `g = strandId`, `b = encodeHairAngle(nq, dir)`. Свободный диапазон `outOrm.a ∈ (0.5..1.0]` для `isGBufHair` (волосы не бывают `emissive` и `crown`) кодирует пару **(LOD-дельта шероховатости + локальное намокание)** без поломки теста `orm.a > 0.5` и без роста G-буфера. `BucketGpu` остаётся 144 байта; используем существующие `BK_HAIR \| BK_STRAND` (при необходимости — свободный бит `30`, `0x40000000`). |
-| **Rain Wetness & RT Shelter** (`common/graphics/wetness.h`, `shader/lighting/wet_surface.frag`, `#1946`) | `wet_surface.frag:157` сознательно пропускает `isGBufHair` и `isGBufSkin`; `Renderer::wetness` и RT-проверка неба `raySkyOpen` уже есть | Волосы получают скаляр `npcHairWetness ∈ [0..1]` на персонажа (плавный рост под дождём при открытом небе над головой — 1 луч Jolt/RT вверх раз в 0,25 с — или мгновенно `1.0` при погружении головы в воду; плавное высыхание под крышей/у костра). В сухую погоду цена **0,000 мс**. |
-| **TAA и векторы движения** (`main.frag` `motionResidual()`, `shader/antialiasing/`) | `outMotion` вычисляется из `shInp.prevStatic` + `shInp.prevDelta`; есть reactive mask и `taa_resolve.frag` | Для движущихся и мимически привязанных прядей вершинный шейдер читает `prevPos` из буфера направляющих/треугольников прошлого кадра (`guidePrev` / `triPrev`) и матрицу `prevHeadMat` → `motionResidual()` получает точный per-vertex вектор движения. |
-| **Контент и Modkit SDK v2.0** (`characters.json`, `data/npcs.json`, `character-tool`) | `characters.json` грузит `"groom": "hero/head.groom"` по экземпляру; `data/npcs.json` описывает архетипы standalone-игр | Единый блок `"hair"` поддерживается и в `characters.json`, и в `data/npcs.json` (Modkit v2.0); `Resources` кэширует разделяемые ассеты `GRM2` по пути файла, а инстанс NPC хранит только цвет/рампу, посадку и буфер физики. |
+| **Layers `platform` / `rpg`** (`scripts/engine_layers.py`, `engine-platform-link`, `engine-rpg-link`) | `platform`  `rpg` has 0 connections with `gothic`/`daedalus`; run-through `scripts/island.sh` | The entire `GRM2`, SSBO renderer `HairSim` (GPU compute) and `HairSkinAttach` live in the **`platform`** (`common/graphics/hair/*`, `shader/hair/*`).  NPC, helmets, weather and `data/npcs.json` binding **`rpg`** (`MdlVisual`, `ModGameRules`). **0 dependency `gothic`**. |
+| **Skeleton `SkeletonProfile` / `BoneRole`** (`common/graphics/mesh/skeletonprofile.h`, limit `255` bone) | `Skeleton::findRole(BoneRole)` abstract `BIP01`, UE/MPFB `game_engine`, Mixamo, VRM/Godot | Hairstyle fastening – through `BoneRole::Head` (instead of hard code `"BIP01 HEAD"` in the scalp `mdlvisual.cpp:425`). 6 contagion capsules – strictly through `BoneRole::{Head, Neck, Chest, UpperChest, LeftClavicle, RightClavicle, LeftUpperArm, RightUpperArm}`. **0 bone**  255 palette of skeleton bones. |
+| **Head and face (approach 2)** (`GltfHeadMesh`, `FaceRig`: ARKit 52 + `correctives` + `wrinkle_zones` + Audio2Face/LAM) | `FaceRig` mixes the `GltfHeadMesh::mesh` logic vertices and sends `wrinkleWeights()` to `InstanceDesc::animPtr` (the junior 28 bit, the senior 4 bit always 0) | Beard, mustache, whiskers and hairline are tied to the `GltfHeadMesh::mesh` logical triangles (before packing the meslets) and get mixed positions **after** ARKit 52 + `correctives` + `SpeechFace`. `InstanceDesc`  **64 byte** remains without collision with `BoughJointTag` (31), `CanopyVertexNormal` (30 bit) and 4×7 bit wrinkles. |
+| **G-buffer, `Skin SSS`, `Eye`, `Wrinkle Maps`** (`shader/common.glsl`, `scene.glsl`, `main.frag`) | `GBufHairBit = 1 << 4`, `GBufEyeBit = 1 << 5`, `GBufSkinBits = GBufHairBit \| GBufEyeBit`. `BucketGpu` = 144 byte.  `origin/main` is used for `BK_*` bits of `0..28`,  `29` (`0x20000000`) bit goes under `BK_WRINKLE` after rebait `feat/skin-wrinkle-maps` | New G-buffer hint-bits **don't** (`GBufHairBit` already isolated `Skin SSS` and `Eye`). In `outOrm` for hair: `r = hairShade`, `g = strandId`, `b = encodeHairAngle(nq, dir)`.  `outOrm.a ∈ (0.5..1.0]` free range for `isGBufHair` (hair is not `emissive` and `crown`) encodes the **(LOD-delta roughness + local wetting)** pair without `orm.a > 0.5` test failure and without G buffer growth. `BucketGpu` remains 144 byte; use existing `BK_HAIR \| BK_STRAND` (free bit if necessary `30`, `0x40000000`). |
+| **Rain Wetness & RT Shelter** (`common/graphics/wetness.h`, `shader/lighting/wet_surface.frag`, `#1946`) | `wet_surface.frag:157` o omitting `isGBufHair` consciously and `isGBufSkin`; `Renderer::wetness`  RT sky checker `raySkyOpen` is already available | Hair gets a `npcHairWetness ∈ [0..1]` scalar per character (smooth growth in the rain when the sky is open overhead - 1 ray Jolt/RT upwards once in 0,25 s - or instant `1.0` when dipping the head in water; smooth-drying). In dry weather, price **0,000 ms**. |
+| **TAA and vectors** (`main.frag` `motionResidual()`, `shader/antialiasing/`) | `outMotion` calculated `shInp.prevStatic` + `shInp.prevDelta`; it has a reactive mask and `taa_resolve.frag` | For moving and mimically tied strands, the top shader reads `prevPos` from the buffer guides/triangles of the previous frame (`guidePrev` / `triPrev`) and the matrix `prevHeadMat` → `motionResidual()` receives the exact per-vertex vector of motion. |
+| **Content and Modkit SDK v2.0** (`characters.json`, `data/npcs.json`, `character-tool`) | `characters.json` loads `"groom": "hero/head.groom"` on a copy; `data/npcs.json` describes the archetypes of standalone games | Single block `"hair"` supported `characters.json`and `data/npcs.json` (Modkit v2.0); `Resources` caches the shared `GRM2` assets along the file path, and the NPC instance stores only color/rampa, landing and physics buffer. |
 
 ---
 
-## 4. Целевая архитектура
+## 4. Targeted architecture
 
 ```text
 Офлайн (character-tool / groom_export.py --v2)
   Кривые (волосы, хвост, борода, щетина) + GltfHeadMesh (логическая сетка)
-    ├─► 1. Классификация групп + перемешивание для LOD
-    ├─► 2. Генерация Guide Strands (24–384 направляющие) + привязка рендер-прядей (g0, g1, w)
-    ├─► 3. Генерация Skin Attachments (triId, u, v) для бороды / усов / hairline
-    ├─► 4. Запекание самозатенения (5 лучей) и нормали оболочки
-    ├─► 5. Авто-запекание Cap Mesh (LOD3, 500–1200 трианг., поток + AO + альбедо)
-    └─► Файл `*.groom` формата GRM2 (~12 МБ на 60k прядей, обратно-совместимый загрузчик с GRM1)
+    ├─► 1. Classification of groups + mixing LOD
+    ├─► 2. Generation Guide Strands (24–384 guide) + render-binding (g0, g1, w)
+    ├─► 3. Generation Skin Attachments (triId, u, v) bearded / mustache / hairline
+    ├─► 4. Burning self-shading (5 rays) and normal shells
+    ├─► 5. Auto-baking Cap Mesh (LOD3, 500–1200 triang., flow + AO + albedo)
+    └─► File `*.groom` format GRM2 (~12 MB on 60k strand, reverse-compatible loader GRM1)
 
 Кадр движка (platform + rpg, Vulkan и Metal):
   [CPU, ~0.01 мс/ближний NPC]
@@ -107,116 +107,116 @@
 
 ---
 
-### 4.1. Бинарный формат `GRM2` и расчёт памяти
+### 4.1.  `GRM2` binary format and memory calculation
 
-Загрузчик [`groommesh.cpp`](../../../OpenGothic/common/graphics/mesh/groommesh.cpp) сохраняет чтение `GRM1` (обратная совместимость на период миграции) и добавляет `GRM2`:
+The [`groommesh.cpp`](../../../OpenGothic/common/graphics/mesh/groommesh.cpp) bootloader saves the `GRM1` reading (backward compatibility for the migration period) and adds the `GRM2`:
 
-1. **Заголовок (`GRM2`):**
-   - `magic[4] = "GRM2"`, `version = 2`, `flags`, `groupCount`, `guideCount`, `skinAttachCount`, `materialName[64]`, `bbox[6]`, опциональный путь/блок встроенной шапки `capMesh`.
-2. **Описатель группы (`GroupDesc`, до 8 групп):**
-   - `kind`: `HairCrown` (жёсткая/полужёсткая шапка), `HairDynamic` (хвост, длинные локоны, чёлка), `HairShort` (виски/затылок), `Beard`, `Stubble`, `Brows`;
-   - `pointsPerStrand` (`k ∈ {3, 4, 8, 16}` — кратно степеням двойки для чистого `stride = 1|2|4` без «потери кончика»: последняя вершина всегда берётся `k - 1`);
-   - `strandCount`, `meanWidthCm`, `lodFadeEndM` (например: `stubble = 1.6 м`, `beard = 4.5 м`, `hair = 11.0 м`), `attachMode` (`Rigid | SkinAttached | GuideSimulated`).
-3. **Компактная точка пряди в GPU SSBO (`HairPointGpu`, ровно 16 байт):**
+1. **Title (`GRM2`):**
+   - `magic[4] = "GRM2"`, `version = 2`, `flags`, `groupCount`, `guideCount`, `skinAttachCount`, `materialName[64]`, `bbox[6]`, optional path/block of built-in cap `capMesh`.
+2. **Group Description (`GroupDesc`, up to 8 groups):**
+   - `kind`: `HairCrown` (hard/semi-half hat), `HairDynamic` (tail, long curls, bangs), `HairShort` (whiskey/back of the head), `Beard`, `Stubble`, `Brows`;
+   - `pointsPerStrand` (`k ∈ {3, 4, 8, 16}` — multiples of the degrees of two for pure `stride = 1|2|4` without "losing the tip": the last top is always taken `k - 1`);
+   - `strandCount`, `meanWidthCm`, `lodFadeEndM` (for example: `stubble = 1.6 м`, `beard = 4.5 м`, `hair = 11.0 м`), `attachMode` (`Rigid | SkinAttached | GuideSimulated`).
+3. **Compact point strand in GPU SSBO (`HairPointGpu`, exactly 16 byte):**
    ```glsl
    struct HairPointGpu {
-     uint posXY;       // packHalf2x16(pos.xy) в см (относительно bbox центра головы; точность ~0.01 мм!)
+     uint posXY;       // packHalf2x16(pos.xy) cm (relative to bbox of the head center; precision ~0.01 mm!)
      uint posZW;       // packHalf2x16(vec2(pos.z, halfWidth))
      uint tanVis;      // oct16(tangent) [0..15] | visibility8 [16..23] | tipWeight8 [24..31]
      uint nrmTint;     // oct16(surfaceNormal) [0..15] | tint8 [16..23] | groupAndFlags8 [24..31]
    };
    ```
-   - **Почему `fp16` относительно центра головы безопасен:** голова и длинные волосы до лопаток помещаются в радиус `≤ 60 см`. Для `fp16` в диапазоне `[-64..+64]` шаг квантования равен **`0.031 мм`** (в 3 раза тоньше одного волоса `0.08–0.10 мм`), в пределах черепа `[-16..+16]` — **`0.008 мм`**.
-4. **Метаданные пряди (`HairStrandMetaGpu`, 8 байт/прядь):**
-   - `uint16 guide0`, `uint16 guide1` (или `triId` для `SkinAttached`);
-   - `uint8 guideWeight` (`0..255`, или `baryU` для `SkinAttached`), `uint8 randId` (`0..255`), `uint8 baryV`, `uint8 clumpRadius` (расстояние до `guide0` для мокрого слипания).
-5. **Направляющая прядь (`HairGuideRestGpu`, 16 байт/точку × `k`):**
-   - `vec3 restPosCm`, `float stiffness` (убывает от корня `1.0` к кончику `0.05..0.25`) + `restSegLen`.
-   - Живое состояние на **инстанс NPC** (`HairGuideStateGpu`): 2 буфера `currPos` / `prevPos` (`vec4`: `xyz` + инверсная масса `invMass`, 32 байта/точку).
+   - **Why `fp16` is Safe with respect to the Center of the Head:** head and long hair up to the shoulder blades are placed within a radius `≤ 60 см`. For `fp16` in the `[-64..+64]` range, the quantization step is **`0.031 мм`** (3 times thinner than one hair `0.08–0.10 мм`), within the skull `[-16..+16]` — **`0.008 мм`**.
+4. **strand metadata (`HairStrandMetaGpu`, 8 byte/straight):**
+   - `uint16 guide0`, `uint16 guide1` (or `triId` for `SkinAttached`);
+   - `uint8 guideWeight` (`0..255`,  `baryU` for `SkinAttached`), `uint8 randId` (`0..255`), `uint8 baryV`, `uint8 clumpRadius` (distance to `guide0` for wet adhesion).
+5. **Guide strand (`HairGuideRestGpu`, 16 byte/point × `k`):**
+   - `vec3 restPosCm`, `float stiffness` (decreases from the root `1.0` to the tip `0.05..0.25`) + `restSegLen`.
+   - Living state on **moment NPC** (`HairGuideStateGpu`): 2 buffer `currPos` / `prevPos` (`vec4`: `xyz` + inverse mass `invMass`, 32 byte/point).
 
-#### Расчёт памяти для эталонной головы героя (58 898 прядей, 747 000 точек, 64 guide strands)
+#### Memory calculation for the reference head of the hero (58 898 strands, 747 000 points, 64 guide strands)
 
-| Буфер | `GRM1` (сейчас) | `GRM2` (общий ассет в VRAM) | На доп. инстанс NPC |
+| buffer | `GRM1` (Current) | `GRM2` (joint-stock VRAM) | On the second instance NPC |
 |---|---:|---:|---:|
-| Точки / вершины | 54,0 МБ (2 вершины/точку) | **11,95 МБ** (16 Б × 747k) | 0 МБ |
-| Индексы (IBO + indices8) | 24,0 МБ | **0,00 МБ** (vertex pulling) | 0 МБ |
-| Метаданные прядей | — | **0,47 МБ** (8 Б × 58,9k) | 0 МБ |
-| Guide strands (rest + state) | — | **0,02 МБ** (64 × 16 × 16 Б) | **0,03 МБ** (до **0,20 МБ** на 384 guides) |
-| Skin-attach треугольники лица | — | 0 МБ | **0,02 МБ** (до 600 треуг. × 32 Б × 2 кадра) |
-| Cap Mesh (LOD3, ~1000 треуг.) | нет | **~0,35 МБ** (меш + 512² карта) | 0 МБ |
-| **Итого** | **78,0 МБ** | **~12,8 МБ (в 6,1× меньше)** | **0,05–0,22 МБ** |
+| Points/tops | 54,0 MB (2 vertices/points) | **11,95 MB** (16 B × 747k) | 0 MB |
+| Indices (IBO + indices8) | 24,0 MB | **0,00 MB** (vertex pulling) | 0 MB |
+| strand metadata | — | **0,47 MB** (8 B × 58,9k) | 0 MB |
+| Guide strands (rest + state) | — | **0,02 MB** (64 × 16 × 16 B) | **0,03 MB** (to **0,20 MB** on 384 guides) |
+| Skin-attach face-triangle | — | 0 MB | **0,02 MB** (to 600 triug. × 32 B × 2 frame) |
+| Cap Mesh (LOD3, ~1000 trio.) | no | **~0,35 MB** (slug 512² map) | 0 MB |
+| **Totally** | **78,0 MB** | **~12,8 MB (in 6,1×less)** | **0,05–0,22 MB** |
 
 ---
 
-### 4.2. Оптимизированный рендер: Vertex Pulling, 2D-LOD, Cap Mesh и антиалиасинг
+### 4.2. Optimized render: Vertex Pulling, 2D-LOD, Cap Mesh and anti-aliasing
 
-1. **Vertex Pulling без IBO (Vulkan и Metal):**
-   - Рисуется `draw(vertexCount = activeStrands * (effectiveK * 2), instanceCount = 1)` (или `drawIndirect` из `hair_cull.comp`, 1 indirect-команда на видимую группу причёски!).
-   - Внутри `hair_strand.vert`:
-     - `strandIdx = gl_VertexIndex / (effectiveK * 2)` (или через strip/quad индексы `6 * (effectiveK - 1)` на прядь);
-     - `segIdx` отображается с шагом `stride ∈ {1, 2, 4}`, причём последний индекс всегда зажат на `k - 1` (кончик пряди никогда не обрезается!);
+1. **Vertex Pulling without IBO (Vulkan and Metal):**
+   - Draws `draw(vertexCount = activeStrands * (effectiveK * 2), instanceCount = 1)` (or `drawIndirect` from `hair_cull.comp`, 1 indirect command to visible hairstyle group!).
+   - Inside `hair_strand.vert`:
+     - `strandIdx = gl_VertexIndex / (effectiveK * 2)` (or through strip/quad `6 * (effectiveK - 1)` indexes per strand);
+     - `segIdx` is displayed in `stride ∈ {1, 2, 4}` increments, with the last index always clamped to `k - 1` (the tip of the strand never being cut off!);
      - `side = ((localVert & 1u) != 0u) ? 1.0 : -1.0`.
-   - Работает и на **Vulkan (RTX)**, и на **Metal (M1 Pro)** без mesh shaders и без 64-вершинных мешлет-обрезков (в `GRM1` 23 466 мешлетов перегружали `Visibility` и `VSM-visibility`).
-2. **Погрупповой 2D-LOD (`HairManager::prepareFrame`):**
-   - Для каждой группы `g` отдельно считается экранный размер волоса `pxWidth = (g.meanWidthCm * scale) / pixelAtHeadCm`:
-     - **Доля прядей** `share_g = clamp(pxWidth / (targetPx * platformScale), minShare_g, 1.0)` (на Metal `platformScale` по умолчанию `1.6`–`2.0`, на RTX — `1.0`; настраивается через `OPENGOTHIC_GROOM_LOD`).
-     - **Шаг сегментов** по проекционной длине пряди на экране `strandPxLen`:
-       - `> 48 px` → `stride = 1` (16 точек);
-       - `18..48 px` → `stride = 2` (8 точек — вдвое меньше треугольников);
-       - `< 18 px` → `stride = 4` (4 точки — в 4× меньше треугольников).
-     - **Раннее гашение тонких групп:**
-       - `Stubble`: плавный fade `1,2 → 1,6 м`, дальше `0` прядей;
-       - `Beard`: плавный fade `3,2 → 4,5 м`, дальше `0` прядей (остаётся лёгкая тень/текстура на коже);
-       - `Hair*`: `0..8 м` пряди, `8..11 м` dithered cross-fade с `Cap Mesh`, `> 11 м` **только `Cap Mesh`** (`0` прядей).
-3. **Тени (VSM / ShadowMap):**
-   - Ближе `8 м`: `1/8` рисуемых прядей со `stride = max(stride, 2)` (максимум 8 точек на прядь в тени!) и расширением ширины `×8`.
-   - Дальше `8 м` (и на Metal по умолчанию для не-героев): **тень бросает только `Cap Mesh`** — в десятки раз быстрее и без мерцания теней в толпе.
-4. **Борьба с «косичкой» на 3 м и штрихами на 1,2 м:**
-   - **LOD-фильтрация шероховатости в `hair_brdf.glsl`:**
+   - It works on **Vulkan (RTX)** and **Metal (M1 Pro)** without mesh shaders and without 64 tops slug-pruning ( `GRM1` 23 466 slugs overloaded `Visibility` and `VSM-visibility`).
+2. **Group by group 2D-LOD (`HairManager::prepareFrame`):**
+   - For each group of `g`, the screen size of the hair is considered separately `pxWidth = (g.meanWidthCm * scale) / pixelAtHeadCm`:
+     - **Proportion of strands** `share_g = clamp(pxWidth / (targetPx * platformScale), minShare_g, 1.0)` (on Metal `platformScale` by default `1.6`–`2.0`, on RTX — `1.0`; tune in `OPENGOTHIC_GROOM_LOD`).
+     - **Step of segments** by the projection length of the strand on the screen `strandPxLen`:
+       - `> 48 px` → `stride = 1` (16 point);
+       - `18..48 px` → `stride = 2` (8 points – half the number of triangles);
+       - `< 18 px` → `stride = 4` (4 point-point 4× fewer triangles).
+     - **Early quenching of thin groups:**
+       - `Stubble`: smooth fade `1,2 → 1,6 м`, further `0` strands;
+       - `Beard`: smooth fade `3,2 → 4,5 м`, then `0` strands (left a light shadow/texture on the skin);
+       - `Hair*`: `0..8 м` strands, `8..11 м` dithered cross-fade with `Cap Mesh`, `> 11 м` **only `Cap Mesh`** (`0` strands).
+3. **Shadows (VSM / ShadowMap):**
+   - Closer to `8 м`: `1/8` of drawn strands with `stride = max(stride, 2)` (maximum 8 points per strand in the shade!) and widening of width `×8`.
+   -  `8 м` (and Metal default for non-heroes): **casts only shadow `Cap Mesh`** is ten times faster and without the shimmering shadows in the crowd.
+4. **Fighting "pigtails" at 3 m and strokes at 1,2 m:**
+   - **LOD-filtration `hair_brdf.glsl`:**
      ```glsl
      float hairRoughnessLod(float baseR, float wider, float wetness) {
        float r = mix(baseR, 0.22, wetness);
        return clamp(r + 0.09 * log2(max(wider, 1.0)), 0.20, 0.72);
      }
      ```
-     Когда прядь раздувается в 4–8 раз (`wider = 4..8`), блик мягко расширяется, убирая «соломенные штрихи» на 1,2–3 м.
-   - **Кодирование `(lodRoughness, wetness)` в `outOrm.a` без расширения G-буфера:**
-     - Сейчас для волос `outOrm.a = 1.0`. Так как `isGBufHair` взаимоисключён с `emissive` и `crown` (проверяем `if(isGBufHair(hint))` в `emissiveMeshGlow`), `outOrm.a ∈ [0.55..1.0]` несёт упакованный параметр `effectiveRoughness` (6 бит) + флаг/ступень мокроты, а `albedo` темнится от `wetness` уже на записи в `outDiffuse` (`wetHairAlbedo`). Все читатели `orm.a > 0.5` остаются полностью совместимыми.
-   - **Устранение «косички» под TAA:**
-     - В [`main.frag`](../../../OpenGothic/shader/materials/main.frag#L1121) привязать сдвиг фазы хешированной альфы к стабильному `strandId` + координате вдоль пряди (а не только к экранной решётке пикселей, которая интерферирует с регулярным шагом тонких параллельных лент на 3 м);
-     - Обеспечить точный `outMotion` (по `prevPos`) и проверить вклад `specularAa` / `taa_resolve.frag` в отдельном тесте `hair-lod.bench`.
+     When the strand is inflated by a 4–8 -fold (`wider = 4..8`), the glare expands gently, removing the "straw strokes" at 1,2–3 m.
+   - ** `(lodRoughness, wetness)` encoding in `outOrm.a` without G buffer extension:**
+     - Now for hair `outOrm.a = 1.0`. Since `isGBufHair` is mutually exclusive from `emissive` and `crown` (check `if(isGBufHair(hint))` in `emissiveMeshGlow`), `outOrm.a ∈ [0.55..1.0]` carries the packed `effectiveRoughness` (6 bit) + flag/step of sputum, and `albedo` darkens from `wetness` already on the record in the `outDiffuse` (`wetHairAlbedo`). All `orm.a > 0.5` readers remain fully compatible.
+   - **Elimination "of the" pigtail TAA:**
+     - In [`main.frag`](../../../OpenGothic/shader/materials/main.frag#L1121), link the phase shift of the hashed alpha to a stable `strandId` + coordinate along the strand (not just to a screen pixel grid that interferes with the regular pitch of thin parallel tapes at 3 m);
+     - Provide accurate `outMotion` (by `prevPos`) and check the contribution of `specularAa` / `taa_resolve.frag` in a separate test `hair-lod.bench`.
 
 ---
 
-### 4.3. Привязка бороды, усов и линии волос к мимике (`Skin Attachment`)
+### 4.3. Linking a beard, mustache and hair line to facial expressions (`Skin Attachment`)
 
-Совместимо с `GltfHeadMesh` (`common/gltfmesh.h`) и новым стандартом лица (`FaceRig` с ARKit 52 + `correctives` + `wrinkle_zones` + `SpeechFace`):
+Compatible with `GltfHeadMesh` (`common/gltfmesh.h`) and the new face standard (`FaceRig` with QQ ARKit 52 + `correctives` + `wrinkle_zones` + `SpeechFace`):
 
-1. **Офлайн (`groom_export.py --v2`):**
-   - Для каждой пряди групп `Beard`, `Stubble`, `Brows` (и корней передней линии волос `Hairline`) ищется ближайший треугольник логической сетки `GltfHeadMesh::mesh` (часть `face`).
-   - В `HairStrandMetaGpu` сохраняются `(triId, baryU, baryV)` и локальный оффсет от плоскости треугольника в его ортонормированном базисе покоя `TBN_rest` (позволяет не терять толщину кожи и идеально восстанавливать поворот щетинки/усов при растяжении губы).
-   - Собирается компактный список уникальных задействованных треугольников `activeFaceTris` (обычно **300–600 треугольников** из всей головы).
-2. **В кадре (CPU → GPU, < 0,015 мс):**
-   - Сразу после `FaceRig::update` (когда логические позиции и нормали головы уже смешаны с учётом ARKit 52, `correctives`, `SpeechFace` и `Eyes`) для каждого треугольника из `activeFaceTris` вычисляется пара `(centroidCurr, quatCurr)` — сдвиг и поворот относительно `TBN_rest` — и заливается в маленький SSBO (`600 × 32 Б = 19 КБ`, только когда `FaceRig` реально сдвинулся!).
-   - Предыдущий буфер хранится как `triPrev` → вершинный шейдер получает точный `prevPos` усов и бороды для TAA.
-3. **Задел на Фазу GPU-морфов (шаг 9 плана голов):**
-   - Когда смешивание форм `FaceRig` для многих NPC перейдёт в compute-шейдер на GPU, таблица `activeFaceTris` считается там же на GPU без единого изменения формата `GRM2` и шейдера волос.
+1. **offline (`groom_export.py --v2`):**
+   - For each strand of groups `Beard`, `Stubble`, `Brows` (and the roots of the anterior hairline `Hairline`) the nearest logical grid triangle is searched `GltfHeadMesh::mesh` (part `face`).
+   -  `HairStrandMetaGpu` retains `(triId, baryU, baryV)` and local offset from the plane of the triangle in its orthonormated resting base `TBN_rest` (allowing you not to lose skin thickness and perfectly restore the bristles / whiskers rotation when stretching the lip).
+   - A compact list of unique `activeFaceTris` triangles involved is assembled (usually **300–600 triangle** from the entire head).
+2. **In the frame (CPU → GPU, < 0,015 ms):**
+   - Immediately after `FaceRig::update` (when the logical positions and normal heads are already mixed with ARKit 52, `correctives`, `SpeechFace` and `Eyes`) for each triangle `activeFaceTris` is the `(centroidCurr, quatCurr)` pair—shift and rotation relative to `TBN_rest` —and it is only poured into a small SSBO (`600 × 32 Б = 19 КБ` when `FaceRig` has actually shifted!).
+   - Previous buffer stored as `triPrev` → top shader gets exact `prevPos` mustache and beard for TAA.
+3. **Achievement of the GPU morph Phase (9 Goal Plan Step):**
+   - When molding `FaceRig` many NPC pass over compute- Shade on GPU,  `activeFaceTris` is considered to be the same on GPU without changing the `GRM2` format and hair shader.
 
 ---
 
-### 4.4. GPU-физика Guide Strands (`shader/hair/hair_sim.comp`)
+### 4.4. GPU-physics Guide Strands (`shader/hair/hair_sim.comp`)
 
-#### Почему GPU Compute XPBD/FTL, а не Jolt SoftBody / кости
-- **0 нагрузки на CPU** и **0 костей** из палитры 255 костей скелета.
-- Масштабируется одинаково на 1 хвост героя (32 направляющие) и на длинные распущенные волосы толпы NPC (128–384 направляющие).
-- Проще и детерминированнее Jolt-цепочек: нет обратной синхронизации Jolt ↔ `MdlVisual` ↔ GPU, а `guideCurr`/`guidePrev` сразу лежат на GPU для рендера и motion vectors.
+#### Why GPU Compute XPBD/FTL and not Jolt SoftBody /bones
+- **0 load CPU**  **0 bone** from the 255 palette of bones of the skeleton.
+- Scaled equally on 1 hero tail (32 guides) and on long loose hair crowd NPC (128–384 guides).
+- Simpler and more deterministic Jolt-chains: no reverse synchronization Jolt ↔ `MdlVisual` ↔ GPU,  `guideCurr`/`guidePrev` is immediately on GPU for rendering and motion vectors.
 
-#### Математика солвера (`hair_sim.comp`)
+#### Solver mathematics (`hair_sim.comp`)
 
-- **Пространство симуляции:** локальное пространство кости `BoneRole::Head` (в сантиметрах OpenGothic).
-  - **Почему локальное пространство:** при беге, прыжках и резких поворотах камеры/персонажа корни абсолютно не дрожат относительно черепа, а силу инерции мы контролируем явно двумя коэффициентами `inertiaLinear ∈ [0.4..0.7]` и `inertiaAngular ∈ [0.35..0.65]` с жёстким ограничением `maxAccelCmS2 = 1500` и `maxAngVelRadS = 10`.
-  - При телепорте (`|Δpos| > 150 см`), резкой смене позы (`Δangle > 90°`), смене шлема или выходе из `Tier 2` в `Tier 0/1` выставляется флаг `RESET` → `curr = prev = rest` (нулевой шанс взрыва).
-- **1 поток = 1 guide strand** (`layout(local_size_x = 64)`), все `k ≤ 16` точек в локальном массиве регистров (0 барьеров, одинаково быстро на Vulkan и Apple Metal):
+- **Simulation space:** local bone space `BoneRole::Head` (in centimeters OpenGothic).
+  - **Why Local Space:** when running, jumping and sharp turns of the camera / character, the roots do not shake at all relative to the skull, and the force of inertia we control clearly two coefficients of `inertiaLinear ∈ [0.4..0.7]` and `inertiaAngular ∈ [0.35..0.65]` with a strict restriction of `maxAccelCmS2 = 1500` and `maxAngVelRadS = 10`.
+  - When teleporting (`|Δpos| > 150 см`), a sharp change of posture (`Δangle > 90°`), when changing a helmet or leaving `Tier 2` in `Tier 0/1`, the `RESET` → `curr = prev = rest` (flag is displayed zero chance of explosion).
+- **1 flow = 1 guide strand** (`layout(local_size_x = 64)`), all `k ≤ 16` points in the local register array (0 barriers, equally fast on Vulkan and Apple Metal):
   ```text
   dt = min(frameDt, 1/30 s) / substeps    // substeps: 4 (Tier 0), 2 (Tier 1)
   prevFramePos[j] = currPos[j]            // для TAA motion vectors
@@ -245,32 +245,32 @@
          for cap in 0..capsuleCount-1:
            projectPointOutsideCapsule(p[j], cap.a, cap.b, cap.radius)
   ```
-- **6 аналитических капсул из `SkeletonProfile` / `BoneRole`:**
-  1. `Head` (сфера черепа, всегда в начале локальной системы — не даёт волосам проваливаться в лицо/затылок).
-  2. `Neck` (от `Neck` до `Head`).
-  3. `Chest` / `UpperChest` (грудь и верх спины — держит длинные волосы и хвост от проникновения в спину).
-  4. `LeftClavicle → LeftUpperArm` (левое плечо/ключица).
-  5. `RightClavicle → RightUpperArm` (правое плечо/ключица).
-  6. `Collar / Back` (опциональная капсула воротника/наплечников доспеха; радиусы капсул 3–5 автоматически увеличиваются на `armor.collar_pad_cm` / `armor.shoulder_pad_cm`).
-- **Интерполяция рендер-прядей (в `hair_strand.vert`):**
-  - Для точки `j` подвижной пряди:
+- **6 analytical capsules `SkeletonProfile` / `BoneRole`:**
+  1. `Head` (the skull sphere, always at the beginning of the local system - does not allow hair to fall into the face / back of the head).
+  2. `Neck` (from `Neck` to `Head`).
+  3. `Chest` / `UpperChest` (chest and upper back - keeps long hair and tail from penetrating the back).
+  4. `LeftClavicle → LeftUpperArm` (left-hander).
+  5. `RightClavicle → RightUpperArm` (right-hander).
+  6. `Collar / Back` (armour-collar; the radii of the 3–5 capsules automatically increase by `armor.collar_pad_cm` / `armor.shoulder_pad_cm`).
+- **Interpolation of render rows (in `hair_strand.vert`):**
+  - For the movable strand `j` point:
     - `d0 = guideCurr[g0][j] - guideRest[g0][j]`, `d1 = guideCurr[g1][j] - guideRest[g1][j]`;
     - `delta = mix(d0, d1, w)`;
-    - **Мокрое слипание (*wet clumping*):** при `wetness > 0` точка дополнительно сдвигается на `0..35 %` к оси основной направляющей `g0` (`clumpPull = wetness * 0.35 * tipWeight`), визуально собирая волосы в тяжёлые мокрые пряди — точно как в GTA 6;
-    - Аналогично считается `prevDelta` по `guidePrev` → точный `prevPos` для `motionResidual()`.
-- **Уровни физики (Tiered Simulation):**
+    - **Wet sticking (*wet clumping*):** with `wetness > 0` point is further shifted to `0..35 %` main-axis `g0` (`clumpPull = wetness * 0.35 * tipWeight`), visually collecting hair in heavy wet strands - just like in the GTA 6;
+    -  `prevDelta` is also considered to be `guidePrev` by `prevPos`  `motionResidual()`.
+- **Physics levels (Tiered Simulation):**
 
-| Tier | Условие | Субстепы | Капсулы | Частота | Ожидаемая цена на 1 NPC (RTX 3080) |
+| Tier | Conditions | Substeps | Capsules | Frequency | Expected price for 1 NPC (RTX 3080) |
 |---|---|---:|---:|---|---:|
-| **Tier 0** | Герой или NPC `< 5 м` в кадре | 4 | 6 | каждый кадр | `~0,03–0,05 мс` |
-| **Tier 1** | Видимый NPC `5–12 м` | 2 | 4 | каждый кадр (или 30 Гц с интерполяцией) | `~0,01–0,02 мс` |
-| **Tier 2** | `> 12 м`, вне фрустума или в шлеме `hide_hair: all` | 0 | 0 | выключена | **`0,000 мс`** |
+| **Tier 0** | Hero or NPC `< 5 м` in the frame | 4 | 6 | frame | `~0,03–0,05 мс` |
+| **Tier 1** | Visible NPC `5–12 м` | 2 | 4 | each frame (or 30 Hz with interpolation) | `~0,01–0,02 мс` |
+| **Tier 2** | `> 12 м`, fustum-free `hide_hair: all` | 0 | 0 | switched off | **`0,000 мс`** |
 
 ---
 
-### 4.5. Формат конфигурации, шлемы и Modkit SDK v2.0
+### 4.5. Configuration format, helmets and Modkit SDK v2.0
 
-Единый декларативный блок `hair` (поддерживается и в `characters/characters.json` Gothic II, и в `data/npcs.json` Modkit SDK v2.0):
+Single declarative block `hair` (supported and in `characters/characters.json` Gothic IIand `data/npcs.json` Modkit SDK v2.0):
 
 ```json
 "hair": {
@@ -287,7 +287,7 @@
 }
 ```
 
-Доспехи / головные уборы (в манифесте доспеха / `data/items.json`):
+Armor/headgear in the (armor manifest / `data/items.json`):
 ```json
 "hair_rules": {
   "hide_hair": "all",
@@ -295,283 +295,283 @@
   "shoulder_pad_cm": 2.5
 }
 ```
-- `hide_hair`: `"none"` (открытая голова), `"crown"` (шапка/капюшон — прячет группы `HairCrown`/`HairShort`, оставляет `Beard`/`Stubble` и при желании низ `HairDynamic`), `"all"` (закрытый шлем — отключает и рендер, и физику причёски, оставляя `0 мс`).
+- `hide_hair`: `"none"` (open head), `"crown"` (cap/hood – hides the `HairCrown`/`HairShort`, leaves `Beard`/`Stubble` and, if desired, lower `HairDynamic`), `"all"` (closed helmet – disables both render and hairstyle physics, leaving behind a closed helmet `0 мс`).
 
-### Выключатели и отладка
-- `OPENGOTHIC_HAIR_V2=0` — временный откат на прежний путь `GRM1` (на период миграции, до удаления `GRM1`).
-- `OPENGOTHIC_HAIR_PHYSICS=0` — выключение GPU-физики (для парных замеров и клипов «статика | физика»).
-- `OPENGOTHIC_GROOM_LOD=<px>` — целевая ширина слияния прядей на экране (по умолчанию `0.5` на Vulkan, `0.65` на Metal; `0` — отключить LOD).
+### Switches and debugging
+- `OPENGOTHIC_HAIR_V2=0` — temporary rollback to the previous `GRM1` (path during the migration period, prior to removal `GRM1`).
+- `OPENGOTHIC_HAIR_PHYSICS=0` — switching off GPU physics (for paired measurements and clips "statics | physics").
+- `OPENGOTHIC_GROOM_LOD=<px>` — target width of strands fusion on the screen (by default `0.5` on Vulkan, `0.65` on the screen Metal; `0` — disconnect LOD).
 - `OPENGOTHIC_HAIR_DEBUG=1|2|3|4`:
-  - `1` — направление прядей цветом (как сейчас);
-  - `2` — зоны (`Rigid` синий, `SkinAttached` зелёный, `Simulated` оранжевый + отрисовка самих guide strands);
-  - `3` — карта 2D-LOD (цвет = `stride` сегментов и доля прядей / граница перехода в `Cap Mesh`);
-  - `4` — 6 коллизионных капсул поверх скелета.
+  - `1` — stained color (as now);
+  - `2` — zone (`Rigid` blue, `SkinAttached` green, `Simulated` orange + rendering of the zone guide strands);
+  - `3` —  2D-LOD card (color = `stride` segments and strand proportion / transition boundary `Cap Mesh`);
+  - `4` — 6 collision capsules over the skeleton.
 
 ---
 
-## 5. Поэтапный план внедрения (Фазы H0–H4)
+## 5. Step-by-step implementation plan (Phase H0–H4)
 
-Каждая фаза сдаётся отдельным PR, имеет жёсткие автотесты (включая Metal и Vulkan без файлов Готики) и парную визуальную приёмку по клипам.
+Each phase is given to a separate PR, has rigid autotests (including Metal and Vulkan without Gothic files) and paired visual acceptance on clips.
 
-### Фаза H0 — Формат `GRM2`, Vertex-Pulling SSBO, 2D-LOD и `Cap Mesh`
-**Что делаем:**
-- Формат `GRM2` (`groom_export.py --v2` + автогенерация `Cap Mesh` из прядей) и загрузчик в `platform` (`common/graphics/hair/*`) с сохранением чтения `GRM1`.
-- Vertex-pulling SSBO (16 Б/точку, 0 IBO), погрупповой LOD (`stubble / beard / hair`), сегментный LOD (`stride 1 → 2 → 4`), dithered cross-fade в `Cap Mesh` на `8–11 м`, тени с `Cap Mesh` дальше `8 м`, `hairRoughnessLod(wider)` в `hair_brdf.glsl`.
-- Перевод крепления в `MdlVisual` на `BoneRole::Head`.
+### Phase H0 - Format `GRM2`, Vertex-Pulling SSBO, 2D-LOD and `Cap Mesh`
+**Action:**
+-  `GRM2` (`groom_export.py --v2` + `Cap Mesh` auto generation from strands) and loader in `platform` (`common/graphics/hair/*`) with saving reading `GRM1`.
+- Vertex-pulling SSBO (16 B/point, 0 IBO), group-by-group LOD (`stubble / beard / hair`), segment LOD (`stride 1 → 2 → 4`), dithered cross-fade in `Cap Mesh` on `8–11 м`, shadows with `Cap Mesh` further than `8 м`, `hairRoughnessLod(wider)` in `hair_brdf.glsl`.
+- Translation of the mounting to `MdlVisual` to `BoneRole::Head`.
 
-**Приёмка и бюджет замеров:**
-- CPU-контракт `gothic-groom-test` (разбор `GRM1`/`GRM2`, упаковка `fp16` с точностью `< 0,05 мм`, расчёт 2D-LOD и порогов групп).
-- Живой GPU-контракт `gothic-hair-render-test` (Metal + Vulkan без файлов Готики: рендер `GRM2` на `0,4 / 1,5 / 4 / 12 м`, проверка перехода в `Cap Mesh`).
-- Замер `scripts/perf.sh face face-far` (Ryzen RTX 3080 + Mac M1 Pro; **бюджет:** 3 варианта × 1 прогон — контроль `GRM1`, `GRM2` без `Cap`, `GRM2` полный, ≤ 10 мин очереди `gq`).
-- Клип проезда `hair-lod.bench` (`0,4 → 12 м` и обратно): отсутствие резких скачков LOD, VRAM `≤ 14 МБ`, Mac `≤ 1,5 мс` у лица.
+**Acceptance and budget of measurements:**
+- CPU- `gothic-groom-test` contract ( `GRM1`/`GRM2`,  `fp16` packaging with `< 0,05 мм` accuracy, calculation of 2D-LOD and group thresholds).
+- Alive GPU-contract `gothic-hair-render-test` (Metal + Vulkan without Gothic files  `GRM2` render on `0,4 / 1,5 / 4 / 12 м`, check the transition to `Cap Mesh`).
+- Measurement `scripts/perf.sh face face-far` (Ryzen RTX 3080 + Mac M1 Pro; **budget:** 3  1 is the `GRM1`, `GRM2` without `Cap`, `GRM2` complete, ≤ 10 min queue `gq`).
+- Clip of the `hair-lod.bench` (`0,4 → 12 м` and back) no sharp jumps in LOD, VRAM `≤ 14 МБ`, Mac `≤ 1,5 мс` in the face.
 
-### Фаза H1 — Мимическая привязка бороды и усов (`Skin Attachment` к `FaceRig`)
-**Что делаем:**
-- Экспорт барицентриков `(triId, u, v)` и `TBN_rest` относительно логической сетки `GltfHeadMesh` в `groom_export.py --v2`.
-- В `FaceRig` (`common/graphics/mesh/facerig.*`): обновление буфера `activeFaceTris` (curr + prev) сразу после ARKit 52 + `correctives` + `SpeechFace`.
-- Применение `SkinAttached` в `hair_strand.vert` + честный `prevPos` для `motionResidual()`.
+###  H1 phase – Mimic binding of beard and mustache (`Skin Attachment` to `FaceRig`)
+**Action:**
+- Export of `(triId, u, v)` and `TBN_rest` barycentrics relative to `GltfHeadMesh` logic grid `groom_export.py --v2`.
+-  `FaceRig` (`common/graphics/mesh/facerig.*`): Update to the `activeFaceTris` (curr + prev) immediately after ARKit 52 + `correctives` + `SpeechFace`.
+- Application of `SkinAttached` in `hair_strand.vert` + Fair `prevPos`  `motionResidual()`.
 
-**Приёмка и бюджет замеров:**
-- Unit-тесты в `gothic-facerig-test` (движение точки при раскрытии челюсти `jawOpen` + `correctives`, инвариант покоя `diff == 0`).
-- Клип крупного плана речи `speech-face-clip.bench` (1 прогон, ≤ 5 мин): усы, борода и щетина синхронно идут за губами и подбородком без разрывов и артефактов TAA.
+**Acceptance and budget of measurements:**
+- Unit- `gothic-facerig-test` tests (point movement when opening the jaw `jawOpen` + `correctives`, rest invariant `diff == 0`).
+- Close-up video of `speech-face-clip.bench` (1 run, ≤ 5 min): mustache, beard and bristles synchronously go behind lips and chin without tears and artifacts TAA.
 
-### Фаза H2 — GPU-физика Guide Strands (`hair_sim.comp`) + 6 капсул `BoneRole` + `WorldWind`
-**Что делаем:**
-- Генерация guide strands и весов `(g0, g1, w)` в `groom_export.py --v2` (32–64 для хвоста героя, 128–384 для длинных волос).
-- Построение 6 коллизионных капсул в пространстве `BoneRole::Head` из `Skeleton::findRole` (работает и на `BIP01`, и на UE/MPFB/Mixamo/VRM).
-- Compute-шейдер `shader/hair/hair_sim.comp` (XPBD + FTL + локальная заклампленная инерция + `WorldWind` + Tier 0/1/2 + сброс при телепорте + двойная буферизация `guideCurr/guidePrev`).
-- Интерполяция подвижных рендер-прядей и точные `outMotion` в `hair_strand.vert`.
+### Phase H2 — GPU-physics Guide Strands (`hair_sim.comp`) + 6 capsules `BoneRole` + `WorldWind`
+**Action:**
+- Generation of guide strands and `(g0, g1, w)` weights in `groom_export.py --v2` (32–64 for hero tail 128–384 for long hair).
+- Construction 6 collision capsules in space `BoneRole::Head` from `Skeleton::findRole` (works on and on `BIP01`and UE/MPFB/Mixamo/VRM).
+- Compute- `shader/hair/hair_sim.comp` (XPBD + FTL + local stamped inertia + `WorldWind` + Tier 0/1/2 + teleport reset + double buffering `guideCurr/guidePrev`).
+- Interpolation of mobile render rows and accurate `outMotion` in `hair_strand.vert`.
 
-**Приёмка и бюджет замеров:**
-- Автотест `gothic-hair-physics-test` (Metal + Vulkan): сохранение длин сегментов (`< 0,1 %`), отсутствие вылета при телепорте 10 м и `dt = 0,2 с`, отсутствие проникновения внутрь 6 капсул, `0 мс` на Tier 2.
-- Клипы движения (2 прогона, ≤ 10 мин): бег/резкие развороты/прыжки/ветер со спины и сбоку на герое (хвост) + на тестовой длинной причёске NPC (в т.ч. в standalone `ashvale_demo`).
-- Замер цены физики: `≤ 0,05 мс` GPU на героя (`Tier 0`), `0 мс` CPU.
+**Acceptance and budget of measurements:**
+-  `gothic-hair-physics-test` (Metal + Vulkan): Maintaining segment lengths (`< 0,1 %`), absence of departure at teleport 10 m and `dt = 0,2 с`, lack of penetration into 6 capsules, `0 мс` on the Tier 2.
+- Motion clips (2 run, ≤ 10 min): running / sharp turns / jumps / wind from the back and side on the hero (tail) + on the test long hairstyle NPC (including in the case of the scalp standalone `ashvale_demo`).
+- Measuring the price of physics: `≤ 0,05 мс` GPU per hero (`Tier 0`), `0 мс` CPU.
 
-### Фаза H3 — Намокание (`Wetness` + RT shelter) и доводка антиалиасинга («косичка» на 3 м)
-**Что делаем:**
-- Связка `npcHairWetness` с `Renderer::wetness`, RT/Jolt-укрытием над головой и погружением в воду (`wet_surface` остаётся 0 мс в сухой погоде).
-- Мокрое затенение/блеск в `hair_brdf.glsl` (через `outOrm.a` и `wetHairAlbedo`) + *wet clumping* и утяжеление в `hair_sim.comp`.
-- Разбор и устранение ряби «косичкой» на 3 м под TAA (фаза хеша по локальной координате пряди, настройка `hairRoughnessLod`, проверка reactive mask / `motionResidual()`).
+###  H3 phase – Wetting (`Wetness` + RT shelter) and fine-tuning of antialiasing ("pigtail" on 3 m)
+**Action:**
+-  `npcHairWetness` bundle with `Renderer::wetness`, RT/Jolt cover overhead and submersion (`wet_surface` remains 0 ms in dry weather).
+- Wet shading/gloss in `hair_brdf.glsl` (via `outOrm.a` and `wetHairAlbedo`) + *wet clumping* and weighting in `hair_sim.comp`.
+- Disassembly and elimination of ripples "with a" pigtail on 3 m under TAA (hash phase by local strand coordinate, `hairRoughnessLod` setting, verification of the hash phase reactive mask / `motionResidual()`).
 
-**Приёмка и бюджет замеров:**
-- Парные клипы (2 прогона, ≤ 8 мин): «сухо | ливень под открытым небом | под навесом (сухие волосы) | выход из воды» + проезд `0,4–5 м` без «косички».
+**Acceptance and budget of measurements:**
+- Couple clips (2 run, ≤ 8 min): "Dry | rain shower in the open air | under canopy (dry hair) | out of the water" + `0,4–5 м` pass without "tailtailtail".
 
-### Фаза H4 — Общая библиотека причёсок (инстансинг толпы), шлемы и Modkit SDK v2.0
-**Что делаем:**
-- Разделение ассета `GRM2` (общий read-only SSBO в `Resources`) и инстанса NPC (`HairInstance`: свой буфер `guideState`, свой `ramp`/tint, своя матрица и `wetness`).
-- Поддержка `hide_hair: none|crown|all` и отступов капсул `collar_pad_cm`/`shoulder_pad_cm` на доспехах и шлемах (`ARMOR_PAL_H`, `ARMOR_DJG_H` и др.).
-- Секция `"hair"` в `data/npcs.json` (Modkit SDK v2.0) и интеграция в `character-tool`.
+###  H4 phase – General library of hairstyles (crowd instantiation), helmets and Modkit SDK v2.0
+**Action:**
+- The division of the Asset `GRM2` (total read-only SSBO in `Resources`) and NPC (`HairInstance`: buffer `guideState`yours `ramp`/tint, its own matrix and `wetness`).
+- Support for `hide_hair: none|crown|all` and `collar_pad_cm`/`shoulder_pad_cm` capsule indentations on armor and helmets (`ARMOR_PAL_H`, `ARMOR_DJG_H`, etc.).
+- Section `"hair"` in `data/npcs.json` (Modkit SDK v2.0) and integration into `character-tool`.
 
-**Приёмка и бюджет замеров:**
-- Стресс-тест толпы (25–30 NPC с причёсками на рынке, 2 прогона — RTX 3080 и Mac M1 Pro, ≤ 10 мин): суммарно `≤ 1,8 мс` GPU и `≤ 0,15 мс` CPU на RTX 3080, `60+ FPS` на Mac.
-- Обязательные гейты слоёв и регрессии: `engine-platform-link`, `engine-rpg-link`, `scripts/island.sh` на Ryzen (чистый `strace`, `forbidden_paths: []`), `gothic-ashvale-demo-contract`, `scripts/check_ashvale_visual.py`, `SCENARIO=load_rewind`, `engine_layers.py`, `debt.py`, `large_files.py`.
-
----
-
-## 6. Риски и принятые решения (2026-12-01)
-
-1. **Профиль Metal по умолчанию (Mac M1 Pro) — принято 2026-12-01:** для удержания 60+ FPS на рынке с толпой на Metal используется более агрессивный `GROOM_LOD` (`0.8` против `0.5` на RTX) и тени от `Cap Mesh` для всех NPC, кроме героя/собеседника.
-2. **Общий G-буфер против отдельного compute-растеризатора — принято 2026-12-01 (общий G-буфер + опциональный Ultra-бэкенд позже):**
-   - На этапах H0–H4 остаёмся в общем G-буфере (vertex-pulling SSBO + hashed alpha + честные per-vertex motion vectors + `hairRoughnessLod(wider)` + стабильная локальная фаза хеша).
-   - **Почему:** общий G-буфер бесплатно сохраняет интеграцию со всеми проходами OpenGothic (VSM, сотни омни-ламп, GI-пробы, RT-отражения, туман, диалоговый DoF), работает одинаково на Vulkan и Metal (без 64-битных атомиков и без 300–600 МБ экранных OIT-буферов) и экономит ~1–2 месяца разработки.
-   - **Запасной путь без переделки:** формат `GRM2`, `Skin Attachment` и `hair_sim.comp` полностью ортогональны способу растеризации. Если после H3 на клипах проезда 0,4–5 м на RTX всё ещё останется заметный шум/рябь тонких краёв, отдельный compute-растеризатор (уровня Frostbite/idTech) можно добавить позже как PC/Vulkan Ultra-режим поверх тех же буферов `GRM2`.
-3. **Эталонная длинная причёска для проверки физики (Фаза H2) — принято 2026-12-01:** добавляем одну эталонную длинную распущенную причёску NPC в `character-tool` / `ashvale_demo`, чтобы принимать Фазу H2 сразу на двух классах причёсок — коротком хвосте Безымянного и длинных локонах с коллизиями по плечам и спине.
-4. **Коллизии битов с `feat/skin-wrinkle-maps`:** `#1948` вмержен в `origin/main` (`f82360cf5`); наша реализация `GRM2` не занимает новых битов `BK_*` и G-буфера, работает поверх существующего `GBufHairBit` и изолирована от `emissiveMeshGlow`/`Skin SSS`/`Wrinkle Maps`.
+**Acceptance and budget of measurements:**
+- Crowd stress test (25–30 NPC with hairstyles on the market 2 run - RTX 3080 and Mac M1 Pro, ≤ 10)min total `≤ 1,8 мс` GPU and `≤ 0,15 мс` CPU on RTX 3080, `60+ FPS` on Mac.
+- Mandatory gates of layers and regression: `engine-platform-link`, `engine-rpg-link`, `scripts/island.sh` on Ryzen (pure `strace`, `forbidden_paths: []`), `gothic-ashvale-demo-contract`, `scripts/check_ashvale_visual.py`, `SCENARIO=load_rewind`, `engine_layers.py`, `debt.py`, `large_files.py`.
 
 ---
 
-## 7. Журнал реализации
+## 6. Risks and decisions taken (2026-12-01)
 
-### Фаза H0 — реализована 2026-12-01 (macOS / Apple M1 Pro Metal проверена)
+1. ** Metal profile by default (Mac M1 Pro) – accepted 2026-12-01:** to keep 60+ FPS in the market with a crowd on Metal, a more aggressive approach is used `GROOM_LOD` (`0.8` vs. `0.5` on RTX) and shadows `Cap Mesh` for all NPC, except for the hero/interlocutor.
+2. **Total G buffer vs. separate compute rasterizer – adopted 2026-12-01 (total G buffer + optional Ultra backend later):**
+   - In the H0–H4 stages, we remain in general G buffers (vertex-pulling SSBO + hashed alpha  per-vertex motion vectors + `hairRoughnessLod(wider)` + Stable local hash phase).
+   - **Why:** A common G buffer saves integration with all OpenGothic (VSM, hundreds of omni lamps, GI samples, RT reflections, fog, DoF), work equally Vulkan and Metal (without 64- bit atoms and no bit atoms 300–600 MB screen OIT buffers) and saves ~1–2 month of development.
+   - **A backup path without alteration:**  `GRM2`, `Skin Attachment` and `hair_sim.comp` are completely orthogonal to the rasterization method. If after H3 on the 0,4–5 m ride clips on RTX there is still noticeable noise / ripples of thin edges A separate compute rasterizer (Frostbite/idTech level) can be added later as PC/Vulkan Ultra mode over the same buffers `GRM2`.
+3. **Reference long hairstyle for testing physics (Phase H2) – accepted 2026-12-01:** add one reference long loose NPC hairstyle to `character-tool` / `ashvale_demo` to take the H2 phase on two hairstyle classes at once - the short tail of the Nameless and long curls with shoulder and back collisions.
+4. **Collisions of bits with `feat/skin-wrinkle-maps`:** `#1948` frozen `origin/main` (`f82360cf5`); implementation `GRM2` no longer takes up new bits `BK_*` and GBuffers, working on top of existing `GBufHairBit` and isolated from `emissiveMeshGlow`/`Skin SSS`/`Wrinkle Maps`.
 
-**Что реализовано:**
-- **Формат и CPU-ядро (`platform`):** `OpenGothic/common/graphics/hair/{hairformat.h,hairformat.cpp,hairlod.h}` — бинарный формат `GRM2` (`16 Б/точку` в `fp16` относительно центра головы + `8 Б/прядь`, без VBO и IBO), прозрачный апгрейд `GRM1`, раздельные группы (`HairCrown`, `HairDynamic`, `HairShort`, `Beard`, `Stubble`, `Brows`), погрупповые пороги гашения, сегментный LOD (`stride 1|2|4` с сохранением кончика `k-1`), переключение на `Cap Mesh` (`8–11 м`), `HairLod::roughnessLod` и кодирование в `outOrm.a ∈ [0.55..0.99]`.
-- **GPU-пайплайн vertex-pulling (`platform`):** `OpenGothic/shader/hair/{hair_common.glsl,hair_strand.vert,hair_strand.frag,hair_shadow.vert,hair_shadow.frag}`, `OpenGothic/common/graphics/hair/{hairasset.*,hairrenderer.*}` — разделяемый `HairAsset` в `Resources::hairAssetCache`, `HairRenderer` в `WorldView` (с автоматическим управлением `Cap Mesh`, ранним z-test после `visuals.drawGBuffer`, разреженными тенями `drawShadow`, честными per-vertex motion vectors `outMotion` и мокрым потемнением).
-- **Свет и интеграция (`platform` + `rpg`):** `hairDecodeRoughness(orm.a)` в `common.glsl`, `hair_brdf.glsl`, `direct_light.frag`, `light.frag` (обратно-совместимо с `orm.a == 1.0 → 0.40`, изолировано от `emissiveMeshGlow`); подключение в `MdlVisual` через `BoneRole::Head` с выключателем `OPENGOTHIC_HAIR_V2=0`.
-- **Офлайн-инструмент:** `character-tool/src/character_tool/head/hair/groom_export.py` получил флаги `--v2` (нативный экспорт `GRM2`) и `--cap <cap.glb>`.
+---
 
-**Проверки на macOS (Clang + Apple M1 Pro Metal):**
-- `gothic-groom-test`: **385/385** проверок пройдены (точность `fp16`/`oct16`, round-trip `GRM2`, апгрейд `GRM1`, бюджет `≤ 13 МБ` на 747k точек, полная матрица 2D-LOD и `orm.a`).
-- `gothic-hair-render-test`: **21/21** проверок пройдены без базы Готики на реальном `WorldView` + `Renderer` (Metal, `skin sss = on`, `rain wetness = on`, `parallax = on`, `taau`):
+## 7. Implementation journal
+
+###  H0 phase – implemented by 2026-12-01 (macOS / Apple M1 Pro Metal checked)
+
+**Implemented features:**
+- **Format and CPU core (`platform`):** `OpenGothic/common/graphics/hair/{hairformat.h,hairformat.cpp,hairlod.h}` —  `GRM2` (`16 Б/точку` in `fp16` relative to the center of the head + `8 Б/прядь`, without VBO and IBO), transparent upgrade of `GRM1`, separate groups (`HairCrown`, `HairDynamic`, `HairShort`, `Beard`, `Stubble`, `Brows`), group-by-group quenching thresholds, segmental LOD (`stride 1|2|4` with the `k-1`), switching to `Cap Mesh` (`8–11 м`), `HairLod::roughnessLod` and encoding to `outOrm.a ∈ [0.55..0.99]`.
+- **GPU-pipeline vertex-pulling (`platform`):** `OpenGothic/shader/hair/{hair_common.glsl,hair_strand.vert,hair_strand.frag,hair_shadow.vert,hair_shadow.frag}`, `OpenGothic/common/graphics/hair/{hairasset.*,hairrenderer.*}` — shared `HairAsset` in `Resources::hairAssetCache`, `HairRenderer` in `WorldView` (with automatic `Cap Mesh` control, early z-test after `visuals.drawGBuffer`, rare `drawShadow` shadows, honest per-vertex motion vectors `outMotion` and wet darkening).
+- **Light and integration (`platform` + `rpg`):** `hairDecodeRoughness(orm.a)`  `common.glsl`, `hair_brdf.glsl`, `direct_light.frag`, `light.frag` (inversely compatible with `orm.a == 1.0 → 0.40`, isolated from the `emissiveMeshGlow`); connecting to `MdlVisual` via `BoneRole::Head` with a switch `OPENGOTHIC_HAIR_V2=0`.
+- **Offline tool:** `character-tool/src/character_tool/head/hair/groom_export.py` received the `--v2` (Native Export `GRM2`) flag and `--cap <cap.glb>`.
+
+**Checks on macOS (Clang + Apple M1 Pro Metal):**
+- `gothic-groom-test`: **385/385** checks passed (accuracy `fp16`/`oct16`, round-trip `GRM2`, upgrade `GRM1`, budget `≤ 13 МБ` on 747k points, full matrix 2D-LOD and `orm.a`).
+- `gothic-hair-render-test`: **21/21** checks passed without the Gothic base on the real `WorldView` + `Renderer` (Metal, `skin sss = on`, `rain wetness = on`, `parallax = on`, `taau`):
   - `0.55 м`: `groups=3, strands=730, tris=18 962, cap=0, diff_vs_bg=38.63`;
-  - `2.0 м`: `groups=2` (`Stubble` погашена), `strands=194, tris=1 452` (**−13× треугольников**);
-  - `5.0 м`: `groups=1` (`Beard` погашена), `strands=71, tris=568` (**−33× треугольников**);
-  - `12.0 м`: `groups=0, strands=0, tris=0, cap=1` (`Cap Mesh` активен);
-  - `wetness=1.0` на `0.55 м`: `diff_vs_dry=14.09`;
-  - склейка 5 кадров проверена визуально (вне git: `.bench-out/hair-h0-mac/hair_render_strip.png`).
-- Слои и сборка: `engine-platform-link` (**25/25** `platform`), `engine-rpg-link` (**26/26** `platform`/`rpg`), `EngineLayerGuard` (**462 `platform` + 306 `rpg`**), `ZenKitGuard` (**561 TU**), `Gothic2Notr` — **0 ошибок/предупреждений**; `scripts/check.py run` (**36/36**), `engine_layers.py check` (0 новых нарушений), `debt.py check` (0 роста горячих файлов), `py_compile groom_export.py` — чисто.
-- Живой e2e на Mac (`SCENARIO=load_rewind scripts/e2e.sh`): **4/4 `done`**, кэш базы не изменился.
+  - `2.0 м`: `groups=2` (`Stubble` paid-off), `strands=194, tris=1 452` (**−13× triangle**);
+  - `5.0 м`: `groups=1` (`Beard` paid-off), `strands=71, tris=568` (**−33× triangle**);
+  - `12.0 м`: `groups=0, strands=0, tris=0, cap=1` (`Cap Mesh` active);
+  - `wetness=1.0` on `0.55 м`: `diff_vs_dry=14.09`;
+  -  5 frames glued visually outside (git: `.bench-out/hair-h0-mac/hair_render_strip.png`).
+- Layers and assembly: `engine-platform-link` (**25/25** `platform`), `engine-rpg-link` (**26/26** `platform`/`rpg`), `EngineLayerGuard` (**462 `platform` + 306 `rpg`**), `ZenKitGuard` (**561 TU**), `Gothic2Notr` — **0 errors/precautions**; `scripts/check.py run` (**36/36**), `engine_layers.py check` (0 new violations,) `debt.py check` (0 growth of hot files), `py_compile groom_export.py` - purely.
+- Alive e2e on Mac (`SCENARIO=load_rewind scripts/e2e.sh`): **4/4 `done`**The base cache hasn't changed.
 
-**Проверки на Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `skin sss=on`, `tree HiZ history=1`):**
-- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835** проверок), **1 488** путей под `strace`, `forbidden_paths: []`, `failures: []`.
-- `gothic-groom-test`: **385/385** проверок пройдены.
-- `gothic-hair-render-test`: **21/21** проверок пройдены (`0.55 м`: `groups=3, strands=1 121, tris=29 756, cap=0, diff=38.42`; `2.0 м`: `groups=2, strands=296, tris=4 304` — **−6,9×**; `5.0 м`: `groups=1, strands=100, tris=800` — **−37,2×**; `12.0 м`: `0` трианг. + `Cap Mesh`; `wetness=1.0`: `diff_vs_dry=13.47`).
-- `engine-platform-link`, `engine-rpg-link`: пройдены.
+**Checks on Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `skin sss=on`, `tree HiZ history=1`):**
+- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835** ) **1 488** of tracks under inspections `strace`, `forbidden_paths: []`, `failures: []`.
+- `gothic-groom-test`: **385/385** check-ups passed.
+- `gothic-hair-render-test`: **21/21** check-ups passed (`0.55 м`: `groups=3, strands=1 121, tris=29 756, cap=0, diff=38.42`; `2.0 м`: `groups=2, strands=296, tris=4 304` — **−6,9×**; `5.0 м`: `groups=1, strands=100, tris=800` — **−37,2×**; `12.0 м`: `0` triang. + `Cap Mesh`; `wetness=1.0`: `diff_vs_dry=13.47`).
+- `engine-platform-link`, `engine-rpg-link`: passed.
 
-### Фаза H1 — Skin Attachment (борода/щетина/брови привязаны к `FaceRig`) — реализована 2026-12-01
+###  H1 — Skin Attachment (beard/bristles/eyebrows tied to `FaceRig`) – implemented 2026-12-01
 
-**Что реализовано:**
-- **Формат `GRM2` и модуль `HairSkin` (`platform`):** `OpenGothic/common/graphics/hair/{hairformat.*,hairskin.h,hairskin.cpp,hairlod.h}`:
-  - секция активных треугольников `skinTris` (`HairSkinTri`: `v0, v1, v2` в логических вершинах `GltfHeadMesh::mesh.positions`, обратно-совместимая загрузка `GRM2` при `skinAttachCount == 0` и сохранение при `share < 1.0`);
-  - привязка к ближайшему треугольнику кожи (`HairSkin::bindToHeadMesh` с 3D-сеткой 1 см, точным алгоритмом Эриксона `closestPointOnTriangle`, исключением частей глаз/зубов/языка/ресниц и компактификацией уникальных треугольников);
-  - покадровая оценка `HairSkin::computeTriTransform` / `HairSkin::evaluate` в `HairSkinTriGpu` (`48 Б/треуг.`, `dA/dB/dC` + канонический кватернион поворота ортонормированного базиса `F1 · F0ᵀ` с `qw >= 0`, битово-точная идентичность в покое).
-- **GPU-пайплайн и тени (`platform`):** `OpenGothic/shader/hair/{hair_common.glsl,hair_strand.vert,hair_shadow.vert}`, `OpenGothic/common/graphics/hair/{hairasset.*,hairrenderer.*}`:
-  - динамический SSBO `skinSsbo[fId]` (binding 5) с 4-состоячной логикой `skinCurr`/`skinPrev` (0 Б загрузки в покое, 1× загрузка при удержании мимики, точный переход `prev -> curr` для TAA motion vectors и возврат к покою);
-  - применение `hairApplySkinAttach` в `hair_strand.vert` (позиция, касательная, нормаль и `localPosPrev` для `outMotion`) и в `hair_shadow.vert` (синхронные тени бороды/усов);
-  - выключатель `OPENGOTHIC_HAIR_SKIN_ATTACH=0` для A/B-проверки.
-- **Интеграция с `FaceRig` и экспортёр:** `FaceRig::{logicalPositions,restPositions}` (`common/graphics/mesh/facerig.h`), автопривязка старых `GRM1` при загрузке в `Resources::loadCharacterHairAsset` / `HairAsset::load`, синхронизация в `MdlVisual::updateFace`, офлайн-запекание `--head <head.glb>` в `character-tool/src/character_tool/head/hair/groom_export.py`.
+**Implemented features:**
+- ** `GRM2` format and module `HairSkin` (`platform`):** `OpenGothic/common/graphics/hair/{hairformat.*,hairskin.h,hairskin.cpp,hairlod.h}`:
+  - section of active triangles `skinTris` (`HairSkinTri`: `v0, v1, v2` in the `GltfHeadMesh::mesh.positions`, back-to-compatible `GRM2` booting at `skinAttachCount == 0` and saving at `share < 1.0`);
+  - binding to the nearest skin triangle (`HairSkin::bindToHeadMesh` with 3D-network 1 cm, Erickson's exact `closestPointOnTriangle` algorithm, excluding parts of the eyes / teeth / tongue / eyelashes and compacting unique triangles);
+  - quantum `HairSkin::computeTriTransform` / `HairSkin::evaluate` score in `HairSkinTriGpu` (`48 Б/треуг.`, `dA/dB/dC` + canonical quaternion of rotation orthonormalized `F1 · F0ᵀ` base with `qw >= 0`, bit-precise identity at rest).
+- **GPU-pipeline and shadows (`platform`):** `OpenGothic/shader/hair/{hair_common.glsl,hair_strand.vert,hair_shadow.vert}`, `OpenGothic/common/graphics/hair/{hairasset.*,hairrenderer.*}`:
+  - dynamic SSBO `skinSsbo[fId]` (binding 5) with 4 state logic `skinCurr`/`skinPrev` (0 B loading alone 1× loading while holding facial expressions, accurate transition of `prev -> curr` for TAA motion vectors and return to rest);
+  -  `hairApplySkinAttach` in `hair_strand.vert` (tangent, normal and `localPosPrev` position for `outMotion`) and `hair_shadow.vert` (synchronous beard/whistle shadows);
+  -  `OPENGOTHIC_HAIR_SKIN_ATTACH=0` switch for A/B check.
+- **Integration with `FaceRig` and exporter:** `FaceRig::{logicalPositions,restPositions}` (`common/graphics/mesh/facerig.h`), auto-binding old `GRM1` when loaded into `Resources::loadCharacterHairAsset` / `HairAsset::load`, synchronization to `MdlVisual::updateFace`, offline `--head <head.glb>` baking to `character-tool/src/character_tool/head/hair/groom_export.py`.
 
-**Проверки на macOS (Clang + Apple M1 Pro Metal):**
-- `gothic-groom-test`: **423/423** проверок пройдены (включая `packBaryUV`, `closestPointOnTriangle`, 90°-поворот + перенос + вырожденный треугольник, исключение `left_eye`, `GRM2` round-trip с `skinTris` при `share=1.0` и `0.5`, `HairSkin::evaluate`).
-- `gothic-hair-render-test`: **31/31** проверок пройдены на реальном `WorldView` + `Renderer` (Metal): при опускании челюсти на `−10 см` по `Y` (при неподвижной кости головы) `skinActive=1, skinTris=2`, центроид бороды сместился вниз на **+27,0 px** (`rowRest=119.97 -> rowJaw=147.00`, `diff=6.19`), после `clearSkinDeformation()` `skinActive=0` и возврат к покою (`rowClear=119.71`, `diff_vs_rest=2.10`); склейка 7 кадров проверена визуально (вне git: `.bench-out/hair-h1-mac/hair_render_strip.png`).
-- `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `EngineLayerGuard`, `ZenKitGuard`, `Gothic2Notr`, `engine_layers.py check` (0 нарушений), `debt.py check` (0 роста горячих файлов), Python self-test помощников `groom_export.py` — пройдены.
-- Живой e2e на Mac (`SCENARIO=load_rewind scripts/e2e.sh`): **4/4 `done`**, кэш базы не изменился.
+**Checks on macOS (Clang + Apple M1 Pro Metal):**
+- `gothic-groom-test`: **423/423** checks passed (including `packBaryUV`, `closestPointOnTriangle`, 90° turn + transfer + degenerate triangle, etc. exception `left_eye`, `GRM2` round-trip with `skinTris` with `share=1.0` and `0.5`, `HairSkin::evaluate`).
+- `gothic-hair-render-test`: **31/31** checks passed on real `WorldView` + `Renderer` (Metal): when lowering the jaw on `−10 см` by `Y` (with a fixed head bone) `skinActive=1, skinTris=2`, the beard centroid shifted downwards to **+27,0 px** (`rowRest=119.97 -> rowJaw=147.00`, `diff=6.19`), following `clearSkinDeformation()` `skinActive=0` and a return to rest (`rowClear=119.71`, `diff_vs_rest=2.10`);  7 frames glued visually outside (git: `.bench-out/hair-h1-mac/hair_render_strip.png`).
+- `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `EngineLayerGuard`, `ZenKitGuard`, `Gothic2Notr`, `engine_layers.py check` (0 violations,) `debt.py check` (0 growth hot files), Python self-test `groom_export.py` assistants – passed.
+- Alive e2e on Mac (`SCENARIO=load_rewind scripts/e2e.sh`): **4/4 `done`**The base cache hasn't changed.
 
-**Проверки на Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `skin sss=on`, `tree HiZ history=1`):**
-- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 488** путей под `strace`, `forbidden_paths: []`, `failures: []`.
-- `gothic-groom-test`: **423/423** проверок пройдены.
-- `gothic-hair-render-test`: **31/31** проверок пройдены (`skin_jaw`: `skinActive=1, skinTris=2, rowRest=117.71 -> rowJaw=146.76` (**+29,05 px**), `diff=4.97`; `skin_clear`: `skinActive=0, rowClear=118.14, diff_vs_rest=1.23`).
-- `engine-platform-link`, `engine-rpg-link`: пройдены.
+**Checks on Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `skin sss=on`, `tree HiZ history=1`):**
+- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 488** path `strace`, `forbidden_paths: []`, `failures: []`.
+- `gothic-groom-test`: **423/423** check-ups passed.
+- `gothic-hair-render-test`: **31/31** check-ups passed (`skin_jaw`: `skinActive=1, skinTris=2, rowRest=117.71 -> rowJaw=146.76` (**+29,05 px**), `diff=4.97`; `skin_clear`: `skinActive=0, rowClear=118.14, diff_vs_rest=1.23`).
+- `engine-platform-link`, `engine-rpg-link`: passed.
 
-### Фаза H2 — GPU-физика Guide Strands (`hair_sim.comp`) + 6 капсул `BoneRole` + `WorldWind` — реализована 2026-12-02
+###  H2 — GPU Guide Strands (`hair_sim.comp`) + 6 capsules `BoneRole` + `WorldWind` - implemented 2026-12-02
 
-**Что реализовано:**
-- **Формат `GRM2` и модуль `HairPhysics` (`platform`):** `OpenGothic/common/graphics/hair/{hairformat.*,hairphysics.h,hairphysics.cpp,hairlod.h}`:
-  - обратно-совместимая секция направляющих `HairGuideDesc` (`16 Б`) + `HairGuideRestPoint` (`16 Б`, `k <= 16`) в `GRM2` (`guideCount` + флаг `bit 1`);
-  - `HairPhysics::generateGuides`: выбор направляющих методом farthest-point по корням, гладкое затухание жёсткости `(1 - t)^2.5`, привязка всех рендер-прядей к 2 ближайшим направляющим `(guide0, guide1, guideWeight, clumpRadius)`;
-  - `HairPhysics::buildCapsules`: 6 аналитических капсул (`Head`, `Neck`, `Chest`, `L/R Shoulder`, `Collar`) в локальном пространстве `BoneRole::Head` через `SkeletonProfile::find` (работает на `BIP01`, UE/MPFB, Mixamo, VRM) с учётом `collarPadCm`/`shoulderPadCm`;
-  - `HairPhysics::buildFrameParams`: локальная гравитация (`+35 %` на мокрых волосах), скорость ветра `WorldWind` (`SceneGlobals::worldWindVelocity()`), кламп линейной и угловой инерции (`1500 см/с²`, `10 рад/с`), `RESET` при старте, телепорте (`> 150 см` / `> 90°`), перемотке и пробуждении из Tier 2; тиринг Tier 0 (`< 6 м`, 4 шага) / Tier 1 (`6..15 м`, 2 шага) / Tier 2 (`> 15 м`, 0 диспатчей / 0 мс GPU); выключатель `OPENGOTHIC_HAIR_PHYSICS=0`.
-- **GPU Compute-солвер и рендер (`platform`):** `OpenGothic/shader/hair/{hair_sim.comp,hair_common.glsl,hair_strand.vert,hair_shadow.vert}`, `OpenGothic/common/graphics/hair/{hairasset.*,hairrenderer.*}`, `worldview.*`, `renderer.cpp`, `mdlvisual.cpp`:
-  - `hair_sim.comp`: 1 поток = 1 направляющая в регистрах (`k <= 16`, 0 shared memory, 0 барьеров), Verlet + относительное аэродинамическое сопротивление `k_drag · (v_air − v_hair)` с попрядной фазой порыва + XPBD локальное ограничение формы + FTL с точным восстановлением длины по касательной плоскости капсулы и вторым проходом на стыках капсул;
-  - персистентный 3-слайсовый SSBO `guideStateSsbo` (`currPos`, `prevSubstepPos`, `prevFramePos`) на инстанс NPC + общий per-frame `simParamsSsbo[fId]`;
-  - вызов `wview.simulateHair(cmd, fId)` в `Renderer::recordFrame` перед G-буфером и тенями; интерполяция дельт 2 направляющих, *wet clumping*, пересчёт касательной и точные `outMotion` в `hair_strand.vert` + синхронные тени в `hair_shadow.vert`;
-  - офлайн-запекание направляющих `--guides <N> [--tip-stiffness <v>]` в `character-tool/src/character_tool/head/hair/groom_export.py`.
+**Implemented features:**
+- ** `GRM2` format and module `HairPhysics` (`platform`):** `OpenGothic/common/graphics/hair/{hairformat.*,hairphysics.h,hairphysics.cpp,hairlod.h}`:
+  - the backward-compatible section of the guides `HairGuideDesc` (`16 Б`) + `HairGuideRestPoint` (`16 Б`, `k <= 16`) in `GRM2` (`guideCount` + flag `bit 1`);
+  - `HairPhysics::generateGuides`: selection of farthest-point guides by roots, smooth attenuation of `(1 - t)^2.5` stiffness, binding of all render rows to 2 by the nearest guides `(guide0, guide1, guideWeight, clumpRadius)`;
+  - `HairPhysics::buildCapsules`: 6 analytical capsules (`Head`, `Neck`, `Chest`, `L/R Shoulder`, `Collar`) in local space `BoneRole::Head` via `SkeletonProfile::find` (operates on `BIP01`, UE/MPFB, Mixamo, VRM) with account `collarPadCm`/`shoulderPadCm`;
+  - `HairPhysics::buildFrameParams`: local gravity (`+35 %` on wet hair), wind speed `WorldWind` (`SceneGlobals::worldWindVelocity()`), linear and angular inertia (`1500 см/с²`, `10 рад/с`), `RESET` at start, teleport (`> 150 см` / `> 90°`), rewind and wake from Tier 2; thirting Tier 0 (`< 6 м`, 4 step) / Tier 1 (`6..15 м`, 2 step) / Tier 2 (`> 15 м`, 0 dispatch/ 0 ms GPU); switcher `OPENGOTHIC_HAIR_PHYSICS=0`.
+- **GPU Compute-renderer (`platform`):** `OpenGothic/shader/hair/{hair_sim.comp,hair_common.glsl,hair_strand.vert,hair_shadow.vert}`, `OpenGothic/common/graphics/hair/{hairasset.*,hairrenderer.*}`, `worldview.*`, `renderer.cpp`, `mdlvisual.cpp`:
+  - `hair_sim.comp`: 1  = 1 stream guide in registers (`k <= 16`, 0 shared memory, 0 barriers) Verlet + relative aerodynamic drag of `k_drag · (v_air − v_hair)` with the indirect phase gust + XPBD local shape restriction + FTL with precise length restoration along the tangential plane of the capsule and second pass at the junctions of the capsules;
+  -  3 slice SSBO `guideStateSsbo` (`currPos`, `prevSubstepPos`, `prevFramePos`) on NPC + General per-frame `simParamsSsbo[fId]`;
+  -  `wview.simulateHair(cmd, fId)` call in `Renderer::recordFrame` before G buffer and shadows; interpolation of deltas 2 guides, *wet clumping*, tangent recalculation and exact `outMotion` in `hair_strand.vert` + synchronous shadows in `hair_shadow.vert`;
+  - offline baking of `--guides <N> [--tip-stiffness <v>]` guides in `character-tool/src/character_tool/head/hair/groom_export.py`.
 
-**Проверки на macOS (Clang + Apple M1 Pro Metal):**
-- `gothic-groom-test`: **684/684** проверок пройдены (включая `generateGuides`, round-trip `GRM2` с guides, 6 капсул `BIP01`, телепорт 10 м, `dt=0,2 с` кламп и Tier 0/1/2).
-- `gothic-hair-physics-test`: **20/20** проверок пройдены на реальном `WorldView` + `Renderer` (Metal, эталонная длинная причёска 128×16 / 30 см + 6 капсул `BoneRole`):
-  - кадр 0 `RESET`: `maxErrCm = 0.000`;
-  - боковой ветер `8 м/с +Z`: `tipShiftZ = +6.36 см`, **`maxLenErrPct = 0.000048 %`** (`< 0.1 %`), `minCapClearCm = 0.000`, сдвиг центроида на экране **−9.5 px** (`159.44 -> 149.93`);
-  - ветер `8 м/с +X` прямо в торс/плечи: `minCapClearCm = −0.00098 см` (`< 0.01 мм`, 0 видимых проникновений);
-  - скачок `dt = 0.2 с` и телепорт `10 м`: стабильно, `teleport maxErrCm = 0.000`;
-  - тиринг: `T0_inst=1`, `T1_inst=1`, `T2_inst=0, T2_guides=0` (0 диспатчей);
-  - 4-кадровая полоса проверена визуально (вне git: `.bench-out/hair-h2-mac/hair_physics_strip.png`).
-- `gothic-hair-render-test`: **31/31** пройдены без регрессий H0–H1; `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `EngineLayerGuard` (469 `platform` + 306 `rpg`), `ZenKitGuard` (564 TU), `Gothic2Notr`, Python self-test `groom_export.py --guides` — чисто.
-- Живой e2e на Mac (`SCENARIO=load_rewind scripts/e2e.sh`): **4/4 `done`**, кэш базы не изменился.
+**Checks on macOS (Clang + Apple M1 Pro Metal):**
+- `gothic-groom-test`: **684/684** passed (including `generateGuides`, round-trip `GRM2` with guides, 6 capsules `BIP01`, teleport 10 m, `dt=0,2 с` valve and Tier 0/1/2).
+- `gothic-hair-physics-test`: **20/20** checks passed on real `WorldView` + `Renderer` (Metal, reference long hairstyle 128×16 / 30 cm + 6 capsules `BoneRole`):
+  - frame 0 `RESET`: `maxErrCm = 0.000`;
+  -  `8 м/с +Z`: `tipShiftZ = +6.36 см`, **`maxLenErrPct = 0.000048 %`** (`< 0.1 %`), `minCapClearCm = 0.000`, shifting centroid on the screen **−9.5 px** (`159.44 -> 149.93`);
+  -  `8 м/с +X` wind directly into the torso/shoulders: `minCapClearCm = −0.00098 см` (`< 0.01 мм`, 0 visible penetrations);
+  -  `dt = 0.2 с` jump and teleport `10 м`: stable, `teleport maxErrCm = 0.000`;
+  - tearing: `T0_inst=1`, `T1_inst=1`, `T2_inst=0, T2_guides=0` (0 dispatch);
+  - 4-the frame line is checked visually (outside git: `.bench-out/hair-h2-mac/hair_physics_strip.png`).
+- `gothic-hair-render-test`: **31/31** passed without regression H0–H1; `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `EngineLayerGuard` (469 `platform` + 306 `rpg`), `ZenKitGuard` (564 TU), `Gothic2Notr`, Python self-test `groom_export.py --guides` — purely.
+- Alive e2e on Mac (`SCENARIO=load_rewind scripts/e2e.sh`): **4/4 `done`**The base cache hasn't changed.
 
-**Проверки на Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `skin sss=on`, `tree HiZ history=1`):**
-- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 488** путей под `strace`, `forbidden_paths: []`, `failures: []`.
-- `gothic-groom-test`: **684/684** проверок пройдены.
-- `gothic-hair-physics-test`: **20/20** проверок пройдены (`reset=0`, `crosswind`: `tipShiftZ=+6.28 см`, `maxLenErrPct=0.000048 %`, `minCapClearCm=0.000`, `colCalm=159.24 -> colWind=150.24`; `torso_wind`: `minCapClearCm=−0.00141 см`; `teleport(10m)=0`; `T2_inst=0, T2_guides=0`).
-- `gothic-hair-render-test`: **31/31** проверок пройдены без регрессий; `engine-platform-link`, `engine-rpg-link` — ок.
+**Checks on Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `skin sss=on`, `tree HiZ history=1`):**
+- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 488** path `strace`, `forbidden_paths: []`, `failures: []`.
+- `gothic-groom-test`: **684/684** check-ups passed.
+- `gothic-hair-physics-test`: **20/20** check-ups passed (`reset=0`, `crosswind`: `tipShiftZ=+6.28 см`, `maxLenErrPct=0.000048 %`, `minCapClearCm=0.000`, `colCalm=159.24 -> colWind=150.24`; `torso_wind`: `minCapClearCm=−0.00141 см`; `teleport(10m)=0`; `T2_inst=0, T2_guides=0`).
+- `gothic-hair-render-test`: **31/31** checks passed without regression; `engine-platform-link`, `engine-rpg-link` — ok.
 
 
-### Фаза H3 — Намокание (`Wetness` + укрытие + вода), мокрый блеск и антиалиасинг на 3 м — реализована 2026-12-02
+###  H3 phase – Wetting (`Wetness` + shelter + water), wet shine and antialiasing at 3 m – implemented 2026-12-02
 
-**Что реализовано:**
-- **Покадровое намокание волос NPC (`platform`):** `OpenGothic/common/graphics/hair/hairwetness.h`, `hairrenderer.{h,cpp}`, `worldview.{h,cpp}`, `renderer.cpp`, `mdlvisual.cpp`:
-  - связка `Renderer::wet` (`Wetness::State`, включая `[INTERNAL] rainWetness`, `OPENGOTHIC_RAIN_WETNESS`, стендовые `rain`/`wet` и `worldRainIntensity()`) с каждым инстансом `HairRenderer`;
-  - проверка укрытия над головой `HairRenderer::setShelter` (3 статических луча `DynamicWorld::rayStatic` вверх и со смещением 35 см для плавного перехода под карнизом, кэш `0,25 с` / `25 см`; в сухую погоду — **строго 0 лучей и 0,000 мс**);
-  - погружение в воду из `MdlVisual::updateAnimation` (`isDive() -> 1.0` за `0,25 с`, `isSwim() -> 0.9` за `1,5 с`), высыхание быстрее на открытом солнце (`45 с`) чем в тени/под крышей (`75 с`); выключатель `OPENGOTHIC_HAIR_WETNESS=0`.
-- **Мокрый Marschner/Karis и блеск под пасмурным небом/пробами:** `OpenGothic/shader/{common.glsl,lighting/hair_brdf.glsl,lighting/ambient_light.frag,lighting/rt/probe_ambient.frag}`:
-  - `hairWetHint(roughness)` (строго `0` для всех сухих волос и карточек `orm.a == 1.0`, `1` при `roughness = 0.22`);
-  - в `hair_brdf.glsl`: сглаживание наклона кутикулы (`×0,55`), усиление глянцевого блика `R` (`×1,35`) и затухание внутреннего `TRT` (`×0,60`) на мокрых волосах;
-  - в `ambient_light.frag` и `probe_ambient.frag`: скользящий мокрый блик водяной плёнки (`F0 = 0,032`) от неба на улице и от тёплых GI-проб в помещении (под дождём и при выходе из воды волосы блестят даже при скрытом облаками солнце; на сухих волосах 0 доп. расчётов).
-- **Устранение ряби «косичкой» на 3 м под TAA:** `OpenGothic/common/graphics/hair/hairlod.h`, `OpenGothic/shader/hair/{hair_common.glsl,hair_strand.vert,hair_strand.frag}`:
-  - 2D-сдвиг решётки `interleavedGradientNoise(gl_FragCoord.xy + ignShift)` на каждую прядь (разрывает диагональное биение IGN с параллельными 1-px лентами) + золотой шаг `taaFrame % 64` только при `VF_TAA != 0`;
-  - фильтр шероховатости по полному коэффициенту алиасинга `aliasRatio = max(wider, drawnW / hairW)` (работает и при `GROOM_LOD=0`, сохраняет чёткий блик у лица `aliasRatio <= 1.5` и плавно фильтрует `1,2–4 м`);
-  - дистанционное сжатие разброса `strandId` (`hairStrandIdFilter` → `0.5` на `3 м`), убирающее межпиксельную «зебру» от `HairShiftVary`;
-  - отладочные режимы `OPENGOTHIC_HAIR_DEBUG=2` (зоны Rigid/Skin/Sim) и `4` (карта намокания).
+**Implemented features:**
+- **Time-lapse hair wetting NPC (`platform`):** `OpenGothic/common/graphics/hair/hairwetness.h`, `hairrenderer.{h,cpp}`, `worldview.{h,cpp}`, `renderer.cpp`, `mdlvisual.cpp`:
+  -  `Renderer::wet` (`Wetness::State`, including `[INTERNAL] rainWetness`, `OPENGOTHIC_RAIN_WETNESS`,  `rain`/`wet` and `worldRainIntensity()`) benches with each instance `HairRenderer`;
+  - check of shelter over the head `HairRenderer::setShelter` (3 static beam `DynamicWorld::rayStatic` up and with displacement 35 cm for a smooth transition under the eaves, cache `0,25 с` / `25 см`; in dry-weather — **strictly 0 rays and 0,000 ms**);
+  - immersion in water from `MdlVisual::updateAnimation` (`isDive() -> 1.0` per `0,25 с`, `isSwim() -> 0.9` per `1,5 с`), drying faster in the open sun (`45 с`) than in the shade/under the roof (`75 с`); switcher `OPENGOTHIC_HAIR_WETNESS=0`.
+- **Wet Marschner/Karis and shine under cloudy skies/samples:** `OpenGothic/shader/{common.glsl,lighting/hair_brdf.glsl,lighting/ambient_light.frag,lighting/rt/probe_ambient.frag}`:
+  - `hairWetHint(roughness)` ( `0` for all dry hair and `orm.a == 1.0`, `1` cards `roughness = 0.22`);
+  -  `hair_brdf.glsl`: smoothing the cuticle tilt (`×0,55`), increased glossy `R` (`×1,35`) glare and fading of internal `TRT` (`×0,60`) on wet hair;
+  -  `ambient_light.frag` and `probe_ambient.frag`: Sliding wet glare of water film (`F0 = 0,032`) from the sky outside and from warm GI samples indoors in (the rain and when out of the water, hair shines even when the sun is hidden by clouds; on dry hair 0 additional calculations).
+- **Elimination of ripples by "tailtailtail" at 3 m under TAA:** `OpenGothic/common/graphics/hair/hairlod.h`, `OpenGothic/shader/hair/{hair_common.glsl,hair_strand.vert,hair_strand.frag}`:
+  - 2D-lattice-shift `interleavedGradientNoise(gl_FragCoord.xy + ignShift)` each strand (breaks the diagonal beat IGN parallel 1-px with ribbons) + golden step `taaFrame % 64` only `VF_TAA != 0`;
+  - a roughness filter for the full aliasing coefficient `aliasRatio = max(wider, drawnW / hairW)` (works with `GROOM_LOD=0`, retains a clear glare in the face `aliasRatio <= 1.5` and smoothly filters `1,2–4 м`);
+  - remote compression of the `strandId` (`hairStrandIdFilter` → `0.5` on `3 м`), removing the interpixel "zebra" from the `HairShiftVary`;
+  - debugging modes `OPENGOTHIC_HAIR_DEBUG=2` (Rigid/Skin/Sim zones) and `4` (wet map).
 
-**Проверки на macOS (Clang + Apple M1 Pro Metal):**
-- `gothic-groom-test`: **721/721** проверок пройдены (включая `HairWetness` сухо/ливень/крыша/вода/солнце и `HairLod::{roughnessLod,strandIdFilter,wetHintFromRoughness}`).
-- `gothic-hair-render-test`: **41/41** проверок пройдены на реальном `WorldView` + `Renderer` (Metal):
-  - сухо: `shelterQ=0`, `wetInstances=0`, `w=0`;
-  - ливень под небом: `w=1`, `shelterQ=1`, `diff_vs_dry=12.77`;
-  - ливень под крышей: `w=0`, `diff_vs_dry=1.30`;
-  - ныряние под крышей и выход: `submerged=1.0 -> afterExit=0.945`, `diff_vs_dry=12.70`;
-  - стабильность TAA на `3.0 м`: **`frameDiff=0.242`** (из 255);
-  - 9-кадровая склейка проверена визуально (вне git: `.bench-out/hair-h3-mac/hair_render_strip.png`).
-- `gothic-hair-physics-test`: **20/20**; `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `ZenKitGuard` (566 TU), `Gothic2Notr`, `engine_layers.py check` (0 нарушений), `debt.py check` (0 роста долга) — чисто.
-- Живой e2e на Mac (`SCENARIO=load_rewind scripts/e2e.sh`): **4/4 `done`**.
+**Checks on macOS (Clang + Apple M1 Pro Metal):**
+- `gothic-groom-test`: **721/721** inspections passed (including `HairWetness` dry/rain/roof/water/sun and `HairLod::{roughnessLod,strandIdFilter,wetHintFromRoughness}`).
+- `gothic-hair-render-test`: **41/41** checks passed on the real `WorldView` + `Renderer` (Metal):
+  - dryly: `shelterQ=0`, `wetInstances=0`, `w=0`;
+  - rainfall: `w=1`, `shelterQ=1`, `diff_vs_dry=12.77`;
+  - rainfall: `w=0`, `diff_vs_dry=1.30`;
+  - scuba diving and exit: `submerged=1.0 -> afterExit=0.945`, `diff_vs_dry=12.70`;
+  - stability TAA on `3.0 м`: **`frameDiff=0.242`** (iz 255);
+  - 9-the scaling is visually verified outside (git: `.bench-out/hair-h3-mac/hair_render_strip.png`).
+- `gothic-hair-physics-test`: **20/20**; `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `ZenKitGuard` (566 TU), `Gothic2Notr`, `engine_layers.py check` (0) `debt.py check` (0 of debt growth) – purely.
+- Live e2e on Mac (`SCENARIO=load_rewind scripts/e2e.sh`): **4/4 `done`**.
 
-**Проверки на Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `reflections=rt`, `skin sss=on`, `rain wetness=on`):**
-- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 489** путей под `strace`, `forbidden_paths: []`, `failures: []`.
-- `gothic-groom-test`: **721/721** проверок пройдены.
-- `gothic-hair-render-test`: **41/41** проверок пройдены (`wet_rain_open`: `w=1, shelterQ=1, diff=12.63`; `wet_rain_roof`: `w=0, diff=1.15`; `wet_water`: `submerged=1 -> 0.945, diff=12.67`; `aa_3m`: **`frameDiff=0.148`**; `skin_jaw`: `+32.8 px`).
-- `gothic-hair-physics-test`: **20/20**; `engine-platform-link`, `engine-rpg-link` — ок.
+**Checks on Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `reflections=rt`, `skin sss=on`, `rain wetness=on`):**
+- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 489** path `strace`, `forbidden_paths: []`, `failures: []`.
+- `gothic-groom-test`: **721/721** check-ups passed.
+- `gothic-hair-render-test`: **41/41** check-ups passed (`wet_rain_open`: `w=1, shelterQ=1, diff=12.63`; `wet_rain_roof`: `w=0, diff=1.15`; `wet_water`: `submerged=1 -> 0.945, diff=12.67`; `aa_3m`: **`frameDiff=0.148`**; `skin_jaw`: `+32.8 px`).
+- `gothic-hair-physics-test`: **20/20**; `engine-platform-link`, `engine-rpg-link` — ok.
 
-### Фаза H3.5 — Проход визуального качества (плотность у лица, цилиндрический профиль, конус корня/кончика, Dual Scattering) — реализована 2026-12-02
+###  H3.5 phase – Visual quality pass (face density, cylindrical profile, root/tip cone, Dual Scattering) – implemented 2026-12-02
 
-После просмотра первых живых 1080p-кадров в Хоринисе на Metal TAAU выявлены 3 причины «редкого и жёсткого» вида волос на портретной дистанции (`0,4–1,2 м`):
-1. Внутренняя высота TAAU на Mac (`959 px` вместо `1918 px`) вместе с порогом слияния `targetMergePx = 0.8` выбрасывала `76–87 %` прядей даже в `0,4–0,7 м` и раздувала оставшиеся в `4–7×` («макароны» и точки щетины).
-2. Линейное самозатенение `hairShade(reach) = 0.22 + 0.78 * reach` красило промежутки между прядями в холодный серо-чёрный цвет вместо тёплого пигментного многократного рассеяния (как в Cycles).
-3. Плоское прямоугольное покрытие ленты (`cover = 1.0` до самого края) и необрезанный корень давали жёсткую «щёточную» линию роста.
+After watching the first living 1080p-Shoots in Khorinis on Metal TAAU revealed 3 the causes of the "rare and hard" hair at the portrait distance (`0,4–1,2 м`):
+1. Inland altitude TAAU on Mac (`959 px` instead `1918 px`) together with the merger threshold `targetMergePx = 0.8` throw away `76–87 %` strands even in `0,4–0,7 м` and inflated the remaining in `4–7×` ("pasta and" bristles points).
+2.  `hairShade(reach) = 0.22 + 0.78 * reach` linear self-shading painted the gaps between strands in a cold gray-black color instead of warm pigmented multiple scattering as in the case of the (scattering Cycles).
+3. The flat rectangular coating of the tape (`cover = 1.0` to the very edge) and the uncut root gave a rigid "brush" line of growth.
 
-**Что реализовано:**
-- **Портретный порог плотности 2D-LOD (`platform`):** `OpenGothic/common/graphics/hair/hairlod.h`:
-  - базовый `targetMergePx` на Metal снижен с `0.8` до `0.65` (на Vulkan сохранён `0.5`);
-  - вблизи лица (`distM < 1,8 м`) действует плавное ужесточение порога слияния (`nearBlend = clamp((distM - 0.5) / 1.3, 0, 1)`, `effMergePx = targetMergePx * (0.30 + 0.70 * nearBlend)`) и дополнительный множитель `×0,55` для лицевых волос (`Beard`/`Stubble`/`Brows`): на портрете (`0,4–0,6 м`) даже на Metal TAAU рисуются `85–100 %` прядей (`wider ≈ 1.0`), а дальше `2,0 м` полностью сохраняется прежнее сжатие толпы.
-- **Цилиндрический профиль, сужение корня/кончика и мягкое вхождение в кожу:** `OpenGothic/shader/hair/{hair_strand.vert,hair_strand.frag}`:
-  - `outAa`/`inAa` расширен до `vec4(effRandId, attachMode, side, tipWeight)`;
-  - геометрическое сужение у корня (`0.68..1.0` на первых `9 %` длины, `0.85..1.0` для щетины) и кончика (`1.0..0.42` на последних `28 %`), плюс мягкое растворение покрытия на выходе из кожи (`rootAlpha: 0.38..1.0`, для щетины `0.78..1.0`) и кончике (`tipAlpha: 1.0..0.48`);
-  - цилиндрический профиль сечения с сохранением массы (`hairW * 1.18` в вершинном шейдере + `cylProf = sqrt(max(1.0 - 0.80 * c2, 0.0))` во фрагментном), лёгкий микроцилиндрический наклон нормали по ширине ленты (`cylTilt = 0.26`, затухает к `3 м`) и плавное притемнение у самого скальпа (`mix(0.78, 1.0, smoothstep(0.0, 0.22, tipWeight))`).
-- **Хроматический Dual Scattering:** `OpenGothic/shader/common.glsl`, `shader/lighting/{hair_brdf.glsl,direct_light.frag,light.frag,ambient_light.frag,rt/probe_ambient.frag}`:
-  - `hairMultiScatterTint(linearAlbedo, reach)` заменяет серое линейное затенение тёплым пигментно-насыщенным многократным рассеянием в глубине причёски (энергетически безопасно от чёрных до седых волос);
-  - 8-аргументный `hairBrdf(..., roughness, reach)` разделяет окклюзию внешнего блика кутикулы `R` (`mix(0.10, 1.0, reach²)`, убирает «белую перхоть» в щелях) и тёплое внутреннее `TT`/`TRT`/многократное заполнение; то же для неба и GI-проб в `ambient_light.frag` и `probe_ambient.frag`.
-- **Детерминизм тестов при `volumetricClouds`:** `OpenGothic/tests/hair_render_test.cpp` фиксирует `OPENGOTHIC_VOLUMETRIC_CLOUDS=0` в `Fixture` и проверяет `wet_rain_roof` по `centerMeanDiff`, чтобы плывущие штормовые облака не смещали фон тестового патча.
+**Implemented features:**
+- **Portrait Density Threshold 2D-LOD (`platform`):** `OpenGothic/common/graphics/hair/hairlod.h`:
+  - basic `targetMergePx` on Metal downgraded `0.8` up to `0.65` (on Vulkan preserved `0.5`);
+  - near the face (`distM < 1,8 м`) there is a smooth tightening of the fusion threshold (`nearBlend = clamp((distM - 0.5) / 1.3, 0, 1)`, `effMergePx = targetMergePx * (0.30 + 0.70 * nearBlend)`) and additional `×0,55` multiplier for facial hair (`Beard`/`Stubble`/`Brows`): in the portrait (`0,4–0,6 м`) even on Metal TAAU paint `85–100 %` strands (`wider ≈ 1.0`),  `2,0 м` is completely preserved the previous crowd compression.
+- **Cylindrical profile, narrowing of the root/tip and soft entry into the skin:** `OpenGothic/shader/hair/{hair_strand.vert,hair_strand.frag}`:
+  - `outAa`/`inAa` extended `vec4(effRandId, attachMode, side, tipWeight)`;
+  - geometric narrowing at the root (`0.68..1.0` on the first `9 %` length, `0.85..1.0` for the bristles) and the tip (`1.0..0.42` on the last `28 %`), plus soft dissolution of the coating at the outlet of the skin (`rootAlpha: 0.38..1.0`, for bristles `0.78..1.0`) and the tip (`tipAlpha: 1.0..0.48`);
+  - cylindrical section profile with preservation of mass (`hairW * 1.18` in the top shader + `cylProf = sqrt(max(1.0 - 0.80 * c2, 0.0))` in the fragment), light microcylindrical slope of normal along the width of the tape (`cylTilt = 0.26`, fades to `3 м`) and smooth darkening at the scalp itself (`mix(0.78, 1.0, smoothstep(0.0, 0.22, tipWeight))`).
+- **chromatic Dual Scattering:** `OpenGothic/shader/common.glsl`, `shader/lighting/{hair_brdf.glsl,direct_light.frag,light.frag,ambient_light.frag,rt/probe_ambient.frag}`:
+  - `hairMultiScatterTint(linearAlbedo, reach)` replaces the gray linear shading with warm pigment-saturated multiple scattering in the back of the (hairstyle energy safe from black to gray hair);
+  - 8- `hairBrdf(..., roughness, reach)` shares the occlusion of the outer glare of the `R` (`mix(0.10, 1.0, reach²)`, removes "white dandruff" in the) slits and warm internal `TT`/`TRT`/repeated filling; the same for the sky and GI samples in `ambient_light.frag` and `probe_ambient.frag`.
+- **Determinism of tests `volumetricClouds`:** `OpenGothic/tests/hair_render_test.cpp` captures `OPENGOTHIC_VOLUMETRIC_CLOUDS=0` in `Fixture` and checks `wet_rain_roof` over `centerMeanDiff` so that floating storm clouds do not shift the background of the test patch.
 
-**Проверки на macOS (Clang + Apple M1 Pro Metal):**
-- `gothic-groom-test`: **724/724** проверок пройдены (включая 3 новые проверки портретного порога плотности Metal против сжатия на `2,5 м`).
-- `gothic-hair-render-test`: **42/42** проверок пройдены (`close 0.55m`: `2142/2200` прядей / `50 168` трис; `mid 2.0m`: `212` / `1 524` (−33×); `far 5.0m`: `71` / `568` (−88×); `cap 12.0m`: `0` трис + `cap=1`; `wet_rain_open diff=14.96`; `wet_rain_roof meanDiff_vs_open=12.69, meanDiff_vs_forced_dry=0.13`; `aa_3m frameDiff=0.200`; `skin_jaw`: `+27.9 px`, `skin_clear diff=1.68`).
-- `gothic-hair-physics-test`: **20/20**; `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `EngineLayerGuard` (480 `platform` + 306 `rpg`), `ZenKitGuard` (568 TU), `Gothic2Notr` — чисто.
-- Живая пересъёмка в Хоринисе 1080p (`hero-head-3a-mark3`, `58 650` прядей / `11,8 МБ` VRAM, 10 кадров + клип 144 кадра, вне git: `.bench-out/hair-h35-khorinis/`, склейки «Было | Стало»: `compare-front-before-after.png`, `compare-back-before-after.png`): мягкая линия роста и виски, плотная щетина и усы без «точек», исчезли чёрные контуры между прядями на затылке, тёплое многократное рассеяние, чёткий мокрый блеск под дождём, 0 ряби на 3 м.
+**Checks on macOS (Clang + Apple M1 Pro Metal):**
+- `gothic-groom-test`: **724/724** checks passed (including 3 new Metal portrait density threshold checks against compression by the `2,5 м`).
+- `gothic-hair-render-test`: **42/42** checks passed (`close 0.55m`: `2142/2200` strands / `50 168` tris; `mid 2.0m`: `212` / `1 524` (−33×); `far 5.0m`: `71` / `568` (−88×); `cap 12.0m`: `0` tris + `cap=1`; `wet_rain_open diff=14.96`; `wet_rain_roof meanDiff_vs_open=12.69, meanDiff_vs_forced_dry=0.13`; `aa_3m frameDiff=0.200`; `skin_jaw`: `+27.9 px`, `skin_clear diff=1.68`).
+- `gothic-hair-physics-test`: **20/20**; `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `EngineLayerGuard` (480 `platform` + 306 `rpg`), `ZenKitGuard` (568 TU), `Gothic2Notr` — purely.
+- Live reshoot in Khorinis 1080p (`hero-head-3a-mark3`, `58 650` strands / `11,8 МБ` VRAM, 10 frames + clip 144 frame outside git: `.bench-out/hair-h35-khorinis/`, gluings "Was | Became": `compare-front-before-after.png`, `compare-back-before-after.png`): soft line growth and whiskey dense bristles and mustache without "dots", disappeared black contours between strands on the back of the head, warm multiple scattering, clear wet shine in the rain, 0 ripples at 3 m.
 
-**Проверки на Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `reflections=rt`, `volumetricClouds=on`):**
-- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 489** путей под `strace`, `forbidden_paths: []`, `failures: []`.
-- `gothic-groom-test`: **724/724** проверок пройдены.
-- `gothic-hair-render-test`: **42/42** проверок пройдены (`close 0.55m`: `2200/2200` / `52 000` трис; `mid 2.0m`: `325` / `4 420`; `far 5.0m`: `100` / `800`; `cap 12.0m`: `0` + `cap=1`; `wet_rain_open diff=13.38`; `wet_rain_roof meanDiff_vs_open=12.86, meanDiff_vs_forced_dry=0.256`; `wet_water diff=13.32`; `aa_3m frameDiff=0.169`; `skin_jaw`: `+32.3 px`, `skin_clear diff=1.17`).
-- `gothic-hair-physics-test`: **20/20** (`crosswind tipShiftZ=+6.28 см`, `maxLenErrPct=0.000048 %`, `minCapClearCm=0`, `torso_wind=-0.00141 см`, `teleport=0`, `T2=0`); `engine-platform-link`, `engine-rpg-link` — ок.
+**Checks on Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `reflections=rt`, `volumetricClouds=on`):**
+- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 489** path `strace`, `forbidden_paths: []`, `failures: []`.
+- `gothic-groom-test`: **724/724** check-ups passed.
+- `gothic-hair-render-test`: **42/42** checks passed (`close 0.55m`: `2200/2200` / `52 000` Tris; `mid 2.0m`: `325` / `4 420`; `far 5.0m`: `100` / `800`; `cap 12.0m`: `0` + `cap=1`; `wet_rain_open diff=13.38`; `wet_rain_roof meanDiff_vs_open=12.86, meanDiff_vs_forced_dry=0.256`; `wet_water diff=13.32`; `aa_3m frameDiff=0.169`; `skin_jaw`: `+32.3 px`, `skin_clear diff=1.17`).
+- `gothic-hair-physics-test`: **20/20** (`crosswind tipShiftZ=+6.28 см`, `maxLenErrPct=0.000048 %`, `minCapClearCm=0`, `torso_wind=-0.00141 см`, `teleport=0`, `T2=0`); `engine-platform-link`, `engine-rpg-link` — ok.
 
-### Фаза H3.6 — Forward Log-Transmittance WBOIT, фиксация скальпа в физике и грум Варианта A — реализована 2026-12-02
+###  H3.6 — Forward Log-Transmittance WBOIT, scalp fixation in physics and groams Option A – implemented 2026-12-02
 
-После детального зума живых 1080p-кадров с новым грумом (утверждённый пользователем **Вариант A** — приподнятая классическая зачёсанная назад шевелюра с естественным низким хвостом) выявлены и устранены 3 коренных дефекта:
-1. **Пиксельная россыпь («точки») на хвосте и силуэте:** G-буферная хешированная альфа (`discard`) при толщине волоска `0,078 мм` (`cover = 0,02..0,14` против `0,65 мм` пикселя TAAU) отбрасывала `86–98 %` фрагментов, а скачок глубины `0,45 м ↔ 5 м` на контуре сбрасывал историю TAAU каждый кадр.
-2. **Проваливание макушки внутрь черепа под дождём:** точки скальпа имели жёсткость `0,86..0,96` (гравитация втягивала их на ~1,5 см внутрь черепа), а straight-chord `wetClump` стягивал мокрые корни по хорде сквозь выпуклый свод черепа; плюс центр сферы коллизии головы уезжал вниз из-за свисающего хвоста.
-3. **Просвечивающаяся полоса лба в анфас:** корни сидели на `−1,2 мм` под черепом, хорда сегментов ныряла под кривизну лба, а при скользящем угле оптическая толщина первых миллиметров корней пропускала светлую кожу черепа.
+After a detailed zoom of the living 1080p- frames with a new (groom approved by the user **Option A** Raised classic hair combed back with a natural low tail identified) and eliminated 3 root defect:
+1. **Pixel placer ("points") on the tail and silhouette:** G-hashed buffer alpha (`discard`) at `0,078 мм` (`cover = 0,02..0,14` vs `0,65 мм` pixel TAAU) discarded `86–98 %` fragments A jump in the `0,45 м ↔ 5 м` depth on the circuit reset the TAAU history every frame.
+2. **Piercing the crown inside the skull in the rain:** the scalp points had a hardness of `0,86..0,96` (gravity pulled them ~1,5 cm inside the skull), and straight-chord `wetClump` pulled wet roots down the chord through the convex arch of the skull; plus the center of the sphere of collision of the head went down due to the hanging tail.
+3. **Shining strip of forehead in full face:** roots sat on `−1,2 мм` under the skull, the chord of segments dived under the curvature of the forehead, and at a sliding angle, the optical thickness of the first millimeters of roots passed the light skin of the skull.
 
-**Что реализовано:**
+**Implemented features:**
 - **Forward Log-Transmittance WBOIT (`platform`):** `OpenGothic/shader/hair/{hair_oit.frag,hair_oit_resolve.frag,hair_strand.vert,hair_common.glsl}`, `OpenGothic/shader/CMakeLists.txt`, `OpenGothic/common/graphics/{shaders.h,renderer.*,renderer_post.cpp,worldview.*,hair/hairrenderer.*}`:
-  - двухпроходный forward-проход после тумана и до `drawEyeMeter` / `drawTranslucent` / `drawTaau`: накопление в `hairOit.accum` (`RGBA16F`) и оптическую толщину `hairOit.tau` (`RG16F`, `tau = -log(1 - alpha)`) с единым аддитивным `BlendMode::One, One` (работает идентично на Metal и Vulkan без правок Tempest и без `discard`), затем полноэкранный композит `hair_oit_resolve.frag` поверх `sceneLinear` с точным произведением `reveal = exp(-tau)`;
-  - прямое физическое освещение волосков в `hair_oit.frag`: Marschner/Karis `hairBrdf` + хроматический Dual Scattering (`hairMultiScatterTint` с глубиной теней `0.22`) + солнечные тени (`hair_oit_vsm.frag` с `-DVIRTUAL_SHADOW` на Vulkan и каскадные `calcShadow` с `Resources::shadowSampler()` на Metal) + небо + сухой кератиновый (`F0 = 0,044`) и мокрый (`F0 = 0,032`) блеск + до 4 ближайших точечных ламп (`HairInstanceGpu::lightPosR/lightCol`) + оптическое уплотнение прикорневой зоны `tauScale` (`2.25 → 1.28`) и весовой приоритет передних прядей `exp(-relZ * 18)`;
-  - выключатель `OPENGOTHIC_HAIR_OIT=0` для A/B-сравнения с G-буферным откатом (`hair_strand.frag`), где также добавлен тонкий сухой кератиновый блеск неба/GI (`ambient_light.frag`, `probe_ambient.frag`).
-- **Фиксация скальпа и капсулы головы в физике (`platform`):**
-  - `hair_sim.comp`: жёсткое закрепление точек скальпа (`stiff >= 0.99`) к `rest` во всех фазах Verlet / капсул / FTL;
-  - `hair_strand.vert`: `wetClump` масштабируется подвижностью `mobile = clamp((1 - guideRest.w) * 2.5, 0, 1)`, поэтому мокрые корни на куполе черепа никогда не стягиваются внутрь;
-  - `hairphysics.cpp`: центр капсулы черепа удерживается на своде (`std::max(headBboxCenter.y, pHead.y + 2.f)`) даже при длинном хвосте.
-- **Офлайн-пресет Варианта A (`character-tool`):** `character-tool/src/character_tool/head/hair/{groom.py,groom_export.py}`:
-  - `--style natural-classic` (приподнятый силуэт Варианта A, зазор лба `rad3[:, 0] = ri + 0.6 мм` + `RISE = 0.0055`, конусный 135-мм хвост с собранными кончиками и тонкой тёмной обвязкой, поинтовая жёсткость `stiff = 1.0` на скальпе и `0.80 → 0.08` в хвосте);
-  - `--palette ash-brown`, `--max-wide` и экспорт поинтовой жёсткости `stiff` из `groom.npz` в направляющие `GRM2`.
+  - two-pass forward pass after fog and up to `drawEyeMeter` / `drawTranslucent` / `drawTaau`: accumulation in `hairOit.accum` (`RGBA16F`) and optical thickness `hairOit.tau` (`RG16F`, `tau = -log(1 - alpha)`) with a single additive `BlendMode::One, One` (works identically  Metal and Vulkan without Tempest edits and without `discard`), then a full-screen composite of `hair_oit_resolve.frag` over `sceneLinear` with an exact product `reveal = exp(-tau)`;
+  - direct physical lighting of hairs in `hair_oit.frag`: Marschner/Karis `hairBrdf` + chromatic Dual Scattering (`hairMultiScatterTint` with depth  `0.22`) shadows + Sun shadows (`hair_oit_vsm.frag` with `-DVIRTUAL_SHADOW` on Vulkan and Cascading `calcShadow` with `Resources::shadowSampler()` to Metal) + Sky + dry keratin (`F0 = 0,044`) and wet (`F0 = 0,032`) shine + up to 4 of the nearest point lamps (`HairInstanceGpu::lightPosR/lightCol`) + Optical sealing of the root zone `tauScale` (`2.25 → 1.28`) and weight priority of the front strands `exp(-relZ * 18)`;
+  -  `OPENGOTHIC_HAIR_OIT=0` switch for A/B comparison with G buffer rollback (`hair_strand.frag`), where a thin dry keratin sky shine is also added/GI (`ambient_light.frag`, `probe_ambient.frag`).
+- **Fixing the scalp and head capsules in physics (`platform`):**
+  - `hair_sim.comp`: strong fixation of scalp points (`stiff >= 0.99`) to `rest` in all phases of Verlet /capsules / FTL;
+  - `hair_strand.vert`: `wetClump` it is scaled by `mobile = clamp((1 - guideRest.w) * 2.5, 0, 1)` mobility, so wet roots on the skull dome never pull inward;
+  - `hairphysics.cpp`: the center of the skull capsule is held on the vault (`std::max(headBboxCenter.y, pHead.y + 2.f)`) even with a long tail.
+- **Offline Preset Option A (`character-tool`):** `character-tool/src/character_tool/head/hair/{groom.py,groom_export.py}`:
+  - `--style natural-classic` (elevated silhouette of Option A, forehead gap `rad3[:, 0] = ri + 0.6 мм` + `RISE = 0.0055`, cone 135-mm tail with collected tips and thin dark bandage, the pint stiffness of `stiff = 1.0` on the scalp and `0.80 → 0.08` in the tail);
+  - `--palette ash-brown`, `--max-wide` exporting `stiff` pinpoint stiffness from `groom.npz` to guides `GRM2`.
 
-**Проверки на macOS (Clang + Apple M1 Pro Metal):**
-- `gothic-groom-test`: **724/724** проверок пройдены.
-- `gothic-hair-render-test` (WBOIT ON): **42/42** проверок (`close 0.55m`: `2142/2200` / `50 168` трис; `wet_rain_open diff=9.06`; `wet_rain_roof meanDiff_vs_open=9.01, meanDiff_vs_forced_dry=0.209`; `wet_water diff=8.94`; `aa_3m frameDiff=0.181`; `skin_jaw +29.0 px, skin_clear diff=1.07`).
-- `gothic-hair-render-test` (`OPENGOTHIC_HAIR_OIT=0`): **42/42** проверок (`aa_3m frameDiff=0.195`, `wet_rain_open diff=14.64`).
-- `gothic-hair-physics-test`: **20/20**; `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `EngineLayerGuard` (480 `platform` + 306 `rpg`), `ZenKitGuard` (568 TU), `Gothic2Notr`, `scripts/check.py run` (12/12), `engine_layers.py check` (0 нарушений), `debt.py check` (0 роста долга) — чисто.
-- Живая пересъёмка в Хоринисе 1080p (`hero-head-variant-a`, `75 530` прядей / `16,4 МБ` `GRM2`, вне git: `.bench-out/hair-wboit-v3/`, склейки `zoom-ponytail-before-after.jpg`, `zoom-forehead-before-after.jpg`, `compare-concept-vs-ingame.jpg`, клип `08-dry-orbit.mp4`): 0 пиксельных точек на хвосте, полностью закрытая линия лба в анфас, 0 проваливаний в череп под дождём.
+**Checks on macOS (Clang + Apple M1 Pro Metal):**
+- `gothic-groom-test`: **724/724** check-ups passed.
+- `gothic-hair-render-test` (WBOIT)ON: **42/42** checks (`close 0.55m`: `2142/2200` / `50 168` tris; `wet_rain_open diff=9.06`; `wet_rain_roof meanDiff_vs_open=9.01, meanDiff_vs_forced_dry=0.209`; `wet_water diff=8.94`; `aa_3m frameDiff=0.181`; `skin_jaw +29.0 px, skin_clear diff=1.07`).
+- `gothic-hair-render-test` (`OPENGOTHIC_HAIR_OIT=0`): **42/42** check-up (`aa_3m frameDiff=0.195`, `wet_rain_open diff=14.64`).
+- `gothic-hair-physics-test`: **20/20**; `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**), `EngineLayerGuard` (480 `platform` + 306 `rpg`), `ZenKitGuard` (568 TU), `Gothic2Notr`, `scripts/check.py run` (12/12), `engine_layers.py check` (0) `debt.py check` (0 of debt growth) – purely.
+- Live reshoot in Khorinis 1080p (`hero-head-variant-a`, `75 530` strands / `16,4 МБ` `GRM2`, outside git: `.bench-out/hair-wboit-v3/`, `zoom-ponytail-before-after.jpg`, `zoom-forehead-before-after.jpg`, `compare-concept-vs-ingame.jpg`, video by `08-dry-orbit.mp4`): 0 pixel points on the tail, fully closed line of forehead to face, 0 dips into the skull in the rain.
 
-**Проверки на Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `reflections=rt`, `skin sss=on`, `rain wetness=on`):**
-- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 488** путей под `strace`, `forbidden_paths: []`, `failures: []`.
-- `gothic-groom-test`: **724/724** проверок пройдены.
-- `gothic-hair-render-test` (WBOIT ON + VSM `hair_oit_vsm.frag`): **42/42** проверок (`close 0.55m`: `2200/2200` / `52 000` трис, `diff=28.87`; `wet_rain_open diff=8.95`; `wet_rain_roof meanDiff_vs_open=8.24, meanDiff_vs_forced_dry=0.316`; `wet_water diff=8.98`; `aa_3m frameDiff=0.150`; `skin_jaw +32.8 px, skin_clear diff=0.585`).
-- `gothic-hair-render-test` (`OPENGOTHIC_HAIR_OIT=0`): **42/42** проверок (`aa_3m frameDiff=0.173`, `wet_rain_open diff=13.29`, `skin_jaw +32.4 px`).
-- `gothic-hair-physics-test`: **20/20** (`crosswind tipShiftZ=+6.28 см`, `maxLenErrPct=0.000048 %`, `minCapClearCm=0`, `torso_wind=-0.00141 см`, `teleport=0`, `T2=0`); `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**) — ок.
+**Checks on Ryzen (Linux GCC 15 + NVIDIA GeForce RTX 3080 Vulkan, `meshlets=1`, `ray query=1`, `gi=1`, `vsm=1`, `reflections=rt`, `skin sss=on`, `rain wetness=on`):**
+- `scripts/island.sh`: **`passed: true`**, `island_program` (**835/835**), **1 488** path `strace`, `forbidden_paths: []`, `failures: []`.
+- `gothic-groom-test`: **724/724** check-ups passed.
+- `gothic-hair-render-test` (WBOIT ON + VSM `hair_oit_vsm.frag`): **42/42** checks (`close 0.55m`: `2200/2200` / `52 000` tris, `diff=28.87`; `wet_rain_open diff=8.95`; `wet_rain_roof meanDiff_vs_open=8.24, meanDiff_vs_forced_dry=0.316`; `wet_water diff=8.98`; `aa_3m frameDiff=0.150`; `skin_jaw +32.8 px, skin_clear diff=0.585`).
+- `gothic-hair-render-test` (`OPENGOTHIC_HAIR_OIT=0`): **42/42** check-up (`aa_3m frameDiff=0.173`, `wet_rain_open diff=13.29`, `skin_jaw +32.4 px`).
+- `gothic-hair-physics-test`: **20/20** (`crosswind tipShiftZ=+6.28 см`, `maxLenErrPct=0.000048 %`, `minCapClearCm=0`, `torso_wind=-0.00141 см`, `teleport=0`, `T2=0`); `engine-platform-link` (**25/25**), `engine-rpg-link` (**26/26**) — ok.
 
-### 2026-12-05 — Седые/светлые волосы и точечные факелы в `hair_oit.frag`
+### 2026-12-05 — Grey/blond hair and spot torches in `hair_oit.frag`
 
-При переносе Ксардаса (`NONE_100_XARDAS`, слоново-серебристые волосы и борода) на GRM2 обнаружились две физические неточности в шейдерах, невидимые на тёмных волосах героя:
-- **`OpenGothic/shader/common.glsl` (`hairMultiScatterTint`):** глубина объёмного затенения `deep` была фиксирована в `0.22` независимо от яркости волос. Для светлых/седых волос без меланина внутреннее рассеяние значительно выше; теперь `deepBase = mix(0.22, 0.58, smoothstep(0.18, 0.72, luma))` (для тёмных волос героя `luma <= 0.18` значение побитово не меняется).
+When Xardas was transferred (`NONE_100_XARDAS`, elephant-silver hair and beard) to GRM2, two physical inaccuracies in the shaders were found, invisible on the dark hair of the hero:
+- **`OpenGothic/shader/common.glsl` (`hairMultiScatterTint`):** the depth of `deep` volume shading was fixed in `0.22` regardless of the brightness of the hair. For light/gray hair without melanin, internal scattering is significantly higher;  `deepBase = mix(0.22, 0.58, smoothstep(0.18, 0.72, luma))` (for dark hair of `luma <= 0.18` character, the value does not change in bitwise).
 - **`OpenGothic/shader/hair/hair_oit.frag`:**
-  - Локальные точечные факелы переведены с упрощённого `(1 - d/R)^2` на точную формулу `lighting/light.frag` (`(hairShell(noL) / max(factor, 0.005)) * (1 - factor^2)^2` с коленом `scene.lampNearKnee`), благодаря чему волосы и борода в помещениях с факелами (башня Ксардаса) ловят тот же тёплый свет, что и кожа лица.
-  - Ослабление прямого солнца для лицевой растительности (`isFacial`) масштабируется по яркости волоса (`mix(0.50, 0.96, smoothstep(0.14, 0.55, fLuma))`): тёмная щетина героя сохраняет `0.50`, а седая борода Ксардаса на солнце совпадает по яркости и тону с сединой на голове.
-- Проверки на macOS (Metal): `gothic-hair-render-test` **48/48**, `gothic-hair-physics-test` **20/20**, `gothic-groom-test` **733/733**; живая съёмка `xardas-verify-v4` в башне и на полуденном солнце Хориниса — принята (`reports/content/2026-12-xardas-head/README.md`).
+  - Local dot torches are translated from simplified `(1 - d/R)^2` to the exact formula `lighting/light.frag` (`(hairShell(noL) / max(factor, 0.005)) * (1 - factor^2)^2` with knee `scene.lampNearKnee`), so that the hair and beard in the rooms with torches (tower Xardas) catch the same warm light as the skin of the face.
+  - The direct sun attenuation for facial vegetation (`isFacial`) is scaled by hair brightness (`mix(0.50, 0.96, smoothstep(0.14, 0.55, fLuma))`): the hero's dark bristles retain `0.50`, and Xardas's gray beard in the sun coincides in brightness and tone with gray hair on his head.
+- Checks on macOS (Metal): `gothic-hair-render-test` **48/48**, `gothic-hair-physics-test` **20/20**, `gothic-groom-test` **733/733**; live `xardas-verify-v4` shooting in the tower and in the noon sun of Khorinis - accepted (`reports/content/2026-12-xardas-head/README.md`).

@@ -1,37 +1,37 @@
-# Ответ некроманта
+# The necromancer's response
 
-Концовка: если довести Ксардаса, он убивает героя и поднимает его скелетом, а игра заканчивается
-картинкой. С 2026-10-13 включена по умолчанию; `gothic-ai serve --no-wrath` её выключает.
+The ending: If you bring Xardas, he kills the hero and raises him with a skeleton, and the game ends
+picture. With 2026-10-13 enabled by default; `gothic-ai serve --no-wrath` switch it off.
 
-## Как это устроено
+## How it works
 
-**Чаша весов — на сервере** ([wrath.py](../server/src/gothic_ai/wrath.py)). Модель-собеседник решает, задела
-ли его реплика героя, и отмечает это инструментом `take_offense`: `severity` 1 — дерзость, 2 — оскорбление,
-3 — тяжкое оскорбление, и `unforgivable` — то, чего этот NPC не прощает никому. Код ведёт счёт: сколько NPC
-стерпел и сколько терпения у него осталось. NPC видит это в своей обстановке, а на пределе и предупреждение.
-Когда чаша переполняется, модель узнаёт, что это конец, и говорит последнее слово. После этого код отправляет
-игре `raise_dead`.
+**The scale bowl is on the server** ([wrath.py](../server/src/gothic_ai/wrath.py)). The model-interlocutor decides, hits
+whether he is a player line, and marks it with the `take_offense`: `severity` 1 - impudence, 2 - insult,
+3 —  `unforgivable` is something that NPC does not forgive anyone. Code counts: how much NPC
+he has patience and how much patience he has. NPC he sees it in his environment, and at the limit and warning.
+When the bowl is full, the model learns that it is the end and says the last word. Then the code sends out
+play `raise_dead`.
 
-Нрав — в таблице `TEMPERS`. Сейчас он есть только у Ксардаса: терпение 5, не прощает оскорбления матери
-(чаша переполняется сразу), бьёт `SPL_SKULL`, картинка — [xardas-end.jpg](../server/src/gothic_ai/assets/xardas-end.jpg).
-NPC без нрава инструмента не получают.
+The moral is in the table `TEMPERS`. Now only Xardas has it: patience 5, does not forgive insults to mother
+(the bowl is overflowing)immediately, `SPL_SKULL` hits, picture — [xardas-end.jpg](../server/src/gothic_ai/assets/xardas-end.jpg).
+NPC without the character of the instrument do not get.
 
-**Финал — в игре** ([necromancy.cpp](../OpenGothic/ai_bridge/necromancy.cpp), протокол v13,
-[protocol.md](protocol.md#ответ-некроманта-v13)): каст, смерть, вызов, подъём скелетом, затемнение, картинка,
-по клавише — главное меню. Как в заклинании превращения, игрок сам становится скелетом. Сыграть за него
-дальше — следующий шаг, если захотим: камера и управление уже его.
+**Finals in play** ([necromancy.cpp](../OpenGothic/ai_bridge/necromancy.cpp), protocol v13,
+[protocol.md](protocol.md#necromancers-response-v13)): caste, death, challenge, skeletal rise, blackout, picture,
+on the key - the main menu. As in a spell of transformation, the player becomes a skeleton. Play for him
+next is the next step, if we want: the camera and control already it.
 
-## Проверки
+## Checks
 
-- `uv run pytest tests/test_wrath.py` — счёт, непрощаемое, инструмент только у тех, у кого есть нрав.
-- `SCENARIO=wrath scripts/ryzen.sh e2e` — группа 2, `auto` выбирает `LLM=off`: дано, что Ксардас
-  обижается с уровнями 1, 2, 3 и непрощаемым на третьей реплике; последнее слово объявлено молчанием.
-  Проверяются смерть героя, подъём скелетом и враждебность; выбор модели и содержание реплик не проверяются.
-- `scripts/bench.sh necro` — только финал, без сервера (`ai necro`).
+- `uv run pytest tests/test_wrath.py` — the unforgivable account is an instrument only for those who have a temper.
+- `SCENARIO=wrath scripts/ryzen.sh e2e` —  2, `auto` selects `LLM=off`: given that Xardas
+  offended with 1, 2, 3 levels and unforgiveable on the third line; last word silenced.
+  Testing the hero's death, skeletal rise and hostility; model selection and content of lines are not checked.
+- `scripts/bench.sh necro` — it's just the final, no server (`ai necro`).
 
-Инструмент роликов живёт в приватном репозитории `kaifaty/gothic-shorts`.
+The roller tool lives in a private repository `kaifaty/gothic-shorts`.
 
-## План и журнал
+## Plan and log
 
-1 ноября 2026: `wrath` переведён на объявленные решения `LLM=off`; живая ветка и `GOTHIC_WRATH_LINES`
-удалены из сценария. Живые случаи будут собраны отдельно.
+1  2026: `wrath` is now available for the next few days `LLM=off`; live-line `GOTHIC_WRATH_LINES`
+deleted from script. Live cases will be collected separately.

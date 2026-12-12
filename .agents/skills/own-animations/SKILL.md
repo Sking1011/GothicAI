@@ -1,78 +1,78 @@
 ---
 name: own-animations
-description: Подбор, доводка и проверка клипов Kimodo для BIP01 в GothicAI, включая варианты 1H и правки через fix_layer.py. Для новой локомоции и паркура используй архитектуру X-SOMA.
+description: Select, refine and test Kimodo clips for BIP01 in GothicAI, including 1H variants and fix_layer.py edits. Use the X-SOMA architecture for new locomotion and parkour.
 ---
 
-# Свои анимации ходов
+# Your own motion animations
 
-Сверь [слой движения](../../../docs/movement-architecture.md) и запись, которую проигрывает движок. Скрипты этого навыка читают `HUMANS.MDH` (BIP01). Применяй их только к таким записям.
+Contrast [motion-layer](../../../docs/movement-architecture.md) and the record that the engine plays. The scripts of this skill read `HUMANS.MDH` (BIP01). Apply them only to those records.
 
-- Новая локомоция и паркур используют X-SOMA. Кувырок вне боя `T_ROLL_FORWARD` входит в `traversal_xsoma.parkourclips`. Сборка — [locomatch_db.py](../../../scripts/locomatch_db.py) `build-traversal --roll-forward <образец.npz> --out <черновик>/traversal_xsoma.parkourclips`. Для пробы укажи `OPENGOTHIC_PARKOUR_DIR=<черновик>`. Проверка — [сценарий Traversal](../../../scripts/bench/xsoma-parkour-traversal.bench), дубль `roll-forward`.
-- Для мигрированных клипов `AnimationSolver` проверь нативный файл `animations/xsoma/*.json`. Правка резервной записи BIP01 может не попасть в кадр.
+- New locomotion and parkour used X-SOMA. Out-of-fight skid `T_ROLL_FORWARD` enters `traversal_xsoma.parkourclips`. Build — [locomatch_db.py](../../../scripts/locomatch_db.py) `build-traversal --roll-forward <образец.npz> --out <черновик>/traversal_xsoma.parkourclips`. For the test, point `OPENGOTHIC_PARKOUR_DIR=<черновик>`. Testing - [scripture Traversal](../../../scripts/bench/xsoma-parkour-traversal.bench), take `roll-forward`.
+- For migratory `AnimationSolver` clips, check the native file `animations/xsoma/*.json`. Editing BIP01 backup may not make it into the frame.
 
-## Выбор задачи
+## Choice of task
 
-До работы прочитай «Решения пользователя» и раздел хода в [журнале](../../../reports/Свои%20анимации%20для%20боя.md). Форматы и соглашения скелета — в [README инструментов](../../../scripts/content/anim/README.md).
+Before work, read the "User Solutions" and the section of the move in [journal](../../../reports/Свои%20анимации%20для%20боя.md). Formats and conventions of the skeleton - in [README tool](../../../scripts/content/anim/README.md).
 
-- **Оценка** — начни с [визуального разбора](../move-principles/SKILL.md) и шага 3. Для ролика без исходников укажи видимые фазы и таймкоды. Для правки нужен подтверждённый пользователем список изъянов по нумерованным кадрам. Новые находки предложи отдельно.
-- **Подбор варианта** — шаги 1–3. У новичка (`HUMANS`), бойца (`HUMANS_1HST1`) и мастера (`HUMANS_1HST2`) одно имя хода в разных слоях модели, одинаковые путь, длительность и окно неуязвимости. Различаются темп и подъём. Даже новичок должен перевернуться в перекате. Принятый исправленный ход остаётся мастеру.
-- **Доводка** — `finish.py` и шаги 2–6. Сохраняй исходное движение Kimodo. `--warp` меняет время, `fix_layer.py` меняет позы только в подтверждённых окнах с плавным входом и выходом. Скрипт проверяет неизменность остальных кадров. MotionBricks генерирует другое движение и для доводки исключён.
-- **Приёмка** — пользователь оценивает игровой ролик «было | стало» (шаг 7).
+- **Evaluation** — start with [visualization](../move-principles/SKILL.md) and step 3. For a video without source, specify the visible phases and timecodes. To edit, you need a user-confirmed list of flaws on numbered frames. New findings to offer separately.
+- **Selection of options** — stepping-step 1–3. The beginner (`HUMANS`), fighter (`HUMANS_1HST1`) and master (`HUMANS_1HST2`) have the same stroke name in different layers of the model, the same path, duration and window of invulnerability. There's a difference in pace and upswing. Even a beginner has to roll over in a rollover. The corrected move is left to the master.
+- **Conclusion** — `finish.py` step 2–6. Keep the initial movement Kimodo. `--warp` changes time, `fix_layer.py` changes poses only in confirmed windows with smooth entry and exit. The script checks the immutability of the rest of the frames. MotionBricks generates another movement and is excluded for fine-tuning.
+- **Acceptance** — the user evaluates the game video "was | became" (step 7).
 
-## Где что лежит
+## Wherever there is
 
-| Что | Где |
+| What | Location |
 |---|---|
-| Генерация Kimodo: папки ходов, ключи, прогон | `scripts/content/anim/kimodo_moves.py`, `run_kimodo.sh` (README) |
-| Kimodo и готовые наборы образцов | `dev-ubuntu:~/gothic-ai/kimodo/<набор>/` (`dodge-st0`, `dodge-st2`, `dodge1`, `dist`, `v2`, `pilot1`, `pilot2`, …): `stance.json` и `<ход>/out/out_NN.npz`. Скопируй `rsync -a` в черновик, прежде чем мерить. У `v2` нет `stance.json`: допиши `{"stance": "HUMANS-S_1HRUN.MAN"}` |
-| Петля по ключевым позам готовой петли (решение пользователя 2026-11-10: ходьба, потом бег — по позам Gothic) | `scripts/content/anim/loop_keys.py --clip HUMANS-S_WALKL.MAN --keys 2,4,8` → `kimodo_moves.py` → `run_kimodo.sh`; резать `loop_cycle.py --period`. Запрос словами даёт прохожего, актёр — себя; позы Gothic держат осанку и руки. Ходьбе хватает 4 ключей на цикл, бегу нужно 6 (`--keys 6`): при 4 таз подпрыгивает вдвое выше, чем у Gothic, как бы ключи ни стояли. Бегу Gothic — ещё `--symmetric`: его левый и правый шаг разные (корпус откидывается назад и наклоняется вперёд раз в цикл, грудь развёрнута), ключи копируют это один в один |
-| Записи живого актёра 100STYLE (CC BY 4.0): 100 стилей ходьбы и бега, BVH 60 кадров/с | архив на хранилище `anim/100style/100STYLE.zip`; перевод — `scripts/content/anim/bvh_to_soma.py --straighten 2.5`, дальше как образец Kimodo (`retarget_soma.py --src-fps 60`). Актёр гуляет медленно (0,8–1,1 м/с) и кругами: бери отрезки с наименьшим поворотом, темп поднимай не больше чем на четверть |
-| Перенос, доводка, слой правок, упаковка | `scripts/content/anim/`: `retarget_soma.py`, `finish.py`, `fix_layer.py`, `content_pack.py`, `blender/gothic_rig.py` |
-| Скрипты этого скилла | `.agents/skills/own-animations/scripts/`, таблица ниже |
-| Модели базы | Каталог `models` именно той базы, которую использует `scripts/bench.sh` (`base: cache …`) |
-| Контент игры на Mac | `~/.local/share/gothic-ai/content/models/` |
-| Записи, листы, ролики, замеры | хранилище `/Volumes/shared/gothic-ai/anim/<дата>-<задача>/` с `README.md`. Кадры и `.blend` с телом Готики — оригинальный контент, в git их нет |
+|  Kimodo generation: folders of moves, keys, run | `scripts/content/anim/kimodo_moves.py`, `run_kimodo.sh` (README) |
+| Kimodo and ready-made sample sets | `dev-ubuntu:~/gothic-ai/kimodo/<набор>/` (`dodge-st0`, `dodge-st2`, `dodge1`, `dist`, `v2`, `pilot1`, `pilot2`, …): `stance.json` and `<ход>/out/out_NN.npz`. Copy `rsync -a` into a draft before measuring.  `v2` does not have `stance.json`: write `{"stance": "HUMANS-S_1HRUN.MAN"}` |
+| Loop on key postures of the finished loop (2026-11-10 user decision: walking, then running - in poses Gothic) | `scripts/content/anim/loop_keys.py --clip HUMANS-S_WALKL.MAN --keys 2,4,8` → `kimodo_moves.py` → `run_kimodo.sh`; cut `loop_cycle.py --period`. The request with words gives the passer-by, the actor gives himself;  Gothic poses hold posture and hands. Walking enough 4 keys per cycle, running need 6 (`--keys 6`): with 4, the pelvis jumps twice as high as that of Gothic, no matter how the keys stand.  Gothic is another `--symmetric`: its left and right step are different (the body leans back and leans forward once in a cycle, the chest is unfolded), the keys copy this one into one |
+| Live actor recordings 100STYLE (CC BY 4.0): 100 walking and running styles, BVH 60 frames/s | depository `anim/100style/100STYLE.zip`; translation: `scripts/content/anim/bvh_to_soma.py --straighten 2.5`, then as a sample Kimodo (`retarget_soma.py --src-fps 60`). The actor walks slowly (0,8–1,1 m / s) and in circles: take the segments with the least turn, raise the pace no more than a quarter |
+| Transfer, refinement, layer of edits, packaging | `scripts/content/anim/`: `retarget_soma.py`, `finish.py`, `fix_layer.py`, `content_pack.py`, `blender/gothic_rig.py` |
+| Scripts of this skill | `.agents/skills/own-animations/scripts/`, table |
+| Models of the base |  `models` is the same database that it uses `scripts/bench.sh` (`base: cache …`) |
+| Game content Mac | `~/.local/share/gothic-ai/content/models/` |
+| Records, sheets, rollers, measurements | storage `/Volumes/shared/gothic-ai/anim/<дата>-<задача>/` with `README.md`. Gothic body footage and `.blend` are original content, not in git  |
 
-Скрипты скилла запускаются из корня репозитория. Если скрипт рисует (Pillow), запускай его через `uv run -q --with pillow python`.
+Skill scripts run from the root of the repository. If the script is drawing (Pillow), run it through `uv run -q --with pillow python`.
 
-| Скрипт | Что делает |
+| Script | What it does |
 |---|---|
-| `scan_moves.py` | переносит все образцы одного хода из наборов на `BIP01` и меряет: путь, переворот, полёт, поворот таза, скорость, присед, руки на земле |
-| `diverse.py` | из годных образцов выбирает самые непохожие на ход в игре: позы за нормированное время, выбор самого далёкого |
-| `finish_levels.py` | доводит образец для уровней 1H, как доведён игровой набор уклонений: стойка уровня, `--ref-below` мастеру, `--clear-sword`, концы; `--warp` по фазам |
-| `envelope.py`, `timeline.py` | конверт хода (t10/50/80/95 % пути, низко, вверх ногами, пик) и фазы через кадр: отсюда ключи `--warp` |
-| `defects.py` | измеренный список изъянов одной записи |
-| `scan.py` | покадровая таблица: таз, шаг, поворот бёдер, голова над тазом, самые низкие части, остриё; рывки костей, быстрые концы, стопы у земли |
-| `worldturn.py`, `feet.py`, `d2.py` | поворот костей в мире за кадр; стопы и колени по кадрам; рывки суставов |
-| `blender_sheet.py` | листы кадров из Blender с номерами и временем, сбоку, спереди и в три четверти, с клинком |
-| `tile.py`, `strip.py`, `cmpstrip.py` | лист из отрендеренных кадров; полоса кадров a..b; полосы «до / после» |
-| `variants_bench.py`, `compose_variants.py` | стенд «вариант рядом с ходом в игре» и ролик-сетка вариантов |
-| `levels_bench.py`, `take_sheet.py`, `compose_ba.py` | стенд хода на трёх уровнях; листы кадров из дублей игры; ролик «было \| стало» |
-| `gait_cues.py` | петля бега или ходьбы против мужского и женского бега Gothic: размах таза, стопы врозь, сгиб запястья, кисть от локтя, высота кистей, колено в махе, подъём стопы, наклон корпуса, груди, шеи и головы |
-| `transfer_cues.py` | что меняет перенос на `BIP01`: образец Kimodo против тех же кадров после `retarget_soma.py` (и после поздних шагов) — сгиб колен и локтей, стопы и кисти от таза, наклон. Глазами — `scripts/content/anim/blender/soma_view.py` (Kimodo на своём теле) рядом с `gothic_rig.py` |
-| `walk_cues.py` | петля ходьбы по признакам весомой походки: темп и кадры на шаг, ноги врозь, рука от тела, ход таза и корпуса вбок, ход вверх-вниз, поворот бёдер и плеч и их противоход |
-| `gait_defects.py` | **гонять на каждой петле и каждом переходе до съёмки:** 17 признаков с пределами рядом с эталоном (`--ref Gothic=…`, для петель `--loop`): носок под полом и над полом, качание подошвы, стопа едет, носок вверх и вынос ноги перед постановкой, колено назад, рывок колена и сустава, жёсткое опорное колено, прямая рука, взлетающая кисть, шов |
-| `stance_cues.py` | стойка на месте против стойки Gothic `S_RUN`: поза (стопы, вес, колени, кисти, локти, наклоны груди, шеи и головы), сколько в ней движения (таз, грудь, плечи, голова, кисти) и изъяны (ход лодыжки и носка, шов) |
-| `trans_cues.py` | переход между стойкой и петлёй (старт, остановка): время и путь, когда корень встал, расхождение поз и шага на обоих концах, где стоят стопы и сколько скользят, носки под полом, наклон корпуса |
-| `scripts/content/anim/knee_floor.py` | проход, а не замер, но его отчёт говорит, гнётся ли колено назад: наименьший сгиб цепочки `BIP01` до и после, сколько кадров поднято, на сколько сдвинулась стопа |
-| `posture_cues.py` | осанка в беге, старте и остановке против стойки: высота таза, наклон корпуса, колено на постановке и на опоре, сгиб локтя, где ходят кисти; `--series` — по кадрам. В шапке — эталон людей и что было отвергнуто как «высоко и прямо» |
+| `scan_moves.py` | transfers all samples of one move from sets to `BIP01` and measures: path, turn, flight, turn of the pelvis, speed, squat, hands on the ground |
+| `diverse.py` | from suitable samples chooses the most unlike move in the game: poses for normalized time, the choice of the most distant |
+| `finish_levels.py` | brings the sample for 1H levels, as brought to the game set of deviations: level stand, `--ref-below` master, `--clear-sword`, ends; `--warp` phased |
+| `envelope.py`, `timeline.py` | stroke envelope (t10/50/80/95 % path, low, upside down, peak) and phase through frame: hence keys `--warp` |
+| `defects.py` | measured list of flaws in one record |
+| `scan.py` | frame-by-frame table: pelvis, step, turn of hips, head above the pelvis, lowest parts, point; bone jerks, quick ends, feet near the ground |
+| `worldturn.py`, `feet.py`, `d2.py` | flip-flop; foot and knees by frame; joint-twisting |
+| `blender_sheet.py` | frame sheets from Blender with numbers and time, side, front and three-quarter, with a blade |
+| `tile.py`, `strip.py`, `cmpstrip.py` | render-sheet; frame-line a.b; pre/after "stripes" |
+| `variants_bench.py`, `compose_variants.py` | test bench "option next to the move in the game" and a roller-grid of options |
+| `levels_bench.py`, `take_sheet.py`, `compose_ba.py` | three-level; play-list; the video was " \| became a" |
+| `gait_cues.py` | loop running or walking against men's and women's Gothic running: pelvic span, feet apart, wrist bending, elbow hand, hand height, knee in mach, foot lift, body tilt, chest, neck and head |
+| `transfer_cues.py` | what changes the transfer to `BIP01`: the Kimodo pattern versus the same frames after `retarget_soma.py` (and after late steps) - knee and elbow fold, feet and hands from the pelvis, tilt. The eyes have `scripts/content/anim/blender/soma_view.py` (Kimodo on their body) `gothic_rig.py` |
+| `walk_cues.py` | walking loop on the signs of a weighty gait: pace and frames per step, legs apart, hand from the body, pelvis and body movement sideways, up and down, turning hips and shoulders and their opposite approach |
+| `gait_defects.py` | **race on every loop and every transition before shooting:** 17 signs with a limit near the standard (`--ref Gothic=…`, for hinges `--loop`): sock under the floor and above the floor, swinging the sole, foot is moving up and out the leg before staging, knee back, knee and joint jerk, hard back knee, straight hand, soaring hand, seam |
+| `stance_cues.py` | stand in place against the Gothic `S_RUN` stand: (posture foot, weight, knees, hands, elbows, inclinations of the chest, neck)and head, how much movement (pelvis, chest, shoulders, head, hands and) flaws walking (of the ankle and sock, seam) |
+| `trans_cues.py` | transition between the counter and the loop (start, stop): time and path when the root rose, the divergence of postures and steps at both ends, where the feet stand and how many slide, socks under the floor, the inclination of the body |
+| `scripts/content/anim/knee_floor.py` | the pass, not the freeze, but his report says whether the knee bends backwards: the smallest fold of the `BIP01` chain before and after, how many frames are raised, how much the foot has moved |
+| `posture_cues.py` | posture in running, starting and stopping against the rack: pelvic height, tilt of the body, knee on the stage and on the support, elbow bending, where the brushes walk; `--series` — staffed. The hat is a standard of people and that was rejected as "high and straight" |
 
-## Как движок играет ход
+## How the engine plays the move
 
-- **Имя хода.** `MeleeDodge::animationName` собирает его из префикса стойки, вида и направления: `T_1H` + `DASH`, `ROLL` или `ROLLHEAVY` + `B`, `L`, `R` или `F`. Вид зависит от брони: лёгкая — рывок, средняя — перекат, тяжёлая — тяжёлый перекат. Тяжёлый вперёд при включённом таране играет таран, тяжёлый перекат вперёд — только запасной.
-- **Неуязвимость.** Окно неуязвимости движок держит своё, мс от начала: рывок 40–360, перекат 40–470, тяжёлый 40–390 (`OpenGothic/common/game/meleedodge.cpp`). Ход ложится на землю и переворачивается внутри этого окна.
-- **Команды стенда:**
-  - `melee-shadow weapon 1h` даёт меч и талант 2;
-  - `stats 1h <n> talent 0|1|2` ставит уровень;
-  - `ani player T_X` играет запись;
-  - `animinfo S_1HRUN T_X` печатает длину и путь;
-  - `slowmo 3` — замедленная съёмка.
+- **Name of move.** `MeleeDodge::animationName` it is assembled from the prefix of the rack, the form and the direction `T_1H` + `DASH`, `ROLL` or `ROLLHEAVY` + `B`, `L`, `R` or `F`. The type depends on the armor: light - jerk, medium - roll, heavy - heavy roll. Heavy forward with the battering ram on, a ram plays, a heavy roll forward - only a spare one.
+- **Invulnerability.** Window of invulnerability engine holds its, MS from the beginning: snatch 40–360, roll 40–470, heavy 40–390 (`OpenGothic/common/game/meleedodge.cpp`). The course lies on the ground and flips inside this window.
+- **Stand teams:**
+  - `melee-shadow weapon 1h` sword-leading 2;
+  - `stats 1h <n> talent 0|1|2` level-up;
+  - `ani player T_X` playback;
+  - `animinfo S_1HRUN T_X` printer;
+  - `slowmo 3` — slow-motion.
 
-  Стенды снимаются на Mac (`BENCH_HOST=local`), одна игра за раз: `until ! pgrep -x Gothic2Notr >/dev/null; do sleep 5; done`.
+  Stands are shot on Mac (`BENCH_HOST=local`), one game at a time: `until ! pgrep -x Gothic2Notr >/dev/null; do sleep 5; done`.
 
-## Схема
+## Scheme
 
-Ниже переменные:
+Below are the variables:
 
 ```sh
 B="<base>/models"
@@ -80,9 +80,9 @@ S=.agents/skills/own-animations/scripts
 W="<черновик>/<задача>"
 ```
 
-**0. Новый вид хода — сначала исследование** (`AGENTS.md`): эталон с числами, как делают другие, что умеют движок и инструменты. Итог — раздел в отчёте.
+**0. A new kind of move - first study** (`AGENTS.md`): A standard with numbers, as others do, that the engine and tools can do. Bottom line - section in the report.
 
-**1. Источник.** Новый ход генерируй Kimodo по README: `kimodo_moves.py` → `rsync` на `dev-ubuntu` → `run_kimodo.sh`. Если нужны варианты хода, сначала посмотри уже сделанные образцы: их сотни.
+**1. Source.** New move generate Kimodo over README: `kimodo_moves.py` → `rsync` on `dev-ubuntu` → `run_kimodo.sh`. If you need options, first look at the samples already made: there are hundreds of them.
 
 ```sh
 python3 $S/scan_moves.py $B $W fwd '^(roll_forward|forward_\d+m_\d+)$' $W/kimodo/dodge-st0 $W/kimodo/dodge-st2 …
@@ -91,24 +91,24 @@ python3 $S/finish_levels.py $W/src/HUMANS-T_<TAG>.MAN.json $B $W/prev/FA --name 
 python3 $S/variants_bench.py $W/picks.txt $W/var.bench
 ```
 
-Дальше:
-1. Упакуй превью в копию контента — шаг 5.
-2. Сними стенд `variants_bench.py` с `TIMEOUT=900`.
-3. Собери сетку: `uv run -q --with pillow python $S/compose_variants.py …`.
-4. **Подпиши каждый вариант по листу Blender сбоку**, а не по мелким клеткам игры.
-5. Покажи пользователю ролик и раскладку по уровням.
+Next steps:
+1. Pack the preview into a copy of the content - a step 5.
+2. Take down the `variants_bench.py` booth with `TIMEOUT=900`.
+3. Gather a net: `uv run -q --with pillow python $S/compose_variants.py …`.
+4. **Sign each option on the Blender sheet from the side**, not the little cells of the game.
+5. Show the user the video and layout by level.
 
-**2. Доводка с темпом по фазам.** Ориентиры ниже относятся к перекатам. Найди фазы источника: `timeline.py`, `envelope.py`. Поставь ключи `--warp` на фазы: конец приседа, переворот, приземление, подъём. Равномерно не растягивай.
-- **Старт.** Около 0,20 с до 10 % пути, скорость в первом кадре до 1,5 м/с.
-- **Пик.** Переворот не быстрее принятых ходов, пик не выше 6,6 м/с. Время перевороту отдай из приседа и из успокоения в конце.
-- **Конверт.** Длина, путь и окно неуязвимости — как у других вариантов хода. Путь `finish.py` и так приводит к игровому.
-- **Рывок из стойки.** Если на старте рывок даёт подвод из стойки, а не темп, растяни подвод: `--fade 0.24,0.2`.
+**2. Phase-rate refining.** The following references refer to the squashing. Find the source phases: `timeline.py`, `envelope.py`. Put the `--warp` keys in phases: end of squat, flip, landing, lift. Don't stretch evenly.
+- **Start.** About 0,20 s to 10 % of the path, speed in the first frame to 1,5 m / s.
+- **Peak.** The turn is not faster than the moves taken, the peak is not higher than 6,6 m / s. Give the time to the coup from the squat and from the calm at the end.
+- **envelope.** Length, path and window of invulnerability – as with other options. The `finish.py` path leads to the game.
+- **Pull from the rack.** If the start gives a jerk from the rack, not the pace, stretch the wagon: `--fade 0.24,0.2`.
 
 ```sh
 python3 $S/finish_levels.py <src> $B $W/out-raw --name T_1HROLLF --levels novice --warp "0:0,0.12:0.20,0.48:0.68,0.76:0.92,1.08:1.12"
 ```
 
-**3. Лист кадров и список изъянов.**
+**3. Staffing list and flaw list.**
 
 ```sh
 uv run -q --with pillow python $S/blender_sheet.py $B $W/sheet-novice "перекат вперёд, новичок, до правок" $W/out-raw/HUMANS-T_1HROLLF.MAN.json
@@ -116,13 +116,13 @@ python3 $S/defects.py $B $W/out-raw/HUMANS-T_1HROLLF.MAN.json $B/HUMANS-S_1HRUN.
 python3 $S/scan.py $B $W/out-raw/HUMANS-T_1HROLLF.MAN.json $B/HUMANS-S_1HRUN.MAN.json
 ```
 
-- Просмотри каждый кадр сбоку и в три четверти. Пересчитай числа там, где глаз видит странное.
-- Пройди список скилла [`move-principles`](../move-principles/SKILL.md): замах, вес, дуги, догон, ритм, силуэт. Числа изъянов не говорят, хорошо ли ход смотрится. Каждое «нет» добавь в таблицу с пометкой «вид».
-- Пользователю пришли листы, уменьшенные до 2400 px (`sips -Z 2400`), и таблицу: № | изъян | кадры | замер | правка.
-- Отдельно перечисли, что не трогаешь как форму хода: например, ногу, вскинутую на нырке.
-- Жди подтверждения.
+- View each frame sideways and in three-quarters. Count the numbers where the eye sees the strange.
+- Pass the list of skills [`move-principles`](../move-principles/SKILL.md): swing, weight, arcs, dogon, rhythm, silhouette. The number of flaws does not tell if the move looks good. Add "each" no to the table marked "view".
+- The user received sheets reduced to 2400 px (`sips -Z 2400`), and table: No | flaw | frames | measurement | editing.
+- Separately listed that you do not touch as a form of movement: for example, a leg thrown up on a dive.
+- Wait for confirmation.
 
-**4. Правки.** Время правится ключами `--warp` (шаг 2 заново), позы — файлом правок. Его формат описан в шапке `fix_layer.py`.
+**4. Editing.** Time is ruled by `--warp` keys (2 step again), poses - edit file. Its format is described in the cap `fix_layer.py`.
 
 ```json
 {"stance": "HUMANS-S_1HRUN", "fixes": [
@@ -136,97 +136,97 @@ python3 $S/scan.py $B $W/out-raw/HUMANS-T_1HROLLF.MAN.json $B/HUMANS-S_1HRUN.MAN
 python3 scripts/content/anim/fix_layer.py $B $W/out-raw/HUMANS-T_1HROLLF.MAN.json $W/fixes-novice.json $W/out/HUMANS-T_1HROLLF.MAN.json
 ```
 
-После каждой правки снова прогони `defects.py`: правка не должна родить новый изъян, особенно клинок в земле или в ноге. Когда числа чистые, сними лист после правок.
+After each edit, run `defects.py` again: the edit should not give birth to a new flaw, especially a blade in the ground or in the leg. When the numbers are clean, remove the sheet after editing.
 
-**5. Съёмка в игре.**
-1. В новом черновике создай копию моделей с тем же расположением индекса `content/models/models.json`. Выполни `mkdir -p "$W/content" && cp -R ~/.local/share/gothic-ai/content/models "$W/content/"`.
-2. На каждую модель — пакет `{"model": "HUMANS", "script": "HUMANS.MSB", "animations": [{"file": "/abs/HUMANS-T_1HROLLF.MAN.json"}]}`. Упакуй: `python3 scripts/content/anim/content_pack.py $W/content $W/pack-HUMANS.json`, сверь `cmp` записей `.bin`.
-3. Сценарий: `python3 $S/levels_bench.py T_1HROLLF $W/look.bench` (для ходов вбок — `--side`).
-4. Два прогона, «было» с контентом игры и «стало» с копией:
+**5. Shooting in play.**
+1. In a new draft, create a copy of models with the same index location `content/models/models.json`. Perform `mkdir -p "$W/content" && cp -R ~/.local/share/gothic-ai/content/models "$W/content/"`.
+2. For each model, a package `{"model": "HUMANS", "script": "HUMANS.MSB", "animations": [{"file": "/abs/HUMANS-T_1HROLLF.MAN.json"}]}`. Pack: `python3 scripts/content/anim/content_pack.py $W/content $W/pack-HUMANS.json`, check `cmp` records `.bin`.
+3. Scenario: `python3 $S/levels_bench.py T_1HROLLF $W/look.bench` (for sideways moves — `--side`).
+4. Two runs, "was" with the game's content and "became" with a copy:
 
 ```sh
 TIMEOUT=900 WORLD=NEWWORLD.ZEN BENCH_HOST=local OPENGOTHIC_CONTENT=$HOME/.local/share/gothic-ai/content scripts/bench.sh $W/look.bench $W/bench-old
 TIMEOUT=900 WORLD=NEWWORLD.ZEN BENCH_HOST=local OPENGOTHIC_CONTENT=$W/content scripts/bench.sh $W/look.bench $W/bench-new
 ```
 
-**6. Просмотр и ролик.**
-- Каждый дубль просмотри по кадрам: `take_sheet.py` с шагом 0,08 с. Для клинка и стоп — `--crop 280:300:260:140 --tile 168,180 --start <с>`.
-- Посмотри `anim pop` в `report.md` стенда: скачок позы на переходе в стойку и обратно.
-- Собери ролик: `compose_ba.py <bench-old> <bench-new> labels.json <abs out.mp4>`.
-- Пришли ролик (до 30 МБ, иначе сожми) и таблицу «было → стало» по каждому уровню. Отдельно напиши, что не исправлено.
+**6. View and video.**
+- Each take is viewed by frames: `take_sheet.py` with step 0,08 s For blade and stop — `--crop 280:300:260:140 --tile 168,180 --start <с>`.
+- Watch `anim pop` in `report.md` test bench: jump pose on the transition to the test bench and back.
+- Collect a roller: `compose_ba.py <bench-old> <bench-new> labels.json <abs out.mp4>`.
+- Came the video (up to 30 MB, otherwise compress) and the table "was → became" for each level. Separately write what is not corrected.
 
-**7. Приёмка.**
-1. Зафиксируй решение пользователя по показанной версии. При поручении установить принятую версию упакуй записи в `~/.local/share/gothic-ai/content` и сверь `cmp`. Для сдачи и учёта рабочей версии используй [asset-manifest](../asset-manifest/SKILL.md).
-2. Допиши в отчёт раздел хода: список, правки, таблицу замеров, что не исправлено, слова пользователя с датой. Решение дополни в «Решения пользователя».
-3. Положи записи, списки правок, листы и ролики на хранилище с `README.md`.
-4. Если поручена доставка кода и отчёта в `main`, следуй [правилам PR](../gothic-pr-review/SKILL.md).
+**7. Acceptance.**
+1. Record the user's decision according to the shown version. When instructed to install the accepted version, pack entries in `~/.local/share/gothic-ai/content` and check `cmp`. Use the working version to check and take into account the working version [asset-manifest](../asset-manifest/SKILL.md).
+2. Add to the report the section of the move: list, edits, table of measurements, which is not corrected, user words with date. Add the solution "to the User Solutions".
+3. Put the records, edit lists, sheets and rollers on the vault with `README.md`.
+4. If you are tasked with delivering code and report to `main`, follow [rules PR](../gothic-pr-review/SKILL.md).
 
-## Изъяны: как найти и чем править
+## Flaws: How to find and how to rule
 
-| Изъян | Как видно | Правка |
+| Flaw | You can see | Change |
 |---|---|---|
-| Старт с места рывком (g-перегрузка), переворот за 2 кадра | `defects.py`: скорость f0→1, ускорение за 0,24 с; `envelope.py` | время: `--warp` по фазам |
-| Рывок на старте от подвода из стойки | голова и остриё 20–50 см за кадр в кадрах 1–2 при ровном источнике | `--fade 0.24,0.2` |
-| Стопа едет по земле | `defects.py` «sliding», `feet.py` | `step` из кадра, где стопа стоит, в кадр, где встанет; `lift` 6–10 см |
-| Носок в земле | «under the floor: TOE0» | `soles` на весь ход, `clear` 3 |
-| Колено или локоть под землёй | «under the floor: CALF/FOREARM» | `joint_clear` у `step`, `lift`, `tuck`; `lift` с `cm 0` поднимает локоть без сдвига кисти |
-| Нога выброшена прямо | лист | `tuck` |
-| Стопа проворачивается на земле | лист, `feet.py` | `lift` на время поворота |
-| Кость дёргается | `worldturn.py`: поворот в мире за кадр | `calm` |
-| Клинок перескакивает с одной стороны тела на другую | поворот руки с мечом 150–180° за кадр, остриё 100+ см за кадр | `hold`: рука держит позу кадра относительно груди |
-| Правка шеи или груди сдвинула руку с мечом | клинок ниже, чем до правки | `keep` для `BIP01 R CLAVICLE` (и `L`) на том же окне |
-| Колено после шага задевает клинок | `defects.py` «closest to the body» < 0 | `rot` `BIP01 R UPPERARM`, `space: model`, 8–10° на окне |
-| Шаг родил скачок колена | «bone turns > 60°: CALF» на краю окна | сдвинь края окна шага на кадр |
-| Носок в земле у отвесной стопы (присед на носках) | `feet.py`: стопа на 20–30 см, носок под полом | `lift` всей стопы, `soles` только на кадры, где стопа не отвесна |
-| Стопа хлопает на верху колеса или кувырка | `worldturn.py --bones "BIP01 R FOOT"` 60–80° за кадр, `d2.py` носок 40–55 см | `calm` стопы, sigma 2,5 |
-| Голова мотается, когда корпус сам поворачивается на 30–37° за кадр | `worldturn.py` голова на 10–15° быстрее `SPINE2` | `calm` шеи и головы, sigma 2,5, окно шире на кадр, `keep` обеих ключиц |
-| Задняя стопа после колена поворачивается в стойку на месте | конец хода: голеностоп стоит, носок метёт 13–30 см за кадр; направление стопы (носок к голеностопу) за 2–3 кадра меняется на 150–180° | `step` на 6 кадров из последнего кадра, где стопа лежит, высотой 16–22 см: при 6–8 см носок проходит в 7–9 см над землёй |
-| Сглаживание руки с мечом опустило клинок | «blade lowest» стал меньше 0 | окно `calm` уже, `lift` руки с мечом на 8 см на том же окне |
-| Корпус уходит в пол, когда катится через плечо | По кадрам относительно пола: плечо и локоть ниже пола на 10–13 см, у принятых перекатов не ниже −6 | `raise` на 12–16 см (только высота корня, путь тот же); кисть на земле вернуть `lift` той руки с отрицательным `cm` и `joint_clear 3` |
-| Бег читается как женский: кисти висят, таз качается вверх-вниз | `gait_cues.py`: сгиб запястья, размах таза, кисть от локтя против мужского и женского бега Gothic (`HUMANS_BABE`) | `wrist` с `max` 10; `pelvis` с `roll` 0,5; в петле — `"loop": true` |
-| Бег — лёгкая трусца, пятка низко | колено в махе 81–104°, стопа на 22–35 см; у Gothic 129° и 62 см | `rot` голени, ось `[0, 1, 0]`, `local`, 28–32° на окне маха: от отрыва носка до вершины маха и назад до выноса голени |
-| Голова «клюёт» на бегу | наклон головы в мире за цикл 10° и до 4° за кадр; у Gothic 6° и 1,6° за кадр | `steady` для `BIP01 NECK` и `BIP01 HEAD`, `share` 0,4, и `keep` обеих ключиц |
-| Бегун сутулый, голова впереди груди | `gait_cues.py`: наклон вперёд груди, шеи и оси головы против стойки Gothic `S_RUN` (грудь −8,6°, шея +11,4°, голова 0°) | `rot` каждого позвонка, шеи и головы вокруг поперечной оси (`space: model`), до формы стойки с наклоном от поясницы; ключицы — `keep` |
-| Колено выгибается назад в конце переноса и на постановке ноги, на новом теле щёлкает (ходьба Kimodo) | отчёт `knee_floor.py`: `least_before` меньше 10° при 13,5° в позе привязки; у ходьбы Kimodo 0,6° | `knee_floor.py --loop` на готовую петлю, до `run_style.py`; стопа сдвигается не больше чем на 0,6 см |
-| «Тянет носок, как строевым шагом» (ходьба Kimodo) | `gait_defects.py`: носок выше пола в конце переноса 15 см и стопа задрана на 28° при 5 см и 7° у Gothic | `move` стопы назад и вниз (`by` 0, −4, −6) и `rot` стопы в окне конца переноса |
-| «Ступни болтаются, проваливается сквозь поверхность» | `gait_defects.py`: носок под полом 2 см, над полом 2 см, подошва качается на 12° (у Gothic 6°) | `tread` на всё время, пока стопа на земле |
-| Конец остановки шага расходится со стойкой на 10 см, стопа доезжает | `trans_cues.py`: `end pose` 10 см при закреплённой опорной стопе | `trans_clip.py --plant`: тело приходит к стопе |
-| Стойка не дышит | `stance_cues.py`: период наклона груди равен длине петли, а не 3–5 с | `breath`: 2 вдоха на петлю 6 с, `chest` 1,5–2,5, `shoulders` 0,7–1,2; в игру принято слабое — 1,5 и 0,7 |
-| Средняя поза образца стойки ушла от стойки Gothic (носки, локти, перекрученная рука) | `stance_cues.py` против `S_RUN`; скачок позы на старте бега вдвое больше | `loop_idle.py --onto`: движение образца на позе Gothic |
+| Start from the spot by jerk (g-overload), a coup for 2 frame | `defects.py`:  f0→1, acceleration per 0,24 s; `envelope.py` | time: `--warp` by phase |
+| Starting from the sling from the sling | head and sharpness 20–50 cm per frame in 1–2 frames at a flat source | `--fade 0.24,0.2` |
+| The foot is on the ground | `defects.py` "sliding", `feet.py` | `step` from the frame where the foot stands, to the frame where it stands; `lift` 6–10 cm |
+| Sock in the ground | "under the floor: TOE0" | `soles` full-time, `clear` 3 |
+| Knee or elbow underground | "under the floor: CALF/FOREARM" | `joint_clear` at `step`, `lift`, `tuck`; `lift` with `cm 0` raises the elbow without shifting the hand |
+| Leg's out straight | sheet | `tuck` |
+| The foot is twisting on the ground | sheet, `feet.py` | `lift` turn-round |
+| Bone twitching | `worldturn.py`: flip-flopping | `calm` |
+| The blade jumps from one side of the body to the other | turning the hand with the sword 150–180° per frame, the point of 100 + cm per frame | `hold`: hand holds the frame pose relative to the chest |
+| The right of the neck or chest moved his hand with a sword | blade lower than before the edit | `keep`  `BIP01 R CLAVICLE` (and `L`) on the same window |
+| Knee after step hits blade | `defects.py` "closest to the body" < 0 | `rot` `BIP01 R UPPERARM`, `space: model`, 8–10° window-light |
+| Step gave birth to knee jump | "bone turns > 60°: CALF" window-side | slide the edges of the step window into the frame |
+| Sock in the ground at the sheer (foot squat on toes) | `feet.py`: foot on 20–30 cm, sock under the floor | `lift` entire foot, `soles` only on frames where the foot is not steep |
+| The foot slams on top of the wheel or roller coaster | `worldturn.py --bones "BIP01 R FOOT"` 60–80° per frame, `d2.py` sock 40–55 cm | `calm` foot, sigma 2,5 |
+| Head reels when the body itself turns to 30–37° per frame | `worldturn.py` head-on 10–15° faster `SPINE2` | `calm` neck and head, sigma 2,5, window wider per frame, `keep` of both collarbone |
+| The back foot after the knee turns into a rack in place | end of turn: ankle stands, sock sweeps 13–30 cm per frame; the direction of the foot (toe to ankle) for 2–3 frame changes to 150–180° | `step` on 6 frames from the last frame, where the foot lies, the height of 16–22 cm: at 6–8 cm the sock passes in 7–9 cm above the ground |
+| Smoothing the hand with the sword lowered the blade | "blade lowest" lessened 0 |  `calm` window is already, `lift` hand with sword on 8 cm on the same window |
+| Body goes to the floor as it rolls over its shoulder | According to the frames relative to the sex: shoulder and elbow below the floor on 10–13 cm, the accepted rolls are not lower −6 | `raise`  12–16 cm (only root height, same path); hand on the ground return `lift` to the hand with negative `cm` and `joint_clear 3` |
+| Running reads like a woman's: brushes hang, pelvis swings up and down | `gait_cues.py`: wrist flexion, pelvic swing, elbow hand against male and female running Gothic (`HUMANS_BABE`) | `wrist` with `max` 10; `pelvis` with `roll` 0,5; looped — `"loop": true` |
+| Running is a light jock, heel low | knee in mach 81–104°, foot on 22–35 cm;  Gothic 129° and 62 cm | `rot` tibia, axis `[0, 1, 0]`, `local`, 28–32° on the mach window: from the sock to the top of the mach and back to the lower leg removal |
+| Head "pitting" on the run | head tilt in the world over 10° cycle and up to 4° per frame;  Gothic 6° and 1,6° per frame | `steady`  `BIP01 NECK` and `BIP01 HEAD`, `share` 0,4, and `keep` of both clavicles |
+| Runner slouched, head ahead of chest | `gait_cues.py`: tilt forward of chest, neck and head axis against the Gothic `S_RUN` strut ( −8,6° chest, +11,4° neck, head 0°) | `rot` each vertebra, neck and head around the transverse axis (`space: model`), to the shape of the waist-tilted rack; collarbone — `keep` |
+| The knee arches backwards at the end of the transfer and at the setting of the leg, on the new body clicks (walking Kimodo) |  `knee_floor.py`: `least_before` less than 10° at 13,5° in anchor position; walking Kimodo 0,6° | `knee_floor.py --loop` on the loop, before `run_style.py`; the foot is moved no more than by 0,6 cm |
+| "He pulls his sock like a" (stride Kimodo) | `gait_defects.py`: the sock above the floor at the end of the transfer of 15 cm and the foot is uprooted on 28° at 5 cm and 7° y Gothic | `move` back and down (`by` 0, −4, −6) and `rot` foots at the end of transfer window |
+| "The feet dangle, fall through the surface" | `gait_defects.py`: sock under the floor 2 cm, above the floor 2 cm, the sole is swinging on 12° (y Gothic 6°) | `tread` all the time while the foot is on the ground |
+| The end of the stop step diverges from the counter on 10 cm, the foot reaches | `trans_cues.py`: `end pose` 10 cm with the support foot fixed | `trans_clip.py --plant`: body comes to foot |
+| Stand's not breathing | `stance_cues.py`: the period of breast inclination is equal to the length of the loop, not 3–5 s | `breath`: 2 loop-in 6 s, `chest` 1,5–2,5, `shoulders` 0,7–1,2; the game is played with a weak 1,5 and 0,7 |
+| The average pose of the sample rack left the Gothic (rack socks, elbows, twisted hand) | `stance_cues.py` against `S_RUN`; jumping-off | `loop_idle.py --onto`: posture Gothic |
 
-## Ориентиры по принятым ходам
+## Guidelines for progress made
 
-Это ограничители, а не цель.
+They're limiters, not targets.
 
-| Мера | Принятые перекаты |
+| Mera | Accepted rollovers |
 |---|---|
-| Длительность | 1,12–1,20 с (было 0,88: сжатие давало 10–11 g) |
-| Скорость в первом кадре | 0,4–1,5 м/с |
-| Ускорение в первые 0,24 с | до 3,6 g |
-| Пик скорости таза | 4,6–6,6 м/с |
-| Поворот таза за кадр | до 40° |
-| Поворот головы в мире за кадр | до 40°; в колесе бойца 41° |
-| Носок, колено, локоть, кисть | над полом, носок через `soles` на 3 см |
-| Клинок | не ниже 5 см над ровным полом и не в теле; на стенде земля неровная, 7 см у бойца касались склона |
-| Стопа на земле | до 6–8 см за кадр, в первом кадре шага до 9 |
-| Скачок позы в игре на переходе | 15–31 см; у оригинального отскока 18–21, у мастера назад 48 |
-| Тяжёлые перекаты | 1,4 с, 2,2 м; к 0,39 с (конец неуязвимости) 16–31 % пути; пик 2,3–3,8 м/с; рывок до 1,6 g |
+| Duration | 1,12–1,20 s (was 0,88: compression gave 10–11 g) |
+| Speed in the first frame | 0,4–1,5 m/s |
+| Acceleration in the first 0,24 s | up to 3,6 g |
+| Peak pelvic speed | 4,6–6,6 m/s |
+| Turning the pelvis over the frame | up to 40° |
+| Turning the head off the frame | up to 40°; fighter-wheel 41° |
+| Sock, knee, elbow, hand | over the floor, sock through `soles` at 3 cm |
+| Blade | not lower than 5 cm above the flat floor and not in the body; in the test environment the ground is uneven, 7 cm the fighter touched the slope |
+| Foot on the ground | up to 6–8 cm per frame, in the first frame of the step to 9 |
+| The jump of the pose in the game on the transition | 15–31 cm; the original 18–21 bounce, the master back 48 |
+| Heavy rolls | 1,4 s, 2,2 m;  0,39 s (end of invulnerability) 16–31 % path; peak 2,3–3,8 m/s; leap 1,6 g |
 
-## Грабли
+## Grabbley
 
-- **Клинок лежит вдоль −X слота `ZS_RIGHTHAND`.** Меши `.glb` отражены по X, по ним ось не брать: с осью +X клинок 2026-11-02 уходил под землю на 74 см, и этого никто не видел. Клинок входит в каждый список изъянов: 2026-11-04 список новичка мерил только стопы, колени и кисти и пропустил прокрутку меча.
-- **Обе ключицы крепятся к `BIP01 NECK`.** Правка шеи поворачивает обе руки, поэтому вместе с ней ставь `keep`.
-- **Плечи у скелетов стоят по-разному и в покое.** Плечевой сустав у Gothic в стойке на 9° впереди корня ключицы, у Kimodo — на 15° позади, у тела MPFB — на 2° позади. Перенос копирует направления костей, поэтому до 2026-11-12 позы Gothic сводили Kimodo плечи в грудь, а его свободный бег приходил на `BIP01` с плечами, отведёнными назад. Теперь `retarget_soma.py` переводит ключицу «из покоя в покой» в обе стороны (`--clavicles copy` — старый перенос). Ход, сделанный раньше, при переделке даст другие плечи.
-- **Местный поворот кости преувеличивает рывок,** если ребёнок гасит поворот родителя. У шеи новичка местных 98° за кадр, у головы в мире — 65°. Судит `worldturn.py`.
-- **`--clear-sword` ищет чистую позу в каждом кадре отдельно.** В нижней точке переворота он может перекинуть клинок на другую сторону за кадр. `calm` после этого увёл клинок на 40 см в землю, помог `hold`.
-- **`step` ноги, пока колено стоит на земле,** проворачивает плоскость колена: у мастера вперёд бедро повернулось на 131° за кадр. Шаг такой ноги ставь только после того, как колено поднялось, а `soles` этой стопы на кадры на колене не давай.
-- **Стойка мастера `HUMANS_1HST2-S_1HRUN` не пишет правую стопу.** Поэтому мастеру `--ref-below`, а пол — по носкам, которые стойка пишет: `common.floor_of`, как в `fix_layer.py`.
-- **Kimodo держит носки вытянутыми.** Ключ стойки набора 2026-11-01 дал носки вниз на 79–89°, и посреди хода носок уходит в пол. Лечит `soles`.
-- **Сжатие времени рождает перегрузки и проворот на колене.** Растягивай по фазам и сверяй пик с принятыми ходами.
-- **Подпись варианта — только по листу Blender сбоку.** Вариант C переката вперёд, подписанный «низкий кувырок», оказался прыжком в скольжение на спину: таз ни разу выше головы. Это нашлось только на шаге списка, и выбор мастера пришлось вернуть пользователю.
-- **`soles` на отвесной стопе прыгает.** Правка наклоняет стопу вокруг её оси вперёд, а у отвесной стопы эта ось меняет знак от кадра к кадру: носок прыгал на 30 см за кадр (новичок вправо, 2026-11-04).
-- **`joint_clear` у колена, которое стоит на земле, рвёт ногу.** Плоскость колена поворачивается за один кадр: бедро и голень 60° за кадр. Пока колено стоит на земле, ставь `lift` или `step` без `joint_clear`.
-- **Один ход — один стенд, уровни по возрастанию.** Стенд «влево и вправо подряд» снял новичка вправо сразу после мастера, и новичок сыграл запись мастера: накладка мастера осталась после `stats 1h 10 talent 0`. Причина не найдена; отдельная проверка показала, что понижение уровня накладку снимает. Сверяй строку `animinfo` каждого дубля: `tr` и `hips … at frames` нового варианта отличаются от старого.
-- **`scripts/bench.sh` по умолчанию убивает игру через 300 с.** Стенды вариантов и уровней — с `TIMEOUT=900`.
-- **ffmpeg concat читает относительные пути от файла списка.** В `compose_*.py` выход передавай абсолютным путём.
-- **Мелкие правки не ищи подбором вслепую.** После второго непринятого круга по одному элементу — разбор причины (`AGENTS.md`). Шаг может загнать колено в клинок, сглаживание шеи — опустить меч: после каждой правки мерь всё заново.
+- **The blade lies along the −X slot `ZS_RIGHTHAND`.**  `.glb` bags are reflected by X, they do not take the axis: with the +X axis, the 2026-11-02 blade went underground to 74 cm, and no one saw this. Blade is on every flaw list: 2026-11-04 rookie list measured only feet, knees and hands and missed scrolling sword.
+- **Both clavicles are attached to `BIP01 NECK`.** The neck is straightened with both hands, so put it together `keep`.
+- **The shoulders of skeletons are different and at rest.** The shoulder joint in Gothic in the 9° stand in front of the clavicle root  Kimodo is behind 15°, MPFB is behind 2°. The transfer copy the direction of the bones, so before 2026-11-12, the Gothic postures reduced the Kimodo shoulders to the chest, and its free run came on `BIP01` with the shoulders set back. Now `retarget_soma.py` transfers the collarbone "from rest to rest" in both directions (`--clavicles copy` - old transfer). The move made earlier, when reworked, will give other shoulders.
+- **Local bone twist exaggerates jerk,** if the child is turning the parent. The neck of a newcomer local 98° per frame, at the head in the world — 65°. Judith `worldturn.py`.
+- **`--clear-sword` looks for a clean pose in each frame separately.** At the bottom of the coup, he can sling the blade to the other side off-screen. `calm` then he took the blade on 40 cm into the ground, helped `hold`.
+- **`step` legs while knee is on the ground,** turns the plane of the knee: the master’s hip turned forward on 131° per frame. Step such a foot only after the knee has risen, and the `soles` of this foot on the frames on the knee do not let.
+- **The `HUMANS_1HST2-S_1HRUN` Master's Stand Does Not Write Right Foot.** Therefore, the master `--ref-below`, and the floor - on the socks, which the rack writes: `common.floor_of`, as in `fix_layer.py`.
+- **Kimodo keeps socks outstretched.** The key of the 2026-11-01 set rack gave the socks down on the 79–89°, and in the middle of the move the socks go to the floor. Healing `soles`.
+- **Time compression creates overload and a tilt on the knee.** Stretching in phases and checking the peak with the accepted moves.
+- **Signature of the option - only on the Blender sheet on the side.** The C variant of rolling forward, signed "low rollercoaster", turned out to be a jump in a slide on the back: the pelvis is never higher than the head. This was found only at the step of the list, and the choice of the master had to be returned to the user.
+- **`soles` hops on a steep foot.** The edit tilts the foot around its axis forward, and at the sheer foot this axis changes the sign from frame to frame: the sock jumped on 30 cm per frame (newcomer to the right, 2026-11-04).
+- **`joint_clear` the knee that is on the ground, tears the leg.** Knee plane rotates in one frame: thigh and tibia 60° per frame. While the knee is on the ground, put `lift` or `step` without `joint_clear`.
+- **One move - one test bench, levels by increase.** The test bench "left and right in a row" removed the beginner to the right immediately after the master, and the beginner played the master's record: the master's overlay remained after the master's `stats 1h 10 talent 0`. No reason found; A separate check showed that lowering the level of the lining removes. Check the `animinfo` line of each take: `tr` and `hips … at frames` of the new variant are different from the old one.
+- **`scripts/bench.sh` default kills the game through 300 s.** Stands of options and levels - c `TIMEOUT=900`.
+- **ffmpeg concat reads relative paths from the list file.** In `compose_*.py`, transmit the output in an absolute way.
+- **Don’t look for small edits by blindly selecting.** After the second unaccepted circle on one element - analysis of the cause (`AGENTS.md`). Step can drive the knee into the blade, smoothing the neck - lower the sword: after each edit, measure everything again.

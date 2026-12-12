@@ -1,216 +1,216 @@
-# Как учат персонажей выбирать направление: обзор и что взять нам
+# How characters learn to choose a direction and which approaches apply here
 
-Обзор от 2026-10-20 к [`navigation.md`](navigation.md). Охвачены четыре области:
+Overview of 2026-10-20 to [`navigation.md`](navigation.md). Four areas covered:
 
-- **Воплощённый ИИ:** Habitat, Gibson, AI2-THOR.
-- **Робототехника:** привилегированный учитель → ученик, локомоция, паркур.
-- **Игровая индустрия:** Ubisoft, EA, Microsoft, DeepMind, OpenAI, Embark, Sony.
-- **Ловушки имитации** и переход от имитации к RL.
+- **The embodied AI:** Habitat, Gibson, AI2-THOR.
+- **Robotics:** privileged teacher → student, locomotion, parkour.
+- **The gaming industry:** Ubisoft, EA, Microsoft, DeepMind, OpenAI, Embark, Sony.
+- **Imitation traps** and the transition from imitation to RL.
 
-Каждая работа открыта по ссылке, числа взяты из самих статей. Исключения: «Impossibly Good Experts» прочитана только по аннотации; ARC Raiders — по пересказу доклада; железо GT Sophy — по прессе.
+Each work is open by reference, numbers are taken from the articles themselves. Exceptions: "Impossibly Good Experts" read only from the abstract; ARC Raiders — report-retelling;  GT Sophy iron - press release.
 
-Пересчёт бюджета всюду один: наши **≈2,5 тыс. решений/с** — это **≈9 млн в час, ≈200 млн в сутки**.
+The budget is always the same: our **≈2,5 thousand decisions/s** is the **≈9 million per hour, ≈200 million per day**.
 
-## Главное
+## Mainstream
 
-1. **Наша схема — стандартная для поля.** Свои лучи → эгоцентричная карта памяти → рекуррентная политика.
-   - Ubisoft: локальная 3D-занятость + лучи + LSTM.
-   - EA в Battlefield 6: карта занятости 50×50 дешевле 24 лучей, 14 против 27 мкс.
-   - Habitat: глубина + GRU.
+1. **Our scheme is standard for the field.** Self-centered memory card → recurrent politics.
+   - Ubisoft: local 3D employment + rays + LSTM.
+   - EA  Battlefield 6: 50×50 employment card cheaper than 24 rays 14 vs. 27 µs.
+   - Habitat: depth + GRU.
 
-   Мы идём не в сторону.
-2. **Все наши провалы — известные болезни с известными лекарствами:**
-   - «копирующий» ученик;
-   - обвал DAgger при β=0;
-   - разрыв знаний учителя и ученика;
-   - спад PPO после итерации 35;
-   - редкие прыжки.
+   We're not going away.
+2. **All our failures are known diseases with known drugs:**
+   - " copy-pupil;
+   - collapse of DAgger at β=0;
+   - teacher-student gap;
+   -  PPO decline after iteration 35;
+   - jumping.
 
-   Сводная таблица ниже.
-3. **Честный учитель — верное направление, и это сильнее всего подтверждено данными.**
-   - В PIRLNav BC на демонстрациях кратчайшего пути дал **6,4%** успеха, на демонстрациях исследующего агента — **44,9%**, на человеческих — **64,1%**.
-   - Навмеш-учитель v2 — это «кратчайший путь». v3 по памяти — это «исследующий агент».
-4. **Для обходов к видимым объектам надёжнее всего гибрид:** планировщик по своей карте даёт подцель, выученный контроллер ведёт тело.
-   - GameRLand3D (Ubisoft): **69,6% → 85,9%** на новых картах.
-   - Active Neural SLAM: **0,95 против 0,64**.
-   - Gervet: в реальном мире **90% против 23%** у сквозной сети.
+   Summary table below.
+3. **An honest teacher is the right direction, and this is most strongly supported by the data.**
+   -  PIRLNav BC in shortest-track demonstrations gave **6,4%** success, in demonstrations of the research agent - **44,9%**, on human — **64,1%**.
+   - Navmesh teacher v2 is the "shortest way". v3 in memory, it is "a research agent".
+4. **For bypasses to visible objects, the most reliable hybrid:** the planner gives a sub-goal on his map, the learned controller leads the body.
+   - GameRLand3D (Ubisoft): **69,6% → 85,9%** new-card.
+   - Active Neural SLAM: **0,95 against 0,64**.
+   - Gervet: in the real world, **90% against 23%** is a cross-cutting network.
 
-   Наш v3 уже такой планировщик и использует только память NPC. Это вопрос решения, см. [последний раздел](#что-решить).
-5. **Движущуюся цель планировщик не предсказывает — здесь нужен RL.**
-   - Habitat 3.0 учил следование за человеком наградой «полосы» примерно на 200 млн шагов, у нас это сутки.
-   - Ubisoft и EA учили навигацию с прыжками на 100–300 млн кадров, у нас это 0,5–1,5 суток.
-   - Миллиардные бюджеты паркура нам недоступны.
+   Our v3 is already such a scheduler and uses only memory NPC. It's a matter of decision, see. [last section](#what-to-decide).
+5. **The planner does not predict the moving goal - here you need to RL.**
+   - Habitat 3.0 he taught following a person with a "strip" reward for about 200 million steps, we have this day.
+   - Ubisoft  EA has been taught to navigate with jumps on 100–300 million frames, we have 0,5–1,5 days.
+   - Billion-dollar parkour budgets are not available to us.
 
-## Наши провалы и что делает поле
+## Our Failures and What the Field Does
 
-| Что у нас | Известная причина | Что помогает | Где |
+| What do we have | Known cause | What helps | Location |
 |---|---|---|---|
-| BC копировал прошлое действие и не возвращался на путь | Каузальная путаница. Из истории наблюдений можно угадать прошлое действие учителя, и сеть копирует его. У нас прошлые клавиши не подаются, но GRU видит сдвиг лучей и карт | **DAgger** — это и есть лечение. Плюс **взвешивание точек смены действия**: вес N/n_I там, где метка ≠ прошлому исполненному действию; Habitat-Web делает так во всех опытах. Плюс шум в исполнении учителя с меткой-исправлением (DART). Ключевые кадры (Wen 2021): кадрам, где прошлое действие плохо предсказывает следующее, вес ×5 | [de Haan 2019](https://arxiv.org/abs/1905.11979), [Wen 2020](https://arxiv.org/abs/2010.14876), [Wen 2021](https://arxiv.org/abs/2106.06452), [Wijmans 2019](https://arxiv.org/abs/1904.03461), [DART](https://arxiv.org/abs/1703.09327), [ChauffeurNet](https://arxiv.org/abs/1812.03079) |
-| DAgger при β=0 обвалился | Ранний ученик сидит в упорах, где метки бесполезны. Навмеш-учитель там подсказывал то, чего ученик не видит | **β по состоянию, а не общий.** Учитель берёт управление при упоре или уходе от морковки; пол β≈0,1. Копить данные всех раундов. С честным учителем метки в упорах становятся выполнимыми | [DAgger](https://arxiv.org/abs/1011.0686), [SafeDAgger](https://arxiv.org/abs/1605.06450), [EnsembleDAgger](https://arxiv.org/abs/1807.08364), [CMP](https://arxiv.org/abs/1702.03920) |
-| Учитель знает больше ученика | «Разрыв имитации»: ответы эксперта невыполнимы при знаниях ученика | Сделать учителя честным: у нас это v3, формально — A2D. Или **ADVISOR**: вес имитации по состоянию w = exp(−α·KL(учитель ‖ вспомогательная голова)). Где ученику не угнаться, w→0 и работает RL. PointNav: **88,2% против 78,2%** у фиксированной смеси | [ADVISOR](https://arxiv.org/abs/2007.12173), [A2D](https://arxiv.org/abs/2012.15566), [Walsman 2023](https://mlanthology.org/iclr/2023/walsman2023iclr-impossibly), [COSIL](https://arxiv.org/abs/2211.01991) |
-| PPO: лучшее на 35, к 50-й валидация 43 → 29, idle 41,72% | Подробно в следующей таблице. Совпадают три известные причины: забывание, высокий LR актёра и «выгодное стояние» | Рецепт PIRLNav/VPT/Kickstarting, раздел [«PPO заново»](#2-ppo-заново-после-bc3) | [PIRLNav](https://arxiv.org/abs/2301.07302), [Wołczyk 2024](https://arxiv.org/abs/2402.02868), [VPT](https://arxiv.org/abs/2206.11795), [Kickstarting](https://arxiv.org/abs/1803.03835) |
-| Выборка лучше argmax (41 против 33–35 из 60) | Ожидаемо: при частичной наблюдаемости стохастическая политика бывает строго лучше любой детерминированной, а argmax зацикливается в похожих местах. Оценщик Habitat всегда сэмплирует | Оставить выборку. Подобрать температуру по головам: движение ближе к жадному, манёвры сэмплировать, как в CS:GO-агенте. Оценивать на нескольких seed: ошибка на 41/60 ≈ ±3,6 маршрута | [Singh 1994](https://web.eecs.umich.edu/~baveja/Papers/ML94.pdf), [Habitat evaluator](https://github.com/facebookresearch/habitat-lab/blob/main/habitat-baselines/habitat_baselines/rl/ppo/habitat_evaluator.py), [Pearce 2021](https://arxiv.org/abs/2104.04258) |
-| Прыжки и залезания редки (<1%), нажатия объяснимы входом на 43% | Метки шумные с точки зрения ученика. Перевзвешивание усиливает шум: в Minecraft BC оно не помогло | Сначала **честные метки**: прыжок только когда препятствие видно в своей памяти. Потом отдельная голова манёвра {нет, прыжок, залезть}, окна ±1 с вокруг события ×5, focal loss только на ней. Отдельные эпизоды на препятствия, как в Robot Parkour | [Zhuang 2023](https://arxiv.org/abs/2309.05665), [Kanervisto 2020](https://arxiv.org/abs/2005.03374), [ANYmal Parkour](https://arxiv.org/abs/2306.14874) |
-| Следование 76% в полосе 2–5 м, подход слабый | Учитель не предсказывает цель | RL с наградой полосы, как в Habitat 3.0, и случайные пути и скорости цели: у Luo **2547 против 840** без рандомизации | [Habitat 3.0](https://arxiv.org/abs/2310.13724), [Luo 2018](https://arxiv.org/abs/1705.10561), [EVT 2024](https://arxiv.org/abs/2404.09857) |
+| BC I copied the past action and didn’t return to the path | Causal confusion. From the history of observations, you can guess the past action of the teacher, and the network copies it. We don't have past keys, but GRU sees shifting rays and maps | **DAgger** — that's the cure.  **weighting**: N/n_I weight where   past performance is labeled; Habitat-Web he does it in all his experiences. Plus the noise performed by the teacher with the tag-correction (DART). Keyframes (Wen 2021): frames where past action does not predict the next, weight ×5 | [de Haan 2019](https://arxiv.org/abs/1905.11979), [Wen 2020](https://arxiv.org/abs/2010.14876), [Wen 2021](https://arxiv.org/abs/2106.06452), [Wijmans 2019](https://arxiv.org/abs/1904.03461), [DART](https://arxiv.org/abs/1703.09327), [ChauffeurNet](https://arxiv.org/abs/1812.03079) |
+| DAgger at=0 collapse | Early student sits at stops where tags are useless. The teacher was telling the student what he didn’t see | **β by condition, not by general.** The teacher takes control when stressing or avoiding carrots; floor≈0,1. Copy all rounds of data. With an honest teacher, the tags in the accents become doable | [DAgger](https://arxiv.org/abs/1011.0686), [SafeDAgger](https://arxiv.org/abs/1605.06450), [EnsembleDAgger](https://arxiv.org/abs/1807.08364), [CMP](https://arxiv.org/abs/1702.03920) |
+| The teacher knows more than the student | "The gap of imitation:"expert answers are impossible with the knowledge of the student | Make the teacher honest: we have v3, formally — A2D. Or **ADVISOR**: weight of imitation by condition w = exp(−α·KL(teacher ‖ assist-head)). Where the student can not keep up, w→0 and works RL. PointNav: **88,2% against 78,2%** fixed-mix | [ADVISOR](https://arxiv.org/abs/2007.12173), [A2D](https://arxiv.org/abs/2012.15566), [Walsman 2023](https://mlanthology.org/iclr/2023/walsman2023iclr-impossibly), [COSIL](https://arxiv.org/abs/2211.01991) |
+| PPO: best 35, 50 Validation 43 → 29, idle 41,72% | Detailed in the following table. Three well-known causes coincide: forgetting, a high LR actor, and "beneficial standing." | Recipe PIRLNav/VPT/Kickstarting, section ["PPO freshly"](#2-ppo-again-after-bc3) | [PIRLNav](https://arxiv.org/abs/2301.07302), [Wołczyk 2024](https://arxiv.org/abs/2402.02868), [VPT](https://arxiv.org/abs/2206.11795), [Kickstarting](https://arxiv.org/abs/1803.03835) |
+| The sample is better than argmax (41 vs. 33–35 from the sample 60) | Expected: in partial observability, the stochastic policy is strictly better than any deterministic one, and argmax loops in similar places. The Habitat evaluator always samples | Leave the sample. Pick up the temperature on the heads: move closer to greedy, maneuvers sample, as in a CS:GO agent. Valuing it by a few seed: mistake 41/60 ≈ ±3,6 route | [Singh 1994](https://web.eecs.umich.edu/~baveja/Papers/ML94.pdf), [Habitat evaluator](https://github.com/facebookresearch/habitat-lab/blob/main/habitat-baselines/habitat_baselines/rl/ppo/habitat_evaluator.py), [Pearce 2021](https://arxiv.org/abs/2104.04258) |
+| Jumping and climbing are rare (<1%), the pressings are explained by the entrance to 43% | The tags are noisy from the student's point of view. Re-weighing makes noise: in Minecraft BC, it didn't help | First **marker**: Jump only when an obstacle is visible in your memory. Then a separate head maneuver {no, jump, climb in}, windows ±1 with ×5, focal loss around the event. Separate episodes of obstacles, as in Robot Parkour | [Zhuang 2023](https://arxiv.org/abs/2309.05665), [Kanervisto 2020](https://arxiv.org/abs/2005.03374), [ANYmal Parkour](https://arxiv.org/abs/2306.14874) |
+| Following 76% in the 2–5 m band, approach weak | Teacher doesn't predict purpose | RL with reward bandwidth, as in Habitat 3.0, and random paths and target speeds: in Luo **2547 against 840** without randomization | [Habitat 3.0](https://arxiv.org/abs/2310.13724), [Luo 2018](https://arxiv.org/abs/1705.10561), [EVT 2024](https://arxiv.org/abs/2404.09857) |
 
-### Почему PPO просел: сверка с нашим прогоном
+### Why PPO has lost: a reconciliation with our run
 
-Наши настройки ([отчёт PPO](../reports/navigation/2026-10-18-ppo/README.md)) против работ, где переход от имитации к RL прошёл без обвала:
+Our settings ([report PPO](../reports/navigation/2026-10-18-ppo/README.md)) vs. works where the transition from imitation to RL went smoothly:
 
-| Параметр | У нас | PIRLNav / VPT / Wołczyk | Вывод |
+| Parameter | We have | PIRLNav / VPT / Wołczyk | Conclusion |
 |---|---|---|---|
-| Прогрев критика | 3 итерации, ≈1 млн решений | ≈8 млн шагов; актёр заморожен, последний слой критика около нуля | Наш прогрев в 8 раз короче. Неготовый критик портит градиент актёра; в PIRLNav без прогрева 52,0 → 53,6 с ранним провалом, с прогревом → 61,9 |
-| LR актёра | 3·10⁻⁵, с итерации 28 — **10⁻⁴** | 1,5·10⁻⁵ (PIRLNav), 2·10⁻⁵ (VPT), разгон от 0 | После поднятия LR лучшая точка через 7 итераций, затем спад. В 5–7 раз выше принятого |
-| Якорь | KL к замороженному раунду 2: 0,083 → 0,01 за 10 млн | KL с полом (VPT: 0,2·0,9995ⁱ); лучше CE к учителю на своих состояниях (Kickstarting); 20% повтора BC-буфера (Wołczyk) | Якорь к копии раунда 2 слабый и быстро ушёл к нулю. Редкие состояния (переходы, вода) не защищены, они забываются |
-| Штраф упора | −0,05, только при команде движения | Rudin: −1 за шаг, если скорость <0,1 м/с при цели дальше 0,5 м, — по факту, а не по команде | Отпускание движения снимало штраф: idle 0,05% → 41,72%. Классический взлом награды |
-| Длина сбора | 40 с, потом сброс | Полные эпизоды или старт из середины маршрута и из сохранённых упоров (обратная учебная программа) | Поздние тупики (230–240 с) в сбор не попадали |
+| Warming up criticism | 3 iterations, ≈1 million solutions | ≈8 step; the actor is frozen, the last layer of criticism is near zero | Our warming up is 8 times shorter. Unprepared critic spoils actor's gradient;  PIRLNav without warming up 52,0 → 53,6 with early failure, with warming up → 61,9 |
+| LR stageman | 3·10⁻⁵, iteratively 28 — **10⁻⁴** | 1,5·10⁻⁵ (PIRLNav), 2·10⁻⁵ (VPT), run-up 0 | After raising LR, the best point is through 7 iterations, then decline.  5–7 times higher than accepted |
+| Anchor | KL frozen round 2: 0,083 → 0,01 for 10 million | KL with the floor (VPT: 0,2·0,9995ⁱ); better CE to the teacher on their own states (Kickstarting); 20%  BC buffer repeat (Wołczyk) | The anchor to the copy of the 2 round is weak and quickly went to zero. Rare states (transitions, water) are not protected, they are forgotten |
+| Stress penalty | −0,05, only when commanded | Rudin: −1 a step if the speed <0,1 s/s further 0,5 in fact, not on command | The release of traffic removed the fine: idle 0,05% → 41,72%. Classic award hack |
+| Length of collection | 40 s, then dumping | Full episodes or start from the middle of the route and from the saved (stops reverse curriculum) | Late dead ends (230–240 s) were not collected |
 
-Это совпадение с литературой, а не доказанная причина. Но каждую строку дёшево исправить.
+It is a coincidence with literature, not a proven cause. But every line is cheap to fix.
 
-## Рекомендации по ценности на усилие
+## Recommendations on the value of effort
 
-### 1. В nav-bc3 (следующая задача, уже согласована)
+### 1.  nav-bc3 (the next task already agreed)
 
-Всё ниже дёшево, в игре стоит ноль (только обучение) и прямо бьёт в наши провалы.
+It's all down cheap, it's zero (only training) and it's hitting our failures.
 
-1. **Учить на v3, DAgger с v3 как разметчиком** — подтверждено, см. выше.
-2. **Вес точек смены действия:**
-   - w = N/n_I с отсечкой [1, 10] на шагах, где метка ≠ прошлому исполненному действию;
-   - шаги, исполненные учителем, ×0,5.
+1. **Learn v3, DAgger with v3 as a marker** — confirmed, see above.
+2. **The weight of the change points:**
+   - w = N/n_I cut-off [1, 10] steps where the mark is   past performed action;
+   - steps taken by the teacher, ×0,5.
 
-   Несколько строк в `nav_bc_train.py`, сейчас там только веса классов и голов.
-3. **β по состоянию с полом 0,1:**
-   - учитель берёт управление при упоре или уходе от морковки;
-   - DART-шум в 10% эпизодов: 3–10 решений случайных клавиш, метка — исправление учителя;
-   - данные всех раундов копятся.
-4. **Вспомогательные головы только для обучения:**
-   - восстановить истинную местную карту (стена, обрыв, вода) из памяти GRU, вес 0,5;
-   - геодезическое расстояние и направление Detour до цели;
-   - «упрусь или окажусь в воде через 2 с»;
-   - следующий кадр ближней карты.
+   A few lines in `nav_bc_train.py`, now it's just class weights and heads.
+3. **β as regards the floor 0,1:**
+   - teacher takes control when stressing or avoiding carrots;
+   - DART-noise in 10% episodes: 3–10 random key solutions, tag - teacher fix;
+   - all rounds are piling up.
+4. **Auxiliary Heads for Training Only:**
+   - recover the true local map (wall, cliff, water) from GRU memory, weight 0,5;
+   - geodesic distance and direction of Detour to target;
+   - "I will be in water or in water through 2 ";
+   - next-frame.
 
-   Данные:
-   - вспомогательные задачи ускорили PointNav в **5,5 раза** (Ye 2020);
-   - у Mirowski глубина из LSTM подняла площадь под кривой обучения в 1,4–2,6 раза;
-   - восстановление карты из памяти — основа ученика Miki 2022.
+   Data:
+   - the task of accelerating PointNav in **5,5 once** (Ye 2020);
+   -  Mirowski depth from LSTM raised the area under the learning curve by 1,4–2,6 times;
+   - recovery of the card from memory - the basis of the student Miki 2022.
 
-   Головы обучаются от навмеша, но в рантайм не входят. Это укладывается в правило «навмеш только учит».
-5. **Много целей на одно состояние.**
-   - LbC «all-branch»: одно и то же состояние размечается учителем для нескольких целей. В CARLA это подняло успех с 16% до 64%.
-   - У нас v3 — функция только от входа ученика. Значит, сохранённые кадры можно переразметить с другой целью: другая морковка, объект, цель следования.
-   - Нужно проверить, насколько ответ v3 зависит от цепочки своих прошлых действий.
-6. **Прыжки:** честные метки + голова манёвра + окна ×5 + focal loss, как в таблице.
+   Heads are trained from navmesh, but do not enter into the random. This is the rule of "only teaches.".
+5. **Many goals for one state.**
+   - LbC "all-branch": the same state is marked by the teacher for several purposes. In CARLA, it boosted success from 16% to 64%.
+   -  v3 is a function only from the student input. So, the saved frames can be re-marked for another purpose: another carrot, object, purpose of the following.
+   - You need to check how v3 ’s response depends on the chain of your past actions.
+6. **Jumping:** honest tags + head manoeuvre + windows ×5 + focal loss, as in the table.
 
-Источники: [Ye 2020](https://arxiv.org/abs/2007.04561), [Mirowski 2017](https://arxiv.org/abs/1611.03673), [UNREAL](https://arxiv.org/abs/1611.05397), [Miki 2022](https://arxiv.org/abs/2201.08117), [Learning by Cheating](https://arxiv.org/abs/1912.12294), [BADGR](https://arxiv.org/abs/2002.05700).
+Sources: [Ye 2020](https://arxiv.org/abs/2007.04561), [Mirowski 2017](https://arxiv.org/abs/1611.03673), [UNREAL](https://arxiv.org/abs/1611.05397), [Miki 2022](https://arxiv.org/abs/2201.08117), [Learning by Cheating](https://arxiv.org/abs/1912.12294), [BADGR](https://arxiv.org/abs/2002.05700).
 
-### 2. PPO заново, после bc3
+### 2. PPO again, after bc3
 
-Рецепт собран из PIRLNav, Kickstarting, VPT, Wołczyk и legged_gym. Бюджет ≈40 млн решений, ≈4,5 ч.
+The recipe is made from PIRLNav, Kickstarting, VPT, Wołczyk and legged_gym. Budget ≈40 million decisions, ≈4,5 h.
 
-1. Старт с лучшего bc3. Энкодеры карт и лучей заморожены, учатся GRU и головы.
-2. **Прогрев критика 5–8 млн решений:** актёр заморожен и сэмплирует, последний слой критика инициализирован около нуля, цели ценности нормированы.
-3. **Разгон:** LR актёра 0 → 1·10⁻⁵ за 2 млн решений, LR критика 2,5·10⁻⁴ → 2,5·10⁻⁵.
-4. **Вместо KL к замороженному раунду 2** — кросс-энтропия к метке v3 на каждом своём состоянии:
-   - коэффициент 1,0 → 0,1 за первые 10 млн решений, дальше пол 0,1, не ноль;
-   - плюс 20% последовательностей каждого обновления из буфера DAgger, чтобы прыжки и вода не забывались.
+1. Start from the best bc3. Card and ray encoders frozen, learning GRU and heads.
+2. **Warming up criticism of 5–8 million decisions:** the actor freezes and samples, the last layer of the critic is initialized near zero, the value goals are rationed.
+3. **Dispersal:** LR stageman 0 → 1·10⁻⁵ for 2 millions of solutions LR criticism 2,5·10⁻⁴ → 2,5·10⁻⁵.
+4. **Instead of KL to a frozen round 2** — cross-entropy to the v3 label at each state:
+   -  1,0 → 0,1 for the first 10 million decisions, then the floor 0,1, not zero;
+   - plus 20% sequences of each update from the DAgger buffer so that jumps and water are not forgotten.
 
-   Если оставим и метки навмеш-учителя — вес по ADVISOR.
-5. **Штраф упора по фактической скорости:** −за решение при скорости <0,1 м/с и цели дальше 0,5 м, независимо от команды. Это закрывает выгоду стояния.
-6. **Длина эпизодов:** полные эпизоды или старт из середины маршрутов и из сохранённых упоров за несколько секунд до неудачи (обратная учебная программа).
-7. **Гигиена PPO:**
-   - ранний стоп эпохи при приблизительном KL >0,02;
-   - следить за рангом признаков и мёртвыми нейронами GRU (Moalla 2024);
-   - при росте — L2 к начальным весам 10⁻⁴.
-8. **Учебная программа:**
-   - брать пары (район, вид цели) с текущим успехом 10–90%;
-   - доигрывать сиды по величине преимущества (PLR).
-9. **Ожидание:** +5–10 пунктов поверх хорошего BC, главный выигрыш — стабильность. В PIRLNav прирост от RL уменьшается по мере роста BC.
+   If we leave the markings in the teacher's place, the weight of the ADVISOR.
+5. **The penalty of the stress on the actual speed:** −speed-decision <0,1 s/s further 0,5 m regardless of the team. It closes the benefit of standing.
+6. **Episode length:** full episodes or start from the middle of the routes and from the saved stops a few seconds before the (failure reverse training program).
+7. **Hygiene PPO:**
+   - early-stage KL >0,02;
+   - monitor the rank of signs and dead neurons GRU (Moalla 2024);
+   - with height - L2 to the initial weights 10⁻⁴.
+8. **Training programme:**
+   - take pairs (district, type of goal) with current success 10–90%;
+   - play off-seater (PLR).
+9. **Waiting:** +5–10 the main gain on top of a good BC is stability.  PIRLNav increases from RL as it grows BC.
 
-Источники: [PIRLNav](https://arxiv.org/abs/2301.07302), [Kickstarting](https://arxiv.org/abs/1803.03835), [VPT](https://arxiv.org/abs/2206.11795), [Wołczyk 2024](https://arxiv.org/abs/2402.02868), [legged_gym](https://arxiv.org/abs/2109.11978), [Rudin 2022](https://arxiv.org/abs/2209.12827), [Moalla 2024](https://arxiv.org/abs/2405.00662), [Florensa 2017](https://arxiv.org/abs/1707.05300), [PLR](https://arxiv.org/abs/2010.03934), [XLand](https://arxiv.org/abs/2107.12808).
+Sources: [PIRLNav](https://arxiv.org/abs/2301.07302), [Kickstarting](https://arxiv.org/abs/1803.03835), [VPT](https://arxiv.org/abs/2206.11795), [Wołczyk 2024](https://arxiv.org/abs/2402.02868), [legged_gym](https://arxiv.org/abs/2109.11978), [Rudin 2022](https://arxiv.org/abs/2209.12827), [Moalla 2024](https://arxiv.org/abs/2405.00662), [Florensa 2017](https://arxiv.org/abs/1707.05300), [PLR](https://arxiv.org/abs/2010.03934), [XLand](https://arxiv.org/abs/2107.12808).
 
-### 3. Следование и подход: RL с наградой полосы
+### 3. Follow-up and approach: RL with reward stripes
 
-По образцу Habitat 3.0 SocialNav, где полоса 1–2 м; у нас 2–5 м:
+Modeled on Habitat 3.0 SocialNav, where the 1–2 band is m; we're 2–5 m:
 
-- штраф ближе 2 м;
-- постоянная награда в полосе;
-- награда за обращённость к цели вблизи (у них в пределах 3 м);
-- бонус за долгое удержание;
-- −0,01 за решение.
+- fine closer to 2 m;
+- strip-fly;
+- reward for the closeness of the target (they have within 3 m);
+- long-term retention bonus;
+- −0,01 decision.
 
-Цель ходит случайными путями и скоростями. Для «подойти к монстру» — бродящая или уклоняющаяся цель (AD-VAT). Habitat 3.0: ≈200 млн шагов (у нас сутки), RL сам научился отступать и уступать в узостях. Можно начать с данных v3 с β-шумом — у EVT это офлайн CQL за час на 3090.
+The target walks random paths and speeds. To "get to the monster" – a wandering or evading target (AD-VAT). Habitat 3.0: ≈200 million steps (we have a day), RL itself learned to retreat and yield in narrowness. You can start with v3 s β-noise — EVT has offline CQL per hour per hour 3090.
 
-### 4. Человечность
+### 4. Humanity
 
-Microsoft (Navigation Turing Test, «Navigates Like Me»): судьи выдают агента по резким поворотам камеры, зигзагу, ударам о стены, медленному движению и кружению. Единственный агент на уровне случайного угадывания получил:
+Microsoft (Navigation Turing Test, "Navigates Like Me"): judges issue agent for sharp camera turns, zigzag, wall bumps, slow movement and circling. The only agent at the level of random guessing received:
 
-- штраф за изменение угла >0,15 и за удар о стену −0,05;
-- штраф за медленное движение −0,01;
-- более мелкие повороты, 6 на сторону.
+- corner-breaker >0,15 and for hitting the wall −0,05;
+- slow-motion −0,01;
+- smaller corners, 6 to the side.
 
-Нам — те же штрафы в PPO, выборка с температурой ниже 1 и коротким удержанием действия вместо argmax. Мерило — маленький классификатор «человек или агент» на записанных прогонах пользователя на стенде. Наша цель «≤15% поворотов на месте» — частный случай.
+We have the same penalties in PPO, a sample with a temperature below 1 and a short hold of action instead of a short one argmax. Merilo is a small classifier of "person or agent" on recorded user runs in the test environment. Our goal of "≤15% corners on site" is a special case.
 
 [NTT](https://arxiv.org/abs/2105.09637), [Milani 2023](https://arxiv.org/abs/2303.02160).
 
-### 5. Инженерное, по мере надобности
+### 5. Engineering, as appropriate
 
-- **Пропускная способность.** В Sample Factory симуляция на CPU перекрывается с выводом на GPU (146 тыс. FPS на VizDoom). Проверить, что у нас вывод не ждёт сбор.
-- **Цена глаза в игре.** EA: узкое место — наблюдения, а не сеть: бюджет <100–200 мкс на решение, карта дешевле лучей. ARC Raiders кэширует попадания лучей по статичному миру в мировых координатах.
-- **Проверка дорог своим телом.** PRM-RL и GameRLand3D оставляют ребро графа, только если агент реально проходит его (≥85% из 20). Можно прогнать авторскую сеть путей учеником: «знакомые дороги» станут только теми, что этому телу по силам, а провалившиеся рёбра — трудными примерами.
-- **Опасности из опыта.** Qi 2020 и BADGR размечают клетки по исходам: упёрся, получил урон, утонул. Обученная карта стоимостей подняла успех на +45% против чистой геометрии. Это путь поднять потолок v3 (22/30 точек даже на истинной карте) и закрыть воду.
+- **Capacity.** V Sample Factory simulation CPU overlap GPU (146 thousand. FPS on VizDoom). Check that we have no withdrawal waiting for the collection.
+- **The price of an eye in the game.** EA: observations, not the network: budget <100–200 μx on the solution, the map is cheaper than the rays. ARC Raiders caches rays on a static world in world coordinates.
+- **Checking roads with your body.** PRM-RL and GameRLand3D only leave an edge of the graph if the agent actually passes it (≥85% of the graph 20). You can drive the author’s network of paths by a student: "familiar roads" will become only those that this body can do, and failed ribs – difficult examples.
+- **Dangers from experience.** Qi 2020 and BADGR tags the cells by outcome: lean, get damaged, drown. Trained cost map lifts success on +45% vs pure geometry. This is the way to raise the ceiling of v3 (22/30 points even on a true map) and close the water.
 
-Источники: [Sample Factory](https://arxiv.org/abs/2006.11751), [Gillberg 2023](https://arxiv.org/abs/2307.11105), [Sestini 2026](https://arxiv.org/html/2606.20210), [PRM-RL](https://arxiv.org/abs/1710.03937), [GameRLand3D](https://arxiv.org/abs/2112.11731), [Qi 2020](https://arxiv.org/abs/2001.02364).
+Sources: [Sample Factory](https://arxiv.org/abs/2006.11751), [Gillberg 2023](https://arxiv.org/abs/2307.11105), [Sestini 2026](https://arxiv.org/html/2606.20210), [PRM-RL](https://arxiv.org/abs/1710.03937), [GameRLand3D](https://arxiv.org/abs/2112.11731), [Qi 2020](https://arxiv.org/abs/2001.02364).
 
-## Что нам не подходит
+## What's wrong with us
 
-- **Офлайн Q-learning (IQL, RLPD, Cal-QL):** нужен рекуррентный буфер с burn-in и много обновлений на шаг. Взять можно только фильтрацию меток DAgger по преимуществу критика.
-- **ACT, диффузионные политики:** нужны для многомодальных непрерывных действий. Для дискретных клавиш пользы нет, разве что короткий макрос прыжка.
-- **Чисто разреженная награда «только в конце»** (Rudin 2022): 400 млн шагов на цели в 1–5 м. Только поверх учительских членов.
-- **Отдельный батчевый симулятор** (Galactic, Megaverse): в 10–100 раз быстрее, но надо переписать физику прыжков и CV. Долгосрочно.
+- **offline Q-learning (IQL, RLPD, Cal-QL):** you need a recurrent burn-in buffer and a lot of updates a step further. You can only filter DAgger tags primarily by critic.
+- **ACT, diffusionism:** it is necessary for multimodal continuous actions. There is no benefit for discrete keys, except for a short macro jump.
+- **A purely sparse reward "only at the end"** (Rudin 2022): 400 million steps to targets in 1–5 m. Just over the top of the teachers' members.
+- **Separate batch simulator** (Galactic, Megaverse):  10–100 times faster, but we need to rewrite the physics of jumping and CV. Long-term.
 
-## Что решить
+## What to decide
 
-Самые сильные данные по обходам к видимым объектам и за пределами знакомых дорог — у гибрида: планировщик по своей карте даёт подцель, выученная сеть ведёт тело. Правило «NPC ходит своим зрением, навмеш только учит» он не нарушает: v3 видит только память NPC. Но он меняет «тело — GRU» на «GRU + планировщик по своей памяти».
+The strongest data on bypasses to visible objects and outside familiar roads is in a hybrid: the planner gives a sub-goal on his map, the learned network leads the body. "NPC walks with its eyesight, only teaches, he" does not violate: v3 sees only memory NPC. But it changes "the body GRU"on"GRU + Planner in his memory".
 
-Варианты:
+Options:
 
-- **А. Чистый GRU.** Учим всему через bc3 и PPO, как планировали. Риск: в литературе сквозные политики стабильно слабее на «последней миле» и обходах.
-- **Б. Гибрид за знакомыми дорогами.** v3 по памяти NPC даёт морковку за `beyond_known` и к видимым объектам, GRU ведёт ноги, прыжки, выход из упоров и следование. Перепланирование через ~5 с без прогресса. Риск: потолок v3 (22/30 на истинной карте) переходит в игру. Поднимать его обученной стоимостью клеток.
-- **В. Сначала А, Б — как запасной путь,** если bc3 и PPO не дадут ≥80% на обходах.
+- **And. Clean GRU.** Learn everything through bc3 and PPO as planned. Risk: In the literature, end-to-end policies are consistently weaker at the "last mile" and roundabouts.
+- **B. Hybrids behind familiar roads.** v3  NPC gives carrots to `beyond_known` and visible objects, GRU leads legs, jumps, exits stops and follows. Redesigning through ~5 with no progress. Risk: The v3 (22/30 on the true map) comes into play. Raise it with a trained cost of cells.
+- **V. First, A, B, as a backup,** if bc3 and PPO do not give ≥80% on rounds.
 
-Пункты 1–4 выше нужны при любом выборе.
+ 1–4 points above are required for any selection.
 
-## Все источники по темам
+## All sources by topic
 
-- **PointNav и масштаб:**
-  - [DD-PPO](https://arxiv.org/abs/1911.00357): 2,5 млрд кадров, успех 0,997; 90% пика к 100 млн;
+- **PointNav scale:**
+  - [DD-PPO](https://arxiv.org/abs/1911.00357): 2,5 billion people, success 0,997; 90% peak to 100 million;
   - [VER](https://arxiv.org/abs/2210.05064);
   - [Galactic](https://arxiv.org/abs/2306.07552);
-  - [Emergence of Maps](https://arxiv.org/abs/2301.13261): упор декодируется из памяти с точностью 98%;
+  - [Emergence of Maps](https://arxiv.org/abs/2301.13261): decoded from memory with precision 98%;
   - [Partsey 2022](https://arxiv.org/abs/2206.00997).
-- **Карты и модули:**
+- **Maps and modules:**
   - [CMP](https://arxiv.org/abs/1702.03920), [VIN](https://arxiv.org/abs/1602.02867), [GPPN](https://arxiv.org/abs/1806.06408), [Neural A*](https://arxiv.org/abs/2009.07476);
   - [Active Neural SLAM](https://arxiv.org/abs/2004.05155), [SemExp](https://arxiv.org/abs/2007.00643), [PONI](https://arxiv.org/abs/2201.10029), [Occupancy Anticipation](https://arxiv.org/abs/2008.09285);
   - [Gervet 2023](https://arxiv.org/abs/2212.00922), [SLING](https://arxiv.org/abs/2211.11746), [Chen 2019 exploration](https://arxiv.org/abs/1903.01959).
-- **Учитель → ученик:**
+- **Teacher:**
   - [Learning by Cheating](https://arxiv.org/abs/1912.12294), [Lee 2020](https://arxiv.org/abs/2010.11251), [RMA](https://arxiv.org/abs/2107.04034), [Miki 2022](https://arxiv.org/abs/2201.08117);
-  - [Asymmetric AC](https://arxiv.org/abs/1710.06542), [Baisero 2022](https://arxiv.org/abs/2105.11674): критику нужны и история, и состояние; у нас так и есть;
+  - [Asymmetric AC](https://arxiv.org/abs/1710.06542), [Baisero 2022](https://arxiv.org/abs/2105.11674): criticism needs history and state of affairs; we do;
   - [TGRL](https://arxiv.org/abs/2307.03186), [Swamy 2022](https://arxiv.org/abs/2208.02225).
-- **Локомоция и паркур:**
+- **Locomotion and parkour:**
   - [Rudin 2022 Advanced Skills](https://arxiv.org/abs/2209.12827), [ViNL](https://arxiv.org/abs/2210.14791);
-  - [Lee 2024](https://arxiv.org/abs/2405.01792): буфер 20 посещённых точек и штраф за повтор против петель;
-  - [Agile But Safe](https://arxiv.org/abs/2401.17583), [Extreme Parkour](https://arxiv.org/abs/2309.14341): гейт по согласию с учителем вместо общего β.
-- **Топологическая навигация:**
+  - [Lee 2024](https://arxiv.org/abs/2405.01792):  20 buffer of visited points and penalty for repeating against loops;
+  - [Agile But Safe](https://arxiv.org/abs/2401.17583), [Extreme Parkour](https://arxiv.org/abs/2309.14341): A gate with the consent of the teacher instead of a general β.
+- **Topological navigation:**
   - [SPTM](https://arxiv.org/abs/1803.00653), [GNM](https://arxiv.org/abs/2210.03370), [ViNT](https://arxiv.org/abs/2306.14846);
-  - [NoMaD](https://arxiv.org/abs/2310.07896): маска цели 0,5 даёт одной сети и блуждание, и поход к цели;
+  - [NoMaD](https://arxiv.org/abs/2310.07896):  0,5 target mask gives one network and wander, and a hike to the goal;
   - [ViKiNG](https://arxiv.org/abs/2202.11271).
-- **Игры:**
+- **Games:**
   - [Ubisoft AAA](https://arxiv.org/abs/2011.04764), [EA Bergdahl 2020](https://arxiv.org/abs/2103.15819), [Gordillo 2021](https://arxiv.org/abs/2103.13798), [CCPT](https://arxiv.org/abs/2202.10057), [Sestini DAgger](https://arxiv.org/abs/2208.07811);
   - [FTW](https://arxiv.org/abs/1807.01281), [Cities without a map](https://arxiv.org/abs/1804.00168), [SIMA](https://deepmind.google/blog/sima-generalist-ai-agent-for-3d-virtual-environments/);
-  - [GT Sophy](https://www.nature.com/articles/s41586-021-04357-7), [ARC Raiders, доклад GDC 2026](https://schedule.gdconf.com/session/learning-to-move-physics-based-enemy-locomotion-in-arc-raiders/917319).
-- **Имитация и дообучение:**
-  - [CIL](https://arxiv.org/abs/1710.02410), [Codevilla 2019](https://arxiv.org/abs/1904.08980): «инерция» и разброс seed до 42%;
+  - [GT Sophy](https://www.nature.com/articles/s41586-021-04357-7), [ARC Raiders, report GDC 2026](https://schedule.gdconf.com/session/learning-to-move-physics-based-enemy-locomotion-in-arc-raiders/917319).
+- **Imitation and further education:**
+  - [CIL](https://arxiv.org/abs/1710.02410), [Codevilla 2019](https://arxiv.org/abs/1904.08980): "inertia" and spread of seed to 42%;
   - [HG-DAgger](https://arxiv.org/abs/1810.02890), [ThriftyDAgger](https://arxiv.org/abs/2109.08273);
   - [JSRL](https://arxiv.org/abs/2204.02372), [DAPG](https://arxiv.org/abs/1709.10087), [WSRL](https://arxiv.org/abs/2412.07762), [Juliani 2024](https://arxiv.org/abs/2405.19153);
   - [Habitat-Web](https://arxiv.org/abs/2204.03514), [Focal loss](https://arxiv.org/abs/1708.02002), [ACT](https://arxiv.org/abs/2304.13705).
-- **Преследование:** [AD-VAT](https://iclr.cc/virtual/2019/poster/1082), [Hide-and-seek](https://arxiv.org/abs/1909.07528).
+- **Persecution:** [AD-VAT](https://iclr.cc/virtual/2019/poster/1082), [Hide-and-seek](https://arxiv.org/abs/1909.07528).

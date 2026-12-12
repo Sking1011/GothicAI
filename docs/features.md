@@ -1,40 +1,41 @@
-# Реестр фич
+# Feature registry
 
-Всё, что мы строим, включено по умолчанию. Выключатель нужен для сравнений «до и после» и для отладки. Одна строка — одна фича: как её выключить, где она живёт, что её проверяет, где о ней прочитать. Как части связаны между собой — в карте проекта [`README.md`](README.md).
+Features are enabled by default unless listed otherwise. Use their switches for before-and-after comparisons and debugging. Each row describes one feature, how to disable it, where it lives, how to test it and where to read more. See the [project map](README.md) for component relationships.
 
-PR, который добавляет фичу или выключатель, добавляет строку в файл своей области (`docs/features/<область>.md`).
+A PR adding a feature or switch must add a row in the appropriate `docs/features/<area>.md` file.
 
-Инструмент роликов живёт в приватном репозитории `kaifaty/gothic-shorts`.
+The video tool lives in the private `kaifaty/gothic-shorts` repository.
 
-<a id="как-читать-столбцы"></a>
+<a id="reading-the-columns"></a>
 
-**Как читать столбцы:**
-- **Как выключить.** `--no-X` — флаг `gothic-ai serve` (`server/src/gothic_ai/cli.py`). `GOTHIC_AI_*=0` и `OPENGOTHIC_*=0` — переменные окружения игры. `[GAME] x=0` — ключ `Gothic.ini`; у физических ключей есть и команда Marvin `toggle x`. «нет» — выключателя нет, фича работает всегда.
-- **Модуль.** Серверные модули лежат в `server/src/gothic_ai/`, движковые пути даны от `OpenGothic/`.
-- **Проверка.** e2e — сценарий `SCENARIO=<имя>` из шапки `scripts/e2e.sh`. Бенч — `scripts/bench/<имя>.bench`, запуск `scripts/bench.sh <имя>`. «живой» — сценарий проверяет только с настоящей моделью (`LLM=chatgpt`) и тратит квоту.
+**Reading the columns**
 
-## Области
+- **How to disable.** Pass `--no-X` to `gothic-ai serve` (`server/src/gothic_ai/cli.py`). The game reads environment variables such as `GOTHIC_AI_*=0` and `OPENGOTHIC_*=0`. Set `[GAME] x=0` in `Gothic.ini`. Physics settings also support the Marvin command `toggle x`. “None” means the feature is always active.
+- **Module.** Server modules live under `server/src/gothic_ai/`. Engine paths are relative to `OpenGothic/`.
+- **Check.** For e2e tests, select `SCENARIO=<name>` from the header of `scripts/e2e.sh`. Run benchmarks defined in `scripts/bench/<name>.bench` with `scripts/bench.sh <name>`. A “live” scenario needs a real model (`LLM=chatgpt`) and consumes quota.
 
-| Область | Файл | Строк | Состав |
+## Areas
+
+| Area | File | Rows | Coverage |
 |---|---|---:|---|
-| Сервер: разговор и голос | [server-talk.md](features/server-talk.md) | 39 | Разговор, голоса и реакции NPC. |
-| Сервер: быстрый контур и тело | [server-body.md](features/server-body.md) | 18 | Быстрые решения, планировщик и управление телом. |
-| Сервер: восприятие и знание | [server-knowledge.md](features/server-knowledge.md) | 7 | Восприятие, знания и слухи. |
-| Сервер: правда, дела, ложь | [server-truth.md](features/server-truth.md) | 23 | Правда, преступления, улики и ложь. |
-| Сервер: сделки и поручения | [server-deals.md](features/server-deals.md) | 7 | Сделки, поручения и награды. |
-| Сервер: сюжет | [server-story.md](features/server-story.md) | 18 | Сюжет, режиссёр и развитие событий. |
-| Движок: мост | [engine-bridge.md](features/engine-bridge.md) | 3 | Связь движка с ИИ-сервером. |
-| Движок: память | [engine-memory.md](features/engine-memory.md) | 11 | Память мира, восприятие и навигация. |
-| Движок: физика Jolt | [engine-physics.md](features/engine-physics.md) | 66 | Физика Jolt, тела, предметы и ближний бой. |
-| Движок: анимация | [engine-animation.md](features/engine-animation.md) | 14 | Анимация и движение персонажей. |
-| Движок: рендер, свет и сглаживание | [engine-render.md](features/engine-render.md) | 23 | Свет, тени VSM, рейтрейсинг, GI-пробы, TAA/TAAU, апскейл, тонмаппинг и постобработка. |
-| Движок: огонь, частицы и вода | [engine-effects.md](features/engine-effects.md) | 23 | Огонь, свои частицы, свечение, вечерние окна, вода, отражения и мокрые поверхности. |
-| Движок: материалы, деревья и трава | [engine-foliage.md](features/engine-foliage.md) | 42 | Свои PBR-материалы, гекс-тайлинг, живая листва, ветер, LOD крон (`OPENGOTHIC_TREE_COVERAGE_LOD=0`) и трава. |
-| Движок: персонажи, голова и волосы | [engine-characters.md](features/engine-characters.md) | 20 | Рендер-скелет, своя glTF-голова, мимика, глаза, кожа и волосы. |
-| Движок: база ассетов и стриминг | [engine-streaming.md](features/engine-streaming.md) | 48 | Обязательная база (П6–П19), куски мира, кластерный LOD, текстуры, кэши и свои GLB. |
-| Движок: нативные правила «Ночи Ворона» | [engine-rules.md](features/engine-rules.md) | 60 | Нативные определения, расстановка, занятия, бой, восприятия, магия и распорядки. |
-| Движок: стрельба | [engine-archery.md](features/engine-archery.md) | 3 | Стрельба, прицеливание и снаряды. |
-| Движок: ввод | [engine-input.md](features/engine-input.md) | 4 | Текстовый ввод, управление героем, движение руки и мост к Joy-Con. |
-| Выключено по умолчанию | [off-by-default.md](features/off-by-default.md) | 28 | Экспериментальные и явно запускаемые возможности. |
-| Пробелы покрытия | [coverage-gaps.md](features/coverage-gaps.md) | 0 | Возможности без e2e и бенчей или с отдельными условиями проверки. |
-| Инструменты разработки | [dev-tools.md](features/dev-tools.md) | 61 | Сборка, стенды, проверки и инструменты разработки. |
+| Server dialogue and voice | [server-talk.md](features/server-talk.md) | 39 | Conversations, voices and NPC reactions. |
+| Server fast loop and body | [server-body.md](features/server-body.md) | 18 | Fast decisions, planning and body control. |
+| Server perception and knowledge | [server-knowledge.md](features/server-knowledge.md) | 7 | Perception, knowledge and rumors. |
+| Server facts, crimes and lies | [server-truth.md](features/server-truth.md) | 23 | Facts, crimes, evidence and deception. |
+| Server trades and tasks | [server-deals.md](features/server-deals.md) | 7 | Trades, assignments and rewards. |
+| Server story | [server-story.md](features/server-story.md) | 18 | Story, director and event progression. |
+| Engine bridge | [engine-bridge.md](features/engine-bridge.md) | 3 | Communication between the engine and AI server. |
+| Engine memory | [engine-memory.md](features/engine-memory.md) | 11 | World memory, perception and navigation. |
+| Engine physics | [engine-physics.md](features/engine-physics.md) | 66 | Jolt physics, bodies, objects and melee combat. |
+| Engine animation | [engine-animation.md](features/engine-animation.md) | 14 | Character animation and movement. |
+| Engine rendering, lighting and anti-aliasing | [engine-render.md](features/engine-render.md) | 23 | Lighting, VSM shadows, ray tracing, GI probes, TAA/TAAU, upscaling, tone mapping and post-processing. |
+| Engine fire, particles and water | [engine-effects.md](features/engine-effects.md) | 23 | Fire, custom particles, glow, evening windows, water, reflections and wet surfaces. |
+| Engine materials, trees and grass | [engine-foliage.md](features/engine-foliage.md) | 42 | Custom PBR materials, hex tiling, animated foliage, wind, canopy LOD (`OPENGOTHIC_TREE_COVERAGE_LOD=0`) and grass. |
+| Engine characters, heads and hair | [engine-characters.md](features/engine-characters.md) | 20 | Rendering skeleton, custom glTF head, expressions, eyes, skin and hair. |
+| Engine asset base and streaming | [engine-streaming.md](features/engine-streaming.md) | 48 | Required base (P6–P19), world chunks, cluster LOD, textures, caches and custom GLB files. |
+| Engine native Night of the Raven rules | [engine-rules.md](features/engine-rules.md) | 60 | Native definitions, placement, activities, combat, perceptions, magic and routines. |
+| Engine archery | [engine-archery.md](features/engine-archery.md) | 3 | Shooting, aiming and projectiles. |
+| Engine input | [engine-input.md](features/engine-input.md) | 4 | Text input, player controls, hand movement and the Joy-Con bridge. |
+| Disabled by default | [off-by-default.md](features/off-by-default.md) | 28 | Experimental and opt-in features. |
+| Coverage gaps | [coverage-gaps.md](features/coverage-gaps.md) | 0 | Features without e2e tests or benchmarks and features with special test requirements. |
+| Development tools | [dev-tools.md](features/dev-tools.md) | 61 | Builds, test environments, checks and developer tools. |

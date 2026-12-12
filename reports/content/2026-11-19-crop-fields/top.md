@@ -1,97 +1,97 @@
-# Поле хлебов сверху: почему решётка и чем её заменить
+# The field of bread from above: why the lattice and how to replace it
 
-2026-11-20. Пользователь по кадру с высоты: «колосья вдали выглядят странно», попросил концепт вида сверху и
-предложил попробовать другие технологии. Продолжение [«Живого поля»](alive.md).
+2026-11-20. A user on the frame from above: "the ears in the distance look strange," asked for a concept view from above and
+I suggested trying other technologies. Continuation ["Living field"](alive.md).
 
-## 1. Что не так сейчас
+## 1. What's wrong now
 
-Рожь собрана из карточек ([`crop_field_set.py`](../../../scripts/content/crop_field_set.py)): ряд — три вертикальные
-карточки 1,5 × 1,6 м и пять наклонных «листов» колосьев 75 × 40 см поверх. Ряды стоят через 30 см, поперечные — через
-75 см. Уровней детализации нет.
+Rye collected from cards ([`crop_field_set.py`](../../../scripts/content/crop_field_set.py)): row - three vertical
+ 1,5 × 1,6 m cards and five inclined "leafs" of 75 × 40 cm ears. Rows are through 30 cm, transverse - through
+75 cm. No level of detail.
 
-- **Вертикальная карточка сверху не имеет площади.** С высоты от неё остаётся линия; ряды и поперечные ряды дают
-  решётку с шагом 30 × 75 см.
-- **Листы колосьев читаются черепицей.** На лист нарисовано 22–30 колосьев сбоку. Положенный под 42–68° лист виден
-  сверху плоскостью 75 × 35 см с полосатой картинкой; на квадратный метр таких листов около двенадцати, и они
-  ложатся внахлёст.
-- **Глаз ждёт другого.** Настоящая рожь сверху — ворс из тысяч колосьев, склонённых в одну сторону, с прядями
-  ветра и пятнами полегания; плоскостей в ней нет.
+- **The vertical card on top has no area.** From above, there's a line left; rows and cross-rows give
+  lattice with step 30 × 75 cm.
+- **The leaves of ears are read by shingles.** On the sheet is drawn 22–30 ears on the side. The sheet below the 42–68° is visible
+  top plane 75 × 35 cm with striped image; per square meter of such sheets about twelve, and they
+  fall over.
+- **The eye is waiting for another.** The real rye on top is a pile of thousands of ears, leaning in one direction, with strands
+  wind and stains; it's not flat.
 
-## 2. Цель: концепты
+## 2. Purpose: concepts
 
-Три концепта `image_gen` по цветам сцены (вне git, `~/.local/share/gothic-ai/crop-fields/concepts/`, промпты рядом
-в `q-top-*.md`):
+Three `image_gen` concepts by scene colors (outside git, `~/.local/share/gothic-ai/crop-fields/concepts/`, prompts next to each other
+in `q-top-*.md`):
 
-| Файл | Вид | Что задаёт |
+| File | Type | What does it ask |
 |---|---|---|
-| `onar-top-high-1` | с 10 м вдоль полосы, ракурс кадра пользователя | ворс без просветов земли, пряди ветра 2–5 м, пятна полегания, рваный край с тенью у подножия |
-| `onar-top-plan-1` | план с 35 м | полосы как бархат с ворсом: облачные пятна тона, тёмная кайма с теневой стороны, ни рядов, ни сетки |
-| `onar-top-near-1` | с 3 м у края | вблизи различим каждый колос, дальше они сливаются в ворс |
+| `onar-top-high-1` | with 10 m along the strip, the angle of the user frame | pile without ground clearance, wind strands 2–5 m, blotches of lying, torn edge with shadow at the foot |
+| `onar-top-plan-1` | plan 35 m | stripes like velvet and pile: cloudy spots of tone, dark border on the shadow side, no rows, no grid |
+| `onar-top-near-1` | with 3 m edge | we see each one of them, and then they are all in the same shape |
 
-Концепты пользователь ещё не принимал.
+The user has not yet accepted the concept.
 
-## 3. Как решают другие
+## 3. How other projects solve this
 
-Исследование по открытым источникам; первичных докладов Ghost of Tsushima и Horizon прочитать не удалось, их
-числа — из пересказов.
+Open source research;  Ghost of Tsushima and Horizon are not available for reading
+number-retelling.
 
-| Приём | Кто | Сверху и вдали | Цена и ловушки |
+| Reception | Whoa | From above and far | Price and traps |
 |---|---|---|---|
-| Стебель геометрией, экземплярами по клеткам с уровнями | Ghost of Tsushima | плоскостей нет вовсе | 83 тыс. травинок за 2,5 мс на PS4; смена уровня видна без перехода |
-| Вдаль — меньше стеблей, но шире | Ghost of Tsushima | покрытие не редеет | нужен плавный переход вершин |
-| Дальний вид в земле: земля под посевом берёт картинку посева | Ghost of Tsushima, Farming Simulator | тёмных просветов нет, поле не кончается кольцом | тон и яркость должны совпасть с ближним видом, иначе ступень |
-| Наклон карточек, когда камера смотрит вниз | Horizon Zero Dawn | закрывает просветы | только вершинный шейдер |
-| Альфа, сохраняющая покрытие в мипах | NVTT, Unity | карточки не редеют вдали | у нас уже так (`glb_cards.write_cutout`) |
-| Нормали вверх | общая практика | плоскости не светятся порознь | у нас уже так (`NORMAL_UP 0,7`) |
-| Слои-оболочки (shell) с рёбрами (fin) | мех в играх Nintendo | сверху хорошо, сбоку видны слои | перерисовка растёт с числом слоёв; на полях готовых примеров не нашлось |
+| Stem geometry, instances of cells with levels | Ghost of Tsushima | no planes at all | 83 thousands of grass blades per 2,5 ms per PS4; level change visible without transition |
+| In the distance - fewer stems, but wider | Ghost of Tsushima | thinning | need a smooth transition of the tops |
+| Far view in the ground: the land under the sowing takes a picture of the sowing | Ghost of Tsushima, Farming Simulator | there are no dark lights, the field does not end with a ring | the tone and brightness must coincide with the near view, otherwise the stage |
+| Tilt cards as the camera looks down | Horizon Zero Dawn | close-up | top-shader |
+| Alpha, which retains coating in mipas | NVTT, Unity | cards don't thin out | we already have (`glb_cards.write_cutout`) |
+| Normal up | generality | planes do not glow separately | we already have (`NORMAL_UP 0,7`) |
+| Shell layers (shell) with ribs (fin) | fur Nintendo | it's good on top, you can see the layers on the side | re-drawing grows with the number of layers; there were no ready examples in the fields |
 
-Farming Simulator для пшеницы: густая геометрия до 18 м, редкая до 80 м, дальше — текстура земли своя на каждую
-стадию роста. Ни одна из найденных игр не оставляет вертикальные карточки видом сверху.
+Farming Simulator for wheat: thick geometry up to 18 m, rare up to 80 m, then the texture of the earth for each
+growth-stage. None of the games found leave vertical cards with a top view.
 
-## 4. Что умеет наш движок
+## 4. Our engine's capabilities
 
-| Средство | Что есть | Чего нет |
+| Remedy | What's there | What's not |
 |---|---|---|
-| Система травы ([проект](../../engine/2026-11-14-grass-system/README.md)) | экземпляры травинок в кольце 48 м, ветер, фронт порыва, осветление лежащей травы, дальний вид земли, уровни по звеньям; луг — до 1,4 мс | высота до 60 см, колоса нет, цвет от земли; растёт только на ландшафте по текстуре, а полосы поля — свои меши |
-| Свои меши с `foliage`, якорь `field` | ветер, глубина стены, свет сквозь лист | всё поле — 350 тыс. треугольников без уровней |
-| Уровни своих мешей (`levels`) | приняты у елей | смена уровня жёсткая |
-| Земля полос своим мешем (шаг А) | сборщик знает полосы и кладёт на них любой материал | — |
+| Grass system ([project](../../engine/2026-11-14-grass-system/README.md)) | instances of grasses in the ring 48 m, wind, front of the gust, lightening of the lying grass, distant view of the earth, levels by links; meadow - up to 1,4 ms | height to 60 cm, no spike, color from the ground; it grows only on the landscape in texture, and the strips of the field - their meddlings |
+| Theirs is in the way of `foliage`, anchor `field` | wind, depth of wall, light through leaf | the whole field is 350 thousand triangles without levels |
+| Levels of your mixes (`levels`) | pristine | level-change |
+| The earth is in its own (way, and) | the collector knows the strips and puts any material on them | — |
 
-## 5. Технологии на выбор
+## 5. Technology to choose from
 
-1. **Колос геометрией** — рожь рисует система травы: стебель до 1,4 м с колосом на конце, свой цвет, рост по
-   полосам поля, дальний вид в земле. Совпадает с концептом и вблизи, и сверху; волна порыва светом у травы уже
-   есть. Это работа в движке на несколько дней и новая цена кадра: её надо мерить на сплошном поле.
-2. **Оболочки** — 4–8 горизонтальных слоёв над землёй полосы с картинкой колосьев сверху, по краю полосы остаются
-   карточки-стена. Только контент и немного шейдера; сверху даёт ворс, но с роста человека слои видны полосами, а
-   перерисовка растёт.
-3. **Мелкие пряди на карточках** — прежние ряды, но вместо пяти листов шестнадцать прядей по 12 см и 3–5 колосьев.
-   Только сборщик. Проба — в разделе 6.
-4. **Дальний вид в земле** — земля полосы ржи вдали берёт тон и картинку ворса, а карточки дальше 60–80 м не
-   рисуются. Нужен при любом из путей 1–3: он убирает тёмные просветы и цену дальнего поля.
+1. **Colossus geometry** — rye draws the grass system: stem to 1,4 m with a spike at the end, its color, growth
+   field strips, distant view in the ground. It coincides with the concept and near and above; grass-wave
+   eat. This is a work in the engine for a few days and a new frame price: it must be measured on a solid field.
+2. **Shells** — 4–8 horizontal layers above the ground strip with a picture of ears on top, along the edge of the strip remain
+   wall-card. Just content and a little shader; and it's a pile on top, but from the height of the human being, the layers are visible in stripes
+   redrawing grows.
+3. **Small strands on the cards** — previous rows, but instead of five sheets, sixteen strands of 12 cm and 3–5 ears.
+   Just the assembler. Sample - in section 6.
+4. **A distant view in the ground** — the land of the rye strip in the distance takes the tone and the picture of the pile, and the cards beyond 60–80 m do not take the tone and picture of the pile
+   paint. Needed for any of the ways 1–3: it removes the dark gaps and the price of the far field.
 
-## 6. Проба: мелкие пряди
+## 6. Sample: small strands
 
-Набор `crop-field-10` (вне git), один прогон `crop-onar-top` на Ryzen, кадры —
+ `crop-field-10` set (outside git), one `crop-onar-top` run on Ryzen, frames —
 `~/.local/share/gothic-ai/crop-fields/onar-top-1/`.
 
-![Та же полоса с 30 м: листы колосьев | мелкие пряди](shots/top-pairs.jpg)
+![Same band with 30 m: | ear sheets small strands](shots/top-pairs.jpg)
 
-**Разницы нет.** Полоса с 30 м выглядит так же: те же косые плоскости внахлёст. Значит, «черепицу» дают не листы
-колосьев, а сами ряды: вертикальные карточки шириной 1,5 м с картинкой стеблей сбоку. При взгляде под 30–50° к
-земле каждая видна плоскостью, а стоят они через 30 см. Пряди поверх них теряются.
+**No difference.** The strip with 30 m looks the same: the same oblique planes overlap. So, the "tiles don't" come from the leaves
+ears, and rows themselves: vertical cards with a width of 1,5 m with a picture of stems from the side. When viewed under 30–50° to
+each of them is visible on the ground, and they stand through 30 cm. The rows on top of them are lost.
 
-Правка сборщика в код не вошла. Камеры `high`, `plan` и `near` нового стенда попали на пашню и стерню, а не на рожь:
-их надо переставить перед следующей съёмкой.
+The collector's editing was not included in the code. The new test bench’s `high`, `plan` and `near` cameras hit arable and stubble, not rye:
+they need to be moved before the next shoot.
 
-**Вывод.** Правкой карточек вид сверху не лечится: плоскость стеблей остаётся плоскостью. Нужен путь 1 или 2 из
-раздела 5, и при любом — путь 4. Предложение ведущего — путь 1 с путём 4: так делают игры из раздела 3, система
-травы уже умеет волну порыва светом (то, что не вышло в [шаге Б](alive.md)), и цена дальнего поля уходит в землю.
-Выбор — за пользователем.
+**Conclusion.** Editing cards the view from above is not treated: the plane of the stems remains a plane. You need a 1 or 2 path from
+ 5, and with any path 4. The offer of the host is the 1 path with the 4 path: this is how games from the 3 partition, the system, do
+grass already knows the wave of gust of light (what did not come out in [step B](alive.md)), and the price of the far field goes into the ground.
+The choice is up to the user.
 
-## 7. Приёмка следующего шага
+## 7. Accepting the next step
 
-- Пары «концепт | игра» с тех же трёх высот (3, 10, 35 м) над рожью, один прогон.
-- Клип порыва сверху: вид движения принимается по клипу, не по кадру.
-- С роста человека стена ржи не хуже принятой в шаге А.
-- Цена — одним общим замером после слияния, на сплошном поле.
+- Couples "concept | game" from the same three heights (3, 10, 35 m) above the rye, one run.
+- Clip of a gust from above: the type of movement is taken by the clip, not by the frame.
+- The man is not as strong as the man in the verse A.
+- Price - one common measurement after the merger, on a solid field.

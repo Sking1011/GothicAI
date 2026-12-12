@@ -1,73 +1,73 @@
-# Огонь существ и анимаций объектов
+# Fire Creatures and Object Animations
 
-2026-11-20. Шаг 6 [плана огня](README.md#способ-и-порядок): какой огонь ставят анимации существ и объектов, где их
-встречает игрок и что из этого делать своим.
+2026-11-20.  6 [fire-fire](README.md#method-and-order) step: what fire do animations of creatures and objects put, where they are
+the player meets him and what to do with it.
 
-## Как считали
+## How did you think
 
 `scripts/content/fire/creature_fire_census.py <папка игры>`:
-- **анимации** — события `*eventPFX` каждой анимации всех скриптов моделей (`Anims*.vdf`). Огонь узнаётся по картинке
-  эффекта частиц (список огненных картинок — `magic_fire_census.py`) или по слову в имени;
-- **свой эффект существа** — поле `C_NPC.effect` экземпляров монстров (прототипы `MST_*`), модель — по вызову
+- **animation** —  `*eventPFX` events of each animation of all model scripts (`Anims*.vdf`). Fire is recognized by the picture
+  particle Effect (list of fire pictures – `magic_fire_census.py`) or by word in name;
+- **creature-effect** —  `C_NPC.effect` field of monster specimens ( `MST_*` prototypes), model - on call
   `Mdl_SetVisual`;
-- **сколько существ** — вызовы `Wld_InsertNpc` в стартах миров и во входах в главы. Остальные внешние функции скрипт
-  отвечает значениями по умолчанию, поэтому это перепись, а не точный состав игры;
-- **объекты** — предметы мира с этими моделями.
+- **how many** —  `Wld_InsertNpc` calls in world starts and chapter inputs. Other external functions of the script
+  it is the default, so it is a census, not the exact composition of the game;
+- **objects** — objects of the world with these models.
 
-Ни одного из этих эффектов наш контент пока не заменяет: `replaces` есть только у заклинаний, лука и стрелы. Наш движок
-показывает и события анимаций, и эффект существа: это код OpenGothic (`Animation`, `MdlVisual::setNpcEffect`). В
-кадре их ещё не смотрели.
+Our content has not yet replaced any of these effects: only spells, bows and arrows have `replaces`. Our engine
+it shows both animation events and the creature effect: it's code OpenGothic (`Animation`, `MdlVisual::setNpcEffect`). V
+they haven't been seen yet.
 
-## Существа
+## Creatures
 
-| Существо | Что горит, эффект | Когда | Где и сколько |
+| Creature | What burns, the effect | When | Where and how much |
 |---|---|---|---|
-| Огненный варан | струя изо рта, `FLAMETHROWER` на кости языка | удар, удар на ходу | Хоринис: 2 в землях троллей. Долина рудников: 11, с главы 4 ещё 8. Яркендар: 4, с главы 4 ещё 6. Игрок в облике варана (свиток превращения) |
-| Огненный голем | всё тело, `FIREGOLEM_FIRE` на 8 костях, 15 частиц в секунду на кость | с бега в бою до смерти; после смерти дым `FIREGOLEM_DEADSMOKE` | Долина рудников: 3 |
-| Огненный мракорис (аддон) | всё тело, свой эффект существа `SPELLFX_FIREARMOR` → частицы `FIRE_MODEL_KAIRO` на сетке | всегда | Яркендар: 4, с главы 4 ещё 2 |
-| Демон | струя изо рта `DEMON_FLAMETHROWER` на угрозе, огонь в правой руке `DEMON_ATTACK` на ударе, вспышка появления `SPAWN_DEMON`; облако смерти `BFX_DEMON_DEAD` — не огонь | угроза, удар, появление | Хоринис: 6 в башне Ксардаса в главе 5. Долина рудников: 2. Яркендар: 1 с главы 4. Демон, вызванный руной игрока |
-| Драконы: огненный, ледяной, каменный, болотный | дыхание `DRAGON_FIREATTACK` с головы: 100 частиц в секунду, 1 с жизни, 10 м/с — струя около 10 м. Дым из ноздрей на бегу `DRAGON_BREATH_SMOKE` — не огонь | удар, угроза | Долина рудников: по одному. У всех четырёх одно огненное дыхание, у ледяного тоже. Немёртвый дракон — свой эффект `SPELLFX_UNDEAD_DRAGON`, не огонь |
+| Fire-boaring | stream from the mouth, `FLAMETHROWER` on the bones of the tongue | slam, kick on the move | Khorinis: 2 in the troll lands. Mine Valley: 11, with chapter 4 still 8. Yarkendar 4from the chapter 4 still 6. The player in the form of a dragon (scroll of transformation) |
+| Golem fire | whole body, `FIREGOLEM_FIRE` on 8 bones, 15 particles per second per bone | battle-to-death; smoke `FIREGOLEM_DEADSMOKE` | Mine Valley: 3 |
+| Fire-crushed darkoris (addon) | the whole body, its effect of being `SPELLFX_FIREARMOR` → the `FIRE_MODEL_KAIRO` particles on the grid | always | Yarkendar 4from the chapter 4 still 2 |
+| demon |  `DEMON_FLAMETHROWER` mouth jet on threat, fire in `DEMON_ATTACK` right hand on impact, flash of appearance `SPAWN_DEMON`;  `BFX_DEMON_DEAD` Death Cloud is Not Fire | threat, strike, appearance | Khorinis: 6 in Xardas Tower in chapter 5. Mine Valley: 2. Yarkendar: 1 from chapter 4. Demon caused by player rune |
+| Dragons: Fire, Ice, Stone, Swamp |  `DRAGON_FIREATTACK` breathing from the head: 100 particles per second, 1 with life, 10 m/s — jet about 10 m. Smoke from the nostrils on the `DRAGON_BREATH_SMOKE` run is not fire | punch | Mine valley: one at a time. All four have the same breath of fire, and the icy one has the same breath. The undead dragon is its `SPELLFX_UNDEAD_DRAGON` effect, not fire |
 
-## Объекты и люди
+## Objects and people
 
-Перепись нашла огонь и в анимациях объектов. Их игрок видит чаще всех существ выше: кузнецы и повара работают у них
-по распорядку дня.
+Census found fire in animations of objects. Their player sees the creatures above most often: blacksmiths and cooks work for them
+day-to-day.
 
-| Объект или анимация | Что горит, эффект | Когда | Хоринис | Долина | Яркендар |
+| Object or animation | What burns, the effect | When | Khorinis | valley | jorkendar |
 |---|---|---|---:|---:|---:|
-| Горн кузнеца `BSFIRE_OC` | огонь горна `FIRE_HOT`, 90 частиц в секунду | кузнец раздувает мехи | 5 | 1 | 3 |
-| Наковальня `BSANVIL_OC` | искры `ANVIL_SPARKS`, 200 в секунду | ковка | 5 | 1 | 3 |
-| Сковорода `PAN_OC` | огонь `TORCH` и дым `TORCH_SMOKE` | готовка | 6 | 0 | 7 |
-| Кальян `SMOKE_WATERPIPE` | дым `FIRE_SMOKE` | курение | 11 | 1 | 2 |
-| Человек: упражнение в магии `T_PRACTICEMAGIC` 1–5 | огонь на руке `FIRE`, `FIRE_MEDIUM`, `PRACTICEMAGIC_04`, `TORCH`, дым; в `T_PRACTICEMAGIC4` — огненная стрела в ладони, уже наша | скрипты вызывают все пять | | | |
-| Человек: огнеплюй `T_FIRESPIT` | струя `FLAMETHROWER` с головы, предмет `ITLSTORCHFIRESPIT` | кто вызывает, не найдено | | | |
+| Blacksmith's horn `BSFIRE_OC` | fire of `FIRE_HOT`, 90 particles per second | blacksmith | 5 | 1 | 3 |
+| Anvil `BSANVIL_OC` |  `ANVIL_SPARKS`, 200 sparks per second | forging | 5 | 1 | 3 |
+| Pan `PAN_OC` |  `TORCH` fire and smoke `TORCH_SMOKE` | cooking | 6 | 0 | 7 |
+| pot-hole `SMOKE_WATERPIPE` | smoke `FIRE_SMOKE` | smoking | 11 | 1 | 2 |
+| Man: An Exercise in Magic `T_PRACTICEMAGIC` 1–5 | fire on the hand `FIRE`, `FIRE_MEDIUM`, `PRACTICEMAGIC_04`, `TORCH`, smoke;  `T_PRACTICEMAGIC4` - a fire arrow in the palm of our hand, already | scripts call all five | | | |
+| Human: fire spit `T_FIRESPIT` |  `FLAMETHROWER` jet from the head, subject `ITLSTORCHFIRESPIT` | who's calling, no one found | | | |
 
-## Предложение
+## Proposal
 
-Порядок по отдаче, как у всего огня: что игрок видит чаще, то раньше.
+The order of recoil, like all fire: what the player sees more often, then before.
 
-1. **Горн, наковальня, сковорода.** Хоринис, каждый день, в городе и на фермах. Приём уже есть: огонь костров и
-   жаровен ([костёр](../campfire/README.md)), искры — как у них.
-2. **Огненный варан.** Первое огненное существо, которое игрок встречает в Хоринисе. Дальше их много в Долине рудников.
-   Новый приём — струя пламени изо рта: голова струи как полёт огненной стрелы, тело из языков, которые летят и
-   гаснут.
-3. **Огненный голем и огненный мракорис.** Горят всем телом. Это наш огонь на теле
-   ([body-fire.md](body-fire.md)): языки на сетке существа. Движок рождает частицы на анимированной сетке, это уже
-   работает.
-4. **Демон и драконы.** Та же струя, что у варана, только крупнее, и вспышка появления демона.
-5. **Упражнение в магии и огнеплюй** — последними.
+1. **Horn, anvil, pan.** Khorinis, every day, in town and on farms. The fire is already on fire and
+   fried ([fire](../campfire/README.md)), sparks - like them.
+2. **Fire-boaring.** The first fire creature a player encounters in Khorinis. There are many more in the Valley of the Mines.
+   The new technique is a stream of flame from the mouth: the head of the jet is like the flight of a fire arrow, a body of tongues that fly and
+   quench.
+3. **Fire Golem and Fire Darkness.** Burning all over. It's our body fire
+   ([body-fire.md](body-fire.md)): tongue-in-cheek net creature. The engine produces particles on the animated grid, it is already
+   work.
+4. **Demon and dragons.** Same jet as the dragon, only larger, and a flash of demonic appearance.
+5. **Exercise in magic and fire spit** — last.
 
-Решает пользователь:
-- **Порядок.** Решено 2026-11-20: на вопрос «С чего начать огонь существ?» пользователь ответил «Горн и наковальня».
-  Круг 1 принят ([горн](../smithy-fire/README.md)); сковорода — следующая того же рода.
-- **Дыхание ледяного дракона.** В оригинале оно огненное, как у всех драконов. Оставить огонь (дух оригинала) или
-  сделать лёд (логика существа).
+The user decides:
+- **Procedure.** Resolved 2026-11-20: When asked "Where to start the fire of creatures?" the user replied The "horn and the anvil".
+  Circle 1 accepted ([horn](../smithy-fire/README.md)); the squirrel is the next of the same kind.
+- **The Ice Dragon Breath.** It is a fireball like all dragons. Leave the fire (the spirit of the original) or
+  make ice the (logic of the creature).
 
-## Не проверено
+## Not checked
 
-- Как эти эффекты выглядят в нашем движке. Пары «игра | наше» снимаются в начале каждого шага.
-- Огонь горна в нашем движке горит 1 с, а не всё время у мехов: зацикленный эффект анимации живёт до своего
-  «предпочтительного времени» (`MdlVisual::updateAnimation`). Так же, по коду, обрываются и другие зацикленные эффекты
-  анимаций. Правка — PR 1666 ([горн](../smithy-fire/README.md)).
-- Кто вызывает `T_FIRESPIT` и где упражняются в магии.
-- Переписи не видно существ, которых вставляют диалоги и квесты: она смотрит только старты миров и входы в главы.
+- What these effects look like in our engine. "The | game is" ours pairs are filmed at the beginning of each step.
+- The fire of the horn in our engine burns 1 s, not all the time in furs: the looped effect of animation lives to its own
+  "preferable" (`MdlVisual::updateAnimation`). Also, by code, other looped effects are terminated
+  animation. Change — PR 1666 ([horn](../smithy-fire/README.md)).
+- Who causes `T_FIRESPIT` and where do they practice magic.
+- The census does not see the creatures inserted by dialogues and quests: it only looks at the beginnings of worlds and entrances to chapters.

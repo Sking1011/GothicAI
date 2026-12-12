@@ -1,44 +1,44 @@
 ---
 name: move-principles
-description: Визуальная оценка движений персонажа GothicAI по кадрам или ролику. Используй для выбора поз и вариантов, проверки опоры, веса, ритма и силуэта.
+description: Evaluate character movement from GothicAI frames or clips. Select poses and variants and assess support, weight, rhythm and silhouette.
 ---
 
-# Принципы хода
+# Principles of progress
 
-Для запроса Kimodo или ключевых поз опиши фазы движения, опору и перенос веса. При оценке сравни соседние кадры в каждой фазе и на переходах. Укажи, где виден изъян и когда он начинается. Для замеров клипов BIP01 используй [own-animations](../own-animations/SKILL.md).
+For Kimodo or key postures, describe the phases of movement, support and weight transfer. In the evaluation, compare the neighboring frames in each phase and at transitions. Tell me where the flaw is seen and when it starts. Use BIP01 for the measurement of clips [own-animations](../own-animations/SKILL.md).
 
-## Рамка Готики
+## Gothic frame
 
-- **Люди тяжёлые и стоят на земле.** Наёмник в доспехе с железом в руке, а не акробат. Вес важнее зрелища.
-- **Как в жизни.** Тело не сжимается и не растягивается, не пружинит, позы не утрируются сверх того, что может человек. Читаемость даём темпом и силуэтом, а не преувеличением.
-- **Удары медленные и читаемые.** Удар 1H у Готики длится 1,2 с. Игрок успевает увидеть замах и ответить — на этом стоит бой.
-- **Умение видно в движении.** Новичок неуклюж, боец чист, мастер экономен. Разница в темпе и подъёме, ход остаётся тем же.
-- **Смотрят со спины.** Камера за героем, поэтому силуэт проверяется сзади и в три четверти, а не только сбоку.
+- **People are heavy and standing on the ground.** A mercenary in armor with iron in his hand, not an acrobat. Weight is more important than spectacle.
+- **Like life.** The body does not shrink or stretch, does not spring, postures do not exaggerate beyond what a person can. Readability is given by pace and silhouette, not exaggeration.
+- **Blows are slow and readable.** Gothic's 1H strike lasts 1,2 s The player has time to see the swing and respond - this is the battle.
+- **Skill is seen in motion.** The beginner is clumsy, the fighter is clean, the master is economical. Difference in pace and lift, the move remains the same.
+- **Looking from the back.** Camera after hero, so the silhouette is checked from behind and in three quarters, not just from the side.
 
-## Список
+## List
 
-Для приёмки смотри лист Blender (сбоку, спереди, три четверти) и игровой дубль на 1× и `slowmo 3`. При разборе присланного видео оцени только доступные фазы и ракурсы. Отсутствующий момент отметь «не видно».
+For acceptance, see the Blender sheet (side, front, three-quarters) and the game double on 1× and `slowmo 3`. When analyzing the submitted video, evaluate only the available phases and angles. Missing moment: note not "visible".
 
-| № | Принцип | Вопрос | Где смотреть |
+| № | Principle | Question | Where to look |
 |---|---|---|---|
-| 1 | **Замах** | Видно ли до действия, что оно будет? Тело сначала идёт в обратную сторону: присед перед перекатом, отвод меча перед ударом. Чем сильнее действие, тем длиннее замах | первые кадры листа; `envelope.py`: до 10 % пути около 0,20 с |
-| 2 | **Вес** | Движение идёт от таза: таз, потом грудь, потом голова и кисти? Разгон и остановка плавные? У тяжёлого доспеха подъём дольше, а не старт медленнее | `timeline.py`; ускорение и пик против принятых ходов |
-| 3 | **Дуги** | Остриё, кисть, таз и голова идут по дугам без изломов? Прямая и ломаная читаются как робот | остриё по кадрам на листе; `scan.py` |
-| 4 | **Догон** | После остановки тела меч, свободная рука и голова доходят на 2–4 кадра позже? Ничто не замирает в один кадр со всем телом | последние кадры листа; дубль на `slowmo 3` |
-| 5 | **Ритм** | Фазы разной длины: медленно, быстро, медленно? Главная поза держится 2–3 кадра, чтобы её успели прочитать? Ровный темп — это отсутствие ритма | `timeline.py`, ключи `--warp` |
-| 6 | **Силуэт** | В главных позах (вершина замаха, попадание, нижняя точка) сзади и в три четверти: меч не спрятан за телом, руки и ноги отделены от корпуса, от стопы до острия одна линия? | лист в три четверти и спереди; кадр дубля из игры |
-| 7 | **Опора** | Остаётся ли точка опоры на одном месте относительно земли от постановки до отрыва? Видно ли, как вес переходит на другую ногу? Не заваливается ли корпус? | лист сбоку и спереди; `feet.py` |
-| 8 | **Уровень** | Видна ли разница уровней? Новичок: лишние движения, широко, встаёт дольше. Мастер: коротко, меч всё время готов | `levels_bench.py`: три уровня рядом |
-| 9 | **Меч** | Клинок ведёт удар кромкой по пути? К концу уклонения меч и взгляд снова на противнике? | лист с клинком; конец дубля |
-| 10 | **Тысячный раз** | Нет ли причуды, которая начнёт раздражать на повторе: вскинутая нога, кивок головы, взмах кистью? Чем чаще ход играется, тем он спокойнее | дубль подряд несколько раз |
+| 1 | **Zama** | Do you see before the action that it will be? The body first goes in the opposite direction: squat before rolling, withdrawal of the sword before the blow. The stronger the action, the longer the stroke | first-frame; `envelope.py`: to 10 % of the path around 0,20 s |
+| 2 | **Weight** | The movement comes from the pelvis: the pelvis, then the chest, then the head and hands? Acceleration and stopping smoothly? Heavy armor takes longer to lift, not slower to start | `timeline.py`; acceleration and peak against accepted moves |
+| 3 | **Doogie** | The spear, hand, pelvis and head go in arcs without fractures? Straight and broken read like a robot | post-post; `scan.py` |
+| 4 | **Dogon** | After the body stops, the sword, free hand and head reach the 2–4 frame later? Nothing freezes in one shot with the whole body | last-frame; double `slowmo 3` |
+| 5 | **Rhythm** | Phase of different lengths: slow, fast, slow? The main pose is held by the 2–3 frame so that it can be read? A steady pace is a lack of rhythm | `timeline.py`, keynote `--warp` |
+| 6 | **silhouette** | In the main poses (swing top, hit, lower point) behind and in three quarters: the sword is not hidden behind the body, arms and legs are separated from the body, from the foot to the tip one line? | three-quarter leaf and front; play-shot |
+| 7 | **support** | Does the support point remain in one place relative to the ground from staging to separation? You can see the weight shifting to the other leg? Is the body not falling down? | side-sheet; `feet.py` |
+| 8 | **Level** | Do you see the level difference? Beginner: Excessive movements, wide, get up longer. Master: In short, the sword is always ready | `levels_bench.py`: three levels |
+| 9 | **Sword** | Blade leads the edge of the path? By the end of the evasion, the sword and the eye are back on the enemy? | blade-leaf; finish |
+| 10 | **A thousand times** | Is there a quirk that will start to annoy on repeat: a thrown leg, a nod of the head, a flap of the hand? The more often the move is played, the calmer it is | double-double |
 
-Камеру, частицы, стоп-кадр и звук оценивай отдельно от клипа.
+Camera, particles, stop frame and sound evaluate separately from the clip.
 
-## Итог прохода
+## Outcome of passage
 
-Для полного разбора приложи к списку изъянов таблицу «№ | принцип | да, нет или не видно | кадры | что предложить». Для вопроса об одном моменте достаточно вывода и кадров или таймкода.
+For a complete analysis, attach the table "No | | principle yes, no or no | frames | what to offer to the list of flaws". For the question of one moment, withdrawal and frames or timecode are enough.
 
-- **«Нет» — это пункт для пользователя, а не правка.** В `own-animations` правится только подтверждённое. Добавь пункт в список изъянов с пометкой «вид» и предложи правку: время через `--warp`, поза через `fix_layer.py`, или другой образец Kimodo.
-- **Сначала ищи причину в образце.** Замах, дуги и вес почти всегда приходят из Kimodo. Если их нет в образце, слой правок их не создаст: бери другой образец или добавляй ключ в запрос.
-- **Принципы не отменяют глаз пользователя.** Ход принимает пользователь по ролику. Список нужен, чтобы не показывать ход, который сам видишь слабым.
-- **Клипы оригинала временные.** Их по этому списку не полируй.
+- **"No" is a point for the user, not an edit.**  `own-animations` only confirms the. Add a item to the list of flaws marked "view" and suggest edits: time through `--warp`, posture through `fix_layer.py`, or another sample Kimodo.
+- **First, look for the cause in the sample.** Swim, arcs and weight almost always come from Kimodo. If they are not in the sample, the edit layer will not create them: take another sample or add a key to the request.
+- **The principles do not cancel the user's eye.** The move is taken by the user on the roller. The list is needed so as not to show the move that you see the weak.
+- **Clips of the original temporary.** Don't polish them on this list.

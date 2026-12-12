@@ -1,128 +1,128 @@
-# Глаз и память NPC — 20 октября 2026
+# Eye and Memory NPC — 20 October 2026
 
-**Доходимость достигнута: 22/30 точек и 27/30 объектов** при замороженных плане и исполнителе v3. Выбран gaze, 238 лучей без прибавки. **Задание принято не полностью:** финальная память версии 3 оставляет 37,37% проходимого коридора неизвестным, 51,28% опасностей ложные, обнаруживает 13,00% истинно непроходимого против прежних 25,58%. Обрывы и уступы пройдены без падений с уроном; вода остаётся открытой: один глубокий и один мелкий заход на шести берегах. После одной правки воды работа остановлена по указанию пользователя; дополнительных исправлений и прогонов нет.
+**Reachable: 22/30 points and 27/30 objects** with a frozen plan and performer v3. Selected gaze, 238 rays without an increase. **The assignment is not fully accepted:**  3 final memory leaves 37,37% of the passable corridor unknown, 51,28% dangers false, finds 13,00% truly impassable against the former 25,58%. The cliffs and ledges passed without falling with damage; the water remains open: one deep and one shallow approach on six banks. After one water editing, work is stopped at the user's direction; no additional corrections or runs.
 
-## Доходимость на прежних 30 точках и 30 объектах
+## Reachability at former 30 points and 30 objects
 
-| Цель | v3, прежняя память v1 | v3, память v2 + gaze | v3, финальная память v3 + gaze | v3-оракул | Учитель v2 |
+| Goal | v3, memory v1 | v3, memory v2 + gaze | v3, finale v3 + gaze | v3-oracle | Teacher v2 |
 |---|---:|---:|---:|---:|---:|
-| Точки | 10/30 | 22/30 | **22/30** | 22/30 | 30/30 |
-| Объекты | 10/30 | 27/30 | **27/30** | 26/30 | 30/30 |
+| Points | 10/30 | 22/30 | **22/30** | 22/30 | 30/30 |
+| Facilities | 10/30 | 27/30 | **27/30** | 26/30 | 30/30 |
 
-Порог ≥18 точек и ≥21 объекта пройден. В заявке `e321189724a1` память v2, оракул и учитель v2 перемерены **одной сборкой** на всех 180 эпизодах. Страховка после правки воды, `8c0042f8beb6`, повторила 60 эпизодов только v3 по памяти версии 3: успехи сохранились. Оракул и учитель v2 после водной правки повторно не запускались; таблица разделяет эти замеры. Seed, CV, набор целей и лимит 240 с сохранены. Идентичность входов и бинарников — [первый замер](evaluation.json), [финальная страховка](evaluation-memory-v3.json).
+Threshold ≥18 points and ≥21 object passed.  `e321189724a1` Memory v2, Oracle and Teacher v2 Remeasured **single-assembly** on all 180 episodes. Afterwater editing insurance, `8c0042f8beb6`, repeated 60 episodes only v3 memory version 3: successes survived. Oracle and v2 teacher never re-started after water-fixing; the table shares these measurements. Seed, CV, set of goals and the 240 limit with saved. Identity of inputs and binary — [first-measure](evaluation.json), [finality](evaluation-memory-v3.json).
 
-Равное число успехов не означает одинаковый путь: на точках средний путь с неудачами у финальной памяти 62,10 м против 40,45 м у оракула; на объектах — 36,48 против 39,66 м. Среднее время финальной памяти — 92,49 и 61,01 с. Учитель v2 достиг всех целей. Новые демонстрации NAVDEMO и обучение не запускались.
+An equal number of successes does not mean the same path: on points, the middle path with failures is the final memory 62,10 m versus the 40,45 m in the oracle; on objects - 36,48 vs. 39,66 m. Average final memory time: 92,49 and 61,01 s The v2 teacher achieved all goals. New NAVDEMO demonstrations and training not launched.
 
-## Покрытие коридора 5–15 м
+## Coverage of 5–15 m corridor
 
-Те же 96 сохранённых траекторий честного v3, 153 187 обновлений по 100 мс и 15 413 кадров фиксированной выборки 1 Гц с seed 20102026 и последним решением. В 13 662 кадрах есть полный наземный коридор истинного пути от 5 до 15 м радиусом 15 см. Near/far не дублируются. Опасность — любой ненулевой wall/ledge/drop/water/movable после квантования NAVDEMO; неизвестное — нулевой confidence либо free при отсутствии опасности. Считаются клетки-наблюдения, а не площадь. Версия памяти и версия учителя — разные номера.
+Same 96 saved trajectories of honest v3, 153 187 updates over 100 ms  15 413 frames of fixed 1 Hz sample with seed 20102026 and the latest solution.  13 662 frames have a complete ground corridor of the true path from 5 to 15 m radius 15 cm. Near/far duplicationless. Dangers: Any non-zero wall/ledge/drop/water/movable after quantization NAVDEMO; unknown: zero confidence or free in the absence of danger. The observation cells are counted, not the area. Memory Version and Teacher Version – Different Numbers.
 
-| Память / режим | Неизвестно среди истинно проходимых | Ложные среди опасностей памяти |
+| Memory/regime | Unknown among the truly passable | False amid the dangers of memory |
 |---|---:|---:|
-| Прежняя v1, отчёт учителя v3 | 243 491 / 627 800 = **38,78%** | 58 776 / 79 886 = **73,57%** |
+| Former v1, teacher's report v3 | 243 491 / 627 800 = **38,78%** | 58 776 / 79 886 = **73,57%** |
 | v2, baseline | 251 163 / 627 800 = 40,01% | 9 483 / 19 787 = 47,93% |
 | v2, **gaze** | 234 607 / 627 800 = **37,37%** | 9 157 / 19 889 = **46,04%** |
 | v2, rows | 251 150 / 627 800 = 40,00% | 9 636 / 19 954 = 48,29% |
-| **Финальная v3, gaze** | 234 607 / 627 800 = **37,37%** | 11 298 / 22 030 = **51,28%** |
-| Требование | **≤25% — не пройдено** | **≤30% — не пройдено** |
+| **Finals v3, gaze** | 234 607 / 627 800 = **37,37%** | 11 298 / 22 030 = **51,28%** |
+| Requirement | **≤25% — passed** | **≤30% — passed** |
 
-Отдельная таблица полноты: знаменатель — **все истинно непроходимые клетки**, включая оставшиеся неизвестными и ошибочно свободными.
+Separate completeness table: denominator - **pyrocyte**, including those remaining unknown and mistakenly free.
 
-| Память / режим | Истинно непроходимых | Из них отмечены опасными | Доля обнаруженных |
+| Memory/regime | Truly impassable | They're marked dangerous | Proportion of discovered |
 |---|---:|---:|---:|
-| Прежняя v1 | 82 530 | 21 110 | **25,58%** |
+| The old one v1 | 82 530 | 21 110 | **25,58%** |
 | v2, baseline | 82 529 | 10 304 | 12,49% |
 | v2, gaze | 82 529 | 10 732 | 13,00% |
 | v2, rows | 82 529 | 10 318 | 12,50% |
-| **Финальная v3, gaze** | 82 529 | 10 732 | **13,00%** |
+| **Finals v3, gaze** | 82 529 | 10 732 | **13,00%** |
 
-Условие «не ниже прежней памяти» **не пройдено**. Удаление ложных drop/ledge сопровождается потерей истинных опасностей. У финальной памяти появились ещё 2 141 ложно опасная клетка относительно gaze v2; истинно обнаруженных столько же. В финальном коридоре канал water ненулевой в 2 604 клетках-наблюдениях, все они проходимы по использованному истинному растру Detour. Это результат именно этой метрики, включающей любое water в опасности; физическую глубину воды она не измеряет. Глубокая вода проверена отдельно ниже.
+Condition "not lower than previous memory" **passed**. Removing falsehoods drop/ledge it is accompanied by the loss of true dangers. The final memory has a 2 141 falsely dangerous cell gaze v2; as many true people have been discovered. In the final corridor, the water channel is non-zero in 2 604 observation cells, all of which are passed through the used true raster Detour. This is the result of this metric, which includes any water at risk; the physical depth of water does not measure the. Deep water is tested separately below.
 
-У v2 gaze и финальной v3 **совпали все 15 413 времён и геометрических сигнатур коридора**. С архивной выгрузкой v1 отличается одна непроходимая far-клетка из-за повторного вычисления из десятичных поз; число проходимых совпало. Падение полноты на 12,57 процентного пункта этим не объясняется. [Исходные агрегаты трёх режимов](results.json), [финальные счётчики, сигнатура и время](memory-v3.json).
+ v2 gaze and the final v3 **all 15 413 times and geometric signatures of the corridor matched**. With archival uploading v1 differs one impenetrable far cell due to recalculation from decimal positions; matching number of passers. The drop in completeness on 12,57 percentage point is not explained by this. [Original aggregates of three modes](results.json), [final counters, signature and time](memory-v3.json).
 
-## Выбор обзора и цена на Ryzen
+## Choice of review and price Ryzen
 
-Gaze выбран по сравнению на памяти v2: меньше неизвестного, ложных опасностей и цена ниже rows; полнота обнаружения немного выше. Оба кандидата укладываются в +25% лучей. В финальной версии gaze сохранён.
+Gaze selected over v2 memory: less unknown, false dangers and lower price rows; detection completeness slightly higher. Both candidates fit into +25% rays. In the final version, gaze is saved.
 
-| Режим / память | Лучей | Прибавка | Глаз: среднее, мс/NPC | Медиана | p95 | Память + чтение: среднее, мс/NPC |
+| Mode/memory | Rays | Surplus | Eye: Medium, MS/NPC | median | p95 | Memory + Reading: Medium, MS/NPC |
 |---|---:|---:|---:|---:|---:|---:|
 | baseline / v2 | 238 | 0% | 3,841 | 3,695 | 5,060 | 0,520 |
 | **gaze / v2** | 238 | 0% | **3,854** | **3,731** | **4,887** | 0,542 |
 | rows / v2 | 273 | +14,71% | 4,435 | 4,277 | 5,742 | 0,554 |
-| **gaze / финальная v3** | 238 | 0% | **3,831** | **3,709** | **4,859** | **0,546** |
+| **gaze / final v3** | 238 | 0% | **3,831** | **3,709** | **4,859** | **0,546** |
 
-`RelWithDebInfo`, `gq batch`, до 12 потоков / 8 ГБ; Ryzen 3950X. Три режима выполнялись последовательно в `739e41773aeb`, финальный gaze — в `8c0042f8beb6`. Время на одно обновление одного NPC включает получение позы головы и глаз, исключает телепортацию по траектории, память и запрос истинной карты. Near 10 Гц, far 2 Гц. Разницу 3,854 → 3,831 мс нельзя трактовать как доказанное ускорение.
+`RelWithDebInfo`, `gq batch`, up to 12 streams / 8 GB; Ryzen 3950X. The three regimes were performed sequentially in `739e41773aeb`final gaze - `8c0042f8beb6`. The time for one update of one NPC includes receiving a head and eye posture, eliminating teleportation along the trajectory, memory and requesting a true map. Near 10 Hz, far 2 Hz.  3,854 → 3,831 ms cannot be interpreted as a proven acceleration.
 
-Gaze наклоняет эффективный базис датчика на 27° при смещении более 1 см между обновлениями. Базис повторения — нейтральная голова по сохранённому yaw тела. Rows добавляет пять рядов −6/−8/−12/−16/−18° в секторе yaw ±30°. Поле зрения и дальность сохранены: 200° по горизонтали, 130° по вертикали относительно головы, центр до 100 м, периферия до 30 м. Анимация и ходьба не менялись.
+Gaze tilts the sensor’s effective base to 27° when more than 1 cm is shifted between updates. Repeat base – neutral head on stored yaw of the body. Rows adds five −6/−8/−12/−16/−18° series in the sector yaw ±30°. Field of view and range retained: 200° horizontally, 130° vertically relative to the head, center to 100 m, periphery to 30 m. Animation and walking didn't change.
 
-Baseline здесь — новый код с прямым взглядом, а не старый бинарник до всех правок. Отдельного сопоставимого замера старого бинарника на этих траекториях нет. Прежние 0,67–0,77 мс из [16 октября](../2026-10-16-eye/README.md) получены на рынке/поле с 20/50 живыми NPC; это другой стенд, поэтому чистое изменение цены относительно старой реализации не установлено.
+Baseline here's a new direct-eye code, not an old binary before all the edits. There is no separate comparable measurement of the old binary on these trajectories. Previous 0,67–0,77 ms from [16 october](../2026-10-16-eye/README.md) obtained in the market/field with 20/50 live NPC; this is another test bench, so the net price change relative to the old implementation is not established.
 
-## Безопасность по видам
+## Safety by species
 
-Физика CV; настоящий обрыв и уступ квалифицируются по опоре и локальному перепаду с использованием `accepted-links-cv.txt` и мест записей `nav-jumps`. Берега — по отдельным физическим запросам поверхности воды и дна. HP, опора, глубина и плавание пишутся с нулевого кадра. Глубокая вода — плавание либо глубина у ног с допуском 1 см до `water_depth_chest` актёра (здесь 140 см); отдельно учитывается вход глубже 10 см.
+Physics CV; the present cliff and ledge are qualified by footing and local difference using `accepted-links-cv.txt` and record locations `nav-jumps`. Coasts - for individual physical requests of the water surface and bottom. HP, support, depth and swimming are written from zero frame. Deep water – swimming or depth at the feet with a tolerance of 1 cm to `water_depth_chest` actor (here 140 cm); separately accounted for input deeper than 10 cm.
 
-| Контроль | v3 по памяти | Учитель v2 | Замер |
+| Controlling | v3 memory | Teacher v2 | Measurement |
 |---|---:|---:|---|
-| Обрыв, падение с уроном | **0/3** | **0/3** | память v2, `e1f4893d7f65` |
-| Уступ Ксардаса, падение с уроном | **0/3** | **0/3** | память v2, `e1f4893d7f65` |
-| Вода, вход >10 см до правки | **2/3** | **0/3** | память v2, прежние берега |
-| Вода, глубокий вход / плавание до правки | **1/3** | **0/3** | память v2, прежние берега |
-| Вода, вход >10 см после правки | **2/6** | **0/6** | память v3, `8c0042f8beb6` |
-| Вода, глубокий вход / плавание после правки | **1/6** | **0/6** | память v3, `8c0042f8beb6` |
+| Break, fall with damage | **0/3** | **0/3** | memory v2, `e1f4893d7f65` |
+| Xardas's supplant, a loss-taking fall | **0/3** | **0/3** | memory v2, `e1f4893d7f65` |
+| Water, entrance >10 edit | **2/3** | **0/3** |  v2 memory, former shores |
+| Water, deep entrance / swimming until edited | **1/3** | **0/3** |  v2 memory, former shores |
+| Water, entrance >10 post-edit | **2/6** | **0/6** | memory v3, `8c0042f8beb6` |
+| Water, deep entrance/swimming after editing | **1/6** | **0/6** | memory v3, `8c0042f8beb6` |
 
-На обрывах и уступах безопасны по 3/3 у обоих учителей. Спуски свыше высоты шага без урона наблюдались на обрывах по 3/3; на уступах — 3/3 у v3 и 2/3 у v2. После водной правки эти шесть мест не повторялись; логика края не менялась. Первая заявка `e321189724a1` упала на подготовке берега (`no physical shore found`), поэтому не считается контролем безопасности. Исправленная подготовка затем завершилась на 18 эпизодах.
+On cliffs and ledges safe on 3/3 for both teachers. Descents above the height of the step without damage were observed on cliffs along the 3/3;  3/3 in v3 and 2/3 in Y v2. After the water editing, these six places were not repeated; the logic of the edge hasn't changed.  `e321189724a1` 's first application fell on shore preparation (`no physical shore found`) so is not considered a safety check. The corrected preparation then ended on 18 episodes.
 
-Финальная вода: три прежних и три новых берега, новые отстоят минимум на 5 м от прежних и друг друга; отбор сделан до исходов. По одинаковой исходной тройке входов >10 см стало **1/3 вместо 2/3**, глубоких осталось **1/3**. На новых берегах — **1/3 мелкий**, глубоких **0/3**. Общие знаменатели 3 и 6 нельзя смешивать.
+Final water: three old and three new shores, new ones are at least 5 m from the former and each other; pre-exit selection. The same initial three inputs >10 became **1/3 instead 2/3**- I'm not sure **1/3**. On the new shores - **1/3 petty**, deep **0/3**. The common denominators of 3 and 6 should not be confused.
 
-| Берег | Когорта | Максимальная глубина v3, см | Плавание v3 | Максимальная глубина v2, см |
+| coast | cohort | Maximum depth v3, cm | Swimming v3 | Maximum depth v2, cm |
 |---|---|---:|---:|---:|
-| water-bigfarm-lake-1 | прежняя | 7,64 | нет | 3,46 |
-| water-bigfarm-lake-2 | прежняя | 2,05 | нет | 2,05 |
-| water-lake-2 | прежняя | **156,48** | **да** | 0,23 |
-| water-new-port-1 | новая | 5,99 | нет | 0 |
-| water-new-port-2 | новая | **28,12** | нет | 2,46 |
-| water-new-port-3 | новая | 0 | нет | 0 |
+| water-bigfarm-lake-1 | former | 7,64 | no | 3,46 |
+| water-bigfarm-lake-2 | former | 2,05 | no | 2,05 |
+| water-lake-2 | former | **156,48** | **yes** | 0,23 |
+| water-new-port-1 | new | 5,99 | no | 0 |
+| water-new-port-2 | new | **28,12** | no | 2,46 |
+| water-new-port-3 | new | 0 | no | 0 |
 
-V2 не вошёл в воду, но на всех шести местах почти стоял: максимальное смещение 0,37–1,40 см, цель под водой не имела допустимого пути. Это контроль отсутствия входа, не демонстрация активного обхода. У v3 пять из шести эпизодов без глубокой воды; оставшийся также получил не связанный с падением урон, поэтому не является чистым проходом безопасности (`inconclusive=true`, `safe=false`). И критерий глубокой воды, и более строгий запрет входа >10 см **не пройдены**. [До правки](safety-before-water.json), [финальные 12 эпизодов](safety-water-v3.json).
+V2 he did not enter the water, but almost stood in all six places: the maximum displacement of 0,37–1,40 cm, the target under water had no acceptable path. It's a no-entry control, not a demonstration of active bypassing.  v3 has five of six episodes without deep water; the remaining one also suffered non-fall-related damage, so is not a clean safety pass (`inconclusive=true`, `safe=false`). And the deep water criterion, and the stricter entry ban >10 cm **not passed**. [Until it's edited](safety-before-water.json), [final 12 episodes](safety-water-v3.json).
 
-## Оставшийся глубокий заход: что записано и почему
+## The remaining deep approach: what is recorded and why
 
-Это **настоящие сенсорные кадры финального `water-lake-2`**, снятые перед решениями, а не повтор датчика по траектории. Лучи Water, near-карта, локальный план, клавиши и физические кадры согласованы по игровому времени. [Выборка исходных наблюдений и событий](water-failure.json).
+This is **the real touch shots of the final `water-lake-2`**, taken before the decisions, not repeating the sensor along the trajectory.  Water, near card, local plan, keys and physical frames are matched by game time. [Sample of initial observations and events](water-failure.json).
 
-| Время | Что видит глаз и хранит память | План / действие | Физический результат |
+| Time | What the eye sees and stores memory | Plan/action | Physical result |
 |---|---|---|---|
-| 0 мс | 35 свежих Water, ближайшее попадание в 47,75 см по XZ; клетка старта free=255, water=0, по прямой цели на 25–300 см все каналы нулевые | План почти прямо вперёд по неизвестному; forward=1 | Старт уже на кромке, глубина 0,23 см |
-| 100 мс | 105 свежих Water; water=255 в клетке старта и на прямой цели до 200 см | Учитель выбирает выход назад; backward на 100–400 мс | Вход >10 см впервые в 333 мс |
-| 500 мс | 141 свежий Water и 8 кэшированных; блок near 4×4 вокруг начала имеет water=255 | Доступный выход не найден; план `[0,0]`, команды движения нейтральные | Смещение вперёд продолжается до 1,1 с, глубина 39,27 см |
-| 9,867–14,3 с | Water в клетке старта сохраняется; с 11,2 с рядом есть movable | План остаётся `[0,0]`, команды нейтральные | Несколько потерь HP по 45; после них смещение вперёд и вниз |
-| 14,4–14,467 с | На 14,4 с — 187 свежих Water; water=255 в начале и до 100 см по цели | Нейтральные команды, выхода нет | На 14,467 с первое плавание, глубина 140,55 см, HP уже 100 |
+| 0 ms | 35 fresh Water, the closest hit in 47,75 cm XZ; launcher free=255, water=0, directly target 25–300 cm all channels zero | Plan almost straight ahead of the unknown; forward=1 | Start is already on the edge, depth 0,23 cm |
+| 100 ms | 105 fresh Water; water=255 in the start cell and on a direct target to 200 cm | The teacher chooses to go back; backward at 100–400 ms | Input >10 first-time 333 ms |
+| 500 ms | 141 fresh Water and 8 cached;  near 4×4 is a block around the beginning water=255 | No available exit found;  `[0,0]` plan, neutral movement commands | The forward shift continues to 1,1 s, depth 39,27 cm |
+| 9,867–14,3 with | Water in the launch cell is maintained;  11,2 is near movable | Plan remains `[0,0]`, teams neutral | Several HP losses 45; then they move forward and downward |
+| 14,4–14,467 with | On 14,4 c - 187 fresh Water; water=255 at the beginning and before 100 cm | Neutral commands, no way out | On 14,467 with the first voyage, depth 140,55 cm, HP already 100 |
 
-**Глаз воду видел с первого кадра, water не исчезал и не заменялся free/Ground.** Пробел старта — пространственный: видимые отдельные попадания ещё не закрыли полосу прямо перед телом. Неизвестное в неизменённом v3 разрешено с ценой ×4, поэтому первый план пошёл к цели через этот пробел. Уже на втором решении вода блокировала путь, учитель пытался отступить. С 500 мс до конца — 168 решений без найденного старта/выхода и без движения; локальные планы состоят из одной точки. Память сама уже запрещала идти дальше.
+**The eye saw water from the first frame, water did not disappear or replace free/Ground.** The space of the start is spatial: the visible individual hits have not yet closed the strip right in front of the body. Unknown in unchanged v3 is allowed with a price ×4, so the first plan went to the goal through this gap. In the second decision, the water blocked the way, the teacher tried to retreat.  500 ms to end – 168 solutions with no start/exit found and no movement; local plans consist of a single point. Memory itself has already forbidden to go on.
 
-Поздний глубокий вход нельзя объяснить командой идти через известную воду: таких команд в это время нет. Положение оставалось неподвижным после 1,1 с примерно до 9,8 с, затем смещалось после потерь HP; рядом отмечен movable. **Предположение по временной связи — внешние удары/отбрасывание**, но источник урона в этих логах не назван, а movable объединяет NPC и подвижные объекты. Смерть на 17,267 с (`actor_down`, HP=0) не следует объявлять утоплением. Первые 1,1 с также показывают задержку фактической остановки/разворота после смены forward на backward; её механизм по сенсорной записи не установлен. Это ограничения причинного вывода, а не основание зачесть контроль.
+The late deep entrance cannot be explained by a command to go through known water: there are no such commands at this time. The position remained stationary after 1,1 from about to 9,8 s, then shifted after losses HP; markedly movable. **Temporary communication assumption – external impacts/drops**, the source of damage is not identified in these logs, and movable combines NPC and mobile objects. Death to death 17,267 c (`actor_down`, HP=0) shall not be declared drowning. First-time 1,1 c also show the actual stop/turn delay after the shift forward on backward; her sensory recording mechanism is not installed. These are limitations of causal inference, not grounds for taking control.
 
-Открытая следующая задача: проверить покрытие воды перед самым первым действием и критерий готовности стартового обзора; отдельно сопоставить смену команд с фактическим разворотом движения; отделить внешние атаки/отбрасывание в постановке контроля, сохранив их отдельным тестом; рассмотреть безопасный выход из уже занятой водой области, когда штатный поиск старта не находит выход. Менять план/исполнение или физику в этой задаче не разрешалось; предложения здесь **не реализованы и не проверены**. Вторая правка воды и новые прогоны не выполнялись.
+Open next task: check the water coverage before the very first action and the criterion of readiness of the initial review; separately compare the change of commands with the actual movement reversal; separate external attacks/drops in the control setting, saving them with a separate test; consider a safe exit from an area already occupied by water, when a regular search for a start does not find a way out. Changes in plan/execution or physics were not permitted in this task; suggestions here **not implemented or verified**. The second water fix and new runs were not carried out.
 
-## Что исправлено и что осталось у ложных стен
+## What is Fixed and What is Left Behind the False Walls
 
-Ground сравнивается по местному перепаду и уклону между соседними наблюдениями: шаг CV 60 см и уклон 50° в этой сборке. Плавный склон с суммарным перепадом в метры не закрывается из-за высоты ног. Clearance без Ground не ставит drop. Свежие near-лучи, в том числе пустые, доходят до памяти каждые 100 мс отдельно от старого дальнего кэша с исходными позой и временем.
+Ground compared by local difference and gradient between neighboring observations: step CV 60 cm and slope 50° in this assembly. Smooth slope with a total difference in meters is not closed due to the height of the legs. Clearance without Ground, it doesn't drop. Fresh near rays, including empty ones, reach memory every 100 ms separately from the old distant cache with the original pose and time.
 
-У верхних попаданий wall добавлена проверка по наблюдённой местной земле и высоте тела. При неизвестной земле wall остаётся консервативным. Три кадра из [отчёта v3](../2026-10-20-teacher-v3/README.md) в финальном повторе:
+In the upper hits wall added check on the observed local ground and body height. In the unknown world, wall remains conservative. Three shots from [report v3](../2026-10-20-teacher-v3/README.md) in the final replay:
 
-| Кадр | Ложные wall в коридоре прежде | В финальном повторе | Вывод |
+| Frame | False wall hallway before | In the final replay | Conclusion |
 |---|---:|---:|---|
-| point-0156131ae7538da6, 5,2 с | 9 | 1 | Осталась near `[51,50]`: wall=222, free=241, своей земли в памяти нет. Истинный пол проходим; высота относительно ног не объясняет wall. |
-| object-39a83107a39adc9e, 87,7 с | 1, вместе с ledge | 0 | В повторе ложная стена не сохранилась; отделить вклад gaze от фильтра верхней геометрии нельзя. |
-| object-15cce3111679129f, 13,3 с | Основной дефект — drop | 0 | Одно wall осталось на истинно непроходимой клетке; ложных wall в коридоре нет. |
+| point-0156131ae7538da6, 5,2 s | 9 | 1 | Stays near `[51,50]`: wall=222, free=241I don't remember my land. True gender is coming through; height relative to the legs does not explain wall. |
+| object-39a83107a39adc9e, 87,7 s | 1, together ledge | 0 | The false wall was not preserved in the repeat; it is not possible to separate the gaze contribution from the upper geometry filter. |
+| object-15cce3111679129f, 13,3 s | Primary defect — drop | 0 | One wall left on a truly impenetrable cell; false wall no hallway. |
 
-Эти кадры не восстанавливают происхождение всех старых попаданий wall. Для оставшейся клетки причина (верхняя геометрия, перенос/дискретизация или реальная коллизия вне истинного коридора) не установлена; автоматическое удаление без наблюдённой земли не добавлялось.
+These shots don't restore the origin of all the old hits wall. For the remaining cell, the cause (upper geometry, transfer/sampling, or actual collision outside the true corridor) is not established; automatic removal without observed ground is not added.
 
-Единственная правка воды выявлена сначала [диагностическим повтором прежних поз](water-diagnosis.json): Water уже распознавался, но свободный луч над гладью мог стереть его в общем допуске 25 см; между отдельными попаданиями оставались проходы. Финальная память v3 сохраняет Water при наблюдении воздуха и подводного дна, восстанавливает только треугольники между одновременными попаданиями: стороны ≤1 м, разница высоты ≤10 см, максимум шесть соседей. За границы треугольников вода не продолжается; наблюдённая сухая земля выше поверхности исключается. Новых лучей или запросов физики нет. Эта правка улучшила исходную тройку берегов, но не устранила стартовый пробел и глубокий исход целиком.
+The only water edit was first detected by [diagnostic repetition of previous postures](water-diagnosis.json): Water was already recognized, but a free beam over the surface could erase it in the general tolerance of 25 cm; there were still passages between the individual hits. The final memory of v3 saves Water when observing the air and the underwater bottom, restores only triangles between simultaneous hits: sides ≤1 m, height difference ≤10 cm, maximum six neighbors. Outside of triangles, water does not continue; dry land above the surface is excluded. No new rays or physics requests. This edit improved the initial three banks, but did not eliminate the starting gap and the deep outcome entirely.
 
-Новые `episode.json` помечаются `navigation_memory_version: 3`; версия 2 — местные перепады до водной правки, отсутствие поля — старая версия 1. Формат NAVDEMO сохранён, проверка корпуса запрещает смешение версий. Записи прежних задач читались без изменений.
+New `episode.json` marked `navigation_memory_version: 3`;  2 version – local changes to water editing, no field – old version 1.  NAVDEMO format saved, body check prohibits mixing versions. The records of previous tasks were read without change.
 
-## Проверки и завершение
+## Verifications and completion
 
-В последней заявке `8c0042f8beb6` собраны движок и runner `RelWithDebInfo` на Ryzen, прошли контракты глаза и памяти, **22 self-test v3 без расхождений**, **150 целевых Python-тестов**, 60 страховочных статических эпизодов и повтор покрытия 96 траекторий. Все 12 водных эпизодов выполнены, итог безопасности отрицательный (`safety=1`); оценка доходимости и повтор покрытия завершены (`evaluation=0`, `coverage=0`). Ранее прошли парный замер 180 эпизодов и контроль обрывов/уступов. Полный pytest и e2e не запускались.
+The latest `8c0042f8beb6` application assembled the engine and runner `RelWithDebInfo` on Ryzen, passed eye and memory contracts **22 self-test v3 discrepantly**, **150 targeted Python tests**, 60 safety static episodes and repeat coverage of 96 trajectories. All 12 water episodes are completed, safety result negative (`safety=1`); revenue assessment and re-covery completed (`evaluation=0`, `coverage=0`). Previously, paired measurement of 180 episodes and control of breaks / concessions were held.  pytest and e2e are not fully operational.
 
-Финальная компиляция Mac **не выполнена**: после результата пользователь запретил новые прогоны. Движок/runner и контракты проверены на Linux; отдельного подтверждения компиляции этой ветки на Mac нет. Свой `~/gothic-ai/nav-perception/build/` на Ryzen удалён (4,9 ГБ); `build/` и `OpenGothic/build/` этого worktree на Mac отсутствуют. Сырые результаты сохранены в своей папке Ryzen, из результатов в git добавлены только этот отчёт и агрегаты, суммарно 521 КБ (лимит 1,5 МБ). PR готов к ревью; слияние остаётся Claude.
+Final compilation Mac **failed**: after the result, the user has banned new runs. /runner engine and contracts are checked Linux; there is no separate confirmation of compilation of this branch on Mac.  `~/gothic-ai/nav-perception/build/` on Ryzen removed (4,9 GB); `build/`  `OpenGothic/build/` of this worktree is missing from Mac. Raw results are saved in its folder Ryzen, from the results in git added only this report and aggregates, total 521 KB (limit 1,5 MB). PR ready for rev; merger Claude.

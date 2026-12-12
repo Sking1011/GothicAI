@@ -1,64 +1,64 @@
-# Демонстрации v4 на памяти версии 3
+# Demonstrations of v4 on the memory version 3
 
-Сбор завершён 20 октября 2026 года в 14:28:02 по Ryzen (11:28:02 UTC), фаза 3 цепочки: **821 эпизод, 845 288 решений, 13 188 981 071 байт**. Для nav-bc3 отобраны **602 эпизода / 405 626 решений**. Ученик не обучался. Новые записи при подготовке этого отчёта не запускались.
+Collection completed by 20 October 2026  14:28:02 Ryzen (11:28:02 UTC),  3 phase of the chain: **821 episode, 845 288 decisions 13 188 981 071 byte**. For nav-bc3 selected **602  405 626 decisions**. The student didn't learn. No new records were launched in the preparation of this report.
 
-Все демонстрации — NAVDEMO v2, память **3**, `gaze`, физика `cv`. Дороги, объекты, подход и следование размечены учителем v3; переходы — учителем v2, поскольку v3 не выдаёт jump/climb. Сырые записи и трассы остаются в `/home/kaifaty/gothic-ai/nav-demos-v4/` на Ryzen.
+All demonstrations – NAVDEMO v2, **3**, `gaze`, physics `cv`. Roads, objects, approach and follow are marked by the teacher v3;  v2 teacher, because v3 does not give jump/climb. Raw records and tracks remain in `/home/kaifaty/gothic-ai/nav-demos-v4/` on Ryzen.
 
-## Манифест для nav-bc3
+## Manifest for nav-bc3
 
-[`manifest.json`](manifest.json) содержит полный инвентарь 821 эпизода с абсолютными путями Ryzen, хешами samples, числом решений и сохранённой годностью. `splits.train` ссылается только на 602 годных эпизода; остальные записи сохранены для разбора и не входят в обучение. Копия манифеста на Ryzen: `/home/kaifaty/gothic-ai/nav-demos-v4/manifest.json`.
+[`manifest.json`](manifest.json) contains a complete inventory of the 821 episode with absolute Ryzen paths, samples hashes, number of solutions and stored shelf life. `splits.train` it only refers to 602 fit episodes; the rest of the records are saved for analysis and are not included in the training. Copy of the manifest Ryzen: `/home/kaifaty/gothic-ai/nav-demos-v4/manifest.json`.
 
-`splits.validation` и `splits.test` содержат определения сценариев для будущего прогона ученика: `episode=null`, `recorded=false`, записанных решений **0**. Новых демонстраций учителя на этих частях нет.
+`splits.validation`  `splits.test` and contain scenario definitions for future student run: `episode=null`, `recorded=false`, recorded decisions **0**. There are no new teacher demonstrations in these parts.
 
-| Семейство | Train: эпизоды | Train: решения | Validation: сценарии | Test: сценарии |
+| Family | Train: episodes | Train: decision | Validation: scenario | Test: scenario |
 |---|---:|---:|---:|---:|
 | point | 253 | 171 034 | 60 | 60 |
 | object | 101 | 50 396 | 179 | 245 |
 | approach | 61 | 27 891 | 102 | 101 |
 | jump | 126 | 9 905 | 45 | 54 |
 | follow_below_gate | 61 | 146 400 | 103 | 103 |
-| **Всего** | **602** | **405 626** | **489** | **563** |
+| **Totally** | **602** | **405 626** | **489** | **563** |
 
-Разбиение сохранено из исходных сценариев; варианты одного места не делятся случайно по эпизодам или решениям:
+The split is saved from the original scenarios; the options of one place are not randomly divided by episodes or decisions:
 
-- **Объекты:** отдельные `place_id` в train, validation и test. Объектный пул сохраняет 16 мест validation и 16 test. Для прогона выбраны только сценарии, проходящие ту же предварительную проверку видимости центра/края, опоры и необходимого обхода, что и train; результат учителя v3 не используется для отбора. У одного test-места нет квалифицированного сценария, поэтому в исполняемом test представлены 15 мест. Полные исходные пулы и хеши их файлов указаны в манифесте.
-- **Движущиеся цели:** train — `harbour`, `market`, `port_streets`, `upper_streets`; validation — `onar`; test — `lobart`. Используется замороженный `moving-all-splits.jsonl`, включая прежние сценарии.
-- **Переходы:** исходные 267 маршрутов `nav-jumps`, разбиение по месту/переходу: 168 train, 45 validation, 54 test. Записаны только 168 train.
-- **Дороги:** 60 пар из `input/ppo-validation.jsonl` отданы validation; 60 пар из `input/holdout-cv.jsonl` — test. У исторического CV-файла поле `split` тоже называется `validation`: исходная метка и роль источника сохранены отдельно как `source_split`/`source_final_test`, а роль в nav-bc3 указана явно. Обе ориентации всех этих пар исключались при отборе дорожных, объектных и движущихся train-сценариев.
+- **Facilities:** separate `place_id` in train, validation and test. The object pool retains 16 locations validation and 16 test. Only scenarios that undergo the same preliminary examination of the visibility of the center/edge, support and necessary bypass are selected for the run as train;  v3 teacher score is not used for selection. One testThere is no qualified script, therefore in the test presented 15 place. The full source pools and hashes of their files are listed in the manifest.
+- **Moving objectives:** train — `harbour`, `market`, `port_streets`, `upper_streets`; validation — `onar`; test — `lobart`. Frozen `moving-all-splits.jsonl` is used, including previous scenarios.
+- **Transitions:**  267 of `nav-jumps` routes, place/junction partition: 168 train, 45 validation, 54 test. Recorded only 168 train.
+- **Roads:** 60  `input/ppo-validation.jsonl` pairs given away validation; 60 pair `input/holdout-cv.jsonl` — test. Historically CVfile field `split` name `validation`: the source tag and the source role are stored separately as `source_split`/`source_final_test`, and the role in nav-bc3 is explicitly stated. Both orientations of all these pairs were excluded in the selection of road, object and moving train scenarios.
 
-Это **разбиение внутри семейств**, а не общий пространственный holdout всего мира. Дорожный train охватывает все шесть районов, в том числе `onar`/`lobart`, отложенные для движущихся целей; другие семейства тоже могут встречаться в тех же широких районах. Поэтому эти оценки нельзя называть проверкой полностью незнакомой географии между всеми семействами. Дорожная изоляция относится к точным парам, объектная — к `place_id`, движущаяся — к району, прыжковая — к месту перехода. Эта граница явно записана в `split_policy` манифеста.
+It is **splitting**, not the world’s shared spatial holdout. The train road covers all six areas, including `onar`/`lobart`, set aside for moving targets; other families may also be found in the same broad areas. Therefore, these estimates are not a test of completely unfamiliar geography between all families. Road insulation refers to exact pairs, object - to `place_id`, moving - to the area, jump - to the place of transition. This boundary is clearly written in the `split_policy` manifest.
 
-Незаписанные обучающие кандидаты не превращены в validation/test: 58 дорожных пар помечены как исключённые ради бюджета; оставшиеся пулы объектов, подхода и следования — как неиспользованный train. Seed и параметры готовых записей берутся из их `episode.json`, годность — из окончательной сводки. Три ранних завершённых эпизода остались без аннотаций коллектора внутри `episode.json`; их ID, split и годность сохранены в общей сводке. Исходные файлы не переписывались.
+Unrecorded training candidates not converted to validation/test: 58 road pairs marked as excluded for budget; remaining pools of objects, approach and follow-up as unused train. Seed and the parameters of the finished records are taken from their `episode.json`, the validity is from the final summary. Three early completed episodes were left without annotations of the collector inside `episode.json`; their ID, split and suitability are kept in the general summary. The original files were not rewritten.
 
-## Объём и действия
+## Volume and action
 
-Таблица включает все завершённые эпизоды, в том числе негодные. Доли назад и вбок — количество соответствующих решений, делённое на все решения семейства. Проверка `actions.txt` подтвердила, что 526 jump и 208 climb — отдельные фронты нажатия 0→1: многотактовых удержаний здесь нет.
+The table includes all completed episodes, including unsuitable ones. Lots back and sideways: the number of solutions divided into all solutions in the family.  `actions.txt` 's test confirmed  526 jump and 208 climb — individual fronts of 0→1: there are no multi-stroke holdouts here.
 
-| Семейство | Эпизоды | Годные | Решения | Назад | Вбок | Jump | Climb | Байты |
+| Family | Episodes | Fitting | Decisions | Back up | sideways | Jump | Climb | Bytes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | point | 342 | 253 | 380 033 | 2,1267% | 12,0013% | 0 | 0 | 5 789 666 346 |
 | object | 126 | 101 | 82 600 | 3,6223% | 7,0412% | 0 | 0 | 1 268 501 500 |
 | approach | 81 | 61 | 75 891 | 9,4912% | 19,7744% | 0 | 0 | 900 325 521 |
 | jump | 168 | 126 | 61 158 | 0% | 0% | 526 | 208 | 1 119 080 960 |
 | follow_below_gate | 104 | 61 | 245 606 | 4,3220% | 9,1891% | 0 | 0 | 4 109 581 651 |
-| **Всего** | **821** | **602** | **845 288** | **3,4180%** | **10,5291%** | **526** | **208** | **13 187 155 978** |
+| **Totally** | **821** | **602** | **845 288** | **3,4180%** | **10,5291%** | **526** | **208** | **13 187 155 978** |
 
-Сумма каталогов эпизодов — 13 187 155 978 байт. Итог цепочки **13 188 981 071 байт (13,189 ГБ)** дополнительно включает 1 825 093 байта общих сводок, состояния, плана и диагностических файлов на момент завершения. В обучающей части jump — 175 нажатий jump и 29 climb. Полные числа активных решений: назад 28 892, вбок 89 001.
+Sum of episode catalogues - 13 187 155 978 byte. The **13 188 981 071 byte (13,189 GB)** chain result further includes 1 825 093 bytes of general summary, status, plan and diagnostic files at completion. In the training part of jump — 175 presses jump and 29 climb. Full number of active solutions: back 28 892, sideways 89 001.
 
-## Почему осталось 342 дорожных пары
+## Why there are 342 road pairs left
 
-Планировщик не удалял сделанные записи. Перед фазами он оценивал остаток по средней длине эпизода и доле годных попыток: не меньше 17 000 байт на решение, запас 10% на будущие записи и 256 MiB на служебные данные. Остальные цели — 100 годных объектов, 60 подходов, 168 train-маршрутов jump и 60 годных follow — не уменьшались.
+The planner did not delete the records made. Before the phases, he estimated the remainder by the average episode length and the proportion of valid attempts: at least 17 000 bytes per solution, 10% margin for future records and 256 MiB for service data. The other goals are 100 suitable objects, 60 approaches 168 train routes jump and 60 suitable follow - not decreased.
 
-| Решение | Прогноз до сокращения | Действовавший предел | Новый план | Прогноз нового плана |
+| Solution | Outlook to be reduced | Existing limit | New plan | Forecast of the new plan |
 |---|---:|---:|---:|---:|
-| Перед фазой 1: 400 → 372 | 15 509 371 163 | 15 000 000 000 | 62 на район | 14 881 362 829 |
-| Перед фазой 3: 372 → 342 | 14 728 792 005 | 14 124 785 009 | 57 на район | 14 089 694 235 |
+| Before phase 1: 400 → 372 | 15 509 371 163 | 15 000 000 000 | 62 district | 14 881 362 829 |
+| Before phase 3: 372 → 342 | 14 728 792 005 | 14 124 785 009 | 57 district | 14 089 694 235 |
 
-Во втором случае прогноз ещё помещался в 15 ГБ, но общий диск Ryzen ужесточил предел: свободно было 24 334 753 792 байта, а план сохранял свободными 20 GiB (21 474 836 480 байт). При уже занятых корпусом 11 264 867 697 байтах это оставляло эффективный предел 14 124 785 009 байт. После завершения и освобождения сборки недостающие маршруты не добирались: 342 пары признаны достаточными для nav-bc3, сбор закрыт.
+In the second case, the forecast was still placed in 15 GB, but the general drive Ryzen tightened the limit  24 334 753 792 byte was free a the plan kept 20 GiB (21 474 836 480 byte). With already occupied 11 264 867 697 bytes, this is the case it left an effective limit of 14 124 785 009 bytes. After completion and release of the assembly, the missing routes were not reached: 342 pairs were deemed sufficient for nav-bc3, collection closed.
 
-Убрано **58/400 пар (14,5%)**, по 9–10 на район. Исходные квоты — 67 в `harbour`, `lobart`, `market`, `onar` и 66 в `port_streets`, `upper_streets`. Фактически во всех шести районах записано **по 57**. Пространственный баланс попыток сохранён, но разнообразие маршрутов уменьшено; одинаковое число удачных примеров из этого не следует:
+Removed **58/400 pair (14,5%)**, by 9–10 to the area. Initial quotas are 67 in `harbour`, `lobart`, `market`, `onar` and 66  `port_streets`, `upper_streets`. In fact, all six areas are recorded **by 57**. Spatial balance of attempts preserved, but route diversity reduced; the same number of good examples does not follow:
 
-| Район | Записано | Годных |
+| District | Recorded | Fitting |
 |---|---:|---:|
 | harbour | 57 | 41 |
 | lobart | 57 | 47 |
@@ -67,15 +67,15 @@
 | port_streets | 57 | 50 |
 | upper_streets | 57 | 33 |
 
-Особенно разрежен годный train Верхнего квартала: 33 эпизода против 50 портовых улиц. Уменьшение выборки повышает риск, что nav-bc3 хуже обобщит внутри таких районов. В манифесте перечислены все 58 пропущенных пар и сохранены исходные validation/test; по исходам они не переразбивались.
+Especially sparse is Upper Quarter's fit train: 33 episode vs 50 port streets. Smaller sample sizes increase the risk that nav-bc3 will generalize worse within such areas. The manifest lists all 58 of the missed pairs and stores the original pairs validation/test; they didn't end up breaking up.
 
-## Правила годности
+## Shelf life rules
 
-Для point, object и approach годность означает сохранённый `success=true`; объект дополнительно проходит предварительную квалификацию видимости/геометрии. Честность v3 — функция входа ученика — сохранена; глаз, память, политика ученика, ходьба и физика в этой задаче не менялись.
+For point, object and approach, fitness means saved `success=true`; the object additionally passes the preliminary visibility/geometry qualification.  v3 Honesty – Student Entry Function – retained; the eye, memory, student policy, walking and physics did not change in this task.
 
-**Jump: 147 успехов цели → 126 годных переходов.** Дойти до конечной точки недостаточно. Правило `demo_goal_action_landing_side_v1` требует запланированного перехода, подтверждённого нативного действия/динамики, правильной стороны посадки, завершения действия без возврата на исходную сторону и достижения цели. Из 147 дошедших исключён 21:
+**Jump: 147 successful goals of 126 transitions.** Getting to the end point is not enough. The `demo_goal_action_landing_side_v1` rule requires a planned transition, confirmed native action/dynamics, the correct side of the landing, the completion of the action without returning to the original side and the achievement of the goal.  147 Excluded from Excluded 21:
 
-| Причина | Эпизоды |
+| Reason | Episodes |
 |---|---:|
 | `landing_side_ambiguous` | 11 |
 | `completed_landing_side_not_witnessed` | 5 |
@@ -83,46 +83,46 @@
 | `approach_never_on_transition` | 1 |
 | `returned_to_takeoff_after_landing` | 1 |
 
-Остальные 21 из 168 эпизодов не дошли до цели и тоже негодны. Правило — [`assess_episode`](../../../scripts/nav_jump_record.py), без изменения прежнего учителя v2.
+The remaining 21 episodes from 168 are not on target and are also unusable.  [`assess_episode`](../../../scripts/nav_jump_record.py) Rule, without changing the previous teacher v2.
 
-**Follow: 53 успеха учителя, 61 годный эпизод.** Нативный успех требует ≥80% времени в полосе 2–5 м после первого сближения. Пользователь отдельно разрешил семейство `follow_below_gate` с порогом **≥70%**, полным горизонтом, состоявшимся контактом и живыми участниками. Поэтому к 53 успехам добавились восемь эпизодов в диапазоне 70–80%; 43 эпизода не вошли в train. Ни один нативный успех не оказался негодным. Поле нативного успеха сохранено отдельно; порог учителя не понижался.
+**Follow: 53 teacher's success, 61 fitting episode.** Native success requires ≥80% of time in the 2–5 m band after first close-up. The user has separately authorized the `follow_below_gate` family with the **≥70%** threshold, full horizon, contact and live members. Therefore, eight episodes in the range were added to 53 successes 70–80%; 43 episodes did not enter train. No one’s native success was unworthy. The field of native success is kept separately; the teacher's threshold didn't go down.
 
-## Движущиеся цели
+## Moving objectives
 
-В постановке учителя v3 и v2 бегут дальше 4 м, переходят на шаг ближе 3 м, а при наблюдаемом беге цели бегут уже дальше 3 м. V3 оценивает движение цели только по истории входов ученика. Следование ведётся к точке за 2,5 м до цели; его результат оценивается по времени в полосе, а не `path_timeout`. Цель approach защищена и не враждебна, её обычное блуждание сохранено.
+In the production of the teachers v3 and v2 run further than 4 m, move a step closer to 3 m, and with the observed run, the targets run further than 3 m. V3 evaluates the movement of the target only by the history of the student's entrances. Follow the point 2,5 m to the target; the result is measured by time in the band, not by `path_timeout`.  approach target protected and not hostile, its normal wandering preserved.
 
-Повторная валидация перед записью — по 10 эпизодов каждого вида для v3 и v2, без NAVDEMO: approach **10/10** у обоих; follow v3 **75,92%**, v2 **84,93%** времени в полосе. Исходный порог 80% для v3 не пройден; дальнейшие правки учителя остановлены, а запись `follow_below_gate` разрешена пользователем отдельно.
+Re-validation before recording - by 10 episodes each type for v3 and v2, without NAVDEMO: approach **10/10**; follow v3 **75,92%**, v2 **84,93%** time-band.  80% threshold for v3 not passed; further edits to the teacher are stopped, and the `follow_below_gate` recording is allowed by the user separately.
 
-| Follow, сохранённые train-попытки | Все 104 | Годные 61 |
+| Follow, saved train attempts | All right 104 | Fitting 61 |
 |---|---:|---:|
-| После первого контакта, с | 18 133,5 | 12 952,7 |
-| В полосе 2–5 м, с | 13 277,8 | 11 635,8 |
-| В полосе после контакта | **73,2225%** | **89,8330%** |
-| Эпизоды со скоростью цели >250 см/с | **90/104** | **58/61** |
-| Время такой скорости цели, с | 6 740,1 | 4 730,1 |
+| After the first contact, with | 18 133,5 | 12 952,7 |
+| In the 2–5 m band, with | 13 277,8 | 11 635,8 |
+| In the lane after contact | **73,2225%** | **89,8330%** |
+| Episodes with target speed >250 sm | **90/104** | **58/61** |
+| Time of such speed of the target, c | 6 740,1 | 4 730,1 |
 
-Контакт был в 87 из 104 попыток; 15 завершились `follow_no_contact`, ещё два эпизода потеряли цель (`target_down`) и негодны. Для полного набора после контакта: ближе 2 м — 934,3 с (5,1523%), дальше 5 м — 3 921,4 с (21,6252%). Доли времени агрегируются взвешенно по длительности, а не средним процентом эпизодов. Высокая доля у годных — результат отбора, а не новый замер качества учителя.
+Contact was in 87 from 104 attempts; 15  `follow_no_contact` ended, two episodes lost their target (`target_down`) and failed. For full post-contact set closer to 2 m - 934,3 s (5,1523%),  5 m - 3 921,4 m (21,6252%). Time fractions are aggregated weighted by duration, not by the average percentage of episodes. High proportion of eligible students is the result of selection, not a new measure of teacher quality.
 
-Точное число **команд** бега цели не записано: в `target-trajectory.txt` есть время, позиция, дистанция и признак полосы, но нет походки, номера участка маршрута и состояния очереди AI. По горизонтальному смещению скорость >250 см/с наблюдалась в 90 эпизодах, суммарно в 1 748 непрерывных интервалах скорости. Анимация и повороты дробят их: это **не** 1 748 переключений на бег. Число эпизодов и длительность выше — воспроизводимая оценка бега по готовым трассам, без новых прогонов.
+The exact **team** number of the target run is not recorded: in `target-trajectory.txt` there is time, position, distance and a sign of a lane, but there is no gait, route section number and queue status AI. In horizontal displacement, speed >250 cm/s was observed in 90 episodes, summarizing in 1 748 continuous-speed. Animation and twists crush them: it's **not** 1 748 switching to running. Number of episodes and duration higher - reproducible score of running on finished tracks, without new runs.
 
-Все 81 цели approach остались мирными и защищёнными; погибших или упавших целей нет. Follow сохраняет обычное чередование шага/бега по сети путей; его цель не сделана неуязвимой, две потери цели остались в негодных записях.
+All right 81 goal approach they remained peaceful and protected; no dead or fallen targets. Follow maintains the usual stride/running sequence through the network of paths; his target is not made invulnerable, two loss of target remained in the unfit records.
 
-## Отвергнутый кандидат и сохранность записей
+## Rejected candidate and record security
 
-Единственный отказ постановки — `follow-d790094b6039c0bf`, train, `upper_streets`, seed 19102123. Старт `NW_CITY_UPTOWN_HUT_04_IN`; маршрут цели: `FP_STAND_VATRAS_03 → NW_CITY_UPTOWN_HUT_04_IN → FP_STAND_VATRAS_01`. Runner отказал до начала NAVDEMO: `Runner rejected advance: navdemos moving route needs distinct connected points`.
+The only refusal to stage — `follow-d790094b6039c0bf`, train, `upper_streets`, seed 19102123. Start `NW_CITY_UPTOWN_HUT_04_IN`; route: `FP_STAND_VATRAS_03 → NW_CITY_UPTOWN_HUT_04_IN → FP_STAND_VATRAS_01`. Runner drop out NAVDEMO: `Runner rejected advance: navdemos moving route needs distinct connected points`.
 
-Он находится в `rejected_candidates`, `training_eligible=false`, `recorded=false`, отдельно от 821 эпизода. Диагностика сохранена в его каталоге; samples и обучающего эпизода нет. Отказ постановки больше не обрывает фазу: кандидат пропускается, следующие берутся из пула. Смерть runner, неизвестные ошибки, ошибки NAVDEMO и диска по-прежнему останавливают работу; результаты параллельных завершившихся эпизодов сохраняются.
+It is in `rejected_candidates`, `training_eligible=false`, `recorded=false`, separate from the 821 episode. Diagnosis is saved in its catalogue; samples and there's no training episode. Failure to stage no longer ends the phase: candidate is missed, next ones are taken from the pool.  runner death, unknown errors, NAVDEMO and disk errors still stop work; results of parallel completed episodes remain.
 
-Готовые записи принимались как авторитетные: их параметры и оценки не пересчитывались по новым кандидатам. Проверялись NAVDEMO и сохранённые хеши samples. Для всех семейств сохранены и годные, и негодные эпизоды; старые наборы `nav-demos-v2`, `nav-jumps`, `nav-demos-v3` не изменены.
+Ready-made entries were accepted as authoritative: their parameters and ratings were not recalculated for new candidates.  NAVDEMO and saved hashes checked samples. For all families, both suitable and unsuitable episodes are preserved; old `nav-demos-v2`, `nav-jumps`, `nav-demos-v3` sets are unchanged.
 
-## Проверки и очистка
+## Checks and cleaning
 
-- Финальная проверка готовых файлов на Ryzen выполнена без новых заявок `gq`, запуска игры и записи файлов эпизодов: `nav_demos.summarize(..., validate=True)` — тот же проверяющий путь, что у `nav_demos.py check`. Проверены **821 эпизод / 845 288 решений**, формат только **2**, память только **3**. SHA256 всех **821** файлов `samples.bin.gz` совпал с окончательной сводкой. Проверка заняла 272,444 с.
-- Целевые Python-тесты сборщика, бюджета, цепочки, валидационной постановки, follow-анализа, NAVDEMO и используемых помощников: **339 passed, 1 skipped**. Opt-in тест исторического корпуса пропущен: он вызывает коллектор с прежним лимитом point=400 и пересохранил бы итоговую сводку для 342 записей. Вместо него выполнена независимая проверка готовых файлов выше. Код этого теста в задаче оформления не менялся.
-- Mac: `CMAKE_BUILD_PARALLEL_LEVEL=4 scripts/build-engine.sh` в этом worktree завершился с кодом **0**, `RelWithDebInfo`, собран `Gothic2Notr` (Mach-O arm64). Это только компиляция: игра и e2e не запускались. Созданный в этой задаче локальный `OpenGothic/build` после проверки удалён.
-- Linux `RelWithDebInfo` и контракт moving-teacher были проверены перед сбором; расхождений контракта нет. Последующие изменения касались Python-сбора и его продолжения; новых прогонов движка при оформлении нет.
-- Манифест проверен на 821 уникальный эпизод, 602 уникальных train-ссылки и 405 626 train-решений, отсутствие пересечений ID/групп между validation и test каждого семейства. Локальная копия и `/home/kaifaty/gothic-ai/nav-demos-v4/manifest.json` побайтно совпадают: SHA256 `a612479659afb4395ab29202f860598a85d9a54693a99e0b5aab7c9dee3d0527`.
+- Final check of finished files on Ryzen completed without new applications `gq`Starting the game and recording episode files `nav_demos.summarize(..., validate=True)` The same test path as the `nav_demos.py check`.  **821 episode / 845 288 decisions** is tested, **2** format only, memory only **3**. SHA256  **821** files in `samples.bin.gz` matched the final summary. The check took 272,444 s
+- Target Python tests of the assembler, budget, chain, validation setting, follow analysis, NAVDEMO and used assistants: **339 passed, 1 skipped**. Opt-in historical case test missed: it calls a collector with the previous limit point=400 and would have saved the final report for 342 record. Instead, an independent check of the finished files above was performed. The code of this test in the design task has not changed.
+- Mac: `CMAKE_BUILD_PARALLEL_LEVEL=4 scripts/build-engine.sh`  worktree ended with **0**, `RelWithDebInfo`, collected `Gothic2Notr` (Mach-O arm64). This is just a compilation: the game and e2e did not start. Local `OpenGothic/build` created in this task is deleted after verification.
+- Linux `RelWithDebInfo`  moving-teacher contract was tested before collection; no contract differences. Subsequent changes were related to Python collection and its continuation; there are no new engine runs when designing.
+- The manifest is tested for a 821 unique episode 602 unique train links and 405 626 train solutions no ID/group intersections between validation and test of each family. Local copy and `/home/kaifaty/gothic-ai/nav-demos-v4/manifest.json` are by-byte identical: SHA256 `a612479659afb4395ab29202f860598a85d9a54693a99e0b5aab7c9dee3d0527`.
 
-Устаревший `recordings/collection-error.json` с ошибкой `Recording seed differs: point-9bebbd5128b16c95` удалён: в коде есть только его запись при ошибке, читателей нет. В верхнем уровне `collection-chain.json` сохранены исторические `error/detail` отказа первой фазы; итог определяется `status=complete`, последней фазой и конечной сводкой, а не наличием старого текста ошибки. История фаз сохранена.
+Obsolete `recordings/collection-error.json` with `Recording seed differs: point-9bebbd5128b16c95` error deleted: the code has only its record in case of error, no readers. Upper `collection-chain.json` retains historical `error/detail` first phase failure; the result is determined by `status=complete`, the last phase and the final summary, not the presence of the old error text. Phase history preserved.
 
-На Ryzen удалён только `/home/kaifaty/gothic-ai/nav-demos-v4/build` (**4,5 GiB** по `du -sh`). `recordings/*/`, `validation`, `.venv`, исходные наборы и чужие папки не изменялись. Отчёт и манифест находятся в git; сырые данные остаются на Ryzen.
+On Ryzen remotely `/home/kaifaty/gothic-ai/nav-demos-v4/build` (**4,5 GiB** by `du -sh`). `recordings/*/`, `validation`, `.venv`, source sets and other folders have not changed. The report and manifest are in git; the raw data remain on Ryzen.

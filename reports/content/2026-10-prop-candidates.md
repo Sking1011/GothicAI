@@ -1,24 +1,24 @@
-# Кандидаты на свою модель: предметы Хориниса
+# Candidates for their model: items Khorinis
 
-2026-10-31. Перепись vob `NEWWORLD` из сконвертированной базы: «город» — прямоугольник x −150…190 м, z −160…170 м, «вне» — остальная Новая долина. Модель подменяется по имени визуала, поэтому выгода считается по всем экземплярам. Треугольники — у одного экземпляра оригинала.
+2026-10-31.  vob `NEWWORLD` Census from Converted Base: "City" - rectangle x −150…190 m z −160…170 m, "out" - the rest of the New Valley. The model is replaced by the name of the visual, so the benefit is counted for all copies. Triangles – one copy of the original.
 
-Уже сделано или в работе, сюда не входит:
-- пилот: бочка, ящик, крестьянский стол, сундук `CHESTBIG_NW_NORMAL_LOCKED`, лавка `BENCH_NW_CITY_01`;
-- набор рынка (19 визуалов): свечи, масляные лампы, мешки, тележка, прилавки, `CUPBOARD_POOR_02`, щит, голова волка, окна, дрова `V3`;
-- такелаж порта `harbour-rigging`: кучи ящиков, канаты, пушка, сети, держатели канатов;
-- кухня и очаг `city-hearth`: котёл, сковорода, кострища, плита, камины; светильник `FIREPLACE_NW_LAMP_01` (×43) — волна 3 этого же набора.
+Already done or in work, not included here:
+- pilot: barrel, box, peasant table, chest `CHESTBIG_NW_NORMAL_LOCKED`, shop `BENCH_NW_CITY_01`;
+- market Set (19 visuals): candles, oil lamps, bags, trolley, counters, `CUPBOARD_POOR_02`, shield, wolf head, windows, firewood `V3`;
+- rigging of the port `harbour-rigging`: heaps of boxes, ropes, cannon, nets, rope holders;
+- kitchen and hearth `city-hearth`: boiler, pan, fireplace, stove, fireplaces;  `FIREPLACE_NW_LAMP_01` (×43) is the 3 wave of the same set.
 
-Что предмет из себя представляет, я сужу по имени и числам: в игре эти предметы я ещё не разглядывал. Это делается на шаге замысла каждого набора.
+What an object is, I judge by name and numbers: in the game, I have never seen these objects. This is done at the design step of each set.
 
-Плоские вещи — ковры, картины, карты, вывески — в список не входят: им нужна текстура, не полигоны.
+Flat things — carpets, paintings, maps, signs — are not included in the list: they need texture, not polygons.
 
-## 1. Мебель дома — на чём сидят, спят и что хранят
+## 1. Home furniture – what they sit on, sleep on and what they store
 
-Мобы с узлами `ZS_POS*`: путь проверен на лавке и сундуке. Стоят в тех же комнатах, что камины и плиты.
+Mobs with `ZS_POS*` nodes: the path is checked on the bench and chest. They are in the same rooms as fireplaces and stoves.
 
-| Визуал | Город | Вне | Треуг. | Заметка |
+| Visually | Town | Out | Treug. | Note |
 |---|---|---|---|---|
-| `CHAIR_NW_NORMAL_01` | 47 | 57 | 65 | самый частый стул |
+| `CHAIR_NW_NORMAL_01` | 47 | 57 | 65 | chair |
 | `BEDHIGH_NW_NORMAL_01` | 48 | 55 | 160 |  |
 | `NW_CITY_CUPBOARD_RICH_02` | 49 | 20 | 240 |  |
 | `NW_CITY_CUPBOARD_POOR_01` | 30 | 22 | 156 |  |
@@ -29,12 +29,12 @@
 | `BEDHIGH_NW_MASTER_01` | 18 | 10 | 388 |  |
 | `NW_CITY_TABLE_RICH_02` | 24 | 1 | 76 | |
 | `NW_CITY_TABLE_NORMAL_01` | 11 | 6 | 76 | |
-| `BENCH_NW_CITY_02` | 15 | 0 | 64 | вторая лавка, близка к сделанной |
-| `BOOK_NW_CITY_CUPBOARD_01` | 21 | 20 | 130 | книги в шкафу, моб (по имени) |
+| `BENCH_NW_CITY_02` | 15 | 0 | 64 | the second shop, close to what was done |
+| `BOOK_NW_CITY_CUPBOARD_01` | 21 | 20 | 130 | books in the closet, (mob by name) |
 
-## 2. Сундуки и двери — продолжение пилота
+## 2. The doors and chests are the pilot's continuation
 
-| Визуал | Город | Вне | Треуг. |
+| Visually | Town | Out | Treug. |
 |---|---|---|---|
 | `CHESTBIG_NW_RICH_LOCKED` | 12 | 1 | 132 |
 | `CHESTSMALL_NW_POOR_LOCKED` | 12 | 8 | 132 |
@@ -42,55 +42,55 @@
 | `DOOR_NW_NORMAL_01` | 7 | 3 | 624 |
 | `DOOR_NW_POOR_01` | 3 | 7 | 240 |
 
-## 3. Кухонная утварь и двор — продолжение очага
+## 3. Kitchen utensils and yard - a continuation of the hearth
 
-Те же материалы, что у `city-hearth`: железо, тёмное дерево, сажа.
+Same materials as `city-hearth`: iron, dark wood, soot.
 
-| Визуал | Город | Вне | Треуг. | Что это (по имени, в игре не смотрел) |
+| Visually | Town | Out | Treug. | What is it (by name I didn't watch the game) |
 |---|---|---|---|---|
-| `OC_BARREL_V1_DESTROYED` | 57 | 37 | 84 | разбитая бочка: круглая, страдает сильнее всего |
-| `NW_HARBOUR_BARRELGROUP_02` | 38 | 59 | 420 | группа бочек, собирается из нашей бочки |
-| `OC_FIREWOOD_V2` | 37 | 5 | 146 | поленница |
-| `NW_MISC_BOARDS_01B`, `_02B` | 44 | 22 | 196 / 140 | штабеля досок |
-| `OW_LOB_WOODPLANKS_V2`, `_V3` | 56 | 6 | 12 | доска на земле из 12 треугольников |
-| `OC_CHICKENSTICK_V01` | 10 | 2 | 362 | вертел с птицей |
+| `OC_BARREL_V1_DESTROYED` | 57 | 37 | 84 | broken barrel: round, suffers most severely |
+| `NW_HARBOUR_BARRELGROUP_02` | 38 | 59 | 420 | a group of barrels, assembled from our barrel |
+| `OC_FIREWOOD_V2` | 37 | 5 | 146 | pollen |
+| `NW_MISC_BOARDS_01B`, `_02B` | 44 | 22 | 196 / 140 | stack |
+| `OW_LOB_WOODPLANKS_V2`, `_V3` | 56 | 6 | 12 | board on the ground of 12 triangles |
+| `OC_CHICKENSTICK_V01` | 10 | 2 | 362 | bird-whirl |
 | `OC_CHICKENSTICK_CHICKEN_V01` | 0 | 14 | 224 | |
-| `OC_KITCHENSTUFF_V01` | 8 | 0 | 266 | кухонная утварь |
-| `OC_BARRELHOLDER_V01` | 10 | 6 | 144 | подставка под бочку |
-| `NW_MISC_STRAW_01`, `_02`, `_GROUP_01` | 20 | 75 | 72–323 | солома, чаще на фермах |
+| `OC_KITCHENSTUFF_V01` | 8 | 0 | 266 | kitchenware |
+| `OC_BARRELHOLDER_V01` | 10 | 6 | 144 | barrel-stack |
+| `NW_MISC_STRAW_01`, `_02`, `_GROUP_01` | 20 | 75 | 72–323 | straw, more often on farms |
 
-## 4. Свет вне дома
+## 4. Lights out of the house
 
-| Визуал | Город | Вне | Треуг. | Где |
+| Visually | Town | Out | Treug. | Location |
 |---|---|---|---|---|
-| `OW_MISC_WALL_TORCH_01` | 7 | 138 | 134 | настенный факел: монастырь, пещеры, башни; самый частый предмет вне города |
-| `OC_LOB_LIGHTER_HUGE3` | 10 | 33 | 212 | большой светильник (по имени) |
+| `OW_MISC_WALL_TORCH_01` | 7 | 138 | 134 | wall torch: monastery, caves, towers; most frequent item outside the city |
+| `OC_LOB_LIGHTER_HUGE3` | 10 | 33 | 212 | large lamp by (name) |
 
-## 5. Кузница
+## 5. Forge
 
-По одной на кузницу, но её видит каждый игрок и ей пользуется.
+One for the forge, but it is seen by every player and used by him.
 
-| Визуал | Город | Вне | Треуг. |
+| Visually | Town | Out | Treug. |
 |---|---|---|---|
-| `BSANVIL_OC` — наковальня | 4 | 1 | 64 |
-| `BSFIRE_OC` — горн | 4 | 1 | 155 |
-| `BSSHARP_OC` — точило | 4 | 1 | 160 |
-| `BSCOOL_OC` — бочка для закалки | 7 | 1 | 40 |
+| `BSANVIL_OC` — anvil | 4 | 1 | 64 |
+| `BSFIRE_OC` — horn | 4 | 1 | 155 |
+| `BSSHARP_OC` — sharpener | 4 | 1 | 160 |
+| `BSCOOL_OC` — hardening-bar | 7 | 1 | 40 |
 
-## 6. Порт — остаток
+## 6. Port - remnant
 
-| Визуал | Город | Вне | Треуг. |
+| Visually | Town | Out | Treug. |
 |---|---|---|---|
-| `NW_HARBOUR_SMALL_BOAT_01/02/03` | 11 | 4 | 65–71 на весь корпус |
-| `NW_HARBOUR_CANONBALLS_01/02` | 20 | 4 | 868 / 576 (шары гранёные) |
+| `NW_HARBOUR_SMALL_BOAT_01/02/03` | 11 | 4 | 65–71 whole-body |
+| `NW_HARBOUR_CANONBALLS_01/02` | 20 | 4 | 868 / 576 (faceted) |
 | `NW_HARBOUR_RINGBIG_01` | 10 | 0 | 52 |
 | `NW_HARBOUR_ANCHOR_01` | 3 | 2 | 242 |
 
-## 7. Трофеи и доспехи на стенах
+## 7. Trophies and armor on the walls
 
-Органическая форма, полигоны дают много.
+Organic form, polygons give a lot.
 
-| Визуал | Город | Вне | Треуг. |
+| Visually | Town | Out | Treug. |
 |---|---|---|---|
 | `NW_CITY_DECO_SHADOWHEAD_01` | 13 | 13 | 127 |
 | `NW_CITY_DECO_SWORDFISH_01` | 22 | 2 | 149 |
@@ -98,10 +98,10 @@
 | `OC_WEAPON_ARMORSHOES`, `OC_WEAPON_WALLARMOR` | 22 | 0 | 119 / 239 |
 | `NW_CITY_DECO_TROLLHEAD_01` | 2 | 0 | 328 |
 
-## 8. Позже, вне города
+## 8. Later, out of town
 
-- `NW_CITY_BOOKSHELF_01` — 69 вне города, библиотека монастыря;
-- `INNOS_NW_MISC_01` — алтарь Инноса, 14, 1017 треуг., у него молятся;
-- `ORC_SKELETON_V1–V4` (816) и `ORC_SKULLSONFLOOR` (107 вне) — пещеры и подземелья;
-- `NW_EVT_CEMENTARYCOFFIN_01` — гробы кладбища, 10;
-- `LAB_PSI`, `SMOKE_WATERPIPE`, `HERB_NW_MISC_01` — алхимия, кальян, травы.
+- `NW_CITY_BOOKSHELF_01` — 69 outside the city, the monastery library;
+- `INNOS_NW_MISC_01` — altar of Innos, 14, 1017 Triugues, praying to him;
+- `ORC_SKELETON_V1–V4` (816)  `ORC_SKULLSONFLOOR` (107 outside) – caves and dungeons;
+- `NW_EVT_CEMENTARYCOFFIN_01` — graveyard, 10;
+- `LAB_PSI`, `SMOKE_WATERPIPE`, `HERB_NW_MISC_01` — alchemy, hookah, herbs.

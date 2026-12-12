@@ -1,54 +1,54 @@
-# Hi3D: что умеет и как подключён
+# Hi3D: what does it do and how does it connect
 
-2026-11-08, короткое исследование перед пробой. Hi3D — новое имя Hitem3D. Модель v3.0 вышла в августе 2026 года, сетка вокселей 2048³ по заявлению самой компании.
+2026-11-08, short-study before break. Hi3D — name Hitem3D. Model v3.0 came out in August 2026 year, voxel net 2048³ by company statement.
 
-## Что умеет
+## He knows
 
-- **Режимы:** картинка или 2–4 вида в 3D (вид спереди обязателен), рельеф, разрезка модели, раскраска для печати.
-- **Модели:** общая v3.0 (`quality` — 45 кредитов, `master` — 145), отдельная линейка «Portrait» для людей (v2.1, 25–45 кредитов).
-- **Поза:** на сайте есть приведение к A- или T-позе.
-- **Сетка:** через API задаётся число полигонов, от 100 000 до 5 000 000.
-- **Форматы:** glb, obj, fbx, stl, usdz, 3mf; PBR включается отдельно.
-- **Скелета и анимации в генерации нет.** В документации нет ни авто-рига, ни анимации, на странице генерации есть только приведение к позе. После генерации всплывает подсказка: «Edit, build scenes, rig & more — keep creating with Agent». Но на странице Agent видны только навыки для печати, а риг я не проверял. У Tripo риг гуманоида есть прямо в студии.
-- **Рейтинги:** места v3.0 в 3D Arena я не нашёл. В слепом сравнении top3d.ai за февраль 2026 Hitem3D был в первой тройке, тогда ещё на v1.5.
+- **Regimes:** picture or 2–4 of the type in 3D (front view is mandatory), relief, model cutting, coloring for printing.
+- **Models:**  v3.0 (`quality` — 45 credits, `master` — 145), "Portrait"for people (v2.1, 25–45 credits).
+- **Position:** the site has an A- or T-pose.
+- **Grid:** via API the number of polygons is given, from 100 000 up to 5 000 000.
+- **Formats:** glb, obj, fbx, stl, usdz, 3mf; PBR single-in.
+- **No animation or skeleton in the generation.** There is no auto-rig or animation in the documentation, there is only a lead to a pose on the generation page. After generation, a hint pops up "Edit, build scenes, rig & more — keep creating with Agent". But on the Agent page, you only see the skills to type, and I didn't check the rig.  Tripo has a humanoid rig in the studio.
+- **Ratings:** I didn't find v3.0 in 3D Arena. In a blind comparison top3d.ai for February 2026 Hitem3D was in the top three, then still on the list v1.5.
 
-## Бесплатный план
+## Free plan
 
-Сейчас у аккаунта бесплатный план и 120 кредитов, то есть две модели v3.0 `quality`. Ограничения плана:
-- **скачивать 3D-модели нельзя;**
-- **несколько видов на входе и лицензия «Private» доступны только по подписке.** Без неё модель выходит под CC BY 4.0, то есть публичной;
-- коммерческое использование запрещено, хранится до 7 моделей.
+The account now has a free plan and 120 credits, which are two models v3.0 `quality`. Limitations of the plan:
+- **you cannot download 3D models;**
+- **several types of entry and the "Private"license are available by subscription only.** Without it, the model goes under CC BY 4.0, that is, public;
+- commercial use is prohibited, stored up to 7 models.
 
-Pro стоит $9,95 в месяц в первый год (скидка 50%) и снимает эти ограничения.
+Pro worth $9,95 month in the first year (discount 50%) and remove these restrictions.
 
-## API и MCP
+## API and MCP
 
-- **API** (`platform.hi3d.ai`) работает на отдельных пакетах ресурсов, 1 кредит = $0,02, и требует ключа.
-- **MCP:** официальная настройка с сайта — сервер `hi3d`, Streamable HTTP, `https://agent.hi3d.ai/mcp`, OAuth. Права: `account:read`, `generation:create`, `task:read`. Сервер добавлен в пользовательский конфиг Claude Code (`claude mcp add -s user`). Вход по OAuth проходит сам пользователь через `/mcp`. Список инструментов виден только после входа.
+- **API** (`platform.hi3d.ai`) it works on separate resource packages 1 credit = $0,02and requires a key.
+- **MCP:** official setting from the site - server `hi3d`, Streamable HTTP, `https://agent.hi3d.ai/mcp`, OAuth. Rights: `account:read`, `generation:create`, `task:read`. Server added to user configuration Claude Code (`claude mcp add -s user`). The OAuth entry is passed by the user through the `/mcp`. The list of tools is visible only after entering.
 
-## Проба 2026-11-08
+## Testing 2026-11-08
 
-Пользователь разрешил генерацию на бесплатном плане под CC BY 4.0. Вход — один вид спереди варианта B (`view-B-front.png`): несколько видов на бесплатном плане недоступны. Настройки: v3.0 Quality, геометрия и текстура, A-поза. Списано 45 кредитов, осталось 75. Генерация в бесплатной очереди заняла около 7,5 минуты.
+Users have allowed generation on a free plan under CC BY 4.0. Entrance - one view in front of B (`view-B-front.png`) variant: several views on the free plan are not available. Settings: v3.0 Quality, geometry and texture, A-pose. Write-off 45 credits, remain 75. The generation in the free queue took about 7,5 minutes.
 
-![Сверху: концепт B, Tripo по трём видам, Hi3D по одному виду. Снизу Hi3D: три четверти, слева, сзади, сзади три четверти](hi3d-body-v1.jpg)
+![Top: B, Tripo in three types, Hi3D in one. Bottom Hi3D: three quarters, left, back, back three quarters](hi3d-body-v1.jpg)
 
-![Лица: концепт B, Tripo, Hi3D. Лицо Hi3D снято с экрана мелко, около 170 пикселей](faces-concept-tripo-hi3d.jpg)
+![Faces: concept B, Tripo, Hi3D.  Hi3D face shot from screen shallowly, near 170 pixels](faces-concept-tripo-hi3d.jpg)
 
 | | Tripo | Hi3D |
 |---|---|---|
-| Вход | три вида | один вид спереди |
-| Сетка | 1 910 124 треугольника | 2 000 000 граней, 1 015 735 вершин |
-| Текстура | 4096² | 8192² |
-| Цвет | в просмотрщике светлее и желтее концепта | ближе к концепту: тёмная рубаха, тёмно-оливковые штаны, грязь на голенях |
-| Форма одежды | все части, складки | все части, лепка резче: мышцы, складки, клёпки |
-| Спина | по виду сзади: хвост, пряжки | придумана: хвост стал пучком, пряжек на щиколотках нет, щитки сзади гладкие |
-| Лицо | чистый красавец | стилизованное: вытянутое, узкое, брови нависают, нахмуренное; на 2b похоже слабо |
-| Скачать | бесплатно | только по подписке |
+| Input | three-fold | front-view |
+| Grid | 1 910 124 triangle | 2 000 000  1 015 735 vertices |
+| Texture | 4096² | 8192² |
+| Colour | in the viewer lighter and yellower concept | closer to the concept: dark shirt, dark olive pants, dirt on the legs |
+| Clothing uniform | all parts, folds | all parts, sculpting sharper: muscles, folds, rivets |
+| Back | rear view: tail, buckles | invented: the tail became a bundle, there are no buckles on the ankles, the shields behind are smooth |
+| Face | handsome | stylized: elongated, narrow, eyebrows hang over, frown;  2b seems weak |
+| Download | free-for-free | subscription-only |
 
-Вывод: спереди Hi3D ближе к концепту по цвету и резче по форме, но сравнение неравное. Hi3D получил один вид вместо трёх, поэтому спину он придумал. Лицо у обоих ушло от 2b в разные стороны. Сетку Hi3D проверить нельзя без скачивания, то есть без подписки.
+Conclusion: Hi3D front is closer to the concept in color and sharper in shape, but the comparison is unequal. Hi3D he got one look instead of three, so he invented the back. Both of them had a different face from 2b.  Hi3D grid cannot be checked without downloading, that is, without subscription.
 
-## Источники
+## Sources
 
-- [FAQ API](https://docs.hi3d.ai/en/api/getting-started/faq), [цены API](https://docs.hi3d.ai/en/api/getting-started/pricing), [MCP в документации](https://docs.hi3d.ai/en/mcp-tools) (там старый адрес с Basic-авторизацией)
-- [Hi3D Agent, пресс-релиз](https://www.gamespark.jp/release/prtimes/20260924/316107.html)
-- [Запуск v3.0, 3Dnatives](https://www.3dnatives.com/en/hi3d-v3-2048-voxel-resolution/), [сравнение Hitem3D, Meshy и Tripo](https://www.3daistudio.com/blog/hitem3d-vs-meshy-vs-tripo-comparison)
+- [FAQ API](https://docs.hi3d.ai/en/api/getting-started/faq), [price API](https://docs.hi3d.ai/en/api/getting-started/pricing), [MCP document](https://docs.hi3d.ai/en/mcp-tools) (there's an old address with Basic authorization)
+- [Hi3D Agent, press release](https://www.gamespark.jp/release/prtimes/20260924/316107.html)
+- [Running v3.0, 3Dnatives](https://www.3dnatives.com/en/hi3d-v3-2048-voxel-resolution/), [comparison of Hitem3D, Meshy and Tripo](https://www.3daistudio.com/blog/hitem3d-vs-meshy-vs-tripo-comparison)

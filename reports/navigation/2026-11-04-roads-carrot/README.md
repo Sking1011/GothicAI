@@ -1,85 +1,85 @@
-# Морковка знакомых дорог: окно проекции
+# Carrots of familiar roads: a projection window
 
-2026-11-04. Прогресс по знакомому маршруту — ближайший локальный минимум расстояния от NPC до маршрута в окне ±6,5 м вокруг текущего прогресса. Минимум у переднего края окна не считается.
+2026-11-04. Progress on a familiar route – the nearest local minimum distance from NPC to the route in a window ±6,5 m around the current progress. The minimum at the front edge of the window is not considered.
 
-Повтор 356 934 записанных решений двумя ревизиями:
-- скачков прогресса больше окна было 28, стало 0;
-- дальних первичных проекций было 57, стало 0;
-- наползания (прогресс за 1 с уходит дальше пройденного NPC пути плюс окно) было 204, стало 0;
-- где скачков и дальних проекций не было, морковка совпала во всех решениях, кроме одного.
+ 356 934 Repeats Recorded Decisions with Two Audits:
+- the leap in progress was larger than the window was 28, and 0;
+- the first projections were 57, and 0;
+- the climbing (progress beyond 1 with going beyond the NPC path plus window) was 204, which became the first step in the process 0;
+- where there were no jumps and long-range projections, the carrots coincided in all decisions except one.
 
-На замкнутых прогонах Ryzen доехали: 60 point — main 50/60, первое окно 51/60, локальные минимумы 50/60 (медиана 25,483 с у всех трёх); 05-wall-pocket — 1/3, 2/3, 2/3. Локальные минимумы выиграли у main 2 маршрута point и проиграли 2: в обоих NPC повернулся к оставленной позади морковке за 0,6–1,2 с, но не дошёл до неё (раздел «Где локальные минимумы проиграли main»). Перестройка маршрута при уходе от него не менялась. Поэтому в 05-wall-pocket, seed 18102029, событие на 2,4 с осталось (раздел «05-wall-pocket»).
+On closed runs Ryzen reached: 60 point — main 50/60, first 51/60 window, local 50/60 lows (median 25,483 with all three of them); 05-wall-pocket — 1/3, 2/3, 2/3. Local lows have won the main 2 route point and lost 2:both NPC turned to left behind carrot for 0,6–1,2 c, but did not reach (it "section Where local lows lost main"). The redesign of the route when leaving it did not change. Therefore, in 05-wall-pocket, seed 18102029event 2,4 c remains (section "05-wall-pocket").
 
-## Правка
+## Change
 
-[`KnownRoads::updateGuidance`](../../../OpenGothic/common/game/knownroads.cpp), коммит `705d1601`:
+[`KnownRoads::updateGuidance`](../../../OpenGothic/common/game/knownroads.cpp), commission `705d1601`:
 
-- **Прогресс.** Расстояние от NPC до маршрута считается на отрезке `[progress − 6,5 м, progress + 6,5 м]` в концах сегментов и основаниях перпендикуляров; между такими точками оно монотонно. Прогресс — ближайший из локальных минимумов, не меньше текущего. Минимум у переднего края окна, где расстояние ещё убывает, — это начало участка за окном. Он не считается, поэтому прогресс не переползает туда окно за окном, даже пока NPC стоит. Раньше бралась ближайшая точка всей ломаной.
-- **После перестройки** проекция ищется так же на первых `startOffset + 6,5 м` маршрута. `startOffset` — расстояние от NPC до первого узла (`Path::startOffsetCm`).
-- **Уход дальше 8 м** по-прежнему меряется от всей ломаной. На той же траектории перестройки происходят в тех же решениях, пока не меняется момент перехода за знакомое (`beyond_known`).
-- Поля входа сети, учитель и `navdemos.cpp` не менялись. Ветку follow в `guidanceFor` правка не задевает: там дороги не используются.
+- **Progress.** The distance from NPC to the route is considered at the `[progress − 6,5 м, progress + 6,5 м]` segment at the end of the segments and the base of the perpendiculars; between these points it is monotonous. Progress is the closest of local minimums, not less than the current one. The minimum at the front edge of the window, where the distance is still decreasing, is the beginning of the section outside the window. It doesn't count, so progress doesn't crawl through the window, even while NPC is standing. The nearest point of the whole broken.
+- **After restructuring** the same is true for the first `startOffset + 6,5 м` route. `startOffset` — distance from NPC to the first node (`Path::startOffsetCm`).
+- **Care beyond 8 m** it's still a bit of a slack. On the same trajectory, adjustments occur in the same decisions until the moment of transition beyond the familiar changes (`beyond_known`).
+- Network entry fields, teacher and `navdemos.cpp` did not change.  follow branch in `guidanceFor` is not affected by the edit: there are no roads used.
 
-**Размер окна.** `guidanceWindowCm = 650` = lookahead 600 см + наибольший записанный шаг NPC за одно решение (100 мс) по XZ. Шаги между решениями по `trajectory.txt` тех же наборов, что в таблице повтора:
+**Window size.** `guidanceWindowCm = 650` = lookahead 600 cm + the largest recorded NPC step per solution (100 ms) XZ. Steps between `trajectory.txt` solutions of the same sets as in the repeat table:
 
-| Набор | Шагов | Медиана, см | 99-й процентиль, см | 99,9-й процентиль, см | Максимум, см |
+| Set | Steps | Mediana, see | 99-and percentile, see | 99,9-and percentile, see | Maximum, cm |
 |---|---:|---:|---:|---:|---:|
 | point run (v5, HD) | 90325 | 13,81 | 42,66 | 43,34 | 47,98 |
 | point walk (v5, HD) | 249705 | 5,07 | 21,43 | 31,55 | 50,35 |
-| живые места (v5, HD, учитель) | 16606 | 11,82 | 42,56 | 43,34 | 44,70 |
+| living places (v5, HD, teacher) | 16606 | 11,82 | 42,56 | 43,34 | 44,70 |
 
-Запас назад равен окну. Он не может уменьшить прогресс, но не даёт ему расти, пока ближайшая точка позади. В промежуточной версии (ближайшая точка окна, первичное окно `[0, 6,5 м]`) замер шёл на эпизодах, где старое правило не прыгало. При запасе 0/1/2/4 м новый прогресс расходился со старым в 7/5/5/2 эпизодах (2150/2109/2109/1812 решений): NPC стоял позади, а ближайшая точка окна была впереди. При 6,5 м расходилось одно решение, при 10 м — ни одного.
+The back stock is equal to the window. It cannot reduce progress, but it does not allow it to grow until the nearest point is behind it. In the intermediate version (the nearest point of the window, the primary window `[0, 6,5 м]`) froze on episodes where the old rule did not jump. With 0/1/2/4 m, the new progress diverged from the old 7/5/5/2 episodes (2150/2109/2109/1812 decisions): NPC stood behind, and the nearest window point was in front. At 6,5 m, one solution diverged, at 10 m, none.
 
-## Выбор правила против наползания
+## Choosing a rule against creeping
 
-Первая версия брала ближайшую точку окна (коммит `9c7de25c`). Скачков за одно решение она не давала, но прогресс переползал окно за окном туда же, куда прыгало старое правило. Так было в 124 решениях, 12 эпизодах, на 5 маршрутах. Пример — v5 run `point-965c6345515b4b53`, решения 667–669: NPC стоит у (30,09; 13,56) м, прогресс проходит 7,80 → 14,30 → 20,60 м. Во всех 124 решениях NPC был в 4,36–10,40 м от участка прежней проекции. Подъём расстояния между прежней и новой проекцией («хребет») — 0,40–3,52 м. С последней перестройки NPC прошёл 13,2–115,0 м.
+The first version took the nearest point of the window (committee `9c7de25c`). It did not give leaps for one decision, but progress crawled the window outside the window to the same place where the old rule jumped. It was like that 124 decisions 12 episodes, on 5 route. Example: v5 run `point-965c6345515b4b53`, 667–669: NPC solutions (30,09; 13,56) m progresses 7,80 → 14,30 → 20,60 m. In all 124 solutions, NPC was within 4,36–10,40 m of the previous projection site. Raising the distance between the former and the new projection ("ridge") - 0,40–3,52 m. Since the last restructuring, NPC has passed 13,2–115,0 m.
 
-Варианты сравнивались на тех же 7 наборах записей (таблица ниже). Исходники вариантов — `/mnt/shared/gothic-ai/nav-roads-carrot/variants/<имя>/knownroads.{h,cpp}`; `nav_roads_carrot.py --revision имя=каталог` собирает повтор с ними.
+The options were compared on the same 7 record sets (table below). Sources of options — `/mnt/shared/gothic-ai/nav-roads-carrot/variants/<имя>/knownroads.{h,cpp}`; `nav_roads_carrot.py --revision имя=каталог` re-do it with them.
 
-- **«Хребет» T:** переход к более позднему минимуму в окне, только если расстояние между текущей проекцией и кандидатом поднимается не больше чем на T.
-- **«Пройденный путь»:** прирост прогресса с последней перестройки ≤ пройденный путь NPC по XZ + 6 м.
-- **«Запас R»:** прирост за любой отрезок времени ≤ пройденный путь + R; запас пополняется пройденным путём.
-- **«Край окна»:** ближайшая точка окна, кроме точки, прижатой к переднему краю.
-- **«Локальные минимумы»:** итоговое правило.
+- **"Ridge" T:** transition to a later minimum in the window only if the distance between the current projection and the candidate rises no more than by a factor of T.
+- **"The path travelled":** progress increase since the last redesign ≤ completed NPC path over XZ + 6 m.
+- **"Reserve R":** increase in any period of time ≤ track travelled + R; the stock is replenished by the path passed.
+- **"Window edge":** nearest point of the window, except the point pressed to the front edge.
+- **"Local minimums":** final rule.
 
-«Отставание» — решения, где NPC в пределах 3 м от участка маршрута, который дальше прогресса больше чем на 6,5 м. Это цена правил, которые не догоняют срезы. Чистые эпизоды — 267 эпизодов / 285 401 решение, где старое правило не дало ни скачка, ни дальней первичной проекции.
+"Lagging –" solutions where NPC is within 3 m of a section of the route that is further progress than 6,5 m. It's the price of rules that don't catch up with slices. Pure episodes – 267 episodes / 285 401 solution where the old rule gave neither leap nor far primary projection.
 
-| Правило | Скачков | Дальних первичных | Наползание | Отставание | Морковка как у main в чистых эпизодах |
+| Rule | Skipper | Far-off primary | Crawl | Lag behind | Carrots like main in pure episodes |
 |---|---:|---:|---:|---:|---:|
-| main (вся ломаная) | 28 | 57 | 204 | 0 | 285 401 |
-| ближайшая точка окна (`9c7de25c`) | 0 | 0 | 124 | 149 | 285 400 |
-| «хребет» 0,25 м | 0 | 0 | 402 | 18 095 | 261 320 |
-| «хребет» 0,5 м | 0 | 0 | 200 | 5 785 | 276 686 |
-| «хребет» 1 м | 0 | 0 | 136 | 948 | 282 767 |
-| «хребет» 1,5 м | 0 | 0 | 123 | 677 | 283 195 |
-| «хребет» 2 м | 0 | 0 | 123 | 285 | 283 254 |
-| «хребет» 3 м | 0 | 0 | 120 | 149 | 283 254 |
-| «пройденный путь» | 0 | 0 | 124 | 1 140 | 277 608 |
-| «запас» 6 м | 0 | 0 | 0 | 4 769 | 260 558 |
-| «запас» 6,5 м | 0 | 0 | 0 | 3 410 | 262 869 |
-| «край окна» | 0 | 0 | 36 | 748 | 285 400 |
-| **«локальные минимумы»** | **0** | **0** | **0** | **1 572** | **285 400** |
+| main (broken) | 28 | 57 | 204 | 0 | 285 401 |
+| nearpoint (`9c7de25c`) | 0 | 0 | 124 | 149 | 285 400 |
+| "ridge" 0,25 m | 0 | 0 | 402 | 18 095 | 261 320 |
+| "ridge" 0,5 m | 0 | 0 | 200 | 5 785 | 276 686 |
+| "ridge" 1 m | 0 | 0 | 136 | 948 | 282 767 |
+| "ridge" 1,5 m | 0 | 0 | 123 | 677 | 283 195 |
+| "ridge" 2 m | 0 | 0 | 123 | 285 | 283 254 |
+| "ridge" 3 m | 0 | 0 | 120 | 149 | 283 254 |
+| "journey" | 0 | 0 | 124 | 1 140 | 277 608 |
+| "stock" 6 m | 0 | 0 | 0 | 4 769 | 260 558 |
+| "stock" 6,5 m | 0 | 0 | 0 | 3 410 | 262 869 |
+| "edge" | 0 | 0 | 36 | 748 | 285 400 |
+| **"locality"** | **0** | **0** | **0** | **1 572** | **285 400** |
 
-- **«Хребет»** не убирает наползание ни при каком T и меняет морковку в чистых эпизодах. Срез угла с NPC в нескольких метрах от дороги даёт подъём того же порядка: при 90° и отступе d подъём 0,41·d, у 8 м — 3,3 м.
-- **«Пройденный путь»** не останавливает наползание: к решениям с наползанием NPC успел пройти 13,2–115,0 м с последней перестройки.
-- **«Запас»** убирает наползание, но расходится с main в 8–9% решений чистых эпизодов. По ломаной вейпойнтов маршрут длиннее пути NPC, который срезает углы, и прогресс отстаёт.
-- **«Край окна»** оставил 36 решений на одном маршруте `point-703e252f4418000a`. Прогресс дошёл туда через вершину в 4 см до края окна, а она не локальный минимум.
-- **«Локальные минимумы»** дают 0 наползания при прежней морковке в чистых эпизодах. Отставание 1572 из 356 934 решений: прогресс держится, пока NPC в пределах 3 м от участка за окном. Пример — `point-703e252f4418000a`: маршрут начинается крюком в 10,6 м (на юго-запад и обратно на север), а NPC срезает его и бежит в 2–3 м от следующего участка. Старое правило там прыгало (решение 205, 10,59 м), окно догоняло за 2–3 решения, новое правило держит прогресс у начала крюка.
+- **"Ridge"** does not remove the crawl under any T and changes the carrot in pure episodes. A cut of the angle with NPC a few meters from the road gives rise of the same order at 90° and d indentation, the rise of 0,41·d,  8 m - 3,3 m.
+- **"The path travelled"** does not stop the crawl: to solutions with the creep NPC managed to pass 13,2–115,0 m from the last restructuring.
+- **"Reserve"** removes crawling, but diverges from main in 8–9% pure episode solutions. On broken vapour points, the route is longer than the NPC path, which cuts corners, and progress lags behind.
+- **"Window edge"** left 36 solutions on one route `point-703e252f4418000a`. Progress has reached there through the top in 4 cm to the edge of the window, and it is not a local minimum.
+- **"Local minimums"** give 0 crawls when the previous carrot in pure episodes.  1572 lags behind 356 934 solutions: progress holds as long as NPC is within 3 m of the site outside the window. Example: `point-703e252f4418000a`: the route starts with a hook at 10,6 m (southwest and back north), and NPC cuts it off and runs in 2–3 m from the next section. The old rule there jumped (205, 10,59 m), the window caught up behind 2–3 decision, the new rule keeps progress at the start of the hook.
 
-## Повтор записанных траекторий
+## Repeat recorded trajectories
 
-[`nav_roads_carrot.py`](../../../scripts/nav_roads_carrot.py) собирает [`nav_roads_carrot.cpp`](../../../scripts/nav_roads_carrot.cpp) с `knownroads.{h,cpp}` двух ревизий: `origin/main` `d61ca9cb` и ветки. Обе версии проходят одни и те же записанные позиции решений.
+[`nav_roads_carrot.py`](../../../scripts/nav_roads_carrot.py) builds [`nav_roads_carrot.cpp`](../../../scripts/nav_roads_carrot.cpp) with `knownroads.{h,cpp}` two revisions: `origin/main` `d61ca9cb` and Branches. Both versions pass the same recorded decision positions.
 
-- Число решений берётся из `episode.json`. Последняя строка `trajectory.txt` — финальная поза из `navdemos finish()`, решением она не считается.
-- Знания NPC строятся заново из `roads-events.jsonl` (узлы распорядка, spawn, чужак), граф — `roads-graph.json` стенда. Число знакомых узлов и рёбер сверяется с записанным во всех эпизодах.
-- Записанный `carrot_cm` живых мест читается с проверкой длины. Старая ревизия воспроизводит его с ошибкой не больше 0,0011 см.
+- The number of decisions is taken from `episode.json`. The last line of `trajectory.txt` is the final pose from `navdemos finish()`, it is not considered a solution.
+-  NPC knowledge is built anew from `roads-events.jsonl` (routine nodes, spawn, stranger), graph - `roads-graph.json` test bench. The number of familiar nodes and ribs is checked against the recorded in all episodes.
+- Recorded `carrot_cm` live places read with length check. The old revision reproduces it with an error of no more than 0,0011 cm.
 
-Определения:
-- **Скачок** — решение без перестройки, где прогресс вырос больше чем на 650 см.
-- **Дальняя первичная проекция** — перестройка, после которой прогресс больше `startOffset + 650 см`.
-- **Наползание** — решение, где прогресс за 1 с (без перестройки) вырос больше пройденного NPC пути по XZ плюс 650 см.
-- **Отставание** — определено в разделе выше.
+Definitions:
+- **Leap** — a solution without restructuring, where progress has increased by more than 650 cm.
+- **The distant primary projection** — reconstruction, after which progress is greater `startOffset + 650 см`.
+- **Crawl** — solution where progress beyond 1 s (without perestroika) increased more than the NPC path traveled over XZ plus 650 cm.
+- **Lag behind** — defined in the section above.
 
-Команда (сводка — [`replay.json`](replay.json), полный вывод — `/mnt/shared/gothic-ai/nav-roads-carrot/replay-final.json`):
+Command (summary - [`replay.json`](replay.json), full output — `/mnt/shared/gothic-ai/nav-roads-carrot/replay-final.json`):
 
 ```
 python3 scripts/nav_roads_carrot.py --graph roads-graph.json --jump-cm 650 \
@@ -88,122 +88,122 @@ python3 scripts/nav_roads_carrot.py --graph roads-graph.json --jump-cm 650 \
   --output replay-final.json
 ```
 
-Validation v5, point, seed 18102027 — записи сравнения pace-v5 (`/mnt/shared/gothic-ai/nav-pace-v5/results/*/validation/point`). Живые места с дорогами — все point-места живого набора pace-v5 (`/mnt/shared/gothic-ai/nav-pace-v5/live/{pace-v5,HD,teacher}`, follow пропущен).
+Validation v5, point, seed 18102027 — comparison pace-v5 (`/mnt/shared/gothic-ai/nav-pace-v5/results/*/validation/point`). Live seats with roads - all point seats of the pace-v5 (`/mnt/shared/gothic-ai/nav-pace-v5/live/{pace-v5,HD,teacher}`, follow skipped).
 
-| Набор | Эпизодов | Решений | Скачков до → после | Эпизодов со скачком | Наибольший скачок, м | Дальних первичных до → после | Наползание до → после | Перестроек до / после | Отставание после |
+| Set | Episodes | Decisions | The surge before the | The Leap-Leap-Epidemics | Biggest jump, m | The first ones are far from the first before | Crawling before the after | Pre-/after re-engineering | Post-decline |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | point v5 run | 60 | 40219 | 11 → 0 | 5 → 0 | 74,15 | 11 → 0 | 98 → 0 | 3872 / 3872 | 79 |
 | point v5 walk | 60 | 112058 | 3 → 0 | 3 → 0 | 10,62 | 0 → 0 | 30 → 0 | 3269 / 3269 | 883 |
 | point HD run | 60 | 50226 | 6 → 0 | 6 → 0 | 113,78 | 11 → 0 | 36 → 0 | 2277 / 2277 | 168 |
 | point HD walk | 60 | 137767 | 6 → 0 | 5 → 0 | 74,77 | 2 → 0 | 32 → 0 | 4761 / 4762 | 406 |
-| живые v5 | 24 | 6735 | 2 → 0 | 2 → 0 | 36,46 | 17 → 0 | 8 → 0 | 795 / 795 | 36 |
-| живые HD | 24 | 6142 | 0 → 0 | 0 → 0 | — | 3 → 0 | 0 → 0 | 860 / 860 | 0 |
-| живые учитель | 10 | 3787 | 0 → 0 | 0 → 0 | — | 13 → 0 | 0 → 0 | 273 / 273 | 0 |
-| **всего** | 298 | 356934 | **28 → 0** | 21 → 0 | 113,78 | **57 → 0** | **204 → 0** | 16107 / 16108 | 1572 |
+| live v5 | 24 | 6735 | 2 → 0 | 2 → 0 | 36,46 | 17 → 0 | 8 → 0 | 795 / 795 | 36 |
+| live HD | 24 | 6142 | 0 → 0 | 0 → 0 | — | 3 → 0 | 0 → 0 | 860 / 860 | 0 |
+| live-teacher | 10 | 3787 | 0 → 0 | 0 → 0 | — | 13 → 0 | 0 → 0 | 273 / 273 | 0 |
+| **everything** | 298 | 356934 | **28 → 0** | 21 → 0 | 113,78 | **57 → 0** | **204 → 0** | 16107 / 16108 | 1572 |
 
-Доля скачков на решение: 28 / 356934 = 7,84·10⁻⁵ до, 0 после. Для point по наборам: v5 run 2,74·10⁻⁴, v5 walk 2,68·10⁻⁵, HD run 1,19·10⁻⁴, HD walk 4,36·10⁻⁵.
+Share of leaps per solution 28 / 356934 = 7,84·10⁻⁵ before 0 after. For point by kits: v5 run 2,74·10⁻⁴, v5 walk 2,68·10⁻⁵, HD run 1,19·10⁻⁴, HD walk 4,36·10⁻⁵.
 
-Лишняя перестройка в HD walk (4761 → 4762) — в `point-f4770074315f062e`. Там старое правило прыгнуло на 74,77 м в решении 6856 и в решении 6908 перешло за знакомое (`beyond_known`); после этого перестроек не бывает. Новое правило не прыгнуло, и в решении 7113 NPC отошёл от ломаной дальше 8 м — маршрут перестроился.
+Excessive restructuring in HD walk (4761 → 4762) `point-f4770074315f062e`. There, the old rule jumped to 74,77 m in the 6856 solution and in the 6908 solution passed over to the familiar (`beyond_known`); there is no re-enactment after this. The new rule did not jump, and in the 7113 NPC decision moved away from the broken one further than 8 m - the route was rebuilt.
 
-**Та же морковка без скачков.** В 267 чистых эпизодах 285 401 решение. Морковка совпала до 1 см в 285 400 из них. Расхождение — HD run `point-c5b31dcdb8fa30fa`, решение 37: NPC срезал внутренний угол. Старая проекция стояла на 797,8 см (в решении 38 — 896,4 см), новая — 865,7 см. Во всех эпизодах вместе совпало 336 486 / 356 934 решений.
+**Same carrot without jumping.**  267 Pure Episodes 285 401 Solution. Carrot matched to 1 cm in 285 400 of these.  HD run `point-c5b31dcdb8fa30fa`, 37: NPC solution cuts the inner corner. The old projection stood on 797,8 cm (in the solution 38 — 896,4 cm), the new - 865,7 cm. All episodes featured 336 486 / 356 934 solutions.
 
 ## 05-wall-pocket
 
-Повтор записей pace-v5 (игра того раунда), координаты XZ в метрах. Старт (15,00; 12,00), цель (39,25; 14,52). Первый маршрут идёт от узла (11,16; 11,47) на запад к (5,10; 11,83), на север к (5,01; 20,97), по верхней дороге на восток до (36,81; 26,10) и на юг к цели.
+Repeat pace-v5 (game of that round), coordinates XZ in meters. Start (15,00; 12,00), goal (39,25; 14,52). The first route is from the node (11,16; 11,47) westward (5,10; 11,83), northward (5,01; 20,97), eastbound (36,81; 26,10) southbound.
 
-| Модель, seed | Итог pace-v5 | Что происходит с морковкой | После правки |
+| Model, seed | Outcome pace-v5 | What's happening to the carrots | After editing |
 |---|---|---|---|
-| v5, 18102027 | приезд, 38,867 с | 3,0 с: уход 8,24 м, перестройка от узла (17,21; 4,74). 3,3 с: скачок прогресса на 36,46 м, морковка (11,60; 3,24) → (25,12; 15,37) | морковка расходится с решения 33 (3,3 с) |
-| v5, 18102028 | провал, 90 с | 2,8 с: уход 8,04 м, перестройка от узла (17,21; 4,74) при `startOffset` 6,28 м; первичная проекция 37,58 м, морковка (25,05; 16,49) | расходится с решения 28 (2,8 с) |
-| v5, 18102029 | провал, 90 с | 2,4 с: NPC в (19,37; 11,39), уход 8,23 м от всей ломаной. Перестройка от ближайшего узла (25,25; 13,32) в 6,22 м к востоку, прогресс 0, морковка (24,47; 19,23). 54,5 с: скачок на 26,35 м | совпадает до решения 545 (54,5 с), событие 2,4 с то же |
-| HD, 18102027 | приезд, 26,900 с | без перестроек | совпадает |
-| HD, 18102028 | провал, 90 с | 4,5 с: как v5 18102029, перестройка от узла (25,25; 13,32), морковка (24,47; 19,23) | совпадает |
-| HD, 18102029 | приезд, 23,967 с | без перестроек | совпадает |
+| v5, 18102027 | arrival, 38,867 s | 3,0 s: 8,24 m departure, restructuring from the node (17,21; 4,74). 3,3 s: leap of progress on 36,46 m, carrot (11,60; 3,24) → (25,12; 15,37) | carrots diverge from 33 (3,3 s solution) |
+| v5, 18102028 | failure, 90 s | 2,8 s: 8,04 m departure, restructuring from the node (17,21; 4,74)  `startOffset` 6,28 m; primary projection of 37,58 m, carrot (25,05; 16,49) | differs from the 28 (2,8 s solution) |
+| v5, 18102029 | failure, 90 with | 2,4 c: NPC in (19,37; 11,39),  8,23 m from all broken. Reconstruction from the nearest node (25,25; 13,32)  6,22 m eastward, progress 0, carrot (24,47; 19,23). 54,5 c: jump by 26,35 m | coincides with the 545 (54,5 c), the 2,4 event with the same |
+| HD, 18102027 | arrival, 26,900 s | rearranged | match |
+| HD, 18102028 | failure, 90 s | 4,5 s: as v5 18102029, rearrangement from the node (25,25; 13,32), carrot (24,47; 19,23) | match |
+| HD, 18102029 | arrival, 23,967 s | rearranged | match |
 
-В seed 18102029 на 2,4 с морковка уходит за стену не из-за проекции. NPC отошёл от ломаной дальше 8 м. `KnownRoads::path` начал новый маршрут с ближайшего по прямой знакомого узла (25,25; 13,32), и морковка встала в 6 м по этому маршруту. Окно этот путь не меняет. Так же ведут себя HD 18102028 на 4,5 с и перестройки v5 18102029 на 36,9 с и 67,4 с.
+ seed 18102029 on 2,4 with carrots going behind the wall not because of projection. NPC moved away from the broken beyond 8 m. `KnownRoads::path` started a new route from the nearest direct familiar node (25,25; 13,32), and the carrot got up in 6 m along this route. The window doesn't change the way. They're also behaving HD 18102028 on 4,5 c altering v5 18102029 to 36,9 c and 67,4 c.
 
-## Замкнутые прогоны на Ryzen
+## Closed runs on Ryzen
 
-Все прогоны — v5 (`/mnt/shared/gothic-ai/nav-pace-v5/run/policy.navbc`, SHA-256 `b70d3185…51dc`), темп run, база `032e902a…b14b`, через gq под `nav_job.py`.
-- **60 point:** `bash scripts/nav-roads-carrot-remote.sh point`. Validation v5, семейство point, sample, action seed 18102027, лимит 240 с, lean.
-- **05-wall-pocket:** `bash scripts/nav-roads-carrot-remote.sh live`. Тот же замороженный набор, входы, seed и темп места, что в pace-v5; перед моделью — свежий учитель (48,767 с, путь 60,06 м, как в pace-v5).
+All runs are v5 (`/mnt/shared/gothic-ai/nav-pace-v5/run/policy.navbc`, SHA-256 `b70d3185…51dc`),  run temp, `032e902a…b14b` base, via gq under `nav_job.py`.
+- **60 point:** `bash scripts/nav-roads-carrot-remote.sh point`. Validation v5, family point, sample, action seed 18102027, 240 limit with, lean.
+- **05-wall-pocket:** `bash scripts/nav-roads-carrot-remote.sh live`. Same frozen set, inputs, seed and pace of place as in pace-v5; before the model - a fresh teacher (48,767 s, path 60,06 m, as in the pace-v5).
 
-| | main | первое окно `9c7de25c` | локальные минимумы `705d1601` |
+| | main | window `9c7de25c` | locality `705d1601` |
 |---|---|---|---|
-| 60 point: доехали | 50/60 | 51/60 | 50/60 |
-| 60 point: медиана времени, все эпизоды, с | 25,483 | 25,483 | 25,483 |
-| 60 point: медиана времени доехавших, с | 22,850 | 22,867 | 22,850 |
-| 05-wall-pocket: доехали; медиана, с | 1/3; 90,000 | 2/3; 82,400 | 2/3; 82,400 |
-| seed 18102027 | приезд 38,867 с; путь ×1,739; контактов 11 | приезд 32,200 с; ×1,391; 13 | приезд 32,200 с; ×1,391; 13 |
-| seed 18102028 | провал 90 с; ×1,022; 20 | провал 90 с; ×3,470; 59 | провал 90 с; ×3,623; 50 |
-| seed 18102029 | провал 90 с; ×4,023; 46 | приезд 82,400 с; ×3,839; 36 | приезд 82,400 с; ×3,839; 36 |
+| 60 point: drive on | 50/60 | 51/60 | 50/60 |
+| 60 point: median of time, all episodes, with | 25,483 | 25,483 | 25,483 |
+| 60 point: median of the time reached, with | 22,850 | 22,867 | 22,850 |
+| 05-wall-pocket: drive on; median | 1/3; 90,000 | 2/3; 82,400 | 2/3; 82,400 |
+| seed 18102027 | arrival 38,867; path ×1,739; contact 11 | arrival 32,200; ×1,391; 13 | arrival 32,200; ×1,391; 13 |
+| seed 18102028 | failure of 90; ×1,022; 20 | failure of 90; ×3,470; 59 | failure of 90; ×3,623; 50 |
+| seed 18102029 | failure of 90; ×4,023; 46 | arrival 82,400; ×3,839; 36 | arrival 82,400; ×3,839; 36 |
 
-Откуда столбцы:
-- **main, point:** runner `origin/main` `d61ca9cb`, заявка `31e4e38549a8`, SHA `e604e2a3…57b1`. Повтор на `b4a3e3aa` (заявка `9744a68782a6`, SHA `543425f0…`) дал те же 60 исходов и времён.
-- **main, карман:** записи pace-v5 (игра того раунда, `1b29241c…55cf`); свежего прогона main в кармане нет.
-- **Первое окно:** заявки `31e4e38549a8` (runner `1b553ee3…54c1`) и `02fb808a4ecc` (игра `1968b29c0d5d`).
-- **Локальные минимумы:** заявки `9744a68782a6` (runner `0e8cb90a…7d39`) и `958d3668d7fe` (игра `00d54f2b3f40`).
+Where did the columns come from:
+- **main, point:** runner `origin/main` `d61ca9cb`, request `31e4e38549a8`, SHA `e604e2a3…57b1`. Repeat to `b4a3e3aa` ( `9744a68782a6`, SHA `543425f0…`) gave the same 60 outcomes and times.
+- **main, pocket-pocket:**  pace-v5 (game of that round, `1b29241c…55cf`); there is no fresh main run in your pocket.
+- **First window:**  `31e4e38549a8` (runner `1b553ee3…54c1`) and `02fb808a4ecc` (game `1968b29c0d5d`).
+- **Local minimums:**  `9744a68782a6` (runner `0e8cb90a…7d39`) and `958d3668d7fe` (game `00d54f2b3f40`).
 
-Результаты: `/mnt/shared/gothic-ai/nav-roads-carrot/point-{before,after}-<SHA>/` и `live-<SHA>/`. Падений 0 во всех записях кармана. Повтор новой ревизией воспроизводит записанный `carrot_cm` четырёх новых записей кармана до 0,00038 см.
+Results: `/mnt/shared/gothic-ai/nav-roads-carrot/point-{before,after}-<SHA>/` and `live-<SHA>/`.  0 drops in all pocket records. The new revision replays the `carrot_cm` recorded four new pocket entries up to 0,00038 cm.
 
-Повтор траекторий прогона локальных минимумов (`replay-minima-runs.json`, наборы `run-minima` и `live-minima` в [`replay.json`](replay.json)):
-- новое правило: скачков, дальних первичных проекций и наползания 0; отставание 15 решений в point и 23 в кармане;
-- старое правило на тех же траекториях дало бы 5 скачков, 5 дальних первичных проекций и 43 решения наползания в point; 3, 1 и 18 — в кармане.
+Repeat the trajectories of run local minimums (`replay-minima-runs.json`, sets `run-minima` and `live-minima` in [`replay.json`](replay.json)):
+- new rule: leaps, long-range primary projections and crawls 0;  15 solutions lag in point and 23 in your pocket;
+- the old rule on the same trajectories would give 5 jumps, 5 far primary projections, and 43 climbing solutions in the point; 3, 1 and 18 in your pocket.
 
-Повтор записей предсказал, где прогоны разойдутся, и это подтвердилось:
-- seed 18102027 и 18102029 кармана совпали с первым окном побитно;
-- seed 18102028 расходится с первым окном с 67,5 с (решение 675) — там окно наползало;
-- в point с первым окном различаются ровно 4 маршрута из предсказанных повтором.
+Repeated recordings predicted where the runs would disperse, and this was confirmed:
+- seed 18102027 the 18102029 pockets matched the first window;
+- seed 18102028 diverging from the first window with 67,5 s (675 solution) - there the window crawled;
+-  point with the first window differs exactly 4 route from predicted repeat.
 
-С main различаются 6 маршрутов point, остальные 54 совпали точно:
+ main differs from 6 routes point, the rest of the 54 coincided exactly:
 
-| Маршрут | main | первое окно | локальные минимумы |
+| Route | main | window | locality |
 |---|---|---|---|
-| `point-6789b2f9ac08baad` | провал, 240 с | приезд, 106,300 с | приезд, 114,067 с |
-| `point-7fcd8e0ed6ecba03` | провал, 240 с | приезд, 94,567 с | приезд, 57,800 с |
-| `point-703e252f4418000a` | приезд, 30,300 с | приезд, 30,400 с | приезд, 35,867 с |
-| `point-9330472d07b2f47a` | приезд, 57,833 с | приезд, 70,867 с | приезд, 70,867 с |
-| `point-965c6345515b4b53` | приезд, 202,367 с | приезд, 92,000 с | провал, 240 с |
-| `point-f4770074315f062e` | приезд, 203,467 с | провал, 240 с | провал, 240 с |
+| `point-6789b2f9ac08baad` | failure, 240 s | arrival, 106,300 s | arrival, 114,067 s |
+| `point-7fcd8e0ed6ecba03` | failure, 240 s | arrival, 94,567 s | arrival, 57,800 s |
+| `point-703e252f4418000a` | arrival, 30,300 s | arrival, 30,400 s | arrival, 35,867 s |
+| `point-9330472d07b2f47a` | arrival, 57,833 s | arrival, 70,867 s | arrival, 70,867 s |
+| `point-965c6345515b4b53` | arrival, 202,367 s | arrival, 92,000 s | failure, 240 s |
+| `point-f4770074315f062e` | arrival, 203,467 s | failure, 240 s | failure, 240 s |
 
-### Где локальные минимумы проиграли main
+### Where local lows have lost main
 
-До расхождения морковки прогоны совпадают побитно. «Позади» — угол между взглядом NPC (`yaw` из `trajectory.txt`) и направлением на морковку по XZ больше 90°. «Повернулся» — первое решение после расхождения, где этот угол меньше 45°.
+Before the carrot divergence, the runs coincide in bitwise. "Behind" is the angle between the view of NPC (`yaw` from `trajectory.txt`) and the direction of the carrot on XZ is greater than 90°. "Turned" is the first decision after the divergence, where this angle is less than the one in the carrot 45°.
 
-- **`point-965c6345515b4b53`** — провал вместо приезда за 202,367 с.
-  - Расхождение на 20,4 с: NPC в (31,88; 10,42), до цели 25,8 м. Main прыгнул по маршруту на 17,92 м, морковка ушла на (25,04; 16,62). Локальные минимумы оставили её у начала маршрута, в (30,44; 2,87), в 7,7 м позади NPC (угол 142°).
-  - NPC повернулся к ней через 1,2 с. Прогресс прошёл 8,7 м, морковка встала у (25,1; 7,4).
-  - После этого NPC 218 с держался в прямоугольнике x 25,3–35,9 м, z 3,9–15,6 м. Ближе 2,8 м к морковке он не подошёл. Было 5 перестроек, в конце до цели 19,2 м.
-  - Морковка была позади 47,8 с из 219,6 с после расхождения, 54,9 с за весь эпизод. В прогоне main — 86,2 с из 182,0 с после того же решения и 93,3 с за эпизод.
-- **`point-f4770074315f062e`** — провал вместо приезда за 203,467 с; первое окно тоже провалило.
-  - Расхождение на 160,3 с: NPC в (11,91; −8,92), до цели 26,1 м. Main прыгнул на 74,15 м, морковка ушла на (4,85; −14,67), и через 43,2 с NPC доехал. Локальные минимумы оставили её на 12,2 м маршрута, в (25,25; 3,06), в 17,9 м от NPC.
-  - NPC повернулся к ней через 0,6 с и пошёл к ней. Ближе 6,4 м не подошёл.
-  - До конца эпизода NPC ходил в x 10,7–24,0 м, z −9,4…−3,1 м. Перестроек 0, прогресс не вырос. В конце до цели 36,8 м.
-  - Морковка была позади 26,8 с из 79,7 с после расхождения, 120,6 с за эпизод. В прогоне main — 14,1 с из 43,2 с после расхождения и 107,9 с за эпизод.
-- **Медленнее, но доехали:**
-  - `point-703e252f4418000a` (+5,567 с). Расхождение на 20,4 с: main прыгнул на 10,59 м. Морковка локальных минимумов в 7,8 м, угол меньше 45° уже в момент расхождения; позади 0,3 с.
-  - `point-9330472d07b2f47a` (+13,034 с, как у первого окна). Расхождение на 9,4 с — в main дальняя первичная проекция при перестройке, морковка локальных минимумов в 14,2 м. Позади 9,6 с из 61,5 с, у main 3,6 с из 48,5 с.
+- **`point-965c6345515b4b53`** — failure instead of arriving for 202,367 s
+  - Disparity between 20,4 and: NPC in (31,88; 10,42), goal-point 25,8 m. Main jumped along the route at 17,92 m, the carrot went to (25,04; 16,62). The local lows left it at the beginning of the route, in (30,44; 2,87),  7,7 m behind NPC (angular 142°).
+  - NPC I turned to her through 1,2. Progress went 8,7 m, carrots stood up at (25,1; 7,4).
+  - After that, NPC 218 c held in the rectangle x 25,3–35,9 m z 3,9–15,6 m m m m. He didn't get closer to the carrot than 2,8 m. There was a 5 re-engineering, at the end up to the 19,2 m target.
+  - Carrot was behind 47,8 with 219,6 with after divergence, 54,9 with over the entire episode.  main — 86,2 with 182,0 with after the same decision and 93,3 with per episode.
+- **`point-f4770074315f062e`** — failure instead of arriving for 203,467 s; the first window also failed.
+  - Disparity between 160,3 and: NPC in (11,91; −8,92), goal-point 26,1 m. Main jumped to 74,15 m, carrot went to (4,85; −14,67), and through 43,2, NPC, it went. Local lows left it on the 12,2 m route, in the (25,25; 3,06),  17,9 m NPC.
+  - NPC I turned to her through 0,6 and went to her. Not closer than 6,4 m.
+  - Until the end of the episode, NPC went to x 10,7–24,0 m z −9,4…−3,1 m.  0 Reconstructions, Progress Not Growing. End to target 36,8 m.
+  - Carrot was behind 26,8 with 79,7 with after divergence, 120,6 with per episode.  main — 14,1 with 43,2 with after divergence and 107,9 with per episode.
+- **Slower, but we're here:**
+  - `point-703e252f4418000a` (+5,567 s). Divergence on 20,4 s: main jumped to 10,59 m. Carrots of local lows in 7,8 m, angle less than 45° already at the time of divergence; behind 0,3.
+  - `point-9330472d07b2f47a` (+13,034 c. like the first window). Divergence on 9,4 s - in main long-range primary projection during rearrangement, carrot of local minimums in 14,2 m. Behind you 9,6 sil 61,5 c main 3,6 sil 48,5 s.
 
-## Проверки
+## Checks
 
-- `gothic-navigation-roads-contract` (`cmake --build OpenGothic/build --target check-navigation-roads` на Mac): пройдено. Случай `guidanceHairpin`:
-  - U-образная дорога: 20 м на восток, 10 м на север, 40 м на запад. В точке (3; 7) м дальний участок в 3 м, первый — в 7 м. Прогресс остаётся 3 м, без скачка на 47 м — и при первичной проекции, и при движении.
-  - Проход через поворот даёт ту же проекцию, что по всей ломаной, в восьми точках.
-  - NPC стоит на повороте в 17 м впереди: 5 решений подряд прогресс остаётся 3 м.
-  - Узкая шпилька шириной 6 м, поворот входит в окно. NPC стоит между коленами в 5 м от первого и в 1 м от дальнего. 10 решений подряд прогресс остаётся 7 м, морковка на повороте (10; 3) м.
-- Старый `knownroads.cpp` с `main` падает на шпильке: «initial projection stays on the first leg, not on the closer far leg». Правило окна (`9c7de25c`) падает на «a stretch 17 m ahead stays outside the window», а без этой проверки — на «standing actor keeps progress on the first leg».
-- Прежние случаи `forwardGuidance` проходили 7 и 23 м за одно обновление. Теперь они идут шагами до 6,5 м, ожидаемые числа прежние.
-- `scripts/build-engine.sh` на Mac: пройдено.
-- `python3 scripts/check.py plan`: Python-тестов не выбрано.
+- `gothic-navigation-roads-contract` (`cmake --build OpenGothic/build --target check-navigation-roads` on Mac): passed. Chance `guidanceHairpin`:
+  - U-image road: 20 m east, 10 m north, 40 m west. point (3; 7) m long distance in 3 m, the first in 7 m. Progress remains 3 m, without jumping by 47 m - both during the primary projection and during movement.
+  - The passage through the turn gives the same projection as the entire broken one, at eight points.
+  - NPC standing on the turn in 17 m ahead: 5 decisions in a row progress remains 3 m.
+  - Narrow stud with a width of 6 m, a turn enters the window. NPC stands between the knees in 5 m from the first and 1 m from the far. 10 progress remains 7 m, carrot on the turn (10; 3) m.
+- Old `knownroads.cpp` with `main` falls on a stud "initial projection stays on the first leg, not on the closer far leg". The window rule (`9c7de25c`) falls on "a stretch 17 m ahead stays outside the window", a without this verification, on "standing actor keeps progress on the first leg".
+- Previous `forwardGuidance` cases have been 7 and 23 m in a single update. Now they are stepping up to 6,5 m, the expected numbers are the same.
+- `scripts/build-engine.sh` on Mac: passed.
+- `python3 scripts/check.py plan`: Python-tests not selected.
 
-## Ограничения
+## Limitations
 
-- Перестройка при уходе дальше 8 м начинает маршрут с ближайшего по прямой знакомого узла. В 05-wall-pocket этот узел за стеной: v5 18102029 на 2,4 с, HD 18102028 на 4,5 с. Правка его не меняет.
-- Прогресс не догоняет срез, который уводит NPC от маршрута дальше окна: морковка остаётся на пройденном участке, пока NPC не вернётся к нему или не отойдёт от всей ломаной дальше 8 м. На повторе это 1572 решения отставания из 356 934 (main — 0, окно — 149).
-- На замкнутом прогоне так проиграны `point-965c6345515b4b53` и `point-f4770074315f062e`. Main там прыгал вперёд на 17,92 и 74,15 м и доезжал. С новым правилом NPC поворачивал к оставленной морковке, но не доходил до неё ближе 2,8 и 6,4 м.
-- Окно 6,5 м привязано к шагу решения 100 мс и записанной скорости NPC. При другом шаге или более быстром теле его нужно пересчитать.
+- Perestroika when going beyond 8 m begins the route from the nearest direct familiar node. V 05-wall-pocket this knot behind the wall v5 18102029 on 2,4 s HD 18102028 on 4,5 s The edit doesn't change it.
+- Progress does not catch up with the cut that takes NPC from the route further than the window: the carrot remains in the area covered until NPC returns to it or moves away from the whole broken beyond 8 m. On repeat it is 1572 solution to the backlog from 356 934 (main — 0, window — 149).
+- In the closed run, `point-965c6345515b4b53` is lost and `point-f4770074315f062e`. Main he jumped ahead at 17,92 and 74,15 m and reached the. With the new rule, NPC turned to the carrot left, but did not reach it closer to 2,8 and 6,4 m.
+- The 6,5 m window is tied to the 100 ms solution step and recorded speed NPC. At another step or faster body, it must be counted.
 
-Своя папка на Ryzen `~/gothic-ai/nav-roads-carrot/` удалена (`bash scripts/nav-roads-carrot-remote.sh clean`). Результаты остаются на NAS, `/mnt/shared/gothic-ai/nav-roads-carrot/`:
+Your folder on Ryzen `~/gothic-ai/nav-roads-carrot/` has been deleted (`bash scripts/nav-roads-carrot-remote.sh clean`). Results remain NAS, `/mnt/shared/gothic-ai/nav-roads-carrot/`:
 - `point-{before,after}-<SHA runner>/`, `live-<SHA игры>/`;
 - `replay-final.json`, `replay-minima-runs.json`, `variants/`;
-- журналы заявок в `logs/`.
+- filing-book `logs/`.

@@ -1,78 +1,78 @@
-# Свой огонь во всех мирах
+# His fire in all worlds
 
-Продолжение раскатки своего огня ([костёр](../campfire/README.md), [жаровня](../brazier/README.md), [факел](../wall-torch-model/README.md), [остальной огонь основного мира](../fire-rest/README.md)) на миры, кроме основного. Слово пользователя 17.11.2026: «Окей, давай возьмем долину рудников».
+Continuation of rolling of its fire ([fire](../campfire/README.md), [frill](../brazier/README.md), [torch](../wall-torch-model/README.md), [main-world fire](../fire-rest/README.md)) on worlds other than the main.  17.11.2026"user's words: OK, let's take the mine valley.".
 
-**Состояние на 17.11.2026.** Слои всех четырёх миров собраны одной частью (`fire-worlds-3`), проходят проверки движка, сняты на Mac рядом с оригиналом; клипы пар отправлены пользователю. По его слову «Да, включай» (17.11.2026) включено в рабочий контент набором `working-33`; игра в основной копии пересобрана из `main`. Новых эффектов и моделей нет: слои ставят эффекты частей основного мира.
+**Status on 17.11.2026.** All four worlds are layered together in one piece (`fire-worlds-3`), tested by the engine, filmed on Mac next to the original; couple clips sent to the user. According to him, "Yes, turn on" (17.11.2026) is included in the working content set `working-33`; play-off copy reassembled from `main`. No New Effects and Models: Layers Put Effects on Parts of the Main World.
 
-Второе слово пользователя 17.11.2026: «Давай сделаем так, чтобы мы смогли заменить все старые а, места использования огня». По нему сделаны Яркендар, остров драконов и остатки основного мира и Долины.
+ 17.11.2026"user's second word: Let's make sure we can replace all the old a's, use places for fire.". It is made Yarkendar, dragon island and remains of the main world and the Valley.
 
-## Что стало после второго слова
+## What happened after the second word
 
-| Мир | Что добавлено |
+| Peace | What's added |
 |---|---|
-| Яркендар | 168 настенных факелов и 1 с привязанными предметами, 22 костра (3 — на месте, под ними звук), 19 жаровен, 18 свечей, 7 прочих огней (вертелы, сковорода, чаша), 1 дым |
-| Остров драконов | 81 настенный факел, 8 костров, 7 свечей, 19 орочьих очагов, 10 орочьих светильников, 2 факела в держателях, 2 дыма |
-| Основной мир | 2 настенных факела, чей огонь держит лампу и бочки (правка `effect`), 50 бликов у чаш люстр-пентаграмм убраны, 1 огонь под полом убран |
-| Долина рудников | 2 настенных факела с привязанными предметами, огонь кузнечного горна |
+| jorkendar | 168 wall torches and 1 with tied objects, 22 fire (3 - in place, etc. under them sound), 19 fried, 18 candles, 7 other lights (spins, pan, bowl), 1 smoke |
+| Dragon Island | 81 wall torch, 8 fires, 7 candles, 19 orc foci 10 orc lamps, 2 torch holders, 2 smoke |
+| The mainstream world | 2 wall torch whose fire holds the lamp and barrels ( `effect`), 50 glares at chalices pentagram removed, 1 fire under the floor removed |
+| Mine Valley | 2 wall torch with tied objects, fire of a blacksmith horn |
 
-Оригинальным в мирах осталось только то, что не пламя: 13 эффектов тления углей `COALGLOW`, 3 дыма `LIGHTSMOKE` Старого лагеря и 2 дыма `TORCH_SMOKE` порта. Перепись по слоям репозитория: других предметов с огнём оригинала в четырёх мирах нет.
+The only thing left in the worlds is that there is no flame 13 effects of coal smoldering `COALGLOW`, 3 smoke `LIGHTSMOKE` Old Camp and 2 smoke `TORCH_SMOKE` port. Census by layers of repository: no other items with original fire in the four worlds.
 
-## Факел в руке
+## Torch in hand
 
-Слово пользователя 17.11.2026: «Да, факел в руке». Собран и снят (`fire-worlds-5`); с наклоном пламени (`fire-worlds-7`) включён в рабочий контент набором `working-34` 18.11.2026 по слову пользователя «Да, включай» — вместе с ветром и дымом из пламени.
+ 17.11.2026"user's word: Yes, torch in hand". Gathered and removed (`fire-worlds-5`); flame-tilted (`fire-worlds-7`) is included in the work content by the `working-34` 18.11.2026 set by the user's word "Yes, turn it on" - along with wind and smoke from the flames.
 
-- **Как устроен оригинал.** Предмет `ItLsTorchburning` показывает набор `ITLSTORCHBURNING.ZEN`: меш факела, `TORCH.PFX` и лампа дальностью 1000 см у головки, в 40 см от начала. Набор привязан к кости левой руки и поворачивается вместе с ней; факел держится наклонно. Частицы оригинала живут в мире, поэтому на бегу пламя тянется шлейфом.
-- **Наше дерево** `vobtrees.d/ITLSTORCHBURNING.json` (`world_fire_set.py`, пишется вместе с основным миром): тот же меш, пламя, два боковых языка, язычки, искры и марево настенного факела, лампа дальностью 1000 см с цветом и мерцанием пламени.
-- **Правки движка.** Запись дерева с `up_cm` стоит выше своего места в слоте по вертикали мира: без этого пламя наклонялось бы вместе с рукой. Постоянный язык пламени теперь идёт за своим эмиттером: в первой пробе три языка остались висеть там, где родились, пока герой доставал факел.
-- **Вид** (пары на Mac, ночь, рынок): стоя пламя стоит на головке, оно вдвое ниже оригинального; на бегу держится на факеле, свет идёт за героем, за пламенем тянется цепочка мелких язычков вместо клубов оригинала. Земля под нашим факелом темнее и рыжее, чем под оригинальным: цвет лампы — общий цвет нашего пламени, дальность уже поднята до оригинальной.
-- **Не проверено:** факел у NPC, день, первое лицо, бросок и лежащий на земле факел (тот же набор), плавание.
-- **Вид не принят.** Слово пользователя 17.11.2026: «в движении огонь сейчас выглядит плохо. Кроме того, он плохо привязан к самому факелу». Разбор причин, эталон и способ — [пламя в движении и на ветру](moving-flame.md). Шаги 1–3 сделаны (`fire-worlds-7`): пламя наклоняется против движения, хвост короткий; вид пользователем ещё не смотрен.
+- **How the original is made.**  `ItLsTorchburning` shows a set of `ITLSTORCHBURNING.ZEN`: torch mesh, `TORCH.PFX` and a lamp with a range of 1000 cm at the head, in 40 cm from the beginning. The set is tied to the bone of the left hand and rotates with it; torch hold on leaningly. The original particles live in world, so on the run the flames are pulled by a plume.
+- **Our tree** `vobtrees.d/ITLSTORCHBURNING.json` (`world_fire_set.py`, written together with the main world:)the same mesh, flame, two lateral tongues, tongues, sparks and haze of a wall torch, a lamp with a range of 1000 cm with color and flickering of flames.
+- **Engine edits.** The record of a tree with `up_cm` stands above its place in the slot along the vertical of the world: without this, the flame would be tilted along with the hand. The constant flame tongue now follows its emitter: in the first sample, three tongues remained hanging where they were born, while the hero took out the torch.
+- **Type** (pairs on Mac, night, market:)standing flame stands on the head, it is half the original; the light follows the hero, the flames are followed by a chain of small tongues instead of the clubs of the original. The ground under our torch is darker and redder than under the original: the color of the lamp is the common color of our flame, the range has already been raised to the original.
+- **Not checked:**  NPC torch, day, first-person, throw and lying torch (same set), swimming.
+- **View not accepted.**  17.11.2026"user's words: Fire in motion now looks bad. It is also not tied to the torch itself". Analysis of causes, standard and method — [flame-flame in motion and in wind](moving-flame.md).  1–3 steps are taken (`fire-worlds-7`): flame tilts against movement, tail short; user view is not yet viewed.
 
-**Не в мирах и не сделано:**
-- огонь заклинаний, драконов и горящих существ: это эффекты скриптов (`VisualFx`), слой предметов их не касается. Перепись и способ — [огонь в магии](../magic-fire/README.md).
+**Not in worlds and not done:**
+- fire of spells, dragons and burning creatures: these are the effects of scripts (`VisualFx`), the layer of objects does not touch them. Census and method — [magic](../magic-fire/README.md).
 
-## Перепись горящего огня Долины
+## Census of the Valley's Burning Fire
 
-| Что | Сколько | Оригинал | Теперь |
+| What | How many | Original | Now |
 |---|---|---|---|
-| Настенный факел `OW_MISC_WALL_TORCH_01` | 19 из 21 | `FIRE_MEDIUM`, искры, блик | своя модель и огонь факела (`wall_torch_set.py`); у двух огонь держит другие предметы — остались оригинальными |
-| Костёр `NW_MISC_FIREPLACE_01` | 7 (один холодный) | `FIRE_HOT` и дым | огонь костра (`campfire_set.py`) |
-| Факел в держателе `OC_LOB_TORCHHOLDER_FILLED`, Старый лагерь | 57 | `TORCH.PFX` на `zCPFXController` | огонь факела, свет добавлен |
-| Свечи, люстра-пентаграмма и чаши башни демонов | 14 | `TORCH.PFX`, под частью висит лампа | огонь факела |
-| Костры на земле `FIREPLACE_GROUND`, чаши, вертел | 18 | `FIRE_MEDIUM` и дым под лампой | огонь жаровни, лампа берёт цвет и мерцание пламени |
-| Орочий светильник `ORC_STANDING_LAMP_LARGE` | 13 | `FIRE.PFX` | огонь жаровни |
-| Прочие `FIRE.PFX` и `FIRE_MEDIUM` на контроллерах (очаги лагеря, вертел) | 4 | — | огонь жаровни |
-| Огонь на шесте, MOB `FIREPLACE_HIGH`, `FIREPLACE_HIGH2` | 21 | дерево `FIRETREE_MEDIUM`: лампа, `FIRE_MEDIUM`, дым | своё дерево `vobtrees.d/FIRETREE_MEDIUM.json` с огнём жаровни |
-| Кузнечный горн | 1 | `FIRE_MEDIUM` на контроллере | огонь жаровни на месте (второй шаг) |
+| Wall torch `OW_MISC_WALL_TORCH_01` | 19 from 21 | `FIRE_MEDIUM`, sparkle | model and torch fire (`wall_torch_set.py`); two fires hold other objects, and they remain original |
+| Fire `NW_MISC_FIREPLACE_01` | 7 (cold-cold) | `FIRE_HOT` smoke | fire (`campfire_set.py`) |
+| Torch in `OC_LOB_TORCHHOLDER_FILLED` holder, Old Camp | 57 | `TORCH.PFX` on `zCPFXController` | torch fire, light added |
+| Candles, pentagram chandelier and cups of demon tower | 14 | `TORCH.PFX`, part-way lamp | fire |
+| Fires on the ground `FIREPLACE_GROUND`, bowls, squirt | 18 | `FIRE_MEDIUM` and smoke under the lamp | fire roasting, lamp taking color and flickering flame |
+| Orodic lamp `ORC_STANDING_LAMP_LARGE` | 13 | `FIRE.PFX` | fire-fire |
+| Other `FIRE.PFX` and `FIRE_MEDIUM` on controllers (camp centers, skewers) | 4 | — | fire-fire |
+| Fire on the pole, MOB `FIREPLACE_HIGH`, `FIREPLACE_HIGH2` | 21 |  `FIRETREE_MEDIUM` tree: lamp, `FIRE_MEDIUM`, smoke | your `vobtrees.d/FIRETREE_MEDIUM.json` tree with fire-frying |
+| The horn | 1 | `FIRE_MEDIUM` controller | fire on the spot (second step) |
 
-Правило выбора: размер огня задаёт эффект оригинала. `TORCH.PFX` получает огонь факела, `FIRE.PFX` и `FIRE_MEDIUM.PFX` — огонь жаровни, `FIRE_HOT` — костра.
+Rule of Selection: The size of the fire sets the effect of the original. `TORCH.PFX` receives torch fire, `FIRE.PFX` and `FIRE_MEDIUM.PFX` fire brazier, `FIRE_HOT` fire.
 
-Что выяснилось по дороге:
-- **`FIRETREE_LARGE.ZEN` в архивах игры нет.** На него ссылаются 70 огненных MOB Долины (держатели, большие чаши, жаровни). Они горят только тем, что уровень поставил рядом; жаровни и большие чаши без такого эффекта не горят вовсе. Я их не зажигал.
-- **Огонь на шестах стартует погашенным.** MOB ставит дерево только в состоянии «зажжён» (`FirePlace::onStateChanged`); на съёмке шесты не горят ни в оригинале, ни у нас. Своё дерево проходит проверку движка, но в игре не снято.
-- **Слой не мог убрать 73 огня.** 62 висят на триггере `zCPFXController`, под 11 висит лампа: у обоих сохранённое состояние. Движок получил правку слоя `effect` — другой эффект на месте, под тем же ID ([формат](../../../../docs/asset-migration.md#данные-мира)). Такой огонь горит язычками набора на месте оригинала, остальное пламя добавлено рядом.
+What happened on the way:
+- **`FIRETREE_LARGE.ZEN` no game archives.** It is referred to by 70 Fire MOB Valleys (holders, large bowls, braziers). They only burn what the level put next to them; braziers and large bowls without such an effect do not burn at all. I didn't light them.
+- **The pole fire starts extinguished.** MOB it only puts the tree in the state of "lighted" (`FirePlace::onStateChanged`); the fires are not burning in the original or in our. Your tree passes the engine check, but in the game is not filmed.
+- **The layer could not remove the 73 fire.** 62 hanging on the `zCPFXController` trigger, a lamp hangs under 11: both have a preserved state. The engine received editing of the `effect` layer - another effect in place, under the same ID ([format](../../../../docs/asset-migration.md#world-data)). Such a fire burns with the tongues of the set in place of the original, the rest of the flame is added next to the.
 
-## Способ
+## Approach
 
-`scripts/content/fire/world_fire_set.py build --world <МИР>` пишет в `content/worlds/<МИР>/vobs.d/` слои (`wall-torch-<мир>.json`, `wall-torch-<мир>-held.json`, `campfire.json`, `brazier.json`, `candle.json`, `fire-rest.json`; для основного мира — только `wall-torch-newworld-held.json` и `fire-left.json`) и дерево `content/vobtrees.d/FIRETREE_MEDIUM.json`; `pack --set` собирает часть. Наборы огня факела и жаровни вынесены в `rest_set.py` (`torch_fire`, `brazier_fire`); слой основного мира после этого не изменился, в дереве фонаря поменялась только запись чисел.
+`scripts/content/fire/world_fire_set.py build --world <МИР>` write `content/worlds/<МИР>/vobs.d/` layer (`wall-torch-<мир>.json`, `wall-torch-<мир>-held.json`, `campfire.json`, `brazier.json`, `candle.json`, `fire-rest.json`; main world: `wall-torch-newworld-held.json` and `fire-left.json`) only and wood `content/vobtrees.d/FIRETREE_MEDIUM.json`; `pack --set` piece. The fire and fire are then set in `rest_set.py` (`torch_fire`, `brazier_fire`); the layer of the main world after that did not change, only the record of numbers changed in the lantern tree.
 
-Свет: лампа-родитель или лампа под эффектом, если она не статична и не дальше 100 см, берёт цвет и мерцание пламени. Иначе добавляется свой свет: у факела 400 см (250, если рядом стоит лампа уровня), у жаровни 700. Всего добавлено 90 ламп слоем и 13 у настенных факелов.
+Light: the parent lamp or lamp under effect, if it is not static and not further than 100 cm, takes the color and flicker of the flame. Otherwise, its own light is added: the torch 400 cm (250, if the level lamp is nearby), the brazier 700. Total added 90 lamp layer and 13 wall torches.
 
-## Журнал
+## Log
 
-**17.11.2026, круг 1.** Кадры пар: пламя в орочьем светильнике утонуло в чаше, на люстре башни село в чаши и под них. Высота топлива теперь зависит от эффекта оригинала: `TORCH.PFX` — на его начале, у люстры на 10 см выше, `FIRE.PFX` — на 6 см выше начала, `FIRE_MEDIUM` — на 8 см ниже (как в основном мире).
+**17.11.2026, circle 1.** Footage of couples: the flame in the orc lamp drowned in the bowl, on the chandelier of the tower sat in the bowls and under them. The height of the fuel now depends on the effect of the original: `TORCH.PFX` at the beginning of the fuel chandeliers on 10 cm above, `FIRE.PFX` on 6 cm above the beginning, `FIRE_MEDIUM` on 8 cm below (as in the main world).
 
-**17.11.2026, круг 2** (`fire-oldworld-3`). Пламя стоит на держателе, в чаше светильника, над чашами люстры и на свече. Наше пламя факела примерно вдвое ниже `TORCH.PFX` оригинала.
+**17.11.2026, circle 2** (`fire-oldworld-3`). The flame stands on the holder, in the bowl of the lamp, over the bowls of the chandelier and on the candle. Our torch flame is about half the `TORCH.PFX` of the original.
 
-**17.11.2026, все миры** (`fire-worlds-3`). Пары на Mac: факел с привязанными бочками в основном мире, настенный факел, костёр с вертелом и свеча Яркендара, настенный факел и орочий очаг острова — пламя стоит на месте, поломок кадра нет. Люстра башни Ксардаса без бликов от прежней почти не отличается. В кадр жаровни Яркендара и горна Долины огонь не попал (камера встала за стеной и у соседнего держателя).
+**17.11.2026, worlds** (`fire-worlds-3`). Couples on Mac: a torch with tied barrels in the main world, a wall torch, a fire with a spitter and a candle of Yarkendar, a wall torch and an oracle of the island - the flames stand still, there is no breakage of the frame. The chandelier of the Xardas Tower without glare from the former almost does not differ. In the frame of the firehouse of Yarkendar and the hill of the Valley, the fire did (not get the camera stood behind the wall and at the neighboring holder).
 
-## Проверено и не проверено
+## Checked and untested
 
-Проверено: `gothic-vob-layer-test` (3893 проверки, `baseEffects`); 17 слоёв четырёх миров, дерево и 30 эффектов проходят `content-convert`; игра на Mac применила слои во всех четырёх мирах; слои настенных факелов основного мира после правки правила лампы пересобраны без изменений.
+Proven: `gothic-vob-layer-test` (3893 verification, `baseEffects`); 17 four worlds, wood and 30 effects are passed `content-convert`;  Mac game applied layers in all four worlds; layers of wall torches of the main world after editing the lamp rule reassembled without changes.
 
-Не проверено:
-- огонь на шестах в зажжённом виде;
-- цена на Ryzen (пользователь 17.11.2026: «отдельно замерять не надо»): в Старом лагере 57 новых ламп, в Яркендаре 168 факелов со своим светом;
-- в кадре не сняты: жаровни Яркендара, горн и очаги Старого лагеря, орочьи светильники и держатели острова;
-- вид днём, кроме факела в держателе Долины;
-- сохранение, сделанное до включения слоя: ID и классы предметов не меняются, но загрузка старого сохранения не пробовалась.
+Not checked:
+- pole-fire;
+-  Ryzen price (17.11.2026 user: "No need to measure separately"): in the Old 57 camp of new lamps, in the 168 Yarkendar of torches with their own light;
+- in the frame not removed: the roasters of Yarkendar, the horns and hearths of the Old Camp, orc lamps and holders of the island;
+- day view, except for the torch in the Valley holder;
+- pre-layer retention: ID and item classes do not change, but old saving downloads have not been tried.

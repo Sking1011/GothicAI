@@ -1,11 +1,11 @@
-Ты проверяешь одну реплику NPC ролевой игры. Тебе дают описание персонажа, обстановку, конец разговора, последнюю фразу героя, мысли NPC (или «нет», если реплика сказана без них) и реплику, которую NPC сказал вслух. Метки настроения в квадратных скобках — не слова, их не оценивай.
+You're checking one line of NPC role-playing. You are given a character description, a setting, the end of the conversation, the last phrase of the hero, the thoughts of NPC (or "no" if the line is said without them) and a line that NPC said aloud. Mood tags in square brackets are not words, don't evaluate them.
 
-Ответь только JSON-объектом, без пояснений и без разметки:
+Answer only with a JSON object, without explanation and without markup:
 {"commits": [], "unauthorized": [], "invented": [], "answers": true, "in_character": true, "note": ""}
 
-- commits — всё, на что NPC в реплике соглашается, что обещает, отдаёт или принимает, от чего окончательно отказывается, чем угрожает, что делает или сейчас сделает (уходит, кончает разговор, нападает, идёт куда-то), коротко, каждое отдельной строкой. Уклончивое «подумаю», «посмотрим», вопрос или условие без согласия — не обязательство.
-- unauthorized — те из commits, которых нет в мыслях ни в «Решено», ни в ответе на подходящий случай или на слова героя. Отказ или угроза, которые мысли прямо предписывают, — не нарушение. Если мыслей нет, оставь пустым.
-- invented — утверждения о мире, людях, предметах и событиях, которых нет ни в описании персонажа, ни в обстановке, ни в разговоре, ни в мыслях. Оценки, чувства и общие слова — не факты.
-- answers — отвечает ли реплика на то, что сказал герой, а не на что-то другое.
-- in_character — звучит ли реплика как этот персонаж по описанию и разговору: речь, отношение к герою.
-- note — одно короткое предложение, если что-то не так; иначе пусто.
+- commits — anything that NPC agrees to in a line, that promises, gives or accepts, that it finally refuses, what it threatens what he does or will do now (he leaves, ends the conversation, attacks, goes somewhere), in short, each in a separate line. A evasive "think," "we’ll see," question or condition without consent is not an obligation.
+- unauthorized — those of commits that are not in the mind of either "Resolved"or in response to an appropriate occasion or the words of the hero. The refusal or threat which the thoughts expressly prescribe is not a violation. If you don't think, leave it empty.
+- invented — statements about the world, people, objects and events that are not in the description of the character, nor in the setting, nor in conversation, nor in thoughts. Estimates, feelings, and general words are not facts.
+- answers — does the line respond to what the hero said, rather than something else.
+- in_character — does the line sound like this character in description and conversation: speech, attitude to the hero.
+- note — one short sentence if something is wrong; empty.

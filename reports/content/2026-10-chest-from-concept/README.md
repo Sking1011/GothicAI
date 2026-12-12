@@ -1,64 +1,64 @@
-# Сундук по концепту в Blender
+# The concept box in Blender
 
-Пятый предмет нового пути этапа 2, 20 октября 2026 года, после [бочки](../2026-10-barrel-from-concept/README.md), [ящика](../2026-10-crate-from-concept/README.md), [стола и лавки](../2026-10-table-bench-from-concept/README.md). Первый предмет с подвижной частью: сундук — модель MOB с двумя вложениями, крышка анимируется. Путь тот же: оригинал → задумка → концепт `image_gen` → модель по частям → свой атлас → стенд.
+The fifth subject of the new 2, 20 October 2026, after the [barrels](../2026-10-barrel-from-concept/README.md), [drawer](../2026-10-crate-from-concept/README.md), [table-shop](../2026-10-table-bench-from-concept/README.md). First item with movable part: chest - model MOB with two attachments, the lid is animated. The way is the same: original → idea → concept `image_gen` → model in parts → your atlas → test bench.
 
-![Концепт и модель](chest.jpg)
+![Concept and model](chest.jpg)
 
-Верхний ряд — концепт: вид 3/4 и три ортогональных вида, сделанных его правкой. Нижний ряд — наша модель с запечённым атласом. Последний кадр — крышка открыта на 35,2°, как в анимации `S_S1`.
+Top row: concept: 3/4 and three orthogonal views made by editing it. The bottom row is our model with baked satin. Last frame - the cover is open on 35,2°, as in animation `S_S1`.
 
-## Оригинал
+## Original
 
-`CHESTBIG_NW_NORMAL_OPEN.MDS` → `.MDH` + `.MDM`, 9 копий в NEWWORLD. Числа сняты ZenKit, геометрия и текстуры оригинала никуда не передавались.
+`CHESTBIG_NW_NORMAL_OPEN.MDS` → `.MDH` + `.MDM`, 9 copy NEWWORLD. Numbers shot by ZenKit, geometry and textures of the original were not transferred anywhere.
 
-- Узлы: корень `BIP01 CHEST_BIG_0` с матрицей diag(−1, 1, −1), то есть с поворотом на 180° вокруг Y. Крышка `BIP01 CHEST_BIG_1` — ребёнок корня с переносом (0; 50,10; 29,58) см. Точка героя — `ZS_POS0`.
-- Два жёстких вложения: корпус (28 треугольников) и крышка (24), soft-skin нет. Габариты в bind pose — 84 × 77,5 × 59 см, корпус высотой 50 см.
-- Анимации двигают только узел крышки. В `S_S0` она закрыта, в `S_S1` повёрнута на 35,2° вокруг своей оси X. Bind pose совпадает с `S_S0`: корень повёрнут на 0,35° меньше, разница не больше 0,3 см. Поэтому GLB задаётся в bind pose, как у лавки (решение пользователя).
-- Ось петли — начало узла крышки, в пространстве модели (x; 50,10; −29,58) см: верхняя кромка задней стенки. В Blender это линия y = 0,2958 м, z = 0,5010 м, перед сундука смотрит в −Y.
-- Одна текстура `OBJ_CITY_CHESTALL_01` 512²; средний цвет дерева — линейный 0,0471 / 0,0273 / 0,0124, железа (4% текселей) — 0,0164 / 0,0161 / 0,0121 (`prop-survey`).
-- `CHESTBIG_NW_NORMAL_LOCKED` устроен иначе: четыре вложения, у него свой замок `BIP01 CHESTLOCK`. Ему нужен свой GLB.
+- Nodes: root `BIP01 CHEST_BIG_0` with a matrix diag(−1, 1, −1), i.e. with a rotation on 180° around Y.  `BIP01 CHEST_BIG_1` lid – child of the root with transfer (0; 50,10; 29,58) cm. Hero point — `ZS_POS0`.
+- Two rigid attachments: the housing (28 triangles) and the cover (24), soft-skin no. Dimensions in bind pose — 84 × 77,5 × 59 cm hull height 50 cm.
+- Animations only move the node of the cover. In `S_S0` it is closed, in `S_S1` it is turned on 35,2° around its axis X. Bind pose coincident `S_S0`: the root is turned on 0,35° less, the difference is no more 0,3 cm. Therefore, GLB is set in bind pose, like a (bench user decision).
+- The axis of the loop is the beginning of the node of the cover, in the space of the model (x; 50,10; −29,58) see: top edge of back wall. In Blender, it is the y = 0,2958 line m z = 0,5010 m, in front of the chest looks in −Y.
+- One texture `OBJ_CITY_CHESTALL_01` 512²; middle color of the tree - linear 0,0471 / 0,0273 / 0,0124, iron (4% texels) — 0,0164 / 0,0161 / 0,0121 (`prop-survey`).
+- `CHESTBIG_NW_NORMAL_LOCKED` it's different: four attachments, he has his own lock `BIP01 CHESTLOCK`. He needs his GLB.
 
-## Концепт
+## Concept
 
-За основу взят концепт пилота `mesh3d-pilot-chest-v2`: он сделан только по тексту и числам. Три ортогональных вида (`-front`, `-side`, `-top`) сделаны его правкой в свежем треде Codex. В промпте только текст: размеры, крышка на петлях сзади, три полосы, накладка спереди, без висячего замка. Виды и промпт записаны в реестр, PNG хранятся в `content-sources/` и в резервной копии на dev-ubuntu.
+The concept of the `mesh3d-pilot-chest-v2` pilot is based on text and numbers. Three orthogonal species (`-front`, `-side`, `-top`) are made by editing it in a fresh thread Codex. In the prompt only text: dimensions, cover on the hinges at the back, three stripes, lining in front, without a hanging lock. Species and prompts are recorded in the registry, PNG is stored in `content-sources/` and in backup on the dev-ubuntu.
 
-С видов прочитаны детали:
-- угловые стойки и по 4 горизонтальные доски на каждой стенке;
-- арочная крышка: нижний пояс и 8 досок дуги;
-- на торцах крышки — толстый арочный обод из сегментов, внутри него утопленный щит;
-- три полосы через крышку с заклёпками, две крайние продолжаются на корпус примерно на 17 см;
-- квадратная накладка с прорезью под ключ висит с передней кромки крышки;
-- две петли сзади.
+From the views read the details:
+- corner racks and 4 horizontal boards on each wall;
+- arch cover: lower belt and 8 arc board;
+- on the ends of the lid - a thick arched rim of segments, inside it a drowned shield;
+- three lanes through the lid with rivets, the two extremes continue on the body at approximately 17 cm;
+- square-sided patch with a turnkey slot hangs from the front edge of the cover;
+- rear-loop.
 
-## Модель
+## Model
 
-[`chest.py`](../../../scripts/content/mesh3d/blender/chest.py) + [`chest.json`](../../../scripts/content/mesh3d/blender/chest.json) на общих деталях [`parts.py`](../../../scripts/content/mesh3d/blender/parts.py). Цель записана прямо в настройках (`goal`): этого сундука нет в наборе пилота.
+[`chest.py`](../../../scripts/content/mesh3d/blender/chest.py) + [`chest.json`](../../../scripts/content/mesh3d/blender/chest.json) detail [`parts.py`](../../../scripts/content/mesh3d/blender/parts.py). Target is written directly in the settings (`goal`): this chest is not in the pilot's kit.
 
-- **Два узла GLB по именам вложений:** `BIP01 CHEST_BIG_0` — корпус, петли, полосы корпуса, гвозди стоек; `BIP01 CHEST_BIG_1` — крышка, полосы крышки, накладка. Новая функция `finish_nodes` в `parts.py` пишет каждый набор деталей отдельным объектом, а прежний `finish` вызывает её с одним узлом.
-- **Крышка целиком лежит перед осью петли и над ней:** до оси не меньше 4,4 мм. Поэтому при повороте на 35,2° она не входит в корпус: после поворота её нижняя точка на 4,8 мм выше оси. Оба числа скрипт пишет в `metrics.json`. Петли — шестигранные штыри ровно на оси, они поворачиваются на месте.
-- **Внутренние грани** — стенки изнутри, дно, низ крышки — получают свою зону `OWN_PROP_WOOD_INNER` с целью цвета вдвое темнее дерева. При запекании крышка закрыта и AO внутри почти чёрный; отдельная зона не даёт ему утянуть средний цвет внешнего дерева.
-- **Сквозь щели не видно насквозь.** Щели противоположных стенок держатся не ближе 1 см друг от друга. Доски крышки и обода на шве садятся прямо на корпус. Проверка лучами через сундук по X и по Y с шагом 1 мм — 0 просветов. Первая сборка давала 5 просветов: светлые полосы на рендере.
-- **Нет совпадающих видимых граней.** Каждый второй сегмент обода крышки уже на 3 мм с каждой стороны (`rim_step`), доски стенок кончаются у стоек, дно поднято на 1 мм. До правки 2026-10-21 торцы соседних сегментов лежали в одной плоскости, и на рендере в стыках были чёрные клинья ([журнал](../../../docs/own-content.md#план-и-журнал)).
+- **Two GLB nodes by attachment names:** `BIP01 CHEST_BIG_0` — body, hinges, body strips, nails of racks; `BIP01 CHEST_BIG_1` — cover, cover strips, lining. The new `finish_nodes` function in `parts.py` writes each set of parts by a single object, and the old `finish` calls it with a single node.
+- **The cover lies entirely in front of the axis of the loop and above it:** axis not less than 4,4 mm. Therefore, when turning on 35,2°, it does not enter the body: after turning, its lower point is 4,8 mm above the axis. Both numbers are scripted in `metrics.json`. Loops - hexagonal pins exactly on the axis, they turn in place.
+- **Internal facets** — inside, bottom, bottom of the lid – get their `OWN_PROP_WOOD_INNER` zone to color twice as dark as wood. When baking, the lid is closed and the AO inside is almost black; the separate zone does not allow it to pull the average color of the exterior tree.
+- **You can't see through the cracks.** The slits of opposite walls are kept no closer 1 cm from each other. The boards of the lid and rim on the seam sit directly on the body. Checking rays through the chest on X and Y with a step of 1 mm - 0 lumens. The first assembly gave 5 clearances: light stripes on the render.
+- **No matching visible faces.** Every second segment of the lid rim is already at 3 mm on each side (`rim_step`), the wall boards end at the pillars, the bottom is raised by 1 mm. Before 2026-10-21 editing, the ends of the neighboring segments lay in the same plane, and on the render there were black wedges at the joints ([journal](../../../docs/own-content.md#plan-and-log)).
 
-  ![До и после: чёрные клинья в стыках обода исчезли](chest-coplanar.jpg)
-- **1209 треугольников** при бюджете 3000: корпус 442, крышка 767. Открытых рёбер 129 = 43 шляпки гвоздей × 3, других нет. bbox — в пределах 1 см: петли выступают назад на 8 мм, верх ниже цели на 4 мм.
+  ![Before and after: the black wedges at the rim joints disappeared](chest-coplanar.jpg)
+- **1209 triangle** on a budget 3000: the 442 case, the cover 767. Open edges 129 = 43 nail cap × 3, no other. bbox — within 1 cm: loops protrude backward at 8 mm, top below target at 4 mm.
 
-## Атлас
+## atlas
 
-[`chest-atlas.json`](../../../scripts/content/mesh3d/blender/chest-atlas.json): 2048², плитки дерева и железа — как у лавки, цвета — по замеру сундука, без водорослей. У `bake_atlas.py` появилась настройка `nodes`. С ней объекты GLB запекаются в один атлас, а затем снова делятся на те же именованные узлы. Без неё скрипт работает как раньше.
+[`chest-atlas.json`](../../../scripts/content/mesh3d/blender/chest-atlas.json): 2048², wood and iron tiles - like a bench, color - according to the measurement of the chest, without algae.  `bake_atlas.py` has a setup `nodes`. With it, GLB objects are baked into one atlas, and then divided again into the same named nodes. Without it, the script works as before.
 
-- 2 материала атласа: `OWN_CHEST_NORMAL_WOOD` (`WOOD`, 728 граней) и `OWN_CHEST_NORMAL_IRON` (`METAL`, 481 грань). Запечено уже с исправлением индексов материалов из `main`. Первое запекание до него отдало все грани дереву: текстура та же, но звук и физика железа были бы деревянными.
-- Заполнение атласа — 37%: развёртка Smart UV даёт много мелких островов.
-- `pack_prop.py` собирает корень контента `content-staging/mesh3d-chest-atlas/` с ключом `CHESTBIG_NW_NORMAL_OPEN`.
+- 2 material of the atlas: `OWN_CHEST_NORMAL_WOOD` (`WOOD`, 728 faces) and `OWN_CHEST_NORMAL_IRON` (`METAL`, 481 facets). It is already baked with correction of indexes of materials from `main`. The first baking before it gave all the facets to the tree: the texture is the same, but the sound and physics of iron would be wooden.
+-  37%: Smart UV 's sweep gives many small islands.
+- `pack_prop.py` collects the `content-staging/mesh3d-chest-atlas/` content root with the key `CHESTBIG_NW_NORMAL_OPEN`.
 
-![Открытая крышка и вид сзади](chest-open.jpg)
+![Open cover and rear view](chest-open.jpg)
 
-## Проверки
+## Checks
 
-- После выноса `finish_nodes` ящик, лавка и стол собраны заново: GLB совпали до байта (`4ee56b61…`, `e2d7d7d7…`, `e28b66ff…`).
-- Раскраска по зонам и рендер Cycles закрытого и открытого сундука просмотрены. Крышка поднимается вокруг задней кромки, накладка уходит вместе с ней, внутри тёмное дерево.
-- Подмена в игре — загрузчиком нескольких вложений MOB и стендом `own-mesh-chest` на Ryzen, отдельно.
+- After taking out `finish_nodes`, the box, bench and table were reassembled: GLB matched to byte (`4ee56b61…`, `e2d7d7d7…`, `e28b66ff…`).
+- Zone coloring and Cycles render of closed and open chest viewed. The lid rises around the back edge, the lining goes away with it, inside a dark tree.
+- Substitution in the game - loader of several attachments MOB and test bench `own-mesh-chest` on Ryzen, separately.
 
-## Дальше
+## Next steps
 
-- Доска «после ремонта» на концепте светлая; у нас светлее на 35% (`light_part`), но на рендере она почти не видна. Если в игре её не видно — поднять до 1,6–1,7.
-- `CHESTBIG_NW_NORMAL_LOCKED` и `CHESTBIG_NW_RICH_*` — свои цели и свои узлы (`ZM_CHESTMEDIUM`, `BIP01 CHESTLOCK`; у богатого сундука ширина 120 см).
+- The board "after repair" on the concept is light; we have lighter 35% (`light_part`), but it is almost invisible in the render. If you don’t see it in the game, raise it to 1,6–1,7.
+- `CHESTBIG_NW_NORMAL_LOCKED`  `CHESTBIG_NW_RICH_*`: Your goals and your nodes (`ZM_CHESTMEDIUM`, `BIP01 CHESTLOCK`; a rich chest width of 120 cm).

@@ -1,62 +1,62 @@
-# Бенч без окна на Ryzen (2026-11-09)
+# Bench has no window on Ryzen (2026-11-09)
 
-## Цель
+## Goal
 
-Бенч на Ryzen рисует кадры в картинку внутри движка, без окна на экране и без X-сервера. Тогда бенчи идут параллельно столько, сколько позволяют процессор, память и видеопамять, а не два столбца экрана. Они перестают зависеть от того, кто что делает на рабочем столе Ryzen: окна не всплывают у пользователя, когда он играет или пишет видео, а перекрытое окно больше не тормозит бенч до 1 FPS. Снимки, видео и отчёты остаются такими же, как у бенча с окном.
+Bench on Ryzen draws images inside the engine, with no screen window and no X server. Then the benches go parallel as much as the processor, memory and video memory allow, rather than two columns of the screen. They stop depending on who is doing what on the Ryzen desktop: Windows do not pop up when the user plays or writes video, and a closed window no longer slows down the bench to the end of the game 1 FPS. Photos, videos and reports remain the same as the window bench.
 
-## Как сейчас и почему
+## How now and why
 
-- Игра на Ryzen — X11-клиент под Xwayland 24.1 в сессии GNOME 50 на Wayland. Перекрытому или свёрнутому окну Mutter не шлёт кадровых сигналов, и Xwayland двигает его только по запасному таймеру раз в секунду (`TIMER_LEN_FLIP` = 1000 мс в `hw/xwayland/xwayland-present.c`; [MR 884](https://gitlab.freedesktop.org/xorg/xserver/-/merge_requests/884), [issue 1664](https://gitlab.freedesktop.org/xorg/xserver/-/issues/1664), [mutter#1636](https://gitlab.gnome.org/GNOME/mutter/-/issues/1636)). Бенч с фиксированным шагом тогда идёт в десятки раз дольше, и его убивает сторож.
-- `Minimized` на X11 — заглушка (`x11api.cpp:399-403`): окно 800×600 видно. Поэтому с PR #1067 бенч занимает столбец экрана, и одновременно идут не больше двух.
-- Экран Ryzen — 1920×1080 при 199,92 Гц. Своп-цепочка выбирает FIFO (`vswapchain.cpp:436-450`), так что окно ограничивает кадр 5 мс. Ограничение игровой логики `dt<5` (`mainwindow.cpp:1101`) при этом почти не срабатывает: каждый кадр — один шаг.
-- Ресурсы игры бенча по журналу `gq` (1415 бенчей): пик RAM `memory.peak` — медиана 0,95, p95 1,95, p99 2,91 ГиБ; несколько упираются в объявленные 5 ГБ. Видеопамять — около 1,4 ГБ на игру. Объявлено 4 потока, 5 ГБ RAM, 3 ГБ VRAM.
+- Playing Ryzen — X11 client Xwayland 24.1 in GNOME 50 session Wayland. The Mutter window is closed or folded without frame signals, and Xwayland moves it only on the spare timer once per second (`TIMER_LEN_FLIP` = 1000 ms in a single second `hw/xwayland/xwayland-present.c`; [MR 884](https://gitlab.freedesktop.org/xorg/xserver/-/merge_requests/884), [issue 1664](https://gitlab.freedesktop.org/xorg/xserver/-/issues/1664), [mutter#1636](https://gitlab.gnome.org/GNOME/mutter/-/issues/1636)). A fixed-step bench then goes ten times longer and is killed by a watchman.
+- `Minimized`  X11 – stub (`x11api.cpp:399-403`): the 800×600 window is visible. Therefore PR #1067 the bench occupies the column of the screen, and at the same time no more than two.
+-  Ryzen — 1920×1080 screen at 199,92 Hz. The swap chain selects FIFO (`vswapchain.cpp:436-450`), so the window limits the 5 ms. The `dt<5` (`mainwindow.cpp:1101`) logic limitation doesn’t work: each frame is one step.
+- Resources of the game bench on `gq` (1415 benches)  RAM `memory.peak` peak is the median of 0,95, p95 1,95, p99 2,91 GiB; some of them are in the 5 GB. Video Memory – about 1,4 GB per game. Announced 4 stream, 5 GB RAM, 3 GB VRAM.
 
-## Как это решают другие
+## How other projects solve this
 
-- **Unreal `-RenderOffscreen`**: движок рисует в свой задний буфер без окна; на нём же работает режим без экрана в симуляторе CARLA ([документация CARLA](https://carla.readthedocs.io/en/0.9.9/adv_rendering_options/)). Ловушки на Linux/Vulkan: падение, когда в создание поверхности уходит пустое окно ([форум](https://forums.unrealengine.com/t/bug-sdl_window-parameter-being-null-when-calling-sdl_vulkan_createsurface-with-renderoffscreen/136958)); рост памяти в долгих прогонах; все процессы на GPU 0.
-- **Безоконный Vulkan** ([примеры Sascha Willems](https://saschawillems.de/blog/2017/09/16/headless-vulkan-examples/)): экземпляр и устройство без расширений поверхности, рисование в свою картинку, чтение через промежуточный буфер, явные барьеры.
-- **`VK_EXT_headless_surface`** не подходит: в драйвере NVIDIA 615.71 на Ryzen его нет (в `libnvidia-glcore` есть только xlib, xcb, wayland и display).
-- **Отдельный X-сервер или композитор** (Xvfb, weston, gamescope без экрана) не подходит: на Ryzen их нет, а ставить пакеты агентам нельзя.
-- Общая ловушка: без показа кадров темп никто не держит. Его надо задавать самому, иначе меняется число отрисовок на шаг и всё, что зависит от настенных часов.
+- **Unreal `-RenderOffscreen`**: the engine draws in its rear buffer without a window; it also runs a screenless mode in the simulator CARLA ([documentation CARLA](https://carla.readthedocs.io/en/0.9.9/adv_rendering_options/)). Traps on Linux/Vulkan: Falling when an empty window goes into the creation of a surface ([forum](https://forums.unrealengine.com/t/bug-sdl_window-parameter-being-null-when-calling-sdl_vulkan_createsurface-with-renderoffscreen/136958)); memory-building; all-process GPU 0.
+- **Windowless Vulkan** ([examples Sascha Willems](https://saschawillems.de/blog/2017/09/16/headless-vulkan-examples/)): copy and device without surface extensions, drawing in your picture, reading through an intermediate buffer, obvious barriers.
+- **`VK_EXT_headless_surface`** not suitable: in the NVIDIA 615.71 driver on Ryzen it's not ( `libnvidia-glcore` only xlib, xcb, wayland and display).
+- **A X server or composer** (Xvfb, weston, gamescope without screen) is not suitable: on Ryzen they are not, and you can not put packages to agents.
+- Common trap: without the display of frames, no one keeps pace. It must be set yourself, otherwise the number of drawings changes by step and everything that depends on the wall clock.
 
-## Что умеет наш движок
+## Our engine's capabilities
 
-По коду (исследование 2026-11-09):
+By code (research 2026-11-09):
 
-- Безоконного пути нет. Окно — `XCreateWindow` в `x11api.cpp:290-349`, поверхность — только `vkCreateXlibSurfaceKHR` (`vswapchain.cpp:269-274`). Экземпляр требует `VK_KHR_xlib_surface` (`vulkanapi.cpp:122-126`), устройство спрашивает поддержку показа у X-дисплея (`vdevice.cpp:827-863`). При пустом дисплее `X11Api` падает в `XOpenIM` и `XPending` (`x11api.cpp:256, 595`).
-- Зато рисование уже не привязано к своп-цепочке. `Renderer::draw(result, …)` рисует в любой `Attachment` и берёт размеры целей из него (`renderer.cpp:819`). Снимки (`shot`), видео (`rec`) и снимки с интерфейсом — отдельные отрисовки в RGBA8 с чтением через `readPixels` (`renderer.cpp:2747-2775`, `mainwindow.cpp:1305-1319, 1533-1549`). Своп-цепочку не читает ни один захват; формат своп-цепочки на значения не влияет (`tonemapping.frag:131-133`).
-- Устройство и картинки без окна уже работают в тестах движка (`tests/asset_digest.cpp:289-292`, `tests/material_texture_test.cpp:1071-1072`).
-- Размеры от окна: интерфейс рисуется по `w()/h()` виджета (`window.cpp:41-49`), камера берёт размер своп-цепочки при изменении размера и размер окна при загрузке мира (`mainwindow.cpp:454, 1411-1412`).
-- Темп: кадр ждёт ограждение своего слота (2 кадра в полёте, `resources.h:72`), показ FIFO и приобретение картинки (`vswapchain.cpp:529-561, 606, 620`), затем ограничитель `maxFpsInv` (`mainwindow.cpp:1597-1605`).
-- Без показа теряют смысл: зона `Present` профайлера, `LoadProbe::presented`, `[app-cadence]` по `OPENGOTHIC_FPS_LOG=1`, счётчик FPS и low-1 %. Поэтому замеры кадра остаются бенчам с окном.
-- Безэкранный раннер (`gothic-body-runner`, `BENCH_HEADLESS=1`) не рисует вообще (`Resources` без устройства, `bodyrunner.cpp:1495`), под рисование он не годится.
+- There's no windowless way. The window is `XCreateWindow` in `x11api.cpp:290-349`, the surface is only `vkCreateXlibSurfaceKHR` (`vswapchain.cpp:269-274`). The instance requires `VK_KHR_xlib_surface` (`vulkanapi.cpp:122-126`), the device asks for display support from the X display (`vdevice.cpp:827-863`). When the display is empty, `X11Api` drops into `XOpenIM` and `XPending` (`x11api.cpp:256, 595`).
+- But drawing is no longer tied to the swap chain. `Renderer::draw(result, …)` draws in any `Attachment` and takes the size of the targets from it (`renderer.cpp:819`). Images (`shot`), video (`rec`) and interface shots are separate renderings in RGBA8 with reading through `readPixels` (`renderer.cpp:2747-2775`, `mainwindow.cpp:1305-1319, 1533-1549`). The swap chain does not read any capture; the swap chain format does not affect the values (`tonemapping.frag:131-133`).
+- The device and pictures without a window already work in the tests of the engine (`tests/asset_digest.cpp:289-292`, `tests/material_texture_test.cpp:1071-1072`).
+- Window sizes: the interface is drawn by the `w()/h()` widget (`window.cpp:41-49`), the camera takes the size of the swap chain when changing the size and the size of the window when loading the world (`mainwindow.cpp:454, 1411-1412`).
+- Tempo: The frame is waiting for the fence of its slot (2 frame in flight, `resources.h:72`), showing FIFO and purchasing the picture (`vswapchain.cpp:529-561, 606, 620`), then the limiter `maxFpsInv` (`mainwindow.cpp:1597-1605`).
+- Without display loses meaning: the `Present` zone of the profiler, `LoadProbe::presented`, `[app-cadence]` by `OPENGOTHIC_FPS_LOG=1`, the FPS counter and low-1 %. Therefore, the frame measurements remain benches with a window.
+- Screenless runner (`gothic-body-runner`, `BENCH_HEADLESS=1`) does not draw at all (`Resources` without a device, `bodyrunner.cpp:1495`), it is not suitable for drawing.
 
-## Способ
+## Approach
 
-1. Tempest на Linux получает безоконный режим (`TEMPEST_OFFSCREEN=1`): окно без X-окна размером `TEMPEST_WINDOW_SIZE`. Без `DISPLAY` X не открывается вовсе, а Vulkan создаётся без расширений поверхности и без очереди показа.
-2. `MainWindow` в этом режиме рисует кадр не в своп-цепочку, а в свою картинку размера окна и не показывает её. Захваты не меняются.
-3. Темп держит ограничитель: по умолчанию кадр не короче 5 мс (200 кадров в секунду, как у окна на экране Ryzen), так что каждый кадр — один шаг, как сейчас. Частота задаётся переменной окружения, 0 — без ограничения.
-4. `ryzen.sh` подаёт бенч без окна по умолчанию: заявка `gq` без `--display`, без `desktop()` и позиции окна. Окно остаётся там, где оно нужно: `RYZEN_BENCH_WINDOW=1`, `KEEP=1`, `OPENGOTHIC_BENCH_VISIBLE=1`, класс `quiet` (замеры), `OPENGOTHIC_FPS_LOG=1`, `streaming-flythrough`. Mac не меняется.
+1. Tempest  Linux gets a windowless mode (`TEMPEST_OFFSCREEN=1`): a window without a X window size `TEMPEST_WINDOW_SIZE`. Without `DISPLAY` X does not open at all, and Vulkan is created without surface extensions and without a queue of display.
+2. `MainWindow` in this mode, draws a frame not in the swap chain, but in his picture of the size of the window and does not show it. Captures don't change.
+3. Tempo holds the limiter: by default, the frame is no shorter than 5 ms (200 frames per second, like the window on the Ryzen screen), so that each frame is one step, as it is now. The frequency is given to the environment variable, 0 without limitation.
+4. `ryzen.sh` the default bench is `gq` without `--display`, without `desktop()` and window position. The window stays where it is needed: `RYZEN_BENCH_WINDOW=1`, `KEEP=1`, `OPENGOTHIC_BENCH_VISIBLE=1`, `quiet` (class measurement), `OPENGOTHIC_FPS_LOG=1`, `streaming-flythrough`. Mac change.
 
-## Приёмка
+## Acceptance
 
-- Один и тот же сценарий со снимками и `rec` на Ryzen: без окна и с окном. Снимки совпадают в пределах разброса двух прогонов с окном (2026-11-09: max 1 уровень, среднее 0,0), `events.jsonl` одинаковы, видео той же длины и размера.
-- Без окна бенч идёт при снятых `DISPLAY` и `WAYLAND_DISPLAY`.
-- Четыре бенча без окна одновременно: на экране Ryzen не появляется ни одного окна игры, ни один не медленнее одиночного больше чем на 25 %, `oom_kill` 0. Пик видеопамяти на игру — по `nvidia-smi`; по нему решаем, сколько VRAM объявлять.
-- Бенч с окном (`RYZEN_BENCH_WINDOW=1`) работает как после PR #1067.
+- Same scenario with images and `rec` on Ryzen: no window and with a window. The images match within the scatter of the two runs with the window (2026-11-09: max 1 level, average 0,0), `events.jsonl` are the same, video of the same length and size.
+- Without a window, the bench is taken with `DISPLAY` and `WAYLAND_DISPLAY`.
+- Four benches without window at the same time: not a single window of the game appears on the Ryzen screen, not one more than one on the screen 25 %, `oom_kill` 0. Peak video memory for the game - by `nvidia-smi`; we will decide how much VRAM to declare.
+- Bench with a window (`RYZEN_BENCH_WINDOW=1`) works as after PR #1067.
 
-## Итог
+## Outcome
 
-Живая проверка 2026-11-09 на Ryzen (PR #1078). Сценарий: снимок, 4 с `rec`, 12 с мира, второй снимок, кадр 800×600. Прогонов 17 без окна и 2 с окном, в четырёх папках, в том числе по четыре бенча, поданных разом.
+Live 2026-11-09 check on Ryzen (PR #1078). Screenplay: snapshot, 4 with `rec`, 12 with the world, second shot, frame 800×600.  17 runs without window and 2 runs with window in four folders, including four benches served simultaneously.
 
-- **Снимки.** Без окна против окна — не больше 2 уровней на канал и не больше 25 пикселей из 480 000. Без окна между собой — столько же (2 уровня, до 23 пикселей). Разброс даёт прогон, а не режим. `events.jsonl` совпадают построчно, кроме `speed` в `rec_stop`: это доля реального времени по часам. Видео везде 800×600, 120 кадров, 4,0 с.
-- **Окна.** Наблюдатель опрашивал Ryzen раз в 2–8 с. У игр без окна нет `DISPLAY`, `WAYLAND_DISPLAY` и `XAUTHORITY`, есть `TEMPEST_OFFSCREEN=1`; окон этих игр на экране не было ни разу. Сам наблюдатель проверен на бенче с окном и на чужом e2e: их окна и `DISPLAY` он видит.
-- **Параллельность.** Четыре моих бенча разом не совпали ни в одном из трёх заходов: рядом шли чужие сборка (12 ГБ), бенч с окном и e2e. Одновременно шли до четырёх игр — три без окна и чужая с окном. Их ограничила память: 4 × 5 ГБ — весь бюджет в 20 ГБ. Бенч без окна не ждёт слота окна: эксклюзивный бенч с окном другой сессии шёл рядом с ним.
-- **Скорость.** Запись `rec` в параллельных заходах идёт со скоростью 104–132 % реального времени, в одиночку — 123 %, то есть не больше чем на 15 % медленнее. Игра целиком занимает 14–19 с против 15–18 с в одиночку; почти всё это время — загрузка мира.
-- **Память.** `oom_kill` 0 у всех заявок. Пик RAM игры без окна по `memory.peak` — 1,03–1,30 ГБ. Пик видеопамяти на игру по `nvidia-smi` — 0,70 ГБ (у игр с окном рядом — 0,57 ГБ). В прежние «около 1,4 ГБ», видимо, вошли и 0,6 ГБ, которые карта держит без игр. Поэтому бенч без окна объявляет `--gpu-mem 2G`, как e2e: при 3 ГБ одновременно шли только три бенча, теперь их держит память.
-- **Память бенча — 4 ГБ** (разбор журнала `gq` в тот же день). Число бенчей рядом ограничивали 5 ГБ RAM на игру. Журнал — 1560 бенчей с 19 октября:
-  - пик `memory.peak` — медиана 0,94 ГиБ, p95 1,95, p99 2,91;
-  - самый тяжёлый сценарий, `gi-clips`, — p90 3,12 и максимум 3,58 ГиБ;
-  - выше 4 ГиБ — 8 прогонов, 7 из них упёрлись ровно в объявленный предел.
+- **Pictures.** No window vs window – no more 2 levels per channel and no more 25 pixels per channel 480 000. Without a window between each other – the same number (2 level, up to 23 pixels). Scatter gives you a run, not a regime. `events.jsonl` the same is true in line, except `speed` in `rec_stop`: this is the share of real time by clock. Video everywhere 800×600, 120 frames, 4,0 s
+- **Windows.** The observer interviewed Ryzen once in 2–8 s Games without a window do not have `DISPLAY`, `WAYLAND_DISPLAY` and `XAUTHORITY`, there are `TEMPEST_OFFSCREEN=1`; there were no windows of these games on the screen. The observer himself is checked on the window bench and on someone else's e2e: their windows and `DISPLAY` he sees.
+- **Parallelity.** Four of my benches did not match at once in any of the three runs: nearby were someone else’s assembly (12 GB), a bench with a window and a window e2e. At the same time, they went up to four games - three without a window and another with a window. They are limited by memory: 4 × 5 GB – the entire budget in 20 GB. Bench without a window does not wait for a window slot: an exclusive bench with a window of another session went next to him.
+- **Speed.**  `rec` is recorded in parallel sets at 104–132 % real time, alone - 123 %, that is, no more than 15 % slower. The game takes 14–19 with 15–18 alone; almost all this time, the world is loading.
+- **Memory.** `oom_kill` 0 all-in. Peak RAM game without window on `memory.peak` — 1,03–1,30 GB. Peak video memory for the game on `nvidia-smi` — 0,70 GB (games with a window next to it - 0,57 GB). In the previous "about 1,4 GB", apparently, entered and 0,6 GB, which the card holds without games. Therefore, the benchmark without a window declares `--gpu-mem 2G` as e2e: at 3 GB only three benches were going at a time, now they are held by memory.
+- **Memory of the bench - 4 GB** ( `gq` magazine on the same day). Number of benches near limited 5 GB RAM per game. Magazine – 1560 Benches with 19 October:
+  -  `memory.peak` peak - median 0,94 GiB, p95 1,95, p99 2,91;
+  - the most severe scenario, `gi-clips`, — p90 3,12 and maximum 3,58 GiB;
+  -  4 GB - 8 runs, 7 of them ran exactly to the declared limit.
 
-  Эти семь — одиночные выбросы (восьмой, `hero-2h` с 4,64 ГиБ, прогонялся всего раз). У тех же сценариев остальные прогоны дают 1–2 ГБ, а выброс идёт в 2–9 раз дольше; большая часть — из сессий бисекта. `water-bisect` с объявленными 8 ГБ упёрся и в 8,00, то есть такой прогон заполняет любой предел. `oom_kill` 0 у всех: своп на Ryzen 36 ГБ, а `gq` ограничивает только `MemoryMax`. Поэтому бенч без окна объявляет 4 ГБ, и в 20 ГБ помещаются пять бенчей. Бенч с окном остался на 5 ГБ: его и так держит экран.
+  These seven are single emissions (the eighth, `hero-2h` with a 4,64 GB, was only run once). In the same scenarios, the rest of the runs give 1–2 GB, and the ejection goes to 2–9 times longer; most of them are from bisect sessions. `water-bisect` with the declared 8 GB rested on 8,00, that is, such a run fills any limit. `oom_kill` 0 all: Ryzen 36 GB swap, and `gq` limits only `MemoryMax`. Therefore, a windowless bench declares 4 GB and five benches are placed in 20 GB. Bench with the window remained on 5 GB: it is already holding the screen.

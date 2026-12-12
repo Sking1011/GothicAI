@@ -1,216 +1,216 @@
-# Учитель-полезность: отчёт суток с оградами
+# Teacher-Usefulness: report of the day with fences
 
-Дата: 5 ноября 2026. Шаг С3 [стенда общества](../../../docs/society-sim.md#порядок-постройки): у людей есть выбор занятий — меню, маски и учитель-полезность в духе The Sims и Keramati–Gutkin ([модель поведения](../../Модель%20поведения%20для%20симуляции%20общества.md#как-строить-каркас-полезность-малая-сеть-llm-на-событиях)). Как устроено — раздел [«Решения: как сделано в С3»](../../../docs/society-sim.md#решения-как-сделано-в-с3). Это второй прогон: после решений ведущего по первому ([ниже](#решения-ведущего-и-что-они-дали)).
+Date: 5 November 2026. Step C3 [community-test bench](../../../docs/society-sim.md#construction-arrangements)People have a choice of activities – menus, masks and teacher-utility in the spirit of The Sims and Keramati–Gutkin ([behavior](../../Модель%20поведения%20для%20симуляции%20общества.md#how-to-build-frame-utility-small-network-llm-on-events)). How it works - section ["Solutions: as done in C3"](../../../docs/society-sim.md#solutions-as-done-in-c3). This is the second run: after the leader's decisions on the first run ([below](#the-leaders-decisions-and-what-they-have-given)).
 
-- **Мир:** выгрузка `society-world` v3 Хориниса (хеш `1ae01e72…`), 1053 NPC, 370 людей.
-- **Настройка:** [`data/society/config.json`](../../../data/society/config.json), хеш `c098cb3f…`, с разделом `decisions`.
-- **Люди:**
-  - нужды есть у 347 людей; у 23 орков их нет (`no_needs_guilds`);
-  - решают 305 человек по ядру. В ограды входят 261: без 44 стражей, у которых весь распорядок — посты, — пока `posts_release_for_needs` выключен, они не решают никогда;
-  - не решают и 20 защищённых людей (в мире 21 защищённый NPC из 57 записей `protected.json`), и 22 бандита без распорядка.
-- **Прогоны:** зерно 0, от дня 0, 08:00, нужды на старте — 1.
-  - `routine` и `teacher` — сутки и 7 суток, `random` — 7 суток;
-  - учитель на сутки ещё семь раз, с одной обнулённой на старте нуждой у всех;
-  - учитель на 7 суток без карточек характера;
-  - учитель на 7 суток с `posts_release_for_needs: true` — для решения пользователя.
-- **Числа:** [`day-report.md`](day-report.md) и [`day-report.json`](day-report.json) — прогон 2026-11-12 после повтора решения и пути назад ([ниже](#повтор-решения-и-путь-назад-2026-11-12)); таблица «Итог» — прогон 11-05. Их пишет [`scripts/society_day_report.py`](../../../scripts/society_day_report.py) по журналам v3/v4, отметкам и списку `society-needs-unmet.csv`. Выборы вне маски и вместимость он проверяет заново по выгрузке и настройке, а не по коду ядра. Нужды не в деле (ниже) в часы «критично» не входят.
+- **Peace:**  `society-world` v3 Khorinis ( `1ae01e72…`), 1053 NPC, 370 of people.
+- **Setting up:** [`data/society/config.json`](../../../data/society/config.json),  `c098cb3f…` hash, partitioned `decisions`.
+- **People:**
+  - needs to have 347 people;  23 orcs don't have them (`no_needs_guilds`);
+  - solve 305 people by core. The fences include 261: without 44, the guards have all the routines — posts — as long as `posts_release_for_needs` is off, they never decide to ever;
+  - decide not 20 protected People in (the World 21 protected NPC from 57 records `protected.json`), and 22 bandit out of order.
+- **Runs:**  0 grain, from day 0, 08:00, start-up needs — 1.
+  - `routine`  `teacher` – day and 7 of days, `random` — 7 of days;
+  - teacher for a day seven more times, with one zeroed at the start of the need for all;
+  - teacher on 7 days without character cards;
+  -  7 day teacher with `posts_release_for_needs: true` to address user.
+- **Figures:** [`day-report.md`](day-report.md)  [`day-report.json`](day-report.json) – run 2026-11-12 after repeating the decision and going back ([below](#repeat-the-decision-and-go-back-2026-11-12)); slate "Result" - run 11-05.  [`scripts/society_day_report.py`](../../../scripts/society_day_report.py) writes them on v3/v4 magazines, marks and list `society-needs-unmet.csv`. The selections are out of the mask and capacity it checks again by unloading and setting, not by the core code. Needs not in the case (below) in the hours "critical" do not enter.
 
-## Итог
+## Outcome
 
-**Учитель закрывает нужды у большинства, ограды корректности держатся. Максимумы часов в «критично» и якорная доля за неделю порогов не держат.** Медиана часов в «критично» — 0 по каждой нужде, и в сутки, и за неделю. Хвост держат три вещи:
-- стражи, которых посты не отпускают;
-- нехватка свободных кроватей;
-- люди, которым распорядок не оставляет свободного времени.
+**The teacher closes the needs of the majority, the fences of correctness hold. Maximum hours in "critical" and anchor share for a week rapids do not hold.** Median hours in "critical" - 0 for each need, and per day, and for a week. Tail holds three things:
+- guards who are not released;
+- lack of free beds;
+- people who do not have free time.
 
-Пороги не ослаблены; что недостижимо и почему — ниже.
+The thresholds are not loosened; what is unattainable and why is below.
 
-| Ограда | Порог | Сутки | 7 суток |
+| The fence | Threshold | Days | 7 day-day |
 |---|---|---|---|
-| часы в «критично» в сутки, медиана по человеко-суткам, каждая нужда | ≤ 1 ч | 0 | 0 (туалет 0,001) |
-| то же, максимум | ≤ 4 ч | **нет:** еда 8,0, сон 8,2, туалет 8,7; держат общение 2,8, дело 0, вера 0, досуг 2,9 | **нет:** еда 22,4, сон 24, туалет 16,4, общение 21,2, вера 24, досуг 19,9; держит дело 1,5 |
-| выборы вне маски | 0 | 0 | 0 (`random` — 0) |
-| превышения вместимости с бронью | 0 | 0 | 0 (`random` — 0); больше всего держателей — 4 при вместимости 4 |
-| отметки защищённых совпадают с `routine` | 100% | 100% (6069 строк) | 100% (42 357 строк) |
-| якорное время по распорядку, все решающие | ≥ 95% | 95,3% | **нет: 83,6%** |
-| то же, < 2 свободных ч (44 чел.) / ≥ 2 ч (217 чел.) | — | 91,3% / 98,1% | 71,0% / 92,8% |
-| смен занятия на NPC в игровой час, p95 | ≤ 3 | 2 | 3 (p99 — 4) |
-| чувствительность: время на обнулённую нужду растёт | по всем | да, по всем семи | — |
-| различие характеров | видно | — | да (ниже) |
-| скорость: сутки всего мира, один поток | ≤ 0,5 с | 105 мс (контракт: 45–222 мс, Mac под нагрузкой) | 80–87 мс в сутки (`random` — 134–193 мс) |
+| hours in "critical" per day, median man-day, each need | ≤ 1 h | 0 | 0 (toilet 0,001) |
+| same, at most | ≤ 4 h | **no:**  8,0 food, 8,2 sleep, toilet 8,7; keep 2,8 communication, 0 case, 0 belief, leisure 2,9 | **no:**  22,4 food, 24 sleep, 16,4 toilet, 21,2 communication, 24 belief, leisure 19,9; keeper 1,5 |
+| snatch | 0 | 0 | 0 (`random` — 0) |
+| excess capacity with armour | 0 | 0 | 0 (`random` — 0); most holders – 4 at capacity 4 |
+| the protected mark is the same as `routine` | 100% | 100% (6069 line) | 100% (42 357 line) |
+| anchor time according to the schedule, all the decisive | ≥ 95% | 95,3% | **no: 83,6%** |
+|  < 2 free hours (44 people) / ≥ 2 h (217 people.) | — | 91,3% / 98,1% | 71,0% / 92,8% |
+| change of class to NPC during game hour, p95 | ≤ 3 | 2 | 3 (p99 — 4) |
+| sensitivity: Time for zeroed need increases | everywhere | yes, in all seven | — |
+| characterization | visible | — | yeah (lower) |
+| speed: Worldwide Day, One Flow | ≤ 0,5 s | 105 ms (contract: 45–222 ms, Mac under load) | 80–87 ms per day (`random` — 134–193 ms) |
 
-Всего 41 проверка из 51.
+Total 41 check out of 51.
 
-**Без решений — как раньше.** `--policy routine` против бинарника `main` (`b41e09fc`) на той же выгрузке даёт журнал и отметки байт в байт:
-- без настройки и с `"needs": []`;
-- с настройкой `main`, на сутки (зерно 0) и на 7 суток (зерно 5).
+**No solutions, as before.** `--policy routine` vs. binary `main` (`b41e09fc`) on the same unload gives a journal and bytes in bytes:
+- untuned and with `"needs": []`;
+- with `main` setting, per day (grain 0) and on 7 day (grain 5).
 
-`society_parity.py --check` на `day-headless-full` даёт прежние 99,76% / 99,77% / 0,37 мин.
+`society_parity.py --check`  `day-headless-full` gives previous 99,76% / 99,77% / 0,37 min.
 
-**Сутки учителя.** 3616 решений, 3262 из них — с выбором; в остальных разрешён только распорядок. Чаще всего выбирают туалет на улице, распорядок, плиту, кровать, сон на земле, болтовню и еду дома. 1818 занятий кончились у уставки, 316 — по наибольшему времени, 166 оборваны другим выбором, 56 — началом якорной записи. 31 выбор упёрся в место, которое в том же пакете заняли раньше.
+**Teacher's day.** 3616  3262 of these solutions, with a choice of; in the rest, only the schedule is allowed. Most often choose a toilet on the street, routine, stove, bed, sleep on the ground, chatter and food at home. 1818 classes ended at the set, 316 - at the most time, 166 is cut short by another choice, 56 - the beginning of anchor recording. 31 the choice rested on the place that was taken in the same package before.
 
-**Чувствительность** (первые сутки, часы всех решающих в состояниях, которые наполняют нужду):
+**Sensitivity** (the first day, the hours of all decisive in the states that fill the need):
 
-| Нужда | Обычно, ч | Обнулена, ч | Рост |
+| Need | Usually, h | Zeroed, h | Growth |
 |---|---|---|---|
-| еда | 773 | 985 | +27% |
-| сон | 1551 | 2668 | +72% |
-| туалет | 51 | 56 | +11% |
-| общение | 957 | 1171 | +22% |
-| дело | 1962 | 2279 | +16% |
-| вера | 35 | 157 | +346% |
-| досуг | 898 | 1408 | +57% |
+| food | 773 | 985 | +27% |
+| sleep | 1551 | 2668 | +72% |
+| toilet | 51 | 56 | +11% |
+| intercourse | 957 | 1171 | +22% |
+| case | 1962 | 2279 | +16% |
+| faith | 35 | 157 | +346% |
+| leisure | 898 | 1408 | +57% |
 
-**Характер.** Из характера пока взята одна разговорчивость: +15% к убыванию общения за балл. Без карточек выбранное время на общение сдвигается в сторону разговорчивости у 76 из 87 решающих, у которых она не 3 (87%). В 96% из 460 пар одной гильдии с разницей разговорчивости от 2 у более разговорчивого сдвиг больше.
+**Characteristics.** From the character so far taken one talkativeness: +15% to decrease communication per point. Without cards, the chosen time for communication shifts towards talkativeness in 76 from 87 decisive, in which it is not 3 (87%). In 96% from 460 pairs of one guild with the difference in talkability from 2, the more talkative shift is greater.
 
-## Почему не держатся максимумы и якорь
+## Why do not hold the maximums and anchors
 
-В «критично» дольше 4 ч хоть в одни сутки недели — 86 из 261 решающего (в первом прогоне — 114). Из них у 19 в распорядке есть посты, у 27 меньше 2 свободных часов. По нуждам (у тех, кто дольше 4 ч):
+In the "critical" longer 4 h at least on one day of the week - 86 from 261 decisive (in the first run — 114). Of these, 19 has posts, 27 has less 2 free hours. Those who (are more than 4 h):
 
-- **Посты не отпускают.** Это 53% таких часов у еды, 81% у туалета, 58% у общения, 59% у досуга. У 64 стражей с постами в распорядке, пока посты держат, туалет, еда, сон, общение и досуг в «критично» по 24 ч в медиане.
-  - С `posts_release_for_needs: true` медиана этих 64 человек — не больше 1,8 ч по каждой нужде, максимум туалета — 4,4 ч.
-  - Но якорная доля всех решающих падает с 83,6% до 71,5%.
-- **Свободных кроватей не хватает.** Сон дольше 4 ч у 63 человек — горожан, поселенцев, ополченцев, паладинов. В 763 из 3131 решений при критичном сне в меню нет ни одной свободной кровати: в часе пути их нет, или все заняты. Сон на земле разрешён не всем гильдиям. У остальных нужд свободный способ в меню при «критично» был почти всегда: еда — в 2482 из 2484 решений, вера — в 830 из 899.
-- **Нет свободного времени.** У 44 решающих в распорядке меньше 2 свободных часов в сутки, у 38 — ни одного (работа и сон). Нужды им закрывает только прерывание якорной записи. Их якорная доля — 71,0% за неделю, у остальных — 92,8%. В первые сутки, пока нужды начинаются с 1, — 91,3% и 98,1%. Прерывания якоря за неделю съели 2868 человеко-часов, больше всего на кровать, костёр, сон на земле, плиту и еду дома.
+- **Posts don't let go.** This is a 53% of such hours at meals, 81% at the toilet, 58% at communication, 59% at leisure. U 64 guards with posts in routine, while the posts are kept, toilet, food, sleep, communication and leisure in "critical" 24 h median.
+  - With a `posts_release_for_needs: true` median of these 64 people, no more than 1,8 hours for each need, maximum toilet - 4,4 h.
+  - But the anchor share of all decisive drops from 83,6% to 71,5%.
+- **There are not enough free beds.** Sleep longer than 4 h in 63 people - townspeople, settlers, militias, paladins. In 763 from 3131 solutions for critical sleep, there is no free bed on the menu: there are no beds in an hour’s drive, or everyone is busy. Sleep on earth is not allowed for all guilds. Other needs have a free way in the menu with critical "was almost" always: food - in the Critical 2482 from 2484 decisions, faith in 830 from 899.
+- **No time off.**  44 has fewer 2 hours of free time per day, while 38 has none work (and sleep). They only need to be stopped by interrupting the anchor recording. Their anchor share is 71,0% per week, the rest of them — 92,8%. On the first day, while the needs begin with 1, — 91,3% and QQ are the first to be used 98,1%. Anchor interruptions in a week ate 2868 man-hours, most of all on bed, fire, ground sleep, stove and food at home.
 
-Два порога спорят: прерывание якоря держит нужду вне «критично» ценой якорного времени. Штраф пути 0,002 вместо 0,005 сокращает хвост «критично» до 75 человек, но якорная доля падает до 81,8%. Поэтому правку не взял.
+Two thresholds argue: interrupting anchor keeps need out of "critically" cost of anchor time. Penalty of the way 0,002 instead 0,005 reduces the tail to "critically" 75 man, but the anchor lobe falls to 81,8%. So I didn't take the edit.
 
-## Нечем утолить
+## Nothing to quench
 
-49 нужд у 37 людей не в деле: ни в распорядке, ни среди открытых им мест нет способа их утолить в часе пути от точек распорядка. Такая нужда не убывает и в ограды не входит. Это пробелы контента, полный список с ближайшим способом и временем пути — в [`day-report.md`](day-report.md#нечем-утолить-49-нужд-без-способа-в-пределах-пути-от-точек-распорядка). Главное:
-- **вера — 25:** 14 крестьян (ближайшая святыня — в 60–76 мин), 4 мага Воды (68–71 мин), 4 корабельных стража-паладина (61–67 мин), трое других;
-- **досуг — 7:** 6 магов Воды (лавка в 129–152 мин) и поселенец;
-- **дело — 7:** 6 бандитов и человек без гильдии;
-- **общение — 6** и **еда — 4:** бандиты и одиночки в глуши (Ксардас, Кавалорн).
+49  37 people’s needs are not in business: neither in the routine nor among the places open to them there is no way to satisfy them in an hour’s journey from the points of routine. This need does not decrease and does not enter the fences. These are content gaps, a complete list with the closest way and time to travel – in the [`day-report.md`](day-report.md#nothing-to-satisfy-49-needs-without-a-way-within-the-path-of-the-scheduling-points). Mainstream:
+- **faith — 25:** 14 peasants (the nearest shrine is in 60–76 mines), 4 Water magician (68–71 min), 4 ship guard paladin (61–67 min), three other;
+- **leisure — 7:** 6 water magicians (shop in 129–152 min) and settler;
+- **case — 7:** 6 guild-man;
+- **intercourse — 6** and **food — 4:** bandits and loners in the wilderness (Xardas, Cavalorn).
 
-## Решения ведущего и что они дали
+## The Leader's Decisions and What They Have Given
 
-После первого прогона ведущий решил так (все записаны в «План и журнал» [`docs/society-sim.md`](../../../docs/society-sim.md#план-и-журнал)):
+After the first run, the host decided so all (are recorded in the "Plan and Journal" [`docs/society-sim.md`](../../../docs/society-sim.md#plan-and-log)):
 
-1. **Орки без нужд** — их нет в журнале, отметках и отчётах.
-2. **Еда в своём доме, у костра и в таверне** (`ZS_STAND_EATING`), плиты и котлы остаются. У всех 25 людей монастыря теперь есть еда в своих комнатах, в первом прогоне её не было ни у кого. p90 часов в «критично» по еде за неделю — 1,4 вместо 12,2.
-3. **Нужда в деле, только если её есть чем утолить** — список выше.
-4. **Упреждение** — 85 решений за неделю по прогнозу. Решение в начале свободной записи прогноз уже видит.
-5. **Ограда якоря — по всем решающим** и по группам свободного времени.
-6. **Посты** — `false`, вариант `true` — отдельной строкой.
+1. **Orcs without need** — they're not in the journal, the notes, the reports.
+2. **Food in your house, by the fire and in the tavern** (`ZS_STAND_EATING`), stoves and boilers remain. All 25 people in the monastery now have food in their rooms, but no one had it in the first run. p90 eating in a weekly "critical" 1,4 instead of a weekly 12,2.
+3. **Only if you have something to satisfy it** — list.
+4. **Preventiveness** — 85 weekly decisions according to forecast. The decision to start a free record forecast already sees.
+5. **The anchor fence - for all decisive** by groups of free time.
+6. **Posts** — `false`,  `true` variant - a separate line.
 
-И две правки по разбору прогона после решений:
-- **Порядок меню.** Видов стало 32 на 31 место в меню: первыми теперь идут виды, которые утоляют нужду в «низко», «критично» или по прогнозу.
-- **Окно учителя** не короче пути и часа занятия, сравнение — с распорядком в том же окне. Еду в 55 минутах пути учитель раньше не выбирал никогда. После правки дело за неделю держит 4 ч, а дольше 4 ч в «критично» — 86 человек вместо 97.
+And two edits to parse the run after the decisions:
+- **Order of the menu.** Species became 32 on the 31 place on the menu: the first are now the species that satisfy the need for "low", "critical" or forecast.
+- **Teacher's window** not shorter than the distance and the hour of class, the comparison is with the schedule in the same window. Food in 55 minutes the teacher has never chosen before. After the correction, the case holds for a week 4 h longer 4 h in "critically" 86 substitute 97.
 
-## Правки чисел (первый прогон)
+## Corrections to the figures (first run)
 
-- **путь 15 → 60 игровых минут.** За 15 минут — около 70 м — из 261 решающего святыни нет у 210, досуга у 117, еды у 64. За 60 минут — у 46, 84 и 3;
-- **еда за 1 ч вместо 2 ч** у `ZS_STAND_EATING` и готовки. За 2 ч на полную нужду еде нужно 3,4 ч в сутки;
-- **досуг сидя за 3 ч** у лавки, стула, `FP_SIT` и костра;
-- **вместимость плиты, сковороды, котла, вертела и святыни 1 → 4**.
+- ** 15 → 60 game minutes.** For 15 minutes – about 70 m – from 261 the decisive shrine is not 210, leisure time is 117, food is not at all 64. Za 60 minute 46, 84 and 3;
+- **food for 1 h instead of 2 h** at `ZS_STAND_EATING` and cooking. For 2 h for full food needs 3,4 h per day;
+- **leisure sitting behind 3 h** at the bench, chair, `FP_SIT` and fire;
+- **capacity of stove, pan, boiler, skewer and shrine 1 → 4**.
 
-Проверено и не взято: окно учителя 240 мин, штраф пути 0,002 и 0,001.
+Checked and not taken: teacher's window 240 min, penalty 0,002 path and 0,001.
 
-## Перепроверка 2026-11-11
+## Rechecking 2026-11-11
 
-PR влит в `main` 2026-11-11. Код ядра, утилита, отчёт и настройка после слияния не менялись. Отчёт пересчитан той же командой на выгрузке нынешнего движка (Mac): **40 из 51 проверки** вместо 41. Файлы `day-report.*` того прогона не сохранялись; сейчас в папке — прогон после правки мест (ниже).
+PR pour `main` 2026-11-11. The kernel code, utility, report and configuration did not change after the merger. Report recalculated by the same command on the unloading of the current engine (Mac): **40  51 check** instead 41. The `day-report.*` files of that run were not saved; now in the folder - run after editing places (below).
 
-- Сутки (`routine-1`, `teacher-1`) и `routine-7` совпали с прогоном 11-05 во всём, кроме времени. Списки людей и «нечем утолить» тоже совпали.
-- Прогоны 7 суток с учителем и `random` разошлись: выгрузка мира собрана другим движком и базой, а 7 суток решений чувствительны к мелким отличиям мира. Повтор на одной выгрузке совпадает байт в байт.
-- Новая не пройденная ограда — максимум «критично» по делу за неделю: 7,3 ч (было 1,5 ч, порог 4 ч). Теперь за неделю максимум не держит ни одна нужда. Остальные максимумы недели: еда 20,2, сон 24, туалет 16,4, общение 18,1, вера 24, досуг 20,3 ч. Якорная доля недели — 83,6% (была 83,6%).
+- (`routine-1`, `teacher-1`) and `routine-7` coincided with 11-05 in all but the time. The lists of people and "nothing to satisfy" also coincided.
+-  7 day runs with the teacher and `random` diverged: the world unloading is collected by another engine and base, and the 7 day decisions are sensitive to small differences in the world. Repeat on one unloading coincides with byte in byte.
+- New unpassed fence - maximum "critical" in the case for the week: 7,3 h (was 1,5 h, threshold 4 h). Now in a week, no need is kept at the maximum. Other weekly highs: 20,2 food, 24,  16,4 toilet, 18,1 communication, 24 belief, 20,3 leisure h. The anchor portion of the week - 83,6% (was 83,6%).
 
-## Места распорядка и путь целиком (2026-11-11)
+## Places of order and the whole way (2026-11-11)
 
-После С3 рецензент Codex подтвердил на выгрузке Хориниса четыре дефекта в решениях. Три исправлены, как сделано — в [«Решения: как сделано в С3»](../../../docs/society-sim.md#решения-как-сделано-в-с3):
-- **F1, распорядок занимает место.** Учитель отдавал кровать, где спит NPC по распорядку: держатели места считали только выбранные занятия. Теперь пользователь распорядка держит место вида, у которого делает его состояние: mobsi своей точки или свободную точку вида в 8 м, как движок. Выбранное занятие на нём уступает пришедшему пользователю распорядка. Если все места держат другие пользователи распорядка, пришедший ждёт и берёт первое отпущенное. Пока NPC ждёт решения в начале новой записи, старое место он не держит. Обе вещи добавлены после ревью ветки: без них за неделю учителя набиралось 1438 пятиминутных отметок, где NPC по распорядку стоял у места без брони (первый — `VLK_473_BUERGERIN#0` у `FP_SMALLTALK_21`); теперь — 0.
-- **F2, закрытые места прятали дальнее разрешённое.** Четыре ближние чужие или полные кровати занимали весь лимит вида в меню. Теперь в меню до четырёх разрешённых и до двух закрытых мест каждого вида. Пример рецензента — `PAL_230_RITTER#0` в 23:48 первого дня (t=85724) с критичным сном. Теперь в его меню есть разрешённая кровать №928 (`NW_CITY_BED_BRAHIM_WEIB`, 426 с пути).
-- **F3, предел пути — на весь путь.** Остаток идущего перехода в предел не входил, и учитель выбирал места дальше 60 мин. Ограда отчёта смотрела только `travel_started` в секунду выбора. Теперь она меряет весь путь сама: остаток идущего перехода по журналу плюс путь от его конца до места по выгрузке. Путь — Дейкстра по рёбрам, отрезок до свободной точки по её позиции, своя скорость NPC и округление `travelSeconds`, как в меню ядра. На 101 751 выборе стоящих NPC четырёх журналов недели (`main` и ветка, `teacher` и `random`) он совпал с переходом ядра до секунды. На журналах `main` с этой выгрузки ограда находит 20 таких выборов за 7 суток учителя, как у рецензента (первый — `VLK_461_CARL#0`, t=139554), и 281 у `random`. Прежняя проверка ловила 275: она ждала `travel_started` к месту и пропускала выборы, брошенные до конца перехода. Среди шести пропущенных — два выбора `BAU_913_THEKLA#0`: t=156620 (3558 + 234 = 3792 с) и t=163820 (3558 + 902 = 4460 с). На ветке — 0.
-- **F4 не взят:** якорное занятие длится до выхода нужд из «низко», это решение ведущего. Взята только своя причина конца: такое занятие кончается `AboveLow` («выше низко»), а не `Setpoint`.
+After S3 reviewer Codex confirmed on the unloading of Khorinis four defects in the decisions. Three corrected as done - in ["Solutions: as done in C3"](../../../docs/society-sim.md#solutions-as-done-in-c3):
+- **F1, schedule.** The teacher gave the bed where NPC sleeps according to the routine: the seat holders considered only the selected classes. Now the user of the routine holds the place of the species in which he makes his state: mobsi of his point or free point of view in 8 m, as the engine. The selected lesson on it is inferior to the user who came the schedule. If all the seats are held by other users of the schedule, the person who comes waits and takes the first released. While NPC waits for a decision at the beginning of the new record, it doesn't hold the old place. Both things were added after the branch review: without them, the teacher scored 1438 five-minute marks for a week, where NPC was on a routine stand at the place without armor (the first is `VLK_473_BUERGERIN#0` at the time of the first one `FP_SMALLTALK_21`); now — 0.
+- **F2, the closed spaces concealed the far-reaching permitted.** Four near strangers or full beds occupied the entire view limit on the menu. Now the menu has up to four allowed and up to two closed places of each type. The reviewer's example `PAL_230_RITTER#0` in 23:48 first day (t=85724) critically asleep. Now there is a permitted bed on his menu928 (`NW_CITY_BED_BRAHIM_WEIB`, 426 path).
+- **F3, limit of the road - all the way.** The remainder of the passing limit was not included, and the teacher chose places beyond 60 min. The report fence only looked at `travel_started` per second of selection. Now it measures the entire path itself: the remainder of the ongoing transition through the magazine plus the path from its end to the unloading place. Path - Dijkstra on the ribs, the segment to the free point in its position, its speed NPC and rounding `travelSeconds`, as in the menu of the core. On 101 751, the choice of the four NPC magazines of the week (`main` and branch is selected `teacher` and `random`) coincided with the kernel transition to a second. On `main` magazines with this fence unloading finds 20 such selections per 7 day teacher like a reviewer (first--- `VLK_461_CARL#0`, t=139554) and 281 at `random`. Previous vetting caught 275: she waited for `travel_started` to the seat and missed elections thrown to the end of the transition. Among the six missed are two `BAU_913_THEKLA#0`: t=156620 (3558 + 234 = 3792 s) and t=163820 (3558 + 902 = 4460 s). On the branch — 0.
+- **F4 not taken:** anchoring occupation lasts until the needs of the "low" are out, this is the decision of the leading. Take only the reason for the end: such an occupation ends with `AboveLow` ("higher low"), not with a scorching scoring `Setpoint`.
 
-Журнал стал v5: события `place_held` и `place_released`, причины «выселено» и «выше низко». Скрипт отчёта читает v5, считает держателями мест и пользователей распорядка, а путь меряет целиком. Сверх этого его маска доступа теперь та же, что у ядра: улица и места `places.json` открыты всем, свои комнаты — только свои и гильдейские.
+Journal Became v5: `place_held` and `place_released` Events, "Reasons 'Evicted'" "and 'Above Low'". The script of the report reads v5, considers the holders of seats and users of the schedule, and the path measures the whole. Beyond that, his access mask is now the same as the core: the street and `places.json` seats are open to everyone, their rooms are only their own and guild rooms.
 
-**Отчёт на той же свежей выгрузке** (хеш `6c87848b…`, настройка `c098cb3f…`; `main` — скрипт и бинарник `main`):
+**Report on the same fresh unloading** ( `6c87848b…` hash, setting `c098cb3f…`; `main` — scripter `main`):
 
-| | `main` | правка |
+| | `main` | editing |
 |---|---|---|
-| проверок пройдено | 41 из 51 | **40 из 51** |
-| максимум «критично» недели, ч: еда / сон / туалет / общение / дело / вера / досуг | 22,4 / 24 / 16,4 / 21,2 / 1,5 / 24 / 19,9 | 24 / 24 / 16,4 / 21,7 / **7,8** / 24 / 20,4 |
-| то же в первые сутки | 8,0 / 8,2 / 8,7 / 2,8 / 0 / 0 / 2,9 | 8,1 / 8,2 / 8,7 / 3,1 / 0,2 / 0 / 2,8 |
-| дольше 4 ч в «критично» хоть в одни сутки недели | 86 из 261 | 89 из 261 |
-| якорная доля: сутки / неделя | 95,3% / 83,6% | 95,3% / 82,4% |
-| то же за неделю: < 2 / ≥ 2 свободных ч | 71,0% / 92,8% | 70,4% / 91,1% |
-| выборов вне маски: учитель 1 и 7 суток, `random` 7 | 0 / 0 / 0 (ограда пути видела только начало пути) | 0 / 0 / 0 |
-| превышений вместимости | 0 (без пользователей распорядка) | 0 (с ними) |
-| решений в сутки учителя | 3616 | 3699 |
-| сутки утилитой, мс: учитель / `random` (Mac под нагрузкой) | 83–163 / 134–258 | 105–186 / 155–263 |
+| check-ups passed | 41 from 51 | **40 from 51** |
+| maximum "critical" week, h: food/sleep/toilet/communication/deed/faith/leisure | 22,4 / 24 / 16,4 / 21,2 / 1,5 / 24 / 19,9 | 24 / 24 / 16,4 / 21,7 / **7,8** / 24 / 20,4 |
+| same thing on the first day | 8,0 / 8,2 / 8,7 / 2,8 / 0 / 0 / 2,9 | 8,1 / 8,2 / 8,7 / 3,1 / 0,2 / 0 / 2,8 |
+|  4 hours in "critical" at least one day of the week | 86 from 261 | 89 from 261 |
+| anchor lobe: day/week | 95,3% / 83,6% | 95,3% / 82,4% |
+| same weekly: < 2 / ≥ 2 free h | 71,0% / 92,8% | 70,4% / 91,1% |
+| elections outside the mask: teacher 1 and 7 days, `random` 7 | 0 / 0 / 0 (the roadblock saw only the beginning of the road) | 0 / 0 / 0 |
+| excess capacity | 0 (userless) | 0 (with) |
+| teacher-day decisions | 3616 | 3699 |
+| day of utility, MS: teacher / `random` (Mac under load) | 83–163 / 134–258 | 105–186 / 155–263 |
 
-Медианы «критично» — 0, защищённые совпадают на 100%, смены p95 — 3, чувствительность и характер проходят, как у `main`. Чем кончаются занятия и сколько мест взял распорядок — в [`day-report.md`](day-report.md#места-и-концы-занятий). За неделю учителя распорядок брал места 8844 раза. Выселено 94 выбранных занятия в пути и 390 на месте. 3985 якорных занятий кончились выше «низко» — раньше их писали как «у уставки».
+Medians "critical" - 0, protected match on 100%, changes p95 — 3, sensitivity and character are similar to the other `main`. How many places and how many places have taken the schedule [`day-report.md`](day-report.md#places-and-ends-of-classes). The teacher's week routine took 8844 places twice.  94 selected classes on the way and 390 on the spot. 3985 anchor classes ended above low - before "they" were written as at the command "of the office".
 
-**Новая не пройденная ограда — дело за неделю, 7,8 ч.** Её держит один человек, `VLK_458_RUPERT#0`, на пятые сутки; у остальных максимум дела — 1,2 ч. Хвосты недели держат две особенности решений С3, которые правка не трогала. Их вскрывают другие траектории: одна и та же выгрузка и зерно дают с `main` и с правкой разные недели. Меню восстановлены прогоном ядра до нужного часа, с оценками учителя.
-- **Нет новой точки решения в долгом состоянии распорядка.** В 104,04 ч у `RUPERT` критичны туалет (0,01) и дело (0,10). Учитель выбирает распорядок: это `ZS_PEE` (+0,05 за начатое, остальное ниже нуля), он утоляет туалет. По правилу движка состояние записи перед дырой распорядка (13:30–14:00) длится до того же часа завтра. Дело уже критично, нового порога вниз нет, и следующее решение приходит только через 6,9 ч — по еде.
-- **Окно учителя без пути назад.** После занятия остаток окна считается состоянием распорядка там, где NPC стоит, без пути к точке распорядка. `BAU_912_PEPE#0` (весь распорядок — `ZS_STAND_EATING`) цепочкой коротких выборов уходит в 40 мин от своей точки. Дальше учитель с едой 0 выбирает кровать или туалет рядом (+0,32) вместо возвращения (+0,05): «есть по распорядку» в его окне можно и на месте. Еда у него в «критично» с 21,8 ч до конца недели. В прогоне до правки ожидания мест он так же застревал у укрытия Малака, тогда с делом (9,0 ч).
+**New unpassed fence - case in a week, 7,8 h.** She is held by one person, `VLK_458_RUPERT#0`, on the fifth day; the rest have a maximum of 1,2 h. The tails of the week hold two features of C solutions3which the editing did not touch. They are opened by other trajectories: the same unloading and grain are given with `main` and editing for different weeks. Menus restored by running the core to the right hour, with teacher grades.
+- **There is no new solution point in a long-term routine.** V 104,04 eh `RUPERT` critical toilet (0,01) and (0,10). The teacher chooses the schedule: it is `ZS_PEE` (+0,05 for started, the rest is below zero), it cleans the toilet. The engine rule states the write state before the order hole (13:30–14:00) lasts until the same hour tomorrow. The matter is already critical, there is no new threshold down, and the next decision comes only through 6,9 h - on food.
+- **Teacher's window with no way back.** After class, the remainder of the window is considered a state of routine where NPC stands, without a path to the point of order. `BAU_912_PEPE#0` ( `ZS_STAND_EATING`) – the chain of short choices goes to 40 mines from its point. Next, the teacher with food 0 chooses a bed or toilet next to him (+0,32) instead of returning (+0,05): "eat according to routine" in his window can and on the spot. He has food in "'critical'" with 21,8 hours for the rest of the week. In the run to the finish of waiting for seats, he also stuck at the shelter of Malak, then with business (9,0 h).
 
-Обе записаны в ограничения [документа](../../../docs/society-sim.md#как-работает-сейчас); закрыты 2026-11-12 ([ниже](#повтор-решения-и-путь-назад-2026-11-12)). Сдвиги якорной доли (−1,2 п. п.) и числа людей дольше 4 ч (89 вместо 86) по людям не разбирались.
+Both are written in restrictions [document](../../../docs/society-sim.md#how-it-works-now); closed 2026-11-12 ([below](#repeat-the-decision-and-go-back-2026-11-12)). Shifts of the anchor lobe (−1,2 pp) and the number of people longer than 4 h (89 instead of 86) were not understood by people.
 
-## Повтор решения и путь назад (2026-11-12)
+## Repeat the decision and go back (2026-11-12)
 
-Обе особенности решений из прошлого раздела закрыты, как сделано — в [«Решения: как сделано в С3»](../../../docs/society-sim.md#решения-как-сделано-в-с3):
-- **Повтор решения.** Если у человека есть нужда в «низко» или «критично», которую не наполняет то, что он делает, его спрашивают снова через `recheck_min` = 60 мин после прошлого решения. Это равно окну учителя: прошлое решение оценено на этом окне. Маски те же: в якорной записи — только критичная нужда, стража на посту не спрашивают. Новая причина `decision_requested` — 128, журнал v6. Выбран путь «повтор через предел», а не «распорядок кончается как занятие»: одно правило закрывает и Руперта, и любой распорядок, взятый на нужду, которую он не наполняет. Второй путь закрыл бы только случай, когда распорядок наполняет одну из нужд.
-- **Путь назад в окне учителя.** После занятия остаток окна — путь от места к точке распорядка (только убывание), потом его состояние. Если путь назад длиннее остатка, весь остаток — путь. Длину берёт меню из списка `Nearby` точки распорядка (`Option::back`). Это та же ограниченная Дейкстра, раз на точку, без своего поиска на решение. Охват `Nearby` теперь — предел пути или окно учителя, что длиннее. При нынешних 60 и 60 мин списки и меню те же.
+Both of the features of the decisions of the previous section are closed, as is done in the ["Solutions: as done in C3"](../../../docs/society-sim.md#solutions-as-done-in-c3):
+- **Repeated decision.** If a person has a need for a "low" or "critical" that is not filled by what they are doing, they are asked again via `recheck_min` = 60 min after the last decision. This is the same as the teacher's window: past decision is assessed on this window. The masks are the same: anchor recording is only a critical need, guards at the post are not asked. New Cause of `decision_requested` — 128, Journal v6. The way is chosen "repeat over the limit" rather than "the order ends as an occupation": one rule closes both Rupert and any order taken for a need that he does not fill. The second way would be closed only when the routine fills one of the needs.
+- **The way back in the teacher's window.** After the session, the rest of the window is the path from place to place of order (only decreasing), then its state. If the way back is longer than the rest, the rest is the way. The length takes the menu from the `Nearby` list of the ordering point (`Option::back`). It's the same limited Dijkstra, once a point, without his search for a solution.  `Nearby` coverage is now the limit of the path or the teacher's window, which is longer. With current 60 and 60 mins, the lists and menus are the same.
 
-**Отчёт на той же выгрузке.** Выгрузка свежая (хеш `3f4b6f3c…`): от `6c87848b…` прошлого прогона она отличается только строкой коммита движка. Настройка — `1df858a2…`: добавлено поле `recheck_min` и поправлены две заметки. Прошлый прогон повторён бинарником и скриптом `main` на этой выгрузке: те же 40 из 51 и те же числа, кроме времени.
+**Report on the same unloading.** Unloading is fresh ( `3f4b6f3c…` hash): from the `6c87848b…` of the previous run it differs only by the engine commit string.  `1df858a2…`: `recheck_min` field added and two notes corrected. The previous run was repeated by the `main` binary and script on this upload: the same 40 from 51 and the same numbers except time.
 
-| | 2026-11-11 (места распорядка) | правка |
+| | 2026-11-11 (placement) | editing |
 |---|---|---|
-| проверок пройдено | 40 из 51 | **41 из 51** |
-| максимум «критично» недели, ч: еда / сон / туалет / общение / дело / вера / досуг | 24 / 24 / 16,4 / 21,7 / 7,8 / 24 / 20,4 | 22,2 / 24 / 16,4 / 20,1 / **0,5** / 24 / 17,7 |
-| то же в первые сутки | 8,1 / 8,2 / 8,7 / 3,1 / 0,2 / 0 / 2,8 | 4,8 / 8,1 / 8,7 / 2,8 / 0 / 0 / 1,5 |
-| дольше 4 ч в «критично» хоть в одни сутки недели | 89 из 261 | 74 из 261 |
-| якорная доля: сутки / неделя | 95,3% / 82,4% | 95,2% / 82,8% |
-| то же за неделю: < 2 / ≥ 2 свободных ч | 70,4% / 91,1% | 69,8% / 92,2% |
-| смен занятия в час: p95 / p99 / среднее, неделя | 3 / 5 / 0,82 | 3 / 4 / 0,81 |
-| выборов вне маски и превышений вместимости: учитель 1 и 7 суток, `random` 7 | 0 | 0 |
-| решений: сутки / неделя учителя / неделя `random` | 3699 / 34 214 / 48 116 | 3615 / 34 340 / 59 245 |
-| из них повторных | — | 119 / 1923 / 11 957 |
-| сутки утилитой, мс: учитель / `random` (Mac под нагрузкой, load average 80–125) | 162–172 / 324 | 130–198 / 304–388 |
+| check-ups passed | 40 from 51 | **41 from 51** |
+| maximum "critical" week, h: food/sleep/toilet/communication/deed/faith/leisure | 24 / 24 / 16,4 / 21,7 / 7,8 / 24 / 20,4 | 22,2 / 24 / 16,4 / 20,1 / **0,5** / 24 / 17,7 |
+| same thing on the first day | 8,1 / 8,2 / 8,7 / 3,1 / 0,2 / 0 / 2,8 | 4,8 / 8,1 / 8,7 / 2,8 / 0 / 0 / 1,5 |
+|  4 hours in "critical" at least one day of the week | 89 from 261 | 74 from 261 |
+| anchor lobe: day/week | 95,3% / 82,4% | 95,2% / 82,8% |
+| same weekly: < 2 / ≥ 2 free h | 70,4% / 91,1% | 69,8% / 92,2% |
+| change of class per hour: p95 / p99 / average, week | 3 / 5 / 0,82 | 3 / 4 / 0,81 |
+| excessive capacity and mask: 1 and 7 teacher of the day, `random` 7 | 0 | 0 |
+| decisions: day/week of the teacher/week `random` | 3699 / 34 214 / 48 116 | 3615 / 34 340 / 59 245 |
+| repeat | — | 119 / 1923 / 11 957 |
+| day of utility, MS: teacher / `random` (Mac under load, load average 80–125) | 162–172 / 324 | 130–198 / 304–388 |
 
-**Руперт и Пепе.**
-- `VLK_458_RUPERT#0`: максимум «критично» по делу в сутки — 0,49 ч вместо 7,8, за неделю 1,1 ч вместо 9,4. В дыре распорядка его состояние — по-прежнему `ZS_PEE` до завтра, но через час после решения его спрашивают снова. Например, на третий день в 06:12 (46 ч от старта) повторное решение отправляет его к плите, в 07:12 — болтать.
-- `BAU_912_PEPE#0`: еда в «критично» — 0 ч за неделю вместо 24 ч в сутки (146 ч за неделю). Туалет и кровать рядом больше не дают «есть по распорядку» на месте, и он не уходит от своей точки.
+**Rupert and Pepe.**
+- `VLK_458_RUPERT#0`: maximum "critical" in the case per day 0,49 h instead 7,8in a week 1,1 h instead 9,4. In the schedule hole, his condition is still `ZS_PEE` until tomorrow, but an hour after the decision he is asked again. For example, on the third day in 06:12 (46 h from start), the resolution sends it to the stove, in 07:12 - chat.
+- `BAU_912_PEPE#0`: eating at "critical" – 0 hours per week instead of 24 hours per day (146 hours per week). The toilet and bed next to it no longer give "eat according to routine" on the spot, and it does not leave its point.
 
-**Что даёт каждая правка одна** (те же прогоны, другая из двух выключена; в ветку это не входит):
+**What each edit gives one** (same runs, the other of the two is off; it's not in the branch):
 
-| | только путь назад | только повтор | обе |
+| | back-up | repeat | both |
 |---|---|---|---|
-| проверок пройдено | 40 из 51 | 40 из 51 | 41 из 51 |
-| максимум «критично» по делу за неделю, ч | 8,6 (Руперт) | 15,4 (Пепе) | 0,5 |
-| максимум «критично» по еде за неделю, ч | 24 | 20,2 | 22,2 |
-| Руперт, дело, ч: максимум в сутки | 8,6 | 0,25 | 0,49 |
-| Пепе, еда, ч: максимум в сутки | 0 | 13,3 | 0 |
-| дольше 4 ч в «критично» хоть в одни сутки недели | 87 | 77 | 74 |
-| якорная доля недели | 82,6% | 82,8% | 82,8% |
+| check-ups passed | 40 from 51 | 40 from 51 | 41 from 51 |
+| maximum "critical" in the case for a week, h | 8,6 (rupert) | 15,4 (Pepe) | 0,5 |
+| maximum "critical" food per week, h | 24 | 20,2 | 22,2 |
+| Rupert, case, h. maximum per day | 8,6 | 0,25 | 0,49 |
+| Pepe, food, h: maximum per day | 0 | 13,3 | 0 |
+|  4 hours in "critical" at least one day of the week | 87 | 77 | 74 |
+| anchor-part of the week | 82,6% | 82,8% | 82,8% |
 
-Каждая правка закрывает свой случай. Повтор без пути назад вредит Пепе: учитель спрашивает его каждый час и каждый раз выбирает занятие рядом, в итоге у него голодны еда, дело, сон и общение (до 13–17 ч в сутки).
+Each edit closes its case. Repeating without going back hurts Pepe: the teacher asks him every hour and each time chooses a class nearby, as a result, he is hungry for food, business, sleep and communication (up to 13–17 hours per day).
 
-**Что стало хуже и почему** (по журналу недели учителя):
-- **Якорная доля у 44 людей с < 2 свободных часов — 69,8% вместо 70,4%.** Повтор в якорной записи спрашивает только при критичной нужде. За неделю таких повторов 502: в 238 учитель выбрал занятие, в 257 — распорядок, в 7 — то же занятие. Занятия, выбранные повтором, заняли у этих людей 124 якорных часа. Остальные прерывания стали короче на 82 ч, итого +42 ч. По всем решающим якорная доля выросла: на занятия ушло 3012 якорных часов вместо 3083, доля — 82,8% вместо 82,4%. Это та же цена, что у прерывания якоря: критичную нужду закрывают за счёт якорного времени.
-- **Обрывы выбранных занятий другим выбором — 3826 вместо 3149.** Повтор приходит и во время выбранного занятия, если оно не наполняет другую нужду в опасной зоне. Из 1923 повторов недели 1234 дали новое занятие, 297 оставили то же, 392 вернули к распорядку. Смен занятия p95 — те же 3 в час, p99 — 4 вместо 5.
-- **`random`: якорная доля недели 53,4% вместо 61,6%.** Случайная политика получила 11 957 повторов и выбирает равновероятно из маски, в якорной записи с критичной нуждой тоже. Это проверка меню и масок, а не ограда.
-- **Различие характеров** держится, но ниже: 75 из 87 вместо 77 из 84, пары — 90,8% вместо 93,9% (порог 75%). Повтор меняет траектории обоих прогонов, с карточками и без них. В сравнение входят 87 человек вместо 84: у стольких выбранное время на общение с карточками и без них различается.
+**What got worse and why** (teacher's journal):
+- **The anchor lobe y 44 people < 2 free time 69,8% instead 70,4%.** Repeat in anchor recording asks only in critical need. During a week of such 502 repetitions, the teacher chose the lesson in 238, the schedule in 257, the same occupation in 7. The classes chosen by repeat took these people 124 anchor hours. The rest of the interruptions were shorter by 82 h, totaling +42 h. For all decisive anchor share has increased: the classes have gone 3012 anchor clock instead 3083- The share 82,8% instead 82,4%. This is the same price as the interruption of the anchor: critical need is closed due to anchor time.
+- **Breaks of the selected classes by another choice - 3826 instead 3149.** Repeat comes during the chosen session, if it does not fill another need in the danger zone. Isa 1923 week-long 1234 they gave me a new job 297 left the same 392 back-to-order. Change of class p95 same 3 at an hour p99 — 4 instead 5.
+- **`random`: anchor-part of the week 53,4% instead 61,6%.** Random policy received 11 957 repeats and chooses equally likely from the mask, in the anchor recording with a critical need too. It's a check of menus and masks, not a fence.
+- **Difference of character**  75 from 87 instead of 77 from 84,  90,8% instead of 93,9% (threshold 75%). Repeat changes the trajectories of both runs, with and without cards. The comparison includes 87 people instead of 84: so many people have a choice of time to communicate with and without cards differs.
 
-**Где хвосты теперь.** Еду, туалет и досуг за неделю держит `VLK_413_BOSPER#0`, сон — `BAU_913_THEKLA#0`, общение — `BAU_954_MALETH#0`. У всех троих весь распорядок — пост и сон, свободных часов нет. Веру 24 ч держит `BAU_905_BAUER#0`, как и раньше. Причины прежние: посты не отпускают, кроватей не хватает, нет свободного времени ([выше](#почему-не-держатся-максимумы-и-якорь)).
+**Where are the tails now.** Food, toilet and leisure for a week keeps `VLK_413_BOSPER#0`, sleep - `BAU_913_THEKLA#0`, communication — `BAU_954_MALETH#0`. All three of them have their whole routine – fasting and sleep, there are no free hours.  24 H Faith Keeps `BAU_905_BAUER#0` as It Was. The reasons are the same: fasts are not released, there are not enough beds, there is no free time ([higher](#why-do-not-hold-the-maximums-and-anchors)).
 
-**Проверено.**
-- Контракт закрепляет каждое правило на своём маленьком мире:
-  - повтор — мир из четырёх NPC: распорядок `ZS_PEE`, взятый на критичный туалет, не наполняет дело — спрашивают каждые 30 мин (`recheck_min` мира); в свободной записи — и при одной нужде в «низко»; в якорной записи — ничего, пока нужда только «низко», и повтор через 30 мин после решения на критичной; страж на посту — ни разу;
-  - путь назад — мир из одного NPC в 40 мин от точки распорядка: путь назад туалета в минуте от него — 2460 с, за охватом `Nearby` — `FarBack`. Без пути назад туалет выигрывает (+0,453 против 0), с ним — распорядок (−0,091 против 0). Оценки обоих туалетов совпадают с правилом, посчитанным по отрезкам до 10⁻⁵: путь назад — только убывание, у дальнего туалета V весь остаток окна (36 мин) — путь.
+**Verified.**
+- The contract fixes every rule in its small world:
+  - repeat - a world of four NPC: `ZS_PEE` routine taken on a critical toilet does not fill the case - ask every 30 min (`recheck_min` of the world); in a free record, and in one need in "a low"; in anchor recording – nothing until the need is only "low", and repeat through 30 min after the decision on the critical; guard-- never;
+  - the way back - the world from one NPC to 40 min from the point of order: the way back of the toilet in a minute from it - 2460 s, behind the coverage `Nearby` — `FarBack`. No way back, toilet wins (+0,453 vs. 0) with it, routine (−0,091 vs. Q 0). The estimates of both toilets are the same as the rule calculated from the sections to the 10⁻⁵: path back it's just a waning, far-out toilet V the entire rest of the window (36 min) - path.
 
-  Каждый случай падает на ядре `main`, собранном с теми же проверками и одними объявлениями новых значений.
-- `--policy routine` против бинарника `main` на свежей выгрузке — журнал и отметки байт в байт в пяти случаях: без настройки (сутки, зерно 0 — 272 501 и 32 484 335 байт; 7 суток, зерно 5 — 1 700 117 и 228 065 961), с `"needs": []` (272 501 и 32 484 335), с настройкой `main` (сутки — 346 370 и 40 183 952; 7 суток, зерно 5 — 1 872 458 и 281 802 954). Штатная настройка ветки даёт те же отметки и журнал, кроме 8 байт хеша настройки в заголовке.
-- Скорость: по процессорному времени 7 суток учителя утилитой — 2,63–2,68 с против 2,57–2,64 с у `main`, 112–117 мс в сутки против 113–122 мс.
+  Each case falls on a `main` core assembled with the same checks and one announcement of new values.
+- `--policy routine` vs `main` binary on fresh unloading - journal and byte-byte markings in five cases without setting (days  0 — 272 501 and 32 484 335 byte; 7 day  5 — 1 700 117 and 228 065 961), with `"needs": []` (272 501 and 32 484 335), with `main` setting (day - 346 370 and 40 183 952; 7  5 — 1 872 458 and 281 802 954). The standard branch setting gives the same marks and journal except for the 8 byte hash setting in the header.
+- Speed: by processor time 7 of the day teacher utility — 2,63–2,68 vs 2,57–2,64 vs `main`, 112–117 ms per day vs 113–122 ms.
 
-## Что решить пользователю
+## What to decide to the user
 
-- **Посты** (`posts_release_for_needs`): держать стражей без сна, еды и туалета или отпускать на нужды. Отпуск закрывает их нужды, но якорная доля всех решающих падает до 71,5%.
-- **Кровати:** места для сна тем, кому их не хватает (лавка, сон на земле для большего числа гильдий, общие спальни), или больше кроватей в контенте.
-- **Пробелы «нечем утолить»:** святыни у ферм и у магов Воды, досуг магов Воды.
+- **Posts** (`posts_release_for_needs`): keep guards awake, without food or toilet or let them go. Vacation covers their needs, but the anchor share of all the decisive falls to the 71,5%.
+- **Beds:** sleeping space for those who lack them (bench, sleep on the ground for more guilds, shared bedrooms), or more beds in content.
+- **The gaps "nothing to fill":** shrines at farms and magicians of Water, leisure of magicians of Water.
 
-## Как получено
+## As received
 
 ```sh
 gothic-body-runner -g "$GOTHIC_DIR" --world NEWWORLD.ZEN --society-export "$PWD/world.json"
@@ -218,9 +218,9 @@ python3 scripts/society_day_report.py --world world.json --config data/society/c
   --tool OpenGothic/build/opengothic/gothic-society-day --out reports/society/2026-11-05-teacher-day
 ```
 
-Скрипт сам запускает `gothic-society-day`: 14 прогонов, около 30 с на Mac M1 Pro (2026-11-11 — 25 с на нагруженном Mac). С `--check` он выходит с кодом 1, если порог не пройден.
+The script itself runs `gothic-society-day`: 14 runs about 30 with Mac M1 Pro (2026-11-11 — 25 with loaded Mac). With `--check`, it comes with 1 code if the threshold is not passed.
 
-Регрессию против `main` и паритет запускали отдельно — командами из [`docs/society-sim.md`](../../../docs/society-sim.md#как-работает-сейчас). Кроме того, разово считали по тем же журналам, в скрипт это не входит:
-- разбор хвоста по людям и положению (пост, якорь, свободная запись, выбранное занятие);
-- решения без свободного способа в меню;
-- якорные часы, ушедшие на прерывания.
+Regression against `main` and parity were launched separately by teams from the [`docs/society-sim.md`](../../../docs/society-sim.md#how-it-works-now). In addition, once considered by the same magazines, it is not included in the script:
+- tail analysis by people and position (post, anchor, free recording, chosen occupation);
+- solutions without free way in the menu;
+- anchor clocks that went on interruption.

@@ -64,7 +64,7 @@ def tree(tmp_path):
     for relative in ("Setup-GothicAI.sh", "Start-GothicAI.sh"):
         write(root, relative, "#!/usr/bin/env bash\n")
         (root / relative).chmod(0o755)
-    for relative in ("START_HERE.linux.ru.md", "LICENSE", "scripts/linux/common.sh", "OpenGothic/LICENSE",
+    for relative in ("START_HERE.linux.ru.md", "START_HERE.linux.en.md", "LICENSE", "scripts/linux/common.sh", "OpenGothic/LICENSE",
                      "OpenGothic/lib/VENDORED.md", "OpenGothic/lib/ZenKit/LICENSE", "assets/engine-core/fonts/OFL.txt",
                      "OpenGothic/common/utils/Unicode-LICENSE.txt", "OpenGothic/build/_deps/ixwebsocket-src/LICENSE.txt"):
         write(root, relative)

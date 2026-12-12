@@ -1,93 +1,93 @@
-# Предметы пропадали из кадров стенда на Mac: Hi-Z
+# The items were missing from the frames of the test bench on Mac: Hi-Z
 
-21 октября 2026 года. Mac, Apple M1 Pro, Metal.
+21 october 2026. Mac, Apple M1 Pro, Metal.
 
-## Симптом
+## Symptoms
 
-При съёмке крупных планов предметов (стенд [`own-mesh-relief`](../../../scripts/bench/own-mesh-relief.bench), [отчёт о рельефе](../../content/2026-10-prop-relief/README.md)) отдельные предметы то были в кадре, то нет. Пропадали шкаф `NW_CITY_CUPBOARD_POOR_02`, канаты `NW_HARBOUR_ROPE_01` у тележки, фонарный столб, лавка, книжный шкаф. Так было и с нашими GLB, и с оригиналами. Перепись в каждом прогоне показывала, что меши открыты и подменены. Ожидание 4–6 с после `cam hold` не помогало. В тех же кадрах иногда пропадали наружные стены домов и верх городской стены. Сквозь них были видны освещённые комнаты и даль, поэтому казалось, что сменились время суток и небо.
+When shooting close-ups of objects (test bench [`own-mesh-relief`](../../../scripts/bench/own-mesh-relief.bench), [relief-record](../../content/2026-10-prop-relief/README.md)), individual objects were in the frame, then no. Lost the cabinet `NW_CITY_CUPBOARD_POOR_02`, ropes `NW_HARBOUR_ROPE_01` at the trolley, lamppost, shop, bookcase. It was with ours GLB, and with the originals. The census in each run showed that the interferences were open and replaced.  4–6 waiting after `cam hold` didn't help. In the same frames sometimes disappeared the outer walls of houses and the top of the city wall. Through them were visible illuminated rooms and distance, so it seemed that the time of day and the sky had changed.
 
-![Слева кадры до починки, справа после, корень контента тот же](before-after.jpg)
+![Left frames before repair, right after, the root of the content is the same](before-after.jpg)
 
-Слева кадры прогонов до починки, справа — после, корень контента тот же.
-- Шкаф не нарисован, а его тень на стене осталась.
-- У тележки нет столба, канатов и наружной стены дома.
-- Лавки нет.
-- Канатов у бочек нет даже в прогоне, который тогда считался удачным.
+Left frames run before repair, right - after, the root of the content is the same.
+- The wardrobe is not painted, and its shadow on the wall remains.
+- The trolley has no pole, ropes and the outer wall of the house.
+- No shop.
+- The ropes of the barrels are not even in the run, which was then considered successful.
 
-## Причина
+## Reason
 
-Тень без предмета показывает, что предмет загружен и есть в сцене. Его отбросила проверка видимости основного вида, а тени считаются своими проходами без этой проверки.
+A shadow without an object shows that the object is loaded and is in the scene. It was rejected by the basic view visibility check, and shadows are considered their passages without this check.
 
-Видимость в OpenGothic считает GPU, `shader/materials/visibility_pass.comp`.
-1. Кадр рисует крупные статичные объекты в буфер глубины.
-2. По нему строится Hi-Z: пирамида 64×64 → 1×1, в каждой клетке самая дальняя глубина.
-3. Каждый кластер мира и каждый vob сверяется с Hi-Z. Если ближняя точка его рамки дальше клетки, он не рисуется. Мип для проверки выбирается по размеру рамки на экране: рамка шире или выше 16 клеток (на кадре 800×600 это 256 пикселей) проверяется по мипу 5 или 6.
+Visibility in OpenGothic counts GPU, `shader/materials/visibility_pass.comp`.
+1. The frame draws large static objects in the depth buffer.
+2.  Hi-Z is built on it: the pyramid 64×64 → 1×1, in each cell the furthest depth is.
+3. Every cluster in the world and every vob is checked with Hi-Z. If the near point of its frame is further than the cell, it does not draw. The meter to check is selected by the size of the frame on the screen: the frame is wider or higher than the 16 cells (in the 800×600 frame it is 256 pixels) is checked by the 5 mipe or 6.
 
-Мипы строит `shader/hiz/hiz_mip.comp`. Мипы 1–4 каждая рабочая группа строит у себя. Мипы 5–6 должна была строить последняя группа того же dispatch: группы считались атомарным счётчиком, приём AMD SPD. Последняя группа читает мип 4, который записали другие группы. На Metal запись в текстуру одной группой не обязана быть видна другой группе того же dispatch. `coherent` и `memoryBarrierImage()` дают здесь только барьер внутри группы. Поэтому последняя группа читала нули или старые значения.
+Mipa builds `shader/hiz/hiz_mip.comp`.  1–4 MAPs are built by each working group. Mips 5–6 the last group of the same group should have been built dispatch: groups were considered atomic meters, override AMD SPD. The last group reads the 4 meep that other bands recorded. In Metal, a texture entry by one group does not have to be visible to another group of the same group dispatch. `coherent`  `memoryBarrierImage()` only gives a barrier within the group. So the last group read zeros or old values.
 
-Ноль в Hi-Z значит «прямо перед камерой стена». Всё, что проверялось по мипам 5–6 за такой клеткой, отсекалось. Какие тексели испорчены, зависит от расписания GPU, поэтому пропажи менялись от кадра к кадру и от прогона к прогону.
+Zero in Hi-Z means "wall in front of camera". Everything that was tested by the 5–6 mipas behind such a cell was cut off. Which texels are damaged depends on the GPU schedule, so the missing ones changed from frame to frame and from run to run.
 
-Пример из журнала пробы, кадр 225 прогона `base2`. Мип 4 — 4×4 по строкам, мип 5 — 2×2, значения R16:
+Example from sample log, frame 225 run `base2`.  4 — 4×4 by row, 5 — 2×2, values R16:
 
 ```
 мип 4:  22324 22321 22322 22323 / 24193 24190 24191 23566 / 0 0 0 0 / 0 0 0 0
 мип 5:  должно 24193 24191 0 0, записано 0 0 0 0
 ```
 
-## Воспроизведение
+## Reproduction
 
-Стенд [`own-mesh-culling.bench`](../../../scripts/bench/own-mesh-culling.bench) снимает четыре точки из `own-mesh-relief`:
-- комнату со столом и книжным шкафом;
-- лавку;
-- тележку со столбом и канатами;
-- шкаф.
+The [`own-mesh-culling.bench`](../../../scripts/bench/own-mesh-culling.bench) test bench takes four dots from `own-mesh-relief`:
+- table-room;
+- shop;
+- pole-cart;
+- cabinet.
 
-На каждой точке три кадра: через 1 с, 2,5 с и 4 с после переноса. Прогоны шли по очереди на Mac с оригинальными мешами: `WORLD=NEWWORLD.ZEN GOTHIC_AI=0 MOVABLE_VOBS=0 OPENGOTHIC_CONTENT=`.
+At each point, there are three frames: through 1 c, 2,5 c and 4 c after transfer. Runs took turns on Mac with original jamming: `WORLD=NEWWORLD.ZEN GOTHIC_AI=0 MOVABLE_VOBS=0 OPENGOTHIC_CONTENT=`.
 
-Кадр считается неполным, если больше 0,3 % пикселей отличаются от кадра исправленной сборки больше чем на 40 из 255. Полные кадры совпадают с ним до пикселя (0,00 %). Неполные отличаются на 0,37–4,7 %, и это всегда пропавший предмет или стена.
+A frame is considered incomplete if more 0,3 % of the pixels differ from the frame of the corrected build more than on 40 from the frame of the corrected build 255. The full frames match it to the pixel (0,00 %). Incomplete is 0,37–4,7 %, and it is always a missing object or wall.
 
-| Сборка | Прогон | Неполных кадров из 12 | Проверок Hi-Z с испорченным мипом 5 |
+| Build | Run | Incomplete staff from 12 |  Hi-Z checks with a spoiled mip 5 |
 |---|---|---:|---:|
-| до | base1, с пробой | 10 | 2 из 18 |
-| до | base2, с пробой | 6 | 3 из 18 |
-| до | base3 | 10 | — |
-| до | base4 | 12 | — |
-| после | fix1, с пробой | 0 | 0 из 18 |
-| после | fix2 | 0 | — |
-| после | fix3 | 0 | — |
-| после | final1, итоговый код | 0 | — |
+| up to | base1, broken | 10 | 2 from 18 |
+| up to | base2, broken | 6 | 3 from 18 |
+| up to | base3 | 10 | — |
+| up to | base4 | 12 | — |
+| after | fix1, broken | 0 | 0 from 18 |
+| after | fix2 | 0 | — |
+| after | fix3 | 0 | — |
+| after | final1, final | 0 | — |
 
-До починки неполными были 38 кадров из 48:
-- лавка — 9 из 12;
-- тележка — 9 из 12;
-- шкаф — 10 из 12;
-- книжный шкаф — 10 из 12.
+Before the repair was incomplete 38 frames from 48:
+- shop - 9 from 12;
+- trolley - 9 from 12;
+- cupboard 10 from 12;
+- bookcase - 10 from 12.
 
-После починки неполных кадров 0 из 48, все прогоны совпали до пикселя. Полный `own-mesh-relief` с корнем наших GLB после починки дал все 16 кадров со всеми предметами (снимки справа на картинке выше).
+After repairing incomplete 0 frames from 48, all runs matched to pixel. The full `own-mesh-relief` with the root of our GLB after repair gave all 16 frames with all the items pictures (on the right in the picture above).
 
-Проба [`hiz-check.patch`](hiz-check.patch) — временная, в код не вошла. С `OPENGOTHIC_HIZ_CHECK=15` она раз в 15 кадров читает все мипы Hi-Z и пишет в журнал, сколько текселей каждого мипа ближе или дальше максимума своих четырёх источников. Перед чтением проба ждёт простоя GPU, и это меняет расписание кадра. Поэтому испорченный мип 5 она ловит реже, чем пропажи видны в кадрах. Мипы 1–4 и мип 6 относительно мипа 5 были верны во всех проверках.
+ [`hiz-check.patch`](hiz-check.patch) sample is temporary, not included in the code. S `OPENGOTHIC_HIZ_CHECK=15` once 15 the staff reads all the mips Hi-Z and he writes to the journal how many Texels of each mip are closer or further than the maximum of its four sources. Before reading, the sample waits for GPU downtime, and this changes the frame schedule. Therefore, the damaged 5 mipe she catches less often than the missing are visible in the frames.  1–4 and 6 Mipes relative to 5 Mipes were correct in all tests.
 
-## Починка
+## Fixing
 
-- `hiz_mip.comp`: мипы 5–6 строятся отдельным dispatch из одной группы (`baseMip = 4`), счётчик убран.
-- `Renderer::buildHiZ`: второй dispatch, когда мипов больше пяти. Между двумя dispatch Metal сам ставит зависимость по текстуре: ресурсы отслеживаемые, кодировщик последовательный. На Vulkan барьер ставит отслеживание ресурсов Tempest.
-- Граница записи в `processTile` теперь своя для каждого уровня. Раньше хвост писал мип 6 за пределы текстуры 1×1.
+- `hiz_mip.comp`:  5–6 chips are built by a separate dispatch from one group (`baseMip = 4`), the counter is removed.
+- `Renderer::buildHiZ`: second dispatch, when the MIPs are greater than five. Between the two dispatch Metal itself puts the dependence on texture: resources trackable, encoder sequential.  Vulkan barrier puts resources tracking Tempest.
+- The `processTile` entry limit is now different for each level. The tail used to write 6 mip beyond texture 1×1.
 
-Цена — один dispatch на 64 потока над текстурой 4×4 за кадр.
+Price: One dispatch per 64 stream over 4×4 texture per frame.
 
-## Что это значит для стенда
+## What does that mean for the test bench
 
-Отдельное правило ожидания после `goto pos` не нужно. После починки кадры через 1 с после переноса полные, и прежних ожиданий сценариев хватает. Сравнения «было/стало», снятые на Mac до этой починки, могли терять предметы в любом из двух прогонов. Поэтому разницу в наличии предмета в таких кадрах нельзя считать результатом правки.
+No separate waiting rule after `goto pos` is required. After repairing the frames through 1 with after transfer are complete, and the previous expectations of scenarios are enough. The was/steel "comparisons"taken on Mac before this repair could have lost items in either of the two runs. Therefore, the difference in the presence of the subject in such frames cannot be considered the result of editing.
 
 ## Ryzen
 
-21 октября, RTX 3080, Linux, Vulkan, `main` после починки, `BENCH_HOST=ryzen` с теми же настройками. Два прогона `own-mesh-culling` дали 12 полных кадров из 12. Семь пар совпали до пикселя, в остальных пяти различаются 4–12 разрозненных пикселей, из них больше 40 из 255 — один. Во всех кадрах на месте книжный шкаф, лавка, фонарный столб и канаты у тележки, шкаф. Третий прогон с пробой и `OPENGOTHIC_HIZ_CHECK=15` сделал 35 проверок Hi-Z: во всех мипы 1–6 равны `0/0`, все 12 кадров полные. Значит, на Vulkan барьер Tempest между двумя dispatch работает. Сборку до починки на Ryzen не гоняли, так что была ли там пропажа, неизвестно.
+21  RTX 3080, Linux, Vulkan, `main` after repair, `BENCH_HOST=ryzen` with the same settings. Two `own-mesh-culling` runs gave 12 full frames of the 12. Seven pairs matched to a pixel, the other five differ in 4–12 of disparate pixels, of which more 40 from 255 - one. In all the shots on the spot, the bookcase, the bench, the lamppost and the ropes at the trolley, the closet. The third run with the breakdown and `OPENGOTHIC_HIZ_CHECK=15` made 35 Hi-Z:  1–6 is equal to `0/0`, all 12 frames are complete. So, on Vulkan barrier Tempest two-way dispatch work. The assembly before repair on Ryzen was not driven, so whether there was a missing, it is unknown.
 
-## Повтор
+## Repeat
 
 ```sh
-# два прогона подряд; PNG должны совпасть до пикселя
+# two-run; PNG should match to a pixel
 BENCH_HOST=local WORLD=NEWWORLD.ZEN GOTHIC_AI=0 MOVABLE_VOBS=0 OPENGOTHIC_CONTENT= \
   scripts/bench.sh own-mesh-culling <absolute out>
-# проба: git apply reports/engine/2026-10-21-hiz-culling/hiz-check.patch, сборка, затем OPENGOTHIC_HIZ_CHECK=15
+#  git apply reports/engine/2026-10-21-hiz-culling/hiz-check.patch, assembly, then OPENGOTHIC_HIZ_CHECK=15
 ```

@@ -1,32 +1,32 @@
-# Концепция: Набережная порта
+# Concept: Port promenade
 
-Ассет `harbour-quay`. Опирается на [лист замысла](intent.md) и библию города. Форма, главная деталь и настроение — из листа замысла. Здесь решается исполнение: как построено, из чего, как стареет.
+Asset `harbour-quay`. Relying on [plan-sheet](intent.md) and the city's bible. Form, main detail and mood - from the plan sheet. Here is decided the execution: how built, from what, how old.
 
-## Что это за дом
+## Building history
 
-Кто построил, когда, для чего. Как живут сейчас, как за домом ухаживают.
+Who built when, for what. How they live now, how they take care of the house.
 
-## Как построен
+## Construction
 
-| Часть | Как устроена | Размер, см | Объёмное или нарисованное |
+| Part part | Construction | Size, cm | Volume or painted |
 |---|---|---|---|
 | | | | |
 
-Главное правило: где геометрия уже даёт балку, текстура её не рисует. На краю повторяемого модуля — половина стойки или обычная доска, смотря по обмеру.
+The main rule: where geometry already gives a beam, the texture does not draw it. At the edge of the repeatable module - half of the rack or a regular board, depending on the measurement.
 
-## Из чего сделано и как стареет
+## Materials and weathering
 
-- **Материал 1.** Порода, обработка, цвет относительно соседей, старение по месту: вода, дым, ноги, соль.
-- **Материал 2.** …
+- **Materials 1.** Breed, processing, color relative to neighbors, aging in place: water, smoke, legs, salt.
+- **Materials 2.** …
 
-Средние цвета — по целям оригинала (`city-materials.csv`), это ограничители.
+Middle colors – by original purpose (`city-materials.csv`), these are limiters.
 
-## Текстуры
+## Textures
 
-| Текстура | Что изображает | Раскладка (UV, см на единицу, оси стыков) | Позиционные черты, которые повторятся |
+| Texture | What it's portraying | Layout (UV, cm per unit, joint axes) | Positional traits that will repeat |
 |---|---|---|---|
 | | | | |
 
-## Концепт
+## Concept
 
-Сюда ставится картинка принятого концепта и ссылка на бриф. Ниже — что концепт задаёт для текстур и чего игра так не покажет.
+Here is a picture of the accepted concept and a link to the brief. Below is what the concept sets for textures and what the game will not show.

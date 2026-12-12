@@ -1,229 +1,229 @@
-# Д6, задача 4: дальние плитки ландшафта (4×4 куска = 256 м)
+# D6task 4: long-distance landscape tiles (4×4 piece = 256 m)
 
-Дата: 2026-12-05
-Ветка: `feat/landscape-d6-task4-far-tiles`
-Связанные документы: [`docs/landscape-plan.md`](../../../docs/landscape-plan.md) (строка Д6), [`reports/engine/2026-11-18-cluster-lod/README.md`](../2026-11-18-cluster-lod/README.md) (задача 4), [`reports/engine/2026-12-05-landscape-d4-collision/README.md`](../2026-12-05-landscape-d4-collision/README.md).
+Date: 2026-12-05
+Branch: `feat/landscape-d6-task4-far-tiles`
+Related documents [`docs/landscape-plan.md`](../../../docs/landscape-plan.md) (line D6), [`reports/engine/2026-11-18-cluster-lod/README.md`](../2026-11-18-cluster-lod/README.md) (objection 4), [`reports/engine/2026-12-05-landscape-d4-collision/README.md`](../2026-12-05-landscape-d4-collision/README.md).
 
-## Зачем это нужно (исходные числа)
+## Why you need it (original numbers)
 
-В задачах 1–3 шага Д6 иерархия кластеров строится **внутри каждого 64 м куска** и хранится в `.wcb` v6. Все рёбра открытого контура 64 м куска навсегда закреплены, чтобы соседние куски могли выбирать разные уровни без щелей. Из этого следуют три измеренных ограничения для дальнего кольца `Far` (`~200–1000 м`):
+In tasks 1–3 step D6 hierarchy of clusters is being built **inside each 64 m piece** and stored in `.wcb` v6. All edges of the open circuit 64 m piece are permanently fixed so that neighboring pieces can choose different levels without slits. From this follows three measured limits for the far ring `Far` (`~200–1000 м`):
 
-1. **Память GPU (`LandscapePages`) и CPU-чтение в дальнем кольце растут линейно с плотностью L0.**
-   Даже для куска в 400–900 м от камеры `LandscapeStreaming` (`OpenGothic/common/graphics/worldview.cpp`) читает полный `.wcb` v6 (L0 + все уровни иерархии), упаковывает все мешлеты, заливает L0 + грубые уровни в `LandscapePages` (и строит BLAS для L0 при `-rt 1`), создаёт по 10–25 корзин отрисовки на каждый кусок и удерживает файл `.wcb` в памяти (`CookedChunkSource::setResident`).
-   - По замерам задачи 3 на `NEWWORLD`:
-     - `×1` (403 куска, 473 502 треуг. L0): Near `13,4 МБ`, все резидентные куски **`77,8 МБ`** полезных байт GPU (L0 + граф).
-     - `×4` (439 кусков, 1,89 млн треуг. L0): Near `42,5 МБ`, все резидентные куски **`248,1 МБ`** полезных байт GPU.
-   - По замерам Д3 задач 9–10 на `NEWWORLD g16` (`subdivide 2`, 463 куска, 7,57 млн треуг. L0):
-     - `.wcb` v6 на диске — **660 МБ** (`147 МБ` секций графа + `513 МБ` базы).
-     - Только L0 всех 463 кусков — **725 МБ** мешлетов; с уровнями иерархии полное дальнее кольцо в облёте (`zFar = 1 км` покрывает почти весь остров 1,4 × 1,4 км) раздувает `LandscapePages` до **>1,3 ГБ VRAM** и порождает сотни публикаций `Far`.
-2. **Внутренние стыки 64 м кусков режут упрощение и плодят мелкие мешлеты.**
-   В сетке `4×4` куска (256 м × 256 м) из 40 рёбер кусков **24 (60%) — внутренние**. При объединении `4×4` кусков в одну дальнюю плитку внутренние границы 64 м становятся обычными внутренними манифолдными рёбрами и свободно схлопываются. Одновременно 16 отдельных `.wcb` кусков заменяются **одним** компактным объектом `Landscape` (~в 10–16× меньше публикаций и записей корзин в дальнем кольце).
-3. **Экранная ошибка на дистанции дальнего кольца субпиксельная.**
-   При вертикальном FOV `67,5°` (`projection[1][1] = 1,496606`) и разрешении `2560×1440` масштаб проекции равен `0,5 × 1,496606 × 1440 = 1077,56 px`. На дистанции **`D ≥ 192 м`** (3 куска, сразу за границей `NearExitRadius = 3`):
-   - ошибка **`12 см`** даёт **`0,67 px`** при 1440p (`0,50 px` при 1080p);
-   - на `D = 256 м` (4 куска) та же ошибка — **`0,50 px`** при 1440p (`0,38 px` при 1080p).
-   То есть упрощение плитки `4×4` с допуском **`12–15 см`** (и строгим допуском **`1 см`** для воды, альфа-теста и двусторонних карточек) визуально неотличимо от L0 за пределами ближней детальной зоны (правило `AGENTS.md` от 2026-11-25: оптимизации не должны быть заметны игроку).
+1. ** GPU (`LandscapePages`) memory and CPU reading in the far ring grow linearly with density L0.**
+   Even for a chunk in 400–900 m from the `LandscapeStreaming` (`OpenGothic/common/graphics/worldview.cpp`) camera reads the full `.wcb` v6 (L0 + all levels of the hierarchy), packs all the meslets pours L0 + rough levels into `LandscapePages` (and builds BLAS for L0 at `-rt 1`), creates a 10–25 rendering basket for each piece and holds the `.wcb` file in memory (`CookedChunkSource::setResident`).
+   - The measurement of the 3 problem on `NEWWORLD`:
+     - `×1` (403 piece, 473 502 triug. L0): Near `13,4 МБ`, all resident **`77,8 МБ`** chunks of useful GPU (L0 + graph).
+     - `×4` (439 chunks, 1,89 million tregues. L0): Near `42,5 МБ`, all resident **`248,1 МБ`** pieces of useful bytes GPU.
+   - Measurement D3 task 9–10 on `NEWWORLD g16` (`subdivide 2`, 463 piece, 7,57 million triuga. L0):
+     - `.wcb` v6 on disk - **660 MB** (`147 МБ` sections of graph + `513 МБ` base).
+     -  L0 of all 463 pieces – **725 MB** smacklets; with hierarchical levels, a complete far ring in flyby (`zFar = 1 км` covers almost the entire island of 1,4 × 1,4 km) inflates `LandscapePages` to **>1,3 GB VRAM** and generates hundreds of publications `Far`.
+2. **The inner joints of 64 m pieces cut simplification and produce small meslets.**
+   In the `4×4` grid, a piece (256 m × 256 m) of 40 ribs of the pieces **24 (60%) — internal**. When `4×4` pieces are combined into one long-range tiles, the internal boundaries of 64 m become normal internal manifold ribs and freely collapse.  16 of individual `.wcb` pieces is replaced by a **single-handed** compact object `Landscape` (~ in 10–16× less than publications and entries of baskets in the far ring).
+3. **Screen error at the distance of the far ring subpixel.**
+   With vertical FOV `67,5°` (`projection[1][1] = 1,496606`) and `2560×1440` resolution, the projection scale is equal to `0,5 × 1,496606 × 1440 = 1077,56 px`. At the distance of **`D ≥ 192 м`** (3 piece, just abroad `NearExitRadius = 3`):
+   - mistake **`12 см`** grant **`0,67 px`** with 1440p (`0,50 px` with 1080p);
+   - on the `D = 256 м` (4 piece) the same error — **`0,50 px`** with 1440p (`0,38 px` with 1080p).
+   That is, simplification of `4×4` tile with a **`12–15 см`** tolerance (and strict **`1 см`** tolerance for water, alpha test and double-sided cards) visually irreversibly L0 outside the near detailed area (rule `AGENTS.md` from 2026-11-25Optimization should not be visible to the player).
 
-## Как решают другие и какие есть ловушки
+## How others decide and what traps are there
 
-- **Unreal Engine 5 World Partition HLOD (Instanced / Merged / Simplified Mesh + Proxy).** Ячейки сетки объединяются оффлайн в более крупные плитки (256–512 м), внутренние швы ячеек открываются для упрощения. Переключение происходит по расстоянию с гистерезисом.
-  - *Ловушка 1 — щели на границе «дальняя плитка ↔ детальный кусок».* Если внешнюю границу плитки упрощать свободно, возникают щели и T-стыки с соседними детальными кусками. Юбки (skirts) решают щель частично, но протыкают склоны и дают ложные тени в VSM.
-  - *Ловушка 2 — кадр с дырой или Z-fighting при переходе.* Если выгрузить дальнюю плитку до публикации всех её детальных кусков — мигает дыра; если показать оба одновременно — Z-fighting на склонах.
-  - *Ловушка 3 — запекание одного атласа на плитку.* Запекание top-down текстуры на 256 м ломает вертикальные скалы, навесы и пещеры, теряет PBR-нормали/ORM/влажность/макро-тон (`landscape_blend.glsl`) и даёт видимый скачок цвета на границе 200 м.
-- **Horizon / Frostbite / CDPR terrain proxy tiles.** Хранят предрассчитанные дальние меши плиток с сохранением материалов (или с тайловыми материалами движка), жёсткой внешней границей плитки под L0, и атомарной подменой «плитка ↔ дети» в одном кадре.
-- **Точность float32 в `meshopt_simplifyWithAbsoluteAttributes` (наш опыт в Д4).** На координатах целого мира 1,4 км шум квадрик float32 превышает 5 см; в локальных координатах плитки 256 м (`±128 м` от центра плитки, сдвиг в локальный центр перед упрощением!) точность float32 составляет `< 0,002 см`, что полностью устраняет ошибку округления.
+- **Unreal Engine 5 World Partition HLOD (Instanced / Merged / Simplified Mesh + Proxy).** The grid cells are combined offline into larger tiles (256–512 m), the inner seams of the cells are opened to simplify the process. Switching occurs along the distance with hysteresis.
+  - *Trap 1 - boundary cracks "long-range ↔ detail".* If the outer boundary of the tile is simplified freely, there are gaps and T-junctions with neighboring detailed pieces. Skirts (skirts) solve the gap partially, but pierce the slopes and give false shadows in the slit VSM.
+  - * 2 Trap – Hole frame or Z-fighting transition.* If you unload a long tile before publishing all its detailed pieces, the hole blinks; if you show both at the same time, you have Z-fighting on the slopes.
+  - * 3 Trap – Burning one satin per tile.* Baking top-down textures on 256 m breaks vertical cliffs, canopies and caves loses PBR normal /ORM/moisture/macro-tone (`landscape_blend.glsl`) and gives a visible color jump at the 200 boundary m.
+- **Horizon / Frostbite / CDPR terrain proxy tiles.** Store pre-calculated long-range tiles with the preservation of materials (or with tiles engine materials), a rigid external boundary of the tiles under the L0and atomic substitution "of tile children" single-frame.
+- ** float32 accuracy in `meshopt_simplifyWithAbsoluteAttributes` (our experience in D4).** At the coordinates of the whole world 1,4 km, the noise of the float32 quadrique exceeds 5 cm; in the local coordinates of the tiles 256 m (`±128 м` from the center of the tiles, shift to the local center before simplification!) the accuracy of float32 is `< 0,002 см`, which completely eliminates the rounding error.
 
-## Что умеют наши движок и инструменты (аудит кода)
+## What our engine and tools can do (code audit)
 
-- **`OpenGothic/common/worldchunkcookedsource.{h,cpp}` и `worldchunkcatalogue.{h,cpp}`:**
-  - Хранят `CookedSet` (`index`, `indexSha256`, `source`, `cells`, `dir`, `overrideDir`).
-  - `ChunkResidency` (`common/world/chunkresidency.{h,cpp}`) делит ячейки на `Outside`, `Far` (`<= zFar`, выход `zFar + 64 м`) и `Near` (`NearRadius = 2`, выход `NearExitRadius = 3` по Чебышёву).
-- **`OpenGothic/common/physics/worldcollisionbundle.{h,cpp}` и `worldcollisionbuild.{h,cpp}` (Д4):**
-  - Готовый проверенный шаблон бинарного сопутствующего пакета (`GWCO` v1, 144-байтный заголовок, 16-байтное выравнивание секций, привязка к `indexSha256` и `cloth-world.csv`, `BaseFormat.cmake` не меняется).
-  - Готовый многопоточный строитель на `meshoptimizer` с детерминизмом (`-ffp-contract=off` / `/fp:precise`).
-- **`OpenGothic/common/graphics/mesh/landscape.{h,cpp}` и `worldview.cpp` (`LandscapeStreaming`):**
-  - `Landscape` принимает любой `PackedMesh` (включая `LandscapePages`, `texturePosition`, `LandscapeSeamField`, RT BLAS) и уже имеет `setVisible(bool)`!
-  - **Важная деталь из аудита (`landscape.cpp:54–65` + `landscape_blend.glsl:447–479`):** для совпадения world-projected материалов скал/земли и макро-тона между детальными кусками и дальними плитками у дальней плитки обязательно должно выставляться `material.landscapeMeta` через `LandscapeSeamField` — и `LandscapeSeamField` уже поддерживает внепоточный `extractRaw` + `addPrecomputedChunk`/`dropChunk` по синтетическому `ChunkId`!
-  - `LandscapeStreaming` в `worldview.cpp` имеет `MaxReadyPacks`, пул воркеров `Landscape packing`, бюджет публикации `2 мс` и метрики `LoadProbe` (`[cluster-lod]`).
-- **Пробелы, которые закрываем:**
-  1. Нет формата и оффлайн-сборщика дальних плиток `4×4`.
-  2. Нет `CookedChunkSource::evictHierarchy(cell)` для немедленного освобождения CPU-байт `.wcb`, когда детальные куски уходят под дальнюю плитку.
-  3. `LandscapeStreaming` всегда грузит каждый `Far`-кусок индивидуально, не умея подменять группу `4×4` одной дальней плиткой с атомарным переходом без дыр.
+- **`OpenGothic/common/worldchunkcookedsource.{h,cpp}` and `worldchunkcatalogue.{h,cpp}`:**
+  - Keep it `CookedSet` (`index`, `indexSha256`, `source`, `cells`, `dir`, `overrideDir`).
+  - `ChunkResidency` (`common/world/chunkresidency.{h,cpp}`) divides the cells into `Outside`, `Far` (`<= zFar`, output `zFar + 64 м`) and `Near` (`NearRadius = 2`, output `NearExitRadius = 3` according to Chebyshev).
+- **`OpenGothic/common/physics/worldcollisionbundle.{h,cpp}` and `worldcollisionbuild.{h,cpp}` (D4):**
+  - Ready-proven binary companion package template (`GWCO` v1, 144-byte header 16-byte section alignment, binding to `indexSha256` and `cloth-world.csv`, `BaseFormat.cmake` does not change).
+  - Ready-made multithreaded builder on `meshoptimizer` with determinism (`-ffp-contract=off` / `/fp:precise`).
+- **`OpenGothic/common/graphics/mesh/landscape.{h,cpp}` and `worldview.cpp` (`LandscapeStreaming`):**
+  - `Landscape` accepts any `PackedMesh` (including `LandscapePages`, `texturePosition`, `LandscapeSeamField`, RT BLAS) and already has `setVisible(bool)`!
+  - **Important detail from the audit (`landscape.cpp:54–65` + `landscape_blend.glsl:447–479`):** for the world-projected matching of rock/earth materials and macro-tone between detailed pieces and distant tiles at the far tiles  `material.landscapeMeta` must be displayed via `LandscapeSeamField` and `LandscapeSeamField` must be displayed supports extra-flow `extractRaw` + `addPrecomputedChunk`/`dropChunk` for synthetic `ChunkId`!
+  - `LandscapeStreaming`  `worldview.cpp` has `MaxReadyPacks`, `Landscape packing` Workshop Pool, `2 мс` Publication Budget and Metrics `LoadProbe` (`[cluster-lod]`).
+- **The gaps that we close:**
+  1. No format and offline collector of long-distance tiles `4×4`.
+  2. No `CookedChunkSource::evictHierarchy(cell)` to immediately release CPU bytes of `.wcb` when detailed chunks go under the long tiles.
+  3. `LandscapeStreaming` always loads each `Far` piece individually, unable to replace the `4×4` group with one long-range tiles with an atomic transition without holes.
 
-## Архитектура и формат
+## Architecture and format
 
-### 1. Бинарный пакет `fartiles.wft` (`GWFT` v1)
+### 1. Binary package `fartiles.wft` (`GWFT` v1)
 
-Лежит рядом с `chunks.wci`, `cloth.wcl` и `collision.wcol` (`cookedFarTilesPath(dir, overrideDir, outDir)`). Не входит в `BaseFormat.cmake` — существующие базы остаются валидными без переимпорта.
+It is located next to `chunks.wci`, `cloth.wcl` and `collision.wcol` (`cookedFarTilesPath(dir, overrideDir, outDir)`). Not included in `BaseFormat.cmake` Existing bases remain valid without re-importation.
 
-- **Заголовок (144 байта, little-endian):**
+- **Header (144 byte, little-endian):**
   - `magic = "GWFT"`, `version = 1`, `byteOrder = 0x01020304`, `headerSize = 144`, `fileSize`
   - `worldSize` (u64), `worldCrc32` (u32), `cells` (u32)
-  - `tileCells` (u32, по умолчанию `4`), `flags` (u32), `clothAlgorithm` (u32)
+  - `tileCells` (u32, default `4`), `flags` (u32), `clothAlgorithm` (u32)
   - `targetErrorCm` (f32), `maxErrorCm` (f32)
-  - `indexSha256` (32 Б), `rulesSha256` (32 Б)
+  - `indexSha256` (32 B), `rulesSha256` (32 B)
   - `sectionCount` (u32 = 6), `directoryOffset` (u64)
-- **Секции (16-байтное выравнивание):**
-  1. `tiles` (`wft::Tile`, 64 Б): `tileX, tileZ` (i32), `min[3], max[3]` (f32), `cellFirst, cellCount`, `vertexFirst, vertexCount`, `triangleFirst, triangleCount` (u32), `maxErrorCm` (f32), `reserved` (u32).
-  2. `tileCells` (`uint32_t`): индексы кусков в порядке `world.json`, каждый непустой кусок принадлежит ровно одной плитке.
-  3. `vertices` (`wft::Vertex`, 36 Б): `x, y, z, nx, ny, nz, u, v` (f32), `light` (u32) — дедуплицированные вершины-клинья плитки.
-  4. `triangles` (`wft::Triangle`, 16 Б): `v0, v1, v2` (u32 локально в плитке), `material` (u32 в секции 5).
-  5. `materials` (`wcb::Material`, 88 Б) — формат общий с `.wcb`.
-  6. `strings` (`uint8_t`) — UTF-8 строки материалов.
-- **Чтение в игре без удержания файла в RAM:** `FarTileBundle::openHeader(path)` проверяет заголовок, каталог, таблицы `tiles`, `tileCells`, `materials` и `strings` (~50–100 КБ в памяти). Геометрия конкретной плитки читается по смещению с диска на фоновом потоке `Landscape packing` через потокобезопасный `readTileMesh(tileIndex)` (с проверкой границ индексов) и упаковывается в `PackedMesh`.
+- **Sections (16-byte alignment):**
+  1. `tiles` (`wft::Tile`, 64 B): `tileX, tileZ` (i32), `min[3], max[3]` (f32), `cellFirst, cellCount`, `vertexFirst, vertexCount`, `triangleFirst, triangleCount` (u32), `maxErrorCm` (f32), `reserved` (u32).
+  2. `tileCells` (`uint32_t`): indexes of pieces in order `world.json`, each empty piece belongs to exactly one tile.
+  3. `vertices` (`wft::Vertex`, 36)B: `x, y, z, nx, ny, nz, u, v` (f32), `light` (u32) – deduplicated wedge vertices.
+  4. `triangles` (`wft::Triangle`, 16 B): `v0, v1, v2` (u32 locally in the tile), `material` (u32 in the section 5).
+  5. `materials` (`wcb::Material`, 88 B) - format common to `.wcb`.
+  6. `strings` (`uint8_t`) — UTF-8 lineage.
+- **Reading in the game without keeping the file in RAM:** `FarTileBundle::openHeader(path)` checks the header, directory, tables `tiles`, `tileCells`, `materials` and `strings` (~50–100 KB in memory). The geometry of a particular tile is read from the disk offset on the background stream `Landscape packing` through the `readTileMesh(tileIndex)` flow-safe (with check of index boundaries) and packaged in the `PackedMesh`.
 
-### 2. Оффлайн-сборщик (`common/worldfartilebuild.{h,cpp}`)
+### 2. Offline collector (`common/worldfartilebuild.{h,cpp}`)
 
-1. Читает запечённый мир (`readCookedWorld`) и исключения ткани (`cloth.wcl`), отбрасывая треугольники ткани (как в игре).
-2. Группирует непустые куски в плитки `4×4` по `floorDiv(cell.x, 4)`, `floorDiv(cell.z, 4)`.
-3. Находит канонические позиции вершин, встречающиеся **в кусках вне данной плитки** (`outsideTileShared` — включает всю внешнюю границу 256 м и редкие неманифолдные межчанковые контакты).
-4. Параллельно по всем плиткам:
-   - Объединяет треугольники всех кусков плитки в один меш (все 24 внутренние границы 64 м становятся обычными внутренними манифолдными рёбрами!).
-   - Дедуплицирует клинья `(position, normal, uv, light, material)`.
-   - Сдвигает координаты в локальный центр плитки (точность float32 `< 0,002 см`).
-   - Вычисляет `vertex_lock`:
-     - `Lock` для позиций из `outsideTileShared` (внешний контур 256 м плитки гарантированно побитно совпадает с L0 соседних плиток и детальных 64 м кусков — **0 щелей и 0 T-стыков**!);
-     - `Lock` для открытых рёбер, границ двусторонних листов и неманифолдных стыков (`!EdgeIncidence::isInterior()`) — автоматически бережёт контуры скал и карточек листвы;
-     - `Lock` для узлов разрыва материалов и границ разных материалов (или `meshopt_SimplifyVertex_Seam` вдоль гладких швов атрибутов).
-   - Упрощает двумя проходами через `meshopt_simplifyWithAttributes` в локальных координатах плитки (веса атрибутов как в Д6: нормаль `50`, UV `25`, цвет `20` см; `meshopt_SimplifyErrorAbsolute | meshopt_SimplifyPreserveFolds`, без `Sloppy` и без `Regularize` — штраф `Regularize` `0,1 × длина ребра` блокировал свёртки на рёбрах 5 м при допуске 15 см):
-     - **Непрозрачный ландшафт** (`lockedMaterial == 0`): `targetErrorCm = 15.0 см` (субпиксельно на `D ≥ 192 м`!).
-     - **Вода, альфа-тест, двусторонние и `dont_collapse`** (`lockedMaterial == 1`): `targetErrorCm = 1.0 см` (схлопывает 16× плоское подразбиение `g16` обратно к ×1 с `< 0,1 см` ошибки, не меняя силуэт карточек и плоскость воды!). Строго коллинеарные внутренние открытые вершины (`dot < -0.9999`) разблокируются для схлопывания подразбитых кромок.
-   - Возвращает координаты в мировые, отбрасывает вырожденные треугольники, собирает компактную плитку и записывает `fartiles.wft` атомарно.
-- CLI: `content-convert build-far-tiles <world dir> [--content <dir>] [--out <dir>] [--tile-cells 4] [--error-cm 15]`, проверка в `verify-cooked-world`, автосборка в `stress-base` при `subdivide > 0` (флаг отключения `--no-far-tiles`).
+1. Reads the baked world (`readCookedWorld`) and cloth exclusions (`cloth.wcl`), discarding the triangles of the fabric (as in the game).
+2. Groups unempty pieces into `4×4` tiles `floorDiv(cell.x, 4)`, `floorDiv(cell.z, 4)`.
+3. Finds canonical vertices positions found in **piecewise off-tiles** (`outsideTileShared` – includes the entire outer boundary of 256 m and rare non-manifold interchance contacts).
+4. Parallel to all tiles:
+   - Unites triangles of all pieces of tile into one mesh (all 24 internal boundaries of 64 m become normal internal manifold ribs!).
+   - Deduplicating wedges `(position, normal, uv, light, material)`.
+   - Moves the coordinates to the local center of the tile (accuracy float32 `< 0,002 см`).
+   - Calculating `vertex_lock`:
+     - `Lock` for positions from `outsideTileShared` (the outer contour of 256 m tile is guaranteed bitwise to match the L0 of adjacent tiles and detailed 64 m pieces — **0 slits and 0 T joints**!);
+     - `Lock` open edges, borders of bilateral sheets and non-manifold joints (`!EdgeIncidence::isInterior()`) – automatically protects the contours of rocks and foliage cards;
+     - `Lock` for material break nodes and boundaries of different materials (or `meshopt_SimplifyVertex_Seam` along smooth attribute seams).
+   - Simplifies two passes through `meshopt_simplifyWithAttributes` in local tile coordinates (weight of attributes as in D6:normal `50`, UV `25`colour `20` cm; `meshopt_SimplifyErrorAbsolute | meshopt_SimplifyPreserveFolds`,  `Sloppy` and `Regularize` free – `Regularize` `0,1 × длина ребра` fine blocked convolutions on the edges 5 m with a tolerance of 15 cm):
+     - **Opaque landscape** (`lockedMaterial == 0`): `targetErrorCm = 15.0 см` (subpixel `D ≥ 192 м`!).
+     - **Water, alpha test, bilateral and `dont_collapse`** (`lockedMaterial == 1`): `targetErrorCm = 1.0 см` (slams 16× flat `g16` back to ×1 s `< 0,1 см` error without changing the silhouette of the cards and the plane of the water!). Strictly collinear inner open tops (`dot < -0.9999`) are unlocked to collapse the broken edges.
+   - Returns coordinates to world coordinates, discards degenerate triangles, collects compact tiles and records `fartiles.wft` atomically.
+- CLI: `content-convert build-far-tiles <world dir> [--content <dir>] [--out <dir>] [--tile-cells 4] [--error-cm 15]`,  `verify-cooked-world` check, autoassembly in `stress-base` at `subdivide > 0` (disconnection flag `--no-far-tiles`).
 
-### 3. Рантайм-интеграция (`common/graphics/landscapefartiles.{h,cpp}` + `worldview.cpp`)
+### 3. Renttime integration (`common/graphics/landscapefartiles.{h,cpp}` + `worldview.cpp`)
 
-- **Выключатели и откат:**
-  - `OPENGOTHIC_FAR_TILES=0` (или `[INTERNAL] farTiles=0`) выключает дальние плитки.
-  - `OPENGOTHIC_CLUSTER_LOD_PX=0` (эталон L0) выключает плитки всегда, даже при явном `OPENGOTHIC_FAR_TILES=1`. `OPENGOTHIC_CLUSTER_LOD=0` выключает их, если `OPENGOTHIC_FAR_TILES` не задан явно в `1`.
-  - Отсутствующий `fartiles.wft` — тихий откат к покусковому `Far`; битый или устаревший файл, а также запечённый набор с изменённым после запекания GLB куска (`CookedSet::stale`, как у ткани и коллизии) — одна строка `[world-far-tiles]` в лог и откат.
-- **Режимы плитки (гистерезис):**
-  - `DetailEnterDist = 192 м` (3 куска), `DetailExitDist = 256 м` (4 куска) от 3D AABB плитки до ближайшего из `{hero, camera}` (и любая плитка с хотя бы одним `Near`-куском всегда `Detail`).
-  - `Outside`: все куски плитки в `Outside`.
-  - `FarTile`: не `Outside` и не `Detail` (все куски вне ближней детальной зоны, хотя бы один в `Far`).
-- **Атомарный обмен без дыр и Z-fighting:**
-  - `FarTile → Detail`: `tile.gpu` остаётся видимой; детальные куски пакуются на воркерах и публикуются **скрытыми** (`setVisible(false)`). Только когда опубликован (или упал в откат) каждый кусок плитки не в `Outside` — `Near` и `Far`, в том числе после телепорта, — в один шаг удаляется `tile.gpu` и всем детальным кускам вызывается `setVisible(true)` (`farTileSwapReady`). Пока плитка ждёт, её `Far`-куски пакуются и публикуются с приоритетом ближнего кольца (`swapPriority`), а не по одному за кадр.
-  - `Detail → FarTile`: детальные куски остаются видимыми, пока на воркере пакуется `tile`. В кадре публикации `tile.gpu` детальные куски плитки сразу выгружаются и вызывают `CookedChunkSource::evictHierarchy(cell)` для освобождения CPU-байт `.wcb`.
-  - `LandscapeStreaming::ready()` и `pending` учитывают готовность плиток и незавершённые обмены.
+- **Switches and rollbacks:**
+  - `OPENGOTHIC_FAR_TILES=0` (or `[INTERNAL] farTiles=0`) turns off long-distance tiles.
+  - `OPENGOTHIC_CLUSTER_LOD_PX=0` (L0 standard) turns off tiles always, even when clearly `OPENGOTHIC_FAR_TILES=1`. `OPENGOTHIC_CLUSTER_LOD=0` turns them off if `OPENGOTHIC_FAR_TILES` is not explicitly set in `1`.
+  - Absent `fartiles.wft` - a quiet pullback to a biting `Far`; broken or outdated file, as well as baked set with a changed after baking GLB piece (`CookedSet::stale`, as in fabric and collision) - one line of `[world-far-tiles]` in the log and rollback.
+- **Tile modes (hysteresis):**
+  - `DetailEnterDist = 192 м` (3 piece), `DetailExitDist = 256 м` (4 piece) from 3D AABB tile to the nearest  `{hero, camera}` (and any tiles with at least one `Near` piece `Detail`).
+  - `Outside`: tiles in `Outside`.
+  - `FarTile`: not `Outside` or `Detail` (all pieces outside the near detailed zone, at least one in the `Far`).
+- **Atomic exchange without holes and Z-fighting:**
+  - `FarTile → Detail`: `tile.gpu` remains visible; detailed pieces are packed on the workmen and published **hidden** (`setVisible(false)`). Only when published (or dropped in a rollback) every piece of tiles not in `Outside` — `Near` and `Far`, including after teleport – in one step removed `tile.gpu` and all detailed pieces are called `setVisible(true)` (`farTileSwapReady`). While the tile is waiting, its `Far` pieces are packed and published with the priority of the near ring (`swapPriority`), rather than one per frame.
+  - `Detail → FarTile`: detailed pieces remain visible while the workman packs `tile`. In the `tile.gpu` post frame, detailed tiles are immediately unloaded and invoke `CookedChunkSource::evictHierarchy(cell)` to release CPU bytes `.wcb`.
+  - `LandscapeStreaming::ready()`  `pending` takes into account the availability of tiles and unfinished exchanges.
 
-## Критерии приёмки
+## Acceptance criteria
 
-1. **Контракты CPU (`gothic-fartiles-contract`):**
-   - Кодек `GWFT` v1: round-trip, проверка всех ошибок заголовка/индекса/границ/порчи, откат.
-   - Упрощение `4×4` на плотной синтетике (`g16`-эквивалент): сокращение треугольников `> 4×`, разблокировка внутренних швов 64 м, **побитовое совпадение** всех рёбер внешнего периметра 256 м с L0 (0 щелей и 0 T-стыков), сохранение границ материалов и альфа-тест карточек.
-   - Автомат состояний `FarTile ↔ Detail ↔ Outside`: ни одного кадра с дырой или одновременным показом плитки и детей, корректный `pending == 0`, корректный `OPENGOTHIC_FAR_TILES=0`.
-2. **Замеры на Ryzen (RTX 3080, Vulkan `TEMPEST_OFFSCREEN=1`) на `NEWWORLD` ×1 и `g16`:**
-   - Сборка `fartiles.wft`: время, размер файла, сжатие треугольников/мешлетов.
-   - `streaming-flythrough` и дальние панорамы (`OPENGOTHIC_FAR_TILES=0` против `=1`):
-     - Кратное снижение `live_geom_bytes`, `reserved_geom_bytes`, `live_meshlets` и числа `Far`-публикаций на `g16`.
-     - Отсутствие скачков времени кадра при обмене `FarTile ↔ Detail`.
-     - Визуальная сверка панорам и облёта (сравнение кадров `off | on`, `MAE` / отсутствие видимых щелей, дыр и скачков цвета).
-3. **Геймплейная неизменность:** 24-часовой `npc-day-parity` на `dev-ubuntu` — побитовое совпадение.
-4. **Охранные проверки репозитория:** `BaseFormat.cmake` не тронут, `scripts/check.py run`, `scripts/engine_layers.py`, `scripts/debt.py check --base origin/main`, `scripts/commit_identity.py check`, `scripts/large_files.py check`.
+1. **Contracts CPU (`gothic-fartiles-contract`):**
+   -  `GWFT` v1: round-trip, check all header/index/boundary/damage errors, rollback.
+   - Simplification of `4×4` on dense synthetics (`g16`-equivalent): reduction of `> 4×` triangles, unlocking of internal seams 64 m **bit-matching** of all edges of the outer perimeter 256 m with L0 (0 slits and 0 T junctions) preservation of Material Boundaries and Alpha Card Test.
+   -  `FarTile ↔ Detail ↔ Outside` state machine: no frame with a hole or simultaneous display of tiles and children, correct `pending == 0`, correct `OPENGOTHIC_FAR_TILES=0`.
+2. **Measurements on Ryzen (RTX 3080, Vulkan `TEMPEST_OFFSCREEN=1`) on `NEWWORLD` ×1 and `g16`:**
+   -  `fartiles.wft` assembly: time, file size, triangle/machelter compression.
+   - `streaming-flythrough` and far panoramas (`OPENGOTHIC_FAR_TILES=0` vs `=1`):
+     - The reduction of `live_geom_bytes`, `reserved_geom_bytes`, `live_meshlets` and the number of `Far` publications by `g16`.
+     - No jumps in frame time during exchange `FarTile ↔ Detail`.
+     - Visual matching of panoramas and flybys (comparison of frames `off | on`, `MAE` / absence of visible slits, holes and jumps of color).
+3. **gameplay immutability:** 24- `npc-day-parity` on `dev-ubuntu` - a bit match.
+4. **Security checks of the repository:** `BaseFormat.cmake` untouched, `scripts/check.py run`, `scripts/engine_layers.py`, `scripts/debt.py check --base origin/main`, `scripts/commit_identity.py check`, `scripts/large_files.py check`.
 
-## Результаты
+## Results
 
-Проверено 2026-12-05 на Ryzen (AMD Ryzen 9 3950X, RTX 3080 10 ГБ, Vulkan `TEMPEST_OFFSCREEN=1`, GCC 15.2 `RelWithDebInfo`, `-Wall -Wconversion -Werror`) и `dev-ubuntu` (24ч геймплейный паритет).
+Tested 2026-12-05 on Ryzen (AMD Ryzen 9 3950X, RTX 3080 10 GB Vulkan `TEMPEST_OFFSCREEN=1`, GCC 15.2 `RelWithDebInfo`, `-Wall -Wconversion -Werror`) and `dev-ubuntu` (24gameplay parity).
 
-### 1. Сборка и CPU-контракты
+### 1. Build and CPU Contracts
 
-- Собраны без предупреждений: `Gothic2Notr`, `content-convert`, `gothic-fartiles-contract`, `gothic-wcb-contract`, `gothic-wcb-source-contract`, `gothic-world-catalogue-contract`.
-- Проверки границ слоёв `engine-platform-link`, `engine-rpg-link` (29 объектов) и ZenKit include guard (601 TU) пройдены.
-- `gothic-fartiles-contract`: **OK** (детерминизм, сокращение `> 4×` на синтетике `8×4` кусков, разблокировка внутренних швов 64 м, побитовое совпадение внешнего периметра 256 м с L0, сохранение альфа-тест карточек, `PackedMesh`, паритет `openHeader` + потокобезопасного `readTileMesh`, отказы `CookedSet` и порчи, гистерезис и выключатели).
-- `gothic-wcb-contract`, `gothic-wcb-source-contract`, синтетика `gothic-world-catalogue-contract`: **PASS**.
+- Gathered without warning: `Gothic2Notr`, `content-convert`, `gothic-fartiles-contract`, `gothic-wcb-contract`, `gothic-wcb-source-contract`, `gothic-world-catalogue-contract`.
+- Checking the boundaries of the `engine-platform-link`, `engine-rpg-link` (29 objects) and ZenKit include guard (601 TU) passed.
+- `gothic-fartiles-contract`: **OK** (determinism, reduction of `> 4×` on the synthetic `8×4` pieces, unlocking of the internal seams 64 m, bitwise matching of the outer perimeter 256 m with L0, saving alpha test cards, `PackedMesh`, parity `openHeader` + flow-safe `readTileMesh`, `CookedSet` failures and spoilage, hysteresis and switches).
+- `gothic-wcb-contract`, `gothic-wcb-source-contract`, synthetic `gothic-world-catalogue-contract`: **PASS**.
 
-### 2. Офлайн-сборка `fartiles.wft` и `verify-cooked-world`
+### 2. Offline `fartiles.wft` build and `verify-cooked-world`
 
-| Мир | Плитки (куски) | Треуг. L0 → FarTile | Сжатие | Размер `fartiles.wft` | `max_err` | Время сборки | `verify-cooked-world` |
+| Peace | Tiles (pieces) | Treug. L0 → FarTile | Compression | Size `fartiles.wft` | `max_err` | Assembly time | `verify-cooked-world` |
 |---|---:|---:|---:|---:|---:|---:|---|
-| `NEWWORLD ×1` | 37 (403) | 472 222 → 423 444 | ×1,12 | 31,1 МБ (29,7 МиБ) | 14,991 см | 0,41 с | PASS (3,2 с) |
-| `NEWWORLD g16` | 43 (463) | 7 556 000 → 2 110 378 | **×3,58** | 97,8 МБ (93,2 МиБ) | 14,996 см | 6,05 с | PASS (55,1 с) |
-| `ADDONWORLD g16` | — | 5 310 208 → 646 904 | **×8,21** | 35,6 МБ | ≤ 15 см | 4,71 с | PASS |
-| `DRAGONISLAND g16` | — | 1 468 000 → 185 259 | **×7,92** | 9,5 МБ | ≤ 15 см | 2,18 с | PASS |
-| `OLDWORLD g16` | — | 1 407 408 → 191 096 | **×7,37** | 11,1 МБ | ≤ 15 см | 0,81 с | PASS |
+| `NEWWORLD ×1` | 37 (403) | 472 222 → 423 444 | ×1,12 | 31,1 MB (29,7 MiB) | 14,991 cm | 0,41 s | PASS (3,2 s) |
+| `NEWWORLD g16` | 43 (463) | 7 556 000 → 2 110 378 | **×3,58** | 97,8 MB (93,2 MiB) | 14,996 cm | 6,05 s | PASS (55,1 s) |
+| `ADDONWORLD g16` | — | 5 310 208 → 646 904 | **×8,21** | 35,6 MB | ≤ 15 cm | 4,71 s | PASS |
+| `DRAGONISLAND g16` | — | 1 468 000 → 185 259 | **×7,92** | 9,5 MB | ≤ 15 cm | 2,18 s | PASS |
+| `OLDWORLD g16` | — | 1 407 408 → 191 096 | **×7,37** | 11,1 MB | ≤ 15 cm | 0,81 s | PASS |
 
-Примечание по `NEWWORLD g16`: непрозрачный ландшафт сжимается примерно в **15×** до плотности `×1` (например, `BARK_04` `0,96×`, `STEIN_03` `1,12×`, `WALDBODEN_03` `1,15×` от `×1`); остаток `2,11M` в основном составляют оригинальные оболочки крон леса 2002 года (`NW_NATURE_TREE*`) — пересекающиеся неманифолдные двусторонние звёзды (6–16 граней на ребро), закреплённые на `1 см` по правилу покрытия альфа-теста Д6.
+Note on `NEWWORLD g16`: opaque landscape shrinks to approximately **15×** before the density of `×1` (e.g `BARK_04` `0,96×`, `STEIN_03` `1,12×`, `WALDBODEN_03` `1,15×` from `×1`); the `2,11M` remnant is mainly made up of the original 2002 crown shells (`NW_NATURE_TREE*`)—crossing non-manifold bilateral stars (6–16 edges) fixed to `1 см` under the alpha D coating rule6.
 
-### 3. Профилированный облёт `streaming-flythrough` (Ryzen RTX 3080, 1280×720, `FRAME_PROFILE=ON`, `APP_CADENCE=ON`, `LOADPROBE=1`, `-nointro`)
+### 3. Profiled flyby `streaming-flythrough` (Ryzen RTX 3080, 1280×720, `FRAME_PROFILE=ON`, `APP_CADENCE=ON`, `LOADPROBE=1`, `-nointro`)
 
 #### `NEWWORLD g16` (`OPENGOTHIC_FAR_TILES=0` → `=1`)
 
-| Метрика | `FAR_TILES=0` (покусковой Far) | `FAR_TILES=1` (дальние плитки 4×4) | Эффект |
+| Metric | `FAR_TILES=0` (biting Far) | `FAR_TILES=1` (long-tiles 4×4) | The effect |
 |---|---:|---:|---:|
-| Полная GPU-память процесса (`run` / `fly`) | 3 567,9 / 3 567,9 МиБ | **2 684,3 / 2 813,7 МиБ** | **−883,6 / −754,2 МиБ (−24,8% / −21,1%)** |
-| `LandscapePages` used (`live_geom_bytes`) | 749,1 МиБ (785,5 МБ) | **443,5 МиБ** (416,5–469,4 МБ) | **−305,6 МиБ (−40,8%)** |
-| `LandscapePages` reserved / страниц | 755,4 МиБ (52 стр.) | **471,3–509,1 МиБ (33–35 стр.)** | **−32,6% … −37,6%** |
-| Живые мешлеты (`live_meshlets`) | 236 017 | **125 157 – 141 050** | **−40,2% … −47,0%** |
-| Мешлеты дальнего кольца (351–383 кусков) | ~176 000 | **13 594 – 16 398** (36–38 плиток) | **×11–13 меньше** |
-| `level_buffer_bytes` (кластерный LOD) | 12,44 МБ | **7,48 МБ** | **−39,8%** |
-| Публикаций `Far` до начала маршрута | 420 | **107** | **×3,9 меньше** |
-| Динамических обменов `FarTile ↔ Detail` (`run` / `fly`) | 0 | 51 / 50 (`p50 = 0,46 мс`, **`p99 = 2,38 мс`**, `max = 2,47 мс`) | без скачков |
-| Кадр `run` p50 / p99 | 5,003 / 5,896 мс | **5,016 / 5,892 мс** | `< 8,33 мс` (120 FPS) |
-| Кадр `fly` p50 / p99 | 5,021 / 6,257 мс | **5,010 / 7,453 мс** | `< 8,33 мс` (120 FPS) |
+| Complete GPU memory of the process (`run` / `fly`) | 3 567,9 / 3 567,9 MiB | **2 684,3 / 2 813,7 MiB** | **−883,6 / −754,2 MiB (−24,8% / −21,1%)** |
+| `LandscapePages` used (`live_geom_bytes`) | 749,1 MB (785,5 MB) | **443,5 MiB** (416,5–469,4 MB) | **−305,6 MiB (−40,8%)** |
+| `LandscapePages` reserved / page | 755,4 MIB (52 p.m.) | **471,3–509,1 MIB (33–35 p.m.)** | **−32,6% … −37,6%** |
+| Living smuglets (`live_meshlets`) | 236 017 | **125 157 – 141 050** | **−40,2% … −47,0%** |
+| Meshlets of the far ring (351–383 pieces) | ~176 000 | **13 594 – 16 398** (36–38 tiles) | **×11–13 less** |
+| `level_buffer_bytes` (cluster LOD) | 12,44 MB | **7,48 MB** | **−39,8%** |
+|  `Far` Publications Before the Route Begins | 420 | **107** | **×3,9 less** |
+| Dynamic exchanges `FarTile ↔ Detail` (`run` / `fly`) | 0 | 51 / 50 (`p50 = 0,46 мс`, **`p99 = 2,38 мс`**, `max = 2,47 мс`) | leap-free |
+| Frame `run` p50 / p99 | 5,003 / 5,896 ms | **5,016 / 5,892 ms** | `< 8,33 мс` (120 FPS) |
+| Frame `fly` p50 / p99 | 5,021 / 6,257 ms | **5,010 / 7,453 ms** | `< 8,33 мс` (120 FPS) |
 
 #### `NEWWORLD ×1` (`OPENGOTHIC_FAR_TILES=0` → `=1`)
 
-| Метрика | `FAR_TILES=0` | `FAR_TILES=1` | Эффект |
+| Metric | `FAR_TILES=0` | `FAR_TILES=1` | The effect |
 |---|---:|---:|---:|
-| `LandscapePages` used (`live_geom_bytes`) | 65,5 МиБ (6 стр.) | **51,7 МиБ (5 стр.)** | **−21,2%** |
-| Живые мешлеты (`live_meshlets`) | 20 649 | **15 795 – 16 398** (`tile_meshlets = 4 906 – 5 551`, 29–31 плитка) | **−20,6% … −23,5%** |
-| `level_buffer_bytes` | 1,25 МБ | **0,84 МБ** | **−32,5%** |
-| Публикаций `Far` до начала маршрута | 360 | **116** | **×3,1 меньше** |
-| Обмены `FarTile ↔ Detail` | 0 | `p99 = 1,96 мс` | без скачков |
-| Кадр `run` / `fly` p99 | 5,904 / 5,910 мс | **5,951 / 7,580 мс** | `< 8,33 мс` |
+| `LandscapePages` used (`live_geom_bytes`) | 65,5 MIB (6 p.m.) | **51,7 MIB (5 p.m.)** | **−21,2%** |
+| Living smuglets (`live_meshlets`) | 20 649 | **15 795 – 16 398** (`tile_meshlets = 4 906 – 5 551`, 29–31 tile) | **−20,6% … −23,5%** |
+| `level_buffer_bytes` | 1,25 MB | **0,84 MB** | **−32,5%** |
+|  `Far` Publications Before the Route Begins | 360 | **116** | **×3,1 less** |
+| Exchanges `FarTile ↔ Detail` | 0 | `p99 = 1,96 мс` | leap-free |
+| Frame `run` / `fly` p99 | 5,904 / 5,910 ms | **5,951 / 7,580 ms** | `< 8,33 мс` |
 
-### 4. Визуальная сверка `streaming-shots` (RTX 3080 Vulkan `1280×720`, `FAR_TILES=0` vs `=1`)
+### 4. Visual reconciliation `streaming-shots` (RTX 3080 Vulkan `1280×720`, `FAR_TILES=0` vs `=1`)
 
-| Точка съёмки | `NEWWORLD g16` (`MAE` / `px>5` или `px>20`) | `NEWWORLD ×1` (`MAE` / max) |
+| Point of view | `NEWWORLD g16` (`MAE` / `px>5` or `px>20`) | `NEWWORLD ×1` (`MAE` / max) |
 |---|---|---|
 | `perf-market` | `0,000 / 255` (`px>5 = 0,00%`) | `0,000 / 255` |
 | `perf-harbour` | `0,001 / 255` (`px>5 = 0,00%`) | `0,001 / 255` |
 | `perf-forest` | `0,001 / 255` (`px>5 = 0,00%`) | `0,000 / 255` (`max = 0,0`) |
-| `perf-market-teleport` | `0,339 / 255` (`px>5 = 0,00%`, `max = 5,0`) — ноль кадров с дырой | `0,009 / 255` (`max = 3,0`) |
-| `perf-island` (панорама 300–800 м) | `0,667 / 255` (`px>20 = 0,76%`) — визуально проверено, без щелей, дыр и скачков цвета | `0,020 / 255` (`px>20 = 0,01%`) |
+| `perf-market-teleport` | `0,339 / 255` (`px>5 = 0,00%`, `max = 5,0`) — zero-frame | `0,009 / 255` (`max = 3,0`) |
+| `perf-island` (panorama 300–800 m) | `0,667 / 255` (`px>20 = 0,76%`) — visually checked, without gaps, holes and jumps of color | `0,020 / 255` (`px>20 = 0,01%`) |
 
-На `streaming-shots` `g16` пик `page_used_bytes` снизился с `749,1` до `504,0 МиБ` (`−32,7%`, в `perf-market` `749,1 → 410,1 МиБ`, `−45,3%`), страниц `52 → 37`, публикаций `463 → 242` (`−47,7%`).
+ `streaming-shots` `g16` peak `page_used_bytes` drops from `749,1` to `504,0 МиБ` (`−32,7%`,  `perf-market` `749,1 → 410,1 МиБ`, `−45,3%`), `52 → 37` pages, publications `463 → 242` (`−47,7%`).
 
-### 5. Геймплейный паритет (`dev-ubuntu`)
+### 5. Gameplay parity (`dev-ubuntu`)
 
-- `BENCH_HOST=dev-ubuntu bash scripts/bench.sh npc-day-parity`: **PASS** (`exit 0`, 202 с, точные счётчики боя `12869 / 1267 / 2`).
+- `BENCH_HOST=dev-ubuntu bash scripts/bench.sh npc-day-parity`: **PASS** (`exit 0`, 202 s, exact battle counters `12869 / 1267 / 2`).
 
-### 6. Исправления по ревью Codex (#2055)
+### 6. Audit corrections Codex (#2055)
 
-Ревью Codex пришло после мержа #2055. Все три замечания подтвердились по коду и исправлены следующим PR:
+ Codex revue comes after merz #2055. All three comments were confirmed by code and corrected by the following PR:
 
-- **P1, дыры при обмене.** Плитка снималась, как только были готовы её `Near`-куски, и сразу при телепорте, хотя `Far`-куски той же плитки ещё паковались и публиковались по одному за кадр. Теперь плитка уходит, только когда готов каждый кусок не в `Outside` (`farTileSwapReady`, контракт `testSwapWaitsForEveryCell`). Ожидающие `Far`-куски идут с приоритетом ближнего кольца.
-- **P1, изменённый GLB куска.** `checkFarTileBundle` не смотрел на `CookedSet::stale`: после правки GLB с теми же итогами меша старые плитки показывали бы вдали геометрию до правки. Теперь такой набор отклоняется, как у `cloth.wcl` и `collision.wcol`.
-- **P2, эталон L0.** Явный `OPENGOTHIC_FAR_TILES=1` обходил защиту `OPENGOTHIC_CLUSTER_LOD_PX=0`. Проверка порога теперь идёт первой; сочетание покрыто контрактом.
+- **P1, squash.** The tile was removed as soon as its `Near` pieces were ready, and immediately at the teleport, although `Far` pieces of the same tile were still packed and published one per frame. Now the tile only leaves when each piece is finished not in `Outside` (`farTileSwapReady`, contract `testSwapWaitsForEveryCell`). Expectant `Far` pieces go with near-ring priority.
+- **P1, modified GLB piece.** `checkFarTileBundle` I didn't look at `CookedSet::stale`: after editing GLB with the same results of the mesh, the old tiles would show geometry in the distance before editing. This is a set that is rejected as in `cloth.wcl` and `collision.wcol`.
+- **P2, standard L0.** A clear `OPENGOTHIC_FAR_TILES=1` bypassed the defense `OPENGOTHIC_CLUSTER_LOD_PX=0`. Threshold check now goes first; contract.
 
-### 7. Интеграция в `cook-world` и `world_cook.py` (2026-12-06)
+### 7. Integration into `cook-world` and `world_cook.py` (2026-12-06)
 
-- `content-convert cook-world` теперь собирает `fartiles.wft` автоматически после `cookWorldChunks` (отключается `--no-far-tiles`), а `content-convert stress-base` строит его при любом `subdivide` (включая `×1`, отключается `--no-far-tiles`). `verify-cooked-world` проверяет `fartiles.wft` вместе с `.wcb` и `cloth.wcl`.
-- `scripts/content/world/world_cook.py` (`world_edit.py build` / `build-region` / `cook`) публикует `fartiles.wft` атомарно до записи `chunks.wci`, пропускает запись при совпадении байт и удаляет файл без конвертера или при очистке набора. Проверено `test_world_edit.py` (включая реальный `cook-world` + `verify-cooked-world` на `NEWWORLD`).
-- Побитный кросс-платформенный детерминизм ARM64 (`AppleClang`) ↔ x86-64 (`GCC 15.2`): `NEWWORLD ×1` (`31 102 872` байт, 37 плиток) и `NEWWORLD g16` (`97 766 616` байт, 43 плитки, `2 110 378` треуг., `max_err 14,996 см`) совпали до байта.
+- `content-convert cook-world`  `fartiles.wft` is automatically collected after `cookWorldChunks` ( `--no-far-tiles`),  `content-convert stress-base` builds it on any `subdivide` (including `×1`, shuts down `--no-far-tiles`). `verify-cooked-world`  `fartiles.wft` is tested with `.wcb` and `cloth.wcl`.
+- `scripts/content/world/world_cook.py` (`world_edit.py build` / `build-region` / `cook`) publishes `fartiles.wft` atomically before the `chunks.wci` write, skips the record when the bytes match, and deletes the file without a converter or when cleaning the set.  `test_world_edit.py` tested (including real `cook-world` + `verify-cooked-world` on the `NEWWORLD`).
+- Broken cross-platform determinism ARM64 (`AppleClang`) ↔ x86-64 (`GCC 15.2`): `NEWWORLD ×1` (`31 102 872` bytes 37 tiles) and `NEWWORLD g16` (`97 766 616` bytes, 43 tiles `2 110 378` triug., `max_err 14,996 см`) matched to byte.
 
-### 8. Замер Metal на Mac (Apple M1 Pro, 16-core GPU, Metal 4, `1280×720` / Retina `2560×1440`, 2026-12-06)
+### 8. Measurement of Metal by Mac (Apple M1 Pro, 16-core GPU, Metal 4, `1280×720` / Retina `2560×1440`, 2026-12-06)
 
 #### `NEWWORLD g16` (`streaming-flythrough`, `FAR_TILES=0` → `=1`)
 
-| Метрика (Metal, Apple M1 Pro) | `FAR_TILES=0` | `FAR_TILES=1` | Эффект |
+| Metric (Metal, Apple M1 Pro) | `FAR_TILES=0` | `FAR_TILES=1` | The effect |
 |---|---:|---:|---:|
-| `LandscapePages` used (`live_geom_bytes`) | 576,2 МиБ | **305,6 – 347,1 МиБ** | **−39,8% … −47,0%** |
-| `LandscapePages` reserved / страниц | 581,1 МиБ (52 стр.) | **352,6 – 391,7 МиБ (32–35 стр.)** | **−32,6% … −39,3%** |
-| GPU working set (`tex_device_usage_bytes`, `run`/`fly`) | 1 245,4 / 1 245,5 МиБ | **1 015,6 / 1 052,9 МиБ** | **−229,8 / −192,6 МиБ** |
-| Живые мешлеты (`live_meshlets`) | 236 017 | **125 160 – 141 053** (`tile_meshlets = 13 595 – 16 401`) | **−40,2% … −47,0%** |
-| `level_buffer_bytes` | 12,46 МБ | **7,36 МБ** | **−40,9%** |
-| Обмены `FarTile ↔ Detail` (`run` / `fly`) | 0 | 51 / 50 (`p50 = 0,36 / 0,23 мс`, `p99 = 5,22 / 2,13 мс`) | без дыр |
-| Кадр `appcadence` p50 / p95 / p99 | 15,01 / 16,77 / 21,10 мс (69,6 FPS) | **14,36 / 18,21 / 24,94 мс (68,2 FPS)** | на уровне контроля |
+| `LandscapePages` used (`live_geom_bytes`) | 576,2 MiB | **305,6 – 347,1 MiB** | **−39,8% … −47,0%** |
+| `LandscapePages` reserved / page | 581,1 MIB (52 p.m.) | **352,6 – 391,7 MIB (32–35 p.m.)** | **−32,6% … −39,3%** |
+| GPU working set (`tex_device_usage_bytes`, `run`/`fly`) | 1 245,4 / 1 245,5 MiB | **1 015,6 / 1 052,9 MiB** | **−229,8 / −192,6 MiB** |
+| Living smuglets (`live_meshlets`) | 236 017 | **125 160 – 141 053** (`tile_meshlets = 13 595 – 16 401`) | **−40,2% … −47,0%** |
+| `level_buffer_bytes` | 12,46 MB | **7,36 MB** | **−40,9%** |
+| Exchanges `FarTile ↔ Detail` (`run` / `fly`) | 0 | 51 / 50 (`p50 = 0,36 / 0,23 мс`, `p99 = 5,22 / 2,13 мс`) | holeless |
+| Frame `appcadence` p50 / p95 / p99 | 15,01 / 16,77 / 21,10 ms (69,6 FPS) | **14,36 / 18,21 / 24,94 ms (68,2 FPS)** | control-level |
 
-На **`NEWWORLD ×1` (Metal):** `LandscapePages` used `50,4 → 38,6–40,6 МиБ` (`−19,4% … −23,4%`), страниц `6 → 5`, `live_meshlets` `20 649 → 15 791–16 428`, `level_buffer_bytes` `1,28 → 0,87 МБ` (`−32,0%`), `appcadence` p50 `16,67 → 13,36 мс` (`59,1 → 74,5 FPS`), обмены `p99 = 1,21 / 1,38 мс`.
+On **`NEWWORLD ×1` (Metal):** `LandscapePages` used `50,4 → 38,6–40,6 МиБ` (`−19,4% … −23,4%`),  `6 → 5`, `live_meshlets` `20 649 → 15 791–16 428`, `level_buffer_bytes` `1,28 → 0,87 МБ` (`−32,0%`), `appcadence` p50 `16,67 → 13,36 мс` (`59,1 → 74,5 FPS`), exchanges `p99 = 1,21 / 1,38 мс`.
 
-#### Детерминированный `streaming-shots` и приёмка вида (`g16` Metal)
+#### Deterministic `streaming-shots` and Species Acceptance (`g16` Metal)
 
-- `perf-market` `MAE = 0,000/255`, `perf-harbour` `0,000/255` (`max = 0,0`), `perf-forest` `0,000/255` (`max = 0,0`), `perf-island` (панорама 300–800 м) **`MAE = 0,008/255`** (`px>20 = 0,00%`), `perf-market-teleport` (кадр сразу после телепорта за 200 км без `streaming wait`) **`MAE = 0,000/255`** (0 дыр).
-- **Приёмка вида пользователем (2026-12-06):** приняты пары панорам (`perf-island-det-pair.png`, `perf-market-teleport-det-pair.png`, `pano-far-pair.png`, `pano-near-pair.png`) и склеенные клипы облёта (`fly-pullback-pair.mp4`, `fly-route-pair.mp4`) в `~/.local/share/gothic-ai/d6-far-tiles-mac/accept/`.
+- `perf-market` `MAE = 0,000/255`, `perf-harbour` `0,000/255` (`max = 0,0`), `perf-forest` `0,000/255` (`max = 0,0`), `perf-island` (panorama 300–800 m) **`MAE = 0,008/255`** (`px>20 = 0,00%`), `perf-market-teleport` (frame immediately after teleport for 200 km without `streaming wait`) **`MAE = 0,000/255`** (0 holes).
+- **User acceptance (2026-12-06):** pairs of panoramas (`perf-island-det-pair.png`, `perf-market-teleport-det-pair.png`, `pano-far-pair.png`, `pano-near-pair.png`) and glued flyby clips (`fly-pullback-pair.mp4`, `fly-route-pair.mp4`) in `~/.local/share/gothic-ai/d6-far-tiles-mac/accept/`.
 
-### 9. Проверка MSVC x64 (`ryzen-win`) и самостоятельного острова (2026-12-06)
+### 9.  MSVC x64 (`ryzen-win`) and independent island check (2026-12-06)
 
-- **`ryzen-win` (Windows 11 x64, MSVC 19.50 / Ninja, RTX 3080 Vulkan):** все затронутые файлы (`worldfartilebundle.cpp`, `worldfartilebuild.cpp`, `landscapefartiles.cpp`, `worldview.cpp`, `worldcook.cpp`, `stressbase.cpp`), `engine-platform-link.exe`, `engine-island.exe` (28 объектов проверены, включая `worldfartilebundle.cpp.obj`) и `gothic-fartiles-contract.exe` собраны без ошибок; `gothic-fartiles-contract.exe` — **OK**; `engine-island.exe` прогнан на RTX 3080 Vulkan (521 кадр, медиана 2 мс, p95 2 мс; остановка на `shot` из-за Session 0 без интерактивного рабочего стола). На `main` при сборке MSVC также выявлены три сторонние регрессии (`Tempest/Engine/ui/dialog.h`, `common/society/combat.h:86`, `common/testbench_society_export.cpp:313` — не относятся к этой задаче).
-- **MacBook (`AppleClang` ARM64):** `gothic-island-program-test` — **PASS** (`835` проверок, `passed: true`), `engine-island` и `engine-platform-link` — 28/29 объектов проверены, `engine_layers.py` и ZenKit guard (605 TU) — PASS.
+- **`ryzen-win` (Windows 11 x64, MSVC 19.50 / Ninja, RTX 3080 Vulkan):** all affected files (`worldfartilebundle.cpp`, `worldfartilebuild.cpp`, `landscapefartiles.cpp`, `worldview.cpp`, `worldcook.cpp`, `stressbase.cpp`), `engine-platform-link.exe`, `engine-island.exe` (28 objects verified, including `worldfartilebundle.cpp.obj`) and `gothic-fartiles-contract.exe` built error-free; `gothic-fartiles-contract.exe` — **OK**; `engine-island.exe` run on RTX 3080 Vulkan (521 frame median 2 ms, p95 2 ms; stop to `shot` due to Session 0 without interactive desktop). On `main`, three third-party regressions were also detected during the MSVC assembly (`Tempest/Engine/ui/dialog.h`, `common/society/combat.h:86`, `common/testbench_society_export.cpp:313` - not related to this task).
+- **MacBook (`AppleClang` ARM64):** `gothic-island-program-test` — **PASS** (`835` checks `passed: true`), `engine-island` and `engine-platform-link` — 28/29 facilities checked `engine_layers.py` and ZenKit guard (605 TU) — PASS.

@@ -1,116 +1,110 @@
-# Ближний объёмный ковёр дернины: виртуальные слои (Raymarched Parallax Shells)
+# Near-Thumb Sod Carpet: Virtual Layers (Raymarched Parallax Shells)
 
-Исследование и план эксперимента, 2026-12-07. Продолжает [систему травы](../2026-11-14-grass-system/README.md) и [землю луга](../2026-11-14-meadow-ground/README.md).
+Research and experimental plan, 2026-12-07. Continues [grass-system](../2026-11-14-grass-system/README.md) and [grassland](../2026-11-14-meadow-ground/README.md).
 
-## 1. Цель
+## 1. Goal
 
-Сделать ближний растительный ковёр под нашими 3D-травинками (слой дернины `sward`, радиус 0–10 м от камеры) по-настоящему объёмным и пушистым, чтобы земля в просветах между травинками и у ног героя перестала читаться плоской текстурой.
+Make the near vegetable carpet under our 3D grass grasses (the `sward` sod layer, the radius of 0–10 m from the camera) really voluminous and fluffy, so that the ground in the gaps between the blades of grass and at the hero’s feet ceases to be read with a flat texture.
 
-Ограничения:
-- **тон и палитра** принятого луга сохраняются, без ступени на границе 6–10 м;
-- **без `discard` и геометрического овердро** — один полигон земли, сохраняется Early-Z (травинки рисуются раньше земли), работает одинаково на Vulkan и Apple Metal;
-- **без мерцания под TAA** и без изменения формата базы, отпечатка и размера `BucketGpu` (176 байт);
-- **управляемость:** включается полем `ground.carpet` в `materials.json`, выключается переменной `OPENGOTHIC_GRASS_CARPET=0` для чистого A/B-сравнения.
+Limitations:
+- **pitch** the accepted meadows are preserved, without a step on the boundary 6–10 m;
+- **without `discard` and geometric overdrop** — one landfill, Early-Z is retained (grass is drawn before the ground), runs the same on Vulkan and Apple Metal;
+- **flickerlessly TAA** and without changing the format of the base, print and size of `BucketGpu` (176 bytes);
+- **manageability:** is turned on by `ground.carpet` field in `materials.json`, switched off by `OPENGOTHIC_GRASS_CARPET=0` variable for pure A/B comparison.
 
-## 2. Как устроен ковёр на деле — эталон с числами
+## 2. How the carpet is actually arranged - a standard with numbers
 
-Под стоящими стеблями луговой травы лежит плотная многоярусная подстилка толщиной **5–7 см**:
-- **0–1 см:** тёмная влажная почва/перегной, корни и прижатое основание мха;
-- **1–3 см:** плотные подушки мха, переплетённый прошлогодний сухостой и базальные розетки;
-- **3–5 см:** широкие горизонтальные и наклонные листья клевера, мелкого подорожника, согнутые низкие травинки;
-- **5–6,5 см:** верхние листики клевера, верхушки мшистых побегов и торчащие соломинки.
+Under the standing stems of meadow grass lies a dense multi-tiered litter thick **5–7 cm**:
+- **0–1 cm:** dark moist soil/humus, roots and pressed base of moss;
+- **1–3 cm:** dense moss cushions, intertwined last year's dry and basal rosettes;
+- **3–5 cm:** wide horizontal and inclined leaves of clover, small plantain, bent low blades of grass;
+- **5–6,5 cm:** top leaves of clover, tops of mossy shoots and sticking straws.
 
-Геометрия взгляда в 3rd-person (игровая камера 1,6–2,2 м над землёй, разрешение 2560×1440):
-- На расстоянии **1,5–4 м** (под ногами героя) угол к земле составляет **25–75°** (`N·V` ≈ 0,42–0,96), 1 пиксель экрана ≈ 0,15–0,30 см.
-- При толщине ковра **6 см** параллакс-сдвиг верхнего среза относительно почвы достигает **2–10 см (10–35 пикселей)** — объём мгновенно читается в движении и при повороте камеры.
-- На пологих углах дальше **8–10 м** (`N·V < 0,25`) землю уже на 60–95 % закрывают 3D-травинки ([2026-11-18-grass-volume](../2026-11-18-grass-volume/README.md)), поэтому виртуальный объём там не нужен и плавно сходит к плоскому `sward`.
+Geometry of gaze in 3rd-person (gaming camera 1,6–2,2 m above the ground, resolution 2560×1440):
+- At the distance **1,5–4 m** (under the feet of the hero), the angle to the ground is **25–75°** (`N·V` ≈ 0,42–0,96), 1 screen pixel ≈ 0,15–0,30 cm.
+- With the thickness of the carpet **6 cm** parallax shift of the upper section relative to the soil reaches **2–10 cm (10–35 pixels)** - the volume is instantly read in motion and when you turn the camera.
+- At gentle angles beyond **8–10 m** (`N·V < 0,25`), the earth is already 60–95 % closed by 3D grass grasslands ([2026-11-18-grass-volume](../2026-11-18-grass-volume/README.md)), so the virtual volume is not needed there and smoothly descends to a flat one `sward`.
 
-## 3. Как решают в отрасли и какие ловушки
+## 3. How the industry decides and what traps
 
-| Способ | Суть | Плюсы | Ловушки |
+| Approach | Essence | Pluses | Pitfalls |
 |---|---|---|---|
-| **Геометрические оболочки (Shell Fur, Lengyel 2001)** | Рисовать меш земли N раз поверх со сдвигом и `discard` | Настоящий силуэт на краях | Овердро ×N, на Apple Metal `discard` отключает HSR, тяжело стыкуется с мешами Готики |
-| **POM (heightfield)** | Луч по карте высот `orm.b` в одном проходе | Очень дёшево, без новых текстур | Heightfield — сплошная корка без пустот под нависающими листьями; на траве >5 см даёт «ступеньки» |
-| **Виртуальные слои (Raymarched Parallax Shells)** | 5–6 горизонтальных срезов (slabs) 3D-ковра проходятся лучом **внутри одного фрагментного шейдера** front-to-back по альфе | Настоящие просветы и нависающие листья (клевер/мох над тёмной почвой), без `discard`, Early-Z цел, дружелюбно к Metal и Vulkan | 1) Тонкий срез пропускает горизонтальные листья → печём **толстые плиты (slabs)**; 2) Атлас 2×2 даёт кровотечение мипов на швах → используем **отдельные текстуры в bindless-массиве** с аппаратным `REPEAT`; 3) Чёрная кайма на краях альфы в DXT5 → обязательная **дилатация RGB** в прозрачные тексели на каждом мипе; 4) «Этажерка» на скользящих углах → ограничитель наклона `view.xz / (view.y + offset)` и плавное затухание глубины к 6–10 м |
+| **Geometric sheaths (Shell Fur, Lengyel 2001)** | Draw a mix of earth N times over with shift and `discard` | A real silhouette on the edges | Overdrop ×N, Apple Metal `discard` shuts down HSR, hard to dock with Gothic messes |
+| **POM (heightfield)** | Beam on the `orm.b` altitude map in one pass | Very cheap, without new textures | Heightfield — solid-crust leaf-hole; grassy >5 cm gives "steps" |
+| **Virtual layers (Raymarched Parallax Shells)** | 5–6 horizontal sections (slabs) 3D- Carpets are beamed **inside shader** front-to-back alpha | Real lumens and overhanging leaves (clover/moss over dark soil), without `discard`, Early-Z intact, Metal friendly and Vulkan | 1) Thin slice misses horizontal leaves → stove **plate-plate (slabs)**; 2)  2×2 atlas gives bleeding of mips at seams → use **individual textures in a bindless array** with hardware `REPEAT`; 3) Black border on alpha edges in DXT5 → mandatory **dilatation RGB** in transparent texels on each mipe; 4) "Floor" at sliding corners → `view.xz / (view.y + offset)` tilt limiter and smooth attenuation of depth to 6–10 m |
 
-## 4. Что умеет наш движок — по коду
+## 4. What our engine can do is code
 
-- `OpenGothic/common/resources_textures.cpp`: `implLoadMaterialTexture(..., TextureKind::Color)` уже принимает `TextureFormat::DXT5` (BC3 RGBA с полной 8-битной альфой) и автоматически ставит текстуры под управление стриминга (`implTextureDemand`).
-- `OpenGothic/common/graphics/drawbuckets.cpp`: слои `ground` кладут свои тройки `{albedo, normal, orm}` в bindless-массив `fringeMaps` с аппаратным `REPEAT` и полными мипами — никаких швов атласа.
-- `OpenGothic/common/graphics/drawbuckets.h` и `OpenGothic/shader/scene.glsl`: в конце `BucketGpu` есть свободное поле `uint32_t padding` (выравнивание до 144 байт), а в `flags` свободен бит `BK_CARPET = 0x4000000`. В 32 бита `BucketGpu::carpet` без изменения размера структуры упаковываются: смещение срезов от `fringeTex` (3 бита), число срезов (3 бита, 2..6), толщина ковра в 0,25 мм (10 бит, до 25,5 см) и размер тайла в см (16 бит).
-- `OpenGothic/shader/grass/grass_layers.glsl`: вызывается в G-буфере ландшафта (`main.frag`), уже имеет `pos`, `normal`, `dpdx`, `dpdy`, `scene.camPos`, `scene.sunDir` и `fringeTexture`.
-- Запекание ассетов: `scripts/content/mesh3d/blender/meadow_patch.py` и `grass_patch.py` уже пекут бесшовный 3D-тор луга в Blender Cycles на Metal GPU, а `character_tool.body.dds.bc3` уже умеет сжимать RGBA в DXT5.
+- `OpenGothic/common/resources_textures.cpp`: `implLoadMaterialTexture(..., TextureKind::Color)` already accepts `TextureFormat::DXT5` (BC3 RGBA with full 8-bit alpha) and automatically puts textures under streaming control (`implTextureDemand`).
+- `OpenGothic/common/graphics/drawbuckets.cpp`: layer `ground` lay down their threes `{albedo, normal, orm}` in bindlesssmack `fringeMaps` hardware-wise `REPEAT` and full mips -- no satin stitches.
+- `OpenGothic/common/graphics/drawbuckets.h`  `OpenGothic/shader/scene.glsl`: at the end of `BucketGpu` there is a free field `uint32_t padding` (alignment to 144 bytes), and in `flags` there is a free bit `BK_CARPET = 0x4000000`. In 32, the `BucketGpu::carpet` bits are packed without changing the size of the structure: the shift of slices from `fringeTex` (3 bit) number of slices (3 bit, 2.6), carpet thickness in 0,25 mm (10 bit up to 25,5 cm) and tile size in cm (16 bit).
+- `OpenGothic/shader/grass/grass_layers.glsl`: is called in the G landscape buffer (`main.frag`), it already has `pos`, `normal`, `dpdx`, `dpdy`, `scene.camPos`, `scene.sunDir`, and `fringeTexture`.
+- Assets baking: `scripts/content/mesh3d/blender/meadow_patch.py` and `grass_patch.py` already bake seamless 3D torus meadows in Blender Cycles on Metal GPU,  `character_tool.body.dds.bc3` is already able to compress RGBA into DXT5.
 
-## 5. Способ сделать
+## 5. Way to do it
 
-### 5.1. Запекание 6 срезов в Blender (`meadow_carpet.py` + `landscape_meadow_carpet.py`)
-Бесшовный тор 2×2 м (разрешение среза 1024×1024 → **2 мм/тексель**, та же плотность, что у текущего `sward` 2048² на 4 м; память ~1,33 МБ на DXT5-текстуру).
-Состав 3D-ковра толщиной **6,0 см**:
-- почва `sparse_grass` + мелкие камешки у земли (`0..0,8 см`);
-- плотные 3D-подушки мха из мелких ветвящихся побегов и бархатистых кочек (`0,3..2,8 см`);
-- 3D-розетки трёхлистного клевера (чашевидные листики со светлым рисунком на тонких черешках) и мелкие широколистные розетки (`1,2..5,2 см`);
-- примятые сканы пучков `grass_medium_01` под наклоном 15–55° (`0,5..5,8 см`);
-- переплетённые сухие стебли (`0,4..4,8 см`).
+### 5.1. Burning 6 slices in Blender (`meadow_carpet.py` + `landscape_meadow_carpet.py`)
+Seamless torus 2×2 m (slice resolution 1024×1024 → **2 mm/texel**, the same density as the current `sward` 2048² on 4 m;  ~1,33 MB memory on DXT5 texture).
+The composition of the 3D carpet is thick **6,0 cm**:
+- soil `sparse_grass` + small stones near the ground (`0..0,8 см`);
+- dense 3D-pillows of moss from small branching shoots and velvety buds (`0,3..2,8 см`);
+- 3D-sockets of three-leaf clover (cup leaves with a light pattern on thin petals) and small broad-leaf sockets (`1,2..5,2 см`);
+- tilt-up scans of `grass_medium_01` beams 15–55° (`0,5..5,8 см`);
+- entwined (`0,4..4,8 см`).
 
-**Шесть толстых плит (slabs):**
-- `slice_0` (непрозрачный пол): `z < 1,0 см` (почва, корни, основание мха);
-- `slice_1..slice_5` (RGBA с прозрачностью): `[1,0..2,0]`, `[2,0..3,0]`, `[3,0..4,0]`, `[4,0..5,0]`, `[5,0..6,8] см`.
+**Six thick slabs (slabs):**
+- `slice_0` (opaque floor:) `z < 1,0 см` (soil, roots, moss base);
+- `slice_1..slice_5` (RGBA transparently): `[1,0..2,0]`, `[2,0..3,0]`, `[3,0..4,0]`, `[4,0..5,0]`, `[5,0..6,8] см`.
 
-Клиппинг выполняется на уровне шейдера Cycles только для **Camera Ray** (`Light Path -> Is Camera Ray`): камера видит строго свою плиту `[z_min, z_max]`, а проход `light` (небесный свет / AO) видит **весь 3D-ковёр целиком**, поэтому нижние слои получают физически достоверное затенение от верхних листьев.
+Clipping is performed at the level of the shader Cycles only for **Camera Ray** (`Light Path -> Is Camera Ray`): the camera sees strictly its `[z_min, z_max]`, a the `light` (Heavenly Light/ AO) passage sees **whole 3D carpet**, so the lower layers get a physically authentic shading from the upper leaves.
 
-Постобработка в Python:
-- единая цветовая калибровка к среднему цвету луга (композит срезов `5..0` при взгляде сверху совпадает по среднему линейному цвету с `sward`);
-- альфа-взвешенное усреднение мипов в линейном свете + дилатация RGB в прозрачные пиксели на каждом мип-уровне (убирает тёмные каймы при фильтрации DXT5);
-- для каждого среза записывается `slice_N_albedo.dds` (DXT5 RGBA) и `slice_N_normal.dds` (DXT5nm).
+Post-employment Python:
+- uniform color calibration to the average color of the meadow (the composite of `5..0` slices when viewed from above coincides with the average linear color with the `sward`);
+- alpha-weighted linear light average of mips + dilatation of RGB into transparent pixels at each mip level (removes dark edges when filtered DXT5);
+-  `slice_N_albedo.dds` (DXT5 RGBA) is recorded for each slice, and `slice_N_normal.dds` (DXT5nm).
 
-### 5.2. Шейдер виртуальных слоёв (`grass_layers.glsl`)
-Когда на материале стоит `BK_CARPET`, `sward == true` и расстояние до камеры `d < 10 м` (полная глубина на `0..6 м`, плавный спад `6..10 м`):
-1. Строим локальный тангенциальный базис на плоскости земли (`gn`), переводим направление на камеру `V` в горизонтальный сдвиг с ограничителем пологих углов: `offsetPerCm = -viewHoriz / (max(NdotV, 0.0) + 0.30)`.
-2. Проходим слои сверху вниз (`i = count-1 .. 1`), сдвигая UV от верхнего слоя (0 см вглубь, на плоскости полигона) до пола (`depthCm` вглубь), собираем цвет и нормаль front-to-back по альфе с ранним выходом при `accA >= 0.96`. Остаток прозрачности заполняет `slice_0` (тёмный пол на глубине `depthCm`).
-3. **Самозатенение от солнца:** из средней высоты попадания `hitLayer` делаем 1–2 выборки в верхних слоях со сдвигом по `scene.sunDir` — листья клевера и кочки мха отбрасывают мягкие микро-тени на нижний мох и почву.
-4. **Глубинное AO:** нижние слои автоматически темнее по AO (`mix(FloorAo, 1.0, hitFrac)`), шероховатость матовая (`~0.92`).
-5. **Плавный стык:** на `6..10 м` глубина уходит в 0 и результат плавно смешивается со стандартным `sward` — никаких швов, на 10+ м цена равна нулю.
+### 5.2. Shader of virtual layers (`grass_layers.glsl`)
+When the material is `BK_CARPET`, `sward == true` and the distance to the camera `d < 10 м` (full depth at `0..6 м`, smooth decline `6..10 м`):
+1. Build local tangential basis on the ground plane (`gn`), transfer direction to the `V` camera in a horizontal shift with a gently angle limiter: `offsetPerCm = -viewHoriz / (max(NdotV, 0.0) + 0.30)`.
+2. We pass the layers from top to bottom (`i = count-1 .. 1`), shifting UV from the upper layer (0 cm deep, on the plane of the polygon) to the floor (`depthCm` deep), collect the color and normal front-to-back alpha with early output at the time of the test `accA >= 0.96`. The remaining transparency is filled with `slice_0` (dark floor at depth `depthCm`).
+3. **Self-shading from the sun:** from the average height of `hitLayer` hit, we make 1–2 samples in the upper layers with a shift over `scene.sunDir` - clover leaves and moss hems cast soft micro-shadows on the lower moss and soil.
+4. **Deep AO:** the lower layers are automatically darker in AO (`mix(FloorAo, 1.0, hitFrac)`), roughness matte (`~0.92`).
+5. **Smooth joint:**  `6..10 м` depth goes to 0 and the result smoothly mixes with standard `sward` - no seams, on 10+ m the price is zero.
 
-## 6. Способ приёмки
+## 6. Acceptance procedure
 
-Объём ковра принимается **по парам кадров и клипу движения** (поворот камеры вокруг героя):
-- **A/B на одном и том же билде и наборе `meadow-carpet-1`:** `OPENGOTHIC_GRASS_CARPET=0` (плоский `sward`) против `OPENGOTHIC_GRASS_CARPET=1` (виртуальные 6 слоёв), а также сверка с текущим `working-47`.
-- **Кадры:** `feet` (крупно под сапоги героя), `meadow-1`, `meadow-2`, `game-short` (короткая дернина), `bare-low` (край лысины), `game-verge-across` (стык с дорогой).
-- **Клип:** `meadow-turn` (полный круг игровой камеры вокруг героя — проверяем плавность параллакса, отсутствие расслоения, мерцания TAA и шва на 6–10 м).
-- **Цена:** отдельный замер на Ryzen (когда доступен Linux Ryzen), проверка укладки в ограждение 1,5 мс.
+The volume of the carpet is taken by **pairs of frames and motion clip** (camera rotation around the hero):
+- **A/B on the same build and set `meadow-carpet-1`:** `OPENGOTHIC_GRASS_CARPET=0` (flat `sward`) vs. `OPENGOTHIC_GRASS_CARPET=1` (virtual 6 layers) and checking with current `working-47`.
+- **Footage:** `feet` (large under the boots of the hero), `meadow-1`, `meadow-2`, `game-short` (short sod), `bare-low` (bald edge), `game-verge-across` (junction with the road).
+- **clip:** `meadow-turn` (full circle of the game camera around the hero - check the smoothness of parallax, no stratification, TAA flicker and seam on 6–10 m).
+- **Cost:** separate Ryzen measurement (when Linux Ryzen is available), check the stowage in the 1,5 ms.
 
-## 7. Итоги и принятая версия (`meadow-carpet-tripo-1`, 2026-12-08)
+## 7. Outcome and adopted version (`meadow-carpet-tripo-1`, 2026-12-08)
 
-Полный архив промежуточных прогонов, исходных PNG, 4K-клипов (`feet-turn`, `meadow-turn`) и сцен Blender хранится вне git в `~/.local/share/gothic-ai/grass-carpet-archive/` и `~/.local/share/gothic-ai/content-sources/landscape-probe/{tripo-foliage,work/meadow-carpet-tripo}/`.
+Complete archive of intermediate runs, the original PNG, 4K clips (`feet-turn`, `meadow-turn`) and Blender scenes are stored outside git in `~/.local/share/gothic-ai/grass-carpet-archive/` and `~/.local/share/gothic-ai/content-sources/landscape-probe/{tripo-foliage,work/meadow-carpet-tripo}/`.
 
-### Пайплайн и модели Tripo H3.5
-- Запекание 6 горизонтальных срезов в Blender Cycles (Metal GPU): [`scripts/content/mesh3d/blender/meadow_carpet.py`](../../../scripts/content/mesh3d/blender/meadow_carpet.py).
-- Подготовка 4 ботанических 4K PBR моделей **Tripo H3.5** (`v3.5-20261108`, ~4,7–5,0 млн треугольников → инстанс-библиотека `scatter_lib.blend` по ~65 тыс. тр. с 4K Color/ORM/NormalGL) — **по явному решению пользователя (2026-12-08)** как исключение для высокодетализированных ботанических исходников запекания срезов в Cycles (в движке используются только запечённые DXT5-срезы, а не сгенерированные 3D-меши; исключение зафиксировано в `AGENTS.md`): [`scripts/content/mesh3d/blender/prepare_tripo_foliage.py`](../../../scripts/content/mesh3d/blender/prepare_tripo_foliage.py) — подорожник (`plantain_rosette`), зубчатый одуванчик (`dandelion_rosette`), трёхлистный клевер (`clover_clump`), бархатистая подушка мха (`moss_cushion`) ([превью моделей сверху](shots/tripo-top-4.jpg)).
-- Сборщик набора с оливковой калибровкой `warm_olive_harmonize`, дилатацией RGB и альфа-взвешенными линейными мипами DXT5 RGBA + DXT5nm: [`scripts/content/landscape_meadow_carpet.py`](../../../scripts/content/landscape_meadow_carpet.py).
-- Состав запечённого тайла 2×2 м (`meadow-carpet-3`): 490 подушек мха, 300 кустиков клевера, 64 розетки подорожника, 56 розеток одуванчика, 2 257 примятых пучков `grass_medium_01`, 2 267 сухих стеблей, 24 микро-камешка; покрытие срезов `100 % → 55,9 % → 49,8 % → 19,9 % → 6,9 % → 2,8 %`; средний линейный цвет композита совпал с `meadow_sward` до 4 знаков (`0,0896 / 0,0827 / 0,0147`).
-  - Превью 6 срезов: [`shots/preview-slabs.jpg`](shots/preview-slabs.jpg)
-  - Композит против полного рендера и 1:1 ближний кроп: [`shots/preview-composite.jpg`](shots/preview-composite.jpg)
+### Pipeline and models Tripo H3.5
+- Burning 6 horizontally Blender Cycles (Metal GPU): [`scripts/content/mesh3d/blender/meadow_carpet.py`](../../../scripts/content/mesh3d/blender/meadow_carpet.py).
+- Preparation 4 botanical 4K PBR model **Tripo H3.5** (`v3.5-20261108`, ~4,7–5,0 million triangles → `scatter_lib.blend` instance library over ~65 thousand  4K Color/ORM/NormalGL) — **by explicit decision of the user (2026-12-08)** as an exception highly detailed botanical slice baking source in Cycles (the engine uses only baked DXT5 slices, not generated 3D mesh; exceptions recorded in `AGENTS.md`): [`scripts/content/mesh3d/blender/prepare_tripo_foliage.py`](../../../scripts/content/mesh3d/blender/prepare_tripo_foliage.py) - plantain (`plantain_rosette`), denture dandelion (`dandelion_rosette`), three-leaf clover (`clover_clump`), velvety moss cushion (`moss_cushion`) ([top-up](shots/tripo-top-4.jpg)).
+- Set collector with `warm_olive_harmonize` olive calibration, RGB dilatation and alpha-weighted linear mips DXT5 RGBA + DXT5nm: [`scripts/content/landscape_meadow_carpet.py`](../../../scripts/content/landscape_meadow_carpet.py).
+- Composition of baked tile 2×2 m (`meadow-carpet-3`): 490 moss cushions, 300 clover bushes, 64 plantain socket 56 dandelion socket, 2 257 dented beams `grass_medium_01`, 2 267 dry stems, 24 micro-stone; cut-cover `100 % → 55,9 % → 49,8 % → 19,9 % → 6,9 % → 2,8 %`; the average linear color of the composite coincided with `meadow_sward` to 4 characters (`0,0896 / 0,0827 / 0,0147`).
+  - Preview of 6 slices: [`shots/preview-slabs.jpg`](shots/preview-slabs.jpg)
+  - Composite vs. Full Render and 1:1 Near Crop: [`shots/preview-composite.jpg`](shots/preview-composite.jpg)
 
-### Интеграция в движок (актуальный `main`, G-buffer + Landscape VisBuffer)
-- Поддержка `ground.carpet` в `grassground.h`, `grassdiag.h`, `material.h`, `resources.h`, `resources_textures.cpp`, `drawbuckets.*`, `scene.glsl`, `grass_layers.glsl`, `grass_track.glsl` с выключателем `OPENGOTHIC_GRASS_CARPET=0`.
-- Флаг `BucketExtraFlg::BK2_CARPET = 0x400`, упакованные параметры (`Grass::packCarpet`) в свободном для `BK_GROUND`/`BK_VERGE` слоте `BucketGpu::dispParams` (размер `BucketGpu` остался 176 байт); реймарш использует явные градиенты `dpdx`/`dpdy`, поэтому одинаково работает и в обычном G-buffer, и в Landscape VisBuffer (`vis_resolve.frag`).
-- **Гармонизация яркой зелени 3D-флоры** в `OpenGothic/shader/grass/grass_mesh.frag`: у зелёной листвы в `grass_flora_mesh/albedo.dds` (`orm.a ≈ 0,89–1,0`, особенно у розетки подорожника `tile(1,1)` с `G = 0,290`) отношение `G/R = 2,27..3,76` заметно выбивалось на фоне тёплого оливкового луга (`G/R = 0,75`). По маске `isGreen = texO.a` добавлены сдвиг избыточного зелёного (`gOver = max(G - 1,05*R, 0)`) в тёплый оливковый хлорофилл и мягкий потолок яркости (`lumaCap` выше `0,10`); лепестки ромашек, лютиков и васильков (`texO.a ≈ 0,02–0,13`) остались нетронутыми. Доля выбивающихся «кислотно-зелёных» пикселей упала с `8,98 %` до `0,27 %`.
+### Integration into the (engine relevant `main`, G-buffer + Landscape VisBuffer)
+- Support for `ground.carpet` in `grassground.h`, `grassdiag.h`, `material.h`, `resources.h`, `resources_textures.cpp`, `drawbuckets.*`, `scene.glsl`, `grass_layers.glsl`, `grass_track.glsl` with switch `OPENGOTHIC_GRASS_CARPET=0`.
+-  `BucketExtraFlg::BK2_CARPET = 0x400` flag, packed parameters (`Grass::packCarpet`) in free  `BK_GROUND`/`BK_VERGE` slot `BucketGpu::dispParams` ( `BucketGpu` size remains 176 byte); the raymarsh uses explicit gradients `dpdx`/`dpdy`It works the same way in the normal G-bufferand Landscape VisBuffer (`vis_resolve.frag`).
+- **Harmonization of the bright greens of 3D flora**  `OpenGothic/shader/grass/grass_mesh.frag`: green foliage in `grass_flora_mesh/albedo.dds` (`orm.a ≈ 0,89–1,0`, especially the socket of the plantain `tile(1,1)` with `G = 0,290`) relation `G/R = 2,27..3,76` it was clearly out in the background of a warm olive meadow (`G/R = 0,75`). The `isGreen = texO.a` mask added a shift of excess green (`gOver = max(G - 1,05*R, 0)`) to the warm olive chlorophyll and soft ceiling brightness (`lumaCap` above `0,10`); the petals of chamomile, butterflies and cornflowers (`texO.a ≈ 0,02–0,13`) remained intact. The proportion of pixels that are "acid green" fell from `8,98 %` to `0,27 %`.
 
-### Проверки и принятый A/B (Mac M1 Pro / Metal, `NEWWORLD.ZEN`, `meadow-carpet-3`)
-- `gothic-grass-test`: **23 142 824** проверки пройдены (включая `ground.carpet` и `packCarpet` в `grass_cover_test.cpp`).
+### Checks and adopted A/B (Mac M1 Pro / Metal, `NEWWORLD.ZEN`, `meadow-carpet-3`)
+- `gothic-grass-test`: **23 142 824** checks passed (including `ground.carpet` and `packCarpet` in the `grass_cover_test.cpp`).
 - `python3 scripts/check.py run`: **17 passed**.
-- Metal pipeline cache: **214** конвейеров, `failures=0`, 3D PBR-флора `grass_flora_mesh` активна (`105 899` вершин).
-- Попиксельный A/B (`OPENGOTHIC_GRASS_CARPET=0` против `1` + гармонизация 3D-флоры):
-  - Сверху под ногами: [`shots/feet-final-ab.jpg`](shots/feet-final-ab.jpg) · 1:1 макро [`shots/feet-final-macro.jpg`](shots/feet-final-macro.jpg)
-  - Низкий ракурс у сапог и ромашек: [`shots/feet-low-final-ab.jpg`](shots/feet-low-final-ab.jpg)
-  - Вечерний свет: [`shots/feet-eve-final-ab.jpg`](shots/feet-eve-final-ab.jpg)
-  - Игровая камера вдоль дороги: [`shots/meadow-1-final-ab.jpg`](shots/meadow-1-final-ab.jpg)
-  - Гармонизация зелени (до / после): [`shots/harmony-before-after.jpg`](shots/harmony-before-after.jpg)
-- **Приёмка и установка (2026-12-08):** результат принят пользователем; 12 DDS-срезов `materials/meadow_carpet/slice_{0..5}_{albedo,normal}.dds` и `ground.carpet` в `NW_NATURE_WALDBODEN_03.TGA` установлены в `~/.local/share/gothic-ai/content` и зафиксированы в [`data/content/manifest.json`](../../../data/content/manifest.json) как компонент `meadow-carpet-tripo-1` (`accepted`, `compare_install.py` — код 0).
-- Замер точной цены на Ryzen RTX 3080 (`perf-meadow.bench`) остался на шаг после возвращения Linux Ryzen в сеть (выключатель `OPENGOTHIC_GRASS_CARPET=0` сохранён).
-
-
-
-
-
-
+- Metal pipeline cache: **214** pipelines, `failures=0`, 3D PBR flora `grass_flora_mesh` active (`105 899` vertices).
+-  A/B (`OPENGOTHIC_GRASS_CARPET=0` vs. `1` + 3D flora harmonisation):
+  - Top underfoot: [`shots/feet-final-ab.jpg`](shots/feet-final-ab.jpg) · 1:1 macro [`shots/feet-final-macro.jpg`](shots/feet-final-macro.jpg)
+  - Low angles on boots and chamomiles: [`shots/feet-low-final-ab.jpg`](shots/feet-low-final-ab.jpg)
+  - Evening lights: [`shots/feet-eve-final-ab.jpg`](shots/feet-eve-final-ab.jpg)
+  - Playing camera along the road: [`shots/meadow-1-final-ab.jpg`](shots/meadow-1-final-ab.jpg)
+  - Harmonization of greenery (before/after): [`shots/harmony-before-after.jpg`](shots/harmony-before-after.jpg)
+- **Acceptance and installation (2026-12-08):** result accepted by the user; 12 DDS- `materials/meadow_carpet/slice_{0..5}_{albedo,normal}.dds` and `ground.carpet` slices in `NW_NATURE_WALDBODEN_03.TGA` are set to `~/.local/share/gothic-ai/content` and fixed in [`data/content/manifest.json`](../../../data/content/manifest.json) as a component of `meadow-carpet-tripo-1` (`accepted`, `compare_install.py`  0).
+- Measurement of the exact price of Ryzen RTX 3080 (`perf-meadow.bench`) remained a step  Linux Ryzen returns to the network ( `OPENGOTHIC_GRASS_CARPET=0` switch saved).

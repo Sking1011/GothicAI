@@ -1,214 +1,214 @@
-# Колчан на бедре: почему качание выглядит плохо — разбор и варианты
+# Kick on the hip: why the swing looks bad - analysis and options
 
-Дата: 2026-11-04. Ветка `claude/quiver-mount`. Третий круг по одному месту, поэтому это разбор, без правок крепления и качания. Пользователь увидел четыре проблемы:
-1. в ходьбе рука задевает колчан;
-2. колчан дёргается, и дёргается неестественно;
-3. колчан наклонён относительно корпуса;
-4. наконечники стрел прорезают стенки.
+Date: 2026-11-04. Branch `claude/quiver-mount`. Third circle in one place, so it's parsing, without edits mounting and swinging. The user saw four problems:
+1. walking quiver;
+2. the quiver twitches and twitches unnaturally;
+3. quiver hull-to-body;
+4. arch-heads cut through the walls.
 
-**Как получены числа.** Скрипты лежат в [`research/`](research/) и считают офлайн по базе игры:
-- скелет `HUMANS.MDH`;
-- клипы `S_WALKL`, `S_RUNL`, `S_SNEAKL`, бег, ходьба и подкрадывание с луком, ходьбы оверлеев;
-- меши голого тела и броней, меч, стрела, модель колчана.
+**How do we get numbers.** Scripts are in [`research/`](research/) and considered offline based on the game:
+- skeleton `HUMANS.MDH`;
+- videos of `S_WALKL`, `S_RUNL`, `S_SNEAKL`, running, walking and sneaking with a bow, walking overlays;
+- interfering with the naked body and armor, sword, arrow, model quiver.
 
-Колчан ставится так же, как в движке (`Quiver::fit`). Маятник — тот же шаг, что `Quiver::step`: подшаги 1/120 с, кадр 1/60 с, 1,8 Гц, затухание 0,3, предел 35°.
+The quiver is put in the same way as in the engine (`Quiver::fit`). Pendulum is the same step as `Quiver::step`: 1/120 steps with, 1/60 frame with, 1,8 Hz, 0,3 attenuation, limit 35°.
 
-Скрипты и результаты:
+Scripts and results:
 - [`analysis.py`](research/analysis.py) → [`numbers.json`](research/numbers.json);
-- графики [`hand-path.png`](research/hand-path.png), [`walk-swing.png`](research/walk-swing.png), [`walk-twist.png`](research/walk-twist.png);
-- перебор мест [`sweep.py`](research/sweep.py) → [`sweep.json`](research/sweep.json);
-- кадры [`render_places.py`](research/render_places.py).
+- charting [`hand-path.png`](research/hand-path.png), [`walk-swing.png`](research/walk-swing.png), [`walk-twist.png`](research/walk-twist.png);
+- squash [`sweep.py`](research/sweep.py) → [`sweep.json`](research/sweep.json);
+- staff [`render_places.py`](research/render_places.py).
 
-Оси «тела»: начало в тазу, x вправо, y вверх, z вперёд, как в позе привязки. Колчан стоит на лёгкой кожаной броне, устье в (27,2; 4,5; −4,0), труба снаружи 11,5 см у устья и 9,5 см у дна.
+The axes "of the"body: beginning in the pelvis, x to the right, y up, z forward, as in the binding position. The quiver stands on a light leather armor, the mouth in (27,2; 4,5; −4,0), pipe outside 11,5 cm at the mouth and 9,5 cm at the bottom.
 
-## Итог
+## Outcome
 
-- **(1) Рука.** Колчан стоит прямо на дорожке правой кисти. Кисть в ходьбе ходит в 15,6–26,8 см сбоку от таза, а труба занимает 21,5–33 см. Наклон 22,5° назад кладёт низ трубы на путь кисти назад. Меч на левом бедре висит ближе к телу (10,7–19,5 см) и тонкий, поэтому кисть проходит снаружи, в 7,1 см.
-- **(2) Рывки.** Главная причина — та же кисть: она дважды за двойной шаг толкает колчан. Толчок разворачивает ось за один кадр до 19,6°, дно прыгает на ~23 см. Вторая причина — сам таз G2: он качает колчан на 11° без всяких препятствий, это вдвое больше цели. Ключи 25 к/с и частота кадров ни при чём.
-- **(3) Наклон.** Колчан жёстко на тазу, а таз G2 в ходьбе крутится против плеч на ±15°. Дно относительно спины корпуса гуляет на 44° за двойной шаг. Сверху добавляется сам наклон 22,5° назад.
-- **(4) Стрелы.** Едут вместе с телом колчана, это верно. Но наконечник `ITRW_ARROW` — плоское широкое лезвие 7,4 см, а внутри трубы у дна ~8,6 см. Раскладка ставит стрелы на круг до 4,3 см от оси и ещё сдвигает каждую на 1,15 см. Лезвие выходит за стенку до ~4,8 см.
-- **Рекомендация.**
-  - Место: за спину примерно на 60° от правого бока, а не на 30°. Это единственное место из проверенных, где кисть проходит мимо во всех ходьбах, а лук и двуручник на спине не мешают.
-  - Движение: жёстко, ось — между тазом и корпусом, с малым упругим откликом (около 3,5 Гц, до 3°) и мягкой уступкой бедру до 2 см. Без толчков от кисти.
-  - Стрелы: в колчане рисовать отрезанную стрелу без наконечника и ставить её по древку.
+- **(1) Hand.** The quiver is standing right on the right hand path. The brush walks in 15,6–26,8 cm on the side of the pelvis, and the tube takes 21,5–33 cm. The 22,5° tilt backward puts the bottom of the tube on the path of the brush backwards. The sword on the left thigh hangs closer to the body (10,7–19,5 cm) and is thin, so the brush passes outside, in 7,1 cm.
+- **(2) Snapshots.** The main reason is the same brush: it pushes the quiver twice in a double step. Push unfurl axis one frame to 19,6°, bottom jumps on ~23 cm. The second reason is the G2 pelvis itself: it pumps the quiver on 11° without any obstacles, which is twice the target.  25 k / s keys and frame rate have nothing to do with it.
+- **(3) Slope.** The quiver is hard on the pelvis, and the pelvis G2 in walking spins against the shoulders on the shoulders ±15°. The bottom relative to the back of the body walks on 44° in a double step. On top, the 22,5° tilt itself is added back.
+- **(4) Arrows.** They are walking with the body of a quiver, that is true. But the tip of `ITRW_ARROW` is a flat wide blade of 7,4 cm, and inside the pipe at the bottom of ~8,6 cm. The layout puts the arrows on a circle to 4,3 cm from the axis and still shifts each to 1,15 cm. The blade extends beyond the wall to ~4,8 cm.
+- **Recommendation.**
+  - Place: behind the back on about 60° from the right side, not on the 30°. This is the only place of the tested, where the brush passes by in all walks, and the bow and two-handed on the back do not interfere.
+  - Movement: rigid, axis - between the pelvis and the body, with a small elastic response (about 3,5 Hz, up to 3°) and a soft concession to the hip to 2 cm. No push from the brush.
+  - Arrows: in the quiver, draw a severed arrow without a tip and put it on the shaft.
 
-## 1. Рука задевает колчан
+## 1. The hand touches the quiver
 
-**Путь правой кисти** ([`hand-path.png`](research/hand-path.png), сверху и сбоку, кость кисти в осях таза):
+**Right hand path** ([`hand-path.png`](research/hand-path.png), top and side, the hand bone in the axes of the pelvis):
 
-| Клип | кисть сбоку x, см | вперёд-назад z, см | высота от таза y, см |
+| clip | side-brush x, cm | back and forth z, cm | height from the pelvis y, cm |
 |---|---|---|---|
-| `S_WALKL` (герой, обычная ходьба) | 15,6…26,8 | −24,8…+28,8 | −6,1…+0,4 |
+| `S_WALKL` (hero, walking) | 15,6…26,8 | −24,8…+28,8 | −6,1…+0,4 |
 | `HUMANS_MILITIA-S_WALKL` | 11,8…31,1 | −46,1…+49,2 | −5,1…+12,2 |
 | `HUMANS_RELAXED-S_WALKL` | 11,6…46,9 | −31,5…+50,4 | −4,0…+18,0 |
 | `S_RUNL` | 9,6…28,9 | −3,4…+16,4 | +17,8…+33,1 |
 | `S_SNEAKL` | 23,8…60,3 | +9,6…+76,5 | −11,7…+6,5 |
 
-**Зазор от поверхности кисти и предплечья до трубы.** Минус — кисть внутри. Нынешнее место, лёгкая кожа, жёстко, худший кадр клипа:
+**The gap from the surface of the hand and forearm to the tube.** Minus is the brush inside. Current location, light skin, tough, worst shot of the clip:
 
-| Клип | кисть | предплечье | кисть до стрел над устьем |
+| clip | brush | forearm | ventilator |
 |---|---|---|---|
 | `S_WALKL` | **−5,0** | **−4,9** | 8,3 |
-| ходьба ополчения | **−4,8** | **−4,4** | 8,8 |
-| усталая ходьба | **−4,0** | −2,7 | 16,3 |
-| «надменная» ходьба | −1,2 | 1,0 | 10,0 |
-| расслабленная ходьба | 3,9 | 3,9 | 10,7 |
-| `S_RUNL` | 6,5 | 10,7 | **−5,1**: в беге кисть бьёт по оперению над устьем |
+| militia-walk | **−4,8** | **−4,4** | 8,8 |
+| gait | **−4,0** | −2,7 | 16,3 |
+| " snooze | −1,2 | 1,0 | 10,0 |
+| relaxed walk | 3,9 | 3,9 | 10,7 |
+| `S_RUNL` | 6,5 | 10,7 | **−5,1**: jog-brush plumage |
 | `S_SNEAKL` | 26,7 | 10,9 | 27,2 |
-| с луком в руках (`S_BOWWALKL`, `S_BOWRUNL`, `S_BOWSNEAKL`) | ≥ 13,9 | ≥ 10,8 | ≥ 7,2 |
+| bowed (`S_BOWWALKL`, `S_BOWRUNL`, `S_BOWSNEAKL`) | ≥ 13,9 | ≥ 10,8 | ≥ 7,2 |
 
-Это сходится с игрой: в жёстком прогоне стенда до качания `qv_arm` доходил до 4,6 см в 35 сегментах ходьбы.
+This converges with the game: in the hard run, the test bench to the swing `qv_arm` reached 4,6 cm in the 35 walking segments.
 
-**Опорный случай — меч `ZS_SWORD` на левом бедре.**
-- Левая кисть проходит от меча не ближе 7,1 см в ходьбе, 4,8 см в беге и 12,4 см в усталой ходьбе.
-- Меч (`ITMW_025_1H_MIL_SWORD_BROAD_01`) в осях тела занимает x −19,5…−10,7, y −66,6…+34,8, z −51,3…+10,1.
-- Значит, клинок висит у самого тела, внутри дорожки кисти, и уходит вниз и назад до 51 см за спину. Он шириной 3–4 см и толщиной около сантиметра. Кисть идёт снаружи от него.
-- Колчан наоборот: толщиной 11,5 см и стоит на 27 см от оси, ровно там, где идёт кисть.
-- Наклон 22,5° назад кладёт низ трубы на путь кисти назад. Прямая труба на том же месте (наклоны 5° и 3°) не помогает: −4,4 см в ходьбе.
+**The reference case is the `ZS_SWORD` sword on the left thigh.**
+- The left hand passes from the sword no closer than 7,1 cm in walking, 4,8 cm in running and 12,4 cm in tired walking.
+- The sword (`ITMW_025_1H_MIL_SWORD_BROAD_01`) in the axes of the body takes x −19,5…−10,7, y −66,6…+34,8, z −51,3…+10,1.
+- So the blade is hanging at the very body, inside the brush track, and goes down and back to 51 cm behind the back. It is 3–4 cm wide and about a centimeter thick. The brush comes from outside him.
+- The quiver is the opposite: thickness 11,5 cm and stands at 27 cm from the axis, exactly where the brush goes.
+- The 22,5° tilt backward puts the bottom of the tube on the path of the brush backwards. Direct pipe in the same place (5° and 3° slopes) does not help: −4,4 cm in walking.
 
-## 2. Колчан дёргается
+## 2. Kick-up twitches
 
-**Ускорение таза из ключей G2.**
-- Клипы идут на 25 к/с, ходьба `S_WALKL` — 24 кадра на двойной шаг, 0,96 с. Корень за цикл уходит вперёд на 131,5 см, шаг неровный: 4,8–7,8 см за кадр.
-- Движок интерполирует ключи линейно, поэтому скорость меняется скачком на каждом ключе.
-- Ускорение точки покоя колчана (30 см по оси) при 60 к/с: 7,75 м/с² среднеквадратичное, до 36,6 м/с². В спектре виден пик на 24,9 Гц (частота ключей) и гармоники 1,05 и 2,1 Гц.
-- Маятник на 1,8 Гц эти 25 Гц почти не пропускает. С гладкой кубической интерполяцией ключей качание то же: 11,1° против 10,9°, рывок у 95 % кадров 3185 °/с² против 3577.
+**Acceleration of the key pelvis G2.**
+- Clips go to 25 f/s, walking `S_WALKL` — 24 frame on double step, 0,96 s Root for cycle goes forward on 131,5 cm, step uneven: 4,8–7,8 cm per frame.
+- The engine interpolates the keys linearly, so the speed changes in a jump on each key.
+- Acceleration of the quivering resting point (30 cm) axis 60 k/s 7,75 m/s² medium-square 36,6 m/s². The spectrum shows peaks at 24,9 Hz (key frequency) and harmonics 1,05 and 2,1 Hz.
+- Pendulum on 1,8 Hz these 25 Hz almost does not miss. With smooth cubic interpolation of keys, the swing is the same 11,1° against 10,9°, snatch at 95 percentage 3185 °/s² against 3577.
 
-**Маятник без препятствий и с правой кистью** ([`walk-swing.png`](research/walk-swing.png), ходьба `S_WALKL`, 4 цикла, 60 к/с):
+**Pendulum without obstacles and with right hand** ([`walk-swing.png`](research/walk-swing.png), walking `S_WALKL`, 4 cycle, 60 c/s):
 
-| | наибольший угол от покоя | размах | скачок за кадр 60 к/с | угловой рывок, 95 % / макс, °/с² |
+| | quiescent | sweep | leap-over 60 s/ | angular jerk, 95 % / max, ° / s² |
 |---|---|---|---|---|
-| без препятствий | 10,9° | 10,8° | 1,9° | 3577 / 5206 |
-| кисть толкает | **58,2°** | 56,0° | **19,6°** (дно ~23 см) | **56 076** / 105 888 |
+| no-no-objection | 10,9° | 10,8° | 1,9° | 3577 / 5206 |
+| brush | **58,2°** | 56,0° | **19,6°** (bottom ~23 cm) | **56 076** / 105 888 |
 
-- **Главная причина — толчки кистью.** Кисть заходит в трубу дважды за двойной шаг: на пути назад и обратно. Столкновение снимается сдвигом позиции без инерции: ось выталкивается за один кадр, потом пружина её возвращает. Рывок от этого в 16 раз больше, чем без кисти. В спектре угла пики на 1,04, 2,08 и 3,12 Гц.
-- **Вторая причина — сам таз G2.** Его качка и поворот в ходьбе раскачивают пружину на 11°, вдвое больше цели в 2–5° из исследования прошлого хода. Собственная частота 1,8 Гц стоит между частотами двойного шага (1,04 Гц) и шага (2,08 Гц), поэтому отклик близок к резонансу.
-- **Не причина:**
-  - шаг интегрирования: подшаги 1/120 с, отклик тот же;
-  - частота кадров: кадр 60 к/с, ключи 25 к/с гасит пружина;
-  - затухание: 0,3 гасит колебание за ~1 с, раскачивает внешняя сила.
-- **В игре** график угла не снят: исследовательский стенд не дождался окна на Ryzen (раздел «Кадры»). Первый прогон стенда с качанием был с ошибкой оси, его числа не годятся.
+- **The main reason is the brush.** The brush goes into the tube twice in a double step: on the way back and back. The collision is removed by shifting the position without inertia: the axis is pushed out in one frame, then the spring returns it. The jump from this is 16 times more than without a brush. In the peak angle spectrum on 1,04, 2,08 and 3,12 Hz.
+- **The second reason is the pelvis itself G2.** His pitching and turn in walking rock the spring on 11°, twice the target in 2–5° from a study of past move. The intrinsic frequency of 1,8 Hz is between the frequencies of double step (1,04 Hz) and step (2,08 Hz), so the response is close to resonance.
+- **Not a reason:**
+  - integration step: 1/120 steps with the same response;
+  - frame rate: frame 60 k / s, keys 25 k / s extinguishes the spring;
+  - fading: 0,3 extinguishes the oscillation per ~1 s, sways the external force.
+- **In game** graph of the angle is not removed: the research test bench did not wait for the window on Ryzen (section "Staff"). The first run of the test bench with swinging was with an axis error, its numbers are not suitable.
 
-## 3. Наклон относительно корпуса
+## 3. Inclination relative to the body
 
-[`walk-twist.png`](research/walk-twist.png). В `S_WALKL` грудь (`BIP01 SPINE2`) поворачивается против таза от −15,0° до +15,1°. Колчан жёстко на тазу, поэтому направление его дна относительно спины корпуса гуляет от −55,6° до −11,9° (0° — прямо назад). Это 44° за двойной шаг: глаз видит, как колчан «гуляет» вокруг бедра против корпуса.
+[`walk-twist.png`](research/walk-twist.png). In `S_WALKL`, the chest (`BIP01 SPINE2`) is rotated against the pelvis from −15,0° to +15,1°. The quiver is hard on the pelvis, so the direction of its bottom relative to the back of the body walks from −55,6° to −11,9° (0° - directly back). This is 44° for a double step: the eye sees the quiver "walking" around the hip against the body.
 
-К этому добавляется статичный наклон: дно назад на 22,5° и наружу на 7,5°. Его видно сбоку на кадре `now`.
+To this is added a static slope: the bottom back to 22,5° and out to the bottom of the 7,5°. You can see him on the side of the frame `now`.
 
-Что с этим делать:
-- поворот колчана вокруг вертикали брать посередине между тазом и `BIP01 SPINE` или `SPINE1`, а точку подвеса оставить на тазу;
-- уменьшить наклон назад.
+What to do with it:
+- turn of the quiver around the vertical was taken in the middle between the pelvis and `BIP01 SPINE` or `SPINE1`, and leave the suspension point on the pelvis;
+- lean back.
 
-Первое снимает половину поворота против корпуса, то есть около 22° вместо 44°. Цена: колчан сильнее поворачивается против ног, и зазор до бедра надо мерить заново.
+The first takes half of the turn against the body, that is, around 22° instead of the hull 44°. Price: the quiver turns more against the legs, and the gap to the hip should be measured again.
 
-## 4. Стрелы сквозь стенки
+## 4. Arrows through walls
 
-- **Едут ли с телом.** Да. `Quiver::sync` ставит тело и стрелы одной матрицей «таз × место × качание», каждая стрела ещё умножается на свою раскладку. Значит, причина не в качании.
-- **Наконечник.** Меш `ITRW_ARROW` длиной 94 см. Наконечник — плоское лезвие длиной 16 см, ±3,7 см (ширина 7,4 см). Оперение до 4,6 см от оси, древко около 0,65 см.
-- **Труба модели внутри.** Около 5,1 см от оси у устья, 4,7 см на глубине 42–54 см, 4,3 см у дна.
-- **Раскладка.**
-  - Круг радиусом `MouthRadius − Wall − Shaft` = 4,35 см, одинаковый по всей глубине. У 12 стрел крайняя на 4,26 см.
-  - Стрела центруется по габаритам, а они сдвинуты из-за несимметричного оперения: древко смещено на 1,15 см.
-  - Наконечник стоит на 66 см под устьем, у самого дна.
-- **Итог.** Лезвие крайней стрелы уходит от оси на ~9,1 см при стенке на ~4,3 см и выходит наружу до ~4,8 см. Даже одна стрела, сдвинутая больше чем на 0,6 см, прорезает дно.
-- **У других.** Та же беда у Skyrim: у части стандартных мешей колчана стрелы пробивают дно, и моды это правят ([Nexus, исправленные меши](https://www.nexusmods.com/skyrimspecialedition/mods/21792?tab=posts)). Стрелы в колчане Skyrim — отдельные узлы `Arrow0`, `Arrow1`… внутри меша колчана ([форум Nexus](https://forums.nexusmods.com/topic/1351629-edited-quiverarrow-meshes-now-invisible-arrows-ingame/)).
+- **Are they with the body.** Yes. `Quiver::sync` puts the body and arrows in one matrix "Pass × place × swing", each arrow is still multiplied by its layout. So it's not the swing.
+- **The tip.**  `ITRW_ARROW` Mesh with a length of 94 cm. Tips: flat blade length 16 cm, ±3,7 cm (width 7,4 cm). plumage to 4,6 cm from the axis, the pole about 0,65 cm.
+- **The model tube inside.** About 5,1 cm from the axis at the mouth, 4,7 cm at the depth of 42–54 cm, 4,3 cm at the bottom.
+- **Layout.**
+  - The circle of radius `MouthRadius − Wall − Shaft` = 4,35 cm, the same throughout the depth.  12 arrows have the outermost arrows at 4,26 cm.
+  - The arrow is centered in size, and they are shifted due to asymmetric plumage: the pole is shifted to 1,15 cm.
+  - The tip stands on 66 cm under the mouth, at the bottom.
+- **Outcome.** The edge of the arrow leaves the axis at ~9,1 cm with the wall at ~4,3 cm and goes out to ~4,8 cm. Even one arrow shifted more than 0,6 cm, cuts through the bottom.
+- **Others.** The same problem with Skyrim: in some standard quiver meds, arrows break through the bottom, and the fashions rule this ([Nexus, fixture](https://www.nexusmods.com/skyrimspecialedition/mods/21792?tab=posts)). Arrows in Skyrim quiver - separate nodes `Arrow0`, `Arrow1` ... inside the quiver mesh ([forum Nexus](https://forums.nexusmods.com/topic/1351629-edited-quiverarrow-meshes-now-invisible-arrows-ingame/)).
 
-## Как на деле
+## How is it
 
-- **Где носили.**
-  - На гобелене из Байё большинство лучников носят поясной колчан, обычно на правом бедре ([Bow International](https://bow-international.com/?p=4827); [Википедия, Quiver](https://en.wikipedia.org/wiki/Quiver)).
-  - Поясной колчан — самый частый вид. Его носят с наклоном вперёд или назад, на стороне сильной руки, на другой стороне или на пояснице ([Википедия](https://en.wikipedia.org/wiki/Quiver)).
-  - Английские лучники носили мешок для стрел с кожаной распоркой ([Википедия](https://en.wikipedia.org/wiki/Quiver)).
-- **Как ведёт себя в ходьбе.**
-  - Колчан на бедре «постоянно мотается и бьёт по ноге». Широкая верхняя опора уменьшает качание. Стрелы, направленные назад, болтаются меньше, чем направленные вперёд ([Improve Your Archery](https://improveyourarchery.com/buying-an-archery-quiver/)).
-  - Привычное средство — боковой или ножной ремешок. Ещё вариант — носить колчан за бедром ([обзор форумов](https://forums.profounddecisions.co.uk/t/hip-quiver-vs-back-quiver-which-do-you-find-works-better/3516); слабый источник, мнения).
-- **Числа качания колчана на бедре** (частота, размах): не найдено.
-- **Видео реконструкторов с метками времени:** не найдено, видео я не смотрел.
-- **Колчан за бедром и на пояснице:**
-  - Википедия называет поясницу среди мест ношения поясного колчана;
-  - в споре о KCD предлагали вешать колчан «пониже на спину, где руки почти не ходят», чтобы рука не проходила сквозь него ([форум KCD](https://forum.kingdomcomerpg.com/t/the-myth-of-arrow-quivers-on-the-back/16224?page=8); фанатское мнение, не Warhorse).
+- **Where you were.**
+  - On the Bayeux tapestry, most archers wear a waist quiver, usually on the right thigh ([Bow International](https://bow-international.com/?p=4827); [Wikipedia, Quiver](https://en.wikipedia.org/wiki/Quiver)).
+  - The quiver belt is the most frequent type. It is worn with a tilt forward or backward, on the side of a strong arm, on the other side or on the lower back ([Wikipedia](https://en.wikipedia.org/wiki/Quiver)).
+  - English archers wore arrow bag with leather strut ([Wikipedia](https://en.wikipedia.org/wiki/Quiver)).
+- **How you walk.**
+  - The quiver on the "hip constantly rolls and hits the leg". A wide upper support reduces swinging. Arrows pointing back, dangling less than forward ([Improve Your Archery](https://improveyourarchery.com/buying-an-archery-quiver/)).
+  - The usual tool - side or foot strap. Another option is to wear a quiver behind your hip ([forum-view](https://forums.profounddecisions.co.uk/t/hip-quiver-vs-back-quiver-which-do-you-find-works-better/3516); weak source, opinions).
+- **Swinging numbers of quiver on the thigh** (frequency, scope:)not found.
+- **Video reenactors with time stamps:** no video, I haven't seen it.
+- **A quiver behind the hip and on the lower back:**
+  - Wikipedia names the lower back among the places to wear the waistline quiver;
+  - in the KCD dispute, it was suggested that the quiver should be hung "down on the back, where the hands hardly walk" so that the hand did not pass through it ([forum KCD](https://forum.kingdomcomerpg.com/t/the-myth-of-arrow-quivers-on-the-back/16224?page=8); fan opinion, not Warhorse).
 
-## Как решают другие
+## How other projects solve this
 
-- **Kingdom Come: Deliverance.** Официального объяснения места колчана не найдено. На фанатском форуме обсуждают колчан на бедре против спины, проход руки сквозь колчан и перенос на поясницу ([форум KCD](https://forum.kingdomcomerpg.com/t/the-myth-of-arrow-quivers-on-the-back/16224?page=8)). Довод заметки прошлого хода «Warhorse выбрала спину, потому что рука не проходит сквозь колчан» опирается на тот же форум.
-- **Skyrim.** Стрелы — узлы в меше колчана, видимое число ограничено. Известная беда — стрелы, пробивающие дно (ссылки в п. 4).
-- **Вторичное движение, Unreal AnimDynamics.**
-  - Для телепортов есть сброс `ResetDynamics` ([документация](https://docs.unrealengine.com/4.27/en-US/API/Runtime/AnimGraphRuntime/BoneControllers/FAnimNode_AnimDynamics/ResetDynamics/index.html)).
-  - Есть жалобы на дрожание симулированной кости ([форум UE](https://forums.unrealengine.com/t/anim-dynamics-jitter-problem/2003715)) и на рывки костей у движущегося персонажа, исправленные в 4.18 ([UE-48150](https://issues.unrealengine.com/issue/UE-48150)).
-  - Подшаги повышают устойчивость ценой процессора ([документация](https://dev.epicgames.com/documentation/unreal-engine/physics-sub-stepping-in-unreal-engine)).
-- **Вторичное движение, Unity Dynamic Bone.** Режим обновления каждый кадр добавлен против дрожания. Радиус коллайдера масштабируется трансформом ([readme](https://g.freya.cat/unityprojects/plain/VRCSDK3AvatarsLegacy/Assets/Resources/DynamicBone/ReadMe.txt)).
-- **Вторичное движение, SpringFX для Blender.** Фильтр низких частот («Smooth») гасит быструю дрожь и оставляет медленное качание. Совет держать коллайдеры тонкими ([документация](https://superhivemarket.com/products/springfx/docs)).
-- **Не найдено:**
-  - проверяемое описание крепления с весом между тазом и бедром для ножен или колчана;
-  - правка взмаха руки под предмет на бедре в какой-либо игре.
+- **Kingdom Come: Deliverance.** No official explanation of the location of the quiver has been found. On the fan forum, they discuss the quiver on the hip against the back, the passage of the hand through the quiver and the transfer to the lower back ([forum KCD](https://forum.kingdomcomerpg.com/t/the-myth-of-arrow-quivers-on-the-back/16224?page=8)). The argument of the note of the previous move "Warhorse chose the back because the hand does not pass through the quiver" rests on the same forum.
+- **Skyrim.** Arrows are knots in the quiver mesh, the apparent number is limited. The famous trouble is arrows that break through the bottom (references to p. 4).
+- **Secondary movement, Unreal AnimDynamics.**
+  - There's a reset for teleports `ResetDynamics` ([documentation](https://docs.unrealengine.com/4.27/en-US/API/Runtime/AnimGraphRuntime/BoneControllers/FAnimNode_AnimDynamics/ResetDynamics/index.html)).
+  - There are complaints of shivering simulated bone ([forum UE](https://forums.unrealengine.com/t/anim-dynamics-jitter-problem/2003715)) and jerking bones in a moving character, corrected in the 4.18 ([UE-48150](https://issues.unrealengine.com/issue/UE-48150)).
+  - Steps increase stability of the processor price ([documentation](https://dev.epicgames.com/documentation/unreal-engine/physics-sub-stepping-in-unreal-engine)).
+- **Secondary movement, Unity Dynamic Bone.** Update mode each frame added against shaking. The radius of the collider is scaled by the transform ([readme](https://g.freya.cat/unityprojects/plain/VRCSDK3AvatarsLegacy/Assets/Resources/DynamicBone/ReadMe.txt)).
+- **Secondary movement, SpringFX for Blender.** A low-frequency filter ("Smooth") quenches quick tremors and leaves a slow swing. Advice to keep colliders thin ([documentation](https://superhivemarket.com/products/springfx/docs)).
+- **Not found:**
+  - testable description of the pelvic-thigh weight anchorage;
+  - swinging your hand under an object on your hip in a game.
 
-## Варианты и рекомендация
+## Options and recommendation
 
-### Место
+### Place
 
-Жёстко, лёгкая кожа, худший кадр. Ходьбы — пять клипов (`S_WALKL`, ополчение, расслабленная, усталая, «надменная»). Нога — правые бедро и голень во всех клипах. Лук на спине — только клипы без лука в руках. Досягаемость — от правого плеча в позе выстрела до устья, длина руки 63,7 см.
+Hard, light skin, worst shot. Walking - five clips (`S_WALKL`, militia, relaxed, tired, "arrogant"). Leg - right thighs and shin in all clips. Onions on the back - only clips without bow in hands. Availability - from right shoulder in shot position to mouth, arm length 63,7 cm.
 
-| Место | устье x / y / z, см | кисть в ходьбах, худшая | бег: кисть / оперение | подкрадывание | нога, худшая | лук на спине | двуручник | плечо → устье |
+| Place | mouth x / y / z, cm | brush-walking, worst | running: brush/fin | sneak-up | leg, worst | bow back-on | double-handed | shoulder |
 |---|---|---|---|---|---|---|---|---|
-| сейчас: правый бок, наклоны 22,5° и 7,5° | 27,2 / 4,5 / −4,0 | **−5,0** | 6,5 / **−5,1** | 26,7 | −2,1 | 27,0 | 33,4 | 43,8 |
-| правый бок прямо, 5° и 3° | 28,7 / 4,5 / 0 | **−4,8** | 3,6 / **−4,5** | 22,2 | −4,6 | — | — | 44,2 |
-| за спину на 30°, 15° и 6° | 19,3 / 4,5 / −11,2 | **−4,6** | 10,2 / 3,1 | 37,0 | **−5,0** | — | — | 44,2 |
-| за спину на 60°, 12° и 8° | 9,7 / 4,5 / −16,7 | 3,5 | 18,3 / 13,4 | 48,1 | −4,8 | 8,4 | 29,6 | 46,9 |
-| **за спину на 60°, вынос 20, 20° и 10°** | ≈10 / 4,5 / ≈−17 | **2,1** | — | — | −1,2 | 0,3 | — | ≈47 |
-| поясница по диагонали, дно влево на 55° | 6,0 / 7,5 / −22,0 | 10,3 | 24,8 / 11,8 | 55,8 | 6,1 | **−4,4** | **−3,1** | 47,1 |
+| right side, tilts of 22,5° and 7,5° | 27,2 / 4,5 / −4,0 | **−5,0** | 6,5 / **−5,1** | 26,7 | −2,1 | 27,0 | 33,4 | 43,8 |
+| right side straight, 5° and 3° | 28,7 / 4,5 / 0 | **−4,8** | 3,6 / **−4,5** | 22,2 | −4,6 | — | — | 44,2 |
+| behind the back on 30°, 15° and 6° | 19,3 / 4,5 / −11,2 | **−4,6** | 10,2 / 3,1 | 37,0 | **−5,0** | — | — | 44,2 |
+| behind the back on 60°, 12° and 8° | 9,7 / 4,5 / −16,7 | 3,5 | 18,3 / 13,4 | 48,1 | −4,8 | 8,4 | 29,6 | 46,9 |
+| **behind the back on 60°, take out 20, 20° and 10°** | ≈10 / 4,5 / ≈−17 | **2,1** | — | — | −1,2 | 0,3 | — | ≈47 |
+| lumbar diagonally, bottom left to bottom 55° | 6,0 / 7,5 / −22,0 | 10,3 | 24,8 / 11,8 | 55,8 | 6,1 | **−4,4** | **−3,1** | 47,1 |
 
-- **«Немного за спину» (30°)** руку не убирает: кисть в ходьбе уходит назад до −25…−46 см и проходит и там.
-- **Поясница** чище всего по руке и ногам, но упирается в лук и двуручник на спине.
-- **За спину на 60°** — единственное место, где кисть проходит мимо во всех ходьбах, а лук и двуручник не мешают. Перебор 135 мест вокруг него ([`sweep.json`](research/sweep.json)): лучшее «60°, вынос 20, назад 20°, наружу 10°» даёт кисть +2,1 см, лук на спине +0,3 см, а бедро в отдельных клипах касается до 1,2 см. Ни одно жёсткое место не проходит все клипы без касания бедра, поэтому нужна мягкая уступка.
-- **Перезарядка.** От плеча до устья 46,9 см при руке 63,7 см, устье достаётся. Но рука уходит назад и вниз за бедро, а не вниз к боку. Анимации перезарядки нужна другая траектория.
-- **Ремни модели** сделаны под правый бок и тянутся к телу вбок. За спиной их направление надо проверить задачей модели.
+- **"A little behind your back" (30°)** hand does not remove: the hand walks back to −25…−46 cm and passes there.
+- **Lumbar** purest of all on the hand and legs, but rests on the bow and two-handed on the back.
+- **Back on 60°** — the only place where the hand passes by in all walks, and the bow and two-handed do not interfere. Overwhelming 135 places around it see the place ([`sweep.json`](research/sweep.json)): the best "60°takeaway 20back 20°, outward 10°" gives a +2,1 cm brush, a bow on the back +0,3 cm, and the thigh in individual clips touches up to 1,2 cm. No hard seat passes all clips without touching the hip, so a soft concession is needed.
+- **Recharging.** From the shoulder to the mouth of 46,9 cm with the hand 63,7 cm, the mouth gets. But the arm goes back and down behind the thigh, not down to the side. Recharge animations need a different trajectory.
+- **Model belts** they are placed on the right side and are drawn to the body sideways. Behind their backs, their direction must be checked by the task of the model.
 
-### Движение
+### Movement
 
-1. **Как сейчас: маятник 1,8 Гц, столкновения сдвигом.** Не годится: 11° без препятствий, толчки до 19,6° за кадр.
-2. **Жёстко на тазу.** Без рывков, но дно гуляет против корпуса на 44°, а бедро касается.
-3. **Рекомендую: жёстко, с поворотом от корпуса и малым упругим откликом.**
-   - Ось берёт поворот вокруг вертикали посередине между тазом и `SPINE1`.
-   - Пружина около 3,5 Гц с затуханием 0,5 и пределом 3°: отклик на ускорения в 4 раза меньше, чем на 1,8 Гц.
-   - Бедру колчан уступает поворотом до 2 см, и этот поворот тоже идёт через пружину, а не сдвигом за кадр.
-   - Кисть на месте 60° колчан не трогает, поэтому толчков нет.
-   - Цена шага остаётся прежней: по стенду качания 9,7 мкс медиана и 18,6 мкс у 95 % кадров на колчан.
+1. **As it is now: 1,8 Hz pendulum, shift collisions.** Not suitable: 11° without obstacles, pushes to 19,6° per frame.
+2. **Tough on the pelvis.** No jerks, but the bottom walks against the body on 44°, and the hip touches.
+3. **I recommend: hard, with a turn from the body and a small elastic response.**
+   - The axis takes a turn around the vertical in the middle between the pelvis and `SPINE1`.
+   - Spring near 3,5 Hz with 0,5 attenuation and 3° limit: response to acceleration in 4 is less than on 1,8 Hz.
+   - The thigh of the quiver is inferior to the turn to 2 cm, and this turn also goes through the spring, not by shifting per frame.
+   - The brush in place of 60° does not touch the quiver, so there are no tremors.
+   - The price of the step remains the same: on the swing test bench 9,7 μx median and 18,6 μx at 95 % of frames per quiver.
 
-### Стрелы
+### Arrows
 
-| Вариант | Что даёт | Цена | Риск |
+| Variant | What gives | Cost | Risk |
 |---|---|---|---|
-| а. Стрела для колчана без наконечника: отрезок от хвостовика на 30 см над устьем и 10–15 см внутри; делает скрипт из `ITRW_ARROW` | наконечников нет, влезет любое число стрел | скрипт контента и одна запись в `meshes.json`; меш стрелы в руке и в полёте не меняется | свои стрелы: нужен такой отрезок для каждого вида |
-| б. Раскладка сходится ко дну: острия у оси, стрелы наклонены до 4° | лезвие 3,7 см помещается в 4,3 см у дна | только код раскладки | лезвия накладываются друг на друга внутри (их не видно); оперение веером над устьем |
-| в. Ставить стрелу по древку, а не по габаритам | убирает лишние 1,15 см у всех стрел | одна строка | — |
-| г. Шире дно у модели | — | правка модели | модель — не эта задача |
+| ?. Arrow for quiver without tip: segment from the tail on 30 cm above the mouth and 10–15 cm inside; script `ITRW_ARROW` | no arrowheads, any number of arrows will fit | content script and one entry in `meshes.json`; the arrow in the hand and in flight does not change | your arrows: you need a segment for each type |
+| b. The layout converges to the bottom: the tips at the axis, the arrows are tilted to the bottom 4° | blade 3,7 cm is placed in 4,3 cm at the bottom | layout code only | they are placed on top of each other (not visible); plumage |
+| in. Put an arrow on the shaft, not on the dimensions | removes excess 1,15 cm from all arrows | line | — |
+| s. The bottom of the model is wider | — | modelling | model is not the task |
 
-Рекомендую «а» вместе с «в». Если новый меш не нужен, то «б» вместе с «в».
+I recommend "a" along with "a". If a new mesh is not needed, then "b" together with "c".
 
-## Кадры для выбора
+## Selection frames
 
-Офлайн-рендер в Blender ([`render_places.py`](research/render_places.py)):
-- геометрия игры: меш `ARMOR_LEATHER_L` в позе `S_WALKL`, без головы (у игры она отдельный меш);
-- колчан — модель `ITRW_QUIVER`, неподвижно в покое;
-- материалы плоские: это кадры места, не вида игры;
-- два кадра шага при 60 к/с: середина шага, когда кисть ближе всего к бедру (t = 0,567 с), и кисть дальше всего назад (t = 0,433 с);
-- сверху вид сбоку справа, снизу сзади справа.
+Offline render in Blender ([`render_places.py`](research/render_places.py)):
+- geometry of the game: `ARMOR_LEATHER_L` mesh in the `S_WALKL` position, without (a head the game has a separate mesh);
+- quiver - model `ITRW_QUIVER`, motionless at rest;
+- the materials are flat: these are frames of a place, not a kind of game;
+- two frames of step at 60 k / s: the middle of the step when the hand is closest to the thigh (t = 0,567 s) and the brush is farthest back (t = 0,433 s);
+- from the top, side view from the right, bottom from the back from the right.
 
-Подпись над каждым видом — зазор кисти до трубы в этом кадре.
+The caption over each species is the brush gap to the pipe in this frame.
 
-- [`frames/sheet_midstep.jpg`](research/frames/sheet_midstep.jpg) — середина шага. Слева направо: сейчас, правый бок прямо, 30°, 60°, 60° с настройкой, поясница.
-- [`frames/sheet_handback.jpg`](research/frames/sheet_handback.jpg) — кисть назад.
+- [`frames/sheet_midstep.jpg`](research/frames/sheet_midstep.jpg) — midstep. Left to right: now, right side straight, 30°, 60°, 60° with setting, lower back.
+- [`frames/sheet_handback.jpg`](research/frames/sheet_handback.jpg) — backbone.
 
-**Кадры из игры не сняты.** Стенд [`quiver-places.bench`](../../../scripts/bench/quiver-places.bench) готов. Он ставит колчан в каждое место пробником `quiver place …` и держит его без качания (`quiver still on`). Ещё он снимает угол качания в ходьбе и беге при нынешнем коде.
+**Footage from the game not taken off.** The [`quiver-places.bench`](../../../scripts/bench/quiver-places.bench) test bench is ready. It puts the quiver in each place with a `quiver place …` probe and holds it without swinging (`quiver still on`). It also removes the swing angle in walking and running with the current code.
 
-Почему не сняты:
-- Первая заявка дошла до конца на Ryzen, но её вывод я стёр по ошибке, когда переключался на Mac.
-- Вторая встала в очередь за тихой заявкой другой сессии, старт по оценке до 2,3 ч.
-- Mac занимала игра другой сессии. Мой локальный запуск успел поднять вторую игру на ~20 с рядом с её игрой, и я его остановил.
+Why not filmed:
+- The first application has reached the end of RyzenBut I erased her conclusion by mistake when I switched to Mac.
+- The second queued for a quiet application from another session, starting on the assessment to 2,3 h.
+- Mac played in another session. My local launch managed to lift the second game on ~20 next to its game, and I stopped it.
 
-Пробник меняет место только по команде стенда: по умолчанию крепление и качание прежние.
+The tester changes place only by command of the test bench: by default, fastening and swinging the former.
 
-## Прочее с прошлых ходов
+## Others from past moves
 
-- **`OPENGOTHIC_QUIVER=0`.** Стенд `quiver-mount` на жёсткой версии дал `qv_on = 0` во всех 7584 рядах (124 сегмента), подгонок колчана в журнале нет.
-- **Сверка линии выстрела.** `manual-aim` с колчаном и без него не сделана: прогон с колчаном оборвался до первого выстрела.
+- **`OPENGOTHIC_QUIVER=0`.** The `quiver-mount` test bench on the hard version gave `qv_on = 0` in all 7584 rows (124 segment), there is no quiver fit in the magazine.
+- **Verification of the firing line.** `manual-aim` without a quiver, and without it, the quiver was broken before the first shot.

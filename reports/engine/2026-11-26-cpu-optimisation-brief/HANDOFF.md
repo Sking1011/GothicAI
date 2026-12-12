@@ -1,90 +1,90 @@
-# Продолжение CPU-оптимизации: бриф для новой сессии
+# Continuation of CPU optimization: brief for a new session
 
-Дата: 2026-11-28. Рабочая база на момент брифа: `origin/main` = `4d958a600`. Начать новую ветку от актуального `origin/main`; ветка `cpu-steady-analysis` уже влита, её удалённая копия удалена.
+Date: 2026-11-28. Workbase at the time of the brief: `origin/main` = `4d958a600`. Start a new branch from the current `origin/main`;  `cpu-steady-analysis` branch has already been inserted, its deleted copy has been deleted.
 
-## Стартовое задание
+## Starting mission
 
-Продолжить поиск следующей заметной CPU-оптимизации **без изменения видимой картинки и поведения**. Цель — доказанный выигрыш **не менее 0,5 мс P50 полного кадра** в обоих сравнениях A/B/B/A.
+Continue to search for the next notable CPU optimization **without changing the visible image or behavior**. The objective is a proven **at least 0,5 ms P50 full frame** gain in both comparisons A/B/B/A.
 
-Сначала, **без новых игровых прогонов**, повторно оценить кэш геометрического фрустума импостора. Прежняя офлайн-оценка чистой экономии — **0,58–0,62 мс на CPU-bound дальнем виде**. Это оценка статьи, а ещё не доказанный выигрыш полного кадра.
+First, **play-free**, re-evaluate the cache of the geometrical impostum frustum. Previous Offline Net Savings Estimate — **0,58–0,62 ms on CPU-bound long-range**. This is an article score, and not yet proven full frame win.
 
-Если после проверки текущего кода и архивов чистая оценка остаётся ≥0,5 мс, показать пользователю дизайн, критерии приёмки и точный бюджет сборки/прогонов. Прототип и игровые прогоны начинать после подтверждения. Если оценка ниже порога — остановиться без прототипа и записать причину; не подбирать варианты игровыми прогонами.
+If, after checking the current code and archives, the net score remains ≥0,5 ms, show the user the design, acceptance criteria and exact build/run budget. Prototype and game runs start after confirmation. If the score is below the threshold, stop without a prototype and write down the reason; not pick up options with game runs.
 
-## Уже завершено — не переделывать
+## Already completed - no reworking
 
-| Этап | Состояние | Результат |
+| Stage | State | Result |
 |---|---|---|
-| P2a: coverage LOD при последовательной и параллельной записи | [PR #1862](https://github.com/kaifaty/GothicAI/pull/1862) влит, merge `8ee05a91d` | 29 пар кадров, 26 726 400 пикселей: глубина и области владельцев совпали. Дальний вид выиграл 0,972 и 0,768 мс P50; ближний потерял 0,367 и 0,251 мс. Пользователь принял компромисс. `OPENGOTHIC_RENDER_PIPELINE` остаётся **OFF по умолчанию**. |
-| Selective refresh `BucketPub` | [PR #1865](https://github.com/kaifaty/GothicAI/pull/1865) влит, merge `4d958a600` | `bucket_publish` уменьшился на 1,242 и 1,229 мс; полный publication-кадр — на 1,349 и 1,169 мс. Обновляются 7 бакетов вместо 5 475. Steady-кадры без регрессии. `OPENGOTHIC_BUCKET_SELECTIVE_REFRESH=0` возвращает полный путь. |
+| P2a: coverage LOD sequential and parallel recording | [PR #1862](https://github.com/kaifaty/GothicAI/pull/1862) pour, merge `8ee05a91d` | 29  26 726 400 pixels: depth and areas of owners matched. Long-range view wins 0,972 and 0,768 ms P50; nearby lost 0,367 and 0,251 ms. The user accepted the compromise. `OPENGOTHIC_RENDER_PIPELINE` remains **OFF by default**. |
+| Selective refresh `BucketPub` | [PR #1865](https://github.com/kaifaty/GothicAI/pull/1865) pour, merge `4d958a600` | `bucket_publish` decreased by 1,242 and 1,229 ms; full publication-frame - on 1,349 and 1,169 ms. Update 7 buckets instead of 5 475. Steady-non-regression. `OPENGOTHIC_BUCKET_SELECTIVE_REFRESH=0` return. |
 
-Дополнительно:
+Additionally:
 
-- Для владельцев coverage между процессами используется биекция динамических ID, а не буквальное сравнение номеров; глубина сравнивается побитово.
-- Focused mip-тесты обоих режимов selective refresh дали по ~2,55 млн проверок; остров — 835/835; CI обоих PR зелёный.
-- Неслитых правок и открытых PR по этим этапам нет. Рабочие копии Ryzen очищены.
-- P2b (включение конвейера по умолчанию) и P3 (большой редизайн параллельных тиков NPC) **не начинались и не входят в эту задачу**.
+- For coverage owners, dynamic ID bisection is used between processes, rather than a literal number comparison; depth is compared by bit.
+- Focused mip- selective refresh tests yield ~2,55 million checks; island — 835/835; CI both PR green.
+- Unleaked edits and open-ended PR no, no, no, no.  Ryzen working copies cleaned.
+- P2b (switching on the pipeline by default) and P3 (large redesign of parallel tics NPC) **they did not begin or enter into this task**.
 
-## Жёсткие рамки
+## Hard limits
 
-1. Не снижать внутреннее разрешение и не менять видимый LOD, картинку или поведение. Любое поведенческое изменение — только после явного согласия пользователя.
-2. До прототипа — офлайн-расчёт **чистой** экономии полного кадра ≥0,5 мс с учётом ключа кэша, инвалидации, проверок и дополнительной инструментации. Выигрыша одной зоны без полного кадра недостаточно.
-3. Новые игровые прогоны и бюджет согласовать отдельно. В запросе назвать число сборок и игр, wall-time каждой заявки и лимит очереди. В потолок включить LTO-сборку, прогрев и возможные остановленные заявки.
-4. Проверку корректности ставить до таймингов. При провале — остановить заявку, разобрать причину офлайн и явно согласовать продолжение.
-5. Цену проверять A/B/B/A на одном бинарнике, маршруте и настройках. Нужен выигрыш P50 полного кадра ≥0,5 мс в обоих сравнениях. Устойчивые и стриминговые/ресурсные кадры разделять; фиксировать SM clock, GPU-ограничение и квитанции `gq`.
-6. Новый путь — за выключателем с сохранением прежнего fallback. Не менять default `OPENGOTHIC_RENDER_PIPELINE`.
-7. Не повторять закрытые направления: C2 отклонён, D1–D4 отрицательны, N4 запрещён принципом невидимости. Перед новым ресерчем деревьев прочитать закрытые пути в `reports/engine/2026-11-16-modern-trees/`: `tree-8ms.md`, `tree-cull-granularity.md`, `tree-early-crown-depth.md`.
-8. Если второй круг одного элемента не принят, третий подбором не начинать: сначала разбор причины и показ результата пользователю.
+1. Do not reduce internal resolution or change visible LOD, image or behavior. Any behavioral change – only after the user’s explicit consent.
+2. Before the prototype – offline calculation **pure** saving full frame ≥0,5 ms, taking into account the cache key, disability, checks and additional tools. Winning a single zone without a full frame is not enough.
+3. New game runs and budget to be agreed separately. In the request, state the number of builds and games, the wall-time of each application and the queue limit. Include LTO-assembly, warming up and possible stopped applications in the ceiling.
+4. Check the correctness to put before timings. In case of failure - stop the application, disassemble the reason offline and explicitly agree on the continuation.
+5. Price check A/B/B/A on one binary, route and settings. Needs a P50 full frame ≥0,5 ms win in both comparisons. Sustainable and streaming/resource personnel separate; fix SM clock, GPU restriction and receipts `gq`.
+6. The new way - behind the switch with the preservation of the former fallback. Change default `OPENGOTHIC_RENDER_PIPELINE`.
+7. Do not repeat closed directions: C2 rejected, D1–D4 negative, N4 forbidden by the principle of invisibility. Before the new tree recertifies, read the closed paths to the `reports/engine/2026-11-16-modern-trees/`: `tree-8ms.md`, `tree-cull-granularity.md`, `tree-early-crown-depth.md`.
+8. If the second circle of one element is not accepted, the third selection does not start: first analysis of the cause and showing the result to the user.
 
-## Следующий кандидат: кэш фрустума импостора
+## Next candidate: Impostor Frustum cache
 
-### Что уже известно
+### What we know
 
-Офлайн-разбор после #1860 нашёл **19 492 одинаковых попадания в LOD-кэш**, на которых свежий геометрический тест фрустума импостора стоил **0,628–0,669 мс**. После оценки накладных расходов оставалось **0,58–0,62 мс**. Запас над порогом небольшой, поэтому оценку нельзя переносить на другой вид или считать гарантированным результатом.
+Offline post-discussion #1860 found **19 492 similar hits in LOD cache**On which a fresh geometric test of the frustum of the impostore was worth **0,628–0,669 ms**. After the assessment of overhead costs, the **0,58–0,62 ms**. The margin above the threshold is small, so the assessment cannot be transferred to another type or considered a guaranteed result.
 
-Основной код: `VisualObjects::preFrameUpdateLevels()` и лямбда `drawImpostor` в `OpenGothic/common/graphics/visualobjects.cpp`. Сейчас даже при попадании в LOD-кэш заново вычисляются центр, радиус и `scene.frustrum[V_Main].testPoint(...)`.
+Basic code: `VisualObjects::preFrameUpdateLevels()` and `drawImpostor` lambda in `OpenGothic/common/graphics/visualobjects.cpp`. Now, even when you get into the LOD cache, the center, radius and the cache are recalculated `scene.frustrum[V_Main].testPoint(...)`.
 
-### Что проверить на дизайн-фазе
+### What to check in the design phase
 
-1. Подтвердить по существующим архивам число попаданий и стоимость именно на целевом дальнем CPU-bound виде. Не переносить долю скрытых крон или попаданий с одного кадра/вида на другие.
-2. Определить минимальный кэшируемый результат: геометрию `middle/radius` или результат `testPoint`. Отдельно посчитать цену сравнения ключа и инвалидации; кэш не должен просто заменить одну дорогую работу другой.
-3. Не использовать текущий `lodSceneKey` как достаточный ключ видимости: `LodSceneInputs` намеренно не содержит поворот камеры, потому что выбор LOD зависит от расстояния, а импостор может войти в вид или выйти из него при повороте на месте.
-4. Ключ должен учитывать полный главный фрустум/ориентацию камеры, проекционные параметры, трансформацию объекта (`posStamp`) и всё, что может изменить используемые bounds. Правила инвалидации записать до реализации.
-5. Каждый кадр сохранять текущие проверки `obj.visible`, `drawStatic`, `levelSub`, актуальный LOD/joint и остальные visibility-driven выходы. Кэшируется только доказанно чистая геометрическая часть.
-6. Предусмотреть verify-режим с полным пересчётом и нулевым mismatch. Существующий `OPENGOTHIC_LOD_CACHE_VERIFY=1` и счётчик `lod_cache_mismatch` не должны потерять смысл; для отдельного кэша может понадобиться собственная диагностика.
-7. Проверить применимость к serial и `OPENGOTHIC_RENDER_PIPELINE=1`: кэш не должен читать изменяемое состояние следующего тика из потока записи.
+1. Confirm the number of hits and cost on the target long-range CPU-bound form from existing archives. Do not transfer the share of hidden crowns or hits from one frame / view to others.
+2. Determine the minimum cachable result: `middle/radius` geometry or result `testPoint`. Separately calculate the price of comparing the key and disability; cache doesn’t just replace one expensive job with another.
+3. Do not use current `lodSceneKey` as a sufficient visibility key: `LodSceneInputs` intentionally does not include camera rotation because the choice of LOD depends on distance, and the imposter can enter or exit the view when rotating in place.
+4. The key should take into account the full main fragment/orientation of the camera, projection parameters, object transformation (`posStamp`) and anything that can change the way the camera is used bounds. Disability rules to write down before implementation.
+5. Each frame saves current `obj.visible`, `drawStatic`, `levelSub`, current LOD/joint, and other visibility-driven outputs. Only a proven pure geometric part is cached.
+6. Provide verify mode with full count and zero mismatch. Existing `OPENGOTHIC_LOD_CACHE_VERIFY=1` and `lod_cache_mismatch` counters should not lose their meaning; for a separate cache, your own diagnosis may be required.
+7. Check for serial and `OPENGOTHIC_RENDER_PIPELINE=1`: The cache must not read the changing state of the next tick from the write stream.
 
-Если любой необходимый компонент ключа или проверки снижает чистую оценку ниже 0,5 мс, кандидат закрыть без игрового прототипа.
+If any required key or verification component reduces the net score below 0,5 ms, the candidate closes without a game prototype.
 
-## Приёмка после согласования бюджета
+## Acceptance after budget approval
 
-### Корректность
+### Correctness
 
-- Повороты камеры на месте, движение вперёд/назад, изменение проекции/разрешения, смена трансформаций и резидентного набора деревьев.
-- Одинаковый выбор импосторов и видимый результат с прежним путём; verify полным пересчётом даёт **0 mismatch**.
-- Отдельно подтвердить отсутствие влияния на steady-кадры, кадры стриминга и coverage/pipeline.
-- При расхождении сначала классифицировать конкретный кадр/объект; нельзя молча ослаблять допуск или списывать различие на краевой эффект.
+- Camera turns in place, forward/backward movement, projection/resolution change, transformation change and resident set of trees.
+- The same choice of imposters and the visible result with the same path; verify full-count **0 mismatch**.
+- Separately confirm the absence of influence on steady-frames, streaming footage and coverage/pipeline.
+- When discrepancies, first classify a particular frame/object; you cannot silently weaken the tolerance or write off the difference on the edge effect.
 
-### Цена
+### Cost
 
-- Основной стенд — дальний CPU-bound вид 10 000 деревьев; ближний GPU-bound вид — контроль отсутствия регрессии, а не источник обещанного выигрыша.
-- A/B/B/A, один бинарный fingerprint, одинаковые маршрут, прогрев, coverage/TAA и разрешение.
-- Гейт: **≥0,5 мс P50 полного кадра в A1/B1 и B2/A2**. Дополнительно показать активное CPU, GPU P50, P95 и SM clock.
-- Публикацию ресурсов и устойчивый тик считать отдельными когортами. Не компенсировать провал одного вида другим без явного решения пользователя.
+- The main test bench is the far CPU-bound view of 10 000 trees;  GPU-bound: Controlling the absence of regression, not the source of the promised gain.
+- A/B/B/A, one binary fingerprint, the same route, warm-up, coverage/TAA and resolution.
+- gate: **≥0,5  P50 full frame in A1/B1 and B2/A2**. Additionally, show active CPU, GPU P50, P95 and SM clock.
+- Resource publication and sustainable tick are considered separate cohorts. Not compensate for the failure of one species by another without an explicit user decision.
 
-### Сдача
+### Delivery
 
-- Проверки выбирает `python3 scripts/check.py`; нужные игровые проверки — на Ryzen через `gq`.
-- Для изменений слоя `platform` обязателен `scripts/island.sh <пустая папка>` на Ryzen.
-- Обновить раздел «Как работает сейчас», реестр фич при новом флаге и карту документов при добавлении нового документа.
-- Отчёты и тяжёлые результаты — на `/mnt/shared/gothic-ai/<задача>/`; в git — только код, небольшие документы и разрешённые лёгкие изображения.
-- Перед merge прочитать весь дифф, дождаться зелёного `tests`, оставить одну строку ревью в PR. После merge сохранить `report.json` и квитанции, затем выполнить `scripts/ryzen.sh clean`.
+- Checks pick `python3 scripts/check.py`; the required game checks - on Ryzen through `gq`.
+- For changes in the `platform` layer, `scripts/island.sh <пустая папка>` is required for Ryzen.
+- Update the "How it works now" section, the feature registry with a new flag and the document map when you add a new document.
+- Reports and heavy results - on `/mnt/shared/gothic-ai/<задача>/`;  git – code only, small documents and light images allowed.
+- Before merge read the whole diff, wait for the green `tests`Leave one line of review in PR. After merge preserve `report.json` and receipts, then complete `scripts/ryzen.sh clean`.
 
-## Источники
+## Sources
 
-- [Основной бриф CPU-оптимизаций, реализация и цена #1865](README.md)
-- [P2a: coverage и параллельная запись, приёмка и цена #1862](../2026-11-26-render-pipeline/README.md#совместная-запись-с-coverage-lod-p2a)
-- [Предыдущая работа с интервальными кэшами и LOD](../2026-11-27-instance-management/README.md)
-- `/mnt/shared/gothic-ai/cpu-steady-analysis/` — офлайн-разбор, `price.json`, `queue.json`, focused-тесты, `island/report.json`, harness.
-- `/mnt/shared/gothic-ai/coverage-pipeline/` — `acceptance.json`, пиксельные сравнения, цена и квитанции P2a.
+- [The main brief CPU-optimizations, implementation and price #1865](README.md)
+- [P2a: coverage and parallel recording, acceptance and price #1862](../2026-11-26-render-pipeline/README.md#joint-recording-with-coverage-lod-p2a)
+- [Previous work with interval cache and LOD](../2026-11-27-instance-management/README.md)
+- `/mnt/shared/gothic-ai/cpu-steady-analysis/` — offline analysis, `price.json`, `queue.json`, focused tests, `island/report.json`, harness.
+- `/mnt/shared/gothic-ai/coverage-pipeline/` — `acceptance.json`, pixel comparisons, price and receipts P2a.
 
-Вне задачи: полный `gothic-material-texture-test` на Ryzen останавливается в независимом `vsmRecords` и в fallback. Это уже зафиксировано; focused-вариант #1865 исключал только `vsmRecords`, а не mip-проверки. Не чинить в рамках следующего кандидата.
+Outside the task: complete `gothic-material-texture-test` on Ryzen stops in an independent `vsmRecords` ot fallback. It's already recorded; focused-variant #1865 excepted `vsmRecords`not mip-checking. Do not fix within the next candidate.
