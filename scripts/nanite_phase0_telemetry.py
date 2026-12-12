@@ -147,7 +147,7 @@ def _classify_single_label(label):
         return "Other/Post"
     if label.startswith("HiZ-"):
         return "HiZ"
-    if label == "GBuffer":
+    if label in {"GBuffer", "GBuffer-Objects", "GBuffer-Landscape", "GBuffer-Impostors"}:
         return "GBuffer"
     if (
         label in {"VSM-pages", "VSM-pages-epipolar", "VSM-pages-alloc", "VSM-visibility", "VSM-rendering", "VSM-frame-stats", "VSM-dbg"}

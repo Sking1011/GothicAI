@@ -12,6 +12,7 @@
 - [7.2g, подгрузка](#подгрузка-без-покадровой-диагностики) в `dc79939c1` сократила число кадров дольше 33⅓ мс с 46 до 23 и с 43 до 23 за 8 с при равном числе изменений слотов RT. [После подгрузки](#повтор-без-подгрузки) выигрыша нет.
 - [Точный Hi-Z](#время-точного-hi-z) в двух парах сократил GPU P50 внутри леса на 0,56 и 0,51 мс. На трёх видах порта время выросло на 0,016–0,051 мс. [Расхождения глубины на 30 м](#где-расходилась-глубина) воспроизвели при ранней проверке по текущему воксельному победителю.
 - [Перенос HW перед Voxel](#победитель-на-стыке-треугольника-и-вокселя) на 30 м сократил число обходов сетки на 14,37 %, но 27 раз заменил воксель треугольником. Оставили прежний порядок.
+- [Разделили GBuffer](#состав-gbuffer). На 30 и 100 м основная статья — обычная геометрия ландшафта. На бегу и вблизи дороже разбор VisBuffer.
 - [Поправили границу GBuffer](#73--границы-проходов-gbuffer). При отсутствии травы часть отрисовки мира приписывалась Resolve. После [потери устройства](#ограничение-замера-полного-кадра) повторили [контроль леса и порта](#восстановление-стенда). Устранили отдельный [сбой при выходе](#завершение-приложения-на-windows).
 
 ## Что проверяем
@@ -1248,9 +1249,133 @@ RTX 3080, Windows, Vulkan, 2560 × 1440, RT, GI, VSM, TAA, `OPENGOTHIC_VSM_VOXEL
 | 100 м | 2,917 / 2,909 | 0,179 / 0,180 | 0,178 / 0,178 | 0,481 / 0,481 | 0,215 / 0,217 |
 | Бег | 0,427 / 0,434 | 1,471 / 1,476 | 0,897 / 0,895 | 0,560 / 0,560 | 0,682 / 0,689 |
 
-Первый кандидат для разбора на 30 и 100 м — GBuffer. Внутри леса и на бегу отдельно измерить разбор VisBuffer и траву. В измерительной копии для Vulkan подготовили метки объектов, ландшафта и импосторов. Ландшафт в VisBuffer по-прежнему относится к Resolve. Вывод о цене импосторов по сумме GBuffer пока невозможен.
+Первый кандидат для разбора на 30 и 100 м — GBuffer. Внутри леса и на бегу отдельно измерить разбор VisBuffer и траву. В измерительной копии для Vulkan подготовили метки объектов, ландшафта и импосторов. Ландшафт в VisBuffer по-прежнему относится к Resolve. Для измерения импосторов потребовалась отдельная метка.
 
-Исходные сводки в `.bench-out/v4/hiz/precise/next/base.csv` и `markers.log`, проверка последовательности и подготовка следующего профиля в `.bench-out/v4/hiz/common/`. Рабочая сборка в каталоге эксперимента на Windows имеет SHA-256 `04021b3feaa4e6aa0736a26f74d37d5c124dcff5bbe13756d6adf14c4df2877b`. Сверены 32 исходных файла и копия программы. Состав данных рабочей установки не менялся.
+Исходные сводки в `.bench-out/v4/hiz/precise/next/base.csv` и `markers.log`, проверка последовательности и подготовка следующего профиля в `.bench-out/v4/hiz/common/`. До восстановления стенда сборка в каталоге эксперимента на Windows имела SHA-256 `04021b3feaa4e6aa0736a26f74d37d5c124dcff5bbe13756d6adf14c4df2877b`. Сверены 32 исходных файла и копия программы. Состав данных рабочей установки не менялся.
+
+### Состав GBuffer
+
+**На 30 и 100 м больше всего времени GBuffer занимает ландшафт.** Его два вызова занимают 1,400 и 1,522 мс суммарно на соответствующих видах. На общем плане порта они занимают 1,553 мс при полном отсутствии импосторов. На бегу даже один Resolve дороже всей обычной отрисовки GBuffer.
+
+На RTX 3080 при 2560×1440 повторили пять лесных и три городских вида [контроля](#восстановление-стенда). В копии Vulkan от `811fd0d0d` изменили только границы меток. [WorldView](../../../OpenGothic/common/graphics/worldview.cpp) начинает `GBuffer-Objects` после травы и возвращает `GBuffer` после отрисовки мира. [DrawCommands](../../../OpenGothic/common/graphics/drawcommands.cpp) переключает метку при входе в группу `Landscape` и при выходе из неё в обоих путях записи команд. Учитываем только основной вид, Solid и AlphaTest, без ранней глубины и её проверки. [VisualObjects](../../../OpenGothic/common/graphics/visualobjects.cpp) начинает `GBuffer-Impostors` после проверки непустого списка. Земля, уже попавшая в VisBuffer, остаётся в Resolve.
+
+Время GPU в мс, медианы, кроме отдельного столбца P95. A — контроль, B — измерительная сборка. Для каждого кадра складывали все интервалы трёх меток и остаток под исходной меткой (медиана 0,016–0,020 мс). Отсутствующая метка даёт ноль. Процентили суммы вычисляли по кадрам. Интервал заканчивается началом следующего кадра, поэтому в каждом виде на один интервал меньше, чем записей командных буферов.
+
+| Вид | Кадры B | GBuffer A | GBuffer B | P95 B | Объекты | Ландшафт | Импосторы | Resolve | Трава | Размытие |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Внутри, 0–32 с | 1257 | 0,969 | 0,970 | 0,987 | 0,417 | 0,035 | 0,501 | 1,553 | 0,822 | 0,259 |
+| Внутри, 0–8 с | 305 | 0,965 | 0,975 | 0,984 | 0,417 | 0,034 | 0,506 | 1,556 | 0,826 | 0,242 |
+| Внутри, 8–32 с | 952 | 0,970 | 0,969 | 0,988 | 0,417 | 0,036 | 0,500 | 1,552 | 0,821 | 0,270 |
+| 30 м | 467 | 2,519 | 2,511 | 2,527 | 0,456 | 1,400 | 0,640 | 0,244 | 0,737 | 0,243 |
+| 100 м | 479 | 2,899 | 2,907 | 2,922 | 0,371 | 1,522 | 0,997 | 0,181 | 0,174 | 0,216 |
+| 300 м | 787 | 2,454 | 2,450 | 2,479 | 0,616 | 1,437 | 0,380 | 0,000 | 0,001 | 0,218 |
+| Бег | 395 | 0,439 | 0,427 | 0,727 | 0,066 | 0,084 | 0,264 | 1,478 | 0,892 | 0,692 |
+| Стена | 574 | 0,534 | 0,533 | 0,548 | 0,274 | 0,240 | 0,000 | 1,961 | 1,089 | 0,206 |
+| Пролёт | 763 | 1,550 | 1,547 | 1,640 | 0,472 | 1,048 | 0,000 | 0,238 | 0,002 | 0,330 |
+| Порт | 590 | 2,218 | 2,215 | 2,264 | 0,643 | 1,553 | 0,000 | 0,182 | 0,000 | 0,220 |
+
+В лесу сохранились 13 вызовов на кадр, в городе 11. Обе серии B завершились с кодом 0 без переполнения профиля и строк `valid=0`. Медиана частоты SM во всех видах A и B — 1365 МГц. Разница медиан GBuffer по полным видам не превышает 0,013 мс. Это проверка атрибуции. Один проход B после прежнего контроля не позволяет заявить ускорение.
+
+**Что проверять дальше.** Во всех записях по два интервала ландшафта в порядке Solid и AlphaTest. Медианы отдельных интервалов на 30 м — 0,995 и 0,404 мс, на 100 м — 0,688 и 0,834 мс, в порту — 1,194 и 0,358 мс. Измерить покрытие и повторную закраску каждого из этих проходов до изменения шейдера. Время AlphaTest включает весь проход. Долю самой проверки альфы по меткам выделить нельзя. На бегу отдельно разбирать Resolve, траву и размытие движения.
+
+В `.bench-out/v4/hiz/` лежат исходные профили `zbg73f1`, `zbg73c1` и одноимённые JSON с полным кадром, GPU, CPU, ожиданиями, памятью и частотами. В `common/` — патч `split73.patch`, расчёт `measure73.py`, `pair73.py` и таблицы по видам. Основная сборка сохраняет прежние имена. [Анализатор Phase 0](../../../scripts/nanite_phase0_telemetry.py) принимает оба формата разметки.
+
+Для таблицы использован [perf_report.py](../../../scripts/perf_report.py). Phase 0 учитывает также последнюю отправку без следующего кадра. При проверке по тем же CSV разница медиан после округления была только на бегу (0,426 вместо 0,427 мс).
+
+<details>
+<summary>Патч измерительной сборки Vulkan от 811fd0d0d</summary>
+
+Применить через `git apply` в измерительной копии. Сборка для замеров с включённым профилем кадров, `OPENGOTHIC_GPU_PASSES=1`. SHA-256 исполняемого файла в обоих запусках — `EF33FE291A599B5CA426B52E70FDFC49FA32272E2739DD9E9BC317D464AD9B4F`.
+
+```diff
+--- a/OpenGothic/common/graphics/visualobjects.cpp
++++ b/OpenGothic/common/graphics/visualobjects.cpp
+@@ -2036,6 +2036,8 @@
+   if(pub.empty() || (DrawCommands::hiddenTypes & (1u << DrawCommands::Static))!=0)
+     return;
+
++  if(FrameProfile::enabled())
++    cmd.setDebugMarker("GBuffer-Impostors");
+   const auto sampler = Sampler::trillinear(ClampMode::ClampToEdge);
+   const auto& shaders = Shaders::inst();
+   bool joint = pub.front().joint;
+--- a/OpenGothic/common/graphics/drawcommands.cpp
++++ b/OpenGothic/common/graphics/drawcommands.cpp
+@@ -1422,6 +1422,16 @@
+   const auto& view = compacted ? history.view : views[viewId];
+   const auto& payload = compacted ? historyPayload() : view.visClusters;
+   PassBindState bindState;
++  const bool profile = FrameProfile::enabled() && viewId==SceneGlobals::V_Main &&
++                       (func==Material::Solid || func==Material::AlphaTest) &&
++                       historyDraw!=HistoryDraw::Early && historyDraw!=HistoryDraw::EarlyVerify;
++  bool terrain = false;
++  auto markTerrain = [&](bool next) {
++    if(profile && terrain!=next) {
++      terrain = next;
++      cmd.setDebugMarker(terrain ? "GBuffer-Landscape" : "GBuffer-Objects");
++      }
++    };
+
+   if(EncodeBatchOpt::isBatchEnabled()) {
+     const EncodeBatchOpt::BakedDrawEntry* ptr = nullptr;
+@@ -1474,6 +1484,7 @@
+       push.firstMeshlet = d.firstPayload;
+       push.meshletCount = d.maxPayload;
+
++      markTerrain(d.type==Landscape);
+       setBindings(cmd, d, viewId, payload, bindState);
+       cmd.setPushData(push);
+       if(bindState.boundPipeline != pso) {
+@@ -1530,6 +1541,7 @@
+       push.firstMeshlet = cx.firstPayload;
+       push.meshletCount = cx.maxPayload;
+
++      markTerrain(cx.type==Landscape);
+       setBindings(cmd, cx, viewId, payload, bindState);
+       cmd.setPushData(push);
+       cmd.setPipeline(*pso);
+@@ -1538,6 +1550,7 @@
+         cmd.drawIndirect(view.indirectCmd, sizeof(IndirectCmd)*id);
+       }
+     }
++  markTerrain(false);
+   if(boughExpanded && viewId==SceneGlobals::V_Main && func==Material::AlphaTest &&
+      historyDraw!=HistoryDraw::Early && historyDraw!=HistoryDraw::EarlyVerify && ((hidden>>Static) & 1u)==0u)
+     boughs->draw(cmd,historyDraw);
+--- a/OpenGothic/common/graphics/worldview.cpp
++++ b/OpenGothic/common/graphics/worldview.cpp
+@@ -1854,9 +1854,11 @@
+     { FrameProfile::Scope z(FrameProfile::Zone::EncodeGrassDraw, EncodeBatchOpt::isProfileMarkersEnabled());
+       grass->draw(cmd,fId,history!=DrawCommands::HistoryDraw::Off); }
+     }
+-  // Without grass the previous marker can still be VisBuffer-Resolve.
+-  cmd.setDebugMarker("GBuffer");
++  // Without grass the previous marker may still be VisBuffer-Resolve.
++  cmd.setDebugMarker(FrameProfile::enabled() ? "GBuffer-Objects" : "GBuffer");
+   visuals.drawGBuffer(cmd, fId, history);
++  if(FrameProfile::enabled())
++    cmd.setDebugMarker("GBuffer");
+   if(hair && !landscapeOnly && !hair->empty()) {
+     cmd.setDebugMarker("Hair");
+     hair->drawGBuffer(cmd, fId, history!=DrawCommands::HistoryDraw::Off);
+```
+
+</details>
+
+### Повтор города до постобработки
+
+Дважды запустили одну и ту же сборку с `TAA=0`, seed 73013, фиксированным шагом, включённым UI, полднем и ожиданием загрузки. В первой паре `s73city1…2` глубина совпала, но чтение материала в конце кадра захватило [буферы воды](../../../OpenGothic/common/graphics/renderer_reflections.cpp). У стены в них было одно значение на весь кадр. Эти данные о материале исключили.
+
+В повторе `s73raw1…2` скопировали `gbufDiffuse` (RGBA8) и `gbufNormal` (R32U) в буфер чтения сразу после GBuffer, до декалей. После освещения и неба в [Stash scene](../../../OpenGothic/common/graphics/renderer_reflections.cpp) получили `sceneOpaque` (R11G11B10UF) и `sceneDepth` (R32F). Снимки сделаны в кадре UI без повторной отрисовки. Числа ниже — количество пикселей с любым битовым отличием из 3 686 400. Последние две колонки относятся к итоговому PNG, MAE по каналам RGB в шкале 0–255.
+
+| Вид | Время мира в обоих запусках, мс | Глубина | Цвет материала | Нормали | После освещения | RGB с разницей > 8 | MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Стена | 15 834 | 0 | 0 | 0 | 292 685 | 301 | 0,150079 |
+| Порт | 20 434 | 0 | 73 | 73 | 127 853 | 15 896 | 0,115404 |
+
+В порту у материала и нормалей совпали координаты всех 73 расхождений. Из них 43 попали в пиксели с итоговой разницей больше 8 хотя бы в одном канале. При совпавших глубине, цвете материала и нормалях различались ещё 127 780 пикселей освещённой сцены. У стены первое расхождение среди прочитанных поверхностей появилось в освещённой сцене. Сравнение не разделяет декали, тени, GI, прямой свет и небо. По нему нельзя приписать разницу конкретному проходу или считать все изменения следствием 73 пикселей. **Критерий MAE = 0 остаётся открытым.**
+
+В обеих парах время совпало внутри пары. Между парами был сдвиг 33 мс, поэтому их изображения не сопоставляли. Все четыре запуска завершились с кодом 0. Сырые поверхности и PNG лежат в каталогах запусков в `.bench-out/v4/hiz/`, расчёт — `common/compare73.py`, измерительная копия — `.bench-out/v4/near/early73/`. Этот режим не применяли для измерения производительности.
 
 ## Материалы новых замеров
 
