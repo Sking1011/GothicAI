@@ -1,6 +1,24 @@
 #ifndef VSM_CULL_GLSL
 #define VSM_CULL_GLSL
 
+// A camera cut may only get coarser for sun pages. Keep the camera cut for lamps
+// and mips 0/1. For mips 2, 3, 4, 5+ allow two shadow texels (cap at mip 5).
+const uint VsmAllLods = 31u;
+
+uint vsmRefineMask(float errorCm) {
+  const float twoTexels = 2.0 * 2048.0 / float(VSM_CLIPMAP_SIZE);
+  return 1u | (errorCm > 4.0 * twoTexels ? 2u : 0u) | (errorCm > 8.0 * twoTexels ? 4u : 0u)
+            | (errorCm > 16.0 * twoTexels ? 8u : 0u) | (errorCm > 32.0 * twoTexels ? 16u : 0u);
+  }
+
+uint vsmSunLodBit(int mip) {
+  return 1u << uint(clamp(mip - 1, 0, 4));
+  }
+
+uint vsmPairBand(int mip) {
+  return mip == 16 ? 6u : uint(min(mip, 5));
+  }
+
 // The tests of a sphere against the shadow pages, the same for a cluster (vsm_visibility_pass.comp) and for a meshlet
 // of it (vsm_cull_meshlets.comp). Needs scene.glsl and vsm_common.glsl.
 
@@ -38,6 +56,21 @@ bool vsmEntryOverlap(vec4 aabb, const ivec3 page, const ivec2 sz) {
   if(aabb.w < 0 || sz.y <= aabb.y)
     return false;
   return true;
+  }
+
+// In the orthographic sun view the wind-expanded sphere projects to a disk.
+// Reject pages touching only a corner of its box, allowing half a texel for rounding.
+bool vsmClusterPageOverlap(vec4 sunAabb, ivec3 page, ivec2 sz, ivec2 pageOrigin, bool treeTriangles) {
+  const vec4 box = vsmPageTableBox(sunAabb, uint(page.z), pageOrigin);
+  if(!vsmEntryOverlap(box, page, sz))
+    return false;
+  if(!treeTriangles || page.z > 1)
+    return true;
+  const vec2 center = (box.xy + box.zw) * 0.5 - vec2(page.xy);
+  const vec2 delta  = center - clamp(center, vec2(0.0), vec2(sz));
+  const vec2 extent = box.zw - box.xy;
+  const float r = max(extent.x, extent.y) * 0.5 + 0.5 / float(VSM_PAGE_SIZE);
+  return dot(delta, delta) <= r * r;
   }
 
 // A face of a lamp's cube in the face's frame (vsmMapDirToFace): the sphere at pos of radius r is inside its frustum

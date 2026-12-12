@@ -100,6 +100,7 @@ struct Vertex {
 #include "materials/vis_tree_deform.glsl"
 #include "materials/cluster_voxel_decode.glsl"
 #include "lighting/crown_light.glsl"
+#include "materials/foliage_bush.glsl"
 #endif
 
 #if defined(MATERIAL_MAPS)
@@ -556,6 +557,8 @@ void main() {
       if((scene.viewFlags & VF_CROWN_MASK) != 0u) {
         outDiffuse.rgb = crownMask(openness, outOrm.b);
         } else if(outOrm.a > 0.5) {
+        if(hasInst && (bucket[bucketId].extraFlags & BK2_BUSH_OPT)!=0u)
+          outDiffuse.rgb *= foliageOptTintFactor(instMat[3], foliageOptTint(bucket[bucketId].dispFadePacked));
         outOrm.a     = gbufCrownShadeCode(crownShade(openness));
         outDiffuse.a = float(int(outDiffuse.a * 255.0 + 0.5) | GBufCrownBit) / 255.0;
         }
@@ -943,6 +946,11 @@ void main() {
 #endif
 
   outDiffuse.rgb = t.rgb;
+#if defined(VIS_HAS_TREE_DEFORM) && defined(VIS_HAS_OBJECTS) && defined(MATERIAL_MAPS)
+  if(hasInst && (bucket[bucketId].flags & BK_CROWN)!=0u && (bucket[bucketId].foliage >> 24u)==FoliageAnchorTree &&
+     (bucket[bucketId].extraFlags & BK2_BUSH_OPT)!=0u)
+    outDiffuse.rgb *= foliageOptTintFactor(mat[3], foliageOptTint(bucket[bucketId].dispFadePacked));
+#endif
   const int hintBits = (flatBit ? 2 : 0) | (((bucket[bucketId].extraFlags & BK2_ALPHA_TEST) != 0u) ? 4 : 0);
   outDiffuse.a   = float(hintBits) / 255.0; // Matches encodeHintBits() (bit 1 = flat landscape, bit 2 = ATEST)
   outNormal      = encodeNormal(normal);

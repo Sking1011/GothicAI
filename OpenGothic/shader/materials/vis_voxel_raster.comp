@@ -96,15 +96,17 @@ shared uint   sBrickCount;
 shared uint   sBrickWordOff;
 shared uint   sAttrWordOff;
 shared uint   sBigCount;
-shared uint   sBigIndices[64];
 
-// Cooperative brick cache for large bricks (> 64 px^2) so all 64 lanes share the brick transform.
-shared uvec2  sCurMask;
-shared vec3   sCurOriginW;
-shared mat3   sCurInvBasis;
-shared ivec4  sCurBox; // minX, minY, maxX, maxY
-shared float  sCurMinZ;
-shared uint   sCurPayload;
+// Keep the result of the parallel projection for the cooperative pass.
+struct ProjectedBrick {
+  uvec2 mask;
+  vec3  originW;
+  mat3  invBasis;
+  ivec4 box;
+  float minZ;
+  uint  payload;
+  };
+shared ProjectedBrick sBigBricks[64];
 
 void writeVoxelPixel(const int px, const int py, const uint rowBase, const float z, const uint payload) {
   if(z < 0.0 || z > 1.0)
@@ -346,53 +348,34 @@ void main() {
         const uint bw   = uint(box.z - box.x + 1);
         const uint bh   = uint(box.w - box.y + 1);
         const uint area = bw * bh;
+        const uint payload = VIS_ID_VOXEL_BIT | ((sVisClusterIdx + 1u) << 7u) | (1u << 6u) | lane;
         if(area <= 64u) {
-          const uint payload = VIS_ID_VOXEL_BIT | ((sVisClusterIdx + 1u) << 7u) | (1u << 6u) | (lane & 0x3Fu);
           for(int py = box.y; py <= box.w; ++py) {
             for(int px = box.x; px <= box.z; ++px)
               traceBrickPixel(px, py, occMask, brickOriginW, invBasis, minZ, payload, invVp);
             }
           } else {
           const uint slot = atomicAdd(sBigCount, 1u);
-          if(slot < 64u)
-            sBigIndices[slot] = lane;
+          sBigBricks[slot] = ProjectedBrick(occMask, brickOriginW, invBasis, box, minZ, payload);
           }
         }
       }
     barrier();
 
     // Cooperative pass for large bricks (> 64 px^2) across all 64 workgroup lanes.
-    const uint bigN = min(sBigCount, 64u);
+    const uint bigN = sBigCount;
     for(uint k = 0u; k < bigN; ++k) {
-      if(lane == 0u) {
-        const uint bi = sBigIndices[k];
-        bool  valid;
-        uvec2 occMask;
-        vec3  brickOriginW;
-        mat3  invBasis;
-        ivec4 box;
-        float minZ;
-        prepareBrick(bi, valid, occMask, brickOriginW, invBasis, box, minZ);
-        sCurMask     = valid ? occMask : uvec2(0u);
-        sCurOriginW  = brickOriginW;
-        sCurInvBasis = invBasis;
-        sCurBox      = box;
-        sCurMinZ     = minZ;
-        sCurPayload  = VIS_ID_VOXEL_BIT | ((sVisClusterIdx + 1u) << 7u) | (1u << 6u) | (bi & 0x3Fu);
+      const ProjectedBrick b = sBigBricks[k];
+      const uint bw   = uint(b.box.z - b.box.x + 1);
+      const uint bh   = uint(b.box.w - b.box.y + 1);
+      const uint area = bw * bh;
+      for(uint p = lane; p < area; p += 64u) {
+        const int py = b.box.y + int(p / bw);
+        const int px = b.box.x + int(p % bw);
+        traceBrickPixel(px, py, b.mask, b.originW, b.invBasis, b.minZ, b.payload, invVp);
         }
-      barrier();
-
-      if(sCurMask != uvec2(0u)) {
-        const uint bw   = uint(sCurBox.z - sCurBox.x + 1);
-        const uint bh   = uint(sCurBox.w - sCurBox.y + 1);
-        const uint area = bw * bh;
-        for(uint p = lane; p < area; p += 64u) {
-          const int py = sCurBox.y + int(p / bw);
-          const int px = sCurBox.x + int(p % bw);
-          traceBrickPixel(px, py, sCurMask, sCurOriginW, sCurInvBasis, sCurMinZ, sCurPayload, invVp);
-          }
-        }
-      barrier();
       }
+    // The next cluster reuses both the count and the projected bricks.
+    barrier();
     }
   }

@@ -36,7 +36,7 @@ layout(binding = 4, std430) readonly  buffer  OwnerInstBuf    { uint          ow
 layout(binding = 5, std430) readonly  buffer  PageTableBuf    { uint          pageTable[];      };
 layout(binding = 6, std430) readonly  buffer  BvhNodesBuf     { BvhNode       bvhNodes[];       };
 layout(binding = 7, std430) buffer            IndirectCtrlBuf { uint          bvhIndirect[];    };
-layout(binding = 8, std430) writeonly buffer  VisibleLeafBuf  { uvec4         visibleLeaves[];  };
+layout(binding = 8, std430) writeonly buffer  VisibleLeafBuf  { VisibleLeaf   visibleLeaves[];  };
 #if defined(VSM)
 layout(binding = 9,  std430) readonly buffer  PagesBuf        { VsmHeader header; uint pageList[]; } vsm;
 layout(binding = 10, std430) readonly buffer  LightsBuf       { LightSource   lights[];         };
@@ -389,7 +389,12 @@ void flushLeavesToGlobal(const uint leafCnt, const uint tid, const uint pagedIns
   for(uint i = tid; i < leafCnt; i += 64u) {
     if(base + i < cap) {
       const uvec4 lf = sLeafQ[i];
-      visibleLeaves[base + i] = uvec4(pagedInstIdx, (lf.x << 10u) | (lf.y & 0x3FFu), lf.z, lf.w);
+      const uint slotAndStart = (lf.x << 10u) | (lf.y & 0x3FFu);
+#if defined(VSM)
+      visibleLeaves[base + i] = VisibleLeaf(pagedInstIdx, slotAndStart, lf.z);
+#else
+      visibleLeaves[base + i] = VisibleLeaf(pagedInstIdx, slotAndStart, lf.z, lf.w);
+#endif
       }
     }
   }
@@ -424,7 +429,7 @@ void runInstanceOrdered(const uint pagedInstIdx, const bool forceL0, const bool 
       const uint at = bvhIndirect[3];
       bvhIndirect[3] = at + 1u;
       if(at < cap) {
-        visibleLeaves[at] = uvec4(pagedInstIdx, (poolSlot << 10u) | (ch.childIndex & 0x3FFu),
+        visibleLeaves[at] = VisibleLeaf(pagedInstIdx, (poolSlot << 10u) | (ch.childIndex & 0x3FFu),
                                   ch.flagsAndCount & 0xFFFFu, globalPage);
         }
       }

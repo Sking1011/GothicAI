@@ -7,4 +7,4 @@ void cookTreeNanite(const std::filesystem::path& geometry, const std::filesystem
 
 void cookTreeClod(const std::filesystem::path& geometry, const std::filesystem::path& materials,
                   const std::filesystem::path& targetGlb, const std::filesystem::path& rig = {},
-                  bool enableVoxels = false, float baseVoxelSizeCm = 4.0f);
+                  bool enableVoxels = false, float baseVoxelSizeCm = 4.0f, float transitionErrorMult = 1.f);

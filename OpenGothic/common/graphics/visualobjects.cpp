@@ -16,6 +16,7 @@
 #include "graphics/visbuffer.h"
 #include "frameprofile.h"
 #include "graphics/foliagefadeinterval.h"
+#include "graphics/foliagebush.h"
 #include "graphics/meshlevels.h"
 #include "graphics/treeboughasset.h"
 #include "graphics/treelevelband.h"
@@ -1953,6 +1954,14 @@ void VisualObjects::prepareImpostors(uint8_t fId) {
     instance.info[0] = clustersMem[obj.clusterId].instanceId;
     instance.info[1] = lightFlags;
     instance.info[2] = obj.animPtr & ~MeshLevels::CanopyVertexNormal;
+    instance.info[3] = 0u;
+    const auto* mesh = meshOf(impostorDraws[i]);
+    if(mesh->pagedAsset && mesh->pagedAsset->hasVoxels) {
+      // The impostor draws the whole tree, even when the submitting submesh is bark.
+      for(const auto& sub : mesh->sub)
+        if(sub.material.foliage.translucency>0.f)
+          instance.info[3] = FoliageBush::packOpt(sub.material.foliage);
+      }
     }
 
   auto& buffer = impostorBuffer[fId];

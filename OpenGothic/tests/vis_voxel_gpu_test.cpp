@@ -10,6 +10,7 @@
 #include "meshclusterlod.h"
 #include "resources.h"
 #include "graphics/clusterpagepool.h"
+#include "graphics/meshlevels.h"
 #include "graphics/mesh/clusterlod.h"
 #include "graphics/mesh/clusterpages.h"
 #include "graphics/mesh/clustervoxels.h"
@@ -43,6 +44,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -633,6 +635,7 @@ struct DrawOutput {
   uint32_t        voxelGroupsX  = 0u;
   uint32_t        voxelCount    = 0u;
   uint32_t        vsmVoxelPairs = 0u;
+  uint32_t        vsmVoxelDropped = 0u;
   };
 
 void runGpuContract(const Fixture& fx, const std::string& mode) {
@@ -740,9 +743,13 @@ void runGpuContract(const Fixture& fx, const std::string& mode) {
                 << " vox=" << ind[55] << " resident=" << st.residentPages << "\n";
       }
     if(enableVsm && pool.hasVsmVoxelQueue()) {
-      std::array<uint32_t, 12> vInd {};
+      std::array<uint32_t, ClusterPagePool::VsmVoxelWords> vInd {};
       device.readBytes(pool.vsmVoxelIndSsbo(), vInd.data(), vInd.size() * sizeof(uint32_t));
       out.vsmVoxelPairs = vInd[8];
+      out.vsmVoxelDropped = vInd[9];
+      if(MeshLevels::vsmFrameStatsEnabled())
+        require(std::accumulate(vInd.begin()+10, vInd.begin()+17, 0u)==out.vsmVoxelPairs,
+                "voxel shadow mip counters disagree with the queue");
       }
     return out;
     };
@@ -951,6 +958,29 @@ void runGpuContract(const Fixture& fx, const std::string& mode) {
       vsmCam, vsmPitch, 256u, 256u, 8, 120u, true, false);
     VsmCache::setEnabled(std::nullopt);
 
+    require(vsmUncached.vsmVoxelDropped==0u, "single tree must not overflow the voxel shadow queue");
+    if(mode=="default") {
+      const uint32_t cap = ClusterPagePool::inst().vsmVoxelCapacity();
+      require(vsmUncached.vsmVoxelPairs>0u, "missing voxel shadow pairs");
+      // Overlap identical trees to exceed the queue without changing the visible page set.
+      VsmCache::setEnabled(false);
+      const auto overflow = makeRendererRun(
+        [&](WorldView& v) {
+          std::vector<MeshObjects::Mesh> items;
+          items.push_back(v.addStaticView("OWN_VOX_GROUND.3DS"));
+          items.back().setObjMatrix(Tempest::Matrix4x4::mkIdentity());
+          const auto count = cap / vsmUncached.vsmVoxelPairs + 2u;
+          for(uint32_t i=0; i<count; ++i) {
+            items.push_back(v.addStaticView("OWN_VOX_TREE.3DS"));
+            items.back().setObjMatrix(Tempest::Matrix4x4::mkIdentity());
+            }
+          return items;
+        }, vsmCam, vsmPitch, 256u, 256u, 8, 120u, true, false);
+      VsmCache::setEnabled(std::nullopt);
+      std::cout << "  overflow: pairs=" << overflow.vsmVoxelPairs << " dropped=" << overflow.vsmVoxelDropped << "\n";
+      require(overflow.vsmVoxelPairs==cap && overflow.vsmVoxelDropped>0u, "missing voxel shadow overflow");
+      }
+
     // 5b: VsmCache=1 non-wind static voxel tree: cached in staticPageData (0 dynamic voxel pairs on steady frame) + shadow intact!
     const auto vsmStatic = makeRendererRun(
       [](WorldView& v) {
@@ -975,6 +1005,7 @@ void runGpuContract(const Fixture& fx, const std::string& mode) {
       },
       vsmCam, vsmPitch, 256u, 256u, 8, 120u, true, false);
 
+    require(vsmStatic.vsmVoxelDropped==0u && vsmRig.vsmVoxelDropped==0u, "voxel drops must reset between passes");
     auto measureCastShadow = [](const Tempest::Pixmap& base, const Tempest::Pixmap& withTree) {
       const auto* b = reinterpret_cast<const uint8_t*>(base.data());
       const auto* t = reinterpret_cast<const uint8_t*>(withTree.data());

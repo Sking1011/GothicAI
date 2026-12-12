@@ -122,7 +122,7 @@ uint shadowPageId = 0;
 #if defined(VIRTUAL_SHADOW) && !defined(GL_VERTEX_SHADER)
 // the meshlet's vertices in clip space (x, y, w): the facing of its triangles (meshShader)
 shared vec3 vsmClip[MaxVert];
-#if defined(ATEST) && (MESH_TYPE==T_OBJ)
+#if (MESH_TYPE==T_OBJ) && (defined(ATEST) || !defined(TREE_BOUGH_CARDS))
 #define SUN_CROWN_PAGE_CULL
 shared uint vsmOutside[MaxVert];
 #endif
@@ -443,6 +443,9 @@ void meshShader(const uvec4 task, const uint materialRef) {
 #if defined(SUN_CROWN_PAGE_CULL)
     // All three vertices must lie strictly outside the same edge of the page.
     if(!omni && (bucket[bucketId].flags & BK_CROWN)!=0u &&
+#if !defined(ATEST)
+       isPagedMeshlet(meshletId) && unpackVsmPageInfo(vsm.pageList[shadowPageId]).z<=1 &&
+#endif
        (vsmOutside[prim.x] & vsmOutside[prim.y] & vsmOutside[prim.z])!=0u)
       gl_MeshPrimitivesEXT[laneID].gl_CullPrimitiveEXT = true;
 #endif

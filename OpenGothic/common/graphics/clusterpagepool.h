@@ -295,7 +295,7 @@ class ClusterPagePool final {
       uint32_t groupOffset     = 0;
       uint32_t pageCount       = 0;
       uint32_t rootPageCount   = 0;
-      uint32_t flags           = 0; // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=dynamic, bit5=offlineWindBounds
+      uint32_t flags           = 0; // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=dynamic, bit5=offlineWindBounds, bit6=merged, bit7=hasVoxels
       uint32_t rigPoseRef      = 0; // 0=none, else 1 + rigJobIdx
       };
     static_assert(sizeof(GpuInstance) == 48);
@@ -387,6 +387,7 @@ class ClusterPagePool final {
     void                          resetVsmDispQueue(Tempest::Encoder<Tempest::CommandBuffer>& cmd);
     const Tempest::StorageBuffer& vsmVoxelClustersSsbo() const { return vsmVoxelClustersGpu_; }
     const Tempest::StorageBuffer& vsmVoxelIndSsbo() const { return vsmVoxelIndGpu_; }
+    static constexpr uint32_t     VsmVoxelWords = 24u;
     uint32_t                      vsmVoxelCapacity() const { return vsmVoxelCap_; }
     bool                          hasVsmVoxelQueue() const { return !vsmVoxelClustersGpu_.isEmpty() && !vsmVoxelIndGpu_.isEmpty(); }
     void                          resetVsmVoxelQueue(Tempest::Encoder<Tempest::CommandBuffer>& cmd);

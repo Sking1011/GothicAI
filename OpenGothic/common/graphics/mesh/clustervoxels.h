@@ -52,6 +52,7 @@ struct TextureSample {
   uint32_t             width  = 0u;
   uint32_t             height = 0u;
   std::vector<uint8_t> rgba8; // width * height * 4 bytes (sRGB RGBA8)
+  bool                 vertexRgbIsWind = false;
   };
 
 struct BuildOptions {

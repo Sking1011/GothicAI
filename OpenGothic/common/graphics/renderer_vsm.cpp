@@ -257,6 +257,23 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     }
 
   auto* geometryStats = settings.vsmStatsFrames ? &usesSsbo(vsm.geometryStats, sizeof(VsmGeometryCpu)) : nullptr;
+  // Static and dynamic visibility share the queue. Snapshot it before the next reset.
+  vsm.voxelPasses[fId] = 0;
+  auto copyVoxelStats = [&] {
+    if(!settings.vsmStatsFrames || !VisBuffer::naniteVoxelsEnabled() || shaders.vsmVoxelRaster.isEmpty())
+      return;
+    const auto& pool = ClusterPagePool::inst();
+    if(!pool.hasVsmVoxelQueue() || !pool.hasActiveInstances(&wview.visualObjects()))
+      return;
+    auto& dst = vsm.voxelRead[fId][vsm.voxelPasses[fId]++];
+    if(dst.isEmpty())
+      dst = Resources::device().ssbo(BufferHeap::Readback, Uninitialized, ClusterPagePool::VsmVoxelWords * sizeof(uint32_t));
+    cmd.setFramebuffer({});
+    cmd.setBinding(0, dst);
+    cmd.setBinding(1, pool.vsmVoxelIndSsbo());
+    cmd.setPipeline(shaders.copyBuf);
+    cmd.dispatchThreads(ClusterPagePool::VsmVoxelWords);
+    };
   const bool omniCacheOn = omniLights && VsmCache::omniCacheEnabled();
   const bool useStaticCache = (sunActive || omniCacheOn) && VsmCache::enabled() &&
                               !shaders.vsmCacheSync.isEmpty() && !shaders.vsmOmniCacheSync.isEmpty() &&
@@ -451,6 +468,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     cmd.setDebugMarker("VSM-static-dirty");
     const auto* dirtyInd = VsmCache::isEmptySkipEnabled(settings.vsmEmptySkip) ? &cacheDraw : nullptr;
     wview.visibilityVsm(cmd, nullptr, &dirtyPageList, DrawCommands::VsmPassMode::StaticDirty, dirtyInd);
+    copyVoxelStats();
     if(!vsm.staticPageInit) {
       cmd.setFramebuffer({}, {staticPageData, 0.f, Tempest::Preserve});
       vsm.staticPageInit = true;
@@ -465,6 +483,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     cmd.setDebugMarker("VSM-dynamic-overlay");
     cmd.setFramebuffer({});
     wview.visibilityVsm(cmd, geometryStats, &pageList, DrawCommands::VsmPassMode::DynamicOverlay);
+    copyVoxelStats();
     if(settings.vsmStatsFrames)
       copyVsmFrame(cmd, fId);
     if(settings.vsmStatsFrames)
@@ -559,6 +578,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     vsm.pageDataInit = false;
     cmd.setDebugMarker("VSM-visibility");
     wview.visibilityVsm(cmd, geometryStats);
+    copyVoxelStats();
     if(settings.vsmStatsFrames)
       copyVsmFrame(cmd, fId);
     if(settings.vsmStatsFrames)
@@ -744,6 +764,19 @@ void Renderer::logVsmFrame(uint8_t fId) {
   VsmGeometryCpu geometry = {};
   Resources::device().readBytes(vsm.geometryRead[fId], &geometry, sizeof(geometry));
   logVsmGeometry(no, h.meshletCount, geometry);
+  for(uint8_t i=0; i<vsm.voxelPasses[fId]; ++i) {
+    uint32_t ind[ClusterPagePool::VsmVoxelWords] = {};
+    Resources::device().readBytes(vsm.voxelRead[fId][i], ind, sizeof(ind));
+    const char* pass = vsm.voxelPasses[fId]==1 ? "uncached" : (i==0 ? "static" : "dynamic");
+    auto bands = [&](size_t first) {
+      std::string counts = std::to_string(ind[first]);
+      for(size_t j=1; j<7; ++j)
+        counts += "," + std::to_string(ind[first+j]);
+      return counts;
+      };
+    Log::i("vsm voxels ", no, " pass=", pass, " pairs=", ind[8], " dropped=", ind[9],
+           " vox=", bands(10), " tri=", bands(17));
+    }
   vsm.frameLoggedNo[no%4] = no;
   std::copy(std::begin(h.admitBits),     std::end(h.admitBits),     std::begin(vsm.frameLoggedAdmit[no%4]));
   std::copy(std::begin(h.admitPrevBits), std::end(h.admitPrevBits), std::begin(vsm.frameLoggedPrev[no%4]));

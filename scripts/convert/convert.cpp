@@ -1413,13 +1413,17 @@ int main(int argc, char** argv) {
       }
     if(!args.empty() && args[0]=="cook-tree-clod") {
       bool enableVoxels = false;
-      float baseVoxelCm = 4.0f;
+      float baseVoxelCm = 4.0f, transitionErrorMult = 1.f;
       std::vector<std::filesystem::path> pos;
       for(size_t i=1; i<args.size(); ++i) {
         if(args[i]=="--voxels") {
           enableVoxels = true;
-          } else if(args[i]=="--voxel-cm" && i+1<args.size()) {
-          baseVoxelCm = std::stof(std::string(args[++i]));
+          } else if((args[i]=="--voxel-cm" || args[i]=="--transition-error-mult") && i+1<args.size()) {
+          auto& value = args[i]=="--voxel-cm" ? baseVoxelCm : transitionErrorMult;
+          size_t used = 0;
+          value = std::stof(std::string(args[++i]), &used);
+          if(used!=args[i].size() || !std::isfinite(value) || value<=0.f)
+            throw std::runtime_error("Expected a positive finite voxel size or transition multiplier");
           enableVoxels = true;
           } else if(args[i].starts_with("--")) {
           pos.clear();
@@ -1429,10 +1433,10 @@ int main(int argc, char** argv) {
           }
         }
       if(pos.size()!=3 && pos.size()!=4) {
-        std::cerr << "usage: content-convert cook-tree-clod <glb|firg> <materials.json> <target.glb> [rig.json] [--voxels] [--voxel-cm <cm>]\n";
+        std::cerr << "usage: content-convert cook-tree-clod <glb|firg> <materials.json> <target.glb> [rig.json] [--voxels] [--voxel-cm <cm>] [--transition-error-mult <factor>]\n";
         return 2;
         }
-      cookTreeClod(pos[0],pos[1],pos[2],pos.size()==4 ? pos[3] : std::filesystem::path{},enableVoxels,baseVoxelCm);
+      cookTreeClod(pos[0],pos[1],pos[2],pos.size()==4 ? pos[3] : std::filesystem::path{},enableVoxels,baseVoxelCm,transitionErrorMult);
       return 0;
       }
     if(!args.empty() && (args[0]=="cook-mesh-lod" || (args.size()>=2 && args[0]=="cluster-lod-census" && args[1]=="--meshes"))) {

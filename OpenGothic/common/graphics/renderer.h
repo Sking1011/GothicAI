@@ -684,6 +684,8 @@ class Renderer final {
       Tempest::StorageBuffer    frameStats[Resources::MaxFramesInFlight];
       Tempest::StorageBuffer    geometryStats;
       Tempest::StorageBuffer    geometryRead[Resources::MaxFramesInFlight];
+      Tempest::StorageBuffer    voxelRead[Resources::MaxFramesInFlight][2];
+      uint8_t                   voxelPasses[Resources::MaxFramesInFlight] = {};
       uint64_t                  frameStatsNo[Resources::MaxFramesInFlight] = {};
       bool                      frameStatsWritten[Resources::MaxFramesInFlight] = {};
       uint64_t                  frameNo = 0;

@@ -10,6 +10,7 @@
 #include "worldchunkbinary.h"
 
 #include <meshoptimizer.h>
+#include <squish.h>
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include <miniz.h>
 
@@ -68,6 +69,25 @@ rapidjson::Document readJson(const std::vector<uint8_t>& bytes, const char* erro
   require(!bytes.empty() && !document.Parse(reinterpret_cast<const char*>(bytes.data()),bytes.size()).HasParseError() &&
           document.IsObject(),error);
   return document;
+  }
+
+ClusterVoxels::TextureSample readBoughAlbedo(const std::filesystem::path& materials) {
+  const auto doc = readJson(gothicglb::readFile(materials), "invalid materials JSON");
+  const auto& boughs = gothicglb::member(doc, "OWN_TREE_FIR_BOUGHS.TGA");
+  const auto path = materials.parent_path() / gothicglb::jsonToString(gothicglb::member(boughs, "albedo"), "albedo");
+  const auto bytes = gothicglb::readFile(path);
+  // The spruce atlas is a BC3 DDS. Only mip zero contributes to the offline voxel bake.
+  require(bytes.size()>=128 && std::memcmp(bytes.data(), "DDS ", 4)==0 &&
+          std::memcmp(bytes.data()+84, "DXT5", 4)==0, "expected a DXT5 spruce albedo atlas");
+  ClusterVoxels::TextureSample tex;
+  tex.vertexRgbIsWind = true;
+  std::memcpy(&tex.height, bytes.data()+12, 4);
+  std::memcpy(&tex.width, bytes.data()+16, 4);
+  require(tex.width>0 && tex.height>0 && tex.width<=16384 && tex.height<=16384 &&
+          size_t((tex.width+3)/4)*((tex.height+3)/4)*16<=bytes.size()-128, "invalid spruce atlas dimensions");
+  tex.rgba8.resize(size_t(tex.width)*tex.height*4);
+  squish::DecompressImage(tex.rgba8.data(), int(tex.width), int(tex.height), bytes.data()+128, squish::kDxt5);
+  return tex;
   }
 
 void readCardMesh(Input& out, const std::filesystem::path& glb, const rapidjson::Document& document) {
@@ -681,7 +701,7 @@ void cookTreeNanite(const std::filesystem::path& geometry, const std::filesystem
 
 void cookTreeClod(const std::filesystem::path& geometry, const std::filesystem::path& materials,
                   const std::filesystem::path& targetGlb, const std::filesystem::path& rig,
-                  bool enableVoxels, float baseVoxelSizeCm) {
+                  bool enableVoxels, float baseVoxelSizeCm, float transitionErrorMult) {
   const auto glbBytes = gothicglb::readFile(targetGlb);
   require(!glbBytes.empty(), "target GLB is empty");
   const uint32_t glbCrc = uint32_t(mz_crc32(0, glbBytes.data(), glbBytes.size()));
@@ -714,7 +734,11 @@ void cookTreeClod(const std::filesystem::path& geometry, const std::filesystem::
       if(!t.locked)
         isFoliage[t.material] = 1u;
 
+    std::array<ClusterVoxels::TextureSample,2> textures;
+    textures[1] = readBoughAlbedo(materials);
     ClusterVoxels::BuildOptions vOpts;
+    vOpts.materialTextures    = textures;
+    vOpts.transitionErrorMult = transitionErrorMult;
     vOpts.baseVoxelSizeCm   = baseVoxelSizeCm;
     vOpts.levelCount        = ClusterVoxels::MaxVoxelLevels;
     vOpts.positionStep      = ClusterPages::MinObjectPositionStep;
@@ -735,6 +759,34 @@ void cookTreeClod(const std::filesystem::path& geometry, const std::filesystem::
     opts.voxelClusters   = voxRes.voxelClusters;
 
   const auto asset = ClusterPages::build(buildGraph, opts);
+  if(enableVoxels) {
+    require(asset.hasVoxels(), "empty voxel bake");
+    ClusterLod::View view {};
+    view.verticalProjection = 1.f / std::tan(67.5f * std::numbers::pi_v<float> / 360.f);
+    std::cout << "height_px\tdistance_m\tneedle_clusters\tV0\tV1\tV2\tV3\n";
+    for(float height : {1440.f, 1080.f, 720.f}) {
+      view.viewportHeight = height;
+      for(int distance : {3, 15, 20, 25, 30, 35, 40, 45, 50, 60, 85, 100, 120, 150, 170, 300}) {
+        view.camera = {0.f, 170.f, float(distance)*100.f};
+        std::array<size_t,ClusterVoxels::MaxVoxelLevels> counts {};
+        size_t needles = 0;
+        const auto cut = ClusterPages::selectCutBvh(asset, view, 1.f, {});
+        require(!cut.empty() && std::set<uint32_t>(cut.begin(),cut.end()).size()==cut.size(), "empty or duplicate BVH cut");
+        for(auto id : cut) {
+          if(id<buildGraph.clusters.size())
+            needles += buildGraph.clusters[id].material==1u;
+          else {
+            const auto& voxel = voxRes.voxelClusters.at(id-buildGraph.clusters.size());
+            ++counts.at(voxel.level - voxRes.voxelClusters.front().level);
+            }
+          }
+        std::cout << height << '\t' << distance << '\t' << needles;
+        for(auto count : counts)
+          std::cout << '\t' << count;
+        std::cout << '\n';
+        }
+      }
+    }
   uint32_t flags = (!rigBones.empty() || !matWindPad.empty()) ? MeshClusterLod::PagedFlagOfflineWindBounds : 0u;
   if(asset.hasVoxels())
     flags |= MeshClusterLod::PagedFlagVoxels;

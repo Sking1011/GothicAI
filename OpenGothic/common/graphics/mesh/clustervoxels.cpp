@@ -164,6 +164,12 @@ double isotropicCov(const VoxelAccum& v) {
   return std::max({v.covX, v.covY, v.covZ});
   }
 
+struct BuiltBrickEntry {
+  Int3     brickCoord {};
+  uint32_t ownerGroup = 0u;
+  Brick    brick {};
+  };
+
 // Compute exact 3-axis silhouette porosity error (in percentage points, 0..100) between
 // a binary voxel set and continuous Beer-Lambert optical coverage on the same bounding box.
 struct PorosityEval {
@@ -172,7 +178,7 @@ struct PorosityEval {
   };
 
 PorosityEval evaluateLevelQuality(const std::map<Int3, VoxelAccum>& continuousGrid,
-                                  const std::map<Int3, uint64_t>& binaryBricks,
+                                  std::span<const BuiltBrickEntry> bricks,
                                   double refLinearLumaMean) {
   PorosityEval res {};
   if(continuousGrid.empty())
@@ -197,7 +203,16 @@ PorosityEval evaluateLevelQuality(const std::map<Int3, VoxelAccum>& continuousGr
 
   double binLumaSum = 0.0;
   double binWeightSum = 0.0;
-  for(const auto& [bCoord, mask] : binaryBricks) {
+  for(const auto& entry : bricks) {
+    const auto& bCoord = entry.brickCoord;
+    const auto& brick = entry.brick;
+    const auto mask = brick.occMask;
+    // Measure packed color as decoded in pagedPullVoxelAttr, not the original samples.
+    std::array<float,3> base {};
+    for(size_t ch=0; ch<3; ++ch)
+      base[ch] = srgbToLinear(float(brick.baseAlbedo[ch])/255.f);
+    const float luma = std::max(linearLuma(base), 1e-4f);
+    size_t rank = 0;
     for(uint32_t vIdx = 0; vIdx < VoxelsPerBrick; ++vIdx) {
       if(((mask >> vIdx) & 1ull) == 0ull)
         continue;
@@ -207,16 +222,18 @@ PorosityEval evaluateLevelQuality(const std::map<Int3, VoxelAccum>& continuousGr
       binHit[0][{gy, gz}] = 1u;
       binHit[1][{gx, gz}] = 1u;
       binHit[2][{gx, gy}] = 1u;
-      const auto it = continuousGrid.find(Int3{gx, gy, gz});
-      if(it != continuousGrid.end() && it->second.areaSum > 0.0) {
-        const std::array<float, 3> lin = {
-          float(it->second.albedoLin[0] / it->second.areaSum),
-          float(it->second.albedoLin[1] / it->second.areaSum),
-          float(it->second.albedoLin[2] / it->second.areaSum),
-          };
-        binLumaSum   += double(linearLuma(lin)) * it->second.areaSum;
-        binWeightSum += it->second.areaSum;
+      const double weight = continuousGrid.at({gx, gy, gz}).areaSum;
+      uint8_t normal, openness;
+      int delta;
+      unpackVoxelAttr(brick.voxelAttrs.at(rank++), normal, delta, openness);
+      auto color = base;
+      if(brick.albedoSpread!=0) {
+        const float target = std::clamp(luma + float(delta)/7.f * (float(brick.albedoSpread)/255.f), 0.f, 1.f);
+        for(float& ch : color)
+          ch = std::clamp(ch * (target/luma), 0.f, 1.f);
         }
+      binLumaSum   += double(linearLuma(color)) * weight;
+      binWeightSum += weight;
       }
     }
 
@@ -243,17 +260,68 @@ PorosityEval evaluateLevelQuality(const std::map<Int3, VoxelAccum>& continuousGr
   return res;
   }
 
-// Build one 4x4x4 Brick with 3-axis coverage-preserving binarization and Toksvig roughness.
-struct BuiltBrickEntry {
-  Int3     brickCoord {};
-  uint32_t ownerGroup = 0u;
-  Brick    brick {};
-  };
+// Independent bricks round in the same direction on thin shoots. Reconcile overlapping
+// projections across the whole crown before packing, starting with the least certain cells.
+void balanceCoverage(const std::map<Int3, VoxelAccum>& grid, std::map<Int3, uint64_t>& masks) {
+  struct Column {
+    double trans = 1.;
+    int hits = 0;
+    };
+  struct Cell {
+    Column* col[3];
+    uint64_t* mask;
+    uint64_t bit;
+    double cost;
+    };
+  std::map<std::pair<int32_t,int32_t>,Column> columns[3];
+  std::vector<Cell> cells;
+  cells.reserve(grid.size());
+  for(const auto& [p,v] : grid) {
+    const Int3 b = {floorDiv4(p.x), floorDiv4(p.y), floorDiv4(p.z)};
+    const auto bit = 1ull << ((p.x & 3) + 4*(p.y & 3) + 16*(p.z & 3));
+    auto& mask = masks.at(b);
+    const bool occupied = (mask & bit)!=0;
+    Cell c = {{&columns[0][{p.y,p.z}], &columns[1][{p.x,p.z}], &columns[2][{p.x,p.y}]},
+              &mask, bit, occupied ? isotropicCov(v) : 1.-isotropicCov(v)};
+    c.col[0]->trans *= 1.-v.covX;
+    c.col[1]->trans *= 1.-v.covY;
+    c.col[2]->trans *= 1.-v.covZ;
+    for(auto* col : c.col)
+      col->hits += occupied;
+    cells.push_back(c);
+    }
+  double excess[3] = {};
+  for(int a=0; a<3; ++a)
+    for(const auto& [key,col] : columns[a])
+      excess[a] += double(col.hits>0) - (1.-col.trans);
+  std::stable_sort(cells.begin(), cells.end(), [](const Cell& a, const Cell& b) { return a.cost<b.cost; });
+  for(const auto& c : cells) {
+    const bool occupied = (*c.mask & c.bit)!=0;
+    if(occupied && *c.mask==c.bit)
+      continue; // Keep every brick and its attachment to the hierarchy.
+    const int delta = occupied ? -1 : 1;
+    bool improves = false, worsens = false;
+    for(int a=0; a<3; ++a) {
+      if(c.col[a]->hits!=int(occupied))
+        continue;
+      if(delta*excess[a]<-0.5)
+        improves = true;
+      else
+        worsens = true;
+      }
+    if(!improves || worsens)
+      continue;
+    *c.mask ^= c.bit;
+    for(int a=0; a<3; ++a) {
+      if(c.col[a]->hits==int(occupied))
+        excess[a] += delta;
+      c.col[a]->hits += delta;
+      }
+    }
+  }
 
-bool buildBrickFromCellMap(const Int3& bCoord,
-                           const std::array<const VoxelAccum*, 64>& cells,
-                           float baseRoughness,
-                           BuiltBrickEntry& out) {
+// Build one 4x4x4 Brick with 3-axis coverage-preserving binarization and Toksvig roughness.
+uint64_t chooseMask(const std::array<const VoxelAccum*, 64>& cells) {
   struct Cand {
     uint32_t vIdx = 0;
     double   cov  = 0.0;
@@ -267,10 +335,6 @@ bool buildBrickFromCellMap(const Int3& bCoord,
   std::fill(std::begin(transY), std::end(transY), 1.0);
   std::fill(std::begin(transZ), std::end(transZ), 1.0);
 
-  std::map<uint32_t, double> ownerWeights;
-  std::map<uint16_t, double> boneWeights;
-  double totalCovSum = 0.0;
-
   for(uint32_t vIdx = 0; vIdx < 64u; ++vIdx) {
     const VoxelAccum* acc = cells[vIdx];
     if(!acc || !(acc->areaSum > 0.0))
@@ -283,14 +347,10 @@ bool buildBrickFromCellMap(const Int3& bCoord,
     transZ[lx + ly * 4u] *= (1.0 - std::clamp(acc->covZ, 0.0, 1.0));
     const double c = isotropicCov(*acc);
     cands.push_back({vIdx, c});
-    totalCovSum += c;
-    ownerWeights[acc->ownerHint] += acc->areaSum;
-    if(acc->boneId != NoBone)
-      boneWeights[acc->boneId] += acc->boneWeight;
     }
 
   if(cands.empty())
-    return false;
+    return 0;
 
   double targetX = 0.0, targetY = 0.0, targetZ = 0.0;
   for(int i = 0; i < 16; ++i) {
@@ -330,9 +390,28 @@ bool buildBrickFromCellMap(const Int3& bCoord,
       }
     }
 
-  if(bestMask == 0u)
-    bestMask = (1ull << cands[0].vIdx);
+  return bestMask;
+  }
 
+void buildBrickFromCellMap(const Int3& bCoord, const std::array<const VoxelAccum*, 64>& cells,
+                           uint64_t bestMask, float baseRoughness, BuiltBrickEntry& out) {
+  std::map<uint32_t, double> ownerWeights;
+  std::map<uint16_t, double> boneWeights;
+  double totalCovSum = 0.0;
+
+  size_t numCells = 0;
+  double sourceArea = 0., sourceLight = 0.;
+  for(const auto* acc : cells) {
+    if(!acc)
+      continue;
+    ++numCells;
+    sourceArea += acc->areaSum;
+    sourceLight += 0.2126*acc->albedoLin[0] + 0.7152*acc->albedoLin[1] + 0.0722*acc->albedoLin[2];
+    totalCovSum += isotropicCov(*acc);
+    ownerWeights[acc->ownerHint] += acc->areaSum;
+    if(acc->boneId != NoBone)
+      boneWeights[acc->boneId] += acc->boneWeight;
+    }
   // Compute brick-level base albedo (linear average), normal + Toksvig roughness, openness, bone.
   double areaTotal = 0.0;
   double linSum[3] = {0.0, 0.0, 0.0};
@@ -351,6 +430,11 @@ bool buildBrickFromCellMap(const Int3& bCoord,
     openSum += acc.opennessSum;
     }
 
+  // Retain the mean radiance of the whole brick, including the thin, bright tips lost to rounding.
+  const double retainedLight = 0.2126*linSum[0] + 0.7152*linSum[1] + 0.0722*linSum[2];
+  const double gain = retainedLight>0. ? (sourceLight/sourceArea)/(retainedLight/areaTotal) : 1.;
+  for(auto& value : linSum)
+    value *= gain;
   const std::array<float, 3> baseLin = {
     float(linSum[0] / std::max(areaTotal, 1e-12)),
     float(linSum[1] / std::max(areaTotal, 1e-12)),
@@ -380,7 +464,7 @@ bool buildBrickFromCellMap(const Int3& bCoord,
       float(acc.albedoLin[1] / acc.areaSum),
       float(acc.albedoLin[2] / acc.areaSum),
       };
-    maxAbsLumaDelta = std::max(maxAbsLumaDelta, std::fabs(linearLuma(vLin) - baseLuma));
+    maxAbsLumaDelta = std::max(maxAbsLumaDelta, std::fabs(float(gain) * linearLuma(vLin) - baseLuma));
     }
   const float clampedSpread = std::clamp(maxAbsLumaDelta, 0.f, 1.f);
   const uint8_t spreadU8    = floatToUnorm8(clampedSpread);
@@ -396,7 +480,7 @@ bool buildBrickFromCellMap(const Int3& bCoord,
   b.baseNormalOct    = uint16_t(ClusterPages::encodeOctNormal8x2(baseNrm));
   b.roughnessToksvig = floatToUnorm8(effRough);
   b.albedoSpread     = spreadU8;
-  b.meanCoverage     = floatToUnorm8(float(totalCovSum / double(cands.size())));
+  b.meanCoverage     = floatToUnorm8(float(totalCovSum / double(numCells)));
 
   // Dominant owner group and dominant tree bone (deterministic tie-break by lowest id).
   uint32_t bestOwner = 0u;
@@ -431,7 +515,7 @@ bool buildBrickFromCellMap(const Int3& bCoord,
       };
     int deltaQ = 0;
     if(spreadStep > 1e-5f) {
-      const float normDelta = std::clamp((linearLuma(vLin) - baseLuma) / spreadStep, -1.f, 1.f);
+      const float normDelta = std::clamp((float(gain) * linearLuma(vLin) - baseLuma) / spreadStep, -1.f, 1.f);
       deltaQ = std::clamp(int(std::floor(double(normDelta) * 7.0 + 0.5)), -8, 7);
       }
     const float vOpen = float(acc.opennessSum / acc.areaSum);
@@ -442,7 +526,6 @@ bool buildBrickFromCellMap(const Int3& bCoord,
   out.brickCoord = bCoord;
   out.ownerGroup = bestOwner;
   out.brick      = std::move(b);
-  return true;
   }
 
 // Downsample continuous voxel grid 2x2x2 -> 1 using exact Beer-Lambert 3-axis optical composition.
@@ -858,6 +941,9 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
         unpackColor(v0.color, c0Lin, a0);
         unpackColor(v1.color, c1Lin, a1);
         unpackColor(v2.color, c2Lin, a2);
+        // With a spruce atlas, RGB holds wind weights. Alpha still carries baked openness.
+        if(matTex && matTex->vertexRgbIsWind)
+          c0Lin = c1Lin = c2Lin = {1.f, 1.f, 1.f};
 
         const uint16_t triBone = (!graph.skin.empty() && i0 < graph.skin.size())
                                    ? ((graph.skin[i0].weight >= 128u) ? graph.skin[i0].first : graph.skin[i0].second)
@@ -918,9 +1004,10 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
               };
             VoxelAccum& acc = v0Grid[gc];
             acc.areaSum      += sampleArea;
-            acc.projX        += sampleArea * std::fabs(double(nrm[0]));
-            acc.projY        += sampleArea * std::fabs(double(nrm[1]));
-            acc.projZ        += sampleArea * std::fabs(double(nrm[2]));
+            // Coverage follows geometric area, independent of artist-authored shading normals.
+            acc.projX        += 0.5 * std::fabs(cx) / sampleCount;
+            acc.projY        += 0.5 * std::fabs(cy) / sampleCount;
+            acc.projZ        += 0.5 * std::fabs(cz) / sampleCount;
             acc.albedoLin[0] += sampleArea * double(linRgb[0]);
             acc.albedoLin[1] += sampleArea * double(linRgb[1]);
             acc.albedoLin[2] += sampleArea * double(linRgb[2]);
@@ -978,17 +1065,16 @@ BuildResult buildFoliageVoxels(const ClusterLod::Graph& graph, const BuildOption
       std::vector<BuiltBrickEntry> levelBricks;
       levelBricks.reserve(brickCells.size());
       std::map<Int3, uint64_t> binaryMasks;
+      for(const auto& [bc, cells] : brickCells)
+        binaryMasks.emplace(bc, chooseMask(cells));
+      balanceCoverage(curGrid, binaryMasks);
       uint32_t occupiedSum = 0u;
       for(const auto& [bc, cells] : brickCells) {
-        BuiltBrickEntry bEntry {};
-        if(buildBrickFromCellMap(bc, cells, options.baseRoughness, bEntry)) {
-          occupiedSum += uint32_t(std::popcount(bEntry.brick.occMask));
-          binaryMasks.emplace(bc, bEntry.brick.occMask);
-          levelBricks.push_back(std::move(bEntry));
-          }
+        const auto mask = binaryMasks.at(bc);
+        occupiedSum += uint32_t(std::popcount(mask));
+        buildBrickFromCellMap(bc, cells, mask, options.baseRoughness, levelBricks.emplace_back());
         }
-
-      const auto q = evaluateLevelQuality(curGrid, binaryMasks, refLinearLuma);
+      const auto q = evaluateLevelQuality(curGrid, levelBricks, refLinearLuma);
       result.levelMetrics[lvl].brickCount        += uint32_t(levelBricks.size());
       result.levelMetrics[lvl].occupiedVoxels    += occupiedSum;
       result.levelMetrics[lvl].porosityDiffPp     = std::max(result.levelMetrics[lvl].porosityDiffPp, q.maxAxisDiffPp);

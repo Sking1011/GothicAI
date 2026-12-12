@@ -124,12 +124,16 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
     const LightSource lx        = lights[light.x];
     const float       sRange    = lx.shadowRange > 0.0 ? lx.shadowRange : lx.range;
     const float       zNearNorm = max(0.03, scene.vsmLampNear / max(sRange, 1e-4));
+    vec2 faceMin = vec2(1e30);
+    vec2 faceMax = vec2(-1e30);
     for(uint cm = 0u; cm < 8u; ++cm) {
       vec3 wp = brickOrigin;
       if((cm & 1u) != 0u) wp += eX;
       if((cm & 2u) != 0u) wp += eY;
       if((cm & 4u) != 0u) wp += eZ;
       const vec3 fPos = vsmMapDirToFace((wp - lx.pos) / max(sRange, 1e-4), light.y);
+      faceMin = min(faceMin, fPos.xy);
+      faceMax = max(faceMax, fPos.xy);
       if(fPos.z <= zNearNorm) {
         ++behindCount;
         zHi = 1.0;
@@ -148,8 +152,12 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
     if(behindCount == 8u)
       return q;
     if(behindCount > 0u) {
-      mn  = pageNdcMin;
-      mx  = pageNdcMax;
+      // Every new vertex from clipping an edge lies inside the original XY bounds.
+      // At the near plane all those vertices have the same perspective divisor.
+      const vec2 nearMin = (faceMin / zNearNorm * 0.5 + 0.5) * vec2(sz);
+      const vec2 nearMax = (faceMax / zNearNorm * 0.5 + 0.5) * vec2(sz);
+      mn = min(mn, ((nearMin + pageId) * invPerRow) * 2.0 - 1.0);
+      mx = max(mx, ((nearMax + pageId) * invPerRow) * 2.0 - 1.0);
       zHi = 1.0;
       zLo = min(zLo, 0.0);
       }

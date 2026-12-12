@@ -183,7 +183,7 @@ void testBitHelpers() {
 
 void testToksvigRoughnessIncrease() {
   // Compare two synthetic foliage meshes: one with uniform flat normals vs one with opposed/varied normals.
-  auto runMesh = [](bool variedNormals) -> uint8_t {
+  auto runMesh = [](bool variedNormals) {
     std::vector<ClusterLod::Vertex> verts;
     std::vector<ClusterLod::Triangle> tris;
     for(int i = 0; i < 16; ++i) {
@@ -209,11 +209,12 @@ void testToksvigRoughnessIncrease() {
     const auto res = ClusterVoxels::buildFoliageVoxels(g, opts);
     require(!res.voxelClusters.empty() && !res.voxelClusters.back().bricks.empty(),
             "Toksvig test expected voxel bricks");
-    return res.voxelClusters.back().bricks[0].roughnessToksvig;
+    return res.voxelClusters.back().bricks[0];
     };
-  const uint8_t flatR   = runMesh(false);
-  const uint8_t variedR = runMesh(true);
-  require(variedR > flatR + 20u, "Toksvig normal variance must increase brick roughness on noisy normals");
+  const auto flat   = runMesh(false);
+  const auto varied = runMesh(true);
+  require(varied.occMask == flat.occMask, "shading normals must not change projected coverage");
+  require(varied.roughnessToksvig > flat.roughnessToksvig + 20u, "Toksvig normal variance must increase brick roughness on noisy normals");
   }
 
 void testSpruceVoxelPipeline() {

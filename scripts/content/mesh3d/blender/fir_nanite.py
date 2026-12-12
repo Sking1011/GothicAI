@@ -290,6 +290,8 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--step', type=int, default=24, help='base atlas texel step for the opaque shoot contours')
     parser.add_argument('--coverage', type=float, default=1., help='fraction of the original integrated alpha to preserve')
+    parser.add_argument('--voxel-crown', action='store_true',
+                        help='transfer crown normals and deepen baked occlusion for the voxel pilot')
     parser.add_argument('--card-level', type=Path, action='append', default=[],
                         help='write the shared wind rig for one accepted card LOD GLB')
     args = parser.parse_args()
@@ -317,6 +319,19 @@ def main():
             json.dumps(dict(meta, vertices=weights.tolist()), separators=(',', ':')) + '\n')
     parts[0]['skin'] = bark
     crown, refined = opaque_crown(parts[1], tree, cards, alpha, config['atlas'], args.step, args.coverage)
+    if args.voxel_crown:
+        # Use the same outward normals and interior openness for the needles and their voxel bake.
+        positions, normals = crown['position'], crown['normal']
+        hull = positions.copy()
+        hull[:, 2] = 0.
+        hull /= np.maximum(np.linalg.norm(hull, axis=1, keepdims=True), 1e-6)
+        hull[:, 2] = 0.45 + 0.45 * np.clip(positions[:, 2] / tree.metrics['height_m'], 0., 1.)
+        hull /= np.linalg.norm(hull, axis=1, keepdims=True)
+        normals[np.einsum('ij,ij->i', normals, hull) < 0.] *= -1.
+        normals[:] = 0.6 * normals + 0.4 * hull
+        normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+        openness = crown['colour'][:, 3]
+        openness[:] = np.rint(255. * (openness / 255.) ** 1.25)
     vertices, triangles = write_mesh(args.output / 'fir-a.firg', [parts[0], crown])
     print(json.dumps({'vertices': vertices, 'triangles': triangles, 'bones': len(bones),
                           'bark_triangles': len(parts[0]['index']), 'foliage_triangles': len(crown['index']),

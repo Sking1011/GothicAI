@@ -32,7 +32,7 @@ struct PagedInstance {
   uint groupOffset;
   uint pageCount;
   uint rootPageCount;
-  uint flags;      // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=vsmDynamic, bit5=offlineWindBounds
+  uint flags;      // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=vsmDynamic, bit5=offlineWindBounds, bit6=merged, bit7=hasVoxels
   uint rigPoseRef; // 0=none, 1+jobIdx -> treePoseMeta[jobIdx]
   };
 
@@ -422,6 +422,11 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
     const uint parWord = groupTableWordOffset + lPar * 6u;
     const uint parErrBits = pageWords[parWord + 4u];
     const bool parTerminal = (parErrBits == INFINITY_BITS);
+#if defined(VSM)
+    const bool shadowLod = (push.flags & 131072u) != 0u && (inst.flags & 128u) != 0u;
+    uint lodMask = VsmAllLods;
+    uint refineMask = VsmAllLods;
+#endif
     bool parentActive = parTerminal;
     if(!parTerminal && !forceTop) {
       if(forceL0) {
@@ -436,7 +441,12 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
           parSphere = vec4(mat * vec4(parSphere.xyz, 1.0), parSphere.w * objScale);
           parErrCm *= objScale;
           }
-        parentActive = pagedClipsFar(parSphere) || (pagedProjectError(parSphere, parErrCm) > push.lodPx);
+        const bool farClip = pagedClipsFar(parSphere);
+        parentActive = farClip || (pagedProjectError(parSphere, parErrCm) > push.lodPx);
+#if defined(VSM)
+        if(shadowLod && !farClip)
+          lodMask = vsmRefineMask(parErrCm);
+#endif
         }
       }
     if(!parentActive)
@@ -465,6 +475,10 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
         const bool farClip = pagedClipsFar(refSphere);
         errPx = farClip ? 4096.0 : pagedProjectError(refSphere, refErrCm);
         wantsRefine = farClip || (errPx > push.lodPx);
+#if defined(VSM)
+        if(shadowLod && !farClip)
+          refineMask = vsmRefineMask(refErrCm);
+#endif
         }
       if(wantsRefine) {
         const uint childLocalPage = groupChildPage[inst.groupOffset + refGlobalGroup];
@@ -517,8 +531,16 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
           }
         }
       }
+#if defined(VSM)
+    // Subtract only resident refinements so a missing page keeps its fallback.
+    if(refinedActive)
+      lodMask &= ~refineMask;
+    if(lodMask == 0u)
+      continue;
+#else
     if(refinedActive)
       continue;
+#endif
 
     // 3. Coarse cluster visibility test (frustum + Hi-Z) before emitting draw payload.
     vec4 bounds = vec4(uintBitsToFloat(pageWords[clWord + 0u]),
@@ -598,7 +620,7 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
       int  sunMip = 16;
       if(vsmPageIsOmni(data)) {
         const ivec2 sz = unpackVsmPageSize(data);
-        if(skipOmni || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, isAlwaysDyn, isWindDyn, sz.x, entry))
+        if(skipOmni || (lodMask & 1u) == 0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, isAlwaysDyn, isWindDyn, sz.x, entry))
           continue;
         const uvec2       light  = unpackLightId(data);
         const LightSource lx     = lights[light.x];
@@ -608,12 +630,12 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
           bin = vsmLampBin(length(lx.pos - scene.camPos));
         } else if(sunOk) {
         const ivec3 page = unpackVsmPageInfo(data);
-        if(!vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn, page.z, entry))
+        if((lodMask & vsmSunLodBit(page.z)) == 0u || !vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn, page.z, entry))
           continue;
         const ivec2 sz = unpackVsmPageSize(data);
         if(sz == ivec2(0))
           continue;
-        hit = vsmEntryOverlap(vsmPageTableBox(sunAabb, uint(page.z), scene.vsmPageOrigin), page, sz);
+        hit = vsmClusterPageOverlap(sunAabb, page, sz, scene.vsmPageOrigin, !isVoxel && (inst.flags & 128u) != 0u);
         if(hit) {
           bin = vsmSunBin(page, sz);
           sunMip = page.z;
@@ -637,10 +659,13 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
           const uint tg = n * 4u;
           const uint gx = min(tg, mx);
           const uint gy = (tg + gx - 1u) / gx;
+          if((push.flags & 262144u) != 0u)
+            atomicAdd(vsmVoxelInd[10u + vsmPairBand(sunMip)], 1u);
           atomicMax(vsmVoxelInd[1], n);
           atomicMax(vsmVoxelInd[4], gx);
           atomicMax(vsmVoxelInd[5], gy);
           } else {
+          atomicAdd(vsmVoxelInd[9], 1u);
           atomicMin(vsmVoxelInd[8], vsmVoxelClusters.length());
           }
         continue;
@@ -657,6 +682,8 @@ void runTask(const uint localTask, const uint laneStart, const uint laneStride) 
       const uint at = atomicAdd(vsm.header.meshletCount, 1u);
       if(at >= pairCap)
         break;
+      if((push.flags & 262144u) != 0u && (inst.flags & 128u) != 0u)
+        atomicAdd(vsmVoxelInd[17u + vsmPairBand(sunMip)], 1u);
       atomicAdd(cmd[commandId].instanceCount, 1u);
       payload[at] = uvec4(inst.instanceId, pagedMeshletId, clBucketId, (commandId << 16u) | (entry & 0x1FFFu));
       }

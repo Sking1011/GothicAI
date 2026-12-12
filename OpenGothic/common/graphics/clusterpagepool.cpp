@@ -15,6 +15,7 @@
 #include "graphics/drawcommands.h"
 #include "graphics/encodebatch.h"
 #include "graphics/globalsopt.h"
+#include "graphics/meshlevels.h"
 #include "graphics/shaders.h"
 #include "graphics/visbuffer.h"
 #include "graphics/vsmcache.h"
@@ -24,6 +25,11 @@
 using namespace Tempest;
 
 namespace {
+
+// VisibleLeaf in cluster_bvh_common.glsl. The camera and VSM reuse one scratch buffer.
+constexpr uint32_t LeafBudget = 32u * 1024u * 1024u;
+constexpr uint32_t CameraLeafBytes = 4u * sizeof(uint32_t);
+constexpr uint32_t VsmLeafBytes = 3u * sizeof(uint32_t);
 
 bool parseBoolFlag(const char* value, bool& out) {
   if(value==nullptr || *value=='\0')
@@ -301,7 +307,7 @@ void ClusterPagePool::ensureBvhScratchBuffers(bool forVsm, uint32_t minLeaves, u
     bvhIndirectZeroGpu_ = device.ssbo(initCtrl, sizeof(initCtrl));
     bvhIndirectGpu_     = device.ssbo(BufferHeap::Device, Uninitialized, sizeof(initCtrl));
     }
-  const size_t leafBytes = std::max<size_t>(262144u, size_t(minLeaves)) * 16u;
+  const size_t leafBytes = std::max<size_t>(262144u, minLeaves) * (forVsm ? VsmLeafBytes : CameraLeafBytes);
   if(bvhLeavesGpu_.byteSize() < leafBytes) {
     Resources::recycle(std::move(bvhLeavesGpu_));
     bvhLeavesGpu_ = device.ssbo(BufferHeap::Device, Uninitialized, leafBytes);
@@ -694,7 +700,7 @@ uint32_t ClusterPagePool::addInstance(const void* ownerTag, const Asset& asset, 
   gi.pageCount       = asset.pageCount;
   gi.rootPageCount   = asset.rootPageCount;
   gi.flags           = 1u | (isLandscape ? 2u : 0u) | (visBufferEligible ? 8u : 0u) |
-                       (asset.offlineWindBounds ? 32u : 0u);
+                       (asset.offlineWindBounds ? 32u : 0u) | (asset.hasVoxels ? 128u : 0u);
   gi.rigPoseRef      = 0u;
   if(asset.hasTreeRig && instanceId != ClusterPages::InvalidIndex) {
     uint32_t jobIdx = ClusterPages::InvalidIndex;
@@ -891,11 +897,17 @@ void ClusterPagePool::resetVsmVoxelQueue(Encoder<CommandBuffer>& cmd) {
   std::lock_guard<std::mutex> lk(mutex_);
   auto& device = Resources::device();
   if(vsmVoxelClustersGpu_.isEmpty()) {
+#if defined(__APPLE__)
+    // Rasterizing 524,288 overlapping shadow pairs exhausts tile memory on M1 Pro.
     constexpr uint32_t Cap = 65536u;
+#else
+    // The 1024-spruce pilot requested 258,293 pairs in a single static pass.
+    constexpr uint32_t Cap = 524288u;
+#endif
     // [0..3] VkDrawIndirectCommand {384 verts (64 bricks x 6), instanceCount=0, 0, 0}
     // [4..7] VkDrawMeshTasksIndirectCommandEXT {groupsX=0, groupsY=1, groupsZ=1, 0}
-    // [8..11] {pairCount=0, 0, 0, 0}
-    const uint32_t initInd[12] = {384u, 0u, 0u, 0u, 0u, 1u, 1u, 0u, 0u, 0u, 0u, 0u};
+    // [8..9] pair count and drops. [10..16] voxels, [17..23] triangles by sun mip 0..4, 5+ and lamps.
+    const uint32_t initInd[VsmVoxelWords] = {384u, 0u, 0u, 0u, 0u, 1u, 1u};
     vsmVoxelCap_         = Cap;
     vsmVoxelClustersGpu_ = device.ssbo(BufferHeap::Device, Uninitialized, size_t(Cap) * 16u);
     vsmVoxelIndGpu_      = device.ssbo(BufferHeap::Device, Uninitialized, sizeof(initInd));
@@ -905,7 +917,7 @@ void ClusterPagePool::resetVsmVoxelQueue(Encoder<CommandBuffer>& cmd) {
   cmd.setBinding(0, vsmVoxelIndGpu_);
   cmd.setBinding(1, vsmVoxelIndZeroGpu_);
   cmd.setPipeline(Shaders::inst().copyBuf);
-  cmd.dispatchThreads(12u);
+  cmd.dispatchThreads(VsmVoxelWords);
   }
 
 void ClusterPagePool::removeInstance(uint32_t pagedInstanceId) {
@@ -1736,9 +1748,9 @@ void ClusterPagePool::cullView(const void* ownerTag,
                                 : 0.f;
 
   if(useBvh) {
-    const uint32_t targetLeaves = uint32_t(std::min<uint64_t>(std::max<uint64_t>(range.maxLeaves, range.maxInstLeaves), 2097152u));
+    const uint32_t targetLeaves = uint32_t(std::min<uint64_t>(std::max<uint64_t>(range.maxLeaves, range.maxInstLeaves), LeafBudget / CameraLeafBytes));
     ensureBvhScratchBuffers(false, targetLeaves);
-    const uint64_t leafCap = uint64_t(bvhLeavesGpu_.byteSize() / 16u);
+    const uint64_t leafCap = bvhLeavesGpu_.byteSize() / CameraLeafBytes;
     struct BvhPush {
       uint32_t instCount;
       float    znear;
@@ -2041,7 +2053,7 @@ uint32_t ClusterPagePool::vsmInstGroupCountLocked(const void* ownerTag) const {
     if(it == ownerInstRanges_.end() || it->second.count == 0u)
       return 0u;
     const auto& range = it->second;
-    const uint64_t leafCap = std::max<uint64_t>(bvhLeavesGpu_.byteSize() / 16u, 2097152u);
+    const uint64_t leafCap = std::max<uint64_t>(bvhLeavesGpu_.byteSize(), LeafBudget) / VsmLeafBytes;
     if(range.count > maxGroupsX || range.maxLeaves > leafCap)
       return 0u;
     return range.count;
@@ -2092,7 +2104,13 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
                              !vsmVoxelClustersGpu_.isEmpty() && !vsmVoxelIndGpu_.isEmpty();
   const bool hideStatic    = ((hiddenTypes >> DrawCommands::Static) & 1u) != 0u;
   const bool hideLandscape = ((hiddenTypes >> DrawCommands::Landscape) & 1u) != 0u;
+  static const bool voxelLod = [] {
+    bool on = false;
+    return parseBoolFlag(std::getenv("OPENGOTHIC_VSM_VOXEL_LOD"), on) && on;
+    }();
   const uint32_t baseFlags = (emit ? 1u : 0u) | (vsmDispOn ? 2048u : 0u) | (vsmVoxelOn ? 65536u : 0u) |
+                             (vsmVoxelOn && voxelLod ? 131072u : 0u) |
+                             (vsmVoxelOn && MeshLevels::vsmFrameStatsEnabled() ? 262144u : 0u) |
                              ((casterMask & 3u) << 12u) |
                              (hideStatic ? 16384u : 0u) | (hideLandscape ? 32768u : 0u);
   const StorageBuffer& dispClBuf  = vsmDispOn  ? vsmDispClustersGpu_  : dummySsbo_;
@@ -2123,9 +2141,9 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
                                 : 32768u;
 
   if(useBvh) {
-    const uint32_t targetLeaves = uint32_t(std::min<uint64_t>(std::max<uint64_t>(range.maxLeaves, range.maxInstLeaves), 2097152u));
+    const uint32_t targetLeaves = uint32_t(std::min<uint64_t>(std::max<uint64_t>(range.maxLeaves, range.maxInstLeaves), LeafBudget / VsmLeafBytes));
     ensureBvhScratchBuffers(true, targetLeaves, pairCap);
-    const uint64_t leafCap = uint64_t(bvhLeavesGpu_.byteSize() / 16u);
+    const uint64_t leafCap = bvhLeavesGpu_.byteSize() / VsmLeafBytes;
     struct BvhPush {
       uint32_t instCount;
       float    znear;
