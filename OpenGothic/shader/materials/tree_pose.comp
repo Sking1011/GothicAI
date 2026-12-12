@@ -56,6 +56,7 @@ shared uint   sBoneCnt;
 shared uint   sCurBase;
 shared uint   sPrevBase;
 shared uint   sGeneralHier;
+shared uint   sLastTrunk;
 shared vec4   sWindCur;
 shared vec4   sWindPrev;
 shared vec4   sFade;
@@ -174,15 +175,18 @@ void solvePass(const uint poseBase, const vec4 wind, const vec4 fade, const uint
   const uint bOff = sBoneOff;
   const uint bCnt = sBoneCnt;
   if(bCnt <= MAX_SHARED_BONES) {
-    if(lane == 0u)
+    if(lane == 0u) {
       sGeneralHier = 0u;
+      sLastTrunk = 0u;
+      }
     barrier();
     for(uint b = lane; b < bCnt; b += 64u) {
       const TreeBone bone = rigBones[bOff + b];
       sPose[b] = evalLocalPose(bone, wind, fade);
       if(b > 0u) {
-        const uint pKind = rigBones[bOff + bone.parent].kind;
-        if(bone.kind != 1u && bone.kind <= pKind)
+        if(bone.kind == 1u)
+          atomicMax(sLastTrunk, b);
+        else if(bone.kind <= rigBones[bOff + bone.parent].kind)
           atomicOr(sGeneralHier, 1u);
         }
       }
@@ -190,7 +194,8 @@ void solvePass(const uint poseBase, const vec4 wind, const vec4 fade, const uint
 
     if(sGeneralHier == 0u) {
       if(lane == 0u) {
-        for(uint b = 1u; b < bCnt; ++b) {
+        // Only the trunk needs serial composition. Its bones need not be contiguous.
+        for(uint b = 1u; b <= sLastTrunk; ++b) {
           const TreeBone bone = rigBones[bOff + b];
           if(bone.kind == 1u)
             sPose[b] = mulPose(sPose[bone.parent], sPose[b]);
