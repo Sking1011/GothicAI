@@ -5068,7 +5068,7 @@ void runGpuTest(const Fixture& fx) {
 
       // 6.4b VSM Empty Skip GPU Contract (vsmClear -> vsmCacheSync -> vsmOmniCacheSync + 0-group dispatchIndirect).
       if(Shaders::isVsmSupported()) {
-        require(!shaders64.vsmClear.isEmpty() && !shaders64.vsmCacheSync.isEmpty() &&
+        require(!shaders64.vsmClear.isEmpty() && !shaders64.vsmAllocPages.isEmpty() && !shaders64.vsmCacheSync.isEmpty() &&
                 !shaders64.vsmOmniCacheSync.isEmpty() && !shaders64.vsmVisibilityPass.isEmpty() &&
                 !shaders64.vsmCullMeshlets.isEmpty() && !shaders64.clusterPageCullVsm.isEmpty(),
                 "Stage 6.4b VSM compute pipelines must compile cleanly");
@@ -5079,7 +5079,7 @@ void runGpuTest(const Fixture& fx) {
 
         auto pageTbl       = device.image3d(Tempest::TextureFormat::R32U, VsmCache::TableDim, VsmCache::TableDim, VsmCache::TableMips);
         auto pageTblDepth  = device.image3d(Tempest::TextureFormat::R32U, VsmCache::TableDim, VsmCache::TableDim, VsmCache::TableMips);
-        auto dbgImg        = device.image2d(Tempest::TextureFormat::R32U, 1u, 1u);
+        auto dbgImg        = device.image2d(Tempest::TextureFormat::R32U, VsmCache::PagePerRow, VsmCache::PagePerRow);
         auto pageList      = device.ssbo(Tempest::Uninitialized, alignedVsmBytes);
         auto dirtyPageList = device.ssbo(Tempest::Uninitialized, alignedVsmBytes);
 
@@ -5114,7 +5114,7 @@ void runGpuTest(const Fixture& fx) {
         auto lightEpochs     = device.ssbo(lightEpochsCpu);
 
         SceneGlobals::UboGlobal uboVsmCpu {};
-        const auto uboVsm    = device.ssbo(&uboVsmCpu, sizeof(uboVsmCpu));
+        auto uboVsm = device.ssbo(&uboVsmCpu, sizeof(uboVsmCpu));
         const std::vector<uint32_t> dummyData(1024u, 0u);
         const auto dummySsbo = device.ssbo(dummyData);
 
@@ -5123,7 +5123,7 @@ void runGpuTest(const Fixture& fx) {
           uint32_t visGroupsX, visGroupsY, cullGroupsX, pagedGroupsX;
           };
 
-        auto runVsmSync = [&](uint32_t sunEpoch, OmniSyncPush64 op, bool runClear) {
+        auto runVsmSync = [&](VsmCache::SyncPush sun, OmniSyncPush64 op, bool runClear, bool allocate = false) {
           auto cmd = device.commandBuffer();
           {
             auto enc = cmd.startEncoding(device);
@@ -5135,6 +5135,15 @@ void runGpuTest(const Fixture& fx) {
               enc.setPipeline(shaders64.vsmClear);
               enc.dispatchThreads(VsmCache::TableDim, VsmCache::TableDim, VsmCache::TableMips);
               }
+            if(allocate) {
+              enc.setBinding(0, pageList);
+              enc.setBinding(1, pageTbl);
+              enc.setBinding(2, dummySsbo);
+              enc.setBinding(3, dirtyPageList); // scratch until the clear below
+              enc.setBinding(4, dbgImg);
+              enc.setPipeline(shaders64.vsmAllocPages);
+              enc.dispatch(1u);
+              }
             enc.setBinding(0, dirtyPageList);
             enc.setPushData(&dirtyVec4, sizeof(dirtyVec4));
             enc.setPipeline(shaders64.visClear);
@@ -5145,7 +5154,6 @@ void runGpuTest(const Fixture& fx) {
             enc.setPipeline(shaders64.copyBuf);
             enc.dispatchThreads(VsmCache::CacheDrawWords);
 
-            struct SyncPush { uint32_t epoch, pad0, pad1, pad2; } sp = {sunEpoch, 0u, 0u, 0u};
             enc.setBinding(0, uboVsm);
             enc.setBinding(1, pageTbl);
             enc.setBinding(2, cacheTags);
@@ -5155,8 +5163,13 @@ void runGpuTest(const Fixture& fx) {
             enc.setBinding(6, dirtySlots);
             enc.setBinding(7, frameTileStatic);
             enc.setBinding(8, staticTileGen);
-            enc.setPushData(sp);
             enc.setPipeline(shaders64.vsmCacheSync);
+            if(sun.phase==VsmCache::SyncPush::Probe) {
+              enc.setPushData(sun);
+              enc.dispatchThreads(VsmCache::TableDim, VsmCache::TableDim, VsmCache::TableMips);
+              sun.phase = VsmCache::SyncPush::Apply;
+              }
+            enc.setPushData(sun);
             enc.dispatchThreads(VsmCache::TableDim, VsmCache::TableDim, VsmCache::TableMips);
 
             enc.setBinding(0, pageList);
@@ -5179,7 +5192,7 @@ void runGpuTest(const Fixture& fx) {
           };
 
         // Case 1: Empty page table (dirty == 0) -> all indirect X counts == 0, Y=1, Z=1, plus 0-group dispatchIndirect!
-        const auto cdEmpty = runVsmSync(1u, {1u, 1u, 1u, 1u, 4u, 17u, 2048u, 9u}, true);
+        const auto cdEmpty = runVsmSync({1u}, {1u, 1u, 1u, 1u, 4u, 17u, 2048u, 9u}, true);
         require(cdEmpty[8] == 0u && cdEmpty[9] == 0u,
                 "Stage 6.4b empty VSM sync must report dirty=0 and hasDirty=0");
         require(cdEmpty[4]  == 0u && cdEmpty[5]  == 1u && cdEmpty[6]  == 1u && cdEmpty[7]  == 0u &&
@@ -5242,7 +5255,7 @@ void runGpuTest(const Fixture& fx) {
         lightEpochsCpu[0] = 7u;
         lightEpochs.update(lightEpochsCpu.data(), 0, lightEpochsCpu.size() * sizeof(uint32_t));
 
-        const auto cdMiss = runVsmSync(1u, {2u, 2u, 1u, 1u, 4u, 17u, 2048u, 9u}, false);
+        const auto cdMiss = runVsmSync({1u}, {2u, 2u, 1u, 1u, 4u, 17u, 2048u, 9u}, false);
         require(cdMiss[8] >= 1u && cdMiss[9] == 1u && cdMiss[13] == 1u,
                 "Stage 6.4b omni cache miss must set dirty>=1, hasDirty=1, omniMisses=1");
         require(cdMiss[4]  == 4u    && cdMiss[5]  == 17u && cdMiss[6] == 1u &&
@@ -5252,11 +5265,50 @@ void runGpuTest(const Fixture& fx) {
                 "Stage 6.4b dirty VSM sync must populate exact vis/cull/paged/pack0 indirect group counts");
 
         // Case 3: Subsequent stationary frame with same epoch -> 100% omni hit -> dirty == 0 again!
-        const auto cdHit = runVsmSync(1u, {2u, 3u, 1u, 1u, 4u, 17u, 2048u, 9u}, false);
+        const auto cdHit = runVsmSync({1u}, {2u, 3u, 1u, 1u, 4u, 17u, 2048u, 9u}, false);
         require(cdHit[8] == 0u && cdHit[9] == 0u && cdHit[12] == 1u &&
                 cdHit[4] == 0u && cdHit[16] == 0u && cdHit[20] == 0u && cdHit[24] == 0u,
                 "Stage 6.4b stationary omni cache hit must re-zero indirect counts");
         std::cout << "GPU Stage 6.4b VSM empty skip (empty->0, miss->non-zero, hit->0 + 0-group indirect): OK\n";
+
+        // Keep the lamp at tile 0. At origin zero these mip-1 sun tiles cover (-1,-2) and (0,-2).
+        pageListCpu[0] = 3u;
+        pageListCpu[hdrWords + 1u] = 0x11000000u | (1u<<17) | (14u<<9) | (15u<<1);
+        pageListCpu[hdrWords + 2u] = 0x11000000u | (1u<<17) | (14u<<9) | (16u<<1);
+        uint32_t page = VsmCache::SyncPush::pack(-1, -3); // floor division by two selects only the first tile
+        uint32_t frameNo = 3u;
+        auto syncSun = [&](bool visible, bool invalidate, uint32_t hits, uint32_t misses) {
+          if(visible)
+            pageList.update(pageListCpu.data(), 0, pageListCpu.size() * sizeof(uint32_t));
+          // Scroll one full toroidal period while hidden. Only the stored world coordinates still match.
+          uboVsmCpu.vsmPageOrigin = Tempest::Point(visible ? 0 : 64, 0);
+          uboVsm.update(&uboVsmCpu, 0u, sizeof(uboVsmCpu));
+          const auto cd = runVsmSync({1u, invalidate ? VsmCache::SyncPush::Probe : VsmCache::SyncPush::Sync, page, page},
+                                     {2u, ++frameNo, 1u, 1u, 4u, 17u, 2048u, 9u}, !visible, visible);
+          require(cd[10]==hits && cd[11]==misses && cd[8]==misses,
+                  "Sun cache must redraw the complete set only on overlap or overflow");
+          };
+        syncSun(true,  false, 0u, 2u);
+        syncSun(true,  true,  0u, 2u);
+        syncSun(false, true,  0u, 0u);
+        syncSun(false, true,  0u, 0u);
+        syncSun(true,  false, 0u, 2u);
+        syncSun(true,  false, 2u, 0u);
+        page = VsmCache::SyncPush::pack(8, 4);
+        syncSun(true,  true,  2u, 0u);
+        std::array<uint32_t, 3> tiles {};
+        std::array<uint32_t, 2> gen {}, alloc {};
+        device.readBytes(frameTileStatic, tiles.data(), sizeof(tiles));
+        device.readBytes(staticTileGen, gen.data(), sizeof(gen));
+        device.readBytes(cacheAlloc, alloc.data(), sizeof(alloc));
+        require(alloc[0]==2u && alloc[1]==0u && tiles[1]<2u && tiles[2]<2u &&
+                gen[tiles[1]]==3u && gen[tiles[2]]==3u,
+                "Visible and hidden overlap must recycle both slots without leaking allocations");
+        alloc[1] = 1u; // An exhausted allocator must also reset on a disjoint update.
+        cacheAlloc.update(alloc.data(), 0, sizeof(alloc));
+        syncSun(true, true, 0u, 2u);
+        syncSun(true, false, 2u, 0u);
+        std::cout << "GPU VSM local sun invalidation (visible, hidden, slot reuse, overflow): OK\n";
       }
 
       // 6.4c Update globals batching GPU Contract: copy_globals.comp vs 5x copyBuf + visClear odd count (13).

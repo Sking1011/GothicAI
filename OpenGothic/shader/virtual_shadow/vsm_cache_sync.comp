@@ -19,20 +19,24 @@ layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(push_constant, std430) uniform UboPush {
   uint epoch;
-  uint pad0;
-  uint pad1;
-  uint pad2;
+  uint phase; // VsmCache::SyncPush: 0 normal, 1 probe, 2 apply
+  uint lo16; // Inclusive world bounds in mip-0 pages. Two signed 16-bit coordinates, X first.
+  uint hi16;
   } push;
 
 layout(binding = 0, std140) uniform           UboScene       { SceneDesc scene; };
 layout(binding = 1, r32ui)  uniform readonly  uimage3D       pageTbl;
 layout(binding = 2, std430) buffer            CacheTagBuf    { ivec4     cacheTags[]; };
 layout(binding = 3, std430) buffer            CacheAllocBuf  { uint      cacheAlloc[]; };      // [0]=cursor, [1]=overflow
-layout(binding = 4, std430) buffer            CacheDrawBuf   { uint      cacheDraw[]; };       // [0..3]=clearInd, [4..7]=unused, [8]=dirty, [9]=unused, [10]=sunHits, [11]=sunMisses, [12]=omniHits, [13]=omniMisses
+layout(binding = 4, std430) buffer            CacheDrawBuf   { uint      cacheDraw[]; };       // [0..3]=clearInd, [4..7]=unused, [8]=dirty, [9]=probe result until omni sync, [10]=sunHits, [11]=sunMisses, [12]=omniHits, [13]=omniMisses
 layout(binding = 5, std430) buffer            DirtyPages     { VsmHeader header; uint pageList[]; } dirtyVsm;
 layout(binding = 6, std430) writeonly buffer  DirtySlotBuf   { uint      dirtySlots[]; };
 layout(binding = 7, std430) writeonly buffer  FrameTileBuf   { uint      frameTileStatic[]; };
 layout(binding = 8, std430) buffer            StaticGenBuf   { uint      staticTileGen[]; };
+
+ivec2 unpackWorldPages(uint v) {
+  return ivec2(bitfieldExtract(int(v), 0, 16), bitfieldExtract(int(v), 16, 16));
+  }
 
 void main() {
   const ivec3 at = ivec3(gl_GlobalInvocationID);
@@ -40,11 +44,9 @@ void main() {
     return;
 
   const uint pageD = imageLoad(pageTbl, at).r;
-  if(pageD == 0u || (pageD & 0xFFFEu) != 0u)
-    return;
-
   const uint dstSlot = pageD >> 16u;
-  if(dstSlot >= uint(VSM_MAX_PAGES))
+  const bool placed = pageD != 0u && (pageD & 0xFFFEu) == 0u && dstSlot < uint(VSM_MAX_PAGES);
+  if(!placed && push.phase == 0u)
     return;
   const ivec2 worldOrig = vsmMipWorldOrigin(at.z, scene.vsmPageOrigin);
   const int   wx        = worldOrig.x + at.x - (VSM_PAGE_TBL_SIZE / 2);
@@ -53,8 +55,32 @@ void main() {
   const uint  ty        = uint(wy & (VSM_PAGE_TBL_SIZE - 1));
   const uint  tIdx      = uint(at.z) * uint(VSM_PAGE_TBL_SIZE * VSM_PAGE_TBL_SIZE) + ty * uint(VSM_PAGE_TBL_SIZE) + tx;
 
-  const ivec4 tag      = cacheTags[tIdx];
+  ivec4 tag            = cacheTags[tIdx];
   const int   curEpoch = int(push.epoch);
+
+  // Static caster admission depends on the whole page set. Even one affected
+  // page can change which distant rings fit. Probe current requests and the
+  // stored coordinates of every toroidal cell, including hidden pages.
+  if(push.phase == 1u) {
+    const ivec2 lo = unpackWorldPages(push.lo16) >> at.z;
+    const ivec2 hi = unpackWorldPages(push.hi16) >> at.z;
+    const ivec2 page = ivec2(wx, wy);
+    const bool requested = placed && all(greaterThanEqual(page, lo)) && all(lessThanEqual(page, hi));
+    const bool cached = tag.w == curEpoch && all(greaterThanEqual(tag.xy, lo)) && all(lessThanEqual(tag.xy, hi));
+    const bool overflow = at == ivec3(0) && atomicExchange(cacheAlloc[1], 0u)!=0u;
+    if(requested || cached || overflow) {
+      if(atomicOr(cacheDraw[9], 1u)==0u)
+        cacheAlloc[0] = 0u;
+      }
+    return;
+    }
+
+  if(push.phase == 2u && cacheDraw[9]!=0u) {
+    tag = ivec4(0);
+    cacheTags[tIdx] = tag;
+    }
+  if(!placed)
+    return;
 
   uint staticSlot = 0xFFFFFFFFu;
   if(tag.w == curEpoch && tag.x == wx && tag.y == wy && tag.z >= 0 && uint(tag.z) < VSM_MAX_SUN_STATIC_PAGES) {

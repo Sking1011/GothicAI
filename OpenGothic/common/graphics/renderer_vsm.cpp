@@ -105,8 +105,10 @@ void Renderer::drawVsmDbg(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const W
   }
 
 void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId, WorldView& wview) {
-  if(!settings.vsmEnabled)
+  if(!settings.vsmEnabled) {
+    vsm.cacheCtrl.invalidate();
     return;
+    }
   FrameProfile::Scope timing(FrameProfile::Zone::EncodeShadows);
   FrameProfile::Scope vsmTiming(FrameProfile::Zone::EncodeVsm,
                                 EncodeBatchOpt::isProfileMarkersEnabled(settings.encodeProfileMarkers));
@@ -279,10 +281,23 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
                               !shaders.vsmCacheSync.isEmpty() && !shaders.vsmOmniCacheSync.isEmpty() &&
                               !shaders.vsmPagePrepare.isEmpty() && !shaders.vsmCacheClear.isEmpty() &&
                               !shaders.vsmCacheCopy.isEmpty();
+  if(!useStaticCache || !sunActive)
+    vsm.cacheCtrl.invalidate();
   if(useStaticCache) {
-    const uint64_t staticRev = wview.visualObjects().vsmStaticRev();
-    const bool sunInvalidated  = sunActive && vsm.cacheCtrl.update(wview.mainLight().dir(), scene.vsmDepthTz(),
-                                                                   staticRev, Displacement::enabled());
+    auto& ctrl = vsm.cacheCtrl;
+    VsmCache::SyncPush syncPush;
+    uint64_t staticRev = wview.visualObjects().vsmStaticRev();
+    if(sunActive && (!ctrl.valid() || staticRev!=ctrl.revision())) {
+      const auto changes = wview.visualObjects().takeVsmChanges();
+      staticRev = changes.rev;
+      if(!changes.full && (!changes.hasBounds || syncPush.project(scene.vsmView(), changes.lo, changes.hi)))
+        ctrl.advance(changes.from, staticRev);
+      }
+    const bool sunInvalidated = sunActive && ctrl.update(wview.mainLight().dir(), scene.vsmView().at(3,2),
+                                                         staticRev, Displacement::enabled());
+    if(sunInvalidated)
+      syncPush.phase = VsmCache::SyncPush::Sync;
+    syncPush.epoch = ctrl.epoch();
     auto& device = Resources::device();
     if(vsm.staticPageData.isEmpty())
       vsm.staticPageInit = false;
@@ -408,7 +423,6 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
       }
 
     if(sunActive) {
-      struct SyncPush { uint32_t epoch, pad0, pad1, pad2; } syncPush = {vsm.cacheCtrl.epoch(), 0u, 0u, 0u};
       cmd.setBinding(0, sceneUbo);
       cmd.setBinding(1, pageTbl);
       cmd.setBinding(2, cacheTags);
@@ -418,8 +432,13 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
       cmd.setBinding(6, dirtySlots);
       cmd.setBinding(7, frameTileStatic);
       cmd.setBinding(8, staticTileGen);
-      cmd.setPushData(syncPush);
       cmd.setPipeline(shaders.vsmCacheSync);
+      if(syncPush.phase==VsmCache::SyncPush::Probe) {
+        cmd.setPushData(syncPush);
+        cmd.dispatchThreads(size_t(pageTbl.w()), size_t(pageTbl.h()), size_t(pageTbl.d()));
+        syncPush.phase = VsmCache::SyncPush::Apply;
+        }
+      cmd.setPushData(syncPush);
       cmd.dispatchThreads(size_t(pageTbl.w()), size_t(pageTbl.h()), size_t(pageTbl.d()));
       }
 
