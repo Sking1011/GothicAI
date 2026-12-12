@@ -4,6 +4,7 @@
 
 | Документ | О чём | Что это |
 |---|---|---|
+| [Contributing to Gothic AI](../../CONTRIBUTING.md) | Find an issue, run checks without game data, build from source, submit a pull request or report a playtest. | Contributor guide (English) |
 | [Ревью PR](../../.agents/skills/gothic-pr-review/SKILL.md) | Порядок ревью и мержа PR в GothicAI. | рабочий процесс |
 | [Учёт игрового ассета](../../.agents/skills/asset-manifest/SKILL.md) | Сдача кандидата, сверка установленной версии, приёмка и обновление переписи оригинальных моделей. | рабочий процесс |
 | [Выбрать issue, исправить и открыть PR](../../.paseo/plugins/playbooks/issue-to-pr.yaml) | В панели Playbooks выберите «Start in a new workspace». Плейбук выберет открытую задачу GothicAI и даст созданному пространству её номер и заголовок. Стрелка в строке запуска откроет это пространство. Отчёт содержит причину выбора, результаты проверок и ссылку на PR. | рабочий процесс |
