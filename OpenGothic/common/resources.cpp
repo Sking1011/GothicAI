@@ -60,7 +60,6 @@
 
 #include "contentcensus.h"
 #include "gltfmesh.h"
-#include "gltfmeshcolor.h"
 #include "meshclusterlod.h"
 #include "basemesh.h"
 #include "modeldata.h"
@@ -468,7 +467,7 @@ bool Resources::meshReplacementLoaded(std::string_view name, MeshReplacementSour
   return true;
   }
 
-asset::StaticMesh Resources::loadVisualMesh(std::string_view name, bool* replaced, std::vector<std::vector<uint32_t>>* colors) {
+asset::StaticMesh Resources::loadVisualMesh(std::string_view name, bool* replaced) {
   LoadProbe::Vobs::Scope probe("mesh_read");
   std::lock_guard<std::recursive_mutex> guard(inst->sync);
   if(replaced!=nullptr)
@@ -483,15 +482,10 @@ asset::StaticMesh Resources::loadVisualMesh(std::string_view name, bool* replace
       it->second.loaded = false;
       try {
         std::vector<uint8_t> bytes;
-        auto mesh = loadGltfMesh(it->second.file,&bytes);
-        if(colors!=nullptr) {
-          try {
-            *colors = loadGltfMeshColors(bytes,mesh);
-            }
-          catch(const std::exception& error) {
-            Log::e("meshes: \"",it->second.file.string(),"\" is drawn without its vertex colour: ",error.what());
-            }
-          }
+        std::string colorWarning;
+        auto mesh = loadGltfMesh(it->second.file,&bytes,&colorWarning);
+        if(!colorWarning.empty())
+          Log::e("meshes: \"",it->second.file.string(),"\" is drawn without its vertex colour: ",colorWarning);
         if(inst->census)
           inst->census->replaced(key+".MRM",it->second.replacement);
         if(replaced!=nullptr)
@@ -525,18 +519,16 @@ asset::StaticMesh Resources::loadVisualMesh(std::string_view name, bool* replace
   }
 
 std::vector<Resources::MeshLevel> Resources::implLoadMeshLevels(std::string_view key, const MeshOverride& source,
-                                                                const asset::StaticMesh& main,
-                                                                bool colored) {
+                                                                const asset::StaticMesh& main) {
   std::vector<MeshLevel> ret;
   std::string summary;
   try {
     for(size_t i=0; i<source.levels.size(); ++i) {
       const auto& [file,px] = source.levels[i];
       const auto  level     = "level "+std::to_string(i+1)+" \""+file.string()+"\": ";
-      std::vector<uint8_t> bytes;
       asset::StaticMesh mesh;
       try {
-        mesh = loadGltfMesh(file,&bytes);
+        mesh = loadGltfMesh(file);
         }
       catch(const std::exception& error) {
         throw std::runtime_error(level+error.what());
@@ -561,15 +553,8 @@ std::vector<Resources::MeshLevel> Resources::implLoadMeshLevels(std::string_view
           got  += (got.empty()  ? "" : ", ")+sm.mat.texture;
         throw std::runtime_error(level+"materials "+got+" are not the mesh's "+want);
         }
-      GltfMeshColors colors;
-      try {
-        colors = loadGltfMeshColors(bytes,mesh);
-        }
-      catch(const std::exception& error) {
-        throw std::runtime_error(level+"vertex colour: "+error.what());
-        }
-      if(colors.empty()==colored)
-        throw std::runtime_error(level+(colored ? "no COLOR_0, the mesh has it" : "COLOR_0, the mesh has none"));
+      if(mesh.hasVertexColors!=main.hasVertexColors)
+        throw std::runtime_error(level+(main.hasVertexColors ? "no COLOR_0, the mesh has it" : "COLOR_0, the mesh has none"));
 
       MeshLevel out;
       out.px = px;
@@ -577,14 +562,13 @@ std::vector<Resources::MeshLevel> Resources::implLoadMeshLevels(std::string_view
       out.mesh.normals   = std::move(mesh.normals);
       out.mesh.materials = std::move(mesh.materials);
       out.mesh.alpha_test = mesh.alpha_test;
+      out.mesh.hasVertexColors = mesh.hasVertexColors;
       out.mesh.bbox      = mesh.bbox;
       out.mesh.obbox     = mesh.obbox;
       size_t triangles = 0;
       for(auto k:order) {
         triangles += mesh.sub_meshes[k].triangles.size();
         out.mesh.sub_meshes.push_back(std::move(mesh.sub_meshes[k]));
-        if(!colors.empty())
-          out.colors.push_back(std::move(colors[k]));
         }
       summary += (summary.empty() ? "" : ", ")+std::to_string(triangles)+" triangles under "+
                  std::to_string(int(std::lround(px)))+" px";
@@ -680,11 +664,12 @@ bool Resources::replaceModelMesh(asset::ModelMesh& model, std::unique_ptr<Skelet
     // Stage every attachment before touching the original geometry. A model
     // with one attachment retains the whole-scene, name-independent path.
     std::vector<uint8_t> bytes;
+    std::string colorWarning;
     std::unordered_map<std::string,asset::StaticMesh> replacements;
     if(model.attachments.size()==1)
-      replacements.emplace(model.attachments.begin()->first,loadGltfMesh(it->second.file,&bytes));
+      replacements.emplace(model.attachments.begin()->first,loadGltfMesh(it->second.file,&bytes,&colorWarning));
     else {
-      auto nodes = loadGltfMeshNodes(it->second.file,&bytes);
+      auto nodes = loadGltfMeshNodes(it->second.file,&bytes,&colorWarning);
       for(auto& node:nodes) {
         if(node.name.empty())
           throw std::runtime_error("mesh node has an empty attachment name");
@@ -698,6 +683,9 @@ bool Resources::replaceModelMesh(asset::ModelMesh& model, std::unique_ptr<Skelet
         if(replacements.find(attachment.first)==replacements.end())
           throw std::runtime_error("missing mesh node for attachment: " + attachment.first);
       }
+
+    if(!colorWarning.empty())
+      Log::e("meshes: \"",it->second.file.string(),"\" is drawn without its vertex colour: ",colorWarning);
 
     // Direct MDM/ASC loading historically has no skeleton. Read its paired
     // hierarchy only for an indexed replacement, and retain it only on success.
@@ -793,13 +781,12 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name) {
     FileExt::exchangeExt(name,"3DS","MRM");
 
     bool replaced = false;
-    GltfMeshColors colors;
-    auto zmsh = loadVisualMesh(name,&replaced,&colors);
+    auto zmsh = loadVisualMesh(name,&replaced);
 
     if(zmsh.sub_meshes.empty())
       return nullptr;
 
-    PackedMesh packed(zmsh,PackedMesh::PK_Visual,replaced,colors.empty() ? nullptr : &colors);
+    PackedMesh packed(zmsh,PackedMesh::PK_Visual,replaced);
     std::optional<PackedMesh> visual;
     std::shared_ptr<ClusterPageAsset> pagedAsset;
     const MeshOverride* source = nullptr;
@@ -813,10 +800,10 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name) {
         source = &it->second;
       if(source!=nullptr && source->hasLevels) {
         if(!source->levels.empty() && MeshLevels::enabled())
-          for(auto& level:implLoadMeshLevels(key,*source,zmsh,!colors.empty())) {
+          for(auto& level:implLoadMeshLevels(key,*source,zmsh)) {
             if(!source->hierarchy.empty() && TreeBough::enabled())
               TreeBough::sortLevelInSpace(level.mesh); // its shadow ladder draws the levels near (treelevelband.h)
-            packed.addLevel(level.mesh,level.px,level.colors.empty() ? nullptr : &level.colors);
+            packed.addLevel(level.mesh,level.px);
             }
         }
       else if(source!=nullptr) {
