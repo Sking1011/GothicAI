@@ -176,55 +176,89 @@ Mat3d sampleQuatToMat3(const asset::Quat& q) {
   return r;
   }
 
-// Extract standard column-vector unit quaternion (x, y, z, w) from column-major Mat3d,
-// then negate (x, y, z) to match animmath.cpp mkMatrix's conjugate convention.
-asset::AnimationSample gothicTrToSample(const Vec3d& posCm, const Mat3d& rot) {
+// Extract standard unit quaternion (x, y, z, w) with w >= 0 from column-major Mat3d.
+struct Quatd {
+  double x = 0.0, y = 0.0, z = 0.0, w = 1.0;
+  };
+
+Quatd mat3ToStandardQuat(const Mat3d& rot) {
   // r[row][col] = rot.m[col][row]
   const double r00 = rot.m[0][0], r01 = rot.m[1][0], r02 = rot.m[2][0];
   const double r10 = rot.m[0][1], r11 = rot.m[1][1], r12 = rot.m[2][1];
   const double r20 = rot.m[0][2], r21 = rot.m[1][2], r22 = rot.m[2][2];
 
   const double trace = r00 + r11 + r22;
-  double x = 0.0, y = 0.0, z = 0.0, w = 1.0;
+  Quatd q{};
   if(trace > 0.0) {
     const double s = std::sqrt(trace + 1.0) * 2.0;
-    w = 0.25 * s;
-    x = (r21 - r12) / s;
-    y = (r02 - r20) / s;
-    z = (r10 - r01) / s;
+    q.w = 0.25 * s;
+    q.x = (r21 - r12) / s;
+    q.y = (r02 - r20) / s;
+    q.z = (r10 - r01) / s;
     }
   else if(r00 > r11 && r00 > r22) {
     const double s = std::sqrt(std::max(0.0, 1.0 + r00 - r11 - r22)) * 2.0;
-    w = (r21 - r12) / s;
-    x = 0.25 * s;
-    y = (r01 + r10) / s;
-    z = (r02 + r20) / s;
+    q.w = (r21 - r12) / s;
+    q.x = 0.25 * s;
+    q.y = (r01 + r10) / s;
+    q.z = (r02 + r20) / s;
     }
   else if(r11 > r22) {
     const double s = std::sqrt(std::max(0.0, 1.0 + r11 - r00 - r22)) * 2.0;
-    w = (r02 - r20) / s;
-    x = (r01 + r10) / s;
-    y = 0.25 * s;
-    z = (r12 + r21) / s;
+    q.w = (r02 - r20) / s;
+    q.x = (r01 + r10) / s;
+    q.y = 0.25 * s;
+    q.z = (r12 + r21) / s;
     }
   else {
     const double s = std::sqrt(std::max(0.0, 1.0 + r22 - r00 - r11)) * 2.0;
-    w = (r10 - r01) / s;
-    x = (r02 + r20) / s;
-    y = (r12 + r21) / s;
-    z = 0.25 * s;
+    q.w = (r10 - r01) / s;
+    q.x = (r02 + r20) / s;
+    q.y = (r12 + r21) / s;
+    q.z = 0.25 * s;
     }
 
-  const double len = std::sqrt(x * x + y * y + z * z + w * w);
+  const double len = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
   if(len > 1e-12) {
-    x /= len; y /= len; z /= len; w /= len;
+    q.x /= len; q.y /= len; q.z /= len; q.w /= len;
     } else {
-    x = 0.0; y = 0.0; z = 0.0; w = 1.0;
+    q = {0.0, 0.0, 0.0, 1.0};
     }
+  if(q.w < 0.0) {
+    q.x = -q.x; q.y = -q.y; q.z = -q.z; q.w = -q.w;
+    }
+  return q;
+  }
 
+// Column-major 3x3 rotation matrix around unitAxis by angleRad (Rodrigues formula).
+Mat3d axisAngleMat3(const Vec3d& unitAxis, double angleRad) {
+  const double c = std::cos(angleRad);
+  const double s = std::sin(angleRad);
+  const double t = 1.0 - c;
+  const double x = unitAxis.x, y = unitAxis.y, z = unitAxis.z;
+  Mat3d r{};
+  // col 0
+  r.m[0][0] = c + x * x * t;
+  r.m[0][1] = y * x * t + z * s;
+  r.m[0][2] = z * x * t - y * s;
+  // col 1
+  r.m[1][0] = x * y * t - z * s;
+  r.m[1][1] = c + y * y * t;
+  r.m[1][2] = z * y * t + x * s;
+  // col 2
+  r.m[2][0] = x * z * t + y * s;
+  r.m[2][1] = y * z * t - x * s;
+  r.m[2][2] = c + z * z * t;
+  return r;
+  }
+
+// Extract standard column-vector unit quaternion (x, y, z, w) from column-major Mat3d,
+// then negate (x, y, z) to match animmath.cpp mkMatrix's conjugate convention.
+asset::AnimationSample gothicTrToSample(const Vec3d& posCm, const Mat3d& rot) {
+  const Quatd q = mat3ToStandardQuat(rot);
   asset::AnimationSample sample;
   sample.position = asset::Vec3(float(posCm.x), float(posCm.y), float(posCm.z));
-  sample.rotation = asset::Quat(float(w), float(-x), float(-y), float(-z));
+  sample.rotation = asset::Quat(float(q.w), float(-q.x), float(-q.y), float(-q.z));
   return sample;
   }
 
@@ -1005,9 +1039,67 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
   const auto srcBind = buildBindPoseCache(src.hierarchy);
   const auto dstBind = buildBindPoseCache(dstHierarchy);
 
+  // Analytical 12 UE/MPFB twist bone table matching character-tool/src/character_tool/body/rig_parts.py TWISTS.
+  struct TwistSpec {
+    BoneRole twist;
+    BoneRole parent;
+    BoneRole of;
+    BoneRole against;
+    BoneRole axisChild;
+    double   share;
+    };
+  static constexpr TwistSpec TwistSpecs[] = {
+    {BoneRole::LeftUpperArmTwist01,  BoneRole::LeftUpperArm,  BoneRole::LeftUpperArm,  BoneRole::LeftClavicle,  BoneRole::LeftLowerArm,  -1.0},
+    {BoneRole::LeftUpperArmTwist02,  BoneRole::LeftUpperArm,  BoneRole::LeftUpperArm,  BoneRole::LeftClavicle,  BoneRole::LeftLowerArm,  -0.5},
+    {BoneRole::LeftLowerArmTwist02,  BoneRole::LeftLowerArm,  BoneRole::LeftHand,      BoneRole::LeftLowerArm,  BoneRole::LeftHand,       0.5},
+    {BoneRole::LeftLowerArmTwist01,  BoneRole::LeftLowerArm,  BoneRole::LeftHand,      BoneRole::LeftLowerArm,  BoneRole::LeftHand,       1.0},
+    {BoneRole::LeftThighTwist01,     BoneRole::LeftThigh,     BoneRole::LeftThigh,     BoneRole::Pelvis,        BoneRole::LeftCalf,      -1.0},
+    {BoneRole::LeftThighTwist02,     BoneRole::LeftThigh,     BoneRole::LeftThigh,     BoneRole::Pelvis,        BoneRole::LeftCalf,      -0.5},
+    {BoneRole::RightUpperArmTwist01, BoneRole::RightUpperArm, BoneRole::RightUpperArm, BoneRole::RightClavicle, BoneRole::RightLowerArm, -1.0},
+    {BoneRole::RightUpperArmTwist02, BoneRole::RightUpperArm, BoneRole::RightUpperArm, BoneRole::RightClavicle, BoneRole::RightLowerArm, -0.5},
+    {BoneRole::RightLowerArmTwist02, BoneRole::RightLowerArm, BoneRole::RightHand,     BoneRole::RightLowerArm, BoneRole::RightHand,      0.5},
+    {BoneRole::RightLowerArmTwist01, BoneRole::RightLowerArm, BoneRole::RightHand,     BoneRole::RightLowerArm, BoneRole::RightHand,      1.0},
+    {BoneRole::RightThighTwist01,    BoneRole::RightThigh,    BoneRole::RightThigh,    BoneRole::Pelvis,        BoneRole::RightCalf,     -1.0},
+    {BoneRole::RightThighTwist02,    BoneRole::RightThigh,    BoneRole::RightThigh,    BoneRole::Pelvis,        BoneRole::RightCalf,     -0.5},
+    };
+
+  // Determine which source nodes are directly animated in srcClip (used by both fast-path twist check and full retarget).
+  std::vector<int32_t> srcNodeSlot(srcN, -1);
+  for(size_t k = 0; k < srcClip.node_indices.size(); ++k) {
+    const uint32_t si = srcClip.node_indices[k];
+    if(si < srcN)
+      srcNodeSlot[si] = int32_t(k);
+    }
+
+  bool clipNeedsAnalyticalTwist = false;
+  if(dstProfile.hasTwistBones()) {
+    const size_t inv = SkeletonProfile::Invalid;
+    auto srcRoleAnimated = [&](BoneRole role) {
+      const size_t si = src.profile.find(role);
+      return si != inv && si < srcN && srcNodeSlot[si] >= 0;
+      };
+    for(const auto& spec : TwistSpecs) {
+      const size_t dBone      = dstProfile.find(spec.twist);
+      const size_t dParent    = dstProfile.find(spec.parent);
+      const size_t dOf        = dstProfile.find(spec.of);
+      const size_t dAgainst   = dstProfile.find(spec.against);
+      const size_t dAxisChild = dstProfile.find(spec.axisChild);
+      if(dBone == inv || dParent == inv || dOf == inv || dAgainst == inv || dAxisChild == inv)
+        continue;
+      if(srcRoleAnimated(spec.twist))
+        continue;
+      if(srcRoleAnimated(spec.of) || srcRoleAnimated(spec.against) || srcRoleAnimated(spec.parent)) {
+        clipNeedsAnalyticalTwist = true;
+        break;
+        }
+      }
+    }
+
   // Fast-path: if source and destination skeletons share exact/case-insensitive bone names,
   // parent names, and bind-pose transforms (< 1e-3), remap tracks directly without role loss.
-  {
+  // Skip fast-path whenever destination has twist bones whose driving limb is animated in srcClip
+  // without an explicit twist track, so the analytical twist solver computes those tracks.
+  if(!clipNeedsAnalyticalTwist) {
     std::unordered_map<std::string, size_t> dstByUpper;
     dstByUpper.reserve(dstN);
     for(size_t d = 0; d < dstN; ++d)
@@ -1101,15 +1193,34 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
   }
 
   // Ordered role list: Pelvis before Root (when Root==Pelvis on rootless rigs), Chest before Spine1
-  // (so 2-spine <-> 3-spine rigs map chest-to-chest without double bending).
+  // (so 2-spine <-> 3-spine rigs map chest-to-chest without double bending), and detailed 30 UE/MPFB
+  // finger phalanges before LeftFinger/RightFinger so 65->65 maps 1:1 while 65<->BIP01 falls back cleanly.
   static constexpr BoneRole HumanoidRoles[] = {
     BoneRole::Pelvis, BoneRole::Root,
     BoneRole::Spine, BoneRole::Chest, BoneRole::Spine1, BoneRole::UpperChest,
     BoneRole::Neck, BoneRole::Head, BoneRole::Jaw, BoneRole::LeftEye, BoneRole::RightEye,
-    BoneRole::LeftClavicle, BoneRole::LeftUpperArm, BoneRole::LeftLowerArm, BoneRole::LeftHand, BoneRole::LeftFinger,
-    BoneRole::RightClavicle, BoneRole::RightUpperArm, BoneRole::RightLowerArm, BoneRole::RightHand, BoneRole::RightFinger,
+    BoneRole::LeftClavicle, BoneRole::LeftUpperArm, BoneRole::LeftLowerArm, BoneRole::LeftHand,
+    BoneRole::LeftThumb01,  BoneRole::LeftThumb02,  BoneRole::LeftThumb03,
+    BoneRole::LeftIndex01,  BoneRole::LeftIndex02,  BoneRole::LeftIndex03,
+    BoneRole::LeftMiddle01, BoneRole::LeftMiddle02, BoneRole::LeftMiddle03,
+    BoneRole::LeftRing01,   BoneRole::LeftRing02,   BoneRole::LeftRing03,
+    BoneRole::LeftPinky01,  BoneRole::LeftPinky02,  BoneRole::LeftPinky03,
+    BoneRole::LeftFinger,
+    BoneRole::RightClavicle, BoneRole::RightUpperArm, BoneRole::RightLowerArm, BoneRole::RightHand,
+    BoneRole::RightThumb01,  BoneRole::RightThumb02,  BoneRole::RightThumb03,
+    BoneRole::RightIndex01,  BoneRole::RightIndex02,  BoneRole::RightIndex03,
+    BoneRole::RightMiddle01, BoneRole::RightMiddle02, BoneRole::RightMiddle03,
+    BoneRole::RightRing01,   BoneRole::RightRing02,   BoneRole::RightRing03,
+    BoneRole::RightPinky01,  BoneRole::RightPinky02,  BoneRole::RightPinky03,
+    BoneRole::RightFinger,
     BoneRole::LeftThigh, BoneRole::LeftCalf, BoneRole::LeftFoot, BoneRole::LeftToe,
     BoneRole::RightThigh, BoneRole::RightCalf, BoneRole::RightFoot, BoneRole::RightToe,
+    BoneRole::LeftUpperArmTwist01,  BoneRole::LeftUpperArmTwist02,
+    BoneRole::LeftLowerArmTwist01,  BoneRole::LeftLowerArmTwist02,
+    BoneRole::LeftThighTwist01,     BoneRole::LeftThighTwist02,
+    BoneRole::RightUpperArmTwist01, BoneRole::RightUpperArmTwist02,
+    BoneRole::RightLowerArmTwist01, BoneRole::RightLowerArmTwist02,
+    BoneRole::RightThighTwist01,    BoneRole::RightThighTwist02,
     BoneRole::Tail,
     };
   static constexpr BoneRole QuadrupedExtraRoles[] = {
@@ -1224,14 +1335,41 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
   inheritAlign(BoneRole::RightLowerArm, BoneRole::RightHand);
   inheritAlign(BoneRole::LeftCalf,      BoneRole::LeftFoot);
   inheritAlign(BoneRole::RightCalf,     BoneRole::RightFoot);
-
-  // Determine which source nodes are directly animated in srcClip.
-  std::vector<int32_t> srcNodeSlot(srcN, -1);
-  for(size_t k = 0; k < srcClip.node_indices.size(); ++k) {
-    const uint32_t si = srcClip.node_indices[k];
-    if(si < srcN)
-      srcNodeSlot[si] = int32_t(k);
-    }
+  // Finger phalanges inherit hand alignment so T-pose <-> A-pose rest differences do not twist curled fingers.
+  static constexpr BoneRole LeftFingerRoles[] = {
+    BoneRole::LeftFinger,
+    BoneRole::LeftThumb01,  BoneRole::LeftThumb02,  BoneRole::LeftThumb03,
+    BoneRole::LeftIndex01,  BoneRole::LeftIndex02,  BoneRole::LeftIndex03,
+    BoneRole::LeftMiddle01, BoneRole::LeftMiddle02, BoneRole::LeftMiddle03,
+    BoneRole::LeftRing01,   BoneRole::LeftRing02,   BoneRole::LeftRing03,
+    BoneRole::LeftPinky01,  BoneRole::LeftPinky02,  BoneRole::LeftPinky03,
+    };
+  static constexpr BoneRole RightFingerRoles[] = {
+    BoneRole::RightFinger,
+    BoneRole::RightThumb01,  BoneRole::RightThumb02,  BoneRole::RightThumb03,
+    BoneRole::RightIndex01,  BoneRole::RightIndex02,  BoneRole::RightIndex03,
+    BoneRole::RightMiddle01, BoneRole::RightMiddle02, BoneRole::RightMiddle03,
+    BoneRole::RightRing01,   BoneRole::RightRing02,   BoneRole::RightRing03,
+    BoneRole::RightPinky01,  BoneRole::RightPinky02,  BoneRole::RightPinky03,
+    };
+  for(BoneRole r : LeftFingerRoles)
+    inheritAlign(BoneRole::LeftHand, r);
+  for(BoneRole r : RightFingerRoles)
+    inheritAlign(BoneRole::RightHand, r);
+  // Explicitly mapped twist bones inherit their driving limb's rest-pose alignment so T-pose <-> A-pose
+  // differences do not inject an inverse rest rotation into authored twist tracks.
+  inheritAlign(BoneRole::LeftUpperArm,  BoneRole::LeftUpperArmTwist01);
+  inheritAlign(BoneRole::LeftUpperArm,  BoneRole::LeftUpperArmTwist02);
+  inheritAlign(BoneRole::LeftLowerArm,  BoneRole::LeftLowerArmTwist01);
+  inheritAlign(BoneRole::LeftLowerArm,  BoneRole::LeftLowerArmTwist02);
+  inheritAlign(BoneRole::LeftThigh,     BoneRole::LeftThighTwist01);
+  inheritAlign(BoneRole::LeftThigh,     BoneRole::LeftThighTwist02);
+  inheritAlign(BoneRole::RightUpperArm, BoneRole::RightUpperArmTwist01);
+  inheritAlign(BoneRole::RightUpperArm, BoneRole::RightUpperArmTwist02);
+  inheritAlign(BoneRole::RightLowerArm, BoneRole::RightLowerArmTwist01);
+  inheritAlign(BoneRole::RightLowerArm, BoneRole::RightLowerArmTwist02);
+  inheritAlign(BoneRole::RightThigh,    BoneRole::RightThighTwist01);
+  inheritAlign(BoneRole::RightThigh,    BoneRole::RightThighTwist02);
 
   // Determine which target nodes should be emitted into the retargeted clip.
   // For layer > 1 (upper-body gestures), only emit mapped nodes that are driven by animated source bones
@@ -1275,6 +1413,70 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
     if(emit) {
       dstOutSlot[d] = int32_t(outNodes.size());
       outNodes.push_back(uint32_t(d));
+      }
+    }
+
+  // Analytical 12 UE/MPFB twist bones matching character-tool/src/character_tool/body/rig_parts.py TWISTS
+  // and RenderRig::solveTwist(). Applied only when the target twist bone is not directly animated by the source clip.
+  struct ActiveTwist {
+    size_t bone = Invalid;
+    size_t parent = Invalid;
+    size_t of = Invalid;
+    size_t against = Invalid;
+    double share = 0.0;
+    Mat3d  bindRel{};
+    Vec3d  axisAgainst{};
+    Vec3d  axisParent{};
+    };
+  std::vector<ActiveTwist> activeTwists;
+  if(dstProfile.hasTwistBones()) {
+    for(const auto& spec : TwistSpecs) {
+      const size_t dBone      = dstProfile.find(spec.twist);
+      const size_t dParent    = dstProfile.find(spec.parent);
+      const size_t dOf        = dstProfile.find(spec.of);
+      const size_t dAgainst   = dstProfile.find(spec.against);
+      const size_t dAxisChild = dstProfile.find(spec.axisChild);
+      if(dBone == Invalid || dParent == Invalid || dOf == Invalid || dAgainst == Invalid || dAxisChild == Invalid)
+        continue;
+      if(dBone >= dstN || dParent >= dstN || dOf >= dstN || dAgainst >= dstN || dAxisChild >= dstN)
+        continue;
+      // Preserve explicit twist tracks when the source clip directly animates this twist bone.
+      if(dstToSrc[dBone] != Invalid && srcNodeSlot[dstToSrc[dBone]] >= 0)
+        continue;
+      // Only emit twist tracks when the driving limb bones are emitted on this clip (keeps layer > 1 upper-body isolated).
+      if(dstOutSlot[dOf] < 0 && dstOutSlot[dAgainst] < 0 && dstOutSlot[dParent] < 0)
+        continue;
+      const int16_t actualParentIdx = dstHierarchy.nodes[dBone].parent_index;
+      if(actualParentIdx < 0 || size_t(actualParentIdx) >= dstN)
+        continue;
+      const size_t dActualParent = size_t(actualParentIdx);
+      const Vec3d rawAxis = dstBind.worldP[dAxisChild] - dstBind.worldP[dParent];
+      const double axisLen = length(rawAxis);
+      if(axisLen < 1e-6)
+        continue;
+      const Vec3d axisWorld = rawAxis * (1.0 / axisLen);
+      const Vec3d axAgainstRaw = mat3MulVec(mat3Transpose(dstBind.worldR[dAgainst]),     axisWorld);
+      const Vec3d axParentRaw  = mat3MulVec(mat3Transpose(dstBind.worldR[dActualParent]), axisWorld);
+      const double axAgainstLen = length(axAgainstRaw);
+      const double axParentLen  = length(axParentRaw);
+      if(axAgainstLen < 1e-6 || axParentLen < 1e-6)
+        continue;
+
+      ActiveTwist at{};
+      at.bone        = dBone;
+      at.parent      = dParent;
+      at.of          = dOf;
+      at.against     = dAgainst;
+      at.share       = spec.share;
+      at.bindRel     = mat3Mul(mat3Transpose(dstBind.worldR[dAgainst]), dstBind.worldR[dOf]);
+      at.axisAgainst = axAgainstRaw * (1.0 / axAgainstLen);
+      at.axisParent  = axParentRaw  * (1.0 / axParentLen);
+      activeTwists.push_back(at);
+
+      if(dstOutSlot[dBone] < 0) {
+        dstOutSlot[dBone] = int32_t(outNodes.size());
+        outNodes.push_back(uint32_t(dBone));
+        }
       }
     }
 
@@ -1356,6 +1558,26 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
 
       if(dstOutSlot[di] >= 0) {
         out.samples[size_t(f) * outNodes.size() + size_t(dstOutSlot[di])] = gothicTrToSample(localT, localR);
+        }
+      }
+
+    // 3. Analytical twist pass for UE/MPFB twist bones not directly driven by the source clip.
+    for(const auto& tw : activeTwists) {
+      const Mat3d rel = mat3Mul(mat3Mul(mat3Transpose(dstWorldR[tw.against]), dstWorldR[tw.of]),
+                                mat3Transpose(tw.bindRel));
+      const Quatd q = mat3ToStandardQuat(rel);
+      const double along = q.x * tw.axisAgainst.x + q.y * tw.axisAgainst.y + q.z * tw.axisAgainst.z;
+      const double twistAngle = 2.0 * std::atan2(along, q.w);
+      const Mat3d localR = mat3Mul(axisAngleMat3(tw.axisParent, tw.share * twistAngle), dstBind.localR[tw.bone]);
+      const Vec3d localT = dstBind.localT[tw.bone];
+      const int16_t p = dstHierarchy.nodes[tw.bone].parent_index;
+      const bool hasParent = (p >= 0 && size_t(p) < dstN);
+      const Mat3d parentR = hasParent ? dstWorldR[size_t(p)] : mat3Identity();
+      const Vec3d parentP = hasParent ? dstWorldP[size_t(p)] : Vec3d{};
+      dstWorldR[tw.bone] = mat3Mul(parentR, localR);
+      dstWorldP[tw.bone] = parentP + mat3MulVec(parentR, localT);
+      if(dstOutSlot[tw.bone] >= 0) {
+        out.samples[size_t(f) * outNodes.size() + size_t(dstOutSlot[tw.bone])] = gothicTrToSample(localT, localR);
         }
       }
     }

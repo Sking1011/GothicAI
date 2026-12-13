@@ -818,6 +818,420 @@ void testAnimRetargetEngine(const fs::path& tmpDir) {
   std::cout << "PASS: BoneRole animation retargeting (identity, Mixamo 0.8x rolled axes, T->A alignment, anim-only GLB, engine-core)\n";
   }
 
+void testUe65RigAndExtendedAnimations() {
+  const fs::path basePath = fs::path(MODKIT_REPO_ROOT) / "assets" / "engine-core" / "animations" / "humanoid_base.json";
+  const fs::path ue65Path = fs::path(MODKIT_REPO_ROOT) / "assets" / "engine-core" / "animations" / "humanoid_ue65.json";
+  CHECK(fs::is_regular_file(basePath));
+  CHECK(fs::is_regular_file(ue65Path));
+  CHECK(fs::file_size(ue65Path) < 150u * 1024u);
+
+  const auto baseLib = AnimRetarget::loadLibrary(basePath);
+  const auto ue65Lib = AnimRetarget::loadLibrary(ue65Path);
+
+  // 1. Skeleton sizes, roles, and rig profile detection.
+  CHECK(baseLib.hierarchy.nodes.size() == 24u);
+  CHECK(ue65Lib.hierarchy.nodes.size() == 65u);
+  CHECK(baseLib.profile.isHumanoid());
+  CHECK(!baseLib.profile.hasDetailedFingers());
+  CHECK(!baseLib.profile.hasTwistBones());
+  CHECK(!baseLib.profile.isUe65Rig());
+
+  CHECK(ue65Lib.profile.isHumanoid());
+  CHECK(ue65Lib.profile.hasDetailedFingers());
+  CHECK(ue65Lib.profile.hasTwistBones());
+  CHECK(ue65Lib.profile.isUe65Rig());
+
+  // Verify all 30 finger phalanges and all 12 twist bones are detected on humanoid_ue65.
+  for(int r = int(BoneRole::LeftThumb01); r <= int(BoneRole::RightThighTwist02); ++r) {
+    CHECK(ue65Lib.profile.find(BoneRole(r)) != SkeletonProfile::Invalid);
+    }
+
+  // Verify X-SOMA and legacy BIP01 do NOT falsely trigger hasTwistBones / isUe65Rig.
+  {
+    const auto soma = SkeletonProfile::detect({
+      "Root", "Hips", "Spine1", "Spine2", "Chest", "Neck1", "Head",
+      "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
+      "RightShoulder", "RightArm", "RightForeArm", "RightHand",
+      "LeftLeg", "LeftShin", "LeftFoot", "RightLeg", "RightShin", "RightFoot",
+      });
+    CHECK(soma.isHumanoid());
+    CHECK(!soma.hasTwistBones());
+    CHECK(!soma.isUe65Rig());
+
+    const auto bip01 = SkeletonProfile::detect({
+      "BIP01", "BIP01 PELVIS", "BIP01 SPINE", "BIP01 SPINE1", "BIP01 SPINE2",
+      "BIP01 NECK", "BIP01 HEAD",
+      "BIP01 L UPPERARM", "BIP01 L FOREARM", "BIP01 L HAND", "BIP01 L FINGER0",
+      "BIP01 R UPPERARM", "BIP01 R FOREARM", "BIP01 R HAND", "BIP01 R FINGER0",
+      "BIP01 L THIGH", "BIP01 L CALF", "BIP01 L FOOT",
+      "BIP01 R THIGH", "BIP01 R CALF", "BIP01 R FOOT",
+      });
+    CHECK(bip01.isHumanoid());
+    CHECK(!bip01.hasDetailedFingers());
+    CHECK(!bip01.hasTwistBones());
+    CHECK(!bip01.isUe65Rig());
+  }
+
+  // 2. Verify all 18 extended Action-RPG clips + combat event flags exist in both libraries.
+  const std::vector<std::string> extendedClips = {
+    "S_WALK", "S_WALKBL", "T_1HDASHB",
+    "S_2HATTACK", "T_2HATTACKL", "T_2HATTACKR", "T_2HPARADE_0",
+    "S_FISTATTACK", "T_BOW_AIM", "T_BOW_SHOOT",
+    "T_CAST", "T_HEA_CAST",
+    "S_SNEAK", "S_SNEAKL", "S_SIT", "T_STANDUP",
+    "T_DIALOGGESTURE_03", "T_DIALOGGESTURE_04",
+    };
+  auto findClip = [](const GltfAnimationLibrary& lib, const std::string& name) -> size_t {
+    for(size_t i = 0; i < lib.clips.size(); ++i)
+      if(lib.clips[i].name == name)
+        return i;
+    return size_t(-1);
+    };
+  CHECK(baseLib.clips.size() >= 37u);
+  CHECK(ue65Lib.clips.size() == baseLib.clips.size());
+  for(const auto& cname : extendedClips) {
+    const size_t bi = findClip(baseLib, cname);
+    const size_t ui = findClip(ue65Lib, cname);
+    CHECK(bi != size_t(-1));
+    CHECK(ui != size_t(-1));
+    }
+  auto hasEvent = [](const asset::MdsAnimation& hdr, asset::MdsEventType type) {
+    for(const auto& ev : hdr.events)
+      if(ev.type == type)
+        return true;
+    return false;
+    };
+  for(const auto* libPtr : {&baseLib, &ue65Lib}) {
+    const auto& lib = *libPtr;
+    const size_t i2h = findClip(lib, "S_2HATTACK");
+    const size_t i2hl = findClip(lib, "T_2HATTACKL");
+    const size_t i2hp = findClip(lib, "T_2HPARADE_0");
+    const size_t ifist = findClip(lib, "S_FISTATTACK");
+    const size_t ibow = findClip(lib, "T_BOW_SHOOT");
+    const size_t icast = findClip(lib, "T_CAST");
+    const size_t iheal = findClip(lib, "T_HEA_CAST");
+    CHECK(hasEvent(lib.headers[i2h],   asset::MdsEventType::OPTIMAL_FRAME));
+    CHECK(hasEvent(lib.headers[i2h],   asset::MdsEventType::HIT_END));
+    CHECK(hasEvent(lib.headers[i2h],   asset::MdsEventType::COMBO_WINDOW));
+    CHECK(hasEvent(lib.headers[i2hl],  asset::MdsEventType::OPTIMAL_FRAME));
+    CHECK(hasEvent(lib.headers[i2hp],  asset::MdsEventType::COMBO_WINDOW));
+    CHECK(hasEvent(lib.headers[ifist], asset::MdsEventType::OPTIMAL_FRAME));
+    CHECK(hasEvent(lib.headers[ifist], asset::MdsEventType::HIT_END));
+    CHECK(hasEvent(lib.headers[ibow],  asset::MdsEventType::OPTIMAL_FRAME));
+    CHECK(hasEvent(lib.headers[icast], asset::MdsEventType::OPTIMAL_FRAME));
+    CHECK(hasEvent(lib.headers[iheal], asset::MdsEventType::OPTIMAL_FRAME));
+    }
+
+  // Helper: extract signed rotation angle (radians) of sample's local rotation relative to bind local rotation around unitAxis.
+  auto localAngleDiffFromBind = [](const asset::ModelHierarchy& h, const asset::ModelAnimation& clip,
+                                   uint32_t frame, size_t nodeIdx) -> float {
+    int32_t slot = -1;
+    for(size_t k = 0; k < clip.node_indices.size(); ++k)
+      if(clip.node_indices[k] == nodeIdx) {
+        slot = int32_t(k);
+        break;
+        }
+    if(slot < 0)
+      return 0.f;
+    const auto& s = clip.samples[size_t(frame) * clip.node_indices.size() + size_t(slot)];
+    // Sample rotation vs identity (since UE65 bind rotations are identity).
+    const float w = std::clamp(std::fabs(s.rotation.w), 0.f, 1.f);
+    return 2.f * std::acos(w);
+    };
+
+  // 3. Identical 65 -> 65 rig fidelity (< 1e-4) and analytical twist fill when clip omits limb twists.
+  {
+    const size_t i2h   = findClip(ue65Lib, "S_2HATTACK");
+    const size_t iRunL = findClip(ue65Lib, "S_RUNL");
+    const size_t igest = findClip(ue65Lib, "T_DIALOGGESTURE_03");
+    // T_DIALOGGESTURE_03 animates only upper body and already provides explicit arm twist tracks -> exact fast-path.
+    const auto retSameGest = AnimRetarget::retargetClip(ue65Lib, igest, ue65Lib.hierarchy, ue65Lib.profile);
+    CHECK(retSameGest.has_value());
+    if(retSameGest.has_value()) {
+      CHECK(retSameGest->samples.size() == ue65Lib.clips[igest].samples.size());
+      float maxErr = 0.f;
+      for(size_t k = 0; k < retSameGest->samples.size(); ++k) {
+        const auto& a = retSameGest->samples[k];
+        const auto& b = ue65Lib.clips[igest].samples[k];
+        maxErr = std::max(maxErr, std::fabs(a.position.x - b.position.x));
+        maxErr = std::max(maxErr, std::fabs(a.position.y - b.position.y));
+        maxErr = std::max(maxErr, std::fabs(a.position.z - b.position.z));
+        const float dotQ = std::fabs(a.rotation.x*b.rotation.x + a.rotation.y*b.rotation.y +
+                                     a.rotation.z*b.rotation.z + a.rotation.w*b.rotation.w);
+        maxErr = std::max(maxErr, 1.f - std::min(1.f, dotQ));
+        }
+      CHECK(maxErr < 1e-4f);
+      }
+
+    // S_2HATTACK animates thigh_l without explicit thigh_twist tracks -> analytical solver fills missing thigh twists
+    // while keeping all directly animated tracks within < 1e-4 of source!
+    const auto retSame2h = AnimRetarget::retargetClip(ue65Lib, i2h, ue65Lib.hierarchy, ue65Lib.profile);
+    CHECK(retSame2h.has_value());
+    if(retSame2h.has_value()) {
+      const auto& srcClip = ue65Lib.clips[i2h];
+      std::unordered_map<uint32_t, size_t> dstSlotByNode;
+      for(size_t k = 0; k < retSame2h->node_indices.size(); ++k)
+        dstSlotByNode[retSame2h->node_indices[k]] = k;
+      CHECK(dstSlotByNode.count(uint32_t(ue65Lib.profile.find(BoneRole::LeftThighTwist01))) == 1u);
+      CHECK(dstSlotByNode.count(uint32_t(ue65Lib.profile.find(BoneRole::LeftThighTwist02))) == 1u);
+      float maxErr = 0.f;
+      for(uint32_t f = 0; f < srcClip.frame_count; ++f) {
+        for(size_t sk = 0; sk < srcClip.node_indices.size(); ++sk) {
+          const uint32_t node = srcClip.node_indices[sk];
+          const auto it = dstSlotByNode.find(node);
+          CHECK(it != dstSlotByNode.end());
+          if(it == dstSlotByNode.end())
+            continue;
+          const auto& a = retSame2h->samples[size_t(f) * retSame2h->node_indices.size() + it->second];
+          const auto& b = srcClip.samples[size_t(f) * srcClip.node_indices.size() + sk];
+          maxErr = std::max(maxErr, std::fabs(a.position.x - b.position.x));
+          maxErr = std::max(maxErr, std::fabs(a.position.y - b.position.y));
+          maxErr = std::max(maxErr, std::fabs(a.position.z - b.position.z));
+          const float dotQ = std::fabs(a.rotation.x*b.rotation.x + a.rotation.y*b.rotation.y +
+                                       a.rotation.z*b.rotation.z + a.rotation.w*b.rotation.w);
+          maxErr = std::max(maxErr, 1.f - std::min(1.f, dotQ));
+          }
+        }
+      CHECK(maxErr < 1e-4f);
+      }
+
+    // S_RUNL on 65-bone rig omits arm twist tracks -> analytical solver populates all 8 arm twists even on identical rig!
+    const auto retSameRun = AnimRetarget::retargetClip(ue65Lib, iRunL, ue65Lib.hierarchy, ue65Lib.profile);
+    CHECK(retSameRun.has_value());
+    if(retSameRun.has_value()) {
+      auto hasRunNode = [&](BoneRole role) {
+        const uint32_t id = uint32_t(ue65Lib.profile.find(role));
+        return std::find(retSameRun->node_indices.begin(), retSameRun->node_indices.end(), id) != retSameRun->node_indices.end();
+        };
+      CHECK(hasRunNode(BoneRole::LeftUpperArmTwist01));
+      CHECK(hasRunNode(BoneRole::LeftLowerArmTwist01));
+      CHECK(hasRunNode(BoneRole::RightUpperArmTwist01));
+      CHECK(hasRunNode(BoneRole::RightLowerArmTwist01));
+      }
+
+    // Scaled 0.9x 65-bone target (forces full BoneRole retargeting path, not fast-path).
+    asset::ModelHierarchy scaledUe65 = ue65Lib.hierarchy;
+    for(auto& n : scaledUe65.nodes) {
+      n.transform[3][0] *= 0.9f;
+      n.transform[3][1] *= 0.9f;
+      n.transform[3][2] *= 0.9f;
+      }
+    const auto retGest = AnimRetarget::retargetClip(ue65Lib, igest, scaledUe65, ue65Lib.profile);
+    CHECK(retGest.has_value());
+    if(retGest.has_value()) {
+      const uint32_t midF = retGest->frame_count / 2;
+      const size_t rIdx01 = ue65Lib.profile.find(BoneRole::RightIndex01);
+      const size_t rMid01 = ue65Lib.profile.find(BoneRole::RightMiddle01);
+      const size_t rMid02 = ue65Lib.profile.find(BoneRole::RightMiddle02);
+      const float idxCurl = localAngleDiffFromBind(scaledUe65, *retGest, midF, rIdx01);
+      const float midCurl = localAngleDiffFromBind(scaledUe65, *retGest, midF, rMid01);
+      // T_DIALOGGESTURE_03 is pointing: index is nearly extended while middle finger is clearly curled (> 0.6 rad).
+      CHECK(idxCurl < 0.25f);
+      CHECK(midCurl > 0.60f);
+      // Verify finger phalange bone length is preserved without collapse.
+      const auto m1 = worldBoneAtFrame(scaledUe65, *retGest, midF, rMid01);
+      const auto m2 = worldBoneAtFrame(scaledUe65, *retGest, midF, rMid02);
+      const float dx = m2.at(3,0) - m1.at(3,0), dy = m2.at(3,1) - m1.at(3,1), dz = m2.at(3,2) - m1.at(3,2);
+      const float segLen = std::sqrt(dx*dx + dy*dy + dz*dz);
+      CHECK(segLen > 2.5f && segLen < 4.5f); // ~3.5 cm * 0.9 = 3.15 cm
+      }
+  }
+
+  // 4. Cross-retargeting 24 -> 65 and 65 -> 24.
+  {
+    const size_t iAtk24 = findClip(baseLib, "S_1HATTACK");
+    const auto ret24to65 = AnimRetarget::retargetClip(baseLib, iAtk24, ue65Lib.hierarchy, ue65Lib.profile);
+    CHECK(ret24to65.has_value());
+    if(ret24to65.has_value()) {
+      // Analytical arm twist bones must be emitted even though 24-bone source has no twist bones.
+      auto hasNode = [&](BoneRole role) {
+        const size_t id = ue65Lib.profile.find(role);
+        return std::find(ret24to65->node_indices.begin(), ret24to65->node_indices.end(), uint32_t(id)) != ret24to65->node_indices.end();
+        };
+      CHECK(hasNode(BoneRole::RightUpperArmTwist01));
+      CHECK(hasNode(BoneRole::RightUpperArmTwist02));
+      CHECK(hasNode(BoneRole::RightLowerArmTwist01));
+      CHECK(hasNode(BoneRole::RightLowerArmTwist02));
+      // Finger bones must not collapse (non-zero segment length).
+      const size_t lIdx1 = ue65Lib.profile.find(BoneRole::LeftIndex01);
+      const size_t lIdx2 = ue65Lib.profile.find(BoneRole::LeftIndex02);
+      const auto p1 = worldBoneAtFrame(ue65Lib.hierarchy, *ret24to65, 5, lIdx1);
+      const auto p2 = worldBoneAtFrame(ue65Lib.hierarchy, *ret24to65, 5, lIdx2);
+      const float dx = p2.at(3,0) - p1.at(3,0), dy = p2.at(3,1) - p1.at(3,1), dz = p2.at(3,2) - p1.at(3,2);
+      CHECK(std::sqrt(dx*dx + dy*dy + dz*dz) > 2.5f);
+      }
+
+    const size_t iGest65 = findClip(ue65Lib, "T_DIALOGGESTURE_04");
+    const auto ret65to24 = AnimRetarget::retargetClip(ue65Lib, iGest65, baseLib.hierarchy, baseLib.profile);
+    CHECK(ret65to24.has_value());
+    if(ret65to24.has_value()) {
+      CHECK(ret65to24->layer == 2u);
+      CHECK(!ret65to24->node_indices.empty());
+      }
+  }
+
+  // 5. Exact analytical verification of all 12 TWISTS against rig_parts.py shares (-1.0, -0.5, +0.5, +1.0).
+  {
+    GltfAnimationLibrary synth24;
+    synth24.hierarchy = baseLib.hierarchy;
+    synth24.profile   = baseLib.profile;
+
+    // Build a 1-frame clip applying known axial twists about each limb's bind axis on the 24-bone source.
+    auto axisAngleSample = [&](size_t nodeIdx, const std::array<double, 3>& unitAxis, double angleRad) {
+      asset::AnimationSample smp{};
+      const auto& t = synth24.hierarchy.nodes[nodeIdx].transform;
+      smp.position = asset::Vec3(t[3][0], t[3][1], t[3][2]);
+      const double half = 0.5 * angleRad;
+      const double s = std::sin(half);
+      const double c = std::cos(half);
+      // OpenGothic sample quat uses conjugate convention (-x, -y, -z, w).
+      smp.rotation = asset::Quat(float(c), float(-unitAxis[0] * s), float(-unitAxis[1] * s), float(-unitAxis[2] * s));
+      return smp;
+      };
+    auto bindUnitAxis = [&](size_t parentIdx, size_t childIdx) {
+      const auto& t = synth24.hierarchy.nodes[childIdx].transform;
+      const double x = t[3][0], y = t[3][1], z = t[3][2];
+      const double l = std::sqrt(x*x + y*y + z*z);
+      (void)parentIdx;
+      return std::array<double, 3>{x/l, y/l, z/l};
+      };
+
+    const size_t sUaL = baseLib.profile.find(BoneRole::LeftUpperArm);
+    const size_t sLaL = baseLib.profile.find(BoneRole::LeftLowerArm);
+    const size_t sHaL = baseLib.profile.find(BoneRole::LeftHand);
+    const size_t sUaR = baseLib.profile.find(BoneRole::RightUpperArm);
+    const size_t sLaR = baseLib.profile.find(BoneRole::RightLowerArm);
+    const size_t sHaR = baseLib.profile.find(BoneRole::RightHand);
+    const size_t sThL = baseLib.profile.find(BoneRole::LeftThigh);
+    const size_t sCaL = baseLib.profile.find(BoneRole::LeftCalf);
+    const size_t sThR = baseLib.profile.find(BoneRole::RightThigh);
+    const size_t sCaR = baseLib.profile.find(BoneRole::RightCalf);
+
+    constexpr double kArmTwist   = 0.80;
+    constexpr double kHandTwist  = 0.70;
+    constexpr double kThighTwist = 0.60;
+
+    asset::ModelAnimation clip{};
+    clip.name = "TWIST_PROBE";
+    clip.layer = 1;
+    clip.frame_count = 1;
+    clip.fps = 30.f;
+    clip.node_indices = {
+      uint32_t(sUaL), uint32_t(sHaL), uint32_t(sUaR), uint32_t(sHaR),
+      uint32_t(sThL), uint32_t(sThR),
+      };
+    clip.node_count = uint32_t(clip.node_indices.size());
+    clip.samples = {
+      axisAngleSample(sUaL, bindUnitAxis(sUaL, sLaL),  kArmTwist),
+      axisAngleSample(sHaL, bindUnitAxis(sLaL, sHaL),  kHandTwist),
+      axisAngleSample(sUaR, bindUnitAxis(sUaR, sLaR), -kArmTwist),
+      axisAngleSample(sHaR, bindUnitAxis(sLaR, sHaR), -kHandTwist),
+      axisAngleSample(sThL, bindUnitAxis(sThL, sCaL),  kThighTwist),
+      axisAngleSample(sThR, bindUnitAxis(sThR, sCaR), -kThighTwist),
+      };
+    asset::MdsAnimation hdr{};
+    hdr.name = clip.name;
+    hdr.layer = 1;
+    hdr.fps = 30.f;
+    synth24.headers.push_back(hdr);
+    synth24.clips.push_back(clip);
+
+    const auto ret = AnimRetarget::retargetClip(synth24, 0, ue65Lib.hierarchy, ue65Lib.profile);
+    CHECK(ret.has_value());
+    if(ret.has_value()) {
+      auto checkTwist = [&](BoneRole twistRole, BoneRole parentRole, BoneRole axisChildRole, double expectedRad) {
+        const size_t dTwist = ue65Lib.profile.find(twistRole);
+        const size_t dChild = ue65Lib.profile.find(axisChildRole);
+        (void)parentRole;
+        int32_t slot = -1;
+        for(size_t k = 0; k < ret->node_indices.size(); ++k)
+          if(ret->node_indices[k] == dTwist) {
+            slot = int32_t(k);
+            break;
+            }
+        CHECK(slot >= 0);
+        if(slot < 0)
+          return;
+        const auto& smp = ret->samples[size_t(slot)];
+        // Convert conjugate sample quat back to standard quat (x, y, z, w) with w >= 0.
+        double qx = -double(smp.rotation.x), qy = -double(smp.rotation.y),
+               qz = -double(smp.rotation.z), qw =  double(smp.rotation.w);
+        if(qw < 0.0) { qx = -qx; qy = -qy; qz = -qz; qw = -qw; }
+        const auto& t = ue65Lib.hierarchy.nodes[dChild].transform;
+        const double ax = t[3][0], ay = t[3][1], az = t[3][2];
+        const double al = std::sqrt(ax*ax + ay*ay + az*az);
+        const double along = (qx*ax + qy*ay + qz*az) / al;
+        const double gotRad = 2.0 * std::atan2(along, qw);
+        CHECK(std::fabs(gotRad - expectedRad) < 1e-3);
+        };
+
+      checkTwist(BoneRole::LeftUpperArmTwist01,  BoneRole::LeftUpperArm,  BoneRole::LeftLowerArm, -1.0 *  kArmTwist);
+      checkTwist(BoneRole::LeftUpperArmTwist02,  BoneRole::LeftUpperArm,  BoneRole::LeftLowerArm, -0.5 *  kArmTwist);
+      checkTwist(BoneRole::LeftLowerArmTwist02,  BoneRole::LeftLowerArm,  BoneRole::LeftHand,      0.5 *  kHandTwist);
+      checkTwist(BoneRole::LeftLowerArmTwist01,  BoneRole::LeftLowerArm,  BoneRole::LeftHand,      1.0 *  kHandTwist);
+      checkTwist(BoneRole::LeftThighTwist01,     BoneRole::LeftThigh,     BoneRole::LeftCalf,     -1.0 *  kThighTwist);
+      checkTwist(BoneRole::LeftThighTwist02,     BoneRole::LeftThigh,     BoneRole::LeftCalf,     -0.5 *  kThighTwist);
+
+      checkTwist(BoneRole::RightUpperArmTwist01, BoneRole::RightUpperArm, BoneRole::RightLowerArm, -1.0 * (-kArmTwist));
+      checkTwist(BoneRole::RightUpperArmTwist02, BoneRole::RightUpperArm, BoneRole::RightLowerArm, -0.5 * (-kArmTwist));
+      checkTwist(BoneRole::RightLowerArmTwist02, BoneRole::RightLowerArm, BoneRole::RightHand,      0.5 * (-kHandTwist));
+      checkTwist(BoneRole::RightLowerArmTwist01, BoneRole::RightLowerArm, BoneRole::RightHand,      1.0 * (-kHandTwist));
+      checkTwist(BoneRole::RightThighTwist01,    BoneRole::RightThigh,    BoneRole::RightCalf,     -1.0 * (-kThighTwist));
+      checkTwist(BoneRole::RightThighTwist02,    BoneRole::RightThigh,    BoneRole::RightCalf,     -0.5 * (-kThighTwist));
+      }
+  }
+
+  // 6. OPENGOTHIC_ANIM_RETARGET=0 disables retargeting cleanly on 65-bone models too.
+  {
+    GltfSkinnedModel target65;
+    target65.hierarchy = ue65Lib.hierarchy;
+    AnimRetarget::setEnabled(false);
+    CHECK(AnimRetarget::mergeLibrary(target65, ue65Lib) == 0u);
+    CHECK(target65.animations.empty());
+    AnimRetarget::setEnabled(true);
+    CHECK(AnimRetarget::mergeLibrary(target65, ue65Lib) == ue65Lib.clips.size());
+    Animation anim65(target65.script, "RETARGETED_UE65", target65.animations);
+    CHECK(anim65.sequence("T_BOW_AIM") != nullptr);
+    CHECK(anim65.sequence("S_BOWAIM") != nullptr);
+    CHECK(anim65.sequence("T_BOW_SHOOT") != nullptr);
+    CHECK(anim65.sequence("S_BOWSHOOT") != nullptr);
+    CHECK(anim65.sequence("S_CBOWAIM") != nullptr);
+    CHECK(anim65.sequence("S_CBOWSHOOT") != nullptr);
+
+    // Spell casting fallback: AnimationSolver resolves HEA -> T_HEA_CAST and generic schemes -> T_CAST.
+    Skeleton skel65(target65.hierarchy, &anim65, "RETARGETED_UE65.GLB");
+    AnimationSolver solver65;
+    solver65.setSkeleton(&skel65);
+    const auto* sqHea = solver65.solveAnim("HEA", false, false);
+    const auto* sqFib = solver65.solveAnim("FIB", false, false);
+    CHECK(sqHea != nullptr && sqHea->name == "T_HEA_CAST");
+    CHECK(sqFib != nullptr && sqFib->name == "T_CAST");
+  }
+
+  // 7. T-pose UE65 target with explicit twist tracks inherits limb rest-pose alignment (no inverse rest twist).
+  {
+    asset::ModelHierarchy tpose65 = ue65Lib.hierarchy;
+    const size_t dUaR = ue65Lib.profile.find(BoneRole::RightUpperArm);
+    const size_t dLaR = ue65Lib.profile.find(BoneRole::RightLowerArm);
+    const size_t dTw1 = ue65Lib.profile.find(BoneRole::RightUpperArmTwist01);
+    // Rotate right upperarm rest offset horizontally along +X (T-pose arm) while keeping bind rotation identity.
+    tpose65.nodes[dLaR].transform[3][0] = 26.f;
+    tpose65.nodes[dLaR].transform[3][1] = 0.f;
+    tpose65.nodes[dLaR].transform[3][2] = 0.f;
+    (void)dUaR;
+    const size_t i2h = findClip(ue65Lib, "S_2HATTACK");
+    const auto retTp = AnimRetarget::retargetClip(ue65Lib, i2h, tpose65, ue65Lib.profile);
+    CHECK(retTp.has_value());
+    if(retTp.has_value()) {
+      // Frame 0 of S_2HATTACK has identity twist on RightUpperArmTwist01 -> local sample must remain near identity!
+      const float ang0 = localAngleDiffFromBind(tpose65, *retTp, 0, dTw1);
+      CHECK(ang0 < 0.05f);
+      }
+  }
+
+  std::cout << "PASS: UE/MPFB 65-bone rig (30 fingers + 12 analytical twists), extended 37 CC0 clips, 24<->65 retargeting\n";
+  }
+
 } // namespace
 
 int main() {
@@ -831,6 +1245,7 @@ int main() {
     testGltfSkinLoaderAndMath(tmpDir);
     testIkSystemsOnModernSkeletons();
     testAnimRetargetEngine(tmpDir);
+    testUe65RigAndExtendedAnimations();
     }
   catch(const std::exception& ex) {
     std::fprintf(stderr, "UNHANDLED EXCEPTION: %s\n", ex.what());

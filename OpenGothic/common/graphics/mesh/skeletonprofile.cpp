@@ -96,6 +96,48 @@ static constexpr RoleNameEntry RoleNames[] = {
   {BoneRole::CrossbowSocket,  "crossbow_socket"},
   {BoneRole::HelmetSocket,    "helmet_socket"},
   {BoneRole::ShieldSocket,    "shield_socket"},
+  {BoneRole::LeftThumb01,     "left_thumb_01"},
+  {BoneRole::LeftThumb02,     "left_thumb_02"},
+  {BoneRole::LeftThumb03,     "left_thumb_03"},
+  {BoneRole::LeftIndex01,     "left_index_01"},
+  {BoneRole::LeftIndex02,     "left_index_02"},
+  {BoneRole::LeftIndex03,     "left_index_03"},
+  {BoneRole::LeftMiddle01,    "left_middle_01"},
+  {BoneRole::LeftMiddle02,    "left_middle_02"},
+  {BoneRole::LeftMiddle03,    "left_middle_03"},
+  {BoneRole::LeftRing01,      "left_ring_01"},
+  {BoneRole::LeftRing02,      "left_ring_02"},
+  {BoneRole::LeftRing03,      "left_ring_03"},
+  {BoneRole::LeftPinky01,     "left_pinky_01"},
+  {BoneRole::LeftPinky02,     "left_pinky_02"},
+  {BoneRole::LeftPinky03,     "left_pinky_03"},
+  {BoneRole::RightThumb01,    "right_thumb_01"},
+  {BoneRole::RightThumb02,    "right_thumb_02"},
+  {BoneRole::RightThumb03,    "right_thumb_03"},
+  {BoneRole::RightIndex01,    "right_index_01"},
+  {BoneRole::RightIndex02,    "right_index_02"},
+  {BoneRole::RightIndex03,    "right_index_03"},
+  {BoneRole::RightMiddle01,   "right_middle_01"},
+  {BoneRole::RightMiddle02,   "right_middle_02"},
+  {BoneRole::RightMiddle03,   "right_middle_03"},
+  {BoneRole::RightRing01,     "right_ring_01"},
+  {BoneRole::RightRing02,     "right_ring_02"},
+  {BoneRole::RightRing03,     "right_ring_03"},
+  {BoneRole::RightPinky01,    "right_pinky_01"},
+  {BoneRole::RightPinky02,    "right_pinky_02"},
+  {BoneRole::RightPinky03,    "right_pinky_03"},
+  {BoneRole::LeftUpperArmTwist01,  "left_upperarm_twist_01"},
+  {BoneRole::LeftUpperArmTwist02,  "left_upperarm_twist_02"},
+  {BoneRole::LeftLowerArmTwist01,  "left_lowerarm_twist_01"},
+  {BoneRole::LeftLowerArmTwist02,  "left_lowerarm_twist_02"},
+  {BoneRole::LeftThighTwist01,     "left_thigh_twist_01"},
+  {BoneRole::LeftThighTwist02,     "left_thigh_twist_02"},
+  {BoneRole::RightUpperArmTwist01, "right_upperarm_twist_01"},
+  {BoneRole::RightUpperArmTwist02, "right_upperarm_twist_02"},
+  {BoneRole::RightLowerArmTwist01, "right_lowerarm_twist_01"},
+  {BoneRole::RightLowerArmTwist02, "right_lowerarm_twist_02"},
+  {BoneRole::RightThighTwist01,    "right_thigh_twist_01"},
+  {BoneRole::RightThighTwist02,    "right_thigh_twist_02"},
   };
 
 size_t findFirstNormalized(const std::vector<std::string>& normalized,
@@ -153,6 +195,26 @@ bool SkeletonProfile::isHumanoid() const {
          find(BoneRole::LeftLowerArm)  != Invalid &&
          find(BoneRole::RightUpperArm) != Invalid &&
          find(BoneRole::RightLowerArm) != Invalid;
+  }
+
+bool SkeletonProfile::hasDetailedFingers() const {
+  for(size_t r = size_t(BoneRole::LeftThumb01); r <= size_t(BoneRole::RightPinky03); ++r) {
+    if(nodes[r] != Invalid)
+      return true;
+    }
+  return false;
+  }
+
+bool SkeletonProfile::hasTwistBones() const {
+  for(size_t r = size_t(BoneRole::LeftUpperArmTwist01); r <= size_t(BoneRole::RightThighTwist02); ++r) {
+    if(nodes[r] != Invalid)
+      return true;
+    }
+  return false;
+  }
+
+bool SkeletonProfile::isUe65Rig() const {
+  return isHumanoid() && (hasTwistBones() || hasDetailedFingers());
   }
 
 std::string_view SkeletonProfile::roleName(BoneRole role) {
@@ -386,6 +448,54 @@ SkeletonProfile SkeletonProfile::detect(const std::vector<std::string>& nodeName
   pick(BoneRole::CrossbowSocket,  {"zs_crossbow",  "socket_crossbow"});
   pick(BoneRole::HelmetSocket,    {"zs_helmet",    "socket_helmet"});
   pick(BoneRole::ShieldSocket,    {"zs_shield",    "socket_shield"});
+
+  // Optional 30 UE/MPFB finger phalanges (plus Mixamo / VRM equivalents).
+  pick(BoneRole::LeftThumb01,  {"thumb_01_l",  "lefthandthumb1",  "left_thumb_proximal",     "thumb1_l"});
+  pick(BoneRole::LeftThumb02,  {"thumb_02_l",  "lefthandthumb2",  "left_thumb_intermediate", "thumb2_l"});
+  pick(BoneRole::LeftThumb03,  {"thumb_03_l",  "lefthandthumb3",  "left_thumb_distal",       "thumb3_l"});
+  pick(BoneRole::LeftIndex01,  {"index_01_l",  "lefthandindex1",  "left_index_proximal",     "index1_l"});
+  pick(BoneRole::LeftIndex02,  {"index_02_l",  "lefthandindex2",  "left_index_intermediate", "index2_l"});
+  pick(BoneRole::LeftIndex03,  {"index_03_l",  "lefthandindex3",  "left_index_distal",       "index3_l"});
+  pick(BoneRole::LeftMiddle01, {"middle_01_l", "lefthandmiddle1", "left_middle_proximal",    "middle1_l"});
+  pick(BoneRole::LeftMiddle02, {"middle_02_l", "lefthandmiddle2", "left_middle_intermediate","middle2_l"});
+  pick(BoneRole::LeftMiddle03, {"middle_03_l", "lefthandmiddle3", "left_middle_distal",      "middle3_l"});
+  pick(BoneRole::LeftRing01,   {"ring_01_l",   "lefthandring1",   "left_ring_proximal",      "ring1_l"});
+  pick(BoneRole::LeftRing02,   {"ring_02_l",   "lefthandring2",   "left_ring_intermediate",  "ring2_l"});
+  pick(BoneRole::LeftRing03,   {"ring_03_l",   "lefthandring3",   "left_ring_distal",        "ring3_l"});
+  pick(BoneRole::LeftPinky01,  {"pinky_01_l",  "lefthandpinky1",  "left_little_proximal",    "pinky1_l"});
+  pick(BoneRole::LeftPinky02,  {"pinky_02_l",  "lefthandpinky2",  "left_little_intermediate","pinky2_l"});
+  pick(BoneRole::LeftPinky03,  {"pinky_03_l",  "lefthandpinky3",  "left_little_distal",      "pinky3_l"});
+
+  pick(BoneRole::RightThumb01,  {"thumb_01_r",  "righthandthumb1",  "right_thumb_proximal",     "thumb1_r"});
+  pick(BoneRole::RightThumb02,  {"thumb_02_r",  "righthandthumb2",  "right_thumb_intermediate", "thumb2_r"});
+  pick(BoneRole::RightThumb03,  {"thumb_03_r",  "righthandthumb3",  "right_thumb_distal",       "thumb3_r"});
+  pick(BoneRole::RightIndex01,  {"index_01_r",  "righthandindex1",  "right_index_proximal",     "index1_r"});
+  pick(BoneRole::RightIndex02,  {"index_02_r",  "righthandindex2",  "right_index_intermediate", "index2_r"});
+  pick(BoneRole::RightIndex03,  {"index_03_r",  "righthandindex3",  "right_index_distal",       "index3_r"});
+  pick(BoneRole::RightMiddle01, {"middle_01_r", "righthandmiddle1", "right_middle_proximal",    "middle1_r"});
+  pick(BoneRole::RightMiddle02, {"middle_02_r", "righthandmiddle2", "right_middle_intermediate","middle2_r"});
+  pick(BoneRole::RightMiddle03, {"middle_03_r", "righthandmiddle3", "right_middle_distal",      "middle3_r"});
+  pick(BoneRole::RightRing01,   {"ring_01_r",   "righthandring1",   "right_ring_proximal",      "ring1_r"});
+  pick(BoneRole::RightRing02,   {"ring_02_r",   "righthandring2",   "right_ring_intermediate",  "ring2_r"});
+  pick(BoneRole::RightRing03,   {"ring_03_r",   "righthandring3",   "right_ring_distal",        "ring3_r"});
+  pick(BoneRole::RightPinky01,  {"pinky_01_r",  "righthandpinky1",  "right_little_proximal",    "pinky1_r"});
+  pick(BoneRole::RightPinky02,  {"pinky_02_r",  "righthandpinky2",  "right_little_intermediate","pinky2_r"});
+  pick(BoneRole::RightPinky03,  {"pinky_03_r",  "righthandpinky3",  "right_little_distal",      "pinky3_r"});
+
+  // Optional 12 UE/MPFB twist bones (rig_parts.py TWISTS).
+  pick(BoneRole::LeftUpperArmTwist01,  {"upperarm_twist_01_l", "upper_arm_twist_01_l", "left_upperarm_twist_01"});
+  pick(BoneRole::LeftUpperArmTwist02,  {"upperarm_twist_02_l", "upper_arm_twist_02_l", "left_upperarm_twist_02"});
+  pick(BoneRole::LeftLowerArmTwist01,  {"lowerarm_twist_01_l", "lower_arm_twist_01_l", "forearm_twist_01_l", "left_lowerarm_twist_01"});
+  pick(BoneRole::LeftLowerArmTwist02,  {"lowerarm_twist_02_l", "lower_arm_twist_02_l", "forearm_twist_02_l", "left_lowerarm_twist_02"});
+  pick(BoneRole::LeftThighTwist01,     {"thigh_twist_01_l",    "left_thigh_twist_01"});
+  pick(BoneRole::LeftThighTwist02,     {"thigh_twist_02_l",    "left_thigh_twist_02"});
+
+  pick(BoneRole::RightUpperArmTwist01, {"upperarm_twist_01_r", "upper_arm_twist_01_r", "right_upperarm_twist_01"});
+  pick(BoneRole::RightUpperArmTwist02, {"upperarm_twist_02_r", "upper_arm_twist_02_r", "right_upperarm_twist_02"});
+  pick(BoneRole::RightLowerArmTwist01, {"lowerarm_twist_01_r", "lower_arm_twist_01_r", "forearm_twist_01_r", "right_lowerarm_twist_01"});
+  pick(BoneRole::RightLowerArmTwist02, {"lowerarm_twist_02_r", "lower_arm_twist_02_r", "forearm_twist_02_r", "right_lowerarm_twist_02"});
+  pick(BoneRole::RightThighTwist01,    {"thigh_twist_01_r",    "right_thigh_twist_01"});
+  pick(BoneRole::RightThighTwist02,    {"thigh_twist_02_r",    "right_thigh_twist_02"});
 
   return profile;
   }

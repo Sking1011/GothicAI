@@ -365,65 +365,41 @@ def _quat_euler(rx: float = 0.0, ry: float = 0.0, rz: float = 0.0) -> list[float
     return [round(x / n, 5), round(y / n, 5), round(z / n, 5), round(w / n, 5)]
 
 
-def build_humanoid_animations(out_dir: Path) -> Path:
-    """Build open CC0 1.0 shared humanoid RPG animation library (assets/engine-core/animations/humanoid_base.json)."""
-    anim_dir = out_dir / "animations"
-    anim_dir.mkdir(parents=True, exist_ok=True)
+def _tr_rot(bone: str, times: list[float], eulers: list[tuple[float, float, float]]) -> dict[str, Any]:
+    return {
+        "bone": bone,
+        "times": [round(t, 4) for t in times],
+        "rotation": [_quat_euler(*e) for e in eulers],
+    }
 
-    # Canonical UE/MPFB game_engine humanoid reference rig (glTF RH metres: +X Left, +Y Up, +Z Forward).
-    skeleton: list[dict[str, Any]] = [
-        {"name": "root",         "parent": -1, "translation": [ 0.00,  0.00,  0.00]},
-        {"name": "pelvis",       "parent":  0, "translation": [ 0.00,  0.88,  0.00]},
-        {"name": "spine_01",     "parent":  1, "translation": [ 0.00,  0.14,  0.00]},
-        {"name": "spine_02",     "parent":  2, "translation": [ 0.00,  0.16,  0.00]},
-        {"name": "spine_03",     "parent":  3, "translation": [ 0.00,  0.16,  0.00]},
-        {"name": "neck_01",      "parent":  4, "translation": [ 0.00,  0.08,  0.00]},
-        {"name": "head",         "parent":  5, "translation": [ 0.00,  0.12,  0.00]},
-        {"name": "clavicle_l",   "parent":  4, "translation": [ 0.10,  0.00,  0.00]},
-        {"name": "upperarm_l",   "parent":  7, "translation": [ 0.18, -0.04,  0.00]},
-        {"name": "lowerarm_l",   "parent":  8, "translation": [ 0.04, -0.26,  0.00]},
-        {"name": "hand_l",       "parent":  9, "translation": [ 0.01, -0.24,  0.02]},
-        {"name": "clavicle_r",   "parent":  4, "translation": [-0.10,  0.00,  0.00]},
-        {"name": "upperarm_r",   "parent": 11, "translation": [-0.18, -0.04,  0.00]},
-        {"name": "lowerarm_r",   "parent": 12, "translation": [-0.04, -0.26,  0.00]},
-        {"name": "hand_r",       "parent": 13, "translation": [-0.01, -0.24,  0.02]},
-        {"name": "ZS_RIGHTHAND", "parent": 14, "translation": [ 0.00, -0.04,  0.04]},
-        {"name": "thigh_l",      "parent":  1, "translation": [ 0.14, -0.04,  0.00]},
-        {"name": "calf_l",       "parent": 16, "translation": [ 0.00, -0.40,  0.00]},
-        {"name": "foot_l",       "parent": 17, "translation": [ 0.00, -0.38,  0.00]},
-        {"name": "ball_l",       "parent": 18, "translation": [ 0.00, -0.06,  0.10]},
-        {"name": "thigh_r",      "parent":  1, "translation": [-0.14, -0.04,  0.00]},
-        {"name": "calf_r",       "parent": 20, "translation": [ 0.00, -0.40,  0.00]},
-        {"name": "foot_r",       "parent": 21, "translation": [ 0.00, -0.38,  0.00]},
-        {"name": "ball_r",       "parent": 22, "translation": [ 0.00, -0.06,  0.10]},
-    ]
 
-    def tr_rot(bone: str, times: list[float], eulers: list[tuple[float, float, float]]) -> dict[str, Any]:
-        return {
-            "bone": bone,
-            "times": [round(t, 4) for t in times],
-            "rotation": [_quat_euler(*e) for e in eulers],
-        }
+def _tr_pos(bone: str, times: list[float], positions: list[tuple[float, float, float]]) -> dict[str, Any]:
+    return {
+        "bone": bone,
+        "times": [round(t, 4) for t in times],
+        "translation": [[round(v[0], 4), round(v[1], 4), round(v[2], 4)] for v in positions],
+    }
 
-    def tr_pos(bone: str, times: list[float], positions: list[tuple[float, float, float]]) -> dict[str, Any]:
-        return {
-            "bone": bone,
-            "times": [round(t, 4) for t in times],
-            "translation": [[round(v[0], 4), round(v[1], 4), round(v[2], 4)] for v in positions],
-        }
 
-    def tr_both(
-        bone: str,
-        times: list[float],
-        positions: list[tuple[float, float, float]],
-        eulers: list[tuple[float, float, float]],
-    ) -> dict[str, Any]:
-        return {
-            "bone": bone,
-            "times": [round(t, 4) for t in times],
-            "translation": [[round(v[0], 4), round(v[1], 4), round(v[2], 4)] for v in positions],
-            "rotation": [_quat_euler(*e) for e in eulers],
-        }
+def _tr_both(
+    bone: str,
+    times: list[float],
+    positions: list[tuple[float, float, float]],
+    eulers: list[tuple[float, float, float]],
+) -> dict[str, Any]:
+    return {
+        "bone": bone,
+        "times": [round(t, 4) for t in times],
+        "translation": [[round(v[0], 4), round(v[1], 4), round(v[2], 4)] for v in positions],
+        "rotation": [_quat_euler(*e) for e in eulers],
+    }
+
+
+def _build_core_humanoid_clips() -> list[dict[str, Any]]:
+    """Build the shared CC0 1.0 Action-RPG humanoid clip set (37 clips)."""
+    tr_rot = _tr_rot
+    tr_pos = _tr_pos
+    tr_both = _tr_both
 
     def locomotion_tracks(
         dur: float, stride_z: float, leg_amp: float, knee_amp: float, arm_amp: float, lean: float
@@ -449,15 +425,29 @@ def build_humanoid_animations(out_dir: Path) -> Path:
     jump_t = [0.0, 0.12, 0.30, 0.48, 0.60]
     fall_t = [0.0, 0.30, 0.60]
     atk_t = [0.0, 0.16, 0.33, 0.48, 0.64]
+    atk2h_t = [0.0, 0.22, 0.44, 0.64, 0.84]
     side_t = [0.0, 0.14, 0.27, 0.42, 0.56]
+    side2h_t = [0.0, 0.18, 0.36, 0.54, 0.72]
+    fist_t = [0.0, 0.10, 0.22, 0.34, 0.44]
     parry_t = [0.0, 0.08, 0.32, 0.44, 0.52]
+    parry2h_t = [0.0, 0.10, 0.36, 0.48, 0.58]
     jumpb_t = [0.0, 0.10, 0.24, 0.38, 0.48]
     dash_t = [0.0, 0.10, 0.24, 0.36, 0.44]
     stumble_t = [0.0, 0.10, 0.24, 0.40]
     die_t = [0.0, 0.18, 0.44, 0.64, 0.80]
     dead_t = [0.0, 1.0]
+    bow_aim_t = [0.0, 0.22, 0.50]
+    bow_shoot_t = [0.0, 0.10, 0.26, 0.42]
+    cast_t = [0.0, 0.18, 0.38, 0.56, 0.72]
+    heal_t = [0.0, 0.24, 0.54, 0.80, 1.00]
+    sneak_t = [0.0, 0.60, 1.20]
+    sneak_walk_t = [0.0, 0.30, 0.60, 0.90, 1.20]
+    sit_t = [0.0, 1.0, 2.0]
+    stand_t = [0.0, 0.22, 0.48, 0.70]
     g1_t = [0.0, 0.40, 1.00, 1.65, 2.20]
     g2_t = [0.0, 0.35, 0.85, 1.35, 1.90]
+    g3_t = [0.0, 0.30, 0.80, 1.30, 1.75]
+    g4_t = [0.0, 0.35, 0.85, 1.40, 1.85]
 
     clips: list[dict[str, Any]] = [
         # 1. Idle / breathing stance
@@ -802,6 +792,388 @@ def build_humanoid_animations(out_dir: Path) -> Path:
                 tr_rot("lowerarm_r", g2_t, [(-0.20, 0.0, 0.0), (-0.94, 0.0, 0.18), (-0.82, 0.0, 0.22), (-0.78, 0.0, 0.14), (-0.20, 0.0, 0.0)]),
             ],
         },
+        # 20. Walk stance idle (calm standing posture for walk mode)
+        {
+            "name": "S_WALK",
+            "layer": 1,
+            "loop": True,
+            "move": False,
+            "next": "S_WALK",
+            "blend_in": 0.14,
+            "blend_out": 0.14,
+            "tracks": [
+                tr_pos("pelvis", idle_t, [(0.0, 0.880, 0.0), (0.0, 0.888, 0.0), (0.0, 0.880, 0.0), (0.0, 0.872, 0.0), (0.0, 0.880, 0.0)]),
+                tr_rot("spine_02", idle_t, [(0.01, 0.0, 0.0), (-0.02, 0.02, 0.0), (0.01, 0.0, 0.0), (0.03, -0.02, 0.0), (0.01, 0.0, 0.0)]),
+                tr_rot("head", idle_t, [(0.0, 0.0, 0.0), (-0.02, 0.05, 0.0), (0.0, 0.0, 0.0), (0.02, -0.05, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_l", idle_t, [(0.04, 0.0, -0.08), (0.02, 0.0, -0.10), (0.04, 0.0, -0.08), (0.06, 0.0, -0.06), (0.04, 0.0, -0.08)]),
+                tr_rot("lowerarm_l", idle_t, [(-0.14, 0.0, 0.0), (-0.16, 0.0, 0.0), (-0.14, 0.0, 0.0), (-0.12, 0.0, 0.0), (-0.14, 0.0, 0.0)]),
+                tr_rot("upperarm_r", idle_t, [(0.04, 0.0, 0.08), (0.02, 0.0, 0.10), (0.04, 0.0, 0.08), (0.06, 0.0, 0.06), (0.04, 0.0, 0.08)]),
+                tr_rot("lowerarm_r", idle_t, [(-0.14, 0.0, 0.0), (-0.16, 0.0, 0.0), (-0.14, 0.0, 0.0), (-0.12, 0.0, 0.0), (-0.14, 0.0, 0.0)]),
+            ],
+        },
+        # 21. Backward walk loop
+        {
+            "name": "S_WALKBL",
+            "layer": 1,
+            "loop": True,
+            "move": True,
+            "next": "S_WALKBL",
+            "blend_in": 0.12,
+            "blend_out": 0.12,
+            "tracks": locomotion_tracks(1.10, -1.05, -0.30, 0.45, -0.22, -0.04),
+        },
+        # 22. Backward combat dash
+        {
+            "name": "T_1HDASHB",
+            "layer": 1,
+            "loop": False,
+            "move": True,
+            "next": "S_RUN",
+            "blend_in": 0.05,
+            "blend_out": 0.08,
+            "events": {"combo_window": [2, 10]},
+            "tracks": [
+                tr_pos("root", dash_t, [(0.0, 0.0, 0.0), (0.0, 0.0, -0.28), (0.0, 0.0, -0.86), (0.0, 0.0, -1.24), (0.0, 0.0, -1.32)]),
+                tr_pos("pelvis", dash_t, [(0.0, 0.88, 0.0), (0.0, 0.78, 0.0), (0.0, 0.84, 0.0), (0.0, 0.80, 0.0), (0.0, 0.88, 0.0)]),
+                tr_rot("spine_01", dash_t, [(0.0, 0.0, 0.0), (0.18, 0.0, 0.0), (0.12, 0.0, 0.0), (0.10, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("thigh_l", dash_t, [(0.0, 0.0, 0.0), (-0.34, 0.0, 0.0), (-0.48, 0.0, 0.0), (-0.26, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("calf_l", dash_t, [(0.0, 0.0, 0.0), (0.52, 0.0, 0.0), (0.72, 0.0, 0.0), (0.38, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("thigh_r", dash_t, [(0.0, 0.0, 0.0), (-0.26, 0.0, 0.0), (-0.38, 0.0, 0.0), (-0.22, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("calf_r", dash_t, [(0.0, 0.0, 0.0), (0.42, 0.0, 0.0), (0.58, 0.0, 0.0), (0.30, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+            ],
+        },
+        # 23. Two-handed heavy overhead attack
+        {
+            "name": "S_2HATTACK",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "",
+            "blend_in": 0.08,
+            "blend_out": 0.12,
+            "events": {"opt_frame": [13], "hit_end": [18], "combo_window": [12, 22]},
+            "tracks": [
+                tr_pos("pelvis", atk2h_t, [(0.0, 0.88, 0.0), (0.0, 0.84, -0.06), (0.0, 0.80, 0.10), (0.0, 0.84, 0.05), (0.0, 0.88, 0.0)]),
+                tr_rot("spine_02", atk2h_t, [(0.0, 0.0, 0.0), (-0.18, -0.35, 0.0), (0.24, 0.38, 0.0), (0.12, 0.16, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_r", atk2h_t, [(-0.14, 0.0, 0.12), (-2.15, -0.18, 0.25), (-0.22, 0.42, -0.32), (-0.20, 0.16, 0.04), (-0.14, 0.0, 0.12)]),
+                tr_rot("lowerarm_r", atk2h_t, [(-0.24, 0.0, 0.0), (-0.82, 0.0, 0.0), (-0.18, 0.0, 0.0), (-0.28, 0.0, 0.0), (-0.24, 0.0, 0.0)]),
+                tr_rot("upperarm_l", atk2h_t, [(-0.14, 0.0, -0.12), (-2.05, 0.22, -0.22), (-0.30, -0.36, 0.26), (-0.22, -0.14, -0.04), (-0.14, 0.0, -0.12)]),
+                tr_rot("lowerarm_l", atk2h_t, [(-0.24, 0.0, 0.0), (-0.80, 0.0, 0.0), (-0.24, 0.0, 0.0), (-0.28, 0.0, 0.0), (-0.24, 0.0, 0.0)]),
+                tr_rot("thigh_l", atk2h_t, [(0.0, 0.0, 0.0), (-0.16, 0.0, 0.0), (-0.34, 0.0, 0.0), (-0.18, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("calf_l", atk2h_t, [(0.0, 0.0, 0.0), (0.24, 0.0, 0.0), (0.42, 0.0, 0.0), (0.20, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+            ],
+        },
+        # 24. Two-handed left-to-right sweep
+        {
+            "name": "T_2HATTACKL",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "S_RUN",
+            "blend_in": 0.08,
+            "blend_out": 0.12,
+            "events": {"opt_frame": [11], "hit_end": [16], "combo_window": [10, 19]},
+            "tracks": [
+                tr_rot("spine_02", side2h_t, [(0.0, 0.0, 0.0), (0.08, 0.56, 0.0), (0.14, -0.56, 0.0), (0.06, -0.24, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_r", side2h_t, [(-0.14, 0.0, 0.12), (-1.10, 0.82, -0.45), (-0.98, -0.64, 0.62), (-0.48, -0.24, 0.24), (-0.14, 0.0, 0.12)]),
+                tr_rot("lowerarm_r", side2h_t, [(-0.24, 0.0, 0.0), (-0.64, 0.0, 0.0), (-0.20, 0.0, 0.0), (-0.28, 0.0, 0.0), (-0.24, 0.0, 0.0)]),
+                tr_rot("upperarm_l", side2h_t, [(-0.14, 0.0, -0.12), (-0.96, 0.68, -0.40), (-0.92, -0.58, 0.45), (-0.44, -0.20, 0.16), (-0.14, 0.0, -0.12)]),
+                tr_rot("lowerarm_l", side2h_t, [(-0.24, 0.0, 0.0), (-0.68, 0.0, 0.0), (-0.28, 0.0, 0.0), (-0.30, 0.0, 0.0), (-0.24, 0.0, 0.0)]),
+            ],
+        },
+        # 25. Two-handed right-to-left sweep
+        {
+            "name": "T_2HATTACKR",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "S_RUN",
+            "blend_in": 0.08,
+            "blend_out": 0.12,
+            "events": {"opt_frame": [11], "hit_end": [16], "combo_window": [10, 19]},
+            "tracks": [
+                tr_rot("spine_02", side2h_t, [(0.0, 0.0, 0.0), (0.08, -0.56, 0.0), (0.14, 0.56, 0.0), (0.06, 0.24, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_r", side2h_t, [(-0.14, 0.0, 0.12), (-0.98, -0.64, 0.62), (-1.10, 0.82, -0.45), (-0.48, 0.26, -0.14), (-0.14, 0.0, 0.12)]),
+                tr_rot("lowerarm_r", side2h_t, [(-0.24, 0.0, 0.0), (-0.60, 0.0, 0.0), (-0.22, 0.0, 0.0), (-0.28, 0.0, 0.0), (-0.24, 0.0, 0.0)]),
+                tr_rot("upperarm_l", side2h_t, [(-0.14, 0.0, -0.12), (-0.92, -0.58, 0.45), (-0.96, 0.68, -0.40), (-0.44, 0.22, -0.18), (-0.14, 0.0, -0.12)]),
+                tr_rot("lowerarm_l", side2h_t, [(-0.24, 0.0, 0.0), (-0.64, 0.0, 0.0), (-0.28, 0.0, 0.0), (-0.30, 0.0, 0.0), (-0.24, 0.0, 0.0)]),
+            ],
+        },
+        # 26. Two-handed defensive parry / block
+        {
+            "name": "T_2HPARADE_0",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "S_RUN",
+            "blend_in": 0.06,
+            "blend_out": 0.10,
+            "events": {"combo_window": [2, 15]},
+            "tracks": [
+                tr_pos("pelvis", parry2h_t, [(0.0, 0.88, 0.0), (0.0, 0.80, -0.05), (0.0, 0.80, -0.05), (0.0, 0.84, -0.02), (0.0, 0.88, 0.0)]),
+                tr_rot("spine_02", parry2h_t, [(0.0, 0.0, 0.0), (0.10, -0.32, 0.0), (0.10, -0.32, 0.0), (0.05, -0.14, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_r", parry2h_t, [(-0.14, 0.0, 0.12), (-1.28, 0.52, -0.24), (-1.28, 0.52, -0.24), (-0.62, 0.24, -0.06), (-0.14, 0.0, 0.12)]),
+                tr_rot("lowerarm_r", parry2h_t, [(-0.24, 0.0, 0.0), (-1.18, 0.0, 0.42), (-1.18, 0.0, 0.42), (-0.64, 0.0, 0.18), (-0.24, 0.0, 0.0)]),
+                tr_rot("upperarm_l", parry2h_t, [(-0.14, 0.0, -0.12), (-1.05, -0.42, 0.18), (-1.05, -0.42, 0.18), (-0.52, -0.20, 0.04), (-0.14, 0.0, -0.12)]),
+                tr_rot("lowerarm_l", parry2h_t, [(-0.24, 0.0, 0.0), (-1.05, 0.0, -0.35), (-1.05, 0.0, -0.35), (-0.56, 0.0, -0.14), (-0.24, 0.0, 0.0)]),
+            ],
+        },
+        # 27. Unarmed fist punch
+        {
+            "name": "S_FISTATTACK",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "",
+            "blend_in": 0.05,
+            "blend_out": 0.08,
+            "events": {"opt_frame": [6], "hit_end": [9], "combo_window": [5, 12]},
+            "tracks": [
+                tr_pos("pelvis", fist_t, [(0.0, 0.88, 0.0), (0.0, 0.86, -0.03), (0.0, 0.85, 0.08), (0.0, 0.86, 0.04), (0.0, 0.88, 0.0)]),
+                tr_rot("spine_02", fist_t, [(0.0, 0.0, 0.0), (0.04, -0.30, 0.0), (0.10, 0.42, 0.0), (0.06, 0.18, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_r", fist_t, [(-0.35, 0.0, 0.16), (-0.20, -0.22, 0.24), (-1.38, 0.12, -0.06), (-0.75, 0.06, 0.08), (-0.35, 0.0, 0.16)]),
+                tr_rot("lowerarm_r", fist_t, [(-1.10, 0.0, 0.0), (-1.35, 0.0, 0.0), (-0.12, 0.0, 0.0), (-0.72, 0.0, 0.0), (-1.10, 0.0, 0.0)]),
+                tr_rot("upperarm_l", fist_t, [(-0.42, 0.0, -0.16), (-0.55, -0.14, -0.20), (-0.32, 0.12, -0.22), (-0.38, 0.0, -0.18), (-0.42, 0.0, -0.16)]),
+                tr_rot("lowerarm_l", fist_t, [(-1.15, 0.0, 0.0), (-1.25, 0.0, 0.0), (-1.20, 0.0, 0.0), (-1.18, 0.0, 0.0), (-1.15, 0.0, 0.0)]),
+            ],
+        },
+        # 28. Bow aim & draw stance
+        {
+            "name": "T_BOW_AIM",
+            "layer": 1,
+            "loop": True,
+            "move": False,
+            "next": "T_BOW_AIM",
+            "blend_in": 0.10,
+            "blend_out": 0.10,
+            "tracks": [
+                tr_rot("spine_02", bow_aim_t, [(0.04, -0.58, 0.0), (0.05, -0.62, 0.0), (0.04, -0.58, 0.0)]),
+                tr_rot("head", bow_aim_t, [(0.0, 0.56, 0.0), (0.0, 0.60, 0.0), (0.0, 0.56, 0.0)]),
+                tr_rot("upperarm_l", bow_aim_t, [(-1.38, 0.42, -0.10), (-1.40, 0.44, -0.10), (-1.38, 0.42, -0.10)]),
+                tr_rot("lowerarm_l", bow_aim_t, [(-0.14, 0.0, 0.0), (-0.12, 0.0, 0.0), (-0.14, 0.0, 0.0)]),
+                tr_rot("upperarm_r", bow_aim_t, [(-1.25, -0.58, 0.42), (-1.28, -0.62, 0.46), (-1.25, -0.58, 0.42)]),
+                tr_rot("lowerarm_r", bow_aim_t, [(-1.62, 0.0, 0.0), (-1.68, 0.0, 0.0), (-1.62, 0.0, 0.0)]),
+            ],
+        },
+        # 29. Bow shoot / release
+        {
+            "name": "T_BOW_SHOOT",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "S_RUN",
+            "blend_in": 0.04,
+            "blend_out": 0.10,
+            "events": {"opt_frame": [3]},
+            "tracks": [
+                tr_rot("spine_02", bow_shoot_t, [(0.05, -0.62, 0.0), (0.02, -0.55, 0.0), (0.02, -0.30, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("head", bow_shoot_t, [(0.0, 0.60, 0.0), (0.0, 0.54, 0.0), (0.0, 0.28, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_l", bow_shoot_t, [(-1.40, 0.44, -0.10), (-1.46, 0.42, -0.12), (-0.85, 0.22, -0.10), (0.06, 0.0, -0.10)]),
+                tr_rot("lowerarm_l", bow_shoot_t, [(-0.12, 0.0, 0.0), (-0.16, 0.0, 0.0), (-0.22, 0.0, 0.0), (-0.18, 0.0, 0.0)]),
+                tr_rot("upperarm_r", bow_shoot_t, [(-1.28, -0.62, 0.46), (-1.12, -0.82, 0.58), (-0.52, -0.32, 0.28), (0.06, 0.0, 0.10)]),
+                tr_rot("lowerarm_r", bow_shoot_t, [(-1.68, 0.0, 0.0), (-1.22, 0.0, 0.0), (-0.62, 0.0, 0.0), (-0.20, 0.0, 0.0)]),
+            ],
+        },
+        # 30. Offensive magic spell cast
+        {
+            "name": "T_CAST",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "S_RUN",
+            "blend_in": 0.08,
+            "blend_out": 0.12,
+            "events": {"opt_frame": [11]},
+            "tracks": [
+                tr_pos("pelvis", cast_t, [(0.0, 0.88, 0.0), (0.0, 0.85, -0.04), (0.0, 0.84, 0.08), (0.0, 0.86, 0.04), (0.0, 0.88, 0.0)]),
+                tr_rot("spine_02", cast_t, [(0.0, 0.0, 0.0), (-0.10, -0.12, 0.0), (0.14, 0.12, 0.0), (0.06, 0.04, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_l", cast_t, [(0.06, 0.0, -0.10), (-0.82, 0.30, -0.22), (-1.42, -0.10, -0.16), (-0.76, 0.0, -0.14), (0.06, 0.0, -0.10)]),
+                tr_rot("lowerarm_l", cast_t, [(-0.18, 0.0, 0.0), (-1.15, 0.0, 0.0), (-0.18, 0.0, 0.0), (-0.48, 0.0, 0.0), (-0.18, 0.0, 0.0)]),
+                tr_rot("upperarm_r", cast_t, [(0.06, 0.0, 0.10), (-0.82, -0.30, 0.22), (-1.42, 0.10, 0.16), (-0.76, 0.0, 0.14), (0.06, 0.0, 0.10)]),
+                tr_rot("lowerarm_r", cast_t, [(-0.20, 0.0, 0.0), (-1.15, 0.0, 0.0), (-0.18, 0.0, 0.0), (-0.48, 0.0, 0.0), (-0.20, 0.0, 0.0)]),
+            ],
+        },
+        # 31. Healing / self-channel spell cast
+        {
+            "name": "T_HEA_CAST",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "S_RUN",
+            "blend_in": 0.10,
+            "blend_out": 0.14,
+            "events": {"opt_frame": [16]},
+            "tracks": [
+                tr_rot("spine_02", heal_t, [(0.0, 0.0, 0.0), (0.08, 0.0, 0.0), (-0.12, 0.0, 0.0), (-0.06, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("head", heal_t, [(0.0, 0.0, 0.0), (0.14, 0.0, 0.0), (-0.18, 0.0, 0.0), (-0.08, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_l", heal_t, [(0.06, 0.0, -0.10), (-0.65, 0.42, -0.24), (-1.62, 0.12, -0.45), (-0.88, 0.16, -0.28), (0.06, 0.0, -0.10)]),
+                tr_rot("lowerarm_l", heal_t, [(-0.18, 0.0, 0.0), (-1.28, 0.0, 0.0), (-0.62, 0.0, 0.0), (-0.48, 0.0, 0.0), (-0.18, 0.0, 0.0)]),
+                tr_rot("upperarm_r", heal_t, [(0.06, 0.0, 0.10), (-0.65, -0.42, 0.24), (-1.62, -0.12, 0.45), (-0.88, -0.16, 0.28), (0.06, 0.0, 0.10)]),
+                tr_rot("lowerarm_r", heal_t, [(-0.20, 0.0, 0.0), (-1.28, 0.0, 0.0), (-0.62, 0.0, 0.0), (-0.48, 0.0, 0.0), (-0.20, 0.0, 0.0)]),
+            ],
+        },
+        # 32. Sneak crouch idle loop
+        {
+            "name": "S_SNEAK",
+            "layer": 1,
+            "loop": True,
+            "move": False,
+            "next": "S_SNEAK",
+            "blend_in": 0.12,
+            "blend_out": 0.12,
+            "tracks": [
+                tr_pos("pelvis", sneak_t, [(0.0, 0.68, 0.0), (0.0, 0.695, 0.0), (0.0, 0.68, 0.0)]),
+                tr_rot("spine_01", sneak_t, [(0.34, 0.0, 0.0), (0.31, 0.02, 0.0), (0.34, 0.0, 0.0)]),
+                tr_rot("head", sneak_t, [(-0.28, 0.0, 0.0), (-0.25, 0.06, 0.0), (-0.28, 0.0, 0.0)]),
+                tr_rot("thigh_l", sneak_t, [(-0.62, 0.0, 0.0), (-0.60, 0.0, 0.0), (-0.62, 0.0, 0.0)]),
+                tr_rot("calf_l", sneak_t, [(1.04, 0.0, 0.0), (1.00, 0.0, 0.0), (1.04, 0.0, 0.0)]),
+                tr_rot("thigh_r", sneak_t, [(-0.56, 0.0, 0.0), (-0.54, 0.0, 0.0), (-0.56, 0.0, 0.0)]),
+                tr_rot("calf_r", sneak_t, [(0.96, 0.0, 0.0), (0.92, 0.0, 0.0), (0.96, 0.0, 0.0)]),
+                tr_rot("upperarm_l", sneak_t, [(-0.22, 0.0, -0.18), (-0.24, 0.0, -0.20), (-0.22, 0.0, -0.18)]),
+                tr_rot("lowerarm_l", sneak_t, [(-0.72, 0.0, 0.0), (-0.74, 0.0, 0.0), (-0.72, 0.0, 0.0)]),
+                tr_rot("upperarm_r", sneak_t, [(-0.22, 0.0, 0.18), (-0.24, 0.0, 0.20), (-0.22, 0.0, 0.18)]),
+                tr_rot("lowerarm_r", sneak_t, [(-0.72, 0.0, 0.0), (-0.74, 0.0, 0.0), (-0.72, 0.0, 0.0)]),
+            ],
+        },
+        # 33. Sneak crouch walk loop
+        {
+            "name": "S_SNEAKL",
+            "layer": 1,
+            "loop": True,
+            "move": True,
+            "next": "S_SNEAKL",
+            "blend_in": 0.12,
+            "blend_out": 0.12,
+            "tracks": [
+                tr_pos("root", sneak_walk_t, [(0.0, 0.0, 0.92 * k / 4.0) for k in range(5)]),
+                tr_pos("pelvis", sneak_walk_t, [(0.0, 0.67, 0.0), (0.0, 0.70, 0.0), (0.0, 0.67, 0.0), (0.0, 0.70, 0.0), (0.0, 0.67, 0.0)]),
+                tr_rot("spine_01", sneak_walk_t, [(0.36, 0.05, 0.0), (0.34, 0.0, 0.0), (0.36, -0.05, 0.0), (0.34, 0.0, 0.0), (0.36, 0.05, 0.0)]),
+                tr_rot("head", sneak_walk_t, [(-0.30, 0.0, 0.0)] * 5),
+                tr_rot("thigh_l", sneak_walk_t, [(-0.88, 0.0, 0.0), (-0.58, 0.0, 0.0), (-0.34, 0.0, 0.0), (-0.62, 0.0, 0.0), (-0.88, 0.0, 0.0)]),
+                tr_rot("calf_l", sneak_walk_t, [(0.92, 0.0, 0.0), (1.28, 0.0, 0.0), (0.88, 0.0, 0.0), (0.96, 0.0, 0.0), (0.92, 0.0, 0.0)]),
+                tr_rot("thigh_r", sneak_walk_t, [(-0.34, 0.0, 0.0), (-0.62, 0.0, 0.0), (-0.88, 0.0, 0.0), (-0.58, 0.0, 0.0), (-0.34, 0.0, 0.0)]),
+                tr_rot("calf_r", sneak_walk_t, [(0.88, 0.0, 0.0), (0.96, 0.0, 0.0), (0.92, 0.0, 0.0), (1.28, 0.0, 0.0), (0.88, 0.0, 0.0)]),
+                tr_rot("upperarm_l", sneak_walk_t, [(-0.12, 0.0, -0.18), (-0.24, 0.0, -0.18), (-0.34, 0.0, -0.18), (-0.24, 0.0, -0.18), (-0.12, 0.0, -0.18)]),
+                tr_rot("lowerarm_l", sneak_walk_t, [(-0.74, 0.0, 0.0)] * 5),
+                tr_rot("upperarm_r", sneak_walk_t, [(-0.34, 0.0, 0.18), (-0.24, 0.0, 0.18), (-0.12, 0.0, 0.18), (-0.24, 0.0, 0.18), (-0.34, 0.0, 0.18)]),
+                tr_rot("lowerarm_r", sneak_walk_t, [(-0.74, 0.0, 0.0)] * 5),
+            ],
+        },
+        # 34. Seated rest loop
+        {
+            "name": "S_SIT",
+            "layer": 1,
+            "loop": True,
+            "move": False,
+            "next": "S_SIT",
+            "blend_in": 0.18,
+            "blend_out": 0.18,
+            "tracks": [
+                tr_pos("pelvis", sit_t, [(0.0, 0.48, -0.06), (0.0, 0.486, -0.06), (0.0, 0.48, -0.06)]),
+                tr_rot("spine_01", sit_t, [(0.06, 0.0, 0.0), (0.04, 0.02, 0.0), (0.06, 0.0, 0.0)]),
+                tr_rot("thigh_l", sit_t, [(-1.42, 0.0, 0.06)] * 3),
+                tr_rot("calf_l", sit_t, [(1.46, 0.0, 0.0)] * 3),
+                tr_rot("thigh_r", sit_t, [(-1.42, 0.0, -0.06)] * 3),
+                tr_rot("calf_r", sit_t, [(1.46, 0.0, 0.0)] * 3),
+                tr_rot("upperarm_l", sit_t, [(-0.32, 0.0, -0.12), (-0.30, 0.0, -0.14), (-0.32, 0.0, -0.12)]),
+                tr_rot("lowerarm_l", sit_t, [(-0.78, 0.0, 0.0)] * 3),
+                tr_rot("upperarm_r", sit_t, [(-0.32, 0.0, 0.12), (-0.30, 0.0, 0.14), (-0.32, 0.0, 0.12)]),
+                tr_rot("lowerarm_r", sit_t, [(-0.78, 0.0, 0.0)] * 3),
+            ],
+        },
+        # 35. Stand up transition -> S_RUN
+        {
+            "name": "T_STANDUP",
+            "layer": 1,
+            "loop": False,
+            "move": False,
+            "next": "S_RUN",
+            "blend_in": 0.12,
+            "blend_out": 0.14,
+            "tracks": [
+                tr_pos("pelvis", stand_t, [(0.0, 0.48, -0.06), (0.0, 0.62, 0.04), (0.0, 0.80, 0.02), (0.0, 0.88, 0.0)]),
+                tr_rot("spine_01", stand_t, [(0.08, 0.0, 0.0), (0.32, 0.0, 0.0), (0.12, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("thigh_l", stand_t, [(-1.42, 0.0, 0.06), (-0.98, 0.0, 0.04), (-0.32, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("calf_l", stand_t, [(1.46, 0.0, 0.0), (1.18, 0.0, 0.0), (0.44, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("thigh_r", stand_t, [(-1.42, 0.0, -0.06), (-0.92, 0.0, -0.04), (-0.28, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("calf_r", stand_t, [(1.46, 0.0, 0.0), (1.10, 0.0, 0.0), (0.38, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_l", stand_t, [(-0.32, 0.0, -0.12), (-0.42, 0.0, -0.22), (-0.16, 0.0, -0.16), (0.06, 0.0, -0.10)]),
+                tr_rot("upperarm_r", stand_t, [(-0.32, 0.0, 0.12), (-0.42, 0.0, 0.22), (-0.16, 0.0, 0.16), (0.06, 0.0, 0.10)]),
+            ],
+        },
+        # 36. Dialog gesture 03 (layer 2 upper-body emphatic pointing gesture)
+        {
+            "name": "T_DIALOGGESTURE_03",
+            "layer": 2,
+            "loop": False,
+            "move": False,
+            "next": "",
+            "blend_in": 0.18,
+            "blend_out": 0.24,
+            "tracks": [
+                tr_rot("spine_02", g3_t, [(0.0, 0.0, 0.0), (0.08, -0.10, 0.0), (0.10, -0.06, 0.0), (0.04, -0.02, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("head", g3_t, [(0.0, 0.0, 0.0), (0.06, 0.08, 0.0), (-0.02, 0.06, 0.0), (0.02, 0.02, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_r", g3_t, [(0.06, 0.0, 0.10), (-0.92, 0.16, 0.18), (-1.12, 0.10, 0.14), (-0.54, 0.08, 0.12), (0.06, 0.0, 0.10)]),
+                tr_rot("lowerarm_r", g3_t, [(-0.20, 0.0, 0.0), (-0.64, 0.0, 0.10), (-0.28, 0.0, 0.06), (-0.42, 0.0, 0.04), (-0.20, 0.0, 0.0)]),
+                tr_rot("upperarm_l", g3_t, [(0.06, 0.0, -0.10), (-0.18, -0.08, -0.16), (-0.22, -0.06, -0.18), (-0.12, 0.0, -0.12), (0.06, 0.0, -0.10)]),
+                tr_rot("lowerarm_l", g3_t, [(-0.18, 0.0, 0.0), (-0.48, 0.0, -0.06), (-0.52, 0.0, -0.08), (-0.34, 0.0, -0.04), (-0.18, 0.0, 0.0)]),
+            ],
+        },
+        # 37. Dialog gesture 04 (layer 2 upper-body open-palms shrug)
+        {
+            "name": "T_DIALOGGESTURE_04",
+            "layer": 2,
+            "loop": False,
+            "move": False,
+            "next": "",
+            "blend_in": 0.20,
+            "blend_out": 0.26,
+            "tracks": [
+                tr_rot("spine_02", g4_t, [(0.0, 0.0, 0.0), (-0.04, 0.0, 0.0), (-0.06, 0.04, 0.0), (-0.02, 0.0, 0.0), (0.0, 0.0, 0.0)]),
+                tr_rot("head", g4_t, [(0.0, 0.0, 0.0), (0.04, -0.06, 0.10), (0.02, 0.08, -0.08), (0.02, 0.0, 0.04), (0.0, 0.0, 0.0)]),
+                tr_rot("clavicle_l", g4_t, [(0.0, 0.0, 0.0), (0.0, 0.0, 0.14), (0.0, 0.0, 0.16), (0.0, 0.0, 0.08), (0.0, 0.0, 0.0)]),
+                tr_rot("clavicle_r", g4_t, [(0.0, 0.0, 0.0), (0.0, 0.0, -0.14), (0.0, 0.0, -0.16), (0.0, 0.0, -0.08), (0.0, 0.0, 0.0)]),
+                tr_rot("upperarm_l", g4_t, [(0.06, 0.0, -0.10), (-0.44, -0.18, -0.42), (-0.48, -0.22, -0.46), (-0.26, -0.10, -0.26), (0.06, 0.0, -0.10)]),
+                tr_rot("lowerarm_l", g4_t, [(-0.18, 0.0, 0.0), (-0.96, 0.0, -0.28), (-1.02, 0.0, -0.32), (-0.58, 0.0, -0.16), (-0.18, 0.0, 0.0)]),
+                tr_rot("upperarm_r", g4_t, [(0.06, 0.0, 0.10), (-0.44, 0.18, 0.42), (-0.48, 0.22, 0.46), (-0.26, 0.10, 0.26), (0.06, 0.0, 0.10)]),
+                tr_rot("lowerarm_r", g4_t, [(-0.20, 0.0, 0.0), (-0.96, 0.0, 0.28), (-1.02, 0.0, 0.32), (-0.58, 0.0, 0.16), (-0.20, 0.0, 0.0)]),
+            ],
+        },
+    ]
+    return clips
+
+
+def build_humanoid_animations(out_dir: Path) -> Path:
+    """Build open CC0 1.0 shared 24-bone humanoid RPG animation library (assets/engine-core/animations/humanoid_base.json)."""
+    anim_dir = out_dir / "animations"
+    anim_dir.mkdir(parents=True, exist_ok=True)
+
+    # Canonical UE/MPFB 24-bone humanoid reference rig (glTF RH metres: +X Left, +Y Up, +Z Forward).
+    skeleton: list[dict[str, Any]] = [
+        {"name": "root",         "parent": -1, "translation": [ 0.00,  0.00,  0.00]},
+        {"name": "pelvis",       "parent":  0, "translation": [ 0.00,  0.88,  0.00]},
+        {"name": "spine_01",     "parent":  1, "translation": [ 0.00,  0.14,  0.00]},
+        {"name": "spine_02",     "parent":  2, "translation": [ 0.00,  0.16,  0.00]},
+        {"name": "spine_03",     "parent":  3, "translation": [ 0.00,  0.16,  0.00]},
+        {"name": "neck_01",      "parent":  4, "translation": [ 0.00,  0.08,  0.00]},
+        {"name": "head",         "parent":  5, "translation": [ 0.00,  0.12,  0.00]},
+        {"name": "clavicle_l",   "parent":  4, "translation": [ 0.10,  0.00,  0.00]},
+        {"name": "upperarm_l",   "parent":  7, "translation": [ 0.18, -0.04,  0.00]},
+        {"name": "lowerarm_l",   "parent":  8, "translation": [ 0.04, -0.26,  0.00]},
+        {"name": "hand_l",       "parent":  9, "translation": [ 0.01, -0.24,  0.02]},
+        {"name": "clavicle_r",   "parent":  4, "translation": [-0.10,  0.00,  0.00]},
+        {"name": "upperarm_r",   "parent": 11, "translation": [-0.18, -0.04,  0.00]},
+        {"name": "lowerarm_r",   "parent": 12, "translation": [-0.04, -0.26,  0.00]},
+        {"name": "hand_r",       "parent": 13, "translation": [-0.01, -0.24,  0.02]},
+        {"name": "ZS_RIGHTHAND", "parent": 14, "translation": [ 0.00, -0.04,  0.04]},
+        {"name": "thigh_l",      "parent":  1, "translation": [ 0.14, -0.04,  0.00]},
+        {"name": "calf_l",       "parent": 16, "translation": [ 0.00, -0.40,  0.00]},
+        {"name": "foot_l",       "parent": 17, "translation": [ 0.00, -0.38,  0.00]},
+        {"name": "ball_l",       "parent": 18, "translation": [ 0.00, -0.06,  0.10]},
+        {"name": "thigh_r",      "parent":  1, "translation": [-0.14, -0.04,  0.00]},
+        {"name": "calf_r",       "parent": 20, "translation": [ 0.00, -0.40,  0.00]},
+        {"name": "foot_r",       "parent": 21, "translation": [ 0.00, -0.38,  0.00]},
+        {"name": "ball_r",       "parent": 22, "translation": [ 0.00, -0.06,  0.10]},
     ]
 
     payload = {
@@ -810,9 +1182,217 @@ def build_humanoid_animations(out_dir: Path) -> Path:
         "license": "CC0 1.0",
         "fps": 30,
         "skeleton": skeleton,
-        "clips": clips,
+        "clips": _build_core_humanoid_clips(),
     }
     out_path = anim_dir / "humanoid_base.json"
+    out_path.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + "\n", encoding="utf-8")
+    return out_path
+
+
+def build_humanoid_ue65_animations(out_dir: Path) -> Path:
+    """Build optional CC0 1.0 65-bone UE/MPFB humanoid animation library (53 game_engine + 12 TWISTS)."""
+    anim_dir = out_dir / "animations"
+    anim_dir.mkdir(parents=True, exist_ok=True)
+
+    # 23 core game_engine body bones (indices 0..22).
+    skeleton: list[dict[str, Any]] = [
+        {"name": "root",       "parent": -1, "translation": [ 0.00,  0.00,  0.00]},
+        {"name": "pelvis",     "parent":  0, "translation": [ 0.00,  0.88,  0.00]},
+        {"name": "spine_01",   "parent":  1, "translation": [ 0.00,  0.14,  0.00]},
+        {"name": "spine_02",   "parent":  2, "translation": [ 0.00,  0.16,  0.00]},
+        {"name": "spine_03",   "parent":  3, "translation": [ 0.00,  0.16,  0.00]},
+        {"name": "neck_01",    "parent":  4, "translation": [ 0.00,  0.08,  0.00]},
+        {"name": "head",       "parent":  5, "translation": [ 0.00,  0.12,  0.00]},
+        {"name": "clavicle_l", "parent":  4, "translation": [ 0.10,  0.00,  0.00]},
+        {"name": "upperarm_l", "parent":  7, "translation": [ 0.18, -0.04,  0.00]},
+        {"name": "lowerarm_l", "parent":  8, "translation": [ 0.04, -0.26,  0.00]},
+        {"name": "hand_l",     "parent":  9, "translation": [ 0.01, -0.24,  0.02]},
+        {"name": "clavicle_r", "parent":  4, "translation": [-0.10,  0.00,  0.00]},
+        {"name": "upperarm_r", "parent": 11, "translation": [-0.18, -0.04,  0.00]},
+        {"name": "lowerarm_r", "parent": 12, "translation": [-0.04, -0.26,  0.00]},
+        {"name": "hand_r",     "parent": 13, "translation": [-0.01, -0.24,  0.02]},
+        {"name": "thigh_l",    "parent":  1, "translation": [ 0.14, -0.04,  0.00]},
+        {"name": "calf_l",     "parent": 15, "translation": [ 0.00, -0.40,  0.00]},
+        {"name": "foot_l",     "parent": 16, "translation": [ 0.00, -0.38,  0.00]},
+        {"name": "ball_l",     "parent": 17, "translation": [ 0.00, -0.06,  0.10]},
+        {"name": "thigh_r",    "parent":  1, "translation": [-0.14, -0.04,  0.00]},
+        {"name": "calf_r",     "parent": 19, "translation": [ 0.00, -0.40,  0.00]},
+        {"name": "foot_r",     "parent": 20, "translation": [ 0.00, -0.38,  0.00]},
+        {"name": "ball_r",     "parent": 21, "translation": [ 0.00, -0.06,  0.10]},
+    ]
+    bone_idx = {b["name"]: i for i, b in enumerate(skeleton)}
+
+    # 30 UE/MPFB finger phalanges (5 fingers x 3 phalanges x 2 hands) -> 23 + 30 = 53 game_engine bones.
+    finger_layouts = [
+        ("thumb",  ( 0.020, -0.032,  0.028), ( 0.006, -0.024,  0.014), ( 0.004, -0.020,  0.010)),
+        ("index",  ( 0.008, -0.082,  0.024), ( 0.000, -0.032,  0.002), ( 0.000, -0.022,  0.001)),
+        ("middle", ( 0.002, -0.086,  0.008), ( 0.000, -0.035,  0.001), ( 0.000, -0.024,  0.001)),
+        ("ring",   (-0.004, -0.082, -0.008), ( 0.000, -0.032,  0.000), ( 0.000, -0.022,  0.000)),
+        ("pinky",  (-0.010, -0.074, -0.022), ( 0.000, -0.026,  0.000), ( 0.000, -0.018,  0.000)),
+    ]
+    for side, sign in (("l", 1.0), ("r", -1.0)):
+        hand_idx = bone_idx[f"hand_{side}"]
+        for fname, p1, p2, p3 in finger_layouts:
+            i1 = len(skeleton)
+            skeleton.append({"name": f"{fname}_01_{side}", "parent": hand_idx, "translation": [round(sign * p1[0], 4), p1[1], p1[2]]})
+            i2 = len(skeleton)
+            skeleton.append({"name": f"{fname}_02_{side}", "parent": i1,       "translation": [round(sign * p2[0], 4), p2[1], p2[2]]})
+            skeleton.append({"name": f"{fname}_03_{side}", "parent": i2,       "translation": [round(sign * p3[0], 4), p3[1], p3[2]]})
+
+    # 12 analytical twist bones matching character-tool/src/character_tool/body/rig_parts.py TWISTS -> 53 + 12 = 65 bones exact.
+    twist_layouts = [
+        ("upperarm_twist_01", "upperarm", (0.000,  0.000, 0.000)),
+        ("upperarm_twist_02", "upperarm", (0.020, -0.130, 0.000)),
+        ("lowerarm_twist_02", "lowerarm", (0.005, -0.120, 0.010)),
+        ("lowerarm_twist_01", "lowerarm", (0.010, -0.240, 0.020)),
+        ("thigh_twist_01",    "thigh",    (0.000,  0.000, 0.000)),
+        ("thigh_twist_02",    "thigh",    (0.000, -0.200, 0.000)),
+    ]
+    for side, sign in (("l", 1.0), ("r", -1.0)):
+        for tname, pname, offset in twist_layouts:
+            skeleton.append({
+                "name": f"{tname}_{side}",
+                "parent": bone_idx[f"{pname}_{side}"],
+                "translation": [round(sign * offset[0], 4), offset[1], offset[2]],
+            })
+
+    assert len(skeleton) == 65, f"Expected 65 UE/MPFB bones, got {len(skeleton)}"
+
+    # Compact finger pose builder: curl > 0 bends fingers inward (grip/fist), curl < 0 opens palm.
+    def _q4(rx: float = 0.0, ry: float = 0.0, rz: float = 0.0) -> list[float]:
+        q = _quat_euler(rx, ry, rz)
+        return [round(v, 4) if abs(v) >= 5e-5 else 0 for v in q]
+
+    def _tr_rot4(bone: str, times: list[float], eulers: list[tuple[float, float, float]]) -> dict[str, Any]:
+        return {
+            "bone": bone,
+            "times": [0 if t == 0.0 else round(t, 3) for t in times],
+            "rotation": [_q4(*e) for e in eulers],
+        }
+
+    def finger_tracks_for_hand(
+        side: str,
+        curl: float,
+        index_curl: float | None = None,
+        thumb_curl: float | None = None,
+        include_distal: bool = True,
+    ) -> list[dict[str, Any]]:
+        sign = 1.0 if side == "l" else -1.0
+        out: list[dict[str, Any]] = []
+        ic = curl if index_curl is None else index_curl
+        tc = (curl * 0.55) if thumb_curl is None else thumb_curl
+        # Thumb curls diagonally across palm; other 4 fingers curl around local Z (side-mirrored).
+        out.append(_tr_rot4(f"thumb_01_{side}", [0.0], [(round(tc * 0.45, 4), 0.0, round(-sign * tc * 0.55, 4))]))
+        out.append(_tr_rot4(f"thumb_02_{side}", [0.0], [(0.0, 0.0, round(-sign * tc * 0.65, 4))]))
+        if include_distal:
+            out.append(_tr_rot4(f"thumb_03_{side}", [0.0], [(0.0, 0.0, round(-sign * tc * 0.50, 4))]))
+        for fname, scale in (("index", 1.0), ("middle", 1.05), ("ring", 1.08), ("pinky", 1.12)):
+            c = ic if fname == "index" else curl * scale
+            out.append(_tr_rot4(f"{fname}_01_{side}", [0.0], [(0.0, 0.0, round(-sign * c * 0.85, 4))]))
+            out.append(_tr_rot4(f"{fname}_02_{side}", [0.0], [(0.0, 0.0, round(-sign * c * 0.95, 4))]))
+            if include_distal:
+                out.append(_tr_rot4(f"{fname}_03_{side}", [0.0], [(0.0, 0.0, round(-sign * c * 0.70, 4))]))
+        return out
+
+    def dynamic_finger_tracks(side: str, times: list[float], curls: list[float], index_curls: list[float] | None = None) -> list[dict[str, Any]]:
+        sign = 1.0 if side == "l" else -1.0
+        out: list[dict[str, Any]] = []
+        ics = curls if index_curls is None else index_curls
+        out.append(_tr_rot4(f"thumb_01_{side}", times, [(round(c * 0.25, 4), 0.0, round(-sign * c * 0.30, 4)) for c in curls]))
+        out.append(_tr_rot4(f"thumb_02_{side}", times, [(0.0, 0.0, round(-sign * c * 0.36, 4)) for c in curls]))
+        out.append(_tr_rot4(f"thumb_03_{side}", times, [(0.0, 0.0, round(-sign * c * 0.28, 4)) for c in curls]))
+        for fname, scale in (("index", 1.0), ("middle", 1.04), ("ring", 1.08), ("pinky", 1.12)):
+            cs = ics if fname == "index" else [c * scale for c in curls]
+            out.append(_tr_rot4(f"{fname}_01_{side}", times, [(0.0, 0.0, round(-sign * c * 0.85, 4)) for c in cs]))
+            out.append(_tr_rot4(f"{fname}_02_{side}", times, [(0.0, 0.0, round(-sign * c * 0.95, 4)) for c in cs]))
+            out.append(_tr_rot4(f"{fname}_03_{side}", times, [(0.0, 0.0, round(-sign * c * 0.70, 4)) for c in cs]))
+        return out
+
+    def arm_twist_tracks(side: str, times: list[float], upper_yaws: list[float], hand_yaws: list[float]) -> list[dict[str, Any]]:
+        return [
+            _tr_rot4(f"upperarm_twist_01_{side}", times, [(0.0, round(-1.0 * y, 4), 0.0) for y in upper_yaws]),
+            _tr_rot4(f"upperarm_twist_02_{side}", times, [(0.0, round(-0.5 * y, 4), 0.0) for y in upper_yaws]),
+            _tr_rot4(f"lowerarm_twist_02_{side}", times, [(0.0, round( 0.5 * y, 4), 0.0) for y in hand_yaws]),
+            _tr_rot4(f"lowerarm_twist_01_{side}", times, [(0.0, round( 1.0 * y, 4), 0.0) for y in hand_yaws]),
+        ]
+
+    # Classify clips into hand-pose / twist profiles so all 65 bones are authored cleanly within < 150 KiB.
+    grip_1h_clips = {"S_1HATTACK", "T_1HATTACKL", "T_1HATTACKR", "T_1HPARADE_0"}
+    grip_2h_clips = {"S_2HATTACK", "T_2HATTACKL", "T_2HATTACKR", "T_2HPARADE_0"}
+    fist_clips = {"S_FISTATTACK"}
+    cast_clips = {"T_CAST", "T_HEA_CAST"}
+    bow_clips = {"T_BOW_AIM", "T_BOW_SHOOT"}
+    gesture_clips = {"T_DIALOGGESTURE_01", "T_DIALOGGESTURE_02", "T_DIALOGGESTURE_03", "T_DIALOGGESTURE_04"}
+    full_relaxed_clips = {"S_RUN", "S_WALK", "S_WALKL", "S_RUNL", "S_SNEAK", "S_SIT", "T_DEAD", "S_DEAD"}
+
+    clips = _build_core_humanoid_clips()
+    for clip in clips:
+        cname = clip["name"]
+        tracks = clip["tracks"]
+        dur = max(t["times"][-1] for t in tracks)
+        if cname in grip_1h_clips:
+            tracks.extend(finger_tracks_for_hand("r", 1.15))
+            tracks.extend(finger_tracks_for_hand("l", 0.35, include_distal=False))
+            tracks.extend(arm_twist_tracks("r", [0.0, round(dur * 0.5, 3), dur], [0.0, 0.38, 0.0], [0.0, 0.28, 0.0]))
+        elif cname in grip_2h_clips:
+            tracks.extend(finger_tracks_for_hand("r", 1.18))
+            tracks.extend(finger_tracks_for_hand("l", 1.18))
+            tracks.extend(arm_twist_tracks("r", [0.0, round(dur * 0.5, 3), dur], [0.0, 0.32, 0.0], [0.0, 0.24, 0.0]))
+            tracks.extend(arm_twist_tracks("l", [0.0, round(dur * 0.5, 3), dur], [0.0, -0.32, 0.0], [0.0, -0.24, 0.0]))
+        elif cname in fist_clips:
+            tracks.extend(finger_tracks_for_hand("r", 1.28))
+            tracks.extend(finger_tracks_for_hand("l", 1.20))
+            tracks.extend(arm_twist_tracks("r", [0.0, round(dur * 0.5, 3), dur], [0.0, 0.14, 0.0], [0.0, 0.45, 0.0]))
+        elif cname in bow_clips:
+            if cname == "T_BOW_AIM":
+                tracks.extend(finger_tracks_for_hand("l", 1.10))
+                tracks.extend(finger_tracks_for_hand("r", 0.85, index_curl=0.95, thumb_curl=0.25))
+            else:
+                tracks.extend(finger_tracks_for_hand("l", 1.05))
+                tracks.extend(dynamic_finger_tracks("r", [0.0, 0.10, dur], [0.88, 0.15, 0.25]))
+            tracks.extend(arm_twist_tracks("r", [0.0, dur], [-0.45, -0.10], [0.22, 0.0]))
+        elif cname in cast_clips:
+            tracks.extend(dynamic_finger_tracks("l", [0.0, round(dur * 0.45, 3), dur], [0.35, -0.14, 0.24]))
+            tracks.extend(dynamic_finger_tracks("r", [0.0, round(dur * 0.45, 3), dur], [0.35, -0.14, 0.24]))
+            tracks.extend(arm_twist_tracks("l", [0.0, round(dur * 0.45, 3), dur], [0.0, -0.26, 0.0], [0.0, -0.40, 0.0]))
+            tracks.extend(arm_twist_tracks("r", [0.0, round(dur * 0.45, 3), dur], [0.0,  0.26, 0.0], [0.0,  0.40, 0.0]))
+        elif cname in gesture_clips:
+            if cname == "T_DIALOGGESTURE_03":
+                # Emphatic pointing: right index extended, other fingers curled.
+                tracks.extend(dynamic_finger_tracks("r", [0.0, round(dur * 0.45, 3), dur], [0.28, 1.05, 0.28], [0.24, 0.04, 0.24]))
+                tracks.extend(finger_tracks_for_hand("l", 0.26))
+            elif cname == "T_DIALOGGESTURE_04":
+                # Open-palms shrug on both hands.
+                tracks.extend(dynamic_finger_tracks("l", [0.0, round(dur * 0.45, 3), dur], [0.26, -0.12, 0.26]))
+                tracks.extend(dynamic_finger_tracks("r", [0.0, round(dur * 0.45, 3), dur], [0.26, -0.12, 0.26]))
+            else:
+                tracks.extend(dynamic_finger_tracks("r", [0.0, round(dur * 0.45, 3), dur], [0.26, 0.06, 0.26]))
+                tracks.extend(dynamic_finger_tracks("l", [0.0, round(dur * 0.45, 3), dur], [0.26, 0.12, 0.26]))
+            tracks.extend(arm_twist_tracks("r", [0.0, round(dur * 0.45, 3), dur], [0.0, 0.14, 0.0], [0.0, 0.34, 0.0]))
+            tracks.extend(arm_twist_tracks("l", [0.0, round(dur * 0.45, 3), dur], [0.0, -0.14, 0.0], [0.0, -0.34, 0.0]))
+        else:
+            # Relaxed natural curl for idle, locomotion, sneak, sit, stumble, death.
+            curl = 0.24 if cname not in {"S_DEAD", "T_DEAD"} else 0.42
+            distal = cname in full_relaxed_clips
+            tracks.extend(finger_tracks_for_hand("l", curl, include_distal=distal))
+            tracks.extend(finger_tracks_for_hand("r", curl, include_distal=distal))
+            if cname in {"S_WALKL", "S_RUNL", "S_WALKBL", "S_SNEAKL"}:
+                tracks.extend([
+                    _tr_rot4("thigh_twist_01_l", [0.0, round(dur * 0.5, 3), dur], [(0.0, -0.08, 0.0), (0.0, 0.08, 0.0), (0.0, -0.08, 0.0)]),
+                    _tr_rot4("thigh_twist_02_l", [0.0, round(dur * 0.5, 3), dur], [(0.0, -0.04, 0.0), (0.0, 0.04, 0.0), (0.0, -0.04, 0.0)]),
+                    _tr_rot4("thigh_twist_01_r", [0.0, round(dur * 0.5, 3), dur], [(0.0,  0.08, 0.0), (0.0, -0.08, 0.0), (0.0,  0.08, 0.0)]),
+                    _tr_rot4("thigh_twist_02_r", [0.0, round(dur * 0.5, 3), dur], [(0.0,  0.04, 0.0), (0.0, -0.04, 0.0), (0.0,  0.04, 0.0)]),
+                ])
+
+    payload = {
+        "format": 1,
+        "name": "engine-core-humanoid-ue65",
+        "license": "CC0 1.0",
+        "fps": 30,
+        "skeleton": skeleton,
+        "clips": clips,
+    }
+    out_path = anim_dir / "humanoid_ue65.json"
     out_path.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + "\n", encoding="utf-8")
     return out_path
 
@@ -821,13 +1401,15 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build assets/engine-core open asset package.")
     parser.add_argument("--out", default="assets/engine-core", help="Output directory")
     parser.add_argument("--font", default=None, help="Path to the OFL PT_Serif-Web-Regular.ttf (see assets/engine-core/LICENSE.md)")
-    parser.add_argument("--animations-only", action="store_true", help="Only regenerate animations/humanoid_base.json")
+    parser.add_argument("--animations-only", action="store_true", help="Only regenerate animations/humanoid_base.json and humanoid_ue65.json")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     out_dir = Path(args.out)
     if args.animations_only:
-        anim_path = build_humanoid_animations(out_dir)
-        print(f"Built {anim_path} ({anim_path.stat().st_size / 1024:.1f} KiB)")
+        base_path = build_humanoid_animations(out_dir)
+        ue65_path = build_humanoid_ue65_animations(out_dir)
+        print(f"Built {base_path} ({base_path.stat().st_size / 1024:.1f} KiB)")
+        print(f"Built {ue65_path} ({ue65_path.stat().st_size / 1024:.1f} KiB)")
         return 0
 
     font_path = find_font_path(args.font)
@@ -835,6 +1417,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     build_ui_textures(out_dir / "textures")
     build_sky_textures(out_dir / "textures")
     build_humanoid_animations(out_dir)
+    build_humanoid_ue65_animations(out_dir)
 
     total = sum(p.stat().st_size for p in out_dir.rglob("*") if p.is_file())
     print(f"Built engine-core in {out_dir} using {font_path.name} ({total / 1024:.1f} KiB total)")

@@ -638,7 +638,7 @@ void Resources::indexMeshOverrides() {
             c = char(std::toupper(uint8_t(c)));
 
           const bool hasGlb = entry.value.HasMember("glb");
-          const bool hasAnimOnly = !hasGlb && (entry.value.HasMember("animations") || entry.value.HasMember("overrides"));
+          const bool hasAnimOnly = !hasGlb && (entry.value.HasMember("animations") || entry.value.HasMember("overrides") || entry.value.HasMember("animationProfile"));
           if(hasGlb && !entry.value["glb"].IsString()) {
             Log::e("meshes: invalid glb entry \"",key,"\"");
             continue;
@@ -655,6 +655,8 @@ void Resources::indexMeshOverrides() {
           std::vector<ClipOverrideSpec> meshClipSpecs;
           std::vector<std::filesystem::path> meshAnims;
           bool useDefaultAnims = true;
+          bool hasDefaultAnimToggle = false;
+          std::optional<bool> preferUe65Anims;
 
           auto addAnimPath = [&](const rapidjson::Value& item, bool itemReplace) {
             std::string ap;
@@ -685,7 +687,21 @@ void Resources::indexMeshOverrides() {
             const auto& animField = entry.value["animations"];
             if(animField.IsBool()) {
               useDefaultAnims = animField.GetBool();
-              } else if(animField.IsString() || animField.IsObject()) {
+              hasDefaultAnimToggle = true;
+              } else if(animField.IsString()) {
+              const std::string preset = toUpperAscii(std::string_view(animField.GetString(), animField.GetStringLength()));
+              if(preset == "UE65" || preset == "HUMANOID_UE65") {
+                useDefaultAnims = true;
+                hasDefaultAnimToggle = true;
+                preferUe65Anims = true;
+                } else if(preset == "BASE" || preset == "HUMANOID_BASE") {
+                useDefaultAnims = true;
+                hasDefaultAnimToggle = true;
+                preferUe65Anims = false;
+                } else {
+                addAnimPath(animField, false);
+                }
+              } else if(animField.IsObject()) {
               addAnimPath(animField, false);
               } else if(animField.IsArray()) {
               for(rapidjson::SizeType ai = 0; ai < animField.Size(); ++ai)
@@ -693,6 +709,14 @@ void Resources::indexMeshOverrides() {
               } else {
               Log::e("meshes: invalid animations field for \"",key,"\"");
               }
+            }
+          if(entry.value.HasMember("animationProfile") && entry.value["animationProfile"].IsString()) {
+            const auto& profVal = entry.value["animationProfile"];
+            const std::string preset = toUpperAscii(std::string_view(profVal.GetString(), profVal.GetStringLength()));
+            if(preset == "UE65" || preset == "HUMANOID_UE65")
+              preferUe65Anims = true;
+            else if(preset == "BASE" || preset == "HUMANOID_BASE")
+              preferUe65Anims = false;
             }
 
           if(entry.value.HasMember("overrides")) {
@@ -745,6 +769,10 @@ void Resources::indexMeshOverrides() {
                 if(std::find(it->second.animations.begin(), it->second.animations.end(), ap) == it->second.animations.end())
                   it->second.animations.push_back(ap);
                 }
+              if(hasDefaultAnimToggle)
+                it->second.useDefaultAnimations = useDefaultAnims;
+              if(preferUe65Anims.has_value())
+                it->second.preferUe65Animations = preferUe65Anims;
               std::lock_guard<std::mutex> lock(reg.sync);
               auto& meshDst = reg.byMeshKey[key];
               meshDst.insert(meshDst.end(), meshClipSpecs.begin(), meshClipSpecs.end());
@@ -768,6 +796,7 @@ void Resources::indexMeshOverrides() {
             };
           mesh.animations = std::move(meshAnims);
           mesh.useDefaultAnimations = useDefaultAnims;
+          mesh.preferUe65Animations = preferUe65Anims;
 
           if(entry.value.HasMember("hierarchy")) {
             const auto& hVal = entry.value["hierarchy"];
@@ -1098,8 +1127,9 @@ void ResourcesInternal::applyGltfMeshAnimations(
     std::string_view key,
     const std::vector<std::filesystem::path>& fallbackAnimations,
     bool useDefaultAnimations,
+    std::optional<bool> preferUe65Animations,
     const std::function<const GltfAnimationLibrary*(const std::filesystem::path&)>& loadLib,
-    const std::function<std::filesystem::path()>& defaultHumanoidLib) {
+    const std::function<std::filesystem::path(bool)>& defaultHumanoidLib) {
   const std::string keyUpper = Resources::toUpperAscii(key);
   std::vector<ClipOverrideSpec> specs;
   {
@@ -1155,7 +1185,8 @@ void ResourcesInternal::applyGltfMeshAnimations(
   if(useDefaultAnimations) {
     const auto profile = AnimRetarget::detectProfileForHierarchy(loaded.hierarchy);
     if(profile.isHumanoid()) {
-      const auto defPath = defaultHumanoidLib();
+      const bool preferUe65 = preferUe65Animations.value_or(profile.isUe65Rig());
+      const auto defPath = defaultHumanoidLib(preferUe65);
       if(!defPath.empty()) {
         if(const auto* lib = loadLib(defPath))
           AnimRetarget::mergeLibrary(loaded, *lib, false);
@@ -1164,9 +1195,19 @@ void ResourcesInternal::applyGltfMeshAnimations(
     }
   }
 
-std::filesystem::path Resources::defaultHumanoidAnimLibrary() const {
+std::filesystem::path Resources::defaultHumanoidAnimLibrary(bool preferUe65) const {
   std::error_code ec;
   const auto dirs = contentDirs();
+  if(preferUe65) {
+    for(auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
+      const auto glbPath = (*it) / "animations" / "humanoid_ue65.glb";
+      if(std::filesystem::is_regular_file(glbPath, ec))
+        return glbPath;
+      const auto jsonPath = (*it) / "animations" / "humanoid_ue65.json";
+      if(std::filesystem::is_regular_file(jsonPath, ec))
+        return jsonPath;
+      }
+    }
   for(auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
     const auto glbPath = (*it) / "animations" / "humanoid_base.glb";
     if(std::filesystem::is_regular_file(glbPath, ec))

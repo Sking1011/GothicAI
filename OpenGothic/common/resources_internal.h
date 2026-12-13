@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,6 +23,7 @@ void        applyGltfMeshAnimations(
                 std::string_view key,
                 const std::vector<std::filesystem::path>& fallbackAnimations,
                 bool useDefaultAnimations,
+                std::optional<bool> preferUe65Animations,
                 const std::function<const GltfAnimationLibrary*(const std::filesystem::path&)>& loadLib,
-                const std::function<std::filesystem::path()>& defaultHumanoidLib);
+                const std::function<std::filesystem::path(bool)>& defaultHumanoidLib);
 }
