@@ -1,0 +1,302 @@
+// Water and waterfall v2 material contract (reports/engine/2026-12-waterfall-st-flip):
+// JSON parsing, range validation, kind defaults, GPU struct packing, WaterV2 switch,
+// and Material::AlphaFunc::Waterfall pipeline predicates. CPU only: no device, no game data.
+#include "graphics/material.h"
+#include "graphics/watermaterial.h"
+#include "physics/watervelocityfield.h"
+
+#include <rapidjson/document.h>
+
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+size_t assertions = 0;
+
+void require(bool condition, const std::string& message) {
+  ++assertions;
+  if(!condition)
+    throw std::runtime_error(message);
+  }
+
+bool parseWater(const char* json, WaterMaterial::Params& out, std::string& flow, std::string* vatOut = nullptr) {
+  rapidjson::Document d;
+  d.Parse(json);
+  require(!d.HasParseError(), std::string("test json error: ") + json);
+  flow.clear();
+  std::string vat;
+  auto pathFn = [](const rapidjson::Value& obj, const char* field, std::string& dst) {
+    const auto it = obj.FindMember(field);
+    if(it==obj.MemberEnd())
+      return true;
+    if(!it->value.IsString())
+      return false;
+    dst.assign(it->value.GetString(), it->value.GetStringLength());
+    return !dst.empty();
+    };
+  const bool ok = WaterMaterial::parse(d, out, flow, vat, pathFn, pathFn);
+  if(vatOut!=nullptr)
+    *vatOut = std::move(vat);
+  return ok;
+  }
+
+void testParsing() {
+  WaterMaterial::Params p;
+  std::string flow;
+  require(!p.on, "default WaterMaterial::Params must be off");
+
+  // Waterfall defaults
+  require(parseWater(R"({"kind":"waterfall","flow":"wfall_flow.dds"})", p, flow), "valid waterfall record");
+  require(p.on && p.kind==WaterMaterial::Kind::Waterfall, "waterfall kind");
+  require(flow=="wfall_flow.dds", "flow path preserved");
+  require(p.softEdgeCm==40.f && p.waveScale==0.f && p.roughness==0.25f && p.opacity==0.85f &&
+          p.curlWarp==0.f && p.boilHeightCm==0.f && p.foamScatter==0.f &&
+          p.vatScaleCm==0.f && p.vatFps==24.f,
+          "waterfall kind defaults");
+
+  // Stage 4 VAT fields (vat, vat_scale_cm, vat_fps)
+  std::string vat;
+  require(parseWater(R"({"kind":"waterfall","vat":"xardas-waterfall/wfall_vat.png","vat_scale_cm":160.0,"vat_fps":24.0})", p, flow, &vat),
+          "valid waterfall VAT record");
+  require(vat=="xardas-waterfall/wfall_vat.png" && std::fabs(p.vatScaleCm - 160.f)<1e-6f && std::fabs(p.vatFps - 24.f)<1e-6f,
+          "VAT path and params preserved");
+
+  // New v2 fields (curl_warp, boil_height_cm, foam_scatter)
+  require(parseWater(R"({"kind":"waterfall","curl_warp":0.32})", p, flow), "waterfall curl_warp");
+  require(std::fabs(p.curlWarp - 0.32f)<1e-6f && p.boilHeightCm==0.f && p.foamScatter==0.f,
+          "curl_warp parsed and others default to 0");
+  require(parseWater(R"({"kind":"lake","boil_height_cm":52.5,"foam_scatter":0.75})", p, flow),
+          "lake boil_height_cm and foam_scatter");
+  require(p.curlWarp==0.f && std::fabs(p.boilHeightCm - 52.5f)<1e-6f && std::fabs(p.foamScatter - 0.75f)<1e-6f,
+          "boil_height_cm and foam_scatter parsed");
+  require(parseWater(R"({"kind":"sea","curl_warp":2.0,"boil_height_cm":250.0,"foam_scatter":1.0})", p, flow),
+          "upper boundary values for v2 fields");
+  require(std::fabs(p.curlWarp - 2.0f)<1e-6f && std::fabs(p.boilHeightCm - 250.0f)<1e-6f &&
+          std::fabs(p.foamScatter - 1.0f)<1e-6f, "upper boundary values preserved");
+
+  // Stream defaults & overrides
+  require(parseWater(R"({"kind":"stream","flow_speed":1.8,"flow_distort":0.35,"detail_uv_scale":32,"foam_strength":1.2,"absorption":[3.5,1.8,0.9],"absorption_depth_cm":1200})", p, flow),
+          "valid stream record");
+  require(p.kind==WaterMaterial::Kind::Stream && p.waveScale==0.f, "stream defaults waveScale to 0");
+  require(std::fabs(p.flowSpeed - 1.8f)<1e-6f && std::fabs(p.detailUvScale - 32.f)<1e-6f, "stream overrides");
+  require(std::fabs(p.absorption[0] - 3.5f)<1e-6f && std::fabs(p.absorptionDepthCm - 1200.f)<1e-6f, "absorption overrides");
+
+  // Swamp & sea defaults
+  require(parseWater(R"({"kind":"swamp","indoor_sky_vis":0.1})", p, flow), "valid swamp record");
+  require(p.kind==WaterMaterial::Kind::Swamp && std::fabs(p.waveScale - 0.15f)<1e-6f && std::fabs(p.indoorSkyVis - 0.1f)<1e-6f,
+          "swamp defaults and indoor_sky_vis");
+  require(parseWater(R"({"kind":"sea","wave_scale":1.25})", p, flow), "valid sea record");
+  require(p.kind==WaterMaterial::Kind::Sea && std::fabs(p.waveScale - 1.25f)<1e-6f, "sea wave_scale");
+  require(parseWater(R"({"kind":"lake"})", p, flow) && p.kind==WaterMaterial::Kind::Lake, "lake kind");
+
+  // Invalid inputs must be rejected without modifying `out`
+  const WaterMaterial::Params kept = p;
+  for(const char* bad : {
+      "null", "[]", "42",
+      R"({"kind":"lava"})",
+      R"({"kind":123})",
+      R"({"flow_speed":-0.1})",
+      R"({"flow_speed":999})",
+      R"({"flow_distort":5})",
+      R"({"detail_uv_scale":0})",
+      R"({"soft_edge_cm":-1})",
+      R"({"wave_scale":-0.5})",
+      R"({"roughness":0.0})",
+      R"({"roughness":1.5})",
+      R"({"indoor_sky_vis":1.2})",
+      R"({"absorption":[1,2]})",
+      R"({"absorption":[1,-1,2]})",
+      R"({"absorption_depth_cm":0})",
+      R"({"opacity":1.1})",
+      R"({"curl_warp":-0.01})",
+      R"({"curl_warp":2.01})",
+      R"({"curl_warp":"0.3"})",
+      R"({"boil_height_cm":-1.0})",
+      R"({"boil_height_cm":250.1})",
+      R"({"boil_height_cm":true})",
+      R"({"foam_scatter":-0.1})",
+      R"({"foam_scatter":1.01})",
+      R"({"foam_scatter":null})",
+      R"({"flow":123})",
+      R"({"flow":""})",
+      R"({"vat":123})",
+      R"({"vat":""})",
+      R"({"vat_scale_cm":-1.0})",
+      R"({"vat_scale_cm":501.0})",
+      R"({"vat_fps":-1.0})",
+      R"({"vat_fps":121.0})"
+      }) {
+    WaterMaterial::Params out = kept;
+    require(!parseWater(bad, out, flow), std::string("must reject invalid water json: ") + bad);
+    require(out==kept, std::string("rejected json must not mutate out: ") + bad);
+    }
+  }
+
+void testGpuPackAndSwitch() {
+  static_assert(sizeof(WaterMaterial::GpuParams)==80, "WaterParams GPU struct must be 80 bytes std430");
+  const auto defWf = WaterMaterial::defaultWaterfall();
+  const auto gpu   = WaterMaterial::packGpu(defWf, true, true);
+  require((gpu.flags & WaterMaterial::WF_WATERFALL)!=0u, "WF_WATERFALL flag set");
+  require((gpu.flags & WaterMaterial::WF_HAS_NORMAL)!=0u, "WF_HAS_NORMAL flag set");
+  require((gpu.flags & WaterMaterial::WF_HAS_FLOW)!=0u, "WF_HAS_FLOW flag set");
+  require((gpu.flags & WaterMaterial::WF_STREAM)==0u, "WF_STREAM flag clear on waterfall");
+  require(gpu.waveScale==0.f && gpu.softEdgeCm==40.f &&
+          gpu.curlWarp==0.f && gpu.boilHeightCm==0.f && gpu.foamScatter==0.f &&
+          gpu.vatScaleCm==0.f && gpu.vatFps==0.f && (gpu.flags & WaterMaterial::WF_HAS_VAT)==0u,
+          "default waterfall GPU params");
+
+  WaterMaterial::Params custom;
+  custom.on           = true;
+  custom.kind         = WaterMaterial::Kind::Lake;
+  custom.curlWarp     = 0.28f;
+  custom.boilHeightCm = 54.0f;
+  custom.foamScatter  = 0.76f;
+  custom.vatScaleCm   = 150.0f;
+  custom.vatFps       = 24.0f;
+  const auto customGpu = WaterMaterial::packGpu(custom, false, true, false);
+  require(std::fabs(customGpu.curlWarp - 0.28f)<1e-6f &&
+          std::fabs(customGpu.boilHeightCm - 54.0f)<1e-6f &&
+          std::fabs(customGpu.foamScatter - 0.76f)<1e-6f &&
+          customGpu.vatScaleCm==0.f && customGpu.vatFps==0.f &&
+          (customGpu.flags & WaterMaterial::WF_HAS_VAT)==0u, "packGpu clears VAT when hasVat=false");
+
+  const auto vatGpu = WaterMaterial::packGpu(custom, true, true, true);
+  require((vatGpu.flags & WaterMaterial::WF_HAS_VAT)!=0u &&
+          std::fabs(vatGpu.vatScaleCm - 150.0f)<1e-6f &&
+          std::fabs(vatGpu.vatFps - 24.0f)<1e-6f, "packGpu sets WF_HAS_VAT and params when hasVat=true");
+
+  WaterMaterial::Params off = custom;
+  off.on = false;
+  const auto offGpu = WaterMaterial::packGpu(off, true, true);
+  require(offGpu.curlWarp==0.f && offGpu.boilHeightCm==0.f && offGpu.foamScatter==0.f &&
+          offGpu.flags==0u, "packGpu zeroes struct when off");
+
+  WaterMaterial::setEnabled(false);
+  require(!WaterMaterial::enabled(), "WaterV2 override off");
+  WaterMaterial::setEnabled(true);
+  require(WaterMaterial::enabled(), "WaterV2 override on");
+  WaterMaterial::clearOverride();
+  WaterMaterial::syncSetting(false);
+  require(!WaterMaterial::enabled() || std::getenv("OPENGOTHIC_WATER_V2")!=nullptr, "syncSetting off");
+  WaterMaterial::syncSetting(true);
+  }
+
+void testWaterfallMaterialContract() {
+  require(Material::isForwardShading(Material::Waterfall), "Waterfall is forward shaded");
+  require(Material::isSceneInfoRequired(Material::Waterfall), "Waterfall reads sceneColor & sceneDepth");
+  require(Material::isShadowmapRequired(Material::Waterfall), "Waterfall reads sun shadow maps");
+  require(Material::isFogRequired(Material::Waterfall), "Waterfall applies own-depth fog post-fog");
+  require(!Material::isTesselated(Material::Waterfall), "Waterfall is not tessellated");
+  require(!Material::isTextureInShadowPass(Material::Waterfall), "Waterfall casts no shadow pass");
+
+  Material m;
+  m.alpha = Material::Waterfall;
+  require(!m.isSolid(), "Waterfall is not solid");
+  require(m.taaReactive()==1.f, "Waterfall writes TAA reactive mask = 1");
+  }
+}
+
+void testWaterVelocityField() {
+  namespace fs = std::filesystem;
+  const fs::path tmpRoot = fs::temp_directory_path() / "gothic_water_field_unit_test";
+  std::error_code ec;
+  fs::remove_all(tmpRoot, ec);
+  const fs::path dir = tmpRoot / "water-fields.d";
+  fs::create_directories(dir);
+
+  // Build a 4x4x4 linear-ramp velocity grid in Gothic world cm:
+  // min=(0,0,0), max=(300,300,300), vx = +2.0 * (ix/3), vy = -6.0, vz = +3.0 * (iz/3)
+  const uint32_t nx = 4, ny = 4, nz = 4;
+  const float maxSpeed = 10.f;
+  std::vector<uint8_t> raw(size_t(nx) * ny * nz * 3u * 2u, 0);
+  auto putI16 = [&](size_t idx, float vMs) {
+    const int32_t q = int32_t(std::lround(std::clamp(vMs / maxSpeed, -1.f, 1.f) * 32767.f));
+    const uint16_t u = uint16_t(int16_t(q));
+    raw[idx * 2 + 0] = uint8_t(u & 0xFFu);
+    raw[idx * 2 + 1] = uint8_t((u >> 8) & 0xFFu);
+    };
+  for(uint32_t iz = 0; iz < nz; ++iz)
+    for(uint32_t iy = 0; iy < ny; ++iy)
+      for(uint32_t ix = 0; ix < nx; ++ix) {
+        const size_t base = ((size_t(iz) * ny + iy) * nx + ix) * 3u;
+        putI16(base + 0, 2.f * float(ix) / 3.f);
+        putI16(base + 1, -6.f);
+        putI16(base + 2, 3.f * float(iz) / 3.f);
+        }
+  {
+    std::ofstream bin(dir / "pilot.wvf", std::ios::binary);
+    bin.write(reinterpret_cast<const char*>(raw.data()), std::streamsize(raw.size()));
+    }
+  {
+    std::ofstream js(dir / "pilot.json", std::ios::binary);
+    js << R"({
+      "format": 1,
+      "volumes": [
+        {
+          "name": "pilot",
+          "min_cm": [0, 0, 0],
+          "max_cm": [300, 300, 300],
+          "dims": [4, 4, 4],
+          "max_speed_m_s": 10.0,
+          "strength": 1.0,
+          "npc_scale": 0.75,
+          "air_drag": 0.85,
+          "data": "pilot.wvf"
+        },
+        {
+          "name": "bad_traversal",
+          "min_cm": [0, 0, 0],
+          "max_cm": [100, 100, 100],
+          "dims": [2, 2, 2],
+          "max_speed_m_s": 5.0,
+          "data": "../escape.wvf"
+        }
+      ]
+    })";
+    }
+
+  WaterMaterial::setEnabled(true);
+  const auto field = WaterVelocityField::load(tmpRoot);
+  require(field!=nullptr && field->size()==1u, "loaded valid volume and skipped traversal entry");
+
+  // Midpoint (150, 150, 150) -> exact trilinear midpoint (1.0, -6.0, 1.5)
+  const auto mid = field->sample(Tempest::Vec3(150.f, 150.f, 150.f));
+  require(std::fabs(mid.velocityMs.x - 1.0f)<0.01f &&
+          std::fabs(mid.velocityMs.y + 6.0f)<0.01f &&
+          std::fabs(mid.velocityMs.z - 1.5f)<0.01f, "trilinear interpolation at midpoint");
+  require(std::fabs(mid.npcScale - 0.75f)<1e-5f && std::fabs(mid.airDrag - 0.85f)<1e-5f,
+          "volume npcScale and airDrag preserved");
+
+  // Outside AABB -> strictly zero
+  const auto out = field->sample(Tempest::Vec3(-5.f, 150.f, 150.f));
+  require(out.velocityMs.x==0.f && out.velocityMs.y==0.f && out.velocityMs.z==0.f &&
+          out.npcScale==0.f && out.airDrag==0.f, "outside AABB returns zero");
+
+  // Disabled via OPENGOTHIC_WATER_V2=0 override -> nullptr
+  WaterMaterial::setEnabled(false);
+  require(WaterVelocityField::load(tmpRoot)==nullptr, "WaterVelocityField disabled when WaterV2 is off");
+  WaterMaterial::clearOverride();
+
+  fs::remove_all(tmpRoot, ec);
+  }
+
+int main() {
+  try {
+    testParsing();
+    testGpuPackAndSwitch();
+    testWaterfallMaterialContract();
+    testWaterVelocityField();
+    std::cout << "water_material_test: " << assertions << " assertions passed\n";
+    return 0;
+    }
+  catch(const std::exception& e) {
+    std::cerr << "water_material_test failed: " << e.what() << "\n";
+    return 1;
+    }
+  }

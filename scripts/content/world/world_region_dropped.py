@@ -69,10 +69,12 @@ def find(me, chunks, bases, chunk_attribute=None):
     chunk = np.ones(len(me.polygons), np.int64)
     if chunk_attribute is not None:
         me.attributes[chunk_attribute].data.foreach_get('value', chunk)
+    mat_names = [world_bpy.gothic_name(m) if m is not None else '' for m in me.materials]
     faces, by_vids = {}, {}
     for p in me.polygons:
         pairs = _pairs(p, lv, vid, fid)
-        face = (p.index, pairs, int(chunk[p.index]))
+        mname = mat_names[p.material_index] if 0 <= p.material_index < len(mat_names) else ''
+        face = (p.index, pairs, int(chunk[p.index]), mname)
         faces.setdefault(tuple(sorted(pairs)), []).append(face)
         by_vids.setdefault(tuple(sorted(v for v, _ in pairs)), []).append(face)
     present = {int(v) for v in vid if v >= 0}
@@ -81,7 +83,7 @@ def find(me, chunks, bases, chunk_attribute=None):
         rows = {}
         for m, tris, order, *_ in chunk_canon._primitives(path)[1]:
             for t, tri in enumerate(tris if order is not None else ()):
-                rows.setdefault(chunk_canon._key(tri), []).append((float(order[t]), tri))
+                rows.setdefault(chunk_canon._key(tri), []).append((float(order[t]), tri, m['name']))
         for key, found in rows.items():
             mine = [f for f in faces.get(key, []) if f[2] == k]
             if len(found) <= len(mine):
@@ -93,14 +95,16 @@ def find(me, chunks, bases, chunk_attribute=None):
             # the one Blender dropped is the one whose winding is not the twin's
             found.sort(key=lambda r: twin is not None and _cyclic([int(c['vid']) for c in r[1]],
                                                                    [v for v, _ in twin[1]]))
-            for order, tri in found[:len(found) - len(mine)]:
+            for order, tri, mat_name in found[:len(found) - len(mine)]:
                 corners = [[int(c['vid']), int(c['fid']), [float(x) for x in c['pos']]] for c in tri]
                 degenerate = len({tuple(c[2]) for c in corners}) < 3
                 entries.append({'chunk': name, 'order': order, 'corners': corners,
+                                'material': mat_name,
                                 'held': [c[0] in present for c in corners],
                                 'kind': 'degenerate' if degenerate else 'duplicate' if twin else 'other',
                                 'twin': None if degenerate or twin is None else twin[0] + 1,
-                                'twin_pairs': None if degenerate or twin is None else twin[1]})
+                                'twin_pairs': None if degenerate or twin is None else twin[1],
+                                'twin_material': None if degenerate or twin is None else twin[3]})
     if entries:
         me.attributes.new(ORIGIN, 'INT', 'FACE').data.foreach_set('value', list(range(1, len(me.polygons) + 1)))
     return entries
@@ -132,7 +136,7 @@ def _chain(bm_verts, starts, ends, vid):
     return None
 
 
-def resolve(me, entries):
+def resolve(me, entries, removed_origins=None):
     """After the edits: fill each entry's 'triangles' (corners [_VERTEX, _FEATURE, glTF
     position]), 'unchanged' or 'problem'."""
     if not entries:
@@ -149,12 +153,17 @@ def resolve(me, entries):
             by_vid.setdefault(int(i), []).append(v)
     wanted = {e['twin'] for e in entries if e['kind'] == 'duplicate'}
     children = {}
+    uv_layers = getattr(me, 'uv_layers', None)
+    uv_data = uv_layers.active.data if uv_layers and uv_layers.active else None
     if wanted:
         me.calc_loop_triangles()
+        mat_names = [world_bpy.gothic_name(m) if m is not None else '' for m in me.materials]
         for t in me.loop_triangles:
             parent = int(origin[t.polygon_index])
             if parent in wanted:
-                children.setdefault(parent, []).append(tuple(t.loops))
+                mi = me.polygons[t.polygon_index].material_index
+                mname = mat_names[mi] if 0 <= mi < len(mat_names) else ''
+                children.setdefault(parent, []).append((tuple(t.loops), mname))
 
     def gltf(v):
         return [float(x) for x in world_bpy.to_gltf(Vector(co[v]))]
@@ -164,10 +173,22 @@ def resolve(me, entries):
         if e['kind'] == 'duplicate':
             kids = children.get(e['twin'], [])
             if not kids:
+                if removed_origins and e['twin'] in removed_origins:
+                    e['removed'] = True
+                    continue
                 e['problem'] = f'{place}, which Blender cannot hold (it repeats another): the edits removed the other'
                 continue
-            e['triangles'] = [[[int(vid[lv[k]]), int(fid[k]), gltf(lv[k])] for k in loops] for loops in kids]
-            e['unchanged'] = len(kids) == 1 and sorted((v, pos) for v, _, pos in e['triangles'][0]) == \
+            e['triangles'] = [[[int(vid[lv[k]]), int(fid[k]), gltf(lv[k])] for k in loops] for loops, _ in kids]
+            orig_twin_mat = e.get('twin_material') or e.get('material')
+            changed_mats = [mname if (orig_twin_mat and mname and mname != orig_twin_mat) else ''
+                            for _, mname in kids]
+            mat_changed = any(changed_mats)
+            if mat_changed:
+                e['twin_materials'] = changed_mats
+                if uv_data is not None:
+                    e['twin_uvs'] = [[[float(uv_data[k].uv[0]), float(1.0 - uv_data[k].uv[1])] for k in loops]
+                                     for loops, _ in kids]
+            e['unchanged'] = (not mat_changed) and len(kids) == 1 and sorted((v, pos) for v, _, pos in e['triangles'][0]) == \
                 sorted((v, pos) for v, _, pos in e['corners'])
             continue
         verts, problem = [], None

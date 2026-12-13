@@ -755,7 +755,7 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
   if(pt!=PipelineType::T_Main && !mat.isSolid()) {
     return nullptr;
     }
-  if(pt!=PipelineType::T_Main && mat.alpha==Material::Water) {
+  if(pt!=PipelineType::T_Main && (mat.alpha==Material::Water || mat.alpha==Material::Waterfall)) {
     return nullptr;
     }
   if((pt==T_HistoryDepth || pt==T_HistoryDepthVerify) && t==DrawCommands::Pfx)
@@ -770,6 +770,9 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
   // the same shaders. The world mesh, morphs and particles are drawn as they were
   const bool twoSided = (mat.twoSided!=Material::TwoSided::Off &&
                          (t==DrawCommands::Movable || t==DrawCommands::Animated));
+  // 6-Way volumetric lightmaps + optical-flow motion vectors for own transparent PFX (normal=+XYZ/mvx, orm=-XYZ/mvy)
+  const bool pfx6Way  = (t==DrawCommands::Pfx && pt==T_Main && alpha==Material::Transparent &&
+                         mat.normal!=nullptr && mat.orm!=nullptr);
   // Waterfall curtains write depth (with discard outside ragged edges) so Gothic's overlapping self-intersecting
   // 2002 waterfall polygons never double-blend into diagonal shards and TAA reprojects at the waterfall's true depth.
   const bool waterfallDepth = (alpha==Material::Transparent && mat.isWaterfallBody() && pt==T_Main);
@@ -778,7 +781,7 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
   std::lock_guard<std::mutex> guard(pipelineSync);
   for(auto& i:materials) {
     if(i.alpha==alpha && i.type==t && i.pipelineType==pt && i.bindless==bl && i.trivial==trivial &&
-       i.twoSided==twoSided && i.waterfallDepth==waterfallDepth && i.bough==bough)
+       i.twoSided==twoSided && i.pfx6Way==pfx6Way && i.waterfallDepth==waterfallDepth && i.bough==bough)
       return &i.pipeline;
     }
 
@@ -815,6 +818,7 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
         }
       break;
     case Material::Transparent:
+    case Material::Waterfall:
       state.setBlendSource  (RenderState::BlendMode::SrcAlpha); // premultiply in shader
       state.setBlendDest    (RenderState::BlendMode::OneMinusSrcAlpha);
       state.setZWriteEnabled(waterfallDepth);
@@ -875,6 +879,7 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
     fsTok = "joint";
     }
 
+  auto& device = Resources::device();
   const char* typeVsM = nullptr;
   const char* typeVsD = nullptr;
   const char* typeVsV = nullptr;
@@ -918,8 +923,12 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
       typeFsM = "_e";
       break;
     case Material::Water:
-      typeVsM = "_f";
+      typeVsM = (!device.properties().tesselationShader && t==DrawCommands::Landscape) ? "_w" : "_f";
       typeFsM = "_w";
+      break;
+    case Material::Waterfall:
+      typeVsM = (t==DrawCommands::Landscape || t==DrawCommands::Movable) ? "_wf" : "_f";
+      typeFsM = "_wf";
       break;
     case Material::Ghost:
       typeVsM = "";
@@ -963,9 +972,13 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
   const char* historyGeometry = history && t!=DrawCommands::Pfx && bough!=Bough::Cards ? "_hist" : "";
   if(pt==T_HistoryGBuffer && bough==Bough::Cards && TreeBough::coverageEnabled())
     historyFragment = historyGeometry = "_coverage";
-  const bool mapsMain = (pt==T_Main || history) && (alpha==Material::Solid || alpha==Material::AlphaTest);
-  const bool mapsDepth = (pt==T_Depth || pt==T_Shadow) && alpha==Material::AlphaTest;
-  const char* materialMaps = opts.doMaterialMaps && (mapsMain || mapsDepth) ? "_orm" : "";
+  const bool mapsMain      = (pt==T_Main || history) && (alpha==Material::Solid || alpha==Material::AlphaTest);
+  const bool mapsDepth     = (pt==T_Depth || pt==T_Shadow) && alpha==Material::AlphaTest;
+  const bool mapsWaterGeom = pt==T_Main && ((alpha==Material::Water && t==DrawCommands::Landscape) ||
+                                            (alpha==Material::Waterfall && (t==DrawCommands::Landscape || t==DrawCommands::Movable)));
+  const bool mapsWaterFrag = pt==T_Main && (alpha==Material::Water || alpha==Material::Waterfall);
+  const char* materialMapsGeom = opts.doMaterialMaps && (mapsMain || mapsDepth || mapsWaterGeom) ? "_orm" : "";
+  const char* materialMapsFrag = opts.doMaterialMaps && (mapsMain || mapsDepth || mapsWaterFrag || pfx6Way) ? "_orm" : "";
 
   materials.emplace_front();
   auto& b = materials.front();
@@ -975,15 +988,15 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
   b.bindless     = bl;
   b.trivial        = trivial;
   b.twoSided       = twoSided;
+  b.pfx6Way        = pfx6Way;
   b.waterfallDepth = waterfallDepth;
   b.bough          = bough;
 
-  auto& device = Resources::device();
   if(mat.isTesselated() && device.properties().tesselationShader && t==DrawCommands::Landscape && true) {
     auto shVs = GothicShader::get(string_frm("main_", vsTok, typeVs, bindless, ".vert.sprv"));
-    auto shTc = GothicShader::get(string_frm("main_", vsTok, typeVs, bindless, ".tesc.sprv"));
-    auto shTe = GothicShader::get(string_frm("main_", vsTok, typeVs, bindless, ".tese.sprv"));
-    auto shFs = GothicShader::get(string_frm("main_", fsTok, typeFs, bindless, ".frag.sprv"));
+    auto shTc = GothicShader::get(string_frm("main_", vsTok, typeVs, materialMapsGeom, bindless, ".tesc.sprv"));
+    auto shTe = GothicShader::get(string_frm("main_", vsTok, typeVs, materialMapsGeom, bindless, ".tese.sprv"));
+    auto shFs = GothicShader::get(string_frm("main_", fsTok, typeFs, materialMapsFrag, bindless, ".frag.sprv"));
 
     auto vs = device.shader(shVs.data,shVs.len);
     auto tc = device.shader(shTc.data,shTc.len);
@@ -992,24 +1005,24 @@ const RenderPipeline* Shaders::materialPipeline(const Material& mat, DrawCommand
     b.pipeline = device.pipeline(Triangles, state, vs, tc, te, fs);
     }
   else if(options().doMeshShading && t!=DrawCommands::Pfx) {
-    auto shMs = GothicShader::get(string_frm("main_", vsTok, typeVs, materialMaps, historyGeometry, bindless, ".mesh.sprv"));
-    auto shFs = GothicShader::get(string_frm("main_", fsTok, typeFs, materialMaps, historyFragment, bindless, ".frag.sprv"));
+    auto shMs = GothicShader::get(string_frm("main_", vsTok, typeVs, materialMapsGeom, historyGeometry, bindless, ".mesh.sprv"));
+    auto shFs = GothicShader::get(string_frm("main_", fsTok, typeFs, materialMapsFrag, historyFragment, bindless, ".frag.sprv"));
 
     auto ms = device.shader(shMs.data,shMs.len);
     auto fs = device.shader(shFs.data,shFs.len);
     b.pipeline = device.pipeline(state, Shader(), ms, fs);
     }
   else if(t!=DrawCommands::Pfx) {
-    auto shVs = GothicShader::get(string_frm("main_", vsTok, typeVs, materialMaps, historyGeometry, bindless, ".vert.sprv"));
-    auto shFs = GothicShader::get(string_frm("main_", fsTok, typeFs, materialMaps, historyFragment, bindless, ".frag.sprv"));
+    auto shVs = GothicShader::get(string_frm("main_", vsTok, typeVs, materialMapsGeom, historyGeometry, bindless, ".vert.sprv"));
+    auto shFs = GothicShader::get(string_frm("main_", fsTok, typeFs, materialMapsFrag, historyFragment, bindless, ".frag.sprv"));
 
     auto vs = device.shader(shVs.data,shVs.len);
     auto fs = device.shader(shFs.data,shFs.len);
     b.pipeline = device.pipeline(Triangles, state, vs, fs);
     }
   else {
-    auto shVs = GothicShader::get(string_frm("main_", vsTok, typeVs, materialMaps, ".vert.sprv"));
-    auto shFs = GothicShader::get(string_frm("main_", fsTok, typeFs, materialMaps, historyFragment, ".frag.sprv"));
+    auto shVs = GothicShader::get(string_frm("main_", vsTok, typeVs, materialMapsGeom, ".vert.sprv"));
+    auto shFs = GothicShader::get(string_frm("main_", fsTok, typeFs, materialMapsFrag, historyFragment, ".frag.sprv"));
 
     auto vs = device.shader(shVs.data,shVs.len);
     auto fs = device.shader(shFs.data,shFs.len);

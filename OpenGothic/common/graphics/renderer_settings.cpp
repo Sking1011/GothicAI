@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "graphics/foliagewind.h"
+#include "graphics/watermaterial.h"
 #include "graphics/grass/grassauto.h"
 #include "graphics/grass/grassparams.h"
 #include "graphics/clothgpu.h"
@@ -212,6 +213,16 @@ void Renderer::setupSettings() {
     if(logged!=int(FoliageWind::enabled())) {
       logged = int(FoliageWind::enabled());
       Log::i("render: foliage = ", logged, " (1 wind, 2 light, 3 both)");
+      }
+  }
+  // Water & waterfall v2 (reports/engine/2026-12-waterfall-st-flip): [INTERNAL] waterV2=0 or OPENGOTHIC_WATER_V2=0
+  // restores legacy water/waterfall classification and rendering.
+  {
+    WaterMaterial::syncSetting(::Settings::getI("INTERNAL","waterV2")!=0);
+    static int logged = -1;
+    if(logged!=int(WaterMaterial::enabled())) {
+      logged = int(WaterMaterial::enabled());
+      Log::i("render: waterV2 = ", logged);
       }
   }
   // The grass round the camera (reports/engine/2026-11-14-grass-system): [INTERNAL] grass=0|1|2, 2 by default;

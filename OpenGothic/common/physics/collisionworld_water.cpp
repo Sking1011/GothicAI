@@ -54,6 +54,16 @@ void CollisionWorld::setWaterSurfaceCallback(std::function<bool(const Tempest::V
   waterSurface=std::move(callback);
   }
 
+void CollisionWorld::setWaterVelocityField(std::shared_ptr<const WaterVelocityField> field) {
+  waterField=std::move(field);
+  }
+
+WaterVelocityField::Sample CollisionWorld::sampleWaterVelocity(const Tempest::Vec3& posCm) const {
+  if(waterField==nullptr)
+    return {};
+  return waterField->sample(posCm);
+  }
+
 struct CollisionWorld::BuoyancyBody {
   JPH::BodyID id;
   const JPH::Shape* shape;
@@ -251,7 +261,19 @@ void CollisionWorld::applyBuoyancyStep(float seconds) {
   // ran before Update; this callback only touches our cached wet rigid bodies
   // through the NoLock interface and never invokes game callbacks.
   forEachBuoyancyBody([&](BuoyancyBody& target) {
-    if(!target.inWater) return;
+    if(!target.inWater) {
+      if(waterField==nullptr) return;
+      JPH::BodyLockWrite lock(impl->system.GetBodyLockInterfaceNoLock(),target.id);
+      if(!lock.Succeeded()) return;
+      auto& body=lock.GetBody();
+      if(!body.IsDynamic() || !body.IsActive()) return;
+      const auto flow=waterField->sample(toCentimeters(body.GetCenterOfMassPosition()));
+      if(flow.airDrag<=0.f || flow.velocityMs.quadLength()<=1.0f) return;
+      const JPH::Vec3 fluidVel(flow.velocityMs.x,flow.velocityMs.y,flow.velocityMs.z);
+      const float k=std::clamp(flow.airDrag*seconds*1.6f,0.f,0.35f);
+      body.SetLinearVelocity(body.GetLinearVelocity()+(fluidVel-body.GetLinearVelocity())*k);
+      return;
+      }
     JPH::BodyLockWrite lock(impl->system.GetBodyLockInterfaceNoLock(),target.id);
     if(!lock.Succeeded()) return;
     auto& body=lock.GetBody();
@@ -263,13 +285,18 @@ void CollisionWorld::applyBuoyancyStep(float seconds) {
     if(total<=0.f || submerged<=0.f) return;
     const float inverseMass=body.GetMotionProperties()->GetInverseMass();
     const float factor=target.fraction>0.f ? 1.f/target.fraction : 1000.f*total*inverseMass;
-    // Dampen old velocity, then add support with the same equilibrium fraction.
+    JPH::Vec3 fluidVel=JPH::Vec3::sZero();
+    if(waterField!=nullptr) {
+      const auto flow=waterField->sample(toCentimeters(body.GetCenterOfMassPosition()));
+      fluidVel=JPH::Vec3(flow.velocityMs.x,flow.velocityMs.y,flow.velocityMs.z);
+      }
+    // Dampen velocity relative to the local fluid current (exact identity when fluidVel == 0).
     const float supportedMass=std::clamp((submerged/total)*factor,0.f,1.f);
     const float damping=std::exp(-2.f*supportedMass*seconds);
-    body.SetLinearVelocity(body.GetLinearVelocity()*damping);
+    body.SetLinearVelocity(fluidVel+(body.GetLinearVelocity()-fluidVel)*damping);
     body.SetAngularVelocity(body.GetAngularVelocity()*damping);
     body.ApplyBuoyancyImpulse(total,submerged,buoyancyCenter,factor,.8f,.15f,
-                              JPH::Vec3::sZero(),impl->system.GetGravity(),seconds);
+                              fluidVel,impl->system.GetGravity(),seconds);
     });
   }
 
@@ -286,7 +313,10 @@ void CollisionWorld::finishBuoyancy(float seconds) {
       const auto* shape=target.shape!=nullptr ? target.shape : body.GetShape();
       const float radius=shape->GetLocalBounds().GetExtent().Length();
       const float pointSpeed=body.GetLinearVelocity().Length()+radius*body.GetAngularVelocity().Length();
-      target.restTime=pointSpeed<.01f ? target.restTime+seconds : 0.f;
+      float fluidSpeed=0.f;
+      if(waterField!=nullptr)
+        fluidSpeed=waterField->sample(toCentimeters(body.GetCenterOfMassPosition())).velocityMs.length();
+      target.restTime=(pointSpeed<.01f && fluidSpeed<.15f) ? target.restTime+seconds : 0.f;
       // Let Jolt sleep the whole contact island together. Deactivating one
       // float by itself can freeze a support while its neighbour still moves,
       // immediately waking it and dropping its water support mid-update.

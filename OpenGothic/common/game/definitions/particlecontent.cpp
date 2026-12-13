@@ -129,6 +129,7 @@ void readMotion(const Json& entry, Motion& motion) {
   if(entry.HasMember("drag"))      motion.drag     =number(entry["drag"],"drag",0,50,"0..50");
   if(entry.HasMember("stretch"))   motion.stretch  =number(entry["stretch"],"stretch",0,0.5,"0..0.5");
   if(entry.HasMember("minPixels")) motion.minPixels=number(entry["minPixels"],"minPixels",0,15,"0..15");
+  if(entry.HasMember("softDepth")) motion.softDepth=number(entry["softDepth"],"softDepth",0,2000,"0..2000");
   if(entry.HasMember("hdr")) {
     const auto& hdr=entry["hdr"];
     fields(hdr,{"from","to","edge"});
@@ -374,7 +375,7 @@ Result load(const Catalog& catalog, const std::vector<fs::path>& contentRoots,
       decltype(result.land) pendingLand;
       decltype(result.nodes) pendingNodes;
       for(const auto& entry:effects.GetArray()) {
-        fields(entry,{"name","base","set","flipbook","curl","drag","stretch","minPixels","hdr","haze","lean","inherit","wind","plume","light","replaces","with","land","node"});
+        fields(entry,{"name","base","set","flipbook","curl","drag","stretch","minPixels","softDepth","hdr","haze","lean","inherit","wind","plume","light","replaces","with","land","node"});
         const auto name=text(member(entry,"name"));
         require(!name.empty() && std::all_of(name.begin(),name.end(),[](char c) {
           return (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='_';

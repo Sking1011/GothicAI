@@ -21,6 +21,8 @@ class VisualObjects;
 struct PfxBindState final {
   EncodeBatchOpt::PfxBindStateModel model;
   Tempest::Texture2d                boundDiffuse;
+  Tempest::Texture2d                boundNormal;
+  Tempest::Texture2d                boundOrm;
   const Tempest::RenderPipeline*    boundPso = nullptr;
   };
 
@@ -93,7 +95,7 @@ class PfxBucket {
     struct PubDraw {
       Material::AlphaFunc             alpha        = Material::AlphaTest;
       uint64_t                        texAniFPSInv = 1;
-      Tempest::Texture2d              tex, trl;
+      Tempest::Texture2d              tex, trl, normal, orm;
       std::vector<Tempest::Texture2d> frames;
       float                           hazeShift = 0;
       };
@@ -108,7 +110,9 @@ class PfxBucket {
       float    hdrInvRange = 0; // 1/(to - from); 0: off
       float    hdrEdge     = 1;
       uint32_t fireStyle   = 0; // HearthFire::FlameStyle: procedural HDR fire for vanilla sprites (0: off)
+      float    softDepth   = 15.0f; // soft particle depth fade distance in cm
       };
+    static_assert(sizeof(Push)==24);
     const Push                  push;
 
     bool                        isEmpty() const;
@@ -154,11 +158,14 @@ class PfxBucket {
       L_Morph    = 11,
       L_SceneClr = 12,
       L_GDepth   = 13,
+      L_Normal   = 15, // 6-Way volumetric lightmap (+X/+Y/+Z, mv.x)
+      L_Orm      = 16, // 6-Way volumetric lightmap (-X/-Y/-Z, mv.y)
       L_VsmPageTbl   = 19, // materials_common.glsl
       L_VsmPageAtlas = 20,
       L_FogLut   = 17,
       L_FogLutMs = 18,
-      L_FogOcc   = 22, // materials_common.glsl: the sun's bits along the fog's ray
+      L_FogOcc     = 22, // materials_common.glsl: the sun's bits along the fog's ray
+      L_Irradiance = 25, // sky irradiance LUT (3x2 RGBA32F, disjoint with GBUFFER L_FringeOrm)
       };
 
     struct Block final {

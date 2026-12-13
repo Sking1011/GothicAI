@@ -47,7 +47,7 @@ layout(location = 6) in flat uint wrinkleIn;
 layout(location = DEBUG_DRAW_LOC) in flat uint debugId;
 #endif
 
-#if defined(WATER) || defined(GHOST)
+#if defined(WATER) || defined(WATERFALL) || defined(GHOST)
 float unproject(float depth) {
   mat4 projInv = scene.projectInv;
   vec4 o;
@@ -152,13 +152,62 @@ vec4 fogOwnDepth() {
   }
 #endif
 
+#if (defined(FORWARD) || defined(WATER) || defined(WATERFALL)) && !defined(DEPTH_ONLY)
+float henyeyGreenstein(float cosTheta, float g) {
+  float g2 = g * g;
+  float denom = 1.0 + g2 - 2.0 * g * cosTheta;
+  return (1.0 - g2) / (4.0 * M_PI * pow(denom, 1.5));
+  }
+
+float computeNightWeight() {
+  const float sunLum = dot(scene.sunColor, vec3(0.2126, 0.7152, 0.0722));
+  const float lowSun = 1.0 - clamp(sunLum * 0.002, 0.0, 1.0);
+  return clamp(max(scene.isNight, lowSun), 0.0, 1.0);
+  }
+
+vec3 physicalSkyFill(vec3 irr, float nightWeight) {
+  const float lum = dot(irr, vec3(0.2126, 0.7152, 0.0722));
+  const vec3 silverCool = vec3(lum) * vec3(0.86, 0.92, 1.04);
+  const vec3 res = mix(irr, silverCool, 0.90 * nightWeight);
+  return mix(res, min(res, vec3(max(lum, 0.0) * 1.15)), nightWeight);
+  }
+
+vec3 physicalNightFill(vec3 n, float nightWeight) {
+  const float moonLum = dot(NightAmbient, vec3(0.2126, 0.7152, 0.0722)) * Fd_Lambert;
+  const vec3  silver  = vec3(moonLum) * vec3(0.84, 0.91, 1.04) * 0.40;
+  return silver * (n.y * 0.25 + 0.75) * nightWeight;
+  }
+
+// Subtle physically gated primary sunlit rainbow in waterfall mist/aerosol (anti-solar cone ~40..42.5 deg).
+// Active ONLY in daytime direct sunlight (nightW < 0.08, shadow > 0.35, sun elevation 7..52 deg).
+vec3 mistRainbow(vec3 worldPos, float shadow, float nightW) {
+  const float dayGate = (1.0 - smoothstep(0.02, 0.12, nightW)) * smoothstep(0.32, 0.75, shadow) *
+                        smoothstep(0.10, 0.22, scene.sunDir.y) * (1.0 - smoothstep(0.72, 0.88, scene.sunDir.y));
+  if(dayGate<=0.002)
+    return vec3(0.0);
+  const vec3  rayDir  = normalize(worldPos - scene.camPos);
+  const float antiCos = dot(rayDir, -scene.sunDir);
+  // Primary bow centered around cos(41.5 deg) = 0.749, broadened for polydisperse waterfall spray
+  const float t       = clamp((antiCos - 0.718) / (0.776 - 0.718), 0.0, 1.0);
+  const float env     = smoothstep(0.0, 0.28, t) * (1.0 - smoothstep(0.72, 1.0, t));
+  if(env<=0.002)
+    return vec3(0.0);
+  const vec3 spec = vec3(
+    smoothstep(0.05, 0.45, 1.0 - t) * 0.95 + smoothstep(0.70, 0.95, t) * 0.30,
+    sin(t * 3.14159265) * 0.90,
+    smoothstep(0.25, 0.85, t) * 0.95
+  );
+  return scene.sunColor * spec * (dayGate * env * 0.085 * Fd_Lambert);
+  }
+#endif
+
 #if defined(SOFT_PARTICLE)
 // A sprite fades over the last cm before the opaque scene behind it (a flame against a pot, a log, the ground)
 // and next to the camera, so no straight seam shows where its quad cuts through geometry.
-float softParticle() {
+float softParticle(float fadeDepth) {
   const float behind = linearDepth(texelFetch(gbufferDepth, ivec2(gl_FragCoord.xy), 0).r, scene.clipInfo);
   const float own    = linearDepth(gl_FragCoord.z, scene.clipInfo);
-  const float touch  = clamp((behind-own)/SoftParticleDepth, 0.0, 1.0);
+  const float touch  = clamp((behind-own)/max(fadeDepth, 1.0), 0.0, 1.0);
   const float near   = clamp((own-SoftParticleNear.x)/(SoftParticleNear.y-SoftParticleNear.x), 0.0, 1.0);
   return touch*touch*(3.0-2.0*touch) * near;
   }

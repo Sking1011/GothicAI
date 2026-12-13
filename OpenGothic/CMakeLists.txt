@@ -555,6 +555,11 @@ if(UNIX)
   target_link_libraries(gothic-window-glow-test PRIVATE OpenGothic AiBridge)
   target_include_directories(gothic-window-glow-test SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
   target_compile_options(gothic-window-glow-test PRIVATE -Wall -Wconversion -Werror)
+  # Water and waterfall v2 material contract (graphics/watermaterial.h, Material::Waterfall); CPU only.
+  add_executable(gothic-water-material-test EXCLUDE_FROM_ALL tests/water_material_test.cpp)
+  target_link_libraries(gothic-water-material-test PRIVATE OpenGothic AiBridge)
+  target_include_directories(gothic-water-material-test SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  target_compile_options(gothic-water-material-test PRIVATE -Wall -Wconversion -Werror)
   # The own head's face (graphics/mesh/facerig): a synthetic head and profile, the bridge's say cues; CPU only, no device or game data.
   add_executable(gothic-facerig-test EXCLUDE_FROM_ALL tests/facerig_test.cpp)
   target_link_libraries(gothic-facerig-test PRIVATE OpenGothic AiBridge)

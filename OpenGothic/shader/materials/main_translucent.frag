@@ -6,12 +6,15 @@
 #include "materials_common.glsl"
 #include "lighting/tonemapping.glsl"
 
-#if defined(FORWARD)
+#if defined(FORWARD) || defined(WATERFALL)
 #include "lighting/shadow_sampling.glsl"
 #if defined(MAT_SUN_SHADOW)
 #include "virtual_shadow/vsm_sun_shadow.glsl"
 #endif
-#if (MESH_TYPE!=T_PFX)
+#if defined(WATERFALL)
+#include "water/water_flow.glsl"
+#include "lighting/material_brdf.glsl"
+#elif (MESH_TYPE!=T_PFX)
 #include "water/waterfall.glsl"
 #endif
 #endif
@@ -26,7 +29,7 @@ layout(location = 0) out vec4 outColor;
 
 // The TAA reactive mask (graphics plan 1v, Renderer::taa.reactive): the second attachment of the translucent pass,
 // R8. The pass blends it as the colour: the alpha of this output weighs it (Shaders::materialPipeline)
-#if defined(FORWARD) || (defined(EMISSIVE) && !defined(MULTIPLY)) || defined(GHOST)
+#if defined(FORWARD) || (defined(EMISSIVE) && !defined(MULTIPLY)) || defined(GHOST) || defined(WATERFALL)
 #define TAA_REACTIVE
 layout(location = 1) out vec4 outReactive;
 #if (MESH_TYPE==T_PFX)
@@ -37,6 +40,7 @@ layout(push_constant, std430) uniform PushPfx {
   float hdrInvRange; // 1/(to - from); 0: off. Of a haze: one over its noise cell, 1/cm
   float hdrEdge;
   uint  fireStyle;   // HearthFire::FlameStyle + packed flipbook grid cols/rows
+  float softDepth;   // soft particle depth fade distance in cm (default 15.0)
   } pushPfx;
 #endif
 #endif
@@ -59,25 +63,70 @@ float lambert(const vec3 normal) {
   return clamp(dot(scene.sunDir,normal), 0.0, 1.0);
   }
 
-float henyeyGreenstein(float cosTheta, float g) {
-  float g2 = g * g;
-  float denom = 1.0 + g2 - 2.0 * g * cosTheta;
-  return (1.0 - g2) / (4.0 * M_PI * pow(denom, 1.5));
+#if (MESH_TYPE==T_PFX) && defined(MATERIAL_MAPS)
+// 6-Way Volumetric Lightmap evaluation (R=+X, G=+Y, B=+Z in posL; R=-X, G=-Y, B=-Z in negL)
+float eval6WayDir(vec3 dirWorld, vec3 R, vec3 U, vec3 F, vec3 posL, vec3 negL) {
+  const vec3 d = vec3(dot(dirWorld, R), dot(dirWorld, U), dot(dirWorld, F));
+  return dot(max(d, vec3(0.0)), posL) + dot(max(-d, vec3(0.0)), negL);
   }
+
+vec3 diffuseLight6Way(vec3 posL, vec3 negL) {
+  const vec3  R      = normalize(shInp.pfxRight);
+  const vec3  U      = normalize(shInp.pfxUp);
+  const vec3  F      = normalize(shInp.normal);
+  const float shadow = sunShadow(shInp.pos, F);
+
+  const vec3  fromCam = normalize(shInp.pos - scene.camPos);
+  const float cosT    = dot(fromCam, scene.sunDir);
+  const float mie     = 0.72 * henyeyGreenstein(cosT, 0.65) + 0.28 * henyeyGreenstein(cosT, -0.35);
+  const float nightW  = computeNightWeight();
+
+  // Direct sun with real 6-Way directional self-shadowing + Mie forward scattering
+  const float sun6    = eval6WayDir(scene.sunDir, R, U, F, posL, negL);
+  const float sunTerm = sun6 * 1.18 * Fd_Lambert + mie * (0.42 + 0.58 * sun6) * 1.35;
+  const vec3  lcolor  = scene.sunColor * sunTerm * mix(0.18, 1.0, shadow);
+
+  // 6-Way Sky Hemisphere Irradiance: bright sunlit/sky-lit top crest + cool self-shadowed underside!
+  const float wUp     = eval6WayDir(vec3(0.0,  1.0, 0.0), R, U, F, posL, negL);
+  const float wDn     = eval6WayDir(vec3(0.0, -1.0, 0.0), R, U, F, posL, negL);
+  const float wSide   = 0.5 * (eval6WayDir(R, R, U, F, posL, negL) + eval6WayDir(-R, R, U, F, posL, negL));
+  const vec3  irrUp   = sampleSkyIrradiance(vec3(0.0,  1.0, 0.0));
+  const vec3  irrSide = sampleSkyIrradiance(F);
+  const vec3  irrDn   = sampleSkyIrradiance(vec3(0.0, -1.0, 0.0));
+  const vec3  skyRaw  = irrUp * (wUp * 0.62) + irrSide * (wSide * 0.34) + irrDn * (wDn * 0.16);
+  const vec3  sky     = physicalSkyFill(skyRaw, nightW);
+
+  const float ao6     = clamp(0.45 + 0.55 * (wUp * 0.65 + wSide * 0.35), 0.32, 1.15);
+  const vec3  ambient = scene.ambient * ao6 +
+                        mix((F.y * 0.25 + 0.75) * NightAmbient * Fd_Lambert * ao6,
+                            physicalNightFill(F, nightW) * ao6, nightW);
+  return (lcolor + ambient + sky + mistRainbow(shInp.pos, shadow, nightW));
+  }
+#endif
 
 vec3 diffuseLight(float a) {
   vec3  norm   = normalize(shInp.normal);
-#if (MESH_TYPE==T_PFX)
-  vec3  view   = normalize(shInp.pos - scene.camPos);
-  float light  = henyeyGreenstein(-dot(view,scene.sunDir), a*0.63);
-#else
-  float light  = lambert(norm);
-#endif
   float shadow = sunShadow(shInp.pos, norm);
+#if (MESH_TYPE==T_PFX)
+  const vec3  fromCam = normalize(shInp.pos - scene.camPos);
+  const float cosT    = dot(fromCam, scene.sunDir);
+  const float mie     = 0.72 * henyeyGreenstein(cosT, 0.65) + 0.28 * henyeyGreenstein(cosT, -0.35);
+  const float light   = mie * 1.8 + 0.22 * Fd_Lambert;
+  const float nightW  = computeNightWeight();
 
-  vec3  lcolor  = scene.sunColor * light * shadow;
-  vec3  ambient = scene.ambient + (norm.y*0.25+0.75) * NightAmbient * Fd_Lambert;
-  return (lcolor + ambient + ambient);
+  const vec3  lcolor  = scene.sunColor * light * shadow;
+  const vec3  skyIrr  = mix(sampleSkyIrradiance(vec3(0.0, 1.0, 0.0)), sampleSkyIrradiance(norm), 0.5) * 0.85;
+  const vec3  sky     = physicalSkyFill(skyIrr, nightW);
+  const vec3  ambient = scene.ambient + mix((norm.y * 0.25 + 0.75) * NightAmbient * Fd_Lambert,
+                                            physicalNightFill(norm, nightW), nightW);
+  return (lcolor + ambient + sky);
+#else
+  const float light   = lambert(norm);
+  const vec3  lcolor  = scene.sunColor * light * shadow;
+  const vec3  ambient = scene.ambient + (norm.y * 0.25 + 0.75) * NightAmbient * Fd_Lambert;
+  const vec3  sky     = sampleSkyIrradiance(norm) * 0.8;
+  return (lcolor + ambient + sky);
+#endif
   }
 
 void mainForward(vec4 t) {
@@ -113,7 +162,30 @@ void mainForward(vec4 t) {
 #endif
 
   const vec3 albedo = textureAlbedo(color.rgb);
+#if (MESH_TYPE==T_PFX) && defined(MATERIAL_MAPS)
+  vec3 posL, negL;
+  if(shInp.flip.z>=0.0) {
+    const float bl  = shInp.flip.z;
+    const vec4  n0r = texture(sampler2D(textureNormal[0], samplerMain), shInp.uv,      scene.mipBias);
+    const vec4  o0r = texture(sampler2D(textureOrm[0],    samplerMain), shInp.uv,      scene.mipBias);
+    const vec4  n1r = texture(sampler2D(textureNormal[0], samplerMain), shInp.flip.xy, scene.mipBias);
+    const vec4  o1r = texture(sampler2D(textureOrm[0],    samplerMain), shInp.flip.xy, scene.mipBias);
+    const vec2  mv0 = (vec2(n0r.a, o0r.a) * 2.0 - 1.0) * (8.0 / 1024.0);
+    const vec2  mv1 = (vec2(n1r.a, o1r.a) * 2.0 - 1.0) * (8.0 / 1024.0);
+    const vec2  u0  = shInp.uv - mv0 * bl;
+    const vec2  u1  = shInp.flip.xy + mv1 * (1.0 - bl);
+    posL = mix(texture(sampler2D(textureNormal[0], samplerMain), u0, scene.mipBias).rgb,
+               texture(sampler2D(textureNormal[0], samplerMain), u1, scene.mipBias).rgb, bl);
+    negL = mix(texture(sampler2D(textureOrm[0],    samplerMain), u0, scene.mipBias).rgb,
+               texture(sampler2D(textureOrm[0],    samplerMain), u1, scene.mipBias).rgb, bl);
+    } else {
+    posL = texture(sampler2D(textureNormal[0], samplerMain), shInp.uv, scene.mipBias).rgb;
+    negL = texture(sampler2D(textureOrm[0],    samplerMain), shInp.uv, scene.mipBias).rgb;
+    }
+  color = albedo * diffuseLight6Way(posL, negL) * scene.exposure;
+#else
   color = albedo * diffuseLight(alpha) * scene.exposure;
+#endif
 #if (MESH_TYPE==T_PFX)
   // smoke and steam lit by the fires next to them, as light.frag lights a surface
   color += albedo * shInp.pointLight * max(1.0, scene.exposure) * Fd_Lambert * 0.25;
@@ -123,7 +195,7 @@ void mainForward(vec4 t) {
   color = color*fog.a + fog.rgb;
 
 #if defined(SOFT_PARTICLE)
-  alpha *= softParticle();
+  alpha *= softParticle(pushPfx.softDepth);
 #endif
   outColor = vec4(color,alpha);
 #if defined(TAA_REACTIVE)
@@ -180,7 +252,7 @@ void mainEmissive(vec4 t) {
   color *= fogOwnDepth().a;
 #endif
 #if defined(SOFT_PARTICLE)
-  alpha *= softParticle(); // additive with SrcAlpha: the alpha weighs the added light
+  alpha *= softParticle(pushPfx.softDepth); // additive with SrcAlpha: the alpha weighs the added light
 #endif
   outColor = vec4(color,alpha);
 #if defined(TAA_REACTIVE)
@@ -252,11 +324,278 @@ void mainGhost(vec4 t) {
 
   vec4 back = textureLod(sceneColor, (fragCoord*0.5+0.5), 0);
 
-  // sceneColor is stashed before the fog pass
-  const vec4 fog = fogOwnDepth();
-  outColor = vec4(mix(back.rgb * color, back.rgb, vec3(0.6))*fog.a + fog.rgb, t.a);
+  // sceneColor is stashed after the fog pass, so back.rgb already carries full-ray distance fog.
+  const vec4 fog    = fogOwnDepth();
+  const vec3 tinted = mix(back.rgb * color, back.rgb, vec3(0.6));
+  outColor = vec4(back.rgb + (tinted - back.rgb) * fog.a, t.a);
 #if defined(TAA_REACTIVE)
   outReactive = vec4(0); // no blending: the refracted scene behind is not reactive
+#endif
+  }
+#endif
+
+#if defined(WATERFALL)
+// Post-fog translucent waterfall pass (reports/engine/2026-12-waterfall-st-flip & xardas-waterfall):
+// dual-layer gravity-stretched scrolling + dynamic lateral edge erosion + DXT5nm normals +
+// post-water depth intersection fade + skyIrradiance/Mie/SSS + single-pass surface fog + TAA reactive mask.
+void mainWaterfall(vec4 t) {
+  const WaterParams wp = waterParams[bucket[bucketId].emberAuto];
+  const vec3 dpdx = dFdx(shInp.pos);
+  const vec3 dpdy = dFdy(shInp.pos);
+  const vec3 view = normalize(scene.camPos - shInp.pos);
+
+  vec3 surfN = normalize(shInp.normal);
+  if(dot(surfN, view)<0.0)
+    surfN = -surfN;
+
+#if defined(BINDLESS)
+  nonuniformEXT uint tId = bucketId;
+#else
+  const uint tId = 0u;
+#endif
+
+#if defined(MATERIAL_MAPS)
+  const bool  hasFlow  = (wp.flags & WF_HAS_FLOW)!=0u;
+#else
+  const bool  hasFlow  = false;
+#endif
+  // Per-strand UV decoding (v.uv.x = strandId + clamp(localU, 0.002, 0.998)) gated on WF_HAS_FLOW
+  // so legacy wrapping waterfalls keep continuous UVs across integer boundaries.
+  const float strandId = hasFlow ? floor(shInp.uv.x) : 0.0;
+  const float localU   = hasFlow ? (shInp.uv.x - strandId) : shInp.uv.x;
+  const float uOff     = hasFlow ? fract(strandId * 0.381966) : 0.0;
+
+  // Physically proportional 360-degree seamless UV tiling on volumetric 3D water columns:
+  // Integer horizontal wrap around the full 360 deg perimeter matches vertical texel density 1:1.3
+  // on both front and oblique views with zero seam!
+  const float fallT   = clamp(shInp.uv.y, 0.0, 1.0);
+  const float uTileA  = max(2.0, floor(wp.detailUvScale * 2.85 + 0.5));
+  const float uTileB  = max(3.0, floor(wp.detailUvScale * 4.20 + 0.5));
+  const vec2  uvBaseA = vec2((localU + uOff) * uTileA,        (shInp.uv.y / (1.0 + 0.20 * fallT)) * wp.detailUvScale * 3.45);
+  const vec2  uvBaseB = vec2((localU + uOff + 0.37) * uTileB, (shInp.uv.y / (1.0 + 0.48 * fallT)) * wp.detailUvScale * 5.10);
+  const vec2  duvdxA  = dFdx(uvBaseA);
+  const vec2  duvdyA  = dFdy(uvBaseA);
+  const vec2  duvdxB  = dFdx(uvBaseB);
+  const vec2  duvdyB  = dFdy(uvBaseB);
+
+  vec2  flowVel  = vec2(0.0, 1.0);
+  float flowFoam = clamp(dot(t.rgb, vec3(0.3, 0.59, 0.11)) * wp.foamStrength, 0.0, 1.0);
+  float flowEdge = 1.0;
+
+#if defined(MATERIAL_MAPS)
+  if(hasFlow) {
+    const vec4 flow = textureGrad(sampler2D(textureOrm[tId], samplerMain),
+                                  vec2(localU, shInp.uv.y), dFdx(shInp.uv), dFdy(shInp.uv));
+    flowVel = flow.rg * 2.0 - 1.0;
+    if(dot(flowVel, flowVel)<1e-4)
+      flowVel = vec2(0.0, 1.0);
+    flowFoam = clamp(flow.b * wp.foamStrength, 0.0, 1.0);
+    flowEdge = flow.a;
+    }
+#endif
+
+  vec2 curlOffA = vec2(0.0);
+  vec2 curlOffB = vec2(0.0);
+  if(wp.curlWarp>0.001) {
+    const float tSec     = float(scene.tickCount32 % 1000000u) * 0.001;
+    const float warpGain = wp.curlWarp * smoothstep(0.05, 0.75, fallT);
+    const float spdW     = max(wp.flowSpeed, 0.35);
+
+    // 2pi-periodic long-wavelength organic fluid S-bends around closed 360-degree columns (zero seam!)
+    const float angA     = (localU + uOff) * 6.2831853;
+    const float yWarpA   = shInp.uv.y * 2.4 - tSec * spdW * 0.45;
+    const vec2  curlA1   = vec2(
+      sin(yWarpA * 1.7 + cos(angA + tSec * 0.55)),
+      cos(angA - sin(yWarpA * 1.4 - tSec * 0.42)) * 0.55
+    );
+    const vec2  curlA2   = vec2(
+      sin(yWarpA * 3.1 + cos(angA * 2.0 - tSec * 0.85)),
+      cos(angA * 2.0 - sin(yWarpA * 2.7 + tSec * 0.70)) * 0.55
+    ) * 0.35;
+    curlOffA = (curlA1 + curlA2) * (warpGain * 0.22);
+
+    const float angB     = (localU + uOff + 0.37) * 6.2831853;
+    const float yWarpB   = shInp.uv.y * 2.9 - tSec * spdW * 0.68;
+    const vec2  curlB1   = vec2(
+      sin(yWarpB * 1.8 - cos(angB - tSec * 0.70)),
+      cos(angB + sin(yWarpB * 1.7 + tSec * 0.50)) * 0.55
+    );
+    const vec2  curlB2   = vec2(
+      sin(yWarpB * 3.3 - cos(angB * 2.0 + tSec * 0.95)),
+      cos(angB * 2.0 + sin(yWarpB * 3.0 - tSec * 0.80)) * 0.55
+    ) * 0.35;
+    curlOffB = (curlB1 + curlB2) * (warpGain * 0.26);
+    }
+
+  // 3-Layer Internal Parallax Thickness (Death Stranding / UE5 technique):
+  vec2 parallaxOff = vec2(0.0);
+  if(hasFlow) {
+    const vec3 pN  = normalize(surfN);
+    const vec3 py  = cross(dpdy, pN);
+    const vec3 px  = cross(pN, dpdx);
+    const vec3 tV  = py * duvdxA.x + px * duvdyA.x;
+    const vec3 bV  = py * duvdxA.y + px * duvdyA.y;
+    const float l2 = max(dot(tV, tV), dot(bV, bV));
+    if(l2 > 1e-18) {
+      const float invL  = inversesqrt(l2);
+      const vec3  tDir  = tV * invL;
+      const vec3  bDir  = bV * invL;
+      const float vDotN = max(abs(dot(view, pN)), 0.34);
+      parallaxOff = clamp(vec2(dot(view, tDir), dot(view, bDir)) / vDotN, vec2(-1.6), vec2(1.6));
+      }
+    }
+
+  vec4  texA   = t;
+  vec4  texB   = t;
+  vec4  texD   = t;
+  vec2  uv0A   = uvBaseA + curlOffA, uv1A = uv0A;
+  vec2  uv0B   = uvBaseB + curlOffB + parallaxOff * 0.022, uv1B = uv0B;
+  vec2  uv0D   = uvBaseA + curlOffA * 0.65 - parallaxOff * 0.095 + vec2(0.19, 0.43), uv1D = uv0D;
+  float blendA = 0.0, blendB = 0.0, blendD = 0.0;
+
+  if(wp.flowSpeed>0.001) {
+    const float distort = max(wp.flowDistort, hasFlow ? 0.0 : 0.45);
+    waterDualPhase(uvBaseA + curlOffA, flowVel, wp.flowSpeed * 0.70, distort, 0.0,  uv0A, uv1A, blendA);
+    waterDualPhase(uvBaseB + curlOffB + parallaxOff * 0.022, flowVel, wp.flowSpeed * 1.25, distort, 0.31, uv0B, uv1B, blendB);
+    waterDualPhase(uvBaseA + curlOffA * 0.65 - parallaxOff * 0.095 + vec2(0.19, 0.43), flowVel, wp.flowSpeed * 0.50, distort * 0.85, 0.63, uv0D, uv1D, blendD);
+    const vec4 a0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+    const vec4 a1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+    const vec4 b0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0B, duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+    const vec4 b1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1B, duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+    const vec4 d0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0D, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+    const vec4 d1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1D, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+    texA = mix(a0, a1, blendA);
+    texB = mix(b0, b1, blendB);
+    texD = mix(d0, d1, blendD);
+    } else {
+    const float tSec = float(scene.tickCount32 % 1000000u) * 0.001;
+    texB = textureGrad(sampler2D(textureMain[tId], samplerMain),
+                       uv0B - vec2(0.0, tSec * 0.55), duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+    texD = texA;
+    }
+
+#if defined(MATERIAL_MAPS)
+  if((wp.flags & WF_HAS_NORMAL)!=0u) {
+    if(wp.flowSpeed>0.001) {
+      const vec4 nm0A = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv0A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+      const vec4 nm1A = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv1A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+      const vec4 nm0B = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv0B, duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+      const vec4 nm1B = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv1B, duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+      const vec2 xyA  = mix(nm0A.ag, nm1A.ag, blendA) * 2.0 - 1.0;
+      const vec2 xyB  = mix(nm0B.ag, nm1B.ag, blendB) * 2.0 - 1.0;
+      const vec2 xy   = xyA * 0.60 + xyB * 0.55;
+      const vec3 tn   = vec3(xy, sqrt(max(0.05, 1.0 - min(dot(xy, xy), 0.95))));
+      surfN = mappedNormal(surfN, dpdx, dpdy, duvdxA, duvdyA, tn);
+      } else {
+      const vec4 nm = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv0A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+      surfN = mappedNormal(surfN, dpdx, dpdy, duvdxA, duvdyA, nm);
+      }
+    }
+#endif
+
+  const float lumaA     = dot(texA.rgb, vec3(0.299, 0.587, 0.114));
+  const float lumaB     = dot(texB.rgb, vec3(0.299, 0.587, 0.114));
+  const float lumaD     = dot(texD.rgb, vec3(0.299, 0.587, 0.114));
+  const float billowA   = smoothstep(0.18, 0.88, lumaA);
+  const float billowB   = smoothstep(0.22, 0.90, lumaB);
+  const float billowD   = smoothstep(0.16, 0.86, lumaD);
+  const float clumpSurf = clamp(billowA * 0.58 + billowB * 0.42 + billowA * billowB * 0.28, 0.0, 1.0);
+  const float clump     = clamp(mix(billowD * 0.72, clumpSurf, smoothstep(0.10, 0.65, clumpSurf)), 0.0, 1.0);
+  const float rawLuma   = mix(lumaD * 0.76, max(lumaA, lumaB), clumpSurf);
+  const vec3  deepCol   = vec3(0.50, 0.58, 0.65) * mix(0.84, 1.05, billowD);
+  const vec3  surfCol   = vec3(0.97, 0.985, 1.00);
+  const vec3  albedoTex = mix(deepCol, surfCol, smoothstep(0.16, 0.90, rawLuma));
+  const float combAlpha = clamp(mix(max(texA.a, texD.a * 0.85), max(texA.a, texB.a), 0.55), 0.0, 1.0);
+
+  // Post-water gbufferDepth intersection fade where the falling sheet meets rock or the plunge pool
+  const vec2  screenUv  = gl_FragCoord.xy * scene.screenResInv;
+  const float behind    = linearDepth(texelFetch(gbufferDepth, ivec2(gl_FragCoord.xy), 0).r, scene.clipInfo);
+  const float own       = linearDepth(gl_FragCoord.z, scene.clipInfo);
+  const float depthGap  = max(behind - own, 0.0);
+  const float depthFade = wp.softEdgeCm>0.0 ? smoothstep(0.0, wp.softEdgeCm, depthGap) : 1.0;
+
+  // Height-dependent 360-degree optical thickness & spray dispersion
+  const vec3  geomN     = normalize(shInp.normal);
+  const float ndotv     = clamp(abs(dot(view, geomN)), 0.0, 1.0);
+  const float dispT     = smoothstep(0.08, 0.95, fallT);
+  const float coreWt    = hasFlow ? smoothstep(mix(0.18, 0.30, dispT), mix(0.68, 0.90, dispT), ndotv) : 1.0;
+  const float sprayMask = clamp(billowB * 0.62 + clump * 0.38, 0.0, 1.0);
+  const float grazeLo   = mix(0.08, 0.22, dispT);
+  const float grazeHi   = mix(0.42, 0.86, dispT);
+  const float grazeBase = smoothstep(grazeLo, grazeHi, ndotv);
+  const float grazeEdge = smoothstep(mix(0.60, 0.05, grazeBase), mix(0.97, 0.45, grazeBase), sprayMask);
+  const float viewSoft  = hasFlow ? mix(grazeEdge * grazeBase, 1.0, smoothstep(0.58, 0.92, ndotv)) : 1.0;
+
+  const float streakDen = clamp(clump * 0.68 + combAlpha * 0.32, 0.0, 1.0);
+  const float eroded    = clamp(flowEdge * mix(0.45, 1.35, smoothstep(0.14, 0.78, streakDen)), 0.0, 1.0);
+  const float edgeMask  = hasFlow ? smoothstep(0.06, 0.52, eroded) * viewSoft : 1.0;
+  const float edgeFade  = depthFade * edgeMask;
+
+  // Screen-space refraction of the post-water, post-fog scene behind the stream (stronger in coherent upper stream)
+  const float upperStruct = hasFlow ? (1.0 - smoothstep(0.08, 0.42, fallT)) : 0.0;
+  vec2 refrUv = screenUv + (scene.viewProject * vec4(surfN, 0.0)).xy * wp.refraction * mix(1.0, 2.2, upperStruct) * edgeFade * (1.0 - coreWt * 0.35);
+  const float refrBehind = linearDepth(textureLod(gbufferDepth, refrUv, 0).r, scene.clipInfo);
+  if(refrBehind<own)
+    refrUv = screenUv;
+  const vec3 refrColor = textureLod(sceneColor, refrUv, 0).rgb;
+
+  // Physical volumetric whitewater lighting: bright multiple scattering + 3D cumulus billow relief.
+  const float shadow   = sunShadow(shInp.pos, surfN);
+  const float nDotL    = clamp(dot(scene.sunDir, surfN), 0.0, 1.0);
+  const float wrapSun  = clamp(dot(scene.sunDir, surfN) * 0.45 + 0.55, 0.0, 1.0);
+  const float cosTheta = dot(-view, scene.sunDir);
+  const float mie      = 0.72 * henyeyGreenstein(cosTheta, 0.62) + 0.28 * henyeyGreenstein(cosTheta, -0.30);
+  const float nightW   = computeNightWeight();
+
+  const float crestShade  = hasFlow ? mix(0.52, 1.0, smoothstep(0.0, 0.14, fallT)) : 1.0;
+  const float aerateRamp  = hasFlow ? mix(0.12, 1.0, smoothstep(0.05, 0.48, fallT)) : 1.0;
+#if (MESH_TYPE!=T_PFX)
+  const float vatSurge    = clamp(shInp.vatSurge, -1.0, 1.0);
+#else
+  const float vatSurge    = 0.0;
+#endif
+  const float billowShade = mix(0.60, 1.12, clump) *
+                            clamp(0.62 + 0.36 * surfN.y + 0.20 * dot(surfN, normalize(vec3(0.35, 0.82, 0.45))), 0.48, 1.16) *
+                            clamp(1.0 + 0.16 * vatSurge, 0.80, 1.18);
+
+  const vec3  skyDir   = physicalSkyFill(sampleSkyIrradiance(surfN), nightW);
+  const vec3  skyUp    = physicalSkyFill(sampleSkyIrradiance(vec3(0.0, 1.0, 0.0)), nightW);
+  const vec3  skyMulti = mix(skyDir, skyUp, 0.45) * mix(0.84, 0.26, nightW);
+  const vec3  amb      = scene.ambient * mix(0.95, 0.52, nightW) + physicalNightFill(surfN, nightW);
+  const vec3  sunTerm  = scene.sunColor * (nDotL * 0.65 * Fd_Lambert + wrapSun * 0.38 * Fd_Lambert + mie * 0.42) * mix(0.28, 1.0, shadow);
+  const vec3  incident = (sunTerm + amb + skyMulti) * crestShade * billowShade * scene.exposure;
+
+  const float mistAtomize = smoothstep(0.70, 1.0, fallT);
+  const float coreFloor   = mix(0.05, 0.30, coreWt) * aerateRamp;
+  const float surgeFoam   = 0.18 * max(vatSurge, 0.0) - 0.14 * max(-vatSurge, 0.0);
+  const float streakFoam  = clamp(max(coreFloor, flowFoam * aerateRamp * mix(0.18, 1.05, clump) + mistAtomize * 0.14 + surgeFoam), 0.0, 0.96);
+  const vec3  foamLit     = textureAlbedo(albedoTex) * incident + mistRainbow(shInp.pos, shadow, nightW) * (mistAtomize * scene.exposure);
+
+  const vec3  refl       = reflect(-view, surfN);
+  const float f          = fresnel(-view, surfN, IorWater);
+  const vec3  skyRefl    = physicalSkyFill(sampleSkyIrradiance(refl), nightW) * mix(0.68, 0.28, nightW);
+  const vec3  envRefl    = (skyRefl + amb * 0.60) * crestShade * wp.indoorSkyVis * scene.exposure * WaterAlbedo;
+  const float wetRough   = mix(mix(0.32, 0.20, upperStruct), 0.48, streakFoam);
+  const vec3  spec       = materialSpecular(surfN, view, scene.sunDir, vec3(WaterF0), wetRough) *
+                           scene.sunColor * (nDotL * shadow * mix(0.32, 0.55, upperStruct)) * scene.exposure;
+  const vec3  liquidTint = mix(vec3(0.82, 0.88, 0.86), vec3(0.86, 0.90, 0.92), aerateRamp);
+  const float fClamped   = clamp(f * 0.95, 0.0, 0.68);
+  const float refrWeight = (1.0 - fClamped) * (1.0 - streakFoam);
+  // refrColor is sampled from post-fog sceneColor: keep its existing fog intact and apply foreground fog only
+  // to the waterfall's own reflection, specular and foam lighting.
+  const vec3  bgContrib  = refrColor * liquidTint * refrWeight;
+  const vec3  fgContrib  = (envRefl * fClamped + spec * (1.0 - streakFoam * 0.78)) * (1.0 - streakFoam) +
+                           foamLit * streakFoam;
+  const vec4  fog        = fogOwnDepth();
+  const vec3  color      = bgContrib + fgContrib * fog.a + fog.rgb * (1.0 - refrWeight);
+
+  const float upperAlpha   = mix(1.0, 0.72, upperStruct * (1.0 - streakFoam * 0.65));
+  const float sheetDensity = mix(0.20, 0.86, clamp(streakFoam * 0.65 + coreWt * 0.22 + combAlpha * 0.13, 0.0, 1.0)) *
+                             upperAlpha * (1.0 - mistAtomize * 0.14) * clamp(1.0 + 0.18 * vatSurge, 0.78, 1.16);
+  const float alpha        = clamp(sheetDensity * wp.opacity * edgeFade, 0.0, 1.0);
+  outColor = vec4(color, alpha);
+#if defined(TAA_REACTIVE)
+  outReactive = vec4(1.0, 0.0, 0.0, alpha);
 #endif
   }
 #endif
@@ -279,7 +618,9 @@ void main() {
   t *= shInp.color;
 #endif
 
-#if defined(FORWARD)
+#if defined(WATERFALL)
+  mainWaterfall(t);
+#elif defined(FORWARD)
   mainForward(t);
 #elif defined(EMISSIVE)
   mainEmissive(t);

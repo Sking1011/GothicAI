@@ -164,6 +164,9 @@ class DrawCommands {
       L_EnvField       = 26, // 128x128 RGBA8 ElementalField clipmap (WATER/FORWARD only; disjoint with GBUFFER-only L_GrassBorder)
       L_RiverFlow      = 23, // 128x128 RGBA8 LOD1 river flow/rapids map (WATER only; disjoint with GBUFFER L_FringeMain)
       L_RiverSim       = 24, // 256x256 RGBA16F LOD0 2.5D wave/wake sim (WATER only; disjoint with GBUFFER L_FringeNormal)
+      L_WaterParams    = L_InstancePrev, // 21: WaterParams[] SSBO (WATER/WATERFALL only; disjoint with GBUFFER_MOTION)
+      L_WaterVat       = L_FringeMain,   // 23: RGBA16 ST-FLIP VAT array (WATERFALL vertex only; disjoint with GBUFFER/WATER)
+      L_Irradiance     = L_FringeOrm,    // 25: sky irradiance LUT 3x2 RGBA32F (FORWARD/WATER/WATERFALL frag; disjoint with GBUFFER)
       L_VsmPages        = L_Shadow0,
       L_Lights          = L_Shadow1,
       L_TreePoseInstMap = L_MorphId,       // T_OBJ non-bough-cards only (disjoint with Morph)

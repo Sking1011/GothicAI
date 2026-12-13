@@ -36,6 +36,7 @@ static_assert(uint8_t(Material::Multiply)      == EncodeBatchOpt::AlphaMultiply)
 static_assert(uint8_t(Material::Multiply2)     == EncodeBatchOpt::AlphaMultiply2);
 static_assert(uint8_t(Material::Transparent)   == EncodeBatchOpt::AlphaTransparent);
 static_assert(uint8_t(Material::AdditiveLight) == EncodeBatchOpt::AlphaAdditiveLight);
+static_assert(uint8_t(Material::Waterfall)     == EncodeBatchOpt::AlphaWaterfall);
 
 static_assert(uint8_t(DrawCommands::Landscape) == EncodeBatchOpt::DrawTypeLandscape);
 static_assert(uint8_t(DrawCommands::Static)    == EncodeBatchOpt::DrawTypeStatic);
@@ -336,15 +337,20 @@ void DrawCommands::setBindingsImpl(Tempest::Encoder<CommandBuffer>& cmd, const B
       }
     }
 
+  const bool waterPass = (cx.alpha==Material::Water || cx.alpha==Material::Waterfall);
   if(Shaders::options().doMaterialMaps && v==SceneGlobals::V_Main &&
-     (cx.alpha==Material::Solid || cx.alpha==Material::AlphaTest)) {
+     (cx.alpha==Material::Solid || cx.alpha==Material::AlphaTest || waterPass)) {
     if(bindless) {
       if(!st.bindlessMapsBound) {
         cmd.setBinding(L_Normal, buckets.normals());
         cmd.setBinding(L_Orm, buckets.orm());
         st.bindlessMapsBound = true;
         }
-      if(cx.type==Landscape && !st.landscapeBound) {
+      if(cx.alpha==Material::Waterfall) {
+        cmd.setBinding(L_WaterVat, buckets.waterVats());
+        st.riverBound = false; // shares slot 23 (L_RiverFlow)
+        }
+      if(cx.type==Landscape && !waterPass && !st.landscapeBound) {
         cmd.setBinding(L_GrassBorder, scene.grassBorder!=nullptr ? *scene.grassBorder : scene.grassBorderNone);
         cmd.setBinding(L_LandscapeSeam, scene.landscapeSeams!=nullptr ? *scene.landscapeSeams : scene.landscapeSeamsNone);
         st.landscapeBound = true;
@@ -355,11 +361,17 @@ void DrawCommands::setBindingsImpl(Tempest::Encoder<CommandBuffer>& cmd, const B
       if(!sameBucket) {
         cmd.setBinding(L_Normal, !bx.normal.isEmpty() ? bx.normal : Resources::fallbackTexture());
         cmd.setBinding(L_Orm, !bx.orm.isEmpty() ? bx.orm : Resources::fallbackTexture());
-        const bool  on = bx.fringeOn;
-        cmd.setBinding(L_FringeMain,   on ? bx.frAlbedo : Resources::fallbackTexture());
-        cmd.setBinding(L_FringeNormal, on ? bx.frNormal : Resources::fallbackTexture());
-        cmd.setBinding(L_FringeOrm,    on ? bx.frOrm    : Resources::fallbackTexture());
-        st.riverBound        = false; // shares slots 23/24
+        if(cx.alpha==Material::Waterfall) {
+          cmd.setBinding(L_WaterVat, !bx.waterVat.isEmpty() ? bx.waterVat : Resources::fallbackTexture());
+          st.riverBound = false; // shares slot 23 (L_RiverFlow)
+          }
+        if(!waterPass) {
+          const bool  on = bx.fringeOn;
+          cmd.setBinding(L_FringeMain,   on ? bx.frAlbedo : Resources::fallbackTexture());
+          cmd.setBinding(L_FringeNormal, on ? bx.frNormal : Resources::fallbackTexture());
+          cmd.setBinding(L_FringeOrm,    on ? bx.frOrm    : Resources::fallbackTexture());
+          st.riverBound        = false; // shares slots 23/24
+          }
         }
       st.bindlessMapsBound = false;
       }
@@ -370,6 +382,13 @@ void DrawCommands::setBindingsImpl(Tempest::Encoder<CommandBuffer>& cmd, const B
     st.landscapeBound = true;
     st.treePoseBound  = false; // shares slot 27 (L_TreePoses)
     }
+
+  if(v==SceneGlobals::V_Main && waterPass)
+    cmd.setBinding(L_WaterParams, buckets.waterParams());
+
+  if(v==SceneGlobals::V_Main &&
+     (cx.alpha==Material::Transparent || cx.alpha==Material::Water || cx.alpha==Material::Waterfall))
+    cmd.setBinding(L_Irradiance, *scene.irradianceLut);
 
   if(v==SceneGlobals::V_Main && cx.shadowmapReq && !st.shadowBound) {
     cmd.setBinding(L_Shadow0, *scene.shadowMap[0], Resources::shadowSampler());

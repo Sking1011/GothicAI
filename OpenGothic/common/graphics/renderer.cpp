@@ -347,6 +347,7 @@ void Renderer::prepareUniforms(WorldView& wview) {
   wview.setGbuffer(textureCast<const Texture2d&>(gbufDiffuse), textureCast<const Texture2d&>(gbufNormal));
   wview.setSceneImages(textureCast<const Texture2d&>(sceneOpaque), textureCast<const Texture2d&>(sceneDepth), zbuffer);
   wview.setFog(sky.fogLut3D, sky.fogLut3DMs);
+  wview.setIrradianceLut(sky.irradianceLut);
   wview.setWindEnabled(settings.zWindEnabled, settings.windPeriod);
   if(auto* physics = GameServices::inst().physicsWorld())
     wview.setClothWind(physics->clothEnabled(),physics->cloth().windScale());
@@ -1135,6 +1136,9 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
     drawLightFog(cmd, wview);
     frameGraph.recordPass("LightFog", ResSceneLinear | ResDepth, ResLightFog | ResSceneLinear);
     }
+  // Post-water, post-fog scene snapshot so Translucent (mainWaterfall, T_PFX) sees the lake water surface in sceneDepth
+  // and already-fogged water/background in sceneColor.
+  stashSceneAux(cmd);
 
   FrameProfile::Scope translucentTiming(FrameProfile::Zone::EncodeWater);
   wview.simulateGpuParticles(cmd, fId);

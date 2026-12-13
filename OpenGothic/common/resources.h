@@ -132,6 +132,7 @@ class Resources final {
     static const Tempest::Texture2d* loadDefaultTexture();
     static auto                      fallbackImage() -> const Tempest::StorageImage&;
     static auto                      fallbackImage3d() -> const Tempest::StorageImage&;
+    static auto                      fallbackIrradiance() -> const Tempest::StorageImage&;
     // an R32U 1x1x1 image: the VSM page table bound where VSM is off (materials/main.frag reads the cascades then)
     static auto                      fallbackPageTable() -> const Tempest::StorageImage&;
     static Tempest::Texture2d        loadTextureUncached(std::string_view name, bool forceMips = false);
@@ -169,6 +170,9 @@ class Resources final {
       Grass::Params            grass;   // "grass": the ground grows grass (graphics/grass/grassparams.h)
       Material::Layers         layers;  // "ground", "verge", "track": the layers by world position, loaded (graphics/grass/)
       WindowGlow::Params       window;  // "window": the glow is a window's, lit of an evening (graphics/windowglow.h)
+      WaterMaterial::Params    water;   // "water": water/waterfall v2 params (graphics/watermaterial.h)
+      const Tempest::Texture2d* waterFlow = nullptr; // "water.flow": DXT5 flow/foam/soft-edge map
+      const Tempest::Texture2d* waterVat  = nullptr; // "water.vat": lossless RGBA16 ST-FLIP 3D fluid VAT atlas
       Parallax::Params         parallax; // "parallax": height-map POM (graphics/parallax.h, step D4)
       Material::DisplacementMap displacement; // "displacement": Nanite geometric displacement (graphics/displacement.h, Phase 3)
       bool                     present = false; // the material is drawn by its record; not for a record of `grass`, `ground`, `verge`, `track` alone
@@ -176,6 +180,8 @@ class Resources final {
       };
     static MaterialMaps              loadMaterialMaps(std::string_view name);
     static const Tempest::Texture2d* loadMaterialAlbedo(std::string_view name);
+    static bool                      hasWaterMaterial(std::string_view name);
+    static bool                      isWaterfallMaterial(std::string_view name);
     // Loads a custom PBR decal texture (.dds/.png/.tga) relative to content/decals/ or content/materials/.
     static const Tempest::Texture2d* loadDecalTexture(std::string_view relPath, bool isNormal, bool isOrm, bool& outDxt5nm);
     // Quietly loads an optional linear RGBA texture (.dds/.png/.tga) relative to content/materials/; nullptr if absent.
@@ -498,7 +504,7 @@ class Resources final {
     void                  indexMaterialMaps();
     void                  indexMeshOverrides();
     void                  indexCharacterHeads();
-    enum class TextureKind : uint8_t { Color, Normal, Orm };
+    enum class TextureKind : uint8_t { Color, Normal, Orm, WaterVat };
     const Tempest::Texture2d* implLoadMaterialTexture(const std::string& path, TextureKind kind);
     Tempest::Texture2d*   implLoadTexture(std::string_view cname, bool forceMips, bool pinned);
     Tempest::Texture2d    implLoadTextureUncached(std::string_view name, bool forceMips);
@@ -587,7 +593,7 @@ class Resources final {
 
     Tempest::Texture2d fallback, fbZero;
     Tempest::Texture2d fbDefault; // loadDefaultTexture without DEFAULT.TGA, made on the first such material
-    Tempest::StorageImage fbImg, fbImg3d, fbPageTbl;
+    Tempest::StorageImage fbImg, fbImg3d, fbPageTbl, fbIrradiance;
 
     using BindK  = std::tuple<const Skeleton*,const ProtoMesh*>;
     using FontK  = std::tuple<const std::string,FontType,float>;
@@ -715,7 +721,7 @@ class Resources final {
     uint64_t textureJumps = 0, textureJumpsUnresolved = 0;
     double textureJumpSyncMsMax = 0, textureJumpZeroMsMax = 0;
     std::vector<std::shared_ptr<TextureReload>> textureReloads;
-    Tempest::Texture2d texturePlaceholders[3];
+    Tempest::Texture2d texturePlaceholders[4];
     uint64_t textureEpoch = 0, textureClock = 0;
     uint64_t texturesEvicted = 0, texturesReloaded = 0, texturesPromoted = 0, texturesDemoted = 0;
     uint32_t textureSkipMips = 2;
@@ -773,6 +779,9 @@ class Resources final {
       Material::TwoSided twoSided = Material::TwoSided::Off;
       Grass::Params grass;         // `on` with the field
       WindowGlow::Params window;   // `on` with the field
+      WaterMaterial::Params water; // `on` with the field
+      std::string waterFlow;       // "water.flow": DDS DXT5 flowmap path
+      std::string waterVat;        // "water.vat": lossless RGBA16 PNG/DDS VAT atlas path
       Parallax::Params   parallax; // "parallax": height-map POM (scale > 0)
       Displacement::Params displacement; // "displacement": Nanite geometric displacement (scale_cm > 0)
       std::string          displacementHeight; // optional separate linear height map path ("displacement.height")

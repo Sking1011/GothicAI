@@ -576,6 +576,7 @@ void particleSettings(const ParticleFx& actual, const ParticleFx& expected) {
   SAME_PARTICLE_FIELD(mrkTexture); SAME_PARTICLE_FIELD(mrkFadeSpeed); SAME_PARTICLE_FIELD(mrkSize);
   SAME_PARTICLE_FIELD(flockMode); SAME_PARTICLE_FIELD(flockStrength); SAME_PARTICLE_FIELD(useEmittersFOR);
   SAME_PARTICLE_FIELD(timeStartEnd_S); SAME_PARTICLE_FIELD(m_bIsAmbientPFX); SAME_PARTICLE_FIELD(prefferedTime);
+  SAME_PARTICLE_FIELD(softDepth);
 #undef SAME_PARTICLE_FIELD
   require(actual.maxLifetime()==expected.maxLifetime() && actual.maxPps()==expected.maxPps() &&
           actual.effectPrefferedTime()==expected.effectPrefferedTime(),"derived lifetime and emission limits");
@@ -614,8 +615,9 @@ void particleDefinitions(const Fixture& f, const fs::path& baseRoot) {
     {"name":"OWN_TEST_FLIP","base":"FIRE_SMOKE","set":{},"flipbook":{"cols":8,"rows":4,"frames":30,"fps":24,"yaw":true,"steady":true}},
     {"name":"OWN_TEST_FLIP_CHILD","base":"OWN_TEST_FLIP","set":{"velAvg":0.1}}]})");
   textFile(directory/"40-motion.json",R"({"format":1,"effects":[
-    {"name":"OWN_TEST_SPARKS","base":"FIRE_SPARKS","set":{"visOrientation_S":"VELO","visAlphaFunc_S":"ADD"},"curl":{"strength":1.5,"frequency":4,"speed":0.3},"drag":2,"stretch":0.025,"minPixels":1.5,"hdr":{"from":1,"to":9,"edge":0.25}},
-    {"name":"OWN_TEST_SPARKS_CHILD","base":"OWN_TEST_SPARKS","set":{},"drag":3}]})");
+    {"name":"OWN_TEST_SPARKS","base":"FIRE_SPARKS","set":{"visOrientation_S":"VELO","visAlphaFunc_S":"ADD"},"curl":{"strength":1.5,"frequency":4,"speed":0.3},"drag":2,"stretch":0.025,"minPixels":1.5,"softDepth":35,"hdr":{"from":1,"to":9,"edge":0.25}},
+    {"name":"OWN_TEST_SPARKS_CHILD","base":"OWN_TEST_SPARKS","set":{},"drag":3},
+    {"name":"OWN_TEST_SOFT","base":"FIRE_SMOKE","set":{},"softDepth":120}]})");
   textFile(directory/"50-haze.json",R"({"format":1,"effects":[
     {"name":"OWN_TEST_HAZE","base":"FIRE_SMOKE","set":{"visAlphaFunc_S":"BLEND"},"haze":{"shift":3,"cell":5}},
     {"name":"OWN_TEST_LEAN","base":"OWN_TEST_FLIP","set":{},"lean":{"rise":1.8,"max_deg":45,"along":0.3,"grow":0.25,"grow_from":0.16},"wind":0.5},
@@ -628,12 +630,13 @@ void particleDefinitions(const Fixture& f, const fs::path& baseRoot) {
   const auto original=catalog->materialize("FIRE_SMOKE");
   require(original!=nullptr,"base FIRE_SMOKE definition");
   const auto loaded=ParticleContent::load(*catalog,f.content);
-  require(loaded.errors.empty() && loaded.effects.size()==15,"own definitions load in filename and declaration order");
+  require(loaded.errors.empty() && loaded.effects.size()==16,"own definitions load in filename and declaration order");
   const auto& sparks=loaded.motions.at("OWN_TEST_SPARKS_CHILD");
   require(sparks.curlStrength==1.5f && sparks.curlFrequency==4.f && sparks.curlSpeed==0.3f && sparks.drag==3.f &&
-          sparks.stretch==0.025f && sparks.minPixels==1.5f && loaded.motions.at("OWN_TEST_SPARKS").drag==2.f &&
+          sparks.stretch==0.025f && sparks.minPixels==1.5f && sparks.softDepth==35.f &&
+          loaded.motions.at("OWN_TEST_SPARKS").drag==2.f && loaded.motions.at("OWN_TEST_SOFT").softDepth==120.f &&
           sparks.hdrFrom==1.f && sparks.hdrTo==9.f && sparks.hdrEdge==0.25f,
-          "curl, drag, stretch, minPixels and hdr are read and inherited field by field from an own base");
+          "curl, drag, stretch, minPixels, softDepth and hdr are read and inherited field by field from an own base");
   require(loaded.motions.at("OWN_TEST_HAZE").hazeShift==3.f && loaded.motions.at("OWN_TEST_HAZE").hazeCell==5.f,"haze is read");
   {
   const auto& lean=loaded.motions.at("OWN_TEST_LEAN");
@@ -732,7 +735,10 @@ void particleDefinitions(const Fixture& f, const fs::path& baseRoot) {
     {"hdr-field",R"({"name":"OWN_BAD","base":"FIRE_SMOKE","set":{"visAlphaFunc_S":"ADD"},"hdr":{"from":1,"to":9}})"},
     {"haze-field",R"({"name":"OWN_BAD","base":"FIRE_SMOKE","set":{},"haze":{"shift":3}})"},
     {"haze-range",R"({"name":"OWN_BAD","base":"FIRE_SMOKE","set":{},"haze":{"shift":30,"cell":5}})"},
-    {"haze-flipbook",R"({"name":"OWN_BAD","base":"FIRE_SMOKE","set":{},"haze":{"shift":3,"cell":5},"flipbook":{"cols":2,"rows":2,"frames":4,"fps":24}})"}
+    {"haze-flipbook",R"({"name":"OWN_BAD","base":"FIRE_SMOKE","set":{},"haze":{"shift":3,"cell":5},"flipbook":{"cols":2,"rows":2,"frames":4,"fps":24}})"},
+    {"soft-depth-negative",R"({"name":"OWN_BAD","base":"FIRE_SMOKE","set":{},"softDepth":-1})"},
+    {"soft-depth-range",R"({"name":"OWN_BAD","base":"FIRE_SMOKE","set":{},"softDepth":2001})"},
+    {"soft-depth-type",R"({"name":"OWN_BAD","base":"FIRE_SMOKE","set":{},"softDepth":"deep"})"}
     };
   const auto errorsRoot=f.root/"particle-errors";
   for(const auto& [kind,entry]:invalid) {
@@ -804,11 +810,13 @@ void runtimeParticles(Gothic& gothic, const Fixture& f, const fs::path& baseRoot
           flip->visYawAlign && flip->flipSteady && flip->velAvg==0.1f,"an inherited flipbook reaches the native effect, upright cards");
   require(custom->flipFrames==0 && !custom->visYawAlign && !custom->flipSteady,"effects without a flipbook keep the sprite");
   const auto* sparks=gothic.loadParticleFx("OWN_TEST_SPARKS_CHILD");
+  const auto* soft=gothic.loadParticleFx("OWN_TEST_SOFT");
   require(sparks && std::abs(sparks->motion.curlStrength-1.5e-4f)<1e-9f && std::abs(sparks->motion.curlWave-0.04f*6.2831853f)<1e-6f &&
           std::abs(sparks->motion.curlDrift-0.03f)<1e-7f && std::abs(sparks->motion.drag-3e-3f)<1e-8f &&
-          std::abs(sparks->stretchMs-25.f)<1e-4f && sparks->minPixels==1.5f &&
+          std::abs(sparks->stretchMs-25.f)<1e-4f && sparks->minPixels==1.5f && sparks->softDepth==35.f &&
+          soft && soft->softDepth==120.f &&
           sparks->hdrFrom==1.f && sparks->hdrTo==9.f && sparks->hdrEdge==0.25f &&
-          sparks->visOrientation==ParticleFx::Orientation::Velocity,"own motion and hdr reach the native effect in cm and ms");
+          sparks->visOrientation==ParticleFx::Orientation::Velocity,"own motion, softDepth and hdr reach the native effect in cm and ms");
   {
   const auto* lean=gothic.loadParticleFx("OWN_TEST_LEAN");
   const auto* tail=gothic.loadParticleFx("OWN_TEST_TAIL");
@@ -836,8 +844,8 @@ void runtimeParticles(Gothic& gothic, const Fixture& f, const fs::path& baseRoot
   require(haze && haze->hazeShift==3.f && haze->hazeCell==5.f && haze->visMaterial.alpha==Material::Ghost,
           "a haze reaches the native effect as a ghost material");
   require(custom->hazeShift==0 && custom->visMaterial.alpha!=Material::Ghost,"effects without a haze keep their material");
-  require(!custom->motion.active() && custom->stretchMs==0 && custom->minPixels==0 && custom->hdrTo==0 &&
-          custom->hdrEdge==1.f && !original->motion.active(),"base effects and effects without own motion keep the native path");
+  require(!custom->motion.active() && custom->stretchMs==0 && custom->minPixels==0 && custom->softDepth==0 && custom->hdrTo==0 &&
+          custom->hdrEdge==1.f && !original->motion.active() && original->softDepth==0,"base effects and effects without own motion keep the native path");
   {
     require(definitions.effects.contains("PEE"),"the PEE overlay loads from prepared data");
     const auto raw=catalog->materialize("PEE");

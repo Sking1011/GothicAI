@@ -81,26 +81,6 @@ vec3 flatNormal() {
 
 #if !defined(HISTORY_DEPTH)
 #if defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX)
-vec3 mappedNormal(vec3 normal, vec3 dpdx, vec3 dpdy, vec2 duvdx, vec2 duvdy, vec3 tangentNormal) {
-  // Cotangent frame: Gothic meshes have no stored tangents. This also follows
-  // mirrored UVs and uses the same scaled coordinates as all three textures.
-  vec3 n = normalize(normal);
-  vec3 py = cross(dpdy, n);
-  vec3 px = cross(n, dpdx);
-  vec3 t = py * duvdx.x + px * duvdy.x;
-  vec3 b = py * duvdx.y + px * duvdy.y;
-  float len2 = max(dot(t,t), dot(b,b));
-  if(len2 <= 1e-20)
-    return n;
-  return normalize(mat3(t * inversesqrt(len2), b * inversesqrt(len2), n) * tangentNormal);
-  }
-
-vec3 mappedNormal(vec3 normal, vec3 dpdx, vec3 dpdy, vec2 duvdx, vec2 duvdy, vec4 tex) {
-  vec2 xy = tex.ag * 2.0 - 1.0; // DXT5nm: X in alpha, Y in green (linear).
-  vec3 tangentNormal = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy,xy))));
-  return mappedNormal(normal, dpdx, dpdy, duvdx, duvdy, tangentNormal);
-  }
-
 vec2 antitileSlope(uint tId, AntitileCell cell) {
 #if defined(BINDLESS)
   nonuniformEXT uint texId = tId;
@@ -599,6 +579,36 @@ void main() {
   if(sward>-1.5 && ((ground & BK_GRASS)!=0u || sward>0.0))
     grassGround(bucket[bucketId].foliage, shInp.pos, shInp.normal, sward, outDiffuse, outNormal, outOrm);
   }
+#endif
+#if defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX)
+  // Smooth per-pixel rock & shoreline wetting around waterfalls/rapids (worlds/<WORLD>/wet-zones.d/*.json).
+  if(scene.wetZoneCount>0u &&
+     (bucket[bucketId].flags & (BK_FOLIAGE | BK_CROWN | BK_HAIR | BK_EYE | BK_STRAND))==0u &&
+     bucket[bucketId].emissive<=0.0) {
+    float wet = 0.0;
+    const uint nZones = min(scene.wetZoneCount, WET_ZONE_MAX);
+    for(uint zi=0u; zi<nZones; ++zi) {
+      const vec4 z0 = scene.wetZone[zi*2u + 0u];
+      const vec4 z1 = scene.wetZone[zi*2u + 1u];
+      const vec3 d  = shInp.pos - z0.xyz;
+      const float dr = length(d.xz) - z0.w;
+      const float dy = abs(d.y) - z1.x;
+      const float sd = max(dr, dy);
+      const float zWet = (1.0 - smoothstep(-z1.y * 0.25, z1.y, sd)) * z1.z;
+      wet = max(wet, zWet);
+      }
+    if(wet>0.005) {
+      const vec3  wp   = shInp.pos * 0.0075;
+      const float wN   = 0.5 + 0.5 * (sin(wp.x * 2.1 + cos(wp.z * 1.9 + wp.y * 1.3)) * 0.6 +
+                                      sin(wp.z * 4.7 - wp.y * 3.1 + wp.x * 2.3) * 0.4);
+      const float wEff = clamp(wet * (0.72 + 0.42 * wN), 0.0, 1.0);
+      outDiffuse.rgb *= mix(1.0, 0.54, wEff);
+      const float baseRough = outOrm.a>0.5 ? outOrm.g : 0.92;
+      outOrm.g = mix(baseRough, 0.34, wEff);
+      if(wEff>0.06)
+        outOrm.a = max(outOrm.a, 1.0);
+      }
+    }
 #endif
 #endif
 

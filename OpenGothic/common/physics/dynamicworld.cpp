@@ -638,6 +638,14 @@ void DynamicWorld::setBuoyancyEnabled(bool enabled) {
   world->setBuoyancyEnabled(enabled);
   }
 
+void DynamicWorld::setWaterVelocityField(std::shared_ptr<const WaterVelocityField> field) {
+  world->setWaterVelocityField(std::move(field));
+  }
+
+WaterVelocityField::Sample DynamicWorld::waterVelocityAt(const Tempest::Vec3& posCm) const {
+  return world->sampleWaterVelocity(posCm);
+  }
+
 void DynamicWorld::setItemWakeEnabled(bool enabled) {
   world->setItemWakeEnabled(enabled);
   }

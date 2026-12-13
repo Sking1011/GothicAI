@@ -228,6 +228,34 @@ void Resources::indexMaterialMaps() {
       else
         maps.turbidityDepth = float(depth->value.GetDouble());
       }
+    auto pathInLossless = [&](const rapidjson::Value& object, const char* field, std::string& out) {
+      const auto it = object.FindMember(field);
+      if(it==object.MemberEnd())
+        return true;
+      if(!it->value.IsString())
+        return false;
+      const std::string name(it->value.GetString(), it->value.GetStringLength());
+      const auto relative = std::filesystem::path(name);
+      if(name.empty() || name.find('\0')!=std::string::npos || relative.is_absolute() ||
+         (!FileExt::hasExt(name,"PNG") && !FileExt::hasExt(name,"DDS")))
+        return false;
+      for(const auto& component:relative)
+        if(component=="..")
+          return false;
+      out = (root/relative).lexically_normal().string();
+      return true;
+      };
+    // Water and waterfall v2 parameters (graphics/watermaterial.h): kind, flowmap, VAT, soft edge, wave scale, absorption.
+    if(const auto water = entry.value.FindMember("water"); water!=entry.value.MemberEnd()) {
+      if(!WaterMaterial::parse(water->value, maps.water, maps.waterFlow, maps.waterVat,
+                               [&](const rapidjson::Value& obj, const char* field, std::string& dst) {
+                                 return pathIn(obj, field, dst);
+                                 },
+                               [&](const rapidjson::Value& obj, const char* field, std::string& dst) {
+                                 return pathInLossless(obj, field, dst);
+                                 }))
+        valid = false;
+      }
     // Embers and glowing wood: the material gives off its own albedo colour times this, where the ORM's alpha
     // (DXT5) marks it; it slowly breathes (main.frag, mainGBuffer) and is added by the ambient pass.
     if(const auto emissive = entry.value.FindMember("emissive"); emissive!=entry.value.MemberEnd()) {
@@ -646,7 +674,9 @@ const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, Tex
   LoadProbe::Vobs::Scope probe("texture_request");
   if(path.empty())
     return nullptr;
-  const auto key = (kind==TextureKind::Normal ? "normal:" : kind==TextureKind::Orm ? "orm:" : "color:")+path;
+  const auto key = (kind==TextureKind::Normal ? "normal:" :
+                    kind==TextureKind::Orm ? "orm:" :
+                    kind==TextureKind::WaterVat ? "vat:" : "color:")+path;
   if(auto it = materialTextureCache.find(key); it!=materialTextureCache.end())
     return it->second.get();
   std::unique_ptr<Texture2d> texture;
@@ -654,14 +684,19 @@ const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, Tex
   LoadProbe::Startup::Scope startupProbe(LoadProbe::Startup::Texture);
   const auto probeT = LoadProbe::now();
   try {
-    TextureData data=decodeBaseTexture(path,false,textureLoadSkip(false));
-    if(data.pixmap.format()!=TextureFormat::DXT5 && (kind==TextureKind::Normal || data.pixmap.format()!=TextureFormat::DXT1)) {
-      Log::e("materials: unsupported DDS format in \"",path,"\"");
+    const bool isVat = (kind==TextureKind::WaterVat);
+    TextureData data=decodeBaseTexture(path,false,isVat ? 0u : textureLoadSkip(false));
+    const auto fmt = data.pixmap.format();
+    const bool okFmt = isVat
+        ? (fmt==TextureFormat::RGBA16 || fmt==TextureFormat::RGBA8 || fmt==TextureFormat::DXT5)
+        : (fmt==TextureFormat::DXT5 || (kind!=TextureKind::Normal && fmt==TextureFormat::DXT1));
+    if(!okFmt) {
+      Log::e("materials: unsupported format in \"",path,"\"");
       } else {
-      data.useMipmap=data.pixmap.mipCount()>1;
+      data.useMipmap = isVat ? false : (data.pixmap.mipCount()>1);
       data.source=path;
       texture=std::make_unique<Texture2d>(device().texture(data.pixmap,data.useMipmap));
-      trackTexture(texture.get(),data,kind,false);
+      trackTexture(texture.get(),data,kind,isVat);
       textureRecords.at(texture.get()).sourceKind=TextureSource::Material;
       }
     }
@@ -1150,8 +1185,8 @@ void Resources::implTextureDemand(const Material& material, TextureCategory cate
   // the fringe's maps are asked at the density of its material: finer than the layer's own tile needs, never coarser.
   // The maps of the ground's two layers (Material::layers) as well: of the meadow and of the road with its verge
   const auto& ground=material.layers;
-  std::array<const Texture2d*,28+2*Grass::MaxCarpetSlices> maps={
-                                        material.tex,material.normal,material.orm,
+  std::array<const Texture2d*,29+2*Grass::MaxCarpetSlices> maps={
+                                        material.tex,material.normal,material.orm,material.waterVat,
                                         material.fringe.albedo,material.fringe.normal,material.fringe.orm,
                                         material.wrinkle.mask,material.wrinkle.normal,material.wrinkle.orm,
                                         material.detailNormal.normal,
@@ -1162,8 +1197,8 @@ void Resources::implTextureDemand(const Material& material, TextureCategory cate
                                         ground.loose[0],ground.loose[1],ground.loose[2],
                                         ground.ribbon[0],ground.ribbon[1],ground.ribbon[2]};
   for(size_t i=0; i<Grass::MaxCarpetSlices; ++i) {
-    maps[28+2*i]   = ground.carpetAlbedo[i];
-    maps[28+2*i+1] = ground.carpetNormal[i];
+    maps[29+2*i]   = ground.carpetAlbedo[i];
+    maps[29+2*i+1] = ground.carpetNormal[i];
     }
   const auto unique=[&](const Texture2d* texture, size_t index) {
     for(size_t i=0;i<index && i<maps.size();++i)
@@ -1478,6 +1513,7 @@ void Resources::updateTextures(ChunkResidency* residency) {
       Pixmap placeholder(1,1,TextureFormat::RGBA8);
       const std::array<uint8_t,4> color=record->kind==TextureKind::Normal ? std::array<uint8_t,4>{128,128,255,128} :
                                         record->kind==TextureKind::Orm ? std::array<uint8_t,4>{255,255,0,255} :
+                                        record->kind==TextureKind::WaterVat ? std::array<uint8_t,4>{128,128,128,0} :
                                                                        std::array<uint8_t,4>{255,255,255,255};
       std::memcpy(placeholder.data(),color.data(),color.size());
       neutral=resources.dev->texture(placeholder,false);
@@ -1761,9 +1797,41 @@ Resources::MaterialMaps Resources::loadMaterialMaps(std::string_view name) {
       }
     }
   ret.window = files.window;
+  ret.water  = files.water;
+  if(!files.waterFlow.empty())
+    ret.waterFlow = inst->implLoadMaterialTexture(files.waterFlow, TextureKind::Orm);
+  if(!files.waterVat.empty())
+    ret.waterVat = inst->implLoadMaterialTexture(files.waterVat, TextureKind::WaterVat);
   ret.present = !files.grassOnly;
   ret.hasAlbedo = !files.albedo.empty();
   return ret;
+  }
+
+bool Resources::hasWaterMaterial(std::string_view name) {
+  if(inst==nullptr || name.empty())
+    return false;
+  std::lock_guard<std::recursive_mutex> g(inst->sync);
+  if(inst->materialMaps.empty())
+    return false;
+  std::string key(name);
+  for(auto& c:key)
+    c = char(std::toupper(uint8_t(c)));
+  const auto it = inst->materialMaps.find(key);
+  return it!=inst->materialMaps.end() && it->second.water.on;
+  }
+
+bool Resources::isWaterfallMaterial(std::string_view name) {
+  if(inst==nullptr || name.empty())
+    return false;
+  std::lock_guard<std::recursive_mutex> g(inst->sync);
+  if(inst->materialMaps.empty())
+    return false;
+  std::string key(name);
+  for(auto& c:key)
+    c = char(std::toupper(uint8_t(c)));
+  const auto it = inst->materialMaps.find(key);
+  return it!=inst->materialMaps.end() && it->second.water.on &&
+         it->second.water.kind==WaterMaterial::Kind::Waterfall;
   }
 
 const Texture2d* Resources::loadDecalTexture(std::string_view relPath, bool isNormal, bool isOrm, bool& outDxt5nm) {

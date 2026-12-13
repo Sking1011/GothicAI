@@ -115,6 +115,8 @@ void DrawBuckets::fillBucketPub(const Bucket& b, BucketPub& pb) {
     pb.normal = b.mat.normal->shared();
   if(b.mat.orm!=nullptr)
     pb.orm = b.mat.orm->shared();
+  if(b.mat.waterVat!=nullptr)
+    pb.waterVat = b.mat.waterVat->shared();
   if(b.mat.hasFringe()) {
     pb.frAlbedo = b.mat.fringe.albedo->shared();
     pb.frNormal = b.mat.fringe.normal->shared();
@@ -318,9 +320,10 @@ const std::vector<DrawBuckets::Bucket>& DrawBuckets::buckets() const {
   return bucketsCpu;
   }
 
-const DescriptorArray& DrawBuckets::textures() const { return textureDesc[currentFrame].arrays[0]; }
-const DescriptorArray& DrawBuckets::normals() const  { return textureDesc[currentFrame].arrays[1]; }
-const DescriptorArray& DrawBuckets::orm() const      { return textureDesc[currentFrame].arrays[2]; }
+const DescriptorArray& DrawBuckets::textures()  const { return textureDesc[currentFrame].arrays[0]; }
+const DescriptorArray& DrawBuckets::normals()   const { return textureDesc[currentFrame].arrays[1]; }
+const DescriptorArray& DrawBuckets::orm()       const { return textureDesc[currentFrame].arrays[2]; }
+const DescriptorArray& DrawBuckets::waterVats() const { return textureDesc[currentFrame].arrays[3]; }
 
 const DescriptorArray& DrawBuckets::vbo() const {
   const auto& bank = textureDesc[currentFrame];
@@ -445,11 +448,13 @@ void DrawBuckets::updateBindlessArrays(bool updateBuffers, uint8_t fId) {
   auto& tex=textureSlots[0];
   auto& normal=textureSlots[1];
   auto& orm=textureSlots[2];
+  auto& waterVat=textureSlots[3];
   for(auto& i:bucketsCpu) {
     tex.push_back(i.mat.tex);
     if(Shaders::options().doMaterialMaps) {
       normal.push_back(i.mat.normal!=nullptr ? i.mat.normal : &Resources::fallbackTexture());
       orm.push_back(i.mat.orm!=nullptr ? i.mat.orm : &Resources::fallbackTexture());
+      waterVat.push_back(i.mat.waterVat!=nullptr ? i.mat.waterVat : &Resources::fallbackTexture());
       }
     }
 
@@ -471,9 +476,10 @@ void DrawBuckets::updateBindlessArrays(bool updateBuffers, uint8_t fId) {
     }
 
   // avoid shader linking stutter in vulkan
-  tex    .resize(roundup(tex.size()));
-  normal .resize(roundup(normal.size()));
-  orm    .resize(roundup(orm.size()));
+  tex     .resize(roundup(tex.size()));
+  normal  .resize(roundup(normal.size()));
+  orm     .resize(roundup(orm.size()));
+  waterVat.resize(roundup(waterVat.size()));
 
   textureUsers.clear();
   for(uint8_t array=0;array<textureSlots.size();++array)
@@ -545,6 +551,8 @@ bool DrawBuckets::commit(Encoder<CommandBuffer>& cmd, uint8_t fId) {
 
   std::vector<BucketGpu> bucket;
   std::vector<StaticMesh::TreeHiZBounds> treeBounds;
+  std::vector<WaterMaterial::GpuParams> waterParamsList;
+  waterParamsList.emplace_back(); // entry 0: default/legacy water parameters
   uint32_t diffuseFrames=uint32_t(bucketsCpu.size());
   for(auto& i:bucketsCpu)
     if(i.mat.hasFrameAnimation())
@@ -585,6 +593,22 @@ bool DrawBuckets::commit(Encoder<CommandBuffer>& cmd, uint8_t fId) {
         bx.meshletSpheres = spheres.place(*i.staticMesh);
       if(i.staticMesh->morph.anim!=nullptr)
         bx.flags |= BK_MORPH;
+      else if(i.mat.water.on && (i.mat.alpha==Material::Water || i.mat.alpha==Material::Waterfall)) {
+        bx.uvScale = i.mat.uvScale;
+        if(i.mat.normal!=nullptr)
+          bx.flags |= BK_NORMAL;
+        if(i.mat.orm!=nullptr)
+          bx.flags |= BK_ORM;
+        if(i.mat.hasMaterialMaps())
+          bx.flags |= BK_MATERIAL_MAPS;
+        const float grow = i.mat.maxWaterDisplacementCm();
+        if(grow>0.f) {
+          bx.bbox[0]    -= Vec4(grow, grow, grow, 0.f);
+          bx.bbox[1]    += Vec4(grow, grow, grow, 0.f);
+          bx.bboxRadius += grow;
+          bx.dispMaxCm   = grow;
+          }
+        }
       else if(i.mat.alpha==Material::Solid || i.mat.alpha==Material::AlphaTest) {
         bx.uvScale = i.mat.uvScale;
         if(i.mat.normal!=nullptr)
@@ -868,6 +892,10 @@ bool DrawBuckets::commit(Encoder<CommandBuffer>& cmd, uint8_t fId) {
       }
     if(i.mat.alpha==Material::Water)
       bx.flags |= BK_WATER;
+    if(i.mat.water.on && (i.mat.alpha==Material::Water || i.mat.alpha==Material::Waterfall)) {
+      bx.emberAuto = uint32_t(waterParamsList.size());
+      waterParamsList.push_back(WaterMaterial::packGpu(i.mat.water, i.mat.normal!=nullptr, i.mat.orm!=nullptr, i.mat.waterVat!=nullptr));
+      }
     if(i.mat.isWaterfallBody())
       bx.flags |= BK_WATERFALL;
     else if(i.mat.isWaterfallFoam())
@@ -903,6 +931,9 @@ bool DrawBuckets::commit(Encoder<CommandBuffer>& cmd, uint8_t fId) {
   Resources::recycle(std::move(treeHiZBoundsGpu));
   treeHiZBoundsGpu = device.ssbo(Uninitialized,treeBounds.size()*sizeof(treeBounds[0]));
   treeHiZBoundsGpu.updateAsync(treeBounds.data(),0,treeBounds.size()*sizeof(treeBounds[0]));
+  Resources::recycle(std::move(waterParamsGpu));
+  waterParamsGpu = device.ssbo(Uninitialized,waterParamsList.size()*sizeof(waterParamsList[0]));
+  waterParamsGpu.updateAsync(waterParamsList.data(),0,waterParamsList.size()*sizeof(waterParamsList[0]));
 
   updateBindlessArrays(true,fId);
   if(MeshLevels::vsmFrameStatsEnabled() && Shaders::isVsmSupported())

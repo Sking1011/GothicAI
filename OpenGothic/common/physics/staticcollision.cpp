@@ -103,7 +103,9 @@ void StaticCollision::pack(const asset::WorldMesh& mesh) {
     auto& sm = pkg.subMeshes[i];
     if(!sm.material.disable_collision && sm.iboLength>0) {
       if(sm.material.group==asset::MaterialGroup::WATER) {
-        water->addIndex(pkg.indices,sm.iboOffset,sm.iboLength,sm.material.group);
+        // Vertical waterfall sheets must not enter C_Water buoyancy even if a world mesh forgot disable_collision.
+        if(!Resources::isWaterfallMaterial(sm.material.texture) && sm.material.name!="OWODWFALL_WATERFALL_01")
+          water->addIndex(pkg.indices,sm.iboOffset,sm.iboLength,sm.material.group);
         } else {
         land ->addIndex(pkg.indices,sm.iboOffset,sm.iboLength,sm.material.group,sectors[i].c_str());
         }

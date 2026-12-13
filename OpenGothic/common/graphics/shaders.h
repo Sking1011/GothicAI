@@ -235,6 +235,7 @@ class Shaders {
       bool                    bindless     = false;
       bool                    trivial        = false;
       bool                    twoSided       = false;
+      bool                    pfx6Way        = false;
       bool                    waterfallDepth = false;
       Bough                   bough          = Bough::None;
       };

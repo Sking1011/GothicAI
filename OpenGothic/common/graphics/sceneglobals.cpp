@@ -255,6 +255,17 @@ void SceneGlobals::setHouses(const std::vector<HouseLights::House>& houses) {
     }
   }
 
+void SceneGlobals::setWetZones(const std::vector<WetZones::Zone>& zones) {
+  const size_t count = std::min(zones.size(), WetZones::MaxZones);
+  uboGlobalCpu.wetZoneCount = uint32_t(count);
+  for(size_t i=0; i<count; ++i) {
+    float v[8] = {};
+    WetZones::pack(zones[i], v);
+    uboGlobalCpu.wetZone[i*2+0] = Tempest::Vec4(v[0], v[1], v[2], v[3]);
+    uboGlobalCpu.wetZone[i*2+1] = Tempest::Vec4(v[4], v[5], v[6], v[7]);
+    }
+  }
+
 void SceneGlobals::setFoliageActors(const Tempest::Vec4* actors, uint32_t count) {
   const uint32_t n = (actors!=nullptr && FoliageActors::enabled())
                      ? std::min<uint32_t>(count, uint32_t(FoliageActors::MaxActors)) : 0u;
@@ -589,6 +600,10 @@ void SceneGlobals::setFog(const Tempest::StorageImage* lut, const Tempest::Stora
 
 void SceneGlobals::setFogOcclusion(const Tempest::StorageImage* occlusion) {
   fogOcclusion = (occlusion==nullptr || occlusion->isEmpty()) ? &Resources::fallbackImage() : occlusion;
+  }
+
+void SceneGlobals::setIrradianceLut(const Tempest::StorageImage* lut) {
+  irradianceLut = (lut==nullptr || lut->isEmpty()) ? &Resources::fallbackIrradiance() : lut;
   }
 
 void SceneGlobals::setShadowMap(const Tempest::Texture2d* tex[]) {

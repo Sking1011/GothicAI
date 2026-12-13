@@ -55,15 +55,20 @@ RASTER_BATCH = 3_000_000      # candidate (triangle, cell) pairs per batch of th
 
 def resolve_base(given: str | None) -> Path:
     """--base, else OPENGOTHIC_BASE, else the newest directory with base.json under ~/.cache/gothic-ai/base."""
+    def worlds_root(p: Path) -> Path:
+        if not (p / 'worlds').is_dir() and (p / 'content' / 'worlds').is_dir():
+            return p / 'content'
+        return p
+
     if given:
-        return Path(given).expanduser()
+        return worlds_root(Path(given).expanduser())
     if os.environ.get('OPENGOTHIC_BASE'):
-        return Path(os.environ['OPENGOTHIC_BASE']).expanduser()
+        return worlds_root(Path(os.environ['OPENGOTHIC_BASE']).expanduser())
     cache = Path.home() / '.cache' / 'gothic-ai' / 'base'
     found = [p for p in cache.iterdir() if (p / 'base.json').is_file()] if cache.is_dir() else []
     if not found:
         raise SystemExit('no base: pass --base or set OPENGOTHIC_BASE')
-    return max(found, key=lambda p: (p / 'base.json').stat().st_mtime)
+    return worlds_root(max(found, key=lambda p: (p / 'base.json').stat().st_mtime))
 
 
 @dataclass

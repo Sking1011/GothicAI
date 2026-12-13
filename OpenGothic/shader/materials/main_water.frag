@@ -5,6 +5,8 @@
 
 #include "materials_common.glsl"
 #include "water/gerstner_wave.glsl"
+#include "water/water_flow.glsl"
+#include "water/water_boil.glsl"
 #include "water/water_shore.glsl"
 #include "water/river_flow.glsl"
 #include "common/env_field.glsl"
@@ -67,8 +69,8 @@ WaterDepthSample underWaterColorDepth(vec3 normal, float refractScale) {
   return s;
   }
 
-vec3 waterScatter(vec3 back, vec3 normal, float len) {
-  vec3  transmittance = waterTransmittance(len);
+vec3 waterScatter(vec3 back, vec3 normal, float len, vec3 absorption, float absorptionDepthCm) {
+  vec3  transmittance = waterAbsorptionTransmittance(len, absorption, absorptionDepthCm);
   // note: less sun light and less obsevable light
   transmittance = transmittance*transmittance;
 
@@ -78,7 +80,8 @@ vec3 waterScatter(vec3 back, vec3 normal, float len) {
   }
 
 vec4 waterShading(vec4 t, const vec3 normal, float shadow, float minLength, float waveAmp,
-                  bool shoreOn, float riverFlowMask, out float outReflMask) {
+                  bool shoreOn, float riverFlowMask, vec3 absorption, float absorptionDepthCm,
+                  out float outReflMask) {
   outReflMask = 1.0;
   const bool underWater = (scene.underWater!=0);
 
@@ -115,7 +118,7 @@ vec4 waterShading(vec4 t, const vec3 normal, float shadow, float minLength, floa
     bedColor = applyWaterCaustics(bedColor, ds.bedPos, ds.vertDepth, camDist, minLength, shadow);
     }
 
-  vec3 color = waterScatter(bedColor, normal, ds.rayDepth) * (1.0-f);
+  vec3 color = waterScatter(bedColor, normal, ds.rayDepth, absorption, absorptionDepthCm) * (1.0-f);
   if(shoreOn) {
     const float       camDist = length(shInp.pos - camPos.xyz);
     const ShoreResult sh      = evalWaterShore(shInp.pos, normal, ds.rayDepth, ds.vertDepth,
@@ -134,27 +137,148 @@ void mainWater(vec4 t) {
   const float waveMaxAmplitude = bucket[bucketId].waveMaxAmplitude;
   const float turbidity        = bucket[bucketId].turbidity;
   const float turbidityDepth   = bucket[bucketId].turbidityDepth;
+  const uint  waterId          = bucket[bucketId].emberAuto;
   // Water in a pot (it has a turbidity) ripples at the pot's scale: the sea's waves, 25 times smaller and slower.
   const float rippleScale      = turbidity>0.0 ? 25.0 : 1.0;
-  const float waveAmp          = waveAmplitude(waveMaxAmplitude);
+  float       waveAmp          = waveAmplitude(waveMaxAmplitude);
 
-  vec3 lx = dFdx(shInp.pos), ly = dFdy(shInp.pos);
-  float minLength = max(length(lx),length(ly));
+  const vec3  lx = dFdx(shInp.pos), ly = dFdy(shInp.pos);
+  const float minLength = max(length(lx),length(ly));
 
-  Wave wx = wave(shInp.pos*rippleScale, minLength*rippleScale, waveIterationsHigh, waveAmp);
+  const vec3  macroN = normalize(shInp.normal);
+  vec3  surfNormal        = macroN;
+  vec3  absorption        = vec3(4.0, 2.0, 1.0);
+  float absorptionDepthCm = 5000.0;
+  float roughness         = turbidity>0.0 ? PotWaterRoughness : WaterRoughness;
+  float flowFoam          = 0.0;
+  float rawFlowFoam       = 0.0;
+  float bowlEdge          = 0.0;
+  float scatterK          = 0.0;
+
+  if(waterId!=0u) {
+    const WaterParams wp = waterParams[waterId];
+    absorption        = vec3(wp.absorptionR, wp.absorptionG, wp.absorptionB);
+    absorptionDepthCm = wp.absorptionDepthCm;
+    roughness         = wp.roughness;
+    scatterK          = wp.foamScatter;
+
+    // Bypass amplitudeMin = 10 cm when WaterParams drives waveScale (0 keeps streams/calm pools flat).
+    const float baseAmp = waveMaxAmplitude>0.0 ? waveMaxAmplitude * 0.5 : 18.0;
+    waveAmp             = wp.waveScale * baseAmp;
+    if(waveAmp>0.001) {
+      Wave wx = wave(shInp.pos*rippleScale, minLength*rippleScale, waveIterationsHigh, waveAmp);
+      // Reorient wx.normal (relative to +Y) onto macroN so 3D boil dome & radial wave slopes are preserved.
+      const float mSign = macroN.y<0.0 ? -1.0 : 1.0;
+      const vec3  mN    = macroN * mSign;
+      const vec3  tRnm  = vec3(mN.xz, mN.y + 1.0);
+      const vec3  uRnm  = vec3(-wx.normal.xz, wx.normal.y);
+      const vec3  rRnm  = tRnm * (dot(tRnm, uRnm) / max(tRnm.z, 1e-4)) - uRnm;
+      surfNormal = normalize(vec3(rRnm.x, rRnm.z, rRnm.y)) * mSign;
+      }
+#if defined(MATERIAL_MAPS)
+    const vec2 detailUv = shInp.uv * wp.detailUvScale;
+    const vec2 duvdx    = dFdx(detailUv);
+    const vec2 duvdy    = dFdy(detailUv);
+#if defined(BINDLESS)
+    nonuniformEXT uint tId = bucketId;
+#else
+    const uint tId = 0u;
+#endif
+    vec4 flow = vec4(0.5, 0.5, 0.0, 0.0);
+    if((wp.flags & WF_HAS_FLOW)!=0u) {
+      if(shInp.uv.x>=0.0 && shInp.uv.x<=1.0 && shInp.uv.y>=0.0 && shInp.uv.y<=1.0) {
+        flow        = texture(sampler2D(textureOrm[tId], samplerMain), shInp.uv);
+        rawFlowFoam = clamp(flow.b * wp.foamStrength, 0.0, 1.0);
+        flowFoam    = rawFlowFoam;
+        bowlEdge    = flow.a;
+        if(wp.boilHeightCm>0.001 && bowlEdge>0.001) {
+          const ivec2 flowSz = textureSize(sampler2D(textureOrm[tId], samplerMain), 0);
+          const vec2  uvDx   = dFdx(shInp.uv);
+          const vec2  uvDy   = dFdy(shInp.uv);
+          const float uvDet  = dot(macroN, cross(lx, ly));
+          if(flowSz.x>=4 && flowSz.y>=4 && abs(uvDet)>1e-20) {
+            const float tBoil = float(scene.tickCount32 % 1000000u) * 0.001;
+            const float hPx   = waterBoilUvHeight(textureLodOffset(sampler2D(textureOrm[tId], samplerMain), shInp.uv, 0.0, ivec2( 1,  0)), wp.boilHeightCm, tBoil);
+            const float hMx   = waterBoilUvHeight(textureLodOffset(sampler2D(textureOrm[tId], samplerMain), shInp.uv, 0.0, ivec2(-1,  0)), wp.boilHeightCm, tBoil);
+            const float hPy   = waterBoilUvHeight(textureLodOffset(sampler2D(textureOrm[tId], samplerMain), shInp.uv, 0.0, ivec2( 0,  1)), wp.boilHeightCm, tBoil);
+            const float hMy   = waterBoilUvHeight(textureLodOffset(sampler2D(textureOrm[tId], samplerMain), shInp.uv, 0.0, ivec2( 0, -1)), wp.boilHeightCm, tBoil);
+            const float dhdu  = (hPx - hMx) * 0.5 * float(flowSz.x);
+            const float dhdv  = (hPy - hMy) * 0.5 * float(flowSz.y);
+            const vec3  gu    = cross(ly, macroN) * uvDx.x + cross(macroN, lx) * uvDy.x;
+            const vec3  gv    = cross(ly, macroN) * uvDx.y + cross(macroN, lx) * uvDy.y;
+            vec3 gradH = (gu * dhdu + gv * dhdv) / uvDet;
+            const float gLen  = length(gradH);
+            if(gLen>1.2)
+              gradH *= 1.2 / gLen;
+            surfNormal = normalize(surfNormal - gradH);
+            }
+          }
+        }
+      }
+    if((wp.flags & WF_HAS_NORMAL)!=0u || (wp.flags & WF_HAS_FLOW)!=0u) {
+      vec2 uv0, uv1;
+      float blend;
+      const vec2 flowVel = flow.rg * 2.0 - 1.0;
+      const float phaseNoise = interleavedGradientNoise(floor(shInp.pos.xz * 0.02)) * 0.25;
+      waterDualPhase(detailUv, flowVel, wp.flowSpeed, wp.flowDistort, phaseNoise, uv0, uv1, blend);
+      if((wp.flags & WF_HAS_NORMAL)!=0u) {
+        const vec4 nm0 = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv0, duvdx*scene.mipGradScale, duvdy*scene.mipGradScale);
+        const vec4 nm1 = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv1, duvdx*scene.mipGradScale, duvdy*scene.mipGradScale);
+        const vec2 xy0 = nm0.ag * 2.0 - 1.0;
+        const vec2 xy1 = nm1.ag * 2.0 - 1.0;
+        const float normalWt = (wp.flags & WF_HAS_FLOW)!=0u ? bowlEdge : 1.0;
+        vec2 xy = mix(xy0, xy1, blend) * normalWt;
+        // Outward-propagating plunge-pool ripples driven by ST-FLIP flow direction & core distance (works for 1..N streams)
+        if((wp.flags & WF_HAS_FLOW)!=0u && bowlEdge>0.01) {
+          const float fLen = length(flowVel);
+          if(fLen>0.04) {
+            const vec2  outDir   = flowVel / fLen;
+            const float distCore = 1.0 - bowlEdge;
+            const float tRip     = float(scene.tickCount32 % 1000000u) * 0.001;
+            const float phaseJit = dot(xy0 + xy1, vec2(0.85, -0.75));
+            const float ring     = (cos(distCore * 38.0 - tRip * 7.6 + phaseJit) * 0.62 +
+                                    cos(distCore * 74.0 - tRip * 11.8 - phaseJit * 0.7) * 0.38);
+            const float ringEnv  = smoothstep(0.02, 0.20, bowlEdge) * smoothstep(0.02, 0.16, distCore) * (1.0 - rawFlowFoam * 0.50);
+            xy += outDir * (ring * 0.28 * ringEnv);
+            }
+          }
+        const vec3 tn = vec3(xy, sqrt(max(0.05, 1.0 - min(dot(xy, xy), 0.95))));
+        surfNormal = mappedNormal(surfNormal, lx, ly, duvdx, duvdy, tn);
+        }
+      if(rawFlowFoam>0.001) {
+        // Two-octave lacy Voronoi foam breakup: solid frothy boil at core, crisp lace web & drifting wisps outward.
+        const vec3 fa0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0, duvdx*scene.mipGradScale, duvdy*scene.mipGradScale).rgb;
+        const vec3 fa1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1, duvdx*scene.mipGradScale, duvdy*scene.mipGradScale).rgb;
+        const vec3 fb0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0 * 2.35, duvdx*2.35*scene.mipGradScale, duvdy*2.35*scene.mipGradScale).rgb;
+        const vec3 fb1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1 * 2.35, duvdx*2.35*scene.mipGradScale, duvdy*2.35*scene.mipGradScale).rgb;
+        const float lace = mix(fa0.r, fa1.r, blend);
+        const float fine = mix(fb0.g, fb1.g, blend);
+        const float pat  = lace * 0.72 + fine * 0.28;
+        const float lo   = clamp(0.66 - rawFlowFoam * 0.64, 0.0, 0.74);
+        const float hi   = clamp(lo + 0.20, 0.05, 0.98);
+        const float boilTex = clamp(pat * 0.72 + fine * 0.45, 0.0, 1.0);
+        const float core    = smoothstep(0.58, 0.94, rawFlowFoam) * smoothstep(0.14, 0.72, boilTex) * 0.90;
+        flowFoam = clamp(max(smoothstep(lo, hi, pat) * smoothstep(0.02, 0.20, rawFlowFoam), core), 0.0, 1.0);
+        }
+      }
+#endif
+    } else {
+    Wave wx = wave(shInp.pos*rippleScale, minLength*rippleScale, waveIterationsHigh, waveAmp);
+    surfNormal = wx.normal;
+    }
 
   if(gl_FrontFacing) {
     // BROKEN: water mesh is two sided
-    wx.normal = -wx.normal;
+    surfNormal = -surfNormal;
     }
 
   const bool  shoreOn = ((scene.viewFlags2 & VF2_WATER_SHORE) != 0u) && (turbidity <= 0.0) && (scene.underWater == 0);
-  const bool  wfOn    = ((scene.viewFlags2 & VF2_WATERFALLS)  != 0u) && (turbidity <= 0.0) && (scene.underWater == 0);
-  const bool  riverOn = ((scene.viewFlags2 & VF2_RIVER_FLOW)  != 0u) && (turbidity <= 0.0) && (scene.underWater == 0);
+  const bool  wfOn    = ((scene.viewFlags2 & VF2_WATERFALLS)  != 0u) && (turbidity <= 0.0) && (scene.underWater == 0) && (waterId == 0u);
+  const bool  riverOn = ((scene.viewFlags2 & VF2_RIVER_FLOW)  != 0u) && (turbidity <= 0.0) && (scene.underWater == 0) && (waterId == 0u);
   const float shadow  = scene.underWater==0 ? sunShadow(shInp.pos, normalize(shInp.normal)) : 0.0;
   const float camDist = length(shInp.pos - scene.camPos);
 
-  if(shoreOn) {
+  if(shoreOn && waterId==0u) {
     // Calm Gerstner wave ripples smoothly as water shoals right against the shoreline.
     const float d0 = texelFetch(gbufferDepth, ivec2(gl_FragCoord.xy), 0).r;
     const vec2  fc = (gl_FragCoord.xy*scene.screenResInv)*2.0-vec2(1.0);
@@ -162,58 +286,89 @@ void mainWater(vec4 t) {
     p0.xyz /= p0.w;
     const float c0    = min(length(p0.xyz - shInp.pos.xyz), max(shInp.pos.y - p0.y, 0.0));
     const float calm  = smoothstep(0.0, 36.0, c0);
-    const float sgn   = wx.normal.y < 0.0 ? -1.0 : 1.0;
-    wx.normal = normalize(mix(vec3(0.0, sgn, 0.0), wx.normal, mix(0.25, 1.0, calm)));
+    const float sgn   = surfNormal.y < 0.0 ? -1.0 : 1.0;
+    surfNormal = normalize(mix(vec3(0.0, sgn, 0.0), surfNormal, mix(0.25, 1.0, calm)));
     }
   if(wfOn) {
     // Radiating turbulent plunge waves shatter mirror-still reflections near waterfall impact pools.
-    evalWaterfallPlungeWaves(shInp.pos, camDist, minLength, wx.normal);
+    evalWaterfallPlungeWaves(shInp.pos, camDist, minLength, surfNormal);
     }
   RiverSample riverInfo;
   if(riverOn) {
     // LOD 1 directional river current ripples + LOD 0 2.5D wave/wake normals.
-    evalRiverSurfaceWaves(shInp.pos, shInp.normal, camDist, minLength, wx.normal, riverInfo);
+    evalRiverSurfaceWaves(shInp.pos, shInp.normal, camDist, minLength, surfNormal, riverInfo);
     }
 
   float reflMask = 1.0;
   const float riverFlowMask = riverOn
       ? smoothstep(0.22, 1.05, riverInfo.flowSpeed) * mix(0.86, 0.42, smoothstep(0.32, 0.80, riverInfo.openWater))
       : 0.0;
-  outColor = waterShading(t, wx.normal, shadow, minLength, waveAmp, shoreOn, riverFlowMask, reflMask);
+  outColor = waterShading(t, surfNormal, shadow, minLength, waveAmp, shoreOn, riverFlowMask, absorption, absorptionDepthCm, reflMask);
   if(wfOn) {
-    applyWaterfallPlungeFoam(shInp.pos, wx.normal, camDist, minLength, shadow, outColor.rgb, reflMask);
+    applyWaterfallPlungeFoam(shInp.pos, surfNormal, camDist, minLength, shadow, outColor.rgb, reflMask);
     }
   if(riverOn) {
-    applyRiverFoam(shInp.pos, wx.normal, camDist, minLength, shadow, riverInfo, outColor.rgb, reflMask);
+    applyRiverFoam(shInp.pos, surfNormal, camDist, minLength, shadow, riverInfo, outColor.rgb, reflMask);
     }
   const bool envIceOn = (scene.envField.w > 0.0) && (turbidity <= 0.0) && (scene.underWater == 0);
   if(envIceOn) {
     const vec4 wEnv = sampleEnvFieldLod(envFieldMap, scene.envField, shInp.pos.xz);
     applyWaterIceCrust(shInp.pos, scene.sunDir, scene.sunColor, scene.ambient, scene.exposure,
-                       shadow, wEnv.b, wx.normal, outColor.rgb, reflMask);
+                       shadow, wEnv.b, surfNormal, outColor.rgb, reflMask);
     }
   if(turbidity>0.0) {
     // Water in a pot clouded with ash and fat, or a stew: the material's colour, lit like a surface, over the clear water.
     // With a depth (cm) the cloud thickens with the liquid it is seen through (Beer-Lambert): a stew is clearer at the wall.
     float cloud = turbidity;
     if(turbidityDepth>0.0)
-      cloud *= 1.0 - exp(-underWaterColorDepth(wx.normal, 1.0).rayDepth/turbidityDepth);
-    const vec3  n   = normalize(shInp.normal);
-    const vec3  sun = scene.sunColor * clamp(dot(scene.sunDir,n), 0.0, 1.0) * shadow * Fd_Lambert; // as direct_light.frag
-    const vec3  amb = scene.ambient + (n.y*0.25+0.75) * NightAmbient * Fd_Lambert; // x2 below stands for the sky irradiance
-    outColor.rgb = mix(outColor.rgb, textureAlbedo(t.rgb) * (sun + 2.0*amb) * scene.exposure, cloud);
+      cloud *= 1.0 - exp(-underWaterColorDepth(surfNormal, 1.0).rayDepth/turbidityDepth);
+    const vec3  n      = normalize(shInp.normal);
+    const vec3  sun    = scene.sunColor * clamp(dot(scene.sunDir,n), 0.0, 1.0) * shadow * Fd_Lambert; // as direct_light.frag
+    const float nightW = computeNightWeight();
+    const vec3  sky    = physicalSkyFill(sampleSkyIrradiance(n), nightW) * 0.8;
+    const vec3  amb    = scene.ambient + mix((n.y*0.25+0.75) * NightAmbient * Fd_Lambert, physicalNightFill(n, nightW), nightW);
+    outColor.rgb = mix(outColor.rgb, textureAlbedo(t.rgb) * (sun + amb + sky) * scene.exposure, cloud);
+    }
+  if(rawFlowFoam>0.001 || flowFoam>0.001) {
+    const vec3  n          = surfNormal.y<0.0 ? -surfNormal : surfNormal;
+    const vec3  viewDir    = normalize(shInp.pos - scene.camPos);
+    const float cosT       = dot(viewDir, scene.sunDir);
+    const float mie        = 0.72 * henyeyGreenstein(cosT, 0.65) + 0.28 * henyeyGreenstein(cosT, -0.35);
+    const float nightW     = computeNightWeight();
+    const float wrapSun    = clamp(dot(scene.sunDir, n) * 0.5 + 0.5, 0.0, 1.0);
+    const float foamShadow = mix(shadow, max(shadow, 0.28 + 0.14 * wrapSun),
+                                 smoothstep(0.20, 0.88, flowFoam) * scatterK);
+    const float subShadow  = mix(shadow, max(shadow, 0.24),
+                                 smoothstep(0.10, 0.70, rawFlowFoam) * scatterK);
+    const vec3  sunFoam    = scene.sunColor * (clamp(dot(scene.sunDir, n), 0.0, 1.0) * Fd_Lambert + mie * 0.35) * foamShadow;
+    const vec3  sunSub     = scene.sunColor * (clamp(dot(scene.sunDir, n), 0.0, 1.0) * Fd_Lambert + mie * 0.35) * subShadow;
+    const vec3  skyIrr     = physicalSkyFill(mix(sampleSkyIrradiance(n), sampleSkyIrradiance(vec3(0.0, 1.0, 0.0)), 0.35), nightW);
+    const vec3  amb        = scene.ambient + physicalNightFill(n, nightW);
+    const vec3  incFoam    = (sunFoam + amb + skyIrr * 0.85) * scene.exposure;
+    const vec3  incSub     = (sunSub  + amb + skyIrr * 0.85) * scene.exposure;
+    // Underwater entrained bubbles give a cool turquoise aeration glow around the plunge boil before surface lace.
+    const float bubbleGlow = smoothstep(0.05, 0.60, rawFlowFoam) * 0.56;
+    const vec3  aerateCol  = vec3(0.14, 0.42, 0.46) * incSub;
+    outColor.rgb = mix(outColor.rgb, aerateCol, bubbleGlow);
+    if(flowFoam>0.001) {
+      const vec3 bounceTint = mix(vec3(0.42, 0.64, 0.78), vec3(0.90, 0.94, 0.98), foamShadow);
+      const vec3 foamAlbedo = mix(vec3(0.88, 0.93, 0.96), bounceTint, scatterK);
+      const vec3 foamColor  = foamAlbedo * incFoam;
+      outColor.rgb = mix(outColor.rgb, foamColor, flowFoam * 0.92);
+      reflMask *= (1.0 - flowFoam * 0.78);
+      }
     }
   if(scene.underWater==0) {
     // Sun glint: the sun reflected by the rippled surface, not in shadow (water_reflection.frag adds only the sky).
     // A sharp GGX lobe over the sun's irradiance: in life it is the brightest thing on the water.
     const vec3 view = normalize(scene.camPos - shInp.pos);
-    const vec3 n    = wx.normal.y<0.0 ? -wx.normal : wx.normal;
-    const vec3 spec = materialSpecular(n, view, scene.sunDir, vec3(WaterF0), turbidity>0.0 ? PotWaterRoughness : WaterRoughness);
-    outColor.rgb += spec * scene.sunColor * max(dot(n, scene.sunDir), 0.0) * shadow * scene.exposure * reflMask;
+    const vec3 n    = surfNormal.y<0.0 ? -surfNormal : surfNormal;
+    const vec3 spec = materialSpecular(n, view, scene.sunDir, vec3(WaterF0), roughness);
+    outColor.rgb += spec * scene.sunColor * max(dot(n, scene.sunDir), 0.0) * shadow * scene.exposure * reflMask * (1.0 - flowFoam*0.7);
     }
-  outDiffuse.rgb = (shoreOn || wfOn || envIceOn || riverOn) ? vec3(reflMask, t.gb) : t.rgb;
+  outDiffuse.rgb = (shoreOn || wfOn || envIceOn || riverOn || flowFoam>0.001) ? vec3(reflMask, t.gb) : t.rgb;
   outDiffuse.a   = encodeHintBits();
-  outNormal      = encodeNormal(wx.normal);
+  outNormal      = encodeNormal(surfNormal);
   }
 
 void main() {

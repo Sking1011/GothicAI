@@ -370,7 +370,7 @@ def main(job_path):
     world_bpy.remove_underlay()
     Path(job['allowed']).write_text(json.dumps({'edits': ctx.allowed}) + '\n')
     Path(job['meta']).write_text(json.dumps(meta) + '\n')
-    Path(job['dropped']).write_text(json.dumps(dropped.resolve(obj.data, entries)) + '\n')
+    Path(job['dropped']).write_text(json.dumps(dropped.resolve(obj.data, entries, ctx.removed_origins)) + '\n')
     problems, faces = split(obj, ctx.chunks, job['outs'], pairs)
     result = {'welded': welded, 'feature_seams': seams, 'border_vertices': border, 'faces': faces,
               'problems': problems, 'light': {'kept': kept, 'new': lit}, 'dropped': len(entries),

@@ -179,6 +179,8 @@ void Settings::load(std::u16string_view systemIni, std::u16string_view userIni) 
   // living foliage: leaves in the wind and the sun through them (graphics/foliagewind.h); 0 or OPENGOTHIC_FOLIAGE=0
   // draw such materials as any other of our own
   defaults->set("INTERNAL",     "foliage", 1);
+  // water & waterfall v2 (reports/engine/2026-12-waterfall-st-flip): 0 or OPENGOTHIC_WATER_V2=0 restores legacy path
+  defaults->set("INTERNAL",     "waterV2", 1);
   // the grass round the camera (graphics/grass/grassparams.h): 0 off, 1 a smaller and thinner ring, 2 the whole;
   // OPENGOTHIC_GRASS overrides it
   defaults->set("INTERNAL",     "grass", 2);

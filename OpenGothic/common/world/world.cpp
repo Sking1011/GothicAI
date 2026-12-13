@@ -254,6 +254,7 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
     wdynamic->setPhysicsNoiseEnabled(Settings::physicsFlags().physicsNoise);
     wdynamic->setDestructionEnabled(Settings::physicsFlags().destruction);
     wdynamic->setBuoyancyEnabled(Settings::physicsFlags().buoyancy);
+    wdynamic->setWaterVelocityField(WaterVelocityField::load(Resources::worldOverrideDir(wname)));
     wdynamic->setClothEnabled(Settings::physicsFlags().cloth);
     wdynamic->setItemWakeEnabled(Settings::physicsFlags().itemWake);
     wdynamic->setItemDeepestContactEnabled(Settings::physicsFlags().itemDeepestContact);

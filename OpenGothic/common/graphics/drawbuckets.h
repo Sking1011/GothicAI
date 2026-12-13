@@ -35,7 +35,7 @@ class DrawBuckets {
     struct BucketPub {
       Tempest::StorageBuffer ibo, vbo;
       Tempest::StorageBuffer morphId, morph;
-      Tempest::Texture2d tex, normal, orm;
+      Tempest::Texture2d tex, normal, orm, waterVat;
       Tempest::Texture2d frAlbedo, frNormal, frOrm;
       std::vector<Tempest::Texture2d> frames;
       uint64_t texAniFPSInv = 0;
@@ -79,12 +79,14 @@ class DrawBuckets {
     // the spheres of the meshlets of the buckets' static meshes (Bucket::meshletSpheres of scene.glsl)
     auto meshletSpheres() const -> const Tempest::StorageBuffer& { return spheres.ssbo(); }
     auto treeHiZBounds() const -> const Tempest::StorageBuffer& { return treeHiZBoundsGpu; }
+    auto waterParams() const -> const Tempest::StorageBuffer& { return waterParamsGpu; }
     const Tempest::StorageBuffer& primitiveOffsetTable() const { return primitiveOffsets; }
     const Tempest::StorageBuffer& primitiveCountTable() const { return primitiveCounts; }
 
-    const Tempest::DescriptorArray& textures() const;
-    const Tempest::DescriptorArray& normals()  const;
-    const Tempest::DescriptorArray& orm()      const;
+    const Tempest::DescriptorArray& textures()  const;
+    const Tempest::DescriptorArray& normals()   const;
+    const Tempest::DescriptorArray& orm()       const;
+    const Tempest::DescriptorArray& waterVats() const;
     const Tempest::DescriptorArray& vbo()      const;
     const Tempest::DescriptorArray& ibo()      const;
     const Tempest::DescriptorArray& morphId()  const;
@@ -183,7 +185,7 @@ class DrawBuckets {
       uint32_t       treeHiZCount     = 0;
       float          parallaxScale    = 0.f; // BK_PARALLAX: UV height scale
       uint32_t       landscapeMeta    = 0;   // LandscapeBlend::packMeta (natural landscape surfaces only)
-      uint32_t       emberAuto        = 0;   // HearthFire::EmberStyle (reuses std140 pad slot; sizeof(BucketGpu)==160)
+      uint32_t       emberAuto        = 0;   // GBUFFER: HearthFire::EmberStyle; WATER/WATERFALL: WaterParams[] index (waterId)
       uint32_t       extraFlags       = 0;   // BucketExtraFlg (BK2_*); occupies former landscapePad1 slot
       float          sheen            = 0.f; // BK2_SHEEN: Charlie fabric sheen strength [0..1]
       float          dispScaleCm      = 0.f; // BK2_DISPLACEMENT: world displacement range in cm (0 = off)
@@ -203,7 +205,7 @@ class DrawBuckets {
 
     using TextureSlot = std::pair<uint8_t,uint32_t>;
     struct TextureArrays {
-      std::array<Tempest::DescriptorArray,3> arrays;
+      std::array<Tempest::DescriptorArray,4> arrays;
       std::vector<TextureSlot> pending;
       bool rebuild = true;
       // A mutable buffer array and all its cached descriptor sets belong to this slot.
@@ -211,7 +213,7 @@ class DrawBuckets {
       BufferArrays buffers;
       };
     std::vector<TextureArrays> textureDesc;
-    std::array<std::vector<const Tempest::Texture2d*>,3> textureSlots;
+    std::array<std::vector<const Tempest::Texture2d*>,4> textureSlots;
     std::unordered_map<const Tempest::Texture2d*,std::vector<TextureSlot>> textureUsers;
     uint8_t currentFrame = 0;
     bool rebuiltTextureBank = false;
@@ -263,6 +265,7 @@ class DrawBuckets {
     void                     publishBuckets();
     Tempest::StorageBuffer   bucketsGpu;
     Tempest::StorageBuffer   treeHiZBoundsGpu;
+    Tempest::StorageBuffer   waterParamsGpu;
     Tempest::StorageBuffer   primitiveOffsets, primitiveCounts;
     MeshletSpheres           spheres;
     bool                     bucketsDurtyBit = false;

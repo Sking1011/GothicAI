@@ -27,7 +27,8 @@ inline constexpr uint8_t AlphaMultiply      = 4u;
 inline constexpr uint8_t AlphaMultiply2     = 5u;
 inline constexpr uint8_t AlphaTransparent   = 6u;
 inline constexpr uint8_t AlphaAdditiveLight = 7u;
-inline constexpr size_t  AlphaFuncCount     = 8u;
+inline constexpr uint8_t AlphaWaterfall     = 8u;
+inline constexpr size_t  AlphaFuncCount     = 9u;
 
 inline constexpr uint8_t DrawTypeLandscape  = 0u;
 inline constexpr uint8_t DrawTypeStatic     = 1u;
@@ -221,7 +222,7 @@ constexpr bool isForwardShadingAlpha(uint8_t alphaFunc) noexcept {
   }
 
 constexpr bool isSceneInfoRequiredAlpha(uint8_t alphaFunc) noexcept {
-  return alphaFunc==AlphaWater || alphaFunc==AlphaGhost;
+  return alphaFunc==AlphaWater || alphaFunc==AlphaWaterfall || alphaFunc==AlphaGhost;
   }
 
 constexpr bool isShadowmapRequiredAlpha(uint8_t alphaFunc) noexcept {
@@ -234,7 +235,8 @@ constexpr bool isTextureInShadowPassAlpha(uint8_t alphaFunc) noexcept {
   }
 
 constexpr bool isFogRequiredAlpha(uint8_t alphaFunc) noexcept {
-  return alphaFunc==AlphaTransparent || alphaFunc==AlphaAdditiveLight || alphaFunc==AlphaGhost;
+  return alphaFunc==AlphaTransparent || alphaFunc==AlphaAdditiveLight || alphaFunc==AlphaGhost ||
+         alphaFunc==AlphaWaterfall;
   }
 
 constexpr uint32_t pipeSortKey(uint8_t alphaFunc, bool bindless, uint8_t normType,
@@ -524,6 +526,7 @@ struct PfxBindStateModel {
   bool      shadowBound          = false;
   bool      sceneInfoBound       = false;
   bool      fogBound             = false;
+  bool      irradianceBound      = false;
   uint8_t   sceneClrKind         = 0u; // 0 = unset, 1 = sceneColor, 2 = sceneHaze
   uint8_t   gDepthClampKind      = 0u; // 0 = unset, 1 = MirroredRepeat, 2 = ClampToEdge
   int8_t    boundSamplerIsShadow = -1; // -1 = unset, 0 = anisotropy, 1 = trilinear
@@ -538,6 +541,7 @@ struct PfxBindStep {
   bool bindGDepthMirror = false;
   bool bindGDepthClamp  = false;
   bool bindFog          = false;
+  bool bindIrradiance   = false;
   bool bindCommon       = false;
   bool bindPfx          = true; // L_Pfx is never cached across draws
   bool pushData         = false;
@@ -580,6 +584,11 @@ inline PfxBindStep evaluatePfxBind(PfxBindStateModel& st, uintptr_t psoId, uint8
   if(isMainView && isFogRequiredAlpha(alpha) && !st.fogBound) {
     step.bindFog = true;
     st.fogBound  = true;
+    }
+
+  if(isMainView && alpha == AlphaTransparent && !st.irradianceBound) {
+    step.bindIrradiance = true;
+    st.irradianceBound  = true;
     }
 
   if(!st.commonBound) {

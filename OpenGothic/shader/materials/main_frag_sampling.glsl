@@ -3,7 +3,7 @@
 
 // Shared diffuse / hex-antitile / projection / parallax / strand / flipbook sampling helpers.
 
-#if defined(MATERIAL_MAPS) && defined(MAT_UV) && (MESH_TYPE!=T_PFX) && !defined(WATER)
+#if defined(MATERIAL_MAPS) && defined(MAT_UV) && (MESH_TYPE!=T_PFX) && !defined(WATER) && !defined(WATERFALL)
 #define ANTITILE_MATERIAL 1
 #include "material_projection.glsl"
 #if defined(GBUFFER) && !defined(HISTORY_DEPTH)
@@ -246,6 +246,21 @@ vec4 diffuseTex() {
     if(shInp.flip.z>=0.0)
       tex = mix(tex, texture(sampler2D(textureMain[tId], samplerMain), shInp.flip.xy, scene.mipBias), shInp.flip.z);
     }
+#elif (MESH_TYPE==T_PFX) && defined(FORWARD) && defined(MATERIAL_MAPS)
+  vec4 tex;
+  if(shInp.flip.z>=0.0) {
+    // Optical-Flow Motion Vector flipbook interpolation (mv.x in normal.a, mv.y in orm.a, max +/-8 px / 1024)
+    const float bl  = shInp.flip.z;
+    const vec2  mv0 = (vec2(texture(sampler2D(textureNormal[tId], samplerMain), uv,          scene.mipBias).a,
+                            texture(sampler2D(textureOrm[tId],    samplerMain), uv,          scene.mipBias).a) * 2.0 - 1.0) * (8.0 / 1024.0);
+    const vec2  mv1 = (vec2(texture(sampler2D(textureNormal[tId], samplerMain), shInp.flip.xy, scene.mipBias).a,
+                            texture(sampler2D(textureOrm[tId],    samplerMain), shInp.flip.xy, scene.mipBias).a) * 2.0 - 1.0) * (8.0 / 1024.0);
+    const vec4  t0  = texture(sampler2D(textureMain[tId], samplerMain), uv - mv0 * bl,                  scene.mipBias);
+    const vec4  t1  = texture(sampler2D(textureMain[tId], samplerMain), shInp.flip.xy + mv1 * (1.0 - bl), scene.mipBias);
+    tex = mix(t0, t1, bl);
+    } else {
+    tex = texture(sampler2D(textureMain[tId], samplerMain), uv, scene.mipBias);
+    }
 #else
   vec4 tex = texture(sampler2D(textureMain[tId], samplerMain),uv,scene.mipBias);
 #if (MESH_TYPE==T_PFX)
@@ -259,6 +274,28 @@ vec4 diffuseTex() {
 #endif
 
   return tex;
+  }
+#endif
+
+#if defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX) && ((defined(GBUFFER) && !defined(HISTORY_DEPTH)) || defined(WATER) || defined(WATERFALL))
+vec3 mappedNormal(vec3 normal, vec3 dpdx, vec3 dpdy, vec2 duvdx, vec2 duvdy, vec3 tangentNormal) {
+  // Cotangent frame: Gothic meshes have no stored tangents. This also follows
+  // mirrored UVs and uses the same scaled coordinates as all three textures.
+  vec3 n = normalize(normal);
+  vec3 py = cross(dpdy, n);
+  vec3 px = cross(n, dpdx);
+  vec3 t = py * duvdx.x + px * duvdy.x;
+  vec3 b = py * duvdx.y + px * duvdy.y;
+  float len2 = max(dot(t,t), dot(b,b));
+  if(len2 <= 1e-20)
+    return n;
+  return normalize(mat3(t * inversesqrt(len2), b * inversesqrt(len2), n) * tangentNormal);
+  }
+
+vec3 mappedNormal(vec3 normal, vec3 dpdx, vec3 dpdy, vec2 duvdx, vec2 duvdy, vec4 tex) {
+  vec2 xy = tex.ag * 2.0 - 1.0; // DXT5nm: X in alpha, Y in green (linear).
+  vec3 tangentNormal = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy,xy))));
+  return mappedNormal(normal, dpdx, dpdy, duvdx, duvdy, tangentNormal);
   }
 #endif
 

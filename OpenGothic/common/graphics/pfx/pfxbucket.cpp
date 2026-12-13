@@ -66,7 +66,7 @@ bool PfxBucket::Draw::isEmpty() const {
 PfxBucket::PfxBucket(const ParticleFx &decl, PfxObjects& parent, const SceneGlobals& scene, VisualObjects& visual)
   :decl(decl), parent(parent),
    push{decl.hazeShift>0
-          ? Push{0.f, decl.hazeShift, 1.f/decl.hazeCell, 0.f, 0u}
+          ? Push{0.f, decl.hazeShift, 1.f/decl.hazeCell, 0.f, 0u, 15.0f}
           : Push{decl.taaReactive(),
                  decl.hdrFrom,
                  decl.hdrTo>decl.hdrFrom ? 1.f/(decl.hdrTo-decl.hdrFrom) : 0.f,
@@ -79,7 +79,8 @@ PfxBucket::PfxBucket(const ParticleFx &decl, PfxObjects& parent, const SceneGlob
                                              decl.hdrTo>decl.hdrFrom,
                                              decl.hazeShift>0.f),
                    decl.flipCols,
-                   decl.flipRows)}},
+                   decl.flipRows),
+                 decl.softDepth>0.f ? decl.softDepth : 15.0f}},
    visual(visual)  {
   uint64_t lt      = decl.maxLifetime();
   uint64_t pps     = uint64_t(std::ceil(decl.maxPps()));
@@ -993,8 +994,17 @@ void PfxBucket::buildSsbo(bool readOnlyLights) {
                         : (std::min(a, 0.1f)/0.1f)*visAlphaStart*(1.f-a) + (std::min(1.f-a, 0.1f)/0.1f)*visAlphaEnd*a;
 
       const float scale = 1.f*(1.f-a) + a*visSizeEndScale;
-      const float szX   = visSizeStart.x*scale*p.grow;
-      const float szY   = visSizeStart.y*scale*p.grow;
+      float szX   = visSizeStart.x*scale*p.grow;
+      float szY   = visSizeStart.y*scale*p.grow;
+      uint32_t flipSeed = 0;
+      if(decl.flipFrames>0) {
+        flipSeed = uint32_t(pId+p.offset)*2654435761u ^ uint32_t(ps.maxLife)*40503u;
+        if(!decl.flipSteady && decl.leanRise<=0) {
+          const float jScale = 0.76f + 0.50f * float((flipSeed >> 8) & 255u) / 255.f;
+          szX *= jScale;
+          szY *= jScale;
+          }
+        }
       const float szZ   = 0.1f*((szX+szY)*0.5f);
 
       struct Color {
@@ -1039,6 +1049,12 @@ void PfxBucket::buildSsbo(bool readOnlyLights) {
         const uint32_t f1    = decl.flipOnce ? std::min<uint32_t>(f0+1,decl.flipFrames-1u) : (f0+1)%decl.flipFrames;
         const uint32_t blend = uint32_t((t - float(ti))*127.f + 0.5f);
         px.bits0 |= flipBitsBase | (f0 << 13) | (f1 << 19) | (blend << 25);
+        if(!decl.flipSteady && decl.visOrientation==ParticleFx::Orientation::None && !decl.visYawAlign && decl.leanRise<=0) {
+          // Break visual cloning on non-oriented flipbook bursts/mist via per-particle roll and horizontal mirror.
+          const float uRot   = float((seed >> 16) & 255u) / 255.f * 2.f - 1.f;
+          const float maxRot = decl.flipOnce ? 0.38f : 0.65f;
+          px.dir = Vec3(uRot * maxRot, (seed & 1u) ? -1.f : 1.f, 0.f);
+          }
         }
       }
     }
@@ -1290,6 +1306,11 @@ void PfxBucket::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const 
       cmd.setBinding(L_Diffuse, pub.tex);
       }
     cmd.setBinding(L_Sampler, smp);
+    if(view==SceneGlobals::V_Main && pub.alpha==Material::Transparent && !pub.normal.isEmpty() && !pub.orm.isEmpty() &&
+       Shaders::options().doMaterialMaps) {
+      cmd.setBinding(L_Normal, pub.normal);
+      cmd.setBinding(L_Orm,    pub.orm);
+      }
     }
 
   if(view==SceneGlobals::V_Main && Material::isShadowmapRequired(pub.alpha)) {
@@ -1302,6 +1323,10 @@ void PfxBucket::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const 
     // a haze shifts the finished frame (the copy made before its pass), a ghost the opaque scene
     cmd.setBinding(L_SceneClr, pub.hazeShift>0 ? *scene.sceneHaze : *scene.sceneColor, Sampler::bilinear(ClampMode::MirroredRepeat));
     cmd.setBinding(L_GDepth,   *scene.sceneDepth, Sampler::nearest (ClampMode::MirroredRepeat));
+    }
+
+  if(view==SceneGlobals::V_Main && pub.alpha==Material::Transparent) {
+    cmd.setBinding(L_Irradiance, *scene.irradianceLut);
     }
 
   if(view==SceneGlobals::V_Main && (pub.alpha==Material::Transparent || pub.alpha==Material::AdditiveLight)) {
@@ -1398,6 +1423,17 @@ void PfxBucket::drawCommonBatched(Tempest::Encoder<Tempest::CommandBuffer>& cmd,
     auto smp = isShadowView ? Sampler::trillinear() : Sampler::anisotrophy();
     cmd.setBinding(L_Sampler, smp);
     }
+  if(isMainView && pub.alpha==Material::Transparent && !pub.normal.isEmpty() && !pub.orm.isEmpty() &&
+     Shaders::options().doMaterialMaps) {
+    if(st.boundNormal.isEmpty() || !st.boundNormal.sharesImpl(pub.normal)) {
+      cmd.setBinding(L_Normal, pub.normal);
+      st.boundNormal = pub.normal.shared();
+      }
+    if(st.boundOrm.isEmpty() || !st.boundOrm.sharesImpl(pub.orm)) {
+      cmd.setBinding(L_Orm, pub.orm);
+      st.boundOrm = pub.orm.shared();
+      }
+    }
 
   if(step.bindShadow) {
     cmd.setBinding(L_Shadow0,  *scene.shadowMap[0], Resources::shadowSampler());
@@ -1414,6 +1450,9 @@ void PfxBucket::drawCommonBatched(Tempest::Encoder<Tempest::CommandBuffer>& cmd,
     }
   if(step.bindGDepthClamp) {
     cmd.setBinding(L_GDepth, *scene.sceneDepth, Sampler::nearest(ClampMode::ClampToEdge));
+    }
+  if(step.bindIrradiance) {
+    cmd.setBinding(L_Irradiance, *scene.irradianceLut);
     }
 
   if(step.bindFog) {

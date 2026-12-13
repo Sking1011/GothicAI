@@ -16,6 +16,7 @@
 #include "graphics/skinwrinkle.h"
 #include "graphics/waterfalls.h"
 #include "graphics/windowglow.h"
+#include "graphics/watermaterial.h"
 
 class Material final {
   public:
@@ -33,6 +34,7 @@ class Material final {
       Multiply2,
       Transparent,
       AdditiveLight,
+      Waterfall,
       };
 
     // "two_sided" of a record: an object's mesh is drawn, casts its shadow and is seen by rays from both sides
@@ -137,6 +139,7 @@ class Material final {
     const Tempest::Texture2d* tex=nullptr;
     const Tempest::Texture2d* normal=nullptr;
     const Tempest::Texture2d* orm=nullptr;
+    const Tempest::Texture2d* waterVat=nullptr;
     float                     uvScale          = 1.f;
     float                     antitileCell     = 1.f;
     Antitile                  antitile         = Antitile::Off;
@@ -166,6 +169,7 @@ class Material final {
     Grass::Params             grass;                   // a ground that grows grass (materials.json): BK_GRASS
     Layers                    layers;                  // its own two layers, or a verge's (materials.json): BK_GROUND, BK_VERGE
     WindowGlow::Params        window;                  // the glow is a window's (materials.json): BK_WINDOW
+    WaterMaterial::Params     water;                   // "water": water/waterfall v2 params (graphics/watermaterial.h)
     Parallax::Params          parallax;                // height-map POM (materials.json): BK_PARALLAX, step D4
     DisplacementMap           displacement;            // Nanite geometric displacement (materials.json): BK2_DISPLACEMENT, Phase 3
     uint32_t                  landscapeMeta    = 0;    // packed LandscapeBlend::packMeta (landscape opaque natural surfaces only)
@@ -202,9 +206,19 @@ class Material final {
     bool hasUvAnimation()        const { return texAniMapDirPeriod!=Tempest::Point(0); }
     // the weight of the TAA reactive mask of a translucent mesh (graphics plan 1v): 1 when its texture changes by
     // itself (frames or scrolling UV: waterfalls, a barrier, a mesh flame), 0 for still glass and cobwebs
-    float taaReactive()          const { return hasFrameAnimation() || hasUvAnimation() || waterfallKind!=Waterfalls::Kind::None ? 1.f : 0.f; }
+    float taaReactive()          const { return alpha==Waterfall || hasFrameAnimation() || hasUvAnimation() || waterfallKind!=Waterfalls::Kind::None ? 1.f : 0.f; }
     bool isWaterfallBody()       const { return waterfallKind==Waterfalls::Kind::Body; }
     bool isWaterfallFoam()       const { return waterfallKind==Waterfalls::Kind::HitSurface || waterfallKind==Waterfalls::Kind::StoneSplash; }
+    // Conservative world-space radial padding (cm) for Water V2 vertex motion (VAT + procedural surges / plunge boil).
+    float maxWaterDisplacementCm() const {
+      if(!water.on)
+        return 0.f;
+      if(alpha==Waterfall)
+        return (waterVat!=nullptr ? 1.74f*water.vatScaleCm : 0.f) + 58.f*water.waveScale;
+      if(alpha==Water)
+        return std::max(0.f, water.boilHeightCm) + 25.f*water.waveScale;
+      return 0.f;
+      }
     bool isTesselated()          const { return isTesselated(alpha);                   }
     bool isForwardShading()      const { return isForwardShading(alpha);               }
     bool isSceneInfoRequired()   const { return isSceneInfoRequired(alpha);            }

@@ -1557,12 +1557,18 @@ void runCpuTests(const Fixture& fx) {
               "returning from PFX Haze to Ghost must rebind sceneColor on slot 12");
 
       const auto sTr = EncodeBatchOpt::evaluatePfxBind(pst, 0x44u, EncodeBatchOpt::AlphaTransparent, true, false, 3u, false);
-      require(sTr.bindShadow && sTr.bindGDepthClamp && !sTr.bindGDepthMirror && pst.gDepthClampKind == 2u &&
-              !sTr.bindFog && sTr.bindDiffuse && sTr.bindPso && sTr.bindPfx && sTr.pushData,
-              "PFX Transparent after Ghost must switch L_GDepth to ClampToEdge and bind shadow");
+      require(sTr.bindShadow && sTr.bindIrradiance && pst.irradianceBound && sTr.bindGDepthClamp && !sTr.bindGDepthMirror &&
+              pst.gDepthClampKind == 2u && !sTr.bindFog && sTr.bindDiffuse && sTr.bindPso && sTr.bindPfx && sTr.pushData,
+              "PFX Transparent after Ghost must switch L_GDepth to ClampToEdge and bind shadow + irradiance");
+
+      const auto sTr2 = EncodeBatchOpt::evaluatePfxBind(pst, 0x44u, EncodeBatchOpt::AlphaTransparent, true, false, 3u, false);
+      require(!sTr2.bindShadow && !sTr2.bindIrradiance && !sTr2.bindGDepthClamp && !sTr2.bindDiffuse && !sTr2.bindPso &&
+              sTr2.bindPfx && sTr2.pushData,
+              "second identical PFX Transparent draw must reuse shadow and irradiance bindings");
 
       const auto sAdd = EncodeBatchOpt::evaluatePfxBind(pst, 0x55u, EncodeBatchOpt::AlphaAdditiveLight, true, false, 3u, false);
-      require(!sAdd.bindGDepthClamp && !sAdd.bindShadow && !sAdd.bindDiffuse && sAdd.bindPso && sAdd.bindPfx && sAdd.pushData,
+      require(!sAdd.bindGDepthClamp && !sAdd.bindShadow && !sAdd.bindIrradiance && !sAdd.bindDiffuse &&
+              sAdd.bindPso && sAdd.bindPfx && sAdd.pushData,
               "PFX AdditiveLight after Transparent reuses ClampToEdge GDepth and diffuseId while keeping L_Pfx + pushData");
 
       const auto sGh4 = EncodeBatchOpt::evaluatePfxBind(pst, 0x33u, EncodeBatchOpt::AlphaGhost, true, false, 0u, false);

@@ -15,6 +15,7 @@
 
 #include "physics/physics.h"
 #include "physics/physicsnoise.h"
+#include "physics/watervelocityfield.h"
 #include "physics/charactervirtualdiagnostics.h"
 #include <Jolt/Physics/Body/BodyID.h>
 
@@ -239,6 +240,8 @@ class CollisionWorld final {
                             const Tempest::Vec3& direction, float maxAdvanceCm) const;
     void accountMeleeReachTime(float milliseconds);
     void setWaterSurfaceCallback(std::function<bool(const Tempest::Vec3&,float,float&)> callback);
+    void setWaterVelocityField(std::shared_ptr<const WaterVelocityField> field);
+    WaterVelocityField::Sample sampleWaterVelocity(const Tempest::Vec3& posCm) const;
     void setBuoyancyEnabled(bool enabled);
     bool buoyancyEnabled() const;
     void setItemWakeEnabled(bool enabled);
@@ -453,6 +456,7 @@ class CollisionWorld final {
     std::function<void(const PhysicsNoise&)> physicsNoise;
     std::function<void(CollisionBody&,float,const Tempest::Vec3&,std::string_view)> bodyImpact;
     std::function<bool(const Tempest::Vec3&,float,float&)> waterSurface;
+    std::shared_ptr<const WaterVelocityField> waterField;
     Cloth* cloth = nullptr;
     bool buoyancy = true;
     bool itemWake = true;

@@ -150,9 +150,10 @@ Resources::Resources(Tempest::Device &device, Audio audio)
   fbZero = device.texture(pm);
   }
 
-  fbImg   = device.image2d(TextureFormat::R32U,1,1);
-  fbImg3d = device.image3d(TextureFormat::RGBA8,1,1,1);
-  fbPageTbl = device.image3d(TextureFormat::R32U,1,1,1);
+  fbImg        = device.image2d(TextureFormat::R32U,1,1);
+  fbImg3d      = device.image3d(TextureFormat::RGBA8,1,1,1);
+  fbPageTbl    = device.image3d(TextureFormat::R32U,1,1,1);
+  fbIrradiance = device.image2d(TextureFormat::RGBA32F,1,1);
   }
 
 Resources::~Resources() {
@@ -316,6 +317,10 @@ const Tempest::StorageImage& Resources::fallbackImage() {
 
 const Tempest::StorageImage& Resources::fallbackImage3d() {
   return inst->fbImg3d;
+  }
+
+const Tempest::StorageImage& Resources::fallbackIrradiance() {
+  return inst->fbIrradiance;
   }
 
 const Tempest::StorageImage& Resources::fallbackPageTable() {

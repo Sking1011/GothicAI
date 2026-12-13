@@ -26,3 +26,6 @@
     shOut[laneID].prevStatic.xyz = var.prevStatic; // vec3, the same workaround
     shOut[laneID].prevDelta.xyz  = var.prevDelta;
 #endif
+#if defined(WATERFALL) && (MESH_TYPE!=T_PFX)
+    shOut[laneID].vatSurge = var.vatSurge;
+#endif

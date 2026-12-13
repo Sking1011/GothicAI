@@ -1707,7 +1707,7 @@ void CollisionWorld::tick(uint64_t dt, bool deferCloth) {
       // Sleeping fragments leave the previous simulation cost intact.
       // A dry neighbour may wake a sleeping float during Update. Keep water
       // support available on the remaining substeps without waking the float.
-      const bool waterSteps=buoyancy && anyBuoyancyWet && impl->system.GetNumActiveBodies(JPH::EBodyType::RigidBody)>0;
+      const bool waterSteps=buoyancy && (anyBuoyancyWet || waterField!=nullptr) && impl->system.GetNumActiveBodies(JPH::EBodyType::RigidBody)>0;
       // The same fixed step can contain four fragment collision steps or two
       // rig steps. Support must be applied before each of them, just like
       // gravity, or still floats acquire a persistent integration velocity.

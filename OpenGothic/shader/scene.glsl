@@ -4,6 +4,7 @@
 // std140, because uniform buffer
 // the houses the scene block carries (HouseLights::MaxHouses, common/graphics/houselights.h)
 const int HOUSE_MAX = 32;
+const int WET_ZONE_MAX = 16;
 // nearby hero & NPC capsules for interactive bush bending (FoliageActors::MaxActors, common/graphics/foliageactors.h)
 const int FOLIAGE_ACTORS_MAX = 12;
 
@@ -103,6 +104,11 @@ struct SceneDesc {
   uint  foliageActorPad1;
   vec4  foliageActors[FOLIAGE_ACTORS_MAX];     // xyz: waist world pos (cm), w: push radius (cm)
   vec4  foliageActorsPrev[FOLIAGE_ACTORS_MAX]; // previous frame's capsules for TAA motion vectors
+  uint  wetZoneCount;     // smooth per-pixel rock/shore wetness zones (WetZones, graphics/wetzones.h)
+  uint  wetZonePad0;
+  uint  wetZonePad1;
+  uint  wetZonePad2;
+  vec4  wetZone[2*WET_ZONE_MAX];
   };
 
 // bench `vsm study <bits>`: the shadow test on a mesh's facets (reports/render-features/2026-11-11-facet-shards)
@@ -318,13 +324,47 @@ struct Bucket {
   uint  treeHiZCount;
   float parallaxScale;  // BK_PARALLAX: normalized UV depth scale (0.015..0.045)
   uint  landscapeMeta;  // packed LandscapeBlend::packMeta (class | matKey<<3 | tileCm<<16), 0 for non-natural surfaces
-  uint  emberAuto;      // HearthFire::EmberStyle (0: off / manual ORM emissive; sizeof(Bucket) == 160)
+  uint  emberAuto;      // GBUFFER: HearthFire::EmberStyle; WATER/WATERFALL: WaterParams[] index (waterId)
   uint  extraFlags;     // BK2_* second 32-bit flag word (scalar fields avoid Metal array bug)
   float sheen;          // BK2_SHEEN: Charlie fabric sheen strength [0..1]
   float dispScaleCm;    // BK2_DISPLACEMENT: world displacement range in cm (0 = off)
   float dispMaxCm;      // BK2_DISPLACEMENT: max |displacement| in cm for frustum/Hi-Z/VSM bounds inflation
   uint  dispParams;     // BK2_DISPLACEMENT: center16 | (maxSubdiv << 16); BK2_CARPET: Grass::packCarpet
   uint  dispFadePacked; // BK2_DISPLACEMENT: fadeStartCm16 | (fadeEndCm16 << 16); BK2_BUSH_OPT: FoliageBush::packOpt; sizeof(Bucket) == 176
+  };
+
+const uint WF_HAS_FLOW   = 1u << 0;
+const uint WF_WATERFALL  = 1u << 1;
+const uint WF_STREAM     = 1u << 2;
+const uint WF_HAS_NORMAL = 1u << 3;
+const uint WF_HAS_VAT    = 1u << 4;
+
+// Mirrors WaterMaterial::GpuParams (graphics/watermaterial.h), 80 bytes std430.
+struct WaterParams {
+  float flowSpeed;
+  float flowDistort;
+  float detailUvScale;
+  float softEdgeCm;
+
+  float waveScale;
+  float foamStrength;
+  float roughness;
+  float indoorSkyVis;
+
+  float absorptionR;
+  float absorptionG;
+  float absorptionB;
+  float absorptionDepthCm;
+
+  float refraction;
+  float opacity;
+  uint  flags;
+  float curlWarp;
+
+  float boilHeightCm;
+  float foamScatter;
+  float vatScaleCm;
+  float vatFps;
   };
 
 #endif

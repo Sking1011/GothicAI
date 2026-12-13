@@ -79,6 +79,8 @@ void rotate(out vec3 rx, out vec3 ry, float a, in vec3 x, in vec3 y) {
 
 vec4 processVertex(out Varyings shOut, in Vertex v, uint instanceId, uint vboOffset) {
   float energy = 1.0; // own least size on screen: the alpha that keeps the sprite's light as it grows
+  vec3  billRight = scene.pfxLeft;
+  vec3  billUp    = -scene.pfxTop;
   // Bilboards
   {
     const float U[6]   = { 0, 1, 0,  0, 1, 1};
@@ -189,7 +191,12 @@ vec4 processVertex(out Varyings shOut, in Vertex v, uint instanceId, uint vboOff
       top  = t*sVel;
       }
     else {
-      // nope
+      if(bitfieldExtract(v.bits0, 6, 1)!=0 && !visYawAlign && !isTrail && abs(v.dir.x)>1e-4) {
+        vec3 l, t;
+        rotate(l, t, v.dir.x, left, top);
+        left = l;
+        top  = t;
+        }
       }
 
     // own least size on screen (pfxbucket.cpp, particles.d "minPixels"; 1/16 px in bits 7..14 without a flipbook):
@@ -210,6 +217,8 @@ vec4 processVertex(out Varyings shOut, in Vertex v, uint instanceId, uint vboOff
 
     if(visZBias)
       v.pos -= v.size.z*depth;
+    billRight = length(left)>1e-4 ? normalize(left) : vec3(1.0, 0.0, 0.0);
+    billUp    = length(top)>1e-4  ? normalize(-top) : vec3(0.0, 1.0, 0.0);
   }
 
 #if defined(MAT_UV)
@@ -233,13 +242,20 @@ vec4 processVertex(out Varyings shOut, in Vertex v, uint instanceId, uint vboOff
     const uint  f0    = bitfieldExtract(v.bits0, 13, 6);
     const uint  f1    = bitfieldExtract(v.bits0, 19, 6);
     const vec2  cell  = vec2(1.0)/vec2(grid);
-    shOut.uv   = (vec2(f0 % grid.x, f0 / grid.x) + v.uv) * cell;
-    shOut.flip = vec3((vec2(f1 % grid.x, f1 / grid.x) + v.uv) * cell, float(bitfieldExtract(v.bits0, 25, 7))/127.0);
+    vec2 fuv = v.uv;
+    if(bitfieldExtract(v.bits0, 4, 2)==0u && bitfieldExtract(v.bits0, 2, 1)==0u && bitfieldExtract(v.bits0, 3, 1)==0u && v.dir.y < -0.5) {
+      fuv.x = 1.0 - fuv.x;
+      billRight = -billRight;
+      }
+    shOut.uv   = (vec2(f0 % grid.x, f0 / grid.x) + fuv) * cell;
+    shOut.flip = vec3((vec2(f1 % grid.x, f1 / grid.x) + fuv) * cell, float(bitfieldExtract(v.bits0, 25, 7))/127.0);
     }
 #endif
 #if defined(FORWARD)
   // billboards carry their point-light irradiance in colorB; a trail uses it for its second colour
   shOut.pointLight = bitfieldExtract(v.bits0, 3, 1)!=0 ? vec3(0) : unpackRgb9e5(pfx[instanceId].colorB);
+  shOut.pfxRight   = billRight;
+  shOut.pfxUp      = billUp;
 #endif
 
   return scene.viewProject*vec4(v.pos,1.0);

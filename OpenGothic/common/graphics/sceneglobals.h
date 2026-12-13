@@ -12,6 +12,7 @@
 #include "graphics/foliagewind.h"
 #include "graphics/foliageactors.h"
 #include "graphics/houselights.h"
+#include "graphics/wetzones.h"
 
 class Sky;
 class WorldView;
@@ -98,6 +99,7 @@ class SceneGlobals final {
     void setLampNearKnee(float knee);
     // the houses whose windows fade with their lamps (graphics/houselights.h), once a world
     void setHouses(const std::vector<HouseLights::House>& houses);
+    void setWetZones(const std::vector<WetZones::Zone>& zones);
     // nearby hero & NPC capsules for interactive bush bending (graphics/foliageactors.h)
     void setFoliageActors(const Tempest::Vec4* actors, uint32_t count);
     // VSM lamps: the sides of a surface a cube face keeps: 1 the far one, 2 both for the world mesh, 3 for objects too
@@ -150,6 +152,7 @@ class SceneGlobals final {
     void setShadowMap(const Tempest::Texture2d* tex[]);
     void setFog(const Tempest::StorageImage* lut, const Tempest::StorageImage* lutMs);
     void setFogOcclusion(const Tempest::StorageImage* occlusion);
+    void setIrradianceLut(const Tempest::StorageImage* lut);
 
     void setVirtualShadowMap(bool enabled,
                              const Tempest::ZBuffer&       vsmPageData,
@@ -202,6 +205,7 @@ class SceneGlobals final {
     const Tempest::StorageImage*      fogLutMs     = &Resources::fallbackImage3d();
     // the sun's bits along the ray of the volumetric fog (R32UI, fog3d.comp), read by the fog of translucent under GI
     const Tempest::StorageImage*      fogOcclusion   = &Resources::fallbackImage();
+    const Tempest::StorageImage*      irradianceLut  = &Resources::fallbackIrradiance();
     // 1024x1024 GPU-generated curl-advected fluid filament & lacy spider-web foam maps (waterfall_tex_gen.comp)
     const Tempest::StorageImage*      waterfallFluid = nullptr;
     const Tempest::StorageImage*      waterfallFoam  = nullptr;
@@ -322,6 +326,9 @@ class SceneGlobals final {
       uint32_t                        foliageActorPad1      = 0;
       Tempest::Vec4                   foliageActors[FoliageActors::MaxActors];
       Tempest::Vec4                   foliageActorsPrev[FoliageActors::MaxActors];
+      alignas(16) uint32_t            wetZoneCount          = 0;
+      uint32_t                        wetZonePad[3]         = {};
+      Tempest::Vec4                   wetZone[2*WetZones::MaxZones];
       };
 
     Tempest::UniformBuffer<UboGlobal> uboGlobalPf[Resources::MaxFramesInFlight][V_Count];

@@ -321,6 +321,40 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
   auto       dp    = (!grav && state!=Slide) ? npcMoveSpeed(dt,moveFlg) : npcFallSpeed(dt);
   const bool walk  = bool(npc.wlkMode & WalkBit::WM_Walk) && (state==Run);
 
+  Tempest::Vec3 waterCurrentDp = {};
+  if(!dead && !canFlyOverWater() && dt>0) {
+    const auto wFlow = npc.world().physic()->waterVelocityAt(pos0 + Tempest::Vec3(0, waterDepthChest(), 0));
+    if(wFlow.velocityMs.quadLength()>1e-4f) {
+      if(swim || dive) {
+        Tempest::Vec3 curr(wFlow.velocityMs.x, 0.f, wFlow.velocityMs.z);
+        curr *= wFlow.npcScale;
+        const float spd = curr.length();
+        if(spd>2.2f)
+          curr *= 2.2f/spd;
+        waterCurrentDp = curr * (float(dt)*0.1f);
+        dp += waterCurrentDp;
+        }
+      else if(state==InWater) {
+        Tempest::Vec3 curr(wFlow.velocityMs.x, 0.f, wFlow.velocityMs.z);
+        curr *= (wFlow.npcScale * 0.45f);
+        const float spd = curr.length();
+        if(spd>1.1f)
+          curr *= 1.1f/spd;
+        waterCurrentDp = curr * (float(dt)*0.1f);
+        dp += waterCurrentDp;
+        }
+      else if(grav && wFlow.airDrag>0.f && wFlow.velocityMs.quadLength()>4.f) {
+        const auto vTarget = wFlow.velocityMs * 0.1f; // m/s -> cm/ms
+        const float k = std::clamp(wFlow.airDrag * float(dt) * 0.0004f, 0.f, 0.15f);
+        fallSpeed += (vTarget - fallSpeed) * k;
+        const float fSpd = fallSpeed.length();
+        if(fSpd>2.f)
+          fallSpeed *= 2.f/fSpd;
+        dp = fallSpeed * float(dt);
+        }
+      }
+    }
+
   const auto guardEdgeMove = [&] {
     const auto weapon = npc.weaponState();
     if(!npc.isPlayer() || npc.isDown() || (state!=Run && state!=Slide) || bs==BS_JUMP ||
@@ -352,7 +386,7 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
     const bool ranged = ws==WeaponState::Bow || ws==WeaponState::CBow;
     const bool aimRest = !npc.visual.pose().aimWalk().isActive() &&
                          (bs==BS_AIMNEAR || bs==BS_AIMFAR || (ranged && bs==BS_HIT));
-    const bool standing = (bs==BS_STAND || bs==BS_CASTING || aimRest) && assist==Tempest::Vec3() && state!=Slide;
+    const bool standing = (bs==BS_STAND || bs==BS_CASTING || aimRest) && assist==Tempest::Vec3() && waterCurrentDp==Tempest::Vec3() && state!=Slide;
     const auto assistOrigin = npc.position();
     const bool moved = tickCharacterVirtual(dt,wallStop(dp),standing,assist!=Tempest::Vec3());
     npc.noteMeleeStep(root,assist,npc.position()-assistOrigin,dt);
@@ -396,7 +430,21 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
     }
 
   DynamicWorld::CollisionTest info;
-  const bool moved=tryMove(dp,info);
+  bool moved=tryMove(dp,info);
+  if(!moved && (swim || dive) && waterCurrentDp.quadLength()>1e-6f) {
+    // Current pushing into a cliff/rock slides smoothly instead of locking swim movement.
+    Tempest::Vec3 slideDp = dp;
+    if(info.normal.quadLength()>1e-4f) {
+      const auto n = Tempest::Vec3::normalize(info.normal);
+      const float into = Tempest::Vec3::dotProduct(slideDp, n);
+      if(into<0.f)
+        slideDp -= n * into;
+      }
+    if(slideDp.quadLength()>1e-6f)
+      moved = tryMove(slideDp, info);
+    if(!moved)
+      moved = tryMove(dp - waterCurrentDp, info);
+    }
   if(preserveMovementImpulse(impulseGeneration,state,"legacy"))
     return true;
   if(!moved) {

@@ -547,6 +547,8 @@ class DynamicWorld final {
     bool           furniturePartsEnabled() const;
     void           setDestructionEnabled(bool enabled);
     void           setBuoyancyEnabled(bool enabled);
+    void           setWaterVelocityField(std::shared_ptr<const WaterVelocityField> field);
+    WaterVelocityField::Sample waterVelocityAt(const Tempest::Vec3& posCm) const;
     void           setItemWakeEnabled(bool enabled);
     void           setItemDeepestContactEnabled(bool enabled);
     void           setRagdollBirthGuardEnabled(bool enabled);

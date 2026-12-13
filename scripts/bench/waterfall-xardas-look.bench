@@ -1,0 +1,51 @@
+# Stage 1.2 visual & motion acceptance for Xardas' Tower Waterfall (NEWWORLD/4,-4,5,-4).
+# Run paired:
+#   OPENGOTHIC_WATER_V2=0 OPENGOTHIC_CONTENT= WORLD=NEWWORLD.ZEN BENCH_HOST=local NO_BUILD=1 scripts/bench.sh waterfall-xardas-look <out_before>
+#   OPENGOTHIC_WATER_V2=1 OPENGOTHIC_CONTENT=~/.local/share/gothic-ai/content-staging/xardas-waterfall WORLD=NEWWORLD.ZEN BENCH_HOST=local NO_BUILD=1 scripts/bench.sh waterfall-xardas-look <out_after>
+# @timeout 180
+seed 73015
+cheat god
+release all
+overlay off
+goto NW_XARDAS_TOWER_WATERFALL_01
+wait 600
+set time 12 0
+wait 1000
+# 1. Wide shot across the plunge pool showing the full 24m drop + cliff + pool (midday sun)
+cam at 31450 4500 -21600 30850 5100 -23650
+wait 1000
+shot wide-t0
+wait 500
+shot wide-t1
+wait 400
+# 2. Low-angle plunge pool & impact zone close-up (soft-edge, radial foam bowl, spray/mist)
+cam at 31200 4220 -22550 30850 4120 -23350
+wait 800
+shot plunge-t0
+wait 300
+rec plunge-motion
+wait 2400
+stop
+shot plunge-t1
+wait 400
+# 3. Oblique side angle checking parabolic projection away from the cliff face
+cam at 29600 4750 -22600 30900 5000 -23600
+wait 800
+shot oblique
+wait 400
+# 3b. Closer 75-deg side profile checking 3D ST-FLIP clump silhouette & internal parallax
+cam at 30050 4550 -22850 30900 4700 -23550
+wait 800
+shot oblique-close
+wait 400
+# 3c. Upper gorge crest close-up checking coherent translucent liquid-to-foam transition
+cam at 31250 5750 -22250 30850 5950 -23650
+wait 800
+shot crest-close
+wait 400
+# 4. Night lighting check (waterfalls & mist must darken naturally, never glow)
+set time 23 30
+cam at 31450 4500 -21600 30850 5100 -23650
+wait 1000
+shot wide-night
+wait 400

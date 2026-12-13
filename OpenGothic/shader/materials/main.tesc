@@ -56,11 +56,26 @@ void main() {
     vec4 pos1 = gl_in[1].gl_Position;
     vec4 pos2 = gl_in[2].gl_Position;
 
-    gl_TessLevelInner[0] = tessInnerFactor(pos0,pos1,pos2);
+    float inner0 = tessInnerFactor(pos0,pos1,pos2);
+    float outer0 = tessFactor(pos1,pos2);
+    float outer1 = tessFactor(pos0,pos2);
+    float outer2 = tessFactor(pos0,pos1);
 
-    gl_TessLevelOuter[0] = tessFactor(pos1,pos2);
-    gl_TessLevelOuter[1] = tessFactor(pos0,pos2);
-    gl_TessLevelOuter[2] = tessFactor(pos0,pos1);
+    const uint bId = bucketIdIn[0] & 0xffffu;
+    if(bucket[bId].emberAuto!=0u) {
+      const float minW = min(pos0.w, min(pos1.w, pos2.w));
+      const float minTess = minW<12000.0 ? 8.0 : 6.0;
+      inner0 = max(inner0, minTess);
+      outer0 = max(outer0, minTess);
+      outer1 = max(outer1, minTess);
+      outer2 = max(outer2, minTess);
+      }
+
+    gl_TessLevelInner[0] = inner0;
+
+    gl_TessLevelOuter[0] = outer0;
+    gl_TessLevelOuter[1] = outer1;
+    gl_TessLevelOuter[2] = outer2;
     }
 
   bucketId[gl_InvocationID]           = bucketIdIn[gl_InvocationID];

@@ -260,6 +260,8 @@ void PfxObjects::preFrameUpdate(uint8_t fId) {
     pb.d.alpha        = i.decl.visMaterial.alpha;
     pb.d.texAniFPSInv = i.decl.visMaterial.texAniFPSInv;
     syncTex(pb.d.tex, i.decl.visMaterial.tex);
+    syncTex(pb.d.normal, i.decl.visMaterial.normal);
+    syncTex(pb.d.orm, i.decl.visMaterial.orm);
     const auto& srcFrames = i.decl.visMaterial.frames;
     pb.d.frames.resize(srcFrames.size());
     for(size_t k=0; k<srcFrames.size(); ++k)
