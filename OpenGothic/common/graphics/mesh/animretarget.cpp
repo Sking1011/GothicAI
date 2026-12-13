@@ -1356,6 +1356,20 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
     inheritAlign(BoneRole::LeftHand, r);
   for(BoneRole r : RightFingerRoles)
     inheritAlign(BoneRole::RightHand, r);
+  // Explicitly mapped twist bones inherit their driving limb's rest-pose alignment so T-pose <-> A-pose
+  // differences do not inject an inverse rest rotation into authored twist tracks.
+  inheritAlign(BoneRole::LeftUpperArm,  BoneRole::LeftUpperArmTwist01);
+  inheritAlign(BoneRole::LeftUpperArm,  BoneRole::LeftUpperArmTwist02);
+  inheritAlign(BoneRole::LeftLowerArm,  BoneRole::LeftLowerArmTwist01);
+  inheritAlign(BoneRole::LeftLowerArm,  BoneRole::LeftLowerArmTwist02);
+  inheritAlign(BoneRole::LeftThigh,     BoneRole::LeftThighTwist01);
+  inheritAlign(BoneRole::LeftThigh,     BoneRole::LeftThighTwist02);
+  inheritAlign(BoneRole::RightUpperArm, BoneRole::RightUpperArmTwist01);
+  inheritAlign(BoneRole::RightUpperArm, BoneRole::RightUpperArmTwist02);
+  inheritAlign(BoneRole::RightLowerArm, BoneRole::RightLowerArmTwist01);
+  inheritAlign(BoneRole::RightLowerArm, BoneRole::RightLowerArmTwist02);
+  inheritAlign(BoneRole::RightThigh,    BoneRole::RightThighTwist01);
+  inheritAlign(BoneRole::RightThigh,    BoneRole::RightThighTwist02);
 
   // Determine which target nodes should be emitted into the retargeted clip.
   // For layer > 1 (upper-body gestures), only emit mapped nodes that are driven by animated source bones

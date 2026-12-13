@@ -1197,6 +1197,36 @@ void testUe65RigAndExtendedAnimations() {
     CHECK(anim65.sequence("S_BOWSHOOT") != nullptr);
     CHECK(anim65.sequence("S_CBOWAIM") != nullptr);
     CHECK(anim65.sequence("S_CBOWSHOOT") != nullptr);
+
+    // Spell casting fallback: AnimationSolver resolves HEA -> T_HEA_CAST and generic schemes -> T_CAST.
+    Skeleton skel65(target65.hierarchy, &anim65, "RETARGETED_UE65.GLB");
+    AnimationSolver solver65;
+    solver65.setSkeleton(&skel65);
+    const auto* sqHea = solver65.solveAnim("HEA", false, false);
+    const auto* sqFib = solver65.solveAnim("FIB", false, false);
+    CHECK(sqHea != nullptr && sqHea->name == "T_HEA_CAST");
+    CHECK(sqFib != nullptr && sqFib->name == "T_CAST");
+  }
+
+  // 7. T-pose UE65 target with explicit twist tracks inherits limb rest-pose alignment (no inverse rest twist).
+  {
+    asset::ModelHierarchy tpose65 = ue65Lib.hierarchy;
+    const size_t dUaR = ue65Lib.profile.find(BoneRole::RightUpperArm);
+    const size_t dLaR = ue65Lib.profile.find(BoneRole::RightLowerArm);
+    const size_t dTw1 = ue65Lib.profile.find(BoneRole::RightUpperArmTwist01);
+    // Rotate right upperarm rest offset horizontally along +X (T-pose arm) while keeping bind rotation identity.
+    tpose65.nodes[dLaR].transform[3][0] = 26.f;
+    tpose65.nodes[dLaR].transform[3][1] = 0.f;
+    tpose65.nodes[dLaR].transform[3][2] = 0.f;
+    (void)dUaR;
+    const size_t i2h = findClip(ue65Lib, "S_2HATTACK");
+    const auto retTp = AnimRetarget::retargetClip(ue65Lib, i2h, tpose65, ue65Lib.profile);
+    CHECK(retTp.has_value());
+    if(retTp.has_value()) {
+      // Frame 0 of S_2HATTACK has identity twist on RightUpperArmTwist01 -> local sample must remain near identity!
+      const float ang0 = localAngleDiffFromBind(tpose65, *retTp, 0, dTw1);
+      CHECK(ang0 < 0.05f);
+      }
   }
 
   std::cout << "PASS: UE/MPFB 65-bone rig (30 fingers + 12 analytical twists), extended 37 CC0 clips, 24<->65 retargeting\n";
