@@ -102,8 +102,18 @@
               }
             },
             "then": {
-              "required": [
-                "set"
+              "anyOf": [
+                {
+                  "required": [
+                    "set"
+                  ]
+                },
+                {
+                  "required": [
+                    "field",
+                    "value"
+                  ]
+                }
               ]
             }
           },

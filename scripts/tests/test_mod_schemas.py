@@ -336,3 +336,76 @@ def test_repo_examples_and_community_catalog_validate_against_schemas() -> None:
 
     cat = json.loads((REPO_ROOT / "mods" / "community-catalog.json").read_text(encoding="utf-8"))
     assert gothic_mod.validate_catalog_data(cat, label="community-catalog.json") == []
+
+
+def test_engine_supported_variant_representations() -> None:
+    # Spells: array-valued damage_type
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"spells": [{"id": "rpg_game:charge_blast", "damage_type": ["fire", "magic"]}]},
+        "data/spells.schema.json",
+        label="spells.json",
+    ) == []
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"spells": [{"id": "rpg_game:bad_blast", "damage_type": [True]}]},
+        "data/spells.schema.json",
+        label="spells.json",
+    )
+
+    # Factions: integer bitmask guild_config.beyond_flags
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"guild_config": {"guild_count": 16, "beyond_flags": 2}},
+        "data/factions.schema.json",
+        label="factions.json",
+    ) == []
+
+    # Items: melee / ranged aliases and string/array flags
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {
+            "items": [
+                {"id": "m:axe", "category": "melee", "flags": ["SWORD"]},
+                {"id": "m:sling", "category": "ranged", "flags": "BOW"},
+            ]
+        },
+        "data/items.schema.json",
+        label="items.json",
+    ) == []
+
+    # Patches: merge with field + value
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {
+            "patches": [
+                {
+                    "domain": "trades",
+                    "target": "base_gothic:trader_x",
+                    "op": "merge",
+                    "field": "batches[0]",
+                    "value": {"minimum_chapter": 5},
+                }
+            ]
+        },
+        "patches.schema.json",
+        label="patches.json",
+    ) == []
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"patches": [{"target": "m:x", "op": "merge", "field": "batches[0]"}]},
+        "patches.schema.json",
+        label="patches.json",
+    )
+
+    # Media SFX: top-level array and wrapped collections (presets/sounds/effects/sfx)
+    assert gothic_mod_schemas.validate_with_schema_file(
+        [{"name": "SFX_TEST", "file": "test.wav", "vol": 100}],
+        "media/sfx.schema.json",
+        label="sfx_arr.json",
+    ) == []
+    for wrapper in ("presets", "sounds", "effects", "sfx"):
+        assert gothic_mod_schemas.validate_with_schema_file(
+            {wrapper: [{"name": "SFX_TEST", "file": "test.wav", "vol": 100}]},
+            "media/sfx.schema.json",
+            label=f"sfx_{wrapper}.json",
+        ) == []
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"sounds": [{"file": "missing_name.wav"}]},
+        "media/sfx.schema.json",
+        label="sfx_bad.json",
+    )

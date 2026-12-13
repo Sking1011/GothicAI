@@ -37,6 +37,8 @@
               "weapon",
               "weapon_1h",
               "weapon_2h",
+              "melee",
+              "ranged",
               "bow",
               "crossbow",
               "armor",
@@ -100,7 +102,20 @@
             "type": "integer"
           },
           "flags": {
-            "type": "integer"
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
           },
           "main_flag": {
             "type": "integer"

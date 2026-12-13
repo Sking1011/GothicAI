@@ -53,9 +53,22 @@
             "type": "integer"
           },
           "damage_type": {
-            "type": [
-              "integer",
-              "string"
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              }
             ]
           },
           "heal_amount": {
