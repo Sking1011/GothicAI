@@ -526,6 +526,7 @@ struct PfxBindStateModel {
   bool      shadowBound          = false;
   bool      sceneInfoBound       = false;
   bool      fogBound             = false;
+  bool      irradianceBound      = false;
   uint8_t   sceneClrKind         = 0u; // 0 = unset, 1 = sceneColor, 2 = sceneHaze
   uint8_t   gDepthClampKind      = 0u; // 0 = unset, 1 = MirroredRepeat, 2 = ClampToEdge
   int8_t    boundSamplerIsShadow = -1; // -1 = unset, 0 = anisotropy, 1 = trilinear
@@ -540,6 +541,7 @@ struct PfxBindStep {
   bool bindGDepthMirror = false;
   bool bindGDepthClamp  = false;
   bool bindFog          = false;
+  bool bindIrradiance   = false;
   bool bindCommon       = false;
   bool bindPfx          = true; // L_Pfx is never cached across draws
   bool pushData         = false;
@@ -582,6 +584,11 @@ inline PfxBindStep evaluatePfxBind(PfxBindStateModel& st, uintptr_t psoId, uint8
   if(isMainView && isFogRequiredAlpha(alpha) && !st.fogBound) {
     step.bindFog = true;
     st.fogBound  = true;
+    }
+
+  if(isMainView && alpha == AlphaTransparent && !st.irradianceBound) {
+    step.bindIrradiance = true;
+    st.irradianceBound  = true;
     }
 
   if(!st.commonBound) {

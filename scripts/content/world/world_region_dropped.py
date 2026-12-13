@@ -69,10 +69,12 @@ def find(me, chunks, bases, chunk_attribute=None):
     chunk = np.ones(len(me.polygons), np.int64)
     if chunk_attribute is not None:
         me.attributes[chunk_attribute].data.foreach_get('value', chunk)
+    mat_names = [world_bpy.gothic_name(m) if m is not None else '' for m in me.materials]
     faces, by_vids = {}, {}
     for p in me.polygons:
         pairs = _pairs(p, lv, vid, fid)
-        face = (p.index, pairs, int(chunk[p.index]))
+        mname = mat_names[p.material_index] if 0 <= p.material_index < len(mat_names) else ''
+        face = (p.index, pairs, int(chunk[p.index]), mname)
         faces.setdefault(tuple(sorted(pairs)), []).append(face)
         by_vids.setdefault(tuple(sorted(v for v, _ in pairs)), []).append(face)
     present = {int(v) for v in vid if v >= 0}
@@ -101,7 +103,8 @@ def find(me, chunks, bases, chunk_attribute=None):
                                 'held': [c[0] in present for c in corners],
                                 'kind': 'degenerate' if degenerate else 'duplicate' if twin else 'other',
                                 'twin': None if degenerate or twin is None else twin[0] + 1,
-                                'twin_pairs': None if degenerate or twin is None else twin[1]})
+                                'twin_pairs': None if degenerate or twin is None else twin[1],
+                                'twin_material': None if degenerate or twin is None else twin[3]})
     if entries:
         me.attributes.new(ORIGIN, 'INT', 'FACE').data.foreach_set('value', list(range(1, len(me.polygons) + 1)))
     return entries
@@ -174,11 +177,12 @@ def resolve(me, entries, removed_origins=None):
                 e['problem'] = f'{place}, which Blender cannot hold (it repeats another): the edits removed the other'
                 continue
             e['triangles'] = [[[int(vid[lv[k]]), int(fid[k]), gltf(lv[k])] for k in loops] for loops, _ in kids]
-            twin_mats = [mname for _, mname in kids]
-            base_mat = e.get('material')
-            mat_changed = bool(base_mat) and any(mname and mname != base_mat for mname in twin_mats)
+            orig_twin_mat = e.get('twin_material') or e.get('material')
+            changed_mats = [mname if (orig_twin_mat and mname and mname != orig_twin_mat) else ''
+                            for _, mname in kids]
+            mat_changed = any(changed_mats)
             if mat_changed:
-                e['twin_materials'] = twin_mats
+                e['twin_materials'] = changed_mats
             e['unchanged'] = (not mat_changed) and len(kids) == 1 and sorted((v, pos) for v, _, pos in e['triangles'][0]) == \
                 sorted((v, pos) for v, _, pos in e['corners'])
             continue

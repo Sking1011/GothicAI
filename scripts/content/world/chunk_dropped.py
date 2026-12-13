@@ -87,7 +87,8 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
         twin_mats = e.get('twin_materials')
         own = {int(c['vid']): c for c in row[1]}       # its own corners, also where its twin has other features
         for tri_idx, tri in enumerate(tris):
-            mat_name = twin_mats[tri_idx] if twin_mats and tri_idx < len(twin_mats) else m['name']
+            mat_name = (twin_mats[tri_idx] if twin_mats and tri_idx < len(twin_mats) and twin_mats[tri_idx]
+                        else m['name'])
             m_use = edited_mats.get(mat_name, m)
             mat_changed = m_use['name'] != m['name']
             made = []

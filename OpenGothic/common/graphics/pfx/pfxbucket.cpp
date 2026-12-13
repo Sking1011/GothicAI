@@ -1423,6 +1423,17 @@ void PfxBucket::drawCommonBatched(Tempest::Encoder<Tempest::CommandBuffer>& cmd,
     auto smp = isShadowView ? Sampler::trillinear() : Sampler::anisotrophy();
     cmd.setBinding(L_Sampler, smp);
     }
+  if(isMainView && pub.alpha==Material::Transparent && !pub.normal.isEmpty() && !pub.orm.isEmpty() &&
+     Shaders::options().doMaterialMaps) {
+    if(st.boundNormal.isEmpty() || !st.boundNormal.sharesImpl(pub.normal)) {
+      cmd.setBinding(L_Normal, pub.normal);
+      st.boundNormal = pub.normal.shared();
+      }
+    if(st.boundOrm.isEmpty() || !st.boundOrm.sharesImpl(pub.orm)) {
+      cmd.setBinding(L_Orm, pub.orm);
+      st.boundOrm = pub.orm.shared();
+      }
+    }
 
   if(step.bindShadow) {
     cmd.setBinding(L_Shadow0,  *scene.shadowMap[0], Resources::shadowSampler());
@@ -1439,6 +1450,9 @@ void PfxBucket::drawCommonBatched(Tempest::Encoder<Tempest::CommandBuffer>& cmd,
     }
   if(step.bindGDepthClamp) {
     cmd.setBinding(L_GDepth, *scene.sceneDepth, Sampler::nearest(ClampMode::ClampToEdge));
+    }
+  if(step.bindIrradiance) {
+    cmd.setBinding(L_Irradiance, *scene.irradianceLut);
     }
 
   if(step.bindFog) {

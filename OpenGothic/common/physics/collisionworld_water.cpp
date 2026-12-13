@@ -266,7 +266,7 @@ void CollisionWorld::applyBuoyancyStep(float seconds) {
       JPH::BodyLockWrite lock(impl->system.GetBodyLockInterfaceNoLock(),target.id);
       if(!lock.Succeeded()) return;
       auto& body=lock.GetBody();
-      if(!body.IsActive()) return;
+      if(!body.IsDynamic() || !body.IsActive()) return;
       const auto flow=waterField->sample(toCentimeters(body.GetCenterOfMassPosition()));
       if(flow.airDrag<=0.f || flow.velocityMs.quadLength()<=1.0f) return;
       const JPH::Vec3 fluidVel(flow.velocityMs.x,flow.velocityMs.y,flow.velocityMs.z);

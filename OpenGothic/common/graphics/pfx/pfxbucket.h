@@ -21,6 +21,8 @@ class VisualObjects;
 struct PfxBindState final {
   EncodeBatchOpt::PfxBindStateModel model;
   Tempest::Texture2d                boundDiffuse;
+  Tempest::Texture2d                boundNormal;
+  Tempest::Texture2d                boundOrm;
   const Tempest::RenderPipeline*    boundPso = nullptr;
   };
 
