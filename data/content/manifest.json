@@ -12,9 +12,9 @@
       "sha256",
       "bytes"
     ],
-    "files": 883,
-    "bytes": 1085118819,
-    "unique_objects": 847,
+    "files": 913,
+    "bytes": 1107281757,
+    "unique_objects": 877,
     "matches_feed": false,
     "working_set_audit": {
       "unchanged_hashed_payloads": 571,
@@ -23,20 +23,20 @@
         "meshes": 241
       },
       "installed_index_entries": {
-        "materials": 142,
+        "materials": 154,
         "meshes": 270
       },
       "different_live_indexes": [
         "materials/materials.json",
         "meshes/meshes.json"
       ],
-      "additional_installed_files_outside_staged_runtime_paths": 310,
+      "additional_installed_files_outside_staged_runtime_paths": 340,
       "staged_indexes_sha256": {
         "materials/materials.json": "be9a39447c57a03d208e7a45155389b99a583c41ad1df25afb3e277ba53c4a6a",
         "meshes/meshes.json": "f905de1467c7fdb19de5819f046d7e5977a4bfcb1b0bb25fae2ff2698803b855"
       },
       "added_index_entries": {
-        "materials": 27,
+        "materials": 39,
         "meshes": 29
       },
       "removed_index_entries": {
@@ -3695,8 +3695,8 @@
           14758
         ],
         "materials/materials.json": [
-          "d08a6f5f2fcfe90487417767c97b1d29f5eaf92171508b5fea3ea0158098ef77",
-          38496
+          "652abc540d693dfbe4a55f2a3866ba07294281d064998b67bfc270e3b3e9706d",
+          42910
         ],
         "meshes/meshes.json": [
           "88f5a3f6812531a5843e2667776f585072897c4bd48a5096f221b9d3208ad3b3",
@@ -4480,6 +4480,152 @@
         "HUMANS:T_STAND_2_LGUARD",
         "HUMANS:T_YES"
       ]
+    },
+    "xardas-waterfall": {
+      "decision": "accepted",
+      "evidence": [
+        "reports/content/remaster/xardas-waterfall/README.md",
+        "reports/engine/2026-12-waterfall-st-flip/README.md"
+      ],
+      "note": "Xardas's Tower 24 m waterfall pilot (NEWWORLD/4,-4,5,-4, PR #2197): 5 volumetric ST-FLIP water shells, 64-frame RGBA16 VAT, Cycles OptiX 6-Way/MV PFX atlases (splash/mist/wisp), 68 cm 3D plunge boil, 3D ST-FLIP velocity field (.wvf) for Jolt buoyancy/swimming currents, and 9 wet-rock zones. Two edited world chunks include original geometry; internal snapshot only (public delivery requires deltas).",
+      "entries": [
+        "OWN_WFALL_XARDAS_01.TGA",
+        "OWN_WFALL_XARDAS_VEIL.TGA",
+        "OWN_WFALL_XARDAS_CROWN.TGA",
+        "OWN_WFALL_XARDAS_TRICKLE.TGA",
+        "OWN_WFALL_XARDAS_COLLAR.TGA",
+        "OWN_WFALL_XARDAS_BOWL.TGA",
+        "OWN_WFALL_WETROCK_01.TGA",
+        "OWN_WFALL_MIST.TGA",
+        "OWN_WFALL_DROPLET.TGA",
+        "OWN_WFALL_SPLASH_FB.TGA",
+        "OWN_WFALL_MIST_FB.TGA",
+        "OWN_WFALL_WISP_FB.TGA",
+        "worlds/NEWWORLD/chunks/4_-4.glb",
+        "worlds/NEWWORLD/chunks/5_-4.glb"
+      ],
+      "files": {
+        "materials/xardas-waterfall/bowl_albedo.dds": [
+          "3b7bc5ebb342107a2d908e8e9e10d42f8a0590e9fb725b59fe7f51bfd3acce0e",
+          174904
+        ],
+        "materials/xardas-waterfall/bowl_flow.dds": [
+          "a8ac0f611d2d608137ece6aeb284cdfa3c01f4d8c81a866e3682a16114e7f305",
+          349680
+        ],
+        "materials/xardas-waterfall/bowl_normal.dds": [
+          "3b9585904176eb76a506d4ee5af90b8ad9c830849a164c3b80a8e39384664757",
+          349680
+        ],
+        "materials/xardas-waterfall/collar_flow.dds": [
+          "cd8fd490d65352a9763bd7787918a6e7a338328c1a1e2221b904b9ab5d2d79b9",
+          349680
+        ],
+        "materials/xardas-waterfall/crown_flow.dds": [
+          "99200cef660499bffbb3c2c7d5fbc9a02036e28edab746b70ecb2accd0653786",
+          349680
+        ],
+        "materials/xardas-waterfall/wetrock_albedo.dds": [
+          "621e4abeb4cb822784ecdb0b6c7963c274b50997a124c5a8481072eab97bd6e7",
+          174904
+        ],
+        "materials/xardas-waterfall/wetrock_normal.dds": [
+          "1a1e29c8d986834d6fd3db3c32fba850c363c77c5de63708b36a9cde3ca1df69",
+          349680
+        ],
+        "materials/xardas-waterfall/wetrock_orm.dds": [
+          "e8ccf9007c47c9ea0326261751ae6e888bb91adcb4a7dd65fdffd475d9ac62aa",
+          174904
+        ],
+        "materials/xardas-waterfall/wfall_albedo.dds": [
+          "894d4c0d2336503407bdd05ca0ecdc0ed953e79e272fc4cc458569cf459c8dc8",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_droplet.dds": [
+          "ccc3c02b9531470778b14b9aa8fe98029c6818ad074106f6a027dce2412d4227",
+          22000
+        ],
+        "materials/xardas-waterfall/wfall_flow.dds": [
+          "9b24596009bcb96609643b5590d73388fe152ea9e6088dcee1efe86c1a602a16",
+          349680
+        ],
+        "materials/xardas-waterfall/wfall_mist.dds": [
+          "f4cde6553aa55c1ed9f45f9b60ca7c582ebe53133f17e58f9ec3cc022d260892",
+          87536
+        ],
+        "materials/xardas-waterfall/wfall_mist_6way_neg.dds": [
+          "843e2bbb4d2b7962dac34dfc5af61e9442645e24832382c25f57d785df17c219",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_mist_6way_pos.dds": [
+          "543c3a27633d2cb18341ca91a96a48ca97babdc33d0e98e86b7a16e422a1b1f0",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_mist_fb.dds": [
+          "e5ccf3d86276d254e802d5e5436892f6cdab872ede9d786a89912b3d314a46b9",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_normal.dds": [
+          "4aaea0bee914910c9ef5c4dedfcd63cd8f979009cf73d3e29116e6d0306f3e0b",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_splash_6way_neg.dds": [
+          "3441f5516d1e891ff27bb80ed993222f7d706e254fcce62484bd1bae69aaf9eb",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_splash_6way_pos.dds": [
+          "a3ebde8731766246fed607da648b0cd22f4e31d8576fe04d82e8a1d473c72ce8",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_splash_fb.dds": [
+          "ae6511f1efa1a02f42d486e950e89f3ca797e636db6cb717c73a275aa401561a",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_vat.png": [
+          "59bea2476768f929119322e6f3dc5d9fee744dc99e0b2e186c00e2a4985b4473",
+          1787826
+        ],
+        "materials/xardas-waterfall/wfall_wisp_6way_neg.dds": [
+          "7ea09404ed0b430ce6797cfd5c73a00c7400553992778e79b240f979d299fbc9",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_wisp_6way_pos.dds": [
+          "a0438e76586b32c0ec8a92eb97444874c33f5073efbce44da713aeb74fce9aa5",
+          1398256
+        ],
+        "materials/xardas-waterfall/wfall_wisp_fb.dds": [
+          "29be58789a754dc48ede748129866cde981af822c9d8fbe78fe842657f45d5b4",
+          1398256
+        ],
+        "particles.d/waterfalls.json": [
+          "142c99ce8803819d4be381f5b6909d22e233d1923316df4d4802bbc37139026a",
+          7625
+        ],
+        "worlds/NEWWORLD/chunks/4_-4.glb": [
+          "ad7081f2b35e9bebac8ed426075c2aa980d9a18d447a102413a6f7e2d2aadb00",
+          1758488
+        ],
+        "worlds/NEWWORLD/chunks/5_-4.glb": [
+          "8e9470625ecbdca3ee6a3a640f6837e7ba8c2dd8cc4c2cccd6a69f593a7eed25",
+          286808
+        ],
+        "worlds/NEWWORLD/vobs.d/xardas_waterfall.json": [
+          "63a184c0f49d072e29ab82a1fa063227cb20a53c09c28f84ae25c46d8597f648",
+          5456
+        ],
+        "worlds/NEWWORLD/water-fields.d/xardas_waterfall.json": [
+          "70c6b153f949b5af2afc09e0db1a9362061c611daac2f75eb8c3c939afdbb1a4",
+          436
+        ],
+        "worlds/NEWWORLD/water-fields.d/xardas_waterfall.wvf": [
+          "8851fdeb2f43551f581ecc5299fe8859f71ea28ab81e750e723d2cda8fee7ae3",
+          196608
+        ],
+        "worlds/NEWWORLD/wet-zones.d/xardas_waterfall.json": [
+          "fd8caddc90da98b3483e1e94ee74f7a1645cf81a98cd5a6e3efb5b24a8e2b276",
+          2133
+        ]
+      }
     }
   },
   "staging_only": {
@@ -7055,7 +7201,9 @@
           "chunks/0_-2.glb",
           "chunks/0_0.glb",
           "chunks/1_-1.glb",
-          "chunks/1_0.glb"
+          "chunks/1_0.glb",
+          "chunks/4_-4.glb",
+          "chunks/5_-4.glb"
         ],
         "original": [
           "chunks/-1_-1.glb",
@@ -7360,7 +7508,6 @@
           "chunks/4_-1.glb",
           "chunks/4_-2.glb",
           "chunks/4_-3.glb",
-          "chunks/4_-4.glb",
           "chunks/4_-5.glb",
           "chunks/4_-6.glb",
           "chunks/4_-7.glb",
@@ -7379,7 +7526,6 @@
           "chunks/5_-1.glb",
           "chunks/5_-2.glb",
           "chunks/5_-3.glb",
-          "chunks/5_-4.glb",
           "chunks/5_-5.glb",
           "chunks/5_-6.glb",
           "chunks/5_-7.glb",

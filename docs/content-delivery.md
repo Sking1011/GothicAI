@@ -27,7 +27,7 @@ Our content reaches the player like this. Player plays original Gothic II: Night
 
 ### What original models are left
 
-`original_models.geometry` lists by name 1 728 geometry records from the indexes of imported Gothic II with the addition. Coverage is measured by replacing geometry in the installed catalog. The new texture on the previous model does not change its status by itself.  1 493 separates a piece of four worlds (five edited), and `model_companions` contains skeletons, animations and model scripts.
+`original_models.geometry` lists by name 1 728 geometry records from the indexes of imported Gothic II with the addition. Coverage is measured by replacing geometry in the installed catalog. The new texture on the previous model does not change its status by itself.  1 493 separates a piece of four worlds (seven edited), and `model_companions` contains skeletons, animations and model scripts.
 
 | Geometry of the original | With original geometry without registered replacement or placement adjustment | What's changed in the installation |
 |---|---:|---|
@@ -70,6 +70,8 @@ When updating the part, fix the version and solution, check the files on SHA-256
 | RR5 | Working set goes to packs: the game on Mac personal installation Ryzen take content from R4, hand-carrying goes away. | The `play-content` Manual Installer is no longer available. |
 
 ## Log
+
+**2026-12-13 — Xardas's Tower waterfall pilot `xardas-waterfall` (`NEWWORLD/4,-4,5,-4`, PR #2197).** By user decision, the accepted 24 m ST-FLIP waterfall pilot (5 volumetric water shells across `worlds/NEWWORLD/chunks/{4_-4,5_-4}.glb`, 23 textures/maps under `materials/xardas-waterfall/` including the 64-frame `RGBA16` VAT and Cycles OptiX 6-Way/MV PFX atlases, 12 `OWN_WFALL_*` records merged into `materials/materials.json`, `particles.d/waterfalls.json`, `vobs.d/xardas_waterfall.json`, 3D ST-FLIP velocity field `water-fields.d/xardas_waterfall.{json,wvf}`, and 9 wet zones in `wet-zones.d/xardas_waterfall.json`) was installed from `content-staging/xardas-waterfall` into `~/.local/share/gothic-ai/content` (30 added files + `materials/materials.json`, snapshot `913` files / `877` unique objects, `matches_feed: false` pending NAS sync). [Manifest](../data/content/manifest.json) adds component `xardas-waterfall` (`accepted`), updates `installation-indexes`, and moves `chunks/4_-4.glb` and `chunks/5_-4.glb` to `original_models.world_geometry.NEWWORLD.edited` (`compare_install.py` exit 0).
 
 **2026-12-08 — first-armour `hero-armor-leather-l` (`ITAR_LEATHER_L` / `ARMOR_LEATHER_L.MDM`, `v3`).** By the user's decision, the adopted version of the Leather Armor from Matteo (`ARMOR_LEATHER_L.MDM`, 40k tra 4K PBR atlas, `2` draw calls, skeletal `HUM_RIG_SOMA.MDH` general 4K-skin `OWN_HERO_BODY_SOMA.TGA`,  `v3`, `verify_garment passed=True`, `PR #2153/#2157`) silhouette adjusted from `content-staging/hero-armor-leather-l` to `~/.local/share/gothic-ai/content` and published on NAS (`play-content/current.json`, SHA `abb5d3c7…`, `849` files, `813` unique objects, `matches_feed: true`).  [manifest](../data/content/manifest.json) added `hero-armor-leather-l` (`accepted`), total `models/render-rigs.json` moved to `installation-indexes`, `ARMOR_LEATHER_L.MDM` translated to `original_models.geometry.model_mesh.registered_model_override` (`171` source / `1` substitution body variant / `1` model substitution), `compare_install.py` code 0.
 
