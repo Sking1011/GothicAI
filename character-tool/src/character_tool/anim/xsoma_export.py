@@ -584,9 +584,32 @@ def find_quietest_loop_window(
     return best_a, best_a + win
 
 
+def _cyclic_wrap_kink_deg(local_quat: np.ndarray) -> Tuple[float, float]:
+    """Measure stationary cyclic playback wrap continuity (0 -> 1 -> ... -> N-1 -> 0).
+
+    Returns (max_wrap_step_deg, max_wrap_vel_kink_deg_per_frame), where wrap_step is the
+    rotation across the engine's cyclic wrap interval (N-1 -> 0) and wrap_vel_kink compares
+    (N-1 -> 0) against both adjacent steps (N-2 -> N-1) and (0 -> 1).
+    """
+    N = local_quat.shape[0]
+    if N <= 1:
+        return 0.0, 0.0
+    w_wrap = _quat_log_vec(_quat_mul(_quat_conj(local_quat[-1]), local_quat[0]))
+    wrap_deg = float(np.max(np.degrees(np.linalg.norm(w_wrap, axis=-1))))
+    if N <= 2:
+        return wrap_deg, 0.0
+    w_prev = _quat_log_vec(_quat_mul(_quat_conj(local_quat[-2]), local_quat[-1]))
+    w_next = _quat_log_vec(_quat_mul(_quat_conj(local_quat[0]), local_quat[1]))
+    kink_in = float(np.max(np.degrees(np.linalg.norm(w_wrap - w_prev, axis=-1))))
+    kink_out = float(np.max(np.degrees(np.linalg.norm(w_next - w_wrap, axis=-1))))
+    return wrap_deg, max(kink_in, kink_out)
+
+
 def close_loop_seam(
     local_pos: np.ndarray,
     local_quat: np.ndarray,
+    *,
+    drop_duplicate_end: bool = True,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Close stationary idle loop seam with C0 pose equality and C1 endpoint velocity matching.
 
@@ -594,6 +617,10 @@ def close_loop_seam(
     2) Symmetric Hermite boundary tangent reconciliation s(u) = u*(1-u)^p + (1-u)*u^p
        (s(0)=s(1)=0, s[1]=s[-2]) matches wrap velocities [T-2->T-1] and [0->1] smoothly
        without disturbing the interior of the clip.
+    3) When `drop_duplicate_end=True` (default for stationary OpenGothic loops where
+       `Animation::AnimData::loopFrames()` returns `numFrames`), removes the duplicate final
+       keyframe `T-1` so the engine's cyclic wrap interval `(N-1 -> 0)` reproduces `[T-2 -> T-1]`
+       directly with no 1-frame pause at wrap.
     """
     T, B, _ = local_pos.shape
     if T <= 2:
@@ -643,6 +670,8 @@ def close_loop_seam(
                 q_out /= np.maximum(np.linalg.norm(q_out, axis=-1, keepdims=True), 1e-12)
             q_out = _ensure_quat_continuity(q_out)
 
+    if drop_duplicate_end:
+        return pos_out[:-1], q_out[:-1]
     return pos_out, q_out
 
 
@@ -921,9 +950,14 @@ def export_clip(
             local_pos = local_pos[la:lb]
             local_quat = local_quat[la:lb]
             seam_before_deg, _, _ = _seam_metrics(local_pos, local_quat)
-        local_pos, local_quat = close_loop_seam(local_pos, local_quat)
-
-    seam_deg, seam_pos_cm, seam_vel_deg = _seam_metrics(local_pos, local_quat)
+        # Close on full T-frame curve and drop duplicate final key for stationary cyclic playback
+        closed_full_pos, closed_full_q = close_loop_seam(local_pos, local_quat, drop_duplicate_end=False)
+        seam_deg, seam_pos_cm, seam_vel_deg = _seam_metrics(closed_full_pos, closed_full_q)
+        local_pos, local_quat = closed_full_pos[:-1], closed_full_q[:-1]
+        _, cyclic_kink_deg = _cyclic_wrap_kink_deg(local_quat)
+    else:
+        seam_deg, seam_pos_cm, seam_vel_deg = _seam_metrics(local_pos, local_quat)
+        cyclic_kink_deg = seam_vel_deg
 
     if is_glb:
         write_xsoma_glb(out_path, skel, clip_name, bone_names, local_pos, local_quat, final_fps)
@@ -937,7 +971,11 @@ def export_clip(
         "output": str(out_path),
         "frames": int(local_pos.shape[0]),
         "fps": round(final_fps, 4),
-        "duration_sec": round((local_pos.shape[0] - 1) / final_fps, 4) if local_pos.shape[0] > 1 else 0.0,
+        "duration_sec": (
+            round(local_pos.shape[0] / final_fps, 4)
+            if loop
+            else (round((local_pos.shape[0] - 1) / final_fps, 4) if local_pos.shape[0] > 1 else 0.0)
+        ),
         "bones": len(bone_names),
         "mask": mask,
         "loop": bool(loop),
@@ -945,6 +983,7 @@ def export_clip(
         "seam_max_deg": round(seam_deg, 3),
         "seam_pos_cm": round(seam_pos_cm, 3),
         "seam_vel_deg_per_frame": round(seam_vel_deg, 3),
+        "cyclic_wrap_kink_deg": round(cyclic_kink_deg, 3),
     })
     return stats
 
