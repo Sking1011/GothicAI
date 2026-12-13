@@ -442,6 +442,22 @@ bool Gothic::reloadModFull(std::string& report) {
     }
   onCloseModPanel();
   onClearModHud("");
+  if(standaloneGame.has_value()) {
+    modkit::ModManifest refreshedManifest;
+    std::filesystem::path refreshedDir;
+    std::string manifestErr;
+    if(!modkit::resolveStandaloneGame(standaloneDir.string(), {}, refreshedManifest, refreshedDir, manifestErr)) {
+      report = "Full mod reload failed: " + manifestErr;
+      return false;
+      }
+    standaloneGame = std::move(refreshedManifest);
+    standaloneDir  = std::move(refreshedDir);
+    if(standaloneGame->game) {
+      if(!standaloneGame->game->entryWorld.empty() && CommandLine::inst().wrldDef.empty())
+        wrldDef = standaloneGame->game->entryWorld;
+      plDef = standaloneGame->game->playerArchetype.empty() ? "PC_HERO" : standaloneGame->game->playerArchetype;
+      }
+    }
   if(game == nullptr) {
     refreshModStackDirs(/*includeContentLayers=*/true);
     reloadGlobalDataDefinitions();

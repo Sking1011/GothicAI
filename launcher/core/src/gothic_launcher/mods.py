@@ -37,6 +37,9 @@ DETERMINISTIC_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
 MAX_ARCHIVE_DOWNLOAD_BYTES = 256 * 1024 * 1024
 MAX_PATCH_PROVENANCE_EDITS = 4096
+MAX_PATCH_FIELD_LEN = 256
+MAX_PATCH_FIELD_DEPTH = 16
+MAX_INFER_JSON_BYTES = 4 * 1024 * 1024
 _DOWNLOAD_CHUNK_BYTES = 64 * 1024
 
 
@@ -430,14 +433,21 @@ def _should_expand_merge_sub_object(top_key: str, val: Any) -> bool:
     return top_key in _MERGE_EXPAND_KEYS
 
 
-def _normalize_patch_target(domain_hint: str, raw_target: str) -> tuple[str, str]:
+def _normalize_patch_target(
+    domain_hint: str,
+    raw_target: str,
+    active_rules_id: str = "base_gothic:rules",
+) -> tuple[str, str]:
     """Resolve singleton aliases (`rules`, `guilds`) and `gothic:*` -> `base_gothic:*`."""
     domain = _DOMAIN_ALIASES.get(domain_hint, domain_hint)
     target = raw_target.strip()
     lower = target.lower()
 
     if domain == "rules" or lower in ("rules", "gothic:rules", "base_gothic:rules"):
-        resolved = "base_gothic:rules" if (not target or lower in ("rules", "gothic:rules", "base_gothic:rules")) else canonical_alias_id(target)
+        if not target or lower in ("rules", "gothic:rules", "base_gothic:rules"):
+            resolved = active_rules_id
+        else:
+            resolved = canonical_alias_id(target)
         return "rules", resolved
     if lower in ("guild_config", "gothic:guild_config", "base_gothic:guild_config"):
         return "guilds", "guild_config"
@@ -499,9 +509,19 @@ def _collect_manifest_json_files(
     return sorted(p for p in sub_dir.iterdir() if p.is_file() and p.suffix == ".json")
 
 
-def _infer_target_domains(mod_dirs: Iterable[Path]) -> dict[str, str]:
-    """Scan manifest-declared `data` and `ui` files in active packages to infer domain when a patch omits `domain`."""
+def _infer_target_domains_and_rules_id(
+    mod_dirs: Iterable[Path],
+    needed_targets: set[str],
+    need_rules_id: bool,
+    *,
+    max_bytes: int = MAX_INFER_JSON_BYTES,
+) -> tuple[dict[str, str], str]:
+    """Bounded scan of manifest-declared `data`/`ui` files, retaining only requested targets and active `rules.id`."""
     id_to_domain: dict[str, str] = {}
+    active_rules_id = "base_gothic:rules"
+    if not needed_targets and not need_rules_id:
+        return id_to_domain, active_rules_id
+
     collection_domains = (
         ("items", "items"),
         ("recipes", "recipes"),
@@ -529,20 +549,27 @@ def _infer_target_domains(mod_dirs: Iterable[Path]) -> dict[str, str]:
         ("themes", "ui_themes"),
     )
 
-    def register_collection(raw: Any, key: str, domain: str) -> None:
-        if not isinstance(raw, dict):
+    def register_needed(raw: Any, key: str, domain: str) -> None:
+        if not isinstance(raw, dict) or not needed_targets:
             return
         entries = raw.get(key)
         if isinstance(entries, list):
             for item in entries:
                 if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]:
-                    id_to_domain[canonical_alias_id(item["id"])] = domain
+                    cid = canonical_alias_id(item["id"])
+                    if cid in needed_targets:
+                        id_to_domain[cid] = domain
         elif isinstance(entries, dict):
             for k in entries:
                 if isinstance(k, str) and k:
-                    id_to_domain[canonical_alias_id(k)] = domain
+                    cid = canonical_alias_id(k)
+                    if cid in needed_targets:
+                        id_to_domain[cid] = domain
 
+    bytes_read = 0
     for mod_dir in mod_dirs:
+        if bytes_read >= max_bytes:
+            break
         manifest_data: dict[str, Any] | None = None
         manifest_path = mod_dir / "mod.json"
         if manifest_path.is_file():
@@ -554,19 +581,39 @@ def _infer_target_domains(mod_dirs: Iterable[Path]) -> dict[str, str]:
                 manifest_data = None
         for fpath in _collect_manifest_json_files(mod_dir, manifest_data, "data", "data"):
             try:
-                raw = json.loads(fpath.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                fsize = fpath.stat().st_size
+            except OSError:
                 continue
-            for key, domain in collection_domains:
-                register_collection(raw, key, domain)
-        for fpath in _collect_manifest_json_files(mod_dir, manifest_data, "ui", "ui"):
+            if bytes_read + fsize > max_bytes:
+                continue
+            bytes_read += fsize
             try:
                 raw = json.loads(fpath.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            for key, domain in ui_collections:
-                register_collection(raw, key, domain)
-    return id_to_domain
+            if need_rules_id and isinstance(raw, dict):
+                rules_val = raw.get("rules")
+                if isinstance(rules_val, dict) and isinstance(rules_val.get("id"), str) and rules_val["id"].strip():
+                    active_rules_id = canonical_alias_id(rules_val["id"].strip())
+            if needed_targets:
+                for key, domain in collection_domains:
+                    register_needed(raw, key, domain)
+        if needed_targets:
+            for fpath in _collect_manifest_json_files(mod_dir, manifest_data, "ui", "ui"):
+                try:
+                    fsize = fpath.stat().st_size
+                except OSError:
+                    continue
+                if bytes_read + fsize > max_bytes:
+                    continue
+                bytes_read += fsize
+                try:
+                    raw = json.loads(fpath.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                for key, domain in ui_collections:
+                    register_needed(raw, key, domain)
+    return id_to_domain, active_rules_id
 
 
 def _expand_patch_fields(domain: str, op: str, entry: dict[str, Any]) -> list[tuple[str, str]]:
@@ -624,11 +671,14 @@ def _expand_patch_fields(domain: str, op: str, entry: dict[str, Any]) -> list[tu
 
 
 def _field_ancestors(field_path: str) -> list[str]:
-    """Return proper ancestor prefixes of `field_path` split on `.` and `[` (shallowest to deepest)."""
+    """Return bounded proper ancestor prefixes of `field_path` split on `.` and `[`."""
+    bounded = field_path[:MAX_PATCH_FIELD_LEN]
     ancestors: list[str] = []
-    for idx, ch in enumerate(field_path):
+    for idx, ch in enumerate(bounded):
         if idx > 0 and ch in (".", "["):
-            ancestors.append(field_path[:idx])
+            ancestors.append(bounded[:idx])
+            if len(ancestors) >= MAX_PATCH_FIELD_DEPTH:
+                break
     return ancestors
 
 
@@ -653,8 +703,8 @@ def scan_patch_provenance(
 ) -> PatchDiagnostics:
     """Statically scan `patches/*.json` in load order with C++ `ContentRegistry` parity.
 
-    Uses O(depth) indexed prefix/subtree lookup and caps total tracked edits (`max_edits`)
-    so large third-party patch files cannot trigger quadratic work.
+    Uses O(depth) indexed prefix/subtree lookup, bounded field length/depth, lazy bounded
+    domain inference, and caps total tracked edits (`max_edits`).
     """
     addon_list = list(ordered_mod_dirs)
     mod_list: list[tuple[str, Path]] = []
@@ -676,22 +726,14 @@ def scan_patch_provenance(
             mod_list.append((game_id, active_game_dir))
     mod_list.extend(addon_list)
 
-    inferred_domains = _infer_target_domains(p for _, p in mod_list)
-
-    provenance: list[PatchProvenanceEntry] = []
-    conflicts: list[PatchConflictEntry] = []
-    # Per (domain, target_id) indexed structures:
-    # - exact_latest[field] = (mod_id, order)
-    # - child_latest[prefix] = up to 2 most recent distinct-mod edits strictly under `prefix`
-    # - any_latest = up to 2 most recent distinct-mod edits anywhere on this target (for `*`)
-    target_exact: dict[tuple[str, str], dict[str, tuple[str, int]]] = {}
-    target_children: dict[tuple[str, str], dict[str, list[tuple[str, str, int]]]] = {}
-    target_any: dict[tuple[str, str], list[tuple[str, str, int]]] = {}
-    order = 0
-    capped = False
+    # First collect bounded patch entries so we only run bounded domain/rules inference when needed.
+    collected_entries: list[tuple[str, str, str, str, dict[str, Any]]] = []
+    needed_targets: set[str] = set()
+    need_rules_id = False
+    estimated_edits = 0
 
     for mod_id, mod_dir in mod_list:
-        if capped:
+        if estimated_edits >= max_edits:
             break
         manifest_data: dict[str, Any] | None = None
         manifest_path = mod_dir / "mod.json"
@@ -703,7 +745,7 @@ def scan_patch_provenance(
             except (OSError, ValueError):
                 manifest_data = None
         for pfile in _collect_patch_files(mod_dir, manifest_data):
-            if capped:
+            if estimated_edits >= max_edits:
                 break
             try:
                 doc = json.loads(pfile.read_text(encoding="utf-8"))
@@ -712,7 +754,7 @@ def scan_patch_provenance(
             if not isinstance(doc, dict) or not isinstance(doc.get("patches"), list):
                 continue
             for entry in doc["patches"]:
-                if capped:
+                if estimated_edits >= max_edits:
                     break
                 if not isinstance(entry, dict):
                     continue
@@ -728,95 +770,117 @@ def scan_patch_provenance(
                     raw_target = ""
                 if not raw_target and domain_hint != "rules":
                     continue
-                domain, target_id = _normalize_patch_target(domain_hint, raw_target)
-                if not domain:
-                    if op in ("add_ingredient", "remove_ingredient"):
-                        domain = "recipes"
-                    else:
-                        domain = inferred_domains.get(target_id, "")
-                if not domain:
-                    lower_tid = target_id.lower()
-                    if ":it" in lower_tid or lower_tid.startswith("it"):
-                        domain = "items"
-                    else:
-                        domain = "unknown"
+                collected_entries.append((mod_id, op, domain_hint, raw_target, entry))
+                prelim_dom, prelim_tid = _normalize_patch_target(domain_hint, raw_target)
+                if prelim_dom == "rules":
+                    need_rules_id = True
+                elif not prelim_dom and op not in ("add_ingredient", "remove_ingredient") and prelim_tid:
+                    needed_targets.add(prelim_tid)
+                estimated_edits += 1
 
-                expanded = _expand_patch_fields(domain, op, entry)
-                key = (domain, target_id)
-                exact_map = target_exact.setdefault(key, {})
-                child_map = target_children.setdefault(key, {})
-                any_list = target_any.setdefault(key, [])
+    if not collected_entries:
+        return PatchDiagnostics()
 
-                for field_path, field_op in expanded:
-                    if order >= max_edits:
-                        capped = True
-                        break
-                    order += 1
-                    ancestors = _field_ancestors(field_path) if field_path != "*" else []
+    inferred_domains, active_rules_id = _infer_target_domains_and_rules_id(
+        (p for _, p in mod_list),
+        needed_targets,
+        need_rules_id,
+    )
 
-                    # Mirror C++ ContentRegistry::recordPatchField in O(depth):
-                    # 1. Most recent stopping same-mod edit: exact, `*`, or any proper ancestor of `field_path`.
-                    same_stop_order = -1
-                    best_other_order = -1
-                    prev_mod = ""
-                    prev_field = ""
+    provenance: list[PatchProvenanceEntry] = []
+    conflicts: list[PatchConflictEntry] = []
+    target_exact: dict[tuple[str, str], dict[str, tuple[str, int]]] = {}
+    target_children: dict[tuple[str, str], dict[str, list[tuple[str, str, int]]]] = {}
+    target_any: dict[tuple[str, str], list[tuple[str, str, int]]] = {}
+    order = 0
 
-                    check_exact_fields = ["*", field_path, *ancestors] if field_path != "*" else ["*"]
-                    for cf in check_exact_fields:
-                        hit = exact_map.get(cf)
-                        if hit is None:
-                            continue
-                        hit_mod, hit_order = hit
-                        if hit_mod == mod_id:
-                            if hit_order > same_stop_order:
-                                same_stop_order = hit_order
-                        elif hit_order > best_other_order:
-                            best_other_order = hit_order
-                            prev_mod = hit_mod
-                            prev_field = cf
+    for mod_id, op, domain_hint, raw_target, entry in collected_entries:
+        if order >= max_edits:
+            break
+        domain, target_id = _normalize_patch_target(domain_hint, raw_target, active_rules_id=active_rules_id)
+        if not domain:
+            if op in ("add_ingredient", "remove_ingredient"):
+                domain = "recipes"
+            else:
+                domain = inferred_domains.get(target_id, "")
+        if not domain:
+            lower_tid = target_id.lower()
+            if ":it" in lower_tid or lower_tid.startswith("it"):
+                domain = "items"
+            else:
+                domain = "unknown"
 
-                    # 2. Prior descendant edits (for parent `field_path` or wildcard `*`):
-                    #    same-mod child edits do NOT stop the search, so pick latest other-mod descendant.
-                    desc_candidates = any_list if field_path == "*" else child_map.get(field_path, ())
-                    for d_mod, d_field, d_order in desc_candidates:
-                        if d_mod != mod_id and d_order > best_other_order:
-                            best_other_order = d_order
-                            prev_mod = d_mod
-                            prev_field = d_field
+        expanded = _expand_patch_fields(domain, op, entry)
+        key = (domain, target_id)
+        exact_map = target_exact.setdefault(key, {})
+        child_map = target_children.setdefault(key, {})
+        any_list = target_any.setdefault(key, [])
 
-                    overwrote = best_other_order > same_stop_order and bool(prev_mod)
+        for raw_field_path, field_op in expanded:
+            if order >= max_edits:
+                break
+            order += 1
+            field_path = raw_field_path[:MAX_PATCH_FIELD_LEN]
+            ancestors = _field_ancestors(field_path) if field_path != "*" else []
 
-                    provenance.append(
-                        PatchProvenanceEntry(
-                            domain=domain,
-                            target_id=target_id,
-                            field=field_path,
-                            mod_id=mod_id,
-                            op=field_op,
-                            order=order,
-                            previous_mod_id=prev_mod if overwrote else "",
-                            overwrote_previous=overwrote,
-                        )
+            same_stop_order = -1
+            best_other_order = -1
+            prev_mod = ""
+            prev_field = ""
+
+            check_exact_fields = ["*", field_path, *ancestors] if field_path != "*" else ["*"]
+            for cf in check_exact_fields:
+                hit = exact_map.get(cf)
+                if hit is None:
+                    continue
+                hit_mod, hit_order = hit
+                if hit_mod == mod_id:
+                    if hit_order > same_stop_order:
+                        same_stop_order = hit_order
+                elif hit_order > best_other_order:
+                    best_other_order = hit_order
+                    prev_mod = hit_mod
+                    prev_field = cf
+
+            desc_candidates = any_list if field_path == "*" else child_map.get(field_path, ())
+            for d_mod, d_field, d_order in desc_candidates:
+                if d_mod != mod_id and d_order > best_other_order:
+                    best_other_order = d_order
+                    prev_mod = d_mod
+                    prev_field = d_field
+
+            overwrote = best_other_order > same_stop_order and bool(prev_mod)
+
+            provenance.append(
+                PatchProvenanceEntry(
+                    domain=domain,
+                    target_id=target_id,
+                    field=field_path,
+                    mod_id=mod_id,
+                    op=field_op,
+                    order=order,
+                    previous_mod_id=prev_mod if overwrote else "",
+                    overwrote_previous=overwrote,
+                )
+            )
+            if overwrote and prev_mod != mod_id:
+                conflicts.append(
+                    PatchConflictEntry(
+                        domain=domain,
+                        target_id=target_id,
+                        field=field_path,
+                        previous_field=prev_field,
+                        previous_mod_id=prev_mod,
+                        mod_id=mod_id,
+                        op=field_op,
+                        order=order,
                     )
-                    if overwrote and prev_mod != mod_id:
-                        conflicts.append(
-                            PatchConflictEntry(
-                                domain=domain,
-                                target_id=target_id,
-                                field=field_path,
-                                previous_field=prev_field,
-                                previous_mod_id=prev_mod,
-                                mod_id=mod_id,
-                                op=field_op,
-                                order=order,
-                            )
-                        )
+                )
 
-                    # Update indices in O(depth).
-                    exact_map[field_path] = (mod_id, order)
-                    _record_last_two_mods(any_list, mod_id, field_path, order)
-                    for anc in ancestors:
-                        _record_last_two_mods(child_map.setdefault(anc, []), mod_id, field_path, order)
+            exact_map[field_path] = (mod_id, order)
+            _record_last_two_mods(any_list, mod_id, field_path, order)
+            for anc in ancestors:
+                _record_last_two_mods(child_map.setdefault(anc, []), mod_id, field_path, order)
 
     return PatchDiagnostics(
         provenance=provenance,

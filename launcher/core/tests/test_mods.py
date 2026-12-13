@@ -866,3 +866,49 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     un_inv = inspect_mods(un_mods)
     assert un_inv.patches.total_edits == 1
     assert un_inv.patches.conflict_count == 0
+
+    # Regression 6: Security bound — 16 KB deep dotted field path stays bounded in length & depth.
+    deep_dir = tmp_path / "deep_mod"
+    (deep_dir / "patches").mkdir(parents=True)
+    deep_field = ".".join(["a"] * 8000)
+    (deep_dir / "patches" / "deep.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": deep_field, "value": 1}]}),
+        encoding="utf-8",
+    )
+    deep_diag = scan_patch_provenance([("deep_mod", deep_dir)], max_edits=1)
+    assert deep_diag.total_edits == 1
+    assert len(deep_diag.provenance[0].field) == mods.MAX_PATCH_FIELD_LEN
+
+    # Regression 7: Standalone active `rules.id` (`demo:rules`) resolves `rules` alias to `demo:rules`.
+    rules_mods = tmp_path / "rules_mods"
+    r_game = _write_mod(
+        rules_mods,
+        "demo",
+        version="1.0.0",
+        sdk_api="^3.0",
+        kind="game",
+        game={"entry_world": "w.zen"},
+        data=["data/rules.json"],
+    )
+    (r_game / "data").mkdir()
+    (r_game / "data" / "rules.json").write_text(
+        json.dumps({"rules": {"id": "demo:rules", "lp_per_level": 10}}),
+        encoding="utf-8",
+    )
+    r_a = _write_mod(rules_mods, "r_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
+    r_b = _write_mod(rules_mods, "r_b", version="1.0.0", sdk_api="^3.0", load_after=["r_a"], patches=["patches/b.json"])
+    (r_a / "patches").mkdir()
+    (r_b / "patches").mkdir()
+    (r_a / "patches" / "a.json").write_text(
+        json.dumps({"patches": [{"domain": "rules", "target": "rules", "op": "merge", "set": {"lp_per_level": 12}}]}),
+        encoding="utf-8",
+    )
+    (r_b / "patches" / "b.json").write_text(
+        json.dumps({"patches": [{"domain": "rules", "target": "demo:rules", "op": "set", "field": "lp_per_level", "value": 15}]}),
+        encoding="utf-8",
+    )
+    r_inv = inspect_mods(rules_mods, active_game_dir=r_game)
+    assert r_inv.patches.conflict_count == 1
+    assert r_inv.patches.conflicts[0].target_id == "demo:rules"
+    assert r_inv.patches.conflicts[0].previous_mod_id == "r_a"
+    assert r_inv.patches.conflicts[0].mod_id == "r_b"
