@@ -28,6 +28,35 @@ export type Settings = {
   paths: { repo: string | null; uv: string | null; game_bin: string | null; game_home: string | null };
 };
 
+export type PatchProvenanceEntry = {
+  domain: string;
+  target_id: string;
+  field: string;
+  mod_id: string;
+  op: string;
+  order: number;
+  previous_mod_id: string;
+  overwrote_previous: boolean;
+};
+
+export type PatchConflictEntry = {
+  domain: string;
+  target_id: string;
+  field: string;
+  previous_field: string;
+  previous_mod_id: string;
+  mod_id: string;
+  op: string;
+  order: number;
+};
+
+export type PatchDiagnostics = {
+  provenance: PatchProvenanceEntry[];
+  conflicts: PatchConflictEntry[];
+  total_edits: number;
+  conflict_count: number;
+};
+
 export type ModInfo = {
   id: string;
   version: string;
@@ -43,6 +72,8 @@ export type ModInfo = {
   has_content: boolean;
   path: string;
   errors: string[];
+  patch_count?: number;
+  conflict_count?: number;
 };
 
 export type ModsInventory = {
@@ -52,6 +83,7 @@ export type ModsInventory = {
   games?: ModInfo[];
   load_order: string[];
   errors: string[];
+  patches?: PatchDiagnostics;
 };
 
 export type ModExportResult = {

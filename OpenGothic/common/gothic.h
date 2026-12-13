@@ -88,6 +88,10 @@ class Gothic final : public GameServices, public GameHost {
 
     void                           initFrontendUi();
     void                           refreshFrontendUi();
+    void                           refreshModStackDirs();
+    void                           reloadGlobalDataDefinitions();
+    bool                           reloadModData(std::string& report) override;
+    bool                           reloadModFull(std::string& report) override;
     const modkit::ContentRegistry& uiRegistry() const noexcept;
 
     std::string_view menuMain() const;

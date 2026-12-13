@@ -183,6 +183,14 @@ class GameHost {
     virtual void setModHud(const modkit::HudWidgetSpec&) {}
     virtual void removeModHud(std::string_view) {}
     virtual void clearModHud(std::string_view) {}
+    virtual bool reloadModData(std::string& report) {
+      report = "Mod data reload unavailable";
+      return false;
+      }
+    virtual bool reloadModFull(std::string& report) {
+      report = "Mod full reload unavailable";
+      return false;
+      }
 
     Tempest::Signal<void(uint64_t)>                                     onTick;
     Tempest::Signal<void()>                                             onWorldLoaded;

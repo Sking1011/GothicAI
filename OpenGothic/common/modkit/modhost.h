@@ -271,6 +271,14 @@ class ModHost final {
 
     bool setModEnabled(std::string_view modId, bool enabled);
     bool reloadScripts(std::string& report);
+    bool reloadData(ContentRegistry& registry,
+                    const std::filesystem::path& gameDir,
+                    const std::filesystem::path& modsRoot,
+                    bool registerGothicStockBaseFallback,
+                    std::vector<std::string>& warnings,
+                    std::string& report,
+                    std::function<void(ContentRegistry&)> stockRegistrar = {},
+                    bool* requiresFullReload = nullptr);
     void setOnScriptsReloaded(std::function<void()> cb) { scriptsReloadedCb = std::move(cb); }
 
     // Runtime entry points.
@@ -422,6 +430,12 @@ class ModHost final {
     static void* boundedAlloc(void* ud, void* ptr, size_t osize, size_t nsize);
     static void  watchdogInterrupt(lua_State* L, int gc);
 
+    bool populateRegistryFromManifests(const std::vector<ModManifest>& manifests,
+                                       const std::map<std::string, std::filesystem::path>& dirByMod,
+                                       ContentRegistry& registry,
+                                       bool registerGothicStockBase,
+                                       std::vector<std::string>& warnings,
+                                       std::string& error) const;
     bool loadResolvedMods(const std::map<std::string, std::filesystem::path>& dirByMod,
                           ContentRegistry& registry,
                           bool registerGothicStockBase,
@@ -516,6 +530,10 @@ class ModHost final {
       std::string selectedPanel;
       std::string selectedSettingsMod;
       std::string selectedMod;
+      std::string patchDomainFilter  = "all";
+      std::string patchModFilter;
+      bool        patchOnlyConflicts = false;
+      size_t      selectedPatchIndex = 0;
       std::string statusNote;
       } hubState;
 

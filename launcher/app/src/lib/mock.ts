@@ -83,6 +83,7 @@ function buildMockInventory(): ModsInventory {
     mods,
     load_order: mods.filter((m) => m.enabled).map((m) => m.id),
     errors: mods.flatMap((m) => m.errors.map((e) => `${m.id}: ${e}`)),
+    patches: { provenance: [], conflicts: [], total_edits: 0, conflict_count: 0 },
   };
 }
 

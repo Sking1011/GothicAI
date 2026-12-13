@@ -44,6 +44,70 @@ class ModError(Exception):
 
 
 @dataclass(frozen=True)
+class PatchProvenanceEntry:
+    domain: str
+    target_id: str
+    field: str
+    mod_id: str
+    op: str
+    order: int
+    previous_mod_id: str = ""
+    overwrote_previous: bool = False
+
+    def plain(self) -> dict[str, Any]:
+        return {
+            "domain": self.domain,
+            "target_id": self.target_id,
+            "field": self.field,
+            "mod_id": self.mod_id,
+            "op": self.op,
+            "order": self.order,
+            "previous_mod_id": self.previous_mod_id,
+            "overwrote_previous": self.overwrote_previous,
+        }
+
+
+@dataclass(frozen=True)
+class PatchConflictEntry:
+    domain: str
+    target_id: str
+    field: str
+    previous_field: str
+    previous_mod_id: str
+    mod_id: str
+    op: str
+    order: int
+
+    def plain(self) -> dict[str, Any]:
+        return {
+            "domain": self.domain,
+            "target_id": self.target_id,
+            "field": self.field,
+            "previous_field": self.previous_field,
+            "previous_mod_id": self.previous_mod_id,
+            "mod_id": self.mod_id,
+            "op": self.op,
+            "order": self.order,
+        }
+
+
+@dataclass(frozen=True)
+class PatchDiagnostics:
+    provenance: list[PatchProvenanceEntry] = field(default_factory=list)
+    conflicts: list[PatchConflictEntry] = field(default_factory=list)
+    total_edits: int = 0
+    conflict_count: int = 0
+
+    def plain(self) -> dict[str, Any]:
+        return {
+            "provenance": [p.plain() for p in self.provenance],
+            "conflicts": [c.plain() for c in self.conflicts],
+            "total_edits": self.total_edits,
+            "conflict_count": self.conflict_count,
+        }
+
+
+@dataclass(frozen=True)
 class ModInfo:
     id: str
     version: str
@@ -59,6 +123,8 @@ class ModInfo:
     path: str
     errors: list[str] = field(default_factory=list)
     kind: str = "mod"
+    patch_count: int = 0
+    conflict_count: int = 0
 
     def plain(self) -> dict[str, Any]:
         return {
@@ -76,6 +142,8 @@ class ModInfo:
             "has_content": self.has_content,
             "path": self.path,
             "errors": list(self.errors),
+            "patch_count": self.patch_count,
+            "conflict_count": self.conflict_count,
         }
 
 
@@ -86,6 +154,7 @@ class ModInventory:
     mods: list[ModInfo]
     load_order: list[str]
     errors: list[str]
+    patches: PatchDiagnostics = field(default_factory=PatchDiagnostics)
 
     def plain(self) -> dict[str, Any]:
         return {
@@ -94,6 +163,7 @@ class ModInventory:
             "mods": [m.plain() for m in self.mods],
             "load_order": list(self.load_order),
             "errors": list(self.errors),
+            "patches": self.patches.plain(),
         }
 
 
@@ -302,12 +372,342 @@ def _parse_manifest_dict(data: Any, label: str, mod_path: Path) -> _ParsedManife
     )
 
 
+_MERGE_EXPAND_KEYS = frozenset({
+    "damage", "protection", "attrs", "protections", "start_attrs", "max_attrs",
+    "combat", "combat_formula", "progression", "trade", "crime",
+    "crime.perception_distances", "crime.jurisdictions", "crime.disguises",
+    "crime.disguises.guild_armors", "crime.empty_loot_thresholds",
+    "crime.beliar_penalty", "progression.attr_learn_brackets",
+    "progression.fixed_talent_costs", "transfer", "transfer.notice_keys",
+    "guild_config", "values", "modifiers", "hooks", "text",
+    "default_props", "default_props.custom", "armor_set", "item_set",
+    "document", "map_preset", "summon", "collision",
+})
+
+_DOMAIN_ALIASES = {"ou": "strings", "svm": "strings"}
+
+_KNOWN_PATCH_OPS = frozenset({
+    "merge", "set", "remove", "array_add", "array_remove",
+    "disable", "add_ingredient", "remove_ingredient",
+})
+
+
+def canonical_alias_id(target_id: str) -> str:
+    """Normalize `gothic:*` <-> `base_gothic:*` aliases to a shared canonical key."""
+    if target_id.startswith("gothic:"):
+        return "base_gothic:" + target_id[len("gothic:") :]
+    return target_id
+
+
+def is_field_prefix_conflict(prefix: str, path: str) -> bool:
+    """Return True when `prefix` is a proper parent path of `path` (matching C++ ContentRegistry)."""
+    if not prefix or len(path) <= len(prefix):
+        return False
+    if not path.startswith(prefix):
+        return False
+    nxt = path[len(prefix)]
+    return nxt in (".", "[")
+
+
+def fields_conflict(a: str, b: str) -> bool:
+    return (
+        a == b
+        or a == "*"
+        or b == "*"
+        or is_field_prefix_conflict(a, b)
+        or is_field_prefix_conflict(b, a)
+    )
+
+
+def _should_expand_merge_sub_object(top_key: str, val: Any) -> bool:
+    if not isinstance(val, dict):
+        return False
+    if top_key in ("pos", "start_point"):
+        return not ("x" in val and "y" in val and "z" in val)
+    if top_key.startswith("crime.jurisdictions.") and top_key.count(".") == 2:
+        return True
+    return top_key in _MERGE_EXPAND_KEYS
+
+
+def _normalize_patch_target(domain_hint: str, raw_target: str) -> tuple[str, str]:
+    """Resolve singleton aliases (`rules`, `guilds`) and `gothic:*` -> `base_gothic:*`."""
+    domain = _DOMAIN_ALIASES.get(domain_hint, domain_hint)
+    target = raw_target.strip()
+    lower = target.lower()
+
+    if domain == "rules" or lower in ("rules", "gothic:rules", "base_gothic:rules"):
+        resolved = "base_gothic:rules" if (not target or lower in ("rules", "gothic:rules", "base_gothic:rules")) else canonical_alias_id(target)
+        return "rules", resolved
+    if lower in ("guild_config", "gothic:guild_config", "base_gothic:guild_config"):
+        return "guilds", "guild_config"
+    if lower in ("attitudes", "guild_attitudes", "gothic:attitudes", "base_gothic:attitudes",
+                 "gothic:guild_attitudes", "base_gothic:guild_attitudes"):
+        return "guilds", "attitudes"
+    if lower in ("monster_attitudes", "gothic:monster_attitudes", "base_gothic:monster_attitudes"):
+        return "guilds", "monster_attitudes"
+
+    return domain, canonical_alias_id(target)
+
+
+def _collect_patch_files(mod_dir: Path, manifest_data: dict[str, Any] | None) -> list[Path]:
+    declared = manifest_data.get("patches") if isinstance(manifest_data, dict) else None
+    if isinstance(declared, list):
+        files: list[Path] = []
+        for rel in declared:
+            if isinstance(rel, str) and rel.strip():
+                p = (mod_dir / rel).resolve()
+                try:
+                    p.relative_to(mod_dir.resolve())
+                except ValueError:
+                    continue
+                if p.is_file():
+                    files.append(p)
+        return files
+    patches_dir = mod_dir / "patches"
+    if not patches_dir.is_dir():
+        return []
+    return sorted(p for p in patches_dir.iterdir() if p.is_file() and p.suffix == ".json")
+
+
+def _infer_target_domains(mod_dirs: Iterable[Path]) -> dict[str, str]:
+    """Scan `data/*.json` and `ui/*.json` in active packages to infer domain when a patch omits `domain`."""
+    id_to_domain: dict[str, str] = {}
+    file_to_domain = {
+        "items.json": ("items", "items"),
+        "recipes.json": ("recipes", "recipes"),
+        "quests.json": ("quests", "quests"),
+        "dialogs.json": ("dialogs", "dialogs"),
+        "factions.json": ("factions", "factions"),
+        "worlds.json": ("worlds", "worlds"),
+        "npcs.json": ("npcs", "npcs"),
+        "mobs.json": ("mobs", "mobs"),
+        "spells.json": ("spells", "spells"),
+        "statuses.json": ("statuses", "statuses"),
+        "trades.json": ("trades", "trades"),
+        "trophies.json": ("trophies", "trophies"),
+        "placements.json": ("placements", "placements"),
+        "routines.json": ("routines", "routines"),
+        "activities.json": ("activities", "activities"),
+        "strings.json": ("strings", "strings"),
+        "chapters.json": ("chapters", "chapters"),
+        "triggers.json": ("triggers", "triggers"),
+    }
+    for mod_dir in mod_dirs:
+        data_dir = mod_dir / "data"
+        if data_dir.is_dir():
+            for fname, (domain, key) in file_to_domain.items():
+                fpath = data_dir / fname
+                if not fpath.is_file():
+                    continue
+                try:
+                    raw = json.loads(fpath.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                entries = raw.get(key) if isinstance(raw, dict) else (raw if isinstance(raw, list) else None)
+                if isinstance(entries, list):
+                    for item in entries:
+                        if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]:
+                            id_to_domain[canonical_alias_id(item["id"])] = domain
+                elif isinstance(entries, dict):
+                    for k in entries:
+                        if isinstance(k, str) and k:
+                            id_to_domain[canonical_alias_id(k)] = domain
+        ui_dir = mod_dir / "ui"
+        if ui_dir.is_dir():
+            for fpath in sorted(ui_dir.glob("*.json")):
+                try:
+                    raw = json.loads(fpath.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(raw, dict):
+                    continue
+                for list_key, dom in (
+                    ("ui_screens", "ui_screens"),
+                    ("screens", "ui_screens"),
+                    ("ui_themes", "ui_themes"),
+                    ("themes", "ui_themes"),
+                ):
+                    arr = raw.get(list_key)
+                    if isinstance(arr, list):
+                        for item in arr:
+                            if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]:
+                                id_to_domain[canonical_alias_id(item["id"])] = dom
+    return id_to_domain
+
+
+def _expand_patch_fields(domain: str, op: str, entry: dict[str, Any]) -> list[tuple[str, str]]:
+    """Expand a single JSON patch entry into `(field_path, op)` tuples matching C++ `ContentRegistry`."""
+    if op == "remove":
+        return [("*", op)]
+    if op == "disable":
+        return [("disabled", op)]
+    if op == "add_ingredient":
+        src = entry.get("value") if isinstance(entry.get("value"), dict) else entry
+        item_id = src.get("item") if isinstance(src, dict) and isinstance(src.get("item"), str) else ""
+        return [(f"ingredients[{item_id}]" if item_id else "ingredients", op)]
+    if op == "remove_ingredient":
+        rem_id = entry.get("item") if isinstance(entry.get("item"), str) else ""
+        if not rem_id and isinstance(entry.get("value"), str):
+            rem_id = entry["value"]
+        return [(f"ingredients[{rem_id}]" if rem_id else "ingredients", op)]
+    if op in ("array_add", "array_remove"):
+        field_name = entry.get("field")
+        if isinstance(field_name, str) and field_name:
+            return [(field_name, op)]
+        return []
+
+    out: list[tuple[str, str]] = []
+
+    def emit(field_path: str, val: Any) -> None:
+        if op == "merge" and _should_expand_merge_sub_object(field_path, val):
+            for sub_key, sub_val in val.items():
+                emit(f"{field_path}.{sub_key}", sub_val)
+            return
+        if domain == "strings" and field_path == "text" and isinstance(val, str):
+            out.append(("text.default", op))
+            return
+        out.append((field_path, op))
+
+    if isinstance(entry.get("field"), str) and entry["field"]:
+        if "value" in entry:
+            emit(entry["field"], entry["value"])
+        return out
+
+    set_obj = entry.get("set")
+    if set_obj is None and op == "set":
+        set_obj = entry.get("value")
+    if domain == "guilds" and isinstance(set_obj, list):
+        target_str = str(entry.get("target", "")).lower()
+        fp = "monster_attitudes" if "monster" in target_str else "attitudes"
+        return [(fp, op)]
+    if isinstance(set_obj, dict):
+        for k, v in set_obj.items():
+            if isinstance(k, str) and k:
+                emit(k, v)
+    return out
+
+
+def scan_patch_provenance(
+    ordered_mod_dirs: Iterable[tuple[str, Path]],
+    active_game_dir: Path | None = None,
+) -> PatchDiagnostics:
+    """Statically scan `patches/*.json` in load order with C++ `ContentRegistry` parity."""
+    mod_list = list(ordered_mod_dirs)
+    scan_dirs: list[Path] = []
+    if active_game_dir is not None and active_game_dir.is_dir():
+        scan_dirs.append(active_game_dir)
+    scan_dirs.extend(p for _, p in mod_list)
+    inferred_domains = _infer_target_domains(scan_dirs)
+
+    provenance: list[PatchProvenanceEntry] = []
+    conflicts: list[PatchConflictEntry] = []
+    # (domain, target_id) -> list of (field, mod_id, order)
+    touched_by_target: dict[tuple[str, str], list[tuple[str, str, int]]] = {}
+    order = 0
+
+    for mod_id, mod_dir in mod_list:
+        manifest_data: dict[str, Any] | None = None
+        manifest_path = mod_dir / "mod.json"
+        if manifest_path.is_file():
+            try:
+                loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    manifest_data = loaded
+            except (OSError, ValueError):
+                manifest_data = None
+        for pfile in _collect_patch_files(mod_dir, manifest_data):
+            try:
+                doc = json.loads(pfile.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(doc, dict) or not isinstance(doc.get("patches"), list):
+                continue
+            for entry in doc["patches"]:
+                if not isinstance(entry, dict):
+                    continue
+                op_raw = entry.get("op", "merge")
+                op = op_raw if isinstance(op_raw, str) else "merge"
+                if op not in _KNOWN_PATCH_OPS:
+                    continue
+                domain_hint = entry.get("domain", "")
+                if not isinstance(domain_hint, str):
+                    domain_hint = ""
+                raw_target = entry.get("target", "")
+                if not isinstance(raw_target, str):
+                    raw_target = ""
+                if not raw_target and domain_hint != "rules":
+                    continue
+                domain, target_id = _normalize_patch_target(domain_hint, raw_target)
+                if not domain:
+                    if op in ("add_ingredient", "remove_ingredient"):
+                        domain = "recipes"
+                    else:
+                        domain = inferred_domains.get(target_id, "")
+                if not domain:
+                    # Fallback heuristic when patching stock G2 targets without base data loaded:
+                    # group by target_id under "items" if item-like, else "unknown".
+                    lower_tid = target_id.lower()
+                    if ":it" in lower_tid or lower_tid.startswith("it"):
+                        domain = "items"
+                    else:
+                        domain = "unknown"
+
+                expanded = _expand_patch_fields(domain, op, entry)
+                key = (domain, target_id)
+                prior_list = touched_by_target.setdefault(key, [])
+                for field_path, field_op in expanded:
+                    order += 1
+                    prev_mod = ""
+                    prev_field = ""
+                    overwrote = False
+                    for existing_field, existing_mod, _ in reversed(prior_list):
+                        if fields_conflict(existing_field, field_path):
+                            prev_mod = existing_mod
+                            prev_field = existing_field
+                            overwrote = True
+                            break
+                    provenance.append(
+                        PatchProvenanceEntry(
+                            domain=domain,
+                            target_id=target_id,
+                            field=field_path,
+                            mod_id=mod_id,
+                            op=field_op,
+                            order=order,
+                            previous_mod_id=prev_mod if overwrote else "",
+                            overwrote_previous=overwrote,
+                        )
+                    )
+                    if overwrote and prev_mod != mod_id:
+                        conflicts.append(
+                            PatchConflictEntry(
+                                domain=domain,
+                                target_id=target_id,
+                                field=field_path,
+                                previous_field=prev_field,
+                                previous_mod_id=prev_mod,
+                                mod_id=mod_id,
+                                op=field_op,
+                                order=order,
+                            )
+                        )
+                    prior_list.append((field_path, mod_id, order))
+
+    return PatchDiagnostics(
+        provenance=provenance,
+        conflicts=conflicts,
+        total_edits=len(provenance),
+        conflict_count=len(conflicts),
+    )
+
+
 def inspect_mods(
     mods_dir: Path,
     disabled: Iterable[str] = (),
     *,
     master_enabled: bool = True,
     include_games: bool = False,
+    active_game_dir: Path | None = None,
 ) -> ModInventory:
     disabled_set = {m.strip() for m in disabled if m and m.strip()}
     discovered: dict[str, _ParsedManifest] = {}
@@ -417,6 +817,17 @@ def inspect_mods(
 
     order_index = {mid: idx for idx, mid in enumerate(load_order)}
     ordered_ids = [*load_order, *cyclic, *sorted(mid for mid in discovered if mid in disabled_set)]
+    ordered_dirs = [(mid, discovered[mid].path) for mid in load_order]
+    patch_diag = scan_patch_provenance(ordered_dirs, active_game_dir=active_game_dir)
+    patch_count_by_mod: dict[str, int] = {}
+    conflict_count_by_mod: dict[str, int] = {}
+    for p in patch_diag.provenance:
+        patch_count_by_mod[p.mod_id] = patch_count_by_mod.get(p.mod_id, 0) + 1
+    for c in patch_diag.conflicts:
+        conflict_count_by_mod[c.mod_id] = conflict_count_by_mod.get(c.mod_id, 0) + 1
+        if c.previous_mod_id and c.previous_mod_id != c.mod_id:
+            conflict_count_by_mod[c.previous_mod_id] = conflict_count_by_mod.get(c.previous_mod_id, 0) + 1
+
     mods = [
         ModInfo(
             id=m.id,
@@ -433,6 +844,8 @@ def inspect_mods(
             path=str(m.path),
             errors=per_mod_errors[m.id],
             kind=m.kind,
+            patch_count=patch_count_by_mod.get(m.id, 0),
+            conflict_count=conflict_count_by_mod.get(m.id, 0),
         )
         for m in (discovered[mid] for mid in ordered_ids)
     ]
@@ -442,6 +855,7 @@ def inspect_mods(
         mods=mods,
         load_order=load_order,
         errors=global_errors,
+        patches=patch_diag,
     )
 
 

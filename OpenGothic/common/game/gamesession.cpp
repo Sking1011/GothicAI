@@ -780,6 +780,91 @@ std::string GameSession::takeModLoadWarning() {
   return out;
   }
 
+bool GameSession::reloadModData(std::string& report) {
+  Gothic::inst().refreshModStackDirs();
+
+  const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
+  const auto root    = modkit::activeModsRoot(cliMods);
+
+  std::filesystem::path                         gameDir;
+  bool                                          registerGothicStockBaseFallback = true;
+  std::function<void(modkit::ContentRegistry&)> stockRegistrar;
+
+  if(Gothic::inst().isStandaloneGame()) {
+    gameDir                         = Gothic::inst().standaloneGameDir();
+    registerGothicStockBaseFallback = true;
+    } else {
+    std::error_code ec;
+    if(std::filesystem::is_regular_file(Resources::baseDir() / "mod.json", ec)) {
+      gameDir                         = Resources::baseDir();
+      registerGothicStockBaseFallback = false;
+      } else {
+      registerGothicStockBaseFallback = false;
+      if(vm != nullptr) {
+        stockRegistrar = [this](modkit::ContentRegistry& reg) {
+          vm->registerStockItems(reg);
+          vm->registerStockSpells(reg);
+          vm->registerStockStatuses(reg);
+          };
+        }
+      }
+    }
+
+  std::vector<std::string> warnings;
+  bool                     requiresFull = false;
+  const bool ok = modRuntime.reloadData(modRegistry, gameDir, root, registerGothicStockBaseFallback,
+                                        warnings, report, std::move(stockRegistrar), &requiresFull);
+  for(const auto& w : warnings)
+    Log::i("[modkit] reload warning: ", w);
+  if(!ok)
+    return false;
+
+  if(vm != nullptr)
+    vm->refreshPatchedContent(modRegistry);
+  if(auto* mr = dynamic_cast<modkit::ModGameRules*>(activeRules.get())) {
+    mr->setContentRegistry(&modRegistry);
+    mr->setModHost(&modRuntime);
+    mr->setModStateStore(&modRuntime.stateStore());
+    mr->story().syncAllQuests(modRuntime.stateStore());
+    }
+  syncModRuleCallbacks();
+  if(wrld != nullptr) {
+    wrld->syncModBindings();
+    modkit::RealWorldAdapter adapter(*wrld);
+    wireModAdapter(adapter, vm, wrld.get());
+    modRuntime.syncStatusDefs(adapter);
+    }
+  Gothic::inst().reloadGlobalDataDefinitions();
+  Gothic::inst().onModCatalogChanged();
+  return true;
+  }
+
+bool GameSession::reloadModFull(std::string& report) {
+  Gothic::inst().onCloseModPanel();
+  Gothic::inst().onClearModHud("");
+  Gothic::inst().refreshModStackDirs();
+  Gothic::inst().reloadGlobalDataDefinitions();
+
+  modRegistry.clear();
+  initMods();
+  if(vm != nullptr)
+    vm->refreshPatchedContent(modRegistry);
+  if(wrld != nullptr) {
+    wrld->syncModBindings();
+    modkit::RealWorldAdapter adapter(*wrld);
+    wireModAdapter(adapter, vm, wrld.get());
+    modRuntime.syncStatusDefs(adapter);
+    const std::string worldName(wrld->name());
+    changeWorld(worldName, "");
+    report = "Full mod reload complete (" + std::to_string(modRuntime.manifests().size()) +
+             " mod(s)); reloading world '" + worldName + "'";
+    } else {
+    report = "Full mod reload complete (" + std::to_string(modRuntime.manifests().size()) + " mod(s))";
+    }
+  Gothic::inst().onModCatalogChanged();
+  return true;
+  }
+
 void GameSession::setWorld(std::unique_ptr<World> &&w) {
   BodyController::reset("world_changed");
   if(wrld) {

@@ -15,11 +15,15 @@ from gothic_launcher.control import Control
 from gothic_launcher.mods import (
     FORBIDDEN_PACK_EXTS,
     ModError,
+    canonical_alias_id,
     export_mod,
+    fields_conflict,
     inspect_mods,
     install_archive,
     install_from_url,
+    is_field_prefix_conflict,
     remove_mod,
+    scan_patch_provenance,
     toggle_mod,
     verify_archive,
 )
@@ -554,3 +558,174 @@ def test_sdk_v3_manifest_compat_and_rejection(tmp_path: Path) -> None:
         inv_bad = inspect_mods(mods_bad)
         assert inv_bad.load_order == []
         assert any("sdk_api" in err for err in inv_bad.errors)
+
+
+def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
+    assert canonical_alias_id("gothic:itmw_1h_sld_sword") == "base_gothic:itmw_1h_sld_sword"
+    assert canonical_alias_id("base_gothic:itmw_1h_sld_sword") == "base_gothic:itmw_1h_sld_sword"
+    assert is_field_prefix_conflict("damage", "damage.edge")
+    assert is_field_prefix_conflict("ingredients", "ingredients[ore]")
+    assert not is_field_prefix_conflict("damage", "damage_total")
+    assert fields_conflict("damage", "damage.edge")
+    assert fields_conflict("damage.edge", "*")
+
+    mods_dir = tmp_path / "mods_patch"
+    mod_a = _write_mod(mods_dir, "patch_a", version="1.0.0", sdk_api="^3.0")
+    mod_b = _write_mod(
+        mods_dir,
+        "patch_b",
+        version="1.0.0",
+        sdk_api="^3.0",
+        load_after=["patch_a"],
+    )
+
+    (mod_a / "patches").mkdir()
+    (mod_b / "patches").mkdir()
+    (mod_a / "patches" / "01_a.json").write_text(
+        json.dumps(
+            {
+                "patches": [
+                    {
+                        "domain": "items",
+                        "target": "gothic:itmw_1h_sld_sword",
+                        "op": "merge",
+                        "set": {"damage": {"edge": 55, "blunt": 5}, "value": 120},
+                    },
+                    {
+                        "domain": "items",
+                        "target": "base_gothic:itmi_apple",
+                        "op": "set",
+                        "field": "damage",
+                        "value": {"edge": 1},
+                    },
+                    {
+                        "domain": "recipes",
+                        "target": "base_gothic:rec_sword",
+                        "op": "add_ingredient",
+                        "item": "base_gothic:itmi_ore",
+                        "count": 2,
+                    },
+                    {
+                        "domain": "rules",
+                        "target": "rules",
+                        "op": "merge",
+                        "set": {"progression": {"lp_per_level": 12}},
+                    },
+                    {
+                        "domain": "guilds",
+                        "target": "gothic:guild_config",
+                        "op": "merge",
+                        "set": {"max_guilds": 66},
+                    },
+                    {
+                        "domain": "ou",
+                        "target": "base_gothic:str_greet",
+                        "op": "merge",
+                        "set": {"text": "Hello"},
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    (mod_b / "patches" / "02_b.json").write_text(
+        json.dumps(
+            {
+                "patches": [
+                    {
+                        "domain": "items",
+                        "target": "base_gothic:itmw_1h_sld_sword",
+                        "op": "merge",
+                        "set": {"damage": {"edge": 70}},
+                    },
+                    {
+                        "domain": "items",
+                        "target": "gothic:itmi_apple",
+                        "op": "merge",
+                        "set": {"damage": {"edge": 3}},
+                    },
+                    {
+                        "domain": "recipes",
+                        "target": "base_gothic:rec_sword",
+                        "op": "remove_ingredient",
+                        "item": "base_gothic:itmi_ore",
+                    },
+                    {
+                        "domain": "rules",
+                        "target": "base_gothic:rules",
+                        "op": "set",
+                        "field": "progression.lp_per_level",
+                        "value": 15,
+                    },
+                    {
+                        "domain": "guilds",
+                        "target": "base_gothic:guild_config",
+                        "op": "set",
+                        "field": "max_guilds",
+                        "value": 70,
+                    },
+                    {
+                        "domain": "strings",
+                        "target": "base_gothic:str_greet",
+                        "op": "disable",
+                    },
+                    {
+                        "domain": "items",
+                        "target": "gothic:itmw_1h_sld_sword",
+                        "op": "remove",
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    inv = inspect_mods(mods_dir)
+    assert inv.errors == []
+    assert inv.load_order == ["patch_a", "patch_b"]
+    diag = inv.patches
+    assert diag.total_edits == 15
+    conflict_keys = {(c.domain, c.target_id, c.field, c.previous_mod_id, c.mod_id) for c in diag.conflicts}
+    assert ("items", "base_gothic:itmw_1h_sld_sword", "damage.edge", "patch_a", "patch_b") in conflict_keys
+    assert ("items", "base_gothic:itmi_apple", "damage.edge", "patch_a", "patch_b") in conflict_keys
+    assert ("recipes", "base_gothic:rec_sword", "ingredients[base_gothic:itmi_ore]", "patch_a", "patch_b") in conflict_keys
+    assert ("rules", "base_gothic:rules", "progression.lp_per_level", "patch_a", "patch_b") in conflict_keys
+    assert ("guilds", "guild_config", "max_guilds", "patch_a", "patch_b") in conflict_keys
+
+    # strings default text normalization (`ou` -> `strings`, `text` -> `text.default`) and `disable` (`disabled`)
+    str_entries = [p for p in diag.provenance if p.target_id == "base_gothic:str_greet"]
+    assert [(p.domain, p.field, p.op) for p in str_entries] == [
+        ("strings", "text.default", "merge"),
+        ("strings", "disabled", "disable"),
+    ]
+
+    # Per-mod counts and plain() serialization
+    by_id = {m.id: m for m in inv.mods}
+    assert by_id["patch_a"].patch_count == 8
+    assert by_id["patch_b"].patch_count == 7
+    assert by_id["patch_a"].conflict_count >= 5
+    assert by_id["patch_b"].conflict_count >= 5
+    plain = inv.plain()
+    assert plain["patches"]["conflict_count"] == diag.conflict_count
+    assert plain["patches"]["total_edits"] == 15
+    assert len(plain["patches"]["conflicts"]) == diag.conflict_count
+
+    # Direct scan_patch_provenance with `remove` `*` conflicting with another mod's field
+    rem_a = tmp_path / "rem_a"
+    rem_b = tmp_path / "rem_b"
+    (rem_a / "patches").mkdir(parents=True)
+    (rem_b / "patches").mkdir(parents=True)
+    (rem_a / "patches" / "p.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": "value", "value": 2}]}),
+        encoding="utf-8",
+    )
+    (rem_b / "patches" / "p.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "gothic:itmi_gold", "op": "remove"}]}),
+        encoding="utf-8",
+    )
+    rem_diag = scan_patch_provenance([("rem_a", rem_a), ("rem_b", rem_b)])
+    assert rem_diag.conflict_count == 1
+    assert rem_diag.conflicts[0].field == "*"
+    assert rem_diag.conflicts[0].previous_field == "value"
+    assert rem_diag.conflicts[0].previous_mod_id == "rem_a"
+    assert rem_diag.conflicts[0].mod_id == "rem_b"

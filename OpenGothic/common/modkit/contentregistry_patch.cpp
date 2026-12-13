@@ -2339,8 +2339,11 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
         RecipeIngredient ing;
         if(!parseRecipeIngredientObj(*src, ing, "ingredients", error))
           return false;
+        const std::string fieldKey = ing.itemId.empty()
+          ? std::string("ingredients")
+          : ("ingredients[" + ing.itemId + "]");
         recIt->second.ingredients.push_back(std::move(ing));
-        recordField("recipes", recIt->first, "ingredients", op);
+        recordField("recipes", recIt->first, fieldKey, op);
         } else {
         std::string remId;
         if(auto it = pVal.FindMember("item"); it != pVal.MemberEnd() && it->value.IsString())
@@ -2355,7 +2358,10 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
         ings.erase(std::remove_if(ings.begin(), ings.end(), [&](const RecipeIngredient& r) {
           return r.itemId == remId || canonicalAliasId(r.itemId) == remId;
           }), ings.end());
-        recordField("recipes", recIt->first, "ingredients", op);
+        const std::string fieldKey = remId.empty()
+          ? std::string("ingredients")
+          : ("ingredients[" + remId + "]");
+        recordField("recipes", recIt->first, fieldKey, op);
         }
       continue;
       }

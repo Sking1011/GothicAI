@@ -215,6 +215,11 @@ class IWorldAdapter {
     virtual std::string_view     resolveString(std::string_view id) const {
       (void)id; return {};
       }
+
+    // M6c hot data + script reload hook (returns false when unavailable on this adapter).
+    virtual bool                 reloadModData(std::string& report) {
+      (void)report; return false;
+      }
   };
 
 // Atomic transaction plan collected during `world.transaction(function(tx) ... end)`.

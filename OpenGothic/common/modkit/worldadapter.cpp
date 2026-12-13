@@ -691,6 +691,12 @@ std::string_view RealWorldAdapter::resolveString(std::string_view id) const {
   return {};
   }
 
+bool RealWorldAdapter::reloadModData(std::string& report) {
+  if(reloadDataHandler)
+    return reloadDataHandler(report);
+  return GameHost::inst().reloadModData(report);
+  }
+
 // --- HeadlessWorldAdapter ---
 
 HeadlessWorldAdapter::HeadlessWorldAdapter(const ContentRegistry& reg) : registry(reg) {

@@ -66,6 +66,7 @@ Marvin::Marvin() {
     {"census",                     C_Census},
     {"playvideo %s",               C_PlayVideo},
     {"mod list",                   C_ModList},
+    {"mod reload %s",              C_ModReloadArg},
     {"mod reload",                 C_ModReload},
     {"mod disable %s",             C_ModDisable},
     {"mod enable %s",              C_ModEnable},
@@ -335,7 +336,7 @@ bool Marvin::autoComplete(std::string& v) {
   }
 
 bool Marvin::exec(std::string_view v) {
-  if(auto& fn = Gothic::inst().consoleCommandFn) {
+  if(auto& fn = GameHost::inst().consoleCommandFn) {
     std::string reply;
     if(fn(v,reply)) {
       if(!reply.empty())
@@ -369,20 +370,23 @@ bool Marvin::exec(std::string_view v) {
         }
       return true;
       }
-    case C_ModReload: {
-      World* world = Gothic::inst().world();
-      auto* mh = world ? world->modHost() : nullptr;
-      if(mh==nullptr || !mh->hasMods()) {
-        print("No mods loaded");
+    case C_ModReload:
+    case C_ModReloadArg: {
+      const std::string_view arg = (ret.cmd.type == C_ModReloadArg) ? ret.argv[0] : std::string_view{"--data"};
+      if(arg != "--data" && arg != "--full") {
+        print("Usage: mod reload [--data|--full]");
         return false;
         }
-      Gothic::inst().onCloseModPanel();
-      Gothic::inst().onClearModHud("");
       std::string report;
-      const bool ok = mh->reloadScripts(report);
-      if(ok)
-        Gothic::inst().onModCatalogChanged();
-      print(report);
+      bool ok = false;
+      if(arg == "--full") {
+        ok = GameHost::inst().reloadModFull(report);
+        } else {
+        GameHost::inst().clearModHud("");
+        ok = GameHost::inst().reloadModData(report);
+        }
+      if(!report.empty())
+        print(report);
       return ok;
       }
     case C_ModDisable:
