@@ -240,25 +240,7 @@ New screens and themes defined in `ui/*.json` (Pass 1) MUST use your own `<mod_i
   ]
 }
 ```
-```json
-{
-  "ui_screens": [
-    {
-      "id": "crimson_dawn:hud_overlay",
-      "theme_id": "crimson_dawn:theme",
-      "root": [
-        {
-          "id": "hp_bar",
-          "type": "bar",
-          "bind": "hero.hp",
-          "rect": { "x": 0.02, "y": 0.93, "w": 0.22, "h": 0.024, "coord_mode": "normalized" }
-        }
-      ]
-    }
-  ]
-}
-```
-And to patch an existing system screen's theme via `patches/*.json`:
+And to restyle and customize the rendered system HUD (`gothic:hud`, or `<game_id>:hud` in standalone games) via `patches/*.json`:
 ```json
 {
   "patches": [
@@ -266,11 +248,22 @@ And to patch an existing system screen's theme via `patches/*.json`:
       "domain": "ui_screens",
       "target": "gothic:hud",
       "op": "merge",
-      "set": { "theme_id": "crimson_dawn:theme" }
+      "set": {
+        "theme_id": "crimson_dawn:theme",
+        "root": [
+          {
+            "id": "hp_bar",
+            "type": "bar",
+            "bind": "hero.hp",
+            "rect": { "x": 0.02, "y": 0.93, "w": 0.22, "h": 0.024, "coord_mode": "normalized" }
+          }
+        ]
+      }
     }
   ]
 }
 ```
+For standalone `kind: "game"` packs, declare your game's own system screens in `ui/*.json` (`"<game_id>:hud"`, `"<game_id>:main_menu"`, etc.); for extra mod-owned HUD widgets at runtime, use `tx:set_hud(hud_spec)` from Luau.
 And for localized strings (`data/strings.json`, `sdk/v3/schemas/data/strings.schema.json`):
 ```json
 {
@@ -335,7 +328,7 @@ Full exact signatures are in `sdk/v3/gothic_sdk.d.luau` and `sdk/v3/api.md`.
 |---|---|---|
 | `damage.calculate`, `combat.formula` | `0.25 ms` read-only | `number \| { damage?, critical? } \| nil` |
 | `level.up` | `0.25 ms` read-only | `{ lp_gained?, hp_gained? } \| nil` |
-| `spell.mana` | `0.25 ms` read-only | `{ mana?, status? } \| nil` (`continue`/`cast`/`stop`/`next_level`/`dont_invest`/`no_manadec`) |
+| `spell.mana` | `0.25 ms` read-only | `{ mana_cost?, status?, handled?, next_level?, fx_name? } \| nil` (`continue`/`cast`/`stop`/`next_level`/`dont_invest`/`no_manadec`) |
 | `spell.cast` | `0.25 ms` read-only | `boolean \| { cancel?, damage_scale?, bonus_damage? } \| nil` |
 | `trade.quote` | `0.25 ms` read-only | non-negative `number \| nil` |
 | `item.tooltip` | `0.25 ms` read-only | `{ { label, value? } } \| nil` |
