@@ -1,0 +1,99 @@
+# Stage M2 showcase & A/B verification bench on HUM_RIG_SOMA hero (three-quarter front view).
+# Records paired clips for Guard stances (HGUARD / LGUARD), Dialog gestures & social emotes,
+# and Item consumption (Potion / Meat / FoodHuge / Joint) for side-by-side comparison.
+# Usage:
+#   TIMEOUT=600 TEMPEST_WINDOW_SIZE=1280x720 BENCH_HOST=local WORLD=NEWWORLD.ZEN MOTION_MATCHING=1 \
+#     OPENGOTHIC_CONTENT=<content> OPENGOTHIC_ANIM_COVERAGE=/abs/out/anim_coverage.json \
+#     scripts/bench.sh scripts/bench/xsoma-m2-showcase.bench /abs/out
+# @world NEWWORLD.ZEN
+# @timeout 300
+seed 73522
+cheat god
+set time 12 0
+overlay off
+ui off
+view full
+cam lift off
+living on
+ragdoll on
+
+goto NW_CITY_MERCHANT_TRADE_04
+clear 250
+wait 1500
+watch player
+walkmode run
+cam look 110
+cam follow 260 115 28
+wait 1000
+
+# 1. HGUARD (hands on hips): enter -> loop -> lookaround -> exit
+label m2-hguard
+rec m2_hguard
+ani player T_STAND_2_HGUARD
+wait 4500
+ani player T_HGUARD_LOOKAROUND
+wait 3800
+ani player T_HGUARD_2_STAND
+wait 1200
+stop
+
+# 2. LGUARD (arms folded): enter -> loop -> changeleg -> scratch -> stretch -> exit
+label m2-lguard
+rec m2_lguard
+ani player T_STAND_2_LGUARD
+wait 4500
+ani player T_LGUARD_CHANGELEG
+wait 3200
+ani player T_LGUARD_SCRATCH
+wait 2800
+ani player T_LGUARD_STRETCH
+wait 2800
+ani player T_LGUARD_2_STAND
+wait 1200
+stop
+
+# 3. Dialog gestures (upper_body over Layer 2A stance) & social emotes
+label m2-dialog
+rec m2_dialog
+ani player T_DIALOGGESTURE_01
+wait 3200
+ani player T_DIALOGGESTURE_02
+wait 3200
+ani player T_DIALOGGESTURE_03
+wait 3200
+ani player T_DIALOGGESTURE_04
+wait 3200
+ani player T_YES
+wait 2200
+ani player T_NO
+wait 2200
+ani player T_DONTKNOW
+wait 2000
+ani player T_GREETNOV
+wait 2400
+ani player T_GREETGRD
+wait 2200
+stop
+
+# 4. Item holds & consumption (Potion, Meat, FoodHuge, Joint)
+label m2-items
+rec m2_items
+ani player S_POTION_S0
+wait 2000
+ani player T_POTION_RANDOM_1
+wait 4500
+ani player S_MEAT_S0
+wait 1800
+ani player T_MEAT_RANDOM_1
+wait 3800
+ani player S_FOODHUGE_S0
+wait 1800
+ani player T_FOODHUGE_RANDOM_1
+wait 4200
+ani player S_JOINT_S0
+wait 1800
+ani player T_JOINT_RANDOM_1
+wait 4200
+ani player S_RUN
+wait 1000
+stop

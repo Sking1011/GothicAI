@@ -515,6 +515,61 @@ Frame Time: 0.0333333
     assert lafan_stats["bones"] == 66
     assert lafan_stats["root_path_cm"] > 30.0
 
+    # 8) Seamless stationary loop closure (--loop + --loop-sec) aligns with engine cyclic loopFrames()
+    out_loop = tmp_path / "S_LGUARD_LOOP.json"
+    loop_stats = xe.export_clip(
+        npz_path, rig_path, out_loop, "S_LGUARD",
+        dst_fps=30.0, loop=True, loop_sec=0.6,
+    )
+    assert out_loop.is_file()
+    assert loop_stats["loop"] is True
+    assert loop_stats["frames"] == 18  # round(0.6 * 30) cyclic keys (duplicate final key dropped for stationary loopFrames())
+    assert loop_stats["duration_sec"] == 0.6
+    assert loop_stats["seam_max_deg"] < 1e-3
+    assert loop_stats["seam_pos_cm"] < 1e-3
+    assert loop_stats["seam_vel_deg_per_frame"] < 1e-3
+
+    # 9) C1 velocity continuity across wrap for half-sine 30*sin(pi*t) (0 deg pose seam, opposite endpoint velocities)
+    T_sin = 31
+    u_sin = np.linspace(0.0, 1.0, T_sin)
+    ang_rad = np.radians(30.0 * np.sin(np.pi * u_sin))
+    pos_sin = np.zeros((T_sin, 2, 3), dtype=np.float64)
+    pos_sin[:, 0, 1] = 100.0 + 5.0 * np.sin(np.pi * u_sin)
+    q_sin = np.zeros((T_sin, 2, 4), dtype=np.float64)
+    q_sin[:, :, 0] = 1.0
+    q_sin[:, 1, 0] = np.cos(0.5 * ang_rad)
+    q_sin[:, 1, 3] = np.sin(0.5 * ang_rad)
+    _, _, vel_before = xe._seam_metrics(pos_sin, q_sin)
+    assert vel_before > 5.0  # ~6.27 deg/frame wrap kink before closure
+    pos_closed, q_closed = xe.close_loop_seam(pos_sin, q_sin)
+    assert q_closed.shape[0] == T_sin - 1  # duplicate endpoint removed for stationary cyclic playback
+    _, wrap_kink = xe._cyclic_wrap_kink_deg(q_closed)
+    assert wrap_kink < 1.5  # smooth cyclic deceleration across N-2 -> N-1 -> 0 -> 1
+    # Verify cyclic wrap step (N-1 -> 0) matches outgoing step (0 -> 1) exactly
+    w_wrap = xe._quat_log_vec(xe._quat_mul(xe._quat_conj(q_closed[-1]), q_closed[0]))
+    w_next = xe._quat_log_vec(xe._quat_mul(xe._quat_conj(q_closed[0]), q_closed[1]))
+    assert float(np.max(np.degrees(np.linalg.norm(w_next - w_wrap, axis=-1)))) < 1e-4
+    v_wrap_pos = pos_closed[0, 0, 1] - pos_closed[-1, 0, 1]
+    v_next_pos = pos_closed[1, 0, 1] - pos_closed[0, 0, 1]
+    assert abs(v_next_pos - v_wrap_pos) < 1e-6
+
+    # 10) Playback-level cyclic sampling check on full-period 30*sin(2*pi*t) (31 samples -> 30 cyclic keys, zero wrap pause!)
+    ang_full = np.radians(30.0 * np.sin(2.0 * np.pi * u_sin))
+    pos_full = np.zeros((T_sin, 2, 3), dtype=np.float64)
+    q_full = np.zeros((T_sin, 2, 4), dtype=np.float64)
+    q_full[:, :, 0] = 1.0
+    q_full[:, 1, 0] = np.cos(0.5 * ang_full)
+    q_full[:, 1, 3] = np.sin(0.5 * ang_full)
+    _, q_cyc = xe.close_loop_seam(pos_full, q_full)
+    assert q_cyc.shape[0] == 30
+    # Engine AnimSample::keys cyclic sequence: frame k -> (k+1) % 30
+    wrap_step_deg, cyc_kink_deg = xe._cyclic_wrap_kink_deg(q_cyc)
+    # Full sine step at t=0/1 is 30 * sin(2*pi/30) = 6.237 deg/frame — must NOT pause to 0 deg/frame at wrap!
+    assert abs(wrap_step_deg - 30.0 * math.sin(2.0 * math.pi / 30.0)) < 1e-4
+    # Analytic discrete curvature between step 28->29 and step 29->0 of 30*sin(2*pi*k/30) is ~0.273 deg.
+    expected_curv = abs(30.0 * (math.sin(2.0 * math.pi / 30.0) - (math.sin(4.0 * math.pi / 30.0) - math.sin(2.0 * math.pi / 30.0))))
+    assert abs(cyc_kink_deg - expected_curv) < 1e-4
+
 
 def test_xsoma_pack_validate_merge_and_remove(tmp_path: Path):
     rig_path = tmp_path / "content" / "models" / "HUM_RIG_SOMA.MDH.json"

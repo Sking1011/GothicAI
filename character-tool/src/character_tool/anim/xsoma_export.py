@@ -498,6 +498,183 @@ def retime_xsoma(
     return pos_out, quat_out, dst_fps
 
 
+def _quat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Hamilton product for wxyz quaternions of shape (..., 4)."""
+    aw, ax, ay, az = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    bw, bx, by, bz = b[..., 0], b[..., 1], b[..., 2], b[..., 3]
+    return np.stack([
+        aw * bw - ax * bx - ay * by - az * bz,
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+    ], axis=-1)
+
+
+def _quat_conj(q: np.ndarray) -> np.ndarray:
+    out = q.copy()
+    out[..., 1:] *= -1.0
+    return out
+
+
+def _quat_log_vec(q: np.ndarray) -> np.ndarray:
+    """Log map for unit wxyz quaternions (..., 4) -> rotation vector (axis * angle_rad) (..., 3)."""
+    qn = q / np.maximum(np.linalg.norm(q, axis=-1, keepdims=True), 1e-12)
+    neg = qn[..., 0] < 0.0
+    qn = np.where(neg[..., None], -qn, qn)
+    v = qn[..., 1:]
+    vnorm = np.linalg.norm(v, axis=-1)
+    angle = 2.0 * np.arctan2(vnorm, np.clip(qn[..., 0], -1.0, 1.0))
+    scale = np.where(vnorm > 1e-10, angle / np.maximum(vnorm, 1e-10), 2.0)
+    return v * scale[..., None]
+
+
+def _quat_exp_vec(rotvec: np.ndarray) -> np.ndarray:
+    """Exp map from rotation vector (..., 3) -> unit wxyz quaternion (..., 4)."""
+    theta = np.linalg.norm(rotvec, axis=-1)
+    half = 0.5 * theta
+    s = np.where(theta > 1e-10, np.sin(half) / np.maximum(theta, 1e-10), 0.5)
+    out = np.empty(rotvec.shape[:-1] + (4,), dtype=np.float64)
+    out[..., 0] = np.cos(half)
+    out[..., 1:] = rotvec * s[..., None]
+    return out
+
+
+def _seam_metrics(local_pos: np.ndarray, local_quat: np.ndarray) -> Tuple[float, float, float]:
+    """Return (max_seam_angle_deg, max_seam_pos_cm, max_seam_vel_deg_per_frame) across loop wrap."""
+    if local_quat.shape[0] <= 1:
+        return 0.0, 0.0, 0.0
+    dots = np.clip(np.abs(np.sum(local_quat[0] * local_quat[-1], axis=-1)), 0.0, 1.0)
+    seam_deg = float(np.max(np.degrees(2.0 * np.arccos(dots))))
+    seam_pos = float(np.max(np.linalg.norm(local_pos[-1] - local_pos[0], axis=-1)))
+    if local_quat.shape[0] <= 2:
+        return seam_deg, seam_pos, 0.0
+    w_start = _quat_log_vec(_quat_mul(_quat_conj(local_quat[0]), local_quat[1]))
+    w_end = _quat_log_vec(_quat_mul(_quat_conj(local_quat[-2]), local_quat[-1]))
+    vel_diff_deg = float(np.max(np.degrees(np.linalg.norm(w_start - w_end, axis=-1))))
+    return seam_deg, seam_pos, vel_diff_deg
+
+
+def find_quietest_loop_window(
+    local_pos: np.ndarray,
+    local_quat: np.ndarray,
+    fps: float,
+    loop_sec: float,
+) -> Tuple[int, int]:
+    """Find the [start, end) frame slice of duration loop_sec with minimum pose + velocity seam."""
+    T = local_quat.shape[0]
+    win = max(3, int(round(loop_sec * fps)) + 1)
+    if win >= T:
+        return 0, T
+    best_a = 0
+    best_cost = float("inf")
+    for a in range(0, T - win + 1):
+        b = a + win - 1
+        dots = np.clip(np.abs(np.sum(local_quat[a] * local_quat[b], axis=-1)), 0.0, 1.0)
+        rot_cost = float(np.mean(1.0 - dots))
+        pos_cost = float(np.max(np.linalg.norm(local_pos[b] - local_pos[a], axis=-1))) / 100.0
+        vel_cost = 0.0
+        if win >= 4:
+            ws = _quat_log_vec(_quat_mul(_quat_conj(local_quat[a]), local_quat[a + 1]))
+            we = _quat_log_vec(_quat_mul(_quat_conj(local_quat[b - 1]), local_quat[b]))
+            vel_cost = float(np.mean(np.linalg.norm(ws - we, axis=-1)))
+        cost = rot_cost + 0.1 * pos_cost + 0.25 * vel_cost
+        if cost < best_cost:
+            best_cost = cost
+            best_a = a
+    return best_a, best_a + win
+
+
+def _cyclic_wrap_kink_deg(local_quat: np.ndarray) -> Tuple[float, float]:
+    """Measure stationary cyclic playback wrap continuity (0 -> 1 -> ... -> N-1 -> 0).
+
+    Returns (max_wrap_step_deg, max_wrap_vel_kink_deg_per_frame), where wrap_step is the
+    rotation across the engine's cyclic wrap interval (N-1 -> 0) and wrap_vel_kink compares
+    (N-1 -> 0) against both adjacent steps (N-2 -> N-1) and (0 -> 1).
+    """
+    N = local_quat.shape[0]
+    if N <= 1:
+        return 0.0, 0.0
+    w_wrap = _quat_log_vec(_quat_mul(_quat_conj(local_quat[-1]), local_quat[0]))
+    wrap_deg = float(np.max(np.degrees(np.linalg.norm(w_wrap, axis=-1))))
+    if N <= 2:
+        return wrap_deg, 0.0
+    w_prev = _quat_log_vec(_quat_mul(_quat_conj(local_quat[-2]), local_quat[-1]))
+    w_next = _quat_log_vec(_quat_mul(_quat_conj(local_quat[0]), local_quat[1]))
+    kink_in = float(np.max(np.degrees(np.linalg.norm(w_wrap - w_prev, axis=-1))))
+    kink_out = float(np.max(np.degrees(np.linalg.norm(w_next - w_wrap, axis=-1))))
+    return wrap_deg, max(kink_in, kink_out)
+
+
+def close_loop_seam(
+    local_pos: np.ndarray,
+    local_quat: np.ndarray,
+    *,
+    drop_duplicate_end: bool = True,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Close stationary idle loop seam with C0 pose equality and C1 endpoint velocity matching.
+
+    1) Raised-cosine pose closure matches frame T-1 to frame 0 (0 deg pose seam).
+    2) Symmetric Hermite boundary tangent reconciliation s(u) = u*(1-u)^p + (1-u)*u^p
+       (s(0)=s(1)=0, s[1]=s[-2]) matches wrap velocities [T-2->T-1] and [0->1] smoothly
+       without disturbing the interior of the clip.
+    3) When `drop_duplicate_end=True` (default for stationary OpenGothic loops where
+       `Animation::AnimData::loopFrames()` returns `numFrames`), removes the duplicate final
+       keyframe `T-1` so the engine's cyclic wrap interval `(N-1 -> 0)` reproduces `[T-2 -> T-1]`
+       directly with no 1-frame pause at wrap.
+    """
+    T, B, _ = local_pos.shape
+    if T <= 2:
+        return local_pos.copy(), local_quat.copy()
+
+    pos_out = local_pos.copy()
+    q_in = _ensure_quat_continuity(local_quat)
+    u = np.linspace(0.0, 1.0, T)
+    alpha = 0.5 * (1.0 - np.cos(np.pi * u))
+
+    # Stage 1 (C0): Pose closure via raised-cosine ramp
+    dp = pos_out[0] - pos_out[-1]
+    pos_out = pos_out + alpha[:, None, None] * dp[None, :, :]
+
+    q_start = q_in[0].copy()
+    q_end = q_in[-1].copy()
+    flip = np.sum(q_start * q_end, axis=-1) < 0.0
+    q_start[flip] *= -1.0
+    q_err = _quat_mul(_quat_conj(q_end), q_start)
+    err_vec = _quat_log_vec(q_err)
+    q_corr = _quat_exp_vec(alpha[:, None, None] * err_vec[None, :, :])
+    q_out = _quat_mul(q_in, q_corr)
+    q_out /= np.maximum(np.linalg.norm(q_out, axis=-1, keepdims=True), 1e-12)
+    q_out = _ensure_quat_continuity(q_out)
+
+    # Stage 2 (C1): Reconcile endpoint velocities across wrap boundary using symmetric boundary bump
+    if T >= 4:
+        p = max(2, min(6, (T - 1) // 5))
+        s = u * np.power(1.0 - u, p) + (1.0 - u) * np.power(u, p)
+        s_scale = float(s[1])
+        if s_scale > 1e-12:
+            bump = s / s_scale  # bump[0] = bump[-1] = 0, bump[1] = bump[-2] = 1
+            # Position endpoint velocities: new_v0 = v0 + c, new_v1 = v1 - c -> c = -0.5 * (v0 - v1)
+            v0 = pos_out[1] - pos_out[0]
+            v1 = pos_out[-1] - pos_out[-2]
+            pos_out = pos_out + bump[:, None, None] * (-0.5 * (v0 - v1))[None, :, :]
+
+            # Rotation endpoint velocities (2 iterations handle non-commutative Baker-Campbell-Hausdorff terms)
+            for _ in range(2):
+                w0 = _quat_log_vec(_quat_mul(_quat_conj(q_out[0]), q_out[1]))
+                w1 = _quat_log_vec(_quat_mul(_quat_conj(q_out[-2]), q_out[-1]))
+                dw = w0 - w1
+                if float(np.max(np.abs(dw))) < 1e-9:
+                    break
+                q_tan = _quat_exp_vec(bump[:, None, None] * (-0.5 * dw)[None, :, :])
+                q_out = _quat_mul(q_out, q_tan)
+                q_out /= np.maximum(np.linalg.norm(q_out, axis=-1, keepdims=True), 1e-12)
+            q_out = _ensure_quat_continuity(q_out)
+
+    if drop_duplicate_end:
+        return pos_out[:-1], q_out[:-1]
+    return pos_out, q_out
+
+
 def filter_subtree_mask(
     skel: ga.Skeleton,
     bone_names: List[str],
@@ -742,12 +919,14 @@ def export_clip(
     mask_root: str = "Spine1",
     root_motion: str = "keep",
     straighten_sec: float = 0.0,
+    loop: bool = False,
+    loop_sec: Optional[float] = None,
 ) -> dict:
     pos, rot, soma_names, _contacts, detected_fps = _load_soma_input(
         src_path, src_fps, straighten_sec=straighten_sec, trim=trim,
     )
 
-    effective_root = "zero" if mask == "upper_body" else root_motion
+    effective_root = "zero" if (mask == "upper_body" or loop) else root_motion
     skel, bone_names, local_pos, local_quat, stats = solve_soma_to_xsoma(
         rig_mdh_path, pos, rot, detected_fps,
         soma_names=soma_names, mirror_x=mirror_x, foot_ik=foot_ik, root_motion=effective_root,
@@ -762,6 +941,24 @@ def export_clip(
     elif mask != "full_body":
         raise ValueError(f"unsupported mask '{mask}' (expected full_body or upper_body)")
 
+    seam_before_deg, _, _ = _seam_metrics(local_pos, local_quat)
+    if loop:
+        if loop_sec is not None:
+            if loop_sec <= 0.0:
+                raise ValueError(f"--loop-sec must be positive, got {loop_sec}")
+            la, lb = find_quietest_loop_window(local_pos, local_quat, final_fps, loop_sec)
+            local_pos = local_pos[la:lb]
+            local_quat = local_quat[la:lb]
+            seam_before_deg, _, _ = _seam_metrics(local_pos, local_quat)
+        # Close on full T-frame curve and drop duplicate final key for stationary cyclic playback
+        closed_full_pos, closed_full_q = close_loop_seam(local_pos, local_quat, drop_duplicate_end=False)
+        seam_deg, seam_pos_cm, seam_vel_deg = _seam_metrics(closed_full_pos, closed_full_q)
+        local_pos, local_quat = closed_full_pos[:-1], closed_full_q[:-1]
+        _, cyclic_kink_deg = _cyclic_wrap_kink_deg(local_quat)
+    else:
+        seam_deg, seam_pos_cm, seam_vel_deg = _seam_metrics(local_pos, local_quat)
+        cyclic_kink_deg = seam_vel_deg
+
     if is_glb:
         write_xsoma_glb(out_path, skel, clip_name, bone_names, local_pos, local_quat, final_fps)
     elif out_path.suffix.lower() == ".json":
@@ -774,9 +971,19 @@ def export_clip(
         "output": str(out_path),
         "frames": int(local_pos.shape[0]),
         "fps": round(final_fps, 4),
-        "duration_sec": round((local_pos.shape[0] - 1) / final_fps, 4) if local_pos.shape[0] > 1 else 0.0,
+        "duration_sec": (
+            round(local_pos.shape[0] / final_fps, 4)
+            if loop
+            else (round((local_pos.shape[0] - 1) / final_fps, 4) if local_pos.shape[0] > 1 else 0.0)
+        ),
         "bones": len(bone_names),
         "mask": mask,
+        "loop": bool(loop),
+        "seam_before_deg": round(seam_before_deg, 2),
+        "seam_max_deg": round(seam_deg, 3),
+        "seam_pos_cm": round(seam_pos_cm, 3),
+        "seam_vel_deg_per_frame": round(seam_vel_deg, 3),
+        "cyclic_wrap_kink_deg": round(cyclic_kink_deg, 3),
     })
     return stats
 
@@ -797,6 +1004,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--mask-root", default="Spine1", help="Root bone for upper_body mask (default: Spine1)")
     ap.add_argument("--root-motion", choices=("keep", "zero"), default="keep")
     ap.add_argument("--straighten", type=float, default=0.0, help="BVH path straightening window in seconds")
+    ap.add_argument("--loop", action="store_true", help="Close loop seam smoothly (zeroes root XZ and matches end to start)")
+    ap.add_argument("--loop-sec", type=float, default=None, help="With --loop, auto-pick quietest-seam window of this duration (s)")
     args = ap.parse_args(argv)
 
     trim = None
@@ -826,6 +1035,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         mask_root=args.mask_root,
         root_motion=args.root_motion,
         straighten_sec=args.straighten,
+        loop=args.loop,
+        loop_sec=args.loop_sec,
     )
     print(json.dumps(stats, ensure_ascii=False))
     return 0
