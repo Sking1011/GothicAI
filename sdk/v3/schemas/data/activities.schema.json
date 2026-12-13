@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/data/activities.schema.json",
+  "title": "GothicAI Data Domain: activities",
+  "type": "object",
+  "properties": {
+    "activities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "scheme": {
+            "type": "string"
+          },
+          "approach": {
+            "type": "string"
+          },
+          "approach_distance": {
+            "type": "integer"
+          },
+          "walk_mode": {
+            "type": "integer"
+          },
+          "point_form": {
+            "type": "string"
+          },
+          "enter_animation": {
+            "type": "string"
+          },
+          "leave_animation": {
+            "type": "string"
+          },
+          "required_item": {
+            "type": "string"
+          },
+          "end_item": {
+            "type": "string"
+          },
+          "equip_item": {
+            "type": "boolean"
+          },
+          "item_end_action": {
+            "type": "string"
+          },
+          "perceptions_hook": {
+            "type": "string"
+          },
+          "timer_seconds": {
+            "type": "integer"
+          },
+          "min_state_time": {
+            "type": "integer"
+          },
+          "busy_body_state": {
+            "type": "integer"
+          },
+          "leave_body_state": {
+            "type": "integer"
+          },
+          "skip_approach_when_busy": {
+            "type": "boolean"
+          },
+          "gestures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gesture_thresholds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "gesture_reset_timers": {
+            "type": "array",
+            "items": {
+              "type": [
+                "boolean",
+                "integer"
+              ]
+            }
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "scheme_bodystates": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      }
+    },
+    "perception_ranges": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "integer",
+          "number",
+          "object"
+        ]
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "activities"
+      ]
+    },
+    {
+      "required": [
+        "scheme_bodystates"
+      ]
+    },
+    {
+      "required": [
+        "perception_ranges"
+      ]
+    }
+  ]
+}

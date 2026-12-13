@@ -93,6 +93,35 @@ def test_sdk_api_compatibility_versions(tmp_path: Path) -> None:
         assert errs, f"expected {ver!r} to be rejected"
 
 
+def test_validate_reports_schema_path_and_type_errors(tmp_path: Path) -> None:
+    mod_dir = tmp_path / "broken_schema"
+    (mod_dir / "data").mkdir(parents=True)
+    (mod_dir / "patches").mkdir(parents=True)
+    (mod_dir / "mod.json").write_text(
+        json.dumps({
+            "id": "broken_schema",
+            "version": "1.0.0",
+            "sdk_api": "^3.0",
+            "data": ["data/items.json"],
+            "patches": ["patches/bad.json"],
+        }),
+        encoding="utf-8",
+    )
+    (mod_dir / "data" / "items.json").write_text(
+        json.dumps({"items": [{"id": "broken_schema:blade", "base_value": "not_an_int"}]}),
+        encoding="utf-8",
+    )
+    (mod_dir / "patches" / "bad.json").write_text(
+        json.dumps({"patches": [{"target": "broken_schema:blade", "op": "bogus_op"}]}),
+        encoding="utf-8",
+    )
+
+    errs = gothic_mod.validate_mod_dir_python(mod_dir)
+    assert any("$.items[0].base_value" in e and "integer" in e for e in errs), errs
+    assert any("$.patches[0].op" in e and "bogus_op" in e for e in errs), errs
+    assert gothic_mod.main(["validate", "--python-only", str(mod_dir)]) != 0
+
+
 def test_pack_deterministic_and_rejects_forbidden_assets(tmp_path: Path) -> None:
     assert gothic_mod.main(["new", "visual_mod", "--dir", str(tmp_path)]) == 0
     mod_dir = tmp_path / "visual_mod"

@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/media/cameras.schema.json",
+  "title": "GothicAI Media: Camera presets (data/cameras.json)",
+  "type": "object",
+  "additionalProperties": {
+    "oneOf": [
+      {
+        "type": [
+          "string",
+          "integer"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "bestRange": {
+            "type": "number"
+          },
+          "minRange": {
+            "type": "number"
+          },
+          "maxRange": {
+            "type": "number"
+          },
+          "bestElevation": {
+            "type": "number"
+          },
+          "minElevation": {
+            "type": "number"
+          },
+          "maxElevation": {
+            "type": "number"
+          },
+          "bestAzimuth": {
+            "type": "number"
+          },
+          "minAzimuth": {
+            "type": "number"
+          },
+          "maxAzimuth": {
+            "type": "number"
+          },
+          "bestRotZ": {
+            "type": "number"
+          },
+          "targetOffsetX": {
+            "type": "number"
+          },
+          "targetOffsetY": {
+            "type": "number"
+          },
+          "targetOffsetZ": {
+            "type": "number"
+          },
+          "translate": {
+            "type": [
+              "integer",
+              "boolean"
+            ]
+          },
+          "rotate": {
+            "type": [
+              "integer",
+              "boolean"
+            ]
+          },
+          "collision": {
+            "type": [
+              "integer",
+              "boolean"
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

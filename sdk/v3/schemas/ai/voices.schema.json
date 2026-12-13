@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/ai/voices.schema.json",
+  "title": "GothicAI WorldPack: ai/voices.json",
+  "type": "object",
+  "properties": {
+    "hero_voice": {
+      "type": [
+        "string",
+        "integer"
+      ]
+    },
+    "female_indexes": {
+      "type": "array",
+      "items": {
+        "type": [
+          "integer",
+          "string"
+        ]
+      }
+    },
+    "default_voice": {
+      "type": "string"
+    },
+    "female_voice": {
+      "type": "string"
+    },
+    "mood_delivery": {
+      "type": "object"
+    },
+    "npc_profiles": {
+      "type": "object"
+    },
+    "guild_defaults": {
+      "type": "object"
+    },
+    "voice_catalog": {
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/ai/stash.schema.json",
+  "title": "GothicAI WorldPack: ai/stash.json",
+  "type": "object",
+  "properties": {
+    "about": {
+      "type": "string"
+    },
+    "purse": {
+      "type": "object"
+    },
+    "stash": {
+      "type": "object"
+    }
+  }
+}

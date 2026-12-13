@@ -8,7 +8,9 @@ on:
     paths:
       - "mods/examples/**"
       - "mods/community-catalog.json"
+      - "sdk/v3/**"
       - "scripts/gothic_mod.py"
+      - "scripts/gothic_mod_schemas.py"
       - "scripts/gothic_world_builder.py"
       - "scripts/build_ashvale_world.py"
       - ".github/workflows/mods-catalog.yml"
@@ -16,7 +18,9 @@ on:
     paths:
       - "mods/examples/**"
       - "mods/community-catalog.json"
+      - "sdk/v3/**"
       - "scripts/gothic_mod.py"
+      - "scripts/gothic_mod_schemas.py"
       - "scripts/gothic_world_builder.py"
       - "scripts/build_ashvale_world.py"
       - ".github/workflows/mods-catalog.yml"
@@ -39,9 +43,12 @@ jobs:
           python-version: "3.12"
       - name: Validate community catalog
         run: python3 scripts/gothic_mod.py validate-catalog mods/community-catalog.json
+      - name: Validate official example mods and games against SDK v3 JSON Schemas
+        run: python3 scripts/gothic_mod.py validate --python-only mods/examples
       - name: Dry-run pack official mods and games and verify every .gmod
         run: |
           python3 scripts/build_ashvale_world.py --stage-catalog dist/stage --python-only
+          python3 scripts/gothic_mod.py validate --python-only dist/stage
           python3 scripts/gothic_mod.py pack-catalog dist/stage dist/mods \
             --exclude faulty_listener \
             --exclude empty_game \

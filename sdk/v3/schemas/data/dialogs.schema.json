@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/data/dialogs.schema.json",
+  "title": "GothicAI Data Domain: dialogs",
+  "type": "object",
+  "required": [
+    "dialogs"
+  ],
+  "properties": {
+    "dialogs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+          },
+          "npc": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "nr": {
+            "type": "integer"
+          },
+          "important": {
+            "type": "boolean"
+          },
+          "permanent": {
+            "type": "boolean"
+          },
+          "trade": {
+            "type": "boolean"
+          },
+          "condition_symbol": {
+            "type": "string"
+          },
+          "info_symbol": {
+            "type": "string"
+          },
+          "requires_quest": {
+            "type": "string"
+          },
+          "requires_quest_status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "running",
+              "success",
+              "failed",
+              "obsolete"
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "speaker": {
+                  "type": "string",
+                  "enum": [
+                    "hero",
+                    "npc"
+                  ]
+                },
+                "hero": {
+                  "type": "boolean"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "audio": {
+                  "type": "string"
+                },
+                "anim": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

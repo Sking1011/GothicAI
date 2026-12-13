@@ -41,6 +41,19 @@ DETERMINISTIC_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 SAVE_TAG = b"OpenGothic/Save\0"
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import gothic_mod_schemas  # noqa: E402
+
+
+CANONICAL_DATA_SECTIONS = (
+    "items", "recipes", "quests", "dialogs", "chapters", "triggers",
+    "factions", "worlds", "npcs", "mobs", "spells", "statuses",
+    "trades", "trophies", "placements", "routines", "activities",
+    "strings", "ou", "svm",
+)
 
 
 def find_runner() -> Path | None:
@@ -60,16 +73,18 @@ def find_runner() -> Path | None:
     return None
 
 
-def _is_safe_script_rel(rel: str) -> bool:
+def _is_safe_rel_path(rel: str) -> bool:
     if not isinstance(rel, str) or not rel or rel.startswith("/") or "\\" in rel or ":" in rel:
-        return False
-    if not rel.endswith(".luau"):
         return False
     parts = PurePosixPath(rel).parts
     return bool(parts) and all(p not in ("", ".", "..") for p in parts)
 
 
-def validate_mod_dir_python(mod_dir: Path) -> list[str]:
+def _is_safe_script_rel(rel: str) -> bool:
+    return _is_safe_rel_path(rel) and rel.endswith(".luau")
+
+
+def validate_mod_dir_python(mod_dir: Path, *, schemas_dir: Path | None = None) -> list[str]:
     errors: list[str] = []
     manifest_path = mod_dir / "mod.json"
     if not manifest_path.is_file():
@@ -95,13 +110,26 @@ def validate_mod_dir_python(mod_dir: Path) -> list[str]:
     if kind is not None and kind not in ("mod", "game"):
         errors.append(f"{manifest_path}: invalid 'kind' ({kind!r}; expected 'mod' or 'game')")
 
-    for field in ("data", "patches"):
+    mod_root_resolved = mod_dir.resolve()
+    allowed_namespaces = {mod_id} if isinstance(mod_id, str) else set()
+    if mod_id == "base_gothic":
+        allowed_namespaces.add("gothic")
+
+    for field in ("data", "patches", "ui"):
         files = manifest.get(field, [])
         if not isinstance(files, list):
             errors.append(f"{manifest_path}: '{field}' must be a list")
             continue
         for rel in files:
+            if not _is_safe_rel_path(rel):
+                errors.append(f"{manifest_path}: unsafe {field} path {rel!r}")
+                continue
             target = mod_dir / rel
+            try:
+                target.resolve().relative_to(mod_root_resolved)
+            except Exception:
+                errors.append(f"{manifest_path}: {field} path escapes mod root: {rel!r}")
+                continue
             if not target.is_file():
                 errors.append(f"{manifest_path}: missing {field} file '{rel}'")
                 continue
@@ -111,19 +139,27 @@ def validate_mod_dir_python(mod_dir: Path) -> list[str]:
                 errors.append(f"{target}: invalid JSON ({exc})")
                 continue
             if field == "data" and isinstance(payload, dict) and isinstance(mod_id, str):
-                for section in ("items", "recipes", "quests", "dialogs", "factions", "worlds", "npcs", "mobs", "spells", "statuses"):
-                    for entry in payload.get(section, []):
+                for section in CANONICAL_DATA_SECTIONS:
+                    entries = payload.get(section)
+                    if not isinstance(entries, list):
+                        continue
+                    for entry in entries:
                         eid = entry.get("id") if isinstance(entry, dict) else None
                         if not isinstance(eid, str) or not CANONICAL_ID_RE.match(eid):
                             errors.append(f"{target}: invalid {section} id {eid!r}")
-                        elif not eid.startswith(f"{mod_id}:"):
+                        elif eid.split(":", 1)[0] not in allowed_namespaces:
                             errors.append(
                                 f"{target}: {section} id '{eid}' must belong to namespace '{mod_id}:'"
                             )
                 if "rules" in payload and not isinstance(payload["rules"], dict):
                     errors.append(f"{target}: 'rules' must be an object")
 
-    mod_root_resolved = mod_dir.resolve()
+    try:
+        schema_errors = gothic_mod_schemas.validate_mod_schemas(mod_dir, manifest, schemas_dir=schemas_dir)
+        errors.extend(schema_errors)
+    except Exception as exc:
+        errors.append(f"{manifest_path}: schema validation error ({exc})")
+
     scripts_field = manifest.get("scripts")
     if scripts_field is not None:
         if not isinstance(scripts_field, list):
@@ -161,19 +197,28 @@ def validate_mod_dir_python(mod_dir: Path) -> list[str]:
                 except Exception as exc:
                     errors.append(f"{target}: invalid script '{default_rel}' ({exc})")
 
+    schema_index = gothic_mod_schemas.load_schema_index(schemas_dir)
+    is_base_cache = gothic_mod_schemas.is_base_cache_dir(mod_dir, schema_index)
     content_dir = mod_dir / "content"
     if content_dir.is_dir():
-        for path in sorted(content_dir.rglob("*")):
-            if not path.is_file():
-                continue
-            ext = path.suffix.lower()
-            if ext in FORBIDDEN_PACK_EXTS:
-                errors.append(f"{path}: forbidden original/source asset format '{ext}' in mod content/")
-            elif ext == ".json":
-                try:
-                    json.loads(path.read_text(encoding="utf-8"))
-                except Exception as exc:
-                    errors.append(f"{path}: invalid JSON ({exc})")
+        for dirpath, dirnames, filenames in os.walk(content_dir):
+            dirnames.sort()
+            rel_dir = Path(dirpath).relative_to(mod_dir).as_posix()
+            if is_base_cache:
+                dirnames[:] = [
+                    d for d in dirnames
+                    if not gothic_mod_schemas.is_ignored_base_artifact(f"{rel_dir}/{d}", schema_index)
+                ]
+            for fname in sorted(filenames):
+                path = Path(dirpath) / fname
+                ext = path.suffix.lower()
+                if ext in FORBIDDEN_PACK_EXTS:
+                    errors.append(f"{path}: forbidden original/source asset format '{ext}' in mod content/")
+                elif ext == ".json":
+                    try:
+                        json.loads(path.read_text(encoding="utf-8"))
+                    except Exception as exc:
+                        errors.append(f"{path}: invalid JSON ({exc})")
     return errors
 
 
@@ -240,9 +285,10 @@ def cmd_validate(args: argparse.Namespace) -> int:
         print(f"Error: no mod.json found in {target}", file=sys.stderr)
         return 1
 
+    schemas_dir = Path(args.schemas_dir).resolve() if getattr(args, "schemas_dir", None) else None
     all_errors: list[str] = []
     for d in mod_dirs:
-        all_errors.extend(validate_mod_dir_python(d))
+        all_errors.extend(validate_mod_dir_python(d, schemas_dir=schemas_dir))
     if all_errors:
         for err in all_errors:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -515,10 +561,20 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0
 
 
-def validate_catalog_data(data: object, *, label: str = "catalog.json", require_url: bool = True) -> list[str]:
+def validate_catalog_data(
+    data: object,
+    *,
+    label: str = "catalog.json",
+    require_url: bool = True,
+    schemas_dir: Path | None = None,
+) -> list[str]:
     errors: list[str] = []
     if not isinstance(data, dict):
         return [f"{label}: root must be a JSON object"]
+    try:
+        errors.extend(gothic_mod_schemas.validate_catalog_schema(data, label=label, schemas_dir=schemas_dir))
+    except Exception as exc:
+        errors.append(f"{label}: schema validation error ({exc})")
     if data.get("schema_version") != 1:
         errors.append(f"{label}: schema_version must be 1")
     mods = data.get("mods")
@@ -568,7 +624,10 @@ def cmd_validate_catalog(args: argparse.Namespace) -> int:
     except Exception as exc:
         print(f"ERROR: {path}: invalid JSON ({exc})", file=sys.stderr)
         return 1
-    errors = validate_catalog_data(data, label=path.name, require_url=not args.allow_missing_url)
+    schemas_dir = Path(args.schemas_dir).resolve() if getattr(args, "schemas_dir", None) else None
+    errors = validate_catalog_data(
+        data, label=path.name, require_url=not args.allow_missing_url, schemas_dir=schemas_dir
+    )
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -734,11 +793,13 @@ def main(argv: list[str] | None = None) -> int:
     p_val = sub.add_parser("validate", help="Validate mod manifests, data, and Luau scripts")
     p_val.add_argument("mods_dir", help="Mod directory or directory containing mods")
     p_val.add_argument("--python-only", action="store_true", help="Skip gothic-mod-runner C++ validation")
+    p_val.add_argument("--schemas-dir", default=None, help="Override JSON Schema directory (default: sdk/v3/schemas)")
     p_val.set_defaults(func=cmd_validate)
 
     p_chk = sub.add_parser("check", help="Validate manifests, content/ JSON, runner, and optional luau-analyze")
     p_chk.add_argument("mods_dir", help="Mod directory or directory containing mods")
     p_chk.add_argument("--python-only", action="store_true", help="Skip gothic-mod-runner C++ validation")
+    p_chk.add_argument("--schemas-dir", default=None, help="Override JSON Schema directory (default: sdk/v3/schemas)")
     p_chk.add_argument("--strict-luau", action="store_true", help="Fail if luau-analyze is not installed")
     p_chk.set_defaults(func=cmd_check)
 
@@ -793,6 +854,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_vcat = sub.add_parser("validate-catalog", help="Validate a catalog.json / community-catalog.json file")
     p_vcat.add_argument("catalog_json", help="Path to catalog JSON file")
+    p_vcat.add_argument("--schemas-dir", default=None, help="Override JSON Schema directory (default: sdk/v3/schemas)")
     p_vcat.add_argument(
         "--allow-missing-url",
         action="store_true",

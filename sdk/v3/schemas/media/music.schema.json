@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/media/music.schema.json",
+  "title": "GothicAI Media: Music definitions (data/music.json, content/music.d/*.json)",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": [
+        "string",
+        "integer"
+      ]
+    },
+    "version": {
+      "type": "integer"
+    },
+    "archives": {
+      "type": "array"
+    },
+    "loose_files": {
+      "type": [
+        "array",
+        "object"
+      ]
+    },
+    "tracks": {
+      "type": [
+        "array",
+        "object"
+      ]
+    }
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "file": {
+        "type": "string"
+      },
+      "vol": {
+        "type": "number"
+      },
+      "loop": {
+        "type": [
+          "boolean",
+          "integer"
+        ]
+      },
+      "reverbMix": {
+        "type": "number"
+      },
+      "reverbTime": {
+        "type": "number"
+      },
+      "transType": {
+        "type": "string"
+      },
+      "transSubType": {
+        "type": "string"
+      },
+      "loopStartMs": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "loopEndMs": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  }
+}

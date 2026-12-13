@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/media/vfx.schema.json",
+  "title": "GothicAI Media: VisualFX definitions (data/visualfx.json, content/vfx.d/*.json)",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "version": {
+      "type": "integer"
+    },
+    "effects": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "visName_S": {
+            "type": "string"
+          },
+          "visSize_S": {
+            "type": "string"
+          },
+          "visAlpha": {
+            "type": "number"
+          },
+          "visAlphaBlendFunc_S": {
+            "type": "string"
+          },
+          "emTrjMode_S": {
+            "type": "string"
+          },
+          "emFXCreate_S": {
+            "type": "string"
+          },
+          "emFXCollDyn_S": {
+            "type": "string"
+          },
+          "sfxID": {
+            "type": "string"
+          },
+          "sfxIsAmbient": {
+            "type": [
+              "boolean",
+              "integer"
+            ]
+          },
+          "secsPerDamage": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  }
+}

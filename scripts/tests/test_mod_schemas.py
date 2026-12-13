@@ -1,0 +1,338 @@
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import gothic_mod  # noqa: E402
+import gothic_mod_schemas  # noqa: E402
+
+REPO_ROOT = SCRIPTS_DIR.parent
+SCHEMAS_DIR = REPO_ROOT / "sdk" / "v3" / "schemas"
+
+
+def test_schema_index_and_files_are_complete_draft_2020_12() -> None:
+    index = gothic_mod_schemas.load_schema_index(SCHEMAS_DIR)
+    assert index["sdk_api"] == "3.0.0"
+    assert index["draft"] == "https://json-schema.org/draft/2020-12/schema"
+
+    referenced: set[str] = {
+        str(index["manifest"]),
+        str(index["patches"]),
+        str(index["ui"]),
+        str(index["catalog"]),
+    }
+    referenced.update(str(v) for v in index["data_files"].values())
+    referenced.update(str(v) for v in index["data_sections"].values())
+    referenced.update(str(v) for v in index["media_globs"].values())
+    referenced.update(str(v) for v in index["ai_files"].values())
+
+    assert len(index["data_files"]) == 21
+    assert len(index["ai_files"]) == 13
+    assert len(set(index["media_globs"].values())) == 9
+
+    for rel in sorted(referenced):
+        schema = gothic_mod_schemas.load_schema(rel, SCHEMAS_DIR)
+        assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema", rel
+        assert schema["$id"].endswith(f"/{rel}"), rel
+        assert isinstance(schema.get("title"), str) and schema["title"], rel
+
+
+def test_manifest_schema_positive_and_negative() -> None:
+    ok_mod = {
+        "id": "ember_forge",
+        "version": "1.0.0",
+        "sdk_api": "^3.0",
+        "state_schema": 1,
+        "data": ["data/items.json"],
+        "ui": ["ui/hud.json"],
+        "patches": ["patches/balance.json"],
+        "scripts": ["scripts/main.luau"],
+    }
+    assert gothic_mod_schemas.validate_with_schema_file(ok_mod, "mod.manifest.schema.json", label="mod.json") == []
+
+    ok_game = {
+        "id": "ashvale_demo",
+        "version": "1.0.0",
+        "kind": "game",
+        "sdk_api": "^2.0",
+        "game": {"entry_world": "ASHVALE.ZEN", "start_waypoint": "WP_START"},
+    }
+    assert gothic_mod_schemas.validate_with_schema_file(ok_game, "mod.manifest.schema.json", label="mod.json") == []
+
+    bad_game_no_world = {"id": "broken_game", "version": "1.0.0", "kind": "game", "sdk_api": "^3.0"}
+    errs = gothic_mod_schemas.validate_with_schema_file(bad_game_no_world, "mod.manifest.schema.json", label="mod.json")
+    assert any("game" in e for e in errs)
+
+    bad_sdk = {"id": "future_mod", "version": "1.0.0", "sdk_api": "^4.0"}
+    errs = gothic_mod_schemas.validate_with_schema_file(bad_sdk, "mod.manifest.schema.json", label="mod.json")
+    assert any("$.sdk_api" in e for e in errs)
+
+
+VALID_DATA_SAMPLES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
+    (
+        "data/items.schema.json",
+        {"items": [{"id": "m:sword", "name": "Sword", "category": "weapon_1h", "base_value": 50, "on_state": ["USE_SWORD", None]}]},
+        {"items": [{"id": "m:sword", "category": "spaceship", "base_value": "fifty"}]},
+    ),
+    (
+        "data/recipes.schema.json",
+        {"recipes": [{"id": "m:forge", "ingredients": [{"item": "m:ore", "count": 2}], "outputs": [{"item": "m:sword", "count": 1}]}]},
+        {"recipes": [{"id": "m:forge", "ingredients": [{"item": "m:ore", "count": 0}]}]},
+    ),
+    (
+        "data/quests.schema.json",
+        {"quests": [{"id": "m:q1", "title": "Quest", "section": "mission", "close_status": "obsolete"}]},
+        {"quests": [{"id": "m:q1", "section": "invalid_section"}]},
+    ),
+    (
+        "data/dialogs.schema.json",
+        {"dialogs": [{"id": "m:d1", "npc": "NPC_A", "title": "Hi", "lines": [{"speaker": "hero", "text": "Hello"}]}]},
+        {"dialogs": [{"id": "m:d1", "lines": [{"speaker": "dragon", "text": "Roar"}]}]},
+    ),
+    (
+        "data/chapters.schema.json",
+        {"chapters": [{"id": "m:ch1", "chapter": 1, "title": "Chapter I", "duration_ms": 4000}]},
+        {"chapters": [{"id": "m:ch1", "title": "Missing chapter int"}]},
+    ),
+    (
+        "data/triggers.schema.json",
+        {"triggers": [{"id": "m:t1", "vob_function": "ON_ENTER", "once": True}]},
+        {"triggers": [{"id": "m:t1", "once": "yes"}]},
+    ),
+    (
+        "data/factions.schema.json",
+        {
+            "factions": [{"id": "m:smiths", "name": "Smiths"}],
+            "guild_config": {"guild_count": 66, "default_attitude": "neutral"},
+            "guilds": [{"id": 1, "symbol": "GIL_PAL", "values": {"blood_emitter": "PFX_BLOOD", "step_height": 50}}],
+            "attitudes": [{"from": 1, "to": 2, "attitude": "friendly"}],
+            "monster_attitudes": [{"from": 20, "to": 1, "attitude": "hostile"}],
+        },
+        {"attitudes": [{"from": 1, "to": 2, "attitude": "chaotic"}]},
+    ),
+    (
+        "data/rules.schema.json",
+        {"rules": {"id": "m:rules", "lp_per_level": 10, "hp_per_level": 12, "trade_multiplier": 0.25}},
+        {"rules": {"lp_per_level": -5}},
+    ),
+    (
+        "data/worlds.schema.json",
+        {"worlds": [{"id": "m:valley", "world_file": "VALLEY.ZEN", "start_point": [0, 50, 0]}]},
+        {"worlds": [{"id": "m:valley", "start_point": [0, 50]}]},
+    ),
+    (
+        "data/npcs.schema.json",
+        {"npcs": [{"id": "m:smith", "name": "Bran", "level": 5, "routine": [{"hour": 6, "waypoint": "WP_FORGE"}]}]},
+        {"npcs": [{"id": "m:smith", "level": "five"}]},
+    ),
+    (
+        "data/mobs.schema.json",
+        {"mobs": [{"id": "m:anvil", "name": "Anvil", "scheme": "BSANVIL"}]},
+        {"mobs": [{"id": "not_canonical"}]},
+    ),
+    (
+        "data/spells.schema.json",
+        {"spells": [{"id": "m:bolt", "runtime_id": -1, "cost_mana": 10, "effect_kind": "damage", "spell_type": "bad"}]},
+        {"spells": [{"id": "m:bolt", "effect_kind": "laser_beam"}]},
+    ),
+    (
+        "data/statuses.schema.json",
+        {"statuses": [{"id": "m:burn", "tags": ["debuff", "fire"], "stack_policy": "refresh", "control_flag": "none"}]},
+        {"statuses": [{"id": "m:burn", "control_flag": "levitate"}]},
+    ),
+    (
+        "data/trades.schema.json",
+        {"trades": [{"id": "m:t_smith", "batches": [{"grants": [{"item_id": "m:sword", "amount": 1}, {"item_symbol": "ITMI_GOLD", "amount": 10}]}]}]},
+        {"trades": [{"id": "m:t_smith", "batches": [{"grants": [{"amount": 1}]}]}]},
+    ),
+    (
+        "data/trophies.schema.json",
+        {"trophies": [{"id": "m:wolf_teeth", "target": "species:wolf", "grants": [{"item_id": "m:teeth", "amount": 2, "chance": 1.0}]}]},
+        {"trophies": [{"id": "m:wolf_teeth", "grants": [{"item_id": "m:teeth", "chance": 2.5}]}]},
+    ),
+    (
+        "data/placements.schema.json",
+        {"placements": [{"id": "m:p1", "world_id": "m:valley", "kind": "npc", "archetype_id": "m:smith", "waypoint": "WP_FORGE"}]},
+        {"placements": [{"id": "m:p1", "kind": "spaceship"}]},
+    ),
+    (
+        "data/routines.schema.json",
+        {"routines": [{"id": "m:rtn_1", "rows": [{"start_hour": 6, "end_hour": 20, "state_id": "ZS_SMITH", "waypoint": "WP_FORGE"}]}]},
+        {"routines": [{"id": "m:rtn_1", "rows": [{"start_hour": 99, "end_hour": 20, "state_id": "ZS_SMITH"}]}]},
+    ),
+    (
+        "data/activities.schema.json",
+        {"activities": [{"id": "m:act_smith", "gesture_reset_timers": [True, False]}], "scheme_bodystates": {"BSANVIL": 1}},
+        {"activities": [{"id": "m:act_smith", "approach_distance": "far"}]},
+    ),
+    (
+        "data/strings.schema.json",
+        {"strings": [{"id": "m:hello", "text": {"default": "Hello", "ru": "Привет"}}]},
+        {"strings": [{"id": "m:hello"}]},
+    ),
+    (
+        "data/ou.schema.json",
+        {"ou": [{"id": "m:ou_1", "audio": "DIA_1.WAV", "text": {"default": "Line"}}]},
+        {"ou": [{"id": "m:ou_1", "text": 42}]},
+    ),
+    (
+        "data/svm.schema.json",
+        {"svm": [{"id": "m:svm_1", "voice": 1, "text": {"default": "Watch it!"}}]},
+        {"svm": [{"id": "m:svm_1", "voice": -1, "text": "Bad voice"}]},
+    ),
+]
+
+
+@pytest.mark.parametrize(("schema_rel", "valid_doc", "invalid_doc"), VALID_DATA_SAMPLES)
+def test_all_21_data_domain_schemas(schema_rel: str, valid_doc: dict[str, Any], invalid_doc: dict[str, Any]) -> None:
+    assert gothic_mod_schemas.validate_with_schema_file(valid_doc, schema_rel, label=schema_rel) == []
+    errs = gothic_mod_schemas.validate_with_schema_file(invalid_doc, schema_rel, label=schema_rel)
+    assert errs, f"expected {schema_rel} to reject invalid payload"
+
+
+def test_patches_schema_positive_and_negative() -> None:
+    valid = {
+        "patches": [
+            {"target": "gothic:itmw_1h_sword", "op": "merge", "set": {"damage_total": 45}},
+            {"domain": "rules", "target": "base_gothic:rules", "op": "set", "field": "trade_multiplier", "value": 0.5},
+            {"target": "m:rec", "op": "add_ingredient", "item": "gothic:itmi_gold", "count": 5},
+            {"target": "m:old", "op": "remove"},
+            {"target": "m:off", "op": "disable"},
+        ]
+    }
+    assert gothic_mod_schemas.validate_with_schema_file(valid, "patches.schema.json", label="patches.json") == []
+
+    for bad_patch in (
+        {"patches": [{"target": "m:x", "op": "explode"}]},
+        {"patches": [{"target": "m:x", "op": "merge"}]},
+        {"patches": [{"target": "m:x", "op": "set", "value": 1}]},
+        {"patches": [{"target": "m:x", "op": "add_ingredient", "count": 2}]},
+    ):
+        errs = gothic_mod_schemas.validate_with_schema_file(bad_patch, "patches.schema.json", label="patches.json")
+        assert errs
+
+
+def test_ui_schema_engine_core_and_negative() -> None:
+    ui_dir = REPO_ROOT / "assets" / "engine-core" / "ui"
+    ui_files = sorted(ui_dir.glob("*.json"))
+    assert ui_files
+    for path in ui_files:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        assert gothic_mod_schemas.validate_with_schema_file(doc, "ui.schema.json", label=str(path)) == []
+
+    # Aliases screens / themes are also supported.
+    alias_doc = {
+        "screens": [{"id": "m:menu", "root": [{"kind": "vstack", "children": [{"type": "button", "id": "ok", "label": "OK"}]}]}],
+        "themes": [{"id": "m:dark", "opacity": 0.9}],
+    }
+    assert gothic_mod_schemas.validate_with_schema_file(alias_doc, "ui.schema.json", label="alias.json") == []
+
+    bad_kind = {"ui_screens": [{"id": "m:bad", "root": [{"kind": "hologram_widget"}]}]}
+    assert gothic_mod_schemas.validate_with_schema_file(bad_kind, "ui.schema.json", label="bad.json")
+
+    bad_opacity = {"ui_themes": [{"id": "m:bad_theme", "opacity": 1.5}]}
+    assert gothic_mod_schemas.validate_with_schema_file(bad_opacity, "ui.schema.json", label="bad.json")
+
+
+MEDIA_SAMPLES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
+    ("media/sfx.schema.json", {"SFX_HIT": {"file": "hit.wav", "vol": 100}}, {"SFX_HIT": {"vol": "loud"}}),
+    ("media/music.schema.json", {"MUS_TOWN": {"file": "town.ogg", "vol": 0.8, "loop": True}}, {"MUS_TOWN": {"loopStartMs": -1}}),
+    ("media/vfx.schema.json", {"format": 1, "effects": {"VFX_A": {"visName_S": "PFX_A", "visAlpha": 0.8}}}, {"effects": {"VFX_A": {"visAlpha": "half"}}}),
+    ("media/particles.schema.json", {"format": 1, "effects": [{"name": "PFX_SPARK", "set": {"ppsValue": 10.0}}]}, {"format": 1}),
+    ("media/cameras.schema.json", {"CAMMODDIALOG": {"bestRange": 3.0}}, {"CAMMODDIALOG": {"bestRange": "close"}}),
+    ("media/fight_ai.schema.json", {"tactics": {"42": {"my_w_focus": ["ATTACK"]}}}, {"tactics": {"42": {"my_w_focus": [123]}}}),
+    ("media/meshes.schema.json", {"OWN_SWORD": {"glb": "sword.glb", "scale": 1.0}}, {"format": 1}),
+    ("media/materials.schema.json", {"format": 1, "materials": {"MAT_A": {"roughness": 0.5}}}, {"version": "one"}),
+    ("media/fonts.schema.json", {"image": "font.png", "height": 16, "glyphs": {}}, {"height": 0}),
+]
+
+
+@pytest.mark.parametrize(("schema_rel", "valid_doc", "invalid_doc"), MEDIA_SAMPLES)
+def test_all_9_media_schemas(schema_rel: str, valid_doc: dict[str, Any], invalid_doc: dict[str, Any]) -> None:
+    assert gothic_mod_schemas.validate_with_schema_file(valid_doc, schema_rel, label=schema_rel) == []
+    assert gothic_mod_schemas.validate_with_schema_file(invalid_doc, schema_rel, label=schema_rel)
+
+
+AI_SAMPLES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
+    ("ai/world.schema.json", {"id": "m", "title": "World", "is_gothic_default": False}, {"id": "", "is_gothic_default": "no"}),
+    ("ai/places.schema.json", {"version": 2, "world": "W.ZEN", "places": [{"id": "square", "name": "Square"}]}, {"places": "bad"}),
+    ("ai/characters.schema.json", {"version": 1, "cards": {"NPC_1": {"name": "Bran"}}}, {"version": 1}),
+    ("ai/lore.schema.json", {"version": 1, "names": {"NPC_1": "Bran"}, "world_facts": ["Fact"]}, {"names": {"NPC_1": 123}}),
+    ("ai/communities.schema.json", {"version": 1, "communities": {"town": {}}}, {"version": 0}),
+    ("ai/gates.schema.json", {"community": "city", "city_gate_npcs": ["GUARD_1"]}, {"city_gate_npcs": [123]}),
+    ("ai/bandit_bounty.schema.json", {"lure_npc": "BDT_1", "witness_radius_cm": 1500}, {"witness_radius_cm": -10}),
+    ("ai/stash.schema.json", {"purse": {}, "stash": {}}, {"purse": []}),
+    ("ai/quest_rewards.schema.json", {"Q1": {"gold": 50}}, {"Q1": "bad"}),
+    ("ai/far_fight.schema.json", {"version": 3, "response_delay": [0.1, 0.2]}, {"response_delay": {}}),
+    ("ai/svm_events.schema.json", {"$AARGH_1": {"tag": "pain"}}, {"$AARGH_1": 123}),
+    ("ai/voices.schema.json", {"hero_voice": "15", "female_indexes": [16]}, {"female_indexes": "bad"}),
+    ("ai/prompts.schema.json", {"persona_rules": "Stay in character."}, {"persona_rules": 123}),
+]
+
+
+@pytest.mark.parametrize(("schema_rel", "valid_doc", "invalid_doc"), AI_SAMPLES)
+def test_all_13_ai_schemas(schema_rel: str, valid_doc: dict[str, Any], invalid_doc: dict[str, Any]) -> None:
+    assert gothic_mod_schemas.validate_with_schema_file(valid_doc, schema_rel, label=schema_rel) == []
+    assert gothic_mod_schemas.validate_with_schema_file(invalid_doc, schema_rel, label=schema_rel)
+
+
+def test_base_cache_service_artifacts_are_skipped_cleanly(tmp_path: Path) -> None:
+    base_dir = tmp_path / "base_gothic"
+    for rel in (
+        "data", "ui", "ai", "definitions", "sources", "storygraph", "outputunits",
+        "content/models", "content/audio", "content/textures", "content/zen",
+    ):
+        (base_dir / rel).mkdir(parents=True, exist_ok=True)
+
+    (base_dir / "base.json").write_text('{"fingerprint": "demo"}\n', encoding="utf-8")
+    (base_dir / "base-files.json").write_text('{"files": []}\n', encoding="utf-8")
+    # Deliberately non-mod JSON inside ignored cache dirs must not break validation.
+    (base_dir / "definitions" / "raw.json").write_text('{"internal": true}\n', encoding="utf-8")
+    (base_dir / "sources" / "raw.json").write_text('{"internal": true}\n', encoding="utf-8")
+    (base_dir / "storygraph" / "graph.json").write_text('{"nodes": []}\n', encoding="utf-8")
+    (base_dir / "outputunits" / "ou.json").write_text('{"entries": []}\n', encoding="utf-8")
+    (base_dir / "content" / "models" / "HERO.MAN.json").write_text('{"internal_anim": 1}\n', encoding="utf-8")
+
+    (base_dir / "mod.json").write_text(
+        json.dumps({
+            "id": "base_gothic",
+            "version": "1.0.0",
+            "kind": "game",
+            "sdk_api": "^2.0",
+            "game": {"entry_world": "NEWWORLD.ZEN", "ai_pack": "ai"},
+            "data": ["data/items.json"],
+            "ui": ["ui/hud.json"],
+        }),
+        encoding="utf-8",
+    )
+    (base_dir / "data" / "items.json").write_text(
+        json.dumps({"items": [{"id": "base_gothic:itmi_gold", "name": "Gold", "category": "misc", "base_value": 1}]}),
+        encoding="utf-8",
+    )
+    (base_dir / "ui" / "hud.json").write_text(
+        json.dumps({"ui_screens": [{"id": "gothic:hud", "root": [{"kind": "bar", "id": "hp"}]}]}),
+        encoding="utf-8",
+    )
+    (base_dir / "ai" / "world.json").write_text(
+        json.dumps({"id": "base_gothic", "title": "Gothic II", "is_gothic_default": True}),
+        encoding="utf-8",
+    )
+
+    assert gothic_mod.validate_mod_dir_python(base_dir) == []
+
+
+def test_repo_examples_and_community_catalog_validate_against_schemas() -> None:
+    examples_dir = REPO_ROOT / "mods" / "examples"
+    for mod_dir in sorted(p for p in examples_dir.iterdir() if p.is_dir() and (p / "mod.json").is_file()):
+        assert gothic_mod.validate_mod_dir_python(mod_dir) == [], f"failed on {mod_dir.name}"
+
+    cat = json.loads((REPO_ROOT / "mods" / "community-catalog.json").read_text(encoding="utf-8"))
+    assert gothic_mod.validate_catalog_data(cat, label="community-catalog.json") == []

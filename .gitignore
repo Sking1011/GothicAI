@@ -24,6 +24,7 @@ secrets/
 data/
 !reports/navigation/2026-11-04-nav-sim-research/data/
 !mods/**/data/
+!sdk/**/data/
 !/data/
 /data/*
 !/data/npc/

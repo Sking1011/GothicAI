@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/ai/svm_events.schema.json",
+  "title": "GothicAI WorldPack: ai/svm_events.json",
+  "type": "object",
+  "additionalProperties": {
+    "type": [
+      "object",
+      "string"
+    ]
+  }
+}
