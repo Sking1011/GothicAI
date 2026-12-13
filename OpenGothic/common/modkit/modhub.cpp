@@ -490,7 +490,7 @@ PanelSpec ModHost::buildModHubPanel() const {
   spec.width    = 790;
   spec.height   = 620;
 
-  // Top 3-tab strip
+  // Top 4-tab strip
   UiNode tabs;
   tabs.kind     = UiNodeKind::Tabs;
   tabs.id       = "hub_tab";
@@ -498,15 +498,22 @@ PanelSpec ModHost::buildModHubPanel() const {
     tabs.selected = "settings";
   else if(hubState.activeTab == "mods")
     tabs.selected = "mods";
+  else if(hubState.activeTab == "provenance")
+    tabs.selected = "provenance";
   else
     tabs.selected = "panels";
-  tabs.options.push_back(UiOptionItem{"panels",   "Panels",          "", std::to_string(panels.size()), PanelTone::Accent, true});
-  tabs.options.push_back(UiOptionItem{"settings", "Settings & Keys", "", std::to_string(settings.size() + hotkeys.size()), PanelTone::Good, true});
-  tabs.options.push_back(UiOptionItem{"mods",     "Loaded Mods",     "",
+  tabs.options.push_back(UiOptionItem{"panels",     "Panels",              "", std::to_string(panels.size()), PanelTone::Accent, true});
+  tabs.options.push_back(UiOptionItem{"settings",   "Settings & Keys",     "", std::to_string(settings.size() + hotkeys.size()), PanelTone::Good, true});
+  tabs.options.push_back(UiOptionItem{"mods",       "Loaded Mods",         "",
                                       conflicts.empty()
                                         ? std::to_string(stList.size())
                                         : std::to_string(stList.size()) + " (" + std::to_string(conflicts.size()) + "!)",
                                       conflicts.empty() ? PanelTone::Normal : PanelTone::Warn, true});
+  tabs.options.push_back(UiOptionItem{"provenance", "Patches & Conflicts", "",
+                                      conflicts.empty()
+                                        ? std::to_string(history.size())
+                                        : std::to_string(history.size()) + " (" + std::to_string(conflicts.size()) + "!)",
+                                      conflicts.empty() ? PanelTone::Accent : PanelTone::Warn, true});
   spec.body.push_back(std::move(tabs));
 
   if(spec.body[0].selected == "panels") {
@@ -846,7 +853,7 @@ PanelSpec ModHost::buildModHubPanel() const {
       conflictCard.kind  = UiNodeKind::Card;
       conflictCard.title = "Patch Conflicts (" + std::to_string(conflicts.size()) + ")";
       conflictCard.tone  = PanelTone::Warn;
-      constexpr size_t kMaxConflictRows = 8;
+      constexpr size_t kMaxConflictRows = 4;
       const size_t shown = std::min(conflicts.size(), kMaxConflictRows);
       for(size_t i = 0; i < shown; ++i) {
         const auto& c = conflicts[i];
@@ -865,12 +872,13 @@ PanelSpec ModHost::buildModHubPanel() const {
         conflictCard.children.push_back(std::move(more));
         }
       spec.body.push_back(std::move(conflictCard));
-      } else if(!history.empty()) {
+      }
+    if(!history.empty()) {
       UiNode provCard;
       provCard.kind  = UiNodeKind::Card;
       provCard.title = "Patch Provenance (" + std::to_string(history.size()) + ")";
       provCard.tone  = PanelTone::Normal;
-      constexpr size_t kMaxProvRows = 6;
+      constexpr size_t kMaxProvRows = 4;
       const size_t shown = std::min(history.size(), kMaxProvRows);
       for(size_t i = 0; i < shown; ++i) {
         const auto& r = history[i];
@@ -900,6 +908,181 @@ PanelSpec ModHost::buildModHubPanel() const {
       }
 
     spec.actions.push_back(PanelActionDef{"reset_settings", "Reset Defaults", chosenCfgMod != nullptr});
+    spec.actions.push_back(PanelActionDef{"close", "Close", true});
+    } else if(spec.body[0].selected == "provenance") {
+    // Patches & Conflicts inspector tab (bounded strictly within UiLimits::MaxPanelNodes = 96)
+    std::set<std::string> domains;
+    for(const auto& rec : history) {
+      if(!rec.domain.empty())
+        domains.insert(rec.domain);
+      }
+    std::string activeDomain = hubState.patchDomainFilter.empty() ? std::string("all") : hubState.patchDomainFilter;
+    if(activeDomain != "all" && domains.find(activeDomain) == domains.end())
+      activeDomain = "all";
+
+    UiNode domTabs;
+    domTabs.kind     = UiNodeKind::Tabs;
+    domTabs.id       = "patch_domain_filter";
+    domTabs.selected = activeDomain;
+    domTabs.options.push_back(UiOptionItem{"all", "All", "", std::to_string(history.size()), PanelTone::Accent, true});
+    constexpr size_t kMaxDomainTabs = 7;
+    size_t addedDomains = 0;
+    for(const auto& dom : domains) {
+      if(addedDomains >= kMaxDomainTabs)
+        break;
+      if(addedDomains == kMaxDomainTabs - 1 && activeDomain != "all" && dom != activeDomain) {
+        bool alreadyPresent = false;
+        for(const auto& opt : domTabs.options)
+          if(opt.id == activeDomain) alreadyPresent = true;
+        if(!alreadyPresent) {
+          domTabs.options.push_back(UiOptionItem{activeDomain, activeDomain, "", "", PanelTone::Normal, true});
+          ++addedDomains;
+          break;
+          }
+        }
+      domTabs.options.push_back(UiOptionItem{dom, dom, "", "", PanelTone::Normal, true});
+      ++addedDomains;
+      }
+    spec.body.push_back(std::move(domTabs));
+
+    UiNode filterRow;
+    filterRow.kind = UiNodeKind::HStack;
+    filterRow.gap  = 10;
+    {
+      UiNode confToggle;
+      confToggle.kind    = UiNodeKind::Toggle;
+      confToggle.id      = "patch_only_conflicts";
+      confToggle.label   = "Conflicts Only";
+      confToggle.checked = hubState.patchOnlyConflicts;
+      filterRow.children.push_back(std::move(confToggle));
+
+      UiNode cBadge;
+      cBadge.kind = UiNodeKind::Badge;
+      cBadge.id   = "provenance_conflict_badge";
+      cBadge.text = "Conflicts: " + std::to_string(conflicts.size());
+      cBadge.tone = conflicts.empty() ? PanelTone::Good : PanelTone::Warn;
+      filterRow.children.push_back(std::move(cBadge));
+
+      UiNode tBadge;
+      tBadge.kind = UiNodeKind::Badge;
+      tBadge.id   = "provenance_total_badge";
+      tBadge.text = "Total Edits: " + std::to_string(history.size());
+      tBadge.tone = PanelTone::Accent;
+      filterRow.children.push_back(std::move(tBadge));
+    }
+    spec.body.push_back(std::move(filterRow));
+
+    std::vector<size_t> matchingIndices;
+    matchingIndices.reserve(history.size());
+    for(size_t i = 0; i < history.size(); ++i) {
+      const auto& r = history[i];
+      if(activeDomain != "all" && r.domain != activeDomain)
+        continue;
+      if(!hubState.patchModFilter.empty() && r.modId != hubState.patchModFilter &&
+         r.previousModId != hubState.patchModFilter)
+        continue;
+      if(hubState.patchOnlyConflicts && (r.previousModId.empty() || r.previousModId == r.modId))
+        continue;
+      matchingIndices.push_back(i);
+      }
+
+    size_t selectedHistIdx = matchingIndices.empty() ? size_t(-1) : matchingIndices.front();
+    for(const size_t idx : matchingIndices) {
+      if(idx == hubState.selectedPatchIndex) {
+        selectedHistIdx = idx;
+        break;
+        }
+      }
+
+    UiNode patchList;
+    patchList.kind       = UiNodeKind::List;
+    patchList.id         = "patch_list";
+    patchList.flex       = 1.25f;
+    patchList.maxVisible = 8;
+    patchList.selected   = (selectedHistIdx != size_t(-1)) ? std::to_string(selectedHistIdx) : std::string{};
+    const size_t listLimit = std::min(matchingIndices.size(), size_t(UiLimits::MaxListItems));
+    for(size_t i = 0; i < listLimit; ++i) {
+      const size_t idx = matchingIndices[i];
+      const auto& r = history[idx];
+      const bool isConf = !r.previousModId.empty() && r.previousModId != r.modId;
+      UiOptionItem item;
+      item.id    = std::to_string(idx);
+      item.label = r.targetId + "." + r.field;
+      item.badge = isConf ? (r.previousModId + " -> " + r.modId) : (r.modId + " [" + r.op + "]");
+      item.tone  = isConf ? PanelTone::Warn : PanelTone::Accent;
+      patchList.options.push_back(std::move(item));
+      }
+
+    UiNode detail;
+    detail.kind = UiNodeKind::Card;
+    detail.flex = 1.15f;
+    if(selectedHistIdx != size_t(-1) && selectedHistIdx < history.size()) {
+      const auto& r = history[selectedHistIdx];
+      const bool isConf = !r.previousModId.empty() && r.previousModId != r.modId;
+      detail.title = isConf ? "Conflict Detail" : "Patch Detail";
+      detail.tone  = isConf ? PanelTone::Warn : PanelTone::Accent;
+
+      auto addKv = [&](std::string lbl, std::string val, PanelTone t = PanelTone::Normal) {
+        UiNode kv;
+        kv.kind  = UiNodeKind::KeyValue;
+        kv.label = std::move(lbl);
+        kv.value = std::move(val);
+        kv.tone  = t;
+        detail.children.push_back(std::move(kv));
+        };
+      addKv("Domain", r.domain, PanelTone::Accent);
+      addKv("Target", r.targetId);
+      addKv("Field", r.field);
+      addKv("Op", r.op);
+      addKv("Order", "#" + std::to_string(r.order));
+      if(isConf) {
+        addKv("Overwrite", r.previousModId + " -> " + r.modId, PanelTone::Warn);
+        UiNode hint;
+        hint.kind = UiNodeKind::Text;
+        hint.text = "Tip: adjust load_after in mod.json if '" + r.previousModId + "' should win.";
+        hint.tone = PanelTone::Muted;
+        hint.wrap = true;
+        detail.children.push_back(std::move(hint));
+        } else {
+        addKv("Mod", r.modId, PanelTone::Good);
+        }
+      if(matchingIndices.size() > listLimit) {
+        UiNode trunc;
+        trunc.kind = UiNodeKind::Text;
+        trunc.text = "Showing first " + std::to_string(listLimit) + " of " +
+                     std::to_string(matchingIndices.size()) + " matching patch edit(s).";
+        trunc.tone = PanelTone::Muted;
+        trunc.wrap = true;
+        detail.children.push_back(std::move(trunc));
+        }
+      } else {
+      detail.title = "No Matching Patches";
+      detail.tone  = PanelTone::Muted;
+      UiNode emptyMsg;
+      emptyMsg.kind = UiNodeKind::Text;
+      emptyMsg.text = hubState.patchOnlyConflicts
+        ? "No cross-mod patch conflicts match the active filters."
+        : "No Data Stage Pass 2 patches are active in the current registry.";
+      emptyMsg.tone = PanelTone::Muted;
+      emptyMsg.wrap = true;
+      detail.children.push_back(std::move(emptyMsg));
+      }
+
+    UiNode splitRow;
+    splitRow.kind     = UiNodeKind::HStack;
+    splitRow.gap      = 12;
+    splitRow.children = {std::move(patchList), std::move(detail)};
+    spec.body.push_back(std::move(splitRow));
+
+    if(!hubState.statusNote.empty()) {
+      UiNode note;
+      note.kind = UiNodeKind::Badge;
+      note.text = hubState.statusNote;
+      note.tone = PanelTone::Accent;
+      spec.body.push_back(std::move(note));
+      }
+
+    spec.actions.push_back(PanelActionDef{"reload_data", "Reload Data & Scripts", !stList.empty()});
     spec.actions.push_back(PanelActionDef{"close", "Close", true});
     } else {
     // Loaded Mods tab
@@ -1026,7 +1209,7 @@ PanelSpec ModHost::buildModHubPanel() const {
       conflictCard.kind  = UiNodeKind::Card;
       conflictCard.title = "Patch Conflicts (" + std::to_string(conflicts.size()) + ")";
       conflictCard.tone  = PanelTone::Warn;
-      constexpr size_t kMaxConflictRows = 8;
+      constexpr size_t kMaxConflictRows = 4;
       const size_t shown = std::min(conflicts.size(), kMaxConflictRows);
       for(size_t i = 0; i < shown; ++i) {
         const auto& c = conflicts[i];
@@ -1045,12 +1228,13 @@ PanelSpec ModHost::buildModHubPanel() const {
         conflictCard.children.push_back(std::move(more));
         }
       spec.body.push_back(std::move(conflictCard));
-      } else if(!history.empty()) {
+      }
+    if(!history.empty()) {
       UiNode provCard;
       provCard.kind  = UiNodeKind::Card;
       provCard.title = "Patch Provenance (" + std::to_string(history.size()) + ")";
       provCard.tone  = PanelTone::Normal;
-      constexpr size_t kMaxProvRows = 6;
+      constexpr size_t kMaxProvRows = 4;
       const size_t shown = std::min(history.size(), kMaxProvRows);
       for(size_t i = 0; i < shown; ++i) {
         const auto& r = history[i];
@@ -1079,6 +1263,7 @@ PanelSpec ModHost::buildModHubPanel() const {
       spec.body.push_back(std::move(note));
       }
 
+    spec.actions.push_back(PanelActionDef{"reload_data", "Reload Data & Scripts", !stList.empty()});
     spec.actions.push_back(PanelActionDef{"reload_scripts", "Reload Scripts", !stList.empty()});
     spec.actions.push_back(PanelActionDef{"close", "Close", true});
     }
@@ -1105,6 +1290,19 @@ void ModHost::handleModHubChange(IWorldAdapter& world, std::string_view controlI
     hubState.statusNote.clear();
     } else if(controlId == "mod_list" && std::holds_alternative<std::string>(value)) {
     hubState.selectedMod = std::get<std::string>(value);
+    } else if(controlId == "patch_domain_filter" && std::holds_alternative<std::string>(value)) {
+    hubState.patchDomainFilter  = std::get<std::string>(value);
+    hubState.selectedPatchIndex = 0;
+    } else if(controlId == "patch_only_conflicts" && std::holds_alternative<bool>(value)) {
+    hubState.patchOnlyConflicts = std::get<bool>(value);
+    hubState.selectedPatchIndex = 0;
+    } else if(controlId == "patch_list" && std::holds_alternative<std::string>(value)) {
+    const auto& s = std::get<std::string>(value);
+    try {
+      hubState.selectedPatchIndex = static_cast<size_t>(std::stoull(s));
+      } catch(...) {
+      hubState.selectedPatchIndex = 0;
+      }
     } else if(controlId.rfind("cfg:", 0) == 0) {
     const std::string_view shortId = controlId.substr(4);
     const ModRuntime* targetMod = nullptr;
@@ -1293,6 +1491,23 @@ void ModHost::handleModHubAction(IWorldAdapter& world, std::string_view actionId
       hubState.statusNote = targetMod + (next ? " enabled" : " disabled");
       world.showToast("Mod " + hubState.statusNote);
       }
+    world.showPanel(buildModHubPanel());
+    return;
+    }
+  if(actionId == "reload_data") {
+    world.clearModHud("");
+    std::string report;
+    bool ok = world.reloadModData(report);
+    if(!ok && report.empty()) {
+      ok = reloadScripts(report);
+      if(ok)
+        world.notifyCatalogChanged();
+      }
+    const size_t nl = report.find('\n');
+    hubState.statusNote = (nl != std::string::npos) ? report.substr(0, nl) : report;
+    if(hubState.statusNote.empty())
+      hubState.statusNote = ok ? "Data & scripts reloaded" : "Data reload reported errors";
+    world.showToast(hubState.statusNote);
     world.showPanel(buildModHubPanel());
     return;
     }

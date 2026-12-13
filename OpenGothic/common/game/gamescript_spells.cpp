@@ -251,8 +251,8 @@ void populateStockCollision(int32_t id, modkit::SpellCollisionDef& c) {
   }
 
 void populateStockSpellDef(const GameScript& script, int32_t spellId, std::string_view tag,
-                           const SpellDefinitions* spells, std::string_view aniLetter,
-                           modkit::SpellDef& out) {
+                           const SpellDefinitions* spells, const SpellRecord* baselineSpell,
+                           std::string_view aniLetter, modkit::SpellDef& out) {
   out.id        = "base_gothic:spell_" + lowerStr(tag);
   out.runtimeId = spellId;
   out.name      = std::string(tag);
@@ -261,8 +261,8 @@ void populateStockSpellDef(const GameScript& script, int32_t spellId, std::strin
   out.castAnim  = std::string(aniLetter);
   out.scrollManaCost = script.globalIntSymbol("SPL_COST_SCROLL").value_or(5);
 
-  if(spells != nullptr) {
-    const auto& rec = spells->find(tag);
+  if(baselineSpell != nullptr || spells != nullptr) {
+    const auto& rec = baselineSpell != nullptr ? *baselineSpell : spells->find(tag);
     out.timePerMana                 = rec.time_per_mana;
     out.damage                      = rec.damage_per_level;
     out.damageTypeMask              = uint32_t(rec.damage_type);
@@ -338,8 +338,11 @@ void GameScript::registerStockSpells(modkit::ContentRegistry& registry) const {
     if(tag.empty())
       continue;
     const std::string_view ani = i < spellFxAniLetters.size() ? std::string_view(spellFxAniLetters[i]) : "FIB";
+    const SpellRecord* baselineSpell = nullptr;
+    if(auto it = baselineStockSpells.find(upperStr(tag)); it != baselineStockSpells.end())
+      baselineSpell = &it->second;
     modkit::SpellDef def;
-    populateStockSpellDef(*this, int32_t(i), tag, spells.get(), ani, def);
+    populateStockSpellDef(*this, int32_t(i), tag, spells.get(), baselineSpell, ani, def);
     registry.registerStockSpell(def.id, int32_t(i), std::move(def), err);
     }
   }
@@ -410,7 +413,7 @@ const modkit::SpellDef* GameScript::fallbackStockSpellDef(int32_t spellId) {
                                  ? std::string_view(spellFxAniLetters[size_t(spellId)])
                                  : "FIB";
   modkit::SpellDef def;
-  populateStockSpellDef(*this, spellId, tag, spells.get(), ani, def);
+  populateStockSpellDef(*this, spellId, tag, spells.get(), nullptr, ani, def);
   if(const auto it = patchedSpellManaByRuntimeId.find(spellId); it != patchedSpellManaByRuntimeId.end())
     def.costMana = it->second;
   auto [inserted, _] = fallbackSpellDefs.emplace(spellId, std::move(def));

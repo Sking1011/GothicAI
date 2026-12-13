@@ -285,6 +285,14 @@ void RpgRoutineRuntime::registerCompiledState(StateEntry entry, const ContentReg
 void RpgRoutineRuntime::rebuild(const ContentRegistry* registry,
                                 const StockStateResolverFn& stockResolver,
                                 bool standaloneMode) {
+  if(!statesByKey.empty() || !mobActivities.empty() || !pointActivities.empty() || !phasesByFn.empty()) {
+    auto retired = std::make_unique<RetiredStorage>();
+    retired->statesByKey     = std::move(statesByKey);
+    retired->mobActivities   = std::move(mobActivities);
+    retired->pointActivities = std::move(pointActivities);
+    retired->phasesByFn      = std::move(phasesByFn);
+    retiredStorage.push_back(std::move(retired));
+    }
   clear();
   standalone = standaloneMode;
   initDefaultSchemeBodystates();

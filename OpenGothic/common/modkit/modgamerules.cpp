@@ -155,6 +155,9 @@ void ModGameRules::setContentRegistry(const ContentRegistry* reg) {
       registry != nullptr ? &registry->modAttitudeOverrides() : nullptr);
   routineTable.rebuild(registry, {}, true);
   storyRuntime.setRegistry(registry);
+  perRanges = PerDist{};
+  for(auto& r : perRanges.range)
+    r = 1500;
   if(registry != nullptr && !registry->perceptionRanges().empty()) {
     for(const auto& [k, v] : registry->perceptionRanges()) {
       if(k == "default" || k == "*") {

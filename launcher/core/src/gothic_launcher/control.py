@@ -288,8 +288,22 @@ class Control:
     async def mods_list(self) -> dict[str, Any]:
         config = self._config()
         mods_dir = effective_mods_dir(config.settings.mods.dir)
+        active_game_dir: Path | None = None
+        if config.settings.game.profile:
+            try:
+                resolved = await asyncio.to_thread(
+                    resolve_game_profile, config.settings.game.profile, mods_dir, config.settings.paths.repo
+                )
+                if resolved is not None:
+                    active_game_dir = resolved[0]
+            except ModError:
+                active_game_dir = None
         inv = await asyncio.to_thread(
-            inspect_mods, mods_dir, config.settings.mods.disabled, master_enabled=config.settings.mods.enabled
+            inspect_mods,
+            mods_dir,
+            config.settings.mods.disabled,
+            master_enabled=config.settings.mods.enabled,
+            active_game_dir=active_game_dir,
         )
         games = await asyncio.to_thread(installed_games, mods_dir)
         payload = inv.plain()

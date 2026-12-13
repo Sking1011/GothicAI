@@ -294,6 +294,7 @@ void MainWindow::setupUi() {
     };
   Gothic::inst().onShowModPanel.bind(&modPanel,&ModPanelMenu::show);
   Gothic::inst().onCloseModPanel.bind(&modPanel,&ModPanelMenu::close);
+  Gothic::inst().onModCatalogChanged.bind(&crafting,&CraftingMenu::close);
   Gothic::inst().onSetModHud.bind(&modHud,&ModHudOverlay::setWidget);
   Gothic::inst().onRemoveModHud.bind(&modHud,&ModHudOverlay::removeWidget);
   Gothic::inst().onClearModHud.bind(&modHud,&ModHudOverlay::clearForMod);
@@ -1212,6 +1213,10 @@ void MainWindow::startGame(std::string_view slot) {
 
   if(Gothic::inst().checkLoading()==Gothic::LoadState::Idle){
     setGameImpl(nullptr);
+    }
+  if(Gothic::inst().consumePendingFullModReload()) {
+    Gothic::inst().refreshModStackDirs(/*includeContentLayers=*/true);
+    Gothic::inst().reloadGlobalDataDefinitions();
     }
 
   Gothic::inst().startLoad("LOADING.TGA",[slot=std::string(slot)](std::unique_ptr<GameSession>&& game){

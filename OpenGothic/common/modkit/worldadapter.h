@@ -123,10 +123,13 @@ class RealWorldAdapter final : public IWorldAdapter {
     using PrintScreenHandler = std::function<bool(std::string_view, int32_t, int32_t, std::string_view, int32_t)>;
     using ChapterHandler     = std::function<void(int32_t, const ChapterDef*)>;
     using TriggerHandler     = std::function<bool(std::string_view)>;
+    using ReloadDataHandler  = std::function<bool(std::string&)>;
     void             setDocumentHandler(DocumentHandler handler) { docHandler = std::move(handler); }
     void             setPrintScreenHandler(PrintScreenHandler handler) { screenHandler = std::move(handler); }
     void             setChapterHandler(ChapterHandler handler) { chapterHandler = std::move(handler); }
     void             setTriggerHandler(TriggerHandler handler) { triggerHandler = std::move(handler); }
+    void             setReloadDataHandler(ReloadDataHandler handler) { reloadDataHandler = std::move(handler); }
+    bool             reloadModData(std::string& report) override;
 
   private:
     World&                        wrld;
@@ -135,6 +138,7 @@ class RealWorldAdapter final : public IWorldAdapter {
     PrintScreenHandler            screenHandler;
     ChapterHandler                chapterHandler;
     TriggerHandler                triggerHandler;
+    ReloadDataHandler             reloadDataHandler;
     std::unordered_set<uint64_t>  transformedEntities;
   };
 
@@ -298,6 +302,11 @@ class HeadlessWorldAdapter final : public IWorldAdapter {
     void             onChapterChanged(int32_t chapter, const ChapterDef* def) override;
     bool             fireTrigger(std::string_view triggerFn) override;
     std::string_view resolveString(std::string_view id) const override;
+    using ReloadDataHandler = std::function<bool(std::string&)>;
+    void             setReloadDataHandler(ReloadDataHandler handler) { reloadDataHandler = std::move(handler); }
+    bool             reloadModData(std::string& report) override {
+      return reloadDataHandler ? reloadDataHandler(report) : false;
+      }
 
     SimEventBus&        simEventBus() noexcept { return simEvents; }
     WorldScheduler&     worldScheduler() noexcept { return simScheduler; }
@@ -334,6 +343,7 @@ class HeadlessWorldAdapter final : public IWorldAdapter {
     std::vector<int32_t>                 chapterChanges;
     std::vector<std::string>             firedTriggers;
     mutable std::string                  lastResolvedString;
+    ReloadDataHandler                    reloadDataHandler;
     IScriptSymbolBridge*                 symBridge = nullptr;
     uint32_t                             catalogChanges = 0;
     std::optional<PanelSpec>             currentPanel;

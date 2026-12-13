@@ -850,11 +850,12 @@ bool ModHost::loadSinglePackage(const std::filesystem::path& pkgDir,
   return loadResolvedMods(dirByMod, registry, /*registerGothicStockBase=*/!isGame, warnings, error);
   }
 
-bool ModHost::loadResolvedMods(const std::map<std::string, std::filesystem::path>& dirByMod,
-                               ContentRegistry& registry,
-                               bool registerGothicStockBase,
-                               std::vector<std::string>& warnings,
-                               std::string& error) {
+bool ModHost::populateRegistryFromManifests(const std::vector<ModManifest>& manifests,
+                                            const std::map<std::string, std::filesystem::path>& dirByMod,
+                                            ContentRegistry& registry,
+                                            bool registerGothicStockBase,
+                                            std::vector<std::string>& warnings,
+                                            std::string& error) const {
   if(registerGothicStockBase)
     registry.registerStockBase();
 
@@ -907,7 +908,7 @@ bool ModHost::loadResolvedMods(const std::map<std::string, std::filesystem::path
     }
 
   // Data Stage Pass 1: items, recipes, quests, dialogs, factions & UI screens/themes in deterministic load order.
-  for(const auto& m : orderedManifests) {
+  for(const auto& m : manifests) {
     const auto& dir = dirByMod.at(m.id);
     for(const auto& rel : m.dataFiles) {
       std::string text;
@@ -935,7 +936,7 @@ bool ModHost::loadResolvedMods(const std::map<std::string, std::filesystem::path
     }
 
   // Data Stage Pass 2: patches in deterministic load order.
-  for(const auto& m : orderedManifests) {
+  for(const auto& m : manifests) {
     const auto& dir = dirByMod.at(m.id);
     for(const auto& rel : m.patchFiles) {
       std::string text;
@@ -946,7 +947,16 @@ bool ModHost::loadResolvedMods(const std::map<std::string, std::filesystem::path
       }
     }
 
-  if(!registry.freeze(error))
+  return registry.freeze(error);
+  }
+
+bool ModHost::loadResolvedMods(const std::map<std::string, std::filesystem::path>& dirByMod,
+                               ContentRegistry& registry,
+                               bool registerGothicStockBase,
+                               std::vector<std::string>& warnings,
+                               std::string& error) {
+  if(!populateRegistryFromManifests(orderedManifests, dirByMod, registry,
+                                    registerGothicStockBase, warnings, error))
     return false;
 
   // Compile & initialize per-mod sandboxed Luau states.
@@ -1080,6 +1090,173 @@ bool ModHost::reloadScripts(std::string& report) {
   oss << "Reloaded " << reloaded << " mod(s), " << failed << " failed (ModState preserved)";
   report = oss.str();
   return failed == 0;
+  }
+
+bool ModHost::reloadData(ContentRegistry& registry,
+                         const std::filesystem::path& gameDir,
+                         const std::filesystem::path& modsRoot,
+                         bool registerGothicStockBaseFallback,
+                         std::vector<std::string>& warnings,
+                         std::string& report,
+                         std::function<void(ContentRegistry&)> stockRegistrar,
+                         bool* requiresFullReload) {
+  if(requiresFullReload != nullptr)
+    *requiresFullReload = false;
+
+  std::vector<ModManifest> nextManifests;
+  std::map<std::string, std::filesystem::path> nextDirs;
+  std::string err;
+  std::string nextGameId;
+  std::filesystem::path nextGamePath;
+  std::string nextAiPackRel;
+
+  const auto disabledIds = disabledModIdsFromEnv();
+  if(!gameDir.empty()) {
+    ModManifest gameManifest;
+    std::filesystem::path resolvedGameDir;
+    if(!resolveStandaloneGame(gameDir.string(), {}, gameManifest, resolvedGameDir, err)) {
+      report = "Reload data failed: " + err;
+      return false;
+      }
+    if(!discoverMods(modsRoot, disabledIds, nextManifests, nextDirs, err,
+                     /*includeGames=*/false, resolvedGameDir)) {
+      report = "Reload data failed: " + err;
+      return false;
+      }
+    if(nextManifests.empty()) {
+      nextDirs[gameManifest.id] = resolvedGameDir;
+      nextManifests.push_back(gameManifest);
+      }
+    nextGameId   = gameManifest.id;
+    nextGamePath = resolvedGameDir;
+    if(gameManifest.game && !gameManifest.game->aiPack.empty())
+      nextAiPackRel = gameManifest.game->aiPack;
+    } else {
+    if(!discoverMods(modsRoot, disabledIds, nextManifests, nextDirs, err)) {
+      report = "Reload data failed: " + err;
+      return false;
+      }
+    }
+
+  ContentRegistry staged;
+  if(stockRegistrar)
+    stockRegistrar(staged);
+
+  if(!nextManifests.empty()) {
+    if(!populateRegistryFromManifests(nextManifests, nextDirs, staged,
+                                      registerGothicStockBaseFallback, warnings, err)) {
+      report = "Reload data failed: " + err;
+      return false;
+      }
+    } else {
+    if(registerGothicStockBaseFallback)
+      staged.registerStockBase();
+    if(!staged.freeze(err)) {
+      report = "Reload data failed: " + err;
+      return false;
+      }
+    }
+
+  DataReloadResult reloadRes;
+  if(!registry.prepareReloadPreservingRuntimeIds(staged, reloadRes)) {
+    if(requiresFullReload != nullptr)
+      *requiresFullReload = reloadRes.requiresFullReload;
+    report = "Reload data rejected: " + reloadRes.error;
+    return false;
+    }
+
+  // Reject state_schema changes on hot data reload rather than relabeling preserved state without migration.
+  for(const auto& m : nextManifests) {
+    if(const auto* bucket = state.bucket(m.id); bucket != nullptr && bucket->schema != m.stateSchema) {
+      if(requiresFullReload != nullptr)
+        *requiresFullReload = true;
+      report = "Reload data rejected: mod '" + m.id + "' changed state_schema (" +
+               std::to_string(bucket->schema) + " -> " + std::to_string(m.stateSchema) +
+               "); run 'mod reload --full' or reload save to run migrations.";
+      return false;
+      }
+    }
+
+  // Preserve per-mod enabled flags & fault counts across data+script reload.
+  std::unordered_map<std::string, std::pair<bool, uint32_t>> prevState;
+  for(const auto& m : mods)
+    prevState[m->manifest.id] = {m->enabled, m->faultCount};
+
+  // Transactionally compile & load all next scripts against `staged` before mutating live `registry`, `mods`, or `state`.
+  ContentRegistry* const prevActiveRegistry = activeRegistry;
+  const ModStateStore    savedState         = state;
+  activeRegistry = &staged;
+  // Initialize declared schemas for newly added mods before script init writes to ModState (rolled back on failure).
+  for(const auto& m : nextManifests) {
+    if(state.bucket(m.id) == nullptr)
+      state.setSchema(m.id, m.stateSchema);
+    }
+
+  std::vector<std::unique_ptr<ModRuntime>> nextMods;
+  nextMods.reserve(nextManifests.size());
+  size_t scriptReloaded = 0;
+  size_t scriptFailed   = 0;
+  std::ostringstream scriptErrs;
+
+  for(const auto& m : nextManifests) {
+    auto rt = std::make_unique<ModRuntime>();
+    rt->manifest         = m;
+    rt->rootDir          = nextDirs.at(m.id);
+    rt->alloc.limitBytes = config.memoryLimitBytes;
+    rt->host             = this;
+    if(auto it = prevState.find(m.id); it != prevState.end()) {
+      rt->enabled    = it->second.first;
+      rt->faultCount = it->second.second;
+      }
+
+    std::string sErr;
+    if(!loadModScripts(*rt, rt->rootDir, sErr)) {
+      ++scriptFailed;
+      rt->lastError = sErr;
+      scriptErrs << m.id << ": " << sErr << "\n";
+      closeModLua(*rt);
+      } else {
+      ++scriptReloaded;
+      }
+    nextMods.push_back(std::move(rt));
+    }
+
+  if(scriptFailed > 0) {
+    for(auto& rt : nextMods)
+      closeModLua(*rt);
+    activeRegistry = prevActiveRegistry;
+    state          = savedState;
+    report = "Reload data rolled back due to " + std::to_string(scriptFailed) +
+             " script error(s); live data & scripts unchanged.\n" + scriptErrs.str();
+    return false;
+    }
+
+  // Commit staged registry, manifests, and Luau runtimes atomically.
+  registry         = std::move(staged);
+  activeRegistry   = &registry;
+  orderedManifests = std::move(nextManifests);
+  gameId           = std::move(nextGameId);
+  activeGamePath   = std::move(nextGamePath);
+  activeAiPackRel  = std::move(nextAiPackRel);
+
+  for(auto& oldMod : mods)
+    closeModLua(*oldMod);
+  mods = std::move(nextMods);
+
+  rebuildFastFlags();
+  if(scriptsReloadedCb)
+    scriptsReloadedCb();
+
+  std::ostringstream oss;
+  oss << "Reloaded data & scripts (" << scriptReloaded << "/" << orderedManifests.size() << " mod(s), "
+      << reloadRes.preservedItems << " items / " << reloadRes.preservedNpcs
+      << " npcs / " << reloadRes.preservedSpells << " spells preserved, "
+      << registry.patchHistory().size() << " patch edit(s), "
+      << registry.patchConflicts().size() << " conflict(s); ModState preserved)";
+  if(!activeAiPackDir().empty() || !aiOverlayDirs().empty())
+    oss << "\nNote: ai/*.json WorldPack changes require AI session reconnect or 'mod reload --full'.";
+  report = oss.str();
+  return true;
   }
 
 void ModHost::tick(IWorldAdapter& world, uint64_t dtMs) {

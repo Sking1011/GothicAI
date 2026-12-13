@@ -15,6 +15,8 @@
   let catalogKind = $state<"all" | "game" | "mod">("all");
   let catalogError = $state<string | null>(null);
   let installingId = $state<string | null>(null);
+  let showPatches = $state(false);
+  let patchFilter = $state<"conflicts" | "all">("conflicts");
 
   const inventory = $derived(launcher.mods);
   const installedGames = $derived(inventory?.games ?? []);
@@ -22,6 +24,9 @@
   const catalog = $derived(launcher.catalog);
   const modsDir = $derived(inventory?.dir ?? launcher.state?.paths.mods ?? "");
   const masterEnabled = $derived(launcher.state?.settings.mods.enabled ?? true);
+  const patchDiag = $derived(inventory?.patches ?? null);
+  const patchConflicts = $derived(patchDiag?.conflicts ?? []);
+  const patchProvenance = $derived(patchDiag?.provenance ?? []);
 
   const filteredCatalog = $derived.by(() => {
     const items = catalog?.mods ?? [];
@@ -302,6 +307,27 @@
     </div>
   {/if}
 
+  {#if patchDiag && patchDiag.conflict_count > 0}
+    <div class="banner warn-banner" role="status">
+      <div class="banner-row">
+        <span>
+          <strong>Конфликты патчей ({patchDiag.conflict_count}):</strong>
+          несколько модов изменяют одни и те же поля (побеждает мод с большим номером загрузки).
+        </span>
+        <button
+          class="btn btn-ghost small"
+          type="button"
+          onclick={() => {
+            patchFilter = "conflicts";
+            showPatches = !showPatches;
+          }}
+        >
+          {showPatches ? "Скрыть детали" : "Показать конфликты"}
+        </button>
+      </div>
+    </div>
+  {/if}
+
   {#if inventory && installedGames.length > 0}
     <div class="section-head">
       <strong>Автономные игры ({installedGames.length})</strong>
@@ -404,6 +430,12 @@
               {#if m.has_content}
                 <span class="chip warn">content</span>
               {/if}
+              {#if (m.patch_count ?? 0) > 0}
+                <span class="chip idle">Патчей: {m.patch_count}</span>
+              {/if}
+              {#if (m.conflict_count ?? 0) > 0}
+                <span class="chip bad">Конфликтов: {m.conflict_count}</span>
+              {/if}
             </div>
           </div>
           <div class="meta faint">
@@ -440,6 +472,118 @@
         </li>
       {/each}
     </ul>
+
+    {#if patchDiag && patchDiag.total_edits > 0}
+      <div class="patches-box panel">
+        <div class="patches-head">
+          <div>
+            <strong>Патчи и конфликты</strong>
+            <span class="faint">
+              · правок: {patchDiag.total_edits}, конфликтов: {patchDiag.conflict_count}
+            </span>
+          </div>
+          <div class="patches-controls">
+            {#if showPatches}
+              <div class="kind-filter" role="group" aria-label="Фильтр патчей">
+                <button
+                  class="pill"
+                  class:active={patchFilter === "conflicts"}
+                  type="button"
+                  onclick={() => (patchFilter = "conflicts")}
+                >
+                  Конфликты ({patchConflicts.length})
+                </button>
+                <button
+                  class="pill"
+                  class:active={patchFilter === "all"}
+                  type="button"
+                  onclick={() => (patchFilter = "all")}
+                >
+                  Все ({patchProvenance.length})
+                </button>
+              </div>
+            {/if}
+            <button
+              class="btn btn-ghost small"
+              type="button"
+              onclick={() => (showPatches = !showPatches)}
+            >
+              {showPatches ? "Свернуть" : "Развернуть"}
+            </button>
+          </div>
+        </div>
+        {#if showPatches}
+          <p class="faint patch-hint">
+            Порядок применения патчей задаётся через <span class="mono">load_after</span> в
+            <span class="mono">mod.json</span>: более поздний мод перезаписывает более ранний.
+          </p>
+          {#if patchFilter === "conflicts"}
+            {#if patchConflicts.length === 0}
+              <p class="faint">Межмодовых конфликтов патчей не обнаружено.</p>
+            {:else}
+              <div class="patch-table-wrap">
+                <table class="patch-table">
+                  <thead>
+                    <tr>
+                      <th>Домен</th>
+                      <th>Цель и поле</th>
+                      <th>Операция</th>
+                      <th>Перезапись (порядок)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each patchConflicts as c (`${c.order}:${c.target_id}:${c.field}`)}
+                      <tr class="conflict-row">
+                        <td class="mono">{c.domain}</td>
+                        <td class="mono selectable">
+                          {c.target_id}.{c.field}
+                          {#if c.previous_field && c.previous_field !== c.field}
+                            <span class="faint"> (перекрывает {c.previous_field})</span>
+                          {/if}
+                        </td>
+                        <td class="mono">{c.op}</td>
+                        <td class="mono">{c.previous_mod_id} → <strong>{c.mod_id}</strong> (#{c.order})</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {/if}
+          {:else}
+            <div class="patch-table-wrap">
+              <table class="patch-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Домен</th>
+                    <th>Цель и поле</th>
+                    <th>Операция</th>
+                    <th>Мод</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each patchProvenance as p (`${p.order}:${p.target_id}:${p.field}`)}
+                    <tr class:conflict-row={p.overwrote_previous && p.previous_mod_id !== p.mod_id}>
+                      <td class="mono">{p.order}</td>
+                      <td class="mono">{p.domain}</td>
+                      <td class="mono selectable">{p.target_id}.{p.field}</td>
+                      <td class="mono">{p.op}</td>
+                      <td class="mono">
+                        {#if p.overwrote_previous && p.previous_mod_id}
+                          {p.previous_mod_id} → <strong>{p.mod_id}</strong>
+                        {:else}
+                          {p.mod_id}
+                        {/if}
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/if}
+        {/if}
+      </div>
+    {/if}
   {/if}
 
   <div class="mods-dir">
@@ -707,6 +851,63 @@
     border: 1px solid var(--bad-line);
     color: var(--bad-text);
     background: var(--panel);
+  }
+  .banner.warn-banner {
+    border: 1px solid var(--ember);
+    color: var(--text);
+    background: var(--panel);
+  }
+  .banner-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .patches-box {
+    margin-top: 14px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .patches-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .patches-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .patch-hint {
+    margin: 0;
+    font-size: 13px;
+  }
+  .patch-table-wrap {
+    overflow-x: auto;
+  }
+  .patch-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .patch-table th,
+  .patch-table td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  .patch-table th {
+    color: var(--text-2);
+    font-weight: 600;
+  }
+  .patch-table tr.conflict-row td {
+    background: rgba(212, 108, 44, 0.08);
   }
   .banner ul {
     margin: 6px 0 0 18px;

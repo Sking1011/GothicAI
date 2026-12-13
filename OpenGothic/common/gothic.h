@@ -88,6 +88,11 @@ class Gothic final : public GameServices, public GameHost {
 
     void                           initFrontendUi();
     void                           refreshFrontendUi();
+    void                           refreshModStackDirs(bool includeContentLayers = true);
+    void                           reloadGlobalDataDefinitions(bool retainLiveDefs = false);
+    bool                           reloadModData(std::string& report) override;
+    bool                           reloadModFull(std::string& report) override;
+    bool                           consumePendingFullModReload() noexcept;
     const modkit::ContentRegistry& uiRegistry() const noexcept;
 
     std::string_view menuMain() const;
@@ -324,6 +329,12 @@ class Gothic final : public GameServices, public GameHost {
     std::unique_ptr<VisualFxDefinitions>    vfxDef;
     std::unique_ptr<ParticlesDefinitions>   particleDef;
     std::unique_ptr<MusicDefinitions>       music;
+    std::vector<std::unique_ptr<FightAi>>              retiredFight;
+    std::vector<std::unique_ptr<CameraDefinitions>>    retiredCamDef;
+    std::vector<std::unique_ptr<SoundDefinitions>>     retiredSoundDef;
+    std::vector<std::unique_ptr<VisualFxDefinitions>>  retiredVfxDef;
+    std::vector<std::unique_ptr<ParticlesDefinitions>> retiredParticleDef;
+    std::vector<std::unique_ptr<MusicDefinitions>>     retiredMusic;
 
     std::mutex                              syncSnd;
     std::unique_ptr<Tempest::SoundDevice>    sndDev;
@@ -334,6 +345,7 @@ class Gothic final : public GameServices, public GameHost {
     std::vector<std::unique_ptr<DocumentMenu::Show>> documents;
     ChapterScreen::Show                     chapter;
     bool                                    pendingChapter=false;
+    bool                                    pendingFullModReload=false;
 
     std::vector<ItmFlags>                   inventoryOrder;
 

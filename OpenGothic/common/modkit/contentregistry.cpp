@@ -2043,4 +2043,148 @@ void ContentRegistry::recordPatchField(const std::string& modId, std::string_vie
     modId, std::move(prevMod), static_cast<uint64_t>(patchHistoryLog.size())});
   }
 
+bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged, DataReloadResult& out) const {
+  out = DataReloadResult{};
+  if(!staged.frozen && !staged.freeze(out.error))
+    return false;
+
+  // 1. Structural check: adding, removing, or retargeting worlds requires full world rebuild.
+  for(const auto& [wid, newW] : staged.worldsById) {
+    auto curIt = findWithAlias(worldsById, wid);
+    if(curIt == worldsById.end()) {
+      out.requiresFullReload = true;
+      out.error = "Structural world change detected (added world '" + wid +
+                  "'); run 'mod reload --full' to rebuild worlds.";
+      return false;
+      }
+    if(curIt->second.worldFile != newW.worldFile || curIt->second.contentDir != newW.contentDir) {
+      out.requiresFullReload = true;
+      out.error = "Structural world change detected (world '" + wid +
+                  "' file/content_dir changed); run 'mod reload --full'.";
+      return false;
+      }
+    }
+  for(const auto& [wid, oldW] : worldsById) {
+    (void)oldW;
+    if(findWithAlias(staged.worldsById, wid) == staged.worldsById.end()) {
+      out.requiresFullReload = true;
+      out.error = "Structural world change detected (removed world '" + wid +
+                  "'); run 'mod reload --full'.";
+      return false;
+      }
+    }
+
+  // 2. Structural check: removing any existing item, NPC, or spell runtimeId breaks live references.
+  for(const auto& [id, arch] : itemsById) {
+    if(findWithAlias(staged.itemsById, id) == staged.itemsById.end()) {
+      out.requiresFullReload = true;
+      out.error = "Item archetype '" + id + "' (runtimeId=" + std::to_string(arch.runtimeId) +
+                  ") was removed; run 'mod reload --full'.";
+      return false;
+      }
+    }
+  for(const auto& [id, npc] : npcsById) {
+    if(findWithAlias(staged.npcsById, id) == staged.npcsById.end()) {
+      out.requiresFullReload = true;
+      out.error = "NPC archetype '" + id + "' (runtimeId=" + std::to_string(npc.runtimeId) +
+                  ") was removed; run 'mod reload --full'.";
+      return false;
+      }
+    }
+  for(const auto& [id, sp] : spellsById) {
+    if(findWithAlias(staged.spellsById, id) == staged.spellsById.end()) {
+      out.requiresFullReload = true;
+      out.error = "Spell '" + id + "' (runtimeId=" + std::to_string(sp.runtimeId) +
+                  ") was removed; run 'mod reload --full'.";
+      return false;
+      }
+    }
+
+  // 3. Preserve all existing runtimeId assignments; reallocate only colliding newly-added IDs.
+  {
+    uint32_t nextId = std::max(nextModItemId, staged.nextModItemId);
+    std::unordered_set<uint32_t> reserved;
+    for(auto& [id, arch] : staged.itemsById) {
+      auto oldIt = findWithAlias(itemsById, id);
+      if(oldIt != itemsById.end()) {
+        arch.runtimeId = oldIt->second.runtimeId;
+        reserved.insert(arch.runtimeId);
+        ++out.preservedItems;
+        }
+      }
+    staged.itemIdByRuntime.clear();
+    for(auto& [id, arch] : staged.itemsById) {
+      if(findWithAlias(itemsById, id) == itemsById.end()) {
+        while(arch.runtimeId == 0u || reserved.count(arch.runtimeId) != 0u)
+          arch.runtimeId = nextId++;
+        reserved.insert(arch.runtimeId);
+        }
+      if(arch.runtimeId >= ModItemIdBase && arch.runtimeId >= nextId)
+        nextId = arch.runtimeId + 1u;
+      staged.itemIdByRuntime[arch.runtimeId] = id;
+      }
+    staged.nextModItemId = nextId;
+  }
+
+  {
+    uint32_t nextId = std::max(nextModNpcId, staged.nextModNpcId);
+    std::unordered_set<uint32_t> reserved;
+    for(auto& [id, npc] : staged.npcsById) {
+      auto oldIt = findWithAlias(npcsById, id);
+      if(oldIt != npcsById.end()) {
+        npc.runtimeId = oldIt->second.runtimeId;
+        reserved.insert(npc.runtimeId);
+        ++out.preservedNpcs;
+        }
+      }
+    staged.npcIdByRuntime.clear();
+    for(auto& [id, npc] : staged.npcsById) {
+      if(findWithAlias(npcsById, id) == npcsById.end()) {
+        while(npc.runtimeId == 0u || reserved.count(npc.runtimeId) != 0u)
+          npc.runtimeId = nextId++;
+        reserved.insert(npc.runtimeId);
+        }
+      if(npc.runtimeId >= ModNpcIdBase && npc.runtimeId >= nextId)
+        nextId = npc.runtimeId + 1u;
+      staged.npcIdByRuntime[npc.runtimeId] = id;
+      }
+    staged.nextModNpcId = nextId;
+  }
+
+  {
+    int32_t nextId = std::max(nextModSpellId, staged.nextModSpellId);
+    std::unordered_set<int32_t> reserved;
+    for(auto& [id, sp] : staged.spellsById) {
+      auto oldIt = findWithAlias(spellsById, id);
+      if(oldIt != spellsById.end()) {
+        sp.runtimeId = oldIt->second.runtimeId;
+        reserved.insert(sp.runtimeId);
+        ++out.preservedSpells;
+        }
+      }
+    staged.spellIdByRuntime.clear();
+    for(auto& [id, sp] : staged.spellsById) {
+      if(findWithAlias(spellsById, id) == spellsById.end()) {
+        while(reserved.count(sp.runtimeId) != 0u)
+          sp.runtimeId = nextId++;
+        reserved.insert(sp.runtimeId);
+        }
+      if(sp.runtimeId >= ModSpellIdBase && sp.runtimeId >= nextId)
+        nextId = sp.runtimeId + 1;
+      staged.spellIdByRuntime[sp.runtimeId] = id;
+      }
+    staged.nextModSpellId = nextId;
+  }
+
+  out.ok = true;
+  return true;
+  }
+
+bool ContentRegistry::reloadDataPreservingRuntimeIds(ContentRegistry&& staged, DataReloadResult& out) {
+  if(!prepareReloadPreservingRuntimeIds(staged, out))
+    return false;
+  *this = std::move(staged);
+  return true;
+  }
+
 } // namespace modkit

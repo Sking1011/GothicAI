@@ -126,6 +126,7 @@ class Marvin {
       C_ToggleMeleeBeastPoise,
       C_ModList,
       C_ModReload,
+      C_ModReloadArg,
       C_ModDisable,
       C_ModEnable,
       C_ModCraft,

@@ -87,6 +87,16 @@ struct RecipeDef final {
   std::string                   ownerMod;
   };
 
+struct DataReloadResult final {
+  bool                     ok                 = false;
+  bool                     requiresFullReload = false;
+  size_t                   preservedItems     = 0;
+  size_t                   preservedNpcs      = 0;
+  size_t                   preservedSpells    = 0;
+  std::vector<std::string> warnings;
+  std::string              error;
+  };
+
 // Two-pass Data Stage content registry (RPG layer, immutable once frozen).
 // Maps canonical string IDs ("namespace:name") to compact session runtime uint32_t IDs.
 // Save files store `mods/manifest.json` with `registry_map` so saves survive mod load-order shifts.
@@ -274,6 +284,14 @@ class ContentRegistry final {
 
     const std::vector<PatchProvenanceRecord>& patchHistory() const noexcept { return patchHistoryLog; }
     std::vector<PatchProvenanceRecord>        patchConflicts() const;
+
+    // Validates staged data compatibility with live runtimeIds/worlds and assigns preserved runtimeIds into `staged`
+    // without mutating *this.
+    bool prepareReloadPreservingRuntimeIds(ContentRegistry& staged, DataReloadResult& out) const;
+    // Hot-reloads content from a freshly built staged registry while preserving existing runtime IDs.
+    // Fails without mutating *this if a structural change (new/removed/changed world or removed active
+    // item/NPC/spell archetype) requires `mod reload --full`.
+    bool reloadDataPreservingRuntimeIds(ContentRegistry&& staged, DataReloadResult& out);
 
     // Serializes active mod manifests and the canonical string->runtimeId map (`mods/manifest.json`).
     std::string serializeManifestJson(const std::vector<ModManifest>& activeMods,
