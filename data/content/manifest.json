@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "date": "2026-12-08",
+  "date": "2026-12-13",
   "scope": "Installed GothicAI content overlay on the project Mac, including in-progress files. Excludes the bakeoff directory, game binaries, original payloads, HD upscales, user mods and AI services. Model coverage refers to registered geometry, not observations from a playthrough.",
   "staging_set": "working-47",
   "staging_manifest_sha256": "afebb0be5af1d695289c5de6973a169e782629bda6db419279b97865a660fd4d",
@@ -12,10 +12,10 @@
       "sha256",
       "bytes"
     ],
-    "files": 849,
-    "bytes": 1078583364,
-    "unique_objects": 813,
-    "matches_feed": true,
+    "files": 883,
+    "bytes": 1085118819,
+    "unique_objects": 847,
+    "matches_feed": false,
     "working_set_audit": {
       "unchanged_hashed_payloads": 571,
       "unchanged_index_entries": {
@@ -30,7 +30,7 @@
         "materials/materials.json",
         "meshes/meshes.json"
       ],
-      "additional_installed_files_outside_staged_runtime_paths": 276,
+      "additional_installed_files_outside_staged_runtime_paths": 310,
       "staged_indexes_sha256": {
         "materials/materials.json": "be9a39447c57a03d208e7a45155389b99a583c41ad1df25afb3e277ba53c4a6a",
         "meshes/meshes.json": "f905de1467c7fdb19de5819f046d7e5977a4bfcb1b0bb25fae2ff2698803b855"
@@ -4299,6 +4299,187 @@
           1398256
         ]
       }
+    },
+    "xsoma-animations-wave-m2": {
+      "decision": "accepted",
+      "evidence": [
+        "reports/content/2026-12-13-xsoma-m2-wave/README.md",
+        "User acceptance 2026-12-13: 33 native HUM_RIG_SOMA sidecars (guards, dialog gestures/emotes, item consumption), paired A/B showcase anim pop 0.1-0.5 cm on guard/dialog, Worst events: none"
+      ],
+      "note": "Wave M2 native X-SOMA animation sidecars on HUM_RIG_SOMA.MDH (10 guard stances/transitions, 15 dialog gestures & social emotes covering T_DIALOGGESTURE_01..20 via MSB aliases, 8 item hold/consume clips for Potion/Meat/FoodHuge/Joint). Zero BIP01 retargeting; all 6 looping idles closed to 0.00 deg seam.",
+      "files": {
+        "animations/xsoma/S_FOODHUGE_S0.json": [
+          "50db0c68272c0e0d5dc4d967e8d670460317e99bf7f8e87bc56dff4bf0a6e12b",
+          190227
+        ],
+        "animations/xsoma/S_HGUARD.json": [
+          "7421ee36f91fba6d39cbccffc73a6dc01963a60a570e33a7787432195ae5c8b7",
+          384418
+        ],
+        "animations/xsoma/S_JOINT_S0.json": [
+          "b6011165a45b890a70812e3e1674b2a2de7e9d5c9a4dc9c1a6cc4ea9fe699535",
+          189960
+        ],
+        "animations/xsoma/S_LGUARD.json": [
+          "2db944a9a6114ba440bf1e6eaede7b8fa3d0ad555fe3076d6cc287a4389261ae",
+          383708
+        ],
+        "animations/xsoma/S_MEAT_S0.json": [
+          "de8dea51225379740f80e80efc0d4d7aab4d682713bd9aa8de07561d73b17e51",
+          190220
+        ],
+        "animations/xsoma/S_POTION_S0.json": [
+          "f036f9ee75fa4c7a1d6118dad9dba18bad90ec9a10f86fe19c9960f5f9f3673d",
+          180705
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_01.json": [
+          "9d35cc0ceec961eaf653bf5c8d18e593cc663943802452cb88a82c7a21edcdc1",
+          207369
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_02.json": [
+          "c380d8fa279e994e4c589957a557e1636f6abe48ec7c5c765c92c7d0ec55abfa",
+          199700
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_03.json": [
+          "bf704d2a0e2f70afc86fc6c63268f443da274d9426e7f2c2f8bb91ab213c103d",
+          192538
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_04.json": [
+          "db45585606fa9c962e0e422ae533ffb9d970427c6627a193b9771e6ba6a6f8b8",
+          199659
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_05.json": [
+          "ce489dfb16f177f8c8ad837bb0442ad766e6371a82fa262ac807042af9e55042",
+          199848
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_06.json": [
+          "8e29fd09e7fa180c97fc97ec459d75cc6f419383a36e448da41e708b60d82eea",
+          252455
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_07.json": [
+          "2c9eec5f56b045d6346e5083c530a861377884a2c41f570b403f7804173e72c6",
+          237129
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_08.json": [
+          "e864d164129d40094f4ca9afdf888437a07d09fbad3eb7da1d0e730af2af3000",
+          222616
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_09.json": [
+          "c95b8f9d1e3eb4ac6d93c6bc210cbd57d76d80e09438ac3a49ef9c5a4128754f",
+          237228
+        ],
+        "animations/xsoma/T_DIALOGGESTURE_10.json": [
+          "8f676a52f4b0a588316feb78b81e86f0c6951ab91ba3bf11bbff5baf24ed302e",
+          207457
+        ],
+        "animations/xsoma/T_DONTKNOW.json": [
+          "52db6871c816c946f9cec2f139b48f7fcc57607f84b1dfee5ccd75b88e1c4c2c",
+          124756
+        ],
+        "animations/xsoma/T_FOODHUGE_RANDOM_1.json": [
+          "8890b9f0fb38e42799a952b07a5b66d0183095c5c184a37a7ab76b71695f7eba",
+          259888
+        ],
+        "animations/xsoma/T_GREETGRD.json": [
+          "c7690029ad6e78db25561a49c50f1ce780999c07859ecd9adbcd6a18c072a829",
+          117241
+        ],
+        "animations/xsoma/T_GREETNOV.json": [
+          "806efc39a2b09c60b7de7ed616dacda08b8281e2ff82e363594daba0b314c7fc",
+          147204
+        ],
+        "animations/xsoma/T_HGUARD_2_STAND.json": [
+          "22efd2fd6d604fbbcd6ae36d9b1c118b58bed3eb5ddc43cc4bdd3d7e69f593f7",
+          76182
+        ],
+        "animations/xsoma/T_HGUARD_LOOKAROUND.json": [
+          "0be2c04e4308f5bf3d733d020af0b5f30f8a2c9932fb637b8aeb8d539588d529",
+          222368
+        ],
+        "animations/xsoma/T_JOINT_RANDOM_1.json": [
+          "a3a32c070d1c4d21f67dec35489dd66cbf4f7e8192bc09c96b9bc4319033b11e",
+          259510
+        ],
+        "animations/xsoma/T_LGUARD_2_STAND.json": [
+          "77b0471664b3e0f9ecb7225b5338dc67403664171aaf018b4705d9fc8beccb31",
+          79381
+        ],
+        "animations/xsoma/T_LGUARD_CHANGELEG.json": [
+          "c35b4979cfd3af29d1e4de0cae05522e8c4a78b9897a8b5f22117ff53269fd17",
+          177000
+        ],
+        "animations/xsoma/T_LGUARD_SCRATCH.json": [
+          "e066932a1b4062b42c3052fafd089d62b834d5763c27ecef992a2aed4b65ca4a",
+          177424
+        ],
+        "animations/xsoma/T_LGUARD_STRETCH.json": [
+          "e15dff6ba30c650100d9e88c44809aaef181734d2719e0ad3935f8fe264d95fe",
+          177155
+        ],
+        "animations/xsoma/T_MEAT_RANDOM_1.json": [
+          "5864c1c4288fd4b915b43dca7b109a78f157f52e0bbda8fa6aabc146082d0b5e",
+          227291
+        ],
+        "animations/xsoma/T_NO.json": [
+          "c7af607d516769ac5e3588b0537755d24d09edaed48b5f19f19d10ce94620beb",
+          147221
+        ],
+        "animations/xsoma/T_POTION_RANDOM_1.json": [
+          "ad5824d4e061f5f2e8c26925eea5dd39daacd5330b926d42b08a16dabdafecca",
+          321766
+        ],
+        "animations/xsoma/T_STAND_2_HGUARD.json": [
+          "c0c7e6c39d3a6ceec66887e95a33cc41a856a24d1a037012fc4bfba12e2f4ef2",
+          97860
+        ],
+        "animations/xsoma/T_STAND_2_LGUARD.json": [
+          "063e5fa67bdedc89d8279ddf77f699dc252e331f7302d5803a4512cd3a0e4b8e",
+          100557
+        ],
+        "animations/xsoma/T_YES.json": [
+          "7283912dca88ec5ef3fdd70c7d2bc96caa95961e945f8620bdf3853f916723a1",
+          139484
+        ],
+        "animations/xsoma/manifest.json": [
+          "e7be866477c8e8c8575043fd141b9940fb6c27afd45e8363405f4d90ee779e0f",
+          7930
+        ]
+      },
+      "entries": [
+        "HUMANS:S_FOODHUGE_S0",
+        "HUMANS:S_HGUARD",
+        "HUMANS:S_JOINT_S0",
+        "HUMANS:S_LGUARD",
+        "HUMANS:S_MEAT_S0",
+        "HUMANS:S_POTION_S0",
+        "HUMANS:T_DIALOGGESTURE_01",
+        "HUMANS:T_DIALOGGESTURE_02",
+        "HUMANS:T_DIALOGGESTURE_03",
+        "HUMANS:T_DIALOGGESTURE_04",
+        "HUMANS:T_DIALOGGESTURE_05",
+        "HUMANS:T_DIALOGGESTURE_06",
+        "HUMANS:T_DIALOGGESTURE_07",
+        "HUMANS:T_DIALOGGESTURE_08",
+        "HUMANS:T_DIALOGGESTURE_09",
+        "HUMANS:T_DIALOGGESTURE_10",
+        "HUMANS:T_DONTKNOW",
+        "HUMANS:T_FOODHUGE_RANDOM_1",
+        "HUMANS:T_GREETGRD",
+        "HUMANS:T_GREETNOV",
+        "HUMANS:T_HGUARD_2_STAND",
+        "HUMANS:T_HGUARD_LOOKAROUND",
+        "HUMANS:T_JOINT_RANDOM_1",
+        "HUMANS:T_LGUARD_2_STAND",
+        "HUMANS:T_LGUARD_CHANGELEG",
+        "HUMANS:T_LGUARD_SCRATCH",
+        "HUMANS:T_LGUARD_STRETCH",
+        "HUMANS:T_MEAT_RANDOM_1",
+        "HUMANS:T_NO",
+        "HUMANS:T_POTION_RANDOM_1",
+        "HUMANS:T_STAND_2_HGUARD",
+        "HUMANS:T_STAND_2_LGUARD",
+        "HUMANS:T_YES"
+      ]
     }
   },
   "staging_only": {

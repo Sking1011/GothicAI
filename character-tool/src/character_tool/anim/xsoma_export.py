@@ -498,6 +498,106 @@ def retime_xsoma(
     return pos_out, quat_out, dst_fps
 
 
+def _quat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Hamilton product for wxyz quaternions of shape (..., 4)."""
+    aw, ax, ay, az = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    bw, bx, by, bz = b[..., 0], b[..., 1], b[..., 2], b[..., 3]
+    return np.stack([
+        aw * bw - ax * bx - ay * by - az * bz,
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+    ], axis=-1)
+
+
+def _quat_conj(q: np.ndarray) -> np.ndarray:
+    out = q.copy()
+    out[..., 1:] *= -1.0
+    return out
+
+
+def _seam_metrics(local_pos: np.ndarray, local_quat: np.ndarray) -> Tuple[float, float]:
+    """Return (max_seam_angle_deg, max_seam_pos_cm) between first and last frame."""
+    if local_quat.shape[0] <= 1:
+        return 0.0, 0.0
+    dots = np.clip(np.abs(np.sum(local_quat[0] * local_quat[-1], axis=-1)), 0.0, 1.0)
+    seam_deg = float(np.max(np.degrees(2.0 * np.arccos(dots))))
+    seam_pos = float(np.max(np.linalg.norm(local_pos[-1] - local_pos[0], axis=-1)))
+    return seam_deg, seam_pos
+
+
+def find_quietest_loop_window(
+    local_pos: np.ndarray,
+    local_quat: np.ndarray,
+    fps: float,
+    loop_sec: float,
+) -> Tuple[int, int]:
+    """Find the [start, end) frame slice of duration loop_sec with minimum start-to-end pose seam."""
+    T = local_quat.shape[0]
+    win = max(3, int(round(loop_sec * fps)) + 1)
+    if win >= T:
+        return 0, T
+    best_a = 0
+    best_cost = float("inf")
+    for a in range(0, T - win + 1):
+        b = a + win - 1
+        dots = np.clip(np.abs(np.sum(local_quat[a] * local_quat[b], axis=-1)), 0.0, 1.0)
+        rot_cost = float(np.mean(1.0 - dots))
+        pos_cost = float(np.max(np.linalg.norm(local_pos[b] - local_pos[a], axis=-1))) / 100.0
+        cost = rot_cost + 0.1 * pos_cost
+        if cost < best_cost:
+            best_cost = cost
+            best_a = a
+    return best_a, best_a + win
+
+
+def close_loop_seam(
+    local_pos: np.ndarray,
+    local_quat: np.ndarray,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Close stationary idle loop seam smoothly across the clip using a raised-cosine ramp.
+
+    Guarantees frame T-1 matches frame 0 in both local position and rotation (0 deg seam)
+    with zero endpoint velocity discontinuity.
+    """
+    T, B, _ = local_pos.shape
+    if T <= 2:
+        return local_pos.copy(), local_quat.copy()
+
+    pos_out = local_pos.copy()
+    q_in = _ensure_quat_continuity(local_quat)
+    alpha = 0.5 * (1.0 - np.cos(np.pi * np.linspace(0.0, 1.0, T)))
+
+    # Position closure
+    dp = pos_out[0] - pos_out[-1]
+    pos_out = pos_out + alpha[:, None, None] * dp[None, :, :]
+
+    # Quaternion closure: q_err = conj(q[-1]) * q[0] so q[-1] * q_err == q[0]
+    q_start = q_in[0].copy()
+    q_end = q_in[-1].copy()
+    flip = np.sum(q_start * q_end, axis=-1) < 0.0
+    q_start[flip] *= -1.0
+    q_err = _quat_mul(_quat_conj(q_end), q_start)
+    q_err /= np.maximum(np.linalg.norm(q_err, axis=-1, keepdims=True), 1e-12)
+    neg_w = q_err[:, 0] < 0.0
+    q_err[neg_w] *= -1.0
+
+    v = q_err[:, 1:]
+    vnorm = np.linalg.norm(v, axis=-1)
+    half_theta = np.arctan2(vnorm, np.clip(q_err[:, 0], -1.0, 1.0))
+    axis = np.where(vnorm[:, None] > 1e-10, v / np.maximum(vnorm[:, None], 1e-10), np.array([1.0, 0.0, 0.0]))
+
+    ang = alpha[:, None] * half_theta[None, :]  # [T, B]
+    q_corr = np.zeros((T, B, 4), dtype=np.float64)
+    q_corr[..., 0] = np.cos(ang)
+    q_corr[..., 1:] = np.sin(ang)[..., None] * axis[None, :, :]
+
+    q_out = _quat_mul(q_in, q_corr)
+    q_out /= np.maximum(np.linalg.norm(q_out, axis=-1, keepdims=True), 1e-12)
+    q_out = _ensure_quat_continuity(q_out)
+    return pos_out, q_out
+
+
 def filter_subtree_mask(
     skel: ga.Skeleton,
     bone_names: List[str],
@@ -742,12 +842,14 @@ def export_clip(
     mask_root: str = "Spine1",
     root_motion: str = "keep",
     straighten_sec: float = 0.0,
+    loop: bool = False,
+    loop_sec: Optional[float] = None,
 ) -> dict:
     pos, rot, soma_names, _contacts, detected_fps = _load_soma_input(
         src_path, src_fps, straighten_sec=straighten_sec, trim=trim,
     )
 
-    effective_root = "zero" if mask == "upper_body" else root_motion
+    effective_root = "zero" if (mask == "upper_body" or loop) else root_motion
     skel, bone_names, local_pos, local_quat, stats = solve_soma_to_xsoma(
         rig_mdh_path, pos, rot, detected_fps,
         soma_names=soma_names, mirror_x=mirror_x, foot_ik=foot_ik, root_motion=effective_root,
@@ -761,6 +863,19 @@ def export_clip(
         bone_names, local_pos, local_quat = filter_subtree_mask(skel, bone_names, local_pos, local_quat, mask_root)
     elif mask != "full_body":
         raise ValueError(f"unsupported mask '{mask}' (expected full_body or upper_body)")
+
+    seam_before_deg, _ = _seam_metrics(local_pos, local_quat)
+    if loop:
+        if loop_sec is not None:
+            if loop_sec <= 0.0:
+                raise ValueError(f"--loop-sec must be positive, got {loop_sec}")
+            la, lb = find_quietest_loop_window(local_pos, local_quat, final_fps, loop_sec)
+            local_pos = local_pos[la:lb]
+            local_quat = local_quat[la:lb]
+            seam_before_deg, _ = _seam_metrics(local_pos, local_quat)
+        local_pos, local_quat = close_loop_seam(local_pos, local_quat)
+
+    seam_deg, seam_pos_cm = _seam_metrics(local_pos, local_quat)
 
     if is_glb:
         write_xsoma_glb(out_path, skel, clip_name, bone_names, local_pos, local_quat, final_fps)
@@ -777,6 +892,10 @@ def export_clip(
         "duration_sec": round((local_pos.shape[0] - 1) / final_fps, 4) if local_pos.shape[0] > 1 else 0.0,
         "bones": len(bone_names),
         "mask": mask,
+        "loop": bool(loop),
+        "seam_before_deg": round(seam_before_deg, 2),
+        "seam_max_deg": round(seam_deg, 3),
+        "seam_pos_cm": round(seam_pos_cm, 3),
     })
     return stats
 
@@ -797,6 +916,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--mask-root", default="Spine1", help="Root bone for upper_body mask (default: Spine1)")
     ap.add_argument("--root-motion", choices=("keep", "zero"), default="keep")
     ap.add_argument("--straighten", type=float, default=0.0, help="BVH path straightening window in seconds")
+    ap.add_argument("--loop", action="store_true", help="Close loop seam smoothly (zeroes root XZ and matches end to start)")
+    ap.add_argument("--loop-sec", type=float, default=None, help="With --loop, auto-pick quietest-seam window of this duration (s)")
     args = ap.parse_args(argv)
 
     trim = None
@@ -826,6 +947,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         mask_root=args.mask_root,
         root_motion=args.root_motion,
         straighten_sec=args.straighten,
+        loop=args.loop,
+        loop_sec=args.loop_sec,
     )
     print(json.dumps(stats, ensure_ascii=False))
     return 0
