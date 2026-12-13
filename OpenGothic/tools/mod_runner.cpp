@@ -45,7 +45,7 @@ int exportSdk(const std::filesystem::path& outDir) {
     }
 
   const auto luauPath = outDir / "gothic_sdk.d.luau";
-  const auto mdPath   = outDir / "api-v1.md";
+  const auto mdPath   = outDir / "api.md";
 
   {
     std::ofstream out(luauPath, std::ios::binary | std::ios::trunc);

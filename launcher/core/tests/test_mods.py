@@ -536,3 +536,21 @@ def test_sdk_v2_manifest_accepted_by_launcher(tmp_path: Path) -> None:
     inv = inspect_mods(mods_dir)
     assert inv.errors == []
     assert sorted(inv.load_order) == ["valoria_addon", "valoria_exact"]
+
+
+def test_sdk_v3_manifest_compat_and_rejection(tmp_path: Path) -> None:
+    mods_ok = tmp_path / "mods_v3_ok"
+    _write_mod(mods_ok, "legacy_v1", version="1.0.0", sdk_api="^1.4", title="Legacy v1")
+    _write_mod(mods_ok, "modern_v2", version="1.0.0", sdk_api="^2.0", title="Modern v2")
+    _write_mod(mods_ok, "next_v3", version="1.0.0", sdk_api="^3.0", title="Next v3")
+    _write_mod(mods_ok, "exact_v3", version="1.0.0", sdk_api="3.0.0", title="Exact v3")
+    inv = inspect_mods(mods_ok)
+    assert inv.errors == []
+    assert sorted(inv.load_order) == ["exact_v3", "legacy_v1", "modern_v2", "next_v3"]
+
+    for idx, bad_ver in enumerate(("0.9.0", "^0.9", "4.0", "^4.0", "4.0.0", "v3.0")):
+        mods_bad = tmp_path / f"mods_bad_{idx}"
+        _write_mod(mods_bad, f"bad_mod_{idx}", version="1.0.0", sdk_api=bad_ver)
+        inv_bad = inspect_mods(mods_bad)
+        assert inv_bad.load_order == []
+        assert any("sdk_api" in err for err in inv_bad.errors)

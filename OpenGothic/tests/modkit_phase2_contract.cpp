@@ -84,16 +84,16 @@ void registerStockPlaceholders(modkit::ContentRegistry& reg) {
   }
 
 void testSdkParity() {
-  const auto sdkDir = repoRoot() / "sdk" / "v1";
+  const auto sdkDir = repoRoot() / "sdk" / "v3";
   const auto luauPath = sdkDir / "gothic_sdk.d.luau";
-  const auto mdPath   = sdkDir / "api-v1.md";
-  require(std::filesystem::is_regular_file(luauPath), "sdk/v1/gothic_sdk.d.luau must exist");
-  require(std::filesystem::is_regular_file(mdPath),   "sdk/v1/api-v1.md must exist");
+  const auto mdPath   = sdkDir / "api.md";
+  require(std::filesystem::is_regular_file(luauPath), "sdk/v3/gothic_sdk.d.luau must exist");
+  require(std::filesystem::is_regular_file(mdPath),   "sdk/v3/api.md must exist");
   require(readFile(luauPath) == modkit::SdkSchema::generateLuauDefinitions(),
-          "sdk/v1/gothic_sdk.d.luau must match SdkSchema::generateLuauDefinitions() exactly");
+          "sdk/v3/gothic_sdk.d.luau must match SdkSchema::generateLuauDefinitions() exactly");
   require(readFile(mdPath) == modkit::SdkSchema::generateMarkdownReference(),
-          "sdk/v1/api-v1.md must match SdkSchema::generateMarkdownReference() exactly");
-  std::puts("PASS: SDK v1 single-source-of-truth parity");
+          "sdk/v3/api.md must match SdkSchema::generateMarkdownReference() exactly");
+  std::puts("PASS: SDK v3 single-source-of-truth parity");
   }
 
 void testVerticalSliceHeadless() {

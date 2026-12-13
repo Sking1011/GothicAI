@@ -26,7 +26,7 @@ from .settings import Config
 
 MODS_DIR = Path.home() / ".local" / "share" / "gothic-ai" / "mods"
 MOD_ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-SDK_API_RE = re.compile(r"^\^?[12](?:\.\d+){1,2}$")
+SDK_API_RE = re.compile(r"^\^?[123](?:\.\d+){1,2}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 # Kept in sync with scripts/gothic_mod.py (checked by launcher/core/tests/test_mods.py).
 FORBIDDEN_PACK_EXTS = frozenset({
@@ -279,7 +279,7 @@ def _parse_manifest_dict(data: Any, label: str, mod_path: Path) -> _ParsedManife
         raise ModError(f"{label}: отсутствует строка 'version'")
     sdk_api = data.get("sdk_api")
     if not isinstance(sdk_api, str) or not SDK_API_RE.fullmatch(sdk_api):
-        raise ModError(f"{label}: неподдерживаемый sdk_api {sdk_api!r} (требуется 1.x или ^1.x)")
+        raise ModError(f"{label}: неподдерживаемый sdk_api {sdk_api!r} (требуется 1.x, 2.x или 3.x)")
     kind_raw = data.get("kind", "mod")
     if not isinstance(kind_raw, str) or kind_raw not in ("mod", "game"):
         raise ModError(f"{label}: поле 'kind' должно быть 'mod' или 'game'")

@@ -5,15 +5,15 @@
 
 namespace modkit {
 
-// Single source of truth for the public GothicAI Modkit SDK v1 contract.
-// `gothic-mod-runner --export-sdk <dir>` emits `gothic_sdk.d.luau` and `api-v1.md`
+// Single source of truth for the public GothicAI Modkit SDK v3 contract.
+// `gothic-mod-runner --export-sdk <dir>` emits `gothic_sdk.d.luau` and `api.md`
 // from these definitions so C++ bindings, Luau types, and docs stay in lockstep.
 struct SdkSchema final {
-  static constexpr std::string_view ApiVersion = "2.0.0";
+  static constexpr std::string_view ApiVersion = "3.0.0";
 
   static std::string generateLuauDefinitions() {
     return R"(--!strict
--- GothicAI Modkit SDK v2.0.0 (auto-generated from OpenGothic/common/modkit/sdkschema.h)
+-- GothicAI Modkit SDK v3.0.0 (auto-generated from OpenGothic/common/modkit/sdkschema.h)
 
 export type EntityId = number
 export type ItemUid = number
@@ -163,6 +163,54 @@ export type ActiveWeaponInfo = {
   props: ItemInstanceProps?,
 }
 
+export type StatusTagName =
+  "buff" | "debuff" | "fire" | "frost" | "poison" | "bleed" |
+  "wet" | "electric" | "stun" | "slow" | "haste" | "shield" |
+  "dot" | "hot" | "magic" | "alchemy"
+
+export type StatusTagArg = StatusTagName | { StatusTagName } | number
+
+export type StatusModifiers = {
+  damage_outgoing_scale: number?,
+  damage_incoming_scale: number?,
+  move_speed_scale: number?,
+  stamina_regen_scale: number?,
+  armor_flat: number?,
+  hp_tick_delta: number?,
+  mana_tick_delta: number?,
+}
+
+export type StatusModSummary = {
+  damage_outgoing_scale: number,
+  damage_incoming_scale: number,
+  move_speed_scale: number,
+  stamina_regen_scale: number,
+  armor_flat: number,
+}
+
+export type StatusSpec = {
+  id: string,
+  tags: StatusTagArg?,
+  dispels_tags: StatusTagArg?,
+  blocked_by_tags: StatusTagArg?,
+  stack_policy: ("refresh" | "stack" | "replace_strongest" | "independent")?,
+  max_stacks: number?,
+  duration_ms: number?,
+  tick_interval_ms: number?,
+  magnitude: number?,
+  modifiers: StatusModifiers?,
+}
+
+export type StatusApplyOptions = {
+  source: EntityId?,
+  duration_ms: number?,
+  magnitude: number?,
+}
+
+export type StatusApplyOutcome =
+  "applied" | "refreshed" | "stacked" | "replaced" |
+  "blocked" | "unknown_def" | "invalid_target" | "no_world"
+
 export type TxContext = {
   consume_item: (self: TxContext, entity: EntityId, item_id: string, count: number, min_quality: number?, min_temperature: number?) -> boolean,
   give_item: (self: TxContext, entity: EntityId, item_id: string, count: number, props: ItemInstanceProps?) -> boolean,
@@ -192,10 +240,11 @@ export type TxContext = {
   set_weather: (self: TxContext, weather: "clear" | "rain" | "snow") -> boolean,
   set_camera_mode: (self: TxContext, mode: "normal" | "first_person" | "dialog" | "free") -> boolean,
   play_sound: (self: TxContext, sound_name: string, pos: Vec3?) -> boolean,
-  apply_status: (self: TxContext, entity: EntityId, status_id: string, source_entity: EntityId?) -> boolean,
+  apply_status: (self: TxContext, entity: EntityId, status_id: string, opts: StatusApplyOptions?) -> boolean,
   remove_status: (self: TxContext, entity: EntityId, status_id: string) -> boolean,
+  dispel_status: (self: TxContext, entity: EntityId, tags: StatusTagArg) -> boolean,
   show_document: (self: TxContext, doc_spec_or_item_id: string | { [string]: any }) -> boolean,
-  modify_talent: (self: TxContext, entity: EntityId, talent_name: string, delta: number) -> boolean,
+  modify_talent: (self: TxContext, entity: EntityId, talent_name: string | number, delta: number) -> boolean,
   play_vfx: (self: TxContext, vfx_name: string, origin: EntityId?, target: EntityId?, level: number?, damage: number?, damage_type: number?, is_projectile: boolean?) -> boolean,
   play_ani: (self: TxContext, entity: EntityId, ani_name: string) -> boolean,
   play_anim: (self: TxContext, entity: EntityId, ani_name: string) -> boolean,
@@ -204,6 +253,12 @@ export type TxContext = {
   print_notice: (self: TxContext, text: string) -> boolean,
   transform_npc: (self: TxContext, entity: EntityId, npc_symbol: string) -> boolean,
   transform_back: (self: TxContext, entity: EntityId) -> boolean,
+  set_flag: (self: TxContext, flag_name: string, value: number | boolean) -> boolean,
+  add_flag: (self: TxContext, flag_name: string, delta: number) -> boolean,
+  set_chapter: (self: TxContext, chapter: number) -> boolean,
+  mark_dialog_known: (self: TxContext, npc_symbol: string, dialog_id: string) -> boolean,
+  fire_trigger: (self: TxContext, trigger_fn: string) -> boolean,
+  play_dialog_line: (self: TxContext, player: EntityId, npc: EntityId, text: string, hero: boolean?, audio: string?, anim: string?) -> boolean,
 }
 
 -- Read-only synchronous hook (<= 0.25 ms CPU budget; world.transaction / state.set forbidden).
@@ -225,12 +280,23 @@ export type ItemUseCtx = {
   props: ItemInstanceProps?,
 }
 
+export type ItemUseEffectCtx = {
+  actor: EntityId,
+  item_id: string,
+  script_fn: string?,
+  state_index: number,
+  is_player: boolean,
+}
+
 export type ItemEquipCtx = {
   actor: EntityId,
-  item_uid: ItemUid,
+  item_uid: ItemUid?,
   item_id: string,
-  slot: string,
+  slot: string?,
   props: ItemInstanceProps?,
+  script_fn: string?,
+  equip: boolean?,
+  is_player: boolean?,
 }
 
 export type CraftHookCtx = {
@@ -349,16 +415,103 @@ export type LevelUpCtx = {
   hp_gained: number,
 }
 
+export type RoutineLifecycleCtx = {
+  entity: EntityId,
+  npc_symbol: string,
+  state_id: string,
+  waypoint: string,
+  hour: number,
+  minute: number,
+}
+
+export type RoutineLifecycleResult = {
+  cancel: boolean?,
+  next_state: string?,
+}
+
+export type DialogCanShowCtx = {
+  dialog_id: string,
+  npc: EntityId,
+  npc_symbol: string,
+  player: EntityId,
+  important: boolean,
+}
+
+export type DialogChoicesCtx = {
+  dialog_id: string,
+  npc: EntityId,
+  npc_symbol: string,
+  player: EntityId,
+}
+
+export type DialogSubChoiceItem = {
+  id: string,
+  title: string,
+  nr: number?,
+  is_trade: boolean?,
+}
+
+export type DialogExecCtx = {
+  dialog_id: string,
+  choice_id: string,
+  npc: EntityId,
+  npc_symbol: string,
+  player: EntityId,
+}
+
+export type DialogExecResult = {
+  handled: boolean?,
+  open_trade: boolean?,
+  end_dialog: boolean?,
+}
+
+export type ChapterEnterCtx = {
+  hero: EntityId,
+  chapter: number,
+  chapter_id: string,
+  hero_guild: number,
+}
+
+export type ChapterEnterResult = {
+  handled: boolean?,
+  cancel: boolean?,
+}
+
+export type TriggerFireCtx = {
+  hero: EntityId,
+  trigger_id: string,
+  vob_function: string,
+  world: string,
+}
+
+export type TriggerFireResult = {
+  handled: boolean?,
+  cancel: boolean?,
+}
+
 declare events: {
   on: (event_name: string, handler: (payload: { [string]: PropScalar }) -> ()) -> (),
 }
 
 declare hooks: {
-  register: ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up", fn: (...any) -> ...any, filter_id: string?) -> ()) & ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up", filter_id: string, fn: (...any) -> ...any) -> ()),
+  register: ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", fn: (...any) -> ...any, filter_id: string?) -> ()) & ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", filter_id: string, fn: (...any) -> ...any) -> ()),
 }
 
 declare timers: {
   after: (delay_ms: number, fn: () -> ()) -> number,
+  every: (interval_ms: number, fn: () -> ()) -> number,
+  cancel: (timer_id: number) -> boolean,
+}
+
+declare status: {
+  register: (spec: StatusSpec) -> (boolean, string?),
+  apply: (entity: EntityId, status_id: string, opts: StatusApplyOptions?) -> (boolean, StatusApplyOutcome),
+  remove: (entity: EntityId, status_id: string) -> boolean,
+  dispel: (entity: EntityId, tags: StatusTagArg) -> number,
+  has: (entity: EntityId, status_id: string) -> boolean,
+  has_tag: (entity: EntityId, tags: StatusTagArg) -> boolean,
+  stacks: (entity: EntityId, status_id: string) -> number,
+  modifiers: (entity: EntityId) -> StatusModSummary,
 }
 
 declare world: {
@@ -395,9 +548,13 @@ declare query: {
   is_player: (entity: EntityId) -> boolean,
   is_dead: (entity: EntityId) -> boolean,
   is_unconscious: (entity: EntityId) -> boolean,
-  talent: (entity: EntityId, talent_name: string) -> number,
+  talent: (entity: EntityId, talent_name: string | number) -> number,
   npc_flag: ((entity: EntityId) -> number) & ((entity: EntityId, flag_name: string | number) -> boolean),
   has_transform: (entity: EntityId) -> boolean,
+  chapter: () -> number,
+  flag: (flag_name: string) -> number,
+  knows_dialog: ((dialog_id: string) -> boolean) & ((npc_symbol: string, dialog_id: string) -> boolean),
+  string: (id: string) -> string,
 }
 
 declare bridge: {
@@ -421,7 +578,7 @@ declare ui: {
     }
 
   static std::string generateMarkdownReference() {
-    return R"(# GothicAI Modkit SDK v2.0.0
+    return R"(# GothicAI Modkit SDK v3.0.0
 
 Auto-generated from `OpenGothic/common/modkit/sdkschema.h`.
 
@@ -429,9 +586,10 @@ Auto-generated from `OpenGothic/common/modkit/sdkschema.h`.
 
 ```text
 <mod_id>/
-  mod.json                # manifest: id, version, kind ("mod"|"game"), game?, sdk_api, state_schema, dependencies, load_after, conflicts, data, patches, scripts
-  data/*.json             # Data Stage Pass 1: items, recipes, quests, dialogs, factions (+ guild_config, guilds, attitudes, monster_attitudes) + SDK v2.0 worlds, npcs, mobs, spells, statuses, rules (combat_formula, progression, trade, crime, transfer)
-  patches/*.json          # Data Stage Pass 2: merge/set/remove/array_add/array_remove/add_ingredient/remove_ingredient patches (domains include rules, factions, guilds, etc.)
+  mod.json                # manifest: id, version, kind ("mod"|"game"), game?, sdk_api ("^3.0"; compatible with 1.x/2.x/3.x), state_schema, dependencies, load_after, conflicts, data, ui, patches, scripts
+  data/*.json             # Data Stage Pass 1: items, recipes, quests, dialogs, factions (+ guild_config, guilds, attitudes, monster_attitudes), worlds, npcs, mobs, spells, statuses, rules (combat_formula, progression, trade, crime, transfer), routines, chapters, triggers, strings
+  ui/*.json               # Declarative HUD and system-screen layouts (load-order overlay)
+  patches/*.json          # Data Stage Pass 2: merge/set/remove/array_add/array_remove/add_ingredient/remove_ingredient patches across all domains
   scripts/items.luau      # Optional item use_effect/equip/unequip handlers (loaded before main.luau unless overridden by "scripts")
   scripts/spells.luau     # Optional spell mana/cast/execute handlers (loaded before main.luau unless overridden by "scripts")
   scripts/main.luau       # Runtime hooks, event listeners, timers (sandboxed Luau)
@@ -442,8 +600,8 @@ Auto-generated from `OpenGothic/common/modkit/sdkschema.h`.
 
 - **Isolation:** Each mod runs in its own sandboxed `lua_State` (`luaL_sandbox` + `luaL_sandboxthread`). File I/O, OS, `package`, `debug`, `loadfile`, and `dofile` are removed.
 - **Memory limit:** Bounded custom allocator (`8 MiB` default per mod). OOM aborts only the offending mod.
-- **CPU budget:** External watchdog (`2.0 ms` default per callback; `0.25 ms` strict budget for synchronous read-only hooks `trade.quote`, `damage.calculate`, `combat.formula`, `level.up`, `spell.cast`, `spell.mana`, `item.tooltip`). Infinite loops are interrupted and rolled back without affecting neighboring mods or the frame.
-- **Fault isolation:** Exceptions, budget aborts, or attempting `world.transaction`/`state.set` inside a read-only synchronous hook roll back any active plan and increment the mod's fault counter.
+- **CPU budget:** External watchdog (`2.0 ms` default per callback; `0.25 ms` strict budget for synchronous read-only hooks `trade.quote`, `damage.calculate`, `combat.formula`, `level.up`, `spell.cast`, `spell.mana`, `item.tooltip`, `dialog.can_show`, `dialog.choices`). Infinite loops are interrupted and rolled back without affecting neighboring mods or the frame.
+- **Fault isolation:** Exceptions, budget aborts, or attempting `world.transaction`/`state.set`/`status.register`/`status.apply`/`status.remove`/`status.dispel`/`timers.*`/`bridge.set_int` inside a read-only synchronous hook roll back any active plan and increment the mod's fault counter.
 
 ## Global API
 
@@ -478,10 +636,11 @@ Executes an atomic world mutation plan (`TxContext`). All checks run before comm
 - `tx:set_weather(weather) -> boolean` — sets weather preset (`"clear"`, `"rain"`, `"snow"`)
 - `tx:set_camera_mode(mode) -> boolean` — sets camera mode (`"normal"`, `"first_person"`, `"dialog"`, `"free"`)
 - `tx:play_sound(sound_name [, pos]) -> boolean` — plays a global or positional sound effect
-- `tx:apply_status(entity, status_id [, source_entity]) -> boolean` — applies a declarative status effect to `entity`
+- `tx:apply_status(entity, status_id [, opts]) -> boolean` — applies a declarative status effect to `entity` (`opts?: { source?, duration_ms?, magnitude? }`)
 - `tx:remove_status(entity, status_id) -> boolean` — removes a status effect from `entity`
+- `tx:dispel_status(entity, tags) -> boolean` — dispels all active status effects on `entity` matching a tag name, tag list, or bitmask
 - `tx:show_document(doc_spec_or_item_id) -> boolean` — opens a native document/map view from a canonical item ID or inline document spec
-- `tx:modify_talent(entity, talent_name, delta) -> boolean` — adjusts an actor's combat/skill talent (`"1h"`, `"2h"`, `"bow"`, `"crossbow"`, `"mage"`, etc.)
+- `tx:modify_talent(entity, talent_name, delta) -> boolean` — adjusts an actor's combat/skill talent (`"1h"`, `"2h"`, `"bow"`, `"crossbow"`, `"mage"`, or numeric talent ID)
 - `tx:play_vfx(vfx_name [, origin [, target [, level [, damage [, damage_type [, is_projectile]]]]]]) -> boolean` — plays a visual FX from `origin` to `target`
 - `tx:play_ani(entity, ani_name) -> boolean` — plays an animation on `entity` (alias: `tx:play_anim`)
 - `tx:standup(entity [, force_quick]) -> boolean` — returns `entity` to standing state
@@ -489,39 +648,67 @@ Executes an atomic world mutation plan (`TxContext`). All checks run before comm
 - `tx:print_notice(text) -> boolean` — displays a standard game notice message
 - `tx:transform_npc(entity, npc_symbol) -> boolean` — transforms `entity` into `npc_symbol`
 - `tx:transform_back(entity) -> boolean` — reverts a transformed entity back to its original form
+- `tx:set_flag(flag_name, value) -> boolean` — sets a persistent integer/boolean story flag (`ModState` story store)
+- `tx:add_flag(flag_name, delta) -> boolean` — increments a persistent story flag by `delta`
+- `tx:set_chapter(chapter) -> boolean` — advances the active story chapter and runs declarative chapter rules / `chapter.enter` hooks
+- `tx:mark_dialog_known(npc_symbol, dialog_id) -> boolean` — records a dialog as known for `npc_symbol`
+- `tx:fire_trigger(trigger_fn) -> boolean` — dispatches a declarative world trigger and `trigger.fire` hooks
+- `tx:play_dialog_line(player, npc, text [, hero [, audio [, anim]]]) -> boolean` — queues a spoken/subtitled dialog line between `player` and `npc`
 
 ### `events.on(event_name, handler)`
-Subscribes to engine events (`modkit:item_crafted`, `modkit:dialog_chosen`, `modkit:quest_changed`, `modkit:reputation_changed`, `modkit:fact_recorded`, `modkit:combat_hit`, `modkit:spell_cast`, `modkit:open_panel`, `modkit:panel_action`, `modkit:panel_change`, `modkit:world_loaded`, `modkit:zone_enter`, `modkit:zone_exit`, `modkit:npc_death`, `modkit:interact`, `modkit:level_up`, `modkit:tick`) or custom mod events (`<mod_id>:<event>`). Interactive v1.2 controls emit `modkit:panel_change` with `{ panel_id, control_id, kind, value, player }`.
+Subscribes to engine events:
+- Modkit lifecycle & UI: `modkit:item_crafted`, `modkit:dialog_chosen`, `modkit:quest_changed`, `modkit:reputation_changed`, `modkit:fact_recorded`, `modkit:combat_hit`, `modkit:spell_cast`, `modkit:open_panel`, `modkit:panel_action`, `modkit:panel_change`, `modkit:setting_changed`, `modkit:hotkey`, `modkit:world_loaded`, `modkit:zone_enter`, `modkit:zone_exit`, `modkit:npc_spawned`, `modkit:npc_death`, `modkit:interact`, `modkit:level_up`, `modkit:chapter_changed`, `modkit:tick`.
+- Simulation & narrative buses: `quest.changed`, `status.changed` (`{ target, source, status_id, tags, stacks, kind, tick }`), `sim.damage` (`{ victim, attacker, amount, spell_id, critical, killed, unconscious, tick }`), `sim.npc_lifecycle` (`{ npc, kind, tick }`).
+- Custom mod events: `<mod_id>:<event>`. Interactive v1.2 controls emit `modkit:panel_change` with `{ panel_id, control_id, kind, value, player }`.
 
 ### `hooks.register(hook_name, [filter_id,] fn)`
 - `"trade.quote"` *(read-only, <=0.25 ms)*: `fn(ctx: TradeQuoteCtx) -> number?` — returns a non-negative adjusted price (`>= 0`, invoked for `base_price >= 0`) or `nil` to keep `ctx.current_price` (read-only; `world.transaction` / `state.set` forbidden).
 - `"item.use"`: `fn(ctx: ItemUseCtx) -> boolean?` — pre-animation intercept; return `true` if handled (suppresses default stock use).
-- `"item.use_effect"`: `fn(ctx: ItemUseCtx) -> boolean?` — post-animation item effect hook executed inside `onUseItem` (preserves animation, food pool, and auto-consume; supports optional per-ID filter).
+- `"item.use_effect"`: `fn(ctx: ItemUseEffectCtx) -> boolean?` — post-animation item effect hook executed inside `onUseItem` (preserves animation, food pool, and auto-consume; supports optional per-ID filter).
 - `"item.equip"`: `fn(ctx: ItemEquipCtx) -> boolean?` — invoked when equipping an item (supports optional per-ID filter).
 - `"item.unequip"`: `fn(ctx: ItemEquipCtx) -> boolean?` — invoked when unequipping an item (supports optional per-ID filter).
 - `"item.tooltip"` *(read-only, <=0.25 ms)*: `fn(ctx: TooltipHookCtx) -> { { label: string, value: string? } }?` — appends dynamic rows to `InventoryMenu` item tooltips.
 - `"recipe.can_craft"`: `fn(ctx: CraftHookCtx) -> (boolean, string?)` — return `false, reason` to block crafting.
 - `"recipe.compute_props"`: `fn(ctx: CraftHookCtx) -> ItemInstanceProps?` — returns per-instance properties for crafted output.
-- `"dialog.can_show"`: `fn(ctx: DialogHookCtx) -> boolean?` — return `false` to hide a mod dialog choice on an NPC.
+- `"dialog.can_show"` *(read-only, <=0.25 ms)*: `fn(ctx: DialogCanShowCtx) -> boolean?` — return `false` to hide a dialog option on an NPC (supports `dialog_id` or `npc_symbol` filter).
+- `"dialog.choices"` *(read-only, <=0.25 ms)*: `fn(ctx: DialogChoicesCtx) -> { DialogSubChoiceItem }?` — appends dynamic sub-choices (`id`, `title`, `nr?`, `is_trade?`) inside a dialog.
+- `"dialog.exec"`: `fn(ctx: DialogExecCtx) -> boolean | DialogExecResult?` — executes transactional dialog logic (`handled?`, `open_trade?`, `end_dialog?`).
+- `"chapter.enter"`: `fn(ctx: ChapterEnterCtx) -> boolean | ChapterEnterResult?` — runs when entering a story chapter (supports `chapter_id` or chapter number filter; return `false` or `{ cancel = true }` to cancel).
+- `"trigger.fire"`: `fn(ctx: TriggerFireCtx) -> boolean | TriggerFireResult?` — runs when a world trigger fires (supports `trigger_id` or `vob_function` filter; return `false` or `{ cancel = true }` to cancel).
+- `"routine.enter"`: `fn(ctx: RoutineLifecycleCtx) -> boolean | RoutineLifecycleResult?` — runs when an NPC enters a routine state (supports `state_id` filter; return `false` / `{ cancel = true }` or `{ next_state = "..." }`).
+- `"routine.exit"`: `fn(ctx: RoutineLifecycleCtx) -> RoutineLifecycleResult?` — runs when an NPC exits a routine state (supports `state_id` filter; optional `{ next_state = "..." }`).
 - `"damage.calculate"` *(read-only, <=0.25 ms)*: `fn(ctx: DamageHookCtx) -> number | { damage: number?, critical: boolean? }?` — adjusts synchronous combat hit damage (clamped `>= 0`).
 - `"combat.formula"` *(read-only, <=0.25 ms)*: `fn(ctx: CombatFormulaCtx) -> number | { damage: number?, critical: boolean? }?` — alternative Action-RPG combat damage formula used by `ModGameRules`.
 - `"level.up"` *(read-only, <=0.25 ms)*: `fn(ctx: LevelUpCtx) -> { lp_gained: number?, hp_gained: number? }?` — customizes level-up bonuses when XP crosses a `data/rules.json` threshold.
-- `"spell.mana"` *(read-only, <=0.25 ms)*: `fn(ctx: SpellManaHookCtx) -> { status: ("continue" | "cast" | "stop" | "next_level" | number)?, mana_cost: number?, next_level: number?, fx_name: string?, handled: boolean? }?` — overrides spell mana cost or cast readiness without mutating world state (`ctx.release` indicates key release; `status` also accepts `"dont_invest"` and `"no_manadec"`).
+- `"spell.mana"` *(read-only, <=0.25 ms)*: `fn(ctx: SpellManaHookCtx) -> SpellManaHookResult?` — overrides spell mana cost or cast readiness without mutating world state (`ctx.release` indicates key release; `status` accepts `"continue"`, `"cast"`, `"stop"`, `"next_level"`, `"dont_invest"`, `"no_manadec"`, or numeric status).
 - `"spell.cast"` *(read-only, <=0.25 ms)*: `fn(ctx: SpellCastHookCtx) -> boolean | { cancel: boolean?, damage_scale: number?, bonus_damage: number? }?` — cancels or scales spell casts.
 - `"spell.execute"`: `fn(ctx: SpellExecuteCtx) -> boolean?` — transactional cast-time spell script handler (`<= 2.0 ms`; supports optional per-ID filter).
 - `"loot.roll"` *(read-only)*: `fn(ctx: LootRollCtx) -> { { item: string, count: number, props: ItemInstanceProps? } }?` — spawns bonus loot items on NPC death.
+
+### `status.*`
+Runtime status-effect API (backed by `StatusEffectSystem` and declarative `data/statuses.json`):
+- `status.register(spec: StatusSpec) -> (boolean, string?)` — registers or updates a status definition at runtime (forbidden in read-only hooks)
+- `status.apply(entity, status_id [, opts]) -> (boolean, StatusApplyOutcome)` — applies a status (`opts?: { source?, duration_ms?, magnitude? }`, forbidden in read-only hooks)
+- `status.remove(entity, status_id) -> boolean` — removes a status from `entity` (forbidden in read-only hooks)
+- `status.dispel(entity, tags) -> number` — dispels statuses matching a tag name, tag list, or bitmask and returns removed count (forbidden in read-only hooks)
+- `status.has(entity, status_id) -> boolean` — read-only check whether `entity` has `status_id`
+- `status.has_tag(entity, tags) -> boolean` — read-only check whether `entity` has any active status matching `tags`
+- `status.stacks(entity, status_id) -> number` — read-only stack count for `status_id`
+- `status.modifiers(entity) -> StatusModSummary` — read-only aggregated combat/movement modifiers (`damage_outgoing_scale`, `damage_incoming_scale`, `move_speed_scale`, `stamina_regen_scale`, `armor_flat`)
 
 ### `state.get(key)` / `state.set(key, value)`
 Reads/writes persistent scalar mod state saved under `mods/state/<mod_id>.json` in v58 saves.
 
 ### `query.*`
-Read-only queries: `query.hero_id()`, `query.item_count(entity, item_id)`, `query.gold(entity)`, `query.attr(entity, attr_name)`, `query.item_props(entity, item_uid)`, `query.item_id(entity, item_uid)`, `query.active_weapon(entity)`, `query.quest_status(quest_id)`, `query.reputation(faction_id)`, `query.has_fact(fact_id)`, `query.npc_by_symbol(symbol)`, `query.npc_symbol(entity)`, `query.entity_pos(entity)`, `query.entities_in_radius(x, y, z, radius)`, `query.time_of_day()`, `query.world_id()`, `query.level(entity)`, `query.rules()`, `query.spell(id)`, `query.npc_archetype(id)`, `query.guild(entity)`, `query.is_player(entity)`, `query.is_dead(entity)`, `query.is_unconscious(entity)`, `query.talent(entity, talent_name)`, `query.npc_flag(entity [, flag_name])` (`boolean` for named flag, integer bitmask if omitted), `query.has_transform(entity)`.
+Read-only queries: `query.hero_id()`, `query.item_count(entity, item_id)`, `query.gold(entity)`, `query.attr(entity, attr_name)`, `query.item_props(entity, item_uid)`, `query.item_id(entity, item_uid)`, `query.active_weapon(entity)`, `query.quest_status(quest_id)`, `query.reputation(faction_id)`, `query.has_fact(fact_id)`, `query.npc_by_symbol(symbol)`, `query.npc_symbol(entity)`, `query.entity_pos(entity)`, `query.entities_in_radius(x, y, z, radius)`, `query.time_of_day()`, `query.world_id()`, `query.level(entity)`, `query.rules()`, `query.spell(id)`, `query.npc_archetype(id)`, `query.guild(entity)`, `query.is_player(entity)`, `query.is_dead(entity)`, `query.is_unconscious(entity)`, `query.talent(entity, talent_name)`, `query.npc_flag(entity [, flag_name])` (`boolean` for named flag, integer bitmask if omitted), `query.has_transform(entity)`, `query.chapter()`, `query.flag(flag_name)`, `query.knows_dialog([npc_symbol,] dialog_id)`, `query.string(id)`.
 
 ### `bridge.*` (Optional G2 Coexistence Bridge)
 `bridge.get_int(symbol)`, `bridge.set_int(symbol, value)`, and `bridge.get_text(symbol)` read/write G2 legacy symbol state when running with `base_gothic` (no-op / `nil` in standalone games).
 
-### `timers.after(delay_ms, fn)`
-Schedules a one-shot callback after `delay_ms` of game time.
+### `timers.*`
+- `timers.after(delay_ms, fn) -> timer_id` — schedules a one-shot callback after `delay_ms` of game time
+- `timers.every(interval_ms, fn) -> timer_id` — schedules a repeating callback every `interval_ms` (`>= 1 ms`) of game time
+- `timers.cancel(timer_id) -> boolean` — cancels an active one-shot or repeating timer
 
 ### `ui.register_panel(spec)`
 Registers a user-facing panel entry in the built-in **In-Game Mod Hub** (`F11` / `Alt+M`, up to `8` panels per mod / `48` total). Optional `icon_item` renders a live rotating 3D item preview in the Mod Hub detail card. Selecting the entry and pressing **Open Panel** emits `modkit:open_panel` with `{ panel_id, player }`.

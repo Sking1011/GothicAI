@@ -19,6 +19,8 @@ def test_new_validate_and_pack(tmp_path: Path) -> None:
     assert rc == 0
     mod_dir = tmp_path / "sample_craft"
     assert (mod_dir / "mod.json").is_file()
+    manifest = json.loads((mod_dir / "mod.json").read_text(encoding="utf-8"))
+    assert manifest["sdk_api"] == "^3.0"
     assert (mod_dir / "data" / "items.json").is_file()
     assert (mod_dir / "scripts" / "main.luau").is_file()
 
@@ -54,16 +56,41 @@ def test_example_mods_validate_static() -> None:
 
 
 def test_sdk_files_exist_and_match_version() -> None:
-    luau_defs = (REPO_ROOT / "sdk" / "v1" / "gothic_sdk.d.luau").read_text(encoding="utf-8")
-    md_ref = (REPO_ROOT / "sdk" / "v1" / "api-v1.md").read_text(encoding="utf-8")
-    assert "v2.0.0" in luau_defs
+    luau_defs = (REPO_ROOT / "sdk" / "v3" / "gothic_sdk.d.luau").read_text(encoding="utf-8")
+    md_ref = (REPO_ROOT / "sdk" / "v3" / "api.md").read_text(encoding="utf-8")
+    assert "v3.0.0" in luau_defs
+    assert "v3.0.0" in md_ref
     assert "register_setting" in luau_defs
     assert "register_hotkey" in luau_defs
     assert "spawn_npc" in luau_defs
     assert "combat.formula" in luau_defs
     assert "level.up" in luau_defs
+    assert "routine.enter" in luau_defs
+    assert "dialog.exec" in luau_defs
+    assert "declare status:" in luau_defs
     assert "world.transaction" in md_ref
     assert "trade.quote" in luau_defs
+
+
+def test_sdk_api_compatibility_versions(tmp_path: Path) -> None:
+    for idx, ver in enumerate(("1.0", "1.0.0", "^1.4", "^2.0", "2.0.0", "^3.0", "3.0.0", "3.1.2")):
+        mod_dir = tmp_path / f"ok_{idx}"
+        mod_dir.mkdir(parents=True)
+        (mod_dir / "mod.json").write_text(
+            json.dumps({"id": f"ok_{idx}", "version": "1.0.0", "sdk_api": ver}),
+            encoding="utf-8",
+        )
+        assert gothic_mod.validate_mod_dir_python(mod_dir) == [], f"expected {ver!r} to be accepted"
+
+    for idx, ver in enumerate(("0.9.0", "^0.9", "4.0", "^4.0", "4.0.0", "10.0.0", "3", "v3.0", "^3.0\n", 3)):
+        mod_dir = tmp_path / f"bad_{idx}"
+        mod_dir.mkdir(parents=True)
+        (mod_dir / "mod.json").write_text(
+            json.dumps({"id": f"bad_{idx}", "version": "1.0.0", "sdk_api": ver}),
+            encoding="utf-8",
+        )
+        errs = gothic_mod.validate_mod_dir_python(mod_dir)
+        assert errs, f"expected {ver!r} to be rejected"
 
 
 def test_pack_deterministic_and_rejects_forbidden_assets(tmp_path: Path) -> None:

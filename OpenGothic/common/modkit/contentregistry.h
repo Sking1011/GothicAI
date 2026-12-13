@@ -99,6 +99,7 @@ class ContentRegistry final {
 
     static bool isValidNamespace(std::string_view ns) noexcept;
     static bool isValidCanonicalId(std::string_view id) noexcept;
+    static bool isCompatibleSdkApi(std::string_view sdkApi) noexcept;
     static std::string_view namespaceOf(std::string_view id) noexcept;
     static std::string canonicalAliasId(std::string_view id);
     std::string resolveCanonicalId(std::string_view id) const;

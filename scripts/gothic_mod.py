@@ -7,7 +7,7 @@ Commands:
   check <mods_dir>                      Full check: manifests, content/ JSON, C++ runner & optional luau-analyze.
   test <mods_dir>                       Run headless vertical-slice test via gothic-mod-runner.
   inspect-save <save_path> [--json]     Inspect modkit sections inside a .sav archive.
-  sdk-export <out_dir>                  Export SDK v2 Luau types & Markdown reference.
+  sdk-export <out_dir>                  Export SDK v3 Luau types & Markdown reference.
   build-world <scene.glb> --out <dir>   Build a standalone world package from a Blender/glTF .glb scene.
   pack <mod_dir> <out_zip>              Package a validated mod directory into a deterministic .gmod/.zip archive.
   verify <archive> [--sha256 <hex>]     Validate a .gmod/.zip archive offline and verify optional SHA-256.
@@ -29,7 +29,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 MOD_ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-SDK_API_RE = re.compile(r"^\^?[12](?:\.\d+){1,2}$")
+SDK_API_RE = re.compile(r"^\^?[123](?:\.\d+){1,2}$")
 CANONICAL_ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
@@ -89,8 +89,8 @@ def validate_mod_dir_python(mod_dir: Path) -> list[str]:
     if not isinstance(version, str) or not version:
         errors.append(f"{manifest_path}: missing string 'version'")
     sdk_api = manifest.get("sdk_api")
-    if sdk_api is not None and (not isinstance(sdk_api, str) or not SDK_API_RE.match(sdk_api)):
-        errors.append(f"{manifest_path}: invalid 'sdk_api' ({sdk_api!r}; expected 1.x or 2.x)")
+    if sdk_api is not None and (not isinstance(sdk_api, str) or not SDK_API_RE.fullmatch(sdk_api)):
+        errors.append(f"{manifest_path}: invalid 'sdk_api' ({sdk_api!r}; expected 1.x, 2.x, or 3.x)")
     kind = manifest.get("kind")
     if kind is not None and kind not in ("mod", "game"):
         errors.append(f"{manifest_path}: invalid 'kind' ({kind!r}; expected 'mod' or 'game')")
@@ -195,7 +195,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     manifest = {
         "id": mod_id,
         "version": "0.1.0",
-        "sdk_api": "1.0.0",
+        "sdk_api": "^3.0",
         "state_schema": 1,
         "data": ["data/items.json"],
         "patches": [],
@@ -218,7 +218,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     (root / "data" / "items.json").write_text(json.dumps(items, indent=2) + "\n", encoding="utf-8")
 
     script = (
-        f"-- Entry script for mod '{mod_id}' (GothicAI Modkit SDK v1)\n"
+        f"-- Entry script for mod '{mod_id}' (GothicAI Modkit SDK v3)\n"
         f'log.info("{mod_id} initialized")\n'
     )
     (root / "scripts" / "main.luau").write_text(script, encoding="utf-8")
@@ -304,7 +304,9 @@ def cmd_check(args: argparse.Namespace) -> int:
         return rc
     target = Path(args.mods_dir).resolve()
     luau_analyze = shutil.which("luau-analyze")
-    sdk_defs = REPO_ROOT / "sdk" / "v1" / "gothic_sdk.d.luau"
+    sdk_defs = REPO_ROOT / "sdk" / "v3" / "gothic_sdk.d.luau"
+    if not sdk_defs.is_file():
+        sdk_defs = REPO_ROOT / "sdk" / "v1" / "gothic_sdk.d.luau"
     luau_files = sorted(p for p in target.rglob("*.luau") if p.is_file())
     if luau_files and luau_analyze and sdk_defs.is_file():
         proc = subprocess.run(
@@ -463,6 +465,9 @@ def verify_gmod_archive(archive_path: Path, expected_sha256: str | None = None) 
         version = manifest.get("version")
         if not isinstance(version, str) or not version.strip():
             raise ValueError("missing string 'version' in mod.json")
+        sdk_api = manifest.get("sdk_api")
+        if sdk_api is not None and (not isinstance(sdk_api, str) or not SDK_API_RE.fullmatch(sdk_api)):
+            raise ValueError(f"invalid 'sdk_api' in mod.json: {sdk_api!r} (expected 1.x, 2.x, or 3.x)")
 
         for info, rel in files:
             if rel.suffix.lower() == ".json":
@@ -746,8 +751,8 @@ def main(argv: list[str] | None = None) -> int:
     p_save.add_argument("--json", action="store_true", help="Emit full structured JSON")
     p_save.set_defaults(func=cmd_inspect_save)
 
-    p_sdk = sub.add_parser("sdk-export", help="Export SDK v2 Luau types and docs")
-    p_sdk.add_argument("out_dir", help="Destination directory (e.g. sdk/v1)")
+    p_sdk = sub.add_parser("sdk-export", help="Export SDK v3 Luau types and docs")
+    p_sdk.add_argument("out_dir", help="Destination directory (e.g. sdk/v3)")
     p_sdk.set_defaults(func=cmd_sdk_export)
 
     p_bw = sub.add_parser("build-world", help="Build a standalone world package from a Blender/glTF .glb scene")
