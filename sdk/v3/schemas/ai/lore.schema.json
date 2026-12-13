@@ -36,10 +36,7 @@
     "world_facts": {
       "type": "array",
       "items": {
-        "type": [
-          "string",
-          "object"
-        ]
+        "type": "object"
       }
     }
   }
