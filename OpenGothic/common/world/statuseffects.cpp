@@ -77,13 +77,41 @@ bool StatusEffectSystem::registerDef(StatusDef def) {
   if(def.controlFlagBit==0u && !def.controlFlag.empty())
     def.controlFlagBit = parseStatusControlFlag(def.controlFlag);
   const std::string key = def.id;
+  retiredDefs.erase(key);
   defs.insert_or_assign(key,std::move(def));
   return true;
   }
 
+void StatusEffectSystem::pruneDefs(const std::unordered_set<std::string>& keepIds) {
+  std::unordered_set<const StatusDef*> liveDefs;
+  for(const auto& [actor, state] : actors) {
+    (void)actor;
+    for(const auto& inst : state.instances)
+      if(inst.def != nullptr)
+        liveDefs.insert(inst.def);
+    }
+  for(auto it = defs.begin(); it != defs.end(); ) {
+    if(keepIds.count(it->first) != 0) {
+      retiredDefs.erase(it->first);
+      ++it;
+      continue;
+      }
+    if(liveDefs.count(&it->second) != 0) {
+      retiredDefs.insert(it->first);
+      ++it;
+      } else {
+      retiredDefs.erase(it->first);
+      it = defs.erase(it);
+      }
+    }
+  }
+
 const StatusDef* StatusEffectSystem::findDef(std::string_view id) const {
   // std::unordered_map<std::string,...> lookup; status registration & apply are cold vs per-frame tick.
-  auto it = defs.find(std::string(id));
+  const std::string key(id);
+  if(retiredDefs.count(key) != 0)
+    return nullptr;
+  auto it = defs.find(key);
   return it!=defs.end() ? &it->second : nullptr;
   }
 
@@ -340,6 +368,9 @@ void StatusEffectSystem::clear() {
       flagSink(target,false);
     }
   actors.clear();
+  for(const auto& rid : retiredDefs)
+    defs.erase(rid);
+  retiredDefs.clear();
   totalInstances = 0;
   }
 

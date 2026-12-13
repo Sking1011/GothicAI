@@ -147,7 +147,7 @@ Every file below is validated against its Draft 2020-12 JSON Schema in `sdk/v3/s
     "rules": {
       "id": "crimson_dawn:rules",
       "trade_multiplier": 0.45,
-      "combat_formula": { "mode": "gothic", "min_damage": 5, "non_crit_divisor": 10 },
+      "combat_formula": { "mode": "gothic2", "min_damage": 5, "non_crit_divisor": 10 },
       "progression": { "xp_per_victory": 10, "lp_per_level": 10, "hp_per_level": 12 },
       "trade": { "buy_multiplier": 1.0, "sell_multiplier": 0.45, "currency_item": "gothic:itmi_gold" },
       "crime": { "crime_expire_days": 3 }
@@ -263,7 +263,7 @@ And to restyle and customize the rendered system HUD (`gothic:hud`, or `<game_id
   ]
 }
 ```
-For standalone `kind: "game"` packs, declare your game's own system screens in `ui/*.json` (`"<game_id>:hud"`, `"<game_id>:main_menu"`, etc.); for extra mod-owned HUD widgets at runtime, use `tx:set_hud(hud_spec)` from Luau.
+For standalone `kind: "game"` packs, the rendered engine HUD is also addressed as `"gothic:hud"` (patch it via `patches/*.json` as above); for extra mod-owned HUD widgets at runtime, use `tx:set_hud(hud_spec)` from Luau.
 And for localized strings (`data/strings.json`, `sdk/v3/schemas/data/strings.schema.json`):
 ```json
 {
@@ -387,6 +387,6 @@ python3 scripts/gothic_mod.py inspect-save path/to/save_slot_1.sav --json
 ```
 
 ### In-Game Hot Reload (Marvin Console `F2` & Mod Hub)
-- `mod reload` (alias for `mod reload --data`): transactional state-preserving reload of `data/*.json`, `patches/*.json`, `ui/*.json`, `strings.json`, M1 audio/music/VFX/particle/camera/fight_ai tables, and `scripts/*.luau`. Preserves `runtimeId`s, `ModState`, and active session; rolls back on script error; rejects structural world/archetype/`state_schema` changes with a hint to use `--full`.
-- `mod reload --full`: rebuilds the full mod/content stack and restarts a fresh session (does not preserve unsaved in-memory progress; use after adding worlds, changing `state_schema`, modifying `content/` assets, or updating `ai/*.json`).
+- `mod reload` (alias for `mod reload --data`): transactional state-preserving reload of `data/*.json`, `patches/*.json`, `ui/*.json`, `strings.json`, M1 audio/music/VFX/particle/camera/fight_ai tables, and `scripts/*.luau`. Preserves `runtimeId`s, `ModState`, and active session; rolls back on script error; rejects structural world/archetype/`state_schema` and item `equip_effects`/`unequip_effects`/`armor_set`/`on_equip_script`/`on_unequip_script` changes with a hint to use `--full`.
+- `mod reload --full`: rebuilds the full mod/content stack and restarts a fresh session (does not preserve unsaved in-memory progress; use after adding worlds, changing `state_schema` or item equip/unequip effects, modifying `content/` assets, or updating `ai/*.json`).
 - Other console commands: `mod list`, `mod hub`, `mod panel <id>`, `mod craft <recipe_id>`, `mod disable <id>`, `mod enable <id>`.

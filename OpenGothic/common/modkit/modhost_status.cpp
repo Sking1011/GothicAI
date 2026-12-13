@@ -386,16 +386,22 @@ void ModHost::bindStatusGlobals(ModRuntime& mod, lua_State* L) {
   }
 
 void ModHost::syncStatusDefs(IWorldAdapter& world) const {
+  std::unordered_set<std::string> keepIds;
   if(activeRegistry != nullptr) {
-    for(const auto& [id, def] : activeRegistry->statusEffects())
+    for(const auto& [id, def] : activeRegistry->statusEffects()) {
       world.registerStatusDef(def.spec);
+      keepIds.insert(def.spec.id);
+      }
     }
   for(const auto& mod : mods) {
     if(!mod->enabled || mod->L == nullptr)
       continue;
-    for(const auto& spec : mod->registeredStatuses)
+    for(const auto& spec : mod->registeredStatuses) {
       world.registerStatusDef(spec);
+      keepIds.insert(spec.id);
+      }
     }
+  world.pruneStatusDefs(keepIds);
   }
 
 // Expects the `tx` table on top of the Luau stack inside `world.transaction(...)`.

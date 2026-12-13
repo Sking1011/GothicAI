@@ -1,7 +1,6 @@
 #pragma once
 
 #include "activitydefinitions.h"
-#include "daedalus/vm.h"
 #include "world/activityevents.h"
 #include "game/definitions/nativebasecatalog.h"
 
@@ -40,9 +39,7 @@ struct Definitions {
   std::unordered_map<std::string,ActivityDefinitions::PointActivity> points;
   std::unordered_map<uint32_t,Phase> phases; // Init, Loop and End function symbols
   };
-Definitions resolve(const ActivityDefinitions::Library& library, const daedalus::DaedalusScript& script, Mode mode);
 Definitions resolve(const ActivityDefinitions::Library& library, const NativeBaseCatalog::Selection& catalog);
-Definitions load(const std::filesystem::path& base, const daedalus::DaedalusScript& program, std::string_view sha256);
 Definitions load(const std::filesystem::path& base, const NativeBaseCatalog::Selection& catalog, std::string_view sha256);
 
 // Offline instrumentation, unset in the game: every template call of a record phase as text.

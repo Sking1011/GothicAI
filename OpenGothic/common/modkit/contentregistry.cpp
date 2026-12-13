@@ -2076,10 +2076,22 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
 
   // 2. Structural check: removing any existing item, NPC, or spell runtimeId breaks live references.
   for(const auto& [id, arch] : itemsById) {
-    if(findWithAlias(staged.itemsById, id) == staged.itemsById.end()) {
+    const auto stagedIt = findWithAlias(staged.itemsById, id);
+    if(stagedIt == staged.itemsById.end()) {
       out.requiresFullReload = true;
       out.error = "Item archetype '" + id + "' (runtimeId=" + std::to_string(arch.runtimeId) +
                   ") was removed; run 'mod reload --full'.";
+      return false;
+      }
+    const auto& oldFx = arch.effects;
+    const auto& newFx = stagedIt->second.effects;
+    if(oldFx.equipEffects != newFx.equipEffects ||
+       oldFx.unequipEffects != newFx.unequipEffects ||
+       oldFx.armorSet != newFx.armorSet ||
+       oldFx.onEquipScript != newFx.onEquipScript ||
+       oldFx.onUnequipScript != newFx.onUnequipScript) {
+      out.requiresFullReload = true;
+      out.error = "Item archetype '" + id + "' changed equip/unequip effects; run 'mod reload --full'.";
       return false;
       }
     }

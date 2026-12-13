@@ -57,6 +57,11 @@
                         "required": [
                           "item_symbol"
                         ]
+                      },
+                      {
+                        "required": [
+                          "item"
+                        ]
                       }
                     ],
                     "properties": {
@@ -66,7 +71,14 @@
                       "item_symbol": {
                         "type": "string"
                       },
+                      "item": {
+                        "type": "string"
+                      },
                       "amount": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "count": {
                         "type": "integer",
                         "minimum": 1
                       }

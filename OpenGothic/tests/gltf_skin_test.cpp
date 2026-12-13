@@ -908,6 +908,7 @@ void testUe65RigAndExtendedAnimations() {
     const size_t i2hp = findClip(lib, "T_2HPARADE_0");
     const size_t ifist = findClip(lib, "S_FISTATTACK");
     const size_t ibow = findClip(lib, "T_BOW_SHOOT");
+    const size_t ibowReload = findClip(lib, "T_BOWRELOAD");
     const size_t icast = findClip(lib, "T_CAST");
     const size_t iheal = findClip(lib, "T_HEA_CAST");
     CHECK(hasEvent(lib.headers[i2h],   asset::MdsEventType::OPTIMAL_FRAME));
@@ -917,9 +918,14 @@ void testUe65RigAndExtendedAnimations() {
     CHECK(hasEvent(lib.headers[i2hp],  asset::MdsEventType::COMBO_WINDOW));
     CHECK(hasEvent(lib.headers[ifist], asset::MdsEventType::OPTIMAL_FRAME));
     CHECK(hasEvent(lib.headers[ifist], asset::MdsEventType::HIT_END));
-    CHECK(hasEvent(lib.headers[ibow],  asset::MdsEventType::OPTIMAL_FRAME));
-    CHECK(hasEvent(lib.headers[icast], asset::MdsEventType::OPTIMAL_FRAME));
-    CHECK(hasEvent(lib.headers[iheal], asset::MdsEventType::OPTIMAL_FRAME));
+    // Issue #2193: non-melee ranged/spell clips must NOT emit OPTIMAL_FRAME (melee commitDamage),
+    // and T_BOWRELOAD must emit MUNITION_PLACE so manual ranged combat can exit Raising.
+    CHECK(!hasEvent(lib.headers[ibow],  asset::MdsEventType::OPTIMAL_FRAME));
+    CHECK(!hasEvent(lib.headers[icast], asset::MdsEventType::OPTIMAL_FRAME));
+    CHECK(!hasEvent(lib.headers[iheal], asset::MdsEventType::OPTIMAL_FRAME));
+    CHECK(ibowReload != size_t(-1));
+    if(ibowReload != size_t(-1))
+      CHECK(hasEvent(lib.headers[ibowReload], asset::MdsEventType::MUNITION_PLACE));
     }
 
   // Helper: extract signed rotation angle (radians) of sample's local rotation relative to bind local rotation around unitAxis.
@@ -995,7 +1001,7 @@ void testUe65RigAndExtendedAnimations() {
       CHECK(maxErr < 1e-4f);
       }
 
-    // S_RUNL on 65-bone rig omits arm twist tracks -> analytical solver populates all 8 arm twists even on identical rig!
+    // S_RUNL on 65-bone rig omits arm twist tracks -> fast-path preserves exact tracks and appends analytical twists!
     const auto retSameRun = AnimRetarget::retargetClip(ue65Lib, iRunL, ue65Lib.hierarchy, ue65Lib.profile);
     CHECK(retSameRun.has_value());
     if(retSameRun.has_value()) {
@@ -1007,6 +1013,56 @@ void testUe65RigAndExtendedAnimations() {
       CHECK(hasRunNode(BoneRole::LeftLowerArmTwist01));
       CHECK(hasRunNode(BoneRole::RightUpperArmTwist01));
       CHECK(hasRunNode(BoneRole::RightLowerArmTwist01));
+      }
+
+    // Issue #2193: custom attachment bone track on identical 65-bone rig is preserved even when missing twists are appended.
+    {
+      GltfAnimationLibrary customLib = ue65Lib;
+      asset::ModelHierarchyNode attachNode{};
+      attachNode.name         = "SOCKET_CAPE_EXTRA";
+      attachNode.parent_index = int16_t(ue65Lib.profile.find(BoneRole::Chest));
+      attachNode.transform    = asset::Mat4{};
+      attachNode.transform[0][0] = attachNode.transform[1][1] = attachNode.transform[2][2] = attachNode.transform[3][3] = 1.f;
+      const uint32_t attachIdx = uint32_t(customLib.hierarchy.nodes.size());
+      customLib.hierarchy.nodes.push_back(attachNode);
+      // Existing bone indices are unchanged; detect from names to verify profile still matches UE65.
+      std::vector<std::string> customNames;
+      customNames.reserve(customLib.hierarchy.nodes.size());
+      for(const auto& n : customLib.hierarchy.nodes)
+        customNames.push_back(n.name);
+      customLib.profile = SkeletonProfile::detect(customNames);
+
+      auto& clip = customLib.clips[iRunL];
+      const size_t oldNodeCount = clip.node_indices.size();
+      clip.node_indices.push_back(attachIdx);
+      clip.node_count = uint32_t(clip.node_indices.size());
+      std::vector<asset::AnimationSample> expanded(size_t(clip.frame_count) * clip.node_indices.size());
+      for(uint32_t f = 0; f < clip.frame_count; ++f) {
+        for(size_t k = 0; k < oldNodeCount; ++k)
+          expanded[size_t(f) * clip.node_indices.size() + k] = clip.samples[size_t(f) * oldNodeCount + k];
+        asset::AnimationSample s{};
+        s.position = {1.25f, 2.5f, 3.75f};
+        s.rotation = {0.f, 0.f, 0.f, 1.f};
+        expanded[size_t(f) * clip.node_indices.size() + oldNodeCount] = s;
+        }
+      clip.samples = std::move(expanded);
+
+      const auto retAttach = AnimRetarget::retargetClip(customLib, iRunL, customLib.hierarchy, customLib.profile);
+      CHECK(retAttach.has_value());
+      if(retAttach.has_value()) {
+        const auto itAttach = std::find(retAttach->node_indices.begin(), retAttach->node_indices.end(), attachIdx);
+        const uint32_t twistId = uint32_t(customLib.profile.find(BoneRole::LeftUpperArmTwist01));
+        const auto itTwist = std::find(retAttach->node_indices.begin(), retAttach->node_indices.end(), twistId);
+        CHECK(itAttach != retAttach->node_indices.end());
+        CHECK(itTwist  != retAttach->node_indices.end());
+        if(itAttach != retAttach->node_indices.end()) {
+          const size_t slot = size_t(itAttach - retAttach->node_indices.begin());
+          const auto& smp = retAttach->samples[slot];
+          CHECK(std::fabs(smp.position.x - 1.25f) < 1e-3f &&
+                std::fabs(smp.position.y - 2.50f) < 1e-3f &&
+                std::fabs(smp.position.z - 3.75f) < 1e-3f);
+          }
+        }
       }
 
     // Scaled 0.9x 65-bone target (forces full BoneRole retargeting path, not fast-path).

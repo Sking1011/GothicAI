@@ -175,7 +175,7 @@ def test_unsupported_glob_fails(tmp_path, glob):
     ("libgothic-base-runtime.a(sha256.cpp.o)\n", ""),
     ("[ 9] /build/libgothic-base-runtime.a[5](sha256.cpp.o)\n", ""),
     ("libgothic-base-runtime.a(programdata.cpp.o)\n",
-     "gothic-base-runtime(programdata.cpp.o) from common/programdata.cpp belongs to gothic, not platform"),
+     "gothic-base-runtime(programdata.cpp.o) from common/programdata.cpp belongs to import, not platform"),
     ("# Object files:\n[ 1] unrelated.cpp.o\n", "no mixed runtime objects found"),
 ], ids=["gnu-platform", "ld64-platform", "gothic-object", "no-runtime-objects"])
 def test_platform_link_map(tmp_path, link_map, error):
@@ -200,7 +200,7 @@ def test_platform_link_map(tmp_path, link_map, error):
 @pytest.mark.parametrize("link_map,error", [
     ("libgothic-base-runtime.a(sha256.cpp.o)\n", ""),
     ("libgothic-base-runtime.a(programdata.cpp.o)\n",
-     "engine-island: gothic-base-runtime(programdata.cpp.o) from common/programdata.cpp belongs to gothic, "
+     "engine-island: gothic-base-runtime(programdata.cpp.o) from common/programdata.cpp belongs to import, "
      "not platform or island"),
 ], ids=["platform", "gothic-object"])
 def test_island_link_map(tmp_path, link_map, error):
@@ -228,7 +228,7 @@ def test_island_link_map(tmp_path, link_map, error):
 @pytest.mark.parametrize("record,error", [
     ("Loaded C:\\build with space\\gothic-base-runtime.lib(common\\sha256.cpp.obj)", ""),
     ("Loaded gothic-base-runtime.lib(programdata.cpp.obj)",
-     "gothic-base-runtime(programdata.cpp.obj) from common/programdata.cpp belongs to gothic, not platform"),
+     "gothic-base-runtime(programdata.cpp.obj) from common/programdata.cpp belongs to import, not platform"),
     ("Loaded gothic-video-runtime.lib(unknown.cpp.obj)", "unknown mixed runtime object"),
     ("", "no mixed runtime objects found"),
 ], ids=["platform", "gothic-object", "unknown-object", "no-runtime-objects"])

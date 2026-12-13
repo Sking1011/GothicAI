@@ -3,11 +3,9 @@
 #include "effectdefinitiondata.h"
 #include "game/gamehost.h"
 
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-#include "daedalus/vm.h"
-#endif
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -105,19 +103,21 @@ struct Result {
 
 class Catalog final {
   public:
+    struct Provider {
+      std::function<bool(std::string_view)> contains;
+      std::function<bool(std::string_view)> hasField;
+      std::function<std::shared_ptr<Def::ParticleEffect>(std::string_view)> materialize;
+      };
+
     explicit Catalog(EffectDefinitionData::Particles records);
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-    explicit Catalog(std::unique_ptr<daedalus::DaedalusVm> program);
-#endif
+    explicit Catalog(Provider provider);
 
     bool contains(std::string_view name) const;
     bool hasField(std::string_view name) const;
     std::shared_ptr<Def::ParticleEffect> materialize(std::string_view name) const;
 
   private:
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-    std::unique_ptr<daedalus::DaedalusVm> program;
-#endif
+    std::optional<Provider> provider;
     std::map<std::string,Def::ParticleEffect,std::less<>> records;
   };
 
@@ -135,8 +135,5 @@ Result load(const Catalog& catalog, const std::vector<std::filesystem::path>& co
             const std::vector<std::filesystem::path>& dataRoots,
             const std::vector<std::filesystem::path>& packageRoots,
             const std::filesystem::path& baseContentDir = {});
-#if defined(CONTENT_CONVERT_PARTICLE_PROGRAMS)
-Result check(const std::filesystem::path& baseRoot, const std::filesystem::path& contentRoot);
-#endif
 
 } // namespace ParticleContent

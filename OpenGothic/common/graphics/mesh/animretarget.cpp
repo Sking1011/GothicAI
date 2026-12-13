@@ -765,10 +765,18 @@ GltfAnimationLibrary loadLibraryJson(const std::filesystem::path& path) {
         tag.frame = tag.frames.front();
         hdr.events.push_back(std::move(tag));
         };
-      addTag("opt_frame",    asset::MdsEventType::OPTIMAL_FRAME);
-      addTag("hit_end",      asset::MdsEventType::HIT_END);
-      addTag("parry_frame",  asset::MdsEventType::PARRY_FRAME);
-      addTag("combo_window", asset::MdsEventType::COMBO_WINDOW);
+      addTag("opt_frame",      asset::MdsEventType::OPTIMAL_FRAME);
+      addTag("hit_end",        asset::MdsEventType::HIT_END);
+      addTag("parry_frame",    asset::MdsEventType::PARRY_FRAME);
+      addTag("combo_window",   asset::MdsEventType::COMBO_WINDOW);
+      if(ev.HasMember("munition_place")) {
+        asset::MdsEventTag tag{};
+        tag.type = asset::MdsEventType::MUNITION_PLACE;
+        tag.slot = "ZS_RIGHTHAND";
+        readJsonIntList(ev["munition_place"], "munition_place", tag.frames);
+        tag.frame = tag.frames.front();
+        hdr.events.push_back(std::move(tag));
+        }
       }
 
     asset::ModelAnimation man{};
@@ -1096,10 +1104,11 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
     }
 
   // Fast-path: if source and destination skeletons share exact/case-insensitive bone names,
-  // parent names, and bind-pose transforms (< 1e-3), remap tracks directly without role loss.
-  // Skip fast-path whenever destination has twist bones whose driving limb is animated in srcClip
-  // without an explicit twist track, so the analytical twist solver computes those tracks.
-  if(!clipNeedsAnalyticalTwist) {
+  // parent names, and bind-pose transforms (< 1e-3), remap tracks directly without role loss
+  // (preserving custom attachment bones and exact translations). If destination has twist bones
+  // whose driving limb is animated in srcClip without an explicit twist track, append only the
+  // missing analytical twist tracks on top of the direct-mapped tracks.
+  {
     std::unordered_map<std::string, size_t> dstByUpper;
     dstByUpper.reserve(dstN);
     for(size_t d = 0; d < dstN; ++d)
@@ -1167,24 +1176,114 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
           break;
           }
       if(uniqueDst) {
+        std::vector<int32_t> fastDstSlot(dstN, -1);
+        std::vector<uint32_t> fastOutNodes;
+        fastOutNodes.reserve(directMap.size() + 12);
+        for(size_t m = 0; m < directMap.size(); ++m) {
+          fastDstSlot[directMap[m].first] = int32_t(fastOutNodes.size());
+          fastOutNodes.push_back(directMap[m].first);
+          }
+
+        struct FastTwist {
+          size_t bone    = 0;
+          size_t of      = 0;
+          size_t against = 0;
+          double share   = 0.0;
+          Mat3d  bindRel;
+          Vec3d  axisAgainst;
+          Vec3d  axisParent;
+          };
+        std::vector<FastTwist> fastTwists;
+        if(clipNeedsAnalyticalTwist) {
+          const size_t inv = SkeletonProfile::Invalid;
+          for(const auto& spec : TwistSpecs) {
+            const size_t dBone      = dstProfile.find(spec.twist);
+            const size_t dParent    = dstProfile.find(spec.parent);
+            const size_t dOf        = dstProfile.find(spec.of);
+            const size_t dAgainst   = dstProfile.find(spec.against);
+            const size_t dAxisChild = dstProfile.find(spec.axisChild);
+            if(dBone == inv || dParent == inv || dOf == inv || dAgainst == inv || dAxisChild == inv)
+              continue;
+            if(fastDstSlot[dBone] >= 0)
+              continue;
+            if(fastDstSlot[dOf] < 0 && fastDstSlot[dAgainst] < 0 && fastDstSlot[dParent] < 0)
+              continue;
+            const int16_t actualParent = dstHierarchy.nodes[dBone].parent_index;
+            if(actualParent < 0 || size_t(actualParent) >= dstN)
+              continue;
+            const size_t dActualParent = size_t(actualParent);
+            const Vec3d rawAxis = dstBind.worldP[dAxisChild] - dstBind.worldP[dParent];
+            const double axisLen = length(rawAxis);
+            if(axisLen < 1e-6)
+              continue;
+            const Vec3d axisWorld    = rawAxis * (1.0 / axisLen);
+            const Vec3d axAgainstRaw = mat3MulVec(mat3Transpose(dstBind.worldR[dAgainst]), axisWorld);
+            const Vec3d axParentRaw  = mat3MulVec(mat3Transpose(dstBind.worldR[dActualParent]), axisWorld);
+            const double axAgainstLen = length(axAgainstRaw);
+            const double axParentLen  = length(axParentRaw);
+            if(axAgainstLen < 1e-6 || axParentLen < 1e-6)
+              continue;
+            FastTwist ft{};
+            ft.bone        = dBone;
+            ft.of          = dOf;
+            ft.against     = dAgainst;
+            ft.share       = spec.share;
+            ft.bindRel     = mat3Mul(mat3Transpose(dstBind.worldR[dAgainst]), dstBind.worldR[dOf]);
+            ft.axisAgainst = axAgainstRaw * (1.0 / axAgainstLen);
+            ft.axisParent  = axParentRaw  * (1.0 / axParentLen);
+            fastTwists.push_back(ft);
+            fastDstSlot[dBone] = int32_t(fastOutNodes.size());
+            fastOutNodes.push_back(uint32_t(dBone));
+            }
+          }
+
         asset::ModelAnimation out{};
         out.name         = srcClip.name;
         out.layer        = srcClip.layer;
         out.frame_count  = srcClip.frame_count;
-        out.node_count   = uint32_t(directMap.size());
+        out.node_count   = uint32_t(fastOutNodes.size());
         out.fps          = srcClip.fps;
-        out.node_indices.resize(directMap.size());
-        for(size_t m = 0; m < directMap.size(); ++m)
-          out.node_indices[m] = directMap[m].first;
-        out.samples.resize(size_t(out.frame_count) * directMap.size());
+        out.node_indices = fastOutNodes;
+        out.samples.resize(size_t(out.frame_count) * fastOutNodes.size());
         const size_t srcNodeCount = srcClip.node_indices.size();
+
+        std::vector<Mat3d> fastLocalR;
+        std::vector<Mat3d> fastWorldR;
+        if(!fastTwists.empty()) {
+          fastLocalR.resize(dstN);
+          fastWorldR.resize(dstN);
+          }
+
         for(uint32_t f = 0; f < out.frame_count; ++f) {
           const size_t srcBase = size_t(f) * srcNodeCount;
-          const size_t dstBase = size_t(f) * directMap.size();
+          const size_t dstBase = size_t(f) * fastOutNodes.size();
+          if(!fastTwists.empty())
+            fastLocalR = dstBind.localR;
           for(size_t m = 0; m < directMap.size(); ++m) {
             const size_t srcK = directMap[m].second;
-            if(srcBase + srcK < srcClip.samples.size())
-              out.samples[dstBase + m] = srcClip.samples[srcBase + srcK];
+            if(srcBase + srcK < srcClip.samples.size()) {
+              const auto& smp = srcClip.samples[srcBase + srcK];
+              out.samples[dstBase + m] = smp;
+              if(!fastTwists.empty())
+                fastLocalR[directMap[m].first] = sampleQuatToMat3(smp.rotation);
+              }
+            }
+          if(!fastTwists.empty()) {
+            for(size_t di : dstBind.topoOrder) {
+              const int16_t p = dstHierarchy.nodes[di].parent_index;
+              fastWorldR[di] = (p >= 0 && size_t(p) < dstN)
+                ? mat3Mul(fastWorldR[size_t(p)], fastLocalR[di])
+                : fastLocalR[di];
+              }
+            for(const auto& tw : fastTwists) {
+              const Mat3d rel = mat3Mul(mat3Mul(mat3Transpose(fastWorldR[tw.against]), fastWorldR[tw.of]),
+                                        mat3Transpose(tw.bindRel));
+              const Quatd q = mat3ToStandardQuat(rel);
+              const double along = q.x * tw.axisAgainst.x + q.y * tw.axisAgainst.y + q.z * tw.axisAgainst.z;
+              const double twistAngle = 2.0 * std::atan2(along, q.w);
+              const Mat3d localR = mat3Mul(axisAngleMat3(tw.axisParent, tw.share * twistAngle), dstBind.localR[tw.bone]);
+              out.samples[dstBase + size_t(fastDstSlot[tw.bone])] = gothicTrToSample(dstBind.localT[tw.bone], localR);
+              }
             }
           }
         return out;

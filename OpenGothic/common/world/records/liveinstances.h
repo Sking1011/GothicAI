@@ -33,3 +33,10 @@ struct DialogInstance : RecordInstance {
   void add_choice(const DialogChoiceRecord& choice) { choices.insert(choices.begin(),choice); }
   void remove_choice(size_t index) { choices.erase(choices.begin()+static_cast<decltype(choices)::difference_type>(index)); }
   };
+
+namespace daedalus {
+namespace DamageType = ::DamageType;
+using NpcType = ::NpcType;
+using NpcFlag = ::NpcFlag;
+using ItemFlag = ::ItemFlag;
+}

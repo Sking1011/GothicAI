@@ -561,6 +561,53 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   CHECK(host.stateStore().schemaOf("addon_a") == 1u);
   CHECK(reg.findItem("reload_game:blade")->record.damage[2] == 88);
 
+  // Restore valid manifest, then verify #2191: changing equip_effects during `--data` reload is rejected cleanly.
+  writeFile(modsDir / "addon_a/mod.json", R"({
+    "id": "addon_a",
+    "version": "1.0.0",
+    "sdk_api": "^3.0",
+    "state_schema": 1,
+    "patches": ["patches/balance.json"],
+    "scripts": ["scripts/main.luau"]
+  })");
+  writeFile(gameDir / "data/items.json", R"({
+    "items": [
+      { "id": "reload_game:blade", "name": "Tempered Blade", "category": "weapon_1h", "base_value": 150, "damage": { "edge": 35 } },
+      { "id": "reload_game:potion", "name": "Small Potion", "category": "potion", "base_value": 25 },
+      {
+        "id": "reload_game:ring",
+        "name": "New Ring",
+        "category": "ring",
+        "base_value": 500,
+        "effects": {
+          "equip_effects": [{ "type": "stat_delta", "stat": "str", "amount": 5 }]
+        }
+      }
+    ]
+  })");
+  {
+    std::vector<std::string> equipWarn;
+    std::string equipReport;
+    bool equipReqFull = false;
+    const bool equipOk = host.reloadData(reg, gameDir, modsDir, true, equipWarn, equipReport, {}, &equipReqFull);
+    CHECK(!equipOk);
+    CHECK(equipReqFull);
+    CHECK(equipReport.find("equip/unequip effects") != std::string::npos);
+    }
+
+  // Issue #2191: StatusEffectSystem::pruneDefs blocks new apply() for removed statuses while keeping active instances alive.
+  {
+    StatusSpec tempSpec{};
+    tempSpec.id         = "reload_game:temp_buff";
+    tempSpec.durationMs = 5000;
+    CHECK(world.registerStatusDef(tempSpec));
+    CHECK(world.applyStatus(heroEnt, "reload_game:temp_buff") == 0u);
+    CHECK(world.hasStatus(heroEnt, "reload_game:temp_buff"));
+    host.syncStatusDefs(world); // prunes "reload_game:temp_buff" (not in activeRegistry/mods)
+    CHECK(world.hasStatus(heroEnt, "reload_game:temp_buff")); // active instance preserved!
+    CHECK(world.applyStatus(traderEnt, "reload_game:temp_buff") == 5u); // UnknownDef for new applications!
+    }
+
   std::cout << "PASS: ModHost::reloadData preserves runtimeIds/ModState/ModHub, rolls back script errors & rejects schema/structural edits\n";
   }
 

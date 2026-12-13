@@ -10,7 +10,6 @@
 #include <Tempest/Signal>
 #include <Tempest/Dir>
 
-#include "daedalus/vm.h"
 #include "settings.h"
 #include "gameservices.h"
 #include "game/gamehost.h"

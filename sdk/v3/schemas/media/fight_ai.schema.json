@@ -4,13 +4,23 @@
   "title": "GothicAI Media: Fight AI tactics (data/fight_ai.json)",
   "$defs": {
     "SlotMoves": {
-      "type": "array",
-      "items": {
-        "type": [
-          "string",
-          "integer"
-        ]
-      }
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        }
+      ]
     },
     "SlotMap": {
       "type": "object",

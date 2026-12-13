@@ -800,7 +800,7 @@ bool GameSession::reloadModData(std::string& report) {
       gameDir                         = Resources::baseDir();
       registerGothicStockBaseFallback = false;
       } else {
-      registerGothicStockBaseFallback = false;
+      registerGothicStockBaseFallback = true;
       if(vm != nullptr) {
         stockRegistrar = [this](modkit::ContentRegistry& reg) {
           vm->registerStockItems(reg);

@@ -1,8 +1,8 @@
 #include "gamescript_inventorytransfer.h"
 
-#include "daedalus/classes.h"
 #include "modkit/rpg_rules.h"
 #include "world/objects/npc.h"
+#include "world/records/liveinstances.h"
 
 namespace InventoryTransfer {
 

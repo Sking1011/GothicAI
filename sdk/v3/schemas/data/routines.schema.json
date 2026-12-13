@@ -29,8 +29,19 @@
               "type": "object",
               "required": [
                 "start_hour",
-                "end_hour",
-                "state_id"
+                "end_hour"
+              ],
+              "anyOf": [
+                {
+                  "required": [
+                    "state_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "state"
+                  ]
+                }
               ],
               "properties": {
                 "start_hour": {
@@ -54,6 +65,10 @@
                   "maximum": 59
                 },
                 "state_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "state": {
                   "type": "string",
                   "minLength": 1
                 },

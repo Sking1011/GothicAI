@@ -36,38 +36,10 @@ Definitions resolveRows(const RoutineDefinitions::Library& library, ResolveRouti
   }
 }
 
-#ifndef GOTHIC_NATIVE_V3
-RoutineDefinitionRuntime::Definitions RoutineDefinitionRuntime::resolve(const RoutineDefinitions::Library& library,
-                                                                        const daedalus::DaedalusScript& script) {
-  return resolveRows(library,[&](std::string_view name) -> std::optional<uint32_t> {
-    const auto* function=script.find_symbol_by_name(name);
-    if(function==nullptr || function->type()!=daedalus::DaedalusDataType::FUNCTION ||
-       function->is_external() || function->count()!=0 || function->has_return())
-      return std::nullopt;
-    return function->index();
-    },[&](std::string_view name) -> std::optional<uint32_t> {
-    const auto* function=script.find_symbol_by_name(name);
-    if(function==nullptr || function->type()!=daedalus::DaedalusDataType::FUNCTION)
-      return std::nullopt;
-    return function->index();
-    });
-  }
-#endif
-
 bool RoutineDefinitionRuntime::enabled() {
   const auto* value=std::getenv("OPENGOTHIC_ROUTINE_RECORDS");
   return value==nullptr || std::strcmp(value,"0")!=0;
   }
-
-#ifndef GOTHIC_NATIVE_V3
-RoutineDefinitionRuntime::Definitions RoutineDefinitionRuntime::load(const std::filesystem::path& base,
-                                                                     const daedalus::DaedalusScript& program,
-                                                                     std::string_view sha256) {
-  if(enabled())
-    return resolve(RoutineDefinitions::read(base,sha256),program);
-  return {};
-  }
-#endif
 
 RoutineDefinitionRuntime::Definitions RoutineDefinitionRuntime::load(const std::filesystem::path& base,
                                                                      const NativeBaseCatalog::Selection& catalog,
@@ -89,21 +61,3 @@ RoutineDefinitionRuntime::Definitions RoutineDefinitionRuntime::load(const std::
   definitions.preparedOnly=true;
   return definitions;
   }
-
-#ifndef GOTHIC_NATIVE_V3
-int RoutineDefinitionRuntime::initialize(daedalus::DaedalusVm& vm, daedalus::DaedalusSymbol* function,
-                                         const Definitions& definitions, const std::function<void(const Row&)>& add) {
-  if(function==nullptr) return 0;
-  const auto found=definitions.routines.find(function->index());
-  if(found!=definitions.routines.end()) {
-    // Pure Rtn/TA wrappers restore PC, context and stack. Their only surviving
-    // symbols are wrapper parameters, overwritten in each wrapper's prologue.
-    for(const auto& row:found->second.rows) add(row);
-    return 0;
-    }
-  LoadProbe::Routines::Function probe;
-  if(function->rtype()==daedalus::DaedalusDataType::INT) return vm.call_function<int>(function);
-  vm.call_function<void>(function);
-  return 0;
-  }
-#endif

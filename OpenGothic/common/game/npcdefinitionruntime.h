@@ -2,14 +2,14 @@
 
 #include "npcdefinitions.h"
 #include "npchelperruntime.h"
-#include "daedalus/classes.h"
-#include "daedalus/vm.h"
 #include "game/definitions/nativebasecatalog.h"
 
 #include <functional>
 #include <optional>
 #include <unordered_map>
 #include <utility>
+#include <variant>
+#include <vector>
 
 namespace NpcDefinitionRuntime {
 struct Field {
@@ -41,20 +41,7 @@ struct Definitions {
   };
 
 bool enabled();
-Definitions resolve(const NpcDefinitions::Library& library, const daedalus::DaedalusScript& script);
-Definitions load(const std::filesystem::path& base, const daedalus::DaedalusScript& program,
-                 std::string_view sha256);
 // Resolves constructor records only. Prepared helper bodies are loaded separately.
 Definitions load(const std::filesystem::path& base, const NativeBaseCatalog::Selection& catalog,
                  std::string_view sha256);
-void observeCalls(daedalus::DaedalusVm& vm, const Definitions& definitions,
-                  const std::filesystem::path& base, std::string_view sha256);
-// The observer, when present, receives the original VM arguments before the engine operation.
-using ApplyCall = std::function<bool(const daedalus::DaedalusSymbol&, const Call&,
-                                         const std::function<void()>& observe)>;
-using ApplyField = void (*)(NpcRecord&, const Field&);
-bool initialize(daedalus::DaedalusVm& vm, const std::shared_ptr<daedalus::INpc>& npc,
-                daedalus::DaedalusSymbol* symbol, const Definitions& definitions,
-                daedalus::DaedalusSymbol* definitionSymbol = nullptr, const ApplyCall& applyCall = {},
-                ApplyField applyField = nullptr);
 }
