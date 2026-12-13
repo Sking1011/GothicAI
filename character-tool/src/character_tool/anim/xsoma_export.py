@@ -166,13 +166,23 @@ def _compute_soma_tpose_bases(
 
 
 def _load_soma_input(
-    path: Path, src_fps: float, straighten_sec: float = 0.0
+    path: Path,
+    src_fps: float,
+    straighten_sec: float = 0.0,
+    trim: Optional[Tuple[int, int]] = None,
 ) -> Tuple[np.ndarray, np.ndarray, List[str], Optional[np.ndarray], float]:
-    """Load Kimodo somaskel77/somaskel30 .npz or 100STYLE/LAFAN1 .bvh -> (pos [T,J,3] m, rot [T,J,3,3], names, contacts, fps)."""
+    """Load Kimodo somaskel77/somaskel30 .npz or 100STYLE .bvh -> (pos [T,J,3], rot [T,J,3,3], names, contacts, fps)."""
     suf = path.suffix.lower()
     if suf == ".bvh":
-        pos, rot, bvh_fps = bvh_mod.bvh_to_soma77(path, straighten=straighten_sec)
-        return pos.astype(np.float64), rot.astype(np.float64), rs.soma77_names(), None, float(bvh_fps)
+        bvh = bvh_mod.read_bvh(path)
+        a, b = (trim[0], trim[1]) if trim is not None else (0, None)
+        conv = bvh_mod.convert(bvh, a=a, b=b, straighten=straighten_sec)
+        pos = np.asarray(conv["posed_joints"], dtype=np.float64)
+        rot = np.asarray(conv["global_rot_mats"], dtype=np.float64)
+        if pos.shape[0] < 2:
+            raise ValueError(f"BVH trim range {a}:{b} yields fewer than 2 frames")
+        bvh_fps = 1.0 / float(bvh["dt"]) if float(bvh["dt"]) > 0.0 else float(src_fps)
+        return pos, rot, list(rs.SOMA30), None, bvh_fps
 
     d = np.load(path)
     pos = np.asarray(d["posed_joints"], dtype=np.float64)
@@ -181,6 +191,12 @@ def _load_soma_input(
         pos = pos[0]
     if rot.ndim == 5:
         rot = rot[0]
+    if trim is not None:
+        a, b = trim
+        pos = pos[a:b]
+        rot = rot[a:b]
+        if pos.shape[0] < 2:
+            raise ValueError(f"trim range {a}:{b} yields fewer than 2 frames")
     if pos.shape[1] == 77:
         soma_names = rs.soma77_names()
     elif pos.shape[1] == 30:
@@ -192,6 +208,8 @@ def _load_soma_input(
         contacts = np.asarray(d["foot_contacts"], dtype=np.float64)
         if contacts.ndim == 3:
             contacts = contacts[0]
+        if trim is not None:
+            contacts = contacts[trim[0]:trim[1]]
     fps = float(d["fps"]) if "fps" in d else float(src_fps)
     return pos, rot, soma_names, contacts, fps
 
@@ -303,11 +321,12 @@ def solve_soma_to_xsoma(
                 tgt = ankles[t] + np.array([0.0, root_offset_y, 0.0])
                 rs.two_bone_ik(W_rot[t], root_pos[t], skel_zero_root, chain, tgt)
 
-    # Separate horizontal+vertical Root travel from actor-local Hips height so Root starts at (0,0,0)
-    # and carries the root-motion trajectory while Hips carries bind height + vertical bob.
+    # Normalize only horizontal XZ root travel so Root starts at (0, 0, 0) while Hips preserves
+    # the solved absolute grounded pelvis height (hips_w[:, 1] = hips_local_in_root[1] + root_pos[:, 1]),
+    # keeping crouched/seated start poses grounded on frame 0.
     root_origin = root_pos[0].copy()
     root_delta_xz = root_pos[:, [0, 2]] - root_origin[[0, 2]]
-    hips_local_y = hips_local_in_root[1] + (root_pos[:, 1] - root_origin[1])
+    hips_local_y = hips_local_in_root[1] + root_pos[:, 1]
 
     bone_names = ["Root"] + [b for b in BONE_NAMES_65 if b in ni]
     B = len(bone_names)
@@ -654,13 +673,9 @@ def export_clip(
     root_motion: str = "keep",
     straighten_sec: float = 0.0,
 ) -> dict:
-    pos, rot, soma_names, _contacts, detected_fps = _load_soma_input(src_path, src_fps, straighten_sec=straighten_sec)
-    if trim is not None:
-        a, b = trim
-        pos = pos[a:b]
-        rot = rot[a:b]
-        if pos.shape[0] < 2:
-            raise ValueError(f"trim range {a}:{b} yields fewer than 2 frames")
+    pos, rot, soma_names, _contacts, detected_fps = _load_soma_input(
+        src_path, src_fps, straighten_sec=straighten_sec, trim=trim,
+    )
 
     effective_root = "zero" if mask == "upper_body" else root_motion
     skel, bone_names, local_pos, local_quat, stats = solve_soma_to_xsoma(

@@ -232,8 +232,9 @@ def compare_coverage(before: dict, after: dict) -> dict:
     for p in PATHS:
         delta_paths[p] = round(sa["paths"][p]["visible_pct"] - sb["paths"][p]["visible_pct"], 2)
     before_legacy = {e["key"] for e in before["entries"] if e["path"] == "legacy-bip01"}
+    before_native = {e["key"] for e in before["entries"] if e["path"] == "xsoma-native"}
     after_native = {e["key"] for e in after["entries"] if e["path"] == "xsoma-native"}
-    migrated = sorted(before_legacy & after_native)
+    migrated = sorted((before_legacy & after_native) - before_native)
     return {
         "before_xsoma_pct": sb["xsoma_total_pct"],
         "after_xsoma_pct": sa["xsoma_total_pct"],

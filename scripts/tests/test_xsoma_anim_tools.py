@@ -233,6 +233,159 @@ def test_xsoma_export_json_glb_warp_mask(tmp_path: Path):
     doc30 = json.loads(out30.read_text(encoding="utf-8"))
     assert len(doc30["clips"][0]["tracks"]) == 66
 
+    # 5) Crouched start pose preserves solved absolute initial pelvis height below bind height
+    pos_crouch = d77["posed_joints"].copy()
+    # Bend knees forward (+Z) preserving true thigh/shin bone lengths while lowering pelvis by 0.30 m
+    for j_idx, j_name in enumerate(s77):
+        if not any(tok in j_name for tok in ("Shin", "Foot", "Toe")):
+            pos_crouch[:, j_idx, 1] -= 0.30
+    for side in ("Left", "Right"):
+        sh = s77.index(f"{side}Shin")
+        pos_crouch[:, sh, 1] = 0.36
+        pos_crouch[:, sh, 2] += 0.33
+    npz_crouch = tmp_path / "crouch.npz"
+    np.savez(npz_crouch, posed_joints=pos_crouch, global_rot_mats=d77["global_rot_mats"], fps=d77["fps"])
+    out_crouch = tmp_path / "S_CROUCH.json"
+    xe.export_clip(npz_crouch, rig_path, out_crouch, "S_CROUCH", dst_fps=30.0)
+    crouch_doc = json.loads(out_crouch.read_text(encoding="utf-8"))
+    hips_track = next(tr for tr in crouch_doc["clips"][0]["tracks"] if tr["bone"] == "Hips")
+    # Bind Hips height is 1.00 m (100 cm); crouched initial Hips Y must be ~0.70 m, not reset to 1.00 m.
+    assert hips_track["translation"][0][1] < 0.80
+
+    # 6) 100STYLE-layout .bvh input end-to-end export
+    bvh_path = tmp_path / "walk100style.bvh"
+    bvh_text = """HIERARCHY
+ROOT Hips
+{
+  OFFSET 0.0 100.0 0.0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT Chest
+  {
+    OFFSET 0.0 10.0 0.0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT Chest3
+    {
+      OFFSET 0.0 12.0 0.0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      JOINT Chest4
+      {
+        OFFSET 0.0 14.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT Neck
+        {
+          OFFSET 0.0 18.0 0.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          JOINT Head
+          {
+            OFFSET 0.0 14.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+            End Site { OFFSET 0.0 12.0 0.0 }
+          }
+        }
+        JOINT LeftCollar
+        {
+          OFFSET 6.0 12.0 0.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          JOINT LeftShoulder
+          {
+            OFFSET 14.0 0.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+            JOINT LeftElbow
+            {
+              OFFSET 28.0 0.0 0.0
+              CHANNELS 3 Zrotation Xrotation Yrotation
+              JOINT LeftWrist
+              {
+                OFFSET 26.0 0.0 0.0
+                CHANNELS 3 Zrotation Xrotation Yrotation
+                End Site { OFFSET 10.0 0.0 0.0 }
+              }
+            }
+          }
+        }
+        JOINT RightCollar
+        {
+          OFFSET -6.0 12.0 0.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          JOINT RightShoulder
+          {
+            OFFSET -14.0 0.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+            JOINT RightElbow
+            {
+              OFFSET -28.0 0.0 0.0
+              CHANNELS 3 Zrotation Xrotation Yrotation
+              JOINT RightWrist
+              {
+                OFFSET -26.0 0.0 0.0
+                CHANNELS 3 Zrotation Xrotation Yrotation
+                End Site { OFFSET -10.0 0.0 0.0 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  JOINT LeftHip
+  {
+    OFFSET 10.0 -6.0 0.0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT LeftKnee
+    {
+      OFFSET 0.0 -44.0 0.0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      JOINT LeftAnkle
+      {
+        OFFSET 0.0 -42.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT LeftToe
+        {
+          OFFSET 0.0 -8.0 14.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          End Site { OFFSET 0.0 0.0 6.0 }
+        }
+      }
+    }
+  }
+  JOINT RightHip
+  {
+    OFFSET -10.0 -6.0 0.0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT RightKnee
+    {
+      OFFSET 0.0 -44.0 0.0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      JOINT RightAnkle
+      {
+        OFFSET 0.0 -42.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT RightToe
+        {
+          OFFSET 0.0 -8.0 14.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          End Site { OFFSET 0.0 0.0 6.0 }
+        }
+      }
+    }
+  }
+}
+MOTION
+Frames: 10
+Frame Time: 0.0166667
+"""
+    # 22 joints total -> 6 + 21*3 = 69 channels per frame
+    bvh_frames = []
+    for f in range(10):
+        vals = [0.0, 100.0, float(f * 5.0)] + [0.0] * 66
+        bvh_frames.append(" ".join(f"{v:.4f}" for v in vals))
+    bvh_path.write_text(bvh_text + "\n".join(bvh_frames) + "\n", encoding="utf-8")
+    out_bvh = tmp_path / "S_BVHWALK.json"
+    bvh_stats = xe.export_clip(bvh_path, rig_path, out_bvh, "S_BVHWALK", trim=(0, 8), dst_fps=30.0)
+    assert out_bvh.is_file()
+    assert bvh_stats["bones"] == 66
+    assert bvh_stats["root_path_cm"] > 20.0
+
 
 def test_xsoma_pack_validate_merge_and_remove(tmp_path: Path):
     rig_path = tmp_path / "content" / "models" / "HUM_RIG_SOMA.MDH.json"
@@ -315,6 +468,43 @@ def test_xsoma_pack_validate_merge_and_remove(tmp_path: Path):
             strict_keys=True,
         )
 
+    # Missing or empty --base-models rejected under strict_keys=True
+    with pytest.raises(ValueError, match="--strict-keys requires"):
+        xp.pack_xsoma_clips(
+            content_dir,
+            [{"key": "HUMANS:TYPO_KEY", "file": str(clip_json), "clip": "T_1HATTACKL"}],
+            base_models_dir=None,
+            strict_keys=True,
+        )
+    with pytest.raises(ValueError, match="--strict-keys requires"):
+        xp.pack_xsoma_clips(
+            content_dir,
+            [{"key": "HUMANS:TYPO_KEY", "file": str(clip_json), "clip": "T_1HATTACKL"}],
+            base_models_dir=tmp_path / "does_not_exist",
+            strict_keys=True,
+        )
+
+    # Destination collision between distinct source variants is rejected without overwriting disk file
+    variant_dir = tmp_path / "novice"
+    variant_dir.mkdir()
+    novice_clip = variant_dir / "T_1HATTACKL.json"
+    xe.export_clip(npz_path, rig_path, novice_clip, "T_1HATTACKL", dst_fps=30.0)
+    orig_bytes = (content_dir / "animations" / "xsoma" / "T_1HATTACKL.json").read_bytes()
+    with pytest.raises(ValueError, match="collides with existing key"):
+        xp.pack_xsoma_clips(
+            content_dir,
+            [{"key": "HUMANS:T_GESTURE", "file": str(novice_clip), "clip": "T_1HATTACKL"}],
+        )
+    assert (content_dir / "animations" / "xsoma" / "T_1HATTACKL.json").read_bytes() == orig_bytes
+
+    # Explicit distinct --dest resolves the variant collision cleanly
+    xp.pack_xsoma_clips(
+        content_dir,
+        [{"key": "HUMANS:T_GESTURE", "file": str(novice_clip), "dest": "HUMANS__T_1HATTACKL.json", "clip": "T_1HATTACKL"}],
+    )
+    assert (content_dir / "animations" / "xsoma" / "HUMANS__T_1HATTACKL.json").is_file()
+    assert (content_dir / "animations" / "xsoma" / "T_1HATTACKL.json").read_bytes() == orig_bytes
+
     # Rollback via remove_xsoma_keys
     rem = xp.remove_xsoma_keys(content_dir, ["HUMANS:T_GESTURE"])
     assert rem["removed"] == 1 and rem["total_clips"] == 1
@@ -381,3 +571,26 @@ def test_xsoma_anim_coverage_merge_classify_and_diff(tmp_path: Path):
     )
     assert diff["delta_xsoma_pct"] == 20.0
     assert diff["newly_native_clips"] == ["HUMANS_1HST2:T_1HATTACKL"]
+
+    # Mixed-backend snapshot compared against itself must not report already-native clips as newly native.
+    cov_mixed = tmp_path / "mixed.json"
+    cov_mixed.write_text(json.dumps({
+        "format": "gothic-anim-coverage",
+        "version": 1,
+        "totalVisibleSec": 10.0,
+        "paths": {
+            "motionmatch": {"visibleTimeSec": 0.0, "activeTimeSec": 0.0, "visibleFrames": 0},
+            "xsoma-native": {"visibleTimeSec": 2.0, "activeTimeSec": 2.0, "visibleFrames": 60},
+            "legacy-bip01": {"visibleTimeSec": 8.0, "activeTimeSec": 8.0, "visibleFrames": 240},
+        },
+        "entries": [
+            {"key": "HUMANS:S_HGUARD", "path": "xsoma-native", "evalCount": 60, "visibleFrames": 60, "activeTimeSec": 2.0, "visibleTimeSec": 2.0},
+            {"key": "HUMANS:S_HGUARD", "path": "legacy-bip01", "evalCount": 240, "visibleFrames": 240, "activeTimeSec": 8.0, "visibleTimeSec": 8.0},
+        ],
+    }), encoding="utf-8")
+    self_diff = xcov.compare_coverage(
+        xcov.load_coverage([cov_mixed], humans_only=True),
+        xcov.load_coverage([cov_mixed], humans_only=True),
+    )
+    assert self_diff["delta_xsoma_pct"] == 0.0
+    assert self_diff["newly_native_clips"] == []

@@ -220,6 +220,10 @@ def pack_xsoma_clips(
             rig_path = candidate
     rig_bones = _load_rig_bones(rig_path)
     msb_keys = _load_msb_keys(base_models_dir)
+    if strict_keys and (msb_keys is None or not msb_keys):
+        raise ValueError(
+            f"--strict-keys requires an existing --base-models directory containing *.MSB.json (got: {base_models_dir})"
+        )
 
     manifest_path = xsoma_dir / manifest_name
     if manifest_path.is_file():
@@ -235,8 +239,17 @@ def pack_xsoma_clips(
         }
 
     clips_map: Dict[str, dict] = dict(manifest.get("clips", {}))
+    # Map normalized relative destination -> (owning keys, resolved source path if packed in this batch).
+    dest_owners: Dict[str, Set[str]] = {}
+    for k, entry in clips_map.items():
+        f_rel = entry.get("file")
+        if f_rel:
+            dest_owners.setdefault(Path(str(f_rel)).as_posix(), set()).add(k)
+
+    # Phase 1: Validate all entries and check destination collisions before copying any files.
+    prepared: List[Tuple[str, Path, str, Path, dict]] = []
+    batch_sources: Dict[str, Path] = {}
     warnings: List[str] = []
-    packed_count = 0
 
     for raw in entries:
         key = _canonical_key(str(raw["key"]))
@@ -247,23 +260,33 @@ def pack_xsoma_clips(
             warnings.append(msg)
 
         src = Path(raw["file"])
-        dest_rel = str(raw.get("dest") or src.name)
+        dest_rel = Path(str(raw.get("dest") or src.name)).as_posix()
         if not _is_safe_rel_path(dest_rel):
             raise ValueError(f"unsafe destination path '{dest_rel}' for '{key}'")
 
         want_clip = raw.get("clip")
         _validate_clip_file(src, want_clip, rig_bones)
 
+        src_canon = src.resolve()
         dst = xsoma_dir / dest_rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
         dst_canon = dst.resolve()
         try:
             dst_canon.relative_to(xsoma_root_canon)
         except ValueError as exc:
             raise ValueError(f"destination '{dst}' escapes {xsoma_root_canon}") from exc
 
-        if src.resolve() != dst_canon:
-            shutil.copyfile(src, dst)
+        # Prevent silently overwriting a destination file owned by another manifest key
+        # unless both keys intentionally reference the exact same source bundle.
+        other_owners = dest_owners.get(dest_rel, set()) - {key}
+        if other_owners:
+            prev_batch_src = batch_sources.get(dest_rel)
+            same_bundle = (src_canon == dst_canon) or (prev_batch_src is not None and prev_batch_src == src_canon)
+            if not same_bundle:
+                owners_str = ", ".join(sorted(other_owners))
+                raise ValueError(
+                    f"destination '{dest_rel}' for '{key}' collides with existing key(s) [{owners_str}]; "
+                    f"specify an explicit distinct --dest"
+                )
 
         clip_entry: dict = {"file": dest_rel}
         if want_clip:
@@ -296,6 +319,22 @@ def pack_xsoma_clips(
         if raw.get("events") is not None:
             clip_entry["events"] = raw["events"]
 
+        # Update ownership for subsequent entries in the same batch (removing key's previous dest if moved).
+        old_entry = clips_map.get(key)
+        if old_entry and old_entry.get("file"):
+            old_dest = Path(str(old_entry["file"])).as_posix()
+            if old_dest != dest_rel and old_dest in dest_owners:
+                dest_owners[old_dest].discard(key)
+        dest_owners.setdefault(dest_rel, set()).add(key)
+        batch_sources[dest_rel] = src_canon
+        prepared.append((key, src_canon, dest_rel, dst, clip_entry))
+
+    # Phase 2: Copy validated files and update manifest.
+    packed_count = 0
+    for key, src_canon, _dest_rel, dst, clip_entry in prepared:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if src_canon != dst.resolve():
+            shutil.copyfile(src_canon, dst)
         clips_map[key] = clip_entry
         packed_count += 1
 
