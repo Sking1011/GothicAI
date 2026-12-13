@@ -655,6 +655,7 @@ void Resources::indexMeshOverrides() {
           std::vector<ClipOverrideSpec> meshClipSpecs;
           std::vector<std::filesystem::path> meshAnims;
           bool useDefaultAnims = true;
+          bool hasDefaultAnimToggle = false;
           std::optional<bool> preferUe65Anims;
 
           auto addAnimPath = [&](const rapidjson::Value& item, bool itemReplace) {
@@ -686,13 +687,16 @@ void Resources::indexMeshOverrides() {
             const auto& animField = entry.value["animations"];
             if(animField.IsBool()) {
               useDefaultAnims = animField.GetBool();
+              hasDefaultAnimToggle = true;
               } else if(animField.IsString()) {
               const std::string preset = toUpperAscii(std::string_view(animField.GetString(), animField.GetStringLength()));
               if(preset == "UE65" || preset == "HUMANOID_UE65") {
                 useDefaultAnims = true;
+                hasDefaultAnimToggle = true;
                 preferUe65Anims = true;
                 } else if(preset == "BASE" || preset == "HUMANOID_BASE") {
                 useDefaultAnims = true;
+                hasDefaultAnimToggle = true;
                 preferUe65Anims = false;
                 } else {
                 addAnimPath(animField, false);
@@ -765,7 +769,7 @@ void Resources::indexMeshOverrides() {
                 if(std::find(it->second.animations.begin(), it->second.animations.end(), ap) == it->second.animations.end())
                   it->second.animations.push_back(ap);
                 }
-              if(entry.value.HasMember("animations") && entry.value["animations"].IsBool())
+              if(hasDefaultAnimToggle)
                 it->second.useDefaultAnimations = useDefaultAnims;
               if(preferUe65Anims.has_value())
                 it->second.preferUe65Animations = preferUe65Anims;

@@ -1039,11 +1039,67 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
   const auto srcBind = buildBindPoseCache(src.hierarchy);
   const auto dstBind = buildBindPoseCache(dstHierarchy);
 
+  // Analytical 12 UE/MPFB twist bone table matching character-tool/src/character_tool/body/rig_parts.py TWISTS.
+  struct TwistSpec {
+    BoneRole twist;
+    BoneRole parent;
+    BoneRole of;
+    BoneRole against;
+    BoneRole axisChild;
+    double   share;
+    };
+  static constexpr TwistSpec TwistSpecs[] = {
+    {BoneRole::LeftUpperArmTwist01,  BoneRole::LeftUpperArm,  BoneRole::LeftUpperArm,  BoneRole::LeftClavicle,  BoneRole::LeftLowerArm,  -1.0},
+    {BoneRole::LeftUpperArmTwist02,  BoneRole::LeftUpperArm,  BoneRole::LeftUpperArm,  BoneRole::LeftClavicle,  BoneRole::LeftLowerArm,  -0.5},
+    {BoneRole::LeftLowerArmTwist02,  BoneRole::LeftLowerArm,  BoneRole::LeftHand,      BoneRole::LeftLowerArm,  BoneRole::LeftHand,       0.5},
+    {BoneRole::LeftLowerArmTwist01,  BoneRole::LeftLowerArm,  BoneRole::LeftHand,      BoneRole::LeftLowerArm,  BoneRole::LeftHand,       1.0},
+    {BoneRole::LeftThighTwist01,     BoneRole::LeftThigh,     BoneRole::LeftThigh,     BoneRole::Pelvis,        BoneRole::LeftCalf,      -1.0},
+    {BoneRole::LeftThighTwist02,     BoneRole::LeftThigh,     BoneRole::LeftThigh,     BoneRole::Pelvis,        BoneRole::LeftCalf,      -0.5},
+    {BoneRole::RightUpperArmTwist01, BoneRole::RightUpperArm, BoneRole::RightUpperArm, BoneRole::RightClavicle, BoneRole::RightLowerArm, -1.0},
+    {BoneRole::RightUpperArmTwist02, BoneRole::RightUpperArm, BoneRole::RightUpperArm, BoneRole::RightClavicle, BoneRole::RightLowerArm, -0.5},
+    {BoneRole::RightLowerArmTwist02, BoneRole::RightLowerArm, BoneRole::RightHand,     BoneRole::RightLowerArm, BoneRole::RightHand,      0.5},
+    {BoneRole::RightLowerArmTwist01, BoneRole::RightLowerArm, BoneRole::RightHand,     BoneRole::RightLowerArm, BoneRole::RightHand,      1.0},
+    {BoneRole::RightThighTwist01,    BoneRole::RightThigh,    BoneRole::RightThigh,    BoneRole::Pelvis,        BoneRole::RightCalf,     -1.0},
+    {BoneRole::RightThighTwist02,    BoneRole::RightThigh,    BoneRole::RightThigh,    BoneRole::Pelvis,        BoneRole::RightCalf,     -0.5},
+    };
+
+  // Determine which source nodes are directly animated in srcClip (used by both fast-path twist check and full retarget).
+  std::vector<int32_t> srcNodeSlot(srcN, -1);
+  for(size_t k = 0; k < srcClip.node_indices.size(); ++k) {
+    const uint32_t si = srcClip.node_indices[k];
+    if(si < srcN)
+      srcNodeSlot[si] = int32_t(k);
+    }
+
+  bool clipNeedsAnalyticalTwist = false;
+  if(dstProfile.hasTwistBones()) {
+    const size_t inv = SkeletonProfile::Invalid;
+    auto srcRoleAnimated = [&](BoneRole role) {
+      const size_t si = src.profile.find(role);
+      return si != inv && si < srcN && srcNodeSlot[si] >= 0;
+      };
+    for(const auto& spec : TwistSpecs) {
+      const size_t dBone      = dstProfile.find(spec.twist);
+      const size_t dParent    = dstProfile.find(spec.parent);
+      const size_t dOf        = dstProfile.find(spec.of);
+      const size_t dAgainst   = dstProfile.find(spec.against);
+      const size_t dAxisChild = dstProfile.find(spec.axisChild);
+      if(dBone == inv || dParent == inv || dOf == inv || dAgainst == inv || dAxisChild == inv)
+        continue;
+      if(srcRoleAnimated(spec.twist))
+        continue;
+      if(srcRoleAnimated(spec.of) || srcRoleAnimated(spec.against) || srcRoleAnimated(spec.parent)) {
+        clipNeedsAnalyticalTwist = true;
+        break;
+        }
+      }
+    }
+
   // Fast-path: if source and destination skeletons share exact/case-insensitive bone names,
   // parent names, and bind-pose transforms (< 1e-3), remap tracks directly without role loss.
-  // Skip fast-path when destination has UE/MPFB twist bones that source lacks (e.g. 24 -> 65),
-  // so the analytical twist solver runs and populates the 12 twist tracks.
-  if(!(dstProfile.hasTwistBones() && !src.profile.hasTwistBones())) {
+  // Skip fast-path whenever destination has twist bones whose driving limb is animated in srcClip
+  // without an explicit twist track, so the analytical twist solver computes those tracks.
+  if(!clipNeedsAnalyticalTwist) {
     std::unordered_map<std::string, size_t> dstByUpper;
     dstByUpper.reserve(dstN);
     for(size_t d = 0; d < dstN; ++d)
@@ -1301,14 +1357,6 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
   for(BoneRole r : RightFingerRoles)
     inheritAlign(BoneRole::RightHand, r);
 
-  // Determine which source nodes are directly animated in srcClip.
-  std::vector<int32_t> srcNodeSlot(srcN, -1);
-  for(size_t k = 0; k < srcClip.node_indices.size(); ++k) {
-    const uint32_t si = srcClip.node_indices[k];
-    if(si < srcN)
-      srcNodeSlot[si] = int32_t(k);
-    }
-
   // Determine which target nodes should be emitted into the retargeted clip.
   // For layer > 1 (upper-body gestures), only emit mapped nodes that are driven by animated source bones
   // (or absorb an animated unmapped source intermediate ancestor) so lower-body stance is untouched.
@@ -1356,28 +1404,6 @@ std::optional<asset::ModelAnimation> retargetClip(const GltfAnimationLibrary& sr
 
   // Analytical 12 UE/MPFB twist bones matching character-tool/src/character_tool/body/rig_parts.py TWISTS
   // and RenderRig::solveTwist(). Applied only when the target twist bone is not directly animated by the source clip.
-  struct TwistSpec {
-    BoneRole twist;
-    BoneRole parent;
-    BoneRole of;
-    BoneRole against;
-    BoneRole axisChild;
-    double   share;
-    };
-  static constexpr TwistSpec TwistSpecs[] = {
-    {BoneRole::LeftUpperArmTwist01,  BoneRole::LeftUpperArm,  BoneRole::LeftUpperArm,  BoneRole::LeftClavicle,  BoneRole::LeftLowerArm,  -1.0},
-    {BoneRole::LeftUpperArmTwist02,  BoneRole::LeftUpperArm,  BoneRole::LeftUpperArm,  BoneRole::LeftClavicle,  BoneRole::LeftLowerArm,  -0.5},
-    {BoneRole::LeftLowerArmTwist02,  BoneRole::LeftLowerArm,  BoneRole::LeftHand,      BoneRole::LeftLowerArm,  BoneRole::LeftHand,       0.5},
-    {BoneRole::LeftLowerArmTwist01,  BoneRole::LeftLowerArm,  BoneRole::LeftHand,      BoneRole::LeftLowerArm,  BoneRole::LeftHand,       1.0},
-    {BoneRole::LeftThighTwist01,     BoneRole::LeftThigh,     BoneRole::LeftThigh,     BoneRole::Pelvis,        BoneRole::LeftCalf,      -1.0},
-    {BoneRole::LeftThighTwist02,     BoneRole::LeftThigh,     BoneRole::LeftThigh,     BoneRole::Pelvis,        BoneRole::LeftCalf,      -0.5},
-    {BoneRole::RightUpperArmTwist01, BoneRole::RightUpperArm, BoneRole::RightUpperArm, BoneRole::RightClavicle, BoneRole::RightLowerArm, -1.0},
-    {BoneRole::RightUpperArmTwist02, BoneRole::RightUpperArm, BoneRole::RightUpperArm, BoneRole::RightClavicle, BoneRole::RightLowerArm, -0.5},
-    {BoneRole::RightLowerArmTwist02, BoneRole::RightLowerArm, BoneRole::RightHand,     BoneRole::RightLowerArm, BoneRole::RightHand,      0.5},
-    {BoneRole::RightLowerArmTwist01, BoneRole::RightLowerArm, BoneRole::RightHand,     BoneRole::RightLowerArm, BoneRole::RightHand,      1.0},
-    {BoneRole::RightThighTwist01,    BoneRole::RightThigh,    BoneRole::RightThigh,    BoneRole::Pelvis,        BoneRole::RightCalf,     -1.0},
-    {BoneRole::RightThighTwist02,    BoneRole::RightThigh,    BoneRole::RightThigh,    BoneRole::Pelvis,        BoneRole::RightCalf,     -0.5},
-    };
   struct ActiveTwist {
     size_t bone = Invalid;
     size_t parent = Invalid;

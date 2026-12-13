@@ -939,18 +939,20 @@ void testUe65RigAndExtendedAnimations() {
     return 2.f * std::acos(w);
     };
 
-  // 3. Identical 65 -> 65 rig fidelity (< 1e-4) and finger pose preservation on scaled 65-bone rig.
+  // 3. Identical 65 -> 65 rig fidelity (< 1e-4) and analytical twist fill when clip omits limb twists.
   {
     const size_t i2h   = findClip(ue65Lib, "S_2HATTACK");
+    const size_t iRunL = findClip(ue65Lib, "S_RUNL");
     const size_t igest = findClip(ue65Lib, "T_DIALOGGESTURE_03");
-    const auto retSame = AnimRetarget::retargetClip(ue65Lib, i2h, ue65Lib.hierarchy, ue65Lib.profile);
-    CHECK(retSame.has_value());
-    if(retSame.has_value()) {
-      CHECK(retSame->samples.size() == ue65Lib.clips[i2h].samples.size());
+    // T_DIALOGGESTURE_03 animates only upper body and already provides explicit arm twist tracks -> exact fast-path.
+    const auto retSameGest = AnimRetarget::retargetClip(ue65Lib, igest, ue65Lib.hierarchy, ue65Lib.profile);
+    CHECK(retSameGest.has_value());
+    if(retSameGest.has_value()) {
+      CHECK(retSameGest->samples.size() == ue65Lib.clips[igest].samples.size());
       float maxErr = 0.f;
-      for(size_t k = 0; k < retSame->samples.size(); ++k) {
-        const auto& a = retSame->samples[k];
-        const auto& b = ue65Lib.clips[i2h].samples[k];
+      for(size_t k = 0; k < retSameGest->samples.size(); ++k) {
+        const auto& a = retSameGest->samples[k];
+        const auto& b = ue65Lib.clips[igest].samples[k];
         maxErr = std::max(maxErr, std::fabs(a.position.x - b.position.x));
         maxErr = std::max(maxErr, std::fabs(a.position.y - b.position.y));
         maxErr = std::max(maxErr, std::fabs(a.position.z - b.position.z));
@@ -959,6 +961,52 @@ void testUe65RigAndExtendedAnimations() {
         maxErr = std::max(maxErr, 1.f - std::min(1.f, dotQ));
         }
       CHECK(maxErr < 1e-4f);
+      }
+
+    // S_2HATTACK animates thigh_l without explicit thigh_twist tracks -> analytical solver fills missing thigh twists
+    // while keeping all directly animated tracks within < 1e-4 of source!
+    const auto retSame2h = AnimRetarget::retargetClip(ue65Lib, i2h, ue65Lib.hierarchy, ue65Lib.profile);
+    CHECK(retSame2h.has_value());
+    if(retSame2h.has_value()) {
+      const auto& srcClip = ue65Lib.clips[i2h];
+      std::unordered_map<uint32_t, size_t> dstSlotByNode;
+      for(size_t k = 0; k < retSame2h->node_indices.size(); ++k)
+        dstSlotByNode[retSame2h->node_indices[k]] = k;
+      CHECK(dstSlotByNode.count(uint32_t(ue65Lib.profile.find(BoneRole::LeftThighTwist01))) == 1u);
+      CHECK(dstSlotByNode.count(uint32_t(ue65Lib.profile.find(BoneRole::LeftThighTwist02))) == 1u);
+      float maxErr = 0.f;
+      for(uint32_t f = 0; f < srcClip.frame_count; ++f) {
+        for(size_t sk = 0; sk < srcClip.node_indices.size(); ++sk) {
+          const uint32_t node = srcClip.node_indices[sk];
+          const auto it = dstSlotByNode.find(node);
+          CHECK(it != dstSlotByNode.end());
+          if(it == dstSlotByNode.end())
+            continue;
+          const auto& a = retSame2h->samples[size_t(f) * retSame2h->node_indices.size() + it->second];
+          const auto& b = srcClip.samples[size_t(f) * srcClip.node_indices.size() + sk];
+          maxErr = std::max(maxErr, std::fabs(a.position.x - b.position.x));
+          maxErr = std::max(maxErr, std::fabs(a.position.y - b.position.y));
+          maxErr = std::max(maxErr, std::fabs(a.position.z - b.position.z));
+          const float dotQ = std::fabs(a.rotation.x*b.rotation.x + a.rotation.y*b.rotation.y +
+                                       a.rotation.z*b.rotation.z + a.rotation.w*b.rotation.w);
+          maxErr = std::max(maxErr, 1.f - std::min(1.f, dotQ));
+          }
+        }
+      CHECK(maxErr < 1e-4f);
+      }
+
+    // S_RUNL on 65-bone rig omits arm twist tracks -> analytical solver populates all 8 arm twists even on identical rig!
+    const auto retSameRun = AnimRetarget::retargetClip(ue65Lib, iRunL, ue65Lib.hierarchy, ue65Lib.profile);
+    CHECK(retSameRun.has_value());
+    if(retSameRun.has_value()) {
+      auto hasRunNode = [&](BoneRole role) {
+        const uint32_t id = uint32_t(ue65Lib.profile.find(role));
+        return std::find(retSameRun->node_indices.begin(), retSameRun->node_indices.end(), id) != retSameRun->node_indices.end();
+        };
+      CHECK(hasRunNode(BoneRole::LeftUpperArmTwist01));
+      CHECK(hasRunNode(BoneRole::LeftLowerArmTwist01));
+      CHECK(hasRunNode(BoneRole::RightUpperArmTwist01));
+      CHECK(hasRunNode(BoneRole::RightLowerArmTwist01));
       }
 
     // Scaled 0.9x 65-bone target (forces full BoneRole retargeting path, not fast-path).
@@ -1142,6 +1190,13 @@ void testUe65RigAndExtendedAnimations() {
     CHECK(target65.animations.empty());
     AnimRetarget::setEnabled(true);
     CHECK(AnimRetarget::mergeLibrary(target65, ue65Lib) == ue65Lib.clips.size());
+    Animation anim65(target65.script, "RETARGETED_UE65", target65.animations);
+    CHECK(anim65.sequence("T_BOW_AIM") != nullptr);
+    CHECK(anim65.sequence("S_BOWAIM") != nullptr);
+    CHECK(anim65.sequence("T_BOW_SHOOT") != nullptr);
+    CHECK(anim65.sequence("S_BOWSHOOT") != nullptr);
+    CHECK(anim65.sequence("S_CBOWAIM") != nullptr);
+    CHECK(anim65.sequence("S_CBOWSHOOT") != nullptr);
   }
 
   std::cout << "PASS: UE/MPFB 65-bone rig (30 fingers + 12 analytical twists), extended 37 CC0 clips, 24<->65 retargeting\n";
