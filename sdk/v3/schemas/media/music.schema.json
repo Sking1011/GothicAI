@@ -29,10 +29,26 @@
           "type": "number"
         },
         "transType": {
-          "type": "string"
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
         },
         "transSubType": {
-          "type": "string"
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
         },
         "loopStartMs": {
           "type": "integer",

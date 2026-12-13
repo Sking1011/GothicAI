@@ -38,14 +38,30 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": [
-                "item_id"
+              "anyOf": [
+                {
+                  "required": [
+                    "item_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "item"
+                  ]
+                }
               ],
               "properties": {
                 "item_id": {
                   "type": "string"
                 },
+                "item": {
+                  "type": "string"
+                },
                 "amount": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "count": {
                   "type": "integer",
                   "minimum": 1
                 },

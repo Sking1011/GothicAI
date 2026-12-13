@@ -474,3 +474,27 @@ def test_engine_supported_variant_representations() -> None:
         "media/fight_ai.schema.json",
         label="fight_ai_nested.json",
     ) == []
+
+    # UI flags pipe-delimited string + non-string theme colors
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {
+            "ui_screens": [{"id": "m:s", "flags": "overtop|modal", "root": [{"kind": "button", "flags": "selectable|disabled"}]}],
+            "ui_themes": [{"id": "m:t", "accent_color": [255, 128, 0, 255], "text_color": 16777215, "danger_color": {"r": 200, "g": 40, "b": 40}}],
+        },
+        "ui.schema.json",
+        label="ui_variants.json",
+    ) == []
+
+    # Trophy grants using 'item' alias + 'count'
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"trophies": [{"id": "m:tr", "grants": [{"item": "m:fur", "count": 1}]}]},
+        "data/trophies.schema.json",
+        label="trophies_alias.json",
+    ) == []
+
+    # Music numeric transType / transSubType
+    assert gothic_mod_schemas.validate_with_schema_file(
+        {"MUS_TEST": {"file": "test.ogg", "transType": 1, "transSubType": 2}},
+        "media/music.schema.json",
+        label="music_num.json",
+    ) == []

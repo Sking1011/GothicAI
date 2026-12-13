@@ -4,6 +4,46 @@
   "title": "GothicAI Declarative UI Screens and Themes",
   "type": "object",
   "$defs": {
+    "UiColor": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 4
+        },
+        {
+          "type": "object",
+          "required": [
+            "r",
+            "g",
+            "b"
+          ],
+          "properties": {
+            "r": {
+              "type": "number"
+            },
+            "g": {
+              "type": "number"
+            },
+            "b": {
+              "type": "number"
+            },
+            "a": {
+              "type": "number"
+            }
+          }
+        }
+      ]
+    },
     "UiRect": {
       "type": "object",
       "properties": {
@@ -346,6 +386,9 @@
               "type": "integer"
             },
             {
+              "type": "string"
+            },
+            {
               "type": "array",
               "items": {
                 "type": "string"
@@ -405,6 +448,9 @@
           "oneOf": [
             {
               "type": "integer"
+            },
+            {
+              "type": "string"
             },
             {
               "type": "array",
@@ -472,13 +518,13 @@
           "type": "string"
         },
         "accent_color": {
-          "type": "string"
+          "$ref": "#/$defs/UiColor"
         },
         "text_color": {
-          "type": "string"
+          "$ref": "#/$defs/UiColor"
         },
         "danger_color": {
-          "type": "string"
+          "$ref": "#/$defs/UiColor"
         },
         "padding": {
           "type": "integer"
