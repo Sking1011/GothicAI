@@ -80,15 +80,28 @@ def sha256(path: Path) -> str:
 
 
 def resolve_base(given: str | None) -> Path:
+    def worlds_root(p: Path) -> Path | None:
+        if (p / 'worlds').is_dir():
+            return p
+        if (p / 'content' / 'worlds').is_dir():
+            return p / 'content'
+        return None
+
     if given:
-        return Path(given).expanduser()
+        p = Path(given).expanduser()
+        return worlds_root(p) or p
     if os.environ.get('OPENGOTHIC_BASE'):
-        return Path(os.environ['OPENGOTHIC_BASE']).expanduser()
+        p = Path(os.environ['OPENGOTHIC_BASE']).expanduser()
+        return worlds_root(p) or p
     pointers = sorted((BASE_CACHE / 'current').glob('*.json'), key=lambda p: p.stat().st_mtime, reverse=True)
     for pointer in pointers:
         path = Path(json.loads(pointer.read_text()).get('base', {}).get('path', ''))
-        if (path / 'worlds').is_dir():
-            return path
+        if (root := worlds_root(path)) is not None:
+            return root
+    found = [p for p in BASE_CACHE.iterdir() if (p / 'base.json').is_file()] if BASE_CACHE.is_dir() else []
+    for p in sorted(found, key=lambda x: (x / 'base.json').stat().st_mtime, reverse=True):
+        if (root := worlds_root(p)) is not None:
+            return root
     raise EditError('no base: pass --base or set OPENGOTHIC_BASE')
 
 

@@ -10,6 +10,7 @@
 #include "graphics/treewindfade.h"
 #include "graphics/foliagewind.h"
 #include "graphics/houselights.h"
+#include "graphics/wetzones.h"
 
 class Sky;
 class WorldView;
@@ -75,6 +76,7 @@ class SceneGlobals final {
     void setLampNearKnee(float knee);
     // the houses whose windows fade with their lamps (graphics/houselights.h), once a world
     void setHouses(const std::vector<HouseLights::House>& houses);
+    void setWetZones(const std::vector<WetZones::Zone>& zones);
     // VSM lamps: the sides of a surface a cube face keeps: 1 the far one, 2 both for the world mesh, 3 for objects too
     void setVsmLampSides(uint32_t sides);
     // bench `vsm study <bits>`: the shadow test on a mesh's facets, VSM_STUDY_* of scene.glsl (0: the game's)
@@ -90,6 +92,7 @@ class SceneGlobals final {
     void setShadowMap(const Tempest::Texture2d* tex[]);
     void setFog(const Tempest::StorageImage* lut, const Tempest::StorageImage* lutMs);
     void setFogOcclusion(const Tempest::StorageImage* occlusion);
+    void setIrradianceLut(const Tempest::StorageImage* lut);
 
     void setVirtualShadowMap(bool enabled,
                              const Tempest::ZBuffer&       vsmPageData,
@@ -138,6 +141,7 @@ class SceneGlobals final {
     const Tempest::StorageImage*      fogLutMs     = &Resources::fallbackImage3d();
     // the sun's bits along the ray of the volumetric fog (R32UI, fog3d.comp), read by the fog of translucent under GI
     const Tempest::StorageImage*      fogOcclusion = &Resources::fallbackImage();
+    const Tempest::StorageImage*      irradianceLut = &Resources::fallbackIrradiance();
 
     const Tempest::StorageBuffer*     lights        = nullptr;
     // the meadows' borders with a verge (GrassField, shader/grass/grass_border.glsl); without a field the buffer
@@ -222,6 +226,9 @@ class SceneGlobals final {
       // the houses whose windows fade with their lamps (HouseLights::pack): three vectors a house
       Tempest::Vec4                   house[3*HouseLights::MaxHouses];
       alignas(16) uint32_t            grassGroundParts = 0;
+      uint32_t                        wetZoneCount = 0;
+      uint32_t                        wetZonePad[2] = {};
+      Tempest::Vec4                   wetZone[2*WetZones::MaxZones];
       };
 
     Tempest::UniformBuffer<UboGlobal> uboGlobalPf[Resources::MaxFramesInFlight][V_Count];

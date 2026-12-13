@@ -1335,6 +1335,7 @@ void VisualObjects::drawTranslucent(Tempest::Encoder<Tempest::CommandBuffer>& cm
   // return;
   drawCmd.drawCommon(cmd, SceneGlobals::V_Main, Material::Ghost);
   drawCmd.drawCommon(cmd, SceneGlobals::V_Main, Material::AdditiveLight);
+  drawCmd.drawCommon(cmd, SceneGlobals::V_Main, Material::Waterfall);
   drawCmd.drawCommon(cmd, SceneGlobals::V_Main, Material::Transparent);
   }
 

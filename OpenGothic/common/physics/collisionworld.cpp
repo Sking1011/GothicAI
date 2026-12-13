@@ -1522,7 +1522,8 @@ void CollisionWorld::tick(uint64_t dt) {
       // A dry neighbour may wake a sleeping float during Update. Keep water
       // support available on the remaining substeps without waking the float.
       const bool waterSteps=buoyancy && impl->system.GetNumActiveBodies(JPH::EBodyType::RigidBody)>0 &&
-                            (std::any_of(rigid.begin(),rigid.end(),[](const DynamicBody* body) { return body->inWater; }) ||
+                            (waterField!=nullptr ||
+                             std::any_of(rigid.begin(),rigid.end(),[](const DynamicBody* body) { return body->inWater; }) ||
                              std::any_of(ragdolls.begin(),ragdolls.end(),[](Ragdoll* rig) {
                                const auto& parts=rig->buoyancyParts();
                                return std::any_of(parts.begin(),parts.end(),[](const auto& part) { return part.inWater; });

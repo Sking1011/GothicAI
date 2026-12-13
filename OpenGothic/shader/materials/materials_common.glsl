@@ -55,6 +55,9 @@ const uint L_VsmPageTbl = 19; // the sun's virtual shadow map in the forward pas
 const uint L_VsmPageAtlas = 20;
 const uint L_InstancePrev = 21; // instanceMem after the previous frame (InstanceStorage::ssboPrev), motion vectors
 const uint L_FogOcc     = 22; // the sun's bits along the ray of the volumetric fog (fog3d.comp), for the fog under GI
+const uint L_WaterParams = 27; // WaterParams[] SSBO for water and waterfall v2
+const uint L_Irradiance  = 28; // sky irradiance LUT (3x2 RGBA32F)
+const uint L_WaterVat    = 29; // RGBA16 lossless ST-FLIP 3D fluid VAT atlas for waterfall v2
 const uint L_VsmPages   = L_Shadow0;
 const uint L_VsmLights  = L_Shadow1;
 
@@ -83,7 +86,7 @@ const uint L_VsmLights  = L_Shadow1;
 
 // TREE_BOUGH_JOINT && DEPTH_ONLY: the shadow cell of a level band (tree_bough_dissolve.glsl)
 #if ((defined(FLAT_NORMAL) || defined(MATERIAL_MAPS)) && !defined(DEPTH_ONLY)) || defined(FORWARD) || defined(WATER) || \
-    (defined(TREE_BOUGH_JOINT) && defined(DEPTH_ONLY))
+    defined(WATERFALL) || (defined(TREE_BOUGH_JOINT) && defined(DEPTH_ONLY))
 #define MAT_POSITION 1
 #endif
 
@@ -143,6 +146,12 @@ struct Varyings {
 #endif
 #if (MESH_TYPE==T_PFX) && defined(FORWARD)
   vec3 pointLight; // irradiance of the point lights near a particle (pfxbucket.cpp), lit as light.frag does
+  vec3 pfxRight;   // world-space +U (right) axis of the sprite after roll/flipX (for 6-Way volumetric lightmaps)
+  vec3 pfxUp;      // world-space -V (up) axis of the sprite after roll
+#endif
+
+#if defined(WATERFALL) && (MESH_TYPE!=T_PFX)
+  float vatSurge;  // ST-FLIP VAT per-vertex surge intensity [-1..+1] (0 without VAT)
 #endif
 
 #if !defined(MAT_VARYINGS)
@@ -167,13 +176,26 @@ layout(binding = L_Ibo,      std430) readonly buffer Ibo  { uint    indexes []; 
 layout(binding = L_Vbo,      std430) readonly buffer Vbo  { float   vertices[];    } vbo[];
 #endif
 
-#if defined(GL_FRAGMENT_SHADER) && defined(MAT_UV)
+#if defined(MAT_UV) && (defined(GL_FRAGMENT_SHADER) || (!defined(GL_TESS_CONTROL_SHADER) && !defined(GL_COMPUTE_SHADER) && defined(WATERFALL) && defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX)))
 layout(binding = L_Diffuse)          uniform  texture2D textureMain[];
+#endif
+#if defined(MAT_UV) && !defined(GL_FRAGMENT_SHADER) && !defined(GL_TESS_CONTROL_SHADER) && !defined(GL_COMPUTE_SHADER) && defined(WATERFALL) && defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX)
+layout(binding = L_WaterVat)         uniform  texture2D textureVat[];
+#endif
+#if defined(MAT_UV) && (defined(GL_FRAGMENT_SHADER) || (!defined(GL_TESS_CONTROL_SHADER) && !defined(GL_COMPUTE_SHADER) && (defined(WATER) || defined(WATERFALL)) && defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX)))
 layout(binding = L_Sampler)          uniform  sampler   samplerMain;
-#if defined(MATERIAL_MAPS) && defined(GBUFFER) && (MESH_TYPE!=T_PFX)
-layout(binding = L_Normal)           uniform  texture2D textureNormal[];
+#if defined(MATERIAL_MAPS) && (((defined(GL_FRAGMENT_SHADER) && (defined(GBUFFER) || defined(WATER) || defined(WATERFALL))) || (!defined(GL_TESS_CONTROL_SHADER) && !defined(GL_COMPUTE_SHADER) && defined(WATER))) && (MESH_TYPE!=T_PFX) || (defined(GL_FRAGMENT_SHADER) && defined(FORWARD) && (MESH_TYPE==T_PFX)))
 layout(binding = L_Orm)              uniform  texture2D textureOrm[];
 #endif
+#endif
+#if defined(GL_FRAGMENT_SHADER) && defined(MAT_UV)
+#if defined(MATERIAL_MAPS) && (((defined(GBUFFER) || defined(WATER) || defined(WATERFALL)) && (MESH_TYPE!=T_PFX)) || (defined(FORWARD) && (MESH_TYPE==T_PFX)))
+layout(binding = L_Normal)           uniform  texture2D textureNormal[];
+#endif
+#endif
+
+#if defined(WATER) || defined(WATERFALL)
+layout(binding = L_WaterParams, std430) readonly buffer WaterParamBuf { WaterParams waterParams[]; };
 #endif
 
 #if (MESH_TYPE==T_MORPH)
@@ -181,7 +203,7 @@ layout(binding = L_MorphId,  std430) readonly buffer MId  { int     index[];    
 layout(binding = L_Morph,    std430) readonly buffer MSmp { vec4    samples[];     } morph[];
 #endif
 
-#if defined(GL_FRAGMENT_SHADER) && (defined(FORWARD) || defined(WATER)) && !defined(DEPTH_ONLY)
+#if defined(GL_FRAGMENT_SHADER) && (defined(FORWARD) || defined(WATER) || defined(WATERFALL)) && !defined(DEPTH_ONLY)
 #define MAT_SUN_SHADOW 1
 layout(binding = L_Shadow0)          uniform sampler2D textureSm0;
 layout(binding = L_Shadow1)          uniform sampler2D textureSm1;
@@ -190,7 +212,22 @@ layout(binding = L_VsmPageTbl)       uniform utexture3D vsmPageTbl;
 layout(binding = L_VsmPageAtlas)     uniform texture2D  vsmPageAtlas;
 #endif
 
-#if defined(GL_FRAGMENT_SHADER) && (defined(FORWARD) || (defined(EMISSIVE) && !defined(MULTIPLY)) || defined(GHOST)) && !defined(DEPTH_ONLY)
+#if defined(GL_FRAGMENT_SHADER) && (defined(FORWARD) || defined(WATER) || defined(WATERFALL)) && !defined(DEPTH_ONLY)
+layout(binding = L_Irradiance)       uniform texture2D  irradianceLut;
+
+vec3 sampleSkyIrradiance(vec3 normal) {
+  const vec3  n  = dot(normal, normal) > 1e-8 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
+  const vec3  n2 = n * n;
+  const ivec3 d  = ivec3(greaterThanEqual(n, vec3(0.0)));
+  vec3 ret = vec3(0.0);
+  ret += texelFetch(irradianceLut, ivec2(0, d.x), 0).rgb * n2.x;
+  ret += texelFetch(irradianceLut, ivec2(1, d.y), 0).rgb * n2.y;
+  ret += texelFetch(irradianceLut, ivec2(2, d.z), 0).rgb * n2.z;
+  return ret;
+  }
+#endif
+
+#if defined(GL_FRAGMENT_SHADER) && (defined(FORWARD) || (defined(EMISSIVE) && !defined(MULTIPLY)) || defined(GHOST) || defined(WATERFALL)) && !defined(DEPTH_ONLY)
 #define MAT_FOG 1
 layout(binding = L_FogLut)           uniform sampler3D fogLut;
 layout(binding = L_FogLutMs)         uniform sampler3D fogLutMs;
@@ -202,7 +239,7 @@ layout(binding = L_FogOcc, r32ui)    uniform readonly uimage2D fogOcclusion;
 #define SOFT_PARTICLE 1
 #endif
 
-#if defined(GL_FRAGMENT_SHADER) && (defined(WATER) || defined(GHOST))
+#if defined(GL_FRAGMENT_SHADER) && (defined(WATER) || defined(WATERFALL) || defined(GHOST))
 layout(binding = L_SceneClr)         uniform sampler2D sceneColor;
 layout(binding = L_GDepth  )         uniform sampler2D gbufferDepth;
 #elif defined(SOFT_PARTICLE)

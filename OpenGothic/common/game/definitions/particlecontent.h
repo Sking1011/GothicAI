@@ -37,6 +37,7 @@ struct Motion {
   float drag          = 0;  // 1/s, velocity decays towards the air's (zero, with "wind" the wind's)
   float stretch       = 0;  // s of path: a VELO/VELO3D sprite is size + |v|*stretch long
   float minPixels     = 0;  // px: a smaller sprite is drawn this size, its alpha down by the area
+  float softDepth     = 0;  // cm: soft particle fade depth against scene depth (0 = engine default 15.0 cm)
   // "hdr" of an additive effect (main.frag mainEmissive): how the night's gain of the emission (up to x6) goes over
   // a texel's own brightness, its brightest channel in the scene's white at noon. Up to hdrFrom a texel takes the
   // share hdrEdge of the gain, so the edges of a flame keep their orange under the tone curve; from hdrTo all of
@@ -84,7 +85,7 @@ struct Motion {
   float lightAt[3]    = {};
   bool  lightLoop     = false;
 
-  bool empty() const { return curlStrength==0 && drag==0 && stretch==0 && minPixels==0 && hdrTo==0 && hazeShift==0 && leanRise==0 && inherit==0 && wind==0 && plumeHeight==0 && lightRange==0; }
+  bool empty() const { return curlStrength==0 && drag==0 && stretch==0 && minPixels==0 && softDepth==0 && hdrTo==0 && hazeShift==0 && leanRise==0 && inherit==0 && wind==0 && plumeHeight==0 && lightRange==0; }
   };
 
 struct Result {

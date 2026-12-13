@@ -60,6 +60,17 @@ class Context:
         self.base_chunks = Path(base_chunks) if base_chunks else None
         self.edit = None
         self.allowed = []     # [{'edit', 'reason', 'edges': [[a, b], ...]}]
+        self.removed_origins = set()  # origin face IDs intentionally deleted (drops back-face duplicates too)
+
+    def allow_remove_duplicates(self, bm, faces):
+        """Declare that deleting these double-sided faces should also drop any back-face duplicate Blender could not hold."""
+        layer = bm.faces.layers.int.get('region_face')
+        if layer is None:
+            return
+        for f in faces:
+            origin = int(f[layer])
+            if origin >= 0:
+                self.removed_origins.add(origin)
 
     def allow_open(self, faces, reason):
         """Declare that the outline of these bmesh faces may be open in the result: the outline of faces the edit
@@ -141,7 +152,12 @@ def keep_vertex_light():
             names[(vc['color'] or '') + (vc['alpha'] or '')] = vc['gltf_name']
             names[(vc['color'] or '') * 2] = vc['gltf_name']
         for idx, name in list(self.material_idxs_using_vc.items()):
-            if name not in gltf:
+            if isinstance(name, list):
+                self.material_idxs_using_vc[idx] = [
+                    n if n in gltf else names.get(n, gltf[0] if len(gltf) == 1 else n)
+                    for n in name
+                ]
+            elif name not in gltf:
                 self.material_idxs_using_vc[idx] = names.get(name, gltf[0] if len(gltf) == 1 else name)
         # the light's alpha byte is part of it (ARGB in one word): write RGBA, as the base does
         for vc in self.vc_infos:
@@ -330,7 +346,7 @@ def main(job_path):
     remove_underlay()
     Path(job['allowed']).write_text(json.dumps({'edits': ctx.allowed}) + '\n')
     Path(job['meta']).write_text(json.dumps(meta) + '\n')
-    Path(job['dropped']).write_text(json.dumps(dropped.resolve(obj.data, entries)) + '\n')
+    Path(job['dropped']).write_text(json.dumps(dropped.resolve(obj.data, entries, ctx.removed_origins)) + '\n')
     if entries:
         obj.data.attributes.remove(obj.data.attributes[dropped.ORIGIN])
     tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)

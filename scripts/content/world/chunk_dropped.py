@@ -55,9 +55,18 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
             by_key.setdefault(chunk_canon._key(tri), []).append(row)
             for c in tri:
                 corners_of.setdefault((int(c['vid']), int(c['fid'])), c)
+    edited_mats = {m['name']: m for m, *_ in edited}
+    edited_uv = {}
+    for em, etris, *_ in edited:
+        for etri in etris:
+            for c in etri:
+                if c['vid'] >= 0:
+                    edited_uv[(em['name'], int(c['vid']))] = c['uv']
     back, moved, problems, taken = {}, {}, [], set()
     counts = {'unchanged': 0, 'moved': 0, 'triangles': 0}
     for e in entries:
+        if e.get('removed'):
+            continue
         if e.get('problem'):
             problems.append(e['problem'])
             continue
@@ -75,8 +84,12 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
         tris, turn = e['triangles'], False
         if e['kind'] == 'duplicate' and not _cyclic([v for v, _ in _pairs(row[1])], [p[0] for p in e['twin_pairs']]):
             tris, turn = [t[::-1] for t in tris], True
+        twin_mats = e.get('twin_materials')
         own = {int(c['vid']): c for c in row[1]}       # its own corners, also where its twin has other features
-        for tri in tris:
+        for tri_idx, tri in enumerate(tris):
+            mat_name = twin_mats[tri_idx] if twin_mats and tri_idx < len(twin_mats) else m['name']
+            m_use = edited_mats.get(mat_name, m)
+            mat_changed = m_use['name'] != m['name']
             made = []
             for v, f, pos in tri:
                 if v >= 0:
@@ -86,6 +99,8 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
                                         f'the corner _VERTEX {v} _FEATURE {f}, which the base chunk has not')
                         break
                     c = c.copy()
+                    if mat_changed and (m_use['name'], v) in edited_uv:
+                        c['uv'] = edited_uv[(m_use['name'], v)]
                 else:
                     found = fresh.get(np.array(pos, np.float32).tobytes())
                     if found is None:
@@ -98,7 +113,7 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
                 c['pos'] = pos
                 made.append(c)
             else:
-                moved.setdefault(m['name'], (m, []))[1].append(np.array(made, chunk_canon.CORNER))
+                moved.setdefault(m_use['name'], (m_use, []))[1].append(np.array(made, chunk_canon.CORNER))
                 counts['triangles'] += 1
         counts['moved'] += 1
     if not back and not moved:

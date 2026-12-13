@@ -63,8 +63,8 @@ bool PfxBucket::Draw::isEmpty() const {
 
 PfxBucket::PfxBucket(const ParticleFx &decl, PfxObjects& parent, const SceneGlobals& scene, VisualObjects& visual)
   :decl(decl), parent(parent),
-   push{decl.hazeShift>0 ? Push{0.f, decl.hazeShift, 1.f/decl.hazeCell, 0.f}
-                         : Push{decl.taaReactive(), decl.hdrFrom, decl.hdrTo>decl.hdrFrom ? 1.f/(decl.hdrTo-decl.hdrFrom) : 0.f, decl.hdrEdge}},
+   push{decl.hazeShift>0 ? Push{0.f, decl.hazeShift, 1.f/decl.hazeCell, 0.f, 15.0f}
+                         : Push{decl.taaReactive(), decl.hdrFrom, decl.hdrTo>decl.hdrFrom ? 1.f/(decl.hdrTo-decl.hdrFrom) : 0.f, decl.hdrEdge, decl.softDepth>0.f ? decl.softDepth : 15.0f}},
    visual(visual)  {
   uint64_t lt      = decl.maxLifetime();
   uint64_t pps     = uint64_t(std::ceil(decl.maxPps()));
@@ -887,8 +887,17 @@ void PfxBucket::buildSsbo() {
                         : (std::min(a, 0.1f)/0.1f)*visAlphaStart*(1.f-a) + (std::min(1.f-a, 0.1f)/0.1f)*visAlphaEnd*a;
 
       const float scale = 1.f*(1.f-a) + a*visSizeEndScale;
-      const float szX   = visSizeStart.x*scale*p.grow;
-      const float szY   = visSizeStart.y*scale*p.grow;
+      float szX   = visSizeStart.x*scale*p.grow;
+      float szY   = visSizeStart.y*scale*p.grow;
+      uint32_t flipSeed = 0;
+      if(decl.flipFrames>0) {
+        flipSeed = uint32_t(pId+p.offset)*2654435761u ^ uint32_t(ps.maxLife)*40503u;
+        if(!decl.flipSteady && decl.leanRise<=0) {
+          const float jScale = 0.76f + 0.50f * float((flipSeed >> 8) & 255u) / 255.f;
+          szX *= jScale;
+          szY *= jScale;
+          }
+        }
       const float szZ   = 0.1f*((szX+szY)*0.5f);
 
       struct Color {
@@ -923,7 +932,7 @@ void PfxBucket::buildSsbo() {
       if(decl.flipFrames>0) {
         // the atlas frame by the particle's age (a steady one: by its emitter's clock) from its own start frame
         // (a hash of its slot and birth time)
-        const uint32_t seed   = uint32_t(pId+p.offset)*2654435761u ^ uint32_t(ps.maxLife)*40503u;
+        const uint32_t seed   = flipSeed;
         const float    frames = float(decl.flipFrames);
         const float    age    = decl.flipSteady ? float(p.timeTotal%3600000u) : float(ps.maxLife-ps.life);
         // once: the whole atlas over the particle's life, from the first frame, the last one held
@@ -936,6 +945,12 @@ void PfxBucket::buildSsbo() {
         px.bits0 |= 1u << 6;
         px.bits0 |= uint32_t(decl.flipCols-1) << 7 | uint32_t(decl.flipRows-1) << 10;
         px.bits0 |= f0 << 13 | f1 << 19 | blend << 25;
+        if(!decl.flipSteady && decl.visOrientation==ParticleFx::Orientation::None && !decl.visYawAlign && decl.leanRise<=0) {
+          // Break visual cloning on non-oriented flipbook bursts/mist via per-particle roll and horizontal mirror.
+          const float uRot   = float((seed >> 16) & 255u) / 255.f * 2.f - 1.f;
+          const float maxRot = decl.flipOnce ? 0.38f : 0.65f;
+          px.dir = Vec3(uRot * maxRot, (seed & 1u) ? -1.f : 1.f, 0.f);
+          }
         }
       }
     }
@@ -1159,6 +1174,11 @@ void PfxBucket::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const 
       cmd.setBinding(L_Diffuse, *mat.tex);
       }
     cmd.setBinding(L_Sampler, smp);
+    if(view==SceneGlobals::V_Main && mat.alpha==Material::Transparent && mat.normal!=nullptr && mat.orm!=nullptr &&
+       Shaders::options().doMaterialMaps) {
+      cmd.setBinding(L_Normal, *mat.normal);
+      cmd.setBinding(L_Orm,    *mat.orm);
+      }
     }
 
   if(view==SceneGlobals::V_Main && mat.isShadowmapRequired()) {
@@ -1171,6 +1191,10 @@ void PfxBucket::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const 
     // a haze shifts the finished frame (the copy made before its pass), a ghost the opaque scene
     cmd.setBinding(L_SceneClr, decl.hazeShift>0 ? *scene.sceneHaze : *scene.sceneColor, Sampler::bilinear(ClampMode::MirroredRepeat));
     cmd.setBinding(L_GDepth,   *scene.sceneDepth, Sampler::nearest (ClampMode::MirroredRepeat));
+    }
+
+  if(view==SceneGlobals::V_Main && mat.alpha==Material::Transparent) {
+    cmd.setBinding(L_Irradiance, *scene.irradianceLut);
     }
 
   if(view==SceneGlobals::V_Main && (mat.alpha==Material::Transparent || mat.alpha==Material::AdditiveLight)) {

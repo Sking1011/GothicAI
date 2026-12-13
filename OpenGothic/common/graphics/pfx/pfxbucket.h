@@ -87,7 +87,9 @@ class PfxBucket {
       float hdrFrom     = 0; // particles.d "hdr": the night's gain over a texel's brightness
       float hdrInvRange = 0; // 1/(to - from); 0: off
       float hdrEdge     = 1;
+      float softDepth   = 15.0f; // soft particle depth fade distance in cm
       };
+    static_assert(sizeof(Push)==20);
     const Push                  push;
 
     bool                        isEmpty() const;
@@ -126,11 +128,14 @@ class PfxBucket {
       L_Morph    = 11,
       L_SceneClr = 12,
       L_GDepth   = 13,
+      L_Normal   = 15, // 6-Way volumetric lightmap (+X/+Y/+Z, mv.x)
+      L_Orm      = 16, // 6-Way volumetric lightmap (-X/-Y/-Z, mv.y)
       L_VsmPageTbl   = 19, // materials_common.glsl
       L_VsmPageAtlas = 20,
       L_FogLut   = 17,
       L_FogLutMs = 18,
-      L_FogOcc   = 22, // materials_common.glsl: the sun's bits along the fog's ray
+      L_FogOcc     = 22, // materials_common.glsl: the sun's bits along the fog's ray
+      L_Irradiance = 28, // sky irradiance LUT (3x2 RGBA32F)
       };
 
     struct Block final {

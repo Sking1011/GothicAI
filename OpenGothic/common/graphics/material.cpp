@@ -21,11 +21,15 @@ Material::Material(const asset::Material& m, bool enableAlphaTest, bool requireA
   loadFrames(m);
 
   Resources::MaterialMaps maps;
-  // Water reads its maps too: our pot water has an albedo and a turbidity of its own.
-  if(!hasFrameAnimation() &&
-     m.wave_mode==asset::WaveMode::NONE &&
-     (m.texture_anim_map_mode==asset::AnimationMapping::NONE ||
-      (m.texture_anim_map_dir.x==0.f && m.texture_anim_map_dir.y==0.f))) {
+  const bool waterV2       = WaterMaterial::enabled();
+  const bool hasWaterEntry = waterV2 && Resources::hasWaterMaterial(m.texture);
+  // Water reads its maps too: our pot water has an albedo and a turbidity of its own; with waterV2, entries with
+  // a `water` section load even when the base material carries UV/frame animation or wave_mode.
+  if(hasWaterEntry ||
+     (!hasFrameAnimation() &&
+      m.wave_mode==asset::WaveMode::NONE &&
+      (m.texture_anim_map_mode==asset::AnimationMapping::NONE ||
+       (m.texture_anim_map_dir.x==0.f && m.texture_anim_map_dir.y==0.f)))) {
     maps = Resources::loadMaterialMaps(m.texture);
     // Our colour also determines alpha classification; consulting the original
     // texture format here would open an asset that this record replaces.
@@ -46,9 +50,23 @@ Material::Material(const asset::Material& m, bool enableAlphaTest, bool requireA
 
   alpha = loadAlphaFunc(sourceAlphaFunc,sourceMaterialGroup,sourceColorAlpha,tex,alphaTestEnabled,alphaTestRequired);
   classifiedAlpha = alpha;
-  if(alpha==Water && m.name=="OWODWFALL_WATERFALL_01") {
-    // NOTE: waterfall heuristics
-    alpha = Solid;
+  if(waterV2 && maps.water.on) {
+    water = maps.water;
+    if(water.kind==WaterMaterial::Kind::Waterfall) {
+      alpha = Waterfall;
+      } else if(m.group==asset::MaterialGroup::WATER) {
+      alpha = Water;
+      }
+    }
+  else if(alpha==Water && m.name=="OWODWFALL_WATERFALL_01") {
+    if(waterV2) {
+      // Water V2: draw the waterfall in the post-fog translucent pass with soft edges and TAA reactive mask
+      alpha = Waterfall;
+      water = WaterMaterial::defaultWaterfall();
+      } else {
+      // NOTE: legacy waterfall heuristics (OPENGOTHIC_WATER_V2=0)
+      alpha = Solid;
+      }
     }
 
   if(m.texture_anim_map_mode!=asset::AnimationMapping::NONE && tex!=nullptr) {
@@ -61,9 +79,16 @@ Material::Material(const asset::Material& m, bool enableAlphaTest, bool requireA
 
   if(m.wave_mode!=asset::WaveMode::NONE)
     waveMaxAmplitude = m.wave_max_amplitude;
-  if(alpha==Water) {
+  if(alpha==Water || alpha==Waterfall) {
     turbidity      = maps.turbidity;
     turbidityDepth = maps.turbidityDepth;
+    if(water.on) {
+      normal       = maps.normal;
+      orm          = maps.waterFlow!=nullptr ? maps.waterFlow : maps.orm;
+      waterVat     = maps.waterVat;
+      uvScale      = maps.scale;
+      materialMaps = maps.present || normal!=nullptr || orm!=nullptr || waterVat!=nullptr;
+      }
     }
 
   if(m.environment_mapping!=0)
@@ -124,6 +149,14 @@ Material::Material(const Def::ParticleEffect& src) {
   // content/materials first, as for a mesh: an own particle texture comes with the content
   tex = Resources::loadMaterialAlbedo(src.vis_name_s);
   loadFrames(src.vis_name_s, src.vis_tex_ani_fps);
+  if(!hasFrameAnimation()) {
+    const auto maps = Resources::loadMaterialMaps(src.vis_name_s);
+    if(maps.normal!=nullptr && maps.orm!=nullptr) {
+      normal       = maps.normal;
+      orm          = maps.orm;
+      materialMaps = true;
+      }
+    }
 
   //TODO: visTexAniIsLooping
   alpha = Parser::loadAlpha(src.vis_alpha_func_s);
@@ -133,6 +166,7 @@ bool Material::operator ==(const Material& other) const {
   return tex==other.tex &&
          normal==other.normal &&
          orm==other.orm &&
+         waterVat==other.waterVat &&
          uvScale==other.uvScale &&
          antitileCell==other.antitileCell &&
          antitile==other.antitile &&
@@ -163,6 +197,7 @@ bool Material::operator ==(const Material& other) const {
          grass==other.grass &&
          layers==other.layers &&
          window==other.window &&
+         water==other.water &&
          envMapping==other.envMapping;
   }
 
@@ -208,7 +243,7 @@ bool Material::isForwardShading(AlphaFunc alpha) {
   }
 
 bool Material::isSceneInfoRequired(AlphaFunc alpha) {
-  return alpha==Material::Water || alpha==Material::Ghost;
+  return alpha==Material::Water || alpha==Material::Waterfall || alpha==Material::Ghost;
   }
 
 bool Material::isShadowmapRequired(AlphaFunc alpha) {
@@ -224,7 +259,8 @@ bool Material::isTextureInShadowPass(AlphaFunc alpha) {
 bool Material::isFogRequired(AlphaFunc alpha) {
   // drawn after the fog pass: they take the fog of their own depth.
   // Multiply stays under the fog pass: blending can't add the haze in front of it.
-  return alpha==Material::Transparent || alpha==Material::AdditiveLight || alpha==Material::Ghost;
+  return alpha==Material::Transparent || alpha==Material::AdditiveLight ||
+         alpha==Material::Ghost || alpha==Material::Waterfall;
   }
 
 bool Material::isTesselated(AlphaFunc alpha) {

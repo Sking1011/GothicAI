@@ -81,6 +81,7 @@ const ParticleFx* ParticlesDefinitions::implGet(std::string_view name, bool rela
     p->motion.drag         = own.drag*1e-3f;
     p->stretchMs           = own.stretch*1000.f;
     p->minPixels           = own.minPixels;
+    p->softDepth           = own.softDepth;
     p->leanRise            = own.leanRise*0.1f;               // m/s -> cm/ms
     p->leanMaxTan          = std::tan(own.leanMaxDeg*3.14159265f/180.f);
     p->leanResponseMs      = own.leanResponse*1000.f;

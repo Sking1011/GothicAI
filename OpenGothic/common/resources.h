@@ -128,6 +128,7 @@ class Resources final {
     static const Tempest::Texture2d* loadDefaultTexture();
     static auto                      fallbackImage() -> const Tempest::StorageImage&;
     static auto                      fallbackImage3d() -> const Tempest::StorageImage&;
+    static auto                      fallbackIrradiance() -> const Tempest::StorageImage&;
     // an R32U 1x1x1 image: the VSM page table bound where VSM is off (materials/main.frag reads the cascades then)
     static auto                      fallbackPageTable() -> const Tempest::StorageImage&;
     static Tempest::Texture2d        loadTextureUncached(std::string_view name, bool forceMips = false);
@@ -161,11 +162,16 @@ class Resources final {
       Grass::Params            grass;   // "grass": the ground grows grass (graphics/grass/grassparams.h)
       Material::Layers         layers;  // "ground", "verge", "track": the layers by world position, loaded (graphics/grass/)
       WindowGlow::Params       window;  // "window": the glow is a window's, lit of an evening (graphics/windowglow.h)
+      WaterMaterial::Params    water;   // "water": water/waterfall v2 params (graphics/watermaterial.h)
+      const Tempest::Texture2d* waterFlow = nullptr; // "water.flow": DXT5 flow/foam/soft-edge map
+      const Tempest::Texture2d* waterVat  = nullptr; // "water.vat": lossless RGBA16 ST-FLIP 3D fluid VAT atlas
       bool                     present = false; // the material is drawn by its record; not for a record of `grass`, `ground`, `verge`, `track` alone
       bool                     hasAlbedo = false;
       };
     static MaterialMaps              loadMaterialMaps(std::string_view name);
     static const Tempest::Texture2d* loadMaterialAlbedo(std::string_view name);
+    static bool                      hasWaterMaterial(std::string_view name);
+    static bool                      isWaterfallMaterial(std::string_view name);
     // The `grass` field of the texture's record, no texture loaded; off without one
     static Grass::Params             grassParams(std::string_view name);
     // The meadow's ground of the record, no texture loaded: `ground` on with its field (and `grass`); `verge` on
@@ -458,7 +464,7 @@ class Resources final {
     void                  indexMaterialMaps();
     void                  indexMeshOverrides();
     void                  indexCharacterHeads();
-    enum class TextureKind : uint8_t { Color, Normal, Orm };
+    enum class TextureKind : uint8_t { Color, Normal, Orm, WaterVat };
     const Tempest::Texture2d* implLoadMaterialTexture(const std::string& path, TextureKind kind);
     Tempest::Texture2d*   implLoadTexture(std::string_view cname, bool forceMips, bool pinned);
     Tempest::Texture2d    implLoadTextureUncached(std::string_view name, bool forceMips);
@@ -551,7 +557,7 @@ class Resources final {
 
     Tempest::Texture2d fallback, fbZero;
     Tempest::Texture2d fbDefault; // loadDefaultTexture without DEFAULT.TGA, made on the first such material
-    Tempest::StorageImage fbImg, fbImg3d, fbPageTbl;
+    Tempest::StorageImage fbImg, fbImg3d, fbPageTbl, fbIrradiance;
 
     using BindK  = std::tuple<const Skeleton*,const ProtoMesh*>;
     using FontK  = std::tuple<const std::string,FontType,float>;
@@ -679,7 +685,7 @@ class Resources final {
     uint64_t textureJumps = 0, textureJumpsUnresolved = 0;
     double textureJumpSyncMsMax = 0, textureJumpZeroMsMax = 0;
     std::vector<std::shared_ptr<TextureReload>> textureReloads;
-    Tempest::Texture2d texturePlaceholders[3];
+    Tempest::Texture2d texturePlaceholders[4];
     uint64_t textureEpoch = 0, textureClock = 0;
     uint64_t texturesEvicted = 0, texturesReloaded = 0, texturesPromoted = 0, texturesDemoted = 0;
     uint32_t textureSkipMips = 2;
@@ -729,6 +735,9 @@ class Resources final {
       Material::TwoSided twoSided = Material::TwoSided::Off;
       Grass::Params grass;         // `on` with the field
       WindowGlow::Params window;   // `on` with the field
+      WaterMaterial::Params water; // `on` with the field
+      std::string waterFlow;       // "water.flow": DDS DXT5 flowmap path
+      std::string waterVat;        // "water.vat": lossless RGBA16 PNG/DDS VAT atlas path
       bool        grassOnly = false; // nothing but `grass`, `ground`, `verge`, `track`: the ground keeps the texture it has without a record
       Grass::Ground ground;        // `on` with the field: the six maps below
       std::string swardAlbedo, swardNormal, swardOrm, earthAlbedo, earthNormal, earthOrm;

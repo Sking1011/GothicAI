@@ -3,6 +3,10 @@
 
 #include "common.glsl"
 #include "foliage_tree.glsl"
+#if defined(WATER) && (MESH_TYPE!=T_PFX)
+#include "water/gerstner_wave.glsl"
+#include "water/water_boil.glsl"
+#endif
 
 struct Vertex {
 #if (MESH_TYPE==T_LANDSCAPE) || (MESH_TYPE==T_OBJ) || (MESH_TYPE==T_MORPH)
@@ -306,6 +310,148 @@ vec3 processVertexCommon(out Varyings shOut, in Vertex v, uint bucketId, uint in
   vec3 pos  = v.pos;
 #endif
 
+#if defined(WATER) && (MESH_TYPE!=T_PFX)
+  {
+    vec3 wOff = vec3(0.0);
+    applyWaterBoilAndWaves(pos, normal, v.uv, bucketId, wOff);
+  }
+#endif
+
+#if defined(WATERFALL) && (MESH_TYPE!=T_PFX)
+  float wfVatSurge = 0.0;
+  {
+    const uint wfId = bucket[bucketId].waterId;
+    if(wfId!=0u) {
+      const WaterParams wp = waterParams[wfId];
+      // Real 64-frame ST-FLIP 3D fluid VAT + downward-moving parcel bulges + clump heightfield.
+      // Pinned cleanly at crest (v ~ 0) and deep toe (v > 0.92).
+      const float amp    = wp.waveScale * 34.0;
+      const bool  hasVat = (wp.flags & WF_HAS_VAT)!=0u && wp.vatScaleCm>0.01;
+      if(amp>0.01 || hasVat) {
+        const float nLen = length(normal);
+        const vec3  nDir = nLen>1e-5 ? normal / nLen : vec3(0.0, 1.0, 0.0);
+        const float t    = float(scene.tickCount32 % 1000000u) * 0.001;
+        const float spd  = max(wp.flowSpeed, 0.5);
+        const bool  hasFlow  = (wp.flags & WF_HAS_FLOW)!=0u;
+        const float strandId = hasFlow ? floor(v.uv.x) : 0.0;
+        const float localU   = hasFlow ? (v.uv.x - strandId) : clamp(fract(v.uv.x), 0.0, 1.0);
+        const float phOff    = strandId * 1.6180339;
+        const float fallT    = clamp(v.uv.y, 0.0, 1.0);
+        const float yWarp    = fallT * (0.65 + 0.55 * fallT);
+        const float pin      = smoothstep(0.0, 0.08, v.uv.y) * (1.0 - smoothstep(0.92, 1.0, v.uv.y));
+        const float xM       = (pos.x + pos.z) * 0.01;
+
+        vec3 side = cross(vec3(0.0, 1.0, 0.0), nDir);
+        const float sLen = length(side);
+        if(sLen>1e-4)
+          side /= sLen;
+
+        float dNdy = 0.0;
+        float dNdx = 0.0;
+
+        if(amp>0.01) {
+          const float angU = localU * 6.2831853;
+          const float ph1 = yWarp * 8.5  - t * spd * 3.8 + phOff + sin(angU + xM * 1.1) * 0.9;
+          const float ph2 = yWarp * 15.5 - t * spd * 6.2 + phOff * 1.7 - cos(angU * 2.0 - xM * 1.8 + t * 0.7) * 0.7;
+          const float ph3 = yWarp * 24.0 - t * spd * 9.0 + phOff * 2.3 + sin(angU * 3.0 + xM * 2.0);
+
+          const float s1  = max(0.5 + 0.5 * sin(ph1), 1e-4);
+          const float s2  = max(0.5 + 0.5 * sin(ph2), 1e-4);
+          const float s3  = max(0.5 + 0.5 * sin(ph3), 1e-4);
+          const float c1  = pow(s1, 1.6) - 0.36;
+          const float c2  = pow(s2, 1.6) - 0.36;
+          const float c3  = pow(s3, 1.6) - 0.36;
+          const float dN  = (c1 * 0.62 + c2 * 0.30 + c3 * 0.08) * amp * pin;
+
+          if(sLen>1e-4) {
+            const float dS = (cos(ph1 * 0.85 + 1.3 + angU) * 0.62 +
+                              sin(ph2 * 0.70 - 0.8) * 0.38) * (amp * 0.28) * pin;
+            pos += side * dS;
+            }
+          pos += nDir * dN;
+
+          const float dc1 = 0.8 * pow(s1, 0.6) * cos(ph1);
+          const float dc2 = 0.8 * pow(s2, 0.6) * cos(ph2);
+          const float dc3 = 0.8 * pow(s3, 0.6) * cos(ph3);
+          const float dyWarpDf = 0.65 + 1.1 * fallT;
+          dNdy += (dc1 * 0.62 * 8.5 + dc2 * 0.30 * 15.5 + dc3 * 0.08 * 24.0) * (amp * 0.00055) * dyWarpDf * pin;
+          dNdx += (dc1 * 0.62 * cos(angU + xM * 1.1) * 2.2 +
+                   dc2 * 0.30 * sin(angU * 2.0 - xM * 1.8 + t * 0.7) * 2.6 +
+                   dc3 * 0.08 * cos(angU * 3.0 + xM * 2.0) * 2.4) * (amp * 0.0014) * pin;
+          }
+
+#if defined(MATERIAL_MAPS)
+#if defined(BINDLESS)
+        nonuniformEXT uint tId = bucketId;
+#else
+        const uint tId = 0u;
+#endif
+        if(hasVat) {
+          // 64-frame (8x8) lossless RGBA16 ST-FLIP 3D fluid Vertex Animation Texture:
+          // each 64x64 cell packs Left stream (32x64) + Right stream (32x64) with half-texel inset.
+          const float fCont  = mod(t * max(wp.vatFps, 1.0), 64.0);
+          const uint  f0     = uint(floor(fCont)) & 63u;
+          const uint  f1     = (f0 + 1u) & 63u;
+          const float fFrac  = fract(fCont);
+          const float sIdx   = mod(strandId, 2.0);
+          const float uVat   = clamp((localU - 0.002) / 0.996, 0.0, 1.0);
+          const float vVat   = fallT;
+          const vec2  c0     = vec2(float(f0 & 7u) * 64.0 + sIdx * 32.0 + 0.5, float(f0 >> 3u) * 64.0 + 0.5) / 512.0;
+          const vec2  c1     = vec2(float(f1 & 7u) * 64.0 + sIdx * 32.0 + 0.5, float(f1 >> 3u) * 64.0 + 0.5) / 512.0;
+          const vec2  tSpan  = vec2(31.0 / 512.0, 63.0 / 512.0);
+
+          const vec2  uvOff  = vec2(uVat, vVat) * tSpan;
+          const vec4  sMix   = mix(textureLod(sampler2D(textureVat[tId], samplerMain), c0 + uvOff, 0.0),
+                                   textureLod(sampler2D(textureVat[tId], samplerMain), c1 + uvOff, 0.0), fFrac);
+          const vec3  vatD   = (sMix.rgb * 2.0 - 1.0) * wp.vatScaleCm * pin;
+          pos += vatD;
+          wfVatSurge = (sMix.a * 2.0 - 1.0) * pin;
+
+          // Dynamic finite-difference VAT surface normal tilt so protruding 3D surges catch real directional sunlight
+          const vec2  offU   = vec2(fract(uVat + 1.0 / 31.0), vVat) * tSpan;
+          const vec2  offV   = vec2(uVat, min(vVat + 1.0 / 63.0, 1.0)) * tSpan;
+          const vec3  vatDu  = (mix(textureLod(sampler2D(textureVat[tId], samplerMain), c0 + offU, 0.0).rgb,
+                                    textureLod(sampler2D(textureVat[tId], samplerMain), c1 + offU, 0.0).rgb, fFrac) * 2.0 - 1.0) * wp.vatScaleCm * pin;
+          const vec3  vatDv  = (mix(textureLod(sampler2D(textureVat[tId], samplerMain), c0 + offV, 0.0).rgb,
+                                    textureLod(sampler2D(textureVat[tId], samplerMain), c1 + offV, 0.0).rgb, fFrac) * 2.0 - 1.0) * wp.vatScaleCm * pin;
+          dNdx += clamp(dot(vatDu - vatD, nDir) / 52.0, -0.48, 0.48);
+          dNdy += clamp(dot(vatDv - vatD, nDir) / 52.0, -0.48, 0.48);
+          }
+
+        if(hasFlow && amp>0.01) {
+          // Real ST-FLIP 3D clump heightfield micro-displacement (packed into wfall_albedo.dds Alpha)
+          const float uOffD    = fract(strandId * 0.381966);
+          const float uTileDA  = max(2.0, floor(wp.detailUvScale * 2.20 + 0.5));
+          const float uTileDB  = max(3.0, floor(wp.detailUvScale * 3.40 + 0.5));
+          const float vScrollA = (fallT / (1.0 + 0.22 * fallT)) * wp.detailUvScale * 3.10 - t * spd * 0.72;
+          const float vScrollB = (fallT / (1.0 + 0.45 * fallT)) * wp.detailUvScale * 4.60 - t * spd * 1.25;
+          const vec2  uvDA     = vec2((localU + uOffD) * uTileDA, vScrollA);
+          const vec2  uvDB     = vec2((localU + uOffD + 0.37) * uTileDB, vScrollB);
+
+          const float hA       = textureLod(sampler2D(textureMain[tId], samplerMain), uvDA, 1.5).a;
+          const float hB       = textureLod(sampler2D(textureMain[tId], samplerMain), uvDB, 1.5).a;
+          const float clumpH   = mix(hA, hB, 0.42) - 0.72;
+          const float clumpEnv = wp.waveScale * 24.0 * smoothstep(0.05, 0.38, fallT) * pin;
+          pos += nDir * (clumpH * clumpEnv);
+
+          const float hAu      = textureLod(sampler2D(textureMain[tId], samplerMain), uvDA + vec2(0.04, 0.0), 1.5).a;
+          const float hAv      = textureLod(sampler2D(textureMain[tId], samplerMain), uvDA + vec2(0.0, 0.04), 1.5).a;
+          dNdx += clamp((hAu - hA) * wp.waveScale * 1.35 * pin, -0.35, 0.35);
+          dNdy += clamp((hAv - hA) * wp.waveScale * 1.15 * pin, -0.35, 0.35);
+          }
+#endif
+
+        vec3 upTan = cross(nDir, sLen>1e-4 ? side : vec3(1.0, 0.0, 0.0));
+        const float uLen = length(upTan);
+        if(uLen>1e-4)
+          upTan /= uLen;
+        normal = normalize(nDir + upTan * clamp(dNdy, -0.62, 0.62)
+                                - (sLen>1e-4 ? side : vec3(0.0)) * clamp(dNdx, -0.52, 0.52));
+        }
+      }
+    }
+#endif
+
 #if defined(MAT_UV)
   shOut.uv     = v.uv;
 #endif
@@ -316,6 +462,10 @@ vec3 processVertexCommon(out Varyings shOut, in Vertex v, uint bucketId, uint in
 
 #if defined(MAT_POSITION)
   shOut.pos    = pos;
+#endif
+
+#if defined(WATERFALL) && (MESH_TYPE!=T_PFX)
+  shOut.vatSurge = wfVatSurge;
 #endif
 
 #if defined(MAT_COLOR)

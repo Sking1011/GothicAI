@@ -4,6 +4,7 @@
 // std140, because uniform buffer
 // the houses the scene block carries (HouseLights::MaxHouses, common/graphics/houselights.h)
 const int HOUSE_MAX = 32;
+const int WET_ZONE_MAX = 16;
 
 struct SceneDesc {
   mat4  viewProject;
@@ -79,6 +80,10 @@ struct SceneDesc {
   // xyz the box's centre and w the cosine of its yaw; xyz its half size and w the sine; x the bedtime
   vec4  house[3*HOUSE_MAX];
   uint  grassGroundParts; // `grass ground <mask>` of the bench
+  uint  wetZoneCount;     // smooth per-pixel rock/shore wetness zones (WetZones, graphics/wetzones.h)
+  uint  wetZonePad0;
+  uint  wetZonePad1;
+  vec4  wetZone[2*WET_ZONE_MAX];
   };
 
 // bench `vsm study <bits>`: the shadow test on a mesh's facets (reports/render-features/2026-11-11-facet-shards)
@@ -228,6 +233,41 @@ struct Bucket {
                         // +i; VSM_NO_SPHERES (0xFFFFFFFF) for none (vsm_cull_meshlets.comp)
   uint  treeHiZFirst;   // range of rest boxes for the tree's material and visual GLB (materials/tree_hiz_bounds.glsl)
   uint  treeHiZCount;
+  uint  waterId;        // index into WaterParams[] SSBO (0 = legacy/default)
+  };
+
+const uint WF_HAS_FLOW   = 1u << 0;
+const uint WF_WATERFALL  = 1u << 1;
+const uint WF_STREAM     = 1u << 2;
+const uint WF_HAS_NORMAL = 1u << 3;
+const uint WF_HAS_VAT    = 1u << 4;
+
+// Mirrors WaterMaterial::GpuParams (graphics/watermaterial.h), 80 bytes std430.
+struct WaterParams {
+  float flowSpeed;
+  float flowDistort;
+  float detailUvScale;
+  float softEdgeCm;
+
+  float waveScale;
+  float foamStrength;
+  float roughness;
+  float indoorSkyVis;
+
+  float absorptionR;
+  float absorptionG;
+  float absorptionB;
+  float absorptionDepthCm;
+
+  float refraction;
+  float opacity;
+  uint  flags;
+  float curlWarp;
+
+  float boilHeightCm;
+  float foamScatter;
+  float vatScaleCm;
+  float vatFps;
   };
 
 #endif

@@ -144,6 +144,9 @@ class DrawCommands {
       L_FringeNormal = 24,
       L_FringeOrm    = 25,
       L_GrassBorder  = 26, // the meadows' borders with a verge, bindless only (shader/grass/grass_border.glsl)
+      L_WaterParams  = 27, // WaterParams[] SSBO for water and waterfall v2 (graphics/watermaterial.h)
+      L_Irradiance   = 28, // sky irradiance LUT (3x2 RGBA32F)
+      L_WaterVat     = 29, // RGBA16 lossless ST-FLIP 3D fluid VAT atlas for waterfall v2
       L_VsmPages   = L_Shadow0,
       L_Lights     = L_Shadow1,
       };

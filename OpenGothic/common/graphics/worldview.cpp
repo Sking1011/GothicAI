@@ -582,6 +582,7 @@ WorldView::WorldView(std::pair<Vec3,Vec3> bounds, std::string_view skyPreset)
     return true;
     });
   sGlobal.setHouses(houses.houses());
+  sGlobal.setWetZones(WetZones::load(worldContent));
   // A scene without a single lamp still binds the (empty) light buffer: VSM visibility reads it unconditionally
   sGlobal.lights = &gLights.lightsSsbo();
   }
@@ -783,6 +784,10 @@ void WorldView::setSceneImages(const Tempest::Texture2d& clr, const Tempest::Tex
 
 void WorldView::setFog(const Tempest::StorageImage& lut, const Tempest::StorageImage& lutMs) {
   sGlobal.setFog(&lut, &lutMs);
+  }
+
+void WorldView::setIrradianceLut(const Tempest::StorageImage& lut) {
+  sGlobal.setIrradianceLut(&lut);
   }
 
 void WorldView::setWindEnabled(bool enabled, uint64_t period) {

@@ -12,6 +12,7 @@
 #include "graphics/grass/grassparams.h"
 #include "graphics/grass/grasstrack.h"
 #include "graphics/windowglow.h"
+#include "graphics/watermaterial.h"
 
 class Material final {
   public:
@@ -24,6 +25,7 @@ class Material final {
       Solid,
       AlphaTest,
       Water,
+      Waterfall,
       Ghost,
       Multiply,
       Multiply2,
@@ -89,6 +91,7 @@ class Material final {
     const Tempest::Texture2d* tex=nullptr;
     const Tempest::Texture2d* normal=nullptr;
     const Tempest::Texture2d* orm=nullptr;
+    const Tempest::Texture2d* waterVat=nullptr;
     float                     uvScale          = 1.f;
     float                     antitileCell     = 1.f;
     Antitile                  antitile         = Antitile::Off;
@@ -113,6 +116,7 @@ class Material final {
     Grass::Params             grass;                   // a ground that grows grass (materials.json): BK_GRASS
     Layers                    layers;                  // its own two layers, or a verge's (materials.json): BK_GROUND, BK_VERGE
     WindowGlow::Params        window;                  // the glow is a window's (materials.json): BK_WINDOW
+    WaterMaterial::Params     water;                   // "water": water/waterfall v2 params (graphics/watermaterial.h)
     float                     envMapping       = 0;
 
     bool operator == (const Material& other) const;
@@ -133,7 +137,7 @@ class Material final {
     bool hasUvAnimation()        const { return texAniMapDirPeriod!=Tempest::Point(0); }
     // the weight of the TAA reactive mask of a translucent mesh (graphics plan 1v): 1 when its texture changes by
     // itself (frames or scrolling UV: waterfalls, a barrier, a mesh flame), 0 for still glass and cobwebs
-    float taaReactive()          const { return hasFrameAnimation() || hasUvAnimation() ? 1.f : 0.f; }
+    float taaReactive()          const { return alpha==Waterfall || hasFrameAnimation() || hasUvAnimation() ? 1.f : 0.f; }
     bool isTesselated()          const { return isTesselated(alpha);                   }
     bool isForwardShading()      const { return isForwardShading(alpha);               }
     bool isSceneInfoRequired()   const { return isSceneInfoRequired(alpha);            }

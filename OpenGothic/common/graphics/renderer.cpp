@@ -20,6 +20,7 @@
 #include <limits>
 
 #include "graphics/foliagewind.h"
+#include "graphics/watermaterial.h"
 #include "graphics/grasscontact.h"
 #include "graphics/grass/grassparams.h"
 #include "graphics/meshlevels.h"
@@ -336,6 +337,16 @@ void Renderer::setupSettings() {
     if(logged!=int(FoliageWind::enabled())) {
       logged = int(FoliageWind::enabled());
       Log::i("render: foliage = ", logged, " (1 wind, 2 light, 3 both)");
+      }
+  }
+  // Water & waterfall v2 (reports/engine/2026-12-waterfall-st-flip): [INTERNAL] waterV2=0 or OPENGOTHIC_WATER_V2=0
+  // restores legacy water/waterfall classification and rendering.
+  {
+    WaterMaterial::syncSetting(::Settings::getI("INTERNAL","waterV2")!=0);
+    static int logged = -1;
+    if(logged!=int(WaterMaterial::enabled())) {
+      logged = int(WaterMaterial::enabled());
+      Log::i("render: waterV2 = ", logged);
       }
   }
   // The grass round the camera (reports/engine/2026-11-14-grass-system): [INTERNAL] grass=0|1|2, 2 by default;
@@ -686,6 +697,7 @@ void Renderer::prepareUniforms(WorldView& wview) {
   wview.setGbuffer(textureCast<const Texture2d&>(gbufDiffuse), textureCast<const Texture2d&>(gbufNormal));
   wview.setSceneImages(textureCast<const Texture2d&>(sceneOpaque), textureCast<const Texture2d&>(sceneDepth), zbuffer);
   wview.setFog(sky.fogLut3D, sky.fogLut3DMs);
+  wview.setIrradianceLut(sky.irradianceLut);
   wview.setWindEnabled(settings.zWindEnabled, settings.windPeriod);
   if(auto* physics = GameServices::inst().physicsWorld())
     wview.setClothWind(physics->clothEnabled(),physics->cloth().windScale());
@@ -1123,6 +1135,9 @@ void Renderer::draw(Tempest::Attachment& result, Encoder<CommandBuffer>& cmd, ui
   // the eye's meter after the opaque surfaces and the fog, before the translucent ones, particles and water: no fire or
   // effect in the measure (renderer_eye.cpp, step-2-shade.md «Замер по правилам индустрии»)
   drawEyeMeter(cmd, fId, wview);
+  // Post-water, post-fog scene snapshot so Translucent (mainWaterfall, T_PFX) sees the lake water surface in sceneDepth
+  // and already-fogged water/background in sceneColor.
+  stashSceneAux(cmd);
 
   FrameProfile::Scope translucentTiming(FrameProfile::Zone::EncodeWater);
   // the TAA reactive mask is the second attachment: each translucent pipeline writes it under its own blend

@@ -426,12 +426,28 @@ void waterTorch(Water& state,World& world,Npc& player) {
   }
 
 void prepareWaterFixture(Water& state,const WaterContext& context,World& world,Npc& player,std::string_view mode) {
-  if(state.ready || (mode!="deep" && mode!="shallow" && mode!="perf" && mode!="wind")) {
-    arenaAbort("water setup expects a fresh fixture and deep, shallow, perf or wind");return;
+  if(state.ready || (mode!="deep" && mode!="shallow" && mode!="perf" && mode!="wind" && mode!="xardas")) {
+    arenaAbort("water setup expects a fresh fixture and deep, shallow, perf, wind or xardas");return;
     }
-  const bool shallow=mode=="shallow",perf=mode=="perf",harbourOnly=mode=="wind";
+  const bool shallow=mode=="shallow",perf=mode=="perf",harbourOnly=mode=="wind",xardas=mode=="xardas";
   std::vector<Vec3> places;
-  if(!waterFindSite(state,world,shallow,perf?30u:harbourOnly?1u:7u,places,harbourOnly)) {
+  if(xardas) {
+    // Pilot waterfall plunge pool under Xardas's tower (NEWWORLD/4,-4,5,-4).
+    const Vec3 probe(31180.f, 4080.f, -23080.f);
+    const auto wRay = world.physic()->waterRay(probe + Vec3(0, 200.f, 0), 600.f);
+    const float wy = wRay.hasCol ? wRay.wdepth : 3978.f;
+    state.waypoint  = "NW_XARDAS_TOWER_WATERFALL_01";
+    state.center    = Vec3(31180.f, wy, -23080.f);
+    state.direction = Vec3(0.2423f, 0.f, 0.9702f); // ST-FLIP +flow_xy in Gothic XZ
+    // Place barrel & crate right in the plunge cauldron, and hero swimming right in front of the boil.
+    places = {
+      Vec3(31050.f, wy, -23060.f), // crate
+      Vec3(31240.f, wy, -23090.f), // barrel
+      Vec3(31160.f, wy, -22960.f), // table (unused in xardas)
+      };
+    state.dry = Vec3(31140.f, wy - 115.f, -22900.f);
+    }
+  else if(!waterFindSite(state,world,shallow,perf?30u:harbourOnly?1u:7u,places,harbourOnly)) {
     arenaAbort(shallow?"water fixture cannot find seven real shallow-water positions":
                        "water fixture cannot find a sufficiently deep unobstructed stock-world water area");return;
     }
@@ -462,6 +478,7 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
     }
   else for(const std::string name:{"crate","barrel","table"}) {
     if(harbourOnly && name!="barrel")continue;
+    if(xardas && name=="table")continue;
     // The lightest barrel material wins, as before. Wooden barrels of every
     // mesh share 0.03 x 700 = 21 kg/m3, so an exact comparison was decided by
     // float rounding: ARM and x86 picked different barrels. Densities within
@@ -498,7 +515,7 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
     if(selected[i].className=="barrel")state.barrelZen=selected[i].zenId;
     if(selected[i].className=="crate")state.crateZen=selected[i].zenId;
     }
-  if(!perf && !harbourOnly) {
+  if(!perf && !harbourOnly && !xardas) {
     const auto* catalog=baseNativeCatalog();
     if(!catalog) {arenaAbort("water fixture requires a native item catalog");return;}
     const char* symbols[]{"ITRW_ARROW","ITMW_1H_SLD_SWORD","ITMI_STONE","ITMI_LUTE"};
@@ -543,6 +560,10 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
     // Keep the optical path over open water, above the shore's reeds.
     context.cam=C_Water;state.cameraTarget=state.center;
     lookFrom(state.center+state.direction*200.f+Vec3(0,1000,0),state.center);
+    }
+  else if(xardas) {
+    state.swim=true;state.heroLast=player.position();
+    lookFrom(Vec3(31550.f, 4480.f, -21750.f), Vec3(31080.f, 4050.f, -23000.f));
     }
   else
     lookFrom(state.center-state.direction*600.f+Vec3(300,360,0),state.center+Vec3(0,25,0));

@@ -1,0 +1,24 @@
+# Block B physics acceptance: real ST-FLIP 3D velocity field pushing floating barrel, crate, and swimming hero
+# outward from Xardas's Tower waterfall plunge pool (NEWWORLD/4,-4,5,-4).
+# Run paired:
+#   OPENGOTHIC_WATER_V2=0 ... scripts/bench.sh waterfall-xardas-physics <out_off>
+#   OPENGOTHIC_WATER_V2=1 ... scripts/bench.sh waterfall-xardas-physics <out_on>
+# @timeout 120
+seed 73016
+cheat god
+release all
+set time 12 0
+movable on
+water on
+overlay off
+goto NW_XARDAS_TOWER_WATERFALL_01
+wait 600
+water setup xardas
+water checkpoint t0
+shot physics-t0
+rec waterfall-drift
+wait 4500
+water checkpoint t1
+shot physics-t1
+stop
+physics stats

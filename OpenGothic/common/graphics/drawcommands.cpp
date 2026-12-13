@@ -217,23 +217,36 @@ void DrawCommands::setBindings(Tempest::Encoder<CommandBuffer>& cmd, const DrawC
     cmd.setBinding(L_Sampler, smp);
     }
 
+  const bool waterPass = (cx.alpha==Material::Water || cx.alpha==Material::Waterfall);
   if(Shaders::options().doMaterialMaps && v==SceneGlobals::V_Main &&
-     (cx.alpha==Material::Solid || cx.alpha==Material::AlphaTest)) {
+     (cx.alpha==Material::Solid || cx.alpha==Material::AlphaTest || waterPass)) {
     if(cx.isBindless()) {
       cmd.setBinding(L_Normal, buckets.normals());
       cmd.setBinding(L_Orm, buckets.orm());
-      if(cx.type==Landscape)
+      if(waterPass)
+        cmd.setBinding(L_WaterVat, buckets.waterVats());
+      if(cx.type==Landscape && !waterPass)
         cmd.setBinding(L_GrassBorder, scene.grassBorder!=nullptr ? *scene.grassBorder : scene.grassBorderNone);
       } else {
       cmd.setBinding(L_Normal, bx.mat.normal!=nullptr ? *bx.mat.normal : Resources::fallbackTexture());
       cmd.setBinding(L_Orm, bx.mat.orm!=nullptr ? *bx.mat.orm : Resources::fallbackTexture());
-      const auto& f = bx.mat.fringe;
-      const bool  on = bx.mat.hasFringe();
-      cmd.setBinding(L_FringeMain,   on ? *f.albedo : Resources::fallbackTexture());
-      cmd.setBinding(L_FringeNormal, on ? *f.normal : Resources::fallbackTexture());
-      cmd.setBinding(L_FringeOrm,    on ? *f.orm    : Resources::fallbackTexture());
+      if(waterPass)
+        cmd.setBinding(L_WaterVat, bx.mat.waterVat!=nullptr ? *bx.mat.waterVat : Resources::fallbackTexture());
+      if(!waterPass) {
+        const auto& f = bx.mat.fringe;
+        const bool  on = bx.mat.hasFringe();
+        cmd.setBinding(L_FringeMain,   on ? *f.albedo : Resources::fallbackTexture());
+        cmd.setBinding(L_FringeNormal, on ? *f.normal : Resources::fallbackTexture());
+        cmd.setBinding(L_FringeOrm,    on ? *f.orm    : Resources::fallbackTexture());
+        }
       }
     }
+  if(v==SceneGlobals::V_Main && waterPass)
+    cmd.setBinding(L_WaterParams, buckets.waterParams());
+
+  if(v==SceneGlobals::V_Main &&
+     (cx.alpha==Material::Transparent || cx.alpha==Material::Water || cx.alpha==Material::Waterfall))
+    cmd.setBinding(L_Irradiance, *scene.irradianceLut);
 
   if(v==SceneGlobals::V_Main && cx.isShadowmapRequired()) {
     cmd.setBinding(L_Shadow0, *scene.shadowMap[0], Resources::shadowSampler());

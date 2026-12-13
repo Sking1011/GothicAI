@@ -18,6 +18,8 @@
 #endif
 #endif
 #include "water/gerstner_wave.glsl"
+#include "water/water_flow.glsl"
+#include "water/water_boil.glsl"
 #include "lighting/shadow_sampling.glsl"
 #include "lighting/tonemapping.glsl"
 #include "lighting/material_brdf.glsl"
@@ -91,8 +93,8 @@ layout(location = 0) out vec4 outColor;
 
 // The TAA reactive mask (graphics plan 1v, Renderer::taa.reactive): the second attachment of the translucent pass,
 // R8. The pass blends it as the colour: the alpha of this output weighs it (Shaders::materialPipeline)
-#if (defined(FORWARD) || (defined(EMISSIVE) && !defined(MULTIPLY)) || defined(GHOST)) && !defined(DEPTH_ONLY) && \
-    !defined(GBUFFER) && !defined(WATER)
+#if (defined(FORWARD) || (defined(EMISSIVE) && !defined(MULTIPLY)) || defined(GHOST) || defined(WATERFALL)) && \
+    !defined(DEPTH_ONLY) && !defined(GBUFFER) && !defined(WATER)
 #define TAA_REACTIVE
 layout(location = 1) out vec4 outReactive;
 #if (MESH_TYPE==T_PFX)
@@ -102,6 +104,7 @@ layout(push_constant, std430) uniform PushPfx {
                      // of a haze (GHOST, mainHaze): its largest shift, cm
   float hdrInvRange; // 1/(to - from); 0: off. Of a haze: one over its noise cell, 1/cm
   float hdrEdge;
+  float softDepth;   // soft particle depth fade distance in cm (default 15.0)
   } pushPfx;
 #endif
 #endif
@@ -112,7 +115,7 @@ layout(push_constant, std430) uniform Push {
   } push;
 #endif
 
-#if defined(WATER) || defined(GHOST)
+#if defined(WATER) || defined(WATERFALL) || defined(GHOST)
 float unproject(float depth) {
   mat4 projInv = scene.projectInv;
   vec4 o;
@@ -202,11 +205,7 @@ float sunShadow(const vec3 pos, const vec3 normal) {
   }
 #endif
 
-#if defined(FORWARD)
-float lambert(const vec3 normal) {
-  return clamp(dot(scene.sunDir,normal), 0.0, 1.0);
-  }
-
+#if (defined(FORWARD) || defined(WATER) || defined(WATERFALL)) && !defined(DEPTH_ONLY)
 float henyeyGreenstein(float cosTheta, float g) {
   //g = clamp(g, -0.99, 0.99);
   float g2 = g * g;
@@ -214,21 +213,117 @@ float henyeyGreenstein(float cosTheta, float g) {
   return (1.0 - g2) / (4.0 * M_PI * pow(denom, 1.5));
   }
 
+float computeNightWeight() {
+  const float sunLum = dot(scene.sunColor, vec3(0.2126, 0.7152, 0.0722));
+  const float lowSun = 1.0 - clamp(sunLum * 0.002, 0.0, 1.0);
+  return clamp(max(scene.isNight, lowSun), 0.0, 1.0);
+  }
+
+vec3 physicalSkyFill(vec3 irr, float nightWeight) {
+  const float lum = dot(irr, vec3(0.2126, 0.7152, 0.0722));
+  const vec3 silverCool = vec3(lum) * vec3(0.86, 0.92, 1.04);
+  const vec3 res = mix(irr, silverCool, 0.90 * nightWeight);
+  return mix(res, min(res, vec3(max(lum, 0.0) * 1.15)), nightWeight);
+  }
+
+vec3 physicalNightFill(vec3 n, float nightWeight) {
+  const float moonLum = dot(NightAmbient, vec3(0.2126, 0.7152, 0.0722)) * Fd_Lambert;
+  const vec3  silver  = vec3(moonLum) * vec3(0.84, 0.91, 1.04) * 0.40;
+  return silver * (n.y * 0.25 + 0.75) * nightWeight;
+  }
+
+// Subtle physically gated primary sunlit rainbow in waterfall mist/aerosol (anti-solar cone ~40..42.5 deg).
+// Active ONLY in daytime direct sunlight (nightW < 0.08, shadow > 0.35, sun elevation 7..52 deg).
+vec3 mistRainbow(vec3 worldPos, float shadow, float nightW) {
+  const float dayGate = (1.0 - smoothstep(0.02, 0.12, nightW)) * smoothstep(0.32, 0.75, shadow) *
+                        smoothstep(0.10, 0.22, scene.sunDir.y) * (1.0 - smoothstep(0.72, 0.88, scene.sunDir.y));
+  if(dayGate<=0.002)
+    return vec3(0.0);
+  const vec3  rayDir  = normalize(worldPos - scene.camPos);
+  const float antiCos = dot(rayDir, -scene.sunDir);
+  // Primary bow centered around cos(41.5 deg) = 0.749, broadened for polydisperse waterfall spray
+  const float t       = clamp((antiCos - 0.718) / (0.776 - 0.718), 0.0, 1.0);
+  const float env     = smoothstep(0.0, 0.28, t) * (1.0 - smoothstep(0.72, 1.0, t));
+  if(env<=0.002)
+    return vec3(0.0);
+  const vec3 spec = vec3(
+    smoothstep(0.05, 0.45, 1.0 - t) * 0.95 + smoothstep(0.70, 0.95, t) * 0.30,
+    sin(t * 3.14159265) * 0.90,
+    smoothstep(0.25, 0.85, t) * 0.95
+  );
+  return scene.sunColor * spec * (dayGate * env * 0.085 * Fd_Lambert);
+  }
+#endif
+
+#if defined(FORWARD)
+float lambert(const vec3 normal) {
+  return clamp(dot(scene.sunDir,normal), 0.0, 1.0);
+  }
+
+#if (MESH_TYPE==T_PFX) && defined(FORWARD) && defined(MATERIAL_MAPS)
+// 6-Way Volumetric Lightmap evaluation (R=+X, G=+Y, B=+Z in posL; R=-X, G=-Y, B=-Z in negL)
+float eval6WayDir(vec3 dirWorld, vec3 R, vec3 U, vec3 F, vec3 posL, vec3 negL) {
+  const vec3 d = vec3(dot(dirWorld, R), dot(dirWorld, U), dot(dirWorld, F));
+  return dot(max(d, vec3(0.0)), posL) + dot(max(-d, vec3(0.0)), negL);
+  }
+
+vec3 diffuseLight6Way(vec3 posL, vec3 negL) {
+  const vec3  R      = normalize(shInp.pfxRight);
+  const vec3  U      = normalize(shInp.pfxUp);
+  const vec3  F      = normalize(shInp.normal);
+  const float shadow = sunShadow(shInp.pos, F);
+
+  const vec3  fromCam = normalize(shInp.pos - scene.camPos);
+  const float cosT    = dot(fromCam, scene.sunDir);
+  const float mie     = 0.72 * henyeyGreenstein(cosT, 0.65) + 0.28 * henyeyGreenstein(cosT, -0.35);
+  const float nightW  = computeNightWeight();
+
+  // Direct sun with real 6-Way directional self-shadowing + Mie forward scattering
+  const float sun6    = eval6WayDir(scene.sunDir, R, U, F, posL, negL);
+  const float sunTerm = sun6 * 1.18 * Fd_Lambert + mie * (0.42 + 0.58 * sun6) * 1.35;
+  const vec3  lcolor  = scene.sunColor * sunTerm * mix(0.18, 1.0, shadow);
+
+  // 6-Way Sky Hemisphere Irradiance: bright sunlit/sky-lit top crest + cool self-shadowed underside!
+  const float wUp     = eval6WayDir(vec3(0.0,  1.0, 0.0), R, U, F, posL, negL);
+  const float wDn     = eval6WayDir(vec3(0.0, -1.0, 0.0), R, U, F, posL, negL);
+  const float wSide   = 0.5 * (eval6WayDir(R, R, U, F, posL, negL) + eval6WayDir(-R, R, U, F, posL, negL));
+  const vec3  irrUp   = sampleSkyIrradiance(vec3(0.0,  1.0, 0.0));
+  const vec3  irrSide = sampleSkyIrradiance(F);
+  const vec3  irrDn   = sampleSkyIrradiance(vec3(0.0, -1.0, 0.0));
+  const vec3  skyRaw  = irrUp * (wUp * 0.62) + irrSide * (wSide * 0.34) + irrDn * (wDn * 0.16);
+  const vec3  sky     = physicalSkyFill(skyRaw, nightW);
+
+  const float ao6     = clamp(0.45 + 0.55 * (wUp * 0.65 + wSide * 0.35), 0.32, 1.15);
+  const vec3  ambient = scene.ambient * ao6 +
+                        mix((F.y * 0.25 + 0.75) * NightAmbient * Fd_Lambert * ao6,
+                            physicalNightFill(F, nightW) * ao6, nightW);
+  return (lcolor + ambient + sky + mistRainbow(shInp.pos, shadow, nightW));
+  }
+#endif
+
 vec3 diffuseLight(float a) {
   vec3  norm   = normalize(shInp.normal);
-#if (MESH_TYPE==T_PFX)
-  vec3  view   = normalize(shInp.pos - scene.camPos);
-  float light  = henyeyGreenstein(-dot(view,scene.sunDir), a*0.63);
-#else
-  float light  = lambert(norm);
-#endif
   float shadow = sunShadow(shInp.pos, norm);
+#if (MESH_TYPE==T_PFX)
+  const vec3  fromCam = normalize(shInp.pos - scene.camPos);
+  const float cosT    = dot(fromCam, scene.sunDir);
+  const float mie     = 0.72 * henyeyGreenstein(cosT, 0.65) + 0.28 * henyeyGreenstein(cosT, -0.35);
+  const float light   = mie * 1.8 + 0.22 * Fd_Lambert;
+  const float nightW  = computeNightWeight();
 
-  vec3  lcolor  = scene.sunColor * light * shadow;
-  vec3  ambient = scene.ambient + (norm.y*0.25+0.75) * NightAmbient * Fd_Lambert;
-  vec3  sky     = vec3(0); // TODO: irradiance
-
-  return (lcolor + ambient + ambient);
+  const vec3  lcolor  = scene.sunColor * light * shadow;
+  const vec3  skyIrr  = mix(sampleSkyIrradiance(vec3(0.0, 1.0, 0.0)), sampleSkyIrradiance(norm), 0.5) * 0.85;
+  const vec3  sky     = physicalSkyFill(skyIrr, nightW);
+  const vec3  ambient = scene.ambient + mix((norm.y * 0.25 + 0.75) * NightAmbient * Fd_Lambert,
+                                            physicalNightFill(norm, nightW), nightW);
+  return (lcolor + ambient + sky);
+#else
+  const float light   = lambert(norm);
+  const vec3  lcolor  = scene.sunColor * light * shadow;
+  const vec3  ambient = scene.ambient + (norm.y * 0.25 + 0.75) * NightAmbient * Fd_Lambert;
+  const vec3  sky     = sampleSkyIrradiance(norm) * 0.8;
+  return (lcolor + ambient + sky);
+#endif
   }
 
 vec4 dbgLambert() {
@@ -238,7 +333,7 @@ vec4 dbgLambert() {
   }
 #endif
 
-#if defined(MATERIAL_MAPS) && defined(MAT_UV) && (MESH_TYPE!=T_PFX) && !defined(WATER)
+#if defined(MATERIAL_MAPS) && defined(MAT_UV) && (MESH_TYPE!=T_PFX) && !defined(WATER) && !defined(WATERFALL)
 #define ANTITILE_MATERIAL 1
 #include "material_projection.glsl"
 
@@ -442,11 +537,28 @@ vec4 diffuseTex() {
     // The material flag is uniform within the primitive (flat bucketId).
     tex = texture(sampler2D(textureMain[tId], samplerMain),uv,scene.mipBias);
 #else
+#if (MESH_TYPE==T_PFX) && defined(FORWARD) && defined(MATERIAL_MAPS)
+  vec4 tex;
+  if(shInp.flip.z>=0.0) {
+    // Optical-Flow Motion Vector flipbook interpolation (mv.x in normal.a, mv.y in orm.a, max +/-8 px / 1024)
+    const float bl  = shInp.flip.z;
+    const vec2  mv0 = (vec2(texture(sampler2D(textureNormal[tId], samplerMain), uv,          scene.mipBias).a,
+                            texture(sampler2D(textureOrm[tId],    samplerMain), uv,          scene.mipBias).a) * 2.0 - 1.0) * (8.0 / 1024.0);
+    const vec2  mv1 = (vec2(texture(sampler2D(textureNormal[tId], samplerMain), shInp.flip.xy, scene.mipBias).a,
+                            texture(sampler2D(textureOrm[tId],    samplerMain), shInp.flip.xy, scene.mipBias).a) * 2.0 - 1.0) * (8.0 / 1024.0);
+    const vec4  t0  = texture(sampler2D(textureMain[tId], samplerMain), uv - mv0 * bl,                  scene.mipBias);
+    const vec4  t1  = texture(sampler2D(textureMain[tId], samplerMain), shInp.flip.xy + mv1 * (1.0 - bl), scene.mipBias);
+    tex = mix(t0, t1, bl);
+    } else {
+    tex = texture(sampler2D(textureMain[tId], samplerMain), uv, scene.mipBias);
+    }
+#elif (MESH_TYPE==T_PFX)
   vec4 tex = texture(sampler2D(textureMain[tId], samplerMain),uv,scene.mipBias);
-#endif
-#if (MESH_TYPE==T_PFX)
   if(shInp.flip.z>=0.0)
     tex = mix(tex, texture(sampler2D(textureMain[tId], samplerMain), shInp.flip.xy, scene.mipBias), shInp.flip.z);
+#else
+  vec4 tex = texture(sampler2D(textureMain[tId], samplerMain),uv,scene.mipBias);
+#endif
 #endif
 
 #if !defined(SIMPLE_MAT)
@@ -458,8 +570,7 @@ vec4 diffuseTex() {
   }
 #endif
 
-#if defined(GBUFFER) && !defined(HISTORY_DEPTH)
-#if defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX)
+#if defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX) && ((defined(GBUFFER) && !defined(HISTORY_DEPTH)) || defined(WATER) || defined(WATERFALL))
 vec3 mappedNormal(vec3 normal, vec3 dpdx, vec3 dpdy, vec2 duvdx, vec2 duvdy, vec3 tangentNormal) {
   // Cotangent frame: Gothic meshes have no stored tangents. This also follows
   // mirrored UVs and uses the same scaled coordinates as all three textures.
@@ -479,6 +590,10 @@ vec3 mappedNormal(vec3 normal, vec3 dpdx, vec3 dpdy, vec2 duvdx, vec2 duvdy, vec
   vec3 tangentNormal = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy,xy))));
   return mappedNormal(normal, dpdx, dpdy, duvdx, duvdy, tangentNormal);
   }
+#endif
+
+#if defined(GBUFFER) && !defined(HISTORY_DEPTH)
+#if defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX)
 
 vec2 antitileSlope(uint tId, AntitileCell cell) {
 #if defined(BINDLESS)
@@ -780,7 +895,12 @@ vec4 fogOwnDepth() {
 float softParticle() {
   const float behind = linearDepth(texelFetch(gbufferDepth, ivec2(gl_FragCoord.xy), 0).r, scene.clipInfo);
   const float own    = linearDepth(gl_FragCoord.z, scene.clipInfo);
-  const float touch  = clamp((behind-own)/SoftParticleDepth, 0.0, 1.0);
+#if (MESH_TYPE==T_PFX)
+  const float fadeDepth = max(pushPfx.softDepth, 1.0);
+#else
+  const float fadeDepth = SoftParticleDepth;
+#endif
+  const float touch  = clamp((behind-own)/fadeDepth, 0.0, 1.0);
   const float near   = clamp((own-SoftParticleNear.x)/(SoftParticleNear.y-SoftParticleNear.x), 0.0, 1.0);
   return touch*touch*(3.0-2.0*touch) * near;
   }
@@ -807,7 +927,30 @@ void mainForward(vec4 t) {
 #endif
 
   const vec3 albedo = textureAlbedo(color.rgb);
+#if (MESH_TYPE==T_PFX) && defined(MATERIAL_MAPS)
+  vec3 posL, negL;
+  if(shInp.flip.z>=0.0) {
+    const float bl  = shInp.flip.z;
+    const vec4  n0r = texture(sampler2D(textureNormal[0], samplerMain), shInp.uv,      scene.mipBias);
+    const vec4  o0r = texture(sampler2D(textureOrm[0],    samplerMain), shInp.uv,      scene.mipBias);
+    const vec4  n1r = texture(sampler2D(textureNormal[0], samplerMain), shInp.flip.xy, scene.mipBias);
+    const vec4  o1r = texture(sampler2D(textureOrm[0],    samplerMain), shInp.flip.xy, scene.mipBias);
+    const vec2  mv0 = (vec2(n0r.a, o0r.a) * 2.0 - 1.0) * (8.0 / 1024.0);
+    const vec2  mv1 = (vec2(n1r.a, o1r.a) * 2.0 - 1.0) * (8.0 / 1024.0);
+    const vec2  u0  = shInp.uv - mv0 * bl;
+    const vec2  u1  = shInp.flip.xy + mv1 * (1.0 - bl);
+    posL = mix(texture(sampler2D(textureNormal[0], samplerMain), u0, scene.mipBias).rgb,
+               texture(sampler2D(textureNormal[0], samplerMain), u1, scene.mipBias).rgb, bl);
+    negL = mix(texture(sampler2D(textureOrm[0],    samplerMain), u0, scene.mipBias).rgb,
+               texture(sampler2D(textureOrm[0],    samplerMain), u1, scene.mipBias).rgb, bl);
+    } else {
+    posL = texture(sampler2D(textureNormal[0], samplerMain), shInp.uv, scene.mipBias).rgb;
+    negL = texture(sampler2D(textureOrm[0],    samplerMain), shInp.uv, scene.mipBias).rgb;
+    }
+  color = albedo * diffuseLight6Way(posL, negL) * scene.exposure;
+#else
   color = albedo * diffuseLight(alpha) * scene.exposure;
+#endif
 #if (MESH_TYPE==T_PFX)
   // smoke and steam lit by the fires next to them, as light.frag lights a surface
   color += albedo * shInp.pointLight * max(1.0, scene.exposure) * Fd_Lambert * 0.25;
@@ -934,9 +1077,10 @@ void mainGhost(vec4 t) {
 
   vec4 back = textureLod(sceneColor, (fragCoord*0.5+0.5), 0);
 
-  // sceneColor is stashed before the fog pass
-  const vec4 fog = fogOwnDepth();
-  outColor = vec4(mix(back.rgb * color, back.rgb, vec3(0.6))*fog.a + fog.rgb, t.a);
+  // sceneColor is stashed after the fog pass, so back.rgb already carries full-ray distance fog.
+  const vec4 fog    = fogOwnDepth();
+  const vec3 tinted = mix(back.rgb * color, back.rgb, vec3(0.6));
+  outColor = vec4(back.rgb + (tinted - back.rgb) * fog.a, t.a);
 #if defined(TAA_REACTIVE)
   outReactive = vec4(0); // no blending: the refracted scene behind is not reactive
 #endif
@@ -978,8 +1122,8 @@ vec4 underWaterColorDepth(vec3 normal) {
   return vec4(back,length(fragPos1.xyz - shInp.pos.xyz));
   }
 
-vec3 waterScatter(vec3 back, vec3 normal, float len) {
-  vec3  transmittance = waterTransmittance(len);
+vec3 waterScatter(vec3 back, vec3 normal, float len, vec3 absorption, float absorptionDepthCm) {
+  vec3  transmittance = waterAbsorptionTransmittance(len, absorption, absorptionDepthCm);
   // note: less sun light and less obsevable light
   transmittance = transmittance*transmittance;
 
@@ -988,7 +1132,7 @@ vec3 waterScatter(vec3 back, vec3 normal, float len) {
   return (back + scatter*scene.exposure)*transmittance;
   }
 
-vec4 waterShading(vec4 t, const vec3 normal) {
+vec4 waterShading(vec4 t, const vec3 normal, vec3 absorption, float absorptionDepthCm) {
   const bool underWater = (scene.underWater!=0);
 
   const float ior = underWater ? IorAir : IorWater;
@@ -1008,7 +1152,7 @@ vec4 waterShading(vec4 t, const vec3 normal) {
     }
 
   const vec4 back  = underWaterColorDepth(normal);
-  const vec3 color = waterScatter(back.rgb, normal, back.a) * (1.0-f);
+  const vec3 color = waterScatter(back.rgb, normal, back.a, absorption, absorptionDepthCm) * (1.0-f);
   // color = waterColor(color,normal) * WaterAlbedo ;
   return vec4(color,1);
   }
@@ -1017,43 +1161,474 @@ void mainWater(vec4 t) {
   const float waveMaxAmplitude = bucket[bucketId].waveMaxAmplitude;
   const float turbidity        = bucket[bucketId].turbidity;
   const float turbidityDepth   = bucket[bucketId].turbidityDepth;
+  const uint  waterId          = bucket[bucketId].waterId;
   // Water in a pot (it has a turbidity) ripples at the pot's scale: the sea's waves, 25 times smaller and slower.
   const float rippleScale      = turbidity>0.0 ? 25.0 : 1.0;
 
-  vec3 lx = dFdx(shInp.pos), ly = dFdy(shInp.pos);
-  float minLength = max(length(lx),length(ly));
+  const vec3  lx = dFdx(shInp.pos), ly = dFdy(shInp.pos);
+  const float minLength = max(length(lx),length(ly));
 
-  Wave wx = wave(shInp.pos*rippleScale, minLength*rippleScale, waveIterationsHigh, waveAmplitude(waveMaxAmplitude));
+  const vec3  macroN = normalize(shInp.normal);
+  vec3  surfNormal        = macroN;
+  vec3  absorption        = vec3(4.0, 2.0, 1.0);
+  float absorptionDepthCm = 5000.0;
+  float roughness         = turbidity>0.0 ? PotWaterRoughness : WaterRoughness;
+  float flowFoam          = 0.0;
+  float rawFlowFoam       = 0.0;
+  float bowlEdge          = 0.0;
+  float scatterK          = 0.0;
+
+  if(waterId!=0u) {
+    const WaterParams wp = waterParams[waterId];
+    absorption        = vec3(wp.absorptionR, wp.absorptionG, wp.absorptionB);
+    absorptionDepthCm = wp.absorptionDepthCm;
+    roughness         = wp.roughness;
+    scatterK          = wp.foamScatter;
+
+    // Bypass amplitudeMin = 10 cm when WaterParams drives waveScale (0 keeps streams/calm pools flat).
+    const float baseAmp = waveMaxAmplitude>0.0 ? waveMaxAmplitude * 0.5 : 18.0;
+    const float amp     = wp.waveScale * baseAmp;
+    if(amp>0.001) {
+      Wave wx = wave(shInp.pos*rippleScale, minLength*rippleScale, waveIterationsHigh, amp);
+      // Reorient wx.normal (relative to +Y) onto macroN so 3D boil dome & radial wave slopes are preserved.
+      const float mSign = macroN.y<0.0 ? -1.0 : 1.0;
+      const vec3  mN    = macroN * mSign;
+      const vec3  tRnm  = vec3(mN.xz, mN.y + 1.0);
+      const vec3  uRnm  = vec3(-wx.normal.xz, wx.normal.y);
+      const vec3  rRnm  = tRnm * (dot(tRnm, uRnm) / max(tRnm.z, 1e-4)) - uRnm;
+      surfNormal = normalize(vec3(rRnm.x, rRnm.z, rRnm.y)) * mSign;
+      }
+#if defined(MATERIAL_MAPS)
+    const vec2 detailUv = shInp.uv * wp.detailUvScale;
+    const vec2 duvdx    = dFdx(detailUv);
+    const vec2 duvdy    = dFdy(detailUv);
+#if defined(BINDLESS)
+    nonuniformEXT uint tId = bucketId;
+#else
+    const uint tId = 0u;
+#endif
+    vec4 flow = vec4(0.5, 0.5, 0.0, 0.0);
+    if((wp.flags & WF_HAS_FLOW)!=0u) {
+      if(shInp.uv.x>=0.0 && shInp.uv.x<=1.0 && shInp.uv.y>=0.0 && shInp.uv.y<=1.0) {
+        flow        = texture(sampler2D(textureOrm[tId], samplerMain), shInp.uv);
+        rawFlowFoam = clamp(flow.b * wp.foamStrength, 0.0, 1.0);
+        flowFoam    = rawFlowFoam;
+        bowlEdge    = flow.a;
+        if(wp.boilHeightCm>0.001 && bowlEdge>0.001) {
+          const ivec2 flowSz = textureSize(sampler2D(textureOrm[tId], samplerMain), 0);
+          const vec2  uvDx   = dFdx(shInp.uv);
+          const vec2  uvDy   = dFdy(shInp.uv);
+          const float uvDet  = dot(macroN, cross(lx, ly));
+          if(flowSz.x>=4 && flowSz.y>=4 && abs(uvDet)>1e-20) {
+            const float tBoil = float(scene.tickCount32 % 1000000u) * 0.001;
+            const float hPx   = waterBoilUvHeight(textureLodOffset(sampler2D(textureOrm[tId], samplerMain), shInp.uv, 0.0, ivec2( 1,  0)), wp.boilHeightCm, tBoil);
+            const float hMx   = waterBoilUvHeight(textureLodOffset(sampler2D(textureOrm[tId], samplerMain), shInp.uv, 0.0, ivec2(-1,  0)), wp.boilHeightCm, tBoil);
+            const float hPy   = waterBoilUvHeight(textureLodOffset(sampler2D(textureOrm[tId], samplerMain), shInp.uv, 0.0, ivec2( 0,  1)), wp.boilHeightCm, tBoil);
+            const float hMy   = waterBoilUvHeight(textureLodOffset(sampler2D(textureOrm[tId], samplerMain), shInp.uv, 0.0, ivec2( 0, -1)), wp.boilHeightCm, tBoil);
+            const float dhdu  = (hPx - hMx) * 0.5 * float(flowSz.x);
+            const float dhdv  = (hPy - hMy) * 0.5 * float(flowSz.y);
+            const vec3  gu    = cross(ly, macroN) * uvDx.x + cross(macroN, lx) * uvDy.x;
+            const vec3  gv    = cross(ly, macroN) * uvDx.y + cross(macroN, lx) * uvDy.y;
+            vec3 gradH = (gu * dhdu + gv * dhdv) / uvDet;
+            const float gLen  = length(gradH);
+            if(gLen>1.2)
+              gradH *= 1.2 / gLen;
+            surfNormal = normalize(surfNormal - gradH);
+            }
+          }
+        }
+      }
+    if((wp.flags & WF_HAS_NORMAL)!=0u || (wp.flags & WF_HAS_FLOW)!=0u) {
+      vec2 uv0, uv1;
+      float blend;
+      const vec2 flowVel = flow.rg * 2.0 - 1.0;
+      const float phaseNoise = interleavedGradientNoise(floor(shInp.pos.xz * 0.02)) * 0.25;
+      waterDualPhase(detailUv, flowVel, wp.flowSpeed, wp.flowDistort, phaseNoise, uv0, uv1, blend);
+      if((wp.flags & WF_HAS_NORMAL)!=0u) {
+        const vec4 nm0 = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv0, duvdx*scene.mipGradScale, duvdy*scene.mipGradScale);
+        const vec4 nm1 = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv1, duvdx*scene.mipGradScale, duvdy*scene.mipGradScale);
+        const vec2 xy0 = nm0.ag * 2.0 - 1.0;
+        const vec2 xy1 = nm1.ag * 2.0 - 1.0;
+        const float normalWt = (wp.flags & WF_HAS_FLOW)!=0u ? bowlEdge : 1.0;
+        vec2 xy = mix(xy0, xy1, blend) * normalWt;
+        // Outward-propagating plunge-pool ripples driven by ST-FLIP flow direction & core distance (works for 1..N streams)
+        if((wp.flags & WF_HAS_FLOW)!=0u && bowlEdge>0.01) {
+          const float fLen = length(flowVel);
+          if(fLen>0.04) {
+            const vec2  outDir   = flowVel / fLen;
+            const float distCore = 1.0 - bowlEdge;
+            const float tRip     = float(scene.tickCount32 % 1000000u) * 0.001;
+            const float phaseJit = dot(xy0 + xy1, vec2(0.85, -0.75));
+            const float ring     = (cos(distCore * 38.0 - tRip * 7.6 + phaseJit) * 0.62 +
+                                    cos(distCore * 74.0 - tRip * 11.8 - phaseJit * 0.7) * 0.38);
+            const float ringEnv  = smoothstep(0.02, 0.20, bowlEdge) * smoothstep(0.02, 0.16, distCore) * (1.0 - rawFlowFoam * 0.50);
+            xy += outDir * (ring * 0.28 * ringEnv);
+            }
+          }
+        const vec3 tn = vec3(xy, sqrt(max(0.05, 1.0 - min(dot(xy, xy), 0.95))));
+        surfNormal = mappedNormal(surfNormal, lx, ly, duvdx, duvdy, tn);
+        }
+      if(rawFlowFoam>0.001) {
+        // Two-octave lacy Voronoi foam breakup: solid frothy boil at core, crisp lace web & drifting wisps outward.
+        const vec3 fa0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0, duvdx*scene.mipGradScale, duvdy*scene.mipGradScale).rgb;
+        const vec3 fa1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1, duvdx*scene.mipGradScale, duvdy*scene.mipGradScale).rgb;
+        const vec3 fb0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0 * 2.35, duvdx*2.35*scene.mipGradScale, duvdy*2.35*scene.mipGradScale).rgb;
+        const vec3 fb1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1 * 2.35, duvdx*2.35*scene.mipGradScale, duvdy*2.35*scene.mipGradScale).rgb;
+        const float lace = mix(fa0.r, fa1.r, blend);
+        const float fine = mix(fb0.g, fb1.g, blend);
+        const float pat  = lace * 0.72 + fine * 0.28;
+        const float lo   = clamp(0.66 - rawFlowFoam * 0.64, 0.0, 0.74);
+        const float hi   = clamp(lo + 0.20, 0.05, 0.98);
+        const float boilTex = clamp(pat * 0.72 + fine * 0.45, 0.0, 1.0);
+        const float core    = smoothstep(0.58, 0.94, rawFlowFoam) * smoothstep(0.14, 0.72, boilTex) * 0.90;
+        flowFoam = clamp(max(smoothstep(lo, hi, pat) * smoothstep(0.02, 0.20, rawFlowFoam), core), 0.0, 1.0);
+        }
+      }
+#endif
+    } else {
+    Wave wx = wave(shInp.pos*rippleScale, minLength*rippleScale, waveIterationsHigh, waveAmplitude(waveMaxAmplitude));
+    surfNormal = wx.normal;
+    }
 
   if(gl_FrontFacing) {
     // BROKEN: water mesh is two sided
-    wx.normal = -wx.normal;
+    surfNormal = -surfNormal;
     }
 
-  outColor = waterShading(t,wx.normal);
+  outColor = waterShading(t, surfNormal, absorption, absorptionDepthCm);
   const float shadow = scene.underWater==0 ? sunShadow(shInp.pos, normalize(shInp.normal)) : 0.0;
   if(turbidity>0.0) {
     // Water in a pot clouded with ash and fat, or a stew: the material's colour, lit like a surface, over the clear water.
     // With a depth (cm) the cloud thickens with the liquid it is seen through (Beer-Lambert): a stew is clearer at the wall.
     float cloud = turbidity;
     if(turbidityDepth>0.0)
-      cloud *= 1.0 - exp(-underWaterColorDepth(wx.normal).a/turbidityDepth);
-    const vec3  n   = normalize(shInp.normal);
-    const vec3  sun = scene.sunColor * clamp(dot(scene.sunDir,n), 0.0, 1.0) * shadow * Fd_Lambert; // as direct_light.frag
-    const vec3  amb = scene.ambient + (n.y*0.25+0.75) * NightAmbient * Fd_Lambert; // x2 below stands for the sky irradiance
-    outColor.rgb = mix(outColor.rgb, textureAlbedo(t.rgb) * (sun + 2.0*amb) * scene.exposure, cloud);
+      cloud *= 1.0 - exp(-underWaterColorDepth(surfNormal).a/turbidityDepth);
+    const vec3  n      = normalize(shInp.normal);
+    const vec3  sun    = scene.sunColor * clamp(dot(scene.sunDir,n), 0.0, 1.0) * shadow * Fd_Lambert; // as direct_light.frag
+    const float nightW = computeNightWeight();
+    const vec3  sky    = physicalSkyFill(sampleSkyIrradiance(n), nightW) * 0.8;
+    const vec3  amb    = scene.ambient + mix((n.y*0.25+0.75) * NightAmbient * Fd_Lambert, physicalNightFill(n, nightW), nightW);
+    outColor.rgb = mix(outColor.rgb, textureAlbedo(t.rgb) * (sun + amb + sky) * scene.exposure, cloud);
+    }
+  if(rawFlowFoam>0.001 || flowFoam>0.001) {
+    const vec3  n          = surfNormal.y<0.0 ? -surfNormal : surfNormal;
+    const vec3  viewDir    = normalize(shInp.pos - scene.camPos);
+    const float cosT       = dot(viewDir, scene.sunDir);
+    const float mie        = 0.72 * henyeyGreenstein(cosT, 0.65) + 0.28 * henyeyGreenstein(cosT, -0.35);
+    const float nightW     = computeNightWeight();
+    const float wrapSun    = clamp(dot(scene.sunDir, n) * 0.5 + 0.5, 0.0, 1.0);
+    const float foamShadow = mix(shadow, max(shadow, 0.28 + 0.14 * wrapSun),
+                                 smoothstep(0.20, 0.88, flowFoam) * scatterK);
+    const float subShadow  = mix(shadow, max(shadow, 0.24),
+                                 smoothstep(0.10, 0.70, rawFlowFoam) * scatterK);
+    const vec3  sunFoam    = scene.sunColor * (clamp(dot(scene.sunDir, n), 0.0, 1.0) * Fd_Lambert + mie * 0.35) * foamShadow;
+    const vec3  sunSub     = scene.sunColor * (clamp(dot(scene.sunDir, n), 0.0, 1.0) * Fd_Lambert + mie * 0.35) * subShadow;
+    const vec3  skyIrr     = physicalSkyFill(mix(sampleSkyIrradiance(n), sampleSkyIrradiance(vec3(0.0, 1.0, 0.0)), 0.35), nightW);
+    const vec3  amb        = scene.ambient + physicalNightFill(n, nightW);
+    const vec3  incFoam    = (sunFoam + amb + skyIrr * 0.85) * scene.exposure;
+    const vec3  incSub     = (sunSub  + amb + skyIrr * 0.85) * scene.exposure;
+    // Underwater entrained bubbles give a cool turquoise aeration glow around the plunge boil before surface lace.
+    const float bubbleGlow = smoothstep(0.05, 0.60, rawFlowFoam) * 0.56;
+    const vec3  aerateCol  = vec3(0.14, 0.42, 0.46) * incSub;
+    outColor.rgb = mix(outColor.rgb, aerateCol, bubbleGlow);
+    if(flowFoam>0.001) {
+      const vec3 bounceTint = mix(vec3(0.42, 0.64, 0.78), vec3(0.90, 0.94, 0.98), foamShadow);
+      const vec3 foamAlbedo = mix(vec3(0.88, 0.93, 0.96), bounceTint, scatterK);
+      const vec3 foamColor  = foamAlbedo * incFoam;
+      outColor.rgb = mix(outColor.rgb, foamColor, flowFoam * 0.92);
+      }
     }
   if(scene.underWater==0) {
     // Sun glint: the sun reflected by the rippled surface, not in shadow (water_reflection.frag adds only the sky).
     // A sharp GGX lobe over the sun's irradiance: in life it is the brightest thing on the water.
     const vec3 view = normalize(scene.camPos - shInp.pos);
-    const vec3 n    = wx.normal.y<0.0 ? -wx.normal : wx.normal;
-    const vec3 spec = materialSpecular(n, view, scene.sunDir, vec3(WaterF0), turbidity>0.0 ? PotWaterRoughness : WaterRoughness);
-    outColor.rgb += spec * scene.sunColor * max(dot(n, scene.sunDir), 0.0) * shadow * scene.exposure;
+    const vec3 n    = surfNormal.y<0.0 ? -surfNormal : surfNormal;
+    const vec3 spec = materialSpecular(n, view, scene.sunDir, vec3(WaterF0), roughness);
+    outColor.rgb += spec * scene.sunColor * max(dot(n, scene.sunDir), 0.0) * shadow * scene.exposure * (1.0 - flowFoam*0.7);
     }
   outDiffuse.rgb = t.rgb;
   outDiffuse.a   = encodeHintBits();
-  outNormal      = encodeNormal(wx.normal);
+  outNormal      = encodeNormal(surfNormal);
+  }
+#endif
+
+#if defined(WATERFALL)
+// Post-fog translucent waterfall pass (reports/engine/2026-12-waterfall-st-flip & xardas-waterfall):
+// dual-layer gravity-stretched scrolling + dynamic lateral edge erosion + DXT5nm normals +
+// post-water depth intersection fade + skyIrradiance/Mie/SSS + single-pass surface fog + TAA reactive mask.
+void mainWaterfall(vec4 t) {
+  const WaterParams wp = waterParams[bucket[bucketId].waterId];
+  const vec3 dpdx = dFdx(shInp.pos);
+  const vec3 dpdy = dFdy(shInp.pos);
+  const vec3 view = normalize(scene.camPos - shInp.pos);
+
+  vec3 surfN = normalize(shInp.normal);
+  if(dot(surfN, view)<0.0)
+    surfN = -surfN;
+
+#if defined(BINDLESS)
+  nonuniformEXT uint tId = bucketId;
+#else
+  const uint tId = 0u;
+#endif
+
+#if defined(MATERIAL_MAPS)
+  const bool  hasFlow  = (wp.flags & WF_HAS_FLOW)!=0u;
+#else
+  const bool  hasFlow  = false;
+#endif
+  // Per-strand UV decoding (v.uv.x = strandId + clamp(localU, 0.002, 0.998)) gated on WF_HAS_FLOW
+  // so legacy wrapping waterfalls keep continuous UVs across integer boundaries.
+  const float strandId = hasFlow ? floor(shInp.uv.x) : 0.0;
+  const float localU   = hasFlow ? (shInp.uv.x - strandId) : shInp.uv.x;
+  const float uOff     = hasFlow ? fract(strandId * 0.381966) : 0.0;
+
+  // Physically proportional 360-degree seamless UV tiling on volumetric 3D water columns:
+  // Integer horizontal wrap around the full 360 deg perimeter matches vertical texel density 1:1.3
+  // on both front and oblique views with zero seam!
+  const float fallT   = clamp(shInp.uv.y, 0.0, 1.0);
+  const float uTileA  = max(2.0, floor(wp.detailUvScale * 2.85 + 0.5));
+  const float uTileB  = max(3.0, floor(wp.detailUvScale * 4.20 + 0.5));
+  const vec2  uvBaseA = vec2((localU + uOff) * uTileA,        (shInp.uv.y / (1.0 + 0.20 * fallT)) * wp.detailUvScale * 3.45);
+  const vec2  uvBaseB = vec2((localU + uOff + 0.37) * uTileB, (shInp.uv.y / (1.0 + 0.48 * fallT)) * wp.detailUvScale * 5.10);
+  const vec2  duvdxA  = dFdx(uvBaseA);
+  const vec2  duvdyA  = dFdy(uvBaseA);
+  const vec2  duvdxB  = dFdx(uvBaseB);
+  const vec2  duvdyB  = dFdy(uvBaseB);
+
+  vec2  flowVel  = vec2(0.0, 1.0);
+  float flowFoam = clamp(dot(t.rgb, vec3(0.3, 0.59, 0.11)) * wp.foamStrength, 0.0, 1.0);
+  float flowEdge = 1.0;
+
+#if defined(MATERIAL_MAPS)
+  if(hasFlow) {
+    const vec4 flow = textureGrad(sampler2D(textureOrm[tId], samplerMain),
+                                  vec2(localU, shInp.uv.y), dFdx(shInp.uv), dFdy(shInp.uv));
+    flowVel = flow.rg * 2.0 - 1.0;
+    if(dot(flowVel, flowVel)<1e-4)
+      flowVel = vec2(0.0, 1.0);
+    flowFoam = clamp(flow.b * wp.foamStrength, 0.0, 1.0);
+    flowEdge = flow.a;
+    }
+#endif
+
+  vec2 curlOffA = vec2(0.0);
+  vec2 curlOffB = vec2(0.0);
+  if(wp.curlWarp>0.001) {
+    const float tSec     = float(scene.tickCount32 % 1000000u) * 0.001;
+    const float warpGain = wp.curlWarp * smoothstep(0.05, 0.75, fallT);
+    const float spdW     = max(wp.flowSpeed, 0.35);
+
+    // 2pi-periodic long-wavelength organic fluid S-bends around closed 360-degree columns (zero seam!)
+    const float angA     = (localU + uOff) * 6.2831853;
+    const float yWarpA   = shInp.uv.y * 2.4 - tSec * spdW * 0.45;
+    const vec2  curlA1   = vec2(
+      sin(yWarpA * 1.7 + cos(angA + tSec * 0.55)),
+      cos(angA - sin(yWarpA * 1.4 - tSec * 0.42)) * 0.55
+    );
+    const vec2  curlA2   = vec2(
+      sin(yWarpA * 3.1 + cos(angA * 2.0 - tSec * 0.85)),
+      cos(angA * 2.0 - sin(yWarpA * 2.7 + tSec * 0.70)) * 0.55
+    ) * 0.35;
+    curlOffA = (curlA1 + curlA2) * (warpGain * 0.22);
+
+    const float angB     = (localU + uOff + 0.37) * 6.2831853;
+    const float yWarpB   = shInp.uv.y * 2.9 - tSec * spdW * 0.68;
+    const vec2  curlB1   = vec2(
+      sin(yWarpB * 1.8 - cos(angB - tSec * 0.70)),
+      cos(angB + sin(yWarpB * 1.7 + tSec * 0.50)) * 0.55
+    );
+    const vec2  curlB2   = vec2(
+      sin(yWarpB * 3.3 - cos(angB * 2.0 + tSec * 0.95)),
+      cos(angB * 2.0 + sin(yWarpB * 3.0 - tSec * 0.80)) * 0.55
+    ) * 0.35;
+    curlOffB = (curlB1 + curlB2) * (warpGain * 0.26);
+    }
+
+  // 3-Layer Internal Parallax Thickness (Death Stranding / UE5 technique):
+  // Project view ray into the local cotangent frame so fast outer foam streaks glide over
+  // mid-body water clumps and a deeper recessed turbulent under-layer — real optical depth from all angles!
+  vec2 parallaxOff = vec2(0.0);
+  if(hasFlow) {
+    const vec3 pN  = normalize(surfN);
+    const vec3 py  = cross(dpdy, pN);
+    const vec3 px  = cross(pN, dpdx);
+    const vec3 tV  = py * duvdxA.x + px * duvdyA.x;
+    const vec3 bV  = py * duvdxA.y + px * duvdyA.y;
+    const float l2 = max(dot(tV, tV), dot(bV, bV));
+    if(l2 > 1e-18) {
+      const float invL  = inversesqrt(l2);
+      const vec3  tDir  = tV * invL;
+      const vec3  bDir  = bV * invL;
+      const float vDotN = max(abs(dot(view, pN)), 0.34);
+      parallaxOff = clamp(vec2(dot(view, tDir), dot(view, bDir)) / vDotN, vec2(-1.6), vec2(1.6));
+      }
+    }
+
+  vec4  texA   = t;
+  vec4  texB   = t;
+  vec4  texD   = t;
+  vec2  uv0A   = uvBaseA + curlOffA, uv1A = uv0A;
+  vec2  uv0B   = uvBaseB + curlOffB + parallaxOff * 0.022, uv1B = uv0B;
+  vec2  uv0D   = uvBaseA + curlOffA * 0.65 - parallaxOff * 0.095 + vec2(0.19, 0.43), uv1D = uv0D;
+  float blendA = 0.0, blendB = 0.0, blendD = 0.0;
+
+  if(wp.flowSpeed>0.001) {
+    const float distort = max(wp.flowDistort, hasFlow ? 0.0 : 0.45);
+    waterDualPhase(uvBaseA + curlOffA, flowVel, wp.flowSpeed * 0.70, distort, 0.0,  uv0A, uv1A, blendA);
+    waterDualPhase(uvBaseB + curlOffB + parallaxOff * 0.022, flowVel, wp.flowSpeed * 1.25, distort, 0.31, uv0B, uv1B, blendB);
+    waterDualPhase(uvBaseA + curlOffA * 0.65 - parallaxOff * 0.095 + vec2(0.19, 0.43), flowVel, wp.flowSpeed * 0.50, distort * 0.85, 0.63, uv0D, uv1D, blendD);
+    const vec4 a0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+    const vec4 a1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+    const vec4 b0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0B, duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+    const vec4 b1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1B, duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+    const vec4 d0 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv0D, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+    const vec4 d1 = textureGrad(sampler2D(textureMain[tId], samplerMain), uv1D, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+    texA = mix(a0, a1, blendA);
+    texB = mix(b0, b1, blendB);
+    texD = mix(d0, d1, blendD);
+    } else {
+    const float tSec = float(scene.tickCount32 % 1000000u) * 0.001;
+    texB = textureGrad(sampler2D(textureMain[tId], samplerMain),
+                       uv0B - vec2(0.0, tSec * 0.55), duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+    texD = texA;
+    }
+
+#if defined(MATERIAL_MAPS)
+  if((wp.flags & WF_HAS_NORMAL)!=0u) {
+    if(wp.flowSpeed>0.001) {
+      const vec4 nm0A = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv0A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+      const vec4 nm1A = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv1A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+      const vec4 nm0B = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv0B, duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+      const vec4 nm1B = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv1B, duvdxB*scene.mipGradScale, duvdyB*scene.mipGradScale);
+      const vec2 xyA  = mix(nm0A.ag, nm1A.ag, blendA) * 2.0 - 1.0;
+      const vec2 xyB  = mix(nm0B.ag, nm1B.ag, blendB) * 2.0 - 1.0;
+      const vec2 xy   = xyA * 0.60 + xyB * 0.55;
+      const vec3 tn   = vec3(xy, sqrt(max(0.05, 1.0 - min(dot(xy, xy), 0.95))));
+      surfN = mappedNormal(surfN, dpdx, dpdy, duvdxA, duvdyA, tn);
+      } else {
+      const vec4 nm = textureGrad(sampler2D(textureNormal[tId], samplerMain), uv0A, duvdxA*scene.mipGradScale, duvdyA*scene.mipGradScale);
+      surfN = mappedNormal(surfN, dpdx, dpdy, duvdxA, duvdyA, nm);
+      }
+    }
+#endif
+
+  const float lumaA     = dot(texA.rgb, vec3(0.299, 0.587, 0.114));
+  const float lumaB     = dot(texB.rgb, vec3(0.299, 0.587, 0.114));
+  const float lumaD     = dot(texD.rgb, vec3(0.299, 0.587, 0.114));
+  // 3-layer volumetric billow synthesis: recessed cool deep volume (D) visible through gaps
+  // between mid-body clumps (A) and fast sunlit surface streaks (B).
+  const float billowA   = smoothstep(0.18, 0.88, lumaA);
+  const float billowB   = smoothstep(0.22, 0.90, lumaB);
+  const float billowD   = smoothstep(0.16, 0.86, lumaD);
+  const float clumpSurf = clamp(billowA * 0.58 + billowB * 0.42 + billowA * billowB * 0.28, 0.0, 1.0);
+  const float clump     = clamp(mix(billowD * 0.72, clumpSurf, smoothstep(0.10, 0.65, clumpSurf)), 0.0, 1.0);
+  const float rawLuma   = mix(lumaD * 0.76, max(lumaA, lumaB), clumpSurf);
+  // Subtle deep internal cool scatter in recessed troughs -> pure bright whitewater on raised surface clumps
+  const vec3  deepCol   = vec3(0.50, 0.58, 0.65) * mix(0.84, 1.05, billowD);
+  const vec3  surfCol   = vec3(0.97, 0.985, 1.00);
+  const vec3  albedoTex = mix(deepCol, surfCol, smoothstep(0.16, 0.90, rawLuma));
+  const float combAlpha = clamp(mix(max(texA.a, texD.a * 0.85), max(texA.a, texB.a), 0.55), 0.0, 1.0);
+
+  // Post-water gbufferDepth intersection fade where the falling sheet meets rock or the plunge pool
+  const vec2  screenUv  = gl_FragCoord.xy * scene.screenResInv;
+  const float behind    = linearDepth(texelFetch(gbufferDepth, ivec2(gl_FragCoord.xy), 0).r, scene.clipInfo);
+  const float own       = linearDepth(gl_FragCoord.z, scene.clipInfo);
+  const float depthGap  = max(behind - own, 0.0);
+  const float depthFade = wp.softEdgeCm>0.0 ? smoothstep(0.0, wp.softEdgeCm, depthGap) : 1.0;
+
+  // Height-dependent 360-degree optical thickness & spray dispersion:
+  // On closed 3D volumetric water columns, optical path length through the falling stream is proportional
+  // to ndotv = |dot(view, geomN)| from EVERY camera azimuth (front, oblique 90 deg, or rear cave!).
+  // Near the crest (dispT ~ 0) edges stay compact; near the ground (dispT -> 1) grazing halos widen into airy spray!
+  const vec3  geomN     = normalize(shInp.normal);
+  const float ndotv     = clamp(abs(dot(view, geomN)), 0.0, 1.0);
+  const float dispT     = smoothstep(0.08, 0.95, fallT);
+  const float coreWt    = hasFlow ? smoothstep(mix(0.18, 0.30, dispT), mix(0.68, 0.90, dispT), ndotv) : 1.0;
+  const float sprayMask = clamp(billowB * 0.62 + clump * 0.38, 0.0, 1.0);
+  const float grazeLo   = mix(0.08, 0.22, dispT);
+  const float grazeHi   = mix(0.42, 0.86, dispT);
+  const float grazeBase = smoothstep(grazeLo, grazeHi, ndotv);
+  const float grazeEdge = smoothstep(mix(0.60, 0.05, grazeBase), mix(0.97, 0.45, grazeBase), sprayMask);
+  const float viewSoft  = hasFlow ? mix(grazeEdge * grazeBase, 1.0, smoothstep(0.58, 0.92, ndotv)) : 1.0;
+
+  const float streakDen = clamp(clump * 0.68 + combAlpha * 0.32, 0.0, 1.0);
+  const float eroded    = clamp(flowEdge * mix(0.45, 1.35, smoothstep(0.14, 0.78, streakDen)), 0.0, 1.0);
+  const float edgeMask  = hasFlow ? smoothstep(0.06, 0.52, eroded) * viewSoft : 1.0;
+  const float edgeFade  = depthFade * edgeMask;
+
+  // Screen-space refraction of the post-water, post-fog scene behind the stream (stronger in coherent upper stream)
+  const float upperStruct = hasFlow ? (1.0 - smoothstep(0.08, 0.42, fallT)) : 0.0;
+  vec2 refrUv = screenUv + (scene.viewProject * vec4(surfN, 0.0)).xy * wp.refraction * mix(1.0, 2.2, upperStruct) * edgeFade * (1.0 - coreWt * 0.35);
+  const float refrBehind = linearDepth(textureLod(gbufferDepth, refrUv, 0).r, scene.clipInfo);
+  if(refrBehind<own)
+    refrUv = screenUv;
+  const vec3 refrColor = textureLod(sceneColor, refrUv, 0).rgb;
+
+  // Physical volumetric whitewater lighting: bright multiple scattering + 3D cumulus billow relief.
+  const float shadow   = sunShadow(shInp.pos, surfN);
+  const float nDotL    = clamp(dot(scene.sunDir, surfN), 0.0, 1.0);
+  const float wrapSun  = clamp(dot(scene.sunDir, surfN) * 0.45 + 0.55, 0.0, 1.0);
+  const float cosTheta = dot(-view, scene.sunDir);
+  const float mie      = 0.72 * henyeyGreenstein(cosTheta, 0.62) + 0.28 * henyeyGreenstein(cosTheta, -0.30);
+  const float nightW   = computeNightWeight();
+
+  // Medium-high volume 24m waterfall regime (Cumberland / Vernal):
+  // Top 0..28% keeps coherent semi-translucent liquid structure (refractive water + foam veins on crests),
+  // progressively aerating through mid-fall into billowing whitewater & dispersed fine spray near the ground.
+  const float crestShade  = hasFlow ? mix(0.52, 1.0, smoothstep(0.0, 0.14, fallT)) : 1.0;
+  const float aerateRamp  = hasFlow ? mix(0.12, 1.0, smoothstep(0.05, 0.48, fallT)) : 1.0;
+#if (MESH_TYPE!=T_PFX)
+  const float vatSurge    = clamp(shInp.vatSurge, -1.0, 1.0);
+#else
+  const float vatSurge    = 0.0;
+#endif
+  // Tactile 3D cumulus billow shading (bright upper crests, cool shadowed undersides; coupled with ST-FLIP VAT surges)
+  const float billowShade = mix(0.60, 1.12, clump) *
+                            clamp(0.62 + 0.36 * surfN.y + 0.20 * dot(surfN, normalize(vec3(0.35, 0.82, 0.45))), 0.48, 1.16) *
+                            clamp(1.0 + 0.16 * vatSurge, 0.80, 1.18);
+
+  const vec3  skyDir   = physicalSkyFill(sampleSkyIrradiance(surfN), nightW);
+  const vec3  skyUp    = physicalSkyFill(sampleSkyIrradiance(vec3(0.0, 1.0, 0.0)), nightW);
+  const vec3  skyMulti = mix(skyDir, skyUp, 0.45) * mix(0.84, 0.26, nightW);
+  const vec3  amb      = scene.ambient * mix(0.95, 0.52, nightW) + physicalNightFill(surfN, nightW);
+  const vec3  sunTerm  = scene.sunColor * (nDotL * 0.65 * Fd_Lambert + wrapSun * 0.38 * Fd_Lambert + mie * 0.42) * mix(0.28, 1.0, shadow);
+  const vec3  incident = (sunTerm + amb + skyMulti) * crestShade * billowShade * scene.exposure;
+
+  // Coherent upper stream: translucent liquid troughs + white turbulence veins -> full billowing foam below
+  const float mistAtomize = smoothstep(0.70, 1.0, fallT);
+  const float coreFloor   = mix(0.05, 0.30, coreWt) * aerateRamp;
+  const float surgeFoam   = 0.18 * max(vatSurge, 0.0) - 0.14 * max(-vatSurge, 0.0);
+  const float streakFoam  = clamp(max(coreFloor, flowFoam * aerateRamp * mix(0.18, 1.05, clump) + mistAtomize * 0.14 + surgeFoam), 0.0, 0.96);
+  const vec3  foamLit     = textureAlbedo(albedoTex) * incident + mistRainbow(shInp.pos, shadow, nightW) * (mistAtomize * scene.exposure);
+
+  const vec3  refl       = reflect(-view, surfN);
+  const float f          = fresnel(-view, surfN, IorWater);
+  const vec3  skyRefl    = physicalSkyFill(sampleSkyIrradiance(refl), nightW) * mix(0.68, 0.28, nightW);
+  const vec3  envRefl    = (skyRefl + amb * 0.60) * crestShade * wp.indoorSkyVis * scene.exposure * WaterAlbedo;
+  // Smooth glossy sheen on coherent upper liquid (0.20), diffuse aerated scatter below (0.34..0.48) — zero pixel glitter!
+  const float wetRough   = mix(mix(0.32, 0.20, upperStruct), 0.48, streakFoam);
+  const vec3  spec       = materialSpecular(surfN, view, scene.sunDir, vec3(WaterF0), wetRough) *
+                           scene.sunColor * (nDotL * shadow * mix(0.32, 0.55, upperStruct)) * scene.exposure;
+  // Subtle natural river-water depth tint only in translucent coherent upper liquid (zero cyan stain on foam!)
+  const vec3  liquidTint = mix(vec3(0.82, 0.88, 0.86), vec3(0.86, 0.90, 0.92), aerateRamp);
+  vec3 waterCol = mix(refrColor * liquidTint, envRefl, clamp(f * 0.95, 0.0, 0.68)) + spec * (1.0 - streakFoam * 0.78);
+  vec3 color    = mix(waterCol, foamLit, streakFoam);
+
+  // sceneColor (refrColor) is stashed post-fog; apply fogOwnDepth only to waterfall's own surface contributions.
+  const float refrWeight = (1.0 - clamp(f * 0.95, 0.0, 0.68)) * (1.0 - streakFoam);
+  const vec4  fog        = fogOwnDepth();
+  color = color * mix(1.0, fog.a, 1.0 - refrWeight) + fog.rgb * (1.0 - refrWeight);
+
+  // Coherent upper liquid stays partially translucent (0.50..0.72); lower dispersed spray feathers smoothly at edges
+  const float upperAlpha   = mix(1.0, 0.72, upperStruct * (1.0 - streakFoam * 0.65));
+  const float sheetDensity = mix(0.20, 0.86, clamp(streakFoam * 0.65 + coreWt * 0.22 + combAlpha * 0.13, 0.0, 1.0)) *
+                             upperAlpha * (1.0 - mistAtomize * 0.14) * clamp(1.0 + 0.18 * vatSurge, 0.78, 1.16);
+  const float alpha        = clamp(sheetDensity * wp.opacity * edgeFade, 0.0, 1.0);
+  outColor = vec4(color, alpha);
+#if defined(TAA_REACTIVE)
+  outReactive = vec4(1.0, 0.0, 0.0, alpha);
+#endif
   }
 #endif
 
@@ -1229,6 +1804,36 @@ void main() {
     grassGround(bucket[bucketId].foliage, shInp.pos, shInp.normal, sward, outDiffuse, outNormal, outOrm);
   }
 #endif
+#if defined(MATERIAL_MAPS) && (MESH_TYPE!=T_PFX)
+  // Smooth per-pixel rock & shoreline wetting around waterfalls/rapids (worlds/<WORLD>/wet-zones.d/*.json).
+  if(scene.wetZoneCount>0u &&
+     (bucket[bucketId].flags & (BK_FOLIAGE | BK_CROWN | BK_HAIR | BK_EYE | BK_STRAND))==0u &&
+     bucket[bucketId].emissive<=0.0) {
+    float wet = 0.0;
+    const uint nZones = min(scene.wetZoneCount, WET_ZONE_MAX);
+    for(uint zi=0u; zi<nZones; ++zi) {
+      const vec4 z0 = scene.wetZone[zi*2u + 0u];
+      const vec4 z1 = scene.wetZone[zi*2u + 1u];
+      const vec3 d  = shInp.pos - z0.xyz;
+      const float dr = length(d.xz) - z0.w;
+      const float dy = abs(d.y) - z1.x;
+      const float sd = max(dr, dy);
+      const float zWet = (1.0 - smoothstep(-z1.y * 0.25, z1.y, sd)) * z1.z;
+      wet = max(wet, zWet);
+      }
+    if(wet>0.005) {
+      const vec3  wp   = shInp.pos * 0.0075;
+      const float wN   = 0.5 + 0.5 * (sin(wp.x * 2.1 + cos(wp.z * 1.9 + wp.y * 1.3)) * 0.6 +
+                                      sin(wp.z * 4.7 - wp.y * 3.1 + wp.x * 2.3) * 0.4);
+      const float wEff = clamp(wet * (0.72 + 0.42 * wN), 0.0, 1.0);
+      outDiffuse.rgb *= mix(1.0, 0.54, wEff);
+      const float baseRough = outOrm.a>0.5 ? outOrm.g : 0.92;
+      outOrm.g = mix(baseRough, 0.34, wEff);
+      if(wEff>0.06)
+        outOrm.a = max(outOrm.a, 1.0);
+      }
+    }
+#endif
 #endif
 #if defined(ATEST) && defined(MATERIAL_MAPS)
   // The history depth pass uses exactly the G-buffer coverage, including hashed TAA alpha.
@@ -1280,6 +1885,8 @@ void main() {
 #endif
 #elif defined(WATER)
   mainWater(t);
+#elif defined(WATERFALL)
+  mainWaterfall(t);
 #elif defined(FORWARD) && !defined(DEPTH_ONLY)
   mainForward(t);
 #elif defined(EMISSIVE) && !defined(DEPTH_ONLY)

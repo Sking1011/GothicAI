@@ -59,12 +59,14 @@ class DrawBuckets {
     // the spheres of the meshlets of the buckets' static meshes (Bucket::meshletSpheres of scene.glsl)
     auto meshletSpheres() const -> const Tempest::StorageBuffer& { return spheres.ssbo(); }
     auto treeHiZBounds() const -> const Tempest::StorageBuffer& { return treeHiZBoundsGpu; }
+    auto waterParams() const -> const Tempest::StorageBuffer& { return waterParamsGpu; }
     const Tempest::StorageBuffer& primitiveOffsetTable() const { return primitiveOffsets; }
     const Tempest::StorageBuffer& primitiveCountTable() const { return primitiveCounts; }
 
-    const Tempest::DescriptorArray& textures() const;
-    const Tempest::DescriptorArray& normals()  const;
-    const Tempest::DescriptorArray& orm()      const;
+    const Tempest::DescriptorArray& textures()  const;
+    const Tempest::DescriptorArray& normals()   const;
+    const Tempest::DescriptorArray& orm()       const;
+    const Tempest::DescriptorArray& waterVats() const;
     const Tempest::DescriptorArray& vbo()      const;
     const Tempest::DescriptorArray& ibo()      const;
     const Tempest::DescriptorArray& morphId()  const;
@@ -141,7 +143,7 @@ class DrawBuckets {
       uint32_t       meshletSpheres   = MeshletSpheres::None; // its mesh's first sphere in meshletSpheres()
       uint32_t       treeHiZFirst     = 0;   // range of rest boxes in treeHiZBounds()
       uint32_t       treeHiZCount     = 0;
-      uint32_t       padding          = 0;   // the stride of the GPU's array rounds up to 16 bytes
+      uint32_t       waterId          = 0;   // index into WaterParams[] SSBO (0 = default/legacy)
       };
     static_assert(sizeof(BucketGpu)==144); // GPU array stride of Bucket in scene.glsl
 
@@ -155,7 +157,7 @@ class DrawBuckets {
 
     using TextureSlot = std::pair<uint8_t,uint32_t>;
     struct TextureArrays {
-      std::array<Tempest::DescriptorArray,3> arrays;
+      std::array<Tempest::DescriptorArray,4> arrays;
       std::vector<TextureSlot> pending;
       bool rebuild = true;
       // A mutable buffer array and all its cached descriptor sets belong to this slot.
@@ -163,7 +165,7 @@ class DrawBuckets {
       BufferArrays buffers;
       };
     std::vector<TextureArrays> textureDesc;
-    std::array<std::vector<const Tempest::Texture2d*>,3> textureSlots;
+    std::array<std::vector<const Tempest::Texture2d*>,4> textureSlots;
     std::unordered_map<const Tempest::Texture2d*,std::vector<TextureSlot>> textureUsers;
     uint8_t currentFrame = 0;
     bool rebuiltTextureBank = false;
@@ -176,6 +178,7 @@ class DrawBuckets {
     std::vector<Bucket>      bucketsCpu;
     Tempest::StorageBuffer   bucketsGpu;
     Tempest::StorageBuffer   treeHiZBoundsGpu;
+    Tempest::StorageBuffer   waterParamsGpu;
     Tempest::StorageBuffer   primitiveOffsets, primitiveCounts;
     MeshletSpheres           spheres;
     bool                     bucketsDurtyBit = false;

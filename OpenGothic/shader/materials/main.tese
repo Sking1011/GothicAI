@@ -6,6 +6,7 @@ layout(triangles, fractional_odd_spacing, cw) in;
 
 #include "materials_common.glsl"
 #include "water/gerstner_wave.glsl"
+#include "water/water_boil.glsl"
 
 layout(location = 0) in  flat uint bucketIdIn[];
 layout(location = 1) in  Varyings  shInp[];
@@ -40,17 +41,11 @@ void main() {
   bucketIdOut = bucketIdIn[0];
   const uint bucketId = bucketIdIn[0] & 0xffffu;
 
-  const float waveMaxAmplitude = bucket[bucketId].waveMaxAmplitude;
-
-  // vec3 dPos = multiWave(shOut.pos.xz*0.001);
-  if(waveMaxAmplitude>0) {
-    Wave w = wave(shOut.pos, 0.0);
-    pos          += scene.viewProject*vec4(w.offset,0);
-    shOut.pos    += w.offset;
-    shOut.normal  = w.normal;
-    } else {
-    shOut.normal = normalize(shOut.normal);
-    }
+#if !defined(DEPTH_ONLY)
+  vec3 wOff = vec3(0.0);
+  applyWaterBoilAndWaves(shOut.pos, shOut.normal, shOut.uv, bucketId, wOff);
+  pos += scene.viewProject * vec4(wOff, 0.0);
+#endif
 
   gl_Position = pos;
   }
