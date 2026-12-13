@@ -88,10 +88,11 @@ class Gothic final : public GameServices, public GameHost {
 
     void                           initFrontendUi();
     void                           refreshFrontendUi();
-    void                           refreshModStackDirs();
+    void                           refreshModStackDirs(bool includeContentLayers = true);
     void                           reloadGlobalDataDefinitions();
     bool                           reloadModData(std::string& report) override;
     bool                           reloadModFull(std::string& report) override;
+    bool                           consumePendingFullModReload() noexcept;
     const modkit::ContentRegistry& uiRegistry() const noexcept;
 
     std::string_view menuMain() const;
@@ -338,6 +339,7 @@ class Gothic final : public GameServices, public GameHost {
     std::vector<std::unique_ptr<DocumentMenu::Show>> documents;
     ChapterScreen::Show                     chapter;
     bool                                    pendingChapter=false;
+    bool                                    pendingFullModReload=false;
 
     std::vector<ItmFlags>                   inventoryOrder;
 

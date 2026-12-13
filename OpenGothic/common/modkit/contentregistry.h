@@ -285,6 +285,9 @@ class ContentRegistry final {
     const std::vector<PatchProvenanceRecord>& patchHistory() const noexcept { return patchHistoryLog; }
     std::vector<PatchProvenanceRecord>        patchConflicts() const;
 
+    // Validates staged data compatibility with live runtimeIds/worlds and assigns preserved runtimeIds into `staged`
+    // without mutating *this.
+    bool prepareReloadPreservingRuntimeIds(ContentRegistry& staged, DataReloadResult& out) const;
     // Hot-reloads content from a freshly built staged registry while preserving existing runtime IDs.
     // Fails without mutating *this if a structural change (new/removed/changed world or removed active
     // item/NPC/spell archetype) requires `mod reload --full`.

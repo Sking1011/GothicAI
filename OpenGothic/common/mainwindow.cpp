@@ -1213,6 +1213,10 @@ void MainWindow::startGame(std::string_view slot) {
   if(Gothic::inst().checkLoading()==Gothic::LoadState::Idle){
     setGameImpl(nullptr);
     }
+  if(Gothic::inst().consumePendingFullModReload()) {
+    Gothic::inst().refreshModStackDirs(/*includeContentLayers=*/true);
+    Gothic::inst().reloadGlobalDataDefinitions();
+    }
 
   Gothic::inst().startLoad("LOADING.TGA",[slot=std::string(slot)](std::unique_ptr<GameSession>&& game){
     game = nullptr; // clear world-memory now

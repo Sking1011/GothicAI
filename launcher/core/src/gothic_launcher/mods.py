@@ -592,12 +592,27 @@ def scan_patch_provenance(
     active_game_dir: Path | None = None,
 ) -> PatchDiagnostics:
     """Statically scan `patches/*.json` in load order with C++ `ContentRegistry` parity."""
-    mod_list = list(ordered_mod_dirs)
-    scan_dirs: list[Path] = []
+    addon_list = list(ordered_mod_dirs)
+    mod_list: list[tuple[str, Path]] = []
     if active_game_dir is not None and active_game_dir.is_dir():
-        scan_dirs.append(active_game_dir)
-    scan_dirs.extend(p for _, p in mod_list)
-    inferred_domains = _infer_target_domains(scan_dirs)
+        game_resolved = active_game_dir.resolve()
+        game_id = active_game_dir.name
+        game_manifest_path = active_game_dir / "mod.json"
+        if game_manifest_path.is_file():
+            try:
+                gdata = json.loads(game_manifest_path.read_text(encoding="utf-8"))
+                if isinstance(gdata, dict) and isinstance(gdata.get("id"), str) and gdata["id"].strip():
+                    game_id = gdata["id"].strip()
+            except (OSError, ValueError):
+                pass
+        already_present = any(
+            mid == game_id or p.resolve() == game_resolved for mid, p in addon_list
+        )
+        if not already_present:
+            mod_list.append((game_id, active_game_dir))
+    mod_list.extend(addon_list)
+
+    inferred_domains = _infer_target_domains(p for _, p in mod_list)
 
     provenance: list[PatchProvenanceEntry] = []
     conflicts: list[PatchConflictEntry] = []

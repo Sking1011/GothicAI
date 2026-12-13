@@ -2043,7 +2043,7 @@ void ContentRegistry::recordPatchField(const std::string& modId, std::string_vie
     modId, std::move(prevMod), static_cast<uint64_t>(patchHistoryLog.size())});
   }
 
-bool ContentRegistry::reloadDataPreservingRuntimeIds(ContentRegistry&& staged, DataReloadResult& out) {
+bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged, DataReloadResult& out) const {
   out = DataReloadResult{};
   if(!staged.frozen && !staged.freeze(out.error))
     return false;
@@ -2176,8 +2176,14 @@ bool ContentRegistry::reloadDataPreservingRuntimeIds(ContentRegistry&& staged, D
     staged.nextModSpellId = nextId;
   }
 
-  *this = std::move(staged);
   out.ok = true;
+  return true;
+  }
+
+bool ContentRegistry::reloadDataPreservingRuntimeIds(ContentRegistry&& staged, DataReloadResult& out) {
+  if(!prepareReloadPreservingRuntimeIds(staged, out))
+    return false;
+  *this = std::move(staged);
   return true;
   }
 

@@ -729,3 +729,31 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     assert rem_diag.conflicts[0].previous_field == "value"
     assert rem_diag.conflicts[0].previous_mod_id == "rem_a"
     assert rem_diag.conflicts[0].mod_id == "rem_b"
+
+    # Active standalone game package patches are included before add-ons so overrides surface as conflicts.
+    sg_mods = tmp_path / "sg_mods"
+    game_dir = _write_mod(
+        sg_mods,
+        "my_game",
+        version="1.0.0",
+        sdk_api="^3.0",
+        kind="game",
+        game={"entry_world": "w.zen"},
+    )
+    addon_dir = _write_mod(sg_mods, "my_addon", version="1.0.0", sdk_api="^3.0")
+    (game_dir / "patches").mkdir()
+    (addon_dir / "patches").mkdir()
+    (game_dir / "patches" / "game_balance.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "my_game:sword", "op": "set", "field": "value", "value": 100}]}),
+        encoding="utf-8",
+    )
+    (addon_dir / "patches" / "addon_balance.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "my_game:sword", "op": "set", "field": "value", "value": 250}]}),
+        encoding="utf-8",
+    )
+    sg_inv = inspect_mods(sg_mods, active_game_dir=game_dir)
+    assert sg_inv.patches.total_edits == 2
+    assert sg_inv.patches.conflict_count == 1
+    assert sg_inv.patches.conflicts[0].previous_mod_id == "my_game"
+    assert sg_inv.patches.conflicts[0].mod_id == "my_addon"
+    assert sg_inv.patches.conflicts[0].target_id == "my_game:sword"

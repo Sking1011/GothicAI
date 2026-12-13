@@ -510,7 +510,51 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   CHECK(reg.findItem("reload_game:potion") != nullptr && reg.findItem("reload_game:potion")->runtimeId == potionRid);
   CHECK(reg.findItem("reload_game:ring") != nullptr);
 
-  std::cout << "PASS: ModHost::reloadData preserves runtimeIds/ModState/ModHub & rejects structural edits cleanly\n";
+  // Restore items.json, then test transactional rollback on broken script during reloadData:
+  writeFile(gameDir / "data/items.json", R"({
+    "items": [
+      { "id": "reload_game:blade", "name": "Tempered Blade", "category": "weapon_1h", "base_value": 150, "damage": { "edge": 35 } },
+      { "id": "reload_game:potion", "name": "Small Potion", "category": "potion", "base_value": 25 },
+      { "id": "reload_game:ring", "name": "New Ring", "category": "ring", "base_value": 500 }
+    ]
+  })");
+  writeFile(modsDir / "addon_a/patches/balance.json", R"({
+    "patches": [
+      { "domain": "items", "target": "reload_game:blade", "op": "merge", "set": { "damage": { "edge": 999 } } }
+    ]
+  })");
+  writeFile(modsDir / "addon_a/scripts/main.luau", "this is invalid luau syntax ((((");
+  structReport.clear();
+  requiresFull = false;
+  CHECK(!host.reloadData(reg, gameDir, modsDir, true, warnings, structReport, {}, &requiresFull));
+  CHECK(structReport.find("rolled back") != std::string::npos);
+  // Both live registry AND live scripts must remain completely unchanged (no mixed state!).
+  CHECK(reg.findItem("reload_game:blade")->record.damage[2] == 88);
+  CHECK(host.evaluateTradeQuote(world, heroEnt, traderEnt, ItemUid{1}, 100, true) == 300);
+
+  // Restore valid script, then test state_schema change rejection (must not relabel preserved state without migration):
+  writeFile(modsDir / "addon_a/scripts/main.luau", R"(
+    hooks.register("trade.quote", function(ctx)
+      return ctx.base_price * 3
+    end)
+  )");
+  writeFile(modsDir / "addon_a/mod.json", R"({
+    "id": "addon_a",
+    "version": "1.0.0",
+    "sdk_api": "^3.0",
+    "state_schema": 2,
+    "patches": ["patches/balance.json"],
+    "scripts": ["scripts/main.luau"]
+  })");
+  structReport.clear();
+  requiresFull = false;
+  CHECK(!host.reloadData(reg, gameDir, modsDir, true, warnings, structReport, {}, &requiresFull));
+  CHECK(requiresFull);
+  CHECK(structReport.find("state_schema") != std::string::npos);
+  CHECK(host.stateStore().schemaOf("addon_a") == 1u);
+  CHECK(reg.findItem("reload_game:blade")->record.damage[2] == 88);
+
+  std::cout << "PASS: ModHost::reloadData preserves runtimeIds/ModState/ModHub, rolls back script errors & rejects schema/structural edits\n";
   }
 
 struct MockReloadHost final : public GameHost {

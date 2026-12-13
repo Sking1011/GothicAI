@@ -1158,11 +1158,23 @@ bool ModHost::reloadData(ContentRegistry& registry,
     }
 
   DataReloadResult reloadRes;
-  if(!registry.reloadDataPreservingRuntimeIds(std::move(staged), reloadRes)) {
+  if(!registry.prepareReloadPreservingRuntimeIds(staged, reloadRes)) {
     if(requiresFullReload != nullptr)
       *requiresFullReload = reloadRes.requiresFullReload;
     report = "Reload data rejected: " + reloadRes.error;
     return false;
+    }
+
+  // Reject state_schema changes on hot data reload rather than relabeling preserved state without migration.
+  for(const auto& m : nextManifests) {
+    if(const auto* bucket = state.bucket(m.id); bucket != nullptr && bucket->schema != m.stateSchema) {
+      if(requiresFullReload != nullptr)
+        *requiresFullReload = true;
+      report = "Reload data rejected: mod '" + m.id + "' changed state_schema (" +
+               std::to_string(bucket->schema) + " -> " + std::to_string(m.stateSchema) +
+               "); run 'mod reload --full' or reload save to run migrations.";
+      return false;
+      }
     }
 
   // Preserve per-mod enabled flags & fault counts across data+script reload.
@@ -1170,19 +1182,17 @@ bool ModHost::reloadData(ContentRegistry& registry,
   for(const auto& m : mods)
     prevState[m->manifest.id] = {m->enabled, m->faultCount};
 
-  activeRegistry  = &registry;
-  orderedManifests = std::move(nextManifests);
-  gameId           = std::move(nextGameId);
-  activeGamePath   = std::move(nextGamePath);
-  activeAiPackRel  = std::move(nextAiPackRel);
+  // Transactionally compile & load all next scripts against `staged` before mutating live `registry` or `mods`.
+  ContentRegistry* const prevActiveRegistry = activeRegistry;
+  activeRegistry = &staged;
 
   std::vector<std::unique_ptr<ModRuntime>> nextMods;
-  nextMods.reserve(orderedManifests.size());
+  nextMods.reserve(nextManifests.size());
   size_t scriptReloaded = 0;
   size_t scriptFailed   = 0;
   std::ostringstream scriptErrs;
 
-  for(const auto& m : orderedManifests) {
+  for(const auto& m : nextManifests) {
     auto rt = std::make_unique<ModRuntime>();
     rt->manifest         = m;
     rt->rootDir          = nextDirs.at(m.id);
@@ -1192,7 +1202,6 @@ bool ModHost::reloadData(ContentRegistry& registry,
       rt->enabled    = it->second.first;
       rt->faultCount = it->second.second;
       }
-    state.setSchema(m.id, m.stateSchema);
 
     std::string sErr;
     if(!loadModScripts(*rt, rt->rootDir, sErr)) {
@@ -1204,6 +1213,27 @@ bool ModHost::reloadData(ContentRegistry& registry,
       ++scriptReloaded;
       }
     nextMods.push_back(std::move(rt));
+    }
+
+  if(scriptFailed > 0) {
+    for(auto& rt : nextMods)
+      closeModLua(*rt);
+    activeRegistry = prevActiveRegistry;
+    report = "Reload data rolled back due to " + std::to_string(scriptFailed) +
+             " script error(s); live data & scripts unchanged.\n" + scriptErrs.str();
+    return false;
+    }
+
+  // Commit staged registry, schemas, manifests, and Luau runtimes atomically.
+  registry         = std::move(staged);
+  activeRegistry   = &registry;
+  orderedManifests = std::move(nextManifests);
+  gameId           = std::move(nextGameId);
+  activeGamePath   = std::move(nextGamePath);
+  activeAiPackRel  = std::move(nextAiPackRel);
+  for(const auto& m : orderedManifests) {
+    if(state.bucket(m.id) == nullptr)
+      state.setSchema(m.id, m.stateSchema);
     }
 
   for(auto& oldMod : mods)
@@ -1219,16 +1249,11 @@ bool ModHost::reloadData(ContentRegistry& registry,
       << reloadRes.preservedItems << " items / " << reloadRes.preservedNpcs
       << " npcs / " << reloadRes.preservedSpells << " spells preserved, "
       << registry.patchHistory().size() << " patch edit(s), "
-      << registry.patchConflicts().size() << " conflict(s)";
-  if(scriptFailed > 0)
-    oss << ", " << scriptFailed << " script error(s)";
-  oss << "; ModState preserved)";
+      << registry.patchConflicts().size() << " conflict(s); ModState preserved)";
   if(!activeAiPackDir().empty() || !aiOverlayDirs().empty())
     oss << "\nNote: ai/*.json WorldPack changes require AI session reconnect or 'mod reload --full'.";
-  if(scriptFailed > 0)
-    oss << "\n" << scriptErrs.str();
   report = oss.str();
-  return scriptFailed == 0;
+  return true;
   }
 
 void ModHost::tick(IWorldAdapter& world, uint64_t dtMs) {

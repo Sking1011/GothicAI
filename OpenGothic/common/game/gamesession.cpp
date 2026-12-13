@@ -781,7 +781,8 @@ std::string GameSession::takeModLoadWarning() {
   }
 
 bool GameSession::reloadModData(std::string& report) {
-  Gothic::inst().refreshModStackDirs();
+  // Refresh data/package directories only; keep extra content & live animation caches untouched.
+  Gothic::inst().refreshModStackDirs(/*includeContentLayers=*/false);
 
   const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
   const auto root    = modkit::activeModsRoot(cliMods);
@@ -835,32 +836,6 @@ bool GameSession::reloadModData(std::string& report) {
     modRuntime.syncStatusDefs(adapter);
     }
   Gothic::inst().reloadGlobalDataDefinitions();
-  Gothic::inst().onModCatalogChanged();
-  return true;
-  }
-
-bool GameSession::reloadModFull(std::string& report) {
-  Gothic::inst().onCloseModPanel();
-  Gothic::inst().onClearModHud("");
-  Gothic::inst().refreshModStackDirs();
-  Gothic::inst().reloadGlobalDataDefinitions();
-
-  modRegistry.clear();
-  initMods();
-  if(vm != nullptr)
-    vm->refreshPatchedContent(modRegistry);
-  if(wrld != nullptr) {
-    wrld->syncModBindings();
-    modkit::RealWorldAdapter adapter(*wrld);
-    wireModAdapter(adapter, vm, wrld.get());
-    modRuntime.syncStatusDefs(adapter);
-    const std::string worldName(wrld->name());
-    changeWorld(worldName, "");
-    report = "Full mod reload complete (" + std::to_string(modRuntime.manifests().size()) +
-             " mod(s)); reloading world '" + worldName + "'";
-    } else {
-    report = "Full mod reload complete (" + std::to_string(modRuntime.manifests().size()) + " mod(s))";
-    }
   Gothic::inst().onModCatalogChanged();
   return true;
   }

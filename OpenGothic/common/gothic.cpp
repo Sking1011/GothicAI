@@ -284,7 +284,7 @@ void Gothic::refreshFrontendUi() {
   initFrontendUi();
   }
 
-void Gothic::refreshModStackDirs() {
+void Gothic::refreshModStackDirs(bool includeContentLayers) {
   std::vector<std::filesystem::path> layers;
   std::vector<std::filesystem::path> dataLayers;
   std::vector<std::filesystem::path> packageLayers;
@@ -311,11 +311,13 @@ void Gothic::refreshModStackDirs() {
     if(const auto modsRoot = modkit::activeModsRoot(cliMods); !modsRoot.empty()) {
       const auto disabled = modkit::disabledModIdsFromEnv();
       std::string modErr;
-      auto addonDirs = modkit::resolveModContentDirs(modsRoot, disabled, modErr, standaloneDir);
-      if(!modErr.empty())
-        Log::e("[modkit] content stack error (", modsRoot.string(), "): ", modErr);
-      for(auto& d : addonDirs)
-        layers.push_back(std::move(d));
+      if(includeContentLayers) {
+        auto addonDirs = modkit::resolveModContentDirs(modsRoot, disabled, modErr, standaloneDir);
+        if(!modErr.empty())
+          Log::e("[modkit] content stack error (", modsRoot.string(), "): ", modErr);
+        for(auto& d : addonDirs)
+          layers.push_back(std::move(d));
+        }
 
       std::string dataErr;
       auto addonDataDirs = modkit::resolveModDataDirs(modsRoot, disabled, dataErr, standaloneDir);
@@ -331,7 +333,9 @@ void Gothic::refreshModStackDirs() {
       for(auto& d : addonPkgDirs)
         packageLayers.push_back(std::move(d));
       }
-    Resources::setExtraContentDirs(std::move(layers));
+    // Keep live animation/mesh caches intact during hot data reload (`includeContentLayers == false`).
+    if(includeContentLayers)
+      Resources::setExtraContentDirs(std::move(layers));
     Resources::setModDataDirs(std::move(dataLayers));
     Resources::setPackageDirs(std::move(packageLayers));
     return;
@@ -344,11 +348,13 @@ void Gothic::refreshModStackDirs() {
     const auto baseRoot = Resources::baseDir();
     const auto disabled = modkit::disabledModIdsFromEnv();
     std::string modErr;
-    modContentDirs = modkit::resolveModContentDirs(modsRoot, disabled, modErr, baseRoot);
-    if(!modErr.empty())
-      Log::e("[modkit] content stack error (", modsRoot.string(), "): ", modErr);
-    else if(!modContentDirs.empty())
-      Log::i("[modkit] mounted ", modContentDirs.size(), " mod content layer(s) from ", modsRoot.string());
+    if(includeContentLayers) {
+      modContentDirs = modkit::resolveModContentDirs(modsRoot, disabled, modErr, baseRoot);
+      if(!modErr.empty())
+        Log::e("[modkit] content stack error (", modsRoot.string(), "): ", modErr);
+      else if(!modContentDirs.empty())
+        Log::i("[modkit] mounted ", modContentDirs.size(), " mod content layer(s) from ", modsRoot.string());
+      }
 
     std::string dataErr;
     modDataDirs = modkit::resolveModDataDirs(modsRoot, disabled, dataErr, baseRoot);
@@ -384,7 +390,8 @@ void Gothic::refreshModStackDirs() {
 
   Resources::setModDataDirs(std::move(dataLayers));
   Resources::setPackageDirs(std::move(packageLayers));
-  Resources::setExtraContentDirs(std::move(layers));
+  if(includeContentLayers)
+    Resources::setExtraContentDirs(std::move(layers));
   }
 
 void Gothic::reloadGlobalDataDefinitions() {
@@ -392,21 +399,56 @@ void Gothic::reloadGlobalDataDefinitions() {
   refreshFrontendUi();
   }
 
+bool Gothic::consumePendingFullModReload() noexcept {
+  const bool wasPending = pendingFullModReload;
+  pendingFullModReload  = false;
+  return wasPending;
+  }
+
 bool Gothic::reloadModData(std::string& report) {
   if(game != nullptr)
     return game->reloadModData(report);
-  refreshModStackDirs();
+  refreshModStackDirs(/*includeContentLayers=*/false);
   reloadGlobalDataDefinitions();
   report = "Reloaded frontend UI and global data definitions (no active game session)";
   return true;
   }
 
 bool Gothic::reloadModFull(std::string& report) {
-  if(game != nullptr)
-    return game->reloadModFull(report);
-  refreshModStackDirs();
-  reloadGlobalDataDefinitions();
-  report = "Reloaded frontend UI and global data definitions (no active game session)";
+  if(checkLoading() != LoadState::Idle) {
+    report = "Cannot run full mod reload while loading or saving";
+    return false;
+    }
+  onCloseModPanel();
+  onClearModHud("");
+  if(game == nullptr) {
+    refreshModStackDirs(/*includeContentLayers=*/true);
+    reloadGlobalDataDefinitions();
+    report = "Reloaded frontend UI, content layers, and global data definitions (no active game session)";
+    return true;
+    }
+
+  const std::string targetWorld = (game->world() != nullptr && !game->world()->name().empty())
+    ? std::string(game->world()->name())
+    : std::string(defaultWorld());
+
+  // Tear down the existing session cleanly BEFORE clearing content/animation caches or reallocating runtime IDs,
+  // avoiding dangling Skeleton/Animation pointers and incompatible runtime-ID save/restore across world reload.
+  pendingFullModReload = true;
+  onStartGame(targetWorld);
+  if(pendingFullModReload) {
+    // Headless / no-MainWindow fallback: destroy old session first, refresh full stack, then rebuild fresh session.
+    pendingFullModReload = false;
+    clearGame();
+    refreshModStackDirs(/*includeContentLayers=*/true);
+    reloadGlobalDataDefinitions();
+    if(isStandaloneGame())
+      setGame(std::make_unique<GameSession>(targetWorld, createStandaloneRules()));
+    else
+      setGame(std::make_unique<GameSession>(targetWorld));
+    onModCatalogChanged();
+    }
+  report = "Full mod reload started: rebuilding clean session for world '" + targetWorld + "'";
   return true;
   }
 

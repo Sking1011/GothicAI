@@ -61,7 +61,6 @@ class GameSession final {
     uint32_t                               remapSavedNpcId(uint32_t savedId) const;
     std::string                            takeModLoadWarning();
     bool                                   reloadModData(std::string& report);
-    bool                                   reloadModFull(std::string& report);
 
     Camera&      camera()       { return     *cam; }
 
