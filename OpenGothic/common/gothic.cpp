@@ -423,10 +423,14 @@ bool Gothic::consumePendingFullModReload() noexcept {
   }
 
 bool Gothic::reloadModData(std::string& report) {
+  if(checkLoading() != LoadState::Idle) {
+    report = "Cannot run mod data reload while loading or saving";
+    return false;
+    }
   if(game != nullptr)
     return game->reloadModData(report);
   refreshModStackDirs(/*includeContentLayers=*/false);
-  reloadGlobalDataDefinitions();
+  reloadGlobalDataDefinitions(/*retainLiveDefs=*/false);
   report = "Reloaded frontend UI and global data definitions (no active game session)";
   return true;
   }

@@ -294,6 +294,7 @@ void MainWindow::setupUi() {
     };
   Gothic::inst().onShowModPanel.bind(&modPanel,&ModPanelMenu::show);
   Gothic::inst().onCloseModPanel.bind(&modPanel,&ModPanelMenu::close);
+  Gothic::inst().onModCatalogChanged.bind(&crafting,&CraftingMenu::close);
   Gothic::inst().onSetModHud.bind(&modHud,&ModHudOverlay::setWidget);
   Gothic::inst().onRemoveModHud.bind(&modHud,&ModHudOverlay::removeWidget);
   Gothic::inst().onClearModHud.bind(&modHud,&ModHudOverlay::clearForMod);

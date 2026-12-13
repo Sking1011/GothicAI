@@ -1186,6 +1186,11 @@ bool ModHost::reloadData(ContentRegistry& registry,
   ContentRegistry* const prevActiveRegistry = activeRegistry;
   const ModStateStore    savedState         = state;
   activeRegistry = &staged;
+  // Initialize declared schemas for newly added mods before script init writes to ModState (rolled back on failure).
+  for(const auto& m : nextManifests) {
+    if(state.bucket(m.id) == nullptr)
+      state.setSchema(m.id, m.stateSchema);
+    }
 
   std::vector<std::unique_ptr<ModRuntime>> nextMods;
   nextMods.reserve(nextManifests.size());
@@ -1226,17 +1231,13 @@ bool ModHost::reloadData(ContentRegistry& registry,
     return false;
     }
 
-  // Commit staged registry, schemas, manifests, and Luau runtimes atomically.
+  // Commit staged registry, manifests, and Luau runtimes atomically.
   registry         = std::move(staged);
   activeRegistry   = &registry;
   orderedManifests = std::move(nextManifests);
   gameId           = std::move(nextGameId);
   activeGamePath   = std::move(nextGamePath);
   activeAiPackRel  = std::move(nextAiPackRel);
-  for(const auto& m : orderedManifests) {
-    if(state.bucket(m.id) == nullptr)
-      state.setSchema(m.id, m.stateSchema);
-    }
 
   for(auto& oldMod : mods)
     closeModLua(*oldMod);

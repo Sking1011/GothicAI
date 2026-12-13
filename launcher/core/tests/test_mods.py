@@ -811,3 +811,32 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     assert inf_inv.patches.conflicts[0].target_id == "inf_base:claymore"
     assert inf_inv.patches.conflicts[0].previous_mod_id == "inf_p1"
     assert inf_inv.patches.conflicts[0].mod_id == "inf_p2"
+
+    # Regression 3: Ingredient alias normalization (gothic:* vs base_gothic:*) detects conflict.
+    ing_a = tmp_path / "ing_a"
+    ing_b = tmp_path / "ing_b"
+    (ing_a / "patches").mkdir(parents=True)
+    (ing_b / "patches").mkdir(parents=True)
+    (ing_a / "patches" / "p.json").write_text(
+        json.dumps({"patches": [{"domain": "recipes", "target": "base_gothic:rec_x", "op": "add_ingredient", "item": "gothic:itmi_gold", "count": 1}]}),
+        encoding="utf-8",
+    )
+    (ing_b / "patches" / "p.json").write_text(
+        json.dumps({"patches": [{"domain": "recipes", "target": "base_gothic:rec_x", "op": "remove_ingredient", "item": "base_gothic:itmi_gold"}]}),
+        encoding="utf-8",
+    )
+    ing_diag = scan_patch_provenance([("ing_a", ing_a), ("ing_b", ing_b)])
+    assert ing_diag.conflict_count == 1
+    assert ing_diag.conflicts[0].field == "ingredients[base_gothic:itmi_gold]"
+
+    # Regression 4: Security bound — 8,000 distinct keys on one target complete cleanly and stay capped.
+    huge_dir = tmp_path / "huge_mod"
+    (huge_dir / "patches").mkdir(parents=True)
+    huge_set = {f"k_{i}": i for i in range(8000)}
+    (huge_dir / "patches" / "huge.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "merge", "set": huge_set}]}),
+        encoding="utf-8",
+    )
+    huge_diag = scan_patch_provenance([("huge_mod", huge_dir)])
+    assert huge_diag.total_edits == mods.MAX_PATCH_PROVENANCE_EDITS
+    assert huge_diag.conflict_count == 0

@@ -2332,6 +2332,14 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
         error = "Patch target '" + target + "' not found in recipes";
         return false;
         }
+      auto normalizeIngredientKey = [](std::string_view raw) -> std::string {
+        if(raw.empty())
+          return "ingredients";
+        std::string norm(raw);
+        if(norm.rfind("gothic:", 0) == 0)
+          norm = "base_gothic:" + norm.substr(7);
+        return "ingredients[" + norm + "]";
+        };
       if(op == "add_ingredient") {
         const rapidjson::Value* src = &pVal;
         if(auto vIt = pVal.FindMember("value"); vIt != pVal.MemberEnd() && vIt->value.IsObject())
@@ -2339,9 +2347,7 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
         RecipeIngredient ing;
         if(!parseRecipeIngredientObj(*src, ing, "ingredients", error))
           return false;
-        const std::string fieldKey = ing.itemId.empty()
-          ? std::string("ingredients")
-          : ("ingredients[" + ing.itemId + "]");
+        const std::string fieldKey = normalizeIngredientKey(ing.itemId);
         recIt->second.ingredients.push_back(std::move(ing));
         recordField("recipes", recIt->first, fieldKey, op);
         } else {
@@ -2358,9 +2364,7 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
         ings.erase(std::remove_if(ings.begin(), ings.end(), [&](const RecipeIngredient& r) {
           return r.itemId == remId || canonicalAliasId(r.itemId) == remId;
           }), ings.end());
-        const std::string fieldKey = remId.empty()
-          ? std::string("ingredients")
-          : ("ingredients[" + remId + "]");
+        const std::string fieldKey = normalizeIngredientKey(remId);
         recordField("recipes", recIt->first, fieldKey, op);
         }
       continue;
