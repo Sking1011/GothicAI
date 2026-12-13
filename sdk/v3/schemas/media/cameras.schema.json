@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/media/cameras.schema.json",
+  "title": "GothicAI Media: Camera presets (data/cameras.json)",
+  "$defs": {
+    "CameraDef": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bestRange": {
+          "type": "number"
+        },
+        "minRange": {
+          "type": "number"
+        },
+        "maxRange": {
+          "type": "number"
+        },
+        "bestElevation": {
+          "type": "number"
+        },
+        "minElevation": {
+          "type": "number"
+        },
+        "maxElevation": {
+          "type": "number"
+        },
+        "bestAzimuth": {
+          "type": "number"
+        },
+        "minAzimuth": {
+          "type": "number"
+        },
+        "maxAzimuth": {
+          "type": "number"
+        },
+        "bestRotZ": {
+          "type": "number"
+        },
+        "targetOffsetX": {
+          "type": "number"
+        },
+        "targetOffsetY": {
+          "type": "number"
+        },
+        "targetOffsetZ": {
+          "type": "number"
+        },
+        "translate": {
+          "type": [
+            "integer",
+            "boolean"
+          ]
+        },
+        "rotate": {
+          "type": [
+            "integer",
+            "boolean"
+          ]
+        },
+        "collision": {
+          "type": [
+            "integer",
+            "boolean"
+          ]
+        }
+      }
+    },
+    "CameraNamedEntry": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/CameraDef"
+        },
+        {
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    },
+    "CameraCollection": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CameraNamedEntry"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/CameraDef"
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CameraNamedEntry"
+      }
+    },
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        },
+        "presets": {
+          "$ref": "#/$defs/CameraCollection"
+        },
+        "cameras": {
+          "$ref": "#/$defs/CameraCollection"
+        }
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          {
+            "$ref": "#/$defs/CameraDef"
+          }
+        ]
+      }
+    }
+  ]
+}

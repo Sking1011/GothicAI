@@ -1,0 +1,591 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/ui.schema.json",
+  "title": "GothicAI Declarative UI Screens and Themes",
+  "type": "object",
+  "$defs": {
+    "UiColor": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 4
+        },
+        {
+          "type": "object",
+          "required": [
+            "r",
+            "g",
+            "b"
+          ],
+          "properties": {
+            "r": {
+              "type": "number"
+            },
+            "g": {
+              "type": "number"
+            },
+            "b": {
+              "type": "number"
+            },
+            "a": {
+              "type": "number"
+            }
+          }
+        }
+      ]
+    },
+    "UiRect": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number"
+        },
+        "h": {
+          "type": "number"
+        },
+        "frame_x": {
+          "type": "number"
+        },
+        "frame_y": {
+          "type": "number"
+        },
+        "frame_w": {
+          "type": "number"
+        },
+        "frame_h": {
+          "type": "number"
+        },
+        "coord_mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "normalized",
+            "gothic_8192",
+            "logical_px"
+          ]
+        },
+        "dont_scale_dim": {
+          "type": "boolean"
+        },
+        "dont_scale_pos": {
+          "type": "boolean"
+        },
+        "align_center": {
+          "type": "boolean"
+        }
+      }
+    },
+    "UiOptionItem": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            },
+            "badge": {
+              "type": "string"
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "accent",
+                "muted",
+                "good",
+                "warn"
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "UiSelectAction": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "none",
+                "close",
+                "back",
+                "start_menu",
+                "start_item",
+                "con_commands",
+                "play_sound",
+                "execute_commands",
+                "new_game",
+                "leave_game",
+                "save_game_save",
+                "save_game_load",
+                "set_default",
+                "set_alternative",
+                "video",
+                "apply_video_options",
+                "apply_performance_options",
+                "custom"
+              ]
+            },
+            "type": {
+              "type": "string"
+            },
+            "arg": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "UiNode": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "vstack",
+            "hstack",
+            "card",
+            "text",
+            "kv",
+            "bar",
+            "badge",
+            "button",
+            "item_preview",
+            "image",
+            "divider",
+            "spacer",
+            "tabs",
+            "list",
+            "toggle",
+            "slider",
+            "input",
+            "item_grid",
+            "save_slot_list",
+            "document_view",
+            "dialog_choices",
+            "key_bind",
+            "keybind",
+            "choicebox",
+            "choice_box",
+            "select"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "vstack",
+            "hstack",
+            "card",
+            "text",
+            "kv",
+            "bar",
+            "badge",
+            "button",
+            "item_preview",
+            "image",
+            "divider",
+            "spacer",
+            "tabs",
+            "list",
+            "toggle",
+            "slider",
+            "input",
+            "item_grid",
+            "save_slot_list",
+            "document_view",
+            "dialog_choices",
+            "key_bind",
+            "keybind",
+            "choicebox",
+            "choice_box",
+            "select"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": [
+            "string",
+            "array"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "item_id": {
+          "type": "string"
+        },
+        "texture": {
+          "type": "string"
+        },
+        "selected": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "accent",
+            "muted",
+            "good",
+            "warn"
+          ]
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "progress": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number"
+        },
+        "flex": {
+          "type": "number"
+        },
+        "gap": {
+          "type": "integer"
+        },
+        "pad": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "max_length": {
+          "type": "integer"
+        },
+        "max_visible": {
+          "type": "integer"
+        },
+        "wrap": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "checked": {
+          "type": "boolean"
+        },
+        "spin": {
+          "type": "boolean"
+        },
+        "bind": {
+          "type": "string"
+        },
+        "visible_when": {
+          "type": "string"
+        },
+        "rect": {
+          "$ref": "#/$defs/UiRect"
+        },
+        "font": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "on_event": {
+          "type": "string"
+        },
+        "on_select": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiSelectAction"
+          }
+        },
+        "on_select_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiSelectAction"
+          }
+        },
+        "on_event_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiSelectAction"
+          }
+        },
+        "flags": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiOptionItem"
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiOptionItem"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiNode"
+          }
+        }
+      }
+    },
+    "UiScreen": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+        },
+        "theme_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "background": {
+          "type": "string"
+        },
+        "music": {
+          "type": "string"
+        },
+        "bounds": {
+          "$ref": "#/$defs/UiRect"
+        },
+        "rect": {
+          "$ref": "#/$defs/UiRect"
+        },
+        "flags": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "root": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiNode"
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiNode"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UiNode"
+          }
+        },
+        "disabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "UiTheme": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+        },
+        "panel_back_tex": {
+          "type": "string"
+        },
+        "slot_tex": {
+          "type": "string"
+        },
+        "selection_tex": {
+          "type": "string"
+        },
+        "slider_knob_tex": {
+          "type": "string"
+        },
+        "font_normal": {
+          "type": "string"
+        },
+        "font_highlight": {
+          "type": "string"
+        },
+        "font_disabled": {
+          "type": "string"
+        },
+        "font_red": {
+          "type": "string"
+        },
+        "accent_color": {
+          "$ref": "#/$defs/UiColor"
+        },
+        "text_color": {
+          "$ref": "#/$defs/UiColor"
+        },
+        "danger_color": {
+          "$ref": "#/$defs/UiColor"
+        },
+        "padding": {
+          "type": "integer"
+        },
+        "gap": {
+          "type": "integer"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        }
+      }
+    }
+  },
+  "properties": {
+    "ui_screens": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UiScreen"
+      }
+    },
+    "screens": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UiScreen"
+      }
+    },
+    "ui_themes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UiTheme"
+      }
+    },
+    "themes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UiTheme"
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "ui_screens"
+      ]
+    },
+    {
+      "required": [
+        "screens"
+      ]
+    },
+    {
+      "required": [
+        "ui_themes"
+      ]
+    },
+    {
+      "required": [
+        "themes"
+      ]
+    }
+  ]
+}

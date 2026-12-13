@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/mod.manifest.schema.json",
+  "title": "GothicAI Mod/Game Manifest (mod.json)",
+  "type": "object",
+  "required": [
+    "id",
+    "version"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "mod",
+        "game"
+      ]
+    },
+    "sdk_api": {
+      "type": "string",
+      "pattern": "^\\^?[123](?:\\.\\d+){1,2}$"
+    },
+    "state_schema": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "game": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "entry_world": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start_waypoint": {
+          "type": "string"
+        },
+        "player_archetype": {
+          "type": "string"
+        },
+        "rules": {
+          "type": "string"
+        },
+        "ai_pack": {
+          "type": "string"
+        }
+      }
+    },
+    "dependencies": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "load_after": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "ui": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "patches": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "scripts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "kind": {
+        "const": "game"
+      }
+    },
+    "required": [
+      "kind"
+    ]
+  },
+  "then": {
+    "required": [
+      "game"
+    ],
+    "properties": {
+      "game": {
+        "required": [
+          "entry_world"
+        ]
+      }
+    }
+  }
+}

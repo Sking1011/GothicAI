@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/data/placements.schema.json",
+  "title": "GothicAI Data Domain: placements",
+  "type": "object",
+  "required": [
+    "placements"
+  ],
+  "properties": {
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+          },
+          "world_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "npc",
+              "item",
+              "mob",
+              "vob"
+            ]
+          },
+          "archetype_id": {
+            "type": "string"
+          },
+          "waypoint": {
+            "type": "string"
+          },
+          "pos": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "object",
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ],
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

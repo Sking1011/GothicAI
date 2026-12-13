@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/media/sfx.schema.json",
+  "title": "GothicAI Media: SFX definitions (data/sfx.json, content/sfx.d/*.json)",
+  "$defs": {
+    "SfxDef": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "vol": {
+          "type": "number"
+        },
+        "pan": {
+          "type": "number"
+        },
+        "pitchOff": {
+          "type": "number"
+        },
+        "pitchVar": {
+          "type": "number"
+        },
+        "loop": {
+          "type": [
+            "boolean",
+            "integer"
+          ]
+        },
+        "loopStartOffset": {
+          "type": "integer"
+        },
+        "loopEndOffset": {
+          "type": "integer"
+        },
+        "reverbLevel": {
+          "type": "number"
+        },
+        "pfxName": {
+          "type": "string"
+        }
+      }
+    },
+    "SfxNamedEntry": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/SfxDef"
+        },
+        {
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    },
+    "SfxCollection": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SfxNamedEntry"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/SfxDef"
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SfxNamedEntry"
+      }
+    },
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        },
+        "presets": {
+          "$ref": "#/$defs/SfxCollection"
+        },
+        "sounds": {
+          "$ref": "#/$defs/SfxCollection"
+        },
+        "effects": {
+          "$ref": "#/$defs/SfxCollection"
+        },
+        "sfx": {
+          "$ref": "#/$defs/SfxCollection"
+        }
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          {
+            "$ref": "#/$defs/SfxDef"
+          }
+        ]
+      }
+    }
+  ]
+}

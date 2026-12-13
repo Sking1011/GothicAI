@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/media/music.schema.json",
+  "title": "GothicAI Media: Music definitions (data/music.json, content/music.d/*.json)",
+  "$defs": {
+    "MusicDef": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string"
+        },
+        "vol": {
+          "type": "number"
+        },
+        "loop": {
+          "type": [
+            "boolean",
+            "integer"
+          ]
+        },
+        "reverbMix": {
+          "type": "number"
+        },
+        "reverbTime": {
+          "type": "number"
+        },
+        "transType": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "transSubType": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "loopStartMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "loopEndMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MusicNamedEntry": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/MusicDef"
+        },
+        {
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    },
+    "MusicCollection": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MusicNamedEntry"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/MusicDef"
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MusicNamedEntry"
+      }
+    },
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        },
+        "archives": {
+          "type": "array"
+        },
+        "loose_files": {
+          "type": [
+            "array",
+            "object"
+          ]
+        },
+        "tracks": {
+          "type": [
+            "array",
+            "object"
+          ]
+        },
+        "themes": {
+          "$ref": "#/$defs/MusicCollection"
+        },
+        "music": {
+          "$ref": "#/$defs/MusicCollection"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/MusicDef"
+      }
+    }
+  ]
+}

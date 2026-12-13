@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v3/schemas/data/trophies.schema.json",
+  "title": "GothicAI Data Domain: trophies",
+  "type": "object",
+  "required": [
+    "trophies"
+  ],
+  "properties": {
+    "trophies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+          },
+          "target": {
+            "type": "string"
+          },
+          "talent": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "chance_exact": {
+            "type": "boolean"
+          },
+          "chance_threshold": {
+            "type": "integer"
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "anyOf": [
+                {
+                  "required": [
+                    "item_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "item"
+                  ]
+                }
+              ],
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "chance": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 1.0
+                }
+              }
+            }
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}
