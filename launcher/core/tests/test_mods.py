@@ -570,13 +570,14 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     assert fields_conflict("damage.edge", "*")
 
     mods_dir = tmp_path / "mods_patch"
-    mod_a = _write_mod(mods_dir, "patch_a", version="1.0.0", sdk_api="^3.0")
+    mod_a = _write_mod(mods_dir, "patch_a", version="1.0.0", sdk_api="^3.0", patches=["patches/01_a.json"])
     mod_b = _write_mod(
         mods_dir,
         "patch_b",
         version="1.0.0",
         sdk_api="^3.0",
         load_after=["patch_a"],
+        patches=["patches/02_b.json"],
     )
 
     (mod_a / "patches").mkdir()
@@ -739,8 +740,15 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         sdk_api="^3.0",
         kind="game",
         game={"entry_world": "w.zen"},
+        patches=["patches/game_balance.json"],
     )
-    addon_dir = _write_mod(sg_mods, "my_addon", version="1.0.0", sdk_api="^3.0")
+    addon_dir = _write_mod(
+        sg_mods,
+        "my_addon",
+        version="1.0.0",
+        sdk_api="^3.0",
+        patches=["patches/addon_balance.json"],
+    )
     (game_dir / "patches").mkdir()
     (addon_dir / "patches").mkdir()
     (game_dir / "patches" / "game_balance.json").write_text(
@@ -760,8 +768,8 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
 
     # Regression 1: Same-mod child edit before parent `set` still detects earlier cross-mod child conflict.
     pc_mods = tmp_path / "pc_mods"
-    pc_a = _write_mod(pc_mods, "pc_a", version="1.0.0", sdk_api="^3.0")
-    pc_b = _write_mod(pc_mods, "pc_b", version="1.0.0", sdk_api="^3.0", load_after=["pc_a"])
+    pc_a = _write_mod(pc_mods, "pc_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
+    pc_b = _write_mod(pc_mods, "pc_b", version="1.0.0", sdk_api="^3.0", load_after=["pc_a"], patches=["patches/b.json"])
     (pc_a / "patches").mkdir()
     (pc_b / "patches").mkdir()
     (pc_a / "patches" / "a.json").write_text(
@@ -787,8 +795,8 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     # Regression 2: Domain inference reads manifest-declared custom filenames (e.g. data/weapons.json).
     inf_mods = tmp_path / "inf_mods"
     inf_base = _write_mod(inf_mods, "inf_base", version="1.0.0", sdk_api="^3.0", data=["data/weapons.json"])
-    inf_p1 = _write_mod(inf_mods, "inf_p1", version="1.0.0", sdk_api="^3.0", load_after=["inf_base"])
-    inf_p2 = _write_mod(inf_mods, "inf_p2", version="1.0.0", sdk_api="^3.0", load_after=["inf_p1"])
+    inf_p1 = _write_mod(inf_mods, "inf_p1", version="1.0.0", sdk_api="^3.0", load_after=["inf_base"], patches=["patches/p1.json"])
+    inf_p2 = _write_mod(inf_mods, "inf_p2", version="1.0.0", sdk_api="^3.0", load_after=["inf_p1"], patches=["patches/p2.json"])
     (inf_base / "data").mkdir()
     (inf_base / "data" / "weapons.json").write_text(
         json.dumps({"items": [{"id": "inf_base:claymore", "name": "Claymore"}]}),
@@ -840,3 +848,21 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     huge_diag = scan_patch_provenance([("huge_mod", huge_dir)])
     assert huge_diag.total_edits == mods.MAX_PATCH_PROVENANCE_EDITS
     assert huge_diag.conflict_count == 0
+
+    # Regression 5: Undeclared files in patches/ are ignored when mod.json omits `patches`.
+    un_mods = tmp_path / "undeclared_mods"
+    un_a = _write_mod(un_mods, "un_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
+    un_b = _write_mod(un_mods, "un_b", version="1.0.0", sdk_api="^3.0", load_after=["un_a"])
+    (un_a / "patches").mkdir()
+    (un_b / "patches").mkdir()
+    (un_a / "patches" / "a.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": "value", "value": 5}]}),
+        encoding="utf-8",
+    )
+    (un_b / "patches" / "scratch.json").write_text(
+        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": "value", "value": 99}]}),
+        encoding="utf-8",
+    )
+    un_inv = inspect_mods(un_mods)
+    assert un_inv.patches.total_edits == 1
+    assert un_inv.patches.conflict_count == 0

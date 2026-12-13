@@ -190,6 +190,16 @@ class RpgRoutineRuntime final {
     uint32_t talkInitPtr              = 0;
     uint32_t attackInitPtr            = 0;
     uint32_t monsterSchedulerInitPtr  = 0;
+
+    // Retains previous rebuild storage so live Npc::activityEvents.activity and Npc::aiState.hint
+    // references remain valid across hot `mod reload --data` until session teardown.
+    struct RetiredStorage final {
+      std::unordered_map<std::string, StateEntry>                         statesByKey;
+      std::unordered_map<std::string, ActivityDefinitions::MobActivity>   mobActivities;
+      std::unordered_map<std::string, ActivityDefinitions::PointActivity> pointActivities;
+      std::unordered_map<uint32_t, PhaseSlot>                             phasesByFn;
+      };
+    std::vector<std::unique_ptr<RetiredStorage>> retiredStorage;
   };
 
 } // namespace modkit

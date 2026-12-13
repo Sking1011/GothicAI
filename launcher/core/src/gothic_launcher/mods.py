@@ -451,14 +451,17 @@ def _normalize_patch_target(domain_hint: str, raw_target: str) -> tuple[str, str
 
 
 def _collect_patch_files(mod_dir: Path, manifest_data: dict[str, Any] | None) -> list[Path]:
-    declared = manifest_data.get("patches") if isinstance(manifest_data, dict) else None
-    if isinstance(declared, list):
+    if isinstance(manifest_data, dict):
+        declared = manifest_data.get("patches")
+        if not isinstance(declared, list):
+            return []
         files: list[Path] = []
+        root_resolved = mod_dir.resolve()
         for rel in declared:
             if isinstance(rel, str) and rel.strip():
                 p = (mod_dir / rel).resolve()
                 try:
-                    p.relative_to(mod_dir.resolve())
+                    p.relative_to(root_resolved)
                 except ValueError:
                     continue
                 if p.is_file():
