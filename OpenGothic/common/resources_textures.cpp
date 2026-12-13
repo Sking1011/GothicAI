@@ -1197,8 +1197,8 @@ void Resources::implTextureDemand(const Material& material, TextureCategory cate
                                         ground.loose[0],ground.loose[1],ground.loose[2],
                                         ground.ribbon[0],ground.ribbon[1],ground.ribbon[2]};
   for(size_t i=0; i<Grass::MaxCarpetSlices; ++i) {
-    maps[28+2*i]   = ground.carpetAlbedo[i];
-    maps[28+2*i+1] = ground.carpetNormal[i];
+    maps[29+2*i]   = ground.carpetAlbedo[i];
+    maps[29+2*i+1] = ground.carpetNormal[i];
     }
   const auto unique=[&](const Texture2d* texture, size_t index) {
     for(size_t i=0;i<index && i<maps.size();++i)

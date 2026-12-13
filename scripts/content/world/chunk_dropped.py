@@ -56,12 +56,6 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
             for c in tri:
                 corners_of.setdefault((int(c['vid']), int(c['fid'])), c)
     edited_mats = {m['name']: m for m, *_ in edited}
-    edited_uv = {}
-    for em, etris, *_ in edited:
-        for etri in etris:
-            for c in etri:
-                if c['vid'] >= 0:
-                    edited_uv[(em['name'], int(c['vid']))] = c['uv']
     back, moved, problems, taken = {}, {}, [], set()
     counts = {'unchanged': 0, 'moved': 0, 'triangles': 0}
     for e in entries:
@@ -82,8 +76,11 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
             counts['unchanged'] += 1
             continue
         tris, turn = e['triangles'], False
+        twin_uvs = e.get('twin_uvs')
         if e['kind'] == 'duplicate' and not _cyclic([v for v, _ in _pairs(row[1])], [p[0] for p in e['twin_pairs']]):
             tris, turn = [t[::-1] for t in tris], True
+            if twin_uvs:
+                twin_uvs = [u[::-1] for u in twin_uvs]
         twin_mats = e.get('twin_materials')
         own = {int(c['vid']): c for c in row[1]}       # its own corners, also where its twin has other features
         for tri_idx, tri in enumerate(tris):
@@ -92,7 +89,7 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
             m_use = edited_mats.get(mat_name, m)
             mat_changed = m_use['name'] != m['name']
             made = []
-            for v, f, pos in tri:
+            for corner_idx, (v, f, pos) in enumerate(tri):
                 if v >= 0:
                     c = own[v] if v in own else corners_of.get((v, f))
                     if c is None:
@@ -100,8 +97,6 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
                                         f'the corner _VERTEX {v} _FEATURE {f}, which the base chunk has not')
                         break
                     c = c.copy()
-                    if mat_changed and (m_use['name'], v) in edited_uv:
-                        c['uv'] = edited_uv[(m_use['name'], v)]
                 else:
                     found = fresh.get(np.array(pos, np.float32).tobytes())
                     if found is None:
@@ -111,6 +106,8 @@ def write(src: Path, out: Path, entries: list[dict], fresh: dict[bytes, np.void]
                     c = found.copy()
                     if turn:
                         c['nrm'] = -c['nrm']
+                if mat_changed and twin_uvs and tri_idx < len(twin_uvs):
+                    c['uv'] = twin_uvs[tri_idx][corner_idx]
                 c['pos'] = pos
                 made.append(c)
             else:

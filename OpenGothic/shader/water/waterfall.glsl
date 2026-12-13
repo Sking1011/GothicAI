@@ -264,7 +264,6 @@ vec4 evalWaterfallCurtain(vec4 texSample, vec3 worldPos, vec3 rawNormal, vec2 ra
   // Deep internal bulk-water scatter inside dark troughs between whitewater surges (gives solid 3D weight!).
   const vec3  bulkScatter = vec3(0.18, 0.22, 0.25) * (ambBase + scene.sunColor * ndlWrap * softShadow * Fd_Lambert * 0.42)
                           * scene.exposure * (1.0 - clearTrans);
-  const vec3  refracted   = bgColor * clearTrans + bulkScatter * coreMass;
 
   // Neutral-white aerated Mie scattering with heavy 3D surge relief & front-to-back self-shadowing.
   const vec3  foamAlbedo = vec3(0.95, 0.97, 0.99) * massShade;
@@ -287,9 +286,11 @@ vec4 evalWaterfallCurtain(vec4 texSample, vec3 worldPos, vec3 rawNormal, vec2 ra
   const vec3  skyRefl  = mix(nightAmb * 0.85, dayAmb * 1.65, sunElev) * scene.exposure
                        * (fres * (1.0 - accFoamMass * 0.65) * 0.72);
 
-  // True physical composite: clear refracted rock attenuated by Beer-Lambert transmittance + volumetric whitewater + reflections!
-  vec3 finalRgb = refracted * T_trans + foamColor + sssGlow + sunGlint + skyRefl;
-  finalRgb = finalRgb * fog.a + fog.rgb;
+  // True physical composite: sceneColor is stashed post-fog in Renderer::draw, so preserve its existing fog
+  // through the Beer-Lambert transmittance and apply foreground distance fog only to the waterfall medium & lighting.
+  const vec3 bgTrans  = clearTrans * T_trans;
+  const vec3 wfMedium = bulkScatter * coreMass * T_trans + foamColor + sssGlow + sunGlint + skyRefl;
+  vec3 finalRgb = bgColor * bgTrans + wfMedium * fog.a + fog.rgb * (vec3(1.0) - bgTrans);
 
   outReact = clamp(0.55 + 0.30 * accFoamMass, 0.0, 0.86);
   return vec4(max(finalRgb, vec3(0.0)), alpha);

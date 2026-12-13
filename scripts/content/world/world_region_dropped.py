@@ -153,6 +153,8 @@ def resolve(me, entries, removed_origins=None):
             by_vid.setdefault(int(i), []).append(v)
     wanted = {e['twin'] for e in entries if e['kind'] == 'duplicate'}
     children = {}
+    uv_layers = getattr(me, 'uv_layers', None)
+    uv_data = uv_layers.active.data if uv_layers and uv_layers.active else None
     if wanted:
         me.calc_loop_triangles()
         mat_names = [world_bpy.gothic_name(m) if m is not None else '' for m in me.materials]
@@ -183,6 +185,9 @@ def resolve(me, entries, removed_origins=None):
             mat_changed = any(changed_mats)
             if mat_changed:
                 e['twin_materials'] = changed_mats
+                if uv_data is not None:
+                    e['twin_uvs'] = [[[float(uv_data[k].uv[0]), float(1.0 - uv_data[k].uv[1])] for k in loops]
+                                     for loops, _ in kids]
             e['unchanged'] = (not mat_changed) and len(kids) == 1 and sorted((v, pos) for v, _, pos in e['triangles'][0]) == \
                 sorted((v, pos) for v, _, pos in e['corners'])
             continue
