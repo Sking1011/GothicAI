@@ -579,12 +579,15 @@ void mainWaterfall(vec4 t) {
   const vec3  spec       = materialSpecular(surfN, view, scene.sunDir, vec3(WaterF0), wetRough) *
                            scene.sunColor * (nDotL * shadow * mix(0.32, 0.55, upperStruct)) * scene.exposure;
   const vec3  liquidTint = mix(vec3(0.82, 0.88, 0.86), vec3(0.86, 0.90, 0.92), aerateRamp);
-  vec3 waterCol = mix(refrColor * liquidTint, envRefl, clamp(f * 0.95, 0.0, 0.68)) + spec * (1.0 - streakFoam * 0.78);
-  vec3 color    = mix(waterCol, foamLit, streakFoam);
-
-  const float refrWeight = (1.0 - clamp(f * 0.95, 0.0, 0.68)) * (1.0 - streakFoam);
+  const float fClamped   = clamp(f * 0.95, 0.0, 0.68);
+  const float refrWeight = (1.0 - fClamped) * (1.0 - streakFoam);
+  // refrColor is sampled from post-fog sceneColor: keep its existing fog intact and apply foreground fog only
+  // to the waterfall's own reflection, specular and foam lighting.
+  const vec3  bgContrib  = refrColor * liquidTint * refrWeight;
+  const vec3  fgContrib  = (envRefl * fClamped + spec * (1.0 - streakFoam * 0.78)) * (1.0 - streakFoam) +
+                           foamLit * streakFoam;
   const vec4  fog        = fogOwnDepth();
-  color = color * mix(1.0, fog.a, 1.0 - refrWeight) + fog.rgb * (1.0 - refrWeight);
+  const vec3  color      = bgContrib + fgContrib * fog.a + fog.rgb * (1.0 - refrWeight);
 
   const float upperAlpha   = mix(1.0, 0.72, upperStruct * (1.0 - streakFoam * 0.65));
   const float sheetDensity = mix(0.20, 0.86, clamp(streakFoam * 0.65 + coreWt * 0.22 + combAlpha * 0.13, 0.0, 1.0)) *

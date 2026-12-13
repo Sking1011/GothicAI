@@ -209,6 +209,16 @@ class Material final {
     float taaReactive()          const { return alpha==Waterfall || hasFrameAnimation() || hasUvAnimation() || waterfallKind!=Waterfalls::Kind::None ? 1.f : 0.f; }
     bool isWaterfallBody()       const { return waterfallKind==Waterfalls::Kind::Body; }
     bool isWaterfallFoam()       const { return waterfallKind==Waterfalls::Kind::HitSurface || waterfallKind==Waterfalls::Kind::StoneSplash; }
+    // Conservative world-space radial padding (cm) for Water V2 vertex motion (VAT + procedural surges / plunge boil).
+    float maxWaterDisplacementCm() const {
+      if(!water.on)
+        return 0.f;
+      if(alpha==Waterfall)
+        return (waterVat!=nullptr ? 1.74f*water.vatScaleCm : 0.f) + 58.f*water.waveScale;
+      if(alpha==Water)
+        return std::max(0.f, water.boilHeightCm) + 25.f*water.waveScale;
+      return 0.f;
+      }
     bool isTesselated()          const { return isTesselated(alpha);                   }
     bool isForwardShading()      const { return isForwardShading(alpha);               }
     bool isSceneInfoRequired()   const { return isSceneInfoRequired(alpha);            }

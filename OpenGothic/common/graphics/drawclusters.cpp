@@ -61,7 +61,8 @@ uint32_t DrawClusters::alloc(const Bucket& bucket, size_t firstMeshlet, size_t m
 
   Cluster& c = clusters[ret];
   if(bucket.staticMesh!=nullptr) {
-    const float dispGrow = Displacement::enabled() ? bucket.mat.displacement.maxAbsCm() : 0.f;
+    const float dispGrow = std::max(Displacement::enabled() ? bucket.mat.displacement.maxAbsCm() : 0.f,
+                                    bucket.mat.maxWaterDisplacementCm());
     c.r = bucket.staticMesh->drawn.rConservative + bucket.mat.waveMaxAmplitude + dispGrow +
           FoliageTree::travel(bucket.mat.foliage, bucket.staticMesh->bbox.bbox[0], bucket.staticMesh->bbox.bbox[1]);
     } else

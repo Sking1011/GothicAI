@@ -160,6 +160,7 @@ def cmd_render(args: argparse.Namespace) -> int:
     if args.cache:
         scr.cmd_render_splash(argparse.Namespace(
             cache=args.cache, out=str(out_dir), cell=args.cell, samples=args.samples,
+            start_frame=args.start_frame,
         ))
     scr.cmd_render_mist(argparse.Namespace(
         ww_cache=args.ww_cache, out=str(out_dir), cell=args.cell, samples=max(args.samples, 32),
@@ -191,6 +192,8 @@ def main() -> int:
     r.add_argument("--out", required=True)
     r.add_argument("--cell", type=int, default=128)
     r.add_argument("--samples", type=int, default=24)
+    r.add_argument("--start-frame", type=int, default=3,
+                   help="First splash cache frame index forwarded to stflip_cycles_render.cmd_render_splash")
 
     args = ap.parse_args(argv)
     return cmd_sim(args) if args.cmd == "sim" else cmd_render(args)

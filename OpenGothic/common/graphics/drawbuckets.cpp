@@ -601,6 +601,13 @@ bool DrawBuckets::commit(Encoder<CommandBuffer>& cmd, uint8_t fId) {
           bx.flags |= BK_ORM;
         if(i.mat.hasMaterialMaps())
           bx.flags |= BK_MATERIAL_MAPS;
+        const float grow = i.mat.maxWaterDisplacementCm();
+        if(grow>0.f) {
+          bx.bbox[0]    -= Vec4(grow, grow, grow, 0.f);
+          bx.bbox[1]    += Vec4(grow, grow, grow, 0.f);
+          bx.bboxRadius += grow;
+          bx.dispMaxCm   = grow;
+          }
         }
       else if(i.mat.alpha==Material::Solid || i.mat.alpha==Material::AlphaTest) {
         bx.uvScale = i.mat.uvScale;
