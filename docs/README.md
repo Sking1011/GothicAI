@@ -2,7 +2,7 @@
 
 Gothic AI connects OpenGothic to an AI server and model services so NPCs can speak, remember events and make decisions.
 
-Start here to find a component, see how it connects to the rest of the project and follow links to detailed guides. Read the root [agent instructions](../AGENTS.md) and any additional `AGENTS.md` in `server/`, `OpenGothic/ai_bridge/` or `mods/` before working there. See the [project overview](../README.md), [build instructions](development.md), [Luau modding guide](modding.md) and [standalone SDK reference for external agents](../sdk/v1/llms.txt).
+Start here to find a component, see how it connects to the rest of the project and follow links to detailed guides. Read the root [agent instructions](../AGENTS.md) and any additional `AGENTS.md` in `server/`, `OpenGothic/ai_bridge/` or `mods/` before working there. See the [project overview](../README.md), [build instructions](development.md), [Luau modding guide](modding.md) and [standalone SDK v3 reference for external agents](../sdk/v3/llms.txt).
 
 The map describes the current system. A PR that adds a module, service, flag, scenario or document should update the corresponding row under `docs/map/`.
 

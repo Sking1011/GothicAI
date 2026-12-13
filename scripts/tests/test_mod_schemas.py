@@ -265,7 +265,7 @@ AI_SAMPLES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
     ("ai/world.schema.json", {"id": "m", "title": "World", "is_gothic_default": False}, {"id": "", "is_gothic_default": "no"}),
     ("ai/places.schema.json", {"version": 2, "world": "W.ZEN", "places": [{"id": "square", "name": "Square"}]}, {"places": "bad"}),
     ("ai/characters.schema.json", {"version": 1, "cards": {"NPC_1": {"name": "Bran"}}}, {"version": 1}),
-    ("ai/lore.schema.json", {"version": 1, "names": {"NPC_1": "Bran"}, "world_facts": ["Fact"]}, {"names": {"NPC_1": 123}}),
+    ("ai/lore.schema.json", {"version": 1, "names": {"NPC_1": "Bran"}, "world_facts": [{"text": "Fact"}]}, {"names": {"NPC_1": 123}, "world_facts": ["Fact"]}),
     ("ai/communities.schema.json", {"version": 1, "communities": {"town": {}}}, {"version": 0}),
     ("ai/gates.schema.json", {"community": "city", "city_gate_npcs": ["GUARD_1"]}, {"city_gate_npcs": [123]}),
     ("ai/bandit_bounty.schema.json", {"lure_npc": "BDT_1", "witness_radius_cm": 1500}, {"witness_radius_cm": -10}),

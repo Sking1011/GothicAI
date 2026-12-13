@@ -3,48 +3,48 @@ name: modding
 description: Develop and test GothicAI Luau mods, including data, patches, HUD and panels. Build .gmod packages and maintain the mod catalog.
 ---
 
-# Mode creation and verification GothicAI (SDK v1.4)
+# Creating and verifying GothicAI mods & standalone games (SDK v3.0)
 
-Start with [fashion-rules](../../../mods/AGENTS.md).  SDK capabilities are verified by [handbook](../../../docs/modding.md) and [type Luau](../../../sdk/v1/gothic_sdk.d.luau). To work with the directory only, go to the 5 section and catalog checks.
+Start with [mod rules](../../../mods/AGENTS.md). Verify SDK v3.0 capabilities against [modding.md](../../../docs/modding.md), [sdk/v3/llms.txt](../../../sdk/v3/llms.txt), [sdk/v3/gothic_sdk.d.luau](../../../sdk/v3/gothic_sdk.d.luau), and the 47 JSON Schemas in [sdk/v3/schemas/index.json](../../../sdk/v3/schemas/index.json). For catalog-only work, jump to section 5.
 
-## 1. Comparison of task with capability SDK v1.4
+## 1. Map the task to SDK v3.0 layers
 
-Before writing the code, check which layer of SDK solves the problem without editing C++:
+Before writing code, check which declarative or Luau layer solves the task with zero C++/Python edits:
 
-- **New items, weapons, consumables, recipes at stations (`BSANVIL`, `ALCHEMY`, `LAB`, `STOVE`):** `data/items.json` + `data/recipes.json` (Data Stage Pass 1). `CraftingMenu`  3D preview will automatically pick up recipes.
-- **Balance or other people's recipes:** `patches/*.json` (`merge`, `add_ingredient`, `remove_ingredient` — Data Stage Pass 2) + `dependencies` or `load_after` in `mod.json`.
-- **Quests, dialogues with vanilla NPC and AI response-NPC:** `data/quests.json` + `data/dialogs.json` + `tx:quest_start/entry/status`, `tx:modify_reputation`, `tx:emit_fact` (it works with the AI server and `GOTHIC_AI=0`).
-- **Fight, magic, loot, trade, toultipes, use of objects:** `hooks.register` (`damage.calculate`, `spell.cast`, `loot.roll`, `trade.quote`, `item.tooltip`, `item.use`, `recipe.can_craft`, `recipe.compute_props`, `dialog.can_show`).
-- **User interface and settings:**
-  - modal panels: `tx:show_panel` (17 types of `UiNode`, `tabs`/`list`/`toggle`/`slider`/`input`, to 96 nodes, depth to 6);
-  -  HUD: `tx:set_hud` / `tx:remove_hud` (8 anchors up to 24 nodes per widget, up to 4 widgets on mods);
-  - integration into **Mod Hub (`F11` / `Alt+M`)**: `ui.register_panel` (with 3D `icon_item`), `ui.register_setting` (`toggle`/`slider`/`choice` in `ModState`), `ui.register_hotkey` (24 conflict-free keys in the `ModState`).
-- **Visual Assets on Top VFS:** `content/` (`.dds`/`.png`, `materials.json`, `.glb`, `.wav`/`.ogg`). Proprietary formats Gothic (`.vdf`, `.zen`, `.dat`, `.mrm`, `.tex`, `.sav`, `.blend`) are prohibited.
+- **Items, recipes, spells, statuses, rules, factions/guilds, routines/activities, quests/dialogs/chapters/triggers:** `data/*.json` (21+ Pass 1 domains) validated against `sdk/v3/schemas/data/*.schema.json`.
+- **Balance or cross-mod overrides:** `patches/*.json` (`merge`, `set`, `remove`, `disable`, `array_add`, `array_remove`, `add_ingredient`, `remove_ingredient` across 27 domains — Pass 2) + `dependencies`/`load_after` in `mod.json`. Conflicts are surfaced in Mod Hub (`Patches & Conflicts`) and Launcher (`ModsPanel.svelte`).
+- **System screens & themes (`ui/*.json`) + Mod-UI:**
+  - declarative system layouts/themes: `ui/*.json` (`ui_screens`, `ui_themes`);
+  - modal panels: `tx:show_panel` (17 `UiNode` types, `tabs`/`list`/`toggle`/`slider`/`input`, <= 96 nodes, depth <= 6);
+  - persistent HUD: `tx:set_hud` / `tx:remove_hud` (8 anchors, <= 24 nodes/widget, <= 4/mod);
+  - **In-Game Mod Hub (`F11` / `Alt+M`)**: `ui.register_panel` (3D `icon_item`), `ui.register_setting`, `ui.register_hotkey` (24 conflict-free keys).
+- **Gameplay hooks, statuses, timers & AI WorldPack:** `hooks.register` (including `combat.formula`, `level.up`, `item.use_effect`/`equip`/`unequip`, `spell.mana`/`execute`, `dialog.{can_show,choices,exec}`, `chapter.enter`, `trigger.fire`, `routine.{enter,exit}`), `status.*`, `timers.{after,every,cancel}`, and `ai/*.json` (`WorldPack` overlays).
+- **Open-format VFS overlay (`content/`):** `.dds`/`.png`, `materials.json`, `.glb` (24-bone `humanoid_base.json` or opt-in 65-bone UE/MPFB `humanoid_ue65.json` with 37 CC0 clips), `.wav`/`.ogg`, `sfx.d/`, `music.d/`, `vfx.d/`, `particles.d/`, `.ttf`, `.gvideo`. Proprietary Gothic formats (`.vdf`, `.zen`, `.dat`, `.mrm`, `.tex`, `.sav`, `.blend`) are forbidden.
 
-If SDK does not support the mechanics, specify the missing hook or API and agree to expand to the engine edits. Complete the independent parts of fashion.
+If SDK v3.0 lacks a required hook or domain, name the gap explicitly before proposing engine edits.
 
-## 2. Frame and condition
+## 2. Scaffold, state & hot reload
 
-For the new fashion, do it `python3 scripts/gothic_mod.py new <mod_id> --dir <parent_dir>`. Format `mod_id` — `^[a-z][a-z0-9_]{0,63}$`. Follow the rules of prefixes, registration with `mod reload` and storage of the state from `mods/AGENTS.md`.
+Scaffold with `python3 scripts/gothic_mod.py new <mod_id> --dir <parent_dir>` (`mod_id`: `^[a-z][a-z0-9_]{0,63}$`, `sdk_api: "^3.0"`). Follow namespace, idempotency, and scalar-state rules in `mods/AGENTS.md`.
 
-Change the world only in `world.transaction(function(tx) ... end)`. When changing the format of the saved keys, increase `state_schema` to `mod.json` and add `scripts/migrations.luau`. Sandbox budgets – 8 MiB on fashion, 2 ms on regular callback, 0,25 ms on synchronous [read-only hook](../../../docs/modding.md#tight-security-budgets-modhostconfig).
+Mutate world state only inside `world.transaction(function(tx) ... end)`. Bump `state_schema` and provide `scripts/migrations.luau` when changing saved keys. Sandbox budgets: `8 MiB` RAM/mod, `2.0 ms` callback, `0.25 ms` sync read-only hooks ([modding.md](../../../docs/modding.md#tight-security-budgets-modhostconfig)). Use `mod reload` (`mod reload --data`) in-game for state-preserving data/UI/script hot reload, and `mod reload --full` for structural/content/`ai/*.json` changes.
 
-## 3. Tested templates (from `mods/examples/`)
+## 3. Reference templates (`mods/examples/`)
 
-Before writing from scratch, check with working standards in the repository:
-- Craft, patches, instance properties and `migrations.luau`: [`mods/examples/ember_smithing/`](../../../mods/examples/ember_smithing/)
-- Intermodal interaction and `trade.quote`: [`mods/examples/guild_renown/`](../../../mods/examples/guild_renown/)
-- Quests, NPC dialogues, reputation and facts for AI-NPC: [`mods/examples/forge_trial/`](../../../mods/examples/forge_trial/)
-- Combat/magic hooks, tultips, 3 tab panel Mod-UI v1.4, HUD, settings and hotkey: [`mods/examples/ember_combat/`](../../../mods/examples/ember_combat/)
+- Craft, patches, instance properties, `migrations.luau`: [`mods/examples/ember_smithing/`](../../../mods/examples/ember_smithing/)
+- Cross-mod events & `trade.quote`: [`mods/examples/guild_renown/`](../../../mods/examples/guild_renown/)
+- Quests, dialogs, reputation & AI facts: [`mods/examples/forge_trial/`](../../../mods/examples/forge_trial/)
+- Combat/magic hooks, tooltips, Mod-UI panel, HUD, settings & hotkey: [`mods/examples/ember_combat/`](../../../mods/examples/ember_combat/)
+- Standalone RPG (`kind: "game"`): [`mods/examples/empty_game/`](../../../mods/examples/empty_game/) and [`mods/examples/ashvale_demo/`](../../../mods/examples/ashvale_demo/)
 
-## 4. Mandatory pre-delivery check
+## 4. Mandatory pre-delivery checks
 
-1. Run `python3 scripts/gothic_mod.py validate <mods_dir>` and `python3 scripts/gothic_mod.py check <mods_dir>`. Check the download, namespaces and conflicts.
-2. Make sure you're working `gothic-mod-runner`. Line `static manifest/data check` means that C++ check was missed even when the code was in place 0. Point the binary through `GOTHIC_MOD_RUNNER` or collect the `gothic-mod-runner` target and repeat the check. `check` it also runs `luau-analyze` if you have an analyzer, types and scripts.
-3. **Live game check and screenshots (for any mod with UI, craft or assists):**
-   - For changes to embedded examples or Mod-UI run `python3 scripts/check_modkit_ui.py --host local --no-build` and **check the results with your eyes PNG** to `.bench-out/modkit-ui/` (readability of text display of UTF-8 signs, layout, 3D preview, no overlaps).
-   - For a new mod, check the download in the game with `--mods <mods_dir>`, opening the panel via Mod Hub (`F11` / `Alt+M`) and `mod reload` without errors in the log.
-4. **Packaging inspection `.gmod`:**
+1. Run `python3 scripts/gothic_mod.py validate <mods_dir>` (all 47 schemas in `sdk/v3/schemas/`) and `python3 scripts/gothic_mod.py check <mods_dir>`.
+2. Ensure `gothic-mod-runner` actually executed (a `static manifest/data check` fallback means C++ runtime check was skipped; point `GOTHIC_MOD_RUNNER` or build `gothic-mod-runner`). `check` also runs `luau-analyze --defs=sdk/v3/gothic_sdk.d.luau` when installed.
+3. **Live game & screenshots (for any mod with UI, craft, or assets):**
+   - For built-in examples or Mod-UI edits, run `python3 scripts/check_modkit_ui.py --host local --no-build` and visually inspect PNGs in `.bench-out/modkit-ui/`.
+   - For a new mod, verify `--mods <mods_dir>`, Mod Hub (`F11` / `Alt+M`, including `Patches & Conflicts`), and `mod reload --data` cleanly in-game.
+4. **Package verification (`.gmod`):**
    ```bash
    python3 scripts/gothic_mod.py pack <mods_dir>/<mod_id> /tmp/<mod_id>-<version>.gmod
    python3 scripts/gothic_mod.py verify /tmp/<mod_id>-<version>.gmod

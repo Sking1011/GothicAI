@@ -40,7 +40,7 @@ python3 scripts/gothic_mod.py validate mods/examples
 python3 scripts/gothic_mod.py check mods/examples
 ```
 
-Both commands validate manifests and data, using `gothic-mod-runner` if available. The second also runs `luau-analyze` if installed. If you change in-game behavior, also try the mod in the game. For catalog edits, also run `python3 scripts/gothic_mod.py validate-catalog mods/community-catalog.json`. See the [English SDK guide](sdk/v1/llms.txt) and [example mods](mods/examples/).
+Both commands validate manifests, schemas (`sdk/v3/schemas/`) and data, using `gothic-mod-runner` if available. The second also runs `luau-analyze` if installed. If you change in-game behavior, also try the mod in the game. For catalog edits, also run `python3 scripts/gothic_mod.py validate-catalog mods/community-catalog.json`. See the [English SDK v3 guide](sdk/v3/llms.txt) and [example mods](mods/examples/).
 
 **Website**
 
@@ -55,7 +55,7 @@ From [site/](site/README.md), run `bun install --frozen-lockfile` and `bun run t
 | Speech recognition or synthesis | [ASR service](asr-service/), [TTS service](tts-service/) |
 | Rendering, physics or movement | [Engine](OpenGothic/common/), [shaders](OpenGothic/shader/), [engine map](docs/map/engine.md) |
 | Messages between the game and server | [Bridge](OpenGothic/ai_bridge/), [bridge conventions](OpenGothic/ai_bridge/AGENTS.md), [protocol](docs/protocol.md) |
-| Mods and standalone games | [Mod conventions](mods/AGENTS.md), [SDK reference](sdk/v1/api-v1.md), [mod CLI](scripts/gothic_mod.py) |
+| Mods and standalone games | [Mod conventions](mods/AGENTS.md), [SDK v3 reference](sdk/v3/api.md), [SDK v3 guide](sdk/v3/llms.txt), [mod CLI](scripts/gothic_mod.py) |
 
 The [project map](docs/README.md) links the internal guides. If you use a coding agent, read [AGENTS.md](AGENTS.md) and the instructions for the affected directory. Use your own Git identity. The maintainer's machine names, shared test queue and commit identity are specific to the project setup.
 
