@@ -760,3 +760,30 @@ def test_xsoma_anim_coverage_merge_classify_and_diff(tmp_path: Path):
     assert ov_sum["total_visible_sec"] == 10.0
     assert ov_sum["paths"]["xsoma-native"]["visible_pct"] == 0.0
     assert ov_sum["paths"]["legacy-bip01"]["visible_pct"] == 100.0
+
+    # Comparing an all-human dump against the same human data + an invisible monster entry
+    # must normalize both sides to the same metric scope and yield 0.0 delta.
+    cov_overlay_monster = tmp_path / "overlay_plus_monster.json"
+    cov_overlay_monster.write_text(json.dumps({
+        "format": "gothic-anim-coverage",
+        "version": 1,
+        "totalVisibleSec": 10.0,
+        "paths": {
+            "motionmatch": {"visibleTimeSec": 0.0, "activeTimeSec": 0.0, "visibleFrames": 0},
+            "xsoma-native": {"visibleTimeSec": 0.0, "activeTimeSec": 0.0, "visibleFrames": 0},
+            "legacy-bip01": {"visibleTimeSec": 10.0, "activeTimeSec": 10.0, "visibleFrames": 300},
+        },
+        "entries": [
+            {"key": "HUMANS:S_RUN", "path": "legacy-bip01", "evalCount": 300, "visibleFrames": 300, "activeTimeSec": 10.0, "visibleTimeSec": 10.0},
+            {"key": "HUMANS:T_DIALOGGESTURE_01", "path": "xsoma-native", "evalCount": 300, "visibleFrames": 300, "activeTimeSec": 10.0, "visibleTimeSec": 10.0},
+            {"key": "WOLF:S_RUN", "path": "legacy-bip01", "evalCount": 10, "visibleFrames": 0, "activeTimeSec": 0.3, "visibleTimeSec": 0.0},
+        ],
+    }), encoding="utf-8")
+    norm_diff = xcov.compare_coverage(
+        xcov.load_coverage([cov_overlay], humans_only=True),
+        xcov.load_coverage([cov_overlay_monster], humans_only=True),
+    )
+    assert norm_diff["metric_scope"] == "human-clip-layers"
+    assert norm_diff["delta_xsoma_pct"] == 0.0
+    assert norm_diff["delta_path_pct"] == {"motionmatch": 0.0, "xsoma-native": 0.0, "legacy-bip01": 0.0}
+    assert norm_diff["newly_native_clips"] == []

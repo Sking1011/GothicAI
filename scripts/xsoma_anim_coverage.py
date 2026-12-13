@@ -154,6 +154,8 @@ def load_coverage(paths: Sequence[Path], *, humans_only: bool = False) -> dict:
         "metric_scope": "human-clip-layers" if use_clip_layers else "actor-frames",
         "total_visible_sec": clip_total_vis if use_clip_layers else actor_total_vis,
         "paths": clip_paths if use_clip_layers else actor_paths,
+        "clip_total_visible_sec": clip_total_vis,
+        "clip_paths": clip_paths,
         "all_actors_total_visible_sec": actor_total_vis,
         "all_actors_paths": actor_paths,
         "entries": entries,
@@ -238,7 +240,33 @@ def summarize_coverage(cov: dict, top_n: int = 30) -> dict:
     }
 
 
+def _with_scope(cov: dict, scope: str) -> dict:
+    cur_scope = cov.get("metric_scope", "actor-frames")
+    if cur_scope == scope:
+        return cov
+    if scope == "human-clip-layers" and "clip_paths" in cov and "clip_total_visible_sec" in cov:
+        return {
+            **cov,
+            "metric_scope": "human-clip-layers",
+            "total_visible_sec": cov["clip_total_visible_sec"],
+            "paths": cov["clip_paths"],
+        }
+    raise ValueError(f"cannot compare coverage snapshots with incompatible scopes: {cur_scope!r} vs {scope!r}")
+
+
 def compare_coverage(before: dict, after: dict) -> dict:
+    scope_b = before.get("metric_scope", "actor-frames")
+    scope_a = after.get("metric_scope", "actor-frames")
+    if scope_b != scope_a:
+        # If one side filtered out non-human entries (human-clip-layers) and the other was all-human
+        # (actor-frames), normalize both sides to human-clip-layers for an apples-to-apples delta.
+        target_scope = "human-clip-layers" if "human-clip-layers" in (scope_b, scope_a) else scope_b
+        before = _with_scope(before, target_scope)
+        after = _with_scope(after, target_scope)
+        scope = target_scope
+    else:
+        scope = scope_b
+
     sb = summarize_coverage(before, top_n=50)
     sa = summarize_coverage(after, top_n=50)
     delta_paths = {}
@@ -249,6 +277,7 @@ def compare_coverage(before: dict, after: dict) -> dict:
     after_native = {e["key"] for e in after["entries"] if e["path"] == "xsoma-native"}
     migrated = sorted((before_legacy & after_native) - before_native)
     return {
+        "metric_scope": scope,
         "before_xsoma_pct": sb["xsoma_total_pct"],
         "after_xsoma_pct": sa["xsoma_total_pct"],
         "delta_xsoma_pct": round(sa["xsoma_total_pct"] - sb["xsoma_total_pct"], 2),
