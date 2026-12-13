@@ -1,0 +1,835 @@
+"""Export Kimodo SOMA (.npz), BVH (100STYLE/LAFAN1), or .parkourclips directly to native X-SOMA (.json / .glb).
+
+Zero BIP01 retargeting: writes local joint tracks directly on HUM_RIG_SOMA.MDH so OpenGothic's
+XsomaSidecar loader consumes them natively via animations/xsoma/*.json.
+
+Examples:
+    python3 scripts/content/anim/xsoma_export.py input.npz \\
+        ~/.local/share/gothic-ai/content/models/HUM_RIG_SOMA.MDH.json \\
+        out/T_1HROLLF.json --name T_1HROLLF --fps 60
+
+    python3 scripts/content/anim/xsoma_export.py input.npz \\
+        HUM_RIG_SOMA.MDH.json out/T_DIALOGGESTURE_01.json \\
+        --name T_DIALOGGESTURE_01 --mask upper_body --mask-root Spine1 --fps 30
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import struct
+import sys
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+if __package__:
+    from . import bvh_to_soma as bvh_mod
+    from . import finish as finish_mod
+    from . import gothic_anim as ga
+    from . import retarget_soma as rs
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import bvh_to_soma as bvh_mod
+    import finish as finish_mod
+    import gothic_anim as ga
+    import retarget_soma as rs
+
+F_MIRROR_X = np.diag([-1.0, 1.0, 1.0])
+
+# Canonical Left/Right arm T-pose frames in HUM_RIG_SOMA LH Y-up space (same as scripts/locomatch_db.py).
+R_CANON_LEFT_ARM = np.column_stack([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
+R_CANON_RIGHT_ARM = np.column_stack([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
+
+# LAFAN1 BVH joint name -> SOMA30 joint name (same mapping as scripts/locomatch_db.py).
+LAFAN1_TO_SOMA30: Dict[str, str] = {
+    "Hips": "Hips",
+    "Spine": "Spine1", "Spine1": "Spine2", "Spine2": "Chest",
+    "Neck": "Neck1", "Head": "Head",
+    "LeftShoulder": "LeftShoulder", "LeftArm": "LeftArm", "LeftForeArm": "LeftForeArm", "LeftHand": "LeftHand",
+    "RightShoulder": "RightShoulder", "RightArm": "RightArm", "RightForeArm": "RightForeArm", "RightHand": "RightHand",
+    "LeftUpLeg": "LeftLeg", "LeftLeg": "LeftShin", "LeftFoot": "LeftFoot", "LeftToeBase": "LeftToeBase",
+    "RightUpLeg": "RightLeg", "RightLeg": "RightShin", "RightFoot": "RightFoot", "RightToeBase": "RightToeBase",
+}
+
+# Exact 65 articulated X-SOMA joints (excluding Root and *Twist* helper nodes).
+BONE_NAMES_65: List[str] = (
+    ["Hips", "Spine1", "Spine2", "Chest", "Neck1", "Neck2", "Head", "HeadEnd", "Jaw"]
+    + [
+        "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
+        "LeftHandThumb1", "LeftHandThumb2", "LeftHandThumb3",
+        "LeftHandIndex1", "LeftHandIndex2", "LeftHandIndex3", "LeftHandIndex4",
+        "LeftHandMiddle1", "LeftHandMiddle2", "LeftHandMiddle3", "LeftHandMiddle4",
+        "LeftHandRing1", "LeftHandRing2", "LeftHandRing3", "LeftHandRing4",
+        "LeftHandPinky1", "LeftHandPinky2", "LeftHandPinky3", "LeftHandPinky4",
+    ]
+    + [
+        "RightShoulder", "RightArm", "RightForeArm", "RightHand",
+        "RightHandThumb1", "RightHandThumb2", "RightHandThumb3",
+        "RightHandIndex1", "RightHandIndex2", "RightHandIndex3", "RightHandIndex4",
+        "RightHandMiddle1", "RightHandMiddle2", "RightHandMiddle3", "RightHandMiddle4",
+        "RightHandRing1", "RightHandRing2", "RightHandRing3", "RightHandRing4",
+        "RightHandPinky1", "RightHandPinky2", "RightHandPinky3", "RightHandPinky4",
+    ]
+    + [
+        "LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "LeftToeEnd",
+        "RightLeg", "RightShin", "RightFoot", "RightToeBase", "RightToeEnd",
+    ]
+)
+
+
+def _mat_to_asset_quat(R_col: np.ndarray) -> np.ndarray:
+    """Convert column-vector 3x3 rotation matrix to OpenGothic asset::Quat (conjugate w, x, y, z)."""
+    q = rs.mat_to_quat(R_col.T)
+    if q[0] < 0.0:
+        q = -q
+    return q.astype(np.float64)
+
+
+def _asset_quat_to_gltf_xyzw(q_wxyz: np.ndarray) -> np.ndarray:
+    """Exact inverse of gltf_skin_internal::gltfTrsToSample:
+    gltfTrsToSample(t, q_xyzw) -> asset::Quat(qw, -qx, qy, qz).
+    Therefore q_xyzw = [-ax, ay, az, aw].
+    """
+    aw, ax, ay, az = q_wxyz[..., 0], q_wxyz[..., 1], q_wxyz[..., 2], q_wxyz[..., 3]
+    out = np.stack([-ax, ay, az, aw], axis=-1)
+    norms = np.linalg.norm(out, axis=-1, keepdims=True)
+    norms = np.where(norms > 1e-12, norms, 1.0)
+    return out / norms
+
+
+def _gothic_cm_to_gltf_m(pos_cm: np.ndarray) -> np.ndarray:
+    """Exact inverse of gltf_skin_internal::gltfTrsToSample:
+    sample.position = (-t[0]*100, t[1]*100, t[2]*100) -> t = (-px/100, py/100, pz/100).
+    """
+    return np.stack([-pos_cm[..., 0] / 100.0, pos_cm[..., 1] / 100.0, pos_cm[..., 2] / 100.0], axis=-1)
+
+
+def _ensure_quat_continuity(q_seq: np.ndarray) -> np.ndarray:
+    """Keep consecutive quaternion frames in the same hemisphere so linear slerp takes the short arc."""
+    q = q_seq.copy()
+    for t in range(1, q.shape[0]):
+        dots = np.sum(q[t] * q[t - 1], axis=-1)
+        flip = dots < 0.0
+        q[t, flip] *= -1.0
+    return q
+
+
+def _load_rig(rig_mdh_path: Path) -> Tuple[ga.Skeleton, Dict[str, int], np.ndarray]:
+    skel = ga.read_skeleton(rig_mdh_path)
+    ni = {n.name: i for i, n in enumerate(skel.nodes)}
+    W_bind = ga.world_pose(skel, None, 0)
+    return skel, ni, W_bind
+
+
+def _compute_soma_tpose_bases(
+    skel: ga.Skeleton,
+    ni: Dict[str, int],
+    W_bind: np.ndarray,
+    pos0: np.ndarray,
+    rot0: np.ndarray,
+    soma_names: List[str],
+) -> Dict[str, np.ndarray]:
+    si = {n: i for i, n in enumerate(soma_names)}
+    par_map: Dict[str, Optional[str]] = {}
+    for n in soma_names:
+        if n not in ni:
+            par_map[n] = None
+            continue
+        p = skel.nodes[ni[n]].parent
+        pn = skel.nodes[p].name if p >= 0 else None
+        par_map[n] = pn if (pn and pn != "Root" and pn in si) else None
+
+    off = {
+        n: (rot0[si[par_map[n]]].T @ (pos0[si[n]] - pos0[si[par_map[n]]]) if par_map[n] else np.zeros(3))
+        for n in soma_names
+    }
+    child_pref = {
+        "Spine1": "Spine2", "Spine2": "Chest", "Chest": "Neck1", "Neck1": "Head",
+        "LeftShoulder": "LeftArm", "RightShoulder": "RightArm",
+        "LeftLeg": "LeftShin", "LeftShin": "LeftFoot", "LeftFoot": "LeftToeBase", "LeftToeBase": "LeftToeEnd",
+        "RightLeg": "RightShin", "RightShin": "RightFoot", "RightFoot": "RightToeBase", "RightToeBase": "RightToeEnd",
+    }
+
+    R_tpose: Dict[str, np.ndarray] = {}
+    for n in soma_names:
+        if n not in ni:
+            continue
+        r = W_bind[ni[n], :3, :3].copy()
+        if n in ("LeftArm", "LeftForeArm", "LeftHand"):
+            r = R_CANON_LEFT_ARM.copy()
+        elif n in ("RightArm", "RightForeArm", "RightHand"):
+            r = R_CANON_RIGHT_ARM.copy()
+        elif n.startswith("LeftHand"):
+            r = R_CANON_LEFT_ARM @ W_bind[ni["LeftHand"], :3, :3].T @ W_bind[ni[n], :3, :3]
+        elif n.startswith("RightHand"):
+            r = R_CANON_RIGHT_ARM @ W_bind[ni["RightHand"], :3, :3].T @ W_bind[ni[n], :3, :3]
+        elif n in child_pref:
+            c = child_pref[n]
+            if c in ni and c in si:
+                v_bind = W_bind[ni[c], :3, 3] - W_bind[ni[n], :3, 3]
+                v_tpose = F_MIRROR_X @ off[c]
+                if np.linalg.norm(v_bind) > 1e-6 and np.linalg.norm(v_tpose) > 1e-6:
+                    r = rs.shortest_arc(v_bind, v_tpose) @ r
+        R_tpose[n] = r
+    return R_tpose
+
+
+def _convert_lafan1_bvh(
+    bvh: dict, a: int = 0, b: Optional[int] = None, straighten_sec: float = 0.0
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Convert LAFAN1-layout BVH (LeftUpLeg/LeftLeg/LeftFoot/Spine/Spine1/Spine2/...) to SOMA30."""
+    ni = {n: i for i, n in enumerate(bvh["names"])}
+    missing = sorted(k for k in LAFAN1_TO_SOMA30 if k not in ni)
+    if missing:
+        raise ValueError(
+            f"unsupported BVH skeleton (neither 100STYLE nor LAFAN1); missing LAFAN1 joints: {missing}"
+        )
+    R, P = bvh_mod.fk(bvh, a, b)
+    rest = np.zeros((len(bvh["names"]), 3), dtype=np.float64)
+    for j, p in enumerate(bvh["parents"]):
+        rest[j] = bvh["offsets"][j] + (rest[p] if p >= 0 else 0.0)
+    left = rest[ni["LeftUpLeg"]] - rest[ni["RightUpLeg"]]
+    B = bvh_mod.yaw(float(np.degrees(np.arctan2(left[2], left[0]))))
+    R = R @ B.T
+
+    if straighten_sec > 0.0:
+        c, head, gone = bvh_mod.path_of(bvh, straighten_sec)
+        c, head, gone = c[a:b], head[a:b], gone[a:b]
+        H = bvh_mod.axis_rot("Y", -np.degrees(head))[:, None]
+        R = H @ R
+        P = P.copy()
+        P[:, :, 0] -= c[:, None, 0]
+        P[:, :, 2] -= c[:, None, 1]
+        P = np.einsum("tij,tkj->tki", H[:, 0], P)
+        P[:, :, 0] -= P[:, 0, 0].mean()
+        P[:, :, 2] += (gone - gone[0])[:, None]
+    else:
+        way = P[-1, 0] - P[0, 0]
+        H = bvh_mod.yaw(float(-np.degrees(np.arctan2(way[0], way[2])))) if np.hypot(way[0], way[2]) > 1e-6 else np.eye(3)
+        R = H @ R
+        P = (P - P[0, 0] * np.array([1.0, 0.0, 1.0])) @ H.T
+
+    if float(np.median(P[:, 0, 1])) > 10.0:
+        P = P * 0.01
+
+    T = P.shape[0]
+    pos30 = np.zeros((T, 30, 3), dtype=np.float64)
+    rot30 = np.zeros((T, 30, 3, 3), dtype=np.float64)
+    rev_map = {v: k for k, v in LAFAN1_TO_SOMA30.items()}
+    for k, s_name in enumerate(rs.SOMA30):
+        b_name = rev_map.get(s_name)
+        if b_name is None:
+            p_name = rs.SOMA30_PARENT.get(s_name)
+            while p_name and p_name not in rev_map:
+                p_name = rs.SOMA30_PARENT.get(p_name)
+            b_name = rev_map.get(p_name, "Hips")
+        j = ni[b_name]
+        pos30[:, k] = P[:, j]
+        rot30[:, k] = R[:, j]
+    return pos30, rot30
+
+
+def _load_soma_input(
+    path: Path,
+    src_fps: float,
+    straighten_sec: float = 0.0,
+    trim: Optional[Tuple[int, int]] = None,
+) -> Tuple[np.ndarray, np.ndarray, List[str], Optional[np.ndarray], float]:
+    """Load Kimodo somaskel77/somaskel30 .npz or 100STYLE/LAFAN1 .bvh -> (pos [T,J,3], rot [T,J,3,3], names, contacts, fps)."""
+    suf = path.suffix.lower()
+    if suf == ".bvh":
+        bvh = bvh_mod.read_bvh(path)
+        a, b = (trim[0], trim[1]) if trim is not None else (0, None)
+        ni = {n: i for i, n in enumerate(bvh["names"])}
+        if all(v in ni for v in bvh_mod.JOINTS.values()):
+            conv = bvh_mod.convert(bvh, a=a, b=b, straighten=straighten_sec)
+            pos = np.asarray(conv["posed_joints"], dtype=np.float64)
+            rot = np.asarray(conv["global_rot_mats"], dtype=np.float64)
+        else:
+            pos, rot = _convert_lafan1_bvh(bvh, a=a, b=b, straighten_sec=straighten_sec)
+        if pos.shape[0] < 2:
+            raise ValueError(f"BVH trim range {a}:{b} yields fewer than 2 frames")
+        bvh_fps = 1.0 / float(bvh["dt"]) if float(bvh["dt"]) > 0.0 else float(src_fps)
+        return pos, rot, list(rs.SOMA30), None, bvh_fps
+
+    d = np.load(path)
+    pos = np.asarray(d["posed_joints"], dtype=np.float64)
+    rot = np.asarray(d["global_rot_mats"], dtype=np.float64)
+    if pos.ndim == 4:
+        pos = pos[0]
+    if rot.ndim == 5:
+        rot = rot[0]
+    if trim is not None:
+        a, b = trim
+        pos = pos[a:b]
+        rot = rot[a:b]
+        if pos.shape[0] < 2:
+            raise ValueError(f"trim range {a}:{b} yields fewer than 2 frames")
+    if pos.shape[1] == 77:
+        soma_names = rs.soma77_names()
+    elif pos.shape[1] == 30:
+        soma_names = list(rs.SOMA30)
+    else:
+        raise ValueError(f"expected somaskel77 (77 joints) or somaskel30 (30 joints) in {path}, got {pos.shape[1]}")
+    contacts = None
+    if "foot_contacts" in d:
+        contacts = np.asarray(d["foot_contacts"], dtype=np.float64)
+        if contacts.ndim == 3:
+            contacts = contacts[0]
+        if trim is not None:
+            contacts = contacts[trim[0]:trim[1]]
+    fps = float(d["fps"]) if "fps" in d else float(src_fps)
+    return pos, rot, soma_names, contacts, fps
+
+
+def _mirror_soma(pos: np.ndarray, rot: np.ndarray, soma_names: List[str]) -> Tuple[np.ndarray, np.ndarray]:
+    si = {n: i for i, n in enumerate(soma_names)}
+    swap_pairs = [
+        ("LeftEye", "RightEye"),
+        ("LeftShoulder", "RightShoulder"), ("LeftArm", "RightArm"),
+        ("LeftForeArm", "RightForeArm"), ("LeftHand", "RightHand"),
+        ("LeftLeg", "RightLeg"), ("LeftShin", "RightShin"),
+        ("LeftFoot", "RightFoot"), ("LeftToeBase", "RightToeBase"), ("LeftToeEnd", "RightToeEnd"),
+    ]
+    for fn in ("Thumb1", "Thumb2", "Thumb3", "ThumbEnd"):
+        swap_pairs.append((f"LeftHand{fn}", f"RightHand{fn}"))
+    for f in ("Index", "Middle", "Ring", "Pinky"):
+        for k in ("1", "2", "3", "4", "End"):
+            swap_pairs.append((f"LeftHand{f}{k}", f"RightHand{f}{k}"))
+
+    pos = pos.copy()
+    rot = rot.copy()
+    pos[:, :, 0] *= -1.0
+    rot = F_MIRROR_X @ rot @ F_MIRROR_X
+    for ln, rn in swap_pairs:
+        if ln not in si or rn not in si:
+            continue
+        li, ri = si[ln], si[rn]
+        pos[:, [li, ri]] = pos[:, [ri, li]]
+        rot[:, [li, ri]] = rot[:, [ri, li]]
+    return pos, rot
+
+
+def solve_soma_to_xsoma(
+    rig_mdh_path: Path,
+    pos: np.ndarray,
+    rot: np.ndarray,
+    src_fps: float,
+    soma_names: Optional[List[str]] = None,
+    mirror_x: bool = False,
+    foot_ik: bool = True,
+    root_motion: str = "keep",
+) -> Tuple[ga.Skeleton, List[str], np.ndarray, np.ndarray, dict]:
+    """Solve somaskel77 or somaskel30 motion directly onto HUM_RIG_SOMA.MDH without any BIP01 intermediate.
+
+    Returns:
+        skel: HUM_RIG_SOMA Skeleton
+        bone_names: ordered list of exported node names ["Root", ...BONE_NAMES_65]
+        local_pos_cm: [T, B, 3] local translations in Gothic LH cm
+        local_quat_wxyz: [T, B, 4] local rotations in OpenGothic asset::Quat (conjugate w, x, y, z)
+        stats: dict of quality diagnostics
+    """
+    skel, ni, W_bind = _load_rig(rig_mdh_path)
+    if soma_names is None:
+        soma_names = rs.soma77_names() if pos.shape[1] == 77 else list(rs.SOMA30)
+    si = {n: i for i, n in enumerate(soma_names)}
+
+    if mirror_x:
+        pos, rot = _mirror_soma(pos, rot, soma_names)
+
+    T = pos.shape[0]
+    R_tpose = _compute_soma_tpose_bases(skel, ni, W_bind, pos[0], rot[0], soma_names)
+
+    rig_leg = float(
+        np.linalg.norm(W_bind[ni["LeftShin"], :3, 3] - W_bind[ni["LeftLeg"], :3, 3])
+        + np.linalg.norm(W_bind[ni["LeftFoot"], :3, 3] - W_bind[ni["LeftShin"], :3, 3])
+    )
+    soma_leg = float(
+        np.linalg.norm(pos[0, si["LeftShin"]] - pos[0, si["LeftLeg"]])
+        + np.linalg.norm(pos[0, si["LeftFoot"]] - pos[0, si["LeftShin"]])
+    )
+    scale = rig_leg / max(soma_leg, 1e-4)
+
+    bind_foot_y = float(min(W_bind[ni["LeftFoot"], 1, 3], W_bind[ni["RightFoot"], 1, 3]))
+    l_ankles = np.array([F_MIRROR_X @ p * scale for p in pos[:, si["LeftFoot"]]])
+    r_ankles = np.array([F_MIRROR_X @ p * scale for p in pos[:, si["RightFoot"]]])
+    low_y = np.minimum(l_ankles[:, 1], r_ankles[:, 1])
+    root_offset_y = bind_foot_y - float(np.percentile(low_y, 10))
+
+    thigh_off = 0.5 * (skel.nodes[ni["LeftLeg"]].rest[:3, 3] + skel.nodes[ni["RightLeg"]].rest[:3, 3])
+    hips_local_in_root = skel.nodes[ni["Hips"]].rest[:3, 3]
+
+    nodes_zero_root = [ga.Node(n.name, n.parent, n.rest.copy()) for n in skel.nodes]
+    nodes_zero_root[ni["Root"]].rest[:3, 3] = 0.0
+    skel_zero_root = ga.Skeleton(nodes_zero_root, np.zeros(3))
+
+    n_nodes = len(skel.nodes)
+    W_rot = np.zeros((T, n_nodes, 3, 3), dtype=np.float64)
+    root_pos = np.zeros((T, 3), dtype=np.float64)
+
+    for t in range(T):
+        # Compute FK rotations in topological order; driven SOMA joints overwrite their world orientation
+        # while unmapped leaf/finger/twist nodes automatically inherit their bind relative offset.
+        for i, n in enumerate(skel.nodes):
+            jn = n.name
+            is_finger = jn.startswith(("LeftHand", "RightHand")) and jn not in ("LeftHand", "RightHand")
+            if jn in R_tpose and not is_finger:
+                W_rot[t, i] = F_MIRROR_X @ rot[t, si[jn]] @ F_MIRROR_X @ R_tpose[jn]
+            else:
+                W_rot[t, i] = np.eye(3) if n.parent < 0 else W_rot[t, n.parent] @ n.rest[:3, :3]
+
+        legmid = F_MIRROR_X @ (0.5 * (pos[t, si["LeftLeg"]] + pos[t, si["RightLeg"]])) * scale
+        legmid[1] += root_offset_y
+        hips_w = legmid - W_rot[t, ni["Hips"]] @ thigh_off
+        root_pos[t] = hips_w - hips_local_in_root
+
+        if foot_ik:
+            for side, ankles in (("Left", l_ankles), ("Right", r_ankles)):
+                chain = (ni[f"{side}Leg"], ni[f"{side}Shin"], ni[f"{side}Foot"])
+                tgt = ankles[t] + np.array([0.0, root_offset_y, 0.0])
+                rs.two_bone_ik(W_rot[t], root_pos[t], skel_zero_root, chain, tgt)
+
+    # Normalize only horizontal XZ root travel so Root starts at (0, 0, 0) while Hips preserves
+    # the solved absolute grounded pelvis height (hips_w[:, 1] = hips_local_in_root[1] + root_pos[:, 1]),
+    # keeping crouched/seated start poses grounded on frame 0.
+    root_origin = root_pos[0].copy()
+    root_delta_xz = root_pos[:, [0, 2]] - root_origin[[0, 2]]
+    hips_local_y = hips_local_in_root[1] + root_pos[:, 1]
+
+    bone_names = ["Root"] + [b for b in BONE_NAMES_65 if b in ni]
+    B = len(bone_names)
+    local_pos = np.zeros((T, B, 3), dtype=np.float64)
+    local_quat = np.zeros((T, B, 4), dtype=np.float64)
+
+    for bi, bname in enumerate(bone_names):
+        si_node = ni[bname]
+        pi_node = skel.nodes[si_node].parent
+        rest_t = skel.nodes[si_node].rest[:3, 3]
+        local_pos[:, bi] = rest_t
+        if bname == "Root":
+            if root_motion == "keep":
+                local_pos[:, bi, 0] = root_delta_xz[:, 0]
+                local_pos[:, bi, 1] = 0.0
+                local_pos[:, bi, 2] = root_delta_xz[:, 1]
+            else:
+                local_pos[:, bi] = 0.0
+            local_quat[:, bi] = np.array([1.0, 0.0, 0.0, 0.0])
+        else:
+            if bname == "Hips":
+                local_pos[:, bi, 0] = rest_t[0]
+                local_pos[:, bi, 1] = hips_local_y
+                local_pos[:, bi, 2] = rest_t[2]
+            for t in range(T):
+                R_loc = W_rot[t, si_node] if pi_node < 0 else W_rot[t, pi_node].T @ W_rot[t, si_node]
+                local_quat[t, bi] = _mat_to_asset_quat(R_loc)
+
+    local_quat = _ensure_quat_continuity(local_quat)
+
+    # Diagnostics
+    path_xz = float(np.linalg.norm(root_delta_xz[-1])) if T > 1 else 0.0
+    max_deg = 0.0
+    if T > 1:
+        dots = np.clip(np.abs(np.sum(local_quat[1:] * local_quat[:-1], axis=-1)), 0.0, 1.0)
+        angles = np.degrees(2.0 * np.arccos(dots))
+        max_deg = float(np.max(angles))
+    min_foot_y = float(np.min(low_y) + root_offset_y)
+    stats = {
+        "frames": T,
+        "fps": float(src_fps),
+        "duration_sec": (T - 1) / float(src_fps) if T > 1 else 0.0,
+        "bones": B,
+        "scale_cm_per_m": round(scale, 2),
+        "root_path_cm": round(path_xz, 2),
+        "min_ankle_y_cm": round(min_foot_y, 2),
+        "max_joint_step_deg": round(max_deg, 2),
+    }
+    return skel, bone_names, local_pos, local_quat, stats
+
+
+def parse_warp_keys(spec: str) -> List[Tuple[float, float]]:
+    keys: List[Tuple[float, float]] = []
+    for pair in spec.split(","):
+        pair = pair.strip()
+        if not pair:
+            continue
+        s, d = pair.split(":")
+        keys.append((float(s), float(d)))
+    if len(keys) < 2:
+        raise ValueError("--warp requires at least 2 src:dst pairs")
+    return keys
+
+
+def retime_xsoma(
+    local_pos: np.ndarray,
+    local_quat: np.ndarray,
+    src_fps: float,
+    dst_fps: float,
+    warp_keys: Optional[List[Tuple[float, float]]] = None,
+) -> Tuple[np.ndarray, np.ndarray, float]:
+    """Resample / time-warp [T, B, 3] + [T, B, 4] to dst_fps using Fritsch-Carlson monotone cubic."""
+    T_src, B, _ = local_pos.shape
+    if T_src <= 1:
+        return local_pos.copy(), local_quat.copy(), dst_fps
+
+    if warp_keys is not None:
+        src_frames = np.array([k[0] for k in warp_keys], dtype=np.float64) * src_fps
+        dst_sec = np.array([k[1] for k in warp_keys], dtype=np.float64)
+        T_dst = max(2, int(round(dst_sec[-1] * dst_fps)) + 1)
+        dst_sec = dst_sec * ((T_dst - 1) / dst_fps / dst_sec[-1])
+        s = finish_mod.monotone_cubic(dst_sec, src_frames, np.arange(T_dst) / dst_fps).clip(0.0, T_src - 1.0)
+    elif abs(dst_fps - src_fps) < 1e-4:
+        return local_pos.copy(), local_quat.copy(), dst_fps
+    else:
+        dur = (T_src - 1) / src_fps
+        T_dst = max(2, int(round(dur * dst_fps)) + 1)
+        s = np.linspace(0.0, float(T_src - 1), T_dst)
+
+    i0 = np.floor(s).astype(int).clip(0, T_src - 2)
+    f = s - i0
+    pos_out = local_pos[i0] * (1.0 - f)[:, None, None] + local_pos[i0 + 1] * f[:, None, None]
+    quat_out = finish_mod.slerp(
+        local_quat[i0],
+        local_quat[i0 + 1],
+        np.broadcast_to(f[:, None], (len(s), B)),
+    )
+    quat_out = _ensure_quat_continuity(quat_out)
+    return pos_out, quat_out, dst_fps
+
+
+def filter_subtree_mask(
+    skel: ga.Skeleton,
+    bone_names: List[str],
+    local_pos: np.ndarray,
+    local_quat: np.ndarray,
+    mask_root: str,
+) -> Tuple[List[str], np.ndarray, np.ndarray]:
+    """Keep only bones in the subtree rooted at mask_root (for upper_body / partial overlays)."""
+    ni = {n.name: i for i, n in enumerate(skel.nodes)}
+    if mask_root not in ni:
+        raise ValueError(f"mask root bone '{mask_root}' not found in skeleton")
+    root_idx = ni[mask_root]
+
+    keep_indices: List[int] = []
+    for bi, bname in enumerate(bone_names):
+        cur = ni[bname]
+        in_sub = False
+        while cur >= 0:
+            if cur == root_idx:
+                in_sub = True
+                break
+            cur = skel.nodes[cur].parent
+        if in_sub:
+            keep_indices.append(bi)
+    if not keep_indices:
+        raise ValueError(f"no exported bones under mask root '{mask_root}'")
+
+    names_out = [bone_names[i] for i in keep_indices]
+    return names_out, local_pos[:, keep_indices], local_quat[:, keep_indices]
+
+
+def _frame_timestamps(num_frames: int, fps: float) -> List[float]:
+    """Build monotonic timestamps so ceil(duration * fps) + 1 == num_frames in AnimRetarget::loadLibrary."""
+    if num_frames <= 1:
+        return [0.0]
+    times = [float(f) / fps for f in range(num_frames)]
+    # Nudge the final timestamp slightly below (N-1)/fps so float32 rounding never bumps ceil() to N+1.
+    times[-1] = max(times[-2] + 1e-5, (float(num_frames - 1) - 1e-3) / fps)
+    return times
+
+
+def _build_export_skeleton(skel: ga.Skeleton, bone_names: List[str]) -> List[dict]:
+    """Build compact skeleton descriptor array in glTF meters for exported bones."""
+    ni = {n.name: i for i, n in enumerate(skel.nodes)}
+    export_idx = {b: i for i, b in enumerate(bone_names)}
+    out: List[dict] = []
+    for bname in bone_names:
+        node = skel.nodes[ni[bname]]
+        # Walk up parents until finding the closest exported ancestor (or -1 if root of partial mask).
+        p = node.parent
+        parent_export = -1
+        while p >= 0:
+            pname = skel.nodes[p].name
+            if pname in export_idx:
+                parent_export = export_idx[pname]
+                break
+            p = skel.nodes[p].parent
+        t_m = _gothic_cm_to_gltf_m(node.rest[:3, 3])
+        q_wxyz = _mat_to_asset_quat(node.rest[:3, :3])
+        q_xyzw = _asset_quat_to_gltf_xyzw(q_wxyz)
+        entry: dict = {
+            "name": bname,
+            "parent": parent_export,
+            "translation": [round(float(v), 6) for v in t_m],
+        }
+        if abs(q_xyzw[0]) > 1e-6 or abs(q_xyzw[1]) > 1e-6 or abs(q_xyzw[2]) > 1e-6 or abs(q_xyzw[3] - 1.0) > 1e-6:
+            entry["rotation"] = [round(float(v), 6) for v in q_xyzw]
+        out.append(entry)
+    return out
+
+
+def write_xsoma_json(
+    out_path: Path,
+    skel: ga.Skeleton,
+    clip_name: str,
+    bone_names: List[str],
+    local_pos_cm: np.ndarray,
+    local_quat_wxyz: np.ndarray,
+    fps: float,
+) -> None:
+    """Write AnimRetarget format-1 JSON animation library on X-SOMA bones."""
+    T = local_pos_cm.shape[0]
+    times = [round(t, 6) for t in _frame_timestamps(T, fps)]
+    skel_desc = _build_export_skeleton(skel, bone_names)
+
+    tracks: List[dict] = []
+    for bi, bname in enumerate(bone_names):
+        if bname.upper().startswith("BIP01"):
+            raise ValueError(f"refusing to export BIP01 track '{bname}'")
+        q_xyzw = _asset_quat_to_gltf_xyzw(local_quat_wxyz[:, bi])
+        t_m = _gothic_cm_to_gltf_m(local_pos_cm[:, bi])
+        track: dict = {
+            "bone": bname,
+            "times": times,
+            "rotation": [[round(float(v), 6) for v in row] for row in q_xyzw],
+        }
+        # Always include translation on Root and Hips; omit constant bind translation elsewhere to keep JSON compact.
+        if bname in ("Root", "Hips") or float(np.max(np.abs(t_m - t_m[0]))) > 1e-5:
+            track["translation"] = [[round(float(v), 6) for v in row] for row in t_m]
+        tracks.append(track)
+
+    doc = {
+        "format": 1,
+        "fps": round(float(fps), 4),
+        "skeleton": skel_desc,
+        "clips": [{
+            "name": clip_name.upper(),
+            "fps": round(float(fps), 4),
+            "tracks": tracks,
+        }],
+    }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
+
+
+def write_xsoma_glb(
+    out_path: Path,
+    skel: ga.Skeleton,
+    clip_name: str,
+    bone_names: List[str],
+    local_pos_cm: np.ndarray,
+    local_quat_wxyz: np.ndarray,
+    fps: float,
+) -> None:
+    """Write animation-only glTF 2.0 binary (.glb) directly consumable by AnimRetarget::loadLibrary."""
+    T = local_pos_cm.shape[0]
+    times_arr = np.asarray(_frame_timestamps(T, fps), dtype="<f4")
+    skel_desc = _build_export_skeleton(skel, bone_names)
+
+    children_map: Dict[int, List[int]] = {i: [] for i in range(len(skel_desc))}
+    roots: List[int] = []
+    for i, node in enumerate(skel_desc):
+        p = int(node["parent"])
+        if p < 0:
+            roots.append(i)
+        else:
+            children_map[p].append(i)
+
+    nodes_json: List[dict] = []
+    for i, node in enumerate(skel_desc):
+        if node["name"].upper().startswith("BIP01"):
+            raise ValueError(f"refusing to export BIP01 node '{node['name']}'")
+        n: dict = {"name": node["name"], "translation": node["translation"]}
+        if "rotation" in node:
+            n["rotation"] = node["rotation"]
+        if children_map[i]:
+            n["children"] = children_map[i]
+        nodes_json.append(n)
+
+    bin_chunks = bytearray()
+    buffer_views: List[dict] = []
+    accessors: List[dict] = []
+
+    def add_accessor(arr: np.ndarray, acc_type: str, include_minmax: bool = False) -> int:
+        raw = np.ascontiguousarray(arr, dtype="<f4").tobytes()
+        while len(bin_chunks) % 4 != 0:
+            bin_chunks.append(0)
+        offset = len(bin_chunks)
+        bin_chunks.extend(raw)
+        bv_idx = len(buffer_views)
+        buffer_views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(raw)})
+        acc: dict = {
+            "bufferView": bv_idx,
+            "componentType": 5126,
+            "count": int(arr.shape[0]),
+            "type": acc_type,
+        }
+        if include_minmax:
+            acc["min"] = [float(np.min(arr))]
+            acc["max"] = [float(np.max(arr))]
+        acc_idx = len(accessors)
+        accessors.append(acc)
+        return acc_idx
+
+    time_acc = add_accessor(times_arr, "SCALAR", include_minmax=True)
+    samplers: List[dict] = []
+    channels: List[dict] = []
+
+    for bi, bname in enumerate(bone_names):
+        q_xyzw = _asset_quat_to_gltf_xyzw(local_quat_wxyz[:, bi]).astype("<f4")
+        q_acc = add_accessor(q_xyzw, "VEC4")
+        s_idx = len(samplers)
+        samplers.append({"input": time_acc, "output": q_acc, "interpolation": "LINEAR"})
+        channels.append({"sampler": s_idx, "target": {"node": bi, "path": "rotation"}})
+
+        t_m = _gothic_cm_to_gltf_m(local_pos_cm[:, bi]).astype("<f4")
+        if bname in ("Root", "Hips") or float(np.max(np.abs(t_m - t_m[0]))) > 1e-5:
+            t_acc = add_accessor(t_m, "VEC3")
+            ts_idx = len(samplers)
+            samplers.append({"input": time_acc, "output": t_acc, "interpolation": "LINEAR"})
+            channels.append({"sampler": ts_idx, "target": {"node": bi, "path": "translation"}})
+
+    while len(bin_chunks) % 4 != 0:
+        bin_chunks.append(0)
+
+    gltf_doc = {
+        "asset": {"version": "2.0", "generator": "character_tool.anim.xsoma_export"},
+        "scene": 0,
+        "scenes": [{"nodes": roots}],
+        "nodes": nodes_json,
+        "animations": [{
+            "name": clip_name.upper(),
+            "samplers": samplers,
+            "channels": channels,
+        }],
+        "accessors": accessors,
+        "bufferViews": buffer_views,
+        "buffers": [{"byteLength": len(bin_chunks)}],
+    }
+
+    json_bytes = json.dumps(gltf_doc, separators=(",", ":")).encode("utf-8")
+    while len(json_bytes) % 4 != 0:
+        json_bytes += b" "
+
+    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_chunks)
+    header = struct.pack("<III", 0x46546C67, 2, total_len)
+    json_hdr = struct.pack("<II", len(json_bytes), 0x4E4F534A)
+    bin_hdr = struct.pack("<II", len(bin_chunks), 0x004E4942)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "wb") as f:
+        f.write(header)
+        f.write(json_hdr)
+        f.write(json_bytes)
+        f.write(bin_hdr)
+        f.write(bin_chunks)
+
+
+def export_clip(
+    src_path: Path,
+    rig_mdh_path: Path,
+    out_path: Path,
+    clip_name: str,
+    *,
+    src_fps: float = 30.0,
+    dst_fps: Optional[float] = None,
+    trim: Optional[Tuple[int, int]] = None,
+    warp_keys: Optional[List[Tuple[float, float]]] = None,
+    mirror_x: bool = False,
+    foot_ik: bool = True,
+    mask: str = "full_body",
+    mask_root: str = "Spine1",
+    root_motion: str = "keep",
+    straighten_sec: float = 0.0,
+) -> dict:
+    pos, rot, soma_names, _contacts, detected_fps = _load_soma_input(
+        src_path, src_fps, straighten_sec=straighten_sec, trim=trim,
+    )
+
+    effective_root = "zero" if mask == "upper_body" else root_motion
+    skel, bone_names, local_pos, local_quat, stats = solve_soma_to_xsoma(
+        rig_mdh_path, pos, rot, detected_fps,
+        soma_names=soma_names, mirror_x=mirror_x, foot_ik=foot_ik, root_motion=effective_root,
+    )
+
+    is_glb = out_path.suffix.lower() == ".glb"
+    target_fps = float(dst_fps) if dst_fps is not None else (30.0 if is_glb else detected_fps)
+    local_pos, local_quat, final_fps = retime_xsoma(local_pos, local_quat, detected_fps, target_fps, warp_keys)
+
+    if mask == "upper_body":
+        bone_names, local_pos, local_quat = filter_subtree_mask(skel, bone_names, local_pos, local_quat, mask_root)
+    elif mask != "full_body":
+        raise ValueError(f"unsupported mask '{mask}' (expected full_body or upper_body)")
+
+    if is_glb:
+        write_xsoma_glb(out_path, skel, clip_name, bone_names, local_pos, local_quat, final_fps)
+    elif out_path.suffix.lower() == ".json":
+        write_xsoma_json(out_path, skel, clip_name, bone_names, local_pos, local_quat, final_fps)
+    else:
+        raise ValueError(f"unsupported output extension '{out_path.suffix}' (expected .json or .glb)")
+
+    stats.update({
+        "clip": clip_name.upper(),
+        "output": str(out_path),
+        "frames": int(local_pos.shape[0]),
+        "fps": round(final_fps, 4),
+        "duration_sec": round((local_pos.shape[0] - 1) / final_fps, 4) if local_pos.shape[0] > 1 else 0.0,
+        "bones": len(bone_names),
+        "mask": mask,
+    })
+    return stats
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="Export Kimodo SOMA (.npz) or BVH directly to native X-SOMA (.json/.glb)")
+    ap.add_argument("input", type=Path, help="Input somaskel77/somaskel30 .npz or 100STYLE/LAFAN1 .bvh")
+    ap.add_argument("rig", type=Path, help="Target HUM_RIG_SOMA.MDH.json")
+    ap.add_argument("output", type=Path, help="Output .json (format 1) or .glb (glTF 2.0)")
+    ap.add_argument("--name", required=True, help="Clip name (e.g. T_1HROLLF, T_DIALOGGESTURE_01)")
+    ap.add_argument("--src-fps", type=float, default=30.0, help="Source fps when absent from .npz (default: 30)")
+    ap.add_argument("--fps", type=float, default=None, help="Output fps (default: source fps for .json, 30 for .glb)")
+    ap.add_argument("--trim", default=None, help="Source frame slice start:end (Python slice)")
+    ap.add_argument("--warp", default=None, help="Phase time-warp keys src_s:dst_s,... (monotone cubic)")
+    ap.add_argument("--mirror", action="store_true", help="Mirror left/right across X=0")
+    ap.add_argument("--no-foot-ik", action="store_true", help="Disable 2-bone ankle IK")
+    ap.add_argument("--mask", choices=("full_body", "upper_body"), default="full_body")
+    ap.add_argument("--mask-root", default="Spine1", help="Root bone for upper_body mask (default: Spine1)")
+    ap.add_argument("--root-motion", choices=("keep", "zero"), default="keep")
+    ap.add_argument("--straighten", type=float, default=0.0, help="BVH path straightening window in seconds")
+    args = ap.parse_args(argv)
+
+    trim = None
+    if args.trim:
+        a_s, b_s = args.trim.split(":")
+        trim = (int(a_s), int(b_s))
+    warp = parse_warp_keys(args.warp) if args.warp else None
+
+    if args.output.suffix.lower() == ".glb" and args.fps is not None and abs(args.fps - 30.0) > 1e-3:
+        print(
+            f"warning: AnimRetarget::loadLibrary bakes .glb at 30 fps; use .json for native {args.fps} fps",
+            file=sys.stderr,
+        )
+
+    stats = export_clip(
+        args.input,
+        args.rig,
+        args.output,
+        args.name,
+        src_fps=args.src_fps,
+        dst_fps=args.fps,
+        trim=trim,
+        warp_keys=warp,
+        mirror_x=args.mirror,
+        foot_ik=not args.no_foot_ik,
+        mask=args.mask,
+        mask_root=args.mask_root,
+        root_motion=args.root_motion,
+        straighten_sec=args.straighten,
+    )
+    print(json.dumps(stats, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

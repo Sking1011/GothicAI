@@ -1,0 +1,1 @@
+../../../character-tool/src/character_tool/anim/xsoma_export.py

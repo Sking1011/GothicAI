@@ -8,7 +8,7 @@ description: Select, refine and test Kimodo clips for BIP01 in GothicAI, includi
 Contrast [motion-layer](../../../docs/movement-architecture.md) and the record that the engine plays. The scripts of this skill read `HUMANS.MDH` (BIP01). Apply them only to those records.
 
 - New locomotion and parkour used X-SOMA. Out-of-fight skid `T_ROLL_FORWARD` enters `traversal_xsoma.parkourclips`. Build — [locomatch_db.py](../../../scripts/locomatch_db.py) `build-traversal --roll-forward <образец.npz> --out <черновик>/traversal_xsoma.parkourclips`. For the test, point `OPENGOTHIC_PARKOUR_DIR=<черновик>`. Testing - [scripture Traversal](../../../scripts/bench/xsoma-parkour-traversal.bench), take `roll-forward`.
-- For migratory `AnimationSolver` clips, check the native file `animations/xsoma/*.json`. Editing BIP01 backup may not make it into the frame.
+- For migrated `AnimationSolver` clips (Layer 2B), export directly to native `HUM_RIG_SOMA.MDH` sidecars without `BIP01` retargeting via `scripts/content/anim/xsoma_export.py` (accepts Kimodo `somaskel77`/`somaskel30` `.npz` and BVH, supports `--warp`, `--trim`, `--fps`, `--mirror`, `--mask upper_body --mask-root Spine1`, `.json`/`.glb`) and pack into `<content>/animations/xsoma/` via `scripts/content/anim/xsoma_pack.py` (`--base-models <base>/content/models --strict-keys`, `--remove` for rollback). Measure and diff Khorinis migration coverage via `scripts/bench/xsoma-anim-coverage.bench` + `scripts/xsoma_anim_coverage.py --humans-only [--compare BEFORE AFTER]`. Editing a `BIP01` backup will not take effect on `HUM_RIG_SOMA` actors when an `animations/xsoma/*.json` sidecar is present.
 
 ## Choice of task
 

@@ -1,0 +1,101 @@
+# Stage M1 Khorinis animation coverage capture (market + harbour + smith/craftsmen + 1H combat + gesture).
+# Usage:
+#   WORLD=NEWWORLD.ZEN BENCH_HOST=local MOTION_MATCHING=1 \
+#     OPENGOTHIC_ANIM_COVERAGE=/abs/out/anim_coverage.json \
+#     scripts/bench.sh scripts/bench/xsoma-anim-coverage.bench /abs/out
+# @world NEWWORLD.ZEN
+# @timeout 240
+seed 73511
+cheat god
+set time 12 0
+overlay off
+ui off
+view full
+cam lift off
+living on
+ragdoll on
+
+# 1. Market square: walk & run among merchants, citizens, guards, MobSI routines
+label khorinis-market
+goto NW_CITY_MERCHANT_TRADE_04
+watch player
+cam follow 380 165 150
+wait 5000
+walkmode walk
+walkto NW_CITY_MERCHANT_PATH_09
+wait 6000
+walkmode run
+walkto NW_CITY_MERCHANT_PATH_17
+wait 6000
+walkto NW_CITY_MERCHANT_TRADE_04
+wait 5000
+
+# 2. Dialog gesture overlay test on hero
+label hero-gesture
+ani player T_DIALOGGESTURE_01
+wait 1800
+
+# 3. Craftsmen street (Harad / Bosper / Constantino)
+label khorinis-craftsmen
+goto NW_CITY_MERCHANT_SHOP01_FRONT_03
+wait 4000
+walkmode walk
+hold forward 2000
+wait 2500
+turn 180
+hold forward 2000
+wait 2500
+
+# 4. Harbour & poor quarter (dockworkers, tavern, guards, benches, sweeping)
+label khorinis-harbour
+goto NW_CITY_HABOUR_12
+wait 5000
+walkmode walk
+walkto NW_CITY_HABOUR_POOR_AREA_PATH_04
+wait 7000
+walkmode run
+walkto NW_CITY_HABOUR_12
+wait 5000
+
+# 5. Short 1H melee skirmish (draw, 1H combo swings, parry/dodge, sheath)
+label khorinis-combat-1h
+release all
+goto NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02
+clear 3000
+wait 600
+give ItMw_1h_SLD_Sword
+equip ItMw_1h_SLD_Sword
+stats hp 1000000 hpmax 1000000 str 80 1h 100 talent auto
+insert BDT_1013_BANDIT_L
+wait 300
+immortal player on
+immortal BDT_1013_BANDIT_L on
+put BDT_1013_BANDIT_L 260 0
+face npc BDT_1013_BANDIT_L
+tap weapon
+wait 600
+fight BDT_1013_BANDIT_L player
+wait 800
+press forward
+wait 350
+press action
+wait 150
+release all
+wait 1200
+press action
+wait 150
+release all
+wait 1200
+press back
+wait 200
+release all
+wait 1200
+press forward
+wait 300
+press action
+wait 150
+release all
+wait 1500
+tap weapon
+wait 800
+release all
